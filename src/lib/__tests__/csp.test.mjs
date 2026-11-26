@@ -1,0 +1,90 @@
+// The app webviews run a strict content security policy (src-tauri/tauri.conf.json
+// `app.security.csp`): if a markdown, a Mermaid diagram or a previewed page ever
+// slips script into the app, it must not run, and the page must not load images
+// from anywhere on the web. Pinned here so a later edit cannot quietly widen it.
+// Run: node --test src/lib/__tests__/csp.test.mjs
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+const read = (rel) => readFileSync(new URL(`../../../${rel}`, import.meta.url), 'utf8')
+const security = JSON.parse(read('src-tauri/tauri.conf.json')).app.security
+const csp = security.csp
+
+// The custom protocol of remote-desktop windows (`rdfile://localhost/...`);
+// read from the Rust constant so renaming it breaks this test.
+const rdfile = read('src-tauri/src/remote/file_proxy.rs').match(/pub const SCHEME: &str = "([a-z]+)";/)?.[1]
+const LOCAL_SCHEMES = ['asset', rdfile]
+
+test('the policy is a map of directive to source list', () => {
+  assert.ok(csp && typeof csp === 'object' && !Array.isArray(csp), `csp is ${JSON.stringify(csp)}`)
+  for (const [name, sources] of Object.entries(csp)) {
+    assert.ok(Array.isArray(sources) && sources.length > 0, name)
+  }
+  assert.ok(rdfile, 'SCHEME not found in remote/file_proxy.rs')
+})
+
+test('scripts load only from the app bundle (WASM compile allowed, no eval, no inline)', () => {
+  assert.deepEqual(csp['default-src'], ["'self'"])
+  assert.ok(csp['script-src'].includes("'self'"))
+  for (const bad of ["'unsafe-inline'", "'unsafe-eval'", '*', 'https:', 'http:', 'data:', 'blob:']) {
+    assert.ok(!csp['script-src'].includes(bad), `script-src has ${bad}`)
+  }
+  for (const [name, sources] of Object.entries(csp)) {
+    assert.ok(!sources.includes("'unsafe-eval'"), `${name} has 'unsafe-eval'`)
+  }
+})
+
+test('no plugin objects, no base or form retargeting', () => {
+  assert.deepEqual(csp['object-src'], ["'none'"])
+  assert.ok(csp['base-uri'].includes("'self'"))
+  assert.deepEqual(csp['form-action'], ["'none'"])
+})
+
+test('images come from the app, local files and named hosts only, never any web page', () => {
+  const img = csp['img-src']
+  for (const bad of ['https:', 'http:', '*', 'blob:']) assert.ok(!img.includes(bad), `img-src has ${bad}`)
+  for (const src of img) assert.ok(!src.includes('*'), `img-src wildcard ${src}`)
+  assert.ok(img.includes("'self'") && img.includes('data:'))
+})
+
+test('local files load over asset: and rdfile: wherever the app shows them', () => {
+  for (const directive of ['img-src', 'media-src', 'connect-src', 'frame-src']) {
+    for (const scheme of LOCAL_SCHEMES) {
+      assert.ok(csp[directive].includes(`${scheme}:`), `${directive} lacks ${scheme}:`)
+      assert.ok(csp[directive].includes(`http://${scheme}.localhost`), `${directive} lacks http://${scheme}.localhost`)
+    }
+  }
+})
+
+test('IPC and the pdf.js worker stay reachable', () => {
+  assert.ok(csp['connect-src'].includes('ipc:'))
+  assert.ok(csp['connect-src'].includes('http://ipc.localhost'))
+  assert.ok(csp['worker-src'].includes("'self'"))
+})
+
+test('Tauri keeps its CSP handling on', () => {
+  assert.ok(!security.dangerousDisableAssetCspModification)
+})
+
+// Tauri adds a nonce to `style-src` / `script-src` when the HTML it serves holds
+// an inline <style> / <script>; a nonce makes browsers ignore 'unsafe-inline',
+// which the app's `style=` attributes and Mermaid's SVG styles rely on.
+test('the pages Tauri serves hold no inline script or style', () => {
+  for (const page of ['index.html', 'bridge.html']) {
+    const html = read(page)
+    assert.ok(!/<style\b/i.test(html), `${page} has <style>`)
+    for (const tag of html.match(/<script\b[^>]*>/gi) ?? []) {
+      assert.ok(/\ssrc=/.test(tag), `${page} has inline ${tag}`)
+    }
+  }
+})
+
+// Tauri never adds its CSP in `pnpm dev` (the webview loads the Vite server
+// directly), so Vite sends the same policy, report-only, built from the conf.
+test('the dev server reports the same policy without enforcing it', () => {
+  const vite = read('vite.config.ts')
+  assert.ok(vite.includes("'Content-Security-Policy-Report-Only'"))
+  assert.ok(!/'Content-Security-Policy'\s*:/.test(vite), 'vite enforces a CSP')
+  assert.ok(vite.includes('./src-tauri/tauri.conf.json'))
+})

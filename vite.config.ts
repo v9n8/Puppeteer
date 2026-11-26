@@ -3,8 +3,21 @@ import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 import VueInspector from 'vite-plugin-vue-inspector'
 import { fileURLToPath, URL } from 'node:url'
+import { readFileSync } from 'node:fs'
 
 const host = process.env.TAURI_DEV_HOST
+
+// Tauri adds its CSP (tauri.conf.json `app.security.csp`) only to pages it
+// serves itself; in `pnpm dev` the webview loads this server directly, so the
+// policy would never run before a release. Sent here as Report-Only: nothing is
+// blocked, every violation shows in the Web Inspector console. The HMR
+// WebSocket is dev-only, so only this copy allows it.
+function devCspReportOnly(): string {
+  const conf = JSON.parse(readFileSync(new URL('./src-tauri/tauri.conf.json', import.meta.url), 'utf8'))
+  const csp: Record<string, string[]> = { ...conf.app.security.csp }
+  csp['connect-src'] = [...csp['connect-src'], 'ws://localhost:*', ...(host ? [`ws://${host}:*`] : [])]
+  return Object.entries(csp).map(([name, sources]) => `${name} ${sources.join(' ')}`).join('; ')
+}
 
 export default defineConfig(async () => ({
   plugins: [
@@ -49,6 +62,7 @@ export default defineConfig(async () => ({
   server: {
     port: 1420,
     strictPort: true,
+    headers: { 'Content-Security-Policy-Report-Only': devCspReportOnly() },
     host: host || false,
     hmr: host
       ? {
