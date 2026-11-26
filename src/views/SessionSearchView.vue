@@ -204,7 +204,7 @@ function openHit(g: SessionHitGroup, offset: number) {
               :aria-label="t('sessionSearch.placeholder')"
               size="md"
               class="pl-8 pr-8"
-              @keydown.esc="query = ''"
+              @keydown.esc="!isImeKey($event) && (query = '')"
               @keydown="onResultKey"
             />
             <Button

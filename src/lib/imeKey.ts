@@ -14,9 +14,12 @@ export function isImeKey(e: Pick<KeyboardEvent, 'isComposing' | 'keyCode'>): boo
  * text is left to the input method (no preventDefault, no action); any other
  * Enter is taken over and runs `action`. Use instead of `.enter.prevent`,
  * whose preventDefault would also fire on the confirming Enter.
+ * A held Enter repeats keydown; only the first one acts, so handlers without
+ * an in-flight guard (fetch, add account, reset) do not run several times.
  */
 export function enterUnlessIme(e: KeyboardEvent, action: () => void): void {
   if (isImeKey(e)) return
   e.preventDefault()
+  if (e.repeat) return
   action()
 }

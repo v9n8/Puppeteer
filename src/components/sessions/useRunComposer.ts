@@ -1010,6 +1010,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     // Enter (no Shift) sends, or queues while a turn runs; Shift+Enter inserts a newline.
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
+      if (e.repeat) return // a held Enter sends once
       if (turnBusy.value && !editingMessage.value) handleQueue()
       else handleSendFollowUp()
     }

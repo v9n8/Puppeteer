@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { Cpu, Pencil, Loader2, Network, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import ConductorWorkerPanel from '@/components/conductor/ConductorWorkerPanel.vue'
 import { Button, Input } from '@/components/ui'
-import { enterUnlessIme } from '@/lib/imeKey'
+import { enterUnlessIme, isImeKey } from '@/lib/imeKey'
 import { useRunSession } from './useRunSession'
 
 const { t } = useI18n()
@@ -53,7 +53,7 @@ const {
             autofocus
             class="h-5 w-10 px-1 text-center text-2xs"
             @keydown.enter="enterUnlessIme($event, commitWorkerCap)"
-            @keyup.esc="cancelEditWorkerCap"
+            @keydown.esc="!isImeKey($event) && cancelEditWorkerCap()"
             @blur="commitWorkerCap"
           />
         </div>

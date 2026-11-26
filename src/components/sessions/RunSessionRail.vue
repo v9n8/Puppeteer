@@ -15,7 +15,7 @@ import FileTree from '@/components/FileTree.vue'
 import { Button, Input, DropdownMenu, ContextMenu } from '@/components/ui'
 import { projectTileClass, swatchClass } from '@/lib/projectAppearance'
 import { treePathIn } from '@/lib/sessionPaths'
-import { enterUnlessIme } from '@/lib/imeKey'
+import { enterUnlessIme, isImeKey } from '@/lib/imeKey'
 import { useRunSession } from './useRunSession'
 
 const { t } = useI18n()
@@ -453,7 +453,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
               class="flex-1 min-w-0 bg-transparent text-sm font-medium leading-tight outline-none border-b border-primary/60 pb-0.5"
               :placeholder="t('run.runNamePlaceholder')"
               @keydown.enter="enterUnlessIme($event, () => commitRename(run.id))"
-              @keyup.esc="cancelRename()"
+              @keydown.esc="!isImeKey($event) && cancelRename()"
               @blur="commitRename(run.id)"
             />
             <Button variant="ghost" size="icon-sm" :aria-label="t('run.saveName')" :title="t('common.save')" @mousedown.prevent @click.stop="commitRename(run.id)">

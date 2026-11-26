@@ -649,6 +649,7 @@ function onKeydown(e: KeyboardEvent): void {
   }
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault()
+    if (e.repeat) return // a held Enter sends once
     submit()
   }
 }
