@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import {
   GROUP_BUILTIN,
   GROUP_CATALOG,
+  GROUP_PENDING,
   MCP_CATALOG,
   availableCatalog,
   blankForm,
@@ -54,7 +55,7 @@ const remote = {
   enabled: false,
 }
 
-const labels = { builtin: 'Built-in', catalog: 'Recommended', transport: (t) => t.toUpperCase() }
+const labels = { pending: 'Pending review', builtin: 'Built-in', catalog: 'Recommended', transport: (t) => t.toUpperCase() }
 
 test('serverLine joins command + args, or shows the URL', () => {
   assert.equal(serverLine(fs), 'npx -y @modelcontextprotocol/server-filesystem')
@@ -263,4 +264,28 @@ test('setupTargetFor takes the default model and default account of the engine',
   assert.deepEqual(setupTargetFor('claude', models, accounts), { engine: 'claude', model: 'claude-sonnet-4-6', accountId: 'c2' })
   // No default Codex account: the shared login, and the engine's own model.
   assert.deepEqual(setupTargetFor('codex', models, accounts), { engine: 'codex', model: '', accountId: '' })
+})
+
+test('groupMcpRows: servers an agent proposed come first, out of their transport folder', () => {
+  const proposed = { ...fs, id: 'p1', name: 'proposed-fs', enabled: false, proposed: true }
+  const rows = [
+    serverRow(fs),
+    builtinRow({ name: 'puppeteer', tools: 'mcp__puppeteer__*', tone: 'success' }, ''),
+    serverRow(proposed),
+  ]
+  assert.deepEqual(
+    groupMcpRows(rows, labels).map((g) => [g.key, g.label, g.rows.map((r) => r.id)]),
+    [
+      [GROUP_PENDING, 'Pending review', ['p1']],
+      [GROUP_BUILTIN, 'Built-in', ['builtin:puppeteer']],
+      ['stdio', 'STDIO', ['a1']],
+    ],
+  )
+  // Reviewed (saved in the app): back in its transport folder.
+  assert.deepEqual(groupMcpRows([serverRow({ ...proposed, proposed: false })], labels).map((g) => g.key), ['stdio'])
+})
+
+test('formFromServer: a proposal has key names but nothing stored yet', () => {
+  const form = formFromServer({ ...fs, env_keys: ['FS_TOKEN'], header_keys: [], proposed: true })
+  assert.deepEqual(form.envRows, [{ key: 'FS_TOKEN', value: '', existing: false }])
 })

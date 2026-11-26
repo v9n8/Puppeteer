@@ -5,7 +5,7 @@
     "builtin": {
       "active": "Tích hợp sẵn · hoạt động",
       "disabled": "Tích hợp sẵn · đã tắt",
-      "description": "Dữ liệu của chính Puppeteer, dưới dạng các tool {tools}: ghi chú, todo, Session cũ (tìm và đọc), Project và repo, cây thư mục và git của Project, Slack thread app đã lưu, thư viện Skills và Rules, VPS và tài khoản cloud được quản lý, dev server, code index và đề xuất lịch chạy.",
+      "description": "Dữ liệu của chính Puppeteer, dưới dạng các tool {tools}: ghi chú, todo, Session cũ (tìm và đọc), Project và repo, cây thư mục và git của Project, Slack thread app đã lưu, thư viện Skills và Rules, VPS và tài khoản cloud được quản lý, dev server, code index, đề xuất lịch chạy và đề xuất MCP server.",
       "purpose": "Cho AI dùng những gì bạn lưu trong Puppeteer mà không phải dán vào prompt: nhớ lại một Session trước, ghi note hoặc todo, tra một rule, chạy lệnh trên server được quản lý.",
       "settings": "Cài đặt Google",
       "needsClient": "Tích hợp sẵn · cần OAuth client",
@@ -42,7 +42,8 @@
       "stdio": "stdio · tiến trình cục bộ",
       "http": "http · từ xa",
       "sse": "sse · từ xa",
-      "claudeai": "claude.ai · connector"
+      "claudeai": "claude.ai · connector",
+      "pending": "Chờ duyệt"
     },
     "noSelection": "Chọn một MCP server, hoặc tạo server mới",
     "allTypes": "Tất cả loại",
@@ -127,7 +128,12 @@
     "enabledHint": "Áp dụng ngay; tắt để không đưa vào các run mới.",
     "enabledHintDraft": "Server có được bật sẵn sau khi lưu hay không.",
     "testHint": "Kiểm tra server với cấu hình hiện tại — không cần lưu trước.",
-    "saveHint": "Lưu (⌘/Ctrl+S)"
+    "saveHint": "Lưu (⌘/Ctrl+S)",
+    "proposal": {
+      "from": "Một agent đã đề xuất server này trong Session “{session}”. Server vẫn tắt cho tới khi bạn bật. Lệnh sẽ chạy:",
+      "check": "Kiểm tra lệnh trước khi bật: lệnh chạy với quyền của tài khoản bạn. Nhập giá trị các khoá nếu cần, rồi lưu hoặc bật.",
+      "sessionGone": "(đã xoá)"
+    }
   },
   "aiAdd": {
     "title": "Thêm bằng AI",

@@ -21,6 +21,12 @@ export interface McpServer {
   header_keys: string[]
   enabled: boolean
   created_at: string
+  /** Proposed by an agent (`mcp_server_propose`) and not reviewed yet: off until the user saves it. */
+  proposed: boolean
+  /** The Session that proposed it, and its title (null once that Session is gone). */
+  proposed_run_id: string | null
+  proposed_run_title: string | null
+  proposed_at: string | null
 }
 
 /** A server the MCP form edits, tests and exports: every one but a claude.ai connector. */

@@ -1069,11 +1069,7 @@ async fn collect(
     let commands = collect_library_items(db, LibraryKind::Command).await?;
 
     let mut mcp_servers = Vec::new();
-    for id in sqlx::query_scalar::<_, String>("SELECT id FROM mcp_servers ORDER BY name")
-        .fetch_all(db)
-        .await
-        .map_err(err)?
-    {
+    for id in crate::commands::mcp_proposed::backup_server_ids(db).await? {
         let server = mcp::get_mcp_server(app.state::<Db>(), id.clone()).await?;
         if with_secrets {
             let s = secrets::get_mcp_secrets(&id);
@@ -1561,7 +1557,7 @@ async fn collect_projects(db: &Db) -> Result<Vec<ProjectEntry>, String> {
         let commands = library_items::applied_names(db, LibraryKind::Command, &id).await?;
         let mcp_servers = names(
             "SELECT m.name FROM project_mcp_servers pm JOIN mcp_servers m ON m.id = pm.server_id \
-             WHERE pm.project_id = ? ORDER BY m.name",
+             WHERE pm.project_id = ? AND m.proposed = 0 ORDER BY m.name",
         )
         .await?;
         let github_accounts = names(
@@ -5441,6 +5437,7 @@ mod tests {
             header_keys: vec![],
             enabled: true,
             created_at: String::new(),
+            proposal: Default::default(),
         }
     }
 

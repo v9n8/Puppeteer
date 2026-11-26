@@ -279,6 +279,7 @@ mod tests {
             header_keys: vec![],
             enabled: true,
             created_at: "c".into(),
+            proposal: Default::default(),
         };
         assert_eq!(
             run_entry(&db, Some("acc-a"), &server).await,

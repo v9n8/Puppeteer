@@ -218,6 +218,7 @@ const groups = computed(() =>
       (!typeFilter.value || mcpRowType(r) === typeFilter.value)
       && matchesMcpRow(r, search.value)),
     {
+      pending: t('mcp.list.groups.pending'),
       builtin: t('mcp.list.groups.builtin'),
       catalog: t('mcp.list.recommended'),
       transport: (tr) => t(`mcp.list.groups.${tr}`),

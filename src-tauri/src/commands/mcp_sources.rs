@@ -213,6 +213,7 @@ mod tests {
                 header_keys: vec![],
                 enabled: false,
                 created_at: "c".into(),
+                proposal: Default::default(),
             };
             import_backup_mcp(&target, &server.id, &server, None).await.unwrap();
         }

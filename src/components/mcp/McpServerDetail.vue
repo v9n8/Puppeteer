@@ -34,6 +34,7 @@ import {
   formPayload,
   formSnapshot,
   isRemote,
+  serverLine,
   validateForm,
   validateHintedValues,
   validateTarget,
@@ -184,6 +185,17 @@ async function save() {
   }
 }
 
+// An agent proposed this server (`mcp_server_propose`): say where from, and show what
+// it would start in full — it runs with the user's rights once turned on.
+const proposal = computed(() => {
+  const s = props.server
+  if (!s?.proposed) return null
+  return {
+    session: s.proposed_run_title || s.proposed_run_id || t('mcp.detail.proposal.sessionGone'),
+    line: serverLine(s),
+  }
+})
+
 const meta = computed(() => {
   const parts = [form.value.transport, enabled.value ? t('mcp.editor.enabled') : t('mcp.editor.disabled')]
   parts.push(
@@ -259,6 +271,17 @@ defineExpose({ dirty })
         </DropdownMenu>
       </template>
     </DetailHeader>
+
+    <Banner
+      v-if="proposal"
+      tone="warning"
+      :icon="AlertTriangle"
+      class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs"
+    >
+      <p>{{ t('mcp.detail.proposal.from', { session: proposal.session }) }}</p>
+      <p class="mt-1 whitespace-pre-wrap break-all font-mono">{{ proposal.line }}</p>
+      <p class="mt-1">{{ t('mcp.detail.proposal.check') }}</p>
+    </Banner>
 
     <Banner
       v-if="validationError"

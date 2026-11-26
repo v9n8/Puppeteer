@@ -20,6 +20,8 @@ export interface McpServerLike {
   args: string[]
   url: string | null
   enabled: boolean
+  /** Proposed by an agent, not reviewed yet. */
+  proposed?: boolean
 }
 
 /**
@@ -80,6 +82,8 @@ export interface McpRow {
   enabled: boolean
   /** Built-ins only. */
   tone?: BuiltinTone
+  /** Servers only: proposed by an agent, waiting for review. */
+  proposed?: boolean
 }
 
 /** What a built-in native server looks like to the screen. */
@@ -105,6 +109,7 @@ export function serverRow(s: McpServerLike): McpRow {
     description: s.description,
     transport: s.transport,
     enabled: s.enabled,
+    proposed: s.proposed === true,
   }
 }
 
@@ -137,6 +142,7 @@ export function matchesMcpRow(row: McpRow, search: string): boolean {
   return matchesSearch(haystack(row.name, row.line, row.description), search)
 }
 
+export const GROUP_PENDING = 'pending'
 export const GROUP_BUILTIN = 'builtin'
 export const GROUP_CATALOG = 'catalog'
 const TRANSPORT_ORDER: McpServerTransport[] = ['stdio', 'http', 'sse', 'claudeai']
@@ -152,24 +158,26 @@ export function mcpRowType(row: McpRow): string {
 export const MCP_TYPES: string[] = [GROUP_BUILTIN, ...TRANSPORT_ORDER, GROUP_CATALOG]
 
 export interface McpGroupLabels {
+  pending: string
   builtin: string
   catalog: string
   transport: (t: McpServerTransport) => string
 }
 
 /**
- * Sidebar folders: Built-in first, then the user's servers by transport
- * (stdio, http, sse, claude.ai connectors — a fixed order, not A–Z), Recommended last. Empty
- * folders are dropped; rows keep their input order.
+ * Sidebar folders: servers an agent proposed (waiting for review) first, then Built-in,
+ * then the user's servers by transport (stdio, http, sse, claude.ai connectors — a fixed
+ * order, not A–Z), Recommended last. Empty folders are dropped; rows keep their input order.
  */
 export function groupMcpRows(rows: readonly McpRow[], labels: McpGroupLabels): RowGroup<McpRow>[] {
   const out: RowGroup<McpRow>[] = []
   const push = (key: string, label: string, list: McpRow[]) => {
     if (list.length > 0) out.push({ key, label, rows: list })
   }
+  push(GROUP_PENDING, labels.pending, rows.filter((r) => r.kind === 'server' && r.proposed))
   push(GROUP_BUILTIN, labels.builtin, rows.filter((r) => r.kind === 'builtin'))
   for (const t of TRANSPORT_ORDER) {
-    push(t, labels.transport(t), rows.filter((r) => r.kind === 'server' && r.transport === t))
+    push(t, labels.transport(t), rows.filter((r) => r.kind === 'server' && !r.proposed && r.transport === t))
   }
   push(GROUP_CATALOG, labels.catalog, rows.filter((r) => r.kind === 'catalog'))
   return out
@@ -232,8 +240,9 @@ export function formFromServer(
     command: s.command ?? '',
     argsText: (s.args ?? []).join('\n'),
     url: s.url ?? '',
-    envRows: s.env_keys.map((key) => ({ key, value: '', existing: true })),
-    headerRows: s.header_keys.map((key) => ({ key, value: '', existing: true })),
+    // A proposal's keys are names only: nothing is stored for them yet.
+    envRows: s.env_keys.map((key) => ({ key, value: '', existing: !s.proposed })),
+    headerRows: s.header_keys.map((key) => ({ key, value: '', existing: !s.proposed })),
     enabled: s.enabled,
   }
 }

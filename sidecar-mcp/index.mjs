@@ -31,6 +31,7 @@ import { runOnServer } from './lib/ssh.mjs';
 import { slackThreadTools } from './lib/slack-thread-tools.mjs';
 import { scheduleTools } from './lib/schedule-tools.mjs';
 import { sessionTools } from './lib/session-tools.mjs';
+import { mcpProposeTools } from './lib/mcp-propose.mjs';
 import { devServerTools } from './lib/dev-servers.mjs';
 import { codeIndexTools } from './lib/code-index.mjs';
 import { formatEstimate } from './lib/todo-fields.mjs';
@@ -267,6 +268,10 @@ const tools = {
   // ---- Sessions (write) -------------------------------------------------------
   // Flag / archive another session of this project only (lib/session-tools.mjs).
   ...sessionTools(),
+
+  // ---- MCP servers -------------------------------------------------------------
+  // Proposals only (migration 0037): created off, the user reviews and turns them on (lib/mcp-propose.mjs).
+  ...mcpProposeTools(),
 
   // ---- Dev servers -----------------------------------------------------------
   // Declared per project; never spawned here (lib/dev-servers.mjs).

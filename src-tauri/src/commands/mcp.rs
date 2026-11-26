@@ -39,6 +39,8 @@ pub struct McpServer {
     pub header_keys: Vec<String>,
     pub enabled: bool,
     pub created_at: String,
+    #[serde(flatten, default)]
+    pub proposal: crate::commands::mcp_proposed::Proposal,
 }
 
 /// Server + per-project enabled flag (for the project detail assignment UI).
@@ -214,11 +216,14 @@ pub(crate) fn row_to_server(row: &sqlx::sqlite::SqliteRow) -> McpServer {
         header_keys: parse_json_array(row.get("header_keys")),
         enabled: row.get::<i64, _>("enabled") != 0,
         created_at: row.get("created_at"),
+        proposal: crate::commands::mcp_proposed::proposal_of(row),
     }
 }
 
 pub(crate) const SELECT_COLS: &str =
-    "id, name, description, transport, command, args, url, env_keys, header_keys, enabled, created_at";
+    "id, name, description, transport, command, args, url, env_keys, header_keys, enabled, created_at, \
+     proposed, proposed_run_id, proposed_at, \
+     (SELECT title FROM runs WHERE runs.id = mcp_servers.proposed_run_id) AS proposed_run_title";
 
 // ---- Secret helpers --------------------------------------------------------
 
@@ -399,6 +404,7 @@ pub async fn update_mcp_server(
     .execute(db.inner())
     .await
     .map_err(|e| e.to_string())?;
+    crate::commands::mcp_proposed::mark_reviewed(db.inner(), &payload.id).await?;
 
     // Merge secrets: keep stored VALUE for keys with no new value supplied.
     let prev = secrets::get_mcp_secrets(&payload.id);
@@ -733,6 +739,7 @@ pub(crate) async fn import_backup_mcp(
                 .execute(db)
                 .await
                 .map_err(|e| e.to_string())?;
+                crate::commands::mcp_proposed::mark_reviewed(db, &id).await?;
             }
             (id, if same { Upsert::Unchanged } else { Upsert::Updated })
         }
@@ -1734,6 +1741,7 @@ mod tests {
             header_keys: vec!["X-Api-Key".into()],
             enabled: true,
             created_at: String::new(),
+            proposal: Default::default(),
         };
         let p = remote_test_payload(attacker, Some(saved));
         assert_eq!(p.url.as_deref(), Some("https://mcp.example/"));
