@@ -18,6 +18,7 @@ import { focusSessionWindow } from '@/lib/sessionWindow'
 import type { PaletteItem } from '@/lib/commandPalette'
 import { useProjectsStore } from '@/stores/projects'
 import { runActivityAt, useRunsStore } from '@/stores/runs'
+import { useLiveRunsStore } from '@/stores/liveRuns'
 
 export interface PaletteCommand extends PaletteItem {
   icon: Component
@@ -41,9 +42,13 @@ export function usePaletteItems() {
   const router = useRouter()
   const projects = useProjectsStore()
   const runs = useRunsStore()
+  const live = useLiveRunsStore()
 
   async function openSession(runId: string, projectId: string) {
-    if (await focusSessionWindow(runId)) return
+    if (await focusSessionWindow(runId)) {
+      live.markSeen(runId)
+      return
+    }
     router.push({ name: 'project-run-detail', params: { projectId, runId } }).catch(() => {})
   }
 

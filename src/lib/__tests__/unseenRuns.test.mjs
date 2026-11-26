@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { isUnseenDone, unseenRunIds } from '../unseenRuns.ts'
+import { isUnseenDone, liveRunIdsOfProject, unseenRunIds } from '../unseenRuns.ts'
 import { runningRows } from '../runningSessions.ts'
 
 const live = (runId, o = {}) => ({
@@ -97,4 +97,26 @@ test('History rows show the dot, the main window keeps the Dock badge', () => {
   assert.match(badge, /isRemoteMode\(\)/)
   const caps = JSON.parse(readFileSync(new URL('../../../src-tauri/capabilities/default.json', import.meta.url), 'utf8'))
   assert.ok(caps.permissions.includes('core:window:allow-set-badge-count'))
+})
+
+test('the Dock badge is macOS only and a failed call does not turn it off for good', () => {
+  const badge = read('composables/useUnseenBadge.ts')
+  assert.match(badge, /if \(!IS_MAC \|\| isRemoteMode\(\)\) return/)
+  assert.doesNotMatch(badge, /unsupported/)
+  assert.match(badge, /now - lastWarnAt < WARN_INTERVAL_MS/)
+})
+
+test('a trashed project drops its live sessions, and only those', () => {
+  const sessions = [live('a'), live('b', { projectId: 'p2' }), live('c')]
+  assert.deepEqual(liveRunIdsOfProject(sessions, 'p1'), ['a', 'c'])
+  assert.deepEqual(liveRunIdsOfProject(sessions, 'p3'), [])
+})
+
+test('"Clear all" and "Move project to Trash" discard the trashed runs\' live sessions', () => {
+  const overview = read('components/projects/ProjectOverview.vue')
+  assert.match(overview, /for \(const id of trashed\) live\.discard\(id\)/)
+  assert.match(
+    overview,
+    /await store\.removeProject\(project\.id\)\s*for \(const id of liveRunIdsOfProject\(live\.sessions\.values\(\), project\.id\)\) live\.discard\(id\)/,
+  )
 })

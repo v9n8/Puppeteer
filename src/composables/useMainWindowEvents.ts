@@ -15,6 +15,7 @@ import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
 import { EVT_TRASH_CHANGED } from '@/lib/trash'
 import { EVT_RUN_TITLE, type RunTitleEvent } from '@/lib/runTitle'
+import { listenRunSeen } from '@/lib/runSeen'
 import { PR_INBOX_WINDOW_OPEN_ROUTE, type PrInboxWindowOpenRoute } from '@/lib/prInboxWindow'
 import { CALENDAR_WINDOW_OPEN_ROUTE, type CalendarWindowOpenRoute } from '@/lib/calendarWindow'
 import { SCREEN_OPEN_ROUTE, type ScreenOpenRoute } from '@/lib/detachedScreens'
@@ -101,13 +102,18 @@ export function useMainWindowEvents() {
   let unlistenTrashChanged: UnlistenFn | null = null
   // A session got its automatic short name: the sidebar and the dock follow.
   let unlistenRunTitle: UnlistenFn | null = null
+  // A session pop-out showed a run: its finish is seen here too (Dock badge, History dot).
+  let unlistenRunSeen: UnlistenFn | null = null
 
   // A session row in the menu-bar switcher (or a linked session in the Slack /
   // Notes / Todos windows) was clicked: show the run where it lives — its own
   // pop-out if it has one, otherwise this window. `projectHint` covers runs this
   // window never loaded.
   async function openRunFromTray(runId: string, projectHint?: string, preferMain = false) {
-    if (!preferMain && (await focusSessionWindow(runId))) return
+    if (!preferMain && (await focusSessionWindow(runId))) {
+      live.markSeen(runId)
+      return
+    }
     const projectId =
       live.sessions.get(runId)?.projectId ?? runsStore.runMeta.get(runId)?.project_id ?? projectHint
     if (!projectId) return
@@ -234,6 +240,8 @@ export function useMainWindowEvents() {
     unlistenTrashChanged = null
     unlistenRunTitle?.()
     unlistenRunTitle = null
+    unlistenRunSeen?.()
+    unlistenRunSeen = null
   })
 
   async function listenMainWindowEvents() {
@@ -405,6 +413,14 @@ export function useMainWindowEvents() {
       unlistenRunTitle = await listen<RunTitleEvent>(EVT_RUN_TITLE, (e) => {
         const { run_id, title } = e.payload ?? {}
         if (run_id && title) runsStore.setRunTitle(run_id, title)
+      })
+    } catch {
+      // Ignore (e.g. running outside the Tauri shell during dev in a browser).
+    }
+
+    try {
+      unlistenRunSeen = await listenRunSeen(listen, (runId) => {
+        if (live.get(runId)?.notifyDone) live.markSeen(runId)
       })
     } catch {
       // Ignore (e.g. running outside the Tauri shell during dev in a browser).

@@ -173,7 +173,10 @@ async function stopEverything() {
 async function openSession(e: BgEntry) {
   const runId = e.run_id
   if (!runId) return
-  if (await focusSessionWindow(runId)) return
+  if (await focusSessionWindow(runId)) {
+    live.markSeen(runId)
+    return
+  }
   const projectId = e.project_id ?? runsStore.runMeta.get(runId)?.project_id ?? null
   if (!projectId) return
   live.markSeen(runId)

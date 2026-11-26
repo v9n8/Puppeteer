@@ -54,3 +54,18 @@ export function unseenRunIds(
   for (const id of busyConductors) out.delete(id)
   return out
 }
+
+/**
+ * Live sessions of a project, to drop when the project goes to the Trash: a
+ * trashed run has no History row left to open, so its finish must stop counting.
+ * Trashing a project is refused while one of its runs is active, so none of
+ * these is still streaming.
+ */
+export function liveRunIdsOfProject(
+  live: Iterable<{ runId: string; projectId: string }>,
+  projectId: string,
+): string[] {
+  const out: string[] = []
+  for (const s of live) if (s.projectId === projectId) out.push(s.runId)
+  return out
+}

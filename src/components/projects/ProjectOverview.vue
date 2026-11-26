@@ -34,6 +34,7 @@ import { useRunsStore } from '@/stores/runs'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { useServersStore, type ProjectServer } from '@/stores/servers'
 import { enterUnlessIme } from '@/lib/imeKey'
+import { liveRunIdsOfProject } from '@/lib/unseenRuns'
 
 const props = defineProps<{ project: Project }>()
 const emit = defineEmits<{ open: [section: ProjectSectionId] }>()
@@ -296,7 +297,10 @@ async function clearSessions() {
     const before = runsStore.runs.map((r) => r.id)
     await runsStore.deleteAllRuns(project.id)
     const kept = new Set(runsStore.runs.map((r) => r.id))
-    sessionTabs.forget(before.filter((id) => !kept.has(id)))
+    const trashed = before.filter((id) => !kept.has(id))
+    sessionTabs.forget(trashed)
+    // A trashed run has no History row left: its unseen finish must leave the Dock badge.
+    for (const id of trashed) live.discard(id)
     toast.success(t('run.allRunsDeleted'))
   } catch (e) {
     toast.error(String(e))
@@ -314,6 +318,7 @@ async function remove() {
   }))) return
   try {
     await store.removeProject(project.id)
+    for (const id of liveRunIdsOfProject(live.sessions.values(), project.id)) live.discard(id)
     toast.success(t('projects.toastDeleted'))
   } catch (e) {
     toast.error(String(e))
