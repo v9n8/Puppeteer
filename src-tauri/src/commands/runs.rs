@@ -3052,6 +3052,12 @@ pub struct RunLogSearch {
 /// collapsed markers or drops: harness-injected ones (`isMeta` / `isSynthetic`:
 /// skill bodies, local-command caveats) and a slash command's `<command-*>`
 /// wrapper, of which only the name, args and stdout are shown.
+///
+/// The session-search index (`session_search`) stores these texts. Since CA-21
+/// a growing log only appends records past the last indexed one, so rows
+/// before it are never read again: a change to what this returns must ship
+/// with an index reset, e.g. a migration `DELETE FROM session_search_runs;`,
+/// so `catch_up` rebuilds every run with the new rule.
 pub(crate) fn record_texts(v: &serde_json::Value) -> Vec<Cow<'_, str>> {
     use serde_json::Value;
     let ty = v.get("type").and_then(|t| t.as_str()).unwrap_or("");
