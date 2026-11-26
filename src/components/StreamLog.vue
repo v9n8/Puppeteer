@@ -1119,7 +1119,7 @@ function toolResult(e: StreamEntry): unknown {
         v-entry-size
         :data-user-turn="entry.kind === 'user' ? i : undefined"
         :class="{ 'stream-entry': running && i !== entries.length - 1, 'turn-step-wrap': stepClass(i) === 'turn-step' }"
-        v-memo="[entry, toolResult(entry), expanded[i], expandedCompacts.has(i), copiedCmd[i], expandedMessageIndices.has(i), running && i === entries.length - 1, i === streamingTextIndex ? shownLength : -1, footerKey(i), stepClass(i), quoteSetOf(entry), fileListVersion, entry.kind === 'user' ? promptPathsVersion : 0, subagents.childrenOf.get(i)?.length, subagentFind.has(i), thinkingHits.has(i)]"
+        v-memo="[entry, toolResult(entry), expanded[i], expandedCompacts.has(i), copiedCmd[i], expandedMessageIndices.has(i), running && i === entries.length - 1, i === streamingTextIndex ? shownLength : -1, footerKey(i), stepClass(i), quoteSetOf(entry), fileListVersion, entry.kind === 'user' ? promptPathsVersion : 0, subagents.childrenOf.get(i)?.length, subagentFind.get(i)?.join(), thinkingHits.has(i)]"
       >
       <div :class="stepClass(i)">
       <!-- System init banner -->
@@ -1424,7 +1424,7 @@ function toolResult(e: StreamEntry): unknown {
             <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">{{ t('streamLog.task') }}</div>
             <pre class="text-2xs font-mono text-foreground/70 whitespace-pre-wrap break-words max-h-60 overflow-auto">{{ agentInfo(entry.input).prompt }}</pre>
           </div>
-          <SubagentGroup v-if="subagents.childrenOf.has(i)" :entries="entries" :children="subagents.childrenOf.get(i)!" :tool-style="toolStyle" :find-hit="subagentFind.has(i)" />
+          <SubagentGroup v-if="subagents.childrenOf.has(i)" :entries="entries" :children="subagents.childrenOf.get(i)!" :tool-style="toolStyle" :find-rows="subagentFind.get(i)" />
           <div v-if="entry.result" class="px-3 py-2 border-t border-border">
             <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">{{ entry.result.is_error ? t('streamLog.error') : t('streamLog.result') }}</div>
             <div

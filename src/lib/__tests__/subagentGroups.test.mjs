@@ -18,7 +18,7 @@ register(
       }`),
 )
 const {
-  latestSubagentTool, subagentFlags, subagentGroups, subagentStepCount, subagentStepLine,
+  latestSubagentTool, subagentFlags, subagentGroups, subagentStepCount, subagentStepDetail, subagentStepLine,
 } = await import('../subagentGroups.ts')
 const { subagentFindHits, turnActivity } = await import('../turnActivity.ts')
 const { applyStreamEvent, createStreamState } = await import('../streamEvents.ts')
@@ -137,12 +137,31 @@ test('turnActivity: subagent edits still count as files edited', () => {
   assert.equal(turnActivity(entries, false).blocks[0].filesEdited, 1)
 })
 
-test('find: a hit in a subagent step opens its block and its card', () => {
+test('find: a hit in a subagent step opens its block, its card and the steps that hold it', () => {
   const entries = agentTurn()
   const { childrenOf } = subagentGroups(entries)
-  assert.deepEqual([...subagentFindHits(entries, childrenOf, 'bug')], [1])
+  assert.deepEqual([...subagentFindHits(entries, childrenOf, 'bug')], [[1, [3]]])
   assert.deepEqual([...subagentFindHits(entries, childrenOf, 'nothing here')], [])
   assert.deepEqual([...subagentFindHits(entries, childrenOf, '')], [])
+})
+
+test('find: a hit beyond a step\'s one line opens that row, and the open row shows the hit', () => {
+  const entries = [
+    user('q'),
+    tool('a1', 'Agent'),
+    text('first line\nsecond\nthe needle is here', sub('a1')),
+    tool('b1', 'Bash', { description: 'run the checks', command: 'make "needle"' }, { ...sub('a1'), result: { content: 'all good', is_error: false } }),
+    tool('r1', 'Read', { file_path: '/other.ts' }, sub('a1')),
+  ]
+  const { childrenOf } = subagentGroups(entries)
+  const hits = subagentFindHits(entries, childrenOf, 'needle')
+  assert.deepEqual([...hits], [[1, [2, 3]]], 'only the rows holding the query open')
+  for (const k of hits.get(1)) {
+    assert.equal(subagentStepLine(entries[k]).includes('needle'), false, 'the hit is not on the row line')
+    assert.ok(subagentStepDetail(entries[k]).includes('needle'), `row ${k} shows the hit once open`)
+  }
+  assert.ok(subagentStepDetail(entries[3]).includes('make "needle"'), 'input values are shown as written, not JSON-escaped')
+  assert.ok(subagentStepDetail(entries[3]).includes('all good'), 'the output still shows')
 })
 
 test('latestSubagentTool names the newest tool call, step lines say what it acts on', () => {

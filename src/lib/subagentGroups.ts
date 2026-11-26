@@ -16,6 +16,7 @@ interface EntryLike {
   text?: string
   label?: string
   input?: unknown
+  result?: { content?: string }
   streaming?: boolean
   sub?: boolean
   parent?: string
@@ -123,4 +124,23 @@ export function subagentStepLine(e: EntryLike): string {
   }
   if (e.kind === 'injected') return e.label || firstLine(e.text)
   return firstLine(e.text)
+}
+
+/**
+ * What a step shows once its row is open: a tool's input fields (string values
+ * as written, so a ⌘F query typed from them matches) and its output, or the
+ * full text. With the row's name and line, it holds every field a ⌘F hit can
+ * come from (lib/turnActivity `subagentFindHits`), so a row opened by a hit shows it.
+ */
+export function subagentStepDetail(e: EntryLike): string {
+  if (e.kind !== 'tool') return e.text ?? ''
+  const input = e.input
+  let inputText = ''
+  if (typeof input === 'string') inputText = input
+  else if (input && typeof input === 'object') {
+    inputText = Object.entries(input as Record<string, unknown>)
+      .map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)
+      .join('\n')
+  }
+  return [inputText, e.result?.content ?? ''].filter(Boolean).join('\n\n')
 }

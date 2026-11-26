@@ -232,19 +232,21 @@ export function activityMatches(
 }
 
 /**
- * The Agent cards whose subagent steps hold a ⌘F query, so the card and its
- * step list can open for the in-page highlight, like `activityMatches`.
+ * The Agent cards whose subagent steps hold a ⌘F query → those steps, so the
+ * card, its step list and the rows of those steps (lib/subagentGroups
+ * `subagentStepDetail`) can open for the in-page highlight, like `activityMatches`.
  */
 export function subagentFindHits(
   entries: readonly EntryLike[],
   childrenOf: ReadonlyMap<number, number[]>,
   query: string | undefined,
   caseSensitive = false,
-): Set<number> {
-  const hits = new Set<number>()
+): Map<number, number[]> {
+  const hits = new Map<number, number[]>()
   if (!query) return hits
   for (const [card, children] of childrenOf) {
-    if (activityMatches(entries, { members: children }, query, caseSensitive)) hits.add(card)
+    const rows = children.filter((k) => activityMatches(entries, { members: [k] }, query, caseSensitive))
+    if (rows.length) hits.set(card, rows)
   }
   return hits
 }
