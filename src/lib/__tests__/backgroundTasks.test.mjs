@@ -3,7 +3,7 @@
 // Run: node --test src/lib/__tests__/backgroundTasks.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { composerStatus, readSnapshot, taskLabel, turnBusy, turnJustEnded, waitsOnBackground } from '../backgroundTasks.ts'
+import { composerStatus, elapsedLabel, readSnapshot, taskLabel, turnBusy, turnJustEnded, waitsOnBackground } from '../backgroundTasks.ts'
 
 const bash = { taskId: 'b1', taskType: 'local_bash', description: 'grep -n foo', subagentType: null }
 
@@ -78,4 +78,28 @@ test('taskLabel: the description on one line, else the kind', () => {
   assert.equal(taskLabel({ ...bash, description: '', subagentType: 'Explore' }), 'Explore')
   assert.equal(taskLabel({ ...bash, description: '' }), 'local_bash')
   assert.equal(taskLabel({ taskId: 'x', taskType: '', description: '', subagentType: null }), 'x')
+})
+
+test('readSnapshot reads when the app first saw a task; an older snapshot without it still reads', () => {
+  const got = readSnapshot({
+    turn_done: true,
+    tasks: [
+      { task_id: 'b1', task_type: 'local_bash', description: 'grep -n foo', started_at: '2026-11-27T09:00:00+00:00' },
+      { task_id: 'b2', task_type: 'local_bash', description: 'old', started_at: 'not a time' },
+      { task_id: 'b3', task_type: 'local_bash', description: 'older' },
+    ],
+  })
+  assert.equal(got.tasks[0].startedAt, Date.parse('2026-11-27T09:00:00Z'))
+  assert.equal('startedAt' in got.tasks[1], false)
+  assert.deepEqual(got.tasks[2], { taskId: 'b3', taskType: 'local_bash', description: 'older', subagentType: null })
+})
+
+test('elapsedLabel counts whole seconds, then minutes, then hours', () => {
+  assert.equal(elapsedLabel(0, 0), '0s')
+  assert.equal(elapsedLabel(0, 9_900), '9s')
+  assert.equal(elapsedLabel(0, 130_000), '2m10s')
+  assert.equal(elapsedLabel(0, 3_599_000), '59m59s')
+  assert.equal(elapsedLabel(0, 3_900_000), '1h05m')
+  // A clock a little behind the backend's never reads negative.
+  assert.equal(elapsedLabel(5_000, 4_000), '0s')
 })

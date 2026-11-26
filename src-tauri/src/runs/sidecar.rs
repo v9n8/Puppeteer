@@ -1194,7 +1194,8 @@ pub async fn drain_sidecar(
                                     if let Some(tasks) = v.get("tasks") {
                                         live_bg_tasks = count_blocking_bg_tasks(tasks);
                                         if let Some(handles) = registry.lock().await.get_mut(&run_id) {
-                                            handles.turn_gate.bg_tasks = super::bg_tasks::blocking_tasks(tasks);
+                                            let next = super::bg_tasks::blocking_tasks(tasks);
+                                            handles.turn_gate.bg_tasks = super::bg_tasks::merge_started(&handles.turn_gate.bg_tasks, next, &chrono::Utc::now().to_rfc3339());
                                         }
                                     }
                                     // A `background_tasks_changed` that drains the last

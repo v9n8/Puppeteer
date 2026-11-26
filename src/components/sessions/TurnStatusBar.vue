@@ -5,23 +5,23 @@
 // or an answer, the click does that job instead (the chevron still opens the
 // list). State comes from useTurnStatus; the choice of status is lib/turnStatus.
 // A turn over while background tasks keep the session up lists those tasks
-// first, each with a Stop (BG-03).
+// first, each with a Stop (BG-03), how long it has run and its step (CA-28).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  Ban, Check, ChevronUp, Circle, CircleDot, Hourglass, Loader2, MessageCircleQuestion, ShieldAlert, Square, X,
+  Ban, Check, ChevronUp, Circle, CircleDot, Hourglass, Loader2, MessageCircleQuestion, ShieldAlert, X,
 } from 'lucide-vue-next'
 import { formatActivityDuration } from '@/lib/turnActivity'
 import { formatClock } from '@/lib/slackThreadUtils'
 import { engineLabel } from '@/lib/skillRows'
 import { openPermissionWindow } from '@/lib/permissionWindow'
-import { taskLabel } from '@/lib/backgroundTasks'
 import { useRunsStore } from '@/stores/runs'
 import { useToast } from '@/composables/useToast'
 import { useTurnStatus } from './useTurnStatus'
+import BgTaskCard from './BgTaskCard.vue'
 
 const { t, locale } = useI18n()
-const { currentRunId, currentRun, status, steps, todos, todo, stoppedAt, now, bgTasks } = useTurnStatus()
+const { currentRunId, currentRun, status, steps, todos, todo, stoppedAt, now, bgTasks, bgProgress } = useTurnStatus()
 const runsStore = useRunsStore()
 const { toast } = useToast()
 
@@ -191,22 +191,15 @@ const todoIconClass = { completed: 'text-emerald-500', in_progress: 'text-primar
           {{ t('run.turnStatus.bgTitle', { count: bgTasks.length }) }}
         </h3>
         <ul class="space-y-0.5">
-          <li v-for="task in bgTasks" :key="task.taskId" class="flex min-h-7 min-w-0 items-center gap-2 text-2xs">
-            <Hourglass class="h-3.5 w-3.5 shrink-0 text-primary" :stroke-width="2" />
-            <span class="w-20 shrink-0 truncate text-foreground/70">{{ task.subagentType || task.taskType }}</span>
-            <code class="min-w-0 flex-1 truncate font-mono text-foreground/60" :title="task.description">{{ taskLabel(task) }}</code>
-            <button
-              type="button"
-              class="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded border border-border px-2 text-foreground/80 hover:bg-muted disabled:cursor-default disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              :disabled="stoppingTasks.has(task.taskId)"
-              :title="t('run.turnStatus.stopTaskTitle')"
-              @click="stopTask(task.taskId)"
-            >
-              <Loader2 v-if="stoppingTasks.has(task.taskId)" class="h-3 w-3 animate-spin" :stroke-width="2" />
-              <Square v-else class="h-3 w-3" :stroke-width="2" fill="currentColor" />
-              {{ t('run.turnStatus.stopTask') }}
-            </button>
-          </li>
+          <BgTaskCard
+            v-for="task in bgTasks"
+            :key="task.taskId"
+            :task="task"
+            :progress="bgProgress.get(task.taskId)"
+            :now="now"
+            :stopping="stoppingTasks.has(task.taskId)"
+            @stop="stopTask(task.taskId)"
+          />
         </ul>
       </section>
       <section class="min-w-0">

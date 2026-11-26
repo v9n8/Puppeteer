@@ -137,7 +137,7 @@ mod tests {
             turn_done: true,
             tasks: tasks
                 .iter()
-                .map(|d| BgTask { task_id: format!("t-{d}"), task_type: "local_bash".into(), description: d.to_string(), subagent_type: None })
+                .map(|d| BgTask { task_id: format!("t-{d}"), task_type: "local_bash".into(), description: d.to_string(), subagent_type: None, started_at: String::new() })
                 .collect(),
             turn_ended_at: Some("2026-11-24T10:59:33+00:00".into()),
         }

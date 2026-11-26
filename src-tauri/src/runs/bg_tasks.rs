@@ -18,6 +18,10 @@ pub struct BgTask {
     pub description: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subagent_type: Option<String>,
+    /// When the app first saw the task (RFC 3339, set by `merge_started`): the
+    /// CLI does not say when it started one, and the webview counts the time
+    /// it has run from here, also after a reload.
+    pub started_at: String,
 }
 
 /// The tasks of a `background_tasks_changed` event: its `tasks` array is the
@@ -34,10 +38,26 @@ pub fn blocking_tasks(tasks: &Value) -> Vec<BgTask> {
                     task_type: text(task, "task_type").unwrap_or_default(),
                     description: text(task, "description").unwrap_or_default(),
                     subagent_type: text(task, "subagent_type"),
+                    started_at: String::new(),
                 })
             })
             .collect()
     })
+}
+
+/// The next live set with each task's `started_at`: kept from `prev` for a
+/// task still in it (same `task_id`), `now` for one new to it, or back after
+/// it left (each event replaces the whole set, so the times live here).
+pub fn merge_started(prev: &[BgTask], next: Vec<BgTask>, now: &str) -> Vec<BgTask> {
+    next.into_iter()
+        .map(|mut task| {
+            task.started_at = prev
+                .iter()
+                .find(|p| p.task_id == task.task_id)
+                .map_or_else(|| now.to_string(), |p| p.started_at.clone());
+            task
+        })
+        .collect()
 }
 
 /// What `run:bg_tasks:{run_id}` and `get_background_tasks` carry.
@@ -153,7 +173,31 @@ mod tests {
     #[test]
     fn a_task_without_an_id_cannot_be_stopped_so_it_is_skipped() {
         let got = blocking_tasks(&json!([{ "task_type": "local_bash", "description": "?" }, { "task_id": "x" }]));
-        assert_eq!(got, [BgTask { task_id: "x".into(), task_type: String::new(), description: String::new(), subagent_type: None }]);
+        assert_eq!(
+            got,
+            [BgTask { task_id: "x".into(), task_type: String::new(), description: String::new(), subagent_type: None, started_at: String::new() }]
+        );
+    }
+
+    fn ids_and_times(tasks: &[BgTask]) -> Vec<(&str, &str)> {
+        tasks.iter().map(|t| (t.task_id.as_str(), t.started_at.as_str())).collect()
+    }
+
+    #[test]
+    fn a_new_task_starts_now_and_a_known_one_keeps_its_time() {
+        let first = merge_started(&[], blocking_tasks(&json!([{ "task_id": "a" }])), "t1");
+        assert_eq!(ids_and_times(&first), [("a", "t1")]);
+        let second = merge_started(&first, blocking_tasks(&json!([{ "task_id": "a" }, { "task_id": "b" }])), "t2");
+        assert_eq!(ids_and_times(&second), [("a", "t1"), ("b", "t2")]);
+    }
+
+    #[test]
+    fn a_task_that_left_and_came_back_starts_again() {
+        let one = merge_started(&[], blocking_tasks(&json!([{ "task_id": "a" }, { "task_id": "b" }])), "t1");
+        let gone = merge_started(&one, blocking_tasks(&json!([{ "task_id": "b" }])), "t2");
+        assert_eq!(ids_and_times(&gone), [("b", "t1")]);
+        let back = merge_started(&gone, blocking_tasks(&json!([{ "task_id": "a" }, { "task_id": "b" }])), "t3");
+        assert_eq!(ids_and_times(&back), [("a", "t3"), ("b", "t1")]);
     }
 
     #[test]
@@ -175,13 +219,20 @@ mod tests {
         let snap = BgSnapshot {
             run_id: "r1".into(),
             turn_done: true,
-            tasks: vec![BgTask { task_id: "a".into(), task_type: "local_bash".into(), description: "grep".into(), subagent_type: None }],
+            tasks: vec![BgTask {
+                task_id: "a".into(),
+                task_type: "local_bash".into(),
+                description: "grep".into(),
+                subagent_type: None,
+                started_at: "2026-11-27T09:00:00+00:00".into(),
+            }],
             turn_ended_at: Some("t".into()),
         };
         assert_eq!(
             serde_json::to_value(&snap).unwrap(),
             json!({ "run_id": "r1", "turn_done": true, "turn_ended_at": "t",
-                    "tasks": [{ "task_id": "a", "task_type": "local_bash", "description": "grep" }] })
+                    "tasks": [{ "task_id": "a", "task_type": "local_bash", "description": "grep",
+                                "started_at": "2026-11-27T09:00:00+00:00" }] })
         );
     }
 }
@@ -201,7 +252,13 @@ pub(crate) mod stop_tests {
     async fn live(tasks: &[&str]) -> (RunRegistry, Echo) {
         let bg_tasks = tasks
             .iter()
-            .map(|id| BgTask { task_id: id.to_string(), task_type: "local_bash".into(), description: String::new(), subagent_type: None })
+            .map(|id| BgTask {
+                task_id: id.to_string(),
+                task_type: "local_bash".into(),
+                description: String::new(),
+                subagent_type: None,
+                started_at: String::new(),
+            })
             .collect();
         let registry = crate::runs::new_registry();
         let out = insert_live(&registry, "r1", TurnGate { bg_tasks, ..Default::default() }).await;

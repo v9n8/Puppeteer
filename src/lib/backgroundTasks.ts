@@ -11,6 +11,8 @@ export interface BgTask {
   taskType: string
   description: string
   subagentType: string | null
+  /** Epoch ms the app first saw the task; absent in a snapshot from before it was sent. */
+  startedAt?: number
 }
 
 export interface BackgroundState {
@@ -26,11 +28,13 @@ export function readSnapshot(raw: unknown): BackgroundState | null {
   const tasks: BgTask[] = []
   for (const t of Array.isArray(o.tasks) ? o.tasks : []) {
     if (!t || typeof t !== 'object' || typeof t.task_id !== 'string' || !t.task_id) continue
+    const startedAt = typeof t.started_at === 'string' ? Date.parse(t.started_at) : NaN
     tasks.push({
       taskId: t.task_id,
       taskType: typeof t.task_type === 'string' ? t.task_type : '',
       description: typeof t.description === 'string' ? t.description : '',
       subagentType: typeof t.subagent_type === 'string' ? t.subagent_type : null,
+      ...(Number.isFinite(startedAt) ? { startedAt } : {}),
     })
   }
   return { turnDone: o.turn_done === true, tasks }
@@ -70,4 +74,17 @@ export function turnJustEnded(prev: BackgroundState | null | undefined, next: Ba
 /** A task's one-line label: its description, else its kind. */
 export function taskLabel(task: BgTask): string {
   return task.description.replace(/\s+/g, ' ').trim() || task.subagentType || task.taskType || task.taskId
+}
+
+/**
+ * How long a task has run, as a ticking clock shows it: whole seconds ("9s",
+ * "2m10s", "1h05m"), never negative.
+ */
+export function elapsedLabel(startedAt: number, now: number): string {
+  const secs = Math.max(0, Math.floor((now - startedAt) / 1000))
+  const pad = (n: number) => String(n).padStart(2, '0')
+  if (secs < 60) return `${secs}s`
+  const mins = Math.floor(secs / 60)
+  if (mins < 60) return `${mins}m${pad(secs % 60)}s`
+  return `${Math.floor(mins / 60)}h${pad(mins % 60)}m`
 }

@@ -116,6 +116,8 @@ export type StreamEntry =
 
 /** Progress of a task (subagent, background shell…) as of its latest `task_*` event. */
 export interface TaskProgress {
+  /** The engine's id of the task, as the background-task list names it. */
+  taskId?: string
   toolUses?: number
   tokens?: number
   durationMs?: number
@@ -302,6 +304,7 @@ export function applyStreamEvent(
     state.entries[idx] = {
       ...entry,
       task: {
+        taskId: str(e.task_id) ?? prev.taskId,
         toolUses: num(usage.tool_uses) ?? prev.toolUses,
         tokens: num(usage.total_tokens) ?? prev.tokens,
         durationMs: num(usage.duration_ms) ?? prev.durationMs,
