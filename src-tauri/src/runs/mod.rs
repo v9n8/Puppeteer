@@ -14,6 +14,7 @@ pub mod live_records;
 pub mod liveness;
 pub mod mcp_blocked;
 pub mod model_usage;
+pub mod noise_events;
 pub mod permission;
 pub mod plan_usage_live;
 pub mod plan_usage_order;

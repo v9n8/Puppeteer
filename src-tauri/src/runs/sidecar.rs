@@ -1124,8 +1124,9 @@ pub async fn drain_sidecar(
                                 // Partial-message deltas are UI-only: the complete
                                 // `assistant` message that follows carries the same
                                 // text, so persisting (or forwarding) every delta would
-                                // only bloat the log and the remote stream.
-                                let is_delta = is_partial_delta(v);
+                                // only bloat the log and the remote stream. So would
+                                // the thinking-size estimates (`noise_events`).
+                                let is_delta = is_partial_delta(v) || super::noise_events::is_thinking_tokens(v);
                                 if !is_delta {
                                     append_log(&log_buf, &format!("{}\n", l)).await;
                                 }
