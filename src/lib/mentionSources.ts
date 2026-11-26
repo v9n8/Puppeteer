@@ -10,6 +10,11 @@ export interface MentionSource {
 
 export const MENTION_SOURCE_LIMIT = 8
 
+// An `@` token ends at whitespace (the popup's query and the chips alike), so a
+// name with a space (claude.ai connectors: `claude.ai Slack`) could be neither
+// narrowed nor chipped; such names are left out.
+const hasSpace = (name: string) => /\s/.test(name)
+
 /**
  * Skills, then MCP servers, from the newest `system` entry. Null when there is
  * no init yet or the newest one lists neither (Codex): an older init may belong
@@ -21,11 +26,24 @@ export function mentionSources(entries: readonly StreamEntry[]): MentionSource[]
     if (e.kind !== 'system') continue
     if (!e.skills && !e.mcpServers) return null
     return [
-      ...(e.skills ?? []).map((name): MentionSource => ({ kind: 'skill', name })),
-      ...(e.mcpServers ?? []).map((name): MentionSource => ({ kind: 'mcp', name })),
+      ...(e.skills ?? []).filter((n) => !hasSpace(n)).map((name): MentionSource => ({ kind: 'skill', name })),
+      ...(e.mcpServers ?? []).filter((n) => !hasSpace(n)).map((name): MentionSource => ({ kind: 'mcp', name })),
     ]
   }
   return null
+}
+
+/**
+ * The composer's sources: the live session's entries decide once they hold an
+ * init; the log on screen only fills in before that. So a live Codex init gives
+ * none even over a Claude log, the same "newest init decides" rule across both.
+ */
+export function composerMentionSources(
+  live: readonly StreamEntry[],
+  history: readonly StreamEntry[],
+): MentionSource[] {
+  const entries = live.some((e) => e.kind === 'system') ? live : history
+  return mentionSources(entries) ?? []
 }
 
 // Higher = more relevant, 0 = no match. Plugin skills are `plugin:skill`, so the

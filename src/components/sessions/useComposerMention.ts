@@ -6,7 +6,7 @@ import { ref, computed, watch, nextTick, type Ref } from 'vue'
 import type { ProjectEntry } from '@/stores/runs'
 import { useProjectFilesStore } from '@/stores/projectFiles'
 import { createPathChecker, matchProjectFile } from '@/lib/fileLinks'
-import { matchMentionSources, mentionSources, sourceMatcher, type MentionSource } from '@/lib/mentionSources'
+import { composerMentionSources, matchMentionSources, sourceMatcher, type MentionSource } from '@/lib/mentionSources'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { openSessionFile } from './openSessionFile'
 import type { RunSessionCore } from './useRunSessionCore'
@@ -143,11 +143,9 @@ export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDe
     return scored.slice(0, MENTION_LIMIT).map((x) => x.e)
   })
 
-  // Skills and MCP servers from the session's init: the live session first, then
-  // the log on screen. None before the first init or for Codex → files only.
-  const mentionSourceList = computed(
-    () => mentionSources(liveEntries.value) ?? mentionSources(historyEntries.value) ?? [],
-  )
+  // Skills and MCP servers from the session's init: the live session's once it has
+  // one, else the log on screen. None before the first init or for Codex → files only.
+  const mentionSourceList = computed(() => composerMentionSources(liveEntries.value, historyEntries.value))
   const matchSource = computed(() => sourceMatcher(mentionSourceList.value))
 
   // Skills / MCP servers first, then files; the keys walk this one list.

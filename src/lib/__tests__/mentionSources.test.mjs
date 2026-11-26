@@ -3,7 +3,7 @@
 // Run: node --test src/lib/__tests__/mentionSources.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mentionSources, matchMentionSources, sourceMatcher, MENTION_SOURCE_LIMIT } from '../mentionSources.ts'
+import { mentionSources, composerMentionSources, matchMentionSources, sourceMatcher, MENTION_SOURCE_LIMIT } from '../mentionSources.ts'
 import { splitMentions } from '../mentionSegments.ts'
 
 const init = (skills, mcpServers) => ({ kind: 'system', model: 'm', skills, mcpServers })
@@ -87,4 +87,34 @@ test('a plugin:skill mention is chipped whole; a trailing colon stays outside', 
   assert.deepEqual(chips('use @anthropic-skills:docx now'), ['@anthropic-skills:docx'])
   assert.deepEqual(chips('try @frontend-design: it helps'), ['@frontend-design'])
   assert.deepEqual(chips('@unknown-skill please'), [])
+})
+
+// Real init shape (claude.ai connectors): an `@` token ends at whitespace, so a
+// spaced name could be neither narrowed nor chipped once inserted.
+test('names with whitespace are left out', () => {
+  const entries = [init(['frontend-design', 'odd skill'], ['conductor', 'puppeteer', 'claude.ai Claude Docs', 'claude.ai Slack', 'tab\tname'])]
+  assert.deepEqual(mentionSources(entries), [skill('frontend-design'), mcp('conductor'), mcp('puppeteer')])
+})
+
+test('only spaced names gives an empty list, not null', () => {
+  assert.deepEqual(mentionSources([init([], ['claude.ai Slack'])]), [])
+})
+
+const claudeLog = [init(['frontend-design'], ['puppeteer']), { kind: 'text', text: 'done' }]
+
+test('the composer uses the live init once there is one', () => {
+  assert.deepEqual(composerMentionSources([init(['docx'], undefined)], claudeLog), [skill('docx')])
+})
+
+test('a live Codex init gives no sources even over a Claude log', () => {
+  assert.deepEqual(composerMentionSources([{ kind: 'system', model: 'gpt-5' }, { kind: 'text', text: 'hi' }], claudeLog), [])
+})
+
+test('before the live init arrives, the log on screen fills in', () => {
+  assert.deepEqual(composerMentionSources([{ kind: 'user', text: 'hi' }], claudeLog), [skill('frontend-design'), mcp('puppeteer')])
+  assert.deepEqual(composerMentionSources([], claudeLog), [skill('frontend-design'), mcp('puppeteer')])
+})
+
+test('no init anywhere gives an empty list', () => {
+  assert.deepEqual(composerMentionSources([], []), [])
 })
