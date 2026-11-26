@@ -35,5 +35,23 @@
     "nudge": "Message to the session",
     "inTrash": "Worker is in the Trash",
     "retried": "Retried on {to} after a failed check on {from}"
+  },
+  "merge": {
+    "viewDiff": "View diff",
+    "merge": "Merge",
+    "running": "The worker is still running: wait for its turn to end",
+    "noWorktree": "This worker has no worktree: it worked in the Project directory",
+    "dialogTitle": "Changes of worker {id}",
+    "loading": "Reading the worker's changes…",
+    "branchLine": "Branch {branch}, from commit {base} of the Project's current branch",
+    "noChanges": "Nothing to merge: the worker's branch brings no change.",
+    "truncated": "The patch is longer than 1 MiB and is cut here. The file list is complete.",
+    "binary": "Binary file",
+    "confirmTitle": "Merge the worker's branch?",
+    "confirmMessage": "Merge branch {branch} into the Project's current branch?\n{n} files, +{added} −{deleted}. Anything the worker has not committed is committed on its branch first. A conflict is aborted and the Project is left as it was.",
+    "merged": "Merged into the Project: commit {commit}.",
+    "rescued": "The worker's uncommitted changes were committed on its branch first.",
+    "conflict": "Not merged, conflict in: {files}. The Project is as it was and the branch keeps the work.",
+    "moreFiles": "{n} more"
   }
 }

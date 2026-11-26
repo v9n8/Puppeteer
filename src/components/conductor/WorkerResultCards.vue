@@ -3,17 +3,21 @@
 // conductor's conversation (V3-30). The numbers of edited files come from the
 // same records and the same `changedFiles` the worker's "Changed files" tab uses,
 // read when the card shows. The nudge the conductor got is one click away.
+// A worker in its own git worktree also gets "View diff" and "Merge" (CA-47).
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, Network } from 'lucide-vue-next'
-import { Button } from '@/components/ui'
+import { Button, Spinner } from '@/components/ui'
 import { changedFiles } from '@/lib/editStats'
 import { runStatusColorClass } from '@/lib/runDisplay'
 import { parseStreamLogWindow } from '@/lib/streamEvents'
+import { workerMergeState } from '@/lib/workerMerge'
 import { shortWorkerId, workerResultLine, workerRetriedLine, type WorkerEdits, type WorkerResult } from '@/lib/workerResults'
 import { useRunsStore } from '@/stores/runs'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { useRunSessionOptional } from '@/components/sessions/useRunSession'
+import WorkerDiffDialog from './WorkerDiffDialog.vue'
+import { useWorkerMerge } from './useWorkerMerge'
 
 const props = defineProps<{
   workers: WorkerResult[]
@@ -62,14 +66,29 @@ function inTrash(id: string): boolean {
   return list.length > 0 && !list.some((w) => w.worker_id === id)
 }
 
+// The card's own status is the one at the nudge; the worker may be running again
+// since. Until the worker list loads, the card's status stands (the backend still
+// refuses a merge mid-turn).
+function liveStatus(w: WorkerResult): string {
+  return session?.conductorWorkers.value.find((x) => x.worker_id === w.id)?.status ?? w.status
+}
+
+function mergeState(w: WorkerResult, trashed: boolean) {
+  const run = runsStore.runMeta.get(w.id) ?? runsStore.runs.find((r) => r.id === w.id)
+  const s = workerMergeState(run, liveStatus(w), trashed)
+  return { disabled: s.disabled, reason: s.reasonKey ? t(s.reasonKey) : undefined }
+}
+
 const cards = computed(() => props.workers.map((w) => {
   const e = edits.value[w.id] ?? null
+  const trashed = inTrash(w.id)
   return {
     w,
     line: workerResultLine(w, e, t),
     retried: workerRetriedLine(w, t),
     canSeeFiles: !!e && e.files > 0,
-    trashed: inTrash(w.id),
+    trashed,
+    merge: mergeState(w, trashed),
     statusLabel: t(`conductor.result.status.${w.status === 'failed' || w.status === 'cancelled' ? w.status : 'done'}`),
   }
 }))
@@ -82,6 +101,10 @@ function openChanged(id: string) {
   tabsStore.openChanged(id)
   void session?.openSession(id)
 }
+
+const { busyId, mergeWorker } = useWorkerMerge()
+const diffWorkerId = ref<string | null>(null)
+const diffMergeOff = computed(() => cards.value.find((c) => c.w.id === diffWorkerId.value)?.merge.reason)
 </script>
 
 <template>
@@ -120,6 +143,28 @@ function openChanged(id: string) {
           :title="c.trashed ? t('conductor.result.inTrash') : undefined"
           @click="openChanged(c.w.id)"
         >{{ t('conductor.result.openChanged') }}</Button>
+        <!-- A disabled Button takes no hover, so the wrapper carries the reason. -->
+        <span class="inline-flex" :title="c.merge.reason">
+          <Button
+            size="sm"
+            variant="outline"
+            class="min-h-7"
+            :disabled="c.merge.disabled"
+            @click="diffWorkerId = c.w.id"
+          >{{ t('conductor.merge.viewDiff') }}</Button>
+        </span>
+        <span class="inline-flex" :title="c.merge.reason">
+          <Button
+            size="sm"
+            variant="outline"
+            class="min-h-7"
+            :disabled="c.merge.disabled || busyId === c.w.id"
+            @click="mergeWorker(c.w.id)"
+          >
+            <Spinner v-if="busyId === c.w.id" />
+            {{ t('conductor.merge.merge') }}
+          </Button>
+        </span>
       </div>
     </div>
     <div v-if="nudge" class="text-xs text-foreground/55">
@@ -133,5 +178,12 @@ function openChanged(id: string) {
       <!-- The nudge carries the workers' reports (up to ~8,000 chars), so it scrolls in place. -->
       <div v-if="showNudge" class="mt-1 min-w-0 [overflow-wrap:anywhere] whitespace-pre-wrap max-h-[28rem] overflow-y-auto rounded-lg border border-border bg-muted/40 px-3 py-2.5 leading-relaxed">{{ nudge }}</div>
     </div>
+    <WorkerDiffDialog
+      v-if="session"
+      :open="!!diffWorkerId"
+      :worker-id="diffWorkerId ?? ''"
+      :merge-off-reason="diffMergeOff"
+      @close="diffWorkerId = null"
+    />
   </div>
 </template>

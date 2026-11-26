@@ -35,5 +35,23 @@
     "nudge": "Tin gửi conductor",
     "inTrash": "Worker đã ở Thùng rác",
     "retried": "Đã chạy lại trên {to} sau khi kiểm hỏng trên {from}"
+  },
+  "merge": {
+    "viewDiff": "Xem diff",
+    "merge": "Merge",
+    "running": "Worker đang chạy: chờ hết lượt",
+    "noWorktree": "Worker này không có worktree: nó làm ngay trong thư mục Project",
+    "dialogTitle": "Thay đổi của worker {id}",
+    "loading": "Đang đọc thay đổi của worker…",
+    "branchLine": "Branch {branch}, tách từ commit {base} của branch hiện tại của Project",
+    "noChanges": "Không có gì để merge: branch của worker không mang thay đổi nào.",
+    "truncated": "Patch dài hơn 1 MiB nên bị cắt ở đây. Danh sách file vẫn đủ.",
+    "binary": "File nhị phân",
+    "confirmTitle": "Merge branch của worker?",
+    "confirmMessage": "Merge branch {branch} vào branch hiện tại của Project?\n{n} file, +{added} −{deleted}. Phần worker chưa commit sẽ được commit trên branch của nó trước. Nếu xung đột, merge bị huỷ và Project giữ nguyên.",
+    "merged": "Đã merge vào Project: commit {commit}.",
+    "rescued": "Phần worker chưa commit đã được commit trên branch của nó trước.",
+    "conflict": "Chưa merge, xung đột ở: {files}. Project giữ nguyên, branch vẫn giữ phần việc.",
+    "moreFiles": "và {n} file khác"
   }
 }
