@@ -90,6 +90,15 @@ const LOCAL_ONLY_COMMANDS: &[&str] = &[
     "library_delete",
     "library_duplicate_to_global",
     "library_create",
+    // Library skills / rules: the same files, written through the typed commands.
+    "create_skill",
+    "update_skill",
+    "delete_skill",
+    "import_skill_zip",
+    "create_rule",
+    "update_rule",
+    "delete_rule",
+    "import_rule",
     // Turning Puppeteer's links into files across HOME and every project (UX-58), and its preview.
     "library_materialize_preview",
     "library_materialize",
@@ -1464,3 +1473,7 @@ mod tests {
         assert!(js.contains(&format!("const APP_ID_PREFIX = '{APP_ID_PREFIX}';")));
     }
 }
+
+#[cfg(test)]
+#[path = "guard_command_tests.rs"]
+mod command_tests;
