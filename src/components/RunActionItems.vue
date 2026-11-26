@@ -23,7 +23,6 @@ import {
   Pin,
   PinOff,
   RefreshCw,
-  RotateCcw,
   Shield,
   ShieldOff,
   Trash2,
@@ -116,7 +115,7 @@ const currentFlagName = computed(() => {
       :disabled="busy.resyncing"
       @click="emit('resync')"
     >
-      <RotateCcw class="h-3.5 w-3.5 shrink-0" :class="{ 'animate-spin': busy.resyncing }" />
+      <RefreshCw class="h-3.5 w-3.5 shrink-0" :class="{ 'animate-spin': busy.resyncing }" />
       {{ t('run.resync.action') }}
     </DropdownItem>
     <DropdownSeparator />

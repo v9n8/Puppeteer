@@ -13,7 +13,7 @@
 // truncates.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ExternalLink, Languages, PencilLine, RefreshCcw, RotateCw } from 'lucide-vue-next'
+import { ExternalLink, Languages, PencilLine, RefreshCcw, RefreshCw } from 'lucide-vue-next'
 import { Button, DropdownItem } from '@/components/ui'
 import InlineRenameInput from '@/components/InlineRenameInput.vue'
 import ProjectSelect from '@/components/ProjectSelect.vue'
@@ -148,7 +148,7 @@ const metaTitle = computed(() =>
         :aria-label="t('slackThread.header.refresh')"
         @click="emit('refresh')"
       >
-        <RotateCw class="h-3.5 w-3.5" :class="{ 'animate-spin': busy }" />
+        <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': busy }" />
       </Button>
       <Button
         v-if="thread.threadUrl"

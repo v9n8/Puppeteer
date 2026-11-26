@@ -10,7 +10,7 @@
 // Finder are copied into the folder under the cursor (lib/fileTreeDnd).
 import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RotateCw, ListCollapse, FilePlus, FolderPlus, File, Folder } from 'lucide-vue-next'
+import { ListCollapse, FilePlus, FolderPlus, File, Folder, RefreshCw } from 'lucide-vue-next'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { remotePathsForDrop } from '@/lib/remoteUpload'
 import type { UnlistenFn } from '@tauri-apps/api/event'
@@ -277,7 +277,7 @@ onBeforeUnmount(() => {
           :class="reloading && 'opacity-50 pointer-events-none'"
           @click="store.refresh(projectPath)"
         >
-          <RotateCw class="h-3.5 w-3.5" :class="reloading && 'animate-spin'" />
+          <RefreshCw class="h-3.5 w-3.5" :class="reloading && 'animate-spin'" />
         </Button>
       </div>
     </div>

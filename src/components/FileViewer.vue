@@ -7,7 +7,7 @@
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  FileCode2, AArrowDown, AArrowUp, ExternalLink, FileQuestion, FileWarning, FolderOpen, RotateCw, Code2, Pencil, Save, X, Search, ZoomIn, ZoomOut, Columns2,
+  FileCode2, AArrowDown, AArrowUp, ExternalLink, FileQuestion, FileWarning, FolderOpen, Code2, Pencil, Save, X, Search, ZoomIn, ZoomOut, Columns2, RefreshCw,
 } from 'lucide-vue-next'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import * as pdfjsLib from 'pdfjs-dist'
@@ -942,7 +942,7 @@ defineExpose({ onRevealInFolder, onOpenInApp })
         :disabled="reloading"
         @click="reload"
       >
-        <RotateCw class="h-3.5 w-3.5" :class="{ 'animate-spin': reloading }" />
+        <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': reloading }" />
       </Button>
       <!-- Edit toggle (text / markdown files only) -->
       <Button

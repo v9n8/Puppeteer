@@ -8,7 +8,7 @@
 // the button on a remote desktop.
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RotateCw } from 'lucide-vue-next'
+import { RefreshCw } from 'lucide-vue-next'
 import { Badge, Banner, Button, Modal } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import {
@@ -94,7 +94,7 @@ function placeLabel(place: PlannedPlace): string {
         :aria-label="t('common.refresh')"
         @click="load"
       >
-        <RotateCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />
+        <RefreshCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />
       </Button>
     </template>
 

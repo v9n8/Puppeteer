@@ -6,7 +6,7 @@
 // it. A save is refused when the file changed on disk since it was opened.
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Brain, Link2, RotateCw } from 'lucide-vue-next'
+import { Brain, Link2, RefreshCw } from 'lucide-vue-next'
 import { Banner, Button, Card, InfoTip, SegmentedControl } from '@/components/ui'
 import SkillEditor from '@/components/SkillEditor.vue'
 import SettingsRow from './SettingsRow.vue'
@@ -148,7 +148,7 @@ onMounted(load)
           <div v-if="!file.exists" class="text-2xs text-muted-foreground">{{ t('memory.missing') }}</div>
         </div>
         <Button variant="ghost" size="icon-sm" :title="t('memory.reload')" :aria-label="t('memory.reload')" :disabled="loading" @click="reload">
-          <RotateCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />
+          <RefreshCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />
         </Button>
       </div>
 

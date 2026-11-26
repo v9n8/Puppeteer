@@ -3,7 +3,7 @@
 // per file with its own progress and cancel / retry.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowLeft, ArrowRight, Check, RotateCcw, X } from 'lucide-vue-next'
+import { ArrowLeft, ArrowRight, Check, X, RotateCw } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { formatSize } from '@/lib/ipc/nativeCore'
@@ -81,7 +81,7 @@ function errorText(error: string | null): string {
       <span v-else class="flex-1" />
       <div class="flex shrink-0 items-center gap-1">
         <Button v-if="progress.failed" variant="ghost" size="xs" @click="emit('retryFailed')">
-          <RotateCcw class="h-3 w-3" /> {{ t('fileTransfer.queue.retryFailed') }}
+          <RotateCw class="h-3 w-3" /> {{ t('fileTransfer.queue.retryFailed') }}
         </Button>
         <Button v-if="busy" variant="ghost" size="xs" @click="askCancelAll">
           <X class="h-3 w-3" /> {{ t('fileTransfer.queue.cancelAll') }}
@@ -133,7 +133,7 @@ function errorText(error: string | null): string {
           :aria-label="t('fileTransfer.queue.retry')"
           @click="emit('retry', it.id)"
         >
-          <RotateCcw class="h-3.5 w-3.5" />
+          <RotateCw class="h-3.5 w-3.5" />
         </Button>
         <span v-else class="w-7 shrink-0" />
       </div>

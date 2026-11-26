@@ -6,7 +6,6 @@ import { ref, computed, onBeforeUnmount, onUnmounted, watch, nextTick } from 'vu
 import type { RunRecord } from '@/stores/runs'
 import { invoke } from '@/lib/tauri'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { Cpu, Terminal } from 'lucide-vue-next'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
 import { transcriptMarkdownSources } from '@/lib/selectionSurface'
 import {
@@ -82,7 +81,6 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   const runSettingsOpen = ref(false)
   const runSettingsRoot = ref<HTMLElement | null>(null)
   const engineBadgeLabel = computed(() => effectiveEngine.value === 'codex' ? 'Codex' : 'Claude')
-  const engineBadgeIcon = computed(() => effectiveEngine.value === 'codex' ? Terminal : Cpu)
   const runSettingsTitle = computed(() => t('run.runSettingsTitle', { engine: engineBadgeLabel.value }))
   function toggleRunSettingsMenu() {
     runSettingsOpen.value = !runSettingsOpen.value
@@ -1263,7 +1261,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   })
 
   return {
-    runSettingsOpen, runSettingsRoot, engineBadgeLabel, engineBadgeIcon, runSettingsTitle,
+    runSettingsOpen, runSettingsRoot, engineBadgeLabel, effectiveEngine, runSettingsTitle,
     toggleRunSettingsMenu, closeRunSettingsMenu, onRunSettingsPointerDown, modelOptions, defaultModel,
     onModelSelect, contextTokens, contextStale, contextModel, composerModelLabel, contextRateLimit,
     creatingSession, handleNewSession, handoffTarget, handingOff, startingEngineSession,

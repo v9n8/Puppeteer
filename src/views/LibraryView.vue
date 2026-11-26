@@ -18,7 +18,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
-import { AlertCircle, Import, Library, RotateCw, Unlink } from 'lucide-vue-next'
+import { AlertCircle, Import, Library, Unlink, RefreshCw } from 'lucide-vue-next'
 import { Badge, Button, PageHeader, SegmentedControl } from '@/components/ui'
 import ListDetailSidebar from '@/components/listDetail/ListDetailSidebar.vue'
 import ListPaneResizer from '@/components/listDetail/ListPaneResizer.vue'
@@ -421,7 +421,7 @@ const emptyTitle = computed(() => {
           :aria-label="t('common.refresh')"
           @click="refresh"
         >
-          <RotateCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />
+          <RefreshCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />
         </Button>
       </template>
     </PageHeader>

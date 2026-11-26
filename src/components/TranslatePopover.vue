@@ -7,7 +7,7 @@
 // dismissal.
 import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Languages, Copy, Check, X, RefreshCw } from 'lucide-vue-next'
+import { Languages, Copy, Check, X, RotateCw } from 'lucide-vue-next'
 import { Spinner } from '@/components/ui'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
@@ -187,7 +187,7 @@ watch(() => props.text, () => runTranslate())
               class="inline-flex h-7 shrink-0 items-center gap-1 rounded px-1.5 text-primary hover:bg-primary/10 cursor-pointer"
               @click="runTranslate"
             >
-              <RefreshCw class="h-3 w-3" />{{ t('misc.translate.retry') }}
+              <RotateCw class="h-3 w-3" />{{ t('misc.translate.retry') }}
             </button>
           </template>
         </div>

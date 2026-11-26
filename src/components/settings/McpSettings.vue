@@ -24,7 +24,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useElementSize } from '@vueuse/core'
 import { invoke } from '@tauri-apps/api/core'
 import { open, save } from '@tauri-apps/plugin-dialog'
-import { ChevronLeft, Import, RotateCw, Server, Upload } from 'lucide-vue-next'
+import { ChevronLeft, Import, Server, Upload, RefreshCw } from 'lucide-vue-next'
 import { AppSelect, Button } from '@/components/ui'
 import ListDetailSidebar from '@/components/listDetail/ListDetailSidebar.vue'
 import DetailEmpty from '@/components/listDetail/DetailEmpty.vue'
@@ -563,7 +563,7 @@ function dotClass(row: McpRow): string {
           :aria-label="t('common.refresh')"
           @click="refresh"
         >
-          <RotateCw class="h-3.5 w-3.5" :class="{ 'animate-spin': store.loading }" />
+          <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': store.loading }" />
         </Button>
       </template>
 

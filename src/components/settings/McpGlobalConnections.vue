@@ -6,7 +6,7 @@
 // sources show only under their project (Q9).
 import { computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RotateCw } from 'lucide-vue-next'
+import { RefreshCw } from 'lucide-vue-next'
 import { Banner, Button } from '@/components/ui'
 import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import McpDiscoveryRows from '@/components/settings/McpDiscoveryRows.vue'
@@ -50,7 +50,7 @@ onUnmounted(() => store.unwatch(null))
           :title="t('mcp.discovery.reloadTitle')"
           @click="store.reload(null)"
         >
-          <RotateCw class="h-3.5 w-3.5" :class="{ 'animate-spin': loading || view?.probing }" />
+          <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': loading || view?.probing }" />
           {{ t('mcp.discovery.reload') }}
         </Button>
       </template>

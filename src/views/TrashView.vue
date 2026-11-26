@@ -7,7 +7,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vu
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { RotateCw, Trash2 } from 'lucide-vue-next'
+import { Trash2, RefreshCw } from 'lucide-vue-next'
 import { Banner, Button, EmptyState, InfoTip, PageHeader, Skeleton } from '@/components/ui'
 import { useFeaturesStore } from '@/stores/features'
 import TrashGroupCard from '@/components/trash/TrashGroupCard.vue'
@@ -366,7 +366,7 @@ function openProject(group: TrashEntry['full']) {
       <template #meta><InfoTip :text="t('trash.hint')" /></template>
       <template #actions>
         <Button variant="ghost" size="icon-xs" :disabled="loading" :title="t('trash.refresh')" :aria-label="t('trash.refresh')" @click="load">
-          <RotateCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />
+          <RefreshCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />
         </Button>
         <Button v-if="!remote" variant="destructive-solid" size="xs" :disabled="busy || groups.length === 0" @click="emptyTrash">
           <Trash2 class="h-3.5 w-3.5" />

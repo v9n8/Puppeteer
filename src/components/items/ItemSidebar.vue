@@ -26,6 +26,7 @@ import {
   Pin,
   PinOff,
   Plus,
+  RefreshCw,
   RotateCw,
   Search,
   StickyNote,
@@ -217,7 +218,7 @@ const groups = computed(() => {
           :aria-label="t('item.reload')"
           @click="emit('reload')"
         >
-          <RotateCw class="h-3.5 w-3.5" :class="{ 'animate-spin': reloading }" />
+          <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': reloading }" />
         </Button>
       </div>
       <div v-if="!embedded" class="flex items-center gap-1.5">

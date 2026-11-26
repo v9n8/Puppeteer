@@ -18,6 +18,7 @@ import {
   Pin,
   PinOff,
   Plus,
+  RefreshCw,
   RotateCw,
   Search,
   X,
@@ -147,7 +148,7 @@ function rowAgeTitle(th: SlackThreadSummary): string {
           :aria-label="t('item.reload')"
           @click="emit('reload')"
         >
-          <RotateCw class="h-3.5 w-3.5" :class="{ 'animate-spin': reloading }" />
+          <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': reloading }" />
         </Button>
       </div>
       <div class="flex items-center gap-1.5">

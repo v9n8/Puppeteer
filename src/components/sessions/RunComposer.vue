@@ -24,12 +24,13 @@ import { useRunSession } from './useRunSession'
 import { useRunSettingsPanel } from './useRunSettingsPanel'
 import RunMcpSection from './RunMcpSection.vue'
 import RunMcpBlockedNotice from './RunMcpBlockedNotice.vue'
+import EngineMark from './EngineMark.vue'
 import { enterUnlessIme, escUnlessIme } from '@/lib/imeKey'
 
 const { t } = useI18n()
 const {
   features, projectId, modelOverride, session, currentStatus, runSettingsOpen,
-  runSettingsRoot, engineBadgeLabel, engineBadgeIcon, toggleRunSettingsMenu,
+  runSettingsRoot, engineBadgeLabel, effectiveEngine, toggleRunSettingsMenu,
   closeRunSettingsMenu, modelOptions, defaultModel, onModelSelect, composerModelLabel, followUpInput,
   sendingFollowUp, pendingImages, pendingFiles, isDraggingFile,
   removePendingFile, onPickFiles, onComposerPaste, removePendingImage, chatEligible,
@@ -352,7 +353,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
               :aria-expanded="runSettingsOpen"
               @click.stop="toggleRunSettingsMenu"
             >
-              <component :is="engineBadgeIcon" class="h-3.5 w-3.5 shrink-0" />
+              <EngineMark :engine="effectiveEngine" class="h-3.5 w-3.5 shrink-0" />
               <span v-if="!compactChips" class="text-xs shrink-0">{{ engineBadgeLabel }}</span>
               <span
                 v-if="composerModelLabel && !compactChips"

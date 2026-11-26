@@ -2,7 +2,7 @@
 // Result of a settings import (file or LAN transfer): per-section counts, secrets, warnings.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AlertTriangle, RotateCcw } from 'lucide-vue-next'
+import { AlertTriangle, RefreshCw } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
 import { BACKUP_SECTION_KEYS, type ImportCounts, type ImportReport } from '@/lib/settingsBackup'
 
@@ -53,7 +53,7 @@ function reloadApp() {
       </li>
     </ul>
     <Button variant="outline" size="xs" @click="reloadApp">
-      <RotateCcw class="h-3 w-3" />
+      <RefreshCw class="h-3 w-3" />
       {{ t('settings.backup.report.reload') }}
     </Button>
   </div>

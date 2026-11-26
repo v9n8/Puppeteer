@@ -9,7 +9,7 @@
 import { computed, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { Globe, RotateCw } from 'lucide-vue-next'
+import { Globe, RefreshCw } from 'lucide-vue-next'
 import { Banner, Button, Card } from '@/components/ui'
 import McpDiscoveryRows from '@/components/settings/McpDiscoveryRows.vue'
 import { blockedCountOf, projectSections } from '@/lib/mcpDiscovery'
@@ -67,7 +67,7 @@ function openServer(serverId: string) {
         :title="t('mcp.discovery.reloadTitle')"
         @click="store.reload(projectId)"
       >
-        <RotateCw class="h-3 w-3" :class="{ 'animate-spin': loading || view?.probing }" />
+        <RefreshCw class="h-3 w-3" :class="{ 'animate-spin': loading || view?.probing }" />
         {{ t('mcp.discovery.reload') }}
       </Button>
     </template>
