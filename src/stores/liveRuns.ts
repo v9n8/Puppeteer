@@ -5,6 +5,7 @@ import {
   applyContextUsage,
   nextLiveStatus,
   settlePartials,
+  stderrEntry,
   type LiveStatus,
   type StreamEntry,
   type ImageAttachment,
@@ -443,7 +444,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
           pushOutputLine(s, line, is_stderr)
           if (s.hasStreamEvents) {
             if (level && level !== 'error') s.entries.push({ kind: 'log', level, text: line })
-            else if (is_stderr) s.entries.push({ kind: 'error', text: line })
+            else if (is_stderr) s.entries.push(stderrEntry(line))
           }
         },
       ),

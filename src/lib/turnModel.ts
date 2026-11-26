@@ -9,7 +9,8 @@
 // resume) is an engine turn of its own. Logs imported from the CLI carry no
 // `result`, so there a user turn is a single engine turn, except that a
 // background task's wake-up chip opens a new one, as it did when it was shown
-// as a prompt.
+// as a prompt. A session mark (resume, fork, stop) left after an engine turn's
+// last entry belongs to none: rows of buttons stay under the answer.
 
 export interface TurnModelEntry {
   kind: string
@@ -19,6 +20,8 @@ export interface TurnModelEntry {
   sub?: boolean
   /** Who injected an `injected` entry (see lib/streamEvents `StreamEntry`). */
   source?: string
+  /** A session mark `log` line (see lib/streamEvents `stderrEntry`). */
+  mark?: boolean
 }
 
 /** One engine turn: the entries from its first one to its `result`. */
@@ -66,8 +69,9 @@ function isWakeUp(e: TurnModelEntry): boolean {
 
 /**
  * The engine turns of a log, in order; an engine turn with no entries (a
- * prompt right after a `result`) is left out. While `running`, the last one
- * is the running one unless a `result` already closed it.
+ * prompt right after a `result`, or only session marks) is left out. While
+ * `running`, the last one is the running one unless a `result` already closed
+ * it or a session mark follows it.
  */
 export function engineTurns(entries: readonly TurnModelEntry[], running: boolean): EngineTurn[] {
   const turns: EngineTurn[] = []
@@ -76,6 +80,7 @@ export function engineTurns(entries: readonly TurnModelEntry[], running: boolean
 
   const close = (to: number, resultAt: number | null) => {
     const from = openAt + 1
+    while (to >= from && entries[to].kind === 'log' && entries[to].mark) to--
     if (to < from) return
     let lastStep = -1
     let hasSub = false

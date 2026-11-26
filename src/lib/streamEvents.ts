@@ -99,7 +99,8 @@ export type StreamEntry =
       is_error: boolean
     }
   | { kind: 'error'; text: string }
-  | { kind: 'log'; level: string; text: string }
+  /** `mark`: a resume / fork / stop line the app writes between sessions (`stderrEntry`). */
+  | { kind: 'log'; level: string; text: string; mark?: boolean }
   /**
    * Claude switched this turn to its fallback model (AC-17): `model` was
    * overloaded or unavailable. The next turn tries `model` again.
@@ -393,6 +394,20 @@ export function parseStreamLog(raw: string): StreamState | null {
   return parseStreamLogWindow(lines)
 }
 
+// The lines the app itself writes into a run's stderr between two sessions
+// (`--- resumed session … ---`, `--- forked session … ---`, `--- session
+// stopped … ---`): they mark a boundary, they are not failures.
+const SESSION_MARK_RE = /^--- .+ ---$/
+
+/**
+ * The entry for one stderr line (without its `[stderr]` prefix), for the log
+ * parser and the live stores alike: a session mark is a muted `info` log,
+ * anything else an error.
+ */
+export function stderrEntry(text: string): StreamEntry {
+  return SESSION_MARK_RE.test(text.trim()) ? { kind: 'log', level: 'info', text, mark: true } : { kind: 'error', text }
+}
+
 /**
  * Parse a set of log records into stream state.
  *
@@ -428,7 +443,7 @@ export function parseStreamLogWindow(
       continue
     }
     if (line.startsWith('[stderr]')) {
-      state.entries.push({ kind: 'error', text: line.slice('[stderr]'.length).trim() })
+      state.entries.push(stderrEntry(line.slice('[stderr]'.length).trim()))
       continue
     }
     try {
