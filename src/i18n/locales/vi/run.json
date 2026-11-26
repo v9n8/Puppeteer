@@ -448,6 +448,21 @@
     "chip": "Đã lưu trữ",
     "banner": "Session này đã được lưu trữ. Gửi tin nhắn sẽ đưa nó về History."
   },
+  "bulk": {
+    "toolbar": "Session đã chọn",
+    "selected": "Đã chọn {n}",
+    "trash": "Chuyển vào Thùng rác",
+    "clear": "Bỏ chọn (Esc)",
+    "archivedN": "Đã lưu trữ {n}",
+    "unarchivedN": "Đã bỏ lưu trữ {n}",
+    "flaggedN": "Đã gắn flag {n}",
+    "trashedN": "Đã chuyển {n} vào Thùng rác",
+    "skippedRunning": "bỏ qua {n} đang chạy",
+    "skippedProtected": "bỏ qua {n} được bảo vệ",
+    "failed": "{n} lỗi",
+    "trashTitle": "Chuyển {n} Session vào Thùng rác?",
+    "trashMessage": "Các worker đi theo. Chưa có gì bị xóa khỏi ổ đĩa cho tới khi xóa vĩnh viễn trong Thùng rác. Session đang chạy và được bảo vệ được giữ lại."
+  },
   "fork": {
     "action": "Fork Session",
     "confirmTitle": "Fork Session này?",

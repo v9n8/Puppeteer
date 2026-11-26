@@ -448,6 +448,21 @@
     "chip": "Archived",
     "banner": "This Session is archived. Sending a message brings it back to History."
   },
+  "bulk": {
+    "toolbar": "Selected Sessions",
+    "selected": "{n} selected",
+    "trash": "Move to Trash",
+    "clear": "Clear selection (Esc)",
+    "archivedN": "Archived {n}",
+    "unarchivedN": "Unarchived {n}",
+    "flaggedN": "Flagged {n}",
+    "trashedN": "Moved {n} to the Trash",
+    "skippedRunning": "skipped {n} running",
+    "skippedProtected": "skipped {n} protected",
+    "failed": "{n} failed",
+    "trashTitle": "Move {n} Sessions to the Trash?",
+    "trashMessage": "Their workers go along. Nothing is removed from disk until you delete them for good from the Trash. Running and protected Sessions stay."
+  },
   "fork": {
     "action": "Fork session",
     "confirmTitle": "Fork this session?",

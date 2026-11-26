@@ -13,6 +13,7 @@ import RunActionItems from '@/components/RunActionItems.vue'
 import HistoryFlagFilter from '@/components/sessions/HistoryFlagFilter.vue'
 import HistoryArchiveFilter from '@/components/sessions/HistoryArchiveFilter.vue'
 import HistoryUnseenDot from '@/components/sessions/HistoryUnseenDot.vue'
+import MultiSelectBar from '@/components/sessions/MultiSelectBar.vue'
 import FileTree from '@/components/FileTree.vue'
 import { Button, Input, DropdownMenu, ContextMenu } from '@/components/ui'
 import { projectTileClass, swatchClass } from '@/lib/projectAppearance'
@@ -22,7 +23,7 @@ import { useRunSession } from './useRunSession'
 
 const { t } = useI18n()
 const {
-  runsStore, project, currentRunId, runLabel, sessionListEl, loadRunLog, repos, refInput,
+  runsStore, project, currentRunId, runLabel, sessionListEl, repos, refInput,
   detectedRef, fetching, fetchOpen, fetchPanelEl, fetchTriggerEl, historyDensity,
   leftTab, fetchError, needsLinkedIssue, linkedIssueInput, runIsRunning,
   runIcon, runStatusTitle, runWorkerCount, runRefIcon, runRelativeTime,
@@ -31,6 +32,7 @@ const {
   handleFetch, handleSubmitLinkedIssue, actionsMenuRunId, contextMenu, contextMenuRun, openRowMenu, closeRowMenu, renamingRunId, renameDraft,
   setRenameInputRef, cancelRename, commitRename, runActionProps, runActionHandlers,
   handleRefInput, creatingSession, handleNewSession, openFile, sessionRoot,
+  selectedCount, isSelected, onRowClick, onSelectionKeydown,
 } = useRunSession()
 
 // The tree lists the Project: a click shows that file, even for a worker whose
@@ -174,7 +176,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
     <!-- The header (search + title/count + flag filter) is pinned: only the
          rows below it scroll, so the filter and the bulk action stay
          reachable no matter how far down the list the user is. -->
-    <div v-show="leftTab === 'session'" class="flex-1 min-h-0 flex flex-col">
+    <div v-show="leftTab === 'session'" class="flex-1 min-h-0 flex flex-col" @keydown="onSelectionKeydown">
       <div class="shrink-0 border-b border-border">
         <div v-if="runsStore.runs.length > 0" class="px-2 pt-2.5">
           <div class="relative">
@@ -215,6 +217,8 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
             <ArrowUpDown class="h-3.5 w-3.5" />
           </Button>
         </div>
+        <!-- Rows picked with ⌘/Ctrl- or Shift-click (CA-25): act on all of them. -->
+        <MultiSelectBar v-if="selectedCount > 0" />
       </div>
       <div ref="sessionListEl" class="flex-1 min-h-0 overflow-auto flex flex-col gap-0.5 px-1.5 py-0.5" @contextmenu.prevent>
         <div v-if="runsStore.loading" class="px-4 py-3 text-xs text-muted-foreground">{{ t('common.loading') }}</div>
@@ -246,9 +250,10 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
             :class="[
               historyDensity === 'dense' ? 'items-center' : 'items-start',
               { 'bg-accent': currentRunId === run.id || contextMenu?.runId === run.id },
+              { 'select-none bg-primary/10 ring-1 ring-inset ring-primary/40': isSelected(run.id) },
             ]"
             :title="historyDensity === 'dense' ? runDenseTooltip(run) : undefined"
-            @click="loadRunLog(run.id)"
+            @click="onRowClick($event, run.id)"
             @keydown="onRowKeydown($event, run.id)"
           >
             <!-- Status icon sits beside the text block, as the mockup's row does. -->

@@ -18,6 +18,7 @@ import { waitsOnBackground } from '@/lib/backgroundTasks'
 import { useRunFlagFilter } from './useRunFlagFilter'
 import { useRunArchiveFilter } from './useRunArchiveFilter'
 import { useRunArchiveAction } from '@/composables/useRunArchiveAction'
+import { useRunSelection } from './useRunSelection'
 import { resyncConfirmOptions, resyncRun } from '@/lib/runResync'
 import type { RunSessionCore } from './useRunSessionCore'
 import type { RunConductor } from './useRunConductor'
@@ -264,6 +265,17 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
     const page = pageOfIndex(displayRuns.value.findIndex((d) => d.run.id === id))
     if (page) historyPage.value = page
   }, { immediate: true })
+  // Several rows at once (CA-25); a new search, filter or project starts over.
+  const selection = useRunSelection({
+    rows: computed(() => displayRuns.value.map((d) => d.run)),
+    resetOn: [sessionSearch, flagFilter, archiveView, projectId],
+    isRunning: (run) => run.status === 'running' || runIsRunning(run),
+    open: (runId) => { void loadRunLog(runId) },
+    onTrashed: (runId) => {
+      forgetDeletedRun(runId)
+      if (activeRunId.value === runId) router.replace(`/projects/${projectId.value}`)
+    },
+  })
   function goToHistoryPage(page: number) {
     historyPage.value = pageSlice(displayRuns.value, page).page
     sessionListEl.value?.scrollTo({ top: 0 })
@@ -589,6 +601,19 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
     inputContentError.value = null
   }
 
+  // Forget a run just moved to the Trash so its project tab won't resume onto it
+  // (callers navigate away from a deep-linked one so the URL stays consistent).
+  function forgetDeletedRun(runId: string) {
+    if (currentRunId.value === runId || viewingLogRunId.value === runId) {
+      clearActiveRunState()
+    } else {
+      live.discard(runId)
+    }
+    tabsStore.forgetRun(runId)
+    scrollMemory.forget(runId)
+    sessionTabs.forget([runId])
+  }
+
   async function handleDeleteRun(runId: string) {
     const run = runsStore.runs.find(r => r.id === runId)
     const label = run ? runLabel(run) : t('run.thisRun')
@@ -600,16 +625,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
     deletingRunId.value = runId
     try {
       await runsStore.deleteRun(runId)
-      if (currentRunId.value === runId || viewingLogRunId.value === runId) {
-        clearActiveRunState()
-      } else {
-        live.discard(runId)
-      }
-      // Forget the deleted run so its project tab won't resume onto it, and
-      // navigate away from a deep-linked deleted run so the URL stays consistent.
-      tabsStore.forgetRun(runId)
-      scrollMemory.forget(runId)
-      sessionTabs.forget([runId])
+      forgetDeletedRun(runId)
       toast.success(t('run.runDeleted'))
       // A session's own window has nothing else to show: close it.
       if (isSessionWindow && activeRunId.value === runId) {
@@ -699,7 +715,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
     runTimestamp, sessionSearch, archiveView, archivedTotal, toggleArchive, projectFlags, flagFilter, flagCounts, flagOptions, runFlag, filteredRuns, displayRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
     runGithubUrl, handleFetch, handleSubmitLinkedIssue, actionsMenuRunId, contextMenu, contextMenuRun, openRowMenu, closeRowMenu, renamingRunId,
     renameDraft, setRenameInputRef, cancelRename, commitRename, applyRename, renameViaPrompt, runActionProps,
-    runActionHandlers, handleRefInput, clearActiveRunState,
+    runActionHandlers, handleRefInput, clearActiveRunState, ...selection,
   }
 }
 
