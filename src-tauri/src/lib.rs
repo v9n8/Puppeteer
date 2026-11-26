@@ -98,10 +98,8 @@ use commands::projects::{
     resolve_sync_conflict, trash_project, update_project, update_repo,
 };
 use commands::rules::{
-    apply_rule, apply_rule_to_all_projects, create_rule, delete_rule, export_rule,
-    get_applied_rules, get_rule, import_rule, list_rule_sync_conflicts, list_rules,
-    open_rules_folder, reapply_rules, remove_rule_from_project, resolve_rule_sync_conflict,
-    update_rule,
+    apply_rule, apply_rule_to_all_projects, get_applied_rules, list_rule_sync_conflicts,
+    reapply_rules, remove_rule_from_project, resolve_rule_sync_conflict,
 };
 use commands::runs::{
     cancel_run, create_handoff_run, create_session_run, end_run_input, purge_run, restore_run,
@@ -117,10 +115,6 @@ use commands::settings_backup::{
 use commands::skill_allocation::{list_skill_allocation, set_skill_global};
 use commands::skill_bulk::{apply_skill_bulk, plan_skill_bulk};
 use commands::skill_effective::list_effective_skills;
-use commands::skills::{
-    create_skill, delete_skill, export_skill_zip, get_skill, import_skill_zip, list_skills,
-    open_skill_folder, update_skill,
-};
 use commands::stats::{
     backfill_usage, get_budget_status, get_claude_account_budget, get_codex_budget_status,
     get_plan_usage, get_plan_usage_codex, get_run_budget, get_usage_stats,
@@ -513,27 +507,11 @@ pub fn run() {
             export_settings_backup,
             inspect_settings_backup,
             import_settings_backup,
-            list_skills,
-            get_skill,
-            create_skill,
-            update_skill,
-            delete_skill,
-            export_skill_zip,
-            import_skill_zip,
-            open_skill_folder,
             list_skill_allocation,
             set_skill_global,
             plan_skill_bulk,
             apply_skill_bulk,
             list_effective_skills,
-            list_rules,
-            get_rule,
-            create_rule,
-            update_rule,
-            delete_rule,
-            export_rule,
-            import_rule,
-            open_rules_folder,
             get_applied_rules,
             apply_rule,
             apply_rule_to_all_projects,

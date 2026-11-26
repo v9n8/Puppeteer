@@ -551,20 +551,4 @@ mod tests {
         fs::create_dir_all(fx.home().join(".agents/skills/alpha")).unwrap();
         assert_eq!(fx.chips().await, vec![("alpha".into(), "codex", true, ChipState::Installed)]);
     }
-
-    #[tokio::test]
-    async fn rename_and_delete_drop_only_puppeteers_global_links() {
-        let fx = Fixture::new("global-unlink").await;
-        fx.global_on().await;
-        fx.switch_global("alpha", "claude", true).await.unwrap();
-        // A user's own Codex `alpha`: not ours to drop.
-        let mine = fx.home().join(".agents/skills/alpha");
-        fs::create_dir_all(&mine).unwrap();
-        let source = fx.source("alpha").to_string_lossy().to_string();
-
-        assert_eq!(skills::unlink_global(&fx.home(), "alpha", &source).unwrap(), ["claude"]);
-        assert!(!fx.home().join(".claude/skills/alpha").exists());
-        assert!(mine.is_dir());
-        assert!(skills::unlink_global(&fx.home(), "alpha", &source).unwrap().is_empty());
-    }
 }
