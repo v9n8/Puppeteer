@@ -7,6 +7,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, X } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
+import { escUnlessIme } from '@/lib/imeKey'
 import { useRunSession } from './useRunSession'
 import { titleEditRequest } from './titleEditRequest'
 
@@ -60,7 +61,7 @@ async function save() {
       type="text"
       class="h-7 min-w-0 flex-1 rounded border border-border bg-background px-2 text-md font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
       :aria-label="t('run.rename')"
-      @keydown.esc.prevent="cancel"
+      @keydown.esc="escUnlessIme($event, cancel)"
     />
     <Button
       type="submit"

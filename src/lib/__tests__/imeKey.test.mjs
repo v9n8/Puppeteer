@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { enterUnlessIme, isImeKey } from '../imeKey.ts'
+import { enterUnlessIme, escUnlessIme, isImeKey } from '../imeKey.ts'
 
 test('a key pressed while composing is an IME key', () => {
   assert.equal(isImeKey({ key: 'Enter', isComposing: true, keyCode: 13 }), true)
@@ -88,6 +88,22 @@ test('enterUnlessIme leaves a confirming IME Enter to the input method', () => {
   assert.equal(e.prevented, false)
 })
 
+test('escUnlessIme leaves a cancelling IME Esc to the input method', () => {
+  const e = fakeEnter(true)
+  let runs = 0
+  escUnlessIme(e, () => runs++)
+  assert.equal(runs, 0)
+  assert.equal(e.prevented, false)
+})
+
+test('escUnlessIme runs the action on a plain Esc and takes the key', () => {
+  const e = { ...fakeEnter(false), keyCode: 27 }
+  let runs = 0
+  escUnlessIme(e, () => runs++)
+  assert.equal(runs, 1)
+  assert.equal(e.prevented, true)
+})
+
 function* vueFiles(dir) {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name)
@@ -98,15 +114,18 @@ function* vueFiles(dir) {
 
 // An opening tag: its name, then attributes whose quoted values may hold `<` or `>`.
 const OPEN_TAG = /<([A-Za-z][\w-]*)((?:\s+[^\s"'<>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>=`]+))?)*)\s*\/?>/g
-/** `@keydown.<key>="…"` and its keyup / keypress forms, any other modifiers. */
-const keyListener = (key) => new RegExp(`@key(down|up|press)(?:\\.[a-z]+)*\\.${key}(?:\\.[a-z]+)*="([^"]*)"`, 'g')
+/** `@keydown.<key>="…"` and its keyup / keypress forms: event, modifier chain, handler. */
+const keyListener = (key) =>
+  new RegExp(`@key(down|up|press)((?:\\.[a-z]+)*\\.(?:${key})(?:\\.[a-z]+)*)="([^"]*)"`, 'g')
+const ESC = 'esc|escape'
 const TEXT_FIELD = /^(input|textarea|Input|Textarea)$/
 
 /**
  * Line of each `key` (Enter, Esc) listener on a text field that does not check
  * for IME. A keyup / keypress listener always counts: the keyup of the key that
  * confirms or cancels IME text looks like a plain key, so only keydown can be
- * guarded.
+ * guarded. A `.prevent` modifier counts too: it runs before the handler's
+ * check and takes the key from the input method (`.stop` does not).
  */
 function unguardedKeyLines(source, key = 'enter') {
   const out = []
@@ -114,18 +133,19 @@ function unguardedKeyLines(source, key = 'enter') {
     if (!TEXT_FIELD.test(tag[1])) continue
     const attrsAt = tag.index + 1 + tag[1].length
     for (const m of tag[2].matchAll(keyListener(key))) {
-      if (m[1] === 'down' && /\b(enterUnlessIme|isImeKey)\(/.test(m[2])) continue
+      const guarded = /\b(enterUnlessIme|escUnlessIme|isImeKey)\(/.test(m[3])
+      if (m[1] === 'down' && guarded && !m[2].includes('.prevent')) continue
       out.push(source.slice(0, attrsAt + m.index).split('\n').length)
     }
   }
   return out
 }
 
-/** `path:line` of each unguarded Enter listener on a text field under `root`. */
-function unguardedEnterFields(root) {
+/** `path:line` of each unguarded `key` listener on a text field under `root`. */
+function unguardedKeyFields(root, key) {
   const out = []
   for (const file of vueFiles(root)) {
-    for (const line of unguardedKeyLines(readFileSync(file, 'utf8'))) out.push(`${relative(root, file)}:${line}`)
+    for (const line of unguardedKeyLines(readFileSync(file, 'utf8'), key)) out.push(`${relative(root, file)}:${line}`)
   }
   return out
 }
@@ -156,26 +176,28 @@ test('the scanner finds the tag when an earlier attribute holds a < or >', () =>
 })
 
 test('every Enter listener on a text field skips IME confirmation', () => {
-  assert.deepEqual(unguardedEnterFields(SRC), [])
+  assert.deepEqual(unguardedKeyFields(SRC, 'enter'), [])
 })
 
-test('the scanner flags unguarded and keyup Esc listeners on text fields', () => {
+test('the scanner flags unguarded, keyup and .prevent Esc listeners on text fields', () => {
   const src = [
     '<input @keydown.esc="go" />',
     '<Input @keydown.esc="!isImeKey($event) && go()" />',
     '<input @keyup.esc="go" />',
     '<Input @keydown.enter="go" />',
+    '<input @keydown.escape="go" />',
+    '<Input @keydown.esc.prevent="escUnlessIme($event, go)" />',
+    '<textarea @keydown.esc.stop="escUnlessIme($event, go)" />',
+    '<div @keydown.esc.prevent="go">',
   ].join('\n')
-  assert.deepEqual(unguardedKeyLines(src, 'esc'), [1, 3])
+  assert.deepEqual(unguardedKeyLines(src, ESC), [1, 3, 5, 6])
 })
 
-// The Esc that cancels an IME composition must not also drop the draft (CA-R15).
-for (const file of [
-  'views/SessionSearchView.vue',
-  'components/sessions/RunSessionRail.vue',
-  'components/sessions/RunWorkerSidebar.vue',
-]) {
-  test(`Esc on the text fields of ${file} skips IME cancellation`, () => {
-    assert.deepEqual(unguardedKeyLines(readFileSync(SRC + file, 'utf8'), 'esc'), [])
-  })
-}
+test('the scanner flags an Enter listener whose .prevent runs before the guard', () => {
+  assert.deepEqual(unguardedKeyLines('<Input @keydown.enter.prevent="enterUnlessIme($event, go)" />'), [1])
+})
+
+// The Esc that cancels an IME composition must not also close or clear the field (CA-R15, CA-R16).
+test('every Esc listener on a text field skips IME cancellation', () => {
+  assert.deepEqual(unguardedKeyFields(SRC, ESC), [])
+})

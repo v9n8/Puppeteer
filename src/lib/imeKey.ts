@@ -23,3 +23,16 @@ export function enterUnlessIme(e: KeyboardEvent, action: () => void): void {
   if (e.repeat) return
   action()
 }
+
+/**
+ * For an `@keydown.esc` handler on a text field: the Esc that cancels IME
+ * text is left to the input method (no preventDefault, no action); any other
+ * Esc is taken over and runs `action`. Use instead of `.esc.prevent`, whose
+ * preventDefault would also fire on the cancelling Esc. A `.stop` modifier
+ * can stay: it only hides the key from ancestors, not from the input method.
+ */
+export function escUnlessIme(e: KeyboardEvent, action: () => void): void {
+  if (isImeKey(e)) return
+  e.preventDefault()
+  action()
+}
