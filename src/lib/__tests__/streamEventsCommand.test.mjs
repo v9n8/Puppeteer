@@ -66,6 +66,13 @@ test('another command keeps its whole output', () => {
   assert.deepEqual(commands([cmdLine('/cost'), stdoutLine(out)]), [{ kind: 'command', name: '/cost', stdout: out }])
 })
 
+test('only /compact splits off "Compacted …": another command keeps that output whole', () => {
+  const out = 'Compacted 3 notes into one'
+  const sameMessage = userLine(`<command-name>/notes</command-name>\n<command-args></command-args>\n<local-command-stdout>${out}</local-command-stdout>`)
+  assert.deepEqual(commands([sameMessage]), [{ kind: 'command', name: '/notes', stdout: out }])
+  assert.deepEqual(commands([cmdLine('/notes'), stdoutLine(out)]), [{ kind: 'command', name: '/notes', stdout: out }])
+})
+
 test('a lone output of another command keeps the old nameless mark', () => {
   assert.deepEqual(commands([userLine('hi'), stdoutLine('Login successful')]), [
     { kind: 'command', name: '', stdout: 'Login successful' },

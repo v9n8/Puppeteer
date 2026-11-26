@@ -156,12 +156,14 @@ function handleCommandMessage(state: Pick<StreamState, 'entries'>, text: string)
   const args = CMD_ARGS_RE.exec(text)?.[1]?.trim()
   const stdout = CMD_STDOUT_RE.exec(text)?.[1]?.trim()
   if (name) {
-    state.entries.push({ kind: 'command', name, ...(args ? { args } : {}), ...(stdout ? commandOutput(stdout) : {}) })
+    const output = stdout ? (name === COMPACT_NAME ? commandOutput(stdout) : { stdout }) : {}
+    state.entries.push({ kind: 'command', name, ...(args ? { args } : {}), ...output })
   } else if (stdout) {
     const output = commandOutput(stdout)
     const compacted = output.stdoutMore !== undefined || stdout === 'Compacted'
     const cmd = commandForOutput(state.entries, compacted)
-    if (cmd) Object.assign(cmd, output)
+    // Only `/compact`'s output is split: another command printing "Compacted …" keeps it whole.
+    if (cmd) Object.assign(cmd, cmd.name === COMPACT_NAME ? output : { stdout })
     else state.entries.push({ kind: 'command', name: compacted ? COMPACT_NAME : '', ...output })
   }
   return text
