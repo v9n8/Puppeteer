@@ -2,6 +2,7 @@
 // Shift-click adds the range from the anchor row, in the order the list shows
 // (every page, not only the one on screen). Pure, so the rules are tested apart
 // from the rail.
+import { isImeKey } from './imeKey.ts'
 
 export interface RunSelection {
   ids: ReadonlySet<string>
@@ -83,4 +84,25 @@ export function planBulk<T extends BulkRun>(
     else plan.targets.push(run)
   }
   return plan
+}
+
+/**
+ * Where an Esc keydown started: inside the History rail, in a text field, menu or
+ * dialog elsewhere (that Esc is theirs), or anywhere else (the body included: in
+ * the macOS webview a clicked row button does not take the focus).
+ */
+export type EscOrigin = 'rail' | 'field' | 'other'
+
+/**
+ * Whether an Esc keydown empties History's selection: rows are picked, nobody
+ * took the key first (`taken`: a dialog or menu was open when it was pressed, or
+ * a handler prevented it), not the Esc that cancels IME text, not a field's own.
+ */
+export function escClearsSelection(
+  e: Pick<KeyboardEvent, 'key' | 'defaultPrevented' | 'isComposing' | 'keyCode'>,
+  picked: number,
+  taken: boolean,
+  origin: EscOrigin,
+): boolean {
+  return e.key === 'Escape' && !isImeKey(e) && picked > 0 && !taken && !e.defaultPrevented && origin !== 'field'
 }

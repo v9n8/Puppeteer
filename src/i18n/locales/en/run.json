@@ -460,6 +460,7 @@
     "skippedRunning": "skipped {n} running",
     "skippedProtected": "skipped {n} protected",
     "failed": "{n} failed",
+    "undoFailed": "Undo failed for {n} Session(s). Unarchive them from Archived Sessions in History.",
     "trashTitle": "Move {n} Sessions to the Trash?",
     "trashMessage": "Their workers go along. Nothing is removed from disk until you delete them for good from the Trash. Running and protected Sessions stay."
   },

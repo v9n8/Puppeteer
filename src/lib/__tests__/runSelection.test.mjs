@@ -2,9 +2,12 @@
 // Run: node --test src/lib/__tests__/runSelection.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
-  EMPTY_SELECTION, clickIntent, keepListed, planBulk, selectRange, toggleRun,
+  EMPTY_SELECTION, clickIntent, escClearsSelection, keepListed, planBulk, selectRange, toggleRun,
 } from '../runSelection.ts'
+
+const SRC = new URL('../../', import.meta.url).pathname
 
 const order = ['a', 'b', 'c', 'd', 'e']
 const ids = (sel) => [...sel.ids].sort()
@@ -80,4 +83,40 @@ test('planBulk skips running rows for archive and trash, protected ones for tras
   assert.deepEqual([trash.running, trash.protected], [2, 1])
   assert.equal(planBulk(runs, 'flag', isRunning).targets.length, 4)
   assert.equal(planBulk(runs, 'unarchive', isRunning).targets.length, 4)
+})
+
+test('escClearsSelection: an Esc from the rail or the body clears; a field, dialog or menu keeps it', () => {
+  const esc = (over = {}) => ({ key: 'Escape', defaultPrevented: false, isComposing: false, keyCode: 27, ...over })
+  assert.equal(escClearsSelection(esc(), 2, false, 'other'), true, 'focus on the body (a clicked row in WebKit)')
+  assert.equal(escClearsSelection(esc(), 2, false, 'rail'), true, 'inside the rail, its search box too')
+  assert.equal(escClearsSelection(esc(), 2, false, 'field'), false, 'a text field elsewhere owns its Esc')
+  assert.equal(escClearsSelection(esc(), 0, false, 'other'), false, 'nothing picked')
+  assert.equal(escClearsSelection(esc(), 2, true, 'other'), false, 'a dialog or menu was open')
+  assert.equal(escClearsSelection(esc({ defaultPrevented: true }), 2, false, 'other'), false, 'a handler took it')
+  assert.equal(escClearsSelection(esc({ isComposing: true }), 2, false, 'rail'), false, 'IME cancel')
+  assert.equal(escClearsSelection(esc({ keyCode: 229 }), 2, false, 'rail'), false, 'IME cancel (keyCode 229)')
+  assert.equal(escClearsSelection(esc({ key: 'Enter' }), 2, false, 'other'), false)
+})
+
+// The macOS webview does not focus a clicked button, so the Esc must be heard on the
+// window, not on the rail (QA F-1); only while rows are picked.
+test('History listens for Esc on the window while rows are picked, and marks picked rows', () => {
+  const composable = readFileSync(SRC + 'components/sessions/useRunSelection.ts', 'utf8')
+  const rail = readFileSync(SRC + 'components/sessions/RunSessionRail.vue', 'utf8')
+  assert.match(composable, /watch\(\(\) => selectedCount\.value > 0, listenEsc\)/)
+  assert.match(composable, /onScopeDispose\(\(\) => listenEsc\(false\)\)/)
+  assert.match(composable, /escClearsSelection\(ev, [^)]*\)\)\) escUnlessIme\(ev, clearSelection\)/)
+  assert.doesNotMatch(rail, /@keydown="onSelectionKeydown"/)
+  assert.match(rail, /data-run-history/)
+  assert.match(rail, /:aria-pressed="selectedCount > 0 \? isSelected\(run\.id\) : undefined"/)
+})
+
+// Undo after a bulk archive works by id, whatever Project is on screen now, and says
+// when it failed (QA N-2).
+test('bulk archive Undo goes by id and reports a failure', () => {
+  const composable = readFileSync(SRC + 'components/sessions/useRunSelection.ts', 'utf8')
+  const undo = composable.slice(composable.indexOf("label: t('run.archive.undo')"))
+  assert.match(undo, /each\(done\.map\(\(id\) => \(\{ id \}\)\)/)
+  assert.doesNotMatch(undo.slice(0, 400), /runs\.runs\.filter/)
+  assert.match(undo, /toast\.error\(t\('run\.bulk\.undoFailed'/)
 })

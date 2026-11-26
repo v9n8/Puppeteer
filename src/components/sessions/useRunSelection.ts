@@ -2,17 +2,21 @@
 // MultiSelectBar archives, flags or trashes them in one go through the runs
 // store's single-run commands, one after the other. Part of useRunHistoryList:
 // the rules live in lib/runSelection.
-import { computed, ref, watch, type ComputedRef, type WatchSource } from 'vue'
+import { computed, onScopeDispose, ref, watch, type ComputedRef, type WatchSource } from 'vue'
 import { i18n } from '@/i18n'
 import { useRunsStore, type RunRecord } from '@/stores/runs'
 import { useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
 import { IS_MAC } from '@/lib/appMenu'
 import { escUnlessIme } from '@/lib/imeKey'
+import { hasOpenModal } from '@/lib/modalStack'
 import {
-  EMPTY_SELECTION, clickIntent, keepListed, planBulk, selectRange, toggleRun,
-  type BulkAction, type BulkPlan, type RunSelection,
+  EMPTY_SELECTION, clickIntent, escClearsSelection, keepListed, planBulk, selectRange, toggleRun,
+  type BulkAction, type BulkPlan, type EscOrigin, type RunSelection,
 } from '@/lib/runSelection'
+
+/** The History rail's root carries this attribute: an Esc from inside it always counts. */
+export const RUN_HISTORY_ATTR = 'data-run-history'
 
 interface Options {
   /** The History rows in list order, every page. */
@@ -62,14 +66,37 @@ export function useRunSelection(opts: Options) {
     }
   }
 
-  /** Esc empties the selection (not the Esc that cancels IME text). */
-  function onSelectionKeydown(ev: KeyboardEvent) {
-    if (ev.key !== 'Escape' || selectedCount.value === 0) return
-    escUnlessIme(ev, clearSelection)
+  // Esc empties the selection wherever the focus is: in the macOS webview a clicked
+  // row button does not take the focus, so a listener on the rail would miss an Esc
+  // pressed right after picking rows with the mouse. On the window, only while rows
+  // are picked. Whether a dialog or menu owned that Esc is noted in the capture phase,
+  // before their own listeners close them.
+  let escTaken = false
+  function noteEscOwner(ev: KeyboardEvent) {
+    if (ev.key === 'Escape') escTaken = hasOpenModal() || !!document.querySelector('[role="menu"], [role="dialog"], [role="listbox"]')
   }
+  function escOrigin(target: EventTarget | null): EscOrigin {
+    if (!(target instanceof HTMLElement)) return 'other'
+    if (target.closest(`[${RUN_HISTORY_ATTR}]`)) return 'rail'
+    return target.isContentEditable || target.closest('input, textarea, select, [role="menu"], [role="dialog"]') ? 'field' : 'other'
+  }
+  function onWindowKeydown(ev: KeyboardEvent) {
+    if (escClearsSelection(ev, selectedCount.value, escTaken, escOrigin(ev.target))) escUnlessIme(ev, clearSelection)
+  }
+  function listenEsc(on: boolean) {
+    if (on) {
+      window.addEventListener('keydown', noteEscOwner, true)
+      window.addEventListener('keydown', onWindowKeydown)
+    } else {
+      window.removeEventListener('keydown', noteEscOwner, true)
+      window.removeEventListener('keydown', onWindowKeydown)
+    }
+  }
+  watch(() => selectedCount.value > 0, listenEsc)
+  onScopeDispose(() => listenEsc(false))
 
   /** Run `work` on each target in turn; returns the ids it went through for. */
-  async function each(targets: RunRecord[], work: (run: RunRecord) => Promise<void>): Promise<{ done: string[]; failed: number }> {
+  async function each<T extends { id: string }>(targets: T[], work: (run: T) => Promise<void>): Promise<{ done: string[]; failed: number }> {
     const done: string[] = []
     let failed = 0
     for (const run of targets) {
@@ -116,8 +143,11 @@ export function useRunSelection(opts: Options) {
       }
       toast.success(message, 6000, {
         label: t('run.archive.undo'),
+        // By id, not through the list on screen: the user may have switched Project since.
         run: () => {
-          void each(runs.runs.filter((r) => done.includes(r.id)), (run) => runs.setRunArchived(run.id, false).then(() => {}))
+          void each(done.map((id) => ({ id })), (run) => runs.setRunArchived(run.id, false).then(() => {})).then(({ failed }) => {
+            if (failed) toast.error(t('run.bulk.undoFailed', { n: failed }))
+          })
         },
       })
     })
@@ -154,7 +184,7 @@ export function useRunSelection(opts: Options) {
   }
 
   return {
-    selectedCount, bulkBusy, isSelected, clearSelection, onRowClick, onSelectionKeydown,
+    selectedCount, bulkBusy, isSelected, clearSelection, onRowClick,
     bulkArchive, bulkFlag, bulkTrash,
   }
 }

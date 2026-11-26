@@ -32,7 +32,7 @@ const {
   handleFetch, handleSubmitLinkedIssue, actionsMenuRunId, contextMenu, contextMenuRun, openRowMenu, closeRowMenu, renamingRunId, renameDraft,
   setRenameInputRef, cancelRename, commitRename, runActionProps, runActionHandlers,
   handleRefInput, creatingSession, handleNewSession, openFile, sessionRoot,
-  selectedCount, isSelected, onRowClick, onSelectionKeydown,
+  selectedCount, isSelected, onRowClick,
 } = useRunSession()
 
 // The tree lists the Project: a click shows that file, even for a worker whose
@@ -176,7 +176,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
     <!-- The header (search + title/count + flag filter) is pinned: only the
          rows below it scroll, so the filter and the bulk action stay
          reachable no matter how far down the list the user is. -->
-    <div v-show="leftTab === 'session'" class="flex-1 min-h-0 flex flex-col" @keydown="onSelectionKeydown">
+    <div v-show="leftTab === 'session'" class="flex-1 min-h-0 flex flex-col" data-run-history>
       <div class="shrink-0 border-b border-border">
         <div v-if="runsStore.runs.length > 0" class="px-2 pt-2.5">
           <div class="relative">
@@ -253,6 +253,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
               { 'select-none bg-primary/10 ring-1 ring-inset ring-primary/40': isSelected(run.id) },
             ]"
             :title="historyDensity === 'dense' ? runDenseTooltip(run) : undefined"
+            :aria-pressed="selectedCount > 0 ? isSelected(run.id) : undefined"
             @click="onRowClick($event, run.id)"
             @keydown="onRowKeydown($event, run.id)"
           >
