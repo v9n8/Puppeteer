@@ -515,5 +515,8 @@
     "tabPlain": "Files changed",
     "tabTip": "Files changed in this Session"
   },
-  "mcpResetAsk": "Every MCP server you switched for this session follows the Project again."
+  "mcpResetAsk": "Every MCP server you switched for this session follows the Project again.",
+  "mentionSourceHint": "Sent as text — the agent decides whether to use it",
+  "mentionKindSkill": "Skill",
+  "mentionKindMcp": "MCP"
 }

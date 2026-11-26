@@ -6,7 +6,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   Play, Square, FileText, Send, FolderClosed, Sparkles, ChevronDown, X,
-  Paperclip, Clock, Pencil, Gauge, MessageSquareText,
+  Paperclip, Clock, Pencil, Gauge, MessageSquareText, BookOpen, Server,
 } from 'lucide-vue-next'
 import AppSelect from '@/components/AppSelect.vue'
 import CapturePicker from '@/components/CapturePicker.vue'
@@ -36,7 +36,7 @@ const {
   removePendingFile, onPickFiles, onComposerPaste, removePendingImage, chatEligible,
   chatPlaceholder, chatSendLabel, primaryDisabled, handlePrimaryAction,
   startComposerDrag, resetComposerHeight, composerEl, mentionOpen, mentionIndex, slashOpen,
-  slashIndex, slashItems, selectSlash, onComposerInput, mentionItems, selectMention, fileMatcher, ensureProjectFiles,
+  slashIndex, slashItems, selectSlash, onComposerInput, mentionItems, selectMention, mentionChipResolve, ensureProjectFiles,
   insertCaptureRef, composerChecklist, applyChecklist, linkPicked,
   onComposerKeydown, handleSendFollowUp, handleCancel, stopping, turnBusy, queuedMessages, queueNotice, handleQueue,
   sendQueuedNow, removeQueuedMessage, editingQueuedId, queuedEditText, startQueuedEdit, saveQueuedEdit,
@@ -124,16 +124,34 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
         class="absolute bottom-full left-0 mb-1 max-h-60 w-[28rem] max-w-full overflow-y-auto rounded-md border border-border bg-popover shadow-lg z-20"
       >
         <ul class="py-1 text-xs">
+          <!-- Skills / MCP servers come first; a mention is only text for the agent -->
+          <li
+            v-if="mentionItems[0].kind !== 'file'"
+            role="presentation"
+            class="px-3 pb-1 pt-0.5 font-sans text-2xs text-muted-foreground"
+            @mousedown.prevent
+          >
+            {{ t('run.mentionSourceHint') }}
+          </li>
           <li
             v-for="(item, i) in mentionItems"
-            :key="item.path"
+            :key="item.kind === 'file' ? 'file:' + item.path : item.kind + ':' + item.name"
             class="flex items-center gap-2 px-3 py-1.5 cursor-pointer font-mono"
             :class="i === mentionIndex ? 'bg-primary/15 text-foreground' : 'text-foreground/80 hover:bg-muted'"
             @mousedown.prevent="selectMention(item)"
             @mouseenter="mentionIndex = i"
           >
-            <component :is="item.is_dir ? FolderClosed : FileText" class="h-3.5 w-3.5 shrink-0 opacity-60" />
-            <span class="truncate">{{ item.path }}{{ item.is_dir ? '/' : '' }}</span>
+            <template v-if="item.kind === 'file'">
+              <component :is="item.is_dir ? FolderClosed : FileText" class="h-3.5 w-3.5 shrink-0 opacity-60" />
+              <span class="truncate">{{ item.path }}{{ item.is_dir ? '/' : '' }}</span>
+            </template>
+            <template v-else>
+              <component :is="item.kind === 'skill' ? BookOpen : Server" class="h-3.5 w-3.5 shrink-0 opacity-60" />
+              <span class="truncate">{{ item.name }}</span>
+              <span class="ml-auto shrink-0 font-sans text-2xs text-muted-foreground">
+                {{ item.kind === 'skill' ? t('run.mentionKindSkill') : t('run.mentionKindMcp') }}
+              </span>
+            </template>
           </li>
         </ul>
       </div>
@@ -295,7 +313,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
         </div>
         <!-- `@path` chips are drawn by a layer under the textarea (VF-13) -->
         <div class="chat-text relative">
-          <ComposerMentionOverlay :text="followUpInput" :textarea="composerEl" :resolve="fileMatcher" />
+          <ComposerMentionOverlay :text="followUpInput" :textarea="composerEl" :resolve="mentionChipResolve" />
           <textarea
             ref="composerEl"
             v-model="followUpInput"

@@ -858,8 +858,8 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   const composerEl = ref<HTMLTextAreaElement | null>(null)
   const {
     fileListVersion, mentionOpen, mentionIndex, MENTION_LIMIT, ensureProjectFiles, pathChecker, fileMatcher,
-    fileExists, openFile, mentionItems, detectMention, selectMention, mentionFileInComposer,
-  } = useComposerMention(core, { composerEl, followUpInput })
+    mentionChipResolve, fileExists, openFile, mentionItems, detectMention, selectMention, mentionFileInComposer,
+  } = useComposerMention(core, { composerEl, followUpInput, historyEntries })
 
   // ── Slash-command palette (Claude advertises commands on system.init) ─────
   // Prefer the live session's list; when viewing a finished run from disk the
@@ -1272,7 +1272,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     removePendingImage, chatEligible, chatPlaceholder, chatSendLabel, composerVisible,
     primaryDisabled, handlePrimaryAction, sendSlashCommand, autoResizeComposer,
     startComposerDrag, resetComposerHeight, composerEl, mentionOpen, mentionIndex, slashOpen, slashIndex, slashItems,
-    selectSlash, onComposerInput, ensureProjectFiles, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, mentionItems,
+    selectSlash, onComposerInput, ensureProjectFiles, fileMatcher, mentionChipResolve, fileExists, pathChecker, fileListVersion, openFile, mentionItems,
     selectMention, insertCaptureRef, composerChecklist,
     applyChecklist, linkPicked, onComposerKeydown, handleSendFollowUp, setupMentionBridge,
     handleCancel, stopping, selectionSurface, turnBusy, queuedMessages, queueNotice, handleQueue, sendQueuedNow,

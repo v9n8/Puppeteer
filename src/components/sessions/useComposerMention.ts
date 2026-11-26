@@ -1,21 +1,28 @@
 // The project's files in the composer: `@` autocomplete, matching a path in the
 // log to a project file, asking whether a path exists, and opening a file.
+// The `@` popup also offers the session's skills and MCP servers (lib/mentionSources).
 // Split out of useRunComposer.
 import { ref, computed, watch, nextTick, type Ref } from 'vue'
 import type { ProjectEntry } from '@/stores/runs'
 import { useProjectFilesStore } from '@/stores/projectFiles'
 import { createPathChecker, matchProjectFile } from '@/lib/fileLinks'
+import { matchMentionSources, mentionSources, sourceMatcher, type MentionSource } from '@/lib/mentionSources'
+import type { StreamEntry } from '@/lib/streamEvents'
 import { openSessionFile } from './openSessionFile'
 import type { RunSessionCore } from './useRunSessionCore'
 
 export interface ComposerMentionDeps {
   composerEl: Ref<HTMLTextAreaElement | null>
   followUpInput: Ref<string>
+  historyEntries: Ref<StreamEntry[]>
 }
 
+/** A row of the `@` popup: a skill / MCP server, or a project file or folder. */
+export type MentionItem = MentionSource | { kind: 'file'; path: string; is_dir: boolean }
+
 export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDeps) {
-  const { runsStore, project, currentRunId, currentStatus, sessionRoot } = core
-  const { composerEl, followUpInput } = deps
+  const { runsStore, project, currentRunId, currentStatus, sessionRoot, liveEntries } = core
+  const { composerEl, followUpInput, historyEntries } = deps
 
   // ── @-mention file/folder autocomplete ───────────────────────────────────
   // Cached by project path in a store (RT-22), so a remount on project switch
@@ -122,7 +129,7 @@ export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDe
     return -1
   }
 
-  const mentionItems = computed<ProjectEntry[]>(() => {
+  const mentionFiles = computed<ProjectEntry[]>(() => {
     const q = mentionQuery.value.toLowerCase()
     const src = projectFiles.value
     if (!q) return src.slice(0, MENTION_LIMIT)
@@ -135,6 +142,25 @@ export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDe
     scored.sort((a, b) => b.s - a.s)
     return scored.slice(0, MENTION_LIMIT).map((x) => x.e)
   })
+
+  // Skills and MCP servers from the session's init: the live session first, then
+  // the log on screen. None before the first init or for Codex → files only.
+  const mentionSourceList = computed(
+    () => mentionSources(liveEntries.value) ?? mentionSources(historyEntries.value) ?? [],
+  )
+  const matchSource = computed(() => sourceMatcher(mentionSourceList.value))
+
+  // Skills / MCP servers first, then files; the keys walk this one list.
+  const mentionItems = computed<MentionItem[]>(() => [
+    ...matchMentionSources(mentionSourceList.value, mentionQuery.value),
+    ...mentionFiles.value.map((e): MentionItem => ({ kind: 'file', path: e.path, is_dir: e.is_dir })),
+  ])
+
+  // The composer's chips: a project file or a skill / MCP server name. `fileMatcher`
+  // stays files-only because the log uses it to turn tokens into file links.
+  function mentionChipResolve(raw: string): string | null {
+    return fileMatcher(raw) ?? matchSource.value(raw)
+  }
 
   // Detect an active `@token` immediately before the caret (no whitespace inside).
   function detectMention() {
@@ -166,13 +192,13 @@ export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDe
     ensureProjectFiles(!wasOpen)
   }
 
-  function selectMention(entry: ProjectEntry) {
+  function selectMention(item: MentionItem) {
     const el = composerEl.value
     const caret = el?.selectionStart ?? followUpInput.value.length
     const text = followUpInput.value
     const before = text.slice(0, mentionStart.value)
     const after = text.slice(caret)
-    const insert = `@${entry.path}${entry.is_dir ? '/' : ''} `
+    const insert = item.kind === 'file' ? `@${item.path}${item.is_dir ? '/' : ''} ` : `@${item.name} `
     followUpInput.value = before + insert + after
     mentionOpen.value = false
     nextTick(() => {
@@ -204,6 +230,6 @@ export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDe
 
   return {
     fileListVersion, mentionOpen, mentionIndex, MENTION_LIMIT, ensureProjectFiles, pathChecker, fileMatcher,
-    fileExists, openFile, mentionItems, detectMention, selectMention, mentionFileInComposer,
+    mentionChipResolve, fileExists, openFile, mentionItems, detectMention, selectMention, mentionFileInComposer,
   }
 }

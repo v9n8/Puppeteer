@@ -515,5 +515,8 @@
     "tabPlain": "File đã đổi",
     "tabTip": "File đã đổi trong Session này"
   },
-  "mcpResetAsk": "Mọi MCP server bạn đã bật/tắt riêng cho session này sẽ theo Project trở lại."
+  "mcpResetAsk": "Mọi MCP server bạn đã bật/tắt riêng cho session này sẽ theo Project trở lại.",
+  "mentionSourceHint": "Gửi dạng chữ — agent tự quyết có dùng hay không",
+  "mentionKindSkill": "Skill",
+  "mentionKindMcp": "MCP"
 }

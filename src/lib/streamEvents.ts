@@ -26,6 +26,9 @@ export type StreamEntry =
       slashCommands?: string[]
       /** `claude_code_version` — decides whether usage totals carry over resumes. */
       cliVersion?: string
+      /** Skill names and MCP server names the engine lists, for the composer's `@` popup (lib/mentionSources). */
+      skills?: string[]
+      mcpServers?: string[]
     }
   /**
    * `streaming`: still being assembled from partial deltas (live only).
@@ -228,6 +231,16 @@ export function nextLiveStatus(prev: LiveStatus | null, evt: unknown): LiveStatu
   return prev
 }
 
+// `mcp_servers` is `{ name, status, source? }[]`; only the names are kept.
+function initServerNames(list: unknown[]): string[] {
+  const names: string[] = []
+  for (const s of list) {
+    const name = s && typeof s === 'object' ? (s as Record<string, unknown>).name : undefined
+    if (typeof name === 'string') names.push(name)
+  }
+  return names
+}
+
 export function applyStreamEvent(
   state: Pick<StreamState, 'entries' | 'toolIndex'>,
   evt: unknown,
@@ -245,6 +258,8 @@ export function applyStreamEvent(
       sessionId: typeof e.session_id === 'string' ? e.session_id : undefined,
       slashCommands: Array.isArray(e.slash_commands) ? (e.slash_commands as unknown[]).map(String) : undefined,
       cliVersion: typeof e.claude_code_version === 'string' ? e.claude_code_version : undefined,
+      skills: Array.isArray(e.skills) ? e.skills.filter((s): s is string => typeof s === 'string') : undefined,
+      mcpServers: Array.isArray(e.mcp_servers) ? initServerNames(e.mcp_servers) : undefined,
     })
     return
   }
