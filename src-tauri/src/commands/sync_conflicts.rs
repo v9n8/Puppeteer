@@ -382,17 +382,6 @@ async fn close_row(db: &Db, kind: ItemKind, id: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// Every open row of a project's item, for each engine, after it was re-written from the
-/// central copy (`reapply_skills`, `reapply_rules`).
-pub(crate) async fn close_overwritten(db: &Db, kind: ItemKind, project_id: &str, item_id: &str) -> Result<(), String> {
-    let sql = format!(
-        "UPDATE {} SET {CLOSE_NOT_KEPT} WHERE project_id = ? AND {} = ? AND resolved = 0",
-        kind.table(),
-        kind.item_column()
-    );
-    sqlx::query(&sql).bind(project_id).bind(item_id).execute(db).await.map(|_| ()).map_err(|e| e.to_string())
-}
-
 /// Scan one project, or every live one. Projects in the Trash are skipped.
 pub async fn scan(db: &Db, project_id: Option<&str>) -> Result<ScanReport, String> {
     let projects: Vec<(String, String)> = sqlx::query_as(

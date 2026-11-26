@@ -912,7 +912,7 @@ function unlinkSkillGlobal(name, sourcePath) {
 }
 
 /**
- * Link a skill into one engine's global folder, as skills.rs `switch_global(.., true)`: never over
+ * Link a skill into one engine's global folder, as project_links.rs `link_if_free`: never over
  * something already there. Returns an error message, or null.
  */
 function linkSkillGlobal(engine, name, sourcePath) {

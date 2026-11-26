@@ -87,15 +87,15 @@ use commands::notifications::{
     show_schedule_failed_notification,
 };
 use commands::projects::{
-    add_project, add_repo, apply_skill, apply_skill_to_all_projects, detect_project_info,
+    add_project, add_repo, apply_skill, detect_project_info,
     get_applied_skills, list_projects, list_repos, list_sync_conflicts, open_in_chrome,
     open_in_folder, open_in_terminal, open_in_vscode, purge_project, remove_repo, restore_project,
-    reapply_skills, remove_skill_from_project, reorder_projects,
+    remove_skill_from_project, reorder_projects,
     resolve_sync_conflict, trash_project, update_project, update_repo,
 };
 use commands::rules::{
-    apply_rule, apply_rule_to_all_projects, get_applied_rules, list_rule_sync_conflicts,
-    reapply_rules, remove_rule_from_project, resolve_rule_sync_conflict,
+    apply_rule, get_applied_rules, list_rule_sync_conflicts,
+    remove_rule_from_project, resolve_rule_sync_conflict,
 };
 use commands::runs::{
     cancel_run, create_handoff_run, create_session_run, end_run_input, purge_run, restore_run,
@@ -108,9 +108,7 @@ use commands::settings::{get_settings, update_setting};
 use commands::settings_backup::{
     export_settings_backup, import_settings_backup, inspect_settings_backup,
 };
-use commands::skill_allocation::{list_skill_allocation, set_skill_global};
-use commands::skill_bulk::{apply_skill_bulk, plan_skill_bulk};
-use commands::skill_effective::list_effective_skills;
+use commands::skill_allocation::list_skill_allocation;
 use commands::stats::{
     backfill_usage, get_budget_status, get_claude_account_budget, get_codex_budget_status,
     get_plan_usage, get_plan_usage_codex, get_run_budget, get_usage_stats,
@@ -504,14 +502,8 @@ pub fn run() {
             inspect_settings_backup,
             import_settings_backup,
             list_skill_allocation,
-            set_skill_global,
-            plan_skill_bulk,
-            apply_skill_bulk,
-            list_effective_skills,
             get_applied_rules,
             apply_rule,
-            apply_rule_to_all_projects,
-            reapply_rules,
             remove_rule_from_project,
             list_rule_sync_conflicts,
             resolve_rule_sync_conflict,
@@ -650,8 +642,6 @@ pub fn run() {
             set_project_azure_account,
             get_applied_skills,
             apply_skill,
-            apply_skill_to_all_projects,
-            reapply_skills,
             remove_skill_from_project,
             list_sync_conflicts,
             resolve_sync_conflict,

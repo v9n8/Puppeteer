@@ -50,7 +50,6 @@ uuid = { version = "1", features = ["v4"] }
 unicode-normalization = "0.1"
 notify = "6"
 notify-rust = "4"
-zip = "2"
 walkdir = "2"
 ignore = "0.4"
 # Move files to the OS trash (recoverable delete) for the file-tree context menu.

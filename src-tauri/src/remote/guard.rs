@@ -81,8 +81,6 @@ const LOCAL_ONLY_COMMANDS: &[&str] = &[
     // App-wide built-in MCP switch: `mcp_builtin_puppeteer_enabled` is a
     // feature switch, `mcp_builtin_google_enabled` half of one.
     "set_builtin_mcp_enabled",
-    // Skills in this machine's HOME: every CLI run outside Puppeteer reads them.
-    "set_skill_global",
     // Memory: `~/.claude/CLAUDE.md` and a project's CLAUDE.md / AGENTS.md go into every session.
     "memory_read",
     "memory_write",
@@ -278,9 +276,8 @@ const AUDITED_COMMANDS: &[&str] = &[
     "import_settings_backup",
     // Inbox API: its state (the bridge gets it without the bearer token).
     "get_inbox_api_info",
-    // Skills: switching one on (or one engine of it) for a project, or many at once.
+    // Skills: switching one on (or one engine of it) for a project.
     "apply_skill",
-    "apply_skill_bulk",
     // Agents / Commands: the library files and their links into projects.
     "create_library_item",
     "update_library_item",
@@ -360,11 +357,6 @@ const AUDITED_COMMANDS: &[&str] = &[
     "set_project_azure_account",
     // VPS servers: dropping one (and its SSH key).
     "delete_vps_server",
-    // Skills / rules written into every project at once.
-    "apply_skill_to_all_projects",
-    "reapply_skills",
-    "apply_rule_to_all_projects",
-    "reapply_rules",
     // Conductor: how many workers run at once on this machine.
     "set_conductor_max_workers",
     // Project files: creating one, deleting a file or folder (the file policy still bounds where).
@@ -876,7 +868,6 @@ mod tests {
             "set_feature",
             "reset_features",
             "set_builtin_mcp_enabled",
-            "set_skill_global",
             "library_write",
             "library_delete",
             "library_duplicate_to_global",
@@ -943,9 +934,6 @@ mod tests {
             "search_run_log",
             "list_skill_allocation",
             "apply_skill",
-            "plan_skill_bulk",
-            "apply_skill_bulk",
-            "list_effective_skills",
             "library_scan",
             "library_read",
             "search_sessions",
@@ -1003,7 +991,6 @@ mod tests {
             "secret_vault_unlock",
             "update_setting",
             "apply_skill",
-            "apply_skill_bulk",
             "create_library_item",
             "update_library_item",
             "delete_library_item",
@@ -1042,7 +1029,7 @@ mod tests {
             "resolve_sync_conflict",
             "resolve_rule_sync_conflict",
             "save_enabled_models",
-            // MCP, accounts, VPS, bulk applies, Conductor and project files.
+            // MCP, accounts, VPS, Conductor and project files.
             "delete_mcp_server",
             "set_project_mcp_servers",
             "set_project_builtin_mcp_enabled",
@@ -1058,10 +1045,6 @@ mod tests {
             "set_project_aws_account",
             "set_project_azure_account",
             "delete_vps_server",
-            "apply_skill_to_all_projects",
-            "reapply_skills",
-            "apply_rule_to_all_projects",
-            "reapply_rules",
             "set_conductor_max_workers",
             "create_file",
             "delete_entry",
@@ -1073,8 +1056,6 @@ mod tests {
             "list_runs",
             "save_pasted_text",
             "list_skill_allocation",
-            "plan_skill_bulk",
-            "list_effective_skills",
             "list_github_accounts",
             "secret_vault_touch",
             "secret_vault_status",

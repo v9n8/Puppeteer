@@ -15,8 +15,7 @@ use super::{in_puppeteer_library, open_entry, open_folder, remove_link, ItemKind
 use crate::commands::agents_block;
 use crate::commands::files::copy_recursive;
 use crate::commands::memory::write_atomic;
-use crate::commands::project_links::{create_symlink, git_tracked};
-use crate::commands::skill_effective::tracked_names;
+use crate::commands::project_links::{create_symlink, git_tracked, tracked_names};
 use crate::db::Db;
 use crate::remote::guard::SecretPaths;
 use serde::Serialize;

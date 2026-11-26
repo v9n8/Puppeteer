@@ -8,7 +8,7 @@
 //! folder, installed when Puppeteer's own link to the library sits there.
 
 use crate::commands::project_links::{self, AtDest};
-use crate::commands::skills::{self, SkillEngineDecl, SkillEngines, SKILL_ENGINES};
+use crate::commands::skills::{SkillEngineDecl, SkillEngines, SKILL_ENGINES};
 use crate::db::Db;
 use crate::features;
 use serde::Serialize;
@@ -34,7 +34,7 @@ pub enum ChipState {
     Taken,
 }
 
-/// Gates the Global column and `set_skill_global`.
+/// Gates the Global column.
 pub const GLOBAL_FEATURE: &str = "library.skills_global";
 
 pub fn chip_state(enabled: bool, at: AtDest, open_conflict: bool, shadowed: bool) -> ChipState {
@@ -203,32 +203,6 @@ pub async fn list_skill_allocation(app: AppHandle, db: State<'_, Db>) -> Result<
     skill_allocation(db.inner(), app.path().home_dir().ok(), with_global).await
 }
 
-/// Switch a skill on or off in one engine's global folder (the Global column's chip).
-pub async fn switch_skill_global(db: &Db, home: &Path, skill_id: &str, engine: &str, on: bool) -> Result<(), String> {
-    use sqlx::Row;
-    features::require(db, GLOBAL_FEATURE).await?;
-    let row = sqlx::query("SELECT name, source_path FROM skills WHERE id = ?")
-        .bind(skill_id)
-        .fetch_optional(db)
-        .await
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| format!("Skill not found: {}", skill_id))?;
-    skills::switch_global(home, engine, &row.get::<String, _>("name"), &row.get::<String, _>("source_path"), on)
-}
-
-/// Local-only: a remote desktop never writes into this machine's HOME.
-#[tauri::command]
-pub async fn set_skill_global(
-    app: AppHandle,
-    db: State<'_, Db>,
-    skill_id: String,
-    engine: String,
-    on: bool,
-) -> Result<(), String> {
-    let home = app.path().home_dir().map_err(|e| e.to_string())?;
-    switch_skill_global(db.inner(), &home, &skill_id, &engine, on).await
-}
-
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
@@ -295,8 +269,11 @@ mod tests {
             crate::commands::settings::set_setting(&self.db, "feature.library.skills_global", "true").await.unwrap();
         }
 
-        async fn switch_global(&self, skill: &str, engine: &str, on: bool) -> Result<(), String> {
-            switch_skill_global(&self.db, &self.home(), skill, engine, on).await
+        /// Puppeteer's own link from a HOME skills folder to the library copy.
+        fn link_global(&self, skill: &str, dir: &str) {
+            let dest = self.home().join(dir).join(skill);
+            fs::create_dir_all(dest.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink(self.source(skill), dest).unwrap();
         }
 
         async fn global(&self) -> Option<Vec<(String, &'static str, ChipState)>> {
@@ -465,35 +442,22 @@ mod tests {
     #[tokio::test]
     async fn global_scope_stays_off_until_switched_on() {
         let fx = Fixture::new("global-off").await;
+        fx.link_global("alpha", ".claude/skills");
         assert_eq!(skill_allocation(&fx.db, Some(fx.home()), false).await.unwrap().global.map(|g| g.len()), None);
-        assert_eq!(
-            fx.switch_global("alpha", "claude", true).await,
-            Err("feature_disabled: library.skills_global".into())
-        );
-        assert!(!fx.home().join(".claude").exists());
     }
 
     #[tokio::test]
-    async fn global_chips_link_into_home_and_never_touch_the_users_skills() {
+    async fn global_chips_tell_puppeteers_links_from_the_users_skills() {
         let fx = Fixture::new("global").await;
         fx.global_on().await;
         assert_eq!(fx.global().await, Some(vec![]));
 
-        fx.switch_global("alpha", "claude", true).await.unwrap();
-        fx.switch_global("alpha", "codex", true).await.unwrap();
-        let claude = fx.home().join(".claude/skills/alpha");
-        let codex = fx.home().join(".agents/skills/alpha");
-        assert_eq!(fs::read_link(&claude).unwrap(), fx.source("alpha"));
-        assert_eq!(fs::read_link(&codex).unwrap(), fx.source("alpha"));
-
-        // The user's own `beta` in HOME: reported as taken, kept byte for byte.
+        fx.link_global("alpha", ".claude/skills");
+        fx.link_global("alpha", ".agents/skills");
+        // The user's own `beta` in HOME: reported as taken.
         let mine = fx.home().join(".claude/skills/beta");
         fs::create_dir_all(&mine).unwrap();
         fs::write(mine.join("SKILL.md"), "mine").unwrap();
-        let err = fx.switch_global("beta", "claude", true).await.unwrap_err();
-        assert!(err.contains("isn't Puppeteer's"), "{err}");
-        fx.switch_global("beta", "claude", false).await.unwrap();
-        assert_eq!(fs::read_to_string(mine.join("SKILL.md")).unwrap(), "mine");
 
         assert_eq!(
             fx.global().await,
@@ -507,16 +471,10 @@ mod tests {
         // Our own global link is the same skill: the project's chip isn't shadowed by it.
         switch_skill_engine(&fx.db, "p1", "alpha", "claude", true).await.unwrap();
         assert_eq!(fx.chips().await, vec![("alpha".into(), "claude", true, ChipState::Installed)]);
-
-        fx.switch_global("alpha", "claude", false).await.unwrap();
-        assert!(!project_links::is_symlink(&claude));
-        assert!(fx.source("alpha").join("SKILL.md").exists(), "the library keeps its source");
-        assert!(fx.switch_global("alpha", "gemini", true).await.is_err());
-        assert!(fx.switch_global("nope", "claude", true).await.is_err());
     }
 
     #[tokio::test]
-    async fn a_symlinked_home_folder_is_never_written_through() {
+    async fn a_symlinked_home_folder_is_taken_for_every_skill() {
         let fx = Fixture::new("global-link").await;
         fx.global_on().await;
         // `~/.agents/skills` pointing at `~/.claude/skills`.
@@ -524,11 +482,7 @@ mod tests {
         fs::create_dir_all(fx.home().join(".agents")).unwrap();
         std::os::unix::fs::symlink(fx.home().join(".claude/skills"), fx.home().join(".agents/skills")).unwrap();
 
-        let err = fx.switch_global("alpha", "codex", true).await.unwrap_err();
-        assert!(err.contains("symlinked folder"), "{err}");
-        assert!(!fx.home().join(".claude/skills/alpha").exists());
-
-        fx.switch_global("alpha", "claude", true).await.unwrap();
+        fx.link_global("alpha", ".claude/skills");
         // Every Codex chip: the folder itself is out of Puppeteer's hands.
         assert_eq!(
             fx.global().await,
@@ -538,9 +492,6 @@ mod tests {
                 ("beta".into(), "codex", ChipState::Taken),
             ])
         );
-        // Through the symlinked folder it looks like ours, but switching Codex off leaves it.
-        fx.switch_global("alpha", "codex", false).await.unwrap();
-        assert!(project_links::is_symlink(&fx.home().join(".claude/skills/alpha")));
     }
 
     #[tokio::test]

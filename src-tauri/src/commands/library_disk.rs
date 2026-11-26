@@ -16,7 +16,7 @@
 
 use crate::commands::files::copy_recursive;
 use crate::commands::memory::{hash, project_root, write_atomic};
-use crate::commands::skill_effective::tracked_names;
+use crate::commands::project_links::tracked_names;
 use crate::db::Db;
 use crate::remote::guard::SecretPaths;
 use serde::{Deserialize, Serialize};

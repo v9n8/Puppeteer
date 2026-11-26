@@ -219,19 +219,6 @@ pub fn write_skill_artifacts(
     Ok((hash_claude, hash_codex))
 }
 
-/// Switch a skill on or off in one engine's global folder. Only Puppeteer's own link is ever
-/// created or removed there: a skill of that name the user keeps in HOME is reported, not touched.
-pub fn switch_global(home: &Path, engine: &str, name: &str, source_path: &str, on: bool) -> Result<(), String> {
-    let engine = skill_engine(engine)?;
-    let dir = engine.home_dir.ok_or_else(|| format!("No global skills folder for {}", engine.id))?;
-    let (dest, source) = (home.join(dir).join(name), Path::new(source_path));
-    if on {
-        project_links::link_if_free(home, &dest, source)
-    } else {
-        project_links::unlink_if_own(home, &dest, source).map(|_| ())
-    }
-}
-
 /// Remove a skill's artifacts (legacy layout included) for the engines it was installed for.
 /// Legacy copies Puppeteer can't vouch for are moved to the backups.
 pub fn remove_skill_artifacts(

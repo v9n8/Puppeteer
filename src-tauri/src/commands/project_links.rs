@@ -17,6 +17,7 @@
 //! project. If it is reached through a symlink (say `.agents/skills -> ../.claude/skills`), acting
 //! on `dest` would actually touch another engine's install — or the library itself.
 
+use std::collections::HashSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -83,6 +84,27 @@ pub(crate) fn git_tracked(root: &Path, dest: &Path) -> bool {
         .arg(rel)
         .output()
         .is_ok_and(|o| o.status.success() && !o.stdout.is_empty())
+}
+
+/// Top-level names under `rel` that git tracks anything in, with one `git ls-files` for the folder.
+/// Not a repo, or `rel` behind a symlink: none.
+pub(crate) fn tracked_names(root: &Path, rel: &str) -> HashSet<String> {
+    let Ok(out) = std::process::Command::new("git").arg("-C").arg(root).args(["ls-files", "-z", "--", rel]).output()
+    else {
+        return HashSet::new();
+    };
+    if !out.status.success() {
+        return HashSet::new();
+    }
+    let prefix = Path::new(rel);
+    out.stdout
+        .split(|b| *b == 0)
+        .filter_map(|p| {
+            let path = PathBuf::from(String::from_utf8_lossy(p).into_owned());
+            let first = path.strip_prefix(prefix).ok()?.components().next()?;
+            Some(first.as_os_str().to_string_lossy().into_owned())
+        })
+        .collect()
 }
 
 /// Whether `root` is the user's HOME, symlinks resolved. Its `.claude/skills` & co. are the global
@@ -311,21 +333,6 @@ pub fn link_if_free(root: &Path, dest: &Path, target: &Path) -> Result<(), Strin
         fs::create_dir_all(parent).map_err(|e| format!("{}: {}", parent.display(), e))?;
     }
     create_symlink(target, dest)
-}
-
-/// Remove `dest` only when it is a link to `target` (what `link_if_free` made); anything else,
-/// and anything reached through a symlinked folder, is left alone.
-pub fn unlink_if_own(root: &Path, dest: &Path, target: &Path) -> Result<bool, String> {
-    if !parent_is_real(root, dest)? {
-        return Ok(false);
-    }
-    match inspect(dest)? {
-        Existing::Link(current) if current == target => {
-            remove_link(dest).map_err(|e| format!("{}: {}", dest.display(), e))?;
-            Ok(true)
-        }
-        _ => Ok(false),
-    }
 }
 
 /// What sits at a link destination, read without changing anything.
@@ -720,16 +727,10 @@ mod tests {
         for d in [&own, &foreign, &dangling] {
             let err = link_if_free(&home, d, &src).unwrap_err();
             assert!(err.contains("isn't Puppeteer's"), "{err}");
-            assert!(!unlink_if_own(&home, d, &src).unwrap());
         }
         assert_eq!(fs::read_to_string(own.join("SKILL.md")).unwrap(), "mine");
         assert_eq!(fs::read_link(&foreign).unwrap(), home.join("lib"));
         assert_eq!(fs::read_link(&dangling).unwrap(), home.join("gone"));
-
-        assert!(unlink_if_own(&home, &dest, &src).unwrap());
-        assert!(!is_symlink(&dest));
-        assert!(src.exists());
-        assert!(!unlink_if_own(&home, &dest, &src).unwrap(), "already gone");
     }
 
     #[test]
@@ -746,9 +747,6 @@ mod tests {
         let err = link_if_free(&home, &dest, &src).unwrap_err();
         assert!(err.contains("symlinked folder"), "{err}");
         assert!(!home.join("dotfiles/skills/skill").exists());
-        std::os::unix::fs::symlink(&src, home.join("dotfiles/skills/skill")).unwrap();
-        assert!(!unlink_if_own(&home, &dest, &src).unwrap());
-        assert!(is_symlink(&home.join("dotfiles/skills/skill")));
     }
 
     #[test]

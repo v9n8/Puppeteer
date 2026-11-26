@@ -1,4 +1,3 @@
-use crate::commands::rules::{ApplyAllOutcome, ApplyFailure};
 use crate::commands::session_defaults::ProjectSessionDefaults;
 use crate::commands::skills::{remove_skill_artifacts, write_skill_artifacts, SkillEngines};
 use crate::db::Db;
@@ -1538,87 +1537,7 @@ pub async fn switch_skill_engine(
     apply_skill_with_engines(db, project_id, skill_id, row.is_none(), Some(engines)).await
 }
 
-#[tauri::command]
-pub async fn apply_skill_to_all_projects(
-    db: State<'_, Db>,
-    skill_id: String,
-) -> Result<ApplyAllOutcome, String> {
-    use sqlx::Row;
-    let rows = sqlx::query("SELECT id, name FROM projects WHERE deleted_at IS NULL ORDER BY name")
-        .fetch_all(db.inner())
-        .await
-        .map_err(|e| e.to_string())?;
-
-    let mut applied = 0;
-    let mut failures = Vec::new();
-    for row in &rows {
-        let project_id: String = row.get("id");
-        let project_name: String = row.get("name");
-        match apply_skill_to_project(db.inner(), &project_id, &skill_id, true).await {
-            Ok(()) => applied += 1,
-            Err(error) => failures.push(ApplyFailure {
-                project_id,
-                project_name,
-                error,
-            }),
-        }
-    }
-    Ok(ApplyAllOutcome { applied, failures })
-}
-
-/// Re-write a skill (or every skill when `skill_id` is None) into each project that already has it
-/// applied. Unlike auto-sync this overwrites local edits, so any open conflicts for the re-applied
-/// pairs are marked resolved. `manual` / group flags are left untouched.
-#[tauri::command]
-pub async fn reapply_skills(
-    db: State<'_, Db>,
-    skill_id: Option<String>,
-) -> Result<ApplyAllOutcome, String> {
-    use sqlx::Row;
-    let rows = sqlx::query(
-        "SELECT ps.project_id, ps.skill_id, p.name as project_name, p.path, s.name as skill_name
-         FROM project_skills ps
-         JOIN projects p ON p.id = ps.project_id
-         JOIN skills s ON s.id = ps.skill_id
-         WHERE ?1 IS NULL OR ps.skill_id = ?1
-         ORDER BY p.name, s.name",
-    )
-    .bind(&skill_id)
-    .fetch_all(db.inner())
-    .await
-    .map_err(|e| e.to_string())?;
-
-    let mut applied = 0;
-    let mut failures = Vec::new();
-    for row in &rows {
-        let project_id: String = row.get("project_id");
-        let sid: String = row.get("skill_id");
-        let project_name: String = row.get("project_name");
-        let project_path: String = row.get("path");
-        let skill_name: String = row.get("skill_name");
-        // Don't recreate a project folder that was moved or deleted on disk.
-        let result = if !std::path::Path::new(&project_path).is_dir() {
-            Err(format!("Project folder not found: {}", project_path))
-        } else {
-            apply_skill_to_project(db.inner(), &project_id, &sid, false).await
-        };
-        match result {
-            Ok(()) => {
-                applied += 1;
-                use crate::commands::sync_conflicts::{close_overwritten, ItemKind};
-                let _ = close_overwritten(db.inner(), ItemKind::Skill, &project_id, &sid).await;
-            }
-            Err(error) => failures.push(ApplyFailure {
-                project_id,
-                project_name,
-                error: format!("{}: {}", skill_name, error),
-            }),
-        }
-    }
-    Ok(ApplyAllOutcome { applied, failures })
-}
-
-/// Core apply logic shared by `apply_skill`, `apply_skill_to_all_projects` and group enablement.
+/// Core apply logic shared by `apply_skill` and group enablement.
 ///
 /// `manual` marks who asked for it: `true` when the user flipped the skill on directly, `false`
 /// when a skill group brought it in. An existing manual row never gets downgraded, so disabling a
