@@ -23,7 +23,7 @@ onBeforeUnmount(() => stop?.())
 <template>
   <div
     v-if="available"
-    class="fixed bottom-4 right-4 z-[90] flex items-center gap-2 max-w-sm bg-card border border-border rounded-lg shadow-md px-3.5 py-2.5 text-xs"
+    class="fixed bottom-16 right-4 z-[90] flex items-center gap-2 max-w-sm bg-card border border-border rounded-lg shadow-md px-3.5 py-2.5 text-xs"
     role="status"
   >
     <Download class="h-4 w-4 shrink-0 text-primary" :stroke-width="2" />
