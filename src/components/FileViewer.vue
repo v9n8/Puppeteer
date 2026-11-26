@@ -488,8 +488,8 @@ function renderText(md: string): string {
   // html:true lets raw HTML through (needed for inline <svg> diagrams in docs),
   // so sanitize before v-html. DOMPurify's default config keeps SVG/MathML and
   // data-* attributes (so the mermaid placeholder survives) while stripping
-  // <script>, event handlers and other XSS vectors — important because the app
-  // runs with csp:null.
+  // <script>, event handlers and other XSS vectors — the app's CSP is only
+  // a backup.
   return _sanitize ? _sanitize(html) : html
 }
 async function loadMarkdown() {
@@ -1090,8 +1090,8 @@ defineExpose({ onRevealInFolder, onOpenInApp })
       <!-- Rendered HTML preview: an iframe over the real file on disk, so its
            own styles, scripts and relative assets load like in a browser.
            Sandboxed to keep the page out of the app window. No allow-same-origin:
-           the asset scope covers every path, so a page sharing the asset origin
-           could fetch() any file on disk. Its tags still load relative assets. -->
+           the asset scope covers the projects, so a page sharing the asset origin
+           could fetch() their files. Its tags still load relative assets. -->
       <iframe
         v-else-if="htmlPreview"
         :src="assetUrl"

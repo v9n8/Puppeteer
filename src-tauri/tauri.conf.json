@@ -55,7 +55,17 @@
       },
       "assetProtocol": {
         "enable": true,
-        "scope": ["**"]
+        "scope": {
+          "allow": [
+            "$APPDATA/slack-threads/**",
+            "$APPDATA/slack-cache/**",
+            "$APPDATA/worktrees/**",
+            "$TEMP/**",
+            "/tmp/**",
+            "/var/tmp/**"
+          ],
+          "deny": ["**/.puppeteer/runs/*/mcp-results/**"]
+        }
       }
     }
   },

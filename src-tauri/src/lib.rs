@@ -1,3 +1,4 @@
+mod asset_scope;
 mod aws_sandbox;
 mod azure_sandbox;
 mod commands;
@@ -250,6 +251,7 @@ pub fn run() {
             let db_path = app_data_dir.join("data.db");
             let db = tauri::async_runtime::block_on(db::init_db(&db_path))
                 .expect("Failed to initialize database");
+            tauri::async_runtime::block_on(asset_scope::refresh(app.handle(), &db));
             // Conductor workers' worktrees: drop those of cancelled or deleted
             // workers, but keep those init_db has just marked interrupted
             // (cancelled + interrupted_pending) for the user to resume.

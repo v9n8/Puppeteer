@@ -80,6 +80,32 @@ test('the pages Tauri serves hold no inline script or style', () => {
   }
 })
 
+// The asset: protocol reads files by path. Static scope = the app's own media
+// folders and the temp dirs; project folders are added at runtime
+// (src-tauri/src/asset_scope.rs), never the whole disk, HOME or app data
+// (data.db, account folders).
+test('asset: serves only app media and temp folders from the static scope', () => {
+  const scope = security.assetProtocol.scope
+  assert.ok(scope && !Array.isArray(scope), `scope is ${JSON.stringify(scope)}`)
+  assert.deepEqual(scope.allow, [
+    '$APPDATA/slack-threads/**',
+    '$APPDATA/slack-cache/**',
+    '$APPDATA/worktrees/**',
+    '$TEMP/**',
+    '/tmp/**',
+    '/var/tmp/**',
+  ])
+  for (const entry of scope.allow) {
+    assert.ok(!/^(\*\*|\$HOME|\$APPDATA\/\*\*|\/\*\*)/.test(entry), entry)
+  }
+  // Dotfiles (`.ssh`, `.env`, `.git`) stay refused.
+  assert.notEqual(scope.requireLiteralLeadingDot, false)
+})
+
+test('MCP result copies in a run folder are never served', () => {
+  assert.ok(security.assetProtocol.scope.deny.includes('**/.puppeteer/runs/*/mcp-results/**'))
+})
+
 // Tauri never adds its CSP in `pnpm dev` (the webview loads the Vite server
 // directly), so Vite sends the same policy, report-only, built from the conf.
 test('the dev server reports the same policy without enforcing it', () => {

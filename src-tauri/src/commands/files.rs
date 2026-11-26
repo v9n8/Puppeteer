@@ -15,7 +15,7 @@ use crate::remote::fs_policy::{self, RemoteFs};
 use tauri::State;
 
 #[path = "files_worktrees.rs"]
-mod worktrees;
+pub(crate) mod worktrees;
 use worktrees::WorkTrees;
 
 /// Hard ceiling so huge repos can't flood the IPC channel or the picker.

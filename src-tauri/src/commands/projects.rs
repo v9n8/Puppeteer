@@ -809,7 +809,10 @@ fn split_ids(csv: Option<String>) -> Vec<String> {
 }
 
 #[tauri::command]
-pub async fn list_projects(db: State<'_, Db>) -> Result<Vec<Project>, String> {
+pub async fn list_projects(app: AppHandle, db: State<'_, Db>) -> Result<Vec<Project>, String> {
+    // Add, Trash restore and import all refetch this list: serve new folders' files now.
+    let scope_db = db.inner().clone();
+    tauri::async_runtime::spawn(async move { crate::asset_scope::refresh(&app, &scope_db).await });
     list_projects_inner(db.inner()).await
 }
 

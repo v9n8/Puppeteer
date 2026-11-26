@@ -41,7 +41,7 @@ impl<'a> WorkTrees<'a> {
 
 /// Canonical working trees of the repository holding `root`; empty when there
 /// is none or its metadata can't be read.
-fn list(root: &Path) -> Vec<PathBuf> {
+pub(crate) fn list(root: &Path) -> Vec<PathBuf> {
     let Some(tree) = root.ancestors().find(|dir| dir.join(".git").exists()) else {
         return Vec::new();
     };

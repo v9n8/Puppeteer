@@ -80,7 +80,7 @@ pub struct Roots {
 /// Folders of the live projects and of their repos. A project in the Trash is
 /// not a root: a remote desktop reaches its folder only through another root
 /// (HOME, a volume).
-async fn live_project_roots(db: &Db) -> Result<Vec<String>, String> {
+pub(crate) async fn live_project_roots(db: &Db) -> Result<Vec<String>, String> {
     sqlx::query_scalar(
         "SELECT path FROM projects WHERE deleted_at IS NULL \
          UNION SELECT r.path FROM repos r JOIN projects p ON p.id = r.project_id WHERE p.deleted_at IS NULL",

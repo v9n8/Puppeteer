@@ -1,7 +1,7 @@
 // The HTML preview iframe in components/FileViewer.vue renders a file from disk
-// over asset://, whose scope is every path. With `allow-same-origin` the page
-// shares the asset origin, so its scripts could fetch() any file on the machine
-// (~/.ssh/id_rsa) and post it out. Pinned so the flag cannot come back quietly.
+// over asset://, whose scope covers every project folder. With `allow-same-origin`
+// the page shares the asset origin, so its scripts could fetch() any file in them
+// (a key or token kept in a repo) and post it out. Pinned so the flag cannot come back quietly.
 // Run: node --test src/lib/__tests__/htmlPreviewSandbox.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
