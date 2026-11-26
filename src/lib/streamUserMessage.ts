@@ -156,8 +156,9 @@ const INTERRUPT_RE = /^\[Request interrupted/
  * Classify a `type: 'user'` message that the harness injected rather than the
  * user typing it: a loaded skill body (`isSynthetic` on the live stream,
  * `isMeta` in transcripts), the conductor's worker-finished nudge, a background
- * task's wake-up, an interrupt marker, or any other meta message. Returns null for a real user turn. Command wrappers are left to
- * `handleCommandMessage`, which already renders them as slim markers.
+ * task's wake-up, an interrupt marker, or any other meta message. Returns null
+ * for a real user turn. Command wrappers are left to `handleCommandMessage`,
+ * which already renders them as slim markers.
  */
 function classifyInjected(
   e: Record<string, unknown>,

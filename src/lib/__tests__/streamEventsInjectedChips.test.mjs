@@ -142,3 +142,29 @@ test('in a log without results the wake-up still opens its own engine turn', () 
     [[0, 'question'], [chipAt - 1, 'answer'], [entries.length - 1, 'answer']],
   )
 })
+
+test('the answer row stays under the answer when an interrupt marker ends the turn', () => {
+  const entries = run([
+    userMsg('go'),
+    toolUse('t1', 'Bash'),
+    assistantText('Halfway.'),
+    userMsg([{ type: 'text', text: '[Request interrupted by user]' }]),
+    userMsg('next'),
+  ])
+  const chipAt = entries.findIndex((e) => e.kind === 'injected')
+  const footers = turnFooters(entries, false)
+  assert.equal(footers.get(chipAt - 1)?.side, 'answer')
+  assert.equal(footers.has(chipAt), false)
+})
+
+test('an interrupt marker before its result stays inside the stopped turn', () => {
+  const entries = run([
+    userMsg('go'),
+    toolUse('t1', 'Bash'),
+    userMsg('[Request interrupted by user]'),
+    { type: 'result', result: '', is_error: true },
+  ])
+  const footers = turnFooters(entries, false)
+  assert.equal(footers.get(entries.length - 1)?.side, 'answer')
+  assert.equal(footers.get(entries.length - 1)?.from, 1)
+})

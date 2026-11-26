@@ -9,8 +9,9 @@
 // resume) is an engine turn of its own. Logs imported from the CLI carry no
 // `result`, so there a user turn is a single engine turn, except that a
 // background task's wake-up chip opens a new one, as it did when it was shown
-// as a prompt. A session mark (resume, fork, stop) left after an engine turn's
-// last entry belongs to none: rows of buttons stay under the answer.
+// as a prompt. A session mark (resume, fork, stop) or an interrupt marker
+// left after an engine turn's last entry belongs to none: rows of buttons
+// stay under the answer.
 
 export interface TurnModelEntry {
   kind: string
@@ -62,6 +63,11 @@ export function isMainStep(e: TurnModelEntry): boolean {
   return (e.kind === 'tool' || hasThinkingText(e)) && !e.sub
 }
 
+/** A line that marks where a turn stopped, not part of it, when nothing of the turn follows it. */
+function isTrailingMark(e: TurnModelEntry): boolean {
+  return (e.kind === 'log' && !!e.mark) || (e.kind === 'injected' && e.source === 'interrupt' && !e.sub)
+}
+
 /** A background task waking the main agent: the work after it is a new engine turn. */
 function isWakeUp(e: TurnModelEntry): boolean {
   return e.kind === 'injected' && e.source === 'task' && !e.sub
@@ -69,9 +75,9 @@ function isWakeUp(e: TurnModelEntry): boolean {
 
 /**
  * The engine turns of a log, in order; an engine turn with no entries (a
- * prompt right after a `result`, or only session marks) is left out. While
- * `running`, the last one is the running one unless a `result` already closed
- * it or a session mark follows it.
+ * prompt right after a `result`, or only marks) is left out. While `running`,
+ * the last one is the running one unless a `result` already closed it or a
+ * mark follows it.
  */
 export function engineTurns(entries: readonly TurnModelEntry[], running: boolean): EngineTurn[] {
   const turns: EngineTurn[] = []
@@ -80,7 +86,7 @@ export function engineTurns(entries: readonly TurnModelEntry[], running: boolean
 
   const close = (to: number, resultAt: number | null) => {
     const from = openAt + 1
-    while (to >= from && entries[to].kind === 'log' && entries[to].mark) to--
+    while (to >= from && isTrailingMark(entries[to])) to--
     if (to < from) return
     let lastStep = -1
     let hasSub = false
