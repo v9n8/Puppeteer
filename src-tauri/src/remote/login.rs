@@ -15,7 +15,10 @@
 //! so one table of guesses no longer fits every Host. The salt is public; it
 //! does not stop an offline guess against one captured frame. A controller page
 //! that predates the per-Host salt ignores it and stretches with the old shared
-//! salt, so the Host still accepts that PSK as a second try ([`open_login`]).
+//! salt, so the Host still accepts that PSK as a second try ([`open_login`]),
+//! until the owner turns that off ([`LEGACY_SETTING`]). The switch acts on the
+//! Host only: the offer travels in clear, so a relay can still strip the salt
+//! and make a new page send a legacy-salted frame; the Host then refuses it.
 //!
 //! Brute force is bounded at the Host by [`FailureLimiter`]: a controller key
 //! gets [`MAX_FAILURES`] wrong passwords per [`FAILURE_WINDOW`], and every
@@ -70,6 +73,11 @@ pub const PBKDF2_ROUNDS: u32 = 210_000;
 /// copies one machine's salt to another.
 pub const SALT_SETTING: &str = "remote_login_salt";
 const SALT_BYTES: usize = 16;
+/// Setting: `"false"` once the owner stops accepting the legacy shared salt;
+/// anything else (no row) accepts it, as old controller pages linger in
+/// browser and relay caches. Local-only and not portable, like [`SALT_SETTING`],
+/// so a remote desktop cannot turn it back on.
+pub const LEGACY_SETTING: &str = "remote_login_legacy_salt";
 
 /// Wrong passwords one controller key may try per window before it is refused.
 pub const MAX_FAILURES: usize = 5;
@@ -109,6 +117,15 @@ pub fn login_psk(password: &str, salt: &[u8]) -> [u8; 32] {
     psk
 }
 
+fn parse_salt(hex: &str) -> Option<Vec<u8>> {
+    crate::remote::pairing_unhex(hex).filter(|b| b.len() == SALT_BYTES)
+}
+
+/// This Host's login salt as stored, without making one (for the Settings UI).
+pub async fn stored_salt(db: &Db) -> Option<Vec<u8>> {
+    crate::remote::get_setting(db, SALT_SETTING).await.as_deref().and_then(parse_salt)
+}
+
 /// This Host's login salt, made on first use (the first login offer after a
 /// master password is set, also on a Host that had one before this salt
 /// existed). `None` when the setting cannot be read or holds something that is
@@ -116,7 +133,7 @@ pub fn login_psk(password: &str, salt: &[u8]) -> [u8; 32] {
 /// is for the owner to look at.
 pub async fn login_salt(db: &Db) -> Option<Vec<u8>> {
     if let Some(hex) = crate::remote::get_setting(db, SALT_SETTING).await {
-        let salt = crate::remote::pairing_unhex(&hex).filter(|b| b.len() == SALT_BYTES);
+        let salt = parse_salt(&hex);
         if salt.is_none() {
             tracing::warn!(event = "remote_login_salt_unreadable");
         }
@@ -132,20 +149,49 @@ pub async fn login_salt(db: &Db) -> Option<Vec<u8>> {
         .await
         .map_err(|e| tracing::warn!(event = "remote_login_salt_not_saved", error = %e))
         .ok()?;
-    let hex = crate::remote::get_setting(db, SALT_SETTING).await?;
-    crate::remote::pairing_unhex(&hex).filter(|b| b.len() == SALT_BYTES)
+    let salt = stored_salt(db).await;
+    if salt.is_none() {
+        // A blank row reads as missing, and `INSERT OR IGNORE` keeps it.
+        tracing::warn!(event = "remote_login_salt_unreadable");
+    }
+    salt
 }
 
-/// Try `open` with the login PSK of `password`: under this Host's salt first,
-/// then under the legacy shared salt for a controller page that predates
-/// per-Host salts. The legacy PSK is only derived when the first one fails.
-/// `None` when neither opens: one wrong password, for the caller to count once.
+/// Whether logins still accept the legacy shared salt (see [`LEGACY_SETTING`]).
+pub async fn legacy_salt_accepted(db: &Db) -> bool {
+    crate::remote::get_setting(db, LEGACY_SETTING).await.as_deref() != Some("false")
+}
+
+/// The salts a login frame is tried under, in order. Without a usable Host
+/// salt the legacy one is always kept: with the switch off, every password
+/// would be refused (and counted as a failure).
+fn login_salts(host_salt: Option<Vec<u8>>, legacy_accepted: bool) -> Vec<Vec<u8>> {
+    let Some(host_salt) = host_salt else {
+        if !legacy_accepted {
+            tracing::warn!(event = "remote_login_legacy_kept_no_salt");
+        }
+        return vec![LEGACY_SALT.to_vec()];
+    };
+    if legacy_accepted {
+        vec![host_salt, LEGACY_SALT.to_vec()]
+    } else {
+        vec![host_salt]
+    }
+}
+
+/// Try `open` with the login PSK of `password`: under this Host's salt
+/// (`host_salt`, the one its offer carried) first, then — unless the owner
+/// turned it off — under the legacy shared salt for a controller page that
+/// predates per-Host salts. The legacy PSK is only derived when the first one
+/// fails. `None` when none opens: one wrong password, for the caller to count
+/// once.
 pub async fn open_login<T>(
+    db: &Db,
     password: String,
     host_salt: Option<Vec<u8>>,
     mut open: impl FnMut(&[u8; 32]) -> Option<T>,
 ) -> Option<T> {
-    for salt in [host_salt, Some(LEGACY_SALT.to_vec())].into_iter().flatten() {
+    for salt in login_salts(host_salt, legacy_salt_accepted(db).await) {
         let password = password.clone();
         let psk = tokio::task::spawn_blocking(move || login_psk(&password, &salt)).await.ok()?;
         if let Some(opened) = open(&psk) {
@@ -276,16 +322,17 @@ mod tests {
         let db = test_db().await;
         let salt = login_salt(&db).await.expect("a salt");
         let legacy = crate::remote::pairing_unhex(LOGIN_PSK_VECTOR).unwrap();
-        let opened = open_login("puppeteer-test-password".into(), Some(salt), |psk| (psk[..] == legacy[..]).then_some(())).await;
+        let opened = open_login(&db, "puppeteer-test-password".into(), Some(salt), |psk| (psk[..] == legacy[..]).then_some(())).await;
         assert_eq!(opened, Some(()));
     }
 
     #[tokio::test]
     async fn the_host_salt_is_tried_first_and_the_legacy_one_only_on_failure() {
+        let db = test_db().await;
         let salt: Vec<u8> = (0..16).collect();
         let salted = login_psk("pw", &salt);
         let mut tried = Vec::new();
-        let opened = open_login("pw".into(), Some(salt.clone()), |psk| {
+        let opened = open_login(&db, "pw".into(), Some(salt.clone()), |psk| {
             tried.push(*psk);
             (*psk == salted).then_some(())
         })
@@ -295,7 +342,7 @@ mod tests {
 
         // A wrong password: both tried, nothing opens (the caller records one failure).
         let mut tried = 0;
-        let opened = open_login("wrong".into(), Some(salt), |_| {
+        let opened = open_login(&db, "wrong".into(), Some(salt), |_| {
             tried += 1;
             None::<()>
         })
@@ -304,12 +351,70 @@ mod tests {
 
         // No Host salt (unreadable setting): only the legacy one.
         let mut tried = Vec::new();
-        let _ = open_login("pw".into(), None, |psk| {
+        let _ = open_login(&db, "pw".into(), None, |psk| {
             tried.push(*psk);
             None::<()>
         })
         .await;
         assert_eq!(tried, vec![login_psk("pw", LEGACY_SALT)]);
+    }
+
+    /// The owner turned the legacy salt off: a frame sealed under it (an old
+    /// controller page) no longer opens, after one try only, so the caller
+    /// still counts one failure for it.
+    #[tokio::test]
+    async fn with_the_legacy_salt_off_only_the_host_salt_is_tried() {
+        let db = test_db().await;
+        assert!(legacy_salt_accepted(&db).await, "on until the owner turns it off");
+        crate::remote::set_setting(&db, LEGACY_SETTING, "false").await.unwrap();
+        assert!(!legacy_salt_accepted(&db).await);
+
+        let salt: Vec<u8> = (0..16).collect();
+        let legacy = crate::remote::pairing_unhex(LOGIN_PSK_VECTOR).unwrap();
+        let mut tried = Vec::new();
+        let opened = open_login(&db, "puppeteer-test-password".into(), Some(salt.clone()), |psk| {
+            tried.push(*psk);
+            (psk[..] == legacy[..]).then_some(())
+        })
+        .await;
+        assert_eq!(opened, None, "an old-salt frame is refused");
+        assert_eq!(tried, vec![login_psk("puppeteer-test-password", &salt)], "one try, legacy never derived");
+
+        // The page that knows the Host salt still gets in.
+        let salted = crate::remote::pairing_unhex(SALTED_PSK_VECTOR).unwrap();
+        let opened = open_login(&db, "puppeteer-test-password".into(), Some(salt), |psk| (psk[..] == salted[..]).then_some(())).await;
+        assert_eq!(opened, Some(()));
+    }
+
+    /// No usable Host salt and the legacy one off would refuse every password:
+    /// the switch is ignored then, so the owner is never locked out.
+    #[tokio::test]
+    async fn with_no_host_salt_the_legacy_switch_is_ignored() {
+        let db = test_db().await;
+        crate::remote::set_setting(&db, LEGACY_SETTING, "false").await.unwrap();
+        let legacy = crate::remote::pairing_unhex(LOGIN_PSK_VECTOR).unwrap();
+        let opened = open_login(&db, "puppeteer-test-password".into(), None, |psk| (psk[..] == legacy[..]).then_some(())).await;
+        assert_eq!(opened, Some(()));
+    }
+
+    /// The Settings toggle reads the salt without making one.
+    #[tokio::test]
+    async fn the_stored_salt_is_read_without_making_one() {
+        let db = test_db().await;
+        assert_eq!(stored_salt(&db).await, None);
+        assert_eq!(crate::remote::get_setting(&db, SALT_SETTING).await, None, "nothing written");
+        let salt = login_salt(&db).await.unwrap();
+        assert_eq!(stored_salt(&db).await, Some(salt));
+    }
+
+    /// A blank row reads as missing and `INSERT OR IGNORE` keeps it: no salt
+    /// (legacy only), the row left for the owner to look at.
+    #[tokio::test]
+    async fn a_blank_salt_row_gives_no_salt() {
+        let db = test_db().await;
+        crate::remote::set_setting(&db, SALT_SETTING, "").await.unwrap();
+        assert_eq!(login_salt(&db).await, None);
+        assert_eq!(stored_salt(&db).await, None);
     }
 
     #[tokio::test]
@@ -358,6 +463,14 @@ mod tests {
     fn the_salt_setting_is_local_only() {
         assert!(!crate::remote::guard::remote_may_set_setting(SALT_SETTING));
         assert!(!crate::commands::settings::is_portable_setting(SALT_SETTING));
+    }
+
+    /// A remote desktop must not turn the legacy salt back on, and a backup
+    /// must not carry one machine's choice to another.
+    #[test]
+    fn the_legacy_switch_is_local_only() {
+        assert!(!crate::remote::guard::remote_may_set_setting(LEGACY_SETTING));
+        assert!(!crate::commands::settings::is_portable_setting(LEGACY_SETTING));
     }
 
     #[test]

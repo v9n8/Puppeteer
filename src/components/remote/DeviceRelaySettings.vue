@@ -4,7 +4,7 @@
 // to drive this one.
 import { onMounted, ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Button, Input, Card, InfoTip } from '@/components/ui'
+import { Button, Input, Card, InfoTip, ToggleSwitch } from '@/components/ui'
 import SettingsRow from '@/components/settings/SettingsRow.vue'
 import { useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
@@ -16,6 +16,7 @@ import { invoke } from '@/lib/tauri'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { relayCheckLine, type RelayCheck } from '@/lib/relayCheck'
 import { enterUnlessIme } from '@/lib/imeKey'
+import { legacySaltSwitch } from '@/lib/remoteLegacySalt'
 
 // Must match `MIN_MASTER_PASSWORD_LEN` in `src-tauri/src/secrets.rs`.
 const MIN_MASTER_PASSWORD_LEN = 12
@@ -37,6 +38,8 @@ const checkingRelay = ref(false)
 const relayResult = ref<string | null>(null)
 
 const status = computed(() => store.status)
+const legacySalt = computed(() => legacySaltSwitch(store.status))
+const savingLegacySalt = ref(false)
 
 function fill() {
   relayUrl.value = store.status?.relay_url ?? ''
@@ -104,6 +107,18 @@ async function checkRelay() {
     relayResult.value = t('remote.settings.relayCheck.failed', { error: errorText(e, t) })
   } finally {
     checkingRelay.value = false
+  }
+}
+
+async function toggleLegacySalt() {
+  if (savingLegacySalt.value || legacySalt.value.disabled) return
+  savingLegacySalt.value = true
+  try {
+    await store.setLegacyLoginSalt(!legacySalt.value.checked)
+  } catch (e) {
+    toast.error(errorText(e, t))
+  } finally {
+    savingLegacySalt.value = false
   }
 }
 
@@ -199,6 +214,27 @@ async function clearMasterPassword() {
           </template>
         </div>
       </SettingsRow>
+
+      <!-- Old controller pages stretch the password with the salt every Host
+           shared before each got its own; the Host ignores this switch until
+           it has its own salt (it would refuse every password). -->
+      <div class="space-y-1.5">
+        <SettingsRow search-id="devices-legacyLoginSalt" :label="t('remote.settings.legacySalt')" :hint="t('remote.settings.legacySaltHint')">
+          <div class="flex min-[901px]:justify-end">
+            <ToggleSwitch
+              size="md"
+              :checked="legacySalt.checked"
+              :disabled="legacySalt.disabled || savingLegacySalt"
+              :loading="savingLegacySalt"
+              :label="t('remote.settings.legacySalt')"
+              @toggle="toggleLegacySalt"
+            />
+          </div>
+        </SettingsRow>
+        <p v-if="status && !status.has_login_salt" class="text-2xs text-muted-foreground leading-relaxed">
+          {{ t('remote.settings.legacySaltNoSalt') }}
+        </p>
+      </div>
 
       <div class="flex items-center gap-2 pt-1">
         <Button variant="outline" :disabled="savingConfig" @click="saveConfig">

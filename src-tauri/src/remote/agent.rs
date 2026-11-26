@@ -429,6 +429,8 @@ struct LoginPending {
     /// Ephemeral keypair for this attempt only (not the session's).
     keypair: remote_e2e::Keypair,
     controller_pub: Option<Vec<u8>>,
+    /// The salt the offer carried: the sealed frame is checked against it.
+    salt: Option<Vec<u8>>,
 }
 
 /// Listen on the login slot exactly while a master password is set, on this
@@ -498,10 +500,11 @@ async fn handle_login_frame(
             }
             let keypair = remote_e2e::Keypair::generate();
             let Ok(fp) = host_fingerprint(&keypair.public) else { return };
+            let salt = crate::remote::login::login_salt(&deps.db).await;
             let offer = HandshakePayload::HsOffer {
                 host_pub: crate::remote::pairing_hex(&keypair.public),
                 host_fingerprint: fp,
-                login_salt: crate::remote::login::login_salt(&deps.db).await.map(|s| crate::remote::pairing_hex(&s)),
+                login_salt: salt.as_deref().map(crate::remote::pairing_hex),
             };
             if let Ok(json) = serde_json::to_vec(&offer) {
                 let cipher = base64::engine::general_purpose::STANDARD.encode(json);
@@ -512,6 +515,7 @@ async fn handle_login_frame(
                 room_id: env.room_id,
                 keypair,
                 controller_pub: None,
+                salt,
             });
         }
         FrameType::Control => {
@@ -546,8 +550,7 @@ async fn handle_login_frame(
                 return;
             }
             let Some(password) = crate::secrets::get_remote_master_password() else { return };
-            let salt = crate::remote::login::login_salt(&deps.db).await;
-            let opened = crate::remote::login::open_login(password, salt, |psk| {
+            let opened = crate::remote::login::open_login(&deps.db, password, l.salt.clone(), |psk| {
                 Session::new(psk, &l.keypair, &controller_pub).ok().and_then(|s| s.open(&cipher).ok().map(|pt| (s, pt)))
             })
             .await;

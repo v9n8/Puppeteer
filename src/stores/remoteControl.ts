@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { invoke } from '@/lib/tauri'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { LEGACY_SALT_SETTING } from '@/lib/remoteLegacySalt'
 
 /**
  * Host-side Remote Control state. Wraps the `remote_*` Tauri commands from the
@@ -27,6 +28,10 @@ export interface RemoteStatus {
   has_auth_token: boolean
   /** Whether an owner master password is set (controller may use it vs the OTP). */
   has_master_password: boolean
+  /** Whether this Host has its own password-login salt yet (made on the first login offer). */
+  has_login_salt: boolean
+  /** Whether password logins still accept the legacy shared salt (on by default). */
+  login_legacy_salt: boolean
   device_id: string | null
   /** This device's name; selects its password-login code. */
   device_alias: string | null
@@ -184,6 +189,12 @@ export const useRemoteControlStore = defineStore('remoteControl', () => {
     await refreshStatus()
   }
 
+  /** Accept (or stop accepting) the legacy shared login salt, then refresh `login_legacy_salt`. */
+  async function setLegacyLoginSalt(accepted: boolean): Promise<void> {
+    await invoke('update_setting', { key: LEGACY_SALT_SETTING, value: String(accepted) })
+    await refreshStatus()
+  }
+
   /** Name this device (empty clears it), then refresh `device_alias`. */
   async function setDeviceAlias(alias: string): Promise<void> {
     await invoke('remote_set_device_alias', { alias })
@@ -256,6 +267,7 @@ export const useRemoteControlStore = defineStore('remoteControl', () => {
     kickController,
     setMasterPassword,
     setDeviceAlias,
+    setLegacyLoginSalt,
     watchStatus,
   }
 })

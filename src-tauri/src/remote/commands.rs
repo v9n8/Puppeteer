@@ -33,6 +33,12 @@ pub struct RemoteStatus {
     /// Whether an owner master password is set (never the value). When true a
     /// controller may authenticate with it instead of the per-join OTP.
     pub has_master_password: bool,
+    /// Whether this Host has its own password-login salt yet (made on the first
+    /// login offer). Until then the legacy-salt switch has nothing to act on.
+    pub has_login_salt: bool,
+    /// Whether password logins still accept the legacy shared salt
+    /// (`login::LEGACY_SETTING`, on by default). Set with `update_setting`.
+    pub login_legacy_salt: bool,
     /// The Host device id (generated once), when known.
     pub device_id: Option<String>,
     /// This device's alias (selects its password-login code), when set.
@@ -398,6 +404,8 @@ pub async fn remote_status(
         relay_url,
         has_auth_token: crate::secrets::has_remote_auth_token(),
         has_master_password: crate::secrets::has_remote_master_password(),
+        has_login_salt: remote::login::stored_salt(db.inner()).await.is_some(),
+        login_legacy_salt: remote::login::legacy_salt_accepted(db.inner()).await,
         device_id,
         device_alias,
         bound_run_id,
