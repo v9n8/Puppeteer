@@ -93,7 +93,7 @@ pub async fn sync_kind(db: &Db, kind: LibraryKind, on: bool) -> Result<Vec<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::library_items::{apply_item, create_item, CreateItemPayload};
+    use crate::commands::library_items::{apply_item, import_backup_item};
     use crate::commands::project_links::is_symlink;
     use std::fs;
     use std::path::PathBuf;
@@ -116,9 +116,8 @@ mod tests {
     }
 
     async fn applied(db: &Db, kind: LibraryKind, lib: &Path, name: &str) {
-        let payload = CreateItemPayload { name: name.into(), description: "d".into(), content: "body".into() };
-        let item = create_item(db, kind, &lib.join(kind.table()), payload).await.unwrap();
-        apply_item(db, kind, "p1", &item.id).await.unwrap();
+        import_backup_item(db, kind, &lib.join(kind.table()), name, name, "d", "body", false).await.unwrap();
+        apply_item(db, kind, "p1", name).await.unwrap();
     }
 
     async fn rows(db: &Db, kind: LibraryKind) -> i64 {

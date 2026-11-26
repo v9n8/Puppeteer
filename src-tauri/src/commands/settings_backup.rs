@@ -5236,7 +5236,7 @@ mod tests {
     /// project at `project`.
     #[cfg(unix)]
     async fn agents_and_commands_applied(db: &Db, lib: &Path, project: &Path) {
-        use crate::commands::library_items::{apply_item, create_item, CreateItemPayload};
+        use crate::commands::library_items::apply_item;
         std::fs::create_dir_all(project).unwrap();
         sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'shop', ?, 'c')")
             .bind(project.to_string_lossy().into_owned())
@@ -5244,9 +5244,8 @@ mod tests {
             .await
             .unwrap();
         for (kind, name, content) in [(LibraryKind::Agent, "reviewer", "Review."), (LibraryKind::Command, "deploy", "Deploy $ARGUMENTS")] {
-            let payload = CreateItemPayload { name: name.into(), description: "d".into(), content: content.into() };
-            let item = create_item(db, kind, &lib.join(kind.table()), payload).await.unwrap();
-            apply_item(db, kind, "p1", &item.id).await.unwrap();
+            library_items::import_backup_item(db, kind, &lib.join(kind.table()), name, name, "d", content, false).await.unwrap();
+            apply_item(db, kind, "p1", name).await.unwrap();
         }
     }
 
