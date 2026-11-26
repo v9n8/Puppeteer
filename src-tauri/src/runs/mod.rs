@@ -13,6 +13,7 @@ pub mod interrupted;
 pub mod live_records;
 pub mod liveness;
 pub mod mcp_blocked;
+pub mod mcp_result_limit;
 pub mod model_usage;
 pub mod noise_events;
 pub mod permission;
