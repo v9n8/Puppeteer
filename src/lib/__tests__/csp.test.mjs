@@ -102,8 +102,16 @@ test('asset: serves only app media and temp folders from the static scope', () =
   assert.notEqual(scope.requireLiteralLeadingDot, false)
 })
 
-test('MCP result copies in a run folder are never served', () => {
-  assert.ok(security.assetProtocol.scope.deny.includes('**/.puppeteer/runs/*/mcp-results/**'))
+// Run folders hold each session's stream log and MCP result copies: never
+// allowed statically. Only `runs/<run id>/images/` is allowed, at runtime and
+// folder by folder; the deny is a backstop should a whole run folder ever be
+// allowed (it cannot match under a dot folder, hence the runtime rule).
+test('run folders are never served from the static scope', () => {
+  const scope = security.assetProtocol.scope
+  for (const entry of scope.allow) {
+    assert.ok(!entry.includes('.puppeteer'), entry)
+  }
+  assert.ok(scope.deny.includes('**/.puppeteer/runs/*/mcp-results/**'))
 })
 
 // Tauri never adds its CSP in `pnpm dev` (the webview loads the Vite server
