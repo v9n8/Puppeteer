@@ -2,7 +2,7 @@ import { STEP_MARK_TYPE, applyStepMark } from './stepMarks'
 import { TURN_CUT_TYPE, parseTurnCut, type TurnCut } from './turnCut'
 import { WORKER_RESULTS_TYPE, parseWorkerResults, attachCards, type WorkerResult } from './workerResults'
 import type { ModelUsageMap } from './modelUsage'
-import { applyPartialEvent, partialSlot, priorTextBlocks } from './streamPartials'
+import { applyPartialEvent, countMainTextBlocks, partialSlot, priorTextBlocks } from './streamPartials'
 import { applyUserEvent, type IdeContextItem, type ImageAttachment } from './streamUserMessage'
 import { applyResultEvent } from './streamResult'
 import { applyContextUsage, type ContextMeter } from './contextMeter'
@@ -356,6 +356,7 @@ export function applyStreamEvent(
         if (id) state.toolIndex.set(id, idx)
       }
     }
+    if (mid && mainThread) countMainTextBlocks(state.entries, mid, textBlock)
     return
   }
 

@@ -20,6 +20,8 @@ export function applyPartialEvent(entries: StreamEntry[], e: Record<string, unkn
     const cb = ev.content_block as Record<string, unknown> | undefined
     if (cb?.type === 'text') entries.push({ kind: 'text', text: String(cb.text ?? ''), streaming: true })
     else if (cb?.type === 'thinking') entries.push({ kind: 'thinking', text: String(cb.thinking ?? ''), streaming: true })
+    else return
+    openBlocks.set(entries, [...(openBlocks.get(entries) ?? []), entries.length - 1])
     return
   }
   if (ev.type !== 'content_block_delta') return
@@ -39,17 +41,33 @@ export function applyPartialEvent(entries: StreamEntry[], e: Record<string, unkn
   entries[i] = { ...target, text: target.text + chunk }
 }
 
-/** How far back streaming entries are looked for: a turn's open blocks sit at
- *  the tail, give or take a few entries pushed meanwhile (a follow-up, logs). */
+/** How far back streaming entries are looked for when none is remembered
+ *  (the view attached mid-block): a turn's open blocks sit near the tail. */
 const PARTIAL_LOOKBACK = 50
 
-/** Indices (ascending) of the entries still being streamed. */
+// Per entries array: the indices of the blocks opened by `content_block_start`,
+// and the main thread's latest message with its text blocks so far. A
+// background subagent can push any number of entries between two blocks of a
+// main-thread message, so a fixed look-back loses them. Keyed by the array, not
+// the state: the live store wraps the same array in a new state object on every
+// event, and paging swaps in a new array, which starts with nothing remembered.
+const openBlocks = new WeakMap<StreamEntry[], number[]>()
+const mainMessage = new WeakMap<StreamEntry[], { mid: string; textBlocks: number }>()
+
+const isStreaming = (en: StreamEntry | undefined): boolean =>
+  (en?.kind === 'text' || en?.kind === 'thinking') && !!en.streaming
+
+/**
+ * Indices (ascending) of the entries still being streamed: the remembered ones
+ * that still are (a replaced or settled block drops out), plus any near the tail.
+ */
 function streamingIndices(entries: StreamEntry[]): number[] {
-  const out: number[] = []
+  const found = new Set((openBlocks.get(entries) ?? []).filter((i) => isStreaming(entries[i])))
   for (let i = entries.length - 1; i >= Math.max(0, entries.length - PARTIAL_LOOKBACK); i--) {
-    const en = entries[i]
-    if ((en.kind === 'text' || en.kind === 'thinking') && en.streaming) out.unshift(i)
+    if (isStreaming(entries[i])) found.add(i)
   }
+  const out = [...found].sort((a, b) => a - b)
+  openBlocks.set(entries, out)
   return out
 }
 
@@ -64,6 +82,8 @@ export function partialSlot(entries: StreamEntry[], kind: PartialKind): number {
 
 /** How many text blocks of message `mid` are already in (a message's blocks sit together). */
 export function priorTextBlocks(entries: StreamEntry[], mid: string): number {
+  const main = mainMessage.get(entries)
+  if (main?.mid === mid) return main.textBlocks
   let n = 0
   for (let i = entries.length - 1; i >= Math.max(0, entries.length - PARTIAL_LOOKBACK); i--) {
     const en = entries[i]
@@ -72,10 +92,16 @@ export function priorTextBlocks(entries: StreamEntry[], mid: string): number {
   return n
 }
 
+/** Note that main-thread message `mid` now has `textBlocks` text blocks in `entries` (read by `priorTextBlocks`). */
+export function countMainTextBlocks(entries: StreamEntry[], mid: string, textBlocks: number): void {
+  mainMessage.set(entries, { mid, textBlocks })
+}
+
 /** Settle entries left open by a turn that ended without its complete block. */
 export function settlePartials(entries: StreamEntry[]): void {
   for (const i of streamingIndices(entries)) {
     const en = entries[i] as { kind: PartialKind; text: string }
     entries[i] = { kind: en.kind, text: en.text }
   }
+  openBlocks.delete(entries)
 }
