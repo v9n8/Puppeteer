@@ -106,6 +106,27 @@ test('turnActivity: subagent work that lands after the turn ended (background Ag
   assert.deepEqual(blocks.map((b) => b.members), [[1]], 'no "0 steps" block for the second engine turn')
 })
 
+test('late background work: a pointer at the first step of each stretch after a prompt or result', () => {
+  const entries = [
+    user('q'),
+    tool('a1', 'Agent', { run_in_background: true }),
+    text('started'),
+    result(),
+    { kind: 'injected', source: 'task', text: '<task-notification>…' },
+    tool('r1', 'Read', { file_path: '/a' }, sub('a1')),
+    text('sub done', sub('a1')),
+    user('next'),
+    text('ok'),
+    tool('g1', 'Grep', { pattern: 'x' }, sub('a1')),
+    tool('b1', 'Bash', { command: 'ls' }, sub('a1')),
+  ]
+  assert.deepEqual([...subagentGroups(entries).lateAt], [[5, 1], [9, 1]])
+})
+
+test('late background work: none for work that arrives before the turn ends', () => {
+  assert.equal(subagentGroups(agentTurn()).lateAt.size, 0)
+})
+
 test('turnActivity: subagent edits still count as files edited', () => {
   const entries = [
     user('q'),

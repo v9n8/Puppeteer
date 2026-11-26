@@ -116,7 +116,10 @@
   },
   "subagent": {
     "expand": "Show the subagent's steps",
-    "collapse": "Hide the subagent's steps"
+    "collapse": "Hide the subagent's steps",
+    "lateRunning": "Background agent “{name}” is still working · {steps}",
+    "lateDone": "Background agent “{name}” worked here · {steps}",
+    "jump": "Jump to its card"
   },
   "turnCut": {
     "title": "Stopped mid-turn",

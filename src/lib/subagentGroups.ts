@@ -26,6 +26,13 @@ export interface SubagentGroups {
   childrenOf: Map<number, number[]>
   /** Every entry listed in `childrenOf`: shown in its Agent card, not in the main list. */
   grouped: Set<number>
+  /**
+   * Grouped entry index → its card's index, for the first step of each stretch
+   * of subagent work that arrives after a later prompt or turn result (a
+   * background Agent): the card sits in an earlier, likely folded turn, so a
+   * one-line pointer marks the spot.
+   */
+  lateAt: Map<number, number>
 }
 
 /** The flags of an entry a subagent wrote, from its event's `parent_tool_use_id`. */
@@ -49,21 +56,26 @@ export function isAgentToolName(name: string | undefined): boolean {
 export function subagentGroups(entries: readonly EntryLike[]): SubagentGroups {
   const childrenOf = new Map<number, number[]>()
   const grouped = new Set<number>()
+  const lateAt = new Map<number, number>()
   // Agent call id → index of the card its subagent's entries show in.
   const cardOf = new Map<string, number>()
+  // The latest prompt or turn result: subagent work after it is late for any card before it.
+  let lastBoundary = -1
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i]
+    if (!e.sub && (e.kind === 'user' || e.kind === 'result')) lastBoundary = i
     let card: number | undefined
     if (e.sub && e.parent) card = cardOf.get(e.parent)
     if (card !== undefined) {
       const list = childrenOf.get(card)
+      if (lastBoundary > (list ? list[list.length - 1] : card)) lateAt.set(i, card)
       if (list) list.push(i)
       else childrenOf.set(card, [i])
       grouped.add(i)
     }
     if (e.kind === 'tool' && e.id && isAgentToolName(e.name)) cardOf.set(e.id, card ?? i)
   }
-  return { childrenOf, grouped }
+  return { childrenOf, grouped, lateAt }
 }
 
 /** A child that shows a line in the card: a settled thinking block with no text shows nowhere. */

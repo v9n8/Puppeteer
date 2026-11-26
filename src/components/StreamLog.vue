@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onBeforeUnmount, toRaw, type Component } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, toRaw, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ChevronRight, Wrench, Sparkles, CheckCircle2, XCircle, Cpu, AlertTriangle, Info,
@@ -18,6 +18,7 @@ import MsgActions, { type MsgActionsState } from './sessions/MsgActions.vue'
 import MessageFullscreen from './sessions/MessageFullscreen.vue'
 import TurnActivityHeader from './sessions/TurnActivityHeader.vue'
 import SubagentGroup from './sessions/SubagentGroup.vue'
+import SubagentLateMark from './sessions/SubagentLateMark.vue'
 import WorkerResultCards from './conductor/WorkerResultCards.vue'
 import TurnCutMark from './sessions/TurnCutMark.vue'
 import ThinkingBlock from './sessions/ThinkingBlock.vue'
@@ -1046,6 +1047,14 @@ const subagentFind = computed(() =>
   subagentFindHits(props.entries, subagents.value.childrenOf, props.findQuery, !!props.findCaseSensitive),
 )
 
+// A late subagent step's pointer: open the card and the block it folds in, then scroll to it.
+function jumpToCard(card: number) {
+  expanded.value[card] = true
+  const bi = activity.value.memberOf.get(card)
+  if (bi !== undefined && !blockOpen.value[bi]) toggleBlock(bi)
+  void nextTick(() => rootEl.value?.querySelector(`[data-agent-card="${card}"]`)?.scrollIntoView({ block: 'start' }))
+}
+
 function isFolded(i: number): boolean {
   if (subagents.value.grouped.has(i)) return true
   const bi = activity.value.memberOf.get(i)
@@ -1104,6 +1113,7 @@ function toolResult(e: StreamEntry): unknown {
            wrapper, not the bubble, so the jump lands on the top of the turn.
            Prompts never fold, so the landmarks are always there. A thinking
            block with no text (only a signature) shows nothing. -->
+      <SubagentLateMark v-if="subagents.lateAt.has(i)" :entries="entries" :card="subagents.lateAt.get(i)!" :children="subagents.childrenOf.get(subagents.lateAt.get(i)!)!" @jump="jumpToCard(subagents.lateAt.get(i)!)" />
       <template v-if="!isFolded(i) && (entry.kind !== 'thinking' || hasThinkingText(entry))">
       <div
         v-entry-size
@@ -1389,6 +1399,7 @@ function toolResult(e: StreamEntry): unknown {
       <!-- Sub-agent (Task): goal in header, report as markdown. -->
       <div
         v-else-if="entry.kind === 'tool' && isAgentTool(entry.name)"
+        :data-agent-card="i"
         class="rounded-lg border border-l-[3px] bg-card/80 shadow-sm shadow-black/20 overflow-hidden"
         :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
       >
