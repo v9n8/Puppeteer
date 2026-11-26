@@ -222,8 +222,12 @@ pub fn refresh_run_later(db: &Db, run_id: &str) {
     tauri::async_runtime::spawn(async move { refresh_run(&db, &run_id).await });
 }
 
+/// Runs indexed between two reads of the switch in [`catch_up`].
+const SWITCH_CHECK_EVERY: usize = 25;
+
 /// Index every run whose log changed since it was last indexed, most recently
-/// active first; stops as soon as the feature is turned off.
+/// active first; stops within [`SWITCH_CHECK_EVERY`] runs of the feature being
+/// turned off.
 pub async fn catch_up(db: &Db) {
     let ids: Vec<String> = match sqlx::query_scalar(
         "SELECT id FROM runs ORDER BY COALESCE(last_activity_at, created_at) DESC",
@@ -237,11 +241,22 @@ pub async fn catch_up(db: &Db) {
             return;
         }
     };
-    for id in ids {
-        if !features::is_on(db, FEATURE).await {
+    index_while_on(db, ids, || features::is_on(db, FEATURE)).await;
+}
+
+/// Each switch read is a `SELECT` on the pool that the windows opening at
+/// startup also wait on, so it is read once per batch, not once per run (a few
+/// hundred runs meant a few hundred reads on every start).
+async fn index_while_on<F, Fut>(db: &Db, ids: Vec<String>, mut is_on: F)
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = bool>,
+{
+    for (i, id) in ids.iter().enumerate() {
+        if i % SWITCH_CHECK_EVERY == 0 && !is_on().await {
             return;
         }
-        if let Err(e) = index_run(db, &id).await {
+        if let Err(e) = index_run(db, id).await {
             tracing::warn!(event = "session_search_index_failed", run_id = %id, error = %e);
         }
     }
@@ -614,6 +629,30 @@ mod tests {
             0
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The switch is one `SELECT … FROM settings`: read once per batch of runs,
+    /// not once per run, so a startup catch-up over ~590 runs makes ~24 reads.
+    #[tokio::test]
+    async fn the_catch_up_reads_the_switch_once_per_batch_and_stops_when_off() {
+        let db = db().await;
+        let ids = |n: usize| (0..n).map(|i| format!("missing-{i}")).collect::<Vec<_>>();
+        let mut reads = 0;
+        index_while_on(&db, ids(590), || {
+            reads += 1;
+            async { true }
+        })
+        .await;
+        assert_eq!(reads, 24);
+        // Off at the second read: no run after the first batch is reached.
+        let mut reads = 0;
+        index_while_on(&db, ids(590), || {
+            reads += 1;
+            let on = reads == 1;
+            async move { on }
+        })
+        .await;
+        assert_eq!(reads, 2);
     }
 
     #[tokio::test]

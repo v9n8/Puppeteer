@@ -5,7 +5,8 @@
   },
   "error": {
     "disabled": "{name} is turned off. Turn it on in Settings → Features.",
-    "localOnly": "This can only be done on the host itself, not from a remote desktop."
+    "localOnly": "This can only be done on the host itself, not from a remote desktop.",
+    "busy": "The database is busy. Try again in a few seconds."
   },
   "reason": {
     "locked": "Core feature, always on.",

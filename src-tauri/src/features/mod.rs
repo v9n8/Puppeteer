@@ -287,28 +287,52 @@ pub async fn is_on(db: &Db, id: &str) -> bool {
 }
 
 /// [`is_on`] over any loader, so the retry can be tested without a database.
-async fn is_on_with<F, Fut>(id: &str, mut load: F) -> bool
+async fn is_on_with<F, Fut>(id: &str, load: F) -> bool
 where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = Result<Vec<ModuleState>, String>>,
 {
+    try_is_on_with(id, load).await.unwrap_or(false)
+}
+
+/// [`is_on`] that returns the second read failure instead of counting it as
+/// off, for a caller that can tell the user to try again.
+pub async fn try_is_on(db: &Db, id: &str) -> Result<bool, String> {
+    try_is_on_with(id, || commands::load(db)).await
+}
+
+async fn try_is_on_with<F, Fut>(id: &str, mut load: F) -> Result<bool, String>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<Vec<ModuleState>, String>>,
+{
+    let mut last = String::new();
     for attempt in 1..=2 {
         match load().await {
-            Ok(tree) => return effective(&tree, id),
-            Err(e) => tracing::warn!(event = "features_load_failed", id = %id, attempt, error = %e),
+            Ok(tree) => return Ok(effective(&tree, id)),
+            Err(e) => {
+                tracing::warn!(event = "features_load_failed", id = %id, attempt, error = %e);
+                last = e;
+            }
         }
     }
-    false
+    Err(last)
 }
 
 /// The gate of a command whose feature runs nothing in the background:
-/// `Err("feature_disabled: <id>")` while `id` is off ([`is_on`]), so a remote
-/// desktop or a stale window cannot reach what the UI hides.
+/// `Err("feature_disabled: <id>")` while `id` is off, so a remote desktop or a
+/// stale window cannot reach what the UI hides. A switch the database could not
+/// read gives `Err("database_busy: …")`: the feature may well be on, and
+/// "turned off" would send the user to Settings for nothing.
 pub async fn require(db: &Db, id: &str) -> Result<(), String> {
-    if is_on(db, id).await {
-        Ok(())
-    } else {
-        Err(format!("feature_disabled: {id}"))
+    gate(id, try_is_on(db, id).await)
+}
+
+fn gate(id: &str, read: Result<bool, String>) -> Result<(), String> {
+    match read {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(format!("feature_disabled: {id}")),
+        Err(e) => Err(format!("database_busy: {e}")),
     }
 }
 
@@ -670,9 +694,12 @@ mod tests {
         for (rows, id, want) in cases {
             assert_eq!(&require(&db_with(rows).await, id).await, want, "{id} with {rows:?}");
         }
-        // No settings table: a failed read counts as off.
+        // No settings table: the gate says the database failed, not that the
+        // feature is off; a background service still counts it as off.
         let broken = sqlx::sqlite::SqlitePoolOptions::new().connect("sqlite::memory:").await.unwrap();
-        assert_eq!(require(&broken, "productivity.notes").await, off("productivity.notes"));
+        let busy = require(&broken, "productivity.notes").await.unwrap_err();
+        assert!(busy.starts_with("database_busy: "), "{busy}");
+        assert!(!is_on(&broken, "productivity.notes").await);
     }
 
     /// One case per group of gated commands: the id each one checks is a
@@ -757,5 +784,25 @@ mod tests {
         .await;
         assert!(!broken);
         assert_eq!(calls, 2);
+        // The same two failures, told apart from "off" for a command's gate.
+        let mut calls = 0;
+        let read = try_is_on_with(id, || {
+            calls += 1;
+            async { Err::<Vec<ModuleState>, _>("pool timed out".to_string()) }
+        })
+        .await;
+        assert_eq!(read, Err("pool timed out".to_string()));
+        assert_eq!(calls, 2);
+        assert_eq!(try_is_on_with(id, || async { Ok(on.clone()) }).await, Ok(true));
+    }
+
+    #[test]
+    fn the_gate_tells_a_busy_database_from_a_switch_that_is_off() {
+        assert_eq!(gate("productivity.todos", Ok(true)), Ok(()));
+        assert_eq!(gate("productivity.todos", Ok(false)), Err("feature_disabled: productivity.todos".into()));
+        assert_eq!(
+            gate("productivity.todos", Err("pool timed out".into())),
+            Err("database_busy: pool timed out".into())
+        );
     }
 }

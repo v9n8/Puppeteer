@@ -251,11 +251,13 @@ export function featureLabelKey(id: string): string {
 
 /**
  * A readable message for the backend's feature refusals — `feature_disabled:
- * <id>[, <id>]` and `remote_denied_local_only` — or `null` for any other error.
+ * <id>[, <id>]`, `database_busy` (the switch could not be read, so the feature
+ * may well be on) and `remote_denied_local_only` — or `null` for any other error.
  */
 export function featureErrorMessage(err: unknown, t: Translate): string | null {
   const msg = String(err)
   if (msg.includes('remote_denied_local_only')) return t('features.error.localOnly')
+  if (msg.includes('database_busy:')) return t('features.error.busy')
   const ids = msg.match(/feature_disabled: ([\w.]+(?:, [\w.]+)*)/)?.[1].split(', ')
   if (!ids) return null
   return t('features.error.disabled', { name: ids.map((id) => t(featureLabelKey(id))).join(', ') })

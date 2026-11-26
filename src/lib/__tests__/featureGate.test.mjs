@@ -419,6 +419,11 @@ test('featureErrorMessage maps the backend refusals to i18n', () => {
   assert.equal(featureErrorMessage('relay unreachable', t), null)
 })
 
+test('featureErrorMessage: a switch the database could not read is "busy", not "off"', () => {
+  assert.equal(featureErrorMessage('database_busy: pool timed out while waiting for an open connection', t), 'features.error.busy')
+  assert.equal(featureErrorMessage(new Error('database_busy: pool timed out'), t), 'features.error.busy', 'inside an Error')
+})
+
 test('errorText keeps any other error as it came', () => {
   assert.equal(errorText('relay unreachable', t), 'relay unreachable')
   assert.equal(errorText(new Error('boom'), t), 'Error: boom')
@@ -430,6 +435,7 @@ test('the feature error messages exist in en and vi', () => {
     const messages = JSON.parse(read(`../../i18n/locales/${locale}/features.json`))
     assert.match(messages.error.disabled, /\{name\}/, `${locale}: disabled names the feature`)
     assert.equal(typeof messages.error.localOnly, 'string', `${locale}: localOnly`)
+    assert.equal(typeof messages.error.busy, 'string', `${locale}: busy`)
   }
 })
 

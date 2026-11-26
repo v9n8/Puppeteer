@@ -5,7 +5,8 @@
   },
   "error": {
     "disabled": "{name} đang tắt. Bật lại trong Cài đặt → Tính năng.",
-    "localOnly": "Việc này chỉ làm được ngay trên máy host, không làm được từ remote desktop."
+    "localOnly": "Việc này chỉ làm được ngay trên máy host, không làm được từ remote desktop.",
+    "busy": "Cơ sở dữ liệu đang bận, thử lại sau ít giây."
   },
   "reason": {
     "locked": "Phần lõi, luôn bật.",
