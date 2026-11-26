@@ -47,7 +47,7 @@ pub const DENIED: &str = "remote_denied_local_only";
 /// and write), changing the Library files they read (skills, rules,
 /// commands, agents), importing from this machine's other AI tools, switching a
 /// schedule on (it starts runs while nobody is at this machine),
-/// installing an app update, purging the Trash, resetting the usage stats
+/// installing an app update, launching the app at login, purging the Trash, resetting the usage stats
 /// (it deletes every run), copying this machine's webview storage of tool
 /// permissions into the DB, plus the plumbing of the
 /// CONTROLLING side.
@@ -121,6 +121,8 @@ const LOCAL_ONLY_COMMANDS: &[&str] = &[
     "run_schedule_now",
     // Auto-update: replaces this machine's app with a downloaded build.
     "install_update",
+    // Launch at login: an item in this machine's OS login items.
+    "autostart_set",
     // Purge: deletes a session / project in the Trash for good (logs,
     // transcripts, links, audit). A Controller may only move to / out of the Trash.
     "purge_run",
@@ -886,6 +888,7 @@ mod tests {
             "purge_run",
             "purge_project",
             "snapshot_windows",
+            "autostart_set",
         ] {
             assert!(is_local_only_command(name), "{name}");
         }
@@ -971,6 +974,7 @@ mod tests {
             "read_sync_conflict_sides",
             "resolve_sync_conflict",
             "resolve_rule_sync_conflict",
+            "autostart_get",
         ] {
             assert!(!is_local_only_command(name), "{name}");
         }
