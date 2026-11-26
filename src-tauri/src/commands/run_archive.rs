@@ -295,4 +295,17 @@ mod tests {
             assert_eq!(body.matches(hook).count(), 1);
         }
     }
+
+    // Q5: the first message of a session never started (start_run) unarchives it
+    // too; any start stamps the run active, so it never runs from the archive.
+    #[test]
+    fn starting_a_run_unarchives_it() {
+        let src = include_str!("runs.rs").replace("\r\n", "\n");
+        let body = &src[src.find("pub(crate) async fn start_run_inner(").unwrap()..];
+        let body = &body[..body.find("\n}\n").unwrap()];
+        let hook = "crate::commands::run_archive::unarchive_on_activity(db, &payload.run_id)";
+        assert_eq!(body.matches(hook).count(), 1, "one unarchive hook in start_run_inner");
+        let running = body.find("UPDATE runs SET status = 'running'").expect("the mark-running update");
+        assert!(body.find(hook).unwrap() > running, "unarchive once the run is marked running");
+    }
 }

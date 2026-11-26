@@ -526,6 +526,8 @@ pub(crate) async fn start_run_inner(
     .execute(db)
     .await
     .map_err(|e| e.to_string())?;
+    // Q5: a first message to an archived session (or any start) brings it back.
+    crate::commands::run_archive::unarchive_on_activity(db, &payload.run_id).await;
 
     // Build extra args vec
     let extra: Vec<String> = extra_args
