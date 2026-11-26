@@ -19,6 +19,7 @@ import { appendQuoteToDraft, composerWindowLabel, registerQuoteComposer } from '
 import { emptyQueue, queuedPreview, type QueuedMessage } from '@/lib/messageQueue'
 import { composerStatus, turnBusy as isTurnBusy, turnJustEnded } from '@/lib/backgroundTasks'
 import { slashCommandAction, slashCommandMessage } from '@/lib/slashCommand'
+import { isImeKey } from '@/lib/imeKey'
 import { useMessageQueueStore } from '@/stores/messageQueue'
 import { useProjectFilesStore } from '@/stores/projectFiles'
 import { linkTargetRun, type LinkTarget } from '@/lib/sessionLinks'
@@ -1278,6 +1279,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   }
 
   function onComposerKeydown(e: KeyboardEvent) {
+    if (isImeKey(e)) return // let the input method confirm its text
     if (pasteAsFile.onShortcut(e)) return
     if (slashOpen.value && slashItems.value.length) {
       if (e.key === 'ArrowDown') {

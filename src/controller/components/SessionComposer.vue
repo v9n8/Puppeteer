@@ -29,6 +29,7 @@ import {
   type SelectOption,
 } from '@/lib/engineOptions'
 import { markDefault } from '@/lib/defaultMark'
+import { isImeKey } from '@/lib/imeKey'
 import { pasteFileName, type PasteAsFileSetting } from '@/lib/pasteAsFile'
 import { pasteChoice, pasteErrorKey, type PasteSaveResult } from '../pasteFile'
 import type { ClaudeAccountChoice } from '../protocol'
@@ -601,6 +602,7 @@ function submit(): void {
 }
 
 function onKeydown(e: KeyboardEvent): void {
+  if (isImeKey(e)) return // let the input method confirm its text
   if (slashOpen.value && slashItems.value.length) {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
