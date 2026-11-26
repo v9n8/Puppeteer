@@ -16,6 +16,8 @@ import { pageOfIndex, pageSlice } from '@/lib/listPaging'
 import { runStatusKey } from '@/lib/interruptedRuns'
 import { waitsOnBackground } from '@/lib/backgroundTasks'
 import { useRunFlagFilter } from './useRunFlagFilter'
+import { useRunArchiveFilter } from './useRunArchiveFilter'
+import { useRunArchiveAction } from '@/composables/useRunArchiveAction'
 import { resyncConfirmOptions, resyncRun } from '@/lib/runResync'
 import type { RunSessionCore } from './useRunSessionCore'
 import type { RunConductor } from './useRunConductor'
@@ -225,10 +227,12 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
       return haystack.includes(q)
     })
   })
-  // The flag filter applies on top of the search: a row must pass both.
+  // Archived sessions (CA-08) have a view of their own; the flag filter applies on
+  // top of the search and that view: a row must pass all three.
+  const { archiveView, archivedTotal, archiveFilteredRuns } = useRunArchiveFilter(projectId, searchedRuns)
   const {
     projectFlags, flagFilter, flagCounts, flagOptions, flagFilteredRuns: filteredRuns, runFlag,
-  } = useRunFlagFilter(projectId, searchedRuns)
+  } = useRunFlagFilter(projectId, archiveFilteredRuns)
 
   // ── History list ───────────────────────────────────────────────────────────
   // Worker sessions (run.conductor_run_id set) NEVER appear in the History list —
@@ -254,7 +258,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
   // still work on the whole list.
   const historyPage = ref(1)
   const pagedRuns = computed(() => pageSlice(displayRuns.value, historyPage.value))
-  watch([sessionSearch, flagFilter], () => { historyPage.value = 1 })
+  watch([sessionSearch, flagFilter, archiveView], () => { historyPage.value = 1 })
   // Also once the list has loaded: a deep link sets the session before its rows arrive.
   watch([currentRunId, () => runsStore.loading], ([id]) => {
     const page = pageOfIndex(displayRuns.value.findIndex((d) => d.run.id === id))
@@ -375,6 +379,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
   const pinningRunId = ref<string | null>(null)
   const protectingRunId = ref<string | null>(null)
   const resyncingRunId = ref<string | null>(null)
+  const { archivingRunId, toggleArchive } = useRunArchiveAction()
   // Which History row currently has its actions (⋯) menu open. Kept so the
   // trigger stays visible even when the pointer leaves the row while open.
   const actionsMenuRunId = ref<string | null>(null)
@@ -499,6 +504,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
         deleting: deletingRunId.value === run.id,
         forking: forking.value,
         resyncing: resyncingRunId.value === run.id,
+        archiving: archivingRunId.value === run.id,
       },
     }
   }
@@ -517,6 +523,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
       rename: () => rename(run),
       togglePin: () => handleTogglePin(run),
       toggleProtect: () => handleToggleProtect(run),
+      toggleArchive: () => toggleArchive(run, { running: run.status === 'running' || runIsRunning(run) }),
       delete: () => handleDeleteRun(run.id),
     }
   }
@@ -689,7 +696,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
     leftTab, fetchError, needsLinkedIssue, linkedIssueInput, runIsRunning,
     runIcon, runStatusTitle, runWorkerCount, runRefIcon, runRelativeTime,
     runDenseTooltip, runIconColorClass, runClaudeAccountLabel, runModelLabel, runStarted,
-    runTimestamp, sessionSearch, projectFlags, flagFilter, flagCounts, flagOptions, runFlag, filteredRuns, displayRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
+    runTimestamp, sessionSearch, archiveView, archivedTotal, toggleArchive, projectFlags, flagFilter, flagCounts, flagOptions, runFlag, filteredRuns, displayRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
     runGithubUrl, handleFetch, handleSubmitLinkedIssue, actionsMenuRunId, contextMenu, contextMenuRun, openRowMenu, closeRowMenu, renamingRunId,
     renameDraft, setRenameInputRef, cancelRename, commitRename, applyRename, renameViaPrompt, runActionProps,
     runActionHandlers, handleRefInput, clearActiveRunState,

@@ -15,6 +15,7 @@ import type { BoardRun } from '@/stores/flagBoard'
 import { useConfirm } from '@/composables/useConfirm'
 import { usePrompt } from '@/composables/usePrompt'
 import { useToast } from '@/composables/useToast'
+import { useRunArchiveAction } from '@/composables/useRunArchiveAction'
 import { cardTitle } from '@/lib/flagBoard'
 import { openSessionWindow } from '@/lib/sessionWindow'
 import { resyncConfirmOptions, resyncRun } from '@/lib/runResync'
@@ -34,6 +35,7 @@ export function useBoardRunActions(onChanged: () => void) {
   const { confirm } = useConfirm()
   const { prompt } = usePrompt()
   const { toast } = useToast()
+  const { archivingRunId, toggleArchive } = useRunArchiveAction()
 
   const menu = ref<{ run: BoardRun; x: number; y: number } | null>(null)
   const busy = ref<Busy>(null)
@@ -73,6 +75,7 @@ export function useBoardRunActions(onChanged: () => void) {
         deleting: is('deleting'),
         forking: is('forking'),
         resyncing: is('resyncing'),
+        archiving: archivingRunId.value === run.id,
       },
     }
   }
@@ -205,6 +208,8 @@ export function useBoardRunActions(onChanged: () => void) {
         toast.success(t(protect ? 'run.runProtected' : 'run.runUnprotected'))
         onChanged()
       }),
+      // An archived card leaves the board (CA-08); Undo brings it back.
+      toggleArchive: () => toggleArchive(run, { onChanged }),
       // set_run_flag emits no event: the board copy of the run is stale until it reloads.
       flagChanged: () => onChanged(),
       delete: () => remove(run),

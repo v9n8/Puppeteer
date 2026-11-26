@@ -231,6 +231,7 @@ fn sensitive_commands_are_audited() {
         "list_session_flags",
         "list_board_runs",
         "set_run_flag",
+        "set_run_archived",
         "get_run_mcp",
         "list_project_tool_permissions",
         "scan_sync_conflicts",

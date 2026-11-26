@@ -8,6 +8,7 @@ import type { PermissionRequest } from '@/components/PermissionPrompt.vue'
 import { i18n } from '@/i18n'
 import { modelBlockedError } from '@/lib/enabledModels'
 import { applyRunTitle } from '@/lib/runTitle'
+import { applyArchived, type ArchiveOutcome } from '@/lib/runArchive'
 
 /**
  * Fingerprint of the file(s) backing a run's log, from `get_run_log_revision`.
@@ -184,6 +185,9 @@ export interface RunRecord {
   /** The worker's own git worktree (`runs.worktree_path`, V3-23); null / absent =
    *  it ran in the Project directory. `list_runs` fills it. */
   worktree_path?: string | null
+  /** When the session was archived (`runs.archived_at`, CA-08); null / absent = not archived.
+   * History and the Board leave an archived session out (lib/runArchive). */
+  archived_at?: string | null
 }
 
 /**
@@ -796,6 +800,19 @@ export const useRunsStore = defineStore('runs', () => {
     if (cached) cached.flag_id = flagId
   }
 
+  /** Archive (or bring back) a session with the workers that move with it (CA-08). */
+  async function setRunArchived(run_id: string, archived: boolean): Promise<ArchiveOutcome> {
+    const outcome = await invoke<ArchiveOutcome>('set_run_archived', { runId: run_id, archived })
+    markArchived(outcome.run_ids, outcome.archived_at)
+    return outcome
+  }
+
+  /** Apply an archive change the backend made (this window's own, or `run:unarchived`). */
+  function markArchived(ids: string[], archivedAt: string | null) {
+    applyArchived(runs.value, ids, archivedAt)
+    applyArchived(runMeta.values(), ids, archivedAt)
+  }
+
   async function setRunProtected(run_id: string, protectedFlag: boolean): Promise<void> {
     await invoke('set_run_protected', { runId: run_id, protected: protectedFlag })
     const run = runs.value.find(r => r.id === run_id)
@@ -838,6 +855,6 @@ export const useRunsStore = defineStore('runs', () => {
     createDir, createFile, renameEntry, deleteEntry, copyEntry, moveEntry, importExternalEntries,
     createHandoffRun, createSessionRun, forkRun,
     reconcileClaudeSessions, reconcileCodexSessions,
-    deleteRun, deleteAllRuns, renameRun, setRunTitle, setRunClaudeAccount, setRunCodexAccount, setRunPinned, setRunFlag, setRunProtected, touchRun,
+    deleteRun, deleteAllRuns, renameRun, setRunTitle, setRunClaudeAccount, setRunCodexAccount, setRunPinned, setRunFlag, setRunProtected, setRunArchived, markArchived, touchRun,
   }
 })

@@ -1,0 +1,78 @@
+// Archive / unarchive a session from a menu (History row, session header, Board
+// card, the archived strip): one toast with Undo, the same refusal everywhere
+// (CA-08). Also the `run:unarchived` listener: a message sent to an archived
+// session (here or from the phone) brings it back, and the window says why.
+import { ref } from 'vue'
+import { listen } from '@tauri-apps/api/event'
+import { i18n } from '@/i18n'
+import { useRunsStore, type RunRecord } from '@/stores/runs'
+import { useToast } from '@/composables/useToast'
+import { RUN_UNARCHIVED_EVENT, isArchived, type RunUnarchivedPayload } from '@/lib/runArchive'
+import { IS_SESSION_WINDOW, SESSION_WINDOW_RUN_ID } from '@/lib/windowMode'
+
+/** How long the "Archived · Undo" toast stays, so Undo can be reached. */
+const UNDO_TOAST_MS = 6000
+
+let listening: Promise<void> | null = null
+
+/**
+ * Follow `run:unarchived` in this window (once). The records update everywhere;
+ * the toast shows in the main window and in the pop-out of that session.
+ */
+export function listenRunUnarchived(): Promise<void> {
+  listening ??= listen<RunUnarchivedPayload>(RUN_UNARCHIVED_EVENT, (e) => {
+    const { run_id, run_ids } = e.payload ?? { run_id: '', run_ids: [] }
+    useRunsStore().markArchived(run_ids, null)
+    if (IS_SESSION_WINDOW && SESSION_WINDOW_RUN_ID !== run_id) return
+    useToast().toast.info(i18n.global.t('run.archive.unarchivedByMessage'))
+  }).then(
+    () => {},
+    () => { /* no event bus (outside the Tauri shell): this window's own changes still apply */ },
+  )
+  return listening
+}
+
+export function useRunArchiveAction() {
+  const runs = useRunsStore()
+  const { toast } = useToast()
+  const t = i18n.global.t
+  /** The run whose archive change is in flight (its menu item is disabled). */
+  const archivingRunId = ref<string | null>(null)
+
+  async function setArchived(runId: string, archived: boolean, onChanged?: () => void) {
+    await runs.setRunArchived(runId, archived)
+    onChanged?.()
+  }
+
+  /**
+   * Archive `run`, or bring it back. `running`: the session or a worker of it is
+   * active (the caller knows best); refused here with the reason, as the backend would.
+   */
+  async function toggleArchive(run: RunRecord, opts: { running?: boolean; onChanged?: () => void } = {}) {
+    const archive = !isArchived(run)
+    if (archive && (opts.running ?? run.status === 'running')) {
+      toast.error(t('run.archive.refusedRunning'))
+      return
+    }
+    archivingRunId.value = run.id
+    try {
+      await setArchived(run.id, archive, opts.onChanged)
+      if (!archive) {
+        toast.success(t('run.archive.unarchived'))
+        return
+      }
+      toast.success(t('run.archive.archived'), UNDO_TOAST_MS, {
+        label: t('run.archive.undo'),
+        run: () => {
+          setArchived(run.id, false, opts.onChanged).catch((e) => toast.error(String(e)))
+        },
+      })
+    } catch (e) {
+      toast.error(String(e))
+    } finally {
+      archivingRunId.value = null
+    }
+  }
+
+  return { archivingRunId, toggleArchive }
+}

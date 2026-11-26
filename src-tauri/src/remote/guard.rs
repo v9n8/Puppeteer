@@ -310,7 +310,8 @@ const AUDITED_COMMANDS: &[&str] = &[
     "delete_response_style",
     "restore_builtin_styles",
     // Session flags: the definitions every project's sessions are labelled with
-    // (`set_run_flag`, one session's label, is not audited, like a pin).
+    // (`set_run_flag`, one session's label, and `set_run_archived` are not
+    // audited, like a pin).
     "create_session_flag",
     "update_session_flag",
     "delete_session_flag",

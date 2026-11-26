@@ -610,6 +610,7 @@
       "todos": "Todos",
       "bookmarks": "Session bookmarks",
       "sessionFlags": "Session flags",
+      "archivedSessions": "Archived Sessions",
       "slackThreads": "Slack threads",
       "projects": "Projects"
     }

@@ -4,6 +4,7 @@
 // this view's state through createRunSession / useRunSession (UX-03).
 import RewindDialog from '@/components/sessions/RewindDialog.vue'
 import RunHeader from '@/components/sessions/RunHeader.vue'
+import ArchivedSessionBanner from '@/components/sessions/ArchivedSessionBanner.vue'
 import RunSessionRail from '@/components/sessions/RunSessionRail.vue'
 import RunLogPane from '@/components/sessions/RunLogPane.vue'
 import SessionTabBar from '@/components/sessions/SessionTabBar.vue'
@@ -57,6 +58,7 @@ const hasChangedTab = computed(() => !!currentRunId.value && sessionTabs.stateFo
       <div class="flex-1 flex flex-col overflow-hidden bg-background">
         <!-- Header: this session's name, bookmarks, find; as wide as the session column. -->
         <RunHeader />
+        <ArchivedSessionBanner />
         <!-- One frame for both layouts (V3-27): the parts only change grid cell, so the
              conversation keeps its scroll and its stream when the Session is split or not,
              or a file is read (hidden, never unmounted). -->

@@ -11,6 +11,7 @@ import {
 } from 'lucide-vue-next'
 import RunActionItems from '@/components/RunActionItems.vue'
 import HistoryFlagFilter from '@/components/sessions/HistoryFlagFilter.vue'
+import HistoryArchiveFilter from '@/components/sessions/HistoryArchiveFilter.vue'
 import HistoryUnseenDot from '@/components/sessions/HistoryUnseenDot.vue'
 import FileTree from '@/components/FileTree.vue'
 import { Button, Input, DropdownMenu, ContextMenu } from '@/components/ui'
@@ -26,7 +27,7 @@ const {
   leftTab, fetchError, needsLinkedIssue, linkedIssueInput, runIsRunning,
   runIcon, runStatusTitle, runWorkerCount, runRefIcon, runRelativeTime,
   runDenseTooltip, runIconColorClass, runClaudeAccountLabel, runModelLabel, runStarted,
-  runTimestamp, sessionSearch, runFlag, filteredRuns, displayRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
+  runTimestamp, sessionSearch, archiveView, runFlag, filteredRuns, displayRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
   handleFetch, handleSubmitLinkedIssue, actionsMenuRunId, contextMenu, contextMenuRun, openRowMenu, closeRowMenu, renamingRunId, renameDraft,
   setRenameInputRef, cancelRename, commitRename, runActionProps, runActionHandlers,
   handleRefInput, creatingSession, handleNewSession, openFile, sessionRoot,
@@ -201,6 +202,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
             {{ t('run.history') }}<span v-if="displayRuns.length" class="font-normal"> · {{ displayRuns.length }}</span>
           </p>
           <HistoryFlagFilter />
+          <HistoryArchiveFilter />
           <Button
             v-if="runsStore.orderStale"
             variant="ghost"
@@ -220,7 +222,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
           {{ t('run.noSessionsYet') }}
         </div>
         <div v-else-if="filteredRuns.length === 0" class="px-4 py-6 text-center text-xs text-muted-foreground">
-          {{ t('run.noMatchingSessions') }}
+          {{ archiveView === 'archived' && !sessionSearch ? t('run.archive.empty') : t('run.noMatchingSessions') }}
         </div>
         <div
           v-else

@@ -610,6 +610,7 @@
       "todos": "Todo",
       "bookmarks": "Đánh dấu trong Session",
       "sessionFlags": "Flag của Session",
+      "archivedSessions": "Session đã lưu trữ",
       "slackThreads": "Slack thread",
       "projects": "Project"
     }

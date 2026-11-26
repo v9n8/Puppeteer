@@ -55,6 +55,9 @@ mod paste_backup_tests;
 #[cfg(test)]
 #[path = "remote_settings_import_tests.rs"]
 mod remote_settings_import_tests;
+#[cfg(test)]
+#[path = "run_archive_backup_tests.rs"]
+mod run_archive_backup_tests;
 
 const FORMAT: &str = "puppeteer-settings-backup";
 const VERSION: u32 = 1;
@@ -137,6 +140,8 @@ struct Bundle {
     response_styles: Vec<ResponseStyleEntry>,
     #[serde(default)]
     session_flags: crate::commands::session_flags_backup::SessionFlagsBackup,
+    #[serde(default)]
+    archived_runs: Vec<crate::commands::run_archive_backup::ArchivedRunEntry>,
     /// `$HOME` of the exporting machine: project paths under it are moved under this machine's.
     #[serde(default)]
     home_dir: Option<String>,
@@ -807,6 +812,7 @@ impl Bundle {
             ("bookmarks", self.bookmarks.len()),
             ("responseStyles", self.response_styles.len()),
             ("sessionFlags", self.session_flags.flags.len()),
+            ("archivedSessions", self.archived_runs.len()),
         ]
         .into_iter()
         .map(|(k, v)| (k.to_string(), v))
@@ -1355,6 +1361,7 @@ async fn collect(
         bookmarks,
         response_styles,
         session_flags: crate::commands::session_flags_backup::collect(db).await?,
+        archived_runs: crate::commands::run_archive_backup::collect(db).await?,
         home_dir: std::env::var("HOME").ok().filter(|h| !h.is_empty()),
         secrets: None,
     };
@@ -2076,6 +2083,7 @@ async fn apply_bundle(
             .push(format!("bookmarks: {orphan_bookmarks} skipped, their session is not on this machine"));
     }
     crate::commands::session_flags_backup::import(db, &bundle.session_flags, &mut report).await;
+    crate::commands::run_archive_backup::import(db, &bundle.archived_runs, &mut report).await;
     for entry in &bundle.response_styles {
         let result = import_response_style(db, entry).await;
         report.record("responseStyles", &entry.name, result);
@@ -4584,6 +4592,7 @@ mod tests {
             bookmarks: vec![],
             response_styles: vec![],
             session_flags: Default::default(),
+            archived_runs: vec![],
             home_dir: None,
             secrets: None,
         };

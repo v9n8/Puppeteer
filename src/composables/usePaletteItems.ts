@@ -22,6 +22,8 @@ import { useLiveRunsStore } from '@/stores/liveRuns'
 
 export interface PaletteCommand extends PaletteItem {
   icon: Component
+  /** A small chip after the label (an archived session's "Archived"). */
+  badge?: string
   run: () => unknown
 }
 
@@ -89,6 +91,8 @@ export function usePaletteItems() {
         group: 'session',
         label: r.title?.trim() || t('palette.untitledSession'),
         detail: projectName.get(r.project_id),
+        // Archived sessions stay findable here (CA-08), marked as such.
+        badge: r.archived_at ? t('run.archive.chip') : undefined,
         icon: MessageSquare,
         run: () => openSession(r.id, r.project_id),
       }))

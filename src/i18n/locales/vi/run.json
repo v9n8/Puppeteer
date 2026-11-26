@@ -434,6 +434,20 @@
     "confirm": "Đồng bộ lại",
     "done": "Đã đồng bộ lại từ transcript."
   },
+  "archive": {
+    "action": "Lưu trữ",
+    "unarchiveAction": "Bỏ lưu trữ",
+    "archived": "Đã lưu trữ Session",
+    "unarchived": "Đã bỏ lưu trữ Session",
+    "undo": "Hoàn tác",
+    "refusedRunning": "Session này hoặc một worker của nó đang chạy. Hãy dừng trước khi lưu trữ.",
+    "unarchivedByMessage": "Đã bỏ lưu trữ vì có tin mới",
+    "filter": "Session đã lưu trữ ({n})",
+    "backToHistory": "Về History",
+    "empty": "Chưa có Session nào được lưu trữ",
+    "chip": "Đã lưu trữ",
+    "banner": "Session này đã được lưu trữ. Gửi tin nhắn sẽ đưa nó về History."
+  },
   "fork": {
     "action": "Fork Session",
     "confirmTitle": "Fork Session này?",

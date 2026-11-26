@@ -434,6 +434,20 @@
     "confirm": "Re-sync",
     "done": "Re-synced from the transcript."
   },
+  "archive": {
+    "action": "Archive",
+    "unarchiveAction": "Unarchive",
+    "archived": "Session archived",
+    "unarchived": "Session unarchived",
+    "undo": "Undo",
+    "refusedRunning": "This Session or one of its workers is still running. Stop it before archiving.",
+    "unarchivedByMessage": "Unarchived because of a new message",
+    "filter": "Archived Sessions ({n})",
+    "backToHistory": "Back to History",
+    "empty": "No archived Sessions yet",
+    "chip": "Archived",
+    "banner": "This Session is archived. Sending a message brings it back to History."
+  },
   "fork": {
     "action": "Fork session",
     "confirmTitle": "Fork this session?",

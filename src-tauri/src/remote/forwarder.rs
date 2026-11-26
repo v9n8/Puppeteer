@@ -412,7 +412,7 @@ pub async fn build_run_list(db: &Db, only_run_id: Option<&str>) -> Vec<RunInfo> 
                 COALESCE(r.last_activity_at, r.finished_at, r.started_at, r.created_at) AS updated_at,
                 r.finished_at AS finished_at,
                 (IFNULL(r.role, '') = 'worker' OR TRIM(IFNULL(r.conductor_run_id, '')) != '') AS worker,
-                r.end_reason AS end_reason
+                r.end_reason AS end_reason, r.archived_at IS NOT NULL AS archived
          FROM runs r JOIN projects p ON p.id = r.project_id";
     let rows = match only_run_id {
         Some(run_id) => sqlx::query(&format!("{COLUMNS} WHERE r.id = ?"))
@@ -442,6 +442,7 @@ pub async fn build_run_list(db: &Db, only_run_id: Option<&str>) -> Vec<RunInfo> 
             finished_at: r.get("finished_at"),
             worker: r.get::<i64, _>("worker") != 0,
             end_reason: r.get("end_reason"),
+            archived: r.get::<i64, _>("archived") != 0,
         })
         .collect()
 }

@@ -6,13 +6,15 @@
 //
 //   section 'actions'  Pop out (Board only) · Copy path · Reveal in Finder · Open on GitHub · Refetch |
 //                      Copy session ID · Re-sync (a session with a transcript, not running) |
-//                      Flag ▸ · Fork · Rename · Pin · Protect
+//                      Flag ▸ · Fork · Rename · Pin · Protect · Archive (when the menu offers it)
 // Copy path / Reveal point at the session's own file (its log, RT-17).
 //   section 'delete'   | Delete (hidden while the run is running)
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   AppWindow,
+  Archive,
+  ArchiveRestore,
   Copy,
   ExternalLink,
   FolderOpen,
@@ -45,7 +47,7 @@ const props = defineProps<{
   /** The run's issue / PR on GitHub, when any. */
   githubUrl: string | null
   /** An action for this run is in flight (its item is disabled meanwhile). */
-  busy: { refetching: boolean; pinning: boolean; protecting: boolean; deleting: boolean; forking: boolean; resyncing?: boolean }
+  busy: { refetching: boolean; pinning: boolean; protecting: boolean; deleting: boolean; forking: boolean; resyncing?: boolean; archiving?: boolean }
   /** A prop, not an emit: it must still run after the menu (and this component) is gone. */
   onFlagChanged?: () => void
 }>()
@@ -62,6 +64,7 @@ const emit = defineEmits<{
   rename: []
   togglePin: []
   toggleProtect: []
+  toggleArchive: []
   delete: []
 }>()
 
@@ -153,6 +156,11 @@ const currentFlagName = computed(() => {
         <InfoTip :text="t('run.protectHelp')" />
       </span>
     </div>
+    <!-- Archive (CA-08): out of History and the Board, not deleted; refused while it runs. -->
+    <DropdownItem :disabled="busy.archiving" @click="emit('toggleArchive')">
+      <component :is="run.archived_at ? ArchiveRestore : Archive" class="h-3.5 w-3.5 shrink-0" />
+      {{ run.archived_at ? t('run.archive.unarchiveAction') : t('run.archive.action') }}
+    </DropdownItem>
   </template>
 
   <template v-else-if="run.status !== 'running'">

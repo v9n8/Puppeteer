@@ -1745,6 +1745,7 @@ pub(crate) async fn send_user_message_inner(
     // `run:done` so the History row moves the moment the user hits send, even for
     // a turn that then runs for minutes.
     if stamp_activity {
+        crate::commands::run_archive::unarchive_on_activity(db, &payload.run_id).await;
         let _ = sqlx::query("UPDATE runs SET last_activity_at = ? WHERE id = ?")
             .bind(chrono::Utc::now().to_rfc3339())
             .bind(&payload.run_id)
@@ -3474,7 +3475,7 @@ pub async fn rerun_run(db: State<'_, Db>, run_id: String) -> Result<RunRecord, S
         role: None,
         conductor_run_id: None,
         style: None, effort: None,
-        forked_from_run_id: None, end_reason: None, flag_id: None, worktree_path: None,
+        forked_from_run_id: None, end_reason: None, flag_id: None, worktree_path: None, archived_at: None,
     })
 }
 
@@ -3590,7 +3591,7 @@ pub async fn create_handoff_run(
             role: None,
             conductor_run_id: None,
             style: None, effort: None,
-            forked_from_run_id: None, end_reason: None, flag_id: None, worktree_path: None,
+            forked_from_run_id: None, end_reason: None, flag_id: None, worktree_path: None, archived_at: None,
         },
         context_path,
         summary_lines,
@@ -3650,7 +3651,7 @@ pub async fn create_session_run(
         role: None,
         conductor_run_id: None,
         style: None, effort: None,
-        forked_from_run_id: None, end_reason: None, flag_id: None, worktree_path: None,
+        forked_from_run_id: None, end_reason: None, flag_id: None, worktree_path: None, archived_at: None,
     })
 }
 
@@ -5055,6 +5056,9 @@ pub(crate) async fn resume_run_with(
         .execute(db.inner())
         .await
         .map_err(|e| e.to_string())?;
+    if stamp_activity {
+        crate::commands::run_archive::unarchive_on_activity(db.inner(), &run_id).await;
+    }
 
     let (node_bin, sidecar_script) = if engine == "codex" {
         resolve_codex_sidecar(&app, &node_path, &codex_sidecar_path)?

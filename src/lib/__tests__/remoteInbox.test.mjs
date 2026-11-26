@@ -120,6 +120,17 @@ test('finishedSince counts a session whose later turn ended after the anchor', (
   assert.deepEqual(finishedSince(runs, since).map((r) => r.id), ['turn'])
 })
 
+test('finishedSince leaves archived sessions out (CA-08)', () => {
+  const since = Date.UTC(2026, 10, 27, 9)
+  const at = '2026-11-27T10:00:00Z'
+  const runs = [
+    { id: 'kept', status: 'done', finished_at: at },
+    { id: 'archived', status: 'done', finished_at: at, archived: true },
+    { id: 'older-host', status: 'done', finished_at: at, archived: undefined },
+  ]
+  assert.deepEqual(finishedSince(runs, since).map((r) => r.id).sort(), ['kept', 'older-host'])
+})
+
 test('finishedKind: a run the system stopped is `stopped`; a user Stop stays out', () => {
   assert.equal(finishedKind('cancelled', 'app_closed'), 'stopped')
   assert.equal(finishedKind('cancelled', 'quota'), 'stopped')

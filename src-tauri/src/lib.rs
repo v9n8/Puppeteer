@@ -300,6 +300,7 @@ pub fn run() {
             // continued outside Puppeteer (claude CLI / VS Code) mirror in live.
             runs::session_watcher::start(db.clone(), app.handle().clone());
             runs::routing::update::start(app.handle().clone());
+            commands::run_archive::init(app.handle().clone());
 
             // Materialize per-project AWS sandboxes for already-linked projects
             // and sweep the legacy per-run `aws-runs` dirs. Runs only read these
@@ -896,6 +897,7 @@ pub fn run() {
             commands::session_flags::restore_default_session_flags,
             commands::session_flags::set_project_flag_hidden,
             commands::session_flags::set_run_flag,
+            commands::run_archive::set_run_archived,
             commands::session_defaults::set_project_session_defaults,
             commands::paste_as_file::set_project_paste_as_file,
             commands::paste_as_file::save_pasted_text,

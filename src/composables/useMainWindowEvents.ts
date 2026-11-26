@@ -46,6 +46,7 @@ import { EVT_TRAY_OPEN } from '@/lib/backgroundProcesses'
 import { FILE_WINDOW_DOCK, type FileWindowDock } from '@/lib/fileWindow'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { resolveRunProjects } from '@/lib/runReconcile'
+import { listenRunUnarchived } from '@/composables/useRunArchiveAction'
 
 /**
  * Call in setup; then await the returned `listenMainWindowEvents()` once, from
@@ -291,6 +292,8 @@ export function useMainWindowEvents() {
     }
     // After the `run:activated` listener, so a run spawned meanwhile is not missed.
     void reattachLiveRuns()
+    // A message (here or from the phone) to an archived session brings it back: say so.
+    void listenRunUnarchived()
 
     try {
       unlistenTrayRun = await listen<TrayOpenRun>(TRAY_OPEN_RUN, (e) => {

@@ -5,6 +5,7 @@ import { invoke } from '@/lib/tauri'
 import type { SessionFlag } from '@/lib/sessionFlags'
 import type { HiddenMark } from '@/lib/flagBoard'
 import { useRunsStore, type RunRecord } from '@/stores/runs'
+import { filterByArchive } from '@/lib/runArchive'
 
 /** A Session as the board lists it: its record, plus its Project's name and its workers. */
 export interface BoardRun extends RunRecord {
@@ -49,7 +50,8 @@ export const useFlagBoardStore = defineStore('flagBoard', () => {
     try {
       const next = await invoke<BoardData>('list_board_runs', { projectId })
       if (mine === ticket) {
-        data.value = next
+        // Archived sessions (CA-08) stay off the board; History lists them under "Archived".
+        data.value = { ...next, runs: filterByArchive(next.runs, 'live') }
         loaded = true
       }
     } catch (e) {

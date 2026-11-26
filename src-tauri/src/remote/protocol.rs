@@ -710,6 +710,10 @@ pub struct RunInfo {
     /// `app_closed` or `quota`. Lets the Inbox tell those apart from a Stop.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_reason: Option<String>,
+    /// Archived on the desktop (`runs.archived_at`, CA-08): the Inbox leaves it
+    /// out. Absent (not archived) from an older Host.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub archived: bool,
 }
 
 /// A command from the Controller (SRS §5.2). `action` is validated against the

@@ -219,6 +219,7 @@ onBeforeUnmount(() => {
               {{ item.label }}
               <span v-if="item.detail" class="ml-1.5 text-2xs text-muted-foreground">{{ item.detail }}</span>
             </span>
+            <span v-if="item.badge" class="shrink-0 rounded-full border border-border px-1.5 text-2xs text-muted-foreground">{{ item.badge }}</span>
             <kbd v-if="rowShortcut(item.id)" class="shrink-0 rounded border border-border/70 px-1 font-sans text-2xs text-muted-foreground">{{ rowShortcut(item.id) }}</kbd>
             <button
               type="button"

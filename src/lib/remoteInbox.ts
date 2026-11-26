@@ -22,6 +22,8 @@ export interface RunLike {
   worker?: boolean
   /** Why the run ended when the user did not end it (`app_closed`, `quota`). */
   end_reason?: string | null
+  /** Archived on the desktop (CA-08): left out, like there. */
+  archived?: boolean
 }
 
 /** Add `req` to its run's queue (arrival order), replacing a same-id entry. */
@@ -139,7 +141,7 @@ export function finishedKind(status: string, endReason?: string | null): Finishe
 
 /**
  * Runs that finished (done / failed / stopped) after `sinceMs`, newest first.
- * Conductor workers are left out, like on the desktop. Includes
+ * Conductor workers and archived sessions are left out, like on the desktop. Includes
  * a multi-turn session that finished a turn and now waits for the next message
  * (its sidecar exits per turn, so it reads `done`). Keyed on `finished_at`:
  * `updated_at` stays on the last user activity, before the turn ended. A run
@@ -149,7 +151,7 @@ export function finishedSince<T extends RunLike>(runs: T[], sinceMs: number): T[
   const at = (r: T) =>
     parseHostTime(r.finished_at) ?? parseHostTime(r.updated_at) ?? parseHostTime(r.created_at)
   return runs
-    .filter((r) => !r.worker && finishedKind(r.status, r.end_reason) !== null)
+    .filter((r) => !r.worker && !r.archived && finishedKind(r.status, r.end_reason) !== null)
     .filter((r) => {
       const t = at(r)
       return t !== null && t > sinceMs
