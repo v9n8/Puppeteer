@@ -59,13 +59,13 @@ export function findFlag(projectId, key) {
   const d = db();
   const k = String(key).trim();
   const usable = (f) => {
-    if (f.project_id != null && f.project_id !== projectId) throw new Error(`Flag "${f.name}" belongs to another project.`);
     if (f.project_id == null && d.prepare('SELECT 1 FROM project_hidden_flags WHERE project_id = ? AND flag_id = ?').get(projectId, f.id)) {
       throw new Error(`This project hides the flag "${f.name}".`);
     }
     return f;
   };
-  const byId = d.prepare('SELECT id, project_id, name FROM session_flags WHERE id = ?').get(k);
+  // Another project's flag reads as unknown, like its sessions: its id says nothing about it.
+  const byId = d.prepare('SELECT id, project_id, name FROM session_flags WHERE id = ? AND (project_id IS NULL OR project_id = ?)').get(k, projectId);
   if (byId) return usable(byId);
   const named = d
     .prepare('SELECT id, project_id, name FROM session_flags WHERE name = ? COLLATE NOCASE AND (project_id IS NULL OR project_id = ?)')

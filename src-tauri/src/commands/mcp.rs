@@ -1565,6 +1565,7 @@ pub fn with_builtin_puppeteer(
     script: &std::path::Path,
     db_path: &std::path::Path,
     project_id: &str,
+    run_id: &str,
     project_path: &str,
     disabled_groups: &[&str],
 ) -> serde_json::Value {
@@ -1583,6 +1584,9 @@ pub fn with_builtin_puppeteer(
             "env": {
                 "PUPPETEER_DB_PATH": db_path.to_string_lossy(),
                 "PUPPETEER_PROJECT_ID": project_id,
+                // Codex starts stdio servers with a minimal env: the session tools need
+                // it to tell the calling session (and its conductor) apart.
+                "PUPPETEER_RUN_ID": run_id,
                 "PUPPETEER_PROJECT_PATH": project_path,
                 "PUPPETEER_MCP_DISABLED_GROUPS": disabled_groups.join(","),
             }
@@ -2016,13 +2020,15 @@ mod tests {
                 &script,
                 db,
                 "p1",
+                "r1",
                 "/tmp/p1",
                 groups,
             );
-            map["puppeteer"]["env"]["PUPPETEER_MCP_DISABLED_GROUPS"].clone()
+            map["puppeteer"]["env"].clone()
         };
-        assert_eq!(env(&["todos", "vps"]), "todos,vps");
-        assert_eq!(env(&[]), "");
+        assert_eq!(env(&["todos", "vps"])["PUPPETEER_MCP_DISABLED_GROUPS"], "todos,vps");
+        assert_eq!(env(&[])["PUPPETEER_MCP_DISABLED_GROUPS"], "");
+        assert_eq!(env(&[])["PUPPETEER_RUN_ID"], "r1", "the session tools' caller, also under Codex");
     }
 
     #[test]
@@ -2030,7 +2036,7 @@ mod tests {
         let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
         let db = std::path::Path::new("/tmp/data.db");
         let build = |engine: &str, mcp: serde_json::Value| {
-            super::with_builtin_puppeteer(mcp, engine, "node", &script, db, "p1", "/tmp/p1", &[])
+            super::with_builtin_puppeteer(mcp, engine, "node", &script, db, "p1", "r1", "/tmp/p1", &[])
         };
         assert_eq!(build("claude", serde_json::Value::Null)["puppeteer"]["alwaysLoad"], false);
         assert!(build("codex", serde_json::Value::Null)["puppeteer"].get("alwaysLoad").is_none());

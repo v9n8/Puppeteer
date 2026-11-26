@@ -1157,6 +1157,7 @@ async fn assemble_run_mcp(
             &crate::runs::sidecar::resolve_mcp_sidecar_script(app),
             &crate::runs::sidecar::resolve_db_path(app),
             project_id,
+            run_id,
             project_path,
             &gates.disabled_groups,
         )

@@ -117,7 +117,10 @@ out = await drive([
 ]);
 check(!out['by-name']?.result?.isError && flagOf('old') === 'in_review', 'flag: a shared flag by name, any case');
 check(flagOf('c') === 'mine' && flagOf('w1') === 'backlog', "flag: the project's own flag, and a flag by id");
-check(refused(out['other-project-flag'], /another project/) && flagOf('w2') === null, "flag: another project's flag is refused");
+check(
+  refused(out['other-project-flag'], /No flag "other" in this project/) && !/Other team/.test(text(out['other-project-flag'])) && flagOf('w2') === null,
+  "flag: another project's flag reads as unknown, its name not told",
+);
 check(refused(out['hidden-flag'], /hides/) && flagOf('w2') === null, 'flag: a flag the project hides is refused');
 check(refused(out['unknown-flag'], /No flag "Nope".*In Review.*Release/), 'flag: an unknown name lists the usable flags');
 out = await drive([call('clear', 'session_flag_set', { run_id: 'old', flag: '' })]);
