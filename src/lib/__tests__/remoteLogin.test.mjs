@@ -6,6 +6,7 @@ import {
   DEVICE_ALIAS_RE,
   LOGIN_LINK_SECRET,
   loginCodeFor,
+  loginSaltOf,
   relayWsUrl,
   sameOriginRelayUrl,
   stretchPassword,
@@ -25,6 +26,36 @@ test('login PSK matches the Rust host vector', async () => {
   await ready()
   const psk = deriveEffectivePsk(LOGIN_LINK_SECRET, await stretchPassword('puppeteer-test-password'))
   assert.equal(hex(psk), '95db3565ad5fad0b134b257f669773234d2750ebe9ed3350bc4c5f5715f2286b')
+})
+
+test('a Host salt changes the stretch; no salt is the legacy shared one', async () => {
+  const salt = Uint8Array.from({ length: 16 }, (_, i) => i)
+  assert.equal(
+    await stretchPassword('puppeteer-test-password', salt),
+    'f95b047c175b14f0beebd8c2f36ed965506c8f4088e682a04b0b9d62e537c83c',
+  )
+  assert.equal(
+    await stretchPassword('puppeteer-test-password', undefined),
+    await stretchPassword('puppeteer-test-password'),
+  )
+})
+
+test('salted login PSK matches the Rust host vector', async () => {
+  await ready()
+  const salt = Uint8Array.from({ length: 16 }, (_, i) => i)
+  const psk = deriveEffectivePsk(LOGIN_LINK_SECRET, await stretchPassword('puppeteer-test-password', salt))
+  assert.equal(hex(psk), '6b04d027b5077a399a663c8ef5fe8d0dc1ee221fbc94f3feb179ca900a313a09')
+})
+
+test('loginSaltOf reads the Host salt of a login offer', () => {
+  const key = 'ab'.repeat(32)
+  const offer = { kind: 'hs_offer', host_pub: key, host_fingerprint: key }
+  assert.equal(loginSaltOf(offer), undefined, 'no salt (older Host): legacy salt')
+  assert.deepEqual(loginSaltOf({ ...offer, login_salt: '000102030405060708090a0b0c0d0e0F' }), Uint8Array.from({ length: 16 }, (_, i) => i))
+  for (const login_salt of ['zz'.repeat(16), '00'.repeat(15), '00'.repeat(17), 16, null]) {
+    assert.equal(loginSaltOf({ ...offer, login_salt }), null, String(login_salt))
+  }
+  assert.equal(loginSaltOf(null), null)
 })
 
 test('sameOriginRelayUrl follows the page scheme', () => {

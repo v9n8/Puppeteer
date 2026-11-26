@@ -859,6 +859,10 @@ pub enum HandshakePayload {
     HsOffer {
         host_pub: String,        // hex
         host_fingerprint: String, // hex
+        /// Login slot only: this Host's PBKDF2 salt (hex, public). Absent on
+        /// session offers; a controller that predates it ignores it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        login_salt: Option<String>,
     },
     /// Controller → Host: answer with the Controller's ephemeral public key.
     HsAnswer {

@@ -3,13 +3,14 @@
  * with only the owner's master password, and get back a full session link +
  * token. The caller then continues on the normal session path.
  *
- * The E2E key is derived from the password (see `src/lib/remoteLogin.ts`), so a
- * wrong password simply means no frame ever opens — the Host stays silent and
- * this times out. There is no pinned fingerprint on this path; the password
- * itself authenticates the Host, and the granted link pins it from then on.
+ * The E2E key is derived from the password and the salt in the Host's offer
+ * (see `src/lib/remoteLogin.ts`), so a wrong password simply means no frame
+ * ever opens — the Host stays silent and this times out. There is no pinned
+ * fingerprint on this path; the password itself authenticates the Host, and the
+ * granted link pins it from then on.
  */
 import { ready as e2eReady, generateKeypair, deriveEffectivePsk } from '@/remote/e2e'
-import { LOGIN_LINK_SECRET, loginCodeFor, sameOriginRelayUrl, stretchPassword } from '@/lib/remoteLogin'
+import { LOGIN_LINK_SECRET, loginCodeFor, loginSaltOf, sameOriginRelayUrl, stretchPassword } from '@/lib/remoteLogin'
 import {
   base64ToUtf8,
   cmdFrame,
@@ -53,7 +54,6 @@ export async function loginWithPassword(password: string, opts: LoginOptions = {
   await e2eReady()
   const relayUrl = opts.relayUrl ?? sameOriginRelayUrl(window.location)
   const loginCode = loginCodeFor(opts.device)
-  const psk = deriveEffectivePsk(LOGIN_LINK_SECRET, await stretchPassword(password))
 
   return new Promise<LoginGrant>((resolve, reject) => {
     let ws: WebSocket
@@ -65,6 +65,7 @@ export async function loginWithPassword(password: string, opts: LoginOptions = {
     }
     let roomId: string | null = null
     let session: ReturnType<typeof deriveSessionKey>['session'] | null = null
+    let answered = false
     let seq = 0
     let settled = false
 
@@ -114,20 +115,34 @@ export async function loginWithPassword(password: string, opts: LoginOptions = {
         return
       }
       if (!roomId || env.room_id !== roomId || !env.cipher) return
-      if (env.t === 'control' && !session) {
-        let offer
+      if (env.t === 'control' && !answered) {
+        let json: unknown
         try {
-          offer = parseHsOffer(JSON.parse(base64ToUtf8(env.cipher)))
+          json = JSON.parse(base64ToUtf8(env.cipher))
         } catch {
           return
         }
-        if (!offer) return
+        const offer = parseHsOffer(json)
+        const salt = loginSaltOf(json)
+        if (!offer || salt === null) return
+        answered = true
+        const room = roomId
         const keypair = generateKeypair()
-        send(controlFrame(roomId, utf8ToBase64(hsAnswerJson(toHex(keypair.publicKey))), ++seq))
-        session = deriveSessionKey(fromHex(offer.host_pub), psk, keypair).session
-        // Any sealed frame proves the password; its content is not used.
-        const proof = new TextEncoder().encode(JSON.stringify({ kind: 'cmd', action: 'login' }))
-        send(cmdFrame(roomId, session.seal(proof), ++seq))
+        send(controlFrame(room, utf8ToBase64(hsAnswerJson(toHex(keypair.publicKey))), ++seq))
+        // The PSK needs the Host's salt, so PBKDF2 runs only now; an offer without
+        // one is from a Host that predates per-Host salts (legacy salt).
+        const hostPub = fromHex(offer.host_pub)
+        stretchPassword(password, salt).then(
+          (secret) => {
+            if (settled) return
+            const psk = deriveEffectivePsk(LOGIN_LINK_SECRET, secret)
+            session = deriveSessionKey(hostPub, psk, keypair).session
+            // Any sealed frame proves the password; its content is not used.
+            const proof = new TextEncoder().encode(JSON.stringify({ kind: 'cmd', action: 'login' }))
+            send(cmdFrame(room, session.seal(proof), ++seq))
+          },
+          () => finish(new LoginError('network')),
+        )
         return
       }
       if (env.t === 'stream' && session) {

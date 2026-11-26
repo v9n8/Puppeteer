@@ -10,6 +10,13 @@
 //! carrying a normal session link + token, and the Controller continues on the
 //! regular session path (fingerprint pinned from then on).
 //!
+//! The PBKDF2 salt is this Host's own ([`login_salt`], 16 random bytes kept in
+//! the `remote_login_salt` setting) and travels in the login slot's `hs_offer`,
+//! so one table of guesses no longer fits every Host. The salt is public; it
+//! does not stop an offline guess against one captured frame. A controller page
+//! that predates the per-Host salt ignores it and stretches with the old shared
+//! salt, so the Host still accepts that PSK as a second try ([`open_login`]).
+//!
 //! Brute force is bounded at the Host by [`FailureLimiter`]: a controller key
 //! gets [`MAX_FAILURES`] wrong passwords per [`FAILURE_WINDOW`], and every
 //! failure past the first few (from any key) adds a short global backoff capped
@@ -21,6 +28,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use remote_e2e::derive_effective_psk;
+
+use crate::db::Db;
 
 /// Rendezvous code of the password-login slot. Public by design: knowing it
 /// only lets a peer *try* a password, which the Host rate limits.
@@ -52,9 +61,15 @@ pub const LOGIN_SLOT: &str = "login";
 /// Public stand-in for the link secret in the login KDF (hex of
 /// `"puppeteer remote login v1 pubkey"`). Must match the controller.
 pub const LOGIN_LINK_SECRET: &str = "7075707065746565722072656d6f7465206c6f67696e207631207075626b6579";
-/// PBKDF2-HMAC-SHA256 salt and rounds. Must match the controller.
-const PBKDF2_SALT: &[u8] = b"puppeteer-remote-login-v1";
+/// The PBKDF2-HMAC-SHA256 salt every Host shared before per-Host salts. Must
+/// match the controller.
+const LEGACY_SALT: &[u8] = b"puppeteer-remote-login-v1";
 pub const PBKDF2_ROUNDS: u32 = 210_000;
+/// Setting holding this Host's own salt (hex). Local-only: a remote desktop may
+/// not set `remote_*` keys, and it is not a portable setting, so a backup never
+/// copies one machine's salt to another.
+pub const SALT_SETTING: &str = "remote_login_salt";
+const SALT_BYTES: usize = 16;
 
 /// Wrong passwords one controller key may try per window before it is refused.
 pub const MAX_FAILURES: usize = 5;
@@ -66,34 +81,78 @@ const BACKOFF_BASE: Duration = Duration::from_secs(1);
 pub const BACKOFF_CAP: Duration = Duration::from_secs(30);
 
 /// Stretched password → hex, the `secret2` fed to the login KDF.
-fn stretch(password: &str) -> String {
+fn stretch(password: &str, salt: &[u8]) -> String {
     let mut out = [0u8; 32];
-    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(password.as_bytes(), PBKDF2_SALT, PBKDF2_ROUNDS, &mut out);
+    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(password.as_bytes(), salt, PBKDF2_ROUNDS, &mut out);
     crate::remote::pairing_hex(&out)
 }
 
-/// The login PSK for `password`. PBKDF2 is deliberately slow, so the result is
-/// cached for the current password (it only changes when the owner sets a new
-/// one). Run it off the async runtime.
-pub fn login_psk(password: &str) -> [u8; 32] {
-    static CACHE: Mutex<Option<(String, [u8; 32])>> = Mutex::new(None);
-    if let Ok(guard) = CACHE.lock() {
-        if let Some((pw, psk)) = guard.as_ref() {
-            if pw == password {
-                return *psk;
-            }
+/// The login PSK for `password` under `salt`. PBKDF2 is deliberately slow, so
+/// the last two results are kept (this Host's salt and the legacy one, both
+/// tried for the same password); they only change when the owner sets a new
+/// password. Run it off the async runtime.
+pub fn login_psk(password: &str, salt: &[u8]) -> [u8; 32] {
+    type Entry = (String, Vec<u8>, [u8; 32]);
+    static CACHE: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
+    if let Ok(cache) = CACHE.lock() {
+        if let Some((_, _, psk)) = cache.iter().find(|(pw, s, _)| pw == password && s == salt) {
+            return *psk;
         }
     }
-    let psk = derive_login_psk(password);
-    if let Ok(mut guard) = CACHE.lock() {
-        *guard = Some((password.to_string(), psk));
+    let psk = derive_effective_psk(LOGIN_LINK_SECRET, &stretch(password, salt));
+    if let Ok(mut cache) = CACHE.lock() {
+        if cache.len() >= 2 {
+            cache.remove(0);
+        }
+        cache.push((password.to_string(), salt.to_vec(), psk));
     }
     psk
 }
 
-/// The login PSK for `password`, uncached. Slow: run it off the async runtime.
-fn derive_login_psk(password: &str) -> [u8; 32] {
-    derive_effective_psk(LOGIN_LINK_SECRET, &stretch(password))
+/// This Host's login salt, made on first use (the first login offer after a
+/// master password is set, also on a Host that had one before this salt
+/// existed). `None` when the setting cannot be read or holds something that is
+/// not a salt: logins then use the legacy salt only, and the value is left as
+/// is for the owner to look at.
+pub async fn login_salt(db: &Db) -> Option<Vec<u8>> {
+    if let Some(hex) = crate::remote::get_setting(db, SALT_SETTING).await {
+        let salt = crate::remote::pairing_unhex(&hex).filter(|b| b.len() == SALT_BYTES);
+        if salt.is_none() {
+            tracing::warn!(event = "remote_login_salt_unreadable");
+        }
+        return salt;
+    }
+    let mut fresh = [0u8; SALT_BYTES];
+    rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut fresh);
+    // Two offers racing on a new Host keep the first salt written.
+    sqlx::query("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)")
+        .bind(SALT_SETTING)
+        .bind(crate::remote::pairing_hex(&fresh))
+        .execute(db)
+        .await
+        .map_err(|e| tracing::warn!(event = "remote_login_salt_not_saved", error = %e))
+        .ok()?;
+    let hex = crate::remote::get_setting(db, SALT_SETTING).await?;
+    crate::remote::pairing_unhex(&hex).filter(|b| b.len() == SALT_BYTES)
+}
+
+/// Try `open` with the login PSK of `password`: under this Host's salt first,
+/// then under the legacy shared salt for a controller page that predates
+/// per-Host salts. The legacy PSK is only derived when the first one fails.
+/// `None` when neither opens: one wrong password, for the caller to count once.
+pub async fn open_login<T>(
+    password: String,
+    host_salt: Option<Vec<u8>>,
+    mut open: impl FnMut(&[u8; 32]) -> Option<T>,
+) -> Option<T> {
+    for salt in [host_salt, Some(LEGACY_SALT.to_vec())].into_iter().flatten() {
+        let password = password.clone();
+        let psk = tokio::task::spawn_blocking(move || login_psk(&password, &salt)).await.ok()?;
+        if let Some(opened) = open(&psk) {
+            return Some(opened);
+        }
+    }
+    None
 }
 
 /// Failed login attempts (process-wide, so re-dialing the relay does not
@@ -171,21 +230,135 @@ mod tests {
 
     #[test]
     fn psk_is_deterministic_and_password_bound() {
-        let a = login_psk("correct horse");
-        assert_eq!(a, login_psk("correct horse"));
-        assert_ne!(a, login_psk("correct horsf"));
+        let a = login_psk("correct horse", LEGACY_SALT);
+        assert_eq!(a, login_psk("correct horse", LEGACY_SALT));
+        assert_ne!(a, login_psk("correct horsf", LEGACY_SALT));
     }
 
-    /// Cross-language vector: `src/controller/__tests__/login.test.mjs` asserts
-    /// the controller derives the same bytes.
+    /// Cross-language vector: `src/lib/__tests__/remoteLogin.test.mjs` asserts
+    /// the controller derives the same bytes. The legacy salt's vector is what
+    /// every controller computed before per-Host salts, so it must never change.
     #[test]
     fn psk_matches_the_controller_vector() {
         assert_eq!(
-            crate::remote::pairing_hex(&login_psk("puppeteer-test-password")),
+            crate::remote::pairing_hex(&login_psk("puppeteer-test-password", LEGACY_SALT)),
             LOGIN_PSK_VECTOR
         );
     }
     const LOGIN_PSK_VECTOR: &str = "95db3565ad5fad0b134b257f669773234d2750ebe9ed3350bc4c5f5715f2286b";
+
+    /// Same vector with a Host salt of bytes `00..0f`.
+    #[test]
+    fn salted_psk_matches_the_controller_vector() {
+        let salt: Vec<u8> = (0..16).collect();
+        assert_eq!(
+            crate::remote::pairing_hex(&login_psk("puppeteer-test-password", &salt)),
+            SALTED_PSK_VECTOR
+        );
+    }
+    const SALTED_PSK_VECTOR: &str = "6b04d027b5077a399a663c8ef5fe8d0dc1ee221fbc94f3feb179ca900a313a09";
+
+    async fn test_db() -> crate::db::Db {
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        db
+    }
+
+    /// The upgrade path: a Host that now has its own salt still lets in a
+    /// controller page that only knows the old shared salt (the relay serves
+    /// the page, so page and Host can be on different versions).
+    #[tokio::test]
+    async fn a_controller_without_the_salt_still_logs_in() {
+        let db = test_db().await;
+        let salt = login_salt(&db).await.expect("a salt");
+        let legacy = crate::remote::pairing_unhex(LOGIN_PSK_VECTOR).unwrap();
+        let opened = open_login("puppeteer-test-password".into(), Some(salt), |psk| (psk[..] == legacy[..]).then_some(())).await;
+        assert_eq!(opened, Some(()));
+    }
+
+    #[tokio::test]
+    async fn the_host_salt_is_tried_first_and_the_legacy_one_only_on_failure() {
+        let salt: Vec<u8> = (0..16).collect();
+        let salted = login_psk("pw", &salt);
+        let mut tried = Vec::new();
+        let opened = open_login("pw".into(), Some(salt.clone()), |psk| {
+            tried.push(*psk);
+            (*psk == salted).then_some(())
+        })
+        .await;
+        assert_eq!(opened, Some(()));
+        assert_eq!(tried, vec![salted], "the legacy PSK is not derived when the first one opens");
+
+        // A wrong password: both tried, nothing opens (the caller records one failure).
+        let mut tried = 0;
+        let opened = open_login("wrong".into(), Some(salt), |_| {
+            tried += 1;
+            None::<()>
+        })
+        .await;
+        assert_eq!((opened, tried), (None, 2));
+
+        // No Host salt (unreadable setting): only the legacy one.
+        let mut tried = Vec::new();
+        let _ = open_login("pw".into(), None, |psk| {
+            tried.push(*psk);
+            None::<()>
+        })
+        .await;
+        assert_eq!(tried, vec![login_psk("pw", LEGACY_SALT)]);
+    }
+
+    #[tokio::test]
+    async fn the_salt_is_made_once_per_host_and_kept() {
+        let (a, b) = (test_db().await, test_db().await);
+        let salt_a = login_salt(&a).await.unwrap();
+        assert_eq!(salt_a.len(), SALT_BYTES);
+        assert_eq!(login_salt(&a).await.unwrap(), salt_a, "kept across calls");
+        assert_eq!(
+            crate::remote::get_setting(&a, SALT_SETTING).await.as_deref(),
+            Some(crate::remote::pairing_hex(&salt_a).as_str())
+        );
+        // Two Hosts, one password: different PSKs, so one guess table no longer fits both.
+        let salt_b = login_salt(&b).await.unwrap();
+        assert_ne!(salt_a, salt_b);
+        assert_ne!(login_psk("same", &salt_a), login_psk("same", &salt_b));
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_salt_is_left_alone() {
+        let db = test_db().await;
+        crate::remote::set_setting(&db, SALT_SETTING, "not hex").await.unwrap();
+        assert_eq!(login_salt(&db).await, None);
+        assert_eq!(crate::remote::get_setting(&db, SALT_SETTING).await.as_deref(), Some("not hex"));
+    }
+
+    /// The salt rides only in login offers: a session offer stays byte-for-byte
+    /// what it was, and an offer without the field still parses.
+    #[test]
+    fn the_offer_carries_the_salt_only_when_set() {
+        use crate::remote::protocol::HandshakePayload;
+        let offer = |login_salt| HandshakePayload::HsOffer { host_pub: "a".into(), host_fingerprint: "b".into(), login_salt };
+        assert_eq!(
+            serde_json::to_string(&offer(None)).unwrap(),
+            r#"{"kind":"hs_offer","host_pub":"a","host_fingerprint":"b"}"#
+        );
+        let salted = serde_json::to_value(offer(Some("00".repeat(16)))).unwrap();
+        assert_eq!(salted["login_salt"], "00".repeat(16));
+        let old: HandshakePayload = serde_json::from_str(r#"{"kind":"hs_offer","host_pub":"a","host_fingerprint":"b"}"#).unwrap();
+        assert!(matches!(old, HandshakePayload::HsOffer { login_salt: None, .. }));
+    }
+
+    /// The salt is this machine's own: a remote desktop cannot set it and a
+    /// backup does not carry it to another machine.
+    #[test]
+    fn the_salt_setting_is_local_only() {
+        assert!(!crate::remote::guard::remote_may_set_setting(SALT_SETTING));
+        assert!(!crate::commands::settings::is_portable_setting(SALT_SETTING));
+    }
 
     #[test]
     fn login_code_appends_the_alias() {

@@ -501,6 +501,7 @@ async fn handle_login_frame(
             let offer = HandshakePayload::HsOffer {
                 host_pub: crate::remote::pairing_hex(&keypair.public),
                 host_fingerprint: fp,
+                login_salt: crate::remote::login::login_salt(&deps.db).await.map(|s| crate::remote::pairing_hex(&s)),
             };
             if let Ok(json) = serde_json::to_vec(&offer) {
                 let cipher = base64::engine::general_purpose::STANDARD.encode(json);
@@ -545,12 +546,11 @@ async fn handle_login_frame(
                 return;
             }
             let Some(password) = crate::secrets::get_remote_master_password() else { return };
-            let Ok(psk) = tokio::task::spawn_blocking(move || crate::remote::login::login_psk(&password)).await else {
-                return;
-            };
-            let opened = Session::new(&psk, &l.keypair, &controller_pub)
-                .ok()
-                .and_then(|s| s.open(&cipher).ok().map(|pt| (s, pt)));
+            let salt = crate::remote::login::login_salt(&deps.db).await;
+            let opened = crate::remote::login::open_login(password, salt, |psk| {
+                Session::new(psk, &l.keypair, &controller_pub).ok().and_then(|s| s.open(&cipher).ok().map(|pt| (s, pt)))
+            })
+            .await;
             let Some((session, _)) = opened else {
                 if let Ok(mut f) = crate::remote::login::FAILURES.lock() {
                     f.record_failure(&controller_pub, Instant::now());
@@ -790,6 +790,7 @@ async fn dispatch_inbound(
             let offer = HandshakePayload::HsOffer {
                 host_pub,
                 host_fingerprint: fp,
+                login_salt: None,
             };
             if let Ok(json) = serde_json::to_vec(&offer) {
                 use base64::Engine as _;
