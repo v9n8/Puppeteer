@@ -29,6 +29,13 @@
     "next": "Ảnh sau (→)",
     "count": "{index}/{total}"
   },
+  "resultImages": {
+    "alt": "Ảnh trong kết quả tool",
+    "enlarge": "Xem hết chiều rộng",
+    "shrink": "Thu nhỏ",
+    "onComputer": "Ảnh lưu trên máy tính",
+    "notFound": "Không tìm thấy ảnh"
+  },
   "running": "đang chạy…",
   "error": "lỗi",
   "command": "lệnh",

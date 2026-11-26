@@ -2,6 +2,7 @@ import { STEP_MARK_TYPE, applyStepMark } from './stepMarks'
 import { TURN_CUT_TYPE, parseTurnCut, type TurnCut } from './turnCut'
 import { WORKER_RESULTS_TYPE, parseWorkerResults, attachCards, type WorkerResult } from './workerResults'
 import type { ModelUsageMap } from './modelUsage'
+import type { ToolResultImage } from './toolResultImages'
 import { applyPartialEvent, countMainTextBlocks, partialSlot, priorTextBlocks } from './streamPartials'
 import { applyUserEvent, type IdeContextItem, type ImageAttachment } from './streamUserMessage'
 import { applyResultEvent } from './streamResult'
@@ -81,7 +82,8 @@ export type StreamEntry =
       serverDisplayName?: string
       sub?: boolean
       parent?: string
-      result?: { content: string; is_error: boolean }
+      /** `images`: the result's pictures, taken out of `content` (CA-24). */
+      result?: { content: string; is_error: boolean; images?: ToolResultImage[] }
       /** How long the call has run, from the engine's `tool_progress` (Claude). */
       elapsedSecs?: number
       /** Epoch ms the call started / its result came back, from `_puppeteer_step_at` log records. */

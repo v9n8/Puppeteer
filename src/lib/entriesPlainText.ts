@@ -47,9 +47,10 @@ export function entriesToPlainText(entries: StreamEntry[]): string {
         parts.push(`◆ ${e.serverDisplayName ? `${e.serverDisplayName} · ` : ''}${label}(${inputStr.length > 200 ? inputStr.slice(0, 200) + '…' : inputStr})`)
         if (e.result) {
           const head = e.result.content.split('\n').slice(0, 6).join('\n')
-          parts.push(`  ${e.result.is_error ? '✗' : '→'} ${head}${
-            e.result.content.split('\n').length > 6 ? '\n  …' : ''
-          }`)
+          const more = e.result.content.split('\n').length > 6 ? '\n  …' : ''
+          // A picture has no text to copy: one marker per image, never its base64.
+          const lines = [...(e.result.content ? [head + more] : []), ...(e.result.images ?? []).map(() => '[image]')]
+          parts.push(`  ${e.result.is_error ? '✗' : '→'} ${lines.join('\n  ')}`)
         }
         break
       }

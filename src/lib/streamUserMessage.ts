@@ -4,6 +4,7 @@
 // unit-tested with `node --test`.
 import { attachNudge } from './workerResults'
 import { subagentFlags } from './subagentGroups'
+import { splitToolResult } from './toolResultImages'
 import type { StreamEntry, StreamState } from './streamEvents'
 
 /** A pasted/attached image carried on a user message. `data` is raw base64. */
@@ -315,13 +316,13 @@ export function applyUserEvent(state: Pick<StreamState, 'entries' | 'toolIndex'>
     const b = block as Record<string, unknown>
     if (b.type === 'tool_result') {
       const useId = String(b.tool_use_id ?? '')
-      const text = blockText(b.content)
+      const { text, images } = splitToolResult(b.content)
       const isError = !!b.is_error
       const idx = state.toolIndex.get(useId)
       if (idx !== undefined) {
         const entry = state.entries[idx]
         if (entry && entry.kind === 'tool') {
-          entry.result = { content: text, is_error: isError }
+          entry.result = images.length ? { content: text, is_error: isError, images } : { content: text, is_error: isError }
         }
       }
     } else if (b.type === 'text') {

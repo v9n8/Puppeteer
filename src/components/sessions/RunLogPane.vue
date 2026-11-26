@@ -256,6 +256,7 @@ function onOpenUrl(url: string) {
           </div>
           <StreamLog
             :entries="historyEntries"
+            :run-id="currentRunId"
             :running="false"
             :render-text="renderText"
             :file-matcher="fileMatcher"
@@ -321,6 +322,7 @@ function onOpenUrl(url: string) {
         <StreamLog
           v-if="liveHasStream"
           :entries="liveEntries"
+          :run-id="currentRunId"
           :running="currentStatus === 'running'"
           :live-status="session?.liveStatus ?? null"
           :render-text="renderText"

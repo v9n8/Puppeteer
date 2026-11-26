@@ -25,6 +25,7 @@ import TurnCutMark from './sessions/TurnCutMark.vue'
 import ThinkingBlock from './sessions/ThinkingBlock.vue'
 import LocalCommandMark from './sessions/LocalCommandMark.vue'
 import PromptImages from './sessions/PromptImages.vue'
+import ToolResultImages from './sessions/ToolResultImages.vue'
 import { CollapsibleMessage } from '@/components/ui'
 import { pickSurface } from '@/lib/selectionSurface'
 import { selectionHost, selectionQuoteNote, selectionSurfaces, surfaceEls } from '@/composables/useSelectionSurface'
@@ -59,6 +60,8 @@ const props = defineProps<{
   pathChecker?: PathChecker
   /** The project folder: the right-click menu on a file link acts on files in it. */
   projectPath?: string | null
+  /** The run whose log this is: tool-result images saved in its folder resolve against it. */
+  runId?: string | null
   /** No row of buttons under each turn (the whole-turn fullscreen nests a log). */
   noTurnActions?: boolean
   /** Fold each turn's tool calls, thinking and commentary under one header. */
@@ -1565,7 +1568,9 @@ function toolResult(e: StreamEntry): unknown {
           </div>
           <div v-if="entry.result" class="px-3 py-2 border-t border-border">
             <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">{{ entry.result.is_error ? t('streamLog.status') : t('streamLog.output') }}</div>
+            <ToolResultImages v-if="entry.result.images" class="mb-1" :images="entry.result.images" :run-id="runId" />
             <pre
+              v-if="entry.result.content || !entry.result.images"
               class="text-2xs font-mono whitespace-pre-wrap break-words max-h-96 overflow-auto"
               :class="entry.result.is_error ? 'text-destructive' : 'text-foreground/70'"
             >{{ entry.result.content }}</pre>
@@ -1621,7 +1626,9 @@ function toolResult(e: StreamEntry): unknown {
             <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">
               {{ entry.result.is_error ? t('streamLog.error') : t('streamLog.output') }}
             </div>
+            <ToolResultImages v-if="entry.result.images" class="mb-1" :images="entry.result.images" :run-id="runId" />
             <pre
+              v-if="entry.result.content || !entry.result.images"
               class="text-2xs font-mono whitespace-pre-wrap break-words max-h-96 overflow-auto"
               :class="entry.result.is_error ? 'text-destructive' : 'text-foreground/70'"
             >{{ entry.result.content }}</pre>
@@ -1760,6 +1767,7 @@ function toolResult(e: StreamEntry): unknown {
           :file-list-version="fileListVersion"
           :path-checker="pathChecker"
           :project-path="projectPath"
+          :run-id="runId"
           @open-file="(path, line) => emit('open-file', path, line)"
           @open-url="(url) => emit('open-url', url)"
         />

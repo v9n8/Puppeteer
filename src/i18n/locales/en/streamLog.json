@@ -29,6 +29,13 @@
     "next": "Next image (→)",
     "count": "{index}/{total}"
   },
+  "resultImages": {
+    "alt": "Image from the tool result",
+    "enlarge": "Show at full width",
+    "shrink": "Show smaller",
+    "onComputer": "Image saved on the computer",
+    "notFound": "Image not found"
+  },
   "running": "running…",
   "error": "error",
   "command": "command",
