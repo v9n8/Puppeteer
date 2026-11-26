@@ -46,6 +46,8 @@ export function applyPromptEcho(state: Pick<StreamState, 'entries' | 'toolIndex'
     const mine = state.entries[at] as UserEntry
     delete mine.echoPending
     if (mine.turn === undefined && echo.turn !== undefined) mine.turn = echo.turn
+    // The steer flag places it once the engine took it (lib/streamSteer).
+    if (echo.steer) mine.steer = true
     return
   }
   applyStreamEvent(state, evt)

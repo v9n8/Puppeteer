@@ -39,6 +39,7 @@ export type StreamEntry =
   /**
    * `turn`: the Rewind snapshot taken before this prompt (Puppeteer's log only).
    * `quoteSet`: names the structured quotes the prompt carried (`runs::quotes`).
+   * `steer`: sent while the agent ran (`runs::steer_run`); no turn of its own (lib/streamSteer).
    */
   | {
       kind: 'user'
@@ -47,6 +48,7 @@ export type StreamEntry =
       ideContext?: IdeContextItem[]
       turn?: number
       quoteSet?: string
+      steer?: boolean
       /** Pushed by this window when it sent the prompt; its echo (`lib/promptEcho`) is still due. */
       echoPending?: boolean
     }

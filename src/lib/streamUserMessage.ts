@@ -72,6 +72,7 @@ function finalizeUserEntry(
   images?: ImageAttachment[],
   turn?: number,
   quoteSet?: string,
+  steer?: boolean,
 ): void {
   const { items, rest } = parseIdeContext(text)
   const merged = [...items]
@@ -91,6 +92,7 @@ function finalizeUserEntry(
       ...(merged.length ? { ideContext: merged } : {}),
       ...(turn !== undefined ? { turn } : {}),
       ...(quoteSet ? { quoteSet } : {}),
+      ...(steer ? { steer } : {}),
     })
   } else if (merged.length) {
     state.entries.push({ kind: 'ide-context', items: merged })
@@ -219,6 +221,7 @@ export function applyUserEvent(state: Pick<StreamState, 'entries' | 'toolIndex'>
   const rawContent = message?.content
   const turn = typeof e.turn === 'number' ? e.turn : undefined
   const quoteSet = typeof e.quote_set === 'string' && e.quote_set ? e.quote_set : undefined
+  const steer = e.steer === true
   // A message to a subagent: its prompt is the Agent tool's input, not a turn
   // the user typed, so only its tool results and injections are kept.
   const subUser = e.parent_tool_use_id != null
@@ -248,10 +251,10 @@ export function applyUserEvent(state: Pick<StreamState, 'entries' | 'toolIndex'>
     if (subUser) return
     const rest = handleCommandMessage(state, text)
     if (rest !== null) {
-      if (rest) finalizeUserEntry(state, rest, undefined, turn, quoteSet)
+      if (rest) finalizeUserEntry(state, rest, undefined, turn, quoteSet, steer)
       return
     }
-    finalizeUserEntry(state, text, undefined, turn, quoteSet)
+    finalizeUserEntry(state, text, undefined, turn, quoteSet, steer)
     return
   }
   const content = (rawContent ?? []) as unknown[]
@@ -296,6 +299,6 @@ export function applyUserEvent(state: Pick<StreamState, 'entries' | 'toolIndex'>
     if (rest !== null) userText = rest
   }
   if (userText || userImages.length) {
-    finalizeUserEntry(state, userText, userImages, turn, quoteSet)
+    finalizeUserEntry(state, userText, userImages, turn, quoteSet, steer)
   }
 }

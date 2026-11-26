@@ -4,10 +4,11 @@
 import { estimateCost } from './pricing'
 import { carriesOver, parseModelUsage, turnTotals } from './modelUsage'
 import { settlePartials } from './streamPartials'
+import { moveLateSteers } from './streamSteer'
 import type { StreamEntry, StreamState } from './streamEvents'
 
 /** Fold one `type: 'result'` event into the entries (the `result` branch of `applyStreamEvent`). */
-export function applyResultEvent(state: Pick<StreamState, 'entries'>, e: Record<string, unknown>): void {
+export function applyResultEvent(state: Pick<StreamState, 'entries' | 'toolIndex'>, e: Record<string, unknown>): void {
   // A turn cut short (interrupt, error) never sends the complete block: keep
   // what was streamed, but as a settled entry.
   settlePartials(state.entries)
@@ -73,6 +74,7 @@ export function applyResultEvent(state: Pick<StreamState, 'entries'>, e: Record<
     num_turns: typeof e.num_turns === 'number' ? e.num_turns : undefined,
     is_error: !!e.is_error,
   })
+  moveLateSteers(state)
 }
 
 /**
