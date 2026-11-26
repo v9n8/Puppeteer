@@ -4,7 +4,7 @@
 // while the prompt and the final answer stay in view. Kept free of Vue / DOM /
 // `@/` imports so it can be unit-tested with `node --test`.
 import { toolFileTargets } from './toolFiles.ts'
-import { engineTurns, isMainStep } from './turnModel.ts'
+import { engineTurns, hasThinkingText, isMainStep } from './turnModel.ts'
 
 interface EntryLike {
   kind: string
@@ -114,6 +114,8 @@ export function turnActivity(entries: readonly EntryLike[], running: boolean): T
       if (e.kind === 'tool' && !e.result?.is_error && EDIT_TOOLS.has(lower(e.name))) {
         for (const f of toolFileTargets(e.input)) files.add(f)
       }
+      // A settled thinking block with no text shows nowhere: nothing to fold.
+      if (e.kind === 'thinking' && !hasThinkingText(e)) continue
       if (e.sub) {
         members.push(i)
         continue
@@ -124,7 +126,7 @@ export function turnActivity(entries: readonly EntryLike[], running: boolean): T
       steps++
       if (e.kind === 'tool' && e.result?.is_error) errors++
     }
-    if (!steps && !turn.hasSub) continue
+    if ((!steps && !turn.hasSub) || !members.length) continue
     let durationMs: number | null = null
     if (turn.resultAt !== null) {
       const d = entries[turn.resultAt].duration_ms

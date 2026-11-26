@@ -62,3 +62,20 @@ test('plain text leaves out empty thinking blocks and keeps the ones with text',
   const out = entriesToPlainText([user('q'), thinking(''), thinking('hm'), text('A')])
   assert.equal(out, '> q\n\n(thinking) hm\n\nA')
 })
+
+test('a block ending on an empty subagent thinking ends on its last shown entry', () => {
+  const entries = [user('q'), tool('Agent'), { ...tool('Read'), sub: true }, thinking('', { sub: true }), text('A'), result()]
+  const map = turnActivity(entries, false)
+  assert.deepEqual(map.blocks.map((b) => b.members), [[1, 2]])
+  assert.equal(map.memberOf.has(3), false, 'the hidden entry is in no block')
+})
+
+test('an engine turn whose only subagent entry is an empty thinking gets no block', () => {
+  const entries = [user('q'), text('A'), result(), thinking('', { sub: true }), result()]
+  assert.deepEqual(turnActivity(entries, false).blocks, [])
+})
+
+test('a subagent thinking still streaming stays in the block', () => {
+  const entries = [user('q'), tool('Agent'), thinking('', { sub: true, streaming: true })]
+  assert.deepEqual(turnActivity(entries, true).blocks.map((b) => b.members), [[1, 2]])
+})
