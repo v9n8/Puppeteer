@@ -107,7 +107,6 @@ use commands::settings::{get_settings, update_setting};
 use commands::settings_backup::{
     export_settings_backup, import_settings_backup, inspect_settings_backup,
 };
-use commands::skill_allocation::list_skill_allocation;
 use commands::stats::{
     backfill_usage, get_budget_status, get_claude_account_budget, get_codex_budget_status,
     get_plan_usage, get_plan_usage_codex, get_run_budget, get_usage_stats,
@@ -499,7 +498,6 @@ pub fn run() {
             export_settings_backup,
             inspect_settings_backup,
             import_settings_backup,
-            list_skill_allocation,
             get_applied_rules,
             apply_rule,
             remove_rule_from_project,

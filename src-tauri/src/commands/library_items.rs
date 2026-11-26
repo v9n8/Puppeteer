@@ -378,6 +378,23 @@ mod tests {
         }
     }
 
+    /// A backup file is untrusted: its name becomes a path under the library folder, so a name that
+    /// could leave the folder (or an item without a description) must be refused before any write.
+    #[tokio::test]
+    async fn a_backup_item_with_a_bad_name_or_no_description_writes_nothing() {
+        let f = Fixture::new("validate").await;
+        let tmp = f.lib.parent().unwrap().to_path_buf();
+        for kind in [Agent, Cmd] {
+            for (name, description) in [("../x", "d"), ("a/b", "d"), ("", "d"), ("ok", "")] {
+                let res = import_backup_item(&f.db, kind, &f.lib(kind), "", name, description, "body", false).await;
+                assert!(res.is_err(), "{kind:?} {name:?} {description:?} was accepted");
+            }
+            assert!(list_items(&f.db, kind).await.unwrap().is_empty(), "{kind:?}: a row was inserted");
+        }
+        assert!(!f.lib.exists(), "a file was written under the library folder");
+        assert!(!tmp.join("x.md").exists(), "a file was written next to the library folder");
+    }
+
     #[tokio::test]
     async fn apply_links_into_claude() {
         let f = Fixture::new("apply").await;

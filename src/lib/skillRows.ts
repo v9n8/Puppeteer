@@ -69,7 +69,7 @@ export function buildSkillGroups<S extends SkillLike>(
 // ── Allocation matrix ──────────────────────────────────────────────────────
 
 /**
- * What one engine chip of a skill × project cell shows (`list_skill_allocation`).
+ * What one engine chip of a skill × project cell shows.
  * `taken` is the Global column's only: the name is held in HOME by something
  * that isn't Puppeteer's.
  */

@@ -97,7 +97,6 @@ fn everything_else_is_available_over_ipc() {
         "update_setting",
         "set_project_builtin_mcp_enabled",
         "search_run_log",
-        "list_skill_allocation",
         "apply_skill",
         "library_scan",
         "library_read",
@@ -211,7 +210,6 @@ fn sensitive_commands_are_audited() {
     for name in [
         "list_runs",
         "save_pasted_text",
-        "list_skill_allocation",
         "list_github_accounts",
         "secret_vault_touch",
         "secret_vault_status",

@@ -68,15 +68,6 @@ impl SkillEngines {
         }
     }
 
-    /// Whether the engine with this `SKILL_ENGINES` id is switched on.
-    pub fn get(&self, engine: &str) -> bool {
-        match engine {
-            "claude" => self.claude,
-            "codex" => self.codex,
-            _ => false,
-        }
-    }
-
     /// Switch one engine on or off; an id this table has no column for is an error.
     pub fn set(&mut self, engine: &str, on: bool) -> Result<(), String> {
         match engine {
@@ -89,27 +80,18 @@ impl SkillEngines {
 }
 
 /// An engine skills can be switched on for, and where it reads them.
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy)]
 pub struct SkillEngineDecl {
     pub id: &'static str,
     /// Folder holding `<name>/` links, relative to the project root.
     pub project_dir: &'static str,
-    /// The engine's global (personal) folder, relative to HOME: the Allocation matrix's Global
-    /// column installs there. `None` while it is unverified.
-    pub home_dir: Option<&'static str>,
-    /// Whether a skill in `home_dir` wins over the project's own skill of that name.
-    #[serde(skip)]
-    pub home_wins: bool,
 }
 
-/// The engines, in chip order. The allocation matrix is built from this list, so another
-/// engine is one more entry here (plus its `project_skills` switch and `SkillEngines` field).
+/// The engines; another engine is one more entry here (plus its `project_skills` switch and
+/// `SkillEngines` field).
 pub const SKILL_ENGINES: &[SkillEngineDecl] = &[
-    // Personal skills beat project ones in Claude Code ("personal over project").
-    SkillEngineDecl { id: "claude", project_dir: ".claude/skills", home_dir: Some(".claude/skills"), home_wins: true },
-    // Codex's user scope is `$HOME/.agents/skills`; it doesn't merge same-named skills, both
-    // show up (developers.openai.com/codex/skills).
-    SkillEngineDecl { id: "codex", project_dir: ".agents/skills", home_dir: Some(".agents/skills"), home_wins: false },
+    SkillEngineDecl { id: "claude", project_dir: ".claude/skills" },
+    SkillEngineDecl { id: "codex", project_dir: ".agents/skills" },
 ];
 
 pub fn skill_engine(id: &str) -> Result<&'static SkillEngineDecl, String> {

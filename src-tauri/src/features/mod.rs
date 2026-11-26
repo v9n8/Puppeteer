@@ -713,7 +713,6 @@ mod tests {
             crate::commands::session_search::FEATURE,
             crate::commands::library_items::LibraryKind::Agent.feature(),
             crate::commands::library_items::LibraryKind::Command.feature(),
-            crate::commands::skill_allocation::GLOBAL_FEATURE,
             crate::conductor::worktree::FEATURE,
             crate::import::FEATURE,
             github::PR_INBOX_FEATURE,

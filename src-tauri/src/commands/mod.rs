@@ -53,7 +53,6 @@ pub mod sessions;
 pub(crate) mod transcript_copies;
 pub mod settings;
 pub mod settings_backup;
-pub mod skill_allocation;
 pub mod skills;
 pub mod slack_threads;
 pub mod stats;
