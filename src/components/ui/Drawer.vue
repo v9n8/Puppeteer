@@ -5,6 +5,7 @@
 import { computed, watch, onBeforeUnmount, useSlots } from 'vue'
 import { X } from 'lucide-vue-next'
 import { cn } from '@/lib/utils'
+import { hasOpenModal } from '@/lib/modalStack'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -46,7 +47,8 @@ function onOverlayClick() {
 }
 
 function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') close()
+  // A Modal on top (a confirm opened from the drawer) takes this Escape.
+  if (e.key === 'Escape' && !hasOpenModal()) close()
 }
 
 watch(
