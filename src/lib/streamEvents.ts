@@ -399,14 +399,22 @@ export function parseStreamLog(raw: string): StreamState | null {
 // (`--- resumed session … ---`, `--- forked session … ---`, `--- session
 // stopped … ---`): they mark a boundary, they are not failures.
 const SESSION_MARK_RE = /^--- .+ ---$/
+// Marks the user must not miss: the agent lost its earlier context (a gone
+// transcript, a fork that cannot continue) or the run was stopped (account
+// switch). Substrings of the texts in src-tauri commands/runs.rs and
+// runs/account_switch.rs.
+const WARN_MARK_RE = /earlier context is not available|--- session stopped /
 
 /**
  * The entry for one stderr line (without its `[stderr]` prefix), for the log
- * parser and the live stores alike: a session mark is a muted `info` log,
- * anything else an error.
+ * parser and the live stores alike: a session mark is a `log` (`warn` when
+ * context was lost or the run stopped, else a muted `info`), anything else an
+ * error.
  */
 export function stderrEntry(text: string): StreamEntry {
-  return SESSION_MARK_RE.test(text.trim()) ? { kind: 'log', level: 'info', text, mark: true } : { kind: 'error', text }
+  const line = text.trim()
+  if (!SESSION_MARK_RE.test(line)) return { kind: 'error', text }
+  return { kind: 'log', level: WARN_MARK_RE.test(line) ? 'warn' : 'info', text, mark: true }
 }
 
 /**

@@ -35,15 +35,31 @@ test('a resume mark in a log is a muted info log, not an error', () => {
   assert.deepEqual(entries, [{ kind: 'log', level: 'info', text: RESUMED, mark: true }])
 })
 
-test('fork and stop marks are marks too', () => {
+test('fork and rewind marks are muted info marks too', () => {
   for (const text of [
     '--- forked session s1 into a new session at t ---',
-    '--- session stopped to switch the Claude account (background tasks included); the next message resumes on it ---',
+    "--- rewound to before the session's first turn; started a new session at t ---",
   ]) {
-    const [e] = parseStreamLogWindow([`[stderr] ${text}`]).entries
-    assert.equal(e.kind, 'log')
-    assert.equal(e.mark, true)
+    assert.deepEqual(parseStreamLogWindow([`[stderr] ${text}`]).entries, [{ kind: 'log', level: 'info', text, mark: true }])
   }
+})
+
+test('marks saying context was lost or the run stopped stay at warning level', () => {
+  for (const text of [
+    '--- session stopped to switch the Claude account (background tasks included); the next message resumes on it ---',
+    '--- the forked conversation cannot be continued; started a new session at t (earlier context is not available to the agent) ---',
+    '--- transcript for session s1 no longer exists; started a new session at t (earlier context is not available to the agent) ---',
+  ]) {
+    assert.deepEqual(parseStreamLogWindow([`[stderr] ${text}`]).entries, [{ kind: 'log', level: 'warn', text, mark: true }])
+    assert.deepEqual(stderrEntry(text), { kind: 'log', level: 'warn', text, mark: true })
+  }
+})
+
+test('a warning mark after a turn without a result does not make the turn an error', () => {
+  const stop = '--- session stopped to switch the Claude account (background tasks included); the next message resumes on it ---'
+  const { entries } = parseStreamLogWindow([userLine('one'), textLine('Answer one.'), `[stderr] ${stop}`])
+  assert.equal(turnStatus({ entries, running: false }).kind, 'done')
+  assert.equal(turnFooters(entries, false).get(1)?.side, 'answer')
 })
 
 test('any other stderr line stays an error', () => {
