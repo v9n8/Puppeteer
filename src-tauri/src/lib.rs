@@ -252,6 +252,7 @@ pub fn run() {
             let db = tauri::async_runtime::block_on(db::init_db(&db_path))
                 .expect("Failed to initialize database");
             tauri::async_runtime::block_on(asset_scope::refresh(app.handle(), &db));
+            runs::image_assets::serve_new_folders(app.handle());
             // Conductor workers' worktrees: drop those of cancelled or deleted
             // workers, but keep those init_db has just marked interrupted
             // (cancelled + interrupted_pending) for the user to resume.

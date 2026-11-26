@@ -56,7 +56,7 @@ fn is_run_id(name: &str) -> bool {
 /// `dir`, canonical, when it is an existing `<root>/.puppeteer/runs/<run
 /// id>/images` folder whose last four components are real folders, not
 /// symlinks: a link there could point the allowed folder anywhere on disk.
-fn run_images_dir(dir: &Path) -> Option<PathBuf> {
+pub(crate) fn run_images_dir(dir: &Path) -> Option<PathBuf> {
     let run = dir.parent()?;
     let runs = run.parent()?;
     let dot = runs.parent()?;

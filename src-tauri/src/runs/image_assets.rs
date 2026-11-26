@@ -24,6 +24,8 @@ use base64::Engine as _;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use tauri::{AppHandle, Runtime};
 
 /// `source.type` of an image whose bytes sit in the run folder.
 pub const FILE_SOURCE: &str = "_puppeteer_file";
@@ -81,14 +83,37 @@ fn store(dir: &Path, data: &str, media_type: &str) -> Option<String> {
     Some(format!("images/{name}"))
 }
 
-/// Create a run's images folder. The ONE place such a folder comes into being
-/// (live stream, rebuilt log, fork). The app's asset scope serves only existing
-/// `<runs>/<id>/images` folders, so a folder created at run time must also be
-/// made servable here, once the scope helper exists on this branch
-/// (`asset_scope::allow_run_images`, CA-R18). Until then a new run's pictures
-/// may fail to load and the card shows its "not found" tile.
+/// Makes an images folder servable by the webview, see [`serve_new_folders`].
+type ServeFolder = Box<dyn Fn(&Path) + Send + Sync>;
+
+static SERVE_FOLDER: OnceLock<ServeFolder> = OnceLock::new();
+
+/// At startup: hand every images folder a writer creates to the app's asset
+/// scope, which only serves `<runs>/<id>/images` folders that existed at its
+/// last refresh. A hook rather than an AppHandle parameter because the
+/// rebuilt-log writer sits under the shared mirror core, which the watcher,
+/// reconcile, `get_run_log` and Re-sync call without one.
+pub fn serve_new_folders<R: Runtime>(app: &AppHandle<R>) {
+    let app = app.clone();
+    set_serve_folder(Box::new(move |dir| crate::asset_scope::allow_run_images(&app, dir)));
+}
+
+fn set_serve_folder(serve: ServeFolder) {
+    if SERVE_FOLDER.set(serve).is_err() {
+        tracing::warn!(event = "image_asset_serve_hook_set_twice");
+    }
+}
+
+/// Create a run's images folder and make it servable. The ONE place such a
+/// folder comes into being (live stream, rebuilt log, fork); it runs before the
+/// line naming an image in it is logged or emitted, so the card can load it.
+/// Serving again a folder already served is a no-op in the scope.
 fn ensure_images_dir(dir: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(dir)
+    std::fs::create_dir_all(dir)?;
+    if let Some(serve) = SERVE_FOLDER.get() {
+        serve(dir);
+    }
+    Ok(())
 }
 
 /// Temp file + rename: the final name never holds a torn file.

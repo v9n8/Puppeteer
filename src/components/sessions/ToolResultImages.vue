@@ -102,8 +102,8 @@ function onError(i: number) {
         role="img"
         :aria-label="t('streamLog.resultImages.alt')"
       >
-        <Monitor v-if="tl.kind === 'computer'" class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
-        <ImageOff v-else class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+        <Monitor v-if="tl.kind === 'computer'" class="h-3.5 w-3.5 shrink-0" />
+        <ImageOff v-else class="h-3.5 w-3.5 shrink-0" />
         <span>{{ tl.kind === 'computer' ? t('streamLog.resultImages.onComputer') : t('streamLog.resultImages.notFound') }}</span>
       </div>
     </template>

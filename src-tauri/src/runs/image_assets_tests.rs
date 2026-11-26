@@ -313,8 +313,8 @@ fn run_images_are_recognized_by_name_and_folder() {
     }
 }
 
-/// The drain, the mirror writer and the fork need an AppHandle or a DB, so their
-/// wiring is checked in the source.
+/// The drain needs an AppHandle and a sidecar, so its wiring is checked in the
+/// source; the mirror writer and the fork are run below.
 #[test]
 fn the_writers_call_the_helpers() {
     let sidecar = include_str!("sidecar.rs").replace("\r\n", "\n");
@@ -324,10 +324,122 @@ fn the_writers_call_the_helpers() {
     assert!(parse < rewrite && rewrite < append, "rewritten after the parse, before it is logged");
     assert!(sidecar.contains("image_assets::images_dir(&log_path, &run_id)"));
 
-    let sessions = include_str!("../commands/sessions.rs");
-    assert!(sessions.contains("image_assets::split_rebuilt_log(engine, log_path, log)"));
-    assert_eq!(sessions.matches("&parsed.log, engine).await?;").count(), 2, "import and refresh");
-
     let fork = include_str!("fork.rs");
     assert!(fork.contains("image_assets::share_with_fork(&log_path(&src.project_path, run_id), &new_log)"));
+
+    let lib = include_str!("../lib.rs");
+    assert!(lib.contains("runs::image_assets::serve_new_folders(app.handle());"), "the hook is set at startup");
+}
+
+/// Folders handed to the serve hook in this test process, by any test.
+static SERVED: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// Record what the writers would serve (the app sets `allow_run_images` here).
+fn record_served() {
+    SERVE_FOLDER.get_or_init(|| Box::new(|dir| SERVED.lock().unwrap().push(dir.to_path_buf())));
+}
+
+/// The folders served under `root`, each once, as the asset scope would take them.
+fn served_under(root: &Path) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = SERVED.lock().unwrap().iter().filter(|d| d.starts_with(root)).cloned().collect();
+    dirs.sort();
+    dirs.dedup();
+    for dir in &dirs {
+        assert_eq!(crate::asset_scope::run_images_dir(dir).as_ref(), Some(dir), "the scope accepts {}", dir.display());
+    }
+    dirs
+}
+
+/// `<tmp>/proj` (canonical, as the scope matches) with an empty runs folder.
+fn project() -> (Dir, PathBuf) {
+    let t = temp();
+    let root = t.0.join("proj");
+    std::fs::create_dir_all(root.join(".puppeteer/runs")).unwrap();
+    let root = root.canonicalize().unwrap();
+    (t, root)
+}
+
+const RUN_A: &str = "0b7c1d2e-3f40-4a5b-8c6d-7e8f90a1b2c3";
+const RUN_B: &str = "1b7c1d2e-3f40-4a5b-8c6d-7e8f90a1b2c3";
+const RUN_C: &str = "2b7c1d2e-3f40-4a5b-8c6d-7e8f90a1b2c3";
+
+#[tokio::test]
+async fn each_writer_makes_the_folder_it_creates_servable() {
+    record_served();
+    let (_t, root) = project();
+    let runs = root.join(".puppeteer/runs");
+    let log = |id: &str| runs.join(format!("{id}.log"));
+    let dir = |id: &str| runs.join(id).join("images");
+
+    // Live stream.
+    let line = live_line(&b64(PNG));
+    rewrite_line("claude", line.to_string(), Some(line), &images_dir(&log(RUN_A), RUN_A));
+    // Rebuilt log.
+    let rebuilt = format!("{}\n", tool_result(json!([image(&b64(PNG), "image/png")])));
+    assert!(split_rebuilt_log("claude", &log(RUN_B), &rebuilt).await.is_some());
+    // Fork of the live run.
+    share_with_fork(&log(RUN_A), &log(RUN_C));
+
+    assert_eq!(served_under(&root), [dir(RUN_A), dir(RUN_B), dir(RUN_C)]);
+    // Nothing written, nothing served.
+    share_with_fork(&log("9b7c1d2e-0000-4000-8000-000000000000"), &log("9c7c1d2e-0000-4000-8000-000000000000"));
+    assert_eq!(served_under(&root).len(), 3);
+}
+
+/// A Claude transcript turn with a tool-result picture, as `~/.claude` stores it.
+fn transcript_image_turn(cwd: &str, bytes: &[u8], n: u32) -> String {
+    let use_line = json!({ "type": "assistant", "cwd": cwd, "message": { "role": "assistant", "content": [
+        { "type": "tool_use", "id": format!("toolu_{n}"), "name": "Read", "input": { "file_path": "shot.png" } }
+    ] } });
+    let mut result = tool_result(json!([image(&b64(bytes), "image/png")]));
+    result["cwd"] = json!(cwd);
+    result["toolUseResult"] = json!({ "type": "image", "file": { "base64": b64(bytes), "type": "image/png" } });
+    let reply = json!({ "type": "assistant", "cwd": cwd, "message": { "role": "assistant", "content": [
+        { "type": "text", "text": format!("seen {n}") }
+    ] } });
+    format!("{use_line}\n{result}\n{reply}\n")
+}
+
+#[tokio::test]
+async fn an_imported_or_refreshed_session_log_keeps_refs_not_base64() {
+    use crate::commands::sessions::{parse_transcript, upsert_session_run_core, SyncOutcome};
+    record_served();
+    let (t, root) = project();
+    let cwd = root.to_string_lossy().into_owned();
+    let file = t.0.join("s1.jsonl");
+    let prompt = json!({ "type": "user", "cwd": cwd, "message": { "role": "user", "content": "look at it" } });
+    std::fs::write(&file, format!("{prompt}\n{}", transcript_image_turn(&cwd, PNG, 1))).unwrap();
+    let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+    sqlx::migrate!("./migrations").run(&db).await.unwrap();
+    sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'p', ?, 'c')")
+        .bind(&cwd)
+        .execute(&db)
+        .await
+        .unwrap();
+    let sync = || upsert_session_run_core(&db, "p1", "p", &cwd, "s1", "claude", &file, parse_transcript, false, false);
+    let check = |id: &str, pictures: &[&[u8]]| {
+        let log = std::fs::read_to_string(root.join(format!(".puppeteer/runs/{id}.log"))).unwrap();
+        assert!(!log.contains("base64"), "{log}");
+        let images = root.join(".puppeteer/runs").join(id).join("images");
+        for bytes in pictures {
+            let name = hash_name(bytes, "png");
+            assert!(log.contains(&format!("\"path\":\"images/{name}\"")), "{log}");
+            assert_eq!(std::fs::read(images.join(&name)).unwrap(), *bytes);
+        }
+        assert_eq!(log.matches(FILE_SOURCE).count(), pictures.len());
+        assert_eq!(served_under(&root), [images]);
+    };
+
+    // Import: a new run.
+    let SyncOutcome::Imported(id) = sync().await.unwrap() else { panic!("imported") };
+    check(&id, &[PNG]);
+
+    // The session goes on outside the app: the log is rebuilt.
+    let second = [PNG, &b"x"[..]].concat();
+    let mut f = std::fs::OpenOptions::new().append(true).open(&file).unwrap();
+    std::io::Write::write_all(&mut f, transcript_image_turn(&cwd, &second, 2).as_bytes()).unwrap();
+    drop(f);
+    let SyncOutcome::Updated(same) = sync().await.unwrap() else { panic!("updated") };
+    assert_eq!(same, id);
+    check(&id, &[PNG, second.as_slice()]);
 }
