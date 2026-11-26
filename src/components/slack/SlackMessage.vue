@@ -178,7 +178,7 @@ function onBodyClick(e: MouseEvent) {
       class="pointer-events-none absolute -top-3 right-4 flex items-center gap-0.5 rounded-md border border-border/60 bg-popover p-0.5 opacity-0 shadow-sm transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
     >
       <Button v-if="hasTranslation" variant="ghost" size="xs" @click="emit('toggleOriginal')">
-        <Languages class="h-3 w-3" :stroke-width="1.75" />
+        <Languages class="h-3 w-3" />
         {{ showOriginal ? t('slackThread.message.showTranslation') : t('slackThread.message.showOriginal') }}
       </Button>
       <Button
@@ -188,7 +188,7 @@ function onBodyClick(e: MouseEvent) {
         :aria-label="t('slackThread.message.copy')"
         @click="copy"
       >
-        <component :is="copied ? Check : Copy" class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <component :is="copied ? Check : Copy" class="h-3.5 w-3.5" />
       </Button>
     </div>
   </div>

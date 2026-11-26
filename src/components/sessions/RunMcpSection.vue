@@ -87,7 +87,7 @@ watch(() => props.runId, load)
 <template>
   <div class="space-y-1.5">
     <div class="flex items-center gap-1.5 text-2xs font-medium uppercase text-muted-foreground">
-      <Server class="h-3 w-3 shrink-0" :stroke-width="1.5" />
+      <Server class="h-3 w-3 shrink-0" />
       <span>{{ t('run.mcpSetting') }}</span>
       <InfoTip :text="running ? t('run.mcpAppliesAfterRun') : t('run.mcpAppliesNextMessage')" />
       <button
@@ -98,7 +98,7 @@ watch(() => props.runId, load)
         :title="t('run.mcpResetTitle')"
         @click="resetToProject"
       >
-        <RotateCcw class="h-3 w-3" :stroke-width="1.75" />
+        <RotateCcw class="h-3 w-3" />
         {{ t('run.mcpReset') }}
       </button>
     </div>

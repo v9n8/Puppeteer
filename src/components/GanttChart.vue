@@ -301,7 +301,7 @@ function fmt(iso: string | null): string {
           :aria-label="t('gantt.chart.zoomOut')"
           @click="zoom(-6)"
         >
-          <ZoomOut class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <ZoomOut class="h-3.5 w-3.5" />
         </Button>
         <Button
           variant="outline"
@@ -310,7 +310,7 @@ function fmt(iso: string | null): string {
           :aria-label="t('gantt.chart.zoomIn')"
           @click="zoom(6)"
         >
-          <ZoomIn class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <ZoomIn class="h-3.5 w-3.5" />
         </Button>
       </div>
     </div>
@@ -467,11 +467,11 @@ function fmt(iso: string | null): string {
       @close="rowMenu = null"
     >
       <DropdownItem @click="addTodo">
-        <ListPlus class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <ListPlus class="h-3.5 w-3.5" />
         {{ t('focus.addTodoHint') }}
       </DropdownItem>
       <DropdownItem @click="openFromMenu">
-        <ExternalLink class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <ExternalLink class="h-3.5 w-3.5" />
         {{ t('focus.actions.openSource') }}
       </DropdownItem>
     </ContextMenu>

@@ -91,7 +91,7 @@ function onUpdate(v: Draft) {
         :disabled="disabled"
         :class="cn(s.pickerTrigger(size), attrs.class as string | undefined)"
       >
-        <CalendarRange class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+        <CalendarRange class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span class="truncate">{{ label }}</span>
       </button>
     </PopoverTrigger>

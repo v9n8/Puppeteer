@@ -34,24 +34,24 @@ const file = computed<FileTarget | null>(() => {
   <ContextMenu :open="!!target" :x="target?.x ?? 0" :y="target?.y ?? 0" @close="emit('close')">
     <template v-if="target && file">
       <DropdownItem @click="emit('open', target.path, target.line)">
-        <FileText class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+        <FileText class="h-3.5 w-3.5 shrink-0" />
         {{ t('run.open') }}
       </DropdownItem>
       <DropdownItem @click="actions.openInVscode(projectPath, file)">
-        <Code class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+        <Code class="h-3.5 w-3.5 shrink-0" />
         {{ t('files.tree.openInVscode') }}
       </DropdownItem>
       <DropdownItem @click="actions.revealInFolder(projectPath, file)">
-        <FolderOpen class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+        <FolderOpen class="h-3.5 w-3.5 shrink-0" />
         {{ t('files.tree.revealInFinder') }}
       </DropdownItem>
       <DropdownSeparator />
       <DropdownItem @click="actions.copyAbsPath(projectPath, file)">
-        <Copy class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+        <Copy class="h-3.5 w-3.5 shrink-0" />
         {{ t('files.tree.copyPath') }}
       </DropdownItem>
       <DropdownItem @click="actions.copyRelPath(file)">
-        <Link2 class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+        <Link2 class="h-3.5 w-3.5 shrink-0" />
         {{ t('files.tree.copyRelativePath') }}
       </DropdownItem>
     </template>

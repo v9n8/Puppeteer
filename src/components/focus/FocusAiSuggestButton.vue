@@ -42,16 +42,16 @@ async function suggest() {
   <span v-if="draft.sourceUrl" class="ml-auto flex items-center gap-1">
     <template v-if="running">
       <span class="flex items-center gap-1 text-2xs text-muted-foreground">
-        <Loader2 class="h-3.5 w-3.5 animate-spin" :stroke-width="2" />
+        <Loader2 class="h-3.5 w-3.5 animate-spin" />
         {{ t('focus.ai.suggesting') }}
       </span>
       <Button variant="ghost" size="xs" @click="ai.cancel(key)">
-        <X class="h-3 w-3" :stroke-width="2" />
+        <X class="h-3 w-3" />
         {{ t('focus.ai.cancel') }}
       </Button>
     </template>
     <Button v-else variant="outline" size="xs" :title="reason || t('focus.ai.suggestHint')" @click="suggest">
-      <Sparkles class="h-3 w-3" :stroke-width="1.75" />
+      <Sparkles class="h-3 w-3" />
       {{ t('focus.capture.suggest') }}
     </Button>
   </span>

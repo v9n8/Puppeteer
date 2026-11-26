@@ -400,7 +400,7 @@ const emptyTitle = computed(() => {
           :title="t('configImport.title')"
           @click="importOpen = true"
         >
-          <Import class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Import class="h-3.5 w-3.5" />
           {{ t('library.import') }}
         </Button>
         <Button
@@ -410,7 +410,7 @@ const emptyTitle = computed(() => {
           :title="t('library.materialize.openHint')"
           @click="materializeOpen = true"
         >
-          <Unlink class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Unlink class="h-3.5 w-3.5" />
           {{ t('library.materialize.open') }}
         </Button>
         <Button
@@ -421,7 +421,7 @@ const emptyTitle = computed(() => {
           :aria-label="t('common.refresh')"
           @click="refresh"
         >
-          <RotateCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" :stroke-width="1.75" />
+          <RotateCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />
         </Button>
       </template>
     </PageHeader>
@@ -481,7 +481,7 @@ const emptyTitle = computed(() => {
                   {{ row.item.name }}
                 </span>
                 <span v-if="row.item.error" class="shrink-0 text-destructive" :title="row.item.error">
-                  <AlertCircle class="h-3.5 w-3.5" :stroke-width="1.75" />
+                  <AlertCircle class="h-3.5 w-3.5" />
                 </span>
               </span>
               <span

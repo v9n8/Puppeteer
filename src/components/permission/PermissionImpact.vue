@@ -79,7 +79,7 @@ const rows = computed<Row[]>(() => {
       :aria-expanded="open"
       @click="open = !open"
     >
-      <component :is="open ? ChevronDown : ChevronRight" class="h-3.5 w-3.5 shrink-0 text-foreground/50" :stroke-width="2" />
+      <component :is="open ? ChevronDown : ChevronRight" class="h-3.5 w-3.5 shrink-0 text-foreground/50" />
       <b class="shrink-0 font-medium text-foreground">{{ t('permission.impact.title') }}</b>
       <span class="min-w-0 flex-1 truncate text-foreground/60" :title="summary">{{ summary }}</span>
     </button>

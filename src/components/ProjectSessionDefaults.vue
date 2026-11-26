@@ -211,7 +211,7 @@ async function selectClaudeAccount(accountId: string) {
   <div class="max-w-lg space-y-4">
     <Card body-class="p-4 space-y-4">
       <template #header>
-        <SlidersHorizontal class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+        <SlidersHorizontal class="h-3.5 w-3.5 text-muted-foreground" />
         <span class="text-xs font-semibold">{{ t('projectDetail.sessionDefaults.title') }}</span>
         <InfoTip :text="`${t('projectDetail.sessionDefaults.hint')} ${t('settings.ai.sessionDefaults')}.`" />
         <RouterLink to="/settings?section=ai" class="ml-auto inline-flex min-h-7 items-center px-1 text-2xs text-primary hover:underline">{{ t('settings.ai.sessionDefaults') }}</RouterLink>
@@ -252,7 +252,7 @@ async function selectClaudeAccount(accountId: string) {
       </div>
       <div class="space-y-1.5">
         <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-          <ShieldAlert class="h-3 w-3" :stroke-width="1.75" />{{ t('settings.ai.defaultPermissionMode') }}
+          <ShieldAlert class="h-3 w-3" />{{ t('settings.ai.defaultPermissionMode') }}
         </label>
         <AppSelect size="sm" :model-value="permissionSelect.value" :options="permissionSelect.options" @update:model-value="save('permission_mode', $event, global.permissionMode)" />
       </div>
@@ -273,7 +273,7 @@ async function selectClaudeAccount(accountId: string) {
 
     <Card body-class="p-4 space-y-4">
       <template #header>
-        <ClipboardPaste class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+        <ClipboardPaste class="h-3.5 w-3.5 text-muted-foreground" />
         <span class="text-xs font-semibold">{{ t('projectDetail.pasteAsFile.title') }}</span>
         <InfoTip :text="t('projectDetail.pasteAsFile.hint')" />
       </template>

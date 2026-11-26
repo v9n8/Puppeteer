@@ -98,7 +98,7 @@ function statusText(r: DmScopeResult) {
       />
     </div>
     <p v-if="checking" class="flex items-center gap-1.5 text-2xs text-muted-foreground">
-      <Loader2 class="h-3 w-3 animate-spin" :stroke-width="2" />
+      <Loader2 class="h-3 w-3 animate-spin" />
       {{ t('mcp.slackDm.checking') }}
     </p>
     <p v-else-if="checkError" class="text-2xs text-destructive">{{ checkError }}</p>
@@ -106,7 +106,7 @@ function statusText(r: DmScopeResult) {
       <p v-if="!results.length" class="text-2xs text-muted-foreground">{{ t('mcp.slackDm.noTokens') }}</p>
       <ul v-else class="space-y-1">
         <li v-for="r in results" :key="r.serverId" class="flex items-start gap-1.5 text-2xs">
-          <component :is="STATUS_ICON[r.status]" class="mt-px h-3 w-3 shrink-0" :class="STATUS_TONE[r.status]" :stroke-width="2" />
+          <component :is="STATUS_ICON[r.status]" class="mt-px h-3 w-3 shrink-0" :class="STATUS_TONE[r.status]" />
           <span class="min-w-0">
             <span class="font-mono font-medium">{{ r.serverName }}</span>
             <span class="text-muted-foreground"> — {{ statusText(r) }}</span>

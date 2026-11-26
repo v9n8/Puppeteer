@@ -17,7 +17,7 @@ const ui = useUILayoutStore()
     :title="t('files.outline.show')"
     @click="ui.setFileOutlineOpen(true)"
   >
-    <ListTree class="h-3.5 w-3.5" :stroke-width="1.75" />
+    <ListTree class="h-3.5 w-3.5" />
     {{ t('files.outline.title') }}
   </Button>
 </template>

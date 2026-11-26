@@ -34,22 +34,22 @@ const { t } = useI18n()
         :title="t('item.moreActions')"
         :aria-label="t('item.moreActions')"
       >
-        <MoreHorizontal class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <MoreHorizontal class="h-3.5 w-3.5" />
       </Button>
     </template>
     <DropdownItem :disabled="!canNewSession" :title="newSessionHint" @click="emit('newSession')">
-      <Plus class="h-3.5 w-3.5" :stroke-width="1.75" />
+      <Plus class="h-3.5 w-3.5" />
       {{ newSessionLabel }}
     </DropdownItem>
     <!-- Label stays put: the tick and the toast carry the feedback. -->
     <DropdownItem v-if="showCopyId" @click="emit('copyId')">
-      <component :is="copiedId ? Check : Copy" class="h-3.5 w-3.5" :stroke-width="1.75" />
+      <component :is="copiedId ? Check : Copy" class="h-3.5 w-3.5" />
       {{ t('item.copyId') }}
     </DropdownItem>
     <slot />
     <DropdownSeparator />
     <DropdownItem variant="destructive" @click="emit('delete')">
-      <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+      <Trash2 class="h-3.5 w-3.5" />
       {{ t('common.delete') }}
     </DropdownItem>
   </DropdownMenu>

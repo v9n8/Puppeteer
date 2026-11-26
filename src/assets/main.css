@@ -288,6 +288,20 @@
 }
 
 /* ---------------------------------------------------------------------------
+ * Lucide icon stroke, by icon size (table in components/ui/DESIGN_SYSTEM.md).
+ *
+ * Kept outside any @layer: lucide writes `stroke-width` as an SVG attribute,
+ * which unlayered CSS always overrides, so a `:stroke-width` on an icon has no
+ * effect. Small icons get a heavier line, large ones a lighter one. The bold
+ * tick of a checkbox / selected row uses `icon-tick`; it comes last so it wins
+ * over the size rules.
+ * ------------------------------------------------------------------------- */
+.lucide { stroke-width: 1.75; }
+.lucide.h-2\.5, .lucide.h-3 { stroke-width: 2; }
+.lucide.h-6, .lucide.h-8, .lucide.h-10, .lucide.h-12 { stroke-width: 1.5; }
+.lucide.icon-tick { stroke-width: 3; }
+
+/* ---------------------------------------------------------------------------
  * Loading skeletons + entrance animation.
  *
  * `.skeleton` is a soft muted block with a gradient sweep travelling across it

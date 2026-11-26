@@ -175,19 +175,16 @@ const sinceLabel = computed(() =>
         <XCircle
           v-if="kindOf(run) === 'failure'"
           class="shrink-0 h-4 w-4 text-destructive"
-          :stroke-width="2"
         />
         <CircleStop
           v-else-if="kindOf(run) === 'stopped'"
           class="shrink-0 h-4 w-4 text-warning"
-          :stroke-width="2"
         />
         <CheckCircle2
           v-else-if="kindOf(run) === 'success'"
           class="shrink-0 h-4 w-4 text-success"
-          :stroke-width="2"
         />
-        <AlertTriangle v-else class="shrink-0 h-4 w-4 text-warning" :stroke-width="2" />
+        <AlertTriangle v-else class="shrink-0 h-4 w-4 text-warning" />
         <span class="min-w-0 flex-1">
           <span class="block text-sm truncate">{{ runTitle(run, run.id) }}</span>
           <span class="block text-2xs text-foreground/45 truncate">{{ finishedLabel(run) }}</span>

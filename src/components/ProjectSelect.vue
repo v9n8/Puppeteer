@@ -44,7 +44,6 @@ const options = computed(() => [
       <FolderOpen
         class="shrink-0 text-muted-foreground"
         :class="size === 'xs' ? 'h-3 w-3' : 'h-3.5 w-3.5'"
-        :stroke-width="1.75"
       />
     </template>
   </AppSelect>

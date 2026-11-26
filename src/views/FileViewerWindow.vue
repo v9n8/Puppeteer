@@ -213,7 +213,7 @@ onBeforeUnmount(unregisterMergeBack)
           :disabled="docking"
           @click="dockBack"
         >
-          <SquareArrowDownLeft class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          <SquareArrowDownLeft class="h-4 w-4" aria-hidden="true" />
         </Button>
         <Button
           variant="ghost"
@@ -225,7 +225,7 @@ onBeforeUnmount(unregisterMergeBack)
           :aria-pressed="pinned"
           @click="togglePin"
         >
-          <component :is="pinned ? Pin : PinOff" class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <component :is="pinned ? Pin : PinOff" class="h-3.5 w-3.5" />
         </Button>
       </template>
     </FileViewer>

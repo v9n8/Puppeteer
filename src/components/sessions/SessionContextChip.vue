@@ -71,7 +71,7 @@ const labels = computed(() => ({
       </div>
       <div class="border-t border-border pt-1">
         <DropdownItem :disabled="sendingFollowUp || !!editingMessage" :title="t('run.infoBar.context.compactHint')" @click="sendSlashCommand('/compact')">
-          <FoldVertical class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+          <FoldVertical class="h-3.5 w-3.5 shrink-0" />
           <span class="min-w-0 flex-1">{{ t('run.statusBar.compact') }}</span>
         </DropdownItem>
       </div>

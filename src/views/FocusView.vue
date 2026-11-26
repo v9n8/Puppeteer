@@ -258,14 +258,14 @@ defineExpose({ showTodo, openTodo })
         <div class="h-full rounded-full" :class="overloadMin > 0 ? 'bg-destructive' : 'bg-success'" :style="{ width: `${capacityPct}%` }" />
       </div>
       <span v-if="overloadMin > 0" class="flex shrink-0 items-center gap-1 font-medium text-destructive">
-        <TriangleAlert class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <TriangleAlert class="h-3.5 w-3.5" />
         {{ t('focus.capacity.overloaded', { over: formatEstimate(overloadMin) }) }}
       </span>
       <span v-if="capacity.busy.length" class="shrink-0 text-muted-foreground" :title="capacity.busy.map((b) => b.title).join('\n')">
         {{ t('focus.capacity.busy', { n: capacity.busy.length }, capacity.busy.length) }}
       </span>
       <span v-if="calendarOff" class="flex shrink-0 items-center gap-1 text-muted-foreground">
-        <CalendarClock class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <CalendarClock class="h-3.5 w-3.5" />
         {{ t('focus.capacity.calendarOff') }}
       </span>
       <Button
@@ -277,14 +277,14 @@ defineExpose({ showTodo, openTodo })
         :aria-label="t('focus.capacity.refresh')"
         @click="refreshCalendar"
       >
-        <RefreshCw class="h-3.5 w-3.5" :class="refreshingCalendar ? 'animate-spin' : ''" :stroke-width="1.75" />
+        <RefreshCw class="h-3.5 w-3.5" :class="refreshingCalendar ? 'animate-spin' : ''" />
       </Button>
     </div>
     <div
       v-else-if="capacityError && capacityError !== CAPACITY_LOADING"
       class="flex shrink-0 items-center gap-2 border-b border-border/60 px-6 py-1.5 text-2xs text-muted-foreground"
     >
-      <CalendarClock class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <CalendarClock class="h-3.5 w-3.5 shrink-0" />
       <span v-if="capacityError === CAPACITY_NO_ACCOUNT" class="truncate">{{ t('focus.capacity.connect') }}</span>
       <span v-else class="truncate" :title="capacityError">{{ t('focus.capacity.error') }}</span>
       <Button
@@ -296,7 +296,7 @@ defineExpose({ showTodo, openTodo })
         :aria-label="t('focus.capacity.refresh')"
         @click="refreshCalendar"
       >
-        <RefreshCw class="h-3.5 w-3.5" :class="refreshingCalendar ? 'animate-spin' : ''" :stroke-width="1.75" />
+        <RefreshCw class="h-3.5 w-3.5" :class="refreshingCalendar ? 'animate-spin' : ''" />
       </Button>
     </div>
 
@@ -343,7 +343,7 @@ defineExpose({ showTodo, openTodo })
     <div v-else-if="view === 'time'" class="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
       <Card v-if="top.length" body-class="p-1.5">
         <h2 class="mx-1.5 mb-1 mt-0.5 flex items-center gap-1.5 text-xs font-semibold text-foreground">
-          <Target class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="2" />
+          <Target class="h-3.5 w-3.5 text-muted-foreground" />
           {{ t('focus.nowSection') }}
         </h2>
         <FocusTodoRow
@@ -367,7 +367,7 @@ defineExpose({ showTodo, openTodo })
           :aria-expanded="openBuckets.has(g.bucket)"
           @click="toggleBucket(g.bucket)"
         >
-          <component :is="openBuckets.has(g.bucket) ? ChevronDown : ChevronRight" class="h-3.5 w-3.5 shrink-0" :stroke-width="2" />
+          <component :is="openBuckets.has(g.bucket) ? ChevronDown : ChevronRight" class="h-3.5 w-3.5 shrink-0" />
           {{ t(`focus.buckets.${g.bucket}`) }}
           <span class="font-normal text-muted-foreground">({{ g.items.length }})</span>
           <span v-if="isActiveBucket(g.bucket)" class="ml-auto font-normal text-muted-foreground tabular-nums">~{{ bucketEstimate(g.items) }}</span>

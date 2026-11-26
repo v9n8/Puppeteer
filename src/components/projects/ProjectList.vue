@@ -68,7 +68,6 @@ function onListClickCapture(e: MouseEvent) {
         <div class="relative min-w-0 flex-1">
           <Search
             class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-            :stroke-width="1.75"
           />
           <Input v-model="search" class="pl-8 pr-7" :placeholder="t('projects.searchPlaceholder')" />
           <button
@@ -78,7 +77,7 @@ function onListClickCapture(e: MouseEvent) {
             :title="t('common.clear')"
             @click="search = ''"
           >
-            <X class="h-3.5 w-3.5" :stroke-width="2" />
+            <X class="h-3.5 w-3.5" />
           </button>
         </div>
         <Button
@@ -91,12 +90,12 @@ function onListClickCapture(e: MouseEvent) {
           :aria-label="t('projects.showHidden', { count: hiddenCount })"
           @click="showHidden = !showHidden"
         >
-          <component :is="showHidden ? Eye : EyeOff" class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <component :is="showHidden ? Eye : EyeOff" class="h-3.5 w-3.5" />
         </Button>
       </div>
       <div class="flex items-center gap-1.5">
         <Button size="xs" class="min-w-0 flex-1" :disabled="addDisabled" @click="emit('add')">
-          <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+          <Plus class="h-3.5 w-3.5" />
           {{ addLabel }}
         </Button>
         <InfoTip :text="t('projects.dotsLegend')" />
@@ -114,7 +113,7 @@ function onListClickCapture(e: MouseEvent) {
             :aria-label="t('common.refresh')"
             @click="emit('retry')"
           >
-            <RotateCw class="h-3 w-3" :stroke-width="2" />
+            <RotateCw class="h-3 w-3" />
           </Button>
         </template>
       </Banner>
@@ -129,7 +128,7 @@ function onListClickCapture(e: MouseEvent) {
       <div v-else-if="projects.length === 0 && !error" class="px-3 py-8 text-center">
         <p class="text-xs text-muted-foreground">{{ t('projects.allHiddenTitle') }}</p>
         <Button class="mt-3" variant="outline" size="xs" @click="showHidden = true">
-          <Eye class="h-3 w-3" :stroke-width="2" />
+          <Eye class="h-3 w-3" />
           {{ t('projects.showHidden', { count: hiddenCount }) }}
         </Button>
       </div>
@@ -157,13 +156,13 @@ function onListClickCapture(e: MouseEvent) {
                 class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border"
                 :class="projectTileClass(project.color)"
               >
-                <component :is="projectIcon(project.icon)" class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <component :is="projectIcon(project.icon)" class="h-3.5 w-3.5" />
               </span>
               <span class="min-w-0 flex-1">
                 <span class="flex min-w-0 items-center gap-1.5">
                   <span class="truncate" :class="rowTitleClass" :title="project.name">{{ project.name }}</span>
                   <Badge v-if="project.hidden" tone="neutral" class="shrink-0">
-                    <EyeOff class="h-2.5 w-2.5" :stroke-width="2" />
+                    <EyeOff class="h-2.5 w-2.5" />
                     {{ t('projects.hiddenBadge') }}
                   </Badge>
                 </span>
@@ -193,7 +192,7 @@ function onListClickCapture(e: MouseEvent) {
               :aria-label="t('projects.dragToReorder')"
               @pointerdown="startDrag(index, $event)"
             >
-              <GripVertical class="h-3.5 w-3.5" :stroke-width="1.75" />
+              <GripVertical class="h-3.5 w-3.5" />
             </button>
           </div>
         </li>

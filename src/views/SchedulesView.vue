@@ -224,10 +224,10 @@ async function remove(s: Schedule) {
       <template #meta><InfoTip :text="t('schedules.hint')" /></template>
       <template #actions>
         <Button variant="ghost" size="icon-xs" :disabled="loading" :title="t('schedules.refresh')" :aria-label="t('schedules.refresh')" @click="load">
-          <RotateCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" :stroke-width="2" />
+          <RotateCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />
         </Button>
         <Button size="xs" :disabled="projects.projects.length === 0" @click="openNew">
-          <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+          <Plus class="h-3.5 w-3.5" />
           {{ t('schedules.new') }}
         </Button>
       </template>
@@ -282,14 +282,14 @@ async function remove(s: Schedule) {
               :aria-label="t('schedules.runNow.title')"
               @click="runNow(s)"
             >
-              <RotateCw v-if="running.has(s.id)" class="h-3.5 w-3.5 animate-spin" :stroke-width="2" />
-              <Play v-else class="h-3.5 w-3.5" :stroke-width="2" />
+              <RotateCw v-if="running.has(s.id)" class="h-3.5 w-3.5 animate-spin" />
+              <Play v-else class="h-3.5 w-3.5" />
             </Button>
             <Button variant="ghost" size="icon-sm" :title="t('schedules.edit')" :aria-label="t('schedules.edit')" @click="openEdit(s)">
-              <Pencil class="h-3.5 w-3.5" :stroke-width="2" />
+              <Pencil class="h-3.5 w-3.5" />
             </Button>
             <Button variant="destructive-ghost" size="icon-sm" :title="t('schedules.delete')" :aria-label="t('schedules.delete')" @click="remove(s)">
-              <Trash2 class="h-3.5 w-3.5" :stroke-width="2" />
+              <Trash2 class="h-3.5 w-3.5" />
             </Button>
           </div>
         </div>

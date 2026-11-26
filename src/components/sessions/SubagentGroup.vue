@@ -58,8 +58,8 @@ function toggleRow(k: number) {
       :title="open ? t('streamLog.subagent.collapse') : t('streamLog.subagent.expand')"
       @click="choice = !open"
     >
-      <ChevronRight class="h-3 w-3 shrink-0 transition-transform" :class="{ 'rotate-90': open }" :stroke-width="2" />
-      <ListTree class="h-3 w-3 shrink-0" :stroke-width="1.75" />
+      <ChevronRight class="h-3 w-3 shrink-0 transition-transform" :class="{ 'rotate-90': open }" />
+      <ListTree class="h-3 w-3 shrink-0" />
       <span class="whitespace-nowrap">{{ t('streamLog.activity.steps', steps) }}</span>
     </button>
     <ol v-if="open" class="mt-1 flex flex-col gap-0.5">
@@ -71,17 +71,16 @@ function toggleRow(k: number) {
           @click="toggleRow(k)"
         >
           <template v-if="e.kind === 'tool'">
-            <component :is="toolStyle(e.name).icon" class="h-3 w-3 shrink-0" :class="toolStyle(e.name).iconClass" :stroke-width="1.75" />
+            <component :is="toolStyle(e.name).icon" class="h-3 w-3 shrink-0" :class="toolStyle(e.name).iconClass" />
             <span class="font-mono font-semibold shrink-0" :class="toolStyle(e.name).nameClass">{{ e.name }}</span>
           </template>
-          <Brain v-else-if="e.kind === 'thinking'" class="h-3 w-3 shrink-0 text-foreground/40" :stroke-width="1.5" />
-          <BookOpen v-else-if="e.kind === 'injected'" class="h-3 w-3 shrink-0 text-foreground/40" :stroke-width="1.75" />
-          <MessageSquare v-else class="h-3 w-3 shrink-0 text-foreground/40" :stroke-width="1.75" />
+          <Brain v-else-if="e.kind === 'thinking'" class="h-3 w-3 shrink-0 text-foreground/40" />
+          <BookOpen v-else-if="e.kind === 'injected'" class="h-3 w-3 shrink-0 text-foreground/40" />
+          <MessageSquare v-else class="h-3 w-3 shrink-0 text-foreground/40" />
           <span class="min-w-0 truncate text-foreground/60" :class="{ italic: e.kind === 'thinking' }">{{ subagentStepLine(e) }}</span>
           <XCircle
             v-if="e.kind === 'tool' && e.result?.is_error"
             class="ml-auto h-3 w-3 shrink-0 text-destructive"
-            :stroke-width="1.75"
           />
         </button>
         <pre

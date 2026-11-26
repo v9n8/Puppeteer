@@ -53,7 +53,7 @@ const tabHint = computed(() => ({
 <template>
   <Card body-class="p-4 space-y-4">
     <template #header>
-      <Gauge class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <Gauge class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('settings.sessions.title') }}</span>
     </template>
 

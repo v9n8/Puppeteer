@@ -19,7 +19,7 @@ const tooltip = computed(() => turnCutTooltip(props.cut, t))
     class="turn-cut-mark search-skip my-2 flex min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground"
     :title="tooltip || undefined"
   >
-    <CircleStop class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+    <CircleStop class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
     <span class="min-w-0 break-words">{{ label }}</span>
   </div>
 </template>

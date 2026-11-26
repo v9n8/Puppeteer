@@ -100,7 +100,7 @@ async function toggleHidden() {
           class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border"
           :class="projectTileClass(project.color)"
         >
-          <component :is="projectIcon(project.icon)" class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <component :is="projectIcon(project.icon)" class="h-3.5 w-3.5" />
         </span>
       </template>
       <template #meta>
@@ -108,13 +108,13 @@ async function toggleHidden() {
       </template>
       <template #actions>
         <Button variant="outline" size="icon" :title="t('projects.openInVscode')" :aria-label="t('projects.openInVscode')" @click="openInVscode">
-          <Code2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Code2 class="h-3.5 w-3.5" />
         </Button>
         <Button variant="outline" size="icon" :title="t('projects.openFolder')" :aria-label="t('projects.openFolder')" @click="openInFolder">
-          <FolderOpen class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <FolderOpen class="h-3.5 w-3.5" />
         </Button>
         <Button variant="outline" size="icon" :title="t('projects.openInTerminal')" :aria-label="t('projects.openInTerminal')" @click="openInTerminal">
-          <SquareTerminal class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <SquareTerminal class="h-3.5 w-3.5" />
         </Button>
         <Button
           v-if="features.allows('projects.gantt')"
@@ -124,7 +124,7 @@ async function toggleHidden() {
           :aria-label="t('projects.gantt')"
           @click="openGantt(project.id)"
         >
-          <GanttChartSquare class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <GanttChartSquare class="h-3.5 w-3.5" />
         </Button>
         <Button
           variant="outline"
@@ -133,7 +133,7 @@ async function toggleHidden() {
           :aria-label="project.hidden ? t('projects.unhideProject') : t('projects.hideProject')"
           @click="toggleHidden"
         >
-          <component :is="project.hidden ? Eye : EyeOff" class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <component :is="project.hidden ? Eye : EyeOff" class="h-3.5 w-3.5" />
         </Button>
         <slot name="actions" />
       </template>
@@ -170,7 +170,7 @@ async function toggleHidden() {
           :aria-selected="section === s.id"
           @click="place = { tab: place.tab, section: s.id }"
         >
-          <component :is="s.icon" class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+          <component :is="s.icon" class="h-3.5 w-3.5 shrink-0" />
           {{ t('projectDetail.sections.' + s.id) }}
           <span v-if="s.id === 'conflicts'" class="text-2xs tabular-nums text-warning">{{ totalConflicts }}</span>
         </button>

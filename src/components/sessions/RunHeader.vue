@@ -60,7 +60,7 @@ if (isSessionWindow) {
         :class="{ 'bg-primary/15 text-primary hover:text-primary': runFind.open.value }"
         @click="runFind.open.value ? runFind.closeFind() : runFind.openFind()"
       >
-        <Search class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <Search class="h-3.5 w-3.5" />
       </Button>
       <!-- Pop out here; "back to main window" in the session's own window (QĐ-08). -->
       <Button
@@ -71,7 +71,7 @@ if (isSessionWindow) {
         :aria-label="isSessionWindow ? t('run.dockToMain') : t('run.popOut')"
         @click="isSessionWindow ? dock() : popoutSession(currentRun.id)"
       >
-        <component :is="isSessionWindow ? SquareArrowDownLeft : SquareArrowOutUpRight" class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <component :is="isSessionWindow ? SquareArrowDownLeft : SquareArrowOutUpRight" class="h-3.5 w-3.5" />
       </Button>
       <!-- A session's own window has no History column, so its ⋯ menu carries the session's actions and
            Delete; the main window has no ⋯ (the History row has them). -->
@@ -84,7 +84,7 @@ if (isSessionWindow) {
             :title="t('run.moreActions')"
             :aria-label="t('run.moreActions')"
           >
-            <MoreHorizontal class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <MoreHorizontal class="h-3.5 w-3.5" />
           </Button>
         </template>
         <div class="min-w-[15rem]">

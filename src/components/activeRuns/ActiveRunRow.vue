@@ -59,7 +59,7 @@ const { t } = useI18n()
       :title="t('misc.activeRuns.mayBeStuck')"
       :aria-label="t('misc.activeRuns.mayBeStuck')"
     >
-      <AlertTriangle class="h-3.5 w-3.5" :stroke-width="2" />
+      <AlertTriangle class="h-3.5 w-3.5" />
     </span>
     <!-- Active-worker count for a conductor. -->
     <span
@@ -67,28 +67,28 @@ const { t } = useI18n()
       class="shrink-0 flex items-center gap-0.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-2xs font-medium text-primary"
       :title="t('conductor.workerCountShort', { n: item.workerCount })"
     >
-      <Network class="h-2.5 w-2.5" :stroke-width="2" />
+      <Network class="h-2.5 w-2.5" />
       {{ item.workerCount }}
     </span>
     <span
       v-if="item.row.pending > 0"
       class="flex items-center gap-0.5 rounded bg-warning/15 px-1 py-0.5 text-2xs font-medium text-warning shrink-0"
     >
-      <ShieldAlert class="h-3 w-3" :stroke-width="2" />
+      <ShieldAlert class="h-3 w-3" />
       {{ t('misc.activeRuns.review') }}
     </span>
     <span
       v-else-if="item.row.done && failed"
       class="flex items-center gap-0.5 rounded bg-destructive/15 px-1 py-0.5 text-2xs font-medium text-destructive shrink-0"
     >
-      <XCircle class="h-3 w-3" :stroke-width="2" />
+      <XCircle class="h-3 w-3" />
       {{ failureText }}
     </span>
     <span
       v-else-if="item.row.done"
       class="flex items-center gap-0.5 rounded bg-success/15 px-1 py-0.5 text-2xs font-medium text-success shrink-0"
     >
-      <CheckCircle2 class="h-3 w-3" :stroke-width="2" />
+      <CheckCircle2 class="h-3 w-3" />
       {{ t('misc.activeRuns.done') }}
     </span>
   </button>

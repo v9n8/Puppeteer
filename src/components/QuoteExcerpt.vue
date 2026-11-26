@@ -30,7 +30,7 @@ const fit = computed(() => {
 
 <template>
   <span class="flex min-w-0 gap-1.5 text-muted-foreground" :class="truncate ? 'items-center' : ''">
-    <Quote class="h-3 w-3 shrink-0" :class="truncate ? '' : 'mt-1'" :stroke-width="2" aria-hidden="true" />
+    <Quote class="h-3 w-3 shrink-0" :class="truncate ? '' : 'mt-1'" aria-hidden="true" />
     <span class="min-w-0 [overflow-wrap:anywhere]" :class="[fit, mono ? 'font-mono' : 'italic']">{{ text }}</span>
   </span>
 </template>

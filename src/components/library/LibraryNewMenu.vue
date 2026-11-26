@@ -85,7 +85,7 @@ async function create() {
   <DropdownMenu align="left">
     <template #trigger>
       <Button size="sm" class="shrink-0" :disabled="disabled || targets.length === 0">
-        <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+        <Plus class="h-3.5 w-3.5" />
         {{ t('library.new') }}
       </Button>
     </template>

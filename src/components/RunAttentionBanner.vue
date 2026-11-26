@@ -41,7 +41,7 @@ function text(n: RunAttention): string {
         :title="t('run.cancelRunningTurn')"
         @click="emit('stop')"
       >
-        <Square class="h-3 w-3" :stroke-width="2" fill="currentColor" />
+        <Square class="h-3 w-3" fill="currentColor" />
         {{ t('run.attentionStop') }}
       </button>
     </template>

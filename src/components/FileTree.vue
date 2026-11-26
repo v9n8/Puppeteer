@@ -249,7 +249,7 @@ onBeforeUnmount(() => {
           :aria-label="t('files.tree.newFile')"
           @click="promptCreate('file', '')"
         >
-          <FilePlus class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <FilePlus class="h-3.5 w-3.5" />
         </Button>
         <Button
           variant="ghost"
@@ -258,7 +258,7 @@ onBeforeUnmount(() => {
           :aria-label="t('files.tree.newFolder')"
           @click="promptCreate('folder', '')"
         >
-          <FolderPlus class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <FolderPlus class="h-3.5 w-3.5" />
         </Button>
         <Button
           variant="ghost"
@@ -267,7 +267,7 @@ onBeforeUnmount(() => {
           :aria-label="t('files.tree.collapseAll')"
           @click="store.collapseAll(projectPath)"
         >
-          <ListCollapse class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <ListCollapse class="h-3.5 w-3.5" />
         </Button>
         <Button
           variant="ghost"
@@ -277,7 +277,7 @@ onBeforeUnmount(() => {
           :class="reloading && 'opacity-50 pointer-events-none'"
           @click="store.refresh(projectPath)"
         >
-          <RotateCw class="h-3.5 w-3.5" :class="reloading && 'animate-spin'" :stroke-width="1.75" />
+          <RotateCw class="h-3.5 w-3.5" :class="reloading && 'animate-spin'" />
         </Button>
       </div>
     </div>
@@ -333,8 +333,8 @@ onBeforeUnmount(() => {
         class="fixed z-[95] pointer-events-none flex items-center gap-1.5 rounded-md border border-border bg-popover px-2 py-1 text-xs text-foreground shadow-lg"
         :style="{ left: `${dragGhost.x + 12}px`, top: `${dragGhost.y + 8}px` }"
       >
-        <Folder v-if="dragGhost.isDir" class="h-3.5 w-3.5 text-primary/80" :stroke-width="2" />
-        <File v-else class="h-3.5 w-3.5 opacity-70" :stroke-width="2" />
+        <Folder v-if="dragGhost.isDir" class="h-3.5 w-3.5 text-primary/80" />
+        <File v-else class="h-3.5 w-3.5 opacity-70" />
         <span class="max-w-[240px] truncate">{{ dragGhost.name }}</span>
       </div>
     </Teleport>

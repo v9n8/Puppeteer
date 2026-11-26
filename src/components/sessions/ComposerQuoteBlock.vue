@@ -257,10 +257,10 @@ const btn = 'flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center ro
         @click="multiple && (collapsed = !collapsed)"
       >
         <template v-if="multiple">
-          <ChevronRight v-if="collapsed" class="h-3.5 w-3.5 shrink-0" :stroke-width="2" />
-          <ChevronDown v-else class="h-3.5 w-3.5 shrink-0" :stroke-width="2" />
+          <ChevronRight v-if="collapsed" class="h-3.5 w-3.5 shrink-0" />
+          <ChevronDown v-else class="h-3.5 w-3.5 shrink-0" />
         </template>
-        <Quote v-else class="h-3.5 w-3.5 shrink-0 opacity-60" :stroke-width="2" />
+        <Quote v-else class="h-3.5 w-3.5 shrink-0 opacity-60" />
         <span class="truncate font-medium text-foreground">
           {{ t('run.quotes.count', { n: quotes.length }, quotes.length) }}<template v-if="withNotes">{{ ' ' }}{{ t('run.quotes.withNotes', { n: withNotes }) }}</template>
         </span>
@@ -306,8 +306,8 @@ const btn = 'flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center ro
                 <QuoteExcerpt :text="q.excerpt" truncate :mono="q.kind === 'file'" class="flex-1" />
                 <span v-if="q.kind === 'file'" class="max-w-[40%] shrink-0 truncate font-mono text-2xs text-muted-foreground">{{ fileLabel(q) }}</span>
                 <span v-else-if="missing(q)" class="flex shrink-0 items-center gap-1 text-2xs italic text-muted-foreground">
-                  <History v-if="missing(q) === 'notLoaded'" class="h-3.5 w-3.5 shrink-0" :stroke-width="2" />
-                  <Unlink v-else class="h-3.5 w-3.5 shrink-0" :stroke-width="2" />
+                  <History v-if="missing(q) === 'notLoaded'" class="h-3.5 w-3.5 shrink-0" />
+                  <Unlink v-else class="h-3.5 w-3.5 shrink-0" />
                   {{ missing(q) === 'notLoaded' ? t('run.quotes.notLoadedShort') : t('streamLog.quotes.sourceGone') }}
                 </span>
               </div>
@@ -316,7 +316,7 @@ const btn = 'flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center ro
                 class="mt-1 flex gap-1.5 border-t border-dashed border-border pt-1 text-foreground"
                 :title="t('run.quotes.noteTitle', { note: q.note })"
               >
-                <CornerDownRight class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="2" aria-hidden="true" />
+                <CornerDownRight class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <span class="block min-w-0 truncate text-xs">{{ q.note }}</span>
               </div>
             </component>
@@ -328,7 +328,7 @@ const btn = 'flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center ro
               :disabled="sending"
               @click="startEdit(q)"
             >
-              <Pencil class="h-3.5 w-3.5" :stroke-width="2" />
+              <Pencil class="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
@@ -338,7 +338,7 @@ const btn = 'flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center ro
               :disabled="sending"
               @click="removeOne(q.id)"
             >
-              <X class="h-3.5 w-3.5" :stroke-width="2.5" />
+              <X class="h-3.5 w-3.5" />
             </button>
           </div>
           <!-- Two lines to start, dragged taller up to max-h-32 so the composer stays on screen;

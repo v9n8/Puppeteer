@@ -97,7 +97,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
         :title="t('selection.quoteNote.move')"
         @pointerdown="startMove"
       >
-        <Quote class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="2" />
+        <Quote class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span class="truncate" :title="heading">{{ heading }}</span>
       </div>
       <div class="flex min-h-0 flex-1 flex-col gap-2 p-3">

@@ -111,7 +111,7 @@ function onOpenUrl(url: string) {
        show a single centered empty state. -->
   <div v-if="noSession" class="flex-1 flex items-center justify-center p-6">
     <div class="text-center max-w-xs">
-      <MessageSquare class="h-10 w-10 text-foreground/20 mx-auto mb-4" :stroke-width="1" />
+      <MessageSquare class="h-10 w-10 text-foreground/20 mx-auto mb-4" />
       <p class="text-sm font-medium text-foreground/70">{{ t('run.noSessionsYet') }}</p>
     </div>
   </div>
@@ -131,21 +131,21 @@ function onOpenUrl(url: string) {
       <!-- h-8: same row height as the rail tab bar and the AI Result
            header, so all three border lines meet up. -->
       <div class="flex items-center gap-2 px-3 h-8 bg-card border-b border-border shrink-0">
-        <FileText class="h-3.5 w-3.5 text-foreground/40" :stroke-width="1.5" />
+        <FileText class="h-3.5 w-3.5 text-foreground/40" />
         <span class="text-2xs font-mono text-foreground/60">{{ t('run.content') }}</span>
       </div>
       <div class="flex-1 min-h-0 overflow-auto p-4">
         <template v-if="!currentRunId">
           <div class="flex items-center justify-center h-full">
             <div class="text-center">
-              <FileText class="h-8 w-8 text-foreground/20 mx-auto mb-3" :stroke-width="1" />
+              <FileText class="h-8 w-8 text-foreground/20 mx-auto mb-3" />
               <p class="text-xs text-foreground/30 font-mono">{{ t('run.fetchToBegin') }}</p>
             </div>
           </div>
         </template>
         <template v-else-if="inputContentLoading">
           <div class="flex items-center gap-2 text-xs text-muted-foreground">
-            <Loader2 class="h-3.5 w-3.5 animate-spin text-primary" :stroke-width="2" />
+            <Loader2 class="h-3.5 w-3.5 animate-spin text-primary" />
             <span>{{ t('run.loadingContent') }}</span>
           </div>
         </template>
@@ -237,7 +237,7 @@ function onOpenUrl(url: string) {
           v-if="historyLoading"
           class="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground"
         >
-          <Loader2 class="h-6 w-6 animate-spin text-primary" :stroke-width="2" />
+          <Loader2 class="h-6 w-6 animate-spin text-primary" />
           <span class="text-xs">{{ t('run.loadingLog') }}</span>
         </div>
         <template v-else-if="historyHasStream">
@@ -356,7 +356,7 @@ function onOpenUrl(url: string) {
       <!-- Empty state -->
       <div v-else class="flex-1 flex items-center justify-center p-4">
         <div class="text-center max-w-xs">
-          <Terminal class="h-8 w-8 text-foreground/20 mx-auto mb-3" :stroke-width="1" />
+          <Terminal class="h-8 w-8 text-foreground/20 mx-auto mb-3" />
           <template v-if="currentRunId && currentStatus === 'fetched'">
             <p class="text-xs font-medium text-warning/80 font-mono mb-1">{{ t('run.notRun') }}</p>
             <!-- A fresh session needs a typed goal; an issue/PR can Run on its
@@ -394,7 +394,7 @@ function onOpenUrl(url: string) {
           :tabindex="canJumpTop ? undefined : -1"
           @click="scrollToFirstTurn"
         >
-          <ChevronsUp class="h-4 w-4" :stroke-width="2" />
+          <ChevronsUp class="h-4 w-4" />
         </button>
         <div
           v-if="showTurnNav"
@@ -409,7 +409,7 @@ function onOpenUrl(url: string) {
             :aria-label="t('run.prevPrompt')"
             @click="prevTurn"
           >
-            <ChevronUp class="h-3.5 w-3.5" :stroke-width="2" />
+            <ChevronUp class="h-3.5 w-3.5" />
           </button>
           <DropdownMenu align="right" prefer="above" @update:open="onTurnMenuToggle">
             <template #trigger>
@@ -449,7 +449,7 @@ function onOpenUrl(url: string) {
             :aria-label="t('run.nextPrompt')"
             @click="nextTurn"
           >
-            <ChevronDown class="h-3.5 w-3.5" :stroke-width="2" />
+            <ChevronDown class="h-3.5 w-3.5" />
           </button>
         </div>
         <button
@@ -461,7 +461,7 @@ function onOpenUrl(url: string) {
           :tabindex="canJumpLatest ? undefined : -1"
           @click="jumpToLatest"
         >
-          <ChevronsDown class="h-4 w-4" :stroke-width="2" />
+          <ChevronsDown class="h-4 w-4" />
         </button>
       </div>
       </div>

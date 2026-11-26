@@ -48,7 +48,7 @@ function label(preset: string): string {
   <DropdownMenu align="right" @update:open="onOpenChange">
     <template #trigger>
       <Button variant="ghost" :size="size" :title="t('focus.actions.snooze')" :aria-label="t('focus.actions.snooze')">
-        <Pause class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <Pause class="h-3.5 w-3.5" />
       </Button>
     </template>
     <DropdownItem v-for="p in presets()" :key="p.preset" @click="snooze(todo, p.at)">
@@ -56,11 +56,11 @@ function label(preset: string): string {
     </DropdownItem>
     <DropdownSeparator />
     <DropdownItem @click="pickCustom">
-      <CalendarClock class="h-3.5 w-3.5" :stroke-width="1.75" />
+      <CalendarClock class="h-3.5 w-3.5" />
       {{ t('focus.snooze.custom') }}
     </DropdownItem>
     <DropdownItem v-if="snoozed" variant="primary" @click="snooze(todo, null)">
-      <AlarmClockOff class="h-3.5 w-3.5" :stroke-width="1.75" />
+      <AlarmClockOff class="h-3.5 w-3.5" />
       {{ t('focus.snooze.wake') }}
     </DropdownItem>
   </DropdownMenu>

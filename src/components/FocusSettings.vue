@@ -165,7 +165,7 @@ async function save() {
 <template>
   <Card body-class="p-4 space-y-5">
     <div class="flex items-center gap-2">
-      <Target class="h-4 w-4 text-muted-foreground" :stroke-width="1.75" />
+      <Target class="h-4 w-4 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('focus.settings.title') }}</span>
       <InfoTip :text="t('focus.settings.hint')" />
     </div>
@@ -266,7 +266,7 @@ async function save() {
         <label class="flex cursor-pointer items-center gap-2 text-xs">
           <input v-model="form.calibration_enabled" type="checkbox" class="accent-primary" :disabled="loading" />
           <span class="flex items-center gap-1.5 font-medium">
-            <Gauge class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.75" />
+            <Gauge class="h-3.5 w-3.5 text-muted-foreground" />
             {{ t('focus.settings.calibration.title') }}
           </span>
         </label>

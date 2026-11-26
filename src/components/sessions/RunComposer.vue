@@ -131,7 +131,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             @mousedown.prevent="selectMention(item)"
             @mouseenter="mentionIndex = i"
           >
-            <component :is="item.is_dir ? FolderClosed : FileText" class="h-3.5 w-3.5 shrink-0 opacity-60" :stroke-width="2" />
+            <component :is="item.is_dir ? FolderClosed : FileText" class="h-3.5 w-3.5 shrink-0 opacity-60" />
             <span class="truncate">{{ item.path }}{{ item.is_dir ? '/' : '' }}</span>
           </li>
         </ul>
@@ -148,7 +148,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             :class="editingQueuedId === msg.id ? 'w-full items-start p-1.5' : 'h-7 max-w-72 pl-2 pr-1'"
             :title="editingQueuedId === msg.id ? undefined : msg.text"
           >
-            <Clock class="h-3.5 w-3.5 shrink-0 opacity-70" :stroke-width="2" />
+            <Clock class="h-3.5 w-3.5 shrink-0 opacity-70" />
             <textarea
               v-if="editingQueuedId === msg.id"
               v-focus
@@ -163,7 +163,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             <template v-else>
               <span class="truncate">{{ msg.label || t('run.queuedAttachmentsOnly') }}</span>
               <span v-if="msg.attachments" class="flex shrink-0 items-center gap-0.5 opacity-70">
-                <Paperclip class="h-3 w-3" :stroke-width="2" />{{ msg.attachments }}
+                <Paperclip class="h-3 w-3" />{{ msg.attachments }}
               </span>
               <button
                 class="h-5 w-5 shrink-0 rounded flex items-center justify-center hover:bg-foreground/10 cursor-pointer"
@@ -171,7 +171,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
                 :aria-label="t('run.queuedEdit')"
                 @click="startQueuedEdit(msg.id)"
               >
-                <Pencil class="h-3 w-3" :stroke-width="2" />
+                <Pencil class="h-3 w-3" />
               </button>
               <button
                 class="h-5 w-5 shrink-0 rounded flex items-center justify-center hover:bg-foreground/10 cursor-pointer disabled:opacity-40 disabled:cursor-default"
@@ -180,7 +180,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
                 :aria-label="t('run.queuedSendNow')"
                 @click="sendQueuedNow(msg.id)"
               >
-                <Send class="h-3 w-3" :stroke-width="2" />
+                <Send class="h-3 w-3" />
               </button>
               <button
                 class="h-5 w-5 shrink-0 rounded flex items-center justify-center hover:bg-foreground/10 cursor-pointer"
@@ -188,7 +188,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
                 :aria-label="t('run.queuedRemove')"
                 @click="removeQueuedMessage(msg.id)"
               >
-                <X class="h-3 w-3" :stroke-width="2.5" />
+                <X class="h-3 w-3" />
               </button>
             </template>
           </div>
@@ -201,7 +201,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
         class="mb-2 flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-2 py-1 text-xs text-warning"
         role="status"
       >
-        <Pencil class="h-3.5 w-3.5 shrink-0" :stroke-width="2" />
+        <Pencil class="h-3.5 w-3.5 shrink-0" />
         <span class="min-w-0 flex-1">
           {{
             editingMessage.rewound
@@ -247,7 +247,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             :title="t('run.removeImage')"
             @click="removePendingImage(img.id)"
           >
-            <X class="h-2.5 w-2.5" :stroke-width="2.5" />
+            <X class="h-2.5 w-2.5" />
           </button>
         </div>
       </div>
@@ -260,14 +260,14 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
           class="group flex items-center gap-1 h-6 pl-2 pr-0.5 rounded-sm border border-border bg-muted text-xs max-w-64"
           :title="file.path"
         >
-          <FileText class="h-3.5 w-3.5 shrink-0 opacity-60" :stroke-width="2" />
+          <FileText class="h-3.5 w-3.5 shrink-0 opacity-60" />
           <span class="truncate font-mono">{{ file.name }}</span>
           <button
             class="h-5 w-5 rounded-sm flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-foreground/10 cursor-pointer shrink-0"
             :title="t('run.removeFile')"
             @click="removePendingFile(file.id)"
           >
-            <X class="h-2.5 w-2.5" :stroke-width="2.5" />
+            <X class="h-2.5 w-2.5" />
           </button>
         </div>
       </div>
@@ -289,7 +289,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
           v-if="isDraggingFile"
           class="absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary bg-primary/10 text-xs font-medium text-primary pointer-events-none"
         >
-          <Paperclip class="h-4 w-4" :stroke-width="2" />
+          <Paperclip class="h-4 w-4" />
           {{ t('run.dropFileToAttach') }}
         </div>
         <!-- `@path` chips are drawn by a layer under the textarea (VF-13) -->
@@ -322,7 +322,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             :aria-label="t('run.attachFile')"
             @click="onPickFiles"
           >
-            <Paperclip class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <Paperclip class="h-3.5 w-3.5" />
           </Button>
           <CapturePicker
             :project-id="projectId"
@@ -352,7 +352,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
               :aria-expanded="runSettingsOpen"
               @click.stop="toggleRunSettingsMenu"
             >
-              <component :is="engineBadgeIcon" class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+              <component :is="engineBadgeIcon" class="h-3.5 w-3.5 shrink-0" />
               <span v-if="!compactChips" class="text-xs shrink-0">{{ engineBadgeLabel }}</span>
               <span
                 v-if="composerModelLabel && !compactChips"
@@ -362,7 +362,6 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
               <ChevronDown
                 class="h-3 w-3 shrink-0 text-muted-foreground transition-transform duration-200"
                 :class="{ 'rotate-180': runSettingsOpen }"
-                :stroke-width="2"
               />
             </Button>
             <Teleport to="body">
@@ -385,7 +384,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
                   <div class="space-y-3">
                     <div class="space-y-1.5">
                       <div class="flex items-center gap-1.5 text-2xs font-medium uppercase text-muted-foreground">
-                        <Sparkles class="h-3 w-3 shrink-0" :stroke-width="1.5" />
+                        <Sparkles class="h-3 w-3 shrink-0" />
                         <span>{{ t('run.modelSetting') }}</span>
                       </div>
                       <AppSelect
@@ -398,13 +397,13 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
                         :title="t('run.modelTitle')"
                       >
                         <template #leading>
-                          <Sparkles class="h-3 w-3 text-muted-foreground shrink-0" :stroke-width="1.5" />
+                          <Sparkles class="h-3 w-3 text-muted-foreground shrink-0" />
                         </template>
                       </AppSelect>
                     </div>
                     <div v-if="compactChips && effortLevelsNow.length" class="space-y-1.5">
                       <div class="flex items-center gap-1.5 text-2xs font-medium uppercase text-muted-foreground">
-                        <Gauge class="h-3 w-3 shrink-0" :stroke-width="1.5" />
+                        <Gauge class="h-3 w-3 shrink-0" />
                         <span>{{ t('run.runOptions.effort') }}</span>
                       </div>
                       <AppSelect
@@ -418,7 +417,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
                     </div>
                     <div v-if="compactChips" class="space-y-1.5">
                       <div class="flex items-center gap-1.5 text-2xs font-medium uppercase text-muted-foreground">
-                        <MessageSquareText class="h-3 w-3 shrink-0" :stroke-width="1.5" />
+                        <MessageSquareText class="h-3 w-3 shrink-0" />
                         <span>{{ t('run.runOptions.style') }}</span>
                       </div>
                       <AppSelect
@@ -450,7 +449,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
               :title="stopping ? t('run.stopNowTitle') : t('run.cancelRunningTurn')"
               @click="handleCancel"
             >
-              <Square class="h-4 w-4" :stroke-width="2" fill="currentColor" />
+              <Square class="h-4 w-4" fill="currentColor" />
               {{ stopping ? t('run.stopping') : t('run.cancel') }}
             </Button>
             <!-- While running, Cancel is the only action unless there is a
@@ -486,7 +485,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
                     ? t('run.resumeAndSend')
                     : t('run.rerunWithDefault')"
             >
-              <component :is="chatSendLabel === t('run.sendLabelRun') ? Play : Send" class="h-3.5 w-3.5" :stroke-width="2" />
+              <component :is="chatSendLabel === t('run.sendLabelRun') ? Play : Send" class="h-3.5 w-3.5" />
               {{ chatSendLabel }}
             </Button>
           </div>

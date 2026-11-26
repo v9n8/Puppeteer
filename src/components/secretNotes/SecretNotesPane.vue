@@ -699,7 +699,7 @@ onBeforeUnmount(() => {
         <div v-else class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           <template v-if="content !== null">
             <p class="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground" aria-live="off">
-              <Timer class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+              <Timer class="h-4 w-4 shrink-0" aria-hidden="true" />
               {{ t('secretNotes.autoHideIn', { n: hideIn }) }}
             </p>
             <pre class="select-text whitespace-pre-wrap break-words font-mono text-sm leading-relaxed">{{ content }}</pre>
@@ -711,7 +711,7 @@ onBeforeUnmount(() => {
             :disabled="revealing"
             @click="reveal"
           >
-            <Eye class="h-4 w-4" :stroke-width="1.75" />
+            <Eye class="h-4 w-4" />
             <span class="font-mono text-xs tracking-widest">••••••••••••</span>
             <span class="text-2xs">{{ t('secretNotes.clickToReveal') }}</span>
           </button>
@@ -722,7 +722,7 @@ onBeforeUnmount(() => {
       <div v-else class="flex min-w-0 flex-1 items-center justify-center p-6">
         <div class="text-center">
           <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-muted">
-            <ShieldCheck class="h-6 w-6 text-muted-foreground" :stroke-width="1.5" />
+            <ShieldCheck class="h-6 w-6 text-muted-foreground" />
           </div>
           <p class="max-w-xs text-xs text-muted-foreground">{{ t('secretNotes.noSelection') }}</p>
         </div>

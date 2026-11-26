@@ -243,7 +243,7 @@ onUnmounted(() => {
     <ControllerHeader :title="title">
       <template #leading>
         <HeaderButton class="-ml-1.5" :label="t('controller.browser.backToRuns')" @click="emit('back')">
-          <ChevronLeft class="h-4 w-4" :stroke-width="2" />
+          <ChevronLeft class="h-4 w-4" />
         </HeaderButton>
       </template>
       <template #badge>
@@ -254,10 +254,10 @@ onUnmounted(() => {
         class="inline-flex items-center gap-1 text-2xs text-warning"
         :title="t('controller.session.decodeErrorsTitle')"
       >
-        <AlertTriangle class="h-3 w-3" :stroke-width="2" /> {{ decodeErrors }}
+        <AlertTriangle class="h-3 w-3" /> {{ decodeErrors }}
       </span>
       <HeaderButton :label="t('controller.session.disconnect')" @click="emit('disconnect')">
-        <X class="h-4 w-4" :stroke-width="2" />
+        <X class="h-4 w-4" />
       </HeaderButton>
     </ControllerHeader>
 
@@ -276,7 +276,7 @@ onUnmounted(() => {
       class="shrink-0 w-full px-3 py-1.5 text-xs flex items-center justify-center gap-2 bg-warning/15 text-warning hover:bg-warning/25 transition-colors cursor-pointer"
       @click="emit('openInbox')"
     >
-      <AlertTriangle class="h-3.5 w-3.5" :stroke-width="2" />
+      <AlertTriangle class="h-3.5 w-3.5" />
       {{ t('controller.browser.pendingElsewhere', pendingElsewhere.length) }}
     </button>
 
@@ -296,7 +296,7 @@ onUnmounted(() => {
     >
       {{ notice }}
       <button class="text-foreground/40 hover:text-foreground" @click="emit('clearNotice')">
-        <X class="h-3 w-3" :stroke-width="2" />
+        <X class="h-3 w-3" />
       </button>
     </div>
 
@@ -317,7 +317,7 @@ onUnmounted(() => {
         class="absolute bottom-3 left-1/2 -translate-x-1/2 inline-flex items-center gap-1 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow-md hover:bg-accent transition-colors cursor-pointer"
         @click="jumpToNewest"
       >
-        <ArrowDown class="h-3.5 w-3.5" :stroke-width="2" /> {{ t('controller.session.newest') }}
+        <ArrowDown class="h-3.5 w-3.5" /> {{ t('controller.session.newest') }}
       </button>
     </div>
 

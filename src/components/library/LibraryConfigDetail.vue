@@ -50,7 +50,7 @@ function revealInstall() {
       </template>
       <template #actions>
         <Button v-if="item.file" variant="outline" size="sm" :title="item.file" @click="reveal(item.file)">
-          <FolderOpen class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <FolderOpen class="h-3.5 w-3.5" />
           {{ t(revealKey) }}
         </Button>
       </template>
@@ -134,7 +134,7 @@ function revealInstall() {
                   :aria-label="t(revealKey)"
                   @click="revealInstall"
                 >
-                  <FolderOpen class="h-3.5 w-3.5" :stroke-width="1.75" />
+                  <FolderOpen class="h-3.5 w-3.5" />
                 </Button>
               </dd>
             </template>

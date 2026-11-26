@@ -80,7 +80,7 @@ async function save(next: PaletteConfig) {
 <template>
   <Card body-class="p-4 space-y-6">
     <template #header>
-      <Command class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <Command class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('palette.settings.title') }}</span>
       <InfoTip :text="t('palette.settings.help', { shortcut })" />
     </template>
@@ -91,14 +91,14 @@ async function save(next: PaletteConfig) {
         class="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-2xs"
         aria-hidden="true"
       >
-        <Search class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+        <Search class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span class="min-w-0 flex-1 truncate text-muted-foreground">{{ t('palette.box') }}</span>
         <kbd class="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-foreground">{{ shortcut }}</kbd>
         <span class="flex shrink-0 items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 text-foreground">
-          <Pin class="h-3 w-3" :stroke-width="1.75" />{{ t('palette.pin') }}
+          <Pin class="h-3 w-3" />{{ t('palette.pin') }}
         </span>
         <span class="flex shrink-0 items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 text-foreground">
-          <EyeOff class="h-3 w-3" :stroke-width="1.75" />{{ t('palette.hide') }}
+          <EyeOff class="h-3 w-3" />{{ t('palette.hide') }}
         </span>
       </div>
     </section>
@@ -116,7 +116,7 @@ async function save(next: PaletteConfig) {
           :title="t('palette.settings.resetOrderTitle')"
           @click="resetGroups"
         >
-          <RotateCcw class="h-3 w-3" :stroke-width="1.75" />
+          <RotateCcw class="h-3 w-3" />
           {{ t('palette.settings.resetOrder') }}
         </Button>
       </div>
@@ -133,7 +133,7 @@ async function save(next: PaletteConfig) {
             :aria-label="t('palette.settings.moveUp')"
             @click="save(moveGroup(config, g.id, -1))"
           >
-            <ArrowUp class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <ArrowUp class="h-3.5 w-3.5" />
           </Button>
           <Button
             variant="ghost"
@@ -143,7 +143,7 @@ async function save(next: PaletteConfig) {
             :aria-label="t('palette.settings.moveDown')"
             @click="save(moveGroup(config, g.id, 1))"
           >
-            <ArrowDown class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <ArrowDown class="h-3.5 w-3.5" />
           </Button>
           <ToggleSwitch
             :checked="g.enabled"
@@ -161,12 +161,12 @@ async function save(next: PaletteConfig) {
         <InfoTip :text="t('palette.settings.pinnedHelp')" />
         <span class="flex-1" />
         <Button variant="outline" size="xs" :disabled="!config.pinned.length" @click="clearPart('pinned')">
-          <PinOff class="h-3 w-3" :stroke-width="1.75" />
+          <PinOff class="h-3 w-3" />
           {{ t('palette.settings.unpinAll') }}
         </Button>
       </div>
       <p v-if="!config.pinned.length" class="flex items-center gap-1.5 text-2xs text-muted-foreground">
-        <Pin class="h-3 w-3" :stroke-width="1.75" />
+        <Pin class="h-3 w-3" />
         {{ t('palette.settings.pinnedEmpty') }}
       </p>
       <div v-else class="divide-y divide-border/60 rounded-lg border border-border/60">
@@ -181,7 +181,7 @@ async function save(next: PaletteConfig) {
             :aria-label="t('palette.unpin')"
             @click="save(togglePinned(config, id))"
           >
-            <PinOff class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <PinOff class="h-3.5 w-3.5" />
           </Button>
         </div>
       </div>
@@ -194,12 +194,12 @@ async function save(next: PaletteConfig) {
         <InfoTip :text="t('palette.settings.hiddenHelp')" />
         <span class="flex-1" />
         <Button variant="outline" size="xs" :disabled="!config.hidden.length" @click="clearPart('hidden')">
-          <Eye class="h-3 w-3" :stroke-width="1.75" />
+          <Eye class="h-3 w-3" />
           {{ t('palette.settings.unhideAll') }}
         </Button>
       </div>
       <p v-if="!config.hidden.length" class="flex items-center gap-1.5 text-2xs text-muted-foreground">
-        <EyeOff class="h-3 w-3" :stroke-width="1.75" />
+        <EyeOff class="h-3 w-3" />
         {{ t('palette.settings.hiddenEmpty') }}
       </p>
       <div v-else class="divide-y divide-border/60 rounded-lg border border-border/60">
@@ -214,7 +214,7 @@ async function save(next: PaletteConfig) {
             :aria-label="t('palette.settings.unhide')"
             @click="save(unhideItem(config, id))"
           >
-            <Eye class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <Eye class="h-3.5 w-3.5" />
           </Button>
         </div>
       </div>

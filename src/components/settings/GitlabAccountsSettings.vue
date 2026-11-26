@@ -117,7 +117,7 @@ async function handleDeleteGitlabAccount(id: string) {
 <template>
   <Card body-class="p-4 space-y-4">
     <template #header>
-      <Gitlab class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <Gitlab class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('settings.gitlab.title') }}</span>
       <InfoTip v-if="!accountId" :text="t('settings.gitlab.intro')" />
     </template>
@@ -165,7 +165,7 @@ async function handleDeleteGitlabAccount(id: string) {
                   :aria-label="t('common.edit')"
                   @click="startGitlabEdit(acc.id, acc.label, acc.host, acc.email)"
                 >
-                  <Pencil class="h-3.5 w-3.5" :stroke-width="1.75" />
+                  <Pencil class="h-3.5 w-3.5" />
                 </Button>
                 <Button
                   variant="destructive-ghost"
@@ -174,7 +174,7 @@ async function handleDeleteGitlabAccount(id: string) {
                   :aria-label="t('common.delete')"
                   @click="handleDeleteGitlabAccount(acc.id)"
                 >
-                  <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+                  <Trash2 class="h-3.5 w-3.5" />
                 </Button>
               </div>
             </div>
@@ -265,7 +265,7 @@ async function handleDeleteGitlabAccount(id: string) {
             :disabled="!glNewLabel.trim() || !glNewPat.trim() || glAdding"
             @click="handleAddGitlabAccount"
           >
-            <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+            <Plus class="h-3.5 w-3.5" />
             {{ glAdding ? t('settings.gitlab.adding') : t('common.add') }}
           </Button>
         </div>

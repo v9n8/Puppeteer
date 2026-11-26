@@ -36,7 +36,7 @@ const tip = computed(() => {
     :aria-pressed="store.open"
     @click="store.open = !store.open"
   >
-    <AppWindow class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+    <AppWindow class="h-4 w-4" aria-hidden="true" />
     <span v-if="store.count > 0" class="tabular-nums">{{ store.count }}</span>
   </button>
 </template>

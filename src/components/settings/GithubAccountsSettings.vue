@@ -99,7 +99,7 @@ async function handleDeleteAccount(id: string) {
 <template>
   <Card body-class="p-4 space-y-4">
     <template #header>
-      <Github class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <Github class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('settings.github.title') }}</span>
       <InfoTip v-if="!accountId" :text="t('settings.github.intro')" />
     </template>
@@ -146,7 +146,7 @@ async function handleDeleteAccount(id: string) {
                   :aria-label="t('common.edit')"
                   @click="startEdit(acc.id, acc.label)"
                 >
-                  <Pencil class="h-3.5 w-3.5" :stroke-width="1.75" />
+                  <Pencil class="h-3.5 w-3.5" />
                 </Button>
                 <Button
                   variant="destructive-ghost"
@@ -155,7 +155,7 @@ async function handleDeleteAccount(id: string) {
                   :aria-label="t('common.delete')"
                   @click="handleDeleteAccount(acc.id)"
                 >
-                  <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+                  <Trash2 class="h-3.5 w-3.5" />
                 </Button>
               </div>
             </div>
@@ -166,7 +166,7 @@ async function handleDeleteAccount(id: string) {
               <div class="font-medium text-success">{{ t('settings.github.valid') }}</div>
               <p v-if="validations[acc.id].username" class="text-muted-foreground mt-1 truncate">@{{ validations[acc.id].username }}</p>
               <p v-if="!validations[acc.id].has_repo_scope" class="text-warning mt-1 flex items-center gap-1">
-                <AlertTriangle class="h-3 w-3" :stroke-width="1.75" />
+                <AlertTriangle class="h-3 w-3" />
                 {{ t('settings.github.missingRepoScope') }}
               </p>
             </Banner>
@@ -227,7 +227,7 @@ async function handleDeleteAccount(id: string) {
             :disabled="!newLabel.trim() || !newPat.trim() || adding"
             @click="handleAddAccount"
           >
-            <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+            <Plus class="h-3.5 w-3.5" />
             {{ adding ? t('settings.github.adding') : t('common.add') }}
           </Button>
         </div>

@@ -280,8 +280,8 @@ defineExpose({ dir, selectedEntries, refresh })
         @dblclick="onDoubleClick(e)"
         @pointerdown="onPointerDown(e, $event)"
       >
-        <Folder v-if="e.is_dir" class="h-4 w-4 shrink-0 text-primary" :stroke-width="1.75" />
-        <File v-else class="h-4 w-4 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+        <Folder v-if="e.is_dir" class="h-4 w-4 shrink-0 text-primary" />
+        <File v-else class="h-4 w-4 shrink-0 text-muted-foreground" />
         <span class="flex-1 truncate">{{ e.name }}</span>
         <span class="w-20 shrink-0 text-right tabular-nums text-muted-foreground">{{ e.is_dir ? '' : formatSize(e.size) }}</span>
         <span class="w-36 shrink-0 text-right tabular-nums text-muted-foreground">

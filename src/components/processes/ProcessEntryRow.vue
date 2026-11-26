@@ -46,7 +46,7 @@ const expanded = ref(false)
         :aria-expanded="expanded"
         @click="expanded = !expanded"
       >
-        <ChevronRight class="h-3.5 w-3.5 transition-transform" :class="expanded && 'rotate-90'" :stroke-width="2" />
+        <ChevronRight class="h-3.5 w-3.5 transition-transform" :class="expanded && 'rotate-90'" />
       </Button>
 
       <ProcessKindBadge :kind="entry.kind" />
@@ -76,10 +76,10 @@ const expanded = ref(false)
           :aria-label="t('processes.actions.openSession')"
           @click="emit('open')"
         >
-          <ExternalLink class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <ExternalLink class="h-3.5 w-3.5" />
         </Button>
         <Button variant="outline" size="xs" :disabled="busy" :title="t('processes.actions.stopTitle')" @click="emit('stop')">
-          <Square class="h-3 w-3" :stroke-width="2" />
+          <Square class="h-3 w-3" />
           {{ t('processes.actions.stop') }}
         </Button>
         <Button
@@ -90,7 +90,7 @@ const expanded = ref(false)
           :aria-label="t('processes.actions.forceKill')"
           @click="emit('force')"
         >
-          <Skull class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Skull class="h-3.5 w-3.5" />
         </Button>
       </div>
     </div>
@@ -127,7 +127,7 @@ const expanded = ref(false)
                 :aria-label="t('processes.actions.stopProcess')"
                 @click="emit('killPid', p.pid)"
               >
-                <X class="h-3.5 w-3.5" :stroke-width="2" />
+                <X class="h-3.5 w-3.5" />
               </Button>
             </td>
           </tr>

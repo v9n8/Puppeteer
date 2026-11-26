@@ -75,7 +75,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
         </span>
       </span>
       <Button variant="outline" size="xs" @click="openDefault">
-        <ExternalLink class="h-3 w-3" :stroke-width="1.75" />
+        <ExternalLink class="h-3 w-3" />
         {{ t('slackThread.lightbox.openDefault') }}
       </Button>
       <button
@@ -85,7 +85,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
         :aria-label="t('slackThread.lightbox.close')"
         @click="emit('close')"
       >
-        <X class="h-4 w-4" :stroke-width="2" />
+        <X class="h-4 w-4" />
       </button>
     </div>
 
@@ -103,7 +103,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
           :aria-label="t('slackThread.lightbox.prev')"
           @click="step(-1)"
         >
-          <ChevronLeft class="h-5 w-5" :stroke-width="2" />
+          <ChevronLeft class="h-5 w-5" />
         </button>
         <button
           type="button"
@@ -112,7 +112,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
           :aria-label="t('slackThread.lightbox.next')"
           @click="step(1)"
         >
-          <ChevronRight class="h-5 w-5" :stroke-width="2" />
+          <ChevronRight class="h-5 w-5" />
         </button>
       </template>
     </div>

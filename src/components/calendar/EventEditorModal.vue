@@ -379,7 +379,7 @@ const isEdit = computed(() => props.mode === 'edit')
         class="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         @click="form.allDay = !form.allDay"
       >
-        <CalendarClock class="h-4 w-4 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+        <CalendarClock class="h-4 w-4 shrink-0 text-muted-foreground" />
         <span class="min-w-0 flex-1 text-sm text-foreground">{{ t('calendar.editor.allDay') }}</span>
         <span
           class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
@@ -437,7 +437,7 @@ const isEdit = computed(() => props.mode === 'edit')
               :aria-label="t('common.delete')"
               @click="removeAttendee(email)"
             >
-              <X class="h-3 w-3" :stroke-width="2" />
+              <X class="h-3 w-3" />
             </button>
           </Badge>
         </div>
@@ -452,7 +452,7 @@ const isEdit = computed(() => props.mode === 'edit')
             @blur="addAttendee"
           />
           <Button variant="outline" size="sm" @click="addAttendee">
-            <Plus class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('calendar.editor.addAttendee') }}
+            <Plus class="h-3.5 w-3.5" /> {{ t('calendar.editor.addAttendee') }}
           </Button>
         </div>
       </div>
@@ -480,12 +480,12 @@ const isEdit = computed(() => props.mode === 'edit')
           />
           <span class="text-xs text-muted-foreground">{{ t('calendar.editor.minutesBefore') }}</span>
           <Button variant="destructive-ghost" size="icon" :title="t('common.delete')" :aria-label="t('common.delete')" @click="removeReminder(i)">
-            <X class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <X class="h-3.5 w-3.5" />
           </Button>
         </div>
         <div>
           <Button variant="outline" size="sm" @click="addReminder">
-            <Plus class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('calendar.editor.addReminder') }}
+            <Plus class="h-3.5 w-3.5" /> {{ t('calendar.editor.addReminder') }}
           </Button>
         </div>
       </div>
@@ -518,7 +518,7 @@ const isEdit = computed(() => props.mode === 'edit')
         class="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         @click="form.addMeet = !form.addMeet"
       >
-        <Video class="h-4 w-4 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+        <Video class="h-4 w-4 shrink-0 text-muted-foreground" />
         <span class="min-w-0 flex-1 text-sm text-foreground">{{ t('calendar.editor.addMeet') }}</span>
         <span
           class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"

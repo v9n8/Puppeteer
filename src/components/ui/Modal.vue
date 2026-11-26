@@ -130,7 +130,7 @@ onBeforeUnmount(() => {
           :title="t('common.closeEsc')"
           @click="close"
         >
-          <X class="h-4 w-4" :stroke-width="1.75" />
+          <X class="h-4 w-4" />
         </button>
       </div>
 

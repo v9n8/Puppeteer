@@ -132,7 +132,7 @@ async function detach(tab: FileTab) {
           :aria-label="t('run.sessionTabs.detachTip')"
           @click="detach(tab)"
         >
-          <SquareArrowOutUpRight class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          <SquareArrowOutUpRight class="h-4 w-4" aria-hidden="true" />
         </Button>
       </template>
     </FileViewer>

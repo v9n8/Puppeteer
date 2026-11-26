@@ -13,7 +13,7 @@ const { t } = useI18n()
 <template>
   <div class="rounded-md border border-border bg-background" aria-hidden="true">
     <div class="flex h-8 items-center gap-2 border-b border-border px-3 text-xs text-muted-foreground">
-      <Eye class="h-4 w-4 shrink-0" :stroke-width="1.75" />
+      <Eye class="h-4 w-4 shrink-0" />
       <span>{{ t('settings.general.preview') }}</span>
       <span class="ml-auto truncate">{{ summary }}</span>
     </div>
@@ -35,7 +35,7 @@ const { t } = useI18n()
       <div class="chat-text min-w-0">
         <div class="flex items-center gap-2 text-xs">
           <span class="grid h-5 w-5 place-items-center rounded bg-primary text-primary-foreground">
-            <Sparkles class="h-3 w-3" :stroke-width="2" />
+            <Sparkles class="h-3 w-3" />
           </span>
           <span class="font-medium">Claude</span>
         </div>

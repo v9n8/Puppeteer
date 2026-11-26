@@ -291,20 +291,20 @@ const labelClass = 'text-2xs font-medium text-muted-foreground uppercase trackin
         <DropdownMenu v-if="server" align="right">
           <template #trigger>
             <Button variant="outline" size="icon" :title="t('servers.detail.moreActions')" :aria-label="t('servers.detail.moreActions')">
-              <MoreHorizontal class="h-3.5 w-3.5" :stroke-width="1.75" />
+              <MoreHorizontal class="h-3.5 w-3.5" />
             </Button>
           </template>
           <DropdownItem @click="copySsh">
-            <Copy class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <Copy class="h-3.5 w-3.5" />
             {{ t('servers.detail.copySsh') }}
           </DropdownItem>
           <DropdownItem @click="emit('duplicate')">
-            <CopyPlus class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <CopyPlus class="h-3.5 w-3.5" />
             {{ t('servers.detail.duplicate') }}
           </DropdownItem>
           <DropdownSeparator />
           <DropdownItem variant="destructive" :disabled="deleting" @click="emit('delete')">
-            <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <Trash2 class="h-3.5 w-3.5" />
             {{ t('common.delete') }}
           </DropdownItem>
         </DropdownMenu>
@@ -354,7 +354,7 @@ const labelClass = 'text-2xs font-medium text-muted-foreground uppercase trackin
             </div>
             <div class="flex items-center gap-2">
               <div class="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-border bg-muted/30 px-2.5 text-xs">
-                <KeyRound class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+                <KeyRound class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                 <div class="min-w-0 flex-1">
                   <div class="truncate font-mono" :class="privateKeyName ? 'text-foreground' : 'text-muted-foreground'">
                     {{ privateKeyName || privateKeyStateLabel }}
@@ -368,7 +368,7 @@ const labelClass = 'text-2xs font-medium text-muted-foreground uppercase trackin
                 </span>
               </div>
               <Button variant="outline" size="sm" @click="handleChoosePrivateKey">
-                <Upload class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <Upload class="h-3.5 w-3.5" />
                 {{ privateKeyName ? t('servers.editor.change') : t('servers.editor.choose') }}
               </Button>
               <Button
@@ -378,7 +378,7 @@ const labelClass = 'text-2xs font-medium text-muted-foreground uppercase trackin
                 :title="t('servers.editor.clearSelectedKey')"
                 @click="privateKeySourcePath = ''"
               >
-                <X class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <X class="h-3.5 w-3.5" />
               </Button>
             </div>
             <p v-if="fieldError('key')" class="text-2xs text-destructive">{{ fieldError('key') }}</p>
@@ -416,7 +416,7 @@ const labelClass = 'text-2xs font-medium text-muted-foreground uppercase trackin
                 :aria-label="t('common.remove')"
                 @click="removeTag(tag)"
               >
-                <X class="h-2.5 w-2.5" :stroke-width="2" />
+                <X class="h-2.5 w-2.5" />
               </button>
             </span>
             <input
@@ -447,8 +447,8 @@ const labelClass = 'text-2xs font-medium text-muted-foreground uppercase trackin
               :title="isNew ? t('servers.editor.saveFirst') : t('servers.list.testTitle')"
               @click="emit('test')"
             >
-              <Loader2 v-if="testing" class="h-3 w-3 animate-spin" :stroke-width="2" />
-              <Plug v-else class="h-3 w-3" :stroke-width="1.75" />
+              <Loader2 v-if="testing" class="h-3 w-3 animate-spin" />
+              <Plug v-else class="h-3 w-3" />
               {{ testing ? t('servers.editor.testing') : t('servers.detail.test') }}
             </Button>
           </div>

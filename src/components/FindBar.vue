@@ -23,7 +23,7 @@ const { query, caseSensitive, count, current, inputEl } = props.find
   <div
     class="flex items-center gap-1 rounded-md border border-border bg-card px-1.5 py-1 shadow-lg shadow-black/30"
   >
-    <Search class="h-3.5 w-3.5 text-foreground/40 shrink-0" :stroke-width="1.75" />
+    <Search class="h-3.5 w-3.5 text-foreground/40 shrink-0" />
     <input
       ref="inputEl"
       v-model="query"
@@ -47,7 +47,7 @@ const { query, caseSensitive, count, current, inputEl } = props.find
       :aria-pressed="caseSensitive"
       @click="caseSensitive = !caseSensitive"
     >
-      <CaseSensitive class="h-3.5 w-3.5" :stroke-width="1.75" />
+      <CaseSensitive class="h-3.5 w-3.5" />
     </Button>
     <Button
       variant="ghost"
@@ -58,7 +58,7 @@ const { query, caseSensitive, count, current, inputEl } = props.find
       :disabled="!count"
       @click="find.step(-1)"
     >
-      <ChevronUp class="h-3.5 w-3.5" :stroke-width="1.75" />
+      <ChevronUp class="h-3.5 w-3.5" />
     </Button>
     <Button
       variant="ghost"
@@ -69,7 +69,7 @@ const { query, caseSensitive, count, current, inputEl } = props.find
       :disabled="!count"
       @click="find.step(1)"
     >
-      <ChevronDown class="h-3.5 w-3.5" :stroke-width="1.75" />
+      <ChevronDown class="h-3.5 w-3.5" />
     </Button>
     <Button
       variant="ghost"
@@ -79,7 +79,7 @@ const { query, caseSensitive, count, current, inputEl } = props.find
       :aria-label="t('find.close')"
       @click="find.closeFind()"
     >
-      <X class="h-3.5 w-3.5" :stroke-width="1.75" />
+      <X class="h-3.5 w-3.5" />
     </Button>
   </div>
 </template>

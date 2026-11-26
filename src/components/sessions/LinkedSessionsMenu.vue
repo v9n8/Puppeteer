@@ -136,7 +136,7 @@ watch(
         class="relative"
         :title="t('sessionLink.buttonTitle', links.length)"
       >
-        <Link2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <Link2 class="h-3.5 w-3.5" />
         {{ t('sessionLink.button') }}
         <span
           class="absolute -right-1 -top-1 flex h-3.5 min-w-[14px] items-center justify-center rounded-full px-0.5 text-2xs font-semibold leading-none"
@@ -170,7 +170,7 @@ watch(
           :aria-label="t('sessionLink.unlink')"
           @click.stop="emit('unlinkRun', link)"
         >
-          <X class="h-3 w-3" :stroke-width="2.25" />
+          <X class="h-3 w-3" />
         </button>
       </div>
 
@@ -188,7 +188,6 @@ watch(
           <div class="relative mb-1">
             <Search
               class="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-              :stroke-width="1.75"
             />
             <input
               ref="searchEl"

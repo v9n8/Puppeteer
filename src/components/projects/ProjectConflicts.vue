@@ -112,14 +112,14 @@ function mtimeText(ms: number | null): string {
 
     <!-- Nothing left to resolve -->
     <div v-if="cards.length === 0" class="flex flex-col items-center gap-1.5 rounded-lg border border-border/60 px-4 py-10 text-center">
-      <CheckCircle2 class="h-5 w-5 text-success" :stroke-width="1.75" />
+      <CheckCircle2 class="h-5 w-5 text-success" />
       <p class="text-sm font-medium">{{ t('projectDetail.noConflictsTitle') }}</p>
       <p class="text-xs text-muted-foreground">{{ t('projectDetail.noConflictsHint') }}</p>
     </div>
 
     <Card v-for="c in cards" :key="c.id" class="@container border-warning/20" bodyClass="p-4">
       <div class="mb-3 flex items-start gap-3">
-        <GitMerge class="mt-0.5 h-4 w-4 shrink-0 text-warning" :stroke-width="1.75" />
+        <GitMerge class="mt-0.5 h-4 w-4 shrink-0 text-warning" />
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-1.5">
             <p class="break-all font-mono text-sm font-medium">{{ c.name }}</p>

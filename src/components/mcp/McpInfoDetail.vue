@@ -47,12 +47,12 @@ const meta = computed(() =>
       <template #actions>
         <template v-if="isBuiltin">
           <Button v-if="configurable" variant="outline" size="sm" @click="emit('settings')">
-            <Settings2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <Settings2 class="h-3.5 w-3.5" />
             {{ t('mcp.list.builtin.settings') }}
           </Button>
         </template>
         <Button v-else size="sm" :disabled="adding" @click="emit('add')">
-          <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+          <Plus class="h-3.5 w-3.5" />
           {{ adding ? t('mcp.list.adding') : t('common.add') }}
         </Button>
       </template>

@@ -19,20 +19,20 @@ const { t } = useI18n()
   <DropdownMenu :align="align">
     <template #trigger>
       <Button size="sm" class="shrink-0">
-        <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+        <Plus class="h-3.5 w-3.5" />
         {{ t('common.new') }}
-        <ChevronDown class="h-3 w-3 opacity-70" :stroke-width="2" />
+        <ChevronDown class="h-3 w-3 opacity-70" />
       </Button>
     </template>
     <DropdownItem @click="emit('manual')">
-      <PencilLine class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <PencilLine class="h-3.5 w-3.5 shrink-0" />
       <span class="flex flex-col">
         <span>{{ t('mcp.list.newManual') }}</span>
         <span class="text-2xs text-muted-foreground">{{ t('mcp.list.newManualHint') }}</span>
       </span>
     </DropdownItem>
     <DropdownItem @click="emit('ai')">
-      <Sparkles class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <Sparkles class="h-3.5 w-3.5 shrink-0" />
       <span class="flex flex-col">
         <span>{{ t('mcp.aiAdd.title') }}</span>
         <span class="text-2xs text-muted-foreground">{{ t('mcp.list.newAiHint') }}</span>

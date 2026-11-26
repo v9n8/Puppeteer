@@ -64,7 +64,7 @@ function onEnter() {
       @update:model-value="emit('update:mode', $event)"
     />
     <div class="relative min-w-0 flex-1">
-      <Search class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" :stroke-width="2" />
+      <Search class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
       <Input
         :model-value="query"
         class="w-full pl-8"
@@ -85,18 +85,18 @@ function onEnter() {
       :aria-label="searching ? t('trash.search.searching') : t('trash.search.submit')"
       @click="emit('submit')"
     >
-      <Search class="h-3.5 w-3.5" :stroke-width="2" />
+      <Search class="h-3.5 w-3.5" />
       <span class="max-[901px]:hidden">{{ searching ? t('trash.search.searching') : t('trash.search.submit') }}</span>
     </Button>
     <DropdownMenu>
       <template #trigger="{ open }">
         <Button variant="outline" size="sm" class="shrink-0 pl-2.5 pr-2" aria-haspopup="menu" :aria-expanded="open">
           {{ t('trash.sortLabel', { sort: sortLabel }) }}
-          <ChevronDown class="h-3.5 w-3.5" :stroke-width="2" />
+          <ChevronDown class="h-3.5 w-3.5" />
         </Button>
       </template>
       <DropdownItem v-for="value in TRASH_SORTS" :key="value" @click="emit('update:sort', value)">
-        <Check class="h-3.5 w-3.5" :class="value === sort ? '' : 'invisible'" :stroke-width="2" />
+        <Check class="h-3.5 w-3.5" :class="value === sort ? '' : 'invisible'" />
         {{ t(`trash.sort.${value}`) }}
       </DropdownItem>
     </DropdownMenu>

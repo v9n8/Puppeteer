@@ -221,7 +221,7 @@ defineExpose({ dirty })
           :title="dirty ? t('library.duplicateSaveFirst') : t('library.duplicateHint')"
           @click="emit('duplicate')"
         >
-          <CopyPlus class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <CopyPlus class="h-3.5 w-3.5" />
           {{ t('library.duplicate') }}
         </Button>
         <Button
@@ -233,7 +233,7 @@ defineExpose({ dirty })
           :aria-label="t('common.delete')"
           @click="emit('delete')"
         >
-          <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Trash2 class="h-3.5 w-3.5" />
         </Button>
       </template>
     </DetailHeader>
@@ -255,7 +255,7 @@ defineExpose({ dirty })
           class="flex min-w-0 items-center gap-1 text-2xs text-muted-foreground"
           :title="item.link_target"
         >
-          <Link2 class="h-3 w-3 shrink-0" :stroke-width="1.75" />
+          <Link2 class="h-3 w-3 shrink-0" />
           <span class="truncate font-mono">{{ item.link_target }}</span>
         </span>
       </div>

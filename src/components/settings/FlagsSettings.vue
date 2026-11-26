@@ -166,17 +166,17 @@ async function restoreDefaults() {
 
     <Card v-else class="overflow-visible" data-settings-id="flags-list">
       <template #header>
-        <Flag class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+        <Flag class="h-3.5 w-3.5 text-muted-foreground" />
         <span class="text-xs font-semibold">{{ t('sessionFlags.settings.title') }}</span>
         <InfoTip :text="t('sessionFlags.settings.footer')" />
         <span class="ml-auto flex shrink-0 items-center gap-1.5">
           <Button variant="ghost" size="sm" :disabled="noRestore" @click="restoreDefaults">
-            <RotateCcw class="h-3.5 w-3.5" :stroke-width="2" />
+            <RotateCcw class="h-3.5 w-3.5" />
             {{ t('sessionFlags.settings.restore') }}
           </Button>
           <InfoTip :text="t('sessionFlags.settings.restoreHint')" />
           <Button variant="outline" size="sm" @click="editor = { flag: null }">
-            <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+            <Plus class="h-3.5 w-3.5" />
             {{ t('sessionFlags.settings.add') }}
           </Button>
         </span>
@@ -196,11 +196,11 @@ async function restoreDefaults() {
         <p class="mx-auto mt-1 max-w-md text-xs text-muted-foreground">{{ t('sessionFlags.settings.emptyBody') }}</p>
         <div class="mt-3 flex justify-center gap-2">
           <Button variant="outline" size="sm" @click="restoreDefaults">
-            <RotateCcw class="h-3.5 w-3.5" :stroke-width="2" />
+            <RotateCcw class="h-3.5 w-3.5" />
             {{ t('sessionFlags.settings.restore') }}
           </Button>
           <Button size="sm" @click="editor = { flag: null }">
-            <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+            <Plus class="h-3.5 w-3.5" />
             {{ t('sessionFlags.settings.add') }}
           </Button>
         </div>

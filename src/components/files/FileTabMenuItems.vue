@@ -36,41 +36,41 @@ const compareLock = computed(() => {
 
 <template>
   <DropdownItem @click="actions.copyAbsPath(projectPath, target)">
-    <Link class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+    <Link class="h-3.5 w-3.5 shrink-0" />
     {{ t('files.tree.copyPath') }}
   </DropdownItem>
   <DropdownItem @click="actions.copyRelPath(target)">
-    <Link2 class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+    <Link2 class="h-3.5 w-3.5 shrink-0" />
     {{ t('files.tree.copyRelativePath') }}
   </DropdownItem>
   <DropdownItem @click="actions.revealInFolder(projectPath, target)">
-    <FolderSearch class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+    <FolderSearch class="h-3.5 w-3.5 shrink-0" />
     {{ t(`files.tree.${REVEAL_KEY[os]}`) }}
   </DropdownItem>
 
   <DropdownSeparator />
   <DropdownItem @click="actions.openInDefaultApp(projectPath, target)">
-    <ExternalLink class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+    <ExternalLink class="h-3.5 w-3.5 shrink-0" />
     {{ t('files.tree.openInDefaultApp') }}
   </DropdownItem>
   <DropdownItem @click="actions.openInVscode(projectPath, target)">
-    <Code2 class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+    <Code2 class="h-3.5 w-3.5 shrink-0" />
     {{ t('files.tree.openInVscode') }}
   </DropdownItem>
   <DropdownItem @click="actions.openInChrome(projectPath, target)">
-    <Globe class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+    <Globe class="h-3.5 w-3.5 shrink-0" />
     {{ t('files.tree.openInChrome') }}
   </DropdownItem>
 
   <DropdownSeparator />
   <DropdownItem @click="actions.mentionInChat(projectPath, target)">
-    <AtSign class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+    <AtSign class="h-3.5 w-3.5 shrink-0" />
     {{ t('files.tree.mentionInChat') }}
   </DropdownItem>
   <!-- A locked row is a disabled button (no pointer events), so the reason rides on a wrapper. -->
   <div :title="compareLock || undefined">
     <DropdownItem :disabled="!!compareLock" @click="emit('compare')">
-      <Columns2 class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <Columns2 class="h-3.5 w-3.5 shrink-0" />
       {{ t('files.tree.compareWith') }}
     </DropdownItem>
   </div>

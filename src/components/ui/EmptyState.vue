@@ -17,7 +17,7 @@ withDefaults(defineProps<{ icon: Component; title?: string; hint?: string; fill?
     :class="fill && 'h-full min-h-80'"
   >
     <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-      <component :is="icon" class="h-6 w-6" :stroke-width="1.5" />
+      <component :is="icon" class="h-6 w-6" />
     </div>
     <p v-if="title" class="text-sm font-semibold text-foreground">{{ title }}</p>
     <p v-if="hint" class="max-w-[46ch] text-xs text-muted-foreground">{{ hint }}</p>

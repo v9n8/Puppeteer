@@ -127,7 +127,7 @@ function onKeydown(e: KeyboardEvent) {
         <div class="space-y-1.5">
           <p>{{ t('slackThread.add.noToken') }}</p>
           <Button variant="outline" size="xs" @click="emit('openMcp')">
-            <Server class="h-3 w-3" :stroke-width="1.75" />
+            <Server class="h-3 w-3" />
             {{ t('slackThread.banner.openMcp') }}
           </Button>
         </div>

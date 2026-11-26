@@ -149,7 +149,7 @@ onMounted(() => {
 <template>
   <Card body-class="divide-y divide-border/50">
     <template #header>
-      <Server class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+      <Server class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('processes.devServers.title') }}</span>
       <span class="flex min-w-0 flex-1 items-center"><InfoTip :text="t('processes.devServers.hint')" /></span>
       <AppSelect
@@ -167,7 +167,7 @@ onMounted(() => {
         :aria-label="t('processes.refresh')"
         @click="load()"
       >
-        <RefreshCw class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <RefreshCw class="h-3.5 w-3.5" />
       </Button>
     </template>
 
@@ -211,14 +211,14 @@ onMounted(() => {
             :aria-expanded="logs.has(s.name)"
             @click="toggleLog(s)"
           >
-            <FileText class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <FileText class="h-3.5 w-3.5" />
           </Button>
           <Button v-if="canStart(s)" variant="outline" size="xs" :disabled="busy.has(s.name)" @click="start(s)">
-            <Play class="h-3 w-3" :stroke-width="2" />
+            <Play class="h-3 w-3" />
             {{ t('processes.devServers.start') }}
           </Button>
           <Button v-else-if="canStop(s)" variant="outline" size="xs" :disabled="busy.has(s.name)" @click="stop(s)">
-            <Square class="h-3 w-3" :stroke-width="2" />
+            <Square class="h-3 w-3" />
             {{ t('processes.actions.stop') }}
           </Button>
         </div>

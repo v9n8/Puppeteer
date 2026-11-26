@@ -154,7 +154,7 @@ function statusDotClass(run: RunInfo): string {
           class="w-full flex items-center gap-2.5 px-3 py-3 text-left border-b border-border/40 hover:bg-accent transition-colors cursor-pointer"
           @click="emit('update:selectedProjectId', p.id)"
         >
-          <FolderGit2 class="shrink-0 h-4 w-4 text-foreground/40" :stroke-width="2" />
+          <FolderGit2 class="shrink-0 h-4 w-4 text-foreground/40" />
           <span class="min-w-0 flex-1">
             <span class="block text-sm truncate">{{ p.name }}</span>
             <span class="block text-2xs text-foreground/45">
@@ -166,9 +166,9 @@ function statusDotClass(run: RunInfo): string {
             class="shrink-0 inline-flex items-center gap-1 rounded-md bg-warning/15 px-1.5 py-0.5 text-2xs font-medium text-warning"
             :title="t('controller.browser.needsApproval')"
           >
-            <AlertTriangle class="h-3 w-3" :stroke-width="2" /> {{ p.pending }}
+            <AlertTriangle class="h-3 w-3" /> {{ p.pending }}
           </span>
-          <ChevronRight class="shrink-0 h-4 w-4 text-foreground/30" :stroke-width="2" />
+          <ChevronRight class="shrink-0 h-4 w-4 text-foreground/30" />
         </button>
         <p v-if="pendingRunIds.length" class="px-3 py-3 text-center text-2xs text-foreground/45">
           {{ t('controller.browser.pendingInInbox') }}
@@ -201,9 +201,9 @@ function statusDotClass(run: RunInfo): string {
             class="shrink-0 inline-flex items-center gap-1 rounded-md bg-warning/15 px-1.5 py-0.5 text-2xs font-medium text-warning"
             :title="t('controller.browser.needsApproval')"
           >
-            <AlertTriangle class="h-3 w-3" :stroke-width="2" />
+            <AlertTriangle class="h-3 w-3" />
           </span>
-          <ChevronRight class="shrink-0 h-4 w-4 text-foreground/30" :stroke-width="2" />
+          <ChevronRight class="shrink-0 h-4 w-4 text-foreground/30" />
         </button>
       </template>
     </main>

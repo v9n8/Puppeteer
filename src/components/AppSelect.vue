@@ -254,7 +254,6 @@ watch(isOpen, (val) => {
           isOpen && 'rotate-180',
           size === 'md' || size === 'chip' ? 'h-3.5 w-3.5' : 'h-3 w-3',
         ]"
-        :stroke-width="2"
       />
     </button>
 
@@ -303,12 +302,11 @@ watch(isOpen, (val) => {
             @mousedown.prevent="select(option.value)"
           >
             <Check
-              class="shrink-0 text-primary mt-0.5"
+              class="shrink-0 text-primary mt-0.5 icon-tick"
               :class="[
                 option.value === modelValue ? 'opacity-100' : 'opacity-0',
                 size === 'md' ? 'h-3.5 w-3.5' : 'h-3 w-3',
               ]"
-              :stroke-width="2.5"
             />
             <span class="flex min-w-0 flex-col">
               <span class="flex min-w-0 items-center gap-1">
@@ -319,7 +317,7 @@ watch(isOpen, (val) => {
                   :title="t('common.default')"
                   :aria-label="t('common.default')"
                 >
-                  <Star :class="size === 'md' ? 'h-3.5 w-3.5' : 'h-3 w-3'" :stroke-width="2" fill="currentColor" />
+                  <Star :class="size === 'md' ? 'h-3.5 w-3.5' : 'h-3 w-3'" fill="currentColor" />
                 </span>
                 <span class="truncate">{{ option.label }}</span>
               </span>

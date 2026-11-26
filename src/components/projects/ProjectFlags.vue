@@ -138,12 +138,12 @@ async function removeFlag(flag: SessionFlag) {
     <template v-else>
       <Card class="overflow-visible">
         <template #header>
-          <Flag class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+          <Flag class="h-3.5 w-3.5 text-muted-foreground" />
           <span class="text-xs font-semibold">{{ t('sessionFlags.project.sharedTitle') }}</span>
           <span class="text-xs tabular-nums text-muted-foreground">{{ shared.length }}</span>
           <span v-if="canManage" class="ml-auto flex shrink-0 items-center">
             <Button variant="ghost" size="icon-sm" :title="t('sessionFlags.project.sharedSettingsTip')" :aria-label="t('sessionFlags.project.sharedSettingsTip')" @click="openManage">
-              <Settings class="h-3.5 w-3.5" :stroke-width="1.5" />
+              <Settings class="h-3.5 w-3.5" />
             </Button>
           </span>
         </template>
@@ -159,12 +159,12 @@ async function removeFlag(flag: SessionFlag) {
 
       <Card class="overflow-visible">
         <template #header>
-          <Flag class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+          <Flag class="h-3.5 w-3.5 text-muted-foreground" />
           <span class="text-xs font-semibold">{{ t('sessionFlags.project.ownTitle') }}</span>
           <InfoTip :text="t('sessionFlags.project.footer', { project: project.name })" />
           <span class="ml-auto flex shrink-0 items-center">
             <Button variant="outline" size="sm" :title="t('sessionFlags.project.addTip')" @click="editor = { flag: null }">
-              <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+              <Plus class="h-3.5 w-3.5" />
               {{ t('sessionFlags.project.add') }}
             </Button>
           </span>

@@ -459,7 +459,7 @@ onBeforeUnmount(() => {
       <p class="truncate" :title="store.viewError">{{ errorLine(store.viewError) }}</p>
       <template #actions>
         <Button variant="outline" size="xs" @click="store.reloadView()">
-          <RotateCw class="h-3 w-3" :stroke-width="1.75" />
+          <RotateCw class="h-3 w-3" />
           {{ t('slackThread.banner.retry') }}
         </Button>
       </template>
@@ -515,12 +515,12 @@ onBeforeUnmount(() => {
       <div v-else class="flex min-w-0 flex-1 items-center justify-center p-6">
         <div class="text-center">
           <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-muted">
-            <Slack class="h-6 w-6 text-muted-foreground" :stroke-width="1.5" />
+            <Slack class="h-6 w-6 text-muted-foreground" />
           </div>
           <template v-if="store.selectedId && store.viewError">
             <p class="max-w-sm text-xs text-destructive">{{ errorLine(store.viewError) }}</p>
             <Button variant="outline" size="xs" class="mt-2" @click="store.reloadView()">
-              <RotateCw class="h-3 w-3" :stroke-width="1.75" />
+              <RotateCw class="h-3 w-3" />
               {{ t('slackThread.banner.retry') }}
             </Button>
           </template>

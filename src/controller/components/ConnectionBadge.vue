@@ -29,16 +29,16 @@ const tone = computed(() =>
 
 <template>
   <span class="inline-flex min-w-0 items-center gap-1 text-xs font-medium" :class="tone" :title="statusLabel">
-    <Loader2 v-if="busy" class="h-3.5 w-3.5 shrink-0 animate-spin" :stroke-width="2" />
-    <Wifi v-else-if="connected" class="h-3.5 w-3.5 shrink-0" :stroke-width="2" />
-    <WifiOff v-else class="h-3.5 w-3.5 shrink-0" :stroke-width="2" />
+    <Loader2 v-if="busy" class="h-3.5 w-3.5 shrink-0 animate-spin" />
+    <Wifi v-else-if="connected" class="h-3.5 w-3.5 shrink-0" />
+    <WifiOff v-else class="h-3.5 w-3.5 shrink-0" />
     <span v-if="!healthy" class="truncate">{{ statusLabel }}</span>
     <span
       v-if="hostFingerprint"
       class="inline-flex shrink-0 text-success"
       :title="t('controller.session.verifiedFingerprint', { fp: hostFingerprint })"
     >
-      <ShieldCheck class="h-3.5 w-3.5" :stroke-width="2" />
+      <ShieldCheck class="h-3.5 w-3.5" />
     </span>
   </span>
 </template>

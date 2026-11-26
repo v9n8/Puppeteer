@@ -124,7 +124,7 @@ function onDblClick() {
           :disabled="zoom <= ZOOM_MIN"
           @click="zoomOut"
         >
-          <ZoomOut class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <ZoomOut class="h-3.5 w-3.5" />
         </button>
         <button
           class="px-1.5 h-7 text-2xs tabular-nums text-foreground/60 hover:text-foreground border-x border-border select-none cursor-pointer min-w-[3rem]"
@@ -137,7 +137,7 @@ function onDblClick() {
           :disabled="zoom >= ZOOM_MAX"
           @click="zoomIn"
         >
-          <ZoomIn class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <ZoomIn class="h-3.5 w-3.5" />
         </button>
       </div>
 
@@ -150,7 +150,7 @@ function onDblClick() {
         :aria-label="t('files.compare.swap')"
         @click="emit('swap')"
       >
-        <ArrowLeftRight class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <ArrowLeftRight class="h-3.5 w-3.5" />
       </Button>
       <!-- Close -->
       <Button
@@ -161,7 +161,7 @@ function onDblClick() {
         :aria-label="t('common.close')"
         @click="emit('close')"
       >
-        <X class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <X class="h-3.5 w-3.5" />
       </Button>
     </div>
 

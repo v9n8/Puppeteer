@@ -70,9 +70,9 @@ function unlistedWorkers(s: TrashSession): number {
         :aria-label="open ? t('trash.collapse') : t('trash.expand')"
         @click="emit('toggle')"
       >
-        <ChevronRight class="h-4 w-4 transition-transform" :class="open && 'rotate-90'" :stroke-width="2" />
+        <ChevronRight class="h-4 w-4 transition-transform" :class="open && 'rotate-90'" />
       </button>
-      <FolderX v-if="group.projectTrashed" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+      <FolderX v-if="group.projectTrashed" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       <div class="min-w-0 flex-1">
         <div class="flex flex-wrap items-center gap-2">
           <button
@@ -95,11 +95,11 @@ function unlistedWorkers(s: TrashSession): number {
         </p>
       </div>
       <Button variant="ghost" size="xs" class="min-h-7" :disabled="busy" @click="emit('restoreGroup')">
-        <ArchiveRestore class="h-3 w-3" :stroke-width="2" />
+        <ArchiveRestore class="h-3 w-3" />
         {{ restoreLabel }}
       </Button>
       <Button v-if="!remote" variant="destructive-ghost" size="xs" class="min-h-7" :disabled="busy" @click="emit('purgeGroup')">
-        <Trash2 class="h-3 w-3" :stroke-width="2" />
+        <Trash2 class="h-3 w-3" />
         {{ purgeLabel }}
       </Button>
     </header>
@@ -115,7 +115,6 @@ function unlistedWorkers(s: TrashSession): number {
               :is="runStatusIcon(s.run.status)"
               class="h-3.5 w-3.5 shrink-0"
               :class="runStatusColorClass(s.run.status)"
-              :stroke-width="1.75"
             />
             <div class="min-w-0 flex-1 space-y-0.5">
               <div class="flex flex-wrap items-center gap-2">
@@ -152,7 +151,7 @@ function unlistedWorkers(s: TrashSession): number {
               :aria-label="t('trash.restore')"
               @click="emit('restoreSession', s)"
             >
-              <ArchiveRestore class="h-3.5 w-3.5" :stroke-width="1.75" />
+              <ArchiveRestore class="h-3.5 w-3.5" />
             </Button>
             <Button
               v-if="!remote"
@@ -164,7 +163,7 @@ function unlistedWorkers(s: TrashSession): number {
               :aria-label="t('trash.purge')"
               @click="emit('purgeSession', s)"
             >
-              <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+              <Trash2 class="h-3.5 w-3.5" />
             </Button>
           </div>
           <ul v-if="workersOpen.has(s.run.id)" class="space-y-1 border-t border-border/40 bg-muted/30 py-2 pl-10 pr-3 text-[13px]">
@@ -173,7 +172,6 @@ function unlistedWorkers(s: TrashSession): number {
                 :is="runStatusIcon(w.status)"
                 class="h-3.5 w-3.5 shrink-0"
                 :class="runStatusColorClass(w.status)"
-                :stroke-width="1.75"
               />
               <span class="truncate">{{ labelOf(w) }}</span>
               <Badge size="xs">{{ w.engine }}</Badge>

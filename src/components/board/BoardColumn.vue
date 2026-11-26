@@ -58,14 +58,14 @@ const emptyText = computed(() => {
       :aria-label="t('board.column.unfold')"
       @click="emit('toggle')"
     >
-      <ChevronsRight class="h-4 w-4 shrink-0" :stroke-width="1.75" />
+      <ChevronsRight class="h-4 w-4 shrink-0" />
       <span class="font-mono text-2xs">{{ count }}</span>
       <span class="text-2xs font-medium" style="writing-mode: vertical-rl">{{ label }}</span>
     </button>
 
     <template v-else>
       <header class="flex h-10 shrink-0 items-center gap-1.5 border-b border-border py-1 pl-2.5 pr-1.5 font-semibold">
-        <CircleDashed v-if="column.kind === 'none'" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+        <CircleDashed v-if="column.kind === 'none'" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span v-else-if="column.flag" class="h-2.5 w-2.5 shrink-0 rounded-full" :class="swatchClass(column.flag.color)" aria-hidden="true" />
         <h2 v-if="project" class="flex min-w-0 flex-1 flex-col leading-tight" :title="`${label} · ${project}`">
           <span class="truncate text-sm font-semibold">{{ label }}</span>
@@ -81,13 +81,13 @@ const emptyText = computed(() => {
           :aria-label="t('board.column.fold')"
           @click="emit('toggle')"
         >
-          <ChevronsLeft class="h-4 w-4" :stroke-width="1.75" />
+          <ChevronsLeft class="h-4 w-4" />
         </button>
       </header>
 
       <div data-board-cards class="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
         <p v-if="drop === 'blocked'" class="flex items-start gap-1.5 rounded border border-destructive/30 bg-destructive/10 px-2 py-1.5 text-2xs text-destructive">
-          <Ban class="mt-0.5 h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+          <Ban class="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span class="min-w-0 [overflow-wrap:anywhere]">{{ blockedReason }}</span>
         </p>
         <template v-for="card in cards" :key="card.id">

@@ -210,13 +210,13 @@ onMounted(async () => {
     <div class="flex flex-col max-h-[60vh] min-h-40">
       <div class="flex items-center gap-1.5 border-b border-border px-3 py-2">
         <Button variant="ghost" size="icon" :title="t('remoteFiles.up')" :aria-label="t('remoteFiles.up')" :disabled="!parentDir(dir)" @click="goUp">
-          <ArrowUp class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <ArrowUp class="h-3.5 w-3.5" />
         </Button>
         <Button variant="ghost" size="icon" :title="t('remoteFiles.home')" :aria-label="t('remoteFiles.home')" @click="goHome">
-          <Home class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Home class="h-3.5 w-3.5" />
         </Button>
         <Button variant="ghost" size="icon" :title="t('common.refresh')" :aria-label="t('common.refresh')" :disabled="!dir" @click="navigate(dir)">
-          <RefreshCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" :stroke-width="1.75" />
+          <RefreshCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />
         </Button>
         <Input
           v-model="pathInput"
@@ -246,8 +246,8 @@ onMounted(async () => {
           @click="onClick(e, $event)"
           @dblclick="onDoubleClick(e)"
         >
-          <Folder v-if="e.is_dir" class="h-4 w-4 shrink-0 text-primary" :stroke-width="1.75" />
-          <File v-else class="h-4 w-4 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+          <Folder v-if="e.is_dir" class="h-4 w-4 shrink-0 text-primary" />
+          <File v-else class="h-4 w-4 shrink-0 text-muted-foreground" />
           <span class="flex-1 truncate">{{ e.name }}</span>
           <span class="w-20 shrink-0 text-right tabular-nums text-muted-foreground">{{ e.is_dir ? '' : formatSize(e.size) }}</span>
           <span class="w-40 shrink-0 text-right tabular-nums text-muted-foreground">

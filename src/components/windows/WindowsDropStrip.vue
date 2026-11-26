@@ -45,7 +45,7 @@ const text = computed(() => {
       role="status"
       aria-live="polite"
     >
-      <component :is="tone === 'refused' ? Ban : SquareArrowDownLeft" class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+      <component :is="tone === 'refused' ? Ban : SquareArrowDownLeft" class="h-4 w-4 shrink-0" aria-hidden="true" />
       <span class="min-w-0 truncate" :class="tone === 'idle' ? '' : 'font-medium'" :title="text">{{ text }}</span>
     </div>
   </div>

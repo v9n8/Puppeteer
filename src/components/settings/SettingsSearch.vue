@@ -81,7 +81,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown, tru
 
 <template>
   <div class="relative w-[260px] min-w-[160px] shrink">
-    <Search class="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" :stroke-width="1.75" aria-hidden="true" />
+    <Search class="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
     <input
       ref="input"
       v-model="query"
@@ -110,7 +110,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown, tru
       @mousedown.prevent
       @click="clear"
     >
-      <X class="h-4 w-4" :stroke-width="1.75" />
+      <X class="h-4 w-4" />
     </button>
     <Kbd
       v-else

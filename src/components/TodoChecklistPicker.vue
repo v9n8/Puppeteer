@@ -66,7 +66,7 @@ function onApplyClick(e: MouseEvent) {
         :title="t('run.checklist.title')"
         :aria-label="t('run.checklist.title')"
       >
-        <ListTodo class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <ListTodo class="h-3.5 w-3.5" />
         <span class="text-2xs tabular-nums">{{ done }}/{{ todos.length }}</span>
       </Button>
     </template>
@@ -92,9 +92,9 @@ function onApplyClick(e: MouseEvent) {
               :aria-label="t(STATUS_LABEL[row.status])"
               @click="row.status = nextStatus(row.status)"
             >
-              <CheckCircle2 v-if="row.status === 'completed'" class="h-3.5 w-3.5 text-success" :stroke-width="1.75" />
-              <CircleDot v-else-if="row.status === 'in_progress'" class="h-3.5 w-3.5 text-warning" :stroke-width="1.75" />
-              <Circle v-else class="h-3.5 w-3.5 text-foreground/30" :stroke-width="1.75" />
+              <CheckCircle2 v-if="row.status === 'completed'" class="h-3.5 w-3.5 text-success" />
+              <CircleDot v-else-if="row.status === 'in_progress'" class="h-3.5 w-3.5 text-warning" />
+              <Circle v-else class="h-3.5 w-3.5 text-foreground/30" />
             </button>
             <input
               :ref="(el) => { if (el) inputEls[i] = el as HTMLInputElement }"
@@ -111,7 +111,7 @@ function onApplyClick(e: MouseEvent) {
               :aria-label="t('run.checklist.removeItem')"
               @click="rows.splice(i, 1)"
             >
-              <X class="h-3 w-3" :stroke-width="2" />
+              <X class="h-3 w-3" />
             </button>
           </div>
         </div>
@@ -119,7 +119,7 @@ function onApplyClick(e: MouseEvent) {
 
       <div class="mt-1 flex items-center justify-between gap-2 border-t border-border px-1 pt-1.5 pb-0.5">
         <Button variant="ghost" size="xs" @click.stop="addRow">
-          <Plus class="h-3 w-3" :stroke-width="2" />
+          <Plus class="h-3 w-3" />
           {{ t('run.checklist.addItem') }}
         </Button>
         <span class="inline-flex" @click="onApplyClick">

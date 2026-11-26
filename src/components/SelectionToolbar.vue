@@ -270,7 +270,7 @@ onUnmounted(() => {
           @mousedown.prevent
           @click="run(action)"
         >
-          <component :is="ICONS[action]" class="h-3 w-3 shrink-0" :stroke-width="1.75" />
+          <component :is="ICONS[action]" class="h-3 w-3 shrink-0" />
           <span class="max-w-[14rem] truncate">{{ label(action) }}</span>
         </button>
       </template>

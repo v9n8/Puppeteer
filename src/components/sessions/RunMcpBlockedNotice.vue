@@ -54,7 +54,7 @@ const noProvenance = computed(() => blocked.value.some((e) => e.noProvenance))
         :aria-label="t('run.mcpBlockedDismiss')"
         @click="runId && store.dismiss(runId)"
       >
-        <X class="h-3 w-3" :stroke-width="2.5" />
+        <X class="h-3 w-3" />
       </button>
     </template>
   </Banner>

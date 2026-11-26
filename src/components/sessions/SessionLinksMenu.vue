@@ -75,7 +75,7 @@ function newTodo() {
   <DropdownMenu v-if="enabled.slack || enabled.todos || enabled.notes" align="right" prefer="above">
     <template #trigger="{ open }">
       <button type="button" :class="INFO_CHIP" :title="title" :aria-label="title" aria-haspopup="menu" :aria-expanded="open">
-        <Link2 class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+        <Link2 class="h-3.5 w-3.5 shrink-0" />
         <span v-if="summary.total" class="tabular-nums">{{ summary.total }}</span>
       </button>
     </template>
@@ -92,10 +92,10 @@ function newTodo() {
             :title="t('sessionLink.openSlack')"
             @click="openSlackWindow({ id: th.id })"
           >
-            <Slack class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+            <Slack class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <span class="min-w-0 flex-1 truncate">{{ th.title || t('slackThread.untitled') }}</span>
             <span v-if="channelOf(th)" class="flex shrink-0 items-center text-2xs text-muted-foreground">
-              <Hash class="h-3 w-3" :stroke-width="2" />{{ channelOf(th) }}
+              <Hash class="h-3 w-3" />{{ channelOf(th) }}
             </span>
           </DropdownItem>
         </template>
@@ -129,7 +129,7 @@ function newTodo() {
                 class="flex h-3.5 w-3.5 items-center justify-center rounded-[4px] border"
                 :class="td.done ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/40'"
               >
-                <Check v-if="td.done" class="h-2 w-2" :stroke-width="3" />
+                <Check v-if="td.done" class="h-2 w-2 icon-tick" />
               </span>
             </span>
             <span class="min-w-0 flex-1 truncate" :class="td.done && 'text-muted-foreground line-through'">
@@ -152,7 +152,7 @@ function newTodo() {
             :title="t('sessionLink.openNote')"
             @click="openItem('note', n.id)"
           >
-            <StickyNote class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+            <StickyNote class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <span class="min-w-0 flex-1 truncate">{{ itemLabel(n) }}</span>
           </DropdownItem>
         </template>
@@ -162,11 +162,11 @@ function newTodo() {
       <template v-if="enabled.todos || enabled.notes">
         <DropdownSeparator />
         <DropdownItem v-if="enabled.todos" variant="primary" @click="newTodo">
-          <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+          <Plus class="h-3.5 w-3.5" />
           {{ t('item.newTodo') }}
         </DropdownItem>
         <DropdownItem v-if="enabled.notes" variant="primary" @click="openQuickCapture('note')">
-          <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+          <Plus class="h-3.5 w-3.5" />
           {{ t('item.newNote') }}
         </DropdownItem>
       </template>

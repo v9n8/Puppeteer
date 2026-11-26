@@ -183,7 +183,6 @@ onBeforeUnmount(() => {
       <div class="flex h-12 items-center gap-2.5 border-b border-border px-3.5 text-muted-foreground">
         <Search
           class="pointer-events-none h-4 w-4 shrink-0 text-muted-foreground"
-          :stroke-width="1.75"
         />
         <input
           ref="inputEl"
@@ -215,7 +214,7 @@ onBeforeUnmount(() => {
             @mouseenter="active = rowIndex(item)"
             @click="run(item)"
           >
-            <component :is="item.icon" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+            <component :is="item.icon" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <span class="min-w-0 flex-1 truncate text-sm text-popover-foreground">
               {{ item.label }}
               <span v-if="item.detail" class="ml-1.5 text-2xs text-muted-foreground">{{ item.detail }}</span>
@@ -229,7 +228,7 @@ onBeforeUnmount(() => {
               :aria-label="pinned.has(item.id) ? t('palette.unpin') : t('palette.pin')"
               @click.stop="saveConfig(togglePinned(palette.config, item.id))"
             >
-              <component :is="pinned.has(item.id) ? PinOff : Pin" class="h-3.5 w-3.5" :stroke-width="1.75" />
+              <component :is="pinned.has(item.id) ? PinOff : Pin" class="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
@@ -239,7 +238,7 @@ onBeforeUnmount(() => {
               :aria-label="t('palette.hide')"
               @click.stop="saveConfig(hideItem(palette.config, item.id))"
             >
-              <EyeOff class="h-3.5 w-3.5" :stroke-width="1.75" />
+              <EyeOff class="h-3.5 w-3.5" />
             </button>
           </div>
         </section>
@@ -256,7 +255,7 @@ onBeforeUnmount(() => {
             @mouseenter="active = rowIndex(searchRow!)"
             @click="run(searchRow!)"
           >
-            <Search class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+            <Search class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <span class="min-w-0 flex-1 truncate text-sm text-popover-foreground">{{ searchRow.label }}</span>
             <kbd v-if="searchShortcut" class="shrink-0 rounded border border-border/70 px-1 font-sans text-2xs text-muted-foreground">{{ searchShortcut }}</kbd>
           </div>

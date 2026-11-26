@@ -62,7 +62,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: T] }>()
       :disabled="o.disabled"
       @click="emit('update:modelValue', o.value)"
     >
-      <component :is="o.icon" v-if="o.icon" :class="iconOnly ? 'h-3.5 w-3.5' : 'h-3 w-3'" :stroke-width="iconOnly ? 1.75 : 2" />
+      <component :is="o.icon" v-if="o.icon" :class="iconOnly ? 'h-3.5 w-3.5' : 'h-3 w-3'" />
       <span v-if="!iconOnly" class="min-w-0 truncate">{{ o.label }}</span>
     </button>
   </div>

@@ -56,15 +56,15 @@ const tip = computed(() => {
     :aria-label="compact ? tip : undefined"
     @click="action()"
   >
-    <component :is="icon" class="h-4 w-4 shrink-0" :stroke-width="1.75" />
+    <component :is="icon" class="h-4 w-4 shrink-0" />
     <template v-if="!compact">
       <span class="flex-1 truncate text-left">{{ label }}</span>
       <span v-if="inOwnWindow" class="shrink-0" :title="t('nav.openInWindow')" :aria-label="t('nav.openInWindow')">
-        <ArrowUpRight class="h-4 w-4" :stroke-width="1.75" />
+        <ArrowUpRight class="h-4 w-4" />
       </span>
       <SidebarBadge :badge="badge" />
     </template>
-    <ArrowUpRight v-else-if="inOwnWindow" class="absolute right-px top-px h-3 w-3" :stroke-width="2" />
+    <ArrowUpRight v-else-if="inOwnWindow" class="absolute right-px top-px h-3 w-3" />
     <span v-if="inOwnWindow" class="sr-only">({{ t('nav.opensInWindow') }})</span>
   </button>
   <RouterLink
@@ -78,14 +78,14 @@ const tip = computed(() => {
       v-if="active"
       class="app-nav-indicator absolute left-0 inset-y-[6px] w-[2px] rounded-r-full bg-primary"
     />
-    <component :is="icon" class="h-4 w-4 shrink-0" :stroke-width="1.75" />
+    <component :is="icon" class="h-4 w-4 shrink-0" />
     <template v-if="!compact">
       <span class="flex-1 truncate">{{ label }}</span>
       <span v-if="inOwnWindow" class="shrink-0" :title="t('nav.openInWindow')" :aria-label="t('nav.openInWindow')">
-        <ArrowUpRight class="h-4 w-4" :stroke-width="1.75" />
+        <ArrowUpRight class="h-4 w-4" />
       </span>
       <SidebarBadge :badge="badge" />
     </template>
-    <ArrowUpRight v-else-if="inOwnWindow" class="absolute right-px top-px h-3 w-3" :stroke-width="2" />
+    <ArrowUpRight v-else-if="inOwnWindow" class="absolute right-px top-px h-3 w-3" />
   </RouterLink>
 </template>

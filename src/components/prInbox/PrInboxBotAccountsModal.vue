@@ -31,7 +31,7 @@ function add() {
       <form class="flex items-center gap-2" @submit.prevent="add">
         <Input v-model="draft" :placeholder="t('prInbox.botAccounts.placeholder')" class="flex-1" />
         <Button type="submit" :disabled="!draft.trim()">
-          <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+          <Plus class="h-3.5 w-3.5" />
           {{ t('prInbox.botAccounts.add') }}
         </Button>
         <InfoTip :text="t('prInbox.botAccounts.hint')" />
@@ -49,7 +49,7 @@ function add() {
             :aria-label="t('prInbox.botAccounts.remove')"
             @click="store.removeBotLogin(login)"
           >
-            <X class="h-3.5 w-3.5" :stroke-width="2" />
+            <X class="h-3.5 w-3.5" />
           </Button>
         </li>
       </ul>

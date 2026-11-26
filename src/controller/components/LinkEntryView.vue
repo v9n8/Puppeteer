@@ -117,7 +117,7 @@ onMounted(() => {
     <div class="w-full max-w-md space-y-6">
       <div class="text-center space-y-2">
         <div class="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-primary/15 text-primary">
-          <ShieldCheck class="h-6 w-6" :stroke-width="1.75" />
+          <ShieldCheck class="h-6 w-6" />
         </div>
         <h1 class="text-lg font-semibold">{{ t('controller.link.title') }}</h1>
         <p class="text-sm text-foreground/60">
@@ -142,7 +142,7 @@ onMounted(() => {
           @keydown.ctrl.enter="enterUnlessIme($event, submitManual)"
         />
         <Button variant="primary" class="w-full" @click="submitManual">
-          <Link2 class="h-4 w-4" :stroke-width="2" /> {{ t('controller.link.continue') }}
+          <Link2 class="h-4 w-4" /> {{ t('controller.link.continue') }}
         </Button>
         <p v-if="error" class="text-sm text-destructive text-center">{{ error }}</p>
       </div>
@@ -169,8 +169,8 @@ onMounted(() => {
             :disabled="loggingIn"
           />
           <Button type="submit" variant="outline" class="w-full" :disabled="loggingIn">
-            <Loader2 v-if="loggingIn" class="h-4 w-4 animate-spin" :stroke-width="2" />
-            <KeyRound v-else class="h-4 w-4" :stroke-width="2" />
+            <Loader2 v-if="loggingIn" class="h-4 w-4 animate-spin" />
+            <KeyRound v-else class="h-4 w-4" />
             {{ loggingIn ? t('controller.link.passwordWorking') : t('controller.link.passwordLogin') }}
           </Button>
         </form>

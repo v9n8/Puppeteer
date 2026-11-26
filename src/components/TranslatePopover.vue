@@ -169,7 +169,7 @@ watch(() => props.text, () => runTranslate())
     >
       <!-- Header -->
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 border-b border-border bg-muted/40">
-        <Languages class="h-3.5 w-3.5 text-primary/80 shrink-0" :stroke-width="1.75" />
+        <Languages class="h-3.5 w-3.5 text-primary/80 shrink-0" />
         <span class="text-2xs font-semibold text-foreground/80">{{ t('misc.translate.heading') }}</span>
         <!-- State of the translation: the body only ever holds the translated text. -->
         <div
@@ -178,7 +178,7 @@ watch(() => props.text, () => runTranslate())
           aria-live="polite"
         >
           <span v-if="phase === 'loading'" class="flex items-center gap-1 text-foreground/50">
-            <Loader2 class="h-3 w-3 animate-spin" :stroke-width="2" />{{ t('misc.translate.translating') }}
+            <Loader2 class="h-3 w-3 animate-spin" />{{ t('misc.translate.translating') }}
           </span>
           <template v-else-if="phase === 'error'">
             <span class="min-w-0 truncate text-destructive" :title="failedText">{{ failedText }}</span>
@@ -186,7 +186,7 @@ watch(() => props.text, () => runTranslate())
               class="inline-flex h-7 shrink-0 items-center gap-1 rounded px-1.5 text-primary hover:bg-primary/10 cursor-pointer"
               @click="runTranslate"
             >
-              <RefreshCw class="h-3 w-3" :stroke-width="2" />{{ t('misc.translate.retry') }}
+              <RefreshCw class="h-3 w-3" />{{ t('misc.translate.retry') }}
             </button>
           </template>
         </div>
@@ -206,7 +206,7 @@ watch(() => props.text, () => runTranslate())
           :aria-label="t('misc.translate.copy')"
           @click="copyResult"
         >
-          <component :is="copied ? Check : Copy" class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <component :is="copied ? Check : Copy" class="h-3.5 w-3.5" />
         </button>
         <button
           class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-foreground/40 hover:bg-foreground/5 hover:text-foreground/80 transition-colors cursor-pointer"
@@ -214,7 +214,7 @@ watch(() => props.text, () => runTranslate())
           :aria-label="t('misc.translate.close')"
           @click="emit('close')"
         >
-          <X class="h-3.5 w-3.5" :stroke-width="2" />
+          <X class="h-3.5 w-3.5" />
         </button>
       </div>
 

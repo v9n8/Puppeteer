@@ -62,7 +62,7 @@ watch(
     <div class="w-full max-w-sm space-y-6">
       <div class="text-center space-y-2">
         <div class="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-primary/15 text-primary">
-          <KeyRound class="h-6 w-6" :stroke-width="1.75" />
+          <KeyRound class="h-6 w-6" />
         </div>
         <h1 class="text-lg font-semibold">{{ t('controller.otp.title') }}</h1>
         <p class="text-sm text-foreground/60">
@@ -74,7 +74,7 @@ watch(
         v-if="shortFingerprint"
         class="flex items-center justify-center gap-1.5 text-2xs font-mono text-foreground/45"
       >
-        <ShieldCheck class="h-3.5 w-3.5 text-success" :stroke-width="2" />
+        <ShieldCheck class="h-3.5 w-3.5 text-success" />
         {{ t('controller.otp.host', { fp: shortFingerprint }) }}
       </div>
 
@@ -91,7 +91,7 @@ watch(
           @keydown.enter="enterUnlessIme($event, submit)"
         />
         <Button variant="primary" class="w-full" :disabled="!canSubmit" @click="submit">
-          <Loader2 v-if="connecting" class="h-4 w-4 animate-spin" :stroke-width="2" />
+          <Loader2 v-if="connecting" class="h-4 w-4 animate-spin" />
           {{ connecting ? t('controller.otp.connecting') : t('controller.otp.connect') }}
         </Button>
         <p v-if="error" class="text-sm text-destructive text-center">{{ error }}</p>

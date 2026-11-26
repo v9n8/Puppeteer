@@ -53,7 +53,7 @@ function openFile(path: string) {
 <template>
   <div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-card">
     <div class="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3">
-      <FileDiff class="h-4 w-4 shrink-0 text-muted-foreground" :stroke-width="1.75" aria-hidden="true" />
+      <FileDiff class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <span class="truncate text-sm font-medium text-foreground">{{ t('run.changedFiles.title', { n: files.length }) }}</span>
       <span
         class="truncate text-xs text-muted-foreground max-[901px]:hidden"
@@ -68,12 +68,12 @@ function openFile(path: string) {
         :aria-label="t('run.changedFiles.reload')"
         @click="reload"
       >
-        <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" :stroke-width="1.75" aria-hidden="true" />
+        <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" aria-hidden="true" />
       </Button>
     </div>
 
     <div v-if="error" role="alert" class="flex shrink-0 items-center gap-2 border-b border-border bg-destructive/10 px-3 py-2 text-xs text-destructive">
-      <AlertTriangle class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+      <AlertTriangle class="h-4 w-4 shrink-0" aria-hidden="true" />
       <span class="min-w-0 flex-1 truncate" :title="error">{{ t('run.changedFiles.error') }}</span>
       <Button variant="ghost" size="sm" class="shrink-0" @click="reload">{{ t('run.changedFiles.retry') }}</Button>
     </div>
@@ -130,7 +130,7 @@ function openFile(path: string) {
             </template>
           </span>
           <Button variant="ghost" size="sm" class="shrink-0" @click="openFile(selected.path)">
-            <SquareArrowOutUpRight class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+            <SquareArrowOutUpRight class="h-4 w-4" aria-hidden="true" />
             {{ t('run.changedFiles.openFile') }}
           </Button>
         </div>

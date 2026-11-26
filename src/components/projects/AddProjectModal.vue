@@ -103,7 +103,7 @@ function submit() {
             <label class="block text-xs text-muted-foreground mb-1.5">{{ t('projects.path') }}</label>
             <div class="flex items-center gap-2">
               <div class="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 bg-muted/50 border border-border/60 rounded-md">
-                <FolderOpen class="h-3.5 w-3.5 text-muted-foreground shrink-0" :stroke-width="1.5" />
+                <FolderOpen class="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                 <span class="text-xs font-mono text-muted-foreground truncate" :title="pending.path">{{ pending.path }}</span>
               </div>
               <Button variant="outline" size="sm" class="shrink-0" :disabled="busy" @click="emit('change-folder')">
@@ -125,7 +125,7 @@ function submit() {
           <div>
             <div class="flex items-center gap-1.5 mb-2">
               <label class="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <GitBranch class="h-3 w-3" :stroke-width="1.5" />
+                <GitBranch class="h-3 w-3" />
                 {{ t('projects.repositories') }}
               </label>
               <span
@@ -141,7 +141,7 @@ function submit() {
             <div class="space-y-2">
               <div class="flex gap-2">
                 <div class="relative flex-1">
-                  <GitBranch class="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" :stroke-width="1.5" />
+                  <GitBranch class="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
                   <Input
                     v-model="newRepoUrl"
                     type="text"
@@ -156,7 +156,7 @@ function submit() {
                   :disabled="!canAddRepo"
                   @click="addRepoFromUrl"
                 >
-                  <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+                  <Plus class="h-3.5 w-3.5" />
                   {{ t('common.add') }}
                 </Button>
               </div>
@@ -167,14 +167,14 @@ function submit() {
                 class="flex items-center gap-1.5 flex-wrap text-2xs px-0.5"
               >
                 <Badge :tone="parsedRepo.provider === 'gitlab' ? 'warning' : 'info'" size="xs">
-                  <component :is="parsedRepo.provider === 'gitlab' ? Gitlab : Github" class="h-2.5 w-2.5" :stroke-width="2" />
+                  <component :is="parsedRepo.provider === 'gitlab' ? Gitlab : Github" class="h-2.5 w-2.5" />
                   {{ parsedRepo.provider === 'gitlab' ? 'GitLab' : 'GitHub' }}
                 </Badge>
                 <span class="font-mono text-muted-foreground truncate">
                   {{ parsedRepo.provider === 'gitlab' ? parsedRepo.gitlab_project_path : `${parsedRepo.github_owner}/${parsedRepo.github_repo}` }}
                 </span>
                 <span v-if="isDuplicateRepo" class="flex items-center gap-1 text-warning font-medium">
-                  <AlertTriangle class="h-2.5 w-2.5" :stroke-width="2" />
+                  <AlertTriangle class="h-2.5 w-2.5" />
                   {{ t('projects.alreadyAdded') }}
                 </span>
               </div>
@@ -195,7 +195,6 @@ function submit() {
                 <component
                   :is="repo.provider === 'gitlab' ? Gitlab : Github"
                   class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-                  :stroke-width="1.75"
                 />
                 <div class="min-w-0 flex-1">
                   <p class="text-xs font-medium truncate">{{ repo.name }}</p>
@@ -208,7 +207,7 @@ function submit() {
                   :title="t('projects.removeRepo')"
                   @click="removeRepoRow(repo._key)"
                 >
-                  <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+                  <Trash2 class="h-3.5 w-3.5" />
                 </Button>
               </div>
             </div>
@@ -229,7 +228,7 @@ function submit() {
         :disabled="busy || !pendingName.trim()"
         @click="submit"
       >
-        <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+        <Plus class="h-3.5 w-3.5" />
         {{ busy ? t('projects.adding') : t('projects.addProject') }}
       </Button>
     </template>

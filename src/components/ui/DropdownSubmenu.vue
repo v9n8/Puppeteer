@@ -68,7 +68,7 @@ function onTriggerClick() {
     <DropdownItem aria-haspopup="menu" :aria-expanded="open" @click.stop="onTriggerClick">
       <span class="flex min-w-0 flex-1 items-center gap-2"><slot name="label" /></span>
       <span class="ml-2 max-w-[8rem] truncate text-xs text-muted-foreground"><slot name="hint" /></span>
-      <ChevronRight class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+      <ChevronRight class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
     </DropdownItem>
     <div
       v-if="open"

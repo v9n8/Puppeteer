@@ -38,7 +38,7 @@ function onChoiceKeydown(event: KeyboardEvent) {
     @close="closeHandoffDialog"
   >
     <template #header>
-      <Cpu class="h-4 w-4 text-primary shrink-0" :stroke-width="2" />
+      <Cpu class="h-4 w-4 text-primary shrink-0" />
       <h3 class="text-sm font-semibold flex-1">
         {{ t('run.switchTo') }} <span class="font-mono">{{ targetName }}</span>
       </h3>
@@ -58,8 +58,8 @@ function onChoiceKeydown(event: KeyboardEvent) {
           :disabled="engineSwitchBusy"
           @click="startNewEngineSession(handoffTarget!)"
         >
-          <RotateCcw v-if="startingEngineSession" class="mt-0.5 h-4 w-4 shrink-0 animate-spin text-primary" :stroke-width="2" />
-          <Plus v-else class="mt-0.5 h-4 w-4 shrink-0 text-primary" :stroke-width="2" />
+          <RotateCcw v-if="startingEngineSession" class="mt-0.5 h-4 w-4 shrink-0 animate-spin text-primary" />
+          <Plus v-else class="mt-0.5 h-4 w-4 shrink-0 text-primary" />
           <span class="flex min-w-0 flex-col gap-0.5">
             <span class="text-sm font-semibold">
               {{ startingEngineSession ? t('run.creating') : t('run.handoff.newTitle', { engine: targetName }) }}
@@ -76,8 +76,8 @@ function onChoiceKeydown(event: KeyboardEvent) {
           :disabled="engineSwitchBusy"
           @click="doHandoff(handoffTarget!)"
         >
-          <RotateCcw v-if="handingOff" class="mt-0.5 h-4 w-4 shrink-0 animate-spin text-primary" :stroke-width="2" />
-          <ArrowRight v-else class="mt-0.5 h-4 w-4 shrink-0 text-primary" :stroke-width="2" />
+          <RotateCcw v-if="handingOff" class="mt-0.5 h-4 w-4 shrink-0 animate-spin text-primary" />
+          <ArrowRight v-else class="mt-0.5 h-4 w-4 shrink-0 text-primary" />
           <span class="flex min-w-0 flex-col gap-0.5">
             <span class="text-sm font-semibold">
               {{ handingOff ? t('run.summarizingContext') : t('run.handoff.continueTitle') }}

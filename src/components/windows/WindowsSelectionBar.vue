@@ -30,15 +30,15 @@ const { t } = useI18n()
     <span v-if="count > mergeable" class="text-muted-foreground">· {{ t('windows.sel.skip', { count: count - mergeable }, count - mergeable) }}</span>
     <span class="flex-1" />
     <Button size="xs" class="gap-1.5 text-[13px]" :disabled="mergeable === 0" @click="emit('merge')">
-      <SquareArrowDownLeft class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+      <SquareArrowDownLeft class="h-4 w-4" aria-hidden="true" />
       {{ t('windows.sel.merge', { count: mergeable }) }}
     </Button>
     <Button variant="outline" size="xs" class="gap-1.5 text-[13px]" @click="emit('minimize')">
-      <Minus class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+      <Minus class="h-4 w-4" aria-hidden="true" />
       {{ t('windows.minimize') }}
     </Button>
     <Button variant="outline" size="xs" class="gap-1.5 text-[13px]" @click="emit('close')">
-      <X class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+      <X class="h-4 w-4" aria-hidden="true" />
       {{ t('windows.sel.close', { count }) }}
     </Button>
     <Button variant="ghost" size="xs" class="text-[13px]" @click="emit('clear')">{{ t('windows.sel.clear') }}</Button>

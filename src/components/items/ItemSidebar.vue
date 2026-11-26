@@ -184,7 +184,6 @@ const groups = computed(() => {
         <div class="relative min-w-0 flex-1">
           <Search
             class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-            :stroke-width="1.75"
           />
           <Input v-model="search" class="pl-8 pr-7" :placeholder="t('item.searchPlaceholder')" />
           <button
@@ -194,7 +193,7 @@ const groups = computed(() => {
             :title="t('item.clearSearch')"
             @click="search = ''"
           >
-            <X class="h-3.5 w-3.5" :stroke-width="2" />
+            <X class="h-3.5 w-3.5" />
           </button>
         </div>
         <Button
@@ -207,7 +206,7 @@ const groups = computed(() => {
           :aria-label="pinned ? t('item.unpin') : t('item.pin')"
           @click="emit('togglePin')"
         >
-          <component :is="pinned ? Pin : PinOff" class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <component :is="pinned ? Pin : PinOff" class="h-3.5 w-3.5" />
         </Button>
         <!-- Reload from the DB (the MCP sidecar writes without events). -->
         <Button
@@ -219,19 +218,19 @@ const groups = computed(() => {
           :aria-label="t('item.reload')"
           @click="emit('reload')"
         >
-          <RotateCw class="h-3.5 w-3.5" :class="{ 'animate-spin': reloading }" :stroke-width="1.75" />
+          <RotateCw class="h-3.5 w-3.5" :class="{ 'animate-spin': reloading }" />
         </Button>
       </div>
       <div v-if="!embedded" class="flex items-center gap-1.5">
         <div class="min-w-0 flex-1">
           <AppSelect v-model="projectFilter" :options="projectOptions" size="sm">
             <template #leading>
-              <Folder class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.75" />
+              <Folder class="h-3.5 w-3.5 text-muted-foreground" />
             </template>
           </AppSelect>
         </div>
         <Button size="sm" class="shrink-0" @click="emit('add')">
-          <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+          <Plus class="h-3.5 w-3.5" />
           {{ t('common.new') }}
         </Button>
       </div>
@@ -257,7 +256,7 @@ const groups = computed(() => {
             :aria-label="t('item.reload')"
             @click="emit('retry')"
           >
-            <RotateCw class="h-3 w-3" :stroke-width="2" />
+            <RotateCw class="h-3 w-3" />
           </Button>
         </template>
       </Banner>
@@ -285,9 +284,8 @@ const groups = computed(() => {
             <component
               :is="collapsed.has(g.key) ? ChevronRight : ChevronDown"
               class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-              :stroke-width="2"
             />
-            <Folder class="h-3 w-3 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+            <Folder class="h-3 w-3 shrink-0 text-muted-foreground" />
             <span class="min-w-0 flex-1 truncate">{{ g.label }}</span>
             <span class="shrink-0 text-2xs font-normal tabular-nums text-muted-foreground/80">
               {{ g.rows.length }}
@@ -301,7 +299,7 @@ const groups = computed(() => {
             :aria-label="t('item.deleteFolder')"
             @click="emit('deleteGroup', g.key === NONE ? null : g.key, g.label)"
           >
-            <Trash2 class="h-3 w-3" :stroke-width="1.75" />
+            <Trash2 class="h-3 w-3" />
           </Button>
         </div>
 
@@ -320,7 +318,7 @@ const groups = computed(() => {
                 :aria-label="row.done ? t('item.markNotDone') : t('item.markDone')"
                 @click="emit('toggleDone', row.id)"
               >
-                <Check v-if="row.done" class="h-2 w-2" :stroke-width="3" />
+                <Check v-if="row.done" class="h-2 w-2 icon-tick" />
               </button>
               <button
                 type="button"
@@ -342,7 +340,7 @@ const groups = computed(() => {
                     :class="dueBadges[row.id].tone"
                     :title="dueBadges[row.id].title"
                   >
-                    <CalendarDays class="h-3 w-3" :stroke-width="2" />
+                    <CalendarDays class="h-3 w-3" />
                     {{ dueBadges[row.id].label }}
                   </span>
                   <span
@@ -350,7 +348,7 @@ const groups = computed(() => {
                     class="flex shrink-0 items-center gap-0.5 text-2xs tabular-nums text-muted-foreground"
                     :title="t('sessionLink.linkedCount', row.linkedRunCount)"
                   >
-                    <Link2 class="h-3 w-3" :stroke-width="2" />
+                    <Link2 class="h-3 w-3" />
                     <template v-if="row.linkedRunCount > 1">{{ row.linkedRunCount }}</template>
                   </span>
                   <span class="shrink-0 text-2xs tabular-nums text-muted-foreground/80" :title="formatFullDate(row.at)">

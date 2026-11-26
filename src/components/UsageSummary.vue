@@ -216,7 +216,7 @@ onBeforeUnmount(() => {
         <span class="max-w-[72px] truncate" :class="{ 'font-medium text-foreground': item.current }">{{ item.label }}</span>
         <span v-if="item.percent === null" class="font-mono tabular-nums">–</span>
         <span v-else class="font-mono font-semibold tabular-nums" :class="item.text">{{ item.percent }}%</span>
-        <AlertTriangle v-if="item.week" class="h-3 w-3 shrink-0" :class="item.week" :stroke-width="2" />
+        <AlertTriangle v-if="item.week" class="h-3 w-3 shrink-0" :class="item.week" />
       </span>
     </span>
     <span
@@ -226,7 +226,7 @@ onBeforeUnmount(() => {
       :aria-label="t('misc.budget.usage.more', { n: hidden.length })"
       data-usage-more
     >+{{ hidden.length }}</span>
-    <ChevronUp class="h-3 w-3 shrink-0" :stroke-width="2" />
+    <ChevronUp class="h-3 w-3 shrink-0" />
   </button>
 
   <!-- Teleported and `fixed`, so the status bar's overflow can't clip it. -->

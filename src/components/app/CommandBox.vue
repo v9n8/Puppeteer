@@ -29,7 +29,7 @@ const shortcut = computed(() => {
     :aria-label="t('palette.box')"
     @click="runMenuAction(PALETTE_ACTION)"
   >
-    <Search class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+    <Search class="h-3.5 w-3.5 shrink-0" />
     <span class="min-w-0 flex-1 truncate text-sm">{{ t('palette.box') }}</span>
     <Kbd v-if="shortcut" class="shrink-0">{{ shortcut }}</Kbd>
   </button>

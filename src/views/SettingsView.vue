@@ -253,7 +253,6 @@ const mergePath = computed(() => settingsHref(settingsLocation(currentPlace.valu
               :is="s.icon"
               class="h-4 w-4 shrink-0"
               :class="activeSection === s.id && 'text-primary'"
-              :stroke-width="1.75"
             />
             <span class="truncate" :title="t(s.labelKey)">{{ t(s.labelKey) }}</span>
             <span

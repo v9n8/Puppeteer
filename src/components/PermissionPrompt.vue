@@ -395,7 +395,6 @@ function onKeydown(e: KeyboardEvent) {
           :is="isQuestions ? HelpCircle : isPlan ? ClipboardList : hasDiff ? FileEdit : ShieldAlert"
           class="shrink-0"
           :class="[isQuestions ? 'h-4 w-4' : 'h-5 w-5 mt-0.5', isQuestions || isPlan ? 'text-info' : 'text-warning']"
-          :stroke-width="1.75"
         />
         <div class="flex-1 min-w-0">
           <h2
@@ -407,7 +406,7 @@ function onKeydown(e: KeyboardEvent) {
             v-if="!isQuestions && !isPlan && originParts.length"
             class="mt-0.5 flex min-w-0 items-start gap-1.5 text-xs text-muted-foreground"
           >
-            <Bot class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+            <Bot class="h-4 w-4 shrink-0" aria-hidden="true" />
             <span class="min-w-0 break-words">
               <template v-for="(part, i) in originParts" :key="part.key">
                 <template v-if="i > 0"> · </template>
@@ -472,7 +471,7 @@ function onKeydown(e: KeyboardEvent) {
                     : 'border-foreground/30',
                 ]"
               >
-                <Check v-if="isSelected(opt.label)" class="h-3 w-3" :stroke-width="3" />
+                <Check v-if="isSelected(opt.label)" class="h-3 w-3 icon-tick" />
               </span>
               <span class="min-w-0 flex-1">
                 <span class="block text-sm text-foreground">{{ opt.label }}</span>
@@ -521,7 +520,7 @@ function onKeydown(e: KeyboardEvent) {
           v-if="broadRememberWarning"
           class="flex items-start gap-2 mb-2 text-2xs leading-snug text-warning"
         >
-          <AlertTriangle class="h-3 w-3 mt-0.5 shrink-0" :stroke-width="1.75" />
+          <AlertTriangle class="h-3 w-3 mt-0.5 shrink-0" />
           <span>{{ t('permission.broadScopeWarning') }}</span>
         </div>
         <div class="flex flex-col gap-2">
@@ -546,7 +545,7 @@ function onKeydown(e: KeyboardEvent) {
                 class="w-full @[26rem]/footer:w-auto"
                 @click="goPrev"
               >
-                <ChevronLeft class="h-3.5 w-3.5" :stroke-width="2" /> {{ t('common.back') }}
+                <ChevronLeft class="h-3.5 w-3.5" /> {{ t('common.back') }}
               </Button>
               <Button variant="outline" class="w-full @[26rem]/footer:w-auto" @click="emit('decide', 'deny', false)">
                 {{ t('permission.controller.cancel') }}
@@ -558,10 +557,10 @@ function onKeydown(e: KeyboardEvent) {
                 class="w-full @[26rem]/footer:w-auto"
                 @click="goNext"
               >
-                {{ t('permission.next') }} <ChevronRight class="h-3.5 w-3.5" :stroke-width="2" />
+                {{ t('permission.next') }} <ChevronRight class="h-3.5 w-3.5" />
               </Button>
               <Button v-else variant="primary" :disabled="!canSubmit" class="w-full @[26rem]/footer:w-auto" @click="submitAnswers">
-                <Check class="h-3.5 w-3.5" :stroke-width="2" /> {{ t('permission.submit') }}
+                <Check class="h-3.5 w-3.5" /> {{ t('permission.submit') }}
               </Button>
             </template>
             <template v-else-if="isPlan">
@@ -577,7 +576,7 @@ function onKeydown(e: KeyboardEvent) {
                 class="w-full @[26rem]/footer:w-auto"
                 @click="emit('decide', 'allow', false)"
               >
-                <Check class="h-3.5 w-3.5" :stroke-width="2" /> {{ t('permission.approve') }}
+                <Check class="h-3.5 w-3.5" /> {{ t('permission.approve') }}
               </Button>
             </template>
             <template v-else>

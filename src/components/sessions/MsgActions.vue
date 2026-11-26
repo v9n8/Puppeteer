@@ -109,7 +109,7 @@ function title(action: TurnAction): string {
       :aria-label="title(action)"
       @click="click(action, $event)"
     >
-      <component :is="icon(action)" class="h-3.5 w-3.5" :stroke-width="1.75" />
+      <component :is="icon(action)" class="h-3.5 w-3.5" />
     </Button>
     <DropdownMenu v-if="buttons.overflow.length" align="left" prefer="above">
       <template #trigger>
@@ -120,14 +120,14 @@ function title(action: TurnAction): string {
           :title="t('streamLog.turn.more')"
           :aria-label="t('streamLog.turn.more')"
         >
-          <MoreHorizontal class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <MoreHorizontal class="h-3.5 w-3.5" />
         </Button>
       </template>
       <template v-for="(action, n) in buttons.overflow" :key="action">
         <!-- Rewind cuts the session: kept apart from the harmless items. -->
         <DropdownSeparator v-if="action === 'rewind' && n > 0" />
         <DropdownItem :variant="action === 'rewind' ? 'destructive' : 'default'" @click="click(action, $event)">
-          <component :is="icon(action)" class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <component :is="icon(action)" class="h-3.5 w-3.5" />
           {{ title(action) }}
         </DropdownItem>
       </template>

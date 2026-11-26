@@ -420,7 +420,7 @@ onBeforeUnmount(() => {
         <span class="whitespace-nowrap text-md text-muted-foreground tabular-nums">· {{ query ? `${flat.length} / ${total}` : total }}</span>
 
         <label class="ml-2 flex h-8 w-[240px] min-w-[150px] max-[901px]:w-[150px] items-center gap-1.5 rounded-md border border-input bg-card px-2.5 text-muted-foreground focus-within:ring-2 focus-within:ring-ring">
-          <Search class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+          <Search class="h-4 w-4 shrink-0" aria-hidden="true" />
           <input
             ref="filterInput"
             v-model="query"
@@ -453,7 +453,7 @@ onBeforeUnmount(() => {
           :title="`${t('windows.mergeAll')} · ${t('windows.mergeAllTip')}`"
           @click="mergeAllWindows"
         >
-          <SquareArrowDownLeft class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          <SquareArrowDownLeft class="h-4 w-4" aria-hidden="true" />
           <span class="max-[1100px]:hidden">{{ t('windows.mergeAll') }}</span>
           <span class="min-[1100px]:hidden">{{ t('windows.mergeAllShort') }}</span>
         </Button>
@@ -465,12 +465,12 @@ onBeforeUnmount(() => {
           :title="`${t('windows.closeAll')} · ${t('windows.closeAllTip')}`"
           @click="confirmClose = 'all'"
         >
-          <X class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          <X class="h-4 w-4" aria-hidden="true" />
           <span class="max-[1100px]:hidden">{{ t('windows.closeAll') }}</span>
           <span class="min-[1100px]:hidden">{{ t('windows.closeAllShort') }}</span>
         </Button>
         <Button variant="ghost" size="icon-sm" class="shrink-0" :title="t('windows.exit')" :aria-label="t('windows.exit')" @click="close">
-          <X class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+          <X class="h-4 w-4" aria-hidden="true" />
         </Button>
       </header>
 
@@ -479,7 +479,7 @@ onBeforeUnmount(() => {
         class="flex flex-wrap items-center gap-2 border-b border-border bg-muted px-4 py-2 text-[13px] text-muted-foreground"
         role="status"
       >
-        <TriangleAlert class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+        <TriangleAlert class="h-4 w-4 shrink-0" aria-hidden="true" />
         <span class="min-w-0 flex-1">{{ t('windows.thumb.failed') }}</span>
         <Button variant="outline" size="sm" class="text-[13px]" @click="store.refreshThumbs()">{{ t('windows.thumb.retry') }}</Button>
       </div>
@@ -575,21 +575,21 @@ onBeforeUnmount(() => {
 
     <ContextMenu :open="!!menu" :x="menu?.x ?? 0" :y="menu?.y ?? 0" @close="menu = null">
       <DropdownItem @click="activate(menu!.label)">
-        <SquareArrowOutUpRight class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+        <SquareArrowOutUpRight class="h-4 w-4" aria-hidden="true" />
         <span class="flex-1">{{ t('windows.open') }}</span>
         <span class="text-xs text-muted-foreground">Enter</span>
       </DropdownItem>
       <DropdownItem :disabled="!menuCard || !menuCard.canMerge" @click="mergeCard(menu!.label)">
-        <SquareArrowDownLeft class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+        <SquareArrowDownLeft class="h-4 w-4" aria-hidden="true" />
         <span class="flex-1">{{ t('windows.mergeBack') }}</span>
       </DropdownItem>
       <DropdownItem @click="minimizeCard(menu!.label)">
-        <Minus class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+        <Minus class="h-4 w-4" aria-hidden="true" />
         <span class="flex-1">{{ t('windows.minimize') }}</span>
       </DropdownItem>
       <DropdownSeparator />
       <DropdownItem variant="destructive" @click="closeCard(menu!.label)">
-        <X class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+        <X class="h-4 w-4" aria-hidden="true" />
         <span class="flex-1">{{ t('windows.closeWindow') }}</span>
         <span class="text-xs">{{ keysClose }}</span>
       </DropdownItem>

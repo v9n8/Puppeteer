@@ -46,12 +46,12 @@ onBeforeRouteLeave(async () => {
     <header class="flex h-12 shrink-0 items-center gap-3 border-b border-border/60 px-4">
       <h1 class="shrink-0 text-base font-semibold">{{ t('secretNotes.window.title') }}</h1>
       <p v-if="pane?.unlocked" class="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted-foreground">
-        <TextSelect class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+        <TextSelect class="h-4 w-4 shrink-0" aria-hidden="true" />
         <span class="truncate">{{ t('secretNotes.toolbarOffNotice') }}</span>
       </p>
       <span v-else class="flex-1" />
       <Button v-if="pane?.unlocked" variant="outline" size="sm" :title="t('secretNotes.lockNow')" @click="pane?.lockNow()">
-        <Lock class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+        <Lock class="h-4 w-4" aria-hidden="true" />
         <span class="max-[901px]:hidden">{{ t('secretNotes.lockNow') }}</span>
       </Button>
       <DetachButton :target="secretNotesTarget" :confirm-leave="confirmLeave" />

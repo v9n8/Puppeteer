@@ -122,7 +122,6 @@ const groups = computed(() => {
         <div class="relative min-w-0 flex-1">
           <Search
             class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-            :stroke-width="1.75"
           />
           <Input v-model="search" class="pl-8 pr-7" :placeholder="t('secretNotes.search')" />
           <button
@@ -132,7 +131,7 @@ const groups = computed(() => {
             :title="t('item.clearSearch')"
             @click="search = ''"
           >
-            <X class="h-3.5 w-3.5" :stroke-width="2" />
+            <X class="h-3.5 w-3.5" />
           </button>
         </div>
         <Button
@@ -145,7 +144,7 @@ const groups = computed(() => {
           :aria-label="pinned ? t('item.unpin') : t('item.pin')"
           @click="emit('togglePin')"
         >
-          <component :is="pinned ? Pin : PinOff" class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <component :is="pinned ? Pin : PinOff" class="h-3.5 w-3.5" />
         </Button>
         <Button
           variant="outline"
@@ -155,19 +154,19 @@ const groups = computed(() => {
           :aria-label="t('secretNotes.lock')"
           @click="emit('lock')"
         >
-          <Lock class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Lock class="h-3.5 w-3.5" />
         </Button>
       </div>
       <div class="flex items-center gap-1.5">
         <div class="min-w-0 flex-1">
           <AppSelect v-model="projectFilter" :options="projectOptions" size="sm">
             <template #leading>
-              <Folder class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.75" />
+              <Folder class="h-3.5 w-3.5 text-muted-foreground" />
             </template>
           </AppSelect>
         </div>
         <Button size="sm" class="shrink-0" @click="emit('add')">
-          <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+          <Plus class="h-3.5 w-3.5" />
           {{ t('secretNotes.new') }}
         </Button>
       </div>
@@ -188,7 +187,7 @@ const groups = computed(() => {
               :placeholder="t('secretNotes.merge.password')"
             />
             <Button type="submit" size="xs" class="shrink-0" :disabled="merging || !mergePassword">
-              <Loader2 v-if="merging" class="h-3 w-3 animate-spin" :stroke-width="1.75" />
+              <Loader2 v-if="merging" class="h-3 w-3 animate-spin" />
               {{ t('secretNotes.merge.button') }}
             </Button>
           </div>
@@ -216,9 +215,8 @@ const groups = computed(() => {
           <component
             :is="collapsed.has(g.key) ? ChevronRight : ChevronDown"
             class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-            :stroke-width="2"
           />
-          <Folder class="h-3 w-3 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+          <Folder class="h-3 w-3 shrink-0 text-muted-foreground" />
           <span class="min-w-0 flex-1 truncate">{{ g.label }}</span>
           <span class="shrink-0 text-2xs font-normal tabular-nums text-muted-foreground/80">
             {{ g.notes.length }}

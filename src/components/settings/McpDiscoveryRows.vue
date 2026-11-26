@@ -128,7 +128,7 @@ async function syncRow(row: DiscoveryRow) {
       :key="`${p.source}|${p.label}`"
       class="flex items-start gap-1.5 border-b border-border/50 px-4 py-2 text-2xs text-destructive"
     >
-      <AlertTriangle class="mt-px h-3 w-3 shrink-0" :stroke-width="2" />
+      <AlertTriangle class="mt-px h-3 w-3 shrink-0" />
       <span class="min-w-0 break-words">{{ p.source }} · {{ t('mcp.discovery.sourceProblem', { label: p.label, message: p.message }) }}</span>
     </p>
 
@@ -159,7 +159,7 @@ async function syncRow(row: DiscoveryRow) {
           :key="p.message"
           class="flex items-start gap-1.5 px-4 pb-1.5 text-2xs text-destructive"
         >
-          <AlertTriangle class="mt-px h-3 w-3 shrink-0" :stroke-width="2" />
+          <AlertTriangle class="mt-px h-3 w-3 shrink-0" />
           <span class="min-w-0 break-words">{{ t('mcp.discovery.probeFailed', { message: p.message }) }}</span>
         </p>
         <p v-if="!block.rows.length && !block.group.problems.length" class="px-4 pb-2.5 text-2xs text-muted-foreground">
@@ -201,7 +201,7 @@ async function syncRow(row: DiscoveryRow) {
             :disabled="store.busy.has(row.id)"
             @click="importRow(row)"
           >
-            <Download class="h-3 w-3" :stroke-width="2" />
+            <Download class="h-3 w-3" />
             {{ store.busy.has(row.id) ? t('mcp.list.importing') : t('mcp.list.import') }}
           </Button>
           <Button
@@ -211,7 +211,7 @@ async function syncRow(row: DiscoveryRow) {
             :disabled="store.busy.has(row.serverId)"
             @click="syncRow(row)"
           >
-            <RefreshCw class="h-3 w-3" :class="{ 'animate-spin': store.busy.has(row.serverId) }" :stroke-width="2" />
+            <RefreshCw class="h-3 w-3" :class="{ 'animate-spin': store.busy.has(row.serverId) }" />
             {{ store.busy.has(row.serverId) ? t('mcp.discovery.syncing') : t('mcp.discovery.sync') }}
           </Button>
           <Button
@@ -223,7 +223,7 @@ async function syncRow(row: DiscoveryRow) {
             @click="emit('open', row.serverId)"
           >
             {{ t('mcp.discovery.open') }}
-            <ArrowRight class="h-3 w-3" :stroke-width="2" />
+            <ArrowRight class="h-3 w-3" />
           </Button>
         </li>
       </ul>

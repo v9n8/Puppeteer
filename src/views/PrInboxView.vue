@@ -446,10 +446,10 @@ async function reviewAll(group: PrGroup) {
           :aria-label="floating.pinned.value ? t('item.unpin') : t('item.pin')"
           @click="floating.togglePin()"
         >
-          <component :is="floating.pinned.value ? Pin : PinOff" class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <component :is="floating.pinned.value ? Pin : PinOff" class="h-3.5 w-3.5" />
         </Button>
         <Button variant="outline" size="icon" :disabled="store.loading || bulk !== null" :title="t('common.refresh')" :aria-label="t('common.refresh')" @click="store.refresh()">
-          <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': store.loading }" :stroke-width="1.75" />
+          <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': store.loading }" />
         </Button>
         <MergeBackButton v-if="standalone" screen="pr-inbox" :path="PR_INBOX_PATH" />
         <DetachButton v-else :target="prInboxTarget" />
@@ -499,7 +499,7 @@ async function reviewAll(group: PrGroup) {
           :aria-label="t('prInbox.filters.remove', { filter: `${chip.title}: ${chip.label}` })"
           @click="removeFilterValue(chip.dimension, chip.value)"
         >
-          <X class="h-3 w-3" :stroke-width="2" />
+          <X class="h-3 w-3" />
         </button>
       </span>
       <button
@@ -530,7 +530,7 @@ async function reviewAll(group: PrGroup) {
             :aria-label="t('common.refresh')"
             @click="store.refresh()"
           >
-            <RefreshCw class="h-3 w-3" :class="{ 'animate-spin': store.loading }" :stroke-width="2" />
+            <RefreshCw class="h-3 w-3" :class="{ 'animate-spin': store.loading }" />
           </Button>
         </template>
       </Banner>
@@ -570,7 +570,7 @@ async function reviewAll(group: PrGroup) {
         :hint="t('prInbox.emptyBody')"
       >
         <Button @click="store.refresh()">
-          <RefreshCw class="h-3.5 w-3.5" :stroke-width="2" />
+          <RefreshCw class="h-3.5 w-3.5" />
           {{ t('common.refresh') }}
         </Button>
       </EmptyState>
@@ -588,7 +588,7 @@ async function reviewAll(group: PrGroup) {
           v-if="grouped.groups.length === 0 && filtering"
           class="flex items-center gap-2 rounded-lg border border-dashed border-border/60 px-3 py-3 text-xs text-muted-foreground"
         >
-          <SearchX class="h-4 w-4 shrink-0" :stroke-width="1.75" />
+          <SearchX class="h-4 w-4 shrink-0" />
           <span>{{ t('prInbox.filters.noMatch') }}</span>
         </div>
 
@@ -606,7 +606,6 @@ async function reviewAll(group: PrGroup) {
               <ChevronRight
                 class="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform"
                 :class="{ 'rotate-90': !isCollapsed(group) }"
-                :stroke-width="2"
               />
               <img
                 v-if="group.avatarUrl"
@@ -614,12 +613,12 @@ async function reviewAll(group: PrGroup) {
                 alt=""
                 class="h-4 w-4 shrink-0 rounded-full bg-muted"
               />
-              <Bot v-else-if="group.kind === 'bots'" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
-              <CircleDashed v-else-if="group.kind === 'unmapped'" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
-              <Folder v-else-if="store.groupBy === 'project'" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
-              <BookMarked v-else-if="store.groupBy === 'repo'" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
-              <KeyRound v-else-if="store.groupBy === 'reviewer_account'" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
-              <User v-else class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+              <Bot v-else-if="group.kind === 'bots'" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              <CircleDashed v-else-if="group.kind === 'unmapped'" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              <Folder v-else-if="store.groupBy === 'project'" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              <BookMarked v-else-if="store.groupBy === 'repo'" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              <KeyRound v-else-if="store.groupBy === 'reviewer_account'" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              <User v-else class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <span
                 class="min-w-0 text-md font-semibold truncate group-hover/header:text-primary transition-colors"
                 :class="{ 'font-mono': store.groupBy === 'repo' && group.kind === 'normal' }"
@@ -648,7 +647,7 @@ async function reviewAll(group: PrGroup) {
                 :aria-label="t('prInbox.markAsBot')"
                 @click="store.addBotLogin(group.label)"
               >
-                <Bot class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <Bot class="h-3.5 w-3.5" />
               </Button>
               <!-- Bulk review: eligible = mapped, no linked run, not starting -->
               <Button
@@ -658,7 +657,7 @@ async function reviewAll(group: PrGroup) {
                 disabled
                 :title="t('prInbox.bulk.progress', { done: bulk.done, total: bulk.total })"
               >
-                <RefreshCw class="h-3 w-3 animate-spin" :stroke-width="2" />
+                <RefreshCw class="h-3 w-3 animate-spin" />
                 <span class="hidden @[44rem]/list:inline">{{ t('prInbox.bulk.progress', { done: bulk.done, total: bulk.total }) }}</span>
                 <span class="tabular-nums @[44rem]/list:hidden">{{ bulk.done }}/{{ bulk.total }}</span>
               </Button>
@@ -671,7 +670,7 @@ async function reviewAll(group: PrGroup) {
                 :aria-label="t('prInbox.bulk.action', { count: Math.min(bulkCandidates(group).total, BULK_REVIEW_CAP) })"
                 @click="reviewAll(group)"
               >
-                <Sparkles class="h-3 w-3" :stroke-width="2" />
+                <Sparkles class="h-3 w-3" />
                 <span class="hidden @[44rem]/list:inline">
                   {{ t('prInbox.bulk.action', { count: Math.min(bulkCandidates(group).total, BULK_REVIEW_CAP) }) }}
                 </span>
@@ -714,7 +713,7 @@ async function reviewAll(group: PrGroup) {
           v-if="grouped.hiddenBotCount > 0"
           class="flex items-center gap-2 rounded-lg border border-dashed border-border/60 px-3 py-2 text-2xs text-muted-foreground"
         >
-          <EyeOff class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+          <EyeOff class="h-3.5 w-3.5 shrink-0" />
           <span>{{ t('prInbox.botsHidden', grouped.hiddenBotCount) }}</span>
           <span class="text-muted-foreground/50">·</span>
           <button
@@ -732,20 +731,20 @@ async function reviewAll(group: PrGroup) {
     <ContextMenu :open="menu.open" :x="menu.x" :y="menu.y" @close="closeMenu">
       <template v-if="menu.item">
         <DropdownItem @click="openPr(menu.item)">
-          <ExternalLink class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <ExternalLink class="h-3.5 w-3.5" />
           {{ t('prInbox.openOnGitHub') }}
         </DropdownItem>
         <DropdownSeparator />
         <DropdownItem v-if="isCustomBot(menu.item.author_login)" @click="store.removeBotLogin(menu.item.author_login)">
-          <User class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <User class="h-3.5 w-3.5" />
           {{ t('prInbox.unmarkBot', { login: menu.item.author_login }) }}
         </DropdownItem>
         <DropdownItem v-else-if="!menu.item.author_is_bot" @click="store.addBotLogin(menu.item.author_login)">
-          <Bot class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Bot class="h-3.5 w-3.5" />
           {{ t('prInbox.markLoginAsBot', { login: menu.item.author_login }) }}
         </DropdownItem>
         <DropdownItem v-else disabled>
-          <Bot class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Bot class="h-3.5 w-3.5" />
           {{ t('prInbox.detectedBot') }}
         </DropdownItem>
       </template>

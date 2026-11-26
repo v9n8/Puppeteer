@@ -48,9 +48,9 @@ const groups = computed(() => [
         aria-haspopup="menu"
       >
         <span v-if="selected" class="h-2 w-2 shrink-0 rounded-full" :class="swatchClass(selected.color)" aria-hidden="true" />
-        <Filter v-else class="h-3 w-3 shrink-0" :stroke-width="1.75" />
+        <Filter v-else class="h-3 w-3 shrink-0" />
         <span class="min-w-0 truncate">{{ buttonLabel }}</span>
-        <ChevronDown class="h-3 w-3 shrink-0" :stroke-width="1.75" />
+        <ChevronDown class="h-3 w-3 shrink-0" />
       </button>
     </template>
     <div class="min-w-[14rem]">
@@ -60,7 +60,7 @@ const groups = computed(() => [
       <DropdownItem @click="flagFilter = 'all'">
         <span class="min-w-0 flex-1 truncate">{{ t('sessionFlags.filter.all') }}</span>
         <span class="font-mono text-2xs text-muted-foreground">{{ flagCounts.total }}</span>
-        <Check class="h-3.5 w-3.5 shrink-0 text-primary" :class="{ invisible: flagFilter !== 'all' }" :stroke-width="2" />
+        <Check class="h-3.5 w-3.5 shrink-0 text-primary" :class="{ invisible: flagFilter !== 'all' }" />
       </DropdownItem>
       <template v-for="group in groups" :key="group.key">
         <template v-if="group.options.length">
@@ -71,7 +71,7 @@ const groups = computed(() => [
             <span class="h-2 w-2 shrink-0 rounded-full" :class="swatchClass(flag.color)" aria-hidden="true" />
             <span class="min-w-0 flex-1 truncate">{{ flagLabel(flag) }}</span>
             <span class="font-mono text-2xs text-muted-foreground">{{ count }}</span>
-            <Check class="h-3.5 w-3.5 shrink-0 text-primary" :class="{ invisible: flagFilter !== flag.id }" :stroke-width="2" />
+            <Check class="h-3.5 w-3.5 shrink-0 text-primary" :class="{ invisible: flagFilter !== flag.id }" />
           </DropdownItem>
         </template>
       </template>
@@ -79,7 +79,7 @@ const groups = computed(() => [
       <DropdownItem @click="flagFilter = 'none'">
         <span class="min-w-0 flex-1 truncate">{{ t('sessionFlags.filter.none') }}</span>
         <span class="font-mono text-2xs text-muted-foreground">{{ flagCounts.none }}</span>
-        <Check class="h-3.5 w-3.5 shrink-0 text-primary" :class="{ invisible: flagFilter !== 'none' }" :stroke-width="2" />
+        <Check class="h-3.5 w-3.5 shrink-0 text-primary" :class="{ invisible: flagFilter !== 'none' }" />
       </DropdownItem>
       <template v-if="canOpenProjectFlags || boardOn">
         <DropdownSeparator />

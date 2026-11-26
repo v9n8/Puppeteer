@@ -40,7 +40,7 @@ function editInProject() {
   <DropdownMenu v-if="summary.total > 0" align="right" prefer="above">
     <template #trigger="{ open }">
       <button type="button" :class="INFO_CHIP" :title="title" :aria-label="title" aria-haspopup="menu" :aria-expanded="open">
-        <Plug class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+        <Plug class="h-3.5 w-3.5 shrink-0" />
         <span class="tabular-nums">{{ summary.total }}</span>
       </button>
     </template>
@@ -56,15 +56,15 @@ function editInProject() {
             class="flex items-center gap-2 rounded px-2.5 py-1.5 text-sm text-popover-foreground"
             :title="row.title"
           >
-            <Github v-if="row.provider === 'github'" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
-            <Gitlab v-else-if="row.provider === 'gitlab'" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+            <Github v-if="row.provider === 'github'" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <Gitlab v-else-if="row.provider === 'gitlab'" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <span
               v-else-if="g.id === 'servers'"
               class="h-2 w-2 shrink-0 rounded-full"
               :class="row.status === 'online' ? 'bg-success' : row.status === 'offline' ? 'bg-destructive' : 'bg-muted-foreground/50'"
             />
-            <Cloud v-else-if="g.id === 'aws'" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
-            <CloudCog v-else class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+            <Cloud v-else-if="g.id === 'aws'" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <CloudCog v-else class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <span class="min-w-0 flex-1 truncate">
               {{ row.label }}
               <template v-if="row.status === 'offline'"> · {{ t('run.infoBar.connections.offline') }}</template>
@@ -80,7 +80,7 @@ function editInProject() {
       </div>
       <DropdownSeparator />
       <DropdownItem @click="editInProject">
-        <Settings2 class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+        <Settings2 class="h-3.5 w-3.5 shrink-0" />
         {{ t('run.infoBar.connections.edit') }}
       </DropdownItem>
     </div>

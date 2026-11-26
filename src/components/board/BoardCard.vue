@@ -83,7 +83,7 @@ function onKeydown(ev: KeyboardEvent) {
     @keydown="onKeydown"
   >
     <span class="flex items-start gap-2">
-      <Loader2 v-if="saving" class="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" :stroke-width="2" :title="t('board.card.busy')" />
+      <Loader2 v-if="saving" class="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" :title="t('board.card.busy')" />
       <span
         v-else
         class="mt-1.5 h-2 w-2 shrink-0 rounded-full"
@@ -92,16 +92,16 @@ function onKeydown(ev: KeyboardEvent) {
         role="img"
         :aria-label="statusTitle"
       />
-      <Pin v-if="run.pinned" class="mt-0.5 h-3 w-3 shrink-0 text-primary" :stroke-width="2" />
+      <Pin v-if="run.pinned" class="mt-0.5 h-3 w-3 shrink-0 text-primary" />
       <span class="line-clamp-2 min-w-0 flex-1 break-words text-sm font-medium leading-5">{{ title }}</span>
     </span>
     <span v-if="showProject" class="truncate pl-4 text-2xs text-muted-foreground">{{ run.project_name }}</span>
     <span class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-2xs leading-[1.4] text-muted-foreground">
       <span class="flex items-center gap-1" :title="t('board.card.updated', { age })">
-        <Clock class="h-3 w-3" :stroke-width="1.75" />{{ age }}
+        <Clock class="h-3 w-3" />{{ age }}
       </span>
       <span v-if="run.worker_count > 0" class="flex items-center gap-1" :title="t('board.card.workers', { n: run.worker_count })">
-        <Network class="h-3 w-3" :stroke-width="1.75" />{{ t('board.card.workers', { n: run.worker_count }) }}
+        <Network class="h-3 w-3" />{{ t('board.card.workers', { n: run.worker_count }) }}
       </span>
     </span>
   </button>

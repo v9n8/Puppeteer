@@ -153,7 +153,7 @@ function makeDefault(type: ProjectAccountType, account: AccountLike) {
             class="flex items-center gap-1.5 bg-muted/30 px-4 py-1.5 text-2xs font-medium uppercase tracking-wide text-muted-foreground"
             :title="isLocked(g.type) ? t('projectDetail.lockedFeature') : undefined"
           >
-            <component :is="g.def.icon" class="h-3.5 w-3.5" :stroke-width="1.5" />
+            <component :is="g.def.icon" class="h-3.5 w-3.5" />
             {{ t(g.def.labelKey) }}
             <span class="tabular-nums">{{ g.accounts.length }}</span>
           </h3>

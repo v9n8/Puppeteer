@@ -114,7 +114,7 @@ function cancelImport() {
 <template>
   <Card body-class="p-4 space-y-5" data-settings-id="devices-backup">
     <template #header>
-      <ArchiveRestore class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <ArchiveRestore class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('settings.backup.title') }}</span>
       <InfoTip :text="t('settings.backup.help')" />
     </template>
@@ -150,7 +150,7 @@ function cancelImport() {
           :placeholder="t('settings.backup.export.passwordConfirm')"
         />
         <p class="flex items-start gap-1.5 text-2xs text-warning">
-          <KeyRound class="mt-px h-3 w-3 shrink-0" :stroke-width="1.75" />
+          <KeyRound class="mt-px h-3 w-3 shrink-0" />
           {{ t('settings.backup.export.passwordWarning') }}
         </p>
         <p v-if="exportError && exportPassword" class="text-2xs text-destructive">{{ exportError }}</p>
@@ -158,7 +158,7 @@ function cancelImport() {
       <p v-else class="text-2xs text-muted-foreground">{{ t('settings.backup.export.noSecretsHint') }}</p>
 
       <Button size="sm" :disabled="exporting || !!exportError" @click="runExport">
-        <component :is="exporting ? Loader2 : Download" class="h-3.5 w-3.5" :class="{ 'animate-spin': exporting }" :stroke-width="1.75" />
+        <component :is="exporting ? Loader2 : Download" class="h-3.5 w-3.5" :class="{ 'animate-spin': exporting }" />
         {{ t('settings.backup.export.button') }}
       </Button>
     </section>
@@ -175,7 +175,7 @@ function cancelImport() {
       </div>
 
       <Button v-if="!importInfo" variant="outline" size="sm" @click="chooseFile">
-        <FileUp class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <FileUp class="h-3.5 w-3.5" />
         {{ t('settings.backup.import.choose') }}
       </Button>
 
@@ -208,7 +208,7 @@ function cancelImport() {
 
         <div class="flex items-center gap-2">
           <Button size="sm" :disabled="importing" @click="runImport">
-            <component :is="importing ? Loader2 : Upload" class="h-3.5 w-3.5" :class="{ 'animate-spin': importing }" :stroke-width="1.75" />
+            <component :is="importing ? Loader2 : Upload" class="h-3.5 w-3.5" :class="{ 'animate-spin': importing }" />
             {{ t('settings.backup.import.button') }}
           </Button>
           <Button variant="ghost" size="sm" :disabled="importing" @click="cancelImport">

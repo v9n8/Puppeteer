@@ -22,6 +22,6 @@ const { t } = useI18n()
     :aria-label="pinned ? t('item.unpin') : t('item.pin')"
     @click="$emit('toggle')"
   >
-    <component :is="pinned ? Pin : PinOff" class="h-3.5 w-3.5" :stroke-width="1.75" />
+    <component :is="pinned ? Pin : PinOff" class="h-3.5 w-3.5" />
   </Button>
 </template>

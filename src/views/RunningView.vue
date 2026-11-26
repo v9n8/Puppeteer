@@ -57,7 +57,7 @@ function viewProcesses(runId: string) {
           :title="t('processes.running.action.stopAllTitle')"
           @click="sessionsTab.stopAll()"
         >
-          <CircleStop class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <CircleStop class="h-3.5 w-3.5" />
           {{ t('processes.running.action.stopAll') }}
         </Button>
       </template>

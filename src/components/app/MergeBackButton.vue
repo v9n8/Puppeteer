@@ -59,6 +59,6 @@ onBeforeUnmount(() => unregister?.())
     :disabled="busy || !!lockedTip"
     @click="merge"
   >
-    <SquareArrowDownLeft class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+    <SquareArrowDownLeft class="h-4 w-4" aria-hidden="true" />
   </Button>
 </template>

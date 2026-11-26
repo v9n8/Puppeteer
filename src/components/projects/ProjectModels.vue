@@ -195,7 +195,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   <div class="max-w-2xl space-y-4">
     <Card class="overflow-visible">
       <template #header>
-        <Boxes class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+        <Boxes class="h-3.5 w-3.5 text-muted-foreground" />
         <span class="text-xs font-semibold">{{ t('projectDetail.model.title') }}</span>
       </template>
 
@@ -237,17 +237,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <p v-else class="text-2xs text-muted-foreground">{{ t('projectDetail.model.noneAvailable') }}</p>
         </div>
         <RouterLink :to="SETTINGS_MODEL" class="inline-flex min-h-7 items-center gap-1 text-2xs text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          {{ t('projectDetail.model.openSettings') }}<ArrowUpRight class="h-3.5 w-3.5" :stroke-width="1.75" />
+          {{ t('projectDetail.model.openSettings') }}<ArrowUpRight class="h-3.5 w-3.5" />
         </RouterLink>
       </div>
 
       <!-- Choose for this project: a switch per model available in Settings -->
       <template v-else>
         <p class="flex flex-wrap items-center gap-1.5 px-4 py-2 text-2xs text-muted-foreground">
-          <Info class="h-4 w-4 shrink-0" :stroke-width="1.75" />
+          <Info class="h-4 w-4 shrink-0" />
           <span class="flex-1">{{ t('projectDetail.model.offHidden') }}</span>
           <RouterLink :to="SETTINGS_MODEL" class="inline-flex min-h-7 items-center gap-1 text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {{ t('projectDetail.model.openSettings') }}<ArrowUpRight class="h-3.5 w-3.5" :stroke-width="1.75" />
+            {{ t('projectDetail.model.openSettings') }}<ArrowUpRight class="h-3.5 w-3.5" />
           </RouterLink>
         </p>
         <div class="flex flex-wrap items-end gap-1 border-b border-border px-2" role="tablist" :aria-label="t('projectDetail.model.engineTabs')">
@@ -310,7 +310,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         class="sticky bottom-0 z-[2] flex min-h-11 flex-wrap items-center gap-2 rounded-b-lg border-t border-border bg-muted px-3.5 py-1.5"
       >
         <span class="inline-flex flex-1 items-center gap-1.5 text-2xs font-medium text-warning" role="status">
-          <CircleDot class="h-4 w-4" :stroke-width="1.75" />{{ t('projectDetail.model.changes', { n: changeCount }, changeCount) }}
+          <CircleDot class="h-4 w-4" />{{ t('projectDetail.model.changes', { n: changeCount }, changeCount) }}
         </span>
         <Button variant="ghost" size="xs" :disabled="busy" @click="discard">{{ t('projectDetail.model.cancel') }}</Button>
         <Button size="xs" :disabled="busy" :title="t('projectDetail.model.saveTip')" @click="save">{{ t('projectDetail.model.save') }}</Button>

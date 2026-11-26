@@ -19,7 +19,7 @@ const TONES: Record<PermissionRisk, string> = {
 
 <template>
   <span v-for="r in risks" :key="r" class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-2xs font-medium" :class="TONES[r]">
-    <component :is="ICONS[r]" class="h-3 w-3 shrink-0" :stroke-width="1.75" />
+    <component :is="ICONS[r]" class="h-3 w-3 shrink-0" />
     {{ t(`permission.risk.${r}`) }}
   </span>
 </template>

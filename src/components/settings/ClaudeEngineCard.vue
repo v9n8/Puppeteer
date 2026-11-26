@@ -18,7 +18,7 @@ const emit = defineEmits<{ openDefaults: []; openModels: [] }>()
 <template>
   <Card body-class="p-4 space-y-4">
     <template #header>
-      <Cpu class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <Cpu class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('settings.engines.claude') }}</span>
     </template>
     <SettingsRow search-id="engines-claudePath" :label="t('settings.engine.claudePath')">

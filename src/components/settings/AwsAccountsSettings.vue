@@ -194,7 +194,7 @@ onMounted(() => {
 <template>
   <Card body-class="p-4 space-y-4">
     <template #header>
-      <Cloud class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <Cloud class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('settings.aws.title') }}</span>
       <InfoTip v-if="!accountId" :text="t('settings.aws.intro')" />
     </template>
@@ -240,7 +240,7 @@ onMounted(() => {
                   :disabled="awsBusyAccount === acc.id"
                   @click="handleAwsSsoLogin(acc.id)"
                 >
-                  <LogIn class="h-3 w-3" :stroke-width="1.75" />
+                  <LogIn class="h-3 w-3" />
                   {{ t('settings.aws.ssoLogin') }}
                 </Button>
                 <Button
@@ -250,7 +250,7 @@ onMounted(() => {
                   :aria-label="t('common.edit')"
                   @click="startAwsEdit(acc)"
                 >
-                  <Pencil class="h-3.5 w-3.5" :stroke-width="1.75" />
+                  <Pencil class="h-3.5 w-3.5" />
                 </Button>
                 <Button
                   variant="destructive-ghost"
@@ -259,7 +259,7 @@ onMounted(() => {
                   :aria-label="t('common.delete')"
                   @click="handleDeleteAwsAccount(acc.id)"
                 >
-                  <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+                  <Trash2 class="h-3.5 w-3.5" />
                 </Button>
               </div>
             </div>
@@ -307,7 +307,7 @@ onMounted(() => {
         <div class="flex items-center justify-between">
           <div class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('settings.aws.addFromProfile') }}</div>
           <Button variant="ghost" size="icon-sm" :title="t('common.refresh')" :aria-label="t('common.refresh')" :disabled="awsProfilesLoading" @click="loadAwsProfiles">
-            <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': awsProfilesLoading }" :stroke-width="1.75" />
+            <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': awsProfilesLoading }" />
           </Button>
         </div>
         <p v-if="awsProfilesLoading" class="text-2xs text-muted-foreground">{{ t('common.loading') }}</p>
@@ -328,7 +328,7 @@ onMounted(() => {
             :disabled="awsAddingProfile === p.name"
             @click="handleQuickAddSsoLogin(p)"
           >
-            <LogIn class="h-3 w-3" :stroke-width="1.75" />
+            <LogIn class="h-3 w-3" />
             {{ awsAddingProfile === p.name ? t('settings.aws.ssoLoggingIn') : t('settings.aws.ssoLogin') }}
           </Button>
           <Button
@@ -337,7 +337,7 @@ onMounted(() => {
             :disabled="awsAddingProfile === p.name"
             @click="handleQuickAddProfile(p)"
           >
-            <Plus class="h-3 w-3" :stroke-width="2" />
+            <Plus class="h-3 w-3" />
             {{ awsAddingProfile === p.name ? t('settings.aws.adding') : t('common.add') }}
           </Button>
         </div>

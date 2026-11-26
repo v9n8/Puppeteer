@@ -104,7 +104,7 @@ async function confirm() {
         <template v-if="changes.length">
           <p class="font-medium">{{ t('run.rewind.changes', { n: changes.length }, changes.length) }}</p>
           <p v-if="outsideCount" class="flex items-start gap-1.5 text-destructive">
-            <AlertTriangle class="mt-0.5 h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+            <AlertTriangle class="mt-0.5 h-3.5 w-3.5 shrink-0" />
             {{ t('run.rewind.outsideNote') }}
           </p>
           <ul class="max-h-64 overflow-auto rounded-md border border-border font-mono text-xs">

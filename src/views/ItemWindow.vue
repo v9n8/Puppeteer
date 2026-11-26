@@ -148,7 +148,7 @@ onBeforeUnmount(() => {
             : 'text-muted-foreground hover:bg-accent hover:text-foreground'"
           @click="tab = tabItem.key"
         >
-          <component :is="tabItem.icon" class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <component :is="tabItem.icon" class="h-3.5 w-3.5" />
           {{ t(tabItem.labelKey) }}
         </button>
 

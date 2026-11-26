@@ -99,7 +99,7 @@ async function answer(action: QuitAction) {
           class="flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors"
           :class="remember ? 'bg-primary border-primary text-white' : 'border-border'"
         >
-          <Check v-if="remember" class="h-3 w-3" :stroke-width="3" />
+          <Check v-if="remember" class="h-3 w-3 icon-tick" />
         </span>
         <input v-model="remember" type="checkbox" class="sr-only" />
         {{ t('processes.quit.dontAsk') }}

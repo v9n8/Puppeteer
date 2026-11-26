@@ -907,17 +907,17 @@ function onRequestFiles(): void {
         :active="pushOn"
         @click="pushOpen = true"
       >
-        <Bell v-if="pushOn" class="h-4 w-4" :stroke-width="2" />
-        <BellOff v-else class="h-4 w-4" :stroke-width="2" />
+        <Bell v-if="pushOn" class="h-4 w-4" />
+        <BellOff v-else class="h-4 w-4" />
       </HeaderButton>
       <HeaderButton v-if="tab === 'project'" :label="t('controller.theme.title')" @click="themeOpen = true">
-        <Palette class="h-4 w-4" :stroke-width="2" />
+        <Palette class="h-4 w-4" />
       </HeaderButton>
       <HeaderButton :label="t('controller.browser.refresh')" @click="refreshTab">
-        <RefreshCw class="h-4 w-4" :stroke-width="2" />
+        <RefreshCw class="h-4 w-4" />
       </HeaderButton>
       <HeaderButton :label="t('controller.session.disconnect')" @click="disconnect">
-        <X class="h-4 w-4" :stroke-width="2" />
+        <X class="h-4 w-4" />
       </HeaderButton>
     </ControllerHeader>
     <div class="relative flex-1 min-h-0">

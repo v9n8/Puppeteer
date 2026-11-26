@@ -50,7 +50,7 @@ const visible = computed(() => TABS.filter((item) => !props.hidden?.includes(ite
       @click="emit('update:tab', item.id)"
     >
       <span class="relative">
-        <component :is="item.icon" class="h-5 w-5" :stroke-width="2" />
+        <component :is="item.icon" class="h-5 w-5" />
         <span
           v-if="item.id === 'inbox' && inboxCount > 0"
           class="absolute -top-1.5 -right-2.5 min-w-4 h-4 px-1 rounded-full bg-warning text-2xs leading-4 text-warning-foreground text-center"

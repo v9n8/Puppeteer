@@ -89,7 +89,7 @@ async function resetDefaults() {
   <SettingsSectionHead :title="t('features.settings.title')" :intro="t('features.settings.help')" />
   <Card body-class="p-4 space-y-4" data-settings-id="features-modules">
     <template #header>
-      <ToggleRight class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <ToggleRight class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('features.settings.title') }}</span>
       <Button
         v-if="!readOnly"
@@ -99,8 +99,8 @@ async function resetDefaults() {
         :disabled="busy !== null || !rows.length"
         @click="resetDefaults"
       >
-        <Loader2 v-if="busy === 'reset'" class="h-3 w-3 animate-spin" :stroke-width="2" />
-        <RotateCcw v-else class="h-3 w-3" :stroke-width="1.75" />
+        <Loader2 v-if="busy === 'reset'" class="h-3 w-3 animate-spin" />
+        <RotateCcw v-else class="h-3 w-3" />
         {{ t('features.settings.reset') }}
       </Button>
     </template>
@@ -125,7 +125,6 @@ async function resetDefaults() {
             <ChevronRight
               class="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform"
               :class="expanded.has(m.module) && 'rotate-90'"
-              :stroke-width="1.75"
             />
             <span class="truncate text-sm font-medium text-foreground">{{ t(`features.module.${m.module}`) }}</span>
             <span

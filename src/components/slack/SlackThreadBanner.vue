@@ -48,7 +48,7 @@ const errorDetail = computed(() => {
   <div class="shrink-0 space-y-px">
     <div v-if="busy" class="border-b border-border/60 bg-primary/5 px-5 py-2">
       <div class="flex items-center gap-2 text-xs text-foreground">
-        <Loader2 class="h-3.5 w-3.5 shrink-0 animate-spin text-primary" :stroke-width="2" />
+        <Loader2 class="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
         <span class="truncate">{{ progressLabel(thread, progress) }}</span>
       </div>
       <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-muted">
@@ -77,7 +77,7 @@ const errorDetail = computed(() => {
           size="xs"
           @click="emit('openMcp')"
         >
-          <Server class="h-3 w-3" :stroke-width="1.75" />
+          <Server class="h-3 w-3" />
           {{ t('slackThread.banner.openMcp') }}
         </Button>
         <Button
@@ -86,7 +86,7 @@ const errorDetail = computed(() => {
           size="xs"
           @click="emit('retry')"
         >
-          <RotateCw class="h-3 w-3" :stroke-width="1.75" />
+          <RotateCw class="h-3 w-3" />
           {{ t('slackThread.banner.retry') }}
         </Button>
       </template>
@@ -106,7 +106,7 @@ const errorDetail = computed(() => {
       v-if="thread.legacy"
       class="flex items-center gap-2 border-b border-border/60 bg-muted/40 px-5 py-2 text-xs text-muted-foreground"
     >
-      <Archive class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <Archive class="h-3.5 w-3.5 shrink-0" />
       <span>{{ t('slackThread.legacy.banner') }}</span>
     </div>
   </div>

@@ -30,10 +30,10 @@ const {
         :aria-label="workerPanelOpen ? t('conductor.collapse') : t('conductor.expand')"
         @click="setWorkerPanelOpen(!workerPanelOpen)"
       >
-        <component :is="workerPanelOpen ? ChevronRight : ChevronLeft" class="h-3.5 w-3.5" :stroke-width="2" />
+        <component :is="workerPanelOpen ? ChevronRight : ChevronLeft" class="h-3.5 w-3.5" />
       </Button>
       <template v-if="workerPanelOpen">
-        <Network class="h-3.5 w-3.5 text-foreground/40 shrink-0" :stroke-width="1.75" />
+        <Network class="h-3.5 w-3.5 text-foreground/40 shrink-0" />
         <span class="text-xs font-medium text-foreground/90 truncate">{{ t('conductor.workers') }}</span>
         <!-- Live count / editable cap. Click the cap to raise or lower the
              worker limit — before launch it seeds the launch cap, after it
@@ -43,7 +43,7 @@ const {
           v-if="editingWorkerCap"
           class="ml-auto flex items-center gap-1 shrink-0 rounded-md border border-border bg-background pl-1.5 pr-1 h-6"
         >
-          <Cpu class="h-3 w-3 text-muted-foreground shrink-0" :stroke-width="1.75" />
+          <Cpu class="h-3 w-3 text-muted-foreground shrink-0" />
           <span class="text-2xs font-mono text-muted-foreground">{{ conductorWorkers.length }}/</span>
           <Input
             v-model="workerCapDraft"
@@ -66,7 +66,7 @@ const {
           :disabled="savingWorkerCap"
           @click="beginEditWorkerCap"
         >
-          <Cpu class="h-3 w-3 shrink-0" :stroke-width="1.75" />
+          <Cpu class="h-3 w-3 shrink-0" />
           <span :title="t('conductor.workerCount', { n: conductorWorkers.length, max: effectiveWorkerCap })">
             <span class="text-foreground/90">{{ conductorWorkers.length }}</span>/{{ effectiveWorkerCap }}
           </span>
@@ -74,7 +74,6 @@ const {
             :is="savingWorkerCap ? Loader2 : Pencil"
             class="h-2.5 w-2.5 shrink-0 opacity-0 transition-opacity group-hover/cap:opacity-100"
             :class="{ 'animate-spin !opacity-100': savingWorkerCap }"
-            :stroke-width="1.75"
           />
         </button>
       </template>
@@ -89,7 +88,7 @@ const {
       :aria-label="t('conductor.editMaxWorkers')"
       @click="editWorkerCapFromRail"
     >
-      <Cpu class="h-3 w-3" :stroke-width="1.75" />
+      <Cpu class="h-3 w-3" />
       <span><span class="text-foreground/90">{{ conductorWorkers.length }}</span>/{{ effectiveWorkerCap }}</span>
     </button>
     <!-- Pre-launch: no workers/timeline yet — guide the user to set the limit

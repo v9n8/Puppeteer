@@ -86,7 +86,7 @@ function toggle(dimension: PrFilterDimension, value: string) {
       :aria-label="t('prInbox.filters.button')"
       @click="open = !open"
     >
-      <ListFilter class="h-3.5 w-3.5" :stroke-width="1.75" />
+      <ListFilter class="h-3.5 w-3.5" />
       <span class="hidden @[30rem]/toolbar:inline">{{ t('prInbox.filters.button') }}</span>
       <span
         v-if="activeCount > 0"
@@ -126,7 +126,7 @@ function toggle(dimension: PrFilterDimension, value: string) {
                   class="flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors"
                   :class="isChecked(s.key, o.value) ? 'bg-primary border-primary text-white' : 'border-border'"
                 >
-                  <Check v-if="isChecked(s.key, o.value)" class="h-3 w-3" :stroke-width="3" />
+                  <Check v-if="isChecked(s.key, o.value)" class="h-3 w-3 icon-tick" />
                 </span>
                 <input
                   type="checkbox"

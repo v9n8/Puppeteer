@@ -845,7 +845,7 @@ defineExpose({ onRevealInFolder, onOpenInApp })
   <div class="relative flex flex-col h-full min-h-0 bg-card">
     <!-- Toolbar -->
     <div class="sticky top-0 z-10 flex flex-wrap items-center gap-1.5 border-b border-border min-h-11 pl-3.5 pr-2.5 py-1.5 shrink-0">
-      <FileCode2 class="h-4 w-4 text-primary shrink-0" :stroke-width="1.75" />
+      <FileCode2 class="h-4 w-4 text-primary shrink-0" />
       <ViewerFileName :project-path="projectPath" :path="curPath" :can-copy="editable" :can-compare-image="canCompare" @compare="fc.openPicker" />
       <!-- Raw / rendered toggle, only meaningful for markdown and HTML files -->
       <SegmentedControl
@@ -866,7 +866,7 @@ defineExpose({ onRevealInFolder, onOpenInApp })
           :disabled="fontSize <= FONT_MIN"
           @click="bumpFontSize(-1)"
         >
-          <AArrowDown class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <AArrowDown class="h-3.5 w-3.5" />
         </button>
         <span class="px-1.5 text-2xs tabular-nums text-foreground/50 border-x border-border select-none">{{ fontSize }}</span>
         <button
@@ -876,7 +876,7 @@ defineExpose({ onRevealInFolder, onOpenInApp })
           :disabled="fontSize >= FONT_MAX"
           @click="bumpFontSize(1)"
         >
-          <AArrowUp class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <AArrowUp class="h-3.5 w-3.5" />
         </button>
       </div>
       <!-- Zoom controls (images & PDF) — mirrors the font-size group for consistency -->
@@ -888,7 +888,7 @@ defineExpose({ onRevealInFolder, onOpenInApp })
           :disabled="zoom <= ZOOM_MIN"
           @click="zoomOut"
         >
-          <ZoomOut class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <ZoomOut class="h-3.5 w-3.5" />
         </button>
         <button
           class="px-1.5 h-7 text-2xs tabular-nums text-muted-foreground hover:text-foreground border-x border-border select-none cursor-pointer min-w-[3rem]"
@@ -903,7 +903,7 @@ defineExpose({ onRevealInFolder, onOpenInApp })
           :disabled="zoom >= ZOOM_MAX"
           @click="zoomIn"
         >
-          <ZoomIn class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <ZoomIn class="h-3.5 w-3.5" />
         </button>
       </div>
       <!-- Compare this image with another, side by side -->
@@ -915,7 +915,7 @@ defineExpose({ onRevealInFolder, onOpenInApp })
         :aria-label="t('files.compare.compareButton')"
         @click="fc.openPicker"
       >
-        <Columns2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <Columns2 class="h-3.5 w-3.5" />
       </Button>
       <!-- Toggle the in-page search bar -->
       <Button
@@ -929,7 +929,7 @@ defineExpose({ onRevealInFolder, onOpenInApp })
         :aria-pressed="searchOpen"
         @click="searchOpen ? closeSearch() : openSearch()"
       >
-        <Search class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <Search class="h-3.5 w-3.5" />
       </Button>
       <!-- Reload the file's latest content from disk -->
       <Button
@@ -942,7 +942,7 @@ defineExpose({ onRevealInFolder, onOpenInApp })
         :disabled="reloading"
         @click="reload"
       >
-        <RotateCw class="h-3.5 w-3.5" :class="{ 'animate-spin': reloading }" :stroke-width="1.75" />
+        <RotateCw class="h-3.5 w-3.5" :class="{ 'animate-spin': reloading }" />
       </Button>
       <!-- Edit toggle (text / markdown files only) -->
       <Button
@@ -954,7 +954,7 @@ defineExpose({ onRevealInFolder, onOpenInApp })
         :aria-label="t('files.viewer.editFile')"
         @click="startEdit"
       >
-        <Pencil class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <Pencil class="h-3.5 w-3.5" />
       </Button>
       <!-- Save / cancel controls while editing -->
       <template v-if="editing">
@@ -966,7 +966,7 @@ defineExpose({ onRevealInFolder, onOpenInApp })
           :disabled="saving || !dirty"
           @click="saveEdit"
         >
-          <Save class="h-3 w-3" :stroke-width="2" />
+          <Save class="h-3 w-3" />
           {{ saving ? t('files.viewer.saving') : t('common.save') }}
         </Button>
         <Button
@@ -977,7 +977,7 @@ defineExpose({ onRevealInFolder, onOpenInApp })
           :aria-label="t('files.viewer.cancelEditing')"
           @click="cancelEdit"
         >
-          <X class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <X class="h-3.5 w-3.5" />
         </Button>
       </template>
       <div class="h-4 w-px bg-border shrink-0" aria-hidden="true" />
@@ -1000,17 +1000,17 @@ defineExpose({ onRevealInFolder, onOpenInApp })
       <TextCompareView v-if="fc.second.value" :project-path="projectPath" :path="curPath" :content="truncated || error ? null : content" :other="fc.second.value" @close="fc.closeCompare" />
       <div v-else-if="loading" class="p-4 text-xs text-muted-foreground">{{ t('common.loading') }}</div>
       <div v-else-if="error" class="p-6 flex flex-col items-center gap-3 text-center">
-        <FileQuestion class="h-10 w-10 text-foreground/30" :stroke-width="1.5" />
+        <FileQuestion class="h-10 w-10 text-foreground/30" />
         <div>
           <p class="text-sm font-medium text-destructive mb-1">{{ t('files.viewer.couldNotOpen') }}</p>
           <p class="text-xs text-foreground/50 font-mono break-all max-w-md">{{ error }}</p>
         </div>
         <div class="flex gap-2">
           <Button size="sm" @click="onOpenInApp">
-            <ExternalLink class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('files.viewer.openInDefaultApp') }}
+            <ExternalLink class="h-3.5 w-3.5" /> {{ t('files.viewer.openInDefaultApp') }}
           </Button>
           <Button size="sm" variant="outline" @click="onRevealInFolder">
-            <FolderOpen class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('files.viewer.revealInFolder') }}
+            <FolderOpen class="h-3.5 w-3.5" /> {{ t('files.viewer.revealInFolder') }}
           </Button>
         </div>
       </div>
@@ -1071,17 +1071,17 @@ defineExpose({ onRevealInFolder, onOpenInApp })
       </div>
       <!-- Non-previewable (office docs, archives, binaries) -->
       <div v-else-if="kind === 'other'" class="p-10 flex flex-col items-center gap-3 text-center">
-        <FileQuestion class="h-12 w-12 text-foreground/30" :stroke-width="1.5" />
+        <FileQuestion class="h-12 w-12 text-foreground/30" />
         <div>
           <p class="text-sm font-medium text-foreground/80 mb-1">{{ t('files.viewer.previewNotAvailable') }}</p>
           <p class="text-xs text-foreground/50">{{ t('files.viewer.previewNotAvailableHint') }}</p>
         </div>
         <div class="flex gap-2">
           <Button size="sm" @click="onOpenInApp">
-            <ExternalLink class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('files.viewer.openInDefaultApp') }}
+            <ExternalLink class="h-3.5 w-3.5" /> {{ t('files.viewer.openInDefaultApp') }}
           </Button>
           <Button size="sm" variant="outline" @click="onRevealInFolder">
-            <FolderOpen class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('files.viewer.revealInFolder') }}
+            <FolderOpen class="h-3.5 w-3.5" /> {{ t('files.viewer.revealInFolder') }}
           </Button>
         </div>
       </div>
@@ -1100,17 +1100,17 @@ defineExpose({ onRevealInFolder, onOpenInApp })
       <!-- Oversized text file: refuse to render a partial view, point the user
            at an external editor that can open the whole thing. -->
       <div v-else-if="truncated" class="p-10 flex flex-col items-center gap-3 text-center">
-        <FileWarning class="h-12 w-12 text-warning/70" :stroke-width="1.5" />
+        <FileWarning class="h-12 w-12 text-warning/70" />
         <div>
           <p class="text-sm font-medium text-foreground/80 mb-1">{{ t('files.viewer.tooLarge') }}</p>
           <p class="text-xs text-foreground/50 max-w-md">{{ t('files.viewer.tooLargeHint') }}</p>
         </div>
         <div class="flex gap-2">
           <Button size="sm" @click="onOpenInVscode">
-            <Code2 class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('files.viewer.openInVscode') }}
+            <Code2 class="h-3.5 w-3.5" /> {{ t('files.viewer.openInVscode') }}
           </Button>
           <Button size="sm" variant="outline" @click="onRevealInFolder">
-            <FolderOpen class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('files.viewer.revealInFolder') }}
+            <FolderOpen class="h-3.5 w-3.5" /> {{ t('files.viewer.revealInFolder') }}
           </Button>
         </div>
       </div>

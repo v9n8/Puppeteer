@@ -64,7 +64,6 @@ defineExpose({
       <div ref="wrap" class="relative min-w-40 flex-1">
         <Search
           class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-          :stroke-width="1.75"
         />
         <Input
           v-model="draft"
@@ -82,7 +81,7 @@ defineExpose({
           :aria-label="t('prInbox.clearSearch')"
           @click="clearText"
         >
-          <X class="h-3.5 w-3.5" :stroke-width="2" />
+          <X class="h-3.5 w-3.5" />
         </button>
         <Kbd
           v-else
@@ -93,7 +92,7 @@ defineExpose({
         </Kbd>
       </div>
       <Button variant="outline" :title="t('prInbox.searchTitle')" @click="submit">
-        <Search class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <Search class="h-3.5 w-3.5" />
         {{ t('prInbox.searchButton') }}
       </Button>
       <span class="h-5 w-px shrink-0 bg-border/60" aria-hidden="true" />

@@ -127,7 +127,7 @@ const refreshingAny = computed(() => props.rows.some((r) => r.refreshing))
         :aria-label="t('misc.budget.usage.refreshAll')"
         @click="emit('refresh-all')"
       >
-        <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': refreshingAny }" :stroke-width="2" />
+        <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': refreshingAny }" />
       </button>
     </div>
 
@@ -139,7 +139,7 @@ const refreshingAny = computed(() => props.rows.some((r) => r.refreshing))
         :aria-label="b.name"
       >
         <div class="flex h-8 min-w-0 items-center gap-1.5 border-b border-border bg-muted px-2.5 text-2xs font-semibold text-foreground">
-          <component :is="b.icon" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="2" />
+          <component :is="b.icon" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           {{ b.name }}<span class="font-normal text-muted-foreground">· {{ b.rows.length }}</span>
         </div>
         <ul class="divide-y divide-border">
@@ -161,7 +161,7 @@ const refreshingAny = computed(() => props.rows.some((r) => r.refreshing))
                   :title="t('common.default')"
                   :aria-label="t('common.default')"
                 >
-                  <Star class="h-3 w-3 fill-primary text-primary" :stroke-width="2" />
+                  <Star class="h-3 w-3 fill-primary text-primary" />
                 </span>
               </div>
               <span v-if="r.error" class="line-clamp-1 text-2xs text-destructive" :title="r.error">{{ r.error }}</span>
@@ -176,7 +176,7 @@ const refreshingAny = computed(() => props.rows.some((r) => r.refreshing))
                 :aria-label="t('misc.budget.refreshUsage', { label: r.row.label })"
                 @click="emit('refresh', r.row.key)"
               >
-                <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': r.row.refreshing }" :stroke-width="2" />
+                <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': r.row.refreshing }" />
                 {{ t('misc.budget.usage.refresh') }}
               </button>
             </span>
@@ -206,7 +206,7 @@ const refreshingAny = computed(() => props.rows.some((r) => r.refreshing))
         class="flex h-7 items-center gap-1.5 rounded px-2 text-foreground hover:bg-accent"
         @click="emit('manage')"
       >
-        <Settings class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <Settings class="h-3.5 w-3.5" />
         {{ t('run.accountMenu.manage') }}
       </button>
     </div>

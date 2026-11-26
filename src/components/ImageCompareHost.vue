@@ -76,12 +76,12 @@ const bannerVisible = computed(
       v-if="bannerVisible"
       class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-3 rounded-lg border border-border bg-popover px-4 py-2.5 shadow-xl shadow-black/30"
     >
-      <Images class="h-4 w-4 text-primary shrink-0" :stroke-width="1.75" />
+      <Images class="h-4 w-4 text-primary shrink-0" />
       <span class="text-xs text-foreground/80">
         {{ t('files.compare.pendingBanner', { name: store.pendingName }) }}
       </span>
       <Button variant="primary" size="xs" class="shrink-0" @click="store.openPicker()">
-        <Search class="h-3 w-3" :stroke-width="2" /> {{ t('files.compare.chooseFromList') }}
+        <Search class="h-3 w-3" /> {{ t('files.compare.chooseFromList') }}
       </Button>
       <Button
         variant="ghost"
@@ -91,7 +91,7 @@ const bannerVisible = computed(
         :aria-label="t('common.cancel')"
         @click="store.cancelPending()"
       >
-        <X class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <X class="h-3.5 w-3.5" />
       </Button>
     </div>
   </Transition>
@@ -107,7 +107,7 @@ const bannerVisible = computed(
     <div class="flex flex-col min-h-0">
       <!-- Search -->
       <div class="flex items-center gap-2 border-b border-border px-4 py-2.5 shrink-0">
-        <Search class="h-3.5 w-3.5 text-foreground/40 shrink-0" :stroke-width="1.75" />
+        <Search class="h-3.5 w-3.5 text-foreground/40 shrink-0" />
         <input
           v-model="query"
           type="text"
@@ -129,7 +129,7 @@ const bannerVisible = computed(
           class="w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-accent transition-colors cursor-pointer"
           @click="store.selectSecond(img)"
         >
-          <Images class="h-3.5 w-3.5 text-foreground/40 shrink-0" :stroke-width="1.75" />
+          <Images class="h-3.5 w-3.5 text-foreground/40 shrink-0" />
           <span class="flex-1 min-w-0">
             <span class="block text-sm text-foreground truncate">{{ basename(img) }}</span>
             <span class="block text-2xs font-mono text-foreground/40 truncate">{{ img }}</span>

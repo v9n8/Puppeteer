@@ -42,7 +42,6 @@ const TONES: Record<ToastVariant, string> = {
             :is="ICONS[t.variant]"
             class="h-4 w-4 shrink-0"
             :class="TONES[t.variant]"
-            :stroke-width="2"
           />
           <span class="min-w-0 flex-1 text-foreground leading-snug [overflow-wrap:anywhere]">{{ t.message }}</span>
           <button
@@ -61,7 +60,7 @@ const TONES: Record<ToastVariant, string> = {
             :title="tr('common.close')"
             @click.stop="dismiss(t.id)"
           >
-            <X class="h-3.5 w-3.5" :stroke-width="2" />
+            <X class="h-3.5 w-3.5" />
           </button>
         </div>
       </TransitionGroup>

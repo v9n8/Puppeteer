@@ -125,7 +125,7 @@ function badgeTip(id: string): string | undefined {
           :aria-label="rail ? t('menu.showSidebar') : t('menu.hideSidebar')"
           @click="uiLayout.toggleSidebar()"
         >
-          <PanelLeft class="h-4 w-4" :stroke-width="1.75" />
+          <PanelLeft class="h-4 w-4" />
         </Button>
       </div>
       <nav

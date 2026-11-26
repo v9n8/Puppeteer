@@ -17,7 +17,7 @@ const { t } = useI18n()
     <template #footer>
       <Button variant="outline" size="sm" @click="$emit('close')">{{ t('common.cancel') }}</Button>
       <Button size="sm" :disabled="busy" @click="$emit('pick')">
-        <FolderOpen class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <FolderOpen class="h-3.5 w-3.5" />
         {{ t('projects.chooseFolder') }}
       </Button>
     </template>

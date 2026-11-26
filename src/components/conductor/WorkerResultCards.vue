@@ -92,7 +92,7 @@ function openChanged(id: string) {
       class="rounded-[10px] border border-border bg-background px-3 py-2.5 text-[13px]"
     >
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <Network class="h-4 w-4 shrink-0 text-foreground/60" :stroke-width="1.75" />
+        <Network class="h-4 w-4 shrink-0 text-foreground/60" />
         <span class="font-medium text-foreground">{{ t('conductor.result.title') }}</span>
         <span class="min-w-0 break-words text-foreground/70">
           <span class="font-mono">{{ shortWorkerId(c.w.id) }}</span><template v-if="c.w.title"> · {{ c.w.title }}</template>
@@ -127,7 +127,7 @@ function openChanged(id: string) {
         class="inline-flex min-h-7 items-center gap-1 hover:text-foreground/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
         @click="showNudge = !showNudge"
       >
-        <ChevronRight class="h-3 w-3 transition-transform" :class="{ 'rotate-90': showNudge }" :stroke-width="2" />
+        <ChevronRight class="h-3 w-3 transition-transform" :class="{ 'rotate-90': showNudge }" />
         {{ t('conductor.result.nudge') }}
       </button>
       <!-- The nudge carries the workers' reports (up to ~8,000 chars), so it scrolls in place. -->

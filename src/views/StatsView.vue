@@ -507,7 +507,7 @@ async function compact() {
           @click="doBackfill"
         >
           <Loader2 v-if="backfilling" class="h-3.5 w-3.5 animate-spin" />
-          <RefreshCw v-else class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <RefreshCw v-else class="h-3.5 w-3.5" />
           {{ t('stats.backfill') }}
         </Button>
         <Button
@@ -515,7 +515,7 @@ async function compact() {
           :title="t('stats.resetTitle')"
           @click="openReset"
         >
-          <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Trash2 class="h-3.5 w-3.5" />
           {{ t('stats.reset') }}
         </Button>
       </template>
@@ -545,7 +545,7 @@ async function compact() {
         <Card body-class="px-4 py-3.5 space-y-3">
           <div>
             <h2 class="flex items-center gap-1.5 text-md font-semibold text-foreground">
-              <Gauge class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('stats.plan.claudeTitle') }}
+              <Gauge class="h-3.5 w-3.5" /> {{ t('stats.plan.claudeTitle') }}
               <InfoTip :text="claudePlanHint" />
             </h2>
           </div>
@@ -585,7 +585,7 @@ async function compact() {
         <Card body-class="px-4 py-3.5 space-y-3">
           <div>
             <h2 class="flex items-center gap-1.5 text-md font-semibold text-foreground">
-              <Gauge class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('stats.plan.codexTitle') }}
+              <Gauge class="h-3.5 w-3.5" /> {{ t('stats.plan.codexTitle') }}
               <InfoTip :text="codexPlanHint" />
             </h2>
           </div>
@@ -621,7 +621,7 @@ async function compact() {
         v-if="!loading && !hasData"
         class="flex flex-col items-center justify-center py-20 text-center"
       >
-        <Coins class="h-8 w-8 text-muted-foreground/40 mb-3" :stroke-width="1.5" />
+        <Coins class="h-8 w-8 text-muted-foreground/40 mb-3" />
         <p class="text-sm text-muted-foreground">{{ t('stats.empty.title') }}</p>
         <p class="text-xs text-muted-foreground/70 mt-1">
           {{ t('stats.empty.hint') }}
@@ -633,7 +633,7 @@ async function compact() {
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <Card body-class="px-3.5 py-3">
             <div class="flex items-center gap-1.5 text-xs text-muted-foreground mb-1">
-              <Coins class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('stats.summary.totalTokens') }}
+              <Coins class="h-3.5 w-3.5" /> {{ t('stats.summary.totalTokens') }}
             </div>
             <p class="text-stat font-semibold tabular-nums">{{ fmtNum(stats.summary.total_tokens) }}</p>
             <p class="text-2xs text-muted-foreground/70 mt-1">
@@ -642,7 +642,7 @@ async function compact() {
           </Card>
           <Card body-class="px-3.5 py-3">
             <div class="flex items-center gap-1.5 text-xs text-muted-foreground mb-1">
-              <DollarSign class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('stats.summary.estCost') }}
+              <DollarSign class="h-3.5 w-3.5" /> {{ t('stats.summary.estCost') }}
               <span :title="t('stats.summary.estCostTooltip')">
                 <Info class="h-3 w-3 text-muted-foreground/50" />
               </span>
@@ -654,13 +654,13 @@ async function compact() {
           </Card>
           <Card body-class="px-3.5 py-3">
             <div class="flex items-center gap-1.5 text-xs text-muted-foreground mb-1">
-              <Play class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('stats.summary.runs') }}
+              <Play class="h-3.5 w-3.5" /> {{ t('stats.summary.runs') }}
             </div>
             <p class="text-stat font-semibold tabular-nums">{{ fmtNum(stats.summary.total_runs) }}</p>
           </Card>
           <Card body-class="px-3.5 py-3">
             <div class="flex items-center gap-1.5 text-xs text-muted-foreground mb-1">
-              <Repeat class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('stats.summary.turns') }}
+              <Repeat class="h-3.5 w-3.5" /> {{ t('stats.summary.turns') }}
             </div>
             <p class="text-stat font-semibold tabular-nums">{{ fmtNum(stats.summary.total_turns) }}</p>
           </Card>
@@ -781,7 +781,7 @@ async function compact() {
       <Card body-class="p-4">
         <div class="flex items-center justify-between mb-3">
           <h2 class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <HardDrive class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('stats.storage.title') }}
+            <HardDrive class="h-3.5 w-3.5" /> {{ t('stats.storage.title') }}
             <span v-if="storage" class="text-muted-foreground/60">
               {{ t('stats.storage.totalSuffix', { bytes: fmtBytes(storage.total_bytes) }) }}
             </span>
@@ -791,17 +791,17 @@ async function compact() {
             <template v-if="canClean">
               <Button variant="ghost" size="sm" :disabled="compacting" @click="compact">
                 <Loader2 v-if="compacting" class="h-3.5 w-3.5 animate-spin" />
-                <Database v-else class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <Database v-else class="h-3.5 w-3.5" />
                 {{ t('storageCleanup.compact') }}
               </Button>
               <Button variant="outline" size="sm" @click="openCleanup">
-                <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <Trash2 class="h-3.5 w-3.5" />
                 {{ t('storageCleanup.cleanNow') }}
               </Button>
             </template>
             <Button variant="ghost" size="sm" :disabled="storageLoading" @click="loadStorage">
               <Loader2 v-if="storageLoading" class="h-3.5 w-3.5 animate-spin" />
-              <RefreshCw v-else class="h-3.5 w-3.5" :stroke-width="1.75" />
+              <RefreshCw v-else class="h-3.5 w-3.5" />
               {{ t('stats.storage.rescan') }}
             </Button>
           </div>

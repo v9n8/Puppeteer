@@ -267,7 +267,7 @@ function outcomeText(o: ImportOutcome): string {
         :aria-label="t('configImport.refresh')"
         @click="refresh"
       >
-        <RotateCw class="h-3.5 w-3.5" :class="(loadingSources || scanning) && 'animate-spin'" :stroke-width="1.75" />
+        <RotateCw class="h-3.5 w-3.5" :class="(loadingSources || scanning) && 'animate-spin'" />
       </Button>
     </template>
 

@@ -230,8 +230,8 @@ defineExpose({ dirty })
           :aria-label="t('mcp.editor.testConnection')"
           @click="handleTest"
         >
-          <Loader2 v-if="testing" class="h-3.5 w-3.5 animate-spin" :stroke-width="2" />
-          <Plug v-else class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Loader2 v-if="testing" class="h-3.5 w-3.5 animate-spin" />
+          <Plug v-else class="h-3.5 w-3.5" />
           <template v-if="!compact">{{ testing ? t('mcp.editor.testing') : t('mcp.editor.testConnection') }}</template>
         </Button>
         <Button size="sm" :disabled="!dirty || saving" :title="t('mcp.detail.saveHint')" @click="save">
@@ -240,20 +240,20 @@ defineExpose({ dirty })
         <DropdownMenu v-if="server" align="right">
           <template #trigger>
             <Button variant="outline" size="icon" :title="t('mcp.detail.moreActions')" :aria-label="t('mcp.detail.moreActions')">
-              <MoreHorizontal class="h-3.5 w-3.5" :stroke-width="1.75" />
+              <MoreHorizontal class="h-3.5 w-3.5" />
             </Button>
           </template>
           <DropdownItem @click="emit('export')">
-            <Download class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <Download class="h-3.5 w-3.5" />
             {{ t('mcp.list.exportTitle') }}
           </DropdownItem>
           <DropdownItem @click="emit('duplicate')">
-            <Copy class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <Copy class="h-3.5 w-3.5" />
             {{ t('mcp.detail.duplicate') }}
           </DropdownItem>
           <DropdownSeparator />
           <DropdownItem variant="destructive" @click="emit('delete')">
-            <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <Trash2 class="h-3.5 w-3.5" />
             {{ t('common.delete') }}
           </DropdownItem>
         </DropdownMenu>
@@ -285,7 +285,7 @@ defineExpose({ dirty })
           :aria-label="t('mcp.detail.dismiss')"
           @click="testResult = null"
         >
-          <X class="h-3 w-3" :stroke-width="2" />
+          <X class="h-3 w-3" />
         </Button>
       </template>
     </Banner>
@@ -331,7 +331,7 @@ defineExpose({ dirty })
               @update:model-value="(v: string) => (form.transport = v as McpTransport)"
             />
             <p v-if="isSse" class="flex items-center gap-1 text-2xs text-warning">
-              <AlertTriangle class="h-3 w-3 shrink-0" :stroke-width="1.75" />
+              <AlertTriangle class="h-3 w-3 shrink-0" />
               {{ t('mcp.editor.sseWarning') }}
             </p>
           </div>
@@ -358,7 +358,7 @@ defineExpose({ dirty })
           <DetailSection :title="t('mcp.editor.environment')" :hint="t('mcp.detail.secretsHint')">
             <template #actions>
               <Button variant="outline" size="xs" @click="addEnvRow">
-                <Plus class="h-3 w-3" :stroke-width="2" />
+                <Plus class="h-3 w-3" />
                 {{ t('common.add') }}
               </Button>
             </template>
@@ -384,7 +384,7 @@ defineExpose({ dirty })
                 :aria-label="t('common.remove')"
                 @click="form.envRows.splice(i, 1)"
               >
-                <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <Trash2 class="h-3.5 w-3.5" />
               </Button>
             </div>
           </DetailSection>
@@ -402,7 +402,7 @@ defineExpose({ dirty })
           <DetailSection :title="t('mcp.editor.headers')" :hint="t('mcp.detail.secretsHint')">
             <template #actions>
               <Button variant="outline" size="xs" @click="addHeaderRow">
-                <Plus class="h-3 w-3" :stroke-width="2" />
+                <Plus class="h-3 w-3" />
                 {{ t('common.add') }}
               </Button>
             </template>
@@ -428,7 +428,7 @@ defineExpose({ dirty })
                 :aria-label="t('common.remove')"
                 @click="form.headerRows.splice(i, 1)"
               >
-                <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <Trash2 class="h-3.5 w-3.5" />
               </Button>
             </div>
           </DetailSection>

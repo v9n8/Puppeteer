@@ -79,7 +79,7 @@ function summary(r: Release): string {
       <p class="mt-4 max-w-md text-xs text-muted-foreground leading-relaxed">{{ t('about.description') }}</p>
       <div class="mt-5 flex items-center gap-3 text-xs text-muted-foreground">
         <span class="flex items-center gap-1">
-          <Globe class="h-3 w-3" :stroke-width="1.5" />
+          <Globe class="h-3 w-3" />
           Tauri 2
         </span>
         <span class="h-1 w-1 rounded-full bg-border" />
@@ -92,7 +92,7 @@ function summary(r: Release): string {
     <!-- Updates -->
     <Card v-if="showUpdates" body-class="flex items-center gap-3 p-4" data-settings-id="about-updates">
       <template #header>
-        <RefreshCw class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+        <RefreshCw class="h-3.5 w-3.5 text-muted-foreground" />
         <span class="text-xs font-semibold">{{ t('about.updates') }}</span>
       </template>
       <p class="min-w-0 flex-1 text-sm text-foreground" role="status">{{ line.text }}</p>
@@ -112,7 +112,7 @@ function summary(r: Release): string {
     <!-- What's new -->
     <Card id="about-whats-new" body-class="divide-y divide-border/60" data-settings-id="about-whatsNew">
       <template #header>
-        <Sparkles class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+        <Sparkles class="h-3.5 w-3.5 text-muted-foreground" />
         <span class="text-xs font-semibold">{{ t('about.whatsNew') }}</span>
       </template>
       <p v-if="RELEASES.length === 0" class="p-4 text-sm text-muted-foreground">{{ t('about.noNotes') }}</p>
@@ -126,7 +126,6 @@ function summary(r: Release): string {
           <ChevronRight
             class="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform"
             :class="openKeys.has(releaseKey(r)) && 'rotate-90'"
-            :stroke-width="2"
           />
           <span class="text-sm font-semibold text-foreground">
             {{ r.version ? t('about.release', { version: r.version }) : t('about.nextRelease') }}

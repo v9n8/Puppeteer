@@ -237,7 +237,7 @@ onBeforeUnmount(() => {
           v-if="calibration"
           class="flex min-w-0 items-center gap-1 truncate text-2xs text-muted-foreground max-[901px]:hidden"
         >
-          <Gauge class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+          <Gauge class="h-3.5 w-3.5 shrink-0" />
           <span class="truncate">
             {{ calibration > 1 ? t('focus.calibration.slower', { factor: calibration }) : t('focus.calibration.faster', { factor: calibration }) }}
           </span>

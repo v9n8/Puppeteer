@@ -27,7 +27,7 @@ function step(by: number) {
       :aria-label="t('settings.general.sizeSmaller')"
       @click="step(-1)"
     >
-      <Minus class="h-4 w-4" :stroke-width="2" />
+      <Minus class="h-4 w-4" />
     </button>
     <output class="w-16 text-center text-xs font-medium tabular-nums">{{ t('settings.general.fontSizePx', { size: model }) }}</output>
     <button
@@ -38,7 +38,7 @@ function step(by: number) {
       :aria-label="t('settings.general.sizeLarger')"
       @click="step(1)"
     >
-      <Plus class="h-4 w-4" :stroke-width="2" />
+      <Plus class="h-4 w-4" />
     </button>
   </div>
 </template>

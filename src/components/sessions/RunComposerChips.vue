@@ -63,13 +63,12 @@ function pickAccount(value: string) {
       :aria-expanded="accountMenuOpen"
       @click="toggleAccountMenu"
     >
-      <UserCircle class="h-3 w-3 shrink-0" :stroke-width="1.75" />
+      <UserCircle class="h-3 w-3 shrink-0" />
       <span v-if="!props.compact" class="max-w-[10rem] truncate text-foreground">{{ accountChipLabel }}</span>
       <ChevronDown
         v-if="!props.compact"
         class="h-3 w-3 shrink-0 transition-transform duration-200"
         :class="{ 'rotate-180': accountMenuOpen }"
-        :stroke-width="2"
       />
     </Button>
     <transition
@@ -102,12 +101,11 @@ function pickAccount(value: string) {
               :aria-disabled="a.expired ? 'true' : undefined"
               @click="a.pick !== null ? pickAccount(a.pick) : !a.expired && closeAccountMenu()"
             >
-              <Lock v-if="a.expired" class="h-3 w-3 shrink-0 text-warning" :stroke-width="2" />
+              <Lock v-if="a.expired" class="h-3 w-3 shrink-0 text-warning" />
               <Check
                 v-else
-                class="h-3 w-3 shrink-0 text-primary"
+                class="h-3 w-3 shrink-0 text-primary icon-tick"
                 :class="a.isCurrent ? 'opacity-100' : 'opacity-0'"
-                :stroke-width="2.5"
               />
               <!-- ★ before the label, as AppSelect marks its default option (UR-22). -->
               <span class="flex min-w-0 items-center gap-1">
@@ -118,7 +116,7 @@ function pickAccount(value: string) {
                   :title="t('common.default')"
                   :aria-label="t('common.default')"
                 >
-                  <Star class="h-3 w-3 fill-primary text-primary" :stroke-width="2" />
+                  <Star class="h-3 w-3 fill-primary text-primary" />
                 </span>
                 <span class="min-w-0 truncate">{{ a.label }}</span>
               </span>
@@ -147,7 +145,6 @@ function pickAccount(value: string) {
         :is="modeChipIcon"
         class="h-3 w-3 shrink-0"
         :class="modeValue === 'bypassPermissions' ? 'text-destructive' : modeValue === 'plan' ? 'text-warning' : 'text-muted-foreground'"
-        :stroke-width="1.75"
       />
     </template>
   </AppSelect>
@@ -164,7 +161,7 @@ function pickAccount(value: string) {
     @update:model-value="effortPick = $event"
   >
     <template #leading>
-      <Gauge class="h-3 w-3 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+      <Gauge class="h-3 w-3 shrink-0 text-muted-foreground" />
     </template>
   </AppSelect>
   <AppSelect
@@ -180,7 +177,7 @@ function pickAccount(value: string) {
     @update:model-value="pickStyle"
   >
     <template #leading>
-      <MessageSquareText class="h-3 w-3 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+      <MessageSquareText class="h-3 w-3 shrink-0 text-muted-foreground" />
     </template>
   </AppSelect>
   <!-- Also opened from the Run options select when compact, so it lives here once. -->

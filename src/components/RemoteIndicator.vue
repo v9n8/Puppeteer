@@ -142,11 +142,11 @@ onBeforeUnmount(() => stopWatch?.())
 
         <div class="space-y-1 text-2xs">
           <p v-if="status?.desktop_controlled" class="flex items-center gap-1.5 text-warning">
-            <MonitorSmartphone class="h-3.5 w-3.5 shrink-0" :stroke-width="2" />
+            <MonitorSmartphone class="h-3.5 w-3.5 shrink-0" />
             {{ t('misc.remoteIndicator.desktopSince', { time: desktopSince }) }}
           </p>
           <p v-if="phoneControlled(status)" class="flex items-center gap-1.5 text-success">
-            <Smartphone class="h-3.5 w-3.5 shrink-0" :stroke-width="2" />
+            <Smartphone class="h-3.5 w-3.5 shrink-0" />
             {{ t('misc.remoteIndicator.controller') }}
           </p>
           <p v-if="!isControlled(tone)" class="text-muted-foreground">{{ t('misc.remoteIndicator.nobody') }}</p>
@@ -164,7 +164,7 @@ onBeforeUnmount(() => stopWatch?.())
           {{ t('misc.remoteDesktopHost.disconnect') }}
         </Button>
         <Button v-else size="sm" variant="outline" class="w-full" :disabled="tone === 'error'" @click="pair">
-          <Smartphone class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Smartphone class="h-3.5 w-3.5" />
           {{ t('misc.remoteIndicator.pair') }}
         </Button>
 
@@ -174,7 +174,7 @@ onBeforeUnmount(() => stopWatch?.())
           @click="openSettings"
         >
           {{ t('misc.remoteIndicator.settings') }}
-          <ChevronRight class="h-3 w-3" :stroke-width="1.75" />
+          <ChevronRight class="h-3 w-3" />
         </button>
       </PopoverContent>
     </PopoverPortal>

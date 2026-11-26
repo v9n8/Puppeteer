@@ -53,7 +53,7 @@ function pick(color: ProjectColor) {
       @keydown="emit('handle-keydown', $event)"
       @blur="emit('handle-blur')"
     >
-      <GripVertical class="h-4 w-4" :stroke-width="1.75" />
+      <GripVertical class="h-4 w-4" />
     </button>
 
     <button
@@ -73,10 +73,10 @@ function pick(color: ProjectColor) {
     </span>
 
     <Button variant="ghost" size="icon-sm" :title="t('common.edit')" :aria-label="t('common.edit')" @click="emit('edit')">
-      <Pencil class="h-3.5 w-3.5" :stroke-width="1.75" />
+      <Pencil class="h-3.5 w-3.5" />
     </Button>
     <Button variant="destructive-ghost" size="icon-sm" :title="t('common.delete')" :aria-label="t('common.delete')" @click="emit('remove')">
-      <Trash2 class="h-3.5 w-3.5" :stroke-width="2" />
+      <Trash2 class="h-3.5 w-3.5" />
     </Button>
 
     <FlagColorPopover v-if="paletteOpen" :flag="flag" :flags="flags" @select="pick" @close="paletteOpen = false" />

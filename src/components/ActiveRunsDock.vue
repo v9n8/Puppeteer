@@ -42,7 +42,7 @@ function seeAll() {
           type="button"
           class="flex h-8 w-full min-w-0 cursor-pointer select-none items-center gap-2 rounded-sm border border-border pl-2 pr-8 text-left text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Activity class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="2" />
+          <Activity class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <span class="min-w-0 flex-1 truncate text-xs">
             {{ t('misc.activeRuns.compactLabel', { n: displayRows.length }, displayRows.length) }}
           </span>
@@ -63,7 +63,7 @@ function seeAll() {
         :aria-label="t('misc.activeRuns.expand')"
         @click="$emit('toggle')"
       >
-        <ChevronUp class="h-3.5 w-3.5" :stroke-width="2" />
+        <ChevronUp class="h-3.5 w-3.5" />
       </button>
     </div>
 
@@ -87,7 +87,7 @@ function seeAll() {
           :aria-label="t('misc.activeRuns.collapse')"
           @click="$emit('toggle')"
         >
-          <ChevronDown class="h-3.5 w-3.5" :stroke-width="2" />
+          <ChevronDown class="h-3.5 w-3.5" />
         </button>
       </div>
 

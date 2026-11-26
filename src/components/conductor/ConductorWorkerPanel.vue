@@ -243,7 +243,7 @@ onBeforeUnmount(onDragEnd)
       :aria-label="t('conductor.backToConductor')"
       @click="emit('backToConductor')"
     >
-      <ChevronLeft class="h-3.5 w-3.5" :stroke-width="2" />
+      <ChevronLeft class="h-3.5 w-3.5" />
     </Button>
     <button
       v-for="w in workers"
@@ -280,7 +280,7 @@ onBeforeUnmount(onDragEnd)
         class="w-full flex items-center gap-1.5 px-3 py-2 border-b border-border/30 text-xs text-muted-foreground hover:text-foreground hover:bg-accent/40 transition-colors cursor-pointer"
         @click="emit('backToConductor')"
       >
-        <ChevronLeft class="h-3.5 w-3.5 shrink-0" :stroke-width="2" />
+        <ChevronLeft class="h-3.5 w-3.5 shrink-0" />
         {{ t('conductor.backToConductor') }}
       </button>
       <p v-if="!workers.length" class="px-3 py-6 text-center text-2xs text-muted-foreground">
@@ -307,7 +307,6 @@ onBeforeUnmount(onDragEnd)
               :is="runStatusIcon(w.status)"
               class="h-3.5 w-3.5 shrink-0"
               :class="[runStatusColorClass(w.status), { 'animate-spin': isRunning(w) }]"
-              :stroke-width="1.75"
               :title="statusTitle(w)"
             />
             <span
@@ -325,7 +324,7 @@ onBeforeUnmount(onDragEnd)
               :title="t('conductor.needsPermission')"
             >
               <span class="absolute inset-0 animate-ping rounded-full bg-primary/30" />
-              <ShieldQuestion class="relative h-3 w-3" :stroke-width="2" />
+              <ShieldQuestion class="relative h-3 w-3" />
             </span>
             <span
               v-if="density !== 'comfortable'"
@@ -396,7 +395,6 @@ onBeforeUnmount(onDragEnd)
         <ChevronRight
           class="h-3 w-3 shrink-0 text-muted-foreground transition-transform"
           :class="{ 'rotate-90': uiLayout.timelineOpen }"
-          :stroke-width="2"
         />
         <span class="shrink-0 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
           {{ t('conductor.timeline') }}

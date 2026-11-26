@@ -229,7 +229,6 @@ const inputPreview = computed(() => {
         :is="isQuestions ? HelpCircle : hasDiff ? FileEdit : ShieldAlert"
         class="h-5 w-5 mt-0.5 shrink-0"
         :class="isQuestions ? 'text-info' : 'text-warning'"
-        :stroke-width="1.75"
       />
       <div class="flex-1 min-w-0">
         <h2 class="text-sm font-medium text-foreground">
@@ -242,7 +241,7 @@ const inputPreview = computed(() => {
           @click="emit('open')"
         >
           <span class="truncate">{{ context }}</span>
-          <ChevronRight class="h-3 w-3 shrink-0" :stroke-width="2" />
+          <ChevronRight class="h-3 w-3 shrink-0" />
         </button>
         <p v-else class="text-xs text-foreground/60 mt-0.5">
           <template v-if="isQuestions">{{ t('permission.controller.questionHint') }}</template>
@@ -294,7 +293,7 @@ const inputPreview = computed(() => {
                     : 'border-foreground/30',
                 ]"
               >
-                <Check v-if="isSelected(qi, opt.label)" class="h-3 w-3" :stroke-width="3" />
+                <Check v-if="isSelected(qi, opt.label)" class="h-3 w-3 icon-tick" />
               </span>
               <span class="min-w-0 flex-1">
                 <span class="block text-sm text-foreground">{{ opt.label }}</span>
@@ -355,27 +354,27 @@ const inputPreview = computed(() => {
          explicit scope on every decision (AC-17 / BR-016 v1.2). -->
     <div v-if="isQuestions" class="border-t border-border shrink-0 flex flex-col gap-2 sm:flex-row sm:justify-end" :class="inbox ? 'px-3 py-2.5' : 'px-4 py-3'">
       <Button size="md" variant="destructive" class="w-full sm:w-auto" @click="emit('decide', 'deny_once')">
-        <X class="h-4 w-4" :stroke-width="2" /> {{ t('permission.controller.cancel') }}
+        <X class="h-4 w-4" /> {{ t('permission.controller.cancel') }}
       </Button>
       <Button size="md" variant="primary" :disabled="!canSubmit" class="w-full sm:w-auto" @click="submitAnswers">
-        <Check class="h-4 w-4" :stroke-width="2" /> {{ t('permission.submit') }}
+        <Check class="h-4 w-4" /> {{ t('permission.submit') }}
       </Button>
     </div>
 
     <!-- Inbox: the whole decision set at a glance. -->
     <div v-else-if="inbox" class="px-3 py-2.5 border-t border-border shrink-0 grid grid-cols-2 gap-2">
       <Button size="md" variant="destructive" class="w-full" @click="emit('decide', 'deny_once')">
-        <X class="h-4 w-4" :stroke-width="2" /> {{ t('permission.deny') }}
+        <X class="h-4 w-4" /> {{ t('permission.deny') }}
       </Button>
       <Button size="md" variant="primary" class="w-full" @click="emit('decide', 'allow_once')">
-        <Check class="h-4 w-4" :stroke-width="2" /> {{ t('permission.allow') }}
+        <Check class="h-4 w-4" /> {{ t('permission.allow') }}
       </Button>
       <template v-if="canRemember">
         <Button size="md" variant="outline" class="w-full" :title="t('permission.denyAlwaysTitle')" @click="emit('decide', 'deny_always')">
-          <Ban class="h-4 w-4" :stroke-width="2" /> {{ t('permission.denyAlways') }}
+          <Ban class="h-4 w-4" /> {{ t('permission.denyAlways') }}
         </Button>
         <Button size="md" variant="outline" class="w-full" :title="t('permission.allowAlwaysTitle')" @click="emit('decide', 'allow_always')">
-          <CheckCheck class="h-4 w-4" :stroke-width="2" /> {{ t('permission.controller.allowAlways') }}
+          <CheckCheck class="h-4 w-4" /> {{ t('permission.controller.allowAlways') }}
         </Button>
       </template>
     </div>
@@ -385,10 +384,10 @@ const inputPreview = computed(() => {
     <div v-else class="px-4 py-3 border-t border-border shrink-0 flex flex-col gap-2">
       <div class="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
         <Button size="md" variant="destructive" class="w-full sm:w-auto" @click="emit('decide', 'deny_once')">
-          <X class="h-4 w-4" :stroke-width="2" /> {{ t('permission.deny') }}
+          <X class="h-4 w-4" /> {{ t('permission.deny') }}
         </Button>
         <Button size="md" variant="primary" class="w-full sm:w-auto" @click="emit('decide', 'allow_once')">
-          <Check class="h-4 w-4" :stroke-width="2" /> {{ t('permission.allow') }}
+          <Check class="h-4 w-4" /> {{ t('permission.allow') }}
         </Button>
       </div>
       <Button
@@ -399,7 +398,7 @@ const inputPreview = computed(() => {
         :title="t('permission.allowAlwaysTitle')"
         @click="emit('decide', 'allow_always')"
       >
-        <CheckCheck class="h-4 w-4 shrink-0" :stroke-width="2" />
+        <CheckCheck class="h-4 w-4 shrink-0" />
         <span class="truncate">{{ t('permission.controller.allowAlwaysFor', { tool: request.tool_name }) }}</span>
       </Button>
     </div>

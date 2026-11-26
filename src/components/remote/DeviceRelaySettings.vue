@@ -132,7 +132,7 @@ async function clearMasterPassword() {
 <template>
   <Card>
     <template #header>
-      <KeyRound class="h-4 w-4 text-primary" :stroke-width="1.75" />
+      <KeyRound class="h-4 w-4 text-primary" />
       <h3 class="text-sm font-semibold">{{ t('remote.settings.identity.title') }}</h3>
       <InfoTip :text="t('remote.settings.identity.intro')" />
     </template>

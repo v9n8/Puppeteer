@@ -109,7 +109,7 @@ const badge = computed(() => {
         draggable="false"
       />
       <span v-else-if="thumb.kind === 'loading'" class="absolute inset-0 animate-pulse bg-muted" :aria-label="t('windows.thumb.loading')" />
-      <component :is="icon" v-else class="h-8 w-8" :stroke-width="1.25" aria-hidden="true" />
+      <component :is="icon" v-else class="h-8 w-8" aria-hidden="true" />
       <span v-if="badge" class="absolute bottom-1.5 left-1.5 rounded-full bg-card">
         <span
           class="inline-flex h-[22px] items-center rounded-full px-2 text-[13px] font-medium"
@@ -121,8 +121,8 @@ const badge = computed(() => {
         class="absolute bottom-1.5 right-1.5 flex h-[22px] items-center gap-1 rounded-full bg-card px-1.5 text-muted-foreground"
         :title="t('windows.cannotMerge')"
       >
-        <SquareArrowDownLeft class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
-        <X class="h-3 w-3" :stroke-width="2.5" aria-hidden="true" />
+        <SquareArrowDownLeft class="h-3.5 w-3.5" aria-hidden="true" />
+        <X class="h-3 w-3" aria-hidden="true" />
         <span class="sr-only">{{ t('windows.cannotMerge') }}</span>
       </span>
       <button
@@ -137,7 +137,7 @@ const badge = computed(() => {
           : ['border-2 border-card bg-background/80 ring-1 ring-input', markMode ? 'opacity-100' : 'opacity-0 group-hover:opacity-100']"
         @click.stop="emit('mark', { shift: $event.shiftKey, meta: $event.metaKey || $event.ctrlKey })"
       >
-        <Check v-if="marked" class="h-3.5 w-3.5" :stroke-width="3" aria-hidden="true" />
+        <Check v-if="marked" class="h-3.5 w-3.5 icon-tick" aria-hidden="true" />
       </button>
       <span
         v-if="card.isHere"
@@ -151,11 +151,11 @@ const badge = computed(() => {
         :aria-label="closeTip"
         @click.stop="emit('close')"
       >
-        <X class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+        <X class="h-4 w-4" aria-hidden="true" />
       </button>
     </div>
     <div class="flex min-w-0 items-center gap-1.5">
-      <component :is="icon" class="h-4 w-4 shrink-0 text-muted-foreground" :stroke-width="1.75" aria-hidden="true" />
+      <component :is="icon" class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <span class="truncate text-sm font-medium leading-5 text-foreground" :title="card.title">{{ card.title }}</span>
     </div>
     <span v-if="card.sub" class="min-h-[22px] truncate text-sm text-muted-foreground" :title="card.sub">{{ card.sub }}</span>

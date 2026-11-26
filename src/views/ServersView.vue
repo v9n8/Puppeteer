@@ -293,7 +293,7 @@ async function handleDelete(server: VpsServer) {
           :aria-label="t('servers.list.testAll')"
           @click="testAll"
         >
-          <RotateCw class="h-3.5 w-3.5" :class="testingAll && 'animate-spin'" :stroke-width="1.75" />
+          <RotateCw class="h-3.5 w-3.5" :class="testingAll && 'animate-spin'" />
         </Button>
       </template>
       <template #controls>

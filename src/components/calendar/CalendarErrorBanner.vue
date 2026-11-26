@@ -35,7 +35,7 @@ const store = useGoogleCalendarStore()
           :disabled="store.retrying.has(err.account_id)"
           @click="store.retryAccount(err.account_id)"
         >
-          <Loader2 v-if="store.retrying.has(err.account_id)" class="h-3 w-3 animate-spin" :stroke-width="2" />
+          <Loader2 v-if="store.retrying.has(err.account_id)" class="h-3 w-3 animate-spin" />
           {{ t('calendar.view.retry') }}
         </Button>
         <Button v-if="isAuthError(err.message)" variant="outline" size="xs" @click="$emit('reconnect')">

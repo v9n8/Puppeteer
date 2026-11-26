@@ -56,7 +56,7 @@ onMounted(async () => {
 <template>
   <Card body-class="p-4 space-y-4">
     <template #header>
-      <HardDrive class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <HardDrive class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('storageCleanup.settings.title') }}</span>
     </template>
 

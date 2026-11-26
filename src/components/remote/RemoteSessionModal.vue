@@ -308,14 +308,14 @@ watch(() => props.runId, () => {
 <template>
   <Modal :open="open" :title="t('remote.session.title')" size="sm" @close="onClose">
     <template #header>
-      <Radio class="h-4 w-4 text-primary shrink-0" :stroke-width="1.75" />
+      <Radio class="h-4 w-4 text-primary shrink-0" />
       <h3 class="text-sm font-semibold flex-1">{{ t('remote.session.heading') }}</h3>
     </template>
 
     <div class="p-6">
       <!-- creating -->
       <div v-if="phase === 'creating'" class="flex flex-col items-center gap-3 py-8">
-        <Loader2 class="h-6 w-6 animate-spin text-primary" :stroke-width="2" />
+        <Loader2 class="h-6 w-6 animate-spin text-primary" />
         <p class="text-sm text-muted-foreground">{{ t('remote.session.creating') }}</p>
       </div>
 
@@ -335,8 +335,8 @@ watch(() => props.runId, () => {
           </p>
           <pre class="rounded-md bg-muted/40 p-2 text-2xs font-mono whitespace-pre-wrap break-all">{{ rawFields }}</pre>
           <Button variant="outline" size="sm" @click="copyLinkOrFields">
-            <Check v-if="copied" class="h-3.5 w-3.5 text-success" :stroke-width="2" />
-            <Copy v-else class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <Check v-if="copied" class="h-3.5 w-3.5 text-success" />
+            <Copy v-else class="h-3.5 w-3.5" />
             {{ copied ? t('remote.session.copied') : t('remote.session.copyFields') }}
           </Button>
         </div>
@@ -352,7 +352,7 @@ watch(() => props.runId, () => {
 
       <!-- controller-joined: a controller is authenticating (no OTP shown) -->
       <div v-else-if="phase === 'controller-joined'" class="flex flex-col items-center gap-3 py-6">
-        <Loader2 class="h-6 w-6 animate-spin text-primary" :stroke-width="2" />
+        <Loader2 class="h-6 w-6 animate-spin text-primary" />
         <p class="text-sm text-muted-foreground">{{ t('remote.session.connecting') }}</p>
         <p class="text-center text-xs text-muted-foreground">
           {{ t('remote.session.enterMasterToFinish') }}
@@ -365,7 +365,7 @@ watch(() => props.runId, () => {
           <span class="absolute inline-flex h-full w-full rounded-full bg-success opacity-75 animate-ping" />
           <span class="relative inline-flex h-3 w-3 rounded-full bg-success" />
         </span>
-        <ShieldCheck class="h-8 w-8 text-success" :stroke-width="1.75" />
+        <ShieldCheck class="h-8 w-8 text-success" />
         <p class="text-sm font-medium text-success">{{ t('remote.session.connectedLive') }}</p>
         <p class="text-center text-xs text-muted-foreground">
           {{ t('remote.session.phoneControlling') }}
@@ -378,27 +378,27 @@ watch(() => props.runId, () => {
 
       <!-- auth-failed -->
       <div v-else-if="phase === 'auth-failed'" class="flex flex-col items-center gap-4 py-6">
-        <ShieldAlert class="h-8 w-8 text-destructive" :stroke-width="1.75" />
+        <ShieldAlert class="h-8 w-8 text-destructive" />
         <p class="text-sm font-medium text-destructive">{{ t('remote.session.authFailed') }}</p>
         <div class="text-center text-xs text-muted-foreground space-y-0.5">
           <p v-if="authReason">{{ authReason }}</p>
           <p v-if="attemptsLeft != null">{{ t('remote.session.attemptsLeft', { count: attemptsLeft }) }}</p>
         </div>
         <Button variant="outline" @click="createLink">
-          <RotateCcw class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('remote.session.createNewLink') }}
+          <RotateCcw class="h-3.5 w-3.5" /> {{ t('remote.session.createNewLink') }}
         </Button>
       </div>
 
       <!-- disabled: Remote Control is off — offer to enable it here -->
       <div v-else-if="phase === 'disabled'" class="flex flex-col items-center gap-4 py-6">
-        <ShieldAlert class="h-8 w-8 text-warning" :stroke-width="1.75" />
+        <ShieldAlert class="h-8 w-8 text-warning" />
         <p class="text-sm font-medium text-foreground">{{ t('remote.session.disabledTitle') }}</p>
         <p class="text-center text-xs text-muted-foreground">
           {{ canEnableHere ? t('remote.session.disabledDesc') : t('remote.session.disabledNoRelay') }}
         </p>
         <Button v-if="canEnableHere" :disabled="enabling" @click="enableAndCreate">
-          <Loader2 v-if="enabling" class="h-3.5 w-3.5 animate-spin" :stroke-width="2" />
-          <Radio v-else class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Loader2 v-if="enabling" class="h-3.5 w-3.5 animate-spin" />
+          <Radio v-else class="h-3.5 w-3.5" />
           {{ t('remote.session.enableNow') }}
         </Button>
         <Button v-else variant="outline" @click="goToSettings">
@@ -408,13 +408,13 @@ watch(() => props.runId, () => {
 
       <!-- expired / error -->
       <div v-else class="flex flex-col items-center gap-4 py-6">
-        <ShieldAlert class="h-8 w-8 text-warning" :stroke-width="1.75" />
+        <ShieldAlert class="h-8 w-8 text-warning" />
         <p class="text-sm font-medium text-foreground">
           {{ phase === 'expired' ? t('remote.session.expired') : t('remote.session.errorOccurred') }}
         </p>
         <p v-if="errorMsg" class="text-center text-xs text-destructive">{{ errorMsg }}</p>
         <Button variant="outline" @click="createLink">
-          <RotateCcw class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('remote.session.createNewLink') }}
+          <RotateCcw class="h-3.5 w-3.5" /> {{ t('remote.session.createNewLink') }}
         </Button>
       </div>
     </div>

@@ -24,7 +24,7 @@ const n = computed(() => store.stray)
       :class="route.path === '/running' && route.query.tab === 'processes' && 'bg-warning/10'"
       :title="t('processes.dock.title')"
     >
-      <Cog class="h-3.5 w-3.5 shrink-0" :stroke-width="2" />
+      <Cog class="h-3.5 w-3.5 shrink-0" />
       <span class="flex-1 truncate">{{ t('processes.dock.label', { n }, n) }}</span>
     </RouterLink>
   </div>

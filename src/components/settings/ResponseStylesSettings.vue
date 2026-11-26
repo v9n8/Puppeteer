@@ -68,13 +68,13 @@ async function restoreSamples() {
 <template>
   <Card body-class="p-4 space-y-3">
     <template #header>
-      <MessageSquareText class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <MessageSquareText class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t(scope ? 'responseStyles.projectTitle' : 'responseStyles.title') }}</span>
       <template v-if="!scope">
         <InfoTip :text="t('responseStyles.hint')" />
       </template>
       <Button v-else variant="outline" size="sm" class="ml-auto" @click="openEditor()">
-        <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+        <Plus class="h-3.5 w-3.5" />
         {{ t('responseStyles.projectAdd') }}
       </Button>
     </template>
@@ -86,12 +86,12 @@ async function restoreSamples() {
       </div>
       <div class="flex shrink-0 items-center gap-1.5">
         <Button variant="ghost" size="sm" :disabled="!missing.length" @click="restoreSamples">
-          <RotateCcw class="h-3.5 w-3.5" :stroke-width="2" />
+          <RotateCcw class="h-3.5 w-3.5" />
           {{ t('responseStyles.restore') }}
         </Button>
         <InfoTip :text="t('responseStyles.restoreHint')" />
         <Button variant="outline" size="sm" @click="openEditor()">
-          <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+          <Plus class="h-3.5 w-3.5" />
           {{ t('responseStyles.add') }}
         </Button>
       </div>
@@ -112,7 +112,7 @@ async function restoreSamples() {
           <span class="block truncate text-2xs text-muted-foreground" :title="t('settings.ai.styleNoneHint')">{{ t('settings.ai.styleNoneHint') }}</span>
         </span>
         <span class="inline-flex h-7 w-7 items-center justify-center text-muted-foreground" :title="t('responseStyles.noneLocked')">
-          <Lock class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Lock class="h-3.5 w-3.5" />
         </span>
       </div>
       <div
@@ -127,7 +127,7 @@ async function restoreSamples() {
           </span>
           <Badge v-if="r.style.builtin_key" size="xs">{{ t('responseStyles.sampleBadge') }}</Badge>
           <Button variant="ghost" size="icon-sm" :title="t('common.edit')" :aria-label="t('common.edit')" @click="openEditor(r.style)">
-            <Pencil class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <Pencil class="h-3.5 w-3.5" />
           </Button>
           <Button
             variant="destructive-ghost"
@@ -136,7 +136,7 @@ async function restoreSamples() {
             :aria-label="t('common.delete')"
             @click="removeStyle(r.style)"
           >
-            <Trash2 class="h-3.5 w-3.5" :stroke-width="2" />
+            <Trash2 class="h-3.5 w-3.5" />
           </Button>
         </div>
       </div>

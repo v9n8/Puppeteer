@@ -101,7 +101,7 @@ async function dismiss() {
     role="status"
   >
     <div class="flex items-start gap-2">
-      <AlertTriangle class="mt-px h-4 w-4 shrink-0 text-warning" :stroke-width="2" />
+      <AlertTriangle class="mt-px h-4 w-4 shrink-0 text-warning" />
       <div class="min-w-0 flex-1">
         <p class="text-sm font-semibold text-foreground">{{ t('interruptedRuns.title', { n: count }, count) }}</p>
         <p class="mt-0.5 text-muted-foreground">{{ t('interruptedRuns.message') }}</p>

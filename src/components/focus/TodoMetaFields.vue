@@ -62,7 +62,7 @@ function set<K extends keyof TodoDraft>(key: K, value: TodoDraft[K]) {
             :aria-label="t('focus.drawer.clearDue')"
             @click="draft = { ...draft, dueDate: '', dueTime: '' }"
           >
-            <X class="h-3 w-3" :stroke-width="2" />
+            <X class="h-3 w-3" />
           </button>
         </div>
       </div>
@@ -122,7 +122,7 @@ function set<K extends keyof TodoDraft>(key: K, value: TodoDraft[K]) {
         class="inline-flex min-w-0 items-center gap-1 rounded-full border border-border bg-muted/40 py-0.5 pl-2 pr-1 text-2xs"
         :title="draft.sourceUrl"
       >
-        <component :is="SOURCE_ICON[sourceType ?? 'url']" class="h-3 w-3 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+        <component :is="SOURCE_ICON[sourceType ?? 'url']" class="h-3 w-3 shrink-0 text-muted-foreground" />
         <span class="max-w-48 truncate">{{ sourceLabel }}</span>
         <button
           type="button"
@@ -131,7 +131,7 @@ function set<K extends keyof TodoDraft>(key: K, value: TodoDraft[K]) {
           :aria-label="t('focus.capture.removeSource')"
           @click="set('sourceUrl', '')"
         >
-          <X class="h-2.5 w-2.5" :stroke-width="2" />
+          <X class="h-2.5 w-2.5" />
         </button>
       </span>
       <slot name="suggest" />

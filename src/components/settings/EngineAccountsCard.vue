@@ -194,11 +194,11 @@ onUnmounted(() => {
 <template>
   <Card body-class="p-4 space-y-4">
     <template #header>
-      <UserCircle class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <UserCircle class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('settings.engines.accounts') }}</span>
       <InfoTip :text="t('settings.accounts.intro')" />
       <Button size="xs" class="ml-auto" @click="addOpen = true">
-        <Plus class="h-3 w-3" :stroke-width="2" />
+        <Plus class="h-3 w-3" />
         {{ t('settings.claude.addAccount') }}
       </Button>
     </template>
@@ -228,7 +228,7 @@ onUnmounted(() => {
                 v-if="row.isDefault"
                 class="inline-flex shrink-0 items-center gap-0.5 text-2xs text-primary font-medium"
               >
-                <Star class="h-2.5 w-2.5" :stroke-width="2" fill="currentColor" />
+                <Star class="h-2.5 w-2.5" fill="currentColor" />
                 {{ t('settings.claude.default') }}
               </span>
             </div>
@@ -272,7 +272,7 @@ onUnmounted(() => {
                 size="xs"
                 @click="signIn(row)"
               >
-                <LogIn class="h-3 w-3" :stroke-width="1.75" />
+                <LogIn class="h-3 w-3" />
                 {{ t('settings.claude.login') }}
               </Button>
               <Button
@@ -283,7 +283,7 @@ onUnmounted(() => {
                 :aria-label="t('settings.accounts.signInAgain')"
                 @click="signIn(row)"
               >
-                <LogIn class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <LogIn class="h-3.5 w-3.5" />
               </Button>
             </template>
             <Button
@@ -294,7 +294,7 @@ onUnmounted(() => {
               :aria-label="t('settings.claude.setDefault')"
               @click="setDefault(row)"
             >
-              <Star class="h-3.5 w-3.5" :stroke-width="1.75" />
+              <Star class="h-3.5 w-3.5" />
             </Button>
             <template v-if="row.id">
               <Button
@@ -304,7 +304,7 @@ onUnmounted(() => {
                 :aria-label="t('common.edit')"
                 @click="startEdit(row)"
               >
-                <Pencil class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <Pencil class="h-3.5 w-3.5" />
               </Button>
               <Button
                 variant="destructive-ghost"
@@ -313,7 +313,7 @@ onUnmounted(() => {
                 :aria-label="t('common.delete')"
                 @click="remove(row)"
               >
-                <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <Trash2 class="h-3.5 w-3.5" />
               </Button>
             </template>
           </div>

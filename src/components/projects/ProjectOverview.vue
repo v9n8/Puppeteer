@@ -382,7 +382,7 @@ async function remove() {
               :aria-pressed="(project.icon ?? null) === icon"
               @click="pickIcon(icon)"
             >
-              <component :is="projectIcon(icon)" class="h-3.5 w-3.5" :stroke-width="1.75" />
+              <component :is="projectIcon(icon)" class="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
@@ -415,7 +415,7 @@ async function remove() {
         <div class="space-y-2">
           <div class="flex gap-2">
             <div class="relative flex-1">
-              <GitBranch class="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" :stroke-width="1.5" />
+              <GitBranch class="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
               <Input
                 v-model="newRepoUrl"
                 type="text"
@@ -426,7 +426,7 @@ async function remove() {
               />
             </div>
             <Button size="sm" :disabled="addingRepo || !canAddRepo" @click="handleAddRepo">
-              <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+              <Plus class="h-3.5 w-3.5" />
               {{ addingRepo ? t('projectDetail.adding') : t('common.add') }}
             </Button>
           </div>
@@ -434,14 +434,14 @@ async function remove() {
           <!-- Parsed preview: what will be added -->
           <div v-if="parsedRepo" class="flex items-center gap-1.5 flex-wrap text-2xs px-0.5">
             <Badge :tone="parsedRepo.provider === 'gitlab' ? 'warning' : 'info'" size="xs">
-              <component :is="parsedRepo.provider === 'gitlab' ? Gitlab : Github" class="h-2.5 w-2.5" :stroke-width="2" />
+              <component :is="parsedRepo.provider === 'gitlab' ? Gitlab : Github" class="h-2.5 w-2.5" />
               {{ parsedRepo.provider === 'gitlab' ? 'GitLab' : 'GitHub' }}
             </Badge>
             <span class="font-mono text-muted-foreground truncate">
               {{ parsedRepo.provider === 'gitlab' ? parsedRepo.gitlab_project_path : `${parsedRepo.github_owner}/${parsedRepo.github_repo}` }}
             </span>
             <span v-if="isDuplicateRepo" class="flex items-center gap-1 text-warning font-medium">
-              <AlertTriangle class="h-2.5 w-2.5" :stroke-width="2" />
+              <AlertTriangle class="h-2.5 w-2.5" />
               {{ t('projectDetail.alreadyAdded') }}
             </span>
           </div>
@@ -461,7 +461,6 @@ async function remove() {
             <component
               :is="repo.provider === 'gitlab' ? Gitlab : Github"
               class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-              :stroke-width="1.75"
             />
             <div class="min-w-0 flex-1">
               <button
@@ -472,7 +471,7 @@ async function remove() {
                 @click="handleOpenRepo(repo)"
               >
                 <span class="truncate group-hover/repo:underline">{{ repo.name }}</span>
-                <ExternalLink class="h-3 w-3 shrink-0 opacity-0 group-hover/repo:opacity-100 transition-opacity" :stroke-width="2" />
+                <ExternalLink class="h-3 w-3 shrink-0 opacity-0 group-hover/repo:opacity-100 transition-opacity" />
               </button>
               <p v-else class="truncate text-xs font-medium" :title="repo.name">{{ repo.name }}</p>
               <p class="truncate font-mono text-2xs text-muted-foreground" :title="repoCoords(repo)">{{ repoCoords(repo) }}</p>
@@ -484,7 +483,7 @@ async function remove() {
               :title="t('projectDetail.removeRepo')"
               @click="handleRemoveRepo(repo.id)"
             >
-              <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+              <Trash2 class="h-3.5 w-3.5" />
             </Button>
           </li>
         </ul>
@@ -497,7 +496,7 @@ async function remove() {
       </template>
       <div v-if="connections.length" class="flex flex-wrap items-center gap-1.5">
         <Badge v-for="chip in connections" :key="chip.key" :tone="chip.tone" class="max-w-[12rem]" :title="chip.title">
-          <component :is="chip.icon" class="h-2.5 w-2.5 shrink-0" :stroke-width="2" />
+          <component :is="chip.icon" class="h-2.5 w-2.5 shrink-0" />
           <span class="truncate">{{ chip.label }}</span>
           <span v-if="chip.extra > 0" class="shrink-0 opacity-70">+{{ chip.extra }}</span>
         </Badge>
@@ -508,7 +507,7 @@ async function remove() {
     <DetailSection :title="t('projects.overview.clearSessionsTitle')" :hint="t('projects.overview.clearSessionsHint')" hint-visible>
       <div>
         <Button variant="outline" size="xs" :disabled="clearingSessions" @click="clearSessions">
-          <Trash2 class="h-3 w-3" :stroke-width="1.75" />
+          <Trash2 class="h-3 w-3" />
           {{ t('projects.overview.clearSessions') }}
         </Button>
       </div>
@@ -517,7 +516,7 @@ async function remove() {
     <DetailSection :title="t('projects.removeProject')" :hint="t('projects.overview.removeHint')" hint-visible>
       <div>
         <Button variant="destructive" size="xs" @click="remove">
-          <Trash2 class="h-3 w-3" :stroke-width="1.75" />
+          <Trash2 class="h-3 w-3" />
           {{ t('projects.removeProject') }}
         </Button>
       </div>

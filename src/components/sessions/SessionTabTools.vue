@@ -42,7 +42,7 @@ function openForkSource() {
       :aria-label="forkTip"
       @click="openForkSource"
     >
-      <GitFork class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+      <GitFork class="h-4 w-4" aria-hidden="true" />
     </button>
     <!-- Show the steps of every turn, or fold finished turns (the default).
          Remembered for this viewer. -->
@@ -55,7 +55,7 @@ function openForkSource() {
       :aria-pressed="uiLayout.stepsExpanded"
       @click="uiLayout.setStepsExpanded(!uiLayout.stepsExpanded)"
     >
-      <component :is="uiLayout.stepsExpanded ? ChevronsDownUp : ChevronsUpDown" class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+      <component :is="uiLayout.stepsExpanded ? ChevronsDownUp : ChevronsUpDown" class="h-4 w-4" aria-hidden="true" />
     </button>
     <!-- Issue / PR runs only: opens the fetched Content as a left split
          column. Sessions have no Content to show. -->
@@ -68,7 +68,7 @@ function openForkSource() {
       :aria-pressed="contentVisible"
       @click="showContent = !showContent"
     >
-      <FileText class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+      <FileText class="h-4 w-4" aria-hidden="true" />
     </button>
     <MentionedFiles :entries="mentionedFileEntries" />
   </div>

@@ -56,11 +56,11 @@ async function onDelete() {
   <!-- Create (tree only: it is the surface that knows which folder to create in) -->
   <template v-if="showCreate">
     <DropdownItem @click="emit('createFile')">
-      <FilePlus class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <FilePlus class="h-3.5 w-3.5 shrink-0" />
       {{ t('files.tree.newFile') }}
     </DropdownItem>
     <DropdownItem @click="emit('createFolder')">
-      <FolderPlus class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <FolderPlus class="h-3.5 w-3.5 shrink-0" />
       {{ t('files.tree.newFolder') }}
     </DropdownItem>
     <DropdownSeparator />
@@ -69,20 +69,20 @@ async function onDelete() {
   <!-- Clipboard -->
   <template v-if="target">
     <DropdownItem @click="actions.copy(target)">
-      <Copy class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <Copy class="h-3.5 w-3.5 shrink-0" />
       {{ t('files.tree.copy') }}
     </DropdownItem>
     <DropdownItem @click="actions.cut(target)">
-      <Scissors class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <Scissors class="h-3.5 w-3.5 shrink-0" />
       {{ t('files.tree.cut') }}
     </DropdownItem>
     <DropdownItem @click="actions.duplicate(projectPath, target)">
-      <CopyPlus class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <CopyPlus class="h-3.5 w-3.5 shrink-0" />
       {{ t('files.tree.duplicate') }}
     </DropdownItem>
   </template>
   <DropdownItem v-if="actions.clipboard.value" @click="actions.paste(projectPath, target)">
-    <ClipboardPaste class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+    <ClipboardPaste class="h-3.5 w-3.5 shrink-0" />
     {{ t('files.tree.paste') }}
   </DropdownItem>
 
@@ -90,49 +90,49 @@ async function onDelete() {
   <template v-if="target">
     <DropdownSeparator />
     <DropdownItem @click="emit('rename', target)">
-      <Pencil class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <Pencil class="h-3.5 w-3.5 shrink-0" />
       {{ t('files.tree.rename') }}
     </DropdownItem>
     <DropdownItem variant="destructive" @click="onDelete">
-      <Trash2 class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <Trash2 class="h-3.5 w-3.5 shrink-0" />
       {{ t('common.delete') }}
     </DropdownItem>
 
     <!-- Copy out -->
     <DropdownSeparator />
     <DropdownItem v-if="isFile" @click="actions.copyContent(projectPath, target)">
-      <Copy class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <Copy class="h-3.5 w-3.5 shrink-0" />
       {{ t('files.tree.copyContent') }}
     </DropdownItem>
     <DropdownItem @click="actions.copyAbsPath(projectPath, target)">
-      <Copy class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <Copy class="h-3.5 w-3.5 shrink-0" />
       {{ t('files.tree.copyPath') }}
     </DropdownItem>
     <DropdownItem @click="actions.copyRelPath(target)">
-      <Link class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <Link class="h-3.5 w-3.5 shrink-0" />
       {{ t('files.tree.copyRelativePath') }}
     </DropdownItem>
 
     <!-- Open elsewhere -->
     <DropdownSeparator />
     <DropdownItem @click="actions.revealInFolder(projectPath, target)">
-      <FolderOpen class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <FolderOpen class="h-3.5 w-3.5 shrink-0" />
       {{ t('files.tree.revealInFinder') }}
     </DropdownItem>
     <DropdownItem @click="actions.openInDefaultApp(projectPath, target)">
-      <ExternalLink class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <ExternalLink class="h-3.5 w-3.5 shrink-0" />
       {{ t('files.tree.openInDefaultApp') }}
     </DropdownItem>
     <DropdownItem @click="actions.openInVscode(projectPath, target)">
-      <Code class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <Code class="h-3.5 w-3.5 shrink-0" />
       {{ t('files.tree.openInVscode') }}
     </DropdownItem>
     <DropdownItem @click="actions.openInChrome(projectPath, target)">
-      <Chrome class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <Chrome class="h-3.5 w-3.5 shrink-0" />
       {{ t('files.tree.openInChrome') }}
     </DropdownItem>
     <DropdownItem @click="actions.mentionInChat(projectPath, target)">
-      <AtSign class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <AtSign class="h-3.5 w-3.5 shrink-0" />
       {{ t('files.tree.mentionInChat') }}
     </DropdownItem>
 
@@ -141,7 +141,7 @@ async function onDelete() {
     <template v-if="isImage">
       <DropdownSeparator />
       <DropdownItem @click="actions.compareImage(projectPath, target)">
-        <Columns2 class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+        <Columns2 class="h-3.5 w-3.5 shrink-0" />
         {{ t('files.tree.compareWith') }}
       </DropdownItem>
     </template>

@@ -19,7 +19,7 @@ const expanded = ref(false)
       v-if="name"
       class="inline-flex max-w-full items-center gap-1.5 rounded-full bg-muted/60 border border-border px-2.5 py-1 text-2xs"
     >
-      <Terminal class="h-3 w-3 shrink-0 text-foreground/50" :stroke-width="1.75" />
+      <Terminal class="h-3 w-3 shrink-0 text-foreground/50" />
       <span class="shrink-0 font-mono font-medium text-foreground/75">{{ name }}</span>
       <span v-if="args" class="min-w-0 truncate font-mono text-foreground/55" :title="args">{{ args }}</span>
     </div>
@@ -38,7 +38,6 @@ const expanded = ref(false)
         v-if="stdoutMore"
         class="ml-0.5 inline h-3 w-3 align-[-2px] transition-transform"
         :class="{ 'rotate-90': expanded }"
-        :stroke-width="1.75"
       /></div>
     <div
       v-if="stdoutMore && expanded"

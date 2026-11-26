@@ -161,7 +161,7 @@ function clearBanner(): void {
     <ControllerHeader :title="heading">
       <template #leading>
         <HeaderButton class="-ml-1.5" :label="t('controller.data.back')" @click="emit('back')">
-          <ChevronLeft class="h-5 w-5" :stroke-width="2" />
+          <ChevronLeft class="h-5 w-5" />
         </HeaderButton>
       </template>
       <div v-if="note" class="flex shrink-0 gap-0.5 rounded-lg border border-border bg-card p-0.5">
@@ -190,14 +190,14 @@ function clearBanner(): void {
           :aria-label="t('controller.data.dismiss')"
           @click="clearBanner"
         >
-          <X class="h-3.5 w-3.5" :stroke-width="2" />
+          <X class="h-3.5 w-3.5" />
         </button>
       </template>
     </Banner>
 
     <main class="flex-1 min-h-0 overflow-auto px-3 py-3">
       <p v-if="loading" class="flex items-center justify-center gap-2 py-10 text-sm text-foreground/50">
-        <Loader2 class="h-4 w-4 animate-spin" :stroke-width="2" /> {{ t('controller.data.loading') }}
+        <Loader2 class="h-4 w-4 animate-spin" /> {{ t('controller.data.loading') }}
       </p>
       <div v-else-if="!isNew && !note" class="flex flex-col items-center gap-3 py-10 text-sm text-foreground/50">
         {{ t('controller.data.loadFailed') }}

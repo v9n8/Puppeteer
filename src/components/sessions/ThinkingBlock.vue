@@ -33,8 +33,8 @@ function toggle() {
       :title="open ? t('streamLog.hideThinking') : t('streamLog.showThinking')"
       @click="toggle"
     >
-      <ChevronRight class="h-3 w-3 shrink-0 transition-transform" :class="{ 'rotate-90': open }" :stroke-width="1.75" />
-      <Brain class="h-3 w-3 shrink-0" :stroke-width="1.5" />
+      <ChevronRight class="h-3 w-3 shrink-0 transition-transform" :class="{ 'rotate-90': open }" />
+      <Brain class="h-3 w-3 shrink-0" />
       <span class="shrink-0 text-2xs uppercase tracking-wider not-italic">{{ t('streamLog.thinking') }}</span>
       <span v-if="preview" class="min-w-0 truncate">{{ preview }}</span>
     </button>

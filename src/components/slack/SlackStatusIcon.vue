@@ -24,14 +24,14 @@ const hasWarning = computed(
 
 <template>
   <span v-if="busy" class="flex shrink-0" :title="progressLabel(thread, progress)">
-    <Loader2 class="h-3.5 w-3.5 animate-spin text-primary" :stroke-width="2" />
+    <Loader2 class="h-3.5 w-3.5 animate-spin text-primary" />
   </span>
   <span
     v-else-if="isError"
     class="flex shrink-0"
     :title="errorText(thread.fetchErrorCode, thread.fetchError)"
   >
-    <AlertCircle class="h-3.5 w-3.5 text-destructive" :stroke-width="2" />
+    <AlertCircle class="h-3.5 w-3.5 text-destructive" />
   </span>
   <span
     v-else-if="hasWarning"

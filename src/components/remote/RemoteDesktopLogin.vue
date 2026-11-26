@@ -92,7 +92,7 @@ async function submit(): Promise<void> {
     <div class="w-full max-w-[360px] space-y-5">
       <div class="text-center space-y-2">
         <div class="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-primary/15 text-primary">
-          <MonitorSmartphone class="h-6 w-6" :stroke-width="1.75" />
+          <MonitorSmartphone class="h-6 w-6" />
         </div>
         <h1 class="text-lg leading-[1.4] font-semibold">{{ t('remote.desktop.login.title') }}</h1>
         <p class="text-md text-muted-foreground">{{ t('remote.desktop.login.subtitle') }}</p>
@@ -121,8 +121,8 @@ async function submit(): Promise<void> {
           />
         </div>
         <Button type="submit" variant="primary" size="md" class="w-full" :disabled="loggingIn || loadingRelay">
-          <Loader2 v-if="loggingIn" class="h-3.5 w-3.5 animate-spin" :stroke-width="1.75" />
-          <KeyRound v-else class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Loader2 v-if="loggingIn" class="h-3.5 w-3.5 animate-spin" />
+          <KeyRound v-else class="h-3.5 w-3.5" />
           {{ loggingIn ? t('remote.desktop.login.working') : t('remote.desktop.login.submit') }}
         </Button>
       </form>

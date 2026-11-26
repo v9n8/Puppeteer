@@ -112,7 +112,7 @@ onBeforeUnmount(() => bind(false))
     @blur="onLeave"
     @click="onClick"
   >
-    <Info class="h-3.5 w-3.5" :stroke-width="1.75" />
+    <Info class="h-3.5 w-3.5" />
   </button>
   <Teleport to="body">
     <div

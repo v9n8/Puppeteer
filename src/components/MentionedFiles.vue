@@ -47,7 +47,7 @@ function openTab() {
     :aria-label="t('misc.mentionedFiles.button', { count })"
     @click="openTab"
   >
-    <FileDiff class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+    <FileDiff class="h-4 w-4" aria-hidden="true" />
     <span>{{ count }}</span>
   </button>
 </template>

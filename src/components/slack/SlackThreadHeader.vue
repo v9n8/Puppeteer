@@ -101,7 +101,7 @@ const metaTitle = computed(() =>
             :title="t('slackThread.header.renamedHint')"
             :aria-label="t('slackThread.header.renamedHint')"
           >
-            <PencilLine class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <PencilLine class="h-3.5 w-3.5" />
           </span>
         </template>
       </div>
@@ -137,7 +137,7 @@ const metaTitle = computed(() =>
         :aria-label="t('slackThread.header.showOriginal')"
         @click="emit('toggleOriginal')"
       >
-        <Languages class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <Languages class="h-3.5 w-3.5" />
       </Button>
       <Button
         variant="outline"
@@ -148,7 +148,7 @@ const metaTitle = computed(() =>
         :aria-label="t('slackThread.header.refresh')"
         @click="emit('refresh')"
       >
-        <RotateCw class="h-3.5 w-3.5" :class="{ 'animate-spin': busy }" :stroke-width="1.75" />
+        <RotateCw class="h-3.5 w-3.5" :class="{ 'animate-spin': busy }" />
       </Button>
       <Button
         v-if="thread.threadUrl"
@@ -159,7 +159,7 @@ const metaTitle = computed(() =>
         :aria-label="t('slackThread.header.openInSlack')"
         @click="emit('openInSlack')"
       >
-        <ExternalLink class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <ExternalLink class="h-3.5 w-3.5" />
       </Button>
       <DetailActionsMenu
         :new-session-label="t('slackThread.links.newSession')"
@@ -175,7 +175,7 @@ const metaTitle = computed(() =>
           :title="t('slackThread.header.retranslateHint')"
           @click="emit('retranslate')"
         >
-          <RefreshCcw class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <RefreshCcw class="h-3.5 w-3.5" />
           {{ t('slackThread.header.retranslate') }}
         </DropdownItem>
       </DetailActionsMenu>

@@ -154,7 +154,7 @@ watch([rows, types], () => {
   <SettingsSectionHead :title="t('settings.sections.connections')" :intro="t('settings.connections.intro')" />
   <Card body-class="p-4 space-y-4" data-settings-id="connections-list">
     <template #header>
-      <Plug class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <Plug class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('settings.connections.title') }}</span>
       <Button
         size="xs"
@@ -164,7 +164,7 @@ watch([rows, types], () => {
         :disabled="!visibleRows.length || !!validatingAll"
         @click="validateAll"
       >
-        <ShieldCheck class="h-3 w-3" :stroke-width="2" />
+        <ShieldCheck class="h-3 w-3" />
         {{ validatingAll
           ? t('settings.connections.validatingAll', { i: validatingAll.index, n: validatingAll.total })
           : t('settings.connections.validateAll') }}
@@ -172,12 +172,12 @@ watch([rows, types], () => {
       <DropdownMenu align="right">
         <template #trigger>
           <Button size="xs">
-            <Plus class="h-3 w-3" :stroke-width="2" />
+            <Plus class="h-3 w-3" />
             {{ t('settings.connections.add') }}
           </Button>
         </template>
         <DropdownItem v-for="def in types" :key="def.id" @click="openAdd(def.id as ConnectionTypeId)">
-          <component :is="def.icon" class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.75" />
+          <component :is="def.icon" class="h-3.5 w-3.5 text-muted-foreground" />
           {{ t(def.labelKey) }}
         </DropdownItem>
       </DropdownMenu>
@@ -197,7 +197,7 @@ watch([rows, types], () => {
         @click="openAccount(row)"
         @keydown.enter.self="openAccount(row)"
       >
-        <component :is="connectionType(row.type).icon" class="h-4 w-4 shrink-0 text-muted-foreground" :stroke-width="1.5" />
+        <component :is="connectionType(row.type).icon" class="h-4 w-4 shrink-0 text-muted-foreground" />
         <div class="min-w-0 flex-1">
           <div class="text-sm font-medium flex items-center gap-1.5">
             <span class="min-w-0 truncate">{{ row.label }}</span>
@@ -215,9 +215,9 @@ watch([rows, types], () => {
             :class="{ ok: 'text-success', error: 'text-destructive', warn: 'text-warning', needsLogin: 'text-warning' }[checkLine(row)!.outcome]"
             :title="checkLine(row)!.text"
           >
-            <CheckCircle2 v-if="checkLine(row)!.outcome === 'ok'" class="h-3 w-3 shrink-0" :stroke-width="1.75" />
-            <LogIn v-else-if="checkLine(row)!.outcome === 'needsLogin'" class="h-3 w-3 shrink-0" :stroke-width="1.75" />
-            <AlertTriangle v-else class="h-3 w-3 shrink-0" :stroke-width="1.75" />
+            <CheckCircle2 v-if="checkLine(row)!.outcome === 'ok'" class="h-3 w-3 shrink-0" />
+            <LogIn v-else-if="checkLine(row)!.outcome === 'needsLogin'" class="h-3 w-3 shrink-0" />
+            <AlertTriangle v-else class="h-3 w-3 shrink-0" />
             <span class="truncate">{{ checkLine(row)!.text }}</span>
           </div>
           <div
@@ -258,7 +258,7 @@ watch([rows, types], () => {
           {{ editorDef.consumers.map((c) => t(consumerLabelKey(c))).join(' · ') }}
         </p>
         <p v-if="editorDef.secretKeys.length" class="flex items-center gap-1">
-          <KeyRound class="h-3 w-3 shrink-0" :stroke-width="1.75" />
+          <KeyRound class="h-3 w-3 shrink-0" />
           <span>{{ t('settings.connections.keychain') }}: {{ editorDef.secretKeys.map((k) => t(k)).join(', ') }}</span>
         </p>
       </div>

@@ -120,7 +120,7 @@ function fmtTime(ts: string | null): string {
 <template>
   <Card>
     <template #header>
-      <BellRing class="h-4 w-4 text-primary" :stroke-width="1.75" />
+      <BellRing class="h-4 w-4 text-primary" />
       <h3 class="text-sm font-semibold">{{ t('remote.push.title') }}</h3>
       <InfoTip :text="t('remote.push.intro')" />
     </template>
@@ -146,7 +146,7 @@ function fmtTime(ts: string | null): string {
         </p>
         <ul v-else class="divide-y divide-border/50 rounded-lg border border-border/60">
           <li v-for="d in devices" :key="d.id" class="flex items-center gap-3 px-3 py-2">
-            <Smartphone class="h-4 w-4 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+            <Smartphone class="h-4 w-4 shrink-0 text-muted-foreground" />
             <div class="min-w-0 flex-1">
               <p class="truncate text-xs font-medium text-foreground">{{ d.label || t('remote.push.unnamed') }}</p>
               <p class="text-2xs text-muted-foreground">
@@ -162,8 +162,8 @@ function fmtTime(ts: string | null): string {
               :disabled="busyId === d.id"
               @click="test(d)"
             >
-              <Loader2 v-if="busyId === d.id" class="h-3.5 w-3.5 animate-spin" :stroke-width="1.75" />
-              <Send v-else class="h-3.5 w-3.5" :stroke-width="1.75" />
+              <Loader2 v-if="busyId === d.id" class="h-3.5 w-3.5 animate-spin" />
+              <Send v-else class="h-3.5 w-3.5" />
             </Button>
             <Button
               variant="destructive-ghost"
@@ -173,7 +173,7 @@ function fmtTime(ts: string | null): string {
               :disabled="busyId === d.id"
               @click="remove(d)"
             >
-              <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+              <Trash2 class="h-3.5 w-3.5" />
             </Button>
           </li>
         </ul>

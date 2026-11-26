@@ -263,11 +263,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         v-if="neverScanned"
         class="flex flex-col items-center gap-1.5 rounded-lg border border-dashed border-input px-4 py-7 text-center"
       >
-        <ScanSearch class="h-5 w-5 text-muted-foreground" :stroke-width="1.75" />
+        <ScanSearch class="h-5 w-5 text-muted-foreground" />
         <p class="text-sm font-medium">{{ t('settings.model.neverTitle') }}</p>
         <p class="max-w-[54ch] text-2xs text-muted-foreground">{{ t('settings.model.neverHint') }}</p>
         <Button class="mt-1.5" :title="scanTip" @click="scan">
-          <ScanSearch class="h-3.5 w-3.5" :stroke-width="1.75" />{{ t('settings.model.scan') }}
+          <ScanSearch class="h-3.5 w-3.5" />{{ t('settings.model.scan') }}
         </Button>
       </div>
 
@@ -275,20 +275,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <!-- Scan line -->
         <div class="flex min-h-8 flex-wrap items-center gap-2">
           <span v-if="scanning" class="inline-flex items-center gap-1.5 text-2xs text-muted-foreground" role="status">
-            <Loader2 class="h-4 w-4 animate-spin" :stroke-width="1.75" />
+            <Loader2 class="h-4 w-4 animate-spin" />
             <template v-if="tab === 'claude' && progress">
               {{ t('settings.model.scanningClaude', { done: progress.done, total: progress.total, account: claudeAccount(progress.account_label) || account }) }}
             </template>
             <template v-else>{{ t('settings.model.scanningCodex') }}</template>
           </span>
           <span v-else class="inline-flex items-center gap-1.5 text-2xs text-muted-foreground">
-            <History class="h-4 w-4" :stroke-width="1.75" />
+            <History class="h-4 w-4" />
             {{ scannedAt ? t('settings.model.scannedAt', { when: fmtWhen(scannedAt) }) : t('settings.model.notScanned') }}<template v-if="account"> · {{ account }}</template>
           </span>
           <InfoTip v-if="tab === 'codex' && saved.codex !== null" :text="t('settings.model.codexNewOff')" />
           <span class="flex-1" />
           <Button variant="outline" size="xs" :disabled="scanning" :title="scanTip" @click="scan">
-            <component :is="scanning ? Loader2 : ScanSearch" class="h-3.5 w-3.5" :class="scanning && 'animate-spin'" :stroke-width="1.75" />
+            <component :is="scanning ? Loader2 : ScanSearch" class="h-3.5 w-3.5" :class="scanning && 'animate-spin'" />
             {{ scanning ? t('settings.model.scanning') : t('settings.model.scan') }}
           </Button>
         </div>
@@ -309,7 +309,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             : t('settings.model.scanFailedNoPrev', { error: scanError }) }}
           <template #actions>
             <Button variant="outline" size="xs" @click="scan">
-              <RotateCw class="h-3.5 w-3.5" :stroke-width="1.75" />{{ t('settings.model.retry') }}
+              <RotateCw class="h-3.5 w-3.5" />{{ t('settings.model.retry') }}
             </Button>
           </template>
         </Banner>
@@ -338,7 +338,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <span class="min-w-0 flex-1">
                 <span class="block truncate font-mono text-sm" :title="row.id">{{ row.id }}</span>
                 <span v-if="!row.usable && row.reason" class="flex items-start gap-1 break-words text-2xs text-warning">
-                  <AlertCircle class="mt-0.5 h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />{{ row.reason }}
+                  <AlertCircle class="mt-0.5 h-3.5 w-3.5 shrink-0" />{{ row.reason }}
                 </span>
                 <span v-else-if="description(row.id)" class="block text-2xs text-muted-foreground">{{ description(row.id) }}</span>
               </span>
@@ -354,7 +354,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 :title="t('settings.model.unusableTip')"
                 :aria-label="t('settings.model.unusableTip')"
                 role="img"
-              ><Lock class="h-4 w-4" :stroke-width="1.75" /></span>
+              ><Lock class="h-4 w-4" /></span>
               <ToggleSwitch
                 size="md"
                 :checked="isOn(row)"
@@ -368,7 +368,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       </template>
 
       <p v-if="hasProjectModels" class="flex items-start gap-2 text-2xs text-muted-foreground">
-        <Folder class="mt-0.5 h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+        <Folder class="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <span>
           {{ t('settings.model.projectLine') }}
           <button type="button" class="cursor-pointer text-primary hover:underline" @click="openProjects">{{ t('settings.model.projectLink') }}</button>.
@@ -381,7 +381,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         class="sticky bottom-3 z-[5] flex min-h-12 flex-wrap items-center gap-2 rounded-[10px] border border-border bg-card px-3.5 py-1.5"
       >
         <span class="inline-flex items-center gap-1.5 text-2xs font-medium text-warning" role="status">
-          <CircleDot class="h-4 w-4" :stroke-width="1.75" />{{ t('settings.model.changes', { n: changeCount }, changeCount) }}
+          <CircleDot class="h-4 w-4" />{{ t('settings.model.changes', { n: changeCount }, changeCount) }}
         </span>
         <span class="flex-1" />
         <Button variant="ghost" size="xs" :disabled="busy" @click="discard">{{ t('settings.model.cancel') }}</Button>

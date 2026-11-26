@@ -59,12 +59,12 @@ onMounted(async () => {
         {{ kind === 'image' ? t('files.compare.pickSecond') : t('files.compare.pickSecondFile') }}
       </p>
       <Button variant="ghost" size="icon-sm" :title="t('common.close')" :aria-label="t('common.close')" @click="emit('close')">
-        <X class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <X class="h-3.5 w-3.5" />
       </Button>
     </div>
     <div class="px-2 pb-2">
       <label class="flex items-center gap-2 h-8 rounded-md border border-border bg-background px-2 focus-within:ring-1 focus-within:ring-ring">
-        <Search class="h-3.5 w-3.5 shrink-0 text-foreground/40" :stroke-width="1.75" />
+        <Search class="h-3.5 w-3.5 shrink-0 text-foreground/40" />
         <input
           ref="inputEl"
           v-model="query"
@@ -90,8 +90,8 @@ onMounted(async () => {
         :title="f"
         @click="emit('pick', f)"
       >
-        <ImageIcon v-if="kind === 'image'" class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
-        <FileText v-else class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+        <ImageIcon v-if="kind === 'image'" class="h-3.5 w-3.5 shrink-0" />
+        <FileText v-else class="h-3.5 w-3.5 shrink-0" />
         <span class="truncate">{{ f }}</span>
       </button>
     </div>

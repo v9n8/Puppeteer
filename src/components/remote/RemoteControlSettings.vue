@@ -140,19 +140,19 @@ function resultTone(r: string): 'success' | 'error' | 'neutral' {
     <!-- Status + enable toggle -->
     <Card>
       <template #header>
-        <Radio class="h-4 w-4 text-primary" :stroke-width="1.75" />
+        <Radio class="h-4 w-4 text-primary" />
         <div class="flex flex-1 items-center gap-2">
           <h3 class="text-sm font-semibold">{{ t('remote.settings.title') }}</h3>
           <InfoTip :text="t('remote.settings.intro')" />
         </div>
         <Badge v-if="enabled && connected" tone="success" class="gap-1">
-          <Wifi class="h-3 w-3" :stroke-width="2" /> {{ t('remote.settings.connected') }}
+          <Wifi class="h-3 w-3" /> {{ t('remote.settings.connected') }}
         </Badge>
         <Badge v-else-if="enabled && reconnecting" tone="warning" class="gap-1">
-          <Loader2 class="h-3 w-3 animate-spin" :stroke-width="2" /> {{ t('remote.settings.reconnecting') }}
+          <Loader2 class="h-3 w-3 animate-spin" /> {{ t('remote.settings.reconnecting') }}
         </Badge>
         <Badge v-else-if="enabled && running" tone="warning" class="gap-1">
-          <WifiOff class="h-3 w-3" :stroke-width="2" /> {{ t('remote.settings.waiting') }}
+          <WifiOff class="h-3 w-3" /> {{ t('remote.settings.waiting') }}
         </Badge>
         <Badge v-else tone="neutral">{{ t('remote.settings.off') }}</Badge>
       </template>
@@ -189,7 +189,7 @@ function resultTone(r: string): 'success' | 'error' | 'neutral' {
           <SettingsRow :label="t('remote.settings.controlOther')" :hint="t('remote.settings.controlOtherHint')">
             <div class="flex min-[901px]:justify-end">
               <Button variant="outline" @click="openRemoteDesktop">
-                <MonitorSmartphone class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <MonitorSmartphone class="h-3.5 w-3.5" />
                 {{ t('remote.settings.controlOtherOpen') }}
               </Button>
             </div>
@@ -204,7 +204,7 @@ function resultTone(r: string): 'success' | 'error' | 'neutral' {
     <!-- Audit log -->
     <Card>
       <template #header>
-        <ShieldCheck class="h-4 w-4 text-primary" :stroke-width="1.75" />
+        <ShieldCheck class="h-4 w-4 text-primary" />
         <h3 class="text-sm font-semibold flex-1">{{ t('remote.settings.auditLog') }}</h3>
         <div class="flex items-center gap-1">
           <Button
@@ -214,7 +214,7 @@ function resultTone(r: string): 'success' | 'error' | 'neutral' {
             :aria-label="t('common.refresh')"
             @click="onRefreshAudit"
           >
-            <RefreshCw class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <RefreshCw class="h-3.5 w-3.5" />
           </Button>
           <Button
             variant="destructive-ghost"
@@ -224,8 +224,8 @@ function resultTone(r: string): 'success' | 'error' | 'neutral' {
             :disabled="clearingAudit || !store.audit.length"
             @click="clearAudit"
           >
-            <Loader2 v-if="clearingAudit" class="h-3.5 w-3.5 animate-spin" :stroke-width="1.75" />
-            <Trash2 v-else class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <Loader2 v-if="clearingAudit" class="h-3.5 w-3.5 animate-spin" />
+            <Trash2 v-else class="h-3.5 w-3.5" />
           </Button>
         </div>
       </template>

@@ -109,7 +109,7 @@ const styleOptions = computed(() => {
   <SettingsSectionHead :title="t('settings.sections.ai')" />
   <Card body-class="p-4 space-y-4">
     <template #header>
-      <Sparkles class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <Sparkles class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('settings.ai.sessionDefaults') }}</span>
       <InfoTip :text="t('settings.ai.sessionDefaultsHint')" />
     </template>
@@ -139,7 +139,7 @@ const styleOptions = computed(() => {
             :aria-label="t('settings.ai.openSection', { section: t('settings.sections.model') })"
             @click="emit('openSection', 'model')"
           >
-            <ArrowUpRight class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <ArrowUpRight class="h-3.5 w-3.5" />
           </Button>
         </div>
       </SettingsRow>
@@ -164,7 +164,7 @@ const styleOptions = computed(() => {
             :aria-label="t('settings.ai.openSection', { section: t('settings.sections.styles') })"
             @click="emit('openSection', 'styles')"
           >
-            <ArrowUpRight class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <ArrowUpRight class="h-3.5 w-3.5" />
           </Button>
         </div>
       </SettingsRow>

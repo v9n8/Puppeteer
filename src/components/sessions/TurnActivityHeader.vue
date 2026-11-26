@@ -29,9 +29,8 @@ const { t } = useI18n()
     <ChevronRight
       class="h-3.5 w-3.5 shrink-0 text-foreground/40 transition-transform"
       :class="{ 'rotate-90': open }"
-      :stroke-width="2"
     />
-    <ListTree class="h-3.5 w-3.5 shrink-0 text-foreground/40" :stroke-width="1.75" />
+    <ListTree class="h-3.5 w-3.5 shrink-0 text-foreground/40" />
     <span class="shrink-0 whitespace-nowrap">{{ t('streamLog.activity.steps', block.steps) }}</span>
     <template v-if="block.filesEdited">
       <span class="text-foreground/25">·</span>

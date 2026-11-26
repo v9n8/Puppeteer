@@ -142,7 +142,7 @@ async function close() {
           @click="kind = k.id"
           @dblclick="toName"
         >
-          <component :is="k.icon" class="h-4 w-4 text-muted-foreground" :stroke-width="1.75" />
+          <component :is="k.icon" class="h-4 w-4 text-muted-foreground" />
           <span class="text-xs font-medium">{{ k.title }}</span>
           <span class="text-2xs text-muted-foreground leading-relaxed">{{ k.desc }}</span>
         </button>

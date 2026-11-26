@@ -167,15 +167,15 @@ async function dragOut() {
     <span class="w-3.5 shrink-0 flex items-center justify-center">
       <Loader2 v-if="loading" class="h-3 w-3 animate-spin" />
       <template v-else-if="entry.is_dir">
-        <ChevronDown v-if="expanded" class="h-3.5 w-3.5" :stroke-width="2" />
-        <ChevronRight v-else class="h-3.5 w-3.5" :stroke-width="2" />
+        <ChevronDown v-if="expanded" class="h-3.5 w-3.5" />
+        <ChevronRight v-else class="h-3.5 w-3.5" />
       </template>
     </span>
 
     <!-- Type icon -->
-    <FolderOpen v-if="entry.is_dir && expanded" class="h-3.5 w-3.5 shrink-0 text-primary/80" :stroke-width="2" />
-    <Folder v-else-if="entry.is_dir" class="h-3.5 w-3.5 shrink-0 text-primary/80" :stroke-width="2" />
-    <File v-else class="h-3.5 w-3.5 shrink-0 opacity-70" :stroke-width="2" />
+    <FolderOpen v-if="entry.is_dir && expanded" class="h-3.5 w-3.5 shrink-0 text-primary/80" />
+    <Folder v-else-if="entry.is_dir" class="h-3.5 w-3.5 shrink-0 text-primary/80" />
+    <File v-else class="h-3.5 w-3.5 shrink-0 opacity-70" />
 
     <!-- Name (or inline rename input) -->
     <input

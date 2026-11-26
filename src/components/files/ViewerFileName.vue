@@ -44,7 +44,7 @@ function openMenu(e: MouseEvent) {
     :aria-label="t('files.tree.copyContent')"
     @click="actions.copyContent(projectPath, target)"
   >
-    <ClipboardCopy class="h-3.5 w-3.5" :stroke-width="1.75" />
+    <ClipboardCopy class="h-3.5 w-3.5" />
   </Button>
   <ContextMenu :open="!!menu" :x="menu?.x ?? 0" :y="menu?.y ?? 0" @close="menu = null">
     <FileTabMenuItems v-if="target" :project-path="projectPath" :target="target" :can-compare-image="canCompareImage" @compare="emit('compare')" />

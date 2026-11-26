@@ -59,7 +59,7 @@ const { t } = useI18n()
   >
     <div v-if="features.loaded" class="flex max-w-sm flex-col items-center gap-3 text-center">
       <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-muted">
-        <PowerOff class="h-6 w-6 text-muted-foreground" :stroke-width="1.5" />
+        <PowerOff class="h-6 w-6 text-muted-foreground" />
       </div>
       <p class="text-sm font-semibold">{{ t('features.disabled.title') }}</p>
       <p class="text-xs text-muted-foreground">{{ t('features.disabled.body') }}</p>

@@ -228,7 +228,7 @@ function compareTab(tab: FileTab) {
         @focus="focusedId = CONVERSATION"
         @keydown="onKeydown($event, CONVERSATION)"
       >
-        <MessageSquare class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+        <MessageSquare class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span class="truncate">{{ t('run.sessionTabs.conversation') }}</span>
       </div>
 
@@ -250,7 +250,7 @@ function compareTab(tab: FileTab) {
         @keydown="onKeydown($event, tab.id)"
         @contextmenu.prevent="openMenu($event, tab)"
       >
-        <component :is="tabIcon(tab)" class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+        <component :is="tabIcon(tab)" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span class="truncate">{{ tabName(tab) }}</span>
         <button
           v-if="tab.pinned"
@@ -262,7 +262,7 @@ function compareTab(tab: FileTab) {
           @pointerdown.stop
           @click.stop="tabsStore.togglePin(runId, tab.id)"
         >
-          <Pin class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Pin class="h-3.5 w-3.5" />
         </button>
         <button
           type="button"
@@ -273,7 +273,7 @@ function compareTab(tab: FileTab) {
           @pointerdown.stop
           @click.stop="close(tab.id)"
         >
-          <X class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <X class="h-3.5 w-3.5" />
         </button>
       </div>
     </div>
@@ -288,14 +288,14 @@ function compareTab(tab: FileTab) {
           :aria-label="t('run.sessionTabs.hiddenTip', { n: hidden.length })"
         >
           +{{ hidden.length }}
-          <ChevronDown class="h-3.5 w-3.5" :stroke-width="1.75" aria-hidden="true" />
+          <ChevronDown class="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       </template>
       <DropdownLabel class="px-2.5 pb-0.5 pt-1">
         {{ t('run.sessionTabs.hiddenTitle', { n: hidden.length }) }}
       </DropdownLabel>
       <DropdownItem v-for="tab in hidden" :key="tab.id" class="max-w-72" @click="pickHidden(tab.id)">
-        <component :is="tabIcon(tab)" class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+        <component :is="tabIcon(tab)" class="h-3.5 w-3.5 shrink-0" />
         <span class="min-w-0 flex-1 truncate">{{ tabName(tab) }}</span>
         <span v-if="tab.kind === 'file' && tabLabel(tab.path).dir" class="max-w-28 truncate font-mono text-xs text-muted-foreground">{{ tabLabel(tab.path).dir }}</span>
       </DropdownItem>
@@ -314,7 +314,7 @@ function compareTab(tab: FileTab) {
       :aria-label="blocked ? blockedTip : t('run.splitView.splitTip')"
       @click="splitHere()"
     >
-      <Columns2 class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+      <Columns2 class="h-4 w-4 shrink-0" aria-hidden="true" />
     </button>
     <button
       v-else-if="group === 'right'"
@@ -324,17 +324,17 @@ function compareTab(tab: FileTab) {
       :aria-label="t('run.splitView.unsplitTip')"
       @click="tabsStore.stopSplit(runId)"
     >
-      <PanelRightClose class="h-4 w-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+      <PanelRightClose class="h-4 w-4 shrink-0" aria-hidden="true" />
     </button>
 
     <ContextMenu :open="!!menu" :x="menu?.x ?? 0" :y="menu?.y ?? 0" @close="menu = null">
       <template v-if="menu">
         <DropdownItem @click="tabsStore.togglePin(runId, menu.tab.id)">
-          <component :is="menu.tab.pinned ? PinOff : Pin" class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+          <component :is="menu.tab.pinned ? PinOff : Pin" class="h-3.5 w-3.5 shrink-0" />
           {{ menu.tab.pinned ? t('run.sessionTabs.unpin') : t('run.sessionTabs.pin') }}
         </DropdownItem>
         <DropdownItem @click="close(menu.tab.id)">
-          <X class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+          <X class="h-3.5 w-3.5 shrink-0" />
           {{ t('run.sessionTabs.close') }}
         </DropdownItem>
         <DropdownItem @click="tabsStore.closeOthers(runId, menu.tab.id)">
@@ -347,7 +347,7 @@ function compareTab(tab: FileTab) {
           :title="blocked === 'narrow' ? t('run.splitView.blockedNarrow') : undefined"
           @click="splitHere(menu.tab.id)"
         >
-          <PanelRight class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+          <PanelRight class="h-3.5 w-3.5 shrink-0" />
           {{ t('run.splitView.openRight') }}
         </DropdownItem>
         <template v-if="menu.tab.kind === 'file' && project">

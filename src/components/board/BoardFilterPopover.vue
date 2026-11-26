@@ -180,7 +180,7 @@ const ROW = 'flex h-8 cursor-pointer items-center gap-2 rounded pr-2 hover:bg-ac
       :aria-expanded="open"
       @click="toggleOpen"
     >
-      <ListFilter class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+      <ListFilter class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       {{ t('board.filter.button') }}
       <span v-if="badge !== null" class="rounded-full bg-primary/12 px-1.5 text-2xs font-medium text-primary">{{ badge }}</span>
     </button>
@@ -198,9 +198,9 @@ const ROW = 'flex h-8 cursor-pointer items-center gap-2 rounded pr-2 hover:bg-ac
             <label :class="ROW" class="pl-0.5">
               <span class="w-3.5 shrink-0" aria-hidden="true" />
               <input type="checkbox" class="sr-only" :checked="isOn(NO_FLAG_COLUMN)" @change="toggle(NO_FLAG_COLUMN)" />
-              <span v-if="isOn(NO_FLAG_COLUMN)" class="flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border border-primary bg-primary text-primary-foreground"><Check class="h-3 w-3" :stroke-width="3" /></span>
+              <span v-if="isOn(NO_FLAG_COLUMN)" class="flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border border-primary bg-primary text-primary-foreground"><Check class="h-3 w-3 icon-tick" /></span>
               <span v-else class="h-4 w-4 shrink-0 rounded-[4px] border border-input bg-card" />
-              <CircleDashed class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+              <CircleDashed class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <span class="min-w-0 flex-1 truncate">{{ t('board.column.none') }}</span>
             </label>
           </li>
@@ -217,7 +217,7 @@ const ROW = 'flex h-8 cursor-pointer items-center gap-2 rounded pr-2 hover:bg-ac
             >
               <div class="group flex items-center gap-1 pb-1 pl-0.5 pt-2">
                 <span class="cursor-grab touch-none" :title="t('board.filter.dragGroup')" @pointerdown="startGroupDrag(i, $event)">
-                  <GripVertical class="h-3.5 w-3.5 text-muted-foreground/50 group-hover:text-muted-foreground" :stroke-width="1.75" />
+                  <GripVertical class="h-3.5 w-3.5 text-muted-foreground/50 group-hover:text-muted-foreground" />
                 </span>
                 <span class="inline-flex h-6 min-w-0 items-center gap-1.5 rounded-full bg-muted px-2.5 text-2xs text-muted-foreground">
                   <span class="h-2 w-2 shrink-0 rounded-full" :class="g.dot" aria-hidden="true" />
@@ -228,10 +228,10 @@ const ROW = 'flex h-8 cursor-pointer items-center gap-2 rounded pr-2 hover:bg-ac
                 <li v-for="(f, j) in g.flags" :key="f.id" :data-flag-index="j" :style="flagStyle(g.id, j)">
                   <label :class="[ROW, isLiftedFlag(g.id, j) && 'bg-popover shadow-lg shadow-black/20 ring-1 ring-border']" class="group pl-5">
                     <span class="cursor-grab touch-none" :title="t('board.filter.drag')" @pointerdown="startFlagDrag(g.id, j, $event)" @click.prevent>
-                      <GripVertical class="h-3.5 w-3.5 text-muted-foreground/50 group-hover:text-muted-foreground" :stroke-width="1.75" />
+                      <GripVertical class="h-3.5 w-3.5 text-muted-foreground/50 group-hover:text-muted-foreground" />
                     </span>
                     <input type="checkbox" class="sr-only" :checked="isOn(f.id)" @change="toggle(f.id)" />
-                    <span v-if="isOn(f.id)" class="flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border border-primary bg-primary text-primary-foreground"><Check class="h-3 w-3" :stroke-width="3" /></span>
+                    <span v-if="isOn(f.id)" class="flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border border-primary bg-primary text-primary-foreground"><Check class="h-3 w-3 icon-tick" /></span>
                     <span v-else class="h-4 w-4 shrink-0 rounded-[4px] border border-input bg-card" />
                     <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="swatchClass(f.color)" aria-hidden="true" />
                     <span class="min-w-0 flex-1 truncate">{{ flagLabel(f) }}</span>
@@ -246,7 +246,7 @@ const ROW = 'flex h-8 cursor-pointer items-center gap-2 rounded pr-2 hover:bg-ac
       </div>
       <div class="flex items-center justify-between gap-2 border-t border-border p-1.5">
         <Button variant="ghost" size="xs" class="px-2 text-sm font-normal" :disabled="!dirty" @click="revert">
-          <Undo2 class="h-3.5 w-3.5" :stroke-width="1.75" />{{ t('board.filter.revert') }}
+          <Undo2 class="h-3.5 w-3.5" />{{ t('board.filter.revert') }}
         </Button>
         <Button size="xs" class="px-3 text-sm" :disabled="!dirty" @click="apply">{{ t('board.filter.apply') }}</Button>
       </div>

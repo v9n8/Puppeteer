@@ -23,7 +23,7 @@ const TONE_CLASS = {
     :title="t(dot.labelKey)"
     :aria-label="t(dot.labelKey)"
   >
-    <Loader2 v-if="dot.tone === 'testing'" class="h-3 w-3 animate-spin text-muted-foreground" :stroke-width="2" />
+    <Loader2 v-if="dot.tone === 'testing'" class="h-3 w-3 animate-spin text-muted-foreground" />
     <span v-else class="h-2 w-2 rounded-full" :class="TONE_CLASS[dot.tone]" />
   </span>
 </template>

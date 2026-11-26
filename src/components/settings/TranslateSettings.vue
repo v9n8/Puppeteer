@@ -45,7 +45,7 @@ const TRANSLATE_STYLE_OPTIONS = computed(() => [
 <template>
   <Card body-class="p-4 space-y-4">
     <template #header>
-      <Languages class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <Languages class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('settings.translate.title') }}</span>
       <InfoTip :text="t('settings.translate.hint')" />
     </template>

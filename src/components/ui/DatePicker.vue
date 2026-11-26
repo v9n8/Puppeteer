@@ -85,7 +85,7 @@ function pickToday() {
   <PopoverRoot v-model:open="open">
     <PopoverTrigger as-child>
       <button type="button" :disabled="disabled" :class="cn(s.pickerTrigger(size), attrs.class as string | undefined)">
-        <CalendarDays class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+        <CalendarDays class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span class="truncate">{{ label }}</span>
       </button>
     </PopoverTrigger>

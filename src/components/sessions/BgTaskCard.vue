@@ -36,7 +36,7 @@ const step = computed(() => {
 
 <template>
   <li class="flex min-h-7 min-w-0 items-center gap-2 text-2xs">
-    <Hourglass class="h-3.5 w-3.5 shrink-0 text-primary" :stroke-width="2" />
+    <Hourglass class="h-3.5 w-3.5 shrink-0 text-primary" />
     <span class="w-20 shrink-0 truncate text-foreground/70">{{ task.subagentType || task.taskType }}</span>
     <code class="min-w-0 flex-1 truncate font-mono text-foreground/60" :title="task.description">{{ taskLabel(task) }}</code>
     <span v-if="elapsed" class="shrink-0 font-mono tabular-nums text-foreground/50" :title="t('run.turnStatus.bgElapsedTitle')">{{ elapsed }}</span>
@@ -48,8 +48,8 @@ const step = computed(() => {
       :title="t('run.turnStatus.stopTaskTitle')"
       @click="$emit('stop')"
     >
-      <Loader2 v-if="stopping" class="h-3 w-3 animate-spin" :stroke-width="2" />
-      <Square v-else class="h-3 w-3" :stroke-width="2" fill="currentColor" />
+      <Loader2 v-if="stopping" class="h-3 w-3 animate-spin" />
+      <Square v-else class="h-3 w-3" fill="currentColor" />
       {{ t('run.turnStatus.stopTask') }}
     </button>
   </li>

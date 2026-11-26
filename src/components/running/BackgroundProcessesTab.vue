@@ -194,7 +194,7 @@ const sections = computed(() => [
     <div class="flex shrink-0 items-center justify-end gap-2 px-6 pt-4">
       <span class="mr-auto flex items-center"><InfoTip :text="t('processes.subtitle')" /></span>
       <Button variant="outline" size="icon" :title="t('processes.refresh')" :aria-label="t('processes.refresh')" @click="store.refresh()">
-        <RefreshCw class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <RefreshCw class="h-3.5 w-3.5" />
       </Button>
       <Button
         v-if="strays.length > 0"
@@ -202,7 +202,7 @@ const sections = computed(() => [
         :disabled="bulkBusy"
         @click="stopLeftovers"
       >
-        <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <Trash2 class="h-3.5 w-3.5" />
         {{ t('processes.stopAllLeftovers') }}
       </Button>
       <Button v-if="entries.length > 0" variant="outline" :disabled="bulkBusy" @click="stopEverything">
@@ -230,7 +230,7 @@ const sections = computed(() => [
       <!-- Empty state -->
       <div v-else-if="entries.length === 0" class="flex flex-col items-center justify-center h-full min-h-80 text-center">
         <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-muted mb-4">
-          <Cpu class="h-6 w-6 text-muted-foreground" :stroke-width="1.5" />
+          <Cpu class="h-6 w-6 text-muted-foreground" />
         </div>
         <p class="text-sm font-medium">{{ t('processes.empty.title') }}</p>
         <p class="text-xs text-muted-foreground mt-1 max-w-80">{{ t('processes.empty.hint') }}</p>
@@ -274,7 +274,6 @@ const sections = computed(() => [
               <ChevronRight
                 class="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform"
                 :class="servicesOpen && 'rotate-90'"
-                :stroke-width="2"
               />
               <span class="text-xs font-semibold">{{ t('processes.sections.services') }}</span>
               <span class="text-2xs text-muted-foreground">({{ groups.services.length }})</span>

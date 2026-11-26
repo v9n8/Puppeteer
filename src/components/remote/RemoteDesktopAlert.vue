@@ -48,7 +48,7 @@ onUnmounted(() => {
       class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 hover:bg-muted"
       @click="link.reconnect"
     >
-      <RefreshCw class="h-3 w-3" :stroke-width="2" /> {{ t('remote.desktop.banner.reconnect') }}
+      <RefreshCw class="h-3 w-3" /> {{ t('remote.desktop.banner.reconnect') }}
     </button>
     <button
       v-if="needsSignIn"

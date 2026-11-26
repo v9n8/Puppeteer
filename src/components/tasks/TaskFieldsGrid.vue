@@ -133,7 +133,7 @@ const clearBtn =
           :aria-label="t('focus.drawer.clearDue')"
           @click="commit('due', dueDatePatch('', todo))"
         >
-          <X class="h-3.5 w-3.5" :stroke-width="2" />
+          <X class="h-3.5 w-3.5" />
         </button>
       </div>
     </div>
@@ -207,7 +207,7 @@ const clearBtn =
           :aria-label="t('focus.drawer.clear')"
           @click="snoozedUntil = ''; commit('snooze', instantPatch('snoozed_until', '', todo))"
         >
-          <X class="h-3.5 w-3.5" :stroke-width="2" />
+          <X class="h-3.5 w-3.5" />
         </button>
       </div>
     </div>
@@ -229,7 +229,7 @@ const clearBtn =
           :aria-label="t('focus.drawer.clear')"
           @click="remindAt = ''; commit('remind', instantPatch('remind_at', '', todo))"
         >
-          <X class="h-3.5 w-3.5" :stroke-width="2" />
+          <X class="h-3.5 w-3.5" />
         </button>
       </div>
     </div>
@@ -257,9 +257,9 @@ const clearBtn =
         :title="todo.source_url"
         @click="actions.openSource(todo)"
       >
-        <component :is="SOURCE_ICON[todo.source_type ?? 'url']" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+        <component :is="SOURCE_ICON[todo.source_type ?? 'url']" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span class="min-w-0 truncate">{{ sourceText }}</span>
-        <ExternalLink class="h-3 w-3 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+        <ExternalLink class="h-3 w-3 shrink-0 text-muted-foreground" />
       </button>
     </div>
   </div>

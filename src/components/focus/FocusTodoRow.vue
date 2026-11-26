@@ -107,14 +107,14 @@ const DUE_TONE = {
         :aria-pressed="isDone"
         @click.stop="isDone ? actions.undone(todo) : actions.done(todo)"
       >
-        <Check v-if="isDone" class="h-3 w-3" :stroke-width="2.5" />
+        <Check v-if="isDone" class="h-3 w-3 icon-tick" />
       </button>
       <span
         v-if="!hideProject && project"
         class="max-w-28 shrink-0 truncate rounded border px-1.5 py-px text-2xs font-medium"
         :style="chipStyle"
       >{{ project.name }}</span>
-      <Play v-if="doing && layout === 'row'" class="h-3 w-3 shrink-0 text-primary" :stroke-width="2" :aria-label="t('focus.status.doing')" />
+      <Play v-if="doing && layout === 'row'" class="h-3 w-3 shrink-0 text-primary" :aria-label="t('focus.status.doing')" />
       <span
         class="min-w-0 truncate text-sm"
         :class="[isDone ? 'text-muted-foreground line-through' : '', layout === 'row' ? 'flex-1' : 'flex-1 font-medium']"
@@ -138,7 +138,7 @@ const DUE_TONE = {
         :aria-label="sourceTitle"
         @click.stop="actions.openSource(todo)"
       >
-        <component :is="SOURCE_ICON[todo.source_type ?? 'url']" class="h-3 w-3" :stroke-width="1.75" />
+        <component :is="SOURCE_ICON[todo.source_type ?? 'url']" class="h-3 w-3" />
         <span v-if="sourceLabel" class="font-mono text-2xs">{{ sourceLabel }}</span>
       </button>
       <span
@@ -146,12 +146,11 @@ const DUE_TONE = {
         class="inline-flex items-center gap-0.5 text-muted-foreground"
         :title="t('focus.actions.sessions', { n: todo.linked_run_count }, todo.linked_run_count)"
       >
-        <LinkIcon class="h-3 w-3" :stroke-width="1.75" />{{ todo.linked_run_count }}
+        <LinkIcon class="h-3 w-3" />{{ todo.linked_run_count }}
       </span>
       <Loader2
         v-if="aiActions.analyzing(todo)"
         class="h-3 w-3 animate-spin text-primary"
-        :stroke-width="2"
         :aria-label="t('focus.ai.analyzing')"
       />
     </div>
@@ -171,7 +170,7 @@ const DUE_TONE = {
         :aria-label="t('focus.actions.start')"
         @click="actions.start(todo)"
       >
-        <Play class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <Play class="h-3.5 w-3.5" />
       </Button>
       <Button
         v-else
@@ -181,7 +180,7 @@ const DUE_TONE = {
         :aria-label="t('focus.actions.backToTodo')"
         @click="actions.backToTodo(todo)"
       >
-        <Undo2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <Undo2 class="h-3.5 w-3.5" />
       </Button>
       <FocusSnoozeMenu :todo="todo" data-snooze-trigger />
       <Button
@@ -192,7 +191,7 @@ const DUE_TONE = {
         :aria-label="t('focus.ai.analyze')"
         @click="aiActions.analyze(todo)"
       >
-        <Sparkles class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <Sparkles class="h-3.5 w-3.5" />
       </Button>
       <Button
         variant="ghost"
@@ -201,7 +200,7 @@ const DUE_TONE = {
         :aria-label="t('focus.ai.start')"
         @click="aiActions.startWithAi(todo)"
       >
-        <Rocket class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <Rocket class="h-3.5 w-3.5" />
       </Button>
       <Button
         v-if="todo.status !== 'waiting'"
@@ -211,7 +210,7 @@ const DUE_TONE = {
         :aria-label="t('focus.actions.waiting')"
         @click="actions.waiting(todo)"
       >
-        <Hourglass class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <Hourglass class="h-3.5 w-3.5" />
       </Button>
       <Button
         variant="ghost"
@@ -220,7 +219,7 @@ const DUE_TONE = {
         :aria-label="t('focus.actions.edit')"
         @click="emit('open', todo.id)"
       >
-        <Pencil class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <Pencil class="h-3.5 w-3.5" />
       </Button>
       <Button
         variant="destructive-ghost"
@@ -229,7 +228,7 @@ const DUE_TONE = {
         :aria-label="t('focus.actions.delete')"
         @click="actions.remove(todo)"
       >
-        <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <Trash2 class="h-3.5 w-3.5" />
       </Button>
     </div>
   </div>

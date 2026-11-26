@@ -59,7 +59,7 @@ const COLUMNS = ['kind', 'model', 'effort', 'runs', 'success', 'avgTokens', 'ret
   <div class="max-w-4xl space-y-4">
     <Card body-class="p-4 space-y-4">
       <template #header>
-        <Route class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+        <Route class="h-3.5 w-3.5 text-muted-foreground" />
         <span class="text-xs font-semibold">{{ t('routing.title') }}</span>
         <InfoTip :text="t('routing.hint')" />
       </template>
@@ -72,7 +72,7 @@ const COLUMNS = ['kind', 'model', 'effort', 'runs', 'success', 'avgTokens', 'ret
 
     <Card body-class="p-4 space-y-3">
       <template #header>
-        <ChartBar class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+        <ChartBar class="h-3.5 w-3.5 text-muted-foreground" />
         <span class="text-xs font-semibold">{{ t('routing.report.title') }}</span>
         <InfoTip :text="t('routing.report.hint')" />
       </template>

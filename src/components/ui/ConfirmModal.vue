@@ -30,7 +30,7 @@ watch(
         class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
         :class="state.variant === 'destructive' ? 'bg-destructive/10 text-destructive' : 'bg-primary/10 text-primary'"
       >
-        <AlertTriangle class="h-4 w-4" :stroke-width="1.75" />
+        <AlertTriangle class="h-4 w-4" />
       </div>
       <p class="text-sm text-muted-foreground whitespace-pre-line self-center min-w-0 [overflow-wrap:anywhere]">{{ state.message }}</p>
     </div>

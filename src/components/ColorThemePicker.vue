@@ -61,7 +61,7 @@ onUnmounted(() => observer?.disconnect())
       </span>
       <span class="flex items-center gap-1 px-1">
         <span class="min-w-0 flex-1 truncate text-xs font-medium">{{ t(colorThemeLabelKey(id)) }}</span>
-        <Check v-if="model === id" class="h-4 w-4 shrink-0 text-primary" :stroke-width="2" />
+        <Check v-if="model === id" class="h-4 w-4 shrink-0 text-primary" />
       </span>
       <span class="px-1 pb-0.5 text-xs text-muted-foreground text-pretty">{{ t(colorThemeHintKey(id)) }}</span>
     </button>

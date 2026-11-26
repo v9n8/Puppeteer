@@ -108,7 +108,7 @@ onBeforeUnmount(() => ro?.disconnect())
         class="inline-flex items-center gap-1 text-xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer"
         @click="onToggle"
       >
-        <ChevronDown class="h-3.5 w-3.5 transition-transform" :class="expanded ? 'rotate-180' : ''" :stroke-width="2" />
+        <ChevronDown class="h-3.5 w-3.5 transition-transform" :class="expanded ? 'rotate-180' : ''" />
         {{ expanded ? t('common.showLess') : t('common.showMore') }}
       </button>
     </div>

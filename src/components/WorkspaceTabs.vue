@@ -289,7 +289,6 @@ async function jumpTo(projectId: string) {
           :is="tabLooks[tab.projectId].icon"
           class="h-[13px] w-[13px] shrink-0"
           :class="tabLooks[tab.projectId].tint || 'opacity-70'"
-          :stroke-width="1.75"
         />
         <!-- The hidden bold copy reserves the selected tab's width, so picking
              another tab does not shift the strip sideways. -->
@@ -310,7 +309,7 @@ async function jumpTo(projectId: string) {
           @pointerdown.stop
           @click="closeTab(tab.projectId, $event)"
         >
-          <X class="h-3 w-3" :stroke-width="2" />
+          <X class="h-3 w-3" />
         </span>
       </button>
     </div>
@@ -324,7 +323,7 @@ async function jumpTo(projectId: string) {
           :title="t('misc.tabs.allTabs')"
           :aria-label="t('misc.tabs.allTabs')"
         >
-          <ChevronDown class="h-4 w-4" :stroke-width="1.75" />
+          <ChevronDown class="h-4 w-4" />
         </Button>
       </template>
       <DropdownItem v-for="tab in tabsStore.tabs" :key="tab.projectId" @click="jumpTo(tab.projectId)">
@@ -333,7 +332,6 @@ async function jumpTo(projectId: string) {
         <Check
           v-if="tab.projectId === activeProjectId"
           class="ml-auto h-3.5 w-3.5 shrink-0 text-primary"
-          :stroke-width="2"
         />
       </DropdownItem>
     </DropdownMenu>
@@ -341,13 +339,13 @@ async function jumpTo(projectId: string) {
     <ContextMenu :open="!!menu" :x="menu?.x ?? 0" :y="menu?.y ?? 0" @close="menu = null">
       <template v-if="menu">
         <DropdownItem @click="newSession(menu.projectId)">
-          <Plus class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+          <Plus class="h-3.5 w-3.5 shrink-0" />
           {{ t('projectSwitcher.newSession') }}
           <kbd v-if="newSessionShortcut" class="ml-auto shrink-0 pl-4 font-sans text-2xs text-muted-foreground">{{ newSessionShortcut }}</kbd>
         </DropdownItem>
         <DropdownSeparator />
         <DropdownItem @click="closeTab(menu.projectId)">
-          <X class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+          <X class="h-3.5 w-3.5 shrink-0" />
           {{ t('misc.tabs.closeTab') }}
         </DropdownItem>
         <DropdownItem :disabled="tabsStore.tabs.length < 2" @click="closeTabs(menu.projectId, 'others')">
@@ -367,7 +365,7 @@ async function jumpTo(projectId: string) {
         </DropdownItem>
         <DropdownSeparator />
         <DropdownItem :disabled="!menuProject" @click="viewProject(menu.projectId)">
-          <Settings class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+          <Settings class="h-3.5 w-3.5 shrink-0" />
           {{ t('misc.tabs.viewProject') }}
         </DropdownItem>
         <template v-if="menuProject">
@@ -385,7 +383,7 @@ async function jumpTo(projectId: string) {
                 :aria-label="t('misc.tabs.clearColor')"
                 @click="setColor(null)"
               >
-                <Ban class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <Ban class="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
@@ -405,7 +403,7 @@ async function jumpTo(projectId: string) {
                 :aria-pressed="menuProject.icon === icon"
                 @click="setIcon(icon)"
               >
-                <component :is="projectIcon(icon)" class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <component :is="projectIcon(icon)" class="h-3.5 w-3.5" />
               </button>
               <button
                 type="button"
@@ -415,13 +413,13 @@ async function jumpTo(projectId: string) {
                 :aria-label="t('misc.tabs.clearIcon')"
                 @click="setIcon(null)"
               >
-                <Ban class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <Ban class="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
           <DropdownSeparator />
           <DropdownItem @click="openInFolder(menuProject.path)">
-            <FolderOpen class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+            <FolderOpen class="h-3.5 w-3.5 shrink-0" />
             {{ t('projects.openFolder') }}
           </DropdownItem>
         </template>

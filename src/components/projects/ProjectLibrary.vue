@@ -98,7 +98,7 @@ watch(projectId, async () => {
     </Banner>
     <Card>
       <template #header>
-        <Library class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+        <Library class="h-3.5 w-3.5 text-muted-foreground" />
         <span class="text-xs font-semibold">{{ t('library.subtitle') }}</span>
         <span
           v-if="files.length > 0"
@@ -147,7 +147,7 @@ watch(projectId, async () => {
             <span class="flex min-w-0 items-center gap-1.5">
               <span class="min-w-0 truncate font-mono text-xs font-medium" :title="row.item.name">{{ row.item.name }}</span>
               <span v-if="row.item.error" class="shrink-0 text-destructive" :title="row.item.error">
-                <AlertCircle class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <AlertCircle class="h-3.5 w-3.5" />
               </span>
               <Badge
                 v-if="row.item.status !== 'file'"

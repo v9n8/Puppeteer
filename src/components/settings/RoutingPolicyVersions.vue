@@ -85,11 +85,11 @@ function basisText(c: RoutingChange): string {
 <template>
   <Card body-class="p-4 space-y-3">
     <template #header>
-      <History class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <History class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('routing.versions.title') }}</span>
       <InfoTip :text="t('routing.versions.hint')" />
       <Button class="ml-auto" variant="outline" size="xs" :disabled="busy" data-settings-id="routing-updateNow" @click="updateNow">
-        <RefreshCw class="h-3 w-3" :stroke-width="1.75" />
+        <RefreshCw class="h-3 w-3" />
         {{ t('routing.update.now') }}
       </Button>
     </template>

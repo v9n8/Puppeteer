@@ -207,9 +207,9 @@ const todoIconClass = { completed: 'text-emerald-500', in_progress: 'text-primar
         <p v-if="!steps.length" class="text-2xs text-foreground/50">{{ t('run.turnStatus.noSteps') }}</p>
         <ul v-else class="space-y-0.5">
           <li v-for="s in steps" :key="s.at" class="flex min-h-7 min-w-0 items-center gap-2 text-2xs">
-            <Loader2 v-if="s.state === 'running'" class="h-3.5 w-3.5 shrink-0 animate-spin text-primary" :stroke-width="2" />
-            <X v-else-if="s.state === 'error'" class="h-3.5 w-3.5 shrink-0 text-destructive" :stroke-width="2" />
-            <Check v-else class="h-3.5 w-3.5 shrink-0 text-emerald-500" :stroke-width="2" />
+            <Loader2 v-if="s.state === 'running'" class="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
+            <X v-else-if="s.state === 'error'" class="h-3.5 w-3.5 shrink-0 text-destructive" />
+            <Check v-else class="h-3.5 w-3.5 shrink-0 text-emerald-500" />
             <span class="w-14 shrink-0 truncate text-foreground/70">{{ s.kind === 'other' ? s.name : t(`run.turnStatus.kind.${s.kind}`) }}</span>
             <code class="min-w-0 flex-1 truncate font-mono text-foreground/60" :title="s.detail">{{ s.detail }}</code>
             <span class="shrink-0 font-mono tabular-nums text-foreground/50">{{ stepTime(s) }}</span>
@@ -226,19 +226,16 @@ const todoIconClass = { completed: 'text-emerald-500', in_progress: 'text-primar
             <Check
               v-if="item.status === 'completed'"
               :class="['h-3.5 w-3.5 shrink-0', todoIconClass.completed]"
-              :stroke-width="2"
               :aria-label="t('run.turnStatus.todoDone')"
             />
             <CircleDot
               v-else-if="item.status === 'in_progress'"
               :class="['h-3.5 w-3.5 shrink-0', todoIconClass.in_progress]"
-              :stroke-width="2"
               :aria-label="t('run.turnStatus.todoDoing')"
             />
             <Circle
               v-else
               :class="['h-3.5 w-3.5 shrink-0', todoIconClass.pending]"
-              :stroke-width="2"
               :aria-label="t('run.turnStatus.todoPending')"
             />
             <span class="min-w-0 flex-1 truncate" :class="item.status === 'completed' ? 'text-foreground/45 line-through' : 'text-foreground/80'" :title="item.content">
@@ -258,13 +255,13 @@ const todoIconClass = { completed: 'text-emerald-500', in_progress: 'text-primar
         :aria-controls="action ? undefined : listId"
         @click="onMain"
       >
-        <Loader2 v-if="status.kind === 'tool' || status.kind === 'thinking'" class="h-3.5 w-3.5 shrink-0 animate-spin text-primary" :stroke-width="2" />
-        <Check v-else-if="status.kind === 'done'" class="h-3.5 w-3.5 shrink-0 text-emerald-500" :stroke-width="2" />
-        <Hourglass v-else-if="status.kind === 'background'" class="h-3.5 w-3.5 shrink-0 text-primary" :stroke-width="2" />
-        <ShieldAlert v-else-if="status.kind === 'permission'" class="h-3.5 w-3.5 shrink-0" :stroke-width="2" />
-        <MessageCircleQuestion v-else-if="status.kind === 'question'" class="h-3.5 w-3.5 shrink-0" :stroke-width="2" />
-        <X v-else-if="status.kind === 'error'" class="h-3.5 w-3.5 shrink-0" :stroke-width="2" />
-        <Ban v-else-if="status.kind === 'cancelled'" class="h-3.5 w-3.5 shrink-0 text-foreground/50" :stroke-width="2" />
+        <Loader2 v-if="status.kind === 'tool' || status.kind === 'thinking'" class="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
+        <Check v-else-if="status.kind === 'done'" class="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+        <Hourglass v-else-if="status.kind === 'background'" class="h-3.5 w-3.5 shrink-0 text-primary" />
+        <ShieldAlert v-else-if="status.kind === 'permission'" class="h-3.5 w-3.5 shrink-0" />
+        <MessageCircleQuestion v-else-if="status.kind === 'question'" class="h-3.5 w-3.5 shrink-0" />
+        <X v-else-if="status.kind === 'error'" class="h-3.5 w-3.5 shrink-0" />
+        <Ban v-else-if="status.kind === 'cancelled'" class="h-3.5 w-3.5 shrink-0 text-foreground/50" />
         <span class="shrink-0 truncate" :class="status.kind === 'tool' || status.kind === 'thinking' || status.kind === 'done' || status.kind === 'background' ? 'max-w-[60%]' : 'max-w-[50%]'">{{ parts.text }}</span>
         <code v-if="parts.detail" class="min-w-0 flex-1 truncate font-mono opacity-80">{{ parts.detail }}</code>
         <span v-else class="flex-1" />
@@ -274,7 +271,6 @@ const todoIconClass = { completed: 'text-emerald-500', in_progress: 'text-primar
           v-if="!action"
           class="h-3.5 w-3.5 shrink-0 text-foreground/45 transition-transform"
           :class="{ 'rotate-180': open }"
-          :stroke-width="2"
         />
       </button>
       <button
@@ -286,7 +282,7 @@ const todoIconClass = { completed: 'text-emerald-500', in_progress: 'text-primar
         :aria-controls="listId"
         @click="open = !open"
       >
-        <ChevronUp class="h-3.5 w-3.5 transition-transform" :class="{ 'rotate-180': open }" :stroke-width="2" />
+        <ChevronUp class="h-3.5 w-3.5 transition-transform" :class="{ 'rotate-180': open }" />
       </button>
     </div>
   </div>

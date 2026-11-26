@@ -140,7 +140,7 @@ const metaTitle = computed(() => {
           :aria-label="t('item.edit')"
           @click="emit('edit')"
         >
-          <Pencil class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Pencil class="h-3.5 w-3.5" />
         </Button>
         <Button
           variant="outline"
@@ -150,7 +150,7 @@ const metaTitle = computed(() => {
           :aria-label="t('item.copyId')"
           @click="emit('copyId')"
         >
-          <component :is="copiedId ? Check : Copy" class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <component :is="copiedId ? Check : Copy" class="h-3.5 w-3.5" />
         </Button>
         <DetailActionsMenu
           :new-session-label="t('item.newSessionNote')"
@@ -163,7 +163,7 @@ const metaTitle = computed(() => {
           @delete="emit('delete')"
         >
           <DropdownItem v-if="canMakeSecret" @click="emit('makeSecret')">
-            <LockKeyhole class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <LockKeyhole class="h-3.5 w-3.5" />
             {{ t('secretNotes.makeSecret.action') }}
           </DropdownItem>
         </DetailActionsMenu>

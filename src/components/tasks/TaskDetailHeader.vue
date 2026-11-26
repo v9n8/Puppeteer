@@ -89,7 +89,7 @@ const metaTitle = computed(() => t('item.createdAt', { date: formatFullDate(prop
         :aria-label="todo.done ? t('item.markNotDone') : t('item.markDone')"
         @click="emit('toggleDone')"
       >
-        <Check class="h-4 w-4" :stroke-width="2.25" />
+        <Check class="h-4 w-4" />
       </button>
       <p class="min-w-0 flex-1 truncate text-xs text-muted-foreground" :title="`${projectName} · ${statusText}`">
         {{ projectName }} · {{ statusText }}
@@ -141,7 +141,7 @@ const metaTitle = computed(() => t('item.createdAt', { date: formatFullDate(prop
         :aria-label="t('focus.panel.close')"
         @click="emit('close')"
       >
-        <X class="h-4 w-4" :stroke-width="1.75" />
+        <X class="h-4 w-4" />
       </Button>
     </div>
 

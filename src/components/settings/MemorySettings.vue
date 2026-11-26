@@ -122,7 +122,7 @@ onMounted(load)
 <template>
   <Card body-class="p-4 space-y-4">
     <template #header>
-      <Brain class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <Brain class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('memory.title') }}</span>
       <InfoTip :text="t('memory.hint')" />
     </template>
@@ -139,7 +139,7 @@ onMounted(load)
         <div class="min-w-0 space-y-0.5">
           <div class="truncate font-mono text-2xs text-foreground" :title="file.path">{{ file.path }}</div>
           <div v-if="file.link_target" class="flex items-center gap-1 text-2xs text-muted-foreground" :title="file.link_target">
-            <Link2 class="h-3 w-3 shrink-0" :stroke-width="1.75" />
+            <Link2 class="h-3 w-3 shrink-0" />
             <span class="truncate">{{ t('memory.linkTo', { path: file.link_target }) }}</span>
           </div>
           <div class="text-2xs tabular-nums text-muted-foreground">
@@ -148,7 +148,7 @@ onMounted(load)
           <div v-if="!file.exists" class="text-2xs text-muted-foreground">{{ t('memory.missing') }}</div>
         </div>
         <Button variant="ghost" size="icon-sm" :title="t('memory.reload')" :aria-label="t('memory.reload')" :disabled="loading" @click="reload">
-          <RotateCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" :stroke-width="1.75" />
+          <RotateCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />
         </Button>
       </div>
 

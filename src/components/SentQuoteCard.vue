@@ -49,15 +49,15 @@ const sourceLabel = computed(() => {
         :class="isFile ? 'text-xs leading-[1.5]' : 'text-md leading-[1.6]'"
       />
       <span v-if="card.quote.note" class="mt-1.5 flex gap-1.5 border-t border-dashed border-border pt-1.5 text-foreground">
-        <CornerDownRight class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="2" aria-hidden="true" />
+        <CornerDownRight class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span class="block min-w-0 whitespace-pre-wrap text-md leading-[1.6] [overflow-wrap:anywhere]">{{ card.quote.note }}</span>
       </span>
       <span v-if="isFile" class="mt-1 flex items-center gap-1 text-2xs text-muted-foreground">
-        <FileText class="h-3.5 w-3.5 shrink-0" :stroke-width="2" />
+        <FileText class="h-3.5 w-3.5 shrink-0" />
         <span class="truncate font-mono">{{ sourceLabel }}</span>
       </span>
       <span v-else-if="gone" class="mt-1 flex items-center gap-1 text-2xs italic text-muted-foreground">
-        <Unlink class="h-3.5 w-3.5 shrink-0" :stroke-width="2" />
+        <Unlink class="h-3.5 w-3.5 shrink-0" />
         {{ t('streamLog.quotes.sourceGone') }}
       </span>
     </span>
@@ -65,7 +65,6 @@ const sourceLabel = computed(() => {
       :is="isFile ? FileSymlink : ArrowUpRight"
       v-if="card.jumpable"
       class="mt-1 h-3.5 w-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:text-primary group-hover:opacity-100 group-focus-visible:text-primary group-focus-visible:opacity-100"
-      :stroke-width="2"
       aria-hidden="true"
     />
   </button>

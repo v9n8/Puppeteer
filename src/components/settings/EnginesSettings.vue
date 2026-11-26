@@ -34,7 +34,7 @@ const advancedOpen = ref(!!settings.value.extra_args?.trim())
 
     <Card body-class="p-4 space-y-4">
       <template #header>
-        <Cpu class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+        <Cpu class="h-3.5 w-3.5 text-muted-foreground" />
         <span class="text-xs font-semibold">{{ t('settings.engines.codex') }}</span>
       </template>
       <SettingsRow search-id="engines-codexPath" :label="t('settings.engine.codexPath')">
@@ -67,7 +67,6 @@ const advancedOpen = ref(!!settings.value.extra_args?.trim())
         <ChevronRight
           class="h-3.5 w-3.5 text-muted-foreground transition-transform"
           :class="{ 'rotate-90': advancedOpen }"
-          :stroke-width="1.75"
         />
         <span class="text-xs font-semibold">{{ t('settings.engines.advanced') }}</span>
       </button>

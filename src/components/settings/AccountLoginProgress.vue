@@ -70,9 +70,9 @@ async function copyCode() {
     <template v-if="run.state === 'running'">
       <ol class="space-y-1.5">
         <li v-for="s in steps" :key="s.key" class="flex items-center gap-2">
-          <Check v-if="s.state === 'done'" class="h-3 w-3 shrink-0 text-success" :stroke-width="2" />
-          <Loader2 v-else-if="s.state === 'active'" class="h-3 w-3 shrink-0 animate-spin text-muted-foreground" :stroke-width="2" />
-          <Circle v-else class="h-3 w-3 shrink-0 text-muted-foreground/50" :stroke-width="2" />
+          <Check v-if="s.state === 'done'" class="h-3 w-3 shrink-0 text-success" />
+          <Loader2 v-else-if="s.state === 'active'" class="h-3 w-3 shrink-0 animate-spin text-muted-foreground" />
+          <Circle v-else class="h-3 w-3 shrink-0 text-muted-foreground/50" />
           <span :class="s.state === 'pending' ? 'text-muted-foreground/70' : 'text-foreground'">{{ s.label }}</span>
           <button
             v-if="s.key === 'open' && run.url"
@@ -95,7 +95,7 @@ async function copyCode() {
           :aria-label="t('settings.accounts.login.copyCode')"
           @click="copyCode"
         >
-          <component :is="copied ? Check : Copy" class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <component :is="copied ? Check : Copy" class="h-3.5 w-3.5" />
         </Button>
       </div>
 

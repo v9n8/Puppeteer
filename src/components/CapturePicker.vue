@@ -319,7 +319,7 @@ onBeforeUnmount(() => {
         :title="t('capture.picker.title')"
         :aria-label="t('capture.picker.title')"
       >
-        <Inbox class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <Inbox class="h-3.5 w-3.5" />
       </Button>
     </template>
 
@@ -330,7 +330,6 @@ onBeforeUnmount(() => {
         <div class="relative">
           <Search
             class="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-            :stroke-width="1.75"
           />
           <input
             ref="searchEl"
@@ -353,7 +352,7 @@ onBeforeUnmount(() => {
             class="flex h-3 w-3 items-center justify-center rounded-[3px] border transition-colors"
             :class="showDone ? 'bg-primary border-primary text-primary-foreground' : 'border-muted-foreground/40'"
           >
-            <Check v-if="showDone" class="h-2 w-2" :stroke-width="3" />
+            <Check v-if="showDone" class="h-2 w-2 icon-tick" />
           </span>
           {{ t('capture.picker.showDone') }}
         </button>
@@ -395,7 +394,6 @@ onBeforeUnmount(() => {
             <component
               :is="KIND_ICON[it.kind]"
               class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground"
-              :stroke-width="1.75"
             />
             <span class="block min-w-0 flex-1">
               <span

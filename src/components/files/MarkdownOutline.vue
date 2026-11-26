@@ -110,7 +110,7 @@ function go(f: Found) {
     <div class="mx-2 mb-1 flex items-center justify-between gap-1">
       <p class="min-w-0 truncate text-[13px] font-semibold text-foreground">{{ t('files.outline.title') }}</p>
       <Button variant="ghost" size="icon-sm" class="shrink-0" :title="t('files.outline.hide')" :aria-label="t('files.outline.hide')" @click="ui.setFileOutlineOpen(false)">
-        <X class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <X class="h-3.5 w-3.5" />
       </Button>
     </div>
     <button

@@ -192,8 +192,8 @@ function onKeydown(e: KeyboardEvent) {
     <template #footer>
       <Button variant="ghost" @click="emit('update:open', false)">{{ t('common.cancel') }}</Button>
       <Button :disabled="!text.trim() || reading" @click="read">
-        <Loader2 v-if="reading" class="h-3.5 w-3.5 animate-spin" :stroke-width="2" />
-        <Sparkles v-else class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <Loader2 v-if="reading" class="h-3.5 w-3.5 animate-spin" />
+        <Sparkles v-else class="h-3.5 w-3.5" />
         {{ reading ? t('mcp.aiAdd.reading') : t('mcp.aiAdd.read') }}
       </Button>
     </template>

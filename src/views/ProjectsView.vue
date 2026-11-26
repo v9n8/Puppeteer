@@ -189,7 +189,7 @@ async function confirmAdd({ name, repos: edited }: { name: string; repos: Detect
     <DetailEmpty v-else :icon="FolderOpen" :text="emptyText">
       <div class="mt-4 flex justify-center gap-2">
         <Button v-if="!store.loading" size="sm" :disabled="adding || detecting" @click="handleAdd">
-          <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+          <Plus class="h-3.5 w-3.5" />
           {{ addLabel }}
         </Button>
       </div>

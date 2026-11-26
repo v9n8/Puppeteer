@@ -58,6 +58,6 @@ async function detach() {
 
 <template>
   <Button variant="ghost" size="icon-sm" :title="tip" :aria-label="tip" :disabled="busy || !!lockedTip" @click="detach">
-    <SquareArrowOutUpRight class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+    <SquareArrowOutUpRight class="h-4 w-4" aria-hidden="true" />
   </Button>
 </template>

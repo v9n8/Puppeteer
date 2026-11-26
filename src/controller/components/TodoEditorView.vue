@@ -117,7 +117,7 @@ function clearBanner(): void {
     <ControllerHeader :title="todo ? t('controller.todo.sheet.editTitle') : t('controller.todo.sheet.newTitle')">
       <template #leading>
         <HeaderButton class="-ml-1.5" :label="t('controller.data.back')" @click="emit('back')">
-          <ChevronLeft class="h-5 w-5" :stroke-width="2" />
+          <ChevronLeft class="h-5 w-5" />
         </HeaderButton>
       </template>
     </ControllerHeader>
@@ -135,7 +135,7 @@ function clearBanner(): void {
           :aria-label="t('controller.data.dismiss')"
           @click="clearBanner"
         >
-          <X class="h-3.5 w-3.5" :stroke-width="2" />
+          <X class="h-3.5 w-3.5" />
         </button>
       </template>
     </Banner>

@@ -208,7 +208,7 @@ onBeforeUnmount(() => {
       aria-haspopup="dialog"
       @click="open = !open"
     >
-      <Plus class="h-4 w-4" :stroke-width="1.75" />
+      <Plus class="h-4 w-4" />
     </Button>
   </div>
 
@@ -229,7 +229,7 @@ onBeforeUnmount(() => {
       >
         <!-- Search: sticky above the list -->
         <div class="flex items-center gap-2 border-b border-border px-3 py-2">
-          <Search class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="2" />
+          <Search class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <input
             ref="search"
             v-model="query"
@@ -266,7 +266,6 @@ onBeforeUnmount(() => {
                 :is="projectIcon(row.project.icon)"
                 class="h-4 w-4 shrink-0"
                 :class="projectTextClass(row.project.color) || 'text-muted-foreground'"
-                :stroke-width="1.75"
               />
               <div class="flex min-w-0 flex-1 flex-col">
                 <span class="flex items-center gap-1.5 truncate text-sm">
@@ -276,7 +275,6 @@ onBeforeUnmount(() => {
                   <EyeOff
                     v-if="row.project.hidden"
                     class="h-3 w-3 shrink-0 text-muted-foreground"
-                    :stroke-width="2"
                     :aria-label="t('projectSwitcher.hiddenBadge')"
                   />
                 </span>
@@ -302,7 +300,7 @@ onBeforeUnmount(() => {
         <div class="border-t border-border p-1">
           <div class="flex items-center gap-1">
             <Button variant="ghost" size="xs" class="flex-1 justify-start" :disabled="detecting" @click="startAdd">
-              <FolderPlus class="h-3.5 w-3.5" :stroke-width="2" />
+              <FolderPlus class="h-3.5 w-3.5" />
               {{ detecting ? t('projects.detecting') : t('projectSwitcher.addProject') }}
             </Button>
             <Button
@@ -312,7 +310,7 @@ onBeforeUnmount(() => {
               :aria-pressed="showHidden"
               @click="showHidden = !showHidden"
             >
-              <component :is="showHidden ? Eye : EyeOff" class="h-3.5 w-3.5" :stroke-width="2" />
+              <component :is="showHidden ? Eye : EyeOff" class="h-3.5 w-3.5" />
               {{ t('projects.showHidden', { count: hiddenCount }) }}
             </Button>
           </div>

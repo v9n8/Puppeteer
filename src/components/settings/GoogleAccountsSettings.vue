@@ -157,7 +157,7 @@ onMounted(loadGoogleStatus)
 <template>
   <Card body-class="p-4 space-y-4">
     <template #header>
-      <HardDrive class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <HardDrive class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('settings.google.title') }}</span>
       <InfoTip v-if="!accountId" :text="t('settings.google.intro')" />
     </template>
@@ -181,7 +181,7 @@ onMounted(loadGoogleStatus)
           <div class="flex items-center justify-between gap-2">
             <div class="min-w-0">
               <div class="text-sm font-medium flex items-center gap-1.5">
-                <CheckCircle2 class="h-3.5 w-3.5 shrink-0 text-success" :stroke-width="1.75" />
+                <CheckCircle2 class="h-3.5 w-3.5 shrink-0 text-success" />
                 <span class="min-w-0 truncate">{{ acc.label }}</span>
                 <span v-if="acc.is_default" class="shrink-0 text-2xs font-medium text-primary border border-primary/40 rounded px-1">{{ t('settings.google.default') }}</span>
               </div>
@@ -203,17 +203,17 @@ onMounted(loadGoogleStatus)
                 :disabled="googleBusyAccount === acc.id"
                 @click="handleGoogleReauth(acc.id)"
               >
-                <LogIn class="h-3 w-3" :stroke-width="1.75" />
+                <LogIn class="h-3 w-3" />
                 {{ t('settings.google.login') }}
               </Button>
               <Button v-if="!acc.is_default" size="icon-sm" variant="ghost" :title="t('settings.google.setAsDefault')" :aria-label="t('settings.google.setAsDefault')" @click="makeGoogleDefault(acc)">
-                <Star class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <Star class="h-3.5 w-3.5" />
               </Button>
               <Button size="icon-sm" variant="ghost" :title="t('settings.google.rename')" :aria-label="t('settings.google.rename')" @click="googleEditing = acc.id; googleEditLabel = acc.label">
-                <Pencil class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <Pencil class="h-3.5 w-3.5" />
               </Button>
               <Button size="icon-sm" variant="destructive-ghost" :title="t('common.remove')" :aria-label="t('common.remove')" @click="removeGoogleAccount(acc)">
-                <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <Trash2 class="h-3.5 w-3.5" />
               </Button>
             </div>
           </div>
@@ -257,7 +257,7 @@ onMounted(loadGoogleStatus)
       </div>
 
       <div v-if="googleHasClient && !showGoogleClientForm" class="text-2xs text-muted-foreground flex items-center gap-1.5">
-        <CheckCircle2 class="h-3.5 w-3.5 text-success" :stroke-width="1.75" />
+        <CheckCircle2 class="h-3.5 w-3.5 text-success" />
         {{ t('settings.google.credsSaved') }}
       </div>
 
@@ -279,24 +279,24 @@ onMounted(loadGoogleStatus)
       </div>
 
       <div v-if="googleError" class="text-2xs text-destructive flex items-start gap-1.5">
-        <AlertTriangle class="h-3.5 w-3.5 shrink-0 mt-0.5" :stroke-width="1.75" />
+        <AlertTriangle class="h-3.5 w-3.5 shrink-0 mt-0.5" />
         <span>{{ googleError }}</span>
       </div>
 
       <div class="flex items-center gap-2 flex-wrap">
         <Button size="sm" :disabled="googleAdding" @click="addGoogleAccount">
-          <Loader2 v-if="googleAdding" class="h-3.5 w-3.5 animate-spin" :stroke-width="1.75" />
-          <Plus v-else class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Loader2 v-if="googleAdding" class="h-3.5 w-3.5 animate-spin" />
+          <Plus v-else class="h-3.5 w-3.5" />
           {{ googleAdding ? t('settings.google.waitingForGoogle') : t('settings.google.addAccount') }}
         </Button>
         <Button v-if="googleHasClient && !showGoogleClientForm" size="sm" variant="ghost" :disabled="googleAdding" @click="showGoogleClientForm = true">
-          <Pencil class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('settings.google.changeCredentials') }}
+          <Pencil class="h-3.5 w-3.5" /> {{ t('settings.google.changeCredentials') }}
         </Button>
         <Button v-if="googleHasClient && showGoogleClientForm" size="sm" variant="ghost" :disabled="googleAdding" @click="showGoogleClientForm = false">
           {{ t('common.cancel') }}
         </Button>
         <Button v-if="googleHasClient" size="sm" variant="ghost" :disabled="googleAdding" @click="forgetGoogleClient">
-          <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('settings.google.forgetSaved') }}
+          <Trash2 class="h-3.5 w-3.5" /> {{ t('settings.google.forgetSaved') }}
         </Button>
       </div>
     </div>

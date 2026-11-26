@@ -48,7 +48,7 @@ const kinds = computed(() => {
       >
         <li>
           {{ t('controller.push.install.share') }}
-          <Share class="inline h-3.5 w-3.5 align-text-bottom" :stroke-width="2" />
+          <Share class="inline h-3.5 w-3.5 align-text-bottom" />
         </li>
         <li>{{ t('controller.push.install.add') }}</li>
         <li>{{ t('controller.push.install.open') }}</li>
@@ -73,13 +73,13 @@ const kinds = computed(() => {
       <div class="mt-4 grid gap-2" :class="ui === 'on' ? 'grid-cols-2' : 'grid-cols-1'">
         <template v-if="ui === 'off'">
           <Button size="md" :disabled="s.busy || !s.vapidKey" @click="push.enable()">
-            <Loader2 v-if="s.busy" class="h-4 w-4 animate-spin" :stroke-width="2" />
+            <Loader2 v-if="s.busy" class="h-4 w-4 animate-spin" />
             {{ t('controller.push.enable') }}
           </Button>
         </template>
         <template v-else-if="ui === 'on'">
           <Button size="md" variant="outline" :disabled="s.busy" @click="push.sendTest()">
-            <Loader2 v-if="s.busy" class="h-4 w-4 animate-spin" :stroke-width="2" />
+            <Loader2 v-if="s.busy" class="h-4 w-4 animate-spin" />
             {{ t('controller.push.sendTest') }}
           </Button>
           <Button size="md" variant="outline" :disabled="s.busy" @click="push.disable()">

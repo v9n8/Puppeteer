@@ -34,7 +34,7 @@ const tip = computed(() =>
       :title="tip"
       :aria-label="tip"
     >
-      <Activity class="h-4 w-4" :stroke-width="1.75" />
+      <Activity class="h-4 w-4" />
       <span
         class="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-2xs font-medium leading-none"
         :class="waitingCount > 0 ? 'bg-warning text-warning-foreground' : 'bg-primary text-primary-foreground'"
@@ -50,7 +50,7 @@ const tip = computed(() =>
     :title="t('processes.dock.label', { n: stray }, stray)"
     :aria-label="t('processes.dock.label', { n: stray }, stray)"
   >
-    <Cog class="h-4 w-4" :stroke-width="1.75" />
+    <Cog class="h-4 w-4" />
     <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-warning px-1 text-2xs font-medium leading-none text-warning-foreground">
       {{ stray }}
     </span>

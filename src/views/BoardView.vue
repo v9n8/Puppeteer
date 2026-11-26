@@ -251,20 +251,20 @@ function manageFlags() {
             :aria-label="t('board.project.tooltip', { name: choiceName })"
             aria-haspopup="menu"
           >
-            <Folder class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+            <Folder class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <span class="min-w-0 truncate">{{ choiceName }}</span>
-            <ChevronDown class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+            <ChevronDown class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           </button>
         </template>
         <div class="max-h-80 min-w-[14rem] overflow-y-auto">
           <DropdownItem @click="chooseProject('all')">
             <span class="min-w-0 flex-1 truncate">{{ t('board.project.all') }}</span>
-            <Check class="h-3.5 w-3.5 shrink-0 text-primary" :class="{ invisible: choice !== 'all' }" :stroke-width="2" />
+            <Check class="h-3.5 w-3.5 shrink-0 text-primary" :class="{ invisible: choice !== 'all' }" />
           </DropdownItem>
           <DropdownSeparator />
           <DropdownItem v-for="p in projectStore.projects" :key="p.id" @click="chooseProject(p.id)">
             <span class="min-w-0 flex-1 truncate">{{ p.name }}</span>
-            <Check class="h-3.5 w-3.5 shrink-0 text-primary" :class="{ invisible: choice !== p.id }" :stroke-width="2" />
+            <Check class="h-3.5 w-3.5 shrink-0 text-primary" :class="{ invisible: choice !== p.id }" />
           </DropdownItem>
         </div>
       </DropdownMenu>
@@ -279,7 +279,7 @@ function manageFlags() {
       />
 
       <label class="flex h-8 w-[220px] shrink items-center gap-1.5 rounded-md border border-input bg-card px-2.5 text-sm transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15 min-[901px]:min-w-[220px] max-[901px]:w-[150px]">
-        <Search class="pointer-events-none h-4 w-4 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+        <Search class="pointer-events-none h-4 w-4 shrink-0 text-muted-foreground" />
         <input
           v-model="query"
           type="text"
@@ -292,7 +292,7 @@ function manageFlags() {
 
       <template #actions>
         <Button variant="ghost" size="icon-xs" :disabled="board.loading" :title="t('board.refresh')" :aria-label="t('board.refresh')" @click="board.reload()">
-          <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': board.loading }" :stroke-width="1.75" />
+          <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': board.loading }" />
         </Button>
         <Button
           v-if="manageTarget"
@@ -302,7 +302,7 @@ function manageFlags() {
           :aria-label="t('board.manageFlags')"
           @click="manageFlags"
         >
-          <Settings2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Settings2 class="h-3.5 w-3.5" />
         </Button>
       </template>
     </PageHeader>
@@ -364,11 +364,11 @@ function manageFlags() {
       </div>
       <!-- The filter has every column off. -->
       <div v-else-if="board.data" data-board-empty class="flex h-full flex-col items-center justify-center gap-3 text-center">
-        <Columns3 class="h-8 w-8 text-muted-foreground" :stroke-width="1.25" />
+        <Columns3 class="h-8 w-8 text-muted-foreground" />
         <p class="text-sm font-medium">{{ t('board.empty.title') }}</p>
         <p class="max-w-[320px] text-sm text-muted-foreground">{{ t('board.empty.body') }}</p>
         <Button variant="outline" class="px-3 text-sm font-normal" @click="filterOpen = true">
-          <ListFilter class="h-3.5 w-3.5" :stroke-width="1.75" />{{ t('board.empty.open') }}
+          <ListFilter class="h-3.5 w-3.5" />{{ t('board.empty.open') }}
         </Button>
       </div>
       <!-- Not loaded yet (or it failed): empty frames, the count is a dash. -->

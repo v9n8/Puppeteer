@@ -196,7 +196,7 @@ function openHit(g: SessionHitGroup, offset: number) {
       <div class="max-w-4xl space-y-4">
         <div class="flex items-center gap-2">
           <div ref="boxEl" class="relative flex-1 min-w-0">
-            <Search class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.75" />
+            <Search class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
               v-model="query"
               autofocus
@@ -216,7 +216,7 @@ function openHit(g: SessionHitGroup, offset: number) {
               :aria-label="t('run.clearSearch')"
               @click="query = ''"
             >
-              <X class="h-3.5 w-3.5" :stroke-width="2" />
+              <X class="h-3.5 w-3.5" />
             </Button>
           </div>
           <AppSelect v-model="projectFilter" :options="projectOptions" class="w-40 shrink-0" />

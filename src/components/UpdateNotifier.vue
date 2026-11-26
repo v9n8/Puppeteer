@@ -26,13 +26,13 @@ onBeforeUnmount(() => stop?.())
     class="fixed bottom-16 right-4 z-[90] flex items-center gap-2 max-w-sm bg-card border border-border rounded-lg shadow-md px-3.5 py-2.5 text-xs"
     role="status"
   >
-    <Download class="h-4 w-4 shrink-0 text-primary" :stroke-width="2" />
+    <Download class="h-4 w-4 shrink-0 text-primary" />
     <span class="flex-1 text-foreground leading-snug">{{ t('update.available', { version: available }) }}</span>
     <Button size="xs" :disabled="installing" @click="install">
       {{ installing ? t('update.installing') : t('update.install') }}
     </Button>
     <Button size="icon-xs" variant="ghost" :aria-label="t('update.later')" :title="t('update.later')" :disabled="installing" @click="later">
-      <X class="h-3.5 w-3.5" :stroke-width="2" />
+      <X class="h-3.5 w-3.5" />
     </Button>
   </div>
 </template>

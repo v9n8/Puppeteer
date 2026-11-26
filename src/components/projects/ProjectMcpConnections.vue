@@ -51,7 +51,7 @@ function openServer(serverId: string) {
 <template>
   <Card>
     <template #header>
-      <Globe class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <Globe class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('mcp.discovery.projectTitle') }}</span>
       <span
         v-if="view && view.blockedCount > 0"
@@ -67,7 +67,7 @@ function openServer(serverId: string) {
         :title="t('mcp.discovery.reloadTitle')"
         @click="store.reload(projectId)"
       >
-        <RotateCw class="h-3 w-3" :class="{ 'animate-spin': loading || view?.probing }" :stroke-width="2" />
+        <RotateCw class="h-3 w-3" :class="{ 'animate-spin': loading || view?.probing }" />
         {{ t('mcp.discovery.reload') }}
       </Button>
     </template>

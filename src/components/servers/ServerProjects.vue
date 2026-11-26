@@ -59,7 +59,7 @@ function open(projectId: string) {
           class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border"
           :class="projectTileClass(project.color)"
         >
-          <component :is="projectIcon(project.icon)" class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <component :is="projectIcon(project.icon)" class="h-3.5 w-3.5" />
         </span>
         <span class="min-w-0 flex-1">
           <span class="flex min-w-0 items-center gap-1.5">
@@ -81,7 +81,7 @@ function open(projectId: string) {
           @click="open(project.id)"
         >
           {{ t('servers.projects.open') }}
-          <ArrowUpRight class="h-3 w-3" :stroke-width="1.75" />
+          <ArrowUpRight class="h-3 w-3" />
         </button>
       </li>
     </ul>

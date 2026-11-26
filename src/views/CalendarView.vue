@@ -445,7 +445,7 @@ function openForAccount(url: string) {
           :aria-label="floating.pinned.value ? t('item.unpin') : t('item.pin')"
           @click="floating.togglePin()"
         >
-          <component :is="floating.pinned.value ? Pin : PinOff" class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <component :is="floating.pinned.value ? Pin : PinOff" class="h-3.5 w-3.5" />
         </Button>
 
         <MergeBackButton v-if="standalone" screen="calendar" :path="CALENDAR_PATH" />
@@ -461,7 +461,7 @@ function openForAccount(url: string) {
             :class="settingsOpen ? 'bg-accent text-foreground' : ''"
             @click="settingsOpen = !settingsOpen"
           >
-            <Settings2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <Settings2 class="h-3.5 w-3.5" />
           </Button>
 
           <div
@@ -477,7 +477,7 @@ function openForAccount(url: string) {
                 class="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 @click="store.setLunarEnabled(!store.lunarEnabled)"
               >
-                <Moon class="h-4 w-4 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+                <Moon class="h-4 w-4 shrink-0 text-muted-foreground" />
                 <span class="min-w-0 flex-1">
                   <span class="block text-sm text-foreground">{{ t('calendar.view.lunarCalendar') }}</span>
                 </span>
@@ -518,7 +518,6 @@ function openForAccount(url: string) {
                   <Check
                     v-if="store.visibleAccountIds.has(a.id)"
                     class="h-4 w-4 shrink-0 text-primary"
-                    :stroke-width="2"
                   />
                 </button>
               </div>
@@ -534,7 +533,7 @@ function openForAccount(url: string) {
                 class="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 @click="toggleAutoTranslate"
               >
-                <Languages class="h-4 w-4 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+                <Languages class="h-4 w-4 shrink-0 text-muted-foreground" />
                 <span class="min-w-0 flex-1">
                   <span class="block text-sm text-foreground">{{ t('calendar.view.autoTranslate') }}</span>
                 </span>
@@ -561,7 +560,7 @@ function openForAccount(url: string) {
                 class="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 @click="store.setReminderEnabled(!store.reminderEnabled)"
               >
-                <Bell class="h-4 w-4 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+                <Bell class="h-4 w-4 shrink-0 text-muted-foreground" />
                 <span class="min-w-0 flex-1">
                   <span class="block text-sm text-foreground">{{ t('calendar.view.eventReminders') }}</span>
                 </span>
@@ -598,7 +597,7 @@ function openForAccount(url: string) {
       v-if="!store.accounts.length"
       class="flex-1 flex flex-col items-center justify-center gap-3 text-muted-foreground"
     >
-      <CalendarDays class="h-10 w-10 opacity-40" :stroke-width="1.5" />
+      <CalendarDays class="h-10 w-10 opacity-40" />
       <p class="text-sm">{{ t('calendar.noAccount') }}</p>
       <Button size="sm" @click="goSettings">{{ t('calendar.connectInSettings') }}</Button>
     </div>
@@ -662,7 +661,7 @@ function openForAccount(url: string) {
         <!-- Google Meet (prominent) -->
         <div v-if="selected.meet_link" class="px-3 pt-3">
           <Button variant="primary" size="sm" class="w-full" @click="openForAccount(selected.meet_link)">
-            <Video class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <Video class="h-3.5 w-3.5" />
             {{ t('calendar.view.joinMeet') }}
           </Button>
         </div>
@@ -672,7 +671,7 @@ function openForAccount(url: string) {
           <!-- Date -->
           <div class="flex items-start gap-3 rounded-lg px-2 py-2">
             <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-              <CalendarRange class="h-4 w-4" :stroke-width="1.75" />
+              <CalendarRange class="h-4 w-4" />
             </div>
             <div class="min-w-0 flex-1">
               <div class="text-2xs uppercase tracking-wide text-muted-foreground">{{ t('calendar.view.date') }}</div>
@@ -684,14 +683,14 @@ function openForAccount(url: string) {
           <!-- Time -->
           <div class="flex items-start gap-3 rounded-lg px-2 py-2">
             <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-              <Clock class="h-4 w-4" :stroke-width="1.75" />
+              <Clock class="h-4 w-4" />
             </div>
             <div class="min-w-0 flex-1">
               <div class="text-2xs uppercase tracking-wide text-muted-foreground">{{ t('calendar.view.time') }}</div>
               <div class="text-sm text-foreground flex items-center gap-2 flex-wrap">
                 <span>{{ timeLabel }}</span>
                 <span v-if="durationLabel" class="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  <Timer class="h-3 w-3" :stroke-width="1.75" />{{ durationLabel }}
+                  <Timer class="h-3 w-3" />{{ durationLabel }}
                 </span>
               </div>
             </div>
@@ -705,7 +704,7 @@ function openForAccount(url: string) {
             @click.prevent="openExternal(mapsLink)"
           >
             <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground group-hover:text-foreground">
-              <MapPin class="h-4 w-4" :stroke-width="1.75" />
+              <MapPin class="h-4 w-4" />
             </div>
             <div class="min-w-0 flex-1">
               <div class="text-2xs uppercase tracking-wide text-muted-foreground">{{ t('calendar.view.location') }}</div>
@@ -716,7 +715,7 @@ function openForAccount(url: string) {
           <!-- Account / calendar -->
           <div class="flex items-start gap-3 rounded-lg px-2 py-2">
             <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-              <User class="h-4 w-4" :stroke-width="1.75" />
+              <User class="h-4 w-4" />
             </div>
             <div class="min-w-0 flex-1">
               <div class="text-2xs uppercase tracking-wide text-muted-foreground">{{ t('calendar.view.account') }}</div>
@@ -734,7 +733,7 @@ function openForAccount(url: string) {
         <!-- Description -->
         <div v-if="descSegments.length" class="px-5 py-4 border-t border-border/60">
           <div class="mb-2 flex items-center gap-2 text-2xs uppercase tracking-wide text-muted-foreground">
-            <AlignLeft class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <AlignLeft class="h-3.5 w-3.5" />
             {{ t('calendar.view.description') }}
           </div>
           <div class="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/90">
@@ -753,7 +752,7 @@ function openForAccount(url: string) {
         <!-- Attachments -->
         <div v-if="selected.attachments.length" class="px-5 py-4 border-t border-border/60">
           <div class="mb-2 flex items-center gap-2 text-2xs uppercase tracking-wide text-muted-foreground">
-            <Paperclip class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <Paperclip class="h-3.5 w-3.5" />
             {{ t('calendar.view.attachments', { n: selected.attachments.length }) }}
           </div>
           <div class="flex flex-col gap-1">
@@ -771,9 +770,9 @@ function openForAccount(url: string) {
                 alt=""
                 class="h-5 w-5 shrink-0 rounded-sm"
               />
-              <Paperclip v-else class="h-4 w-4 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+              <Paperclip v-else class="h-4 w-4 shrink-0 text-muted-foreground" />
               <span class="min-w-0 flex-1 truncate text-sm text-foreground">{{ attachmentName(att) }}</span>
-              <ExternalLink v-if="att.file_url" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+              <ExternalLink v-if="att.file_url" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             </button>
           </div>
         </div>
@@ -783,10 +782,10 @@ function openForAccount(url: string) {
         <div class="flex w-full flex-col gap-2">
           <div v-if="canEditSelected" class="flex gap-2">
             <Button variant="outline" size="sm" class="flex-1" @click="openEdit">
-              <Pencil class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('common.edit') }}
+              <Pencil class="h-3.5 w-3.5" /> {{ t('common.edit') }}
             </Button>
             <Button variant="destructive" size="sm" class="flex-1" @click="confirmDelete">
-              <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" /> {{ t('common.delete') }}
+              <Trash2 class="h-3.5 w-3.5" /> {{ t('common.delete') }}
             </Button>
           </div>
           <Button
@@ -796,7 +795,7 @@ function openForAccount(url: string) {
             class="w-full"
             @click="openForAccount(selected.html_link)"
           >
-            <ExternalLink class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <ExternalLink class="h-3.5 w-3.5" />
             {{ t('calendar.view.openInGoogleCalendar') }}
           </Button>
         </div>

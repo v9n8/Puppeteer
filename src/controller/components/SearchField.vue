@@ -15,7 +15,6 @@ const query = defineModel<string>({ required: true })
     <div class="relative">
       <Search
         class="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-foreground/40"
-        :stroke-width="2"
       />
       <input
         v-model="query"
@@ -32,7 +31,7 @@ const query = defineModel<string>({ required: true })
         :title="clearLabel"
         @click="query = ''"
       >
-        <X class="h-3.5 w-3.5" :stroke-width="2" />
+        <X class="h-3.5 w-3.5" />
       </button>
     </div>
   </div>

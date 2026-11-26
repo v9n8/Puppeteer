@@ -41,7 +41,7 @@ const label = (c: ProjectColor) => t(`projectDetail.colors.${c}`)
         :class="[swatchClass(c), selected === c && 'outline-2 outline-offset-2 outline-foreground']"
       >
         <!-- The page colour reads on every dot: dark dots in light mode, light ones in dark. -->
-        <Check v-if="selected === c" class="h-3 w-3 text-background" :stroke-width="3" />
+        <Check v-if="selected === c" class="h-3 w-3 text-background icon-tick" />
       </span>
     </button>
   </div>

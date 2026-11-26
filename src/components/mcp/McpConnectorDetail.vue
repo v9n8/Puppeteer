@@ -43,7 +43,7 @@ async function toggle() {
       <template #meta>{{ t('mcp.connector.meta', { name: server.description }) }}</template>
       <template #actions>
         <Button variant="outline" size="sm" :title="t('common.delete')" @click="emit('delete')">
-          <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Trash2 class="h-3.5 w-3.5" />
           {{ t('common.delete') }}
         </Button>
       </template>

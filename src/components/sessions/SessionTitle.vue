@@ -71,7 +71,7 @@ async function save() {
       :title="t('run.sessionTitle.save')"
       :aria-label="t('run.sessionTitle.save')"
     >
-      <Check class="h-3.5 w-3.5 text-primary" :stroke-width="2" />
+      <Check class="h-3.5 w-3.5 text-primary" />
     </Button>
     <Button
       type="button"
@@ -82,7 +82,7 @@ async function save() {
       :aria-label="t('run.sessionTitle.cancel')"
       @click="cancel"
     >
-      <X class="h-3.5 w-3.5" :stroke-width="1.75" />
+      <X class="h-3.5 w-3.5" />
     </Button>
   </form>
   <h1 v-else class="min-w-0 text-md font-semibold">

@@ -94,7 +94,7 @@ function placeLabel(place: PlannedPlace): string {
         :aria-label="t('common.refresh')"
         @click="load"
       >
-        <RotateCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" :stroke-width="1.75" />
+        <RotateCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />
       </Button>
     </template>
 

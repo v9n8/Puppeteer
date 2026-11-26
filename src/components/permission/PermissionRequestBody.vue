@@ -127,7 +127,7 @@ function splitLines(s: string): string[] {
         class="mt-1 inline-flex h-7 cursor-pointer items-center gap-1 rounded px-2 text-2xs text-foreground/60 hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         @click="showAll = true"
       >
-        <ChevronsUpDown class="h-3 w-3" :stroke-width="1.75" />
+        <ChevronsUpDown class="h-3 w-3" />
         {{ t('permission.showAllLines', { n: commandLines.length }) }}
       </button>
       <!-- After "show all" in the DOM so Tab goes Show all → Copy; drawn top-right. -->
@@ -136,7 +136,7 @@ function splitLines(s: string): string[] {
         class="absolute right-3 top-2 inline-flex h-7 cursor-pointer items-center gap-1 rounded px-2 text-2xs text-foreground/60 hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         @click="copyCommand"
       >
-        <component :is="copied ? Check : Copy" class="h-3 w-3" :stroke-width="1.75" />
+        <component :is="copied ? Check : Copy" class="h-3 w-3" />
         {{ copied ? t('common.copied') : t('permission.copy') }}
       </button>
     </div>

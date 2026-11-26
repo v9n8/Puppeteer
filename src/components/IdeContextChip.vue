@@ -38,7 +38,6 @@ function baseName(path: string): string {
       <component
         :is="item.kind === 'selection' ? TextSelect : FileCode"
         class="h-3 w-3 shrink-0 opacity-60"
-        :stroke-width="1.75"
       />
       <span class="uppercase tracking-wide text-2xs font-semibold opacity-70">{{
         item.kind === 'selection' ? t('misc.ide.selected') : t('misc.ide.opened')

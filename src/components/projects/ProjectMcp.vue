@@ -118,7 +118,7 @@ watch(projectId, async () => {
 <div class="max-w-lg space-y-5">
   <Card>
     <template #header>
-      <Server class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <Server class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('projectDetail.mcpServers') }}</span>
       <span
         v-if="ownOnCount > 0"

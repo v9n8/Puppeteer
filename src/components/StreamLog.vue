@@ -1092,7 +1092,7 @@ function toolResult(e: StreamEntry): unknown {
         v-if="entry.kind === 'system'"
         class="flex items-center gap-2 text-2xs font-mono text-foreground/40 border-b border-border pb-2"
       >
-        <Cpu class="h-3 w-3" :stroke-width="1.5" />
+        <Cpu class="h-3 w-3" />
         <span>{{ t('streamLog.session') }}</span>
         <span v-if="entry.model" class="text-foreground/70">{{ entry.model }}</span>
         <span v-if="entry.tools?.length" class="text-foreground/30">· {{ t('streamLog.tools', { count: entry.tools.length }) }}</span>
@@ -1133,7 +1133,7 @@ function toolResult(e: StreamEntry): unknown {
                   tabindex="0"
                   @click="emit('open-file', seg.path!, seg.line)"
                   @keydown.enter.prevent="emit('open-file', seg.path!, seg.line)"
-                ><FileText class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" /><span class="min-w-0 truncate">{{ seg.text }}</span></span><template v-else>{{ seg.text }}</template></template></div>
+                ><FileText class="h-3.5 w-3.5 shrink-0 text-muted-foreground" /><span class="min-w-0 truncate">{{ seg.text }}</span></span><template v-else>{{ seg.text }}</template></template></div>
           </CollapsibleMessage>
         </div>
       </div>
@@ -1154,10 +1154,10 @@ function toolResult(e: StreamEntry): unknown {
             :title="entry.summary ? (expandedCompacts.has(i) ? t('streamLog.hideSummary') : t('streamLog.showSummary')) : undefined"
             @click="entry.summary && toggleCompact(i)"
           >
-            <Archive class="h-3 w-3" :stroke-width="1.75" />
+            <Archive class="h-3 w-3" />
             {{ t('streamLog.contextCompacted') }}
             <span v-if="entry.preTokens" class="font-mono normal-case tracking-normal tabular-nums">{{ compactTokensText(entry) }}</span>
-            <ChevronRight v-if="entry.summary" class="h-3 w-3 transition-transform" :class="expandedCompacts.has(i) ? 'rotate-90' : ''" :stroke-width="2" />
+            <ChevronRight v-if="entry.summary" class="h-3 w-3 transition-transform" :class="expandedCompacts.has(i) ? 'rotate-90' : ''" />
           </button>
           <span class="h-px flex-1 bg-border" />
         </div>
@@ -1183,12 +1183,12 @@ function toolResult(e: StreamEntry): unknown {
           :title="expandedCompacts.has(i) ? t('streamLog.hideInjected') : t('streamLog.showInjected')"
           @click="toggleCompact(i)"
         >
-          <BookOpen v-if="entry.source === 'skill'" class="h-3 w-3" :stroke-width="1.75" />
-          <BellRing v-else-if="entry.source === 'session'" class="h-3 w-3" :stroke-width="1.75" />
-          <Info v-else class="h-3 w-3" :stroke-width="1.75" />
+          <BookOpen v-if="entry.source === 'skill'" class="h-3 w-3" />
+          <BellRing v-else-if="entry.source === 'session'" class="h-3 w-3" />
+          <Info v-else class="h-3 w-3" />
           <span>{{ t(`streamLog.injected.${entry.source}`) }}</span>
           <span v-if="entry.label" class="font-mono font-medium text-foreground/75">{{ entry.label }}</span>
-          <ChevronRight class="h-3 w-3 transition-transform" :class="expandedCompacts.has(i) ? 'rotate-90' : ''" :stroke-width="2" />
+          <ChevronRight class="h-3 w-3 transition-transform" :class="expandedCompacts.has(i) ? 'rotate-90' : ''" />
         </button>
         <div
           v-if="expandedCompacts.has(i)"
@@ -1236,10 +1236,9 @@ function toolResult(e: StreamEntry): unknown {
         >
           <ChevronRight
             class="h-3 w-3 text-foreground/40 transition-transform shrink-0"
-            :stroke-width="1.75"
             :class="{ 'rotate-90': expanded[i] }"
           />
-          <Terminal class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+          <Terminal class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <!-- Primary line: the command's purpose (description), or the command
                itself when no description was provided. -->
           <span class="text-xs text-foreground/80 truncate">{{ bashHeadline(entry.name, entry.input) }}</span>
@@ -1248,10 +1247,10 @@ function toolResult(e: StreamEntry): unknown {
             class="text-2xs uppercase tracking-wider text-foreground/40 border border-border rounded px-1 shrink-0"
           >{{ t('streamLog.bgBadge') }}</span>
           <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5">
-            <XCircle class="h-3 w-3" :stroke-width="1.75" />{{ t('streamLog.error') }}
+            <XCircle class="h-3 w-3" />{{ t('streamLog.error') }}
           </span>
           <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5">
-            <CheckCircle2 class="h-3 w-3" :stroke-width="1.75" />
+            <CheckCircle2 class="h-3 w-3" />
           </span>
           <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
         </button>
@@ -1267,7 +1266,7 @@ function toolResult(e: StreamEntry): unknown {
                 :title="copiedCmd[i] ? t('streamLog.copied') : t('streamLog.copyCommand')"
                 @click.stop="copyCommand(i, entry.input)"
               >
-                <component :is="copiedCmd[i] ? Check : Copy" class="h-3 w-3" :stroke-width="1.75" />
+                <component :is="copiedCmd[i] ? Check : Copy" class="h-3 w-3" />
                 <span class="text-2xs">{{ copiedCmd[i] ? t('streamLog.copiedShort') : t('streamLog.copyShort') }}</span>
               </button>
             </div>
@@ -1302,14 +1301,12 @@ function toolResult(e: StreamEntry): unknown {
         >
           <ChevronRight
             class="h-3 w-3 text-foreground/40 transition-transform shrink-0"
-            :stroke-width="1.75"
             :class="{ 'rotate-90': expanded[i] }"
           />
           <component
             :is="toolStyle(entry.name).icon"
             class="h-3.5 w-3.5 shrink-0"
             :class="toolStyle(entry.name).iconClass"
-            :stroke-width="1.75"
           />
           <span class="text-xs font-mono font-semibold shrink-0" :class="toolStyle(entry.name).nameClass">{{ entry.name }}</span>
           <span
@@ -1334,10 +1331,10 @@ function toolResult(e: StreamEntry): unknown {
             <span v-if="editStats(entry.name, entry.input).removed" class="text-red-600 dark:text-red-400/80">−{{ editStats(entry.name, entry.input).removed }}</span>
           </span>
           <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5">
-            <XCircle class="h-3 w-3" :stroke-width="1.75" />{{ t('streamLog.error') }}
+            <XCircle class="h-3 w-3" />{{ t('streamLog.error') }}
           </span>
           <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5">
-            <CheckCircle2 class="h-3 w-3" :stroke-width="1.75" />
+            <CheckCircle2 class="h-3 w-3" />
           </span>
           <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
         </button>
@@ -1369,8 +1366,8 @@ function toolResult(e: StreamEntry): unknown {
         :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
-          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :stroke-width="1.75" :class="{ 'rotate-90': expanded[i] }" />
-          <Bot class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': expanded[i] }" />
+          <Bot class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ agentInfo(entry.input).subagent || t('streamLog.agent') }}</span>
           <span class="text-2xs text-foreground/60 truncate">{{ agentInfo(entry.input).description }}</span>
           <span
@@ -1380,8 +1377,8 @@ function toolResult(e: StreamEntry): unknown {
             :title="entry.task.summary"
           >{{ taskProgressText(entry.task) }}</span>
           <span v-else-if="!entry.result && latestSubagentTool(entries, subagents.childrenOf.get(i))" class="text-2xs font-mono text-foreground/45 truncate animate-pulse">{{ latestSubagentTool(entries, subagents.childrenOf.get(i)) }}</span>
-          <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" :stroke-width="1.75" />{{ t('streamLog.error') }}</span>
-          <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" :stroke-width="1.75" /></span>
+          <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" />{{ t('streamLog.error') }}</span>
+          <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
           <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
         </button>
         <div v-if="expanded[i] || subagentFind.has(i)" class="border-t border-border">
@@ -1411,18 +1408,18 @@ function toolResult(e: StreamEntry): unknown {
         :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
-          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :stroke-width="1.75" :class="{ 'rotate-90': expanded[i] }" />
-          <MessageCircleQuestion class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': expanded[i] }" />
+          <MessageCircleQuestion class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.question') }}</span>
           <span class="text-2xs text-foreground/60 truncate">{{ askQuestions(entry.input)[0]?.question }}</span>
-          <span v-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" :stroke-width="1.75" /></span>
+          <span v-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
           <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ t('streamLog.waiting') }}</span>
         </button>
         <div v-if="expanded[i]" class="border-t border-border px-3 py-2 space-y-3">
           <div v-for="(q, qi) in askQuestions(entry.input)" :key="qi" class="space-y-1.5">
             <div class="min-w-0 text-xs font-medium text-foreground/85 [overflow-wrap:anywhere]">{{ q.question }}</div>
             <div v-for="(opt, oi) in q.options" :key="oi" class="flex gap-2 text-2xs pl-2">
-              <Circle class="h-3 w-3 mt-0.5 shrink-0 text-foreground/30" :stroke-width="1.75" />
+              <Circle class="h-3 w-3 mt-0.5 shrink-0 text-foreground/30" />
               <div class="min-w-0 [overflow-wrap:anywhere]"><span class="font-medium text-foreground/80">{{ opt.label }}</span><span v-if="opt.description" class="text-foreground/45"> — {{ opt.description }}</span></div>
             </div>
           </div>
@@ -1440,17 +1437,17 @@ function toolResult(e: StreamEntry): unknown {
         :class="['border-border', toolStyle(entry.name).barClass]"
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
-          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :stroke-width="1.75" :class="{ 'rotate-90': expanded[i] }" />
-          <ListTodo class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': expanded[i] }" />
+          <ListTodo class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.todos') }}</span>
           <span class="text-2xs text-foreground/50 tabular-nums shrink-0">{{ todoStats(entry.input).done }}/{{ todoStats(entry.input).total }}</span>
           <span class="text-2xs text-foreground/45 truncate">{{ todoItems(entry.input).find((t) => t.status === 'in_progress')?.content }}</span>
         </button>
         <div v-if="expanded[i]" class="border-t border-border px-3 py-2 space-y-1">
           <div v-for="(t, ti) in todoItems(entry.input)" :key="ti" class="flex items-start gap-2 text-xs">
-            <CheckCircle2 v-if="t.status === 'completed'" class="h-3.5 w-3.5 mt-0.5 shrink-0 text-success" :stroke-width="1.75" />
-            <CircleDot v-else-if="t.status === 'in_progress'" class="h-3.5 w-3.5 mt-0.5 shrink-0 text-warning animate-pulse" :stroke-width="1.75" />
-            <Circle v-else class="h-3.5 w-3.5 mt-0.5 shrink-0 text-foreground/30" :stroke-width="1.75" />
+            <CheckCircle2 v-if="t.status === 'completed'" class="h-3.5 w-3.5 mt-0.5 shrink-0 text-success" />
+            <CircleDot v-else-if="t.status === 'in_progress'" class="h-3.5 w-3.5 mt-0.5 shrink-0 text-warning animate-pulse" />
+            <Circle v-else class="h-3.5 w-3.5 mt-0.5 shrink-0 text-foreground/30" />
             <span class="min-w-0 [overflow-wrap:anywhere]" :class="{
               'line-through text-foreground/40': t.status === 'completed',
               'text-foreground/85 font-medium': t.status === 'in_progress',
@@ -1467,12 +1464,12 @@ function toolResult(e: StreamEntry): unknown {
         :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
-          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :stroke-width="1.75" :class="{ 'rotate-90': expanded[i] }" />
-          <Search class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': expanded[i] }" />
+          <Search class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.toolSearch') }}</span>
           <span class="text-2xs font-mono text-foreground/50 truncate">{{ toolSearchQuery(entry.input) }}</span>
-          <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" :stroke-width="1.75" />{{ t('streamLog.error') }}</span>
-          <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" :stroke-width="1.75" /></span>
+          <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" />{{ t('streamLog.error') }}</span>
+          <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
           <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.searching')) }}</span>
         </button>
         <div v-if="expanded[i]" class="border-t border-border">
@@ -1490,12 +1487,12 @@ function toolResult(e: StreamEntry): unknown {
         :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
-          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :stroke-width="1.75" :class="{ 'rotate-90': expanded[i] }" />
-          <Globe class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': expanded[i] }" />
+          <Globe class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ entry.name.toLowerCase() === 'websearch' ? t('streamLog.webSearch') : t('streamLog.webFetch') }}</span>
           <span class="text-2xs font-mono text-foreground/50 truncate">{{ previewInput(entry.input) }}</span>
-          <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" :stroke-width="1.75" />{{ t('streamLog.error') }}</span>
-          <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" :stroke-width="1.75" /></span>
+          <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" />{{ t('streamLog.error') }}</span>
+          <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
           <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.loading')) }}</span>
         </button>
         <div v-if="expanded[i] && entry.result" class="border-t border-border px-3 py-2">
@@ -1517,8 +1514,8 @@ function toolResult(e: StreamEntry): unknown {
         :class="['border-border', toolStyle(entry.name).barClass]"
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
-          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :stroke-width="1.75" :class="{ 'rotate-90': expanded[i] }" />
-          <ClipboardList class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': expanded[i] }" />
+          <ClipboardList class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.plan') }}</span>
           <span class="text-2xs text-foreground/45 truncate">{{ t('streamLog.proposedPlan') }}</span>
         </button>
@@ -1539,16 +1536,16 @@ function toolResult(e: StreamEntry): unknown {
         :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
-          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :stroke-width="1.75" :class="{ 'rotate-90': expanded[i] }" />
-          <Server class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': expanded[i] }" />
+          <Server class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.mcp') }}</span>
           <span class="text-2xs font-mono shrink-0 rounded border border-border bg-foreground/4 px-1.5 py-0.5 text-foreground/55 truncate max-w-[10rem]" :title="mcpServerLabel(entry)">
             {{ mcpServerLabel(entry) }}
           </span>
           <span class="text-xs text-foreground/80 truncate">{{ mcpActionLabel(entry) }}</span>
           <span v-if="mcpSummary(entry)" class="text-2xs text-foreground/45 truncate">{{ mcpSummary(entry) }}</span>
-          <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" :stroke-width="1.75" />{{ t('streamLog.denied') }}</span>
-          <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" :stroke-width="1.75" /></span>
+          <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" />{{ t('streamLog.denied') }}</span>
+          <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
           <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.waiting')) }}</span>
         </button>
         <div v-if="expanded[i]" class="border-t border-border">
@@ -1590,14 +1587,12 @@ function toolResult(e: StreamEntry): unknown {
         >
           <ChevronRight
             class="h-3 w-3 text-foreground/40 transition-transform shrink-0"
-            :stroke-width="1.75"
             :class="{ 'rotate-90': expanded[i] }"
           />
           <component
             :is="toolStyle(entry.name).icon"
             class="h-3.5 w-3.5 shrink-0"
             :class="toolStyle(entry.name).iconClass"
-            :stroke-width="1.75"
           />
           <span class="text-xs font-mono font-semibold shrink-0" :class="toolStyle(entry.name).nameClass">{{ entry.name }}</span>
           <!-- File-based tool: the path is clickable to preview the file. -->
@@ -1610,10 +1605,10 @@ function toolResult(e: StreamEntry): unknown {
           >{{ fileTarget(entry.input) }}</span>
           <span v-else class="text-2xs font-mono text-foreground/40 truncate">{{ previewInput(entry.input) }}</span>
           <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5">
-            <XCircle class="h-3 w-3" :stroke-width="1.75" />error
+            <XCircle class="h-3 w-3" />error
           </span>
           <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5">
-            <CheckCircle2 class="h-3 w-3" :stroke-width="1.75" />
+            <CheckCircle2 class="h-3 w-3" />
           </span>
           <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
         </button>
@@ -1645,7 +1640,7 @@ function toolResult(e: StreamEntry): unknown {
           : 'border-success/20 bg-success/5'"
       >
         <div v-if="entry.is_error" class="flex items-center gap-2 mb-2">
-          <component :is="XCircle" class="h-4 w-4 text-destructive" :stroke-width="2" />
+          <component :is="XCircle" class="h-4 w-4 text-destructive" />
           <span class="text-xs font-medium text-destructive">{{ t('streamLog.failed') }}</span>
           <div class="ml-auto flex items-center gap-3 text-2xs font-mono text-foreground/40">
             <span v-if="entry.duration_ms">{{ formatDuration(entry.duration_ms) }}</span>
@@ -1670,7 +1665,7 @@ function toolResult(e: StreamEntry): unknown {
         v-else-if="entry.kind === 'log'"
         class="flex items-start gap-2 text-2xs font-mono text-foreground/45 leading-relaxed"
       >
-        <Info class="h-3 w-3 mt-0.75 shrink-0 opacity-50" :stroke-width="1.75" />
+        <Info class="h-3 w-3 mt-0.75 shrink-0 opacity-50" />
         <span
           class="shrink-0 uppercase text-2xs font-semibold tracking-wide px-1 py-px rounded mt-px"
           :class="logBadgeClass(entry.level)"
@@ -1683,7 +1678,7 @@ function toolResult(e: StreamEntry): unknown {
         v-else-if="entry.kind === 'error'"
         class="flex items-start gap-2 text-xs font-mono text-warning"
       >
-        <AlertTriangle class="h-3 w-3 mt-0.5 shrink-0" :stroke-width="1.75" />
+        <AlertTriangle class="h-3 w-3 mt-0.5 shrink-0" />
         <span class="min-w-0 whitespace-pre-wrap break-all">{{ entry.text }}</span>
       </div>
 
@@ -1692,7 +1687,7 @@ function toolResult(e: StreamEntry): unknown {
         v-else-if="entry.kind === 'model-fallback'"
         class="my-1 flex items-start gap-2 text-xs text-warning"
       >
-        <AlertTriangle class="h-3 w-3 mt-0.5 shrink-0" :stroke-width="1.75" />
+        <AlertTriangle class="h-3 w-3 mt-0.5 shrink-0" />
         <span>{{ t('streamLog.modelFallback', { fallback: entry.fallback, model: entry.model }) }}</span>
       </div>
       </div><!-- /block rail -->
@@ -1735,7 +1730,7 @@ function toolResult(e: StreamEntry): unknown {
       class="thinking-indicator flex items-center gap-2 text-xs font-mono"
     >
       <span class="thinking-icon inline-flex">
-        <Sparkles class="h-3 w-3 text-emerald-400" :stroke-width="1.75" />
+        <Sparkles class="h-3 w-3 text-emerald-400" />
       </span>
       <span v-if="liveStatusText" :class="liveStatus?.kind === 'retry' ? 'text-warning' : 'text-foreground/60'">{{ liveStatusText }}</span>
       <span v-else class="thinking-text">{{ t('streamLog.thinking') }}</span>

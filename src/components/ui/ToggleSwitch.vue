@@ -53,7 +53,7 @@ const state = computed(() => (props.checked === 'mixed' ? 'mixed' : props.checke
       class="ui-switch-knob inline-flex transform items-center justify-center rounded-full bg-white shadow transition-transform"
       :class="[KNOB[size].box, KNOB[size][state]]"
     >
-      <Loader2 v-if="loading" :class="size === 'md' ? 'h-3 w-3' : 'h-2.5 w-2.5'" class="animate-spin text-primary" :stroke-width="2.5" />
+      <Loader2 v-if="loading" :class="size === 'md' ? 'h-3 w-3' : 'h-2.5 w-2.5'" class="animate-spin text-primary" />
     </span>
   </button>
 </template>

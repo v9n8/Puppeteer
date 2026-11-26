@@ -111,7 +111,7 @@ async function openFile(f: SlackFile) {
         @click="openFile(f)"
       >
         <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-muted">
-          <component :is="fileIcon(f)" class="h-4.5 w-4.5 text-muted-foreground" :stroke-width="1.5" />
+          <component :is="fileIcon(f)" class="h-4.5 w-4.5 text-muted-foreground" />
         </span>
         <span class="min-w-0 flex-1">
           <span class="block truncate text-sm font-medium text-foreground">{{ f.title || f.name }}</span>
@@ -126,7 +126,7 @@ async function openFile(f: SlackFile) {
           v-if="f.downloadStatus !== 'done' && f.permalink"
           class="flex shrink-0 items-center gap-1 text-2xs text-primary"
         >
-          <ExternalLink class="h-3 w-3" :stroke-width="1.75" />
+          <ExternalLink class="h-3 w-3" />
           {{ t('slackThread.file.openInSlack') }}
         </span>
       </button>

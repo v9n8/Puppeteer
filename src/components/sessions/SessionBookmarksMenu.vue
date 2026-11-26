@@ -31,7 +31,7 @@ function whenLabel(createdAt: string): string {
         :title="t('run.bookmarks.buttonTitle', { n: placedBookmarks.length })"
         :aria-label="t('run.bookmarks.buttonTitle', { n: placedBookmarks.length })"
       >
-        <Bookmark class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <Bookmark class="h-3.5 w-3.5" />
       </Button>
     </template>
     <div class="max-h-96 w-[26rem] max-w-[80vw] overflow-y-auto">
@@ -54,7 +54,6 @@ function whenLabel(createdAt: string): string {
           <component
             :is="placed.bookmark.side === 'question' ? User : Sparkles"
             class="h-3.5 w-3.5 text-foreground/50"
-            :stroke-width="1.75"
           />
         </span>
         <span

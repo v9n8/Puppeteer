@@ -50,7 +50,7 @@ onUnmounted(() => store.unwatch(null))
           :title="t('mcp.discovery.reloadTitle')"
           @click="store.reload(null)"
         >
-          <RotateCw class="h-3.5 w-3.5" :class="{ 'animate-spin': loading || view?.probing }" :stroke-width="1.75" />
+          <RotateCw class="h-3.5 w-3.5" :class="{ 'animate-spin': loading || view?.probing }" />
           {{ t('mcp.discovery.reload') }}
         </Button>
       </template>

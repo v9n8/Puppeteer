@@ -115,7 +115,7 @@ onMounted(load)
 <template>
   <Card body-class="p-4 space-y-4">
     <template #header>
-      <Inbox class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <Inbox class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('settings.inboxApi.title') }}</span>
       <InfoTip :text="t('settings.inboxApi.help')" />
     </template>
@@ -166,7 +166,7 @@ onMounted(load)
             :aria-label="t('settings.inboxApi.refresh')"
             @click="load"
           >
-            <RefreshCw class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <RefreshCw class="h-3.5 w-3.5" />
           </Button>
         </div>
       </SettingsRow>
@@ -186,7 +186,7 @@ onMounted(load)
               :aria-label="t('settings.inboxApi.copy')"
               @click="copy('url')"
             >
-              <component :is="copied === 'url' ? Check : Copy" class="h-3.5 w-3.5" :stroke-width="1.75" />
+              <component :is="copied === 'url' ? Check : Copy" class="h-3.5 w-3.5" />
             </Button>
           </div>
         </SettingsRow>
@@ -206,7 +206,7 @@ onMounted(load)
               :aria-label="revealed ? t('settings.inboxApi.hide') : t('settings.inboxApi.reveal')"
               @click="revealed = !revealed"
             >
-              <component :is="revealed ? EyeOff : Eye" class="h-3.5 w-3.5" :stroke-width="1.75" />
+              <component :is="revealed ? EyeOff : Eye" class="h-3.5 w-3.5" />
             </Button>
             <Button
               variant="outline"
@@ -216,7 +216,7 @@ onMounted(load)
               :aria-label="t('settings.inboxApi.copy')"
               @click="copy('token')"
             >
-              <component :is="copied === 'token' ? Check : Copy" class="h-3.5 w-3.5" :stroke-width="1.75" />
+              <component :is="copied === 'token' ? Check : Copy" class="h-3.5 w-3.5" />
             </Button>
           </div>
           <div v-if="!remoteMode" class="mt-1.5 flex items-center gap-1.5">
@@ -225,7 +225,6 @@ onMounted(load)
                 :is="regenerating ? Loader2 : RefreshCw"
                 class="h-3 w-3"
                 :class="{ 'animate-spin': regenerating }"
-                :stroke-width="1.75"
               />
               {{ t('settings.inboxApi.regenerate') }}
             </Button>

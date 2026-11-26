@@ -43,7 +43,7 @@ const rows = computed(() => filterProjects(props.projects, search.value))
       :aria-label="t('library.expandProjects')"
       @click="collapsed = false"
     >
-      <PanelLeftOpen class="h-3.5 w-3.5" :stroke-width="1.75" />
+      <PanelLeftOpen class="h-3.5 w-3.5" />
     </Button>
     <div class="min-h-0 w-full flex-1 space-y-1 overflow-y-auto px-1.5 pt-1">
       <button
@@ -57,7 +57,7 @@ const rows = computed(() => filterProjects(props.projects, search.value))
         :aria-current="project.id === selectedId ? 'true' : undefined"
         @click="emit('select', project.id)"
       >
-        <component :is="projectIcon(project.icon)" class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <component :is="projectIcon(project.icon)" class="h-3.5 w-3.5" />
       </button>
     </div>
   </aside>
@@ -67,7 +67,6 @@ const rows = computed(() => filterProjects(props.projects, search.value))
       <div class="relative min-w-0 flex-1">
         <Search
           class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-          :stroke-width="1.75"
         />
         <Input v-model="search" class="pl-8 pr-7" :placeholder="t('projects.searchPlaceholder')" />
         <button
@@ -77,7 +76,7 @@ const rows = computed(() => filterProjects(props.projects, search.value))
           :title="t('common.clear')"
           @click="search = ''"
         >
-          <X class="h-3.5 w-3.5" :stroke-width="2" />
+          <X class="h-3.5 w-3.5" />
         </button>
       </div>
       <Button
@@ -88,7 +87,7 @@ const rows = computed(() => filterProjects(props.projects, search.value))
         :aria-label="t('library.collapseProjects')"
         @click="collapsed = true"
       >
-        <PanelLeftClose class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <PanelLeftClose class="h-3.5 w-3.5" />
       </Button>
     </div>
 
@@ -115,7 +114,7 @@ const rows = computed(() => filterProjects(props.projects, search.value))
               class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border"
               :class="projectTileClass(project.color)"
             >
-              <component :is="projectIcon(project.icon)" class="h-3.5 w-3.5" :stroke-width="1.75" />
+              <component :is="projectIcon(project.icon)" class="h-3.5 w-3.5" />
             </span>
             <span class="flex min-w-0 flex-1 flex-col">
               <span class="truncate" :class="rowTitleClass" :title="project.name">{{ project.name }}</span>

@@ -93,7 +93,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
             :aria-label="t('streamLog.promptImages.close')"
             @click="close"
           >
-            <X class="h-4 w-4" :stroke-width="2" />
+            <X class="h-4 w-4" />
           </button>
         </div>
 
@@ -111,7 +111,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
               :aria-label="t('streamLog.promptImages.prev')"
               @click="step(-1)"
             >
-              <ChevronLeft class="h-5 w-5" :stroke-width="2" />
+              <ChevronLeft class="h-5 w-5" />
             </button>
             <button
               type="button"
@@ -120,7 +120,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
               :aria-label="t('streamLog.promptImages.next')"
               @click="step(1)"
             >
-              <ChevronRight class="h-5 w-5" :stroke-width="2" />
+              <ChevronRight class="h-5 w-5" />
             </button>
           </template>
         </div>

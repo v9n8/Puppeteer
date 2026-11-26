@@ -239,7 +239,7 @@ defineExpose({ canStopAll, stopAll })
         <span class="flex-1" />
         <Button variant="ghost" @click="selected.clear()">{{ t('processes.running.selection.clear') }}</Button>
         <Button variant="destructive" :disabled="picked.sessions.length === 0" @click="stopSelected">
-          <CircleStop class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <CircleStop class="h-3.5 w-3.5" />
           {{ t('processes.running.selection.stop', { n: picked.sessions.length }, picked.sessions.length) }}
         </Button>
       </div>
@@ -288,13 +288,13 @@ defineExpose({ canStopAll, stopAll })
                 />
               </label>
               <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-[13px] font-medium max-[901px]:w-5" :class="STATUS_TONE[r.status]" :title="statusLabel(r)">
-                <component :is="STATUS_ICON[r.status]" class="h-4 w-4 shrink-0" :class="r.status === 'run' && 'animate-spin'" :stroke-width="2" />
+                <component :is="STATUS_ICON[r.status]" class="h-4 w-4 shrink-0" :class="r.status === 'run' && 'animate-spin'" />
                 <span class="truncate max-[901px]:hidden">{{ statusLabel(r) }}</span>
               </span>
               <span class="min-w-0 flex-1">
                 <span class="flex items-center gap-1.5">
                   <span class="truncate text-sm" :title="r.title">{{ r.title }}</span>
-                  <AlertTriangle v-if="r.stuck" class="h-3.5 w-3.5 shrink-0 text-warning" :stroke-width="2" :title="t('processes.running.stuck')" />
+                  <AlertTriangle v-if="r.stuck" class="h-3.5 w-3.5 shrink-0 text-warning" :title="t('processes.running.stuck')" />
                 </span>
                 <span class="block truncate text-2xs text-muted-foreground" :title="subtitle(r)">{{ subtitle(r) }}</span>
               </span>
@@ -319,7 +319,7 @@ defineExpose({ canStopAll, stopAll })
               <span class="w-[72px] shrink-0 text-right text-[13px] tabular-nums text-muted-foreground">{{ age(r) }}</span>
               <span class="w-[84px] shrink-0 whitespace-nowrap text-[13px] max-[901px]:hidden" :class="r.waitingOn === 'user' ? 'font-medium text-warning' : 'text-muted-foreground'">{{ waitingText(r) }}</span>
               <span class="flex w-[64px] shrink-0 items-center justify-end gap-1 text-[13px] text-muted-foreground max-[901px]:hidden">
-                <template v-if="r.workers.length > 0"><Network class="h-3.5 w-3.5" :stroke-width="2" />{{ r.workers.length }}</template>
+                <template v-if="r.workers.length > 0"><Network class="h-3.5 w-3.5" />{{ r.workers.length }}</template>
               </span>
               <span class="flex w-[132px] shrink-0 items-center justify-end gap-1 max-[901px]:w-[96px]">
                 <Button variant="outline" size="xs" :title="t('processes.running.action.openTitle')" @click="openRow(r)">
@@ -332,12 +332,12 @@ defineExpose({ canStopAll, stopAll })
                   :aria-label="t('processes.running.action.stop')"
                   @click="stopOne(r)"
                 >
-                  <CircleStop class="h-4 w-4" :stroke-width="1.75" />
+                  <CircleStop class="h-4 w-4" />
                 </Button>
                 <DropdownMenu>
                   <template #trigger>
                     <Button variant="ghost" size="icon-sm" :title="t('processes.running.action.more')" :aria-label="t('processes.running.action.more')">
-                      <Ellipsis class="h-4 w-4" :stroke-width="1.75" />
+                      <Ellipsis class="h-4 w-4" />
                     </Button>
                   </template>
                   <DropdownItem @click="openRow(r)">{{ t('processes.running.menu.open') }}</DropdownItem>
@@ -357,7 +357,7 @@ defineExpose({ canStopAll, stopAll })
               class="flex min-h-[44px] min-w-0 items-center gap-2 border-t border-border py-1.5 pl-12 pr-3 hover:bg-accent/50"
             >
               <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-[13px] font-medium max-[901px]:w-5" :class="STATUS_TONE[w.status]" :title="statusLabel(w)">
-                <component :is="STATUS_ICON[w.status]" class="h-4 w-4 shrink-0" :class="w.status === 'run' && 'animate-spin'" :stroke-width="2" />
+                <component :is="STATUS_ICON[w.status]" class="h-4 w-4 shrink-0" :class="w.status === 'run' && 'animate-spin'" />
                 <span class="truncate max-[901px]:hidden">{{ statusLabel(w) }}</span>
               </span>
               <span class="min-w-0 flex-1">
@@ -378,7 +378,7 @@ defineExpose({ canStopAll, stopAll })
               <span class="w-[64px] shrink-0 max-[901px]:hidden" />
               <span class="flex w-[132px] shrink-0 items-center justify-end gap-1 max-[901px]:w-[96px]">
                 <Button variant="ghost" size="icon-sm" :title="t('processes.running.action.openWorker')" :aria-label="t('processes.running.action.openWorker')" @click="openRow(w)">
-                  <ArrowUpRight class="h-4 w-4" :stroke-width="1.75" />
+                  <ArrowUpRight class="h-4 w-4" />
                 </Button>
                 <Button
                   variant="ghost" size="icon-sm"
@@ -387,7 +387,7 @@ defineExpose({ canStopAll, stopAll })
                   :aria-label="t('processes.running.action.stopWorker')"
                   @click="stopOne(w, true)"
                 >
-                  <CircleStop class="h-4 w-4" :stroke-width="1.75" />
+                  <CircleStop class="h-4 w-4" />
                 </Button>
               </span>
             </div>
@@ -405,7 +405,7 @@ defineExpose({ canStopAll, stopAll })
             >
               <span class="h-4 w-4 shrink-0" />
               <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-[13px] font-medium max-[901px]:w-5" :class="STATUS_TONE[r.status]" :title="statusLabel(r)">
-                <component :is="STATUS_ICON[r.status]" class="h-4 w-4 shrink-0" :stroke-width="2" />
+                <component :is="STATUS_ICON[r.status]" class="h-4 w-4 shrink-0" />
                 <span class="truncate max-[901px]:hidden">{{ statusLabel(r) }}</span>
               </span>
               <span class="min-w-0 flex-1">

@@ -54,7 +54,7 @@ function run(action: () => void) {
       >
         <div class="space-y-1">
           <p class="flex items-center gap-1.5 text-xs font-semibold">
-            <MonitorSmartphone class="h-3.5 w-3.5 shrink-0 text-primary" :stroke-width="2" />
+            <MonitorSmartphone class="h-3.5 w-3.5 shrink-0 text-primary" />
             <span class="min-w-0 truncate">{{ t('remote.desktop.banner.controlling', { device: label }) }}</span>
           </p>
           <p
@@ -74,7 +74,7 @@ function run(action: () => void) {
           :title="t('remote.desktop.banner.filesHint')"
           @click="run(link.openFiles)"
         >
-          <ArrowLeftRight class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <ArrowLeftRight class="h-3.5 w-3.5" />
           {{ t('remote.desktop.banner.files') }}
         </Button>
         <Button
@@ -84,7 +84,7 @@ function run(action: () => void) {
           class="w-full"
           @click="run(link.reconnect)"
         >
-          <RefreshCw class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <RefreshCw class="h-3.5 w-3.5" />
           {{ t('remote.desktop.banner.reconnect') }}
         </Button>
         <Button v-if="needsSignIn" size="sm" class="w-full" @click="run(link.signOut)">
@@ -97,7 +97,7 @@ function run(action: () => void) {
           class="flex w-full items-center gap-1.5 text-2xs text-muted-foreground hover:text-foreground"
           @click="run(link.signOut)"
         >
-          <LogOut class="h-3 w-3" :stroke-width="1.75" />
+          <LogOut class="h-3 w-3" />
           {{ t('remote.desktop.banner.signOut') }}
         </button>
       </PopoverContent>

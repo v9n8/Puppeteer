@@ -111,7 +111,7 @@ watch(projectId, loadProjectServers, { immediate: true })
   <div v-if="section === 'deploy'" class="max-w-lg space-y-5">
     <Card>
       <template #header>
-        <Rocket class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+        <Rocket class="h-3.5 w-3.5 text-muted-foreground" />
         <span class="text-xs font-semibold">{{ t('projectDetail.deployTargets') }}</span>
         <span
           v-if="projectServers.length > 0"
@@ -179,7 +179,7 @@ watch(projectId, loadProjectServers, { immediate: true })
   <div v-else class="max-w-lg space-y-5">
     <Card body-class="divide-y divide-border/50">
       <template #header>
-        <ShieldCheck class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+        <ShieldCheck class="h-3.5 w-3.5 text-muted-foreground" />
         <span class="text-xs font-semibold">{{ t('projectDetail.toolPermissions') }}</span>
         <InfoTip :text="t('projectDetail.toolPermsIntro')" />
         <Button
@@ -194,7 +194,7 @@ watch(projectId, loadProjectServers, { immediate: true })
       <!-- Allow always -->
       <div class="px-4 py-3">
         <div class="flex items-center gap-2 mb-2">
-          <CheckCircle2 class="h-3.5 w-3.5 text-success" :stroke-width="1.75" />
+          <CheckCircle2 class="h-3.5 w-3.5 text-success" />
           <span class="text-2xs font-semibold">{{ t('projectDetail.allowAlways') }}</span>
           <span class="text-2xs text-muted-foreground tabular-nums">{{ allowTools.length }}</span>
         </div>
@@ -208,7 +208,7 @@ watch(projectId, loadProjectServers, { immediate: true })
             <Badge tone="success" size="xs" class="shrink-0">{{ t('projectDetail.allow') }}</Badge>
             <Button variant="ghost" size="xs" class="shrink-0" :title="t('projectDetail.flipToDeny')" @click="flipTool(tool, 'deny')">→ {{ t('projectDetail.deny') }}</Button>
             <Button variant="destructive-ghost" size="icon-sm" class="shrink-0" :title="t('projectDetail.revoke')" @click="revokeTool(tool)">
-              <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+              <Trash2 class="h-3.5 w-3.5" />
             </Button>
           </div>
         </div>
@@ -218,7 +218,7 @@ watch(projectId, loadProjectServers, { immediate: true })
       <!-- Deny always -->
       <div class="px-4 py-3">
         <div class="flex items-center gap-2 mb-2">
-          <XCircle class="h-3.5 w-3.5 text-destructive" :stroke-width="1.75" />
+          <XCircle class="h-3.5 w-3.5 text-destructive" />
           <span class="text-2xs font-semibold">{{ t('projectDetail.denyAlways') }}</span>
           <span class="text-2xs text-muted-foreground tabular-nums">{{ denyTools.length }}</span>
         </div>
@@ -232,7 +232,7 @@ watch(projectId, loadProjectServers, { immediate: true })
             <Badge tone="error" size="xs" class="shrink-0">{{ t('projectDetail.deny') }}</Badge>
             <Button variant="ghost" size="xs" class="shrink-0" :title="t('projectDetail.flipToAllow')" @click="flipTool(tool, 'allow')">→ {{ t('projectDetail.allow') }}</Button>
             <Button variant="destructive-ghost" size="icon-sm" class="shrink-0" :title="t('projectDetail.revoke')" @click="revokeTool(tool)">
-              <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+              <Trash2 class="h-3.5 w-3.5" />
             </Button>
           </div>
         </div>

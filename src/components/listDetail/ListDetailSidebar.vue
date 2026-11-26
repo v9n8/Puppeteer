@@ -127,7 +127,6 @@ function showHeaders(): boolean {
         <div class="relative min-w-0 flex-1">
           <Search
             class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-            :stroke-width="1.75"
           />
           <Input v-model="search" class="pl-8 pr-7" :placeholder="searchPlaceholder || t('common.search')" />
           <button
@@ -137,14 +136,14 @@ function showHeaders(): boolean {
             :title="t('common.clear')"
             @click="search = ''"
           >
-            <X class="h-3.5 w-3.5" :stroke-width="2" />
+            <X class="h-3.5 w-3.5" />
           </button>
         </div>
         <slot name="toolbar" />
         <!-- Without a controls row, "New" sits next to the search box instead of alone on a row. -->
         <slot v-if="addable && !$slots.controls" name="add">
           <Button size="sm" class="shrink-0" @click="emit('add')">
-            <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+            <Plus class="h-3.5 w-3.5" />
             {{ newLabel || t('common.new') }}
           </Button>
         </slot>
@@ -155,7 +154,7 @@ function showHeaders(): boolean {
         </div>
         <slot v-if="addable" name="add">
           <Button size="sm" class="shrink-0" @click="emit('add')">
-            <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+            <Plus class="h-3.5 w-3.5" />
             {{ newLabel || t('common.new') }}
           </Button>
         </slot>
@@ -172,7 +171,7 @@ function showHeaders(): boolean {
         {{ error }}
         <template #actions>
           <Button variant="ghost" size="xs" @click="emit('retry')">
-            <RotateCw class="h-3 w-3" :stroke-width="2" />
+            <RotateCw class="h-3 w-3" />
             {{ t('common.retry') }}
           </Button>
         </template>
@@ -200,9 +199,8 @@ function showHeaders(): boolean {
             <component
               :is="collapsed.has(g.key) ? ChevronRight : ChevronDown"
               class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-              :stroke-width="2"
             />
-            <Folder class="h-3 w-3 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+            <Folder class="h-3 w-3 shrink-0 text-muted-foreground" />
             <span class="min-w-0 flex-1 truncate">{{ g.label }}</span>
             <span class="shrink-0 text-2xs font-normal tabular-nums text-muted-foreground/80">
               {{ g.rows.length }}

@@ -72,12 +72,19 @@ table. Weights: 400 body, 500 labels/badges, 600 titles — no 300.
 
 ### Icons (lucide)
 
-| Context | Size | Stroke |
+| Context | Size | Stroke (set by CSS) |
 |---|---|---|
-| inside Button `xs`, inline meta, inline retry | `h-3 w-3` | 2 (1.75 for outlined glyphs) |
+| tiny marks in chips and badges | `h-2.5 w-2.5` | 2 |
+| inside Button `xs`, inline meta, inline retry | `h-3 w-3` | 2 |
 | inside Button `sm` / `icon-sm` / `icon`, menu items, list rows | `h-3.5 w-3.5` | 1.75 |
-| inside Button `md` / `icon-lg`, card actions | `h-4 w-4` | 1.75–2 |
-| empty states | `h-6 w-6` in a `h-12 w-12 rounded-xl bg-muted` tile | 1.5 |
+| inside Button `md` / `icon-lg`, card actions | `h-4 w-4` | 1.75 |
+| other sizes (`h-5`…) | | 1.75 |
+| empty states | `h-6 w-6` in a `h-12 w-12 rounded-xl bg-muted` tile (also `h-8`–`h-12`) | 1.5 |
+| bold tick of a checkbox / selected row | add class `icon-tick` | 3 |
+
+The stroke comes from the `.lucide` rules in `src/assets/main.css`; never put
+`stroke-width` / `:stroke-width` on an icon (it has no effect, and
+`iconStroke.test.mjs` fails). Need a different weight? Add a named class there.
 
 ## 2. Sizing scale — one height per size, shared by every control
 

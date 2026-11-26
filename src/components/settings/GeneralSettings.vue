@@ -177,7 +177,7 @@ watch(() => settings.value.language, (v) => {
 
     <Card body-class="divide-y divide-border">
       <template #header>
-        <Palette class="h-4 w-4 text-muted-foreground" :stroke-width="1.75" />
+        <Palette class="h-4 w-4 text-muted-foreground" />
         <span class="text-sm font-semibold">{{ t('settings.general.sectionAppearance') }}</span>
       </template>
       <SettingsRow class="px-4 py-3" search-id="general-mode" :label="t('settings.general.mode')" :description="t('settings.general.modeDesc')">
@@ -202,13 +202,13 @@ watch(() => settings.value.language, (v) => {
 
     <Card body-class="divide-y divide-border">
       <template #header>
-        <Type class="h-4 w-4 text-muted-foreground" :stroke-width="1.75" />
+        <Type class="h-4 w-4 text-muted-foreground" />
         <span class="text-sm font-semibold">{{ t('settings.general.sectionText') }}</span>
         <span class="ml-1 inline-flex items-center gap-1 text-xs text-muted-foreground">
-          <Monitor class="h-4 w-4" :stroke-width="1.75" />{{ t('settings.general.deviceOnly') }}
+          <Monitor class="h-4 w-4" />{{ t('settings.general.deviceOnly') }}
         </span>
         <Button variant="ghost" size="sm" class="ml-auto -my-1" :disabled="textIsDefault" @click="resetText">
-          <RotateCcw class="h-4 w-4" :stroke-width="1.75" />{{ t('settings.general.resetText') }}
+          <RotateCcw class="h-4 w-4" />{{ t('settings.general.resetText') }}
         </Button>
       </template>
       <div class="p-4">
@@ -289,7 +289,7 @@ watch(() => settings.value.language, (v) => {
 
     <Card body-class="divide-y divide-border">
       <template #header>
-        <AppWindow class="h-4 w-4 text-muted-foreground" :stroke-width="1.75" />
+        <AppWindow class="h-4 w-4 text-muted-foreground" />
         <span class="text-sm font-semibold">{{ t('settings.general.sectionApp') }}</span>
       </template>
       <SettingsRow class="px-4 py-3" search-id="general-language" :label="t('settings.language')">

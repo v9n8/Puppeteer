@@ -692,7 +692,7 @@ function onKeydown(e: KeyboardEvent): void {
             @mousedown.prevent="selectMention(item)"
             @mouseenter="mentionIndex = i"
           >
-            <FileText class="h-3.5 w-3.5 shrink-0 opacity-60" :stroke-width="2" />
+            <FileText class="h-3.5 w-3.5 shrink-0 opacity-60" />
             <span class="truncate">{{ item }}</span>
           </li>
         </ul>
@@ -711,7 +711,7 @@ function onKeydown(e: KeyboardEvent): void {
             :title="t('controller.composer.removeImage')"
             @click="removePendingImage(img.id)"
           >
-            <X class="h-2.5 w-2.5" :stroke-width="2.5" />
+            <X class="h-2.5 w-2.5" />
           </button>
         </div>
       </div>
@@ -724,14 +724,14 @@ function onKeydown(e: KeyboardEvent): void {
           class="group flex items-center gap-1.5 h-7 pl-2 pr-1 rounded-md border border-border bg-muted/40 text-xs max-w-64"
           :title="file.hostPath ? file.path : file.name"
         >
-          <FileText class="h-3.5 w-3.5 shrink-0 opacity-60" :stroke-width="2" />
+          <FileText class="h-3.5 w-3.5 shrink-0 opacity-60" />
           <span class="truncate font-mono">{{ file.name }}</span>
           <button
             class="h-4 w-4 rounded-full flex items-center justify-center text-foreground/50 hover:text-foreground hover:bg-background cursor-pointer shrink-0"
             :title="t('controller.composer.removeFile')"
             @click="removePendingFile(file.id)"
           >
-            <X class="h-2.5 w-2.5" :stroke-width="2.5" />
+            <X class="h-2.5 w-2.5" />
           </button>
         </div>
       </div>
@@ -771,13 +771,13 @@ function onKeydown(e: KeyboardEvent): void {
               :label="t('controller.composer.attachFile')"
               @click="fileInputEl?.click()"
             >
-              <Paperclip class="h-4 w-4" :stroke-width="2" />
+              <Paperclip class="h-4 w-4" />
             </HeaderButton>
             <HeaderButton
               :label="composerExpanded ? t('controller.composer.collapseComposer') : t('controller.composer.expandComposer')"
               @click="toggleExpand"
             >
-              <component :is="composerExpanded ? Minimize2 : Maximize2" class="h-4 w-4" :stroke-width="2" />
+              <component :is="composerExpanded ? Minimize2 : Maximize2" class="h-4 w-4" />
             </HeaderButton>
 
             <!-- One dropdown for every run setting, mirroring the desktop
@@ -792,12 +792,11 @@ function onKeydown(e: KeyboardEvent): void {
                 :aria-expanded="settingsOpen"
                 @click.stop="settingsOpen = !settingsOpen"
               >
-                <Cpu class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+                <Cpu class="h-3.5 w-3.5 shrink-0" />
                 <span class="text-2xs font-medium max-w-20 truncate">{{ settingsBadge }}</span>
                 <ChevronDown
                   class="h-3 w-3 shrink-0 text-muted-foreground transition-transform duration-200"
                   :class="{ 'rotate-180': settingsOpen }"
-                  :stroke-width="2"
                 />
               </button>
               <div
@@ -862,7 +861,7 @@ function onKeydown(e: KeyboardEvent): void {
                 :title="t('controller.composer.cancelTitle')"
                 @click="emit('cancel')"
               >
-                <Square class="h-3.5 w-3.5" :stroke-width="2" fill="currentColor" />
+                <Square class="h-3.5 w-3.5" fill="currentColor" />
                 {{ t('controller.composer.cancel') }}
               </Button>
               <Button
@@ -871,7 +870,7 @@ function onKeydown(e: KeyboardEvent): void {
                 :disabled="primaryDisabled"
                 @click="submit"
               >
-                <component :is="sendKind === 'run' ? Play : Send" class="h-3.5 w-3.5" :stroke-width="2" />
+                <component :is="sendKind === 'run' ? Play : Send" class="h-3.5 w-3.5" />
                 {{ sendLabel }}
               </Button>
             </div>

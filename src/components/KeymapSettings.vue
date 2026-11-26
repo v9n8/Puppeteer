@@ -134,11 +134,11 @@ onBeforeUnmount(stopRecording)
 <template>
   <Card body-class="p-4 space-y-3">
     <template #header>
-      <Keyboard class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <Keyboard class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('keymap.title') }}</span>
       <InfoTip :text="t('keymap.help', systemKeys)" />
       <Button variant="outline" size="xs" class="ml-auto" :disabled="!Object.keys(changes).length" @click="resetAll">
-        <RotateCcw class="h-3 w-3" :stroke-width="1.75" />
+        <RotateCcw class="h-3 w-3" />
         {{ t('keymap.resetAll') }}
       </Button>
     </template>
@@ -168,7 +168,7 @@ onBeforeUnmount(stopRecording)
                 :aria-label="t('keymap.remove')"
                 @click="remove(action.id)"
               >
-                <X class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <X class="h-3.5 w-3.5" />
               </Button>
               <Button
                 variant="ghost"
@@ -178,7 +178,7 @@ onBeforeUnmount(stopRecording)
                 :aria-label="t('keymap.reset')"
                 @click="reset(action.id)"
               >
-                <RotateCcw class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <RotateCcw class="h-3.5 w-3.5" />
               </Button>
             </template>
           </div>

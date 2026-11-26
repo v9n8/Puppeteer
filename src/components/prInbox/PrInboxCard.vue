@@ -157,7 +157,7 @@ function relativeTime(iso: string): string {
         :class="compact ? 'h-3 w-3' : 'h-4 w-4'"
         :title="t('prInbox.bot')"
       >
-        <Bot :class="compact ? 'h-2 w-2' : 'h-2.5 w-2.5'" :stroke-width="2.5" aria-hidden="true" />
+        <Bot :class="compact ? 'h-2 w-2' : 'h-2.5 w-2.5'" aria-hidden="true" />
         <!-- PrAvatar is aria-hidden; this is the only bot cue for screen readers -->
         <span class="sr-only">{{ t('prInbox.bot') }}</span>
       </span>
@@ -175,7 +175,7 @@ function relativeTime(iso: string): string {
         >
           {{ item.title }}
         </button>
-        <ExternalLink class="h-3 w-3 shrink-0 text-muted-foreground/50 opacity-0 group-hover:opacity-100 transition-opacity" :stroke-width="2" />
+        <ExternalLink class="h-3 w-3 shrink-0 text-muted-foreground/50 opacity-0 group-hover:opacity-100 transition-opacity" />
         <Badge v-if="item.draft" tone="neutral" size="xs" class="shrink-0">{{ t('prInbox.draft') }}</Badge>
       </div>
 
@@ -198,7 +198,7 @@ function relativeTime(iso: string): string {
           {{ item.project_name }}
         </Badge>
         <span v-if="showAuthor" class="hidden @[36rem]/list:flex min-w-0 items-center gap-1">
-          <User class="h-3 w-3 shrink-0" :stroke-width="1.75" />
+          <User class="h-3 w-3 shrink-0" />
           <span class="truncate">{{ item.author_login }}</span>
         </span>
         <!-- Time: hidden on narrow containers unless stale — staleness is a
@@ -218,7 +218,7 @@ function relativeTime(iso: string): string {
           :title="labelsTitle"
           :aria-label="labelsTitle"
         >
-          <Tag class="h-3 w-3" :stroke-width="1.75" />
+          <Tag class="h-3 w-3" />
           {{ labels.length }}
         </span>
         <span
@@ -229,7 +229,7 @@ function relativeTime(iso: string): string {
           :aria-label="reviewersTitle"
         >
           <template v-if="compact">
-            <Users class="h-3 w-3" :stroke-width="1.75" />
+            <Users class="h-3 w-3" />
             {{ reviewers.length }}
           </template>
           <template v-else>
@@ -241,7 +241,7 @@ function relativeTime(iso: string): string {
               >
                 <PrAvatar v-if="r.kind === 'user'" :url="r.avatar_url" :name="r.login_or_slug" :size="16" />
                 <span v-else class="flex h-4 w-4 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                  <Users class="h-2.5 w-2.5" :stroke-width="2" />
+                  <Users class="h-2.5 w-2.5" />
                 </span>
               </span>
             </span>
@@ -289,8 +289,8 @@ function relativeTime(iso: string): string {
           :aria-label="runTitle"
           @click="emit('open-run', item)"
         >
-          <RefreshCw v-if="running" class="h-3.5 w-3.5" :stroke-width="2" />
-          <Eye v-else class="h-3.5 w-3.5" :stroke-width="2" />
+          <RefreshCw v-if="running" class="h-3.5 w-3.5" />
+          <Eye v-else class="h-3.5 w-3.5" />
           <span :class="actionLabelClass">{{ runLabel }}</span>
           <span
             v-if="runStatus"
@@ -307,7 +307,7 @@ function relativeTime(iso: string): string {
           :aria-label="reviewLabel"
           @click="emit('review', item)"
         >
-          <Sparkles class="h-3.5 w-3.5" :stroke-width="2" />
+          <Sparkles class="h-3.5 w-3.5" />
           <span :class="actionLabelClass">{{ reviewLabel }}</span>
         </Button>
       </template>
@@ -320,7 +320,7 @@ function relativeTime(iso: string): string {
         :aria-label="t('prInbox.addToPuppeteer')"
         @click="emit('add-to-puppeteer')"
       >
-        <FolderPlus class="h-3.5 w-3.5" :stroke-width="2" />
+        <FolderPlus class="h-3.5 w-3.5" />
         <span v-if="!compact" class="hidden @[36rem]/list:inline">{{ t('prInbox.addToPuppeteer') }}</span>
       </Button>
       <AddTodoButton
@@ -336,7 +336,7 @@ function relativeTime(iso: string): string {
         :aria-label="t('prInbox.moreActions')"
         @click="openMenuFromButton"
       >
-        <MoreHorizontal class="h-3.5 w-3.5" :stroke-width="1.75" />
+        <MoreHorizontal class="h-3.5 w-3.5" />
       </Button>
     </div>
   </Card>

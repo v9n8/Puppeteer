@@ -58,7 +58,7 @@ async function toggleProject() {
 <template>
   <Card>
     <template #header>
-      <MessageSquareLock class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <MessageSquareLock class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('projectDetail.slackDm.title') }}</span>
     </template>
     <div class="flex items-center gap-3 px-4 py-3">

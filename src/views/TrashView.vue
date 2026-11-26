@@ -366,10 +366,10 @@ function openProject(group: TrashEntry['full']) {
       <template #meta><InfoTip :text="t('trash.hint')" /></template>
       <template #actions>
         <Button variant="ghost" size="icon-xs" :disabled="loading" :title="t('trash.refresh')" :aria-label="t('trash.refresh')" @click="load">
-          <RotateCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" :stroke-width="2" />
+          <RotateCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />
         </Button>
         <Button v-if="!remote" variant="destructive-solid" size="xs" :disabled="busy || groups.length === 0" @click="emptyTrash">
-          <Trash2 class="h-3.5 w-3.5" :stroke-width="2" />
+          <Trash2 class="h-3.5 w-3.5" />
           {{ t('trash.emptyTrash') }}
         </Button>
       </template>

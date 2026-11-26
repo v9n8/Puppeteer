@@ -81,20 +81,20 @@ const currentFlagName = computed(() => {
          Board (History and the header have their own button); hidden inside a
          session window — can't re-pop what's popped. -->
     <DropdownItem v-if="canPopout && !isSessionWindow" @click="emit('popout')">
-      <AppWindow class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <AppWindow class="h-3.5 w-3.5 shrink-0" />
       {{ t('run.popOutSession') }}
     </DropdownItem>
     <!-- The session's own file (.puppeteer/runs/<id>.log). -->
     <DropdownItem @click="emit('copyLogPath')">
-      <Copy class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <Copy class="h-3.5 w-3.5 shrink-0" />
       {{ t('run.copyWorkDir') }}
     </DropdownItem>
     <DropdownItem @click="emit('revealLog')">
-      <FolderOpen class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <FolderOpen class="h-3.5 w-3.5 shrink-0" />
       {{ t(revealKey) }}
     </DropdownItem>
     <DropdownItem v-if="githubUrl" @click="emit('openGithub')">
-      <ExternalLink class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <ExternalLink class="h-3.5 w-3.5 shrink-0" />
       {{ run.run_type === 'analyze_issue' ? t('run.openIssueOnGithub') : t('run.openPrOnGithub') }}
     </DropdownItem>
     <DropdownItem
@@ -102,12 +102,12 @@ const currentFlagName = computed(() => {
       :disabled="busy.refetching"
       @click="emit('refetch')"
     >
-      <RefreshCw class="h-3.5 w-3.5 shrink-0" :class="{ 'animate-spin': busy.refetching }" :stroke-width="1.75" />
+      <RefreshCw class="h-3.5 w-3.5 shrink-0" :class="{ 'animate-spin': busy.refetching }" />
       {{ run.run_type === 'analyze_issue' ? t('run.refetchIssue') : t('run.refetchPr') }}
     </DropdownItem>
     <DropdownSeparator />
     <DropdownItem @click="emit('copyId')">
-      <Hash class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <Hash class="h-3.5 w-3.5 shrink-0" />
       {{ t('run.copySessionId') }}
     </DropdownItem>
     <!-- Rebuild the log from the engine's transcript now (RT-16); asks first. -->
@@ -116,14 +116,14 @@ const currentFlagName = computed(() => {
       :disabled="busy.resyncing"
       @click="emit('resync')"
     >
-      <RotateCcw class="h-3.5 w-3.5 shrink-0" :class="{ 'animate-spin': busy.resyncing }" :stroke-width="1.75" />
+      <RotateCcw class="h-3.5 w-3.5 shrink-0" :class="{ 'animate-spin': busy.resyncing }" />
       {{ t('run.resync.action') }}
     </DropdownItem>
     <DropdownSeparator />
     <!-- Flag ▸ (V3-19): the same menu as the header chip. -->
     <DropdownSubmenu>
       <template #label>
-        <Flag class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+        <Flag class="h-3.5 w-3.5 shrink-0" />
         {{ t('sessionFlags.menu.set') }}
       </template>
       <template #hint>{{ currentFlagName }}</template>
@@ -131,15 +131,15 @@ const currentFlagName = computed(() => {
     </DropdownSubmenu>
     <!-- A new session with this one's conversation and settings (UX-28). -->
     <DropdownItem v-if="canForkRun(run)" :disabled="busy.forking" @click="emit('fork')">
-      <GitFork class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <GitFork class="h-3.5 w-3.5 shrink-0" />
       {{ t('run.fork.action') }}
     </DropdownItem>
     <DropdownItem @click="emit('rename')">
-      <Pencil class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <Pencil class="h-3.5 w-3.5 shrink-0" />
       {{ t('run.rename') }}
     </DropdownItem>
     <DropdownItem :disabled="busy.pinning" @click="emit('togglePin')">
-      <component :is="run.pinned ? PinOff : Pin" class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <component :is="run.pinned ? PinOff : Pin" class="h-3.5 w-3.5 shrink-0" />
       {{ run.pinned ? t('run.unpinFromTop') : t('run.pinToTop') }}
     </DropdownItem>
     <!-- The ⓘ sits beside the item, not inside it: a button can't nest in the
@@ -147,7 +147,7 @@ const currentFlagName = computed(() => {
          close the menu (the panel closes on any click that reaches it). -->
     <div class="flex items-center">
       <DropdownItem class="min-w-0 flex-1" :disabled="busy.protecting" @click="emit('toggleProtect')">
-        <component :is="run.protected ? ShieldOff : Shield" class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+        <component :is="run.protected ? ShieldOff : Shield" class="h-3.5 w-3.5 shrink-0" />
         {{ run.protected ? t('run.unprotect') : t('run.protect') }}
       </DropdownItem>
       <span class="inline-flex px-1.5" @click.stop>
@@ -159,7 +159,7 @@ const currentFlagName = computed(() => {
   <template v-else-if="run.status !== 'running'">
     <DropdownSeparator />
     <DropdownItem variant="destructive" :disabled="busy.deleting" @click="emit('delete')">
-      <Trash2 class="h-3.5 w-3.5 shrink-0" :stroke-width="1.75" />
+      <Trash2 class="h-3.5 w-3.5 shrink-0" />
       {{ t('run.deleteThisRun') }}
     </DropdownItem>
   </template>

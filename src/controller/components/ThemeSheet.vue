@@ -71,7 +71,6 @@ function setPalette(color_theme: string): void {
             <Star
               v-if="o.value === desktop.theme"
               class="h-3 w-3 shrink-0 text-primary"
-              :stroke-width="2"
               fill="currentColor"
               role="img"
               :aria-label="t('common.default')"
@@ -100,15 +99,13 @@ function setPalette(color_theme: string): void {
             <Star
               v-if="o.value === desktop.color_theme"
               class="h-3.5 w-3.5 shrink-0 text-primary"
-              :stroke-width="2"
               fill="currentColor"
               role="img"
               :aria-label="t('common.default')"
             />
             <Check
               v-if="current.color_theme === o.value"
-              class="h-4 w-4 shrink-0 text-primary"
-              :stroke-width="2.5"
+              class="h-4 w-4 shrink-0 text-primary icon-tick"
             />
           </button>
         </div>

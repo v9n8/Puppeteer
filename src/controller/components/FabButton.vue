@@ -20,6 +20,6 @@ defineEmits<{ click: [] }>()
     :disabled="disabled"
     @click="$emit('click')"
   >
-    <Plus class="h-6 w-6" :stroke-width="2.25" />
+    <Plus class="h-6 w-6" />
   </button>
 </template>

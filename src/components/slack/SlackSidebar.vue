@@ -113,7 +113,6 @@ function rowAgeTitle(th: SlackThreadSummary): string {
         <div class="relative min-w-0 flex-1">
           <Search
             class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-            :stroke-width="1.75"
           />
           <Input v-model="search" class="pl-8 pr-7" :placeholder="t('slackThread.sidebar.search')" />
           <button
@@ -123,7 +122,7 @@ function rowAgeTitle(th: SlackThreadSummary): string {
             :title="t('item.clearSearch')"
             @click="search = ''"
           >
-            <X class="h-3.5 w-3.5" :stroke-width="2" />
+            <X class="h-3.5 w-3.5" />
           </button>
         </div>
         <Button
@@ -136,7 +135,7 @@ function rowAgeTitle(th: SlackThreadSummary): string {
           :aria-label="pinned ? t('item.unpin') : t('item.pin')"
           @click="emit('togglePin')"
         >
-          <component :is="pinned ? Pin : PinOff" class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <component :is="pinned ? Pin : PinOff" class="h-3.5 w-3.5" />
         </Button>
         <!-- Reload the list + open thread from the DB (the MCP sidecar writes without events). -->
         <Button
@@ -148,19 +147,19 @@ function rowAgeTitle(th: SlackThreadSummary): string {
           :aria-label="t('item.reload')"
           @click="emit('reload')"
         >
-          <RotateCw class="h-3.5 w-3.5" :class="{ 'animate-spin': reloading }" :stroke-width="1.75" />
+          <RotateCw class="h-3.5 w-3.5" :class="{ 'animate-spin': reloading }" />
         </Button>
       </div>
       <div class="flex items-center gap-1.5">
         <div class="min-w-0 flex-1">
           <AppSelect v-model="projectFilter" :options="projectOptions" size="sm">
             <template #leading>
-              <Folder class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.75" />
+              <Folder class="h-3.5 w-3.5 text-muted-foreground" />
             </template>
           </AppSelect>
         </div>
         <Button size="sm" class="shrink-0" :title="t('slackThread.sidebar.add')" @click="emit('add')">
-          <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+          <Plus class="h-3.5 w-3.5" />
           {{ t('slackThread.sidebar.add') }}
         </Button>
       </div>
@@ -183,7 +182,7 @@ function rowAgeTitle(th: SlackThreadSummary): string {
             :aria-label="t('slackThread.banner.retry')"
             @click="emit('retry')"
           >
-            <RotateCw class="h-3 w-3" :stroke-width="2" />
+            <RotateCw class="h-3 w-3" />
           </Button>
         </template>
       </Banner>
@@ -206,7 +205,6 @@ function rowAgeTitle(th: SlackThreadSummary): string {
           <component
             :is="collapsed.has(ws.key) ? ChevronRight : ChevronDown"
             class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-            :stroke-width="2"
           />
           <span class="truncate">{{ ws.label ?? t('slackThread.sidebar.other') }}</span>
         </button>
@@ -222,9 +220,8 @@ function rowAgeTitle(th: SlackThreadSummary): string {
               <component
                 :is="collapsed.has(ch.key) ? ChevronRight : ChevronDown"
                 class="h-3 w-3 shrink-0"
-                :stroke-width="2"
               />
-              <Hash v-if="ch.label" class="h-3 w-3 shrink-0" :stroke-width="2" />
+              <Hash v-if="ch.label" class="h-3 w-3 shrink-0" />
               <span class="truncate font-medium">
                 {{ ch.label ? ch.label.slice(1) : t('slackThread.sidebar.other') }}
               </span>
@@ -259,7 +256,7 @@ function rowAgeTitle(th: SlackThreadSummary): string {
                     class="flex shrink-0 items-center gap-0.5 text-2xs tabular-nums text-muted-foreground"
                     :title="t('sessionLink.linkedCount', th.linkedRunCount)"
                   >
-                    <Link2 class="h-3 w-3" :stroke-width="2" />
+                    <Link2 class="h-3 w-3" />
                     <template v-if="th.linkedRunCount > 1">{{ th.linkedRunCount }}</template>
                   </span>
                   <span

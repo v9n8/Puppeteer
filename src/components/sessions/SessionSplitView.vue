@@ -61,7 +61,7 @@ function onCommit(leftPx: number, totalPx: number) {
     <div class="flex min-w-0 flex-col" style="grid-area: tabbar"><slot name="tabbar" /></div>
 
     <div v-if="narrowNotice && !split" class="flex items-start gap-2 border-b border-border bg-muted/40 px-3 py-1.5 text-2xs text-muted-foreground" style="grid-area: banner" role="status">
-      <Info class="mt-0.5 h-3.5 w-3.5 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+      <Info class="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       {{ t('run.splitView.narrowNotice') }}
     </div>
 

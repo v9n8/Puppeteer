@@ -153,7 +153,7 @@ const TEXT: Record<Row['tone'], string> = {
       <Dot
         class="h-3 w-3 shrink-0"
         :class="r.active ? 'text-success' : 'text-transparent'"
-        :stroke-width="6"
+        style="stroke-width: 6"
       />
       <span
         class="w-16 shrink-0 truncate font-medium"
@@ -166,7 +166,6 @@ const TEXT: Record<Row['tone'], string> = {
           v-if="r.tone !== 'ok'"
           class="h-3 w-3 shrink-0"
           :class="TEXT[r.tone]"
-          :stroke-width="2.5"
         />
         <span
           class="w-8 shrink-0 text-right font-mono font-semibold tabular-nums"

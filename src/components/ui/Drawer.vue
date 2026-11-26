@@ -86,7 +86,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               title="Close (Esc)"
               @click="close"
             >
-              <X class="h-4 w-4" :stroke-width="1.75" />
+              <X class="h-4 w-4" />
             </button>
           </div>
 

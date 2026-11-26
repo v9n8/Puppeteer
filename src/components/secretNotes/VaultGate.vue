@@ -99,13 +99,13 @@ function toggleRecovery() {
     <!-- Loading / error -->
     <div v-if="!status" class="text-center text-xs">
       <p v-if="loadError" class="text-destructive">{{ loadError }}</p>
-      <Loader2 v-else class="mx-auto h-4 w-4 animate-spin text-muted-foreground" :stroke-width="1.75" />
+      <Loader2 v-else class="mx-auto h-4 w-4 animate-spin text-muted-foreground" />
     </div>
 
     <!-- Recovery key, once (only while unlocked: it waits out a lock) -->
     <div v-else-if="recoveryKey && status.unlocked" class="w-full max-w-md text-center">
       <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-muted">
-        <KeyRound class="h-6 w-6 text-primary" :stroke-width="1.5" />
+        <KeyRound class="h-6 w-6 text-primary" />
       </div>
       <h2 class="text-sm font-semibold">{{ t('secretNotes.recovery.title') }}</h2>
       <p class="mt-1 text-xs text-muted-foreground">{{ t('secretNotes.recovery.help') }}</p>
@@ -121,7 +121,7 @@ function toggleRecovery() {
     <!-- No vault yet -->
     <form v-else-if="!status.exists" class="w-full max-w-sm text-center" @submit.prevent="setup">
       <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-muted">
-        <ShieldCheck class="h-6 w-6 text-muted-foreground" :stroke-width="1.5" />
+        <ShieldCheck class="h-6 w-6 text-muted-foreground" />
       </div>
       <h2 class="text-sm font-semibold">{{ t('secretNotes.setup.title') }}</h2>
       <p class="mt-1 text-xs text-muted-foreground">{{ t('secretNotes.setup.help') }}</p>
@@ -138,7 +138,6 @@ function toggleRecovery() {
           :is="settingUp ? Loader2 : ShieldCheck"
           class="h-3.5 w-3.5"
           :class="{ 'animate-spin': settingUp }"
-          :stroke-width="1.75"
         />
         {{ t('secretNotes.setup.button') }}
       </Button>
@@ -147,7 +146,7 @@ function toggleRecovery() {
     <!-- Locked -->
     <form v-else class="w-full max-w-sm text-center" @submit.prevent="unlock">
       <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-muted">
-        <LockKeyhole class="h-6 w-6 text-muted-foreground" :stroke-width="1.5" />
+        <LockKeyhole class="h-6 w-6 text-muted-foreground" />
       </div>
       <h2 class="text-sm font-semibold">{{ t('secretNotes.unlock.title') }}</h2>
       <p class="mt-1 text-xs text-muted-foreground">
@@ -182,7 +181,6 @@ function toggleRecovery() {
           :is="unlocking ? Loader2 : LockKeyhole"
           class="h-3.5 w-3.5"
           :class="{ 'animate-spin': unlocking }"
-          :stroke-width="1.75"
         />
         {{ t('secretNotes.unlock.button') }}
       </Button>

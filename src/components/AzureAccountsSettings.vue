@@ -213,7 +213,7 @@ onMounted(() => {
 <template>
   <Card body-class="p-4 space-y-4">
     <template #header>
-      <CloudCog class="h-3.5 w-3.5 text-muted-foreground" :stroke-width="1.5" />
+      <CloudCog class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('settings.azure.title') }}</span>
       <InfoTip v-if="!accountId" :text="t('settings.azure.intro')" />
     </template>
@@ -268,8 +268,8 @@ onMounted(() => {
                 :disabled="busy[acc.id]"
                 @click="handleLogin(acc.id)"
               >
-                <Loader2 v-if="loggingIn[acc.id]" class="h-3 w-3 animate-spin" :stroke-width="1.75" />
-                <LogIn v-else class="h-3 w-3" :stroke-width="1.75" />
+                <Loader2 v-if="loggingIn[acc.id]" class="h-3 w-3 animate-spin" />
+                <LogIn v-else class="h-3 w-3" />
                 {{ t('settings.azure.login') }}
               </Button>
               <Button
@@ -280,7 +280,7 @@ onMounted(() => {
                 :disabled="busy[acc.id]"
                 @click="startEdit(acc)"
               >
-                <Pencil class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <Pencil class="h-3.5 w-3.5" />
               </Button>
               <Button
                 variant="destructive-ghost"
@@ -290,7 +290,7 @@ onMounted(() => {
                 :disabled="busy[acc.id]"
                 @click="handleDelete(acc.id)"
               >
-                <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+                <Trash2 class="h-3.5 w-3.5" />
               </Button>
             </div>
           </div>
@@ -374,8 +374,8 @@ onMounted(() => {
       </Banner>
       <div class="flex justify-end">
         <Button :disabled="!newLabel.trim() || adding" @click="handleAdd">
-          <Loader2 v-if="adding" class="h-3.5 w-3.5 animate-spin" :stroke-width="1.75" />
-          <Plus v-else class="h-3.5 w-3.5" :stroke-width="2" />
+          <Loader2 v-if="adding" class="h-3.5 w-3.5 animate-spin" />
+          <Plus v-else class="h-3.5 w-3.5" />
           {{ adding ? t('settings.azure.loggingIn') : t('common.add') }}
         </Button>
       </div>

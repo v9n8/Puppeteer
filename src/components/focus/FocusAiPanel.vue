@@ -104,20 +104,20 @@ async function savePlan() {
       </h4>
       <template v-if="running">
         <span class="flex items-center gap-1 text-2xs text-muted-foreground">
-          <Loader2 class="h-3.5 w-3.5 animate-spin" :stroke-width="2" />
+          <Loader2 class="h-3.5 w-3.5 animate-spin" />
           {{ t('focus.ai.analyzing') }}
         </span>
         <Button variant="ghost" size="xs" @click="actions.cancelAnalyze(todo)">
-          <X class="h-3 w-3" :stroke-width="2" />
+          <X class="h-3 w-3" />
           {{ t('focus.ai.cancel') }}
         </Button>
       </template>
       <Button v-else variant="outline" size="xs" :disabled="todo.done" @click="analyze">
-        <Sparkles class="h-3 w-3" :stroke-width="1.75" />
+        <Sparkles class="h-3 w-3" />
         {{ todo.ai_plan ? t('focus.ai.reanalyze') : t('focus.ai.analyze') }}
       </Button>
       <Button variant="outline" size="xs" :disabled="todo.done" @click="actions.startWithAi(todo)">
-        <Rocket class="h-3 w-3" :stroke-width="1.75" />
+        <Rocket class="h-3 w-3" />
         {{ t('focus.ai.start') }}
       </Button>
     </div>
@@ -162,7 +162,7 @@ async function savePlan() {
     <div v-else-if="todo.ai_plan" class="space-y-1.5">
       <div class="markdown-output text-sm" v-html="renderText(todo.ai_plan)" />
       <Button variant="outline" size="xs" @click="editPlan">
-        <Pencil class="h-3 w-3" :stroke-width="1.75" />
+        <Pencil class="h-3 w-3" />
         {{ t('focus.ai.editPlan') }}
       </Button>
     </div>

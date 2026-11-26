@@ -541,7 +541,7 @@ function dotClass(row: McpRow): string {
           :aria-label="t('mcp.list.import')"
           @click="handleImport"
         >
-          <Upload class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Upload class="h-3.5 w-3.5" />
         </Button>
         <Button
           v-if="canImportTools"
@@ -552,7 +552,7 @@ function dotClass(row: McpRow): string {
           :aria-label="t('configImport.title')"
           @click="importToolsOpen = true"
         >
-          <Import class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Import class="h-3.5 w-3.5" />
         </Button>
         <Button
           variant="outline"
@@ -563,7 +563,7 @@ function dotClass(row: McpRow): string {
           :aria-label="t('common.refresh')"
           @click="refresh"
         >
-          <RotateCw class="h-3.5 w-3.5" :class="{ 'animate-spin': store.loading }" :stroke-width="1.75" />
+          <RotateCw class="h-3.5 w-3.5" :class="{ 'animate-spin': store.loading }" />
         </Button>
       </template>
 
@@ -612,7 +612,7 @@ function dotClass(row: McpRow): string {
     <div v-show="!narrow || showDetail" class="flex min-h-0 min-w-0 flex-1 flex-col">
       <div v-if="narrow" class="flex shrink-0 items-center border-b border-border/60 px-3 py-1.5">
         <Button variant="ghost" size="sm" @click="backToList">
-          <ChevronLeft class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <ChevronLeft class="h-3.5 w-3.5" />
           {{ t('mcp.list.backToList') }}
         </Button>
       </div>

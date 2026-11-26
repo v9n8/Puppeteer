@@ -89,7 +89,7 @@ function seeAll() {
             :title="t('misc.activeRuns.closeEsc')"
             :aria-label="t('misc.activeRuns.closeEsc')"
           >
-            <X class="h-3.5 w-3.5" :stroke-width="2" />
+            <X class="h-3.5 w-3.5" />
           </PopoverClose>
         </div>
 
@@ -114,7 +114,7 @@ function seeAll() {
             class="flex w-full cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-warning transition-colors hover:bg-warning/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             @click="openProcesses"
           >
-            <Cog class="h-3.5 w-3.5 shrink-0" :stroke-width="2" />
+            <Cog class="h-3.5 w-3.5 shrink-0" />
             <span class="flex-1">{{ t('misc.activeRuns.strayProcesses', { n: procs.stray }, procs.stray) }}</span>
           </button>
           <button

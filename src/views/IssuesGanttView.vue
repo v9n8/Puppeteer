@@ -274,7 +274,7 @@ function relativeTime(iso: string | null): string {
     <!-- Header -->
     <PageHeader :title="t('gantt.title')">
       <template #leading>
-        <GanttChartSquare class="h-4 w-4 text-primary shrink-0" :stroke-width="2" />
+        <GanttChartSquare class="h-4 w-4 text-primary shrink-0" />
       </template>
       <template #meta>
         <span class="text-muted-foreground/40 shrink-0">/</span>
@@ -298,7 +298,7 @@ function relativeTime(iso: string | null): string {
           {{ t('gantt.days') }}
         </label>
         <Button variant="outline" size="icon" :disabled="store.loading || !selectedProjectId" :title="t('common.refresh')" :aria-label="t('common.refresh')" @click="store.refresh(selectedProjectId, { force: true })">
-          <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': store.loading }" :stroke-width="1.75" />
+          <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': store.loading }" />
         </Button>
         <MergeBackButton v-if="isGanttWindow" screen="gantt" :path="ganttPath(selectedProjectId)" />
         <DetachButton v-else :target="detachTarget" />
@@ -310,7 +310,7 @@ function relativeTime(iso: string | null): string {
       <!-- No board-configured projects -->
       <div v-if="projectOptions.length === 0" class="flex flex-col items-center justify-center flex-1 min-h-0 p-6 text-center">
         <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-muted mb-4">
-          <FolderOpen class="h-6 w-6 text-muted-foreground" :stroke-width="1.5" />
+          <FolderOpen class="h-6 w-6 text-muted-foreground" />
         </div>
         <p class="text-sm font-medium">{{ t('gantt.noBoardTitle') }}</p>
         <p class="text-xs text-muted-foreground mt-1 max-w-72">
@@ -465,7 +465,7 @@ function relativeTime(iso: string | null): string {
         <!-- Empty -->
         <div v-if="filteredMilestones.length === 0" class="flex flex-1 flex-col items-center justify-center min-h-60 text-center">
           <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-muted mb-4">
-            <CircleDot class="h-6 w-6 text-muted-foreground" :stroke-width="1.5" />
+            <CircleDot class="h-6 w-6 text-muted-foreground" />
           </div>
           <p class="text-sm font-medium">{{ t('gantt.noOpenIssues') }}</p>
           <p class="text-xs text-muted-foreground mt-1">{{ t('gantt.noOpenIssuesHint') }}</p>

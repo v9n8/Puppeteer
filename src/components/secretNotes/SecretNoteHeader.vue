@@ -98,7 +98,7 @@ const metaTitle = computed(() => {
           :title="'⌘/Ctrl+Enter'"
           @click="emit('save')"
         >
-          <Loader2 v-if="saving" class="h-3.5 w-3.5 animate-spin" :stroke-width="1.75" />
+          <Loader2 v-if="saving" class="h-3.5 w-3.5 animate-spin" />
           {{ t('common.save') }}
         </Button>
       </template>
@@ -113,8 +113,8 @@ const metaTitle = computed(() => {
           :aria-label="revealed ? t('secretNotes.hide') : t('secretNotes.reveal')"
           @click="revealed ? emit('hide') : emit('reveal')"
         >
-          <Loader2 v-if="revealing" class="h-3.5 w-3.5 animate-spin" :stroke-width="1.75" />
-          <component :is="revealed ? EyeOff : Eye" v-else class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Loader2 v-if="revealing" class="h-3.5 w-3.5 animate-spin" />
+          <component :is="revealed ? EyeOff : Eye" v-else class="h-3.5 w-3.5" />
         </Button>
         <Button
           variant="outline"
@@ -124,7 +124,7 @@ const metaTitle = computed(() => {
           :aria-label="t('secretNotes.copy')"
           @click="emit('copy')"
         >
-          <Copy class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Copy class="h-3.5 w-3.5" />
         </Button>
         <Button
           variant="outline"
@@ -134,7 +134,7 @@ const metaTitle = computed(() => {
           :aria-label="t('item.edit')"
           @click="emit('edit')"
         >
-          <Pencil class="h-3.5 w-3.5" :stroke-width="1.75" />
+          <Pencil class="h-3.5 w-3.5" />
         </Button>
         <DropdownMenu align="right" class="shrink-0">
           <template #trigger>
@@ -144,11 +144,11 @@ const metaTitle = computed(() => {
               :title="t('item.moreActions')"
               :aria-label="t('item.moreActions')"
             >
-              <MoreHorizontal class="h-3.5 w-3.5" :stroke-width="1.75" />
+              <MoreHorizontal class="h-3.5 w-3.5" />
             </Button>
           </template>
           <DropdownItem variant="destructive" @click="emit('delete')">
-            <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <Trash2 class="h-3.5 w-3.5" />
             {{ t('common.delete') }}
           </DropdownItem>
         </DropdownMenu>

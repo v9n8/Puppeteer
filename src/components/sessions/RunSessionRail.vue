@@ -57,7 +57,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
         :class="leftTab === 'session' ? 'text-foreground border-primary' : 'text-muted-foreground border-transparent hover:text-foreground'"
         @click="leftTab = 'session'"
       >
-        <MessageSquare class="h-3.5 w-3.5" :stroke-width="2" />
+        <MessageSquare class="h-3.5 w-3.5" />
         {{ t('run.session') }}
       </button>
       <button
@@ -65,7 +65,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
         :class="leftTab === 'files' ? 'text-foreground border-primary' : 'text-muted-foreground border-transparent hover:text-foreground'"
         @click="leftTab = 'files'"
       >
-        <FolderTree class="h-3.5 w-3.5" :stroke-width="2" />
+        <FolderTree class="h-3.5 w-3.5" />
         {{ t('run.files') }}
       </button>
     </div>
@@ -76,7 +76,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
     <div v-show="leftTab === 'session'" class="p-3 border-b border-border">
       <div class="relative flex items-center gap-1.5">
         <Button class="flex-1" :disabled="creatingSession" @click="handleNewSession">
-          <Plus class="h-3.5 w-3.5" :stroke-width="2" />
+          <Plus class="h-3.5 w-3.5" />
           {{ creatingSession ? t('run.creating') : t('run.newSession') }}
         </Button>
         <span ref="fetchTriggerEl" class="inline-flex">
@@ -90,7 +90,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
             :aria-expanded="fetchOpen"
             @click="fetchOpen = !fetchOpen"
           >
-            <GitPullRequest class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <GitPullRequest class="h-3.5 w-3.5" />
           </Button>
         </span>
 
@@ -127,7 +127,6 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
         <component
           :is="detectedRef.kind === 'pr' ? GitPullRequest : Bug"
           class="h-3 w-3 shrink-0"
-          :stroke-width="1.75"
         />
         <span class="truncate">
           {{ detectedRef.kind === 'pr' ? t('run.labelPr') : t('run.issue') }}
@@ -177,7 +176,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
       <div class="shrink-0 border-b border-border">
         <div v-if="runsStore.runs.length > 0" class="px-2 pt-2.5">
           <div class="relative">
-            <Search class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" :stroke-width="1.75" />
+            <Search class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               v-model="sessionSearch"
               :placeholder="t('run.searchSessionsPlaceholder')"
@@ -192,7 +191,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
               :aria-label="t('run.clearSearch')"
               @click="sessionSearch = ''"
             >
-              <X class="h-3.5 w-3.5" :stroke-width="2" />
+              <X class="h-3.5 w-3.5" />
             </Button>
           </div>
         </div>
@@ -210,7 +209,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
             :aria-label="t('run.resortSessionsTitle')"
             @click="runsStore.sortRuns()"
           >
-            <ArrowUpDown class="h-3.5 w-3.5" :stroke-width="1.75" />
+            <ArrowUpDown class="h-3.5 w-3.5" />
           </Button>
         </div>
       </div>
@@ -259,7 +258,6 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
                 runIconColorClass(run),
                 { 'animate-spin': runIsRunning(run) },
               ]"
-              :stroke-width="1.75"
               :title="runStatusTitle(run)"
             />
             <div class="min-w-0 flex-1">
@@ -274,19 +272,16 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
                 <Pin
                   v-if="run.pinned"
                   class="h-3 w-3 text-primary"
-                  :stroke-width="2"
                   :aria-label="t('run.pinned')"
                 />
                 <Shield
                   v-if="run.protected"
                   class="h-3 w-3 text-success"
-                  :stroke-width="2"
                   :aria-label="t('run.protected')"
                 />
                 <Shield
                   v-else-if="isProtectedByConductor(run)"
                   class="h-3 w-3 text-success/50"
-                  :stroke-width="2"
                   :aria-label="t('run.protectedByConductor')"
                   :title="t('run.protectedByConductor')"
                 />
@@ -296,7 +291,6 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
                 :is="runRefIcon(run)"
                 v-if="runRefIcon(run)"
                 class="h-3 w-3 shrink-0 text-muted-foreground"
-                :stroke-width="1.75"
               />
               <span
                 class="flex-1 min-w-0 truncate text-foreground leading-[1.4]"
@@ -316,7 +310,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
                 class="flex shrink-0 items-center gap-0.5 font-mono text-2xs text-muted-foreground"
                 :title="t('conductor.workerCountShort', { n: runWorkerCount(run) })"
               >
-                <Network class="h-3 w-3" :stroke-width="1.75" />{{ runWorkerCount(run) }}
+                <Network class="h-3 w-3" />{{ runWorkerCount(run) }}
               </span>
               <!-- Animated attention marker: this run is waiting for a
                    permission / question answer (replaces the floating toast). -->
@@ -333,7 +327,6 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
                 <component
                   :is="pendingRequest(run.id)?.tool_name === 'AskUserQuestion' ? MessageCircleQuestion : ShieldQuestion"
                   class="relative h-4 w-4"
-                  :stroke-width="2"
                 />
               </span>
               <!-- Relative age (compact/dense). The ⋯ trigger takes the row's
@@ -400,7 +393,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
                 </span>
               </div>
               <span class="mt-1 flex items-center gap-1" :class="{ invisible: !runStarted(run) }" :title="t('run.lastActivity')">
-                <Clock class="h-2.5 w-2.5 shrink-0" :stroke-width="1.5" />
+                <Clock class="h-2.5 w-2.5 shrink-0" />
                 {{ runTimestamp(runActivityAt(run)) }}
               </span>
             </div>
@@ -430,7 +423,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
                   :aria-label="t('run.moreActions')"
                   :title="t('run.moreActions')"
                 >
-                  <MoreHorizontal class="h-3.5 w-3.5" :stroke-width="1.75" />
+                  <MoreHorizontal class="h-3.5 w-3.5" />
                 </Button>
               </template>
 
@@ -445,7 +438,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
             class="absolute inset-0 z-20 flex items-center gap-2 px-3 bg-card"
             @click.stop
           >
-            <Pencil class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+            <Pencil class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <input
               :ref="setRenameInputRef"
               v-model="renameDraft"
@@ -457,10 +450,10 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
               @blur="commitRename(run.id)"
             />
             <Button variant="ghost" size="icon-sm" :aria-label="t('run.saveName')" :title="t('common.save')" @mousedown.prevent @click.stop="commitRename(run.id)">
-              <Check class="h-3.5 w-3.5" :stroke-width="2" />
+              <Check class="h-3.5 w-3.5" />
             </Button>
             <Button variant="ghost" size="icon-sm" :aria-label="t('run.cancelRename')" :title="t('common.cancel')" @mousedown.prevent @click.stop="cancelRename()">
-              <X class="h-3.5 w-3.5" :stroke-width="2" />
+              <X class="h-3.5 w-3.5" />
             </Button>
           </div>
         </div>
@@ -478,7 +471,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
           :aria-label="t('run.historyPrevPage')"
           @click="goToHistoryPage(pagedRuns.page - 1)"
         >
-          <ChevronLeft class="h-3.5 w-3.5" :stroke-width="2" />
+          <ChevronLeft class="h-3.5 w-3.5" />
         </Button>
         <span class="text-2xs tabular-nums text-muted-foreground">
           {{ t('run.historyPageOf', { page: pagedRuns.page, total: pagedRuns.totalPages }) }}
@@ -491,7 +484,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
           :aria-label="t('run.historyNextPage')"
           @click="goToHistoryPage(pagedRuns.page + 1)"
         >
-          <ChevronRight class="h-3.5 w-3.5" :stroke-width="2" />
+          <ChevronRight class="h-3.5 w-3.5" />
         </Button>
       </div>
     </div>

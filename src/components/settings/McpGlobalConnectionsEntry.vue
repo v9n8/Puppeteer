@@ -23,7 +23,7 @@ onUnmounted(() => store.unwatch(null))
 
 <template>
   <button type="button" class="cursor-pointer text-left" :class="rowClass(selected)" @click="emit('select')">
-    <Globe class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+    <Globe class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
     <span class="flex min-w-0 flex-1 flex-col">
       <span class="truncate text-sm font-medium leading-snug">{{ t('mcp.discovery.globalTitle') }}</span>
       <span class="mt-1 truncate text-2xs text-muted-foreground/70">

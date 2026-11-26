@@ -48,12 +48,12 @@ function reloadApp() {
     <p class="text-2xs text-muted-foreground">{{ t('settings.backup.report.reloginHint') }}</p>
     <ul v-if="report.warnings.length" class="space-y-1 text-2xs text-warning">
       <li v-for="(w, i) in report.warnings" :key="i" class="flex items-start gap-1.5">
-        <AlertTriangle class="mt-px h-3 w-3 shrink-0" :stroke-width="1.75" />
+        <AlertTriangle class="mt-px h-3 w-3 shrink-0" />
         <span class="break-all">{{ w }}</span>
       </li>
     </ul>
     <Button variant="outline" size="xs" @click="reloadApp">
-      <RotateCcw class="h-3 w-3" :stroke-width="1.75" />
+      <RotateCcw class="h-3 w-3" />
       {{ t('settings.backup.report.reload') }}
     </Button>
   </div>

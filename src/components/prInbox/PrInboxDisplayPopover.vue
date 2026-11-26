@@ -66,7 +66,7 @@ function manageBots() {
       :aria-label="t('prInbox.display.button')"
       @click="open = !open"
     >
-      <SlidersHorizontal class="h-3.5 w-3.5" :stroke-width="1.75" />
+      <SlidersHorizontal class="h-3.5 w-3.5" />
       <span class="hidden @[30rem]/toolbar:inline">{{ t('prInbox.display.button') }}</span>
     </Button>
 
@@ -94,7 +94,7 @@ function manageBots() {
             @keydown="onRadioKey($event, g)"
           >
             <span class="min-w-0 flex-1 truncate">{{ t(`prInbox.groupBy.${g}`) }}</span>
-            <Check v-if="store.groupBy === g" class="h-4 w-4 shrink-0 text-primary" :stroke-width="2" />
+            <Check v-if="store.groupBy === g" class="h-4 w-4 shrink-0 text-primary" />
           </button>
         </div>
       </div>
@@ -119,7 +119,7 @@ function manageBots() {
           class="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           @click="store.setHideBots(!store.hideBots)"
         >
-          <EyeOff class="h-4 w-4 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+          <EyeOff class="h-4 w-4 shrink-0 text-muted-foreground" />
           <span class="min-w-0 flex-1">
             <span class="block text-sm text-foreground">{{ t('prInbox.hideBots') }}</span>
           </span>
@@ -138,10 +138,10 @@ function manageBots() {
           class="mt-1 flex w-full items-center gap-2 rounded-md px-1 py-1 text-left cursor-pointer hover:bg-accent/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           @click="manageBots"
         >
-          <KeyRound class="h-4 w-4 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+          <KeyRound class="h-4 w-4 shrink-0 text-muted-foreground" />
           <span class="min-w-0 flex-1 text-sm text-foreground truncate">{{ t('prInbox.botAccounts.button') }}</span>
           <span v-if="store.botLogins.length > 0" class="text-2xs text-muted-foreground tabular-nums">{{ store.botLogins.length }}</span>
-          <ChevronRight class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+          <ChevronRight class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         </button>
       </div>
     </div>

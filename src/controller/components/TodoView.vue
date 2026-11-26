@@ -132,7 +132,7 @@ const CHIP_TONES: Record<string, string> = {
           :aria-label="t('controller.data.dismiss')"
           @click="emit('clear-error')"
         >
-          <X class="h-3.5 w-3.5" :stroke-width="2" />
+          <X class="h-3.5 w-3.5" />
         </button>
       </template>
     </Banner>
@@ -167,7 +167,7 @@ const CHIP_TONES: Record<string, string> = {
         </Button>
       </div>
       <p v-else-if="todos === null" class="flex items-center justify-center gap-2 py-10 text-sm text-foreground/50">
-        <Loader2 class="h-4 w-4 animate-spin" :stroke-width="2" /> {{ t('controller.data.loading') }}
+        <Loader2 class="h-4 w-4 animate-spin" /> {{ t('controller.data.loading') }}
       </p>
       <p v-else-if="isEmpty" class="py-10 text-center text-sm text-foreground/50">
         {{
