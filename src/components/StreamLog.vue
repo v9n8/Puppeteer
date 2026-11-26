@@ -17,6 +17,7 @@ import DiffView from './DiffView.vue'
 import MsgActions, { type MsgActionsState } from './sessions/MsgActions.vue'
 import MessageFullscreen from './sessions/MessageFullscreen.vue'
 import TurnActivityHeader from './sessions/TurnActivityHeader.vue'
+import SubagentGroup from './sessions/SubagentGroup.vue'
 import WorkerResultCards from './conductor/WorkerResultCards.vue'
 import TurnCutMark from './sessions/TurnCutMark.vue'
 import ThinkingBlock from './sessions/ThinkingBlock.vue'
@@ -27,8 +28,9 @@ import { pickSurface } from '@/lib/selectionSurface'
 import { selectionHost, selectionQuoteNote, selectionSurfaces, surfaceEls } from '@/composables/useSelectionSurface'
 import { turnAnswerText, turnFooters, turnPromptAt, type TurnAction, type TurnFooter } from '@/lib/turnActions'
 import {
-  activityMatches, activityOpen, formatActivityDuration, turnActivity, type TurnActivity, type TurnActivityMap,
+  activityMatches, activityOpen, formatActivityDuration, subagentFindHits, turnActivity, type TurnActivity, type TurnActivityMap,
 } from '@/lib/turnActivity'
+import { isAgentToolName as isAgentTool, latestSubagentTool, subagentGroups } from '@/lib/subagentGroups'
 import { thinkingFindHits } from '@/lib/thinkingFold'
 import { hasThinkingText } from '@/lib/turnModel'
 import { stripQuotePrefix, type QuoteCard, type QuoteSetView, type RunQuote } from '@/lib/quote'
@@ -341,10 +343,6 @@ function asStr(v: unknown): string {
 }
 
 // --- Agent (Task): a delegated sub-agent run --------------------------------
-function isAgentTool(name: string): boolean {
-  const n = (name || '').toLowerCase()
-  return n === 'task' || n === 'agent'
-}
 function agentInfo(input: unknown): { subagent: string; description: string; prompt: string } {
   const o = asObj(input)
   return { subagent: asStr(o.subagent_type), description: asStr(o.description), prompt: asStr(o.prompt) }
@@ -1042,7 +1040,14 @@ watch(() => props.quoteReveal, (r) => {
   if (changed) blockChoice.value = next
 })
 
+// A subagent's entries show inside its Agent card (lib/subagentGroups), never in the list.
+const subagents = computed(() => subagentGroups(props.entries))
+const subagentFind = computed(() =>
+  subagentFindHits(props.entries, subagents.value.childrenOf, props.findQuery, !!props.findCaseSensitive),
+)
+
 function isFolded(i: number): boolean {
+  if (subagents.value.grouped.has(i)) return true
   const bi = activity.value.memberOf.get(i)
   return bi !== undefined && !blockOpen.value[bi]
 }
@@ -1104,7 +1109,7 @@ function toolResult(e: StreamEntry): unknown {
         v-entry-size
         :data-user-turn="entry.kind === 'user' ? i : undefined"
         :class="{ 'stream-entry': running && i !== entries.length - 1, 'turn-step-wrap': stepClass(i) === 'turn-step' }"
-        v-memo="[entry, toolResult(entry), expanded[i], expandedCompacts.has(i), copiedCmd[i], expandedMessageIndices.has(i), running && i === entries.length - 1, i === streamingTextIndex ? shownLength : -1, footerKey(i), stepClass(i), quoteSetOf(entry), fileListVersion, entry.kind === 'user' ? promptPathsVersion : 0, thinkingHits.has(i)]"
+        v-memo="[entry, toolResult(entry), expanded[i], expandedCompacts.has(i), copiedCmd[i], expandedMessageIndices.has(i), running && i === entries.length - 1, i === streamingTextIndex ? shownLength : -1, footerKey(i), stepClass(i), quoteSetOf(entry), fileListVersion, entry.kind === 'user' ? promptPathsVersion : 0, subagents.childrenOf.get(i)?.length, subagentFind.has(i), thinkingHits.has(i)]"
       >
       <div :class="stepClass(i)">
       <!-- System init banner -->
@@ -1398,15 +1403,17 @@ function toolResult(e: StreamEntry): unknown {
             :class="{ 'animate-pulse': !entry.task.done }"
             :title="entry.task.summary"
           >{{ taskProgressText(entry.task) }}</span>
+          <span v-else-if="!entry.result && latestSubagentTool(entries, subagents.childrenOf.get(i))" class="text-2xs font-mono text-foreground/45 truncate animate-pulse">{{ latestSubagentTool(entries, subagents.childrenOf.get(i)) }}</span>
           <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" :stroke-width="1.75" />{{ t('streamLog.error') }}</span>
           <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" :stroke-width="1.75" /></span>
           <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
         </button>
-        <div v-if="expanded[i]" class="border-t border-border">
+        <div v-if="expanded[i] || subagentFind.has(i)" class="border-t border-border">
           <div v-if="agentInfo(entry.input).prompt" class="px-3 py-2 bg-black/20 dark:bg-black/25">
             <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">{{ t('streamLog.task') }}</div>
             <pre class="text-2xs font-mono text-foreground/70 whitespace-pre-wrap break-words max-h-60 overflow-auto">{{ agentInfo(entry.input).prompt }}</pre>
           </div>
+          <SubagentGroup v-if="subagents.childrenOf.has(i)" :entries="entries" :children="subagents.childrenOf.get(i)!" :tool-style="toolStyle" :find-hit="subagentFind.has(i)" />
           <div v-if="entry.result" class="px-3 py-2 border-t border-border">
             <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">{{ entry.result.is_error ? t('streamLog.error') : t('streamLog.result') }}</div>
             <div

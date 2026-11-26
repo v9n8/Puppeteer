@@ -5,9 +5,11 @@
 // `@/` imports so it can be unit-tested with `node --test`.
 import { toolFileTargets } from './toolFiles.ts'
 import { engineTurns, hasThinkingText, isMainStep } from './turnModel.ts'
+import { subagentGroups } from './subagentGroups.ts'
 
 interface EntryLike {
   kind: string
+  id?: string
   text?: string
   name?: string
   input?: unknown
@@ -17,6 +19,8 @@ interface EntryLike {
   duration_ms?: number
   /** Written by a subagent (see lib/streamEvents `StreamEntry`). */
   sub?: boolean
+  /** The Agent call a subagent's entry belongs to (see lib/streamEvents `StreamEntry`). */
+  parent?: string
 }
 
 /** One turn's folded work. */
@@ -35,6 +39,11 @@ export interface TurnActivity {
    * plan, a question to the user, an error) stay visible even when folded.
    */
   members: number[]
+  /**
+   * The subagent entries listed inside the block's Agent cards (lib/subagentGroups),
+   * ascending: not folded entries themselves, but what a ⌘F hit can open.
+   */
+  nested: number[]
   /** The main agent's tool calls and thinking blocks (a subagent's fold in, uncounted). */
   steps: number
   /** Distinct files the turn's successful edit / write calls touched. */
@@ -95,18 +104,22 @@ export function foldsAway(e: EntryLike): boolean {
  * part ends at the main agent's last step: its text after that is the answer
  * and stays out of the block, text before it is commentary and folds in. A
  * subagent's entries always fold, wherever they are, and are not counted as
- * steps. An engine turn with neither a foldable step nor subagent work gets no
- * block. While `running`, the open engine turn is the running one; text after
- * its latest step counts as the answer until a new step follows it.
+ * steps; those shown inside their Agent card (lib/subagentGroups) are no
+ * members at all, the card is. An engine turn with neither a foldable step nor
+ * subagent work of its own gets no block. While `running`, the open engine
+ * turn is the running one; text after its latest step counts as the answer
+ * until a new step follows it.
  */
 export function turnActivity(entries: readonly EntryLike[], running: boolean): TurnActivityMap {
   const blocks: TurnActivity[] = []
   const memberOf = new Map<number, number>()
   const headerAt = new Map<number, number>()
+  const subagents = subagentGroups(entries)
 
   for (const turn of engineTurns(entries, running)) {
     if (turn.lastStep === -1 && !turn.hasSub) continue
     const members: number[] = []
+    const nested: number[] = []
     let steps = 0
     let errors = 0
     const files = new Set<string>()
@@ -118,12 +131,15 @@ export function turnActivity(entries: readonly EntryLike[], running: boolean): T
       }
       // A settled thinking block with no text shows nowhere: nothing to fold.
       if (e.kind === 'thinking' && !hasThinkingText(e)) continue
+      if (subagents.grouped.has(i)) continue
       if (e.sub) {
         members.push(i)
         continue
       }
       if (i > turn.lastStep || !foldsAway(e)) continue
       members.push(i)
+      const children = subagents.childrenOf.get(i)
+      if (children) nested.push(...children)
       if (!isMainStep(e)) continue
       steps++
       if (e.kind === 'tool' && e.result?.is_error) errors++
@@ -139,6 +155,7 @@ export function turnActivity(entries: readonly EntryLike[], running: boolean): T
       at: members[0],
       keyAt: turn.openAt >= 0 ? turn.openAt : members[0],
       members,
+      nested,
       steps,
       filesEdited: files.size,
       errors,
@@ -195,18 +212,37 @@ function visibleText(e: EntryLike): string {
  */
 export function activityMatches(
   entries: readonly EntryLike[],
-  block: Pick<TurnActivity, 'members'>,
+  block: Pick<TurnActivity, 'members'> & Partial<Pick<TurnActivity, 'nested'>>,
   query: string,
   caseSensitive = false,
 ): boolean {
   if (!query) return false
   const q = caseSensitive ? query : query.toLowerCase()
-  return block.members.some((i) => {
+  const hit = (i: number) => {
     const e = entries[i]
     if (!e) return false
     const text = visibleText(e)
     return (caseSensitive ? text : text.toLowerCase()).includes(q)
-  })
+  }
+  return block.members.some(hit) || !!block.nested?.some(hit)
+}
+
+/**
+ * The Agent cards whose subagent steps hold a ⌘F query, so the card and its
+ * step list can open for the in-page highlight, like `activityMatches`.
+ */
+export function subagentFindHits(
+  entries: readonly EntryLike[],
+  childrenOf: ReadonlyMap<number, number[]>,
+  query: string | undefined,
+  caseSensitive = false,
+): Set<number> {
+  const hits = new Set<number>()
+  if (!query) return hits
+  for (const [card, children] of childrenOf) {
+    if (activityMatches(entries, { members: children }, query, caseSensitive)) hits.add(card)
+  }
+  return hits
 }
 
 /** Header duration: `850ms`, `12.3s`, `4m 05s`, `1h 02m`. */

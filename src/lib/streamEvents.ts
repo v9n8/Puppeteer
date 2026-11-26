@@ -6,6 +6,7 @@ import { applyPartialEvent, countMainTextBlocks, partialSlot, priorTextBlocks } 
 import { applyUserEvent, type IdeContextItem, type ImageAttachment } from './streamUserMessage'
 import { applyResultEvent } from './streamResult'
 import { applyContextUsage, type ContextMeter } from './contextMeter'
+import { subagentFlags } from './subagentGroups'
 
 export { parseIdeContext } from './streamUserMessage'
 export type { IdeContextItem, ImageAttachment } from './streamUserMessage'
@@ -32,10 +33,12 @@ export type StreamEntry =
    * (UX-29). Claude's `message.id` survives in transcripts; Codex gets one from
    * its sidecar. Absent while streaming and in logs written without one.
    * `sub`: written by a subagent (`parent_tool_use_id`), not the main thread;
-   * absent on main-thread entries. Same on `thinking`, `tool` and `injected`.
+   * absent on main-thread entries. `parent`: that `parent_tool_use_id`, the
+   * Agent call the subagent works for (lib/subagentGroups shows the entry in
+   * its card). Same on `thinking`, `tool` and `injected`.
    */
-  | { kind: 'text'; text: string; streaming?: boolean; mid?: string; block?: number; sub?: boolean }
-  | { kind: 'thinking'; text: string; streaming?: boolean; sub?: boolean }
+  | { kind: 'text'; text: string; streaming?: boolean; mid?: string; block?: number; sub?: boolean; parent?: string }
+  | { kind: 'thinking'; text: string; streaming?: boolean; sub?: boolean; parent?: string }
   /**
    * `turn`: the Rewind snapshot taken before this prompt (Puppeteer's log only).
    * `quoteSet`: names the structured quotes the prompt carried (`runs::quotes`).
@@ -61,7 +64,7 @@ export type StreamEntry =
   | { kind: 'compact'; summary: string; preTokens?: number; postTokens?: number }
   | { kind: 'command'; name: string; args?: string; stdout?: string }
   /** Harness-injected user message (skill body, conductor nudge, task wake-up, interrupt, meta) — collapsed by default. */
-  | { kind: 'injected'; source: 'skill' | 'session' | 'system' | 'task' | 'interrupt'; label?: string; text: string; sub?: boolean }
+  | { kind: 'injected'; source: 'skill' | 'session' | 'system' | 'task' | 'interrupt'; label?: string; text: string; sub?: boolean; parent?: string }
   /** The workers that finished a turn, one result card each (V3-30), with the nudge the conductor got after them. */
   | { kind: 'worker_results'; workers: WorkerResult[]; nudge?: string }
   /** The turn above was cut short (V3-29): a one-line mark, not a message. */
@@ -74,6 +77,7 @@ export type StreamEntry =
       displayName?: string
       serverDisplayName?: string
       sub?: boolean
+      parent?: string
       result?: { content: string; is_error: boolean }
       /** How long the call has run, from the engine's `tool_progress` (Claude). */
       elapsedSecs?: number
@@ -324,7 +328,7 @@ export function applyStreamEvent(
       }
     }
     const mainThread = e.parent_tool_use_id == null
-    const subFlag = mainThread ? {} : { sub: true as const }
+    const subFlag = mainThread ? {} : subagentFlags(e.parent_tool_use_id)
     // The SDK sends a message one content block per event, all with the same
     // id: number its text blocks across those events.
     const mid = typeof message?.id === 'string' && message.id ? message.id : undefined

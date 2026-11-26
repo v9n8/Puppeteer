@@ -114,6 +114,10 @@
     "expandAll": "Hiện các bước của mọi lượt",
     "collapseAll": "Thu gọn các bước của lượt đã xong"
   },
+  "subagent": {
+    "expand": "Hiện các bước của sub-agent",
+    "collapse": "Ẩn các bước của sub-agent"
+  },
   "turnCut": {
     "title": "Đã dừng giữa chừng",
     "user": "· bạn bấm Hủy lúc {time}",

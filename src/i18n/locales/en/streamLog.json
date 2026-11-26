@@ -114,6 +114,10 @@
     "expandAll": "Show the steps of every turn",
     "collapseAll": "Fold the steps of finished turns"
   },
+  "subagent": {
+    "expand": "Show the subagent's steps",
+    "collapse": "Hide the subagent's steps"
+  },
   "turnCut": {
     "title": "Stopped mid-turn",
     "user": "· you pressed Cancel at {time}",

@@ -3,6 +3,7 @@
 // the harness injected. Kept free of Vue / DOM / `@/` imports so it can be
 // unit-tested with `node --test`.
 import { attachNudge } from './workerResults'
+import { subagentFlags } from './subagentGroups'
 import type { StreamEntry, StreamState } from './streamEvents'
 
 /** A pasted/attached image carried on a user message. `data` is raw base64. */
@@ -258,7 +259,7 @@ export function applyUserEvent(state: Pick<StreamState, 'entries' | 'toolIndex'>
     if (!text) return
     const injected = classifyInjected(e, text)
     if (injected) {
-      if (subUser) injected.sub = true
+      if (subUser) Object.assign(injected, subagentFlags(e.parent_tool_use_id))
       if (!attachNudge(state.entries, injected)) state.entries.push(injected)
       return
     }
@@ -302,7 +303,7 @@ export function applyUserEvent(state: Pick<StreamState, 'entries' | 'toolIndex'>
   if (userText) {
     const injected = classifyInjected(e, userText)
     if (injected) {
-      if (subUser) injected.sub = true
+      if (subUser) Object.assign(injected, subagentFlags(e.parent_tool_use_id))
       if (!attachNudge(state.entries, injected)) state.entries.push(injected)
       return
     }
