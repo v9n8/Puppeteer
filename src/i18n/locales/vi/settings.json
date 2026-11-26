@@ -420,7 +420,10 @@
     "sameAsSession": "Giống session",
     "subagentModelHint": "Model cho các sub-agent mà một session Claude gọi. File agent tự ghi model thì giữ model đó. Giá trị trong khối env của settings.json của Claude Code thắng giá trị này.",
     "subagentEffort": "Effort của sub-agent",
-    "subagentEffortHint": "Effort cho các sub-agent mà một session Claude gọi, khi cả file agent lẫn lần gọi đều không ghi mức."
+    "subagentEffortHint": "Effort cho các sub-agent mà một session Claude gọi, khi cả file agent lẫn lần gọi đều không ghi mức.",
+    "compactWindow": "Trần tự nén",
+    "compactWindowHint": "Claude Code tự nén hội thoại của session khi context gần tới mức này, nên session dài gửi ít hơn ở mỗi lần gọi. Mỗi lần nén mất bớt chi tiết và tốn khoảng một phút. Áp dụng từ lượt kế tiếp của session.",
+    "compactWindowOff": "Tắt (mặc định của Claude Code)"
   },
   "translate": {
     "title": "Dịch",

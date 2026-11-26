@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // Settings → "Defaults for new sessions": engine, the model of each engine,
-// permission mode, effort, response style, worker cap and effort, and the model
-// and effort of its sub-agents a new session starts with. The one
-// place these keys are edited; Settings › Model scans the model lists and picks
-// the models offered here. Translation has its own section (TranslateSettings).
+// permission mode, effort, response style, worker cap and effort, the model
+// and effort of its sub-agents, and the auto-compact ceiling a new session
+// starts with. The one place these keys are edited; Settings › Model scans the
+// model lists and picks the models offered here. Translation has its own section (TranslateSettings).
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowUpRight, Sparkles } from 'lucide-vue-next'
@@ -57,6 +57,19 @@ const workerEffortOptions = computed(() =>
 const subagentEffortOptions = computed(() =>
   inheritOptions(SUBAGENT_EFFORT_LEVELS, settings.value.claude_subagent_effort, t('settings.ai.sameAsSession')),
 )
+
+// Auto-compact ceiling (runs::compact_window): off by default; a value set
+// another way (backup, Remote Control) stays listed so the select shows it.
+const compactWindowOptions = computed<SelectOption[]>(() => {
+  const out: SelectOption[] = [
+    { value: '', label: t('settings.ai.compactWindowOff') },
+    { value: '300k', label: '300k' },
+    { value: '400k', label: '400k' },
+  ]
+  const current = settings.value.claude_auto_compact_window
+  if (current && !out.some((o) => o.value === current)) out.push({ value: current, label: current })
+  return out
+})
 
 // The worker cap is typed into a draft and saved clamped once the field is left,
 // so "0" or "500" is stored as 1 or 100 and a half-typed number never auto-saves.
@@ -173,6 +186,9 @@ const styleOptions = computed(() => {
       </SettingsRow>
       <SettingsRow search-id="ai-subagentEffort" :label="t('settings.ai.subagentEffort')" :hint="t('settings.ai.subagentEffortHint')">
         <AppSelect size="sm" v-model="settings.claude_subagent_effort" :options="subagentEffortOptions" />
+      </SettingsRow>
+      <SettingsRow search-id="ai-compactWindow" :label="t('settings.ai.compactWindow')" :hint="t('settings.ai.compactWindowHint')">
+        <AppSelect size="sm" v-model="settings.claude_auto_compact_window" :options="compactWindowOptions" />
       </SettingsRow>
   </Card>
   </div>

@@ -42,6 +42,9 @@ pub struct AppSettings {
     /// Their effort: "low" | "medium" | "high", or "inherit" for the session's.
     /// Unset = "medium".
     pub claude_subagent_effort: String,
+    /// Auto-compact ceiling of a Claude session, e.g. "400k"; "" = off (the
+    /// CLI's own window). See `runs::compact_window`.
+    pub claude_auto_compact_window: String,
     /// QO-06 routing switches (Settings › Routing): "true" | "false"; unset = on.
     /// See `runs::routing::policy`, `runs::routing::escalate`, `runs::routing::update`.
     #[serde(rename = "routing.policy_enabled")]
@@ -154,6 +157,7 @@ pub const PORTABLE_SETTING_KEYS: &[&str] = &[
     "worker_effort",
     "claude_subagent_model",
     "claude_subagent_effort",
+    "claude_auto_compact_window",
     // QO-06 routing switches (`runs::routing::policy`, `runs::routing::escalate`).
     "routing.policy_enabled",
     "routing.escalation_enabled",
@@ -233,6 +237,7 @@ pub async fn get_settings(db: State<'_, Db>) -> Result<AppSettings, String> {
         worker_effort: crate::conductor::defaults::DEFAULT_WORKER_EFFORT.to_string(),
         claude_subagent_model: String::new(),
         claude_subagent_effort: crate::runs::subagent_env::DEFAULT_EFFORT.to_string(),
+        claude_auto_compact_window: String::new(),
         routing_policy_enabled: "true".to_string(),
         routing_escalation_enabled: "true".to_string(),
         routing_auto_update: "true".to_string(),
@@ -284,6 +289,7 @@ pub async fn get_settings(db: State<'_, Db>) -> Result<AppSettings, String> {
             "worker_effort" => settings.worker_effort = value,
             "claude_subagent_model" => settings.claude_subagent_model = value,
             "claude_subagent_effort" => settings.claude_subagent_effort = value,
+            "claude_auto_compact_window" => settings.claude_auto_compact_window = value,
             "routing.policy_enabled" => settings.routing_policy_enabled = value,
             "routing.escalation_enabled" => settings.routing_escalation_enabled = value,
             "routing.auto_update" => settings.routing_auto_update = value,

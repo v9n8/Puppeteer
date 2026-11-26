@@ -420,7 +420,10 @@
     "sameAsSession": "Same as the session",
     "subagentModelHint": "Model for the sub-agents a Claude session starts. An agent file that names its own model keeps it. A value in the env block of Claude Code's own settings.json wins over this one.",
     "subagentEffort": "Sub-agent effort",
-    "subagentEffortHint": "Effort for the sub-agents a Claude session starts, when neither the agent file nor the call names one."
+    "subagentEffortHint": "Effort for the sub-agents a Claude session starts, when neither the agent file nor the call names one.",
+    "compactWindow": "Auto-compact ceiling",
+    "compactWindowHint": "Claude Code compacts a session's conversation once its context nears this size, so a long session sends less on every call. A compaction drops detail and takes about a minute. Applies from a session's next turn.",
+    "compactWindowOff": "Off (Claude Code's own)"
   },
   "translate": {
     "title": "Translation",

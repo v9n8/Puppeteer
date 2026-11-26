@@ -579,6 +579,9 @@ pub(crate) async fn start_run_inner(
         if let Some(note) = crate::runs::subagent_env::apply(db, &project_id, &mut cmd).await {
             log_buf.lock().await.push_str(&note);
         }
+        if let Some(note) = crate::runs::compact_window::apply(db, &mut cmd).await {
+            log_buf.lock().await.push_str(&note);
+        }
         if let Some(e) = &effort {
             cmd.env("PUPPETEER_EFFORT", e);
         }
@@ -5087,6 +5090,7 @@ pub(crate) async fn resume_run_with(
     let broker_run: Option<BrokerRunGuard> = Some(broker);
     let mcp_server_count;
     let mut subagent_note = None;
+    let mut compact_note = None;
     if let Some(codex) = &codex {
         cmd.env("PUPPETEER_PERMISSION_MODE", &permission_mode);
         cmd.env("PUPPETEER_CODEX_KEEP_OPEN", "1");
@@ -5164,6 +5168,7 @@ pub(crate) async fn resume_run_with(
         }
         apply_claude_fallback_model(&mut cmd, claude_fallback_model.as_deref());
         subagent_note = crate::runs::subagent_env::apply(db.inner(), &project_id, &mut cmd).await;
+        compact_note = crate::runs::compact_window::apply(db.inner(), &mut cmd).await;
         if let Some(e) = &effort {
             cmd.env("PUPPETEER_EFFORT", e);
         }
@@ -5274,6 +5279,7 @@ pub(crate) async fn resume_run_with(
             buf.push_str(&codex.log_lines());
         }
         buf.push_str(subagent_note.as_deref().unwrap_or_default());
+        buf.push_str(compact_note.as_deref().unwrap_or_default());
     }
 
     {

@@ -1,0 +1,201 @@
+//! The auto-compact ceiling of a Claude turn: Claude Code compacts the
+//! conversation once its context nears [`ENV`], so a lower ceiling stops a long
+//! session from sending a very large context on every call. Calls above 250k
+//! tokens were about 40% of the measured token use, and every compaction was a
+//! manual one.
+//!
+//! Settings › New sessions picks the value; it ships off ("" = the CLI's own
+//! window). Like `runs::subagent_env`, every Claude turn with tools, started or
+//! resumed, gets the variable set or removed here, read at spawn time: a change
+//! applies from the session's next turn. Removing it also keeps a value in the
+//! app's own environment from reaching the CLI while the setting is off.
+//!
+//! The CLI takes a size such as `400k` or `400000` and clamps one outside its
+//! range to the nearest bound, with its own warning. A value that is no size at
+//! all is left out here and the run log says why ([`apply`]).
+//!
+//! Not for Codex, side tasks (`commands::translate`), the model check
+//! (`commands::models`) or the `/usage` probe (`commands::stats`). The key is
+//! portable and a Remote Control controller may set it: it lowers cost, it is
+//! no safety limit.
+
+use tokio::process::Command;
+
+use crate::db::Db;
+
+/// Setting: the ceiling, e.g. `400k`; "" = off (the env is removed).
+pub const SETTING: &str = "claude_auto_compact_window";
+pub const ENV: &str = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
+
+/// What a turn's sidecar gets.
+#[derive(Debug, PartialEq, Eq)]
+enum Decision {
+    /// Off: the env is removed.
+    Off,
+    Set(String),
+    /// Not a size: the env is removed and the run log says so.
+    Ignored(String),
+}
+
+/// A whole number without a leading zero, with an optional `k` / `M` suffix.
+fn is_size(value: &str) -> bool {
+    let digits = value.strip_suffix(['k', 'K', 'm', 'M']).unwrap_or(value);
+    !digits.is_empty() && !digits.starts_with('0') && digits.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn decide(value: Option<&str>) -> Decision {
+    match value.map(str::trim).filter(|v| !v.is_empty()) {
+        None => Decision::Off,
+        Some(v) if is_size(v) => Decision::Set(v.to_string()),
+        Some(v) => Decision::Ignored(v.to_string()),
+    }
+}
+
+/// Give a Claude turn's sidecar the ceiling; returns the run-log line to add
+/// when the setting holds no size.
+pub async fn apply(db: &Db, cmd: &mut Command) -> Option<String> {
+    match decide(crate::remote::get_setting(db, SETTING).await.as_deref()) {
+        Decision::Set(v) => {
+            cmd.env(ENV, v);
+            None
+        }
+        Decision::Off => {
+            cmd.env_remove(ENV);
+            None
+        }
+        Decision::Ignored(v) => {
+            cmd.env_remove(ENV);
+            // Debug quoting escapes a newline, so the value cannot fake a log line.
+            let shown: String = v.chars().take(32).collect();
+            Some(format!(
+                "[log:info] Auto-compact window {shown:?} is not a size such as 400k, so Claude Code uses its own window.\n"
+            ))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::settings::set_setting;
+
+    async fn db() -> Db {
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        db
+    }
+
+    /// The variable as the spawn would see it: `Some(None)` = removed.
+    fn env(cmd: &Command) -> Option<Option<String>> {
+        cmd.as_std()
+            .get_envs()
+            .find(|(k, _)| *k == ENV)
+            .map(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()))
+    }
+
+    /// A command that already carries a value, as one inherited from the app's
+    /// own environment would.
+    async fn spawn_env(db: &Db) -> (Command, Option<String>) {
+        let mut cmd = Command::new("x");
+        cmd.env(ENV, "123k");
+        let note = apply(db, &mut cmd).await;
+        (cmd, note)
+    }
+
+    #[tokio::test]
+    async fn off_by_default_removes_the_env() {
+        let db = db().await;
+        let (cmd, note) = spawn_env(&db).await;
+        assert_eq!(env(&cmd), Some(None), "removed, so an inherited value never leaks");
+        assert_eq!(note, None);
+        set_setting(&db, SETTING, "").await.unwrap();
+        assert_eq!(env(&spawn_env(&db).await.0), Some(None));
+    }
+
+    #[tokio::test]
+    async fn a_size_reaches_the_env_and_is_read_on_every_turn() {
+        let db = db().await;
+        set_setting(&db, SETTING, "400k").await.unwrap();
+        let (cmd, note) = spawn_env(&db).await;
+        assert_eq!(env(&cmd), Some(Some("400k".into())));
+        assert_eq!(note, None);
+        // Changed while the session runs: its next turn (a new sidecar) gets it.
+        set_setting(&db, SETTING, "300000").await.unwrap();
+        assert_eq!(env(&spawn_env(&db).await.0), Some(Some("300000".into())));
+        set_setting(&db, SETTING, "").await.unwrap();
+        assert_eq!(env(&spawn_env(&db).await.0), Some(None));
+    }
+
+    #[tokio::test]
+    async fn a_value_that_is_no_size_is_left_out_with_a_log_line() {
+        let db = db().await;
+        for bad in ["abc", "0", "-5", "400kk", "04k", "k", "1.5M", "400 k"] {
+            set_setting(&db, SETTING, bad).await.unwrap();
+            let (cmd, note) = spawn_env(&db).await;
+            assert_eq!(env(&cmd), Some(None), "{bad}");
+            let note = note.unwrap_or_else(|| panic!("{bad}: no log line"));
+            assert!(note.starts_with("[log:info] ") && note.ends_with('\n'), "{note}");
+            assert!(note.contains(&format!("{bad:?}")), "{note}");
+        }
+        set_setting(&db, SETTING, "x\n[log:error] fake").await.unwrap();
+        let note = spawn_env(&db).await.1.unwrap();
+        assert_eq!(note.matches('\n').count(), 1, "one line: {note}");
+    }
+
+    #[test]
+    fn sizes_take_a_k_or_m_suffix_and_surrounding_space() {
+        for (value, want) in [("400k", "400k"), ("1M", "1M"), (" 300K ", "300K"), ("250000", "250000"), ("2m", "2m")] {
+            assert_eq!(decide(Some(value)), Decision::Set(want.into()), "{value}");
+        }
+        assert_eq!(decide(None), Decision::Off);
+        assert_eq!(decide(Some("   ")), Decision::Off);
+    }
+
+    #[test]
+    fn the_key_is_portable_and_remote_may_set_it() {
+        assert!(crate::commands::settings::is_portable_setting(SETTING));
+        assert!(crate::remote::guard::remote_may_set_setting(SETTING));
+    }
+
+    fn section<'a>(src: &'a str, from: &str, to: &str) -> &'a str {
+        let body = &src[src.find(from).unwrap()..];
+        &body[..body.find(to).unwrap()]
+    }
+
+    /// The spawns need an AppHandle, so the source is checked: start and resume
+    /// each apply the env once, on the Claude path only (between two lines only
+    /// that path has), and the start / resume log gets the note.
+    #[test]
+    fn start_and_resume_apply_it_on_the_claude_path_only() {
+        let src = include_str!("../commands/runs.rs").replace("\r\n", "\n");
+        let call = "crate::runs::compact_window::apply(";
+        for (from, to, logged) in [
+            ("pub(crate) async fn start_run_inner(", "#[tauri::command]", "log_buf.lock().await.push_str(&note);"),
+            // Its log buffer is made after the spawn: the note waits for it.
+            ("pub(crate) async fn resume_run_with(", "\n}\n", "buf.push_str(compact_note.as_deref().unwrap_or_default());"),
+        ] {
+            let body = section(&src, from, to);
+            assert_eq!(body.matches(call).count(), 1, "{from}");
+            let claude = section(body, "apply_claude_fallback_model(&mut cmd,", "apply_verify_on_stop(");
+            assert!(claude.contains(call), "{from}: not on the Claude path");
+            assert!(body.contains(logged), "{from}");
+        }
+    }
+
+    /// Side tasks, the model check and the `/usage` probe spawn on their own and
+    /// never get the env.
+    #[test]
+    fn side_spawns_do_not_get_it() {
+        for src in [
+            include_str!("../commands/translate.rs"),
+            include_str!("../commands/models.rs"),
+            include_str!("../commands/stats.rs"),
+        ] {
+            assert!(!src.contains("compact_window") && !src.contains(ENV));
+        }
+    }
+}
