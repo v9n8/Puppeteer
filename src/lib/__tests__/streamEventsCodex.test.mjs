@@ -84,6 +84,14 @@ test('a Codex turn renders like a Claude one', () => {
   assert.equal(state.entries.filter((e) => e.streaming).length, 0)
 })
 
+test('a Codex message carries its phase into the text entry; none when it has none', () => {
+  const state = createStreamState()
+  const msg = (text, extra = {}) => ({ type: 'assistant', message: { id: `codex-${text}`, role: 'assistant', content: [{ type: 'text', text }], ...extra } })
+  for (const e of [msg('Looking.', { phase: 'commentary' }), msg('Done.', { phase: 'final_answer' }), msg('Plain.')]) applyStreamEvent(state, e)
+  assert.deepEqual(state.entries.map((e) => [e.text, e.phase]), [['Looking.', 'commentary'], ['Done.', 'final_answer'], ['Plain.', undefined]])
+  assert.equal('phase' in state.entries[2], false)
+})
+
 test('a tool card opened at item/started is running until its result', () => {
   const state = createStreamState()
   applyStreamEvent(state, use('c1', 'Bash', { command: 'sleep 9' }))

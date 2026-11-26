@@ -23,6 +23,8 @@ export interface TurnModelEntry {
   source?: string
   /** A session mark `log` line (see lib/streamEvents `stderrEntry`). */
   mark?: boolean
+  /** Codex's `commentary` / `final_answer` on a text entry (see lib/streamEvents `StreamEntry`). */
+  phase?: string
 }
 
 /** One engine turn: the entries from its first one to its `result`. */
@@ -61,6 +63,17 @@ export function hasThinkingText(e: TurnModelEntry): boolean {
 /** A step of the main agent's work: a tool call or a thinking block with text, not a subagent's. */
 export function isMainStep(e: TurnModelEntry): boolean {
   return (e.kind === 'tool' || hasThinkingText(e)) && !e.sub
+}
+
+/**
+ * Whether a main-agent text at `at` is its engine turn's answer rather than
+ * commentary between steps. Codex says which (`phase`); otherwise, and for
+ * Claude, text after the turn's last step is the answer.
+ */
+export function isAnswerText(e: TurnModelEntry, at: number, turn: Pick<EngineTurn, 'lastStep'>): boolean {
+  if (e.phase === 'final_answer') return true
+  if (e.phase === 'commentary') return false
+  return at > turn.lastStep
 }
 
 /** A line that marks where a turn stopped, not part of it, when nothing of the turn follows it. */

@@ -33,6 +33,8 @@ const script = [
   note('item/reasoning/summaryTextDelta', { itemId: 'r1', delta: ' around', summaryIndex: 0 }),
   note('item/reasoning/summaryTextDelta', { itemId: 'r1', delta: 'Then act', summaryIndex: 1 }),
   completed({ id: 'r1', type: 'reasoning', summary: [], content: [] }),
+  // Commentary between steps: Codex names its phase.
+  completed({ id: 'a0', type: 'agentMessage', text: 'Listing the files.', phase: 'commentary', memoryCitation: null }),
   // A command: its card from item/started, its result on item/completed.
   started(command),
   completed({ ...command, status: 'completed', aggregatedOutput: 'a.txt\n', exitCode: 0 }),
@@ -67,6 +69,7 @@ const script = [
   // A sub-agent's delta (another thread) is not streamed here.
   { method: 'item/agentMessage/delta', params: { threadId: 't2', turnId: 'other', itemId: 'a9', delta: 'nope' } },
   completed({ id: 'a1', type: 'agentMessage', text: 'Hello', phase: null, memoryCitation: null }),
+  completed({ id: 'a2', type: 'agentMessage', text: 'Done.', phase: 'final_answer', memoryCitation: null }),
   // Never shown.
   completed({ id: 'u1', type: 'userMessage', content: [] }),
   completed({ id: 'g1', type: 'imageGeneration', status: 'completed', revisedPrompt: null, result: '' }),
@@ -144,6 +147,7 @@ check('order', () => assert.deepEqual(lines, [
   'delta thinking_delta " around"',
   'delta thinking_delta "\\nThen act"',
   'thinking "Look around\\nThen act"',
+  'text "Listing the files."',
   'use Bash c1',
   'result c1',
   'use mcp__puppeteer__session_spawn m1',
@@ -171,6 +175,7 @@ check('order', () => assert.deepEqual(lines, [
   'delta text_delta "Hel"',
   'delta text_delta "lo"',
   'text "Hello"',
+  'text "Done."',
   'result',
 ]))
 
@@ -205,6 +210,14 @@ check('toolResults', () => {
   assert.equal(result('k1').content, 't2: completed — All green')
   assert.equal(result('w1').content, 'Searched the web for "codex app-server"')
   assert.equal(result('d1').content, 'hit')
+})
+
+// Codex's phase goes out on the message when it has one; a null phase adds no field.
+check('phase', () => {
+  const message = (text) => out.find((m) => m.type === 'assistant' && m.message.content[0]?.text === text)?.message
+  assert.equal(message('Listing the files.').phase, 'commentary')
+  assert.equal(message('Done.').phase, 'final_answer')
+  assert.equal('phase' in message('Hello'), false)
 })
 
 check('retryStatus', () => {

@@ -4,7 +4,7 @@
 // while the prompt and the final answer stay in view. Kept free of Vue / DOM /
 // `@/` imports so it can be unit-tested with `node --test`.
 import { toolFileTargets } from './toolFiles.ts'
-import { engineTurns, hasThinkingText, isMainStep } from './turnModel.ts'
+import { engineTurns, hasThinkingText, isAnswerText, isMainStep } from './turnModel.ts'
 import { subagentGroups } from './subagentGroups.ts'
 
 interface EntryLike {
@@ -21,6 +21,8 @@ interface EntryLike {
   sub?: boolean
   /** The Agent call a subagent's entry belongs to (see lib/streamEvents `StreamEntry`). */
   parent?: string
+  /** Codex's `commentary` / `final_answer` on a text entry (see lib/streamEvents `StreamEntry`). */
+  phase?: string
 }
 
 /** One turn's folded work. */
@@ -102,7 +104,8 @@ export function foldsAway(e: EntryLike): boolean {
  * The fold blocks of a log, one per engine turn (lib/turnModel), as rows of
  * buttons are placed in lib/turnActions `turnFooters`. An engine turn's work
  * part ends at the main agent's last step: its text after that is the answer
- * and stays out of the block, text before it is commentary and folds in. A
+ * and stays out of the block, text before it is commentary and folds in
+ * (Codex marks which is which itself: lib/turnModel `isAnswerText`). A
  * subagent's entries always fold, wherever they are, and are not counted as
  * steps; those shown inside their Agent card (lib/subagentGroups) are no
  * members at all, the card is. An engine turn with neither a foldable step nor
@@ -136,7 +139,8 @@ export function turnActivity(entries: readonly EntryLike[], running: boolean): T
         members.push(i)
         continue
       }
-      if (i > turn.lastStep || !foldsAway(e)) continue
+      if (!foldsAway(e)) continue
+      if (e.kind === 'text' ? isAnswerText(e, i, turn) : i > turn.lastStep) continue
       members.push(i)
       const children = subagents.childrenOf.get(i)
       if (children) nested.push(...children)

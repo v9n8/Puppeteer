@@ -1260,7 +1260,9 @@ function emitItem(item, turnId) {
       // `id`, like Claude's message id: what a structured quote of this message
       // is anchored by (UX-29). Made here, once, so the live view and the log
       // (which keeps this line verbatim) agree on it.
-      if (text.trim()) out({ type: 'assistant', message: { id: `codex-${randomUUID()}`, role: 'assistant', content: [{ type: 'text', text }] } })
+      // `phase` (commentary / final_answer) tells the frontend which text is the answer.
+      const phase = typeof item.phase === 'string' && item.phase ? { phase: item.phase } : {}
+      if (text.trim()) out({ type: 'assistant', message: { id: `codex-${randomUUID()}`, role: 'assistant', content: [{ type: 'text', text }], ...phase } })
       return
     }
     case 'reasoning': {

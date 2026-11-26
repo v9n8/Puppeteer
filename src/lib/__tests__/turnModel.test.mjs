@@ -127,3 +127,29 @@ test('engineTurns: split at prompts and results; empty ones left out; window hea
   assert.equal(shape(false)[2][7], false)
   assert.deepEqual(engineTurns([], true), [])
 })
+
+test('Codex phase: commentary after the last step folds; a final answer before a later step stays out', async () => {
+  const { isAnswerText } = await import('../turnModel.ts')
+  const entries = [
+    user('q'),
+    text('Listing the files.', { phase: 'commentary' }), // 1
+    tool('Bash'), // 2
+    text('Here is what I found.', { phase: 'final_answer' }), // 3
+    tool('Read'), // 4: a step after the final answer
+    text('One more thing to check.', { phase: 'commentary' }), // 5: after the last step
+    result(),
+  ]
+  const members = turnActivity(entries, false).blocks[0].members
+  assert.deepEqual(members, [1, 2, 4, 5], 'commentary folds wherever it is; the final answer never does')
+  assert.equal(isAnswerText(entries[5], 5, { lastStep: 4 }), false)
+  assert.equal(isAnswerText(entries[3], 3, { lastStep: 4 }), true)
+})
+
+test('Codex phase: without one (Claude, older Codex logs) the position decides, as before', async () => {
+  const { isAnswerText } = await import('../turnModel.ts')
+  const entries = [user('q'), text('looking'), tool('Bash'), text('ANSWER'), result()]
+  assert.deepEqual(turnActivity(entries, false).blocks[0].members, [1, 2])
+  assert.equal(isAnswerText(entries[3], 3, { lastStep: 2 }), true)
+  assert.equal(isAnswerText(entries[1], 1, { lastStep: 2 }), false)
+  assert.equal(isAnswerText(text('x', { phase: 'something_new' }), 1, { lastStep: 2 }), false, 'an unknown phase falls back to the position')
+})
