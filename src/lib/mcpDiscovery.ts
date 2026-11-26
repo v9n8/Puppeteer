@@ -24,9 +24,6 @@ export const CONNECTOR_TRANSPORT = 'claudeai'
 /** Selection id of the "Global connections" entry pinned on top of the MCP sidebar (never a server UUID). */
 export const GLOBAL_CONNECTIONS_ID = 'discovery:global'
 
-/** The Claude profile ref of the CLI's own config dir (no app account). */
-export const GLOBAL_PROFILE = 'global'
-
 export type SourceId = 'S1' | 'S2' | 'S3' | 'S4' | 'S5' | 'S6' | 'S7' | 'S8' | 'S9'
 export type RowState = 'not_managed' | 'managed' | 'changed' | 'blocked' | 'unreadable'
 export type ConflictCode = 'C1' | 'C2' | 'C3' | 'C4'

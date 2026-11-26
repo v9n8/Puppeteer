@@ -8,12 +8,10 @@
   "missingWriteHint": "You need to reconnect (remove then re-add in Settings) to create/edit/delete events.",
   "view": {
     "displayOptions": "Display options",
-    "viewLabel": "View",
     "viewMode": "View mode",
     "week": "Week",
     "month": "Month",
     "lunarCalendar": "Lunar calendar",
-    "navigation": "Navigation",
     "previous": "Previous",
     "next": "Next",
     "today": "Today",

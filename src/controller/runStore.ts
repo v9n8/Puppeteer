@@ -630,5 +630,3 @@ export function createRunStore() {
     reset,
   }
 }
-
-export type RunStore = ReturnType<typeof createRunStore>

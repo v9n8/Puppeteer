@@ -100,8 +100,6 @@
     "ungrouped": "Khác",
     "untitled": "Run {id}",
     "newSession": "Session mới",
-    "projectsTitle": "Project",
-    "backToProjects": "Tất cả Project",
     "search": "Tìm run",
     "searchPlaceholder": "Tìm run…",
     "clearSearch": "Xoá tìm kiếm",
@@ -223,7 +221,6 @@
   },
   "projectToggles": {
     "title": "Setting",
-    "selectProject": "Chọn Project",
     "noProjects": "Host chưa có Project nào.",
     "mcp": "MCP server",
     "skills": "Skill",

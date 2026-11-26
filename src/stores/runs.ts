@@ -201,14 +201,6 @@ function compareRuns(a: RunRecord, b: RunRecord): number {
   return runActivityAt(b).localeCompare(runActivityAt(a))
 }
 
-export interface RunOutput {
-  run_id: string
-  line: string
-  is_stderr: boolean
-  /** Diagnostic level for codex tracing/notes: error|warn|info|debug|trace. Absent for plain output. */
-  level?: string
-}
-
 export interface ProjectEntry {
   path: string
   is_dir: boolean

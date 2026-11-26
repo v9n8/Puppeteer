@@ -100,8 +100,6 @@
     "ungrouped": "Other",
     "untitled": "Run {id}",
     "newSession": "New session",
-    "projectsTitle": "Projects",
-    "backToProjects": "All projects",
     "search": "Search runs",
     "searchPlaceholder": "Search runs…",
     "clearSearch": "Clear search",
@@ -223,7 +221,6 @@
   },
   "projectToggles": {
     "title": "Setting",
-    "selectProject": "Choose a project",
     "noProjects": "No projects on the host.",
     "mcp": "MCP server",
     "skills": "Skill",

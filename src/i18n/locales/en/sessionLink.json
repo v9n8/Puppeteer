@@ -20,9 +20,6 @@
   "openNote": "Open in the Notes window",
   "openTodo": "Open in the Todos window",
   "linkedCount": "Linked to {n} session | Linked to {n} sessions",
-  "runSlack": "No linked Slack threads | {n} linked Slack thread | {n} linked Slack threads",
-  "runTodos": "Todos of this session — none linked yet | {n} linked todo | {n} linked todos",
-  "runNotes": "Notes of this session — none linked yet | {n} linked note | {n} linked notes",
   "emptyTodos": "No todos linked to this session yet.",
   "emptyNotes": "No notes linked to this session yet."
 }

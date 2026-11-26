@@ -210,5 +210,3 @@ export function useLivePaging(d: LivePagingDeps) {
 
   return { liveHasMore, liveCursor, liveLoadingMore, showEarlierLive, joinLiveTail, seedLiveFromHistory }
 }
-
-export type LivePagingApi = ReturnType<typeof useLivePaging>

@@ -1,5 +1,4 @@
 {
-  "title": "Tiến trình nền",
   "subtitle": "Mọi thứ Puppeteer đã khởi chạy và vẫn đang chạy: Session, dịch vụ của ứng dụng và các tiến trình còn sót lại.",
   "refresh": "Làm mới",
   "stopAllLeftovers": "Dừng mọi tiến trình sót",

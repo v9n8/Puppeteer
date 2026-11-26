@@ -220,5 +220,3 @@ export function useComposerChips(core: RunSessionCore) {
     styleDialogOpen, pickStyle, onStyleSaved,
   }
 }
-
-export type ComposerChips = ReturnType<typeof useComposerChips>

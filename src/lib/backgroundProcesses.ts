@@ -67,7 +67,6 @@ export interface BgSnapshot {
 }
 
 export type QuitAction = 'stop_all' | 'keep_leftovers' | 'cancel'
-export type QuitPolicy = 'ask' | 'stop_all' | 'keep_leftovers'
 
 /** Payload of `app:quit-requested`; `entries` excludes infra. */
 export interface QuitRequest {

@@ -4,11 +4,6 @@
   },
   "budget": {
     "resetsSoon": "sắp reset",
-    "resetsInDaysHours": "reset sau {days}n {hours}g",
-    "resetsInDays": "reset sau {days}n",
-    "resetsInHoursMins": "reset sau {hours}g {minutes}p",
-    "resetsInHours": "reset sau {hours}g",
-    "resetsInMins": "reset sau {minutes}p",
     "agoMins": "{minutes}p trước",
     "agoHoursMins": "{hours}g {minutes}p trước",
     "agoHours": "{hours}g trước",
@@ -76,9 +71,6 @@
     "notAvailable": "⚠ Không khả dụng · {error}",
     "checkFailed": "kiểm tra thất bại"
   },
-  "context": {
-    "compactTitle": "Nén hội thoại để giải phóng context (gửi /compact)"
-  },
   "activeRuns": {
     "heading": "Run đang hoạt động",
     "review": "Duyệt",
@@ -87,8 +79,6 @@
     "mayBeStuck": "Session này có thể bị treo: đã ngừng phản hồi hoặc chưa khởi động",
     "failed": "Thất bại",
     "done": "Xong",
-    "run": "Run",
-    "project": "Project",
     "collapse": "Thu gọn dock",
     "expand": "Mở rộng dock",
     "compactLabel": "{n} run đang chạy | {n} run đang chạy",
@@ -97,13 +87,6 @@
     "seeAllCount": "Xem tất cả ({n})",
     "strayProcesses": "{n} tiến trình nền vẫn chạy sau khi Session kết thúc | {n} tiến trình nền vẫn chạy sau khi Session kết thúc",
     "closeEsc": "Đóng (Esc)"
-  },
-  "activeRemote": {
-    "heading": "Remote đang hoạt động",
-    "live": "Trực tiếp",
-    "pairing": "Đang ghép nối",
-    "run": "Run",
-    "project": "Project"
   },
   "remoteDesktopHost": {
     "hint": "Một Puppeteer khác đang điều khiển ứng dụng này qua Remote Control. Ngắt kết nối sẽ cắt ngay và đăng xuất thiết bị đó: nó phải đăng nhập lại bằng mật khẩu chính hoặc mã ghép nối. Để chặn hẳn, hãy đổi mật khẩu chính.",
@@ -128,14 +111,6 @@
     "openFile": "Mở {path}",
     "selected": "Đã chọn",
     "opened": "Đã mở"
-  },
-  "backToRun": {
-    "title": "Về lại AI run",
-    "label": "Run AI"
-  },
-  "modal": {
-    "close": "Đóng",
-    "closeEsc": "Đóng (Esc)"
   },
   "agentStrip": {
     "running": "Agent đang chạy",

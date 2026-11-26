@@ -17,7 +17,6 @@ export const MAX_INTERVAL_MINUTES = 7 * 24 * 60
 export const PERMISSION_MODES = ['plan', 'auto', 'default', 'acceptEdits', 'bypassPermissions'] as const
 export const TIMING_KINDS = ['interval', 'daily', 'weekly', 'once'] as const
 
-export type PermissionMode = (typeof PERMISSION_MODES)[number]
 export type TimingKind = (typeof TIMING_KINDS)[number]
 
 export type Timing =

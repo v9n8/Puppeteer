@@ -730,11 +730,6 @@ export function githubRef(url: string | null | undefined): string | null {
   return m ? `${m[1].toLowerCase()}/${m[2].toLowerCase()}#${m[3]}` : null
 }
 
-/** GitHub issue URL of `owner/repo` + number. */
-export function githubIssueUrl(owner: string, repo: string, number: number): string {
-  return `https://github.com/${owner}/${repo}/issues/${number}`
-}
-
 /** Short label of a source for a row: `#123` / `!12` for issues, MRs and PRs; null otherwise (icon only). */
 export function sourceShortLabel(type: TodoSourceType | null, ref: string | null, url?: string | null): string | null {
   const r = ref ?? ''

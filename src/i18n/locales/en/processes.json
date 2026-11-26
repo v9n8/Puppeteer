@@ -1,5 +1,4 @@
 {
-  "title": "Background Processes",
   "subtitle": "Everything Puppeteer started that is still running: sessions, app services, and processes left behind.",
   "refresh": "Refresh",
   "stopAllLeftovers": "Stop all leftovers",

@@ -192,8 +192,3 @@ export function enableMermaidZoom(block: HTMLElement): void {
     applyTransform(getSvg(target), s)
   })
 }
-
-/** Enable zoom/pan on every rendered diagram inside `el`. */
-export function enableMermaidZoomIn(el: HTMLElement): void {
-  el.querySelectorAll<HTMLElement>('.mermaid-diagram').forEach((block) => enableMermaidZoom(block))
-}

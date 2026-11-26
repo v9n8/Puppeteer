@@ -75,8 +75,6 @@ export function buildSkillGroups<S extends SkillLike>(
  */
 export type ChipState = 'installed' | 'drifted' | 'git_managed' | 'shadowed' | 'not_installed' | 'taken'
 
-export const CHIP_STATES: readonly ChipState[] = ['installed', 'drifted', 'git_managed', 'shadowed', 'not_installed', 'taken']
-
 export interface AllocationChip {
   skill_id: string
   project_id: string
@@ -165,17 +163,6 @@ export function engineLabel(id: string): string {
 }
 
 // ── SKILL.md frontmatter ───────────────────────────────────────────────────
-
-export const SKILL_TEMPLATE = `---
-name: my-skill
-description: What this skill does
-target: both
----
-
-# My Skill
-
-Describe what this skill does.
-`
 
 export interface Frontmatter {
   name: string

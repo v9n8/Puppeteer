@@ -3,9 +3,6 @@
 // Everything is on until the user turns it off, so a profile without the key
 // (or with a broken value) keeps notifying as before.
 
-/** Setting key of the switches. Local-only with Remote Control (`remote::guard`). */
-export const DESKTOP_NOTIFY_SETTING = 'desktop_notify'
-
 /** Notification kinds, then `sound` (whether they play a sound). Names are final: later work reads them. */
 export const DESKTOP_NOTIFY_KINDS = ['needs_you', 'done', 'failed', 'stuck', 'schedule', 'sound'] as const
 export type DesktopNotifyKind = (typeof DESKTOP_NOTIFY_KINDS)[number]

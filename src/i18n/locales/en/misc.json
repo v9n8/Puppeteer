@@ -4,11 +4,6 @@
   },
   "budget": {
     "resetsSoon": "resets soon",
-    "resetsInDaysHours": "resets in {days}d {hours}h",
-    "resetsInDays": "resets in {days}d",
-    "resetsInHoursMins": "resets in {hours}h {minutes}m",
-    "resetsInHours": "resets in {hours}h",
-    "resetsInMins": "resets in {minutes}m",
     "agoMins": "{minutes}m ago",
     "agoHoursMins": "{hours}h {minutes}m ago",
     "agoHours": "{hours}h ago",
@@ -76,9 +71,6 @@
     "notAvailable": "⚠ Not available · {error}",
     "checkFailed": "check failed"
   },
-  "context": {
-    "compactTitle": "Compact the conversation to free up context (sends /compact)"
-  },
   "activeRuns": {
     "heading": "Active runs",
     "review": "Review",
@@ -87,8 +79,6 @@
     "mayBeStuck": "This session may be stuck: it has stopped responding or has not started",
     "failed": "Failed",
     "done": "Done",
-    "run": "Run",
-    "project": "Project",
     "collapse": "Collapse dock",
     "expand": "Expand dock",
     "compactLabel": "{n} run active | {n} runs active",
@@ -97,13 +87,6 @@
     "seeAllCount": "See all ({n})",
     "strayProcesses": "{n} background process is still running after its session ended | {n} background processes are still running after their session ended",
     "closeEsc": "Close (Esc)"
-  },
-  "activeRemote": {
-    "heading": "Active remote",
-    "live": "Live",
-    "pairing": "Pairing",
-    "run": "Run",
-    "project": "Project"
   },
   "remoteDesktopHost": {
     "hint": "Another Puppeteer is driving this app through Remote Control. Disconnecting cuts it off now and signs it out: it has to sign in again with the master password or a pairing code. To keep it out, change the master password.",
@@ -128,14 +111,6 @@
     "openFile": "Open {path}",
     "selected": "Selected",
     "opened": "Opened"
-  },
-  "backToRun": {
-    "title": "Back to AI run",
-    "label": "Run AI"
-  },
-  "modal": {
-    "close": "Close",
-    "closeEsc": "Close (Esc)"
   },
   "agentStrip": {
     "running": "An agent is running",

@@ -161,8 +161,3 @@ export function installRemoteIpc(c: RemoteIpcClient): void {
   client?.close()
   client = c
 }
-
-/** Test seam: install a client directly. */
-export function setRemoteIpcForTest(c: RemoteIpcClient | null): void {
-  client = c
-}

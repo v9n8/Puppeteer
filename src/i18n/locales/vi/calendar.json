@@ -8,12 +8,10 @@
   "missingWriteHint": "Cần kết nối lại (xóa rồi thêm lại trong Settings) để tạo/sửa/xóa event.",
   "view": {
     "displayOptions": "Tùy chọn hiển thị",
-    "viewLabel": "Chế độ xem",
     "viewMode": "Chế độ xem",
     "week": "Tuần",
     "month": "Tháng",
     "lunarCalendar": "Lịch âm",
-    "navigation": "Điều hướng",
     "previous": "Trước",
     "next": "Sau",
     "today": "Hôm nay",
