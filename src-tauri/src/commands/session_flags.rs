@@ -125,7 +125,8 @@ pub(crate) fn check_color(color: &str) -> Result<(), String> {
 }
 
 /// Whether a session of `run_project` may get a flag of scope `flag_project`
-/// (`None` = shared) that the project hides or not.
+/// (`None` = shared) that the project hides or not. The agent's `session_flag_set`
+/// repeats this rule (`sidecar-mcp/lib/session-tools.mjs`): change both.
 pub(crate) fn check_taggable(run_project: &str, flag_project: Option<&str>, hidden: bool) -> Result<(), String> {
     match flag_project {
         None if hidden => Err("This project hides that flag".into()),

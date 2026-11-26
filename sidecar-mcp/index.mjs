@@ -30,6 +30,7 @@ import { fileTree, gitStatus, gitDiff } from './lib/project.mjs';
 import { runOnServer } from './lib/ssh.mjs';
 import { slackThreadTools } from './lib/slack-thread-tools.mjs';
 import { scheduleTools } from './lib/schedule-tools.mjs';
+import { sessionTools } from './lib/session-tools.mjs';
 import { devServerTools } from './lib/dev-servers.mjs';
 import { codeIndexTools } from './lib/code-index.mjs';
 import { formatEstimate } from './lib/todo-fields.mjs';
@@ -262,6 +263,10 @@ const tools = {
   // ---- Schedules -------------------------------------------------------------
   // Proposals only (migration 0007): created off, the user switches them on in the app.
   ...scheduleTools(),
+
+  // ---- Sessions (write) -------------------------------------------------------
+  // Flag / archive another session of this project only (lib/session-tools.mjs).
+  ...sessionTools(),
 
   // ---- Dev servers -----------------------------------------------------------
   // Declared per project; never spawned here (lib/dev-servers.mjs).

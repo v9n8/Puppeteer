@@ -92,7 +92,9 @@ async fn ensure_archivable(db: &Db, registry: &RunRegistry, run_id: &str) -> Res
 }
 
 /// Stamp the session and its workers not archived yet with `now`. Returns the ids
-/// stamped: empty when the session already is archived.
+/// stamped: empty when the session already is archived. The agent's
+/// `session_archive` repeats this cascade and [`unarchive_tree`]'s
+/// (`sidecar-mcp/lib/session-tools.mjs`): change both.
 pub(crate) async fn archive_tree(
     db: &Db,
     registry: &RunRegistry,

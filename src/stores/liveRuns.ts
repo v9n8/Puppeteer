@@ -21,18 +21,19 @@ import { useToolPermissionsStore } from './toolPermissions'
 import { useProjectsStore } from './projects'
 import { useRunMcpBlockedStore } from './runMcpBlocked'
 
-/** An assistant message calling a puppeteer MCP tool that creates projects / links repos. */
-function usesProjectWriteTool(p: Record<string, unknown> | null): boolean {
+/** An assistant message calling a puppeteer MCP tool whose name matches `tool`. */
+function callsPuppeteerTool(p: Record<string, unknown> | null, tool: RegExp): boolean {
   if (p?.type !== 'assistant') return false
   const content = (p.message as { content?: unknown } | undefined)?.content
   return (
     Array.isArray(content) &&
-    content.some(
-      (b) =>
-        b?.type === 'tool_use' && typeof b.name === 'string' && /^mcp__puppeteer__(projects_create|repos_add|repos_remove)$/.test(b.name),
-    )
+    content.some((b) => b?.type === 'tool_use' && typeof b.name === 'string' && tool.test(b.name))
   )
 }
+/** Tools that create projects / link repos. */
+const PROJECT_WRITE_TOOL = /^mcp__puppeteer__(projects_create|repos_add|repos_remove)$/
+/** Tools that flag / archive another session of the run's project (CA-42). */
+const SESSION_WRITE_TOOL = /^mcp__puppeteer__session_(flag_set|archive)$/
 
 /**
  * In-memory streaming state for a single run. Lives in this store (not in
@@ -459,9 +460,11 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     // background run's state still advances.
     let eventBuffer: unknown[] = []
     let flushScheduled = false
-    // The puppeteer MCP sidecar writes projects/repos straight into the DB with no
-    // Tauri event: refetch once the tool's result comes back.
+    // The puppeteer MCP sidecar writes projects/repos and session flags / archive
+    // stamps straight into the DB with no Tauri event: refetch once the tool's
+    // result comes back.
     let projectsDirty = false
+    let sessionsDirty = false
     function flushEvents() {
       flushScheduled = false
       if (!eventBuffer.length) return
@@ -472,10 +475,15 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
         applyPromptEcho({ entries: s.entries, toolIndex }, payload)
         s.liveStatus = nextLiveStatus(s.liveStatus, payload)
         const p = payload as Record<string, unknown> | null
-        if (usesProjectWriteTool(p)) projectsDirty = true
+        if (callsPuppeteerTool(p, PROJECT_WRITE_TOOL)) projectsDirty = true
         else if (projectsDirty && (p?.type === 'user' || p?.type === 'result')) {
           projectsDirty = false
           void useProjectsStore().fetchProjects()
+        }
+        if (callsPuppeteerTool(p, SESSION_WRITE_TOOL)) sessionsDirty = true
+        else if (sessionsDirty && (p?.type === 'user' || p?.type === 'result')) {
+          sessionsDirty = false
+          runsStore.refreshMeta(s.projectId).catch((e) => console.warn('[liveRuns] session list refresh failed', e))
         }
         // Capture slash commands advertised on system.init (Claude only).
         if (p && p.type === 'system' && p.subtype === 'init' && Array.isArray(p.slash_commands)) {
