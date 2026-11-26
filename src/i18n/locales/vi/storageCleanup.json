@@ -96,6 +96,10 @@
       "auto": "tự động",
       "manual": "thủ công"
     },
-    "openStats": "Xem cái gì đang chiếm chỗ ở trang Thống kê"
+    "openStats": "Xem cái gì đang chiếm chỗ ở trang Thống kê",
+    "archiveDays": "Lưu trữ Session không hoạt động quá (ngày)",
+    "archiveDaysHint": "Mỗi ngày một lần, Session đã xong mà không có hoạt động quá số ngày này được chuyển vào mục Đã lưu trữ của History. Session đã ghim, đã khoá hoặc đang chạy được giữ nguyên; conductor đi cùng các worker của nó. Không xoá gì: có thể bỏ lưu trữ bất cứ lúc nào, và gửi tin mới sẽ đưa Session trở lại. Session bạn tự bỏ lưu trữ sẽ ở lại History cho tới khi được dùng lại. Chỉ áp dụng cho máy này.",
+    "archiveRange": "0 = tắt (mặc định), hoặc 7–3650 ngày.",
+    "archiveInvalid": "Dùng 0 (tắt) hoặc một số từ 7 đến 3650. Giá trị khác sẽ giữ tự lưu trữ ở trạng thái tắt."
   }
 }

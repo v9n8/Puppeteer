@@ -129,6 +129,9 @@ pub struct AppSettings {
     /// Auto-clean files older than this many days, as a whole number; "0" = off,
     /// else 7–3650 ("30" by default). Per machine; see `storage_cleanup`.
     pub storage_cleanup_days: String,
+    /// Archive finished sessions idle for this many days; "0" = off (the default), else
+    /// 7–3650. Per machine; see `storage_cleanup::archive_auto`.
+    pub archive_auto_days: String,
 }
 
 /// [`AppSettings::claude_fallback_model`] while the key is unset.
@@ -266,6 +269,7 @@ pub async fn get_settings(db: State<'_, Db>) -> Result<AppSettings, String> {
         desktop_notify: String::new(),
         enabled_models: String::new(),
         storage_cleanup_days: crate::storage_cleanup::DEFAULT_DAYS.to_string(),
+        archive_auto_days: "0".to_string(),
     };
 
     for row in rows {
@@ -322,6 +326,7 @@ pub async fn get_settings(db: State<'_, Db>) -> Result<AppSettings, String> {
             "desktop_notify" => settings.desktop_notify = value,
             "enabled_models" => settings.enabled_models = value,
             crate::storage_cleanup::DAYS_SETTING => settings.storage_cleanup_days = value,
+            crate::storage_cleanup::archive_auto::DAYS_SETTING => settings.archive_auto_days = value,
             _ => {}
         }
     }

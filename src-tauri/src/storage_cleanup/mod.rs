@@ -8,6 +8,7 @@
 //! Control (`remote::guard`) and left out of a settings backup.
 
 mod accounts;
+pub mod archive_auto;
 pub mod commands;
 pub mod compact;
 pub mod fs_safe;

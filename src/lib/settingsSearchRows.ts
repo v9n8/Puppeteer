@@ -125,6 +125,7 @@ export const SETTINGS_SEARCH_ROWS: Record<SettingsSectionId, SearchRow[]> = {
   storage: [
     { id: 'storage-days', labelKey: 'storageCleanup.settings.days', keywordsKey: kw('storage') },
     { id: 'storage-last', labelKey: 'storageCleanup.settings.last', keywordsKey: kw('storage') },
+    { id: 'storage-archiveDays', labelKey: 'storageCleanup.settings.archiveDays', keywordsKey: kw('storage') },
   ],
   about: [
     { id: 'about-version', labelKey: 'settings.search.rows.version', keywordsKey: kw('version') },

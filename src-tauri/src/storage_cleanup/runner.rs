@@ -1,6 +1,7 @@
 //! The automatic cleanup: an hourly check while the app runs, which cleans at
 //! most once a day. A day that passed while the app was closed is made up for
-//! after the next start, never within its first two minutes.
+//! after the next start, never within its first two minutes. The same check
+//! runs the auto-archive (`archive_auto`), on its own once-a-day clock.
 
 use super::commands::{read_last, run, BUSY};
 use super::{days, FEATURE};
@@ -29,6 +30,12 @@ pub fn start(app: tauri::AppHandle, db: crate::db::Db) {
 }
 
 async fn tick(app: &tauri::AppHandle, db: &crate::db::Db) {
+    clean(app, db).await;
+    // Its own N and record, and not under the cleanup's switch: it deletes nothing.
+    super::archive_auto::tick(app, db).await;
+}
+
+async fn clean(app: &tauri::AppHandle, db: &crate::db::Db) {
     // Unreadable N (logged): skip this round rather than guess, the next
     // tick reads again.
     let Ok(days) = days(db).await else {

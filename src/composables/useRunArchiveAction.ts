@@ -7,7 +7,7 @@ import { listen } from '@tauri-apps/api/event'
 import { i18n } from '@/i18n'
 import { useRunsStore, type RunRecord } from '@/stores/runs'
 import { useToast } from '@/composables/useToast'
-import { RUN_UNARCHIVED_EVENT, isArchived, type RunUnarchivedPayload } from '@/lib/runArchive'
+import { RUN_ARCHIVED_EVENT, RUN_UNARCHIVED_EVENT, isArchived, type ArchiveOutcome, type RunUnarchivedPayload } from '@/lib/runArchive'
 import { IS_SESSION_WINDOW, SESSION_WINDOW_RUN_ID } from '@/lib/windowMode'
 
 /** How long the "Archived · Undo" toast stays, so Undo can be reached. */
@@ -18,14 +18,21 @@ let listening: Promise<void> | null = null
 /**
  * Follow `run:unarchived` in this window (once). The records update everywhere;
  * the toast shows in the main window and in the pop-out of that session.
+ * Also `run:archived` (the auto-archive): the records update, quietly.
  */
 export function listenRunUnarchived(): Promise<void> {
-  listening ??= listen<RunUnarchivedPayload>(RUN_UNARCHIVED_EVENT, (e) => {
-    const { run_id, run_ids } = e.payload ?? { run_id: '', run_ids: [] }
-    useRunsStore().markArchived(run_ids, null)
-    if (IS_SESSION_WINDOW && SESSION_WINDOW_RUN_ID !== run_id) return
-    useToast().toast.info(i18n.global.t('run.archive.unarchivedByMessage'))
-  }).then(
+  listening ??= Promise.all([
+    listen<RunUnarchivedPayload>(RUN_UNARCHIVED_EVENT, (e) => {
+      const { run_id, run_ids } = e.payload ?? { run_id: '', run_ids: [] }
+      useRunsStore().markArchived(run_ids, null)
+      if (IS_SESSION_WINDOW && SESSION_WINDOW_RUN_ID !== run_id) return
+      useToast().toast.info(i18n.global.t('run.archive.unarchivedByMessage'))
+    }),
+    listen<ArchiveOutcome>(RUN_ARCHIVED_EVENT, (e) => {
+      const { run_ids, archived_at } = e.payload ?? { run_ids: [], archived_at: null }
+      if (archived_at) useRunsStore().markArchived(run_ids, archived_at)
+    }),
+  ]).then(
     () => {},
     () => { /* no event bus (outside the Tauri shell): this window's own changes still apply */ },
   )

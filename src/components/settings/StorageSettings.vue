@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Settings → System › "Storage": the age after which old files are cleaned
-// automatically (`storage_cleanup_days`, `storage_cleanup`), and the last
-// cleanup. Per machine: Remote Control cannot change it and a backup leaves it
+// automatically (`storage_cleanup_days`, `storage_cleanup`), the last
+// cleanup, and the age after which finished sessions are archived
+// (`archive_auto_days`, `storage_cleanup::archive_auto`). Per machine: Remote Control cannot change it and a backup leaves it
 // out. What is on disk, and "Clean now", live on the Stats page.
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -24,6 +25,9 @@ const value = computed(() => String(settings.value.storage_cleanup_days ?? '').t
 // The backend takes anything else as the default; say so instead of failing quietly.
 const invalid = computed(() => value.value !== '' && !isValidDays(value.value))
 const off = computed(() => value.value === '0' || !features.isOn('app.storage_cleanup'))
+// The backend reads anything but 0 or 7–3650 as off.
+const archiveValue = computed(() => String(settings.value.archive_auto_days ?? '').trim())
+const archiveInvalid = computed(() => archiveValue.value !== '' && !isValidDays(archiveValue.value))
 
 const last = ref<LastCleanup | null>(null)
 const lastLoaded = ref(false)
@@ -72,5 +76,12 @@ onMounted(async () => {
       <p v-if="lastLoaded" :class="lastError && 'text-warning'">{{ lastError || lastText }}</p>
       <RouterLink to="/stats" class="text-2xs text-primary hover:underline">{{ t('storageCleanup.settings.openStats') }}</RouterLink>
     </div>
+
+    <SettingsRow search-id="storage-archiveDays" :label="t('storageCleanup.settings.archiveDays')" :hint="t('storageCleanup.settings.archiveDaysHint')">
+      <Input v-model="settings.archive_auto_days" type="number" min="0" max="3650" placeholder="0" />
+    </SettingsRow>
+    <p class="text-2xs leading-relaxed" :class="archiveInvalid ? 'text-warning' : 'text-muted-foreground'">
+      {{ archiveInvalid ? t('storageCleanup.settings.archiveInvalid') : t('storageCleanup.settings.archiveRange') }}
+    </p>
   </Card>
 </template>

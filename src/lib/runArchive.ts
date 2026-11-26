@@ -4,6 +4,8 @@
 
 /** Sent by the backend when a message to an archived session brought it back. */
 export const RUN_UNARCHIVED_EVENT = 'run:unarchived'
+/** Sent by the backend when the auto-archive (CA-38) archived sessions; an {@link ArchiveOutcome}. */
+export const RUN_ARCHIVED_EVENT = 'run:archived'
 
 export interface RunUnarchivedPayload {
   run_id: string

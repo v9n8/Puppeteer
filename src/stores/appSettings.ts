@@ -71,6 +71,8 @@ export interface AppSettings {
   enabled_models: string
   /** Auto-clean files older than N days ('0' = off, else 7–3650, default '30'). */
   storage_cleanup_days: string
+  /** Archive finished sessions idle for N days ('0' = off, the default, else 7–3650). */
+  archive_auto_days: string
 }
 
 export const useAppSettingsStore = defineStore('appSettings', () => {

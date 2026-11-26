@@ -58,6 +58,8 @@ export interface AppSettings {
   desktop_notify: string
   /** Auto-clean files older than N days ('0' = off, else 7–3650). */
   storage_cleanup_days: string
+  /** Archive finished sessions idle for N days ('0' = off, else 7–3650). */
+  archive_auto_days: string
 }
 
 export interface SettingsForm {
@@ -119,6 +121,7 @@ export function createSettingsForm(): SettingsForm {
     quit_background_policy: 'ask',
     desktop_notify: '',
     storage_cleanup_days: '30',
+    archive_auto_days: '0',
   })
   const loading = ref(true)
   // Snapshot of the last persisted settings so the auto-save watcher only

@@ -383,6 +383,9 @@ fn remote_settings_are_all_but_remote_controls_own_and_feature_switches() {
         "secret_vault.auto_lock_minutes",
         // Reading Slack DM threads (RT-27).
         "slack_dm_read",
+        // The auto-archive's age and record (CA-38).
+        "archive_auto_days",
+        "archive_auto_last",
         // What runs on this machine: the CLI binaries, every run's extra arguments, the
         // Inbox API's bearer token, the terminal app.
         "claude_path",
