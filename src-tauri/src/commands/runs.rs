@@ -4297,23 +4297,16 @@ fn claude_transcript_path_for_account(
     }
 }
 
+/// The copy to resume from: the recorded one, unless a copy in another store has a
+/// later last entry (CA-54) — a short copy would drop the later turns.
 async fn find_existing_claude_transcript(
     db: &Db,
     project_path: &str,
     session_id: &str,
     transcript_path: Option<&str>,
 ) -> Option<PathBuf> {
-    if let Some(path) = transcript_path.map(PathBuf::from).filter(|p| p.is_file()) {
-        return Some(path);
-    }
-
-    for dir in crate::commands::sessions::claude_sessions_dirs(db, project_path).await {
-        let candidate = dir.join(format!("{session_id}.jsonl"));
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-    }
-    None
+    let dirs = crate::commands::sessions::claude_sessions_dirs(db, project_path).await;
+    crate::commands::sessions::pick_claude_transcript(&dirs, session_id, transcript_path.map(Path::new), None)
 }
 
 /// Ensure a resumed Claude session is present in the target account profile.
@@ -4321,7 +4314,7 @@ async fn find_existing_claude_transcript(
 /// copying the known transcript lets a finished run continue under another
 /// account instead of failing because the new profile has never seen that
 /// session id.
-async fn mirror_claude_transcript_for_account(
+pub(crate) async fn mirror_claude_transcript_for_account(
     db: &Db,
     project_path: &str,
     session_id: &str,

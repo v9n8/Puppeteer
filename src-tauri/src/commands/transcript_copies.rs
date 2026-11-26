@@ -374,6 +374,33 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_resume_under_a_new_account_copies_the_full_copy_not_the_tracked_short_one() {
+        use crate::commands::runs::mirror_claude_transcript_for_account;
+        let root = temp_dir("new-account");
+        let project = root.join("proj").to_string_lossy().into_owned();
+        let encoded = crate::commands::sessions::encode_project_dir(&project);
+        let (short_acct, full_acct, new_acct) = (root.join("a"), root.join("b"), root.join("c"));
+        let (short, full) = (short_acct.join("projects").join(&encoded).join("s1.jsonl"), full_acct.join("projects").join(&encoded).join("s1.jsonl"));
+        let full_body = entry("e1", 0) + &entry("e2", 1);
+        write(&full, &full_body, 600);
+        write(&short, &(entry("e1", 0) + &meta("cost-state")), 0);
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::query("CREATE TABLE claude_accounts (config_dir TEXT)").execute(&db).await.unwrap();
+        for dir in [&short_acct, &full_acct, &new_acct] {
+            sqlx::query("INSERT INTO claude_accounts VALUES (?)").bind(dir.to_str().unwrap()).execute(&db).await.unwrap();
+        }
+
+        // The run still tracks the short copy (it was never reconciled): the new profile gets the full one.
+        let dest = mirror_claude_transcript_for_account(&db, &project, "s1", short.to_str(), new_acct.to_str())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(dest, new_acct.join("projects").join(&encoded).join("s1.jsonl"));
+        assert_eq!(std::fs::read_to_string(&dest).unwrap(), full_body);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
     async fn r5_a_run_on_the_stale_copy_is_rebuilt_from_the_full_one_never_from_a_diverged_one() {
         use crate::commands::sessions::{parse_transcript, upsert_session_run_core, SyncOutcome};
         let root = temp_dir("r5");
