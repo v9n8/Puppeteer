@@ -8,6 +8,7 @@ import { Plus, FolderOpen, GitBranch, Github, Gitlab, Trash2, AlertTriangle } fr
 import { Button, Input, Badge, Modal } from '@/components/ui'
 import type { DetectedProjectInfo, DetectedRepo } from '@/stores/projects'
 import { parseRepoUrl, repoKey } from '@/lib/repoUrl'
+import { enterUnlessIme } from '@/lib/imeKey'
 
 const props = defineProps<{ pending: DetectedProjectInfo | null; busy: boolean }>()
 const emit = defineEmits<{
@@ -147,7 +148,7 @@ function submit() {
                     size="sm"
                     class="pl-8"
                     :placeholder="t('projects.repoUrlPlaceholder')"
-                    @keydown.enter="addRepoFromUrl"
+                    @keydown.enter="enterUnlessIme($event, addRepoFromUrl)"
                   />
                 </div>
                 <Button

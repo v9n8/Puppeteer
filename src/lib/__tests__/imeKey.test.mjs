@@ -2,8 +2,9 @@
 // Run: node --test src/lib/__tests__/imeKey.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { isImeKey } from '../imeKey.ts'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { enterUnlessIme, isImeKey } from '../imeKey.ts'
 
 test('a key pressed while composing is an IME key', () => {
   assert.equal(isImeKey({ key: 'Enter', isComposing: true, keyCode: 13 }), true)
@@ -39,3 +40,51 @@ for (const [file, name] of [
     assert.ok(guard < enter, 'isImeKey(e) must come before the first Enter branch')
   })
 }
+
+function fakeEnter(ime) {
+  return { isComposing: ime, keyCode: 13, prevented: false, preventDefault() { this.prevented = true } }
+}
+
+test('enterUnlessIme runs the action on a plain Enter and takes the key', () => {
+  const e = fakeEnter(false)
+  let runs = 0
+  enterUnlessIme(e, () => runs++)
+  assert.equal(runs, 1)
+  assert.equal(e.prevented, true)
+})
+
+test('enterUnlessIme leaves a confirming IME Enter to the input method', () => {
+  const e = fakeEnter(true)
+  let runs = 0
+  enterUnlessIme(e, () => runs++)
+  assert.equal(runs, 0)
+  assert.equal(e.prevented, false)
+})
+
+function* vueFiles(dir) {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name)
+    if (statSync(p).isDirectory()) yield* vueFiles(p)
+    else if (p.endsWith('.vue')) yield p
+  }
+}
+
+/** `path:line` of each Enter listener on a text field that does not check for IME. */
+function unguardedEnterFields(root) {
+  const out = []
+  for (const file of vueFiles(root)) {
+    const s = readFileSync(file, 'utf8')
+    for (const m of s.matchAll(/@keydown(?:\.[a-z]+)*\.enter(?:\.[a-z]+)*="([^"]*)"/g)) {
+      const tagStart = s.lastIndexOf('<', m.index)
+      const tag = (s.slice(tagStart + 1).match(/^[A-Za-z][\w-]*/) || [''])[0]
+      if (!/^(input|textarea|Input|Textarea)$/.test(tag)) continue
+      if (/\b(enterUnlessIme|isImeKey)\(/.test(m[1])) continue
+      out.push(`${relative(root, file)}:${s.slice(0, m.index).split('\n').length}`)
+    }
+  }
+  return out
+}
+
+test('every Enter listener on a text field skips IME confirmation', () => {
+  assert.deepEqual(unguardedEnterFields(SRC), [])
+})

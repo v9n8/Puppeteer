@@ -4,6 +4,7 @@
 import { nextTick, ref, watch } from 'vue'
 import { Modal, Button, Input } from '@/components/ui'
 import { usePrompt } from '@/composables/usePrompt'
+import { enterUnlessIme } from '@/lib/imeKey'
 
 const { state, respond } = usePrompt()
 const inputEl = ref<InstanceType<typeof Input> | null>(null)
@@ -37,7 +38,7 @@ function submit() {
         ref="inputEl"
         v-model="state.value"
         :placeholder="state.placeholder"
-        @keydown.enter.prevent="submit"
+        @keydown.enter="enterUnlessIme($event, submit)"
         @keydown.esc.prevent="respond(null)"
       />
     </div>

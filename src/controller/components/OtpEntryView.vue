@@ -10,6 +10,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { KeyRound, ShieldCheck, Loader2 } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
+import { enterUnlessIme } from '@/lib/imeKey'
 
 const { t } = useI18n()
 
@@ -87,7 +88,7 @@ watch(
           :disabled="connecting"
           class="w-full rounded-lg border border-border bg-background px-4 py-3 text-center text-xl font-mono tracking-[0.15em] focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60"
           @input="onInput"
-          @keydown.enter="submit"
+          @keydown.enter="enterUnlessIme($event, submit)"
         />
         <Button variant="primary" class="w-full" :disabled="!canSubmit" @click="submit">
           <Loader2 v-if="connecting" class="h-4 w-4 animate-spin" :stroke-width="2" />

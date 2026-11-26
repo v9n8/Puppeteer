@@ -10,6 +10,7 @@ import { useToast } from '@/composables/useToast'
 import type { DirEntry } from '@/stores/runs'
 import { dropHover, outboundDrag, parentDir, startTreeDrag, treeDrag } from '@/lib/fileTreeDnd'
 import { invoke } from '@/lib/tauri'
+import { enterUnlessIme } from '@/lib/imeKey'
 
 const props = defineProps<{
   projectPath: string
@@ -183,7 +184,7 @@ async function dragOut() {
       v-model="draft"
       class="flex-1 min-w-0 bg-background border border-primary/60 rounded px-1 py-0 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
       @click.stop
-      @keydown.enter.prevent="finish(true)"
+      @keydown.enter="enterUnlessIme($event, () => finish(true))"
       @keydown.esc.prevent="finish(false)"
       @blur="finish(true)"
     />

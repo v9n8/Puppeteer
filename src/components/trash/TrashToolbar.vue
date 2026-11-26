@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { Check, ChevronDown, Search } from 'lucide-vue-next'
 import { Button, DropdownItem, DropdownMenu, Input, SegmentedControl } from '@/components/ui'
 import { TRASH_SORTS, type TrashSearchMode, type TrashSort } from '@/lib/trash'
+import { enterUnlessIme } from '@/lib/imeKey'
 
 const props = defineProps<{
   query: string
@@ -71,7 +72,7 @@ function onEnter() {
         :aria-label="t(mode === 'content' ? 'trash.search.placeholderContent' : 'trash.search.placeholder')"
         @update:model-value="emit('update:query', $event)"
         @keydown.esc="onEscape"
-        @keydown.enter="onEnter"
+        @keydown.enter="enterUnlessIme($event, onEnter)"
       />
     </div>
     <Button

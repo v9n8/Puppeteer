@@ -12,6 +12,7 @@ import { AppSelect, DatePicker, Input } from '@/components/ui'
 import ProjectSelect from '@/components/ProjectSelect.vue'
 import { SOURCE_ICON } from '@/components/focus/sourceIcon'
 import { useFocusActions } from '@/components/focus/useFocusActions'
+import { enterUnlessIme } from '@/lib/imeKey'
 import {
   formatEstimate,
   sourceShortLabel,
@@ -178,7 +179,7 @@ const clearBtn =
         :placeholder="t('focus.drawer.estimatePlaceholder')"
         :aria-invalid="!!invalid.estimate"
         @blur="commit('estimate', estimatePatch(estimate, todo))"
-        @keydown.enter.prevent="commit('estimate', estimatePatch(estimate, todo))"
+        @keydown.enter="enterUnlessIme($event, () => commit('estimate', estimatePatch(estimate, todo)))"
       />
     </div>
     <p v-if="invalid.estimate" class="col-span-2 -mt-2 text-2xs text-destructive">{{ t('focus.drawer.estimateInvalid') }}</p>
@@ -243,7 +244,7 @@ const clearBtn =
         :placeholder="t('focus.drawer.estimatePlaceholder')"
         :aria-invalid="!!invalid.actual"
         @blur="commit('actual', actualPatch(actual, todo))"
-        @keydown.enter.prevent="commit('actual', actualPatch(actual, todo))"
+        @keydown.enter="enterUnlessIme($event, () => commit('actual', actualPatch(actual, todo)))"
       />
       <p v-if="invalid.actual" class="text-2xs text-destructive">{{ t('focus.drawer.estimateInvalid') }}</p>
     </div>

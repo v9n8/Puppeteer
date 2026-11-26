@@ -24,6 +24,7 @@ import { useRunSession } from './useRunSession'
 import { useRunSettingsPanel } from './useRunSettingsPanel'
 import RunMcpSection from './RunMcpSection.vue'
 import RunMcpBlockedNotice from './RunMcpBlockedNotice.vue'
+import { enterUnlessIme } from '@/lib/imeKey'
 
 const { t } = useI18n()
 const {
@@ -155,7 +156,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
               rows="3"
               class="min-w-0 flex-1 resize-y bg-transparent font-mono text-xs text-foreground focus:outline-none"
               :aria-label="t('run.queuedEdit')"
-              @keydown.enter.exact.prevent="saveQueuedEdit"
+              @keydown.enter.exact="enterUnlessIme($event, saveQueuedEdit)"
               @keydown.esc.prevent.stop="cancelQueuedEdit"
               @blur="saveQueuedEdit"
             />

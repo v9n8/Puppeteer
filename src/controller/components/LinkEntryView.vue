@@ -12,6 +12,7 @@ import { Button, Input, Textarea } from '@/components/ui'
 import { parseSessionLink, SessionLinkParseError, type SessionLinkPayload } from '../protocol'
 import { LoginError, loginWithPassword, type LoginGrant } from '../login'
 import { DEVICE_ALIAS_RE } from '@/lib/remoteLogin'
+import { enterUnlessIme } from '@/lib/imeKey'
 
 const { t } = useI18n()
 
@@ -137,8 +138,8 @@ onMounted(() => {
           :rows="4"
           :placeholder="t('controller.link.linkPlaceholder')"
           class="font-mono text-xs"
-          @keydown.meta.enter="submitManual"
-          @keydown.ctrl.enter="submitManual"
+          @keydown.meta.enter="enterUnlessIme($event, submitManual)"
+          @keydown.ctrl.enter="enterUnlessIme($event, submitManual)"
         />
         <Button variant="primary" class="w-full" @click="submitManual">
           <Link2 class="h-4 w-4" :stroke-width="2" /> {{ t('controller.link.continue') }}

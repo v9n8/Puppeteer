@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { ArrowUp, Download, File, Folder, Home, RefreshCw } from 'lucide-vue-next'
 import { Button, Input, Modal, AppSelect } from '@/components/ui'
 import { downloadRemoteFile, remoteFs } from '@/lib/ipc/native'
+import { enterUnlessIme } from '@/lib/imeKey'
 import { invoke as realInvoke } from '@tauri-real/core'
 import {
   formatSize,
@@ -221,7 +222,7 @@ onMounted(async () => {
           v-model="pathInput"
           class="flex-1 font-mono"
           spellcheck="false"
-          @keydown.enter="navigate(pathInput.trim())"
+          @keydown.enter="enterUnlessIme($event, () => navigate(pathInput.trim()))"
         />
       </div>
       <p class="px-3 pt-2 text-2xs text-muted-foreground">{{ t('remoteFiles.hint') }}</p>
@@ -260,7 +261,7 @@ onMounted(async () => {
       <div class="flex flex-1 items-center gap-2 min-w-0">
         <template v-if="mode === 'save'">
           <span class="text-xs text-muted-foreground shrink-0">{{ t('remoteFiles.fileName') }}</span>
-          <Input v-model="saveName" class="flex-1 min-w-0" spellcheck="false" @keydown.enter="confirm" />
+          <Input v-model="saveName" class="flex-1 min-w-0" spellcheck="false" @keydown.enter="enterUnlessIme($event, confirm)" />
         </template>
         <AppSelect
           v-if="filters.length && !directory && mode !== 'browse'"

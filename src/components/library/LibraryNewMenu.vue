@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { Plus } from 'lucide-vue-next'
 import { Button, DropdownItem, DropdownMenu, Input, Modal } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
+import { enterUnlessIme } from '@/lib/imeKey'
 import {
   CMD_LIBRARY_CREATE, createTargets, isLibraryExists, validItemName,
   type CreateTarget, type DiskItem, type LibraryScope,
@@ -120,7 +121,7 @@ async function create() {
           v-model="name"
           class="font-mono"
           @update:model-value="serverError = null"
-          @keydown.enter.prevent="create"
+          @keydown.enter="enterUnlessIme($event, create)"
         />
         <p v-if="nameError" class="text-xs text-destructive" role="alert">{{ nameError }}</p>
       </div>

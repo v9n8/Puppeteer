@@ -33,6 +33,7 @@ import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useRunsStore } from '@/stores/runs'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { useServersStore, type ProjectServer } from '@/stores/servers'
+import { enterUnlessIme } from '@/lib/imeKey'
 
 const props = defineProps<{ project: Project }>()
 const emit = defineEmits<{ open: [section: ProjectSectionId] }>()
@@ -421,7 +422,7 @@ async function remove() {
                 size="sm"
                 class="pl-8"
                 :placeholder="t('projectDetail.repoUrlPlaceholder')"
-                @keydown.enter="canAddRepo && handleAddRepo()"
+                @keydown.enter="enterUnlessIme($event, () => canAddRepo && handleAddRepo())"
               />
             </div>
             <Button size="sm" :disabled="addingRepo || !canAddRepo" @click="handleAddRepo">

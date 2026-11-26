@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { Button, Input, Kbd } from '@/components/ui'
 import { IS_MAC } from '@/lib/appMenu'
 import { applySearch } from '@/lib/prInboxSearch'
+import { enterUnlessIme } from '@/lib/imeKey'
 import { Search, X } from 'lucide-vue-next'
 
 const props = defineProps<{
@@ -70,7 +71,7 @@ defineExpose({
           class="pl-8 pr-12"
           :placeholder="t('prInbox.searchPlaceholder')"
           :aria-label="t('prInbox.searchPlaceholder')"
-          @keydown.enter.prevent="submit"
+          @keydown.enter="enterUnlessIme($event, submit)"
           @keydown.esc.prevent="clearText"
         />
         <button

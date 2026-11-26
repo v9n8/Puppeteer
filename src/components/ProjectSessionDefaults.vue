@@ -27,6 +27,7 @@ import { NO_STYLE, shownStyles } from '@/lib/responseStyles'
 import { projectDefaultSelect, projectValueForPick } from '@/lib/defaultMark'
 import { PASTE_MAX_MAX_CHARS, parseMaxChars, pasteSetting, type PasteAsFileSetting } from '@/lib/pasteAsFile'
 import { IS_MAC } from '@/lib/appMenu'
+import { enterUnlessIme } from '@/lib/imeKey'
 
 const props = defineProps<{ project: Project }>()
 
@@ -302,7 +303,7 @@ async function selectClaudeAccount(accountId: string) {
           :disabled="!paste.enabled"
           :aria-invalid="pasteInvalid"
           @change="commitPasteMax"
-          @keydown.enter="commitPasteMax"
+          @keydown.enter="enterUnlessIme($event, commitPasteMax)"
         />
         <p v-if="pasteInvalid" class="text-2xs text-destructive">{{ t('projectDetail.pasteAsFile.invalid', { max: PASTE_MAX_MAX_CHARS }) }}</p>
       </div>

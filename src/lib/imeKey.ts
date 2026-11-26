@@ -8,3 +8,15 @@
 export function isImeKey(e: Pick<KeyboardEvent, 'isComposing' | 'keyCode'>): boolean {
   return e.isComposing || e.keyCode === 229
 }
+
+/**
+ * For an `@keydown.enter` handler on a text field: an Enter that confirms IME
+ * text is left to the input method (no preventDefault, no action); any other
+ * Enter is taken over and runs `action`. Use instead of `.enter.prevent`,
+ * whose preventDefault would also fire on the confirming Enter.
+ */
+export function enterUnlessIme(e: KeyboardEvent, action: () => void): void {
+  if (isImeKey(e)) return
+  e.preventDefault()
+  action()
+}

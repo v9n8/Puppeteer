@@ -19,6 +19,7 @@ import {
 } from '@/stores/googleCalendar'
 import { useToast } from '@/composables/useToast'
 import { parseEventTime, fmtLocal, addDays } from '@/lib/calendar'
+import { enterUnlessIme } from '@/lib/imeKey'
 
 const props = defineProps<{
   open: boolean
@@ -447,7 +448,7 @@ const isEdit = computed(() => props.mode === 'edit')
             type="email"
             placeholder="email@example.com"
             class="flex-1"
-            @keydown.enter.prevent="addAttendee"
+            @keydown.enter="enterUnlessIme($event, addAttendee)"
             @blur="addAttendee"
           />
           <Button variant="outline" size="sm" @click="addAttendee">

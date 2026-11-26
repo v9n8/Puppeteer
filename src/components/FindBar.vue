@@ -5,6 +5,7 @@
 import { useI18n } from 'vue-i18n'
 import { CaseSensitive, ChevronDown, ChevronUp, Search, X } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
+import { enterUnlessIme } from '@/lib/imeKey'
 import type { PageFind } from '@/composables/usePageFind'
 
 const props = defineProps<{
@@ -29,8 +30,8 @@ const { query, caseSensitive, count, current, inputEl } = props.find
       type="text"
       :placeholder="placeholder || t('find.placeholder')"
       class="w-44 bg-transparent text-xs text-foreground placeholder:text-foreground/40 outline-none"
-      @keydown.enter.exact.prevent="find.step(1)"
-      @keydown.shift.enter.prevent="find.step(-1)"
+      @keydown.enter.exact="enterUnlessIme($event, () => find.step(1))"
+      @keydown.shift.enter="enterUnlessIme($event, () => find.step(-1))"
       @keydown.esc.prevent="find.closeFind()"
     />
     <span class="text-2xs tabular-nums text-foreground/50 select-none shrink-0 min-w-[3rem] text-right">
