@@ -62,7 +62,8 @@ export type StreamEntry =
    * `summary` is '' while only the boundary has arrived.
    */
   | { kind: 'compact'; summary: string; preTokens?: number; postTokens?: number }
-  | { kind: 'command'; name: string; args?: string; stdout?: string }
+  /** A local slash command; `stdoutMore`: the part of its output shown only on a click (`/compact`'s hook report). */
+  | { kind: 'command'; name: string; args?: string; stdout?: string; stdoutMore?: string }
   /** Harness-injected user message (skill body, conductor nudge, task wake-up, interrupt, meta) — collapsed by default. */
   | { kind: 'injected'; source: 'skill' | 'session' | 'system' | 'task' | 'interrupt'; label?: string; text: string; sub?: boolean; parent?: string }
   /** The workers that finished a turn, one result card each (V3-30), with the nudge the conductor got after them. */

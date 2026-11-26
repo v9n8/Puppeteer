@@ -1197,7 +1197,7 @@ function toolResult(e: StreamEntry): unknown {
         />
       </div>
 
-      <LocalCommandMark v-else-if="entry.kind === 'command'" :name="entry.name" :args="entry.args" :stdout="entry.stdout" />
+      <LocalCommandMark v-else-if="entry.kind === 'command'" :name="entry.name" :args="entry.args" :stdout="entry.stdout" :stdout-more="entry.stdoutMore" />
 
       <WorkerResultCards v-else-if="entry.kind === 'worker_results'" :workers="entry.workers" :nudge="entry.nudge" />
       <TurnCutMark v-else-if="entry.kind === 'turn_cut'" :cut="entry" />

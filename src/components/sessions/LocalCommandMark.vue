@@ -2,11 +2,12 @@
 // A local slash command the user ran (`/compact`, `/cost`…): a slim centred
 // marker with its output under it (UR-16). Long output folds to 3 lines and
 // breaks anywhere, so it never makes the log scroll sideways; a click shows it all.
+// `stdoutMore` (`/compact`'s hook report) shows only after that click.
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Terminal } from 'lucide-vue-next'
+import { ChevronRight, Terminal } from 'lucide-vue-next'
 
-defineProps<{ name: string; args?: string; stdout?: string }>()
+defineProps<{ name: string; args?: string; stdout?: string; stdoutMore?: string }>()
 const { t } = useI18n()
 
 const expanded = ref(false)
@@ -33,6 +34,15 @@ const expanded = ref(false)
       :aria-expanded="expanded"
       @click="expanded = !expanded"
       @keydown.enter.prevent="expanded = !expanded"
-    >{{ stdout }}</div>
+    >{{ stdout }}<ChevronRight
+        v-if="stdoutMore"
+        class="ml-0.5 inline h-3 w-3 align-[-2px] transition-transform"
+        :class="{ 'rotate-90': expanded }"
+        :stroke-width="1.75"
+      /></div>
+    <div
+      v-if="stdoutMore && expanded"
+      class="max-w-full whitespace-pre-wrap break-all text-2xs font-mono text-foreground/45"
+    >{{ stdoutMore }}</div>
   </div>
 </template>

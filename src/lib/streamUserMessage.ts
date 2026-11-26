@@ -105,6 +105,33 @@ const CMD_ARGS_RE = /<command-args>([\s\S]*?)<\/command-args>/
 const CMD_MSG_RE = /<command-message>([\s\S]*?)<\/command-message>/
 const CMD_STDOUT_RE = /<local-command-stdout>([\s\S]*?)<\/local-command-stdout>/
 const CMD_CAVEAT_RE = /<local-command-caveat>[\s\S]*?<\/local-command-caveat>/
+// `/compact` prints "Compacted" and, on the same line, a report of each hook
+// it ran (the hook's whole shell command): only the word is worth a line.
+const COMPACTED_RE = /^Compacted\s+(\S[\s\S]*)$/
+const COMPACT_NAME = '/compact'
+
+/** A command's output fields: `/compact`'s hook report goes to `stdoutMore`, shown on a click. */
+function commandOutput(stdout: string): { stdout: string; stdoutMore?: string } {
+  const more = COMPACTED_RE.exec(stdout)?.[1]
+  return more ? { stdout: 'Compacted', stdoutMore: more.trim() } : { stdout }
+}
+
+/**
+ * The `command` entry a lone output belongs to: the entry right before it, or
+ * for `/compact` (whose output comes after the compaction's boundary and
+ * summary) the latest `/compact` of the turn that has no output yet.
+ */
+function commandForOutput(entries: StreamEntry[], compacted: boolean): Extract<StreamEntry, { kind: 'command' }> | null {
+  const last = entries[entries.length - 1]
+  if (last?.kind === 'command' && !last.stdout) return last
+  if (!compacted) return null
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i]
+    if (e.kind === 'user') break
+    if (e.kind === 'command' && e.name === COMPACT_NAME && !e.stdout) return e
+  }
+  return null
+}
 
 /**
  * Local slash commands (`/compact`, `/login`, …) arrive as synthetic user
@@ -113,8 +140,9 @@ const CMD_CAVEAT_RE = /<local-command-caveat>[\s\S]*?<\/local-command-caveat>/
  * preamble meant only for the model. Detect those, lift the structured bits
  * out, drop the caveat, and return whatever real text is left over (`null` when
  * the message had none of these tags; `''` when it was pure boilerplate). The
- * invocation and its stdout come as two adjacent messages, so a stdout-only
- * message is folded back into the preceding `command` entry.
+ * invocation and its stdout come as two messages, so a stdout-only message is
+ * folded back into its `command` entry (`commandForOutput`). `/compact` run as
+ * a prompt has no such entry: its output becomes a `/compact` mark of its own.
  */
 function handleCommandMessage(state: Pick<StreamState, 'entries'>, text: string): string | null {
   if (
@@ -128,11 +156,13 @@ function handleCommandMessage(state: Pick<StreamState, 'entries'>, text: string)
   const args = CMD_ARGS_RE.exec(text)?.[1]?.trim()
   const stdout = CMD_STDOUT_RE.exec(text)?.[1]?.trim()
   if (name) {
-    state.entries.push({ kind: 'command', name, ...(args ? { args } : {}), ...(stdout ? { stdout } : {}) })
+    state.entries.push({ kind: 'command', name, ...(args ? { args } : {}), ...(stdout ? commandOutput(stdout) : {}) })
   } else if (stdout) {
-    const last = state.entries[state.entries.length - 1]
-    if (last && last.kind === 'command' && !last.stdout) last.stdout = stdout
-    else state.entries.push({ kind: 'command', name: '', stdout })
+    const output = commandOutput(stdout)
+    const compacted = output.stdoutMore !== undefined || stdout === 'Compacted'
+    const cmd = commandForOutput(state.entries, compacted)
+    if (cmd) Object.assign(cmd, output)
+    else state.entries.push({ kind: 'command', name: compacted ? COMPACT_NAME : '', ...output })
   }
   return text
     .replace(CMD_CAVEAT_RE, '')
