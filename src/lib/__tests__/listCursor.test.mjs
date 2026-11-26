@@ -2,7 +2,8 @@
 // Run: node --test src/lib/__tests__/listCursor.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { flatHits, moveCursor } from '../listCursor.ts'
+import { readFileSync } from 'node:fs'
+import { flatHits, keepIndexInList, moveCursor } from '../listCursor.ts'
 
 test('empty list always gives -1', () => {
   for (const k of ['ArrowUp', 'ArrowDown', 'Home', 'End']) assert.equal(moveCursor(-1, 0, k), -1)
@@ -33,4 +34,20 @@ test('flatHits walks across group borders in order', () => {
     { groupIndex: 2, offset: 2 },
   ])
   assert.deepEqual(flatHits([]), [])
+})
+
+test('an index past the end of a shrunk list falls back to the first item', () => {
+  assert.equal(keepIndexInList(1, 3), 1)
+  assert.equal(keepIndexInList(4, 2), 0)
+  assert.equal(keepIndexInList(2, 2), 0)
+  assert.equal(keepIndexInList(0, 0), 0)
+})
+
+// The `@` popup kept the old index when its list shrank while open (a file list
+// refresh, a live init with fewer skills), so Enter / Tab passed undefined to
+// selectMention and threw at `item.kind`.
+test('the composer @ popup keeps its index inside the list and ignores a missing row', () => {
+  const src = readFileSync(new URL('../../components/sessions/useComposerMention.ts', import.meta.url), 'utf8')
+  assert.match(src, /watch\(\(\) => mentionItems\.value\.length, \(n\) => \{ mentionIndex\.value = keepIndexInList\(mentionIndex\.value, n\) \}\)/)
+  assert.match(src, /function selectMention\(item: MentionItem \| undefined\) \{\n\s+if \(!item\) return\n/)
 })

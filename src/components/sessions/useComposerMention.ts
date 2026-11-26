@@ -6,6 +6,7 @@ import { ref, computed, watch, nextTick, type Ref } from 'vue'
 import type { ProjectEntry } from '@/stores/runs'
 import { useProjectFilesStore } from '@/stores/projectFiles'
 import { createPathChecker, matchProjectFile } from '@/lib/fileLinks'
+import { keepIndexInList } from '@/lib/listCursor'
 import { composerMentionSources, matchMentionSources, sourceMatcher, type MentionSource } from '@/lib/mentionSources'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { openSessionFile } from './openSessionFile'
@@ -153,6 +154,9 @@ export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDe
     ...matchMentionSources(mentionSourceList.value, mentionQuery.value),
     ...mentionFiles.value.map((e): MentionItem => ({ kind: 'file', path: e.path, is_dir: e.is_dir })),
   ])
+  // The list can shrink while the popup stays open (a file list refresh, a live init
+  // with fewer skills); keep the highlighted row on a real item.
+  watch(() => mentionItems.value.length, (n) => { mentionIndex.value = keepIndexInList(mentionIndex.value, n) })
 
   // The composer's chips: a project file or a skill / MCP server name. `fileMatcher`
   // stays files-only because the log uses it to turn tokens into file links.
@@ -190,7 +194,8 @@ export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDe
     ensureProjectFiles(!wasOpen)
   }
 
-  function selectMention(item: MentionItem) {
+  function selectMention(item: MentionItem | undefined) {
+    if (!item) return
     const el = composerEl.value
     const caret = el?.selectionStart ?? followUpInput.value.length
     const text = followUpInput.value
