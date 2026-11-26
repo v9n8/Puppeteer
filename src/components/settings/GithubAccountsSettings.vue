@@ -10,6 +10,7 @@ import { Banner, Button, Card, InfoTip, Input } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useGithubAccountsStore, type PatValidation } from '@/stores/githubAccounts'
+import { enterUnlessIme } from '@/lib/imeKey'
 
 const { t } = useI18n()
 const { confirm } = useConfirm()
@@ -220,7 +221,7 @@ async function handleDeleteAccount(id: string) {
             size="sm"
             placeholder="ghp_…"
             class="flex-1 font-mono"
-            @keyup.enter="handleAddAccount"
+            @keydown.enter="enterUnlessIme($event, handleAddAccount)"
           />
           <Button
             :disabled="!newLabel.trim() || !newPat.trim() || adding"

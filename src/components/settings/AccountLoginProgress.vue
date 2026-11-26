@@ -10,6 +10,7 @@ import { Check, Circle, Copy, Loader2 } from 'lucide-vue-next'
 import { Banner, Button, Input } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { loginSteps, type AccountKind } from '@/lib/engineAccounts'
+import { enterUnlessIme } from '@/lib/imeKey'
 import type { LoginRun } from './useAccountLogin'
 
 const props = defineProps<{
@@ -105,7 +106,7 @@ async function copyCode() {
           size="sm"
           class="flex-1"
           :placeholder="t('settings.accounts.login.pasteCode')"
-          @keyup.enter="submit"
+          @keydown.enter="enterUnlessIme($event, submit)"
         />
         <Button variant="outline" size="sm" :disabled="!code.trim()" @click="submit">
           {{ t('settings.claude.loginSubmitCode') }}

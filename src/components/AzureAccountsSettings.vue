@@ -13,6 +13,7 @@ import {
 import { AppSelect, Banner, Button, Card, InfoTip, Input } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { enterUnlessIme } from '@/lib/imeKey'
 import {
   useAzureAccountsStore, isAzureLoginRequired,
   type AzureAccount, type AzureSubscription, type AzureValidation,
@@ -363,7 +364,7 @@ onMounted(() => {
         size="sm"
         :disabled="adding"
         :placeholder="t('settings.azure.addLabelPlaceholder')"
-        @keyup.enter="handleAdd"
+        @keydown.enter="enterUnlessIme($event, handleAdd)"
       />
       <Input v-model="newTenant" size="sm" :disabled="adding" :placeholder="t('settings.azure.tenantPlaceholder')" class="font-mono" />
       <Input v-model="newSubscription" size="sm" :disabled="adding" :placeholder="t('settings.azure.subscriptionPlaceholder')" class="font-mono" />

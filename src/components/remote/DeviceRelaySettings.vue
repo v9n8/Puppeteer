@@ -15,6 +15,7 @@ import { errorText } from '@/lib/featureGate'
 import { invoke } from '@/lib/tauri'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { relayCheckLine, type RelayCheck } from '@/lib/relayCheck'
+import { enterUnlessIme } from '@/lib/imeKey'
 
 // Must match `MIN_MASTER_PASSWORD_LEN` in `src-tauri/src/secrets.rs`.
 const MIN_MASTER_PASSWORD_LEN = 12
@@ -167,7 +168,7 @@ async function clearMasterPassword() {
           :placeholder="t('remote.settings.deviceNamePlaceholder')"
           :disabled="savingConfig"
           class="font-mono"
-          @keyup.enter="saveConfig"
+          @keydown.enter="enterUnlessIme($event, saveConfig)"
         />
       </SettingsRow>
 
@@ -183,7 +184,7 @@ async function clearMasterPassword() {
               ? t('remote.settings.masterPasswordReplace')
               : t('remote.settings.masterPasswordSet')"
             :disabled="savingConfig || savingMasterPw"
-            @keyup.enter="saveConfig"
+            @keydown.enter="enterUnlessIme($event, saveConfig)"
           />
           <template v-if="status?.has_master_password">
             <span class="shrink-0 text-2xs text-success">{{ t('remote.settings.set') }}</span>

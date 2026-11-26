@@ -9,6 +9,7 @@ import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useProjectsStore, type Project } from '@/stores/projects'
 import { useGithubAccountsStore } from '@/stores/githubAccounts'
+import { enterUnlessIme } from '@/lib/imeKey'
 
 const props = defineProps<{ project: Project }>()
 
@@ -161,7 +162,7 @@ async function unlinkBoard() {
               placeholder="https://github.com/orgs/<owner>/projects/<n>"
               class="flex-1"
               :disabled="resolvingBoard || savingBoard"
-              @keyup.enter="resolveBoard"
+              @keydown.enter="enterUnlessIme($event, resolveBoard)"
             />
             <Button variant="outline" size="sm" :disabled="resolvingBoard || !boardUrl.trim()" @click="resolveBoard">
               <Loader2 v-if="resolvingBoard" class="h-3.5 w-3.5 animate-spin" />

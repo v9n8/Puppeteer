@@ -29,6 +29,7 @@ import { useProjectsStore } from '@/stores/projects'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { errorText } from '@/lib/featureGate'
 import { isRemoteMode } from '@/lib/ipc/remote'
+import { enterUnlessIme } from '@/lib/imeKey'
 import { useConfirm } from '@/composables/useConfirm'
 import { ESTIMATED, mergeCleanable, type CleanupOutcome, type CleanupPreview } from '@/lib/storageCleanup'
 import {
@@ -886,7 +887,7 @@ async function compact() {
           size="sm"
           class="mb-4"
           placeholder="RESET"
-          @keyup.enter="doReset"
+          @keydown.enter="enterUnlessIme($event, doReset)"
         />
         <div class="flex justify-end gap-2">
           <Button

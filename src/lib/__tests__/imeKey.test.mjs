@@ -30,6 +30,8 @@ function handlerBody(file, name) {
 for (const [file, name] of [
   ['components/sessions/useRunComposer.ts', 'onComposerKeydown'],
   ['controller/components/SessionComposer.vue', 'onKeydown'],
+  ['components/settings/SettingsSearch.vue', 'onKeydown'],
+  ['views/SessionSearchView.vue', 'onResultKey'],
 ]) {
   test(`${name} in ${file} bails out on an IME key before any Enter branch`, () => {
     const body = handlerBody(file, name)
@@ -69,21 +71,62 @@ function* vueFiles(dir) {
   }
 }
 
-/** `path:line` of each Enter listener on a text field that does not check for IME. */
-function unguardedEnterFields(root) {
+// An opening tag: its name, then attributes whose quoted values may hold `<` or `>`.
+const OPEN_TAG = /<([A-Za-z][\w-]*)((?:\s+[^\s"'<>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>=`]+))?)*)\s*\/?>/g
+const ENTER_LISTENER = /@key(down|up|press)(?:\.[a-z]+)*\.enter(?:\.[a-z]+)*="([^"]*)"/g
+const TEXT_FIELD = /^(input|textarea|Input|Textarea)$/
+
+/**
+ * Line of each Enter listener on a text field that does not check for IME.
+ * A keyup / keypress listener always counts: the keyup of the Enter that
+ * confirms IME text looks like a plain Enter, so only keydown can be guarded.
+ */
+function unguardedEnterLines(source) {
   const out = []
-  for (const file of vueFiles(root)) {
-    const s = readFileSync(file, 'utf8')
-    for (const m of s.matchAll(/@keydown(?:\.[a-z]+)*\.enter(?:\.[a-z]+)*="([^"]*)"/g)) {
-      const tagStart = s.lastIndexOf('<', m.index)
-      const tag = (s.slice(tagStart + 1).match(/^[A-Za-z][\w-]*/) || [''])[0]
-      if (!/^(input|textarea|Input|Textarea)$/.test(tag)) continue
-      if (/\b(enterUnlessIme|isImeKey)\(/.test(m[1])) continue
-      out.push(`${relative(root, file)}:${s.slice(0, m.index).split('\n').length}`)
+  for (const tag of source.matchAll(OPEN_TAG)) {
+    if (!TEXT_FIELD.test(tag[1])) continue
+    const attrsAt = tag.index + 1 + tag[1].length
+    for (const m of tag[2].matchAll(ENTER_LISTENER)) {
+      if (m[1] === 'down' && /\b(enterUnlessIme|isImeKey)\(/.test(m[2])) continue
+      out.push(source.slice(0, attrsAt + m.index).split('\n').length)
     }
   }
   return out
 }
+
+/** `path:line` of each unguarded Enter listener on a text field under `root`. */
+function unguardedEnterFields(root) {
+  const out = []
+  for (const file of vueFiles(root)) {
+    for (const line of unguardedEnterLines(readFileSync(file, 'utf8'))) out.push(`${relative(root, file)}:${line}`)
+  }
+  return out
+}
+
+test('the scanner flags unguarded and keyup Enter listeners on text fields only', () => {
+  const src = [
+    '<input @keydown.enter="go" />',
+    '<Input @keydown.enter="enterUnlessIme($event, go)" />',
+    '<Input @keyup.enter="go" />',
+    '<textarea @keyup.enter="enterUnlessIme($event, go)"></textarea>',
+    '<Textarea @keypress.enter="go" />',
+    '<div role="button" @keyup.enter="go">',
+    '<Input @keydown.esc="go" />',
+  ].join('\n')
+  assert.deepEqual(unguardedEnterLines(src), [1, 3, 4, 5])
+})
+
+test('the scanner finds the tag when an earlier attribute holds a < or >', () => {
+  const src = [
+    '<Input',
+    '  :disabled="n < 1"',
+    '  :class="a > b ? \'x\' : \'y\'"',
+    '  @keyup.enter="go"',
+    '/>',
+    '<Button :disabled="n < 1" @keydown.enter="go" />',
+  ].join('\n')
+  assert.deepEqual(unguardedEnterLines(src), [4])
+})
 
 test('every Enter listener on a text field skips IME confirmation', () => {
   assert.deepEqual(unguardedEnterFields(SRC), [])

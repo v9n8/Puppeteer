@@ -15,6 +15,7 @@ import FileTree from '@/components/FileTree.vue'
 import { Button, Input, DropdownMenu, ContextMenu } from '@/components/ui'
 import { projectTileClass, swatchClass } from '@/lib/projectAppearance'
 import { treePathIn } from '@/lib/sessionPaths'
+import { enterUnlessIme } from '@/lib/imeKey'
 import { useRunSession } from './useRunSession'
 
 const { t } = useI18n()
@@ -113,7 +114,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
           :model-value="refInput"
           @update:model-value="handleRefInput"
           :placeholder="t('run.refPlaceholder')"
-          @keyup.enter="handleFetch()"
+          @keydown.enter="enterUnlessIme($event, () => handleFetch())"
         />
         <p v-if="fetchError" class="mt-1 text-2xs text-destructive">{{ fetchError }}</p>
       </div>
@@ -153,7 +154,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
         <Input
           v-model="linkedIssueInput"
           :placeholder="t('run.linkedIssuePlaceholder')"
-          @keyup.enter="handleSubmitLinkedIssue"
+          @keydown.enter="enterUnlessIme($event, handleSubmitLinkedIssue)"
         />
         <Button
           variant="outline"
@@ -451,7 +452,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
               type="text"
               class="flex-1 min-w-0 bg-transparent text-sm font-medium leading-tight outline-none border-b border-primary/60 pb-0.5"
               :placeholder="t('run.runNamePlaceholder')"
-              @keyup.enter="commitRename(run.id)"
+              @keydown.enter="enterUnlessIme($event, () => commitRename(run.id))"
               @keyup.esc="cancelRename()"
               @blur="commitRename(run.id)"
             />

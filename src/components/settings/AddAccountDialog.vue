@@ -12,6 +12,7 @@ import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { useCodexAccountsStore } from '@/stores/codexAccounts'
 import AccountLoginProgress from './AccountLoginProgress.vue'
 import { accountKey, type AccountKind } from '@/lib/engineAccounts'
+import { enterUnlessIme } from '@/lib/imeKey'
 import type { AccountLogin } from './useAccountLogin'
 
 const props = defineProps<{
@@ -159,7 +160,7 @@ async function close() {
           v-model="label"
           size="sm"
           :placeholder="t('settings.claude.labelPlaceholder')"
-          @keyup.enter="createAndSignIn"
+          @keydown.enter="enterUnlessIme($event, createAndSignIn)"
         />
         <p v-if="createError" class="text-2xs text-destructive">{{ createError }}</p>
       </div>

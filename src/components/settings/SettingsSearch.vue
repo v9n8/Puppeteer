@@ -13,6 +13,7 @@ import { useFeaturesStore } from '@/stores/features'
 import { SETTINGS_SECTIONS } from '@/lib/settingsSections'
 import { SETTINGS_SEARCH_ROWS } from '@/lib/settingsSearchRows'
 import { resultPath, searchSettings, settingsSearchIndex, type SearchEntry } from '@/lib/settingsSearch'
+import { isImeKey } from '@/lib/imeKey'
 
 const emit = defineEmits<{ pick: [entry: SearchEntry] }>()
 
@@ -40,6 +41,7 @@ function pick(entry: SearchEntry) {
 }
 
 function onKeydown(e: KeyboardEvent) {
+  if (isImeKey(e)) return // let the input method confirm or cancel its text
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     if (!results.value.length) return
     e.preventDefault()

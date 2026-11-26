@@ -10,6 +10,7 @@ import { Banner, Button, Card, InfoTip, Input } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useGitlabAccountsStore, type GitlabPatValidation } from '@/stores/gitlabAccounts'
+import { enterUnlessIme } from '@/lib/imeKey'
 
 const { t } = useI18n()
 const { confirm } = useConfirm()
@@ -258,7 +259,7 @@ async function handleDeleteGitlabAccount(id: string) {
             size="sm"
             placeholder="glpat-…"
             class="flex-1 font-mono"
-            @keyup.enter="handleAddGitlabAccount"
+            @keydown.enter="enterUnlessIme($event, handleAddGitlabAccount)"
           />
           <Button
             :disabled="!glNewLabel.trim() || !glNewPat.trim() || glAdding"

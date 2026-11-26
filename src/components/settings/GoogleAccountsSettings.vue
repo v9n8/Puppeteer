@@ -15,6 +15,7 @@ import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useGoogleAccountsStore } from '@/stores/googleAccounts'
 import type { GoogleAccount } from '@/stores/googleCalendar'
+import { enterUnlessIme } from '@/lib/imeKey'
 
 const { t } = useI18n()
 const { confirm } = useConfirm()
@@ -241,7 +242,7 @@ onMounted(loadGoogleStatus)
         </template>
         <template v-else>
           <div class="flex items-center gap-2">
-            <Input v-model="googleEditLabel" size="sm" class="flex-1" @keyup.enter="saveGoogleRename(acc)" />
+            <Input v-model="googleEditLabel" size="sm" class="flex-1" @keydown.enter="enterUnlessIme($event, () => saveGoogleRename(acc))" />
             <Button size="sm" @click="saveGoogleRename(acc)">{{ t('common.save') }}</Button>
             <Button size="sm" variant="ghost" @click="googleEditing = null">{{ t('common.cancel') }}</Button>
           </div>
@@ -274,7 +275,7 @@ onMounted(loadGoogleStatus)
 
       <div class="space-y-1.5">
         <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('settings.google.accountLabel') }}</label>
-        <Input v-model="googleNewLabel" size="sm" :placeholder="t('settings.google.labelPlaceholder')" @keyup.enter="addGoogleAccount" />
+        <Input v-model="googleNewLabel" size="sm" :placeholder="t('settings.google.labelPlaceholder')" @keydown.enter="enterUnlessIme($event, addGoogleAccount)" />
       </div>
 
       <div v-if="googleError" class="text-2xs text-destructive flex items-start gap-1.5">

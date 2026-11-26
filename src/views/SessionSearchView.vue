@@ -28,6 +28,7 @@ import {
   type SessionSearch,
 } from '@/lib/sessionSearch'
 import { flatHits, moveCursor, type CursorKey } from '@/lib/listCursor'
+import { isImeKey } from '@/lib/imeKey'
 
 defineOptions({ name: 'SessionSearchView' })
 
@@ -152,6 +153,7 @@ useActivatedRefresh(() => {
 })
 
 function onResultKey(e: KeyboardEvent) {
+  if (isImeKey(e)) return // let the input method confirm its text
   if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && flat.value.length > 0) {
     e.preventDefault()
     cursor.value = moveCursor(cursor.value, flat.value.length, e.key as CursorKey)
