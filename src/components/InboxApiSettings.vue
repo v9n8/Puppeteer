@@ -12,6 +12,7 @@ import { Button, Card, InfoTip, ToggleSwitch } from '@/components/ui'
 import SettingsRow from '@/components/settings/SettingsRow.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { errorText } from '@/lib/featureGate'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { useInboxApiStore, type InboxApiInfo } from '@/stores/inboxApi'
 
@@ -61,11 +62,12 @@ async function toggleEnabled() {
   } catch (e) {
     // From a remote desktop the switch is local-only (it opens a port on the
     // controlled machine), refused as `remote_denied_local_only`. Turning it on
-    // is refused as `feature_disabled` while the Integrations module is off.
+    // is refused as `feature_disabled` while the Integrations module is off,
+    // and as `database_busy` when its switch could not be read.
     const msg = String(e)
     if (msg.includes('remote_denied_local_only')) toast.error(t('settings.inboxApi.remoteDenied'))
     else if (msg.includes('feature_disabled')) toast.error(t('settings.inboxApi.moduleOff'))
-    else toast.error(msg)
+    else toast.error(errorText(e, t))
   } finally {
     toggling.value = false
   }

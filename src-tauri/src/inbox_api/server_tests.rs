@@ -1122,3 +1122,19 @@ async fn turning_on_is_refused_while_the_module_is_off() {
     l.set(false).await;
     assert_eq!(stored_switch(&l.db).await.as_deref(), Some("false"));
 }
+
+#[tokio::test]
+async fn turning_on_while_the_switch_cannot_be_read_says_busy_not_off() {
+    let l = Lifecycle::new().await;
+    // A pool without the settings table: every switch read fails, as a
+    // timed-out pool does.
+    let broken = sqlx::sqlite::SqlitePoolOptions::new()
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    let err = toggle(&l.api, &broken, true, 0..=0, l.make())
+        .await
+        .unwrap_err();
+    assert!(err.starts_with("database_busy: "), "{err}");
+    assert!(l.api.server.lock().await.is_none(), "nothing started");
+}

@@ -255,7 +255,8 @@ fn app_state(
 }
 
 /// Persist `enabled` and apply it, all under the server lock. Turning on is
-/// refused while the `integrations` module is off.
+/// refused while the `integrations` module is off, and as `database_busy` when
+/// the switch cannot be read (the module may well be on).
 async fn toggle<F>(
     api: &InboxApiState,
     db: &Db,
@@ -267,8 +268,8 @@ where
     F: FnOnce(u16, watch::Receiver<bool>) -> HttpState,
 {
     let mut slot = api.server.lock().await;
-    if enabled && !features::is_on(db, MODULE).await {
-        return Err(format!("feature_disabled: {MODULE}"));
+    if enabled {
+        features::require(db, MODULE).await?;
     }
     super::save_enabled(db, enabled)
         .await

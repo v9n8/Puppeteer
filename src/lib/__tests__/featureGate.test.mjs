@@ -424,6 +424,13 @@ test('featureErrorMessage: a switch the database could not read is "busy", not "
   assert.equal(featureErrorMessage(new Error('database_busy: pool timed out'), t), 'features.error.busy', 'inside an Error')
 })
 
+test('the Inbox API switch shows a busy database as busy, not as the module off', () => {
+  const src = read('../../components/InboxApiSettings.vue')
+  const toggle = src.slice(src.indexOf('async function toggleEnabled'), src.indexOf('async function copy'))
+  assert.match(toggle, /toast\.error\(errorText\(e, t\)\)/, 'other refusals, database_busy included, go through errorText')
+  assert.doesNotMatch(toggle, /toast\.error\(msg\)/, 'no raw error text')
+})
+
 test('errorText keeps any other error as it came', () => {
   assert.equal(errorText('relay unreachable', t), 'relay unreachable')
   assert.equal(errorText(new Error('boom'), t), 'Error: boom')
