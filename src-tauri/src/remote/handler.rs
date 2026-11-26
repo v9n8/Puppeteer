@@ -1384,8 +1384,10 @@ mod tests {
         assert_eq!((action.as_str(), result), ("ipc:create_github_account", audit::RESULT_ACCEPTED));
         assert_eq!(audit_of("secret_note_reveal", serde_json::json!({ "id": "n1" })).unwrap().0, "ipc:secret_note_reveal");
         // Settings: the key, never the value; a refused key is a rejection.
-        let (action, result, _) = audit_of("update_setting", serde_json::json!({ "key": "extra_args", "value": "--x" })).unwrap();
-        assert_eq!((action.as_str(), result), ("ipc:update_setting:extra_args", audit::RESULT_ACCEPTED));
+        let (action, result, _) = audit_of("update_setting", serde_json::json!({ "key": "claude_model", "value": "opus" })).unwrap();
+        assert_eq!((action.as_str(), result), ("ipc:update_setting:claude_model", audit::RESULT_ACCEPTED));
+        let (action, result, reason) = audit_of("update_setting", serde_json::json!({ "key": "extra_args", "value": "--x" })).unwrap();
+        assert_eq!((action.as_str(), result, reason), ("ipc:update_setting:extra_args", audit::RESULT_REJECTED, Some("local_only")));
         let (action, result, reason) = audit_of("update_setting", serde_json::json!({ "key": "remote_relay_url", "value": "wss://evil" })).unwrap();
         assert_eq!((action.as_str(), result, reason), ("ipc:update_setting:remote_relay_url", audit::RESULT_REJECTED, Some("local_only")));
         let long = "k".repeat(500);

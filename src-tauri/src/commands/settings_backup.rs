@@ -52,6 +52,9 @@ mod sd_backup;
 #[cfg(test)]
 #[path = "paste_as_file_backup_tests.rs"]
 mod paste_backup_tests;
+#[cfg(test)]
+#[path = "remote_settings_import_tests.rs"]
+mod remote_settings_import_tests;
 
 const FORMAT: &str = "puppeteer-settings-backup";
 const VERSION: u32 = 1;

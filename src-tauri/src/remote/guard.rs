@@ -200,6 +200,8 @@ pub fn gated<R: Runtime>(handler: impl Fn(Invoke<R>) -> bool + Send + Sync + 'st
 /// (`desktop_notify`) too: a controller must not silence what this machine
 /// tells the person at it. Nor the routing policy update's own bookkeeping, nor
 /// reading Slack DM threads (`slack_threads::dm`), nor the storage cleanup's age limit and record.
+/// Nor what this machine runs: the Claude / Codex CLI paths, the extra arguments of every run,
+/// the Inbox API's bearer token and the terminal app.
 pub fn remote_may_set_setting(key: &str) -> bool {
     !key.is_empty()
         && !key.starts_with("remote_")
@@ -215,6 +217,11 @@ pub fn remote_may_set_setting(key: &str) -> bool {
         && key != crate::storage_cleanup::DAYS_SETTING
         && key != crate::storage_cleanup::LAST_SETTING
         && !crate::runs::routing::update::is_bookkeeping(key)
+        && key != "claude_path"
+        && key != "codex_path"
+        && key != "extra_args"
+        && key != crate::inbox_api::TOKEN_SETTING_KEY
+        && key != "terminal_app"
 }
 
 /// Commands that, run by a remote desktop, leave a trace in the Remote Control
@@ -1136,10 +1143,7 @@ mod tests {
             "claude_model",
             // The fallback model (AC-17), like the other model keys.
             "claude_fallback_model",
-            "extra_args",
             "default_permission_mode",
-            "claude_path",
-            "codex_path",
             "node_path",
             "project_path_map",
             "member",
@@ -1186,6 +1190,13 @@ mod tests {
             "secret_vault.auto_lock_minutes",
             // Reading Slack DM threads (RT-27).
             "slack_dm_read",
+            // What runs on this machine: the CLI binaries, every run's extra arguments, the
+            // Inbox API's bearer token, the terminal app.
+            "claude_path",
+            "codex_path",
+            "extra_args",
+            "inbox_api_token",
+            "terminal_app",
             "",
         ] {
             assert!(!remote_may_set_setting(key), "{key}");
