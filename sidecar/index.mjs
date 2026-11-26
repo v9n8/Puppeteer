@@ -63,6 +63,7 @@ import readline from 'node:readline'
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { withRoutingCeiling } from './routing-hook.mjs'
+import { largeMcpResultOptions, withLargeMcpResults } from './large-result-hook.mjs'
 import { applyMcpLockdown } from './mcp-guard.mjs'
 
 // --- Orphan guard ------------------------------------------------------------
@@ -639,6 +640,9 @@ function startQuery(firstText, opts = {}, firstImages) {
   if (process.env.PUPPETEER_VERIFY_ON_STOP === '1' && opts.noTools !== true) options.hooks = verifyOnStopHooks()
   // Sub-agent ceiling (QO-06): no `Agent` call above the session's model family.
   if (process.env.PUPPETEER_ROUTING_CEILING === '1' && opts.noTools !== true) options.hooks = withRoutingCeiling(options.hooks, options.model, send)
+  // Large MCP results (CA-37): preview + file, off unless the broker sets the limit.
+  const largeMcp = opts.noTools !== true && largeMcpResultOptions(process.env)
+  if (largeMcp) options.hooks = withLargeMcpResults(options.hooks, largeMcp)
   if (opts.cwd) options.cwd = opts.cwd
   // A throwaway session (translate) is never resumed: no transcript on disk.
   if (process.env.PUPPETEER_NO_PERSIST === '1') options.persistSession = false
