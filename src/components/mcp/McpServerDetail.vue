@@ -211,7 +211,7 @@ defineExpose({ dirty })
 </script>
 
 <template>
-  <section class="flex min-w-0 flex-1 flex-col" @keydown="onKeydown">
+  <section class="flex min-h-0 min-w-0 flex-1 flex-col" @keydown="onKeydown">
     <DetailHeader :title="form.name.trim() || (server?.name ?? '')" :placeholder="t('mcp.editor.newTitle')">
       <template #meta>
         {{ meta }}<template v-if="isSse && defaultIsCodex">

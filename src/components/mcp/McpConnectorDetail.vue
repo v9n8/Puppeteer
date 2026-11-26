@@ -38,7 +38,7 @@ async function toggle() {
 </script>
 
 <template>
-  <section class="flex min-w-0 flex-1 flex-col">
+  <section class="flex min-h-0 min-w-0 flex-1 flex-col">
     <DetailHeader :title="server.name">
       <template #meta>{{ t('mcp.connector.meta', { name: server.description }) }}</template>
       <template #actions>

@@ -281,7 +281,7 @@ const labelClass = 'text-2xs font-medium text-muted-foreground uppercase trackin
 </script>
 
 <template>
-  <section class="flex min-w-0 flex-1 flex-col" @keydown="onKeydown">
+  <section class="flex min-h-0 min-w-0 flex-1 flex-col" @keydown="onKeydown">
     <DetailHeader :title="label" :placeholder="t('servers.detail.newTitle')">
       <template #meta>{{ meta }}</template>
       <template #actions>

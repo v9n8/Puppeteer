@@ -37,7 +37,7 @@ onUnmounted(() => store.unwatch(null))
 </script>
 
 <template>
-  <section class="flex min-w-0 flex-1 flex-col">
+  <section class="flex min-h-0 min-w-0 flex-1 flex-col">
     <DetailHeader :title="t('mcp.discovery.globalTitle')">
       <template #meta>
         <span :title="t('mcp.discovery.blockedTitle')">{{ meta }}</span>
