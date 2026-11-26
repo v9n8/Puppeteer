@@ -65,6 +65,12 @@ fn is_log(p: &Path) -> bool {
     p.extension().map(|e| e == "log").unwrap_or(false)
 }
 
+/// What a run leaves under `.puppeteer/runs`: its log and the tool-result
+/// images split out of it (CA-24, `<id>/images/`). Other per-run files are not run logs.
+fn is_run_file(p: &Path) -> bool {
+    is_log(p) || crate::runs::image_assets::is_run_image(p)
+}
+
 /// True for the task markdown Puppeteer itself writes under `.puppeteer/tasks`:
 /// `issue.md` / `pr.md` / `mr.md` in the canonical layout, plus the legacy
 /// `pr-<n>.md` / `mr-<n>.md` names still on disk for runs never re-fetched.
@@ -150,11 +156,11 @@ pub(crate) async fn try_referenced_run_paths(db: &Db) -> Result<std::collections
 
 #[tauri::command]
 pub async fn get_storage_stats(app: tauri::AppHandle, db: State<'_, Db>) -> Result<StorageStats, String> {
-    // Puppeteer run logs — sum *.log across every project's .puppeteer/runs.
+    // Puppeteer run logs — sum *.log and their images across every project's .puppeteer/runs.
     let mut puppeteer_bytes = 0u64;
     let mut puppeteer_files = 0u64;
     for dir in puppeteer_dirs(db.inner(), "runs").await {
-        let (b, c) = scan(&dir, &is_log);
+        let (b, c) = scan(&dir, &is_run_file);
         puppeteer_bytes += b;
         puppeteer_files += c;
     }
@@ -195,7 +201,8 @@ pub async fn get_storage_stats(app: tauri::AppHandle, db: State<'_, Db>) -> Resu
         StorageCategory {
             id: CAT_PUPPETEER.into(),
             label: "Puppeteer run logs".into(),
-            description: "Log output of runs in every project (.puppeteer/runs/*.log). \
+            description: "Log output of runs in every project (.puppeteer/runs/*.log), \
+                          with the images their tools returned (<id>/images). \
                           Removed together with the session when it is deleted \
                           in History."
                 .into(),
@@ -292,6 +299,16 @@ mod tests {
         };
         let stats = with_totals(vec![cat("puppeteer_tasks", 10, false), cat("puppeteer_task_orphans", 4, true), cat("database", 5, false), cat("trash", 7, true)]);
         assert_eq!((stats.total_bytes, stats.total_files), (15, 2));
+    }
+
+    #[test]
+    fn run_logs_count_their_images_but_not_other_run_files() {
+        let runs = PathBuf::from("/proj/.puppeteer/runs");
+        assert!(is_run_file(&runs.join("r1.log")));
+        assert!(is_run_file(&runs.join("r1/images/0123456789abcdef.png")));
+        assert!(!is_run_file(&runs.join("r1/mcp-results/0123456789abcdef.png")));
+        assert!(!is_run_file(&runs.join("r1/mcp-results/out.txt")));
+        assert!(!is_run_file(&runs.join("r1/images/.0123456789abcdef.png.x.tmp")));
     }
 
     #[test]

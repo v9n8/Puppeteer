@@ -391,9 +391,11 @@ async fn parse_off_runtime(
 
 /// Write a rebuilt run log (it can be several MB) without blocking the async
 /// runtime (RT-29).
-async fn write_log(runs_dir: &Path, log_path: &Path, log: &str) -> Result<(), String> {
+/// A Claude log keeps its tool-result images as files, as the live stream does (CA-24).
+async fn write_log(runs_dir: &Path, log_path: &Path, log: &str, engine: &str) -> Result<(), String> {
     tokio::fs::create_dir_all(runs_dir).await.map_err(|e| e.to_string())?;
-    tokio::fs::write(log_path, log).await.map_err(|e| e.to_string())
+    let split = crate::runs::image_assets::split_rebuilt_log(engine, log_path, log).await;
+    tokio::fs::write(log_path, split.as_deref().unwrap_or(log)).await.map_err(|e| e.to_string())
 }
 
 /// Mirror a single session transcript into Puppeteer. Engine-agnostic core shared by
@@ -552,7 +554,7 @@ async fn upsert_session_run_once(
         let Some(parsed) = parse_off_runtime(parse, file, project_path).await else {
             return Ok(SyncOutcome::Skipped);
         };
-        write_log(&runs_dir, &conv_path, &parsed.log).await?;
+        write_log(&runs_dir, &conv_path, &parsed.log, engine).await?;
         // Re-tally usage from the now-larger transcript so stats track the turns
         // added outside Puppeteer. created_at = transcript mtime.
         let created_at = file_modified_rfc3339(file);
@@ -663,7 +665,7 @@ async fn upsert_session_run_once(
     }
 
     // Persist the converted history where get_run_log / resume_run expect it.
-    write_log(&runs_dir, &log_path, &parsed.log).await?;
+    write_log(&runs_dir, &log_path, &parsed.log, engine).await?;
 
     // Record the session's accumulated token usage so the imported history shows
     // in stats. Cost is estimated (the transcript has no SDK total_cost_usd).
