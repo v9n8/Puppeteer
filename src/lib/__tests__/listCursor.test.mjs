@@ -51,3 +51,11 @@ test('the composer @ popup keeps its index inside the list and ignores a missing
   assert.match(src, /watch\(\(\) => mentionItems\.value\.length, \(n\) => \{ mentionIndex\.value = keepIndexInList\(mentionIndex\.value, n\) \}\)/)
   assert.match(src, /function selectMention\(item: MentionItem \| undefined\) \{\n\s+if \(!item\) return\n/)
 })
+
+// Same hazard in the Controller's composer: its file list (props.projectFiles)
+// can shrink while the `@` popup is open.
+test('the Controller composer @ popup keeps its index inside the list and ignores a missing row', () => {
+  const src = readFileSync(new URL('../../controller/components/SessionComposer.vue', import.meta.url), 'utf8')
+  assert.match(src, /watch\(\(\) => mentionItems\.value\.length, \(n\) => \{ mentionIndex\.value = keepIndexInList\(mentionIndex\.value, n\) \}\)/)
+  assert.match(src, /function selectMention\(path: string \| undefined\): void \{\n\s+if \(!path\) return\n/)
+})

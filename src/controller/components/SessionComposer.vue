@@ -30,6 +30,7 @@ import {
 } from '@/lib/engineOptions'
 import { markDefault } from '@/lib/defaultMark'
 import { isImeKey } from '@/lib/imeKey'
+import { keepIndexInList } from '@/lib/listCursor'
 import { pasteFileName, type PasteAsFileSetting } from '@/lib/pasteAsFile'
 import { pasteChoice, pasteErrorKey, type PasteSaveResult } from '../pasteFile'
 import type { ClaudeAccountChoice } from '../protocol'
@@ -466,6 +467,9 @@ const mentionItems = computed<string[]>(() => {
   scored.sort((a, b) => b.s - a.s)
   return scored.slice(0, MENTION_LIMIT).map((x) => x.p)
 })
+// The file list can shrink while the popup stays open (a refetch); keep the
+// highlighted row on a real item.
+watch(() => mentionItems.value.length, (n) => { mentionIndex.value = keepIndexInList(mentionIndex.value, n) })
 
 function detectMention(): void {
   const el = composerEl.value
@@ -503,7 +507,8 @@ function detectMention(): void {
   if (!wasOpen) emit('requestFiles')
 }
 
-function selectMention(path: string): void {
+function selectMention(path: string | undefined): void {
+  if (!path) return
   const el = composerEl.value
   const caret = el?.selectionStart ?? text.value.length
   const before = text.value.slice(0, mentionStart.value)
