@@ -9,9 +9,9 @@ import { useI18n } from 'vue-i18n'
 import { onClickOutside } from '@vueuse/core'
 import { useEscapeClose } from '@/composables/useEscapeClose'
 import { usePopoverFocus } from '@/composables/usePopoverFocus'
-import { Button, DropdownLabel, Input } from '@/components/ui'
+import { Button, Checkbox, DropdownLabel, Input } from '@/components/ui'
 import type { PrFilterOption, PrFilterOptions, PrFilters } from '@/lib/prInboxFilters'
-import { Check, ListFilter } from 'lucide-vue-next'
+import { ListFilter } from 'lucide-vue-next'
 
 export type PrFilterDimension = keyof PrFilters
 
@@ -120,20 +120,9 @@ function toggle(dimension: PrFilterDimension, value: string) {
               <label
                 v-for="o in s.options"
                 :key="o.value"
-                class="flex items-center gap-2 rounded-md px-1.5 py-1 cursor-pointer hover:bg-accent/60 transition-colors has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring"
+                class="flex items-center gap-2 rounded-md px-1.5 py-1 cursor-pointer hover:bg-accent/60 transition-colors"
               >
-                <span
-                  class="flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors"
-                  :class="isChecked(s.key, o.value) ? 'bg-primary border-primary text-white' : 'border-border'"
-                >
-                  <Check v-if="isChecked(s.key, o.value)" class="h-3 w-3 icon-tick" />
-                </span>
-                <input
-                  type="checkbox"
-                  class="sr-only"
-                  :checked="isChecked(s.key, o.value)"
-                  @change="toggle(s.key, o.value)"
-                />
+                <Checkbox :model-value="isChecked(s.key, o.value)" @update:model-value="toggle(s.key, o.value)" />
                 <img v-if="o.avatarUrl" :src="o.avatarUrl" alt="" class="h-4 w-4 shrink-0 rounded-full bg-muted" />
                 <span class="min-w-0 flex-1 truncate text-xs">{{ optionLabel(s.key, o) }}</span>
                 <span class="shrink-0 text-2xs text-muted-foreground tabular-nums">{{ o.count }}</span>

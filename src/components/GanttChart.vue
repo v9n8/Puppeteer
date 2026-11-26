@@ -2,8 +2,8 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { ZoomIn, ZoomOut, CalendarOff, User, Eye, EyeOff, Loader2, ListPlus, ExternalLink } from 'lucide-vue-next'
-import { Button, ContextMenu, DropdownItem } from '@/components/ui'
+import { ZoomIn, ZoomOut, CalendarOff, User, Eye, EyeOff, ListPlus, ExternalLink } from 'lucide-vue-next'
+import { Button, ContextMenu, DropdownItem, Spinner } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import TodoCaptureModal from '@/components/focus/TodoCaptureModal.vue'
 import type { TodoPrefill } from '@/lib/focus'
@@ -357,7 +357,7 @@ function fmt(iso: string | null): string {
                 :title="isExpanded(lane.group.title) ? t('gantt.chart.hideClosed') : t('gantt.chart.showClosed')"
                 @click="emit('toggle-closed', lane.group.title)"
               >
-                <Loader2 v-if="isLoadingClosed(lane.group.title)" class="h-2.5 w-2.5 animate-spin" />
+                <Spinner v-if="isLoadingClosed(lane.group.title)" size="xs" />
                 <component :is="isExpanded(lane.group.title) ? EyeOff : Eye" v-else class="h-2.5 w-2.5" />
                 {{ isExpanded(lane.group.title) ? t('gantt.chart.hideClosed') : t('gantt.chart.showClosed') }}
               </button>

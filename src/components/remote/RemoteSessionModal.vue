@@ -16,12 +16,12 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { Modal, Button } from '@/components/ui'
+import { Modal, Button, Spinner } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { useRemoteControlStore, type SessionLink } from '@/stores/remoteControl'
 import PairingQr from './PairingQr.vue'
 import {
-  Radio, Copy, Check, Loader2, ShieldCheck, ShieldAlert, RotateCcw,
+  Radio, Copy, Check, ShieldCheck, ShieldAlert, RotateCcw,
 } from 'lucide-vue-next'
 import { errorText } from '@/lib/featureGate'
 
@@ -315,7 +315,7 @@ watch(() => props.runId, () => {
     <div class="p-6">
       <!-- creating -->
       <div v-if="phase === 'creating'" class="flex flex-col items-center gap-3 py-8">
-        <Loader2 class="h-6 w-6 animate-spin text-primary" />
+        <Spinner class="text-primary" size="lg" />
         <p class="text-sm text-muted-foreground">{{ t('remote.session.creating') }}</p>
       </div>
 
@@ -352,7 +352,7 @@ watch(() => props.runId, () => {
 
       <!-- controller-joined: a controller is authenticating (no OTP shown) -->
       <div v-else-if="phase === 'controller-joined'" class="flex flex-col items-center gap-3 py-6">
-        <Loader2 class="h-6 w-6 animate-spin text-primary" />
+        <Spinner class="text-primary" size="lg" />
         <p class="text-sm text-muted-foreground">{{ t('remote.session.connecting') }}</p>
         <p class="text-center text-xs text-muted-foreground">
           {{ t('remote.session.enterMasterToFinish') }}
@@ -397,7 +397,7 @@ watch(() => props.runId, () => {
           {{ canEnableHere ? t('remote.session.disabledDesc') : t('remote.session.disabledNoRelay') }}
         </p>
         <Button v-if="canEnableHere" :disabled="enabling" @click="enableAndCreate">
-          <Loader2 v-if="enabling" class="h-3.5 w-3.5 animate-spin" />
+          <Spinner v-if="enabling" size="sm" />
           <Radio v-else class="h-3.5 w-3.5" />
           {{ t('remote.session.enableNow') }}
         </Button>

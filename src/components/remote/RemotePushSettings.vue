@@ -5,13 +5,13 @@
 // Inbox; here they can only be removed.
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Button, Card, InfoTip, ToggleSwitch } from '@/components/ui'
+import { Button, Card, InfoTip, Spinner, ToggleSwitch } from '@/components/ui'
 import SettingsRow from '@/components/settings/SettingsRow.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
-import { BellRing, Loader2, Send, Smartphone, Trash2 } from 'lucide-vue-next'
+import { BellRing, Send, Smartphone, Trash2 } from 'lucide-vue-next'
 
 interface PushEvents {
   pending: boolean
@@ -162,7 +162,7 @@ function fmtTime(ts: string | null): string {
               :disabled="busyId === d.id"
               @click="test(d)"
             >
-              <Loader2 v-if="busyId === d.id" class="h-3.5 w-3.5 animate-spin" />
+              <Spinner v-if="busyId === d.id" size="sm" />
               <Send v-else class="h-3.5 w-3.5" />
             </Button>
             <Button

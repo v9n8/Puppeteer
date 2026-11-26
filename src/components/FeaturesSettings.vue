@@ -7,9 +7,9 @@
 // read-only.
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronRight, Loader2, RotateCcw, ToggleRight } from 'lucide-vue-next'
+import { ChevronRight, RotateCcw, ToggleRight } from 'lucide-vue-next'
 import SettingsSectionHead from '@/components/settings/SettingsSectionHead.vue'
-import { Banner, Button, Card, ToggleSwitch } from '@/components/ui'
+import { Banner, Button, Card, Spinner, ToggleSwitch } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { invoke } from '@/lib/tauri'
@@ -99,7 +99,7 @@ async function resetDefaults() {
         :disabled="busy !== null || !rows.length"
         @click="resetDefaults"
       >
-        <Loader2 v-if="busy === 'reset'" class="h-3 w-3 animate-spin" />
+        <Spinner v-if="busy === 'reset'" size="xs" />
         <RotateCcw v-else class="h-3 w-3" />
         {{ t('features.settings.reset') }}
       </Button>

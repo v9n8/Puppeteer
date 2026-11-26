@@ -8,8 +8,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
-import { Check } from 'lucide-vue-next'
-import { Button, Modal } from '@/components/ui'
+import { Button, Checkbox, Modal } from '@/components/ui'
 import ProcessEntrySummary from './ProcessEntrySummary.vue'
 import { useToast } from '@/composables/useToast'
 import { useBackgroundProcessesStore } from '@/stores/backgroundProcesses'
@@ -95,13 +94,7 @@ async function answer(action: QuitAction) {
     </div>
     <template #footer>
       <label class="mr-auto flex items-center gap-2 cursor-pointer select-none text-xs text-muted-foreground">
-        <span
-          class="flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors"
-          :class="remember ? 'bg-primary border-primary text-white' : 'border-border'"
-        >
-          <Check v-if="remember" class="h-3 w-3 icon-tick" />
-        </span>
-        <input v-model="remember" type="checkbox" class="sr-only" />
+        <Checkbox v-model="remember" />
         {{ t('processes.quit.dontAsk') }}
       </label>
       <Button variant="ghost" :disabled="resolving" @click="answer('cancel')">{{ t('processes.quit.cancel') }}</Button>

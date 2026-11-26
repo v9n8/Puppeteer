@@ -22,9 +22,9 @@ import { Doughnut } from 'vue-chartjs'
 import KeyboardChart from '@/components/stats/KeyboardChart.vue'
 import StorageCleanupDialog from '@/components/stats/StorageCleanupDialog.vue'
 import {
-  Coins, DollarSign, Play, Repeat, RefreshCw, Trash2, Loader2, Info, AlertTriangle, HardDrive, Gauge, Database,
+  Coins, DollarSign, Play, Repeat, RefreshCw, Trash2, Info, AlertTriangle, HardDrive, Gauge, Database,
 } from 'lucide-vue-next'
-import { Button, Input, Card, AppSelect, PageHeader, Banner, InfoTip } from '@/components/ui'
+import { Button, Input, Card, AppSelect, PageHeader, Banner, InfoTip, Spinner } from '@/components/ui'
 import { useProjectsStore } from '@/stores/projects'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { errorText } from '@/lib/featureGate'
@@ -506,7 +506,7 @@ async function compact() {
           :title="t('stats.backfillTitle')"
           @click="doBackfill"
         >
-          <Loader2 v-if="backfilling" class="h-3.5 w-3.5 animate-spin" />
+          <Spinner v-if="backfilling" size="sm" />
           <RefreshCw v-else class="h-3.5 w-3.5" />
           {{ t('stats.backfill') }}
         </Button>
@@ -530,7 +530,7 @@ async function compact() {
         <AppSelect v-model="projectId" :options="projectOptions" class="w-[150px]" />
         <AppSelect v-if="hasAccounts" v-model="accountId" :options="accountOptions" class="w-[150px]" />
         <span v-if="loading" class="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Loader2 class="h-3.5 w-3.5 animate-spin" /> {{ t('common.loading') }}
+          <Spinner size="sm" /> {{ t('common.loading') }}
         </span>
       </div>
 
@@ -790,7 +790,7 @@ async function compact() {
           <div class="flex items-center gap-1">
             <template v-if="canClean">
               <Button variant="ghost" size="sm" :disabled="compacting" @click="compact">
-                <Loader2 v-if="compacting" class="h-3.5 w-3.5 animate-spin" />
+                <Spinner v-if="compacting" size="sm" />
                 <Database v-else class="h-3.5 w-3.5" />
                 {{ t('storageCleanup.compact') }}
               </Button>
@@ -800,7 +800,7 @@ async function compact() {
               </Button>
             </template>
             <Button variant="ghost" size="sm" :disabled="storageLoading" @click="loadStorage">
-              <Loader2 v-if="storageLoading" class="h-3.5 w-3.5 animate-spin" />
+              <Spinner v-if="storageLoading" size="sm" />
               <RefreshCw v-else class="h-3.5 w-3.5" />
               {{ t('stats.storage.rescan') }}
             </Button>
@@ -901,7 +901,7 @@ async function compact() {
             :disabled="resetConfirm !== 'RESET' || resetting"
             @click="doReset"
           >
-            <Loader2 v-if="resetting" class="h-3.5 w-3.5 animate-spin" />
+            <Spinner v-if="resetting" size="sm" />
             <Trash2 v-else class="h-3.5 w-3.5" />
             {{ t('stats.resetModal.resetEverything') }}
           </Button>

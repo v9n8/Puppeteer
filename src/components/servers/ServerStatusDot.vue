@@ -2,7 +2,7 @@
 // The status dot of a server row and of the list legend (V3-52): green online,
 // red offline, grey ring not checked, spinner while a test runs.
 import { useI18n } from 'vue-i18n'
-import { Loader2 } from 'lucide-vue-next'
+import { Spinner } from '@/components/ui'
 import type { ServerDot } from '@/lib/serverRows'
 
 defineProps<{ dot: ServerDot }>()
@@ -23,7 +23,7 @@ const TONE_CLASS = {
     :title="t(dot.labelKey)"
     :aria-label="t(dot.labelKey)"
   >
-    <Loader2 v-if="dot.tone === 'testing'" class="h-3 w-3 animate-spin text-muted-foreground" />
+    <Spinner v-if="dot.tone === 'testing'" class="text-muted-foreground" size="xs" />
     <span v-else class="h-2 w-2 rounded-full" :class="TONE_CLASS[dot.tone]" />
   </span>
 </template>

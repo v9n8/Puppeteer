@@ -5,14 +5,14 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import {
-  Terminal, FileText, MessageSquare, ChevronDown, ChevronUp, Loader2,
+  Terminal, FileText, MessageSquare, ChevronDown, ChevronUp,
   ChevronsUp, ChevronsDown,
 } from 'lucide-vue-next'
 import FindBar from '@/components/FindBar.vue'
 import StreamLog from '@/components/StreamLog.vue'
 import TurnCutMark from './TurnCutMark.vue'
 import InlinePermissionBlock from '@/components/permission/InlinePermissionBlock.vue'
-import { DropdownMenu, DropdownItem, DropdownLabel } from '@/components/ui'
+import { DropdownMenu, DropdownItem, DropdownLabel, Spinner } from '@/components/ui'
 import { turnCounterLabel } from '@/lib/turnPosition'
 import { fallbackLastTurnCut } from '@/lib/turnCut'
 import { vMermaid } from '@/lib/mermaid'
@@ -145,7 +145,7 @@ function onOpenUrl(url: string) {
         </template>
         <template v-else-if="inputContentLoading">
           <div class="flex items-center gap-2 text-xs text-muted-foreground">
-            <Loader2 class="h-3.5 w-3.5 animate-spin text-primary" />
+            <Spinner class="text-primary" size="sm" />
             <span>{{ t('run.loadingContent') }}</span>
           </div>
         </template>
@@ -237,7 +237,7 @@ function onOpenUrl(url: string) {
           v-if="historyLoading"
           class="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground"
         >
-          <Loader2 class="h-6 w-6 animate-spin text-primary" />
+          <Spinner class="text-primary" size="lg" />
           <span class="text-xs">{{ t('run.loadingLog') }}</span>
         </div>
         <template v-else-if="historyHasStream">

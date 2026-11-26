@@ -13,7 +13,6 @@ import {
   ChevronDown,
   ChevronRight,
   Folder,
-  Loader2,
   Lock,
   Pin,
   PinOff,
@@ -21,7 +20,7 @@ import {
   Search,
   X,
 } from 'lucide-vue-next'
-import { AppSelect, Banner, Button, Input } from '@/components/ui'
+import { AppSelect, Banner, Button, Input, Spinner } from '@/components/ui'
 import { relativeAge } from '@/lib/itemText'
 import { formatFullDate } from '@/lib/slackThreadUtils'
 import type { SecretNoteMeta } from '@/lib/secretVault'
@@ -187,7 +186,7 @@ const groups = computed(() => {
               :placeholder="t('secretNotes.merge.password')"
             />
             <Button type="submit" size="xs" class="shrink-0" :disabled="merging || !mergePassword">
-              <Loader2 v-if="merging" class="h-3 w-3 animate-spin" />
+              <Spinner v-if="merging" size="xs" />
               {{ t('secretNotes.merge.button') }}
             </Button>
           </div>

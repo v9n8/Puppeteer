@@ -5,8 +5,8 @@
 // presses Add. Cancellable while it runs.
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Loader2, Sparkles, X } from 'lucide-vue-next'
-import { Button } from '@/components/ui'
+import { Sparkles, X } from 'lucide-vue-next'
+import { Button, Spinner } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { useFocusAiStore } from '@/stores/focusAi'
 import { applySuggestion, type TodoDraft } from '@/lib/focus'
@@ -42,7 +42,7 @@ async function suggest() {
   <span v-if="draft.sourceUrl" class="ml-auto flex items-center gap-1">
     <template v-if="running">
       <span class="flex items-center gap-1 text-2xs text-muted-foreground">
-        <Loader2 class="h-3.5 w-3.5 animate-spin" />
+        <Spinner size="sm" />
         {{ t('focus.ai.suggesting') }}
       </span>
       <Button variant="ghost" size="xs" @click="ai.cancel(key)">

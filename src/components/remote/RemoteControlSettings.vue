@@ -5,7 +5,7 @@
 // (RemoteIndicator → RemoteSessionModal).
 import { onMounted, onUnmounted, ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Button, Card, Badge, InfoTip, ToggleSwitch } from '@/components/ui'
+import { Button, Card, Badge, InfoTip, ToggleSwitch, Spinner } from '@/components/ui'
 import SettingsRow from '@/components/settings/SettingsRow.vue'
 import { useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
@@ -14,7 +14,7 @@ import { isRemoteMode } from '@/lib/ipc/remote'
 import { errorText } from '@/lib/featureGate'
 import { openRemoteDesktopWindow } from '@/lib/remoteDesktopWindow'
 import RemotePushSettings from './RemotePushSettings.vue'
-import { Radio, Wifi, WifiOff, ShieldCheck, RefreshCw, Loader2, Trash2, MonitorSmartphone } from 'lucide-vue-next'
+import { Radio, Wifi, WifiOff, ShieldCheck, RefreshCw, Trash2, MonitorSmartphone } from 'lucide-vue-next'
 
 const store = useRemoteControlStore()
 const { t } = useI18n()
@@ -149,7 +149,7 @@ function resultTone(r: string): 'success' | 'error' | 'neutral' {
           <Wifi class="h-3 w-3" /> {{ t('remote.settings.connected') }}
         </Badge>
         <Badge v-else-if="enabled && reconnecting" tone="warning" class="gap-1">
-          <Loader2 class="h-3 w-3 animate-spin" /> {{ t('remote.settings.reconnecting') }}
+          <Spinner size="xs" /> {{ t('remote.settings.reconnecting') }}
         </Badge>
         <Badge v-else-if="enabled && running" tone="warning" class="gap-1">
           <WifiOff class="h-3 w-3" /> {{ t('remote.settings.waiting') }}
@@ -224,7 +224,7 @@ function resultTone(r: string): 'success' | 'error' | 'neutral' {
             :disabled="clearingAudit || !store.audit.length"
             @click="clearAudit"
           >
-            <Loader2 v-if="clearingAudit" class="h-3.5 w-3.5 animate-spin" />
+            <Spinner v-if="clearingAudit" size="sm" />
             <Trash2 v-else class="h-3.5 w-3.5" />
           </Button>
         </div>

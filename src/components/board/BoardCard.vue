@@ -5,7 +5,8 @@
 // can mark it, so it travels with the other marked cards.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Clock, Loader2, Network, Pin } from 'lucide-vue-next'
+import { Clock, Network, Pin } from 'lucide-vue-next'
+import { Spinner } from '@/components/ui'
 import { relativeAge } from '@/lib/runDisplay'
 import { runActivityAt } from '@/stores/runs'
 import { runStatusKey } from '@/lib/interruptedRuns'
@@ -83,7 +84,7 @@ function onKeydown(ev: KeyboardEvent) {
     @keydown="onKeydown"
   >
     <span class="flex items-start gap-2">
-      <Loader2 v-if="saving" class="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" :title="t('board.card.busy')" />
+      <Spinner v-if="saving" class="mt-0.5 shrink-0 text-muted-foreground" :title="t('board.card.busy')" size="sm" />
       <span
         v-else
         class="mt-1.5 h-2 w-2 shrink-0 rounded-full"

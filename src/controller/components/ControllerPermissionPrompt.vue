@@ -23,7 +23,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ShieldAlert, FileEdit, HelpCircle, Check, CheckCheck, Ban, ChevronRight, X } from 'lucide-vue-next'
-import { Button } from '@/components/ui'
+import { Button, Checkbox } from '@/components/ui'
 
 const { t } = useI18n()
 import DiffView from '@/components/DiffView.vue'
@@ -284,17 +284,12 @@ const inputPreview = computed(() => {
             @click="toggleOption(qi, opt.label)"
           >
             <div class="flex items-start gap-2.5">
-              <span
-                class="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center border"
-                :class="[
-                  q.multiSelect ? 'rounded' : 'rounded-full',
-                  isSelected(qi, opt.label)
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'border-foreground/30',
-                ]"
-              >
-                <Check v-if="isSelected(qi, opt.label)" class="h-3 w-3 icon-tick" />
-              </span>
+              <Checkbox
+                indicator
+                class="mt-0.5"
+                :model-value="isSelected(qi, opt.label)"
+                :round="!q.multiSelect"
+              />
               <span class="min-w-0 flex-1">
                 <span class="block text-sm text-foreground">{{ opt.label }}</span>
                 <span v-if="opt.description" class="block text-xs text-foreground/60 mt-0.5">

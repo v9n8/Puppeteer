@@ -12,8 +12,8 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Loader2, X } from 'lucide-vue-next'
-import { Banner, Button } from '@/components/ui'
+import { X } from 'lucide-vue-next'
+import { Banner, Button, Spinner } from '@/components/ui'
 import { localYmd } from '@/lib/todoDue'
 import {
   countTodos,
@@ -167,7 +167,7 @@ const CHIP_TONES: Record<string, string> = {
         </Button>
       </div>
       <p v-else-if="todos === null" class="flex items-center justify-center gap-2 py-10 text-sm text-foreground/50">
-        <Loader2 class="h-4 w-4 animate-spin" /> {{ t('controller.data.loading') }}
+        <Spinner size="md" /> {{ t('controller.data.loading') }}
       </p>
       <p v-else-if="isEmpty" class="py-10 text-center text-sm text-foreground/50">
         {{

@@ -3,8 +3,8 @@
 // and map its start date / deadline / status fields.
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { KanbanSquare, Loader2 } from 'lucide-vue-next'
-import { AppSelect, Banner, Button, Card, InfoTip, Input } from '@/components/ui'
+import { KanbanSquare } from 'lucide-vue-next'
+import { AppSelect, Banner, Button, Card, InfoTip, Input, Spinner } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useProjectsStore, type Project } from '@/stores/projects'
@@ -165,7 +165,7 @@ async function unlinkBoard() {
               @keydown.enter="enterUnlessIme($event, resolveBoard)"
             />
             <Button variant="outline" size="sm" :disabled="resolvingBoard || !boardUrl.trim()" @click="resolveBoard">
-              <Loader2 v-if="resolvingBoard" class="h-3.5 w-3.5 animate-spin" />
+              <Spinner v-if="resolvingBoard" size="sm" />
               <span>{{ resolvingBoard ? t('projectDetail.connecting') : t('projectDetail.connect') }}</span>
             </Button>
           </div>
@@ -194,7 +194,7 @@ async function unlinkBoard() {
           </div>
           <div class="flex gap-2 pt-1">
             <Button size="sm" :disabled="savingBoard" @click="saveBoard">
-              <Loader2 v-if="savingBoard" class="h-3.5 w-3.5 animate-spin" />
+              <Spinner v-if="savingBoard" size="sm" />
               <span>{{ t('projectDetail.saveConfiguration') }}</span>
             </Button>
             <Button variant="ghost" size="sm" :disabled="savingBoard" @click="unlinkBoard">{{ t('projectDetail.unlink') }}</Button>

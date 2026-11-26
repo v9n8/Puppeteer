@@ -6,8 +6,8 @@
 // switch. Each project then opts in on its own, on its MCP tab.
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AlertCircle, AlertTriangle, CheckCircle2, Loader2, XCircle } from 'lucide-vue-next'
-import { InfoTip, ToggleSwitch } from '@/components/ui'
+import { AlertCircle, AlertTriangle, CheckCircle2, XCircle } from 'lucide-vue-next'
+import { InfoTip, Spinner, ToggleSwitch } from '@/components/ui'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
 import { useToast } from '@/composables/useToast'
 import { invoke } from '@/lib/tauri'
@@ -98,7 +98,7 @@ function statusText(r: DmScopeResult) {
       />
     </div>
     <p v-if="checking" class="flex items-center gap-1.5 text-2xs text-muted-foreground">
-      <Loader2 class="h-3 w-3 animate-spin" />
+      <Spinner size="xs" />
       {{ t('mcp.slackDm.checking') }}
     </p>
     <p v-else-if="checkError" class="text-2xs text-destructive">{{ checkError }}</p>

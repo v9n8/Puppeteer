@@ -8,8 +8,8 @@
 //   • legacy snapshot not re-fetched yet → neutral banner.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Archive, Loader2, RotateCw, Server } from 'lucide-vue-next'
-import { Banner, Button } from '@/components/ui'
+import { Archive, RotateCw, Server } from 'lucide-vue-next'
+import { Banner, Button, Spinner } from '@/components/ui'
 import { isBusy, type SlackThreadProgress, type SlackThreadSummary } from '@/stores/slackThreads'
 import { useSlackText } from './useSlackText'
 
@@ -48,7 +48,7 @@ const errorDetail = computed(() => {
   <div class="shrink-0 space-y-px">
     <div v-if="busy" class="border-b border-border/60 bg-primary/5 px-5 py-2">
       <div class="flex items-center gap-2 text-xs text-foreground">
-        <Loader2 class="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
+        <Spinner class="shrink-0 text-primary" size="sm" />
         <span class="truncate">{{ progressLabel(thread, progress) }}</span>
       </div>
       <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-muted">

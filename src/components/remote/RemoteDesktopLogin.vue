@@ -8,8 +8,8 @@
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { invoke } from '@tauri-real/core'
-import { KeyRound, Loader2, MonitorSmartphone } from 'lucide-vue-next'
-import { Button, Input } from '@/components/ui'
+import { KeyRound, MonitorSmartphone } from 'lucide-vue-next'
+import { Button, Input, Spinner } from '@/components/ui'
 import { LoginError, loginWithPassword } from '@/controller/login'
 import { DEVICE_ALIAS_RE, relayWsUrl } from '@/lib/remoteLogin'
 import { saveRemoteDesktopSession } from '@/lib/remoteDesktopSession'
@@ -121,7 +121,7 @@ async function submit(): Promise<void> {
           />
         </div>
         <Button type="submit" variant="primary" size="md" class="w-full" :disabled="loggingIn || loadingRelay">
-          <Loader2 v-if="loggingIn" class="h-3.5 w-3.5 animate-spin" />
+          <Spinner v-if="loggingIn" size="sm" />
           <KeyRound v-else class="h-3.5 w-3.5" />
           {{ loggingIn ? t('remote.desktop.login.working') : t('remote.desktop.login.submit') }}
         </Button>

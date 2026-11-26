@@ -7,7 +7,8 @@
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Loader2, ShieldCheck, Wifi, WifiOff } from 'lucide-vue-next'
+import { ShieldCheck, Wifi, WifiOff } from 'lucide-vue-next'
+import { Spinner } from '@/components/ui'
 import type { ConnStatus } from '../connection'
 
 const props = defineProps<{
@@ -29,7 +30,7 @@ const tone = computed(() =>
 
 <template>
   <span class="inline-flex min-w-0 items-center gap-1 text-xs font-medium" :class="tone" :title="statusLabel">
-    <Loader2 v-if="busy" class="h-3.5 w-3.5 shrink-0 animate-spin" />
+    <Spinner v-if="busy" class="shrink-0" size="sm" />
     <Wifi v-else-if="connected" class="h-3.5 w-3.5 shrink-0" />
     <WifiOff v-else class="h-3.5 w-3.5 shrink-0" />
     <span v-if="!healthy" class="truncate">{{ statusLabel }}</span>

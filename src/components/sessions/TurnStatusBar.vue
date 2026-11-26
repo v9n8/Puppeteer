@@ -9,8 +9,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  Ban, Check, ChevronUp, Circle, CircleDot, Hourglass, Loader2, MessageCircleQuestion, ShieldAlert, X,
+  Ban, Check, ChevronUp, Circle, CircleDot, Hourglass, MessageCircleQuestion, ShieldAlert, X,
 } from 'lucide-vue-next'
+import { Spinner } from '@/components/ui'
 import { formatActivityDuration } from '@/lib/turnActivity'
 import { formatClock } from '@/lib/slackThreadUtils'
 import { engineLabel } from '@/lib/skillRows'
@@ -207,7 +208,7 @@ const todoIconClass = { completed: 'text-emerald-500', in_progress: 'text-primar
         <p v-if="!steps.length" class="text-2xs text-foreground/50">{{ t('run.turnStatus.noSteps') }}</p>
         <ul v-else class="space-y-0.5">
           <li v-for="s in steps" :key="s.at" class="flex min-h-7 min-w-0 items-center gap-2 text-2xs">
-            <Loader2 v-if="s.state === 'running'" class="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
+            <Spinner v-if="s.state === 'running'" class="shrink-0 text-primary" size="sm" />
             <X v-else-if="s.state === 'error'" class="h-3.5 w-3.5 shrink-0 text-destructive" />
             <Check v-else class="h-3.5 w-3.5 shrink-0 text-emerald-500" />
             <span class="w-14 shrink-0 truncate text-foreground/70">{{ s.kind === 'other' ? s.name : t(`run.turnStatus.kind.${s.kind}`) }}</span>
@@ -255,7 +256,7 @@ const todoIconClass = { completed: 'text-emerald-500', in_progress: 'text-primar
         :aria-controls="action ? undefined : listId"
         @click="onMain"
       >
-        <Loader2 v-if="status.kind === 'tool' || status.kind === 'thinking'" class="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
+        <Spinner v-if="status.kind === 'tool' || status.kind === 'thinking'" class="shrink-0 text-primary" size="sm" />
         <Check v-else-if="status.kind === 'done'" class="h-3.5 w-3.5 shrink-0 text-emerald-500" />
         <Hourglass v-else-if="status.kind === 'background'" class="h-3.5 w-3.5 shrink-0 text-primary" />
         <ShieldAlert v-else-if="status.kind === 'permission'" class="h-3.5 w-3.5 shrink-0" />

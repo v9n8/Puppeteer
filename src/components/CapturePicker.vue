@@ -18,8 +18,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { Check, Inbox, ListTodo, Search, Slack, StickyNote } from 'lucide-vue-next'
-import { Button, DropdownLabel, DropdownMenu, SegmentedControl, type SegmentedOption } from '@/components/ui'
+import { Inbox, ListTodo, Search, Slack, StickyNote } from 'lucide-vue-next'
+import { Button, Checkbox, DropdownLabel, DropdownMenu, SegmentedControl, type SegmentedOption } from '@/components/ui'
 import { linkReference, type LinkTarget } from '@/lib/sessionLinks'
 import SlackStatusIcon from '@/components/slack/SlackStatusIcon.vue'
 import { firstLine, relativeAge } from '@/lib/itemText'
@@ -341,21 +341,13 @@ onBeforeUnmount(() => {
           >
         </div>
         <!-- Todos: open ones by default; done ones on request. -->
-        <button
+        <label
           v-if="showDoneToggle"
-          type="button"
           class="flex cursor-pointer items-center gap-1.5 px-0.5 text-2xs text-muted-foreground hover:text-foreground"
-          :aria-pressed="showDone"
-          @click="toggleShowDone"
         >
-          <span
-            class="flex h-3 w-3 items-center justify-center rounded-[3px] border transition-colors"
-            :class="showDone ? 'bg-primary border-primary text-primary-foreground' : 'border-muted-foreground/40'"
-          >
-            <Check v-if="showDone" class="h-2 w-2 icon-tick" />
-          </span>
+          <Checkbox :model-value="showDone" @update:model-value="toggleShowDone" />
           {{ t('capture.picker.showDone') }}
-        </button>
+        </label>
       </div>
 
       <div class="max-h-72 overflow-y-auto">

@@ -11,8 +11,8 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronLeft, Loader2, X } from 'lucide-vue-next'
-import { AppSelect, Banner, Button, Input, Textarea } from '@/components/ui'
+import { ChevronLeft, X } from 'lucide-vue-next'
+import { AppSelect, Banner, Button, Input, Spinner, Textarea } from '@/components/ui'
 import { noteDisplayTitle } from '@/lib/remoteTodos'
 import ControllerHeader from './ControllerHeader.vue'
 import HeaderButton from './HeaderButton.vue'
@@ -197,7 +197,7 @@ function clearBanner(): void {
 
     <main class="flex-1 min-h-0 overflow-auto px-3 py-3">
       <p v-if="loading" class="flex items-center justify-center gap-2 py-10 text-sm text-foreground/50">
-        <Loader2 class="h-4 w-4 animate-spin" /> {{ t('controller.data.loading') }}
+        <Spinner size="md" /> {{ t('controller.data.loading') }}
       </p>
       <div v-else-if="!isNew && !note" class="flex flex-col items-center gap-3 py-10 text-sm text-foreground/50">
         {{ t('controller.data.loadFailed') }}

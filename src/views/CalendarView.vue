@@ -5,7 +5,7 @@ import { useActivatedRefresh } from '@/composables/useActivatedRefresh'
 import { useRouter } from 'vue-router'
 import { onClickOutside } from '@vueuse/core'
 import {
-  Loader2, CalendarDays,
+  CalendarDays,
   ExternalLink, MapPin, Clock, CalendarRange, User, Timer,
   Video, Paperclip, AlignLeft, Settings2, Check, Languages, Bell, Moon,
   Pencil, Trash2, Pin, PinOff,
@@ -16,7 +16,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useFloatingWindow } from '@/composables/useFloatingWindow'
 import { CALENDAR_PATH, CALENDAR_WINDOW_OPEN_ROUTE, calendarTarget, type CalendarWindowOpenRoute } from '@/lib/calendarWindow'
 import { translateText } from '@/lib/translate'
-import { Button, Badge, Drawer, DropdownLabel, AppSelect, Modal, PageHeader } from '@/components/ui'
+import { Button, Badge, Drawer, DropdownLabel, AppSelect, Modal, PageHeader, Spinner } from '@/components/ui'
 import { useGoogleCalendarStore, type CalEvent } from '@/stores/googleCalendar'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useConfirm } from '@/composables/useConfirm'
@@ -429,7 +429,7 @@ function openForAccount(url: string) {
         </span>
       </template>
       <template #actions>
-        <Loader2 v-if="store.loading" class="h-4 w-4 animate-spin text-muted-foreground" />
+        <Spinner v-if="store.loading" class="text-muted-foreground" size="md" />
 
         <template v-if="store.accounts.length">
           <CalendarHeaderControls :can-create="hasWritableCalendar" @create="openCreate()" />
@@ -537,7 +537,7 @@ function openForAccount(url: string) {
                 <span class="min-w-0 flex-1">
                   <span class="block text-sm text-foreground">{{ t('calendar.view.autoTranslate') }}</span>
                 </span>
-                <Loader2 v-if="store.translating" class="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" />
+                <Spinner v-if="store.translating" class="shrink-0 text-muted-foreground" size="sm" />
                 <!-- toggle track -->
                 <span
                   class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"

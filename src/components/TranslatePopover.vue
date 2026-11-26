@@ -7,7 +7,8 @@
 // dismissal.
 import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Languages, Copy, Check, X, Loader2, RefreshCw } from 'lucide-vue-next'
+import { Languages, Copy, Check, X, RefreshCw } from 'lucide-vue-next'
+import { Spinner } from '@/components/ui'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
 import { useMarkdown } from '@/lib/markdown'
@@ -178,7 +179,7 @@ watch(() => props.text, () => runTranslate())
           aria-live="polite"
         >
           <span v-if="phase === 'loading'" class="flex items-center gap-1 text-foreground/50">
-            <Loader2 class="h-3 w-3 animate-spin" />{{ t('misc.translate.translating') }}
+            <Spinner size="xs" />{{ t('misc.translate.translating') }}
           </span>
           <template v-else-if="phase === 'error'">
             <span class="min-w-0 truncate text-destructive" :title="failedText">{{ failedText }}</span>

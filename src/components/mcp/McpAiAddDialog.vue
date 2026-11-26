@@ -5,8 +5,8 @@
 // from. Nothing is saved here — the user finishes and saves the draft in the pane.
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Loader2, Sparkles } from 'lucide-vue-next'
-import { AppSelect, Banner, Button, InfoTip, Modal, Textarea } from '@/components/ui'
+import { Sparkles } from 'lucide-vue-next'
+import { AppSelect, Banner, Button, InfoTip, Modal, Spinner, Textarea } from '@/components/ui'
 import { useMcpServersStore, type McpSetupTarget, type PastedServer } from '@/stores/mcpServers'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
@@ -192,7 +192,7 @@ function onKeydown(e: KeyboardEvent) {
     <template #footer>
       <Button variant="ghost" @click="emit('update:open', false)">{{ t('common.cancel') }}</Button>
       <Button :disabled="!text.trim() || reading" @click="read">
-        <Loader2 v-if="reading" class="h-3.5 w-3.5 animate-spin" />
+        <Spinner v-if="reading" size="sm" />
         <Sparkles v-else class="h-3.5 w-3.5" />
         {{ reading ? t('mcp.aiAdd.reading') : t('mcp.aiAdd.read') }}
       </Button>

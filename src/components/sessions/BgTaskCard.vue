@@ -6,7 +6,8 @@
 // bar's (`stopTask`): this only asks for it.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Hourglass, Loader2, Square } from 'lucide-vue-next'
+import { Hourglass, Square } from 'lucide-vue-next'
+import { Spinner } from '@/components/ui'
 import { elapsedLabel, taskLabel, type BgTask } from '@/lib/backgroundTasks'
 import type { TaskProgress } from '@/lib/streamEvents'
 
@@ -48,7 +49,7 @@ const step = computed(() => {
       :title="t('run.turnStatus.stopTaskTitle')"
       @click="$emit('stop')"
     >
-      <Loader2 v-if="stopping" class="h-3 w-3 animate-spin" />
+      <Spinner v-if="stopping" size="xs" />
       <Square v-else class="h-3 w-3" fill="currentColor" />
       {{ t('run.turnStatus.stopTask') }}
     </button>

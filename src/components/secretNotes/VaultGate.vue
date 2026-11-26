@@ -7,7 +7,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { KeyRound, Loader2, LockKeyhole, ShieldCheck } from 'lucide-vue-next'
-import { Button, Input } from '@/components/ui'
+import { Button, Input, Spinner } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import {
   passwordProblem,
@@ -99,7 +99,7 @@ function toggleRecovery() {
     <!-- Loading / error -->
     <div v-if="!status" class="text-center text-xs">
       <p v-if="loadError" class="text-destructive">{{ loadError }}</p>
-      <Loader2 v-else class="mx-auto h-4 w-4 animate-spin text-muted-foreground" />
+      <Spinner v-else class="mx-auto text-muted-foreground" size="md" />
     </div>
 
     <!-- Recovery key, once (only while unlocked: it waits out a lock) -->

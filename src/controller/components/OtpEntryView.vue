@@ -8,8 +8,8 @@
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { KeyRound, ShieldCheck, Loader2 } from 'lucide-vue-next'
-import { Button } from '@/components/ui'
+import { KeyRound, ShieldCheck } from 'lucide-vue-next'
+import { Button, Spinner } from '@/components/ui'
 import { enterUnlessIme } from '@/lib/imeKey'
 
 const { t } = useI18n()
@@ -91,7 +91,7 @@ watch(
           @keydown.enter="enterUnlessIme($event, submit)"
         />
         <Button variant="primary" class="w-full" :disabled="!canSubmit" @click="submit">
-          <Loader2 v-if="connecting" class="h-4 w-4 animate-spin" />
+          <Spinner v-if="connecting" size="md" />
           {{ connecting ? t('controller.otp.connecting') : t('controller.otp.connect') }}
         </Button>
         <p v-if="error" class="text-sm text-destructive text-center">{{ error }}</p>

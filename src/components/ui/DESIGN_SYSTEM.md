@@ -140,6 +140,11 @@ Every icon-only button needs `:title` and `:aria-label`.
 - **Dialogs**: `Modal`, `ConfirmModal`, `PromptModal`, `Drawer` — never a custom overlay.
 - **On/off**: `ToggleSwitch` — `size="sm"` in list rows/cards, `size="md"` in
   settings rows; `:checked="'mixed'"` for partially-enabled groups.
+- **Tick boxes**: `Checkbox` (16px, `v-model`; in a `<label>` the text toggles it) —
+  `indicator` draws only the box when the whole row is the control (a menu item,
+  a permission option), `round` for single choice. Never a hand-drawn box + `Check`.
+- **Loading**: `Spinner size="xs|sm|md|lg"` (12 / 14 / 16 / 24px) — never a bare
+  `Loader2` + `animate-spin`.
 - **Status pill**: `Badge` (22px, 4px radius, 1px tone border, transparent fill) / `StatusBadge`; count pill: the one in `PageHeader`
   (`#leading` slot for a back button or page icon).
 - **Key label**: `Kbd` — 20px chip, 12px / 500, 1px `border-border`, 4px radius; the one text size below 13px (Settings search hotkey).

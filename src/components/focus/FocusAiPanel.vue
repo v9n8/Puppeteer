@@ -8,8 +8,8 @@
 // plan · the last analysis failed.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Loader2, Pencil, Rocket, Sparkles, X } from 'lucide-vue-next'
-import { Button, Textarea } from '@/components/ui'
+import { Pencil, Rocket, Sparkles, X } from 'lucide-vue-next'
+import { Button, Spinner, Textarea } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { useMarkdown } from '@/lib/markdown'
 import { useFocusStore } from '@/stores/focus'
@@ -104,7 +104,7 @@ async function savePlan() {
       </h4>
       <template v-if="running">
         <span class="flex items-center gap-1 text-2xs text-muted-foreground">
-          <Loader2 class="h-3.5 w-3.5 animate-spin" />
+          <Spinner size="sm" />
           {{ t('focus.ai.analyzing') }}
         </span>
         <Button variant="ghost" size="xs" @click="actions.cancelAnalyze(todo)">

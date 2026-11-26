@@ -6,8 +6,8 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { Check, Circle, Copy, Loader2 } from 'lucide-vue-next'
-import { Banner, Button, Input } from '@/components/ui'
+import { Check, Circle, Copy } from 'lucide-vue-next'
+import { Banner, Button, Input, Spinner } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { loginSteps, type AccountKind } from '@/lib/engineAccounts'
 import { enterUnlessIme } from '@/lib/imeKey'
@@ -71,7 +71,7 @@ async function copyCode() {
       <ol class="space-y-1.5">
         <li v-for="s in steps" :key="s.key" class="flex items-center gap-2">
           <Check v-if="s.state === 'done'" class="h-3 w-3 shrink-0 text-success" />
-          <Loader2 v-else-if="s.state === 'active'" class="h-3 w-3 shrink-0 animate-spin text-muted-foreground" />
+          <Spinner v-else-if="s.state === 'active'" class="shrink-0 text-muted-foreground" size="xs" />
           <Circle v-else class="h-3 w-3 shrink-0 text-muted-foreground/50" />
           <span :class="s.state === 'pending' ? 'text-muted-foreground/70' : 'text-foreground'">{{ s.label }}</span>
           <button

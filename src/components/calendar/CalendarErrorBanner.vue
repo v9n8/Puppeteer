@@ -3,8 +3,7 @@
 // per account whose fetch failed. "Retry" re-fetches only that account;
 // "Reconnect" is offered only when the error is a permission one.
 import { useI18n } from 'vue-i18n'
-import { Loader2 } from 'lucide-vue-next'
-import { Banner, Button } from '@/components/ui'
+import { Banner, Button, Spinner } from '@/components/ui'
 import { isAuthError, useGoogleCalendarStore } from '@/stores/googleCalendar'
 
 defineEmits<{ reconnect: [] }>()
@@ -35,7 +34,7 @@ const store = useGoogleCalendarStore()
           :disabled="store.retrying.has(err.account_id)"
           @click="store.retryAccount(err.account_id)"
         >
-          <Loader2 v-if="store.retrying.has(err.account_id)" class="h-3 w-3 animate-spin" />
+          <Spinner v-if="store.retrying.has(err.account_id)" size="xs" />
           {{ t('calendar.view.retry') }}
         </Button>
         <Button v-if="isAuthError(err.message)" variant="outline" size="xs" @click="$emit('reconnect')">

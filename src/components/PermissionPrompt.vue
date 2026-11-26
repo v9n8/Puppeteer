@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ShieldAlert, Check, FileEdit, HelpCircle, ChevronLeft, ChevronRight, ClipboardList, AlertTriangle, Bot } from 'lucide-vue-next'
-import { Button } from '@/components/ui'
+import { Button, Checkbox } from '@/components/ui'
 import { canRememberPermission } from '@/lib/permissionMemory'
 import { isActivationTarget } from '@/lib/permissionKeys'
 import { impactOpensItself, permissionDiffParts, permissionHeadline, permissionImpact, permissionRiskNotes } from '@/lib/permissionImpact'
@@ -462,17 +462,12 @@ function onKeydown(e: KeyboardEvent) {
             @click="toggleOption(opt.label)"
           >
             <div class="flex items-start gap-2.5">
-              <span
-                class="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center border"
-                :class="[
-                  currentQuestion.multiSelect ? 'rounded' : 'rounded-full',
-                  isSelected(opt.label)
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'border-foreground/30',
-                ]"
-              >
-                <Check v-if="isSelected(opt.label)" class="h-3 w-3 icon-tick" />
-              </span>
+              <Checkbox
+                indicator
+                class="mt-0.5"
+                :model-value="isSelected(opt.label)"
+                :round="!currentQuestion.multiSelect"
+              />
               <span class="min-w-0 flex-1">
                 <span class="block text-sm text-foreground">{{ opt.label }}</span>
                 <span v-if="opt.description" class="block text-xs text-foreground/60 mt-0.5">

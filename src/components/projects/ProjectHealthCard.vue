@@ -4,8 +4,8 @@
 // fixed, and the conflict row can scan the disk again.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AlertTriangle, CheckCircle2, Loader2 } from 'lucide-vue-next'
-import { Button } from '@/components/ui'
+import { AlertTriangle, CheckCircle2 } from 'lucide-vue-next'
+import { Button, Spinner } from '@/components/ui'
 import { useMcpHealth } from '@/composables/useMcpHealth'
 import { useToast } from '@/composables/useToast'
 import { composerDefaults } from '@/lib/composerChips'
@@ -146,7 +146,7 @@ const LINK_CLASS = 'inline-flex min-h-7 shrink-0 cursor-pointer items-center rou
     <h2 class="mb-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">{{ t('projectDetail.health.title') }}</h2>
     <ul class="divide-y divide-border/50 rounded-lg border border-border bg-card">
       <li v-for="row in rows" :key="row.key" class="flex flex-wrap items-start gap-x-3 gap-y-1 px-3 py-2.5">
-        <Loader2 v-if="row.tone === 'busy'" class="mt-0.5 h-4 w-4 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />
+        <Spinner v-if="row.tone === 'busy'" class="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" size="md" />
         <AlertTriangle v-else-if="row.tone === 'warn'" class="mt-0.5 h-4 w-4 shrink-0 text-warning" :aria-label="t('projectDetail.health.needsFix')" />
         <CheckCircle2 v-else class="mt-0.5 h-4 w-4 shrink-0 text-success" :aria-label="t('projectDetail.health.fine')" />
         <div class="min-w-0 flex-1 basis-56">

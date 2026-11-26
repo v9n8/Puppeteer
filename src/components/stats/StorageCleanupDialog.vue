@@ -3,8 +3,7 @@
 // per kind, and the cleanup itself once confirmed. Cancel deletes nothing.
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Loader2 } from 'lucide-vue-next'
-import { Button, Modal, Banner } from '@/components/ui'
+import { Button, Modal, Banner, Spinner } from '@/components/ui'
 import { formatSize } from '@/lib/ipc/nativeCore'
 import { errorText } from '@/lib/featureGate'
 import { ESTIMATED, previewRows, type CleanupOutcome, type CleanupPreview } from '@/lib/storageCleanup'
@@ -55,7 +54,7 @@ async function clean() {
   <Modal :open="open" size="md" :title="t('storageCleanup.dialog.title')" :closable="!running" scroll-body @close="close">
     <div class="space-y-3 px-4 py-3 text-xs">
       <p v-if="loading && !preview" class="flex items-center gap-1.5 text-muted-foreground">
-        <Loader2 class="h-3.5 w-3.5 animate-spin" /> {{ t('storageCleanup.dialog.loading') }}
+        <Spinner size="sm" /> {{ t('storageCleanup.dialog.loading') }}
       </p>
       <template v-else-if="preview">
         <p class="text-muted-foreground">
@@ -96,7 +95,7 @@ async function clean() {
     <template #footer>
       <Button variant="ghost" :disabled="running" @click="close">{{ t('common.cancel') }}</Button>
       <Button variant="destructive" :disabled="running || loading || !toClean.length || preview?.busy" @click="clean">
-        <Loader2 v-if="running" class="h-3.5 w-3.5 animate-spin" />
+        <Spinner v-if="running" size="sm" />
         {{ running ? t('storageCleanup.dialog.running') : t('storageCleanup.dialog.confirm', { size: formatSize(summary.bytes) }) }}
       </Button>
     </template>

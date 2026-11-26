@@ -14,8 +14,8 @@
  */
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Loader2, X } from 'lucide-vue-next'
-import { Banner, Button } from '@/components/ui'
+import { X } from 'lucide-vue-next'
+import { Banner, Button, Spinner } from '@/components/ui'
 import type { ClaudeAccountToggle, ProjectInfo, ProjectTogglesKind, ToggleItem, ToggleKind } from '../protocol'
 
 const props = defineProps<{
@@ -136,7 +136,7 @@ function isDefaultAccount(item: ToggleItem | ClaudeAccountToggle): boolean {
           </Button>
         </div>
         <p v-else-if="!current" class="flex items-center justify-center gap-2 py-10 text-sm text-foreground/50">
-          <Loader2 class="h-4 w-4 animate-spin" /> {{ t('controller.data.loading') }}
+          <Spinner size="md" /> {{ t('controller.data.loading') }}
         </p>
 
         <template v-else>

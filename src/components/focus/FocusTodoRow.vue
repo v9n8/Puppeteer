@@ -10,8 +10,8 @@
 // two-line form of the project / week columns.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check, Hourglass, Link as LinkIcon, Loader2, Pencil, Play, Rocket, Sparkles, Trash2, Undo2 } from 'lucide-vue-next'
-import { Button } from '@/components/ui'
+import { Hourglass, Link as LinkIcon, Pencil, Play, Rocket, Sparkles, Trash2, Undo2 } from 'lucide-vue-next'
+import { Button, Checkbox, Spinner } from '@/components/ui'
 import { useProjectsStore } from '@/stores/projects'
 import { firstLine } from '@/lib/itemText'
 import { formatEstimate, projectHue, sourceShortLabel, type FocusItem } from '@/lib/focus'
@@ -98,17 +98,12 @@ const DUE_TONE = {
     <div class="flex min-w-0 items-center gap-2" :class="layout === 'row' ? 'flex-1' : ''">
       <span v-if="rank" class="w-4 shrink-0 text-center text-xs font-semibold text-muted-foreground">{{ rank }}</span>
       <!-- ✓ / undo -->
-      <button
-        type="button"
-        class="flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded border transition-colors"
-        :class="isDone ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/40 hover:border-primary'"
-        :title="isDone ? t('focus.actions.undone') : t('focus.actions.done')"
-        :aria-label="isDone ? t('focus.actions.undone') : t('focus.actions.done')"
-        :aria-pressed="isDone"
-        @click.stop="isDone ? actions.undone(todo) : actions.done(todo)"
-      >
-        <Check v-if="isDone" class="h-3 w-3 icon-tick" />
-      </button>
+      <Checkbox
+        :model-value="isDone"
+        :label="isDone ? t('focus.actions.undone') : t('focus.actions.done')"
+        @click.stop
+        @update:model-value="isDone ? actions.undone(todo) : actions.done(todo)"
+      />
       <span
         v-if="!hideProject && project"
         class="max-w-28 shrink-0 truncate rounded border px-1.5 py-px text-2xs font-medium"
@@ -148,10 +143,11 @@ const DUE_TONE = {
       >
         <LinkIcon class="h-3 w-3" />{{ todo.linked_run_count }}
       </span>
-      <Loader2
+      <Spinner
         v-if="aiActions.analyzing(todo)"
-        class="h-3 w-3 animate-spin text-primary"
+        class="text-primary"
         :aria-label="t('focus.ai.analyzing')"
+        size="xs"
       />
     </div>
 

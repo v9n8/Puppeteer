@@ -7,8 +7,8 @@
  */
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { KeyRound, Link2, Loader2, ShieldCheck } from 'lucide-vue-next'
-import { Button, Input, Textarea } from '@/components/ui'
+import { KeyRound, Link2, ShieldCheck } from 'lucide-vue-next'
+import { Button, Input, Spinner, Textarea } from '@/components/ui'
 import { parseSessionLink, SessionLinkParseError, type SessionLinkPayload } from '../protocol'
 import { LoginError, loginWithPassword, type LoginGrant } from '../login'
 import { DEVICE_ALIAS_RE } from '@/lib/remoteLogin'
@@ -169,7 +169,7 @@ onMounted(() => {
             :disabled="loggingIn"
           />
           <Button type="submit" variant="outline" class="w-full" :disabled="loggingIn">
-            <Loader2 v-if="loggingIn" class="h-4 w-4 animate-spin" />
+            <Spinner v-if="loggingIn" size="md" />
             <KeyRound v-else class="h-4 w-4" />
             {{ loggingIn ? t('controller.link.passwordWorking') : t('controller.link.passwordLogin') }}
           </Button>

@@ -12,8 +12,8 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import type { UnlistenFn } from '@tauri-apps/api/event'
-import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-vue-next'
-import { Button, InfoTip } from '@/components/ui'
+import { ArrowLeft, ArrowRight } from 'lucide-vue-next'
+import { Button, InfoTip, Spinner } from '@/components/ui'
 import FileTransferPane from '@/components/fileTransfer/FileTransferPane.vue'
 import FileTransferQueue from '@/components/fileTransfer/FileTransferQueue.vue'
 import FileTransferConflict from '@/components/fileTransfer/FileTransferConflict.vue'
@@ -244,7 +244,7 @@ onBeforeUnmount(() => {
       <div class="flex max-w-[11rem] flex-col items-stretch justify-center gap-2">
         <div class="flex items-center justify-center gap-2 text-muted-foreground">
           <InfoTip :text="t('fileTransfer.hint', { device })" />
-          <Loader2 v-if="planning" class="h-3.5 w-3.5 shrink-0 animate-spin" />
+          <Spinner v-if="planning" class="shrink-0" size="sm" />
         </div>
         <Button
           size="sm"

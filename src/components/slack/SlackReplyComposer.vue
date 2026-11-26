@@ -22,8 +22,8 @@ const drafts = new Map<string, Draft>()
 // Drafts are kept per thread for the lifetime of the window.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Languages, Loader2, SendHorizontal } from 'lucide-vue-next'
-import { Button, Textarea, ToggleSwitch } from '@/components/ui'
+import { Languages, SendHorizontal } from 'lucide-vue-next'
+import { Button, Spinner, Textarea, ToggleSwitch } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { errorCode, useSlackThreadsStore } from '@/stores/slackThreads'
 import { useSlackText } from './useSlackText'
@@ -189,7 +189,7 @@ function onKeydown(e: KeyboardEvent) {
         <Languages class="h-3.5 w-3.5" />
         <span class="font-medium">{{ t('slackThread.reply.englishLabel') }}</span>
         <span v-if="translating" class="inline-flex items-center gap-1">
-          <Loader2 class="h-3 w-3 animate-spin" />
+          <Spinner size="xs" />
           {{ t('slackThread.reply.translating') }}
         </span>
         <span v-else-if="stale && !translateError">{{ t('slackThread.reply.stale') }}</span>
@@ -220,7 +220,7 @@ function onKeydown(e: KeyboardEvent) {
         :title="autoTranslate ? t('slackThread.reply.hint') : t('slackThread.reply.hintRaw')"
         @click="send"
       >
-        <Loader2 v-if="sending" class="h-3.5 w-3.5 animate-spin" />
+        <Spinner v-if="sending" size="sm" />
         <SendHorizontal v-else class="h-3.5 w-3.5" />
         {{ t('slackThread.reply.send') }}
       </Button>

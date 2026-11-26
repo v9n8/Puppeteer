@@ -9,8 +9,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onClickOutside } from '@vueuse/core'
-import { Check, CircleDashed, GripVertical, ListFilter, Undo2 } from 'lucide-vue-next'
-import { Button } from '@/components/ui'
+import { CircleDashed, GripVertical, ListFilter, Undo2 } from 'lucide-vue-next'
+import { Button, Checkbox } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { usePopoverFocus } from '@/composables/usePopoverFocus'
 import { useDragSort } from '@/composables/useDragSort'
@@ -166,7 +166,7 @@ watch(open, (v) => {
 })
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
 
-const ROW = 'flex h-8 cursor-pointer items-center gap-2 rounded pr-2 hover:bg-accent has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring'
+const ROW = 'flex h-8 cursor-pointer items-center gap-2 rounded pr-2 hover:bg-accent'
 </script>
 
 <template>
@@ -197,9 +197,7 @@ const ROW = 'flex h-8 cursor-pointer items-center gap-2 rounded pr-2 hover:bg-ac
           <li>
             <label :class="ROW" class="pl-0.5">
               <span class="w-3.5 shrink-0" aria-hidden="true" />
-              <input type="checkbox" class="sr-only" :checked="isOn(NO_FLAG_COLUMN)" @change="toggle(NO_FLAG_COLUMN)" />
-              <span v-if="isOn(NO_FLAG_COLUMN)" class="flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border border-primary bg-primary text-primary-foreground"><Check class="h-3 w-3 icon-tick" /></span>
-              <span v-else class="h-4 w-4 shrink-0 rounded-[4px] border border-input bg-card" />
+              <Checkbox :model-value="isOn(NO_FLAG_COLUMN)" @update:model-value="toggle(NO_FLAG_COLUMN)" />
               <CircleDashed class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <span class="min-w-0 flex-1 truncate">{{ t('board.column.none') }}</span>
             </label>
@@ -230,9 +228,7 @@ const ROW = 'flex h-8 cursor-pointer items-center gap-2 rounded pr-2 hover:bg-ac
                     <span class="cursor-grab touch-none" :title="t('board.filter.drag')" @pointerdown="startFlagDrag(g.id, j, $event)" @click.prevent>
                       <GripVertical class="h-3.5 w-3.5 text-muted-foreground/50 group-hover:text-muted-foreground" />
                     </span>
-                    <input type="checkbox" class="sr-only" :checked="isOn(f.id)" @change="toggle(f.id)" />
-                    <span v-if="isOn(f.id)" class="flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border border-primary bg-primary text-primary-foreground"><Check class="h-3 w-3 icon-tick" /></span>
-                    <span v-else class="h-4 w-4 shrink-0 rounded-[4px] border border-input bg-card" />
+                    <Checkbox :model-value="isOn(f.id)" @update:model-value="toggle(f.id)" />
                     <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="swatchClass(f.color)" aria-hidden="true" />
                     <span class="min-w-0 flex-1 truncate">{{ flagLabel(f) }}</span>
                   </label>

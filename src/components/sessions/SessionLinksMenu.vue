@@ -7,8 +7,8 @@
 // button is not drawn. Rows open as the old header menus did.
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check, Hash, Link2, Plus, Slack, StickyNote } from 'lucide-vue-next'
-import { DropdownMenu, DropdownItem, DropdownSeparator } from '@/components/ui'
+import { Hash, Link2, Plus, Slack, StickyNote } from 'lucide-vue-next'
+import { Checkbox, DropdownMenu, DropdownItem, DropdownSeparator } from '@/components/ui'
 import TodoCaptureModal from '@/components/focus/TodoCaptureModal.vue'
 import { openSlackWindow } from '@/lib/slackWindow'
 import { openItemListWindow } from '@/lib/itemListWindow'
@@ -125,12 +125,7 @@ function newTodo() {
               @keydown.enter.stop.prevent="linked.toggleTodo(td.id)"
               @keydown.space.stop.prevent="linked.toggleTodo(td.id)"
             >
-              <span
-                class="flex h-3.5 w-3.5 items-center justify-center rounded-[4px] border"
-                :class="td.done ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/40'"
-              >
-                <Check v-if="td.done" class="h-2 w-2 icon-tick" />
-              </span>
+              <Checkbox indicator :model-value="td.done" />
             </span>
             <span class="min-w-0 flex-1 truncate" :class="td.done && 'text-muted-foreground line-through'">
               {{ itemLabel(td) }}

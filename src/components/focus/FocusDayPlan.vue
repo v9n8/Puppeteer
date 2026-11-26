@@ -7,8 +7,8 @@
 // `[Puppeteer] <todo>` events. Clicking a block opens its todo.
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { CalendarCheck, CalendarPlus, Loader2, RefreshCw, Sparkles, X } from 'lucide-vue-next'
-import { Button, Drawer } from '@/components/ui'
+import { CalendarCheck, CalendarPlus, RefreshCw, Sparkles, X } from 'lucide-vue-next'
+import { Button, Drawer, Spinner } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { useFocusStore } from '@/stores/focus'
 import { useFocusAiStore } from '@/stores/focusAi'
@@ -75,7 +75,7 @@ async function push(blockId?: string) {
     :aria-label="t('focus.plan.button')"
     @click="plan || planning ? (open = true) : makePlan()"
   >
-    <Loader2 v-if="planning" class="h-3.5 w-3.5 animate-spin" />
+    <Spinner v-if="planning" size="sm" />
     <Sparkles v-else class="h-3.5 w-3.5" />
     <span class="max-[901px]:hidden">{{ t('focus.plan.button') }}</span>
   </Button>
@@ -84,7 +84,7 @@ async function push(blockId?: string) {
     <div class="space-y-4 p-4 text-sm">
       <!-- Running -->
       <div v-if="planning" class="flex items-center gap-2 text-xs text-muted-foreground">
-        <Loader2 class="h-4 w-4 animate-spin" />
+        <Spinner size="md" />
         <span class="flex-1">{{ t('focus.plan.planning') }}</span>
         <Button variant="ghost" size="xs" @click="ai.cancel('plan')">
           <X class="h-3 w-3" />
@@ -121,7 +121,7 @@ async function push(blockId?: string) {
                 :aria-label="t('focus.plan.pushOne')"
                 @click="push(b.id)"
               >
-                <Loader2 v-if="pushing === b.id" class="h-3.5 w-3.5 animate-spin" />
+                <Spinner v-if="pushing === b.id" size="sm" />
                 <CalendarPlus v-else class="h-3.5 w-3.5" />
               </Button>
             </div>
@@ -150,7 +150,7 @@ async function push(blockId?: string) {
 
     <template #footer>
       <Button v-if="canPush && plan && pending.length" variant="outline" size="sm" :disabled="!!pushing || planning" @click="push()">
-        <Loader2 v-if="pushing === 'all'" class="h-3.5 w-3.5 animate-spin" />
+        <Spinner v-if="pushing === 'all'" size="sm" />
         <CalendarPlus v-else class="h-3.5 w-3.5" />
         {{ t('focus.plan.pushAll') }}
       </Button>

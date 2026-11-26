@@ -4,7 +4,8 @@
 // alert on error (tooltip: the error), amber dot when the last job left warnings.
 // Nothing for a clean `ready` thread.
 import { computed } from 'vue'
-import { AlertCircle, Loader2 } from 'lucide-vue-next'
+import { AlertCircle } from 'lucide-vue-next'
+import { Spinner } from '@/components/ui'
 import { isBusy, type SlackThreadProgress, type SlackThreadSummary } from '@/stores/slackThreads'
 import { useSlackText } from './useSlackText'
 
@@ -24,7 +25,7 @@ const hasWarning = computed(
 
 <template>
   <span v-if="busy" class="flex shrink-0" :title="progressLabel(thread, progress)">
-    <Loader2 class="h-3.5 w-3.5 animate-spin text-primary" />
+    <Spinner class="text-primary" size="sm" />
   </span>
   <span
     v-else-if="isError"

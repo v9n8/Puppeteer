@@ -18,7 +18,6 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   CalendarDays,
-  Check,
   ChevronDown,
   ChevronRight,
   Folder,
@@ -33,7 +32,7 @@ import {
   Trash2,
   X,
 } from 'lucide-vue-next'
-import { AppSelect, Banner, Button, EmptyState, Input, SegmentedControl, Skeleton } from '@/components/ui'
+import { AppSelect, Banner, Button, Checkbox, EmptyState, Input, SegmentedControl, Skeleton } from '@/components/ui'
 import { relativeAge } from '@/lib/itemText'
 import { formatDate, ymdToDate } from '@/lib/dateValue'
 import { dueStatus, localYmd } from '@/lib/todoDue'
@@ -306,20 +305,13 @@ const groups = computed(() => {
         <ul v-if="!collapsed.has(g.key)" :class="rowListClass">
           <li v-for="row in g.rows" :key="row.id">
             <div class="pl-6" :class="rowClass(row.id === selectedId, kind === 'note')">
-              <button
+              <Checkbox
                 v-if="kind === 'todo'"
-                type="button"
-                class="mt-0.5 flex h-3.5 w-3.5 shrink-0 cursor-pointer items-center justify-center rounded-[4px] border transition-colors"
-                :class="row.done
-                  ? 'border-primary bg-primary text-primary-foreground'
-                  : 'border-muted-foreground/40 hover:border-primary'"
-                :aria-pressed="row.done"
-                :title="row.done ? t('item.markNotDone') : t('item.markDone')"
-                :aria-label="row.done ? t('item.markNotDone') : t('item.markDone')"
-                @click="emit('toggleDone', row.id)"
-              >
-                <Check v-if="row.done" class="h-2 w-2 icon-tick" />
-              </button>
+                class="mt-0.5"
+                :model-value="row.done"
+                :label="row.done ? t('item.markNotDone') : t('item.markDone')"
+                @update:model-value="emit('toggleDone', row.id)"
+              />
               <button
                 type="button"
                 :data-task-row="kind === 'todo' ? row.id : undefined"

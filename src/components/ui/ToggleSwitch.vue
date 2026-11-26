@@ -8,7 +8,7 @@
 //   in the layout keeps its size): 28px+ high, as the touch-target rule asks.
 // - `checked: 'mixed'` = some members on (group toggles) — knob in the middle.
 import { computed } from 'vue'
-import { Loader2 } from 'lucide-vue-next'
+import Spinner from './Spinner.vue'
 
 const props = withDefaults(defineProps<{
   checked: boolean | 'mixed'
@@ -53,7 +53,7 @@ const state = computed(() => (props.checked === 'mixed' ? 'mixed' : props.checke
       class="ui-switch-knob inline-flex transform items-center justify-center rounded-full bg-white shadow transition-transform"
       :class="[KNOB[size].box, KNOB[size][state]]"
     >
-      <Loader2 v-if="loading" :class="size === 'md' ? 'h-3 w-3' : 'h-2.5 w-2.5'" class="animate-spin text-primary" />
+      <Spinner v-if="loading" size="xs" class="text-primary" />
     </span>
   </button>
 </template>

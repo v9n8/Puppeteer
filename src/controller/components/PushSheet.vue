@@ -6,8 +6,8 @@
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Button } from '@/components/ui'
-import { Loader2, Share } from 'lucide-vue-next'
+import { Button, Spinner } from '@/components/ui'
+import { Share } from 'lucide-vue-next'
 import type { PushStore } from '../pushStore'
 import type { PushEventsWire } from '../protocol'
 
@@ -73,13 +73,13 @@ const kinds = computed(() => {
       <div class="mt-4 grid gap-2" :class="ui === 'on' ? 'grid-cols-2' : 'grid-cols-1'">
         <template v-if="ui === 'off'">
           <Button size="md" :disabled="s.busy || !s.vapidKey" @click="push.enable()">
-            <Loader2 v-if="s.busy" class="h-4 w-4 animate-spin" />
+            <Spinner v-if="s.busy" size="md" />
             {{ t('controller.push.enable') }}
           </Button>
         </template>
         <template v-else-if="ui === 'on'">
           <Button size="md" variant="outline" :disabled="s.busy" @click="push.sendTest()">
-            <Loader2 v-if="s.busy" class="h-4 w-4 animate-spin" />
+            <Spinner v-if="s.busy" size="md" />
             {{ t('controller.push.sendTest') }}
           </Button>
           <Button size="md" variant="outline" :disabled="s.busy" @click="push.disable()">

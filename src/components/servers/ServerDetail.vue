@@ -10,9 +10,9 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { open } from '@tauri-apps/plugin-dialog'
 import {
-  CheckCircle2, Copy, CopyPlus, KeyRound, Loader2, MoreHorizontal, Plug, Trash2, Upload, X, XCircle,
+  CheckCircle2, Copy, CopyPlus, KeyRound, MoreHorizontal, Plug, Trash2, Upload, X, XCircle,
 } from 'lucide-vue-next'
-import { Banner, Button, DropdownItem, DropdownMenu, DropdownSeparator, InfoTip, Input, SegmentedControl } from '@/components/ui'
+import { Banner, Button, DropdownItem, DropdownMenu, DropdownSeparator, InfoTip, Input, SegmentedControl, Spinner } from '@/components/ui'
 import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
 import { useToast } from '@/composables/useToast'
@@ -447,7 +447,7 @@ const labelClass = 'text-2xs font-medium text-muted-foreground uppercase trackin
               :title="isNew ? t('servers.editor.saveFirst') : t('servers.list.testTitle')"
               @click="emit('test')"
             >
-              <Loader2 v-if="testing" class="h-3 w-3 animate-spin" />
+              <Spinner v-if="testing" size="xs" />
               <Plug v-else class="h-3 w-3" />
               {{ testing ? t('servers.editor.testing') : t('servers.detail.test') }}
             </Button>

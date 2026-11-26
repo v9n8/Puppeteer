@@ -8,9 +8,9 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  CloudCog, Loader2, LogIn, Pencil, Plus, ShieldAlert, Trash2,
+  CloudCog, LogIn, Pencil, Plus, ShieldAlert, Trash2,
 } from 'lucide-vue-next'
-import { AppSelect, Banner, Button, Card, InfoTip, Input } from '@/components/ui'
+import { AppSelect, Banner, Button, Card, InfoTip, Input, Spinner } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { enterUnlessIme } from '@/lib/imeKey'
@@ -268,7 +268,7 @@ onMounted(() => {
                 :disabled="busy[acc.id]"
                 @click="handleLogin(acc.id)"
               >
-                <Loader2 v-if="loggingIn[acc.id]" class="h-3 w-3 animate-spin" />
+                <Spinner v-if="loggingIn[acc.id]" size="xs" />
                 <LogIn v-else class="h-3 w-3" />
                 {{ t('settings.azure.login') }}
               </Button>
@@ -374,7 +374,7 @@ onMounted(() => {
       </Banner>
       <div class="flex justify-end">
         <Button :disabled="!newLabel.trim() || adding" @click="handleAdd">
-          <Loader2 v-if="adding" class="h-3.5 w-3.5 animate-spin" />
+          <Spinner v-if="adding" size="sm" />
           <Plus v-else class="h-3.5 w-3.5" />
           {{ adding ? t('settings.azure.loggingIn') : t('common.add') }}
         </Button>

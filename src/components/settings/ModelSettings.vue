@@ -11,7 +11,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { emit as emitEvent } from '@tauri-apps/api/event'
 import { AlertCircle, CircleDot, Folder, History, Loader2, Lock, RotateCw, ScanSearch } from 'lucide-vue-next'
-import { Badge, Banner, Button, InfoTip, ToggleSwitch } from '@/components/ui'
+import { Badge, Banner, Button, InfoTip, Spinner, ToggleSwitch } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
 import { useToast } from '@/composables/useToast'
@@ -275,7 +275,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <!-- Scan line -->
         <div class="flex min-h-8 flex-wrap items-center gap-2">
           <span v-if="scanning" class="inline-flex items-center gap-1.5 text-2xs text-muted-foreground" role="status">
-            <Loader2 class="h-4 w-4 animate-spin" />
+            <Spinner size="md" />
             <template v-if="tab === 'claude' && progress">
               {{ t('settings.model.scanningClaude', { done: progress.done, total: progress.total, account: claudeAccount(progress.account_label) || account }) }}
             </template>

@@ -12,10 +12,10 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  AlertCircle, AlertTriangle, CheckCircle2, Copy, Download, Loader2, MoreHorizontal, Plug, Plus, Trash2, X, XCircle,
+  AlertCircle, AlertTriangle, CheckCircle2, Copy, Download, MoreHorizontal, Plug, Plus, Trash2, X, XCircle,
 } from 'lucide-vue-next'
 import {
-  AppSelect, Badge, Banner, Button, DropdownItem, DropdownMenu, DropdownSeparator, InfoTip, Input, ToggleSwitch, Textarea,
+  AppSelect, Badge, Banner, Button, DropdownItem, DropdownMenu, DropdownSeparator, InfoTip, Input, ToggleSwitch, Textarea, Spinner,
 } from '@/components/ui'
 import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
@@ -230,7 +230,7 @@ defineExpose({ dirty })
           :aria-label="t('mcp.editor.testConnection')"
           @click="handleTest"
         >
-          <Loader2 v-if="testing" class="h-3.5 w-3.5 animate-spin" />
+          <Spinner v-if="testing" size="sm" />
           <Plug v-else class="h-3.5 w-3.5" />
           <template v-if="!compact">{{ testing ? t('mcp.editor.testing') : t('mcp.editor.testConnection') }}</template>
         </Button>

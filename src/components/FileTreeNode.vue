@@ -4,7 +4,8 @@
 // Supports inline rename (driven by the fileTree store) and drag-and-drop move
 // (drag an entry onto a folder to move it there — see lib/fileTreeDnd).
 import { computed, nextTick, ref, watch } from 'vue'
-import { ChevronRight, ChevronDown, Folder, FolderOpen, File, Loader2 } from 'lucide-vue-next'
+import { ChevronRight, ChevronDown, Folder, FolderOpen, File } from 'lucide-vue-next'
+import { Spinner } from '@/components/ui'
 import { useFileTreeStore } from '@/stores/fileTree'
 import { useToast } from '@/composables/useToast'
 import type { DirEntry } from '@/stores/runs'
@@ -165,7 +166,7 @@ async function dragOut() {
   >
     <!-- Chevron column (only for directories) -->
     <span class="w-3.5 shrink-0 flex items-center justify-center">
-      <Loader2 v-if="loading" class="h-3 w-3 animate-spin" />
+      <Spinner v-if="loading" size="xs" />
       <template v-else-if="entry.is_dir">
         <ChevronDown v-if="expanded" class="h-3.5 w-3.5" />
         <ChevronRight v-else class="h-3.5 w-3.5" />

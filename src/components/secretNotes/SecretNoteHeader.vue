@@ -9,8 +9,8 @@
 // (⌘/Ctrl+Enter / Esc do the same inside the fields).
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Copy, Eye, EyeOff, Loader2, MoreHorizontal, Pencil, Trash2 } from 'lucide-vue-next'
-import { Button, DropdownItem, DropdownMenu } from '@/components/ui'
+import { Copy, Eye, EyeOff, MoreHorizontal, Pencil, Trash2 } from 'lucide-vue-next'
+import { Button, DropdownItem, DropdownMenu, Spinner } from '@/components/ui'
 import ProjectSelect from '@/components/ProjectSelect.vue'
 import { relativeAge } from '@/lib/itemText'
 import { formatFullDate } from '@/lib/slackThreadUtils'
@@ -98,7 +98,7 @@ const metaTitle = computed(() => {
           :title="'⌘/Ctrl+Enter'"
           @click="emit('save')"
         >
-          <Loader2 v-if="saving" class="h-3.5 w-3.5 animate-spin" />
+          <Spinner v-if="saving" size="sm" />
           {{ t('common.save') }}
         </Button>
       </template>
@@ -113,7 +113,7 @@ const metaTitle = computed(() => {
           :aria-label="revealed ? t('secretNotes.hide') : t('secretNotes.reveal')"
           @click="revealed ? emit('hide') : emit('reveal')"
         >
-          <Loader2 v-if="revealing" class="h-3.5 w-3.5 animate-spin" />
+          <Spinner v-if="revealing" size="sm" />
           <component :is="revealed ? EyeOff : Eye" v-else class="h-3.5 w-3.5" />
         </Button>
         <Button

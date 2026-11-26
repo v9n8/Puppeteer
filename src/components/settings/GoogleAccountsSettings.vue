@@ -7,10 +7,10 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  AlertTriangle, CheckCircle2, HardDrive, Loader2, LogIn, Pencil, Plus, ShieldAlert, Star, Trash2,
+  AlertTriangle, CheckCircle2, HardDrive, LogIn, Pencil, Plus, ShieldAlert, Star, Trash2,
 } from 'lucide-vue-next'
 import { invoke } from '@/lib/tauri'
-import { Banner, Button, Card, InfoTip, Input } from '@/components/ui'
+import { Banner, Button, Card, InfoTip, Input, Spinner } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useGoogleAccountsStore } from '@/stores/googleAccounts'
@@ -285,7 +285,7 @@ onMounted(loadGoogleStatus)
 
       <div class="flex items-center gap-2 flex-wrap">
         <Button size="sm" :disabled="googleAdding" @click="addGoogleAccount">
-          <Loader2 v-if="googleAdding" class="h-3.5 w-3.5 animate-spin" />
+          <Spinner v-if="googleAdding" size="sm" />
           <Plus v-else class="h-3.5 w-3.5" />
           {{ googleAdding ? t('settings.google.waitingForGoogle') : t('settings.google.addAccount') }}
         </Button>
