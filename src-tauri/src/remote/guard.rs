@@ -21,7 +21,8 @@
 //!   setting but Remote Control's own and the feature switches (Inbox API
 //!   included); a settings backup imported by the bridge skips the same keys.
 //! - [`SecretPaths`]: file reads from the bridge never return on-disk
-//!   credentials (Puppeteer's app data, `~/.ssh`, cloud CLI logins, …).
+//!   credentials (Puppeteer's app data, `~/.ssh`, cloud CLI logins, a
+//!   project's dotenv files, …).
 //!
 //! The bridge's plugin calls are bounded by its own capability
 //! (`capabilities/remote-bridge.json`).
@@ -408,6 +409,8 @@ const SECRET_HOME_DIRS: &[&str] = &[
     ".kube",
     ".docker",
     ".password-store",
+    // Terraform Cloud / registry API tokens.
+    ".terraform.d",
     ".config/gh",
     ".config/glab-cli",
     ".config/gcloud",
@@ -450,11 +453,20 @@ pub(crate) const SECRET_HOME_FILES: &[&str] = &[
     ".git-credentials",
     ".npmrc",
     ".pypirc",
+    // Shell history (commands typed with a token in them), Vault's token, PostgreSQL passwords.
+    ".zsh_history",
+    ".bash_history",
+    ".vault-token",
+    ".pgpass",
 ];
 
 /// HOME file-name prefixes holding credentials (`~/.claude.json` and its
 /// `.backup` copies carry the Claude account).
 pub(crate) const SECRET_HOME_FILE_PREFIXES: &[&str] = &[".claude.json"];
+
+// A project's dotenv files, in any folder (`env_files::is_env_file`).
+#[path = "guard_env_files.rs"]
+mod env_files;
 
 /// Puppeteer's own app data folders (prod and dev builds, all their accounts,
 /// server keys, sandboxed CLI logins) are named after this identifier.
@@ -678,6 +690,9 @@ impl SecretPaths {
     }
 
     fn denies_by_name(&self, path: &Path) -> bool {
+        if path.file_name().is_some_and(|n| env_files::is_env_file(&n.to_string_lossy())) {
+            return true;
+        }
         if self.in_backup_or_other_home(path) {
             return true;
         }
@@ -1293,6 +1308,7 @@ mod tests {
                 support.join("io.github.v9n8.puppeteer.dev/azure-accounts"),
                 support.join("Other App"),
                 home.join("Library/Keychains"),
+                home.join(".terraform.d"),
             ] {
                 fs::create_dir_all(&d).unwrap();
             }
@@ -1312,6 +1328,16 @@ mod tests {
                 "Library/Application Support/io.github.v9n8.puppeteer.dev/azure-accounts/t",
                 "Library/Application Support/Other App/x",
                 "Library/Keychains/login.keychain-db",
+                ".zsh_history",
+                ".bash_history",
+                ".vault-token",
+                ".pgpass",
+                ".terraform.d/credentials.tfrc.json",
+                "proj/.env",
+                "proj/.env.local",
+                "proj/.env.example",
+                "proj/.env.sample",
+                "proj/.env.template",
             ] {
                 fs::write(home.join(f), b"x").unwrap();
             }
@@ -1362,6 +1388,14 @@ mod tests {
             // The other build's data dir too.
             "Library/Application Support/io.github.v9n8.puppeteer.dev/azure-accounts/t",
             "Library/Keychains/login.keychain-db",
+            // Shell history, Vault / PostgreSQL / Terraform tokens, a project's dotenv files.
+            ".zsh_history",
+            ".bash_history",
+            ".vault-token",
+            ".pgpass",
+            ".terraform.d/credentials.tfrc.json",
+            "proj/.env",
+            "proj/.env.local",
         ] {
             let err = fx.policy.check(&fx.p(rel)).unwrap_err();
             assert!(err.starts_with("permission denied"), "{rel}: {err}");
@@ -1376,6 +1410,10 @@ mod tests {
             ".claude/projects/p/s.jsonl",
             ".codex/sessions/2026/r.jsonl",
             "Library/Application Support/Other App/x",
+            // Dotenv templates hold no secrets.
+            "proj/.env.example",
+            "proj/.env.sample",
+            "proj/.env.template",
         ] {
             let got = fx.policy.check(&fx.p(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
             assert_eq!(got, fx.home.join(rel).canonicalize().unwrap());
@@ -1509,6 +1547,8 @@ mod tests {
         assert!(fx.policy.denies(Path::new("/mnt/c/Users/bob/AppData/Roaming/Microsoft/Protect/S-1/k")));
         assert!(fx.policy.denies(Path::new("/mnt/c/Users/bob/.ssh/id_rsa")));
         assert!(!fx.policy.denies(Path::new("/mnt/c/Users/bob/AppData/Roaming/Code/x")));
+        assert!(fx.policy.denies(Path::new("/Users/other/.vault-token")));
+        assert!(fx.policy.denies(Path::new("/Users/other/.terraform.d/credentials.tfrc.json")));
         // Linux homes and the app data of Linux / Windows: not on macOS, as before.
         let linux_home = Path::new("/media/me/disk/home/bob/.ssh/id_rsa");
         let linux_app = Path::new("/media/me/disk/home/bob/.local/share/io.github.v9n8.puppeteer/k");

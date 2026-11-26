@@ -37,6 +37,7 @@ const SECRET_HOME_DIRS = [
   '.kube',
   '.docker',
   '.password-store',
+  '.terraform.d',
   '.config/gh',
   '.config/glab-cli',
   '.config/gcloud',

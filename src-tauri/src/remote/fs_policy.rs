@@ -344,7 +344,7 @@ mod tests {
     #[test]
     fn home_files_are_readable_and_writable() {
         let f = fx();
-        for p in [f.proj.join("src/a.rs"), f.proj.join(".env"), f.home.join("Documents/private.txt"), f.home.join(".claude/projects/p/s.jsonl")] {
+        for p in [f.proj.join("src/a.rs"), f.home.join("Documents/private.txt"), f.home.join(".claude/projects/p/s.jsonl")] {
             assert!(f.fs.read(&p).is_ok(), "{}", p.display());
             assert!(f.fs.write(&p).is_ok(), "{}", p.display());
         }
@@ -365,6 +365,11 @@ mod tests {
             assert!(f.fs.write(&p).is_err(), "{}", p.display());
         }
         assert!(f.fs.write(&f.home.join(".ssh/authorized_keys")).is_err());
+        // A project's dotenv file: neither read nor written, nor a new one created.
+        assert!(f.fs.read(&f.proj.join(".env")).unwrap_err().starts_with("permission denied"));
+        assert!(f.fs.write(&f.proj.join(".env")).is_err());
+        assert!(f.fs.write(&f.proj.join(".env.production")).is_err());
+        assert!(f.fs.write(&f.proj.join(".env.example")).is_ok());
         // `..` from a project.
         assert!(f.fs.read(&f.proj.join("../../.ssh/id_rsa")).is_err());
     }
@@ -448,6 +453,9 @@ mod tests {
         for rel in [".git/hooks/pre-commit", ".git/config", ".claude/settings.json", ".mcp.json"] {
             assert!(f.fs.write(&f.proj.join(rel)).is_ok(), "{rel}");
         }
+        // A folder holding a dotenv file is not copied or moved by a remote desktop.
+        assert!(f.fs.tree(&f.proj).is_err());
+        fs::remove_file(f.proj.join(".env")).unwrap();
         assert!(f.fs.tree(&f.proj).is_ok());
     }
 
