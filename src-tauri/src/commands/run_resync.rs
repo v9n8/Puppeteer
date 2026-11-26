@@ -3,8 +3,8 @@
 //! project-open reconcile only follow a transcript that grew (`sessions::upsert_session_run_core`).
 //!
 //! The transcript is the copy the run follows (RT-01 `pick_claude_transcript`: its
-//! `transcript_path`, or a copy written after it); a Codex thread's tracked rollout, else
-//! the newest one found. A running session is refused: its live stream owns the log.
+//! `transcript_path`, or a copy whose last entry is later); a Codex thread's tracked rollout, else
+//! the full one found. A running session is refused: its live stream owns the log.
 //! The rebuild replaces the whole log, so lines only the app wrote (stderr, its own notes)
 //! go, and bookmarks / quotes placed by position may move: the UI asks first.
 //!

@@ -532,10 +532,11 @@ async fn upsert_session_run_once(
         };
         // The run follows another copy of the session (RT-01): the bytes mirrored
         // from that file say nothing about this one. Rebuild only when this copy
-        // holds every entry of the tracked one plus later ones (CA-54).
+        // holds every entry of the tracked one plus later ones (CA-54), or when a
+        // Re-sync asks for it: only the log is rebuilt, no transcript is written.
         let other_copy = tracked.as_deref().map(Path::new).filter(|t| engine == "claude" && *t != file && t.is_file());
         let newer = match other_copy {
-            Some(tracked) => super::transcript_copies::should_refresh(file, tracked),
+            Some(tracked) => super::transcript_copies::should_refresh(file, tracked) || force,
             None => grew,
         };
         if !newer {

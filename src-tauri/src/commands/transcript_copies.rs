@@ -320,6 +320,59 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    /// A project at `cwd` with a finished session run `r1` that follows `tracked`, fully mirrored.
+    async fn run_db(cwd: &str, tracked: &Path) -> sqlx::SqlitePool {
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'p', ?, 'c')")
+            .bind(cwd)
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO runs (id, project_id, type, status, engine, session_id, transcript_path, transcript_synced_size, title, title_auto, created_at)
+             VALUES ('r1', 'p1', 'session', 'done', 'claude', 's1', ?, ?, 't', 0, 'c')",
+        )
+        .bind(tracked.to_str().unwrap())
+        .bind(std::fs::metadata(tracked).unwrap().len() as i64)
+        .execute(&db)
+        .await
+        .unwrap();
+        db
+    }
+
+    #[tokio::test]
+    async fn r4_a_forced_resync_reads_the_later_diverged_copy_and_writes_neither() {
+        use crate::commands::run_resync::{resync, Stores};
+        use crate::commands::sessions::{parse_transcript, upsert_session_run_core, SyncOutcome};
+        let root = temp_dir("r4");
+        let cwd = root.join("proj").to_string_lossy().into_owned();
+        let log = root.join("proj/.puppeteer/runs/r1.log");
+        std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+        let e = |id: &str, min: u32| entry_in(&cwd, id, min);
+        let (home, account) = (root.join("home"), root.join("account"));
+        let (later, tracked) = (home.join("s1.jsonl"), account.join("s1.jsonl"));
+        let (later_body, tracked_body) = (e("e1", 0) + &e("h1", 9), e("e1", 0) + &e("a1", 1));
+        write(&later, &later_body, 600);
+        write(&tracked, &tracked_body, 0);
+        let db = run_db(&cwd, &tracked).await;
+        std::fs::write(&log, "old log\n").unwrap();
+
+        // The watcher never rebuilds the log from a diverged copy.
+        let watched = upsert_session_run_core(&db, "p1", "p", &cwd, "s1", "claude", &later, parse_transcript, true, false).await;
+        assert!(matches!(watched, Ok(SyncOutcome::Skipped)));
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), "old log\n");
+
+        // An explicit Re-sync does, from the copy with the later last entry; no transcript is written.
+        let stores = Stores { claude_dirs: vec![home, account], codex_roots: Vec::new() };
+        let out = resync(&db, &crate::runs::new_registry(), "r1", &stores).await.unwrap();
+        assert_eq!(out.transcript_path, later.to_string_lossy());
+        assert!(std::fs::read_to_string(&log).unwrap().contains("turn h1"));
+        assert_eq!(std::fs::read_to_string(&later).unwrap(), later_body);
+        assert_eq!(std::fs::read_to_string(&tracked).unwrap(), tracked_body);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     #[tokio::test]
     async fn r5_a_run_on_the_stale_copy_is_rebuilt_from_the_full_one_never_from_a_diverged_one() {
         use crate::commands::sessions::{parse_transcript, upsert_session_run_core, SyncOutcome};
@@ -333,22 +386,7 @@ mod tests {
         write(&a, &(e("e1", 0) + &e("e2", 1) + &meta("cost-state")), 0);
         write(&x, &(e("e1", 0) + &e("x1", 9)), 0);
 
-        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-        sqlx::migrate!("./migrations").run(&db).await.unwrap();
-        sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'p', ?, 'c')")
-            .bind(&cwd)
-            .execute(&db)
-            .await
-            .unwrap();
-        sqlx::query(
-            "INSERT INTO runs (id, project_id, type, status, engine, session_id, transcript_path, transcript_synced_size, title, title_auto, created_at)
-             VALUES ('r1', 'p1', 'session', 'done', 'claude', 's1', ?, ?, 't', 0, 'c')",
-        )
-        .bind(a.to_str().unwrap())
-        .bind(std::fs::metadata(&a).unwrap().len() as i64)
-        .execute(&db)
-        .await
-        .unwrap();
+        let db = run_db(&cwd, &a).await;
         let log = runs.join("r1.log");
         std::fs::write(&log, "short\n").unwrap();
         let sync = |file: PathBuf| {
