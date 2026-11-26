@@ -41,6 +41,8 @@ interface EntryLike {
   text?: string
   is_error?: boolean
   turn?: number
+  /** Written by a subagent (see lib/streamEvents `StreamEntry`). */
+  sub?: boolean
 }
 
 const turnOf = (e: EntryLike | undefined): number | null =>

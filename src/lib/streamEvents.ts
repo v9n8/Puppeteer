@@ -183,9 +183,11 @@ export type StreamEntry =
    * that message's text blocks it is — what a structured quote is anchored by
    * (UX-29). Claude's `message.id` survives in transcripts; Codex gets one from
    * its sidecar. Absent while streaming and in logs written without one.
+   * `sub`: written by a subagent (`parent_tool_use_id`), not the main thread;
+   * absent on main-thread entries. Same on `thinking`, `tool` and `injected`.
    */
-  | { kind: 'text'; text: string; streaming?: boolean; mid?: string; block?: number }
-  | { kind: 'thinking'; text: string; streaming?: boolean }
+  | { kind: 'text'; text: string; streaming?: boolean; mid?: string; block?: number; sub?: boolean }
+  | { kind: 'thinking'; text: string; streaming?: boolean; sub?: boolean }
   /**
    * `turn`: the Rewind snapshot taken before this prompt (Puppeteer's log only).
    * `quoteSet`: names the structured quotes the prompt carried (`runs::quotes`).
@@ -209,7 +211,7 @@ export type StreamEntry =
   | { kind: 'compact'; summary: string; preTokens?: number; postTokens?: number }
   | { kind: 'command'; name: string; args?: string; stdout?: string }
   /** Harness-injected user message (skill body, conductor nudge, meta) — collapsed by default. */
-  | { kind: 'injected'; source: 'skill' | 'session' | 'system'; label?: string; text: string }
+  | { kind: 'injected'; source: 'skill' | 'session' | 'system'; label?: string; text: string; sub?: boolean }
   /** The workers that finished a turn, one result card each (V3-30), with the nudge the conductor got after them. */
   | { kind: 'worker_results'; workers: WorkerResult[]; nudge?: string }
   /** The turn above was cut short (V3-29): a one-line mark, not a message. */
@@ -221,6 +223,7 @@ export type StreamEntry =
       input: unknown
       displayName?: string
       serverDisplayName?: string
+      sub?: boolean
       result?: { content: string; is_error: boolean }
       /** How long the call has run, from the engine's `tool_progress` (Claude). */
       elapsedSecs?: number
@@ -579,6 +582,7 @@ export function applyStreamEvent(
       }
     }
     const mainThread = e.parent_tool_use_id == null
+    const subFlag = mainThread ? {} : { sub: true as const }
     // The SDK sends a message one content block per event, all with the same
     // id: number its text blocks across those events.
     const mid = typeof message?.id === 'string' && message.id ? message.id : undefined
@@ -588,8 +592,8 @@ export function applyStreamEvent(
       const b = block as Record<string, unknown>
       if (b.type === 'text' || b.type === 'thinking') {
         const entry: StreamEntry = b.type === 'text'
-          ? { kind: 'text', text: String(b.text ?? ''), ...(mid ? { mid, block: textBlock++ } : {}) }
-          : { kind: 'thinking', text: String(b.thinking ?? '') }
+          ? { kind: 'text', text: String(b.text ?? ''), ...(mid ? { mid, block: textBlock++ } : {}), ...subFlag }
+          : { kind: 'thinking', text: String(b.thinking ?? ''), ...subFlag }
         // The complete block replaces the entry its deltas built, in place.
         const slot = mainThread ? partialSlot(state.entries, entry.kind) : -1
         if (slot >= 0) state.entries[slot] = entry
@@ -603,6 +607,7 @@ export function applyStreamEvent(
           id,
           name: String(b.name ?? 'tool'),
           input: b.input,
+          ...subFlag,
           ...(toolMeta.displayName ? { displayName: toolMeta.displayName } : {}),
           ...(toolMeta.serverDisplayName ? { serverDisplayName: toolMeta.serverDisplayName } : {}),
         })
@@ -617,6 +622,9 @@ export function applyStreamEvent(
     const rawContent = message?.content
     const turn = typeof e.turn === 'number' ? e.turn : undefined
     const quoteSet = typeof e.quote_set === 'string' && e.quote_set ? e.quote_set : undefined
+    // A message to a subagent: its prompt is the Agent tool's input, not a turn
+    // the user typed, so only its tool results and injections are kept.
+    const subUser = e.parent_tool_use_id != null
     // Compaction summary — when context is compacted, Claude injects the
     // prior-conversation summary as a synthetic user message. Render it as a
     // divider, not a user bubble (it isn't something the user actually typed).
@@ -636,9 +644,11 @@ export function applyStreamEvent(
       if (!text) return
       const injected = classifyInjected(e, text)
       if (injected) {
+        if (subUser) injected.sub = true
         if (!attachNudge(state.entries, injected)) state.entries.push(injected)
         return
       }
+      if (subUser) return
       const rest = handleCommandMessage(state, text)
       if (rest !== null) {
         if (rest) finalizeUserEntry(state, rest, undefined, turn, quoteSet)
@@ -678,9 +688,13 @@ export function applyStreamEvent(
     if (userText) {
       const injected = classifyInjected(e, userText)
       if (injected) {
+        if (subUser) injected.sub = true
         if (!attachNudge(state.entries, injected)) state.entries.push(injected)
         return
       }
+    }
+    if (subUser) return
+    if (userText) {
       const rest = handleCommandMessage(state, userText)
       if (rest !== null) userText = rest
     }

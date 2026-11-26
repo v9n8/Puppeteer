@@ -14,6 +14,8 @@ interface EntryLike {
   label?: string
   result?: { content?: string; is_error?: boolean }
   duration_ms?: number
+  /** Written by a subagent (see lib/streamEvents `StreamEntry`). */
+  sub?: boolean
 }
 
 /** One turn's folded work. */

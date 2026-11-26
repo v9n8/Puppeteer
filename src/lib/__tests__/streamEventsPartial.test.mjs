@@ -116,7 +116,7 @@ test('subagent stream events are ignored; their messages arrive whole', () => {
   ])
   assert.deepEqual(state.entries, [
     { kind: 'text', text: 'main!' },
-    { kind: 'text', text: 'sub' },
+    { kind: 'text', text: 'sub', sub: true },
   ])
 })
 
