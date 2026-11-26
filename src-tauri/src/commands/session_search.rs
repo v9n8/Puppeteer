@@ -8,13 +8,15 @@
 //! the same way. The secret vault is never in a run log or in SQLite, so it
 //! cannot reach the index.
 //!
-//! A run is re-indexed whole whenever its log may have changed
-//! ([`refresh_run`]): when a turn's drain ends, when a mirrored session is
-//! imported or updated, and after startup for every run ([`catch_up`], which
-//! is also the backfill of runs from before the index). The log's path, size
-//! and mtime are recorded, so an unchanged log is not read again. While
-//! `sessions.cross_session_search` is off nothing is indexed; turning it back
-//! on catches up.
+//! A run is re-indexed whenever its log may have changed ([`refresh_run`]):
+//! when a turn's drain ends, when a mirrored session is imported or updated,
+//! and after startup for every run ([`catch_up`], which is also the backfill of
+//! runs from before the index). The log's path, size and mtime are recorded, so
+//! an unchanged log is not read again. A log that grew while its last indexed
+//! record stayed in place is read from that record on and only gains rows; any
+//! other change (a rewind, a mirror log rebuilt from another copy) re-indexes
+//! the run whole. While `sessions.cross_session_search` is off nothing is
+//! indexed; turning it back on catches up.
 
 use crate::commands::runs::{
     fetch_run_log_row, find_match, match_snippet, record_texts, resolve_log_source, stat_file,
@@ -169,39 +171,86 @@ async fn search(
     Ok(SessionSearch { hits, truncated })
 }
 
-/// The records of a log that have user / assistant text, as (byte offset,
-/// text blocks joined by a newline). Offsets are counted the way
+/// A log read line by line from a line start, counting byte offsets the way
 /// `search_run_log` counts them.
-fn log_records(path: &Path) -> std::io::Result<Vec<(i64, String)>> {
-    use std::io::{BufRead, BufReader};
+struct LogLines {
+    reader: std::io::BufReader<std::fs::File>,
+    offset: i64,
+    raw: Vec<u8>,
+}
 
-    let mut out = Vec::new();
-    let mut reader = BufReader::with_capacity(256 * 1024, std::fs::File::open(path)?);
-    let mut offset: i64 = 0;
-    let mut raw: Vec<u8> = Vec::new();
-    loop {
-        raw.clear();
-        let n = reader.read_until(b'\n', &mut raw)?;
+impl LogLines {
+    fn open(path: &Path, from: u64) -> std::io::Result<Self> {
+        use std::io::{Seek, SeekFrom};
+        let mut file = std::fs::File::open(path)?;
+        file.seek(SeekFrom::Start(from))?;
+        Ok(LogLines {
+            reader: std::io::BufReader::with_capacity(256 * 1024, file),
+            offset: from as i64,
+            raw: Vec::new(),
+        })
+    }
+
+    /// The next line as (byte offset, its user / assistant text if it has
+    /// any, text blocks joined by a newline); `None` at the end.
+    fn next_line(&mut self) -> std::io::Result<Option<(i64, Option<String>)>> {
+        use std::io::BufRead;
+        self.raw.clear();
+        let n = self.reader.read_until(b'\n', &mut self.raw)?;
         if n == 0 {
-            break;
+            return Ok(None);
         }
-        let start = offset;
-        offset += n as i64;
-        let line = String::from_utf8_lossy(&raw);
+        let start = self.offset;
+        self.offset += n as i64;
+        let line = String::from_utf8_lossy(&self.raw);
         let line = line.trim_end_matches('\n').trim_end_matches('\r');
         // Cheap reject before paying for a JSON parse.
         if !line.contains("\"user\"") && !line.contains("\"assistant\"") {
-            continue;
+            return Ok(Some((start, None)));
         }
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
-            continue;
-        };
-        let body = record_texts(&v).join("\n");
-        if !body.trim().is_empty() {
-            out.push((start, body));
+        let body = serde_json::from_str::<serde_json::Value>(line)
+            .ok()
+            .map(|v| record_texts(&v).join("\n"))
+            .filter(|b| !b.trim().is_empty());
+        Ok(Some((start, body)))
+    }
+
+    /// The records left from here, and the bytes read since `from`.
+    fn rest(mut self, from: u64) -> std::io::Result<(Vec<(i64, String)>, u64)> {
+        let mut out = Vec::new();
+        while let Some((start, body)) = self.next_line()? {
+            out.extend(body.map(|b| (start, b)));
+        }
+        Ok((out, self.offset as u64 - from))
+    }
+}
+
+/// The records of a log from byte `from` (a line start) on that have user /
+/// assistant text, as (byte offset, text), and the number of bytes read.
+fn log_records(path: &Path, from: u64) -> std::io::Result<(Vec<(i64, String)>, u64)> {
+    LogLines::open(path, from)?.rest(from)
+}
+
+/// The records after `anchor`, the last record indexed, when the log still has
+/// that record at its offset as a whole line; `None` when it does not, so the
+/// log changed under the index. Everything after the anchor is read again, not
+/// only what follows the size last indexed: a rewind may have replaced the
+/// lines in between, and the old size may now fall inside a line.
+fn records_after(path: &Path, anchor: (i64, &str)) -> std::io::Result<Option<(Vec<(i64, String)>, u64)>> {
+    let (offset, body) = anchor;
+    // From the byte before the anchor, which ends the line before it.
+    let from = (offset as u64).saturating_sub(1);
+    let mut lines = LogLines::open(path, from)?;
+    if offset > 0 {
+        match lines.next_line()? {
+            Some((_, None)) if lines.raw == b"\n" => {}
+            _ => return Ok(None),
         }
     }
-    Ok(out)
+    match lines.next_line()? {
+        Some((at, Some(text))) if at == offset && text == body => lines.rest(from).map(Some),
+        _ => Ok(None),
+    }
 }
 
 /// Re-index `run_id` if its log changed since it was last indexed. Does nothing
@@ -271,7 +320,45 @@ pub fn on_features_changed(app: &AppHandle, change: &Change<'_>) {
     tauri::async_runtime::spawn(async move { catch_up(&db).await });
 }
 
-async fn index_run(db: &Db, run_id: &str) -> Result<(), String> {
+/// How an [`index_run`] pass changed the run's rows.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Mode {
+    /// Only the records after the last indexed one were added.
+    Append,
+    /// Every row of the run was dropped, then the whole log indexed again.
+    Rebuild,
+}
+
+/// One [`index_run`] pass that wrote, for the log and the tests.
+#[derive(Debug, PartialEq)]
+struct Pass {
+    mode: Mode,
+    bytes_read: u64,
+    /// Records inserted.
+    records: usize,
+}
+
+/// The end of one try of [`index_run`].
+enum Try {
+    /// Written, or nothing to write (`None`).
+    Done(Option<Pass>),
+    /// Another pass on the same run committed after this one looked.
+    Raced,
+}
+
+/// Index `run_id`'s log if it changed since it was last indexed. `None`: the
+/// log is as indexed (or there is none and never was), nothing was written.
+async fn index_run(db: &Db, run_id: &str) -> Result<Option<Pass>, String> {
+    // A pass that lost a race starts over, so no record is added twice.
+    for _ in 0..3 {
+        if let Try::Done(pass) = index_pass(db, run_id).await? {
+            return Ok(pass);
+        }
+    }
+    Err("the index kept changing under the pass".into())
+}
+
+async fn index_pass(db: &Db, run_id: &str) -> Result<Try, String> {
     let row = fetch_run_log_row(db, run_id).await?;
     let log = resolve_log_source(&row, run_id)
         .and_then(|(_, path)| stat_file(&path).map(|(size, mtime)| (path, size as i64, mtime)));
@@ -283,38 +370,102 @@ async fn index_run(db: &Db, run_id: &str) -> Result<(), String> {
     .await
     .map_err(|e| e.to_string())?;
 
-    let records = match &log {
-        Some((path, size, mtime)) => {
-            if seen.as_ref() == Some(&(path.to_string_lossy().into_owned(), *size, *mtime)) {
-                return Ok(());
-            }
-            let path = path.clone();
-            tokio::task::spawn_blocking(move || log_records(&path))
-                .await
-                .map_err(|e| e.to_string())?
-                .map_err(|e| format!("read log: {e}"))?
+    let Some((path, size, mtime)) = &log else {
+        if seen.is_none() {
+            return Ok(Try::Done(None));
         }
-        None if seen.is_none() => return Ok(()),
         // The log is gone: nothing of the run can be found any more.
-        None => Vec::new(),
+        return write_pass(db, run_id, None, None, (Vec::new(), 0)).await;
     };
+    let path_text = path.to_string_lossy().into_owned();
+    if seen.as_ref() == Some(&(path_text.clone(), *size, *mtime)) {
+        return Ok(Try::Done(None));
+    }
+    // A log that only grew (same file, not shorter) is read from its last
+    // indexed record on, if that record is still where it was.
+    let anchor: Option<(i64, String)> = match &seen {
+        Some((p, s, _)) if *p == path_text && *size >= *s => sqlx::query_as(
+            "SELECT log_offset, body FROM session_search_records WHERE run_id = ?
+             ORDER BY log_offset DESC LIMIT 1",
+        )
+        .bind(run_id)
+        .fetch_optional(db)
+        .await
+        .map_err(|e| e.to_string())?,
+        _ => None,
+    };
+    let read_path = path.clone();
+    let (mode, records) = tokio::task::spawn_blocking(move || read_log(&read_path, anchor))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("read log: {e}"))?;
+    let read_against = seen.as_ref().filter(|_| mode == Mode::Append);
+    write_pass(db, run_id, Some((&path_text, *size, *mtime)), read_against, records).await
+}
 
+/// The records after `anchor` when it still holds, else the whole log.
+fn read_log(path: &Path, anchor: Option<(i64, String)>) -> std::io::Result<(Mode, (Vec<(i64, String)>, u64))> {
+    if let Some((offset, body)) = &anchor {
+        if let Some(after) = records_after(path, (*offset, body))? {
+            return Ok((Mode::Append, after));
+        }
+    }
+    Ok((Mode::Rebuild, log_records(path, 0)?))
+}
+
+/// Write one pass in a transaction: `log` is the (path, size, mtime) to
+/// record, `None` when the log is gone. With `read_against` (the stat recorded
+/// when the anchor was read) it is an append: it only inserts, and only while
+/// that stat is still the recorded one. Otherwise the run's rows go first.
+async fn write_pass(
+    db: &Db,
+    run_id: &str,
+    log: Option<(&str, i64, i64)>,
+    read_against: Option<&(String, i64, i64)>,
+    (records, bytes_read): (Vec<(i64, String)>, u64),
+) -> Result<Try, String> {
+    let mode = if read_against.is_some() { Mode::Append } else { Mode::Rebuild };
     let mut tx = db.begin().await.map_err(|e| e.to_string())?;
     let tx_started = std::time::Instant::now();
-    // Delete first: from here this is a write transaction, so a run deleted
+    // Write first: from here this is a write transaction, so a run deleted
     // meanwhile is either seen gone below or deletes these rows after us.
-    for sql in [
-        "DELETE FROM session_search_records WHERE run_id = ?",
-        "DELETE FROM session_search_runs WHERE run_id = ?",
-    ] {
-        sqlx::query(sql).bind(run_id).execute(&mut *tx).await.map_err(|e| e.to_string())?;
+    match (log, read_against) {
+        (Some((_, size, mtime)), Some(seen)) => {
+            let moved = sqlx::query(
+                "UPDATE session_search_runs SET log_size = ?, log_mtime_ns = ?
+                 WHERE run_id = ? AND log_path = ? AND log_size = ? AND log_mtime_ns = ?",
+            )
+            .bind(size)
+            .bind(mtime)
+            .bind(run_id)
+            .bind(&seen.0)
+            .bind(seen.1)
+            .bind(seen.2)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?
+            .rows_affected()
+                == 0;
+            if moved {
+                return Ok(Try::Raced);
+            }
+        }
+        _ => {
+            for sql in [
+                "DELETE FROM session_search_records WHERE run_id = ?",
+                "DELETE FROM session_search_runs WHERE run_id = ?",
+            ] {
+                sqlx::query(sql).bind(run_id).execute(&mut *tx).await.map_err(|e| e.to_string())?;
+            }
+        }
     }
     let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM runs WHERE id = ?")
         .bind(run_id)
         .fetch_optional(&mut *tx)
         .await
         .map_err(|e| e.to_string())?;
-    if let (Some((path, size, mtime)), Some(_)) = (&log, exists) {
+    let mut inserted = 0;
+    if let (Some((path, size, mtime)), Some(_)) = (log, exists) {
         for (offset, body) in &records {
             sqlx::query("INSERT INTO session_search_records (run_id, log_offset, body) VALUES (?, ?, ?)")
                 .bind(run_id)
@@ -324,22 +475,31 @@ async fn index_run(db: &Db, run_id: &str) -> Result<(), String> {
                 .await
                 .map_err(|e| e.to_string())?;
         }
-        sqlx::query(
-            "INSERT INTO session_search_runs (run_id, log_path, log_size, log_mtime_ns) VALUES (?, ?, ?, ?)",
-        )
-        .bind(run_id)
-        .bind(path.to_string_lossy().as_ref())
-        .bind(size)
-        .bind(mtime)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
+        inserted = records.len();
+        if mode == Mode::Rebuild {
+            sqlx::query(
+                "INSERT INTO session_search_runs (run_id, log_path, log_size, log_mtime_ns) VALUES (?, ?, ?, ?)",
+            )
+            .bind(run_id)
+            .bind(path)
+            .bind(size)
+            .bind(mtime)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+        }
     }
     let committed = tx.commit().await.map_err(|e| e.to_string());
+    let mode_name = match mode {
+        Mode::Append => "append",
+        Mode::Rebuild => "rebuild",
+    };
     if let Some(elapsed_ms) = crate::runs::slow_ops::over(tx_started, crate::runs::slow_ops::SLOW_WRITE_TX) {
-        tracing::warn!(event = "session_search_tx_slow", run_id, records = records.len(), elapsed_ms);
+        tracing::warn!(event = "session_search_tx_slow", run_id, mode = mode_name, bytes_read, records = inserted, elapsed_ms);
     }
-    committed
+    committed?;
+    tracing::debug!(event = "session_search_indexed", run_id, mode = mode_name, bytes_read, records = inserted);
+    Ok(Try::Done(Some(Pass { mode, bytes_read, records: inserted })))
 }
 
 #[cfg(test)]
@@ -348,7 +508,7 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
-    async fn db() -> Db {
+    pub(super) async fn db() -> Db {
         let db = sqlx::sqlite::SqlitePoolOptions::new()
             .max_connections(1)
             .connect("sqlite::memory:")
@@ -358,17 +518,17 @@ mod tests {
         db
     }
 
-    fn user(text: &str) -> String {
+    pub(super) fn user(text: &str) -> String {
         serde_json::json!({ "type": "user", "message": { "role": "user", "content": text } }).to_string() + "\n"
     }
 
-    fn assistant(blocks: serde_json::Value) -> String {
+    pub(super) fn assistant(blocks: serde_json::Value) -> String {
         serde_json::json!({ "type": "assistant", "message": { "role": "assistant", "content": blocks } })
             .to_string()
             + "\n"
     }
 
-    fn tool_result(text: &str) -> String {
+    pub(super) fn tool_result(text: &str) -> String {
         serde_json::json!({
             "type": "user",
             "message": { "role": "user", "content": [{ "type": "tool_result", "content": text }] }
@@ -378,7 +538,7 @@ mod tests {
     }
 
     /// A project in its own temp dir, with one run per `(id, activity_at)`.
-    async fn project(db: &Db, id: &str, runs: &[(&str, &str)]) -> PathBuf {
+    pub(super) async fn project(db: &Db, id: &str, runs: &[(&str, &str)]) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("puppeteer-search-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(dir.join(".puppeteer/runs")).unwrap();
         sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, 'c')")
@@ -404,11 +564,11 @@ mod tests {
         dir
     }
 
-    fn write_log(dir: &Path, run: &str, content: &str) {
+    pub(super) fn write_log(dir: &Path, run: &str, content: &str) {
         fs::write(dir.join(".puppeteer/runs").join(format!("{run}.log")), content).unwrap();
     }
 
-    async fn find(db: &Db, query: &str) -> Vec<(String, u64, String)> {
+    pub(super) async fn find(db: &Db, query: &str) -> Vec<(String, u64, String)> {
         search(db, query, None, Scope::Live, MAX_HITS)
             .await
             .unwrap()
@@ -418,7 +578,7 @@ mod tests {
             .collect()
     }
 
-    async fn count(db: &Db, sql: &str) -> i64 {
+    pub(super) async fn count(db: &Db, sql: &str) -> i64 {
         sqlx::query_scalar(sql).fetch_one(db).await.unwrap()
     }
 
@@ -439,7 +599,7 @@ mod tests {
         .concat();
         let path = std::env::temp_dir().join(format!("puppeteer-search-{}.log", uuid::Uuid::new_v4()));
         fs::write(&path, &log).unwrap();
-        let got = log_records(&path).unwrap();
+        let got = log_records(&path, 0).unwrap().0;
         let _ = fs::remove_file(&path);
         let second_at = (first.len() + tool_result("secret file body").len()) as i64;
         assert_eq!(
@@ -464,7 +624,7 @@ mod tests {
         let log = [skill.clone(), caveat.clone(), command].concat();
         let path = std::env::temp_dir().join(format!("puppeteer-search-{}.log", uuid::Uuid::new_v4()));
         fs::write(&path, &log).unwrap();
-        let got = log_records(&path).unwrap();
+        let got = log_records(&path, 0).unwrap().0;
         let _ = fs::remove_file(&path);
         assert_eq!(got, vec![((skill.len() + caveat.len()) as i64, "/review".to_string())]);
     }
@@ -676,3 +836,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 }
+
+#[cfg(test)]
+#[path = "session_search_append_tests.rs"]
+mod append_tests;
