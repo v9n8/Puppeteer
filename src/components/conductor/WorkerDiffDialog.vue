@@ -109,15 +109,13 @@ async function merge() {
     </div>
     <template #footer>
       <Button variant="outline" @click="emit('close')">{{ t('common.close') }}</Button>
-      <Button
-        v-if="diff && diff.files.length > 0"
-        :disabled="!!mergeOffReason || merging"
-        :title="mergeOffReason"
-        @click="merge"
-      >
-        <Spinner v-if="merging" />
-        {{ t('conductor.merge.merge') }}
-      </Button>
+      <!-- A disabled Button takes no hover, so the wrapper carries the reason. -->
+      <span v-if="diff && diff.files.length > 0" class="inline-flex" :title="mergeOffReason">
+        <Button :disabled="!!mergeOffReason || merging" @click="merge">
+          <Spinner v-if="merging" />
+          {{ t('conductor.merge.merge') }}
+        </Button>
+      </span>
     </template>
   </Modal>
 </template>

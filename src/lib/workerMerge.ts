@@ -26,7 +26,8 @@ export type MergeOutcome =
   | { status: 'merged'; commit: string; rescued: boolean }
   | { status: 'conflict'; files: string[] }
 
-type Translate = (key: string, params?: Record<string, unknown>) => string
+/** vue-i18n's `t`; `plural` picks the form of a `one | many` message. */
+type Translate = (key: string, params?: Record<string, unknown>, plural?: number) => string
 
 export interface WorkerMergeState {
   disabled: boolean
@@ -91,8 +92,9 @@ export function diffTotals(d: WorkerDiff): { files: number; added: number; delet
 
 /** The confirm dialog's text: which branch goes where, and how much it brings. */
 export function mergeConfirmMessage(d: WorkerDiff, t: Translate): string {
-  const { files, added, deleted } = diffTotals(d)
-  return t('conductor.merge.confirmMessage', { branch: d.branch, n: files, added, deleted })
+  const { files: n, added, deleted } = diffTotals(d)
+  const files = t('conductor.merge.fileCount', { n }, n)
+  return t('conductor.merge.confirmMessage', { branch: d.branch, files, added, deleted })
 }
 
 export type PatchLineKind = 'meta' | 'hunk' | 'add' | 'del' | 'ctx'

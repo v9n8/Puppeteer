@@ -127,23 +127,25 @@ const diffMergeOff = computed(() => cards.value.find((c) => c.w.id === diffWorke
       <div v-if="c.line" class="mt-1 min-w-0 text-foreground/60 [overflow-wrap:anywhere]">{{ c.line }}</div>
       <div v-if="c.retried" class="mt-1 min-w-0 text-foreground/60 [overflow-wrap:anywhere]">{{ c.retried }}</div>
       <div v-if="session" class="mt-2 flex flex-wrap items-center gap-2">
-        <Button
-          size="sm"
-          variant="outline"
-          class="min-h-7"
-          :disabled="c.trashed"
-          :title="c.trashed ? t('conductor.result.inTrash') : undefined"
-          @click="openWorker(c.w.id)"
-        >{{ t('conductor.result.openWorker') }} →</Button>
-        <Button
-          size="sm"
-          variant="outline"
-          class="min-h-7"
-          :disabled="c.trashed || !c.canSeeFiles"
-          :title="c.trashed ? t('conductor.result.inTrash') : undefined"
-          @click="openChanged(c.w.id)"
-        >{{ t('conductor.result.openChanged') }}</Button>
-        <!-- A disabled Button takes no hover, so the wrapper carries the reason. -->
+        <!-- A disabled Button takes no hover, so each wrapper carries the reason. -->
+        <span class="inline-flex" :title="c.trashed ? t('conductor.result.inTrash') : undefined">
+          <Button
+            size="sm"
+            variant="outline"
+            class="min-h-7"
+            :disabled="c.trashed"
+            @click="openWorker(c.w.id)"
+          >{{ t('conductor.result.openWorker') }} →</Button>
+        </span>
+        <span class="inline-flex" :title="c.trashed ? t('conductor.result.inTrash') : undefined">
+          <Button
+            size="sm"
+            variant="outline"
+            class="min-h-7"
+            :disabled="c.trashed || !c.canSeeFiles"
+            @click="openChanged(c.w.id)"
+          >{{ t('conductor.result.openChanged') }}</Button>
+        </span>
         <span class="inline-flex" :title="c.merge.reason">
           <Button
             size="sm"

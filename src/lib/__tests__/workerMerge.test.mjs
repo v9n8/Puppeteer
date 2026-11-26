@@ -10,8 +10,9 @@ const {
   diffFileStat, diffTotals, diffWarning, mergeConfirmMessage, mergeOutcomeMessage, patchChunks, workerMergeState,
 } = await import('../workerMerge.ts')
 
-// A translator that shows the key and its params, so the test reads the structure.
-const t = (key, p) => `${key.replace('conductor.merge.', '')}${p ? JSON.stringify(p) : ''}`
+// A translator that shows the key, its params and the plural count, so the test reads the structure.
+const t = (key, p, plural) =>
+  `${key.replace('conductor.merge.', '')}${p ? JSON.stringify(p) : ''}${plural === undefined ? '' : `#${plural}`}`
 
 const withWorktree = { worktree_path: '/tmp/wt/w1' }
 
@@ -65,12 +66,34 @@ test('diffFileStat and diffTotals: a binary file shows "-" and adds nothing to t
   assert.deepEqual(diffTotals(d), { files: 3, added: 3, deleted: 6 })
 })
 
-test('mergeConfirmMessage names the branch and what it brings', () => {
+test('mergeConfirmMessage names the branch and what it brings, the file count as a plural', () => {
   const d = { branch: 'puppeteer/worker-w1', base: 'c', patch: '', truncated: false, files: [{ path: 'a', added: 2, deleted: 1 }] }
+  const files = t('conductor.merge.fileCount', { n: 1 }, 1)
+  assert.equal(files, 'fileCount{"n":1}#1')
   assert.equal(
     mergeConfirmMessage(d, t),
-    'confirmMessage{"branch":"puppeteer/worker-w1","n":1,"added":2,"deleted":1}',
+    `confirmMessage${JSON.stringify({ branch: 'puppeteer/worker-w1', files, added: 2, deleted: 1 })}`,
   )
+})
+
+test('the file count has a singular and a plural form in en, one form in vi', () => {
+  const here = dirname(fileURLToPath(import.meta.url))
+  const msgs = (lang) => JSON.parse(readFileSync(join(here, `../../i18n/locales/${lang}/conductor.json`), 'utf8')).merge
+  assert.equal(msgs('en').fileCount, '{n} file | {n} files')
+  assert.equal(msgs('vi').fileCount, '{n} file')
+  for (const lang of ['en', 'vi']) assert.match(msgs(lang).confirmMessage, /\{files\}/)
+})
+
+test('a disabled Button with a reason keeps its tooltip on a wrapper: the Button itself takes no hover', () => {
+  const here = dirname(fileURLToPath(import.meta.url))
+  for (const file of ['WorkerResultCards.vue', 'WorkerDiffDialog.vue']) {
+    const src = readFileSync(join(here, `../../components/conductor/${file}`), 'utf8')
+    const buttons = src.match(/<Button\b[^>]*>/g) ?? []
+    assert.ok(buttons.length > 0, file)
+    for (const b of buttons) {
+      if (b.includes(':disabled=')) assert.doesNotMatch(b, /\s:?title=/, `${file}: ${b}`)
+    }
+  }
 })
 
 test('patchChunks: file headers, hunks, added / removed and context lines, consecutive lines grouped', () => {
