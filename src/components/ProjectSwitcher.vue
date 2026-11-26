@@ -10,6 +10,7 @@ import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
 import { useToast } from '@/composables/useToast'
 import { useProjectSwitcher } from '@/composables/useProjectSwitcher'
 import { IS_MAC, effectiveKeymap } from '@/lib/appMenu'
+import { isImeKey } from '@/lib/imeKey'
 import { formatAccelerator } from '@/lib/keymap'
 import { projectIcon, projectTextClass } from '@/lib/projectAppearance'
 import { stepIndex, switcherRows, wasRestored } from '@/lib/projectSwitcher'
@@ -143,8 +144,10 @@ function onDocPointer(e: Event) {
   close()
 }
 
+// The Esc that cancels IME text in the search field does not close the popover.
 function onDocKey(e: Event) {
-  if ((e as KeyboardEvent).key === 'Escape') {
+  const key = e as KeyboardEvent
+  if (key.key === 'Escape' && !isImeKey(key)) {
     e.preventDefault()
     close()
   }

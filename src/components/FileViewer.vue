@@ -19,6 +19,7 @@ import { Button, SegmentedControl } from '@/components/ui'
 import ViewerFileName from '@/components/files/ViewerFileName.vue'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
 import type { QuoteSource } from '@/lib/quote'
+import { isImeKey } from '@/lib/imeKey'
 import { usePageFind } from '@/composables/usePageFind'
 import FindBar from '@/components/FindBar.vue'
 import CompareFilePicker from '@/components/files/CompareFilePicker.vue'
@@ -797,9 +798,10 @@ watch([content, mode, editing], () => {
   find.refresh()
 })
 
-// ⌘F comes from App.vue's dispatcher (useFindShortcut); Esc closes from anywhere.
+// ⌘F comes from App.vue's dispatcher (useFindShortcut); Esc closes from anywhere,
+// except the Esc that cancels IME text in the find field.
 function onSearchKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && searchOpen.value) {
+  if (e.key === 'Escape' && searchOpen.value && !isImeKey(e)) {
     e.preventDefault()
     closeSearch()
   }

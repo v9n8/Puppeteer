@@ -17,6 +17,7 @@ import { useProjectsStore } from '@/stores/projects'
 import { useQuickCapture, type QuickCaptureTab } from '@/composables/useQuickCapture'
 import TodoMetaFields from '@/components/focus/TodoMetaFields.vue'
 import { draftToInput } from '@/lib/focus'
+import { isImeKey } from '@/lib/imeKey'
 
 const props = withDefaults(defineProps<{ autofocus?: boolean }>(), { autofocus: true })
 
@@ -114,6 +115,7 @@ async function submit() {
 // ⌘/Ctrl+Enter saves; Esc asks the host to dismiss. Plain Enter stays a newline
 // (markdown checklists and multi-line notes are the common case).
 function onKeydown(e: KeyboardEvent) {
+  if (isImeKey(e)) return // the Esc that cancels IME text must not dismiss the form
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing) {
     e.preventDefault()
     submit()

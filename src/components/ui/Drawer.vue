@@ -6,6 +6,7 @@ import { computed, watch, onBeforeUnmount, useSlots } from 'vue'
 import { X } from 'lucide-vue-next'
 import { cn } from '@/lib/utils'
 import { hasOpenModal } from '@/lib/modalStack'
+import { isImeKey } from '@/lib/imeKey'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -47,6 +48,8 @@ function onOverlayClick() {
 }
 
 function onKey(e: KeyboardEvent) {
+  // The Esc that cancels IME text in a field of the drawer is not a close.
+  if (isImeKey(e)) return
   // A Modal on top (a confirm opened from the drawer) takes this Escape.
   if (e.key === 'Escape' && !hasOpenModal()) close()
 }

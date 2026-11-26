@@ -4,11 +4,13 @@
 // popovers listen on window too — so a single Escape would dismiss both. While
 // `open`, this listens in the CAPTURE phase (ahead of every bubble listener),
 // closes the popover itself and stops the event there.
+// The Esc that cancels IME text (e.g. in the popover's search field) is left alone.
 import { onBeforeUnmount, watch, type Ref } from 'vue'
+import { isImeKey } from '@/lib/imeKey'
 
 export function useEscapeClose(open: Ref<boolean>) {
   function onKey(e: KeyboardEvent) {
-    if (e.key !== 'Escape') return
+    if (e.key !== 'Escape' || isImeKey(e)) return
     e.stopPropagation()
     open.value = false
   }

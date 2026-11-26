@@ -201,3 +201,67 @@ test('the scanner flags an Enter listener whose .prevent runs before the guard',
 test('every Esc listener on a text field skips IME cancellation', () => {
   assert.deepEqual(unguardedKeyFields(SRC, ESC), [])
 })
+
+// That Esc also bubbles on to every script handler above the field: the shared window
+// listeners of Modal / Drawer / useEscapeClose and a component's own Escape branches.
+// None of them may close or clear on it (CA-R20).
+const ESC_CHECK = /[=!]==\s*'Escape'|case 'Escape'/g
+const HANDLER_START = /\bfunction\s+[\w$]+\s*\(|=>\s*\{/g
+const IME_GUARD = /isImeKey\(|isComposing\s*\|\|\s*[\w$]+\.keyCode\s*===\s*229/
+
+/** Line of each Escape check whose handler has no IME guard up to the end of that line. */
+function unguardedEscHandlerLines(source) {
+  const out = []
+  for (const m of source.matchAll(ESC_CHECK)) {
+    let start = 0
+    for (const h of source.slice(0, m.index).matchAll(HANDLER_START)) start = h.index
+    const lineEnd = source.indexOf('\n', m.index)
+    if (!IME_GUARD.test(source.slice(start, lineEnd === -1 ? undefined : lineEnd))) {
+      out.push(source.slice(0, m.index).split('\n').length)
+    }
+  }
+  return out
+}
+
+test('the handler scanner wants an IME guard before or on the Escape line', () => {
+  const src = [
+    'function a(e) {',
+    "  if (e.key === 'Escape') close()",
+    '}',
+    'function b(e) {',
+    '  if (isImeKey(e)) return',
+    "  if (e.key === 'Escape') close()",
+    '}',
+    'function c(e) {',
+    "  if (e.key !== 'Escape' || isImeKey(e)) return",
+    '}',
+    'function d(e) {',
+    "  if (e.key === 'Enter' && !e.isComposing) save()",
+    "  else if (e.key === 'Escape') cancel()",
+    '}',
+    'const f = (e) => {',
+    '  if (e.isComposing || e.keyCode === 229) return',
+    '  switch (e.key) {',
+    "    case 'Escape': close()",
+    '  }',
+    '}',
+  ].join('\n')
+  assert.deepEqual(unguardedEscHandlerLines(src), [2, 13])
+})
+
+for (const file of ['components/ui/Modal.vue', 'components/ui/Drawer.vue', 'composables/useEscapeClose.ts']) {
+  test(`${file} leaves an IME-cancelling Esc alone`, () => {
+    assert.deepEqual(unguardedEscHandlerLines(readFileSync(SRC + file, 'utf8')), [])
+  })
+}
+
+test('every Escape branch in a component with a text field skips IME cancellation', () => {
+  const found = []
+  for (const path of vueFiles(SRC)) {
+    const source = readFileSync(path, 'utf8')
+    const template = source.slice(Math.max(0, source.indexOf('<template')))
+    if (!/<(input|textarea|Input|Textarea)[\s/>]/.test(template)) continue
+    for (const line of unguardedEscHandlerLines(source)) found.push(`${relative(SRC, path)}:${line}`)
+  }
+  assert.deepEqual(found, [])
+})

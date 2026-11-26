@@ -197,7 +197,7 @@ const ROW = 'flex h-8 cursor-pointer items-center gap-2 rounded pr-2 hover:bg-ac
           <li>
             <label :class="ROW" class="pl-0.5">
               <span class="w-3.5 shrink-0" aria-hidden="true" />
-              <Checkbox :model-value="isOn(NO_FLAG_COLUMN)" @update:model-value="toggle(NO_FLAG_COLUMN)" />
+              <Checkbox :model-value="isOn(NO_FLAG_COLUMN)" :label="t('board.column.none')" @update:model-value="toggle(NO_FLAG_COLUMN)" />
               <CircleDashed class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <span class="min-w-0 flex-1 truncate">{{ t('board.column.none') }}</span>
             </label>
@@ -228,7 +228,7 @@ const ROW = 'flex h-8 cursor-pointer items-center gap-2 rounded pr-2 hover:bg-ac
                     <span class="cursor-grab touch-none" :title="t('board.filter.drag')" @pointerdown="startFlagDrag(g.id, j, $event)" @click.prevent>
                       <GripVertical class="h-3.5 w-3.5 text-muted-foreground/50 group-hover:text-muted-foreground" />
                     </span>
-                    <Checkbox :model-value="isOn(f.id)" @update:model-value="toggle(f.id)" />
+                    <Checkbox :model-value="isOn(f.id)" :label="flagLabel(f)" @update:model-value="toggle(f.id)" />
                     <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="swatchClass(f.color)" aria-hidden="true" />
                     <span class="min-w-0 flex-1 truncate">{{ flagLabel(f) }}</span>
                   </label>

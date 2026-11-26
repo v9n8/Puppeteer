@@ -122,7 +122,7 @@ function toggle(dimension: PrFilterDimension, value: string) {
                 :key="o.value"
                 class="flex items-center gap-2 rounded-md px-1.5 py-1 cursor-pointer hover:bg-accent/60 transition-colors"
               >
-                <Checkbox :model-value="isChecked(s.key, o.value)" @update:model-value="toggle(s.key, o.value)" />
+                <Checkbox :model-value="isChecked(s.key, o.value)" :label="optionLabel(s.key, o)" @update:model-value="toggle(s.key, o.value)" />
                 <img v-if="o.avatarUrl" :src="o.avatarUrl" alt="" class="h-4 w-4 shrink-0 rounded-full bg-muted" />
                 <span class="min-w-0 flex-1 truncate text-xs">{{ optionLabel(s.key, o) }}</span>
                 <span class="shrink-0 text-2xs text-muted-foreground tabular-nums">{{ o.count }}</span>

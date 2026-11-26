@@ -57,3 +57,19 @@ test('Checkbox is a real checkbox, exported with Spinner from ui/index.ts', () =
   assert.match(index, /export \{ default as Checkbox \} from '\.\/Checkbox\.vue'/)
   assert.match(index, /export \{ default as Spinner \} from '\.\/Spinner\.vue'/)
 })
+
+// The box draws only a tick, and a <label> around a <button role="checkbox"> is not
+// sure to name it in WebKit, so each control box gets its own name (CA-R20).
+test('every <Checkbox> that is a control has an accessible name', () => {
+  const found = []
+  for (const path of vueFiles(SRC)) {
+    const file = relative(SRC, path)
+    const src = read(file)
+    for (const m of src.matchAll(/<Checkbox\b([^>]*)>/g)) {
+      if (/(^|\s)indicator(\s|=|\/|$)/.test(m[1])) continue
+      if (/(^|\s)(:?label|:?aria-label|:?aria-labelledby)=/.test(m[1])) continue
+      found.push(`${file}:${src.slice(0, m.index).split('\n').length}`)
+    }
+  }
+  assert.deepEqual(found, [])
+})

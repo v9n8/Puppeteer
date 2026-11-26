@@ -345,7 +345,7 @@ onBeforeUnmount(() => {
           v-if="showDoneToggle"
           class="flex cursor-pointer items-center gap-1.5 px-0.5 text-2xs text-muted-foreground hover:text-foreground"
         >
-          <Checkbox :model-value="showDone" @update:model-value="toggleShowDone" />
+          <Checkbox :model-value="showDone" :label="t('capture.picker.showDone')" @update:model-value="toggleShowDone" />
           {{ t('capture.picker.showDone') }}
         </label>
       </div>

@@ -8,6 +8,7 @@ import { X } from 'lucide-vue-next'
 import { cn } from '@/lib/utils'
 import { addKeydownNextTick } from '@/lib/deferredListener'
 import { isTopModal, pushModal, removeModal } from '@/lib/modalStack'
+import { isImeKey } from '@/lib/imeKey'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -68,8 +69,10 @@ function onOverlayClick() {
 const modalId = Symbol('modal')
 const zIndex = ref(50)
 
-// Only the newest open dialog takes Escape (lib/modalStack).
+// Only the newest open dialog takes Escape (lib/modalStack). The Esc that
+// cancels IME text in one of its fields bubbles here too: it is not a close.
 function onKey(e: KeyboardEvent) {
+  if (isImeKey(e)) return
   if (e.key === 'Escape' && isTopModal(modalId)) close()
 }
 

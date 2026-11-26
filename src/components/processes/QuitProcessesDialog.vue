@@ -94,7 +94,7 @@ async function answer(action: QuitAction) {
     </div>
     <template #footer>
       <label class="mr-auto flex items-center gap-2 cursor-pointer select-none text-xs text-muted-foreground">
-        <Checkbox v-model="remember" />
+        <Checkbox v-model="remember" :label="t('processes.quit.dontAsk')" />
         {{ t('processes.quit.dontAsk') }}
       </label>
       <Button variant="ghost" :disabled="resolving" @click="answer('cancel')">{{ t('processes.quit.cancel') }}</Button>

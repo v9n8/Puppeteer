@@ -11,6 +11,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown, ChevronRight, CornerDownRight, History, Pencil, Quote, Unlink, X } from 'lucide-vue-next'
 import { useConfirm } from '@/composables/useConfirm'
+import { isImeKey } from '@/lib/imeKey'
 import type { DraftQuote, DraftQuoteLink } from '@/lib/quote'
 import { clampQuoteListHeight, defaultQuoteListHeight, stepQuoteListHeight, type QuoteListBox } from '@/lib/quoteBlockHeight'
 import QuoteExcerpt from '../QuoteExcerpt.vue'
@@ -211,6 +212,7 @@ function cancelEdit() {
   stopObservingNote()
 }
 function onNoteKey(e: KeyboardEvent) {
+  if (isImeKey(e)) return // the Esc that cancels IME text must not drop the edit
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault()
     saveEdit()

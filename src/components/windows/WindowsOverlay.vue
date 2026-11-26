@@ -17,6 +17,7 @@ import { useWindowsDrag } from '@/components/windows/useWindowsDrag'
 import { useWindowsMarquee } from '@/components/windows/useWindowsMarquee'
 import { useToast } from '@/composables/useToast'
 import { IS_MAC, effectiveKeymap, hasNativeMenu } from '@/lib/appMenu'
+import { isImeKey } from '@/lib/imeKey'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { OPEN_WINDOWS_ACTION, formatAccelerator, matchesAccelerator } from '@/lib/keymap'
 import { isTopModal, pushModal, removeModal } from '@/lib/modalStack'
@@ -305,7 +306,7 @@ function isOpenShortcut(e: KeyboardEvent): boolean {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (e.defaultPrevented || e.isComposing || isRemoteMode()) return
+  if (e.defaultPrevented || isImeKey(e) || isRemoteMode()) return
   if (isOpenShortcut(e)) {
     e.preventDefault()
     store.openOrCycle()

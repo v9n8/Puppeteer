@@ -12,6 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { Quote } from 'lucide-vue-next'
 import { Button, Textarea } from '@/components/ui'
 import { useDragPosition } from '@/composables/useDragPosition'
+import { isImeKey } from '@/lib/imeKey'
 import { toolbarPosition } from '@/lib/selectionSurface'
 import QuoteExcerpt from './QuoteExcerpt.vue'
 
@@ -58,7 +59,7 @@ function onNoteKeydown(e: KeyboardEvent) {
 
 // Capture phase: Esc closes this popover, not the dialog it may sit over (MessageFullscreen).
 function onKeydown(e: KeyboardEvent) {
-  if (e.key !== 'Escape' || e.isComposing) return
+  if (e.key !== 'Escape' || isImeKey(e)) return
   e.preventDefault()
   e.stopPropagation()
   emit('close')
