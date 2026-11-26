@@ -1383,6 +1383,8 @@ mod tests {
         let (action, result, _) = audit_of("create_github_account", serde_json::json!({ "token": "ghp_secret" })).unwrap();
         assert_eq!((action.as_str(), result), ("ipc:create_github_account", audit::RESULT_ACCEPTED));
         assert_eq!(audit_of("secret_note_reveal", serde_json::json!({ "id": "n1" })).unwrap().0, "ipc:secret_note_reveal");
+        let (action, result, reason) = audit_of("delete_mcp_server", serde_json::json!({ "id": "mcp-1" })).unwrap();
+        assert_eq!((action.as_str(), result, reason), ("ipc:delete_mcp_server", audit::RESULT_ACCEPTED, None));
         // Settings: the key, never the value; a refused key is a rejection.
         let (action, result, _) = audit_of("update_setting", serde_json::json!({ "key": "claude_model", "value": "opus" })).unwrap();
         assert_eq!((action.as_str(), result), ("ipc:update_setting:claude_model", audit::RESULT_ACCEPTED));

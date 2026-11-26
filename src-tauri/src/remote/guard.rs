@@ -230,7 +230,8 @@ pub fn remote_may_set_setting(key: &str) -> bool {
 /// command links into a project's folders (agents and commands: their library
 /// files too), merge a Conductor worker's branch into a project, write a
 /// schedule, start / stop a dev server, or move sessions / projects to or out
-/// of the Trash. `update_setting`
+/// of the Trash, or switch accounts / MCP servers / skills and rules for a
+/// project or every project at once. `update_setting`
 /// is audited too, with its key (see the relay handler).
 const AUDITED_COMMANDS: &[&str] = &[
     // Accounts (tokens, cloud / CLI logins, OAuth clients).
@@ -347,6 +348,35 @@ const AUDITED_COMMANDS: &[&str] = &[
     // Routing policy (QO-06): "Update now" and "Go back to this version" change what new sessions read.
     "recompute_routing_policy",
     "revert_routing_policy",
+    // MCP: dropping a server, and which servers (built-in ones too) a project's sessions get.
+    "delete_mcp_server",
+    "set_project_mcp_servers",
+    "set_project_builtin_mcp_enabled",
+    // Accounts: the default one, and which one (or none) a project's sessions use.
+    "set_default_google_account",
+    "set_default_claude_account",
+    "set_project_claude_account",
+    "set_default_codex_account",
+    "set_project_codex_account",
+    "set_project_github_account",
+    "set_project_git_account_enabled",
+    "set_project_cloud_account_enabled",
+    "set_project_gitlab_account",
+    "set_project_aws_account",
+    "set_project_azure_account",
+    // VPS servers: dropping one (and its SSH key).
+    "delete_vps_server",
+    // Skills / rules / groups written into every project at once.
+    "apply_skill_to_all_projects",
+    "reapply_skills",
+    "apply_rule_to_all_projects",
+    "reapply_rules",
+    "apply_group_to_all_projects",
+    // Conductor: how many workers run at once on this machine.
+    "set_conductor_max_workers",
+    // Project files: creating one, deleting a file or folder (the file policy still bounds where).
+    "create_file",
+    "delete_entry",
 ];
 
 /// Vault commands too frequent or too bland to audit (status polls, the idle
@@ -1005,8 +1035,33 @@ mod tests {
             "resolve_sync_conflict",
             "resolve_rule_sync_conflict",
             "save_enabled_models",
+            // MCP, accounts, VPS, bulk applies, Conductor and project files.
+            "delete_mcp_server",
+            "set_project_mcp_servers",
+            "set_project_builtin_mcp_enabled",
+            "set_default_google_account",
+            "set_default_claude_account",
+            "set_project_claude_account",
+            "set_default_codex_account",
+            "set_project_codex_account",
+            "set_project_github_account",
+            "set_project_git_account_enabled",
+            "set_project_cloud_account_enabled",
+            "set_project_gitlab_account",
+            "set_project_aws_account",
+            "set_project_azure_account",
+            "delete_vps_server",
+            "apply_skill_to_all_projects",
+            "reapply_skills",
+            "apply_rule_to_all_projects",
+            "reapply_rules",
+            "apply_group_to_all_projects",
+            "set_conductor_max_workers",
+            "create_file",
+            "delete_entry",
         ] {
             assert!(audited_command(name), "{name}");
+            assert!(!is_local_only_command(name), "{name}: audited, still remote-callable");
         }
         for name in [
             "list_runs",
