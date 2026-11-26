@@ -10,6 +10,11 @@
 //! it is used again and ages anew: Unarchive (and the Undo of an archive) keep
 //! `last_activity_at`, which orders History, as it was.
 //!
+//! The same window has a known cost (accepted, CR R-2): a session kept back in the
+//! round where it passed the cutoff (pinned, protected, busy, refused, or in the
+//! Trash then) is not taken by a later round once it is free again. It stays in
+//! History until the user archives it by hand; the Settings hint says so.
+//!
 //! N and the record are per machine: local-only for Remote Control
 //! (`remote::guard`) and left out of a settings backup, like the cleanup's.
 

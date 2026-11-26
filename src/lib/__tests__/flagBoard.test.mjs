@@ -2,6 +2,7 @@
 // Run: node --test src/lib/__tests__/flagBoard.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
   boardColumns, canDrop, cardStatus, cardTitle, dropFlagId, filterCards, groupCards, listSpan, moveSelection, planGroupDrop,
   resolveBoardProject, NO_FLAG_COLUMN,
@@ -184,4 +185,14 @@ test('listSpan: the list scrolling under the box keeps the press end and grows t
 test('listSpan: a box wholly above or below the list covers none of it', () => {
   assert.equal(listSpan(20, 80, band, 0, 0), null)
   assert.equal(listSpan(600, 700, band, 30, 30), null)
+})
+
+// CR R-4: an open board drops a card archived elsewhere (the auto-archive, an agent's
+// session_archive) and brings back one a message unarchived, without a manual reload.
+test('the open board reloads after an archive change made elsewhere', () => {
+  const store = readFileSync(new URL('../../stores/flagBoard.ts', import.meta.url), 'utf8')
+  assert.match(store, /\[EVT_FLAGS_CHANGED, RUN_ARCHIVED_EVENT, RUN_UNARCHIVED_EVENT\]\.map\(\(evt\) => listen\(evt, reloadIfOpen\)\)/)
+  assert.match(store, /function reloadIfOpen\(\) \{\n\s+if \(started\) void reload\(\)/)
+  const live = readFileSync(new URL('../../stores/liveRuns.ts', import.meta.url), 'utf8')
+  assert.match(live, /runsStore\.refreshMeta\(s\.projectId\)[^\n]*\n\s+useFlagBoardStore\(\)\.reloadIfOpen\(\)/)
 })

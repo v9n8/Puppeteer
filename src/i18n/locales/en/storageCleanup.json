@@ -98,7 +98,7 @@
     },
     "openStats": "See what uses space on the Stats page",
     "archiveDays": "Archive Sessions idle for (days)",
-    "archiveDaysHint": "Once a day, finished Sessions with no activity for this many days move to Archived in History. Pinned, protected and running Sessions stay; a conductor goes with its workers. Nothing is deleted: unarchive any time, and a new message brings a Session back. One you unarchive stays in History until it is used again. Applies to this machine only.",
+    "archiveDaysHint": "Once a day, finished Sessions with no activity for this many days move to Archived in History. Pinned, protected and running Sessions stay; a conductor goes with its workers. A Session kept back that day is not archived later on its own: archive it by hand. Nothing is deleted: unarchive any time, and a new message brings a Session back. One you unarchive stays in History until it is used again. Applies to this machine only.",
     "archiveRange": "0 = off (default), or 7–3650 days.",
     "archiveInvalid": "Use 0 (off) or a number from 7 to 3650. Any other value keeps auto-archive off."
   }

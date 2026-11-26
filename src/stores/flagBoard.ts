@@ -5,7 +5,7 @@ import { invoke } from '@/lib/tauri'
 import type { SessionFlag } from '@/lib/sessionFlags'
 import type { HiddenMark } from '@/lib/flagBoard'
 import { useRunsStore, type RunRecord } from '@/stores/runs'
-import { filterByArchive } from '@/lib/runArchive'
+import { RUN_ARCHIVED_EVENT, RUN_UNARCHIVED_EVENT, filterByArchive } from '@/lib/runArchive'
 
 /** A Session as the board lists it: its record, plus its Project's name and its workers. */
 export interface BoardRun extends RunRecord {
@@ -24,7 +24,8 @@ const EVT_FLAGS_CHANGED = 'session-flags:changed'
 /**
  * The flag board's data (V3-22): the Sessions and flags of one Project (`scope` =
  * its id) or of all of them (`scope` = null), loaded by `list_board_runs`. While the
- * screen is open (`start` … `stop`) a change of the flag definitions reloads it.
+ * screen is open (`start` … `stop`) a change of the flag definitions, or a session
+ * archived or brought back elsewhere (the auto-archive, a message, an agent's tool), reloads it.
  * Dropping a card is `set_run_flag`; the card moves at once and goes back if that fails.
  */
 export const useFlagBoardStore = defineStore('flagBoard', () => {
@@ -65,14 +66,20 @@ export const useFlagBoardStore = defineStore('flagBoard', () => {
     return load(scope)
   }
 
+  /** Reload while the board is on screen; nothing otherwise (it loads fresh when opened). */
+  function reloadIfOpen() {
+    if (started) void reload()
+  }
+
   async function start() {
     if (started) return
     started = true
-    const off = await listen(EVT_FLAGS_CHANGED, () => {
-      if (started) void reload()
-    }).catch(() => null) // no event bus (backend gone): the buttons still reload by hand
+    const offs = await Promise.all(
+      [EVT_FLAGS_CHANGED, RUN_ARCHIVED_EVENT, RUN_UNARCHIVED_EVENT].map((evt) => listen(evt, reloadIfOpen)),
+    ).catch(() => []) // no event bus (backend gone): the buttons still reload by hand
+    const off = () => offs.forEach((f) => f())
     if (started) unlisten = off
-    else off?.()
+    else off()
   }
 
   function stop() {
@@ -99,5 +106,5 @@ export const useFlagBoardStore = defineStore('flagBoard', () => {
     }
   }
 
-  return { data, loading, error, saving, load, reload, start, stop, setFlag }
+  return { data, loading, error, saving, load, reload, reloadIfOpen, start, stop, setFlag }
 })

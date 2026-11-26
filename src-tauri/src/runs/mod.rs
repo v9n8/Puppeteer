@@ -25,6 +25,7 @@ pub mod quota_stop;
 pub mod quotes;
 pub mod rewind;
 pub mod routing;
+pub mod session_tool_watch;
 pub mod session_watcher;
 pub mod sidecar;
 pub mod slow_ops;

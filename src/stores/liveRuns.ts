@@ -19,6 +19,7 @@ import type { PermissionRequest } from '@/components/PermissionPrompt.vue'
 import { useRunsStore } from './runs'
 import { useToolPermissionsStore } from './toolPermissions'
 import { useProjectsStore } from './projects'
+import { useFlagBoardStore } from './flagBoard'
 import { useRunMcpBlockedStore } from './runMcpBlocked'
 
 /** An assistant message calling a puppeteer MCP tool whose name matches `tool`. */
@@ -484,6 +485,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
         else if (sessionsDirty && (p?.type === 'user' || p?.type === 'result')) {
           sessionsDirty = false
           runsStore.refreshMeta(s.projectId).catch((e) => console.warn('[liveRuns] session list refresh failed', e))
+          useFlagBoardStore().reloadIfOpen()
         }
         // Capture slash commands advertised on system.init (Claude only).
         if (p && p.type === 'system' && p.subtype === 'init' && Array.isArray(p.slash_commands)) {

@@ -8,11 +8,13 @@
 //! own: [`unarchive_on_activity`] and the `run:unarchived` event the windows toast.
 //!
 //! Remote Control: `set_run_archived` is allowed and not audited, like a pin or a flag.
+//! Every archive change sends the paired phone fresh lists ([`notify_lists_changed`]),
+//! so its Inbox drops or brings back the session at once.
 
 use std::sync::OnceLock;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::db::Db;
 use crate::runs::RunRegistry;
@@ -54,13 +56,25 @@ pub async fn set_run_archived(
     run_id: String,
     archived: bool,
 ) -> Result<ArchiveOutcome, String> {
-    if !archived {
-        let run_ids = unarchive_tree(db.inner(), &run_id).await?;
-        return Ok(ArchiveOutcome { run_ids, archived_at: None });
+    let outcome = if archived {
+        let now = chrono::Utc::now().to_rfc3339();
+        let run_ids = archive_tree(db.inner(), registry.inner(), &run_id, &now).await?;
+        ArchiveOutcome { run_ids, archived_at: Some(now) }
+    } else {
+        ArchiveOutcome { run_ids: unarchive_tree(db.inner(), &run_id).await?, archived_at: None }
+    };
+    if !outcome.run_ids.is_empty() {
+        notify_lists_changed();
     }
-    let now = chrono::Utc::now().to_rfc3339();
-    let run_ids = archive_tree(db.inner(), registry.inner(), &run_id, &now).await?;
-    Ok(ArchiveOutcome { run_ids, archived_at: Some(now) })
+    Ok(outcome)
+}
+
+/// Sessions moved in or out of the archive: a paired Controller gets fresh run lists
+/// (no-op with Remote Control off, and in tests, where `APP` is unset).
+pub(crate) fn notify_lists_changed() {
+    if let Some(bus) = APP.get().and_then(|app| app.try_state::<crate::remote::RemoteBus>()) {
+        bus.publish(crate::remote::RemoteRunEvent::ListsChanged);
+    }
 }
 
 /// Refuse while the session or a worker of it is active: a live process (a turn,
@@ -173,6 +187,7 @@ pub(crate) async fn unarchive_on_activity(db: &Db, run_id: &str) -> bool {
     if let Some(app) = APP.get() {
         let _ = app.emit(UNARCHIVED_EVENT, UnarchivedPayload { run_id: run_id.to_string(), run_ids });
     }
+    notify_lists_changed();
     true
 }
 
@@ -307,5 +322,22 @@ mod tests {
         assert_eq!(body.matches(hook).count(), 1, "one unarchive hook in start_run_inner");
         let running = body.find("UPDATE runs SET status = 'running'").expect("the mark-running update");
         assert!(body.find(hook).unwrap() > running, "unarchive once the run is marked running");
+    }
+
+    // CR R-4: the phone's Inbox hears every archive change from the desktop, not
+    // only the auto-archive's (which publishes in `archive_auto`).
+    #[test]
+    fn archive_changes_send_the_phone_fresh_lists() {
+        let src = include_str!("run_archive.rs").replace("\r\n", "\n");
+        let body = |from: &str| {
+            let b = &src[src.find(from).unwrap()..];
+            b[..b.find("\n}\n").unwrap()].to_string()
+        };
+        let set = body("pub async fn set_run_archived(");
+        assert!(set.contains("if !outcome.run_ids.is_empty() {\n        notify_lists_changed();"));
+        let activity = body("pub(crate) async fn unarchive_on_activity(");
+        assert!(activity.contains("notify_lists_changed();\n    true"), "after a real unarchive only");
+        let sidecar = include_str!("../runs/sidecar.rs");
+        assert!(sidecar.contains("if session_tools.lists_changed(v) {"), "an agent's session tools too");
     }
 }

@@ -762,6 +762,7 @@ pub async fn drain_sidecar(
     // emit records pushed from outside (live_records).
     let mut log_file = LogFlusher::new(log_path.clone(), merge_existing_log);
     let mut live = super::live_records::LiveRecords::default();
+    let mut session_tools = super::session_tool_watch::SessionToolWatch::default();
     let mut flush_tick = tokio::time::interval(std::time::Duration::from_millis(500));
     flush_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut routing = crate::runs::routing::record::Recorder::new(&db_pool, &run_id, &engine);
@@ -1396,6 +1397,11 @@ pub async fn drain_sidecar(
                                 if let Some(m) = super::step_marks::step_mark(v, chrono::Utc::now().timestamp_millis()) {
                                     append_log(&log_buf, &format!("{}\n", m)).await;
                                     let _ = app.emit(&format!("run:event:{}", run_id), m);
+                                }
+                                if session_tools.lists_changed(v) {
+                                    if let Some(bus) = &remote_bus {
+                                        bus.publish(crate::remote::RemoteRunEvent::ListsChanged);
+                                    }
                                 }
                             }
                             // ---- non-JSON line (rare) ---------------------------
