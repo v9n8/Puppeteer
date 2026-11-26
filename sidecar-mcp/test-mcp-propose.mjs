@@ -136,6 +136,40 @@ check(refused(out.taken, /already exists/) && row('github')?.enabled === 1 && ro
 check(count() === before, 'refused: nothing written');
 check(!Object.values(out).some((r) => /\babc\b|Bearer abc|\bpw\b/.test(text(r))), 'refused: no reply echoes a secret value');
 
+// R3, QA F-1 / F-2: a credential in a header-line arg, a short flag's value, a bare
+// `key` or the fragment of the URL is refused; a flag that only contains "auth"
+// inside a word, or a header line without a credential, is not.
+const beforeF1 = count();
+out = await drive([
+  call('hdr-next', { name: 'f1', transport: 'stdio', command: 'npx', args: ['-y', 'mcp-remote', 'https://x.example/mcp', '--header', 'Authorization: Bearer sk-live-123'] }),
+  call('hdr-inline', { name: 'f2', transport: 'stdio', command: 'npx', args: ['mcp-remote', '--header=Authorization: Bearer sk-live-123'] }),
+  call('hdr-api-key', { name: 'f3', transport: 'stdio', command: 'npx', args: ['mcp-remote', '--header', 'X-Api-Key: abc123'] }),
+  call('hdr-cookie', { name: 'f4', transport: 'stdio', command: 'npx', args: ['mcp-remote', '-H', 'Cookie: session=abc'] }),
+  call('hdr-value', { name: 'f5', transport: 'stdio', command: 'npx', args: ['mcp-remote', '--header', 'X-Custom: Bearer abc123'] }),
+  call('short-flag', { name: 'f6', transport: 'stdio', command: 'npx', args: ['srv', '-k', 'sk-abc123def'] }),
+  call('url-bare-key', { name: 'f7', transport: 'http', url: 'https://x.example/mcp?key=AIzaSECRET' }),
+  call('url-fragment', { name: 'f8', transport: 'http', url: 'https://x.example/mcp#access_token=abc' }),
+  call('url-camel', { name: 'f9', transport: 'http', url: 'https://x.example/mcp?apiKey=abc' }),
+  call('url-sig', { name: 'f10', transport: 'sse', url: 'https://x.example/sse?sig=abc&region=eu' }),
+  call('no-inline', { name: 'f11', transport: 'stdio', command: 'npx', args: ['srv', '--no-auth-token=abc'] }),
+]);
+for (const label of ['hdr-next', 'hdr-inline', 'hdr-api-key', 'hdr-cookie', 'hdr-value', 'short-flag', 'url-bare-key', 'url-fragment', 'url-camel', 'url-sig', 'no-inline']) {
+  check(refused(out[label], /secret/), `refused: ${label}`);
+}
+check(count() === beforeF1, 'refused (F-1): nothing written');
+check(!Object.values(out).some((r) => /sk-live-123|abc123|AIzaSECRET|session=abc/.test(text(r))), 'refused (F-1): no reply echoes the value');
+out = await drive([
+  call('author', { name: 'ok1', transport: 'stdio', command: 'npx', args: ['srv', '--author', 'me'] }),
+  call('no-auth', { name: 'ok2', transport: 'stdio', command: 'npx', args: ['srv', '--no-auth', '/tmp/x'] }),
+  call('hdr-plain', { name: 'ok3', transport: 'stdio', command: 'npx', args: ['mcp-remote', '--header', 'Accept: application/json'] }),
+  call('key-words', { name: 'ok4', transport: 'stdio', command: 'npx', args: ['srv', '--keyboard-layout', 'us', '--monkey', 'x'] }),
+  call('url-plain', { name: 'ok5', transport: 'http', url: 'https://x.example/mcp?region=eu&keyword=x#section-2' }),
+]);
+for (const label of ['author', 'no-auth', 'hdr-plain', 'key-words', 'url-plain']) {
+  check(out[label]?.result && !out[label].result.isError, `accepted: ${label} ${text(out[label]).slice(0, 80)}`);
+}
+db.exec("DELETE FROM mcp_servers WHERE name LIKE 'ok%'");
+
 // R4: at most 10 pending proposals.
 const calls = [];
 for (let i = 3; i <= 10; i++) calls.push(call(`p${i}`, { name: `prop-${i}`, transport: 'stdio', command: 'npx' }));

@@ -28,7 +28,16 @@ const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const HEADER_NAME_RE = /^[A-Za-z0-9-]+$/;
 // A bare program name or an absolute path; nothing a shell would read as more.
 const SHELL_CHARS = /[\s;|&$`<>(){}'"\\*?!#~]/;
-const SECRET_WORD = /(token|secret|passw(or)?d|api[-_]?key|apikey|auth|credential|private[-_]?key)/i;
+// Secret names are matched by whole words (`api_key`, `apiKey`, `GITHUB_TOKEN`),
+// never inside a word: `--author` and `--keyboard` are fine.
+const SECRET_WORDS = new Set(['token', 'secret', 'password', 'passwd', 'pwd', 'apikey', 'auth', 'credential', 'credentials', 'cookie']);
+const KEY_PAIRS = new Set(['api', 'private', 'secret', 'access', 'client']);
+// URL query / fragment names that carry a secret on their own.
+const URL_SECRET_WORDS = new Set([...SECRET_WORDS, 'key', 'sig', 'signature']);
+const SECRET_HEADERS = new Set(['authorization', 'proxy-authorization', 'cookie', 'set-cookie']);
+// A value shaped like a credential: an auth scheme, or a well-known key prefix.
+const SECRET_VALUE = /^(bearer|basic|token)\s+\S|^(sk|pk|rk)-[\w-]{3,}|^(ghp|gho|ghu|ghs|github_pat)_\w|^xox[abprs]-|^AIza\w|^glpat-/i;
+const HEADER_LINE = /^\s*([A-Za-z0-9-]+)\s*:\s*(.*)$/;
 const MAX_ARGS = 50;
 const MAX_ARG_LEN = 1000;
 
@@ -47,7 +56,35 @@ function names(list, re, label) {
   return out;
 }
 
-/** The command's args; refuses one that carries a secret value (`--token=…`, or the word after `--token`). */
+/** `--api-key`, `GITHUB_TOKEN`, `apiKey` → lower-case words. */
+function wordsOf(name) {
+  return name
+    .replace(/^-+/, '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+/** Whether a flag / variable / parameter name says it holds a secret. */
+function secretName(name, words = SECRET_WORDS) {
+  const w = wordsOf(name);
+  return w.some((x, i) => words.has(x) || (x === 'key' && i > 0 && KEY_PAIRS.has(w[i - 1])));
+}
+
+/** Whether `text` is a header line (`Name: value`) that carries a credential. */
+function secretHeaderLine(text) {
+  const m = HEADER_LINE.exec(text);
+  if (!m) return false;
+  const [, name, value] = m;
+  return SECRET_HEADERS.has(name.toLowerCase()) || secretName(name) || SECRET_VALUE.test(value.trim());
+}
+
+/**
+ * The command's args. Refuses one that carries a secret: after or inside a flag
+ * named like one (`--token x`, `--api-key=x`, `GITHUB_TOKEN=x`), a header line with
+ * a credential (`--header "Authorization: Bearer …"`), or a value shaped like a key.
+ */
 function argsOf(list) {
   if (list == null) return [];
   if (!Array.isArray(list) || list.some((a) => typeof a !== 'string')) throw new Error('`args` must be a list of strings.');
@@ -57,10 +94,15 @@ function argsOf(list) {
   list.forEach((a, i) => {
     const eq = a.indexOf('=');
     const flag = eq > 0 ? a.slice(0, eq) : a;
-    const valueInline = eq > 0 && SECRET_WORD.test(flag);
-    const valueNext = /^--?[\w.-]+$/.test(a) && SECRET_WORD.test(a) && i + 1 < list.length && !list[i + 1].startsWith('-');
-    if (valueInline || valueNext) {
-      throw new Error(`\`args\` looks like it carries a secret ("${flag}"); pass it as an env name in \`env_names\` instead.`);
+    const value = eq > 0 ? a.slice(eq + 1) : '';
+    const isFlag = /^-{1,2}[A-Za-z0-9][\w.-]*$/.test(a);
+    const valueInline = eq > 0 && /^-{0,2}[A-Za-z_][\w.-]*$/.test(flag) && secretName(flag);
+    // `--no-auth x`: a switch that turns something off takes no secret.
+    const valueNext = isFlag && wordsOf(a)[0] !== 'no' && secretName(a) && i + 1 < list.length && !list[i + 1].startsWith('-');
+    const credential = secretHeaderLine(a) || (eq > 0 && secretHeaderLine(value)) || SECRET_VALUE.test(a) || SECRET_VALUE.test(value);
+    if (valueInline || valueNext || credential) {
+      const what = credential ? `arg ${i + 1}` : `"${flag}"`;
+      throw new Error(`\`args\` looks like it carries a secret (${what}); pass it as an env name in \`env_names\` (or a header name) instead.`);
     }
   });
   return list;
@@ -86,8 +128,12 @@ function urlOf(raw) {
   }
   if (!u || !/^https?:$/.test(u.protocol)) throw new Error('http / sse need `url`: an http:// or https:// address.');
   if (u.username || u.password) throw new Error('`url` must not carry a user name or password; pass a header name in `header_names` instead.');
-  for (const key of u.searchParams.keys()) {
-    if (SECRET_WORD.test(key)) throw new Error(`\`url\` carries a secret in "${key}="; pass a header name in \`header_names\` instead.`);
+  const fragment = new URLSearchParams(u.hash.replace(/^#/, ''));
+  for (const key of [...u.searchParams.keys(), ...fragment.keys()]) {
+    if (secretName(key, URL_SECRET_WORDS)) throw new Error(`\`url\` carries a secret in "${key}="; pass a header name in \`header_names\` instead.`);
+  }
+  for (const value of [...u.searchParams.values(), ...fragment.values()]) {
+    if (SECRET_VALUE.test(value)) throw new Error('`url` carries a value shaped like a secret; pass a header name in `header_names` instead.');
   }
   return s;
 }
