@@ -7,7 +7,9 @@
 // times: each `result` closes one engine turn, and whatever follows it before
 // the next prompt (a conductor nudge, a background task waking the agent, a
 // resume) is an engine turn of its own. Logs imported from the CLI carry no
-// `result`, so there a user turn is a single engine turn.
+// `result`, so there a user turn is a single engine turn, except that a
+// background task's wake-up chip opens a new one, as it did when it was shown
+// as a prompt.
 
 export interface TurnModelEntry {
   kind: string
@@ -15,6 +17,8 @@ export interface TurnModelEntry {
   streaming?: boolean
   /** Written by a subagent (see lib/streamEvents `StreamEntry`). */
   sub?: boolean
+  /** Who injected an `injected` entry (see lib/streamEvents `StreamEntry`). */
+  source?: string
 }
 
 /** One engine turn: the entries from its first one to its `result`. */
@@ -23,7 +27,8 @@ export interface EngineTurn {
   promptAt: number
   /**
    * The entry it follows: the prompt for the user turn's first engine turn,
-   * the previous engine turn's `result` after that; -1 at the window head.
+   * the previous engine turn's `result` or a wake-up chip after that; -1 at
+   * the window head.
    */
   openAt: number
   /** First and last entry, inclusive; `to` is the `result` when there is one. */
@@ -52,6 +57,11 @@ export function hasThinkingText(e: TurnModelEntry): boolean {
 /** A step of the main agent's work: a tool call or a thinking block with text, not a subagent's. */
 export function isMainStep(e: TurnModelEntry): boolean {
   return (e.kind === 'tool' || hasThinkingText(e)) && !e.sub
+}
+
+/** A background task waking the main agent: the work after it is a new engine turn. */
+function isWakeUp(e: TurnModelEntry): boolean {
+  return e.kind === 'injected' && e.source === 'task' && !e.sub
 }
 
 /**
@@ -84,6 +94,9 @@ export function engineTurns(entries: readonly TurnModelEntry[], running: boolean
       promptAt = openAt = i
     } else if (kind === 'result') {
       close(i, i)
+      openAt = i
+    } else if (isWakeUp(entries[i])) {
+      close(i - 1, null)
       openAt = i
     }
   }

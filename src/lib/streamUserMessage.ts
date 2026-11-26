@@ -144,12 +144,19 @@ function handleCommandMessage(state: Pick<StreamState, 'entries'>, text: string)
 
 const SKILL_BODY_RE = /^Base directory for this skill:\s*(\S+)/
 const SESSION_NUDGE_PREFIX = '[session] '
+// The CLI writes these as plain user messages, without `isMeta`, so the flag
+// check below never sees them: a background task waking the agent, and the
+// marker left when the user stops a turn.
+const TASK_NOTIFICATION_PREFIX = '<task-notification>'
+const TASK_SUMMARY_RE = /<summary>([\s\S]*?)<\/summary>/
+const TASK_LABEL_MAX = 120
+const INTERRUPT_RE = /^\[Request interrupted/
 
 /**
  * Classify a `type: 'user'` message that the harness injected rather than the
  * user typing it: a loaded skill body (`isSynthetic` on the live stream,
- * `isMeta` in transcripts), the conductor's worker-finished nudge, or any other
- * meta message. Returns null for a real user turn. Command wrappers are left to
+ * `isMeta` in transcripts), the conductor's worker-finished nudge, a background
+ * task's wake-up, an interrupt marker, or any other meta message. Returns null for a real user turn. Command wrappers are left to
  * `handleCommandMessage`, which already renders them as slim markers.
  */
 function classifyInjected(
@@ -159,6 +166,12 @@ function classifyInjected(
   if (text.startsWith(SESSION_NUDGE_PREFIX)) {
     return { kind: 'injected', source: 'session', text: text.slice(SESSION_NUDGE_PREFIX.length).trim() }
   }
+  if (text.startsWith(TASK_NOTIFICATION_PREFIX)) {
+    const summary = TASK_SUMMARY_RE.exec(text)?.[1].replace(/\s+/g, ' ').trim()
+    const label = summary && summary.length > TASK_LABEL_MAX ? `${summary.slice(0, TASK_LABEL_MAX - 1)}…` : summary
+    return label ? { kind: 'injected', source: 'task', label, text } : { kind: 'injected', source: 'task', text }
+  }
+  if (INTERRUPT_RE.test(text)) return { kind: 'injected', source: 'interrupt', text }
   if (e.isSynthetic !== true && e.isMeta !== true) return null
   if (text.includes('<command-name>') || text.includes('<local-command-')) return null
   const skill = SKILL_BODY_RE.exec(text)

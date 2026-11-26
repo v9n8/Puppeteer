@@ -11,7 +11,9 @@
   "injected": {
     "skill": "Đã nạp Skill",
     "session": "Worker đã xong lượt",
-    "system": "Tin nhắn hệ thống"
+    "system": "Tin nhắn hệ thống",
+    "task": "Task nền đã xong",
+    "interrupt": "Bạn đã ngắt"
   },
   "bgBadge": "nền",
   "thinking": "đang nghĩ",

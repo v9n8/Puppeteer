@@ -11,7 +11,9 @@
   "injected": {
     "skill": "Skill loaded",
     "session": "Worker finished a turn",
-    "system": "System message"
+    "system": "System message",
+    "task": "Background task finished",
+    "interrupt": "Interrupted by you"
   },
   "bgBadge": "bg",
   "thinking": "thinking",

@@ -60,8 +60,8 @@ export type StreamEntry =
    */
   | { kind: 'compact'; summary: string; preTokens?: number; postTokens?: number }
   | { kind: 'command'; name: string; args?: string; stdout?: string }
-  /** Harness-injected user message (skill body, conductor nudge, meta) — collapsed by default. */
-  | { kind: 'injected'; source: 'skill' | 'session' | 'system'; label?: string; text: string; sub?: boolean }
+  /** Harness-injected user message (skill body, conductor nudge, task wake-up, interrupt, meta) — collapsed by default. */
+  | { kind: 'injected'; source: 'skill' | 'session' | 'system' | 'task' | 'interrupt'; label?: string; text: string; sub?: boolean }
   /** The workers that finished a turn, one result card each (V3-30), with the nudge the conductor got after them. */
   | { kind: 'worker_results'; workers: WorkerResult[]; nudge?: string }
   /** The turn above was cut short (V3-29): a one-line mark, not a message. */

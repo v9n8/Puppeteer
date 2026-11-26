@@ -69,7 +69,9 @@ const DIFF_CARD_TOOLS = new Set(['edit', 'multiedit', 'write'])
  * Whether an entry inside the work part of a turn folds away. Prose, tool
  * calls, thinking, diagnostic lines and skill / meta injections do. A prompt,
  * the turn's result, stderr, a compaction divider, a slash command, IDE
- * context, a conductor nudge and the tools in SHOWN_TOOLS never do.
+ * context, a conductor nudge, a background task's wake-up, an interrupt marker
+ * and the tools in SHOWN_TOOLS never do: they mark where the agent was woken
+ * or stopped.
  */
 export function foldsAway(e: EntryLike): boolean {
   switch (e.kind) {
@@ -81,7 +83,7 @@ export function foldsAway(e: EntryLike): boolean {
     case 'log':
       return true
     case 'injected':
-      return e.source !== 'session'
+      return e.source !== 'session' && e.source !== 'task' && e.source !== 'interrupt'
     default:
       return false
   }
