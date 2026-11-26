@@ -356,56 +356,6 @@ async fn launch_token(
     Ok(Some(launch.token))
 }
 
-/// Upgrade an existing, stopped top-level run (session or issue/PR) into a
-/// conductor. A pure DB upgrade — no resume, no turn, no tokens spent; the
-/// conductor tools + framing come online at the next resume.
-///
-/// Kept for compatibility: since every top-level run is now upgraded
-/// automatically (startup migration + on every start/resume), this is mostly a
-/// no-op and succeeds idempotently for a run that already is a conductor.
-#[tauri::command]
-pub async fn convert_run_to_conductor(
-    db: State<'_, Db>,
-    conductor: State<'_, ConductorState>,
-    run_id: String,
-    max_workers: Option<u32>,
-) -> Result<ConductorStarted, String> {
-    crate::features::require(db.inner(), FEATURE).await?;
-    let row = sqlx::query(
-        "SELECT project_id, status, role, conductor_run_id, type as run_type FROM runs WHERE id = ?",
-    )
-    .bind(&run_id)
-    .fetch_optional(db.inner())
-    .await
-    .map_err(|e| e.to_string())?
-    .ok_or_else(|| "run not found".to_string())?;
-
-    let project_id: String = row.get("project_id");
-    let status: String = row.get("status");
-    let role: Option<String> = row.get("role");
-    let parent: Option<String> = row.get("conductor_run_id");
-    let run_type: String = row.get("run_type");
-
-    if !CONDUCTOR_RUN_TYPES.contains(&run_type.as_str()) {
-        return Err(format!("Loại run '{}' không hỗ trợ khởi chạy session.", run_type));
-    }
-    if role.as_deref() == Some("worker") || parent.as_deref().is_some_and(|p| !p.trim().is_empty()) {
-        return Err("Không thể chuyển một worker thành session.".to_string());
-    }
-    if role.as_deref() != Some("conductor") && status == "running" {
-        return Err("Hãy dừng session trước khi nâng cấp.".to_string());
-    }
-
-    let max_workers = max_workers.map(|m| m.clamp(MIN_MAX_WORKERS, MAX_MAX_WORKERS) as usize);
-    upgrade_run_to_conductor(db.inner(), &run_id, &project_id, None, max_workers).await?;
-    ensure_conductor_launch(db.inner(), conductor.inner(), &run_id).await?;
-
-    Ok(ConductorStarted {
-        conductor_run_id: run_id,
-        project_id,
-    })
-}
-
 #[derive(Serialize)]
 pub struct ConductorSessionRow {
     pub id: String,

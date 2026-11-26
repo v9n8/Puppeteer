@@ -1516,10 +1516,6 @@ async fn legacy_refetch_replaces_snapshot() {
             .map(Path::is_file),
         Some(true)
     );
-    let text = store::prompt_text(&env.db, &env.app_data, "leg-1", false)
-        .await
-        .unwrap();
-    assert!(text.text.contains("# Old body"));
 
     env.state.startup_recover().await;
     env.run("leg-1").await;
@@ -1706,7 +1702,7 @@ async fn queued_job_makes_no_network_call_while_slack_is_off() {
 }
 
 #[tokio::test]
-async fn search_is_unicode_case_insensitive_and_prompt_text_works() {
+async fn search_is_unicode_case_insensitive() {
     let env = Env::new("search").await;
     env.seed_thread();
     let id = env.add(LINK).await;
@@ -1729,26 +1725,6 @@ async fn search_is_unicode_case_insensitive_and_prompt_text_works() {
         store::list(&env.db, Some("p1"), None).await.unwrap().len(),
         0
     );
-
-    let p = store::prompt_text(&env.db, &env.app_data, &id, true)
-        .await
-        .unwrap();
-    assert!(!p.truncated);
-    assert!(p.text.starts_with(&format!(
-        "[Slack] Triển khai ＡＢＣ (id: {id}) — #ch-c0b83ghdtfg · Malme · {LINK}\n"
-    )));
-    assert!(p
-        .text
-        .contains("Alice (2026-09-20 04:08 UTC): VI:デプロイ失敗 @Bob B"));
-    assert!(p.text.contains("  > Gốc: デプロイ失敗 @Bob B"));
-    assert!(p.text.contains("[CI](https://ci.example.com)"));
-    let f1 = env
-        .app_data
-        .join(format!("slack-threads/{id}/files/F1/shot_one.png"));
-    assert!(p
-        .text
-        .contains(&format!("  📎 shot one.png — {}", f1.display())));
-    assert_eq!(p.chars, p.text.chars().count());
 
     // New-reply badge: seen → new reply → refresh → 1 new.
     store::mark_seen(&env.db, &id).await.unwrap();

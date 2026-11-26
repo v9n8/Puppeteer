@@ -192,8 +192,6 @@ impl Names {
 pub enum Links {
     /// `label`
     Label,
-    /// `[label](url)`
-    Markdown,
 }
 
 fn decode_entities(s: &str) -> String {
@@ -237,7 +235,6 @@ fn render_angle(inner: &str, names: &Names, links: Links) -> String {
     }
     let url = decode_entities(target);
     match (label, links) {
-        (Some(l), Links::Markdown) => format!("[{}]({})", decode_entities(l), url),
         (Some(l), Links::Label) => decode_entities(l),
         (None, _) => url
             .strip_prefix("mailto:")
@@ -303,14 +300,11 @@ pub fn first_line(plain: &str, max_chars: usize) -> String {
         .unwrap_or_default()
 }
 
-/// One message as needed by the transcript / prompt text.
+/// One message as needed by the search transcript.
 pub struct TextMessage<'a> {
     pub author: &'a str,
-    pub ts: &'a str,
     pub text_raw: &'a str,
     pub text_vi: Option<&'a str>,
-    /// `📎 …` lines (already formatted, without the prefix).
-    pub files: Vec<String>,
 }
 
 /// Search transcript: per message `Name: <vi>` and `Name: <original>`.
@@ -346,95 +340,6 @@ pub fn ts_to_datetime(ts: &str) -> Option<chrono::DateTime<chrono::Utc>> {
 /// ISO 8601 (UTC, millis) of a Slack ts.
 pub fn ts_to_iso(ts: &str) -> Option<String> {
     ts_to_datetime(ts).map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
-}
-
-/// Max size of the composer prompt text.
-pub const PROMPT_TEXT_MAX_CHARS: usize = 20_000;
-
-/// Thread-level data for `prompt_text`.
-pub struct PromptHeader<'a> {
-    pub id: &'a str,
-    pub title: &'a str,
-    pub channel: Option<&'a str>,
-    pub workspace: Option<&'a str>,
-    pub thread_url: Option<&'a str>,
-    pub fetch_status: &'a str,
-    /// Legacy markdown, used when there are no messages yet.
-    pub legacy_content: Option<&'a str>,
-}
-
-/// Composer transcript (see SRS §13.9). Returns `(text, truncated)`.
-pub fn prompt_text(
-    h: &PromptHeader,
-    messages: &[TextMessage],
-    legacy_files: &[String],
-    names: &Names,
-    include_original: bool,
-    max_chars: usize,
-) -> (String, bool) {
-    let mut head = format!(
-        "[Slack] {} (id: {}) — #{} · {} · {}\n",
-        h.title,
-        h.id,
-        h.channel.unwrap_or("?"),
-        h.workspace.unwrap_or("?"),
-        h.thread_url.unwrap_or("")
-    );
-    if h.fetch_status != "ready" {
-        head.push_str(&format!("(status: {})\n", h.fetch_status));
-    }
-    let mut chunks: Vec<String> = Vec::new();
-    if messages.is_empty() {
-        if let Some(legacy) = h.legacy_content {
-            let mut c = legacy.trim_end().to_string();
-            c.push('\n');
-            for f in legacy_files {
-                c.push_str(&format!("  📎 {f}\n"));
-            }
-            chunks.push(c);
-        }
-    }
-    for m in messages {
-        let when = ts_to_datetime(m.ts)
-            .map(|d| d.format("%Y-%m-%d %H:%M UTC").to_string())
-            .unwrap_or_default();
-        let body = match m.text_vi {
-            Some(vi) => to_plain(vi, names, Links::Markdown),
-            None => format!(
-                "{} [chưa dịch]",
-                to_plain(m.text_raw, names, Links::Markdown)
-            ),
-        };
-        let mut c = format!("{} ({}): {}\n", m.author, when, body);
-        if include_original && m.text_vi.is_some() {
-            c.push_str(&format!(
-                "  > Gốc: {}\n",
-                to_plain(m.text_raw, names, Links::Markdown)
-            ));
-        }
-        for f in &m.files {
-            c.push_str(&format!("  📎 {f}\n"));
-        }
-        chunks.push(c);
-    }
-
-    let mut out = head;
-    let mut used = out.chars().count();
-    let mut body_offset = 0usize;
-    for chunk in &chunks {
-        let len = chunk.chars().count();
-        if used + len > max_chars {
-            out.push_str(&format!(
-                "… (truncated — read the rest with mcp__puppeteer__slack_threads_read id={} offset={})\n",
-                h.id, body_offset
-            ));
-            return (out, true);
-        }
-        out.push_str(chunk);
-        used += len;
-        body_offset += len;
-    }
-    (out, false)
 }
 
 #[cfg(test)]
@@ -498,10 +403,6 @@ mod tests {
             to_plain(raw, &names, Links::Label),
             "@Alice @bob #dev #ops @here @devs docs https://z.io a@b.c <tag> &"
         );
-        assert_eq!(
-            to_plain("see <https://a.b|docs>", &names, Links::Markdown),
-            "see [docs](https://a.b)"
-        );
         assert_eq!(mentioned_users(raw), vec!["U1", "U2"]);
         assert_eq!(unlabeled_channels(raw), vec!["C9"]);
         assert_eq!(first_line("\n  > quoted line\nmore", 5), "quote");
@@ -514,67 +415,5 @@ mod tests {
             Some("2026-09-20T04:08:03.026Z")
         );
         assert!(ts_to_iso("abc").is_none());
-    }
-
-    #[test]
-    fn prompt_text_format_and_truncation() {
-        let mut names = Names::default();
-        names.users.insert("U1".into(), "Alice".into());
-        let h = PromptHeader {
-            id: "t1",
-            title: "Deploy",
-            channel: Some("dev"),
-            workspace: Some("malme"),
-            thread_url: Some("https://malme.slack.com/archives/C1/p1"),
-            fetch_status: "ready",
-            legacy_content: None,
-        };
-        let msgs = vec![
-            TextMessage {
-                author: "Alice",
-                ts: "1789877283.026359",
-                text_raw: "Hello <@U1> <https://a.b|docs>",
-                text_vi: Some("Xin chào <@U1> <https://a.b|docs>"),
-                files: vec!["a.png — /data/a.png".into()],
-            },
-            TextMessage {
-                author: "Bob",
-                ts: "1789877290.000000",
-                text_raw: "untranslated",
-                text_vi: None,
-                files: vec![],
-            },
-        ];
-        let (text, truncated) = prompt_text(&h, &msgs, &[], &names, true, 20_000);
-        assert!(!truncated);
-        assert_eq!(
-            text,
-            "[Slack] Deploy (id: t1) — #dev · malme · https://malme.slack.com/archives/C1/p1\n\
-             Alice (2026-09-20 04:08 UTC): Xin chào @Alice [docs](https://a.b)\n\
-             \x20 > Gốc: Hello @Alice [docs](https://a.b)\n\
-             \x20 📎 a.png — /data/a.png\n\
-             Bob (2026-09-20 04:08 UTC): untranslated [chưa dịch]\n"
-        );
-        let (text, truncated) = prompt_text(&h, &msgs, &[], &names, false, 150);
-        assert!(truncated);
-        assert!(text.ends_with(
-            "… (truncated — read the rest with mcp__puppeteer__slack_threads_read id=t1 offset=0)\n"
-        ));
-        assert!(!text.contains("Alice ("));
-
-        let legacy = PromptHeader {
-            fetch_status: "pending",
-            legacy_content: Some("# Old body"),
-            ..h
-        };
-        let (text, _) = prompt_text(
-            &legacy,
-            &[],
-            &["x.png — /d/x.png".into()],
-            &names,
-            false,
-            20_000,
-        );
-        assert!(text.contains("(status: pending)\n# Old body\n  📎 x.png — /d/x.png\n"));
     }
 }

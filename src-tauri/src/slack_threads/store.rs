@@ -4,7 +4,7 @@
 //! Takes plain `&Db` + `app_data` so it is testable against an in-memory DB.
 
 use super::link::{parse_thread_link_any, ThreadLink};
-use super::mrkdwn::{self, Names, TextMessage};
+use super::mrkdwn::{self, Names};
 use super::CodedError;
 use crate::db::Db;
 use serde::Serialize;
@@ -131,13 +131,6 @@ pub struct AddSlackThreadResult {
     /// Set when the row was put straight into `error` (e.g. `no_token`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error_code: Option<String>,
-}
-
-#[derive(Debug, Serialize, Clone, PartialEq, Eq)]
-pub struct SlackPromptText {
-    pub text: String,
-    pub truncated: bool,
-    pub chars: usize,
 }
 
 pub fn internal(e: impl std::fmt::Display) -> CodedError {
@@ -871,74 +864,3 @@ pub async fn delete(db: &Db, app_data: &Path, ids: &[String]) -> Result<Vec<Stri
     Ok(existed)
 }
 
-/// Composer transcript of a thread (SRS §13.9).
-pub async fn prompt_text(
-    db: &Db,
-    app_data: &Path,
-    id: &str,
-    include_original: bool,
-) -> Result<SlackPromptText, CodedError> {
-    let view = get_view(db, app_data, id).await?;
-    let names = Names {
-        users: view
-            .users
-            .iter()
-            .map(|(k, u)| (k.clone(), u.display_name.clone()))
-            .collect(),
-        channels: view.channels.clone().into_iter().collect(),
-    };
-    let file_line = |f: &SlackFile| match &f.file_path {
-        Some(p) => format!("{} — {}", f.name, p),
-        None => format!(
-            "{} — not downloaded: {}",
-            f.name,
-            f.permalink.as_deref().unwrap_or("")
-        ),
-    };
-    let by_id: HashMap<&str, &SlackFile> = view.files.iter().map(|f| (f.id.as_str(), f)).collect();
-    let msgs: Vec<TextMessage> = view
-        .messages
-        .iter()
-        .map(|m| TextMessage {
-            author: &m.author_name,
-            ts: &m.ts,
-            text_raw: &m.text_raw,
-            text_vi: m.text_vi.as_deref(),
-            files: m
-                .file_ids
-                .iter()
-                .filter_map(|fid| by_id.get(fid.as_str()).map(|f| file_line(f)))
-                .collect(),
-        })
-        .collect();
-    let legacy_files: Vec<String> = view
-        .files
-        .iter()
-        .filter(|f| f.slack_file_id.is_none())
-        .map(file_line)
-        .collect();
-    let s = &view.summary;
-    let header = mrkdwn::PromptHeader {
-        id: &s.id,
-        title: &s.title,
-        channel: s.channel.as_deref().or(s.channel_id.as_deref()),
-        workspace: s.workspace.as_deref().or(s.workspace_domain.as_deref()),
-        thread_url: s.thread_url.as_deref(),
-        fetch_status: &s.fetch_status,
-        legacy_content: view.legacy_content.as_deref(),
-    };
-    let (text, truncated) = mrkdwn::prompt_text(
-        &header,
-        &msgs,
-        &legacy_files,
-        &names,
-        include_original,
-        mrkdwn::PROMPT_TEXT_MAX_CHARS,
-    );
-    let chars = text.chars().count();
-    Ok(SlackPromptText {
-        text,
-        truncated,
-        chars,
-    })
-}

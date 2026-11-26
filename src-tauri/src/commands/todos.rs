@@ -221,53 +221,6 @@ pub async fn add_todo_inner(app: &AppHandle, db: &Db, input: NewTodo) -> Result<
     Ok(todo)
 }
 
-/// Link or unlink a todo from a project. Pass `None` to clear the link. Session
-/// links are independent of it (a session may live in another project).
-#[tauri::command]
-pub async fn set_todo_project(
-    app: AppHandle,
-    db: State<'_, Db>,
-    id: String,
-    project_id: Option<String>,
-) -> Result<(), String> {
-    crate::features::require(db.inner(), FEATURE).await?;
-    sqlx::query("UPDATE todos SET project_id = ?, updated_at = ? WHERE id = ?")
-        .bind(&project_id)
-        .bind(now())
-        .bind(&id)
-        .execute(db.inner())
-        .await
-        .map_err(|e| e.to_string())?;
-    focus::emit_todos_changed(&app);
-    Ok(())
-}
-
-/// Set or clear (`None`) a todo's deadline, a `YYYY-MM-DD` date. Clearing it
-/// clears the due time too.
-#[tauri::command]
-pub async fn set_todo_due_date(
-    app: AppHandle,
-    db: State<'_, Db>,
-    id: String,
-    due_date: Option<String>,
-) -> Result<(), String> {
-    crate::features::require(db.inner(), FEATURE).await?;
-    let due_date = focus::validate::due_date(due_date.as_deref())?;
-    sqlx::query(
-        "UPDATE todos SET due_date = ?, due_time = CASE WHEN ? IS NULL THEN NULL ELSE due_time END, \
-         updated_at = ? WHERE id = ?",
-    )
-    .bind(&due_date)
-    .bind(&due_date)
-    .bind(now())
-    .bind(&id)
-    .execute(db.inner())
-    .await
-    .map_err(|e| e.to_string())?;
-    focus::emit_todos_changed(&app);
-    Ok(())
-}
-
 /// Flip `done`; `completed_at` follows it, and un-doing returns to `todo`.
 #[tauri::command]
 pub async fn toggle_todo(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {

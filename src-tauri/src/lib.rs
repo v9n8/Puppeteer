@@ -42,7 +42,7 @@ use commands::claude_accounts::{
 use commands::codex_accounts::{
     cancel_codex_account_login, create_codex_account, delete_codex_account, list_codex_accounts,
     login_codex_account, rename_codex_account, set_default_codex_account,
-    set_project_codex_account, validate_codex_account,
+    validate_codex_account,
 };
 use commands::codex_sessions::reconcile_codex_sessions;
 use commands::file_tree_watcher::{
@@ -66,7 +66,6 @@ use commands::gitlab_accounts::{
     create_gitlab_account, delete_gitlab_account, list_gitlab_accounts, set_project_gitlab_account,
     update_gitlab_account, validate_gitlab_account,
 };
-use commands::health::health_check;
 use commands::mcp::{
     create_mcp_server, delete_mcp_server, export_mcp_server, get_mcp_server, import_mcp_server, parse_mcp_setup_text,
     list_mcp_servers, list_project_builtin_mcp, list_project_mcp_servers, set_builtin_mcp_enabled,
@@ -122,7 +121,7 @@ use commands::instruction_checks::get_instruction_warnings;
 use commands::memory::{memory_read, memory_write};
 use commands::inbox_api::{get_inbox_api_info, regenerate_inbox_api_token, set_inbox_api_enabled};
 use commands::slack_threads::{
-    add_slack_thread, check_slack_dm_scopes, delete_slack_threads, get_slack_thread, get_slack_thread_prompt_text,
+    add_slack_thread, check_slack_dm_scopes, delete_slack_threads, get_slack_thread,
     get_slack_token_status, link_slack_thread_run, list_run_slack_threads, list_slack_thread_runs,
     list_slack_threads, mark_slack_thread_seen, post_slack_thread_reply, refresh_slack_thread,
     rename_slack_thread, reorder_slack_threads, retranslate_slack_thread, set_slack_thread_project,
@@ -147,7 +146,7 @@ use commands::secret_vault::{
 };
 use commands::todos::{
     add_todo, clear_completed_todos, delete_todo, delete_todos, list_todos, reorder_todos,
-    set_todo_due_date, set_todo_project, toggle_todo, update_todo, update_todo_fields,
+    toggle_todo, update_todo, update_todo_fields,
 };
 use commands::vps_servers::{
     create_vps_server, delete_vps_server, list_project_servers, list_server_projects, list_vps_servers,
@@ -485,7 +484,6 @@ pub fn run() {
         })
         // Refuse credential / security commands to the remote-desktop bridge.
         .invoke_handler(remote::guard::gated(tauri::generate_handler![
-            health_check,
             set_app_menu,
             set_tray_menu,
             commands::autostart::autostart_get,
@@ -576,7 +574,6 @@ pub fn run() {
             login_codex_account,
             cancel_codex_account_login,
             validate_codex_account,
-            set_project_codex_account,
             list_google_calendars,
             list_google_calendar_events,
             create_google_calendar_event,
@@ -702,7 +699,6 @@ pub fn run() {
             create_handoff_run,
             create_session_run,
             conductor::commands::start_conductor,
-            conductor::commands::convert_run_to_conductor,
             conductor::commands::get_conductor_detail,
             conductor::commands::set_conductor_max_workers,
             conductor::commands::conductor_worker_diff,
@@ -757,8 +753,6 @@ pub fn run() {
             delete_todos,
             clear_completed_todos,
             reorder_todos,
-            set_todo_project,
-            set_todo_due_date,
             list_notes,
             add_note,
             update_note,
@@ -803,7 +797,6 @@ pub fn run() {
             delete_slack_threads,
             get_slack_token_status,
             check_slack_dm_scopes,
-            get_slack_thread_prompt_text,
             link_slack_thread_run,
             unlink_slack_thread_run,
             list_slack_thread_runs,

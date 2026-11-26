@@ -286,28 +286,6 @@ async fn set_default_account(db: &Db, id: Option<&str>) -> Result<(), String> {
     tx.commit().await.map_err(|e| e.to_string())
 }
 
-/// Link `project_id` to one account, or back to the default with `None` / a
-/// blank id.
-#[tauri::command]
-pub async fn set_project_codex_account(
-    db: State<'_, Db>,
-    project_id: String,
-    account_id: Option<String>,
-) -> Result<(), String> {
-    set_project_account(db.inner(), &project_id, account_id.as_deref()).await
-}
-
-async fn set_project_account(db: &Db, project_id: &str, account_id: Option<&str>) -> Result<(), String> {
-    let account_id = account_id.map(str::trim).filter(|v| !v.is_empty());
-    sqlx::query("UPDATE projects SET codex_account_id = ? WHERE id = ?")
-        .bind(account_id)
-        .bind(project_id)
-        .execute(db)
-        .await
-        .map_err(|e| e.to_string())?;
-    Ok(())
-}
-
 // ---------------------------------------------------------------------------
 // Login
 // ---------------------------------------------------------------------------
@@ -757,6 +735,16 @@ mod tests {
         db
     }
 
+    /// The project's account, as a settings backup restores it (no command sets it).
+    async fn set_project_account(db: &Db, project_id: &str, account_id: Option<&str>) {
+        sqlx::query("UPDATE projects SET codex_account_id = ? WHERE id = ?")
+            .bind(account_id)
+            .bind(project_id)
+            .execute(db)
+            .await
+            .unwrap();
+    }
+
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("puppeteer_codex_accounts_{}_{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -787,7 +775,7 @@ mod tests {
         assert!(create_account(&db, &root, None, " ").await.is_err());
 
         let b = create_account(&db, &root, None, "home").await.unwrap();
-        set_project_account(&db, "p1", Some(&a.id)).await.unwrap();
+        set_project_account(&db, "p1", Some(&a.id)).await;
         sqlx::query("UPDATE runs SET codex_account_id = ? WHERE id = 'r1'")
             .bind(&a.id)
             .execute(&db)
@@ -929,7 +917,7 @@ mod tests {
         assert_eq!(resolve(Some("p1"), None).await.unwrap(), Some(def.id.clone()));
         assert_eq!(resolve(None, None).await.unwrap(), Some(def.id.clone()));
 
-        set_project_account(&db, "p1", Some(&proj.id)).await.unwrap();
+        set_project_account(&db, "p1", Some(&proj.id)).await;
         assert_eq!(resolve(Some("p1"), None).await.unwrap(), Some(proj.id.clone()));
         assert_eq!(resolve(Some("p2"), None).await.unwrap(), Some(def.id.clone()));
 
@@ -940,7 +928,7 @@ mod tests {
         // The run's account is gone: an error, not a silent switch to another login.
         assert!(resolve(Some("p1"), Some("gone".into())).await.is_err());
 
-        set_project_account(&db, "p1", None).await.unwrap();
+        set_project_account(&db, "p1", None).await;
         set_default_account(&db, None).await.unwrap();
         assert_eq!(resolve(Some("p1"), None).await.unwrap(), None);
 

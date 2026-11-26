@@ -1060,12 +1060,10 @@ impl Job<'_> {
         let texts: Vec<TextMessage> = rows
             .iter()
             .zip(&authors)
-            .map(|((ts, _, _, _, raw, vi), author)| TextMessage {
+            .map(|((_, _, _, _, raw, vi), author)| TextMessage {
                 author,
-                ts,
                 text_raw: raw,
                 text_vi: vi.as_deref(),
-                files: Vec::new(),
             })
             .collect();
         let search_text = mrkdwn::transcript(&texts, &names);

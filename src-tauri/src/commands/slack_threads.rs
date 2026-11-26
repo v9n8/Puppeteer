@@ -6,7 +6,7 @@ use crate::commands::translate::{submit_prompt, TranslateState, TurnEvent};
 use crate::db::Db;
 use crate::slack_threads::run_links::{self, LinkRunResult, SlackThreadRunLink};
 use crate::slack_threads::store::{
-    self, AddSlackThreadResult, SlackPromptText, SlackThreadSummary, SlackThreadView,
+    self, AddSlackThreadResult, SlackThreadSummary, SlackThreadView,
 };
 use crate::slack_threads::dm_scopes::{self, DmScopeResult};
 use crate::slack_threads::token::{self, SlackTokenStatus};
@@ -225,20 +225,6 @@ pub async fn check_slack_dm_scopes(state: State<'_, SlackThreadsState>) -> CmdRe
     dm_scopes::check_all(&ctx.db, &ctx.lookup, &ctx.http, &ctx.token_http, &ctx.auth_cache, dm_scopes::CHECK_TIMEOUT)
         .await
         .map_err(|e| err(store::internal(e)))
-}
-
-/// Transcript inserted by the composer's capture picker.
-#[tauri::command]
-pub async fn get_slack_thread_prompt_text(
-    state: State<'_, SlackThreadsState>,
-    id: String,
-    include_original: bool,
-) -> CmdResult<SlackPromptText> {
-    require(&state).await?;
-    let ctx = state.ctx();
-    store::prompt_text(&ctx.db, &ctx.app_data, &id, include_original)
-        .await
-        .map_err(err)
 }
 
 /// Link a thread to a session (idempotent). A thread without a project takes
