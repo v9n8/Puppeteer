@@ -17,7 +17,9 @@
 
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
-use std::path::Path;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 use chrono::{DateTime, FixedOffset};
 use serde::Deserialize;
@@ -70,8 +72,7 @@ pub(crate) fn compare(a: &Path, b: &Path) -> io::Result<Order> {
     } else if a.starts_with(&b) {
         Order::Ahead
     } else {
-        let (sa, sb): (std::collections::HashSet<_>, std::collections::HashSet<_>) =
-            (a.iter().collect(), b.iter().collect());
+        let (sa, sb): (HashSet<_>, HashSet<_>) = (a.iter().collect(), b.iter().collect());
         Order::Diverged { a_only: sa.difference(&sb).count(), b_only: sb.difference(&sa).count() }
     })
 }
@@ -137,16 +138,25 @@ pub(crate) fn should_refresh(live: &Path, dest: &Path) -> bool {
     }
 }
 
-/// Both copies have entries (Codex: lines) of their own: neither is overwritten.
+/// Both copies have entries (Codex: lines) of their own: neither is overwritten. Every
+/// watcher batch and reconcile compares the pair again, so only the first report of an
+/// app run is a warning; the repeats are debug lines.
 fn warn_diverged(engine: &str, live: &Path, dest: &Path, live_only: usize, dest_only: usize) {
-    tracing::warn!(
-        event = "transcript_diverged",
-        engine,
-        live = %live.display(),
-        dest = %dest.display(),
-        live_only,
-        dest_only,
-    );
+    let first = first_report(live, dest);
+    let (live, dest) = (live.display(), dest.display());
+    if first {
+        tracing::warn!(event = "transcript_diverged", engine, %live, %dest, live_only, dest_only);
+    } else {
+        tracing::debug!(event = "transcript_diverged", engine, %live, %dest, live_only, dest_only);
+    }
+}
+
+/// `true` the first time this app run reports the pair `a`, `b` (in either order).
+fn first_report(a: &Path, b: &Path) -> bool {
+    static SEEN: OnceLock<Mutex<HashSet<(PathBuf, PathBuf)>>> = OnceLock::new();
+    let pair = if a <= b { (a.to_path_buf(), b.to_path_buf()) } else { (b.to_path_buf(), a.to_path_buf()) };
+    // A poisoned lock only costs the dedupe: report.
+    SEEN.get_or_init(Default::default).lock().map_or(true, |mut seen| seen.insert(pair))
 }
 
 /// How rollout `a` relates to rollout `b`, byte for byte. Diverged counts the lines
@@ -203,7 +213,6 @@ pub(crate) fn rollout_is_later(a: &Path, b: &Path) -> bool {
 mod tests {
     use super::*;
     use crate::commands::sessions::pick_claude_transcript;
-    use std::path::PathBuf;
 
     fn temp_dir(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("puppeteer-copies-{tag}-{}", uuid::Uuid::new_v4()));
@@ -284,6 +293,17 @@ mod tests {
         let root = temp_dir("u4");
         let (a, b) = stale_and_full(&root);
         assert!(!should_refresh(&a, &b));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_diverged_pair_is_reported_once_per_app_run() {
+        let root = temp_dir("once");
+        let (a, b, c) = (root.join("a.jsonl"), root.join("b.jsonl"), root.join("c.jsonl"));
+        assert!(first_report(&a, &b));
+        assert!(!first_report(&a, &b));
+        assert!(!first_report(&b, &a));
+        assert!(first_report(&a, &c));
         let _ = std::fs::remove_dir_all(root);
     }
 
