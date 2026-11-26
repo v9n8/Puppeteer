@@ -45,7 +45,8 @@
           "asset:",
           "http://asset.localhost",
           "rdfile:",
-          "http://rdfile.localhost"
+          "http://rdfile.localhost",
+          "wss:"
         ],
         "frame-src": ["asset:", "http://asset.localhost", "rdfile:", "http://rdfile.localhost"],
         "worker-src": ["'self'"],

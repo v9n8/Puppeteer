@@ -63,6 +63,17 @@ test('IPC and the pdf.js worker stay reachable', () => {
   assert.ok(csp['worker-src'].includes("'self'"))
 })
 
+// Remote-desktop windows load the same page (`index.html?remote=1`) and open the
+// relay WebSocket from the webview (login and sessions). The relay host is set
+// by the user, so any encrypted socket is allowed; plain sockets and plain web
+// requests to arbitrary hosts are not.
+test('the relay WebSocket is reachable over wss: only', () => {
+  const connect = csp['connect-src']
+  assert.ok(connect.includes('wss:'), 'connect-src lacks wss:')
+  for (const bad of ['ws:', '*', 'https:', 'http:']) assert.ok(!connect.includes(bad), `connect-src has ${bad}`)
+  for (const src of connect) assert.ok(!src.startsWith('ws://'), `connect-src has ${src}`)
+})
+
 test('Tauri keeps its CSP handling on', () => {
   assert.ok(!security.dangerousDisableAssetCspModification)
 })
