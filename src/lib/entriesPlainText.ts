@@ -37,7 +37,8 @@ export function entriesToPlainText(entries: StreamEntry[]): string {
         parts.push(`⋯ ${e.source}${e.label ? `: ${e.label}` : ''}`)
         break
       case 'thinking':
-        parts.push(`(thinking) ${e.text}`)
+        // Most blocks carry only a signature: nothing to copy.
+        if (e.text.trim()) parts.push(`(thinking) ${e.text}`)
         break
       case 'tool': {
         const inputStr =

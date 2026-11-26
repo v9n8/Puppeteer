@@ -30,6 +30,7 @@ import {
   activityMatches, activityOpen, formatActivityDuration, turnActivity, type TurnActivity, type TurnActivityMap,
 } from '@/lib/turnActivity'
 import { thinkingFindHits } from '@/lib/thinkingFold'
+import { hasThinkingText } from '@/lib/turnModel'
 import { stripQuotePrefix, type QuoteCard, type QuoteSetView, type RunQuote } from '@/lib/quote'
 import { QUOTE_BLOCK_ATTR, QUOTE_SRC_ATTR, type QuoteAnchor } from '@/lib/quoteAnchor'
 import { codePathCandidate, findPlainPaths, hrefFileRef, linkPlainPaths, parseLineRef, splitLineRef, type PathChecker } from '@/lib/fileLinks'
@@ -1096,8 +1097,9 @@ function toolResult(e: StreamEntry): unknown {
       <!-- `data-user-turn` marks the reader's landmarks: the turn navigator in
            RunView walks these to jump between the user's own messages. On the
            wrapper, not the bubble, so the jump lands on the top of the turn.
-           Prompts never fold, so the landmarks are always there. -->
-      <template v-if="!isFolded(i)">
+           Prompts never fold, so the landmarks are always there. A thinking
+           block with no text (only a signature) shows nothing. -->
+      <template v-if="!isFolded(i) && (entry.kind !== 'thinking' || hasThinkingText(entry))">
       <div
         v-entry-size
         :data-user-turn="entry.kind === 'user' ? i : undefined"

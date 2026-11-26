@@ -11,6 +11,8 @@
 
 export interface TurnModelEntry {
   kind: string
+  text?: string
+  streaming?: boolean
   /** Written by a subagent (see lib/streamEvents `StreamEntry`). */
   sub?: boolean
 }
@@ -29,7 +31,7 @@ export interface EngineTurn {
   to: number
   /** The `result` that closed it; null while it is open (running) or in a log without results. */
   resultAt: number | null
-  /** Its last step written by the main agent (a tool call or thinking); -1 when it has none. */
+  /** Its last step written by the main agent (see `isMainStep`); -1 when it has none. */
   lastStep: number
   /** It holds work of a subagent. */
   hasSub: boolean
@@ -37,9 +39,19 @@ export interface EngineTurn {
   running: boolean
 }
 
-/** A step of the main agent's work: a tool call or a thinking block, not a subagent's. */
+/**
+ * A thinking block worth a line on screen: it has text, or is still streaming
+ * (the "thinking" indicator). Most blocks arrive with only a signature and no
+ * text; once settled they are kept in the entries (indices stay put) but shown
+ * nowhere and not counted.
+ */
+export function hasThinkingText(e: TurnModelEntry): boolean {
+  return e.kind === 'thinking' && (!!e.text?.trim() || !!e.streaming)
+}
+
+/** A step of the main agent's work: a tool call or a thinking block with text, not a subagent's. */
 export function isMainStep(e: TurnModelEntry): boolean {
-  return (e.kind === 'tool' || e.kind === 'thinking') && !e.sub
+  return (e.kind === 'tool' || hasThinkingText(e)) && !e.sub
 }
 
 /**
