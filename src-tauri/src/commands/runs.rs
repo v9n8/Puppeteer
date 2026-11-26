@@ -4334,12 +4334,13 @@ async fn mirror_claude_transcript_for_account(
         return Ok(None);
     };
     // The target profile may already hold an older copy (the run used this
-    // account before and continued elsewhere since). The run's recorded
-    // transcript is the live one, so refresh the copy when it is newer —
-    // resuming the stale copy would silently drop the later turns.
+    // account before and continued elsewhere since). Refresh it from the run's
+    // recorded transcript only when the copy is that transcript's start —
+    // resuming the stale copy would drop the later turns, and overwriting a copy
+    // with turns of its own would lose those (CA-54; never judged by mtime).
     if dest.is_file() {
         if let Some(live) = transcript_path.map(PathBuf::from).filter(|p| p.is_file()) {
-            if live != dest && is_newer_file(&live, &dest) {
+            if live != dest && super::transcript_copies::should_refresh(&live, &dest) {
                 fs::copy(&live, &dest).map_err(|e| {
                     format!(
                         "Failed to refresh Claude transcript from {} to {}: {e}",
@@ -4371,15 +4372,6 @@ async fn mirror_claude_transcript_for_account(
         )
     })?;
     Ok(Some(dest))
-}
-
-/// `a` was modified strictly after `b` (false when either mtime is unreadable).
-fn is_newer_file(a: &Path, b: &Path) -> bool {
-    let mtime = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
-    match (mtime(a), mtime(b)) {
-        (Some(a), Some(b)) => a > b,
-        _ => false,
-    }
 }
 
 /// The Claude account a run actually executes under. A run-level pick wins;
@@ -6121,10 +6113,11 @@ mod claude_account_resume_tests {
         let project_path = "/tmp/puppeteer-mirror-project";
         let dest = claude_transcript_path_for_account(dir.to_str(), project_path, "s1").unwrap();
         fs::create_dir_all(dest.parent().unwrap()).unwrap();
-        fs::write(&dest, "old\n").unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        let e = |id: &str| format!(r#"{{"uuid":"{id}","timestamp":"2026-11-26T05:00:0{id}Z"}}"#) + "\n";
+        let (old, turn, newest) = (e("1"), e("1") + &e("2"), e("1") + &e("2") + &e("3"));
+        fs::write(&dest, &old).unwrap();
         let live = dir.join("live.jsonl");
-        fs::write(&live, "old\nnew turn\n").unwrap();
+        fs::write(&live, &turn).unwrap();
 
         let got = mirror_claude_transcript_for_account(
             &db,
@@ -6136,15 +6129,18 @@ mod claude_account_resume_tests {
         .await
         .unwrap();
         assert_eq!(got.as_deref(), Some(dest.as_path()));
-        assert_eq!(fs::read_to_string(&dest).unwrap(), "old\nnew turn\n");
+        assert_eq!(fs::read_to_string(&dest).unwrap(), turn);
 
-        // A copy newer than the recorded transcript is never overwritten.
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        fs::write(&dest, "old\nnew turn\nnewest\n").unwrap();
+        // A copy with turns the recorded transcript lacks is never overwritten, even when
+        // the recorded one was written last (metadata appended to an old copy).
+        fs::write(&dest, &newest).unwrap();
+        fs::write(&live, turn.clone() + "{\"type\":\"cost-state\"}\n").unwrap();
+        let an_hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        fs::File::options().write(true).open(&dest).unwrap().set_modified(an_hour_ago).unwrap();
         mirror_claude_transcript_for_account(&db, project_path, "s1", live.to_str(), dir.to_str())
             .await
             .unwrap();
-        assert_eq!(fs::read_to_string(&dest).unwrap(), "old\nnew turn\nnewest\n");
+        assert_eq!(fs::read_to_string(&dest).unwrap(), newest);
         let _ = fs::remove_dir_all(dir);
     }
 

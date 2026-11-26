@@ -1,0 +1,308 @@
+//! Which copy of a session's transcript is the full one, when a session lives in several
+//! stores (`~/.claude/projects/…` and each account profile it resumed under, RT-01).
+//!
+//! Copies are told apart by content, never by mtime: a process can append a few metadata
+//! lines (`last-prompt`, `ai-title`, `cost-state`, … — no `uuid`) to an old copy, which makes
+//! it look newest while it lacks the latest turns. Choosing or copying by mtime then dropped
+//! those turns from the copy the CLI resumes from (CA-54).
+//!
+//! - Order of two copies: their sequences of entry `uuid`s ([`compare`]). Metadata lines carry
+//!   none and sit anywhere in the file, so two copies of the same history still compare equal.
+//! - Which copy to read: the one whose last entry is later ([`is_later`]) — cheap, the tail only.
+//! - Overwriting a copy: only when it is the start of the other ([`should_refresh`]); two
+//!   diverged copies are both kept, with a `transcript_diverged` warning.
+
+use std::fs::File;
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
+use std::path::Path;
+
+use chrono::{DateTime, FixedOffset};
+use serde::Deserialize;
+
+/// How far from the end [`last_entry_at`] looks before reading the whole file.
+const TAIL_BYTES: u64 = 256 * 1024;
+
+/// How copy `a` relates to copy `b`, by entry `uuid`s.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Order {
+    Same,
+    /// `a` is the start of `b`: `b` has every entry of `a`, in order, plus later ones.
+    Behind,
+    /// `b` is the start of `a`.
+    Ahead,
+    /// Each has entries the other lacks (`a_only`, `b_only` counted by `uuid`).
+    Diverged { a_only: usize, b_only: usize },
+}
+
+/// The fields of a transcript line this module reads; the rest is skipped unparsed.
+#[derive(Deserialize)]
+struct Head {
+    uuid: Option<String>,
+    timestamp: Option<String>,
+}
+
+fn head(line: &[u8]) -> Option<Head> {
+    serde_json::from_slice(line).ok()
+}
+
+/// The entry `uuid`s of a transcript, in line order. Lines without one (metadata) and
+/// lines that are not JSON are skipped.
+pub(crate) fn entry_ids(path: &Path) -> io::Result<Vec<String>> {
+    let mut ids = Vec::new();
+    for line in BufReader::new(File::open(path)?).split(b'\n') {
+        if let Some(id) = head(&line?).and_then(|h| h.uuid) {
+            ids.push(id);
+        }
+    }
+    Ok(ids)
+}
+
+/// How copy `a` relates to copy `b` (see [`Order`]).
+pub(crate) fn compare(a: &Path, b: &Path) -> io::Result<Order> {
+    let (a, b) = (entry_ids(a)?, entry_ids(b)?);
+    Ok(if a == b {
+        Order::Same
+    } else if b.starts_with(&a) {
+        Order::Behind
+    } else if a.starts_with(&b) {
+        Order::Ahead
+    } else {
+        let (sa, sb): (std::collections::HashSet<_>, std::collections::HashSet<_>) =
+            (a.iter().collect(), b.iter().collect());
+        Order::Diverged { a_only: sa.difference(&sb).count(), b_only: sb.difference(&sa).count() }
+    })
+}
+
+/// The `timestamp` of the last entry (line with a `uuid`) of a transcript. Reads the last
+/// [`TAIL_BYTES`] first, the whole file when no entry ends there. `None` when it has none.
+pub(crate) fn last_entry_at(path: &Path) -> Option<DateTime<FixedOffset>> {
+    let mut file = File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    if len > TAIL_BYTES {
+        file.seek(SeekFrom::Start(len - TAIL_BYTES)).ok()?;
+        let mut tail = Vec::new();
+        file.by_ref().read_to_end(&mut tail).ok()?;
+        // The window starts mid-line: its first piece is not a whole line.
+        let whole = tail.iter().position(|b| *b == b'\n').map_or(&[][..], |at| &tail[at + 1..]);
+        if let Some(at) = last_stamp(whole) {
+            return Some(at);
+        }
+        file.seek(SeekFrom::Start(0)).ok()?;
+    }
+    let mut all = Vec::new();
+    file.read_to_end(&mut all).ok()?;
+    last_stamp(&all)
+}
+
+fn last_stamp(lines: &[u8]) -> Option<DateTime<FixedOffset>> {
+    lines.split(|b| *b == b'\n').rev().find_map(|line| {
+        let h = head(line).filter(|h| h.uuid.is_some())?;
+        DateTime::parse_from_rfc3339(h.timestamp.as_deref()?).ok()
+    })
+}
+
+/// Copy `a` ends with a later entry than copy `b`. Equal or unknown: `false`, so the
+/// caller keeps the copy it already follows.
+pub(crate) fn is_later(a: &Path, b: &Path) -> bool {
+    match (last_entry_at(a), last_entry_at(b)) {
+        (Some(a), Some(b)) => a > b,
+        (Some(_), None) => true,
+        _ => false,
+    }
+}
+
+/// Whether `dest` may be overwritten with `live`: only when `dest` is the start of `live`
+/// (an older state of the same session). A `dest` with entries `live` lacks is kept; when
+/// both have entries of their own, a `transcript_diverged` warning names them.
+pub(crate) fn should_refresh(live: &Path, dest: &Path) -> bool {
+    match compare(dest, live) {
+        Ok(Order::Behind) => true,
+        Ok(Order::Diverged { a_only, b_only }) => {
+            tracing::warn!(
+                event = "transcript_diverged",
+                live = %live.display(),
+                dest = %dest.display(),
+                live_only = b_only,
+                dest_only = a_only,
+            );
+            false
+        }
+        Ok(_) => false,
+        Err(e) => {
+            tracing::warn!(event = "transcript_compare_failed", live = %live.display(), dest = %dest.display(), error = %e);
+            false
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::sessions::pick_claude_transcript;
+    use std::path::PathBuf;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("puppeteer-copies-{tag}-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// One conversation entry of a session run in `cwd`, at minute `min` of 05:00Z.
+    fn entry_in(cwd: &str, id: &str, min: u32) -> String {
+        let line = serde_json::json!({"type": "assistant", "uuid": id, "cwd": cwd,
+            "timestamp": format!("2026-11-26T05:{min:02}:00.000Z"), "message": {"role": "assistant", "content": format!("turn {id}")}});
+        format!("{line}\n")
+    }
+
+    fn entry(id: &str, min: u32) -> String {
+        entry_in("/proj", id, min)
+    }
+
+    /// A metadata line: no `uuid`.
+    fn meta(kind: &str) -> String {
+        format!(r#"{{"type":"{kind}","sessionId":"s1"}}"#) + "\n"
+    }
+
+    fn write(path: &Path, body: &str, secs_ago: u64) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, body).unwrap();
+        let at = std::time::SystemTime::now() - std::time::Duration::from_secs(secs_ago);
+        File::options().write(true).open(path).unwrap().set_modified(at).unwrap();
+    }
+
+    /// The stale copy A (`~/.claude`) and the full copy B (account): A is B's start plus a
+    /// metadata tail, and was written last.
+    fn stale_and_full(root: &Path) -> (PathBuf, PathBuf) {
+        let a = root.join("home").join("s1.jsonl");
+        let b = root.join("account").join("s1.jsonl");
+        write(&b, &(entry("e1", 0) + &entry("e2", 1) + &meta("session-owner") + &entry("e3", 2)), 600);
+        write(&a, &(entry("e1", 0) + &entry("e2", 1) + &meta("cost-state") + &meta("last-prompt")), 0);
+        (a, b)
+    }
+
+    #[test]
+    fn u1_a_start_with_other_metadata_is_behind() {
+        let root = temp_dir("u1");
+        let (a, b) = stale_and_full(&root);
+        assert_eq!(compare(&a, &b).unwrap(), Order::Behind);
+        assert_eq!(compare(&b, &a).unwrap(), Order::Ahead);
+        assert_eq!(compare(&b, &b).unwrap(), Order::Same);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn u2_copies_with_their_own_entries_diverge() {
+        let root = temp_dir("u2");
+        let (a, b) = (root.join("a.jsonl"), root.join("b.jsonl"));
+        write(&a, &(entry("e1", 0) + &entry("e2", 1) + &entry("x", 2)), 0);
+        write(&b, &(entry("e1", 0) + &entry("e2", 1) + &entry("y", 3) + &entry("z", 4)), 0);
+        assert_eq!(compare(&a, &b).unwrap(), Order::Diverged { a_only: 1, b_only: 2 });
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn u3_last_entry_at_skips_trailing_metadata() {
+        let root = temp_dir("u3");
+        let (a, b) = stale_and_full(&root);
+        let at = |m: u32| DateTime::parse_from_rfc3339(&format!("2026-11-26T05:{m:02}:00Z")).ok();
+        assert_eq!(last_entry_at(&a), at(1));
+        assert_eq!(last_entry_at(&b), at(2));
+        // An entry further back than the tail window is still found.
+        let big = root.join("big.jsonl");
+        write(&big, &(entry("e1", 7) + &meta("pad").repeat(TAIL_BYTES as usize / 20)), 0);
+        assert_eq!(last_entry_at(&big), at(7));
+        assert_eq!(last_entry_at(&root.join("none.jsonl")), None);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn u4_a_stale_live_copy_never_refreshes_the_full_one() {
+        let root = temp_dir("u4");
+        let (a, b) = stale_and_full(&root);
+        assert!(!should_refresh(&a, &b));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn u5_a_full_live_copy_refreshes_its_start() {
+        let root = temp_dir("u5");
+        let (a, b) = stale_and_full(&root);
+        assert!(should_refresh(&b, &a));
+        // Diverged or equal: never.
+        let x = root.join("x.jsonl");
+        write(&x, &(entry("e1", 0) + &entry("x", 5)), 0);
+        assert!(!should_refresh(&x, &b) && !should_refresh(&b, &x));
+        assert!(!should_refresh(&b, &b));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn p1_a_stale_copy_changing_is_ignored() {
+        let root = temp_dir("p1");
+        let (a, b) = stale_and_full(&root);
+        let dirs = [root.join("home"), root.join("account")];
+        assert_eq!(pick_claude_transcript(&dirs, "s1", Some(&b), Some(&a)), None);
+        assert_eq!(pick_claude_transcript(&dirs, "s1", Some(&b), Some(&b)), Some(b.clone()));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn p2_a_run_on_the_stale_copy_moves_to_the_full_one() {
+        let root = temp_dir("p2");
+        let (a, b) = stale_and_full(&root);
+        let dirs = [root.join("home"), root.join("account")];
+        assert_eq!(pick_claude_transcript(&dirs, "s1", Some(&a), None), Some(b.clone()));
+        assert_eq!(pick_claude_transcript(&dirs, "s1", None, None), Some(b));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
+    async fn r5_a_run_on_the_stale_copy_is_rebuilt_from_the_full_one_never_from_a_diverged_one() {
+        use crate::commands::sessions::{parse_transcript, upsert_session_run_core, SyncOutcome};
+        let root = temp_dir("r5");
+        let cwd = root.join("proj").to_string_lossy().into_owned();
+        let runs = root.join("proj").join(".puppeteer").join("runs");
+        std::fs::create_dir_all(&runs).unwrap();
+        let e = |id: &str, min: u32| entry_in(&cwd, id, min);
+        let (a, b, x) = (root.join("home/s1.jsonl"), root.join("account/s1.jsonl"), root.join("other/s1.jsonl"));
+        write(&b, &(e("e1", 0) + &e("e2", 1) + &e("e3", 2)), 600);
+        write(&a, &(e("e1", 0) + &e("e2", 1) + &meta("cost-state")), 0);
+        write(&x, &(e("e1", 0) + &e("x1", 9)), 0);
+
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'p', ?, 'c')")
+            .bind(&cwd)
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO runs (id, project_id, type, status, engine, session_id, transcript_path, transcript_synced_size, title, title_auto, created_at)
+             VALUES ('r1', 'p1', 'session', 'done', 'claude', 's1', ?, ?, 't', 0, 'c')",
+        )
+        .bind(a.to_str().unwrap())
+        .bind(std::fs::metadata(&a).unwrap().len() as i64)
+        .execute(&db)
+        .await
+        .unwrap();
+        let log = runs.join("r1.log");
+        std::fs::write(&log, "short\n").unwrap();
+        let sync = |file: PathBuf| {
+            let (db, cwd) = (db.clone(), cwd.clone());
+            async move { upsert_session_run_core(&db, "p1", "p", &cwd, "s1", "claude", &file, parse_transcript, true, false).await }
+        };
+        let tracked = || async { sqlx::query_scalar::<_, String>("SELECT transcript_path FROM runs").fetch_one(&db).await.unwrap() };
+
+        let full = pick_claude_transcript(&[root.join("home"), root.join("account")], "s1", Some(&a), None).unwrap();
+        assert!(matches!(sync(full).await, Ok(SyncOutcome::Updated(id)) if id == "r1"));
+        assert_eq!(tracked().await, b.to_string_lossy());
+        let text = std::fs::read_to_string(&log).unwrap();
+        assert!(text.contains("turn e3"), "{text}");
+
+        // A diverged copy, though its last entry is later, never replaces the log.
+        assert!(matches!(sync(x).await, Ok(SyncOutcome::Skipped)));
+        assert_eq!(tracked().await, b.to_string_lossy());
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), text);
+        let _ = std::fs::remove_dir_all(root);
+    }
+}

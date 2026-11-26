@@ -52,6 +52,7 @@ pub mod session_flags_backup;
 pub mod session_search;
 pub mod session_titles;
 pub mod sessions;
+pub(crate) mod transcript_copies;
 pub mod settings;
 pub mod settings_backup;
 pub mod skill_allocation;

@@ -489,7 +489,7 @@ async fn upsert_session_run_once(
 
     // Existing run for this session?
     if let Some(row) =
-        sqlx::query("SELECT id, status, transcript_synced_size, finished_at, title, title_auto FROM runs WHERE project_id = ? AND session_id = ?")
+        sqlx::query("SELECT id, status, transcript_path, transcript_synced_size, finished_at, title, title_auto FROM runs WHERE project_id = ? AND session_id = ?")
             .bind(project_id)
             .bind(session_id)
             .fetch_optional(db)
@@ -498,6 +498,7 @@ async fn upsert_session_run_once(
     {
         let id: String = row.get("id");
         let status: String = row.get("status");
+        let tracked: Option<String> = row.get("transcript_path");
         let synced_size: Option<i64> = row.get("transcript_synced_size");
         let finished_at: Option<String> = row.get("finished_at");
         let title: Option<String> = row.get("title");
@@ -508,7 +509,7 @@ async fn upsert_session_run_once(
         }
         let conv_path = runs_dir.join(format!("{}.log", id));
         let cur_size = file_size(file);
-        let newer = force || match synced_size {
+        let grew = force || match synced_size {
             // We know exactly how many bytes we last mirrored. Since transcripts
             // are append-only, rebuild iff it grew — exact, so a short final tail
             // written just after a previous sync is never missed. A shorter file
@@ -528,6 +529,14 @@ async fn upsert_session_run_once(
                     _ => false,
                 }
             }
+        };
+        // The run follows another copy of the session (RT-01): the bytes mirrored
+        // from that file say nothing about this one. Rebuild only when this copy
+        // holds every entry of the tracked one plus later ones (CA-54).
+        let other_copy = tracked.as_deref().map(Path::new).filter(|t| engine == "claude" && *t != file && t.is_file());
+        let newer = match other_copy {
+            Some(tracked) => super::transcript_copies::should_refresh(file, tracked),
+            None => grew,
         };
         if !newer {
             // An "Imported session" that its transcript could not name at import
@@ -722,26 +731,31 @@ async fn upsert_claude_session_in(
 /// live in several stores — `~/.claude` and an account profile an in-app resume
 /// copied it into — and the copies diverge: the app writes one, the CLI the
 /// other. The run follows `tracked` (its `transcript_path`, the copy it last
-/// resumed or mirrored) unless another copy was written after it.
+/// resumed or mirrored) unless another copy has a later last entry. Never by
+/// mtime: metadata appended to an old copy makes it look newest (CA-54).
 /// - `changed` (the file the watcher saw change): taken when it is the tracked
-///   copy or newer than it; an older copy changing is ignored (`None`), so a
+///   copy or its last entry is later; otherwise it is ignored (`None`), so a
 ///   stale store never overwrites the log.
-/// - no `changed`: the tracked copy, or the newest copy found in `dirs` when one
-///   is newer than it (or nothing is tracked).
+/// - no `changed`: the tracked copy, or the copy found in `dirs` with the
+///   latest last entry when it is later (or nothing is tracked).
 pub(crate) fn pick_claude_transcript(
     dirs: &[PathBuf],
     session_id: &str,
     tracked: Option<&Path>,
     changed: Option<&Path>,
 ) -> Option<PathBuf> {
-    let mtime = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
+    use super::transcript_copies::is_later;
     let tracked = tracked.filter(|p| p.is_file());
     if let Some(changed) = changed {
         if !changed.is_file() {
             return None;
         }
         return match tracked {
-            Some(t) if t != changed && mtime(changed) <= mtime(t) => None,
+            Some(t) if t != changed && !is_later(changed, t) => {
+                // Who writes to the old copy is not known yet; this names it next time.
+                tracing::info!(event = "transcript_copy_ignored", path = %changed.display(), tracked = %t.display());
+                None
+            }
             _ => Some(changed.to_path_buf()),
         };
     }
@@ -751,7 +765,7 @@ pub(crate) fn pick_claude_transcript(
             continue;
         }
         match &best {
-            Some(b) if mtime(&candidate) <= mtime(b) => {}
+            Some(b) if !is_later(&candidate, b) => {}
             _ => best = Some(candidate),
         }
     }
