@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  EMPTY_SELECTION, clickIntent, escClearsSelection, keepListed, planBulk, selectRange, toggleRun,
+  EMPTY_SELECTION, clickIntent, escClearsSelection, keepListed, planBulk, popupOpen, selectRange, toggleRun,
 } from '../runSelection.ts'
 
 const SRC = new URL('../../', import.meta.url).pathname
@@ -119,4 +119,26 @@ test('bulk archive Undo goes by id and reports a failure', () => {
   assert.match(undo, /each\(done\.map\(\(id\) => \(\{ id \}\)\)/)
   assert.doesNotMatch(undo.slice(0, 400), /runs\.runs\.filter/)
   assert.match(undo, /toast\.error\(t\('run\.bulk\.undoFailed'/)
+})
+
+// A Changed files tab keeps its `role="listbox"` mounted while hidden (v-show), so
+// counting every match made each Esc look taken (CR R-1).
+test('popupOpen: only a menu, dialog or listbox on screen counts', () => {
+  const el = (rects) => ({ getClientRects: () => ({ length: rects }) })
+  const root = (...els) => ({
+    querySelectorAll: (sel) => {
+      assert.equal(sel, '[role="menu"], [role="dialog"], [role="listbox"]')
+      return els
+    },
+  })
+  assert.equal(popupOpen(root()), false, 'none mounted')
+  assert.equal(popupOpen(root(el(0))), false, 'a hidden listbox (Changed files tab under v-show)')
+  assert.equal(popupOpen(root(el(0), el(1))), true, 'a visible menu or dialog next to it')
+  assert.equal(popupOpen(root(el(2))), true)
+})
+
+test('History asks popupOpen whether a popup took the Esc', () => {
+  const composable = readFileSync(SRC + 'components/sessions/useRunSelection.ts', 'utf8')
+  assert.match(composable, /escTaken = hasOpenModal\(\) \|\| popupOpen\(document\)/)
+  assert.doesNotMatch(composable, /document\.querySelector\(/)
 })

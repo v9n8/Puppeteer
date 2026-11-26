@@ -11,7 +11,7 @@ import { IS_MAC } from '@/lib/appMenu'
 import { escUnlessIme } from '@/lib/imeKey'
 import { hasOpenModal } from '@/lib/modalStack'
 import {
-  EMPTY_SELECTION, clickIntent, escClearsSelection, keepListed, planBulk, selectRange, toggleRun,
+  EMPTY_SELECTION, clickIntent, escClearsSelection, keepListed, planBulk, popupOpen, selectRange, toggleRun,
   type BulkAction, type BulkPlan, type EscOrigin, type RunSelection,
 } from '@/lib/runSelection'
 
@@ -73,7 +73,7 @@ export function useRunSelection(opts: Options) {
   // before their own listeners close them.
   let escTaken = false
   function noteEscOwner(ev: KeyboardEvent) {
-    if (ev.key === 'Escape') escTaken = hasOpenModal() || !!document.querySelector('[role="menu"], [role="dialog"], [role="listbox"]')
+    if (ev.key === 'Escape') escTaken = hasOpenModal() || popupOpen(document)
   }
   function escOrigin(target: EventTarget | null): EscOrigin {
     if (!(target instanceof HTMLElement)) return 'other'

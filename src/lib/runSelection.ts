@@ -95,7 +95,7 @@ export type EscOrigin = 'rail' | 'field' | 'other'
 
 /**
  * Whether an Esc keydown empties History's selection: rows are picked, nobody
- * took the key first (`taken`: a dialog or menu was open when it was pressed, or
+ * took the key first (`taken`: a dialog or menu was on screen when it was pressed, or
  * a handler prevented it), not the Esc that cancels IME text, not a field's own.
  */
 export function escClearsSelection(
@@ -105,4 +105,15 @@ export function escClearsSelection(
   origin: EscOrigin,
 ): boolean {
   return e.key === 'Escape' && !isImeKey(e) && picked > 0 && !taken && !e.defaultPrevented && origin !== 'field'
+}
+
+const ESC_POPUPS = '[role="menu"], [role="dialog"], [role="listbox"]'
+
+/**
+ * Whether a menu, dialog or listbox is on screen under `root`. Only a shown one
+ * counts: a pane kept mounted with v-show (the Changed files tab's listbox) has
+ * no layout box while hidden, and must not swallow History's Esc.
+ */
+export function popupOpen(root: Pick<ParentNode, 'querySelectorAll'>): boolean {
+  return Array.from(root.querySelectorAll(ESC_POPUPS)).some((el) => el.getClientRects().length > 0)
 }
