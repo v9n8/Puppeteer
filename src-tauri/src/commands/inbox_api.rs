@@ -4,9 +4,26 @@ use crate::inbox_api::{self, server, InboxApiInfo, InboxApiState};
 use crate::slack_threads::SlackThreadsState;
 use tauri::{AppHandle, State};
 
+/// The Inbox API's state. A remote desktop gets it without the bearer token:
+/// holding the token lets anyone on this machine post to the API, so it stays
+/// here (minting a new one is local-only too, see `remote::guard`).
 #[tauri::command]
-pub async fn get_inbox_api_info(api: State<'_, InboxApiState>) -> Result<InboxApiInfo, String> {
-    Ok(api.info())
+pub async fn get_inbox_api_info(
+    webview: tauri::Webview,
+    api: State<'_, InboxApiState>,
+) -> Result<InboxApiInfo, String> {
+    Ok(info_for_caller(
+        api.inner(),
+        crate::remote::guard::from_remote_bridge(&webview),
+    ))
+}
+
+fn info_for_caller(api: &InboxApiState, from_remote: bool) -> InboxApiInfo {
+    let mut info = api.info();
+    if from_remote {
+        info.token.clear();
+    }
+    info
 }
 
 /// Issue a new API token. The old token stops working immediately (the server
@@ -47,4 +64,31 @@ pub async fn set_inbox_api_enabled(
     );
     crate::features::commands::write_legacy(&app, db.inner(), write).await?;
     Ok(api.info())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::remote::{guard::refuses_invoke, ipc::BRIDGE_LABEL};
+
+    #[test]
+    fn a_remote_caller_gets_the_info_without_the_token() {
+        let api = InboxApiState::default();
+        api.set_token("secret-token".into());
+        api.set_port(Some(47821));
+        let remote = info_for_caller(&api, true);
+        assert_eq!(remote.token, "");
+        assert_eq!(remote.port, Some(47821));
+        assert_eq!(remote.base_url.as_deref(), Some("http://127.0.0.1:47821"));
+        // The local UI is unchanged.
+        assert_eq!(info_for_caller(&api, false).token, "secret-token");
+    }
+
+    #[test]
+    fn only_this_machine_regenerates_the_token() {
+        assert!(refuses_invoke(BRIDGE_LABEL, "regenerate_inbox_api_token"));
+        assert!(!refuses_invoke("main", "regenerate_inbox_api_token"));
+        // Reading the state stays open (the token is blanked instead).
+        assert!(!refuses_invoke(BRIDGE_LABEL, "get_inbox_api_info"));
+    }
 }

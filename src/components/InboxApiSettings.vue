@@ -3,7 +3,8 @@
 // extension sends Slack thread links (and translation / grammar-check requests) to. Shows whether it is listening, the base URL and the
 // bearer token (masked; copy / reveal / regenerate). Regenerating invalidates the
 // old token immediately, so it asks first. A master switch turns the whole server
-// off (nothing listens on the port).
+// off (nothing listens on the port). A remote desktop never sees nor regenerates the
+// token (the backend blanks it and refuses the regeneration), so it gets a hint instead.
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, Copy, Eye, EyeOff, Inbox, Loader2, RefreshCw } from 'lucide-vue-next'
@@ -11,12 +12,14 @@ import { Button, Card, InfoTip, ToggleSwitch } from '@/components/ui'
 import SettingsRow from '@/components/settings/SettingsRow.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { isRemoteMode } from '@/lib/ipc/remote'
 import { useInboxApiStore, type InboxApiInfo } from '@/stores/inboxApi'
 
 const { t } = useI18n()
 const { confirm } = useConfirm()
 const { toast } = useToast()
 const store = useInboxApiStore()
+const remoteMode = isRemoteMode()
 
 const info = ref<InboxApiInfo | null>(null)
 const loading = ref(true)
@@ -188,7 +191,8 @@ onMounted(load)
 
         <!-- Token -->
         <SettingsRow :label="t('settings.inboxApi.token')">
-          <div class="flex items-center gap-1.5">
+          <p v-if="remoteMode" class="text-2xs text-muted-foreground">{{ t('settings.inboxApi.tokenLocalOnly') }}</p>
+          <div v-else class="flex items-center gap-1.5">
             <code class="min-w-0 flex-1 truncate rounded-md border border-border/60 bg-muted/30 px-2.5 py-1.5 font-mono text-2xs">
               {{ maskedToken || '—' }}
             </code>
@@ -213,7 +217,7 @@ onMounted(load)
               <component :is="copied === 'token' ? Check : Copy" class="h-3.5 w-3.5" :stroke-width="1.75" />
             </Button>
           </div>
-          <div class="mt-1.5 flex items-center gap-1.5">
+          <div v-if="!remoteMode" class="mt-1.5 flex items-center gap-1.5">
             <Button variant="outline" size="xs" :disabled="regenerating" @click="regenerate">
               <component
                 :is="regenerating ? Loader2 : RefreshCw"

@@ -71,8 +71,9 @@ const LOCAL_ONLY_COMMANDS: &[&str] = &[
     "remote_push_remove",
     "remote_push_set_events",
     "remote_push_test",
-    // Inbox API: opening / closing its local listener.
+    // Inbox API: opening / closing its local listener, and minting its bearer token.
     "set_inbox_api_enabled",
+    "regenerate_inbox_api_token",
     // Feature switches: they start / stop services (the Inbox API listener,
     // Remote Control, …).
     "set_feature",
@@ -284,9 +285,8 @@ const AUDITED_COMMANDS: &[&str] = &[
     // Backups carry (or overwrite) every secret above.
     "export_settings_backup",
     "import_settings_backup",
-    // Inbox API: its bearer token.
+    // Inbox API: its state (the bridge gets it without the bearer token).
     "get_inbox_api_info",
-    "regenerate_inbox_api_token",
     // Skills: switching one on (or one engine of it) for a project, or many at once.
     "apply_skill",
     "apply_skill_bulk",
@@ -940,7 +940,6 @@ mod tests {
             "export_settings_backup",
             "import_settings_backup",
             "get_inbox_api_info",
-            "regenerate_inbox_api_token",
             "secret_notes_list",
             "secret_note_reveal",
             "secret_vault_unlock",
@@ -1009,7 +1008,6 @@ mod tests {
             "export_mcp_server",
             "update_vps_server",
             "export_settings_backup",
-            "regenerate_inbox_api_token",
             "secret_note_reveal",
             "secret_note_copy",
             "secret_vault_unlock",

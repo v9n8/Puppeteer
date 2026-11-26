@@ -512,6 +512,7 @@
     "regenerateMessage": "Token hiện tại sẽ mất hiệu lực ngay lập tức; cần cập nhật token mới cho extension. Tiếp tục?",
     "regenerated": "Đã tạo token mới",
     "regenerateHint": "Token cũ mất hiệu lực ngay.",
+    "tokenLocalOnly": "Chỉ hiện trên máy host: sao chép hoặc tạo lại token ngay trên máy đó.",
     "usage": "Định dạng request"
   },
   "azure": {

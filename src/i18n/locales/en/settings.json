@@ -512,6 +512,7 @@
     "regenerateMessage": "The current token stops working immediately; the extension must be updated with the new one. Continue?",
     "regenerated": "New token generated",
     "regenerateHint": "Invalidates the old token immediately.",
+    "tokenLocalOnly": "Only shown on the host itself: copy it or regenerate it there.",
     "usage": "Request format"
   },
   "azure": {
