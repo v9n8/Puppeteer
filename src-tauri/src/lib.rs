@@ -81,11 +81,7 @@ use commands::google::{
     list_google_accounts, reauth_google_account, rename_google_account,
     set_default_google_account, validate_google_account,
 };
-use commands::groups::{
-    apply_group_to_all_projects, create_group, delete_group, disable_group_for_project,
-    enable_group_for_project, get_group_members, get_item_groups, get_project_groups, list_groups,
-    reorder_groups, set_group_members, update_group,
-};
+use commands::groups::{disable_group_for_project, enable_group_for_project, get_project_groups};
 use commands::notifications::{
     show_calendar_reminder, show_permission_notification, show_run_finished_notification,
     show_schedule_failed_notification,
@@ -551,18 +547,9 @@ pub fn run() {
             get_instruction_warnings,
             memory_read,
             memory_write,
-            list_groups,
-            create_group,
-            update_group,
-            delete_group,
-            reorder_groups,
-            get_group_members,
-            get_item_groups,
-            set_group_members,
             get_project_groups,
             enable_group_for_project,
             disable_group_for_project,
-            apply_group_to_all_projects,
             list_mcp_servers,
             get_mcp_server,
             create_mcp_server,

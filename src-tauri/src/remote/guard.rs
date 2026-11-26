@@ -360,12 +360,11 @@ const AUDITED_COMMANDS: &[&str] = &[
     "set_project_azure_account",
     // VPS servers: dropping one (and its SSH key).
     "delete_vps_server",
-    // Skills / rules / groups written into every project at once.
+    // Skills / rules written into every project at once.
     "apply_skill_to_all_projects",
     "reapply_skills",
     "apply_rule_to_all_projects",
     "reapply_rules",
-    "apply_group_to_all_projects",
     // Conductor: how many workers run at once on this machine.
     "set_conductor_max_workers",
     // Project files: creating one, deleting a file or folder (the file policy still bounds where).
@@ -1063,7 +1062,6 @@ mod tests {
             "reapply_skills",
             "apply_rule_to_all_projects",
             "reapply_rules",
-            "apply_group_to_all_projects",
             "set_conductor_max_workers",
             "create_file",
             "delete_entry",

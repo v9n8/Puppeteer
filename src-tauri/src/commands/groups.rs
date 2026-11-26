@@ -12,14 +12,11 @@
 //!     group still claims.
 
 use crate::commands::projects::{apply_skill_to_project, remove_skill_from_project_inner};
-use crate::commands::rules::{
-    apply_rule_to_project, remove_rule_from_project_inner, ApplyAllOutcome, ApplyFailure,
-};
+use crate::commands::rules::{apply_rule_to_project, remove_rule_from_project_inner};
 use crate::db::Db;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use sqlx::Row;
 use tauri::State;
-use uuid::Uuid;
 
 /// Every command here is refused while it is off (`features::require`).
 pub const FEATURE: &str = "library.groups";
@@ -82,36 +79,6 @@ impl GroupKind {
             GroupKind::Rule => "rule_id",
         }
     }
-}
-
-#[derive(Debug, Serialize, Clone)]
-pub struct Group {
-    pub id: String,
-    pub name: String,
-    pub description: String,
-    pub color: Option<String>,
-    pub position: i64,
-    pub member_count: i64,
-    pub updated_at: String,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct CreateGroupPayload {
-    pub name: String,
-    #[serde(default)]
-    pub description: String,
-    #[serde(default)]
-    pub color: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct UpdateGroupPayload {
-    pub id: String,
-    pub name: String,
-    #[serde(default)]
-    pub description: String,
-    #[serde(default)]
-    pub color: Option<String>,
 }
 
 /// One group as seen from a project: how many of its members are applied, and whether the project
@@ -313,236 +280,10 @@ async fn apply_members(
     outcome
 }
 
-// ---- Group CRUD ---------------------------------------------------------------
-
-#[tauri::command]
-pub async fn list_groups(db: State<'_, Db>, kind: String) -> Result<Vec<Group>, String> {
-    crate::features::require(db.inner(), FEATURE).await?;
-    let kind = GroupKind::parse(&kind)?;
-    let rows = sqlx::query(&format!(
-        "SELECT g.id, g.name, g.description, g.color, g.position, g.updated_at,
-                (SELECT COUNT(*) FROM {members} m WHERE m.group_id = g.id) as member_count
-         FROM {groups} g
-         ORDER BY g.position, g.name",
-        members = kind.members_table(),
-        groups = kind.groups_table(),
-    ))
-    .fetch_all(db.inner())
-    .await
-    .map_err(|e| e.to_string())?;
-
-    Ok(rows
-        .iter()
-        .map(|row| Group {
-            id: row.get("id"),
-            name: row.get("name"),
-            description: row.get("description"),
-            color: row.get("color"),
-            position: row.get("position"),
-            member_count: row.get("member_count"),
-            updated_at: row.get("updated_at"),
-        })
-        .collect())
-}
-
-fn validate_group_name(name: &str) -> Result<(), String> {
-    if name.trim().is_empty() {
-        return Err("Group name cannot be empty".to_string());
-    }
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn create_group(
-    db: State<'_, Db>,
-    kind: String,
-    payload: CreateGroupPayload,
-) -> Result<Group, String> {
-    crate::features::require(db.inner(), FEATURE).await?;
-    let kind = GroupKind::parse(&kind)?;
-    let name = payload.name.trim().to_string();
-    validate_group_name(&name)?;
-
-    let next_position: i64 = sqlx::query(&format!(
-        "SELECT COALESCE(MAX(position), -1) + 1 as next FROM {}",
-        kind.groups_table()
-    ))
-    .fetch_one(db.inner())
-    .await
-    .map_err(|e| e.to_string())?
-    .get("next");
-
-    let id = Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().to_rfc3339();
-    sqlx::query(&format!(
-        "INSERT INTO {} (id, name, description, color, position, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)",
-        kind.groups_table()
-    ))
-    .bind(&id)
-    .bind(&name)
-    .bind(&payload.description)
-    .bind(&payload.color)
-    .bind(next_position)
-    .bind(&now)
-    .bind(&now)
-    .execute(db.inner())
-    .await
-    .map_err(|e| format!("Could not create group: {}", e))?;
-
-    Ok(Group {
-        id,
-        name,
-        description: payload.description,
-        color: payload.color,
-        position: next_position,
-        member_count: 0,
-        updated_at: now,
-    })
-}
-
-#[tauri::command]
-pub async fn update_group(
-    db: State<'_, Db>,
-    kind: String,
-    payload: UpdateGroupPayload,
-) -> Result<Group, String> {
-    crate::features::require(db.inner(), FEATURE).await?;
-    let kind = GroupKind::parse(&kind)?;
-    let name = payload.name.trim().to_string();
-    validate_group_name(&name)?;
-
-    let now = chrono::Utc::now().to_rfc3339();
-    sqlx::query(&format!(
-        "UPDATE {} SET name = ?, description = ?, color = ?, updated_at = ? WHERE id = ?",
-        kind.groups_table()
-    ))
-    .bind(&name)
-    .bind(&payload.description)
-    .bind(&payload.color)
-    .bind(&now)
-    .bind(&payload.id)
-    .execute(db.inner())
-    .await
-    .map_err(|e| format!("Could not update group: {}", e))?;
-
-    let member_count: i64 = sqlx::query(&format!(
-        "SELECT COUNT(*) as c FROM {} WHERE group_id = ?",
-        kind.members_table()
-    ))
-    .bind(&payload.id)
-    .fetch_one(db.inner())
-    .await
-    .map_err(|e| e.to_string())?
-    .get("c");
-
-    let position: i64 = sqlx::query(&format!(
-        "SELECT position FROM {} WHERE id = ?",
-        kind.groups_table()
-    ))
-    .bind(&payload.id)
-    .fetch_one(db.inner())
-    .await
-    .map_err(|e| e.to_string())?
-    .get("position");
-
-    Ok(Group {
-        id: payload.id,
-        name,
-        description: payload.description,
-        color: payload.color,
-        position,
-        member_count,
-        updated_at: now,
-    })
-}
-
-/// Persist a new group order. The frontend sends every id top-to-bottom; each
-/// row's position becomes its index, in one transaction.
-#[tauri::command]
-pub async fn reorder_groups(
-    db: State<'_, Db>,
-    kind: String,
-    ids: Vec<String>,
-) -> Result<(), String> {
-    crate::features::require(db.inner(), FEATURE).await?;
-    let kind = GroupKind::parse(&kind)?;
-    let sql = format!("UPDATE {} SET position = ? WHERE id = ?", kind.groups_table());
-    let mut tx = db.inner().begin().await.map_err(|e| e.to_string())?;
-    for (index, id) in ids.iter().enumerate() {
-        sqlx::query(&sql)
-            .bind(index as i64)
-            .bind(id)
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| e.to_string())?;
-    }
-    tx.commit().await.map_err(|e| e.to_string())?;
-    Ok(())
-}
-
-/// Delete the group itself. Members and project links go with it (ON DELETE CASCADE); the skills
-/// and rules themselves — and whatever is already applied to projects — are left untouched.
-#[tauri::command]
-pub async fn delete_group(db: State<'_, Db>, kind: String, group_id: String) -> Result<(), String> {
-    crate::features::require(db.inner(), FEATURE).await?;
-    let kind = GroupKind::parse(&kind)?;
-    sqlx::query(&format!("DELETE FROM {} WHERE id = ?", kind.groups_table()))
-        .bind(&group_id)
-        .execute(db.inner())
-        .await
-        .map_err(|e| e.to_string())?;
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn get_group_members(
-    db: State<'_, Db>,
-    kind: String,
-    group_id: String,
-) -> Result<Vec<String>, String> {
-    crate::features::require(db.inner(), FEATURE).await?;
-    let kind = GroupKind::parse(&kind)?;
-    member_ids(db.inner(), kind, &group_id).await
-}
-
-/// All group ids each item belongs to, keyed by item id — lets list views show group badges
-/// without a round trip per item.
-#[tauri::command]
-pub async fn get_item_groups(
-    db: State<'_, Db>,
-    kind: String,
-) -> Result<Vec<(String, String)>, String> {
-    crate::features::require(db.inner(), FEATURE).await?;
-    let kind = GroupKind::parse(&kind)?;
-    let rows = sqlx::query(&format!(
-        "SELECT {item} as item_id, group_id FROM {members}",
-        item = kind.item_col(),
-        members = kind.members_table(),
-    ))
-    .fetch_all(db.inner())
-    .await
-    .map_err(|e| e.to_string())?;
-    Ok(rows
-        .iter()
-        .map(|r| (r.get::<String, _>("item_id"), r.get::<String, _>("group_id")))
-        .collect())
-}
+// ---- Membership ---------------------------------------------------------------
 
 /// Overwrite a group's membership, then reconcile every project running the group: newly added
 /// items get applied, dropped items get removed unless they're hand-picked or claimed elsewhere.
-#[tauri::command]
-pub async fn set_group_members(
-    db: State<'_, Db>,
-    kind: String,
-    group_id: String,
-    item_ids: Vec<String>,
-) -> Result<GroupApplyOutcome, String> {
-    crate::features::require(db.inner(), FEATURE).await?;
-    let kind = GroupKind::parse(&kind)?;
-    set_group_members_inner(db.inner(), kind, &group_id, item_ids).await
-}
-
 pub(crate) async fn set_group_members_inner(
     db: &Db,
     kind: GroupKind,
@@ -754,50 +495,6 @@ pub async fn disable_group_for_project(
     }
 
     Ok(outcome)
-}
-
-/// Switch a group on for every project at once — the group-level counterpart of
-/// `apply_skill_to_all_projects`.
-#[tauri::command]
-pub async fn apply_group_to_all_projects(
-    db: State<'_, Db>,
-    kind: String,
-    group_id: String,
-) -> Result<ApplyAllOutcome, String> {
-    crate::features::require(db.inner(), FEATURE).await?;
-    let kind = GroupKind::parse(&kind)?;
-    let db = db.inner();
-
-    let rows = sqlx::query("SELECT id, name FROM projects WHERE deleted_at IS NULL ORDER BY name")
-        .fetch_all(db)
-        .await
-        .map_err(|e| e.to_string())?;
-
-    let mut applied = 0;
-    let mut failures = Vec::new();
-    for row in &rows {
-        let project_id: String = row.get("id");
-        let project_name: String = row.get("name");
-        match enable_group(db, kind, &project_id, &group_id).await {
-            Ok(outcome) if outcome.failures.is_empty() => applied += 1,
-            Ok(outcome) => failures.push(ApplyFailure {
-                project_id,
-                project_name,
-                error: outcome
-                    .failures
-                    .iter()
-                    .map(|f| format!("{}: {}", f.item_name, f.error))
-                    .collect::<Vec<_>>()
-                    .join("; "),
-            }),
-            Err(error) => failures.push(ApplyFailure {
-                project_id,
-                project_name,
-                error,
-            }),
-        }
-    }
-    Ok(ApplyAllOutcome { applied, failures })
 }
 
 #[cfg(test)]
