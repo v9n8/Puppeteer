@@ -11,6 +11,9 @@
 //! - Which copy to read: the one whose last entry is later ([`is_later`]) — cheap, the tail only.
 //! - Overwriting a copy: only when it is the start of the other ([`should_refresh`]); two
 //!   diverged copies are both kept, with a `transcript_diverged` warning.
+//!
+//! Codex rollouts (CA-55) carry no `uuid`; Codex only appends to them, so their order is
+//! byte for byte ([`rollout_should_refresh`], [`rollout_is_later`]).
 
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
@@ -76,6 +79,11 @@ pub(crate) fn compare(a: &Path, b: &Path) -> io::Result<Order> {
 /// The `timestamp` of the last entry (line with a `uuid`) of a transcript. Reads the last
 /// [`TAIL_BYTES`] first, the whole file when no entry ends there. `None` when it has none.
 pub(crate) fn last_entry_at(path: &Path) -> Option<DateTime<FixedOffset>> {
+    last_at(path, true)
+}
+
+/// The last `timestamp` of a file, from lines with a `uuid` only when `entries_only`.
+fn last_at(path: &Path, entries_only: bool) -> Option<DateTime<FixedOffset>> {
     let mut file = File::open(path).ok()?;
     let len = file.metadata().ok()?.len();
     if len > TAIL_BYTES {
@@ -84,19 +92,19 @@ pub(crate) fn last_entry_at(path: &Path) -> Option<DateTime<FixedOffset>> {
         file.by_ref().read_to_end(&mut tail).ok()?;
         // The window starts mid-line: its first piece is not a whole line.
         let whole = tail.iter().position(|b| *b == b'\n').map_or(&[][..], |at| &tail[at + 1..]);
-        if let Some(at) = last_stamp(whole) {
+        if let Some(at) = last_stamp(whole, entries_only) {
             return Some(at);
         }
         file.seek(SeekFrom::Start(0)).ok()?;
     }
     let mut all = Vec::new();
     file.read_to_end(&mut all).ok()?;
-    last_stamp(&all)
+    last_stamp(&all, entries_only)
 }
 
-fn last_stamp(lines: &[u8]) -> Option<DateTime<FixedOffset>> {
+fn last_stamp(lines: &[u8], entries_only: bool) -> Option<DateTime<FixedOffset>> {
     lines.split(|b| *b == b'\n').rev().find_map(|line| {
-        let h = head(line).filter(|h| h.uuid.is_some())?;
+        let h = head(line).filter(|h| !entries_only || h.uuid.is_some())?;
         DateTime::parse_from_rfc3339(h.timestamp.as_deref()?).ok()
     })
 }
@@ -118,13 +126,7 @@ pub(crate) fn should_refresh(live: &Path, dest: &Path) -> bool {
     match compare(dest, live) {
         Ok(Order::Behind) => true,
         Ok(Order::Diverged { a_only, b_only }) => {
-            tracing::warn!(
-                event = "transcript_diverged",
-                live = %live.display(),
-                dest = %dest.display(),
-                live_only = b_only,
-                dest_only = a_only,
-            );
+            warn_diverged("claude", live, dest, b_only, a_only);
             false
         }
         Ok(_) => false,
@@ -132,6 +134,68 @@ pub(crate) fn should_refresh(live: &Path, dest: &Path) -> bool {
             tracing::warn!(event = "transcript_compare_failed", live = %live.display(), dest = %dest.display(), error = %e);
             false
         }
+    }
+}
+
+/// Both copies have entries (Codex: lines) of their own: neither is overwritten.
+fn warn_diverged(engine: &str, live: &Path, dest: &Path, live_only: usize, dest_only: usize) {
+    tracing::warn!(
+        event = "transcript_diverged",
+        engine,
+        live = %live.display(),
+        dest = %dest.display(),
+        live_only,
+        dest_only,
+    );
+}
+
+/// How rollout `a` relates to rollout `b`, byte for byte. Diverged counts the lines
+/// after the lines they share.
+fn rollout_order(a: &Path, b: &Path) -> io::Result<Order> {
+    let (a, b) = (std::fs::read(a)?, std::fs::read(b)?);
+    Ok(if a == b {
+        Order::Same
+    } else if b.starts_with(&a) {
+        Order::Behind
+    } else if a.starts_with(&b) {
+        Order::Ahead
+    } else {
+        let lines = |v: &[u8]| v.split(|c| *c == b'\n').filter(|l| !l.is_empty()).count();
+        let shared = a.split(|c| *c == b'\n').zip(b.split(|c| *c == b'\n')).take_while(|(x, y)| x == y).count();
+        Order::Diverged { a_only: lines(&a).saturating_sub(shared), b_only: lines(&b).saturating_sub(shared) }
+    })
+}
+
+/// Whether Codex rollout `dest` may be overwritten with `live`: only when `dest` is a
+/// byte-for-byte start of `live` (CA-55). Diverged rollouts are both kept, with a warning.
+pub(crate) fn rollout_should_refresh(live: &Path, dest: &Path) -> bool {
+    match rollout_order(dest, live) {
+        Ok(Order::Behind) => true,
+        Ok(Order::Diverged { a_only, b_only }) => {
+            warn_diverged("codex", live, dest, b_only, a_only);
+            false
+        }
+        _ => false,
+    }
+}
+
+/// Rollout `a` is the one to read rather than `b`: the full one of a start / full pair;
+/// of two diverged ones, the one whose last line is later (with a warning). Equal or
+/// unreadable: `false`, so the caller keeps the rollout it already has.
+pub(crate) fn rollout_is_later(a: &Path, b: &Path) -> bool {
+    match rollout_order(a, b) {
+        Ok(Order::Ahead) => true,
+        Ok(Order::Diverged { a_only, b_only }) => {
+            let later = match (last_at(a, false), last_at(b, false)) {
+                (Some(x), Some(y)) => x > y,
+                (Some(_), None) => true,
+                _ => false,
+            };
+            let (kept, other, kept_only, other_only) = if later { (a, b, a_only, b_only) } else { (b, a, b_only, a_only) };
+            warn_diverged("codex", kept, other, kept_only, other_only);
+            later
+        }
+        _ => false,
     }
 }
 
@@ -303,6 +367,57 @@ mod tests {
         assert!(matches!(sync(x).await, Ok(SyncOutcome::Skipped)));
         assert_eq!(tracked().await, b.to_string_lossy());
         assert_eq!(std::fs::read_to_string(&log).unwrap(), text);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// One Codex rollout line, at minute `min` of 05:00Z.
+    fn rollout_line(min: u32, text: &str) -> String {
+        let line = serde_json::json!({"timestamp": format!("2026-11-26T05:{min:02}:00.000Z"), "type": "event_msg",
+            "payload": {"type": "agent_message", "message": text}});
+        format!("{line}\n")
+    }
+
+    fn rollout(root: &Path, thread: &str, body: &str, secs_ago: u64) -> PathBuf {
+        let file = root.join("2026/11/26").join(format!("rollout-2026-11-26T05-00-00-{thread}.jsonl"));
+        write(&file, body, secs_ago);
+        file
+    }
+
+    #[test]
+    fn c1_a_live_rollout_that_does_not_start_with_dest_never_overwrites_it() {
+        let root = temp_dir("c1");
+        let dest = rollout(&root.join("a"), "t1", &(rollout_line(0, "one") + &rollout_line(1, "two")), 600);
+        let live = rollout(&root.join("b"), "t1", &rollout_line(0, "one"), 0);
+        assert!(!rollout_should_refresh(&live, &dest));
+        let other = rollout(&root.join("c"), "t1", &(rollout_line(0, "one") + &rollout_line(2, "else")), 0);
+        assert!(!rollout_should_refresh(&other, &dest));
+        assert_eq!(std::fs::read_to_string(&dest).unwrap(), rollout_line(0, "one") + &rollout_line(1, "two"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn c2_a_live_rollout_that_extends_dest_refreshes_it() {
+        let root = temp_dir("c2");
+        let dest = rollout(&root.join("a"), "t1", &rollout_line(0, "one"), 0);
+        let live = rollout(&root.join("b"), "t1", &(rollout_line(0, "one") + &rollout_line(1, "two")), 600);
+        assert!(rollout_should_refresh(&live, &dest));
+        assert!(!rollout_should_refresh(&live, &live));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn c3_the_full_rollout_is_chosen_over_a_newer_short_one() {
+        use crate::commands::codex_sessions::codex_session_file_in;
+        let root = temp_dir("c3");
+        let (a, b, c) = (root.join("a"), root.join("b"), root.join("c"));
+        let full = rollout(&a, "t1", &(rollout_line(0, "one") + &rollout_line(1, "two")), 600);
+        rollout(&b, "t1", &rollout_line(0, "one"), 0);
+        assert_eq!(codex_session_file_in(&[a.clone(), b.clone()], "t1"), Some(full.clone()));
+        assert_eq!(codex_session_file_in(&[b.clone(), a.clone()], "t1"), Some(full.clone()));
+        // Diverged: the later last line wins, whatever the mtimes.
+        let later = rollout(&c, "t1", &(rollout_line(0, "one") + &rollout_line(5, "else")), 900);
+        assert_eq!(codex_session_file_in(&[a.clone(), c.clone()], "t1"), Some(later.clone()));
+        assert_eq!(codex_session_file_in(&[c, a], "t1"), Some(later));
         let _ = std::fs::remove_dir_all(root);
     }
 }

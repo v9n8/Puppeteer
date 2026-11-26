@@ -16,6 +16,7 @@
 use super::sessions::{
     upsert_session_run_core, ParsedTranscript, SyncOutcome, UsageTotals,
 };
+use super::transcript_copies::{rollout_is_later, rollout_should_refresh};
 use crate::db::Db;
 use chrono::TimeZone;
 use serde_json::Value;
@@ -174,7 +175,8 @@ pub(crate) async fn codex_session_file(db: &Db, session_id: &str) -> Option<Path
 }
 
 /// [`codex_session_file`] over `roots`. A thread that switched accounts has a
-/// copy of its rollout in each home it ran under; the newest is the live one.
+/// copy of its rollout in each home it ran under; the live one is the full one,
+/// judged by content, never by mtime ([`rollout_is_later`], CA-55).
 pub(crate) fn codex_session_file_in(roots: &[PathBuf], session_id: &str) -> Option<PathBuf> {
     let suffix = format!("-{}.jsonl", session_id);
     roots
@@ -185,23 +187,15 @@ pub(crate) fn codex_session_file_in(roots: &[PathBuf], session_id: &str) -> Opti
                 .and_then(|n| n.to_str())
                 .is_some_and(|n| n.ends_with(&suffix))
         })
-        .reduce(|newest, p| if is_newer(&p, &newest) { p } else { newest })
-}
-
-/// `a` was modified strictly after `b` (false when either mtime is unreadable).
-fn is_newer(a: &Path, b: &Path) -> bool {
-    let mtime = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
-    match (mtime(a), mtime(b)) {
-        (Some(a), Some(b)) => a > b,
-        _ => false,
-    }
+        .reduce(|best, p| if rollout_is_later(&p, &best) { p } else { best })
 }
 
 /// Make thread `session_id` resumable from the rollout store `target`: Codex
 /// finds a thread by its rollout under the active `CODEX_HOME`, so a session
 /// that ran under another login gets a copy there, at the same dated path. A
-/// copy already in `target` is refreshed when the live rollout (`live`, else
-/// the newest in `roots`) is newer, or resuming it would drop the later turns.
+/// copy already in `target` is refreshed when it is the start of the live
+/// rollout (`live`, else the full one in `roots`), or resuming it would drop
+/// the later turns; a copy with lines of its own is never overwritten (CA-55).
 /// Returns the rollout the resumed thread appends to; `None` when the thread
 /// has no rollout anywhere.
 pub(crate) fn mirror_rollout(
@@ -220,7 +214,7 @@ pub(crate) fn mirror_rollout(
             .map_err(|e| format!("Failed to copy Codex rollout from {} to {}: {e}", src.display(), dest.display()))
     };
     if let Some(dest) = codex_session_file_in(&[target.to_path_buf()], session_id) {
-        if let Some(live) = live.filter(|l| *l != dest && is_newer(l, &dest)) {
+        if let Some(live) = live.filter(|l| *l != dest && rollout_should_refresh(l, &dest)) {
             copy(&live, &dest)?;
         }
         return Ok(Some(dest));
@@ -498,7 +492,7 @@ async fn reconcile_codex(db: &Db, project_id: &str) -> Result<i64, String> {
     }
 
     // A thread that switched accounts has a rollout in each home it ran
-    // under: mirror the newest.
+    // under: mirror the full one.
     let mut threads: std::collections::HashMap<String, PathBuf> = std::collections::HashMap::new();
     for file in roots.iter().flat_map(|root| all_rollout_files(root)) {
         let Some((cwd, thread_id)) = rollout_meta(&file) else {
@@ -509,7 +503,7 @@ async fn reconcile_codex(db: &Db, project_id: &str) -> Result<i64, String> {
         }
         match threads.entry(thread_id) {
             std::collections::hash_map::Entry::Occupied(mut e) => {
-                if is_newer(&file, e.get()) {
+                if rollout_is_later(&file, e.get()) {
                     e.insert(file);
                 }
             }
@@ -937,10 +931,10 @@ mod tests {
     }
 
     #[test]
-    fn the_newest_copy_of_a_thread_wins() {
+    fn the_full_copy_of_a_thread_wins() {
         let (a, b) = (store("a"), store("b"));
-        write_rollout(&a, "t1", "old", 60);
-        let newer = write_rollout(&b, "t1", "new", 0);
+        write_rollout(&a, "t1", "old\n", 0);
+        let newer = write_rollout(&b, "t1", "old\nnew\n", 60);
         assert_eq!(codex_session_file_in(&[a.clone(), b.clone()], "t1"), Some(newer.clone()));
         assert_eq!(codex_session_file_in(&[b.clone(), a.clone()], "t1"), Some(newer));
         assert_eq!(codex_session_file_in(&[a.clone(), b.clone()], "t2"), None);
