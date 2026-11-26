@@ -64,6 +64,7 @@ import { useRunsStore } from '@/stores/runs'
 import { refreshTray, buildSessionItems } from '@/lib/tray'
 import { openOverlayOnFocusedWindow } from '@/lib/openWindowsActions'
 import { useWindowRunStatus } from '@/composables/useWindowRunStatus'
+import { useUnseenBadge } from '@/composables/useUnseenBadge'
 import WindowsOverlay from '@/components/windows/WindowsOverlay.vue'
 import { useBackgroundProcessesStore } from '@/stores/backgroundProcesses'
 import OrphanProcessesPrompt from '@/components/processes/OrphanProcessesPrompt.vue'
@@ -138,6 +139,7 @@ if (isSessionWindow && SESSION_WINDOW_RUN_ID) {
 // stream events shouldn't rebuild the native menu on every one.
 if (!isPopoutWindow && !isSessionWindow) {
   useWindowRunStatus()
+  useUnseenBadge()
   let trayTimer: ReturnType<typeof setTimeout> | null = null
   watch(
     () => `${live.runningIds.length}|${JSON.stringify(buildSessionItems())}`,

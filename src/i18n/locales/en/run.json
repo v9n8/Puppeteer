@@ -80,6 +80,7 @@
   "lastActivity": "Last activity",
   "waitingForAnswer": "Waiting for your answer",
   "waitingForPermission": "Waiting for your permission",
+  "unseenDone": "Finished, not seen yet",
   "openIssueOnGithub": "Open this issue on GitHub",
   "openPrOnGithub": "Open this PR on GitHub",
   "refetchIssue": "Re-fetch this issue content from GitHub (keeps AI result)",

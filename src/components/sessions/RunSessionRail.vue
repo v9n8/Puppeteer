@@ -11,6 +11,7 @@ import {
 } from 'lucide-vue-next'
 import RunActionItems from '@/components/RunActionItems.vue'
 import HistoryFlagFilter from '@/components/sessions/HistoryFlagFilter.vue'
+import HistoryUnseenDot from '@/components/sessions/HistoryUnseenDot.vue'
 import FileTree from '@/components/FileTree.vue'
 import { Button, Input, DropdownMenu, ContextMenu } from '@/components/ui'
 import { projectTileClass, swatchClass } from '@/lib/projectAppearance'
@@ -329,6 +330,8 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
                   class="relative h-4 w-4"
                 />
               </span>
+              <!-- Finished while the user looked elsewhere (all densities). -->
+              <HistoryUnseenDot :run-id="run.id" />
               <!-- Relative age (compact/dense). The ⋯ trigger takes the row's
                    end on hover, so the time steps aside. -->
               <span

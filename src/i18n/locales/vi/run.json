@@ -80,6 +80,7 @@
   "lastActivity": "Hoạt động gần nhất",
   "waitingForAnswer": "Đang chờ bạn trả lời",
   "waitingForPermission": "Đang chờ bạn cấp quyền",
+  "unseenDone": "Đã xong, bạn chưa xem",
   "openIssueOnGithub": "Mở issue này trên GitHub",
   "openPrOnGithub": "Mở PR này trên GitHub",
   "refetchIssue": "Fetch lại nội dung issue này từ GitHub (giữ nguyên kết quả AI)",
