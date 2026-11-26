@@ -165,6 +165,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
       historyToolEntries.value = parseStreamLogWindow(records).entries
     } catch (e) {
       console.warn('[useRunLog] tool records failed', runId, e)
+      if (viewingLogRunId.value !== runId) return
       historyToolEntries.value = []
     }
   }
