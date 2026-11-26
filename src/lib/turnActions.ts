@@ -2,6 +2,7 @@
 // placed by components/StreamLog.vue): where a row goes, what text it acts on,
 // which buttons it shows. Kept free of Vue / Tauri / `@/` imports so it can be
 // unit-tested with `node --test`.
+import { engineTurns } from './turnModel.ts'
 
 export type TurnSide = 'question' | 'answer'
 
@@ -22,16 +23,22 @@ export interface TurnFooter {
   side: TurnSide
   /**
    * Entries the row acts on, inclusive: the `user` entry itself for a
-   * question, everything after it up to the next `user` entry for an answer.
+   * question, one engine turn (lib/turnModel) for an answer.
    */
   from: number
   to: number
+  /**
+   * The `user` entry of the row's user turn, which Fork and Bookmark act on
+   * (a later engine turn's row too); -1 when it is before the loaded window.
+   */
+  promptAt: number
   /** There is text to copy / quote / show (an answer may be tool calls only). */
   hasText: boolean
   /**
    * Where "Rewind to here" goes: the snapshot taken before this question, or
    * for an answer the one before the next question (the state the answer left).
-   * Null when that prompt carries no snapshot turn or is not loaded.
+   * Null when that prompt carries no snapshot turn or is not loaded, and for
+   * an engine turn that another one of the same question follows.
    */
   rewindTurn: number | null
 }
@@ -50,8 +57,9 @@ const turnOf = (e: EntryLike | undefined): number | null =>
 
 // What an answer entry contributes to the turn's text: assistant prose, and a
 // result's own text (the parser blanks it when it repeats the last message).
-// Tool calls, thinking and failures are not part of the answer.
+// Tool calls, thinking, failures and a subagent's prose are not part of the answer.
 function answerText(e: EntryLike): string {
+  if (e.sub) return ''
   if (e.kind === 'text' || (e.kind === 'result' && !e.is_error)) return e.text?.trim() ? e.text : ''
   return ''
 }
@@ -70,45 +78,56 @@ export function turnAnswerText(entries: readonly EntryLike[], from: number, to: 
 }
 
 /**
- * Where the rows go. A turn runs from a `user` entry to just before the next
- * one (compactions, injected messages and tool calls stay inside it); its
- * question row sits under the `user` entry and its answer row under the turn's
- * last entry. Entries before the first `user` entry are the tail of a turn
- * whose prompt is outside the loaded window, so they get an answer row too.
- * An answer with neither text nor a tool call has no row. While `running`, the
- * last turn is still being written and gets no rows at all.
+ * Where the rows go. The question row sits under each `user` entry; an answer
+ * row sits under the last entry of each engine turn (lib/turnModel: a `result`
+ * closes one, so a question answered several times gets several rows).
+ * Compactions, injected messages and tool calls stay inside their engine turn.
+ * Entries before the first `user` entry are the tail of a turn whose prompt is
+ * outside the loaded window, so they get answer rows too. An answer with
+ * neither text nor a tool call of the main agent has no row. While `running`,
+ * the open engine turn is still being written: it gets no row, and neither
+ * does its question.
  */
 export function turnFooters(entries: readonly EntryLike[], running: boolean): Map<number, TurnFooter> {
   const footers = new Map<number, TurnFooter>()
-  let userAt = -1
-
-  const closeAnswer = (end: number) => {
-    const from = userAt + 1
-    const to = end - 1
-    let hasContent = false
-    let hasText = false
-    for (let i = from; i <= to; i++) {
-      if (answerText(entries[i])) hasText = hasContent = true
-      else if (entries[i].kind === 'tool') hasContent = true
-    }
-    if (hasContent) footers.set(to, { side: 'answer', from, to, hasText, rewindTurn: turnOf(entries[end]) })
-  }
-
+  const turns = engineTurns(entries, running)
+  let next = 0
+  // The last answer row since the latest prompt: the next prompt's snapshot is
+  // the state it left (an engine turn with no row, e.g. a lone resume marker,
+  // may sit in between).
+  let lastAnswer: TurnFooter | null = null
+  // Rows in entry order: a question as its prompt comes, an answer as its engine turn ends.
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i]
-    if (e.kind !== 'user') continue
-    closeAnswer(i)
-    userAt = i
-    footers.set(i, { side: 'question', from: i, to: i, hasText: !!e.text?.trim(), rewindTurn: turnOf(e) })
+    if (e.kind === 'user') {
+      if (lastAnswer) lastAnswer.rewindTurn = turnOf(e)
+      lastAnswer = null
+      footers.set(i, { side: 'question', from: i, to: i, promptAt: i, hasText: !!e.text?.trim(), rewindTurn: turnOf(e) })
+    }
+    const turn = turns[next]
+    if (turn?.to !== i) continue
+    next++
+    if (turn.running) {
+      footers.delete(turn.promptAt)
+      continue
+    }
+    let hasContent = false
+    let hasText = false
+    for (let k = turn.from; k <= i; k++) {
+      if (answerText(entries[k])) hasText = hasContent = true
+      else if (entries[k].kind === 'tool' && !entries[k].sub) hasContent = true
+    }
+    if (hasContent) {
+      lastAnswer = { side: 'answer', from: turn.from, to: i, promptAt: turn.promptAt, hasText, rewindTurn: null }
+      footers.set(i, lastAnswer)
+    }
   }
-  if (!running) closeAnswer(entries.length)
-  else if (userAt !== -1) footers.delete(userAt)
   return footers
 }
 
 /** Entry index of the prompt a row's turn starts with; -1 when it is before the loaded window. */
 export function turnPromptAt(f: TurnFooter): number {
-  return f.side === 'question' ? f.from : f.from - 1
+  return f.promptAt
 }
 
 export interface TurnActionContext {

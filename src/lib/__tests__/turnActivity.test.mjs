@@ -80,9 +80,10 @@ test('turnActivity: streaming — the last turn runs; its trailing text is the a
 })
 
 test('turnActivity: a running turn has no duration even when an old result is around', () => {
-  const entries = [user('q'), tool('Read', {}, ok()), text('a'), result({ duration_ms: 5000 })]
-  assert.equal(turnActivity(entries, true).blocks[0].durationMs, null)
-  assert.equal(turnActivity(entries, false).blocks[0].durationMs, 5000)
+  // The result closed the first engine turn; the one after it is the running one.
+  const entries = [user('q'), tool('Read', {}, ok()), text('a'), result({ duration_ms: 5000 }), tool('Bash', {})]
+  assert.deepEqual(turnActivity(entries, true).blocks.map((b) => [b.durationMs, b.running]), [[5000, false], [null, true]])
+  assert.deepEqual(turnActivity(entries, false).blocks.map((b) => [b.durationMs, b.running]), [[5000, false], [null, false]])
 })
 
 test('turnActivity: errors stay visible; failed tool calls are counted, not shown', () => {

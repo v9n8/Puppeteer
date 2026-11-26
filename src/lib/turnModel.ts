@@ -1,0 +1,80 @@
+// Where the turns of a chat log start and end — the one source both
+// lib/turnActivity (fold blocks) and lib/turnActions (rows of buttons) build
+// on, so the two cannot disagree. Kept free of Vue / DOM / `@/` imports so it
+// can be unit-tested with `node --test`.
+//
+// A user turn opens at a `user` entry. Inside it the engine may answer several
+// times: each `result` closes one engine turn, and whatever follows it before
+// the next prompt (a conductor nudge, a background task waking the agent, a
+// resume) is an engine turn of its own. Logs imported from the CLI carry no
+// `result`, so there a user turn is a single engine turn.
+
+export interface TurnModelEntry {
+  kind: string
+  /** Written by a subagent (see lib/streamEvents `StreamEntry`). */
+  sub?: boolean
+}
+
+/** One engine turn: the entries from its first one to its `result`. */
+export interface EngineTurn {
+  /** The `user` entry of the user turn it belongs to; -1 when that is before the loaded window. */
+  promptAt: number
+  /**
+   * The entry it follows: the prompt for the user turn's first engine turn,
+   * the previous engine turn's `result` after that; -1 at the window head.
+   */
+  openAt: number
+  /** First and last entry, inclusive; `to` is the `result` when there is one. */
+  from: number
+  to: number
+  /** The `result` that closed it; null while it is open (running) or in a log without results. */
+  resultAt: number | null
+  /** Its last step written by the main agent (a tool call or thinking); -1 when it has none. */
+  lastStep: number
+  /** It holds work of a subagent. */
+  hasSub: boolean
+  /** It is the open engine turn of a running log. */
+  running: boolean
+}
+
+/** A step of the main agent's work: a tool call or a thinking block, not a subagent's. */
+export function isMainStep(e: TurnModelEntry): boolean {
+  return (e.kind === 'tool' || e.kind === 'thinking') && !e.sub
+}
+
+/**
+ * The engine turns of a log, in order; an engine turn with no entries (a
+ * prompt right after a `result`) is left out. While `running`, the last one
+ * is the running one unless a `result` already closed it.
+ */
+export function engineTurns(entries: readonly TurnModelEntry[], running: boolean): EngineTurn[] {
+  const turns: EngineTurn[] = []
+  let promptAt = -1
+  let openAt = -1
+
+  const close = (to: number, resultAt: number | null) => {
+    const from = openAt + 1
+    if (to < from) return
+    let lastStep = -1
+    let hasSub = false
+    for (let i = from; i <= to; i++) {
+      if (isMainStep(entries[i])) lastStep = i
+      if (entries[i].sub) hasSub = true
+    }
+    const isRunning = running && resultAt === null && to === entries.length - 1
+    turns.push({ promptAt, openAt, from, to, resultAt, lastStep, hasSub, running: isRunning })
+  }
+
+  for (let i = 0; i < entries.length; i++) {
+    const kind = entries[i].kind
+    if (kind === 'user') {
+      close(i - 1, null)
+      promptAt = openAt = i
+    } else if (kind === 'result') {
+      close(i, i)
+      openAt = i
+    }
+  }
+  close(entries.length - 1, null)
+  return turns
+}

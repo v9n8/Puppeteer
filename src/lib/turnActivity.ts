@@ -4,6 +4,7 @@
 // while the prompt and the final answer stay in view. Kept free of Vue / DOM /
 // `@/` imports so it can be unit-tested with `node --test`.
 import { toolFileTargets } from './toolFiles.ts'
+import { engineTurns, isMainStep } from './turnModel.ts'
 
 interface EntryLike {
   kind: string
@@ -24,8 +25,9 @@ export interface TurnActivity {
   at: number
   /**
    * Entry whose identity keys the block's open / closed choice: the turn's
-   * prompt, or `at` when the prompt is before the loaded window. An entry, not
-   * an index, so the choice survives older history being prepended.
+   * prompt (for a later engine turn of the same prompt, the `result` before
+   * it), or `at` when that is before the loaded window. An entry, not an
+   * index, so the choice survives older history being prepended.
    */
   keyAt: number
   /**
@@ -33,13 +35,13 @@ export interface TurnActivity {
    * plan, a question to the user, an error) stay visible even when folded.
    */
   members: number[]
-  /** Tool calls and thinking blocks. */
+  /** The main agent's tool calls and thinking blocks (a subagent's fold in, uncounted). */
   steps: number
   /** Distinct files the turn's successful edit / write calls touched. */
   filesEdited: number
   /** Tool calls that came back with an error. */
   errors: number
-  /** The turn's wall time, from its result entry; null while running or unknown. */
+  /** The engine turn's wall time, from its result entry; null while running or unknown. */
   durationMs: number | null
   /** The turn is still being written. */
   running: boolean
@@ -62,11 +64,6 @@ const EDIT_TOOLS = new Set(['edit', 'multiedit', 'write', 'notebookedit'])
 // File edits that came back fine show their diff card in the answer instead of
 // inside the folded block (a failed one folds, so the block counts its error).
 const DIFF_CARD_TOOLS = new Set(['edit', 'multiedit', 'write'])
-
-/** A step of the turn's work: a tool call or a thinking block. */
-function isStep(e: EntryLike): boolean {
-  return e.kind === 'tool' || e.kind === 'thinking'
-}
 
 /**
  * Whether an entry inside the work part of a turn folds away. Prose, tool
@@ -91,80 +88,62 @@ export function foldsAway(e: EntryLike): boolean {
 }
 
 /**
- * The fold blocks of a log. A turn runs from a `user` entry to just before the
- * next one, as in lib/turnActions `turnFooters`; entries before the first
- * prompt are the tail of a turn whose prompt is outside the loaded window.
- * Its work part ends at its last step: assistant text after that is the answer
+ * The fold blocks of a log, one per engine turn (lib/turnModel), as rows of
+ * buttons are placed in lib/turnActions `turnFooters`. An engine turn's work
+ * part ends at the main agent's last step: its text after that is the answer
  * and stays out of the block, text before it is commentary and folds in. A
- * turn with no foldable step gets no block. While `running`, the last turn is
- * the running one; text after its latest step counts as the answer until a
- * new step follows it.
+ * subagent's entries always fold, wherever they are, and are not counted as
+ * steps. An engine turn with neither a foldable step nor subagent work gets no
+ * block. While `running`, the open engine turn is the running one; text after
+ * its latest step counts as the answer until a new step follows it.
  */
 export function turnActivity(entries: readonly EntryLike[], running: boolean): TurnActivityMap {
   const blocks: TurnActivity[] = []
   const memberOf = new Map<number, number>()
   const headerAt = new Map<number, number>()
 
-  const closeTurn = (promptAt: number, end: number) => {
-    const from = promptAt + 1
-    let lastStep = -1
-    for (let i = end - 1; i >= from; i--) {
-      if (isStep(entries[i])) {
-        lastStep = i
-        break
-      }
-    }
-    if (lastStep === -1) return
+  for (const turn of engineTurns(entries, running)) {
+    if (turn.lastStep === -1 && !turn.hasSub) continue
     const members: number[] = []
     let steps = 0
     let errors = 0
     const files = new Set<string>()
-    for (let i = from; i <= lastStep; i++) {
+    for (let i = turn.from; i <= turn.to; i++) {
       const e = entries[i]
-      // Edits shown outside the block still count as files edited.
+      // Edits shown outside the block, or made by a subagent, still count as files edited.
       if (e.kind === 'tool' && !e.result?.is_error && EDIT_TOOLS.has(lower(e.name))) {
         for (const f of toolFileTargets(e.input)) files.add(f)
       }
-      if (!foldsAway(e)) continue
+      if (e.sub) {
+        members.push(i)
+        continue
+      }
+      if (i > turn.lastStep || !foldsAway(e)) continue
       members.push(i)
-      if (!isStep(e)) continue
+      if (!isMainStep(e)) continue
       steps++
       if (e.kind === 'tool' && e.result?.is_error) errors++
     }
-    if (!steps) return
-    const isRunning = running && end === entries.length
+    if (!steps && !turn.hasSub) continue
     let durationMs: number | null = null
-    if (!isRunning) {
-      for (let i = end - 1; i > lastStep; i--) {
-        const e = entries[i]
-        if (e.kind === 'result') {
-          durationMs = typeof e.duration_ms === 'number' && e.duration_ms > 0 ? e.duration_ms : null
-          break
-        }
-      }
+    if (turn.resultAt !== null) {
+      const d = entries[turn.resultAt].duration_ms
+      durationMs = typeof d === 'number' && d > 0 ? d : null
     }
     const b = blocks.length
     blocks.push({
       at: members[0],
-      keyAt: promptAt >= 0 ? promptAt : members[0],
+      keyAt: turn.openAt >= 0 ? turn.openAt : members[0],
       members,
       steps,
       filesEdited: files.size,
       errors,
       durationMs,
-      running: isRunning,
+      running: turn.running,
     })
     headerAt.set(members[0], b)
     for (const i of members) memberOf.set(i, b)
   }
-
-  let promptAt = -1
-  for (let i = 0; i < entries.length; i++) {
-    if (entries[i].kind !== 'user') continue
-    closeTurn(promptAt, i)
-    promptAt = i
-  }
-  closeTurn(promptAt, entries.length)
   return { blocks, memberOf, headerAt }
 }
 
