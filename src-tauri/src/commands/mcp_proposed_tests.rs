@@ -1,5 +1,5 @@
-use super::{backup_server_ids, mark_reviewed, Proposal};
-use crate::commands::mcp::{resolve_run_mcp_servers, row_to_server, McpLaunch, McpServer, SELECT_COLS};
+use super::{backup_servers, mark_reviewed, Proposal};
+use crate::commands::mcp::{import_backup_mcp, resolve_run_mcp_servers, row_to_server, McpLaunch, McpServer, SELECT_COLS};
 use crate::commands::mcp_effective::servers_on;
 use crate::commands::run_mcp::run_uses_server;
 use crate::db::Db;
@@ -89,9 +89,40 @@ async fn saving_a_proposal_marks_it_reviewed_and_keeps_its_switch() {
 #[tokio::test]
 async fn a_backup_leaves_unreviewed_proposals_out() {
     let db = test_db().await;
-    assert_eq!(backup_server_ids(&db).await.unwrap(), ["own"]);
+    let ids = |list: Vec<McpServer>| list.into_iter().map(|s| s.id).collect::<Vec<_>>();
+    assert_eq!(ids(backup_servers(&db).await.unwrap()), ["own"]);
     mark_reviewed(&db, "prop").await.unwrap();
-    assert_eq!(backup_server_ids(&db).await.unwrap(), ["prop", "own"]);
+    let list = backup_servers(&db).await.unwrap();
+    assert!(list.iter().all(|s| s.proposal == Proposal::default()), "no session of this machine in the file");
+    assert_eq!(ids(list), ["prop", "own"]);
+}
+
+// The user's save is the review: `update_mcp_server` clears the flag right after
+// its UPDATE (it takes tauri State, so the call site is pinned by source).
+#[test]
+fn saving_a_server_in_the_app_marks_it_reviewed() {
+    let src = include_str!("mcp.rs").replace("\r\n", "\n");
+    let body = &src[src.find("pub async fn update_mcp_server(").unwrap()..];
+    let body = &body[..body.find("\n}\n").unwrap()];
+    let update = body.find("UPDATE mcp_servers SET name = ?").expect("the update");
+    let hook = body.find("crate::commands::mcp_proposed::mark_reviewed(db.inner(), &payload.id).await?;").expect("the hook");
+    assert!(hook > update);
+}
+
+/// A backup that brings a server under a proposal's name replaces the proposal with
+/// the user's own copy: reviewed from then on. Identical, nothing is written.
+#[tokio::test]
+async fn a_backup_over_a_proposal_is_the_users_copy() {
+    let db = test_db().await;
+    let mut server = server(&db, "prop").await;
+    server.proposal = Proposal::default();
+    import_backup_mcp(&db, "prop", &server, None).await.unwrap();
+    assert!(self::server(&db, "prop").await.proposal.proposed, "same launch: unchanged");
+    server.args = vec!["-y".into(), "fs-other".into()];
+    import_backup_mcp(&db, "prop", &server, None).await.unwrap();
+    let after = self::server(&db, "prop").await;
+    assert!(!after.proposal.proposed && !after.enabled);
+    assert_eq!(after.args, ["-y", "fs-other"]);
 }
 
 #[test]

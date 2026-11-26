@@ -1075,12 +1075,11 @@ async fn collect(
     let commands = collect_library_items(db, LibraryKind::Command).await?;
 
     let mut mcp_servers = Vec::new();
-    for id in crate::commands::mcp_proposed::backup_server_ids(db).await? {
-        let server = mcp::get_mcp_server(app.state::<Db>(), id.clone()).await?;
+    for server in crate::commands::mcp_proposed::backup_servers(db).await? {
         if with_secrets {
-            let s = secrets::get_mcp_secrets(&id);
+            let s = secrets::get_mcp_secrets(&server.id);
             if !s.env.is_empty() || !s.headers.is_empty() {
-                secret.mcp.insert(id, s);
+                secret.mcp.insert(server.id.clone(), s);
             }
         }
         mcp_servers.push(server);

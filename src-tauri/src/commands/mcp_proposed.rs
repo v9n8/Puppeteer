@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 
+use crate::commands::mcp::{row_to_server, McpServer, SELECT_COLS};
 use crate::db::Db;
 
 /// The review state of a server, flattened into `McpServer`.
@@ -45,12 +46,18 @@ pub(crate) async fn mark_reviewed(db: &Db, id: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// Ids of the servers a settings backup carries, by name: every one but an unreviewed proposal.
-pub(crate) async fn backup_server_ids(db: &Db) -> Result<Vec<String>, String> {
-    sqlx::query_scalar("SELECT id FROM mcp_servers WHERE proposed = 0 ORDER BY name")
+/// The servers a settings backup carries, by name: every one but an unreviewed proposal.
+/// Where a reviewed one came from stays here: that session (and its title) means
+/// nothing on another machine.
+pub(crate) async fn backup_servers(db: &Db) -> Result<Vec<McpServer>, String> {
+    let rows = sqlx::query(&format!("SELECT {SELECT_COLS} FROM mcp_servers WHERE proposed = 0 ORDER BY name"))
         .fetch_all(db)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    Ok(rows
+        .iter()
+        .map(|row| McpServer { proposal: Proposal::default(), ..row_to_server(row) })
+        .collect())
 }
 
 #[cfg(test)]

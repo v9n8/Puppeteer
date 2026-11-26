@@ -104,6 +104,11 @@ function argsOf(list) {
       const what = credential ? `arg ${i + 1}` : `"${flag}"`;
       throw new Error(`\`args\` looks like it carries a secret (${what}); pass it as an env name in \`env_names\` (or a header name) instead.`);
     }
+    // A URL in the args (mcp-remote's endpoint, a database URL, `DATABASE_URL=…`) gets the `url` checks.
+    for (const candidate of eq > 0 ? [a, value] : [a]) {
+      const reason = urlSecret(parsedUrl(candidate));
+      if (reason) throw new Error(`\`args\` has a URL that carries ${reason} (arg ${i + 1}); pass it as an env name in \`env_names\` instead.`);
+    }
   });
   return list;
 }
@@ -118,23 +123,41 @@ function commandOf(raw) {
   return c;
 }
 
-function urlOf(raw) {
-  const s = typeof raw === 'string' ? raw.trim() : '';
-  let u;
+/** `text` as a URL with an authority (`scheme://…`), else null. */
+function parsedUrl(text) {
+  if (!/^[A-Za-z][\w+.-]*:\/\//.test(text.trim())) return null;
   try {
-    u = new URL(s);
+    return new URL(text.trim());
   } catch {
-    u = null;
+    return null;
   }
-  if (!u || !/^https?:$/.test(u.protocol)) throw new Error('http / sse need `url`: an http:// or https:// address.');
-  if (u.username || u.password) throw new Error('`url` must not carry a user name or password; pass a header name in `header_names` instead.');
+}
+
+/**
+ * What secret URL `u` carries, as words for an error, or null. Any scheme: a
+ * password (`postgresql://user:pw@…`, `redis://:pw@…`), a secret query or fragment
+ * name, a key-shaped value. http(s) also: a user name, which there is a credential.
+ */
+function urlSecret(u) {
+  if (!u) return null;
+  if (u.password) return 'a password';
+  if (u.username && /^https?:$/.test(u.protocol)) return 'a user name';
   const fragment = new URLSearchParams(u.hash.replace(/^#/, ''));
   for (const key of [...u.searchParams.keys(), ...fragment.keys()]) {
-    if (secretName(key, URL_SECRET_WORDS)) throw new Error(`\`url\` carries a secret in "${key}="; pass a header name in \`header_names\` instead.`);
+    if (secretName(key, URL_SECRET_WORDS)) return `a secret in "${key}="`;
   }
   for (const value of [...u.searchParams.values(), ...fragment.values()]) {
-    if (SECRET_VALUE.test(value)) throw new Error('`url` carries a value shaped like a secret; pass a header name in `header_names` instead.');
+    if (SECRET_VALUE.test(value)) return 'a value shaped like a secret';
   }
+  return null;
+}
+
+function urlOf(raw) {
+  const s = typeof raw === 'string' ? raw.trim() : '';
+  const u = parsedUrl(s);
+  if (!u || !/^https?:$/.test(u.protocol)) throw new Error('http / sse need `url`: an http:// or https:// address.');
+  const reason = urlSecret(u);
+  if (reason) throw new Error(`\`url\` carries ${reason}; pass a header name in \`header_names\` instead.`);
   return s;
 }
 

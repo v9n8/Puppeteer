@@ -670,3 +670,27 @@ async fn extra_args_and_bypass_permissions_are_not_imported() {
     assert!(report.warnings.is_empty(), "{:?}", report.warnings);
     assert_eq!(setting(&db, "default_permission_mode").await.as_deref(), Some("acceptEdits"));
 }
+
+/// An agent's proposal waiting for review (`mcp_proposed`) stays out of a backup, with
+/// its project assignment; a reviewed one travels without where it came from.
+#[tokio::test]
+async fn unreviewed_mcp_proposals_and_their_assignments_stay_out_of_a_backup() {
+    let db = test_db().await;
+    for sql in [
+        "INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'shop', '/tmp/puppeteer-backup-shop', 'c')",
+        "INSERT INTO runs (id, project_id, type, created_at, title) VALUES ('r1', 'p1', 'session', 'c', 'Add fs')",
+        "INSERT INTO mcp_servers (id, name, transport, command, enabled, created_at) VALUES ('own', 'github', 'stdio', 'npx', 1, 'c')",
+        "INSERT INTO mcp_servers (id, name, transport, command, enabled, created_at, proposed, proposed_run_id, proposed_at)
+            VALUES ('prop', 'filesystem', 'stdio', 'npx', 0, 'c', 1, 'r1', 't1'),
+                   ('seen', 'docs', 'stdio', 'npx', 0, 'c', 0, 'r1', 't2')",
+        "INSERT INTO project_mcp_servers (project_id, server_id, enabled_at) VALUES ('p1', 'own', 'c'), ('p1', 'prop', 'c')",
+    ] {
+        sqlx::query(sql).execute(&db).await.unwrap();
+    }
+    let projects = collect_projects(&db).await.unwrap();
+    assert_eq!(projects[0].mcp_servers, ["github"]);
+    let servers = crate::commands::mcp_proposed::backup_servers(&db).await.unwrap();
+    assert_eq!(servers.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["docs", "github"]);
+    let json = serde_json::to_string(&servers).unwrap();
+    assert!(!json.contains("r1") && !json.contains("Add fs") && !json.contains("t2"), "{json}");
+}

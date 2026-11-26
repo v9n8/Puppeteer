@@ -170,6 +170,35 @@ for (const label of ['author', 'no-auth', 'hdr-plain', 'key-words', 'url-plain']
 }
 db.exec("DELETE FROM mcp_servers WHERE name LIKE 'ok%'");
 
+// CR M-1: a URL written as an arg (mcp-remote, a database server) gets the same
+// checks as `url`, and a password in a URL is refused whatever its scheme.
+const beforeM1 = count();
+out = await drive([
+  call('arg-url-api-key', { name: 'm1', transport: 'stdio', command: 'npx', args: ['-y', 'mcp-remote', 'https://x.example/mcp?api_key=abc'] }),
+  call('arg-url-key', { name: 'm2', transport: 'stdio', command: 'npx', args: ['mcp-remote', 'https://x.example/mcp?key=abc'] }),
+  call('arg-url-user', { name: 'm3', transport: 'stdio', command: 'npx', args: ['mcp-remote', 'https://user:pw@x.example/mcp'] }),
+  call('arg-pg', { name: 'm4', transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-postgres', 'postgresql://user:pw@localhost/db'] }),
+  call('arg-env-url', { name: 'm5', transport: 'stdio', command: 'npx', args: ['srv', 'DATABASE_URL=postgres://u:pw@h/db'] }),
+  call('arg-flag-url', { name: 'm6', transport: 'stdio', command: 'npx', args: ['srv', '--endpoint=https://x.example/mcp#access_token=abc'] }),
+  call('arg-redis', { name: 'm7', transport: 'stdio', command: 'npx', args: ['srv', 'redis://:pw@h:6379'] }),
+  call('url-any-pw', { name: 'm8', transport: 'http', url: 'https://:pw@x.example/mcp' }),
+]);
+for (const label of ['arg-url-api-key', 'arg-url-key', 'arg-url-user', 'arg-pg', 'arg-env-url', 'arg-flag-url', 'arg-redis', 'url-any-pw']) {
+  check(refused(out[label], /secret|user name or password|password/), `refused (M-1): ${label}`);
+}
+check(count() === beforeM1, 'refused (M-1): nothing written');
+check(!Object.values(out).some((r) => /\bpw\b|api_key=abc|key=abc|access_token=abc/.test(text(r))), 'refused (M-1): no reply echoes the value');
+out = await drive([
+  call('pg-plain', { name: 'ok6', transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-postgres', 'postgresql://localhost/db'] }),
+  call('pg-user', { name: 'ok7', transport: 'stdio', command: 'npx', args: ['srv', 'postgresql://reader@localhost/db'] }),
+  call('arg-url-plain', { name: 'ok8', transport: 'stdio', command: 'npx', args: ['mcp-remote', 'https://x.example/mcp?region=eu'] }),
+  call('env-url-plain', { name: 'ok9', transport: 'stdio', command: 'npx', args: ['srv', 'BASE_URL=https://x.example/api'] }),
+]);
+for (const label of ['pg-plain', 'pg-user', 'arg-url-plain', 'env-url-plain']) {
+  check(out[label]?.result && !out[label].result.isError, `accepted (M-1): ${label} ${text(out[label]).slice(0, 80)}`);
+}
+db.exec("DELETE FROM mcp_servers WHERE name LIKE 'ok%'");
+
 // R4: at most 10 pending proposals.
 const calls = [];
 for (let i = 3; i <= 10; i++) calls.push(call(`p${i}`, { name: `prop-${i}`, transport: 'stdio', command: 'npx' }));
