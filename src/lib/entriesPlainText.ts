@@ -1,0 +1,73 @@
+// A chat log as plain text (Copy all). Kept free of Vue / DOM / `@/` imports
+// so it can be unit-tested with `node --test`.
+import type { IdeContextItem, StreamEntry } from './streamEvents'
+
+function ideContextLine(it: IdeContextItem): string {
+  const verb = it.kind === 'selection' ? 'Selected' : it.kind === 'opened' ? 'Opened' : 'Context'
+  return `⊕ ${verb}${it.path ? ` ${it.path}` : ''}${it.detail ? ` ${it.detail}` : ''}`.trimEnd()
+}
+
+export function entriesToPlainText(entries: StreamEntry[]): string {
+  const parts: string[] = []
+  for (const e of entries) {
+    switch (e.kind) {
+      case 'system':
+        parts.push(`▸ session started${e.model ? ` (${e.model})` : ''}`)
+        break
+      case 'text':
+        parts.push(e.text)
+        break
+      case 'user': {
+        const ctx = (e.ideContext ?? []).map(ideContextLine)
+        parts.push([...ctx, `> ${e.text}`].join('\n'))
+        break
+      }
+      case 'ide-context':
+        for (const it of e.items) parts.push(ideContextLine(it))
+        break
+      case 'compact':
+        parts.push('— context compacted —')
+        break
+      case 'command': {
+        const head = `⌘ ${e.name}${e.args ? ` ${e.args}` : ''}`.trimEnd()
+        parts.push(e.stdout ? `${head}\n  → ${e.stdout}` : head)
+        break
+      }
+      case 'injected':
+        parts.push(`⋯ ${e.source}${e.label ? `: ${e.label}` : ''}`)
+        break
+      case 'thinking':
+        parts.push(`(thinking) ${e.text}`)
+        break
+      case 'tool': {
+        const inputStr =
+          typeof e.input === 'string' ? e.input : JSON.stringify(e.input ?? {})
+        const label = e.displayName ? `${e.displayName} (${e.name})` : e.name
+        parts.push(`◆ ${e.serverDisplayName ? `${e.serverDisplayName} · ` : ''}${label}(${inputStr.length > 200 ? inputStr.slice(0, 200) + '…' : inputStr})`)
+        if (e.result) {
+          const head = e.result.content.split('\n').slice(0, 6).join('\n')
+          parts.push(`  ${e.result.is_error ? '✗' : '→'} ${head}${
+            e.result.content.split('\n').length > 6 ? '\n  …' : ''
+          }`)
+        }
+        break
+      }
+      case 'result': {
+        const dur = e.duration_ms ? `${(e.duration_ms / 1000).toFixed(1)}s` : ''
+        const cost = e.cost_usd ? `$${e.cost_usd.toFixed(4)}` : ''
+        const turns = e.num_turns ? `${e.num_turns} turns` : ''
+        const meta = [dur, turns, cost].filter(Boolean).join(' · ')
+        parts.push(`${e.is_error ? '✗ failed' : '✓ done'}${meta ? ' — ' + meta : ''}`)
+        if (e.text) parts.push(e.text)
+        break
+      }
+      case 'error':
+        parts.push(`[stderr] ${e.text}`)
+        break
+      case 'log':
+        parts.push(`[${e.level}] ${e.text}`)
+        break
+    }
+  }
+  return parts.join('\n\n')
+}
