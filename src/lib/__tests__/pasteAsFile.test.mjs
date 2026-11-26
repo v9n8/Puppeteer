@@ -49,7 +49,7 @@ test('pasteFileName: last part of either separator', () => {
 })
 
 test('composer: the paste handler hands text to usePasteAsFile (wiring)', () => {
-  const src = readFileSync(new URL('../../components/sessions/useRunComposer.ts', import.meta.url), 'utf8')
+  const src = readFileSync(new URL('../../components/sessions/useComposerAttachments.ts', import.meta.url), 'utf8')
   assert.match(src, /usePasteAsFile\(/)
   assert.match(src, /pasteAsFile\.onPaste\(e\)/)
   const hook = readFileSync(new URL('../../components/sessions/usePasteAsFile.ts', import.meta.url), 'utf8')

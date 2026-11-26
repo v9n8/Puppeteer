@@ -190,7 +190,7 @@ test('createPathChecker: a failed call caches nothing and rejects', async () => 
 // worktree, copied into the project later) stayed text after the turn ended:
 // clearing the answers did not re-render the entries already on screen.
 test('clearing the path answers re-links the finalized log entries', () => {
-  const src = readFileSync(new URL('../../components/sessions/useRunComposer.ts', import.meta.url), 'utf8')
+  const src = readFileSync(new URL('../../components/sessions/useComposerMention.ts', import.meta.url), 'utf8')
   assert.doesNotMatch(src, /pathChecker\.clear\(\)(?![\s\S]{0,40}pathAnswersCleared\.value\+\+)/)
   assert.match(src, /fileListVersion = computed\(\(\) => projectFilesStore\.version\([^)]*\) \+ pathAnswersCleared\.value\)/)
   assert.match(src, /watch\(sessionRoot, forgetPathAnswers\)/)

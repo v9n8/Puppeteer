@@ -3,11 +3,9 @@
 // commands, @-mentions, and start / follow-up / steer / queue /
 // cancel / engine handoff. Part of the RunView split (see useRunSession.ts).
 import { ref, computed, onBeforeUnmount, onUnmounted, watch, nextTick } from 'vue'
-import type { RunRecord, ProjectEntry } from '@/stores/runs'
+import type { RunRecord } from '@/stores/runs'
 import { invoke } from '@/lib/tauri'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
-import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { Cpu, Terminal } from 'lucide-vue-next'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
 import { transcriptMarkdownSources } from '@/lib/selectionSurface'
@@ -15,13 +13,10 @@ import {
   composeWithQuotes, entryOrTextQuote, fileQuote, quoteInput, type DraftQuote, type QuoteSource,
 } from '@/lib/quote'
 import type { QuoteAnchor } from '@/lib/quoteAnchor'
-import { appendQuoteToDraft, composerWindowLabel, registerQuoteComposer } from '@/lib/quoteAppend'
-import { emptyQueue, queuedPreview, type QueuedMessage } from '@/lib/messageQueue'
-import { composerStatus, turnBusy as isTurnBusy, turnJustEnded } from '@/lib/backgroundTasks'
+import { appendQuoteToDraft, registerQuoteComposer } from '@/lib/quoteAppend'
+import { composerStatus, turnBusy as isTurnBusy } from '@/lib/backgroundTasks'
 import { slashCommandAction, slashCommandMessage } from '@/lib/slashCommand'
 import { isImeKey } from '@/lib/imeKey'
-import { useMessageQueueStore } from '@/stores/messageQueue'
-import { useProjectFilesStore } from '@/stores/projectFiles'
 import { linkTargetRun, type LinkTarget } from '@/lib/sessionLinks'
 import {
   latestChecklist, mergeChecklistIntoDraft, parseChecklistBlock, type TodoItem,
@@ -34,8 +29,6 @@ import {
   beginEdit, canEditResend, editDraftOf, endEdit, rewindErrorKey, rewindStep, type EditSession, type SentMessage,
 } from '@/lib/editResend'
 import type { ChatDraft } from '@/stores/chatDrafts'
-import { createPathChecker, matchProjectFile } from '@/lib/fileLinks'
-import { openSessionFile } from './openSessionFile'
 import { FILE_MENTION_EVENT } from '@/lib/fileEvents'
 import type { ImageAttachment } from '@/lib/streamEvents'
 import {
@@ -49,22 +42,13 @@ import type { RunLog } from './useRunLog'
 import type { RunHeaderInfo } from './useRunHeaderInfo'
 import { useComposerChips } from './useComposerChips'
 import { useQuotaNotice } from './useQuotaNotice'
-import { usePasteAsFile } from './usePasteAsFile'
+import { useComposerAttachments } from './useComposerAttachments'
+import { useComposerMention } from './useComposerMention'
+import { useComposerQueue } from './useComposerQueue'
 import { clickLeavesRunSettings } from './useRunSettingsPanel'
 
-interface PendingImage extends ImageAttachment {
-  id: string
-  url: string // data URL for the thumbnail preview
-}
-
-interface PendingFile {
-  id: string
-  name: string
-  path: string
-}
-
 /** One message on its way out, whether typed in the composer or taken from the queue. */
-interface OutgoingMessage {
+export interface OutgoingMessage {
   text: string
   images: ImageAttachment[]
   filePaths: string[]
@@ -78,7 +62,6 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     toast, projectId, project, engineOverride, modelOverride, loadedRunEngine, syncLoadedRunEngine,
     effectiveEngine, sessionDefaults, permissionMode, currentRunId, currentRun, currentIsSession, session,
     liveEntries, liveOutputLines, liveHasStream, currentStatus, currentSessionId, runLabel, uiLayout,
-    sessionRoot,
   } = core
   const {
     conductorMaxWorkers,
@@ -554,19 +537,12 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   }
   const { budgetOverMessage, showQuotaNotice } = useQuotaNotice(core, chips, runUsageKey)
 
-  // ── Pasted / attached images in the composer ──────────────────────────────
-  const pendingImages = ref<PendingImage[]>([])
-  let imageSeq = 0
-
-  const MAX_IMAGE_BYTES = 10 * 1024 * 1024 // ~10MB per image, matches engine limits
-
-  // ── Dragged-in files referenced by path ───────────────────────────────────
-  // Non-image files are attached by absolute path (not embedded); the agent opens
-  // them via its Read/Edit tools. See SRS FR-002/FR-004.
-  const pendingFiles = ref<PendingFile[]>([])
-  let fileSeq = 0
-  // Whether an OS file is being dragged over the window (drives the dropzone hint).
-  const isDraggingFile = ref(false)
+  // ── Pasted / attached images and dragged-in files: useComposerAttachments ──
+  const {
+    pendingImages, pendingFiles, isDraggingFile, pushPendingImage, addDroppedPaths, pasteAsFile, addPendingFile,
+    removePendingFile, onPickFiles, takePendingFilePaths, composePrompt, onComposerPaste, removePendingImage,
+    takePendingImages,
+  } = useComposerAttachments(core)
 
   // ── Draft persistence ─────────────────────────────────────────────────────
   // The composer's unsent draft (text, pasted images and attached files) is kept
@@ -727,121 +703,6 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   }
   onBeforeUnmount(registerQuoteComposer({ runId: () => currentRunId.value, append: takeQuote }))
 
-  // Extensions we treat as inline images (base64 + thumbnail). Everything else is
-  // attached by path.
-  const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp)$/i
-
-  // Push a raw-base64 image onto the pending strip, rebuilding the data URL used
-  // for the thumbnail preview. Shared by paste, file-picker and drag-drop paths.
-  function pushPendingImage(media_type: string, data: string) {
-    pendingImages.value.push({
-      id: `img-${imageSeq++}`,
-      media_type,
-      data,
-      url: `data:${media_type};base64,${data}`,
-    })
-  }
-
-  // Read a File/Blob into a base64 attachment and add it to the pending strip.
-  function addImageFile(file: File | null) {
-    if (!file || !file.type.startsWith('image/')) return
-    if (file.size > MAX_IMAGE_BYTES) {
-      toast.error(t('run.imageTooLarge', { size: MAX_IMAGE_BYTES / 1024 / 1024 }))
-      return
-    }
-    const reader = new FileReader()
-    reader.onload = () => {
-      const url = String(reader.result || '')
-      const comma = url.indexOf(',')
-      if (comma < 0) return
-      pushPendingImage(file.type, url.slice(comma + 1))
-    }
-    reader.readAsDataURL(file)
-  }
-
-  // Handle a batch of absolute paths from a drag-drop (or the file picker): images
-  // are read to base64 through the backend (frontend fs scope can't reach arbitrary
-  // paths); other files are attached by reference. An image that can't be inlined
-  // (e.g. over the size limit) falls back to a path reference so it isn't lost.
-  async function addDroppedPaths(paths: string[]) {
-    for (const path of paths) {
-      if (IMAGE_EXT_RE.test(path)) {
-        try {
-          const img = await invoke<{ media_type: string; data: string }>('read_file_base64', { path })
-          pushPendingImage(img.media_type, img.data)
-        } catch (e) {
-          toast.info(t('run.imageAttachedByPath', { error: String(e) }))
-          addPendingFile(path)
-        }
-      } else {
-        addPendingFile(path)
-      }
-    }
-  }
-
-  const pasteAsFile = usePasteAsFile(core, addPendingFile)
-
-  function addPendingFile(path: string) {
-    if (pendingFiles.value.some((f) => f.path === path)) return // dedupe (BR-004)
-    const name = path.split(/[/\\]/).pop() || path
-    pendingFiles.value.push({ id: `file-${fileSeq++}`, name, path })
-  }
-
-  function removePendingFile(id: string) {
-    pendingFiles.value = pendingFiles.value.filter((f) => f.id !== id)
-  }
-
-  // Attach files via the native picker (second entry point alongside drag-drop).
-  // Returns absolute paths, consistent with the drag-drop flow.
-  async function onPickFiles() {
-    const selected = await openFileDialog({ multiple: true, directory: false })
-    if (!selected) return
-    const paths = Array.isArray(selected) ? selected : [selected]
-    await addDroppedPaths(paths)
-  }
-
-  function takePendingFilePaths(): string[] {
-    const paths = pendingFiles.value.map((f) => f.path)
-    pendingFiles.value = []
-    return paths
-  }
-
-  // Append dropped file references to the outgoing prompt as absolute paths so the
-  // agent can Read/Edit them. Literal backticked paths (not `@mentions`) — the
-  // sidecar stream mode doesn't expand `@`, and both engines accept absolute paths.
-  function composePrompt(text: string, paths: string[]): string {
-    if (!paths.length) return text
-    const list = paths.map((p) => `- \`${p}\``).join('\n')
-    const block = `${t('run.attachFileLabel')}\n${list}`
-    return text ? `${text}\n\n${block}` : block
-  }
-
-  // Capture images pasted into the textarea (Cmd+V from a screenshot, etc.).
-  function onComposerPaste(e: ClipboardEvent) {
-    const items = e.clipboardData?.items
-    if (!items) return
-    let handled = false
-    for (const item of items) {
-      if (item.kind === 'file' && item.type.startsWith('image/')) {
-        const file = item.getAsFile()
-        if (file) { addImageFile(file); handled = true }
-      }
-    }
-    // Only swallow the paste when it actually carried an image, so text pastes
-    // (and mixed paste) still land in the textarea; a long text paste becomes a
-    // `.txt` attachment (RT-26).
-    if (handled || pasteAsFile.onPaste(e)) e.preventDefault()
-  }
-
-  function removePendingImage(id: string) {
-    pendingImages.value = pendingImages.value.filter((img) => img.id !== id)
-  }
-
-  function takePendingImages(): ImageAttachment[] {
-    const imgs = pendingImages.value.map(({ media_type, data }) => ({ media_type, data }))
-    pendingImages.value = []
-    return imgs
-  }
   const chatEligible = computed(() => {
     if (!currentRunId.value) return false
     // Both Claude and Codex run through a sidecar now (streaming + permission +
@@ -995,25 +856,12 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // (slash/mention insert), and clearing after a send.
   watch(followUpInput, () => autoResizeComposer(), { flush: 'post' })
 
-  // ── @-mention file/folder autocomplete ───────────────────────────────────
+  // ── @-mention, file matching and opening: useComposerMention ──────────────
   const composerEl = ref<HTMLTextAreaElement | null>(null)
-  // Cached by project path in a store (RT-22), so a remount on project switch
-  // reuses the list instead of walking the folder again.
-  const projectFilesStore = useProjectFilesStore()
-  const projectFiles = computed(() => projectFilesStore.entries(project.value?.path))
-  // Moves only when the list changes or the path checker forgets its answers
-  // (`forgetPathAnswers`). The log's v-memo keys on it, so finalized messages
-  // re-run file-link detection when the list arrives late or grows, and ask again
-  // about a path an earlier answer called missing (the list leaves ignored files
-  // out, so a file made there since would otherwise stay text). Both counts only
-  // go up for one project, so their sum moves whenever either does.
-  const pathAnswersCleared = ref(0)
-  const fileListVersion = computed(() => projectFilesStore.version(project.value?.path) + pathAnswersCleared.value)
-  const mentionOpen = ref(false)
-  const mentionQuery = ref('')
-  const mentionStart = ref(0) // index of the `@` in followUpInput
-  const mentionIndex = ref(0)
-  const MENTION_LIMIT = 50
+  const {
+    fileListVersion, mentionOpen, mentionIndex, MENTION_LIMIT, ensureProjectFiles, pathChecker, fileMatcher,
+    fileExists, openFile, mentionItems, detectMention, selectMention, mentionFileInComposer,
+  } = useComposerMention(core, { composerEl, followUpInput })
 
   // ── Slash-command palette (Claude advertises commands on system.init) ─────
   // Prefer the live session's list; when viewing a finished run from disk the
@@ -1063,172 +911,6 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   function onComposerInput() {
     detectMention()
     detectSlash()
-  }
-
-  async function ensureProjectFiles(force = false) {
-    // `force` is passed when a new @-mention session starts or a turn ends, so
-    // newly-added files show up; the list changes only if the walk differs.
-    const path = project.value?.path
-    if (path) await projectFilesStore.ensure(path, force)
-  }
-
-  // Whether bare paths in the log's prose and prompts name real files, for those
-  // the project list doesn't know (outside the project, ignored, new).
-  const pathChecker = createPathChecker((paths) => {
-    const root = sessionRoot.value
-    return root ? runsStore.statPaths(root, paths) : Promise.resolve(paths.map(() => false))
-  })
-  function forgetPathAnswers() {
-    pathChecker.clear()
-    pathAnswersCleared.value++
-  }
-  watch(sessionRoot, forgetPathAnswers)
-
-  // A turn that just ended may have created files: reload so they link, and
-  // forget "no such file" answers given while it ran.
-  watch([currentRunId, currentStatus], ([id, status], [prevId, prevStatus]) => {
-    if (id === prevId && prevStatus === 'running' && status !== 'running') {
-      forgetPathAnswers()
-      ensureProjectFiles(true)
-    }
-  })
-
-  // ── Opening a file ────────────────────────────────────────────────────────
-  // Every file opens in its own OS window (FileViewerWindow), never in a modal
-  // over the conversation: reading a file is something you do ALONGSIDE the run,
-  // and a modal covered the very output that made you click it. One window per
-  // file, so several can sit side by side; reopening the same file focuses the
-  // window already showing it.
-
-  // Set of known project file paths, for resolving inline-code mentions.
-  const projectFileSet = computed(() => new Set(projectFiles.value.map(e => !e.is_dir && e.path).filter(Boolean) as string[]))
-
-  // Resolve a raw inline-code token (e.g. `src/foo.ts` or just `foo.ts`) to a
-  // project file path, or null when it doesn't name a real file.
-  function fileMatcher(raw: string): string | null {
-    return matchProjectFile(raw, projectFileSet.value, sessionRoot.value)
-  }
-
-  /** Whether `path` (absolute, or relative to the Session root) is a file the viewer can open. */
-  async function fileExists(path: string): Promise<boolean> {
-    const root = sessionRoot.value
-    if (!root || !path) return false
-    try {
-      const [hit] = await runsStore.statPaths(root, [path])
-      return !!hit
-    } catch {
-      return false
-    }
-  }
-
-  /** Show a file (optionally scrolled to `line`) as a tab of this Session. */
-  function openFile(path: string, line?: number | null) {
-    openSessionFile(sessionRoot.value, currentRunId.value, path, line ?? null)
-  }
-
-  // Score an entry against the query. Higher = more relevant; -1 = no match.
-  // Order of preference: exact basename > basename prefix > basename substring >
-  // path substring > fuzzy subsequence over the path. This is what lets the file
-  // you're actually typing surface ahead of alphabetically-earlier paths that
-  // merely contain the same characters (the old code just took the first 50 in
-  // alphabetical order, so deep/late matches never showed up).
-  function scoreMention(path: string, q: string): number {
-    const lp = path.toLowerCase()
-    const slash = lp.lastIndexOf('/')
-    const base = slash >= 0 ? lp.slice(slash + 1) : lp
-    if (base === q) return 1000
-    if (base.startsWith(q)) return 900 - base.length
-    const bi = base.indexOf(q)
-    if (bi >= 0) return 700 - bi - base.length * 0.01
-    const pi = lp.indexOf(q)
-    if (pi >= 0) return 500 - pi - lp.length * 0.01
-    // Fuzzy: every query char appears in order somewhere in the path.
-    let qi = 0
-    for (let i = 0; i < lp.length && qi < q.length; i++) {
-      if (lp[i] === q[qi]) qi++
-    }
-    if (qi === q.length) return 200 - lp.length * 0.01
-    return -1
-  }
-
-  const mentionItems = computed<ProjectEntry[]>(() => {
-    const q = mentionQuery.value.toLowerCase()
-    const src = projectFiles.value
-    if (!q) return src.slice(0, MENTION_LIMIT)
-    const scored: Array<{ e: ProjectEntry; s: number }> = []
-    for (const e of src) {
-      const s = scoreMention(e.path, q)
-      if (s >= 0) scored.push({ e, s })
-    }
-    // Highest score first; ties keep the (alphabetical) source order.
-    scored.sort((a, b) => b.s - a.s)
-    return scored.slice(0, MENTION_LIMIT).map((x) => x.e)
-  })
-
-  // Detect an active `@token` immediately before the caret (no whitespace inside).
-  function detectMention() {
-    const el = composerEl.value
-    if (!el) { mentionOpen.value = false; return }
-    const caret = el.selectionStart ?? 0
-    // Read from the DOM element, not the v-model ref: during IME composition Vue
-    // keeps `followUpInput` stale until `compositionend`, which would make the
-    // query empty and surface the first-50 (alphabetical) files instead.
-    const text = el.value
-    let i = caret - 1
-    while (i >= 0) {
-      const ch = text[i]
-      if (ch === '@') break
-      if (ch === ' ' || ch === '\n' || ch === '\t') { mentionOpen.value = false; return }
-      i--
-    }
-    if (i < 0 || text[i] !== '@') { mentionOpen.value = false; return }
-    // `@` must start a token (preceded by whitespace or be at the very start).
-    const prev = i > 0 ? text[i - 1] : ''
-    if (prev && !/\s/.test(prev)) { mentionOpen.value = false; return }
-    const wasOpen = mentionOpen.value
-    mentionStart.value = i
-    mentionQuery.value = text.slice(i + 1, caret)
-    mentionIndex.value = 0
-    mentionOpen.value = true
-    // Refresh the file list when a mention session first opens (not on every
-    // keystroke) so files added to the folder since the last session appear.
-    ensureProjectFiles(!wasOpen)
-  }
-
-  function selectMention(entry: ProjectEntry) {
-    const el = composerEl.value
-    const caret = el?.selectionStart ?? followUpInput.value.length
-    const text = followUpInput.value
-    const before = text.slice(0, mentionStart.value)
-    const after = text.slice(caret)
-    const insert = `@${entry.path}${entry.is_dir ? '/' : ''} `
-    followUpInput.value = before + insert + after
-    mentionOpen.value = false
-    nextTick(() => {
-      const pos = before.length + insert.length
-      if (el) { el.focus(); el.setSelectionRange(pos, pos) }
-    })
-  }
-
-  // Insert a file mention (`@path`) into the composer. Reached from the shared
-  // file menu — the explorer's right-click AND a file window's ⋯ menu — which
-  // broadcasts it, because the composer only exists here in the main window.
-  // Inserts at the caret when the composer is focused, otherwise appends.
-  function mentionFileInComposer(path: string) {
-    const el = composerEl.value
-    const cur = followUpInput.value
-    const focused = el && document.activeElement === el
-    const caret = focused ? (el!.selectionStart ?? cur.length) : cur.length
-    const before = cur.slice(0, caret)
-    const after = cur.slice(caret)
-    const sep = before.length && !/\s$/.test(before) ? ' ' : ''
-    const insert = `${sep}@${path} `
-    followUpInput.value = before + insert + after
-    mentionOpen.value = false
-    nextTick(() => {
-      const pos = (before + insert).length
-      if (el) { el.focus(); el.setSelectionRange(pos, pos) }
-    })
   }
 
   // A reference from CapturePicker (Slack / web / note / todo) goes in at the
@@ -1519,152 +1201,14 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     }
   }
 
-  // ── Message queue (UX-25) ─────────────────────────────────────────────────
-  // While a turn runs, Queue (and Enter) parks the whole draft as a chip above
-  // the composer instead of sending it. When the turn ends well, the first chip
-  // goes out as a normal follow-up, one per turn end; a failed or cancelled
-  // turn, or a blocked budget, keeps them all. Rules: lib/messageQueue; storage:
-  // stores/messageQueue.
-  //
-  // Only the window that takes this run's quotes sends from its queue (the
-  // session pop-out when open, else the main window), and only while it shows
-  // the run, because the send uses this composer's model / permission picks. A
-  // turn that ends while the run is not on screen there leaves the chips for
-  // the user to send. A remote controller doesn't see or drain this queue.
-  const queueStore = useMessageQueueStore()
-  const runQueue = computed(() => (currentRunId.value ? queueStore.get(currentRunId.value) : emptyQueue()))
-  const queuedMessages = computed(() =>
-    runQueue.value.items.map((item) => ({
-      id: item.id,
-      text: item.draft.text,
-      label: queuedPreview(item),
-      attachments: item.draft.images.length + item.draft.files.length,
-    })),
-  )
-  // Why the chips are still waiting, shown above them once no turn is running.
-  const queueNotice = computed(() => {
-    if (!runQueue.value.items.length || turnBusy.value || sendingFollowUp.value) return ''
-    const hold = runQueue.value.hold
-    if (hold === 'failed') return t('run.queueHeldFailed')
-    if (hold === 'cancelled') return t('run.queueHeldCancelled')
-    if (hold === 'budget') return t('run.queueHeldBudget')
-    return t('run.queueWaiting')
+  // ── Message queue (UX-25): useComposerQueue ───────────────────────────────
+  const {
+    queueStore, queuedMessages, queueNotice, handleQueue, sendQueuedNow, removeQueuedMessage, editingQueuedId,
+    queuedEditText, startQueuedEdit, saveQueuedEdit, cancelQueuedEdit,
+  } = useComposerQueue(core, {
+    turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
+    draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer,
   })
-
-  function handleQueue() {
-    mentionOpen.value = false
-    slashOpen.value = false
-    const id = currentRunId.value
-    // An edit is sent by rewinding first, never queued behind a running turn.
-    if (!id || sendingFollowUp.value || editingMessage.value) return
-    const draft = {
-      text: followUpInput.value,
-      images: pendingImages.value.map(({ media_type, data }) => ({ media_type, data })),
-      files: pendingFiles.value.map(({ name, path }) => ({ name, path })),
-      quotes: draftQuotes.value,
-    }
-    if (!draft.text.trim() && !draft.images.length && !draft.files.length && !draft.quotes.length) return
-    queueStore.enqueue(id, draft)
-    followUpInput.value = ''
-    pendingImages.value = []
-    pendingFiles.value = []
-    draftQuotes.value = []
-  }
-
-  function outgoingOf(item: QueuedMessage): OutgoingMessage {
-    return {
-      text: item.draft.text.trim(),
-      images: item.draft.images,
-      filePaths: item.draft.files.map((f) => f.path),
-      quotes: item.draft.quotes ?? [],
-    }
-  }
-
-  async function ownsQueue(runId: string): Promise<boolean> {
-    try {
-      return getCurrentWebviewWindow().label === (await composerWindowLabel(runId))
-    } catch {
-      return true // outside the Tauri shell: this is the only window
-    }
-  }
-
-  async function drainQueue(runId: string, status: string) {
-    if (!queueStore.get(runId).items.length || !(await ownsQueue(runId))) return
-    const engine = loadedRunEngine.value || currentRun.value?.engine || effectiveEngine.value
-    const overBudget = status === 'done' && (await budgetIsOver(engine))
-    if (currentRunId.value !== runId) return // switched away meanwhile: the chips wait
-    if (editingQueuedId.value) saveQueuedEdit() // send what the chip shows, not the old text
-    const item = queueStore.turnEnded(runId, { status, overBudget })
-    if (!item) return
-    // Another send (typed, remote, a conductor wake) already started the next
-    // turn: this one waits for that turn to end.
-    if (sendingFollowUp.value || turnBusy.value) {
-      queueStore.requeue(runId, item, null)
-      return
-    }
-    const result = await sendMessage(runId, () => outgoingOf(item))
-    if (result === 'declined') queueStore.requeue(runId, item, 'budget')
-    else if (result === 'failed') queueStore.requeue(runId, item, 'failed')
-  }
-  onUnmounted(live.onAnyDone((runId, _projectId, status) => {
-    if (runId !== currentRunId.value) return
-    void drainQueue(runId, status)
-    void noticeQuota(runId, status)
-  }))
-  // A turn that ends while background tasks keep the session up sends no
-  // `run:done`: the backend's snapshot says the turn is over (BG-03). Only a
-  // flip on the run already on screen, not a switch to one that waits.
-  watch([currentRunId, () => session.value?.background], ([id, bg], [prevId, prevBg]) => {
-    if (id && id === prevId && turnJustEnded(prevBg, bg)) void drainQueue(id, 'done')
-  })
-
-  // A turn of the run on screen ended with its account over the quota: the
-  // turn tipped it over (`run:budget_exceeded`), or the quota stop cancelled
-  // the session (UX-14). Tell, once, with a Close; nothing switches or sends
-  // (V3-36). Only the window that drains the queue tells, so a pop-out doesn't
-  // tell twice. The queued message stays held.
-  async function noticeQuota(runId: string, status: string) {
-    if (status !== 'done' && status !== 'cancelled') return
-    if (!(await ownsQueue(runId))) return
-    const engine = loadedRunEngine.value || currentRun.value?.engine || effectiveEngine.value
-    if (!(await budgetIsOver(engine)) || currentRunId.value !== runId) return
-    if (await showQuotaNotice(engine)) focusComposer()
-  }
-
-  // A chip's Send: now, as a follow-up. While a turn runs the engine starts it
-  // right after that turn, as a typed Send used to.
-  async function sendQueuedNow(itemId: string) {
-    const runId = currentRunId.value
-    if (!runId || sendingFollowUp.value) return
-    const item = queueStore.take(runId, itemId)
-    if (!item) return
-    const result = await sendMessage(runId, () => outgoingOf(item))
-    if (result === 'declined') queueStore.requeue(runId, item, 'budget')
-    else if (result === 'failed') queueStore.requeue(runId, item, 'failed')
-  }
-
-  function removeQueuedMessage(itemId: string) {
-    if (currentRunId.value) queueStore.remove(currentRunId.value, itemId)
-  }
-
-  // Inline edit of one chip's text (its attachments stay).
-  const editingQueuedId = ref<string | null>(null)
-  const queuedEditText = ref('')
-  function startQueuedEdit(itemId: string) {
-    const msg = queuedMessages.value.find((m) => m.id === itemId)
-    if (!msg) return
-    editingQueuedId.value = itemId
-    queuedEditText.value = msg.text
-  }
-  function saveQueuedEdit() {
-    const itemId = editingQueuedId.value
-    editingQueuedId.value = null
-    if (itemId && currentRunId.value) queueStore.edit(currentRunId.value, itemId, queuedEditText.value)
-  }
-  function cancelQueuedEdit() {
-    editingQueuedId.value = null
-  }
-  watch(currentRunId, () => { editingQueuedId.value = null })
 
   // Permission / question prompts are not handled in this composer: the global
   // PermissionWindowManager opens one standalone window per run that is asking (this
