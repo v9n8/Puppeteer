@@ -11,6 +11,7 @@ import { vMermaid } from '@/lib/mermaid'
 import { vCopyCode } from '@/lib/copyCode'
 import { editParts, editStats } from '@/lib/editStats'
 import { toolFileTarget, toolFileTargets } from '@/lib/toolFiles'
+import { toolStyle as toolLook, type ToolIconName } from '@/lib/toolStyle'
 import IdeContextChip from './IdeContextChip.vue'
 import SentQuoteCard from './SentQuoteCard.vue'
 import DiffView from './DiffView.vue'
@@ -215,49 +216,13 @@ function extraFileCount(input: unknown): number {
   return Math.max(toolFileTargets(input).length - 1, 0)
 }
 
-// Per-tool visual identity: distinct icon + accent color per tool category,
-// so exec/edit/write/read/search stand out and read apart from prose.
-interface ToolStyle {
-  icon: Component
-  iconClass: string
-  nameClass: string
-  barClass: string // left accent border color
+// lib/toolStyle names each tool's icon; map the name to its lucide component.
+const TOOL_ICONS: Record<ToolIconName, Component> = {
+  Server, Terminal, FilePen, FilePlus2, FileText, Search, Globe, ListTodo, Bot, MessageCircleQuestion, ClipboardList, Wrench,
 }
-
-const DEFAULT_TOOL_STYLE: ToolStyle = {
-  icon: Wrench,
-  iconClass: 'text-indigo-400/80',
-  nameClass: 'text-indigo-500 dark:text-indigo-300/90',
-  barClass: 'border-l-indigo-500/50',
-}
-
-function toolStyle(name: string): ToolStyle {
-  const n = (name || '').toLowerCase()
-  if (n === 'mcp' || n.startsWith('mcp__'))
-    return { icon: Server, iconClass: 'text-teal-400', nameClass: 'text-teal-600 dark:text-teal-300', barClass: 'border-l-teal-500/60' }
-  if (n === 'bash' || n === 'bashoutput' || n === 'killshell' || n === 'killbash')
-    return { icon: Terminal, iconClass: 'text-emerald-400', nameClass: 'text-emerald-600 dark:text-emerald-300', barClass: 'border-l-emerald-500/60' }
-  if (n === 'edit' || n === 'multiedit' || n === 'notebookedit')
-    return { icon: FilePen, iconClass: 'text-amber-400', nameClass: 'text-amber-600 dark:text-amber-300', barClass: 'border-l-amber-500/60' }
-  if (n === 'write')
-    return { icon: FilePlus2, iconClass: 'text-rose-400', nameClass: 'text-rose-600 dark:text-rose-300', barClass: 'border-l-rose-500/60' }
-  if (n === 'read')
-    return { icon: FileText, iconClass: 'text-sky-400', nameClass: 'text-sky-600 dark:text-sky-300', barClass: 'border-l-sky-500/60' }
-  if (n === 'grep' || n === 'glob')
-    return { icon: Search, iconClass: 'text-violet-400', nameClass: 'text-violet-600 dark:text-violet-300', barClass: 'border-l-violet-500/60' }
-  if (n === 'webfetch' || n === 'websearch')
-    return { icon: Globe, iconClass: 'text-cyan-400', nameClass: 'text-cyan-600 dark:text-cyan-300', barClass: 'border-l-cyan-500/60' }
-  if (n === 'todowrite')
-    return { icon: ListTodo, iconClass: 'text-blue-400', nameClass: 'text-blue-600 dark:text-blue-300', barClass: 'border-l-blue-500/60' }
-  if (n === 'task' || n === 'agent')
-    return { icon: Bot, iconClass: 'text-fuchsia-400', nameClass: 'text-fuchsia-600 dark:text-fuchsia-300', barClass: 'border-l-fuchsia-500/60' }
-  if (n === 'askuserquestion')
-    return { icon: MessageCircleQuestion, iconClass: 'text-blue-400', nameClass: 'text-blue-600 dark:text-blue-300', barClass: 'border-l-blue-500/60' }
-  if (n === 'toolsearch')
-    return { icon: Search, iconClass: 'text-teal-400', nameClass: 'text-teal-600 dark:text-teal-300', barClass: 'border-l-teal-500/60' }
-  if (n === 'exitplanmode')
-    return { icon: ClipboardList, iconClass: 'text-indigo-400', nameClass: 'text-indigo-600 dark:text-indigo-300', barClass: 'border-l-indigo-500/60' }
-  return DEFAULT_TOOL_STYLE
+function toolStyle(name: string) {
+  const s = toolLook(name)
+  return { ...s, icon: TOOL_ICONS[s.iconName] }
 }
 
 // Bash-family tools get a dedicated terminal-style renderer (command + output),
@@ -1274,7 +1239,7 @@ function toolResult(e: StreamEntry): unknown {
             :stroke-width="1.75"
             :class="{ 'rotate-90': expanded[i] }"
           />
-          <Terminal class="h-3.5 w-3.5 shrink-0 text-emerald-400" :stroke-width="1.75" />
+          <Terminal class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
           <!-- Primary line: the command's purpose (description), or the command
                itself when no description was provided. -->
           <span class="text-xs text-foreground/80 truncate">{{ bashHeadline(entry.name, entry.input) }}</span>
@@ -1405,8 +1370,8 @@ function toolResult(e: StreamEntry): unknown {
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
           <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :stroke-width="1.75" :class="{ 'rotate-90': expanded[i] }" />
-          <Bot class="h-3.5 w-3.5 shrink-0 text-fuchsia-400" :stroke-width="1.75" />
-          <span class="text-xs font-mono font-semibold shrink-0 text-fuchsia-600 dark:text-fuchsia-300">{{ agentInfo(entry.input).subagent || t('streamLog.agent') }}</span>
+          <Bot class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+          <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ agentInfo(entry.input).subagent || t('streamLog.agent') }}</span>
           <span class="text-2xs text-foreground/60 truncate">{{ agentInfo(entry.input).description }}</span>
           <span
             v-if="entry.task && taskProgressText(entry.task)"
@@ -1447,8 +1412,8 @@ function toolResult(e: StreamEntry): unknown {
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
           <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :stroke-width="1.75" :class="{ 'rotate-90': expanded[i] }" />
-          <MessageCircleQuestion class="h-3.5 w-3.5 shrink-0 text-blue-400" :stroke-width="1.75" />
-          <span class="text-xs font-mono font-semibold shrink-0 text-blue-600 dark:text-blue-300">{{ t('streamLog.question') }}</span>
+          <MessageCircleQuestion class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+          <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.question') }}</span>
           <span class="text-2xs text-foreground/60 truncate">{{ askQuestions(entry.input)[0]?.question }}</span>
           <span v-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" :stroke-width="1.75" /></span>
           <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ t('streamLog.waiting') }}</span>
@@ -1476,8 +1441,8 @@ function toolResult(e: StreamEntry): unknown {
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
           <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :stroke-width="1.75" :class="{ 'rotate-90': expanded[i] }" />
-          <ListTodo class="h-3.5 w-3.5 shrink-0 text-blue-400" :stroke-width="1.75" />
-          <span class="text-xs font-mono font-semibold shrink-0 text-blue-600 dark:text-blue-300">{{ t('streamLog.todos') }}</span>
+          <ListTodo class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+          <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.todos') }}</span>
           <span class="text-2xs text-foreground/50 tabular-nums shrink-0">{{ todoStats(entry.input).done }}/{{ todoStats(entry.input).total }}</span>
           <span class="text-2xs text-foreground/45 truncate">{{ todoItems(entry.input).find((t) => t.status === 'in_progress')?.content }}</span>
         </button>
@@ -1503,8 +1468,8 @@ function toolResult(e: StreamEntry): unknown {
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
           <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :stroke-width="1.75" :class="{ 'rotate-90': expanded[i] }" />
-          <Search class="h-3.5 w-3.5 shrink-0 text-teal-400" :stroke-width="1.75" />
-          <span class="text-xs font-mono font-semibold shrink-0 text-teal-600 dark:text-teal-300">{{ t('streamLog.toolSearch') }}</span>
+          <Search class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+          <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.toolSearch') }}</span>
           <span class="text-2xs font-mono text-foreground/50 truncate">{{ toolSearchQuery(entry.input) }}</span>
           <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" :stroke-width="1.75" />{{ t('streamLog.error') }}</span>
           <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" :stroke-width="1.75" /></span>
@@ -1526,8 +1491,8 @@ function toolResult(e: StreamEntry): unknown {
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
           <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :stroke-width="1.75" :class="{ 'rotate-90': expanded[i] }" />
-          <Globe class="h-3.5 w-3.5 shrink-0 text-cyan-400" :stroke-width="1.75" />
-          <span class="text-xs font-mono font-semibold shrink-0 text-cyan-600 dark:text-cyan-300">{{ entry.name.toLowerCase() === 'websearch' ? t('streamLog.webSearch') : t('streamLog.webFetch') }}</span>
+          <Globe class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+          <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ entry.name.toLowerCase() === 'websearch' ? t('streamLog.webSearch') : t('streamLog.webFetch') }}</span>
           <span class="text-2xs font-mono text-foreground/50 truncate">{{ previewInput(entry.input) }}</span>
           <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" :stroke-width="1.75" />{{ t('streamLog.error') }}</span>
           <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" :stroke-width="1.75" /></span>
@@ -1553,8 +1518,8 @@ function toolResult(e: StreamEntry): unknown {
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
           <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :stroke-width="1.75" :class="{ 'rotate-90': expanded[i] }" />
-          <ClipboardList class="h-3.5 w-3.5 shrink-0 text-indigo-400" :stroke-width="1.75" />
-          <span class="text-xs font-mono font-semibold shrink-0 text-indigo-600 dark:text-indigo-300">{{ t('streamLog.plan') }}</span>
+          <ClipboardList class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+          <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.plan') }}</span>
           <span class="text-2xs text-foreground/45 truncate">{{ t('streamLog.proposedPlan') }}</span>
         </button>
         <div v-if="expanded[i]" class="border-t border-border px-3 py-2">
@@ -1575,8 +1540,8 @@ function toolResult(e: StreamEntry): unknown {
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
           <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :stroke-width="1.75" :class="{ 'rotate-90': expanded[i] }" />
-          <Server class="h-3.5 w-3.5 shrink-0 text-teal-400" :stroke-width="1.75" />
-          <span class="text-xs font-mono font-semibold shrink-0 text-teal-600 dark:text-teal-300">{{ t('streamLog.mcp') }}</span>
+          <Server class="h-3.5 w-3.5 shrink-0 text-muted-foreground" :stroke-width="1.75" />
+          <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.mcp') }}</span>
           <span class="text-2xs font-mono shrink-0 rounded border border-border bg-foreground/4 px-1.5 py-0.5 text-foreground/55 truncate max-w-[10rem]" :title="mcpServerLabel(entry)">
             {{ mcpServerLabel(entry) }}
           </span>
