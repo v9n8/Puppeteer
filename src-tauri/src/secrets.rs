@@ -305,14 +305,23 @@ fn set_pat(provider: Provider, account_id: &str, pat: &str) -> Result<()> {
     Ok(())
 }
 
+/// `get_*_pat` error for an account that has no PAT. Any other error means the
+/// store itself could not be read.
+pub const NO_PAT: &str = "No PAT stored for account";
+
 fn get_pat(provider: Provider, account_id: &str) -> Result<String> {
     let mut guard = CACHE.lock().map_err(|_| anyhow!("secret cache poisoned"))?;
     ensure_loaded(&mut guard);
-    let store = guard.as_ref().expect("store loaded");
-    map_of(store, &provider)
-        .get(account_id)
-        .cloned()
-        .ok_or_else(|| anyhow!("No PAT stored for account"))
+    pat_in(guard.as_ref().expect("store loaded"), &provider, account_id)
+}
+
+/// The empty stand-in for an unreadable store must not answer "no PAT": that
+/// would hide a Keychain failure behind a missing-account message.
+fn pat_in(store: &SecretStore, provider: &Provider, account_id: &str) -> Result<String> {
+    if store.unreadable.is_some() {
+        return Err(anyhow!("secret store unreadable"));
+    }
+    map_of(store, provider).get(account_id).cloned().ok_or_else(|| anyhow!(NO_PAT))
 }
 
 fn delete_pat(provider: Provider, account_id: &str) -> Result<()> {
@@ -1060,6 +1069,15 @@ mod tests {
         let mut stand_in = SecretStore { unreadable: Some(err.clone()), ..Default::default() };
         let refused = persist(&mut stand_in).unwrap_err().to_string();
         assert!(refused.starts_with(&err), "{refused}");
+    }
+
+    #[test]
+    fn an_unreadable_store_is_not_reported_as_a_missing_pat() {
+        let stand_in = SecretStore { unreadable: Some("denied".into()), ..Default::default() };
+        let err = pat_in(&stand_in, &Provider::Github, "a1").unwrap_err().to_string();
+        assert_ne!(err, NO_PAT);
+        let empty = SecretStore::default();
+        assert_eq!(pat_in(&empty, &Provider::Github, "a1").unwrap_err().to_string(), NO_PAT);
     }
 
     #[test]

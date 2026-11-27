@@ -2,8 +2,8 @@
 //!
 //! Resolves the credential for a project + tool, reusing the same PAT-in-Keychain
 //! mechanism as `github/mod.rs::client_for_project`. **Fail-closed**: returns
-//! `Ok(None)` whenever no usable account is linked (or its PAT is missing), so an
-//! Allow policy without a token collapses to a deny at the socket layer.
+//! `Ok(None)` whenever no usable account is linked, or `Err` when its PAT cannot
+//! be read, so an Allow policy without a token collapses to a deny at the socket layer.
 //!
 //! SECURITY: `ResolvedToken.token` is a secret. It is only ever forwarded to the
 //! shim over the socket; it is never logged, never put in error messages, never
@@ -113,8 +113,8 @@ pub struct ProviderToken {
 
 /// Provider-layer error. Messages must NEVER contain a secret.
 ///
-/// GĐ5: constructed by the App-token scaffolds (`Unsupported`) and tests
-/// (`Fetch`); not yet reached on the live PAT path, hence the allow.
+/// `Fetch` is the live PAT path's failure; `Unsupported` comes only from the
+/// App-token scaffolds (not wired live), hence the allow.
 #[derive(Debug)]
 #[allow(dead_code)]
 pub enum TokenError {
@@ -151,9 +151,15 @@ impl TokenProvider for PatTokenProvider {
                 expires_at: None,
                 username: None,
             })),
-            // Missing/absent PAT → Ok(None) fail-closed. IDENTICAL to the old
-            // inline `Err(_) => return Ok(None)` behavior.
-            Err(_) => Ok(None),
+            // A fixed kind, not `e`: a store parse error can quote its content.
+            Err(e) => Err(TokenError::Fetch(
+                if e.to_string() == secrets::NO_PAT {
+                    "no PAT stored for the linked account"
+                } else {
+                    "secret store (Keychain) could not be read"
+                }
+                .to_string(),
+            )),
         }
     }
 }
@@ -306,8 +312,9 @@ pub struct AccountSelect<'a> {
 
 /// Resolve the token for a project + tool. Fail-closed: `Ok(None)` when no usable
 /// account is linked. `Err` on genuine DB errors (message is generic — never
-/// contains secrets) or, prefixed [`UNKNOWN_GIT_ACCOUNT`], when the call names
-/// an account that is not enabled for the project.
+/// contains secrets), prefixed [`UNKNOWN_GIT_ACCOUNT`] when the call names
+/// an account that is not enabled for the project, or prefixed
+/// [`GIT_TOKEN_UNAVAILABLE`] when the linked account's PAT cannot be read.
 pub async fn resolve_token_for_project(
     db: &Db,
     project_id: &str,
@@ -841,6 +848,10 @@ pub async fn resolve_azure_for_project(
 /// (labels/usernames only, never a secret).
 pub const UNKNOWN_GIT_ACCOUNT: &str = "unknown_git_account";
 
+/// Deny-reason marker: an account is linked but its PAT could not be read. The
+/// reason adds a fixed failure kind only, never the token or a raw store error.
+pub const GIT_TOKEN_UNAVAILABLE: &str = "git_token_unavailable";
+
 /// Env var a command sets to pick one of the project's enabled git accounts
 /// (`PUPPETEER_GIT_ACCOUNT=work gh pr list`). Read by the gh/glab shims and the git
 /// credential helper.
@@ -1018,16 +1029,13 @@ async fn pick_github(
     Ok(pick_account(&accounts, default.as_deref(), &sel, "GitHub")?.cloned())
 }
 
-/// Token + metadata for one GitHub account. Fail-closed `Ok(None)` when the PAT
-/// is missing.
+/// Token + metadata for one GitHub account. `Err` prefixed
+/// [`GIT_TOKEN_UNAVAILABLE`] when its PAT cannot be read (still a deny).
 async fn resolve_github_account(
     provider: &dyn TokenProvider,
     db: &Db,
     account_id: &str,
 ) -> Result<Option<ResolvedToken>, String> {
-    // Missing PAT → Ok(None) (fail-closed, per OQ#2). Do not leak the error.
-    // Delegated to the provider seam; PatTokenProvider preserves this exactly
-    // (`Err(_)`/`None`/`Unsupported` all collapse to fail-closed `Ok(None)`).
     let scope = TokenScope {
         provider_kind: "github".to_string(),
         account_id: account_id.to_string(),
@@ -1035,7 +1043,8 @@ async fn resolve_github_account(
     };
     let pt = match provider.fetch(&scope) {
         Ok(Some(pt)) => pt,
-        Ok(None) | Err(_) => return Ok(None),
+        Ok(None) | Err(TokenError::Unsupported) => return Ok(None),
+        Err(TokenError::Fetch(kind)) => return Err(format!("{GIT_TOKEN_UNAVAILABLE}: {kind}")),
     };
     // Label/username are best-effort; default label to the account id if absent.
     let (label, username) = fetch_github_meta(db, account_id).await;
@@ -1149,12 +1158,12 @@ async fn pick_gitlab(
     Ok(pick_account(&accounts, default.as_deref(), &sel, &provider_name)?.cloned())
 }
 
-/// Token for one GitLab account. Fail-closed `Ok(None)` when the PAT is missing.
+/// Token for one GitLab account. `Err` prefixed [`GIT_TOKEN_UNAVAILABLE`] when
+/// its PAT cannot be read (still a deny).
 fn resolve_gitlab_account(
     provider: &dyn TokenProvider,
     acct: &GitAccount,
 ) -> Result<Option<ResolvedToken>, String> {
-    // Delegated to the provider seam; PatTokenProvider preserves fail-closed.
     let scope = TokenScope {
         provider_kind: "gitlab".to_string(),
         account_id: acct.id.clone(),
@@ -1162,7 +1171,8 @@ fn resolve_gitlab_account(
     };
     let pt = match provider.fetch(&scope) {
         Ok(Some(pt)) => pt,
-        Ok(None) | Err(_) => return Ok(None),
+        Ok(None) | Err(TokenError::Unsupported) => return Ok(None),
+        Err(TokenError::Fetch(kind)) => return Err(format!("{GIT_TOKEN_UNAVAILABLE}: {kind}")),
     };
     Ok(Some(ResolvedToken {
         token: pt.token,
@@ -1731,15 +1741,15 @@ mod tests {
         let db = mem_db().await;
         insert_gitlab_project(&db, "p1", "gitlab.example.com").await;
 
-        // Exact host match resolves the account. PAT is absent in this in-memory
-        // test env, so fail-closed still yields None — but crucially it reached
-        // resolve_gitlab (not rejected as an unknown host). Verify the same host
-        // as a valid dotted subdomain also routes through.
+        // The exact host and a valid dotted subdomain both reach the account's
+        // PAT lookup. The test env holds no PAT, so the answer is "token
+        // unavailable" — not the `Ok(None)` an unknown host gets.
         for good in ["gitlab.example.com", "runner.gitlab.example.com"] {
-            // No Keychain PAT → Ok(None) via fail-closed; the point is it does not
-            // error and does not panic, i.e. the host was accepted for lookup.
-            let r = resolve_token_for_project(&db, "p1", "git", Some(good), AccountSelect::default()).await;
-            assert!(r.is_ok(), "valid host {good} must not error");
+            let e = resolve_token_for_project(&db, "p1", "git", Some(good), AccountSelect::default())
+                .await
+                .err()
+                .unwrap_or_else(|| panic!("valid host {good} must reach the PAT lookup"));
+            assert!(e.starts_with(GIT_TOKEN_UNAVAILABLE), "{good}: {e}");
         }
     }
 
@@ -1997,16 +2007,17 @@ mod tests {
     }
 
     #[test]
-    fn pat_provider_missing_secret_fails_closed() {
-        // No Keychain entry for these ids in the test env → Err(_) → Ok(None).
+    fn pat_provider_missing_secret_is_a_fetch_error() {
+        // No PAT for these ids in the test env → a fixed-kind Fetch error, which
+        // the resolver turns into a deny.
         for kind in ["github", "gitlab"] {
             let s = TokenScope {
                 provider_kind: kind.to_string(),
                 account_id: "gd5-nonexistent-account".to_string(),
                 host: "github.com".to_string(),
             };
-            let r = PatTokenProvider.fetch(&s).unwrap();
-            assert!(r.is_none(), "{kind}: missing PAT must fail closed to None");
+            let r = PatTokenProvider.fetch(&s);
+            assert!(matches!(r, Err(TokenError::Fetch(_))), "{kind}: missing PAT must be a fetch error");
         }
     }
 
@@ -2039,7 +2050,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn resolve_with_injected_provider_none_fails_closed() {
+    async fn resolve_with_injected_provider_error_is_reported() {
         let db = mem_db().await;
         sqlx::query("INSERT INTO github_accounts (id, label) VALUES ('gh1','work')")
             .execute(&db)
@@ -2050,11 +2061,15 @@ mod tests {
             .await
             .unwrap();
         let mock = MockProvider::new("err", None);
-        // Provider Err → resolver collapses to Ok(None) (fail-closed intact).
+        // No linked account: the provider is never asked → Ok(None).
         let r = resolve_token_for_project_with(&mock, &db, "gh", "gh", None, AccountSelect::default()).await;
-        assert!(matches!(r, Ok(None)), "provider error must fail closed");
-        let r = resolve_token_for_project_with(&mock, &db, "p1", "gh", None, AccountSelect::default()).await;
-        assert!(matches!(r, Ok(None)));
+        assert!(matches!(r, Ok(None)), "unlinked project must fail closed");
+        // Linked, but the provider fails → a marked Err (still a deny).
+        let e = resolve_token_for_project_with(&mock, &db, "p1", "gh", None, AccountSelect::default())
+            .await
+            .err()
+            .expect("provider error must be reported");
+        assert!(e.starts_with(GIT_TOKEN_UNAVAILABLE), "{e}");
     }
 
     // ---- AC4: App-token provider scaffolds ----

@@ -778,6 +778,11 @@ async fn process_line(
             audit::audit_request(run_id, &req.tool, &req.argv, "deny", Some(reason));
             BrokerResponse::deny(reason)
         }
+        Err(e) if e.starts_with(token::GIT_TOKEN_UNAVAILABLE) => {
+            // Linked account, unreadable PAT: `e` holds a fixed kind only (token.rs).
+            audit::audit_request(run_id, &req.tool, &req.argv, "deny", Some(&e));
+            BrokerResponse::deny(e)
+        }
         Err(e) if e.starts_with(token::UNKNOWN_GIT_ACCOUNT) => {
             // Lists enabled account labels/usernames only — no secret.
             audit::audit_request(run_id, &req.tool, &req.argv, "deny", Some(token::UNKNOWN_GIT_ACCOUNT));
@@ -1773,6 +1778,31 @@ mod tests {
         .await;
         assert_eq!(resp.decision, "deny");
         assert!(resp.token.is_none());
+    }
+
+    #[tokio::test]
+    async fn round_trip_linked_account_without_pat_names_the_cause() {
+        let db = mem_db().await;
+        sqlx::query("INSERT INTO github_accounts (id, label) VALUES ('gh1','work')")
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO projects (id, github_account_id) VALUES ('p1','gh1')")
+            .execute(&db)
+            .await
+            .unwrap();
+        // Linked, but the test env holds no PAT for `gh1`: the deny says so
+        // instead of "no account linked".
+        let resp = round_trip(
+            db,
+            Arc::new(DenyAllApprover),
+            r#"{"project_id":"p1","run_id":"r1","tool":"gh","argv":["pr","list"]}"#,
+        )
+        .await;
+        assert_eq!(resp.decision, "deny");
+        assert!(resp.token.is_none());
+        let reason = resp.reason.unwrap_or_default();
+        assert!(reason.starts_with(token::GIT_TOKEN_UNAVAILABLE), "{reason}");
     }
 
     #[tokio::test]
