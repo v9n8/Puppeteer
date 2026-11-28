@@ -3,6 +3,10 @@ use keyring::Entry;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::time::Instant;
+
+#[path = "secret_reload.rs"]
+mod reload;
 
 #[cfg(not(all(debug_assertions, test)))]
 const SERVICE_NAME: &str = "io.github.v9n8.puppeteer";
@@ -104,6 +108,10 @@ struct SecretStore {
     /// and must never be written back, or it would wipe the real item.
     #[serde(skip)]
     unreadable: Option<String>,
+    /// When the read behind `unreadable` failed; the next read waits for
+    /// `reload::RETRY_AFTER` from it.
+    #[serde(skip)]
+    unreadable_at: Option<Instant>,
     /// The split the OS store has now, so a write replaces it without reading
     /// the store again (a read can prompt on macOS).
     #[serde(skip)]
@@ -115,7 +123,9 @@ struct SecretStore {
 /// The FIRST access reads the Keychain (the single possible prompt); every
 /// get/set/delete afterwards works purely in memory, so no further prompts appear
 /// while the app is running — even if the user clicked "Allow" (not "Always
-/// Allow"). Cleared only when the process exits.
+/// Allow"). Cleared only when the process exits. A failed read is the exception:
+/// its empty stand-in is replaced by a new read once `reload::RETRY_AFTER` has
+/// passed.
 ///
 /// SECURITY: this retains PATs in RAM for the app lifetime. That is an
 /// intentional trade-off for the "prompt once per reinstall" UX; the app already
@@ -223,19 +233,17 @@ fn delete_chunks(open: Open, gen: u8, from: usize) {
     }
 }
 
-/// Load the store into the cache if not already loaded. This is the ONLY place
-/// that may trigger a Keychain password prompt (besides `loaded_strict`).
+/// Load the store into the cache if not already loaded, or again when an
+/// earlier read failed (see `reload::load`). This is the ONLY place that may
+/// trigger a Keychain password prompt (besides `loaded_strict`).
 fn ensure_loaded(guard: &mut Option<SecretStore>) {
-    if guard.is_some() {
-        return;
-    }
-    *guard = Some(read_store().unwrap_or_else(|e| SecretStore { unreadable: Some(e.to_string()), ..Default::default() }));
+    reload::load(guard, || read_store(&os_item), Instant::now());
 }
 
 /// The OS store's item, or an empty store when there is none yet. Fails when
 /// it exists but cannot be read or parsed, or the OS store is unreachable.
-fn read_store() -> Result<SecretStore> {
-    match read_raw(&os_item)? {
+fn read_store(open: Open) -> Result<SecretStore> {
+    match read_raw(open)? {
         Some((json, layout)) => Ok(SecretStore { layout, ..serde_json::from_str(&json)? }),
         None => Ok(seed_from_release()),
     }
@@ -852,7 +860,7 @@ pub fn delete_remote_session() -> Result<()> {
 /// never answered from the empty stand-in.
 fn loaded_strict(guard: &mut Option<SecretStore>) -> Result<&mut SecretStore> {
     if guard.as_ref().is_none_or(|s| s.unreadable.is_some()) {
-        *guard = Some(read_store()?);
+        *guard = Some(read_store(&os_item)?);
     }
     Ok(guard.as_mut().expect("store loaded"))
 }
@@ -886,7 +894,7 @@ mod tests {
     use keyring::credential::CredentialApi;
     use std::sync::Arc;
 
-    type Items = Arc<Mutex<HashMap<String, Vec<u8>>>>;
+    pub(super) type Items = Arc<Mutex<HashMap<String, Vec<u8>>>>;
 
     /// One item of an in-memory store that, like a Windows credential, refuses
     /// a value over `limit` bytes (a password counted as UTF-16). Tests never
@@ -943,7 +951,7 @@ mod tests {
 
     /// An `Open` over `items`; `fail_user` makes that one item fail like an
     /// unreachable store.
-    fn mem(items: &Items, limit: usize, fail_user: Option<String>) -> impl Fn(&str) -> keyring::Result<Entry> {
+    pub(super) fn mem(items: &Items, limit: usize, fail_user: Option<String>) -> impl Fn(&str) -> keyring::Result<Entry> {
         let items = items.clone();
         move |user: &str| {
             let fail = fail_user.as_deref().is_some_and(|f| f == user || f == "*");
