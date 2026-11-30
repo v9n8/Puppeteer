@@ -258,7 +258,11 @@ impl DiscoveryInputs {
     pub fn label(&self, path: &Path) -> String {
         match path.strip_prefix(&self.home) {
             Ok(rest) if rest.as_os_str().is_empty() => "~".to_string(),
-            Ok(rest) => format!("~/{}", rest.display()),
+            // Joined with `/` on every OS: `display()` would give `~/.cursor\mcp.json` on Windows.
+            Ok(rest) => {
+                let parts: Vec<_> = rest.components().map(|c| c.as_os_str().to_string_lossy()).collect();
+                format!("~/{}", parts.join("/"))
+            }
             Err(_) => path.display().to_string(),
         }
     }
