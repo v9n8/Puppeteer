@@ -526,7 +526,8 @@ mod tests {
         repo(&main);
         let wt = base.join("app-data/worktrees/w1");
         fs::create_dir_all(wt.parent().unwrap()).unwrap();
-        git(&main, &["worktree", "add", "-q", "-b", "puppeteer/worker-w1", &s(&wt)]);
+        // Relative: git cannot take the `\\?\` form `canonicalize` gives `base` on Windows.
+        git(&main, &["worktree", "add", "-q", "-b", "puppeteer/worker-w1", "../app-data/worktrees/w1"]);
         let file = transcript(&store, &wt, "s1");
         let db = test_db(&[("p1", &main)]).await;
         sqlx::query(
