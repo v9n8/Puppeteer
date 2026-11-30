@@ -54,7 +54,8 @@ mod tests {
             backdate(&dir.join(rel), days_ago(90));
         }
         write(&dir.join("a/issue-4/pr.md"));
-        let referenced: HashSet<String> = [dir.join("a/issue-2/issue.md").to_string_lossy().into_owned()].into();
+        // Joined part by part, as `TaskLocation::file` writes it: matched as a string.
+        let referenced: HashSet<String> = [dir.join("a").join("issue-2").join("issue.md").to_string_lossy().into_owned()].into();
         let category = plan_in(&[dir.clone()].into(), &referenced, days_ago(30));
         let mut picked: Vec<_> = category.items.iter().map(picked_path).collect();
         picked.sort();

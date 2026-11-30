@@ -428,7 +428,8 @@ mod tests {
         let runs = root.join("proj").join(".puppeteer").join("runs");
         std::fs::create_dir_all(&runs).unwrap();
         let e = |id: &str, min: u32| entry_in(&cwd, id, min);
-        let (a, b, x) = (root.join("home/s1.jsonl"), root.join("account/s1.jsonl"), root.join("other/s1.jsonl"));
+        // Joined part by part: the tracked path is compared as a string.
+        let (a, b, x) = (root.join("home").join("s1.jsonl"), root.join("account").join("s1.jsonl"), root.join("other").join("s1.jsonl"));
         write(&b, &(e("e1", 0) + &e("e2", 1) + &e("e3", 2)), 600);
         write(&a, &(e("e1", 0) + &e("e2", 1) + &meta("cost-state")), 0);
         write(&x, &(e("e1", 0) + &e("x1", 9)), 0);
