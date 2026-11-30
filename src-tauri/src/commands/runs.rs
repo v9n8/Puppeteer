@@ -2219,6 +2219,7 @@ pub async fn get_run_log(db: State<'_, Db>, run_id: String) -> Result<RunLog, St
                     &project_id,
                     &project_name,
                     &project_path,
+                    None,
                     sid,
                     &file,
                     false,

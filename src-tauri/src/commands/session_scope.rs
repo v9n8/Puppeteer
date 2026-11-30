@@ -1,10 +1,11 @@
-//! Which project a Claude session started outside Puppeteer belongs to.
+//! Which project a Claude or Codex session started outside Puppeteer belongs to.
 //!
-//! The CLI files a transcript under the folder it ran in
-//! (`~/.claude/projects/<encoded cwd>/`), and that folder need not be a
-//! project's: `claude` is often started in a subfolder (`repo/tasks/#32`) or in
-//! a git worktree of the repository, even one beside it (`../repo-123`). A
-//! session belongs to project P when the first `cwd` its transcript records is
+//! The folder the CLI ran in need not be a project's: `claude` / `codex` is
+//! often started in a subfolder (`repo/tasks/#32`) or in a git worktree of the
+//! repository, even one beside it (`../repo-123`). Claude files the transcript
+//! under that folder (`~/.claude/projects/<encoded cwd>/`); Codex records it as
+//! `session_meta.cwd` of a rollout filed by date. A session belongs to project
+//! P when the first `cwd` its transcript records is
 //! inside one of P's roots: P's folder, or the same place in any working tree of
 //! P's repository (`files::worktrees::list`, which leaves out stale and
 //! symlinked trees). Several projects can claim a folder (nested projects, a
@@ -14,13 +15,14 @@
 //! has a run stays with that run's project, so a Conductor worker's session is
 //! never mirrored a second time.
 //!
-//! The encoded folder name only narrows the candidates: `encode_project_dir`
+//! Claude's encoded folder name only narrows the candidates: `encode_project_dir`
 //! turns every non-alphanumeric into `-`, so `/x/app-tasks` and `/x/app/tasks`
 //! share it. The decision is made on the recorded cwd, path component by
 //! path component.
 //!
-//! A session imported from another folder keeps it in `runs.session_cwd`: the
-//! CLI only finds the transcript again when resumed there ([`run_cwd`]).
+//! A session imported from another folder keeps it in `runs.session_cwd`, and a
+//! resume runs there ([`run_cwd`]): Claude only finds the transcript again
+//! under that folder, and Codex goes on in the folder the thread worked in.
 
 use super::sessions::{encode_project_dir, upsert_claude_session_in, SyncOutcome};
 use std::collections::{HashMap, HashSet};
@@ -197,8 +199,7 @@ async fn projects(db: &sqlx::SqlitePool) -> Result<Vec<Project>, String> {
     Ok(rows.into_iter().map(|(id, name, path)| Project { id, name, path }).collect())
 }
 
-/// The project a changed transcript belongs to, and the folder to mirror it
-/// with: `None` when a run already holds the session (it knows its own).
+/// The project a changed Claude transcript belongs to ([`owner_of_session`]).
 pub(crate) async fn owner_of_file(db: &sqlx::SqlitePool, file: &Path, session_id: &str) -> Option<(Project, Option<String>)> {
     let dir_name = file.parent()?.file_name()?.to_str()?;
     let all = projects(db).await.ok()?;
@@ -206,6 +207,18 @@ pub(crate) async fn owner_of_file(db: &sqlx::SqlitePool, file: &Path, session_id
     if !held(ROOTS_FRESH) && !held(ROOTS_RETRY) {
         return None;
     }
+    owner_of_session(db, session_id, || transcript_cwd(file)).await
+}
+
+/// The project a session belongs to, and the folder to mirror it with: `None`
+/// when a run already holds the session (it knows its own). `cwd` reads the
+/// folder the session was started in; it is only asked for a new session.
+pub(crate) async fn owner_of_session(
+    db: &sqlx::SqlitePool,
+    session_id: &str,
+    cwd: impl FnOnce() -> Option<String>,
+) -> Option<(Project, Option<String>)> {
+    let all = projects(db).await.ok()?;
     let run: Option<String> = sqlx::query_scalar("SELECT project_id FROM runs WHERE session_id = ? LIMIT 1")
         .bind(session_id)
         .fetch_optional(db)
@@ -214,25 +227,47 @@ pub(crate) async fn owner_of_file(db: &sqlx::SqlitePool, file: &Path, session_id
     if let Some(project_id) = run {
         return all.into_iter().find(|p| p.id == project_id).map(|p| (p, None));
     }
-    let cwd = transcript_cwd(file)?;
+    let cwd = cwd()?;
     let project = owner(&cwd, &all)?.clone();
     Some((project, Some(cwd)))
+}
+
+/// What a reconcile pass decides sessions on: every project, and the run
+/// (project, stored cwd) already holding each session id.
+pub(crate) struct Claims {
+    projects: Vec<Project>,
+    runs: HashMap<String, (String, Option<String>)>,
+}
+
+impl Claims {
+    pub(crate) async fn load(db: &sqlx::SqlitePool) -> Result<Self, String> {
+        let runs = sqlx::query_as::<_, (String, String, Option<String>)>(
+            "SELECT session_id, project_id, session_cwd FROM runs WHERE session_id IS NOT NULL",
+        )
+        .fetch_all(db)
+        .await
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|(sid, pid, cwd)| (sid, (pid, cwd)))
+        .collect();
+        Ok(Self { projects: projects(db).await?, runs })
+    }
+
+    /// The folder to mirror `session_id` into `project` with, when the session
+    /// is `project`'s: the one its run stored (else the project folder) when a
+    /// run holds it, else `cwd()` when `project` owns that folder.
+    pub(crate) fn cwd_for(&self, project: &Project, session_id: &str, cwd: impl FnOnce() -> Option<String>) -> Option<String> {
+        match self.runs.get(session_id) {
+            Some((pid, stored)) => (*pid == project.id).then(|| stored.clone().unwrap_or_else(|| project.path.clone())),
+            None => cwd().filter(|cwd| owner(cwd, &self.projects).is_some_and(|p| p.id == project.id)),
+        }
+    }
 }
 
 /// Mirror every Claude session of `project` found in the `stores`
 /// ([`store_roots`]). Returns how many runs were imported or refreshed.
 pub(crate) async fn reconcile(db: &sqlx::SqlitePool, project: &Project, stores: &[PathBuf]) -> Result<i64, String> {
-    let all = projects(db).await?;
-    // session id → (project id, stored cwd) of the run already holding it.
-    let runs: HashMap<String, (String, Option<String>)> = sqlx::query_as::<_, (String, String, Option<String>)>(
-        "SELECT session_id, project_id, session_cwd FROM runs WHERE session_id IS NOT NULL",
-    )
-    .fetch_all(db)
-    .await
-    .map_err(|e| e.to_string())?
-    .into_iter()
-    .map(|(sid, pid, cwd)| (sid, (pid, cwd)))
-    .collect();
+    let claims = Claims::load(db).await?;
     let roots = roots_of(&project.path, ROOTS_FRESH);
 
     let mut seen: HashSet<String> = HashSet::new();
@@ -254,14 +289,7 @@ pub(crate) async fn reconcile(db: &sqlx::SqlitePool, project: &Project, stores: 
                 if !seen.insert(session_id.to_string()) {
                     continue;
                 }
-                let cwd = match runs.get(session_id) {
-                    Some((pid, stored)) if *pid == project.id => stored.clone().unwrap_or_else(|| project.path.clone()),
-                    Some(_) => continue,
-                    None => match transcript_cwd(&file) {
-                        Some(cwd) if owner(&cwd, &all).is_some_and(|p| p.id == project.id) => cwd,
-                        _ => continue,
-                    },
-                };
+                let Some(cwd) = claims.cwd_for(project, session_id, || transcript_cwd(&file)) else { continue };
                 let dirs = session_dirs(stores, &cwd);
                 let outcome = upsert_claude_session_in(
                     db, &project.id, &project.name, &project.path, &cwd, session_id, &dirs, None, true,
@@ -513,6 +541,77 @@ mod tests {
         assert_eq!(owner_of_file(&db, &file, "s1").await, Some((project("p1", &main), None)));
         reconcile(&db, &project("p1", &main), &[store]).await.unwrap();
         assert_eq!(runs_of(&db, "s1").await, [("p1".to_string(), None)]);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    /// A Codex rollout of one exchange run in `cwd`, in the dated store layout.
+    fn rollout(store: &Path, cwd: &Path, thread: &str) -> PathBuf {
+        let meta = serde_json::json!({"type": "session_meta", "payload": {"cwd": s(cwd), "id": thread}});
+        let user = serde_json::json!({"type": "event_msg", "payload": {"type": "user_message", "message": "hello"}});
+        let agent = serde_json::json!({"type": "event_msg", "payload": {"type": "agent_message", "message": "hi"}});
+        let file = store.join("2026/11/30").join(format!("rollout-2026-11-30T10-00-00-{thread}.jsonl"));
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, format!("{meta}\n{user}\n{agent}\n")).unwrap();
+        file
+    }
+
+    #[tokio::test]
+    async fn a_codex_thread_in_a_subfolder_or_worktree_mirrors_into_the_project() {
+        use crate::commands::codex_sessions::reconcile_codex_in;
+        let base = temp_root("codex");
+        let (main, store) = (base.join("app"), base.join("store"));
+        repo(&main);
+        git(&main, &["worktree", "add", "-q", "-b", "side", "../app-123"]);
+        let (sub, in_tree, sibling) = (main.join("tasks/#32"), base.join("app-123/sub"), base.join("app-tasks"));
+        for dir in [&sub, &in_tree, &sibling] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        rollout(&store, &sub, "t1");
+        rollout(&store, &in_tree, "t2");
+        rollout(&store, &sibling, "t3");
+        rollout(&store, &main, "t4");
+        let db = test_db(&[("p1", &main)]).await;
+
+        assert_eq!(owner_of_session(&db, "t1", || Some(s(&sub))).await, Some((project("p1", &main), Some(s(&sub)))));
+        assert_eq!(owner_of_session(&db, "t3", || Some(s(&sibling))).await, None);
+        assert_eq!(reconcile_codex_in(&db, &project("p1", &main), &[store.clone()]).await, Ok(3));
+        assert_eq!(runs_of(&db, "t1").await, [("p1".to_string(), Some(s(&sub)))]);
+        assert_eq!(runs_of(&db, "t2").await, [("p1".to_string(), Some(s(&in_tree)))]);
+        assert!(runs_of(&db, "t3").await.is_empty());
+        assert_eq!(runs_of(&db, "t4").await, [("p1".to_string(), None)]);
+        // The runs now answer for their threads; nothing is imported twice.
+        assert_eq!(owner_of_session(&db, "t1", || None).await, Some((project("p1", &main), None)));
+        assert_eq!(reconcile_codex_in(&db, &project("p1", &main), &[store]).await, Ok(0));
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[tokio::test]
+    async fn a_codex_thread_goes_to_the_nested_project_and_a_worker_thread_stays_single() {
+        use crate::commands::codex_sessions::reconcile_codex_in;
+        let base = temp_root("codex-nested");
+        let (outer, inner, store) = (base.join("x"), base.join("x/sub"), base.join("store"));
+        let wt = base.join("app-data/worktrees/w1");
+        for dir in [&inner, &wt] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        rollout(&store, &inner.join("foo"), "t1");
+        // A Conductor worker's thread, run by Puppeteer in its own worktree.
+        rollout(&store, &wt, "t2");
+        let db = test_db(&[("outer", &outer), ("inner", &inner)]).await;
+        sqlx::query(
+            "INSERT INTO runs (id, project_id, type, status, engine, session_id, role, worktree_path, created_at)
+             VALUES ('w1', 'outer', 'session', 'done', 'codex', 't2', 'worker', ?, 'c')",
+        )
+        .bind(s(&wt))
+        .execute(&db)
+        .await
+        .unwrap();
+
+        assert_eq!(reconcile_codex_in(&db, &project("outer", &outer), &[store.clone()]).await, Ok(0));
+        assert_eq!(reconcile_codex_in(&db, &project("inner", &inner), &[store]).await, Ok(1));
+        assert_eq!(runs_of(&db, "t1").await, [("inner".to_string(), Some(s(&inner.join("foo"))))]);
+        assert_eq!(runs_of(&db, "t2").await, [("outer".to_string(), None)]);
+        assert_eq!(owner_of_session(&db, "t2", || Some(s(&wt))).await, Some((project("outer", &outer), None)));
         let _ = fs::remove_dir_all(&base);
     }
 }

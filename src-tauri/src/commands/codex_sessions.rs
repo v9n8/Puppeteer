@@ -10,7 +10,8 @@
 //! whose dir name IS the project), Codex needs:
 //!   1. a translator from its rollout vocabulary into Puppeteer stream-json, and
 //!   2. reading each file's `session_meta.cwd` to map it to a project (the tree is
-//!      organized by date, not project).
+//!      organized by date, not project; a subfolder or git worktree counts too:
+//!      `session_scope`).
 //! Everything after parsing reuses the engine-agnostic core in [`sessions`].
 
 use super::sessions::{
@@ -435,21 +436,29 @@ pub(crate) fn parse_codex_rollout(file: &Path, project_path: &str) -> Option<Par
 
 /// Codex upsert when the rollout path is already known (the watcher has it) —
 /// avoids re-walking the whole `~/.codex/sessions` tree to locate the file.
+/// `cwd`: the folder the thread was started in (`session_scope`); `None` takes
+/// the one its run stored, else the project folder.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn upsert_codex_session_file(
     db: &sqlx::SqlitePool,
     project_id: &str,
     project_name: &str,
     project_path: &str,
+    cwd: Option<&str>,
     session_id: &str,
     file: &Path,
     defer_when_busy: bool,
 ) -> Result<SyncOutcome, String> {
+    let cwd = match cwd {
+        Some(cwd) => cwd.to_string(),
+        None => super::session_scope::stored_cwd(db, project_id, session_id).await?.unwrap_or_else(|| project_path.to_string()),
+    };
     upsert_session_run_core(
         db,
         project_id,
         project_name,
         project_path,
-        project_path,
+        &cwd,
         session_id,
         "codex",
         file,
@@ -474,63 +483,21 @@ pub async fn reconcile_codex_sessions(
 /// [`reconcile_codex_sessions`]: 0 without reading the store while
 /// [`CODEX_MIRROR`] is off.
 async fn reconcile_codex(db: &Db, project_id: &str) -> Result<i64, String> {
-    use sqlx::Row;
-
     if !crate::features::is_on(db, CODEX_MIRROR).await {
         return Ok(0);
     }
-    let row = sqlx::query("SELECT name, path FROM projects WHERE id = ?")
+    let (name, path): (String, String) = sqlx::query_as("SELECT name, path FROM projects WHERE id = ?")
         .bind(project_id)
         .fetch_one(db)
         .await
         .map_err(|e| e.to_string())?;
-    let project_name: String = row.get("name");
-    let project_path: String = row.get("path");
+    let project = super::session_scope::Project { id: project_id.to_string(), name, path };
 
     let roots = codex_sessions_roots(db).await;
     if roots.is_empty() {
         return Ok(0);
     }
-
-    // A thread that switched accounts has a rollout in each home it ran
-    // under: mirror the full one.
-    let mut threads: std::collections::HashMap<String, PathBuf> = std::collections::HashMap::new();
-    for file in roots.iter().flat_map(|root| all_rollout_files(root)) {
-        let Some((cwd, thread_id)) = rollout_meta(&file) else {
-            continue;
-        };
-        if cwd != project_path {
-            continue;
-        }
-        match threads.entry(thread_id) {
-            std::collections::hash_map::Entry::Occupied(mut e) => {
-                if rollout_is_later(&file, e.get()) {
-                    e.insert(file);
-                }
-            }
-            std::collections::hash_map::Entry::Vacant(e) => {
-                e.insert(file);
-            }
-        }
-    }
-
-    let mut changed = 0i64;
-    for (thread_id, file) in threads {
-        match upsert_codex_session_file(
-            db,
-            project_id,
-            &project_name,
-            &project_path,
-            &thread_id,
-            &file,
-            true,
-        )
-        .await
-        {
-            Ok(SyncOutcome::Imported(_)) | Ok(SyncOutcome::Updated(_)) => changed += 1,
-            _ => {}
-        }
-    }
+    let changed = reconcile_codex_in(db, &project, &roots).await?;
 
     // Populate each login's plan-usage snapshot from the newest rollout in its
     // own store, so the usage rings show a % even before the first live run.
@@ -545,6 +512,47 @@ async fn reconcile_codex(db: &Db, project_id: &str) -> Result<i64, String> {
         if let Some(rl) = latest_codex_rate_limits_any(&root, &roots) {
             let key = crate::commands::stats::codex_plan_usage_key(id.as_deref());
             persist_codex_plan_usage(db, &key, &rl).await;
+        }
+    }
+    Ok(changed)
+}
+
+/// Mirror every Codex thread of `project` found under the rollout `roots`.
+/// Returns how many runs were imported or refreshed.
+pub(crate) async fn reconcile_codex_in(
+    db: &Db,
+    project: &super::session_scope::Project,
+    roots: &[PathBuf],
+) -> Result<i64, String> {
+    let claims = super::session_scope::Claims::load(db).await?;
+    // A thread that switched accounts has a rollout in each home it ran
+    // under: mirror the full one.
+    let mut threads: std::collections::HashMap<String, (PathBuf, String)> = std::collections::HashMap::new();
+    for file in roots.iter().flat_map(|root| all_rollout_files(root)) {
+        let Some((cwd, thread_id)) = rollout_meta(&file) else {
+            continue;
+        };
+        let Some(cwd) = claims.cwd_for(project, &thread_id, || Some(cwd)) else {
+            continue;
+        };
+        match threads.entry(thread_id) {
+            std::collections::hash_map::Entry::Occupied(mut e) => {
+                if rollout_is_later(&file, &e.get().0) {
+                    e.insert((file, cwd));
+                }
+            }
+            std::collections::hash_map::Entry::Vacant(e) => {
+                e.insert((file, cwd));
+            }
+        }
+    }
+
+    let mut changed = 0i64;
+    for (thread_id, (file, cwd)) in threads {
+        let outcome =
+            upsert_codex_session_file(db, &project.id, &project.name, &project.path, Some(&cwd), &thread_id, &file, true).await;
+        if let Ok(SyncOutcome::Imported(_) | SyncOutcome::Updated(_)) = outcome {
+            changed += 1;
         }
     }
     Ok(changed)

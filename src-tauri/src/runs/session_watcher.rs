@@ -17,7 +17,7 @@
 //! `sessions.mirror_codex`) is on; flipping one restarts the watcher at once.
 
 use crate::commands::codex_sessions::{rollout_meta, upsert_codex_session_file, CODEX_MIRROR};
-use crate::commands::session_scope::owner_of_file;
+use crate::commands::session_scope::{owner_of_file, owner_of_session, Project};
 use crate::commands::sessions::{upsert_claude_session, SyncOutcome, CLAUDE_MIRROR};
 use crate::features::{self, apply::Change};
 use crate::runs::sync_gate::SyncGate;
@@ -183,12 +183,16 @@ async fn handle_change(db: &Pool<Sqlite>, app: &AppHandle, path: &Path) {
         .is_some_and(|n| n.starts_with("rollout-"));
 
     if is_codex {
-        // Codex: the project is recorded as `cwd` inside the rollout. We already
-        // hold the file path, so pass it through (no tree walk to locate it).
+        // Codex: the thread's folder is recorded as `cwd` inside the rollout; its
+        // project is found from it (`session_scope`). We already hold the file
+        // path, so pass it through (no tree walk to locate it).
         let Some((cwd, thread_id)) = rollout_meta(path) else {
             return;
         };
-        upsert_for_project(db, app, ProjectMatch::Cwd(&cwd), &thread_id, EngineCall::Codex(path)).await;
+        if let Some((project, cwd)) = owner_of_session(db, &thread_id, || Some(cwd)).await {
+            let call = EngineCall::Codex { file: path, cwd: cwd.as_deref() };
+            upsert_for_project(db, app, &project, &thread_id, call).await;
+        }
         // Plan rate-limits are per login (not per project): refresh the snapshot
         // of the login whose store the rollout is in whenever it gains new usage
         // data, so its ring stays current during live runs and from external
@@ -211,75 +215,44 @@ async fn handle_change(db: &Pool<Sqlite>, app: &AppHandle, path: &Path) {
             return;
         };
         let call = EngineCall::Claude { file: path, cwd: cwd.as_deref() };
-        upsert_for_project(db, app, ProjectMatch::Id(&project.id), session_id, call).await;
+        upsert_for_project(db, app, &project, session_id, call).await;
     }
 }
 
-enum ProjectMatch<'a> {
-    /// The project with this id.
-    Id(&'a str),
-    /// Match a project whose `path` equals this cwd.
-    Cwd(&'a str),
-}
-
+/// `cwd`: the folder a new session was started in; `None` when its run knows it.
 enum EngineCall<'a> {
     /// Carries the transcript copy that changed: a session can have one per
-    /// store, and only the live copy may rebuild the log (RT-01). `cwd`: the
-    /// folder a new session was started in; `None` when its run knows it.
+    /// store, and only the live copy may rebuild the log (RT-01).
     Claude { file: &'a Path, cwd: Option<&'a str> },
     /// Carries the already-known rollout path so the upsert skips the tree walk.
-    Codex(&'a Path),
+    Codex { file: &'a Path, cwd: Option<&'a str> },
 }
 
-/// Find the project a transcript belongs to and upsert the session, emitting on
-/// a real change.
+/// Upsert the session into the project it belongs to, emitting on a real change.
 async fn upsert_for_project(
     db: &Pool<Sqlite>,
     app: &AppHandle,
-    matcher: ProjectMatch<'_>,
+    project: &Project,
     session_id: &str,
     engine: EngineCall<'_>,
 ) {
-    use sqlx::Row;
-
-    let Ok(projects) = sqlx::query("SELECT id, name, path FROM projects")
-        .fetch_all(db)
-        .await
-    else {
-        return;
+    let Project { id, name, path } = project;
+    let outcome = match engine {
+        EngineCall::Codex { file, cwd } => upsert_codex_session_file(db, id, name, path, cwd, session_id, file, true).await,
+        EngineCall::Claude { file, cwd } => {
+            upsert_claude_session(db, id, name, path, cwd, session_id, Some(file), true).await
+        }
     };
-
-    for row in projects {
-        let path: String = row.get("path");
-        let project_id: String = row.get("id");
-        let matched = match matcher {
-            ProjectMatch::Id(id) => project_id == id,
-            ProjectMatch::Cwd(cwd) => path == cwd,
-        };
-        if !matched {
-            continue;
-        }
-        let project_name: String = row.get("name");
-        let outcome = match engine {
-            EngineCall::Codex(file) => {
-                upsert_codex_session_file(db, &project_id, &project_name, &path, session_id, file, true).await
-            }
-            EngineCall::Claude { file, cwd } => {
-                upsert_claude_session(db, &project_id, &project_name, &path, cwd, session_id, Some(file), true).await
-            }
-        };
-        if let Ok(SyncOutcome::Imported(run_id)) | Ok(SyncOutcome::Updated(run_id)) = outcome {
-            let payload = serde_json::json!({
-                "project_id": project_id,
-                "session_id": session_id,
-                "run_id": run_id,
-            });
-            // Engine-neutral name (used for both Claude and Codex); the old
-            // `claude:` name is kept as an alias for any older listener.
-            let _ = app.emit("sessions:changed", &payload);
-            let _ = app.emit("claude:sessions_changed", &payload);
-        }
-        return; // a project is uniquely identified
+    if let Ok(SyncOutcome::Imported(run_id)) | Ok(SyncOutcome::Updated(run_id)) = outcome {
+        let payload = serde_json::json!({
+            "project_id": id,
+            "session_id": session_id,
+            "run_id": run_id,
+        });
+        // Engine-neutral name (used for both Claude and Codex); the old
+        // `claude:` name is kept as an alias for any older listener.
+        let _ = app.emit("sessions:changed", &payload);
+        let _ = app.emit("claude:sessions_changed", &payload);
     }
 }
 
