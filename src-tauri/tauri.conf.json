@@ -92,7 +92,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVGRDI2MzEyQ0U1Qjk5OTAKUldTUW1Wdk9FbVBTWDA3N0hpcTkxd3hnbFJVLy9tOXV5bHhXSUx4OTh5OVJya0NoV1U2c1QzZkQK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENBNDc5NDk4MDEwNzc1MUIKUldRYmRRY0JtSlJIeW9PdEp3TThTcjdKSitwcUdhWHpzWStzdFY4d3FVZXdmdDU5Z0dmYjhza20K",
       "endpoints": ["https://github.com/v9n8/Puppeteer/releases/latest/download/latest.json"]
     }
   }
