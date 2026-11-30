@@ -1,0 +1,134 @@
+# Quy trình release
+
+Push một tag `vX.Y.Z` lên GitHub là CI tự build bản cài cho macOS, Windows, Linux và đăng thành một GitHub Release. Không cần build ở máy.
+
+Workflow: [`.github/workflows/release.yml`](../.github/workflows/release.yml).
+
+## Cắt một bản release
+
+### 1. Đổi version (4 chỗ phải khớp tag)
+
+CI (job `validate`) so 4 chỗ này với tag và dừng nếu lệch:
+
+| File | Trường |
+|---|---|
+| `package.json` | `version` |
+| `src-tauri/tauri.conf.json` | `version`: app đọc số này để hiện ở Cài đặt › Giới thiệu và để so với bản mới |
+| `src-tauri/Cargo.toml` | `version` của package `puppeteer` |
+| `src-tauri/Cargo.lock` | `version` ngay dưới `name = "puppeteer"` |
+
+Viết số không có chữ `v` (ví dụ `0.2.0`). Chỉ tag mới có `v` (`v0.2.0`).
+
+### 2. Ghi "Có gì mới"
+
+Trong [`src/lib/whatsNew.ts`](../src/lib/whatsNew.ts), mảng `RELEASES`:
+
+- Nếu đầu mảng có entry `version: ''` (bản sắp phát hành), điền số version và ngày `YYYY-MM-DD` vào đó.
+- Nếu không có, thêm một entry mới ở **đầu** mảng.
+- Mỗi dòng ghi chú có `kind` (`added` / `improved` / `changed` / `fixed`), câu tiếng Anh `en` và câu tiếng Việt `vi`.
+
+Entry này là nguồn cho mục "Có gì mới" trong Cài đặt › Giới thiệu, và cho toast hiện một lần khi người dùng mở bản mới. Bản không có entry thì không có toast.
+
+### 3. Commit, tag, push
+
+Sửa xong bước 1 và 2 trong **một commit**:
+
+```bash
+git switch main && git pull
+# ... đổi version + ghi whatsNew ...
+git commit -m "RL-xx: Release v0.2.0"
+git push origin main
+git tag v0.2.0           # dạng vX.Y.Z, khớp version ở bước 1
+git push origin v0.2.0
+```
+
+Tag sai dạng (ví dụ `v0.2`, `0.2.0`) không kích hoạt workflow.
+
+### 4. CI build và đăng Release
+
+| Job | Chạy trên | Làm gì |
+|---|---|---|
+| `validate` | ubuntu | Kiểm tra tag và 4 chỗ version, kiểm tra cặp khoá auto-update |
+| `build` | macOS × 2 | Build binary `aarch64` và `x86_64` song song |
+| `bundle` | macOS | Ghép 2 binary thành bản universal (`lipo`), đóng gói `.app` + `.dmg`, ký và notarize nếu có secret Apple |
+| `bundle-windows-linux` | Windows, Ubuntu 22.04 | Build và đóng gói bản Windows (`-setup.exe`, `.msi`) và Linux (`.AppImage`, `.deb`) |
+| `publish` | ubuntu | Viết `latest.json` (nếu bật auto-update) rồi tạo GitHub Release |
+
+- **macOS quyết định release.** Windows hoặc Linux lỗi thì run báo đỏ và thiếu file của OS đó, nhưng bản macOS vẫn được đăng.
+- Release được **publish ngay**, không qua draft. Khi Release lên, app đã cài thấy bản mới ở lần mở kế tiếp.
+- Workflow release không chạy test. Hãy chắc CI (`ci.yml`) trên commit được tag đã xanh, ít nhất phần macOS.
+
+File trên Release:
+
+| OS | File |
+|---|---|
+| macOS (universal: Apple Silicon và Intel) | `.dmg` để cài, `Puppeteer_universal.app.tar.gz` (+ `.sig`) cho auto-update |
+| Windows x64 | `-setup.exe` (NSIS), `.msi` |
+| Linux x64 | `.AppImage`, `.deb` |
+| Chung | `latest.json`: danh sách bản mới cho auto-update |
+
+### 5. Kiểm tra sau khi CI xong
+
+```bash
+gh run list --workflow release --limit 1
+gh release view v0.2.0
+```
+
+Release phải có `.dmg`, `.app.tar.gz`, `.app.tar.gz.sig` và `latest.json`. Thiếu `latest.json` nghĩa là auto-update chưa bật (xem mục dưới).
+
+## Auto-update
+
+App hỏi `https://github.com/v9n8/Puppeteer/releases/latest/download/latest.json` **mỗi lần mở app**, và khi người dùng bấm "Kiểm tra cập nhật" ở Cài đặt › Giới thiệu. Có bản mới thì hiện toast, người dùng đồng ý mới tải và cài. Bản mới chạy từ lần mở app kế tiếp.
+
+Auto-update cần một cặp khoá ký (không liên quan tới chứng chỉ Apple):
+
+| Phần | Đặt ở đâu |
+|---|---|
+| Public key | `plugins.updater.pubkey` trong `src-tauri/tauri.conf.json`, được đóng vào app |
+| Private key | Secret `TAURI_SIGNING_PRIVATE_KEY` của repo |
+| Mật khẩu của private key | Secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` |
+
+Tạo khoá (làm một lần, giữ file `.key` cẩn thận, mất là không ký được bản mới cho người đã cài):
+
+```bash
+pnpm tauri signer generate -w ~/.tauri/puppeteer.key
+gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/puppeteer.key
+gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+```
+
+Rồi chép nội dung `~/.tauri/puppeteer.key.pub` vào `plugins.updater.pubkey`.
+
+Lưu ý:
+
+- **Phải có cả hai, hoặc không có cái nào.** Chỉ có một trong hai thì job `validate` dừng.
+- App **thiếu pubkey không bao giờ tự cập nhật** (`can_update` trong `src-tauri/src/commands/updates.rs`). Người đã cài bản đó phải tự tải bản mới về cài.
+- Đổi cặp khoá sau này cũng vậy: app cũ chỉ tin pubkey cũ.
+- Trên macOS, app chỉ tự cập nhật khi chạy từ `Puppeteer.app` (không phải bản `pnpm dev`).
+
+## Ký số (tuỳ chọn)
+
+Không có secret nào thì CI vẫn build, nhưng ra bản **chưa ký**:
+
+- **macOS:** Gatekeeper chặn lần mở đầu. Người dùng chạy:
+  ```bash
+  xattr -dr com.apple.quarantine /Applications/Puppeteer.app
+  ```
+- **Windows:** SmartScreen cảnh báo lần chạy đầu ("More info" → "Run anyway").
+
+Muốn ký, đặt **đủ** bộ secret (Settings → Secrets and variables → Actions). Đặt thiếu một phần thì CI dừng, không lặng lẽ ra bản chưa ký.
+
+| OS | Secret |
+|---|---|
+| macOS (ký + notarize) | `APPLE_CERTIFICATE` (file .p12, base64), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_PASSWORD` (app-specific password), `APPLE_TEAM_ID` |
+| Windows (Authenticode) | `WINDOWS_CERTIFICATE` (file .pfx, base64), `WINDOWS_CERTIFICATE_PASSWORD` |
+
+## Khi release lỗi
+
+| Hiện tượng | Nguyên nhân thường gặp | Cách xử lý |
+|---|---|---|
+| `validate` báo `... has version X, tag is Y` | Quên đổi một trong 4 chỗ version | Xoá tag (`git tag -d vX.Y.Z && git push origin :vX.Y.Z`), sửa, commit, tag lại |
+| `validate` báo lỗi updater key | Có pubkey mà thiếu secret, hoặc ngược lại | Thiếu secret: đặt secret rồi chạy lại run. Thiếu pubkey: xoá tag, thêm pubkey, commit, tag lại |
+| Chỉ Windows hoặc Linux đỏ | Lỗi riêng OS đó | Bản macOS vẫn ra. Sửa rồi ra bản vá `vX.Y.Z+1` |
+| Release đã đăng nhưng bản lỗi | — | Không sửa tag đã đăng. Ra ngay bản vá với số lớn hơn: app đã cài sẽ nhận bản vá ở lần mở kế tiếp |
+
+Cache Rust: tag chỉ đọc được cache của nhánh `main`, nên job `release-cache` trong `ci.yml` giữ cache cho build release. Release đầu tiên sau khi đổi `Cargo.lock` sẽ chậm hơn nếu CI trên `main` chưa chạy xong.
