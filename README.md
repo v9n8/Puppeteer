@@ -8,7 +8,23 @@
 
 Puppeteer is a local-first desktop app for developers. It runs AI coding agents (Claude and Codex today, more engines later) through the `claude` and `codex` CLIs you are already signed in to, so you need no AI API keys and there is no Puppeteer cloud. One session can act as a **Conductor**: it splits a goal into worker sessions that run in parallel. You keep control of every prompt, permission and account, and your secrets stay in the OS Keychain.
 
-> **Status:** in active development. Puppeteer runs from source on your own machine. There is no official release, installer or license yet. macOS comes first; Windows and Linux will follow once macOS is complete.
+> **Status:** in active development. macOS is the main platform; the Windows and Linux builds are early and less tested. There is no license yet.
+
+## Install
+
+Download the installer for your system from the [latest release](https://github.com/v9n8/Puppeteer/releases/latest): the `.dmg` for macOS (Apple Silicon and Intel), the `-setup.exe` or `.msi` for Windows, the `.AppImage` or `.deb` for Linux.
+
+The app needs **Node.js 22 or newer** and the **`claude` CLI** signed in with your Claude subscription (the `codex` CLI is optional) on the same machine.
+
+The builds are not signed yet. On macOS, clear the quarantine flag once after moving the app to Applications:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Puppeteer.app
+```
+
+On Windows, SmartScreen warns on first run: choose **More info → Run anyway**. Once installed, Puppeteer checks for a new version each time it opens and installs it when you agree.
+
+To run from source instead, see [Quick start](#quick-start).
 
 ## Highlights
 

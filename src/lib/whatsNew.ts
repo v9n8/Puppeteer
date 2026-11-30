@@ -34,38 +34,38 @@ export interface Release {
  */
 export const RELEASES: Release[] = [
   {
-    version: '',
-    date: '2026-11-16',
+    version: '0.1.0',
+    date: '2026-11-30',
     items: [
       {
-        kind: 'changed',
-        en: 'Settings is a screen with a page for each section, in four groups: General, AI, Connections and System.',
-        vi: 'Cài đặt là một màn với trang riêng cho từng mục, chia bốn nhóm: Chung, AI, Kết nối và Hệ thống.',
-      },
-      {
-        kind: 'changed',
-        en: 'The sidebar has three groups (Work, My work, Agent), with Stats, Trash and Settings at the bottom.',
-        vi: 'Thanh bên có ba nhóm (Làm việc, Việc của tôi, Agent), với Thống kê, Thùng rác và Cài đặt ở chân.',
+        kind: 'added',
+        en: 'Run Claude and Codex from one app, through the CLIs you are already signed in to. No API key needed.',
+        vi: 'Chạy Claude và Codex trong một app, qua CLI bạn đã đăng nhập sẵn. Không cần API key.',
       },
       {
         kind: 'added',
-        en: 'A command box in the title bar, and Cmd/Ctrl+Shift+F to search across all sessions.',
-        vi: 'Ô lệnh trên thanh tiêu đề, và Cmd/Ctrl+Shift+F để tìm trong mọi Session.',
+        en: 'Conductor splits a goal into worker Sessions that run in parallel, each in its own git worktree if you want.',
+        vi: 'Conductor chia một mục tiêu thành các Session con chạy song song, mỗi Session có thể có git worktree riêng.',
       },
       {
         kind: 'added',
-        en: 'Settings › Flag manages the flags your sessions share in one place.',
-        vi: 'Cài đặt › Flag quản lý các flag dùng chung của Session ở một chỗ.',
-      },
-      {
-        kind: 'improved',
-        en: 'Files open as tabs of their Session instead of new windows.',
-        vi: 'Tệp mở thành tab trong Session thay vì cửa sổ mới.',
+        en: 'Board and flags to track Sessions; History also shows CLI sessions started outside the app.',
+        vi: 'Board và flag để theo dõi Session; Lịch sử hiện cả các Session CLI chạy ngoài app.',
       },
       {
         kind: 'added',
-        en: 'Settings › About shows the version, checks for updates on demand and lists what is new. Click the version in the sidebar to open it.',
-        vi: 'Cài đặt › Giới thiệu hiện số version, cho kiểm tra cập nhật khi cần và liệt kê điều mới. Bấm số version ở thanh bên để mở.',
+        en: 'Skills, Rules, MCP servers, agents and slash commands, applied per Project.',
+        vi: 'Skill, Rule, MCP server, agent và slash command, áp dụng theo từng Project.',
+      },
+      {
+        kind: 'added',
+        en: 'Start runs from GitHub and GitLab issues and PRs, with a PR review inbox.',
+        vi: 'Chạy từ issue và PR trên GitHub, GitLab, kèm hộp PR cần review.',
+      },
+      {
+        kind: 'added',
+        en: 'Puppeteer checks for a new version each time it opens and installs it when you agree.',
+        vi: 'Puppeteer tự kiểm tra bản mới mỗi lần mở và cài khi bạn đồng ý.',
       },
     ],
   },
