@@ -188,25 +188,40 @@ async fn dismiss(db: &Db, run_ids: &[String]) -> Result<(), String> {
 
 /// Resume each row in turn, one at a time, through `resume(run_id, message)`
 /// (resume, then send `message`). A failed row stays waiting and does not stop
-/// the others.
+/// the others. A row nobody needs to resume any more counts as resumed, so it
+/// leaves the banner: one resumed or dismissed elsewhere since the banner was
+/// drawn, and one running again, which only stops waiting.
 async fn resume_each<F, Fut>(db: &Db, run_ids: &[String], mut resume: F) -> Result<Vec<ResumeOutcome>, String>
 where
     F: FnMut(String, String) -> Fut,
     Fut: Future<Output = Result<(), String>>,
 {
-    let groups = group(&load_pending(db).await?);
     let mut out = Vec::with_capacity(run_ids.len());
     for id in run_ids {
+        // Read afresh for each row: the rows before it can take a while, and
+        // the composer may resume this one meanwhile.
+        let groups = group(&load_pending(db).await?);
         // Resumed or dismissed since the banner was drawn (another window, a
-        // phone): resuming it now would be a resume nobody asked for.
+        // phone, the composer): resuming it now would be a resume nobody asked
+        // for.
         let Some(g) = groups.iter().find(|g| &g.run_id == id) else {
-            out.push(ResumeOutcome {
-                run_id: id.clone(),
-                ok: false,
-                error: Some("this session is no longer waiting to be resumed".to_string()),
-            });
+            out.push(ResumeOutcome { run_id: id.clone(), ok: true, error: None });
             continue;
         };
+        // Resumed elsewhere, its workers still marked: a second resume would
+        // only fail with "Run is already active".
+        let status: Option<String> = sqlx::query_scalar("SELECT status FROM runs WHERE id = ?")
+            .bind(id)
+            .fetch_optional(db)
+            .await
+            .map_err(|e| e.to_string())?;
+        if status.as_deref() == Some("running") {
+            if let Err(e) = clear(db, id).await {
+                tracing::warn!(event = "interrupted_clear_failed", run_id = %id, error = %e);
+            }
+            out.push(ResumeOutcome { run_id: id.clone(), ok: true, error: None });
+            continue;
+        }
         let result = resume(id.clone(), resume_message(g.cut_off, &g.worker_ids)).await;
         match &result {
             Ok(()) => {
@@ -512,11 +527,8 @@ mod tests {
             vec![
                 ResumeOutcome { run_id: "q".into(), ok: false, error: Some("Usage is over the quota block threshold".into()) },
                 ResumeOutcome { run_id: "c".into(), ok: true, error: None },
-                ResumeOutcome {
-                    run_id: "s".into(),
-                    ok: false,
-                    error: Some("this session is no longer waiting to be resumed".into()),
-                },
+                // Not waiting: nothing to resume, so it leaves the banner.
+                ResumeOutcome { run_id: "s".into(), ok: true, error: None },
             ]
         );
         // Only the rows asked for, the stopped one not at all; the conductor
@@ -557,6 +569,40 @@ mod tests {
         assert_eq!(mark("c"), (None, 0));
         // Its workers were not resumed: they still wait.
         assert_eq!((mark("w1").1, mark("w2").1), (1, 1));
+    }
+
+    /// 2026-11-30: while the banner's first row resumed slowly, the composer
+    /// resumed the second; the banner then failed on it ("Run is already
+    /// active", then "no longer waiting") and kept the row for good.
+    #[tokio::test]
+    async fn a_row_resumed_elsewhere_meanwhile_leaves_without_a_second_resume() {
+        let db = scenario().await;
+        let mut calls = Vec::new();
+        let outcomes = resume_each(&db, &ids(&["r", "c", "r"]), |id, _| {
+            calls.push(id);
+            let db = db.clone();
+            async move {
+                // `resume_run_with` clears `c`'s own mark, not its workers'.
+                sqlx::query("UPDATE runs SET status = ?, end_reason = NULL, interrupted_pending = 0 WHERE id = 'c'")
+                    .bind("running")
+                    .execute(&db)
+                    .await
+                    .unwrap();
+                Ok(())
+            }
+        })
+        .await
+        .unwrap();
+
+        // `c` running: it stops waiting, with its workers. `r` again: resumed
+        // by now, so no longer waiting.
+        let ok = |id: &str| ResumeOutcome { run_id: id.into(), ok: true, error: None };
+        assert_eq!(outcomes, vec![ok("r"), ok("c"), ok("r")]);
+        assert_eq!(calls, ["r"]);
+        let pending: Vec<String> =
+            sqlx::query_scalar("SELECT id FROM runs WHERE interrupted_pending = 1").fetch_all(&db).await.unwrap();
+        assert!(pending.is_empty(), "{pending:?}");
+        assert_eq!(list(&db).await.unwrap(), vec![]);
     }
 
     #[test]
