@@ -379,7 +379,7 @@ mod tests {
         std::fs::write(&log, "old log\n").unwrap();
 
         // The watcher never rebuilds the log from a diverged copy.
-        let watched = upsert_session_run_core(&db, "p1", "p", &cwd, "s1", "claude", &later, parse_transcript, true, false).await;
+        let watched = upsert_session_run_core(&db, "p1", "p", &cwd, &cwd, "s1", "claude", &later, parse_transcript, true, false).await;
         assert!(matches!(watched, Ok(SyncOutcome::Skipped)));
         assert_eq!(std::fs::read_to_string(&log).unwrap(), "old log\n");
 
@@ -438,7 +438,7 @@ mod tests {
         std::fs::write(&log, "short\n").unwrap();
         let sync = |file: PathBuf| {
             let (db, cwd) = (db.clone(), cwd.clone());
-            async move { upsert_session_run_core(&db, "p1", "p", &cwd, "s1", "claude", &file, parse_transcript, true, false).await }
+            async move { upsert_session_run_core(&db, "p1", "p", &cwd, &cwd, "s1", "claude", &file, parse_transcript, true, false).await }
         };
         let tracked = || async { sqlx::query_scalar::<_, String>("SELECT transcript_path FROM runs").fetch_one(&db).await.unwrap() };
 

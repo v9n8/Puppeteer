@@ -449,6 +449,7 @@ pub(crate) async fn upsert_codex_session_file(
         project_id,
         project_name,
         project_path,
+        project_path,
         session_id,
         "codex",
         file,

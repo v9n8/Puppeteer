@@ -2200,6 +2200,7 @@ pub async fn get_run_log(db: State<'_, Db>, run_id: String) -> Result<RunLog, St
                 &project_id,
                 &project_name,
                 &project_path,
+                None,
                 sid,
                 None,
                 false,
@@ -3261,6 +3262,7 @@ struct HandoffSourceRun {
     /// JSONL lives (the Codex import experiment, `runs::handoff`).
     session_id: Option<String>,
     worktree_path: Option<String>,
+    session_cwd: Option<String>,
 }
 
 /// Load a run and resolve its original input markdown so it can be re-run or
@@ -3349,7 +3351,7 @@ async fn load_handoff_source_run(
 
     let row = sqlx::query(
         "SELECT r.project_id, r.repo_id, r.type, r.ref_number, r.input_path, r.output_path, r.engine, r.status,
-                r.title, r.session_id, r.worktree_path, p.path as project_path
+                r.title, r.session_id, r.worktree_path, r.session_cwd, p.path as project_path
          FROM runs r
          JOIN projects p ON p.id = r.project_id
          WHERE r.id = ?",
@@ -3421,6 +3423,7 @@ async fn load_handoff_source_run(
         title,
         session_id,
         worktree_path,
+        session_cwd: row.get("session_cwd"),
     })
 }
 
@@ -3541,7 +3544,7 @@ pub async fn create_handoff_run(
     let context_path = context_path.to_string_lossy().to_string();
 
     if crate::runs::handoff::codex_import_enabled() && src.engine == "claude" && target_engine == "codex" {
-        let cwd = src.worktree_path.as_deref().unwrap_or(&src.project_path);
+        let cwd = src.worktree_path.as_deref().or(src.session_cwd.as_deref()).unwrap_or(&src.project_path);
         let source = std::env::var_os("HOME").and_then(|home| {
             crate::runs::handoff::claude_import_source(Path::new(&home), cwd, src.session_id.as_deref().unwrap_or(""))
         });
@@ -3996,7 +3999,7 @@ async fn delete_single_run(
     }
 
     let row = sqlx::query(
-        "SELECT r.status, r.input_path, r.project_id, r.session_id, r.engine, r.transcript_path, p.path as project_path
+        "SELECT r.status, r.input_path, r.project_id, r.session_id, r.engine, r.transcript_path, r.session_cwd, p.path as project_path
          FROM runs r JOIN projects p ON p.id = r.project_id
          WHERE r.id = ?",
     )
@@ -4015,6 +4018,7 @@ async fn delete_single_run(
     let session_id: Option<String> = row.get("session_id");
     let engine: String = row.get("engine");
     let transcript_path: Option<String> = row.get("transcript_path");
+    let session_cwd: Option<String> = row.get("session_cwd");
     // A fork not started yet copies this session at its first resume
     // (runs::fork): the transcript stays for it.
     let fork_waiting: bool = sqlx::query_scalar(
@@ -4080,7 +4084,7 @@ async fn delete_single_run(
     let mut leftover = Vec::new();
     if let Some(sid) = session_id.as_deref().filter(|_| !fork_waiting) {
         let claude_dirs = if engine == "claude" {
-            crate::commands::sessions::claude_sessions_dirs(db, &project_path).await
+            crate::commands::sessions::claude_sessions_dirs(db, session_cwd.as_deref().unwrap_or(&project_path)).await
         } else {
             Vec::new()
         };
@@ -4757,7 +4761,7 @@ pub(crate) async fn resume_run_with(
 
     let row = sqlx::query(
         "SELECT r.engine, r.status, r.session_id, r.transcript_path, r.project_id, r.claude_account_id, r.codex_account_id,
-                r.worktree_path, r.style, r.model, r.effort, r.role, p.path as project_path
+                r.worktree_path, r.session_cwd, r.style, r.model, r.effort, r.role, p.path as project_path
          FROM runs r JOIN projects p ON p.id = r.project_id
          WHERE r.id = ?",
     )
@@ -4775,6 +4779,7 @@ pub(crate) async fn resume_run_with(
     let codex_account_id: Option<String> = row.get("codex_account_id");
     let project_path: String = row.get("project_path");
     let worktree_path: Option<String> = row.get("worktree_path");
+    let session_cwd: Option<String> = row.get("session_cwd");
     let previous_style: Option<String> = row.get("style");
     let previous_model: Option<String> = row.get("model");
     let previous_effort: Option<String> = row.get("effort");
@@ -4936,8 +4941,9 @@ pub(crate) async fn resume_run_with(
     }
 
     // A worker resumes in its worktree (restored if the startup sweep removed
-    // it): Claude finds the transcript by that folder.
-    let cwd = crate::conductor::worktree::run_dir(&project_path, worktree_path, &run_id).await?;
+    // it), a session started elsewhere in its own folder: Claude finds the
+    // transcript by that folder.
+    let cwd = crate::commands::session_scope::run_cwd(&project_path, worktree_path, session_cwd, &run_id).await?;
     let runs_dir = Path::new(&project_path).join(".puppeteer").join("runs");
     fs::create_dir_all(&runs_dir).map_err(|e| e.to_string())?;
     let log_path = runs_dir.join(format!("{}.log", run_id));

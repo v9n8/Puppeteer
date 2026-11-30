@@ -232,7 +232,7 @@ mod tests {
 
         async fn sync(&self) -> String {
             let outcome =
-                upsert_session_run_core(&self.db, "p1", "p", &self.cwd, "s1", "claude", &self.file, parse_transcript, true, false)
+                upsert_session_run_core(&self.db, "p1", "p", &self.cwd, &self.cwd, "s1", "claude", &self.file, parse_transcript, true, false)
                     .await
                     .unwrap();
             match outcome {

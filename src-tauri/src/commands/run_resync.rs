@@ -40,7 +40,7 @@ pub(crate) struct Stores {
 pub(crate) async fn resync(db: &Db, registry: &RunRegistry, run_id: &str, stores: &Stores) -> Result<ResyncOutcome, String> {
     let row = sqlx::query(
         "SELECT r.status, r.session_id, r.engine, r.transcript_path, r.project_id, p.name AS project_name, \
-                p.path AS project_path \
+                p.path AS project_path, r.session_cwd \
          FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ? AND r.deleted_at IS NULL",
     )
     .bind(run_id)
@@ -61,6 +61,7 @@ pub(crate) async fn resync(db: &Db, registry: &RunRegistry, run_id: &str, stores
     let project_id: String = row.get("project_id");
     let project_name: String = row.get("project_name");
     let project_path: String = row.get("project_path");
+    let cwd: String = row.get::<Option<String>, _>("session_cwd").unwrap_or_else(|| project_path.clone());
 
     let codex = engine == "codex";
     let file = if codex {
@@ -79,6 +80,7 @@ pub(crate) async fn resync(db: &Db, registry: &RunRegistry, run_id: &str, stores
         &project_id,
         &project_name,
         &project_path,
+        &cwd,
         &session_id,
         &engine,
         &file,
@@ -104,16 +106,17 @@ pub async fn resync_run(
     run_id: String,
 ) -> Result<ResyncOutcome, String> {
     let db = db.inner();
-    let project_path: Option<String> = sqlx::query_scalar(
-        "SELECT p.path FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?",
+    // The folder the session was started in names its transcript folders.
+    let cwd: Option<String> = sqlx::query_scalar(
+        "SELECT COALESCE(r.session_cwd, p.path) FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?",
     )
     .bind(&run_id)
     .fetch_optional(db)
     .await
     .map_err(|e| e.to_string())?;
     let stores = Stores {
-        claude_dirs: match project_path {
-            Some(p) => claude_sessions_dirs(db, &p).await,
+        claude_dirs: match cwd {
+            Some(cwd) => claude_sessions_dirs(db, &cwd).await,
             None => Vec::new(),
         },
         codex_roots: codex_sessions_roots(db).await,
@@ -181,7 +184,7 @@ mod tests {
 
         // The watcher path leaves it (same size), a re-sync rebuilds it from the account copy.
         let watcher =
-            upsert_session_run_core(&db, "p1", "p", &cwd, "s1", "claude", &account_copy, parse_transcript, false, false)
+            upsert_session_run_core(&db, "p1", "p", &cwd, &cwd, "s1", "claude", &account_copy, parse_transcript, false, false)
                 .await
                 .unwrap();
         assert!(matches!(watcher, SyncOutcome::Skipped));

@@ -61,12 +61,14 @@ struct Candidate {
     title: Option<String>,
     session_id: Option<String>,
     transcript_path: Option<String>,
-    project_path: String,
+    /// The folder the session was started in: the project's, unless
+    /// `runs.session_cwd` names another.
+    cwd: String,
 }
 
 async fn candidate(db: &Db, run_id: &str) -> Option<Candidate> {
     let row: Option<(String, Option<String>, Option<String>, Option<String>, String)> = sqlx::query_as(
-        "SELECT r.engine, r.title, r.session_id, r.transcript_path, p.path FROM runs r JOIN projects p ON p.id = r.project_id
+        "SELECT r.engine, r.title, r.session_id, r.transcript_path, COALESCE(r.session_cwd, p.path) FROM runs r JOIN projects p ON p.id = r.project_id
          WHERE r.id = ? AND r.type = 'session' AND r.title_auto = 1",
     )
     .bind(run_id)
@@ -74,12 +76,12 @@ async fn candidate(db: &Db, run_id: &str) -> Option<Candidate> {
     .await
     .ok()
     .flatten();
-    row.map(|(engine, title, session_id, transcript_path, project_path)| Candidate {
+    row.map(|(engine, title, session_id, transcript_path, cwd)| Candidate {
         engine,
         title,
         session_id,
         transcript_path,
-        project_path,
+        cwd,
     })
 }
 
@@ -94,7 +96,7 @@ where
     let c = candidate(db, run_id).await?;
     match c.engine.as_str() {
         "claude" => {
-            let dirs = claude_sessions_dirs(db, &c.project_path).await;
+            let dirs = claude_sessions_dirs(db, &c.cwd).await;
             let title = claude_title(&dirs, c.session_id.as_deref()?, c.transcript_path.as_deref()).await?;
             replace(db, run_id, &title).await.then_some(title)
         }

@@ -44,25 +44,11 @@ pub(crate) fn claude_sessions_dir(project_path: &str) -> Option<PathBuf> {
     dir.is_dir().then_some(dir)
 }
 
-/// All existing transcript dirs for a project's cwd: the global `~/.claude`
+/// All existing transcript dirs for a session's cwd: the global `~/.claude`
 /// store plus every managed multi-account config dir (AC-011). External Claude
 /// sessions may live under any account profile, so mirroring must scan them all.
-pub(crate) async fn claude_sessions_dirs(
-    db: &sqlx::SqlitePool,
-    project_path: &str,
-) -> Vec<PathBuf> {
-    let encoded = encode_project_dir(project_path);
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    if let Some(dir) = claude_sessions_dir(project_path) {
-        dirs.push(dir);
-    }
-    for cfg in crate::commands::claude_accounts::account_config_dirs(db).await {
-        let dir = Path::new(&cfg).join("projects").join(&encoded);
-        if dir.is_dir() {
-            dirs.push(dir);
-        }
-    }
-    dirs
+pub(crate) async fn claude_sessions_dirs(db: &sqlx::SqlitePool, cwd: &str) -> Vec<PathBuf> {
+    super::session_scope::session_dirs(&super::session_scope::store_roots(db).await, cwd)
 }
 
 /// Accumulated token usage parsed out of a transcript's assistant turns.
@@ -415,6 +401,7 @@ pub(crate) async fn upsert_session_run_core(
     project_id: &str,
     project_name: &str,
     project_path: &str,
+    cwd: &str,
     session_id: &str,
     engine: &str,
     file: &Path,
@@ -425,7 +412,7 @@ pub(crate) async fn upsert_session_run_core(
     use crate::runs::slow_ops::{over, SLOW_MIRROR_SYNC};
     let started = std::time::Instant::now();
     let outcome = upsert_session_run_once(
-        db, project_id, project_name, project_path, session_id, engine, file, parse, defer_when_busy, force,
+        db, project_id, project_name, project_path, cwd, session_id, engine, file, parse, defer_when_busy, force,
     )
     .await;
     // Diagnostics for pool exhaustion (RT-29): which sync ran long, and how long.
@@ -456,6 +443,9 @@ async fn upsert_session_run_once(
     project_id: &str,
     project_name: &str,
     project_path: &str,
+    // The folder the session was started in (`session_scope`): what the
+    // transcript must record, and what a resume runs in.
+    cwd: &str,
     session_id: &str,
     engine: &str,
     file: &Path,
@@ -547,11 +537,11 @@ async fn upsert_session_run_once(
             if !super::session_titles::needs_repair(title.as_deref(), title_auto) {
                 return Ok(SyncOutcome::Skipped);
             }
-            let parsed = parse_off_runtime(parse, file, project_path).await;
+            let parsed = parse_off_runtime(parse, file, cwd).await;
             let renamed = super::session_titles::repair_placeholder(db, &id, parsed.as_ref()).await;
             return Ok(if renamed { SyncOutcome::Updated(id) } else { SyncOutcome::Skipped });
         }
-        let Some(parsed) = parse_off_runtime(parse, file, project_path).await else {
+        let Some(parsed) = parse_off_runtime(parse, file, cwd).await else {
             return Ok(SyncOutcome::Skipped);
         };
         write_log(&runs_dir, &conv_path, &parsed.log, engine).await?;
@@ -611,7 +601,7 @@ async fn upsert_session_run_once(
         }
     }
 
-    let Some(parsed) = parse_off_runtime(parse, file, project_path).await else {
+    let Some(parsed) = parse_off_runtime(parse, file, cwd).await else {
         return Ok(SyncOutcome::Skipped);
     };
 
@@ -637,8 +627,8 @@ async fn upsert_session_run_once(
     // (rows_affected == 0) and we treat it as a no-op — the winner already
     // imported the session.
     let res = sqlx::query(
-        "INSERT OR IGNORE INTO runs (id, project_id, type, status, engine, session_id, output_path, transcript_path, transcript_synced_size, started_at, finished_at, created_at, last_activity_at, title, title_auto)
-         VALUES (?, ?, 'session', 'done', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT OR IGNORE INTO runs (id, project_id, type, status, engine, session_id, output_path, transcript_path, transcript_synced_size, started_at, finished_at, created_at, last_activity_at, title, title_auto, session_cwd)
+         VALUES (?, ?, 'session', 'done', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&new_id)
     .bind(project_id)
@@ -657,6 +647,7 @@ async fn upsert_session_run_once(
     .bind(&parsed.title)
     // Not an ai-title: app-set, so a later sync or turn may still name it.
     .bind(i64::from(parsed.ai_title.is_none()))
+    .bind((cwd != project_path).then_some(cwd))
     .execute(db)
     .await
     .map_err(|e| e.to_string())?;
@@ -677,28 +668,37 @@ async fn upsert_session_run_once(
 
 /// Claude wrapper around [`upsert_session_run_core`]: resolves the native
 /// `<session-id>.jsonl` transcript ([`pick_claude_transcript`]) and uses the
-/// Claude parser. `changed` is the file the watcher saw change, if any.
+/// Claude parser. `changed` is the file the watcher saw change, if any. `cwd`:
+/// the folder the session was started in (`session_scope`); `None` takes the
+/// one its run stored, else the project folder.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn upsert_claude_session(
     db: &sqlx::SqlitePool,
     project_id: &str,
     project_name: &str,
     project_path: &str,
+    cwd: Option<&str>,
     session_id: &str,
     changed: Option<&Path>,
     defer_when_busy: bool,
 ) -> Result<SyncOutcome, String> {
-    let dirs = claude_sessions_dirs(db, project_path).await;
-    upsert_claude_session_in(db, project_id, project_name, project_path, session_id, &dirs, changed, defer_when_busy)
+    let cwd = match cwd {
+        Some(cwd) => cwd.to_string(),
+        None => super::session_scope::stored_cwd(db, project_id, session_id).await?.unwrap_or_else(|| project_path.to_string()),
+    };
+    let dirs = claude_sessions_dirs(db, &cwd).await;
+    upsert_claude_session_in(db, project_id, project_name, project_path, &cwd, session_id, &dirs, changed, defer_when_busy)
         .await
 }
 
 /// [`upsert_claude_session`] over the given transcript `dirs`.
 #[allow(clippy::too_many_arguments)]
-async fn upsert_claude_session_in(
+pub(crate) async fn upsert_claude_session_in(
     db: &sqlx::SqlitePool,
     project_id: &str,
     project_name: &str,
     project_path: &str,
+    cwd: &str,
     session_id: &str,
     dirs: &[PathBuf],
     changed: Option<&Path>,
@@ -720,6 +720,7 @@ async fn upsert_claude_session_in(
         project_id,
         project_name,
         project_path,
+        cwd,
         session_id,
         "claude",
         &file,
@@ -775,7 +776,8 @@ pub(crate) fn pick_claude_transcript(
     best
 }
 
-/// Reconcile every Claude session stored for a project's working dir into Puppeteer
+/// Reconcile every Claude session started in a project (its folder, a subfolder,
+/// or a worktree of its repository: `session_scope`) into Puppeteer
 /// runs — importing externally-created ones and refreshing existing ones. Called
 /// on project open (and by the live watcher) so the run list mirrors the shared
 /// transcript store. Returns the number of runs imported or refreshed.
@@ -790,61 +792,17 @@ pub async fn reconcile_claude_sessions(
 /// [`reconcile_claude_sessions`]: 0 without reading the store while
 /// [`CLAUDE_MIRROR`] is off.
 async fn reconcile_claude(db: &Db, project_id: &str) -> Result<i64, String> {
-    use sqlx::Row;
-
     if !crate::features::is_on(db, CLAUDE_MIRROR).await {
         return Ok(0);
     }
-    let row = sqlx::query("SELECT name, path FROM projects WHERE id = ?")
+    let (name, path): (String, String) = sqlx::query_as("SELECT name, path FROM projects WHERE id = ?")
         .bind(project_id)
         .fetch_one(db)
         .await
         .map_err(|e| e.to_string())?;
-    let project_name: String = row.get("name");
-    let project_path: String = row.get("path");
-
-    let dirs = claude_sessions_dirs(db, &project_path).await;
-    if dirs.is_empty() {
-        return Ok(0);
-    }
-
-    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-    let mut changed = 0i64;
-    for dir in &dirs {
-        let entries = match fs::read_dir(dir) {
-            Ok(e) => e,
-            Err(_) => continue,
-        };
-        for entry in entries {
-            let path = entry.map_err(|e| e.to_string())?.path();
-            if path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
-                continue;
-            }
-            let Some(session_id) = path.file_stem().and_then(|s| s.to_str()) else {
-                continue;
-            };
-            // A session id is unique across profiles; import from whichever dir
-            // surfaces it first and skip duplicates in later roots.
-            if !seen.insert(session_id.to_string()) {
-                continue;
-            }
-            match upsert_claude_session(
-                db,
-                project_id,
-                &project_name,
-                &project_path,
-                session_id,
-                None,
-                true,
-            )
-            .await
-            {
-                Ok(SyncOutcome::Imported(_)) | Ok(SyncOutcome::Updated(_)) => changed += 1,
-                _ => {}
-            }
-        }
-    }
-    Ok(changed)
+    let project = super::session_scope::Project { id: project_id.to_string(), name, path };
+    let stores = super::session_scope::store_roots(db).await;
+    super::session_scope::reconcile(db, &project, &stores).await
 }
 
 #[cfg(test)]
@@ -1043,7 +1001,7 @@ mod tests {
             let dirs = dirs.clone();
             let cwd = cwd.clone();
             async move {
-                match upsert_claude_session_in(&db, "p1", "p", &cwd, "s1", &dirs, changed.as_deref(), true).await {
+                match upsert_claude_session_in(&db, "p1", "p", &cwd, &cwd, "s1", &dirs, changed.as_deref(), true).await {
                     Ok(SyncOutcome::Updated(id)) => format!("updated {id}"),
                     Ok(SyncOutcome::Skipped) => "skipped".to_string(),
                     Ok(SyncOutcome::Imported(_)) => "imported".to_string(),

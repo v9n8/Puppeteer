@@ -313,14 +313,14 @@ fn timestamp(at: DateTime<Utc>) -> String {
 
 /// The folder the run's agent works in, as `start_run` / `resume_run` launch it.
 async fn workspace_of(db: &Db, run_id: &str) -> Result<String, String> {
-    let (project, worktree) = sqlx::query_as::<_, (String, Option<String>)>(
-        "SELECT p.path, r.worktree_path FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?",
+    let (project, worktree, session_cwd) = sqlx::query_as::<_, (String, Option<String>, Option<String>)>(
+        "SELECT p.path, r.worktree_path, r.session_cwd FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?",
     )
     .bind(run_id)
     .fetch_one(db)
     .await
     .map_err(|e| e.to_string())?;
-    crate::conductor::worktree::run_dir(&project, worktree, run_id).await
+    crate::commands::session_scope::run_cwd(&project, worktree, session_cwd, run_id).await
 }
 
 async fn record(

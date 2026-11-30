@@ -17,9 +17,8 @@
 //! `sessions.mirror_codex`) is on; flipping one restarts the watcher at once.
 
 use crate::commands::codex_sessions::{rollout_meta, upsert_codex_session_file, CODEX_MIRROR};
-use crate::commands::sessions::{
-    encode_project_dir, upsert_claude_session, SyncOutcome, CLAUDE_MIRROR,
-};
+use crate::commands::session_scope::owner_of_file;
+use crate::commands::sessions::{upsert_claude_session, SyncOutcome, CLAUDE_MIRROR};
 use crate::features::{self, apply::Change};
 use crate::runs::sync_gate::SyncGate;
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
@@ -203,32 +202,31 @@ async fn handle_change(db: &Pool<Sqlite>, app: &AppHandle, path: &Path) {
             }
         }
     } else {
-        // Claude: the parent directory name is the encoded project path.
-        let Some(dir_name) = path
-            .parent()
-            .and_then(|p| p.file_name())
-            .and_then(|s| s.to_str())
-        else {
-            return;
-        };
+        // Claude: the session's project is found from the cwd its transcript
+        // records (its folder, a subfolder or a worktree: `session_scope`).
         let Some(session_id) = path.file_stem().and_then(|s| s.to_str()) else {
             return;
         };
-        upsert_for_project(db, app, ProjectMatch::EncodedDir(dir_name), session_id, EngineCall::Claude(path)).await;
+        let Some((project, cwd)) = owner_of_file(db, path, session_id).await else {
+            return;
+        };
+        let call = EngineCall::Claude { file: path, cwd: cwd.as_deref() };
+        upsert_for_project(db, app, ProjectMatch::Id(&project.id), session_id, call).await;
     }
 }
 
 enum ProjectMatch<'a> {
-    /// Match a project whose `encode_project_dir(path)` equals this dir name.
-    EncodedDir(&'a str),
+    /// The project with this id.
+    Id(&'a str),
     /// Match a project whose `path` equals this cwd.
     Cwd(&'a str),
 }
 
 enum EngineCall<'a> {
     /// Carries the transcript copy that changed: a session can have one per
-    /// store, and only the live copy may rebuild the log (RT-01).
-    Claude(&'a Path),
+    /// store, and only the live copy may rebuild the log (RT-01). `cwd`: the
+    /// folder a new session was started in; `None` when its run knows it.
+    Claude { file: &'a Path, cwd: Option<&'a str> },
     /// Carries the already-known rollout path so the upsert skips the tree walk.
     Codex(&'a Path),
 }
@@ -253,21 +251,21 @@ async fn upsert_for_project(
 
     for row in projects {
         let path: String = row.get("path");
+        let project_id: String = row.get("id");
         let matched = match matcher {
-            ProjectMatch::EncodedDir(dir) => encode_project_dir(&path) == dir,
+            ProjectMatch::Id(id) => project_id == id,
             ProjectMatch::Cwd(cwd) => path == cwd,
         };
         if !matched {
             continue;
         }
-        let project_id: String = row.get("id");
         let project_name: String = row.get("name");
         let outcome = match engine {
             EngineCall::Codex(file) => {
                 upsert_codex_session_file(db, &project_id, &project_name, &path, session_id, file, true).await
             }
-            EngineCall::Claude(file) => {
-                upsert_claude_session(db, &project_id, &project_name, &path, session_id, Some(file), true).await
+            EngineCall::Claude { file, cwd } => {
+                upsert_claude_session(db, &project_id, &project_name, &path, cwd, session_id, Some(file), true).await
             }
         };
         if let Ok(SyncOutcome::Imported(run_id)) | Ok(SyncOutcome::Updated(run_id)) = outcome {

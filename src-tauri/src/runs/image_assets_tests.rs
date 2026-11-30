@@ -416,7 +416,7 @@ async fn an_imported_or_refreshed_session_log_keeps_refs_not_base64() {
         .execute(&db)
         .await
         .unwrap();
-    let sync = || upsert_session_run_core(&db, "p1", "p", &cwd, "s1", "claude", &file, parse_transcript, false, false);
+    let sync = || upsert_session_run_core(&db, "p1", "p", &cwd, &cwd, "s1", "claude", &file, parse_transcript, false, false);
     let check = |id: &str, pictures: &[&[u8]]| {
         let log = std::fs::read_to_string(root.join(format!(".puppeteer/runs/{id}.log"))).unwrap();
         assert!(!log.contains("base64"), "{log}");
