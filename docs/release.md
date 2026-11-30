@@ -48,7 +48,7 @@ Tag sai dạng (ví dụ `v0.2`, `0.2.0`) không kích hoạt workflow.
 
 | Job | Chạy trên | Làm gì |
 |---|---|---|
-| `validate` | ubuntu | Kiểm tra tag và 4 chỗ version, kiểm tra cặp khoá auto-update |
+| `validate` | ubuntu | Kiểm tra tag, 4 chỗ version và entry đầu của "Có gì mới", kiểm tra cặp khoá auto-update |
 | `build` | macOS × 2 | Build binary `aarch64` và `x86_64` song song |
 | `bundle` | macOS | Ghép 2 binary thành bản universal (`lipo`), đóng gói `.app` + `.dmg`, ký và notarize nếu có secret Apple |
 | `bundle-windows-linux` | Windows, Ubuntu 22.04 | Build và đóng gói bản Windows (`-setup.exe`, `.msi`) và Linux (`.AppImage`, `.deb`) |
@@ -127,6 +127,7 @@ Muốn ký, đặt **đủ** bộ secret (Settings → Secrets and variables →
 | Hiện tượng | Nguyên nhân thường gặp | Cách xử lý |
 |---|---|---|
 | `validate` báo `... has version X, tag is Y` | Quên đổi một trong 4 chỗ version | Xoá tag (`git tag -d vX.Y.Z && git push origin :vX.Y.Z`), sửa, commit, tag lại |
+| `validate` báo `The first entry of RELEASES ... has no version` hoặc `... has version X, tag is Y` | Entry đầu của `RELEASES` trong `src/lib/whatsNew.ts` còn `version: ''`, hoặc chưa thêm entry cho bản này | Xoá tag (`git tag -d vX.Y.Z && git push origin :vX.Y.Z`), điền hoặc thêm entry (bước 2), commit, tag lại |
 | `validate` báo lỗi updater key | Có pubkey mà thiếu secret, hoặc ngược lại | Thiếu secret: đặt secret rồi chạy lại run. Thiếu pubkey: xoá tag, thêm pubkey, commit, tag lại |
 | Chỉ Windows hoặc Linux đỏ | Lỗi riêng OS đó | Bản macOS vẫn ra. Sửa rồi ra bản vá `vX.Y.Z+1` |
 | Release đã đăng nhưng bản lỗi | — | Không sửa tag đã đăng. Ra ngay bản vá với số lớn hơn: app đã cài sẽ nhận bản vá ở lần mở kế tiếp |
