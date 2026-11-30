@@ -11,9 +11,10 @@
     "disabled": "Turned off in Settings › Features",
     "unsupported": "This build can't update itself",
     "checking": "Checking…",
-    "idle": "Checks by itself every 12 hours.",
-    "idleLast": "Checks by itself every 12 hours · last at {time}.",
-    "upToDate": "You have the latest version · checked at {time}.",
-    "error": "Couldn't check: {error}."
+    "idle": "Not checked yet.",
+    "upToDate": "You have the latest version.",
+    "error": "Couldn't check: {error}.",
+    "onLaunch": "Checks each time Puppeteer opens.",
+    "lastChecked": "Checks each time Puppeteer opens · last checked {time}."
   }
 }

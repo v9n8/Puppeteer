@@ -1,23 +1,19 @@
 <script setup lang="ts">
-// App update notice (main window, `app.auto_update`). Starts the shared update
-// check (composables/useUpdateCheck) at launch and then twice a day, and shows
+// App update notice (main window, `app.auto_update`). Runs the shared update
+// check (composables/useUpdateCheck) once each time the app opens, and shows
 // the corner toast when a newer release exists; installs only when the user
-// agrees. Unmounted (timer cleared) while the prop is off, and the backend
-// refuses to check then too.
-import { onBeforeUnmount, onMounted } from 'vue'
+// agrees. Unmounted while the prop is off, and the backend refuses to check
+// then too.
+import { onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Download, X } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
 
 const { t } = useI18n()
-const { toastVersion: available, installing, install, later, startAutoCheck } = useUpdateCheck()
+const { toastVersion: available, installing, install, later, check } = useUpdateCheck()
 
-let stop: (() => void) | null = null
-onMounted(() => {
-  stop = startAutoCheck()
-})
-onBeforeUnmount(() => stop?.())
+onMounted(() => void check())
 </script>
 
 <template>

@@ -11,9 +11,10 @@
     "disabled": "Đã tắt ở Cài đặt › Tính năng",
     "unsupported": "Bản này không tự cập nhật được",
     "checking": "Đang kiểm tra…",
-    "idle": "Tự kiểm tra 12 giờ một lần.",
-    "idleLast": "Tự kiểm tra 12 giờ một lần · lần cuối {time}.",
-    "upToDate": "Đã là bản mới nhất · kiểm tra lúc {time}.",
-    "error": "Không kiểm tra được: {error}."
+    "idle": "Chưa kiểm tra.",
+    "upToDate": "Đã là bản mới nhất.",
+    "error": "Không kiểm tra được: {error}.",
+    "onLaunch": "Tự kiểm tra mỗi lần mở Puppeteer.",
+    "lastChecked": "Tự kiểm tra mỗi lần mở Puppeteer · lần cuối {time}."
   }
 }

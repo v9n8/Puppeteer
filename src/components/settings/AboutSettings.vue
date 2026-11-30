@@ -1,13 +1,13 @@
 <script setup lang="ts">
-// Settings › System › About: the app card (logo, version, stack), the Updates
-// card (a manual check beside the 12-hour one; shares its state with the corner
+// Settings › System › About: the app card (logo, name, version), the Updates
+// card (a manual check beside the one at launch; shares its state with the corner
 // toast through composables/useUpdateCheck) and the What's new card (the bundled
 // release notes, lib/whatsNew). `?release=<version>` opens that release and
 // scrolls to it (the launch toast's "See what's new").
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getVersion } from '@tauri-apps/api/app'
-import { ChevronRight, Globe, RefreshCw, Sparkles } from 'lucide-vue-next'
+import { ChevronRight, RefreshCw, Sparkles } from 'lucide-vue-next'
 import { Badge, Button, Card } from '@/components/ui'
 import { useFeaturesStore } from '@/stores/features'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
@@ -37,7 +37,9 @@ const line = computed(() =>
   updateLine(
     { ...state.value, enabled: features.isOn('app.auto_update'), installing: installing.value, lastCheckedAt: lastCheckedAt.value },
     t,
-    (ms) => new Date(ms).toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' }),
+    // With the date: the last check is at launch, which can be days ago.
+    (ms) =>
+      new Date(ms).toLocaleString(locale.value, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
   ),
 )
 
@@ -74,19 +76,7 @@ function summary(r: Release): string {
     <Card body-class="flex flex-col items-center text-center p-6" data-settings-id="about-version">
       <img src="/logo.png" alt="Puppeteer" class="h-14 w-14 rounded-2xl mb-4" />
       <h2 class="text-xl font-bold tracking-tight">Puppeteer</h2>
-      <p class="text-sm text-muted-foreground mt-1">{{ t('about.tagline') }}</p>
       <Badge v-if="appVersion" class="mt-2 px-2 py-0.5 text-2xs font-mono font-medium">v{{ appVersion }}</Badge>
-      <p class="mt-4 max-w-md text-xs text-muted-foreground leading-relaxed">{{ t('about.description') }}</p>
-      <div class="mt-5 flex items-center gap-3 text-xs text-muted-foreground">
-        <span class="flex items-center gap-1">
-          <Globe class="h-3 w-3" />
-          Tauri 2
-        </span>
-        <span class="h-1 w-1 rounded-full bg-border" />
-        <span>Vue 3</span>
-        <span class="h-1 w-1 rounded-full bg-border" />
-        <span>Rust</span>
-      </div>
     </Card>
 
     <!-- Updates -->
@@ -95,7 +85,10 @@ function summary(r: Release): string {
         <RefreshCw class="h-3.5 w-3.5 text-muted-foreground" />
         <span class="text-xs font-semibold">{{ t('about.updates') }}</span>
       </template>
-      <p class="min-w-0 flex-1 text-sm text-foreground" role="status">{{ line.text }}</p>
+      <div class="min-w-0 flex-1" role="status">
+        <p class="text-sm text-foreground">{{ line.text }}</p>
+        <p v-if="line.note" class="mt-0.5 text-xs text-muted-foreground">{{ line.note }}</p>
+      </div>
       <Button
         v-if="line.action === 'check' || line.action === 'checking' || line.action === 'retry'"
         variant="outline"

@@ -1,6 +1,4 @@
 {
-  "tagline": "AI coding agent cho lập trình viên",
-  "description": "Quản lý tập trung các AI Skill và tự động phân tích issue, pull request trên GitHub bằng claude hoặc codex — tất cả trong một ứng dụng desktop.",
   "updates": "Cập nhật",
   "check": "Kiểm tra cập nhật",
   "checking": "Đang kiểm tra…",

@@ -40,24 +40,22 @@ export function updateLine(
   s: UpdateLineInput,
   t: Translate,
   formatTime: (ms: number) => string,
-): { text: string; action: UpdateAction } {
-  if (!s.enabled) return { text: t('update.card.disabled'), action: 'none' }
-  const at = s.lastCheckedAt === null ? '' : formatTime(s.lastCheckedAt)
+): { text: string; note: string | null; action: UpdateAction } {
+  if (!s.enabled) return { text: t('update.card.disabled'), note: null, action: 'none' }
+  if (s.status === 'unsupported') return { text: t('update.card.unsupported'), note: null, action: 'none' }
+  // The second line: when it checks by itself, and when it last did.
+  const note =
+    s.lastCheckedAt === null ? t('update.card.onLaunch') : t('update.card.lastChecked', { time: formatTime(s.lastCheckedAt) })
   switch (s.status) {
-    case 'unsupported':
-      return { text: t('update.card.unsupported'), action: 'none' }
     case 'checking':
-      return { text: t('update.card.checking'), action: 'checking' }
+      return { text: t('update.card.checking'), note, action: 'checking' }
     case 'up_to_date':
-      return { text: t('update.card.upToDate', { time: at }), action: 'check' }
+      return { text: t('update.card.upToDate'), note, action: 'check' }
     case 'available':
-      return { text: t('update.available', { version: s.version ?? '' }), action: s.installing ? 'installing' : 'install' }
+      return { text: t('update.available', { version: s.version ?? '' }), note, action: s.installing ? 'installing' : 'install' }
     case 'error':
-      return { text: t('update.card.error', { error: s.error ?? '' }), action: 'retry' }
+      return { text: t('update.card.error', { error: s.error ?? '' }), note, action: 'retry' }
     default:
-      return {
-        text: at ? t('update.card.idleLast', { time: at }) : t('update.card.idle'),
-        action: 'check',
-      }
+      return { text: t('update.card.idle'), note, action: 'check' }
   }
 }
