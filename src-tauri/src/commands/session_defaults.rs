@@ -412,7 +412,7 @@ mod tests {
     async fn a_new_project_follows_every_global_default() {
         // Both places that create a project (the app, and the MCP sidecar) insert no default
         // column, so they stay NULL and follow Settings.
-        let app = include_str!("projects.rs");
+        let app = include_str!("projects.rs").replace("\r\n", "\n");
         let app = &app[app.find("pub async fn add_project").unwrap()..];
         let app = &app[..app.find("\n}\n").unwrap()];
         let sidecar = include_str!("../../../sidecar-mcp/lib/projects-store.mjs");
