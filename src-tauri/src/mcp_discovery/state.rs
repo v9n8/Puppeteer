@@ -465,8 +465,9 @@ mod tests {
             &inputs.home.join(".claude.json"),
             &format!(
                 r#"{{"mcpServers": {{"x": {{"command": "x", "env": {{"X_KEY": "SECRET-X"}}}}, "gone": {{"command": "g"}}}},
-                    "projects": {{"{}": {{"mcpServers": {{"loc": {{"command": "l"}}}}}}, "/elsewhere": {{"mcpServers": {{"stray": {{"command": "s"}}}}}}}}}}"#,
-                project.display()
+                    "projects": {{{}: {{"mcpServers": {{"loc": {{"command": "l"}}}}}}, "/elsewhere": {{"mcpServers": {{"stray": {{"command": "s"}}}}}}}}}}"#,
+                // A JSON key: a Windows folder needs its `\` escaped.
+                serde_json::to_string(&project).unwrap()
             ),
         );
         write(&project.join(".mcp.json"), r#"{"mcpServers": {"y": {"command": "y"}, "bad": 7}}"#);
@@ -566,8 +567,8 @@ mod tests {
             &inputs.home.join(".claude.json"),
             &format!(
                 r#"{{"mcpServers": {{"x": {{"command": "x", "args": ["--v2"], "env": {{"X_KEY": "SECRET-OTHER"}}}}, "new": {{"url": "https://n"}}}},
-                    "projects": {{"{}": {{"mcpServers": {{"loc": {{"command": "l"}}}}}}}}}}"#,
-                project.display()
+                    "projects": {{{}: {{"mcpServers": {{"loc": {{"command": "l"}}}}}}}}}}"#,
+                serde_json::to_string(project).unwrap()
             ),
         );
         write(&project.join(".mcp.json"), r#"{"mcpServers": {"y": {"command": "y", "env": {}}}}"#);
@@ -600,8 +601,8 @@ mod tests {
         let claude_json = |value: &str| {
             format!(
                 r#"{{"mcpServers": {{"x": {{"command": "x", "env": {{"X_KEY": "{value}"}}}}, "gone": {{"command": "g"}}}},
-                    "projects": {{"{}": {{"mcpServers": {{"loc": {{"command": "l"}}}}}}}}}}"#,
-                project.display()
+                    "projects": {{{}: {{"mcpServers": {{"loc": {{"command": "l"}}}}}}}}}}"#,
+                serde_json::to_string(project).unwrap()
             )
         };
         write(&inputs.home.join(".claude.json"), &claude_json("SECRET-ROTATED"));

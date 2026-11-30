@@ -175,11 +175,12 @@ pub(crate) mod tests {
                 r#"{{"oauthAccount": {{"accountUuid": "SECRET-UUID", "emailAddress": "SECRET-MAIL"}},
                     "mcpServers": {{"fs": {{"command": "npx", "args": ["fs"], "env": {{"FS_TOKEN": "SECRET-ENV"}}}}}},
                     "projects": {{
-                      "{}": {{"allowedTools": ["SECRET-TOOL"], "mcpServers": {{"local.db": {{"type": "http", "url": "https://db", "headers": {{"Authorization": "SECRET-HEADER"}}}}}}}},
+                      {}: {{"allowedTools": ["SECRET-TOOL"], "mcpServers": {{"local.db": {{"type": "http", "url": "https://db", "headers": {{"Authorization": "SECRET-HEADER"}}}}}}}},
                       "/not/a/project": {{"mcpServers": {{"stray": {{"command": "s"}}}}}},
                       "/no/servers": {{"history": ["SECRET-HISTORY"]}}
                     }}}}"#,
-                project.display()
+                // A JSON key: a Windows folder needs its `\` escaped.
+                serde_json::to_string(&project).unwrap()
             ),
         );
         let account = base.join("appdata/claude-accounts/acc-1");

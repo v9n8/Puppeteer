@@ -197,7 +197,8 @@ mod tests {
             let root = temp_root();
             let cwd = root.join("proj").to_string_lossy().to_string();
             let file = root.join("s1.jsonl");
-            std::fs::write(&file, transcript.replace("/proj", &cwd)).unwrap();
+            // `"/proj"` is a JSON string: a Windows folder needs its `\` escaped.
+            std::fs::write(&file, transcript.replace("\"/proj\"", &serde_json::to_string(&cwd).unwrap())).unwrap();
             let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
             sqlx::migrate!("./migrations").run(&db).await.unwrap();
             sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'p', ?, 'c')")
