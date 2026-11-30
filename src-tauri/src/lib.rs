@@ -247,6 +247,11 @@ pub fn run() {
                     .try_init();
                 let _ = LOG_GUARD.set(guard);
             }
+            // Probe the login shell now, so the first resume or spawn does not
+            // wait for it (it can take seconds, up to its timeout).
+            tauri::async_runtime::spawn_blocking(|| {
+                runs::shell_env::probe_shell_env();
+            });
 
             let db_path = app_data_dir.join("data.db");
             let db = tauri::async_runtime::block_on(db::init_db(&db_path))

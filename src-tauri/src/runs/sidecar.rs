@@ -220,43 +220,7 @@ fn resolve_sidecar_script(
     Ok((node, script))
 }
 
-use std::sync::OnceLock;
-
-/// `(node_execpath, shell_PATH)` recovered from the user's login shell, cached.
-///
-/// GUI-launched apps (and some IDE-spawned dev servers) inherit a minimal PATH
-/// that lacks Homebrew/nvm/fnm/volta, so `node`/`claude`/`codex` can't be found.
-/// We probe the login shell once. Crucially, `node` is often a *lazy shell
-/// function* (nvm/fnm) rather than a binary on PATH, so we resolve it by
-/// actually running `node` and asking for `process.execPath` — that works no
-/// matter how the version manager exposes it.
-static SHELL_ENV: OnceLock<(Option<String>, Option<String>)> = OnceLock::new();
-
-fn probe_shell_env() -> &'static (Option<String>, Option<String>) {
-    SHELL_ENV.get_or_init(|| {
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
-        // -l (login) + -i (interactive) so profile AND rc files (nvm/fnm shims)
-        // are sourced. Markers bracket the values so rc-file noise is ignored.
-        let script = "printf '__PUPPETEER_NODE__:'; \
-             node -e 'process.stdout.write(process.execPath)' 2>/dev/null; \
-             printf '\\n__PUPPETEER_PATH__:%s\\n' \"$PATH\"";
-        let out = std::process::Command::new(&shell)
-            .args(["-lic", script])
-            .output()
-            .ok()
-            .filter(|o| o.status.success());
-        let Some(out) = out else {
-            return (None, None);
-        };
-        let s = String::from_utf8_lossy(&out.stdout);
-        let extract = |marker: &str| -> Option<String> {
-            let idx = s.find(marker)? + marker.len();
-            let line = s[idx..].lines().next().unwrap_or("").trim();
-            (!line.is_empty()).then(|| line.to_string())
-        };
-        (extract("__PUPPETEER_NODE__:"), extract("__PUPPETEER_PATH__:"))
-    })
-}
+use super::shell_env::probe_shell_env;
 
 /// Resolve an absolute `node` binary. Honors an explicit configured path; else
 /// asks the login shell to run node and report its own path; else falls back to
