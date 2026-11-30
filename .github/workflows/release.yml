@@ -425,6 +425,13 @@ jobs:
         working-directory: sidecar
         run: npm ci --omit=dev
 
+      # The lockfile has no libc field, so npm installs the musl Claude CLI
+      # beside the glibc one; linuxdeploy then fails on its missing
+      # libc.musl-x86_64.so.1. The app only runs on glibc, so drop it.
+      - name: Drop the musl Claude CLI
+        if: runner.os == 'Linux'
+        run: rm -rf sidecar/node_modules/@anthropic-ai/claude-agent-sdk-linux-*-musl
+
       # Tauri signs with a certificate from the user store, found by
       # thumbprint: the app binary, then the NSIS and MSI installers.
       - name: Import signing certificate

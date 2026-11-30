@@ -129,6 +129,7 @@ Muốn ký, đặt **đủ** bộ secret (Settings → Secrets and variables →
 | `validate` báo `... has version X, tag is Y` | Quên đổi một trong 4 chỗ version | Xoá tag (`git tag -d vX.Y.Z && git push origin :vX.Y.Z`), sửa, commit, tag lại |
 | `validate` báo `The first entry of RELEASES ... has no version` hoặc `... has version X, tag is Y` | Entry đầu của `RELEASES` trong `src/lib/whatsNew.ts` còn `version: ''`, hoặc chưa thêm entry cho bản này | Xoá tag (`git tag -d vX.Y.Z && git push origin :vX.Y.Z`), điền hoặc thêm entry (bước 2), commit, tag lại |
 | `validate` báo lỗi updater key | Có pubkey mà thiếu secret, hoặc ngược lại | Thiếu secret: đặt secret rồi chạy lại run. Thiếu pubkey: xoá tag, thêm pubkey, commit, tag lại |
+| Linux báo `failed to run linuxdeploy` | linuxdeploy gặp một file ELF (file chạy trên Linux) trong `resources` mà nó không tìm được thư viện đi kèm, ví dụ Claude CLI bản musl (`libc.musl-x86_64.so.1`) | Bỏ file đó trước bước `Bundle app` (đã làm cho bản musl). Muốn thấy file nào lỗi: chạy linuxdeploy trong container `ubuntu:22.04` |
 | Chỉ Windows hoặc Linux đỏ | Lỗi riêng OS đó | Bản macOS vẫn ra. Sửa rồi ra bản vá `vX.Y.Z+1` |
 | Release đã đăng nhưng bản lỗi | — | Không sửa tag đã đăng. Ra ngay bản vá với số lớn hơn: app đã cài sẽ nhận bản vá ở lần mở kế tiếp |
 
