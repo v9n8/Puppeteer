@@ -162,8 +162,14 @@ mod tests {
 
     const RUN: &str = "0b7c1d2e-3f40-4a5b-8c6d-7e8f90a1b2c3";
 
+    /// `s` as an absolute path of this OS: Windows needs a drive for
+    /// `/w/p` to be absolute.
     fn p(s: &str) -> PathBuf {
-        PathBuf::from(s)
+        if cfg!(windows) && s.starts_with('/') {
+            PathBuf::from(format!("C:{s}"))
+        } else {
+            PathBuf::from(s)
+        }
     }
 
     fn no_trees(_: &Path) -> Vec<PathBuf> {
@@ -245,7 +251,7 @@ mod tests {
 
     #[test]
     fn a_root_gives_itself_not_its_run_folder() {
-        let dirs = asset_dirs(&[p("/w/p")], Some(Path::new("/Users/me")), no_trees);
+        let dirs = asset_dirs(&[p("/w/p")], Some(&p("/Users/me")), no_trees);
         assert_eq!(dirs, [p("/w/p")]);
         assert!(!served(&dirs, &p(&format!("/w/p/.puppeteer/runs/{RUN}.log"))));
         assert!(!served(&dirs, &p("/w/p/.git/config")));
@@ -316,7 +322,7 @@ mod tests {
     #[test]
     fn git_working_trees_of_a_root_are_added() {
         let trees = |root: &Path| {
-            assert_eq!(root, Path::new("/w/repo"));
+            assert_eq!(root, p("/w/repo"));
             vec![p("/w/repo"), p("/w/repo-123")]
         };
         let dirs = asset_dirs(&[p("/w/repo")], None, trees);
@@ -325,17 +331,17 @@ mod tests {
 
     #[test]
     fn the_disk_root_and_home_ancestors_are_dropped() {
-        let home = Path::new("/Users/me");
-        let dirs = asset_dirs(&[p("/"), p("/Users"), p("/Work/p"), p("relative")], Some(home), no_trees);
+        let home = p("/Users/me");
+        let dirs = asset_dirs(&[p("/"), p("/Users"), p("/Work/p"), p("relative")], Some(&home), no_trees);
         // A project outside HOME is still served.
         assert_eq!(dirs, [p("/Work/p")]);
     }
 
     #[test]
     fn a_dotfiles_repository_at_home_does_not_open_home() {
-        let home = Path::new("/Users/me");
+        let home = p("/Users/me");
         let trees = |_: &Path| vec![p("/Users/me"), p("/"), p("/Users")];
-        let dirs = asset_dirs(&[p("/Users/me/notes")], Some(home), trees);
+        let dirs = asset_dirs(&[p("/Users/me/notes")], Some(&home), trees);
         assert_eq!(dirs, [p("/Users/me/notes")]);
     }
 
@@ -368,11 +374,13 @@ mod tests {
 
     #[tokio::test]
     async fn trashed_projects_are_not_served() {
-        let db = db_with(&[("p1", Path::new("/w/live"), false), ("p2", Path::new("/w/gone"), true)]).await;
+        let db = db_with(&[("p1", &p("/w/live"), false), ("p2", &p("/w/gone"), true)]).await;
         sqlx::query(
             "INSERT INTO repos (id, project_id, name, path, created_at) VALUES \
-             ('r1', 'p1', 'api', '/w/live-api', 'c'), ('r2', 'p2', 'api', '/w/gone-api', 'c')",
+             ('r1', 'p1', 'api', ?, 'c'), ('r2', 'p2', 'api', ?, 'c')",
         )
+        .bind(p("/w/live-api").to_string_lossy().to_string())
+        .bind(p("/w/gone-api").to_string_lossy().to_string())
         .execute(&db)
         .await
         .unwrap();
