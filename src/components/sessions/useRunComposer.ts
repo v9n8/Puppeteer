@@ -1025,16 +1025,23 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     const text = followUpInput.value.trim()
     if (!hasComposerInput() || !currentRunId.value || sendingFollowUp.value) return
     const quotes = draftQuotes.value
+    const draft = followUpInput.value
     const result = await sendMessage(
       currentRunId.value,
-      () => ({ text, images: takePendingImages(), filePaths: takePendingFilePaths(), quotes }),
+      () => {
+        // Cleared once taken, not after the resume and send: those can take a while.
+        followUpInput.value = ''
+        return { text, images: takePendingImages(), filePaths: takePendingFilePaths(), quotes }
+      },
       steer,
     )
     if (result === 'sent') {
-      followUpInput.value = ''
       // Quotes added while it was sending stay for the next message.
       const sentIds = new Set(quotes.map((q) => q.id))
       draftQuotes.value = draftQuotes.value.filter((q) => !sentIds.has(q.id))
+    } else if (result === 'failed' && !followUpInput.value) {
+      // Back for another try, unless a new message was started meanwhile.
+      followUpInput.value = draft
     }
   }
 
