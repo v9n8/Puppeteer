@@ -46,7 +46,7 @@ pub(super) async fn plan(ctx: &Ctx) -> Result<Category, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::storage_cleanup::fs_safe::tests::temp_dir;
+    use crate::storage_cleanup::fs_safe::tests::{remove_db_dir, temp_dir};
     use crate::storage_cleanup::tests::test_db;
     use crate::storage_cleanup::{apply, Plan};
     use chrono::Utc;
@@ -91,6 +91,6 @@ mod tests {
         assert_eq!(crate::storage_cleanup::snapshot_days_for(0), 30);
         assert_eq!(crate::storage_cleanup::snapshot_days_for(60), 60);
         db.close().await;
-        std::fs::remove_dir_all(&base).unwrap();
+        remove_db_dir(&base);
     }
 }

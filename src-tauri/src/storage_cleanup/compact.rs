@@ -83,7 +83,7 @@ fn busy_or_message(e: sqlx::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::storage_cleanup::fs_safe::tests::temp_dir;
+    use crate::storage_cleanup::fs_safe::tests::{remove_db_dir, temp_dir};
     use crate::storage_cleanup::tests::test_db;
 
     #[tokio::test]
@@ -100,7 +100,7 @@ mod tests {
         let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM settings WHERE key LIKE 'junk.%'").fetch_one(&db).await.unwrap();
         assert_eq!(left, 0);
         db.close().await;
-        std::fs::remove_dir_all(&dir).unwrap();
+        remove_db_dir(&dir);
     }
 
     #[tokio::test]
@@ -112,7 +112,7 @@ mod tests {
         sqlx::query("INSERT INTO runs (id, project_id, type, created_at, status) VALUES ('r1', 'p1', 'session', 'c', 'running')").execute(&db).await.unwrap();
         assert!(any_running(&db).await.unwrap());
         db.close().await;
-        std::fs::remove_dir_all(&dir).unwrap();
+        remove_db_dir(&dir);
     }
 
     #[test]

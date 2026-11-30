@@ -188,7 +188,7 @@ pub(super) async fn purge(ctx: &Ctx, target: &Target) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::storage_cleanup::fs_safe::tests::{temp_dir, write};
+    use crate::storage_cleanup::fs_safe::tests::{remove_db_dir, temp_dir, write};
     use crate::storage_cleanup::tests::test_db;
     use crate::storage_cleanup::{apply, plan as plan_all, Plan};
 
@@ -257,7 +257,7 @@ mod tests {
         assert!(!proj.join(".puppeteer/runs/old.log").exists() && !proj.join(".puppeteer/runs/old").exists());
         assert!(proj.join(".puppeteer/runs/recent.log").exists());
         ctx.db.close().await;
-        std::fs::remove_dir_all(&base).unwrap();
+        remove_db_dir(&base);
     }
 
     #[tokio::test]
@@ -294,7 +294,7 @@ mod tests {
             assert_eq!(proj.join(format!(".puppeteer/runs/{id}.log")).exists(), !gone, "{id}.log");
         }
         ctx.db.close().await;
-        std::fs::remove_dir_all(&base).unwrap();
+        remove_db_dir(&base);
     }
 
     /// A Session's worker can sit in another, trashed Project. A kept Project
@@ -331,7 +331,7 @@ mod tests {
         let projects: Vec<String> = sqlx::query_scalar("SELECT id FROM projects ORDER BY id").fetch_all(&ctx.db).await.unwrap();
         assert_eq!(projects, ["p1", "p3"]);
         ctx.db.close().await;
-        std::fs::remove_dir_all(&base).unwrap();
+        remove_db_dir(&base);
     }
 
     #[tokio::test]
@@ -359,6 +359,6 @@ mod tests {
         let projects: Vec<String> = sqlx::query_scalar("SELECT id FROM projects ORDER BY id").fetch_all(&ctx.db).await.unwrap();
         assert_eq!(projects, ["fresh", "guarded"]);
         ctx.db.close().await;
-        std::fs::remove_dir_all(&base).unwrap();
+        remove_db_dir(&base);
     }
 }

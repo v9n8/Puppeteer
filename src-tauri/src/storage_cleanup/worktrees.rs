@@ -137,7 +137,7 @@ pub(super) async fn remove(ctx: &Ctx, target: &Target) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::storage_cleanup::fs_safe::tests::temp_dir;
+    use crate::storage_cleanup::fs_safe::tests::{remove_db_dir, temp_dir};
     use crate::storage_cleanup::tests::test_db;
     use crate::storage_cleanup::{apply, plan as plan_all, Plan};
 
@@ -240,7 +240,7 @@ mod tests {
         let dir = worktree::launch_dir(&project, &root.join("merged"), "merged").unwrap();
         assert!(dir.join("a.txt").exists());
         db.close().await;
-        std::fs::remove_dir_all(&base).unwrap();
+        remove_db_dir(&base);
     }
 
     /// A project in a subfolder of its repository: the worker runs in
@@ -270,7 +270,7 @@ mod tests {
         assert_eq!(picked, [root.join("nested-runs").display().to_string()], "only scratch and exports keep it");
         assert_eq!(category.kept_items, 1);
         db.close().await;
-        std::fs::remove_dir_all(&base).unwrap();
+        remove_db_dir(&base);
     }
 
     /// The plan is old by the time the worktrees go (the whole scan and the
@@ -297,6 +297,6 @@ mod tests {
         assert!(root.join("resumed").is_dir() && root.join("edited/new.txt").exists());
         assert!(!root.join("untouched").exists());
         db.close().await;
-        std::fs::remove_dir_all(&base).unwrap();
+        remove_db_dir(&base);
     }
 }

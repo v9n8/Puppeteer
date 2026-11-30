@@ -342,7 +342,7 @@ fn tally(done: &mut CategoryOutcome, item: &Item, removed: Result<(), String>) {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use fs_safe::tests::{backdate, days_ago, temp_dir, write};
+    use fs_safe::tests::{backdate, days_ago, remove_db_dir, temp_dir, write};
 
     pub(crate) fn picked_path(item: &Item) -> PathBuf {
         match &item.target {
@@ -393,7 +393,7 @@ pub(crate) mod tests {
         assert!(app_data.join("pastes/live/p.txt").exists());
         assert!(!app_data.join("proj/.puppeteer/tasks/t/issue-1/issue.md").exists());
         db.close().await;
-        std::fs::remove_dir_all(&app_data).unwrap();
+        remove_db_dir(&app_data);
     }
 
     /// One item that cannot go does not stop the others.

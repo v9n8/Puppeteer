@@ -70,7 +70,7 @@ fn plan_in(category: &mut Category, dir: &Path, transcripts: &[PathBuf], cutoff:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::storage_cleanup::fs_safe::tests::{backdate, days_ago, temp_dir, write};
+    use crate::storage_cleanup::fs_safe::tests::{backdate, days_ago, remove_db_dir, temp_dir, write};
     use crate::storage_cleanup::tests::{picked_path, test_db};
     use crate::storage_cleanup::{apply, Plan};
 
@@ -133,6 +133,6 @@ mod tests {
             assert!(kept.exists(), "{}", kept.display());
         }
         db.close().await;
-        std::fs::remove_dir_all(&base).unwrap();
+        remove_db_dir(&base);
     }
 }

@@ -118,6 +118,13 @@ pub(crate) mod tests {
         fs::write(path, "x").unwrap();
     }
 
+    /// Remove a test folder that holds `data.db`, best effort: on Windows the
+    /// database file can still be open for a moment after `close`, and an
+    /// open file cannot be removed there.
+    pub(crate) fn remove_db_dir(dir: &Path) {
+        let _ = fs::remove_dir_all(dir);
+    }
+
     #[test]
     fn removes_a_file_and_a_folder_under_the_root() {
         let root = temp_dir("fs-ok");
