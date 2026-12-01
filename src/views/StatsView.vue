@@ -21,6 +21,9 @@ import {
 import { Doughnut } from 'vue-chartjs'
 import KeyboardChart from '@/components/stats/KeyboardChart.vue'
 import StorageCleanupDialog from '@/components/stats/StorageCleanupDialog.vue'
+import DetachButton from '@/components/app/DetachButton.vue'
+import MergeBackButton from '@/components/app/MergeBackButton.vue'
+import { STATS_PATH, statsTarget } from '@/lib/statsWindow'
 import {
   Coins, DollarSign, Play, Repeat, RefreshCw, Trash2, Info, AlertTriangle, HardDrive, Gauge, Database,
 } from 'lucide-vue-next'
@@ -52,6 +55,9 @@ ChartJS.register(
   DoughnutController, ArcElement,
   CategoryScale, LinearScale,
 )
+
+// windowed: rendered by StatsWindow, the screen's own window (lib/statsWindow).
+defineProps<{ windowed?: boolean }>()
 
 const { t, te } = useI18n()
 const projectsStore = useProjectsStore()
@@ -529,6 +535,8 @@ async function compact() {
           <Trash2 class="h-3.5 w-3.5" />
           {{ t('stats.reset') }}
         </Button>
+        <MergeBackButton v-if="windowed" screen="stats" :path="STATS_PATH" />
+        <DetachButton v-else :target="statsTarget" />
       </template>
     </PageHeader>
 

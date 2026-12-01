@@ -36,13 +36,13 @@ test('kindOfLabel: kinds by label', () => {
   assert.equal(kindOfLabel('remote-desktop'), 'remote')
   assert.equal(kindOfLabel('remote-calendar'), 'remote')
   assert.equal(kindOfLabel('remote-session-2'), 'remote')
-  for (const l of ['gantt', 'calendar', 'pr-inbox', 'settings', 'focus', 'item-list-todo', 'file-transfer']) {
+  for (const l of ['gantt', 'calendar', 'pr-inbox', 'settings', 'stats', 'focus', 'item-list-todo', 'file-transfer']) {
     assert.equal(kindOfLabel(l), 'screen', l)
   }
 })
 
 test('canMergeBack: every window with its own Move back control', () => {
-  const yes = ['calendar', 'gantt', 'pr-inbox', 'settings', 'focus', 'slack-threads', 'secret-notes', 'file-transfer',
+  const yes = ['calendar', 'gantt', 'pr-inbox', 'settings', 'stats', 'focus', 'slack-threads', 'secret-notes', 'file-transfer',
     'item-list-note', 'session-1']
   for (const l of yes) assert.ok(canMergeBack(l), l)
   for (const l of ['remote-desktop', 'remote-calendar', 'quick-capture', 'item-list-todo']) assert.ok(!canMergeBack(l), l)

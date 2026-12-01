@@ -7,7 +7,7 @@
 /** Screens with two homes (main window / own window). A new one = add it here. */
 export type DetachableScreen =
   | 'tasks' | 'notes' | 'slack' | 'calendar' | 'gantt' | 'pr-inbox'
-  | 'secret-notes' | 'settings' | 'file-transfer'
+  | 'secret-notes' | 'settings' | 'file-transfer' | 'stats'
 /** Windows whose size / position is remembered. 'session', 'file': many windows sharing one set. */
 export type WindowKind = DetachableScreen | 'session' | 'file'
 export type OpenMode = 'main' | 'window'
@@ -23,7 +23,7 @@ export const PLACEMENT_STORAGE_KEY = 'puppeteer.windowPlacement'
 const PLACEMENT_VERSION = 1
 
 export const DETACHABLE_SCREENS: readonly DetachableScreen[] = [
-  'tasks', 'notes', 'slack', 'calendar', 'gantt', 'pr-inbox', 'secret-notes', 'settings', 'file-transfer',
+  'tasks', 'notes', 'slack', 'calendar', 'gantt', 'pr-inbox', 'secret-notes', 'settings', 'file-transfer', 'stats',
 ]
 const WINDOW_KINDS: readonly WindowKind[] = [...DETACHABLE_SCREENS, 'session', 'file']
 const OPEN_MODES: readonly OpenMode[] = ['main', 'window']
@@ -39,6 +39,7 @@ export const DEFAULT_OPEN_MODE: Record<DetachableScreen, OpenMode> = {
   'secret-notes': 'window',
   settings: 'main',
   'file-transfer': 'window',
+  stats: 'main',
 }
 
 /** How much of a window's title bar must stay on a screen for the user to grab it. */

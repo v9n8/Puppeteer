@@ -6,6 +6,7 @@ import ProjectsView from '../views/ProjectsView.vue'
 import PrInboxView from '../views/PrInboxView.vue'
 import { prInboxTarget } from '../lib/prInboxWindow'
 import { calendarTarget } from '../lib/calendarWindow'
+import { STATS_PATH, statsTarget } from '../lib/statsWindow'
 import { notesTarget, openNotesWindow } from '../lib/itemListWindow'
 import { slackTarget, openSlackThreadsWindow } from '../lib/slackWindow'
 import { NOTES_PATH, SLACK_PATH, parseItemQuery, parseSlackQuery } from '../lib/screenRoutes'
@@ -179,7 +180,8 @@ const router = createRouter({
       name: 'project-settings',
       redirect: (to) => ({ path: '/projects', query: projectPageQuery(String(to.params.projectId), to.query.section) }),
     },
-    { path: '/stats', name: 'stats', component: StatsView },
+    // Stats too: a screen of the main window or of its own window (lib/statsWindow).
+    { path: STATS_PATH, name: 'stats', component: StatsView, beforeEnter: screenGuard(statsTarget) },
     { path: '/calendar', name: 'calendar', component: CalendarView, beforeEnter: screenGuard(calendarTarget) },
     // Settings is a screen of the main window or of its own window (settingsGuard).
     // `/settings` and old `/settings?section=` links never render: they land on

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window and pop-out (file viewer + permission + todo/note capture + todo list + note list + secret notes + gantt + Slack threads + PR inbox + calendar + focus + settings) windows, the remote-desktop file transfer window, and their remote-desktop counterparts (remote-desktop + remote-<label>). Never the hidden remote-bridge webview: it has its own capability (remote-bridge.json)",
+  "description": "Capability for the main window and pop-out (file viewer + permission + todo/note capture + todo list + note list + secret notes + gantt + Slack threads + PR inbox + calendar + focus + settings + stats) windows, the remote-desktop file transfer window, and their remote-desktop counterparts (remote-desktop + remote-<label>). Never the hidden remote-bridge webview: it has its own capability (remote-bridge.json)",
   "windows": [
     "main",
     "fileviewer-*",
@@ -17,6 +17,7 @@
     "calendar",
     "focus",
     "settings",
+    "stats",
     "remote-desktop",
     "remote-fileviewer-*",
     "remote-permission-*",
@@ -31,6 +32,7 @@
     "remote-calendar",
     "remote-focus",
     "remote-settings",
+    "remote-stats",
     "remote-file-transfer"
   ],
   "permissions": [

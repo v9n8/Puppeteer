@@ -117,6 +117,7 @@ const POPOUT_FEATURES: readonly (readonly [string, string])[] = [
   ['ganttWindow', 'code_hosting.gantt'],
   ['secretNotesWindow', 'security.secret_vault'],
   ['slackWindow', 'integrations.slack'],
+  ['statsWindow', 'usage.stats'],
 ]
 
 /**

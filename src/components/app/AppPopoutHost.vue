@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Every window that is not the main one: the bare pop-outs (file viewer,
 // permission prompt, todo / note, lists, Secret notes, Slack, PR Inbox,
-// Calendar, Focus, File Transfer, Gantt, Settings) and the session pop-out. App.vue
+// Calendar, Focus, File Transfer, Gantt, Settings, Stats) and the session pop-out. App.vue
 // renders this instead of the main window's chrome.
 import { computed } from 'vue'
 import { RouterView } from 'vue-router'
@@ -22,6 +22,7 @@ import CalendarWindow from '@/views/CalendarWindow.vue'
 import FocusWindow from '@/views/FocusWindow.vue'
 import FileTransferWindow from '@/views/FileTransferWindow.vue'
 import SettingsWindow from '@/views/SettingsWindow.vue'
+import StatsWindow from '@/views/StatsWindow.vue'
 import IssuesGanttView from '@/views/IssuesGanttView.vue'
 import { popoutFeature } from '@/lib/featureGate'
 import {
@@ -39,6 +40,7 @@ import {
   IS_SESSION_WINDOW as isSessionWindow,
   IS_SETTINGS_WINDOW as isSettingsWindow,
   IS_SLACK_WINDOW as isSlackWindow,
+  IS_STATS_WINDOW as isStatsWindow,
 } from '@/lib/windowMode'
 
 
@@ -98,6 +100,9 @@ const { t } = useI18n()
 
   <!-- THE Settings window: the Settings screen on its own OS window (when the user moved it there). -->
   <SettingsWindow v-else-if="isSettingsWindow" />
+
+  <!-- THE Stats window: the Stats screen on its own OS window (when the user moved it there). -->
+  <StatsWindow v-else-if="isStatsWindow" />
 
   <!-- Pop-out Gantt window: bare Gantt chart on its own OS window. -->
   <!-- Gantt pop-out: the board plus the dialog / toast hosts its row menu

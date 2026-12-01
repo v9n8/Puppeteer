@@ -67,6 +67,6 @@ export const NAV_ROUTES: NavRoute[] = [
   { path: '/slack', labelKey: 'slackThread.nav', icon: Slack, group: 'mine', feature: 'integrations.slack', screen: 'slack' },
   { path: '/library', labelKey: 'nav.library', icon: Library, group: 'agent' },
   { path: '/servers', labelKey: 'nav.servers', icon: HardDrive, group: 'agent', feature: 'infra_access.vps' },
-  { path: '/stats', labelKey: 'nav.stats', icon: BarChart3, group: 'foot', feature: 'usage.stats' },
+  { path: '/stats', labelKey: 'nav.stats', icon: BarChart3, group: 'foot', feature: 'usage.stats', screen: 'stats' },
   { path: '/settings', labelKey: 'nav.settings', icon: Settings, group: 'foot', screen: 'settings' },
 ]

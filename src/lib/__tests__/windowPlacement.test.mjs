@@ -75,6 +75,7 @@ test('serializePlacements round-trips through parsePlacements', () => {
 
 test('openModeOf falls back to the default; secret notes and file transfer default to their own window', () => {
   assert.equal(openModeOf({}, 'calendar'), 'main')
+  assert.equal(openModeOf({}, 'stats'), 'main')
   assert.equal(openModeOf({}, 'secret-notes'), 'window')
   assert.equal(openModeOf({}, 'file-transfer'), 'window')
   assert.equal(openModeOf({ calendar: { mode: 'window' } }, 'calendar'), 'window')
@@ -88,6 +89,7 @@ test('openModesOf lists every detachable screen', () => {
   assert.deepEqual(Object.keys(modes).sort(), [...DETACHABLE_SCREENS].sort())
   assert.equal(modes.tasks, 'window')
   assert.equal(modes['file-transfer'], DEFAULT_OPEN_MODE['file-transfer'])
+  assert.ok(DETACHABLE_SCREENS.includes('stats'))
 })
 
 test('withOpenMode / withBounds return a new map and keep the other field', () => {

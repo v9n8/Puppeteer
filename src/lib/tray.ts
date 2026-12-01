@@ -137,6 +137,7 @@ function rawLabelFor(windowLabel: string, osTitle: string): string {
   if (windowLabel === 'focus') return meaningful || t('focus.window.title')
   // Its title is the "Settings › group › section" trail; the switcher just says Settings.
   if (windowLabel === 'settings') return t('nav.settings')
+  if (windowLabel === 'stats') return t('stats.title')
   if (windowLabel === 'file-transfer') return t('fileTransfer.title')
   // Unknown / future window kind: best effort — its title, else the raw label.
   return meaningful || windowLabel

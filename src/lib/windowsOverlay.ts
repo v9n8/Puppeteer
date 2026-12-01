@@ -92,7 +92,7 @@ export function kindOfLabel(label: string): WindowKindTag | null {
 
 /** Screen windows (fixed label, or a prefix) whose own header has "Move back to main window". */
 const MERGE_BACK_LABELS: readonly string[] = [
-  'calendar', 'gantt', 'pr-inbox', 'settings', 'focus', 'slack-threads', 'secret-notes', 'file-transfer',
+  'calendar', 'gantt', 'pr-inbox', 'settings', 'stats', 'focus', 'slack-threads', 'secret-notes', 'file-transfer',
   // The todo list window has no such button, only the notes one.
   'item-list-note',
 ]

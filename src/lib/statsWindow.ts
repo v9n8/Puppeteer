@@ -1,0 +1,86 @@
+// Opens THE Stats window (views/StatsWindow.vue, `?statsWindow=1`): the Stats
+// screen on its own OS window, so usage can stay in view beside a running
+// session or on a second monitor. There is only ever ONE such window (fixed
+// label); opening it again focuses it. Mirrors lib/prInboxWindow.ts.
+import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
+import { trackWindowForTray } from '@/lib/tray'
+import type { ScreenTarget } from '@/lib/detachedScreens'
+import { placementOptions, trackWindowBounds } from '@/lib/windowBounds'
+import { popoutLabel, popoutUrl } from '@/lib/popout'
+import { awaitWindowCreated } from '@/lib/windowCreateGuard'
+import { useFeaturesStore } from '@/stores/features'
+
+/** Window label; src-tauri/capabilities/default.json grants it the app permissions. */
+export const STATS_WINDOW_LABEL = 'stats'
+
+/** The screen's route in the main window. */
+export const STATS_PATH = '/stats'
+
+/**
+ * Stats has two homes (lib/windowPlacement keeps the choice, the main window by
+ * default): the `/stats` screen of the main window, or this window. Every entry,
+ * the Storage settings link included, goes through the route guard to it.
+ */
+export const statsTarget: ScreenTarget = {
+  screen: 'stats',
+  path: STATS_PATH,
+  openWindow: () => openStatsWindow(),
+}
+
+// In-flight creation guard: two entries in quick succession would otherwise both
+// pass the getByLabel() null check and create 'stats' twice.
+let creating: Promise<WebviewWindow> | null = null
+
+async function focusWindow(win: WebviewWindow) {
+  try {
+    await win.unminimize()
+    await win.show()
+    await win.setFocus()
+  } catch {
+    /* window may be mid-teardown */
+  }
+}
+
+export async function openStatsWindow(): Promise<WebviewWindow | null> {
+  // Off: no window, whichever entry asked.
+  if (!(await useFeaturesStore().isOnAfterLoad('usage.stats'))) return null
+  // A creation started by another caller: wait for it, then just focus.
+  if (creating) {
+    const win = await creating
+    await focusWindow(win)
+    return win
+  }
+  const existing = await WebviewWindow.getByLabel(popoutLabel(STATS_WINDOW_LABEL))
+  if (existing) {
+    await focusWindow(existing)
+    return existing
+  }
+  // Re-check: another caller may have started creating while we awaited.
+  if (creating) {
+    const win = await creating
+    await focusWindow(win)
+    return win
+  }
+
+  creating = createStatsWindow()
+  try {
+    return await creating
+  } finally {
+    creating = null
+  }
+}
+
+async function createStatsWindow(): Promise<WebviewWindow> {
+  const win = new WebviewWindow(popoutLabel(STATS_WINDOW_LABEL), {
+    url: popoutUrl('index.html?statsWindow=1'),
+    title: 'Stats — Puppeteer',
+    minWidth: 720,
+    minHeight: 480,
+    // Where it was last left; the first time 1100 × 800 centred on the current monitor.
+    ...(await placementOptions('stats', { width: 1100, height: 800, minWidth: 720, minHeight: 480 })),
+  })
+  await awaitWindowCreated(win, 'statsWindow')
+  trackWindowForTray(win)
+  trackWindowBounds(win, 'stats')
+  return win
+}

@@ -30,6 +30,7 @@ const NAME_KEYS: Record<DetachableScreen, string> = {
   'secret-notes': 'nav.screenNames.secretNotes',
   settings: 'nav.screenNames.settings',
   'file-transfer': 'nav.screenNames.fileTransfer',
+  stats: 'nav.screenNames.stats',
 }
 
 const router = useRouter()
