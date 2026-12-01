@@ -3,7 +3,7 @@
 //! in `skill_proposals` instead of writing the skill; the user reviews them under
 //! Library › Skills › Pending approval.
 //!
-//! - [`mark`]: `start_run` records whether a session started unattended, which the
+//! - [`set`]: `start_run` records whether a session started unattended, which the
 //!   sidecar reads (with `runs.role = 'worker'`) to decide.
 //! - Approving runs `sidecar-mcp/apply-skill-proposal.mjs`: the same store write a
 //!   watched turn makes, after scanning the content again (`lib/skill-scan.mjs`), so
@@ -26,6 +26,8 @@ pub const APPLY_SCRIPT: &str = "apply-skill-proposal.mjs";
 const APPLY_TIMEOUT: Duration = Duration::from_secs(30);
 /// A file larger than this is not shown as the "current" side of a diff.
 const MAX_CURRENT_BYTES: u64 = 1024 * 1024;
+/// Wait before the second try of [`set`].
+const MARK_RETRY_DELAY: Duration = Duration::from_millis(200);
 
 /// One pending change, with what it would replace.
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -51,15 +53,32 @@ pub struct SkillProposal {
 }
 
 /// Record whether the session being started is unattended (on every fresh start).
-pub(crate) async fn mark(db: &Db, payload: &StartRunPayload) {
-    let res = sqlx::query("UPDATE runs SET unattended = ? WHERE id = ?")
-        .bind(payload.unattended)
-        .bind(&payload.run_id)
-        .execute(db)
-        .await;
-    if let Err(e) = res {
-        tracing::warn!(event = "run_unattended_mark_failed", run_id = %payload.run_id, error = %e);
+///
+/// Fails closed: when the flag of an unattended start cannot be written (tried twice),
+/// the start is refused, since its skill writes would otherwise go straight to the
+/// library. A watched start goes on: a value left from an earlier start can only make
+/// it propose.
+pub(crate) async fn set(db: &Db, payload: &StartRunPayload) -> Result<(), String> {
+    let mut error = String::new();
+    for attempt in 0..2 {
+        if attempt > 0 {
+            tokio::time::sleep(MARK_RETRY_DELAY).await;
+        }
+        let res = sqlx::query("UPDATE runs SET unattended = ? WHERE id = ?")
+            .bind(payload.unattended)
+            .bind(&payload.run_id)
+            .execute(db)
+            .await;
+        match res {
+            Ok(_) => return Ok(()),
+            Err(e) => error = e.to_string(),
+        }
     }
+    tracing::warn!(event = "run_unattended_mark_failed", run_id = %payload.run_id, unattended = payload.unattended, error = %error);
+    if payload.unattended {
+        return Err(format!("Could not record that this session runs unattended, so it was not started: {error}"));
+    }
+    Ok(())
 }
 
 /// `rel` inside `source`, read only when it stays there once links are followed.

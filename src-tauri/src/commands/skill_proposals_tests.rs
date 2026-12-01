@@ -1,4 +1,4 @@
-use super::{approve_with, list, mark, reject, APPLY_SCRIPT};
+use super::{approve_with, list, reject, set, APPLY_SCRIPT};
 use crate::commands::runs::StartRunPayload;
 use crate::db::Db;
 use sqlx::Row;
@@ -129,7 +129,9 @@ async fn reject_drops_only_that_proposal() {
     assert!(reject(&f.db, "a").await.unwrap_err().contains("no longer pending"));
 }
 
-// Runs the real apply script with `node`, like the app (CI runners have node).
+// Runs the real apply script with `node`, like the app (the CI rust job sets up Node 22).
+// Unix only: the project link it checks is a symlink (as project_links.rs / rules.rs tests).
+#[cfg(unix)]
 #[tokio::test]
 async fn approve_applies_each_of_the_five_actions_and_relinks_the_projects() {
     let f = Fixture::new("approve").await;
@@ -190,19 +192,35 @@ async fn approve_scans_the_content_again_and_keeps_a_refused_proposal() {
     assert!(f.approve("missing").await.unwrap_err().contains("not found"));
 }
 
+fn start(on: bool) -> StartRunPayload {
+    serde_json::from_value(serde_json::json!({ "run_id": "r1", "unattended": on })).unwrap()
+}
+
 #[tokio::test]
 async fn a_start_records_whether_it_is_unattended() {
     let f = Fixture::new("mark").await;
     with_run(&f).await;
-    let unattended = |on: bool| -> StartRunPayload {
-        serde_json::from_value(serde_json::json!({ "run_id": "r1", "unattended": on })).unwrap()
-    };
     let read = || async { sqlx::query_scalar::<_, i64>("SELECT unattended FROM runs WHERE id = 'r1'").fetch_one(&f.db).await.unwrap() };
     assert_eq!(read().await, 0);
-    mark(&f.db, &unattended(true)).await;
+    set(&f.db, &start(true)).await.unwrap();
     assert_eq!(read().await, 1);
-    mark(&f.db, &unattended(false)).await;
+    set(&f.db, &start(false)).await.unwrap();
     assert_eq!(read().await, 0);
+}
+
+// Fail closed: an unattended start whose flag cannot be written must not run as watched.
+#[tokio::test]
+async fn an_unattended_start_whose_flag_cannot_be_written_does_not_start() {
+    let f = Fixture::new("mark-fails").await;
+    with_run(&f).await;
+    sqlx::query("CREATE TRIGGER no_flag BEFORE UPDATE OF unattended ON runs BEGIN SELECT RAISE(ABORT, 'db busy'); END")
+        .execute(&f.db)
+        .await
+        .unwrap();
+    let err = set(&f.db, &start(true)).await.unwrap_err();
+    assert!(err.contains("unattended") && err.contains("db busy"), "{err}");
+    // A watched start goes on: an old value left behind can only make it propose.
+    set(&f.db, &start(false)).await.unwrap();
 }
 
 #[test]
@@ -218,5 +236,6 @@ fn start_run_marks_every_fresh_start() {
     let src = include_str!("runs.rs").replace("\r\n", "\n");
     let start = &src[src.find("pub(crate) async fn start_run_inner(").unwrap()..];
     let start = &start[..start.find("\n}\n").unwrap()];
-    assert!(start.contains("super::skill_proposals::mark(db, &payload).await;"));
+    // `?`: a refused flag write stops the start.
+    assert!(start.contains("super::skill_proposals::set(db, &payload).await?;"));
 }
