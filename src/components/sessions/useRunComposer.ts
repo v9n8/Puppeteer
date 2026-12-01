@@ -351,10 +351,10 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     const sourceId = currentRunId.value
     const sourceEngine = loadedRunEngine.value || currentRun.value?.engine || 'claude'
     try {
-      // Snapshot the transcript before any state reset wipes streamEntries.
-      const transcript = sourceText.value
       const override = await preflightBudget(targetEngine)
       if (override === null) return // over budget on the target engine — abort handoff start
+      // Snapshot the transcript before any state reset wipes streamEntries.
+      const transcript = sourceText.value
       // A live session can't be forked — stop it first, then continue on the new engine.
       if (currentStatus.value === 'running') {
         try { await runsStore.cancelRun(sourceId) } catch { /* best effort */ }

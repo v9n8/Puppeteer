@@ -19,3 +19,17 @@ test('doHandoff checks the budget before it stops the running run', () => {
   assert.ok(cancel >= 0, 'cancelRun( not found in doHandoff')
   assert.ok(budget < cancel, 'preflightBudget( must come before cancelRun(')
 })
+
+// The run keeps writing while the budget dialog is open, so the transcript is
+// copied once the dialog closes, still before the run is stopped.
+test('doHandoff copies the transcript after the budget check, before stopping the run', () => {
+  const src = readFileSync(COMPOSER, 'utf8')
+  const body = src.match(/async function doHandoff\(targetEngine: string\) \{([\s\S]*?)\n  \}\n/)
+  assert.ok(body, 'doHandoff not found')
+  const budget = body[1].indexOf('preflightBudget(')
+  const snapshot = body[1].indexOf('const transcript = sourceText.value')
+  const cancel = body[1].indexOf('cancelRun(')
+  assert.ok(snapshot >= 0, 'transcript snapshot not found in doHandoff')
+  assert.ok(budget < snapshot, 'the transcript must be copied after preflightBudget(')
+  assert.ok(snapshot < cancel, 'the transcript must be copied before cancelRun(')
+})
