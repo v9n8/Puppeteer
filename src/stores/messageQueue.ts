@@ -4,7 +4,7 @@ import {
   editQueued, emptyQueue, enqueue as enqueueMessage, onTurnEnd, removeQueued, requeue as requeueMessage,
   takeQueued, type MessageQueue, type QueueHold, type QueuedDraft, type QueuedMessage, type TurnEnd,
 } from '@/lib/messageQueue'
-import { createQueueStorage } from '@/lib/messageQueueStorage'
+import { createQueueStorage, type QueueBackend } from '@/lib/messageQueueStorage'
 
 /**
  * Messages queued while a turn runs (UX-25), keyed by SESSION (run id) like
@@ -19,9 +19,14 @@ import { createQueueStorage } from '@/lib/messageQueueStorage'
  * window SENDS from a queue is the composer's call (useRunComposer: only the
  * window that takes the run's quotes, see lib/quoteAppend).
  *
- * While a write fails (quota exceeded), this window works on its in-memory
- * queues only and other windows don't see them; sync resumes with the next
- * write that succeeds.
+ * While a write fails (quota exceeded), the run it changed lives in this
+ * window's memory only (lib/messageQueueStorage): other windows don't see that
+ * run's queue, and this window still follows theirs for every other run. Sync
+ * of that run resumes with the next write that succeeds. Meanwhile:
+ * - two windows changing that same run: the last successful write wins;
+ * - if the other window is the one that sends from this run's queue, it never
+ *   sees the message, so nothing is sent at turn end: the chip stays here
+ *   until a write works again (or the user sends it from here).
  */
 const STORAGE_KEY = 'puppeteer.messageQueues'
 
@@ -31,8 +36,21 @@ function newId(): string {
     : `q-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 }
 
+/** localStorage, or (where even touching it throws) one that never saves. */
+function localBackend(): QueueBackend {
+  try {
+    return localStorage
+  } catch (e) {
+    console.warn('[messageQueue] localStorage unavailable, queues are kept in memory only', e)
+    return {
+      getItem: () => null,
+      setItem: () => { throw new Error('localStorage unavailable') },
+    }
+  }
+}
+
 export const useMessageQueueStore = defineStore('messageQueue', () => {
-  const storage = createQueueStorage(localStorage, STORAGE_KEY)
+  const storage = createQueueStorage(localBackend(), STORAGE_KEY)
   const queues = reactive<Record<string, MessageQueue>>(storage.read() ?? {})
 
   function replaceAll(next: Record<string, MessageQueue>) {
@@ -41,15 +59,14 @@ export const useMessageQueueStore = defineStore('messageQueue', () => {
   }
 
   window.addEventListener('storage', (e) => {
-    if (e.key !== STORAGE_KEY || storage.unsaved) return
-    const stored = storage.read()
+    if (e.key !== STORAGE_KEY) return
+    const stored = storage.readMerged(queues)
     if (stored) replaceAll(stored)
   })
 
-  /** The run's queue as stored now (this window's copy when storage fails). */
+  /** The run's queue as stored now (this window's copy while its writes fail). */
   function fresh(runId: string): MessageQueue {
-    // Storage behind memory: reloading it would drop what the failed write held.
-    const stored = !storage.unsaved && storage.read()
+    const stored = storage.readMerged(queues)
     if (stored) replaceAll(stored)
     return queues[runId] ?? emptyQueue()
   }
@@ -58,7 +75,7 @@ export const useMessageQueueStore = defineStore('messageQueue', () => {
     if (q.items.length) queues[runId] = q
     else if (runId in queues) delete queues[runId]
     else return
-    storage.write({ ...queues })
+    storage.write({ ...queues }, runId)
   }
 
   function get(runId: string): MessageQueue {
