@@ -112,11 +112,11 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
   }
 
   // The message to send, its saved images read back from their files. An image
-  // whose file is gone is left out (with a toast); null when nothing is left.
-  async function outgoingOf(item: QueuedMessage): Promise<OutgoingMessage | null> {
+  // whose file is gone is left out; null when nothing is left. The toast waits
+  // for the send (tellMissing): an item put back in the queue would tell twice.
+  async function outgoingOf(item: QueuedMessage): Promise<{ message: OutgoingMessage | null; missing: number }> {
     const loaded = await loadQueuedImages(item.draft.images, async (path) =>
       (await invoke<{ data: string }>('read_file_base64', { path })).data)
-    if (loaded.missing) toast.error(t('run.queueImageMissing'))
     const message = {
       text: item.draft.text.trim(),
       images: loaded.images,
@@ -124,7 +124,11 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
       quotes: item.draft.quotes ?? [],
     }
     const empty = !message.text && !message.images.length && !message.filePaths.length && !message.quotes.length
-    return empty ? null : message
+    return { message: empty ? null : message, missing: loaded.missing }
+  }
+
+  function tellMissing(missing: number, dropped: boolean) {
+    if (missing) toast.error(t(dropped ? 'run.queueImageOnlyDropped' : 'run.queueImageMissing'))
   }
 
   async function ownsQueue(runId: string): Promise<boolean> {
@@ -150,15 +154,20 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
       queueStore.requeue(runId, item, null)
       return
     }
-    const message = await outgoingOf(item)
+    const { message, missing } = await outgoingOf(item)
     // Reading the images took a moment: wait again if a send or a switch came first.
     if (sendingFollowUp.value || turnBusy.value || currentRunId.value !== runId) {
       queueStore.requeue(runId, item, null)
       return
     }
-    if (!message) return
+    if (!message) {
+      // Only images whose files are gone: dropped, so this turn end sends the next one.
+      tellMissing(missing, true)
+      return drainQueue(runId, status)
+    }
     const result = await sendMessage(runId, () => message)
-    if (result === 'declined') queueStore.requeue(runId, item, 'budget')
+    if (result === 'sent') tellMissing(missing, false)
+    else if (result === 'declined') queueStore.requeue(runId, item, 'budget')
     else if (result === 'failed') queueStore.requeue(runId, item, 'failed')
   }
   onUnmounted(live.onAnyDone((runId, _projectId, status) => {
@@ -193,14 +202,15 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     if (!runId || sendingFollowUp.value) return
     const item = queueStore.take(runId, itemId)
     if (!item) return
-    const message = await outgoingOf(item)
+    const { message, missing } = await outgoingOf(item)
     if (sendingFollowUp.value || currentRunId.value !== runId) {
       queueStore.requeue(runId, item, null)
       return
     }
-    if (!message) return
+    if (!message) return tellMissing(missing, true)
     const result = await sendMessage(runId, () => message)
-    if (result === 'declined') queueStore.requeue(runId, item, 'budget')
+    if (result === 'sent') tellMissing(missing, false)
+    else if (result === 'declined') queueStore.requeue(runId, item, 'budget')
     else if (result === 'failed') queueStore.requeue(runId, item, 'failed')
   }
 
