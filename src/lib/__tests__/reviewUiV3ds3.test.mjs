@@ -24,19 +24,23 @@ test('UR-58: the excerpt has a quote mark and italic text (upright mono for a fi
   }
 })
 
-test('UR-48/58: StreamLog draws sent quotes with SentQuoteCard; hover tints the card, the note sits under a dashed line', () => {
+// UX-92: the card itself is plain, selectable text (no <button>, no hover tint);
+// only its arrow button leads to the source. Excerpt and note are cut to two lines.
+test('UR-48/58, UX-92: StreamLog draws sent quotes with SentQuoteCard; text selectable, the arrow leads to the source, the note sits under a dashed line', () => {
   const log = read('../../components/StreamLog.vue')
   assert.match(log, /<SentQuoteCard :card="card" :index="ci" @open="openQuote\(card\)" \/>/)
   assert.doesNotMatch(log, /function quoteSourceLabel/)
   const card = read('../../components/SentQuoteCard.vue')
-  assert.doesNotMatch(card, /hover:bg-accent|hover:border-/)
-  assert.match(card, /group flex w-full items-start gap-2 rounded-md border border-border bg-card px-2\.5 py-2 text-left transition-colors/)
-  assert.match(card, /cursor-pointer hover:bg-foreground\/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/)
+  assert.doesNotMatch(card, /hover:bg-accent|hover:border-|select-none/)
+  assert.match(card, /<template>\s*<div\s+class="group flex w-full items-start gap-2 rounded-md border border-border bg-card px-2\.5 py-2 text-left"/)
   assert.match(card, /gone \? 'border-dashed'/)
-  assert.match(card, /<QuoteExcerpt[\s\S]*?:lines="3"/)
+  assert.match(card, /<QuoteExcerpt[\s\S]*?:lines="expanded \? undefined : 2"/)
   assert.match(card, /class="mt-1\.5 flex gap-1\.5 border-t border-dashed border-border pt-1\.5 text-foreground">\s*<CornerDownRight class="mt-0\.5 h-3\.5 w-3\.5 shrink-0 text-muted-foreground"/)
-  assert.match(card, /class="block min-w-0 whitespace-pre-wrap text-md leading-\[1\.6\]/)
-  assert.match(card, /group-hover:opacity-100[^"]*group-focus-visible:opacity-100/)
+  assert.match(card, /class="min-w-0 whitespace-pre-wrap text-md leading-\[1\.6\][^"]*"\s*:class="expanded \? 'block' : 'line-clamp-2'"/)
+  // The one way to the source: a real button, named, shown on hover and on keyboard focus.
+  assert.equal(card.match(/emit\('open'\)/g)?.length, 1)
+  assert.match(card, /<button\s+v-if="card\.jumpable"\s+type="button"\s+class="[^"]*hover:bg-foreground\/5[^"]*focus-visible:opacity-100[^"]*focus-visible:ring-2 focus-visible:ring-ring[^"]*group-hover:opacity-100"\s+:title="title"\s+:aria-label="title"\s+@click="emit\('open'\)"/)
+  assert.match(card, /expanded \? t\('common\.showLess'\) : t\('common\.showMore'\)/)
 })
 
 test('UR-49/58/59: composer rows use the Quote style; hover fills the row with accent, a dead row says why', () => {
