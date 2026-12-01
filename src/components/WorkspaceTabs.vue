@@ -8,9 +8,11 @@ import ColorSwatchGrid from '@/components/ColorSwatchGrid.vue'
 import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
 import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useProjectsStore } from '@/stores/projects'
+import { useRunsStore } from '@/stores/runs'
 import { useDragSort } from '@/composables/useDragSort'
 import { useProjectSwitcher } from '@/composables/useProjectSwitcher'
 import { useToast } from '@/composables/useToast'
+import { useTabDiscard } from '@/composables/useTabDiscard'
 import {
   PROJECT_ICONS, projectColor, projectIcon, projectTextClass, swatchClass,
   type ProjectColor, type ProjectIcon,
@@ -38,7 +40,9 @@ const { toast } = useToast()
 const tabsStore = useWorkspaceTabsStore()
 const live = useLiveRunsStore()
 const projectsStore = useProjectsStore()
+const runsStore = useRunsStore()
 const { newSession } = useProjectSwitcher()
+const { confirmDiscardRuns } = useTabDiscard()
 
 const activeProjectId = computed(() =>
   typeof route.params.projectId === 'string' ? route.params.projectId : null,
@@ -120,8 +124,14 @@ function select(projectId: string) {
   }
 }
 
-function closeTab(projectId: string, e?: MouseEvent) {
+// A closed project takes its Sessions' file viewers, and their unsaved edits, with it.
+function projectOfRun(runId: string): string | undefined {
+  return runsStore.runs.find((r) => r.id === runId)?.project_id
+}
+
+async function closeTab(projectId: string, e?: MouseEvent) {
   e?.stopPropagation()
+  if (!(await confirmDiscardRuns((runId) => projectOfRun(runId) === projectId))) return
   const wasActive = projectId === activeProjectId.value
   const next = tabsStore.close(projectId)
   if (!wasActive) return
@@ -133,8 +143,9 @@ function closeTab(projectId: string, e?: MouseEvent) {
 }
 
 /** Close other / right / all tabs. Losing the tab on screen lands on the one right-clicked. */
-function closeTabs(projectId: string, scope: TabCloseScope) {
+async function closeTabs(projectId: string, scope: TabCloseScope) {
   const ids = tabsToClose(tabsStore.tabs.map((tab) => tab.projectId), projectId, scope)
+  if (!(await confirmDiscardRuns((runId) => ids.includes(projectOfRun(runId) ?? '')))) return
   const active = activeProjectId.value
   for (const id of ids) tabsStore.close(id)
   if (!active || !ids.includes(active)) return

@@ -12,6 +12,20 @@ export function dirtyAmong(runId: string, ids: SessionTabId[], dirty: ReadonlySe
   return ids.filter((id) => dirty.has(dirtyKey(runId, id)))
 }
 
+/**
+ * The tabs with unsaved edits in every Session `owns` picks: closing a project
+ * tab takes its Sessions' viewers with it. Split at the first `|`: a run id has
+ * none, a file path may.
+ */
+export function dirtyOfRuns(dirty: Iterable<string>, owns: (runId: string) => boolean): SessionTabId[] {
+  const out: SessionTabId[] = []
+  for (const key of dirty) {
+    const at = key.indexOf('|')
+    if (at > 0 && owns(key.slice(0, at))) out.push(key.slice(at + 1) as SessionTabId)
+  }
+  return out
+}
+
 /** The tabs "Close other tabs" closes: all but `keepId` and the pinned ones. */
 export function tabsClosedByOthers(state: SessionTabsState, keepId: SessionTabId): SessionTabId[] {
   return state.tabs.filter((t) => !t.pinned && t.id !== keepId).map((t) => t.id)

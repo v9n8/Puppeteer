@@ -4,7 +4,7 @@
 import { reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useConfirm } from '@/composables/useConfirm'
-import { dirtyAmong, dirtyKey } from '@/lib/tabDiscard'
+import { dirtyAmong, dirtyKey, dirtyOfRuns } from '@/lib/tabDiscard'
 import { tabLabel, type SessionTabId } from '@/lib/sessionTabs'
 
 const dirty = reactive(new Set<string>())
@@ -25,7 +25,15 @@ export function useTabDiscard() {
   const { confirm } = useConfirm()
 
   async function confirmDiscard(runId: string, ids: SessionTabId[]): Promise<boolean> {
-    const risky = dirtyAmong(runId, ids, dirty)
+    return ask(dirtyAmong(runId, ids, dirty))
+  }
+
+  /** Closing a project tab: the unsaved file tabs of the Sessions `owns` picks. */
+  async function confirmDiscardRuns(owns: (runId: string) => boolean): Promise<boolean> {
+    return ask(dirtyOfRuns(dirty, owns))
+  }
+
+  async function ask(risky: SessionTabId[]): Promise<boolean> {
     if (!risky.length) return true
     const names = risky.map((id) => tabLabel(id.replace(/^file:/, '')).name).join(', ')
     return confirm({
@@ -35,5 +43,5 @@ export function useTabDiscard() {
     })
   }
 
-  return { confirmDiscard }
+  return { confirmDiscard, confirmDiscardRuns }
 }

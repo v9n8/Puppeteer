@@ -2,7 +2,7 @@
 // Run: node --test src/lib/__tests__/tabDiscard.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dirtyKey, dirtyAmong, tabsClosedByOthers } from '../tabDiscard.ts'
+import { dirtyKey, dirtyAmong, dirtyOfRuns, tabsClosedByOthers } from '../tabDiscard.ts'
 import { emptyState, openTab, togglePin } from '../sessionTabs.ts'
 
 const A = 'file:a.ts'
@@ -33,4 +33,12 @@ test('close others with one dirty tab among them asks once, for that tab only', 
   assert.deepEqual(dirtyAmong('r1', tabsClosedByOthers(s, 'file:a.ts'), dirty), ['file:c.ts'])
   // The kept tab's own edits are not at risk.
   assert.deepEqual(dirtyAmong('r1', tabsClosedByOthers(s, 'file:c.ts'), dirty), [])
+})
+
+test('dirtyOfRuns: closing a project tab asks for the unsaved tabs of its own Sessions only', () => {
+  const dirty = new Set([dirtyKey('r1', A), dirtyKey('r2', B), dirtyKey('r1', 'file:x|y.ts')])
+  const ofProject = (runId) => runId === 'r1'
+  assert.deepEqual(dirtyOfRuns(dirty, ofProject), [A, 'file:x|y.ts'])
+  assert.deepEqual(dirtyOfRuns(dirty, () => false), [])
+  assert.deepEqual(dirtyOfRuns(new Set(), ofProject), [])
 })
