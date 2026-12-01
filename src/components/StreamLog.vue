@@ -1222,7 +1222,7 @@ function toolResult(e: StreamEntry): unknown {
         />
       </div>
 
-      <ThinkingBlock v-else-if="entry.kind === 'thinking'" :text="entry.text" :streaming="!!entry.streaming" :find-hit="thinkingHits.has(i)" />
+      <ThinkingBlock v-else-if="entry.kind === 'thinking'" :text="entry.text" :streaming="!!entry.streaming" :find-hit="thinkingHits.has(i)" :expand-all="stepsExpanded" />
 
       <!-- Bash-family tool call — terminal-style card: purpose headline, the real
            command in a copyable terminal block, then its output. -->

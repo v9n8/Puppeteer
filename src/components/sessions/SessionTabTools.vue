@@ -44,7 +44,7 @@ function openForkSource() {
     >
       <GitFork class="h-4 w-4" aria-hidden="true" />
     </button>
-    <!-- Show the steps of every turn, or fold finished turns (the default).
+    <!-- Open every step block and thinking entry, or fold them all (the default).
          Remembered for this viewer. -->
     <button
       v-if="hasSteps"

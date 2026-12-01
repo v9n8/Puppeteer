@@ -115,7 +115,7 @@
     "expand": "Hiện các bước của lượt này",
     "collapse": "Ẩn các bước của lượt này",
     "expandAll": "Hiện các bước của mọi lượt",
-    "collapseAll": "Thu gọn các bước của lượt đã xong"
+    "collapseAll": "Thu gọn các bước của mọi lượt"
   },
   "subagent": {
     "expand": "Hiện các bước của sub-agent",

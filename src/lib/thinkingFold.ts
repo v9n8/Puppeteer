@@ -19,12 +19,18 @@ export function thinkingPreview(text: string): string {
 
 /**
  * Whether a thinking block shows its full text. A choice the reader made wins;
- * otherwise it is open while streaming (and folds itself once done) or when a
- * ⌘F query hits it, so the in-page highlight can reach the match.
+ * otherwise "expand all" opens it; else it is open while streaming (and folds
+ * itself once done) or when a ⌘F query hits it, so the in-page highlight can
+ * reach the match.
  */
-export function thinkingOpen(opts: { choice?: boolean; streaming?: boolean; findHit?: boolean }): boolean {
+export function thinkingOpen(opts: {
+  choice?: boolean
+  streaming?: boolean
+  findHit?: boolean
+  expandAll?: boolean
+}): boolean {
   if (typeof opts.choice === 'boolean') return opts.choice
-  return !!opts.streaming || !!opts.findHit
+  return !!opts.expandAll || !!opts.streaming || !!opts.findHit
 }
 
 /** Indices of the thinking entries whose text holds the ⌘F query. */

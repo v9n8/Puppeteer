@@ -115,7 +115,7 @@
     "expand": "Show this turn's steps",
     "collapse": "Hide this turn's steps",
     "expandAll": "Show the steps of every turn",
-    "collapseAll": "Fold the steps of finished turns"
+    "collapseAll": "Fold the steps of every turn"
   },
   "subagent": {
     "expand": "Show the subagent's steps",
