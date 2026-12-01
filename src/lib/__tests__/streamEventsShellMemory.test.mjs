@@ -71,3 +71,23 @@ test('a prompt after a shell command stays a prompt', () => {
   assert.deepEqual(entries.map((e) => e.kind), ['command', 'user'])
   assert.equal(entries[1].text, 'what is in a.txt?')
 })
+
+test('a prompt quoting the shell or memory tags mid-text stays a prompt', () => {
+  const quoted = [
+    'why does <bash-input>ls</bash-input> show as a mark?',
+    'the CLI writes <bash-stdout>out</bash-stdout><bash-stderr></bash-stderr> after it',
+    'and a note is <user-memory-input>Always use pnpm</user-memory-input>',
+  ]
+  for (const text of quoted) {
+    assert.deepEqual(entriesOf([userLine(text)]).map((e) => [e.kind, e.text]), [['user', text]])
+    assert.deepEqual(entriesOf([userLine([{ type: 'text', text }])]).map((e) => [e.kind, e.text]), [['user', text]])
+  }
+})
+
+test('a shell command after a pasted text block still shows as the command', () => {
+  const line = userLine([
+    { type: 'text', text: '[Pasted text #1]' },
+    { type: 'text', text: '<bash-input>cat notes.md</bash-input>' },
+  ])
+  assert.deepEqual(entriesOf([line]).find((e) => e.kind === 'command'), { kind: 'command', name: '!', args: 'cat notes.md' })
+})

@@ -180,13 +180,16 @@ const BASH_INPUT_RE = /<bash-input>([\s\S]*?)<\/bash-input>/
 const BASH_STDOUT_RE = /<bash-stdout>([\s\S]*?)<\/bash-stdout>/
 const BASH_STDERR_RE = /<bash-stderr>([\s\S]*?)<\/bash-stderr>/
 const MEMORY_INPUT_RE = /<user-memory-input>([\s\S]*?)<\/user-memory-input>/
+// The CLI writes these tags first in their message; a prompt quoting one mid-text is a prompt.
+const SHELL_START_RE = /^\s*<(?:bash-input|bash-stdout|bash-stderr|user-memory-input)>/
 
 /**
  * The CLI's bash mode (`! ls`) and memory input (`# note`), typed in the `claude`
  * CLI and mirrored from its transcript: the command is one user message and its
  * stdout / stderr the next one, so the output folds into the command's mark like a
  * slash command's. Shown as `!` / `#` marks, the way the CLI prints them. Returns
- * the text left over, or `null` when the message had none of these tags.
+ * the text left over, or `null` when the message had none of these tags. Callers
+ * pass only messages that start with one (`SHELL_START_RE`).
  */
 function handleShellMessage(state: Pick<StreamState, 'entries'>, text: string): string | null {
   const input = BASH_INPUT_RE.exec(text)
@@ -334,7 +337,8 @@ export function applyUserEvent(state: Pick<StreamState, 'entries' | 'toolIndex'>
       return
     }
     if (subUser) return
-    const rest = handleCommandMessage(state, text) ?? handleShellMessage(state, text)
+    const rest =
+      handleCommandMessage(state, text) ?? (SHELL_START_RE.test(text) ? handleShellMessage(state, text) : null)
     if (rest !== null) {
       if (rest) finalizeUserEntry(state, rest, undefined, turn, quoteSet, steer)
       return
@@ -347,6 +351,8 @@ export function applyUserEvent(state: Pick<StreamState, 'entries' | 'toolIndex'>
   // single 'user' bubble. tool_result blocks (the SDK's echo of tool outputs)
   // are folded back into their originating tool entry instead.
   let userText = ''
+  // Checked per block: pasted text may come before the block holding the command.
+  let shellBlock = false
   const userImages: ImageAttachment[] = []
   for (const block of content) {
     if (!block || typeof block !== 'object') continue
@@ -365,6 +371,7 @@ export function applyUserEvent(state: Pick<StreamState, 'entries' | 'toolIndex'>
     } else if (b.type === 'text') {
       const text = String(b.text ?? '').trim()
       if (text) userText = userText ? `${userText}\n${text}` : text
+      shellBlock ||= SHELL_START_RE.test(text)
     } else if (b.type === 'image') {
       const img = parseImageBlock(b)
       if (img) userImages.push(img)
@@ -380,7 +387,7 @@ export function applyUserEvent(state: Pick<StreamState, 'entries' | 'toolIndex'>
   }
   if (subUser) return
   if (userText) {
-    const rest = handleCommandMessage(state, userText) ?? handleShellMessage(state, userText)
+    const rest = handleCommandMessage(state, userText) ?? (shellBlock ? handleShellMessage(state, userText) : null)
     if (rest !== null) userText = rest
   }
   if (userText || userImages.length) {
