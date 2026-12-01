@@ -5,9 +5,11 @@
 //! its output as `<local-command-stdout>` (a user line, or a `system` line of subtype
 //! `local_command`), and a skill command's body as an `isMeta` user line. The renderer
 //! (`streamUserMessage.ts`) already draws these as a command mark and a skill chip, so
-//! they are kept. Dropped: the `<local-command-caveat>` line meant for the model, and
-//! every other `isMeta` line (`<system-reminder>`, notes to the model), which the user
-//! never saw in the CLI either.
+//! they are kept, and so are bash mode (`<bash-input>`, then `<bash-stdout>` /
+//! `<bash-stderr>`) and memory input (`<user-memory-input>`) lines, drawn as `!` / `#`
+//! marks. Dropped: the `<local-command-caveat>` line meant for the model, and every
+//! other `isMeta` line (`<system-reminder>`, notes to the model), which the user never
+//! saw in the CLI either.
 
 use serde_json::{json, Map, Value};
 
@@ -22,6 +24,9 @@ pub(crate) enum UserLine {
     Command(String),
     /// A skill body: logged with its `isMeta` flag, never the first message.
     SkillBody,
+    /// A bash-mode command (`! ls`): logged as written, since it may carry pasted
+    /// images, never the first message.
+    ShellInput,
     Skip,
 }
 
@@ -34,6 +39,12 @@ pub(crate) fn classify_user(v: &Value, text: Option<&str>) -> UserLine {
         return UserLine::Skip;
     }
     if head.starts_with("<command-name>") || head.starts_with("<command-message>") || head.starts_with("<local-command-") {
+        return UserLine::Command(command_text(head));
+    }
+    if head.starts_with("<bash-input>") {
+        return UserLine::ShellInput;
+    }
+    if head.starts_with("<bash-std") || head.starts_with("<user-memory-input>") {
         return UserLine::Command(command_text(head));
     }
     UserLine::Prompt
@@ -226,6 +237,33 @@ mod tests {
             texts[4],
             "<local-command-stdout>Compacted (ctrl+o to see full summary)\nPostCompact [echo done] completed successfully</local-command-stdout>"
         );
+    }
+
+    #[test]
+    fn bash_mode_and_memory_lines_are_kept_but_never_name_the_session() {
+        let transcript = caveat()
+            + &user(json!("<bash-input>ls</bash-input>"))
+            + &user(json!("<bash-stdout>\u{1b}[34ma.txt\u{1b}[0m</bash-stdout><bash-stderr></bash-stderr>"))
+            + &user(json!([
+                {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AAAA"}},
+                {"type": "text", "text": "<bash-input>open shot.png</bash-input>"}
+            ]))
+            + &user(json!("<bash-stderr>Command failed: exit 1</bash-stderr>"))
+            + &user(json!("<user-memory-input>Always use pnpm</user-memory-input>"))
+            + &user(json!("Hello"))
+            + &reply("Hi");
+        let (lines, title) = mirror(&transcript);
+        let texts: Vec<String> = lines.iter().map(text_of).collect();
+        assert_eq!(lines.len(), 7, "{texts:#?}");
+        assert_eq!(texts[0], "<bash-input>ls</bash-input>");
+        // Terminal colour codes are not shown as text.
+        assert_eq!(texts[1], "<bash-stdout>a.txt</bash-stdout><bash-stderr></bash-stderr>");
+        // A command sent with a pasted image keeps the image.
+        assert_eq!(lines[2]["message"]["content"][0]["type"], "image");
+        assert_eq!(lines[2]["message"]["content"][1]["text"], "<bash-input>open shot.png</bash-input>");
+        assert_eq!(texts[3], "<bash-stderr>Command failed: exit 1</bash-stderr>");
+        assert_eq!(texts[4], "<user-memory-input>Always use pnpm</user-memory-input>");
+        assert_eq!(title, "Hello");
     }
 
     #[test]

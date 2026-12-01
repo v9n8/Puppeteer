@@ -176,6 +176,43 @@ function handleCommandMessage(state: Pick<StreamState, 'entries'>, text: string)
     .trim()
 }
 
+const BASH_INPUT_RE = /<bash-input>([\s\S]*?)<\/bash-input>/
+const BASH_STDOUT_RE = /<bash-stdout>([\s\S]*?)<\/bash-stdout>/
+const BASH_STDERR_RE = /<bash-stderr>([\s\S]*?)<\/bash-stderr>/
+const MEMORY_INPUT_RE = /<user-memory-input>([\s\S]*?)<\/user-memory-input>/
+
+/**
+ * The CLI's bash mode (`! ls`) and memory input (`# note`), typed in the `claude`
+ * CLI and mirrored from its transcript: the command is one user message and its
+ * stdout / stderr the next one, so the output folds into the command's mark like a
+ * slash command's. Shown as `!` / `#` marks, the way the CLI prints them. Returns
+ * the text left over, or `null` when the message had none of these tags.
+ */
+function handleShellMessage(state: Pick<StreamState, 'entries'>, text: string): string | null {
+  const input = BASH_INPUT_RE.exec(text)
+  const memory = MEMORY_INPUT_RE.exec(text)
+  const stdout = BASH_STDOUT_RE.exec(text)
+  const stderr = BASH_STDERR_RE.exec(text)
+  if (!input && !memory && !stdout && !stderr) return null
+  if (input) state.entries.push({ kind: 'command', name: '!', args: input[1].trim() })
+  if (memory) state.entries.push({ kind: 'command', name: '#', args: memory[1].trim() })
+  const output = [stdout?.[1], stderr?.[1]]
+    .map((s) => s?.trim())
+    .filter(Boolean)
+    .join('\n')
+  if (output) {
+    const cmd = commandForOutput(state.entries, false)
+    if (cmd) cmd.stdout = output
+    else state.entries.push({ kind: 'command', name: '', stdout: output })
+  }
+  return text
+    .replace(BASH_INPUT_RE, '')
+    .replace(MEMORY_INPUT_RE, '')
+    .replace(BASH_STDOUT_RE, '')
+    .replace(BASH_STDERR_RE, '')
+    .trim()
+}
+
 const SKILL_BODY_RE = /^Base directory for this skill:\s*(\S+)/
 const SESSION_NUDGE_PREFIX = '[session] '
 // The CLI writes these as plain user messages, without `isMeta`, so the flag
@@ -297,7 +334,7 @@ export function applyUserEvent(state: Pick<StreamState, 'entries' | 'toolIndex'>
       return
     }
     if (subUser) return
-    const rest = handleCommandMessage(state, text)
+    const rest = handleCommandMessage(state, text) ?? handleShellMessage(state, text)
     if (rest !== null) {
       if (rest) finalizeUserEntry(state, rest, undefined, turn, quoteSet, steer)
       return
@@ -343,7 +380,7 @@ export function applyUserEvent(state: Pick<StreamState, 'entries' | 'toolIndex'>
   }
   if (subUser) return
   if (userText) {
-    const rest = handleCommandMessage(state, userText)
+    const rest = handleCommandMessage(state, userText) ?? handleShellMessage(state, userText)
     if (rest !== null) userText = rest
   }
   if (userText || userImages.length) {

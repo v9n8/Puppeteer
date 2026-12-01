@@ -130,7 +130,7 @@ pub(crate) fn parse_transcript(file: &Path, project_path: &str) -> Option<Parsed
                             push_command(&mut log, &mut slash_title, &cmd);
                             continue;
                         }
-                        UserLine::SkillBody => {
+                        UserLine::SkillBody | UserLine::ShellInput => {
                             log.push(&v, t, msg, text.as_deref());
                             continue;
                         }
