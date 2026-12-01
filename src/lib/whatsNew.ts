@@ -42,6 +42,102 @@ export interface Release {
  */
 export const RELEASES: Release[] = [
   {
+    version: '0.2.0',
+    date: '2026-12-01',
+    items: [
+      {
+        kind: 'added',
+        en: 'Settings › MCP has a Suggestions tab: servers found on this machine or in a Project, agent proposals and the library. Importing one shows what will run first.',
+        vi: 'Settings › MCP có tab Đề xuất: server tìm thấy trên máy hoặc trong một Project, đề xuất của agent và thư viện. Trước khi nhập, app cho xem thứ sẽ chạy.',
+      },
+      {
+        kind: 'added',
+        en: 'Puppeteer asks before closing a file tab, closing a Project tab or leaving a Session when a file has unsaved edits.',
+        vi: 'Puppeteer hỏi trước khi đóng tab file, đóng tab Project hoặc rời một Session khi còn file sửa chưa lưu.',
+      },
+      {
+        kind: 'added',
+        en: 'Stats can open in its own window.',
+        vi: 'Thống kê có thể mở trong cửa sổ riêng.',
+      },
+      {
+        kind: 'added',
+        en: 'Middle-click closes a tab.',
+        vi: 'Bấm chuột giữa để đóng tab.',
+      },
+      {
+        kind: 'improved',
+        en: 'Sessions typed in the claude CLI now show slash commands, `!` shell commands and `#` memory notes as the CLI does. Each slash command starts its own turn and can be found by search.',
+        vi: 'Session gõ trong claude CLI giờ hiện slash command, lệnh shell `!` và ghi chú memory `#` như trong CLI. Mỗi slash command mở một lượt riêng và tìm kiếm được.',
+      },
+      {
+        kind: 'improved',
+        en: "Each turn folds its steps into one closed block and keeps the agent's text in view. Expand all opens every step and thinking entry.",
+        vi: 'Mỗi lượt gom các bước vào một khối đóng, phần chữ của agent vẫn hiện. Expand all mở mọi bước và mọi đoạn thinking.',
+      },
+      {
+        kind: 'improved',
+        en: 'Find in a live Session searches the whole log, not only what is loaded. Jumping to an earlier Prompt keeps the newer messages, so you can scroll back down.',
+        vi: 'Tìm trong Session đang chạy giờ tìm cả log, không chỉ phần đã tải. Nhảy tới Prompt cũ vẫn giữ các tin mới hơn nên cuộn xuống tiếp được.',
+      },
+      {
+        kind: 'improved',
+        en: 'Long Quote notes are kept whole. Sent Quote cards show two lines with Show more, and their text can be selected.',
+        vi: 'Ghi chú Quote dài được giữ đủ. Thẻ Quote đã gửi hiện hai dòng kèm Xem thêm, và chọn được chữ bên trong.',
+      },
+      {
+        kind: 'improved',
+        en: 'A Session blocked from an MCP server shows the fix for that server. An imported server is on app-wide, and a changed source can be synced from the managed server.',
+        vi: 'Session bị chặn một MCP server sẽ hiện cách sửa cho đúng server đó. Server vừa nhập được bật cho toàn app, và nguồn đã đổi có thể đồng bộ ngay trên server đang quản lý.',
+      },
+      {
+        kind: 'improved',
+        en: 'Accounts, MCP servers, response styles and the model list changed in one window show up in every window.',
+        vi: 'Tài khoản, MCP server, response style và danh sách model đổi ở một cửa sổ sẽ cập nhật ở mọi cửa sổ.',
+      },
+      {
+        kind: 'improved',
+        en: 'Settings › About shows the last check time with a Check button, the update switch and a link to the repository.',
+        vi: 'Settings › About hiện lần kiểm tra gần nhất cùng nút Kiểm tra, công tắc cập nhật và link tới repository.',
+      },
+      {
+        kind: 'improved',
+        en: 'The file viewer, Skill editor and Session tabs follow the UI text size.',
+        vi: 'Trình xem file, trình sửa Skill và tab Session theo cỡ chữ của giao diện.',
+      },
+      {
+        kind: 'changed',
+        en: 'Dates show as day/month/year everywhere, in English and Vietnamese.',
+        vi: 'Ngày hiển thị dạng ngày/tháng/năm ở mọi nơi, cả tiếng Anh lẫn tiếng Việt.',
+      },
+      {
+        kind: 'changed',
+        en: 'Expand all and fold all now act once, on the turns shown at the moment.',
+        vi: 'Expand all và fold all giờ chỉ áp dụng một lần, cho các lượt đang hiện lúc bấm.',
+      },
+      {
+        kind: 'fixed',
+        en: 'A queued message is sent when you come back to a Session whose turn ended while you were away, and keeps going after an account switch. A restart no longer sends it by itself.',
+        vi: 'Tin trong Queue sẽ được gửi khi bạn quay lại Session đã xong lượt lúc bạn đi vắng, và vẫn chạy tiếp sau khi đổi tài khoản. Khởi động lại app không còn tự gửi.',
+      },
+      {
+        kind: 'fixed',
+        en: 'A Session moves to the top of the list when it starts a turn, and the other rows stay put.',
+        vi: 'Session lên đầu danh sách khi bắt đầu một lượt, các dòng khác giữ nguyên chỗ.',
+      },
+      {
+        kind: 'fixed',
+        en: 'The Stats and Projects links in the Settings and Gantt windows open the page again.',
+        vi: 'Link Thống kê và Projects trong cửa sổ Settings và Gantt mở được trang trở lại.',
+      },
+      {
+        kind: 'fixed',
+        en: 'Copy MD keeps the quotes and brackets at the edges of a selection.',
+        vi: 'Copy MD giữ dấu nháy và dấu ngoặc ở hai đầu vùng chọn.',
+      },
+    ],
+  },
+  {
     version: '0.1.0',
     date: '2026-12-01',
     items: [

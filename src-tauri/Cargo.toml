@@ -1,8 +1,8 @@
 [package]
 name = "puppeteer"
-version = "0.1.0"
+version = "0.2.0"
 description = "AI coding agent for developers"
-authors = ["thainph"]
+authors = ["v9n8"]
 edition = "2021"
 
 [lib]
