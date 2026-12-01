@@ -150,7 +150,7 @@
       "not_found": "Mục này không còn trên host (đã bị xoá ở nơi khác?).",
       "malformed": "Host từ chối thay đổi (dữ liệu không hợp lệ).",
       "rate_limited": "Thay đổi quá nhanh — đợi một chút rồi thử lại.",
-      "action_not_allowed": "Host chưa hỗ trợ chức năng này — hãy cập nhật Puppeteer trên máy tính.",
+      "action_not_allowed": "Máy tính từ chối thao tác này: tính năng có thể đang tắt trong Puppeteer (Cài đặt → Tính năng), hoặc cần cập nhật Puppeteer trên máy tính.",
       "failed": "Host không lưu được thay đổi.",
       "generic": "Host từ chối thay đổi: {reason}",
       "load_timeout": "Host không phản hồi — hãy thử tải lại."

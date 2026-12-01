@@ -150,7 +150,7 @@
       "not_found": "It no longer exists on the host (deleted elsewhere?).",
       "malformed": "The host refused the change (invalid input).",
       "rate_limited": "Too many changes — wait a moment and try again.",
-      "action_not_allowed": "This host does not support this yet — update Puppeteer on the desktop.",
+      "action_not_allowed": "The desktop refused this: the feature may be switched off in Puppeteer (Settings → Features), or Puppeteer on the desktop needs an update.",
       "failed": "The host could not save the change.",
       "generic": "The host refused the change: {reason}",
       "load_timeout": "The host did not answer — pull to refresh or try again."
