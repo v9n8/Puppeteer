@@ -8,7 +8,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getVersion } from '@tauri-apps/api/app'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { ChevronRight, ExternalLink } from 'lucide-vue-next'
+import { ChevronRight, ExternalLink, RefreshCw } from 'lucide-vue-next'
 import { Badge, Button, Card, InfoTip, ToggleSwitch } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { invoke } from '@/lib/tauri'
@@ -119,6 +119,7 @@ function summary(r: Release): string {
           :disabled="line.check === 'checking' || line.install === 'installing'"
           @click="check()"
         >
+          <RefreshCw class="h-3 w-3" :class="line.check === 'checking' && 'animate-spin'" />
           {{ line.check === 'checking' ? t('about.checking') : t('about.check') }}
         </Button>
       </div>
