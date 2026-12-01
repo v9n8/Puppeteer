@@ -333,6 +333,9 @@ async function startReview(item: PrInboxItem): Promise<boolean> {
       // Review as the account that was asked to review, not the project default.
       item.account_id,
     )
+    // Link before starting: if the start fails, the next click opens this run
+    // instead of creating a second one.
+    store.linkRun(key, run.id, 'fetched')
     // Every session is a conductor: launch it like RunView's Issue/PR Run button
     // — empty goal (default review prompt, labelled "PR #N"), default worker cap,
     // and the effective permission mode (this screen has no per-run pick): the
@@ -346,8 +349,7 @@ async function startReview(item: PrInboxItem): Promise<boolean> {
         project: project?.session_defaults,
       }).permissionMode,
     })
-    // Link immediately so a second click resumes instead of duplicating. The run
-    // streams in the background (liveRuns / ActiveRunsDock) — stay on this screen.
+    // The run streams in the background (liveRuns / ActiveRunsDock) — stay on this screen.
     store.linkRun(key, run.id, 'running')
     return true
   } finally {
@@ -535,6 +537,14 @@ async function reviewAll(group: PrGroup) {
         </template>
       </Banner>
 
+      <!-- Error: its own row, so a failed refresh keeps the PRs already listed. -->
+      <Banner v-if="store.error" tone="destructive" class="mb-4">
+        {{ store.error }}
+        <template #actions>
+          <Button variant="outline" size="xs" :disabled="store.loading || bulk !== null" @click="store.refresh()">{{ t('common.retry') }}</Button>
+        </template>
+      </Banner>
+
       <!-- Loading skeleton — mirrors the PR card layout so the wait reads as
            "content incoming". Rows cascade in with a small stagger. -->
       <div v-if="store.loading && store.items.length === 0" class="flex flex-col gap-3">
@@ -556,14 +566,9 @@ async function reviewAll(group: PrGroup) {
         </div>
       </div>
 
-      <!-- Error -->
-      <Banner v-else-if="store.error" tone="destructive">
-        {{ store.error }}
-      </Banner>
-
-      <!-- Empty state -->
+      <!-- Empty state (not when loading failed: the banner above says why) -->
       <EmptyState
-        v-else-if="store.items.length === 0"
+        v-else-if="store.items.length === 0 && !store.error"
         fill
         :icon="GitPullRequest"
         :title="t('prInbox.emptyTitle')"
@@ -580,7 +585,7 @@ async function reviewAll(group: PrGroup) {
            the summary row below — not the "no PRs" empty state. -->
       <!-- `@container/list`: group headers and PrInboxCard size themselves
            against the list width (36rem / 44rem / 52rem steps). -->
-      <div v-else class="@container/list flex flex-col gap-5">
+      <div v-else-if="store.items.length > 0" class="@container/list flex flex-col gap-5">
         <!-- Filters / search matched nothing (hidden bots aside). Clears the
              search too, hence its own label (the chip row's "Clear filters"
              leaves the search alone). -->

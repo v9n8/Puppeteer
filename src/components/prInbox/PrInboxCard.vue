@@ -106,7 +106,9 @@ const accountTitle = computed(() => {
 // The action button carries the review state (no separate status pill):
 // none → "AI review", running → "Reviewing" + pulsing dot, else "View review"
 // + a dot in the run-status colour (runDisplay mirrors StatusBadge's palette).
-const running = computed(() => props.runStatus === 'running' || props.runStatus === 'fetched')
+// A `fetched` run is "Reviewing" only while it is being started; one whose
+// start failed reads "View review · Fetched".
+const running = computed(() => props.runStatus === 'running' || (props.runStatus === 'fetched' && props.reviewing))
 const statusText = computed(() => {
   if (!props.runStatus) return ''
   const key = `common.status.${props.runStatus}`
