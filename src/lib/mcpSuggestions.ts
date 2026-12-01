@@ -105,6 +105,18 @@ export function suggestionCount(
   return found.filter((r) => rowAction(r) === 'import').length + servers.filter((s) => s.proposed).length
 }
 
+/**
+ * The found row a link names by server name (a session's blocked-server notice):
+ * one not managed yet, an importable one first. Null when none is listed.
+ */
+export function findFoundRow<R extends Pick<DiscoveryRow, 'name' | 'state' | 'importable' | 'serverId'>>(
+  rows: readonly R[],
+  name: string,
+): R | null {
+  const named = rows.filter((r) => r.name === name && r.state !== 'managed')
+  return named.find((r) => rowAction(r) === 'import') ?? named[0] ?? null
+}
+
 /** `?tab=` of the URL; null when it names no tab (keep the current one). */
 export function tabFromQuery(value: unknown): McpTab | null {
   return value === 'suggested' || value === 'managed' ? value : null

@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { addMcpBlocked, addMcpBlockedAll, readMcpBlocked, readMcpSkipped, replaceMcpSkipped } from '../mcpBlocked.ts'
+import { addMcpBlocked, addMcpBlockedAll, blockedFix, readMcpBlocked, readMcpSkipped, replaceMcpSkipped } from '../mcpBlocked.ts'
 
 test('reads a report, defaulting source and reason', () => {
   assert.deepEqual(readMcpBlocked({ server: 'claude_ai_Slack', source: 'claudeai', reason: 'loaded' }), {
@@ -127,4 +127,22 @@ test('a session dropped by the live-runs store drops its notice too', () => {
   const src = readFileSync(new URL('../../stores/liveRuns.ts', import.meta.url), 'utf8')
   const discard = src.slice(src.indexOf('function discard('), src.indexOf('\n  }\n', src.indexOf('function discard(')))
   assert.match(discard, /useRunMcpBlockedStore\(\)\.forget\(runId\)/)
+})
+
+test('blockedFix: a managed server of the same name is switched on for the project, or says what is missing', () => {
+  const servers = [
+    { id: 'pw', name: 'playwright', enabled: true, enabled_for_project: false },
+    { id: 'off', name: 'slack', enabled: false, enabled_for_project: false },
+    { id: 'on', name: 'figma', enabled: true, enabled_for_project: true },
+    { id: 'prop', name: 'notion', enabled: false, enabled_for_project: false, proposed: true },
+  ]
+  const fix = (server, skipped) => blockedFix({ server, ...(skipped ? { skipped: true } : {}) }, servers)
+  assert.deepEqual(fix('playwright'), { kind: 'enable', serverId: 'pw' })
+  assert.deepEqual(fix('slack'), { kind: 'app_off', serverId: 'off' })
+  assert.deepEqual(fix('figma'), { kind: 'next_session' })
+  // Not managed (or only proposed, not reviewed): import it from Suggestions.
+  assert.equal(fix('context7'), null)
+  assert.equal(fix('notion'), null)
+  // Left out at start: Puppeteer's own, nothing to offer.
+  assert.equal(fix('playwright', true), null)
 })

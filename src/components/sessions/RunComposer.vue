@@ -96,7 +96,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
       :notices="session.attention"
       @stop="handleCancel"
     />
-    <RunMcpBlockedNotice :run-id="currentRunId" />
+    <RunMcpBlockedNotice :run-id="currentRunId" :project-id="projectId" />
     <div class="relative">
       <!-- Slash-command palette (anchored above the textarea) -->
       <div

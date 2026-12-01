@@ -8,6 +8,7 @@ import {
   GROUP_LIBRARY,
   GROUP_MACHINE,
   GROUP_PROJECT_PREFIX,
+  findFoundRow,
   foundIdOf,
   foundRows,
   groupSuggestions,
@@ -158,4 +159,17 @@ test('tabFromQuery / selectionQuery: the tab rides in the URL, Managed being the
   assert.deepEqual(selectionQuery({ tab: 'managed', id: 's1', isNew: false }), { id: 's1' })
   assert.deepEqual(selectionQuery({ tab: 'managed', id: null, isNew: false }), {})
   assert.deepEqual(selectionQuery({ tab: 'suggested', id: null, isNew: true }), { new: '1' })
+})
+
+test('findFoundRow: a link by server name lands on its not-managed row, an importable one first', () => {
+  const rows = [
+    found({ id: 'S2|a|pw', state: 'managed', serverId: 's1' }),
+    found({ id: 'S6|b|pw', state: 'blocked', importable: false }),
+    found({ id: 'S4|c|pw', scope: 'project', projectId: 'p1' }),
+    found({ id: 'S2|a|other', name: 'other' }),
+  ]
+  assert.equal(findFoundRow(rows, 'playwright')?.id, 'S4|c|pw')
+  assert.equal(findFoundRow(rows.slice(0, 2), 'playwright')?.id, 'S6|b|pw')
+  assert.equal(findFoundRow(rows.slice(0, 1), 'playwright'), null)
+  assert.equal(findFoundRow(rows, 'missing'), null)
 })

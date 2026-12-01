@@ -19,7 +19,8 @@
 // to switch it on, so the import lands in Managed with a hint saying so.
 //
 // Selection lives in the URL (`/settings/mcp?id=` a server or a `builtin:` /
-// `catalog:` / `found:` row, `?new=1` a blank draft, `?tab=suggested` the tab)
+// `catalog:` / `found:` row, `?new=1` a blank draft, `?tab=suggested` the tab,
+// `?server=<name>` a found row by name)
 // — never anything secret. In the Settings window (no route of the app) it is
 // kept in memory only.
 // Narrow (one column): the list, or the open server with a "back to the list" bar.
@@ -53,7 +54,9 @@ import { settingsLocation } from '@/lib/settingsSections'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { IMPORT_FEATURE } from '@/lib/configImport'
 import {
+  FOUND_PREFIX,
   LEGACY_GLOBAL_ID,
+  findFoundRow,
   foundIdOf,
   foundRows,
   groupSuggestions,
@@ -308,31 +311,49 @@ function restoreQuery() {
     .catch(() => {})
 }
 
+// A link naming a server (a session's blocked notice, `?server=`): open its found
+// row once the scan is in, else search for the name.
+const pendingServer = ref<string | null>(null)
+watch([pendingServer, foundSettled, found], () => {
+  const name = pendingServer.value
+  if (!name || !foundSettled.value) return
+  pendingServer.value = null
+  const row = findFoundRow(found.value, name)
+  if (row) {
+    setSelection(FOUND_PREFIX + row.id)
+    return
+  }
+  search.value = name
+  restoreQuery()
+})
+
 // Only this section's own query drives the selection. A bare /settings/mcp (the
 // nav item) restores the current one; `?tab=` alone opens that tab with nothing
-// selected; a different ?id= / ?new=1 from outside (e.g. an old editor URL)
+// selected, `?server=` Suggestions on that server; a different ?id= / ?new=1 from outside (e.g. an old editor URL)
 // asks first when there are unsaved edits. The old pinned "Global connections"
 // id opens Suggestions.
 watch(
-  () => [route?.name, route?.params.section, route?.query.id, route?.query.new, route?.query.tab],
+  () => [route?.name, route?.params.section, route?.query.id, route?.query.new, route?.query.tab, route?.query.server],
   async () => {
     if (props.windowed || route.name !== 'settings-section' || route.params.section !== 'mcp') return
     const legacy = route.query.id === LEGACY_GLOBAL_ID
     const id = !legacy && typeof route.query.id === 'string' && route.query.id ? route.query.id : null
-    const askedTab = legacy ? 'suggested' : tabFromQuery(route.query.tab)
+    const askedServer = typeof route.query.server === 'string' && route.query.server ? route.query.server : null
+    const askedTab = legacy || askedServer ? 'suggested' : tabFromQuery(route.query.tab)
     const incoming = { id, isNew: !id && route.query.new === '1' }
     const current = { id: selectedId.value, isNew: isNew.value }
     if (!incoming.id && !incoming.isNew) {
-      if (askedTab && askedTab !== tab.value) {
+      if (askedServer || (askedTab && askedTab !== tab.value)) {
         if (!(await confirmDiscard())) {
           restoreQuery()
           return
         }
-        tab.value = askedTab
+        tab.value = askedTab ?? tab.value
         selectedId.value = null
         isNew.value = false
         draftSeed.value = null
-        restoreQuery()
+        if (askedServer) pendingServer.value = askedServer
+        else restoreQuery()
         return
       }
       if (current.id || current.isNew || legacy) restoreQuery()

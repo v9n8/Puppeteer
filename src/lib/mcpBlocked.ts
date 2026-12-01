@@ -74,3 +74,33 @@ export function replaceMcpSkipped(list: McpBlockedEntry[], servers: unknown[]): 
   const skipped = servers.filter((s) => readMcpBlocked(s)?.reason === 'skipped')
   return addMcpBlockedAll(list.filter((e) => !e.skipped), skipped)
 }
+
+/**
+ * What the notice offers for one blocked server, by the MCP list's server of the
+ * same name (proposals not counted): Puppeteer manages it but this project has it
+ * off (`enable`), it is off app-wide (`app_off`: turn it on in Settings first, a
+ * project cannot), or the project already has it on (`next_session`: a session
+ * takes its servers at start). Null: not managed — import it from Suggestions.
+ * A server left out at start (`skipped`) is Puppeteer's own: nothing to offer.
+ */
+export type BlockedFix =
+  | { kind: 'enable'; serverId: string }
+  | { kind: 'app_off'; serverId: string }
+  | { kind: 'next_session' }
+  | null
+
+export interface ProjectServerLike {
+  id: string
+  name: string
+  enabled: boolean
+  enabled_for_project: boolean
+  proposed?: boolean
+}
+
+export function blockedFix(entry: Pick<McpBlockedEntry, 'server' | 'skipped'>, servers: readonly ProjectServerLike[]): BlockedFix {
+  if (entry.skipped) return null
+  const server = servers.find((s) => !s.proposed && s.name === entry.server)
+  if (!server) return null
+  if (!server.enabled) return { kind: 'app_off', serverId: server.id }
+  return server.enabled_for_project ? { kind: 'next_session' } : { kind: 'enable', serverId: server.id }
+}
