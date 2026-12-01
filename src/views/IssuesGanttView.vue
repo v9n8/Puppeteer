@@ -75,10 +75,8 @@ onMounted(async () => {
     (isBoardProject(store.currentProjectId) ? store.currentProjectId : null) ??
     boardProjects.value[0]?.id ??
     ''
+  // The watch on selectedProjectId loads it: one load on open, not two.
   selectedProjectId.value = initial
-  if (initial && (store.currentProjectId !== initial || !store.board)) {
-    store.refresh(initial)
-  }
 })
 
 onBeforeUnmount(() => {
@@ -356,8 +354,8 @@ function relativeTime(iso: string | null): string {
         </div>
       </div>
 
-      <!-- Error -->
-      <Banner v-else-if="store.error" tone="destructive" class="m-6">
+      <!-- Error, nothing loaded to show -->
+      <Banner v-else-if="store.error && !store.board" tone="destructive" class="m-6">
         {{ store.error }}
       </Banner>
 
@@ -365,6 +363,9 @@ function relativeTime(iso: string | null): string {
         <!-- Fixed region: banners, summary cards, repo filter -->
         <div class="shrink-0 p-6 pb-4 space-y-4">
         <!-- Banners -->
+        <Banner v-if="store.error" tone="destructive">
+          {{ t('gantt.refreshFailed', { error: store.error }) }}
+        </Banner>
         <Banner v-if="!store.board.boardLinked" tone="info">
           {{ t('gantt.bannerNoBoardPrefix') }}
           <RouterLink :to="{ path: '/projects', query: projectPageQuery(selectedProjectId, 'board') }" class="text-primary hover:underline font-medium">{{ t('gantt.bannerNoBoardLink') }}</RouterLink>.

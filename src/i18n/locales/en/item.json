@@ -75,6 +75,7 @@
   "noProjectPath": "This item has no project folder to resolve the link against.",
   "openFileFailed": "Could not open {path}: {error}",
   "saveFailed": "Could not save: {error}",
+  "deleteFailed": "Could not delete: {error}",
   "deletedNoteDraftCopied": "This note was deleted elsewhere — your unsaved text was copied to the clipboard.",
   "deletedNoteDraftLost": "This note was deleted elsewhere and your unsaved text could not be copied.",
   "fieldProject": "Project",

@@ -181,13 +181,10 @@ export const useProjectIssuesStore = defineStore('projectIssues', () => {
       }
     } catch (e) {
       if (currentProjectId.value === projectId) {
-        // Keep any seed data on screen; only surface the error when we have
-        // nothing else to show (a silent background revalidate shouldn't wipe
-        // a perfectly good cached chart just because the network hiccuped).
-        if (!seed) {
-          error.value = String(e)
-          board.value = null
-        }
+        // Always say the load failed. Seed data stays on screen (the view shows the
+        // error above it); with none, the error takes the chart's place.
+        error.value = String(e)
+        if (!seed) board.value = null
       }
     } finally {
       if (currentProjectId.value === projectId) loading.value = false

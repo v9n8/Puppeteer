@@ -75,6 +75,7 @@
   "noProjectPath": "Mục này chưa gắn Project có thư mục để mở liên kết.",
   "openFileFailed": "Không mở được {path}: {error}",
   "saveFailed": "Không lưu được: {error}",
+  "deleteFailed": "Không xóa được: {error}",
   "deletedNoteDraftCopied": "Ghi chú này đã bị xoá ở nơi khác — nội dung chưa lưu đã được chép vào clipboard.",
   "deletedNoteDraftLost": "Ghi chú này đã bị xoá ở nơi khác và không chép được nội dung chưa lưu.",
   "fieldProject": "Project",

@@ -5,6 +5,7 @@
   "stalledLabel": "Stalled >",
   "days": "days",
   "openFailed": "Could not open the issue on GitHub: {error}",
+  "refreshFailed": "Could not refresh; showing the last loaded issues. {error}",
   "noBoardTitle": "No project has a GitHub Project board",
   "noBoardHint": "Link a board in a project's Settings → GitHub Project to plot its issues on a Gantt.",
   "bannerNoBoardPrefix": "No GitHub Project board linked — Start date / Deadline / Status will be empty. Configure it in",

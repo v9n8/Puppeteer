@@ -5,6 +5,7 @@
   "stalledLabel": "Trì trệ >",
   "days": "ngày",
   "openFailed": "Không mở được issue trên GitHub: {error}",
+  "refreshFailed": "Không làm mới được; đang hiện các issue tải lần trước. {error}",
   "noBoardTitle": "Chưa Project nào có bảng GitHub Project",
   "noBoardHint": "Liên kết một bảng ở Settings → GitHub Project trong trang của Project để vẽ issue lên Gantt.",
   "bannerNoBoardPrefix": "Chưa liên kết bảng GitHub Project — Ngày bắt đầu / Hạn chót / Trạng thái sẽ trống. Cấu hình tại",

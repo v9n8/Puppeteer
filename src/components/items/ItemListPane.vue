@@ -294,11 +294,25 @@ function startRename() {
   renaming.value = true
 }
 
+/**
+ * The notes store swallows a failed write (rolled back, `error` set). Say so in a
+ * toast and clear `error`: the sidebar's banner is for a list that failed to load.
+ */
+function toastWriteError(key: 'item.saveFailed' | 'item.deleteFailed'): boolean {
+  if (!notes.error) return false
+  toast.error(t(key, { error: notes.error }))
+  notes.error = null
+  return true
+}
+
 async function commitRename(title: string) {
   renaming.value = false
   const n = item.value as Note | null
   if (!n || !title || title === n.title) return
+  notes.error = null
+  // On failure the store has put the old title back.
   await notes.update(n.id, title, n.content)
+  if (toastWriteError('item.saveFailed')) return
   announce()
 }
 
@@ -330,7 +344,10 @@ async function remove() {
   const i = rows.findIndex((r) => r.id === it.id)
   const next = rows[i + 1]?.id ?? rows[i - 1]?.id ?? null
   editing.value = false
+  notes.error = null
   await notes.remove(it.id)
+  // The store put the note back: it stays selected.
+  if (toastWriteError('item.deleteFailed')) return
   selectedId.value = next
   void loadLinks()
   emit_('selected', next)
