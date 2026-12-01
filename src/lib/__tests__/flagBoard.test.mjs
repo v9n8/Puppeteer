@@ -189,10 +189,23 @@ test('listSpan: a box wholly above or below the list covers none of it', () => {
 
 // CR R-4: an open board drops a card archived elsewhere (the auto-archive, an agent's
 // session_archive) and brings back one a message unarchived, without a manual reload.
-test('the open board reloads after an archive change made elsewhere', () => {
+// A session restored from (or moved to) the Trash follows too.
+test('the open board reloads after an archive or Trash change made elsewhere', () => {
   const store = readFileSync(new URL('../../stores/flagBoard.ts', import.meta.url), 'utf8')
-  assert.match(store, /\[EVT_FLAGS_CHANGED, RUN_ARCHIVED_EVENT, RUN_UNARCHIVED_EVENT\]\.map\(\(evt\) => listen\(evt, reloadIfOpen\)\)/)
+  assert.match(store, /import \{ EVT_TRASH_CHANGED \} from '@\/lib\/trash'/)
+  assert.match(store, /\[EVT_FLAGS_CHANGED, RUN_ARCHIVED_EVENT, RUN_UNARCHIVED_EVENT, EVT_TRASH_CHANGED\]\.map\(\(evt\) => listen\(evt, reloadIfOpen\)\)/)
   assert.match(store, /function reloadIfOpen\(\) \{\n\s+if \(started\) void reload\(\)/)
   const live = readFileSync(new URL('../../stores/liveRuns.ts', import.meta.url), 'utf8')
   assert.match(live, /runsStore\.refreshMeta\(s\.projectId\)[^\n]*\n\s+useFlagBoardStore\(\)\.reloadIfOpen\(\)/)
+})
+
+// set_run_flag emits no event on purpose: a flag set from another window or a phone
+// shows when this window gets focus back, and the listener goes with the board.
+test('the open board reloads when the window gets focus back', () => {
+  const store = readFileSync(new URL('../../stores/flagBoard.ts', import.meta.url), 'utf8')
+  const start = store.match(/async function start\(\) \{([\s\S]*?)\n  \}/)
+  const stop = store.match(/function stop\(\) \{([\s\S]*?)\n  \}/)
+  assert.ok(start && stop, 'start / stop not found')
+  assert.match(start[1], /window\.addEventListener\('focus', reloadIfOpen\)/)
+  assert.match(stop[1], /window\.removeEventListener\('focus', reloadIfOpen\)/)
 })

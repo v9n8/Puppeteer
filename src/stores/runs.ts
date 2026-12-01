@@ -294,8 +294,10 @@ export const useRunsStore = defineStore('runs', () => {
    * current row order (see `mergeKeepingOrder`). Pass false to take the
    * backend's freshly sorted order, e.g. when the History view (re)opens.
    */
+  let fetchTicket = 0
   async function fetchRuns(project_id: string, opts: { keepOrder?: boolean } = {}) {
     const keepOrder = (opts.keepOrder ?? true) && loadedProjectId.value === project_id
+    const mine = ++fetchTicket
     // A same-project refresh keeps the rows on screen, so skip the "Loading…"
     // swap that would blank the list on every background refetch.
     if (!keepOrder) loading.value = true
@@ -304,6 +306,15 @@ export const useRunsStore = defineStore('runs', () => {
       runs.value = keepOrder && loadedProjectId.value === project_id ? mergeKeepingOrder(list) : list
       loadedProjectId.value = project_id
       rememberRuns(runs.value)
+    } catch (e) {
+      // Switching project and the load fails: the old project's rows must not stay
+      // on screen as if they were this one's. A failure of an older call (a newer
+      // one already started) leaves the list alone. The caller still gets the error.
+      if (mine === fetchTicket && loadedProjectId.value !== project_id) {
+        runs.value = []
+        loadedProjectId.value = null
+      }
+      throw e
     } finally {
       loading.value = false
     }

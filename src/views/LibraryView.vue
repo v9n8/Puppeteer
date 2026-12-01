@@ -160,6 +160,8 @@ async function scan() {
     items.value = []
     configItems.value = []
     error.value = null
+    // A scan still running is now stale and leaves `loading` alone: clear it here, or Refresh stays locked.
+    loading.value = false
     return
   }
   loading.value = true
