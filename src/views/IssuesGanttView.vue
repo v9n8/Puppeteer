@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { emit as emitEvent, listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { useProjectsStore } from '@/stores/projects'
 import { useProjectIssuesStore, type MilestoneGroup } from '@/stores/projectIssues'
 import { Button, Card, AppSelect, Skeleton, Input, PageHeader, SegmentedControl, Banner } from '@/components/ui'
@@ -11,6 +11,7 @@ import DetachButton from '@/components/app/DetachButton.vue'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import { ganttPath } from '@/lib/screenRoutes'
 import { ganttTarget, openGanttWindow } from '@/lib/ganttWindow'
+import { SCREEN_OPEN_ROUTE, type ScreenOpenRoute } from '@/lib/detachedScreens'
 import { projectPageQuery } from '@/lib/projectSections'
 import { RefreshCw, CircleDot, GanttChartSquare, FolderOpen } from 'lucide-vue-next'
 
@@ -47,6 +48,12 @@ const detachTarget = computed(() => ({
   ...ganttTarget,
   openWindow: () => openGanttWindow(selectedProjectId.value || undefined),
 }))
+
+// The Gantt window has no router view: ask the main window to open the page.
+function openBoardProject() {
+  const path = `/projects?${new URLSearchParams(projectPageQuery(selectedProjectId.value, 'board'))}`
+  void emitEvent(SCREEN_OPEN_ROUTE, { path } satisfies ScreenOpenRoute)
+}
 
 let setProjectUnlisten: UnlistenFn | null = null
 
@@ -368,7 +375,8 @@ function relativeTime(iso: string | null): string {
         </Banner>
         <Banner v-if="!store.board.boardLinked" tone="info">
           {{ t('gantt.bannerNoBoardPrefix') }}
-          <RouterLink :to="{ path: '/projects', query: projectPageQuery(selectedProjectId, 'board') }" class="text-primary hover:underline font-medium">{{ t('gantt.bannerNoBoardLink') }}</RouterLink>.
+          <button v-if="isGanttWindow" type="button" class="text-primary hover:underline font-medium cursor-pointer" @click="openBoardProject">{{ t('gantt.bannerNoBoardLink') }}</button>
+          <RouterLink v-else :to="{ path: '/projects', query: projectPageQuery(selectedProjectId, 'board') }" class="text-primary hover:underline font-medium">{{ t('gantt.bannerNoBoardLink') }}</RouterLink>.
         </Banner>
         <Banner v-if="store.board.skippedNonGithub" tone="warning">
           {{ t('gantt.bannerSkippedNonGithub') }}

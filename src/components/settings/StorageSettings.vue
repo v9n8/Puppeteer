@@ -8,8 +8,11 @@ import { formatDateTime } from '@/lib/dateFormat'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
+import { emit as emitEvent } from '@tauri-apps/api/event'
 import { HardDrive } from 'lucide-vue-next'
 import { Card, Input } from '@/components/ui'
+import { SCREEN_OPEN_ROUTE, type ScreenOpenRoute } from '@/lib/detachedScreens'
+import { IS_SETTINGS_WINDOW } from '@/lib/windowMode'
 import { errorText } from '@/lib/featureGate'
 import { formatSize } from '@/lib/ipc/nativeCore'
 import { formatLast, isValidDays, type LastCleanup } from '@/lib/storageCleanup'
@@ -46,6 +49,11 @@ const lastText = computed(() => {
   return l.errors ? `${text} · ${t('storageCleanup.settings.lastErrors', { n: l.errors })}` : text
 })
 
+// The Settings window has no router view: ask the main window to open the page.
+function openStats() {
+  void emitEvent(SCREEN_OPEN_ROUTE, { path: '/stats' } satisfies ScreenOpenRoute)
+}
+
 onMounted(async () => {
   try {
     last.value = (await previewStorageCleanup()).last
@@ -75,7 +83,8 @@ onMounted(async () => {
     <div class="space-y-1 text-xs" data-settings-id="storage-last">
       <p class="text-muted-foreground">{{ t('storageCleanup.settings.last') }}</p>
       <p v-if="lastLoaded" :class="lastError && 'text-warning'">{{ lastError || lastText }}</p>
-      <RouterLink to="/stats" class="text-2xs text-primary hover:underline">{{ t('storageCleanup.settings.openStats') }}</RouterLink>
+      <button v-if="IS_SETTINGS_WINDOW" type="button" class="text-2xs text-primary hover:underline cursor-pointer" @click="openStats">{{ t('storageCleanup.settings.openStats') }}</button>
+      <RouterLink v-else to="/stats" class="text-2xs text-primary hover:underline">{{ t('storageCleanup.settings.openStats') }}</RouterLink>
     </div>
 
     <SettingsRow search-id="storage-archiveDays" :label="t('storageCleanup.settings.archiveDays')" :hint="t('storageCleanup.settings.archiveDaysHint')">
