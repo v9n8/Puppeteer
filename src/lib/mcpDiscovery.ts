@@ -1,9 +1,9 @@
 // MCP servers configured on this machine outside Puppeteer (backend
 // `mcp_discovery`): Claude / Codex config files, claude.ai connectors of each
 // Claude profile, plugin and managed servers, other AI apps. The two MCP views
-// list them — Settings › Connections › MCP the global ones, a project's MCP tab
-// its own plus the global ones — with what the user can do on each row (import,
-// open the managed copy, sync it). Shapes mirror `mcp_discovery/state.rs`; no
+// list them — Settings › Connections › MCP the global ones (Suggestions tab, see
+// mcpSuggestions.ts), a project's MCP tab its own plus the global ones — with what
+// the user can do on each row (import, open the managed copy, sync it). Shapes mirror `mcp_discovery/state.rs`; no
 // row ever carries an env / header VALUE, a connector's id or url, or a login.
 // Free of Vue / `@/` imports so the helpers can be unit-tested with `node --test`.
 
@@ -20,9 +20,6 @@ export const DISCOVERY_CHANGED_EVENT = 'mcp_discovery:changed'
 
 /** `transport` of a managed claude.ai connector in the MCP list: no command / url to edit, test or export. */
 export const CONNECTOR_TRANSPORT = 'claudeai'
-
-/** Selection id of the "Global connections" entry pinned on top of the MCP sidebar (never a server UUID). */
-export const GLOBAL_CONNECTIONS_ID = 'discovery:global'
 
 export type SourceId = 'S1' | 'S2' | 'S3' | 'S4' | 'S5' | 'S6' | 'S7' | 'S8' | 'S9'
 export type RowState = 'not_managed' | 'managed' | 'changed' | 'blocked' | 'unreadable'

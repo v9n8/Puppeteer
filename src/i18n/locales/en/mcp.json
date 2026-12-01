@@ -22,7 +22,6 @@
     "disable": "Disable",
     "enable": "Enable",
     "exportTitle": "Export JSON (includes secrets)",
-    "recommended": "Recommended servers",
     "adding": "Adding…",
     "confirmDelete": {
       "title": "Delete MCP server",
@@ -42,8 +41,7 @@
       "stdio": "stdio · local process",
       "http": "http · remote",
       "sse": "sse · remote",
-      "claudeai": "claude.ai · connectors",
-      "pending": "Pending review"
+      "claudeai": "claude.ai · connectors"
     },
     "noSelection": "Select an MCP server, or create a new one",
     "allTypes": "All types",
@@ -239,5 +237,38 @@
       "C3": "Another MCP server is already named {key}: runs leave this connector out. Rename one of them.",
       "C4": "This profile's claude.ai login could not be read, so a shared login cannot be checked."
     }
+  },
+  "tabs": {
+    "label": "MCP lists",
+    "managed": "Managed",
+    "suggested": "Suggestions",
+    "suggestedCount": "Suggestions ({count})"
+  },
+  "suggestions": {
+    "title": "Suggestions",
+    "hint": "Servers waiting for you. Found on this machine: set up outside Puppeteer, blocked in every run until you import them. Proposed by an agent: review and save one to manage it. Library: commonly used servers, one click to add.",
+    "noSelection": "Pick a suggestion to see it and import it",
+    "groups": {
+      "machine": "Found on this machine",
+      "agent": "Proposed by an agent",
+      "library": "Library"
+    },
+    "import": "Import into Puppeteer",
+    "importConfirm": {
+      "title": "Import \"{name}\"?",
+      "command": "Command: {line}",
+      "url": "URL: {line}",
+      "connector": "claude.ai connector of {profile}",
+      "body": "The server will be on for the whole app, but runs only in the projects you switch it on for in their MCP tab.",
+      "confirm": "Import"
+    },
+    "imported": "Imported — switch it on per project in the project's MCP tab",
+    "file": "File",
+    "profile": "Claude profile",
+    "envKeys": "Environment variable names",
+    "headerKeys": "Header names",
+    "noKeys": "None",
+    "keysHint": "Names only: values are never shown, and an import moves them straight into the vault.",
+    "conflicts": "Conflicts"
   }
 }

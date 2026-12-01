@@ -22,7 +22,7 @@ const CASES = [
   ['components/library/LibraryMaterializeDialog.vue', 'common.refresh', REFRESH],
   ['components/projects/ProjectList.vue', 'common.refresh', RETRY],
   ['components/projects/ProjectMcpConnections.vue', 'mcp.discovery.reload', REFRESH],
-  ['components/settings/McpGlobalConnections.vue', 'mcp.discovery.reload', REFRESH],
+  ['components/settings/McpSuggestionsOverview.vue', 'mcp.discovery.reload', REFRESH],
   ['components/settings/McpSettings.vue', 'common.refresh', REFRESH],
   ['components/settings/MemorySettings.vue', 'memory.reload', REFRESH],
   ['components/slack/SlackSidebar.vue', 'item.reload', REFRESH],

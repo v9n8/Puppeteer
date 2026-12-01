@@ -4,8 +4,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   GROUP_BUILTIN,
-  GROUP_CATALOG,
-  GROUP_PENDING,
   MCP_CATALOG,
   availableCatalog,
   blankForm,
@@ -55,7 +53,7 @@ const remote = {
   enabled: false,
 }
 
-const labels = { pending: 'Pending review', builtin: 'Built-in', catalog: 'Recommended', transport: (t) => t.toUpperCase() }
+const labels = { builtin: 'Built-in', transport: (t) => t.toUpperCase() }
 
 test('serverLine joins command + args, or shows the URL', () => {
   assert.equal(serverLine(fs), 'npx -y @modelcontextprotocol/server-filesystem')
@@ -91,7 +89,7 @@ test('builtin rows count as enabled only when active', () => {
   assert.equal(setup.enabled, false)
 })
 
-test('groupMcpRows: built-in first, transports in fixed order, catalog last', () => {
+test('groupMcpRows: built-in first, transports in fixed order, catalog left to Suggestions', () => {
   const sse = { ...serverRow(remote), id: 'c3', transport: 'sse' }
   const rows = [
     catalogRow(MCP_CATALOG.find((c) => c.name === 'context7')),
@@ -107,7 +105,6 @@ test('groupMcpRows: built-in first, transports in fixed order, catalog last', ()
       ['stdio', 'STDIO', ['a1']],
       ['http', 'HTTP', ['b2']],
       ['sse', 'SSE', ['c3']],
-      [GROUP_CATALOG, 'Recommended', ['catalog:context7']],
     ],
   )
   assert.deepEqual(groupMcpRows([serverRow(fs)], labels).map((g) => g.key), ['stdio'])
@@ -266,7 +263,7 @@ test('setupTargetFor takes the default model and default account of the engine',
   assert.deepEqual(setupTargetFor('codex', models, accounts), { engine: 'codex', model: '', accountId: '' })
 })
 
-test('groupMcpRows: servers an agent proposed come first, out of their transport folder', () => {
+test('groupMcpRows: servers an agent proposed are left to Suggestions until reviewed', () => {
   const proposed = { ...fs, id: 'p1', name: 'proposed-fs', enabled: false, proposed: true }
   const rows = [
     serverRow(fs),
@@ -276,7 +273,6 @@ test('groupMcpRows: servers an agent proposed come first, out of their transport
   assert.deepEqual(
     groupMcpRows(rows, labels).map((g) => [g.key, g.label, g.rows.map((r) => r.id)]),
     [
-      [GROUP_PENDING, 'Pending review', ['p1']],
       [GROUP_BUILTIN, 'Built-in', ['builtin:puppeteer']],
       ['stdio', 'STDIO', ['a1']],
     ],

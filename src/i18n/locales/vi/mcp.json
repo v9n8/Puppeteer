@@ -22,7 +22,6 @@
     "disable": "Tắt",
     "enable": "Bật",
     "exportTitle": "Xuất JSON (gồm cả secret)",
-    "recommended": "Server đề xuất",
     "adding": "Đang thêm…",
     "confirmDelete": {
       "title": "Xóa MCP server",
@@ -42,8 +41,7 @@
       "stdio": "stdio · tiến trình cục bộ",
       "http": "http · từ xa",
       "sse": "sse · từ xa",
-      "claudeai": "claude.ai · connector",
-      "pending": "Chờ duyệt"
+      "claudeai": "claude.ai · connector"
     },
     "noSelection": "Chọn một MCP server, hoặc tạo server mới",
     "allTypes": "Tất cả loại",
@@ -239,5 +237,38 @@
       "C3": "Đã có MCP server khác tên {key}: các run sẽ bỏ connector này ra. Hãy đổi tên một trong hai.",
       "C4": "Không đọc được login claude.ai của profile này, nên không kiểm tra được login trùng."
     }
+  },
+  "tabs": {
+    "label": "Danh sách MCP",
+    "managed": "Đang quản lý",
+    "suggested": "Đề xuất",
+    "suggestedCount": "Đề xuất ({count})"
+  },
+  "suggestions": {
+    "title": "Đề xuất",
+    "hint": "Các server đang chờ bạn. Tìm thấy trên máy: cài bên ngoài Puppeteer, bị chặn trong mọi run cho tới khi bạn nhập. Agent đề xuất: duyệt và lưu để quản lý nó. Thư viện: các server hay dùng, thêm bằng một cú bấm.",
+    "noSelection": "Chọn một đề xuất để xem và nhập",
+    "groups": {
+      "machine": "Tìm thấy trên máy",
+      "agent": "Agent đề xuất",
+      "library": "Thư viện"
+    },
+    "import": "Nhập vào Puppeteer",
+    "importConfirm": {
+      "title": "Nhập \"{name}\"?",
+      "command": "Lệnh: {line}",
+      "url": "URL: {line}",
+      "connector": "Connector claude.ai của {profile}",
+      "body": "Server sẽ bật cho cả app, nhưng chỉ chạy trong project nào bạn bật nó ở tab MCP của project.",
+      "confirm": "Nhập"
+    },
+    "imported": "Đã nhập — bật cho từng project ở tab MCP của project",
+    "file": "File",
+    "profile": "Profile Claude",
+    "envKeys": "Tên biến môi trường",
+    "headerKeys": "Tên header",
+    "noKeys": "Không có",
+    "keysHint": "Chỉ hiện tên: giá trị không bao giờ hiện ra, và khi nhập thì được chuyển thẳng vào vault.",
+    "conflicts": "Xung đột"
   }
 }

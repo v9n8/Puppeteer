@@ -7,18 +7,22 @@
 //   │ Recommended folders                  │ Endpoint+Headers                   │
 //   └──────────────────────────────────────┴────────────────────────────────────┘
 //
-// Folders are by transport: it decides the whole shape of a server's config
-// (process + env vs. URL + headers) and Codex support (sse is Claude-only);
-// the type dropdown narrows to one folder. The built-in native
-// servers and the not-yet-added catalog are rows too, with a read-only pane;
-// so are managed claude.ai connectors (nothing to edit, only their switch). The
-// pinned "Global connections" entry lists the MCP servers found outside Puppeteer.
+// Two tabs (MX-02): "Managed" — the built-in native servers and the user's
+// reviewed servers, in folders by transport (it decides the whole shape of a
+// server's config, process + env vs. URL + headers, and Codex support: sse is
+// Claude-only) — and "Suggestions": servers found on this machine outside
+// Puppeteer (local only), servers an agent proposed, and the catalog. The type
+// dropdown narrows either tab. Built-ins, catalog entries and found servers have
+// a read-only pane; so do managed claude.ai connectors (only their switch).
+// Importing a found server turns it on app-wide; a run still needs its project
+// to switch it on, so the import lands in Managed with a hint saying so.
 //
 // Selection lives in the URL (`/settings/mcp?id=` a server or a `builtin:` /
-// `catalog:` row, `?new=1` a blank draft) — never anything secret. In the
-// Settings window (no route of the app) it is kept in memory only.
+// `catalog:` / `found:` row, `?new=1` a blank draft, `?tab=suggested` the tab)
+// — never anything secret. In the Settings window (no route of the app) it is
+// kept in memory only.
 // Narrow (one column): the list, or the open server with a "back to the list" bar.
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useElementSize } from '@vueuse/core'
@@ -33,19 +37,30 @@ import McpInfoDetail from '@/components/mcp/McpInfoDetail.vue'
 import McpAiAddDialog from '@/components/mcp/McpAiAddDialog.vue'
 import McpNewMenu from '@/components/mcp/McpNewMenu.vue'
 import McpConnectorDetail from '@/components/mcp/McpConnectorDetail.vue'
-import McpGlobalConnections from '@/components/settings/McpGlobalConnections.vue'
-import McpGlobalConnectionsEntry from '@/components/settings/McpGlobalConnectionsEntry.vue'
+import McpFoundDetail from '@/components/settings/McpFoundDetail.vue'
+import McpSuggestionsOverview from '@/components/settings/McpSuggestionsOverview.vue'
 import ConfigImportDialog from '@/components/import/ConfigImportDialog.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { isFormServer, useMcpServersStore, type FormMcpServer, type McpServer, type PastedServer } from '@/stores/mcpServers'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useFeaturesStore } from '@/stores/features'
+import { useMcpDiscoveryStore } from '@/stores/mcpDiscovery'
 import { errorText } from '@/lib/featureGate'
 import { settingsLocation } from '@/lib/settingsSections'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { IMPORT_FEATURE } from '@/lib/configImport'
-import { GLOBAL_CONNECTIONS_ID } from '@/lib/mcpDiscovery'
+import {
+  LEGACY_GLOBAL_ID,
+  foundIdOf,
+  foundRows,
+  groupSuggestions,
+  rowTab,
+  selectionQuery,
+  suggestionCount,
+  tabFromQuery,
+  type McpTab,
+} from '@/lib/mcpSuggestions'
 import {
   BUILTIN_PREFIX,
   MCP_CATALOG,
@@ -205,31 +220,46 @@ const typeOptions = computed(() => [
 ])
 
 function typeLabel(type: string): string {
-  if (type === GROUP_CATALOG) return t('mcp.list.recommended')
+  if (type === GROUP_CATALOG) return t('mcp.suggestions.groups.library')
   return t(`mcp.list.groups.${type}`)
 }
 
 const catalog = computed(() => availableCatalog(MCP_CATALOG, store.items))
 
+// Servers found outside Puppeteer (Suggestions › Found on this machine) are local-only, like the import.
+const canDiscover = !isRemoteMode()
+const discovery = useMcpDiscoveryStore()
+const discoveryView = computed(() => (canDiscover ? discovery.viewOf(null) : null))
+/** The found rows are known (or failed to load): a `found:` selection can be judged. */
+const foundSettled = computed(() => !canDiscover || !!discoveryView.value || !!discovery.errors[''])
+
 const allRows = computed<McpRow[]>(() => [
   ...builtins.value.map((b) => builtinRow(b, b.description)),
   ...store.items.map(serverRow),
+  ...foundRows(discoveryView.value?.global ?? [], t('mcp.discovery.globalProfile')),
   ...catalog.value.map(catalogRow),
 ])
 
-const groups = computed(() =>
-  groupMcpRows(
-    allRows.value.filter((r) =>
-      (!typeFilter.value || mcpRowType(r) === typeFilter.value)
-      && matchesMcpRow(r, search.value)),
-    {
-      pending: t('mcp.list.groups.pending'),
-      builtin: t('mcp.list.groups.builtin'),
-      catalog: t('mcp.list.recommended'),
-      transport: (tr) => t(`mcp.list.groups.${tr}`),
-    },
-  ),
-)
+const tab = ref<McpTab>('managed')
+const suggestions = computed(() => suggestionCount(discoveryView.value?.global ?? [], store.items))
+const tabOptions = computed(() => [
+  { value: 'managed', label: t('mcp.tabs.managed') },
+  { value: 'suggested', label: suggestions.value > 0 ? t('mcp.tabs.suggestedCount', { count: suggestions.value }) : t('mcp.tabs.suggested') },
+])
+
+const groups = computed(() => {
+  const rows = allRows.value.filter((r) =>
+    rowTab(r) === tab.value
+    && (!typeFilter.value || mcpRowType(r) === typeFilter.value)
+    && matchesMcpRow(r, search.value))
+  return tab.value === 'managed'
+    ? groupMcpRows(rows, { builtin: t('mcp.list.groups.builtin'), transport: (tr) => t(`mcp.list.groups.${tr}`) })
+    : groupSuggestions(rows, {
+      machine: t('mcp.suggestions.groups.machine'),
+      agent: t('mcp.suggestions.groups.agent'),
+      library: t('mcp.suggestions.groups.library'),
+    })
+})
 
 // The MCP list is global (not project-scoped). Codex supports stdio and
 // streamable HTTP; legacy SSE remains Claude-only.
@@ -253,30 +283,50 @@ function queryToString(q: { id: string | null; isNew: boolean }): string {
 function setSelection(id: string | null, draft = false) {
   selectedId.value = draft ? null : id
   isNew.value = draft
+  // A draft is a server of Managed; a known row shows in its own tab.
+  const row = id && !draft ? allRows.value.find((r) => r.id === id) : null
+  if (draft) tab.value = 'managed'
+  else if (row) tab.value = rowTab(row)
   if (!draft) draftSeed.value = null
   if (props.windowed) return
-  router.replace({ path: MCP_PATH, query: draft ? { new: '1' } : id ? { id } : {} }).catch(() => {})
+  router.replace({ path: MCP_PATH, query: selectionQuery({ tab: tab.value, id, isNew: draft }) }).catch(() => {})
 }
 
 function restoreQuery() {
   if (props.windowed) return
   router
-    .replace({ path: MCP_PATH, query: isNew.value ? { new: '1' } : selectedId.value ? { id: selectedId.value } : {} })
+    .replace({ path: MCP_PATH, query: selectionQuery({ tab: tab.value, id: selectedId.value, isNew: isNew.value }) })
     .catch(() => {})
 }
 
 // Only this section's own query drives the selection. A bare /settings/mcp (the
-// nav item) restores the current one; a different ?id= / ?new=1 from outside
-// (e.g. an old editor URL) asks first when there are unsaved edits.
+// nav item) restores the current one; `?tab=` alone opens that tab with nothing
+// selected; a different ?id= / ?new=1 from outside (e.g. an old editor URL)
+// asks first when there are unsaved edits. The old pinned "Global connections"
+// id opens Suggestions.
 watch(
-  () => [route?.name, route?.params.section, route?.query.id, route?.query.new],
+  () => [route?.name, route?.params.section, route?.query.id, route?.query.new, route?.query.tab],
   async () => {
     if (props.windowed || route.name !== 'settings-section' || route.params.section !== 'mcp') return
-    const id = typeof route.query.id === 'string' && route.query.id ? route.query.id : null
+    const legacy = route.query.id === LEGACY_GLOBAL_ID
+    const id = !legacy && typeof route.query.id === 'string' && route.query.id ? route.query.id : null
+    const askedTab = legacy ? 'suggested' : tabFromQuery(route.query.tab)
     const incoming = { id, isNew: !id && route.query.new === '1' }
     const current = { id: selectedId.value, isNew: isNew.value }
     if (!incoming.id && !incoming.isNew) {
-      if (current.id || current.isNew) restoreQuery()
+      if (askedTab && askedTab !== tab.value) {
+        if (!(await confirmDiscard())) {
+          restoreQuery()
+          return
+        }
+        tab.value = askedTab
+        selectedId.value = null
+        isNew.value = false
+        draftSeed.value = null
+        restoreQuery()
+        return
+      }
+      if (current.id || current.isNew || legacy) restoreQuery()
       return
     }
     if (queryToString(incoming) === queryToString(current)) return
@@ -285,6 +335,7 @@ watch(
       return
     }
     if (incoming.isNew) draftKey.value++
+    tab.value = incoming.isNew ? 'managed' : askedTab ?? tab.value
     selectedId.value = incoming.id
     isNew.value = incoming.isNew
     if (!incoming.isNew) draftSeed.value = null
@@ -292,16 +343,17 @@ watch(
   { immediate: true },
 )
 
-// "Global connections" (servers found outside Puppeteer) is local-only, like the import.
-const canDiscover = !isRemoteMode()
-const showGlobal = computed(() => canDiscover && selectedId.value === GLOBAL_CONNECTIONS_ID)
 /** Narrow: the detail replaces the list once something is open (or a draft). */
-const showDetail = computed(() => isNew.value || showGlobal.value || !!selectedRow.value)
+const showDetail = computed(() => isNew.value || !!selectedRow.value)
 const selectedItem = computed(() => store.items.find((s) => s.id === selectedId.value) ?? null)
 const selectedServer = computed(() => (selectedItem.value && isFormServer(selectedItem.value) ? selectedItem.value : null))
 /** A claude.ai connector: its own read-only pane. */
 const selectedConnector = computed(() => (selectedItem.value && !isFormServer(selectedItem.value) ? selectedItem.value : null))
 const selectedRow = computed(() => allRows.value.find((r) => r.id === selectedId.value) ?? null)
+const selectedFound = computed(() => {
+  const id = foundIdOf(selectedId.value)
+  return id ? discoveryView.value?.global.find((r) => r.id === id) ?? null : null
+})
 const selectedEntry = computed(() =>
   selectedRow.value?.kind === 'catalog' ? MCP_CATALOG.find((c) => c.name === selectedRow.value?.name) ?? null : null,
 )
@@ -325,6 +377,21 @@ async function select(id: string) {
   setSelection(id)
 }
 
+async function switchTab(value: string) {
+  const next = tabFromQuery(value)
+  if (!next || next === tab.value) return
+  if (!(await confirmDiscard())) return
+  tab.value = next
+  setSelection(null)
+}
+
+// A row opened from elsewhere (a link, a reviewed proposal saved into Managed) shows in its own tab.
+watch(selectedRow, (row) => {
+  if (!row || rowTab(row) === tab.value) return
+  tab.value = rowTab(row)
+  restoreQuery()
+})
+
 /** Opens a blank (or prefilled) draft; false = the user kept their edits. */
 async function startNew(seed: McpForm | null = null): Promise<boolean> {
   if (!(await confirmDiscard())) return false
@@ -337,9 +404,9 @@ async function startNew(seed: McpForm | null = null): Promise<boolean> {
 // The selected row vanished (deleted elsewhere, or a catalog entry got added
 // under the same name): clear the selection once the store has settled.
 watch(
-  () => [store.loading, allRows.value] as const,
-  ([loading]) => {
-    if (loading || !selectedId.value || showGlobal.value) return
+  () => [store.loading, foundSettled.value, allRows.value] as const,
+  ([loading, settled]) => {
+    if (loading || !settled || !selectedId.value) return
     if (!selectedRow.value) setSelection(null)
   },
 )
@@ -349,12 +416,17 @@ watch(
 function refresh() {
   void store.fetchServers()
   void loadGoogleStatus()
+  if (canDiscover && tab.value === 'suggested') void discovery.reload(null)
 }
 
 onMounted(() => {
   store.fetchServers()
   appSettings.ensureLoaded()
   loadGoogleStatus()
+  if (canDiscover) void discovery.watch(null)
+})
+onUnmounted(() => {
+  if (canDiscover) discovery.unwatch(null)
 })
 
 // ── Actions ─────────────────────────────────────────────────────────────────
@@ -508,10 +580,16 @@ function onSaved(id: string) {
   if (id !== selectedId.value) setSelection(id)
 }
 
+/** An imported server is on app-wide and sits in Managed; each project still switches it on. */
+function onImported(serverId: string) {
+  setSelection(serverId)
+  toast.success(t('mcp.suggestions.imported'))
+}
+
 /** Status dot of a row: on, off, or a built-in that needs setup. */
 function dotClass(row: McpRow): string {
   if (row.tone === 'warning') return 'bg-warning'
-  if (row.kind === 'catalog') return 'bg-transparent border border-muted-foreground/40'
+  if (row.kind === 'catalog' || row.kind === 'found') return 'bg-transparent border border-muted-foreground/40'
   return row.enabled ? 'bg-success' : 'bg-muted-foreground/40'
 }
 </script>
@@ -530,12 +608,12 @@ function dotClass(row: McpRow): string {
       :loading="store.loading"
       :error="store.error"
       :flat-when-single="false"
+      :filters="tabOptions"
+      :filter="tab"
+      @update:filter="switchTab"
       @select="select"
       @retry="refresh"
     >
-      <template v-if="canDiscover" #pinned>
-        <McpGlobalConnectionsEntry :selected="showGlobal" @select="select(GLOBAL_CONNECTIONS_ID)" />
-      </template>
 
       <template #toolbar>
         <Button
@@ -595,7 +673,7 @@ function dotClass(row: McpRow): string {
           {{ row.line || '—' }}
         </span>
         <span
-          v-if="(row.transport === 'sse' && defaultIsCodex) || row.kind === 'catalog'"
+          v-if="(row.transport === 'sse' && defaultIsCodex) || ((row.kind === 'catalog' || row.kind === 'found') && row.transport)"
           class="mt-1 flex min-w-0 flex-wrap items-center gap-1 pl-3"
         >
           <span
@@ -606,7 +684,7 @@ function dotClass(row: McpRow): string {
             {{ t('mcp.list.claudeOnly') }}
           </span>
           <span
-            v-if="row.kind === 'catalog'"
+            v-if="(row.kind === 'catalog' || row.kind === 'found') && row.transport"
             class="shrink-0 rounded bg-muted px-1 text-2xs font-semibold uppercase tracking-wide text-muted-foreground"
           >
             {{ row.transport }}
@@ -633,7 +711,14 @@ function dotClass(row: McpRow): string {
         :toggling="false"
         @saved="onSaved"
       />
-      <McpGlobalConnections v-else-if="showGlobal" @open="select" />
+      <McpFoundDetail
+        v-else-if="selectedFound"
+        :key="selectedFound.id"
+        :row="selectedFound"
+        :profiles="discoveryView?.profiles ?? []"
+        @open="select"
+        @imported="onImported"
+      />
       <McpServerDetail
         v-else-if="selectedServer"
         :key="selectedServer.id"
@@ -655,7 +740,7 @@ function dotClass(row: McpRow): string {
         @delete="handleDelete(selectedConnector)"
       />
       <McpInfoDetail
-        v-else-if="selectedRow && selectedRow.kind !== 'server'"
+        v-else-if="selectedRow && (selectedRow.kind === 'builtin' || selectedRow.kind === 'catalog')"
         :key="selectedRow.id"
         :row="selectedRow"
         :entry="selectedEntry"
@@ -670,6 +755,7 @@ function dotClass(row: McpRow): string {
         @settings="openSettings(selectedRow)"
         @toggle="selectedBuiltin && handleToggleBuiltin(selectedBuiltin)"
       />
+      <McpSuggestionsOverview v-else-if="tab === 'suggested'" :can-discover="canDiscover" />
       <DetailEmpty
         v-else
         :icon="Server"
