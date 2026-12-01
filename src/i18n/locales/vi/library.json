@@ -164,5 +164,31 @@
     "mcpNote": "Chỉ liệt kê: MCP server được bật / tắt ở mục MCP.",
     "customPaths": "plugin.json còn trỏ tới đường dẫn khác cho: {keys}. Phần ở đó không được liệt kê.",
     "noParts": "Không thấy skill, command, agent, hook hay MCP server nào trong thư mục của nó."
+  },
+  "proposals": {
+    "title": "Chờ duyệt",
+    "hint": "Thay đổi do agent yêu cầu trong session không ai theo dõi (schedule, Remote Control hoặc worker của Conductor). Chưa có gì bị đổi.",
+    "action": {
+      "create": "Skill mới",
+      "update": "Sửa",
+      "delete": "Xoá skill",
+      "write_file": "Ghi file",
+      "delete_file": "Xoá file"
+    },
+    "fromRun": "Từ session: {title}",
+    "runGone": "Session yêu cầu không còn nữa",
+    "dialogTitle": "{action}: {skill}",
+    "field": {
+      "name": "Tên mới",
+      "description": "Mô tả",
+      "target": "Engine mặc định"
+    },
+    "noDiff": "Không đổi nội dung file.",
+    "approve": "Duyệt",
+    "reject": "Từ chối",
+    "approved": "Đã áp vào {skill}.",
+    "approvedWithFailures": "Đã áp vào {skill}. Không làm mới được các project: {projects}",
+    "rejected": "Đã từ chối thay đổi.",
+    "desktopOnly": "Duyệt hoặc từ chối trên máy tính."
   }
 }

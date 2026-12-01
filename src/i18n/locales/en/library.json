@@ -164,5 +164,31 @@
     "mcpNote": "Listed only: MCP servers are switched on and off under MCP.",
     "customPaths": "plugin.json also points to other paths for: {keys}. Parts there are not listed.",
     "noParts": "No skills, commands, agents, hooks or MCP servers found in its folder."
+  },
+  "proposals": {
+    "title": "Pending approval",
+    "hint": "Changes an agent asked for in a session nobody was watching (a schedule, Remote Control or a Conductor worker). Nothing has changed yet.",
+    "action": {
+      "create": "New skill",
+      "update": "Edit",
+      "delete": "Delete skill",
+      "write_file": "Write file",
+      "delete_file": "Delete file"
+    },
+    "fromRun": "From session: {title}",
+    "runGone": "The session that asked is gone",
+    "dialogTitle": "{action}: {skill}",
+    "field": {
+      "name": "New name",
+      "description": "Description",
+      "target": "Default engines"
+    },
+    "noDiff": "No file text changes.",
+    "approve": "Approve",
+    "reject": "Reject",
+    "approved": "Applied to {skill}.",
+    "approvedWithFailures": "Applied to {skill}. These projects could not be refreshed: {projects}",
+    "rejected": "Change rejected.",
+    "desktopOnly": "Approve or reject it on the desktop."
   }
 }

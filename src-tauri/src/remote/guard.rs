@@ -93,6 +93,9 @@ const LOCAL_ONLY_COMMANDS: &[&str] = &[
     // Turning Puppeteer's links into files across HOME and every project (UX-58), and its preview.
     "library_materialize_preview",
     "library_materialize",
+    // Applying or dropping a skill change an unattended session proposed (listing stays open).
+    "skill_proposal_approve",
+    "skill_proposal_reject",
     // Hooks and plugins Claude Code's settings declare: a hook's command can carry a token.
     "library_config_scan",
     // Import from other tools: reads this machine's tool configs (`~/.claude.json` holds the

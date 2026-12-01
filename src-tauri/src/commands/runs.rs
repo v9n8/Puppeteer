@@ -201,6 +201,7 @@ pub(crate) async fn start_run_inner(
     let command_at = std::time::Instant::now();
     let db = &db;
     let registry = &registry;
+    super::skill_proposals::mark(db, &payload).await;
 
     // Load run + project info
     let run_row = sqlx::query(

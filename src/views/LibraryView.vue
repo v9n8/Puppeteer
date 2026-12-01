@@ -32,6 +32,7 @@ import LibraryMaterializeDialog from '@/components/library/LibraryMaterializeDia
 import LibraryNewMenu from '@/components/library/LibraryNewMenu.vue'
 import LibraryConfigDetail from '@/components/library/LibraryConfigDetail.vue'
 import LibraryConfigRow from '@/components/library/LibraryConfigRow.vue'
+import SkillProposals from '@/components/library/SkillProposals.vue'
 import { invoke } from '@/lib/tauri'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
@@ -444,6 +445,7 @@ const emptyTitle = computed(() => {
       >
         <div v-if="scope === 'global' || activeProjectId" class="shrink-0 px-4">
           <LibraryKindTabs v-model="kind" :kinds="kinds" :counts="counts" />
+          <SkillProposals v-if="kind === 'skill'" @applied="refresh" />
         </div>
         <ListDetailSidebar
           v-model:search="search"
