@@ -318,7 +318,10 @@ jobs:
             echo "::error::detect did not succeed"
             exit 1
           fi
-          if jq -e 'to_entries | any(.value.result == "failure" or .value.result == "cancelled")' <<<"$NEEDS" >/dev/null; then
-            echo "::error::a CI job failed or was cancelled"
+          # Allow-list rather than deny-list: a matrix leg the hosted pool never picks up
+          # reports "abandoned", which a failure/cancelled check let through as green.
+          not_ok="$(jq -r '[to_entries[] | select(.value.result != "success" and .value.result != "skipped") | .key] | join(" ")' <<<"$NEEDS")"
+          if [[ -n "$not_ok" ]]; then
+            echo "::error::CI jobs did not succeed: $not_ok"
             exit 1
           fi
