@@ -30,6 +30,15 @@ test('a started session stays below pinned rows', () => {
   assert.deepEqual(ids(runs), ['pin', 'draft', 'a'])
 })
 
+test('a started session moves alone: rows a refresh left in place keep their order', () => {
+  const current = [row('a', '2026-11-30T00:00:00Z'), row('b', '2026-11-29T00:00:00Z'), row('c', '2026-11-28T00:00:00Z'), row('draft', '2026-11-01T00:00:00Z')]
+  // The refresh brought newer activity for c and b, but kept the rows where they were.
+  const fresh = [row('c', '2026-11-30T12:00:00Z'), row('b', '2026-11-30T06:00:00Z'), row('a', '2026-11-30T00:00:00Z'), row('draft', '2026-11-01T00:00:00Z')]
+  const runs = mergeKeepingOrder(current, fresh)
+  touchRunOrder(runs, new Map(), 'draft', '2026-12-01T00:00:00Z')
+  assert.deepEqual(ids(runs), ['draft', 'a', 'b', 'c'])
+})
+
 test('touching a run that is not in the list leaves the list alone', () => {
   const runs = [row('a', '2026-11-30T00:00:00Z'), row('b', '2026-11-29T00:00:00Z')]
   touchRunOrder(runs, new Map(), 'other', '2026-12-01T00:00:00Z')

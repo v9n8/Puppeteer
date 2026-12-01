@@ -43,8 +43,10 @@ export function mergeKeepingOrder<T extends Ordered>(current: T[], list: T[]): T
 }
 
 /**
- * Stamp the run's activity at `now` and re-sort `runs` in place. The backend
- * stamps the same thing, but only the next `list_runs` would reveal it.
+ * Stamp the run's activity at `now` and move that row alone to its sorted place
+ * (the top, below pinned rows). The backend stamps the same thing, but only the
+ * next `list_runs` would reveal it. Other rows stay put, even those a background
+ * refresh left out of order.
  */
 export function touchRunOrder<T extends Ordered>(
   runs: T[],
@@ -52,10 +54,12 @@ export function touchRunOrder<T extends Ordered>(
   runId: string,
   now: string,
 ): void {
-  const run = runs.find(r => r.id === runId)
-  if (run) {
+  const from = runs.findIndex(r => r.id === runId)
+  if (from !== -1) {
+    const [run] = runs.splice(from, 1)
     run.last_activity_at = now
-    runs.sort(compareRuns)
+    const at = runs.findIndex(x => compareRuns(run, x) < 0)
+    runs.splice(at === -1 ? runs.length : at, 0, run)
   }
   const cached = runMeta.get(runId)
   if (cached) cached.last_activity_at = now
