@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
+import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
+import { startListsSync } from '@/lib/listsSync'
 import { ref } from 'vue'
 import { isConnectorServer } from '@/lib/mcpDiscovery'
 
@@ -144,8 +146,19 @@ export const useMcpServersStore = defineStore('mcpServers', () => {
   const items = ref<McpServer[]>([])
   const loading = ref(false)
   const error = ref<string | null>(null)
+  /** Bumped when another window (or the remote) changed the servers: lists the
+   *  store does not hold (a project's, a session's) watch it to re-read. */
+  const revision = ref(0)
+  let fetched = false
+
+  // One listener per window for the store's lifetime (lib/listsSync.ts).
+  void startListsSync(listen, 'mcp_servers', async () => {
+    revision.value++
+    if (fetched) await fetchServers()
+  })
 
   async function fetchServers() {
+    fetched = true
     loading.value = true
     error.value = null
     try {
@@ -242,6 +255,7 @@ export const useMcpServersStore = defineStore('mcpServers', () => {
     items,
     loading,
     error,
+    revision,
     fetchServers,
     getServer,
     createServer,

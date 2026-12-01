@@ -13,6 +13,7 @@ use super::claude_sources::GLOBAL_PROFILE;
 use super::probe::{self, ProbedServer, ProfileIdentity};
 use super::state::{self, DiscoveryView, ViewInputs};
 use super::{import_sync, scan_files, DiscoveryInputs, DiscoveryReport, Scan};
+use crate::commands::lists_sync::mcp_changed;
 use crate::commands::mcp::McpServer;
 use crate::import::apply::{Outcome, Status};
 use std::collections::HashMap;
@@ -276,6 +277,7 @@ pub async fn import_discovered_mcp(
         failed = count(Status::Failed)
     );
     notify(&app);
+    mcp_changed(&app);
     Ok(outcomes)
 }
 
@@ -292,6 +294,7 @@ pub async fn sync_discovered_mcp(
     cache.set_files(scan.into_report(), identities, now());
     tracing::info!(event = "mcp_discovery_sync", ok = result.is_ok());
     notify(&app);
+    mcp_changed(&app);
     result
 }
 

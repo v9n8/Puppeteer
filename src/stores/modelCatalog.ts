@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
+import { startListsSync } from '@/lib/listsSync'
 import { i18n } from '@/i18n'
 import {
   CLAUDE_MODEL_IDS,
@@ -105,6 +106,12 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
   }
 
   const loaded = ref(false)
+
+  // One listener per window for the store's lifetime: a refresh or a check run in
+  // another window (the Settings one) re-reads the caches here (lib/listsSync.ts).
+  void startListsSync(listen, 'model_catalog', async () => {
+    if (loaded.value) await ensureLoaded(true)
+  })
 
   const codexEntry = computed(() => pickEntry(codexByAccount.value, codexActiveKey.value))
   const codexModels = computed<FetchedModel[]>(() => codexEntry.value?.models ?? [])

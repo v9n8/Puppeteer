@@ -26,6 +26,7 @@ pub mod item_links;
 pub mod library_disk;
 pub mod library_feature_sync;
 pub mod library_items;
+pub mod lists_sync;
 pub mod mcp;
 pub mod mcp_effective;
 pub mod mcp_packages;

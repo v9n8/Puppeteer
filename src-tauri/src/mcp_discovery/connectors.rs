@@ -15,7 +15,7 @@ use super::state::CLAUDEAI_KIND;
 use crate::commands::mcp::McpServer;
 use crate::commands::mcp_sources::source_of;
 use crate::db::Db;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 /// The Claude profile whose connectors a run on `engine` takes: its account (`claude_account`,
 /// `None` = global); `None` for Codex, which takes none.
@@ -153,8 +153,15 @@ pub async fn set_connector_enabled(db: &Db, server_id: &str, enabled: bool) -> R
 }
 
 #[tauri::command]
-pub async fn set_mcp_connector_enabled(db: State<'_, Db>, server_id: String, enabled: bool) -> Result<(), String> {
-    set_connector_enabled(db.inner(), &server_id, enabled).await
+pub async fn set_mcp_connector_enabled(
+    app: AppHandle,
+    db: State<'_, Db>,
+    server_id: String,
+    enabled: bool,
+) -> Result<(), String> {
+    set_connector_enabled(db.inner(), &server_id, enabled).await?;
+    crate::commands::lists_sync::mcp_changed(&app);
+    Ok(())
 }
 
 #[cfg(test)]

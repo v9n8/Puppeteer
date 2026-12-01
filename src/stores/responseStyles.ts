@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
+import { startListsSync } from '@/lib/listsSync'
 import { NO_STYLE, type ResponseStyle, type ResponseStyleList } from '@/lib/responseStyles'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useProjectsStore } from '@/stores/projects'
@@ -12,8 +14,16 @@ import { useProjectsStore } from '@/stores/projects'
 export const useResponseStylesStore = defineStore('responseStyles', () => {
   const styles = ref<ResponseStyle[]>([])
   const loaded = ref(false)
+  // The project of the last load: a change made elsewhere re-reads the same view.
+  let loadedProject: string | null = null
+
+  // One listener per window for the store's lifetime (lib/listsSync.ts).
+  void startListsSync(listen, 'response_styles', async () => {
+    if (loaded.value) await load(loadedProject)
+  })
 
   async function load(projectId?: string | null): Promise<ResponseStyleList> {
+    loadedProject = projectId ?? null
     const list = await invoke<ResponseStyleList>('list_response_styles', { projectId: projectId ?? null })
     styles.value = list.styles
     loaded.value = true

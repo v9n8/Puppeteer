@@ -82,6 +82,8 @@ async function resetToProject() {
 
 onMounted(load)
 watch(() => props.runId, load)
+// A server added, edited or removed in another window.
+watch(() => mcpStore.revision, load)
 </script>
 
 <template>

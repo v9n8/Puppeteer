@@ -112,6 +112,8 @@ watch(projectId, async () => {
   await appSettings.ensureLoaded()
   await loadProjectMcpServers()
 }, { immediate: true })
+// A server added, edited or removed in another window.
+watch(() => mcpStore.revision, () => { void loadProjectMcpServers() })
 </script>
 
 <template>

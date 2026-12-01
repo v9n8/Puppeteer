@@ -16,8 +16,9 @@
 
 use serde::Serialize;
 use sqlx::Row;
-use tauri::State;
+use tauri::{AppHandle, State};
 
+use super::lists_sync::{emit_changed, ListKind};
 use crate::db::Db;
 
 /// The style meaning "no extra text": the engine's own way of answering.
@@ -461,34 +462,44 @@ pub async fn list_response_styles(db: State<'_, Db>, project_id: Option<String>)
 
 #[tauri::command]
 pub async fn create_response_style(
+    app: AppHandle,
     db: State<'_, Db>,
     project_id: Option<String>,
     name: String,
     description: String,
     body: String,
 ) -> Result<ResponseStyle, String> {
-    create(db.inner(), project_id.as_deref(), &name, &description, &body).await
+    let style = create(db.inner(), project_id.as_deref(), &name, &description, &body).await?;
+    emit_changed(&app, ListKind::ResponseStyles);
+    Ok(style)
 }
 
 #[tauri::command]
 pub async fn update_response_style(
+    app: AppHandle,
     db: State<'_, Db>,
     id: String,
     name: String,
     description: String,
     body: String,
 ) -> Result<ResponseStyle, String> {
-    update(db.inner(), &id, &name, &description, &body).await
+    let style = update(db.inner(), &id, &name, &description, &body).await?;
+    emit_changed(&app, ListKind::ResponseStyles);
+    Ok(style)
 }
 
 #[tauri::command]
-pub async fn delete_response_style(db: State<'_, Db>, id: String) -> Result<(), String> {
-    delete(db.inner(), &id).await
+pub async fn delete_response_style(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
+    delete(db.inner(), &id).await?;
+    emit_changed(&app, ListKind::ResponseStyles);
+    Ok(())
 }
 
 #[tauri::command]
-pub async fn restore_builtin_styles(db: State<'_, Db>) -> Result<Vec<ResponseStyle>, String> {
-    restore_builtins(db.inner()).await
+pub async fn restore_builtin_styles(app: AppHandle, db: State<'_, Db>) -> Result<Vec<ResponseStyle>, String> {
+    let restored = restore_builtins(db.inner()).await?;
+    emit_changed(&app, ListKind::ResponseStyles);
+    Ok(restored)
 }
 
 #[cfg(test)]

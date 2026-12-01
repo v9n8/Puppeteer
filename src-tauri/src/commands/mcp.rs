@@ -5,12 +5,13 @@
 //! `-c mcp_servers.*` config overrides (stdio + streamable HTTP). Secret env/header VALUEs
 //! live in the macOS Keychain — SQLite only holds the KEY names.
 
+use super::lists_sync::mcp_changed;
 use crate::db::Db;
 use crate::secrets;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Duration;
-use tauri::State;
+use tauri::{AppHandle, State};
 use uuid::Uuid;
 
 // ---- Wire types ------------------------------------------------------------
@@ -294,6 +295,7 @@ pub async fn get_mcp_server(db: State<'_, Db>, id: String) -> Result<McpServer, 
 
 #[tauri::command]
 pub async fn create_mcp_server(
+    app: AppHandle,
     db: State<'_, Db>,
     payload: CreateMcpServerPayload,
 ) -> Result<McpServer, String> {
@@ -344,12 +346,14 @@ pub async fn create_mcp_server(
         &map_from_entries(&payload.headers),
     )
     .map_err(|e| format!("Failed to store secrets: {}", e))?;
+    mcp_changed(&app);
 
     get_mcp_server(db, id).await
 }
 
 #[tauri::command]
 pub async fn update_mcp_server(
+    app: AppHandle,
     db: State<'_, Db>,
     payload: UpdateMcpServerPayload,
 ) -> Result<McpServer, String> {
@@ -412,12 +416,13 @@ pub async fn update_mcp_server(
     let header_map = merge_secrets(&payload.headers, &prev.headers);
     secrets::set_mcp_secrets(&payload.id, &env_map, &header_map)
         .map_err(|e| format!("Failed to store secrets: {}", e))?;
+    mcp_changed(&app);
 
     get_mcp_server(db, payload.id).await
 }
 
 #[tauri::command]
-pub async fn delete_mcp_server(db: State<'_, Db>, id: String) -> Result<(), String> {
+pub async fn delete_mcp_server(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
     // Rows in project_mcp_servers are removed by the FK ON DELETE CASCADE.
     sqlx::query("DELETE FROM mcp_servers WHERE id = ?")
         .bind(&id)
@@ -426,6 +431,7 @@ pub async fn delete_mcp_server(db: State<'_, Db>, id: String) -> Result<(), Stri
         .map_err(|e| e.to_string())?;
     // Remove the Keychain item too.
     let _ = secrets::delete_mcp_secrets(&id);
+    mcp_changed(&app);
     Ok(())
 }
 
@@ -608,7 +614,7 @@ pub async fn export_mcp_server(webview: tauri::Webview, db: State<'_, Db>, id: S
 }
 
 #[tauri::command]
-pub async fn import_mcp_server(webview: tauri::Webview, db: State<'_, Db>, path: String) -> Result<McpServer, String> {
+pub async fn import_mcp_server(app: AppHandle, webview: tauri::Webview, db: State<'_, Db>, path: String) -> Result<McpServer, String> {
     let policy = crate::remote::fs_policy::RemoteFs::for_caller(&webview, db.inner()).await?;
     let path = crate::remote::fs_policy::read(policy.as_ref(), std::path::Path::new(&path))?;
     let raw = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
@@ -621,6 +627,7 @@ pub async fn import_mcp_server(webview: tauri::Webview, db: State<'_, Db>, path:
 
     secrets::set_mcp_secrets(&id, &export.env, &export.headers)
         .map_err(|e| format!("Failed to store secrets: {}", e))?;
+    mcp_changed(&app);
 
     get_mcp_server(db, id).await
 }

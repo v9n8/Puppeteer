@@ -17,6 +17,7 @@
 //! the normalized result is persisted into the `settings` table keyed by account
 //! so every screen can read it back without spawning anything.
 
+use super::lists_sync::{emit_changed, ListKind};
 use crate::db::Db;
 use crate::runs::sidecar::{
     apply_claude_config_dir, augment_command_path, detach_process_group, resolve_sidecar,
@@ -375,6 +376,7 @@ pub async fn validate_claude_models(
     .map_err(|e| e.to_string())?;
     write_setting(db.inner(), CLAUDE_VALIDATION_KEY, &serialized).await?;
     write_setting(db.inner(), CLAUDE_VALIDATION_ACTIVE_KEY, &account_key).await?;
+    emit_changed(&app, ListKind::ModelCatalog);
 
     Ok(report)
 }
@@ -584,7 +586,7 @@ async fn persist_entry(
 /// key is fixed for now but the schema is already account-scoped.
 #[tauri::command]
 pub async fn refresh_codex_models(
-    _app: AppHandle,
+    app: AppHandle,
     db: State<'_, Db>,
 ) -> Result<ModelCacheEntry, String> {
     let codex_path = read_setting(db.inner(), "codex_path")
@@ -615,6 +617,7 @@ pub async fn refresh_codex_models(
         &entry,
     )
     .await?;
+    emit_changed(&app, ListKind::ModelCatalog);
     Ok(entry)
 }
 
