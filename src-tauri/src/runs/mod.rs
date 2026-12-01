@@ -21,6 +21,7 @@ pub mod permission;
 pub mod plan_usage_live;
 pub mod plan_usage_order;
 pub mod pricing;
+pub mod queued_lost;
 pub mod quota_stop;
 pub mod quotes;
 pub mod rewind;

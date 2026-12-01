@@ -1467,7 +1467,7 @@ pub async fn cancel_run(
 /// Remove a run from the registry and kill its sidecar; false when it was not
 /// live here. Writes nothing: the drain sees the missing entry as a cancel.
 pub(crate) async fn stop_local_sidecar(registry: &RunRegistry, run_id: &str) -> bool {
-    let handle = registry.lock().await.remove(run_id);
+    let handle = crate::runs::queued_lost::remove(&mut *registry.lock().await, run_id);
     let Some(mut handles) = handle else { return false };
     // Kill the whole process group (node sidecar + claude/codex CLI), then
     // reap the node handle. Group kill prevents an orphaned CLI lingering.

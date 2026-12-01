@@ -452,6 +452,7 @@ pub async fn drain_sidecar(
     // Minutes an unattended turn may run (`runs::unattended`); None = no clock.
     time_limit: Option<u32>,
 ) {
+    crate::runs::queued_lost::clear(&run_id);
     let mut stdout_reader = BufReader::new(stdout).lines();
     let mut stderr_reader = BufReader::new(stderr).lines();
 
@@ -1456,7 +1457,8 @@ pub async fn drain_sidecar(
         .await
         .get_mut(&run_id)
         .map(|h| std::mem::take(&mut h.turn_gate.queued).len())
-        .unwrap_or(0);
+        .unwrap_or(0)
+        + crate::runs::queued_lost::take(&run_id);
     if lost > 0 {
         let notice = crate::commands::runs::queued_prompts_lost_notice(lost);
         watchdog_line(&app, &log_buf, &remote_bus, &run_id, "warn", &notice).await;
