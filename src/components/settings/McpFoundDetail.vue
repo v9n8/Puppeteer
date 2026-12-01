@@ -2,12 +2,13 @@
 // Right pane of Settings › Connections › MCP › Suggestions for a server found
 // outside Puppeteer: where it is set up, how it launches, its env / header key
 // names (never a VALUE), conflicts, and what can be done — "Import into
-// Puppeteer" behind a confirm that shows the command or URL, Sync / Open for a
-// copy whose source changed, or why nothing can be done (blocked, unreadable).
+// Puppeteer" behind a confirm that shows the command or URL — or why nothing can
+// be done (blocked, unreadable). A managed copy, changed since or not, is in the
+// Managed tab instead.
 // Names and fields are untrusted text from other tools' files: rendered as text only.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowRight, Download, RefreshCw } from 'lucide-vue-next'
+import { Download } from 'lucide-vue-next'
 import { Badge, Button } from '@/components/ui'
 import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
@@ -27,8 +28,6 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  /** Open the managed copy. */
-  open: [serverId: string]
   /** Imported (or already managed): the copy's id. */
   imported: [serverId: string]
 }>()
@@ -97,16 +96,6 @@ async function importRow() {
     toast.error(errorText(e, t))
   }
 }
-
-async function syncRow() {
-  if (!props.row.serverId) return
-  try {
-    const server = await store.sync(props.row.serverId)
-    toast.success(t('mcp.discovery.synced', { name: server.name }))
-  } catch (e) {
-    toast.error(errorText(e, t))
-  }
-}
 </script>
 
 <template>
@@ -118,23 +107,12 @@ async function syncRow() {
           <Download class="h-3.5 w-3.5" />
           {{ store.busy.has(row.id) ? t('mcp.list.importing') : t('mcp.suggestions.import') }}
         </Button>
-        <template v-else-if="action === 'sync' && row.serverId">
-          <Button size="sm" :disabled="store.busy.has(row.serverId)" @click="syncRow">
-            <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': store.busy.has(row.serverId) }" />
-            {{ store.busy.has(row.serverId) ? t('mcp.discovery.syncing') : t('mcp.discovery.sync') }}
-          </Button>
-          <Button variant="ghost" size="sm" :title="t('mcp.discovery.openTitle')" @click="emit('open', row.serverId)">
-            {{ t('mcp.discovery.open') }}
-            <ArrowRight class="h-3.5 w-3.5" />
-          </Button>
-        </template>
       </template>
     </DetailHeader>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-5">
       <div class="max-w-xl">
-        <p v-if="action === 'sync'" class="pt-4 text-xs text-warning">{{ t('mcp.discovery.changedNotice') }}</p>
-        <p v-else-if="action === 'problem'" class="break-words pt-4 text-xs text-destructive">
+        <p v-if="action === 'problem'" class="break-words pt-4 text-xs text-destructive">
           {{ t('mcp.discovery.problemLine', { message: row.problem ?? '' }) }}
         </p>
         <p v-else-if="action === 'blocked'" class="pt-4 text-xs text-muted-foreground">{{ t('mcp.discovery.blockedNotice') }}</p>

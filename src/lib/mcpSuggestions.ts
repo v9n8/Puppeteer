@@ -40,14 +40,15 @@ function foundTransport(t: DiscoveryRow['transport']): McpServerTransport | null
 
 /**
  * Sidebar rows of the servers found outside Puppeteer (global, and each project's
- * own) that still need the user: not managed, blocked, unreadable, or changed since
- * the import. A managed copy already sits in the Managed tab. `globalProfile` names
+ * own) that still need the user: not managed, blocked or unreadable. A managed copy
+ * already sits in the Managed tab, changed since the import or not (its Sync is
+ * there, see `changedCopies`). `globalProfile` names
  * the `global` Claude profile on a connector's line, so the same connector of two
  * profiles tells apart.
  */
 export function foundRows(rows: readonly DiscoveryRow[], globalProfile: string): McpRow[] {
   return rows
-    .filter((r) => r.state !== 'managed')
+    .filter((r) => r.state !== 'managed' && r.state !== 'changed')
     .map((r) => {
       const line = r.source === 'S1'
         ? `${r.originLabel} · ${r.profile?.label ?? globalProfile}`
@@ -115,6 +116,15 @@ export function findFoundRow<R extends Pick<DiscoveryRow, 'name' | 'state' | 'im
 ): R | null {
   const named = rows.filter((r) => r.name === name && r.state !== 'managed')
   return named.find((r) => rowAction(r) === 'import') ?? named[0] ?? null
+}
+
+/** Managed copies whose source changed since the import, by server id, with their source row. */
+export function changedCopies<R extends Pick<DiscoveryRow, 'state' | 'serverId'>>(rows: readonly R[]): Map<string, R> {
+  const out = new Map<string, R>()
+  for (const r of rows) {
+    if (r.state === 'changed' && r.serverId && !out.has(r.serverId)) out.set(r.serverId, r)
+  }
+  return out
 }
 
 /** `?tab=` of the URL; null when it names no tab (keep the current one). */

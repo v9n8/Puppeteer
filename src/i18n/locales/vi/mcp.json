@@ -202,6 +202,7 @@
     "sync": "Đồng bộ",
     "syncing": "Đang đồng bộ…",
     "synced": "Đã đồng bộ \"{name}\"",
+    "syncDirty": "Lưu hoặc bỏ các thay đổi trước: lưu sau khi đồng bộ sẽ ghi đè bản vừa đồng bộ.",
     "changedNotice": "Nguồn đã đổi từ lúc nhập. Đồng bộ sẽ chép lại từ nguồn; các công tắc bật/tắt giữ nguyên.",
     "blockedNotice": "Chỉ liệt kê và bị chặn: loại server này không nhập được.",
     "problemLine": "Không đọc được: {message}",

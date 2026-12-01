@@ -8,6 +8,7 @@ import {
   GROUP_LIBRARY,
   GROUP_MACHINE,
   GROUP_PROJECT_PREFIX,
+  changedCopies,
   findFoundRow,
   foundIdOf,
   foundRows,
@@ -58,7 +59,7 @@ test('rowTab: built-ins and reviewed servers are managed; proposals, catalog and
   assert.deepEqual(rows.map(rowTab), ['managed', 'managed', 'suggested', 'suggested', 'suggested'])
 })
 
-test('foundRows: a managed row stays out (it sits in Managed); the others keep a prefixed id', () => {
+test('foundRows: managed and changed rows stay out (they sit in Managed); the others keep a prefixed id', () => {
   const rows = foundRows(
     [
       found(),
@@ -69,7 +70,7 @@ test('foundRows: a managed row stays out (it sits in Managed); the others keep a
     ],
     'Global',
   )
-  assert.deepEqual(rows.map((r) => r.name), ['playwright', 'corp', 'bad', 'ch'])
+  assert.deepEqual(rows.map((r) => r.name), ['playwright', 'corp', 'bad'])
   assert.equal(rows[0].id, `${FOUND_PREFIX}S2|/h/.claude.json|pw`)
   assert.equal(rows[0].kind, 'found')
   assert.equal(rows[0].line, 'npx -y @playwright/mcp')
@@ -172,4 +173,17 @@ test('findFoundRow: a link by server name lands on its not-managed row, an impor
   assert.equal(findFoundRow(rows.slice(0, 2), 'playwright')?.id, 'S6|b|pw')
   assert.equal(findFoundRow(rows.slice(0, 1), 'playwright'), null)
   assert.equal(findFoundRow(rows, 'missing'), null)
+})
+
+test('changedCopies: a managed copy whose source changed maps to its source row, by server id', () => {
+  const rows = [
+    found({ id: 'S2|a|x', state: 'changed', serverId: 's1' }),
+    found({ id: 'S2|a|y', state: 'managed', serverId: 's2' }),
+    found({ id: 'S2|a|z', state: 'changed', serverId: null }),
+    found({ id: 'S4|p|x', state: 'changed', serverId: 's1', scope: 'project', projectId: 'p1' }),
+  ]
+  const copies = changedCopies(rows)
+  assert.deepEqual([...copies.keys()], ['s1'])
+  assert.equal(copies.get('s1')?.id, 'S2|a|x', 'the first row wins')
+  assert.equal(changedCopies([]).size, 0)
 })

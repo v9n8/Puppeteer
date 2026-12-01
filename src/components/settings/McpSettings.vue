@@ -16,7 +16,8 @@
 // dropdown narrows either tab. Built-ins, catalog entries and found servers have
 // a read-only pane; so do managed claude.ai connectors (only their switch).
 // Importing a found server turns it on app-wide; a run still needs its project
-// to switch it on, so the import lands in Managed with a hint saying so.
+// to switch it on, so the import lands in Managed with a hint saying so. A
+// managed copy whose source changed since shows it there, with Sync (MX-06).
 //
 // Selection lives in the URL (`/settings/mcp?id=` a server or a `builtin:` /
 // `catalog:` / `found:` row, `?new=1` a blank draft, `?tab=suggested` the tab,
@@ -41,6 +42,7 @@ import McpNewMenu from '@/components/mcp/McpNewMenu.vue'
 import McpConnectorDetail from '@/components/mcp/McpConnectorDetail.vue'
 import McpFoundDetail from '@/components/settings/McpFoundDetail.vue'
 import McpSuggestionsOverview from '@/components/settings/McpSuggestionsOverview.vue'
+import McpSyncNotice from '@/components/settings/McpSyncNotice.vue'
 import ConfigImportDialog from '@/components/import/ConfigImportDialog.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
@@ -56,6 +58,7 @@ import { IMPORT_FEATURE } from '@/lib/configImport'
 import {
   FOUND_PREFIX,
   LEGACY_GLOBAL_ID,
+  changedCopies,
   findFoundRow,
   foundIdOf,
   foundRows,
@@ -239,6 +242,8 @@ const discoveryView = computed(() => (canDiscover ? discovery.viewOf(null) : nul
 const foundSettled = computed(() => !canDiscover || !!discoveryView.value || !!discovery.errors[''])
 /** Global rows, then every project's own (Settings' view lists both). */
 const found = computed(() => (discoveryView.value ? [...discoveryView.value.global, ...discoveryView.value.project] : []))
+/** Managed copies whose source changed since the import. */
+const changed = computed(() => changedCopies(found.value))
 const projects = useProjectsStore()
 function projectName(id: string | null): string {
   return (id && projects.projects.find((p) => p.id === id)?.name) || id || ''
@@ -705,7 +710,7 @@ function dotClass(row: McpRow): string {
           {{ row.line || '—' }}
         </span>
         <span
-          v-if="(row.transport === 'sse' && defaultIsCodex) || ((row.kind === 'catalog' || row.kind === 'found') && row.transport)"
+          v-if="(row.transport === 'sse' && defaultIsCodex) || ((row.kind === 'catalog' || row.kind === 'found') && row.transport) || changed.has(row.id)"
           class="mt-1 flex min-w-0 flex-wrap items-center gap-1 pl-3"
         >
           <span
@@ -714,6 +719,13 @@ function dotClass(row: McpRow): string {
             :title="t('mcp.list.claudeOnlyTitle')"
           >
             {{ t('mcp.list.claudeOnly') }}
+          </span>
+          <span
+            v-if="changed.has(row.id)"
+            class="shrink-0 rounded bg-warning/15 px-1 text-2xs font-semibold text-warning"
+            :title="t('mcp.discovery.changedNotice')"
+          >
+            {{ t('mcp.discovery.state.changed') }}
           </span>
           <span
             v-if="(row.kind === 'catalog' || row.kind === 'found') && row.transport"
@@ -732,6 +744,11 @@ function dotClass(row: McpRow): string {
           {{ t('mcp.list.backToList') }}
         </Button>
       </div>
+      <McpSyncNotice
+        v-if="!isNew && selectedServer && changed.has(selectedServer.id)"
+        :server-id="selectedServer.id"
+        :dirty="!!detailRef?.dirty"
+      />
       <McpServerDetail
         v-if="isNew"
         :key="`new-${draftKey}`"
@@ -749,7 +766,6 @@ function dotClass(row: McpRow): string {
         :row="selectedFound"
         :profiles="discoveryView?.profiles ?? []"
         :project-name="selectedFound.scope === 'project' ? projectName(selectedFound.projectId) : ''"
-        @open="select"
         @imported="onImported"
       />
       <McpServerDetail

@@ -202,6 +202,7 @@
     "sync": "Sync",
     "syncing": "Syncing…",
     "synced": "Synced \"{name}\"",
+    "syncDirty": "Save or discard your edits first: a save after the sync would undo it.",
     "changedNotice": "Its source changed since the import. Sync copies the source over again; the on/off switches stay as they are.",
     "blockedNotice": "Listed and blocked: this kind of server cannot be imported.",
     "problemLine": "Could not read it: {message}",
