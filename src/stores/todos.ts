@@ -66,6 +66,9 @@ export const useTodosStore = defineStore('todos', () => {
     } catch (e) {
       error.value = String(e)
       await fetchTodos()
+      // The refetch clears `error`; restore it, and rethrow so quick capture keeps the draft.
+      error.value = String(e)
+      throw e
     }
   }
 
