@@ -1,0 +1,193 @@
+//! A start or resume marks the run `running` before it spawns the sidecar. A
+//! step that fails in between (a wrong `node_path`, a spawn error, the broker,
+//! MCP assembly) returned the error but left the row `running` with nothing
+//! left to finish it: the composer stayed locked until the next launch's
+//! `reconcile_interrupted_runs`. [`arm`] guards that window.
+//!
+//! The run ends `failed` with no `end_reason` (the UI already reads that pair).
+
+use std::collections::HashMap;
+
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::db::Db;
+use crate::runs::{RunHandles, RunRegistry};
+
+/// Armed right after the `running` UPDATE and held to the end of the start.
+/// Dropping it on any return (or a panic) marks the run failed unless its
+/// sidecar made it into the registry.
+pub(crate) struct StartGuard {
+    app: AppHandle,
+    db: Db,
+    registry: RunRegistry,
+    run_id: String,
+}
+
+pub(crate) fn arm(app: &AppHandle, db: &Db, registry: &RunRegistry, run_id: &str) -> StartGuard {
+    StartGuard { app: app.clone(), db: db.clone(), registry: registry.clone(), run_id: run_id.to_string() }
+}
+
+impl Drop for StartGuard {
+    fn drop(&mut self) {
+        // The common case, a run that started: nothing to do, no task spawned.
+        if self.registry.try_lock().is_ok_and(|reg| reg.contains_key(&self.run_id)) {
+            return;
+        }
+        let (app, db, registry) = (self.app.clone(), self.db.clone(), self.registry.clone());
+        let run_id = std::mem::take(&mut self.run_id);
+        tauri::async_runtime::spawn(async move { mark_start_failed(&app, &db, &registry, &run_id).await });
+    }
+}
+
+/// Marks a run that never reached the registry `failed` and tells the UI the
+/// way a finished turn does (`run:done`). A registered run is left to its drain.
+pub(crate) async fn mark_start_failed(app: &AppHandle, db: &Db, registry: &RunRegistry, run_id: &str) {
+    // Held through `run:done`, like the drain's final write: a resume sent right
+    // after the error can't register (and announce) its turn before this one ends.
+    let reg = registry.lock().await;
+    let Some(role) = flip_unregistered(db, &reg, run_id).await else {
+        return;
+    };
+    tracing::warn!(event = "run_start_failed", run_id = %run_id);
+    if let Some(bus) = app.try_state::<crate::remote::RemoteBus>() {
+        bus.publish(crate::remote::RemoteRunEvent::Done {
+            run_id: run_id.to_string(),
+            status: "failed".to_string(),
+            worker: role.as_deref() == Some("worker"),
+            end_reason: None,
+        });
+    }
+    let _ = app.emit(&format!("run:done:{run_id}"), serde_json::json!({ "run_id": run_id, "status": "failed" }));
+    drop(reg);
+}
+
+/// `running` → `failed` for a run with no registry entry. Returns the run's
+/// role when the row changed, None when it was left alone.
+async fn flip_unregistered(db: &Db, reg: &HashMap<String, RunHandles>, run_id: &str) -> Option<Option<String>> {
+    if reg.contains_key(run_id) {
+        return None;
+    }
+    sqlx::query_scalar(
+        "UPDATE runs SET status = 'failed', finished_at = ? WHERE id = ? AND status = 'running' RETURNING role",
+    )
+    .bind(chrono::Utc::now().to_rfc3339())
+    .bind(run_id)
+    .fetch_optional(db)
+    .await
+    .map_err(|e| tracing::warn!(event = "run_start_failed_write_failed", run_id = %run_id, error = %e))
+    .ok()
+    .flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn db_with_run(status: &str) -> Db {
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'p', '/tmp/p', 'c')")
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO runs (id, project_id, type, status, role, created_at) VALUES ('r1', 'p1', 'session', ?, 'worker', 'c')")
+            .bind(status)
+            .execute(&db)
+            .await
+            .unwrap();
+        db
+    }
+
+    async fn status_of(db: &Db) -> (String, Option<String>, Option<String>) {
+        sqlx::query_as("SELECT status, finished_at, end_reason FROM runs WHERE id = 'r1'")
+            .fetch_one(db)
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_running_run_never_registered_fails() {
+        let db = db_with_run("running").await;
+        let role = flip_unregistered(&db, &HashMap::new(), "r1").await;
+        assert_eq!(role, Some(Some("worker".to_string())));
+        let (status, finished_at, end_reason) = status_of(&db).await;
+        assert_eq!(status, "failed");
+        assert!(finished_at.is_some());
+        assert_eq!(end_reason, None, "no new end_reason (K7)");
+    }
+
+    #[tokio::test]
+    async fn a_run_not_running_is_left_alone() {
+        for status in ["done", "failed", "cancelled", "fetched"] {
+            let db = db_with_run(status).await;
+            assert_eq!(flip_unregistered(&db, &HashMap::new(), "r1").await, None);
+            assert_eq!(status_of(&db).await.0, status);
+        }
+    }
+
+    // The stand-in sidecar is `cat`, which Windows does not ship.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_registered_run_is_left_to_its_drain() {
+        use std::sync::Arc;
+        use tokio::sync::Mutex;
+        let db = db_with_run("running").await;
+        let child = tokio::process::Command::new("cat")
+            .stdin(std::process::Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let registry = crate::runs::new_registry();
+        registry.lock().await.insert(
+            "r1".to_string(),
+            RunHandles {
+                proc: None,
+                pgid: None,
+                child,
+                stdin: None,
+                session_id: Arc::new(Mutex::new(None)),
+                log_buf: Arc::new(Mutex::new(String::new())),
+                broker_run: None,
+                ssh_access: None,
+                claude_account_id: None,
+                turn_gate: Default::default(),
+            },
+        );
+        assert_eq!(flip_unregistered(&db, &*registry.lock().await, "r1").await, None);
+        assert_eq!(status_of(&db).await.0, "running");
+    }
+
+    /// The window between the `running` UPDATE and the registry insert: the
+    /// guard is armed on the very next statement (before any `?` or early
+    /// return) and kept alive for the rest of the start.
+    #[test]
+    fn every_failure_after_mark_running_goes_through_the_guard() {
+        let src = include_str!("../commands/runs.rs").replace("\r\n", "\n");
+        let section = |start: &str, end: &str| -> String {
+            let from = src.find(start).unwrap_or_else(|| panic!("missing {start}"));
+            let rest = &src[from..];
+            rest[..rest.find(end).unwrap_or(rest.len())].to_string()
+        };
+        let cases = [
+            ("pub(crate) async fn start_run_inner(", "#[tauri::command]", "UPDATE runs SET status = 'running'"),
+            ("pub(crate) async fn resume_run_with(", "\n}\n", "sqlx::query(&mark_running)"),
+        ];
+        for (head, end, update) in cases {
+            let body = section(head, end);
+            let at = body.find(update).unwrap_or_else(|| panic!("{head}: missing {update}"));
+            let after_update = at + body[at..].find("?;").expect("the UPDATE's own `?`") + 2;
+            let insert = body.find("reg.insert(").unwrap_or_else(|| panic!("{head}: missing registry insert"));
+            assert!(after_update < insert, "{head}: UPDATE must come before the registry insert");
+            let rest = body[after_update..].trim_start();
+            assert!(
+                rest.starts_with("let _armed = crate::runs::start_failed::arm("),
+                "{head}: the guard must be armed right after the running UPDATE"
+            );
+            assert!(!body.contains("drop(_armed)"), "{head}: the guard must live to the end");
+        }
+    }
+}

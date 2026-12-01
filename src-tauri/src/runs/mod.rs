@@ -32,6 +32,7 @@ pub mod sidecar;
 pub mod slow_ops;
 pub mod snapshots;
 pub mod ssh_access;
+pub mod start_failed;
 pub mod stdin_writer;
 pub mod step_marks;
 pub mod subagent_env;

@@ -526,6 +526,7 @@ pub(crate) async fn start_run_inner(
     .execute(db)
     .await
     .map_err(|e| e.to_string())?;
+    let _armed = crate::runs::start_failed::arm(&app, db, registry, &payload.run_id);
     // Q5: a first message to an archived session (or any start) brings it back.
     crate::commands::run_archive::unarchive_on_activity(db, &payload.run_id).await;
 
@@ -5066,6 +5067,7 @@ pub(crate) async fn resume_run_with(
         .execute(db.inner())
         .await
         .map_err(|e| e.to_string())?;
+    let _armed = crate::runs::start_failed::arm(&app, &db, &registry, &run_id);
     if stamp_activity {
         crate::commands::run_archive::unarchive_on_activity(db.inner(), &run_id).await;
     }
