@@ -20,8 +20,8 @@ test('updateStatusFrom: each answer of check_update, and a thrown error', () => 
   assert.deepEqual(updateStatusFrom({ error: 'no manifest' }), { status: 'error', version: null, error: 'no manifest' })
 })
 
-test('updateLine: not checked yet offers the check and says it checks at launch', () => {
-  assert.deepEqual(line({}), { text: 'update.card.idle', note: 'update.card.onLaunch', action: 'check' })
+test('updateLine: not checked yet offers the check, with no last-check note', () => {
+  assert.deepEqual(line({}), { text: 'update.card.idle', note: null, action: 'check' })
 })
 
 test('updateLine: once checked, the note gives the time of the last check whatever the outcome', () => {
@@ -42,13 +42,13 @@ test('updateLine: up to date, available, error', () => {
   })
   assert.deepEqual(line({ status: 'available', version: '1.2.0' }), {
     text: 'update.available{"version":"1.2.0"}',
-    note: 'update.card.onLaunch',
+    note: null,
     action: 'install',
   })
   assert.equal(line({ status: 'available', version: '1.2.0', installing: true }).action, 'installing')
   assert.deepEqual(line({ status: 'error', error: 'offline' }), {
     text: 'update.card.error{"error":"offline"}',
-    note: 'update.card.onLaunch',
+    note: null,
     action: 'retry',
   })
 })

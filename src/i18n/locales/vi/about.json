@@ -7,8 +7,7 @@
   "noNotes": "Chưa có ghi chú cho bản nào.",
   "release": "Puppeteer {version}",
   "nextRelease": "Bản sắp phát hành",
-  "current": "Đang dùng",
   "openHint": "Giới thiệu và Có gì mới",
   "openRepo": "Mở kho mã nguồn",
-  "notifyUpdates": "Báo cho tôi khi có phiên bản mới"
+  "notifyUpdates": "Thông báo phiên bản mới"
 }

@@ -15,6 +15,6 @@
     "upToDate": "Đã là bản mới nhất.",
     "error": "Không kiểm tra được: {error}.",
     "onLaunch": "Tự kiểm tra mỗi lần mở Puppeteer.",
-    "lastChecked": "Tự kiểm tra mỗi lần mở Puppeteer · lần cuối {time}."
+    "lastChecked": "Kiểm tra lần cuối: {time}."
   }
 }

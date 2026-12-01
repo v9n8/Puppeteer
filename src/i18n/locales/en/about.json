@@ -7,8 +7,7 @@
   "noNotes": "No notes for any release yet.",
   "release": "Puppeteer {version}",
   "nextRelease": "Next release",
-  "current": "In use",
   "openHint": "About and what's new",
   "openRepo": "Open repository",
-  "notifyUpdates": "Notify me of new versions"
+  "notifyUpdates": "Notify of new versions"
 }

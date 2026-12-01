@@ -43,9 +43,9 @@ export function updateLine(
 ): { text: string; note: string | null; action: UpdateAction } {
   if (!s.enabled) return { text: t('update.card.disabled'), note: null, action: 'none' }
   if (s.status === 'unsupported') return { text: t('update.card.unsupported'), note: null, action: 'none' }
-  // The second line: when it checks by itself, and when it last did.
-  const note =
-    s.lastCheckedAt === null ? t('update.card.onLaunch') : t('update.card.lastChecked', { time: formatTime(s.lastCheckedAt) })
+  // The second line: when it last checked. That it checks at launch is the
+  // switch's tip (update.card.onLaunch), not repeated here.
+  const note = s.lastCheckedAt === null ? null : t('update.card.lastChecked', { time: formatTime(s.lastCheckedAt) })
   switch (s.status) {
     case 'checking':
       return { text: t('update.card.checking'), note, action: 'checking' }

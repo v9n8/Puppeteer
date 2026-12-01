@@ -15,6 +15,6 @@
     "upToDate": "You have the latest version.",
     "error": "Couldn't check: {error}.",
     "onLaunch": "Checks each time Puppeteer opens.",
-    "lastChecked": "Checks each time Puppeteer opens · last checked {time}."
+    "lastChecked": "Last checked {time}."
   }
 }

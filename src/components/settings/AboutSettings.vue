@@ -1,15 +1,15 @@
 <script setup lang="ts">
 // Settings › System › About: the app card (logo, name, version), the Updates
 // card (a manual check beside the one at launch; shares its state with the corner
-// toast through composables/useUpdateCheck) and the What's new card (the bundled
-// release notes, lib/whatsNew). `?release=<version>` opens that release and
+// toast through composables/useUpdateCheck) and What's new (the bundled release
+// notes, lib/whatsNew, one block per release). `?release=<version>` opens that release and
 // scrolls to it (the launch toast's "See what's new").
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getVersion } from '@tauri-apps/api/app'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { ChevronRight, ExternalLink, RefreshCw, Sparkles } from 'lucide-vue-next'
-import { Badge, Button, Card, ToggleSwitch } from '@/components/ui'
+import { ChevronRight, ExternalLink } from 'lucide-vue-next'
+import { Badge, Button, Card, InfoTip, ToggleSwitch } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { invoke } from '@/lib/tauri'
 import { CMD_SET_FEATURE, type FeatureTree } from '@/lib/featureGate'
@@ -95,61 +95,64 @@ function summary(r: Release): string {
     <!-- The app -->
     <Card body-class="flex flex-col items-center text-center p-6" data-settings-id="about-version">
       <img src="/logo.png" alt="Puppeteer" class="h-14 w-14 rounded-2xl mb-4" />
-      <h2 class="text-xl font-bold tracking-tight">Puppeteer</h2>
+      <div class="flex items-center gap-1">
+        <h2 class="text-xl font-bold tracking-tight">Puppeteer</h2>
+        <InfoTip :text="t('about.openRepo')">
+          <template #trigger>
+            <Button variant="ghost" size="icon-xs" :aria-label="t('about.openRepo')" @click="openUrl(REPO_URL).catch(() => {})">
+              <ExternalLink class="h-3.5 w-3.5" />
+            </Button>
+          </template>
+        </InfoTip>
+      </div>
       <Badge v-if="appVersion" class="mt-2 px-2 py-0.5 text-2xs font-mono font-medium">v{{ appVersion }}</Badge>
-      <Button variant="outline" size="xs" class="mt-3" @click="openUrl(REPO_URL).catch(() => {})">
-        <ExternalLink class="h-3 w-3" />
-        {{ t('about.openRepo') }}
-      </Button>
     </Card>
 
     <!-- Updates -->
     <Card v-if="showUpdates" body-class="space-y-3 p-4" data-settings-id="about-updates">
-      <template #header>
-        <RefreshCw class="h-3.5 w-3.5 text-muted-foreground" />
-        <span class="text-xs font-semibold">{{ t('about.updates') }}</span>
-      </template>
       <div class="flex items-center gap-3">
-      <div class="min-w-0 flex-1" role="status">
-        <p class="text-sm text-foreground">{{ line.text }}</p>
-        <p v-if="line.note" class="mt-0.5 text-xs text-muted-foreground">{{ line.note }}</p>
+        <div class="min-w-0 flex-1" role="status">
+          <p class="text-sm text-foreground">{{ line.text }}</p>
+          <p v-if="line.note" class="mt-0.5 text-xs text-muted-foreground">{{ line.note }}</p>
+        </div>
+        <Button
+          v-if="line.action === 'check' || line.action === 'checking' || line.action === 'retry'"
+          variant="outline"
+          :disabled="line.action === 'checking'"
+          @click="check()"
+        >
+          {{ line.action === 'checking' ? t('about.checking') : line.action === 'retry' ? t('about.retry') : t('about.check') }}
+        </Button>
+        <Button v-else-if="line.action === 'install' || line.action === 'installing'" :disabled="line.action === 'installing'" @click="install()">
+          {{ line.action === 'installing' ? t('update.installing') : t('update.install') }}
+        </Button>
       </div>
-      <Button
-        v-if="line.action === 'check' || line.action === 'checking' || line.action === 'retry'"
-        variant="outline"
-        :disabled="line.action === 'checking'"
-        @click="check()"
-      >
-        {{ line.action === 'checking' ? t('about.checking') : line.action === 'retry' ? t('about.retry') : t('about.check') }}
-      </Button>
-      <Button v-else-if="line.action === 'install' || line.action === 'installing'" :disabled="line.action === 'installing'" @click="install()">
-        {{ line.action === 'installing' ? t('update.installing') : t('update.install') }}
-      </Button>
+      <div class="flex items-center gap-1.5">
+        <!-- The tip sits outside the label, so clicking it never flips the switch. -->
+        <label class="flex items-center gap-3 text-sm text-foreground">
+          <ToggleSwitch
+            size="md"
+            :checked="features.isOn('app.auto_update')"
+            :loading="switching"
+            :disabled="switching || !features.loaded"
+            :label="t('about.notifyUpdates')"
+            @toggle="setAutoUpdate"
+          />
+          <span>{{ t('about.notifyUpdates') }}</span>
+        </label>
+        <InfoTip :text="t('update.card.onLaunch')" />
       </div>
-      <label class="flex items-center gap-3 text-sm text-foreground">
-        <ToggleSwitch
-          size="md"
-          :checked="features.isOn('app.auto_update')"
-          :loading="switching"
-          :disabled="switching || !features.loaded"
-          :label="t('about.notifyUpdates')"
-          @toggle="setAutoUpdate"
-        />
-        <span>{{ t('about.notifyUpdates') }}</span>
-      </label>
     </Card>
 
-    <!-- What's new -->
-    <Card id="about-whats-new" body-class="divide-y divide-border/60" data-settings-id="about-whatsNew">
-      <template #header>
-        <Sparkles class="h-3.5 w-3.5 text-muted-foreground" />
-        <span class="text-xs font-semibold">{{ t('about.whatsNew') }}</span>
-      </template>
-      <p v-if="RELEASES.length === 0" class="p-4 text-sm text-muted-foreground">{{ t('about.noNotes') }}</p>
-      <section v-for="r in RELEASES" :id="`release-${releaseKey(r)}`" :key="releaseKey(r)">
+    <!-- What's new: one block per release, the newest (the one in use) first. -->
+    <div id="about-whats-new" class="space-y-2" data-settings-id="about-whatsNew">
+      <Card v-if="RELEASES.length === 0" body-class="p-4">
+        <p class="text-sm text-muted-foreground">{{ t('about.noNotes') }}</p>
+      </Card>
+      <Card v-for="r in RELEASES" :id="`release-${releaseKey(r)}`" :key="releaseKey(r)">
         <button
           type="button"
-          class="flex w-full min-h-[44px] items-center gap-2 px-4 py-2.5 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          class="flex w-full min-h-[44px] items-center gap-2 px-4 py-2.5 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           :aria-expanded="openKeys.has(releaseKey(r))"
           @click="toggle(r)"
         >
@@ -160,9 +163,8 @@ function summary(r: Release): string {
           <span class="text-sm font-semibold text-foreground">
             {{ r.version ? t('about.release', { version: r.version }) : t('about.nextRelease') }}
           </span>
-          <Badge v-if="r.version && r.version === appVersion" tone="primary" size="xs">{{ t('about.current') }}</Badge>
           <span class="text-xs text-muted-foreground tabular-nums">{{ formatDate(r.date) || r.date }}</span>
-          <span v-if="!openKeys.has(releaseKey(r))" class="ml-auto text-xs text-muted-foreground">{{ summary(r) }}</span>
+          <span class="ml-auto text-xs text-muted-foreground">{{ summary(r) }}</span>
         </button>
         <!-- Two columns: the label column takes the widest label, so every line of
              text starts at the same edge whatever the language. -->
@@ -172,7 +174,7 @@ function summary(r: Release): string {
             <span class="text-sm text-foreground leading-snug">{{ noteText(item, locale) }}</span>
           </li>
         </ul>
-      </section>
-    </Card>
+      </Card>
+    </div>
   </div>
 </template>
