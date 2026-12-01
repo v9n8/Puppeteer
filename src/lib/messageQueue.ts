@@ -146,6 +146,14 @@ export function sendDue(q: MessageQueue, overBudget: boolean): { queue: MessageQ
   return onTurnEnd(q, { status: 'done', overBudget })
 }
 
+/**
+ * The app started again: a mark left from before the quit is not the user
+ * coming back to the session, so it goes. The messages and any hold stay.
+ */
+export function dropDue(q: MessageQueue): MessageQueue {
+  return q.due ? { items: q.items, hold: q.hold } : q
+}
+
 const HOLDS: readonly string[] = ['failed', 'cancelled', 'budget']
 
 function sanitizeImage(raw: unknown): QueuedImage | null {

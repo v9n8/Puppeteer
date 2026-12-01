@@ -48,7 +48,7 @@ async function openWindow(name) {
   const { useMessageQueueStore } = await import(`${pathToFileURL(storeFile).href}?${name}`)
   const store = useMessageQueueStore()
   const win = {}
-  for (const k of ['enqueue', 'get', 'turnEnded', 'markTurnEnd', 'takeDue']) {
+  for (const k of ['enqueue', 'get', 'turnEnded', 'markTurnEnd', 'takeDue', 'clearDueMarks']) {
     win[k] = (...a) => { writer = name; try { return store[k](...a) } finally { writer = null } }
   }
   return win
@@ -134,4 +134,21 @@ test('the due mark survives a reload of the window', async () => {
   const after = await openWindow('M6-reloaded')
   assert.equal(after.get('X').due, true)
   assert.equal(after.takeDue('X', false)?.draft.text, 'first')
+})
+
+test('a new app launch drops every due mark but keeps the messages and holds', async () => {
+  reset()
+  const before = await openWindow('M7')
+  before.enqueue('X', draft('first'))
+  before.markTurnEnd('X', 'done')
+  before.enqueue('Y', draft('second'))
+  before.markTurnEnd('Y', 'failed')
+  const launched = await openWindow('M7-launched')
+  launched.clearDueMarks()
+  assert.ok(!launched.get('X').due)
+  assert.equal(launched.get('X').items.length, 1)
+  assert.equal(launched.get('Y').hold, 'failed')
+  assert.equal(launched.takeDue('X', false), null, 'nothing is sent at launch')
+  const reloaded = await openWindow('M7-reloaded')
+  assert.ok(!reloaded.get('X').due, 'the drop is stored')
 })

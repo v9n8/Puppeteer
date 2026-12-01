@@ -57,13 +57,15 @@ let n = 0
 /**
  * A composer of this window showing `shown`, with run-1's queue holding
  * `queued`. `stored` is left as is when `keepStorage` (a reload: the queue was
- * written before this window started).
+ * written before this window started); `newLaunch` is an app restart instead.
  */
-async function setup({ shown = 'run-1', queued = ['first', 'second'], owner = 'main', budgetOver = false, keepStorage = false } = {}) {
+async function setup({ shown = 'run-1', queued = ['first', 'second'], owner = 'main', budgetOver = false, keepStorage = false, newLaunch = false } = {}) {
   if (!keepStorage) stored.clear()
   globalThis.__owner = owner
   setActivePinia(createPinia())
   const store = useMessageQueueStore()
+  // The main window's setup, before any composer mounts (useMainWindowEvents).
+  if (newLaunch) store.clearDueMarks()
   for (const text of queued) store.enqueue('run-1', { text, images: [], files: [] })
   const { useComposerQueue } = await import(`${f(composerFile)}?${n++}`)
   const sent = []
@@ -167,6 +169,14 @@ test('after a reload the marked session sends when shown; an unmarked one sends 
   assert.deepEqual(unmarked.sent, [], 'a queue with no turn end since sends nothing by itself')
 })
 
+test('after an app restart the restored session sends nothing by itself and keeps its messages', async () => {
+  const before = await setup({ shown: 'run-2' })
+  await before.turnEnd()
+  const restored = await setup({ queued: [], keepStorage: true, newLaunch: true })
+  assert.deepEqual(restored.sent, [])
+  assert.equal(restored.store.get('run-1').items.length, 2)
+})
+
 // Wiring (the repo has no store-mount tests): static checks on the sources.
 const src = (p) => fs.readFileSync(path.join(root, p), 'utf8')
 
@@ -174,6 +184,13 @@ test('the main window marks the queue of every run whose turn ends', () => {
   const body = src('src/composables/useMainWindowEvents.ts').match(/async function listenMainWindowEvents\(\) \{[\s\S]*?\n {2}\}\n/)
   assert.ok(body, 'listenMainWindowEvents not found')
   assert.match(body[0], /live\.onAnyDone\(\(runId, _projectId, status\) => queueStore\.markTurnEnd\(runId, status\)\)/)
+})
+
+test('the main window drops the due marks once per app launch, in setup, before any composer mounts', () => {
+  const events = src('src/composables/useMainWindowEvents.ts')
+  const setupBody = events.slice(events.indexOf('export function useMainWindowEvents()'), events.indexOf('async function listenMainWindowEvents()'))
+  assert.match(setupBody, /if \(IS_MAIN_APP_WINDOW && isNewAppLaunch\(\)\) queueStore\.clearDueMarks\(\)/)
+  assert.match(src('src/App.vue'), /useMainWindowEvents\(\)/)
 })
 
 test('the composer no longer sends from a bare run:done, only from the due mark', () => {

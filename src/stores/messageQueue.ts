@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { reactive } from 'vue'
 import {
-  editQueued, emptyQueue, enqueue as enqueueMessage, markTurnEnd as markTurnEndOf, onTurnEnd, removeQueued,
+  dropDue, editQueued, emptyQueue, enqueue as enqueueMessage, markTurnEnd as markTurnEndOf, onTurnEnd, removeQueued,
   requeue as requeueMessage, sendDue, takeQueued, type MessageQueue, type QueueHold, type QueuedDraft, type QueuedMessage, type TurnEnd,
 } from '@/lib/messageQueue'
 import { createQueueStorage, type QueueBackend } from '@/lib/messageQueueStorage'
@@ -131,5 +131,16 @@ export const useMessageQueueStore = defineStore('messageQueue', () => {
     return send
   }
 
-  return { queues, get, enqueue, edit, remove, take, requeue, turnEnded, markTurnEnd, takeDue }
+  /**
+   * A new launch of the app (not a reload): drop every due mark, so a session
+   * restored on screen at launch sends nothing by itself. The main window calls
+   * this in setup, before any composer reads the marks.
+   */
+  function clearDueMarks() {
+    const stored = storage.readMerged(queues)
+    if (stored) replaceAll(stored)
+    for (const [runId, q] of Object.entries(queues)) if (q.due) write(runId, dropDue(q))
+  }
+
+  return { queues, get, enqueue, edit, remove, take, requeue, turnEnded, markTurnEnd, takeDue, clearDueMarks }
 })

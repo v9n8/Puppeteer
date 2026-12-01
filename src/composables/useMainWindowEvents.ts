@@ -48,6 +48,13 @@ import { FILE_WINDOW_DOCK, type FileWindowDock } from '@/lib/fileWindow'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { resolveRunProjects } from '@/lib/runReconcile'
 import { listenRunUnarchived } from '@/composables/useRunArchiveAction'
+import { IS_POPOUT_WINDOW, IS_SESSION_WINDOW } from '@/lib/windowMode'
+import { isRemoteMode } from '@/lib/ipc/remote'
+import { isNewAppLaunch } from '@/lib/appLaunch'
+
+// This machine's main window (App.vue calls the composable in every window; a
+// remote-desktop window shows another machine's runs).
+const IS_MAIN_APP_WINDOW = !IS_POPOUT_WINDOW && !IS_SESSION_WINDOW && !isRemoteMode()
 
 /**
  * Call in setup; then await the returned `listenMainWindowEvents()` once, from
@@ -63,6 +70,11 @@ export function useMainWindowEvents() {
   const conductorStore = useConductorStore()
   const draftsStore = useChatDraftsStore()
   const queueStore = useMessageQueueStore()
+  // A due mark means "the user comes back to a turn that ended", which a restart
+  // is not: drop the marks left from before the quit, so a session restored on
+  // screen sends nothing by itself. A reload keeps them. In setup, so it runs
+  // before any composer's due watcher.
+  if (IS_MAIN_APP_WINDOW && isNewAppLaunch()) queueStore.clearDueMarks()
   // Created up front: it adds the docked file's tab itself (stores/sessionTabs).
   useSessionTabsStore()
   const { toast } = useToast()

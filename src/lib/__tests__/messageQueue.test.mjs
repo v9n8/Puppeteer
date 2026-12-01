@@ -6,6 +6,7 @@ import {
   editQueued,
   emptyQueue,
   enqueue,
+  dropDue,
   isDueToSend,
   markTurnEnd,
   onTurnEnd,
@@ -277,6 +278,13 @@ test('sanitizeQueue: the due mark survives a reload; anything but true is droppe
   const marked = markTurnEnd(queueOf('a'), 'done')
   assert.deepEqual(sanitizeQueue(JSON.parse(JSON.stringify(marked))), marked)
   assert.ok(!('due' in sanitizeQueue({ ...queueOf('a'), due: 'yes' })))
+})
+
+test('dropDue: the mark goes, the messages and the hold stay; an unmarked queue is returned as is', () => {
+  const marked = markTurnEnd(queueOf('a', 'b'), 'done')
+  assert.deepEqual(dropDue(marked), { items: marked.items, hold: null })
+  const unmarked = queueOf('a')
+  assert.equal(dropDue(unmarked), unmarked)
 })
 
 test('isDueToSend: only a due queue with messages, no hold and no turn running', () => {
