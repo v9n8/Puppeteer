@@ -44,4 +44,25 @@ mod tests {
         assert_eq!(kind(ListKind::ResponseStyles), serde_json::json!({ "kind": "response_styles" }));
         assert_eq!(kind(ListKind::ModelCatalog), serde_json::json!({ "kind": "model_catalog" }));
     }
+
+    #[test]
+    fn every_list_write_command_emits_its_own_kind() {
+        use crate::commands::accounts_sync::tests::fn_body;
+        let mcp = "mcp_changed(&app);";
+        let styles = "emit_changed(&app, ListKind::ResponseStyles);";
+        let catalog = "emit_changed(&app, ListKind::ModelCatalog);";
+        let files = [
+            (include_str!("mcp.rs"), &["create_mcp_server", "update_mcp_server", "delete_mcp_server", "import_mcp_server"][..], mcp),
+            (include_str!("../mcp_discovery/commands.rs"), &["import_discovered_mcp", "sync_discovered_mcp"], mcp),
+            (include_str!("../mcp_discovery/connectors.rs"), &["set_mcp_connector_enabled"], mcp),
+            (include_str!("response_styles.rs"), &["create_response_style", "update_response_style", "delete_response_style", "restore_builtin_styles"], styles),
+            (include_str!("models.rs"), &["validate_claude_models", "refresh_codex_models"], catalog),
+        ];
+        for (src, fns, emit) in files {
+            let src = src.replace("\r\n", "\n");
+            for name in fns {
+                assert!(fn_body(&src, name).contains(emit), "{name} must call {emit}");
+            }
+        }
+    }
 }

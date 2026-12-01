@@ -4,6 +4,7 @@
 // Run: node --test src/lib/__tests__/listsSync.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { LISTS_CHANGED, startListsSync } from '../listsSync.ts'
 
 test('listens on the lists event and refreshes on its own kind', async () => {
@@ -30,4 +31,14 @@ test('an account change does not reach a list', async () => {
   handler({ payload: { kind: 'claude' } })
   handler({ payload: { kind: 'model_catalog' } })
   assert.equal(refreshed, 1)
+})
+
+// Wiring (the repo has no store-mount tests): each list store listens for its own kind.
+test('each list store re-reads on a change of its own kind only', () => {
+  const stores = { 'mcpServers.ts': 'mcp_servers', 'responseStyles.ts': 'response_styles', 'modelCatalog.ts': 'model_catalog' }
+  for (const [file, kind] of Object.entries(stores)) {
+    const src = readFileSync(new URL(`../../stores/${file}`, import.meta.url), 'utf8')
+    const kinds = [...src.matchAll(/startListsSync\(listen, '([a-z_]+)'/g)].map((m) => m[1])
+    assert.deepEqual(kinds, [kind], file)
+  }
 })

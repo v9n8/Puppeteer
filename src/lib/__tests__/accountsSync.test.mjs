@@ -3,6 +3,7 @@
 // Run: node --test src/lib/__tests__/accountsSync.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { ACCOUNTS_CHANGED, startAccountsSync } from '../accountsSync.ts'
 
 test('a change of the same kind triggers a refresh', async () => {
@@ -46,4 +47,15 @@ test('no event bridge is logged, not thrown', async () => {
     console.debug = debug
   }
   assert.equal(n, 1)
+})
+
+// Wiring (the repo has no store-mount tests): each account store listens for its own kind.
+const storeSource = (file) => readFileSync(new URL(`../../stores/${file}`, import.meta.url), 'utf8')
+
+test('each account store re-reads on a change of its own kind only', () => {
+  for (const kind of ['github', 'gitlab', 'aws', 'azure', 'google', 'claude', 'codex']) {
+    const src = storeSource(`${kind}Accounts.ts`)
+    const calls = src.match(/startAccountsSync\([^)]*\)/g) ?? []
+    assert.deepEqual(calls, [`startAccountsSync(listen, '${kind}', fetch)`], `${kind}Accounts.ts`)
+  }
 })
