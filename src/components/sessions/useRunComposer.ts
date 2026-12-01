@@ -353,12 +353,12 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     try {
       // Snapshot the transcript before any state reset wipes streamEntries.
       const transcript = sourceText.value
+      const override = await preflightBudget(targetEngine)
+      if (override === null) return // over budget on the target engine — abort handoff start
       // A live session can't be forked — stop it first, then continue on the new engine.
       if (currentStatus.value === 'running') {
         try { await runsStore.cancelRun(sourceId) } catch { /* best effort */ }
       }
-      const override = await preflightBudget(targetEngine)
-      if (override === null) return // over budget on the target engine — abort handoff start
       // Rust summarizes the transcript first (up to 90 s), hence "Summarizing context…".
       const { run, context_path, summary_lines } = await runsStore.createHandoffRun(sourceId, targetEngine, transcript)
       await runsStore.fetchRuns(projectId.value) // surface the new run in the sidebar
