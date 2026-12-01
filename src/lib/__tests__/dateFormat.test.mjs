@@ -39,6 +39,21 @@ test('a naive local date-time string reads as local time', () => {
   assert.equal(formatDateTime('2026-11-09T07:15'), '09/11/2026 07:15')
 })
 
+test('a date-only string is that day on the calendar, in any time zone', () => {
+  // `new Date('2026-12-01')` is UTC midnight: the day before west of Greenwich.
+  const tz = process.env.TZ
+  try {
+    for (const zone of ['America/Los_Angeles', 'Asia/Ho_Chi_Minh', 'UTC']) {
+      process.env.TZ = zone
+      assert.equal(formatDate('2026-12-01'), '01/12/2026', zone)
+      assert.equal(formatDate('2027-01-01'), '01/01/2027', zone)
+    }
+  } finally {
+    if (tz === undefined) delete process.env.TZ
+    else process.env.TZ = tz
+  }
+})
+
 test('does not depend on the UI language or the process locale', () => {
   const x = d(2026, 11, 12, 8, 3)
   const before = formatDateTime(x)

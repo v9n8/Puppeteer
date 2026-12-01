@@ -29,10 +29,23 @@ test('parseTurnCut keeps a known reason and a valid time, and blanks the rest', 
 })
 
 test('turnCutTime shows the date only when it is not today', () => {
-  const same = turnCutTime(today, now)
   const other = turnCutTime(earlier, now)
-  assert.match(same, /^\d{2}:\d{2}$/)
   assert.match(other, /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/)
+})
+
+test('turnCutTime today is a time-only label in the system locale\'s clock, as before', () => {
+  const orig = Date.prototype.toLocaleTimeString
+  const calls = []
+  Date.prototype.toLocaleTimeString = function (...args) {
+    calls.push(args)
+    return 'locale-time'
+  }
+  try {
+    assert.equal(turnCutTime(today, now), 'locale-time')
+  } finally {
+    Date.prototype.toLocaleTimeString = orig
+  }
+  assert.deepEqual(calls, [[undefined, { hour: '2-digit', minute: '2-digit' }]])
 })
 
 test('turnCutLabel words each reason, and falls back to the title alone', () => {

@@ -36,6 +36,7 @@ import {
 import { AppSelect, Banner, Button, Checkbox, EmptyState, Input, SegmentedControl, Skeleton } from '@/components/ui'
 import { relativeAge } from '@/lib/itemText'
 import { formatDate, ymdToDate } from '@/lib/dateValue'
+import { formatDate as formatAppDate } from '@/lib/dateFormat'
 import { dueStatus, localYmd } from '@/lib/todoDue'
 import { formatFullDate } from '@/lib/slackThreadUtils'
 import type { ItemRow } from './itemRow'
@@ -93,7 +94,7 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n()
 
-/** Deadline badges by row id: short date + urgency (a done todo is never late). */
+/** Deadline badges by row id: date + urgency (a done todo is never late). */
 const dueBadges = computed(() => {
   const today = localYmd()
   const out: Record<string, { label: string; title: string; tone: string }> = {}
@@ -102,12 +103,8 @@ const dueBadges = computed(() => {
     if (!d) continue
     const status = row.done ? 'later' : dueStatus(row.dueDate, today)
     out[row.id] = {
-      label: formatDate(d, locale.value, {
-        day: 'numeric',
-        month: 'short',
-        ...(row.dueDate!.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }),
-      }),
-      title: t('item.dueOn', { date: formatDate(d, locale.value, { dateStyle: 'full' }) }),
+      label: formatAppDate(row.dueDate!),
+      title: t('item.dueOn', { date: `${formatDate(d, locale.value, { weekday: 'long' })} ${formatAppDate(row.dueDate!)}` }),
       tone:
         status === 'overdue' ? 'bg-destructive/15 font-medium text-destructive'
         : status === 'today' || status === 'soon' ? 'bg-warning/15 font-medium text-warning'

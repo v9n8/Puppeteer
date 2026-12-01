@@ -13,7 +13,7 @@ import { Badge, Button, Card, ToggleSwitch } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { invoke } from '@/lib/tauri'
 import { CMD_SET_FEATURE, type FeatureTree } from '@/lib/featureGate'
-import { formatDateTimeFull } from '@/lib/dateFormat'
+import { formatDate, formatDateTimeFull } from '@/lib/dateFormat'
 import { useFeaturesStore } from '@/stores/features'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
 import { isRemoteMode } from '@/lib/ipc/remote'
@@ -161,7 +161,7 @@ function summary(r: Release): string {
             {{ r.version ? t('about.release', { version: r.version }) : t('about.nextRelease') }}
           </span>
           <Badge v-if="r.version && r.version === appVersion" tone="primary" size="xs">{{ t('about.current') }}</Badge>
-          <span class="text-xs text-muted-foreground tabular-nums">{{ r.date }}</span>
+          <span class="text-xs text-muted-foreground tabular-nums">{{ formatDate(r.date) || r.date }}</span>
           <span v-if="!openKeys.has(releaseKey(r))" class="ml-auto text-xs text-muted-foreground">{{ summary(r) }}</span>
         </button>
         <!-- Two columns: the label column takes the widest label, so every line of

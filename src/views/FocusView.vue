@@ -23,6 +23,7 @@ import { useFeaturesStore } from '@/stores/features'
 import { useFocusStore } from '@/stores/focus'
 import { useProjectsStore } from '@/stores/projects'
 import { moveDueDate } from '@/lib/taskKeys'
+import { formatDate } from '@/lib/dateFormat'
 import {
   CAPACITY_LOADING,
   CAPACITY_NO_ACCOUNT,
@@ -223,7 +224,7 @@ const keyboard = useTaskKeyboard({
 // ── Week: drag a card to another day (V3-39) ──
 function dayLabel(ymd: string): string {
   const [y, m, d] = ymd.split('-').map(Number)
-  return new Date(y, m - 1, d).toLocaleDateString(locale.value, { weekday: 'long', day: 'numeric', month: 'numeric' })
+  return `${new Date(y, m - 1, d).toLocaleDateString(locale.value, { weekday: 'long' })} ${formatDate(ymd)}`
 }
 async function moveToDay(id: string, date: string) {
   const todo = store.items.find((it) => it.todo.id === id)?.todo

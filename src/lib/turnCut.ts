@@ -3,7 +3,7 @@
 // this file reads it and words it. Kept free of Vue / DOM / `@/` imports so it can be
 // unit-tested with `node --test`.
 
-import { formatTime, formatDateTime, formatDateTimeFull } from './dateFormat.ts'
+import { formatDateTime, formatDateTimeFull } from './dateFormat.ts'
 
 export const TURN_CUT_TYPE = '_puppeteer_turn_cut'
 
@@ -30,11 +30,14 @@ export function parseTurnCut(e: Record<string, unknown>): TurnCut {
   return { reason, at: validTime(e.at) }
 }
 
-/** The time of a mark: the clock when it is today, the date and clock otherwise. */
+/**
+ * The time of a mark: the clock when it is today, the date and clock otherwise.
+ * The clock alone keeps the system's 12 / 24-hour choice, like other time-only labels.
+ */
 export function turnCutTime(at: string, now: Date): string {
   const d = new Date(at)
   if (d.toDateString() === now.toDateString()) {
-    return formatTime(d)
+    return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
   }
   return formatDateTime(d)
 }

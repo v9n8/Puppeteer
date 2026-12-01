@@ -6,8 +6,13 @@ export type DateInput = Date | string | number
 
 const two = (n: number) => String(n).padStart(2, '0')
 
+// `new Date('2026-12-01')` reads a date-only string as UTC midnight, which is
+// the day before west of Greenwich: read it as that day, local.
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/
+
 function toDate(v: DateInput): Date | null {
-  const d = v instanceof Date ? v : new Date(v)
+  const m = typeof v === 'string' ? DATE_ONLY.exec(v) : null
+  const d = m ? new Date(+m[1], +m[2] - 1, +m[3]) : v instanceof Date ? v : new Date(v)
   return Number.isNaN(d.getTime()) ? null : d
 }
 
