@@ -176,7 +176,7 @@
   },
   "discovery": {
     "globalTitle": "Global connections",
-    "globalHint": "Every MCP server set up on this machine outside Puppeteer: Claude and Codex config files, claude.ai connectors, plugins, managed settings and other apps. A Puppeteer run loads only the servers managed here; every other one is blocked. Import one to manage it (it starts off).",
+    "globalHint": "Every MCP server set up on this machine outside Puppeteer: Claude and Codex config files, claude.ai connectors, plugins, managed settings and other apps. A Puppeteer run loads only the servers managed here; every other one is blocked. Import one to manage it: it is on app-wide, and runs in a project only once that project switches it on.",
     "projectTitle": "Project and global connections",
     "projectHint": "Every MCP server a run in this Project could load: the Project's own config files and the global ones. A run loads only the servers Puppeteer manages (switch them on in the card above); every other one is blocked.",
     "groupProject": "Project",

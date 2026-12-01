@@ -257,7 +257,7 @@ fn vault(id: &str, env: &HashMap<String, String>, headers: &HashMap<String, Stri
     crate::secrets::set_mcp_secrets(id, env, headers).map_err(|e| e.to_string())
 }
 
-/// Import discovered rows into the MCP list (off app-wide), from a fresh scan. One outcome per
+/// Import discovered rows into the MCP list (on app-wide), from a fresh scan. One outcome per
 /// row id, in the import's shape.
 #[tauri::command]
 pub async fn import_discovered_mcp(

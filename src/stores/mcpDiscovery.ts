@@ -109,7 +109,7 @@ export const useMcpDiscoveryStore = defineStore('mcpDiscovery', () => {
     }
   }
 
-  /** Copy rows into the MCP list (off app-wide); one outcome per row id. */
+  /** Copy rows into the MCP list (on app-wide); one outcome per row id. */
   function importRows(rowIds: string[]): Promise<DiscoveryImportOutcome[]> {
     return withBusy(rowIds, async () => {
       const outcomes = await invoke<DiscoveryImportOutcome[]>(DISCOVERY_COMMANDS.importRows, { rowIds })

@@ -559,7 +559,7 @@ mod tests {
         let state = |v: &DiscoveryView, name: &str| v.global.iter().chain(&v.project).find(|r| r.name == name).map(|r| (r.state, r.server_id.clone()));
         assert_eq!(state(&view, "x"), Some((RowState::Managed, Some("mx".into()))));
         assert_eq!(state(&view, "y"), Some((RowState::Managed, Some("my".into()))));
-        assert!(!view.global.iter().find(|r| r.name == "x").unwrap().loaded_in_runs, "imported servers start off app-wide");
+        assert!(!view.global.iter().find(|r| r.name == "x").unwrap().loaded_in_runs, "a copy off app-wide is not loaded in runs");
 
         // `x` gets another arg, `gone` is removed, `new` is added; a VALUE change alone is no change.
         let project = &inputs.projects[0].path;

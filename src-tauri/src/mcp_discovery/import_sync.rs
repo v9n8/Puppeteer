@@ -2,8 +2,10 @@
 //!
 //! Both read a fresh scan (its exports hold the secret VALUEs, which go straight to the vault
 //! sink) and never write a source file (FR-11). An import goes through the import pipeline
-//! (`import::apply::import_server`: name clash → `<name>-2`, secrets to the vault), starts off
-//! app-wide (Q8) and remembers its source (`commands::mcp_sources`). A claude.ai connector has no
+//! (`import::apply::import_server`: name clash → `<name>-2`, secrets to the vault), starts on
+//! app-wide and remembers its source (`commands::mcp_sources`). On app-wide loads it nowhere yet: a
+//! run only gets the servers its project switched on (`mcp::resolve_run_mcp_servers`), so this just
+//! lets a project switch it on without a trip to Settings. A claude.ai connector has no
 //! launch fields: its import is a `claudeai` row of that one Claude profile, named
 //! `<run key>-<profile>` (names are unique; the run key stays the connector's own, see
 //! `connectors`). Sync is one-way, source → copy: launch fields, key names and VALUEs are
@@ -62,7 +64,7 @@ async fn import_found(db: &Db, found: &Found, store_secrets: SecretSink<'_>) -> 
         return Ok((Status::Skipped, copy.name.clone()));
     }
     let export = found.export.as_ref().ok_or(GONE)?;
-    let export = McpServerExport { enabled: false, ..export.clone() };
+    let export = McpServerExport { enabled: true, ..export.clone() };
     let candidate = crate::import::mcp_candidate(Path::new(&row.origin), &row.name, export);
     let pick = Pick { id: candidate.id.clone(), name: None, on_conflict: OnConflict::Rename };
     let (status, name) = import_server(db, &candidate, &pick, store_secrets).await?;
@@ -137,7 +139,7 @@ async fn import_connector(db: &Db, profile: &str, name: &str) -> Result<(Status,
     let server = free_server_name(db, &format!("{}-{}", connector_key(name), profile_slug(db, profile).await?)).await?;
     sqlx::query(
         "INSERT INTO mcp_servers (id, name, description, transport, args, env_keys, header_keys, enabled, created_at, \
-         source_kind, source_ref, source_name, connector_account) VALUES (?, ?, ?, ?, '[]', '[]', '[]', 0, ?, ?, ?, ?, ?)",
+         source_kind, source_ref, source_name, connector_account) VALUES (?, ?, ?, ?, '[]', '[]', '[]', 1, ?, ?, ?, ?, ?)",
     )
     .bind(uuid::Uuid::new_v4().to_string())
     .bind(&server)
@@ -275,7 +277,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_import_copies_off_app_wide_with_its_source_and_secrets_only_in_the_vault() {
+    async fn an_import_copies_on_app_wide_with_its_source_and_secrets_only_in_the_vault() {
         let base = tmp("import");
         let (inputs, files) = machine(&base);
         let before = bytes(&files);
@@ -308,7 +310,7 @@ mod tests {
             let (state, copy) = state_of(&f.row, &managed);
             let copy = copy.unwrap();
             assert_eq!(state, RowState::Managed, "{name}");
-            assert!(!copy.enabled, "{name} starts off app-wide");
+            assert!(copy.enabled, "{name} starts on app-wide");
             assert_eq!(copy.source_kind.as_deref(), Some(f.row.source.as_str()));
             assert_eq!(copy.source_fingerprint, f.row.fingerprint);
         }
@@ -324,6 +326,25 @@ mod tests {
         let again = import_rows(&db, &scan_files(&inputs).found, &ids[..1], &sink(&vault)).await;
         assert_eq!((again[0].status, again[0].name.as_deref()), (Status::Skipped, Some("x-2")));
         assert_eq!(managed_servers(&db).await.unwrap().len(), 4);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// On app-wide, an imported copy can be switched on for a project straight away; until then
+    /// the project's runs do not get it.
+    #[tokio::test]
+    async fn an_imported_copy_can_be_switched_on_for_a_project_at_once() {
+        let base = tmp("import-project");
+        let (inputs, _) = machine(&base);
+        let db = test_db().await;
+        let vault = Vault::default();
+        let found = scan_files(&inputs).found;
+        import_rows(&db, &found, &[id_of(&found, "y")], &sink(&vault)).await;
+        let id: String = sqlx::query_scalar("SELECT id FROM mcp_servers WHERE name = 'y'").fetch_one(&db).await.unwrap();
+        let on = |db: Db| async move { crate::commands::mcp_effective::servers_on(&db, Some("p1")).await.unwrap() };
+        assert!(!on(db.clone()).await.contains(&id), "not in the project's runs before the project switches it on");
+
+        mcp::set_project_mcp_server_enabled(&db, "p1", &id, true).await.unwrap();
+        assert!(on(db.clone()).await.contains(&id));
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -415,7 +436,7 @@ mod tests {
         let copy = &managed[0];
         assert_eq!(
             (copy.source_kind.as_deref(), copy.source_ref.as_deref(), copy.source_name.as_deref(), copy.connector_account.as_deref(), copy.enabled),
-            (Some("claudeai"), Some("acc-a"), Some("claude.ai Slack"), Some("acc-a"), false)
+            (Some("claudeai"), Some("acc-a"), Some("claude.ai Slack"), Some("acc-a"), true)
         );
         let transport: String = sqlx::query_scalar("SELECT transport FROM mcp_servers").fetch_one(&db).await.unwrap();
         assert_eq!(transport, "claudeai");
