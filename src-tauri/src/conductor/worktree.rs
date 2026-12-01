@@ -204,13 +204,17 @@ pub(crate) fn remove(root: &Path, worktree: &Path) {
 /// its worktree is kept until the user resumes or dismisses it. Returns how
 /// many were removed.
 pub async fn sweep(db: &Db, root: &Path) -> usize {
-    let kept: HashSet<PathBuf> = match sqlx::query_scalar::<_, String>(
-        "SELECT worktree_path FROM runs \
-         WHERE worktree_path IS NOT NULL AND (status != 'cancelled' OR interrupted_pending = 1)",
-    )
-    .fetch_all(db)
-    .await
-    {
+    // The connection goes back to the pool before the (slow) git removals.
+    let listed = match crate::db_slow::acquire_logged(db, "worktree_sweep").await {
+        Ok(mut conn) => sqlx::query_scalar::<_, String>(
+            "SELECT worktree_path FROM runs \
+             WHERE worktree_path IS NOT NULL AND (status != 'cancelled' OR interrupted_pending = 1)",
+        )
+        .fetch_all(&mut *conn)
+        .await,
+        Err(e) => Err(e),
+    };
+    let kept: HashSet<PathBuf> = match listed {
         Ok(paths) => paths.into_iter().map(PathBuf::from).collect(),
         // Without the list every worktree would look orphaned.
         Err(_) => return 0,

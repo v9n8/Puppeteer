@@ -4,6 +4,7 @@ mod azure_sandbox;
 mod commands;
 mod conductor;
 mod db;
+mod db_slow;
 mod features;
 mod focus;
 mod github;
@@ -278,6 +279,7 @@ pub fn run() {
             {
                 let db = db.clone();
                 tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(db_slow::USAGE_REBUILD_DELAY).await;
                     if let Err(e) = runs::model_usage::rebuild_from_logs(&db).await {
                         eprintln!("[usage] ledger rebuild from logs failed: {e}");
                     }
@@ -288,6 +290,7 @@ pub fn run() {
             {
                 let db = db.clone();
                 tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(db_slow::SEARCH_CATCH_UP_DELAY).await;
                     commands::session_search::catch_up(&db).await;
                 });
             }

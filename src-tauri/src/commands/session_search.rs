@@ -425,7 +425,8 @@ async fn write_pass(
     (records, bytes_read): (Vec<(i64, String)>, u64),
 ) -> Result<Try, String> {
     let mode = if read_against.is_some() { Mode::Append } else { Mode::Rebuild };
-    let mut tx = db.begin().await.map_err(|e| e.to_string())?;
+    let mut conn = crate::db_slow::acquire_logged(db, "session_search_write").await.map_err(|e| e.to_string())?;
+    let mut tx = sqlx::Acquire::begin(&mut conn).await.map_err(|e| e.to_string())?;
     let tx_started = std::time::Instant::now();
     // Write first: from here this is a write transaction, so a run deleted
     // meanwhile is either seen gone below or deletes these rows after us.

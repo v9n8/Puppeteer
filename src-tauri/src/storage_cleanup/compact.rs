@@ -57,7 +57,7 @@ fn size_on_disk(path: &Path) -> u64 {
 
 async fn compact_at(db: &Db, path: &Path) -> Result<Compacted, String> {
     let before_bytes = size_on_disk(path);
-    let mut conn = db.acquire().await.map_err(|e| e.to_string())?;
+    let mut conn = crate::db_slow::acquire_logged(db, "storage_cleanup_compact").await.map_err(|e| e.to_string())?;
     // VACUUM writes the new file through the WAL: checkpoint before, so it
     // starts from a short log, and after, so the log shrinks back.
     for sql in ["PRAGMA wal_checkpoint(TRUNCATE)", "VACUUM", "PRAGMA wal_checkpoint(TRUNCATE)"] {
