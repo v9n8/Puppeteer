@@ -29,6 +29,14 @@ export function dirtyKeysOfRuns(dirty: Iterable<string>, owns: (runId: string) =
   })
 }
 
+/**
+ * The keys of `keys` not answered yet: one action that asks in two steps (a fetch,
+ * then the linked issue number it needs) asks each unsaved tab once.
+ */
+export function keysToAsk(keys: string[], answered: ReadonlySet<string> | undefined): string[] {
+  return answered ? keys.filter((key) => !answered.has(key)) : keys
+}
+
 /** The part of a route the leave rule reads (vue-router's route fits). */
 export interface RouteLike {
   name?: unknown

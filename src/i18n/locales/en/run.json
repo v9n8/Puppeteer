@@ -520,6 +520,8 @@
     "discardTitle": "Discard unsaved changes",
     "discardMessage": "Unsaved changes in {names} will be lost. Close the tab anyway? | Unsaved changes in {names} will be lost. Close these tabs anyway?",
     "discard": "Discard",
+    "leaveMessage": "Unsaved changes in {names} will be lost. Leave this Session anyway?",
+    "leave": "Discard and leave",
     "hiddenTip": "{n} hidden tabs — click to see them",
     "hiddenTitle": "Hidden tabs · {n}",
     "detachTip": "Open in new window: show this file in its own window"

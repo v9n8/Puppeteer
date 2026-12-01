@@ -20,6 +20,7 @@ import { useRunArchiveFilter } from './useRunArchiveFilter'
 import { useRunArchiveAction } from '@/composables/useRunArchiveAction'
 import { useRunSelection } from './useRunSelection'
 import { resyncConfirmOptions, resyncRun } from '@/lib/runResync'
+import { linkedIssueNumber } from '@/lib/fetchInput'
 import type { RunSessionCore } from './useRunSessionCore'
 import type { RunConductor } from './useRunConductor'
 import type { RunLog } from './useRunLog'
@@ -366,8 +367,8 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
   }
 
   async function handleSubmitLinkedIssue() {
-    const n = parseInt(linkedIssueInput.value.trim())
-    if (isNaN(n) || n <= 0) { fetchError.value = t('run.enterValidIssueNumber'); return }
+    const n = linkedIssueNumber(linkedIssueInput.value)
+    if (n === null) { fetchError.value = t('run.enterValidIssueNumber'); return }
     await handleFetch(n)
   }
 

@@ -20,15 +20,18 @@ export function useSessionLeaveGuard() {
 
   /**
    * `fn` runs once the edits it would drop may go. `keep` names the Session still
-   * on screen after the call (null: none, a new one opens).
+   * on screen after the call (null: none, a new one opens); a call that will only
+   * refuse keeps the one on screen, so it does not ask. `answered`: shared by the
+   * steps of one action, so each asks only about what the others did not.
    */
   function guard<A extends unknown[]>(
     fn: (...args: A) => Promise<void>,
     keep: (...args: A) => string | null,
+    answered?: Set<string>,
   ): (...args: A) => Promise<void> {
     return async (...args) => {
       const kept = keep(...args)
-      if (await confirmLeave((runId) => runId !== kept)) await fn(...args)
+      if (await confirmLeave((runId) => runId !== kept, answered)) await fn(...args)
     }
   }
 

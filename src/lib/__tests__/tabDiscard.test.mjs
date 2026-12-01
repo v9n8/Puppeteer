@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { dirtyKey, dirtyAmong, dirtyKeysOfRuns, dirtyOfRuns, runsLeftByRoute, tabsClosedByOthers } from '../tabDiscard.ts'
+import { dirtyKey, dirtyAmong, dirtyKeysOfRuns, dirtyOfRuns, keysToAsk, runsLeftByRoute, tabsClosedByOthers } from '../tabDiscard.ts'
 import { emptyState, openTab, togglePin } from '../sessionTabs.ts'
 
 const A = 'file:a.ts'
@@ -73,6 +73,18 @@ test('dirtyKeysOfRuns: dropping the keys a Discard covered leaves nothing to ask
   assert.deepEqual([...dirty], [dirtyKey('r2', B)])
 })
 
+test('keysToAsk: a fetch that then needs a linked issue number asks once for the same edits', () => {
+  const answered = new Set()
+  const first = keysToAsk([dirtyKey('r1', A)], answered)
+  assert.deepEqual(first, [dirtyKey('r1', A)])
+  for (const key of first) answered.add(key)
+  // The number completes the same fetch: nothing new to ask.
+  assert.deepEqual(keysToAsk([dirtyKey('r1', A)], answered), [])
+  // A file edited in between still asks, for that file only.
+  assert.deepEqual(keysToAsk([dirtyKey('r1', A), dirtyKey('r1', B)], answered), [dirtyKey('r1', B)])
+  assert.deepEqual(keysToAsk([dirtyKey('r1', A)], undefined), [dirtyKey('r1', A)])
+})
+
 // Static wiring: the repo has no router / view mount tests.
 const src = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
@@ -85,9 +97,11 @@ test('route changes ask in the last router guard, before the view unmounts', () 
 test('every in-view Session switch of the run screen goes through the leave guard', () => {
   const session = src('../../components/sessions/useRunSession.ts')
   assert.match(session, /useSessionLeaveGuard\(/)
-  for (const name of ['loadRunLog', 'openSession', 'forkRun', 'handleNewSession', 'startNewEngineSession', 'doHandoff', 'handleFetch', 'handleSubmitLinkedIssue']) {
+  for (const name of ['loadRunLog', 'openSession', 'forkRun', 'handleNewSession', 'startNewEngineSession', 'doHandoff', 'handleSubmitLinkedIssue']) {
     assert.match(session, new RegExp(`\\b${name}: leave\\.`), name)
   }
+  assert.match(session, /guardedFetch = leave\.guard<\[override\?: number\]>\(\s*historyList\.handleFetch,/)
+  assert.match(session, /handleFetch: \(override\?: number\) => \{\s*fetchAnswered\.clear\(\)\s*return guardedFetch\(override\)/)
   // History opens and forks through the guarded log; the composer keeps the raw
   // loadRunLog, so a new session asked once up front is not asked again.
   assert.match(session, /useRunHistoryList\(core, conductor, guardedLog\)/)
@@ -122,4 +136,13 @@ test('opening a run from the tray, a notification or the dock asks before it pin
   askedBefore('../../composables/useMainWindowEvents.ts', 'async function openRunFromTray', 'tabsStore.open(')
   askedBefore('../../components/PermissionNotifier.vue', 'async function navigateToRun', 'tabsStore.open(')
   askedBefore('../../composables/useActiveRunRows.ts', 'async function open(row', 'tabsStore.open(')
+})
+
+test('a fetch asks only once its input can switch Session, and the leave confirm names leaving', () => {
+  const session = src('../../components/sessions/useRunSession.ts')
+  assert.match(session, /detectedRef\.value \? null : onScreen\(\)/)
+  assert.match(session, /linkedIssueNumber\(historyList\.linkedIssueInput\.value\) !== null \? null : onScreen\(\)/)
+  const discard = src('../../composables/useTabDiscard.ts')
+  assert.match(discard, /run\.sessionTabs\.leaveMessage/)
+  assert.match(discard, /run\.sessionTabs\.discardMessage/)
 })

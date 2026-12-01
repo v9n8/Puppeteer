@@ -23,6 +23,7 @@ import { useRunHeaderInfo, type RunHeaderInfo } from './useRunHeaderInfo'
 import { useRunHistoryList, type RunHistoryList } from './useRunHistoryList'
 import { useRunComposer, type RunComposer } from './useRunComposer'
 import { useSessionLeaveGuard } from './useSessionLeaveGuard'
+import { linkedIssueNumber } from '@/lib/fetchInput'
 
 export type RunSession = RunSessionCore & RunConductor & RunLog & LiveLogFind & RunHeaderInfo & RunHistoryList & RunComposer
 
@@ -50,13 +51,28 @@ export function createRunSession(): RunSession {
   late.closeRunSettingsMenu = composer.closeRunSettingsMenu
   late.dismissSelection = composer.selectionSurface.dismiss
   late.carryPicks = composer.carryPicks
+  // A call that will only refuse (busy, no usable fetch input) keeps the Session
+  // on screen, so it does not ask. A PR with no linked issue fails its fetch and
+  // asks for the number: the same fetch, so the edits discarded for it stay answered.
+  const onScreen = () => core.currentRunId.value
+  const fetchAnswered = new Set<string>()
+  const guardedFetch = leave.guard<[override?: number]>(
+    historyList.handleFetch, () => (historyList.detectedRef.value ? null : onScreen()), fetchAnswered,
+  )
   const session: RunSession = {
     ...core, ...conductor, ...guardedLog, ...liveFind, ...header, ...historyList, ...composer,
     handleNewSession: leave.guard(composer.handleNewSession, () => null),
-    startNewEngineSession: leave.guard(composer.startNewEngineSession, () => null),
-    doHandoff: leave.guard(composer.doHandoff, () => null),
-    handleFetch: leave.guard(historyList.handleFetch, () => null),
-    handleSubmitLinkedIssue: leave.guard(historyList.handleSubmitLinkedIssue, () => null),
+    startNewEngineSession: leave.guard(composer.startNewEngineSession, () => (composer.engineSwitchBusy.value ? onScreen() : null)),
+    doHandoff: leave.guard(composer.doHandoff, () => (composer.engineSwitchBusy.value ? onScreen() : null)),
+    handleFetch: (override?: number) => {
+      fetchAnswered.clear()
+      return guardedFetch(override)
+    },
+    handleSubmitLinkedIssue: leave.guard(
+      historyList.handleSubmitLinkedIssue,
+      () => (historyList.detectedRef.value && linkedIssueNumber(historyList.linkedIssueInput.value) !== null ? null : onScreen()),
+      fetchAnswered,
+    ),
   }
   useRunViewLifecycle(session)
   provide(RUN_SESSION, session)
