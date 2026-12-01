@@ -3059,7 +3059,7 @@ pub struct RunLogSearch {
 /// So are the user records the transcript (`lib/streamEvents.ts`) turns into
 /// collapsed markers or drops: harness-injected ones (`isMeta` / `isSynthetic`:
 /// skill bodies, local-command caveats) and a slash command's `<command-*>`
-/// wrapper, of which only the name, args and stdout are shown.
+/// wrapper, shown as the prompt `/name args` and its stdout.
 ///
 /// The session-search index (`session_search`) stores these texts. Since CA-21
 /// a growing log only appends records past the last indexed one, so rows
@@ -3089,33 +3089,13 @@ pub(crate) fn record_texts(v: &serde_json::Value) -> Vec<Cow<'_, str>> {
         .into_iter()
         .filter_map(|t| {
             if t.contains("<command-name>") || t.contains("<local-command-") {
-                let shown = shown_command_text(t);
+                let shown = super::transcript_lines::shown_command_text(t);
                 (!shown.is_empty()).then_some(Cow::Owned(shown))
             } else {
                 (!injected).then_some(Cow::Borrowed(t))
             }
         })
         .collect()
-}
-
-/// What the transcript shows of a slash-command message: the caveat for the
-/// model and the `<command-message>` echo are dropped, the name, args and
-/// stdout kept without their tags.
-fn shown_command_text(text: &str) -> String {
-    let mut s = text.to_string();
-    for (open, close) in [
-        ("<local-command-caveat>", "</local-command-caveat>"),
-        ("<command-message>", "</command-message>"),
-    ] {
-        while let Some(at) = s.find(open) {
-            let Some(len) = s[at..].find(close) else { break };
-            s.replace_range(at..at + len + close.len(), "");
-        }
-    }
-    for tag in ["command-name", "command-args", "local-command-stdout"] {
-        s = s.replace(&format!("<{tag}>"), "").replace(&format!("</{tag}>"), "");
-    }
-    s.trim().to_string()
 }
 
 /// Byte range of the first match of `needle` in `hay`. Case-insensitive

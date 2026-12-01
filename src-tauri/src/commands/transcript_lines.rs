@@ -84,6 +84,28 @@ fn wrapper_args(text: &str) -> &str {
         .map_or("", |(args, _)| args.trim())
 }
 
+/// What the transcript shows of a slash-command message: the prompt `/name args`
+/// as `streamUserMessage.ts` writes it (so the text on screen finds it), any
+/// other text, then the stdout. The model's caveat and `<command-message>` go.
+pub(crate) fn shown_command_text(text: &str) -> String {
+    let inner = |tag: &str| {
+        let open = format!("<{tag}>");
+        let start = text.find(&open)? + open.len();
+        Some(text[start..start + text[start..].find(&format!("</{tag}>"))?].trim())
+    };
+    let mut rest = text.to_string();
+    for tag in ["local-command-caveat", "command-message", "command-name", "command-args", "local-command-stdout"] {
+        let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
+        while let Some(at) = rest.find(&open) {
+            let Some(len) = rest[at..].find(&close) else { break };
+            rest.replace_range(at..at + len + close.len(), "");
+        }
+    }
+    let prompt = inner("command-name").map(|n| format!("{n} {}", inner("command-args").unwrap_or("")));
+    let parts = [prompt.as_deref().unwrap_or(""), rest.as_str(), inner("local-command-stdout").unwrap_or("")];
+    parts.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n")
+}
+
 /// The mirrored stream-json log being built.
 #[derive(Default)]
 pub(crate) struct MirrorLog {
@@ -317,5 +339,18 @@ mod tests {
         let (lines, _) = mirror(&transcript);
         assert_eq!(lines.len(), 4);
         assert_eq!(text_of(&lines[2]), "/compact");
+    }
+
+    #[test]
+    fn a_wrapper_is_searched_as_the_prompt_it_shows() {
+        use super::shown_command_text;
+        let older = "<command-name>/us</command-name>\n            <command-message>us</command-message>\n            <command-args>phân tích #12</command-args>";
+        assert_eq!(shown_command_text(older), "/us phân tích #12");
+        let newer = "<command-message>g-ba</command-message>\n<command-name>/g-ba</command-name>\n<command-args>#1327</command-args>";
+        assert_eq!(shown_command_text(newer), "/g-ba #1327");
+        let with_output = "<command-name>/cost</command-name><command-args></command-args>\n<local-command-stdout>Total cost: $0.12</local-command-stdout>";
+        assert_eq!(shown_command_text(with_output), "/cost\nTotal cost: $0.12");
+        assert_eq!(shown_command_text("<local-command-stdout></local-command-stdout>"), "");
+        assert_eq!(shown_command_text("<local-command-caveat>Caveat.</local-command-caveat>"), "");
     }
 }

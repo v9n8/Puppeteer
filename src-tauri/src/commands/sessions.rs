@@ -66,8 +66,8 @@ pub(crate) struct ParsedTranscript {
     /// Puppeteer stream-json log: one `{ type, message }` line per user/assistant
     /// turn (sidechains skipped), which `parseStreamLog` renders directly.
     pub log: String,
-    /// Resolved display title (ai-title, else first user message, else first
-    /// slash command with arguments).
+    /// Resolved display title (ai-title, else the first user message: a prompt or
+    /// a slash command with arguments).
     pub title: String,
     /// The transcript's last `ai-title`, when it has one (`title` is then this).
     pub ai_title: Option<String>,
@@ -90,7 +90,6 @@ pub(crate) fn parse_transcript(file: &Path, project_path: &str) -> Option<Parsed
     let mut log = MirrorLog::default();
     let mut ai_title: Option<String> = None;
     let mut first_message: Option<String> = None;
-    let mut slash_title: Option<String> = None;
     let mut model: Option<String> = None;
     let mut turn_count = 0i64;
     let mut usage = UsageTotals::default();
@@ -127,7 +126,7 @@ pub(crate) fn parse_transcript(file: &Path, project_path: &str) -> Option<Parsed
                     match super::transcript_lines::classify_user(&v, text.as_deref()) {
                         UserLine::Prompt => {}
                         UserLine::Command(cmd) => {
-                            push_command(&mut log, &mut slash_title, &cmd);
+                            push_command(&mut log, &mut first_message, &cmd);
                             continue;
                         }
                         UserLine::SkillBody | UserLine::ShellInput => {
@@ -159,7 +158,7 @@ pub(crate) fn parse_transcript(file: &Path, project_path: &str) -> Option<Parsed
             }
             "system" => {
                 if let Some(cmd) = super::transcript_lines::local_command(&v) {
-                    push_command(&mut log, &mut slash_title, &cmd);
+                    push_command(&mut log, &mut first_message, &cmd);
                 }
             }
             _ => {}
@@ -176,7 +175,7 @@ pub(crate) fn parse_transcript(file: &Path, project_path: &str) -> Option<Parsed
     let ai_title = ai_title.filter(|t| !t.trim().is_empty()).map(|t| truncate(&t, TITLE_MAX_CHARS));
     let title = match &ai_title {
         Some(t) => t.clone(),
-        None => title_from_first_message(first_message.as_deref().or(slash_title.as_deref())),
+        None => title_from_first_message(first_message.as_deref()),
     };
 
     Some(ParsedTranscript {
@@ -189,10 +188,12 @@ pub(crate) fn parse_transcript(file: &Path, project_path: &str) -> Option<Parsed
     })
 }
 
-/// Log a slash command line; the first one with arguments may name the session.
-fn push_command(log: &mut MirrorLog, slash_title: &mut Option<String>, cmd: &str) {
-    if slash_title.is_none() {
-        *slash_title = super::session_titles::slash_command_title(cmd);
+/// Log a slash command line. One with arguments is a first message like a typed
+/// prompt, since it shows as the prompt `/name args`; `/clear` and argument-less
+/// local commands (`/usage`, `/compact`) say nothing about the session.
+fn push_command(log: &mut MirrorLog, first_message: &mut Option<String>, cmd: &str) {
+    if first_message.is_none() {
+        *first_message = super::session_titles::slash_command_title(cmd);
     }
     log.push_command(cmd);
 }

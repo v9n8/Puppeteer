@@ -1,9 +1,10 @@
 //! Session titles on the import / sync path (`sessions::upsert_session_run_core`).
 //!
 //! A mirrored session is titled from its transcript: the last `ai-title` the
-//! Claude CLI wrote, else its first message, else its first slash command with
-//! arguments, else "Imported session". Any title but an `ai-title` is app-set
-//! (`runs.title_auto = 1`), so a later sync replaces it once with the
+//! Claude CLI wrote, else its first message, else "Imported session". A slash
+//! command with arguments counts as a message where it stands, as it shows as
+//! the prompt `/name args` (`streamUserMessage.ts`). Any title but an `ai-title`
+//! is app-set (`runs.title_auto = 1`), so a later sync replaces it once with the
 //! transcript's `ai-title`, as `runs::auto_title` does at a live turn end.
 
 use super::sessions::{truncate, ParsedTranscript, PLACEHOLDER_TITLE, TITLE_MAX_CHARS};
@@ -165,7 +166,7 @@ mod tests {
     }
 
     #[test]
-    fn the_parse_title_follows_ai_title_then_message_then_slash_command() {
+    fn the_parse_title_follows_ai_title_then_the_first_message_or_slash_command() {
         let cwd = "/proj";
         let p = parse(&(slash(cwd, "/us-acceptance", "#945") + &reply(cwd)));
         assert_eq!((p.title.as_str(), p.ai_title.as_deref()), ("/us-acceptance #945", None));
@@ -176,8 +177,11 @@ mod tests {
         let p = parse(&(slash(cwd, "/clear", "") + &slash(cwd, "/usage", "") + &reply(cwd)));
         assert_eq!(p.title, PLACEHOLDER_TITLE);
 
+        // A slash command is a message like a prompt: the earlier of the two names the session.
         let p = parse(&(slash(cwd, "/us", "abc") + &user(cwd, "Fix the login bug") + &reply(cwd)));
-        assert_eq!(p.title, "Fix the login bug");
+        assert_eq!(p.title, "/us abc");
+        let first = parse(&(user(cwd, "Fix the login bug") + &slash(cwd, "/us", "abc") + &reply(cwd)));
+        assert_eq!(first.title, "Fix the login bug");
         // The slash command keeps its place in the log; only the caveat is dropped.
         assert!(p.log.contains("<command-name>/us</command-name>") && !p.log.contains("local-command-caveat"), "{}", p.log);
 
