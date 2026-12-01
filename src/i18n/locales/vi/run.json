@@ -517,6 +517,9 @@
     "unpin": "Bỏ ghim",
     "close": "Đóng",
     "closeOthers": "Đóng tab khác",
+    "discardTitle": "Bỏ thay đổi chưa lưu",
+    "discardMessage": "Thay đổi chưa lưu trong {names} sẽ mất. Vẫn đóng tab? | Thay đổi chưa lưu trong {names} sẽ mất. Vẫn đóng các tab này?",
+    "discard": "Bỏ thay đổi",
     "hiddenTip": "{n} tab bị khuất — bấm để xem",
     "hiddenTitle": "Tab bị khuất · {n}",
     "detachTip": "Tách cửa sổ: mở tệp này ở cửa sổ riêng"

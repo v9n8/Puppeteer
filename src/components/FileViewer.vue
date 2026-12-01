@@ -58,6 +58,8 @@ const emit = defineEmits<{
   'open-file': [path: string, line: number | null]
   /** An http(s)/mailto link inside the markdown preview was clicked. */
   'open-url': [url: string]
+  /** Unsaved edits appeared / are gone (the host asks before closing the tab). */
+  dirty: [value: boolean]
 }>()
 
 const { t } = useI18n()
@@ -436,6 +438,7 @@ const editable = computed(() =>
   kind.value === 'text' && !truncated.value && !error.value && !loading.value,
 )
 const dirty = computed(() => editing.value && editContent.value !== content.value)
+watch(dirty, (v) => emit('dirty', v))
 
 function startEdit() {
   if (!editable.value) return

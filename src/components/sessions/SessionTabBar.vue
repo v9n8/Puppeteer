@@ -19,7 +19,9 @@ import {
   CONVERSATION, fileTabIcon, hiddenTabIndexes, orderedTabs, splitBlockedReason, tabLabel,
   type FileTab, type FileTabIcon, type SessionTab, type SessionTabId,
 } from '@/lib/sessionTabs'
+import { tabsClosedByOthers } from '@/lib/tabDiscard'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
+import { useTabDiscard } from '@/composables/useTabDiscard'
 import { requestCompare } from '@/composables/useFileCompare'
 import { useDragSort } from '@/composables/useDragSort'
 import FileTabMenuItems from '@/components/files/FileTabMenuItems.vue'
@@ -31,6 +33,7 @@ const props = withDefaults(defineProps<{ group?: 'all' | 'left' | 'right' }>(), 
 const { t } = useI18n()
 const { currentRunId, project, uiLayout } = useRunSession()
 const tabsStore = useSessionTabsStore()
+const { confirmDiscard } = useTabDiscard()
 
 const ICONS: Record<FileTabIcon, Component> = { code: FileCode, json: FileJson, image: FileImage, text: FileText, file: File }
 
@@ -65,8 +68,15 @@ function tabIcon(tab: SessionTab): Component {
 function select(id: SessionTabId) {
   if (runId.value) tabsStore.select(runId.value, id)
 }
-function close(id: SessionTabId) {
-  if (runId.value) tabsStore.close(runId.value, id)
+// X, Delete, middle-click and the menu all end here; a dirty file tab asks first.
+async function close(id: SessionTabId): Promise<boolean> {
+  if (!runId.value || !(await confirmDiscard(runId.value, [id]))) return false
+  tabsStore.close(runId.value, id)
+  return true
+}
+async function closeOthers(id: SessionTabId) {
+  if (!runId.value || !(await confirmDiscard(runId.value, tabsClosedByOthers(state.value, id)))) return
+  tabsStore.closeOthers(runId.value, id)
 }
 
 // ── Overflow: which tabs are out of view ───────────────────────────────────
@@ -162,7 +172,7 @@ function onTabClick(id: SessionTabId) {
 const focusedId = ref<SessionTabId | null>(null)
 const tabStop = computed(() => (focusedId.value && allIds.value.includes(focusedId.value) ? focusedId.value : activeId.value))
 
-function onKeydown(e: KeyboardEvent, id: SessionTabId) {
+async function onKeydown(e: KeyboardEvent, id: SessionTabId) {
   const ids = allIds.value
   const i = ids.indexOf(id)
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
@@ -176,7 +186,7 @@ function onKeydown(e: KeyboardEvent, id: SessionTabId) {
   } else if ((e.key === 'Delete' || e.key === 'Backspace') && id !== CONVERSATION) {
     e.preventDefault()
     const left = ids[i - 1] ?? ids[i + 1] ?? CONVERSATION
-    close(id)
+    if (!(await close(id))) return
     focusedId.value = left
     nextTick(() => tabEl(left)?.focus())
   }
@@ -339,7 +349,7 @@ function compareTab(tab: FileTab) {
           <X class="h-3.5 w-3.5 shrink-0" />
           {{ t('run.sessionTabs.close') }}
         </DropdownItem>
-        <DropdownItem @click="tabsStore.closeOthers(runId, menu.tab.id)">
+        <DropdownItem @click="closeOthers(menu.tab.id)">
           <span class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           {{ t('run.sessionTabs.closeOthers') }}
         </DropdownItem>

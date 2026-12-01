@@ -18,6 +18,7 @@ import type { QuoteSource } from '@/lib/quote'
 import type { FileTab } from '@/lib/sessionTabs'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { useToast } from '@/composables/useToast'
+import { pruneTabDirty, setTabDirty, useTabDiscard } from '@/composables/useTabDiscard'
 import { useRunSession } from './useRunSession'
 
 // `activeId`: the tab this area shows (the right side's while split, V3-27).
@@ -26,6 +27,7 @@ const { t } = useI18n()
 const { toast } = useToast()
 const { currentRunId, currentRun, project, runLabel, sessionRoot, sessionRootSettled } = useRunSession()
 const tabsStore = useSessionTabsStore()
+const { confirmDiscard } = useTabDiscard()
 
 const runId = computed(() => currentRunId.value ?? '')
 const projectPath = computed(() => project.value?.path ?? '')
@@ -38,10 +40,12 @@ const fileTabs = computed(() => state.value.tabs.filter((tab): tab is FileTab =>
 
 // Tabs shown at least once in this Session; the others mount on first view.
 const shown = ref(new Set<string>())
-watch(runId, () => { shown.value = new Set() })
+// Switching Session or leaving drops the viewers, and their edits with them.
+watch(runId, (_, old) => { shown.value = new Set(); if (old) pruneTabDirty(old, []) })
 watch(() => props.activeId, (id) => {
   if (id.startsWith('file:') && !shown.value.has(id)) shown.value = new Set([...shown.value, id])
 }, { immediate: true })
+watch(fileTabs, (tabs) => pruneTabDirty(runId.value, tabs.map((tab) => tab.id)))
 const mounted = computed(() => fileTabs.value.filter((tab) => shown.value.has(tab.id)))
 
 // Quote goes to this Session's composer, through the same route as a file window's,
@@ -86,6 +90,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   gone = true
+  pruneTabDirty(runId.value, [])
   unlisten.forEach((u) => u())
   unlisten = []
 })
@@ -99,6 +104,8 @@ function onOpenUrl(url: string) {
 
 async function detach(tab: FileTab) {
   const id = runId.value
+  // The window shows the saved file, so unsaved edits would be dropped with the tab.
+  if (!(await confirmDiscard(id, [tab.id]))) return
   try {
     await openFileWindow(projectPath.value, tab.path, tab.line, id, sessionRoot.value)
     tabsStore.close(id, tab.id)
@@ -122,6 +129,7 @@ async function detach(tab: FileTab) {
       :quote-target="quoteTarget"
       @open-file="onOpenFile"
       @open-url="onOpenUrl"
+      @dirty="setTabDirty(runId, tab.id, $event)"
     >
       <template #actions>
         <Button
