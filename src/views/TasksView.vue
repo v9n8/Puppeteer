@@ -109,6 +109,16 @@ const viewOptions = computed(() =>
 const filter = reactive<FocusFilter>({ projectId: '', sourceType: '', ...readStored<Partial<FocusFilter>>(FILTER_KEY, {}) })
 if (initial.projectId !== null) filter.projectId = initial.projectId
 watch(filter, (f) => writeStored(FILTER_KEY, { projectId: f.projectId, sourceType: f.sourceType }))
+// A saved project filter whose project was removed since: back to all projects, not an empty board.
+// An empty list is "not loaded yet", so a valid filter is never dropped before the projects arrive.
+watch(
+  () => projects.projects,
+  (list) => {
+    const id = filter.projectId
+    if (list.length && id && id !== FILTER_NONE && !list.some((p) => p.id === id)) filter.projectId = ''
+  },
+  { immediate: true },
+)
 
 const projectOptions = computed(() => [
   { value: '', label: t('focus.filters.allProjects') },

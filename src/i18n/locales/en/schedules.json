@@ -78,6 +78,7 @@
     "every_minutes": "Minutes must be a whole number from 1 to 10080 (a week).",
     "time": "Pick a time.",
     "weekdays": "Pick at least one day.",
-    "once_at": "Pick a date and time."
+    "once_at": "Pick a date and time.",
+    "once_past": "That date and time has passed. Pick a time in the future."
   }
 }

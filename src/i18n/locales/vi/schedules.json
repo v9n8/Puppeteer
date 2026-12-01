@@ -78,6 +78,7 @@
     "every_minutes": "Số phút phải là số nguyên từ 1 tới 10080 (một tuần).",
     "time": "Chọn giờ.",
     "weekdays": "Chọn ít nhất một ngày.",
-    "once_at": "Chọn ngày giờ."
+    "once_at": "Chọn ngày giờ.",
+    "once_past": "Ngày giờ này đã qua. Chọn một thời điểm trong tương lai."
   }
 }

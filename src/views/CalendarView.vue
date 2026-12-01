@@ -121,7 +121,8 @@ function openCreate(defaultStart?: Date) {
 }
 
 useCalendarKeys(action => {
-  if (!store.accounts.length) return
+  // The event detail drawer is open: ←/→/N must not move the week or open a form behind it.
+  if (!store.accounts.length || detailOpen.value) return
   if (action === 'prev') store.step(-1)
   else if (action === 'next') store.step(1)
   else if (action === 'today') store.today()

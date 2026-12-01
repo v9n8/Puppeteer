@@ -107,6 +107,19 @@ test('formError names the first field the backend would refuse', () => {
   assert.equal(formError(filled({ kind: 'interval', time: 'bad', once_at: '' })), null)
 })
 
+test('formError refuses a one-time slot that is not ahead of now', () => {
+  const now = new Date(2026, 10, 9, 7, 15).getTime() // 2026-11-09 07:15 on this machine's clock
+  const once = (at) => formError(filled({ kind: 'once', once_at: at }), now)
+  assert.equal(once('2026-11-09T07:14'), 'once_past')
+  assert.equal(once('2026-11-09T07:15'), 'once_past')
+  assert.equal(once('2026-11-09T07:16'), null)
+  assert.equal(once('2027-01-01T00:00'), null)
+  // A badly formed value is still reported as such, not as "past".
+  assert.equal(once('2026-11-09'), 'once_at')
+  // The default clock is the real one: a slot years ahead passes.
+  assert.equal(formError(filled({ kind: 'once', once_at: '2099-01-01T00:00' })), null)
+})
+
 test('canRunNow needs this machine and a saved schedule, on or off', () => {
   assert.equal(canRunNow(schedule(null, { enabled: false }), false), true)
   assert.equal(canRunNow(schedule(null), false), true)

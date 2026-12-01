@@ -74,7 +74,7 @@ export interface ScheduleForm {
   once_at: string
 }
 
-export type FormError = 'name' | 'prompt' | 'project' | 'every_minutes' | 'time' | 'weekdays' | 'once_at'
+export type FormError = 'name' | 'prompt' | 'project' | 'every_minutes' | 'time' | 'weekdays' | 'once_at' | 'once_past'
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 const ONCE_RE = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/
@@ -127,8 +127,12 @@ export function timingFromForm(f: ScheduleForm): Timing {
   }
 }
 
-/** The first field the backend would refuse (same rules as `schedules::validate`), or null. */
-export function formError(f: ScheduleForm): FormError | null {
+/**
+ * The first field the backend would refuse (same rules as `schedules::validate`), or null.
+ * A one-time slot at or before `now` is refused here too: the backend saves it but
+ * can never switch it on.
+ */
+export function formError(f: ScheduleForm, now: number = Date.now()): FormError | null {
   if (!f.project_id) return 'project'
   const name = f.name.trim()
   if (!name || name.length > 200) return 'name'
@@ -140,7 +144,16 @@ export function formError(f: ScheduleForm): FormError | null {
   if ((f.kind === 'daily' || f.kind === 'weekly') && !TIME_RE.test(f.time)) return 'time'
   if (f.kind === 'weekly' && f.weekdays.length === 0) return 'weekdays'
   if (f.kind === 'once' && !ONCE_RE.test(f.once_at)) return 'once_at'
+  if (f.kind === 'once' && onceAtMs(f.once_at) <= now) return 'once_past'
   return null
+}
+
+/** `YYYY-MM-DDTHH:MM` on this machine's clock, as epoch ms (the backend reads it as local time too). */
+function onceAtMs(at: string): number {
+  const [date, time] = at.split('T')
+  const [y, m, d] = date.split('-').map(Number)
+  const [hh, mm] = time.split(':').map(Number)
+  return new Date(y, m - 1, d, hh, mm).getTime()
 }
 
 export function inputFromForm(f: ScheduleForm): ScheduleInput {
