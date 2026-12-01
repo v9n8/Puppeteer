@@ -370,7 +370,8 @@ jobs:
           - os: ubuntu-22.04
             name: linux
             target: x86_64-unknown-linux-gnu
-            bundles: appimage,deb
+            # The AppImage has its own step (Bundle AppImage).
+            bundles: deb
     defaults:
       run:
         shell: bash
@@ -466,6 +467,47 @@ jobs:
             args+=(--config "$RUNNER_TEMP/signing.json")
           fi
           pnpm tauri bundle "${args[@]}"
+
+      # linuxdeploy sets an rpath with patchelf on every ELF file under usr/lib,
+      # and that rewrite breaks the Claude CLI (a Bun single-file binary): the
+      # loader segfaults on it, ldd fails and linuxdeploy aborts. So the
+      # AppImage is bundled with an empty file in the CLI's place, then
+      # unpacked, given the untouched CLI and packed again by the AppImage
+      # plugin alone, which only compresses. The .deb is not patched and keeps
+      # the real CLI from the step above.
+      - name: Bundle AppImage
+        if: runner.os == 'Linux'
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          cli=sidecar/node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/claude
+          real="$RUNNER_TEMP/claude"
+          mv "$cli" "$real"
+          : > "$cli"
+          pnpm tauri bundle --target "$TARGET" --bundles appimage --ci
+          mv "$real" "$cli"
+
+          cd "src-tauri/target/$TARGET/release/bundle/appimage"
+          shopt -s nullglob
+          images=(*.AppImage)
+          if (( ${#images[@]} != 1 )); then
+            echo "::error::expected exactly one AppImage, found ${#images[@]}"
+            exit 1
+          fi
+          image=${images[0]}
+          "./$image" --appimage-extract > /dev/null
+          rm "$image"
+          cp "$GITHUB_WORKSPACE/$cli" "squashfs-root/usr/lib/Puppeteer/$cli"
+          # Tauri downloads this plugin into its cache while bundling.
+          OUTPUT="$image" ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 \
+            "$HOME/.cache/tauri/linuxdeploy-plugin-appimage.AppImage" --appdir squashfs-root
+          rm -rf squashfs-root
+
+          # The CLI in the final AppImage must be the untouched one.
+          "./$image" --appimage-extract > /dev/null
+          cmp "squashfs-root/usr/lib/Puppeteer/$cli" "$GITHUB_WORKSPACE/$cli"
+          rm -rf squashfs-root
 
       - name: Collect release assets
         env:
