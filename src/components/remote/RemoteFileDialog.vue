@@ -2,6 +2,7 @@
 // File browser of the controlled machine, shown in a remote-desktop window in
 // place of the native open/save dialogs and Finder (see src/lib/ipc/native.ts).
 // Mounted on demand in its own small app; resolves through `done`.
+import { formatDateTime } from '@/lib/dateFormat'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowUp, Download, File, Folder, Home, RefreshCw } from 'lucide-vue-next'
@@ -37,7 +38,7 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{ done: [paths: string[] | null] }>()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
 const dir = ref('')
 const pathInput = ref('')
@@ -101,8 +102,6 @@ const confirmLabel = computed(() => {
   if (props.mode === 'browse') return t('remoteFiles.downloadOpen')
   return props.directory && selectedEntries.value.length === 0 ? t('remoteFiles.chooseThisFolder') : t('remoteFiles.open')
 })
-
-const dateFmt = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }))
 
 async function navigate(path: string, select?: string) {
   loading.value = true
@@ -251,7 +250,7 @@ onMounted(async () => {
           <span class="flex-1 truncate">{{ e.name }}</span>
           <span class="w-20 shrink-0 text-right tabular-nums text-muted-foreground">{{ e.is_dir ? '' : formatSize(e.size) }}</span>
           <span class="w-40 shrink-0 text-right tabular-nums text-muted-foreground">
-            {{ e.modified ? dateFmt.format(e.modified) : '' }}
+            {{ e.modified ? formatDateTime(e.modified) : '' }}
           </span>
         </div>
       </div>

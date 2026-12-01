@@ -10,6 +10,7 @@
  * Active / Done switch are models owned by the parent, so they survive a trip
  * to the editor and back.
  */
+import { formatDate } from '@/lib/dateFormat'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { X } from 'lucide-vue-next'
@@ -47,7 +48,7 @@ const emit = defineEmits<{
   'clear-error': []
 }>()
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
 /** Project filter ('' = every project), picked in the tab header. */
 const projectFilter = defineModel<string>('projectId', { required: true })
@@ -91,7 +92,7 @@ const isEmpty = computed(() => (tab.value === 'active' ? groups.value.length ===
 function formatDay(ymd: string): string {
   const [y, m, d] = ymd.split('-').map(Number)
   if (!y || !m || !d) return ymd
-  return new Date(y, m - 1, d).toLocaleDateString(locale.value, { day: '2-digit', month: '2-digit' })
+  return formatDate(new Date(y, m - 1, d))
 }
 
 /** The due chip of a row: text + tone. */

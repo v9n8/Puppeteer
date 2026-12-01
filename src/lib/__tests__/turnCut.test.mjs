@@ -31,8 +31,8 @@ test('parseTurnCut keeps a known reason and a valid time, and blanks the rest', 
 test('turnCutTime shows the date only when it is not today', () => {
   const same = turnCutTime(today, now)
   const other = turnCutTime(earlier, now)
-  assert.match(same, /\d/)
-  assert.ok(other.length > same.length, `${other} vs ${same}`)
+  assert.match(same, /^\d{2}:\d{2}$/)
+  assert.match(other, /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/)
 })
 
 test('turnCutLabel words each reason, and falls back to the title alone', () => {
@@ -42,6 +42,10 @@ test('turnCutLabel words each reason, and falls back to the title alone', () => 
   }
   assert.equal(turnCutLabel({ reason: '', at: '' }, now, t), 'title')
   assert.equal(turnCutLabel({ reason: 'user', at: '' }, now, t), 'title')
+})
+
+test('turnCutTooltip carries the full date, time and seconds', () => {
+  assert.match(turnCutTooltip({ reason: 'user', at: today }, t), /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2}$/)
 })
 
 test('turnCutTooltip explains an app_closed time and is empty without one', () => {

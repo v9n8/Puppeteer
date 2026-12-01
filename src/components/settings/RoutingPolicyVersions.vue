@@ -3,6 +3,7 @@
 // proposal a recompute left while automatic updates are off, and the version
 // log — each version's moves with the counts behind them, its full text, and
 // "Go back to this version" (asks first; switches automatic updates off).
+import { formatDateTime } from '@/lib/dateFormat'
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { History, RefreshCw } from 'lucide-vue-next'
@@ -111,7 +112,7 @@ function basisText(c: RoutingChange): string {
           <span class="font-semibold tabular-nums">v{{ v.version }}</span>
           <Badge>{{ sourceLabel(v.source) }}</Badge>
           <Badge v-if="i === 0" tone="primary">{{ t('routing.versions.current') }}</Badge>
-          <span class="text-2xs text-muted-foreground">{{ new Date(v.created_at).toLocaleString() }}</span>
+          <span class="text-2xs text-muted-foreground">{{ formatDateTime(v.created_at) }}</span>
           <span class="ml-auto flex gap-1.5">
             <Button variant="ghost" size="xs" @click="viewing = v">{{ t('routing.versions.viewText') }}</Button>
             <Button v-if="i > 0" variant="outline" size="xs" :disabled="busy" @click="goBack(v)">

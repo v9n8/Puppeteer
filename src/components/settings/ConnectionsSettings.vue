@@ -5,6 +5,7 @@
 // editor (edit, delete, sign in again…), and "Add connection" opens that
 // editor's add flow. `filter` is v-model so `?section=github` deep links land
 // on that type.
+import { formatDateTime } from '@/lib/dateFormat'
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertTriangle, CheckCircle2, KeyRound, LogIn, Plug, Plus, ShieldCheck } from 'lucide-vue-next'
@@ -116,7 +117,7 @@ function checkLine(row: ConnectionRow): { outcome: CheckResult['outcome']; text:
 function statusText(row: ConnectionRow): string {
   if (row.status === 'validated' && row.validatedAt) {
     const d = new Date(row.validatedAt)
-    if (!isNaN(d.getTime())) return t('settings.connections.status.validatedAt', { time: d.toLocaleString() })
+    if (!isNaN(d.getTime())) return t('settings.connections.status.validatedAt', { time: formatDateTime(d) })
   }
   return t(`settings.connections.status.${row.status}`)
 }

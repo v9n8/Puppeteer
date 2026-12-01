@@ -13,6 +13,7 @@
 // time (< 38rem; a stale time is never hidden) → author (< 36rem). Title and
 // the action button always stay (the button goes icon-only, title + aria-label
 // kept). "+ Todo" (icon) files a todo for the PR (Focus §3.1).
+import { formatDate } from '@/lib/dateFormat'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
@@ -139,7 +140,7 @@ function relativeTime(iso: string): string {
   if (hours < 24) return t('prInbox.hoursAgo', { hours })
   const days = Math.round(hours / 24)
   if (days < 30) return t('prInbox.daysAgo', { days })
-  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return formatDate(iso)
 }
 </script>
 

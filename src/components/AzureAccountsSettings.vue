@@ -5,6 +5,7 @@
 // subscription) and delete. Adding an account opens the browser sign-in and the
 // backend call blocks until the user finishes it. Opened from the Connections
 // list on one account (`accountId`), or with none on the add form.
+import { formatDateTime } from '@/lib/dateFormat'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -45,7 +46,7 @@ function needsLogin(acc: AzureAccount): boolean {
 function fmtTime(iso: string | null | undefined): string {
   if (!iso) return ''
   const d = new Date(iso)
-  return isNaN(d.getTime()) ? '' : d.toLocaleString()
+  return isNaN(d.getTime()) ? '' : formatDateTime(d)
 }
 
 // Validation without touching the busy flag, so the login flow can re-validate

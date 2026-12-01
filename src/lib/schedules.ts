@@ -1,6 +1,8 @@
 // Schedules screen (`orchestration.schedules`): the shapes of src-tauri/src/schedules
 // and the editor form, as pure functions (tested in __tests__/schedules.test.mjs).
 
+import { formatDateTime } from './dateFormat.ts'
+
 export const CMD_LIST_SCHEDULES = 'list_schedules'
 export const CMD_SAVE_SCHEDULE = 'save_schedule'
 export const CMD_DELETE_SCHEDULE = 'delete_schedule'
@@ -205,6 +207,6 @@ export function timingSummary(t: Timing | null): { key: string; params: Record<s
     case 'weekly':
       return { key: 'weekly', params: { time: t.time, days: t.weekdays } }
     case 'once':
-      return { key: 'once', params: { at: t.at.replace('T', ' ') } }
+      return { key: 'once', params: { at: formatDateTime(t.at) || t.at } }
   }
 }

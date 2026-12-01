@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate } from '@/lib/dateFormat'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
@@ -276,9 +277,7 @@ function openFromMenu() {
 
 function fmt(iso: string | null): string {
   if (!iso) return '—'
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return '—'
-  return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`
+  return formatDate(iso) || '—'
 }
 </script>
 

@@ -5,6 +5,7 @@
 // first and flagged, since their edits are lost. The rewind is refused if the
 // files change after this list was made. An edited message's Send (UX-30)
 // confirms here too, before the edit goes out.
+import { formatDateTime } from '@/lib/dateFormat'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertTriangle } from 'lucide-vue-next'
@@ -60,7 +61,7 @@ const changes = computed(() =>
 const outsideCount = computed(() => changes.value.filter((c) => c.outside).length)
 const when = computed(() => {
   const at = preview.value?.created_at
-  return at ? new Date(at).toLocaleString() : ''
+  return at ? formatDateTime(at) : ''
 })
 
 async function confirm() {

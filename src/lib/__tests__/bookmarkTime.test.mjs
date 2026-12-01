@@ -9,39 +9,33 @@ const at = (y, mo, d, h, mi) => new Date(y, mo - 1, d, h, mi).toISOString()
 const now = new Date(2026, 10, 16, 15, 0)
 
 test('same day is today', () => {
-  assert.deepEqual(bookmarkWhen(at(2026, 11, 16, 10, 41), now, 'en'), { time: '10:41', day: 'today' })
+  assert.deepEqual(bookmarkWhen(at(2026, 11, 16, 10, 41), now), { time: '10:41', day: 'today' })
 })
 
 test('previous day is yesterday, even across midnight', () => {
-  assert.deepEqual(bookmarkWhen(at(2026, 11, 15, 9, 12), now, 'vi'), { time: '09:12', day: 'yesterday' })
+  assert.deepEqual(bookmarkWhen(at(2026, 11, 15, 9, 12), now), { time: '09:12', day: 'yesterday' })
   const early = new Date(2026, 10, 16, 0, 5)
-  assert.equal(bookmarkWhen(at(2026, 11, 15, 23, 59), early, 'en').day, 'yesterday')
+  assert.equal(bookmarkWhen(at(2026, 11, 15, 23, 59), early).day, 'yesterday')
 })
 
-test('older this year is a date without the year', () => {
-  const w = bookmarkWhen(at(2026, 11, 12, 8, 3), now, 'en')
+test('older this year is dd/MM/yyyy', () => {
+  const w = bookmarkWhen(at(2026, 11, 12, 8, 3), now)
   assert.equal(w.day, 'date')
   assert.equal(w.time, '08:03')
-  assert.ok(w.date.includes('12') && !w.date.includes('2026'))
+  assert.equal(w.date, '12/11/2026')
 })
 
-test('another year carries the year', () => {
-  const w = bookmarkWhen(at(2025, 12, 31, 23, 0), now, 'en')
+test('another year is the same format', () => {
+  const w = bookmarkWhen(at(2025, 12, 31, 23, 0), now)
   assert.equal(w.day, 'date')
-  assert.ok(w.date.includes('2025'))
+  assert.equal(w.date, '31/12/2025')
 })
 
 test('year boundary: Dec 31 is yesterday on Jan 1', () => {
   const jan1 = new Date(2027, 0, 1, 9, 0)
-  assert.equal(bookmarkWhen(at(2026, 12, 31, 20, 0), jan1, 'en').day, 'yesterday')
-})
-
-test('locale picks the date format', () => {
-  const en = bookmarkWhen(at(2026, 11, 12, 8, 3), now, 'en').date
-  const vi = bookmarkWhen(at(2026, 11, 12, 8, 3), now, 'vi').date
-  assert.notEqual(en, vi)
+  assert.equal(bookmarkWhen(at(2026, 12, 31, 20, 0), jan1).day, 'yesterday')
 })
 
 test('an unparsable date gives null', () => {
-  assert.equal(bookmarkWhen('c', now, 'en'), null)
+  assert.equal(bookmarkWhen('c', now), null)
 })

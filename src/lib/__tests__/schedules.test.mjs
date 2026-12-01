@@ -146,7 +146,7 @@ test('timingSummary picks a key per kind', () => {
     key: 'weekly',
     params: { time: '08:30', days: [1, 3] },
   })
-  assert.deepEqual(timingSummary({ kind: 'once', at: '2026-11-09T07:15' }), { key: 'once', params: { at: '2026-11-09 07:15' } })
+  assert.deepEqual(timingSummary({ kind: 'once', at: '2026-11-09T07:15' }), { key: 'once', params: { at: '09/11/2026 07:15' } })
   assert.deepEqual(timingSummary(null), { key: 'invalid', params: {} })
 })
 

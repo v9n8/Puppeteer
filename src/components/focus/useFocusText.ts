@@ -1,5 +1,6 @@
 // Wording of the Focus board in the user's language: relative due labels, spans,
 // estimates and the "why here" tooltip built from the backend's reasons (BR-05).
+import { formatDateTime } from '@/lib/dateFormat'
 import { useI18n } from 'vue-i18n'
 import {
   dayDiff,
@@ -100,9 +101,7 @@ export function useFocusText() {
 
   /** Local date-time of an RFC3339 instant. */
   function stamp(iso: string | null | undefined): string {
-    const d = iso ? new Date(iso) : null
-    if (!d || Number.isNaN(d.getTime())) return ''
-    return d.toLocaleString(locale.value, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    return iso ? formatDateTime(iso) : ''
   }
 
   return { span, due, dueText, reasonText, whyText, stamp, shortDate }

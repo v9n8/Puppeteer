@@ -1,6 +1,8 @@
 // Wire types for Settings → Devices → Backup (file backup). Mirrors
 // `src-tauri/src/commands/settings_backup.rs`.
 
+import { formatDateTimeFull } from './dateFormat.ts'
+
 export interface BackupInfo {
   exportedAt: string
   appVersion: string
@@ -29,5 +31,5 @@ export const BACKUP_SECTION_KEYS = [
 
 export function formatExportedAt(value: string) {
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
+  return Number.isNaN(date.getTime()) ? value : formatDateTimeFull(date)
 }

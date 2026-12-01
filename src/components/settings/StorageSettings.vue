@@ -4,6 +4,7 @@
 // cleanup, and the age after which finished sessions are archived
 // (`archive_auto_days`, `storage_cleanup::archive_auto`). Per machine: Remote Control cannot change it and a backup leaves it
 // out. What is on disk, and "Clean now", live on the Stats page.
+import { formatDateTime } from '@/lib/dateFormat'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
@@ -37,7 +38,7 @@ const lastText = computed(() => {
   const l = formatLast(last.value)
   if (!l) return t('storageCleanup.settings.never')
   const text = t('storageCleanup.settings.lastSummary', {
-    when: l.at.toLocaleString(),
+    when: formatDateTime(l.at),
     trigger: t(`storageCleanup.settings.trigger.${l.trigger}`),
     files: l.files.toLocaleString(),
     size: formatSize(l.bytes),

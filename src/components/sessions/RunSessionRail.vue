@@ -28,7 +28,7 @@ const {
   leftTab, fetchError, needsLinkedIssue, linkedIssueInput, runIsRunning,
   runIcon, runStatusTitle, runWorkerCount, runRefIcon, runRelativeTime,
   runDenseTooltip, runIconColorClass, runClaudeAccountLabel, runModelLabel, runStarted,
-  runTimestamp, sessionSearch, archiveView, runFlag, filteredRuns, displayRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
+  runTimestamp, runTimestampFull, sessionSearch, archiveView, runFlag, filteredRuns, displayRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
   handleFetch, handleSubmitLinkedIssue, actionsMenuRunId, contextMenu, contextMenuRun, openRowMenu, closeRowMenu, renamingRunId, renameDraft,
   setRenameInputRef, cancelRename, commitRename, runActionProps, runActionHandlers,
   handleRefInput, creatingSession, handleNewSession, openFile, sessionRoot,
@@ -346,7 +346,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
                 v-if="historyDensity !== 'comfortable'"
                 class="shrink-0 min-w-[1.25rem] text-right font-mono text-2xs text-muted-foreground"
                 :class="['group-hover:invisible group-focus-within:invisible', { invisible: actionsMenuRunId === run.id }]"
-                :title="historyDensity === 'dense' ? undefined : runTimestamp(runActivityAt(run))"
+                :title="historyDensity === 'dense' ? undefined : runTimestampFull(runActivityAt(run))"
               >{{ runRelativeTime(runActivityAt(run)) }}</span>
             </div>
             <!-- Compact: the flag as a tinted tag, nothing else. Kept in the
@@ -403,7 +403,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
                   {{ runModelLabel(run) }}
                 </span>
               </div>
-              <span class="mt-1 flex items-center gap-1" :class="{ invisible: !runStarted(run) }" :title="t('run.lastActivity')">
+              <span class="mt-1 flex items-center gap-1" :class="{ invisible: !runStarted(run) }" :title="`${t('run.lastActivity')}: ${runTimestampFull(runActivityAt(run))}`">
                 <Clock class="h-2.5 w-2.5 shrink-0" />
                 {{ runTimestamp(runActivityAt(run)) }}
               </span>

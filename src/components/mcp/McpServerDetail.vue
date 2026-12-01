@@ -9,6 +9,7 @@
 // button), so it is not part of the dirty check; on a draft it is a form field.
 // Secret VALUEs are write-only: stored keys come back without values, a blank
 // value on a stored key keeps it (see lib/mcpRows toSecretEntries).
+import { formatDate } from '@/lib/dateFormat'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -65,7 +66,7 @@ const emit = defineEmits<{
   delete: []
 }>()
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const { toast } = useToast()
 const store = useMcpServersStore()
 const features = useFeaturesStore()
@@ -201,11 +202,7 @@ const meta = computed(() => {
   parts.push(
     props.server
       ? t('mcp.detail.addedOn', {
-          date: new Date(props.server.created_at).toLocaleDateString(locale.value, {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          }),
+          date: formatDate(props.server.created_at),
         })
       : t('mcp.detail.notSaved'),
   )

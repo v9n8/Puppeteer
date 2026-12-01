@@ -4,6 +4,7 @@
 // created off; an agent's proposal (MCP `schedule_propose`) must be opened and saved
 // before it can be switched on. Switching on is local-only, and a save from a remote
 // desktop switches the schedule off, so the toggle is read-only there.
+import { formatDateTime } from '@/lib/dateFormat'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -122,7 +123,7 @@ function timingText(s: Schedule): string {
 }
 
 function when(iso: string | null): string {
-  return iso ? new Date(iso).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' }) : '—'
+  return iso ? formatDateTime(iso) : '—'
 }
 
 function lastText(s: Schedule): string | null {

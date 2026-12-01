@@ -3,6 +3,7 @@
 // review the audit log; the relay, device name and master password it uses are
 // in DeviceRelaySettings. A device is paired from the sidebar Remote dot
 // (RemoteIndicator → RemoteSessionModal).
+import { formatDateTime } from '@/lib/dateFormat'
 import { onMounted, onUnmounted, ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button, Card, Badge, InfoTip, ToggleSwitch, Spinner } from '@/components/ui'
@@ -125,7 +126,7 @@ async function clearAudit() {
 function fmtTime(ts: string | null): string {
   if (!ts) return '—'
   const d = new Date(ts)
-  return Number.isNaN(d.getTime()) ? ts : d.toLocaleString()
+  return Number.isNaN(d.getTime()) ? ts : formatDateTime(d)
 }
 
 function resultTone(r: string): 'success' | 'error' | 'neutral' {

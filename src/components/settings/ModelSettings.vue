@@ -7,6 +7,7 @@
 // `save_enabled_models`: a dry run first, whose moved defaults the dialog lists
 // (ModelSaveDialog), then the write; Settings, the shared settings and the
 // projects are reloaded after it, since the save may move their defaults.
+import { formatDateTime } from '@/lib/dateFormat'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { emit as emitEvent } from '@tauri-apps/api/event'
@@ -146,7 +147,7 @@ function fmtWhen(iso: string | null): string {
   if (isNaN(d.getTime())) return ''
   const time = d.toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' })
   if (d.toDateString() === new Date().toDateString()) return t('settings.model.today', { time })
-  return d.toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' })
+  return formatDateTime(d)
 }
 
 // ── Save ──

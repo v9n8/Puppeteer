@@ -2,6 +2,7 @@
 // Conflicts section of a project's Library tab (V3-47): each card shows both
 // copies (path + last edit), opens a side-by-side diff, and resolves with
 // "Overwrite with central" or "Keep local". "Check again" rescans the disk.
+import { formatDate, formatDateTime } from '@/lib/dateFormat'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { GitMerge, CheckCircle2 } from 'lucide-vue-next'
@@ -93,7 +94,7 @@ const modalRight = computed(() => ({
 }))
 
 function mtimeText(ms: number | null): string {
-  return ms === null ? t('projectDetail.unreadable') : t('projectDetail.modifiedAt', { time: new Date(ms).toLocaleString() })
+  return ms === null ? t('projectDetail.unreadable') : t('projectDetail.modifiedAt', { time: formatDateTime(ms) })
 }
 </script>
 
@@ -128,7 +129,7 @@ function mtimeText(ms: number | null): string {
             </Badge>
           </div>
           <p class="mt-0.5 text-xs text-muted-foreground">
-            {{ t('projectDetail.localChangesDetected', { date: new Date(c.detected_at).toLocaleDateString() }) }}
+            {{ t('projectDetail.localChangesDetected', { date: formatDate(c.detected_at) }) }}
           </p>
         </div>
       </div>

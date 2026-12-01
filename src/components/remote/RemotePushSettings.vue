@@ -3,6 +3,7 @@
 // event this Host notifies about, the devices that subscribed from the phone
 // controller, and a test send. Devices subscribe themselves from the phone's
 // Inbox; here they can only be removed.
+import { formatDateTime } from '@/lib/dateFormat'
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button, Card, InfoTip, Spinner, ToggleSwitch } from '@/components/ui'
@@ -113,7 +114,7 @@ async function remove(d: PushDevice) {
 function fmtTime(ts: string | null): string {
   if (!ts) return t('remote.push.never')
   const d = new Date(ts)
-  return Number.isNaN(d.getTime()) ? ts : d.toLocaleString()
+  return Number.isNaN(d.getTime()) ? ts : formatDateTime(d)
 }
 </script>
 

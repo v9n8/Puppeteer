@@ -1,4 +1,5 @@
 import { i18n } from '@/i18n'
+import { formatDate } from './dateFormat.ts'
 
 /** A todo / note's one-line label: the first non-empty line, stripped of markdown noise. */
 export function firstLine(text: string): string {
@@ -22,5 +23,5 @@ export function relativeAge(iso: string): string {
   if (hours < 24) return t('item.hoursAgo', { hours })
   const days = Math.round(hours / 24)
   if (days < 30) return t('item.daysAgo', { days })
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return formatDate(iso)
 }

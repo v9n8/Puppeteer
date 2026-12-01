@@ -4,6 +4,7 @@
 // dragged to the other pane (pointer-driven: Tauri's native drag-drop handler
 // swallows HTML5 drags, see lib/fileTreeDnd.ts); folder rows and the list
 // carry `data-transfer-dir` so a drop resolves to a folder.
+import { formatDateTime } from '@/lib/dateFormat'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowUp, File, Folder, FolderPlus, Home, Pencil, RefreshCw, Trash2 } from 'lucide-vue-next'
@@ -26,7 +27,7 @@ const emit = defineEmits<{
   dragStart: [entries: FsEntry[], x: number, y: number]
 }>()
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const { confirm } = useConfirm()
 const { prompt } = usePrompt()
 
@@ -41,8 +42,6 @@ let anchor: string | null = null
 
 const crumbs = computed(() => breadcrumbs(dir.value))
 const selectedEntries = computed(() => entries.value.filter((e) => selected.value.has(e.path)))
-const dateFmt = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }))
-
 function message(e: unknown): string {
   const text = e instanceof Error ? e.message : String(e)
   return text === 'unsafe_name' ? t('fileTransfer.errors.unsafeName') : text
@@ -285,7 +284,7 @@ defineExpose({ dir, selectedEntries, refresh })
         <span class="flex-1 truncate">{{ e.name }}</span>
         <span class="w-20 shrink-0 text-right tabular-nums text-muted-foreground">{{ e.is_dir ? '' : formatSize(e.size) }}</span>
         <span class="w-36 shrink-0 text-right tabular-nums text-muted-foreground">
-          {{ e.modified ? dateFmt.format(e.modified) : '' }}
+          {{ e.modified ? formatDateTime(e.modified) : '' }}
         </span>
       </div>
     </div>

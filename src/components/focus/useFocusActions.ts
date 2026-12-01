@@ -4,6 +4,7 @@
 //
 // The two follow-up dialogs (actual time, custom snooze) are module-scope state
 // rendered once by FocusView (FocusDialogs), so every row shares them.
+import { formatDateTime } from '@/lib/dateFormat'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
@@ -20,7 +21,7 @@ const actualPrompt = ref<{ todo: FocusTodo; suggestion: string } | null>(null)
 const customSnooze = ref<FocusTodo | null>(null)
 
 export function useFocusActions() {
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const { toast } = useToast()
   const { confirm } = useConfirm()
   const store = useFocusStore()
@@ -51,7 +52,7 @@ export function useFocusActions() {
   const waiting = (todo: FocusTodo) => run(() => store.setWaiting(todo.id))
 
   function timeText(iso: string): string {
-    return new Date(iso).toLocaleString(locale.value, { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    return formatDateTime(iso)
   }
 
   const snooze = (todo: FocusTodo, until: string | null) =>

@@ -3,6 +3,8 @@
 // this file reads it and words it. Kept free of Vue / DOM / `@/` imports so it can be
 // unit-tested with `node --test`.
 
+import { formatTime, formatDateTime, formatDateTimeFull } from './dateFormat.ts'
+
 export const TURN_CUT_TYPE = '_puppeteer_turn_cut'
 
 /** Why the turn was cut; '' when the log does not say (an older log). */
@@ -32,9 +34,9 @@ export function parseTurnCut(e: Record<string, unknown>): TurnCut {
 export function turnCutTime(at: string, now: Date): string {
   const d = new Date(at)
   if (d.toDateString() === now.toDateString()) {
-    return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+    return formatTime(d)
   }
-  return d.toLocaleString(undefined, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return formatDateTime(d)
 }
 
 /** "Stopped mid-turn · you pressed Cancel at 10:52"; both drop out when the cause or time is unknown. */
@@ -47,7 +49,7 @@ export function turnCutLabel(cut: TurnCut, now: Date, t: Translate): string {
 /** Hover text: the full date and time; for `app_closed` it says the time is when the app noticed. */
 export function turnCutTooltip(cut: TurnCut, t: Translate): string {
   if (!cut.at) return ''
-  const full = new Date(cut.at).toLocaleString()
+  const full = formatDateTimeFull(cut.at)
   return cut.reason === 'app_closed' ? t('streamLog.turnCut.appClosedHint', { time: full }) : full
 }
 

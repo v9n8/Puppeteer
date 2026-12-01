@@ -3,6 +3,7 @@
  * worker panel — so a run reads the same wherever it is listed.
  */
 import { Circle, CircleCheck, CircleDot, CircleSlash, CircleX, Loader2 } from 'lucide-vue-next'
+import { formatDateTime, formatDateTimeFull } from './dateFormat.ts'
 
 /** Drop a leading "claude-" from a model id for compact rows (the account badge
  *  already implies Claude); callers keep the full id in a tooltip. */
@@ -36,13 +37,12 @@ export function relativeAge(iso: string, underMinute: string, now = Date.now()):
 export function formatRunTimestamp(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleString(undefined, {
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+  return formatDateTime(d)
+}
+
+/** Same moment with seconds, for the hover text of a row. Falls back to the raw string. */
+export function formatRunTimestampFull(iso: string): string {
+  return formatDateTimeFull(iso) || iso
 }
 
 /** Status glyph for a run row (a spinner while running). */

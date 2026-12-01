@@ -9,11 +9,11 @@ import { Button, DropdownMenu, DropdownItem } from '@/components/ui'
 import { bookmarkWhen } from '@/lib/bookmarkTime'
 import { useRunSession } from './useRunSession'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const { placedBookmarks, jumpToSessionTurn, isViewingHistory, historyHasStream, liveHasStream } = useRunSession()
 
 function whenLabel(createdAt: string): string {
-  const when = bookmarkWhen(createdAt, new Date(), locale.value)
+  const when = bookmarkWhen(createdAt, new Date())
   if (!when) return ''
   return `${when.time} · ${when.day === 'date' ? when.date : t(`run.bookmarks.${when.day}`)}`
 }

@@ -3,6 +3,7 @@
 // thread-link check (spec §4) and small formatters.
 // Pure module (relative type imports only): unit-tested with `node --test`.
 import type { SlackMessage, SlackThreadSummary } from '../stores/slackThreads.ts'
+import { formatDateTimeFull } from './dateFormat.ts'
 
 // ── Message grouping ────────────────────────────────────────────────────────
 
@@ -227,5 +228,5 @@ export function formatClock(iso: string): string {
 export function formatFullDate(iso: string | null): string {
   if (!iso) return ''
   const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString()
+  return Number.isNaN(d.getTime()) ? iso : formatDateTimeFull(d)
 }

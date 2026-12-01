@@ -9,7 +9,7 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { GitPullRequest, Bug, Loader2, CircleDashed, Hourglass } from 'lucide-vue-next'
 import { onClickOutside } from '@vueuse/core'
 import {
-  formatRunTimestamp, relativeAge, runStatusColorClass, runStatusIcon, shortModelId,
+  formatRunTimestamp, formatRunTimestampFull, relativeAge, runStatusColorClass, runStatusIcon, shortModelId,
 } from '@/lib/runDisplay'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { pageOfIndex, pageSlice } from '@/lib/listPaging'
@@ -156,7 +156,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
     const parts = [runLabel(run)]
     const meta = runAccountModelLine(run, false)
     if (meta) parts.push(meta)
-    parts.push(runTimestamp(runActivityAt(run)))
+    parts.push(runTimestampFull(runActivityAt(run)))
     return parts.join('\n')
   }
 
@@ -204,6 +204,11 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
   // printed time always explains the row's position.
   function runTimestamp(iso: string): string {
     return formatRunTimestamp(iso)
+  }
+
+  // Same moment with seconds, for hover text.
+  function runTimestampFull(iso: string): string {
+    return formatRunTimestampFull(iso)
   }
 
   // ── History search ────────────────────────────────────────────────────────
@@ -712,7 +717,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
     leftTab, fetchError, needsLinkedIssue, linkedIssueInput, runIsRunning,
     runIcon, runStatusTitle, runWorkerCount, runRefIcon, runRelativeTime,
     runDenseTooltip, runIconColorClass, runClaudeAccountLabel, runModelLabel, runStarted,
-    runTimestamp, sessionSearch, archiveView, archivedTotal, toggleArchive, projectFlags, flagFilter, flagCounts, flagOptions, runFlag, filteredRuns, displayRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
+    runTimestamp, runTimestampFull, sessionSearch, archiveView, archivedTotal, toggleArchive, projectFlags, flagFilter, flagCounts, flagOptions, runFlag, filteredRuns, displayRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
     runGithubUrl, handleFetch, handleSubmitLinkedIssue, actionsMenuRunId, contextMenu, contextMenuRun, openRowMenu, closeRowMenu, renamingRunId,
     renameDraft, setRenameInputRef, cancelRename, commitRename, applyRename, renameViaPrompt, runActionProps,
     runActionHandlers, handleRefInput, clearActiveRunState, ...selection,
