@@ -136,7 +136,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        # No macOS leg: hosted macOS arm64 runners sometimes go unassigned and the job is
+        # abandoned (run 46652200217). These tests run on the developer's Mac before every commit.
+        os: [ubuntu-latest, windows-latest]
     defaults:
       run:
         shell: bash
@@ -192,7 +194,8 @@ jobs:
       fail-fast: false
       matrix:
         # ubuntu-22.04: the runner release.yml builds the Linux bundles on.
-        os: [macos-latest, ubuntu-22.04, windows-latest]
+        # No macOS leg, for the same reason as sidecar; release.yml still builds on macOS.
+        os: [ubuntu-22.04, windows-latest]
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
