@@ -69,14 +69,29 @@ fn command_text(text: &str) -> String {
         .replace("</local-command-stderr>", "</local-command-stdout>")
 }
 
+/// The instructions of a plain `/compact` prompt (empty when none), or `None` for any
+/// other prompt (`/compactor` included).
+fn compact_args(text: &str) -> Option<&str> {
+    let rest = text.trim().strip_prefix("/compact")?;
+    (rest.is_empty() || rest.starts_with(char::is_whitespace)).then(|| rest.trim())
+}
+
+/// The trimmed `<command-args>` of a command wrapper (empty when absent).
+fn wrapper_args(text: &str) -> &str {
+    text.split_once("<command-args>")
+        .and_then(|(_, rest)| rest.split_once("</command-args>"))
+        .map_or("", |(args, _)| args.trim())
+}
+
 /// The mirrored stream-json log being built.
 #[derive(Default)]
 pub(crate) struct MirrorLog {
     pub log: String,
-    /// Where a plain `/compact` prompt starts in `log`, until the next exchange. The CLI
-    /// writes `/compact` both as that prompt and, after the summary, as a command wrapper
-    /// with its output; the wrapper replaces the prompt so the command shows once.
-    plain_compact: Option<usize>,
+    /// Where a plain `/compact` prompt starts in `log` and its instructions, until the next
+    /// exchange. The CLI writes `/compact` both as that prompt and, after the summary, as a
+    /// command wrapper with its output; the wrapper replaces the prompt so the command
+    /// shows once.
+    plain_compact: Option<(usize, String)>,
 }
 
 impl MirrorLog {
@@ -93,8 +108,8 @@ impl MirrorLog {
             }
         }
         if !flagged {
-            let is_compact = kind == "user" && text.map(str::trim) == Some("/compact");
-            self.plain_compact = is_compact.then_some(self.log.len());
+            let args = if kind == "user" { text.and_then(compact_args) } else { None };
+            self.plain_compact = args.map(|a| (self.log.len(), a.to_string()));
         }
         self.write(&Value::Object(out));
     }
@@ -102,7 +117,8 @@ impl MirrorLog {
     /// Log a command wrapper or output as the user line the renderer expects.
     pub(crate) fn push_command(&mut self, text: &str) {
         if text.contains(COMPACT_COMMAND) {
-            if let Some(start) = self.plain_compact.take() {
+            let args = wrapper_args(text);
+            if let Some((start, _)) = self.plain_compact.take_if(|(_, plain)| *plain == args) {
                 let end = self.log[start..].find('\n').map_or(self.log.len(), |n| start + n + 1);
                 self.log.replace_range(start..end, "");
             }
@@ -264,6 +280,34 @@ mod tests {
         assert_eq!(texts[3], "<bash-stderr>Command failed: exit 1</bash-stderr>");
         assert_eq!(texts[4], "<user-memory-input>Always use pnpm</user-memory-input>");
         assert_eq!(title, "Hello");
+    }
+
+    #[test]
+    fn a_compact_with_instructions_shows_once() {
+        let transcript = user(json!("Hello"))
+            + &reply("Hi")
+            + &user(json!("/compact keep the API notes"))
+            + &line(json!({"type": "user", "isCompactSummary": true, "cwd": "/proj", "isSidechain": false, "message": {"role": "user", "content": "Summary"}}))
+            + &caveat()
+            + &user(json!("<command-name>/compact</command-name>\n            <command-message>compact</command-message>\n            <command-args>keep the API notes</command-args>"))
+            + &user(json!("<local-command-stdout>Compacted</local-command-stdout>"));
+        let (lines, _) = mirror(&transcript);
+        let texts: Vec<String> = lines.iter().map(text_of).collect();
+        assert!(!texts.iter().any(|t| t.starts_with("/compact")), "{texts:#?}");
+        assert_eq!(lines.len(), 5, "{texts:#?}");
+        assert!(texts[3].contains("<command-args>keep the API notes</command-args>"));
+    }
+
+    #[test]
+    fn a_prompt_that_only_starts_like_compact_stays() {
+        let transcript = user(json!("Hello"))
+            + &reply("Hi")
+            + &user(json!("/compactor is a word"))
+            + &caveat()
+            + &user(json!("<command-name>/compact</command-name>\n            <command-message>compact</command-message>\n            <command-args></command-args>"));
+        let (lines, _) = mirror(&transcript);
+        assert_eq!(text_of(&lines[2]), "/compactor is a word");
+        assert_eq!(lines.len(), 4);
     }
 
     #[test]
