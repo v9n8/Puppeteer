@@ -18,7 +18,7 @@
  * Usage: pnpm check:size
  */
 import { execFileSync } from 'node:child_process'
-import { realpathSync, statSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -42,6 +42,20 @@ export function inScope(path) {
  */
 export function verdict({ before, after }) {
   return { blocked: after > SIZE_CAP && after - before > GROWTH_SLACK }
+}
+
+/**
+ * Byte size of file content with each CRLF counted as one byte. Sources are
+ * stored with LF, but a Windows checkout (core.autocrlf=true, no
+ * .gitattributes) writes CRLF, so the raw size on disk would read as one
+ * byte of growth per line against the blob size.
+ */
+export function storedSize(buf) {
+  let crlf = 0
+  for (let i = buf.indexOf(13); i !== -1; i = buf.indexOf(13, i + 1)) {
+    if (buf[i + 1] === 10) crlf++
+  }
+  return buf.length - crlf
 }
 
 function git(args, cwd) {
@@ -117,7 +131,7 @@ function main() {
   for (const { path, oldPath } of files) {
     let after
     try {
-      after = statSync(join(root, path)).size
+      after = storedSize(readFileSync(join(root, path)))
     } catch {
       continue // listed by git but gone from disk: nothing to measure
     }
@@ -133,6 +147,11 @@ function main() {
   console.error(`file-growth: ${blocked.length} files over ${SIZE_CAP} B grew more than ${GROWTH_SLACK} B since ${short}\n`)
   for (const { path, before, after } of blocked) {
     console.error(`  ${path}: ${before} B → ${after} B (+${after - before} B)`)
+    // An annotation shows the reason in the PR checks, where the skipped test jobs hide it.
+    if (process.env.GITHUB_ACTIONS === 'true') {
+      const file = path.replace(/[%\r\n:,]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)
+      console.log(`::error file=${file}::${before} B → ${after} B (+${after - before} B); over ${SIZE_CAP} B, move new code to a module beside it`)
+    }
   }
   console.error('\n  hint: put the new code in a new module beside the file and keep only a small bridging change here')
   return 1

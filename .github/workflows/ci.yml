@@ -73,7 +73,10 @@ jobs:
 
       # Here rather than in the frontend job: this job has full history, and it
       # also runs when only Rust changed, where most of the oversized files are.
+      # Only events with a base: schedule / workflow_dispatch would re-judge
+      # HEAD~1 on main every run and skip the cache refresh behind a red detect.
       - name: Check oversized files do not grow
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: node scripts/check-file-growth.mjs
