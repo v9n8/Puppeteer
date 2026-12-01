@@ -799,6 +799,8 @@ struct BusyEventsResponse {
 #[derive(Deserialize)]
 struct BusyEventEntry {
     #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
     summary: Option<String>,
     #[serde(default)]
     start: Option<EventDateTime>,
@@ -825,6 +827,8 @@ struct BusyAttendee {
 /// are RFC3339 (`dateTime`) or `YYYY-MM-DD` for all-day events.
 #[derive(Debug, Clone)]
 pub(crate) struct BusyEvent {
+    /// Google event id (empty when missing).
+    pub id: String,
     pub start: String,
     pub end: String,
     pub all_day: bool,
@@ -881,6 +885,7 @@ pub(crate) async fn fetch_busy_events(
             let (start, all_day) = normalize_dt(e.start.as_ref());
             let (end, _) = normalize_dt(e.end.as_ref());
             (!start.is_empty() && !end.is_empty()).then(|| BusyEvent {
+                id: e.id.unwrap_or_default(),
                 start,
                 end,
                 all_day,

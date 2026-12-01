@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { emit } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
 import { WINDOW_OPEN_RUN, type WindowOpenRun } from '@/lib/sessionLinks'
+import { CALENDAR_EVENTS_CHANGED } from '@/stores/googleCalendar'
 import type { AiAnalysis, AiAnalyzeResult, AiSuggestion, DayPlan } from '@/lib/focus'
 
 /**
@@ -65,6 +66,10 @@ export const useFocusAiStore = defineStore('focusAi', () => {
     } catch (e) {
       await loadPlan().catch(() => {})
       throw e
+    } finally {
+      // Even a partial push created events: reminders and the Calendar screen
+      // re-read them now instead of at their next poll.
+      emit(CALENDAR_EVENTS_CHANGED).catch(() => { /* outside the Tauri shell */ })
     }
   }
 

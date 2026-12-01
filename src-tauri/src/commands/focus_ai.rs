@@ -30,7 +30,7 @@ use crate::runs::RunRegistry;
 use async_trait::async_trait;
 use chrono::{DateTime, Local, NaiveDateTime};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, State};
@@ -567,7 +567,9 @@ async fn busy_today(db: &Db, settings: &FocusSettings) -> Result<Vec<(NaiveDateT
         Err(e) => return Err(format!("calendar_unavailable: {e}")),
     };
     let events = calendar::to_local(&events);
-    Ok(crate::focus::capacity::busy_on(&events, Local::now().date_naive())
+    let today = Local::now().date_naive();
+    let skip = plan_event_ids(db, &today.format("%Y-%m-%d").to_string()).await?;
+    Ok(crate::focus::capacity::busy_on(&events, today, &skip)
         .into_iter()
         .map(|b| (b.start, b.end))
         .collect())
@@ -618,6 +620,15 @@ async fn load_plan(db: &Db, date: &str) -> Result<Option<DayPlan>, String> {
             .await
             .map_err(|e| e.to_string())?;
     Ok(json.and_then(|j| serde_json::from_str(&j).ok()))
+}
+
+/// Google event ids of the blocks pushed from `date`'s saved plan. Busy-time
+/// math skips them; on Google they stay busy so others see the time taken.
+pub(crate) async fn plan_event_ids(db: &Db, date: &str) -> Result<HashSet<String>, String> {
+    Ok(load_plan(db, date)
+        .await?
+        .map(|p| p.blocks.into_iter().filter_map(|b| b.calendar_event_id).collect())
+        .unwrap_or_default())
 }
 
 #[tauri::command]

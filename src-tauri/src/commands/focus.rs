@@ -8,6 +8,7 @@ use crate::focus::capacity::{self, BusyOut, CalEvent, Capacity};
 use crate::focus::settings::{self as focus_settings, FocusSettings};
 use chrono::{DateTime, NaiveDateTime, TimeZone};
 use serde::Serialize;
+use std::collections::HashSet;
 use tauri::{AppHandle, Emitter, State};
 
 pub const FEATURE: &str = "productivity.focus";
@@ -188,19 +189,21 @@ where
     }
 }
 
-/// BR-08 for the board at `now` with today's Calendar `events` (pure).
+/// BR-08 for the board at `now` with today's Calendar `events` (pure); `skip`
+/// = event ids of today's saved Focus plan, not counted as busy.
 pub fn capacity_for<Tz: TimeZone>(
     board: &Board,
     now: &DateTime<Tz>,
     wh: &WorkHours,
     events: &[CalEvent],
+    skip: &HashSet<String>,
 ) -> Capacity
 where
     Tz::Offset: std::fmt::Display,
 {
     let tz = now.timezone();
     let now_local = now.naive_local();
-    let busy = capacity::busy_on(events, now_local.date());
+    let busy = capacity::busy_on(events, now_local.date(), skip);
     Capacity {
         need_min: capacity::need_minutes(
             board.items.iter().map(|i| (i.bucket, i.effective_estimate_min)),
@@ -255,7 +258,9 @@ pub async fn focus_board(app: AppHandle, db: State<'_, Db>) -> Result<Board, Str
     .await {
         Ok(events) => {
             let events = crate::focus::calendar::to_local(&events);
-            board.capacity = Some(capacity_for(&board, &now, &wh, &events));
+            let today = now.format("%Y-%m-%d").to_string();
+            let skip = crate::commands::focus_ai::plan_event_ids(db, &today).await?;
+            board.capacity = Some(capacity_for(&board, &now, &wh, &events, &skip));
         }
         Err(e) => board.capacity_error = Some(e),
     }
@@ -434,10 +439,11 @@ mod tests {
         let board = build_board(vec![overdue, today, doing, later], now, &wh, true, &[]);
         let at = |h: u32, m: u32| chrono::NaiveDate::from_ymd_opt(2026, 10, 28).unwrap().and_hms_opt(h, m, 0).unwrap();
         let events = vec![
-            CalEvent { start: at(14, 0), end: at(15, 0), title: "Sync".into(), all_day: false, transparent: false, declined: false },
-            CalEvent { start: at(14, 30), end: at(16, 0), title: "Review".into(), all_day: false, transparent: false, declined: false },
+            CalEvent { id: "e1".into(), start: at(14, 0), end: at(15, 0), title: "Sync".into(), all_day: false, transparent: false, declined: false },
+            CalEvent { id: "e2".into(), start: at(14, 30), end: at(16, 0), title: "Review".into(), all_day: false, transparent: false, declined: false },
+            CalEvent { id: "focus1".into(), start: at(16, 0), end: at(17, 0), title: "[Puppeteer] today".into(), all_day: false, transparent: false, declined: false },
         ];
-        let c = capacity_for(&board, &now, &wh, &events);
+        let c = capacity_for(&board, &now, &wh, &events, &["focus1".to_string()].into());
         // need: 30 + 120 + 60 (doing, no estimate); free: 13:00–18:00 = 300 − 120.
         assert_eq!((c.need_min, c.free_min), (210, 180));
         assert_eq!(c.busy.len(), 2);

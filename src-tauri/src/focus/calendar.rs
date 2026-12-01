@@ -206,6 +206,7 @@ pub fn to_local(events: &[BusyEvent]) -> Vec<CalEvent> {
         .iter()
         .filter_map(|e| {
             Some(CalEvent {
+                id: e.id.clone(),
                 start: parse(&e.start, e.all_day)?,
                 end: parse(&e.end, e.all_day)?,
                 title: e.title.clone(),
@@ -226,6 +227,7 @@ mod tests {
 
     fn ev(title: &str) -> BusyEvent {
         BusyEvent {
+            id: title.into(),
             start: "2026-10-28T10:00:00+07:00".into(),
             end: "2026-10-28T11:00:00+07:00".into(),
             all_day: false,

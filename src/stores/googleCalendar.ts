@@ -405,6 +405,9 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
   // reactive) — reads always go through events.value.
   const CACHE_TTL = 2 * 60 * 1000 // 2 min
   const cache = new Map<string, { events: CalEvent[]; errors: AccountError[]; ts: number }>()
+  // Events written elsewhere (a Focus plan push, the other window): the next
+  // fetch (window focus / activation) re-reads instead of serving the cache.
+  listen(CALENDAR_EVENTS_CHANGED, () => cache.clear()).catch(() => { /* outside the Tauri shell */ })
 
   function keyFor(date: Date, mode: ViewMode): string {
     return `${mode}|${boundsFor(date, mode).start.toISOString()}`

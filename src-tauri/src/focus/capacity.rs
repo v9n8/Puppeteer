@@ -3,14 +3,20 @@
 //! `need` = Σ effective estimate of the todos that are doing / overdue / due
 //! today. `free` = working minutes left today minus busy events (all-day,
 //! `transparency = transparent` and declined events ignored; overlaps merged).
+//! The blocks pushed from today's saved Focus plan stay busy on Google (others
+//! must not book over them) but are skipped here: they are the plan of the
+//! work `need` already counts.
 
 use super::score::{Bucket, WorkHours};
 use chrono::{Datelike, NaiveDate, NaiveDateTime};
 use serde::Serialize;
+use std::collections::HashSet;
 
 /// One Calendar event as fetched, times already in local wall-clock.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CalEvent {
+    /// Google event id (empty when missing).
+    pub id: String,
     pub start: NaiveDateTime,
     pub end: NaiveDateTime,
     pub title: String,
@@ -42,15 +48,16 @@ pub struct Capacity {
     pub busy: Vec<BusyOut>,
 }
 
-/// The events that make `day` busy, clipped to the day, by start.
-pub fn busy_on(events: &[CalEvent], day: NaiveDate) -> Vec<Busy> {
+/// The events that make `day` busy, clipped to the day, by start; events whose
+/// id is in `skip` (the saved Focus plan's own blocks) are left out.
+pub fn busy_on(events: &[CalEvent], day: NaiveDate, skip: &HashSet<String>) -> Vec<Busy> {
     let (ds, de) = (
         day.and_hms_opt(0, 0, 0).unwrap(),
         day.succ_opt().unwrap_or(day).and_hms_opt(0, 0, 0).unwrap(),
     );
     let mut out: Vec<Busy> = events
         .iter()
-        .filter(|e| !e.all_day && !e.transparent && !e.declined)
+        .filter(|e| !e.all_day && !e.transparent && !e.declined && !skip.contains(&e.id))
         .filter_map(|e| {
             let (s, en) = (e.start.max(ds), e.end.min(de));
             (en > s).then(|| Busy {
@@ -118,6 +125,7 @@ mod tests {
 
     fn ev(s: &str, e: &str, title: &str) -> CalEvent {
         CalEvent {
+            id: title.into(),
             start: at(s),
             end: at(e),
             title: title.into(),
@@ -138,10 +146,25 @@ mod tests {
             ev("2026-10-27 23:00", "2026-10-28 09:30", "Overnight"),
             ev("2026-10-29 10:00", "2026-10-29 11:00", "Tomorrow"),
         ];
-        let b = busy_on(&events, day);
+        let b = busy_on(&events, day, &HashSet::new());
         let titles: Vec<&str> = b.iter().map(|x| x.title.as_str()).collect();
         assert_eq!(titles, vec!["Overnight", "Standup"]);
         assert_eq!(b[0].start, at("2026-10-28 00:00"));
+    }
+
+    #[test]
+    fn busy_skips_the_saved_plan_blocks() {
+        let day = NaiveDate::from_ymd_opt(2026, 10, 28).unwrap();
+        let events = vec![
+            ev("2026-10-28 10:00", "2026-10-28 11:00", "Focus block"),
+            ev("2026-10-28 13:00", "2026-10-28 14:00", "Real meeting"),
+        ];
+        let skip: HashSet<String> = ["Focus block".to_string()].into();
+        let b = busy_on(&events, day, &skip);
+        let titles: Vec<&str> = b.iter().map(|x| x.title.as_str()).collect();
+        assert_eq!(titles, vec!["Real meeting"]);
+        // Without a saved plan both count.
+        assert_eq!(busy_on(&events, day, &HashSet::new()).len(), 2);
     }
 
     #[test]
@@ -155,6 +178,7 @@ mod tests {
                 ev("2026-10-28 14:00", "2026-10-28 15:00", "d"),
             ],
             day,
+            &HashSet::new(),
         );
         assert_eq!(
             union(&b),
@@ -177,6 +201,7 @@ mod tests {
                 ev("2026-10-28 17:30", "2026-10-28 19:00", "late"),
             ],
             day,
+            &HashSet::new(),
         );
         // 09:00–18:00 = 540 − 30 (early) − 90 (13:00–14:30) − 30 (17:30–18:00).
         assert_eq!(free_minutes(at("2026-10-28 07:00"), &wh, &b), 390);
