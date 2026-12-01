@@ -1433,6 +1433,7 @@ const PUPPETEER_TOOL_GROUPS: &[(&str, &str)] = &[
     ("dev_servers", "orchestration.dev_servers"),
     // `code_index`: read-only, so plan mode keeps it.
     ("code_index", "library.code_index"),
+    ("session_history", "sessions.cross_session_search"),
 ];
 
 /// Groups a run in plan mode never gets, whatever the switches say: plan mode
@@ -1987,7 +1988,7 @@ mod tests {
         assert!(!g.puppeteer && !g.google);
         assert_eq!(
             g.disabled_groups,
-            ["notes", "todos", "slack", "vps", "aws", "azure", "schedules", "dev_servers", "code_index"]
+            ["notes", "todos", "slack", "vps", "aws", "azure", "schedules", "dev_servers", "code_index", "session_history"]
         );
     }
 
@@ -2071,3 +2072,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "mcp_gates_tests.rs"]
+mod gates_tests;

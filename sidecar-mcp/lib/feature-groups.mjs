@@ -5,6 +5,9 @@
 // of tools/list and answers tools/call as an unknown tool.
 
 const PREFIXES = { notes: 'notes_', todos: 'todos_', slack: 'slack_threads_', vps: 'vps_', schedules: 'schedule_', dev_servers: 'dev_server_', code_index: 'code_index' };
+// Groups matched by exact name: `session_flag_set` / `session_archive` share the
+// prefix but tidy other sessions; they are not past-session reading.
+const NAMED = { session_history: ['sessions_recent', 'sessions_search', 'session_read'] };
 // A tool serving several groups: hidden only once all of them are off.
 // `git_accounts_list` has no group: code hosting is core.
 const SHARED = { cloud_accounts_list: ['aws', 'azure'] };
@@ -16,7 +19,11 @@ export function disabledGroups(value) {
 
 /** The group a tool belongs to, or null for tools no switch can hide. */
 export function toolGroup(name) {
-  return Object.keys(PREFIXES).find((g) => name.startsWith(PREFIXES[g])) ?? null;
+  return (
+    Object.keys(NAMED).find((g) => NAMED[g].includes(name)) ??
+    Object.keys(PREFIXES).find((g) => name.startsWith(PREFIXES[g])) ??
+    null
+  );
 }
 
 /** Whether `disabled` hides the tool `name`. */

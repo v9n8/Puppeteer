@@ -145,19 +145,24 @@ interface Builtin extends BuiltinInfo {
   toolGroups?: string[]
 }
 
-const PUPPETEER_TOOL_GROUPS = [
-  '📝 notes_list / read / search / create / update / append / set_project / reorder / delete',
-  '🧠 sessions_recent / search / read',
-  '✅ todos_list / add / set_due / done / update / set_project / reorder / delete / clear_done',
-  '📁 project_info / projects_list / projects_create / repos_list / repos_add / repos_remove / file_tree',
-  '🔀 git_status / git_diff / git_accounts_list',
-  '🖥️ vps_list / vps_run / cloud_accounts_list',
-  '🧩 skills_list / read / create / update / delete / list_files / read_file / write_file / delete_file',
-  '📏 rules_list / read / create / update / delete',
-  '💬 slack_threads_list / read / search / rename / set_project / delete',
-  '🗓️ schedule_propose',
-  '🚀 dev_server_list / start / logs / stop',
-  '🔎 code_index',
+/**
+ * Tool groups of the `puppeteer` server. `features`: the props that switch the group
+ * off (backend `PUPPETEER_TOOL_GROUPS`), listed while any of them is on; none = core.
+ */
+const PUPPETEER_TOOL_GROUPS: { label: string; features?: string[] }[] = [
+  { label: '📝 notes_list / read / search / create / update / append / set_project / reorder / delete', features: ['productivity.notes'] },
+  { label: '🧠 sessions_recent / search / read', features: ['sessions.cross_session_search'] },
+  { label: '✅ todos_list / add / set_due / done / update / set_project / reorder / delete / clear_done', features: ['productivity.todos'] },
+  { label: '📁 project_info / projects_list / projects_create / repos_list / repos_add / repos_remove / file_tree' },
+  { label: '🔀 git_status / git_diff / git_accounts_list' },
+  { label: '🖥️ vps_list / vps_run', features: ['infra_access.vps'] },
+  { label: '☁️ cloud_accounts_list', features: ['infra_access.aws', 'infra_access.azure'] },
+  { label: '🧩 skills_list / read / create / update / delete / list_files / read_file / write_file / delete_file' },
+  { label: '📏 rules_list / read / create / update / delete' },
+  { label: '💬 slack_threads_list / read / search / rename / set_project / delete', features: ['integrations.slack'] },
+  { label: '🗓️ schedule_propose', features: ['orchestration.schedules'] },
+  { label: '🚀 dev_server_list / start / logs / stop', features: ['orchestration.dev_servers'] },
+  { label: '🔎 code_index', features: ['library.code_index'] },
 ]
 
 const builtins = computed<Builtin[]>(() => {
@@ -170,7 +175,7 @@ const builtins = computed<Builtin[]>(() => {
     description: t('mcp.list.builtin.description', { tools: 'mcp__puppeteer__*' }),
     purpose: t('mcp.list.builtin.purpose'),
     enabled: puppeteerOn,
-    toolGroups: PUPPETEER_TOOL_GROUPS,
+    toolGroups: PUPPETEER_TOOL_GROUPS.filter((g) => !g.features || g.features.some((f) => features.isOn(f))).map((g) => g.label),
   }
   const googleOn = builtinOn('google')
   const googleState = !googleOn ? 'disabled' : !googleHasClient.value ? 'needsClient' : googleAccountCount.value === 0 ? 'noAccount' : 'active'
