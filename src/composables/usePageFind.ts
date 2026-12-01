@@ -38,6 +38,8 @@ export interface PageFind {
   step: (delta: number) => void
   /** Search again after the content under `root` was re-rendered (no-op while closed). */
   refresh: () => void
+  /** `refresh`, with the current match the first one at or after `from` (a jump's landing). */
+  refreshFrom: (from: Node) => void
 }
 
 function collectTextNodes(root: HTMLElement): Text[] {
@@ -104,7 +106,7 @@ export function usePageFind(root: Ref<HTMLElement | null>): PageFind {
     range?.startContainer.parentElement?.scrollIntoView({ block: 'center', inline: 'nearest' })
   }
 
-  function runSearch() {
+  function runSearch(from?: Node) {
     ranges = []
     const el = root.value
     if (!query.value || !el) {
@@ -124,7 +126,10 @@ export function usePageFind(root: Ref<HTMLElement | null>): PageFind {
       ranges.push(range)
     }
     count.value = ranges.length
-    current.value = ranges.length ? 1 : 0
+    const at = from
+      ? ranges.findIndex((r) => from.compareDocumentPosition(r.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING)
+      : 0
+    current.value = ranges.length ? Math.max(at, 0) + 1 : 0
     paintHighlights()
     scrollToMatch()
   }
@@ -156,6 +161,10 @@ export function usePageFind(root: Ref<HTMLElement | null>): PageFind {
     if (open.value) nextTick(runSearch)
   }
 
+  function refreshFrom(from: Node) {
+    if (open.value) nextTick(() => runSearch(from))
+  }
+
   // Debounced re-search as the user types.
   let timer: ReturnType<typeof setTimeout> | null = null
   watch(query, () => {
@@ -165,7 +174,9 @@ export function usePageFind(root: Ref<HTMLElement | null>): PageFind {
   watch(caseSensitive, refresh)
   watch(enabled, (on) => { if (!on) closeFind() })
 
-  const find: PageFind = { enabled, open, query, caseSensitive, count, current, inputEl, openFind, closeFind, step, refresh }
+  const find: PageFind = {
+    enabled, open, query, caseSensitive, count, current, inputEl, openFind, closeFind, step, refresh, refreshFrom,
+  }
   const area: FindArea = { root, find }
   findAreas.push(area)
 

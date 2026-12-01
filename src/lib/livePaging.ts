@@ -7,6 +7,7 @@
 // runs under `node --test`.
 
 import type { StreamEntry } from './streamEvents'
+import { readBackTo, type PageBackRead, type PageBackStop } from './logPageBack.ts'
 
 /**
  * Where the live copy starts in the log. `cursor`: byte offset of its oldest
@@ -97,6 +98,35 @@ export function mergeTailWithLive(disk: StreamEntry[], live: StreamEntry[]): Tai
 /** An older page in front of the entries already shown. */
 export function prependPage(entries: StreamEntry[], older: StreamEntry[]): StreamEntry[] {
   return older.length ? [...older, ...entries] : entries
+}
+
+/** What paging the live copy back to a ⌘F hit gives (`readLiveBackTo`). */
+export interface LiveBackRead {
+  stop: PageBackStop
+  /** Records to put in front of the copy, oldest first. */
+  records: string[]
+  /** The copy's paging once they are in: the same object when nothing was read. */
+  paging: LivePaging
+  error?: unknown
+}
+
+/**
+ * Page the live copy back until the record at byte `offset` (a ⌘F hit of the
+ * whole log) is in, in bounded reads (lib/logPageBack). Null: the copy is not
+ * placed in its log yet, so there is no start to read back from. A walk that
+ * stops short of the hit (a failed or stalled read, the page cap) gives no
+ * records: the jump would not land, and the scroll-up loader still pages on.
+ */
+export async function readLiveBackTo(
+  offset: number,
+  paging: LivePaging | null,
+  read: (before: number, limit: number) => Promise<PageBackRead>,
+): Promise<LiveBackRead | null> {
+  if (!paging) return null
+  const r = await readBackTo(offset, paging, read)
+  if (r.stop !== 'loaded' && r.stop !== 'start') return { stop: r.stop, records: [], paging, error: r.error }
+  const moved = r.pages > 0 ? { cursor: r.cursor, hasMore: r.hasMore, seedModel: paging.seedModel } : paging
+  return { stop: r.stop, records: r.records, paging: moved }
 }
 
 /** Tool-call id → entry index, as `applyStreamEvent` keeps it, for a rebuilt list. */

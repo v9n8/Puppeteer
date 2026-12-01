@@ -16,7 +16,8 @@ register(
         }
       }`),
 )
-const { mergeTailWithLive, pagingFromHistory, prependPage, COMPLETE_PAGING, toolIndexOf } = await import('../livePaging.ts')
+const { mergeTailWithLive, pagingFromHistory, prependPage, COMPLETE_PAGING, toolIndexOf, readLiveBackTo } =
+  await import('../livePaging.ts')
 
 const user = (text, extra = {}) => ({ kind: 'user', text, ...extra })
 const tool = (id) => ({ kind: 'tool', id, name: 'Bash', input: {} })
@@ -70,4 +71,77 @@ test('an older page goes in front, oldest first; the tool index follows', () => 
   const entries = prependPage([user('two'), tool('t2')], [user('one'), tool('t1')])
   assert.deepEqual(entries.map((e) => e.id ?? e.text), ['one', 't1', 'two', 't2'])
   assert.deepEqual([...toolIndexOf(entries)], [['t1', 1], ['t2', 3]])
+})
+
+// ── Paging the live copy back to a ⌘F hit ───────────────────────────────────
+
+// A log of `n` records of 1000 bytes, read backwards like `get_run_log_page`
+// (at most `limit` records a read); `reads` keeps each read's `before`.
+function fakeLog(n) {
+  const reads = []
+  async function read(before, limit) {
+    reads.push(before)
+    const end = Math.min(n, Math.ceil(before / 1000))
+    const start = Math.max(0, end - limit)
+    const records = Array.from({ length: end - start }, (_, k) => `r${start + k}`)
+    return { records, cursor: start * 1000, has_more: start > 0 }
+  }
+  return { read, reads }
+}
+
+const placed = { cursor: 2_000_000, hasMore: true, seedModel: 'm' } // the copy holds r2000 on
+
+test('a hit the live copy already holds reads nothing', async () => {
+  const log = fakeLog(2080)
+  const r = await readLiveBackTo(2_050_000, placed, log.read)
+  assert.equal(r.stop, 'loaded')
+  assert.deepEqual(r.records, [])
+  assert.equal(r.paging, placed)
+  assert.deepEqual(log.reads, [])
+})
+
+test('a hit above the live copy pages back until its record is in, then stops', async () => {
+  const log = fakeLog(2080)
+  const r = await readLiveBackTo(1_200_500, placed, log.read)
+  assert.equal(r.stop, 'loaded')
+  assert.deepEqual(log.reads, [2_000_000, 1_500_000])
+  assert.equal(r.records.length, 1000)
+  assert.equal(r.records[0], 'r1000')
+  assert.equal(r.records.at(-1), 'r1999')
+  assert.deepEqual(r.paging, { cursor: 1_000_000, hasMore: true, seedModel: 'm' })
+})
+
+test('a hit in the first record pages back to the start of the log', async () => {
+  const log = fakeLog(2080)
+  const r = await readLiveBackTo(0, placed, log.read)
+  assert.equal(r.stop, 'loaded')
+  assert.equal(r.records.length, 2000)
+  assert.deepEqual(r.paging, { cursor: 0, hasMore: false, seedModel: 'm' })
+})
+
+test('a copy with nothing older left reads nothing, whatever the hit says', async () => {
+  const log = fakeLog(2080)
+  const atStart = { cursor: 2_000_000, hasMore: false, seedModel: null }
+  const r = await readLiveBackTo(5_000, atStart, log.read)
+  assert.equal(r.stop, 'start')
+  assert.deepEqual(r.records, [])
+  assert.equal(r.paging, atStart)
+  assert.deepEqual(log.reads, [])
+})
+
+test('a failed read gives nothing to put in front and keeps the paging', async () => {
+  const log = fakeLog(2080)
+  const boom = new Error('read log: gone')
+  let calls = 0
+  const r = await readLiveBackTo(0, placed, (before, limit) => (++calls === 2 ? Promise.reject(boom) : log.read(before, limit)))
+  assert.equal(r.stop, 'failed')
+  assert.equal(r.error, boom)
+  assert.deepEqual(r.records, [])
+  assert.equal(r.paging, placed)
+})
+
+test('a live copy not placed in its log yet has no paging to read back from', async () => {
+  const log = fakeLog(2080)
+  assert.equal(await readLiveBackTo(0, null, log.read), null)
+  assert.deepEqual(log.reads, [])
 })

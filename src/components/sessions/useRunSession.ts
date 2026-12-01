@@ -18,11 +18,12 @@ import { nativeDropPoint, treeDropTargetAt } from '@/lib/fileTreeDnd'
 import { useRunSessionCore, type RunSessionCore } from './useRunSessionCore'
 import { useRunConductor, type RunConductor } from './useRunConductor'
 import { useRunLog, type RunLog, type RunLogLate } from './useRunLog'
+import { useLiveLogFind, type LiveLogFind } from './useLiveLogFind'
 import { useRunHeaderInfo, type RunHeaderInfo } from './useRunHeaderInfo'
 import { useRunHistoryList, type RunHistoryList } from './useRunHistoryList'
 import { useRunComposer, type RunComposer } from './useRunComposer'
 
-export type RunSession = RunSessionCore & RunConductor & RunLog & RunHeaderInfo & RunHistoryList & RunComposer
+export type RunSession = RunSessionCore & RunConductor & RunLog & LiveLogFind & RunHeaderInfo & RunHistoryList & RunComposer
 
 const RUN_SESSION: InjectionKey<RunSession> = Symbol('runSession')
 
@@ -31,13 +32,14 @@ export function createRunSession(): RunSession {
   const conductor = useRunConductor(core)
   const late = {} as RunLogLate
   const log = useRunLog(core, late)
+  const liveFind = useLiveLogFind(core, log)
   const header = useRunHeaderInfo(core)
   const historyList = useRunHistoryList(core, conductor, log)
   const composer = useRunComposer(core, conductor, log, header)
   late.closeRunSettingsMenu = composer.closeRunSettingsMenu
   late.dismissSelection = composer.selectionSurface.dismiss
   late.carryPicks = composer.carryPicks
-  const session: RunSession = { ...core, ...conductor, ...log, ...header, ...historyList, ...composer }
+  const session: RunSession = { ...core, ...conductor, ...log, ...liveFind, ...header, ...historyList, ...composer }
   useRunViewLifecycle(session)
   provide(RUN_SESSION, session)
   return session

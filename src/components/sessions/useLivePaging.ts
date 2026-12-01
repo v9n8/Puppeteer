@@ -7,7 +7,7 @@
 
 import { computed, nextTick, ref, type Ref } from 'vue'
 import { modelFromPreamble, parseStreamLogWindow, type StreamEntry } from '@/lib/streamEvents'
-import { mergeTailWithLive, pagingFromHistory, prependPage, type LivePaging } from '@/lib/livePaging'
+import { mergeTailWithLive, pagingFromHistory, prependPage, readLiveBackTo, type LivePaging } from '@/lib/livePaging'
 import type { useLiveRunsStore, LiveSession } from '@/stores/liveRuns'
 import type { useRunsStore } from '@/stores/runs'
 
@@ -173,6 +173,42 @@ export function useLivePaging(d: LivePagingDeps) {
   }
 
   /**
+   * Page the live copy back until the record at byte `offset` (a ⌘F hit) is
+   * in: bounded reads, put in front in one go. A scroll-up read in flight is
+   * waited for first. Returns whether the record is loaded.
+   */
+  async function showLiveFrom(offset: number): Promise<boolean> {
+    const runId = d.currentRunId.value
+    if (!runId) return false
+    await inflight.get(runId)
+    const s = d.live.sessions.get(runId)
+    if (!s?.paging || d.currentRunId.value !== runId) return false
+    if (offset >= s.paging.cursor) return true
+    const walk = readBackFor(runId, s, s.paging, offset)
+    await track(runId, walk.then(() => undefined))
+    return walk
+  }
+
+  async function readBackFor(runId: string, s: LiveSession, paging: LivePaging, offset: number) {
+    setLoading(runId, true)
+    try {
+      const r = await readLiveBackTo(offset, paging, (before, limit) => d.runsStore.getRunLogPage(runId, before, limit))
+      // A reload replaced the copy meanwhile: these pages no longer join it.
+      if (!r || s.paging !== paging) return false
+      if (r.stop !== 'loaded' && r.stop !== 'start') {
+        console.warn('[useLivePaging] paging back to a find hit stopped', runId, r.stop, r.error)
+        return false
+      }
+      const parsed = parseStreamLogWindow(r.records, { seedModel: paging.seedModel })
+      s.paging = r.paging
+      await keepPlace(runId, () => d.live.replaceEntries(runId, prependPage(s.entries, parsed.entries)))
+      return r.stop === 'loaded'
+    } finally {
+      setLoading(runId, false)
+    }
+  }
+
+  /**
    * A run on screen goes live (resume): carry the history window into its
    * live copy with the window's paging, so the older part stays reachable.
    * A window that does not reach the end of the log cannot seed (it would
@@ -208,5 +244,5 @@ export function useLivePaging(d: LivePagingDeps) {
     if (s.paging === null) void joinLiveTail(runId)
   }
 
-  return { liveHasMore, liveCursor, liveLoadingMore, showEarlierLive, joinLiveTail, seedLiveFromHistory }
+  return { liveHasMore, liveCursor, liveLoadingMore, showEarlierLive, showLiveFrom, joinLiveTail, seedLiveFromHistory }
 }

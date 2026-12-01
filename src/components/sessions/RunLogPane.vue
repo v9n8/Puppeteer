@@ -35,7 +35,7 @@ const {
   currentTurnSeq, turnAwayFromTop, scrollToFirstTurn, jumpToSessionTurn, prevTurn, nextTurn,
   onOutputPointerDown, historyAwayFromBottom, scrollHistoryToLatest, onHistoryScroll,
   runFind, findOpen, logHits, logHitsTruncated, logSearching, logSearchActive,
-  jumpToLogHit, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, quoteSets, quoteReveal,
+  jumpToLogHit, jumpToLiveHit, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, quoteSets, quoteReveal,
   jumpToQuote, session, project, liveHasMore, liveLoadingMore, showEarlierLive,
 } = useRunSession()
 // Which prompt (Lượt n) each hit of the whole log sits in.
@@ -197,7 +197,8 @@ function onOpenUrl(url: string) {
            intermediate frame where the column is stuck at a fixed width). -->
       <div class="relative flex-1 flex flex-col overflow-hidden min-w-0 min-h-0">
       <!-- ⌘F bar floats over the top-right of the log (like the Slack thread);
-           on the history pane, the hits of the whole log hang under it. -->
+           the hits of the whole log hang under it (history pane, or a live
+           pane with older records not loaded). -->
       <div v-if="findOpen" class="absolute top-2 right-4 z-20 flex w-fit max-w-[calc(100%-2rem)] flex-col gap-2">
         <FindBar :find="runFind" />
         <div v-if="logSearchActive" class="w-0 min-w-full rounded-md border border-border bg-card text-xs shadow-lg shadow-black/30">
@@ -214,7 +215,7 @@ function onOpenUrl(url: string) {
               :key="hit.offset"
               type="button"
               class="w-full px-2.5 py-1 text-left text-foreground/80 break-words line-clamp-2 transition-colors hover:bg-accent/60 hover:text-foreground cursor-pointer"
-              @click="jumpToLogHit(hit)"
+              @click="isViewingHistory ? jumpToLogHit(hit) : jumpToLiveHit(hit)"
             >
               <span v-if="logHitTurns[i] !== null" class="mr-1.5 font-medium text-foreground/50">{{ t('find.sessionHitTurn', { n: logHitTurns[i] }) }} ·</span>{{ hit.snippet }}
             </button>

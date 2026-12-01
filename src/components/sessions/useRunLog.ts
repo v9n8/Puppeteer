@@ -1126,18 +1126,19 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   const logSearching = ref(false)
   // Scanning the whole file costs more than a DOM pass: wait for a typing pause.
   const LOG_SEARCH_DEBOUNCE_MS = 250
-  // Only the history pane of a stream log can load a window at a hit's offset.
+  // History loads a window at a hit; live pages back to it (useLiveLogFind) while older records are unloaded.
   const logSearchActive = computed(
-    () => runFind.open.value && !!runFind.query.value && isViewingHistory.value && historyHasStream.value,
+    () => runFind.open.value && !!runFind.query.value &&
+      (isViewingHistory.value ? historyHasStream.value : liveHasStream.value && livePaging.liveHasMore.value),
   )
   let logSearchTimer: ReturnType<typeof setTimeout> | null = null
   // Bumped by every new search, so a slower stale answer is dropped.
   let logSearchSeq = 0
 
-  watch([logSearchActive, runFind.query, runFind.caseSensitive, viewingLogRunId], () => {
+  watch([logSearchActive, runFind.query, runFind.caseSensitive, viewingLogRunId, currentRunId], () => {
     if (logSearchTimer) clearTimeout(logSearchTimer)
     const seq = ++logSearchSeq
-    const runId = viewingLogRunId.value
+    const runId = viewingLogRunId.value ?? currentRunId.value
     if (!logSearchActive.value || !runId) {
       logHits.value = []
       logHitsTruncated.value = false
