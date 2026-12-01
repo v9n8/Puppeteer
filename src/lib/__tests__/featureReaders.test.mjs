@@ -5,7 +5,8 @@
 //
 // A reader is any source file under src/, src-tauri/src/ or sidecar*/ that names
 // the id, other than the place that declares it, tests and i18n. Rust test modules
-// (`#[cfg(test)] mod … { … }`) are cut out first.
+// (`#[cfg(test)] mod … { … }`) and comment lines are cut out first: a comment that
+// names an id reads nothing.
 // Run: node --test src/lib/__tests__/featureReaders.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -52,6 +53,13 @@ function withoutRustTests(text) {
   return text
 }
 
+/** `text` without its comment lines: those starting with `//`, `/*`, `*`, `# ` or `<!--`. */
+const withoutCommentLines = (text) =>
+  text
+    .split('\n')
+    .filter((line) => !/^\s*(?:\/\/|\/\*|\*|# |<!--)/.test(line))
+    .join('\n')
+
 const read = (rel) => readFileSync(join(ROOT, rel), 'utf8')
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -61,7 +69,7 @@ const SOURCES = ['src', 'src-tauri/src', ...readdirSync(ROOT).filter((n) => n.st
   .map((file) => {
     const rel = relative(ROOT, file).split('\\').join('/')
     const text = read(rel).replace(/\r\n/g, '\n')
-    return [rel, rel.endsWith('.rs') ? withoutRustTests(text) : text]
+    return [rel, withoutCommentLines(rel.endsWith('.rs') ? withoutRustTests(text) : text)]
   })
 
 /** Paths among `sources` whose text matches `re`. */

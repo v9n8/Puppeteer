@@ -25,7 +25,7 @@ import { db, tx, requireProject, nowRfc3339 } from './store.mjs';
 export function targetRun(runId, { archive = false } = {}) {
   const projectId = requireProject();
   const id = String(runId ?? '').trim();
-  if (!id) throw new Error('`run_id` is required (see sessions_recent).');
+  if (!id) throw new Error('`run_id` is required: the run id of the session.');
   const self = process.env.PUPPETEER_RUN_ID || '';
   if (id === self) throw new Error('A session cannot change its own flag or archive itself.');
   const d = db();
@@ -33,7 +33,7 @@ export function targetRun(runId, { archive = false } = {}) {
     .prepare('SELECT id, project_id, status, interrupted_pending, conductor_run_id, deleted_at, archived_at FROM runs WHERE id = ?')
     .get(id);
   // Another project's session reads as missing: its id says nothing about it.
-  if (!run || run.project_id !== projectId) throw new Error(`No session ${id} in this project (see sessions_recent).`);
+  if (!run || run.project_id !== projectId) throw new Error(`No session ${id} in this project.`);
   if (run.deleted_at) throw new Error(`Session ${id} is in the Trash.`);
   if (self) {
     const caller = d.prepare('SELECT conductor_run_id FROM runs WHERE id = ?').get(self);
@@ -119,11 +119,11 @@ export function sessionTools() {
       description:
         'Set the History flag ("In Review", "Done", …) of ANOTHER finished session in the current Puppeteer project, or clear it with an empty `flag`. ' +
         'Only when the user asks you to tidy up sessions. Refused for this session, a running one, or one of another project. ' +
-        'Use sessions_recent for run ids; the user can change the flag back in History.',
+        'It takes the session\'s run id; the user can change the flag back in History.',
       inputSchema: {
         type: 'object',
         properties: {
-          run_id: { type: 'string', description: 'Id of the session to flag (from sessions_recent).' },
+          run_id: { type: 'string', description: 'Run id of the session to flag.' },
           flag: { type: 'string', description: 'Flag name or id; "" removes the flag.' },
         },
         required: ['run_id', 'flag'],
@@ -142,7 +142,7 @@ export function sessionTools() {
       inputSchema: {
         type: 'object',
         properties: {
-          run_id: { type: 'string', description: 'Id of the session (from sessions_recent).' },
+          run_id: { type: 'string', description: 'Run id of the session.' },
           archived: { type: 'boolean', description: 'true = archive (default), false = bring back.' },
         },
         required: ['run_id'],
