@@ -304,14 +304,57 @@ export function quoteSetViews(rows: readonly RunQuote[]): Map<string, QuoteSetVi
 }
 
 /**
+ * The cards' notes read back from the prompt they went out in, and the text
+ * typed after them. A row keeps its note cut at a cap (2 000 chars before
+ * UX-91), but the prompt carries it whole: the stored note only has to open
+ * the one in the text, which runs up to the next quote's blockquote. The last
+ * note has no such mark: a blank line right after the stored part ends it
+ * (kept whole); else, cut short, it runs to the text's last blank line, so
+ * what was typed below still shows as text (a note with a blank line there
+ * gives its last paragraph to the text instead). Null when the text doesn't
+ * hold the quotes in order.
+ */
+function notesFromText(text: string, cards: readonly QuoteCard[]): { notes: string[]; typed: string } | null {
+  // The send trimmed the end of the text, which may have been a quote's own blank line.
+  const sent = `${text}\n\n`
+  const heads = cards.map((c) => serializeQuotes([{ ...draftQuoteOf(c.quote, c.quote.id), note: undefined }]))
+  const lastBlank = text.lastIndexOf('\n\n')
+  const notes: string[] = []
+  let at = 0
+  for (let i = 0; i < heads.length; i++) {
+    if (!heads[i] || !sent.startsWith(heads[i], at)) return null
+    at += heads[i].length
+    const stored = cards[i].quote.note
+    if (!stored) {
+      notes.push('')
+      continue
+    }
+    if (!sent.startsWith(stored, at)) return null
+    const cutAt = at + stored.length
+    const end = i + 1 < heads.length
+      ? sent.indexOf(`\n\n${heads[i + 1]}`, cutAt)
+      : sent.startsWith('\n\n', cutAt) ? cutAt : lastBlank >= cutAt ? lastBlank : text.length
+    if (end < 0) return null
+    notes.push(sent.slice(at, end))
+    at = end + 2
+  }
+  return { notes, typed: sent.slice(at).replace(/\s+$/, '') }
+}
+
+/**
  * What a sent prompt's bubble shows: its quote cards and the text typed after
- * them. When the quotes rebuilt from the rows don't open the text (a row cut
- * at its cap, a log rebuilt from a transcript), the text alone, without cards,
- * so the quotes never show twice.
+ * them. A note cut short in its row is read back whole from the text. When
+ * the text doesn't hold the quotes at all (a log rebuilt from a transcript),
+ * the text alone, without cards, so the quotes never show twice.
  */
 export function sentBubbleView(text: string, set: QuoteSetView | null | undefined): { cards: QuoteCard[]; text: string } {
-  const typed = set ? stripQuotePrefix(text, set.prefix) : null
-  return typed === null || !set ? { cards: [], text } : { cards: set.cards, text: typed }
+  if (!set) return { cards: [], text }
+  const typed = stripQuotePrefix(text, set.prefix)
+  if (typed !== null) return { cards: set.cards, text: typed }
+  const read = notesFromText(text, set.cards)
+  if (!read) return { cards: [], text }
+  const cards = set.cards.map((c, i) => (c.quote.note === read.notes[i] ? c : { ...c, quote: { ...c.quote, note: read.notes[i] } }))
+  return { cards, text: read.typed }
 }
 
 /** The quotes of a stored draft or queued message, keeping only well-formed ones. */

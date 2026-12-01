@@ -174,9 +174,58 @@ test('sentBubbleView: cards and the typed text, or the text alone when the quote
   ]
   const whole = quoteSetViews(rows).get('s1')
   assert.deepEqual(sentBubbleView(sent, whole), { cards: whole.cards, text: 'why?' })
-  // A row whose note was cut at the old cap: no cards, the prompt as sent.
-  const cut = quoteSetViews([{ ...rows[0], note: note.slice(0, 2_000) }, rows[1]]).get('s1')
-  assert.deepEqual(sentBubbleView(sent, cut), { cards: [], text: sent })
+  // A text that doesn't hold the quotes (a log rebuilt from a transcript): no cards, the text as is.
+  assert.deepEqual(sentBubbleView('edited elsewhere', whole), { cards: [], text: 'edited elsewhere' })
+})
+
+test('sentBubbleView: a note cut at the old cap is read back whole from the text', () => {
+  const json = (k) => `{\n  "path": "${k}",\n\n  "users": [${'"x", '.repeat(800)}"y"]\n}`
+  const notes = [json('a'), json('b')]
+  const quotes = [{ ...entryQ, note: notes[0] }, { ...fileQ, note: notes[1] }]
+  const rows = [
+    row({ id: 'e', note: notes[0].slice(0, 2_000) }),
+    row({ id: 'f', position: 1, kind: 'file', source_entry_id: null, path: 'src/a.ts', line_start: 3, line_end: 5, excerpt: 'let a = 1', note: notes[1].slice(0, 2_000) }),
+  ]
+  const cut = quoteSetViews(rows).get('s1')
+  const typed = sentBubbleView(composeWithQuotes(quotes, 'why?'), cut)
+  assert.deepEqual(typed.cards.map((c) => c.quote.note), [notes[0], notes[1]])
+  assert.deepEqual(typed.cards.map((c) => [c.quote.id, c.jumpable]), [['e', true], ['f', true]])
+  assert.equal(typed.text, 'why?')
+  // The last note cut and nothing typed after it: the rest of the text is that note.
+  assert.deepEqual(sentBubbleView(composeWithQuotes(quotes, ''), cut).cards.map((c) => c.quote.note), notes)
+  assert.equal(sentBubbleView(composeWithQuotes(quotes, ''), cut).text, '')
+})
+
+test('sentBubbleView: a cut note that the text does not continue gives the text alone', () => {
+  const note = 'n'.repeat(3_000)
+  const rows = [row({ id: 'e', note: 'm'.repeat(2_000) })]
+  const sent = composeWithQuotes([{ ...entryQ, note }], 'why?')
+  assert.deepEqual(sentBubbleView(sent, quoteSetViews(rows).get('s1')), { cards: [], text: sent })
+})
+
+test('sentBubbleView: a quote without a note between cut ones keeps an empty note', () => {
+  const long = 'z'.repeat(2_500)
+  const quotes = [{ ...entryQ, note: long }, fileQ, { ...textQ, note: long }]
+  const rows = [
+    row({ id: 'e', note: long.slice(0, 2_000) }),
+    row({ id: 'f', position: 1, kind: 'file', source_entry_id: null, path: 'src/a.ts', line_start: 3, line_end: 5, excerpt: 'let a = 1' }),
+    row({ id: 't', position: 2, kind: 'text', source_entry_id: null, excerpt: 'my own question', note: long.slice(0, 2_000) }),
+  ]
+  const view = sentBubbleView(composeWithQuotes(quotes, 'and?'), quoteSetViews(rows).get('s1'))
+  assert.deepEqual(view.cards.map((c) => c.quote.note), [long, '', long])
+  assert.equal(view.text, 'and?')
+})
+
+test('sentBubbleView: a last note kept whole leaves every typed paragraph to the text', () => {
+  const long = 'z'.repeat(2_500)
+  const quotes = [{ ...entryQ, note: long }, { ...fileQ, note: 'short' }]
+  const rows = [
+    row({ id: 'e', note: long.slice(0, 2_000) }),
+    row({ id: 'f', position: 1, kind: 'file', source_entry_id: null, path: 'src/a.ts', line_start: 3, line_end: 5, excerpt: 'let a = 1', note: 'short' }),
+  ]
+  const view = sentBubbleView(composeWithQuotes(quotes, 'one\n\ntwo'), quoteSetViews(rows).get('s1'))
+  assert.deepEqual(view.cards.map((c) => c.quote.note), [long, 'short'])
+  assert.equal(view.text, 'one\n\ntwo')
 })
 
 test('pendingRunQuotes: cards for a prompt just sent, entry sources counted as there', () => {
