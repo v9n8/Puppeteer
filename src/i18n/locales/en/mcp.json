@@ -248,10 +248,11 @@
   },
   "suggestions": {
     "title": "Suggestions",
-    "hint": "Servers waiting for you. Found on this machine: set up outside Puppeteer, blocked in every run until you import them. Proposed by an agent: review and save one to manage it. Library: commonly used servers, one click to add.",
+    "hint": "Servers waiting for you. Found on this machine or in a project: set up outside Puppeteer (globally, or in one project's own files), blocked in every run until you import them. Proposed by an agent: review and save one to manage it. Library: commonly used servers, one click to add.",
     "noSelection": "Pick a suggestion to see it and import it",
     "groups": {
       "machine": "Found on this machine",
+      "project": "Found in {project}",
       "agent": "Proposed by an agent",
       "library": "Library"
     },
@@ -266,6 +267,7 @@
     },
     "imported": "Imported — switch it on per project in the project's MCP tab",
     "file": "File",
+    "project": "Project",
     "profile": "Claude profile",
     "envKeys": "Environment variable names",
     "headerKeys": "Header names",

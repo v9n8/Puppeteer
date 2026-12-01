@@ -11,7 +11,8 @@
 // reviewed servers, in folders by transport (it decides the whole shape of a
 // server's config, process + env vs. URL + headers, and Codex support: sse is
 // Claude-only) — and "Suggestions": servers found on this machine outside
-// Puppeteer (local only), servers an agent proposed, and the catalog. The type
+// Puppeteer (local only; global, then each project's own), servers an agent
+// proposed, and the catalog. The type
 // dropdown narrows either tab. Built-ins, catalog entries and found servers have
 // a read-only pane; so do managed claude.ai connectors (only their switch).
 // Importing a found server turns it on app-wide; a run still needs its project
@@ -46,6 +47,7 @@ import { isFormServer, useMcpServersStore, type FormMcpServer, type McpServer, t
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useFeaturesStore } from '@/stores/features'
 import { useMcpDiscoveryStore } from '@/stores/mcpDiscovery'
+import { useProjectsStore } from '@/stores/projects'
 import { errorText } from '@/lib/featureGate'
 import { settingsLocation } from '@/lib/settingsSections'
 import { isRemoteMode } from '@/lib/ipc/remote'
@@ -232,16 +234,22 @@ const discovery = useMcpDiscoveryStore()
 const discoveryView = computed(() => (canDiscover ? discovery.viewOf(null) : null))
 /** The found rows are known (or failed to load): a `found:` selection can be judged. */
 const foundSettled = computed(() => !canDiscover || !!discoveryView.value || !!discovery.errors[''])
+/** Global rows, then every project's own (Settings' view lists both). */
+const found = computed(() => (discoveryView.value ? [...discoveryView.value.global, ...discoveryView.value.project] : []))
+const projects = useProjectsStore()
+function projectName(id: string | null): string {
+  return (id && projects.projects.find((p) => p.id === id)?.name) || id || ''
+}
 
 const allRows = computed<McpRow[]>(() => [
   ...builtins.value.map((b) => builtinRow(b, b.description)),
   ...store.items.map(serverRow),
-  ...foundRows(discoveryView.value?.global ?? [], t('mcp.discovery.globalProfile')),
+  ...foundRows(found.value, t('mcp.discovery.globalProfile')),
   ...catalog.value.map(catalogRow),
 ])
 
 const tab = ref<McpTab>('managed')
-const suggestions = computed(() => suggestionCount(discoveryView.value?.global ?? [], store.items))
+const suggestions = computed(() => suggestionCount(found.value, store.items))
 const tabOptions = computed(() => [
   { value: 'managed', label: t('mcp.tabs.managed') },
   { value: 'suggested', label: suggestions.value > 0 ? t('mcp.tabs.suggestedCount', { count: suggestions.value }) : t('mcp.tabs.suggested') },
@@ -256,6 +264,7 @@ const groups = computed(() => {
     ? groupMcpRows(rows, { builtin: t('mcp.list.groups.builtin'), transport: (tr) => t(`mcp.list.groups.${tr}`) })
     : groupSuggestions(rows, {
       machine: t('mcp.suggestions.groups.machine'),
+      project: (id) => t('mcp.suggestions.groups.project', { project: projectName(id) }),
       agent: t('mcp.suggestions.groups.agent'),
       library: t('mcp.suggestions.groups.library'),
     })
@@ -352,7 +361,7 @@ const selectedConnector = computed(() => (selectedItem.value && !isFormServer(se
 const selectedRow = computed(() => allRows.value.find((r) => r.id === selectedId.value) ?? null)
 const selectedFound = computed(() => {
   const id = foundIdOf(selectedId.value)
-  return id ? discoveryView.value?.global.find((r) => r.id === id) ?? null : null
+  return id ? found.value.find((r) => r.id === id) ?? null : null
 })
 const selectedEntry = computed(() =>
   selectedRow.value?.kind === 'catalog' ? MCP_CATALOG.find((c) => c.name === selectedRow.value?.name) ?? null : null,
@@ -424,6 +433,8 @@ onMounted(() => {
   appSettings.ensureLoaded()
   loadGoogleStatus()
   if (canDiscover) void discovery.watch(null)
+  // Names the "Found in <project>" folders (the Settings window has not loaded them).
+  if (canDiscover && projects.projects.length === 0) void projects.fetchProjects()
 })
 onUnmounted(() => {
   if (canDiscover) discovery.unwatch(null)
@@ -716,6 +727,7 @@ function dotClass(row: McpRow): string {
         :key="selectedFound.id"
         :row="selectedFound"
         :profiles="discoveryView?.profiles ?? []"
+        :project-name="selectedFound.scope === 'project' ? projectName(selectedFound.projectId) : ''"
         @open="select"
         @imported="onImported"
       />

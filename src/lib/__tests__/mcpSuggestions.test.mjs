@@ -7,6 +7,7 @@ import {
   GROUP_AGENT,
   GROUP_LIBRARY,
   GROUP_MACHINE,
+  GROUP_PROJECT_PREFIX,
   foundIdOf,
   foundRows,
   groupSuggestions,
@@ -43,7 +44,7 @@ function found(over = {}) {
 
 const server = { id: 's1', name: 'fs', description: '', transport: 'stdio', command: 'npx', args: [], url: null, enabled: true }
 const proposed = { ...server, id: 'p1', name: 'proposed', enabled: false, proposed: true }
-const labels = { machine: 'Found', agent: 'Agent', library: 'Library' }
+const labels = { machine: 'Found', project: (id) => `In ${id === 'p2' ? 'alpha' : 'zeta'}`, agent: 'Agent', library: 'Library' }
 
 test('rowTab: built-ins and reviewed servers are managed; proposals, catalog and found rows are suggestions', () => {
   const rows = [
@@ -107,6 +108,29 @@ test('groupSuggestions: found, then agent proposals, then the library; empty fol
   assert.deepEqual(groupSuggestions([serverRow(proposed), catalogRow(MCP_CATALOG[0])], labels).map((g) => g.key), [GROUP_AGENT, GROUP_LIBRARY])
   // The Managed tab never shows a proposal or a catalog entry.
   assert.deepEqual(groupMcpRows(rows, { builtin: 'B', transport: (t) => t }).map((g) => [g.key, g.rows.map((r) => r.id)]), [['stdio', ['s1']]])
+})
+
+test("groupSuggestions: a project's own servers get a folder per project, A–Z by name, after the global ones", () => {
+  const rows = foundRows(
+    [
+      found({ id: 'S4|/z/.mcp.json|y', name: 'y', scope: 'project', projectId: 'p1', originLabel: '/z/.mcp.json' }),
+      found(),
+      found({ id: 'S3|/a|loc', source: 'S3', name: 'loc', scope: 'project', projectId: 'p2' }),
+      found({ id: 'S4|/a/.mcp.json|m', name: 'm', scope: 'project', projectId: 'p2', state: 'managed', serverId: 's9' }),
+    ],
+    'Global',
+  )
+  assert.deepEqual(rows.map((r) => r.project ?? null), ['p1', null, 'p2'])
+  assert.deepEqual(
+    groupSuggestions(rows, labels).map((g) => [g.key, g.label, g.rows.map((r) => r.name)]),
+    [
+      [GROUP_MACHINE, 'Found', ['playwright']],
+      [`${GROUP_PROJECT_PREFIX}p2`, 'In alpha', ['loc']],
+      [`${GROUP_PROJECT_PREFIX}p1`, 'In zeta', ['y']],
+    ],
+  )
+  // A project's importable rows count on the tab like the global ones.
+  assert.equal(suggestionCount([found(), found({ scope: 'project', projectId: 'p1' })], []), 2)
 })
 
 test('suggestionCount: importable found rows plus proposals; managed, blocked and changed rows do not count', () => {

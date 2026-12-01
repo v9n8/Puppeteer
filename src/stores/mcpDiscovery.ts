@@ -12,8 +12,9 @@ import {
 import { useMcpServersStore, type McpServer } from '@/stores/mcpServers'
 
 /**
- * MCP servers found outside Puppeteer, one view per scope: Settings (no project,
- * global rows) and each open project's MCP tab (its rows + the global ones).
+ * MCP servers found outside Puppeteer, one view per scope: Settings (no project:
+ * the global rows and every project's own) and each open project's MCP tab (its
+ * rows + the global ones).
  * While a view is on screen (`watch` … `unwatch`) the backend's
  * `mcp_discovery:changed` (a scan, an import / sync, the engine probes starting
  * or ending) lists every watched scope again. Import, sync and the connector

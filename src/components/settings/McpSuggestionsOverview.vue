@@ -38,7 +38,8 @@ const meta = computed(() => {
 const problems = computed(() => {
   const v = view.value
   if (!v) return []
-  const split = splitRows(v.global, v.profiles, v.problems.filter((p) => p.projectId === null))
+  // Settings' view also holds every project's unreadable files: each names its file.
+  const split = splitRows(v.global, v.profiles, v.problems)
   return [
     ...split.problems.map((p) => ({ key: `${p.source}|${p.label}`, text: `${p.source} · ${t('mcp.discovery.sourceProblem', { label: p.label, message: p.message })}` })),
     ...split.connectors.flatMap((g) =>

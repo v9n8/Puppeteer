@@ -1,6 +1,7 @@
 // Pure helpers behind the two tabs of Settings › Connections › MCP: "Managed"
 // (built-ins and the user's reviewed servers) and "Suggestions" (servers found on
-// this machine outside Puppeteer, servers an agent proposed, the catalog). Which
+// this machine outside Puppeteer — global, or declared in one project — servers an
+// agent proposed, the catalog). Which
 // tab a sidebar row belongs to, the Suggestions folders, the count on the tab, and
 // the tab's place in the URL (`?tab=suggested`, so other screens can link to it).
 import { type RowGroup } from './listGroups.ts'
@@ -13,6 +14,8 @@ export type McpTab = 'managed' | 'suggested'
 export const FOUND_PREFIX = 'found:'
 
 export const GROUP_MACHINE = 'machine'
+/** Key prefix of a project's "Found in <project>" folder. */
+export const GROUP_PROJECT_PREFIX = 'project:'
 export const GROUP_AGENT = 'agent'
 export const GROUP_LIBRARY = 'library'
 
@@ -36,10 +39,11 @@ function foundTransport(t: DiscoveryRow['transport']): McpServerTransport | null
 }
 
 /**
- * Sidebar rows of the global servers found outside Puppeteer that still need the
- * user: not managed, blocked, unreadable, or changed since the import. A managed
- * copy already sits in the Managed tab. `globalProfile` names the `global` Claude
- * profile on a connector's line, so the same connector of two profiles tells apart.
+ * Sidebar rows of the servers found outside Puppeteer (global, and each project's
+ * own) that still need the user: not managed, blocked, unreadable, or changed since
+ * the import. A managed copy already sits in the Managed tab. `globalProfile` names
+ * the `global` Claude profile on a connector's line, so the same connector of two
+ * profiles tells apart.
  */
 export function foundRows(rows: readonly DiscoveryRow[], globalProfile: string): McpRow[] {
   return rows
@@ -58,20 +62,35 @@ export function foundRows(rows: readonly DiscoveryRow[], globalProfile: string):
         description: r.originLabel,
         transport: foundTransport(r.transport),
         enabled: false,
+        ...(r.scope === 'project' && r.projectId ? { project: r.projectId } : {}),
       }
     })
 }
 
 export interface SuggestionLabels {
   machine: string
+  /** A project's folder, from its id. */
+  project: (projectId: string) => string
   agent: string
   library: string
 }
 
-/** Suggestions folders: found on this machine, proposed by an agent, the library. Empty ones are dropped. */
+/**
+ * Suggestions folders: found on this machine (global), one "found in <project>" per
+ * project (A–Z by label), proposed by an agent, the library. Empty ones are dropped.
+ */
 export function groupSuggestions(rows: readonly McpRow[], labels: SuggestionLabels): RowGroup<McpRow>[] {
+  const byProject = new Map<string, McpRow[]>()
+  for (const r of rows) {
+    if (r.kind !== 'found' || !r.project) continue
+    byProject.set(r.project, [...(byProject.get(r.project) ?? []), r])
+  }
+  const projects = [...byProject.entries()]
+    .map(([id, list]) => ({ key: GROUP_PROJECT_PREFIX + id, label: labels.project(id), rows: list }))
+    .sort((a, b) => a.label.localeCompare(b.label))
   const groups: RowGroup<McpRow>[] = [
-    { key: GROUP_MACHINE, label: labels.machine, rows: rows.filter((r) => r.kind === 'found') },
+    { key: GROUP_MACHINE, label: labels.machine, rows: rows.filter((r) => r.kind === 'found' && !r.project) },
+    ...projects,
     { key: GROUP_AGENT, label: labels.agent, rows: rows.filter((r) => r.kind === 'server' && r.proposed) },
     { key: GROUP_LIBRARY, label: labels.library, rows: rows.filter((r) => r.kind === 'catalog') },
   ]

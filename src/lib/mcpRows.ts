@@ -86,6 +86,8 @@ export interface McpRow {
   tone?: BuiltinTone
   /** Servers only: proposed by an agent, waiting for review. */
   proposed?: boolean
+  /** Found rows of a project's own sources: that project's id. */
+  project?: string
 }
 
 /** What a built-in native server looks like to the screen. */

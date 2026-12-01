@@ -154,7 +154,7 @@ pub struct ClaudeProfile {
 #[serde(rename_all = "camelCase")]
 pub struct DiscoveryView {
     pub global: Vec<Row>,
-    /// Empty without a project.
+    /// A project's own rows; in the Settings view, the rows of every project (each names it).
     pub project: Vec<Row>,
     /// Rows a run would load but cannot, since Puppeteer does not manage them (other apps' rows,
     /// S9, are not loaded by any engine and do not count).
@@ -175,7 +175,8 @@ pub struct ViewInputs<'a> {
     pub managed: &'a [ManagedServer],
     pub identities: &'a [ProfileIdentity],
     pub labels: &'a ProfileLabels,
-    /// The project section's project; `None`: the Settings view (global only).
+    /// The project section's project; `None`: the Settings view (the global rows, and every
+    /// project's own rows for Suggestions to import from).
     pub project_id: Option<&'a str>,
 }
 
@@ -212,7 +213,9 @@ impl ViewInputs<'_> {
         match scope {
             DiscoveryScope::Global => Some(true),
             // A local scope of a folder that is no project is read by no Puppeteer run.
-            DiscoveryScope::Project => (self.project_id.is_some() && project_id == self.project_id).then_some(false),
+            DiscoveryScope::Project => {
+                (project_id.is_some() && (self.project_id.is_none() || project_id == self.project_id)).then_some(false)
+            }
         }
     }
 }
@@ -325,7 +328,7 @@ pub fn build_view(inputs: &ViewInputs) -> DiscoveryView {
         .report
         .problems
         .iter()
-        .filter(|p| p.project_id.is_none() || (inputs.project_id.is_some() && p.project_id.as_deref() == inputs.project_id))
+        .filter(|p| p.project_id.is_none() || inputs.project_id.is_none() || p.project_id.as_deref() == inputs.project_id)
         .map(|p| problem_of(inputs, p))
         .collect();
     view.profiles = inputs
@@ -490,10 +493,10 @@ mod tests {
         }
     }
 
-    /// Settings lists the global rows only; a project lists its own sources apart and the global
-    /// ones; a local scope of no project is in neither.
+    /// A project lists its own sources apart and the global ones; Settings lists the global rows
+    /// and every project's own (to import from Suggestions); a local scope of no project is in none.
     #[test]
-    fn project_rows_show_only_under_their_project() {
+    fn project_rows_show_under_their_project_and_in_settings() {
         let base = tmp("state-sections");
         let inputs = machine(&base);
         let report = scan_files(&inputs).into_report();
@@ -502,22 +505,22 @@ mod tests {
 
         let settings = build_view(&ViewInputs { report: &report, managed: &[], identities: &[], labels: &labels, project_id: None });
         assert_eq!(names(&settings.global), [("S2", "gone".into(), RowState::NotManaged), ("S2", "x".into(), RowState::NotManaged)]);
-        assert!(settings.project.is_empty());
-        assert_eq!(settings.blocked_count, 2);
         assert_eq!(settings.global[0].profile.as_ref().map(|p| p.reference.as_str()), Some("global"));
+        let own = [
+            ("S3", "loc".into(), RowState::NotManaged),
+            ("S4", "bad".into(), RowState::Unreadable),
+            ("S4", "y".into(), RowState::NotManaged),
+            ("S9", "cur".into(), RowState::NotManaged),
+        ];
+        // `stray` (a local scope of /elsewhere, no project) is in no view.
+        assert_eq!(names(&settings.project), own);
+        assert!(settings.project.iter().all(|r| r.project_id.as_deref() == Some("p1")));
+        // The other apps' server is not loaded by an engine: not counted.
+        assert_eq!(settings.blocked_count, 5);
 
         let project = build_view(&ViewInputs { report: &report, managed: &[], identities: &[], labels: &labels, project_id: Some("p1") });
         assert_eq!(project.global.len(), 2);
-        assert_eq!(
-            names(&project.project),
-            [
-                ("S3", "loc".into(), RowState::NotManaged),
-                ("S4", "bad".into(), RowState::Unreadable),
-                ("S4", "y".into(), RowState::NotManaged),
-                ("S9", "cur".into(), RowState::NotManaged),
-            ]
-        );
-        // The other apps' server is not loaded by an engine: not counted.
+        assert_eq!(names(&project.project), own);
         assert_eq!(project.blocked_count, 5);
         let other = build_view(&ViewInputs { report: &report, managed: &[], identities: &[], labels: &labels, project_id: Some("p2") });
         assert!(other.project.is_empty());

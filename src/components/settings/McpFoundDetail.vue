@@ -22,6 +22,8 @@ import { useMcpServersStore } from '@/stores/mcpServers'
 const props = defineProps<{
   row: DiscoveryRow
   profiles: ClaudeProfile[]
+  /** A project's own source: the project's name; '' for a global one. */
+  projectName: string
 }>()
 
 const emit = defineEmits<{
@@ -143,6 +145,10 @@ async function syncRow() {
             <dd class="min-w-0 break-words">{{ t(`mcp.discovery.source.${row.source}`) }}<template v-if="appName"> · {{ appName }}</template></dd>
             <dt class="text-muted-foreground">{{ t('mcp.editor.transport') }}</dt>
             <dd>{{ transportText }}<template v-if="row.engineStatus"> · {{ row.engineStatus }}</template></dd>
+            <template v-if="projectName">
+              <dt class="text-muted-foreground">{{ t('mcp.suggestions.project') }}</dt>
+              <dd class="min-w-0 break-words">{{ projectName }}</dd>
+            </template>
             <template v-if="row.source !== 'S1'">
               <dt class="text-muted-foreground">{{ t('mcp.suggestions.file') }}</dt>
               <dd class="min-w-0 break-all font-mono">{{ row.originLabel }}</dd>

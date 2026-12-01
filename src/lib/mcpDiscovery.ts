@@ -93,7 +93,7 @@ export interface ClaudeProfile extends ProfileRef {
 
 export interface DiscoveryView {
   global: DiscoveryRow[]
-  /** Empty without a project. */
+  /** A project's own rows; in Settings' view (no project), the rows of every project. */
   project: DiscoveryRow[]
   blockedCount: number
   problems: DiscoveryProblem[]
