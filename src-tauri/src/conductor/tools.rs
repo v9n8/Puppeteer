@@ -153,8 +153,8 @@ async fn session_spawn(
     )
     .await?;
 
-    let branch = match super::worktree::assign(&db, &super::worktree::root(), &worker_id).await {
-        Ok(worktree) => worktree.map(|_| super::worktree::branch_for(&worker_id)),
+    let worktree = match super::worktree::assign(&db, &super::worktree::root(), &worker_id).await {
+        Ok(worktree) => worktree,
         Err(e) => {
             state.conductor.unregister_session(&worker_id);
             let _ = sqlx::query("DELETE FROM runs WHERE id = ?")
@@ -164,6 +164,7 @@ async fn session_spawn(
             return Err(e);
         }
     };
+    let branch = worktree.as_ref().map(|_| super::worktree::branch_for(&worker_id));
 
     // The conductor's pick, else Settings › Worker effort; `None` lets the worker
     // take the default effort (project, else global), like its engine's model.
@@ -184,7 +185,10 @@ async fn session_spawn(
         unattended: false,
     };
 
-    start_run_inner(state.app.clone(), db.clone(), registry(state), payload).await?;
+    if let Err(e) = start_run_inner(state.app.clone(), db.clone(), registry(state), payload).await {
+        super::worker_cleanup::release_failed_worker(&db, &super::worktree::root(), &worker_id, worktree.as_deref()).await;
+        return Err(e);
+    }
     crate::runs::routing::worker::spawned(&db, conductor_run_id, &worker_id, &args, effort_source).await;
 
     log_event(

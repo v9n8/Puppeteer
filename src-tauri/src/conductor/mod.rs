@@ -23,6 +23,7 @@ pub mod tools;
 mod wait;
 mod wake;
 mod worker_account;
+mod worker_cleanup;
 pub mod worker_results;
 pub mod worktree;
 
