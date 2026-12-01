@@ -3,13 +3,13 @@
 // server a run in this project could load, found outside Puppeteer — the
 // project's own sources (local scope, .mcp.json, project Codex config, other
 // apps' project files) under "Project", then the global ones (with the claude.ai
-// connectors per Claude profile) under "Global" — with the same rows, actions
-// and labels as Settings' "Global connections", a blocked count and a reload.
-// Project sources show only here, never in Settings (Q9).
+// connectors per Claude profile) under "Global" — read only (MX-04): a blocked
+// count, a reload, and a link to Settings › Connections › MCP › Suggestions, the
+// one place servers are imported.
 import { computed, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { Globe, RefreshCw } from 'lucide-vue-next'
+import { ArrowRight, Globe, RefreshCw } from 'lucide-vue-next'
 import { Banner, Button, Card } from '@/components/ui'
 import McpDiscoveryRows from '@/components/settings/McpDiscoveryRows.vue'
 import { blockedCountOf, projectSections } from '@/lib/mcpDiscovery'
@@ -17,10 +17,6 @@ import { settingsLocation } from '@/lib/settingsSections'
 import { useMcpDiscoveryStore } from '@/stores/mcpDiscovery'
 
 const props = defineProps<{ projectId: string }>()
-const emit = defineEmits<{
-  /** An import or sync changed the MCP list: the project's server list reloads. */
-  changed: []
-}>()
 
 const { t } = useI18n()
 const router = useRouter()
@@ -46,6 +42,8 @@ onUnmounted(() => store.unwatch(props.projectId))
 function openServer(serverId: string) {
   router.push(settingsLocation({ section: 'mcp' }, { id: serverId })).catch(() => {})
 }
+
+const SUGGESTIONS = settingsLocation({ section: 'mcp' }, { tab: 'suggested' })
 </script>
 
 <template>
@@ -73,6 +71,15 @@ function openServer(serverId: string) {
     </template>
 
     <p class="px-4 pt-3 pb-1 text-2xs leading-relaxed text-muted-foreground">{{ t('mcp.discovery.projectHint') }}</p>
+    <div v-if="view" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-2 text-2xs">
+      <span :class="view.blockedCount > 0 ? 'text-warning' : 'text-muted-foreground'">
+        {{ t('mcp.discovery.projectBlocked', { count: view.blockedCount }) }}
+      </span>
+      <RouterLink :to="SUGGESTIONS" class="inline-flex items-center gap-1 text-primary hover:underline">
+        {{ t('mcp.discovery.importInSettings') }}
+        <ArrowRight class="h-3 w-3" />
+      </RouterLink>
+    </div>
     <Banner v-if="error" tone="destructive" class="mx-4 my-2">{{ t('mcp.discovery.loadFailed', { error }) }}</Banner>
 
     <div v-if="!view && loading" class="space-y-1.5 px-4 py-3">
@@ -89,7 +96,6 @@ function openServer(serverId: string) {
         :problems="section.problems"
         :probing="view?.probing ?? false"
         @open="openServer"
-        @changed="emit('changed')"
       />
     </div>
   </Card>

@@ -1,22 +1,19 @@
 <script setup lang="ts">
-// Rows of one discovery section (Settings' "Global connections", a project's
-// "Project and global connections"): the MCP servers found outside Puppeteer,
-// each with its source, transport, whether runs load it, its state and what to
-// do about it — Import (not managed), Open the managed copy, Sync (changed since
-// the import), or why nothing can be done (blocked, unreadable). claude.ai
+// Rows of one discovery section of a project's "Project and global connections"
+// card, read only (MX-04): the MCP servers found outside Puppeteer, each with its
+// source, transport, whether runs load it, its state, Open for a managed copy, and
+// why nothing can be done (blocked, unreadable). Importing and syncing happen in
+// Settings › Connections › MCP (Suggestions), never from a project. claude.ai
 // connectors come after, one group per Claude profile, with the profile's login
 // labels (C1 / C2 / C4) and a failed connector check (AC-015); a connector whose
 // run key another server already uses carries C3. Names are untrusted text from
 // other tools' files: rendered as text only.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AlertTriangle, ArrowRight, Download, RefreshCw } from 'lucide-vue-next'
+import { AlertTriangle, ArrowRight } from 'lucide-vue-next'
 import { Badge, Button } from '@/components/ui'
-import { useToast } from '@/composables/useToast'
-import { errorText } from '@/lib/featureGate'
 import {
   conflictTone,
-  outcomeCounts,
   rowAction,
   rowConflicts,
   splitRows,
@@ -28,7 +25,6 @@ import {
   type ProfileRef,
   type RowState,
 } from '@/lib/mcpDiscovery'
-import { useMcpDiscoveryStore } from '@/stores/mcpDiscovery'
 
 const props = defineProps<{
   rows: DiscoveryRow[]
@@ -39,15 +35,9 @@ const props = defineProps<{
   probing: boolean
 }>()
 
-const emit = defineEmits<{
-  open: [serverId: string]
-  /** An import or sync changed the MCP list (a host with its own copy of the list reloads it). */
-  changed: []
-}>()
+const emit = defineEmits<{ open: [serverId: string] }>()
 
 const { t, te } = useI18n()
-const { toast } = useToast()
-const store = useMcpDiscoveryStore()
 
 const split = computed(() => splitRows(props.rows, props.profiles, props.problems))
 
@@ -94,30 +84,6 @@ function sourceText(row: DiscoveryRow): string {
   if (row.profile && row.source !== 'S1') parts.push(profileName(row.profile))
   if (row.engineStatus) parts.push(row.engineStatus)
   return parts.join(' · ')
-}
-
-async function importRow(row: DiscoveryRow) {
-  try {
-    const outcomes = await store.importRows([row.id])
-    const failed = outcomes.find((o) => o.status === 'failed')
-    if (failed) toast.error(failed.message ?? t('configImport.outcome.failed'))
-    else toast.success(t('configImport.outcome.summary', outcomeCounts(outcomes)))
-    emit('changed')
-  } catch (e) {
-    // Local-only: a remote desktop gets `remote_denied_local_only`.
-    toast.error(errorText(e, t))
-  }
-}
-
-async function syncRow(row: DiscoveryRow) {
-  if (!row.serverId) return
-  try {
-    const server = await store.sync(row.serverId)
-    toast.success(t('mcp.discovery.synced', { name: server.name }))
-    emit('changed')
-  } catch (e) {
-    toast.error(errorText(e, t))
-  }
 }
 </script>
 
@@ -187,33 +153,11 @@ async function syncRow(row: DiscoveryRow) {
             <p class="mt-0.5 text-2xs" :class="row.loadedInRuns ? 'text-success' : 'text-muted-foreground/70'">
               {{ row.loadedInRuns ? t('mcp.discovery.loaded') : t('mcp.discovery.notLoaded') }}
             </p>
-            <p v-if="rowAction(row) === 'sync'" class="mt-1 text-2xs text-warning">{{ t('mcp.discovery.changedNotice') }}</p>
-            <p v-else-if="rowAction(row) === 'problem'" class="mt-1 break-words text-2xs text-destructive">
+            <p v-if="rowAction(row) === 'problem'" class="mt-1 break-words text-2xs text-destructive">
               {{ t('mcp.discovery.problemLine', { message: row.problem ?? '' }) }}
             </p>
             <p v-else-if="rowAction(row) === 'blocked'" class="mt-1 text-2xs text-muted-foreground">{{ t('mcp.discovery.blockedNotice') }}</p>
           </div>
-          <Button
-            v-if="rowAction(row) === 'import'"
-            variant="outline"
-            size="xs"
-            class="shrink-0"
-            :disabled="store.busy.has(row.id)"
-            @click="importRow(row)"
-          >
-            <Download class="h-3 w-3" />
-            {{ store.busy.has(row.id) ? t('mcp.list.importing') : t('mcp.list.import') }}
-          </Button>
-          <Button
-            v-else-if="rowAction(row) === 'sync' && row.serverId"
-            size="xs"
-            class="shrink-0"
-            :disabled="store.busy.has(row.serverId)"
-            @click="syncRow(row)"
-          >
-            <RefreshCw class="h-3 w-3" :class="{ 'animate-spin': store.busy.has(row.serverId) }" />
-            {{ store.busy.has(row.serverId) ? t('mcp.discovery.syncing') : t('mcp.discovery.sync') }}
-          </Button>
           <Button
             v-if="(rowAction(row) === 'open' || rowAction(row) === 'sync') && row.serverId"
             variant="ghost"
