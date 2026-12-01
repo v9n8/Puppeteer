@@ -64,7 +64,8 @@ pub async fn stop_idle(db: &Db, registry: &RunRegistry, run_id: &str, account: O
         return SwitchOutcome::AfterTurn;
     }
     // Written before the entry goes: the drain reads it once it sees the run
-    // removed (as a cancel) and reports it on `run:done`.
+    // removed, so it does not take the stop for a cancel, and reports it on
+    // `run:done`.
     if let Err(e) = sqlx::query("UPDATE runs SET end_reason = ? WHERE id = ?")
         .bind(END_REASON)
         .bind(run_id)
@@ -84,6 +85,28 @@ pub async fn stop_idle(db: &Db, registry: &RunRegistry, run_id: &str, account: O
     }
     let _ = handles.child.kill().await;
     SwitchOutcome::Restarted
+}
+
+/// Whether the drain reports its run `cancelled`, given the `TurnGate.stopping`
+/// of the registry entry it takes back at the end (`None`: removed before).
+///
+/// An entry removed here was not cancelled: the session was stopped only once
+/// its turn was over, so the run ends as that turn did. Reported `cancelled`,
+/// the webview would hold the follow-ups waiting for that turn instead of
+/// sending them on the new account.
+pub async fn ended_as_cancelled(db: &Db, run_id: &str, stopping: Option<bool>) -> bool {
+    if let Some(stopping) = stopping {
+        return stopping;
+    }
+    let reason: Option<String> = sqlx::query_scalar("SELECT end_reason FROM runs WHERE id = ?")
+        .bind(run_id)
+        .fetch_optional(db)
+        .await
+        .map_err(|e| tracing::warn!(event = "account_switch_end_reason_read_failed", run_id = %run_id, error = %e))
+        .ok()
+        .flatten()
+        .flatten();
+    reason.as_deref() != Some(END_REASON)
 }
 
 /// [`stop_idle`], then wait (up to `settle`) until the drain has ended the run
@@ -259,5 +282,23 @@ mod tests {
         let out = apply(&db, &registry, "r1", Some("a2"), std::time::Duration::from_secs(5)).await;
         assert_eq!(out, SwitchOutcome::Restarted);
         assert!(started.elapsed() < std::time::Duration::from_secs(2));
+    }
+
+    #[tokio::test]
+    async fn a_session_stopped_to_switch_accounts_ends_as_its_turn_did() {
+        let db = db().await;
+        let registry = live(false).await;
+        // The drain still finds the entry: cancelled only by a Stop.
+        assert!(!ended_as_cancelled(&db, "r1", Some(false)).await);
+        assert!(ended_as_cancelled(&db, "r1", Some(true)).await);
+        // Removed by a cancel: no reason written.
+        assert!(ended_as_cancelled(&db, "r1", None).await);
+        // Removed to switch accounts once the turn was over: not a cancel, so
+        // what waits for the turn's end goes out on the new account.
+        assert_eq!(stop_idle(&db, &registry, "r1", Some("a2")).await, SwitchOutcome::Restarted);
+        assert!(!ended_as_cancelled(&db, "r1", None).await);
+        // Another stop of the system (the quota threshold) stays a cancel.
+        sqlx::query("UPDATE runs SET end_reason = 'quota' WHERE id = 'r1'").execute(&db).await.unwrap();
+        assert!(ended_as_cancelled(&db, "r1", None).await);
     }
 }

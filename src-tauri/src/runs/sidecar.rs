@@ -1048,6 +1048,7 @@ pub async fn drain_sidecar(
                                 });
                                 if !stopping {
                                     start_queued_turn(&app, &db_pool, &registry, &log_buf, &remote_bus, &run_id).await;
+                                    super::bg_tasks::publish(&app, &registry, &run_id, &mut bg_last).await;
                                 }
                             }
                             // ---- control: lifecycle (swallow) -------------------
@@ -1484,9 +1485,10 @@ pub async fn drain_sidecar(
     // turn's `run:done` — otherwise the webview applies them out of order and
     // shows the live worker as finished.
     let mut reg = registry.lock().await;
-    // Cancelled iff the entry was already removed by cancel_run, or a Stop
-    // ended the session by interrupting its turn.
-    let was_cancelled = reg.remove(&run_id).is_none_or(|h| h.turn_gate.stopping);
+    // Cancelled iff the entry was already removed by cancel_run (not by an
+    // account switch), or a Stop ended the session by interrupting its turn.
+    let stopping = reg.remove(&run_id).map(|h| h.turn_gate.stopping);
+    let was_cancelled = super::account_switch::ended_as_cancelled(&db_pool, &run_id, stopping).await;
     let final_status = final_run_status(
         was_cancelled,
         unresolved_error,

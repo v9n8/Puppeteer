@@ -310,4 +310,27 @@ pub(crate) mod stop_tests {
         registry.lock().await.get_mut("r1").unwrap().stdin.take();
         assert_eq!(stop_task(&registry, "r1", "a").await.unwrap_err(), "run is not accepting input");
     }
+
+    // A Codex follow-up that waited for a turn and then was refused at its
+    // start: no `result` comes, but the session takes a prompt again.
+    #[tokio::test]
+    async fn a_refused_queued_turn_frees_the_live_session() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new().connect("sqlite::memory:").await.unwrap();
+        let registry = crate::runs::new_registry();
+        let ended = Some("2026-12-01T09:00:00+00:00".to_string());
+        let _out = insert_live(&registry, "r1", TurnGate { busy: true, turn_ended_at: ended, ..Default::default() }).await;
+        let busy = snapshot("r1", registry.lock().await.get("r1").unwrap());
+        assert!(!busy.turn_done);
+        assert_eq!(crate::commands::runs::start_queued_prompt(&db, &registry, "r1").await, (false, 0));
+        let free = snapshot("r1", registry.lock().await.get("r1").unwrap());
+        assert!(free.turn_done, "the change the webview must be told of");
+
+        // The drain tells it: the refused turn's handler publishes once no
+        // queued follow-up took its place.
+        let src = include_str!("sidecar.rs").replace("\r\n", "\n");
+        let arm = &src[src.find("(Some(_), \"_puppeteer_turn_failed\") => {").unwrap()..];
+        let arm = &arm[..arm.find("\n                            }\n").unwrap()];
+        let start = arm.find("start_queued_turn(").unwrap();
+        assert!(arm[start..].contains("super::bg_tasks::publish(&app, &registry, &run_id, &mut bg_last).await;"), "{arm}");
+    }
 }
