@@ -4,7 +4,7 @@
 import { reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useConfirm } from '@/composables/useConfirm'
-import { dirtyAmong, dirtyKey, dirtyOfRuns } from '@/lib/tabDiscard'
+import { dirtyAmong, dirtyKey, dirtyKeysOfRuns, dirtyOfRuns } from '@/lib/tabDiscard'
 import { tabLabel, type SessionTabId } from '@/lib/sessionTabs'
 
 const dirty = reactive(new Set<string>())
@@ -28,9 +28,25 @@ export function useTabDiscard() {
     return ask(dirtyAmong(runId, ids, dirty))
   }
 
-  /** Closing a project tab: the unsaved file tabs of the Sessions `owns` picks. */
+  /**
+   * Closing a project tab: the unsaved file tabs of the Sessions `owns` picks.
+   * The tab goes for sure once discarded, so its flags go now: the switch to the
+   * next tab would otherwise ask again before the viewers unmount.
+   */
   async function confirmDiscardRuns(owns: (runId: string) => boolean): Promise<boolean> {
-    return ask(dirtyOfRuns(dirty, owns))
+    const keys = dirtyKeysOfRuns(dirty, owns)
+    if (!(await ask(dirtyOfRuns(keys, owns)))) return false
+    for (const key of keys) dirty.delete(key)
+    return true
+  }
+
+  /**
+   * Leaving the Session on screen (another Session or screen): its unsaved file
+   * tabs, for the Sessions `leaving` picks. Asks only: the switch may still not
+   * happen (a failed fetch, a declined fork), and then the edits stay flagged.
+   */
+  async function confirmLeave(leaving: (runId: string) => boolean): Promise<boolean> {
+    return ask(dirtyOfRuns(dirty, leaving))
   }
 
   async function ask(risky: SessionTabId[]): Promise<boolean> {
@@ -43,5 +59,5 @@ export function useTabDiscard() {
     })
   }
 
-  return { confirmDiscard, confirmDiscardRuns }
+  return { confirmDiscard, confirmDiscardRuns, confirmLeave }
 }

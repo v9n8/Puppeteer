@@ -2,7 +2,8 @@
 // Run: node --test src/lib/__tests__/tabDiscard.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dirtyKey, dirtyAmong, dirtyOfRuns, tabsClosedByOthers } from '../tabDiscard.ts'
+import { readFileSync } from 'node:fs'
+import { dirtyKey, dirtyAmong, dirtyKeysOfRuns, dirtyOfRuns, runsLeftByRoute, tabsClosedByOthers } from '../tabDiscard.ts'
 import { emptyState, openTab, togglePin } from '../sessionTabs.ts'
 
 const A = 'file:a.ts'
@@ -41,4 +42,59 @@ test('dirtyOfRuns: closing a project tab asks for the unsaved tabs of its own Se
   assert.deepEqual(dirtyOfRuns(dirty, ofProject), [A, 'file:x|y.ts'])
   assert.deepEqual(dirtyOfRuns(dirty, () => false), [])
   assert.deepEqual(dirtyOfRuns(new Set(), ofProject), [])
+})
+
+const runRoute = (projectId, runId) => runId
+  ? { name: 'project-run-detail', params: { projectId, runId } }
+  : { name: 'project-run', params: { projectId } }
+
+test('runsLeftByRoute: leaving a Session with a dirty tab asks; staying on it does not', () => {
+  const dirty = new Set([dirtyKey('r1', A)])
+  const from = runRoute('p1', 'r1')
+  // Another Session of the Project, another Project, another screen.
+  assert.deepEqual(dirtyOfRuns(dirty, runsLeftByRoute(from, runRoute('p1', 'r2'))), [A])
+  assert.deepEqual(dirtyOfRuns(dirty, runsLeftByRoute(from, runRoute('p2', 'r9'))), [A])
+  assert.deepEqual(dirtyOfRuns(dirty, runsLeftByRoute(from, runRoute('p2'))), [A])
+  assert.deepEqual(dirtyOfRuns(dirty, runsLeftByRoute(from, { name: 'settings-section', params: { section: 'about' } })), [A])
+  // The same Session (a search hit adds a query only), or the bare Project route that keeps it.
+  assert.deepEqual(dirtyOfRuns(dirty, runsLeftByRoute(from, runRoute('p1', 'r1'))), [])
+  assert.deepEqual(dirtyOfRuns(dirty, runsLeftByRoute(from, runRoute('p1'))), [])
+})
+
+test('runsLeftByRoute: no unsaved tab, no confirm', () => {
+  assert.deepEqual(dirtyOfRuns(new Set(), runsLeftByRoute(runRoute('p1', 'r1'), { name: 'board', params: {} })), [])
+})
+
+test('dirtyKeysOfRuns: dropping the keys a Discard covered leaves nothing to ask again', () => {
+  const dirty = new Set([dirtyKey('r1', A), dirtyKey('r2', B)])
+  const leaving = (runId) => runId === 'r1'
+  for (const key of dirtyKeysOfRuns(dirty, leaving)) dirty.delete(key)
+  assert.deepEqual(dirtyOfRuns(dirty, leaving), [])
+  assert.deepEqual([...dirty], [dirtyKey('r2', B)])
+})
+
+// Static wiring: the repo has no router / view mount tests.
+const src = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+test('route changes ask in the last router guard, before the view unmounts', () => {
+  const guard = src('../../components/sessions/useSessionLeaveGuard.ts')
+  assert.match(guard, /router\.beforeResolve\(\(to, from\) => confirmLeave\(runsLeftByRoute\(from, to\)\)\)/)
+  assert.match(guard, /onUnmounted\(/)
+})
+
+test('every in-view Session switch of the run screen goes through the leave guard', () => {
+  const session = src('../../components/sessions/useRunSession.ts')
+  assert.match(session, /useSessionLeaveGuard\(/)
+  for (const name of ['loadRunLog', 'openSession', 'forkRun', 'handleNewSession', 'startNewEngineSession', 'doHandoff', 'handleFetch', 'handleSubmitLinkedIssue']) {
+    assert.match(session, new RegExp(`\\b${name}: leave\\.`), name)
+  }
+  // History opens and forks through the guarded log; the composer keeps the raw
+  // loadRunLog, so a new session asked once up front is not asked again.
+  assert.match(session, /useRunHistoryList\(core, conductor, guardedLog\)/)
+  assert.match(session, /useRunComposer\(core, conductor, \{ \.\.\.log, forkRun: guardedLog\.forkRun \}, header\)/)
+})
+
+test('closing a project tab clears the flags it discarded, so the switch after it does not ask again', () => {
+  const discard = src('../../composables/useTabDiscard.ts')
+  assert.match(discard, /for \(const key of keys\) dirty\.delete\(key\)/)
 })

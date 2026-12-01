@@ -18,12 +18,33 @@ export function dirtyAmong(runId: string, ids: SessionTabId[], dirty: ReadonlySe
  * none, a file path may.
  */
 export function dirtyOfRuns(dirty: Iterable<string>, owns: (runId: string) => boolean): SessionTabId[] {
-  const out: SessionTabId[] = []
-  for (const key of dirty) {
+  return dirtyKeysOfRuns(dirty, owns).map((key) => key.slice(key.indexOf('|') + 1) as SessionTabId)
+}
+
+/** The dirty-set keys behind `dirtyOfRuns`, to drop once the user discarded them. */
+export function dirtyKeysOfRuns(dirty: Iterable<string>, owns: (runId: string) => boolean): string[] {
+  return [...dirty].filter((key) => {
     const at = key.indexOf('|')
-    if (at > 0 && owns(key.slice(0, at))) out.push(key.slice(at + 1) as SessionTabId)
-  }
-  return out
+    return at > 0 && owns(key.slice(0, at))
+  })
+}
+
+/** The part of a route the leave rule reads (vue-router's route fits). */
+export interface RouteLike {
+  name?: unknown
+  params: Record<string, unknown>
+}
+
+/**
+ * The Sessions whose file viewers a navigation from `from` to `to` takes down.
+ * The run screen remounts per Project and goes away for any other screen; on the
+ * same Project it keeps its Session unless `to` names another one.
+ */
+export function runsLeftByRoute(from: RouteLike, to: RouteLike): (runId: string) => boolean {
+  const onRunScreen = to.name === 'project-run' || to.name === 'project-run-detail'
+  if (!onRunScreen || to.params.projectId !== from.params.projectId) return () => true
+  const next = to.name === 'project-run-detail' ? to.params.runId : undefined
+  return (runId) => next !== undefined && runId !== next
 }
 
 /** The tabs "Close other tabs" closes: all but `keepId` and the pinned ones. */

@@ -22,6 +22,7 @@ import { useLiveLogFind, type LiveLogFind } from './useLiveLogFind'
 import { useRunHeaderInfo, type RunHeaderInfo } from './useRunHeaderInfo'
 import { useRunHistoryList, type RunHistoryList } from './useRunHistoryList'
 import { useRunComposer, type RunComposer } from './useRunComposer'
+import { useSessionLeaveGuard } from './useSessionLeaveGuard'
 
 export type RunSession = RunSessionCore & RunConductor & RunLog & LiveLogFind & RunHeaderInfo & RunHistoryList & RunComposer
 
@@ -34,12 +35,29 @@ export function createRunSession(): RunSession {
   const log = useRunLog(core, late)
   const liveFind = useLiveLogFind(core, log)
   const header = useRunHeaderInfo(core)
-  const historyList = useRunHistoryList(core, conductor, log)
-  const composer = useRunComposer(core, conductor, log, header)
+  // Switching Session drops the file tabs' unsaved edits: these entry points ask
+  // first. A fork in a session pop-out stays on its one session.
+  const leave = useSessionLeaveGuard()
+  const guardedLog: RunLog = {
+    ...log,
+    loadRunLog: leave.guard(log.loadRunLog, (runId) => runId),
+    openSession: leave.guard(log.openSession, (runId) => runId),
+    forkRun: leave.guard(log.forkRun, () => (core.isSessionWindow ? core.currentRunId.value : null)),
+  }
+  const historyList = useRunHistoryList(core, conductor, guardedLog)
+  // The raw loadRunLog: a new session already asked before it was created.
+  const composer = useRunComposer(core, conductor, { ...log, forkRun: guardedLog.forkRun }, header)
   late.closeRunSettingsMenu = composer.closeRunSettingsMenu
   late.dismissSelection = composer.selectionSurface.dismiss
   late.carryPicks = composer.carryPicks
-  const session: RunSession = { ...core, ...conductor, ...log, ...liveFind, ...header, ...historyList, ...composer }
+  const session: RunSession = {
+    ...core, ...conductor, ...guardedLog, ...liveFind, ...header, ...historyList, ...composer,
+    handleNewSession: leave.guard(composer.handleNewSession, () => null),
+    startNewEngineSession: leave.guard(composer.startNewEngineSession, () => null),
+    doHandoff: leave.guard(composer.doHandoff, () => null),
+    handleFetch: leave.guard(historyList.handleFetch, () => null),
+    handleSubmitLinkedIssue: leave.guard(historyList.handleSubmitLinkedIssue, () => null),
+  }
   useRunViewLifecycle(session)
   provide(RUN_SESSION, session)
   return session
