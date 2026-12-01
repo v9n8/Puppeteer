@@ -8,6 +8,7 @@
  *   • the claude.ai 5-hour window hint when reported.
  */
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { resolveContextLimit, formatTokensShort } from '@/lib/contextLimits'
 import type { RateLimitWindows } from '@/stores/liveRuns'
 import type { UsageInfo } from '../runStore'
@@ -25,6 +26,7 @@ const props = defineProps<{
   usage?: UsageInfo | null
 }>()
 
+const { t } = useI18n()
 const WARN_PERCENT = 80
 
 const limit = computed(() => resolveContextLimit(props.model, null))
@@ -49,7 +51,8 @@ const fiveHourText = computed(() => {
     const ms = new Date(w.resetsAt).getTime() - Date.now()
     if (ms > 0) {
       const h = ms / 3_600_000
-      s += h >= 1 ? ` · resets ${Math.round(h)}h` : ` · resets ${Math.max(1, Math.round(ms / 60_000))}m`
+      const left = h >= 1 ? `${Math.round(h)}h` : `${Math.max(1, Math.round(ms / 60_000))}m`
+      s += ` · ${t('controller.planBar.fiveHourResets', { left })}`
     }
   }
   return s
@@ -82,7 +85,7 @@ const show = computed(() => props.tokens > 0 || !!fiveHourText.value)
     <span
       v-if="fiveHourText"
       class="shrink-0 font-mono text-muted-foreground/70 ml-auto"
-      title="claude.ai subscription 5-hour usage window"
+      :title="t('controller.planBar.fiveHourTitle')"
     >{{ fiveHourText }}</span>
   </div>
 </template>

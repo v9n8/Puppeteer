@@ -8,7 +8,9 @@
   "planBar": {
     "noPlanData": "chưa có dữ liệu gói",
     "soon": "sắp",
-    "accountActive": "Claude — {label} (run này)"
+    "accountActive": "Claude — {label} (run này)",
+    "fiveHourTitle": "Cửa sổ sử dụng 5 giờ của gói claude.ai",
+    "fiveHourResets": "đặt lại sau {left}"
   },
   "composer": {
     "defaultEngine": "Engine mặc định",

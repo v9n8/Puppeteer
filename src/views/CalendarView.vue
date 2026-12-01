@@ -173,11 +173,14 @@ async function confirmDelete() {
 
 // App/target language for auto-translate (from Settings → Translate).
 const targetLang = computed(() => appSettings.settings?.translate_target_lang || 'vi')
-const LANG_NAMES: Record<string, string> = {
-  vi: 'Vietnamese', en: 'English', ja: 'Japanese', zh: 'Chinese', ko: 'Korean',
-  fr: 'French', de: 'German', es: 'Spanish',
-}
-const targetLangName = computed(() => LANG_NAMES[targetLang.value] || targetLang.value)
+// Its name in the UI language ("Vietnamese" / "Tiếng Việt"); a code Intl refuses is shown as is.
+const targetLangName = computed(() => {
+  try {
+    return new Intl.DisplayNames([jsLocale.value], { type: 'language' }).of(targetLang.value) ?? targetLang.value
+  } catch {
+    return targetLang.value
+  }
+})
 
 function toggleAutoTranslate() {
   store.setAutoTranslate(!store.autoTranslate, targetLang.value)

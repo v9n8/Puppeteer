@@ -111,7 +111,9 @@
     "disabledDesc": "Remote Control isn't enabled yet. Turn it on to create a link for your phone.",
     "disabledNoRelay": "Remote Control isn't enabled yet. Configure a relay URL in Settings first, then turn it on.",
     "enableNow": "Enable Remote Control",
-    "openSettings": "Open Settings"
+    "openSettings": "Open Settings",
+    "expiresIn": "Expires in {n}s",
+    "qrRenderFailed": "Could not render the QR code"
   },
   "desktop": {
     "login": {

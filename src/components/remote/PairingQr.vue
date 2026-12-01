@@ -7,6 +7,7 @@
 // meant to be scanned physically off-screen — so it is drawn to a canvas and
 // NEVER written to the console/logs.
 import { onMounted, onBeforeUnmount, ref, watch, computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import QRCode from 'qrcode'
 import { Copy, Check } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
@@ -16,21 +17,21 @@ const props = withDefaults(defineProps<{
   text: string
   /** Seconds the offer stays valid. */
   ttlSeconds?: number
-  /** Copy-button label. */
+  /** Copy-button label (default: "Copy link"). */
   copyLabel?: string
-  /** Caption shown above the countdown. */
+  /** Caption shown above the countdown (default: the scan hint). */
   caption?: string
 }>(), {
   ttlSeconds: 60,
-  copyLabel: 'Copy link',
-  caption: 'Scan from the Controller device.',
 })
 
 const emit = defineEmits<{ expired: [] }>()
+const { t } = useI18n()
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 const remaining = ref(props.ttlSeconds)
-const renderError = ref<string | null>(null)
+/** i18n key under `remote.session`, so the message follows a language switch. */
+const renderError = ref<'copyFailed' | 'qrRenderFailed' | null>(null)
 const copied = ref(false)
 let timer: ReturnType<typeof setInterval> | null = null
 let copyTimer: ReturnType<typeof setTimeout> | null = null
@@ -47,7 +48,7 @@ async function copyPayload() {
     if (copyTimer) clearTimeout(copyTimer)
     copyTimer = setTimeout(() => (copied.value = false), 2000)
   } catch {
-    renderError.value = 'Could not copy to clipboard'
+    renderError.value = 'copyFailed'
   }
 }
 
@@ -62,7 +63,7 @@ async function draw() {
       color: { dark: '#0f172a', light: '#ffffff' },
     })
   } catch (e) {
-    renderError.value = 'Could not render QR code'
+    renderError.value = 'qrRenderFailed'
     // Intentionally do NOT log `e` — it may echo the secret payload.
     void e
   }
@@ -104,20 +105,20 @@ onBeforeUnmount(() => {
     <div class="rounded-lg bg-white p-3 shadow-sm">
       <canvas ref="canvas" class="block" />
     </div>
-    <p v-if="renderError" class="text-xs text-destructive">{{ renderError }}</p>
+    <p v-if="renderError" class="text-xs text-destructive">{{ t(`remote.session.${renderError}`) }}</p>
     <div class="text-center">
-      <p class="text-xs text-muted-foreground">{{ caption }}</p>
+      <p class="text-xs text-muted-foreground">{{ caption ?? t('remote.session.scanCaption') }}</p>
       <p
         class="mt-1 text-sm font-medium"
         :class="remaining <= 10 ? 'text-destructive' : 'text-foreground'"
       >
-        Expires in {{ remaining }}s
+        {{ t('remote.session.expiresIn', { n: remaining }) }}
       </p>
     </div>
     <Button variant="outline" size="sm" @click="copyPayload">
       <Check v-if="copied" class="h-3.5 w-3.5 text-success" />
       <Copy v-else class="h-3.5 w-3.5" />
-      {{ copied ? 'Copied!' : copyLabel }}
+      {{ copied ? t('remote.session.copied') : (copyLabel ?? t('remote.session.copyLink')) }}
     </Button>
   </div>
 </template>

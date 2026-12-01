@@ -111,7 +111,9 @@
     "disabledDesc": "Remote Control chưa được bật. Bật lên để tạo link cho điện thoại.",
     "disabledNoRelay": "Remote Control chưa được bật. Hãy cấu hình relay URL trong Settings trước, sau đó bật lên.",
     "enableNow": "Bật Remote Control",
-    "openSettings": "Mở Settings"
+    "openSettings": "Mở Settings",
+    "expiresIn": "Hết hạn sau {n} giây",
+    "qrRenderFailed": "Không vẽ được mã QR"
   },
   "desktop": {
     "login": {

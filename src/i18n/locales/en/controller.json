@@ -8,7 +8,9 @@
   "planBar": {
     "noPlanData": "no plan data",
     "soon": "soon",
-    "accountActive": "Claude — {label} (this run)"
+    "accountActive": "Claude — {label} (this run)",
+    "fiveHourTitle": "claude.ai subscription 5-hour usage window",
+    "fiveHourResets": "resets {left}"
   },
   "composer": {
     "defaultEngine": "Default engine",

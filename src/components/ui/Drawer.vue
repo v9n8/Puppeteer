@@ -3,6 +3,7 @@
 // Esc / overlay-click to close (when closable). Mirrors Modal's API but anchors
 // to an edge and animates with a slide instead of a centered fade.
 import { computed, watch, onBeforeUnmount, useSlots } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { X } from 'lucide-vue-next'
 import { cn } from '@/lib/utils'
 import { hasOpenModal } from '@/lib/modalStack'
@@ -26,6 +27,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{ close: []; 'update:open': [value: boolean] }>()
 const slots = useSlots()
+const { t } = useI18n()
 
 const SIZES = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-xl', xl: 'max-w-3xl' }
 const panelClass = computed(() =>
@@ -85,8 +87,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <button
               v-if="closable"
               class="flex items-center justify-center h-6 w-6 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer shrink-0"
-              aria-label="Close"
-              title="Close (Esc)"
+              :aria-label="t('common.close')"
+              :title="t('common.closeEsc')"
               @click="close"
             >
               <X class="h-4 w-4" />

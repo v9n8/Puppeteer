@@ -4,6 +4,7 @@
 // Supports inline rename (driven by the fileTree store) and drag-and-drop move
 // (drag an entry onto a folder to move it there — see lib/fileTreeDnd).
 import { computed, nextTick, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { ChevronRight, ChevronDown, Folder, FolderOpen, File } from 'lucide-vue-next'
 import { Spinner } from '@/components/ui'
 import { useFileTreeStore } from '@/stores/fileTree'
@@ -31,6 +32,7 @@ const emit = defineEmits<{
 
 const store = useFileTreeStore()
 const { toast } = useToast()
+const { t } = useI18n()
 const tree = computed(() => store.treeFor(props.projectPath))
 
 const expanded = computed(() => tree.value.expanded.has(props.entry.path))
@@ -195,7 +197,7 @@ async function dragOut() {
   <!-- Children (recursive) -->
   <template v-if="entry.is_dir && expanded">
     <div v-if="!loading && children.length === 0" class="py-0.5 text-2xs text-muted-foreground/60" :style="{ paddingLeft: `${(depth + 1) * 12 + 22}px` }">
-      empty
+      {{ t('files.tree.empty') }}
     </div>
     <FileTreeNode
       v-for="child in children"
