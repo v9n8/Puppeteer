@@ -59,17 +59,17 @@ test('updateLine: up to date, available, error', () => {
   })
 })
 
-test('updateLine: switched off and unsupported builds keep the label but offer nothing', () => {
+test('updateLine: switched off locks the check; an unsupported build may check again', () => {
   assert.deepEqual(line({ enabled: false, status: 'available', version: '1.2.0' }), {
     lastChecked: NEVER,
     text: 'update.card.disabled',
-    check: 'none',
+    check: 'off',
     install: 'none',
   })
   assert.deepEqual(line({ status: 'unsupported', lastCheckedAt: 9 }), {
     lastChecked: AT_9,
     text: 'update.card.unsupported',
-    check: 'none',
+    check: 'check',
     install: 'none',
   })
 })

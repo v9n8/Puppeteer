@@ -113,10 +113,9 @@ function summary(r: Release): string {
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span class="text-sm text-foreground tabular-nums">{{ line.lastChecked }}</span>
         <Button
-          v-if="line.check !== 'none'"
           variant="outline"
           size="xs"
-          :disabled="line.check === 'checking' || line.install === 'installing'"
+          :disabled="line.check !== 'check' || line.install === 'installing'"
           @click="check()"
         >
           <RefreshCw class="h-3 w-3" :class="line.check === 'checking' && 'animate-spin'" />

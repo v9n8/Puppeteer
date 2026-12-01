@@ -23,8 +23,8 @@ export function updateStatusFrom(outcome: UpdateCheckResult | { error: unknown }
   return { status: outcome.status, version: null, error: null }
 }
 
-/** The Check button after the last-check time; `checking` is its disabled form. */
-export type CheckAction = 'none' | 'check' | 'checking'
+/** The Check button after the last-check time, always shown; `checking` and `off` are its disabled forms. */
+export type CheckAction = 'off' | 'check' | 'checking'
 /** The Update button beside the result; `installing` is its disabled form. */
 export type InstallAction = 'none' | 'install' | 'installing'
 
@@ -51,24 +51,25 @@ export function updateLine(s: UpdateLineInput, t: Translate, formatTime: (ms: nu
   const lastChecked = t('update.card.lastChecked', {
     time: s.lastCheckedAt === null ? t('update.card.never') : formatTime(s.lastCheckedAt),
   })
-  const none = { lastChecked, check: 'none', install: 'none' } as const
-  if (!s.enabled) return { ...none, text: t('update.card.disabled') }
-  if (s.status === 'unsupported') return { ...none, text: t('update.card.unsupported') }
+  const base = { lastChecked, check: 'check', install: 'none' } as const
+  // Switched off, the backend refuses the check; an unsupported build may check
+  // again, it only gets the same answer.
+  if (!s.enabled) return { ...base, text: t('update.card.disabled'), check: 'off' }
+  if (s.status === 'unsupported') return { ...base, text: t('update.card.unsupported') }
   switch (s.status) {
     case 'checking':
-      return { ...none, text: null, check: 'checking' }
+      return { ...base, text: null, check: 'checking' }
     case 'up_to_date':
-      return { ...none, text: t('update.card.upToDate'), check: 'check' }
+      return { ...base, text: t('update.card.upToDate') }
     case 'available':
       return {
-        ...none,
+        ...base,
         text: t('update.available', { version: s.version ?? '' }),
-        check: 'check',
         install: s.installing ? 'installing' : 'install',
       }
     case 'error':
-      return { ...none, text: t('update.card.error', { error: s.error ?? '' }), check: 'check' }
+      return { ...base, text: t('update.card.error', { error: s.error ?? '' }) }
     default:
-      return { ...none, text: null, check: 'check' }
+      return { ...base, text: null }
   }
 }
