@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { reactive, computed } from 'vue'
-import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event'
 import {
   applyContextUsage,
   nextLiveStatus,
@@ -15,6 +15,7 @@ import { COMPLETE_PAGING, toolIndexOf, type LivePaging } from '@/lib/livePaging'
 import { standingPermissionDecision } from '@/lib/permissionMemory'
 import { settleAfterTwoPasses, untrackedRunningRows } from '@/lib/runReconcile'
 import { readSnapshot, type BackgroundState } from '@/lib/backgroundTasks'
+import { EVT_SCHEDULES_CHANGED, SCHEDULE_WRITE_TOOL } from '@/lib/schedules'
 import type { PermissionRequest } from '@/components/PermissionPrompt.vue'
 import { useRunsStore } from './runs'
 import { useToolPermissionsStore } from './toolPermissions'
@@ -461,11 +462,12 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     // background run's state still advances.
     let eventBuffer: unknown[] = []
     let flushScheduled = false
-    // The puppeteer MCP sidecar writes projects/repos and session flags / archive
-    // stamps straight into the DB with no Tauri event: refetch once the tool's
-    // result comes back.
+    // The puppeteer MCP sidecar writes projects/repos, session flags / archive
+    // stamps and schedule proposals straight into the DB with no Tauri event:
+    // refetch once the tool's result comes back.
     let projectsDirty = false
     let sessionsDirty = false
+    let schedulesDirty = false
     function flushEvents() {
       flushScheduled = false
       if (!eventBuffer.length) return
@@ -486,6 +488,11 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
           sessionsDirty = false
           runsStore.refreshMeta(s.projectId).catch((e) => console.warn('[liveRuns] session list refresh failed', e))
           useFlagBoardStore().reloadIfOpen()
+        }
+        if (callsPuppeteerTool(p, SCHEDULE_WRITE_TOOL)) schedulesDirty = true
+        else if (schedulesDirty && (p?.type === 'user' || p?.type === 'result')) {
+          schedulesDirty = false
+          emit(EVT_SCHEDULES_CHANGED).catch((e) => console.warn('[liveRuns] schedules refresh failed', e))
         }
         // Capture slash commands advertised on system.init (Claude only).
         if (p && p.type === 'system' && p.subtype === 'init' && Array.isArray(p.slash_commands)) {

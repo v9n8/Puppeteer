@@ -9,6 +9,8 @@ export const CMD_SET_SCHEDULE_ENABLED = 'set_schedule_enabled'
 /** Local-only: opens one unattended session now; `next_run_at` stays. */
 export const CMD_RUN_SCHEDULE_NOW = 'run_schedule_now'
 export const EVT_SCHEDULES_CHANGED = 'schedules:changed'
+/** Puppeteer MCP tools that write `schedules` straight into the DB (sidecar-mcp/lib/schedule-tools.mjs), with no Tauri event. */
+export const SCHEDULE_WRITE_TOOL = /^mcp__puppeteer__schedule_propose$/
 /** A schedule came due but could not start: `{ schedule_id, name, message }` (backend `runner::FAILED_EVENT`). */
 export const EVT_SCHEDULE_FAILED = 'schedule:failed'
 

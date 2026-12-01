@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   PERMISSION_MODES,
+  SCHEDULE_WRITE_TOOL,
   canRunNow,
   runNowToast,
   emptyForm,
@@ -145,4 +146,24 @@ test('every schedule mode, Auto included, has a label and a hint in en and vi', 
       assert.ok(msgs.modeHint[mode]?.trim(), `${lang}: ${mode} hint`)
     }
   }
+})
+
+// An agent's schedule_propose writes the DB with no Tauri event: the open Schedules
+// screen must still refresh once the tool's result comes back.
+test('SCHEDULE_WRITE_TOOL matches the puppeteer schedule write tool only', () => {
+  assert.ok(SCHEDULE_WRITE_TOOL.test('mcp__puppeteer__schedule_propose'))
+  for (const name of ['mcp__puppeteer__schedules_list', 'mcp__puppeteer__session_read', 'mcp__other__schedule_propose', 'schedule_propose']) {
+    assert.ok(!SCHEDULE_WRITE_TOOL.test(name), name)
+  }
+})
+
+test('liveRuns emits schedules:changed after a schedule write tool result', () => {
+  const live = readFileSync(new URL('../../stores/liveRuns.ts', import.meta.url), 'utf8')
+  assert.match(live, /callsPuppeteerTool\(p, SCHEDULE_WRITE_TOOL\)\) schedulesDirty = true/)
+  assert.match(
+    live,
+    /schedulesDirty && \(p\?\.type === 'user' \|\| p\?\.type === 'result'\)\) \{\n\s+schedulesDirty = false\n\s+emit\(EVT_SCHEDULES_CHANGED\)/,
+  )
+  const view = readFileSync(new URL('../../views/SchedulesView.vue', import.meta.url), 'utf8')
+  assert.match(view, /listen\(EVT_SCHEDULES_CHANGED, \(\) => void load\(\)\)/)
 })
