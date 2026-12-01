@@ -178,11 +178,11 @@ mod tests {
 
         let p = parse(&(slash(cwd, "/us", "abc") + &user(cwd, "Fix the login bug") + &reply(cwd)));
         assert_eq!(p.title, "Fix the login bug");
+        // The slash command keeps its place in the log; only the caveat is dropped.
+        assert!(p.log.contains("<command-name>/us</command-name>") && !p.log.contains("local-command-caveat"), "{}", p.log);
 
         let p = parse(&(ai_title("First") + &user(cwd, "Fix the login bug") + &reply(cwd) + &ai_title("Auth fix")));
         assert_eq!((p.title.as_str(), p.ai_title.as_deref()), ("Auth fix", Some("Auth fix")));
-        // The slash command never shows up in the log as a user turn.
-        assert!(!p.log.contains("command-name"), "{}", p.log);
     }
 
     struct Fixture {

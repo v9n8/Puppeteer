@@ -15,6 +15,7 @@
 //! is mostly: filter to those lines, re-emit them into a `.puppeteer/runs/<id>.log`,
 //! and create a run row pointing at the captured `session_id`.
 
+use super::transcript_lines::{MirrorLog, UserLine};
 use crate::db::Db;
 use crate::runs::sidecar::insert_usage_from_result;
 use serde_json::Value;
@@ -86,7 +87,7 @@ pub(crate) struct ParsedTranscript {
 pub(crate) fn parse_transcript(file: &Path, project_path: &str) -> Option<ParsedTranscript> {
     let raw = fs::read_to_string(file).ok()?;
 
-    let mut log = String::new();
+    let mut log = MirrorLog::default();
     let mut ai_title: Option<String> = None;
     let mut first_message: Option<String> = None;
     let mut slash_title: Option<String> = None;
@@ -121,34 +122,23 @@ pub(crate) fn parse_transcript(file: &Path, project_path: &str) -> Option<Parsed
                 let Some(msg) = v.get("message") else { continue };
                 let stripped = if t == "user" { without_session_framing(msg) } else { None };
                 let msg = stripped.as_ref().unwrap_or(msg);
-                // Drop local-command noise: the `<local-command-caveat>` meta line
-                // and the `<command-name>…</command-name>` wrapper Claude Code
-                // writes for a bare slash command (e.g. `/usage`). On their own
-                // these form a transcript with no real conversation, which must
-                // not be mirrored as a phantom "session".
+                let text = message_text(msg);
                 if t == "user" {
-                    if v.get("isMeta").and_then(|x| x.as_bool()) == Some(true) {
-                        continue;
-                    }
-                    if let Some(tx) = message_text(msg) {
-                        let head = tx.trim_start();
-                        if head.starts_with("<command-name>")
-                            || head.starts_with("<command-message>")
-                            || head.starts_with("<local-command-")
-                        {
-                            if slash_title.is_none() {
-                                slash_title = super::session_titles::slash_command_title(head);
-                            }
+                    match super::transcript_lines::classify_user(&v, text.as_deref()) {
+                        UserLine::Prompt => {}
+                        UserLine::Command(cmd) => {
+                            push_command(&mut log, &mut slash_title, &cmd);
                             continue;
                         }
+                        UserLine::SkillBody => {
+                            log.push(&v, t, msg, text.as_deref());
+                            continue;
+                        }
+                        UserLine::Skip => continue,
                     }
                 }
                 if t == "user" && first_message.is_none() {
-                    if let Some(tx) = message_text(msg) {
-                        if !tx.trim().is_empty() {
-                            first_message = Some(tx);
-                        }
-                    }
+                    first_message = text.clone().filter(|tx| !tx.trim().is_empty());
                 }
                 if t == "assistant" {
                     turn_count += 1;
@@ -165,9 +155,12 @@ pub(crate) fn parse_transcript(file: &Path, project_path: &str) -> Option<Parsed
                         usage.cache_read += g("cache_read_input_tokens");
                     }
                 }
-                let out = serde_json::json!({ "type": t, "message": msg });
-                log.push_str(&serde_json::to_string(&out).unwrap_or_default());
-                log.push('\n');
+                log.push(&v, t, msg, text.as_deref());
+            }
+            "system" => {
+                if let Some(cmd) = super::transcript_lines::local_command(&v) {
+                    push_command(&mut log, &mut slash_title, &cmd);
+                }
             }
             _ => {}
         }
@@ -176,7 +169,7 @@ pub(crate) fn parse_transcript(file: &Path, project_path: &str) -> Option<Parsed
     // Require a real exchange: matching cwd, some logged content, and at least
     // one assistant turn. A transcript with only local-command / meta lines (no
     // assistant reply) is not a session worth mirroring.
-    if !cwd_matches || log.is_empty() || turn_count == 0 {
+    if !cwd_matches || log.log.is_empty() || turn_count == 0 {
         return None;
     }
 
@@ -187,13 +180,21 @@ pub(crate) fn parse_transcript(file: &Path, project_path: &str) -> Option<Parsed
     };
 
     Some(ParsedTranscript {
-        log,
+        log: log.log,
         title,
         ai_title,
         model,
         turn_count,
         usage,
     })
+}
+
+/// Log a slash command line; the first one with arguments may name the session.
+fn push_command(log: &mut MirrorLog, slash_title: &mut Option<String>, cmd: &str) {
+    if slash_title.is_none() {
+        *slash_title = super::session_titles::slash_command_title(cmd);
+    }
+    log.push_command(cmd);
 }
 
 /// Title of an imported session with no message to name it after.

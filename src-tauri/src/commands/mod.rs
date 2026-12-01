@@ -55,6 +55,7 @@ pub mod session_search;
 pub mod session_titles;
 pub mod sessions;
 pub(crate) mod transcript_copies;
+pub(crate) mod transcript_lines;
 pub mod settings;
 pub mod settings_backup;
 pub mod skill_proposals;

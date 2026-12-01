@@ -85,3 +85,38 @@ test('the look-back for /compact stops at the prompt', () => {
   assert.deepEqual(cmds[0], { kind: 'command', name: '/compact' })
   assert.equal(cmds[1].name, '/compact', 'a Compacted output still gets the name')
 })
+
+// A session typed in the `claude` CLI is mirrored from its transcript: the command
+// wrapper, its output, and a skill command's body (flagged `isMeta`) are separate lines.
+const skillBodyLine = (name) =>
+  userLine([{ type: 'text', text: `Base directory for this skill: /home/u/.claude/skills/${name}\n\n# /${name}\n\nDo it.` }], { isMeta: true })
+
+test('a mirrored skill command shows as the command and a skill chip, not as prompts', () => {
+  const { entries } = parseStreamLogWindow([userLine('<command-message>dev</command-message>\n<command-name>/dev</command-name>\n<command-args>#62</command-args>'), skillBodyLine('dev')])
+  assert.deepEqual(
+    entries.map((e) => [e.kind, e.name ?? e.source, e.args ?? e.label]),
+    [
+      ['command', '/dev', '#62'],
+      ['injected', 'skill', 'dev'],
+    ],
+  )
+})
+
+test('a mirrored /clear with empty output is one command mark', () => {
+  const { entries } = parseStreamLogWindow([cmdLine('/clear'), stdoutLine('')])
+  assert.deepEqual(entries, [{ kind: 'command', name: '/clear' }])
+})
+
+test('a mirrored /compact (summary, then the command and its output) shows one /compact', () => {
+  const { entries } = parseStreamLogWindow([
+    summaryLine(),
+    cmdLine('/compact'),
+    stdoutLine('Compacted (ctrl+o to see full summary)\nPostCompact [echo done] completed successfully'),
+  ])
+  assert.equal(entries.filter((e) => e.kind === 'user').length, 0)
+  assert.equal(entries.filter((e) => e.kind === 'compact').length, 1)
+  const cmds = entries.filter((e) => e.kind === 'command')
+  assert.equal(cmds.length, 1)
+  assert.equal(cmds[0].name, '/compact')
+  assert.equal(cmds[0].stdout, 'Compacted')
+})

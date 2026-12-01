@@ -596,7 +596,7 @@ impl DevServers {
 // ---- Log ---------------------------------------------------------------------
 
 /// Colours, cursor moves and `\r` progress redraws removed, as the MCP tool does.
-fn strip_ansi(raw: &str) -> String {
+pub(crate) fn strip_ansi(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut it = raw.chars().peekable();
     while let Some(c) = it.next() {

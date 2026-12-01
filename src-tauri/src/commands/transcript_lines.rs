@@ -1,0 +1,238 @@
+//! Which lines of a native Claude transcript a mirrored log keeps, and in what shape
+//! (`sessions::parse_transcript`).
+//!
+//! A slash command typed in the `claude` CLI is written as a `<command-name>` wrapper,
+//! its output as `<local-command-stdout>` (a user line, or a `system` line of subtype
+//! `local_command`), and a skill command's body as an `isMeta` user line. The renderer
+//! (`streamUserMessage.ts`) already draws these as a command mark and a skill chip, so
+//! they are kept. Dropped: the `<local-command-caveat>` line meant for the model, and
+//! every other `isMeta` line (`<system-reminder>`, notes to the model), which the user
+//! never saw in the CLI either.
+
+use serde_json::{json, Map, Value};
+
+const SKILL_BODY_PREFIX: &str = "Base directory for this skill:";
+const COMPACT_COMMAND: &str = "<command-name>/compact</command-name>";
+
+/// What the mirror does with one main-chain `user` line.
+pub(crate) enum UserLine {
+    /// A prompt, a tool result: logged, and may name the session.
+    Prompt,
+    /// A command wrapper or its output, normalised: logged, never the first message.
+    Command(String),
+    /// A skill body: logged with its `isMeta` flag, never the first message.
+    SkillBody,
+    Skip,
+}
+
+pub(crate) fn classify_user(v: &Value, text: Option<&str>) -> UserLine {
+    let head = text.map(str::trim_start).unwrap_or("");
+    if v.get("isMeta").and_then(Value::as_bool) == Some(true) {
+        return if head.starts_with(SKILL_BODY_PREFIX) { UserLine::SkillBody } else { UserLine::Skip };
+    }
+    if head.starts_with("<local-command-caveat>") {
+        return UserLine::Skip;
+    }
+    if head.starts_with("<command-name>") || head.starts_with("<command-message>") || head.starts_with("<local-command-") {
+        return UserLine::Command(command_text(head));
+    }
+    UserLine::Prompt
+}
+
+/// The command text of a main-chain `system` / `local_command` line (newer CLIs write a
+/// command and its output this way), normalised like a user wrapper line.
+pub(crate) fn local_command(v: &Value) -> Option<String> {
+    if v.get("subtype").and_then(Value::as_str) != Some("local_command")
+        || v.get("isSidechain").and_then(Value::as_bool) == Some(true)
+    {
+        return None;
+    }
+    Some(command_text(v.get("content")?.as_str()?.trim_start()))
+}
+
+/// Terminal colour codes removed, and stderr renamed to stdout: the renderer folds only
+/// `<local-command-stdout>` into its command, and an error is still the command's output.
+fn command_text(text: &str) -> String {
+    crate::procs::dev_servers::strip_ansi(text)
+        .replace("<local-command-stderr>", "<local-command-stdout>")
+        .replace("</local-command-stderr>", "</local-command-stdout>")
+}
+
+/// The mirrored stream-json log being built.
+#[derive(Default)]
+pub(crate) struct MirrorLog {
+    pub log: String,
+    /// Where a plain `/compact` prompt starts in `log`, until the next exchange. The CLI
+    /// writes `/compact` both as that prompt and, after the summary, as a command wrapper
+    /// with its output; the wrapper replaces the prompt so the command shows once.
+    plain_compact: Option<usize>,
+}
+
+impl MirrorLog {
+    /// Log a user / assistant line, keeping the top-level flags the renderer reads.
+    pub(crate) fn push(&mut self, v: &Value, kind: &str, msg: &Value, text: Option<&str>) {
+        let mut out = Map::new();
+        out.insert("type".into(), json!(kind));
+        out.insert("message".into(), msg.clone());
+        let mut flagged = false;
+        for flag in ["isMeta", "isCompactSummary"] {
+            if v.get(flag).and_then(Value::as_bool) == Some(true) {
+                out.insert(flag.into(), json!(true));
+                flagged = true;
+            }
+        }
+        if !flagged {
+            let is_compact = kind == "user" && text.map(str::trim) == Some("/compact");
+            self.plain_compact = is_compact.then_some(self.log.len());
+        }
+        self.write(&Value::Object(out));
+    }
+
+    /// Log a command wrapper or output as the user line the renderer expects.
+    pub(crate) fn push_command(&mut self, text: &str) {
+        if text.contains(COMPACT_COMMAND) {
+            if let Some(start) = self.plain_compact.take() {
+                let end = self.log[start..].find('\n').map_or(self.log.len(), |n| start + n + 1);
+                self.log.replace_range(start..end, "");
+            }
+        }
+        self.write(&json!({ "type": "user", "message": { "role": "user", "content": text } }));
+    }
+
+    fn write(&mut self, v: &Value) {
+        self.log.push_str(&serde_json::to_string(v).unwrap_or_default());
+        self.log.push('\n');
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::commands::sessions::parse_transcript;
+    use serde_json::{json, Value};
+
+    fn line(v: Value) -> String {
+        format!("{v}\n")
+    }
+
+    fn user(content: Value) -> String {
+        line(json!({"type": "user", "cwd": "/proj", "isSidechain": false, "message": {"role": "user", "content": content}}))
+    }
+
+    fn meta(content: Value) -> String {
+        line(json!({"type": "user", "isMeta": true, "cwd": "/proj", "isSidechain": false, "message": {"role": "user", "content": content}}))
+    }
+
+    fn caveat() -> String {
+        meta(json!("<local-command-caveat>The command below was run directly in Claude Code, not sent to you as a request, and its output goes straight to the user. It's recorded here as context for later messages.</local-command-caveat>"))
+    }
+
+    fn system_output(content: &str) -> String {
+        line(json!({"type": "system", "subtype": "local_command", "content": content, "isMeta": false, "cwd": "/proj", "isSidechain": false, "level": "info"}))
+    }
+
+    fn reply(text: &str) -> String {
+        line(json!({"type": "assistant", "cwd": "/proj", "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}))
+    }
+
+    /// The parsed log, one JSON value per line.
+    fn mirror(transcript: &str) -> (Vec<Value>, String) {
+        let file = std::env::temp_dir().join(format!("puppeteer-transcript-lines-{}.jsonl", uuid::Uuid::new_v4()));
+        std::fs::write(&file, transcript).unwrap();
+        let parsed = parse_transcript(&file, "/proj").expect("a session");
+        let _ = std::fs::remove_file(&file);
+        let lines = parsed.log.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        (lines, parsed.title)
+    }
+
+    fn text_of(v: &Value) -> String {
+        match &v["message"]["content"] {
+            Value::String(s) => s.clone(),
+            Value::Array(blocks) => blocks[0]["text"].as_str().unwrap_or("").to_string(),
+            _ => String::new(),
+        }
+    }
+
+    #[test]
+    fn a_skill_command_keeps_its_wrapper_and_its_skill_body_in_place() {
+        let transcript = caveat()
+            + &user(json!("<command-name>/clear</command-name>\n            <command-message>clear</command-message>\n            <command-args></command-args>"))
+            + &system_output("<local-command-stdout></local-command-stdout>")
+            + &user(json!("<command-message>dev</command-message>\n<command-name>/dev</command-name>\n<command-args>#62</command-args>"))
+            + &meta(json!([{"type": "text", "text": "Base directory for this skill: /home/u/.claude/skills/dev\n\n# /dev\n\nImplement the plan."}]))
+            + &meta(json!("<system-reminder>\nThe task tools haven't been used recently.\n</system-reminder>"))
+            + &reply("On it.");
+        let (lines, title) = mirror(&transcript);
+        let texts: Vec<String> = lines.iter().map(text_of).collect();
+        assert_eq!(lines.len(), 5, "{texts:#?}");
+        assert!(texts[0].contains("<command-name>/clear</command-name>"));
+        assert_eq!(texts[1], "<local-command-stdout></local-command-stdout>");
+        assert!(texts[2].contains("<command-name>/dev</command-name>") && texts[2].contains("<command-args>#62</command-args>"));
+        // The skill body carries `isMeta`, which the renderer turns into a skill chip.
+        assert!(texts[3].starts_with("Base directory for this skill:"));
+        assert_eq!(lines[3]["isMeta"], json!(true));
+        assert_eq!(lines[4]["type"], "assistant");
+        // Neither the caveat nor a `<system-reminder>` is mirrored, and wrappers are not prompts.
+        assert!(texts.iter().all(|t| !t.contains("local-command-caveat") && !t.contains("system-reminder")));
+        assert!(lines[..3].iter().all(|l| l.get("isMeta").is_none()));
+        assert_eq!(title, "/dev #62");
+    }
+
+    #[test]
+    fn a_local_command_shows_with_its_output_in_both_encodings() {
+        let transcript = user(json!("Hello"))
+            + &reply("Hi")
+            + &caveat()
+            + &user(json!("<command-name>/model</command-name>\n            <command-message>model</command-message>\n            <command-args></command-args>"))
+            + &user(json!("<local-command-stdout>Set model to `Opus 5.5` for this session only</local-command-stdout>"))
+            + &system_output("<command-name>/model</command-name>\n            <command-message>model</command-message>\n            <command-args></command-args>")
+            + &system_output("<local-command-stdout>Kept model as \u{1b}[1mOpus 5.5\u{1b}[22m</local-command-stdout>")
+            + &system_output("<command-name>/btw</command-name>\n            <command-message>btw</command-message>\n            <command-args></command-args>")
+            + &system_output("<local-command-stderr>Usage: /btw <your question></local-command-stderr>");
+        let (lines, title) = mirror(&transcript);
+        let texts: Vec<String> = lines.iter().map(text_of).collect();
+        assert_eq!(lines.len(), 8, "{texts:#?}");
+        assert!(lines.iter().all(|l| l["type"] == "user" || l["type"] == "assistant"));
+        assert!(texts[2].contains("<command-name>/model</command-name>"));
+        assert_eq!(texts[3], "<local-command-stdout>Set model to `Opus 5.5` for this session only</local-command-stdout>");
+        assert!(texts[4].contains("<command-name>/model</command-name>"));
+        // Terminal colour codes are not shown as text.
+        assert_eq!(texts[5], "<local-command-stdout>Kept model as Opus 5.5</local-command-stdout>");
+        // The renderer folds only stdout into a command: an error is shown the same way.
+        assert_eq!(texts[7], "<local-command-stdout>Usage: /btw <your question></local-command-stdout>");
+        assert_eq!(title, "Hello");
+    }
+
+    #[test]
+    fn a_compact_shows_once_and_keeps_its_summary_flag() {
+        let summary = "This session is being continued from a previous conversation that ran out of context.";
+        let transcript = user(json!("Hello"))
+            + &reply("Hi")
+            + &user(json!("/compact"))
+            + &line(json!({"type": "system", "subtype": "compact_boundary", "content": "Conversation compacted", "cwd": "/proj", "isSidechain": false, "level": "info"}))
+            + &line(json!({"type": "user", "isCompactSummary": true, "isVisibleInTranscriptOnly": true, "cwd": "/proj", "isSidechain": false, "message": {"role": "user", "content": summary}}))
+            + &caveat()
+            + &user(json!("<command-name>/compact</command-name>\n            <command-message>compact</command-message>\n            <command-args></command-args>"))
+            + &user(json!("<local-command-stdout>\u{1b}[2mCompacted (ctrl+o to see full summary)\u{1b}[22m\n\u{1b}[2mPostCompact [echo done] completed successfully\u{1b}[22m</local-command-stdout>"))
+            + &user(json!("Next"))
+            + &reply("Sure");
+        let (lines, _) = mirror(&transcript);
+        let texts: Vec<String> = lines.iter().map(text_of).collect();
+        assert!(!texts.iter().any(|t| t.trim() == "/compact"), "{texts:#?}");
+        assert_eq!(texts.iter().filter(|t| t.contains("<command-name>/compact</command-name>")).count(), 1);
+        assert_eq!(lines.len(), 7, "{texts:#?}");
+        assert_eq!(lines[2]["isCompactSummary"], json!(true));
+        assert!(texts[3].contains("<command-name>/compact</command-name>"));
+        assert_eq!(
+            texts[4],
+            "<local-command-stdout>Compacted (ctrl+o to see full summary)\nPostCompact [echo done] completed successfully</local-command-stdout>"
+        );
+    }
+
+    #[test]
+    fn a_plain_compact_with_no_wrapper_after_it_stays() {
+        let transcript = user(json!("Hello")) + &reply("Hi") + &user(json!("/compact")) + &reply("Nothing to compact");
+        let (lines, _) = mirror(&transcript);
+        assert_eq!(lines.len(), 4);
+        assert_eq!(text_of(&lines[2]), "/compact");
+    }
+}
