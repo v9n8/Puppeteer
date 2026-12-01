@@ -1,8 +1,8 @@
 import { defineStore } from 'pinia'
 import { reactive } from 'vue'
 import {
-  editQueued, emptyQueue, enqueue as enqueueMessage, onTurnEnd, removeQueued, requeue as requeueMessage,
-  takeQueued, type MessageQueue, type QueueHold, type QueuedDraft, type QueuedMessage, type TurnEnd,
+  editQueued, emptyQueue, enqueue as enqueueMessage, markTurnEnd as markTurnEndOf, onTurnEnd, removeQueued,
+  requeue as requeueMessage, sendDue, takeQueued, type MessageQueue, type QueueHold, type QueuedDraft, type QueuedMessage, type TurnEnd,
 } from '@/lib/messageQueue'
 import { createQueueStorage, type QueueBackend } from '@/lib/messageQueueStorage'
 
@@ -113,5 +113,23 @@ export const useMessageQueueStore = defineStore('messageQueue', () => {
     return send
   }
 
-  return { queues, get, enqueue, edit, remove, take, requeue, turnEnded }
+  /**
+   * A turn of the run ended, heard by the main window for every run: mark the
+   * queue due, or hold it. The window that shows the run sends (`takeDue`).
+   */
+  function markTurnEnd(runId: string, status: string) {
+    const q = fresh(runId)
+    const next = markTurnEndOf(q, status)
+    if (next !== q) write(runId, next)
+  }
+
+  /** The run is shown again after a turn ended well: the message that turn end sends, once (already dequeued). */
+  function takeDue(runId: string, overBudget: boolean): QueuedMessage | null {
+    const q = fresh(runId)
+    const { queue, send } = sendDue(q, overBudget)
+    if (queue !== q) write(runId, queue)
+    return send
+  }
+
+  return { queues, get, enqueue, edit, remove, take, requeue, turnEnded, markTurnEnd, takeDue }
 })

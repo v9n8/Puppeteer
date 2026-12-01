@@ -75,6 +75,7 @@ async function setup({ onRead = () => {} } = {}) {
     throw new Error(`unexpected ${cmd}`)
   }
   const { useComposerQueue } = await import(`${f(composerFile)}?${n++}`)
+  const { useMessageQueueStore } = await import(f(storeFile))
   const toasts = []
   const sent = []
   let done = null
@@ -100,7 +101,13 @@ async function setup({ onRead = () => {} } = {}) {
     q.handleQueue()
     await settle()
   }
-  const turnEnd = async () => { busy.value = false; done('run-1', 'p', 'done'); await settle() }
+  // Every window hears `run:done`; the main window marks the queue, the composer sends.
+  const turnEnd = async () => {
+    busy.value = false
+    done('run-1', 'p', 'done')
+    useMessageQueueStore().markTurnEnd('run-1', 'done')
+    await settle()
+  }
   return { q, deps, files, toasts, sent, queue, turnEnd }
 }
 

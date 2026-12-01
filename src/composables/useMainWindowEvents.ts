@@ -37,6 +37,7 @@ import {
   type WindowOpenRun,
 } from '@/lib/sessionLinks'
 import { useChatDraftsStore } from '@/stores/chatDrafts'
+import { useMessageQueueStore } from '@/stores/messageQueue'
 import { useToast } from '@/composables/useToast'
 import { useRunsStore } from '@/stores/runs'
 import { useConductorStore } from '@/stores/conductor'
@@ -61,6 +62,7 @@ export function useMainWindowEvents() {
   const runsStore = useRunsStore()
   const conductorStore = useConductorStore()
   const draftsStore = useChatDraftsStore()
+  const queueStore = useMessageQueueStore()
   // Created up front: it adds the docked file's tab itself (stores/sessionTabs).
   useSessionTabsStore()
   const { toast } = useToast()
@@ -105,6 +107,8 @@ export function useMainWindowEvents() {
   let unlistenRunTitle: UnlistenFn | null = null
   // A session pop-out showed a run: its finish is seen here too (Dock badge, History dot).
   let unlistenRunSeen: UnlistenFn | null = null
+  // Marks a run's message queue when its turn ends (see listenMainWindowEvents).
+  let unsubscribeQueueTurnEnd: (() => void) | null = null
 
   // A session row in the menu-bar switcher (or a linked session in the Slack /
   // Notes / Todos windows) was clicked: show the run where it lives — its own
@@ -243,9 +247,16 @@ export function useMainWindowEvents() {
     unlistenRunTitle = null
     unlistenRunSeen?.()
     unlistenRunSeen = null
+    unsubscribeQueueTurnEnd?.()
+    unsubscribeQueueTurnEnd = null
   })
 
   async function listenMainWindowEvents() {
+    // A turn that ends marks its run's queued messages: due, or held when it
+    // failed. Here, the one window that hears every run's end, so a turn that
+    // ends while its session is not on screen is still sent when the user comes
+    // back to it (useComposerQueue sends; this never does).
+    unsubscribeQueueTurnEnd = live.onAnyDone((runId, _projectId, status) => queueStore.markTurnEnd(runId, status))
     // Attach per-run listeners for any run the backend reports as active — even
     // ones this window never opened (started/resumed from a remote Controller, or
     // still live after a restart). This is what lets a remotely-driven run's

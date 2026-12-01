@@ -33,6 +33,11 @@ export type QueueHold = 'failed' | 'cancelled' | 'budget'
 export interface MessageQueue {
   items: QueuedMessage[]
   hold: QueueHold | null
+  /**
+   * A turn ended well while no composer could send (the run was not on
+   * screen): the head goes out once the run is shown again (`sendDue`).
+   */
+  due?: true
 }
 
 export function emptyQueue(): MessageQueue {
@@ -87,7 +92,7 @@ export function takeQueued(q: MessageQueue, id: string): { queue: MessageQueue; 
  * waiting for the next turn end, e.g. when another send got there first.
  */
 export function requeue(q: MessageQueue, item: QueuedMessage, hold: QueueHold | null): MessageQueue {
-  return { items: [item, ...q.items.filter((i) => i.id !== item.id)], hold }
+  return { ...q, items: [item, ...q.items.filter((i) => i.id !== item.id)], hold }
 }
 
 export interface TurnEnd {
@@ -114,7 +119,31 @@ export function onTurnEnd(q: MessageQueue, end: TurnEnd): { queue: MessageQueue;
     const [send, ...rest] = q.items
     return { queue: { items: rest, hold: null }, send }
   }
-  return { queue: { ...q, hold }, send: null }
+  return { queue: { items: q.items, hold }, send: null }
+}
+
+/**
+ * A turn of the run ended, heard app-wide whether or not the run is on screen.
+ * Nothing is sent here: a send needs the composer showing the run (its model
+ * and permission picks). A successful end marks the queue due; a failed or
+ * cancelled one holds it, as `onTurnEnd` would.
+ */
+export function markTurnEnd(q: MessageQueue, status: string): MessageQueue {
+  if (!q.items.length) return q
+  if (status === 'done') return { items: q.items, hold: null, due: true }
+  if (status === 'failed' || status === 'cancelled') return { items: q.items, hold: status }
+  return q
+}
+
+/** The composer shows the run again and nothing runs: send what that turn end left due, once. */
+export function isDueToSend(q: MessageQueue, busy: boolean): boolean {
+  return !!q.due && !q.hold && q.items.length > 0 && !busy
+}
+
+/** The turn end the due mark stands for, now that the run is shown. */
+export function sendDue(q: MessageQueue, overBudget: boolean): { queue: MessageQueue; send: QueuedMessage | null } {
+  if (!q.due) return { queue: q, send: null }
+  return onTurnEnd(q, { status: 'done', overBudget })
 }
 
 const HOLDS: readonly string[] = ['failed', 'cancelled', 'budget']
@@ -211,7 +240,7 @@ export function sanitizeQueue(raw: unknown): MessageQueue | null {
   }
   if (!items.length) return null
   const hold = typeof obj.hold === 'string' && HOLDS.includes(obj.hold) ? (obj.hold as QueueHold) : null
-  return { items, hold }
+  return obj.due === true ? { items, hold, due: true } : { items, hold }
 }
 
 /**

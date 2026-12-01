@@ -6,11 +6,14 @@ import {
   editQueued,
   emptyQueue,
   enqueue,
+  isDueToSend,
+  markTurnEnd,
   onTurnEnd,
   queuedPreview,
   removeQueued,
   requeue,
   sanitizeQueue,
+  sendDue,
   takeQueued,
 } from '../messageQueue.ts'
 
@@ -189,4 +192,98 @@ test('sanitizeQueue: quotes survive a reload, malformed ones are dropped', () =>
   // No quotes: the draft keeps its old shape.
   const plain = sanitizeQueue({ items: [{ id: 'b', draft: draft('hi') }] })
   assert.deepEqual(plain.items[0].draft, draft('hi'))
+})
+
+// A turn that ends while its run is not on screen: the main window marks the
+// queue due (or holds it); the composer sends once the run is shown again.
+
+test('markTurnEnd: a successful turn end marks the queue due and keeps every message', () => {
+  const q = queueOf('a', 'b')
+  const marked = markTurnEnd(q, 'done')
+  assert.equal(marked.due, true)
+  assert.equal(marked.hold, null)
+  assert.deepEqual(marked.items, q.items)
+})
+
+test('markTurnEnd: a successful turn end answers an earlier hold, as at a turn end on screen', () => {
+  const held = onTurnEnd(queueOf('a'), { status: 'failed', overBudget: false }).queue
+  const marked = markTurnEnd(held, 'done')
+  assert.equal(marked.due, true)
+  assert.equal(marked.hold, null)
+})
+
+test('markTurnEnd: a failed or cancelled turn end holds the queue and is never due', () => {
+  for (const status of ['failed', 'cancelled']) {
+    const dueBefore = markTurnEnd(queueOf('a'), 'done')
+    const marked = markTurnEnd(dueBefore, status)
+    assert.equal(marked.hold, status)
+    assert.ok(!marked.due, `${status} clears the due mark`)
+    assert.equal(sendDue(marked, false).send, null, `${status}: nothing is sent when the run is shown`)
+  }
+})
+
+test('markTurnEnd: an empty queue or a status that is not a turn end changes nothing', () => {
+  const empty = emptyQueue()
+  assert.equal(markTurnEnd(empty, 'done'), empty)
+  const q = queueOf('a')
+  assert.equal(markTurnEnd(q, 'running'), q)
+})
+
+test('sendDue: a due queue sends its head once, then the mark is gone', () => {
+  const marked = markTurnEnd(queueOf('a', 'b'), 'done')
+  const first = sendDue(marked, false)
+  assert.equal(first.send.id, 'm1')
+  assert.deepEqual(first.queue.items.map((i) => i.id), ['m2'])
+  assert.ok(!first.queue.due)
+  const again = sendDue(first.queue, false)
+  assert.equal(again.send, null, 'one send per turn end')
+  assert.equal(again.queue, first.queue)
+})
+
+test('sendDue: a queue that is not due sends nothing', () => {
+  const q = queueOf('a')
+  const r = sendDue(q, false)
+  assert.equal(r.send, null)
+  assert.equal(r.queue, q)
+})
+
+test('sendDue: a blocked budget holds the queue and spends the mark', () => {
+  const r = sendDue(markTurnEnd(queueOf('a'), 'done'), true)
+  assert.equal(r.send, null)
+  assert.equal(r.queue.hold, 'budget')
+  assert.ok(!r.queue.due)
+  assert.equal(r.queue.items.length, 1)
+})
+
+test('a turn end sent on screen spends a due mark too', () => {
+  const r = onTurnEnd(markTurnEnd(queueOf('a', 'b'), 'done'), { status: 'done', overBudget: false })
+  assert.equal(r.send.id, 'm1')
+  assert.ok(!r.queue.due)
+})
+
+test('takeQueued: a message sent by hand spends the due mark', () => {
+  const r = takeQueued(markTurnEnd(queueOf('a', 'b'), 'done'), 'm1')
+  assert.ok(!r.queue.due)
+})
+
+test('editing, removing or adding a message keeps the due mark', () => {
+  const marked = markTurnEnd(queueOf('a', 'b'), 'done')
+  assert.equal(editQueued(marked, 'm1', 'a2').due, true)
+  assert.equal(removeQueued(marked, 'm1').due, true)
+  assert.equal(enqueue(marked, 'm3', draft('c')).due, true)
+})
+
+test('sanitizeQueue: the due mark survives a reload; anything but true is dropped', () => {
+  const marked = markTurnEnd(queueOf('a'), 'done')
+  assert.deepEqual(sanitizeQueue(JSON.parse(JSON.stringify(marked))), marked)
+  assert.ok(!('due' in sanitizeQueue({ ...queueOf('a'), due: 'yes' })))
+})
+
+test('isDueToSend: only a due queue with messages, no hold and no turn running', () => {
+  const due = markTurnEnd(queueOf('a'), 'done')
+  assert.equal(isDueToSend(due, false), true)
+  assert.equal(isDueToSend(due, true), false, 'a turn runs: wait for it')
+  assert.equal(isDueToSend(queueOf('a'), false), false, 'not due')
+  assert.equal(isDueToSend({ ...due, hold: 'budget' }, false), false, 'held')
+  assert.equal(isDueToSend({ ...due, items: [] }, false), false, 'nothing queued')
 })

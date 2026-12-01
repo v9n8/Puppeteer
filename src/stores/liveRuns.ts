@@ -569,9 +569,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
         if (cbs) for (const cb of cbs) {
           try { cb(event.payload.status) } catch { /* subscriber error must not break teardown */ }
         }
-        for (const cb of anyDoneCallbacks) {
-          try { cb(runId, projectId, event.payload.status, event.payload.reason, event.payload.end_reason) } catch { /* subscriber error must not break teardown */ }
-        }
+        notifyAnyDone(runId, projectId, event.payload.status, event.payload.reason, event.payload.end_reason)
         stopListening(runId)
       }),
     )
@@ -899,9 +897,15 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     }
   }
 
+  function notifyAnyDone(runId: string, projectId: string, status: string, reason?: string, endReason?: string) {
+    for (const cb of anyDoneCallbacks) {
+      try { cb(runId, projectId, status, reason, endReason) } catch { /* subscriber error must not break teardown */ }
+    }
+  }
+
   /**
-   * Subscribe to `run:done` of ANY run (every finished turn). Returns an
-   * unsubscribe function.
+   * Subscribe to `run:done` of ANY run (every finished turn), and to a missed
+   * one settled by `reconcileRunning`. Returns an unsubscribe function.
    */
   function onAnyDone(
     cb: (runId: string, projectId: string, status: string, reason?: string, endReason?: string) => void,
@@ -993,15 +997,25 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     await Promise.all([...projects].map((pid) => runsStore.refreshMeta(pid).catch(() => {})))
     for (const id of settle) {
       const s = sessions.get(id)
+      const dbStatus = runsStore.runs.find((r) => r.id === id)?.status ?? runsStore.runMeta.get(id)?.status
+      // Its `run:done` was missed: subscribers (the queue's turn end, the
+      // notifier) hear the end the DB recorded. A status the DB never ended
+      // (the sidecar died) is not announced, so nothing is sent on a guess.
+      const endedAs = dbStatus && TERMINAL_STATUSES.has(dbStatus) ? dbStatus : null
+      const pid = s?.projectId ?? runsStore.runMeta.get(id)?.project_id ?? runsStore.loadedProjectId ?? ''
+      if (!s && !before.get(id)) {
+        if (endedAs) notifyAnyDone(id, pid, endedAs)
+        continue
+      }
       // A session replaced meanwhile (`reset` on a new turn) is not the one that was missed.
       if (!s || s !== before.get(id) || s.status !== 'running') continue
-      const dbStatus = runsStore.runs.find((r) => r.id === id)?.status ?? runsStore.runMeta.get(id)?.status
-      s.status = dbStatus && TERMINAL_STATUSES.has(dbStatus) ? dbStatus : 'done'
+      s.status = endedAs ?? 'done'
       s.permissionQueue = []
       s.background = null
       activeRunIds.delete(id)
       seenPermissionIds.delete(id)
       stopListening(id)
+      if (endedAs) notifyAnyDone(id, pid, endedAs)
     }
   }
 

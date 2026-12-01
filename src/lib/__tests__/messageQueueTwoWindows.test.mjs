@@ -48,7 +48,7 @@ async function openWindow(name) {
   const { useMessageQueueStore } = await import(`${pathToFileURL(storeFile).href}?${name}`)
   const store = useMessageQueueStore()
   const win = {}
-  for (const k of ['enqueue', 'get', 'turnEnded']) {
+  for (const k of ['enqueue', 'get', 'turnEnded', 'markTurnEnd', 'takeDue']) {
     win[k] = (...a) => { writer = name; try { return store[k](...a) } finally { writer = null } }
   }
   return win
@@ -100,4 +100,38 @@ test('the run whose write failed survives a reload of storage', async (t) => {
   B.enqueue('Y', draft('small')) // the event makes A read storage, which has no X
   assert.equal(A.get('X').items.length, 1, 'X is kept from memory')
   assert.equal(A.turnEnded('X', done)?.draft.text, 'big')
+})
+
+test('a turn end heard by the main window is sent once by the window that shows the run', async () => {
+  reset()
+  const main = await openWindow('M4')
+  const popout = await openWindow('P4')
+  popout.enqueue('X', draft('first'))
+  popout.enqueue('X', draft('second'))
+  main.markTurnEnd('X', 'done')
+  assert.equal(popout.get('X').due, true, 'the pop-out sees the mark')
+  assert.equal(popout.takeDue('X', false)?.draft.text, 'first')
+  assert.equal(popout.takeDue('X', false), null, 'sent once')
+  assert.equal(main.takeDue('X', false), null, 'and not again from the other window')
+  assert.deepEqual(main.get('X').items.map((i) => i.draft.text), ['second'])
+})
+
+test('a failed turn end heard by the main window holds the queue for every window', async () => {
+  reset()
+  const main = await openWindow('M5')
+  const popout = await openWindow('P5')
+  popout.enqueue('X', draft('first'))
+  main.markTurnEnd('X', 'failed')
+  assert.equal(popout.get('X').hold, 'failed')
+  assert.equal(popout.takeDue('X', false), null)
+})
+
+test('the due mark survives a reload of the window', async () => {
+  reset()
+  const before = await openWindow('M6')
+  before.enqueue('X', draft('first'))
+  before.markTurnEnd('X', 'done')
+  const after = await openWindow('M6-reloaded')
+  assert.equal(after.get('X').due, true)
+  assert.equal(after.takeDue('X', false)?.draft.text, 'first')
 })

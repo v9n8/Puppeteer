@@ -7,7 +7,7 @@ import { invoke } from '@/lib/tauri'
 import type { DraftQuote } from '@/lib/quote'
 import { composerWindowLabel } from '@/lib/quoteAppend'
 import {
-  emptyQueue, loadQueuedImages, queuedPreview, saveQueuedImages, type QueuedDraft, type QueuedMessage,
+  emptyQueue, isDueToSend, loadQueuedImages, queuedPreview, saveQueuedImages, type QueuedDraft, type QueuedMessage,
 } from '@/lib/messageQueue'
 import { turnJustEnded } from '@/lib/backgroundTasks'
 import type { EditSession } from '@/lib/editResend'
@@ -54,9 +54,11 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
   //
   // Only the window that takes this run's quotes sends from its queue (the
   // session pop-out when open, else the main window), and only while it shows
-  // the run, because the send uses this composer's model / permission picks. A
-  // turn that ends while the run is not on screen there leaves the chips for
-  // the user to send. A remote controller doesn't see or drain this queue.
+  // the run, because the send uses this composer's model / permission picks.
+  // So a turn end only marks the queue (the main window hears every run's
+  // `run:done`, useMainWindowEvents): due, or held. This composer sends a due
+  // queue's first message once it shows the run, at once or when the user
+  // comes back to it. A remote controller doesn't see or drain this queue.
   const queueStore = useMessageQueueStore()
   const runQueue = computed(() => (currentRunId.value ? queueStore.get(currentRunId.value) : emptyQueue()))
   const queuedMessages = computed(() =>
@@ -139,14 +141,15 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     }
   }
 
-  async function drainQueue(runId: string, status: string) {
+  // `due`: the turn end is the one the main window marked; it is spent here, once.
+  async function drainQueue(runId: string, status: string, due = false) {
     await parking // a message queued just before the turn ended may still be saving its images
     if (!queueStore.get(runId).items.length || !(await ownsQueue(runId))) return
     const engine = loadedRunEngine.value || currentRun.value?.engine || effectiveEngine.value
     const overBudget = status === 'done' && (await budgetIsOver(engine))
     if (currentRunId.value !== runId) return // switched away meanwhile: the chips wait
     if (editingQueuedId.value) saveQueuedEdit() // send what the chip shows, not the old text
-    const item = queueStore.turnEnded(runId, { status, overBudget })
+    const item = due ? queueStore.takeDue(runId, overBudget) : queueStore.turnEnded(runId, { status, overBudget })
     if (!item) return
     // Another send (typed, remote, a conductor wake) already started the next
     // turn: this one waits for that turn to end.
@@ -170,10 +173,13 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     else if (result === 'declined') queueStore.requeue(runId, item, 'budget')
     else if (result === 'failed') queueStore.requeue(runId, item, 'failed')
   }
+  watch(
+    () => (currentRunId.value && isDueToSend(runQueue.value, turnBusy.value || sendingFollowUp.value) ? currentRunId.value : null),
+    (id) => { if (id) void drainQueue(id, 'done', true) },
+    { immediate: true },
+  )
   onUnmounted(live.onAnyDone((runId, _projectId, status) => {
-    if (runId !== currentRunId.value) return
-    void drainQueue(runId, status)
-    void noticeQuota(runId, status)
+    if (runId === currentRunId.value) void noticeQuota(runId, status)
   }))
   // A turn that ends while background tasks keep the session up sends no
   // `run:done`: the backend's snapshot says the turn is over (BG-03). Only a
