@@ -117,35 +117,31 @@ function commandOutput(stdout: string): { stdout: string; stdoutMore?: string } 
   return more ? { stdout: 'Compacted', stdoutMore: more.trim() } : { stdout }
 }
 
-/**
- * The `command` entry a lone output belongs to: the entry right before it, or
- * for `/compact` (whose output comes after the compaction's boundary and
- * summary) the latest `/compact` of the turn that has no output yet.
- */
-function commandForOutput(entries: StreamEntry[], compacted: boolean): Extract<StreamEntry, { kind: 'command' }> | null {
+/** The `!` / `#` mark a lone shell output belongs to: the entry right before it, while it has no output. */
+function commandForOutput(entries: StreamEntry[]): Extract<StreamEntry, { kind: 'command' }> | null {
   const last = entries[entries.length - 1]
-  if (last?.kind === 'command' && !last.stdout) return last
-  if (!compacted) return null
-  for (let i = entries.length - 1; i >= 0; i--) {
-    const e = entries[i]
-    if (e.kind === 'user') break
-    if (e.kind === 'command' && e.name === COMPACT_NAME && !e.stdout) return e
-  }
-  return null
+  return last?.kind === 'command' && !last.stdout ? last : null
 }
 
+// The slash command a prompt starts with (`/notes` of "/notes x").
+const PROMPT_COMMAND_RE = /^\/\S+/
+
 /**
- * Local slash commands (`/compact`, `/login`, …) arrive as synthetic user
- * messages wrapped in `<command-*>` / `<local-command-stdout>` tags rather than
- * anything the user typed — preceded by a standalone `<local-command-caveat>`
- * preamble meant only for the model. Detect those, lift the structured bits
- * out, drop the caveat, and return whatever real text is left over (`null` when
- * the message had none of these tags; `''` when it was pure boilerplate). The
- * invocation and its stdout come as two messages, so a stdout-only message is
- * folded back into its `command` entry (`commandForOutput`). `/compact` run as
- * a prompt has no such entry: its output becomes a `/compact` mark of its own.
+ * Slash commands typed in the `claude` CLI (`/g-ba #1327`, `/clear`, …) are
+ * written as user messages wrapped in `<command-*>` tags, their output as
+ * `<local-command-stdout>`, after a `<local-command-caveat>` preamble meant only
+ * for the model. The wrapper becomes the prompt `name args` (`prompt`): the
+ * same text a command sent from Puppeteer is logged as, so it shows and opens a
+ * turn like one. The output becomes a mark after it, in the wrapper's message
+ * or the next one, nameless except for `/compact`'s. The caveat is dropped.
+ * Returns the text left for the caller (`null` when the message had none of
+ * these tags; `''` when nothing is left).
  */
-function handleCommandMessage(state: Pick<StreamState, 'entries'>, text: string): string | null {
+function handleCommandMessage(
+  state: Pick<StreamState, 'entries'>,
+  text: string,
+  prompt: (text: string) => void,
+): string | null {
   if (
     !text.includes('<command-name>') &&
     !text.includes('<local-command-stdout>') &&
@@ -156,24 +152,25 @@ function handleCommandMessage(state: Pick<StreamState, 'entries'>, text: string)
   const name = CMD_NAME_RE.exec(text)?.[1]?.trim()
   const args = CMD_ARGS_RE.exec(text)?.[1]?.trim()
   const stdout = CMD_STDOUT_RE.exec(text)?.[1]?.trim()
-  if (name) {
-    const output = stdout ? (name === COMPACT_NAME ? commandOutput(stdout) : { stdout }) : {}
-    state.entries.push({ kind: 'command', name, ...(args ? { args } : {}), ...output })
-  } else if (stdout) {
-    const output = commandOutput(stdout)
-    const compacted = output.stdoutMore !== undefined || stdout === 'Compacted'
-    const cmd = commandForOutput(state.entries, compacted)
-    // Only `/compact`'s output is split: another command printing "Compacted …" keeps it whole.
-    if (cmd) Object.assign(cmd, cmd.name === COMPACT_NAME ? output : { stdout })
-    else state.entries.push({ kind: 'command', name: compacted ? COMPACT_NAME : '', ...output })
-  }
-  return text
+  const rest = text
     .replace(CMD_CAVEAT_RE, '')
     .replace(CMD_NAME_RE, '')
     .replace(CMD_MSG_RE, '')
     .replace(CMD_ARGS_RE, '')
     .replace(CMD_STDOUT_RE, '')
     .trim()
+  if (name) prompt([`${name} ${args ?? ''}`.trim(), rest].filter(Boolean).join('\n'))
+  if (stdout) {
+    // Its command is the prompt right before it. `/compact`'s output comes after
+    // the compaction's boundary and summary instead, and "Compacted" names it.
+    const last = state.entries[state.entries.length - 1]
+    const typed = last?.kind === 'user' ? PROMPT_COMMAND_RE.exec(last.text)?.[0] : undefined
+    const compacted = typed ? typed === COMPACT_NAME : stdout === 'Compacted' || COMPACTED_RE.test(stdout)
+    // Only `/compact`'s output is split: another command printing "Compacted …" keeps it whole.
+    const output = compacted ? commandOutput(stdout) : { stdout }
+    state.entries.push({ kind: 'command', name: compacted ? COMPACT_NAME : '', ...output })
+  }
+  return name ? '' : rest
 }
 
 const BASH_INPUT_RE = /<bash-input>([\s\S]*?)<\/bash-input>/
@@ -186,8 +183,8 @@ const SHELL_START_RE = /^\s*<(?:bash-input|bash-stdout|bash-stderr|user-memory-i
 /**
  * The CLI's bash mode (`! ls`) and memory input (`# note`), typed in the `claude`
  * CLI and mirrored from its transcript: the command is one user message and its
- * stdout / stderr the next one, so the output folds into the command's mark like a
- * slash command's. Shown as `!` / `#` marks, the way the CLI prints them. Returns
+ * stdout / stderr the next one, so the output folds into the command's mark.
+ * Shown as `!` / `#` marks, the way the CLI prints them. Returns
  * the text left over, or `null` when the message had none of these tags. Callers
  * pass only messages that start with one (`SHELL_START_RE`).
  */
@@ -204,7 +201,7 @@ function handleShellMessage(state: Pick<StreamState, 'entries'>, text: string): 
     .filter(Boolean)
     .join('\n')
   if (output) {
-    const cmd = commandForOutput(state.entries, false)
+    const cmd = commandForOutput(state.entries)
     if (cmd) cmd.stdout = output
     else state.entries.push({ kind: 'command', name: '', stdout: output })
   }
@@ -232,7 +229,7 @@ const INTERRUPT_RE = /^\[Request interrupted/
  * `isMeta` in transcripts), the conductor's worker-finished nudge, a background
  * task's wake-up, an interrupt marker, or any other meta message. Returns null
  * for a real user turn. Command wrappers are left to `handleCommandMessage`,
- * which already renders them as slim markers.
+ * which renders them as the prompt the user typed.
  */
 function classifyInjected(
   e: Record<string, unknown>,
@@ -337,8 +334,9 @@ export function applyUserEvent(state: Pick<StreamState, 'entries' | 'toolIndex'>
       return
     }
     if (subUser) return
+    const prompt = (t: string) => finalizeUserEntry(state, t, undefined, turn, quoteSet, steer)
     const rest =
-      handleCommandMessage(state, text) ?? (SHELL_START_RE.test(text) ? handleShellMessage(state, text) : null)
+      handleCommandMessage(state, text, prompt) ?? (SHELL_START_RE.test(text) ? handleShellMessage(state, text) : null)
     if (rest !== null) {
       if (rest) finalizeUserEntry(state, rest, undefined, turn, quoteSet, steer)
       return
@@ -387,7 +385,10 @@ export function applyUserEvent(state: Pick<StreamState, 'entries' | 'toolIndex'>
   }
   if (subUser) return
   if (userText) {
-    const rest = handleCommandMessage(state, userText) ?? (shellBlock ? handleShellMessage(state, userText) : null)
+    // The images go with the command's prompt (`splice` empties the list), not into a bubble of their own.
+    const prompt = (t: string) => finalizeUserEntry(state, t, userImages.splice(0), turn, quoteSet, steer)
+    const rest =
+      handleCommandMessage(state, userText, prompt) ?? (shellBlock ? handleShellMessage(state, userText) : null)
     if (rest !== null) userText = rest
   }
   if (userText || userImages.length) {

@@ -3,13 +3,14 @@
 //!
 //! A slash command typed in the `claude` CLI is written as a `<command-name>` wrapper,
 //! its output as `<local-command-stdout>` (a user line, or a `system` line of subtype
-//! `local_command`), and a skill command's body as an `isMeta` user line. The renderer
-//! (`streamUserMessage.ts`) already draws these as a command mark and a skill chip, so
-//! they are kept, and so are bash mode (`<bash-input>`, then `<bash-stdout>` /
-//! `<bash-stderr>`) and memory input (`<user-memory-input>`) lines, drawn as `!` / `#`
-//! marks. Dropped: the `<local-command-caveat>` line meant for the model, and every
-//! other `isMeta` line (`<system-reminder>`, notes to the model), which the user never
-//! saw in the CLI either.
+//! `local_command`), and a skill command's body as an `isMeta` user line. They are kept
+//! as written: the renderer (`streamUserMessage.ts`) draws the wrapper as the prompt
+//! `/name args`, the way a command sent from Puppeteer is logged, so it opens a turn,
+//! and the output as a mark and the body as a skill chip. Also kept: bash mode
+//! (`<bash-input>`, then `<bash-stdout>` / `<bash-stderr>`) and memory input
+//! (`<user-memory-input>`) lines, drawn as `!` / `#` marks. Dropped: the
+//! `<local-command-caveat>` line meant for the model, and every other `isMeta` line
+//! (`<system-reminder>`, notes to the model), which the user never saw in the CLI either.
 
 use serde_json::{json, Map, Value};
 
