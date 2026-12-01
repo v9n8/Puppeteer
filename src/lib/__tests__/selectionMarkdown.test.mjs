@@ -71,6 +71,15 @@ test('punctuation the selection ends on is re-attached', () => {
   assert.equal(md('Hello world. Next', 'Hello world'), 'Hello world')
 })
 
+test('punctuation and spaces the selection starts or ends on come back when the source has them as selected', () => {
+  // At a line's start the line's indent comes along too, as for any block (see nested lists).
+  assert.equal(md('{\n  "entries": [\n    { "name": "a" }\n  ]\n}', '"entries": ['), '  "entries": [')
+  assert.equal(md('Call foo("bar", 1) now', '("bar", 1)'), '("bar", 1)')
+  assert.equal(md('Call foo(bar) now', '(bar)'), '(bar)')
+  // Rendered text that differs from the source around the words: only what still matches.
+  assert.equal(md('See **bold** text', '"bold"'), '**bold**')
+})
+
 test('select-all of one source returns it with blank edges trimmed', () => {
   assert.equal(md('\n\n# Doc\n\nText\n\n', 'Doc\nText'), '# Doc\n\nText')
 })

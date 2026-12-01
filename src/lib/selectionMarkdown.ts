@@ -78,9 +78,9 @@ const MARKER_RUN = /[*_~`$]+$/
 
 // Grow the raw slice out to markdown boundaries so what lands on the clipboard is still
 // valid markdown:
-//   0. Re-attach the punctuation the selection itself ended on (`.`, `?`, `)`) — the skeleton
-//      dropped it, so the range stops at the last letter and a copied sentence would lose its
-//      full stop.
+//   0. Re-attach the punctuation the selection itself started or ended on (`.`, `)`, the
+//      quotes and brackets of `"key": [`) — the skeleton dropped it, so the range starts at
+//      the first letter and stops at the last one. Only what the source holds right there.
 //   1. Inline emphasis/code is delimited by a marker run on BOTH sides (`**x**`, `` `x` ``).
 //      Absorb a leading run only when the same run trails the slice — otherwise a selection
 //      that merely starts after the underscore in `snake_case` would gain a stray `_`.
@@ -90,15 +90,33 @@ const MARKER_RUN = /[*_~`$]+$/
 //      the match means the selection genuinely starts mid-line.
 const BLOCK_PREFIX = /^[ \t>#*+\-0-9.[\]x]*$/i
 
+// The non-word text a selection starts and ends on, longest first: as selected (spaces
+// included), then only the punctuation touching the words — the rendered spacing can differ
+// from the source's.
+type EdgeRuns = { lead: string[]; tail: string[] }
+
+function edgeRuns(selected: string): EdgeRuns {
+  const s = selected.trim()
+  const lead = /^[^\p{L}\p{N}]+/u.exec(s)?.[0] ?? ''
+  const tail = /[^\p{L}\p{N}]+$/u.exec(s)?.[0] ?? ''
+  return {
+    lead: [lead, /[^\p{L}\p{N}\s]*$/u.exec(lead)?.[0] ?? ''].filter(Boolean),
+    tail: [tail, /^[^\p{L}\p{N}\s]*/u.exec(tail)?.[0] ?? ''].filter(Boolean),
+  }
+}
+
 function expandToMarkdownBounds(
   raw: string,
   start: number,
   end: number,
-  tail: string,
+  edges: EdgeRuns,
 ): [number, number] {
   let s = start
   let e = end
-  if (tail && raw.startsWith(tail, e)) e += tail.length
+  const tail = edges.tail.find((r) => raw.startsWith(r, e))
+  if (tail) e += tail.length
+  const lead = edges.lead.find((r) => raw.endsWith(r, s))
+  if (lead) s -= lead.length
   const left = MARKER_RUN.exec(raw.slice(Math.max(0, s - 3), s))?.[0] ?? ''
   if (left && raw.startsWith(left, e)) {
     s -= left.length
@@ -154,8 +172,8 @@ export function rawMarkdownForSelection(
   sources: readonly string[],
   selected: string,
 ): string | null {
-  // Punctuation the selection ended on, to re-attach after the match (see step 0).
-  const tail = /[^\p{L}\p{N}\s]+$/u.exec(selected.replace(/\s+$/, ''))?.[0] ?? ''
+  // Punctuation the selection started / ended on, to re-attach after the match (see step 0).
+  const edges = edgeRuns(selected)
   // A one-character selection carries no signal to align on (and copying its source syntax
   // would be meaningless) — let the caller copy it verbatim.
   if (skeletonize(selected, false).chars.length < 2) return null
@@ -173,7 +191,7 @@ export function rawMarkdownForSelection(
       if (!range) continue
       const rawStart = hay.at[range[0]] as number
       const rawEnd = (hay.at[range[1] - 1] as number) + 1
-      const [s, e] = expandToMarkdownBounds(src, rawStart, rawEnd, tail)
+      const [s, e] = expandToMarkdownBounds(src, rawStart, rawEnd, edges)
       return balanceFences(src, s, trimEdges(src.slice(s, e)))
     }
   }
