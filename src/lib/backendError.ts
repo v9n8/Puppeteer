@@ -1,0 +1,37 @@
+/**
+ * Backend errors that come coded, `<code>: <English detail>`, shown in the UI
+ * language. The detail is what a caller without this map (logs, an older
+ * window) still reads.
+ */
+
+type Translate = (key: string, params?: Record<string, unknown>) => string
+
+interface CodedError {
+  /** i18n key of the message. */
+  key: string
+  /** Name the message gives the value the detail quotes ('…'), if it takes one. */
+  param?: string
+}
+
+export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
+  session_prompt_required: { key: 'errors.sessionPromptRequired' },
+  worker_not_startable: { key: 'errors.workerNotStartable' },
+  run_type_not_startable: { key: 'errors.runTypeNotStartable', param: 'type' },
+  gitlab_account_missing: { key: 'errors.gitlabAccountMissing' },
+  gitlab_account_not_found: { key: 'errors.gitlabAccountNotFound' },
+  gitlab_pat_missing: { key: 'errors.gitlabPatMissing' },
+}
+
+/** The UI-language message of a coded backend error, or `null` for any other error. */
+export function backendErrorMessage(err: unknown, t: Translate): string | null {
+  const match = String(err).match(/^(\w+): (.*)$/s)
+  if (!match || !Object.prototype.hasOwnProperty.call(BACKEND_ERRORS, match[1])) return null
+  const { key, param } = BACKEND_ERRORS[match[1]]
+  if (!param) return t(key)
+  return t(key, { [param]: match[2].match(/'([^']*)'/)?.[1] ?? '' })
+}
+
+/** {@link backendErrorMessage}, else the error as it came. */
+export function backendErrorText(err: unknown, t: Translate): string {
+  return backendErrorMessage(err, t) ?? String(err)
+}

@@ -1,0 +1,93 @@
+// Unit tests for lib/backendError.ts (coded Rust errors shown in the UI language).
+// Run: node --test src/lib/__tests__/backendError.test.mjs
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { BACKEND_ERRORS, backendErrorMessage, backendErrorText } from '../backendError.ts'
+
+const read = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8')
+const messages = (lang) => JSON.parse(read(`src/i18n/locales/${lang}/errors.json`))
+
+// A `t` that echoes its key and params, so the tests see what was asked for.
+const t = (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key)
+
+test('a coded error gives its message key', () => {
+  assert.equal(
+    backendErrorMessage('session_prompt_required: Enter a message to start the session.', t),
+    'errors.sessionPromptRequired',
+  )
+  assert.equal(
+    backendErrorMessage('gitlab_pat_missing: The GitLab account has no access token. Enter it again in Settings.', t),
+    'errors.gitlabPatMissing',
+  )
+})
+
+test('the value the detail quotes goes to the message', () => {
+  assert.equal(
+    backendErrorMessage("run_type_not_startable: Run type 'rerun' cannot be started as a session.", t),
+    'errors.runTypeNotStartable {"type":"rerun"}',
+  )
+})
+
+test('any other error comes back as it was', () => {
+  for (const err of [
+    'run not found',
+    'Error: session_prompt_required: x',
+    'database_busy: pool timed out',
+    'constructor: x',
+    new Error('boom'),
+  ]) {
+    assert.equal(backendErrorMessage(err, t), null, String(err))
+    assert.equal(backendErrorText(err, t), String(err))
+  }
+  assert.equal(backendErrorText('worker_not_startable: A worker cannot be started as a session.', t), 'errors.workerNotStartable')
+})
+
+test('every code has its message in en and vi, with the same params', () => {
+  const [en, vi] = [messages('en'), messages('vi')]
+  for (const { key, param } of Object.values(BACKEND_ERRORS)) {
+    const name = key.replace(/^errors\./, '')
+    for (const lang of [en, vi]) {
+      assert.equal(typeof lang[name], 'string', key)
+      assert.equal(lang[name].includes(`{${param}}`), Boolean(param), `${key}: {${param}}`)
+    }
+  }
+})
+
+test('every code is one the backend sends', () => {
+  const rust = [
+    'src-tauri/src/conductor/commands.rs',
+    'src-tauri/src/commands/github.rs',
+  ].map(read).join('\n')
+  for (const code of Object.keys(BACKEND_ERRORS)) {
+    assert.ok(rust.includes(`"${code}: `), code)
+  }
+  assert.match(read('src-tauri/src/commands/runs.rs'), /\.ok_or\(crate::conductor::commands::SESSION_PROMPT_REQUIRED\)\?/)
+})
+
+test('the three places that reached the UI no longer answer in Vietnamese', () => {
+  const vietnamese = /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i
+  const sources = {
+    'src-tauri/src/conductor/commands.rs': /fn start_conductor\([\s\S]*?\n}\n/,
+    'src-tauri/src/commands/github.rs': /async fn gitlab_client_for\([\s\S]*?\n}\n/,
+    'src-tauri/src/commands/runs.rs': /let prompt = if is_session \{[\s\S]*?\} else if/,
+  }
+  for (const [path, block] of Object.entries(sources)) {
+    const body = read(path).match(block)?.[0]
+    assert.ok(body, path)
+    const strings = body.match(/"(?:[^"\\]|\\.)*"/g) ?? []
+    assert.deepEqual(strings.filter((s) => vietnamese.test(s)), [], path)
+  }
+})
+
+test('the stores show these errors through the map', () => {
+  const runs = read('src/stores/runs.ts')
+  for (const cmd of ['fetch_issue', 'fetch_pr', 'refetch_run']) {
+    const call = runs.slice(runs.indexOf(`invoke<RunRecord>('${cmd}'`))
+    assert.match(call.slice(0, 500), /\.catch\(\s*\(e\) => \{\s*throw localizedError\(e\)/, cmd)
+  }
+  assert.match(runs, /if \(!blocked\) return localizedError\(e\)/, 'start_run / resume_run')
+  const conductor = read('src/stores/conductor.ts')
+  const start = conductor.slice(conductor.indexOf("invoke<ConductorStarted>('start_conductor'"))
+  assert.match(start.slice(0, 900), /throw backendErrorMessage\(e, i18n\.global\.t\) \?\? e/)
+})

@@ -465,7 +465,7 @@ pub(crate) async fn start_run_inner(
     let prompt = if is_session {
         // A session's prompt is purely the user's first message.
         custom_prompt
-            .ok_or("Hãy nhập nội dung công việc để bắt đầu session.")?
+            .ok_or(crate::conductor::commands::SESSION_PROMPT_REQUIRED)?
             .to_string()
     } else if run_type == "analyze_issue" {
         let base = custom_prompt.unwrap_or(analyze_prompt.as_str());

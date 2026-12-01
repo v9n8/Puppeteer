@@ -15,6 +15,10 @@ use crate::runs::RunRegistry;
 /// prompt + input file; the conductor framing is added on top.
 const CONDUCTOR_RUN_TYPES: &[&str] = &["session", "analyze_issue", "review_pr"];
 
+/// A session started with no first message. Coded so the UI can say it in its
+/// own language (`src/lib/backendError.ts`); the detail is for everyone else.
+pub(crate) const SESSION_PROMPT_REQUIRED: &str = "session_prompt_required: Enter a message to start the session.";
+
 #[derive(Serialize)]
 pub struct ConductorStarted {
     pub conductor_run_id: String,
@@ -268,13 +272,13 @@ pub async fn start_conductor(
     let parent: Option<String> = row.get("conductor_run_id");
 
     if role.as_deref() == Some("worker") || parent.as_deref().is_some_and(|p| !p.trim().is_empty()) {
-        return Err("Không thể khởi chạy một worker như một session.".to_string());
+        return Err("worker_not_startable: A worker cannot be started as a session.".to_string());
     }
     if !CONDUCTOR_RUN_TYPES.contains(&run_type.as_str()) {
-        return Err(format!("Loại run '{}' không hỗ trợ khởi chạy session.", run_type));
+        return Err(format!("run_type_not_startable: Run type '{}' cannot be started as a session.", run_type));
     }
     if goal.is_empty() && run_type == "session" {
-        return Err("Hãy nhập nội dung công việc để bắt đầu session.".to_string());
+        return Err(SESSION_PROMPT_REQUIRED.to_string());
     }
 
     // The stored goal is what the conductor sidebar shows; an issue/PR run with

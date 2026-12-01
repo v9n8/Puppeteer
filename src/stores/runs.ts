@@ -7,6 +7,7 @@ import type { QuoteInput, RunQuote } from '@/lib/quote'
 import type { PermissionRequest } from '@/components/PermissionPrompt.vue'
 import { i18n } from '@/i18n'
 import { modelBlockedError } from '@/lib/enabledModels'
+import { backendErrorMessage } from '@/lib/backendError'
 import { applyRunTitle } from '@/lib/runTitle'
 import { applyArchived, type ArchiveOutcome } from '@/lib/runArchive'
 
@@ -237,11 +238,16 @@ export interface ForkOutcome {
   conversation: boolean
 }
 
+/** A backend error that comes coded (`lib/backendError`) in the UI language; other errors pass as is. */
+function localizedError(e: unknown): unknown {
+  return backendErrorMessage(e, i18n.global.t) ?? e
+}
+
 /** A start refused because its model is off in Settings › Model (or Project › Model) comes back
- * coded (`model_policy`); show it in the UI language. Other errors pass as is. */
+ * coded (`model_policy`); show it in the UI language. Other errors as {@link localizedError}. */
 function localizedStartError(e: unknown): unknown {
   const blocked = modelBlockedError(e)
-  if (!blocked) return e
+  if (!blocked) return localizedError(e)
   // Off in the project's own list (V3-64): the message names the project.
   const key = blocked.project === undefined ? blocked.code : `${blocked.code}Project`
   return i18n.global.t(`run.errors.${key}`, { model: blocked.model, project: blocked.project })
@@ -351,7 +357,11 @@ export const useRunsStore = defineStore('runs', () => {
   }
 
   async function fetchIssue(project_id: string, repo_id: string, issue_number: number): Promise<RunRecord> {
-    return invoke<RunRecord>('fetch_issue', { projectId: project_id, repoId: repo_id, issueNumber: issue_number })
+    return invoke<RunRecord>('fetch_issue', { projectId: project_id, repoId: repo_id, issueNumber: issue_number }).catch(
+      (e) => {
+        throw localizedError(e)
+      },
+    )
   }
 
   async function fetchPr(
@@ -371,6 +381,8 @@ export const useRunsStore = defineStore('runs', () => {
       allowMissingIssue: allow_missing_issue ?? false,
       title: title ?? null,
       githubAccountId: github_account_id ?? null,
+    }).catch((e) => {
+      throw localizedError(e)
     })
   }
 
@@ -525,7 +537,9 @@ export const useRunsStore = defineStore('runs', () => {
   // Re-fetch fresh PR/issue content from GitHub and overwrite the run's input
   // markdown in place. The AI output/session are preserved. Returns the run.
   async function refetchRun(run_id: string): Promise<RunRecord> {
-    return invoke<RunRecord>('refetch_run', { runId: run_id })
+    return invoke<RunRecord>('refetch_run', { runId: run_id }).catch((e) => {
+      throw localizedError(e)
+    })
   }
 
   async function cancelRun(run_id: string): Promise<void> {

@@ -1,0 +1,8 @@
+{
+  "sessionPromptRequired": "Hãy nhập nội dung công việc để bắt đầu session.",
+  "workerNotStartable": "Không thể khởi chạy một worker như một session.",
+  "runTypeNotStartable": "Loại run '{type}' không hỗ trợ khởi chạy session.",
+  "gitlabAccountMissing": "Chưa cấu hình GitLab account cho project. Hãy link account trong cài đặt project.",
+  "gitlabAccountNotFound": "Không tìm thấy GitLab account đã link.",
+  "gitlabPatMissing": "GitLab account chưa có PAT. Hãy nhập lại token trong cài đặt."
+}

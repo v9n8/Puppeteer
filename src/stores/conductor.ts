@@ -18,6 +18,8 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
+import { i18n } from '@/i18n'
+import { backendErrorMessage } from '@/lib/backendError'
 import type { ImageAttachment } from '@/lib/streamEvents'
 
 export interface ConductorStarted {
@@ -99,6 +101,9 @@ export const useConductorStore = defineStore('conductor', () => {
       permissionModeOverride: opts.permissionModeOverride,
       images: opts.images?.length ? opts.images : null,
       overrideBudget: opts.overrideBudget ?? false,
+    }).catch((e) => {
+      // A coded refusal (no first message, a worker…) in the UI language.
+      throw backendErrorMessage(e, i18n.global.t) ?? e
     })
   }
 

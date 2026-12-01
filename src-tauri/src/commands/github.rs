@@ -169,17 +169,17 @@ async fn gitlab_client_for(
     let account_id: Option<String> = row.get("gitlab_account_id");
     let account_id = account_id
         .filter(|s| !s.is_empty())
-        .ok_or("Chưa cấu hình GitLab account cho project. Hãy link account trong cài đặt project.")?;
+        .ok_or("gitlab_account_missing: No GitLab account is linked to this project. Link one in the project settings.")?;
 
     let acc_row = sqlx::query("SELECT host FROM gitlab_accounts WHERE id = ?")
         .bind(&account_id)
         .fetch_one(db)
         .await
-        .map_err(|_| "Không tìm thấy GitLab account đã link.".to_string())?;
+        .map_err(|_| "gitlab_account_not_found: The linked GitLab account was not found.".to_string())?;
     let host: Option<String> = acc_row.get("host");
 
     let pat = secrets::get_gitlab_account_pat(&account_id)
-        .map_err(|_| "GitLab account chưa có PAT. Hãy nhập lại token trong cài đặt.".to_string())?;
+        .map_err(|_| "gitlab_pat_missing: The GitLab account has no access token. Enter it again in Settings.".to_string())?;
 
     gitlab::GitlabClient::new(
         host.as_deref(),
