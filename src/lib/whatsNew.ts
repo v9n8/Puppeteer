@@ -42,6 +42,17 @@ export interface Release {
  */
 export const RELEASES: Release[] = [
   {
+    version: '0.2.1',
+    date: '2026-12-01',
+    items: [
+      {
+        kind: 'fixed',
+        en: 'The Linux AppImage and .deb are available again; 0.2.0 shipped without them.',
+        vi: 'Bản Linux (AppImage và .deb) đã có lại; bản 0.2.0 ra mà thiếu hai file này.',
+      },
+    ],
+  },
+  {
     version: '0.2.0',
     date: '2026-12-01',
     items: [
