@@ -32,6 +32,7 @@ pub mod session_tool_watch;
 pub mod session_watcher;
 pub mod shell_env;
 pub mod sidecar;
+pub mod sidecar_path;
 pub mod slow_ops;
 pub mod snapshots;
 pub mod ssh_access;
