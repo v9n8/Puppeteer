@@ -606,8 +606,7 @@ pub async fn drain_sidecar(
     // sidecar is killed. The reason a limit stopped the turn goes out with
     // `run:done` for the native notification; a later turn that succeeds
     // (a follow-up queued meanwhile) clears it, as it clears an error.
-    let mut time_limit_at = time_limit
-        .map(|minutes| tokio::time::Instant::now() + std::time::Duration::from_secs(u64::from(minutes) * 60));
+    let (mut wrap_up_at, mut time_limit_at) = super::unattended::clock(time_limit);
     let mut stop_reason: Option<String> = None;
 
     // Surface a watchdog message as a log line in the run (live + log + remote).
@@ -774,12 +773,7 @@ pub async fn drain_sidecar(
             // wake turn started within the grace window, so the session is genuinely
             // idle — close stdin now so the process exits and the run isn't stuck
             // "running". Pends forever while unarmed so this arm never wins then.
-            _ = async {
-                match drain_close_deadline {
-                    Some(dl) => tokio::time::sleep_until(dl).await,
-                    None => std::future::pending::<()>().await,
-                }
-            } => {
+            _ = super::deadline::sleep_until(drain_close_deadline) => {
                 drain_close_deadline = None;
                 if drain_should_close_stdin(live_bg_tasks, user_turn_ended_once, turn_active) {
                     let mut reg = registry.lock().await;
@@ -797,25 +791,20 @@ pub async fn drain_sidecar(
             // the pipe. Nothing more can come from the session, so stop waiting
             // and finish the run. The descendants are NOT killed (they may be
             // legitimate, e.g. a dev server); they are reported with their group.
-            _ = async {
-                match exit_deadline {
-                    Some(dl) => tokio::time::sleep_until(dl).await,
-                    None => std::future::pending::<()>().await,
-                }
-            } => {
+            _ = super::deadline::sleep_until(exit_deadline) => {
                 let pgid = registry.lock().await.get(&run_id).and_then(|h| h.pgid);
                 watchdog_line(&app, &log_buf, &remote_bus, &run_id, "warn", &detach_notice(pgid)).await;
                 detached = true;
                 break;
             }
+            // Most of an unattended turn's time is gone: ask it once to wrap up.
+            _ = super::deadline::sleep_until(wrap_up_at) => {
+                wrap_up_at = None;
+                super::unattended::send_wrap_up(&registry, &run_id).await;
+            }
             // An unattended turn ran out of time: say why, then kill the
             // sidecar; the run ends `failed` once its process is gone.
-            _ = async {
-                match time_limit_at {
-                    Some(at) => tokio::time::sleep_until(at).await,
-                    None => std::future::pending::<()>().await,
-                }
-            } => {
+            _ = super::deadline::sleep_until(time_limit_at) => {
                 time_limit_at = None;
                 let reason = crate::runs::unattended::time_reason(time_limit.unwrap_or_default());
                 watchdog_line(&app, &log_buf, &remote_bus, &run_id, "warn", &reason).await;

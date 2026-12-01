@@ -7,7 +7,9 @@
 //!   SDK as `maxTurns`; Codex counts the turn's model requests and interrupts
 //!   it. Either reports `_puppeteer_limit_reached` when the limit stopped it.
 //! - Time: the drain keeps the turn's clock and kills the sidecar when it runs
-//!   out (no graceful Stop yet: AC-13).
+//!   out (no graceful Stop yet: AC-13). At [`WRAP_UP_AT_PERCENT`] of it the turn
+//!   in flight is steered once to wrap up ([`send_wrap_up`]), so the kill finds
+//!   a summary of what was done and what is left rather than half a change.
 //!
 //! Either way the run ends `failed`, with the reason in its log and on its
 //! `run:done` (the native notification), and nothing resumes it: a resumed
@@ -19,7 +21,9 @@
 
 use crate::db::Db;
 use crate::runs::RunRegistry;
+use std::time::Duration;
 use tokio::process::Command;
+use tokio::time::Instant;
 
 /// Model calls one unattended turn may make; "0" = no limit.
 pub const MAX_TURNS_SETTING: &str = "unattended_max_turns";
@@ -82,6 +86,46 @@ impl Limits {
     pub fn time_limit(&self) -> Option<u32> {
         (self.max_minutes > 0).then_some(self.max_minutes)
     }
+}
+
+/// Share of an unattended turn's time after which it is asked to wrap up.
+pub const WRAP_UP_AT_PERCENT: u64 = 80;
+/// The steer [`send_wrap_up`] hands the turn.
+pub const WRAP_UP_TEXT: &str =
+    "Time is almost up: stop starting new work, finish what is in progress and summarise what you did and what is left.";
+
+/// When a turn started at `start` with `minutes` to run is asked to wrap up;
+/// None without a clock.
+pub fn wrap_up_instant(start: Instant, minutes: Option<u32>) -> Option<Instant> {
+    minutes.map(|m| start + Duration::from_secs(u64::from(m) * 60 * WRAP_UP_AT_PERCENT / 100))
+}
+
+/// The drain's marks for a turn spawned now with `minutes` to run:
+/// (wrap up, out of time). Both None without a clock.
+pub fn clock(minutes: Option<u32>) -> (Option<Instant>, Option<Instant>) {
+    let start = Instant::now();
+    (wrap_up_instant(start, minutes), minutes.map(|m| start + Duration::from_secs(u64::from(m) * 60)))
+}
+
+/// Steer the turn in flight to wrap up, the way a user's steer goes (the drain
+/// logs it on the engine's `_puppeteer_steered`). Never waits for the write.
+/// Nothing is sent to an idle session (a steer there would start a turn) or to
+/// one a Stop is ending. True when the steer was queued.
+pub async fn send_wrap_up(registry: &RunRegistry, run_id: &str) -> bool {
+    let reg = registry.lock().await;
+    let Some(input) = reg
+        .get(run_id)
+        .filter(|h| h.turn_gate.busy && !h.turn_gate.stopping)
+        .and_then(|h| h.stdin.as_ref())
+    else {
+        return false;
+    };
+    let line = serde_json::json!({ "type": "steer", "text": WRAP_UP_TEXT, "images": [] });
+    let queued = input.queue(format!("{line}\n")).is_ok();
+    if queued {
+        tracing::info!(event = "unattended_wrap_up_sent", run_id = %run_id);
+    }
+    queued
 }
 
 /// The log line (and notification body) of a turn the model-call limit stopped.
@@ -164,6 +208,82 @@ mod tests {
         for reason in [turns_reason(1), time_reason(1)] {
             assert!(reason.contains("Settings › AI › Sessions") && reason.ends_with("It was not resumed."), "{reason}");
         }
+    }
+
+    #[test]
+    fn wrap_up_comes_at_80_percent_of_the_clock_only() {
+        let start = Instant::now();
+        assert_eq!(wrap_up_instant(start, Some(60)), Some(start + Duration::from_secs(48 * 60)));
+        assert_eq!(wrap_up_instant(start, Some(1)), Some(start + Duration::from_secs(48)));
+        assert_eq!(wrap_up_instant(start, None), None);
+        assert_eq!(clock(None), (None, None));
+        let (wrap_up, out_of_time) = clock(Some(10));
+        assert_eq!(out_of_time.unwrap() - wrap_up.unwrap(), Duration::from_secs(2 * 60));
+    }
+
+    // The drain arms the wrap-up next to the out-of-time kill, in the same
+    // `select!`, and ahead of it (`sidecar.rs`).
+    #[test]
+    fn the_drain_steers_a_wrap_up_before_its_out_of_time_arm() {
+        let src = include_str!("sidecar.rs");
+        assert!(src.contains("let (mut wrap_up_at, mut time_limit_at) = super::unattended::clock(time_limit);"));
+        let wrap_up = src.find("_ = super::deadline::sleep_until(wrap_up_at) => {").expect("wrap-up arm");
+        let out_of_time = src.find("_ = super::deadline::sleep_until(time_limit_at) => {").expect("out-of-time arm");
+        assert!(wrap_up < out_of_time, "wrap-up arm comes first");
+        let between = &src[wrap_up..out_of_time];
+        assert!(!between.contains("tokio::select!") && !between.contains("loop {"), "same select!");
+        assert!(between.contains("wrap_up_at = None;"), "sent once");
+        assert!(between.contains("super::unattended::send_wrap_up(&registry, &run_id).await;"));
+        let select = src[..wrap_up].rfind("tokio::select! {").unwrap();
+        assert!(src[select..wrap_up].contains("_ = flush_tick.tick() =>"), "inside the drain's select!");
+    }
+
+    // The stand-in sidecar is `true`, which Windows does not ship.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_wrap_up_steers_only_a_busy_turn() {
+        use crate::runs::stdin_writer::SidecarInput;
+        use crate::runs::{RunHandles, TurnGate};
+        use std::sync::Arc;
+        use tokio::io::AsyncBufReadExt;
+        use tokio::sync::Mutex as TokioMutex;
+
+        let registry = crate::runs::new_registry();
+        let (writer, reader) = tokio::io::duplex(4096);
+        let input = SidecarInput::spawn(writer, Box::new(|_| {}));
+        let child = Command::new("true").kill_on_drop(true).spawn().unwrap();
+        registry.lock().await.insert(
+            "r".to_string(),
+            RunHandles {
+                proc: None,
+                pgid: None,
+                child,
+                stdin: Some(input),
+                session_id: Arc::new(TokioMutex::new(None)),
+                log_buf: Arc::new(TokioMutex::new(String::new())),
+                broker_run: None,
+                ssh_access: None,
+                claude_account_id: None,
+                turn_gate: TurnGate::default(),
+            },
+        );
+
+        // Idle (the turn ended before 80 %): a steer would start a turn.
+        assert!(!send_wrap_up(&registry, "r").await);
+        assert!(!send_wrap_up(&registry, "other").await);
+        registry.lock().await.get_mut("r").unwrap().turn_gate.stopping = true;
+        registry.lock().await.get_mut("r").unwrap().turn_gate.busy = true;
+        assert!(!send_wrap_up(&registry, "r").await, "a Stop is ending the turn");
+        registry.lock().await.get_mut("r").unwrap().turn_gate.stopping = false;
+        assert!(send_wrap_up(&registry, "r").await);
+
+        let mut lines = tokio::io::BufReader::new(reader).lines();
+        let line = tokio::time::timeout(Duration::from_secs(5), lines.next_line()).await.unwrap().unwrap().unwrap();
+        let v: serde_json::Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(v, serde_json::json!({ "type": "steer", "text": WRAP_UP_TEXT, "images": [] }));
+        // Only the one line was written.
+        registry.lock().await.clear();
+        assert_eq!(lines.next_line().await.unwrap(), None);
     }
 
     // The stand-in sidecar is `sleep`, which Windows does not ship.
