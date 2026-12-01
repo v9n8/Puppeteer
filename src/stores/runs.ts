@@ -10,6 +10,9 @@ import { modelBlockedError } from '@/lib/enabledModels'
 import { backendErrorMessage } from '@/lib/backendError'
 import { applyRunTitle } from '@/lib/runTitle'
 import { applyArchived, type ArchiveOutcome } from '@/lib/runArchive'
+import { compareRuns, mergeKeepingOrder as mergeRunsKeepingOrder, touchRunOrder } from '@/lib/runOrder'
+
+export { runActivityAt } from '@/lib/runOrder'
 
 /**
  * Fingerprint of the file(s) backing a run's log, from `get_run_log_revision`.
@@ -191,21 +194,6 @@ export interface RunRecord {
   archived_at?: string | null
 }
 
-/**
- * The timestamp the History list sorts and labels by. Mirrors the backend's
- * COALESCE so a record from an endpoint that doesn't compute it still lands in
- * the right place instead of falling back to the epoch.
- */
-export function runActivityAt(run: RunRecord): string {
-  return run.last_activity_at ?? run.finished_at ?? run.started_at ?? run.created_at
-}
-
-/** History order, same as the backend: pinned first, then last activity desc. */
-function compareRuns(a: RunRecord, b: RunRecord): number {
-  if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
-  return runActivityAt(b).localeCompare(runActivityAt(a))
-}
-
 export interface ProjectEntry {
   path: string
   is_dir: boolean
@@ -284,15 +272,7 @@ export const useRunsStore = defineStore('runs', () => {
    * load of the project.
    */
   function mergeKeepingOrder(list: RunRecord[]): RunRecord[] {
-    const byId = new Map(list.map(r => [r.id, r]))
-    const merged = runs.value.flatMap(r => byId.get(r.id) ?? [])
-    const known = new Set(merged.map(r => r.id))
-    for (const r of list) {
-      if (known.has(r.id)) continue
-      const at = merged.findIndex(x => compareRuns(r, x) < 0)
-      merged.splice(at === -1 ? merged.length : at, 0, r)
-    }
-    return merged
+    return mergeRunsKeepingOrder(runs.value, list)
   }
 
   /**
@@ -787,14 +767,7 @@ export const useRunsStore = defineStore('runs', () => {
    * the top the instant the user starts/resumes a run or sends a turn.
    */
   function touchRun(run_id: string) {
-    const now = new Date().toISOString()
-    const run = runs.value.find(r => r.id === run_id)
-    if (run) {
-      run.last_activity_at = now
-      sortRuns()
-    }
-    const cached = runMeta.get(run_id)
-    if (cached) cached.last_activity_at = now
+    touchRunOrder(runs.value, runMeta, run_id, new Date().toISOString())
   }
 
   async function renameRun(run_id: string, title: string): Promise<void> {

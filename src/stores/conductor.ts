@@ -21,6 +21,7 @@ import { invoke } from '@/lib/tauri'
 import { i18n } from '@/i18n'
 import { backendErrorMessage } from '@/lib/backendError'
 import type { ImageAttachment } from '@/lib/streamEvents'
+import { useRunsStore } from './runs'
 
 export interface ConductorStarted {
   conductor_run_id: string
@@ -90,7 +91,7 @@ export const useConductorStore = defineStore('conductor', () => {
       overrideBudget?: boolean
     },
   ): Promise<ConductorStarted> {
-    return invoke<ConductorStarted>('start_conductor', {
+    const started = await invoke<ConductorStarted>('start_conductor', {
       runId,
       goal: goal.trim() ? goal : null,
       maxWorkers: opts.maxWorkers ?? null,
@@ -105,6 +106,10 @@ export const useConductorStore = defineStore('conductor', () => {
       // A coded refusal (no first message, a worker…) in the UI language.
       throw backendErrorMessage(e, i18n.global.t) ?? e
     })
+    // The refresh that follows keeps the list order, so move the row up here:
+    // a draft session low in the list jumps to the top on its first send.
+    useRunsStore().touchRun(runId)
+    return started
   }
 
   /**

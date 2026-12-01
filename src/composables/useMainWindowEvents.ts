@@ -274,6 +274,9 @@ export function useMainWindowEvents() {
           if (!runsStore.runMeta.has(run_id)) {
             await runsStore.refreshMeta(project_id).catch(() => {})
           }
+          // A turn started here, in a pop-out or from the remote: the row goes to
+          // the top (refreshes keep the order, so nothing else would move it).
+          runsStore.touchRun(run_id)
           // Worker of the conductor currently open in a RunView? Refresh that
           // conductor's right-side worker panel too. The panel is otherwise driven
           // ONLY by the per-select `conductor:changed` listener — a single point of
