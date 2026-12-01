@@ -21,10 +21,16 @@ pub(crate) struct StartGuard {
     db: Db,
     registry: RunRegistry,
     run_id: String,
+    /// After the `started_at` this start wrote. The guard lives through the
+    /// start's tail (the workspace snapshot), when the sidecar may already have
+    /// died, its drain ended the turn and a resume marked a newer one running
+    /// (a later `started_at`): that turn is not this guard's to fail.
+    armed_at: String,
 }
 
 pub(crate) fn arm(app: &AppHandle, db: &Db, registry: &RunRegistry, run_id: &str) -> StartGuard {
-    StartGuard { app: app.clone(), db: db.clone(), registry: registry.clone(), run_id: run_id.to_string() }
+    let armed_at = chrono::Utc::now().to_rfc3339();
+    StartGuard { app: app.clone(), db: db.clone(), registry: registry.clone(), run_id: run_id.to_string(), armed_at }
 }
 
 impl Drop for StartGuard {
@@ -34,18 +40,18 @@ impl Drop for StartGuard {
             return;
         }
         let (app, db, registry) = (self.app.clone(), self.db.clone(), self.registry.clone());
-        let run_id = std::mem::take(&mut self.run_id);
-        tauri::async_runtime::spawn(async move { mark_start_failed(&app, &db, &registry, &run_id).await });
+        let (run_id, armed_at) = (std::mem::take(&mut self.run_id), std::mem::take(&mut self.armed_at));
+        tauri::async_runtime::spawn(async move { mark_start_failed(&app, &db, &registry, &run_id, &armed_at).await });
     }
 }
 
 /// Marks a run that never reached the registry `failed` and tells the UI the
 /// way a finished turn does (`run:done`). A registered run is left to its drain.
-pub(crate) async fn mark_start_failed(app: &AppHandle, db: &Db, registry: &RunRegistry, run_id: &str) {
+pub(crate) async fn mark_start_failed(app: &AppHandle, db: &Db, registry: &RunRegistry, run_id: &str, armed_at: &str) {
     // Held through `run:done`, like the drain's final write: a resume sent right
     // after the error can't register (and announce) its turn before this one ends.
     let reg = registry.lock().await;
-    let Some(role) = flip_unregistered(db, &reg, run_id).await else {
+    let Some(role) = flip_unregistered(db, &reg, run_id, armed_at).await else {
         return;
     };
     tracing::warn!(event = "run_start_failed", run_id = %run_id);
@@ -61,17 +67,20 @@ pub(crate) async fn mark_start_failed(app: &AppHandle, db: &Db, registry: &RunRe
     drop(reg);
 }
 
-/// `running` → `failed` for a run with no registry entry. Returns the run's
-/// role when the row changed, None when it was left alone.
-async fn flip_unregistered(db: &Db, reg: &HashMap<String, RunHandles>, run_id: &str) -> Option<Option<String>> {
+/// `running` → `failed` for a run with no registry entry whose turn started
+/// by `armed_at` (both RFC 3339 UTC from chrono, so they compare as text).
+/// Returns the run's role when the row changed, None when it was left alone.
+async fn flip_unregistered(db: &Db, reg: &HashMap<String, RunHandles>, run_id: &str, armed_at: &str) -> Option<Option<String>> {
     if reg.contains_key(run_id) {
         return None;
     }
     sqlx::query_scalar(
-        "UPDATE runs SET status = 'failed', finished_at = ? WHERE id = ? AND status = 'running' RETURNING role",
+        "UPDATE runs SET status = 'failed', finished_at = ? WHERE id = ? AND status = 'running' \
+         AND (started_at IS NULL OR started_at <= ?) RETURNING role",
     )
     .bind(chrono::Utc::now().to_rfc3339())
     .bind(run_id)
+    .bind(armed_at)
     .fetch_optional(db)
     .await
     .map_err(|e| tracing::warn!(event = "run_start_failed_write_failed", run_id = %run_id, error = %e))
@@ -112,7 +121,7 @@ mod tests {
     #[tokio::test]
     async fn a_running_run_never_registered_fails() {
         let db = db_with_run("running").await;
-        let role = flip_unregistered(&db, &HashMap::new(), "r1").await;
+        let role = flip_unregistered(&db, &HashMap::new(), "r1", &now()).await;
         assert_eq!(role, Some(Some("worker".to_string())));
         let (status, finished_at, end_reason) = status_of(&db).await;
         assert_eq!(status, "failed");
@@ -120,11 +129,35 @@ mod tests {
         assert_eq!(end_reason, None, "no new end_reason (K7)");
     }
 
+    fn now() -> String {
+        chrono::Utc::now().to_rfc3339()
+    }
+
+    #[tokio::test]
+    async fn a_turn_started_by_the_guarded_start_fails() {
+        let db = db_with_run("running").await;
+        sqlx::query("UPDATE runs SET started_at = ? WHERE id = 'r1'").bind(now()).execute(&db).await.unwrap();
+        assert!(flip_unregistered(&db, &HashMap::new(), "r1", &now()).await.is_some());
+        assert_eq!(status_of(&db).await.0, "failed");
+    }
+
+    /// The start's sidecar died during its tail, its drain ended the turn and
+    /// a resume already marked a newer turn running: the old guard leaves it.
+    #[tokio::test]
+    async fn a_newer_turn_started_after_the_guard_is_left_alone() {
+        let db = db_with_run("running").await;
+        let armed_at = now();
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        sqlx::query("UPDATE runs SET started_at = ? WHERE id = 'r1'").bind(now()).execute(&db).await.unwrap();
+        assert_eq!(flip_unregistered(&db, &HashMap::new(), "r1", &armed_at).await, None);
+        assert_eq!(status_of(&db).await.0, "running");
+    }
+
     #[tokio::test]
     async fn a_run_not_running_is_left_alone() {
         for status in ["done", "failed", "cancelled", "fetched"] {
             let db = db_with_run(status).await;
-            assert_eq!(flip_unregistered(&db, &HashMap::new(), "r1").await, None);
+            assert_eq!(flip_unregistered(&db, &HashMap::new(), "r1", &now()).await, None);
             assert_eq!(status_of(&db).await.0, status);
         }
     }
@@ -157,7 +190,7 @@ mod tests {
                 turn_gate: Default::default(),
             },
         );
-        assert_eq!(flip_unregistered(&db, &*registry.lock().await, "r1").await, None);
+        assert_eq!(flip_unregistered(&db, &*registry.lock().await, "r1", &now()).await, None);
         assert_eq!(status_of(&db).await.0, "running");
     }
 

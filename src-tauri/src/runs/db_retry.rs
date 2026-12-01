@@ -4,28 +4,35 @@
 //! launch. They are retried here, and a write that still fails is logged.
 
 use std::future::Future;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The waits before the 2nd and 3rd attempt. Kept short (2.5 s in all): the
 /// final status is written while the run registry is locked.
 pub(crate) const RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(500), Duration::from_secs(2)];
 
+/// No further try once the time spent, the tries themselves included, plus
+/// the next wait would pass this. A try can block for the busy timeout (10 s)
+/// or the pool's (30 s) before it fails; under the registry lock such a write
+/// then gets no second try and holds the lock no longer than it did before.
+pub(crate) const RETRY_BUDGET: Duration = Duration::from_secs(3);
+
 /// Runs `write` (which rebuilds its query each call) until it succeeds, up to
-/// three times when the database is busy. Any other error, or the last busy
-/// one, is logged as `run_status_write_failed` and gives None.
+/// three times when the database is busy and within [`RETRY_BUDGET`]. Any other
+/// error, or the last busy one, is logged as `run_status_write_failed` and gives None.
 pub(crate) async fn execute_with_retry<T, F, Fut>(label: &str, run_id: &str, write: F) -> Option<T>
 where
     F: FnMut() -> Fut,
     Fut: Future<Output = Result<T, sqlx::Error>>,
 {
-    retry(&RETRY_DELAYS, label, run_id, write).await
+    retry(&RETRY_DELAYS, RETRY_BUDGET, label, run_id, write).await
 }
 
-async fn retry<T, F, Fut>(delays: &[Duration], label: &str, run_id: &str, mut write: F) -> Option<T>
+async fn retry<T, F, Fut>(delays: &[Duration], budget: Duration, label: &str, run_id: &str, mut write: F) -> Option<T>
 where
     F: FnMut() -> Fut,
     Fut: Future<Output = Result<T, sqlx::Error>>,
 {
+    let started = Instant::now();
     let mut waits = delays.iter();
     let mut attempts = 0;
     loop {
@@ -35,7 +42,7 @@ where
             Err(e) => e,
         };
         match waits.next() {
-            Some(wait) if is_busy(&error) => tokio::time::sleep(*wait).await,
+            Some(wait) if is_busy(&error) && started.elapsed() + *wait <= budget => tokio::time::sleep(*wait).await,
             _ => {
                 tracing::warn!(event = "run_status_write_failed", run_id = %run_id, label, attempts, error = %error);
                 return None;
@@ -94,7 +101,7 @@ mod tests {
     #[tokio::test]
     async fn a_busy_write_is_tried_three_times_in_all() {
         let calls = AtomicUsize::new(0);
-        let out: Option<()> = retry(&NO_WAIT, "status", "r1", || {
+        let out: Option<()> = retry(&NO_WAIT, RETRY_BUDGET, "status", "r1", || {
             calls.fetch_add(1, Ordering::SeqCst);
             async { Err(sqlx::Error::PoolTimedOut) }
         })
@@ -106,7 +113,7 @@ mod tests {
     #[tokio::test]
     async fn a_write_that_clears_up_succeeds() {
         let calls = AtomicUsize::new(0);
-        let out = retry(&NO_WAIT, "status", "r1", || {
+        let out = retry(&NO_WAIT, RETRY_BUDGET, "status", "r1", || {
             let n = calls.fetch_add(1, Ordering::SeqCst);
             async move { if n < 2 { Err(sqlx::Error::PoolTimedOut) } else { Ok(n) } }
         })
@@ -118,7 +125,7 @@ mod tests {
     #[tokio::test]
     async fn another_error_is_not_retried() {
         let calls = AtomicUsize::new(0);
-        let out: Option<()> = retry(&NO_WAIT, "status", "r1", || {
+        let out: Option<()> = retry(&NO_WAIT, RETRY_BUDGET, "status", "r1", || {
             calls.fetch_add(1, Ordering::SeqCst);
             async { Err(sqlx::Error::RowNotFound) }
         })
@@ -130,7 +137,41 @@ mod tests {
     #[test]
     fn the_waits_stay_within_three_seconds() {
         assert_eq!(RETRY_DELAYS, [Duration::from_millis(500), Duration::from_secs(2)]);
-        assert!(RETRY_DELAYS.iter().sum::<Duration>() <= Duration::from_secs(3));
+        assert!(RETRY_DELAYS.iter().sum::<Duration>() <= RETRY_BUDGET);
+        assert_eq!(RETRY_BUDGET, Duration::from_secs(3));
+    }
+
+    /// A try that blocked (a busy timeout, a pool wait) and failed is not
+    /// tried again once the budget is spent: 60 ms of blocking against a
+    /// 50 ms budget stands for 10 s or 30 s against 3 s.
+    #[tokio::test]
+    async fn a_slow_failing_try_is_not_retried_past_the_budget() {
+        let calls = AtomicUsize::new(0);
+        let out: Option<()> = retry(&NO_WAIT, Duration::from_millis(50), "status", "r1", || {
+            calls.fetch_add(1, Ordering::SeqCst);
+            async {
+                tokio::time::sleep(Duration::from_millis(60)).await;
+                Err(sqlx::Error::PoolTimedOut)
+            }
+        })
+        .await;
+        assert_eq!(out, None);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    /// The next wait counts too: a fast failure is not retried when the wait
+    /// before the next try would pass the budget.
+    #[tokio::test]
+    async fn a_wait_past_the_budget_is_not_taken() {
+        let calls = AtomicUsize::new(0);
+        let waits = [Duration::from_millis(10), Duration::from_secs(60)];
+        let out: Option<()> = retry(&waits, Duration::from_secs(1), "status", "r1", || {
+            calls.fetch_add(1, Ordering::SeqCst);
+            async { Err(sqlx::Error::PoolTimedOut) }
+        })
+        .await;
+        assert_eq!(out, None);
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
     }
 
     /// Both last writes of a turn in the drain go through the retry; no silent
