@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   appendQuote, composeWithQuotes, draftFromSentPrompt, entryOrTextQuote, fileQuote, pendingRunQuotes, pickQuoteRun,
-  quoteInput, quoteSetViews, sanitizeDraftQuotes, serializeQuotes, stripQuotePrefix,
+  quoteInput, quoteSetViews, sanitizeDraftQuotes, sentBubbleView, serializeQuotes, stripQuotePrefix,
 } from '../quote.ts'
 
 test('appendQuote: into an empty draft, leaving a blank line to type below', () => {
@@ -162,6 +162,21 @@ test('quoteSetViews: cards per prompt in order; a gone source is not clickable',
   assert.deepEqual(s1.cards.map((c) => [c.quote.id, c.jumpable]), [['a', true], ['b', true]])
   assert.equal(s1.prefix, serializeQuotes([entryQ, fileQ]))
   assert.deepEqual(views.get('s2').cards.map((c) => [c.quote.id, c.jumpable]), [['c', false], ['d', true]])
+})
+
+test('sentBubbleView: cards and the typed text, or the text alone when the quotes do not open it', () => {
+  assert.deepEqual(sentBubbleView('hello', null), { cards: [], text: 'hello' })
+  const note = 'n'.repeat(3_400)
+  const sent = composeWithQuotes([{ ...entryQ, note }, fileQ], 'why?')
+  const rows = [
+    row({ id: 'e', note }),
+    row({ id: 'f', position: 1, kind: 'file', source_entry_id: null, path: 'src/a.ts', line_start: 3, line_end: 5, excerpt: 'let a = 1' }),
+  ]
+  const whole = quoteSetViews(rows).get('s1')
+  assert.deepEqual(sentBubbleView(sent, whole), { cards: whole.cards, text: 'why?' })
+  // A row whose note was cut at the old cap: no cards, the prompt as sent.
+  const cut = quoteSetViews([{ ...rows[0], note: note.slice(0, 2_000) }, rows[1]]).get('s1')
+  assert.deepEqual(sentBubbleView(sent, cut), { cards: [], text: sent })
 })
 
 test('pendingRunQuotes: cards for a prompt just sent, entry sources counted as there', () => {

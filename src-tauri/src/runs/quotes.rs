@@ -72,10 +72,13 @@ pub struct RunQuote {
 }
 
 /// Most quotes kept per prompt, and the longest excerpt / note / id kept: the
-/// prompt text carries the quotes in full, these rows only point at them.
+/// prompt text carries the quotes in full, these rows only point at them. The
+/// bubble rebuilds the quotes from the rows to cut them off the prompt text, so
+/// excerpt and note are kept whole up to the cap; past it the bubble falls back
+/// to the prompt text without cards.
 const MAX_QUOTES: usize = 50;
 const EXCERPT_MAX_CHARS: usize = 20_000;
-const NOTE_MAX_CHARS: usize = 2_000;
+const NOTE_MAX_CHARS: usize = 20_000;
 const ID_MAX_CHARS: usize = 200;
 
 const COLUMNS: &str = "id, run_id, quote_set, position, kind, source_run_id, source_entry_id, block_index, \
@@ -396,6 +399,16 @@ mod tests {
             (Some("msg_1"), Some(0), Some(4), Some(9)),
         );
         assert_eq!((all[1].path.as_deref(), all[1].line_start, all[1].line_end), (Some("src/a.ts"), Some(3), Some(5)));
+    }
+
+    #[tokio::test]
+    async fn a_long_note_is_kept_whole_up_to_the_cap() {
+        let db = db_with_run("r1").await;
+        let with_note = |note: String| QuoteInput { note, ..entry("m", 0, 1, "a") };
+        let long = "x".repeat(3_500);
+        save(&db, "r1", "s", vec![with_note(long.clone()), with_note("y".repeat(20_001))]).await.unwrap();
+        let notes: Vec<_> = of_run(&db, "r1").await.unwrap().into_iter().map(|q| q.note).collect();
+        assert_eq!(notes, [long, "y".repeat(20_000)]);
     }
 
     #[tokio::test]

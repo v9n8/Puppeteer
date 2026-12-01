@@ -36,7 +36,7 @@ import {
 import { isAgentToolName as isAgentTool, latestSubagentTool, subagentGroups } from '@/lib/subagentGroups'
 import { thinkingFindHits } from '@/lib/thinkingFold'
 import { hasThinkingText } from '@/lib/turnModel'
-import { stripQuotePrefix, type QuoteCard, type QuoteSetView, type RunQuote } from '@/lib/quote'
+import { sentBubbleView, type QuoteCard, type QuoteSetView, type RunQuote } from '@/lib/quote'
 import { QUOTE_BLOCK_ATTR, QUOTE_SRC_ATTR, type QuoteAnchor } from '@/lib/quoteAnchor'
 import { codePathCandidate, findPlainPaths, hrefFileRef, linkPlainPaths, parseLineRef, splitLineRef, type PathChecker } from '@/lib/fileLinks'
 import FileLinkMenu from './FileLinkMenu.vue'
@@ -749,9 +749,8 @@ onMounted(() => {
 function quoteSetOf(e: StreamEntry): QuoteSetView | null {
   return e.kind === 'user' && e.quoteSet ? props.quoteSets?.get(e.quoteSet) ?? null : null
 }
-function bubbleText(e: Extract<StreamEntry, { kind: 'user' }>): string {
-  const set = quoteSetOf(e)
-  return set ? stripQuotePrefix(e.text, set.prefix) ?? e.text : e.text
+function bubbleOf(e: Extract<StreamEntry, { kind: 'user' }>) {
+  return sentBubbleView(e.text, quoteSetOf(e))
 }
 function openQuote(card: QuoteCard) {
   if (!card.jumpable) return
@@ -1113,19 +1112,19 @@ function toolResult(e: StreamEntry): unknown {
             <IdeContextChip :items="entry.ideContext" variant="inside" @open-file="(p) => emit('open-file', p)" />
           </div>
           <!-- Its structured quotes (UX-29): cards leading to the source. -->
-          <ol v-if="quoteSetOf(entry)" class="mb-2 flex flex-col gap-2">
-            <li v-for="(card, ci) in quoteSetOf(entry)!.cards" :key="card.quote.id">
+          <ol v-if="bubbleOf(entry).cards.length" class="mb-2 flex flex-col gap-2">
+            <li v-for="(card, ci) in bubbleOf(entry).cards" :key="card.quote.id">
               <SentQuoteCard :card="card" :index="ci" @open="openQuote(card)" />
             </li>
           </ol>
           <PromptImages
             v-if="entry.images && entry.images.length"
             :images="entry.images"
-            :class="bubbleText(entry) ? 'mb-2' : ''"
+            :class="bubbleOf(entry).text ? 'mb-2' : ''"
           />
-          <CollapsibleMessage v-if="bubbleText(entry)" :max-height="256" fade="hsl(var(--secondary))" :disabled="expandedMessageIndices.has(i)">
+          <CollapsibleMessage v-if="bubbleOf(entry).text" :max-height="256" fade="hsl(var(--secondary))" :disabled="expandedMessageIndices.has(i)">
             <div class="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]"><template
-                v-for="(seg, si) in userSegments(bubbleText(entry))"
+                v-for="(seg, si) in userSegments(bubbleOf(entry).text)"
                 :key="si"
               ><span
                   v-if="seg.path"

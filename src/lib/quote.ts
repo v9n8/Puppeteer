@@ -303,6 +303,17 @@ export function quoteSetViews(rows: readonly RunQuote[]): Map<string, QuoteSetVi
   return views
 }
 
+/**
+ * What a sent prompt's bubble shows: its quote cards and the text typed after
+ * them. When the quotes rebuilt from the rows don't open the text (a row cut
+ * at its cap, a log rebuilt from a transcript), the text alone, without cards,
+ * so the quotes never show twice.
+ */
+export function sentBubbleView(text: string, set: QuoteSetView | null | undefined): { cards: QuoteCard[]; text: string } {
+  const typed = set ? stripQuotePrefix(text, set.prefix) : null
+  return typed === null || !set ? { cards: [], text } : { cards: set.cards, text: typed }
+}
+
 /** The quotes of a stored draft or queued message, keeping only well-formed ones. */
 export function sanitizeDraftQuotes(raw: unknown): DraftQuote[] {
   if (!Array.isArray(raw)) return []
