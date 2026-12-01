@@ -1,0 +1,145 @@
+#!/usr/bin/env node
+/**
+ * Fail when a source file that is over the size cap still grows.
+ *
+ * Why this exists: the agent's file-reading tool stops near 48 KB, so a file
+ * past that size can no longer be read whole and every edit to it gets riskier.
+ * Files already over the cap may receive small bridging lines (an import, a
+ * registration, a call into a new module), so up to GROWTH_SLACK bytes of
+ * growth is allowed; anything bigger belongs in a new module beside the file.
+ *
+ * Sizes are compared against a base commit: BASE_SHA (set by CI), else the
+ * merge-base with origin/main, else with main. On main itself (base == HEAD)
+ * the last commit is checked. Uncommitted and untracked files count too.
+ *
+ * It never blocks a build it cannot judge: no git, a shallow clone (the CI
+ * frontend job and release builds) or no base found → a notice and exit 0.
+ *
+ * Usage: pnpm check:size
+ */
+import { execFileSync } from 'node:child_process'
+import { realpathSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+export const SIZE_CAP = 48_000
+export const GROWTH_SLACK = 256
+
+const SCOPE_DIRS = /^(src\/|src-tauri\/src\/|sidecar[^/]*\/|relay\/|remote-e2e\/|scripts\/)/
+const SCOPE_EXTS = /\.(rs|ts|vue|mjs|js)$/
+// Migrations are append-only history; vendored deps are not ours to split.
+const EXCLUDED = /(^|\/)(migrations|node_modules)\//
+
+/** Whether a repo-relative path is a source file this gate looks at. */
+export function inScope(path) {
+  return SCOPE_DIRS.test(path) && SCOPE_EXTS.test(path) && !EXCLUDED.test(path)
+}
+
+/**
+ * Blocked when the file ends over the cap and grew more than the slack. A file
+ * crossing the cap for the first time is judged the same way, so it is blocked
+ * unless the crossing step itself is within the slack.
+ */
+export function verdict({ before, after }) {
+  return { blocked: after > SIZE_CAP && after - before > GROWTH_SLACK }
+}
+
+function git(args, cwd) {
+  try {
+    return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+  } catch {
+    return null
+  }
+}
+
+const isCommit = (rev, cwd) => rev && git(['cat-file', '-e', `${rev}^{commit}`], cwd) !== null
+
+function findBase(root) {
+  const head = git(['rev-parse', 'HEAD'], root)?.trim()
+  if (!head) return null
+  let base = isCommit(process.env.BASE_SHA, root) ? process.env.BASE_SHA : null
+  for (const ref of ['origin/main', 'main']) {
+    if (base) break
+    base = git(['merge-base', 'HEAD', ref], root)?.trim() || null
+  }
+  if (!base) return null
+  base = git(['rev-parse', base], root)?.trim() ?? base
+  if (base === head && git(['branch', '--show-current'], root)?.trim() === 'main') {
+    return git(['rev-parse', 'HEAD~1'], root)?.trim() || null
+  }
+  return base
+}
+
+/** `[{ path, oldPath }]` for files added, modified or renamed since base, plus untracked ones. */
+function changedFiles(root, base) {
+  const out = git(['diff', '-z', '--name-status', '-M', '--diff-filter=AMR', base], root) ?? ''
+  const parts = out.split('\0').filter(Boolean)
+  const files = []
+  for (let i = 0; i < parts.length; ) {
+    const status = parts[i++]
+    if (status.startsWith('R')) {
+      const oldPath = parts[i++]
+      files.push({ path: parts[i++], oldPath })
+    } else {
+      const path = parts[i++]
+      files.push({ path, oldPath: path })
+    }
+  }
+  const untracked = git(['ls-files', '-z', '--others', '--exclude-standard'], root) ?? ''
+  for (const path of untracked.split('\0').filter(Boolean)) files.push({ path, oldPath: null })
+  return files.filter((f) => inScope(f.path))
+}
+
+function sizeAt(root, base, path) {
+  if (!path) return 0
+  const size = git(['cat-file', '-s', `${base}:${path}`], root)
+  return size === null ? 0 : Number(size.trim())
+}
+
+function main() {
+  const root = git(['rev-parse', '--show-toplevel'])?.trim()
+  if (!root) {
+    console.log('file-growth: not a git checkout, skipped')
+    return 0
+  }
+  if (git(['rev-parse', '--is-shallow-repository'], root)?.trim() === 'true') {
+    console.log('file-growth: shallow clone, skipped (the CI detect job runs it with full history)')
+    return 0
+  }
+  const base = findBase(root)
+  if (!base) {
+    console.log('file-growth: no base commit found (BASE_SHA, origin/main, main), skipped')
+    return 0
+  }
+
+  const files = changedFiles(root, base)
+  const blocked = []
+  for (const { path, oldPath } of files) {
+    let after
+    try {
+      after = statSync(join(root, path)).size
+    } catch {
+      continue // listed by git but gone from disk: nothing to measure
+    }
+    const before = sizeAt(root, base, oldPath)
+    if (verdict({ before, after }).blocked) blocked.push({ path, before, after })
+  }
+
+  const short = base.slice(0, 8)
+  if (blocked.length === 0) {
+    console.log(`file-growth: ${files.length} changed source files checked against ${short}, none over ${SIZE_CAP} B grew more than ${GROWTH_SLACK} B`)
+    return 0
+  }
+  console.error(`file-growth: ${blocked.length} files over ${SIZE_CAP} B grew more than ${GROWTH_SLACK} B since ${short}\n`)
+  for (const { path, before, after } of blocked) {
+    console.error(`  ${path}: ${before} B → ${after} B (+${after - before} B)`)
+  }
+  console.error('\n  hint: put the new code in a new module beside the file and keep only a small bridging change here')
+  return 1
+}
+
+// Run only as a CLI, so the unit test can import verdict() without side effects.
+// realpath on both sides: import.meta.url is already resolved, argv[1] may not be.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exit(main())
+}

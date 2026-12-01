@@ -71,6 +71,13 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
+      # Here rather than in the frontend job: this job has full history, and it
+      # also runs when only Rust changed, where most of the oversized files are.
+      - name: Check oversized files do not grow
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/check-file-growth.mjs
+
   workflow-lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
