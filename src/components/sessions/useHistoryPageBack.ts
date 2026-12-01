@@ -5,7 +5,7 @@
 // owns the history window; ⌘F hits and quote cards still load a fresh window at
 // their offset (any point of a long log, one read).
 
-import { nextTick, type Ref } from 'vue'
+import { nextTick, watch, type Ref } from 'vue'
 import { parseStreamLogWindow, type StreamEntry } from '@/lib/streamEvents'
 import { readBackTo } from '@/lib/logPageBack'
 import type { useRunsStore } from '@/stores/runs'
@@ -36,12 +36,27 @@ export function useHistoryPageBack(
    */
   async function loadTurn(seq: number, offset: number) {
     const runId = h.runId.value
-    const start = h.cursor.value
     if (!runId) return
-    if (start !== null && offset < start && !h.loadingMore.value && (await prependTo(runId, start, offset))) return
+    // A scroll-up read in flight puts its page in front when it lands: start
+    // from there, or that page would go in front of a replaced window.
+    await idle()
+    const start = h.cursor.value
+    if (h.runId.value !== runId) return
+    if (start !== null && offset < start && (await prependTo(runId, start, offset))) return
     if (h.runId.value !== runId) return
     h.firstSeq.value = seq
     await replaceAt(offset)
+  }
+
+  function idle(): Promise<void> {
+    if (!h.loadingMore.value) return Promise.resolve()
+    return new Promise((resolve) => {
+      const stop = watch(h.loadingMore, (busy) => {
+        if (busy) return
+        stop()
+        resolve()
+      })
+    })
   }
 
   async function prependTo(runId: string, start: number, target: number): Promise<boolean> {
