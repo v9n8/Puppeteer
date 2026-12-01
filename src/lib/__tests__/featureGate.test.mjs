@@ -290,6 +290,16 @@ test('featureRows: a prop under a module that is off shows its own value, dimmed
   ])
 })
 
+// Library groups have no UI yet: no switch for them, and the module's count leaves them out.
+test('featureRows: hidden props get no switch', () => {
+  const library = [
+    { module: 'library', enabled: true, locked: false, props: [prop('library.groups', true), prop('library.code_index', false)] },
+  ]
+  const [row] = featureRows(library, false)
+  assert.deepEqual(row.props.map((p) => p.id), ['library.code_index'])
+  assert.equal(row.onCount, 0)
+})
+
 test('featureRows: locked modules and read-only windows edit nothing', () => {
   const locked = [{ module: 'sessions', enabled: true, locked: true, props: [prop('sessions.handoff', true)] }]
   const [sessions] = featureRows(locked, false)

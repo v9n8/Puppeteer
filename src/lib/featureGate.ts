@@ -155,26 +155,36 @@ export interface ModuleRow {
 }
 
 /**
+ * Props kept out of Settings → Features: the backend still gates on them (default
+ * on), but the app has no screen for what they switch yet, so a switch would do
+ * nothing visible. `library.groups`: Library groups have no UI.
+ */
+export const HIDDEN_PROPS: ReadonlySet<string> = new Set(['library.groups'])
+
+/**
  * Rows of Settings → Features. A prop under a module that is off shows its own
  * stored value (turning the module back on restores it), not `effective`.
  * `readOnly`: a remote-desktop window, where every switch is local-only.
  */
 export function featureRows(tree: FeatureTree, readOnly: boolean): ModuleRow[] {
-  return tree.map((m) => ({
-    module: m.module,
-    checked: m.enabled,
-    editable: !readOnly && !m.locked,
-    locked: m.locked,
-    onCount: m.props.filter((p) => p.effective).length,
-    props: m.props.map((p) => ({
-      id: p.id,
-      checked: p.locked || (p.stored ?? p.default),
-      editable: !readOnly && !p.locked && m.enabled,
-      muted: p.locked || !m.enabled,
-      reasonKey: p.reason_key,
-      degraded: p.degraded,
-    })),
-  }))
+  return tree.map((m) => {
+    const props = m.props.filter((p) => !HIDDEN_PROPS.has(p.id))
+    return {
+      module: m.module,
+      checked: m.enabled,
+      editable: !readOnly && !m.locked,
+      locked: m.locked,
+      onCount: props.filter((p) => p.effective).length,
+      props: props.map((p) => ({
+        id: p.id,
+        checked: p.locked || (p.stored ?? p.default),
+        editable: !readOnly && !p.locked && m.enabled,
+        muted: p.locked || !m.enabled,
+        reasonKey: p.reason_key,
+        degraded: p.degraded,
+      })),
+    }
+  })
 }
 
 /**
