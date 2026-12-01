@@ -7,14 +7,15 @@ import { useI18n } from 'vue-i18n'
 import { Brain, ChevronRight } from 'lucide-vue-next'
 import { thinkingOpen, thinkingPreview } from '@/lib/thinkingFold'
 
-const props = defineProps<{ text: string; streaming: boolean; findHit: boolean; expandAll?: boolean }>()
+const props = defineProps<{ text: string; streaming: boolean; findHit: boolean; expandAll?: boolean; resetSeq?: number }>()
 const { t } = useI18n()
 
 const choice = ref<boolean | undefined>(undefined)
 // A new search hit beats an earlier "close", as for the turn's block.
 watch(() => props.findHit, (hit) => { if (hit) choice.value = undefined })
-// Flipping the toolbar's "expand all" is a fresh start, like for the turn's block.
-watch(() => props.expandAll, () => { choice.value = undefined })
+// A click on the toolbar's "expand / fold all" overrides this block's choice,
+// like for the turn's block.
+watch(() => props.resetSeq, () => { choice.value = undefined })
 
 const open = computed(() =>
   thinkingOpen({ choice: choice.value, streaming: props.streaming, findHit: props.findHit, expandAll: props.expandAll }),

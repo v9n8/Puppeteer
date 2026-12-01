@@ -266,7 +266,7 @@ function onOpenUrl(url: string) {
             :path-checker="pathChecker"
             :project-path="project?.path"
             group-steps
-            :steps-expanded="uiLayout.stepsExpanded"
+            :steps-command="uiLayout.stepsCommand"
             :find-query="findOpen ? runFind.query.value : ''"
             :find-case-sensitive="runFind.caseSensitive.value"
             :quote-sets="quoteSets"
@@ -333,7 +333,7 @@ function onOpenUrl(url: string) {
           :path-checker="pathChecker"
           :project-path="project?.path"
           group-steps
-          :steps-expanded="uiLayout.stepsExpanded"
+          :steps-command="uiLayout.stepsCommand"
           :find-query="findOpen ? runFind.query.value : ''"
           :find-case-sensitive="runFind.caseSensitive.value"
           :quote-sets="quoteSets"

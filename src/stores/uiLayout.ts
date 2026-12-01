@@ -100,19 +100,14 @@ function loadTimelineHeight(): number {
 }
 
 /**
- * Session log: show the steps (tool calls, file edits, thinking) of every turn,
- * running ones included, instead of folding them under a one-line summary
- * (StreamLog `stepsExpanded`); the agent's text never folds. A lasting reading
- * preference, persisted like `listDensity`.
+ * Session log: open or fold the steps (tool calls, file edits, thinking) of every
+ * turn shown at the moment of the click (StreamLog `stepsCommand`). A one-off
+ * action, not a mode: turns that arrive later start folded as usual, so it is
+ * neither remembered nor persisted. `seq` makes a repeat click apply again.
  */
-const STEPS_EXPANDED_KEY = 'puppeteer.turnStepsExpanded'
-
-function loadStepsExpanded(): boolean {
-  try {
-    return localStorage.getItem(STEPS_EXPANDED_KEY) === '1'
-  } catch {
-    return false
-  }
+export interface StepsCommand {
+  open: boolean
+  seq: number
 }
 
 /** Markdown file viewer: the Contents column beside the rendered text (V3-25); on by default. */
@@ -283,16 +278,10 @@ export const useUILayoutStore = defineStore('uiLayout', () => {
     }
   }
 
-  const stepsExpanded = ref(loadStepsExpanded())
+  const stepsCommand = ref<StepsCommand>({ open: false, seq: 0 })
 
-  function setStepsExpanded(expanded: boolean) {
-    stepsExpanded.value = expanded
-    try {
-      if (expanded) localStorage.setItem(STEPS_EXPANDED_KEY, '1')
-      else localStorage.removeItem(STEPS_EXPANDED_KEY)
-    } catch {
-      /* storage unavailable — the in-memory flag still works for this session */
-    }
+  function applyStepsToAll(open: boolean) {
+    stepsCommand.value = { open, seq: stepsCommand.value.seq + 1 }
   }
 
   const fileOutlineOpen = ref(loadFileOutlineOpen())
@@ -346,8 +335,8 @@ export const useUILayoutStore = defineStore('uiLayout', () => {
     setTimelineOpen,
     timelineHeight,
     setTimelineHeight,
-    stepsExpanded,
-    setStepsExpanded,
+    stepsCommand,
+    applyStepsToAll,
     composerHeight,
     setComposerHeight,
     fileOutlineOpen,

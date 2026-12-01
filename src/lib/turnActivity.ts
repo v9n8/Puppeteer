@@ -168,13 +168,13 @@ export function turnActivity(entries: readonly EntryLike[], running: boolean): T
 
 /**
  * Whether a block shows its entries. A choice the reader made on this block
- * wins; otherwise a ⌘F hit inside it or the viewer's "expand all" opens it.
- * A running turn's block is closed like any other: its steps stream in under
- * the header, whose count keeps up.
+ * (or the toolbar's "expand / fold all" made for it) wins; otherwise a ⌘F hit
+ * inside it opens it. A running turn's block is closed like any other: its
+ * steps stream in under the header, whose count keeps up.
  */
-export function activityOpen(opts: { choice?: boolean; findHit?: boolean; expandAll?: boolean }): boolean {
+export function activityOpen(opts: { choice?: boolean; findHit?: boolean }): boolean {
   if (typeof opts.choice === 'boolean') return opts.choice
-  return !!opts.findHit || !!opts.expandAll
+  return !!opts.findHit
 }
 
 // The text a folded entry shows once its block is open: prose, the tool's name

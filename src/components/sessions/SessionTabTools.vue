@@ -44,18 +44,18 @@ function openForkSource() {
     >
       <GitFork class="h-4 w-4" aria-hidden="true" />
     </button>
-    <!-- Open every step block and thinking entry, or fold them all (the default).
-         Remembered for this viewer. -->
+    <!-- Open every step block and thinking entry, or fold them all — only the
+         ones shown at the click; later turns start folded. Alternates with the
+         last click. -->
     <button
       v-if="hasSteps"
       type="button"
-      :class="['tool-btn', { 'is-on': uiLayout.stepsExpanded }]"
-      :title="uiLayout.stepsExpanded ? t('streamLog.activity.collapseAll') : t('streamLog.activity.expandAll')"
-      :aria-label="uiLayout.stepsExpanded ? t('streamLog.activity.collapseAll') : t('streamLog.activity.expandAll')"
-      :aria-pressed="uiLayout.stepsExpanded"
-      @click="uiLayout.setStepsExpanded(!uiLayout.stepsExpanded)"
+      class="tool-btn"
+      :title="uiLayout.stepsCommand.open ? t('streamLog.activity.collapseAll') : t('streamLog.activity.expandAll')"
+      :aria-label="uiLayout.stepsCommand.open ? t('streamLog.activity.collapseAll') : t('streamLog.activity.expandAll')"
+      @click="uiLayout.applyStepsToAll(!uiLayout.stepsCommand.open)"
     >
-      <component :is="uiLayout.stepsExpanded ? ChevronsDownUp : ChevronsUpDown" class="h-4 w-4" aria-hidden="true" />
+      <component :is="uiLayout.stepsCommand.open ? ChevronsDownUp : ChevronsUpDown" class="h-4 w-4" aria-hidden="true" />
     </button>
     <!-- Issue / PR runs only: opens the fetched Content as a left split
          column. Sessions have no Content to show. -->

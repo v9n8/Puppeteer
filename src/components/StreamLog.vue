@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, toRaw, type Component } from 'vue'
+import { ref, shallowRef, computed, watch, nextTick, onMounted, onBeforeUnmount, toRaw, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ChevronRight, Wrench, Sparkles, CheckCircle2, XCircle, Cpu, AlertTriangle, Info,
@@ -35,6 +35,7 @@ import {
 } from '@/lib/turnActivity'
 import { isAgentToolName as isAgentTool, latestSubagentTool, subagentGroups } from '@/lib/subagentGroups'
 import { thinkingFindHits } from '@/lib/thinkingFold'
+import { applyStepsCommand } from '@/lib/stepsCommand'
 import { hasThinkingText } from '@/lib/turnModel'
 import { sentBubbleView, type QuoteCard, type QuoteSetView, type RunQuote } from '@/lib/quote'
 import { QUOTE_BLOCK_ATTR, QUOTE_SRC_ATTR, type QuoteAnchor } from '@/lib/quoteAnchor'
@@ -66,8 +67,8 @@ const props = defineProps<{
   noTurnActions?: boolean
   /** Fold each turn's tool calls, thinking and commentary under one header. */
   groupSteps?: boolean
-  /** The viewer's "expand all": every block starts open, not only the running turn's. */
-  stepsExpanded?: boolean
+  /** The viewer's last "expand / fold all" click: applies once, to the blocks shown then. */
+  stepsCommand?: { open: boolean; seq: number }
   /** The ⌘F query while the bar is open, so a folded block holding a match opens. */
   findQuery?: string
   findCaseSensitive?: boolean
@@ -947,8 +948,14 @@ function blockId(b: TurnActivity): number {
   return id
 }
 const blockChoice = ref<Record<number, boolean>>({})
-// Flipping "expand all" is a fresh start: it overrides every per-block choice.
-watch(() => props.stepsExpanded, () => { blockChoice.value = {} })
+const thinkingOpened = shallowRef(new WeakSet<object>())
+watch(() => props.stepsCommand?.seq, () => {
+  const cmd = props.stepsCommand
+  if (!cmd) return
+  const r = applyStepsCommand(activity.value.blocks.map(blockId), toRaw(props.entries), cmd.open)
+  blockChoice.value = r.choice
+  thinkingOpened.value = r.thinking
+})
 
 // Blocks whose visible text holds the ⌘F query: they open so the in-page
 // highlight (which searches the DOM) can reach the match.
@@ -983,7 +990,6 @@ const blockOpen = computed(() =>
     activityOpen({
       choice: blockChoice.value[blockId(b)],
       findHit: findHits.value.has(bi),
-      expandAll: props.stepsExpanded,
     }),
   ),
 )
@@ -1221,7 +1227,7 @@ function toolResult(e: StreamEntry): unknown {
         />
       </div>
 
-      <ThinkingBlock v-else-if="entry.kind === 'thinking'" :text="entry.text" :streaming="!!entry.streaming" :find-hit="thinkingHits.has(i)" :expand-all="stepsExpanded" />
+      <ThinkingBlock v-else-if="entry.kind === 'thinking'" :text="entry.text" :streaming="!!entry.streaming" :find-hit="thinkingHits.has(i)" :expand-all="thinkingOpened.has(toRaw(entry))" :reset-seq="stepsCommand?.seq" />
 
       <!-- Bash-family tool call — terminal-style card: purpose headline, the real
            command in a copyable terminal block, then its output. -->

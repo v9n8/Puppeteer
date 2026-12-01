@@ -196,11 +196,10 @@ test('turnActivity: a subagent\'s text still folds; the main agent\'s text aroun
   assert.equal(map.memberOf.has(4), false)
 })
 
-test('activityOpen: closed by default, running or not; a reader choice wins, then a find hit, expand-all', () => {
+test('activityOpen: closed by default, running or not; a reader choice wins, then a find hit', () => {
   assert.equal(activityOpen({}), false)
-  assert.equal(activityOpen({ expandAll: true }), true)
   assert.equal(activityOpen({ findHit: true }), true)
-  assert.equal(activityOpen({ choice: false, findHit: true, expandAll: true }), false)
+  assert.equal(activityOpen({ choice: false, findHit: true }), false)
   assert.equal(activityOpen({ choice: true }), true)
 })
 
