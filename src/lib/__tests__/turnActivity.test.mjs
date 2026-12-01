@@ -232,6 +232,23 @@ test('activityMatches: thinking and tool header fields; case handling', () => {
   assert.equal(activityMatches(entries, block, ''), false)
 })
 
+test('activityMatches: the text of a folded edit, multi-edit or write diff card opens its block', () => {
+  const entries = [
+    user('fix it'),
+    text('Looking'),
+    tool('Edit', { file_path: '/a.ts', old_string: 'oldNeedle', new_string: 'uniqueNeedle()' }, ok()),
+    tool('MultiEdit', { file_path: '/b.ts', edits: [{ old_string: 'x', new_string: 'multiNeedle' }] }, ok()),
+    tool('Write', { file_path: '/c.ts', content: 'export const writeNeedle = 1' }, ok()),
+    text('Done'),
+    result(),
+  ]
+  const block = turnActivity(entries, false).blocks[0]
+  assert.equal(activityMatches(entries, block, 'uniqueNeedle'), true, 'new text of an edit')
+  assert.equal(activityMatches(entries, block, 'oldneedle'), true, 'removed text of an edit')
+  assert.equal(activityMatches(entries, block, 'multiNeedle'), true, 'one edit of a multi-edit')
+  assert.equal(activityMatches(entries, block, 'writeNeedle'), true, 'content of a write')
+})
+
 test('formatActivityDuration', () => {
   assert.equal(formatActivityDuration(850), '850ms')
   assert.equal(formatActivityDuration(12_340), '12.3s')

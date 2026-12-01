@@ -4,6 +4,7 @@
 // components/StreamLog.vue), while the prompt and every text the main agent
 // wrote stay in view. Kept free of Vue / DOM /
 // `@/` imports so it can be unit-tested with `node --test`.
+import { editParts } from './editStats.ts'
 import { toolFileTargets } from './toolFiles.ts'
 import { engineTurns, hasThinkingText, isMainStep } from './turnModel.ts'
 import { subagentGroups } from './subagentGroups.ts'
@@ -176,13 +177,16 @@ export function activityOpen(opts: { choice?: boolean; findHit?: boolean; expand
   return !!opts.findHit || !!opts.expandAll
 }
 
-// The text a folded entry shows once its block is open (tool cards stay
-// collapsed, so only their header line): prose, the tool's name and the short
-// string fields its header is built from.
+// The text a folded entry shows once its block is open: prose, the tool's name
+// and the short string fields its header is built from (tool cards start
+// collapsed), plus both sides of a file edit's diff, whose card starts open.
 const HEADER_INPUT_KEYS = [
   'description', 'command', 'cmd', 'file_path', 'notebook_path', 'path', 'pattern', 'query', 'url',
   'subagent_type', 'message', 'toolName', 'serverName',
 ]
+
+// The tools StreamLog shows as a diff card, open by default.
+const DIFF_CARD_TOOLS = new Set(['edit', 'multiedit', 'write'])
 
 function visibleText(e: EntryLike): string {
   if (e.kind === 'tool') {
@@ -193,6 +197,9 @@ function visibleText(e: EntryLike): string {
       const o = input as Record<string, unknown>
       for (const k of HEADER_INPUT_KEYS) if (typeof o[k] === 'string') parts.push(o[k] as string)
       parts.push(...toolFileTargets(input))
+      if (DIFF_CARD_TOOLS.has(lower(e.name))) {
+        for (const d of editParts(e.name ?? '', input)) parts.push(d.before, d.after)
+      }
     }
     return parts.join('\n')
   }

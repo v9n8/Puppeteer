@@ -100,9 +100,10 @@ function loadTimelineHeight(): number {
 }
 
 /**
- * Session log: show the steps (tool calls, thinking, commentary) of every turn
- * instead of folding finished turns under a one-line summary (StreamLog
- * `stepsExpanded`). A lasting reading preference, persisted like `listDensity`.
+ * Session log: show the steps (tool calls, file edits, thinking) of every turn,
+ * running ones included, instead of folding them under a one-line summary
+ * (StreamLog `stepsExpanded`); the agent's text never folds. A lasting reading
+ * preference, persisted like `listDensity`.
  */
 const STEPS_EXPANDED_KEY = 'puppeteer.turnStepsExpanded'
 
