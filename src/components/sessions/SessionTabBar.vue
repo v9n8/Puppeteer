@@ -374,7 +374,7 @@ function compareTab(tab: FileTab) {
   padding-left: 12px;
   border-right: 1px solid hsl(var(--border));
   color: hsl(var(--muted-foreground));
-  font-size: 13px;
+  font-size: var(--text-xs);
   white-space: nowrap;
   cursor: pointer;
   /* WebKit (the Tauri webview) still needs the prefix; else a drag selects the label. */

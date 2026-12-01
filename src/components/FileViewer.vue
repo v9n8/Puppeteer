@@ -36,6 +36,7 @@ import { applyMermaidFence, vMermaid } from '@/lib/mermaid'
 import { dropRemoteMediaAttr, guardMarkdownImages } from '@/lib/markdownImages'
 import { vCopyCode } from '@/lib/copyCode'
 import { matchProjectFile, hrefFileRef, linkTargetPath, decorateFileLinks } from '@/lib/fileLinks'
+import { loadFontPrefs } from '@/lib/appFonts'
 
 const props = withDefaults(defineProps<{
   projectPath: string
@@ -468,7 +469,7 @@ async function saveEdit() {
 }
 
 // Adjustable font size (px) for text / markdown.
-const fontSize = ref(13)
+const fontSize = ref(loadFontPrefs().appSize)
 const FONT_MIN = 10
 const FONT_MAX = 28
 function bumpFontSize(delta: number) {

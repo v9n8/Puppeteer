@@ -35,7 +35,7 @@ function createEditor(value: string) {
       }
     }),
     EditorView.theme({
-      '&': { height: '100%', fontSize: '14px' },
+      '&': { height: '100%', fontSize: 'calc(14px * var(--app-text-scale, 1))' },
       '.cm-scroller': { overflow: 'auto', fontFamily: '"JetBrains Mono", "Fira Code", monospace' },
     }),
   ]
