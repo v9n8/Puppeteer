@@ -1,0 +1,5 @@
+{
+  "custom": "Custom…",
+  "placeholder": "e.g. 350k",
+  "invalid": "Not saved: type a whole number such as 350k, 500000 or 1M, with no leading zero."
+}

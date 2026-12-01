@@ -4,11 +4,13 @@
 //! tokens were about 40% of the measured token use, and every compaction was a
 //! manual one.
 //!
-//! Settings › New sessions picks the value; it ships off ("" = the CLI's own
-//! window). Like `runs::subagent_env`, every Claude turn with tools, started or
-//! resumed, gets the variable set or removed here, read at spawn time: a change
-//! applies from the session's next turn. Removing it also keeps a value in the
-//! app's own environment from reaching the CLI while the setting is off.
+//! Settings › New sessions picks the value. A machine that never picked one
+//! (no `settings` row) gets [`DEFAULT`]: a 1M session then compacts near 370k
+//! instead of near 1M. A saved "" is the "Off" choice (the CLI's own window)
+//! and stays off. Like `runs::subagent_env`, every Claude turn with tools,
+//! started or resumed, gets the variable set or removed here, read at spawn
+//! time: a change applies from the session's next turn. Removing it also keeps
+//! a value in the app's own environment from reaching the CLI while off.
 //!
 //! The CLI takes a size such as `400k` or `400000` and clamps one outside its
 //! range to the nearest bound, with its own warning. A value that is no size at
@@ -26,6 +28,8 @@ use crate::db::Db;
 /// Setting: the ceiling, e.g. `400k`; "" = off (the env is removed).
 pub const SETTING: &str = "claude_auto_compact_window";
 pub const ENV: &str = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
+/// The ceiling while [`SETTING`] has no row.
+pub const DEFAULT: &str = "400k";
 
 /// What a turn's sidecar gets.
 #[derive(Debug, PartialEq, Eq)]
@@ -43,18 +47,34 @@ fn is_size(value: &str) -> bool {
     !digits.is_empty() && !digits.starts_with('0') && digits.bytes().all(|b| b.is_ascii_digit())
 }
 
+/// `value` is the raw row: `None` = no row, `Some("")` = "Off" was picked.
 fn decide(value: Option<&str>) -> Decision {
-    match value.map(str::trim).filter(|v| !v.is_empty()) {
-        None => Decision::Off,
+    match value.map(str::trim) {
+        None => Decision::Set(DEFAULT.to_string()),
+        Some("") => Decision::Off,
         Some(v) if is_size(v) => Decision::Set(v.to_string()),
         Some(v) => Decision::Ignored(v.to_string()),
     }
 }
 
+/// The raw row: `remote::get_setting` turns "" into `None`, which would read a
+/// saved "Off" as "never picked". A failed read keeps the CLI's own window, so
+/// it never switches a saved "Off" to the default.
+async fn stored(db: &Db) -> Option<String> {
+    sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = ?")
+        .bind(SETTING)
+        .fetch_optional(db)
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!(event = "compact_window_read_failed", error = %e);
+            Some(String::new())
+        })
+}
+
 /// Give a Claude turn's sidecar the ceiling; returns the run-log line to add
 /// when the setting holds no size.
 pub async fn apply(db: &Db, cmd: &mut Command) -> Option<String> {
-    match decide(crate::remote::get_setting(db, SETTING).await.as_deref()) {
+    match decide(stored(db).await.as_deref()) {
         Decision::Set(v) => {
             cmd.env(ENV, v);
             None
@@ -106,14 +126,34 @@ mod tests {
         (cmd, note)
     }
 
+    /// No row = this machine never picked a ceiling: the default. A saved ""
+    /// is the "Off" choice and stays off; the env is removed, so an inherited
+    /// value never leaks.
     #[tokio::test]
-    async fn off_by_default_removes_the_env() {
+    async fn no_row_gets_400k_and_a_saved_off_stays_off() {
         let db = db().await;
         let (cmd, note) = spawn_env(&db).await;
-        assert_eq!(env(&cmd), Some(None), "removed, so an inherited value never leaks");
+        assert_eq!(env(&cmd), Some(Some("400k".into())));
         assert_eq!(note, None);
-        set_setting(&db, SETTING, "").await.unwrap();
-        assert_eq!(env(&spawn_env(&db).await.0), Some(None));
+        for off in ["", "  "] {
+            set_setting(&db, SETTING, off).await.unwrap();
+            let (cmd, note) = spawn_env(&db).await;
+            assert_eq!(env(&cmd), Some(None), "{off:?}");
+            assert_eq!(note, None);
+        }
+    }
+
+    /// Settings shows what a turn gets: the default until a choice is saved,
+    /// and a saved "Off" as "".
+    #[tokio::test]
+    async fn settings_show_the_default_until_a_choice_is_saved() {
+        use crate::commands::settings::read_settings;
+        let db = db().await;
+        assert_eq!(read_settings(&db).await.unwrap().claude_auto_compact_window, "400k");
+        for saved in ["", "350k"] {
+            set_setting(&db, SETTING, saved).await.unwrap();
+            assert_eq!(read_settings(&db).await.unwrap().claude_auto_compact_window, saved);
+        }
     }
 
     #[tokio::test]
@@ -151,7 +191,8 @@ mod tests {
         for (value, want) in [("400k", "400k"), ("1M", "1M"), (" 300K ", "300K"), ("250000", "250000"), ("2m", "2m")] {
             assert_eq!(decide(Some(value)), Decision::Set(want.into()), "{value}");
         }
-        assert_eq!(decide(None), Decision::Off);
+        assert_eq!(decide(None), Decision::Set("400k".into()));
+        assert_eq!(decide(Some("")), Decision::Off);
         assert_eq!(decide(Some("   ")), Decision::Off);
     }
 

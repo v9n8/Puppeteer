@@ -43,7 +43,7 @@ pub struct AppSettings {
     /// Unset = "medium".
     pub claude_subagent_effort: String,
     /// Auto-compact ceiling of a Claude session, e.g. "400k"; "" = off (the
-    /// CLI's own window). See `runs::compact_window`.
+    /// CLI's own window); no row = `runs::compact_window::DEFAULT`.
     pub claude_auto_compact_window: String,
     /// QO-06 routing switches (Settings › Routing): "true" | "false"; unset = on.
     /// See `runs::routing::policy`, `runs::routing::escalate`, `runs::routing::update`.
@@ -217,8 +217,12 @@ pub fn is_portable_setting(key: &str) -> bool {
 
 #[tauri::command]
 pub async fn get_settings(db: State<'_, Db>) -> Result<AppSettings, String> {
+    read_settings(db.inner()).await
+}
+
+pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
     let rows = sqlx::query("SELECT key, value FROM settings")
-        .fetch_all(db.inner())
+        .fetch_all(db)
         .await
         .map_err(|e| e.to_string())?;
 
@@ -240,7 +244,7 @@ pub async fn get_settings(db: State<'_, Db>) -> Result<AppSettings, String> {
         worker_effort: crate::conductor::defaults::DEFAULT_WORKER_EFFORT.to_string(),
         claude_subagent_model: String::new(),
         claude_subagent_effort: crate::runs::subagent_env::DEFAULT_EFFORT.to_string(),
-        claude_auto_compact_window: String::new(),
+        claude_auto_compact_window: crate::runs::compact_window::DEFAULT.to_string(),
         routing_policy_enabled: "true".to_string(),
         routing_escalation_enabled: "true".to_string(),
         routing_auto_update: "true".to_string(),

@@ -13,6 +13,7 @@ import { errorText } from '@/lib/featureGate'
 import { TERMINAL_APPS, desktopOs } from '@/lib/terminalApps'
 import { normalizeColorTheme } from '@/lib/colorThemes'
 import { DEFAULT_WORKER_CAP } from '@/lib/workerCap'
+import { DEFAULT_COMPACT_WINDOW } from '@/lib/compactWindow'
 import { useWarnBlockedFollowers } from './warnBlockedFollowers'
 
 export interface AppSettings {
@@ -98,7 +99,7 @@ export function createSettingsForm(): SettingsForm {
     worker_effort: 'medium',
     claude_subagent_model: '',
     claude_subagent_effort: 'medium',
-    claude_auto_compact_window: '',
+    claude_auto_compact_window: DEFAULT_COMPACT_WINDOW,
     'routing.policy_enabled': 'true',
     'routing.escalation_enabled': 'true',
     'routing.auto_update': 'true',

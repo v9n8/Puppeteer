@@ -12,6 +12,7 @@ import { EFFORT_LEVELS, effortLevelsFor, permissionModeOptions, type SelectOptio
 import { shownStyles } from '@/lib/responseStyles'
 import { INHERIT, SUBAGENT_EFFORT_LEVELS, defaultEffortChoices, defaultStyleChoices, inheritEffortChoices } from '@/lib/sessionDefaults'
 import { DEFAULT_WORKER_CAP, MAX_WORKER_CAP, MIN_WORKER_CAP, defaultWorkerCap } from '@/lib/workerCap'
+import { COMPACT_WINDOW_PRESETS, CUSTOM, compactWindowChoice, isCompactWindowSize } from '@/lib/compactWindow'
 import type { SettingsSectionId } from '@/lib/settingsSections'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { useResponseStylesStore } from '@/stores/responseStyles'
@@ -58,18 +59,37 @@ const subagentEffortOptions = computed(() =>
   inheritOptions(SUBAGENT_EFFORT_LEVELS, settings.value.claude_subagent_effort, t('settings.ai.sameAsSession')),
 )
 
-// Auto-compact ceiling (runs::compact_window): off by default; a value set
-// another way (backup, Remote Control) stays listed so the select shows it.
-const compactWindowOptions = computed<SelectOption[]>(() => {
-  const out: SelectOption[] = [
-    { value: '', label: t('settings.ai.compactWindowOff') },
-    { value: '300k', label: '300k' },
-    { value: '400k', label: '400k' },
-  ]
-  const current = settings.value.claude_auto_compact_window
-  if (current && !out.some((o) => o.value === current)) out.push({ value: current, label: current })
-  return out
-})
+// Auto-compact ceiling (runs::compact_window): 400k until a choice is saved,
+// "" = Off. "Custom…" opens a field; a saved value outside the list (typed, or
+// set by a backup or Remote Control) shows there. Picking "Custom…" saves
+// nothing: the saved value stays in effect until a valid size is typed.
+const compactWindowOptions = computed<SelectOption[]>(() => [
+  ...COMPACT_WINDOW_PRESETS.map((v) => ({ value: v, label: v || t('settings.ai.compactWindowOff') })),
+  { value: CUSTOM, label: t('compactWindow.custom') },
+])
+const compactChoice = ref('')
+const compactDraft = ref('')
+const compactError = ref('')
+watch(() => settings.value.claude_auto_compact_window, (v) => {
+  compactChoice.value = compactWindowChoice(v)
+  compactDraft.value = compactChoice.value === CUSTOM ? v : ''
+  compactError.value = ''
+}, { immediate: true })
+function pickCompactWindow(v: string) {
+  compactChoice.value = v
+  compactError.value = ''
+  if (v !== CUSTOM) settings.value.claude_auto_compact_window = v
+}
+function commitCompactWindow() {
+  const v = compactDraft.value.trim()
+  if (!isCompactWindowSize(v)) {
+    compactError.value = t('compactWindow.invalid')
+    return
+  }
+  compactError.value = ''
+  compactDraft.value = v
+  settings.value.claude_auto_compact_window = v
+}
 
 // The worker cap is typed into a draft and saved clamped once the field is left,
 // so "0" or "500" is stored as 1 or 100 and a half-typed number never auto-saves.
@@ -188,7 +208,18 @@ const styleOptions = computed(() => {
         <AppSelect size="sm" v-model="settings.claude_subagent_effort" :options="subagentEffortOptions" />
       </SettingsRow>
       <SettingsRow search-id="ai-compactWindow" :label="t('settings.ai.compactWindow')" :hint="t('settings.ai.compactWindowHint')">
-        <AppSelect size="sm" v-model="settings.claude_auto_compact_window" :options="compactWindowOptions" />
+        <div class="space-y-1.5">
+          <AppSelect size="sm" :model-value="compactChoice" :options="compactWindowOptions" @update:model-value="pickCompactWindow" />
+          <Input
+            v-if="compactChoice === CUSTOM"
+            v-model="compactDraft"
+            :placeholder="t('compactWindow.placeholder')"
+            :aria-label="t('compactWindow.custom')"
+            :aria-invalid="!!compactError"
+            @change="commitCompactWindow"
+          />
+          <p v-if="compactError" class="text-2xs text-destructive">{{ compactError }}</p>
+        </div>
       </SettingsRow>
   </Card>
   </div>
