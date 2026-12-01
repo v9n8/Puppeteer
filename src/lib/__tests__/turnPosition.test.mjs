@@ -2,7 +2,9 @@
 // Run: node --test src/lib/__tests__/turnPosition.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isAwayFromTop, promptsBefore, turnAtOffset, turnCounterLabel, turnIndexAt } from '../turnPosition.ts'
+import {
+  hasPromptAfter, isAwayFromTop, loadedTurnAtOffset, promptsBefore, turnAtOffset, turnCounterLabel, turnIndexAt,
+} from '../turnPosition.ts'
 
 // Tops relative to the container's visible top: scrollTop shifts every turn up.
 const at = (offsets, scrollTop) => (i) => offsets[i] - scrollTop
@@ -104,4 +106,27 @@ test('turnAtOffset: before the first prompt or no offsets known is null', () => 
   assert.equal(turnAtOffset(OFFSETS, 3), null)
   assert.equal(turnAtOffset([undefined], 50), null)
   assert.equal(turnAtOffset([], 50), null)
+})
+
+// A scan of 10 prompts; the session got 2 more since (at 1000 and 1100, not
+// scanned). The live copy holds the log from prompt 8 (byte 700) to the end.
+const SCAN = [0, 100, 200, 300, 400, 500, 600, 700, 800, 900]
+
+test('loadedTurnAtOffset: counts from the copy\'s start, so prompts sent since the scan do not shift it', () => {
+  assert.equal(loadedTurnAtOffset(SCAN, 700, 850), 1, 'a hit in prompt 9 is the copy\'s second prompt')
+  assert.equal(loadedTurnAtOffset(SCAN, 700, 700), 0, 'a prompt\'s own record counts')
+  assert.equal(loadedTurnAtOffset(SCAN, 700, 899), 1)
+})
+
+test('loadedTurnAtOffset: a copy starting mid-turn begins with the next prompt; before it is -1', () => {
+  assert.equal(loadedTurnAtOffset(SCAN, 750, 850), 0)
+  assert.equal(loadedTurnAtOffset(SCAN, 750, 760), -1)
+  assert.equal(loadedTurnAtOffset([undefined, 800], 0, 850), 0, 'prompts without a known offset are not counted')
+})
+
+test('hasPromptAfter: a scanned prompt after the hit means every prompt before it is scanned', () => {
+  assert.equal(hasPromptAfter(SCAN, 850), true)
+  assert.equal(hasPromptAfter(SCAN, 950), false, 'a hit in the last scanned turn may follow an unscanned prompt')
+  assert.equal(hasPromptAfter([], 0), false)
+  assert.equal(hasPromptAfter([undefined], 0), false)
 })

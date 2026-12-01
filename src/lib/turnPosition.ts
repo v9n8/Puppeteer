@@ -58,3 +58,22 @@ export function turnAtOffset(promptOffsets: readonly (number | undefined)[], off
   const n = promptOffsets.filter((o) => typeof o === 'number' && o <= offset).length
   return n > 0 ? n : null
 }
+
+/**
+ * Index, among the prompts of a copy holding the log from byte `start` to its
+ * end, of the prompt a record at byte `offset` belongs to. Counted from the
+ * copy's start, so prompts written after `promptOffsets` was scanned do not
+ * shift it. -1 when the record comes before the copy's first prompt.
+ */
+export function loadedTurnAtOffset(promptOffsets: readonly (number | undefined)[], start: number, offset: number): number {
+  return promptOffsets.filter((o) => typeof o === 'number' && o >= start && o <= offset).length - 1
+}
+
+/**
+ * Whether a scanned prompt starts after byte `offset`. The scan is a prefix of
+ * the log, so then every prompt before the offset is in it; otherwise a prompt
+ * written since the scan may sit before the offset.
+ */
+export function hasPromptAfter(promptOffsets: readonly (number | undefined)[], offset: number): boolean {
+  return promptOffsets.some((o) => typeof o === 'number' && o > offset)
+}
