@@ -33,6 +33,7 @@ import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useRunsStore } from '@/stores/runs'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { useServersStore, type ProjectServer } from '@/stores/servers'
+import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
 import { enterUnlessIme } from '@/lib/imeKey'
 import { liveRunIdsOfProject } from '@/lib/unseenRuns'
 
@@ -53,6 +54,7 @@ const serversStore = useServersStore()
 const live = useLiveRunsStore()
 const runsStore = useRunsStore()
 const sessionTabs = useSessionTabsStore()
+const tabsStore = useWorkspaceTabsStore()
 
 appSettings.ensureLoaded().catch(() => {})
 if (!claudeStore.accounts.length) claudeStore.fetch().catch(() => {})
@@ -319,6 +321,8 @@ async function remove() {
   try {
     await store.removeProject(project.id)
     for (const id of liveRunIdsOfProject(live.sessions.values(), project.id)) live.discard(id)
+    // Overview lives on the Projects screen, so the closed tab is never the one on screen.
+    tabsStore.close(project.id)
     toast.success(t('projects.toastDeleted'))
   } catch (e) {
     toast.error(String(e))
