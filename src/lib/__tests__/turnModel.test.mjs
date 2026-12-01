@@ -89,7 +89,7 @@ test('R5: a row-less engine turn (a resume marker) before the next prompt keeps 
 test('R6: a log without result entries groups by user prompts only, as before', () => {
   const entries = [user('q'), tool('Read'), text('looking'), tool('Bash'), text('answer'), user('q2'), tool('Grep'), text('B')]
   const map = turnActivity(entries, false)
-  assert.deepEqual(map.blocks.map((b) => [b.at, b.keyAt, b.members, b.steps]), [[1, 0, [1, 2, 3], 2], [6, 5, [6], 1]])
+  assert.deepEqual(map.blocks.map((b) => [b.at, b.keyAt, b.members, b.steps]), [[1, 0, [1, 3], 2], [6, 5, [6], 1]])
   assert.deepEqual(answerRows(entries).map(([at, f]) => [at, f.from, f.to]), [[4, 1, 4], [7, 6, 7]])
 })
 
@@ -128,8 +128,7 @@ test('engineTurns: split at prompts and results; empty ones left out; window hea
   assert.deepEqual(engineTurns([], true), [])
 })
 
-test('Codex phase: commentary after the last step folds; a final answer before a later step stays out', async () => {
-  const { isAnswerText } = await import('../turnModel.ts')
+test('Codex phase does not decide the fold: commentary and final answer both stay out', () => {
   const entries = [
     user('q'),
     text('Listing the files.', { phase: 'commentary' }), // 1
@@ -139,17 +138,5 @@ test('Codex phase: commentary after the last step folds; a final answer before a
     text('One more thing to check.', { phase: 'commentary' }), // 5: after the last step
     result(),
   ]
-  const members = turnActivity(entries, false).blocks[0].members
-  assert.deepEqual(members, [1, 2, 4, 5], 'commentary folds wherever it is; the final answer never does')
-  assert.equal(isAnswerText(entries[5], 5, { lastStep: 4 }), false)
-  assert.equal(isAnswerText(entries[3], 3, { lastStep: 4 }), true)
-})
-
-test('Codex phase: without one (Claude, older Codex logs) the position decides, as before', async () => {
-  const { isAnswerText } = await import('../turnModel.ts')
-  const entries = [user('q'), text('looking'), tool('Bash'), text('ANSWER'), result()]
-  assert.deepEqual(turnActivity(entries, false).blocks[0].members, [1, 2])
-  assert.equal(isAnswerText(entries[3], 3, { lastStep: 2 }), true)
-  assert.equal(isAnswerText(entries[1], 1, { lastStep: 2 }), false)
-  assert.equal(isAnswerText(text('x', { phase: 'something_new' }), 1, { lastStep: 2 }), false, 'an unknown phase falls back to the position')
+  assert.deepEqual(turnActivity(entries, false).blocks[0].members, [2, 4])
 })

@@ -1,5 +1,5 @@
 // Unit tests for lib/turnActivity.ts (folding a turn's tool calls, thinking and
-// commentary into one block). Run: node --test src/lib/__tests__/turnActivity.test.mjs
+// file edits into one block). Run: node --test src/lib/__tests__/turnActivity.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { activityMatches, activityOpen, foldsAway, formatActivityDuration, turnActivity } from '../turnActivity.ts'
@@ -18,7 +18,7 @@ const blocks = (entries, running = false) =>
     b.at, b.keyAt, b.members, b.steps, b.filesEdited, b.errors, b.durationMs, b.running,
   ])
 
-test('turnActivity: tools, thinking and commentary fold; the final answer stays out', () => {
+test('turnActivity: tools, thinking and diff cards fold; the main agent\'s text stays out', () => {
   const entries = [
     user('fix it'),
     thinking('hm'),
@@ -28,29 +28,30 @@ test('turnActivity: tools, thinking and commentary fold; the final answer stays 
     text('Fixed: renamed a to b.'),
     result({ duration_ms: 12300 }),
   ]
-  assert.deepEqual(blocks(entries), [[1, 0, [1, 2, 3], 2, 1, 0, 12300, false]])
+  assert.deepEqual(blocks(entries), [[1, 0, [1, 3, 4], 3, 1, 0, 12300, false]])
   const map = turnActivity(entries, false)
   assert.equal(map.headerAt.get(1), 0)
-  assert.equal(map.memberOf.has(4), false, 'the diff card of a good edit is not folded')
+  assert.equal(map.memberOf.has(2), false, 'text between steps is not folded')
+  assert.equal(map.memberOf.get(4), 0, 'the diff card of a good edit folds')
   assert.equal(map.memberOf.has(5), false, 'the answer is not folded')
   assert.equal(map.memberOf.has(6), false, 'the result is not folded')
 })
 
-test('turnActivity: several assistant texts — only those after the last step are the answer', () => {
+test('turnActivity: no main-agent text folds, before or after the last step; members keep their order', () => {
   const entries = [user('q'), text('first'), tool('Bash', { command: 'ls' }, ok()), text('second'), tool('Grep', {}, ok()), text('answer 1'), text('answer 2')]
   const map = turnActivity(entries, false)
-  assert.deepEqual(map.blocks[0].members, [1, 2, 3, 4])
-  assert.equal(map.memberOf.has(5), false)
-  assert.equal(map.memberOf.has(6), false)
+  assert.deepEqual(map.blocks[0].members, [2, 4])
+  assert.equal(map.blocks[0].at, 2, 'the header sits at the first member, after the text before it')
+  for (const i of [1, 3, 5, 6]) assert.equal(map.memberOf.has(i), false, `text ${i}`)
 })
 
 test('turnActivity: a turn of prose only gets no block', () => {
   assert.deepEqual(blocks([user('hi'), text('hello'), result()]), [])
 })
 
-test('turnActivity: a turn ending on a tool folds everything up to it (no answer)', () => {
+test('turnActivity: a turn ending on a tool folds its steps, not the text before them', () => {
   const entries = [user('q'), text('let me run it'), tool('Bash', { command: 'make' })]
-  assert.deepEqual(blocks(entries), [[1, 0, [1, 2], 1, 0, 0, null, false]])
+  assert.deepEqual(blocks(entries), [[2, 0, [2], 1, 0, 0, null, false]])
 })
 
 test('turnActivity: each turn has its own block, keyed by its prompt', () => {
@@ -63,16 +64,16 @@ test('turnActivity: each turn has its own block, keyed by its prompt', () => {
 
 test('turnActivity: entries before the first prompt (window head) form a block keyed by its first member', () => {
   const entries = [text('tail commentary'), tool('Read', {}, ok()), text('tail answer'), user('next')]
-  assert.deepEqual(blocks(entries), [[0, 0, [0, 1], 1, 0, 0, null, false]])
+  assert.deepEqual(blocks(entries), [[1, 1, [1], 1, 0, 0, null, false]])
 })
 
-test('turnActivity: streaming — the last turn runs; its trailing text is the answer until a step follows', () => {
+test('turnActivity: streaming — the last turn runs; its text stays out when a step follows it', () => {
   const live = [user('q'), tool('Read', {}, ok()), text('now I will', { streaming: true })]
   assert.deepEqual(blocks(live, true), [[1, 0, [1], 1, 0, 0, null, true]])
   assert.equal(turnActivity(live, true).memberOf.has(2), false)
 
   const next = [...live.slice(0, 2), text('now I will'), tool('Bash', { command: 'ls' })]
-  assert.deepEqual(turnActivity(next, true).blocks[0].members, [1, 2, 3])
+  assert.deepEqual(blocks(next, true), [[1, 0, [1, 3], 2, 0, 0, null, true]], 'the new step streams into the block; the count grows')
 
   // Only the last turn is the running one.
   const two = [user('a'), tool('Read', {}, ok()), text('A'), user('b'), tool('Bash', {})]
@@ -132,15 +133,15 @@ test('turnActivity: compact / command / injected do not split a turn', () => {
 
 test('turnActivity: a steer (a new user message) starts the next turn', () => {
   const entries = [user('q'), tool('Read', {}, ok()), user('steer: also do X'), tool('Edit', { file_path: '/x' }, ok()), text('done')]
-  assert.deepEqual(blocks(entries, true), [[1, 0, [1], 1, 0, 0, null, false]])
+  assert.deepEqual(blocks(entries, true), [[1, 0, [1], 1, 0, 0, null, false], [3, 2, [3], 1, 1, 0, null, true]])
 })
 
-test('turnActivity: a turn that only edits files gets no block', () => {
-  const entries = [user('q'), tool('Edit', { file_path: '/a.ts' }, ok()), tool('Write', { file_path: '/b.ts' }, ok()), text('done')]
-  assert.deepEqual(blocks(entries), [])
+test('turnActivity: a turn that only edits files folds its edits', () => {
+  const entries = [user('q'), tool('Edit', { file_path: '/a.ts' }, ok()), tool('MultiEdit', { file_path: '/b.ts' }, ok()), tool('Write', { file_path: '/c.ts' }, ok()), text('done')]
+  assert.deepEqual(blocks(entries), [[1, 0, [1, 2, 3], 3, 3, 0, null, false]])
 })
 
-test('turnActivity: edits outside the block still count as files edited; a failed edit folds in', () => {
+test('turnActivity: good and failed edits both fold and count as steps; only good ones count as files edited', () => {
   const entries = [
     user('q'),
     tool('Read', {}, ok()),
@@ -150,11 +151,10 @@ test('turnActivity: edits outside the block still count as files edited; a faile
     text('done'),
   ]
   const map = turnActivity(entries, false)
-  assert.deepEqual(map.blocks[0].members, [1, 4])
-  assert.equal(map.blocks[0].steps, 2)
+  assert.deepEqual(map.blocks[0].members, [1, 2, 3, 4])
+  assert.equal(map.blocks[0].steps, 4)
   assert.equal(map.blocks[0].filesEdited, 2)
   assert.equal(map.blocks[0].errors, 1)
-  assert.equal(foldsAway(entries[2]), false)
 })
 
 test('turnActivity: files edited are distinct, successful edit / write targets (Codex multi-file too)', () => {
@@ -176,43 +176,58 @@ test('foldsAway: kinds that fold vs. stay', () => {
   assert.equal(foldsAway({ kind: 'tool', name: 'mcp__srv__do' }), true)
   assert.equal(foldsAway({ kind: 'tool', name: 'AskUserQuestion' }), false)
   assert.equal(foldsAway({ kind: 'tool', name: 'ExitPlanMode' }), false)
+  for (const name of ['Edit', 'MultiEdit', 'Write', 'NotebookEdit']) {
+    assert.equal(foldsAway({ kind: 'tool', name, result: { content: 'ok', is_error: false } }), true, name)
+  }
   assert.equal(foldsAway({ kind: 'thinking' }), true)
-  for (const kind of ['user', 'result', 'error', 'compact', 'command', 'system', 'ide-context']) {
+  for (const kind of ['user', 'text', 'result', 'error', 'compact', 'command', 'system', 'ide-context']) {
     assert.equal(foldsAway({ kind }), false, kind)
   }
   assert.equal(foldsAway({ kind: 'injected', source: 'session' }), false)
   assert.equal(foldsAway({ kind: 'injected', source: 'system' }), true)
+  assert.equal(foldsAway({ kind: 'injected', source: 'interrupt' }), false)
 })
 
-test('activityOpen: a reader choice wins, then a find hit, the running turn, expand-all', () => {
-  const done = { running: false }
-  const live = { running: true }
-  assert.equal(activityOpen(done, {}), false)
-  assert.equal(activityOpen(live, {}), true)
-  assert.equal(activityOpen(done, { expandAll: true }), true)
-  assert.equal(activityOpen(done, { findHit: true }), true)
-  assert.equal(activityOpen(live, { choice: false }), false)
-  assert.equal(activityOpen(done, { choice: false, findHit: true, expandAll: true }), false)
-  assert.equal(activityOpen(done, { choice: true }), true)
+test('turnActivity: a subagent\'s text still folds; the main agent\'s text around its card does not', () => {
+  const entries = [user('q'), text('delegating'), tool('Agent', { description: 'look' }), text('sub says', { sub: true, parent: 'nope' }), text('answer')]
+  const map = turnActivity(entries, false)
+  assert.deepEqual(map.blocks[0].members, [2, 3])
+  assert.equal(map.memberOf.has(1), false)
+  assert.equal(map.memberOf.has(4), false)
 })
 
-test('activityMatches: prose, thinking and tool header fields; case handling', () => {
+test('activityOpen: closed by default, running or not; a reader choice wins, then a find hit, expand-all', () => {
+  assert.equal(activityOpen({}), false)
+  assert.equal(activityOpen({ expandAll: true }), true)
+  assert.equal(activityOpen({ findHit: true }), true)
+  assert.equal(activityOpen({ choice: false, findHit: true, expandAll: true }), false)
+  assert.equal(activityOpen({ choice: true }), true)
+})
+
+test('activityOpen: a running turn\'s block is closed; a find hit inside it still opens it', () => {
+  const live = [user('q'), thinking('hm'), tool('Bash', { command: 'make needle' })]
+  const map = turnActivity(live, true)
+  assert.equal(map.blocks[0].running, true)
+  assert.equal(activityOpen({}), false)
+  assert.equal(activityOpen({ findHit: activityMatches(live, map.blocks[0], 'needle') }), true)
+})
+
+test('activityMatches: thinking and tool header fields; case handling', () => {
   const entries = [
     user('needle in prompt'),
-    text('Checking the Parser'),
+    text('Checking the needle'),
     tool('Bash', { command: 'grep -r foo', description: 'Search for foo' }, ok('hidden output needle')),
-    thinking('pondering widgets'),
-    tool('Read', { file_path: '/src/lib/zebra.ts' }, ok()),
+    thinking('pondering the Parser'),
+    tool('Edit', { file_path: '/src/lib/zebra.ts' }, ok()),
     text('answer mentions needle'),
   ]
   const block = turnActivity(entries, false).blocks[0]
   assert.equal(activityMatches(entries, block, 'parser'), true)
   assert.equal(activityMatches(entries, block, 'parser', true), false)
   assert.equal(activityMatches(entries, block, 'Search for'), true)
-  assert.equal(activityMatches(entries, block, 'widgets'), true)
-  assert.equal(activityMatches(entries, block, 'zebra'), true)
+  assert.equal(activityMatches(entries, block, 'zebra'), true, 'an edit\'s file path is inside the block')
   assert.equal(activityMatches(entries, block, 'bash'), true)
-  // Not in the block: the prompt and the answer are outside; collapsed tool output is not shown.
+  // Not in the block: the prompt and the main agent's text are outside; collapsed tool output is not shown.
   assert.equal(activityMatches(entries, block, 'needle'), false)
   assert.equal(activityMatches(entries, block, ''), false)
 })

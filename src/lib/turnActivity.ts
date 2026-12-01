@@ -1,10 +1,11 @@
-// Folding a turn's work into one block: the tool calls, thinking and the
-// commentary between them collapse under a "N steps · M files edited" header
-// (components/sessions/TurnActivityHeader.vue, placed by components/StreamLog.vue),
-// while the prompt and the final answer stay in view. Kept free of Vue / DOM /
+// Folding a turn's work into one block: the tool calls (file edits with their
+// diff cards too) and thinking collapse under a "N steps · M files edited"
+// header (components/sessions/TurnActivityHeader.vue, placed by
+// components/StreamLog.vue), while the prompt and every text the main agent
+// wrote stay in view. Kept free of Vue / DOM /
 // `@/` imports so it can be unit-tested with `node --test`.
 import { toolFileTargets } from './toolFiles.ts'
-import { engineTurns, hasThinkingText, isAnswerText, isMainStep } from './turnModel.ts'
+import { engineTurns, hasThinkingText, isMainStep } from './turnModel.ts'
 import { subagentGroups } from './subagentGroups.ts'
 
 interface EntryLike {
@@ -21,8 +22,6 @@ interface EntryLike {
   sub?: boolean
   /** The Agent call a subagent's entry belongs to (see lib/streamEvents `StreamEntry`). */
   parent?: string
-  /** Codex's `commentary` / `final_answer` on a text entry (see lib/streamEvents `StreamEntry`). */
-  phase?: string
 }
 
 /** One turn's folded work. */
@@ -37,8 +36,9 @@ export interface TurnActivity {
    */
   keyAt: number
   /**
-   * Folded entries, ascending. Entries between them that are not listed (a
-   * plan, a question to the user, an error) stay visible even when folded.
+   * Folded entries, ascending. Entries between them that are not listed (the
+   * main agent's text, a plan, a question to the user, an error) stay visible
+   * even when folded, in their place.
    */
   members: number[]
   /**
@@ -72,25 +72,21 @@ const lower = (s: string | undefined) => (s || '').toLowerCase()
 // view when their turn is folded.
 const SHOWN_TOOLS = new Set(['askuserquestion', 'exitplanmode'])
 const EDIT_TOOLS = new Set(['edit', 'multiedit', 'write', 'notebookedit'])
-// File edits that came back fine show their diff card in the answer instead of
-// inside the folded block (a failed one folds, so the block counts its error).
-const DIFF_CARD_TOOLS = new Set(['edit', 'multiedit', 'write'])
 
 /**
- * Whether an entry inside the work part of a turn folds away. Prose, tool
- * calls, thinking, diagnostic lines and skill / meta injections do. A prompt,
- * the turn's result, stderr, a compaction divider, a slash command, IDE
- * context, a conductor nudge, a background task's wake-up, an interrupt marker
- * and the tools in SHOWN_TOOLS never do: they mark where the agent was woken
- * or stopped.
+ * Whether an entry inside the work part of a turn folds away. Tool calls (file
+ * edits too), thinking, diagnostic lines and skill / meta injections do. The
+ * main agent's text never does: it is what the reader reads. Neither do a
+ * prompt, the turn's result, stderr, a compaction divider, a slash command,
+ * IDE context, a conductor nudge, a background task's wake-up, an interrupt
+ * marker and the tools in SHOWN_TOOLS: they mark where the agent was woken or
+ * stopped, or wait on the reader.
  */
 export function foldsAway(e: EntryLike): boolean {
   switch (e.kind) {
     case 'tool':
-      if (DIFF_CARD_TOOLS.has(lower(e.name)) && !e.result?.is_error) return false
       return !SHOWN_TOOLS.has(lower(e.name))
     case 'thinking':
-    case 'text':
     case 'log':
       return true
     case 'injected':
@@ -103,15 +99,13 @@ export function foldsAway(e: EntryLike): boolean {
 /**
  * The fold blocks of a log, one per engine turn (lib/turnModel), as rows of
  * buttons are placed in lib/turnActions `turnFooters`. An engine turn's work
- * part ends at the main agent's last step: its text after that is the answer
- * and stays out of the block, text before it is commentary and folds in
- * (Codex marks which is which itself: lib/turnModel `isAnswerText`). A
- * subagent's entries always fold, wherever they are, and are not counted as
- * steps; those shown inside their Agent card (lib/subagentGroups) are no
- * members at all, the card is. An engine turn with neither a foldable step nor
- * subagent work of its own gets no block. While `running`, the open engine
- * turn is the running one; text after its latest step counts as the answer
- * until a new step follows it.
+ * part ends at the main agent's last step; its text, before or after that,
+ * stays out of the block in its place, so a closed block reads as its header
+ * and the text, an open one in the original order. A subagent's entries always
+ * fold, wherever they are, and are not counted as steps; those shown inside
+ * their Agent card (lib/subagentGroups) are no members at all, the card is. An
+ * engine turn with neither a foldable step nor subagent work of its own gets
+ * no block. While `running`, the open engine turn is the running one.
  */
 export function turnActivity(entries: readonly EntryLike[], running: boolean): TurnActivityMap {
   const blocks: TurnActivity[] = []
@@ -128,7 +122,7 @@ export function turnActivity(entries: readonly EntryLike[], running: boolean): T
     const files = new Set<string>()
     for (let i = turn.from; i <= turn.to; i++) {
       const e = entries[i]
-      // Edits shown outside the block, or made by a subagent, still count as files edited.
+      // Counted before the skips below: a subagent's edits, shown in its card, count too.
       if (e.kind === 'tool' && !e.result?.is_error && EDIT_TOOLS.has(lower(e.name))) {
         for (const f of toolFileTargets(e.input)) files.add(f)
       }
@@ -139,8 +133,7 @@ export function turnActivity(entries: readonly EntryLike[], running: boolean): T
         members.push(i)
         continue
       }
-      if (!foldsAway(e)) continue
-      if (e.kind === 'text' ? isAnswerText(e, i, turn) : i > turn.lastStep) continue
+      if (!foldsAway(e) || i > turn.lastStep) continue
       members.push(i)
       const children = subagents.childrenOf.get(i)
       if (children) nested.push(...children)
@@ -174,15 +167,13 @@ export function turnActivity(entries: readonly EntryLike[], running: boolean): T
 
 /**
  * Whether a block shows its entries. A choice the reader made on this block
- * wins; otherwise a ⌘F hit inside it, the running turn, or the viewer's
- * "expand all" opens it.
+ * wins; otherwise a ⌘F hit inside it or the viewer's "expand all" opens it.
+ * A running turn's block is closed like any other: its steps stream in under
+ * the header, whose count keeps up.
  */
-export function activityOpen(
-  block: Pick<TurnActivity, 'running'>,
-  opts: { choice?: boolean; findHit?: boolean; expandAll?: boolean },
-): boolean {
+export function activityOpen(opts: { choice?: boolean; findHit?: boolean; expandAll?: boolean }): boolean {
   if (typeof opts.choice === 'boolean') return opts.choice
-  return !!opts.findHit || block.running || !!opts.expandAll
+  return !!opts.findHit || !!opts.expandAll
 }
 
 // The text a folded entry shows once its block is open (tool cards stay

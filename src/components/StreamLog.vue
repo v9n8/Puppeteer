@@ -923,10 +923,10 @@ async function runTurnAction(i: number, action: TurnAction, from: DOMRect): Prom
   return false
 }
 
-// ── Folded turn work (tool calls · thinking · commentary) ─────────────────────
+// ── Folded turn work (tool calls · thinking · file edits) ─────────────────────
 // lib/turnActivity decides which entries fold; the header sits above a block's
 // first entry and folded entries are simply not rendered, so every other entry
-// (prompts with their `data-user-turn` landmark, answers, the rows of buttons)
+// (prompts with their `data-user-turn` landmark, the text, the rows of buttons)
 // keeps its place in this flat list. Like the rows, it reads no growing text,
 // so a streamed chunk does not recompute it.
 const NO_ACTIVITY: TurnActivityMap = { blocks: [], memberOf: new Map(), headerAt: new Map() }
@@ -981,7 +981,7 @@ const thinkingHits = computed(() => thinkingFindHits(props.entries, props.findQu
 
 const blockOpen = computed(() =>
   activity.value.blocks.map((b, bi) =>
-    activityOpen(b, {
+    activityOpen({
       choice: blockChoice.value[blockId(b)],
       findHit: findHits.value.has(bi),
       expandAll: props.stepsExpanded,

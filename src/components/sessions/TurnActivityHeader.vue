@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The header of one turn's folded work: "N steps · M files edited · K errors ·
 // 12.3s", or a live "working…" while the turn runs. Clicking it shows or hides
-// the turn's tool calls, thinking and commentary. components/StreamLog.vue
+// the turn's tool calls, file edits and thinking. components/StreamLog.vue
 // places it above the block's first entry; which entries fold is decided by
 // lib/turnActivity.
 import { useI18n } from 'vue-i18n'

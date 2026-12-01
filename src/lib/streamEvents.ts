@@ -41,7 +41,7 @@ export type StreamEntry =
    * Agent call the subagent works for (lib/subagentGroups shows the entry in
    * its card). Same on `thinking`, `tool` and `injected`.
    * `phase`: Codex's own word on what the text is, `commentary` or
-   * `final_answer` (lib/turnModel `isAnswerText`); absent for Claude.
+   * `final_answer`; absent for Claude.
    */
   | { kind: 'text'; text: string; streaming?: boolean; mid?: string; block?: number; sub?: boolean; parent?: string; phase?: string }
   | { kind: 'thinking'; text: string; streaming?: boolean; sub?: boolean; parent?: string }
