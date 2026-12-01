@@ -2,7 +2,7 @@
 // Run: node --test src/lib/__tests__/whatsNew.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { RELEASES, compareVersions, kindCounts, noteText, whatsNewAtLaunch } from '../whatsNew.ts'
+import { KIND_TONE, RELEASES, compareVersions, kindCounts, noteText, whatsNewAtLaunch } from '../whatsNew.ts'
 
 const rel = (version) => ({ version, date: '2026-11-08', items: [{ kind: 'added', en: `en ${version}`, vi: `vi ${version}` }] })
 const versions = (r) => r.notes.map((n) => n.version)
@@ -93,4 +93,12 @@ test('kindCounts: only the kinds present, in summary order', () => {
     { kind: 'changed', count: 1 },
     { kind: 'fixed', count: 1 },
   ])
+})
+
+test('KIND_TONE gives every kind its own badge tone', () => {
+  assert.deepEqual(KIND_TONE, { added: 'success', improved: 'primary', changed: 'warning', fixed: 'info' })
+})
+
+test('KIND_TONE covers every kind used by the bundled notes', () => {
+  for (const r of RELEASES) for (const i of r.items) assert.ok(KIND_TONE[i.kind], i.kind)
 })

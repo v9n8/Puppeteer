@@ -8,5 +8,7 @@
   "release": "Puppeteer {version}",
   "nextRelease": "Next release",
   "current": "In use",
-  "openHint": "About and what's new"
+  "openHint": "About and what's new",
+  "openRepo": "Open repository",
+  "notifyUpdates": "Notify me of new versions"
 }

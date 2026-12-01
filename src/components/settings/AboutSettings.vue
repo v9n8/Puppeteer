@@ -7,15 +7,22 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getVersion } from '@tauri-apps/api/app'
-import { ChevronRight, RefreshCw, Sparkles } from 'lucide-vue-next'
-import { Badge, Button, Card } from '@/components/ui'
+import { openUrl } from '@tauri-apps/plugin-opener'
+import { ChevronRight, ExternalLink, RefreshCw, Sparkles } from 'lucide-vue-next'
+import { Badge, Button, Card, ToggleSwitch } from '@/components/ui'
+import { useToast } from '@/composables/useToast'
+import { invoke } from '@/lib/tauri'
+import { CMD_SET_FEATURE, type FeatureTree } from '@/lib/featureGate'
+import { formatDateTimeFull } from '@/lib/dateFormat'
 import { useFeaturesStore } from '@/stores/features'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { updateLine } from '@/lib/updateStatus'
-import { RELEASES, kindCounts, noteText, type Release } from '@/lib/whatsNew'
+import { KIND_TONE, RELEASES, kindCounts, noteText, type Release } from '@/lib/whatsNew'
 
 const { t, locale } = useI18n()
+const { toast } = useToast()
+const REPO_URL = 'https://github.com/v9n8/Puppeteer'
 const props = defineProps<{ release?: string }>()
 const features = useFeaturesStore()
 const { state, lastCheckedAt, installing, check, install } = useUpdateCheck()
@@ -38,10 +45,23 @@ const line = computed(() =>
     { ...state.value, enabled: features.isOn('app.auto_update'), installing: installing.value, lastCheckedAt: lastCheckedAt.value },
     t,
     // With the date: the last check is at launch, which can be days ago.
-    (ms) =>
-      new Date(ms).toLocaleString(locale.value, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+    formatDateTimeFull,
   ),
 )
+
+// The same `app.auto_update` switch as Settings › Features (one state, the store's tree).
+const switching = ref(false)
+async function setAutoUpdate() {
+  if (switching.value) return
+  switching.value = true
+  try {
+    features.tree = await invoke<FeatureTree>(CMD_SET_FEATURE, { id: 'app.auto_update', enabled: !features.isOn('app.auto_update') })
+  } catch (e) {
+    toast.error(String(e))
+  } finally {
+    switching.value = false
+  }
+}
 
 // The newest release is open, older ones folded; the toast's link opens its own.
 const releaseKey = (r: Release) => r.version || 'next'
@@ -77,14 +97,19 @@ function summary(r: Release): string {
       <img src="/logo.png" alt="Puppeteer" class="h-14 w-14 rounded-2xl mb-4" />
       <h2 class="text-xl font-bold tracking-tight">Puppeteer</h2>
       <Badge v-if="appVersion" class="mt-2 px-2 py-0.5 text-2xs font-mono font-medium">v{{ appVersion }}</Badge>
+      <Button variant="outline" size="xs" class="mt-3" @click="openUrl(REPO_URL).catch(() => {})">
+        <ExternalLink class="h-3 w-3" />
+        {{ t('about.openRepo') }}
+      </Button>
     </Card>
 
     <!-- Updates -->
-    <Card v-if="showUpdates" body-class="flex items-center gap-3 p-4" data-settings-id="about-updates">
+    <Card v-if="showUpdates" body-class="space-y-3 p-4" data-settings-id="about-updates">
       <template #header>
         <RefreshCw class="h-3.5 w-3.5 text-muted-foreground" />
         <span class="text-xs font-semibold">{{ t('about.updates') }}</span>
       </template>
+      <div class="flex items-center gap-3">
       <div class="min-w-0 flex-1" role="status">
         <p class="text-sm text-foreground">{{ line.text }}</p>
         <p v-if="line.note" class="mt-0.5 text-xs text-muted-foreground">{{ line.note }}</p>
@@ -100,6 +125,18 @@ function summary(r: Release): string {
       <Button v-else-if="line.action === 'install' || line.action === 'installing'" :disabled="line.action === 'installing'" @click="install()">
         {{ line.action === 'installing' ? t('update.installing') : t('update.install') }}
       </Button>
+      </div>
+      <label class="flex items-center gap-3 text-sm text-foreground">
+        <ToggleSwitch
+          size="md"
+          :checked="features.isOn('app.auto_update')"
+          :loading="switching"
+          :disabled="switching || !features.loaded"
+          :label="t('about.notifyUpdates')"
+          @toggle="setAutoUpdate"
+        />
+        <span>{{ t('about.notifyUpdates') }}</span>
+      </label>
     </Card>
 
     <!-- What's new -->
@@ -131,9 +168,7 @@ function summary(r: Release): string {
              text starts at the same edge whatever the language. -->
         <ul v-if="openKeys.has(releaseKey(r))" class="grid grid-cols-[max-content_1fr] items-start gap-x-2.5 gap-y-1.5 px-4 pb-4 pl-10">
           <li v-for="(item, i) in r.items" :key="i" class="contents">
-            <span class="mt-px rounded border border-border px-1.5 py-px text-center text-2xs text-muted-foreground">
-              {{ t(`whatsNew.kind.${item.kind}`) }}
-            </span>
+            <Badge :tone="KIND_TONE[item.kind]" size="xs" class="mt-px justify-center">{{ t(`whatsNew.kind.${item.kind}`) }}</Badge>
             <span class="text-sm text-foreground leading-snug">{{ noteText(item, locale) }}</span>
           </li>
         </ul>

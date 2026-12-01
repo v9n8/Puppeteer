@@ -9,6 +9,14 @@ export const SEEN_SETTING_KEY = 'whats_new_seen_version'
 
 export type ChangeKind = 'added' | 'improved' | 'changed' | 'fixed'
 
+/** Badge tone of each kind's tag in the What's new card. */
+export const KIND_TONE = {
+  added: 'success',
+  improved: 'primary',
+  changed: 'warning',
+  fixed: 'info',
+} as const satisfies Record<ChangeKind, string>
+
 export interface ReleaseNote {
   kind: ChangeKind
   en: string
