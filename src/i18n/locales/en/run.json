@@ -304,6 +304,9 @@
   "queueHeldCancelled": "The turn was cancelled, so the queued messages were not sent.",
   "queueHeldBudget": "The budget is exceeded, so the queued messages were not sent. Sending one asks you to confirm.",
   "queueWaiting": "Not sent yet: the turn ended while this Session wasn't open here. Send them when you're ready.",
+  "queueImageNotSaved": "An image could not be saved to a file. The queued message still has it, but a reload of the app may lose it.",
+  "queueImageMissing": "An image of the queued message is no longer available, so the message was sent without it.",
+  "draftImagesNotSaved": "The draft's pasted images are too large to keep after a reload. The text is still kept.",
   "quotes": {
     "notePlaceholder": "Add a note on this quote (optional)",
     "remove": "Remove quote",

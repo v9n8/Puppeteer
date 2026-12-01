@@ -31,7 +31,7 @@ use tauri::{AppHandle, Runtime};
 pub const FILE_SOURCE: &str = "_puppeteer_file";
 
 /// The image formats saved to a file; any other type stays inline.
-fn ext_for(media_type: &str) -> Option<&'static str> {
+pub(crate) fn ext_for(media_type: &str) -> Option<&'static str> {
     match media_type {
         "image/png" => Some("png"),
         "image/jpeg" => Some("jpg"),

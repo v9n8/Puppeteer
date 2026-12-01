@@ -62,6 +62,19 @@ mod tests {
     }
 
     #[test]
+    fn an_old_orphan_with_queued_images_goes_too() {
+        // `save_pasted_image` writes into the same per-run folder, so the orphan rule covers it.
+        let root = temp_dir("pastes-images");
+        let image = crate::commands::paste_as_file::save_image_in(&root, "orphan", "image/png", "eA==").unwrap();
+        backdate(&image, days_ago(90));
+        backdate(&root.join("orphan"), days_ago(90));
+        let category = plan_in(&root, &HashSet::new(), days_ago(30));
+        let picked: Vec<_> = category.items.iter().map(picked_path).collect();
+        assert_eq!(picked, [root.join("orphan")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn a_new_file_inside_keeps_an_old_orphan_folder() {
         let root = temp_dir("pastes-fresh");
         write(&root.join("orphan/old.txt"));

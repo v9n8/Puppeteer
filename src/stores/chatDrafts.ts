@@ -1,6 +1,9 @@
 import { defineStore } from 'pinia'
 import { reactive } from 'vue'
 import { sanitizeDraftQuotes, type DraftQuote } from '@/lib/quote'
+import { saveDrafts, type DraftsSaveResult } from '@/lib/chatDraftStorage'
+import { useToast } from '@/composables/useToast'
+import { i18n } from '@/i18n'
 
 /**
  * Unsent chatbox drafts, keyed by SESSION (run id). Switching between sessions,
@@ -88,13 +91,17 @@ function load(): Record<string, ChatDraft> {
 
 export const useChatDraftsStore = defineStore('chatDrafts', () => {
   const drafts = reactive<Record<string, ChatDraft>>(load())
+  // Told once per window: images left out of storage, or nothing saved at all.
+  const told = new Set<DraftsSaveResult>()
 
+  // In-memory drafts always keep everything; storage may get them without
+  // images (quota) or not at all.
   function persist() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...drafts }))
-    } catch {
-      /* storage unavailable or quota exceeded — in-memory drafts still work */
-    }
+    const result = saveDrafts(localStorage, STORAGE_KEY, { ...drafts })
+    if (result === 'saved' || told.has(result)) return
+    told.add(result)
+    if (result === 'textOnly') useToast().toast.info(i18n.global.t('run.draftImagesNotSaved'))
+    else console.warn('[chatDrafts] could not save the drafts, they are kept in memory only')
   }
 
   function get(key: string): ChatDraft {

@@ -2,10 +2,9 @@ import { defineStore } from 'pinia'
 import { reactive } from 'vue'
 import {
   editQueued, emptyQueue, enqueue as enqueueMessage, onTurnEnd, removeQueued, requeue as requeueMessage,
-  takeQueued, type MessageQueue, type QueueHold, type QueuedMessage, type TurnEnd,
+  takeQueued, type MessageQueue, type QueueHold, type QueuedDraft, type QueuedMessage, type TurnEnd,
 } from '@/lib/messageQueue'
 import { createQueueStorage } from '@/lib/messageQueueStorage'
-import type { ChatDraft } from './chatDrafts'
 
 /**
  * Messages queued while a turn runs (UX-25), keyed by SESSION (run id) like
@@ -66,7 +65,7 @@ export const useMessageQueueStore = defineStore('messageQueue', () => {
     return queues[runId] ?? emptyQueue()
   }
 
-  function enqueue(runId: string, draft: ChatDraft) {
+  function enqueue(runId: string, draft: QueuedDraft) {
     if (runId) write(runId, enqueueMessage(fresh(runId), newId(), draft))
   }
 

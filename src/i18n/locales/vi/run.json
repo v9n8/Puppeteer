@@ -304,6 +304,9 @@
   "queueHeldCancelled": "Lượt vừa rồi đã bị hủy nên tin trong Queue chưa được gửi.",
   "queueHeldBudget": "Đã vượt ngân sách nên tin trong Queue chưa được gửi. Khi bấm gửi, bạn sẽ được hỏi xác nhận.",
   "queueWaiting": "Chưa gửi: lượt đã kết thúc khi Session này không mở ở cửa sổ này. Bấm gửi khi bạn sẵn sàng.",
+  "queueImageNotSaved": "Không lưu được ảnh ra file. Tin trong Queue vẫn giữ ảnh, nhưng tải lại app có thể làm mất ảnh.",
+  "queueImageMissing": "Ảnh của tin trong Queue không còn nữa, nên tin được gửi không kèm ảnh đó.",
+  "draftImagesNotSaved": "Ảnh dán trong bản nháp quá lớn để giữ lại sau khi tải lại. Phần chữ vẫn được giữ.",
   "quotes": {
     "notePlaceholder": "Thêm ghi chú cho Quote này (không bắt buộc)",
     "remove": "Gỡ Quote",

@@ -3,9 +3,12 @@
 // the draft, the send and the composer state this needs.
 import { ref, computed, onUnmounted, watch, type ComputedRef, type Ref } from 'vue'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
+import { invoke } from '@/lib/tauri'
 import type { DraftQuote } from '@/lib/quote'
 import { composerWindowLabel } from '@/lib/quoteAppend'
-import { emptyQueue, queuedPreview, type QueuedMessage } from '@/lib/messageQueue'
+import {
+  emptyQueue, loadQueuedImages, queuedPreview, saveQueuedImages, type QueuedDraft, type QueuedMessage,
+} from '@/lib/messageQueue'
 import { turnJustEnded } from '@/lib/backgroundTasks'
 import type { EditSession } from '@/lib/editResend'
 import { useMessageQueueStore } from '@/stores/messageQueue'
@@ -15,6 +18,9 @@ import type { OutgoingMessage } from './useRunComposer'
 import type { useComposerAttachments } from './useComposerAttachments'
 
 type Attachments = ReturnType<typeof useComposerAttachments>
+
+// An image that can't be saved to a file is queued inline; say so once per window.
+let toldImageNotSaved = false
 
 export interface ComposerQueueDeps {
   turnBusy: ComputedRef<boolean>
@@ -33,7 +39,7 @@ export interface ComposerQueueDeps {
 }
 
 export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) {
-  const { t, live, currentRunId, currentRun, loadedRunEngine, effectiveEngine, session } = core
+  const { t, toast, live, currentRunId, currentRun, loadedRunEngine, effectiveEngine, session } = core
   const {
     turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
     draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer,
@@ -84,20 +90,41 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
       quotes: draftQuotes.value,
     }
     if (!draft.text.trim() && !draft.images.length && !draft.files.length && !draft.quotes.length) return
-    queueStore.enqueue(id, draft)
+    // One at a time, so a message without images can't overtake one still saving.
+    parking = parking.then(() => park(id, draft)).catch((e) => { toast.error(String(e)) })
     followUpInput.value = ''
     pendingImages.value = []
     pendingFiles.value = []
     draftQuotes.value = []
   }
 
-  function outgoingOf(item: QueuedMessage): OutgoingMessage {
-    return {
+  // Queue a draft once its pasted images are saved to files under the run's
+  // paste folder: the queue in localStorage keeps their paths, not the base64.
+  let parking = Promise.resolve()
+  async function park(runId: string, draft: QueuedDraft) {
+    const saved = await saveQueuedImages(draft.images, (image) =>
+      invoke<string>('save_pasted_image', { runId, mediaType: image.media_type, data: image.data }))
+    if (saved.failed && !toldImageNotSaved) {
+      toldImageNotSaved = true
+      toast.error(t('run.queueImageNotSaved'))
+    }
+    queueStore.enqueue(runId, { ...draft, images: saved.images })
+  }
+
+  // The message to send, its saved images read back from their files. An image
+  // whose file is gone is left out (with a toast); null when nothing is left.
+  async function outgoingOf(item: QueuedMessage): Promise<OutgoingMessage | null> {
+    const loaded = await loadQueuedImages(item.draft.images, async (path) =>
+      (await invoke<{ data: string }>('read_file_base64', { path })).data)
+    if (loaded.missing) toast.error(t('run.queueImageMissing'))
+    const message = {
       text: item.draft.text.trim(),
-      images: item.draft.images,
+      images: loaded.images,
       filePaths: item.draft.files.map((f) => f.path),
       quotes: item.draft.quotes ?? [],
     }
+    const empty = !message.text && !message.images.length && !message.filePaths.length && !message.quotes.length
+    return empty ? null : message
   }
 
   async function ownsQueue(runId: string): Promise<boolean> {
@@ -109,6 +136,7 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
   }
 
   async function drainQueue(runId: string, status: string) {
+    await parking // a message queued just before the turn ended may still be saving its images
     if (!queueStore.get(runId).items.length || !(await ownsQueue(runId))) return
     const engine = loadedRunEngine.value || currentRun.value?.engine || effectiveEngine.value
     const overBudget = status === 'done' && (await budgetIsOver(engine))
@@ -122,7 +150,14 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
       queueStore.requeue(runId, item, null)
       return
     }
-    const result = await sendMessage(runId, () => outgoingOf(item))
+    const message = await outgoingOf(item)
+    // Reading the images took a moment: wait again if a send or a switch came first.
+    if (sendingFollowUp.value || turnBusy.value || currentRunId.value !== runId) {
+      queueStore.requeue(runId, item, null)
+      return
+    }
+    if (!message) return
+    const result = await sendMessage(runId, () => message)
     if (result === 'declined') queueStore.requeue(runId, item, 'budget')
     else if (result === 'failed') queueStore.requeue(runId, item, 'failed')
   }
@@ -158,7 +193,13 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     if (!runId || sendingFollowUp.value) return
     const item = queueStore.take(runId, itemId)
     if (!item) return
-    const result = await sendMessage(runId, () => outgoingOf(item))
+    const message = await outgoingOf(item)
+    if (sendingFollowUp.value || currentRunId.value !== runId) {
+      queueStore.requeue(runId, item, null)
+      return
+    }
+    if (!message) return
+    const result = await sendMessage(runId, () => message)
     if (result === 'declined') queueStore.requeue(runId, item, 'budget')
     else if (result === 'failed') queueStore.requeue(runId, item, 'failed')
   }

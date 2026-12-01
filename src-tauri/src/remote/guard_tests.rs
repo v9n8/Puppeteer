@@ -63,6 +63,7 @@ fn everything_else_is_available_over_ipc() {
         "list_server_projects",
         "start_run",
         "send_user_message",
+        "save_pasted_image",
         "list_github_accounts",
         "create_github_account",
         "validate_gitlab_account",
@@ -210,6 +211,7 @@ fn sensitive_commands_are_audited() {
     for name in [
         "list_runs",
         "save_pasted_text",
+        "save_pasted_image",
         "list_github_accounts",
         "secret_vault_touch",
         "secret_vault_status",

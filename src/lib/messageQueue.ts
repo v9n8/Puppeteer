@@ -4,13 +4,24 @@
 // sends what `onTurnEnd` hands back.
 //
 // A queued item is a snapshot of the composer draft at the moment it was queued
-// (text, pasted images, attached files, structured quotes — UX-29).
-import type { ChatDraft } from '@/stores/chatDrafts'
+// (text, pasted images, attached files, structured quotes — UX-29). Its pasted
+// images are saved to files first (`save_pasted_image`), so the persisted queue
+// holds paths, not megabytes of base64 that overflow localStorage; they are read
+// back when the message is sent.
+import type { ChatDraft, DraftImage } from '@/stores/chatDrafts'
 import { sanitizeDraftQuotes } from './quote.ts'
+
+/**
+ * A pasted image of a queued message: a file under the app's paste folder, or
+ * inline base64 when saving it failed (and in queues stored before files).
+ */
+export type QueuedImage = { media_type: string; path: string } | DraftImage
+
+export type QueuedDraft = Omit<ChatDraft, 'images'> & { images: QueuedImage[] }
 
 export interface QueuedMessage {
   id: string
-  draft: ChatDraft
+  draft: QueuedDraft
 }
 
 /**
@@ -28,17 +39,17 @@ export function emptyQueue(): MessageQueue {
   return { items: [], hold: null }
 }
 
-function draftIsEmpty(d: ChatDraft): boolean {
+function draftIsEmpty(d: QueuedDraft): boolean {
   return !d.text.trim() && d.images.length === 0 && d.files.length === 0 && !d.quotes?.length
 }
 
-function copyDraft(d: ChatDraft): ChatDraft {
+function copyDraft(d: QueuedDraft): QueuedDraft {
   const quotes = d.quotes?.length ? d.quotes.map((q) => ({ ...q })) : undefined
   return { text: d.text, images: [...d.images], files: [...d.files], ...(quotes ? { quotes } : {}) }
 }
 
 /** Add a draft at the end. An empty draft is not a message, so it is ignored. */
-export function enqueue(q: MessageQueue, id: string, draft: ChatDraft): MessageQueue {
+export function enqueue(q: MessageQueue, id: string, draft: QueuedDraft): MessageQueue {
   if (draftIsEmpty(draft)) return q
   return { ...q, items: [...q.items, { id, draft: copyDraft(draft) }] }
 }
@@ -108,14 +119,19 @@ export function onTurnEnd(q: MessageQueue, end: TurnEnd): { queue: MessageQueue;
 
 const HOLDS: readonly string[] = ['failed', 'cancelled', 'budget']
 
-function sanitizeDraft(raw: unknown): ChatDraft | null {
+function sanitizeImage(raw: unknown): QueuedImage | null {
+  if (!raw || typeof raw !== 'object') return null
+  const { media_type, path, data } = raw as Record<string, unknown>
+  if (typeof media_type !== 'string') return null
+  if (typeof path === 'string' && path) return { media_type, path }
+  return typeof data === 'string' ? { media_type, data } : null
+}
+
+function sanitizeDraft(raw: unknown): QueuedDraft | null {
   if (!raw || typeof raw !== 'object') return null
   const obj = raw as Record<string, unknown>
   const images = Array.isArray(obj.images)
-    ? obj.images.filter(
-        (i): i is ChatDraft['images'][number] =>
-          !!i && typeof i.media_type === 'string' && typeof i.data === 'string',
-      ).map((i) => ({ media_type: i.media_type, data: i.data }))
+    ? obj.images.map(sanitizeImage).filter((i): i is QueuedImage => i !== null)
     : []
   const files = Array.isArray(obj.files)
     ? obj.files.filter(
@@ -125,6 +141,59 @@ function sanitizeDraft(raw: unknown): ChatDraft | null {
   const quotes = sanitizeDraftQuotes(obj.quotes)
   const draft = { text: typeof obj.text === 'string' ? obj.text : '', images, files, ...(quotes.length ? { quotes } : {}) }
   return draftIsEmpty(draft) ? null : draft
+}
+
+/**
+ * Save each inline image with `save` (it returns the file's path) and keep the
+ * path instead. One that fails stays inline, so the message keeps it; `failed`
+ * counts those.
+ */
+export async function saveQueuedImages(
+  images: QueuedImage[],
+  save: (image: DraftImage) => Promise<string>,
+): Promise<{ images: QueuedImage[]; failed: number }> {
+  const out: QueuedImage[] = []
+  let failed = 0
+  for (const image of images) {
+    if (!('data' in image)) {
+      out.push(image)
+      continue
+    }
+    try {
+      out.push({ media_type: image.media_type, path: await save(image) })
+    } catch (e) {
+      console.warn('[messageQueue] could not save a queued image, it stays inline', e)
+      out.push(image)
+      failed++
+    }
+  }
+  return { images: out, failed }
+}
+
+/**
+ * The images to send: a saved one read back from its file with `read` (the
+ * base64). One whose file can't be read (cleaned up, deleted by hand) is left
+ * out; `missing` counts those.
+ */
+export async function loadQueuedImages(
+  images: QueuedImage[],
+  read: (path: string) => Promise<string>,
+): Promise<{ images: DraftImage[]; missing: number }> {
+  const out: DraftImage[] = []
+  let missing = 0
+  for (const image of images) {
+    if ('data' in image) {
+      out.push({ media_type: image.media_type, data: image.data })
+      continue
+    }
+    try {
+      out.push({ media_type: image.media_type, data: await read(image.path) })
+    } catch (e) {
+      console.warn('[messageQueue] a queued image could not be read back, sending without it', image.path, e)
+      missing++
+    }
+  }
+  return { images: out, missing }
 }
 
 /** Read a persisted queue back. Null when nothing usable is left. */

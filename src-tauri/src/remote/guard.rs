@@ -470,8 +470,8 @@ const APP_DATA_BASES: &[&str] = &["Library/Application Support"];
 const APP_DATA_BASES: &[&str] = &["Library/Application Support", ".local/share", "AppData/Roaming", "AppData/Local"];
 
 /// Readable parts of this app's data dir: Slack thread downloads (previews),
-/// the log folder (`remote_fs_log_dir`) and long pastes saved as `.txt`
-/// (`commands::paste_as_file`). Never credentials.
+/// the log folder (`remote_fs_log_dir`) and long pastes saved as `.txt` or queued
+/// images (`commands::paste_as_file`; `save_pasted_image` is allowed). Never credentials.
 const ALLOWED_APP_DIRS: &[&str] = &["slack-threads", "logs", "pastes"];
 
 /// Backup stores, anywhere (a Time Machine disk holds copies of every
