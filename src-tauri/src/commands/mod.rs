@@ -1,3 +1,4 @@
+pub mod accounts_sync;
 pub mod agents_block;
 pub mod app_menu;
 pub mod autostart;

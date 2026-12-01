@@ -7,7 +7,8 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { Badge, Banner, Card, InfoTip, SegmentedControl, ToggleSwitch, type SegmentedOption } from '@/components/ui'
+import { RefreshCw } from 'lucide-vue-next'
+import { Badge, Banner, Button, Card, InfoTip, SegmentedControl, ToggleSwitch, type SegmentedOption } from '@/components/ui'
 import { useConnectionSources } from '@/components/settings/useConnectionSources'
 import { useToast } from '@/composables/useToast'
 import { CONNECTION_TYPES, connectionType, type AccountLike } from '@/lib/connectionTypes'
@@ -36,6 +37,18 @@ const accountStores = {
 const loadError = computed(() => PROJECT_ACCOUNT_TYPES.map((id) => accountStores[id].error).find(Boolean) ?? null)
 
 for (const id of PROJECT_ACCOUNT_TYPES) if (!sources.value[id]?.length) fetchers[id]()
+
+// Re-read every type by hand, e.g. when the event bus missed a change; a failed load lands in `loadError`.
+const reloading = ref(false)
+async function reload() {
+  if (reloading.value) return
+  reloading.value = true
+  try {
+    await Promise.all(PROJECT_ACCOUNT_TYPES.map((id) => fetchers[id]()))
+  } finally {
+    reloading.value = false
+  }
+}
 
 // Per type: the strings of its hint line.
 const CONFIG = {
@@ -134,7 +147,19 @@ function makeDefault(type: ProjectAccountType, account: AccountLike) {
           v-if="activeFilter !== 'all'"
           :text="`${t(`projectDetail.${CONFIG[activeFilter].hint}`)} ${CONFIG[activeFilter].envVar}=<label>`"
         />
-        <RouterLink :to="manageTo" class="ml-auto inline-flex min-h-7 items-center px-1 text-2xs text-primary hover:underline">{{ t('projectDetail.manage') }}</RouterLink>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          class="ml-auto"
+          :title="t('projectDetail.reloadAccounts')"
+          :aria-label="t('projectDetail.reloadAccounts')"
+          :disabled="reloading"
+          :aria-busy="reloading"
+          @click="reload"
+        >
+          <RefreshCw class="h-3.5 w-3.5" :class="reloading && 'animate-spin'" />
+        </Button>
+        <RouterLink :to="manageTo" class="inline-flex min-h-7 items-center px-1 text-2xs text-primary hover:underline">{{ t('projectDetail.manage') }}</RouterLink>
       </template>
 
       <Banner v-if="loadError" tone="destructive" live class="m-3">

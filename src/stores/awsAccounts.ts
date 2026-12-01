@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
+import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
+import { startAccountsSync } from '@/lib/accountsSync'
 import { ref } from 'vue'
 
 // All AWS accounts are profile/SSO based.
@@ -57,7 +59,14 @@ export const useAwsAccountsStore = defineStore('awsAccounts', () => {
   const loading = ref(false)
   const error = ref<string | null>(null)
 
+  // One listener per window from the first load on: a change made in another
+  // window (or by the remote) re-reads the list here (lib/accountsSync.ts).
+  let syncing = false
   async function fetch() {
+    if (!syncing) {
+      syncing = true
+      void startAccountsSync(listen, 'aws', fetch)
+    }
     loading.value = true
     error.value = null
     try {

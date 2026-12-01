@@ -6,6 +6,7 @@
 //! its shape is Codex's to own. The shared `~/.codex` login stays the default
 //! until the user marks an account as default.
 
+use super::accounts_sync::{emit_changed, AccountKind};
 use crate::commands::project_links::link_if_free;
 use crate::db::Db;
 use crate::runs::sidecar::augment_command_path;
@@ -167,7 +168,10 @@ pub async fn create_codex_account(
     label: String,
 ) -> Result<CodexAccount, String> {
     let root = codex_accounts_root(&app)?;
-    create_account(db.inner(), &root, global_codex_home().as_deref(), &label).await
+    let created = create_account(db.inner(), &root, global_codex_home().as_deref(), &label).await;
+    // Even on error: the row may exist while its home could not be prepared.
+    emit_changed(&app, AccountKind::Codex);
+    created
 }
 
 /// A new account is never the default: `~/.codex` stays in use until the user
@@ -199,6 +203,7 @@ async fn create_account(
 
 #[tauri::command]
 pub async fn rename_codex_account(
+    app: AppHandle,
     db: State<'_, Db>,
     id: String,
     label: String,
@@ -210,6 +215,7 @@ pub async fn rename_codex_account(
         .execute(db.inner())
         .await
         .map_err(|e| unique_label_error(e, &label))?;
+    emit_changed(&app, AccountKind::Codex);
     fetch_account(db.inner(), &id).await
 }
 
@@ -223,7 +229,10 @@ pub async fn delete_codex_account(
         session.notify_one();
     }
     let root = codex_accounts_root(&app)?;
-    delete_account(db.inner(), &root, &id).await
+    let deleted = delete_account(db.inner(), &root, &id).await;
+    // Even on error: the row may be gone while its home could not be removed.
+    emit_changed(&app, AccountKind::Codex);
+    deleted
 }
 
 /// Projects and runs on the account fall back to the default (unset), and so
@@ -261,8 +270,10 @@ async fn delete_account(db: &Db, root: &Path, id: &str) -> Result<(), String> {
 
 /// `id = None` (or blank) clears the default: Codex runs go back to `~/.codex`.
 #[tauri::command]
-pub async fn set_default_codex_account(db: State<'_, Db>, id: Option<String>) -> Result<(), String> {
-    set_default_account(db.inner(), id.as_deref()).await
+pub async fn set_default_codex_account(app: AppHandle, db: State<'_, Db>, id: Option<String>) -> Result<(), String> {
+    set_default_account(db.inner(), id.as_deref()).await?;
+    emit_changed(&app, AccountKind::Codex);
+    Ok(())
 }
 
 async fn set_default_account(db: &Db, id: Option<&str>) -> Result<(), String> {
@@ -498,7 +509,9 @@ pub async fn login_codex_account(
         });
     }
 
-    validate_codex_account_inner(db.inner(), &id).await
+    let validation = validate_codex_account_inner(db.inner(), &id).await;
+    emit_changed(&app, AccountKind::Codex);
+    validation
 }
 
 #[tauri::command]

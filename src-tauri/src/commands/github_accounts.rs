@@ -1,8 +1,9 @@
+use super::accounts_sync::{emit_changed, AccountKind};
 use crate::db::Db;
 use crate::secrets;
 use serde::Serialize;
 use sqlx::Row;
-use tauri::State;
+use tauri::{AppHandle, State};
 use uuid::Uuid;
 
 #[derive(Debug, Serialize, Clone)]
@@ -97,6 +98,7 @@ pub async fn list_github_accounts(db: State<'_, Db>) -> Result<Vec<GithubAccount
 
 #[tauri::command]
 pub async fn create_github_account(
+    app: AppHandle,
     db: State<'_, Db>,
     label: String,
     pat: String,
@@ -121,6 +123,7 @@ pub async fn create_github_account(
     .map_err(|e| e.to_string())?;
 
     secrets::set_account_pat(&id, &pat).map_err(|e| e.to_string())?;
+    emit_changed(&app, AccountKind::Github);
 
     Ok(GithubAccount {
         id,
@@ -134,6 +137,7 @@ pub async fn create_github_account(
 
 #[tauri::command]
 pub async fn update_github_account(
+    app: AppHandle,
     db: State<'_, Db>,
     id: String,
     label: String,
@@ -168,12 +172,13 @@ pub async fn update_github_account(
     .fetch_one(db.inner())
     .await
     .map_err(|e| e.to_string())?;
+    emit_changed(&app, AccountKind::Github);
 
     Ok(row_to_account(&row))
 }
 
 #[tauri::command]
-pub async fn delete_github_account(db: State<'_, Db>, id: String) -> Result<(), String> {
+pub async fn delete_github_account(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
     let _ = secrets::delete_account_pat(&id);
     // projects.github_account_id is ON DELETE SET NULL and project_github_accounts
     // cascades, so linked projects simply unlink; a project that used it as the
@@ -183,6 +188,7 @@ pub async fn delete_github_account(db: State<'_, Db>, id: String) -> Result<(), 
         .execute(db.inner())
         .await
         .map_err(|e| e.to_string())?;
+    emit_changed(&app, AccountKind::Github);
     super::project_git_accounts::repair_defaults(
         db.inner(),
         super::project_git_accounts::GITHUB,

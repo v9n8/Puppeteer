@@ -101,6 +101,7 @@
   "toastDefaultAccount": "{name} is now the default account",
   "addInSettings": "Add one in Settings",
   "accountsLoadError": "Could not load the accounts: {error}",
+  "reloadAccounts": "Reload accounts",
   "noAccounts": "No accounts yet.",
   "mcpBuiltinGroup": "Built-in",
   "mcpOwnGroup": "Your servers",

@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
+import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
+import { startAccountsSync } from '@/lib/accountsSync'
 import { ref } from 'vue'
 
 // Sentinel returned by the Azure commands when the account's isolated az login
@@ -59,7 +61,14 @@ export const useAzureAccountsStore = defineStore('azureAccounts', () => {
   const loading = ref(false)
   const error = ref<string | null>(null)
 
+  // One listener per window from the first load on: a change made in another
+  // window (or by the remote) re-reads the list here (lib/accountsSync.ts).
+  let syncing = false
   async function fetch() {
+    if (!syncing) {
+      syncing = true
+      void startAccountsSync(listen, 'azure', fetch)
+    }
     loading.value = true
     error.value = null
     try {

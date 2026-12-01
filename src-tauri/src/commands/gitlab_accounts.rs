@@ -1,8 +1,9 @@
+use super::accounts_sync::{emit_changed, AccountKind};
 use crate::db::Db;
 use crate::secrets;
 use serde::Serialize;
 use sqlx::Row;
-use tauri::State;
+use tauri::{AppHandle, State};
 use uuid::Uuid;
 
 const DEFAULT_HOST: &str = "https://gitlab.com";
@@ -111,6 +112,7 @@ pub async fn list_gitlab_accounts(db: State<'_, Db>) -> Result<Vec<GitlabAccount
 
 #[tauri::command]
 pub async fn create_gitlab_account(
+    app: AppHandle,
     db: State<'_, Db>,
     label: String,
     pat: String,
@@ -144,6 +146,7 @@ pub async fn create_gitlab_account(
     .map_err(|e| e.to_string())?;
 
     secrets::set_gitlab_account_pat(&id, &pat).map_err(|e| e.to_string())?;
+    emit_changed(&app, AccountKind::Gitlab);
 
     Ok(GitlabAccount {
         id,
@@ -159,6 +162,7 @@ pub async fn create_gitlab_account(
 
 #[tauri::command]
 pub async fn update_gitlab_account(
+    app: AppHandle,
     db: State<'_, Db>,
     id: String,
     label: String,
@@ -208,12 +212,13 @@ pub async fn update_gitlab_account(
     .fetch_one(db.inner())
     .await
     .map_err(|e| e.to_string())?;
+    emit_changed(&app, AccountKind::Gitlab);
 
     Ok(row_to_account(&row))
 }
 
 #[tauri::command]
-pub async fn delete_gitlab_account(db: State<'_, Db>, id: String) -> Result<(), String> {
+pub async fn delete_gitlab_account(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
     let _ = secrets::delete_gitlab_account_pat(&id);
     // projects.gitlab_account_id is ON DELETE SET NULL and project_gitlab_accounts
     // cascades, so linked projects simply unlink; a project that used it as the
@@ -223,6 +228,7 @@ pub async fn delete_gitlab_account(db: State<'_, Db>, id: String) -> Result<(), 
         .execute(db.inner())
         .await
         .map_err(|e| e.to_string())?;
+    emit_changed(&app, AccountKind::Gitlab);
     super::project_git_accounts::repair_defaults(
         db.inner(),
         super::project_git_accounts::GITLAB,

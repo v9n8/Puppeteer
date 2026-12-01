@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
+import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
+import { startAccountsSync } from '@/lib/accountsSync'
 import type { QuotaWarnWindow } from '@/lib/quotaWarn'
 import { ref } from 'vue'
 
@@ -72,7 +74,14 @@ export const useClaudeAccountsStore = defineStore('claudeAccounts', () => {
   const refreshingUsage = ref<Record<string, boolean>>({})
   const usageErrors = ref<Record<string, string | null>>({})
 
+  // One listener per window from the first load on: a change made in another
+  // window (or by the remote) re-reads the list here (lib/accountsSync.ts).
+  let syncing = false
   async function fetch() {
+    if (!syncing) {
+      syncing = true
+      void startAccountsSync(listen, 'claude', fetch)
+    }
     loading.value = true
     error.value = null
     try {

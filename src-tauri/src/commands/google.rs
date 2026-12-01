@@ -26,6 +26,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use uuid::Uuid;
 
+use super::accounts_sync::{emit_changed, AccountKind};
 use crate::db::Db;
 use crate::secrets;
 
@@ -455,6 +456,7 @@ pub async fn add_google_account(
 
     secrets::set_google_account_token(&id, &oauth.refresh_token)
         .map_err(|e| format!("Failed to store token: {e}"))?;
+    emit_changed(&app, AccountKind::Google);
 
     Ok(GoogleAccount {
         id,
@@ -608,6 +610,7 @@ pub async fn reauth_google_account(
 
     secrets::set_google_account_token(&id, &oauth.refresh_token)
         .map_err(|e| format!("Failed to store token: {e}"))?;
+    emit_changed(&app, AccountKind::Google);
 
     Ok(GoogleAccount {
         id,
@@ -623,7 +626,7 @@ pub async fn reauth_google_account(
 /// Remove a Google account. If it was the default and others remain, the
 /// oldest remaining account is promoted to default.
 #[tauri::command]
-pub async fn delete_google_account(db: State<'_, Db>, id: String) -> Result<(), String> {
+pub async fn delete_google_account(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
     let was_default: Option<i64> =
         sqlx::query_scalar("SELECT is_default FROM google_accounts WHERE id = ?")
             .bind(&id)
@@ -652,12 +655,14 @@ pub async fn delete_google_account(db: State<'_, Db>, id: String) -> Result<(), 
                 .map_err(|e| e.to_string())?;
         }
     }
+    emit_changed(&app, AccountKind::Google);
     Ok(())
 }
 
 /// Rename an account's label.
 #[tauri::command]
 pub async fn rename_google_account(
+    app: AppHandle,
     db: State<'_, Db>,
     id: String,
     label: String,
@@ -679,12 +684,13 @@ pub async fn rename_google_account(
                 e.to_string()
             }
         })?;
+    emit_changed(&app, AccountKind::Google);
     Ok(())
 }
 
 /// Mark one account as the default (used when a tool call omits `account`).
 #[tauri::command]
-pub async fn set_default_google_account(db: State<'_, Db>, id: String) -> Result<(), String> {
+pub async fn set_default_google_account(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
     crate::features::require(db.inner(), FEATURE).await?;
     sqlx::query("UPDATE google_accounts SET is_default = 0")
         .execute(db.inner())
@@ -695,6 +701,7 @@ pub async fn set_default_google_account(db: State<'_, Db>, id: String) -> Result
         .execute(db.inner())
         .await
         .map_err(|e| e.to_string())?;
+    emit_changed(&app, AccountKind::Google);
     Ok(())
 }
 
@@ -709,11 +716,12 @@ pub async fn google_client_status() -> Result<GoogleClientStatus, String> {
 /// Forget the saved OAuth client credentials AND remove every account (they
 /// can't be refreshed without the client).
 #[tauri::command]
-pub async fn google_forget_client(db: State<'_, Db>) -> Result<(), String> {
+pub async fn google_forget_client(app: AppHandle, db: State<'_, Db>) -> Result<(), String> {
     sqlx::query("DELETE FROM google_accounts")
         .execute(db.inner())
         .await
         .map_err(|e| e.to_string())?;
+    emit_changed(&app, AccountKind::Google);
     secrets::delete_google_client().map_err(|e| format!("Failed to clear credentials: {e}"))
 }
 

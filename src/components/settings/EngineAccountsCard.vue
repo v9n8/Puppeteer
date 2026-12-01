@@ -4,8 +4,7 @@
 // each row (lib/engineAccounts), and one "Add account" button for both. The
 // Claude auto-balancer stays below the list. SettingsView fetches both account
 // stores before showing the sections.
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowRightLeft, LogIn, Pencil, Plus, Star, Trash2, UserCircle } from 'lucide-vue-next'
 import { Badge, Banner, Button, Card, InfoTip, Input, ToggleSwitch } from '@/components/ui'
@@ -179,15 +178,9 @@ watch(
   },
 )
 
-let unlistenDefaultChanged: UnlistenFn | null = null
-onMounted(async () => {
+onMounted(() => {
   // The shared ~/.codex login's usage (a stored snapshot, no engine call).
   void budget.refreshCodex()
-  // Auto-balancer swapped the default account → refresh the list + star + badge.
-  unlistenDefaultChanged = await listen('claude_default_changed', () => claudeStore.fetch())
-})
-onUnmounted(() => {
-  if (unlistenDefaultChanged) unlistenDefaultChanged()
 })
 </script>
 

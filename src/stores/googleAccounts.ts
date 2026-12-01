@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
+import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
+import { startAccountsSync } from '@/lib/accountsSync'
 import { ref } from 'vue'
 import type { GoogleAccount } from '@/stores/googleCalendar'
 
@@ -10,7 +12,14 @@ import type { GoogleAccount } from '@/stores/googleCalendar'
 export const useGoogleAccountsStore = defineStore('googleAccounts', () => {
   const accounts = ref<GoogleAccount[]>([])
 
+  // One listener per window from the first load on: a change made in another
+  // window (or by the remote) re-reads the list here (lib/accountsSync.ts).
+  let syncing = false
   async function fetch() {
+    if (!syncing) {
+      syncing = true
+      void startAccountsSync(listen, 'google', fetch)
+    }
     accounts.value = await invoke<GoogleAccount[]>('list_google_accounts')
   }
 

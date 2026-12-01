@@ -1,3 +1,4 @@
+use super::accounts_sync::{emit_changed, AccountKind};
 use crate::db::Db;
 use crate::runs::sidecar::{apply_claude_config_dir, augment_command_path};
 use serde::Serialize;
@@ -247,12 +248,14 @@ pub async fn create_claude_account(
             e.to_string()
         }
     })?;
+    emit_changed(&app, AccountKind::Claude);
 
     fetch_account(db.inner(), &id).await
 }
 
 #[tauri::command]
 pub async fn rename_claude_account(
+    app: AppHandle,
     db: State<'_, Db>,
     id: String,
     label: String,
@@ -270,11 +273,12 @@ pub async fn rename_claude_account(
                 e.to_string()
             }
         })?;
+    emit_changed(&app, AccountKind::Claude);
     fetch_account(db.inner(), &id).await
 }
 
 #[tauri::command]
-pub async fn delete_claude_account(db: State<'_, Db>, id: String) -> Result<(), String> {
+pub async fn delete_claude_account(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
     let was_default: i64 =
         sqlx::query_scalar("SELECT is_default FROM claude_accounts WHERE id = ?")
             .bind(&id)
@@ -312,12 +316,15 @@ pub async fn delete_claude_account(db: State<'_, Db>, id: String) -> Result<(), 
                 .await;
         }
     }
+    emit_changed(&app, AccountKind::Claude);
     Ok(())
 }
 
 #[tauri::command]
-pub async fn set_default_claude_account(db: State<'_, Db>, id: String) -> Result<(), String> {
-    set_default_claude_account_inner(db.inner(), &id).await
+pub async fn set_default_claude_account(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
+    set_default_claude_account_inner(db.inner(), &id).await?;
+    emit_changed(&app, AccountKind::Claude);
+    Ok(())
 }
 
 /// Point `is_default` at `id` in a single transaction (resets the flag on every
@@ -536,7 +543,9 @@ pub async fn login_claude_account(
         });
     }
 
-    validate_claude_account_inner(db.inner(), &id).await
+    let validation = validate_claude_account_inner(db.inner(), &id).await;
+    emit_changed(&app, AccountKind::Claude);
+    validation
 }
 
 /// Fallback when the browser can't reach the CLI's localhost callback: pass the
@@ -1027,16 +1036,8 @@ pub async fn evaluate_and_maybe_swap(app: &AppHandle, db: &Db) -> Result<(), Str
         .await
         .map_err(|e| e.to_string())?;
 
-    // Tell the UI: the account list / badge should refresh and a toast can fire.
-    let _ = app.emit(
-        "claude_default_changed",
-        serde_json::json!({
-            "account_id": recommended_id,
-            "previous_id": rec.current_default_id,
-            "metric": rec.metric,
-            "automatic": true,
-        }),
-    );
+    // Every window showing the list re-reads it (new star, badge).
+    emit_changed(app, AccountKind::Claude);
     Ok(())
 }
 

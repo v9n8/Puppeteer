@@ -5,6 +5,7 @@
 //! `az login` (browser flow) INTO that dir, and the chosen subscription is set as the dir's default
 //! there with `az account set`. The user's own `~/.azure` is never touched.
 
+use super::accounts_sync::{emit_changed, AccountKind};
 use crate::db::Db;
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
@@ -516,6 +517,7 @@ pub async fn create_azure_account(
         crate::azure_sandbox::remove_account_dir(&dir);
         return Err(e);
     }
+    emit_changed(&app, AccountKind::Azure);
 
     fetch_account(&app, db.inner(), &id).await
 }
@@ -573,6 +575,7 @@ pub async fn update_azure_account(
         .execute(db.inner())
         .await
         .map_err(|e| e.to_string())?;
+    emit_changed(&app, AccountKind::Azure);
 
     fetch_account(&app, db.inner(), &payload.id).await
 }
@@ -596,6 +599,7 @@ pub async fn delete_azure_account(
         .execute(db.inner())
         .await
         .map_err(|e| e.to_string())?;
+    emit_changed(&app, AccountKind::Azure);
     super::project_git_accounts::repair_defaults(
         db.inner(),
         super::project_git_accounts::AZURE,
@@ -657,7 +661,9 @@ pub async fn azure_login(app: AppHandle, db: State<'_, Db>, id: String) -> Resul
         az_account_set(&dir, sub).await?;
     }
     let validation = az_account_show(&dir).await?;
-    store_validation(db.inner(), &id, &validation).await
+    store_validation(db.inner(), &id, &validation).await?;
+    emit_changed(&app, AccountKind::Azure);
+    Ok(())
 }
 
 #[tauri::command]

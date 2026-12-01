@@ -1,3 +1,4 @@
+use super::accounts_sync::{emit_changed, AccountKind};
 use crate::db::Db;
 use crate::secrets;
 use serde::{Deserialize, Serialize};
@@ -209,6 +210,7 @@ pub async fn list_aws_accounts(db: State<'_, Db>) -> Result<Vec<AwsAccount>, Str
 
 #[tauri::command]
 pub async fn create_aws_account(
+    app: AppHandle,
     db: State<'_, Db>,
     payload: CreateAwsAccountPayload,
 ) -> Result<AwsAccount, String> {
@@ -240,6 +242,7 @@ pub async fn create_aws_account(
     .execute(db.inner())
     .await
     .map_err(|e| e.to_string())?;
+    emit_changed(&app, AccountKind::Aws);
 
     fetch_account(db.inner(), &id).await
 }
@@ -287,6 +290,7 @@ pub async fn update_aws_account(
     .execute(db.inner())
     .await
     .map_err(|e| e.to_string())?;
+    emit_changed(&app, AccountKind::Aws);
 
     // A region change must reach every project linked to this account, since
     // runs no longer rewrite the sandbox themselves.
@@ -332,6 +336,7 @@ pub async fn delete_aws_account(
         .execute(db.inner())
         .await
         .map_err(|e| e.to_string())?;
+    emit_changed(&app, AccountKind::Aws);
     super::project_git_accounts::repair_defaults(
         db.inner(),
         super::project_git_accounts::AWS,
