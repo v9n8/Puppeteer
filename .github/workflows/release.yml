@@ -499,6 +499,8 @@ jobs:
           "./$image" --appimage-extract > /dev/null
           rm "$image"
           cp "$GITHUB_WORKSPACE/$cli" "squashfs-root/usr/lib/Puppeteer/$cli"
+          # --appimage-extract leaves every dir 0700; appimagetool refuses that since build 370.
+          chmod -R a+rX squashfs-root
           # Tauri downloads this plugin into its cache while bundling.
           OUTPUT="$image" ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 \
             "$HOME/.cache/tauri/linuxdeploy-plugin-appimage.AppImage" --appdir squashfs-root
