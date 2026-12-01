@@ -33,6 +33,8 @@ pub struct StatsFilter {
     /// Claude account id, or [`NO_ACCOUNT`] for Claude usage made without a
     /// managed account (global `~/.claude`). Implies `engine = claude`.
     pub account_id: Option<String>,
+    /// Minutes east of UTC of the user's days (`stats_days`); none = UTC.
+    pub tz_offset_min: Option<i32>,
 }
 
 /// Filter/breakdown key for Claude usage with no managed account.
@@ -135,7 +137,7 @@ pub async fn get_usage_stats(
     usage_stats(db.inner(), &filter).await
 }
 
-async fn usage_stats(db: &Db, filter: &StatsFilter) -> Result<StatsResult, String> {
+pub(super) async fn usage_stats(db: &Db, filter: &StatsFilter) -> Result<StatsResult, String> {
     let mut qb = QueryBuilder::<Sqlite>::new(
         "SELECT u.run_id, u.project_id, u.project_name, u.engine, u.model, \
          u.input_tokens, u.output_tokens, u.cache_creation_tokens, u.cache_read_tokens, \
@@ -144,12 +146,7 @@ async fn usage_stats(db: &Db, filter: &StatsFilter) -> Result<StatsResult, Strin
          FROM run_usage u LEFT JOIN claude_accounts a ON a.id = u.claude_account_id \
          WHERE 1 = 1",
     );
-    if let Some(f) = filter.from.as_ref().filter(|s| !s.is_empty()) {
-        qb.push(" AND substr(u.created_at, 1, 10) >= ").push_bind(f.clone());
-    }
-    if let Some(t) = filter.to.as_ref().filter(|s| !s.is_empty()) {
-        qb.push(" AND substr(u.created_at, 1, 10) <= ").push_bind(t.clone());
-    }
+    super::stats_days::push_bounds(&mut qb, filter)?;
     if let Some(e) = filter.engine.as_ref().filter(|s| !s.is_empty()) {
         qb.push(" AND u.engine = ").push_bind(e.clone());
     }
@@ -204,7 +201,7 @@ async fn usage_stats(db: &Db, filter: &StatsFilter) -> Result<StatsResult, Strin
             .filter(|n| *n > 0)
             .unwrap_or(1);
         let created_at: String = row.get("created_at");
-        let date = created_at.chars().take(10).collect::<String>();
+        let date = super::stats_days::local_day(&created_at, filter.tz_offset_min.unwrap_or(0));
 
         summary.total_tokens += total;
         summary.total_input += input;

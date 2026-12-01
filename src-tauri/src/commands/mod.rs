@@ -60,6 +60,7 @@ pub mod settings_backup;
 pub mod skills;
 pub mod slack_threads;
 pub mod stats;
+pub(crate) mod stats_days;
 pub mod storage;
 pub mod sync_conflicts;
 pub mod secret_vault;

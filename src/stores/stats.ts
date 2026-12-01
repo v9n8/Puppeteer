@@ -8,6 +8,8 @@ export interface StatsFilter {
   project_id?: string | null
   /** Claude account id, or `NO_ACCOUNT` for usage without a managed account. */
   account_id?: string | null
+  /** Minutes east of UTC: days are grouped and filtered on the user's clock. */
+  tz_offset_min?: number | null
 }
 
 /** Account filter value for Claude usage made without a managed account (global ~/.claude). */

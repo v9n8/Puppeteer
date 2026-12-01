@@ -28,6 +28,8 @@ import { Button, Input, Card, AppSelect, PageHeader, Banner, InfoTip, Spinner } 
 import { useProjectsStore } from '@/stores/projects'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { errorText } from '@/lib/featureGate'
+import { createLatestRead } from '@/lib/latestRead'
+import { localYmd } from '@/lib/todoDue'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { enterUnlessIme } from '@/lib/imeKey'
 import { useConfirm } from '@/composables/useConfirm'
@@ -95,8 +97,8 @@ function rangeToDates(r: string): { from: string | null; to: string | null } {
   const now = new Date()
   const start = new Date(now)
   start.setDate(now.getDate() - (days - 1))
-  const fmt = (d: Date) => d.toISOString().slice(0, 10)
-  return { from: fmt(start), to: fmt(now) }
+  // Local days, as the backend groups them (toISOString would give UTC days).
+  return { from: localYmd(start), to: localYmd(now) }
 }
 
 const currentFilter = computed<StatsFilter>(() => {
@@ -107,6 +109,7 @@ const currentFilter = computed<StatsFilter>(() => {
     engine: engine.value || null,
     project_id: projectId.value || null,
     account_id: accountId.value || null,
+    tz_offset_min: -new Date().getTimezoneOffset(),
   }
 })
 
@@ -115,15 +118,23 @@ const stats = ref<StatsResult | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
 
+// Quick filter changes overlap: only the newest request may land.
+const latestLoad = createLatestRead()
+
 async function load() {
+  const isLatest = latestLoad.begin('stats')
   loading.value = true
   error.value = null
   try {
-    stats.value = await getUsageStats(currentFilter.value)
+    const res = await getUsageStats(currentFilter.value)
+    if (isLatest()) stats.value = res
   } catch (e) {
+    if (!isLatest()) return
+    // The old numbers belong to the previous filter: show the error alone.
+    stats.value = null
     error.value = String(e)
   } finally {
-    loading.value = false
+    if (isLatest()) loading.value = false
   }
 }
 
@@ -618,7 +629,7 @@ async function compact() {
 
       <!-- Empty state -->
       <div
-        v-if="!loading && !hasData"
+        v-if="!loading && !hasData && !error"
         class="flex flex-col items-center justify-center py-20 text-center"
       >
         <Coins class="h-8 w-8 text-muted-foreground/40 mb-3" />
