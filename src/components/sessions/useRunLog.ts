@@ -24,6 +24,7 @@ import {
 } from '@/lib/streamEvents'
 import type { RunSessionCore } from './useRunSessionCore'
 import { useLivePaging } from './useLivePaging'
+import { useHistoryPageBack } from './useHistoryPageBack'
 import { pageBackTo } from '@/lib/livePaging'
 
 /** Composer members the log reads before the composer exists. createRunSession
@@ -364,13 +365,17 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     })
   }
 
+  // The history window, read by the live pane's seeding (RT-07) and by prompt
+  // jumps above it, which page back so the newest records stay loaded.
+  const history = { runId: viewingLogRunId, hasStream: historyHasStream, entries: historyEntries, cursor: historyCursor,
+    hasMore: historyHasMore, hasMoreBelow: historyHasMoreBelow, preambleModel: historyPreambleModel,
+    contextTokens: historyContextTokens, contextStale: historyContextStale,
+    loadingMore: historyLoadingMore, firstSeq: firstLoadedSeq, el: historyEl }
+  const pageBack = useHistoryPageBack(runsStore, history, jumpToHistoryOffset)
   // RT-07: the live pane pages in the log's older part when its copy lacks it.
   const livePaging = useLivePaging({
     runsStore, live, currentRunId, outputEl, stickToBottom, scrollOutputToBottom,
-    pageInitial: HISTORY_PAGE_INITIAL, pageStep: HISTORY_PAGE_STEP,
-    history: { runId: viewingLogRunId, hasStream: historyHasStream, entries: historyEntries, cursor: historyCursor,
-      hasMore: historyHasMore, hasMoreBelow: historyHasMoreBelow, preambleModel: historyPreambleModel,
-      contextTokens: historyContextTokens, contextStale: historyContextStale },
+    pageInitial: HISTORY_PAGE_INITIAL, pageStep: HISTORY_PAGE_STEP, history,
   })
 
   // Re-evaluate the pin whenever the user scrolls the live output.
@@ -576,9 +581,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
         ? !historyLoading.value && (historyEntries.value.length > 0 || !!viewingLog.value)
         : liveEntries.value.length > 0 || liveOutputLines.value.length > 0,
     jumpTo: async (seq, offset) => {
-      if (!isViewingHistory.value || !historyHasStream.value) return
-      firstLoadedSeq.value = seq
-      await jumpToHistoryOffset(offset)
+      if (isViewingHistory.value && historyHasStream.value) await pageBack.loadTurn(seq, offset)
     },
   })
 
@@ -652,10 +655,9 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     { flush: 'post' },
   )
 
-  // "Top": back to the session's first prompt. The history pane may hold only a
-  // window of the log, so it jumps by offset (one window read) rather than
-  // paging the whole log into the DOM; a live copy still missing older pages
-  // pages back to it (RT-08), otherwise its top is the top of what it shows.
+  // "Top": back to the session's first prompt. A history window or a live copy
+  // still missing older pages pages back to it (RT-08), otherwise its top is the
+  // top of what it shows.
   function scrollToFirstTurn() {
     if (isViewingHistory.value || livePaging.liveHasMore.value) {
       void jumpToSessionTurn(0)
@@ -692,12 +694,10 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
       return
     }
 
-    // History + we know the prompt's byte offset → load a fresh window right there
-    // in one read, then land on it (now the window's first turn).
+    // History + we know the prompt's byte offset → page back to it, then land on it.
     const offset = navTurns.value[seq]?.offset
     if (isViewingHistory.value && typeof offset === 'number') {
-      firstLoadedSeq.value = seq
-      await jumpToHistoryOffset(offset)
+      await pageBack.loadTurn(seq, offset)
       await nextTick()
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
       const turn = promptTurns.value[seq - loadedTurnOffset.value]
