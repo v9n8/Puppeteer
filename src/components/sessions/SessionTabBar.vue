@@ -246,6 +246,8 @@ function compareTab(tab: FileTab) {
         :style="tabStyle(tab, i)"
         @pointerdown="startDrag(tab, i, $event)"
         @click="onTabClick(tab.id)"
+        @mousedown.middle.prevent
+        @auxclick.middle="close(tab.id)"
         @focus="focusedId = tab.id"
         @keydown="onKeydown($event, tab.id)"
         @contextmenu.prevent="openMenu($event, tab)"

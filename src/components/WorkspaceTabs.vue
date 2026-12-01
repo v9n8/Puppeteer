@@ -273,6 +273,8 @@ async function jumpTo(projectId: string) {
         :title="`${projectName(tab.projectId)} — ${t('misc.tabs.dragToReorder')}`"
         @pointerdown="startDrag(index, $event)"
         @click="onTabClick(tab.projectId)"
+        @mousedown.middle.prevent
+        @auxclick.middle="closeTab(tab.projectId, $event)"
         @contextmenu.prevent="openMenu(tab.projectId, $event)"
       >
         <!-- project colour dot; amber = awaiting permission, ping = running -->
