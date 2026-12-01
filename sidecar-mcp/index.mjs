@@ -36,6 +36,7 @@ import { devServerTools } from './lib/dev-servers.mjs';
 import { codeIndexTools } from './lib/code-index.mjs';
 import { formatEstimate } from './lib/todo-fields.mjs';
 import { disabledGroups, dropGroups, keepEnabled } from './lib/feature-groups.mjs';
+import { scanSkillWrites } from './lib/skill-scan.mjs';
 
 const SERVER_INFO = { name: 'puppeteer', version: '0.1.0' };
 // Fixed for the process: a run keeps the tools it was launched with.
@@ -1066,6 +1067,7 @@ const tools = {
   },
 };
 dropGroups(tools, DISABLED_GROUPS);
+scanSkillWrites(tools);
 
 function toolList() {
   return Object.entries(tools).map(([name, t]) => ({
