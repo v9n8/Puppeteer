@@ -11,6 +11,8 @@ import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useProjectsStore } from '@/stores/projects'
 import { useRunsStore } from '@/stores/runs'
 import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
+import { useTabDiscard } from '@/composables/useTabDiscard'
+import { runsLeftByRoute } from '@/lib/tabDiscard'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import type { PermissionRequest } from '@/components/PermissionPrompt.vue'
 import { parseDesktopNotify } from '@/lib/desktopNotify'
@@ -61,6 +63,7 @@ interface PendingRun {
 
 const route = useRoute()
 const router = useRouter()
+const { confirmLeaveFirst } = useTabDiscard()
 const { t } = useI18n()
 const live = useLiveRunsStore()
 const projectsStore = useProjectsStore()
@@ -109,14 +112,17 @@ async function runMetaFor(runId: string, projectId: string) {
   return meta
 }
 
-function navigateToRun(projectId: string, runId: string) {
+async function navigateToRun(projectId: string, runId: string) {
+  const to = { name: 'project-run-detail', params: { projectId, runId } }
+  // Unsaved file edits on screen: ask before the tab moves, so Cancel leaves it be.
+  const drop = await confirmLeaveFirst(runsLeftByRoute(router.currentRoute.value, to))
+  if (!drop) return
   // Register/open the project's workspace tab BEFORE routing — the run
   // workspace is keyed by projectId and driven by the tabs store, so a bare
   // router.push lands on an empty view when the tab isn't open yet.
   tabsStore.open(projectId, runId)
-  router
-    .push({ name: 'project-run-detail', params: { projectId, runId } })
-    .catch(() => {})
+  drop()
+  router.push(to).catch(() => {})
 }
 
 // --- Native OS notifications ---------------------------------------------
@@ -285,7 +291,7 @@ onMounted(async () => {
           .setFocus()
           .catch(() => {})
         if (projectId && runId) {
-          navigateToRun(projectId, runId)
+          void navigateToRun(projectId, runId)
         }
       },
     )

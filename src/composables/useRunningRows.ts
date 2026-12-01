@@ -24,7 +24,7 @@ export function useRunningRows() {
 
   /** Open the Session in the main window and mark it seen, as the dock does. */
   function openRow(r: RunningRow) {
-    open({
+    void open({
       runId: r.runId,
       projectId: r.projectId,
       status: r.status,

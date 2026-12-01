@@ -39,6 +39,8 @@ import {
 import { useChatDraftsStore } from '@/stores/chatDrafts'
 import { useMessageQueueStore } from '@/stores/messageQueue'
 import { useToast } from '@/composables/useToast'
+import { useTabDiscard } from '@/composables/useTabDiscard'
+import { runsLeftByRoute } from '@/lib/tabDiscard'
 import { useRunsStore } from '@/stores/runs'
 import { useConductorStore } from '@/stores/conductor'
 import { TRAY_OPEN_RUN, type TrayOpenRun } from '@/lib/tray'
@@ -79,6 +81,7 @@ export function useMainWindowEvents() {
   useSessionTabsStore()
   const { toast } = useToast()
   const { t } = useI18n()
+  const { confirmLeaveFirst } = useTabDiscard()
 
   // Global listener that mirrors backend-reported active runs into the liveRuns
   // store (see listenMainWindowEvents). Torn down on unmount to avoid a dangling subscription.
@@ -134,6 +137,20 @@ export function useMainWindowEvents() {
     const projectId =
       live.sessions.get(runId)?.projectId ?? runsStore.runMeta.get(runId)?.project_id ?? projectHint
     if (!projectId) return
+    await bringForward()
+    const to = { name: 'project-run-detail', params: { projectId, runId } }
+    // Unsaved file edits on screen: ask before the tab moves, so Cancel leaves it be.
+    const drop = await confirmLeaveFirst(runsLeftByRoute(router.currentRoute.value, to))
+    if (!drop) return
+    live.markSeen(runId)
+    // Open the project's workspace tab before routing — the run workspace is
+    // driven by the tabs store (see PermissionNotifier.navigateToRun).
+    tabsStore.open(projectId, runId)
+    drop()
+    router.push(to).catch(() => {})
+  }
+
+  async function bringForward() {
     try {
       const win = getCurrentWebviewWindow()
       await win.unminimize()
@@ -142,13 +159,6 @@ export function useMainWindowEvents() {
     } catch {
       /* best-effort focus */
     }
-    live.markSeen(runId)
-    // Open the project's workspace tab before routing — the run workspace is
-    // driven by the tabs store (see PermissionNotifier.navigateToRun).
-    tabsStore.open(projectId, runId)
-    router
-      .push({ name: 'project-run-detail', params: { projectId, runId } })
-      .catch(() => {})
   }
 
   // A router-less pop-out (Slack threads / PR Inbox window) asked to show an app
@@ -176,6 +186,11 @@ export function useMainWindowEvents() {
     if (newSessionPending.has(key)) return
     newSessionPending.add(key)
     try {
+      // Before anything is created, in front so the user sees the question:
+      // Cancel leaves no draft Session linked to the target.
+      await bringForward()
+      const drop = await confirmLeaveFirst(() => true)
+      if (!drop) return
       let runId: string
       try {
         runId = (await runsStore.createSessionRun(projectId)).id
@@ -191,6 +206,7 @@ export function useMainWindowEvents() {
         console.warn('[links] linking the new session failed', e)
       }
       await runsStore.refreshMeta(projectId).catch(() => {})
+      drop()
       await openRunFromTray(runId, projectId)
     } finally {
       newSessionPending.delete(key)

@@ -98,3 +98,28 @@ test('closing a project tab clears the flags it discarded, so the switch after i
   const discard = src('../../composables/useTabDiscard.ts')
   assert.match(discard, /for \(const key of keys\) dirty\.delete\(key\)/)
 })
+
+// A path that creates a Session or pins a project tab before it navigates must
+// ask first, else Cancel leaves the new Session or the moved tab behind; on
+// Discard it drops the flags right before the push, so the router guard does
+// not ask a second time.
+const askedBefore = (file, fnStart, sideEffect, navigate = 'router.push(') => {
+  const code = src(file)
+  const body = code.slice(code.indexOf(fnStart))
+  const ask = body.indexOf('confirmLeaveFirst(')
+  assert.ok(ask >= 0, `${file}: ${fnStart} asks`)
+  assert.ok(ask < body.indexOf(sideEffect), `${file}: ${fnStart} asks before ${sideEffect}`)
+  const drop = body.indexOf('drop()')
+  assert.ok(sideEffect && body.indexOf(sideEffect) < drop && drop < body.indexOf(navigate), `${file}: ${fnStart} drops the flags right before it navigates`)
+}
+
+test('a new session from another project tab or a task window asks before it is created', () => {
+  askedBefore('../../composables/useProjectSwitcher.ts', 'async function createSessionIn', 'createSessionRun(')
+  askedBefore('../../composables/useMainWindowEvents.ts', 'async function newSessionFromWindow', 'createSessionRun(', 'openRunFromTray(')
+})
+
+test('opening a run from the tray, a notification or the dock asks before it pins the project tab', () => {
+  askedBefore('../../composables/useMainWindowEvents.ts', 'async function openRunFromTray', 'tabsStore.open(')
+  askedBefore('../../components/PermissionNotifier.vue', 'async function navigateToRun', 'tabsStore.open(')
+  askedBefore('../../composables/useActiveRunRows.ts', 'async function open(row', 'tabsStore.open(')
+})

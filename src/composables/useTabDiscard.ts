@@ -49,6 +49,20 @@ export function useTabDiscard() {
     return ask(dirtyOfRuns(dirty, leaving))
   }
 
+  /**
+   * Leaving before the path changes anything (creates a Session, pins a project
+   * tab), so Cancel leaves nothing behind. On Discard: a callback that drops the
+   * discarded flags, to call right before the push, or the router guard would
+   * ask again. Null on Cancel.
+   */
+  async function confirmLeaveFirst(leaving: (runId: string) => boolean): Promise<(() => void) | null> {
+    const keys = dirtyKeysOfRuns(dirty, leaving)
+    if (!(await ask(dirtyOfRuns(keys, leaving)))) return null
+    return () => {
+      for (const key of keys) dirty.delete(key)
+    }
+  }
+
   async function ask(risky: SessionTabId[]): Promise<boolean> {
     if (!risky.length) return true
     const names = risky.map((id) => tabLabel(id.replace(/^file:/, '')).name).join(', ')
@@ -59,5 +73,5 @@ export function useTabDiscard() {
     })
   }
 
-  return { confirmDiscard, confirmDiscardRuns, confirmLeave }
+  return { confirmDiscard, confirmDiscardRuns, confirmLeave, confirmLeaveFirst }
 }

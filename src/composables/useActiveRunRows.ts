@@ -8,6 +8,8 @@ import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useRunsStore } from '@/stores/runs'
 import { useProjectsStore } from '@/stores/projects'
 import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
+import { useTabDiscard } from '@/composables/useTabDiscard'
+import { runsLeftByRoute } from '@/lib/tabDiscard'
 import { QUOTA_END_REASON } from '@/lib/runNotificationText'
 import { hasStuckAlert } from '@/lib/stuckNotify'
 
@@ -44,6 +46,7 @@ export function useActiveRunRows() {
   const runsStore = useRunsStore()
   const projectsStore = useProjectsStore()
   const tabsStore = useWorkspaceTabsStore()
+  const { confirmLeaveFirst } = useTabDiscard()
 
   const rows = computed<DockRow[]>(() => {
     const out: DockRow[] = []
@@ -208,7 +211,12 @@ export function useActiveRunRows() {
     return projectsStore.projects.find((p) => p.id === projectId)?.name ?? 'Project'
   }
 
-  function open(row: DockRow) {
+  async function open(row: DockRow) {
+    const to = { name: 'project-run-detail', params: { projectId: row.projectId, runId: row.runId } }
+    // Unsaved file edits on screen: ask before anything changes, so Cancel leaves
+    // the run unseen and the tab where it was.
+    const drop = await confirmLeaveFirst(runsLeftByRoute(router.currentRoute.value, to))
+    if (!drop) return
     // Opening the run counts as viewing it — clear its finished notification.
     live.markSeen(row.runId)
     // A conductor row stands in for its workers, so opening it acknowledges their
@@ -225,9 +233,8 @@ export function useActiveRunRows() {
     }
     tabsStore.open(row.projectId, row.runId)
     if (row.runId === activeRunId.value) return
-    router
-      .push({ name: 'project-run-detail', params: { projectId: row.projectId, runId: row.runId } })
-      .catch(() => {})
+    drop()
+    router.push(to).catch(() => {})
   }
 
   return {

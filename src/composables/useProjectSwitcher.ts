@@ -9,6 +9,7 @@ import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
 import { useProjectsStore } from '@/stores/projects'
 import { useRunsStore } from '@/stores/runs'
 import { useToast } from '@/composables/useToast'
+import { useTabDiscard } from '@/composables/useTabDiscard'
 import { runMenuAction } from '@/lib/appMenu'
 import { NEW_SESSION_ACTION } from '@/lib/keymap'
 import { previousProject } from '@/lib/projectSwitcher'
@@ -26,6 +27,7 @@ export function useProjectSwitcher() {
   const tabs = useWorkspaceTabsStore()
   const projects = useProjectsStore()
   const runs = useRunsStore()
+  const { confirmLeaveFirst } = useTabDiscard()
 
   /** The project on screen: its sessions or its settings. */
   const currentProjectId = computed(() =>
@@ -49,8 +51,12 @@ export function useProjectSwitcher() {
     if (creating) return
     creating = true
     try {
+      // The new Session replaces whatever is on screen.
+      const drop = await confirmLeaveFirst(() => true)
+      if (!drop) return
       const run = await runs.createSessionRun(projectId)
       tabs.open(projectId, run.id)
+      drop()
       await router.push({ name: 'project-run-detail', params: { projectId, runId: run.id } })
     } catch (e) {
       toast.error(t('run.createSessionFailed', { error: String(e) }))
