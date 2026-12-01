@@ -110,21 +110,23 @@ function summary(r: Release): string {
 
     <!-- Updates -->
     <Card v-if="showUpdates" body-class="space-y-3 p-4" data-settings-id="about-updates">
-      <div class="flex items-center gap-3">
-        <div class="min-w-0 flex-1" role="status">
-          <p class="text-sm text-foreground">{{ line.text }}</p>
-          <p v-if="line.note" class="mt-0.5 text-xs text-muted-foreground">{{ line.note }}</p>
-        </div>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span class="text-sm text-foreground tabular-nums">{{ line.lastChecked }}</span>
         <Button
-          v-if="line.action === 'check' || line.action === 'checking' || line.action === 'retry'"
+          v-if="line.check !== 'none'"
           variant="outline"
-          :disabled="line.action === 'checking'"
+          size="xs"
+          :disabled="line.check === 'checking' || line.install === 'installing'"
           @click="check()"
         >
-          {{ line.action === 'checking' ? t('about.checking') : line.action === 'retry' ? t('about.retry') : t('about.check') }}
+          {{ line.check === 'checking' ? t('about.checking') : t('about.check') }}
         </Button>
-        <Button v-else-if="line.action === 'install' || line.action === 'installing'" :disabled="line.action === 'installing'" @click="install()">
-          {{ line.action === 'installing' ? t('update.installing') : t('update.install') }}
+      </div>
+      <!-- What the last check found, with Update beside a new version. -->
+      <div v-if="line.text" class="flex items-center gap-3">
+        <p class="min-w-0 flex-1 text-xs text-muted-foreground" role="status">{{ line.text }}</p>
+        <Button v-if="line.install !== 'none'" size="xs" :disabled="line.install === 'installing'" @click="install()">
+          {{ line.install === 'installing' ? t('update.installing') : t('update.install') }}
         </Button>
       </div>
       <div class="flex items-center gap-1.5">

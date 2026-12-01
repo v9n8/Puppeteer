@@ -23,8 +23,10 @@ export function updateStatusFrom(outcome: UpdateCheckResult | { error: unknown }
   return { status: outcome.status, version: null, error: null }
 }
 
-/** The button beside the line; `checking` and `installing` are the disabled forms. */
-export type UpdateAction = 'none' | 'check' | 'checking' | 'retry' | 'install' | 'installing'
+/** The Check button after the last-check time; `checking` is its disabled form. */
+export type CheckAction = 'none' | 'check' | 'checking'
+/** The Update button beside the result; `installing` is its disabled form. */
+export type InstallAction = 'none' | 'install' | 'installing'
 
 export interface UpdateLineInput extends UpdateState {
   /** `app.auto_update` is on. */
@@ -36,26 +38,37 @@ export interface UpdateLineInput extends UpdateState {
 
 type Translate = (key: string, params?: Record<string, string>) => string
 
-export function updateLine(
-  s: UpdateLineInput,
-  t: Translate,
-  formatTime: (ms: number) => string,
-): { text: string; note: string | null; action: UpdateAction } {
-  if (!s.enabled) return { text: t('update.card.disabled'), note: null, action: 'none' }
-  if (s.status === 'unsupported') return { text: t('update.card.unsupported'), note: null, action: 'none' }
-  // The second line: when it last checked. That it checks at launch is the
-  // switch's tip (update.card.onLaunch), not repeated here.
-  const note = s.lastCheckedAt === null ? null : t('update.card.lastChecked', { time: formatTime(s.lastCheckedAt) })
+export interface UpdateLine {
+  /** Always shown: the time of the last finished check, or that there was none. */
+  lastChecked: string
+  /** What the last check found; null while there is nothing to say (not checked yet, checking). */
+  text: string | null
+  check: CheckAction
+  install: InstallAction
+}
+
+export function updateLine(s: UpdateLineInput, t: Translate, formatTime: (ms: number) => string): UpdateLine {
+  const lastChecked = t('update.card.lastChecked', {
+    time: s.lastCheckedAt === null ? t('update.card.never') : formatTime(s.lastCheckedAt),
+  })
+  const none = { lastChecked, check: 'none', install: 'none' } as const
+  if (!s.enabled) return { ...none, text: t('update.card.disabled') }
+  if (s.status === 'unsupported') return { ...none, text: t('update.card.unsupported') }
   switch (s.status) {
     case 'checking':
-      return { text: t('update.card.checking'), note, action: 'checking' }
+      return { ...none, text: null, check: 'checking' }
     case 'up_to_date':
-      return { text: t('update.card.upToDate'), note, action: 'check' }
+      return { ...none, text: t('update.card.upToDate'), check: 'check' }
     case 'available':
-      return { text: t('update.available', { version: s.version ?? '' }), note, action: s.installing ? 'installing' : 'install' }
+      return {
+        ...none,
+        text: t('update.available', { version: s.version ?? '' }),
+        check: 'check',
+        install: s.installing ? 'installing' : 'install',
+      }
     case 'error':
-      return { text: t('update.card.error', { error: s.error ?? '' }), note, action: 'retry' }
+      return { ...none, text: t('update.card.error', { error: s.error ?? '' }), check: 'check' }
     default:
-      return { text: t('update.card.idle'), note, action: 'check' }
+      return { ...none, text: null, check: 'check' }
   }
 }

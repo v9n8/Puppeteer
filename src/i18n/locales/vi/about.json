@@ -1,8 +1,7 @@
 {
   "updates": "Cập nhật",
-  "check": "Kiểm tra cập nhật",
+  "check": "Kiểm tra",
   "checking": "Đang kiểm tra…",
-  "retry": "Thử lại",
   "whatsNew": "Có gì mới",
   "noNotes": "Chưa có ghi chú cho bản nào.",
   "release": "Puppeteer {version}",

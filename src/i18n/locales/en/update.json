@@ -10,11 +10,10 @@
   "card": {
     "disabled": "Turned off in Settings › Features",
     "unsupported": "This build can't update itself",
-    "checking": "Checking…",
-    "idle": "Not checked yet.",
     "upToDate": "You have the latest version.",
     "error": "Couldn't check: {error}.",
     "onLaunch": "Checks each time Puppeteer opens.",
-    "lastChecked": "Last checked {time}."
+    "lastChecked": "Last checked: {time}",
+    "never": "Not checked yet"
   }
 }

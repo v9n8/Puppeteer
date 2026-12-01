@@ -1,8 +1,7 @@
 {
   "updates": "Updates",
-  "check": "Check for updates",
+  "check": "Check",
   "checking": "Checking…",
-  "retry": "Try again",
   "whatsNew": "What's new",
   "noNotes": "No notes for any release yet.",
   "release": "Puppeteer {version}",

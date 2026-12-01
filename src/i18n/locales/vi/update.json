@@ -10,11 +10,10 @@
   "card": {
     "disabled": "Đã tắt ở Cài đặt › Tính năng",
     "unsupported": "Bản này không tự cập nhật được",
-    "checking": "Đang kiểm tra…",
-    "idle": "Chưa kiểm tra.",
     "upToDate": "Đã là bản mới nhất.",
     "error": "Không kiểm tra được: {error}.",
     "onLaunch": "Tự kiểm tra mỗi lần mở Puppeteer.",
-    "lastChecked": "Kiểm tra lần cuối: {time}."
+    "lastChecked": "Lần cập nhật cuối: {time}",
+    "never": "Chưa kiểm tra"
   }
 }

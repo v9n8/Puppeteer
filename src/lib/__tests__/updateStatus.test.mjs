@@ -20,40 +20,56 @@ test('updateStatusFrom: each answer of check_update, and a thrown error', () => 
   assert.deepEqual(updateStatusFrom({ error: 'no manifest' }), { status: 'error', version: null, error: 'no manifest' })
 })
 
-test('updateLine: not checked yet offers the check, with no last-check note', () => {
-  assert.deepEqual(line({}), { text: 'update.card.idle', note: null, action: 'check' })
+const NEVER = 'update.card.lastChecked{"time":"update.card.never"}'
+const AT_9 = 'update.card.lastChecked{"time":"@9"}'
+
+test('updateLine: not checked yet says so after the label and offers the check', () => {
+  assert.deepEqual(line({}), { lastChecked: NEVER, text: null, check: 'check', install: 'none' })
 })
 
-test('updateLine: once checked, the note gives the time of the last check whatever the outcome', () => {
+test('updateLine: once checked, the label gives the time of the last check whatever the outcome', () => {
   for (const over of [{ status: 'up_to_date' }, { status: 'available', version: '1.2.0' }, { status: 'error', error: 'offline' }]) {
-    assert.equal(line({ ...over, lastCheckedAt: 9 }).note, 'update.card.lastChecked{"time":"@9"}')
+    assert.equal(line({ ...over, lastCheckedAt: 9 }).lastChecked, AT_9)
   }
 })
 
-test('updateLine: checking locks the button', () => {
-  assert.equal(line({ status: 'checking' }).action, 'checking')
+test('updateLine: checking locks the check and says nothing yet', () => {
+  assert.deepEqual(line({ status: 'checking', lastCheckedAt: 9 }), { lastChecked: AT_9, text: null, check: 'checking', install: 'none' })
 })
 
 test('updateLine: up to date, available, error', () => {
   assert.deepEqual(line({ status: 'up_to_date', lastCheckedAt: 9 }), {
+    lastChecked: AT_9,
     text: 'update.card.upToDate',
-    note: 'update.card.lastChecked{"time":"@9"}',
-    action: 'check',
+    check: 'check',
+    install: 'none',
   })
   assert.deepEqual(line({ status: 'available', version: '1.2.0' }), {
+    lastChecked: NEVER,
     text: 'update.available{"version":"1.2.0"}',
-    note: null,
-    action: 'install',
+    check: 'check',
+    install: 'install',
   })
-  assert.equal(line({ status: 'available', version: '1.2.0', installing: true }).action, 'installing')
+  assert.equal(line({ status: 'available', version: '1.2.0', installing: true }).install, 'installing')
   assert.deepEqual(line({ status: 'error', error: 'offline' }), {
+    lastChecked: NEVER,
     text: 'update.card.error{"error":"offline"}',
-    note: null,
-    action: 'retry',
+    check: 'check',
+    install: 'none',
   })
 })
 
-test('updateLine: switched off and unsupported builds offer nothing', () => {
-  assert.deepEqual(line({ enabled: false, status: 'available', version: '1.2.0' }), { text: 'update.card.disabled', note: null, action: 'none' })
-  assert.deepEqual(line({ status: 'unsupported', lastCheckedAt: 9 }), { text: 'update.card.unsupported', note: null, action: 'none' })
+test('updateLine: switched off and unsupported builds keep the label but offer nothing', () => {
+  assert.deepEqual(line({ enabled: false, status: 'available', version: '1.2.0' }), {
+    lastChecked: NEVER,
+    text: 'update.card.disabled',
+    check: 'none',
+    install: 'none',
+  })
+  assert.deepEqual(line({ status: 'unsupported', lastCheckedAt: 9 }), {
+    lastChecked: AT_9,
+    text: 'update.card.unsupported',
+    check: 'none',
+    install: 'none',
+  })
 })
