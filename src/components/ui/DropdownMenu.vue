@@ -12,6 +12,7 @@
 // actions) stays fully visible. It is re-placed when its size changes while
 // open, staying on the side it opened on.
 import { ref, nextTick, onBeforeUnmount, watch } from 'vue'
+import { isImeKey } from '@/lib/imeKey'
 
 const props = withDefaults(
   defineProps<{
@@ -110,9 +111,12 @@ function moveFocus(step: 1 | -1) {
 }
 function onKey(e: Event) {
   const pressed = (e as KeyboardEvent).key
-  // Esc is taken here: a panel behind the menu must not close with it.
+  // Esc is taken here: a panel or Modal behind the menu must not close with it.
+  // The Esc that cancels IME text in a field of the menu is not a close.
   if (pressed === 'Escape') {
+    if (isImeKey(e as KeyboardEvent)) return
     e.preventDefault()
+    e.stopPropagation()
     close()
   } else if ((pressed === 'ArrowDown' || pressed === 'ArrowUp') && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
     e.preventDefault()

@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { ChevronDown, Check, Star } from 'lucide-vue-next'
 import { controlHeight, selectOption, selectSize } from './ui/controlStyles'
 import DropdownLabel from './ui/DropdownLabel.vue'
+import { useEscapeClose } from '@/composables/useEscapeClose'
 
 interface Option {
   value: string
@@ -51,6 +52,8 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const isOpen = ref(false)
+// Esc closes only the list, not a Modal around it (capture phase, IME-safe).
+useEscapeClose(isOpen)
 const highlightedIndex = ref(-1)
 const triggerRef = ref<HTMLButtonElement | null>(null)
 const listRef = ref<HTMLUListElement | null>(null)
@@ -177,7 +180,6 @@ function onKeydown(e: KeyboardEvent) {
         select(props.options[highlightedIndex.value].value)
       }
       break
-    case 'Escape':
     case 'Tab':
       close()
       break

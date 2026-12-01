@@ -64,7 +64,10 @@ function onClick() {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') hide()
+  if (e.key !== 'Escape') return
+  // A pinned tip is open like a popover: its Esc must not also close the Modal under it.
+  if (pinned.value) e.stopPropagation()
+  hide()
 }
 
 // Capture phase, so a click on another control closes the tip before that
