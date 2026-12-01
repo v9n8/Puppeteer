@@ -35,7 +35,7 @@ export interface Release {
 export const RELEASES: Release[] = [
   {
     version: '0.1.0',
-    date: '2026-11-30',
+    date: '2026-12-01',
     items: [
       {
         kind: 'added',
@@ -66,6 +66,26 @@ export const RELEASES: Release[] = [
         kind: 'added',
         en: 'Puppeteer checks for a new version each time it opens and installs it when you agree.',
         vi: 'Puppeteer tự kiểm tra bản mới mỗi lần mở và cài khi bạn đồng ý.',
+      },
+      {
+        kind: 'added',
+        en: 'Skill changes made by Sessions nobody watches (schedules, Remote Control, Conductor workers) wait in Library › Skills for your approval, with a diff.',
+        vi: 'Thay đổi Skill từ các Session không ai theo dõi (lịch chạy, Remote Control, worker của Conductor) sẽ chờ bạn duyệt trong Library › Skills, kèm diff.',
+      },
+      {
+        kind: 'added',
+        en: 'Skills an agent writes are checked for hidden characters, commands that send secrets out, and requests to turn permission checks off.',
+        vi: 'Skill do agent viết được kiểm tra ký tự ẩn, lệnh gửi secret ra ngoài và yêu cầu tắt kiểm tra quyền.',
+      },
+      {
+        kind: 'added',
+        en: 'Auto-compact starts at 400k tokens by default, and Settings accepts a custom limit.',
+        vi: 'Auto-compact mặc định bắt đầu ở 400k token, và Settings cho nhập mức tuỳ chọn.',
+      },
+      {
+        kind: 'added',
+        en: 'A scheduled or Remote turn with a time limit is asked to wrap up and summarise at 80% of it.',
+        vi: 'Lượt chạy theo lịch hoặc từ Remote có giới hạn thời gian sẽ được nhắc kết thúc và tóm tắt khi dùng hết 80% thời gian.',
       },
     ],
   },
