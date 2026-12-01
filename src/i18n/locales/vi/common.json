@@ -17,6 +17,7 @@
   "noResults": "Không có kết quả phù hợp",
   "refresh": "Làm mới",
   "retry": "Thử lại",
+  "settingsLoadFailed": "Không tải được cài đặt: {error}",
   "remove": "Gỡ bỏ",
   "copy": "Chép",
   "copied": "Đã chép",

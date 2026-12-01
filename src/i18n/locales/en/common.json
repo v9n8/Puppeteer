@@ -17,6 +17,7 @@
   "noResults": "No matches",
   "refresh": "Refresh",
   "retry": "Retry",
+  "settingsLoadFailed": "Could not load the settings: {error}",
   "remove": "Remove",
   "copy": "Copy",
   "copied": "Copied",

@@ -12,7 +12,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { useI18n } from 'vue-i18n'
 import DetachButton from '@/components/app/DetachButton.vue'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
-import { InfoTip } from '@/components/ui'
+import { Banner, Button, InfoTip } from '@/components/ui'
 import DevicesSettings, { type DevicesTab } from '@/components/DevicesSettings.vue'
 import InboxApiSettings from '@/components/InboxApiSettings.vue'
 import FocusSettings from '@/components/FocusSettings.vue'
@@ -47,6 +47,7 @@ import {
   type SettingsPlace, type SettingsSectionId,
 } from '@/lib/settingsSections'
 import { openSettingsWindow } from '@/lib/settingsWindow'
+import { errorText } from '@/lib/featureGate'
 import type { ScreenTarget } from '@/lib/detachedScreens'
 import type { ConnectionFilter } from '@/lib/connectionTypes'
 import type { SearchEntry } from '@/lib/settingsSearch'
@@ -115,7 +116,13 @@ const claudeStore = useClaudeAccountsStore()
 const codexStore = useCodexAccountsStore()
 const { total: connectionsCount } = useConnectionSources()
 
-onMounted(async () => {
+// A failed load leaves the form on its defaults; showing them (or saving them)
+// would pass them off as the user's settings, so the screen offers Retry instead.
+const loadError = ref<string | null>(null)
+
+async function init() {
+  loading.value = true
+  loadError.value = null
   try {
     await load()
     await ghStore.fetch()
@@ -124,15 +131,20 @@ onMounted(async () => {
     await claudeStore.fetch()
     await codexStore.fetch()
     budget.refresh()
-    unlistenPlanUsage = await listen<{ provider?: string }>('plan_usage_updated', (e) => {
+    // ??=: a Retry must not register the listeners twice.
+    unlistenPlanUsage ??= await listen<{ provider?: string }>('plan_usage_updated', (e) => {
       // Claude plan usage feeds the budget guardrail verdict — keep the badge synced.
       if (e.payload?.provider !== 'codex' && !budget.refreshingPlan) budget.refresh()
     })
-    unlistenBudgetStatus = await listen('budget_status_updated', () => budget.refresh())
+    unlistenBudgetStatus ??= await listen('budget_status_updated', () => budget.refresh())
+  } catch (e) {
+    loadError.value = errorText(e, t)
   } finally {
     loading.value = false
   }
-})
+}
+
+onMounted(init)
 
 onUnmounted(() => {
   if (unlistenPlanUsage) unlistenPlanUsage()
@@ -270,6 +282,13 @@ const mergePath = computed(() => settingsHref(settingsLocation(currentPlace.valu
           <div v-for="i in 3" :key="i" class="h-28 bg-card rounded-lg border border-border animate-pulse" />
         </div>
 
+        <Banner v-else-if="loadError" tone="destructive" class="max-w-[832px]">
+          {{ t('common.settingsLoadFailed', { error: loadError }) }}
+          <template #actions>
+            <Button variant="outline" size="xs" @click="init()">{{ t('common.retry') }}</Button>
+          </template>
+        </Banner>
+
         <div v-else class="max-w-[832px]">
 
         <GeneralSettings v-show="activeSection === 'general'" />
@@ -333,7 +352,7 @@ const mergePath = computed(() => settingsHref(settingsLocation(currentPlace.valu
         <!-- Which models each engine may use. Kept mounted (v-show) so unsaved switches survive
              a visit to another section (the Save dialog links to them); it re-reads the lists
              each time it is shown, and ⌘S saves only while it is. -->
-        <div v-if="!loading" v-show="activeSection === 'model'" class="max-w-4xl">
+        <div v-if="!loading && !loadError" v-show="activeSection === 'model'" class="max-w-4xl">
           <ModelSettings :active="activeSection === 'model'" @open-section="openPlace({ section: $event })" />
         </div>
 
