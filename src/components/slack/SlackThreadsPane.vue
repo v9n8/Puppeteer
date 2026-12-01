@@ -361,7 +361,7 @@ const reloading = ref(false)
 async function reloadAll() {
   reloading.value = true
   try {
-    await Promise.all([store.fetchList(), store.reloadView()])
+    await Promise.all([store.fetchList(search.value), store.reloadView()])
   } finally {
     reloading.value = false
   }
@@ -371,7 +371,7 @@ let listTimer: ReturnType<typeof setTimeout> | null = null
 let viewTimer: ReturnType<typeof setTimeout> | null = null
 function scheduleList() {
   if (listTimer) clearTimeout(listTimer)
-  listTimer = setTimeout(() => void store.fetchList(), 300)
+  listTimer = setTimeout(() => void store.fetchList(search.value), 300)
 }
 function scheduleView() {
   if (viewTimer) clearTimeout(viewTimer)
@@ -435,7 +435,7 @@ onMounted(async () => {
   } catch {
     /* running outside the Tauri shell */
   }
-  await store.fetchList()
+  await store.fetchList(search.value)
   // In the window an event may already have selected a thread meanwhile; keep it.
   const first = (props.standalone ? store.selectedId : null) ?? props.id ?? store.selectedId ?? visibleThreads.value[0]?.id ?? null
   if (first && first !== store.selectedId) await select(first)
@@ -481,7 +481,7 @@ onBeforeUnmount(() => {
         :reloading="reloading"
         @select="select"
         @add="openAdd()"
-        @retry="store.fetchList()"
+        @retry="store.fetchList(search)"
         @toggle-pin="floating?.togglePin()"
         @reload="reloadAll"
       />
