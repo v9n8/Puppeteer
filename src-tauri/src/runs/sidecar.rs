@@ -1512,7 +1512,7 @@ pub async fn drain_sidecar(
     // A turn finishing is not user activity, so it must not float the run in
     // History. last_activity_at is only pinned to the run's existing sort key
     // (old row values) so the new finished_at can't take over the COALESCE.
-    let _ = sqlx::query(
+    crate::runs::db_retry::execute_with_retry("status", &run_id, || sqlx::query(
         "UPDATE runs SET status = ?, finished_at = ?, \
          last_activity_at = COALESCE(last_activity_at, finished_at, started_at, created_at, ?), \
          output_path = ? WHERE id = ?",
@@ -1520,9 +1520,9 @@ pub async fn drain_sidecar(
     .bind(final_status)
     .bind(&finished_at)
     .bind(&finished_at)
-    .bind(log_path.to_string_lossy().as_ref())
+    .bind(log_path.to_string_lossy().into_owned())
     .bind(&run_id)
-    .execute(&db_pool)
+    .execute(&db_pool))
     .await;
 
     // Read from the DB, not memory: a quota stop's registry entry may already
@@ -1805,10 +1805,10 @@ async fn capture_session_id(
         }
         *g = Some(sid.clone());
     }
-    let _ = sqlx::query("UPDATE runs SET session_id = ? WHERE id = ?")
+    crate::runs::db_retry::execute_with_retry("session_id", run_id, || sqlx::query("UPDATE runs SET session_id = ? WHERE id = ?")
         .bind(&sid)
         .bind(run_id)
-        .execute(db_pool)
+        .execute(db_pool))
         .await;
 }
 
