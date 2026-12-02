@@ -216,27 +216,41 @@ pub async fn confirm(db: &Db, conductor_run_id: &str) {
     }
 }
 
-/// True when the conductor read every one of `results` itself (CO-10): the
-/// wake for them is skipped, and the mark moves past them. Their cards are
-/// still drawn (CO-19): a worker read by `session_wait` had no other.
-pub async fn skip_if_read(db: &Db, registry: &RunRegistry, conductor_run_id: &str, results: &[WorkerResult]) -> bool {
+/// Whether a wake was skipped, and where its cards went.
+#[derive(Debug, PartialEq)]
+pub enum Skip {
+    No,
+    Done,
+    /// Into the log file of a conductor no longer live: the open session
+    /// re-reads it only when told (`sessions:changed`).
+    CardsInFile,
+}
+
+/// Skipped when the conductor read every one of `results` itself (CO-10):
+/// the mark moves past them. Their cards are still drawn (CO-19): a worker
+/// read by `session_wait` had no other.
+pub async fn skip_if_read(db: &Db, registry: &RunRegistry, conductor_run_id: &str, results: &[WorkerResult]) -> Skip {
     if !super::nudge_reports::all_read(results) {
-        return false;
+        return Skip::No;
     }
-    draw_read(db, registry, conductor_run_id, results).await;
+    let in_file = draw_read(db, registry, conductor_run_id, results).await;
     mark_reported(db, conductor_run_id, results).await;
-    true
+    if in_file {
+        Skip::CardsInFile
+    } else {
+        Skip::Done
+    }
 }
 
 /// The cards of workers the conductor read itself, less those a lost nudge
 /// already drew. No nudge goes with them, and the record says so: the session
 /// pairs a card record with the nudge next to it otherwise. A live conductor
 /// gets it like a nudge's; one whose sidecar is gone (the usual case, the
-/// skip follows its turn's end) in its log file.
-async fn draw_read(db: &Db, registry: &RunRegistry, conductor_run_id: &str, results: &[WorkerResult]) {
+/// skip follows its turn's end) in its log file: true then.
+async fn draw_read(db: &Db, registry: &RunRegistry, conductor_run_id: &str, results: &[WorkerResult]) -> bool {
     let mut fresh = super::nudge_delivery::uncarded(conductor_run_id, results);
     if fresh.is_empty() {
-        return;
+        return false;
     }
     for r in &mut fresh {
         r.status = super::nudge_reports::status_as_read(r);
@@ -245,22 +259,24 @@ async fn draw_read(db: &Db, registry: &RunRegistry, conductor_run_id: &str, resu
     let log_buf = registry.lock().await.get(conductor_run_id).map(|h| h.log_buf.clone());
     if let Some(log_buf) = log_buf {
         log_buf.lock().await.push_str(&record);
-        return;
+        return false;
     }
     let path = match crate::commands::runs::fetch_run_log_row(db, conductor_run_id).await {
         // Only the file our own drain writes; a CLI transcript is not ours to edit.
         Ok(row) => match crate::commands::runs::resolve_log_source(&row, conductor_run_id) {
             Some((crate::commands::runs::LogSource::Conventional, path)) => path,
-            _ => return,
+            _ => return false,
         },
         Err(e) => {
             tracing::warn!(event = "worker_results_card_failed", run_id = %conductor_run_id, error = %e);
-            return;
+            return false;
         }
     };
     if let Err(e) = crate::runs::turn_cut::append_line(&path, &record) {
         tracing::warn!(event = "worker_results_card_failed", run_id = %conductor_run_id, error = %e);
+        return false;
     }
+    true
 }
 
 /// Move the mark past `results` without a nudge or cards: the wake for them
@@ -701,7 +717,7 @@ mod tests {
         assert!(wait.contains("Merged"));
 
         let results = collect(&db, "c-waited", &HashMap::new()).await;
-        assert!(skip_if_read(&db, &registry, "c-waited", &results).await);
+        assert_eq!(skip_if_read(&db, &registry, "c-waited", &results).await, Skip::CardsInFile);
         let log = std::fs::read_to_string(&conductor_log).unwrap();
         let cards = records(&log);
         assert_eq!(cards.len(), 1);
@@ -732,7 +748,7 @@ mod tests {
         for r in &results {
             crate::conductor::nudge_reports::mark_read(&r.id, &r.finished_at);
         }
-        assert!(skip_if_read(&db, &registry, "c-drawn", &results).await);
+        assert_eq!(skip_if_read(&db, &registry, "c-drawn", &results).await, Skip::Done);
         let buf = registry.lock().await.get("c-drawn").unwrap().log_buf.clone();
         let cards = records(&buf.lock().await);
         let ids: Vec<_> = cards.iter().map(|c| c["workers"].as_array().unwrap().len()).collect();

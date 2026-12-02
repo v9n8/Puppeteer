@@ -162,7 +162,11 @@ async fn wake_conductor(
     // right after session_wait, CO-10): a wake would cost a whole model call
     // over its context just to repeat that. Skip it, move the mark past them,
     // and give the slot back; a wake deferred in the meantime goes out now.
-    if crate::conductor::worker_results::skip_if_read(&db, &registry_from(app), conductor_run_id, &results).await {
+    let skip = crate::conductor::worker_results::skip_if_read(&db, &registry_from(app), conductor_run_id, &results).await;
+    if skip == crate::conductor::worker_results::Skip::CardsInFile {
+        cards_written(app, cst, conductor_run_id);
+    }
+    if skip != crate::conductor::worker_results::Skip::No {
         if cst.turn_ended(conductor_run_id) {
             Box::pin(wake_conductor(app, cst, conductor_run_id)).await;
         }
@@ -225,6 +229,15 @@ async fn wake_conductor(
             cst.defer_wake(conductor_run_id);
         }
     }
+}
+
+/// Cards went into the log file of a conductor no longer live. Its open
+/// session stopped listening at `run:done`, so it is told to re-read the log,
+/// the way an outside change to a session is (`runs::session_watcher`).
+fn cards_written(app: &tauri::AppHandle, cst: &ConductorState, conductor_run_id: &str) {
+    use tauri::Emitter;
+    let Some(project_id) = cst.session(conductor_run_id).map(|s| s.project_id) else { return };
+    let _ = app.emit("sessions:changed", serde_json::json!({ "project_id": project_id, "run_id": conductor_run_id }));
 }
 
 /// The mode a woken conductor resumes with: the one it last ran with. Without
@@ -389,7 +402,7 @@ mod tests {
         let src = include_str!("wake.rs").replace("\r\n", "\n");
         let body = &src[src.find("async fn wake_conductor(").unwrap()..];
         let at = |s: &str| body.find(s).unwrap_or_else(|| panic!("missing {s}"));
-        let skip = at("if crate::conductor::worker_results::skip_if_read(&db, &registry_from(app), conductor_run_id, &results).await {");
+        let skip = at("if skip != crate::conductor::worker_results::Skip::No {");
         assert!(at("worker_results::collect(&db, conductor_run_id, &idle)") < skip);
         assert!(skip < at("worker_results::nudge(&db, conductor_run_id, &mut results)"));
         assert!(skip < at("resume_run_with("));
