@@ -11,10 +11,12 @@ import {
 import FindBar from '@/components/FindBar.vue'
 import StreamLog from '@/components/StreamLog.vue'
 import TurnCutMark from './TurnCutMark.vue'
+import PromptSuggestionChip from './PromptSuggestionChip.vue'
 import InlinePermissionBlock from '@/components/permission/InlinePermissionBlock.vue'
 import { DropdownMenu, DropdownItem, DropdownLabel, Spinner } from '@/components/ui'
 import { turnCounterLabel } from '@/lib/turnPosition'
 import { fallbackLastTurnCut } from '@/lib/turnCut'
+import { shownSuggestion } from '@/lib/promptSuggestion'
 import { vMermaid } from '@/lib/mermaid'
 import { vCopyCode } from '@/lib/copyCode'
 import { hrefFileRef, parseLineRef, decorateFileLinks } from '@/lib/fileLinks'
@@ -36,7 +38,7 @@ const {
   onOutputPointerDown, historyAwayFromBottom, scrollHistoryToLatest, onHistoryScroll,
   runFind, findOpen, logHits, logHitsTruncated, logSearching, logSearchActive,
   jumpToLogHit, jumpToLiveHit, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, quoteSets, quoteReveal,
-  jumpToQuote, session, project, liveHasMore, liveLoadingMore, showEarlierLive,
+  jumpToQuote, session, project, liveHasMore, liveLoadingMore, showEarlierLive, insertCaptureRef,
 } = useRunSession()
 // Which prompt (Lượt n) each hit of the whole log sits in.
 const logHitTurns = computed(() => {
@@ -49,6 +51,9 @@ const historyFallbackCut = computed(() =>
   historyHasMoreBelow.value ? null : fallbackLastTurnCut(historyEntries.value, currentRun.value),
 )
 const liveFallbackCut = computed(() => fallbackLastTurnCut(liveEntries.value, currentRun.value))
+// The SDK's suggested next prompt (UX-104), under the last turn only.
+const historySuggestion = computed(() => (historyHasMoreBelow.value || historyFallbackCut.value ? null : shownSuggestion(historyEntries.value)))
+const liveSuggestion = computed(() => (liveHasStream.value && !liveFallbackCut.value ? shownSuggestion(liveEntries.value) : null))
 
 // Floating column (E8): round 32px buttons, icons only.
 const NAV_BTN =
@@ -276,6 +281,12 @@ function onOpenUrl(url: string) {
             @quote-jump="jumpToQuote"
           />
           <TurnCutMark v-if="historyFallbackCut" :cut="historyFallbackCut" />
+          <PromptSuggestionChip
+            v-if="historySuggestion && currentRunId"
+            :run-id="currentRunId"
+            :text="historySuggestion"
+            @use="insertCaptureRef"
+          />
           <!-- Newer records below the loaded window (only after a jump into
                the middle of the log). Scrolling down loads them too. -->
           <div v-if="historyHasMoreBelow" class="search-skip mt-3 flex justify-center">
@@ -354,6 +365,12 @@ function onOpenUrl(url: string) {
           <div v-if="currentStatus === 'running'" class="text-emerald-500 dark:text-emerald-400 animate-pulse mt-1 select-none font-mono text-xs">▌</div>
         </template>
         <TurnCutMark v-if="liveHasStream && liveFallbackCut" :cut="liveFallbackCut" />
+        <PromptSuggestionChip
+          v-if="liveSuggestion && currentRunId"
+          :run-id="currentRunId"
+          :text="liveSuggestion"
+          @use="insertCaptureRef"
+        />
       </div>
 
       <!-- Empty state -->

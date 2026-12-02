@@ -8,6 +8,7 @@ import { applyUserEvent, type IdeContextItem, type ImageAttachment } from './str
 import { applyResultEvent } from './streamResult'
 import { applyContextUsage, type ContextMeter } from './contextMeter'
 import { subagentFlags } from './subagentGroups'
+import { PROMPT_SUGGESTION_TYPE, applyPromptSuggestion } from './promptSuggestion'
 
 export { parseIdeContext } from './streamUserMessage'
 export type { IdeContextItem, ImageAttachment } from './streamUserMessage'
@@ -109,6 +110,8 @@ export type StreamEntry =
       duration_ms?: number
       num_turns?: number
       is_error: boolean
+      /** The SDK's suggested next prompt, sent after this result (UX-104, lib/promptSuggestion). */
+      suggestion?: string
     }
   | { kind: 'error'; text: string }
   /** `mark`: a resume / fork / stop line the app writes between sessions (`stderrEntry`). */
@@ -401,6 +404,8 @@ export function applyStreamEvent(
     applyResultEvent(state, e)
     return
   }
+
+  if (type === PROMPT_SUGGESTION_TYPE) applyPromptSuggestion(state.entries, e)
 }
 
 export function parseStreamLog(raw: string): StreamState | null {

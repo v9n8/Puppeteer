@@ -27,13 +27,11 @@
 //        agent_id }             // the SDK's agentID inside a sub-agent, else null
 //   { "type": "_puppeteer_stderr", "text": "..." }
 //   { "type": "_puppeteer_usage", usage }  // structured /usage data (plan rate-limit
-//                                      // utilization + reset windows), captured at
-//                                      // turn end and on the get_usage command
+//        utilization + reset windows), captured at turn end and on get_usage
 //   { "type": "_puppeteer_context_usage", model, totalTokens, maxTokens,
 //        categories: { <category id>: tokens }, mcpToolCount, mcpTools (top 5),
 //        memoryFiles: { count, tokens }, messageBreakdown? }
-//                                      // the context window's makeup, after
-//                                      // each turn's `result` (AC-08)
+//        (the context window's makeup after each turn's `result`, AC-08)
 //   { "type": "_puppeteer_done" }          // query iterator finished
 //   { "type": "_puppeteer_closed", "code": 0|1 }  // session fully torn down (the
 //                                      // process exits right after, with `code`)
@@ -641,6 +639,8 @@ function startQuery(firstText, opts = {}, firstImages) {
   if (maxTurns > 0 && opts.noTools !== true) options.maxTurns = maxTurns
   // Verify before done (AC-24): a Conductor worker's or an unattended turn.
   if (process.env.PUPPETEER_VERIFY_ON_STOP === '1' && opts.noTools !== true) options.hooks = verifyOnStopHooks()
+  // Else a chat someone reads: the next-prompt chip (UX-104).
+  else if (opts.noTools !== true) options.promptSuggestions = true
   // Sub-agent ceiling (QO-06): no `Agent` call above the session's model family.
   if (process.env.PUPPETEER_ROUTING_CEILING === '1' && opts.noTools !== true) options.hooks = withRoutingCeiling(options.hooks, options.model, send)
   // Large MCP results (CA-37): preview + file, off unless the broker sets the limit.

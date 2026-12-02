@@ -34,6 +34,8 @@
 //   MOCK_MCP_STATUS (JSON list, any scenario): what `mcpServerStatus()` answers
 //                 (the MCP probe); `"fail"` makes it reject. With MOCK_OPTIONS_FILE the
 //                 options are written there when it is called.
+//   suggestion  — one turn; once the input ends, a `prompt_suggestion` follows its
+//                 result when `options.promptSuggestions` is on (like the CLI).
 //   validate    — a model check (`validate_model`): writes the options to
 //                 MOCK_OPTIONS_FILE (the check sends no init message to echo them
 //                 in), passes MOCK_STDERR to `options.stderr`, then succeeds.
@@ -96,6 +98,12 @@ export function query({ prompt, options }) {
         ? { type: 'result', subtype: 'error_max_turns', is_error: true, num_turns: options.maxTurns + 1 }
         : { type: 'result', subtype: 'success', num_turns: 1 }
       while (!(await input.next()).done) { /* until stdin closes */ }
+      return
+    }
+    if (scenario === 'suggestion') {
+      yield { type: 'result', subtype: 'success', num_turns: 1 }
+      while (!(await input.next()).done) { /* until stdin closes */ }
+      if (options.promptSuggestions) yield { type: 'prompt_suggestion', suggestion: 'And the next step?', uuid: 'u1', session_id: 'mock-session' }
       return
     }
     if (scenario === 'interrupt') {
