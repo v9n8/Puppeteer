@@ -1,18 +1,21 @@
 <script setup lang="ts">
-// Stats › Storage: disk usage, and the cleanup of what nothing uses any more
-// (StatsView's second tab). Self-contained: its own scan, messages and the
-// `storage:cleaned` listener, so it never waits for the Usage data or holds it up.
+// Stats › Storage (StatsView's second tab): the filter and its tree
+// (StorageBreakdown), then the "View only" card: what this tab never cleans,
+// read unfiltered, with Compact and the auto-clean's "Clean now". Self-contained:
+// its own scan, messages and the `storage:cleaned` listener, so it never waits
+// for the Usage data or holds it up.
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { RefreshCw, Trash2, Info, HardDrive, Database } from 'lucide-vue-next'
+import { RefreshCw, Trash2, Eye, Database } from 'lucide-vue-next'
 import StorageBreakdown from '@/components/stats/StorageBreakdown.vue'
 import StorageCleanupDialog from '@/components/stats/StorageCleanupDialog.vue'
 import { Button, Card, InfoTip, Spinner } from '@/components/ui'
 import { errorText } from '@/lib/featureGate'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { useConfirm } from '@/composables/useConfirm'
-import { ESTIMATED, mergeCleanable, type CleanupOutcome, type CleanupPreview } from '@/lib/storageCleanup'
+import { type CleanupOutcome, type CleanupPreview } from '@/lib/storageCleanup'
+import { ROW_PATHS, VIEW_ONLY_ROWS } from '@/lib/storageFilter'
 import { getStorageStats, previewStorageCleanup, compactDatabase, type StorageStats } from '@/stores/stats'
 
 const { t, te } = useI18n()
@@ -29,28 +32,21 @@ const canClean = !isRemoteMode()
 let unlistenCleaned: UnlistenFn | null = null
 const { confirm } = useConfirm()
 
-const cleanable = computed(() => mergeCleanable(storage.value?.categories.map((c) => c.id) ?? [], preview.value))
+/** The view-only rows, in their fixed order; the tree above has the rest. */
+const viewRows = computed(() => {
+  const byId = new Map((storage.value?.categories ?? []).map((c) => [c.id, c]))
+  return VIEW_ONLY_ROWS.flatMap((id) => byId.get(id) ?? [])
+})
+const viewBytes = computed(() => viewRows.value.reduce((n, c) => n + c.size_bytes, 0))
 
-/** The i18n label of a row the cleanup added, else the backend's (the original rows). */
+/** Same wording as the tree's rows; the backend's text if a row has none. */
 function rowText(c: { id: string; label: string; description: string }, part: 'label' | 'description'): string {
-  const key = `storageCleanup.category.${c.id}.${part}`
+  const key = `storageCleanup.selection.row.${c.id}.${part}`
   return te(key) ? t(key) : c[part]
-}
-
-// Each kind keeps items for its own reason; a kind with no reason of its own
-// gets the plain count.
-function keptText(id: string, n: number): string {
-  const key = `storageCleanup.keptBy.${id}`
-  return te(key) ? t(key, { n }) : t('storageCleanup.kept', { n })
 }
 
 function fmtNum(n: number): string {
   return n.toLocaleString('en-US')
-}
-
-function pct(part: number, total: number): string {
-  if (!total) return '0%'
-  return ((part / total) * 100).toFixed(0) + '%'
 }
 
 function fmtBytes(n: number): string {
@@ -64,10 +60,7 @@ function fmtBytes(n: number): string {
 async function loadStorage() {
   storageLoading.value = true
   try {
-    await Promise.all([
-      getStorageStats().then((s) => { storage.value = s }),
-      loadPreview(),
-    ])
+    storage.value = await getStorageStats()
   } catch (e) {
     actionMsg.value = t('stats.action.storageReadFailed', { error: String(e) })
   } finally {
@@ -75,7 +68,7 @@ async function loadStorage() {
   }
 }
 
-/** The "Cleanable" column and the dialog; a failure leaves that column empty. */
+/** What "Clean now" would take, for its dialog. */
 async function loadPreview() {
   previewLoading.value = true
   try {
@@ -144,11 +137,11 @@ onUnmounted(() => {
     <Card body-class="p-4">
       <div class="flex items-center justify-between mb-3">
         <h2 class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          <HardDrive class="h-3.5 w-3.5" /> {{ t('stats.storage.title') }}
+          <Eye class="h-3.5 w-3.5" /> {{ t('storageCleanup.viewOnly.title') }}
           <span v-if="storage" class="text-muted-foreground/60">
-            {{ t('stats.storage.totalSuffix', { bytes: fmtBytes(storage.total_bytes) }) }}
+            {{ t('stats.storage.totalSuffix', { bytes: fmtBytes(viewBytes) }) }}
           </span>
-          <InfoTip :text="t('stats.storage.note')" />
+          <InfoTip :text="t('storageCleanup.viewOnly.note')" />
         </h2>
         <div class="flex items-center gap-1">
           <template v-if="canClean">
@@ -157,7 +150,7 @@ onUnmounted(() => {
               <Database v-else class="h-3.5 w-3.5" />
               {{ t('storageCleanup.compact') }}
             </Button>
-            <Button variant="outline" size="sm" @click="openCleanup">
+            <Button variant="outline" size="sm" :title="t('storageCleanup.viewOnly.cleanNowHint')" @click="openCleanup">
               <Trash2 class="h-3.5 w-3.5" />
               {{ t('storageCleanup.cleanNow') }}
             </Button>
@@ -180,41 +173,19 @@ onUnmounted(() => {
             <th class="font-normal pb-2">{{ t('stats.storage.category') }}</th>
             <th class="font-normal pb-2 text-right">{{ t('stats.storage.files') }}</th>
             <th class="font-normal pb-2 text-right">{{ t('stats.storage.size') }}</th>
-            <th class="font-normal pb-2 text-right">{{ t('stats.storage.percent') }}</th>
-            <th class="font-normal pb-2 text-right" :title="preview ? t('storageCleanup.cleanableHint', { days: preview.effective_days }) : undefined">
-              {{ t('storageCleanup.cleanable') }}
-            </th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="c in storage.categories" :key="c.id" class="border-t border-border/40">
-            <td class="py-2" :class="c.subset && 'pl-4 text-muted-foreground'">
+          <tr v-for="c in viewRows" :key="c.id" class="border-t border-border/40">
+            <td class="py-2">
               <div class="flex items-center gap-1.5">
                 <span>{{ rowText(c, 'label') }}</span>
-                <span :title="rowText(c, 'description')">
-                  <Info class="h-3 w-3 text-muted-foreground/50" />
-                </span>
+                <InfoTip v-if="rowText(c, 'description')" :text="rowText(c, 'description')" />
               </div>
-              <p class="font-mono text-2xs text-muted-foreground/60 mt-0.5">{{ c.path }}</p>
+              <p class="font-mono text-2xs text-muted-foreground/60 mt-0.5">{{ ROW_PATHS[c.id] ?? c.path }}</p>
             </td>
-            <td class="py-2 text-right tabular-nums text-muted-foreground">{{ fmtNum(c.file_count) }}</td>
-            <td class="py-2 text-right tabular-nums">{{ fmtBytes(c.size_bytes) }}</td>
-            <td class="py-2 text-right tabular-nums text-muted-foreground">
-              {{ c.subset ? '' : pct(c.size_bytes, storage.total_bytes) }}
-            </td>
-            <td class="py-2 text-right tabular-nums">
-              <template v-if="cleanable[c.id]">
-                <span :class="!cleanable[c.id]!.bytes && 'text-muted-foreground/60'">
-                  {{ ESTIMATED.has(c.id) && cleanable[c.id]!.bytes
-                    ? t('storageCleanup.about', { size: fmtBytes(cleanable[c.id]!.bytes) })
-                    : fmtBytes(cleanable[c.id]!.bytes) }}
-                </span>
-                <p v-if="cleanable[c.id]!.keptItems" class="text-2xs text-warning mt-0.5">
-                  {{ keptText(c.id, cleanable[c.id]!.keptItems) }}
-                </p>
-              </template>
-              <span v-else class="text-muted-foreground/40">—</span>
-            </td>
+            <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ fmtNum(c.file_count) }}</td>
+            <td class="py-2 text-right tabular-nums align-top">{{ fmtBytes(c.size_bytes) }}</td>
           </tr>
         </tbody>
       </table>

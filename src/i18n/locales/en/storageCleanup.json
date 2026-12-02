@@ -1,12 +1,5 @@
 {
-  "cleanable": "Cleanable",
-  "cleanableHint": "What the next cleanup would remove, with files older than {days} days.",
   "kept": "{n} kept",
-  "keptBy": {
-    "worktrees": "{n} kept (unfinished work)",
-    "trash": "{n} kept (protected, in use or recently trashed)",
-    "deleted_accounts": "{n} kept (a Session transcript is inside)"
-  },
   "about": "about {size}",
   "cleanNow": "Clean now",
   "compact": "Compact database",
@@ -106,6 +99,7 @@
     "title": "Clean by filter",
     "note": "What the Sessions and files matching the filters take on disk. Tick rows and Clean selected: Sessions go to the Trash, data no Session owns is deleted for good. Running, pinned, protected and archived Sessions always stay. A size marked \"about\" is an estimate.",
     "filter": {
+      "title": "Filters",
       "engine": "Engine",
       "project": "Project",
       "time": "Last activity",
@@ -129,10 +123,6 @@
       "not_linked": {
         "label": "Not linked to a Session",
         "description": "Data no Session in History owns. Cleaning deletes it for good (the Trash row purges its Sessions)."
-      },
-      "shown_only": {
-        "label": "Shown only",
-        "description": "Shown for context; never cleaned here."
       }
     },
     "row": {
@@ -243,6 +233,16 @@
       "notCleanable": "{row} is shown only and cannot be cleaned.",
       "rowDisabled": "{row} cannot be cleaned with this filter: {reason}",
       "failed": "Cleanup failed: {error}"
+    },
+    "groupToggle": {
+      "expand": "Expand {group}",
+      "collapse": "Collapse {group}",
+      "selectGroup": "Select all in {group}"
     }
+  },
+  "viewOnly": {
+    "title": "View only — not filtered",
+    "note": "Data this tab never cleans, measured on the whole disk whatever the filters say. Compact database gives back the space of deleted rows. Clean now runs the auto-clean of Settings › Storage on everything, also without the filters.",
+    "cleanNowHint": "Runs the auto-clean of Settings › Storage on everything: not limited by the filters above."
   }
 }

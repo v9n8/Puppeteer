@@ -51,6 +51,13 @@ export const GROUP_SESSIONS = 'sessions'
 /** Shown for context only: never selectable. */
 export const GROUP_SHOWN_ONLY = 'shown_only'
 
+/**
+ * The rows of the "View only" block, read unfiltered from the Storage stats.
+ * The breakdown's shown-only group holds the same data, so the tree leaves it
+ * out rather than show the database (and the rest) twice.
+ */
+export const VIEW_ONLY_ROWS = ['database', 'account_other', 'codex_accounts', 'worktrees']
+
 /** Rows of CLI transcripts no session owns: `claude --resume` / Codex lose them. */
 export const RESUME_WARNING_ROWS = new Set(['claude_unlinked', 'codex_unlinked'])
 
@@ -75,9 +82,11 @@ export const ROW_PATHS: Record<string, string> = {
 
 // ── Time buckets ────────────────────────────────────────────────────────────
 
-export const TIME_BUCKETS = ['within_7', 'days_7_15', 'days_15_30', 'over_30', 'all', 'custom'] as const
+export const TIME_BUCKETS = ['all', 'within_7', 'days_7_15', 'days_15_30', 'over_30', 'custom'] as const
 export type TimeBucket = (typeof TIME_BUCKETS)[number]
 export const DEFAULT_BUCKET: TimeBucket = 'over_30'
+/** The time menu's sections: "All time" | the day ranges | "Custom"; a divider opens each later one. */
+export const BUCKET_SECTION_STARTS = new Set<TimeBucket>(['within_7', 'custom'])
 
 /** Age bounds in days of each fixed bucket: last activity `age >= min` and `< max`. */
 const BUCKET_DAYS: Record<Exclude<TimeBucket, 'custom'>, [number | null, number | null]> = {
@@ -189,6 +198,14 @@ export function selectAllState(selectable: string[], selected: Iterable<string>)
 /** Select-all clicked: everything selectable, or nothing when all already are. */
 export function toggleAll(selectable: string[], selected: Iterable<string>): string[] {
   return selectAllState(selectable, selected) === 'all' ? [] : [...selectable]
+}
+
+/** A group's checkbox clicked: all its selectable rows, or none when all already are; other groups keep theirs. */
+export function toggleGroup(group: BreakdownGroup, selected: Iterable<string>): string[] {
+  const ids = selectableIds([group])
+  const before = [...selected]
+  const rest = before.filter((id) => !ids.includes(id))
+  return selectAllState(ids, before) === 'all' ? rest : [...rest, ...ids]
 }
 
 /** The selection still valid after a rescan (a filter may have disabled a row). */

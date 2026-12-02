@@ -1,22 +1,23 @@
 <script setup lang="ts">
-// Stats › Storage: the filtered table (engine, project, age of last activity)
-// and "Clean selected". One row per kind of data, grouped by how a cleanup
-// takes it: Sessions go to the Trash, data no session owns is deleted for good,
-// shown-only rows are never selectable. Its own filter state (not the Usage
-// tab's) and its own `storage:cleaned` listener.
+// Stats › Storage: the filter card (engine, project, age of last activity) and
+// the tree it drives, with "Clean selected". One row per kind of data, grouped
+// by how a cleanup takes it: Sessions go to the Trash, data no session owns is
+// deleted for good. The shown-only rows live in StorageTab's unfiltered
+// "View only" card instead. Its own filter state (not the Usage tab's) and its
+// own `storage:cleaned` listener.
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { RefreshCw, Trash2, TriangleAlert } from 'lucide-vue-next'
+import { ChevronDown, ChevronRight, RefreshCw, Trash2, TriangleAlert } from 'lucide-vue-next'
 import { AppSelect, Button, Card, Checkbox, DatePicker, InfoTip, Spinner } from '@/components/ui'
 import { errorText } from '@/lib/featureGate'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import {
-  bucketWindow, cleanErrorKey, keepSelectable, keptReasons, selectableIds, selectAllState, tableIsCurrent, toggleAll,
-  DEFAULT_BUCKET, GROUP_SESSIONS, GROUP_SHOWN_ONLY, RESUME_WARNING_ROWS, ROW_PATHS, TIME_BUCKETS,
-  type BreakdownRow, type FilterControls, type SelectionOutcome, type StorageBreakdown, type StorageFilter, type TimeBucket,
+  bucketWindow, cleanErrorKey, keepSelectable, keptReasons, selectableIds, selectAllState, tableIsCurrent, toggleAll, toggleGroup,
+  BUCKET_SECTION_STARTS, DEFAULT_BUCKET, GROUP_SESSIONS, GROUP_SHOWN_ONLY, RESUME_WARNING_ROWS, ROW_PATHS, TIME_BUCKETS,
+  type BreakdownGroup, type BreakdownRow, type FilterControls, type SelectionOutcome, type StorageBreakdown, type StorageFilter, type TimeBucket,
 } from '@/lib/storageFilter'
 import { cleanStorageSelection, getStorageBreakdown } from '@/stores/stats'
 import { useProjectsStore } from '@/stores/projects'
@@ -49,6 +50,8 @@ const shown = ref<{ controls: FilterControls; filter: StorageFilter } | null>(nu
 const loading = ref(false)
 const loadError = ref<string | null>(null)
 const selected = ref<string[]>([])
+// Groups the user closed; kept across rescans and filter changes.
+const collapsed = ref<string[]>([])
 const cleaning = ref(false)
 let ticket = 0
 let unlistenCleaned: UnlistenFn | null = null
@@ -62,7 +65,9 @@ const projectOptions = computed(() => [
   { value: '', label: t('stats.project.all') },
   ...projectsStore.projects.map((p) => ({ value: p.id, label: p.name })),
 ])
-const bucketOptions = computed(() => TIME_BUCKETS.map((b) => ({ value: b, label: t(`storageCleanup.selection.bucket.${b}`) })))
+const bucketOptions = computed(() => TIME_BUCKETS.map((b) => ({
+  value: b, label: t(`storageCleanup.selection.bucket.${b}`), separator: BUCKET_SECTION_STARTS.has(b),
+})))
 
 const controls = computed<FilterControls>(() => ({
   engine: engine.value, projectId: projectId.value, bucket: bucket.value, from: customFrom.value, to: customTo.value,
@@ -83,10 +88,12 @@ function currentFilter(): StorageFilter | null {
   return { engine: engine.value || null, project_id: projectId.value || null, ...window }
 }
 
-const selectable = computed(() => (breakdown.value ? selectableIds(breakdown.value.groups) : []))
+/** The tree's groups: the shown-only one is in the unfiltered "View only" card. */
+const groups = computed(() => (breakdown.value?.groups ?? []).filter((g) => g.id !== GROUP_SHOWN_ONLY))
+const selectable = computed(() => selectableIds(groups.value))
 const allState = computed(() => selectAllState(selectable.value, selected.value))
 const selectedRows = computed(() =>
-  (breakdown.value?.groups ?? []).flatMap((g) =>
+  groups.value.flatMap((g) =>
     g.rows.filter((r) => selected.value.includes(r.id)).map((row) => ({ row, group: g.id }))),
 )
 
@@ -135,6 +142,22 @@ function onSelectAll() {
   selected.value = toggleAll(selectable.value, selected.value)
 }
 
+function groupState(g: BreakdownGroup) {
+  return selectAllState(selectableIds([g]), selected.value)
+}
+
+function onSelectGroup(g: BreakdownGroup) {
+  selected.value = toggleGroup(g, selected.value)
+}
+
+function toggleCollapsed(id: string) {
+  collapsed.value = collapsed.value.includes(id) ? collapsed.value.filter((x) => x !== id) : [...collapsed.value, id]
+}
+
+function groupLabel(id: string): string {
+  return t(`storageCleanup.selection.group.${id}.label`)
+}
+
 function fmtNum(n: number): string {
   return n.toLocaleString('en-US')
 }
@@ -169,6 +192,8 @@ function keptNote(row: BreakdownRow): string {
 function groupBytes(rows: BreakdownRow[]): number {
   return rows.reduce((n, r) => n + r.size_bytes, 0)
 }
+
+const treeBytes = computed(() => groups.value.reduce((n, g) => n + groupBytes(g.rows), 0))
 
 /** "Clean selected": confirm what goes where, clean, then say what happened. */
 async function cleanSelected() {
@@ -271,11 +296,26 @@ onUnmounted(() => {
 
 <template>
   <Card body-class="p-4">
+    <h2 class="text-xs font-medium text-muted-foreground mb-3">{{ t('storageCleanup.selection.filter.title') }}</h2>
+    <div class="flex flex-wrap items-center gap-2">
+      <AppSelect v-model="engine" :options="engineOptions" class="w-[150px]" :aria-label="t('storageCleanup.selection.filter.engine')" />
+      <AppSelect v-model="projectId" :options="projectOptions" class="w-[150px]" :aria-label="t('storageCleanup.selection.filter.project')" />
+      <AppSelect v-model="bucket" :options="bucketOptions" class="w-[170px]" :aria-label="t('storageCleanup.selection.filter.time')" />
+      <template v-if="bucket === 'custom'">
+        <DatePicker v-model="customFrom" :relative="false" :placeholder="t('storageCleanup.selection.filter.from')" />
+        <span class="text-xs text-muted-foreground">–</span>
+        <DatePicker v-model="customTo" :relative="false" :placeholder="t('storageCleanup.selection.filter.to')" />
+      </template>
+    </div>
+    <p v-if="orderError" class="text-xs text-destructive mt-3">{{ t('storageCleanup.selection.filter.orderError') }}</p>
+  </Card>
+
+  <Card body-class="p-4">
     <div class="flex items-center justify-between gap-2 mb-3">
       <h2 class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         {{ t('storageCleanup.selection.title') }}
         <span v-if="breakdown" class="text-muted-foreground/60">
-          {{ t('stats.storage.totalSuffix', { bytes: fmtBytes(breakdown.total_bytes) }) }}
+          {{ t('stats.storage.totalSuffix', { bytes: fmtBytes(treeBytes) }) }}
         </span>
         <InfoTip :text="t('storageCleanup.selection.note')" />
       </h2>
@@ -293,17 +333,6 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <div class="flex flex-wrap items-center gap-2 mb-3">
-      <AppSelect v-model="engine" :options="engineOptions" class="w-[150px]" :aria-label="t('storageCleanup.selection.filter.engine')" />
-      <AppSelect v-model="projectId" :options="projectOptions" class="w-[150px]" :aria-label="t('storageCleanup.selection.filter.project')" />
-      <AppSelect v-model="bucket" :options="bucketOptions" class="w-[170px]" :aria-label="t('storageCleanup.selection.filter.time')" />
-      <template v-if="bucket === 'custom'">
-        <DatePicker v-model="customFrom" :relative="false" :placeholder="t('storageCleanup.selection.filter.from')" />
-        <span class="text-xs text-muted-foreground">–</span>
-        <DatePicker v-model="customTo" :relative="false" :placeholder="t('storageCleanup.selection.filter.to')" />
-      </template>
-    </div>
-    <p v-if="orderError" class="text-xs text-destructive mb-3">{{ t('storageCleanup.selection.filter.orderError') }}</p>
     <p v-if="loadError" class="text-xs text-destructive mb-3">{{ loadError }}</p>
 
     <div v-if="!breakdown && loading" class="text-xs text-muted-foreground py-4">
@@ -313,62 +342,92 @@ onUnmounted(() => {
     <table v-else-if="breakdown" class="w-full text-xs" :class="loading && 'opacity-60'">
       <thead>
         <tr class="text-muted-foreground/70 text-left">
-          <th v-if="canClean" class="w-6 pb-2 font-normal">
-            <Checkbox
-              :model-value="allState === 'all'"
-              :indeterminate="allState === 'some'"
-              :disabled="!selectable.length || !tableCurrent"
-              :label="t('storageCleanup.selection.selectAll')"
-              @update:model-value="onSelectAll"
-            />
+          <th class="font-normal pb-2">
+            <span class="flex items-center gap-1.5">
+              <!-- Lines the select-all box up with the group boxes, which follow a chevron. -->
+              <span class="w-4 shrink-0" />
+              <Checkbox
+                v-if="canClean"
+                :model-value="allState === 'all'"
+                :indeterminate="allState === 'some'"
+                :disabled="!selectable.length || !tableCurrent"
+                :label="t('storageCleanup.selection.selectAll')"
+                @update:model-value="onSelectAll"
+              />
+              {{ t('stats.storage.category') }}
+            </span>
           </th>
-          <th class="font-normal pb-2">{{ t('stats.storage.category') }}</th>
           <th class="font-normal pb-2 text-right">{{ t('stats.storage.files') }}</th>
           <th class="font-normal pb-2 text-right">{{ t('stats.storage.size') }}</th>
         </tr>
       </thead>
-      <tbody v-for="g in breakdown.groups" :key="g.id">
+      <tbody v-for="g in groups" :key="g.id">
         <tr class="border-t border-border">
-          <td :colspan="canClean ? 2 : 1" class="pt-3 pb-1 font-medium text-muted-foreground">
-            <span class="inline-flex items-center gap-1.5">
-              {{ t(`storageCleanup.selection.group.${g.id}.label`) }}
+          <td class="pt-3 pb-1 font-medium text-muted-foreground">
+            <span class="flex items-center gap-1.5">
+              <button
+                type="button"
+                class="flex h-4 w-4 shrink-0 items-center justify-center rounded hover:bg-accent"
+                :aria-expanded="!collapsed.includes(g.id)"
+                :aria-label="t(`storageCleanup.selection.groupToggle.${collapsed.includes(g.id) ? 'expand' : 'collapse'}`, { group: groupLabel(g.id) })"
+                @click="toggleCollapsed(g.id)"
+              >
+                <ChevronRight v-if="collapsed.includes(g.id)" class="h-3.5 w-3.5" />
+                <ChevronDown v-else class="h-3.5 w-3.5" />
+              </button>
+              <Checkbox
+                v-if="canClean"
+                :model-value="groupState(g) === 'all'"
+                :indeterminate="groupState(g) === 'some'"
+                :disabled="!selectableIds([g]).length || !tableCurrent"
+                :label="t('storageCleanup.selection.groupToggle.selectGroup', { group: groupLabel(g.id) })"
+                @update:model-value="onSelectGroup(g)"
+              />
+              {{ groupLabel(g.id) }}
               <InfoTip :text="t(`storageCleanup.selection.group.${g.id}.description`)" />
             </span>
           </td>
           <td />
           <td class="pt-3 pb-1 text-right tabular-nums text-muted-foreground">{{ fmtBytes(groupBytes(g.rows)) }}</td>
         </tr>
-        <tr
-          v-for="r in g.rows"
-          :key="r.id"
-          class="border-t border-border/40"
-          :class="!r.enabled && 'opacity-50'"
-          :title="r.disabled_reason ? t(`storageCleanup.selection.disabled.${r.disabled_reason}`) : undefined"
-        >
-          <td v-if="canClean" class="py-2 align-top">
-            <Checkbox
-              v-if="g.id !== GROUP_SHOWN_ONLY && r.enabled"
-              :model-value="selected.includes(r.id)"
-              :disabled="!tableCurrent"
-              :label="rowText(r.id, 'label')"
-              @update:model-value="(v: boolean) => setRow(r.id, v)"
-            />
-          </td>
-          <td class="py-2">
-            <div class="flex items-center gap-1.5">
-              <span>{{ rowText(r.id, 'label') }}</span>
-              <InfoTip v-if="rowText(r.id, 'description')" :text="rowText(r.id, 'description')" />
-            </div>
-            <p v-if="ROW_PATHS[r.id]" class="font-mono text-2xs text-muted-foreground/60 mt-0.5">{{ ROW_PATHS[r.id] }}</p>
-            <p v-if="r.enabled && RESUME_WARNING_ROWS.has(r.id)" class="flex items-start gap-1 text-2xs text-warning mt-0.5">
-              <TriangleAlert class="h-3 w-3 shrink-0 mt-px" />
-              {{ t('storageCleanup.selection.resumeWarning') }}
-            </p>
-            <p v-if="r.enabled && r.kept_items" class="text-2xs text-warning mt-0.5">{{ keptNote(r) }}</p>
-          </td>
-          <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ r.enabled ? fmtNum(r.file_count) : '—' }}</td>
-          <td class="py-2 text-right tabular-nums align-top">{{ sizeText(r) }}</td>
-        </tr>
+        <template v-if="!collapsed.includes(g.id)">
+          <tr
+            v-for="r in g.rows"
+            :key="r.id"
+            class="border-t border-border/40"
+            :class="!r.enabled && 'opacity-50'"
+            :title="r.disabled_reason ? t(`storageCleanup.selection.disabled.${r.disabled_reason}`) : undefined"
+          >
+            <td class="py-2 pl-[2.75rem]">
+              <div class="flex items-start gap-1.5">
+                <!-- A disabled row keeps the box's room so its label lines up. -->
+                <span v-if="canClean" class="w-4 shrink-0">
+                  <Checkbox
+                    v-if="r.enabled"
+                    :model-value="selected.includes(r.id)"
+                    :disabled="!tableCurrent"
+                    :label="rowText(r.id, 'label')"
+                    @update:model-value="(v: boolean) => setRow(r.id, v)"
+                  />
+                </span>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span>{{ rowText(r.id, 'label') }}</span>
+                    <InfoTip v-if="rowText(r.id, 'description')" :text="rowText(r.id, 'description')" />
+                  </div>
+                  <p v-if="ROW_PATHS[r.id]" class="font-mono text-2xs text-muted-foreground/60 mt-0.5">{{ ROW_PATHS[r.id] }}</p>
+                  <p v-if="r.enabled && RESUME_WARNING_ROWS.has(r.id)" class="flex items-start gap-1 text-2xs text-warning mt-0.5">
+                    <TriangleAlert class="h-3 w-3 shrink-0 mt-px" />
+                    {{ t('storageCleanup.selection.resumeWarning') }}
+                  </p>
+                  <p v-if="r.enabled && r.kept_items" class="text-2xs text-warning mt-0.5">{{ keptNote(r) }}</p>
+                </div>
+              </div>
+            </td>
+            <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ r.enabled ? fmtNum(r.file_count) : '—' }}</td>
+            <td class="py-2 text-right tabular-nums align-top">{{ sizeText(r) }}</td>
+          </tr>
+        </template>
       </tbody>
     </table>
   </Card>

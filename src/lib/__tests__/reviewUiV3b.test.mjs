@@ -240,7 +240,7 @@ test('UR-37: remaining screens put their explanations behind an InfoTip and drop
     ['components/running/BackgroundProcessesTab.vue', 'processes.subtitle'],
     ['components/running/BackgroundProcessesTab.vue', 'processes.sections.servicesHint'],
     ['components/processes/DevServersCard.vue', 'processes.devServers.hint'],
-    ['components/stats/StorageTab.vue', 'stats.storage.note'],
+    ['components/stats/StorageTab.vue', 'storageCleanup.viewOnly.note'],
     ['components/prInbox/PrInboxBotAccountsModal.vue', 'prInbox.botAccounts.hint'],
     ['components/ImageCompareView.vue', 'files.compare.hint'],
     ['components/fileTransfer/FileTransferScreen.vue', 'fileTransfer.hint'],

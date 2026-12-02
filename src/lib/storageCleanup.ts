@@ -60,28 +60,6 @@ export const CLEANUP_ORDER = [
 /** Kinds whose size is an estimate (a Trash run's transcript copies in other accounts are not counted). */
 export const ESTIMATED = new Set(['trash'])
 
-/** What the "Cleanable" cell of a Storage row shows; `null` for a row the cleanup never touches. */
-export interface Cleanable {
-  files: number
-  bytes: number
-  keptItems: number
-  keptBytes: number
-}
-
-/** Each Storage row's share of the preview, by row id. */
-export function mergeCleanable(
-  rowIds: string[],
-  preview: Pick<CleanupPreview, 'categories'> | null,
-): Record<string, Cleanable | null> {
-  const byId = new Map((preview?.categories ?? []).map((c) => [c.id, c]))
-  const out: Record<string, Cleanable | null> = {}
-  for (const id of rowIds) {
-    const c = byId.get(id)
-    out[id] = c ? { files: c.files, bytes: c.bytes, keptItems: c.kept_items, keptBytes: c.kept_bytes } : null
-  }
-  return out
-}
-
 /** The preview's kinds in [`CLEANUP_ORDER`], unknown ones last, with the sum. */
 export function previewRows(categories: CleanupCategory[]): {
   rows: CleanupCategory[]

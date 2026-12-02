@@ -1,12 +1,5 @@
 {
-  "cleanable": "Có thể dọn",
-  "cleanableHint": "Phần lần dọn tới sẽ xoá, với file cũ hơn {days} ngày.",
   "kept": "Giữ lại {n}",
-  "keptBy": {
-    "worktrees": "Giữ lại {n} (việc chưa xong)",
-    "trash": "Giữ lại {n} (được bảo vệ, đang dùng hoặc mới vào Thùng rác)",
-    "deleted_accounts": "Giữ lại {n} (còn transcript của Session bên trong)"
-  },
   "about": "khoảng {size}",
   "cleanNow": "Dọn ngay",
   "compact": "Thu gọn database",
@@ -106,6 +99,7 @@
     "title": "Dọn theo bộ lọc",
     "note": "Dung lượng của các Session và file khớp bộ lọc. Đánh dấu các dòng rồi bấm Dọn mục đã chọn: Session được chuyển vào Thùng rác, dữ liệu không thuộc Session nào bị xoá hẳn. Session đang chạy, đã ghim, đã khoá hoặc đã lưu trữ luôn được giữ. Kích thước có chữ \"khoảng\" là ước tính.",
     "filter": {
+      "title": "Bộ lọc",
       "engine": "Engine",
       "project": "Project",
       "time": "Hoạt động gần nhất",
@@ -129,10 +123,6 @@
       "not_linked": {
         "label": "Không gắn với Session",
         "description": "Dữ liệu không thuộc Session nào trong History. Dọn sẽ xoá hẳn (dòng Thùng rác xoá hẳn các Session trong đó)."
-      },
-      "shown_only": {
-        "label": "Chỉ để xem",
-        "description": "Hiển thị để tham khảo; không dọn ở đây."
       }
     },
     "row": {
@@ -243,6 +233,16 @@
       "notCleanable": "{row} chỉ để xem, không dọn được.",
       "rowDisabled": "Không dọn được {row} với bộ lọc này: {reason}",
       "failed": "Dọn thất bại: {error}"
+    },
+    "groupToggle": {
+      "expand": "Mở {group}",
+      "collapse": "Đóng {group}",
+      "selectGroup": "Chọn tất cả trong {group}"
     }
+  },
+  "viewOnly": {
+    "title": "Chỉ xem — không theo bộ lọc",
+    "note": "Dữ liệu tab này không dọn, đo trên toàn ổ đĩa, không theo bộ lọc. Thu gọn database lấy lại chỗ của các dòng đã xoá. Dọn ngay chạy tự dọn của Cài đặt › Dung lượng trên mọi thứ, cũng không theo bộ lọc.",
+    "cleanNowHint": "Chạy tự dọn của Cài đặt › Dung lượng trên mọi thứ: không giới hạn theo bộ lọc ở trên."
   }
 }

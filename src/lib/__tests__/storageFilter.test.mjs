@@ -3,8 +3,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  bucketWindow, selectableIds, selectAllState, toggleAll, keepSelectable, keptReasons, cleanErrorKey, sameControls, tableIsCurrent,
-  DEFAULT_BUCKET, TIME_BUCKETS,
+  bucketWindow, selectableIds, selectAllState, toggleAll, toggleGroup, keepSelectable, keptReasons, cleanErrorKey, sameControls, tableIsCurrent,
+  BUCKET_SECTION_STARTS, DEFAULT_BUCKET, TIME_BUCKETS,
 } from '../storageFilter.ts'
 
 const now = new Date(2026, 11, 2, 15, 30) // 2 Dec 2026, 15:30 local
@@ -14,9 +14,18 @@ const ago = (days) => agoDate(days).toISOString()
 const bound = (days) => new Date(agoDate(days).getTime() + 1).toISOString()
 const localIso = (y, m, d) => new Date(y, m - 1, d).toISOString()
 
-test('the default bucket is "over 30 days" and every bucket is offered', () => {
+test('the default bucket is "over 30 days" and every bucket is offered, "all time" first', () => {
   assert.equal(DEFAULT_BUCKET, 'over_30')
-  assert.deepEqual([...TIME_BUCKETS], ['within_7', 'days_7_15', 'days_15_30', 'over_30', 'all', 'custom'])
+  assert.deepEqual([...TIME_BUCKETS], ['all', 'within_7', 'days_7_15', 'days_15_30', 'over_30', 'custom'])
+})
+
+test('the time menu has three sections: all time, the day ranges, custom', () => {
+  const sections = [[]]
+  for (const b of TIME_BUCKETS) {
+    if (BUCKET_SECTION_STARTS.has(b)) sections.push([])
+    sections.at(-1).push(b)
+  }
+  assert.deepEqual(sections, [['all'], ['within_7', 'days_7_15', 'days_15_30', 'over_30'], ['custom']])
 })
 
 test('fixed buckets turn into [from, to) windows by age in local days', () => {
@@ -112,6 +121,16 @@ test('select-all checks every selectable row, then clears them', () => {
   assert.deepEqual(toggleAll(ids, []), ids)
   assert.deepEqual(toggleAll(ids, ['claude_sessions']), ids)
   assert.deepEqual(toggleAll(ids, ids), [])
+})
+
+test("a group's checkbox checks its selectable rows, then clears only them", () => {
+  const [sessions, notLinked] = groups
+  assert.deepEqual(toggleGroup(sessions, ['claude_unlinked']), ['claude_unlinked', 'claude_sessions', 'codex_sessions'])
+  assert.deepEqual(toggleGroup(sessions, ['codex_sessions']), ['claude_sessions', 'codex_sessions'])
+  assert.deepEqual(toggleGroup(sessions, ['claude_unlinked', 'claude_sessions', 'codex_sessions']), ['claude_unlinked'])
+  // A disabled row is never added; the group is "all" without it.
+  assert.deepEqual(toggleGroup(notLinked, []), ['claude_unlinked'])
+  assert.deepEqual(toggleGroup(notLinked, ['claude_unlinked']), [])
 })
 
 test('a rescan drops rows the filter disabled from the selection', () => {
