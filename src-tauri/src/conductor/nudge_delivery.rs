@@ -26,6 +26,10 @@ struct Unstarted {
     /// Its sidecar exited before the turn started and the nudge is being sent
     /// again: the last try.
     resending: bool,
+    /// That resend reached `sending`. A wake can return before it (skipped by
+    /// CO-10, server down…); the nudge is then dropped, or the next lost nudge
+    /// would be taken for a lost resend (`resend_done`).
+    resent: bool,
     /// Idle workers it names, with the turns each had begun when its report
     /// was read: noted as reported only once the turn starts (CO-14), or a lost
     /// nudge would let that worker's exit pass as already read (`idle::settle_exit`).
@@ -56,6 +60,7 @@ pub fn sending(conductor_run_id: &str, results: &[WorkerResult], idle_turns: Vec
         let entry = m.entry(conductor_run_id.to_string()).or_default();
         entry.idle_turns = idle_turns;
         entry.written = false;
+        entry.resent = entry.resending;
         if let Some(last) = results.last() {
             entry.mark = last.finished_at.clone();
         }
@@ -128,6 +133,24 @@ pub fn exited(conductor_run_id: &str) -> Lost {
             Lost::GaveUp
         }
     })
+}
+
+/// The wake that followed a `Lost::Resend` returned. A resend it never sent
+/// is forgotten: the mark stays, so the next wake names the same workers.
+pub fn resend_done(conductor_run_id: &str) {
+    with(|m| {
+        if m.get(conductor_run_id).is_some_and(|u| u.resending && !u.resent) {
+            m.remove(conductor_run_id);
+        }
+    })
+}
+
+/// The conductor was stopped (Stop / Cancel, or a quota stop) before the
+/// nudge's turn began: forget it without a resend or a word. A stopped
+/// conductor stays stopped; the mark stays, so the next wake names the same
+/// workers.
+pub fn stopped(conductor_run_id: &str) {
+    with(|m| m.remove(conductor_run_id));
 }
 
 /// The wake failed before its turn could start (resume or send refused).
@@ -258,6 +281,26 @@ mod tests {
         let drain = include_str!("../runs/sidecar.rs").replace("\r\n", "\n");
         let gate = &drain[drain.find("if !gate_marked &&").unwrap()..];
         assert!(gate[..gate.find("// End the turn").unwrap()].contains("cst.main_turn_began(&run_id);"));
+    }
+
+    /// m3: a resend whose wake returned before sending it (skipped by CO-10,
+    /// server down…) is forgotten, so the next lost nudge is resent again
+    /// rather than given up. A resend that went out stays the last try.
+    #[test]
+    fn a_resend_that_never_went_out_is_not_the_last_try() {
+        sending("nd-skip", &[wr("w1", "a")], Vec::new());
+        prompt_written("nd-skip", NUDGE_OPENING);
+        assert_eq!(exited("nd-skip"), Lost::Resend);
+        resend_done("nd-skip");
+        assert!(!waiting("nd-skip"));
+
+        sending("nd-skip", &[wr("w2", "b")], Vec::new());
+        prompt_written("nd-skip", NUDGE_OPENING);
+        assert_eq!(exited("nd-skip"), Lost::Resend);
+        sending("nd-skip", &[wr("w2", "b")], Vec::new());
+        resend_done("nd-skip");
+        assert!(waiting("nd-skip"));
+        assert_eq!(exited("nd-skip"), Lost::GaveUp);
     }
 
     #[test]

@@ -25,14 +25,15 @@ pub async fn on_run_finished(app: &tauri::AppHandle, run_id: &str) {
     // A finishing conductor frees its slot BEFORE we consider any worker wake, so
     // a worker that finished during the conductor's turn can wake it next.
     if cst.session(run_id).is_some() {
-        // CO-11: a nudge still waiting for its turn was never read; its
-        // workers are behind the mark still, so a wake names them again.
-        let lost = super::nudge_delivery::exited(run_id);
+        let (lost, wake) = conductor_exited(&db_from(app), &cst, run_id).await;
         if lost == super::nudge_delivery::Lost::GaveUp {
             super::nudge_delivery::report_lost(app, run_id, "its sidecar exited before the turn started");
         }
-        if cst.turn_ended(run_id) || lost == super::nudge_delivery::Lost::Resend {
+        if wake {
             wake_conductor(app, &cst, run_id).await;
+        }
+        if lost == super::nudge_delivery::Lost::Resend {
+            super::nudge_delivery::resend_done(run_id);
         }
         return;
     }
@@ -43,6 +44,25 @@ pub async fn on_run_finished(app: &tauri::AppHandle, run_id: &str) {
     }
     super::idle::settle_exit(&db_from(app), run_id).await;
     wake_conductor_for_worker(app, &cst, run_id).await;
+}
+
+/// A conductor's sidecar exited: what became of the nudge waiting for its
+/// turn, and whether to wake it now.
+async fn conductor_exited(db: &Db, cst: &ConductorState, run_id: &str) -> (super::nudge_delivery::Lost, bool) {
+    // Stopped on purpose: the user's Stop / Cancel, or a quota stop (a resume
+    // would hit the same budget lock). The drain wrote `cancelled` before this
+    // event. Free the slot, but no wake: one deferred meanwhile, or a resend,
+    // would start again the conductor the user just stopped.
+    if super::tools::worker_status(db, run_id).await.is_ok_and(|s| s == "cancelled") {
+        super::nudge_delivery::stopped(run_id);
+        cst.turn_ended(run_id);
+        return (super::nudge_delivery::Lost::No, false);
+    }
+    // CO-11: a nudge still waiting for its turn was never read; its
+    // workers are behind the mark still, so a wake names them again.
+    let lost = super::nudge_delivery::exited(run_id);
+    let wake = cst.turn_ended(run_id) || lost == super::nudge_delivery::Lost::Resend;
+    (lost, wake)
 }
 
 /// A conductor's turn began while a nudge waited for it: the nudge was
@@ -225,6 +245,105 @@ fn registry_from(app: &tauri::AppHandle) -> RunRegistry {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use crate::conductor::nudge_delivery::{exited, prompt_written, sending, Lost};
+    use crate::conductor::worker_results::{collect, WorkerResult, NUDGE_OPENING};
+    use std::collections::HashMap;
+
+    async fn db(conductor: &str, status: &str) -> Db {
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p', 'proj', '/tmp/p', '2026-01-01')")
+            .execute(&db)
+            .await
+            .unwrap();
+        for (id, st, of, at) in [(conductor, status, None, None), ("w1", "done", Some(conductor), Some("2026-01-03T00:00:00Z"))] {
+            sqlx::query(
+                "INSERT INTO runs (id, project_id, type, engine, status, created_at, conductor_run_id, finished_at, last_activity_at)
+                 VALUES (?, 'p', 'session', 'claude', ?, '2026-01-01', ?, ?, '2026-01-02T00:00:00Z')",
+            )
+            .bind(id)
+            .bind(st)
+            .bind(of)
+            .bind(at)
+            .execute(&db)
+            .await
+            .unwrap();
+        }
+        db
+    }
+
+    fn cst(conductor: &str) -> ConductorState {
+        let cst = ConductorState::new();
+        cst.register_session(conductor, "p", 3);
+        cst
+    }
+
+    /// A nudge for `w1` written into the conductor, its turn not begun.
+    fn nudge_waiting(conductor: &str) {
+        let w1 = WorkerResult {
+            id: "w1".into(),
+            title: String::new(),
+            status: "done".into(),
+            finished_at: "2026-01-03T00:00:00Z".into(),
+            duration_ms: None,
+            total_tokens: None,
+            retried: None,
+        };
+        sending(conductor, &[w1], Vec::new());
+        prompt_written(conductor, NUDGE_OPENING);
+    }
+
+    async fn set_status(db: &Db, id: &str, status: &str) {
+        sqlx::query("UPDATE runs SET status = ? WHERE id = ?").bind(status).bind(id).execute(db).await.unwrap();
+    }
+
+    /// M1: a Stop (the run ends `cancelled`) before the nudge's turn began
+    /// neither resumes the conductor nor keeps the nudge; its worker stays
+    /// unreported, so the next wake names it again. A wake deferred during
+    /// the stopped turn does not resume it either.
+    #[tokio::test]
+    async fn a_stop_before_the_nudges_turn_does_not_resume_the_conductor() {
+        let db = db("c-stop", "cancelled").await;
+        let cst = cst("c-stop");
+        nudge_waiting("c-stop");
+        cst.defer_wake("c-stop");
+        assert_eq!(conductor_exited(&db, &cst, "c-stop").await, (Lost::No, false));
+        assert_eq!(exited("c-stop"), Lost::No, "the nudge is gone");
+        assert!(!cst.turn_ended("c-stop"), "the deferred wake went with the stop");
+        let left: Vec<_> = collect(&db, "c-stop", &HashMap::new()).await.into_iter().map(|w| w.id).collect();
+        assert_eq!(left, ["w1"]);
+    }
+
+    /// M1: stopped again (the next wake's nudge, or the resend's) → still no
+    /// "failed twice", which is for nudges the app lost, not ones the user stopped.
+    #[tokio::test]
+    async fn a_second_stop_is_not_reported_as_a_lost_nudge() {
+        let db = db("c-stop2", "done").await;
+        let cst = cst("c-stop2");
+        nudge_waiting("c-stop2");
+        assert_eq!(conductor_exited(&db, &cst, "c-stop2").await, (Lost::Resend, true));
+        // The resend went out; the user stopped the resumed conductor.
+        nudge_waiting("c-stop2");
+        set_status(&db, "c-stop2", "cancelled").await;
+        assert_eq!(conductor_exited(&db, &cst, "c-stop2").await, (Lost::No, false));
+        nudge_waiting("c-stop2");
+        assert_eq!(conductor_exited(&db, &cst, "c-stop2").await, (Lost::No, false));
+    }
+
+    /// CO-11 unchanged: a sidecar that exits on its own before the nudge's
+    /// turn gets the nudge once more.
+    #[tokio::test]
+    async fn a_sidecar_gone_by_itself_still_gets_the_nudge_again() {
+        let db = db("c-exit", "done").await;
+        let cst = cst("c-exit");
+        nudge_waiting("c-exit");
+        assert_eq!(conductor_exited(&db, &cst, "c-exit").await, (Lost::Resend, true));
+        set_status(&db, "c-exit", "failed").await;
+        nudge_waiting("c-exit");
+        assert_eq!(conductor_exited(&db, &cst, "c-exit").await, (Lost::GaveUp, false));
+    }
+
     /// The wake needs a running app, so the source is checked: a wake whose
     /// workers were all read returns before any resume or nudge (CO-10).
     #[test]

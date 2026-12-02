@@ -203,7 +203,12 @@ pub async fn confirm(db: &Db, conductor_run_id: &str) {
         save_mark(db, conductor_run_id, &delivered.mark).await;
     }
     for (id, turns) in &delivered.idle_turns {
-        super::idle::note_reported(id, *turns);
+        // Only while it is still in that turn: one that exited meanwhile took
+        // its count with it (`idle::settle_exit`), and a count noted now would
+        // let its next process's first turn pass as read at its exit.
+        if super::idle::turns(id) == *turns {
+            super::idle::note_reported(id, *turns);
+        }
     }
 }
 
@@ -574,6 +579,33 @@ mod tests {
         confirm(&db, "c-idle").await;
         crate::conductor::idle::settle_exit(&db, "w-idle-ok").await;
         assert!(read_at_exit("w-idle-ok"));
+    }
+
+    /// M2: an idle worker that exited before the nudge's turn began is not
+    /// noted as reported then: its next process's first turn, once over,
+    /// still wakes the conductor.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_idle_worker_gone_before_the_nudges_turn_is_not_noted_as_reported() {
+        use crate::conductor::idle::{settle_exit, turn_began};
+        use crate::conductor::nudge_reports::all_read;
+        let db = db().await;
+        run(&db, "c-gone", None, "running", None, None).await;
+        run(&db, "w-gone", Some("c-gone"), "done", Some("2026-01-03T00:00:00Z"), None).await;
+        let registry = live("c-gone").await;
+        turn_began("w-gone");
+        let results = collect(&db, "c-gone", &HashMap::new()).await;
+        deliver(&registry, "c-gone", &results, vec![("w-gone".into(), 1)], written("c-gone")).await.unwrap();
+        settle_exit(&db, "w-gone").await;
+        confirm(&db, "c-gone").await;
+
+        // `session_send` resumed it; its first turn ended and it exited.
+        turn_began("w-gone");
+        sqlx::query("UPDATE runs SET finished_at = '2026-01-04T00:00:00Z' WHERE id = 'w-gone'").execute(&db).await.unwrap();
+        settle_exit(&db, "w-gone").await;
+        let again = collect(&db, "c-gone", &HashMap::new()).await;
+        assert_eq!(again.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["w-gone"]);
+        assert!(!all_read(&again), "its wake is not skipped");
     }
 
     /// CO-08: after a restart the stored mark, not the conductor's later
