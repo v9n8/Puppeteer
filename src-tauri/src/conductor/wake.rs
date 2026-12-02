@@ -186,11 +186,7 @@ async fn wake_conductor(
             },
             false,
         );
-        let sent = crate::conductor::worker_results::deliver(&registry, conductor_run_id, &results, send).await?;
-        for (id, turns) in &idle_turns {
-            super::idle::note_reported(id, *turns);
-        }
-        Ok::<_, String>(sent)
+        crate::conductor::worker_results::deliver(&registry, conductor_run_id, &results, idle_turns.clone(), send).await
     }
     .await;
 
@@ -240,5 +236,8 @@ mod tests {
         assert!(at("worker_results::collect(&db, conductor_run_id, &idle)") < skip);
         assert!(skip < at("worker_results::nudge(&db, conductor_run_id, &mut results)"));
         assert!(skip < at("resume_run_with("));
+        // CO-14: an idle worker counts as reported once the nudge's turn starts
+        // (`worker_results::confirm`), not when the nudge is written.
+        assert!(!body[..body.find("\n}\n").unwrap()].contains("note_reported"));
     }
 }

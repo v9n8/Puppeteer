@@ -23,6 +23,17 @@ struct Unstarted {
     /// Its sidecar exited before the turn started and the nudge is being sent
     /// again: the last try.
     resending: bool,
+    /// Idle workers it names, with the turns each had begun when its report
+    /// was read: noted as reported only once the turn starts (CO-14), or a lost
+    /// nudge would let that worker's exit pass as already read (`idle::settle_exit`).
+    idle_turns: Vec<(String, u64)>,
+}
+
+/// What a nudge whose turn started has reported.
+#[derive(Debug, PartialEq)]
+pub struct Delivered {
+    pub mark: String,
+    pub idle_turns: Vec<(String, u64)>,
 }
 
 static UNSTARTED: LazyLock<Mutex<HashMap<String, Unstarted>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -31,11 +42,13 @@ fn with<R>(f: impl FnOnce(&mut HashMap<String, Unstarted>) -> R) -> R {
     f(&mut UNSTARTED.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
-/// A nudge naming `results` is about to be sent. Returns those that still need
-/// their cards: all of them, less the ones a lost earlier send already drew.
-pub fn sending(conductor_run_id: &str, results: &[WorkerResult]) -> Vec<WorkerResult> {
+/// A nudge naming `results` (and the idle workers' turn counts) is about to be
+/// sent. Returns those that still need their cards: all of them, less the ones
+/// a lost earlier send already drew.
+pub fn sending(conductor_run_id: &str, results: &[WorkerResult], idle_turns: Vec<(String, u64)>) -> Vec<WorkerResult> {
     with(|m| {
         let entry = m.entry(conductor_run_id.to_string()).or_default();
+        entry.idle_turns = idle_turns;
         if let Some(last) = results.last() {
             entry.mark = last.finished_at.clone();
         }
@@ -61,10 +74,10 @@ pub fn is_pending(conductor_run_id: &str) -> bool {
     with(|m| m.contains_key(conductor_run_id))
 }
 
-/// The conductor's turn started: the nudge was delivered. Returns the mark to
-/// move to, or `None` when no nudge was waiting.
-pub fn started(conductor_run_id: &str) -> Option<String> {
-    with(|m| m.remove(conductor_run_id)).map(|u| u.mark).filter(|mark| !mark.is_empty())
+/// The conductor's turn started: the nudge was delivered. Returns what it
+/// reported, or `None` when no nudge was waiting.
+pub fn started(conductor_run_id: &str) -> Option<Delivered> {
+    with(|m| m.remove(conductor_run_id)).map(|u| Delivered { mark: u.mark, idle_turns: u.idle_turns })
 }
 
 #[derive(Debug, PartialEq)]
@@ -138,9 +151,9 @@ mod tests {
 
     #[test]
     fn a_started_turn_hands_back_the_newest_mark_once() {
-        sending("nd-start", &[wr("w1", "a"), wr("w2", "b")]);
+        sending("nd-start", &[wr("w1", "a"), wr("w2", "b")], vec![("w2".into(), 3)]);
         assert!(is_pending("nd-start"));
-        assert_eq!(started("nd-start").as_deref(), Some("b"));
+        assert_eq!(started("nd-start"), Some(Delivered { mark: "b".into(), idle_turns: vec![("w2".into(), 3)] }));
         assert!(!is_pending("nd-start"));
         assert_eq!(started("nd-start"), None);
         assert_eq!(exited("nd-start"), Lost::No);
@@ -148,10 +161,10 @@ mod tests {
 
     #[test]
     fn a_nudge_lost_before_its_turn_is_resent_once_then_given_up() {
-        sending("nd-lost", &[wr("w1", "a")]);
+        sending("nd-lost", &[wr("w1", "a")], Vec::new());
         assert_eq!(exited("nd-lost"), Lost::Resend);
         assert!(is_pending("nd-lost"), "the mark still waits for the resend");
-        sending("nd-lost", &[wr("w1", "a")]);
+        sending("nd-lost", &[wr("w1", "a")], Vec::new());
         assert_eq!(exited("nd-lost"), Lost::GaveUp);
         assert!(!is_pending("nd-lost"));
         assert_eq!(exited("nd-lost"), Lost::No, "no third try");
@@ -160,13 +173,13 @@ mod tests {
     #[test]
     fn a_resend_draws_only_the_cards_not_drawn_yet() {
         let first = [wr("w1", "a")];
-        assert_eq!(sending("nd-cards", &first).len(), 1);
+        assert_eq!(sending("nd-cards", &first, Vec::new()).len(), 1);
         carded("nd-cards", &first);
         assert_eq!(exited("nd-cards"), Lost::Resend);
         // A worker that finished meanwhile joins the resend.
-        let again = sending("nd-cards", &[wr("w1", "a"), wr("w2", "b")]);
+        let again = sending("nd-cards", &[wr("w1", "a"), wr("w2", "b")], Vec::new());
         assert_eq!(again.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["w2"]);
-        assert_eq!(started("nd-cards").as_deref(), Some("b"));
+        assert_eq!(started("nd-cards").map(|d| d.mark).as_deref(), Some("b"));
     }
 
     /// The drain's `system/init` reaches `confirm` through the wake channel only
@@ -179,17 +192,17 @@ mod tests {
         cst.set_wake_sender(tx);
         cst.turn_started("nd-init");
         assert!(rx.try_recv().is_err());
-        sending("nd-init", &[wr("w1", "a")]);
+        sending("nd-init", &[wr("w1", "a")], Vec::new());
         cst.turn_started("nd-init");
         assert!(matches!(rx.try_recv(), Ok(crate::conductor::WakeEvent::TurnStarted(id)) if id == "nd-init"));
     }
 
     #[test]
     fn a_failed_wake_forgets_the_nudge_and_flags_only_the_resend() {
-        sending("nd-fail", &[wr("w1", "a")]);
+        sending("nd-fail", &[wr("w1", "a")], Vec::new());
         assert!(!failed("nd-fail"), "a failed first send is retried by the next wake");
         assert!(!is_pending("nd-fail"));
-        sending("nd-fail", &[wr("w1", "a")]);
+        sending("nd-fail", &[wr("w1", "a")], Vec::new());
         assert_eq!(exited("nd-fail"), Lost::Resend);
         assert!(failed("nd-fail"), "a failed resend is the last try");
         assert_eq!(exited("nd-fail"), Lost::No);
