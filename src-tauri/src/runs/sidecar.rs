@@ -1200,9 +1200,12 @@ pub async fn drain_sidecar(
                                             handles.turn_gate.busy = true;
                                         }
                                         super::bg_tasks::publish(&app, &registry, &run_id, &mut bg_last).await;
-                                        // A worker's idle report no longer covers it (BG-04).
-                                        if app.try_state::<crate::conductor::ConductorState>().is_some_and(|c| c.is_tracked_worker(&run_id)) {
-                                            crate::conductor::idle::turn_began(&run_id);
+                                        if let Some(cst) = app.try_state::<crate::conductor::ConductorState>() {
+                                            // A worker's idle report no longer covers it (BG-04).
+                                            if cst.is_tracked_worker(&run_id) {
+                                                crate::conductor::idle::turn_began(&run_id);
+                                            }
+                                            cst.main_turn_began(&run_id);
                                         }
                                     }
                                 }

@@ -3,8 +3,11 @@
 //! Writing the nudge into the conductor's stdin is not enough: a sidecar can
 //! take it and go down before its turn starts (seen with a full disk, the
 //! resumed CLI ran its `SessionStart` hook and exited). So the "already
-//! reported" mark moves only once that turn's `system/init` arrived; until
-//! then the nudge waits here. A sidecar that exits first gets the same workers
+//! reported" mark moves only once the turn the nudge opened shows activity;
+//! until then the nudge waits here. That turn is told by the prompt written
+//! last (CO-15): `TurnGate` lets one prompt into the engine at a time, so a
+//! user's message sent just before the nudge, or the nudge queued behind
+//! one, cannot pass for it. A sidecar that exits first gets the same workers
 //! sent once more; a second loss is reported to the user, never retried again.
 
 use std::collections::{HashMap, HashSet};
@@ -27,6 +30,9 @@ struct Unstarted {
     /// was read: noted as reported only once the turn starts (CO-14), or a lost
     /// nudge would let that worker's exit pass as already read (`idle::settle_exit`).
     idle_turns: Vec<(String, u64)>,
+    /// The latest prompt written to the conductor's engine is this nudge: the
+    /// next turn to begin is the nudge's.
+    written: bool,
 }
 
 /// What a nudge whose turn started has reported.
@@ -49,6 +55,7 @@ pub fn sending(conductor_run_id: &str, results: &[WorkerResult], idle_turns: Vec
     with(|m| {
         let entry = m.entry(conductor_run_id.to_string()).or_default();
         entry.idle_turns = idle_turns;
+        entry.written = false;
         if let Some(last) = results.last() {
             entry.mark = last.finished_at.clone();
         }
@@ -69,15 +76,30 @@ pub fn carded(conductor_run_id: &str, results: &[WorkerResult]) {
     })
 }
 
-/// Whether a sent nudge still waits for its turn to start.
-pub fn is_pending(conductor_run_id: &str) -> bool {
-    with(|m| m.contains_key(conductor_run_id))
+/// A prompt went into `run_id`'s engine (`send_prompt`, direct or queued).
+/// Only a conductor with a nudge waiting cares which.
+pub fn prompt_written(run_id: &str, text: &str) {
+    with(|m| {
+        if let Some(entry) = m.get_mut(run_id) {
+            entry.written = text.starts_with(super::worker_results::NUDGE_OPENING);
+        }
+    })
 }
 
-/// The conductor's turn started: the nudge was delivered. Returns what it
-/// reported, or `None` when no nudge was waiting.
+/// Whether the turn beginning now is a waiting nudge's.
+pub fn is_written(conductor_run_id: &str) -> bool {
+    with(|m| m.get(conductor_run_id).is_some_and(|u| u.written))
+}
+
+/// The nudge's turn started: the nudge was delivered. Returns what it
+/// reported, or `None` when no nudge's turn began.
 pub fn started(conductor_run_id: &str) -> Option<Delivered> {
-    with(|m| m.remove(conductor_run_id)).map(|u| Delivered { mark: u.mark, idle_turns: u.idle_turns })
+    with(|m| {
+        if !m.get(conductor_run_id).is_some_and(|u| u.written) {
+            return None;
+        }
+        m.remove(conductor_run_id).map(|u| Delivered { mark: u.mark, idle_turns: u.idle_turns })
+    })
 }
 
 #[derive(Debug, PartialEq)]
@@ -97,6 +119,8 @@ pub fn exited(conductor_run_id: &str) -> Lost {
         None => Lost::No,
         Some(entry) if !entry.resending => {
             entry.resending = true;
+            // The prompt went down with that process.
+            entry.written = false;
             Lost::Resend
         }
         Some(_) => {
@@ -136,6 +160,7 @@ pub fn report_lost(app: &tauri::AppHandle, conductor_run_id: &str, why: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::conductor::worker_results::NUDGE_OPENING;
 
     fn wr(id: &str, at: &str) -> WorkerResult {
         WorkerResult {
@@ -149,12 +174,17 @@ mod tests {
         }
     }
 
+    fn waiting(id: &str) -> bool {
+        with(|m| m.contains_key(id))
+    }
+
     #[test]
-    fn a_started_turn_hands_back_the_newest_mark_once() {
+    fn a_started_turn_hands_back_what_the_nudge_reported_once() {
         sending("nd-start", &[wr("w1", "a"), wr("w2", "b")], vec![("w2".into(), 3)]);
-        assert!(is_pending("nd-start"));
+        assert_eq!(started("nd-start"), None, "not written yet");
+        prompt_written("nd-start", NUDGE_OPENING);
         assert_eq!(started("nd-start"), Some(Delivered { mark: "b".into(), idle_turns: vec![("w2".into(), 3)] }));
-        assert!(!is_pending("nd-start"));
+        assert!(!waiting("nd-start"));
         assert_eq!(started("nd-start"), None);
         assert_eq!(exited("nd-start"), Lost::No);
     }
@@ -162,11 +192,13 @@ mod tests {
     #[test]
     fn a_nudge_lost_before_its_turn_is_resent_once_then_given_up() {
         sending("nd-lost", &[wr("w1", "a")], Vec::new());
+        prompt_written("nd-lost", NUDGE_OPENING);
         assert_eq!(exited("nd-lost"), Lost::Resend);
-        assert!(is_pending("nd-lost"), "the mark still waits for the resend");
+        assert!(waiting("nd-lost"), "the mark still waits for the resend");
+        assert!(!is_written("nd-lost"), "the written nudge went down with its process");
         sending("nd-lost", &[wr("w1", "a")], Vec::new());
         assert_eq!(exited("nd-lost"), Lost::GaveUp);
-        assert!(!is_pending("nd-lost"));
+        assert!(!waiting("nd-lost"));
         assert_eq!(exited("nd-lost"), Lost::No, "no third try");
     }
 
@@ -179,29 +211,60 @@ mod tests {
         // A worker that finished meanwhile joins the resend.
         let again = sending("nd-cards", &[wr("w1", "a"), wr("w2", "b")], Vec::new());
         assert_eq!(again.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["w2"]);
+        prompt_written("nd-cards", NUDGE_OPENING);
         assert_eq!(started("nd-cards").map(|d| d.mark).as_deref(), Some("b"));
     }
 
-    /// The drain's `system/init` reaches `confirm` through the wake channel only
-    /// while a nudge waits for it.
+    /// CO-15: the user's message written before the nudge (the nudge then
+    /// waits in `TurnGate`) opens the next turn; that turn delivers nothing.
     #[test]
-    fn a_turn_start_is_signalled_only_while_a_nudge_waits() {
+    fn a_turn_opened_by_another_prompt_does_not_deliver_the_nudge() {
+        sending("nd-user", &[wr("w1", "a")], Vec::new());
+        prompt_written("nd-user", "check the build please");
+        assert!(!is_written("nd-user"));
+        assert_eq!(started("nd-user"), None);
+        assert!(waiting("nd-user"));
+        // The queued nudge goes out when that turn ends.
+        prompt_written("nd-user", &format!("{NUDGE_OPENING} Finished now:"));
+        assert_eq!(started("nd-user").map(|d| d.mark).as_deref(), Some("a"));
+    }
+
+    /// The drain's first main-thread activity of a turn (both engines) reaches
+    /// `confirm` through the wake channel only when that turn is the nudge's.
+    #[test]
+    fn a_turn_start_is_signalled_only_for_the_nudges_turn() {
         let cst = crate::conductor::ConductorState::new();
         cst.register_session("nd-init", "project", 3);
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
         cst.set_wake_sender(tx);
-        cst.turn_started("nd-init");
-        assert!(rx.try_recv().is_err());
+        cst.main_turn_began("nd-init");
         sending("nd-init", &[wr("w1", "a")], Vec::new());
-        cst.turn_started("nd-init");
+        cst.main_turn_began("nd-init");
+        assert!(rx.try_recv().is_err(), "nothing written yet");
+        prompt_written("nd-init", NUDGE_OPENING);
+        cst.main_turn_began("nd-init");
         assert!(matches!(rx.try_recv(), Ok(crate::conductor::WakeEvent::TurnStarted(id)) if id == "nd-init"));
+    }
+
+    /// Both need a running app, so the source is checked: `send_prompt` reports
+    /// a prompt once it is in the engine's input, and the drain reports each
+    /// turn's first main-thread activity.
+    #[test]
+    fn send_prompt_and_the_drain_feed_it() {
+        let runs = include_str!("../commands/runs.rs").replace("\r\n", "\n");
+        let send = &runs[runs.find("async fn send_prompt(").unwrap()..];
+        let send = &send[..send.find("\n}\n").unwrap()];
+        assert!(send.find("write_run_stdin(").unwrap() < send.find("nudge_delivery::prompt_written(run_id, text);").unwrap());
+        let drain = include_str!("../runs/sidecar.rs").replace("\r\n", "\n");
+        let gate = &drain[drain.find("if !gate_marked &&").unwrap()..];
+        assert!(gate[..gate.find("// End the turn").unwrap()].contains("cst.main_turn_began(&run_id);"));
     }
 
     #[test]
     fn a_failed_wake_forgets_the_nudge_and_flags_only_the_resend() {
         sending("nd-fail", &[wr("w1", "a")], Vec::new());
         assert!(!failed("nd-fail"), "a failed first send is retried by the next wake");
-        assert!(!is_pending("nd-fail"));
+        assert!(!waiting("nd-fail"));
         sending("nd-fail", &[wr("w1", "a")], Vec::new());
         assert_eq!(exited("nd-fail"), Lost::Resend);
         assert!(failed("nd-fail"), "a failed resend is the last try");

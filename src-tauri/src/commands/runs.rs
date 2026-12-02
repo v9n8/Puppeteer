@@ -1788,6 +1788,7 @@ async fn send_prompt(
     // the history view renders it (parseStreamLog only understands stream-json).
     let log_line = quoted_prompt_log_line(text, images, turn, quote_set);
     write_run_stdin(registry, run_id, &send_line, FOLLOW_UP_REFUSED).await?;
+    crate::conductor::nudge_delivery::prompt_written(run_id, text);
     mark_prompt_sent(registry, run_id).await;
     log_buf.lock().await.push_str(&log_line);
     // Every window following the run shows it, not only the one that sent it.

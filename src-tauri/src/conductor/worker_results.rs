@@ -16,6 +16,9 @@ use sqlx::Row;
 use crate::db::Db;
 use crate::runs::RunRegistry;
 
+/// How every nudge begins; `nudge_delivery` knows a nudge's prompt by it.
+pub const NUDGE_OPENING: &str = "[session] A worker you spawned has finished its turn.";
+
 /// Log record type read by `src/lib/streamEvents.ts`.
 pub const RECORD_TYPE: &str = "_puppeteer_worker_results";
 
@@ -150,7 +153,7 @@ pub async fn nudge(db: &Db, conductor_run_id: &str, results: &mut [WorkerResult]
 /// workers, their `reports` section, then the standing instructions. These come
 /// last, after the workers' text, so the user turn ends on our own words.
 pub fn nudge_text(results: &[WorkerResult], reports: &str) -> String {
-    let mut out = String::from("[session] A worker you spawned has finished its turn.");
+    let mut out = String::from(NUDGE_OPENING);
     if results.is_empty() {
         out.push_str(
             " Call session_poll() or session_list() to see which of your workers are now idle, \
@@ -456,6 +459,12 @@ mod tests {
         registry
     }
 
+    /// A send that went through: `send_prompt` wrote the nudge into the engine.
+    async fn written(conductor_run_id: &'static str) -> Result<(), String> {
+        crate::conductor::nudge_delivery::prompt_written(conductor_run_id, NUDGE_OPENING);
+        Ok(())
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn a_failed_nudge_leaves_no_cards_and_reports_the_workers_again() {
@@ -472,7 +481,7 @@ mod tests {
         let again: Vec<_> = collect(&db, "c-fail", &HashMap::new()).await.into_iter().map(|w| w.id).collect();
         assert_eq!(again, ["w1"]);
 
-        deliver(&registry, "c-fail", &results, Vec::new(), async { Ok::<(), String>(()) }).await.unwrap();
+        deliver(&registry, "c-fail", &results, Vec::new(), written("c-fail")).await.unwrap();
         assert!(buf.lock().await.contains(RECORD_TYPE));
         confirm(&db, "c-fail").await;
         assert!(collect(&db, "c-fail", &HashMap::new()).await.is_empty());
@@ -487,7 +496,7 @@ mod tests {
         run(&db, "w1", Some("c-start"), "done", Some("2026-01-03T00:00:00Z"), None).await;
         let registry = live("c-start").await;
         let results = collect(&db, "c-start", &HashMap::new()).await;
-        deliver(&registry, "c-start", &results, Vec::new(), async { Ok::<(), String>(()) }).await.unwrap();
+        deliver(&registry, "c-start", &results, Vec::new(), written("c-start")).await.unwrap();
         assert_eq!(collect(&db, "c-start", &HashMap::new()).await.len(), 1, "sent, not started yet");
         confirm(&db, "c-start").await;
         assert!(collect(&db, "c-start", &HashMap::new()).await.is_empty());
@@ -504,12 +513,12 @@ mod tests {
         run(&db, "w1", Some("c-lost"), "done", Some("2026-01-03T00:00:00Z"), None).await;
         let registry = live("c-lost").await;
         let results = collect(&db, "c-lost", &HashMap::new()).await;
-        deliver(&registry, "c-lost", &results, Vec::new(), async { Ok::<(), String>(()) }).await.unwrap();
+        deliver(&registry, "c-lost", &results, Vec::new(), written("c-lost")).await.unwrap();
 
         assert_eq!(exited("c-lost"), Lost::Resend);
         let again = collect(&db, "c-lost", &HashMap::new()).await;
         assert_eq!(again.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["w1"]);
-        deliver(&registry, "c-lost", &again, Vec::new(), async { Ok::<(), String>(()) }).await.unwrap();
+        deliver(&registry, "c-lost", &again, Vec::new(), written("c-lost")).await.unwrap();
         let buf = registry.lock().await.get("c-lost").unwrap().log_buf.clone();
         assert_eq!(buf.lock().await.matches(RECORD_TYPE).count(), 1);
 
@@ -528,9 +537,9 @@ mod tests {
         run(&db, "w1", Some("c-twice"), "done", Some("2026-01-03T00:00:00Z"), None).await;
         let registry = live("c-twice").await;
         let results = collect(&db, "c-twice", &HashMap::new()).await;
-        deliver(&registry, "c-twice", &results, Vec::new(), async { Ok::<(), String>(()) }).await.unwrap();
+        deliver(&registry, "c-twice", &results, Vec::new(), written("c-twice")).await.unwrap();
         assert_eq!(exited("c-twice"), Lost::Resend);
-        deliver(&registry, "c-twice", &results, Vec::new(), async { Ok::<(), String>(()) }).await.unwrap();
+        deliver(&registry, "c-twice", &results, Vec::new(), written("c-twice")).await.unwrap();
         assert_eq!(exited("c-twice"), Lost::GaveUp);
         assert_eq!(exited("c-twice"), Lost::No);
         confirm(&db, "c-twice").await;
@@ -554,14 +563,14 @@ mod tests {
         let read_at_exit = |id: &str| all_read(&[WorkerResult { finished_at: "2026-01-03T00:00:00Z".into(), ..wr(id, "done", "") }]);
 
         let results = collect(&db, "c-idle", &HashMap::new()).await;
-        deliver(&registry, "c-idle", &results, vec![("w-idle-lost".into(), 1)], async { Ok::<(), String>(()) }).await.unwrap();
+        deliver(&registry, "c-idle", &results, vec![("w-idle-lost".into(), 1)], written("c-idle")).await.unwrap();
         assert_eq!(exited("c-idle"), Lost::Resend);
-        deliver(&registry, "c-idle", &results, vec![("w-idle-lost".into(), 1)], async { Ok::<(), String>(()) }).await.unwrap();
+        deliver(&registry, "c-idle", &results, vec![("w-idle-lost".into(), 1)], written("c-idle")).await.unwrap();
         assert_eq!(exited("c-idle"), Lost::GaveUp);
         crate::conductor::idle::settle_exit(&db, "w-idle-lost").await;
         assert!(!read_at_exit("w-idle-lost"));
 
-        deliver(&registry, "c-idle", &results, vec![("w-idle-ok".into(), 1)], async { Ok::<(), String>(()) }).await.unwrap();
+        deliver(&registry, "c-idle", &results, vec![("w-idle-ok".into(), 1)], written("c-idle")).await.unwrap();
         confirm(&db, "c-idle").await;
         crate::conductor::idle::settle_exit(&db, "w-idle-ok").await;
         assert!(read_at_exit("w-idle-ok"));
@@ -581,7 +590,7 @@ mod tests {
         run(&db, "w1", Some("c-mark"), "done", Some("2026-01-03T00:00:00Z"), None).await;
         let registry = live("c-mark").await;
         let results = collect(&db, "c-mark", &HashMap::new()).await;
-        deliver(&registry, "c-mark", &results, Vec::new(), async { Ok::<(), String>(()) }).await.unwrap();
+        deliver(&registry, "c-mark", &results, Vec::new(), written("c-mark")).await.unwrap();
         confirm(&db, "c-mark").await;
 
         // w2's nudge failed, then the user wrote to the conductor; then the app restarted.
