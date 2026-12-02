@@ -112,6 +112,11 @@ test('latestChecklist: task updates whose tasks are not in the log hide the edit
   assert.equal(latestChecklist([{ kind: 'user', text: 'go' }, taskUpdate('4', 'completed')]), null)
 })
 
+test('latestChecklist: a TaskList read after history not loaded still gives the list', () => {
+  const listed = { kind: 'tool', name: 'TaskList', input: {}, result: { content: '#4 [in_progress] Ship it', is_error: false } }
+  assert.deepEqual(latestChecklist([{ kind: 'user', text: 'go' }, taskUpdate('4', 'in_progress'), listed]), [{ content: 'Ship it', status: 'in_progress' }])
+})
+
 test('checklistBlock: tells the agent to use its task tools, and TodoWrite only as a fallback', () => {
   const block = checklistBlock([])
   assert.match(block, /TaskList/)

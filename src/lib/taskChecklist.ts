@@ -1,10 +1,12 @@
 // The agent's checklist rebuilt from Claude Code's task tools (UX-101). The CLI
 // Puppeteer bundles has no `TodoWrite` any more: the agent plans with
 // `TaskCreate` (one task per call) and `TaskUpdate` (by id), so the list is the
-// sum of those calls over the whole log, not one call's input. Puppeteer has the
-// log on screen, so the list is rebuilt from it rather than kept on its own.
+// sum of those calls over the whole log, not one call's input; a `TaskList`
+// result is the CLI's whole list and resets it (FX-17). Puppeteer has the log on
+// screen, so the list is rebuilt from it rather than kept on its own.
 // Kept free of Vue / Tauri / `@/` imports so it can be unit-tested with `node --test`.
 import type { TodoItem, TodoStatus } from './todoChecklist.ts'
+import { parseTaskList } from './taskToolCard.ts'
 
 /** The parts of a stream entry this file reads (a subset of `StreamEntry`). */
 export interface TaskEntry {
@@ -28,10 +30,10 @@ function asStatus(raw: unknown): TodoStatus {
   return raw === 'in_progress' || raw === 'completed' ? raw : 'pending'
 }
 
-/** `TaskCreate` / `TaskUpdate`: the calls the checklist is built from. */
+/** `TaskCreate` / `TaskUpdate` / `TaskList`: the calls the checklist is built from. */
 export function isTaskTool(name: string | undefined): boolean {
   const n = lower(name)
-  return n === 'taskcreate' || n === 'taskupdate'
+  return n === 'taskcreate' || n === 'taskupdate' || n === 'tasklist'
 }
 
 interface Task { id: string | null; content: string; status: TodoStatus }
@@ -43,7 +45,14 @@ function replay(entries: readonly TaskEntry[]): Task[] | null {
     if (e.kind !== 'tool' || e.result?.is_error) continue
     const n = lower(e.name)
     const input = asObj(e.input)
-    if (n === 'taskcreate') {
+    if (n === 'tasklist') {
+      // The CLI's whole list: it stands in for creates made in history not loaded.
+      // Text of another shape (e.g. "No tasks found") leaves the list as it is.
+      const rows = parseTaskList(e.result?.content ?? '')
+      if (!rows.length) continue
+      created = true
+      tasks.splice(0, tasks.length, ...rows.map((r) => ({ id: r.id, content: oneLine(r.subject), status: r.status })))
+    } else if (n === 'taskcreate') {
       const content = oneLine(input.subject)
       if (!content) continue
       created = true
@@ -80,6 +89,10 @@ export function taskSubjects(entries: readonly TaskEntry[]): Map<string, string>
     if (e.kind !== 'tool' || e.result?.is_error) continue
     const n = lower(e.name)
     const input = asObj(e.input)
+    if (n === 'tasklist') {
+      for (const r of parseTaskList(e.result?.content ?? '')) out.set(r.id, oneLine(r.subject))
+      continue
+    }
     const subject = oneLine(input.subject)
     if (!subject) continue
     const id = n === 'taskcreate' ? CREATED_RE.exec(e.result?.content ?? '')?.[1]
