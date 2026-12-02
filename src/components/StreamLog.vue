@@ -7,6 +7,7 @@ import {
   Bot, MessageCircleQuestion, Circle, CircleDot, ClipboardList, Server, BookOpen, BellRing,
 } from 'lucide-vue-next'
 import type { LiveStatus, StreamEntry, TaskProgress } from '@/lib/streamEvents'
+import { taskDoing } from '@/lib/taskActivity'
 import { vMermaid } from '@/lib/mermaid'
 import { vCopyCode } from '@/lib/copyCode'
 import { editParts, editStats } from '@/lib/editStats'
@@ -606,7 +607,8 @@ function taskProgressText(task: TaskProgress): string {
   if (task.toolUses) parts.push(t('streamLog.taskTools', task.toolUses))
   if (task.tokens) parts.push(t('streamLog.tokensSuffix', { tokens: formatTokens(task.tokens) }))
   if (task.durationMs) parts.push(formatActivityDuration(task.durationMs))
-  if (task.lastTool && !task.done) parts.push(task.lastTool)
+  const doing = taskDoing(task)
+  if (doing) parts.push(doing.text)
   return parts.join(' · ')
 }
 
@@ -1369,7 +1371,7 @@ function toolResult(e: StreamEntry): unknown {
           <span class="text-2xs text-foreground/60 truncate">{{ agentInfo(entry.input).description }}</span>
           <span
             v-if="entry.task && taskProgressText(entry.task)"
-            class="text-2xs font-mono tabular-nums text-foreground/45 shrink-0"
+            class="text-2xs font-mono tabular-nums text-foreground/45 truncate"
             :class="{ 'animate-pulse': !entry.task.done }"
             :title="entry.task.summary"
           >{{ taskProgressText(entry.task) }}</span>

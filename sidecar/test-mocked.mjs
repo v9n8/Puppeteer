@@ -470,6 +470,29 @@ const tests = {
     assert.equal((await initOptions({ ...base, model: 'claude-opus-5-5' })).fallbackModel, undefined)
   },
 
+  // Progress summaries (UX-110): a session's query asks the SDK for a one-line
+  // "what the sub-agent is doing" in its task_progress, also on resume. A
+  // side task, the model check and the usage probe run no sub-agent: not asked.
+  async 'progress summaries are asked for by a session only'() {
+    const initOptions = async (options, env = {}) => {
+      const { messages } = await runSidecar('echo', (msg, ctl) => {
+        if (msg.type === '_puppeteer_ready') ctl.send({ type: 'prompt', text: 'go', ...(options ? { options } : {}) })
+        if (msg.type === 'system' && msg.subtype === 'init') ctl.closeInput()
+      }, 10_000, env)
+      return messages.find((m) => m.type === 'system' && m.subtype === 'init').mock_options
+    }
+    assert.equal((await initOptions({ permissionMode: 'default' })).agentProgressSummaries, true)
+    assert.equal((await initOptions(null, { PUPPETEER_RESUME_SESSION: 'sess-1' })).agentProgressSummaries, true)
+    assert.notEqual((await initOptions({ permissionMode: 'default', noTools: true })).agentProgressSummaries, true)
+    assert.equal((await validateModel('sonnet')).options.agentProgressSummaries, undefined)
+    const probe = await runSidecar('echo', (msg, ctl) => {
+      if (msg.type === '_puppeteer_ready') ctl.send({ type: 'usage_probe', options: {} })
+      if (msg.type === '_puppeteer_closed') ctl.send({ type: 'abort' })
+    })
+    const probeInit = probe.messages.find((m) => m.type === 'system' && m.subtype === 'init')
+    assert.equal(probeInit.mock_options.agentProgressSummaries, undefined)
+  },
+
   // Unattended turn (AC-23): the broker's PUPPETEER_MAX_TURNS reaches the SDK
   // as `maxTurns` (not for a tool-less side task), and a turn it ends is
   // reported with `_puppeteer_limit_reached` right before its result.

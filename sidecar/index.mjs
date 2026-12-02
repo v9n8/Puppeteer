@@ -611,12 +611,13 @@ function startQuery(firstText, opts = {}, firstImages) {
     includePartialMessages:
       opts.includePartialMessages ?? process.env.PUPPETEER_PARTIAL_MESSAGES === '1',
     stderr: (data) => send({ type: '_puppeteer_stderr', text: data }),
+    // What a sub-agent is doing (UX-110).
+    agentProgressSummaries: !opts.noTools,
   }
   // 'bypassPermissions' auto-approves every tool call before canUseTool is ever
   // consulted, so passing the callback there only triggers the SDK's
   // CLAUDE_SDK_CAN_USE_TOOL_SHADOWED warning without ever running. Only wire the
-  // permission modal when the mode can actually gate a call (e.g. conductor
-  // sessions run in bypass and never need it).
+  // permission modal when the mode can actually gate a call.
   if (permissionMode !== 'bypassPermissions') options.canUseTool = canUseTool
   options.disallowedTools = KEYCHAIN_DENY_RULES
   // Model: explicit per-turn option wins, else the broker-provided env default.
