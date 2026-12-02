@@ -11,7 +11,7 @@
 //! sent once more; a second loss is reported to the user, never retried again.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use super::worker_results::WorkerResult;
 
@@ -37,6 +37,18 @@ struct Unstarted {
     /// The latest prompt written to the conductor's engine is this nudge: the
     /// next turn to begin is the nudge's.
     written: bool,
+    /// Its cards, while it waits in `TurnGate` behind a running turn.
+    held: Option<Held>,
+}
+
+/// Cards of a nudge queued behind a running turn. Drawn when it would go in,
+/// they would stand alone in the middle of that turn, and the nudge, logged
+/// only once it starts, would show as raw text. So they go into the log when
+/// the nudge is written, right before its line (`attachNudge` pairs that order).
+struct Held {
+    log_buf: Arc<tokio::sync::Mutex<String>>,
+    record: String,
+    cards: Vec<(String, String)>,
 }
 
 /// What a nudge whose turn started has reported.
@@ -99,8 +111,41 @@ pub fn prompt_written(run_id: &str, text: &str) {
     with(|m| {
         if let Some(entry) = m.get_mut(run_id) {
             entry.written = text.starts_with(super::worker_results::NUDGE_OPENING);
+            if entry.written {
+                draw_held(entry);
+            }
         }
     })
+}
+
+/// The queued nudge's cards, for `prompt_written` once it is written.
+pub fn hold(conductor_run_id: &str, log_buf: Arc<tokio::sync::Mutex<String>>, record: String, results: &[WorkerResult]) {
+    with(|m| {
+        let Some(entry) = m.get_mut(conductor_run_id) else { return };
+        let cards = results.iter().map(|r| (r.id.clone(), r.finished_at.clone())).collect();
+        entry.held = Some(Held { log_buf, record, cards });
+        // Its turn came before this ran: drawn late, but drawn.
+        if entry.written {
+            draw_held(entry);
+        }
+    })
+}
+
+fn draw_held(entry: &mut Unstarted) {
+    let Some(held) = entry.held.take() else { return };
+    // `send_prompt` logs the nudge's line right after this. The drain that
+    // starts the queued nudge is the one that would hold the buffer, so it is
+    // free here; if not, the cards go in as soon as it is.
+    match held.log_buf.try_lock() {
+        Ok(mut buf) => buf.push_str(&held.record),
+        Err(_) => {
+            if let Ok(rt) = tokio::runtime::Handle::try_current() {
+                let (log_buf, record) = (held.log_buf.clone(), held.record.clone());
+                rt.spawn(async move { log_buf.lock().await.push_str(&record) });
+            }
+        }
+    }
+    entry.carded.extend(held.cards);
 }
 
 /// Whether the turn beginning now is a waiting nudge's.
@@ -136,8 +181,10 @@ pub fn exited(conductor_run_id: &str) -> Lost {
         None => Lost::No,
         Some(entry) if !entry.resending => {
             entry.resending = true;
-            // The prompt went down with that process.
+            // The prompt went down with that process, and the queued one with
+            // its cards: the resend draws them.
             entry.written = false;
+            entry.held = None;
             Lost::Resend
         }
         Some(_) => {

@@ -182,7 +182,7 @@ conclude). If the goal is now met, give the human your final summary.",
 }
 
 /// Write the cards' record into the conductor's live log. Only `deliver` calls
-/// it, once the nudge went through.
+/// it, once the nudge went into the engine.
 async fn push(registry: &RunRegistry, conductor_run_id: &str, results: &[WorkerResult]) {
     if results.is_empty() {
         return;
@@ -191,8 +191,12 @@ async fn push(registry: &RunRegistry, conductor_run_id: &str, results: &[WorkerR
         Some(handles) => handles.log_buf.clone(),
         None => return,
     };
-    let record = serde_json::json!({ "type": RECORD_TYPE, "workers": results });
-    log_buf.lock().await.push_str(&format!("{record}\n"));
+    log_buf.lock().await.push_str(&record(results));
+}
+
+/// The cards' log line.
+fn record(results: &[WorkerResult]) -> String {
+    format!("{}\n", serde_json::json!({ "type": RECORD_TYPE, "workers": results }))
 }
 
 /// The conductor's turn started: move the mark past the workers its nudge
@@ -288,7 +292,8 @@ async fn save_mark(db: &Db, conductor_run_id: &str, finished_at: &str) {
 /// the next wake names the same workers again. A resend draws only the cards
 /// the lost send did not, so none shows twice. The record lands after the
 /// nudge's own log line; `attachCards` in `src/lib/workerResults.ts` pairs them
-/// in that order.
+/// in that order. A nudge queued behind a running turn has its record drawn
+/// right before its line instead, once it is written (`nudge_delivery::hold`).
 pub async fn deliver<T>(
     registry: &RunRegistry,
     conductor_run_id: &str,
@@ -299,8 +304,15 @@ pub async fn deliver<T>(
     // Before the send: its turn may start before this task gets to run again.
     let fresh = super::nudge_delivery::sending(conductor_run_id, results, idle_turns);
     let sent = send.await?;
-    push(registry, conductor_run_id, &fresh).await;
-    super::nudge_delivery::carded(conductor_run_id, &fresh);
+    if super::nudge_delivery::is_written(conductor_run_id) {
+        push(registry, conductor_run_id, &fresh).await;
+        super::nudge_delivery::carded(conductor_run_id, &fresh);
+    } else if !fresh.is_empty() {
+        // Queued behind a running turn (`TurnGate`): drawn once it is written.
+        if let Some(log_buf) = registry.lock().await.get(conductor_run_id).map(|h| h.log_buf.clone()) {
+            super::nudge_delivery::hold(conductor_run_id, log_buf, record(&fresh), &fresh);
+        }
+    }
     Ok(sent)
 }
 
@@ -726,6 +738,35 @@ mod tests {
         let ids: Vec<_> = cards.iter().map(|c| c["workers"].as_array().unwrap().len()).collect();
         assert_eq!(ids, [1, 1], "the lost nudge's card, then only w-new's");
         assert_eq!(cards[1]["workers"][0]["id"], "w-new");
+    }
+
+    /// m4: a nudge queued behind a running turn (`TurnGate`) draws its cards
+    /// only once its own prompt is written, right before its log line, so the
+    /// session pairs them; a resend after it draws none twice.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_queued_nudge_draws_its_cards_when_it_is_written() {
+        use crate::conductor::nudge_delivery::{exited, prompt_written, Lost};
+        let db = db().await;
+        run(&db, "c-queued", None, "running", None, None).await;
+        run(&db, "w1", Some("c-queued"), "done", Some("2026-01-03T00:00:00Z"), None).await;
+        let registry = live("c-queued").await;
+        let buf = registry.lock().await.get("c-queued").unwrap().log_buf.clone();
+        let results = collect(&db, "c-queued", &HashMap::new()).await;
+        // Queued: `send_user_message_inner` returned without writing it.
+        deliver(&registry, "c-queued", &results, Vec::new(), async { Ok::<(), String>(()) }).await.unwrap();
+        assert!(!buf.lock().await.contains(RECORD_TYPE), "not before the user's turn ends");
+
+        // That turn ended: `send_prompt` writes the nudge, then logs its line.
+        prompt_written("c-queued", NUDGE_OPENING);
+        buf.lock().await.push_str("{\"type\":\"user\",\"message\":{\"content\":\"[session] nudge\"}}\n");
+        let log = buf.lock().await.clone();
+        assert_eq!(records(&log).len(), 1);
+        assert!(log.find(RECORD_TYPE).unwrap() < log.find("[session] nudge").unwrap());
+
+        assert_eq!(exited("c-queued"), Lost::Resend);
+        deliver(&registry, "c-queued", &results, Vec::new(), written("c-queued")).await.unwrap();
+        assert_eq!(records(&buf.lock().await).len(), 1);
     }
 
     /// CO-08: after a restart the stored mark, not the conductor's later
