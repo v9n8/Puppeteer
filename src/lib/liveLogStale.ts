@@ -41,6 +41,13 @@ export function installLiveLogStaleWatch(on: ListenSessionsChanged = listen): vo
  */
 export function showsLiveSession(live: { status: string } | undefined, force: boolean, runId: string): boolean {
   const shows = !!live && (live.status === 'running' || !(force || stale.has(runId)))
-  if (!shows) stale.delete(runId)
+  if (!shows) {
+    stale.delete(runId)
+    // Tauri hands an event to every listener of a window in one go, in no set
+    // order (CO-40): the view's reload of the run it shows can come before the
+    // watch marks that run for the same event. The file is read after both, so
+    // that mark is used up too, once they have all run.
+    queueMicrotask(() => stale.delete(runId))
+  }
   return shows
 }

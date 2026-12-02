@@ -57,3 +57,11 @@ test('a running session keeps its mark for when it has finished', () => {
   assert.equal(showsLiveSession({ status: 'running' }, false, 'stale-running'), true)
   assert.equal(showsLiveSession({ status: 'done' }, false, 'stale-running'), false)
 })
+
+test('the view reloading the run it shows before the watch marks it leaves no mark behind', async () => {
+  // Both listeners of one sessions:changed, the view's first.
+  assert.equal(showsLiveSession({ status: 'done' }, true, 'stale-viewed'), false, 'the forced reload reads the file')
+  markLiveLogStale('stale-viewed')
+  await Promise.resolve()
+  assert.equal(showsLiveSession({ status: 'done' }, false, 'stale-viewed'), true, 'the next open shows the live copy')
+})
