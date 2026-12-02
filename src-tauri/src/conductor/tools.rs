@@ -741,10 +741,11 @@ fn normalize_status(status: &str) -> &'static str {
 /// Parse the worker's stream-json log and return the assistant text produced
 /// since its last user turn. Empty string when nothing is readable yet.
 pub(crate) fn extract_latest_reply(log_path: &Path) -> String {
-    let content = match std::fs::read_to_string(log_path) {
-        Ok(c) => c,
-        Err(_) => return String::new(),
-    };
+    std::fs::read_to_string(log_path).map(|c| latest_reply_in(&c)).unwrap_or_default()
+}
+
+/// `extract_latest_reply` over a log already read.
+pub(crate) fn latest_reply_in(content: &str) -> String {
     let mut reply = String::new();
     for line in content.lines() {
         let v: Value = match serde_json::from_str(line) {

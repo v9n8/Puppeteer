@@ -24,7 +24,7 @@
   "resizeTimeline": "Kéo để chỉnh chiều cao dòng thời gian",
   "result": {
     "title": "Worker xong lượt",
-    "status": { "done": "Hoàn tất", "failed": "Lỗi", "cancelled": "Đã hủy" },
+    "status": { "done": "Hoàn tất", "failed": "Lỗi", "cancelled": "Đã hủy", "unfinished": "Dừng giữa lượt" },
     "edited": "Sửa {n} file",
     "tokens": "{n} token",
     "durSec": "{s} giây",

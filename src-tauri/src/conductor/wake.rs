@@ -134,7 +134,7 @@ async fn wake_conductor(
     }
 
     let idle = super::idle::idle_turns(&registry_from(app)).await;
-    let results = crate::conductor::worker_results::collect(&db, conductor_run_id, &idle).await;
+    let mut results = crate::conductor::worker_results::collect(&db, conductor_run_id, &idle).await;
     // The conductor already read every one of them with session_read (often
     // right after session_wait, CO-10): a wake would cost a whole model call
     // over its context just to repeat that. Skip it, move the mark past them,
@@ -153,7 +153,7 @@ async fn wake_conductor(
         .filter(|r| r.status == "idle")
         .map(|r| (r.id.clone(), super::idle::turns(&r.id)))
         .collect();
-    let nudge = crate::conductor::worker_results::nudge(&db, conductor_run_id, &results).await;
+    let nudge = crate::conductor::worker_results::nudge(&db, conductor_run_id, &mut results).await;
 
     let outcome = async {
         if !alive {
@@ -238,7 +238,7 @@ mod tests {
         let at = |s: &str| body.find(s).unwrap_or_else(|| panic!("missing {s}"));
         let skip = at("if crate::conductor::nudge_reports::all_read(&results) {");
         assert!(at("worker_results::collect(&db, conductor_run_id, &idle)") < skip);
-        assert!(skip < at("worker_results::nudge(&db, conductor_run_id, &results)"));
+        assert!(skip < at("worker_results::nudge(&db, conductor_run_id, &mut results)"));
         assert!(skip < at("resume_run_with("));
     }
 }

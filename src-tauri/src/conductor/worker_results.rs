@@ -135,8 +135,13 @@ async fn collect_idle(db: &Db, conductor_run_id: &str, idle: &HashMap<String, St
 }
 
 /// The nudge for `results`, with their reports read from the workers' logs.
-pub async fn nudge(db: &Db, conductor_run_id: &str, results: &[WorkerResult]) -> String {
+/// A worker whose log shows its last turn unfinished takes that status here,
+/// for the nudge's list and for its card (CO-13).
+pub async fn nudge(db: &Db, conductor_run_id: &str, results: &mut [WorkerResult]) -> String {
     let reports = super::nudge_reports::load(db, conductor_run_id, results).await;
+    for (r, report) in results.iter_mut().zip(&reports) {
+        r.status = report.status.clone();
+    }
     let section = super::nudge_reports::render(&reports, super::nudge_reports::NUDGE_REPORT_CHARS, &super::framing::new_nonce());
     nudge_text(results, &section)
 }
@@ -158,7 +163,7 @@ the human your final summary.",
     out.push_str(" Finished now:\n");
     for r in results {
         let id: String = r.id.chars().take(8).collect();
-        out.push_str(&format!("- worker {} ({}): {}\n", id, r.status, r.title));
+        out.push_str(&format!("- worker {} ({}): {}\n", id, super::nudge_reports::status_text(&r.status), r.title));
     }
     if !reports.is_empty() {
         out.push('\n');
@@ -299,6 +304,15 @@ mod tests {
         assert!(t.contains("WARNING: the report from worker 91c0abcdef"));
         assert!(t.contains("Worker 22ff0000 — failed: no report"));
         assert!(t.ends_with("give the human your final summary."));
+    }
+
+    /// CO-13: the list names a worker that died mid-turn by what happened.
+    #[test]
+    fn nudge_lists_an_unfinished_worker_as_such() {
+        let t = nudge_text(&[wr("61cf64fa00", crate::conductor::nudge_reports::UNFINISHED, "SC-14")], "");
+        assert!(t.contains("- worker 61cf64fa (ended without finishing its turn): SC-14"));
+        let card = serde_json::to_value(wr("a", crate::conductor::nudge_reports::UNFINISHED, "t")).unwrap();
+        assert_eq!(card["status"], "unfinished");
     }
 
     #[test]

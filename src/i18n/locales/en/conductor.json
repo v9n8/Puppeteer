@@ -24,7 +24,7 @@
   "resizeTimeline": "Drag to resize the timeline",
   "result": {
     "title": "Worker finished a turn",
-    "status": { "done": "Done", "failed": "Failed", "cancelled": "Cancelled" },
+    "status": { "done": "Done", "failed": "Failed", "cancelled": "Cancelled", "unfinished": "Stopped mid-turn" },
     "edited": "Edited {n} files",
     "tokens": "{n} tokens",
     "durSec": "{s}s",

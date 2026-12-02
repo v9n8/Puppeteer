@@ -14,7 +14,7 @@ register(
         }
       }`),
 )
-const { attachCards, attachNudge, formatDuration, parseWorkerResults, shortWorkerId, workerResultLine, workerRetriedLine } = await import('../workerResults.ts')
+const { attachCards, attachNudge, cardStatus, formatDuration, parseWorkerResults, shortWorkerId, workerResultLine, workerRetriedLine } = await import('../workerResults.ts')
 const { parseStreamLogWindow } = await import('../streamEvents.ts')
 
 // A translator that shows the key and its params, so the test reads the structure.
@@ -101,4 +101,12 @@ test('a card record written after its nudge takes the nudge too', () => {
   // Only a session nudge right before the record.
   assert.equal(attachCards([{ kind: 'text', text: 'x' }], []), false)
   assert.equal(attachCards([{ kind: 'injected', source: 'skill', text: 'x' }], []), false)
+})
+
+test('cardStatus names a worker that stopped mid-turn instead of calling it done (CO-13)', () => {
+  assert.deepEqual(cardStatus('unfinished'), { label: 'unfinished', color: 'cancelled' })
+  assert.deepEqual(cardStatus('done'), { label: 'done', color: 'done' })
+  assert.deepEqual(cardStatus('idle'), { label: 'done', color: 'done' })
+  assert.deepEqual(cardStatus('failed'), { label: 'failed', color: 'failed' })
+  assert.deepEqual(cardStatus('cancelled'), { label: 'cancelled', color: 'cancelled' })
 })

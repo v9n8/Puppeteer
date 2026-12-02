@@ -70,6 +70,17 @@ export function workerRetriedLine(w: WorkerResult, t: Translate): string {
   return t('conductor.result.retried', { from: w.retried.from, to: w.retried.to })
 }
 
+/**
+ * The card's status: `failed` / `cancelled` as they are, `unfinished` for a worker the
+ * backend saw stop mid-turn (its log has no result for its last turn, CO-13), anything
+ * else `done`. `unfinished` takes the amber of a stopped run.
+ */
+export function cardStatus(status: string): { label: 'done' | 'failed' | 'cancelled' | 'unfinished'; color: string } {
+  if (status === 'failed' || status === 'cancelled') return { label: status, color: status }
+  if (status === 'unfinished') return { label: status, color: 'cancelled' }
+  return { label: 'done', color: 'done' }
+}
+
 function parseRetried(raw: unknown): WorkerResult['retried'] {
   if (!raw || typeof raw !== 'object') return undefined
   const r = raw as Record<string, unknown>

@@ -12,7 +12,7 @@ import { changedFiles } from '@/lib/editStats'
 import { runStatusColorClass } from '@/lib/runDisplay'
 import { parseStreamLogWindow } from '@/lib/streamEvents'
 import { workerMergeState } from '@/lib/workerMerge'
-import { shortWorkerId, workerResultLine, workerRetriedLine, type WorkerEdits, type WorkerResult } from '@/lib/workerResults'
+import { cardStatus, shortWorkerId, workerResultLine, workerRetriedLine, type WorkerEdits, type WorkerResult } from '@/lib/workerResults'
 import { useRunsStore } from '@/stores/runs'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { useRunSessionOptional } from '@/components/sessions/useRunSession'
@@ -89,7 +89,7 @@ const cards = computed(() => props.workers.map((w) => {
     canSeeFiles: !!e && e.files > 0,
     trashed,
     merge: mergeState(w, trashed),
-    statusLabel: t(`conductor.result.status.${w.status === 'failed' || w.status === 'cancelled' ? w.status : 'done'}`),
+    status: cardStatus(w.status),
   }
 }))
 
@@ -120,8 +120,8 @@ const diffMergeOff = computed(() => cards.value.find((c) => c.w.id === diffWorke
         <span class="min-w-0 break-words text-foreground/70">
           <span class="font-mono">{{ shortWorkerId(c.w.id) }}</span><template v-if="c.w.title"> · {{ c.w.title }}</template>
         </span>
-        <span class="ml-auto shrink-0 font-medium" :class="runStatusColorClass(c.w.status === 'failed' || c.w.status === 'cancelled' ? c.w.status : 'done')">
-          {{ c.statusLabel }}
+        <span class="ml-auto shrink-0 font-medium" :class="runStatusColorClass(c.status.color)">
+          {{ t(`conductor.result.status.${c.status.label}`) }}
         </span>
       </div>
       <div v-if="c.line" class="mt-1 min-w-0 text-foreground/60 [overflow-wrap:anywhere]">{{ c.line }}</div>
