@@ -25,7 +25,13 @@ pub async fn on_run_finished(app: &tauri::AppHandle, run_id: &str) {
     // A finishing conductor frees its slot BEFORE we consider any worker wake, so
     // a worker that finished during the conductor's turn can wake it next.
     if cst.session(run_id).is_some() {
-        if cst.turn_ended(run_id) {
+        // CO-11: a nudge still waiting for its turn was never read; its
+        // workers are behind the mark still, so a wake names them again.
+        let lost = super::nudge_delivery::exited(run_id);
+        if lost == super::nudge_delivery::Lost::GaveUp {
+            super::nudge_delivery::report_lost(app, run_id, "its sidecar exited before the turn started");
+        }
+        if cst.turn_ended(run_id) || lost == super::nudge_delivery::Lost::Resend {
             wake_conductor(app, &cst, run_id).await;
         }
         return;
@@ -37,6 +43,12 @@ pub async fn on_run_finished(app: &tauri::AppHandle, run_id: &str) {
     }
     super::idle::settle_exit(&db_from(app), run_id).await;
     wake_conductor_for_worker(app, &cst, run_id).await;
+}
+
+/// A conductor's turn began while a nudge waited for it: the nudge was
+/// delivered, so its workers count as reported now (CO-11).
+pub async fn on_turn_started(app: &tauri::AppHandle, run_id: &str) {
+    crate::conductor::worker_results::confirm(&db_from(app), run_id).await;
 }
 
 /// A worker's turn ended while background tasks keep its sidecar up (BG-04):
@@ -174,7 +186,7 @@ async fn wake_conductor(
             },
             false,
         );
-        let sent = crate::conductor::worker_results::deliver(&db, &registry, conductor_run_id, &results, send).await?;
+        let sent = crate::conductor::worker_results::deliver(&registry, conductor_run_id, &results, send).await?;
         for (id, turns) in &idle_turns {
             super::idle::note_reported(id, *turns);
         }
@@ -187,6 +199,9 @@ async fn wake_conductor(
         // Release the slot and keep the wake pending: if the live sidecar was on
         // its way out, its exit (`run:done`) delivers it via a resume instead.
         eprintln!("conductor auto-wake failed for {}: {}", conductor_run_id, e);
+        if super::nudge_delivery::failed(conductor_run_id) {
+            super::nudge_delivery::report_lost(app, conductor_run_id, &e);
+        }
         cst.turn_ended(conductor_run_id);
         if alive {
             cst.defer_wake(conductor_run_id);

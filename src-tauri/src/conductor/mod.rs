@@ -18,6 +18,7 @@ mod framing;
 pub(crate) mod idle;
 pub mod launch_mode;
 pub mod mcp_http;
+mod nudge_delivery;
 mod nudge_reports;
 pub mod tools;
 mod wait;
@@ -298,10 +299,13 @@ struct Inner {
 /// conductor's turn ended with its sidecar alive. `TurnEnded`: a worker's turn
 /// ended while background tasks keep its sidecar up (BG-04). Told apart by the
 /// drain, not guessed later from the registry: the worker may be resumed
-/// before the consumer reads an `Exited`.
+/// before the consumer reads an `Exited`. `TurnStarted`: a conductor's turn
+/// began while a nudge waited for it (CO-11); queued ahead of that turn's
+/// `Exited`, so it is read first.
 pub enum WakeEvent {
     Exited(String),
     TurnEnded(String),
+    TurnStarted(String),
 }
 
 /// Managed Tauri state: the conductor registry + the MCP server's bound port.
@@ -519,6 +523,11 @@ impl ConductorState {
             if g.sessions.contains_key(conductor_run_id) {
                 g.turn_active.insert(conductor_run_id.to_string());
             }
+        }
+        // `begin_wake_turn` already set `turn_active`, so only this tells that
+        // the nudge's turn really began: the "already reported" mark moves now.
+        if nudge_delivery::is_pending(conductor_run_id) {
+            self.send_wake(WakeEvent::TurnStarted(conductor_run_id.to_string()));
         }
     }
 

@@ -142,6 +142,7 @@ fn install_wake_consumer(app: AppHandle, conductor: &ConductorState) {
             match event {
                 super::WakeEvent::Exited(run_id) => super::wake::on_run_finished(&app, &run_id).await,
                 super::WakeEvent::TurnEnded(run_id) => super::wake::on_worker_turn_ended(&app, &run_id).await,
+                super::WakeEvent::TurnStarted(run_id) => super::wake::on_turn_started(&app, &run_id).await,
             }
             // With the switch off, the last run to finish closes the port.
             follow(&app, &conductor).await;

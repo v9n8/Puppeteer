@@ -173,18 +173,26 @@ conclude). If the goal is now met, give the human your final summary.",
     out
 }
 
-/// Write the cards' record into the conductor's live log and move the
-/// "already reported" mark past these workers. Only `deliver` calls it, once
-/// the nudge went through.
-async fn push(db: &Db, registry: &RunRegistry, conductor_run_id: &str, results: &[WorkerResult]) {
-    let Some(last) = results.last() else { return };
+/// Write the cards' record into the conductor's live log. Only `deliver` calls
+/// it, once the nudge went through.
+async fn push(registry: &RunRegistry, conductor_run_id: &str, results: &[WorkerResult]) {
+    if results.is_empty() {
+        return;
+    }
     let log_buf = match registry.lock().await.get(conductor_run_id) {
         Some(handles) => handles.log_buf.clone(),
         None => return,
     };
     let record = serde_json::json!({ "type": RECORD_TYPE, "workers": results });
     log_buf.lock().await.push_str(&format!("{record}\n"));
-    save_mark(db, conductor_run_id, &last.finished_at).await;
+}
+
+/// The conductor's turn started: move the mark past the workers its nudge
+/// named, if one was waiting for that (CO-11, `nudge_delivery`).
+pub async fn confirm(db: &Db, conductor_run_id: &str) {
+    if let Some(mark) = super::nudge_delivery::started(conductor_run_id) {
+        save_mark(db, conductor_run_id, &mark).await;
+    }
 }
 
 /// Move the mark past `results` without a nudge or cards: the wake for them
@@ -210,19 +218,24 @@ async fn save_mark(db: &Db, conductor_run_id: &str, finished_at: &str) {
     }
 }
 
-/// Send the nudge, then report the workers it names. A nudge that did not go
-/// through leaves no cards and the mark where it was, so the next wake names
-/// the same workers again. The record lands after the nudge's own log line;
-/// `attachCards` in `src/lib/workerResults.ts` pairs them in that order.
+/// Send the nudge, then draw the cards of the workers it names. The mark moves
+/// only once the turn the nudge opens has started (`confirm`): a nudge that did
+/// not go through, or whose sidecar went down first, leaves it where it was, so
+/// the next wake names the same workers again. A resend draws only the cards
+/// the lost send did not, so none shows twice. The record lands after the
+/// nudge's own log line; `attachCards` in `src/lib/workerResults.ts` pairs them
+/// in that order.
 pub async fn deliver<T>(
-    db: &Db,
     registry: &RunRegistry,
     conductor_run_id: &str,
     results: &[WorkerResult],
     send: impl std::future::Future<Output = Result<T, String>>,
 ) -> Result<T, String> {
+    // Before the send: its turn may start before this task gets to run again.
+    let fresh = super::nudge_delivery::sending(conductor_run_id, results);
     let sent = send.await?;
-    push(db, registry, conductor_run_id, results).await;
+    push(registry, conductor_run_id, &fresh).await;
+    super::nudge_delivery::carded(conductor_run_id, &fresh);
     Ok(sent)
 }
 
@@ -432,16 +445,77 @@ mod tests {
         run(&db, "w1", Some("c-fail"), "done", Some("2026-01-03T00:00:00Z"), None).await;
         let registry = live("c-fail").await;
         let results = collect(&db, "c-fail", &HashMap::new()).await;
-        let sent = deliver(&db, &registry, "c-fail", &results, async { Err::<(), _>("budget".to_string()) }).await;
+        let sent = deliver(&registry, "c-fail", &results, async { Err::<(), _>("budget".to_string()) }).await;
         assert!(sent.is_err());
+        assert!(!crate::conductor::nudge_delivery::failed("c-fail"));
         let buf = registry.lock().await.get("c-fail").unwrap().log_buf.clone();
         assert!(!buf.lock().await.contains(RECORD_TYPE));
         let again: Vec<_> = collect(&db, "c-fail", &HashMap::new()).await.into_iter().map(|w| w.id).collect();
         assert_eq!(again, ["w1"]);
 
-        deliver(&db, &registry, "c-fail", &results, async { Ok::<(), String>(()) }).await.unwrap();
+        deliver(&registry, "c-fail", &results, async { Ok::<(), String>(()) }).await.unwrap();
         assert!(buf.lock().await.contains(RECORD_TYPE));
+        confirm(&db, "c-fail").await;
         assert!(collect(&db, "c-fail", &HashMap::new()).await.is_empty());
+    }
+
+    /// CO-11: the mark moves when the nudge's turn starts, not when it was written.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_mark_moves_once_the_wake_turn_starts() {
+        let db = db().await;
+        run(&db, "c-start", None, "running", None, None).await;
+        run(&db, "w1", Some("c-start"), "done", Some("2026-01-03T00:00:00Z"), None).await;
+        let registry = live("c-start").await;
+        let results = collect(&db, "c-start", &HashMap::new()).await;
+        deliver(&registry, "c-start", &results, async { Ok::<(), String>(()) }).await.unwrap();
+        assert_eq!(collect(&db, "c-start", &HashMap::new()).await.len(), 1, "sent, not started yet");
+        confirm(&db, "c-start").await;
+        assert!(collect(&db, "c-start", &HashMap::new()).await.is_empty());
+    }
+
+    /// CO-11: a sidecar gone before the nudge's turn started keeps the mark;
+    /// the one resend names the same worker and draws no second card.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_nudge_lost_before_its_turn_is_resent_once_without_a_second_card() {
+        use crate::conductor::nudge_delivery::{exited, Lost};
+        let db = db().await;
+        run(&db, "c-lost", None, "running", None, None).await;
+        run(&db, "w1", Some("c-lost"), "done", Some("2026-01-03T00:00:00Z"), None).await;
+        let registry = live("c-lost").await;
+        let results = collect(&db, "c-lost", &HashMap::new()).await;
+        deliver(&registry, "c-lost", &results, async { Ok::<(), String>(()) }).await.unwrap();
+
+        assert_eq!(exited("c-lost"), Lost::Resend);
+        let again = collect(&db, "c-lost", &HashMap::new()).await;
+        assert_eq!(again.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["w1"]);
+        deliver(&registry, "c-lost", &again, async { Ok::<(), String>(()) }).await.unwrap();
+        let buf = registry.lock().await.get("c-lost").unwrap().log_buf.clone();
+        assert_eq!(buf.lock().await.matches(RECORD_TYPE).count(), 1);
+
+        confirm(&db, "c-lost").await;
+        assert!(collect(&db, "c-lost", &HashMap::new()).await.is_empty());
+        assert_eq!(exited("c-lost"), Lost::No);
+    }
+
+    /// CO-11: the resend lost as well → given up; the mark stays for the next wake.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_resend_lost_as_well_is_not_tried_again() {
+        use crate::conductor::nudge_delivery::{exited, Lost};
+        let db = db().await;
+        run(&db, "c-twice", None, "running", None, None).await;
+        run(&db, "w1", Some("c-twice"), "done", Some("2026-01-03T00:00:00Z"), None).await;
+        let registry = live("c-twice").await;
+        let results = collect(&db, "c-twice", &HashMap::new()).await;
+        deliver(&registry, "c-twice", &results, async { Ok::<(), String>(()) }).await.unwrap();
+        assert_eq!(exited("c-twice"), Lost::Resend);
+        deliver(&registry, "c-twice", &results, async { Ok::<(), String>(()) }).await.unwrap();
+        assert_eq!(exited("c-twice"), Lost::GaveUp);
+        assert_eq!(exited("c-twice"), Lost::No);
+        confirm(&db, "c-twice").await;
+        assert_eq!(collect(&db, "c-twice", &HashMap::new()).await.len(), 1);
     }
 
     /// CO-08: after a restart the stored mark, not the conductor's later
@@ -458,7 +532,8 @@ mod tests {
         run(&db, "w1", Some("c-mark"), "done", Some("2026-01-03T00:00:00Z"), None).await;
         let registry = live("c-mark").await;
         let results = collect(&db, "c-mark", &HashMap::new()).await;
-        deliver(&db, &registry, "c-mark", &results, async { Ok::<(), String>(()) }).await.unwrap();
+        deliver(&registry, "c-mark", &results, async { Ok::<(), String>(()) }).await.unwrap();
+        confirm(&db, "c-mark").await;
 
         // w2's nudge failed, then the user wrote to the conductor; then the app restarted.
         run(&db, "w2", Some("c-mark"), "done", Some("2026-01-05T00:00:00Z"), None).await;
