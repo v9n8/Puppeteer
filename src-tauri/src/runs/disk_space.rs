@@ -4,7 +4,8 @@
 //! build took 7–8.7 GB): its commands failed with ENOSPC, it died mid-turn,
 //! and the conductor's own nudge was lost with it. Nothing told the user the
 //! disk was running out. While a run is live, the app now looks at the free
-//! space of the disk holding each live run's project every minute; under
+//! space of the disks each live run writes on (its worktree or folder, and the
+//! app's data folder) every minute; under
 //! [`LOW_BYTES`] it shows an OS notification and a warning line in those
 //! runs. It never stops or refuses a run.
 
@@ -78,30 +79,65 @@ pub fn start(app: tauri::AppHandle, db: crate::db::Db) {
     });
 }
 
+/// The disks to warn about now, out of those measured this tick (device id →
+/// bytes left), noting each in `warned`. Only a disk measured with room again
+/// forgets its warning: one not measured this tick (no live run on it for a
+/// moment, as workers come and go) keeps it, or it would be warned about again
+/// almost every minute.
+pub fn plan(disks: &HashMap<u64, u64>, warned: &mut HashMap<u64, Instant>, now: Instant) -> Vec<u64> {
+    warned.retain(|dev, _| disks.get(dev).is_none_or(|avail| *avail < LOW_BYTES));
+    let mut out: Vec<u64> = disks.iter().filter(|(dev, avail)| due(**avail, warned.get(*dev).copied(), now)).map(|(dev, _)| *dev).collect();
+    out.sort_unstable();
+    for dev in &out {
+        warned.insert(*dev, now);
+    }
+    out
+}
+
+/// Each of the `live` runs with the folder it writes in: a worker's worktree
+/// (under the app's data folder, maybe on another disk than the project), the
+/// folder an external session runs in, or else the project.
+async fn run_paths(db: &crate::db::Db, live: &[String]) -> Vec<(String, String)> {
+    if live.is_empty() {
+        return Vec::new();
+    }
+    let sql = format!(
+        "SELECT r.id, COALESCE(NULLIF(r.worktree_path, ''), NULLIF(r.session_cwd, ''), p.path) AS path
+         FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id IN ({})",
+        vec!["?"; live.len()].join(", ")
+    );
+    let mut query = sqlx::query(&sql);
+    for run_id in live {
+        query = query.bind(run_id);
+    }
+    match query.fetch_all(db).await {
+        Ok(rows) => rows.iter().map(|row| (row.get("id"), row.get("path"))).collect(),
+        Err(e) => {
+            tracing::warn!(event = "disk_space_paths_failed", error = %e);
+            Vec::new()
+        }
+    }
+}
+
 async fn tick(app: &tauri::AppHandle, db: &crate::db::Db, warned: &mut HashMap<u64, Instant>) {
     let Some(registry) = app.try_state::<crate::runs::RunRegistry>() else { return };
     let live: Vec<String> = registry.lock().await.keys().cloned().collect();
-    // Disk → (bytes left, project path, live runs on it).
+    // Disk → (bytes left, a path on it, live runs on it).
     let mut disks: HashMap<u64, (u64, String, Vec<String>)> = HashMap::new();
-    for run_id in live {
-        let path = sqlx::query("SELECT p.path FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?")
-            .bind(&run_id)
-            .fetch_optional(db)
-            .await
-            .ok()
-            .flatten()
-            .map(|row| row.get::<String, _>("path"));
-        let Some(path) = path else { continue };
+    for (run_id, path) in run_paths(db, &live).await {
         let Some((dev, avail)) = available(Path::new(&path)) else { continue };
         disks.entry(dev).or_insert_with(|| (avail, path, Vec::new())).2.push(run_id);
     }
-    let now = Instant::now();
-    warned.retain(|dev, _| disks.get(dev).is_some_and(|(avail, _, _)| *avail < LOW_BYTES));
-    for (dev, (avail, path, runs)) in disks {
-        if !due(avail, warned.get(&dev).copied(), now) {
-            continue;
+    // The app's own data (the DB, the worker worktrees) is written by every run,
+    // and may sit on a disk no run's folder is on.
+    if !live.is_empty() {
+        if let Some((dev, avail, dir)) = app.path().app_data_dir().ok().and_then(|d| available(&d).map(|(dev, a)| (dev, a, d))) {
+            disks.entry(dev).or_insert_with(|| (avail, dir.to_string_lossy().into_owned(), Vec::new()));
         }
-        warned.insert(dev, now);
+    }
+    let left: HashMap<u64, u64> = disks.iter().map(|(dev, (avail, _, _))| (*dev, *avail)).collect();
+    for dev in plan(&left, warned, Instant::now()) {
+        let Some((avail, path, runs)) = disks.remove(&dev) else { continue };
         let line = message(avail, &path);
         tracing::warn!(event = "disk_space_low", path = %path, available = avail);
         for run_id in &runs {
@@ -148,6 +184,61 @@ mod tests {
         assert!(!due(LOW_BYTES, None, now), "10 GB left is not low");
         assert!(!due(1, Some(now), now + Duration::from_secs(29 * 60)));
         assert!(due(1, Some(now), now + REPEAT));
+    }
+
+    /// M6: a low disk that had no live run for a tick (workers coming and
+    /// going) is not warned about again before REPEAT.
+    #[test]
+    fn a_disk_not_measured_for_a_tick_keeps_its_warning() {
+        let now = Instant::now();
+        let mut warned = HashMap::new();
+        let low = HashMap::from([(7, 1)]);
+        assert_eq!(plan(&low, &mut warned, now), [7]);
+        assert!(plan(&HashMap::new(), &mut warned, now + TICK).is_empty());
+        assert!(plan(&low, &mut warned, now + 2 * TICK).is_empty());
+        assert_eq!(plan(&low, &mut warned, now + REPEAT), [7]);
+    }
+
+    /// M6: only a disk measured with room again forgets its warning, so a new
+    /// drop warns at once.
+    #[test]
+    fn a_disk_with_room_again_is_warned_at_once_when_low_again() {
+        let now = Instant::now();
+        let mut warned = HashMap::new();
+        assert_eq!(plan(&HashMap::from([(7, 1), (8, LOW_BYTES)]), &mut warned, now), [7]);
+        assert!(plan(&HashMap::from([(7, LOW_BYTES)]), &mut warned, now + TICK).is_empty());
+        assert_eq!(plan(&HashMap::from([(7, 1)]), &mut warned, now + 2 * TICK), [7]);
+    }
+
+    /// M5: a run is measured where it writes: its worker worktree, else the
+    /// folder its session runs in, else its project.
+    #[tokio::test]
+    async fn a_run_is_measured_where_it_writes() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p', 'proj', '/proj', '2026-01-01')")
+            .execute(&db)
+            .await
+            .unwrap();
+        for (id, worktree, cwd) in [
+            ("r-wt", Some("/data/worktrees/r-wt"), Some("/proj/sub")),
+            ("r-cwd", Some(""), Some("/proj/sub")),
+            ("r-proj", None, Some("")),
+            ("r-idle", None, None),
+        ] {
+            sqlx::query("INSERT INTO runs (id, project_id, type, status, created_at, worktree_path, session_cwd) VALUES (?, 'p', 'session', 'running', 'c', ?, ?)")
+                .bind(id)
+                .bind(worktree)
+                .bind(cwd)
+                .execute(&db)
+                .await
+                .unwrap();
+        }
+        let live = ["r-wt", "r-cwd", "r-proj", "r-gone"].map(String::from);
+        let mut got = run_paths(&db, &live).await;
+        got.sort();
+        let want = [("r-cwd", "/proj/sub"), ("r-proj", "/proj"), ("r-wt", "/data/worktrees/r-wt")];
+        assert_eq!(got, want.map(|(a, b)| (a.to_string(), b.to_string())));
     }
 
     #[test]
