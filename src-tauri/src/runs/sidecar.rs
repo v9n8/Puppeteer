@@ -1308,8 +1308,8 @@ pub async fn drain_sidecar(
                                             // The nudge reads the worker's reply from its log file.
                                             log_file.flush(&log_buf.lock().await);
                                             cst.notify_worker_turn_ended(run_id.clone());
-                                        } else if cst.session(&run_id).is_some() {
-                                            cst.notify_run_finished(run_id.clone());
+                                        } else if !next_turn && cst.session(&run_id).is_some() {
+                                            cst.notify_conductor_turn_ended(run_id.clone());
                                         }
                                     }
                                     super::bg_tasks::publish(&app, &registry, &run_id, &mut bg_last).await;

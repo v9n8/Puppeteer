@@ -225,6 +225,11 @@ pub fn stop_asked(run_id: &str) {
     STOP_ASKED.lock().unwrap_or_else(|e| e.into_inner()).insert(run_id.to_string());
 }
 
+/// Whether a Stop was asked for `run_id` and its exit is not settled yet.
+pub fn is_stop_asked(run_id: &str) -> bool {
+    STOP_ASKED.lock().unwrap_or_else(|e| e.into_inner()).contains(run_id)
+}
+
 /// Whether a Stop ended this exit of `run_id`; each note is read once.
 pub fn take_stop_asked(run_id: &str) -> bool {
     STOP_ASKED.lock().unwrap_or_else(|e| e.into_inner()).remove(run_id)

@@ -298,16 +298,18 @@ struct Inner {
     retrying: HashSet<String>,
 }
 
-/// What the wake channel carries. `Exited`: a run's sidecar is gone, or a
-/// conductor's turn ended with its sidecar alive. `TurnEnded`: a worker's turn
-/// ended while background tasks keep its sidecar up (BG-04). Told apart by the
-/// drain, not guessed later from the registry: the worker may be resumed
-/// before the consumer reads an `Exited`. `TurnStarted`: the turn a
-/// conductor's nudge opened began (CO-11, CO-15); queued ahead of that turn's
-/// `Exited`, so it is read first.
+/// What the wake channel carries. `Exited`: a run's sidecar is gone.
+/// `TurnEnded`: a worker's turn ended while background tasks keep its sidecar
+/// up (BG-04). `ConductorTurnEnded`: a conductor's turn ended, its sidecar
+/// alive and nothing queued started (CO-25): a nudge still waiting for its
+/// turn is not lost then. Told apart by the drain, not guessed later from the
+/// registry: the run may be resumed, or gone, before the consumer reads the
+/// event. `TurnStarted`: the turn a conductor's nudge opened began (CO-11,
+/// CO-15); queued ahead of that turn's end, so it is read first.
 pub enum WakeEvent {
     Exited(String),
     TurnEnded(String),
+    ConductorTurnEnded(String),
     TurnStarted(String),
 }
 
@@ -504,7 +506,11 @@ impl ConductorState {
     /// is installed. Never blocks and never calls `resume_run` itself — that keeps
     /// the sidecar drain's future free of a cyclic dependency on itself.
     pub fn notify_run_finished(&self, run_id: String) {
-        self.send_wake(WakeEvent::Exited(run_id));
+        // No consumer settles this exit, so its Stop note goes with it: left
+        // behind, it would make a later exit of the run pass for a Stop (CO-25).
+        if !self.send_wake(WakeEvent::Exited(run_id.clone())) {
+            nudge_delivery::take_stop_asked(&run_id);
+        }
     }
 
     /// A tracked worker's turn ended while its process lives on (BG-04).
@@ -512,12 +518,18 @@ impl ConductorState {
         self.send_wake(WakeEvent::TurnEnded(run_id));
     }
 
-    fn send_wake(&self, event: WakeEvent) {
-        if let Ok(g) = self.inner.lock() {
-            if let Some(tx) = g.wake_tx.as_ref() {
-                let _ = tx.send(event);
-            }
-        }
+    /// A tracked conductor's turn ended while its process lives on (CO-25).
+    pub fn notify_conductor_turn_ended(&self, run_id: String) {
+        self.send_wake(WakeEvent::ConductorTurnEnded(run_id));
+    }
+
+    /// Whether the consumer got the event.
+    fn send_wake(&self, event: WakeEvent) -> bool {
+        self.inner
+            .lock()
+            .ok()
+            .and_then(|g| g.wake_tx.as_ref().map(|tx| tx.send(event).is_ok()))
+            .unwrap_or(false)
     }
 
     /// A tracked conductor's sidecar started a turn (`system/init`).

@@ -9,13 +9,14 @@ use super::ConductorState;
 use crate::db::Db;
 use crate::runs::RunRegistry;
 
-/// Called (via the wake channel) when ANY run's sidecar exits, and when a
-/// conductor's turn ends while its sidecar stays alive. Closes the conductor
-/// control loop so the human never has to prod it:
-///   • if the run is a conductor, its turn is over: release its auto-wake slot
-///     and deliver any wake a worker deferred while it was busy;
+/// Called (via the wake channel) when ANY run's sidecar exits. Closes the
+/// conductor control loop so the human never has to prod it:
+///   • if the run is a conductor, its turn is over: release its auto-wake slot,
+///     settle a nudge that never started its turn, and deliver any wake a
+///     worker deferred while it was busy;
 ///   • if the run is a worker, wake its conductor.
-/// A no-op for ordinary (non-conductor, non-worker) runs.
+/// A no-op for ordinary (non-conductor, non-worker) runs. A conductor's turn
+/// that ends with its sidecar alive comes to `on_conductor_turn_ended`.
 pub async fn on_run_finished(app: &tauri::AppHandle, run_id: &str) {
     let Some(cst) = app.try_state::<crate::conductor::ConductorState>() else {
         return;
@@ -46,6 +47,25 @@ pub async fn on_run_finished(app: &tauri::AppHandle, run_id: &str) {
     }
     super::idle::settle_exit(&db_from(app), run_id).await;
     wake_conductor_for_worker(app, &cst, run_id).await;
+}
+
+/// A conductor's turn ended while its sidecar lives on (CO-25). Only the slot
+/// goes back and a deferred wake goes out: a nudge written but not begun is
+/// still in that process, its turn ahead (it may be the queued prompt that
+/// just began), so it is neither lost nor resent; and a Stop's note is left
+/// for the exit it is about.
+pub async fn on_conductor_turn_ended(app: &tauri::AppHandle, run_id: &str) {
+    let Some(cst) = app.try_state::<crate::conductor::ConductorState>() else {
+        return;
+    };
+    if conductor_turn_over(cst.inner(), run_id) {
+        wake_conductor(app, cst.inner(), run_id).await;
+    }
+}
+
+/// [`on_conductor_turn_ended`] short of the wake: whether one is due.
+fn conductor_turn_over(cst: &ConductorState, run_id: &str) -> bool {
+    cst.session(run_id).is_some() && cst.turn_ended(run_id)
 }
 
 /// A conductor's sidecar exited: what became of the nudge waiting for its
@@ -253,7 +273,7 @@ async fn wake_conductor(
         // Release the slot and keep the wake pending: if the live sidecar was on
         // its way out, its exit (`run:done`) delivers it via a resume instead.
         eprintln!("conductor auto-wake failed for {}: {}", conductor_run_id, e);
-        if super::nudge_delivery::failed(conductor_run_id) {
+        if lost_twice(&db, conductor_run_id).await {
             super::nudge_delivery::report_lost(app, conductor_run_id, &e);
         }
         cst.turn_ended(conductor_run_id);
@@ -261,6 +281,15 @@ async fn wake_conductor(
             cst.defer_wake(conductor_run_id);
         }
     }
+}
+
+/// A failed wake forgets its nudge; whether that was the resend, lost for
+/// good. Not when the user stopped the conductor meanwhile (the resume or the
+/// send then fails): that is a Stop, not a lost nudge (a3).
+async fn lost_twice(db: &Db, conductor_run_id: &str) -> bool {
+    super::nudge_delivery::failed(conductor_run_id)
+        && !super::nudge_delivery::is_stop_asked(conductor_run_id)
+        && !super::tools::worker_status(db, conductor_run_id).await.is_ok_and(|s| s == "cancelled")
 }
 
 /// Cards went into the log file of a conductor no longer live. Its open
@@ -490,5 +519,76 @@ mod tests {
         cst.turn_started("c-wait");
         assert!(matches!(prepare(&db, &crate::runs::new_registry(), &cst, "c-wait").await, Prepared::Nothing));
         assert!(cst.turn_ended("c-wait"), "deferred to the turn's end");
+    }
+
+    /// A1: the nudge queued behind the user's turn is written as that turn
+    /// ends. That end is a turn end, not an exit: no resend, no report; the
+    /// nudge's own turn then moves the mark, once.
+    #[tokio::test]
+    async fn a_turn_end_leaves_the_queued_nudge_to_its_turn() {
+        let db = db("c-turn-end", "running").await;
+        let cst = cst("c-turn-end");
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        cst.set_wake_sender(tx);
+        cst.notify_conductor_turn_ended("c-turn-end".into());
+        assert!(matches!(rx.try_recv(), Ok(crate::conductor::WakeEvent::ConductorTurnEnded(id)) if id == "c-turn-end"));
+        nudge_waiting("c-turn-end");
+        assert!(!conductor_turn_over(&cst, "c-turn-end"), "nothing deferred, no wake");
+        assert!(crate::conductor::nudge_delivery::is_written("c-turn-end"), "still the turn ahead");
+        crate::conductor::worker_results::confirm(&db, "c-turn-end").await;
+        assert!(collect(&db, "c-turn-end", &HashMap::new()).await.is_empty(), "the mark moved past w1");
+        assert_eq!(crate::conductor::nudge_delivery::started("c-turn-end"), None, "moved once");
+        assert_eq!(exited("c-turn-end"), Lost::No, "no nudge left to resend");
+        // A wake deferred during that turn goes out at its end.
+        cst.defer_wake("c-turn-end");
+        assert!(conductor_turn_over(&cst, "c-turn-end"));
+    }
+
+    /// a4: a Stop asked while a turn end waits in the channel is still known
+    /// at the exit that follows; the turn end does not take it.
+    #[test]
+    fn a_turn_end_leaves_the_stop_note_to_the_exit() {
+        use crate::conductor::nudge_delivery::{stop_asked, take_stop_asked};
+        let cst = cst("c-turn-stop");
+        stop_asked("c-turn-stop");
+        conductor_turn_over(&cst, "c-turn-stop");
+        assert!(take_stop_asked("c-turn-stop"));
+    }
+
+    /// a4: an exit no consumer settles (before the MCP server starts) takes
+    /// its Stop note with it; with a consumer the note waits for it.
+    #[test]
+    fn an_exit_nobody_settles_leaves_no_stop_note() {
+        use crate::conductor::nudge_delivery::{stop_asked, take_stop_asked};
+        let cst = cst("c-no-consumer");
+        stop_asked("c-no-consumer");
+        cst.notify_run_finished("c-no-consumer".into());
+        assert!(!take_stop_asked("c-no-consumer"), "a later exit is not a Stop");
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        cst.set_wake_sender(tx);
+        stop_asked("c-no-consumer");
+        cst.notify_run_finished("c-no-consumer".into());
+        assert!(take_stop_asked("c-no-consumer"), "left for the consumer");
+    }
+
+    /// a3: the resend's wake fails because the user stopped the conductor
+    /// meanwhile: forgotten, not reported as lost twice. Without a Stop it is.
+    #[tokio::test]
+    async fn a_resend_cut_by_a_stop_is_not_lost_twice() {
+        use crate::conductor::nudge_delivery::{stop_asked, take_stop_asked};
+        let db = db("c-resend-stop", "running").await;
+        nudge_waiting("c-resend-stop");
+        assert_eq!(exited("c-resend-stop"), Lost::Resend);
+        stop_asked("c-resend-stop");
+        assert!(!lost_twice(&db, "c-resend-stop").await);
+        assert!(take_stop_asked("c-resend-stop"), "left for its exit");
+        nudge_waiting("c-resend-stop");
+        assert_eq!(exited("c-resend-stop"), Lost::Resend);
+        set_status(&db, "c-resend-stop", "cancelled").await;
+        assert!(!lost_twice(&db, "c-resend-stop").await);
+        set_status(&db, "c-resend-stop", "running").await;
+        nudge_waiting("c-resend-stop");
+        assert_eq!(exited("c-resend-stop"), Lost::Resend);
+        assert!(lost_twice(&db, "c-resend-stop").await);
     }
 }
