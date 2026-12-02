@@ -32,14 +32,46 @@ pub enum TurnKey {
 /// not the process's: a resumed worker's turns are added after its old ones.
 static BEGUN: LazyLock<Mutex<HashMap<String, Vec<DateTime<Utc>>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
+/// The last time [`stamp`] gave out.
+static LAST_STAMP: Mutex<Option<DateTime<Utc>>> = Mutex::new(None);
+
+/// Now, for the times turns are keyed by: a turn's begin, its end
+/// (`turn_ended_at`), a run's exit (`finished_at`, also when cancelled).
+/// Never earlier than the last one given (CO-29): a wall clock stepped back
+/// (set by hand, a large NTP correction) would put a turn's end before its
+/// own begin, and its report on the turn before it, read already maybe.
+pub fn stamp() -> String {
+    stamp_from(Utc::now()).to_rfc3339()
+}
+
+pub(crate) fn stamp_from(now: DateTime<Utc>) -> DateTime<Utc> {
+    let mut last = LAST_STAMP.lock().unwrap_or_else(|e| e.into_inner());
+    let at = next_stamp(*last, now);
+    *last = Some(at);
+    at
+}
+
+/// `now`, or just past `last` while the clock is behind it.
+fn next_stamp(last: Option<DateTime<Utc>>, now: DateTime<Utc>) -> DateTime<Utc> {
+    match last {
+        Some(last) if now <= last => last + chrono::Duration::microseconds(1),
+        _ => now,
+    }
+}
+
 /// A tracked worker began a turn (the drain's first main-thread activity of
 /// a follow-up, a resume or a wake-up the CLI started).
 pub fn turn_began(worker_id: &str) {
-    turn_began_at(worker_id, Utc::now());
+    turn_began_at(worker_id, stamp_from(Utc::now()));
 }
 
 pub(crate) fn turn_began_at(worker_id: &str, at: DateTime<Utc>) {
     BEGUN.lock().unwrap_or_else(|e| e.into_inner()).entry(worker_id.to_string()).or_default().push(at);
+}
+
+/// A deleted run's turns are needed by nothing now.
+pub fn forget(run_id: &str) {
+    BEGUN.lock().unwrap_or_else(|e| e.into_inner()).remove(run_id);
 }
 
 /// The turn of `worker_id` that ended at `at` (a turn's end or the exit).
@@ -82,5 +114,26 @@ mod tests {
         turn_began_at("tk-late", t("2026-01-05T00:00:00Z"));
         assert_eq!(of("tk-late", "2026-01-03T00:00:00Z"), TurnKey::At("2026-01-03T00:00:00Z".into()));
         assert_eq!(of("tk-late", "a"), TurnKey::At("a".into()));
+    }
+
+    /// The wall clock steps back an hour between two turns: the times this
+    /// app writes never do, so each turn's end still finds its own turn.
+    #[test]
+    fn a_clock_stepped_back_keeps_each_end_on_its_own_turn() {
+        let stamped = |at: &str| stamp_from(t(at)).to_rfc3339();
+        let begin = |at: &str| turn_began_at("tk-step", stamp_from(t(at)));
+        begin("2026-01-03T10:00:00Z");
+        let first_end = stamped("2026-01-03T10:05:00Z");
+        begin("2026-01-03T09:10:00Z");
+        let second_end = stamped("2026-01-03T09:20:00Z");
+        assert_eq!(of("tk-step", &first_end), TurnKey::Turn(1));
+        assert_eq!(of("tk-step", &second_end), TurnKey::Turn(2));
+    }
+
+    #[test]
+    fn a_stamp_follows_the_clock_unless_it_went_back() {
+        assert_eq!(next_stamp(None, t("2026-01-03T10:00:00Z")), t("2026-01-03T10:00:00Z"));
+        assert_eq!(next_stamp(Some(t("2026-01-03T10:00:00Z")), t("2026-01-03T12:00:00Z")), t("2026-01-03T12:00:00Z"));
+        assert_eq!(next_stamp(Some(t("2026-01-03T10:00:00Z")), t("2026-01-03T09:00:00Z")), t("2026-01-03T10:00:00.000001Z"));
     }
 }

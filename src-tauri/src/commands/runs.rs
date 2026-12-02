@@ -1606,7 +1606,7 @@ pub(crate) async fn cancel_run_detached(
 }
 
 async fn mark_run_cancelled(db: &sqlx::SqlitePool, run_id: &str, stamp_activity: bool) -> Result<(), String> {
-    let cancelled_at = chrono::Utc::now().to_rfc3339();
+    let cancelled_at = crate::conductor::turn_key::stamp();
     let sql = if stamp_activity {
         "UPDATE runs SET status = 'cancelled', finished_at = ?, last_activity_at = ? WHERE id = ?"
     } else {

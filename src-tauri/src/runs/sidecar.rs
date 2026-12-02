@@ -1273,7 +1273,7 @@ pub async fn drain_sidecar(
                                     // still running.
                                     if user_turn_ended_once {
                                         if let Some(handles) = registry.lock().await.get_mut(&run_id) {
-                                            handles.turn_gate.turn_ended_at = Some(chrono::Utc::now().to_rfc3339());
+                                            handles.turn_gate.turn_ended_at = Some(crate::conductor::turn_key::stamp());
                                         }
                                     }
                                     let next_turn = !stopping
@@ -1499,7 +1499,7 @@ pub async fn drain_sidecar(
         closed_signal.as_deref(),
         exit_status,
     );
-    let finished_at = chrono::Utc::now().to_rfc3339();
+    let finished_at = crate::conductor::turn_key::stamp();
     // A turn finishing is not user activity, so it must not float the run in
     // History. last_activity_at is only pinned to the run's existing sort key
     // (old row values) so the new finished_at can't take over the COALESCE.

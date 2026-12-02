@@ -688,4 +688,23 @@ mod tests {
         assert_eq!(exited("c-resend-stop"), Lost::Resend);
         assert!(lost_twice(&db, "c-resend-stop").await);
     }
+
+    /// A deleted run takes its turns, its read report and its cards along:
+    /// none of them is needed again, and nothing else would clear them.
+    #[test]
+    fn a_deleted_run_leaves_no_turn_state_behind() {
+        use crate::conductor::nudge_delivery::{carded, uncarded};
+        use crate::conductor::turn_key::{of, turn_began_at, TurnKey};
+        let cst = cst("c-deleted");
+        let at = "2026-01-03T10:05:00Z";
+        turn_began_at("w-deleted", "2026-01-03T10:00:00Z".parse().unwrap());
+        crate::conductor::nudge_reports::mark_read("w-deleted", at);
+        let w = WorkerResult { id: "w-deleted".into(), title: String::new(), status: "idle".into(), finished_at: at.into(), duration_ms: None, total_tokens: None, retried: None };
+        carded("c-deleted", std::slice::from_ref(&w));
+        cst.unregister_session("w-deleted");
+        cst.unregister_session("c-deleted");
+        assert_eq!(of("w-deleted", at), TurnKey::At(at.into()));
+        assert!(!crate::conductor::nudge_reports::all_read(std::slice::from_ref(&w)));
+        assert_eq!(uncarded("c-deleted", std::slice::from_ref(&w)).len(), 1);
+    }
 }

@@ -76,8 +76,20 @@ pub fn mark_read(worker_id: &str, finished_at: &str) {
 pub(crate) fn note_read(worker_id: &str, finished_at: &str, unfinished: bool) {
     let key = turn_key::of(worker_id, finished_at);
     if let Ok(mut m) = READ.lock() {
+        // A nudge naming an older turn may begin its turn after the conductor
+        // read a newer one itself: that read stands (CO-29).
+        if matches!((m.get(worker_id), &key), (Some((TurnKey::Turn(read), _)), TurnKey::Turn(turn)) if turn < read) {
+            return;
+        }
         let was = read_as_in(&m, worker_id, &key) == Some(true);
         m.insert(worker_id.to_string(), (key, unfinished || was));
+    }
+}
+
+/// A deleted worker's read report is needed by nothing now.
+pub(crate) fn forget_read(worker_id: &str) {
+    if let Ok(mut m) = READ.lock() {
+        m.remove(worker_id);
     }
 }
 
@@ -591,6 +603,18 @@ mod tests {
         assert!(later[0].already_read);
         assert_eq!(later[0].status, UNFINISHED);
         assert_eq!(status_as_read(&done), UNFINISHED);
+    }
+
+    /// A nudge naming an older turn can begin its turn after the conductor
+    /// read a newer one itself: the newer turn stays read.
+    #[test]
+    fn a_late_read_of_an_older_turn_keeps_the_newer_one_read() {
+        let begin = |at: &str| turn_key::turn_began_at("w-late-read", at.parse().unwrap());
+        begin("2026-01-03T10:00:00Z");
+        begin("2026-01-03T11:00:00Z");
+        note_read("w-late-read", "2026-01-03T11:05:00Z", false);
+        note_read("w-late-read", "2026-01-03T10:05:00Z", false);
+        assert!(was_read("w-late-read", "2026-01-03T11:30:00Z"), "turn 2's exit is still read");
     }
 
     /// b1: `session_read` gets the reply and the unfinished turn in one read
