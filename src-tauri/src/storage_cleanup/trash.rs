@@ -163,8 +163,9 @@ fn pick(runs: &[TrashedRun], empty: &[(String, Option<String>)], running: &HashS
 }
 
 /// Purge one picked run (with its trashed workers) or project, like the Trash
-/// screen does, and drop the purged runs' Remote Control audit.
-pub(super) async fn purge(ctx: &Ctx, target: &Target) -> Result<(), String> {
+/// screen does, and drop the purged runs' Remote Control audit. Returns the
+/// number of runs purged.
+pub(super) async fn purge(ctx: &Ctx, target: &Target) -> Result<usize, String> {
     let conductor = ctx.conductor.as_ref();
     let outcome = match target {
         Target::Run(id) => {
@@ -188,7 +189,7 @@ pub(super) async fn purge(ctx: &Ctx, target: &Target) -> Result<(), String> {
     for path in &outcome.leftover_files {
         tracing::warn!(event = "storage_cleanup_transcript_left", path = %path);
     }
-    Ok(())
+    Ok(outcome.deleted_ids.len())
 }
 
 #[cfg(test)]

@@ -54,15 +54,38 @@ pub(super) struct Owner {
 }
 
 impl Owner {
+    /// The owner for a project filter; `None` without one.
+    pub(super) async fn load(db: &crate::db::Db, project_id: Option<&str>) -> Result<Option<Self>, String> {
+        let Some(id) = project_id else { return Ok(None) };
+        let projects = crate::commands::session_scope::projects(db).await?;
+        let project = projects.iter().find(|p| p.id == id).cloned().ok_or_else(|| format!("unknown project: {id}"))?;
+        Ok(Some(Self { projects, project }))
+    }
+
     fn holds(&self, cwd: Option<String>) -> bool {
         cwd.and_then(|cwd| owner(&cwd, &self.projects).map(|p| p.id.clone())).is_some_and(|id| id == self.project.id)
     }
 }
 
+/// One unlinked transcript: its files, the store they sit in, when it last changed.
+pub(super) struct Found {
+    pub root: PathBuf,
+    /// Claude: the `.jsonl` and its `<session>/` folder; Codex: the rollout.
+    pub paths: Vec<PathBuf>,
+    pub changed: Option<SystemTime>,
+    /// Codex: its index in [`Rollouts`], to check its links again.
+    pub rollout: Option<usize>,
+}
+
 /// Unlinked Claude transcripts in `stores` (`<config>/projects`), leaving out
 /// the folders in `skip` (the sidecars' temp folder: a row of its own).
 pub(super) fn claude_row(stores: &[PathBuf], skip: &[String], links: &Links, scope: &Scope, owner: Option<&Owner>, fresh: SystemTime) -> Row {
-    let mut row = Row::new(super::ROW_CLAUDE_UNLINKED);
+    row_of(super::ROW_CLAUDE_UNLINKED, &claude_found(stores, skip, links, scope, owner), fresh)
+}
+
+/// What [`claude_row`] sizes.
+pub(super) fn claude_found(stores: &[PathBuf], skip: &[String], links: &Links, scope: &Scope, owner: Option<&Owner>) -> Vec<Found> {
+    let mut found = Vec::new();
     for store in stores {
         for dir in std::fs::read_dir(store).into_iter().flatten().flatten() {
             let name = dir.file_name().to_string_lossy().into_owned();
@@ -71,30 +94,38 @@ pub(super) fn claude_row(stores: &[PathBuf], skip: &[String], links: &Links, sco
             }
             for entry in std::fs::read_dir(dir.path()).into_iter().flatten().flatten() {
                 let file = entry.path();
-                if !entry.file_type().is_ok_and(|t| t.is_file()) || file.extension().is_none_or(|e| e != "jsonl") {
+                if !entry.file_type().is_ok_and(|t| t.is_file()) || file.extension().is_none_or(|e| e != "jsonl") || claude_linked(&file, links) {
                     continue;
                 }
                 let Some(session) = file.file_stem().and_then(|s| s.to_str()) else { continue };
-                if links.claude.contains(session) || links.transcripts.contains(file.to_string_lossy().as_ref()) {
-                    continue;
-                }
                 let folder = dir.path().join(session);
                 let changed = newest_mtime(&file).into_iter().chain(newest_mtime(&folder)).max();
                 if !changed.is_some_and(|t| scope.window.contains_time(t)) || owner.is_some_and(|o| !o.holds(transcript_cwd(&file))) {
                     continue;
                 }
-                tally(&mut row, &[file.as_path(), folder.as_path()], changed, fresh);
+                found.push(Found { root: store.clone(), paths: vec![file, folder], changed, rollout: None });
             }
         }
     }
-    row
+    found
+}
+
+/// Whether a run owns this Claude transcript: by its session id or its cached path.
+pub(super) fn claude_linked(file: &Path, links: &Links) -> bool {
+    file.file_stem().and_then(|s| s.to_str()).is_none_or(|session| links.claude.contains(session))
+        || links.transcripts.contains(file.to_string_lossy().as_ref())
 }
 
 /// Unlinked Codex rollouts: no run holds their thread or the thread they were
 /// spawned from.
 pub(super) fn codex_row(rollouts: &Rollouts, links: &Links, scope: &Scope, owner: Option<&Owner>, fresh: SystemTime) -> Row {
-    let mut row = Row::new(super::ROW_CODEX_UNLINKED);
+    row_of(super::ROW_CODEX_UNLINKED, &codex_found(rollouts, links, scope, owner), fresh)
+}
+
+/// What [`codex_row`] sizes.
+pub(super) fn codex_found(rollouts: &Rollouts, links: &Links, scope: &Scope, owner: Option<&Owner>) -> Vec<Found> {
     let linked = rollouts.linked(links);
+    let mut found = Vec::new();
     for (i, rollout) in rollouts.files.iter().enumerate() {
         if linked.contains(&i) {
             continue;
@@ -103,24 +134,31 @@ pub(super) fn codex_row(rollouts: &Rollouts, links: &Links, scope: &Scope, owner
         if !changed.is_some_and(|t| scope.window.contains_time(t)) || owner.is_some_and(|o| !o.holds(rollout.cwd.clone())) {
             continue;
         }
-        tally(&mut row, &[rollout.path.as_path()], changed, fresh);
+        found.push(Found { root: rollout.root.clone(), paths: vec![rollout.path.clone()], changed, rollout: Some(i) });
     }
-    row
+    found
 }
 
-fn tally(row: &mut Row, paths: &[&Path], changed: Option<SystemTime>, fresh: SystemTime) {
-    if changed.is_some_and(|t| t >= fresh) {
-        row.keep(KEPT_RECENT);
-        return;
+/// A row of what was found: one written at or after `fresh` is kept.
+fn row_of(id: &'static str, found: &[Found], fresh: SystemTime) -> Row {
+    let mut row = Row::new(id);
+    for item in found {
+        if item.changed.is_some_and(|t| t >= fresh) {
+            row.keep(KEPT_RECENT);
+            continue;
+        }
+        for path in &item.paths {
+            row.add(size_of(path));
+        }
     }
-    for path in paths {
-        row.add(size_of(path));
-    }
+    row
 }
 
 /// One rollout and what its first line says.
 pub(super) struct Rollout {
     pub path: PathBuf,
+    /// The store it was found in.
+    root: PathBuf,
     /// Its thread: `session_meta.id`, else the id ending the file name.
     id: Option<String>,
     /// The thread it was spawned or forked from.
@@ -144,7 +182,7 @@ impl Rollouts {
                 let text = |key: &str| payload.as_ref().and_then(|p| p.get(key)).and_then(|v| v.as_str()).map(str::to_string);
                 let id = text("id").or_else(|| thread_in_name(&path));
                 let parent = text("parent_thread_id").or_else(|| text("forked_from_id"));
-                files.push(Rollout { id, parent, cwd: text("cwd"), path });
+                files.push(Rollout { id, parent, cwd: text("cwd"), path, root: root.clone() });
             }
         }
         let (mut by_thread, mut children): (HashMap<String, Vec<usize>>, HashMap<String, Vec<usize>>) = Default::default();
@@ -167,7 +205,7 @@ impl Rollouts {
     }
 
     /// The rollouts some run owns.
-    fn linked(&self, links: &Links) -> HashSet<usize> {
+    pub(super) fn linked(&self, links: &Links) -> HashSet<usize> {
         let mut linked = self.reach(links.codex.iter().map(String::as_str), |_| true);
         linked.extend(self.files.iter().enumerate().filter(|(_, r)| links.transcripts.contains(r.path.to_string_lossy().as_ref())).map(|(i, _)| i));
         linked

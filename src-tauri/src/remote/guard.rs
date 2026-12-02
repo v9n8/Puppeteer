@@ -123,6 +123,7 @@ const LOCAL_ONLY_COMMANDS: &[&str] = &[
     "purge_project",
     // Storage cleanup: deletes old files, worktrees and Trash entries for good.
     "run_storage_cleanup",
+    "clean_storage_selection",
     // Compact: rewrites this machine's whole database (VACUUM).
     "compact_database",
     // Usage reset: hard-deletes every run (the Trash included) and the usage ledger.

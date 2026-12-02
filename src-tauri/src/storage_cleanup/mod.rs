@@ -310,7 +310,7 @@ async fn apply_category(ctx: &Ctx, category: Category) -> CategoryOutcome {
                 }
                 removed => removed.map(|_| ()),
             },
-            target => trash::purge(ctx, target).await,
+            target => trash::purge(ctx, target).await.map(|_| ()),
         };
         tally(&mut done, &item, removed);
     }

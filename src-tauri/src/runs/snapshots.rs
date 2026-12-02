@@ -903,6 +903,9 @@ pub async fn restore(
     restore_at(db, &root(), run_id, turn, since, fingerprint, &LIMITS).await
 }
 
+#[path = "snapshots_unused.rs"]
+pub(crate) mod unused;
+
 #[cfg(test)]
 mod tests {
     use super::*;

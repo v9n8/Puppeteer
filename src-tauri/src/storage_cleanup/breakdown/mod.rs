@@ -11,12 +11,14 @@
 //! engine for the database…) disables the row: it is not sized and never
 //! selectable, so "clean project X" can never touch shared data.
 
+mod clean;
 mod filter;
 mod orphans;
 mod sessions;
 mod snapshots;
 mod unlinked;
 
+pub use clean::clean_storage_selection;
 pub use filter::{Scope, StorageFilter, Window, ENGINE_CLAUDE, ENGINE_CODEX};
 
 use super::stats::{account_sizes, codex_accounts_size, database_size};
@@ -208,16 +210,8 @@ pub async fn breakdown(ctx: &Ctx, scope: &Scope) -> Result<StorageBreakdown, Str
     let sessions = if scan(ROW_CLAUDE_SESSIONS) || scan(ROW_CODEX_SESSIONS) { Some(sessions::load(&ctx.db).await?) } else { None };
     let unlinked_rows = scan(ROW_CLAUDE_UNLINKED) || scan(ROW_CODEX_UNLINKED);
     let links = if unlinked_rows { unlinked::Links::load(&ctx.db).await? } else { Default::default() };
-    let owner = match &scope.project_id {
-        Some(id) if unlinked_rows => {
-            let projects = crate::commands::session_scope::projects(&ctx.db).await?;
-            let project = projects.iter().find(|p| p.id == *id).cloned().ok_or_else(|| format!("unknown project: {id}"))?;
-            Some(unlinked::Owner { projects, project })
-        }
-        _ => None,
-    };
-    let accounts: Vec<(String, String)> = sqlx::query_as("SELECT id, config_dir FROM claude_accounts").fetch_all(&ctx.db).await.map_err(|e| e.to_string())?;
-    let accounts: Vec<(String, PathBuf)> = accounts.into_iter().filter(|(_, d)| !d.trim().is_empty()).map(|(id, d)| (id, PathBuf::from(d))).collect();
+    let owner = if unlinked_rows { unlinked::Owner::load(&ctx.db, scope.project_id.as_deref()).await? } else { None };
+    let accounts = claude_accounts(&ctx.db).await?;
     let codex_homes = crate::commands::codex_accounts::account_homes(&ctx.db).await;
     let snapshot_rows = scan(ROW_CLAUDE_SESSIONS) || scan(ROW_CODEX_SESSIONS) || scan(ROW_ORPHAN_SNAPSHOTS);
     let manifests: Vec<(String, String)> = if snapshot_rows {
@@ -293,6 +287,12 @@ pub async fn breakdown(ctx: &Ctx, scope: &Scope) -> Result<StorageBreakdown, Str
         rows.insert(CAT_TRASH, orphans::trash_row(ctx, scope).await?);
     }
     Ok(assemble(scope, rows))
+}
+
+/// Managed Claude accounts with a config folder: (id, folder).
+async fn claude_accounts(db: &Db) -> Result<Vec<(String, PathBuf)>, String> {
+    let accounts: Vec<(String, String)> = sqlx::query_as("SELECT id, config_dir FROM claude_accounts").fetch_all(db).await.map_err(|e| e.to_string())?;
+    Ok(accounts.into_iter().filter(|(_, d)| !d.trim().is_empty()).map(|(id, d)| (id, PathBuf::from(d))).collect())
 }
 
 fn sized(id: &'static str, size: (u64, u64)) -> Row {

@@ -5,7 +5,8 @@
 //! folder, the pastes folder, the engine transcripts in every store, the task
 //! file no other run uses, and the Rewind snapshot blobs only they need.
 //! A session "Clear all sessions" keeps (`run_keep`) is counted as kept,
-//! with its reason, and left out of the size.
+//! with its reason, and left out of the size; so is every session of a tree
+//! that stays ([`pick`]).
 
 use super::filter::Scope;
 use super::snapshots::SnapshotUse;
@@ -17,7 +18,7 @@ use crate::commands::session_scope::session_dirs;
 use crate::db::Db;
 use crate::storage_cleanup::fs_safe::size_of;
 use crate::storage_cleanup::trash::run_files;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 pub(super) struct SessionRun {
@@ -29,6 +30,7 @@ pub(super) struct SessionRun {
     transcript_path: Option<String>,
     session_cwd: Option<String>,
     input_path: Option<String>,
+    conductor_run_id: Option<String>,
     /// Last activity, with the fallbacks the History list uses.
     active_at: Option<String>,
     kept_reason: Option<String>,
@@ -48,10 +50,11 @@ pub(super) struct Sessions {
 pub(super) async fn load(db: &Db) -> Result<Sessions, String> {
     let sql = format!(
         "SELECT r.id, r.project_id, r.engine, p.path, r.session_id, r.transcript_path, r.session_cwd, r.input_path, \
-                COALESCE(r.last_activity_at, r.finished_at, r.started_at, r.created_at), {}, \
-                EXISTS(SELECT 1 FROM runs f WHERE f.forked_from_run_id = r.id AND f.session_id IS NULL) \
+                {}, {}, \
+                EXISTS(SELECT 1 FROM runs f WHERE f.forked_from_run_id = r.id AND f.session_id IS NULL), r.conductor_run_id \
          FROM runs r JOIN projects p ON p.id = r.project_id \
          WHERE r.deleted_at IS NULL AND p.deleted_at IS NULL",
+        active_at_sql("r"),
         // The rule "Clear all sessions" follows: a cleaned row keeps the same sessions.
         keep_reason_sql("r")
     );
@@ -72,6 +75,7 @@ pub(super) async fn load(db: &Db) -> Result<Sessions, String> {
             active_at: get(8)?,
             kept_reason: get(9)?,
             fork_waiting: row.try_get::<i64, _>(10).map_err(|e| e.to_string())? != 0,
+            conductor_run_id: get(11)?,
         });
     }
     let refs: Vec<(String, String, Option<String>, Option<String>, Option<String>)> =
@@ -98,20 +102,63 @@ pub(super) struct Stores<'a> {
     pub snapshots: Option<&'a SnapshotUse>,
 }
 
+/// Last activity of the run aliased `alias`, with the fallbacks the History list uses.
+pub(super) fn active_at_sql(alias: &str) -> String {
+    format!("COALESCE({alias}.last_activity_at, {alias}.finished_at, {alias}.started_at, {alias}.created_at)")
+}
+
+/// Kept: another run of its tree stays (or is outside the row), and
+/// `trash_run_tree` takes a conductor with all its workers.
+pub(super) const KEPT_TREE: &str = "tree";
+
+/// What cleaning `engine`'s row in `scope` does. A tree (a conductor and its
+/// workers in History) goes whole or stays whole: it goes only when every
+/// member is in the row and none is kept, so nothing outside the filter moves.
+#[derive(Default)]
+pub(super) struct Pick<'a> {
+    /// The conductor (or lone session) of each tree that goes, in id order.
+    pub roots: Vec<&'a str>,
+    /// Every run that goes.
+    pub going: HashSet<&'a str>,
+    /// Why each run of the row that stays is kept.
+    pub kept: Vec<&'a str>,
+}
+
+/// Whether a run is in `engine`'s row for `scope`.
+pub(super) fn in_row(engine: &str, scope: &Scope, run_engine: &str, project_id: &str, active_at: Option<&str>) -> bool {
+    run_engine == engine && scope.wants_project(project_id) && scope.window.contains_stamp(active_at)
+}
+
+pub(super) fn pick<'a>(engine: &str, sessions: &'a Sessions, scope: &Scope) -> Pick<'a> {
+    let live: HashSet<&str> = sessions.runs.iter().map(|r| r.id.as_str()).collect();
+    let mut trees: BTreeMap<&str, Vec<&SessionRun>> = BTreeMap::new();
+    for run in &sessions.runs {
+        let root = run.conductor_run_id.as_deref().filter(|c| *c != run.id && live.contains(c)).unwrap_or(&run.id);
+        trees.entry(root).or_default().push(run);
+    }
+    let mut pick = Pick::default();
+    for (root, members) in trees {
+        let inside: Vec<&SessionRun> =
+            members.iter().copied().filter(|r| in_row(engine, scope, &r.engine, &r.project_id, r.active_at.as_deref())).collect();
+        if inside.is_empty() {
+            continue;
+        }
+        if inside.len() == members.len() && members.iter().all(|r| r.kept_reason.is_none()) {
+            pick.roots.push(root);
+            pick.going.extend(members.iter().map(|r| r.id.as_str()));
+        } else {
+            pick.kept.extend(inside.iter().map(|r| r.kept_reason.as_deref().unwrap_or(KEPT_TREE)));
+        }
+    }
+    pick
+}
+
 /// The row of `engine`'s sessions in `scope`.
 pub(super) fn row(id: &'static str, engine: &str, sessions: &Sessions, scope: &Scope, stores: &Stores) -> Row {
     let mut row = Row::new(id);
-    let mut going: HashSet<&str> = HashSet::new();
-    for run in &sessions.runs {
-        if run.engine != engine || !scope.wants_project(&run.project_id) || !scope.window.contains_stamp(run.active_at.as_deref()) {
-            continue;
-        }
-        match &run.kept_reason {
-            Some(reason) => row.keep(reason),
-            None => {
-                going.insert(&run.id);
-            }
-        }
+    let Pick { going, kept, .. } = pick(engine, sessions, scope);
+    for reason in kept {
+        row.keep(reason);
     }
     let mut paths: BTreeSet<PathBuf> = BTreeSet::new();
     for run in sessions.runs.iter().filter(|r| going.contains(r.id.as_str())) {

@@ -50,6 +50,7 @@ fn only_remote_control_config_and_plumbing_are_local_only() {
         "install_update",
         "purge_run",
         "purge_project",
+        "clean_storage_selection",
         "snapshot_windows",
         "autostart_set",
     ] {

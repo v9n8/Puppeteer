@@ -14,12 +14,12 @@ const T3: &str = "33333333-3333-3333-3333-333333333333";
 const T4: &str = "44444444-4444-4444-4444-444444444444";
 
 /// A machine with one item of every kind, all 40 days old, in project `p1`.
-struct Machine {
-    base: PathBuf,
-    ctx: Ctx,
+pub(super) struct Machine {
+    pub(super) base: PathBuf,
+    pub(super) ctx: Ctx,
 }
 
-fn ago(days: i64) -> String {
+pub(super) fn ago(days: i64) -> String {
     (Utc::now() - chrono::Duration::days(days)).to_rfc3339()
 }
 
@@ -35,7 +35,7 @@ fn write_text(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
-async fn sql(db: &Db, query: &str, binds: &[String]) {
+pub(super) async fn sql(db: &Db, query: &str, binds: &[String]) {
     let mut q = sqlx::query(query);
     for b in binds {
         q = q.bind(b);
@@ -44,7 +44,7 @@ async fn sql(db: &Db, query: &str, binds: &[String]) {
 }
 
 impl Machine {
-    async fn new() -> Self {
+    pub(super) async fn new() -> Self {
         let base = temp_dir("breakdown");
         let (data, home, temp, proj) = (base.join("data"), base.join("home"), base.join("tmp"), base.join("proj"));
         std::fs::create_dir_all(&temp).unwrap();
@@ -102,17 +102,17 @@ impl Machine {
         Self { base, ctx }
     }
 
-    async fn table(&self, filter: StorageFilter) -> StorageBreakdown {
+    pub(super) async fn table(&self, filter: StorageFilter) -> StorageBreakdown {
         breakdown(&self.ctx, &Scope::parse(&filter).unwrap()).await.unwrap()
     }
 
-    async fn close(self) {
+    pub(super) async fn close(self) {
         self.ctx.db.close().await;
         remove_db_dir(&self.base);
     }
 }
 
-fn row<'a>(table: &'a StorageBreakdown, id: &str) -> &'a Row {
+pub(super) fn row<'a>(table: &'a StorageBreakdown, id: &str) -> &'a Row {
     table.groups.iter().flat_map(|g| g.rows.iter()).find(|r| r.id == id).unwrap()
 }
 

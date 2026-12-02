@@ -6,7 +6,7 @@ use super::filter::{Scope, Window};
 use super::snapshots::SnapshotUse;
 use super::{Row, ROW_ORPHAN_ATTACHMENTS, ROW_ORPHAN_SNAPSHOTS};
 use crate::storage_cleanup::fs_safe::{newest_mtime, size_of};
-use crate::storage_cleanup::{accounts, logs, pastes, sidecar_junk, tasks, trash, Category, Ctx};
+use crate::storage_cleanup::{accounts, logs, pastes, sidecar_junk, tasks, trash, Category, Ctx, Item};
 use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::time::SystemTime;
@@ -21,13 +21,22 @@ pub(super) const KEPT_HELD: &str = "held";
 
 /// Pastes folders and `.puppeteer/runs/<id>/` folders with no run left.
 pub(super) async fn attachments_row(ctx: &Ctx, window: Window, fresh: SystemTime) -> Result<Row, String> {
+    let mut row = Row::new(ROW_ORPHAN_ATTACHMENTS);
+    for planned in attachments(ctx, window, fresh).await? {
+        row.merge(from_category(ROW_ORPHAN_ATTACHMENTS, &planned, Some(KEPT_RECENT)));
+    }
+    Ok(row)
+}
+
+/// What [`attachments_row`] sizes: the pastes folders, then the run folders.
+/// One changed at or after `fresh` is kept: its run may not be saved yet.
+pub(super) async fn attachments(ctx: &Ctx, window: Window, fresh: SystemTime) -> Result<[Category; 2], String> {
     let pasted = pastes::plan_with(ctx, window, Some(fresh)).await?;
-    let mut row = from_category(ROW_ORPHAN_ATTACHMENTS, &pasted, Some(KEPT_RECENT));
     let runs: HashSet<String> = sqlx::query_scalar("SELECT id FROM runs").fetch_all(&ctx.db).await.map_err(|e| e.to_string())?.into_iter().collect();
     // A path can belong to two project rows (removed, then added again).
     let dirs: BTreeSet<PathBuf> = crate::commands::storage::puppeteer_dirs(&ctx.db, "runs").await.into_iter().collect();
     let folders = tokio::task::spawn_blocking(move || {
-        let mut found = Row::new(ROW_ORPHAN_ATTACHMENTS);
+        let mut found = Category::new(ROW_ORPHAN_ATTACHMENTS);
         for dir in &dirs {
             for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
                 if !entry.file_type().is_ok_and(|t| t.is_dir()) || entry.file_name().to_str().is_none_or(|id| runs.contains(id)) {
@@ -35,10 +44,12 @@ pub(super) async fn attachments_row(ctx: &Ctx, window: Window, fresh: SystemTime
                 }
                 let path = entry.path();
                 let Some(changed) = newest_mtime(&path).filter(|t| window.contains_time(*t)) else { continue };
+                let size = size_of(&path);
                 if changed >= fresh {
-                    found.keep(KEPT_RECENT);
+                    found.kept_items += 1;
+                    found.kept_bytes += size.0;
                 } else {
-                    found.add(size_of(&path));
+                    found.items.push(Item::path(dir, path, size));
                 }
             }
         }
@@ -46,23 +57,36 @@ pub(super) async fn attachments_row(ctx: &Ctx, window: Window, fresh: SystemTime
     })
     .await
     .map_err(|e| e.to_string())?;
-    row.merge(folders);
-    Ok(row)
+    Ok([pasted, folders])
 }
 
 /// Snapshot blobs no `ok` snapshot needs, written within the window.
 pub(super) fn unused_snapshots_row(snapshots: &SnapshotUse, window: Window, fresh: SystemTime) -> Row {
     let mut row = Row::new(ROW_ORPHAN_SNAPSHOTS);
+    let (blobs, recent) = unused_snapshots(snapshots, window, fresh);
+    for _ in 0..recent {
+        row.keep(KEPT_RECENT);
+    }
+    for (_, len) in blobs {
+        row.add((len, 1));
+    }
+    row
+}
+
+/// What [`unused_snapshots_row`] sizes, (path, bytes), and how many blobs it
+/// keeps because they were written at or after `fresh`.
+pub(super) fn unused_snapshots(snapshots: &SnapshotUse, window: Window, fresh: SystemTime) -> (Vec<(PathBuf, u64)>, u64) {
+    let (mut blobs, mut recent) = (Vec::new(), 0);
     for (path, len) in snapshots.unused() {
         let Some(changed) = std::fs::metadata(path).and_then(|m| m.modified()).ok().filter(|t| window.contains_time(*t)) else { continue };
         // A capture writes its blobs before its snapshot row.
         if changed >= fresh {
-            row.keep(KEPT_RECENT);
+            recent += 1;
         } else {
-            row.add((len, 1));
+            blobs.push((path.to_path_buf(), len));
         }
     }
-    row
+    (blobs, recent)
 }
 
 pub(super) async fn tasks_row(ctx: &Ctx, scope: &Scope) -> Result<Row, String> {
