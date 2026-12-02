@@ -37,6 +37,11 @@ export function withDiskRows(rows: SubagentRow[], diskRows: readonly SubagentRow
   })
 }
 
+/** A row only the whole log has is still going: it gets no progress from the loaded entries. */
+export function diskRowsRunning(rows: readonly SubagentRow[]): boolean {
+  return rows.some((r) => r.diskCard !== undefined && isActive(r.state))
+}
+
 /** Indices of a transcript's entries that show as steps: tool calls, thinking, text. */
 export function transcriptSteps(entries: readonly EntryLike[]): number[] {
   const out: number[] = []

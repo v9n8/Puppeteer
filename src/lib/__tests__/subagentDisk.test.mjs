@@ -60,3 +60,11 @@ test('a transcript gives the steps and the last text as the answer', () => {
   assert.equal(transcriptAnswer(entries), '## Report\nThe bug is in a.ts')
   assert.equal(transcriptAnswer([]), '')
 })
+
+test('the whole log is read again only while a row only it has is running', async () => {
+  const { diskRowsRunning } = await import('../subagentDisk.ts')
+  assert.equal(diskRowsRunning([row('a', { card: 1, state: 'running' })]), false, 'a loaded row gets its own progress')
+  assert.equal(diskRowsRunning([row('b', { diskCard: 2, state: 'done' })]), false)
+  assert.equal(diskRowsRunning([row('c', { diskCard: 3, state: 'running' })]), true)
+  assert.equal(diskRowsRunning([row('d', { diskCard: 4, state: 'stale' })]), true)
+})

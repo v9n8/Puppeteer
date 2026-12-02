@@ -12,11 +12,13 @@ import { agentsPanelVisible } from '@/lib/agentsPanel'
 import { parseStreamLogWindow, type StreamEntry } from '@/lib/streamEvents'
 import { subagentGroups } from '@/lib/subagentGroups'
 import { isActive, subagentRows, type SubagentRow } from '@/lib/subagentList'
-import { withDiskRows } from '@/lib/subagentDisk'
+import { diskRowsRunning, withDiskRows } from '@/lib/subagentDisk'
 import { nextSeen, withQuiet, type Seen } from '@/lib/subagentQuiet'
 import type { RunSessionCore } from './useRunSessionCore'
 import type { RunConductor } from './useRunConductor'
 import type { RunLog } from './useRunLog'
+
+const DISK_POLL_MS = 10_000
 
 export function useRunSubagents(core: RunSessionCore, conductor: RunConductor, log: RunLog) {
   const { t, runsStore, features, toast, session, liveEntries, currentStatus, currentRunId } = core
@@ -31,11 +33,12 @@ export function useRunSubagents(core: RunSessionCore, conductor: RunConductor, l
     bgTasks: subagentsLive.value ? session.value?.background?.tasks ?? [] : [],
   }))
 
-  // The whole log's Agent calls, read again when the run on screen or its status changes.
+  // The whole log's Agent calls, read again when the run on screen or its status
+  // changes, and every 10 s while a row only they have runs (UX-114).
   const diskEntries = shallowRef<StreamEntry[]>([])
   let diskRun: string | null = null
   let diskSeq = 0
-  watch([currentRunId, currentStatus], async ([runId]) => {
+  async function loadDisk(runId: string | null) {
     const seq = ++diskSeq
     if (runId !== diskRun) diskEntries.value = []
     diskRun = runId
@@ -46,12 +49,23 @@ export function useRunSubagents(core: RunSessionCore, conductor: RunConductor, l
     } catch (e) {
       console.warn('[useRunSubagents] sub-agent records failed', runId, e)
     }
-  }, { immediate: true })
+  }
+  watch([currentRunId, currentStatus], ([runId]) => loadDisk(runId), { immediate: true })
   const diskRows = computed(() => {
     const d = diskEntries.value
     return d.length ? subagentRows(d, subagentGroups(d), context.value) : []
   })
   const baseRows = computed(() => withDiskRows(subagentRows(entries.value, groups.value, context.value), diskRows.value))
+  let diskTimer: ReturnType<typeof setInterval> | null = null
+  const stopDiskPoll = () => {
+    if (diskTimer) clearInterval(diskTimer)
+    diskTimer = null
+  }
+  watch(() => subagentsLive.value && diskRowsRunning(baseRows.value), (on) => {
+    stopDiskPoll()
+    if (on) diskTimer = setInterval(() => void loadDisk(currentRunId.value), DISK_POLL_MS)
+  }, { immediate: true })
+  onScopeDispose(stopDiskPoll)
 
   // A 1 s clock, only while a row runs: its time and how long it has been quiet.
   const subagentNow = ref(Date.now())

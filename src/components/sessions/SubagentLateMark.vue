@@ -5,7 +5,10 @@
 // without this line nothing here would tell that the agent is still busy. It
 // says what the agent is doing (lib/taskActivity) or how it ended. A click
 // opens the agent in the agents panel when the view has one (`canOpen`), else
-// jumps to the card; the arrow always jumps.
+// jumps to the card; the arrow always jumps. In RunView it follows the agents
+// panel's row (useRunSubagents): one quiet for a while stops pulsing and says
+// how long (lib/subagentQuiet), as the row does — read from the session, not a
+// StreamLog prop, so the log needs no change (UX-114).
 // Not part of the ⌘F text (`search-skip`): the card holds the real steps.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -13,6 +16,8 @@ import { Bot, CornerLeftUp } from 'lucide-vue-next'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { latestSubagentTool, subagentStepCount } from '@/lib/subagentGroups'
 import { taskDoing } from '@/lib/taskActivity'
+import { formatActivityDuration } from '@/lib/turnActivity'
+import { useRunSessionOptional } from './useRunSession'
 
 const props = defineProps<{
   entries: readonly StreamEntry[]
@@ -25,6 +30,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ jump: []; open: [key: string] }>()
 const { t } = useI18n()
+const session = useRunSessionOptional()
 
 const agent = computed(() => {
   const e = props.entries[props.card]
@@ -37,12 +43,17 @@ const name = computed(() => {
   return pick(o.description) || pick(o.subagent_type) || t('streamLog.agent')
 })
 const running = computed(() => !!agent.value?.task && !agent.value.task.done)
+const quietMs = computed(() => {
+  const id = agent.value?.id
+  return running.value && id ? session?.subagents.value.find((row) => row.key === id)?.quietMs : undefined
+})
 const label = computed(() => {
   const task = agent.value?.task
   const vars = { name: name.value, steps: t('streamLog.activity.steps', subagentStepCount(props.entries, props.children)) }
   if (running.value) {
     const doing = taskDoing(task)?.text || latestSubagentTool(props.entries, props.children)
-    return doing ? t('streamLog.subagent.lateDoing', { ...vars, doing }) : t('streamLog.subagent.lateRunning', vars)
+    const line = doing ? t('streamLog.subagent.lateDoing', { ...vars, doing }) : t('streamLog.subagent.lateRunning', vars)
+    return quietMs.value ? `${t('agents.quietFor', { time: formatActivityDuration(quietMs.value) })} · ${line}` : line
   }
   if (task?.status === 'failed') return t('streamLog.subagent.lateFailed', vars)
   if (task?.status === 'stopped') return t('streamLog.subagent.lateStopped', vars)
@@ -63,7 +74,7 @@ function onClick() {
       @click="onClick"
     >
       <Bot class="h-3 w-3 shrink-0 text-fuchsia-400" aria-hidden="true" />
-      <span class="min-w-0 truncate" :class="{ 'animate-pulse': running }">{{ label }}</span>
+      <span class="min-w-0 truncate" :class="quietMs ? 'text-warning' : { 'animate-pulse': running }">{{ label }}</span>
     </button>
     <button
       type="button"
