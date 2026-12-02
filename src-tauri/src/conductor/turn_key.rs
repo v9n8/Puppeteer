@@ -80,10 +80,31 @@ pub(crate) fn turn_began_at(worker_id: &str, at: DateTime<Utc>) {
 /// hear of it. A queued prompt is written only after the turn ahead has
 /// ended (`turn_ended_at`, then `start_queued_prompt`), so its begin comes
 /// after that end and leaves the end's key as it was. Only for a worker with
-/// a turn seen already: until then each end is keyed by its own time.
+/// a turn seen already ([`begin_if_seen`]).
 pub fn prompted(worker_id: &str) {
+    begin_if_seen(worker_id);
+}
+
+/// When a run exited (its `finished_at`), as its drain saw it end `status`.
+/// An exit that did not end clean (`failed`, `cancelled`) is news of its own
+/// even with no turn since the last report (CO-39, C2): the conductor read
+/// an idle worker as one that may wake again, not one that is gone, and an
+/// exit keyed as that read turn would get neither a nudge nor a card. So it
+/// counts as a begin first. A clean exit after an idle turn stays that turn
+/// (B1). Only the drain's exit: a Stop writes `finished_at` again later
+/// (`mark_run_cancelled`), and a second begin would report it twice.
+pub fn exit_stamp(run_id: &str, status: &str) -> String {
+    if status != "done" {
+        begin_if_seen(run_id);
+    }
+    stamp()
+}
+
+/// A begin now, for a run with a turn seen already: until then each end is
+/// keyed by its own time, a new key every time.
+fn begin_if_seen(run_id: &str) {
     let at = stamp_from(Utc::now());
-    if let Some(turns) = BEGUN.lock().unwrap_or_else(|e| e.into_inner()).get_mut(worker_id) {
+    if let Some(turns) = BEGUN.lock().unwrap_or_else(|e| e.into_inner()).get_mut(run_id) {
         turns.push(at);
     }
 }
@@ -147,6 +168,25 @@ mod tests {
         let second_end = stamped("2026-01-03T09:20:00Z");
         assert_eq!(of("tk-step", &first_end), TurnKey::Turn(1));
         assert_eq!(of("tk-step", &second_end), TurnKey::Turn(2));
+    }
+
+    /// C2: an idle worker read, then gone with no turn since. Gone `failed`
+    /// or `cancelled`, its exit is news (no longer the read turn); gone
+    /// `done`, it is that turn still (B1).
+    #[test]
+    fn an_exit_not_clean_after_a_read_idle_turn_is_news() {
+        use crate::conductor::nudge_reports::{all_read, mark_read};
+        use crate::conductor::worker_results::WorkerResult;
+        let gone = |id: &str, status: &str| {
+            turn_began_at(id, t("2026-01-03T10:00:00Z"));
+            let idle_end = stamp();
+            mark_read(id, &idle_end);
+            let at = exit_stamp(id, status);
+            WorkerResult { id: id.into(), title: String::new(), status: status.into(), finished_at: at, duration_ms: None, total_tokens: None, retried: None }
+        };
+        assert!(!all_read(&[gone("tk-gone-failed", "failed")]));
+        assert!(!all_read(&[gone("tk-gone-cancelled", "cancelled")]));
+        assert!(all_read(&[gone("tk-gone-done", "done")]));
     }
 
     #[test]

@@ -1491,7 +1491,7 @@ pub async fn drain_sidecar(
         closed_signal.as_deref(),
         exit_status,
     );
-    let finished_at = crate::conductor::turn_key::stamp();
+    let finished_at = crate::conductor::turn_key::exit_stamp(&run_id, final_status);
     // A turn finishing is not user activity, so it must not float the run in
     // History. last_activity_at is only pinned to the run's existing sort key
     // (old row values) so the new finished_at can't take over the COALESCE.
