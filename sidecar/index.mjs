@@ -395,9 +395,9 @@ function applyNoTools(options) {
   return options
 }
 
-// Verify before done (AC-24). A Conductor worker's reply is read as its result and
-// an unattended turn has nobody watching, so neither should end on "done" after
-// changing files without running a check. The `Stop` hook sends the agent back
+// Verify before done (AC-24): a worker's or unattended turn (always), or a watched
+// one that opted in (UX-105), should not end on "done" after changing files with
+// no check run. The `Stop` hook sends the agent back
 // once per turn with VERIFY_REASON when the turn changed files (an edit tool, or
 // a Bash command that writes) and ran no check. Puppeteer's own internal hook,
 // not a user-editable one. The tools come from the tool hooks, not from the
@@ -520,12 +520,13 @@ const pendingUsageCaptures = new Set()
 
 function startQuery(firstText, opts = {}, firstImages) {
   inputQueue = new MessageQueue()
-  // UX-103: date + git state; not before a slash command.
-  const state = !firstText.startsWith('/') && !opts.noTools && SIDECAR_ENV.PUPPETEER_TURN_STATE
-  // A resumed session keeps the system prompt of its first turn, so a response
-  // style changed since then comes as a block before this message (the
-  // broker's <session-framing> text, the same as Codex gets).
-  const styleSeed = SIDECAR_ENV.PUPPETEER_SEED_STYLE
+  // No block before a slash command: it would run as chat (FX-18).
+  const cmd = firstText.startsWith('/')
+  // UX-103: date + git state.
+  const state = !cmd && !opts.noTools && SIDECAR_ENV.PUPPETEER_TURN_STATE
+  // A resumed session keeps its first turn's system prompt: a style changed since
+  // comes as a block (the broker's <session-framing>) before this message.
+  const styleSeed = !cmd && SIDECAR_ENV.PUPPETEER_SEED_STYLE
   if (styleSeed) firstText = firstText ? `${styleSeed}\n\n${firstText}` : styleSeed
   if (state) firstText = firstText ? `${state}\n\n${firstText}` : state
   inputQueue.push(userMessage(firstText, firstImages))

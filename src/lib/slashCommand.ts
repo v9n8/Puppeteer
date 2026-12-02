@@ -20,3 +20,14 @@ export function slashCommandAction(status: string, editing: boolean): SlashComma
 export function slashCommandMessage(cmd: string): { text: string; images: never[]; filePaths: never[]; quotes: never[] } {
   return { text: cmd, images: [], filePaths: [], quotes: [] }
 }
+
+/**
+ * The style pick a resume sends with `prompt` (FX-18). A style changed on a
+ * resumed session reaches the agent as a block before the next message, and
+ * text before "/compact" makes the CLI send it to the model as chat instead of
+ * running it. So a command's resume sends no pick: the run keeps its style, and
+ * the pick, still on the chip, goes with the next message, which carries the block.
+ */
+export function resumeStyleFor(prompt: string, pick: string | undefined): string | undefined {
+  return prompt.startsWith('/') ? undefined : pick
+}

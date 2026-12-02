@@ -14,7 +14,7 @@ import {
 import type { QuoteAnchor } from '@/lib/quoteAnchor'
 import { appendQuoteToDraft, registerQuoteComposer } from '@/lib/quoteAppend'
 import { composerStatus, turnBusy as isTurnBusy } from '@/lib/backgroundTasks'
-import { slashCommandAction, slashCommandMessage } from '@/lib/slashCommand'
+import { resumeStyleFor, slashCommandAction, slashCommandMessage } from '@/lib/slashCommand'
 import { isImeKey } from '@/lib/imeKey'
 import { linkTargetRun, type LinkTarget } from '@/lib/sessionLinks'
 import {
@@ -1183,7 +1183,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
         setLocalRunStatus(id, 'running')
         await live.startListening(id, projectId.value)
         const { effort, style } = chips.chipOverrides(runEngine)
-        await runsStore.resumeRun(id, permissionMode.value || undefined, modelOverride.value || undefined, override, effort, style)
+        await runsStore.resumeRun(id, permissionMode.value || undefined, modelOverride.value || undefined, override, effort, resumeStyleFor(prompt, style))
       }
 
       if (steer && wasRunning) {

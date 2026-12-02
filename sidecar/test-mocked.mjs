@@ -588,6 +588,9 @@ const tests = {
     assert.equal(await firstOf('go'), `${state}\n\ngo`)
     assert.equal(await firstOf('go', null, { PUPPETEER_RESUME_SESSION: 'sess-1', PUPPETEER_SEED_STYLE: seed }), `${state}\n\n${seed}\n\ngo`)
     assert.equal(await firstOf('/compact'), '/compact')
+    // FX-18: nor a style seed: text before "/cost" makes the CLI send it to the
+    // model as chat instead of running the command.
+    assert.equal(await firstOf('/cost', null, { PUPPETEER_RESUME_SESSION: 'sess-1', PUPPETEER_SEED_STYLE: seed }), '/cost')
     assert.equal(await firstOf('go', { permissionMode: 'default', noTools: true }), 'go')
     const { messages } = await runSidecar('echo', (msg, ctl) => {
       if (msg.type === '_puppeteer_ready') ctl.send({ type: 'prompt', text: 'one' })

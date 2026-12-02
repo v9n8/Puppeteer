@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { slashCommandAction, slashCommandMessage } from '../slashCommand.ts'
+import { resumeStyleFor, slashCommandAction, slashCommandMessage } from '../slashCommand.ts'
 import { composeWithQuotes } from '../quote.ts'
 
 test('slashCommandAction: a finished or idle session sends it now', () => {
@@ -39,4 +39,19 @@ test('sendSlashCommand leaves the draft alone and does not reuse the primary act
   assert.doesNotMatch(body, /draftQuotes\.value\s*=/)
   assert.doesNotMatch(body, /handlePrimaryAction|handleSendFollowUp|handleQueue\(|takePending/)
   assert.match(body, /slashCommandAction\(/)
+})
+
+// FX-18: a changed style is seeded as text before the next message, and text
+// before a slash command makes the CLI treat it as chat. So a command's resume
+// leaves the style pick for the next message.
+test('resumeStyleFor: a slash command sends no style pick; any other message does', () => {
+  assert.equal(resumeStyleFor('/compact', 'concise'), undefined)
+  assert.equal(resumeStyleFor('/g-commit fix typo', 'concise'), undefined)
+  assert.equal(resumeStyleFor('please go on', 'concise'), 'concise')
+  assert.equal(resumeStyleFor('go', undefined), undefined)
+})
+
+test('the composer resumes with resumeStyleFor', () => {
+  const src = readFileSync(new URL('../../components/sessions/useRunComposer.ts', import.meta.url), 'utf8')
+  assert.match(src, /runsStore\.resumeRun\([^)]*resumeStyleFor\(prompt, style\)\)/)
 })

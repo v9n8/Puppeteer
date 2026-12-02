@@ -630,9 +630,9 @@ pub(crate) async fn start_run_inner(
             if let Some(e) = &effort {
                 options["effort"] = serde_json::Value::String(e.clone());
             }
-            // Combine the git-account context, any caller-supplied system prompt
-            // (the Conductor's orchestration framing) and the response style
-            // into one append, recorded for this session's resumes.
+            // One append, recorded for this session's resumes: the git-account
+            // context, the Conductor's framing, the standing blocks
+            // (runs::standing_prompt) and the response style, in that order.
             if let Some(append) = crate::runs::claude_prompt::compose_and_record(
                 &db_pool,
                 &payload.run_id,
