@@ -13,7 +13,7 @@
 //!     `_puppeteer_stderr` / `_puppeteer_error` → surfaced on `run:output:<run_id>`.
 //!     `_puppeteer_ready` / `_puppeteer_done` / `_puppeteer_closed` → lifecycle, swallowed.
 //!     `_puppeteer_turn_failed` (Codex) → a prompt never became a turn; like a
-//!         `result`, it lets the next follow-up waiting in the `TurnGate` start.
+//!         `result`, it starts the next follow-up waiting, or ends the session.
 //!     `_puppeteer_steered` → the engine took a steer; only now is it logged.
 //!     `_puppeteer_context_usage` → what the context window holds after a turn;
 //!         a `context_usage` line in the run log and tracing, not sent to the UI.
@@ -1036,18 +1036,10 @@ pub async fn drain_sidecar(
                             }
                             // ---- control: a prompt never became a turn ----------
                             // (Codex refused turn/start; the error came before it.)
-                            // No `result` follows, so the next follow-up starts here.
+                            // No `result` follows: the turn is settled here.
                             (Some(_), "_puppeteer_turn_failed") => {
-                                // A Stop waiting for this turn ends the session.
-                                let stopping = registry.lock().await.get_mut(&run_id).is_some_and(|h| {
-                                    let stopping = h.turn_gate.stop_turn_ended();
-                                    if stopping {
-                                        h.stdin.take();
-                                    }
-                                    stopping
-                                });
-                                if !stopping {
-                                    start_queued_turn(&app, &db_pool, &registry, &log_buf, &remote_bus, &run_id).await;
+                                let next = start_queued_turn(&app, &db_pool, &registry, &log_buf, &remote_bus, &run_id);
+                                if !super::turn_refused::settle(&registry, &run_id, live_bg_tasks, next).await {
                                     super::bg_tasks::publish(&app, &registry, &run_id, &mut bg_last).await;
                                 }
                             }
