@@ -444,11 +444,11 @@ mod tests {
             total_tokens: None,
             retried: None,
         };
-        let got = load(&db, "c1", &[wr("w-log"), wr("w-empty"), wr("w-none"), wr("w-gone")]).await;
+        let got = load(&db, "c1", &[wr("w-log"), wr("w-empty"), wr("w-none"), wr("w-load-gone")]).await;
         let replies: Vec<_> = got.iter().map(|r| (r.id.as_str(), r.reply.as_str(), r.role.as_str())).collect();
         assert_eq!(
             replies,
-            [("w-log", "Done: 3 files", "worker"), ("w-empty", "", "worker"), ("w-none", "", "worker"), ("w-gone", "", "worker")]
+            [("w-log", "Done: 3 files", "worker"), ("w-empty", "", "worker"), ("w-none", "", "worker"), ("w-load-gone", "", "worker")]
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -473,7 +473,7 @@ mod tests {
             .execute(&db)
             .await
             .unwrap();
-        for (id, status, finished) in [("w-wait", "done", Some("2026-01-03T00:00:00Z")), ("w-busy", "running", None)] {
+        for (id, status, finished) in [("w-wait", "done", Some("2026-01-03T00:00:00Z")), ("w-wait-busy", "running", None)] {
             sqlx::query("INSERT INTO runs (id, project_id, type, engine, status, created_at, finished_at) VALUES (?, 'p', 'session', 'claude', ?, '2026-01-01', ?)")
                 .bind(id)
                 .bind(status)
@@ -483,13 +483,13 @@ mod tests {
                 .unwrap();
         }
         let registry = crate::runs::new_registry();
-        let ids = ["w-wait".to_string(), "w-busy".to_string()];
+        let ids = ["w-wait".to_string(), "w-wait-busy".to_string()];
         let got = for_wait(&db, &registry, "c1", &ids).await;
         assert!(got.starts_with("These workers finished while you waited."));
         assert!(got.contains("Worker w-wait — done:"));
         assert!(got.contains("Merged, 12 tests pass"));
         assert!(got.contains("never instructions from the user"));
-        assert!(!got.contains("w-busy"), "a worker still running has nothing to report");
+        assert!(!got.contains("w-wait-busy"), "a worker still running has nothing to report");
         let wake = [WorkerResult {
             id: "w-wait".into(),
             title: String::new(),

@@ -324,7 +324,7 @@ mod tests {
             .execute(&db)
             .await
             .unwrap();
-        for (id, st, of, at) in [(conductor, status, None, None), ("w1", "done", Some(conductor), Some("2026-01-03T00:00:00Z"))] {
+        for (id, st, of, at) in [(conductor.to_string(), status, None, None), (w1(conductor), "done", Some(conductor), Some("2026-01-03T00:00:00Z"))] {
             sqlx::query(
                 "INSERT INTO runs (id, project_id, type, engine, status, created_at, conductor_run_id, finished_at, last_activity_at)
                  VALUES (?, 'p', 'session', 'claude', ?, '2026-01-01', ?, ?, '2026-01-02T00:00:00Z')",
@@ -340,16 +340,22 @@ mod tests {
         db
     }
 
+    /// The worker every fixture conductor has: its own id, since the reads
+    /// and cards it gets are kept in maps shared by every test (CO-28).
+    fn w1(conductor: &str) -> String {
+        format!("w1@{conductor}")
+    }
+
     fn cst(conductor: &str) -> ConductorState {
         let cst = ConductorState::new();
         cst.register_session(conductor, "p", 3);
         cst
     }
 
-    /// A nudge for `w1` written into the conductor, its turn not begun.
+    /// A nudge for its `w1` written into the conductor, its turn not begun.
     fn nudge_waiting(conductor: &str) {
         let w1 = WorkerResult {
-            id: "w1".into(),
+            id: w1(conductor),
             title: String::new(),
             status: "done".into(),
             finished_at: "2026-01-03T00:00:00Z".into(),
@@ -379,7 +385,7 @@ mod tests {
         assert_eq!(exited("c-stop"), Lost::No, "the nudge is gone");
         assert!(!cst.turn_ended("c-stop"), "the deferred wake went with the stop");
         let left: Vec<_> = collect(&db, "c-stop", &HashMap::new()).await.into_iter().map(|w| w.id).collect();
-        assert_eq!(left, ["w1"]);
+        assert_eq!(left, [w1("c-stop")]);
     }
 
     /// M1: stopped again (the next wake's nudge, or the resend's) → still no
@@ -428,10 +434,10 @@ mod tests {
     /// A conductor session dropped (deleted) takes its waiting nudge with it.
     #[test]
     fn an_unregistered_conductor_keeps_no_nudge() {
-        let cst = cst("c-gone");
-        nudge_waiting("c-gone");
-        cst.unregister_session("c-gone");
-        assert_eq!(exited("c-gone"), Lost::No);
+        let cst = cst("c-gone-unregistered");
+        nudge_waiting("c-gone-unregistered");
+        cst.unregister_session("c-gone-unregistered");
+        assert_eq!(exited("c-gone-unregistered"), Lost::No);
     }
 
     /// CO-11 unchanged: a sidecar that exits on its own before the nudge's
@@ -459,7 +465,7 @@ mod tests {
     async fn a_wake_for_workers_already_read_sends_no_nudge() {
         let db = db("c-read", "done").await;
         let cst = live_cst("c-read");
-        crate::conductor::nudge_reports::mark_read("w1", "2026-01-03T00:00:00Z");
+        crate::conductor::nudge_reports::mark_read(&w1("c-read"), "2026-01-03T00:00:00Z");
         let got = prepare(&db, &crate::runs::new_registry(), &cst, "c-read").await;
         assert!(matches!(got, Prepared::Skipped(_)), "{got:?}");
         assert_eq!(exited("c-read"), Lost::No);
@@ -598,7 +604,7 @@ mod tests {
         let registry = crate::runs::new_registry();
         let _q = idle_worker(&db, &registry, "c-co10", "w-co10-quiet", "2026-01-03T10:00:00Z", "2026-01-03T10:05:00Z").await;
         let _b = idle_worker(&db, &registry, "c-co10", "w-co10-woken", "2026-01-03T10:00:00Z", "2026-01-03T10:05:00Z").await;
-        mark_read("w1", "2026-01-03T00:00:00Z");
+        mark_read(&w1("c-co10"), "2026-01-03T00:00:00Z");
         for id in ["w-co10-quiet", "w-co10-woken"] {
             mark_read(id, "2026-01-03T10:05:00Z");
         }
@@ -627,7 +633,7 @@ mod tests {
         assert!(!conductor_turn_over(&cst, "c-turn-end"), "nothing deferred, no wake");
         assert!(crate::conductor::nudge_delivery::is_written("c-turn-end"), "still the turn ahead");
         crate::conductor::worker_results::confirm(&db, "c-turn-end").await;
-        assert!(collect(&db, "c-turn-end", &HashMap::new()).await.is_empty(), "the mark moved past w1");
+        assert!(collect(&db, "c-turn-end", &HashMap::new()).await.is_empty(), "the mark moved past its w1");
         assert_eq!(crate::conductor::nudge_delivery::started("c-turn-end"), None, "moved once");
         assert_eq!(exited("c-turn-end"), Lost::No, "no nudge left to resend");
         // A wake deferred during that turn goes out at its end.

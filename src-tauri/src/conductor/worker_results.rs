@@ -444,12 +444,12 @@ mod tests {
     #[tokio::test]
     async fn collect_takes_finished_live_workers_of_this_conductor_after_its_last_activity() {
         let db = db().await;
-        run(&db, "c1", None, "running", None, None).await;
-        run(&db, "w-late", Some("c1"), "done", Some("2026-01-03T00:00:00Z"), None).await;
-        run(&db, "w-later", Some("c1"), "failed", Some("2026-01-04T00:00:00Z"), None).await;
-        run(&db, "w-old", Some("c1"), "done", Some("2026-01-01T00:00:00Z"), None).await;
-        run(&db, "w-busy", Some("c1"), "running", Some("2026-01-05T00:00:00Z"), None).await;
-        run(&db, "w-trash", Some("c1"), "done", Some("2026-01-05T00:00:00Z"), Some("2026-01-06")).await;
+        run(&db, "c-col", None, "running", None, None).await;
+        run(&db, "w-late", Some("c-col"), "done", Some("2026-01-03T00:00:00Z"), None).await;
+        run(&db, "w-later", Some("c-col"), "failed", Some("2026-01-04T00:00:00Z"), None).await;
+        run(&db, "w-old", Some("c-col"), "done", Some("2026-01-01T00:00:00Z"), None).await;
+        run(&db, "w-busy", Some("c-col"), "running", Some("2026-01-05T00:00:00Z"), None).await;
+        run(&db, "w-trash", Some("c-col"), "done", Some("2026-01-05T00:00:00Z"), Some("2026-01-06")).await;
         run(&db, "w-other", Some("c2"), "done", Some("2026-01-05T00:00:00Z"), None).await;
         for (uid, ms, tok, at) in [("u1", 5, 50, "2026-01-03T00:00:00Z"), ("u2", 7, 70, "2026-01-03T00:00:01Z")] {
             sqlx::query("INSERT INTO run_usage (id, run_id, engine, duration_ms, total_tokens, created_at) VALUES (?, 'w-late', 'claude', ?, ?, ?)")
@@ -461,7 +461,7 @@ mod tests {
                 .await
                 .unwrap();
         }
-        let got = collect(&db, "c1", &HashMap::new()).await;
+        let got = collect(&db, "c-col", &HashMap::new()).await;
         let ids: Vec<_> = got.iter().map(|w| w.id.as_str()).collect();
         assert_eq!(ids, ["w-late", "w-later"]);
         assert_eq!((got[0].duration_ms, got[0].total_tokens), (Some(7), Some(70)));
@@ -473,11 +473,11 @@ mod tests {
     #[tokio::test]
     async fn collect_adds_live_workers_whose_turn_is_over() {
         let db = db().await;
-        run(&db, "c1", None, "running", None, None).await;
-        run(&db, "w-done", Some("c1"), "done", Some("2026-01-03T00:00:00Z"), None).await;
-        run(&db, "w-idle", Some("c1"), "running", None, None).await;
-        run(&db, "w-busy", Some("c1"), "running", None, None).await;
-        run(&db, "w-old-idle", Some("c1"), "running", None, None).await;
+        run(&db, "c-col-idle", None, "running", None, None).await;
+        run(&db, "w-done", Some("c-col-idle"), "done", Some("2026-01-03T00:00:00Z"), None).await;
+        run(&db, "w-idle", Some("c-col-idle"), "running", None, None).await;
+        run(&db, "w-busy", Some("c-col-idle"), "running", None, None).await;
+        run(&db, "w-old-idle", Some("c-col-idle"), "running", None, None).await;
         run(&db, "w-other", Some("c2"), "running", None, None).await;
         let idle = HashMap::from([
             ("w-idle".to_string(), "2026-01-02T12:00:00Z".to_string()),
@@ -485,7 +485,7 @@ mod tests {
             ("w-old-idle".to_string(), "2026-01-01T00:00:00Z".to_string()),
             ("w-other".to_string(), "2026-01-05T00:00:00Z".to_string()),
         ]);
-        let got = collect(&db, "c1", &idle).await;
+        let got = collect(&db, "c-col-idle", &idle).await;
         let ids: Vec<_> = got.iter().map(|w| (w.id.as_str(), w.status.as_str())).collect();
         assert_eq!(ids, [("w-idle", "idle"), ("w-done", "done")]);
         assert_eq!(got[0].finished_at, "2026-01-02T12:00:00Z");
@@ -495,19 +495,19 @@ mod tests {
     #[tokio::test]
     async fn a_retried_worker_says_on_which_tier() {
         let db = db().await;
-        run(&db, "c1", None, "running", None, None).await;
-        run(&db, "w1", Some("c1"), "done", Some("2026-01-03T00:00:00Z"), None).await;
-        run(&db, "w2", Some("c1"), "done", Some("2026-01-03T00:00:01Z"), None).await;
+        run(&db, "c-tier", None, "running", None, None).await;
+        run(&db, "w-retried", Some("c-tier"), "done", Some("2026-01-03T00:00:00Z"), None).await;
+        run(&db, "w-retried2", Some("c-tier"), "done", Some("2026-01-03T00:00:01Z"), None).await;
         sqlx::query(
             "INSERT INTO routing_decisions (id, run_id, created_at, kind, decided_by, resolved_model, requested_effort, worker_run_id, escalated, status) VALUES
-             ('a', 'c1', 'x', 'worker', 'default', 'claude-sonnet-5-5', 'medium', 'w1', 1, 'completed'),
-             ('b', 'c1', 'y', 'worker', 'escalation', 'opus', 'medium', 'w1', 0, 'completed'),
-             ('d', 'c1', 'x', 'worker', 'default', 'sonnet', 'low', 'w2', 0, 'completed')",
+             ('a', 'c-tier', 'x', 'worker', 'default', 'claude-sonnet-5-5', 'medium', 'w-retried', 1, 'completed'),
+             ('b', 'c-tier', 'y', 'worker', 'escalation', 'opus', 'medium', 'w-retried', 0, 'completed'),
+             ('d', 'c-tier', 'x', 'worker', 'default', 'sonnet', 'low', 'w-retried2', 0, 'completed')",
         )
         .execute(&db)
         .await
         .unwrap();
-        let got = collect(&db, "c1", &HashMap::new()).await;
+        let got = collect(&db, "c-tier", &HashMap::new()).await;
         let retried = |i: usize| got[i].retried.clone().map(|r| (r.from, r.to));
         assert_eq!(retried(0), Some(("sonnet/medium".to_string(), "opus/medium".to_string())));
         assert_eq!(retried(1), None);
@@ -549,7 +549,7 @@ mod tests {
     async fn a_failed_nudge_leaves_no_cards_and_reports_the_workers_again() {
         let db = db().await;
         run(&db, "c-fail", None, "running", None, None).await;
-        run(&db, "w1", Some("c-fail"), "done", Some("2026-01-03T00:00:00Z"), None).await;
+        run(&db, "w-fail", Some("c-fail"), "done", Some("2026-01-03T00:00:00Z"), None).await;
         let registry = live("c-fail").await;
         let results = collect(&db, "c-fail", &HashMap::new()).await;
         let sent = deliver(&registry, "c-fail", &results, async { Err::<(), _>("budget".to_string()) }).await;
@@ -558,7 +558,7 @@ mod tests {
         let buf = registry.lock().await.get("c-fail").unwrap().log_buf.clone();
         assert!(!buf.lock().await.contains(RECORD_TYPE));
         let again: Vec<_> = collect(&db, "c-fail", &HashMap::new()).await.into_iter().map(|w| w.id).collect();
-        assert_eq!(again, ["w1"]);
+        assert_eq!(again, ["w-fail"]);
 
         deliver(&registry, "c-fail", &results, written("c-fail")).await.unwrap();
         assert!(buf.lock().await.contains(RECORD_TYPE));
@@ -572,7 +572,7 @@ mod tests {
     async fn the_mark_moves_once_the_wake_turn_starts() {
         let db = db().await;
         run(&db, "c-start", None, "running", None, None).await;
-        run(&db, "w1", Some("c-start"), "done", Some("2026-01-03T00:00:00Z"), None).await;
+        run(&db, "w-start", Some("c-start"), "done", Some("2026-01-03T00:00:00Z"), None).await;
         let registry = live("c-start").await;
         let results = collect(&db, "c-start", &HashMap::new()).await;
         deliver(&registry, "c-start", &results, written("c-start")).await.unwrap();
@@ -589,14 +589,14 @@ mod tests {
         use crate::conductor::nudge_delivery::{exited, Lost};
         let db = db().await;
         run(&db, "c-lost", None, "running", None, None).await;
-        run(&db, "w1", Some("c-lost"), "done", Some("2026-01-03T00:00:00Z"), None).await;
+        run(&db, "w-lost", Some("c-lost"), "done", Some("2026-01-03T00:00:00Z"), None).await;
         let registry = live("c-lost").await;
         let results = collect(&db, "c-lost", &HashMap::new()).await;
         deliver(&registry, "c-lost", &results, written("c-lost")).await.unwrap();
 
         assert_eq!(exited("c-lost"), Lost::Resend);
         let again = collect(&db, "c-lost", &HashMap::new()).await;
-        assert_eq!(again.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["w1"]);
+        assert_eq!(again.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["w-lost"]);
         deliver(&registry, "c-lost", &again, written("c-lost")).await.unwrap();
         let buf = registry.lock().await.get("c-lost").unwrap().log_buf.clone();
         assert_eq!(buf.lock().await.matches(RECORD_TYPE).count(), 1);
@@ -613,7 +613,7 @@ mod tests {
         use crate::conductor::nudge_delivery::{exited, Lost};
         let db = db().await;
         run(&db, "c-twice", None, "running", None, None).await;
-        run(&db, "w1", Some("c-twice"), "done", Some("2026-01-03T00:00:00Z"), None).await;
+        run(&db, "w-twice", Some("c-twice"), "done", Some("2026-01-03T00:00:00Z"), None).await;
         let registry = live("c-twice").await;
         let results = collect(&db, "c-twice", &HashMap::new()).await;
         deliver(&registry, "c-twice", &results, written("c-twice")).await.unwrap();
@@ -663,19 +663,19 @@ mod tests {
         use crate::conductor::turn_key::{turn_began, turn_began_at};
         use crate::conductor::nudge_reports::all_read;
         let db = db().await;
-        run(&db, "c-gone", None, "running", None, None).await;
-        run(&db, "w-gone", Some("c-gone"), "done", Some("2026-01-03T00:00:00Z"), None).await;
-        let registry = live("c-gone").await;
-        turn_began_at("w-gone", chrono::DateTime::from_timestamp(1_767_000_000, 0).unwrap());
-        let results = collect(&db, "c-gone", &HashMap::new()).await;
-        deliver(&registry, "c-gone", &results, written("c-gone")).await.unwrap();
-        confirm(&db, "c-gone").await;
+        run(&db, "c-resumed", None, "running", None, None).await;
+        run(&db, "w-resumed", Some("c-resumed"), "done", Some("2026-01-03T00:00:00Z"), None).await;
+        let registry = live("c-resumed").await;
+        turn_began_at("w-resumed", chrono::DateTime::from_timestamp(1_767_000_000, 0).unwrap());
+        let results = collect(&db, "c-resumed", &HashMap::new()).await;
+        deliver(&registry, "c-resumed", &results, written("c-resumed")).await.unwrap();
+        confirm(&db, "c-resumed").await;
 
         // `session_send` resumed it; its first turn ended and it exited.
-        turn_began("w-gone");
-        sqlx::query("UPDATE runs SET finished_at = ? WHERE id = 'w-gone'").bind(chrono::Utc::now().to_rfc3339()).execute(&db).await.unwrap();
-        let again = collect(&db, "c-gone", &HashMap::new()).await;
-        assert_eq!(again.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["w-gone"]);
+        turn_began("w-resumed");
+        sqlx::query("UPDATE runs SET finished_at = ? WHERE id = 'w-resumed'").bind(chrono::Utc::now().to_rfc3339()).execute(&db).await.unwrap();
+        let again = collect(&db, "c-resumed", &HashMap::new()).await;
+        assert_eq!(again.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["w-resumed"]);
         assert!(!all_read(&again), "its wake is not skipped");
     }
 
@@ -759,7 +759,7 @@ mod tests {
         use crate::conductor::nudge_delivery::{exited, prompt_written, Lost};
         let db = db().await;
         run(&db, "c-queued", None, "running", None, None).await;
-        run(&db, "w1", Some("c-queued"), "done", Some("2026-01-03T00:00:00Z"), None).await;
+        run(&db, "w-queued", Some("c-queued"), "done", Some("2026-01-03T00:00:00Z"), None).await;
         let registry = live("c-queued").await;
         let buf = registry.lock().await.get("c-queued").unwrap().log_buf.clone();
         let results = collect(&db, "c-queued", &HashMap::new()).await;
@@ -790,18 +790,18 @@ mod tests {
             .execute(&db)
             .await
             .unwrap();
-        run(&db, "w1", Some("c-mark"), "done", Some("2026-01-03T00:00:00Z"), None).await;
+        run(&db, "w-mark", Some("c-mark"), "done", Some("2026-01-03T00:00:00Z"), None).await;
         let registry = live("c-mark").await;
         let results = collect(&db, "c-mark", &HashMap::new()).await;
         deliver(&registry, "c-mark", &results, written("c-mark")).await.unwrap();
         confirm(&db, "c-mark").await;
 
         // w2's nudge failed, then the user wrote to the conductor; then the app restarted.
-        run(&db, "w2", Some("c-mark"), "done", Some("2026-01-05T00:00:00Z"), None).await;
+        run(&db, "w-mark2", Some("c-mark"), "done", Some("2026-01-05T00:00:00Z"), None).await;
         sqlx::query("UPDATE runs SET last_activity_at = '2026-01-06T00:00:00Z' WHERE id = 'c-mark'").execute(&db).await.unwrap();
         REPORTED.lock().unwrap().remove("c-mark");
         let again: Vec<_> = collect(&db, "c-mark", &HashMap::new()).await.into_iter().map(|w| w.id).collect();
-        assert_eq!(again, ["w2"]);
+        assert_eq!(again, ["w-mark2"]);
     }
 
     /// CO-10: a skipped wake still moves the mark, in memory and in the DB.
@@ -813,7 +813,7 @@ mod tests {
             .execute(&db)
             .await
             .unwrap();
-        run(&db, "w1", Some("c-skip"), "done", Some("2026-01-03T00:00:00Z"), None).await;
+        run(&db, "w-skip", Some("c-skip"), "done", Some("2026-01-03T00:00:00Z"), None).await;
         let results = collect(&db, "c-skip", &HashMap::new()).await;
         mark_reported(&db, "c-skip", &results).await;
         assert!(collect(&db, "c-skip", &HashMap::new()).await.is_empty());
