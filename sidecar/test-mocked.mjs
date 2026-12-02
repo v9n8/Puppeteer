@@ -546,6 +546,36 @@ const tests = {
     assert.deepEqual(of(messages, 'mock_echo').map((m) => m.mock_input.message.content), ['two'])
   },
 
+  // UX-103: the broker's <current_state> block (date, git) goes before the
+  // turn's first message, outside a style seed. A slash command and a
+  // tool-less side task go as typed; a follow-up belongs to the turn in flight.
+  async 'turn state goes before the first message only'() {
+    const state = '<current_state>\nToday: Wednesday, 2026-12-02\n</current_state>'
+    const seed = '<session-framing>\nS\n</session-framing>'
+    const firstOf = async (text, options, env = {}) => {
+      const { messages } = await runSidecar('permission', (msg, ctl) => {
+        if (msg.type === '_puppeteer_ready') ctl.send({ type: 'prompt', text, ...(options ? { options } : {}) })
+        if (msg.type === '_puppeteer_permission_request') {
+          ctl.send({ type: 'permission_response', requestId: msg.requestId, decision: 'allow' })
+        }
+        if (msg.type === 'result') ctl.closeInput()
+      }, 10_000, { PUPPETEER_TURN_STATE: state, ...env })
+      return messages.find((m) => m.type === 'system' && m.subtype === 'init').mock_first_input.message.content
+    }
+    assert.equal(await firstOf('go'), `${state}\n\ngo`)
+    assert.equal(await firstOf('go', null, { PUPPETEER_RESUME_SESSION: 'sess-1', PUPPETEER_SEED_STYLE: seed }), `${state}\n\n${seed}\n\ngo`)
+    assert.equal(await firstOf('/compact'), '/compact')
+    assert.equal(await firstOf('go', { permissionMode: 'default', noTools: true }), 'go')
+    const { messages } = await runSidecar('echo', (msg, ctl) => {
+      if (msg.type === '_puppeteer_ready') ctl.send({ type: 'prompt', text: 'one' })
+      if (msg.type === 'system' && msg.subtype === 'init') {
+        ctl.send({ type: 'prompt', text: 'two' })
+        ctl.closeInput()
+      }
+    }, 10_000, { PUPPETEER_TURN_STATE: state })
+    assert.deepEqual(of(messages, 'mock_echo').map((m) => m.mock_input.message.content), ['two'])
+  },
+
   // Context measurement (AC-08): after each turn's result, the window's makeup
   // as a summary (no grid, no per-skill lists). The SDK answers on the message
   // stream, so the loop must not wait for it: the second turn still runs, and

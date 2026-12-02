@@ -588,6 +588,7 @@ pub(crate) async fn start_run_inner(
         }
         crate::runs::mcp_result_limit::apply(&mut cmd);
         crate::runs::todo_tools::apply(&mut cmd);
+        crate::runs::current_state::apply(&mut cmd, &cwd).await;
         if let Some(e) = &effort {
             cmd.env("PUPPETEER_EFFORT", e);
         }
@@ -5173,6 +5174,7 @@ pub(crate) async fn resume_run_with(
         compact_note = crate::runs::compact_window::apply(db.inner(), &mut cmd).await;
         crate::runs::mcp_result_limit::apply(&mut cmd);
         crate::runs::todo_tools::apply(&mut cmd);
+        crate::runs::current_state::apply(&mut cmd, &cwd).await;
         if let Some(e) = &effort {
             cmd.env("PUPPETEER_EFFORT", e);
         }

@@ -224,19 +224,23 @@ pub fn codex_resume_seed(framing: Option<&str>, already_seeded: bool) -> Option<
 /// Remove the leading framing seeds (see [`codex_resume_seed`]; a changed
 /// response style comes as a second block, `response_styles::style_change_seed`)
 /// from a user message read back from a Codex rollout or a Claude transcript, so
-/// a reloaded transcript shows only what the user typed. Text without a leading
-/// seed is returned unchanged.
+/// a reloaded transcript shows only what the user typed. The per-turn
+/// `<current_state>` block (`runs::current_state`) goes too, on either side of
+/// them. Text without a leading seed is returned unchanged.
 pub fn strip_session_framing(text: &str) -> &str {
-    const OPEN: &str = "<session-framing>";
-    const CLOSE: &str = "</session-framing>";
+    use crate::runs::current_state;
+    const BLOCKS: [(&str, &str); 2] = [
+        ("<session-framing>", "</session-framing>"),
+        (current_state::OPEN, current_state::CLOSE),
+    ];
     let mut out = text;
     loop {
         let t = out.trim_start();
-        if !t.starts_with(OPEN) {
+        let Some((_, close)) = BLOCKS.iter().find(|(open, _)| t.starts_with(open)) else {
             return out;
-        }
-        match t.find(CLOSE) {
-            Some(end) => out = t[end + CLOSE.len()..].trim_start(),
+        };
+        match t.find(close) {
+            Some(end) => out = t[end + close.len()..].trim_start(),
             None => return out,
         }
     }
@@ -920,6 +924,20 @@ mod tests {
         assert_eq!(strip_session_framing(&mid), mid);
         // Unterminated → kept verbatim rather than swallowing the message.
         assert_eq!(strip_session_framing("<session-framing> oops"), "<session-framing> oops");
+    }
+
+    // UX-103: the per-turn <current_state> block goes too, alone or on either
+    // side of a framing seed.
+    #[test]
+    fn strip_session_framing_removes_a_leading_current_state() {
+        let seed = codex_resume_seed(Some("FRAMING"), false).unwrap();
+        let state = crate::runs::current_state::block("Wednesday, 2026-12-02", None);
+        assert_eq!(strip_session_framing(&format!("{state}\n\nhello")), "hello");
+        assert_eq!(strip_session_framing(&format!("{state}\n\n{seed}\n\nhello")), "hello");
+        assert_eq!(strip_session_framing(&format!("{seed}\n\n{state}\n\nhello")), "hello");
+        let mid = format!("see this: {state}");
+        assert_eq!(strip_session_framing(&mid), mid);
+        assert_eq!(strip_session_framing("<current_state> oops"), "<current_state> oops");
     }
 
     #[test]

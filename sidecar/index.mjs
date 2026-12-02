@@ -112,7 +112,7 @@ process.stdout.on('error', (err) => {
 // servers it spawns). PUPPETEER_MCP_SERVERS holds no secret (servers fetch theirs
 // from the broker), but it is still this process's input only.
 const SIDECAR_ENV = {}
-for (const k of ['PUPPETEER_MCP_SERVERS', 'PUPPETEER_ALLOWED_TOOLS', 'PUPPETEER_APPEND_SYSTEM_PROMPT', 'PUPPETEER_SEED_STYLE']) {
+for (const k of ['PUPPETEER_MCP_SERVERS', 'PUPPETEER_ALLOWED_TOOLS', 'PUPPETEER_APPEND_SYSTEM_PROMPT', 'PUPPETEER_SEED_STYLE', 'PUPPETEER_TURN_STATE']) {
   SIDECAR_ENV[k] = process.env[k]
   delete process.env[k]
 }
@@ -522,11 +522,14 @@ const pendingUsageCaptures = new Set()
 
 function startQuery(firstText, opts = {}, firstImages) {
   inputQueue = new MessageQueue()
+  // UX-103: date + git state; not before a slash command.
+  const state = !firstText.startsWith('/') && !opts.noTools && SIDECAR_ENV.PUPPETEER_TURN_STATE
   // A resumed session keeps the system prompt of its first turn, so a response
   // style changed since then comes as a block before this message (the
   // broker's <session-framing> text, the same as Codex gets).
   const styleSeed = SIDECAR_ENV.PUPPETEER_SEED_STYLE
   if (styleSeed) firstText = firstText ? `${styleSeed}\n\n${firstText}` : styleSeed
+  if (state) firstText = firstText ? `${state}\n\n${firstText}` : state
   inputQueue.push(userMessage(firstText, firstImages))
 
   // Auto-allowed tools (e.g. a conductor's own `mcp__conductor`). Bare names are
