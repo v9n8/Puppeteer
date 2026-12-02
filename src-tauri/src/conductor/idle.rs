@@ -47,12 +47,14 @@ pub enum TurnEnd {
 }
 
 /// Nothing once a queued follow-up began the next turn (`next_turn`): that
-/// turn is running, and its own end is the one to report (A1). A worker's
-/// `result` before its own turn ended (a leftover task's) is not its end.
+/// turn is running, and its own end is the one to report (A1). Nor on a
+/// `result` that lands before the run's own turn ended (a leftover task's,
+/// on a resume): that turn is running still. For a conductor it would free
+/// the wake slot mid-turn and let a second wake in (CO-38).
 pub fn turn_end(next_turn: bool, user_turn_ended_once: bool, tracked_worker: bool, conductor: bool) -> TurnEnd {
-    if next_turn {
+    if next_turn || !user_turn_ended_once {
         TurnEnd::Nothing
-    } else if user_turn_ended_once && tracked_worker {
+    } else if tracked_worker {
         TurnEnd::WorkerIdle
     } else if conductor {
         TurnEnd::ConductorTurnEnded
@@ -171,7 +173,8 @@ mod tests {
     }
 
     /// C3: which event a turn's end sends. A queued follow-up that began the
-    /// next turn sends nothing, for a worker and a conductor alike.
+    /// next turn sends nothing, for a worker and a conductor alike; nor does a
+    /// leftover `result` before the run's own turn ended (CO-38).
     #[test]
     fn a_turn_end_sends_nothing_once_a_queued_turn_began() {
         use TurnEnd::*;
@@ -180,7 +183,7 @@ mod tests {
             ((false, true, true, false), WorkerIdle),
             ((false, false, true, false), Nothing),
             ((false, true, false, true), ConductorTurnEnded),
-            ((false, false, false, true), ConductorTurnEnded),
+            ((false, false, false, true), Nothing),
             ((false, true, false, false), Nothing),
             ((true, true, true, false), Nothing),
             ((true, true, false, true), Nothing),
