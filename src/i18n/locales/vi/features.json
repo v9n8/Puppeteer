@@ -127,7 +127,8 @@
       "whats_new": "Báo có gì mới sau khi cập nhật",
       "command_palette": "Bảng lệnh nhanh",
       "storage_cleanup": "Tự động dọn file cũ",
-      "keep_awake": "Giữ máy Mac thức khi có session đang chạy"
+      "keep_awake": "Giữ máy Mac thức khi có session đang chạy",
+      "disk_space_warning": "Cảnh báo khi ổ đĩa của session đang chạy sắp đầy"
     }
   }
 }

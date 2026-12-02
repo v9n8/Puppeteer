@@ -8,6 +8,7 @@ pub mod codex_bin;
 pub mod compact_window;
 pub mod db_retry;
 pub mod deadline;
+pub mod disk_space;
 pub mod edit_records;
 pub mod fork;
 pub mod handoff;

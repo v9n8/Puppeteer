@@ -193,6 +193,7 @@ pub static MODULES: &[Module] = &[
             on("command_palette"),
             on("storage_cleanup"),
             on("keep_awake"),
+            on("disk_space_warning"),
         ],
     },
 ];

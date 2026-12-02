@@ -127,7 +127,8 @@
       "whats_new": "Show what's new after an update",
       "command_palette": "Command palette",
       "storage_cleanup": "Clean up old files automatically",
-      "keep_awake": "Keep the Mac awake while a session runs"
+      "keep_awake": "Keep the Mac awake while a session runs",
+      "disk_space_warning": "Warn when a running session's disk is nearly full"
     }
   }
 }
