@@ -33,6 +33,34 @@ pub async fn idle_turns(registry: &RunRegistry) -> HashMap<String, String> {
         .collect()
 }
 
+/// What a turn's end (a `result` that leaves the session open) sends on the
+/// wake channel.
+#[derive(Debug, PartialEq, Eq)]
+pub enum TurnEnd {
+    /// A tracked worker's turn is over, its sidecar up: its conductor is
+    /// woken now, not at the exit.
+    WorkerIdle,
+    /// A conductor's turn ended with its sidecar alive (CO-25): a wake a
+    /// worker deferred meanwhile goes to it.
+    ConductorTurnEnded,
+    Nothing,
+}
+
+/// Nothing once a queued follow-up began the next turn (`next_turn`): that
+/// turn is running, and its own end is the one to report (A1). A worker's
+/// `result` before its own turn ended (a leftover task's) is not its end.
+pub fn turn_end(next_turn: bool, user_turn_ended_once: bool, tracked_worker: bool, conductor: bool) -> TurnEnd {
+    if next_turn {
+        TurnEnd::Nothing
+    } else if user_turn_ended_once && tracked_worker {
+        TurnEnd::WorkerIdle
+    } else if conductor {
+        TurnEnd::ConductorTurnEnded
+    } else {
+        TurnEnd::Nothing
+    }
+}
+
 /// The status the conductor's tools read: the row's, except `idle` for a
 /// `running` row whose turn is over.
 pub fn effective_status(db_status: String, idle: Option<&BgSnapshot>) -> String {
@@ -135,11 +163,32 @@ mod tests {
         let consumer = include_str!("mcp_http.rs");
         assert!(consumer.contains("WakeEvent::TurnEnded(run_id) => super::wake::on_worker_turn_ended(&app, &run_id).await"));
         let drain = include_str!("../runs/sidecar.rs");
-        let gate = drain.find("let worker_idle = !next_turn && user_turn_ended_once && cst.is_tracked_worker(&run_id);").unwrap();
+        let gate = drain.find("if end == idle::TurnEnd::WorkerIdle {").unwrap();
         let flush = drain[gate..].find("log_file.flush(&log_buf.lock().await);").unwrap();
         let notify = drain[gate..].find("cst.notify_worker_turn_ended(run_id.clone());").unwrap();
         assert!(flush < notify);
         assert!(drain.contains("crate::conductor::turn_key::turn_began(&run_id);"));
+    }
+
+    /// C3: which event a turn's end sends. A queued follow-up that began the
+    /// next turn sends nothing, for a worker and a conductor alike.
+    #[test]
+    fn a_turn_end_sends_nothing_once_a_queued_turn_began() {
+        use TurnEnd::*;
+        // (next_turn, user_turn_ended_once, tracked worker, conductor)
+        let table = [
+            ((false, true, true, false), WorkerIdle),
+            ((false, false, true, false), Nothing),
+            ((false, true, false, true), ConductorTurnEnded),
+            ((false, false, false, true), ConductorTurnEnded),
+            ((false, true, false, false), Nothing),
+            ((true, true, true, false), Nothing),
+            ((true, true, false, true), Nothing),
+            ((true, false, false, true), Nothing),
+        ];
+        for ((next, ended, worker, conductor), want) in table {
+            assert_eq!(turn_end(next, ended, worker, conductor), want, "{:?}", (next, ended, worker, conductor));
+        }
     }
 
     #[test]
