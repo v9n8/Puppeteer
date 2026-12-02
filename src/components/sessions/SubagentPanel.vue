@@ -11,7 +11,7 @@ import { Spinner } from '@/components/ui'
 import { elapsedLabel } from '@/lib/backgroundTasks'
 import { formatActivityDuration } from '@/lib/turnActivity'
 import { formatTokensShort } from '@/lib/contextLimits'
-import type { SubagentRow, SubagentState } from '@/lib/subagentList'
+import { isActive, type SubagentRow, type SubagentState } from '@/lib/subagentList'
 import SubagentStateIcon from './SubagentStateIcon.vue'
 import SubagentDetail from './SubagentDetail.vue'
 import { useRunSession } from './useRunSession'
@@ -21,23 +21,27 @@ const { t } = useI18n()
 const { subagents, openSubagent, showSubagent, stoppingSubagents, stopSubagent, subagentNow } = useRunSession()
 
 const countText = computed(() => {
-  const running = subagents.value.filter((r) => r.state === 'running').length
+  const count = (state: SubagentState) => subagents.value.filter((r) => r.state === state).length
+  const [running, quiet] = [count('running'), count('stale')]
   const parts = []
   if (running) parts.push(t('agents.running', { n: running }))
-  if (subagents.value.length > running) parts.push(t('agents.finished', { n: subagents.value.length - running }))
+  if (quiet) parts.push(t('agents.quiet', { n: quiet }))
+  if (subagents.value.length > running + quiet) parts.push(t('agents.finished', { n: subagents.value.length - running - quiet }))
   return parts.join(' · ')
 })
 
 const typeOf = (r: SubagentRow) => r.type || t('streamLog.agent')
 function timeOf(r: SubagentRow): string {
-  if (r.state === 'running' && r.startedAt !== undefined) return elapsedLabel(r.startedAt, subagentNow.value)
+  if (isActive(r.state) && r.startedAt !== undefined) return elapsedLabel(r.startedAt, subagentNow.value)
   return r.durationMs ? formatActivityDuration(r.durationMs) : ''
 }
-// Line 2: what it is doing — the model's summary, else its latest tool and tool count.
+// Line 2: what it is doing — the model's summary, else its latest tool and tool count;
+// quiet for a while, how long first.
 function doingLine(r: SubagentRow): string {
-  if (!r.doing) return ''
-  if (r.doing.isSummary || !r.toolUses) return r.doing.text
-  return `${r.doing.text} · ${t('streamLog.taskTools', r.toolUses)}`
+  const quiet = r.quietMs ? t('agents.quietFor', { time: formatActivityDuration(r.quietMs) }) : ''
+  if (!r.doing) return quiet
+  const doing = r.doing.isSummary || !r.toolUses ? r.doing.text : `${r.doing.text} · ${t('streamLog.taskTools', r.toolUses)}`
+  return quiet ? `${quiet} · ${doing}` : doing
 }
 function metaOf(r: SubagentRow): string {
   const parts: string[] = []
@@ -45,9 +49,10 @@ function metaOf(r: SubagentRow): string {
   if (r.tokens) parts.push(t('streamLog.tokensSuffix', { tokens: formatTokensShort(r.tokens) }))
   return parts.join(' · ')
 }
-const canStop = (r: SubagentRow) => r.background && r.state === 'running' && !!r.taskId
+const canStop = (r: SubagentRow) => r.background && isActive(r.state) && !!r.taskId
 const RAIL_CLASS: Record<SubagentState, string> = {
   running: 'text-primary animate-pulse',
+  stale: 'text-warning',
   done: 'text-success/80',
   error: 'text-destructive',
   stopped: 'text-foreground/35',
@@ -93,7 +98,7 @@ const railTitle = (r: SubagentRow) =>
             <span class="min-w-0 flex-1 truncate text-foreground/60">{{ r.description }}</span>
             <span v-if="timeOf(r)" class="shrink-0 font-mono text-2xs tabular-nums text-foreground/50">{{ timeOf(r) }}</span>
           </span>
-          <span v-if="doingLine(r)" class="truncate pl-[18px] text-2xs text-foreground/60" :title="r.doing?.text">{{ doingLine(r) }}</span>
+          <span v-if="doingLine(r)" class="truncate pl-[18px] text-2xs" :class="r.quietMs ? 'text-warning' : 'text-foreground/60'" :title="r.doing?.text">{{ doingLine(r) }}</span>
         </button>
         <div v-if="metaOf(r) || r.background" class="flex min-w-0 items-center gap-1.5 pb-1.5 pl-[30px] pr-3 text-2xs text-foreground/45">
           <span class="min-w-0 truncate">{{ metaOf(r) }}</span>

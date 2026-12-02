@@ -3,12 +3,17 @@
 // background one, and the request that scrolls the transcript to an Agent card.
 // It reads the entries the log pane shows (the on-disk log when one is open,
 // else the live ones), like the turn status bar (useTurnStatus); viewing a
-// worker in-place, they are that worker's. Part of the RunView split
-// (see useRunSession.ts).
+// worker in-place, they are that worker's. Those are a window of the log, so
+// the whole log's Agent calls are read too and fill in the rest
+// (lib/subagentDisk, UX-113); a running row with no news for a while turns
+// `stale` (lib/subagentQuiet). Part of the RunView split (see useRunSession.ts).
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { agentsPanelVisible } from '@/lib/agentsPanel'
+import { parseStreamLogWindow, type StreamEntry } from '@/lib/streamEvents'
 import { subagentGroups } from '@/lib/subagentGroups'
-import { subagentRows } from '@/lib/subagentList'
+import { isActive, subagentRows, type SubagentRow } from '@/lib/subagentList'
+import { withDiskRows } from '@/lib/subagentDisk'
+import { nextSeen, withQuiet, type Seen } from '@/lib/subagentQuiet'
 import type { RunSessionCore } from './useRunSessionCore'
 import type { RunConductor } from './useRunConductor'
 import type { RunLog } from './useRunLog'
@@ -21,15 +26,67 @@ export function useRunSubagents(core: RunSessionCore, conductor: RunConductor, l
   const subagentsLive = computed(() => !isViewingHistory.value && currentStatus.value === 'running')
   // One grouping pass per entries change, as StreamLog's own.
   const groups = computed(() => subagentGroups(entries.value))
-  const subagents = computed(() => subagentRows(entries.value, groups.value, {
+  const context = computed(() => ({
     live: subagentsLive.value,
     bgTasks: subagentsLive.value ? session.value?.background?.tasks ?? [] : [],
   }))
+
+  // The whole log's Agent calls, read again when the run on screen or its status changes.
+  const diskEntries = shallowRef<StreamEntry[]>([])
+  let diskRun: string | null = null
+  let diskSeq = 0
+  watch([currentRunId, currentStatus], async ([runId]) => {
+    const seq = ++diskSeq
+    if (runId !== diskRun) diskEntries.value = []
+    diskRun = runId
+    if (!runId) return
+    try {
+      const records = await runsStore.getRunSubagentRecords(runId)
+      if (seq === diskSeq) diskEntries.value = parseStreamLogWindow(records).entries
+    } catch (e) {
+      console.warn('[useRunSubagents] sub-agent records failed', runId, e)
+    }
+  }, { immediate: true })
+  const diskRows = computed(() => {
+    const d = diskEntries.value
+    return d.length ? subagentRows(d, subagentGroups(d), context.value) : []
+  })
+  const baseRows = computed(() => withDiskRows(subagentRows(entries.value, groups.value, context.value), diskRows.value))
+
+  // A 1 s clock, only while a row runs: its time and how long it has been quiet.
+  const subagentNow = ref(Date.now())
+  let timer: ReturnType<typeof setInterval> | null = null
+  const stopClock = () => {
+    if (timer) clearInterval(timer)
+    timer = null
+  }
+  watch(
+    () => baseRows.value.some((r) => r.state === 'running'),
+    (ticking) => {
+      stopClock()
+      if (!ticking) return
+      subagentNow.value = Date.now()
+      timer = setInterval(() => { subagentNow.value = Date.now() }, 1000)
+    },
+    { immediate: true },
+  )
+  onScopeDispose(stopClock)
+
+  const seen = shallowRef<Map<string, Seen>>(new Map())
+  watch(baseRows, (rows) => { seen.value = nextSeen(seen.value, rows, Date.now()) }, { immediate: true })
+  const subagents = computed(() => withQuiet(baseRows.value, seen.value, subagentNow.value))
+
   const showAgentsPanel = computed(() => agentsPanelVisible({
     gateOn: features.allows('run.conductorPanel'),
     workerCount: conductor.anchorWorkerCount.value,
     subagentCount: subagents.value.length,
   }))
+
+  /** The Agent call entry a row comes from: a loaded card, or one only the whole log has. */
+  function subagentEntryOf(row: SubagentRow): StreamEntry | undefined {
+    if (row.card !== undefined) return entries.value[row.card]
+    return row.diskCard !== undefined ? diskEntries.value[row.diskCard] : undefined
+  }
 
   // The sub-agent open in the panel, by row key; another run on screen closes it.
   const openSubagentKey = ref<string | null>(null)
@@ -52,7 +109,7 @@ export function useRunSubagents(core: RunSessionCore, conductor: RunConductor, l
   watch(subagents, (rows) => {
     const stopping = [...stoppingSubagents.value]
     if (!stopping.length) return
-    const running = new Set(rows.filter((r) => r.state === 'running').map((r) => r.taskId))
+    const running = new Set(rows.filter((r) => isActive(r.state)).map((r) => r.taskId))
     stoppingSubagents.value = new Set(stopping.filter((id) => running.has(id)))
   })
   async function stopSubagent(taskId: string) {
@@ -69,28 +126,9 @@ export function useRunSubagents(core: RunSessionCore, conductor: RunConductor, l
     }
   }
 
-  // A 1 s clock, only while a running row counts from its start.
-  const subagentNow = ref(Date.now())
-  let timer: ReturnType<typeof setInterval> | null = null
-  const stopClock = () => {
-    if (timer) clearInterval(timer)
-    timer = null
-  }
-  watch(
-    () => subagents.value.some((r) => r.state === 'running' && r.startedAt !== undefined),
-    (ticking) => {
-      stopClock()
-      if (!ticking) return
-      subagentNow.value = Date.now()
-      timer = setInterval(() => { subagentNow.value = Date.now() }, 1000)
-    },
-    { immediate: true },
-  )
-  onScopeDispose(stopClock)
-
   return {
-    subagents, subagentEntries: entries, subagentChildren: computed(() => groups.value.childrenOf), showAgentsPanel, openSubagent, showSubagent,
-    agentCardJump, jumpToAgentCard, stoppingSubagents, stopSubagent, subagentNow,
+    subagents, subagentEntries: entries, subagentChildren: computed(() => groups.value.childrenOf), subagentEntryOf,
+    showAgentsPanel, openSubagent, showSubagent, agentCardJump, jumpToAgentCard, stoppingSubagents, stopSubagent, subagentNow,
   }
 }
 

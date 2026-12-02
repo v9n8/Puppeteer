@@ -562,6 +562,16 @@ export const useRunsStore = defineStore('runs', () => {
     return r.records
   }
 
+  /** The whole run's Agent calls and task events, pruned (UX-113, `get_run_subagent_records`). */
+  async function getRunSubagentRecords(run_id: string): Promise<string[]> {
+    return (await invoke<{ records: string[] }>('get_run_subagent_records', { runId: run_id })).records
+  }
+
+  /** One sub-agent's own transcript, pruned (UX-113, `get_subagent_transcript`). */
+  async function getSubagentTranscript(run_id: string, task_id: string): Promise<string[]> {
+    return (await invoke<{ records: string[] }>('get_subagent_transcript', { runId: run_id, taskId: task_id })).records
+  }
+
   /**
    * The file-editing calls of the whole run WITH their before / after text, plus
    * the ids of calls whose text was too large to bring (`get_run_edit_records`).
@@ -843,7 +853,7 @@ export const useRunsStore = defineStore('runs', () => {
     runs, loading, loadedProjectId, runMeta, orderStale,
     fetchRuns, sortRuns, refreshMeta, fetchIssue, fetchPr,
     startRun, rerunRun, refetchRun, cancelRun, resumeRun,
-    getRunLog, getRunLogRevision, getRunLogPage, getRunLogForward, getRunLogPath, getRunToolRecords, getRunEditRecords, getRunUserRecords, searchRunLog, readRunInput,
+    getRunLog, getRunLogRevision, getRunLogPage, getRunLogForward, getRunLogPath, getRunToolRecords, getRunSubagentRecords, getSubagentTranscript, getRunEditRecords, getRunUserRecords, searchRunLog, readRunInput,
     respondPermission, listPendingPermissions, listLiveRuns, getBackgroundTasks, stopBackgroundTask, sendUserMessage, steerRun, endRunInput,
     listSnapshots, previewRewind, rewindRun, listBookmarks, addBookmark, deleteBookmark, listRunQuotes, exportTranscript,
     listProjectFiles, readProjectFile, statPaths, writeProjectFile, listDir,

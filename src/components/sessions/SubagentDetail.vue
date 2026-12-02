@@ -2,7 +2,10 @@
 // One sub-agent opened in the agents panel (UX-111): its prompt (folded), its
 // steps (SubagentGroup, open), its result once it ended, and a way to the
 // Agent card in the transcript. New steps scroll into view only while the
-// reader is at the bottom: scrolled up to read, the view stays put.
+// reader is at the bottom: scrolled up to read, the view stays put. With no
+// steps loaded (card outside the loaded log), they come from its own
+// transcript, as does the answer of a background agent that handed none back
+// (UX-113, useSubagentTranscript).
 import { computed, nextTick, onMounted, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
@@ -12,27 +15,41 @@ import {
 } from 'lucide-vue-next'
 import { toolStyle as toolLook, type ToolIconName } from '@/lib/toolStyle'
 import { hrefFileRef } from '@/lib/fileLinks'
-import type { SubagentRow } from '@/lib/subagentList'
+import { formatActivityDuration } from '@/lib/turnActivity'
+import { isActive, type SubagentRow } from '@/lib/subagentList'
+import { transcriptAnswer, transcriptSteps } from '@/lib/subagentDisk'
 import SubagentGroup from './SubagentGroup.vue'
 import SubagentStateIcon from './SubagentStateIcon.vue'
 import { useRunSession } from './useRunSession'
+import { useSubagentTranscript } from './useSubagentTranscript'
 
 const props = defineProps<{ row: SubagentRow }>()
 defineEmits<{ back: [] }>()
 const { t } = useI18n()
-const { subagentEntries, subagentChildren, renderText, jumpToAgentCard, fileMatcher, openFile } = useRunSession()
+const { subagentEntries, subagentChildren, subagentEntryOf, renderText, jumpToAgentCard, fileMatcher, openFile } = useRunSession()
 
-const entry = computed(() => (props.row.card !== undefined ? subagentEntries.value[props.row.card] : undefined))
-const children = computed(() => (props.row.card !== undefined ? subagentChildren.value.get(props.row.card) : undefined))
+const entry = computed(() => subagentEntryOf(props.row))
+const loaded = computed(() => (props.row.card !== undefined ? subagentChildren.value.get(props.row.card) : undefined))
+const report = computed(() => (entry.value?.kind === 'tool' ? entry.value.task?.report : undefined))
+const ended = computed(() => !isActive(props.row.state))
+const transcript = useSubagentTranscript(
+  () => props.row,
+  () => !loaded.value?.length || (props.row.background && ended.value && !report.value),
+)
+const stepEntries = computed(() => (loaded.value?.length ? subagentEntries.value : transcript.entries.value))
+const steps = computed(() => (loaded.value?.length ? loaded.value : transcriptSteps(transcript.entries.value)))
 const prompt = computed(() => {
   const input = entry.value?.kind === 'tool' ? entry.value.input : undefined
   const p = input && typeof input === 'object' ? (input as Record<string, unknown>).prompt : undefined
   return typeof p === 'string' ? p : ''
 })
-// A background call's result only says it launched; its report is the task's output file (not read yet).
-const result = computed(() =>
-  entry.value?.kind === 'tool' && props.row.state !== 'running' && !props.row.background ? entry.value.result : undefined,
-)
+// A background call's result only says it launched: its answer is the hand-back report, else its transcript's last text.
+const result = computed(() => {
+  if (entry.value?.kind !== 'tool' || !ended.value) return undefined
+  if (!props.row.background) return entry.value.result
+  const content = report.value || transcriptAnswer(transcript.entries.value)
+  return content ? { content, is_error: props.row.state === 'error' } : undefined
+})
 const promptOpen = ref(false)
 
 // Same icons as the Agent card's steps (StreamLog maps lib/toolStyle's names the same way).
@@ -52,7 +69,7 @@ function onScroll() {
   if (el) atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24
 }
 onMounted(onScroll)
-watch(() => props.row.steps, async () => {
+watch(() => steps.value.length, async () => {
   if (!atBottom) return
   await nextTick()
   scroller.value?.scrollTo({ top: scroller.value.scrollHeight })
@@ -92,6 +109,7 @@ function onResultClick(e: MouseEvent) {
       </div>
       <p class="text-xs text-foreground/80">{{ row.description }}</p>
       <p v-if="row.doing" class="text-2xs text-foreground/60">{{ row.doing.text }}</p>
+      <p v-if="row.quietMs" class="text-2xs text-warning">{{ t('agents.quietFor', { time: formatActivityDuration(row.quietMs) }) }}</p>
       <button
         v-if="row.card !== undefined"
         type="button"
@@ -115,10 +133,14 @@ function onResultClick(e: MouseEvent) {
       </button>
       <pre v-if="promptOpen" class="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono text-2xs text-foreground/70">{{ prompt }}</pre>
     </div>
+    <p v-if="transcript.loading.value" class="border-t border-border px-3 py-1.5 text-2xs text-muted-foreground">{{ t('agents.transcriptLoading') }}</p>
+    <p v-else-if="transcript.error.value && !steps.length" class="border-t border-border px-3 py-1.5 text-2xs text-muted-foreground">
+      {{ t('agents.transcriptError', { error: transcript.error.value }) }}
+    </p>
     <SubagentGroup
-      v-if="children"
-      :entries="subagentEntries"
-      :children="children"
+      v-if="steps.length"
+      :entries="stepEntries"
+      :children="steps"
       :tool-style="toolStyle"
       default-open
     />

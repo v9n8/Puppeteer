@@ -2751,6 +2751,8 @@ pub async fn get_run_log_forward(
     })
 }
 
+pub mod subagents;
+
 /// Records the "files changed" list needs, reduced to the fields it reads.
 #[derive(Debug, Serialize)]
 pub struct RunToolRecords {

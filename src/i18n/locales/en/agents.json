@@ -3,8 +3,11 @@
   "subagents": "Sub-agents",
   "running": "{n} running",
   "finished": "{n} finished",
+  "quiet": "{n} quiet",
+  "quietFor": "No news for {time}",
   "state": {
     "running": "Running",
+    "stale": "No news",
     "done": "Done",
     "error": "Failed",
     "stopped": "Stopped"
@@ -14,6 +17,8 @@
   "openDetail": "Show this sub-agent's steps",
   "backToList": "All sub-agents",
   "jumpToCard": "Go to the card in the transcript",
-  "noCard": "Its Agent card is outside the loaded log, so only its background task is known.",
-  "railItem": "{type} — {description} ({state})"
+  "noCard": "Its Agent card is not in the loaded part of the log, so its steps come from its own transcript.",
+  "railItem": "{type} — {description} ({state})",
+  "transcriptLoading": "Reading its transcript…",
+  "transcriptError": "Could not read its transcript: {error}"
 }

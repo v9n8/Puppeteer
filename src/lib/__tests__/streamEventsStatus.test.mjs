@@ -167,14 +167,14 @@ test('task_progress / task_notification: the subagent card follows its task', ()
     usage: { total_tokens: 12000, tool_uses: 3, duration_ms: 45000 }, last_tool_name: 'Grep',
   })
   assert.deepEqual(state.entries[0].task, {
-    taskId: 'a1', toolUses: 3, tokens: 12000, durationMs: 45000, lastTool: 'Grep', summary: undefined, status: undefined, done: false,
+    taskId: 'a1', toolUses: 3, tokens: 12000, durationMs: 45000, lastTool: 'Grep', summary: undefined, status: undefined, report: undefined, done: false,
   })
   applyStreamEvent(state, {
     type: 'system', subtype: 'task_notification', task_id: 'a1', tool_use_id: 'toolu_agent', status: 'completed',
     output_file: '', summary: 'Found it', usage: { total_tokens: 20000, tool_uses: 5, duration_ms: 60000 },
   })
   assert.deepEqual(state.entries[0].task, {
-    taskId: 'a1', toolUses: 5, tokens: 20000, durationMs: 60000, lastTool: 'Grep', summary: 'Found it', status: 'completed', done: true,
+    taskId: 'a1', toolUses: 5, tokens: 20000, durationMs: 60000, lastTool: 'Grep', summary: 'Found it', status: 'completed', report: undefined, done: true,
   })
   // How it ended (UX-111): a stopped or failed task says so.
   applyStreamEvent(state, toolUse('toolu_agent2', 'Agent'))
@@ -182,6 +182,13 @@ test('task_progress / task_notification: the subagent card follows its task', ()
     type: 'system', subtype: 'task_notification', task_id: 'a2', tool_use_id: 'toolu_agent2', status: 'stopped', output_file: '', summary: '',
   })
   assert.equal(state.entries[1].task.status, 'stopped')
+  // A background agent's hand-back (UX-113): its final report rides on the notification.
+  applyStreamEvent(state, toolUse('toolu_agent3', 'Agent'))
+  applyStreamEvent(state, {
+    type: 'system', subtype: 'task_notification', task_id: 'a3', tool_use_id: 'toolu_agent3', status: 'completed',
+    summary: 'delivered as a message', handback: 'send', handback_report: { text: '## Findings\nAll good' },
+  })
+  assert.equal(state.entries[2].task.report, '## Findings\nAll good')
   // A task with no matching tool call adds nothing.
   const n = state.entries.length
   applyStreamEvent(state, { type: 'system', subtype: 'task_progress', task_id: 'x', usage: { tool_uses: 1 } })

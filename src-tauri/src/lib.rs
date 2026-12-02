@@ -675,6 +675,8 @@ pub fn run() {
             get_run_log_path,
             get_run_log_revision,
             get_run_tool_records,
+            commands::runs::subagents::get_run_subagent_records,
+            commands::runs::subagents::get_subagent_transcript,
             runs::edit_records::get_run_edit_records,
             get_run_user_records,
             search_run_log,

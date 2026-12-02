@@ -134,6 +134,8 @@ export interface TaskProgress {
   summary?: string
   /** How the task ended, from its notification: `completed`, `failed` or `stopped`. */
   status?: string
+  /** A background agent's final report, when it handed back (`handback_report`). */
+  report?: string
   /** A `task_notification` arrived: the task ended (completed, failed or stopped). */
   done?: boolean
 }
@@ -337,6 +339,7 @@ export function applyStreamEvent(
         lastTool: str(e.last_tool_name) ?? prev.lastTool,
         summary: str(e.summary) ?? prev.summary,
         status: str(e.status) ?? prev.status,
+        report: str((e.handback_report as Record<string, unknown> | undefined)?.text) ?? prev.report,
         done: e.subtype === 'task_notification',
       },
     }

@@ -20,13 +20,19 @@ interface EntryLike {
   elapsedSecs?: number
 }
 
-export type SubagentState = 'running' | 'done' | 'error' | 'stopped'
+/** `stale`: running, but nothing about it changed for a while (lib/subagentQuiet). */
+export type SubagentState = 'running' | 'stale' | 'done' | 'error' | 'stopped'
+
+/** Still going: running, or running with no news. */
+export const isActive = (s: SubagentState) => s === 'running' || s === 'stale'
 
 export interface SubagentRow {
   /** The Agent call's id, or `task:<task id>` for a task with no card loaded. */
   key: string
   /** Index of the Agent card in the entries; none for a task with no card loaded. */
   card?: number
+  /** Index of its card in the whole run log's sub-agent records, when only those have it (lib/subagentDisk). */
+  diskCard?: number
   type: string
   description: string
   state: SubagentState
@@ -41,6 +47,8 @@ export interface SubagentRow {
   tokens?: number
   /** What it is doing while it runs (lib/taskActivity), else its latest tool. */
   doing?: TaskDoing
+  /** How long a `stale` row has shown no change. */
+  quietMs?: number
 }
 
 export interface SubagentListContext {

@@ -3,8 +3,11 @@
   "subagents": "Sub-agent",
   "running": "{n} đang chạy",
   "finished": "{n} đã xong",
+  "quiet": "{n} không có tin",
+  "quietFor": "Không có tin {time}",
   "state": {
     "running": "Đang chạy",
+    "stale": "Không có tin",
     "done": "Xong",
     "error": "Lỗi",
     "stopped": "Đã dừng"
@@ -14,6 +17,8 @@
   "openDetail": "Xem các bước của sub-agent này",
   "backToList": "Tất cả sub-agent",
   "jumpToCard": "Tới thẻ trong transcript",
-  "noCard": "Thẻ Agent của sub-agent này nằm ngoài phần log đã tải, nên chỉ biết task chạy nền của nó.",
-  "railItem": "{type} — {description} ({state})"
+  "noCard": "Thẻ Agent của sub-agent này không nằm trong phần log đã tải, nên các bước lấy từ transcript riêng của nó.",
+  "railItem": "{type} — {description} ({state})",
+  "transcriptLoading": "Đang đọc transcript…",
+  "transcriptError": "Không đọc được transcript: {error}"
 }
