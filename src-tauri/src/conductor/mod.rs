@@ -596,6 +596,9 @@ impl ConductorState {
                 return false;
             }
             g.turn_active.insert(conductor_run_id.to_string());
+            // This wake names every worker since the mark: one deferred
+            // earlier (kept over a Stop) would only go out again, empty.
+            g.pending_wake.remove(conductor_run_id);
             true
         } else {
             false

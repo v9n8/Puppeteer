@@ -79,10 +79,14 @@ async fn conductor_exited(db: &Db, cst: &ConductorState, run_id: &str, stop_aske
     // would hit the same budget lock). Known from the ask, and from the
     // `cancelled` the drain wrote before this event. Free the slot, but no
     // wake: one deferred meanwhile, or a resend, would start again the
-    // conductor the user just stopped.
+    // conductor the user just stopped. The deferred one is kept for the end
+    // of its next turn, one the user starts (a5): its workers are still
+    // unreported, and a turn's end is when a running conductor hears of them.
     if stop_asked || super::tools::worker_status(db, run_id).await.is_ok_and(|s| s == "cancelled") {
         super::nudge_delivery::forget(run_id);
-        cst.turn_ended(run_id);
+        if cst.turn_ended(run_id) {
+            cst.defer_wake(run_id);
+        }
         return (super::nudge_delivery::Lost::No, false);
     }
     // CO-11: a nudge still waiting for its turn was never read; its
@@ -379,7 +383,8 @@ mod tests {
     /// M1: a Stop (the run ends `cancelled`) before the nudge's turn began
     /// neither resumes the conductor nor keeps the nudge; its worker stays
     /// unreported, so the next wake names it again. A wake deferred during
-    /// the stopped turn does not resume it either.
+    /// the stopped turn does not resume it either: it waits for the end of
+    /// the next turn, one the user starts (a5).
     #[tokio::test]
     async fn a_stop_before_the_nudges_turn_does_not_resume_the_conductor() {
         let db = db("c-stop", "cancelled").await;
@@ -388,7 +393,8 @@ mod tests {
         cst.defer_wake("c-stop");
         assert_eq!(conductor_exited(&db, &cst, "c-stop", false).await, (Lost::No, false));
         assert_eq!(exited("c-stop"), Lost::No, "the nudge is gone");
-        assert!(!cst.turn_ended("c-stop"), "the deferred wake went with the stop");
+        assert!(cst.turn_ended("c-stop"), "the deferred wake waits for the next turn's end");
+        assert!(!cst.turn_ended("c-stop"), "once");
         let left: Vec<_> = collect(&db, "c-stop", &HashMap::new()).await.into_iter().map(|w| w.id).collect();
         assert_eq!(left, [w1("c-stop")]);
     }
@@ -419,6 +425,7 @@ mod tests {
         nudge_waiting("c-asked");
         assert_eq!(conductor_exited(&db, &cst, "c-asked", true).await, (Lost::No, false));
         assert_eq!(exited("c-asked"), Lost::No);
+        assert!(!cst.turn_ended("c-asked"), "no wake deferred, none kept");
     }
 
     /// A Stop on a live run is noted for its exit; one on a run not live
@@ -711,5 +718,16 @@ mod tests {
         assert_eq!(of("w-deleted", at), TurnKey::At(at.into()));
         assert!(!crate::conductor::nudge_reports::all_read(std::slice::from_ref(&w)));
         assert_eq!(uncarded("c-deleted", std::slice::from_ref(&w)).len(), 1);
+    }
+
+    /// A wake that begins names every worker since the mark, so it covers one
+    /// deferred earlier (kept over a Stop, a5): that one does not go out again,
+    /// empty, at the end of its turn.
+    #[test]
+    fn a_wake_that_begins_covers_one_deferred_earlier() {
+        let cst = cst("c-cover");
+        cst.defer_wake("c-cover");
+        assert!(cst.begin_wake_turn("c-cover"));
+        assert!(!cst.turn_ended("c-cover"));
     }
 }
