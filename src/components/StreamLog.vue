@@ -38,6 +38,7 @@ import { thinkingFindHits } from '@/lib/thinkingFold'
 import { applyStepsCommand } from '@/lib/stepsCommand'
 import { hasThinkingText } from '@/lib/turnModel'
 import { sentBubbleView, type QuoteCard, type QuoteSetView, type RunQuote } from '@/lib/quote'
+import { bubbleBlocks } from '@/lib/userBubbleBlocks'
 import { QUOTE_BLOCK_ATTR, QUOTE_SRC_ATTR, type QuoteAnchor } from '@/lib/quoteAnchor'
 import { codePathCandidate, findPlainPaths, hrefFileRef, linkPlainPaths, parseLineRef, splitLineRef, type PathChecker } from '@/lib/fileLinks'
 import FileLinkMenu from './FileLinkMenu.vue'
@@ -1129,8 +1130,12 @@ function toolResult(e: StreamEntry): unknown {
             :class="bubbleOf(entry).text ? 'mb-2' : ''"
           />
           <CollapsibleMessage v-if="bubbleOf(entry).text" :max-height="256" fade="hsl(var(--secondary))" :disabled="expandedMessageIndices.has(i)">
-            <div class="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]"><template
-                v-for="(seg, si) in userSegments(bubbleOf(entry).text)"
+            <div class="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]"><div
+                v-for="(blk, bi) in bubbleBlocks(bubbleOf(entry).text)"
+                :key="bi"
+                :class="{ 'user-quote': blk.quote }"
+              ><template
+                v-for="(seg, si) in userSegments(blk.text)"
                 :key="si"
               ><span
                   v-if="seg.path"
@@ -1141,7 +1146,7 @@ function toolResult(e: StreamEntry): unknown {
                   tabindex="0"
                   @click="emit('open-file', seg.path!, seg.line)"
                   @keydown.enter.prevent="emit('open-file', seg.path!, seg.line)"
-                ><FileText class="h-3.5 w-3.5 shrink-0 text-muted-foreground" /><span class="min-w-0 truncate">{{ seg.text }}</span></span><template v-else>{{ seg.text }}</template></template></div>
+                ><FileText class="h-3.5 w-3.5 shrink-0 text-muted-foreground" /><span class="min-w-0 truncate">{{ seg.text }}</span></span><template v-else>{{ seg.text }}</template></template></div></div>
           </CollapsibleMessage>
         </div>
       </div>

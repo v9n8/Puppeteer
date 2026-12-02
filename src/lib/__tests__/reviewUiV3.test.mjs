@@ -209,7 +209,7 @@ test('UR-16: long text in the log wraps instead of scrolling the conversation si
   // No avatar beside the user's bubble; the bubble and its text break anywhere.
   assert.doesNotMatch(log, /streamLog\.you|<User\b/)
   assert.match(log, /class="min-w-0 max-w-\[82%\] [^"]*\[overflow-wrap:anywhere\]"/)
-  assert.match(log, /class="min-w-0 whitespace-pre-wrap \[overflow-wrap:anywhere\]"><template/)
+  assert.match(log, /class="min-w-0 whitespace-pre-wrap \[overflow-wrap:anywhere\]"><div\n\s*v-for="\(blk, bi\) in bubbleBlocks\(/)
   // The @path chip fits the bubble, truncates, and hovers apart from the bubble colour.
   assert.match(log, /inline-flex max-w-full [^"]*hover:bg-primary\/10 hover:border-primary\/40/)
   assert.match(log, /<span class="min-w-0 truncate">\{\{ seg\.text \}\}<\/span>/)

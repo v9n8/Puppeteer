@@ -459,6 +459,17 @@
   margin: 0 0 0.7rem;
 }
 .markdown-output blockquote > :last-child { margin-bottom: 0; }
+/* A `> ` quote in a sent prompt's plain-text bubble (lib/userBubbleBlocks.ts). */
+.user-quote {
+  border-left: 3px solid hsl(var(--primary) / 0.5);
+  background: hsl(var(--primary) / 0.05);
+  padding: 0.4rem 0.85rem;
+  border-radius: 0 0.35rem 0.35rem 0;
+  color: hsl(var(--muted-foreground));
+  margin: 0.5rem 0;
+}
+.user-quote:first-child { margin-top: 0; }
+.user-quote:last-child { margin-bottom: 0; }
 
 .markdown-output hr {
   border: 0;
