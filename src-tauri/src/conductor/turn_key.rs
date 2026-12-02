@@ -12,6 +12,9 @@
 //! after a resume (the old turns keep their numbers), never reused (a new
 //! process's turns come after), and found from the time alone, so whoever
 //! reads it later gets the turn of that moment, not the one running now.
+//! A prompted turn is counted at its prompt and again at its first line
+//! (CO-34): the number only has to tell turns apart, and a begin between
+//! two ends is what does that.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -67,6 +70,22 @@ pub fn turn_began(worker_id: &str) {
 
 pub(crate) fn turn_began_at(worker_id: &str, at: DateTime<Utc>) {
     BEGUN.lock().unwrap_or_else(|e| e.into_inner()).entry(worker_id.to_string()).or_default().push(at);
+}
+
+/// A prompt went into `worker_id`'s engine (`send_prompt`): a turn begins
+/// now (CO-34). Its first main-thread line, where [`turn_began`] sees it,
+/// may never come: a Codex turn that fails at once writes only its
+/// `result`, a CLI that dies at start-up writes nothing. Its end would then
+/// key as the turn before it, read already maybe, and the conductor never
+/// hear of it. A queued prompt is written only after the turn ahead has
+/// ended (`turn_ended_at`, then `start_queued_prompt`), so its begin comes
+/// after that end and leaves the end's key as it was. Only for a worker with
+/// a turn seen already: until then each end is keyed by its own time.
+pub fn prompted(worker_id: &str) {
+    let at = stamp_from(Utc::now());
+    if let Some(turns) = BEGUN.lock().unwrap_or_else(|e| e.into_inner()).get_mut(worker_id) {
+        turns.push(at);
+    }
 }
 
 /// A deleted run's turns are needed by nothing now.
@@ -137,3 +156,7 @@ mod tests {
         assert_eq!(next_stamp(Some(t("2026-01-03T10:00:00Z")), t("2026-01-03T09:00:00Z")), t("2026-01-03T10:00:00.000001Z"));
     }
 }
+
+#[cfg(test)]
+#[path = "turn_key_prompt_tests.rs"]
+mod prompt_tests;

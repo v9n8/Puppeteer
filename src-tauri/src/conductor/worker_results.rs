@@ -645,7 +645,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn an_idle_worker_gone_before_the_nudges_turn_is_not_noted_as_reported() {
-        use crate::conductor::turn_key::{turn_began, turn_began_at};
+        use crate::conductor::turn_key::{stamp, turn_began, turn_began_at};
         use crate::conductor::nudge_reports::all_read;
         let db = db().await;
         run(&db, "c-resumed", None, "running", None, None).await;
@@ -656,9 +656,10 @@ mod tests {
         deliver(&registry, "c-resumed", &results, written("c-resumed")).await.unwrap();
         confirm(&db, "c-resumed").await;
 
-        // `session_send` resumed it; its first turn ended and it exited.
+        // `session_send` resumed it; its first turn ended and it exited. Both
+        // times from the one clock: a test elsewhere may have stamped past now.
         turn_began("w-resumed");
-        sqlx::query("UPDATE runs SET finished_at = ? WHERE id = 'w-resumed'").bind(chrono::Utc::now().to_rfc3339()).execute(&db).await.unwrap();
+        sqlx::query("UPDATE runs SET finished_at = ? WHERE id = 'w-resumed'").bind(stamp()).execute(&db).await.unwrap();
         let again = collect(&db, "c-resumed", &HashMap::new()).await;
         assert_eq!(again.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["w-resumed"]);
         assert!(!all_read(&again), "its wake is not skipped");
