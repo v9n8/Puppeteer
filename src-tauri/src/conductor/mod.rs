@@ -14,6 +14,7 @@
 
 pub mod commands;
 pub mod defaults;
+mod card_log;
 mod framing;
 pub(crate) mod idle;
 pub mod launch_mode;
@@ -668,6 +669,7 @@ impl ConductorState {
         nudge_delivery::forget(run_id);
         // Its turns, read report and cards are needed by nothing now (CO-29).
         nudge_delivery::forget_cards(run_id);
+        card_log::forget(run_id);
         nudge_reports::forget_read(run_id);
         turn_key::forget(run_id);
     }

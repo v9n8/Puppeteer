@@ -191,7 +191,7 @@ async fn push(registry: &RunRegistry, conductor_run_id: &str, results: &[WorkerR
         Some(handles) => handles.log_buf.clone(),
         None => return,
     };
-    log_buf.lock().await.push_str(&record(results));
+    super::card_log::push(conductor_run_id, &log_buf, record(results)).await;
 }
 
 /// The cards' log line.
@@ -256,25 +256,10 @@ async fn draw_read(db: &Db, registry: &RunRegistry, conductor_run_id: &str, resu
     let log_buf = registry.lock().await.get(conductor_run_id).map(|h| h.log_buf.clone());
     super::nudge_delivery::carded(conductor_run_id, &fresh);
     if let Some(log_buf) = log_buf {
-        log_buf.lock().await.push_str(&record);
+        super::card_log::push(conductor_run_id, &log_buf, record).await;
         return false;
     }
-    let path = match crate::commands::runs::fetch_run_log_row(db, conductor_run_id).await {
-        // Only the file our own drain writes; a CLI transcript is not ours to edit.
-        Ok(row) => match crate::commands::runs::resolve_log_source(&row, conductor_run_id) {
-            Some((crate::commands::runs::LogSource::Conventional, path)) => path,
-            _ => return false,
-        },
-        Err(e) => {
-            tracing::warn!(event = "worker_results_card_failed", run_id = %conductor_run_id, error = %e);
-            return false;
-        }
-    };
-    if let Err(e) = crate::runs::turn_cut::append_line(&path, &record) {
-        tracing::warn!(event = "worker_results_card_failed", run_id = %conductor_run_id, error = %e);
-        return false;
-    }
-    true
+    super::card_log::append(db, conductor_run_id, &record).await
 }
 
 /// Move the mark past `results` without a nudge or cards: the wake for them

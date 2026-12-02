@@ -136,6 +136,7 @@ fn draw_held(conductor_run_id: &str, entry: &mut Unstarted) {
     // `send_prompt` logs the nudge's line right after this. The drain that
     // starts the queued nudge is the one that would hold the buffer, so it is
     // free here; if not, the cards go in as soon as it is.
+    super::card_log::noted(conductor_run_id, held.record.clone());
     match held.log_buf.try_lock() {
         Ok(mut buf) => buf.push_str(&held.record),
         Err(_) => {

@@ -28,6 +28,11 @@ pub async fn on_run_finished(app: &tauri::AppHandle, run_id: &str) {
     // A finishing conductor frees its slot BEFORE we consider any worker wake, so
     // a worker that finished during the conductor's turn can wake it next.
     if cst.session(run_id).is_some() {
+        // Before a resume writes after them: cards pushed once the drain had
+        // written the log a last time go into the file now (CO-31).
+        if super::card_log::settle_exit(&db_from(app), run_id).await {
+            cards_written(app, &cst, run_id);
+        }
         let (lost, wake) = conductor_exited(&db_from(app), &cst, run_id, stop_asked).await;
         if lost == super::nudge_delivery::Lost::GaveUp {
             super::nudge_delivery::report_lost(app, run_id, "its sidecar exited before the turn started");
