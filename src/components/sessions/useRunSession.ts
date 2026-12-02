@@ -14,6 +14,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { remotePathsForDrop } from '@/lib/remoteUpload'
 import { hitFromRouteQuery } from '@/lib/sessionSearch'
 import { EVT_TRASH_CHANGED } from '@/lib/trash'
+import { markLiveLogStale } from '@/lib/liveLogStale'
 import { nativeDropPoint, treeDropTargetAt } from '@/lib/fileTreeDnd'
 import { useRunSessionCore, type RunSessionCore } from './useRunSessionCore'
 import { useRunConductor, type RunConductor } from './useRunConductor'
@@ -201,10 +202,13 @@ function useRunViewLifecycle(s: RunSession) {
         if (event.payload?.project_id !== projectId.value) return
         // Always refresh the sidebar list. Only reload the on-screen log when the
         // run that changed is the one being viewed — other sessions in the project
-        // changing shouldn't force a reload of the open conversation.
+        // changing shouldn't force a reload of the open conversation. Another run
+        // is read from its file when next opened, not from memory (CO-27).
         runsStore.fetchRuns(projectId.value)
         if (event.payload.run_id && event.payload.run_id === currentRunId.value) {
           refreshViewedRunOnFocus(true)
+        } else if (event.payload.run_id) {
+          markLiveLogStale(event.payload.run_id)
         }
       },
     )

@@ -17,6 +17,7 @@ import { pendingRunQuotes, quoteSetViews, type DraftQuote, type RunQuote } from 
 import { flashQuoteSource, quoteHosts, quoteRangeIn } from '@/lib/quoteAnchor'
 import type { TurnSide } from '@/lib/turnActions'
 import { openSessionWindow } from '@/lib/sessionWindow'
+import { showsLiveSession } from '@/lib/liveLogStale'
 import { useMarkdown } from '@/lib/markdown'
 import {
   entriesToPlainText, parseStreamLogWindow, modelFromPreamble, createStreamState, applyStreamEvent,
@@ -1340,11 +1341,11 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     // finished during this app session), show that live instead of the on-disk
     // log — and re-attach listeners if it's still streaming.
     // Only `force` (the transcript actually changed on disk — the sessions:changed
-    // watcher fired) overrides this for a finished session to re-read turns added
-    // outside Puppeteer. A plain window refocus (preferDisk without force) keeps the
-    // live view untouched so it doesn't blank + re-render (the "flash").
+    // watcher fired), or a file marked newer while another run was viewed, overrides
+    // this for a finished session. A plain window refocus (preferDisk without force)
+    // keeps the live view untouched so it doesn't blank + re-render (the "flash").
     const liveSession = live.get(runId)
-    if (liveSession && !(opts.force && liveSession.status !== 'running')) {
+    if (liveSession && showsLiveSession(liveSession, !!opts.force, runId)) {
       clearHistoryView()
       if (liveSession.status === 'running' && !live.isListening(runId)) {
         await live.startListening(runId, projectId.value)
