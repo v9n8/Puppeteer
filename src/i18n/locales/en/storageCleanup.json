@@ -220,6 +220,8 @@
     "loadFailed": "Could not read storage: {error}",
     "confirm": {
       "title": "Clean selected rows",
+      "scope": "Filter: {engine} · {project} · {time}",
+      "range": "{from} – {to}",
       "toTrash": "Moved to the Trash:",
       "permanent": "Deleted permanently:",
       "total": "Total: {size}",

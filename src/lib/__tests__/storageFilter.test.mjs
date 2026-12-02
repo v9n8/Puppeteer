@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  bucketWindow, selectableIds, selectAllState, toggleAll, keepSelectable, keptReasons, cleanErrorKey,
+  bucketWindow, selectableIds, selectAllState, toggleAll, keepSelectable, keptReasons, cleanErrorKey, sameControls, tableIsCurrent,
   DEFAULT_BUCKET, TIME_BUCKETS,
 } from '../storageFilter.ts'
 
@@ -57,6 +57,33 @@ test('custom from after to is refused; an empty side is open', () => {
   assert.deepEqual(bucketWindow('custom', now, { from: '', to: '2026-11-05' }), { from: null, to: localIso(2026, 11, 6) })
   assert.deepEqual(bucketWindow('custom', now, { from: '2026-11-05' }), { from: localIso(2026, 11, 5), to: null })
   assert.deepEqual(bucketWindow('custom', now, { from: 'nope', to: null }), { from: null, to: null })
+})
+
+const controls = (over = {}) => ({ engine: '', projectId: '', bucket: 'over_30', from: '', to: '', ...over })
+
+test('controls match on engine, project and bucket; custom days only under "custom"', () => {
+  assert.ok(sameControls(controls(), controls()))
+  assert.ok(sameControls(controls({ from: '2026-11-01' }), controls()))
+  assert.ok(!sameControls(controls({ engine: 'claude' }), controls()))
+  assert.ok(!sameControls(controls({ projectId: 'p1' }), controls()))
+  assert.ok(!sameControls(controls({ bucket: 'custom' }), controls()))
+  const custom = controls({ bucket: 'custom', from: '2026-11-01', to: '2026-11-05' })
+  assert.ok(sameControls(custom, { ...custom }))
+  assert.ok(!sameControls(custom, { ...custom, to: '2026-11-06' }))
+})
+
+test('the table can be cleaned from only when it was read with the controls shown now', () => {
+  const shown = controls()
+  const ok = { controls: controls(), shown, loading: false, loadFailed: false }
+  assert.ok(tableIsCurrent(ok))
+  assert.ok(!tableIsCurrent({ ...ok, shown: null }))
+  assert.ok(!tableIsCurrent({ ...ok, loading: true }))
+  assert.ok(!tableIsCurrent({ ...ok, loadFailed: true }))
+  // Switched to a custom range the wrong way round: the "over 30 days" table is stale.
+  assert.ok(!tableIsCurrent({ ...ok, controls: controls({ bucket: 'custom', from: '2026-12-01', to: '2026-11-01' }) }))
+  assert.ok(!tableIsCurrent({ ...ok, controls: controls({ engine: 'codex' }) }))
+  const custom = controls({ bucket: 'custom', from: '2026-11-01', to: '2026-11-05' })
+  assert.ok(tableIsCurrent({ ...ok, controls: custom, shown: { ...custom } }))
 })
 
 const row = (id, enabled = true) => ({ id, enabled, size_bytes: 0, file_count: 0, disabled_reason: null, estimated: false, kept_items: 0, kept_reason: null })

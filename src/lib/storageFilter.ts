@@ -133,6 +133,41 @@ export function bucketWindow(
   }
 }
 
+/** What the filter controls hold. `''` = all; the custom days only count under "custom". */
+export interface FilterControls {
+  engine: string
+  projectId: string
+  bucket: TimeBucket
+  from: string
+  to: string
+}
+
+/**
+ * Whether two control states ask for the same rows. Compared on the controls,
+ * not on the bounds: a fixed bucket's bounds move with the clock, yet the table
+ * it built still answers it.
+ */
+export function sameControls(a: FilterControls, b: FilterControls): boolean {
+  if (a.engine !== b.engine || a.projectId !== b.projectId || a.bucket !== b.bucket) return false
+  return a.bucket !== 'custom' || (a.from === b.from && a.to === b.to)
+}
+
+/**
+ * Whether the table on screen may be cleaned from: it was read with exactly
+ * the controls shown now, and no newer read is running or has failed.
+ * Otherwise a cleanup would take rows of a filter the user no longer sees.
+ */
+export function tableIsCurrent(s: {
+  controls: FilterControls
+  shown: FilterControls | null
+  loading: boolean
+  loadFailed: boolean
+}): boolean {
+  if (s.loading || s.loadFailed || !s.shown) return false
+  if (s.controls.bucket === 'custom' && 'error' in bucketWindow('custom', new Date(), s.controls)) return false
+  return sameControls(s.controls, s.shown)
+}
+
 // ── Selection ───────────────────────────────────────────────────────────────
 
 /** Rows a cleanup may take: enabled, outside the shown-only group. */

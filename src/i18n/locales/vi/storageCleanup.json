@@ -220,6 +220,8 @@
     "loadFailed": "Không đọc được dung lượng: {error}",
     "confirm": {
       "title": "Dọn các dòng đã chọn",
+      "scope": "Bộ lọc: {engine} · {project} · {time}",
+      "range": "{from} – {to}",
       "toTrash": "Chuyển vào Thùng rác:",
       "permanent": "Xoá hẳn:",
       "total": "Tổng: {size}",

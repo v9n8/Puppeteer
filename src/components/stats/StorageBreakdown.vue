@@ -7,16 +7,16 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { Info, RefreshCw, Trash2, TriangleAlert } from 'lucide-vue-next'
+import { RefreshCw, Trash2, TriangleAlert } from 'lucide-vue-next'
 import { AppSelect, Button, Card, Checkbox, DatePicker, InfoTip, Spinner } from '@/components/ui'
 import { errorText } from '@/lib/featureGate'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import {
-  bucketWindow, cleanErrorKey, keepSelectable, keptReasons, selectableIds, selectAllState, toggleAll,
+  bucketWindow, cleanErrorKey, keepSelectable, keptReasons, selectableIds, selectAllState, tableIsCurrent, toggleAll,
   DEFAULT_BUCKET, GROUP_SESSIONS, GROUP_SHOWN_ONLY, RESUME_WARNING_ROWS, ROW_PATHS, TIME_BUCKETS,
-  type BreakdownRow, type SelectionOutcome, type StorageBreakdown, type StorageFilter, type TimeBucket,
+  type BreakdownRow, type FilterControls, type SelectionOutcome, type StorageBreakdown, type StorageFilter, type TimeBucket,
 } from '@/lib/storageFilter'
 import { cleanStorageSelection, getStorageBreakdown } from '@/stores/stats'
 import { useProjectsStore } from '@/stores/projects'
@@ -42,9 +42,10 @@ const customFrom = ref('')
 const customTo = ref('')
 
 const breakdown = ref<StorageBreakdown | null>(null)
-// The filter the table on screen was read with: "Clean selected" sends it, so
-// what is cleaned is what the user saw (the backend plans again within it).
-const shownFilter = ref<StorageFilter | null>(null)
+// The controls and the filter the table on screen was read with: "Clean
+// selected" sends that filter, so what is cleaned is what the user saw (the
+// backend plans again within it), and only while the controls still show it.
+const shown = ref<{ controls: FilterControls; filter: StorageFilter } | null>(null)
 const loading = ref(false)
 const loadError = ref<string | null>(null)
 const selected = ref<string[]>([])
@@ -62,6 +63,13 @@ const projectOptions = computed(() => [
   ...projectsStore.projects.map((p) => ({ value: p.id, label: p.name })),
 ])
 const bucketOptions = computed(() => TIME_BUCKETS.map((b) => ({ value: b, label: t(`storageCleanup.selection.bucket.${b}`) })))
+
+const controls = computed<FilterControls>(() => ({
+  engine: engine.value, projectId: projectId.value, bucket: bucket.value, from: customFrom.value, to: customTo.value,
+}))
+const tableCurrent = computed(() => tableIsCurrent({
+  controls: controls.value, shown: shown.value?.controls ?? null, loading: loading.value, loadFailed: !!loadError.value,
+}))
 
 const orderError = computed(() => {
   if (bucket.value !== 'custom') return false
@@ -82,20 +90,36 @@ const selectedRows = computed(() =>
     g.rows.filter((r) => selected.value.includes(r.id)).map((row) => ({ row, group: g.id }))),
 )
 
+/** No table: nothing on screen may be cleaned under a filter it was not read with. */
+function dropTable() {
+  breakdown.value = null
+  shown.value = null
+  selected.value = []
+}
+
 async function load() {
+  const asked = controls.value
   const filter = currentFilter()
-  if (!filter) return
+  if (!filter) {
+    ticket++ // a read still running answers a filter that is gone
+    loading.value = false
+    loadError.value = null
+    dropTable()
+    return
+  }
   const mine = ++ticket
   loading.value = true
   try {
     const result = await getStorageBreakdown(filter)
     if (mine !== ticket) return
     breakdown.value = result
-    shownFilter.value = filter
+    shown.value = { controls: asked, filter }
     loadError.value = null
     selected.value = keepSelectable(selectableIds(result.groups), selected.value)
   } catch (e) {
-    if (mine === ticket) loadError.value = t('storageCleanup.selection.loadFailed', { error: errorText(e, t) })
+    if (mine !== ticket) return
+    loadError.value = t('storageCleanup.selection.loadFailed', { error: errorText(e, t) })
+    dropTable()
   } finally {
     if (mine === ticket) loading.value = false
   }
@@ -148,13 +172,13 @@ function groupBytes(rows: BreakdownRow[]): number {
 
 /** "Clean selected": confirm what goes where, clean, then say what happened. */
 async function cleanSelected() {
-  const filter = shownFilter.value
+  const table = shown.value
   const picked = selectedRows.value
-  if (!filter || !picked.length) return
+  if (!table || !tableCurrent.value || !picked.length) return
   const line = ({ row }: { row: BreakdownRow }) => `• ${rowText(row.id, 'label')} — ${sizeText(row)}`
   const toTrash = picked.filter((p) => p.group === GROUP_SESSIONS)
   const permanent = picked.filter((p) => p.group !== GROUP_SESSIONS)
-  const parts: string[] = []
+  const parts: string[] = [scopeText(table.controls)]
   if (toTrash.length) parts.push([t('storageCleanup.selection.confirm.toTrash'), ...toTrash.map(line)].join('\n'))
   if (permanent.length) parts.push([t('storageCleanup.selection.confirm.permanent'), ...permanent.map(line)].join('\n'))
   parts.push(t('storageCleanup.selection.confirm.total', { size: fmtBytes(picked.reduce((n, p) => n + p.row.size_bytes, 0)) }))
@@ -165,14 +189,15 @@ async function cleanSelected() {
     confirmLabel: t('storageCleanup.selection.confirm.confirm'),
     variant: 'destructive',
   })
-  if (!ok) return
+  // The table may have been rescanned or the filter changed while the dialog was open.
+  if (!ok || shown.value !== table || !tableCurrent.value) return
 
   cleaning.value = true
   // History of the open Project: which of its sessions this cleanup trashes.
   const openProject = runsStore.loadedProjectId
   const before = openProject ? runsStore.runs.map((r) => r.id) : []
   try {
-    const outcome = await cleanStorageSelection(filter, picked.map((p) => p.row.id))
+    const outcome = await cleanStorageSelection(table.filter, picked.map((p) => p.row.id))
     if (outcome.trashed_sessions > 0 && openProject) await forgetTrashed(openProject, before)
     showOutcome(outcome)
     selected.value = []
@@ -185,6 +210,17 @@ async function cleanSelected() {
   } finally {
     cleaning.value = false
   }
+}
+
+/** The confirm's first line: the engine, Project and time range being cleaned. */
+function scopeText(c: FilterControls): string {
+  const label = (options: { value: string; label: string }[], value: string) => options.find((o) => o.value === value)?.label ?? value
+  const time = c.bucket === 'custom'
+    ? t('storageCleanup.selection.confirm.range', { from: c.from || '…', to: c.to || '…' })
+    : t(`storageCleanup.selection.bucket.${c.bucket}`)
+  return t('storageCleanup.selection.confirm.scope', {
+    engine: label(engineOptions.value, c.engine), project: label(projectOptions.value, c.projectId), time,
+  })
 }
 
 // History itself reloads on `trash:changed`; its tabs and the Dock badge do
@@ -244,7 +280,7 @@ onUnmounted(() => {
         <InfoTip :text="t('storageCleanup.selection.note')" />
       </h2>
       <div class="flex items-center gap-1">
-        <Button v-if="canClean" variant="outline" size="sm" :disabled="!selected.length || cleaning || loading" @click="cleanSelected">
+        <Button v-if="canClean" variant="outline" size="sm" :disabled="!selected.length || cleaning || !tableCurrent" @click="cleanSelected">
           <Spinner v-if="cleaning" size="sm" />
           <Trash2 v-else class="h-3.5 w-3.5" />
           {{ cleaning ? t('storageCleanup.selection.cleaning') : t('storageCleanup.selection.cleanSelected') }}
@@ -281,7 +317,7 @@ onUnmounted(() => {
             <Checkbox
               :model-value="allState === 'all'"
               :indeterminate="allState === 'some'"
-              :disabled="!selectable.length"
+              :disabled="!selectable.length || !tableCurrent"
               :label="t('storageCleanup.selection.selectAll')"
               @update:model-value="onSelectAll"
             />
@@ -313,6 +349,7 @@ onUnmounted(() => {
             <Checkbox
               v-if="g.id !== GROUP_SHOWN_ONLY && r.enabled"
               :model-value="selected.includes(r.id)"
+              :disabled="!tableCurrent"
               :label="rowText(r.id, 'label')"
               @update:model-value="(v: boolean) => setRow(r.id, v)"
             />
@@ -320,9 +357,7 @@ onUnmounted(() => {
           <td class="py-2">
             <div class="flex items-center gap-1.5">
               <span>{{ rowText(r.id, 'label') }}</span>
-              <span :title="rowText(r.id, 'description')">
-                <Info class="h-3 w-3 text-muted-foreground/50" />
-              </span>
+              <InfoTip v-if="rowText(r.id, 'description')" :text="rowText(r.id, 'description')" />
             </div>
             <p v-if="ROW_PATHS[r.id]" class="font-mono text-2xs text-muted-foreground/60 mt-0.5">{{ ROW_PATHS[r.id] }}</p>
             <p v-if="r.enabled && RESUME_WARNING_ROWS.has(r.id)" class="flex items-start gap-1 text-2xs text-warning mt-0.5">
