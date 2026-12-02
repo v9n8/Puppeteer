@@ -3,7 +3,7 @@
 // (see useRunSession.ts).
 import { ref, computed, watch } from 'vue'
 import { defaultWorkerCap } from '@/lib/workerCap'
-import { agentsPanelVisible } from '@/lib/agentsPanel'
+import { workerSectionVisible } from '@/lib/agentsPanel'
 import type { RunSessionCore } from './useRunSessionCore'
 
 export function useRunConductor(core: RunSessionCore) {
@@ -13,7 +13,7 @@ export function useRunConductor(core: RunSessionCore) {
 
   // ── Conductor ──────────────────────────────────────────────────────────────
   // A conductor is just this session that also drives worker runs. Once it has a
-  // worker, we show the worker sidebar. The conductor store tracks the worker
+  // worker, the agents panel lists them. The conductor store tracks the worker
   // tree event-driven (membership + timeline); per-worker *status* comes live from
   // the `liveRuns` store, so a worker flipping running→done updates instantly
   // without any backend round-trip.
@@ -42,12 +42,12 @@ export function useRunConductor(core: RunSessionCore) {
     const meta = runsStore.runMeta.get(id) ?? runsStore.runs.find((r) => r.id === id)
     return meta?.conductor_run_id ?? id
   })
-  // ── Worker panel open/rail ──────────────────────────────────────────────────
-  // Auto: the panel opens by itself once the first worker appears (before that
-  // there is no panel at all). A manual toggle is remembered per session (anchor id)
-  // for this app run and then always wins — it never auto-flips back.
+  // ── Agents panel open/rail ──────────────────────────────────────────────────
+  // The panel exists only once there is a worker or a sub-agent to list
+  // (useRunSubagents), and then it starts open. A manual toggle is remembered
+  // per session (anchor id) for this app run and then always wins.
   // The worker count also reads the run list (stable across session switches),
-  // so the panel doesn't flash to the rail while the new detail is loading.
+  // so the panel doesn't flash away while the new detail is loading.
   const workerPanelChoice = ref(new Map<string, boolean>())
   const anchorWorkerCount = computed(() => {
     const id = conductorAnchorId.value
@@ -56,8 +56,7 @@ export function useRunConductor(core: RunSessionCore) {
   })
   const workerPanelOpen = computed(() => {
     const id = conductorAnchorId.value
-    const manual = id ? workerPanelChoice.value.get(id) : undefined
-    return manual ?? anchorWorkerCount.value > 0
+    return (id ? workerPanelChoice.value.get(id) : undefined) ?? true
   })
   function setWorkerPanelOpen(open: boolean) {
     const id = conductorAnchorId.value
@@ -125,10 +124,10 @@ export function useRunConductor(core: RunSessionCore) {
   // "Default max workers" (it may load after this runs).
   const conductorMaxWorkers = computed(() => defaultWorkerCap(appSettings.settings?.default_max_workers))
 
-  // The worker sidebar takes width only once the session has a worker — and
-  // never while Conductor is off: a launch then runs as a plain session.
+  // The panel's worker section: only once the session has a worker — and never
+  // while Conductor is off: a launch then runs as a plain session.
   const showWorkerPanel = computed(() =>
-    agentsPanelVisible({
+    workerSectionVisible({
       gateOn: features.allows('run.conductorPanel'),
       workerCount: anchorWorkerCount.value,
     }),
@@ -160,7 +159,7 @@ export function useRunConductor(core: RunSessionCore) {
     conductorWorkers, conductorEvents, workerPanelOpen, setWorkerPanelOpen,
     conductorIdsWithRunningWorker, editingWorkerCap, workerCapDraft, savingWorkerCap,
     beginEditWorkerCap, editWorkerCapFromRail, cancelEditWorkerCap, commitWorkerCap,
-    conductorMaxWorkers, showWorkerPanel, effectiveWorkerCap,
+    conductorMaxWorkers, showWorkerPanel, effectiveWorkerCap, anchorWorkerCount,
   }
 }
 

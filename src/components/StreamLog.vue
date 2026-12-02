@@ -81,6 +81,8 @@ const props = defineProps<{
   quoteSets?: ReadonlyMap<string, QuoteSetView>
   /** A quote's source being jumped to: its message (id) opens if folded. `seq` re-triggers. */
   quoteReveal?: { id: string; seq: number } | null
+  /** The agents panel asks to show an Agent card (UX-111). `seq` re-triggers. */
+  agentCardJump?: { card: number; seq: number } | null
 }>()
 
 const emit = defineEmits<{
@@ -985,6 +987,8 @@ function toggleBlock(bi: number) {
   const b = activity.value.blocks[bi]
   if (b) blockChoice.value = { ...blockChoice.value, [blockId(b)]: !blockOpen.value[bi] }
 }
+
+watch(() => props.agentCardJump, (j) => { if (j) jumpToCard(j.card) })
 
 // Jumping to a quote's source: open the block its message is folded in.
 watch(() => props.quoteReveal, (r) => {

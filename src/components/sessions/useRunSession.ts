@@ -17,6 +17,7 @@ import { EVT_TRASH_CHANGED } from '@/lib/trash'
 import { nativeDropPoint, treeDropTargetAt } from '@/lib/fileTreeDnd'
 import { useRunSessionCore, type RunSessionCore } from './useRunSessionCore'
 import { useRunConductor, type RunConductor } from './useRunConductor'
+import { useRunSubagents, type RunSubagents } from './useRunSubagents'
 import { useRunLog, type RunLog, type RunLogLate } from './useRunLog'
 import { useLiveLogFind, type LiveLogFind } from './useLiveLogFind'
 import { useRunHeaderInfo, type RunHeaderInfo } from './useRunHeaderInfo'
@@ -26,6 +27,7 @@ import { useSessionLeaveGuard } from './useSessionLeaveGuard'
 import { linkedIssueNumber } from '@/lib/fetchInput'
 
 export type RunSession = RunSessionCore & RunConductor & RunLog & LiveLogFind & RunHeaderInfo & RunHistoryList & RunComposer
+  & RunSubagents
 
 const RUN_SESSION: InjectionKey<RunSession> = Symbol('runSession')
 
@@ -35,6 +37,7 @@ export function createRunSession(): RunSession {
   const late = {} as RunLogLate
   const log = useRunLog(core, late)
   const liveFind = useLiveLogFind(core, log)
+  const subagents = useRunSubagents(core, conductor, log)
   const header = useRunHeaderInfo(core)
   // Switching Session drops the file tabs' unsaved edits: these entry points ask
   // first. A fork in a session pop-out stays on its one session.
@@ -60,7 +63,7 @@ export function createRunSession(): RunSession {
     historyList.handleFetch, () => (historyList.detectedRef.value ? null : onScreen()), fetchAnswered,
   )
   const session: RunSession = {
-    ...core, ...conductor, ...guardedLog, ...liveFind, ...header, ...historyList, ...composer,
+    ...core, ...conductor, ...guardedLog, ...liveFind, ...header, ...historyList, ...composer, ...subagents,
     handleNewSession: leave.guard(composer.handleNewSession, () => null),
     startNewEngineSession: leave.guard(composer.startNewEngineSession, () => (composer.engineSwitchBusy.value ? onScreen() : null)),
     doHandoff: leave.guard(composer.doHandoff, () => (composer.engineSwitchBusy.value ? onScreen() : null)),

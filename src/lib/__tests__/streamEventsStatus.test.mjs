@@ -167,15 +167,21 @@ test('task_progress / task_notification: the subagent card follows its task', ()
     usage: { total_tokens: 12000, tool_uses: 3, duration_ms: 45000 }, last_tool_name: 'Grep',
   })
   assert.deepEqual(state.entries[0].task, {
-    taskId: 'a1', toolUses: 3, tokens: 12000, durationMs: 45000, lastTool: 'Grep', summary: undefined, done: false,
+    taskId: 'a1', toolUses: 3, tokens: 12000, durationMs: 45000, lastTool: 'Grep', summary: undefined, status: undefined, done: false,
   })
   applyStreamEvent(state, {
     type: 'system', subtype: 'task_notification', task_id: 'a1', tool_use_id: 'toolu_agent', status: 'completed',
     output_file: '', summary: 'Found it', usage: { total_tokens: 20000, tool_uses: 5, duration_ms: 60000 },
   })
   assert.deepEqual(state.entries[0].task, {
-    taskId: 'a1', toolUses: 5, tokens: 20000, durationMs: 60000, lastTool: 'Grep', summary: 'Found it', done: true,
+    taskId: 'a1', toolUses: 5, tokens: 20000, durationMs: 60000, lastTool: 'Grep', summary: 'Found it', status: 'completed', done: true,
   })
+  // How it ended (UX-111): a stopped or failed task says so.
+  applyStreamEvent(state, toolUse('toolu_agent2', 'Agent'))
+  applyStreamEvent(state, {
+    type: 'system', subtype: 'task_notification', task_id: 'a2', tool_use_id: 'toolu_agent2', status: 'stopped', output_file: '', summary: '',
+  })
+  assert.equal(state.entries[1].task.status, 'stopped')
   // A task with no matching tool call adds nothing.
   const n = state.entries.length
   applyStreamEvent(state, { type: 'system', subtype: 'task_progress', task_id: 'x', usage: { tool_uses: 1 } })

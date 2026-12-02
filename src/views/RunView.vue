@@ -22,7 +22,7 @@ import { effectiveLayout, fileAreaTab, SPLIT_MIN_WINDOW } from '@/lib/sessionTab
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 
 const {
-  uiLayout, isSessionWindow, composerVisible, showWorkerPanel, rewindTarget, onRewound, closeRewind, currentRunId,
+  uiLayout, isSessionWindow, composerVisible, showAgentsPanel, rewindTarget, onRewound, closeRewind, currentRunId,
 } = createRunSession()
 
 // A file tab (V3-24) or the Changed files tab (V3-26) of this Session is selected:
@@ -87,11 +87,11 @@ const hasChangedTab = computed(() => !!currentRunId.value && sessionTabs.stateFo
         </SessionSplitView>
       </div>
 
-      <!-- Conductor worker sidebar: only once the session has a worker, so a
-           session without one keeps the full width. The conductor itself is just
-           this session; this panel adds its worker tree + control-plane
-           timeline, collapsible to a thin rail. -->
-      <RunWorkerSidebar v-if="showWorkerPanel" />
+      <!-- Agents panel: only once the session has a worker or the open run a
+           sub-agent, so a session without either keeps the full width. It lists
+           the workers (tree + control-plane timeline) and the sub-agents,
+           collapsible to a thin rail. -->
+      <RunWorkerSidebar v-if="showAgentsPanel" />
     </div>
 
     <RewindDialog

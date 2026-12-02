@@ -18,6 +18,8 @@ const props = defineProps<{
   toolStyle: (name: string) => { icon: Component; iconClass: string; nameClass: string }
   /** The steps holding a ⌘F hit (lib/turnActivity `subagentFindHits`): the list and their rows open so the highlight can land. */
   findRows?: readonly number[]
+  /** The list starts open (the agents panel's detail, UX-111). */
+  defaultOpen?: boolean
 }>()
 const { t } = useI18n()
 
@@ -33,7 +35,7 @@ watch(() => props.findRows, (hits) => {
   for (const k of hits) next.delete(k)
   rowChoice.value = next
 })
-const open = computed(() => choice.value ?? findRowSet.value.size > 0)
+const open = computed(() => choice.value ?? (props.defaultOpen || findRowSet.value.size > 0))
 
 const steps = computed(() => subagentStepCount(props.entries, props.children))
 const rows = computed(() =>

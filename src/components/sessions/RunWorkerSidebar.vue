@@ -1,11 +1,13 @@
 <script setup lang="ts">
-// Conductor worker sidebar (or its thin rail). RunView shows it once the
-// session has a worker. State lives in useRunSession.
+// The agents panel (or its thin rail): the session's workers (Conductor) and
+// the open run's sub-agents (UX-111), each section only when it has any.
+// RunView shows the panel once either does. State lives in useRunSession.
 import { useI18n } from 'vue-i18n'
 import { Cpu, Pencil, Loader2, Network, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import ConductorWorkerPanel from '@/components/conductor/ConductorWorkerPanel.vue'
 import { Button, Input } from '@/components/ui'
 import { enterUnlessIme, isImeKey } from '@/lib/imeKey'
+import SubagentPanel from './SubagentPanel.vue'
 import { useRunSession } from './useRunSession'
 
 const { t } = useI18n()
@@ -13,7 +15,7 @@ const {
   conductorStore, currentRunId, conductorWorkers, conductorEvents, workerPanelOpen,
   setWorkerPanelOpen, editingWorkerCap, workerCapDraft, savingWorkerCap, beginEditWorkerCap,
   editWorkerCapFromRail, cancelEditWorkerCap, commitWorkerCap, effectiveWorkerCap,
-  openSession,
+  openSession, showWorkerPanel, subagents,
 } = useRunSession()
 </script>
 
@@ -32,72 +34,92 @@ const {
       >
         <component :is="workerPanelOpen ? ChevronRight : ChevronLeft" class="h-3.5 w-3.5" />
       </Button>
-      <template v-if="workerPanelOpen">
-        <Network class="h-3.5 w-3.5 text-foreground/40 shrink-0" />
-        <span class="text-xs font-medium text-foreground/90 truncate">{{ t('conductor.workers') }}</span>
-        <!-- Live count / editable cap. Click the cap to raise or lower the
-             running conductor's worker limit live. Rendered as a compact
-             pill (running / limit) with the pencil revealed on hover. -->
-        <div
-          v-if="editingWorkerCap"
-          class="ml-auto flex items-center gap-1 shrink-0 rounded-md border border-border bg-background pl-1.5 pr-1 h-6"
-        >
-          <Cpu class="h-3 w-3 text-muted-foreground shrink-0" />
-          <span class="text-2xs font-mono text-muted-foreground">{{ conductorWorkers.length }}/</span>
-          <Input
-            v-model="workerCapDraft"
-            type="number"
-            min="1"
-            max="100"
-            autofocus
-            class="h-5 w-10 px-1 text-center text-2xs"
-            @keydown.enter="enterUnlessIme($event, commitWorkerCap)"
-            @keydown.esc="!isImeKey($event) && cancelEditWorkerCap()"
-            @blur="commitWorkerCap"
-          />
-        </div>
+      <span v-if="workerPanelOpen" class="text-xs font-medium text-foreground/90 truncate">{{ t('agents.title') }}</span>
+    </div>
+
+    <!-- Rail: the worker cap and one mark per worker and per sub-agent. -->
+    <template v-if="!workerPanelOpen">
+      <template v-if="showWorkerPanel">
+        <!-- The worker cap stays reachable — clicking expands the panel into the editor. -->
         <button
-          v-else
           type="button"
-          class="group/cap ml-auto flex items-center gap-1 shrink-0 rounded-md border border-transparent px-1.5 h-6 text-2xs font-mono text-muted-foreground hover:text-foreground hover:border-border hover:bg-accent/60 transition-colors cursor-pointer disabled:opacity-50"
+          class="mx-auto mt-1.5 flex shrink-0 flex-col items-center gap-0.5 rounded-md px-1 py-1 font-mono text-2xs leading-none text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
           :title="t('conductor.editMaxWorkers')"
           :aria-label="t('conductor.editMaxWorkers')"
-          :disabled="savingWorkerCap"
-          @click="beginEditWorkerCap"
+          @click="editWorkerCapFromRail"
         >
-          <Cpu class="h-3 w-3 shrink-0" />
-          <span :title="t('conductor.workerCount', { n: conductorWorkers.length, max: effectiveWorkerCap })">
-            <span class="text-foreground/90">{{ conductorWorkers.length }}</span>/{{ effectiveWorkerCap }}
-          </span>
-          <component
-            :is="savingWorkerCap ? Loader2 : Pencil"
-            class="h-2.5 w-2.5 shrink-0 opacity-0 transition-opacity group-hover/cap:opacity-100"
-            :class="{ 'animate-spin !opacity-100': savingWorkerCap }"
-          />
+          <Cpu class="h-3 w-3" />
+          <span><span class="text-foreground/90">{{ conductorWorkers.length }}</span>/{{ effectiveWorkerCap }}</span>
         </button>
+        <ConductorWorkerPanel
+          collapsed
+          :workers="conductorWorkers"
+          :events="conductorEvents"
+          :active-worker-id="currentRunId"
+          :conductor-run-id="conductorStore.selectedId"
+          @open-session="openSession"
+          @back-to-conductor="openSession(conductorStore.selectedId ?? '')"
+        />
       </template>
-    </div>
-    <!-- Rail: the worker cap stays reachable — clicking expands the panel
-         into the editor. -->
-    <button
-      v-if="!workerPanelOpen"
-      type="button"
-      class="mx-auto mt-1.5 flex shrink-0 flex-col items-center gap-0.5 rounded-md px-1 py-1 font-mono text-2xs leading-none text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
-      :title="t('conductor.editMaxWorkers')"
-      :aria-label="t('conductor.editMaxWorkers')"
-      @click="editWorkerCapFromRail"
-    >
-      <Cpu class="h-3 w-3" />
-      <span><span class="text-foreground/90">{{ conductorWorkers.length }}</span>/{{ effectiveWorkerCap }}</span>
-    </button>
-    <ConductorWorkerPanel
-      :collapsed="!workerPanelOpen"
-      :workers="conductorWorkers"
-      :events="conductorEvents"
-      :active-worker-id="currentRunId"
-      :conductor-run-id="conductorStore.selectedId"
-      @open-session="openSession"
-      @back-to-conductor="openSession(conductorStore.selectedId ?? '')"
-    />
+      <SubagentPanel v-if="subagents.length" collapsed />
+    </template>
+
+    <template v-else>
+      <div v-if="showWorkerPanel" class="flex min-h-0 flex-1 flex-col">
+        <div class="flex h-7 shrink-0 items-center gap-1.5 border-b border-border/40 px-3 text-2xs">
+          <Network class="h-3 w-3 shrink-0 text-foreground/40" />
+          <span class="font-medium uppercase tracking-wide text-foreground/60">{{ t('conductor.workers') }}</span>
+          <!-- Live count / editable cap. Click the cap to raise or lower the
+               running conductor's worker limit live. Rendered as a compact
+               pill (running / limit) with the pencil revealed on hover. -->
+          <div
+            v-if="editingWorkerCap"
+            class="ml-auto flex items-center gap-1 shrink-0 rounded-md border border-border bg-background pl-1.5 pr-1 h-6"
+          >
+            <Cpu class="h-3 w-3 text-muted-foreground shrink-0" />
+            <span class="text-2xs font-mono text-muted-foreground">{{ conductorWorkers.length }}/</span>
+            <Input
+              v-model="workerCapDraft"
+              type="number"
+              min="1"
+              max="100"
+              autofocus
+              class="h-5 w-10 px-1 text-center text-2xs"
+              @keydown.enter="enterUnlessIme($event, commitWorkerCap)"
+              @keydown.esc="!isImeKey($event) && cancelEditWorkerCap()"
+              @blur="commitWorkerCap"
+            />
+          </div>
+          <button
+            v-else
+            type="button"
+            class="group/cap ml-auto flex items-center gap-1 shrink-0 rounded-md border border-transparent px-1.5 h-6 text-2xs font-mono text-muted-foreground hover:text-foreground hover:border-border hover:bg-accent/60 transition-colors cursor-pointer disabled:opacity-50"
+            :title="t('conductor.editMaxWorkers')"
+            :aria-label="t('conductor.editMaxWorkers')"
+            :disabled="savingWorkerCap"
+            @click="beginEditWorkerCap"
+          >
+            <Cpu class="h-3 w-3 shrink-0" />
+            <span :title="t('conductor.workerCount', { n: conductorWorkers.length, max: effectiveWorkerCap })">
+              <span class="text-foreground/90">{{ conductorWorkers.length }}</span>/{{ effectiveWorkerCap }}
+            </span>
+            <component
+              :is="savingWorkerCap ? Loader2 : Pencil"
+              class="h-2.5 w-2.5 shrink-0 opacity-0 transition-opacity group-hover/cap:opacity-100"
+              :class="{ 'animate-spin !opacity-100': savingWorkerCap }"
+            />
+          </button>
+        </div>
+        <ConductorWorkerPanel
+          :workers="conductorWorkers"
+          :events="conductorEvents"
+          :active-worker-id="currentRunId"
+          :conductor-run-id="conductorStore.selectedId"
+          @open-session="openSession"
+          @back-to-conductor="openSession(conductorStore.selectedId ?? '')"
+        />
+      </div>
+      <SubagentPanel v-if="subagents.length" :class="{ 'border-t border-border/60': showWorkerPanel }" />
+    </template>
   </aside>
 </template>

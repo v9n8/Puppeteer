@@ -1,0 +1,19 @@
+{
+  "title": "Agent",
+  "subagents": "Sub-agent",
+  "running": "{n} đang chạy",
+  "finished": "{n} đã xong",
+  "state": {
+    "running": "Đang chạy",
+    "done": "Xong",
+    "error": "Lỗi",
+    "stopped": "Đã dừng"
+  },
+  "background": "nền",
+  "backgroundTitle": "Chạy nền: vẫn chạy sau khi lượt kết thúc và có thể dừng",
+  "openDetail": "Xem các bước của sub-agent này",
+  "backToList": "Tất cả sub-agent",
+  "jumpToCard": "Tới thẻ trong transcript",
+  "noCard": "Thẻ Agent của sub-agent này nằm ngoài phần log đã tải, nên chỉ biết task chạy nền của nó.",
+  "railItem": "{type} — {description} ({state})"
+}

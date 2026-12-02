@@ -132,6 +132,8 @@ export interface TaskProgress {
   lastTool?: string
   /** One-line status, when the engine sends one. */
   summary?: string
+  /** How the task ended, from its notification: `completed`, `failed` or `stopped`. */
+  status?: string
   /** A `task_notification` arrived: the task ended (completed, failed or stopped). */
   done?: boolean
 }
@@ -334,6 +336,7 @@ export function applyStreamEvent(
         durationMs: num(usage.duration_ms) ?? prev.durationMs,
         lastTool: str(e.last_tool_name) ?? prev.lastTool,
         summary: str(e.summary) ?? prev.summary,
+        status: str(e.status) ?? prev.status,
         done: e.subtype === 'task_notification',
       },
     }

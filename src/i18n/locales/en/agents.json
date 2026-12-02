@@ -1,0 +1,19 @@
+{
+  "title": "Agents",
+  "subagents": "Sub-agents",
+  "running": "{n} running",
+  "finished": "{n} finished",
+  "state": {
+    "running": "Running",
+    "done": "Done",
+    "error": "Failed",
+    "stopped": "Stopped"
+  },
+  "background": "background",
+  "backgroundTitle": "Runs in the background: it outlives its turn and can be stopped",
+  "openDetail": "Show this sub-agent's steps",
+  "backToList": "All sub-agents",
+  "jumpToCard": "Go to the card in the transcript",
+  "noCard": "Its Agent card is outside the loaded log, so only its background task is known.",
+  "railItem": "{type} — {description} ({state})"
+}
