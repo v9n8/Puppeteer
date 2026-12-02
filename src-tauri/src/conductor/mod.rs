@@ -652,6 +652,7 @@ impl ConductorState {
                 s.worker_ids.retain(|w| w != run_id);
             }
         }
+        nudge_delivery::forget(run_id);
     }
 
     /// Look up the current bearer token for a conductor (needed to re-inject the

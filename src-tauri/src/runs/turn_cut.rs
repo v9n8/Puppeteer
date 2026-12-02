@@ -47,6 +47,11 @@ pub async fn push_live(registry: &RunRegistry, run_id: &str, reason: &str) {
 /// stop (`stamp_activity` false) is `agent`, everything else `user`.
 pub async fn on_cancel(registry: &RunRegistry, run_id: &str, stamp_activity: bool) {
     push_live(registry, run_id, if stamp_activity { "user" } else { "agent" }).await;
+    // Under the lock the drain takes to remove the run: the exit is still ahead.
+    let reg = registry.lock().await;
+    if reg.contains_key(run_id) {
+        crate::conductor::nudge_delivery::stop_asked(run_id);
+    }
 }
 
 /// Append one line to a log file. A last line the writer left unfinished gets

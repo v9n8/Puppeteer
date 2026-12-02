@@ -21,11 +21,13 @@ pub async fn on_run_finished(app: &tauri::AppHandle, run_id: &str) {
         return;
     };
     let cst = cst.inner().clone();
+    // Read for every run, so a worker's note does not outlive its exit.
+    let stop_asked = super::nudge_delivery::take_stop_asked(run_id);
 
     // A finishing conductor frees its slot BEFORE we consider any worker wake, so
     // a worker that finished during the conductor's turn can wake it next.
     if cst.session(run_id).is_some() {
-        let (lost, wake) = conductor_exited(&db_from(app), &cst, run_id).await;
+        let (lost, wake) = conductor_exited(&db_from(app), &cst, run_id, stop_asked).await;
         if lost == super::nudge_delivery::Lost::GaveUp {
             super::nudge_delivery::report_lost(app, run_id, "its sidecar exited before the turn started");
         }
@@ -48,13 +50,14 @@ pub async fn on_run_finished(app: &tauri::AppHandle, run_id: &str) {
 
 /// A conductor's sidecar exited: what became of the nudge waiting for its
 /// turn, and whether to wake it now.
-async fn conductor_exited(db: &Db, cst: &ConductorState, run_id: &str) -> (super::nudge_delivery::Lost, bool) {
+async fn conductor_exited(db: &Db, cst: &ConductorState, run_id: &str, stop_asked: bool) -> (super::nudge_delivery::Lost, bool) {
     // Stopped on purpose: the user's Stop / Cancel, or a quota stop (a resume
-    // would hit the same budget lock). The drain wrote `cancelled` before this
-    // event. Free the slot, but no wake: one deferred meanwhile, or a resend,
-    // would start again the conductor the user just stopped.
-    if super::tools::worker_status(db, run_id).await.is_ok_and(|s| s == "cancelled") {
-        super::nudge_delivery::stopped(run_id);
+    // would hit the same budget lock). Known from the ask, and from the
+    // `cancelled` the drain wrote before this event. Free the slot, but no
+    // wake: one deferred meanwhile, or a resend, would start again the
+    // conductor the user just stopped.
+    if stop_asked || super::tools::worker_status(db, run_id).await.is_ok_and(|s| s == "cancelled") {
+        super::nudge_delivery::forget(run_id);
         cst.turn_ended(run_id);
         return (super::nudge_delivery::Lost::No, false);
     }
@@ -307,7 +310,7 @@ mod tests {
         let cst = cst("c-stop");
         nudge_waiting("c-stop");
         cst.defer_wake("c-stop");
-        assert_eq!(conductor_exited(&db, &cst, "c-stop").await, (Lost::No, false));
+        assert_eq!(conductor_exited(&db, &cst, "c-stop", false).await, (Lost::No, false));
         assert_eq!(exited("c-stop"), Lost::No, "the nudge is gone");
         assert!(!cst.turn_ended("c-stop"), "the deferred wake went with the stop");
         let left: Vec<_> = collect(&db, "c-stop", &HashMap::new()).await.into_iter().map(|w| w.id).collect();
@@ -321,13 +324,49 @@ mod tests {
         let db = db("c-stop2", "done").await;
         let cst = cst("c-stop2");
         nudge_waiting("c-stop2");
-        assert_eq!(conductor_exited(&db, &cst, "c-stop2").await, (Lost::Resend, true));
+        assert_eq!(conductor_exited(&db, &cst, "c-stop2", false).await, (Lost::Resend, true));
         // The resend went out; the user stopped the resumed conductor.
         nudge_waiting("c-stop2");
         set_status(&db, "c-stop2", "cancelled").await;
-        assert_eq!(conductor_exited(&db, &cst, "c-stop2").await, (Lost::No, false));
+        assert_eq!(conductor_exited(&db, &cst, "c-stop2", false).await, (Lost::No, false));
         nudge_waiting("c-stop2");
-        assert_eq!(conductor_exited(&db, &cst, "c-stop2").await, (Lost::No, false));
+        assert_eq!(conductor_exited(&db, &cst, "c-stop2", false).await, (Lost::No, false));
+    }
+
+    /// The Stop is known from when it was asked (`turn_cut::on_cancel`), not
+    /// from the row alone: a message sent right after it may have resumed the
+    /// conductor, its row `running` again, before this exit is settled.
+    #[tokio::test]
+    async fn a_stop_is_known_even_once_the_row_runs_again() {
+        let db = db("c-asked", "running").await;
+        let cst = cst("c-asked");
+        nudge_waiting("c-asked");
+        assert_eq!(conductor_exited(&db, &cst, "c-asked", true).await, (Lost::No, false));
+        assert_eq!(exited("c-asked"), Lost::No);
+    }
+
+    /// A Stop on a live run is noted for its exit; one on a run not live
+    /// here leaves nothing behind for a later exit to misread.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_stop_asked_on_a_live_run_is_noted_once() {
+        use crate::conductor::nudge_delivery::take_stop_asked;
+        let registry = crate::runs::new_registry();
+        let _live = crate::runs::bg_tasks::stop_tests::insert_live(&registry, "c-cancel", Default::default()).await;
+        crate::runs::turn_cut::on_cancel(&registry, "c-cancel", true).await;
+        crate::runs::turn_cut::on_cancel(&registry, "c-not-live", true).await;
+        assert!(take_stop_asked("c-cancel"));
+        assert!(!take_stop_asked("c-cancel"), "taken by its exit");
+        assert!(!take_stop_asked("c-not-live"));
+    }
+
+    /// A conductor session dropped (deleted) takes its waiting nudge with it.
+    #[test]
+    fn an_unregistered_conductor_keeps_no_nudge() {
+        let cst = cst("c-gone");
+        nudge_waiting("c-gone");
+        cst.unregister_session("c-gone");
+        assert_eq!(exited("c-gone"), Lost::No);
     }
 
     /// CO-11 unchanged: a sidecar that exits on its own before the nudge's
@@ -337,10 +376,10 @@ mod tests {
         let db = db("c-exit", "done").await;
         let cst = cst("c-exit");
         nudge_waiting("c-exit");
-        assert_eq!(conductor_exited(&db, &cst, "c-exit").await, (Lost::Resend, true));
+        assert_eq!(conductor_exited(&db, &cst, "c-exit", false).await, (Lost::Resend, true));
         set_status(&db, "c-exit", "failed").await;
         nudge_waiting("c-exit");
-        assert_eq!(conductor_exited(&db, &cst, "c-exit").await, (Lost::GaveUp, false));
+        assert_eq!(conductor_exited(&db, &cst, "c-exit", false).await, (Lost::GaveUp, false));
     }
 
     /// The wake needs a running app, so the source is checked: a wake whose

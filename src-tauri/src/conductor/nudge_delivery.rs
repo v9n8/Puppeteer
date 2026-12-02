@@ -204,12 +204,30 @@ pub fn resend_done(conductor_run_id: &str) {
     })
 }
 
-/// The conductor was stopped (Stop / Cancel, or a quota stop) before the
-/// nudge's turn began: forget it without a resend or a word. A stopped
-/// conductor stays stopped; the mark stays, so the next wake names the same
-/// workers.
-pub fn stopped(conductor_run_id: &str) {
+/// Forget the nudge waiting for `conductor_run_id`, without a resend or a
+/// word: the conductor was stopped (Stop / Cancel, or a quota stop) before the
+/// nudge's turn began, and a stopped conductor stays stopped; or its session
+/// was dropped. The mark stays, so a next wake names the same workers.
+pub fn forget(conductor_run_id: &str) {
     with(|m| m.remove(conductor_run_id));
+}
+
+/// Live runs a Stop / Cancel was asked for (`turn_cut::on_cancel`: the
+/// user's, Remote Control's, a quota stop, the Conductor's on a worker), until
+/// their exit is settled. Known from the ask, not the row: a message sent right
+/// after the Stop can resume the run, its row `running` again, before the exit
+/// is settled.
+static STOP_ASKED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+
+/// A Stop was asked for `run_id` while it was live. The caller holds the
+/// registry lock, so the exit this note is for has not been sent yet.
+pub fn stop_asked(run_id: &str) {
+    STOP_ASKED.lock().unwrap_or_else(|e| e.into_inner()).insert(run_id.to_string());
+}
+
+/// Whether a Stop ended this exit of `run_id`; each note is read once.
+pub fn take_stop_asked(run_id: &str) -> bool {
+    STOP_ASKED.lock().unwrap_or_else(|e| e.into_inner()).remove(run_id)
 }
 
 /// The wake failed before its turn could start (resume or send refused).
