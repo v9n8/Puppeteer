@@ -49,9 +49,12 @@ const lastText = computed(() => {
   return l.errors ? `${text} · ${t('storageCleanup.settings.lastErrors', { n: l.errors })}` : text
 })
 
+// Stats opens on its Storage tab, what this card is about.
+const STATS_STORAGE = '/stats?tab=storage'
+
 // The Settings window has no router view: ask the main window to open the page.
 function openStats() {
-  void emitEvent(SCREEN_OPEN_ROUTE, { path: '/stats' } satisfies ScreenOpenRoute)
+  void emitEvent(SCREEN_OPEN_ROUTE, { path: STATS_STORAGE } satisfies ScreenOpenRoute)
 }
 
 onMounted(async () => {
@@ -84,7 +87,7 @@ onMounted(async () => {
       <p class="text-muted-foreground">{{ t('storageCleanup.settings.last') }}</p>
       <p v-if="lastLoaded" :class="lastError && 'text-warning'">{{ lastError || lastText }}</p>
       <button v-if="IS_SETTINGS_WINDOW" type="button" class="text-2xs text-primary hover:underline cursor-pointer" @click="openStats">{{ t('storageCleanup.settings.openStats') }}</button>
-      <RouterLink v-else to="/stats" class="text-2xs text-primary hover:underline">{{ t('storageCleanup.settings.openStats') }}</RouterLink>
+      <RouterLink v-else :to="STATS_STORAGE" class="text-2xs text-primary hover:underline">{{ t('storageCleanup.settings.openStats') }}</RouterLink>
     </div>
 
     <SettingsRow search-id="storage-archiveDays" :label="t('storageCleanup.settings.archiveDays')" :hint="t('storageCleanup.settings.archiveDaysHint')">

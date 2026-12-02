@@ -1,5 +1,9 @@
 {
   "title": "Usage Stats",
+  "tabs": {
+    "usage": "Usage",
+    "storage": "Storage"
+  },
   "backfill": "Backfill from logs",
   "backfillTitle": "Rebuild usage records from existing run logs",
   "reset": "Reset",

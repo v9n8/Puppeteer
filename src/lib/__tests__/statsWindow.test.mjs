@@ -10,8 +10,9 @@ const template = (src) => src.slice(src.indexOf('<template>'))
 
 test('UX-98: the /stats route goes through the screen guard', () => {
   const src = read('router/index.ts')
-  assert.match(src, /import \{ STATS_PATH, statsTarget \} from '\.\.\/lib\/statsWindow'/)
-  assert.match(src, /\{ path: STATS_PATH, name: 'stats', component: StatsView, beforeEnter: screenGuard\(statsTarget\) \}/)
+  assert.match(src, /import \{ STATS_PATH, openStatsWindow, statsTarget \} from '\.\.\/lib\/statsWindow'/)
+  // The asked tab (`?tab=`) reaches the Stats window too.
+  assert.match(src, /const tab = statsTabFromQuery\(to\.query\.tab\)\s*return screenGuard\(\{ \.\.\.statsTarget, openWindow: \(\) => openStatsWindow\(tab\) \}\)\(to, from\)/)
   assert.match(read('lib/navigation.ts'), /\{ path: '\/stats',[^\n]*feature: 'usage\.stats', screen: 'stats' \}/)
 })
 
@@ -20,7 +21,10 @@ test('UX-98: the Stats window is one gated window with a remembered place', () =
   assert.match(src, /const STATS_WINDOW_LABEL = 'stats'/)
   assert.match(src, /isOnAfterLoad\('usage\.stats'\)/)
   assert.match(src, /WebviewWindow\.getByLabel\(popoutLabel\(STATS_WINDOW_LABEL\)\)/)
-  assert.match(src, /url: popoutUrl\('index\.html\?statsWindow=1'\)/)
+  assert.match(src, /new URLSearchParams\(\{ statsWindow: '1', \.\.\.\(tab \? statsTabQuery\(tab\) : \{\}\) \}\)/)
+  assert.match(src, /url: popoutUrl\(`index\.html\?\$\{query\.toString\(\)\}`\)/)
+  // An open window is told the tab; a new one reads it from its URL.
+  assert.match(src, /if \(tab\) await emit<StatsTab>\(STATS_WINDOW_OPEN_TAB, tab\)/)
   assert.match(src, /placementOptions\('stats',/)
   assert.match(src, /trackWindowForTray\(win\)/)
   assert.match(src, /trackWindowBounds\(win, 'stats'\)/)
@@ -40,8 +44,12 @@ test('UX-98: the pop-out host renders the Stats window with its dialog and toast
 
 test('UX-98: Stats has "Open in new window" in the main window and "Move back" in its own', () => {
   const tpl = template(read('views/StatsView.vue'))
-  assert.match(tpl, /<MergeBackButton v-if="windowed" screen="stats" :path="STATS_PATH" \/>/)
-  assert.match(tpl, /<DetachButton v-else :target="statsTarget" \/>/)
+  assert.match(tpl, /<MergeBackButton v-if="windowed" screen="stats" :path="mergePath" \/>/)
+  assert.match(tpl, /<DetachButton v-else :target="detachTarget" \/>/)
+  // Both moves keep the tab shown.
+  const src = read('views/StatsView.vue')
+  assert.match(src, /const detachTarget = computed\(\(\) => \(\{ \.\.\.statsTarget, openWindow: \(\) => openStatsWindow\(tab\.value\) \}\)\)/)
+  assert.match(src, /const mergePath = computed\(\(\) => statsTabPath\(STATS_PATH, tab\.value\)\)/)
 })
 
 test('UX-98: the stats and remote-stats windows get the app permissions', () => {

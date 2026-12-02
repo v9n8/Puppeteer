@@ -30,3 +30,16 @@ test('only the newest load writes stats, error or loading', () => {
   assert.match(body, /catch \(e\) \{\s*if \(!isLatest\(\)\) return[\s\S]*error\.value = /)
   assert.match(body, /finally \{\s*if \(isLatest\(\)\) loading\.value = false/)
 })
+
+test('Backfill and Reset show on the Usage tab only; the window buttons on both', () => {
+  const actions = src.match(/<template #actions>([\s\S]*?)\n {6}<\/template>\n {4}<\/PageHeader>/)
+  assert.ok(actions, 'header actions not found')
+  const usageOnly = actions[1].match(/<template v-if="tab === 'usage'">([\s\S]*?)\n {8}<\/template>/)
+  assert.ok(usageOnly, 'usage-only actions not found')
+  assert.match(usageOnly[1], /@click="doBackfill"/)
+  assert.match(usageOnly[1], /@click="openReset"/)
+  const rest = actions[1].replace(usageOnly[0], '')
+  assert.doesNotMatch(rest, /doBackfill|openReset/)
+  assert.match(rest, /<MergeBackButton v-if="windowed"/)
+  assert.match(rest, /<DetachButton v-else/)
+})

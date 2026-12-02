@@ -1,5 +1,9 @@
 {
   "title": "Thống kê sử dụng",
+  "tabs": {
+    "usage": "Sử dụng",
+    "storage": "Dung lượng"
+  },
   "backfill": "Nạp lại từ log",
   "backfillTitle": "Dựng lại bản ghi sử dụng từ log run hiện có",
   "reset": "Đặt lại",
