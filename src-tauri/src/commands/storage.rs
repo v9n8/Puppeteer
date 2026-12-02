@@ -43,6 +43,10 @@ pub struct StorageCategory {
     pub file_count: u64,
     /// Already counted in another row: left out of the totals.
     pub subset: bool,
+    /// RFC 3339 mtime of the newest file the row counts (view-only rows).
+    pub modified_at: Option<String>,
+    /// What "Compact database" gives back (database row only).
+    pub freeable_bytes: Option<u64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -208,6 +212,8 @@ pub async fn get_storage_stats(app: tauri::AppHandle, db: State<'_, Db>) -> Resu
             size_bytes: puppeteer_bytes,
             file_count: puppeteer_files,
             subset: false,
+            modified_at: None,
+            freeable_bytes: None,
         },
         StorageCategory {
             id: CAT_PUPPETEER_TASKS.into(),
@@ -221,6 +227,8 @@ pub async fn get_storage_stats(app: tauri::AppHandle, db: State<'_, Db>) -> Resu
             size_bytes: task_bytes,
             file_count: task_files,
             subset: false,
+            modified_at: None,
+            freeable_bytes: None,
         },
         StorageCategory {
             id: CAT_PUPPETEER_TASK_ORPHANS.into(),
@@ -234,6 +242,8 @@ pub async fn get_storage_stats(app: tauri::AppHandle, db: State<'_, Db>) -> Resu
             size_bytes: orphan_bytes,
             file_count: orphan_files,
             subset: true,
+            modified_at: None,
+            freeable_bytes: None,
         },
         StorageCategory {
             id: CAT_CLAUDE.into(),
@@ -247,6 +257,8 @@ pub async fn get_storage_stats(app: tauri::AppHandle, db: State<'_, Db>) -> Resu
             size_bytes: claude_bytes,
             file_count: claude_files,
             subset: false,
+            modified_at: None,
+            freeable_bytes: None,
         },
         StorageCategory {
             id: CAT_CODEX.into(),
@@ -260,6 +272,8 @@ pub async fn get_storage_stats(app: tauri::AppHandle, db: State<'_, Db>) -> Resu
             size_bytes: codex_bytes,
             file_count: codex_files,
             subset: false,
+            modified_at: None,
+            freeable_bytes: None,
         },
     ];
 
@@ -301,6 +315,8 @@ mod tests {
             size_bytes,
             file_count: 1,
             subset,
+            modified_at: None,
+            freeable_bytes: None,
         };
         let stats = with_totals(vec![cat("puppeteer_tasks", 10, false), cat("puppeteer_task_orphans", 4, true), cat("database", 5, false), cat("trash", 7, true)]);
         assert_eq!((stats.total_bytes, stats.total_files), (15, 2));

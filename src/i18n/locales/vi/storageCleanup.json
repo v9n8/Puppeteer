@@ -243,6 +243,9 @@
   "viewOnly": {
     "title": "Chỉ xem — không theo bộ lọc",
     "note": "Dữ liệu tab này không dọn, đo trên toàn ổ đĩa, không theo bộ lọc. Thu gọn database lấy lại chỗ của các dòng đã xoá. Dọn ngay chạy tự dọn của Cài đặt › Dung lượng trên mọi thứ, cũng không theo bộ lọc.",
-    "cleanNowHint": "Chạy tự dọn của Cài đặt › Dung lượng trên mọi thứ: không giới hạn theo bộ lọc ở trên."
+    "cleanNowHint": "Chạy tự dọn của Cài đặt › Dung lượng trên mọi thứ: không giới hạn theo bộ lọc ở trên.",
+    "freed": "Giải phóng",
+    "modified": "Thay đổi lần cuối",
+    "outside": "Dọn ngay còn dọn ngoài bảng này: Thùng rác, snapshot, log, đoạn dán… — {size}"
   }
 }

@@ -92,6 +92,10 @@ export interface StorageCategory {
   file_count: number
   /** Already counted in another row (left out of the totals). */
   subset: boolean
+  /** RFC 3339 mtime of the row's newest file (view-only rows). */
+  modified_at?: string | null
+  /** What Compact gives back (database row only). */
+  freeable_bytes?: number | null
 }
 
 export interface StorageStats {

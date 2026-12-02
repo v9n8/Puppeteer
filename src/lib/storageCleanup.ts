@@ -3,6 +3,8 @@
 // and the settings section share. Kept free of Vue and i18n so it can be tested
 // with node --test.
 
+import { formatDateTimeFull } from './dateFormat.ts'
+
 /** One kind in a cleanup preview: what the next cleanup would take. */
 export interface CleanupCategory {
   id: string
@@ -100,4 +102,31 @@ export function effectiveDays(value: string | number | null | undefined): number
 export function isValidDays(value: string | number | null | undefined): boolean {
   const text = String(value ?? '').trim()
   return /^\d+$/.test(text) && effectiveDays(text) === Number(text)
+}
+
+/** A view-only row's last change, local time with seconds; "—" when none or unreadable. */
+export function formatModified(at: string | null | undefined): string {
+  return (at && formatDateTimeFull(at)) || '—'
+}
+
+/**
+ * What the "View only" card's Freed column shows for a row: the database what
+ * Compact gives back, worktrees what Clean now takes; `null` ("—") otherwise.
+ */
+export function freedBytes(
+  row: { id: string; freeable_bytes?: number | null },
+  preview: CleanupCategory[] | null | undefined,
+): number | null {
+  if (row.id === 'database') return row.freeable_bytes ?? null
+  if (row.id === 'worktrees') return preview ? previewBytes(preview, 'worktrees') : null
+  return null
+}
+
+/** What Clean now takes outside the "View only" card: everything but worktrees. */
+export function cleanOutsideCard(preview: CleanupCategory[]): number {
+  return previewRows(preview).bytes - previewBytes(preview, 'worktrees')
+}
+
+function previewBytes(preview: CleanupCategory[], id: string): number {
+  return preview.reduce((n, c) => n + (c.id === id ? c.bytes : 0), 0)
 }

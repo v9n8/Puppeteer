@@ -243,6 +243,9 @@
   "viewOnly": {
     "title": "View only — not filtered",
     "note": "Data this tab never cleans, measured on the whole disk whatever the filters say. Compact database gives back the space of deleted rows. Clean now runs the auto-clean of Settings › Storage on everything, also without the filters.",
-    "cleanNowHint": "Runs the auto-clean of Settings › Storage on everything: not limited by the filters above."
+    "cleanNowHint": "Runs the auto-clean of Settings › Storage on everything: not limited by the filters above.",
+    "freed": "Freed",
+    "modified": "Last modified",
+    "outside": "Clean now also takes, outside this card: Trash, snapshots, logs, pastes… — {size}"
   }
 }

@@ -14,7 +14,7 @@ import { Button, Card, InfoTip, Spinner } from '@/components/ui'
 import { errorText } from '@/lib/featureGate'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { useConfirm } from '@/composables/useConfirm'
-import { type CleanupOutcome, type CleanupPreview } from '@/lib/storageCleanup'
+import { type CleanupOutcome, type CleanupPreview, cleanOutsideCard, formatModified, freedBytes, previewRows } from '@/lib/storageCleanup'
 import { ROW_PATHS, VIEW_ONLY_ROWS } from '@/lib/storageFilter'
 import { getStorageStats, previewStorageCleanup, compactDatabase, type StorageStats } from '@/stores/stats'
 
@@ -38,6 +38,14 @@ const viewRows = computed(() => {
   return VIEW_ONLY_ROWS.flatMap((id) => byId.get(id) ?? [])
 })
 const viewBytes = computed(() => viewRows.value.reduce((n, c) => n + c.size_bytes, 0))
+const compactBytes = computed(() => viewRows.value.find((c) => c.id === 'database')?.freeable_bytes ?? 0)
+const cleanBytes = computed(() => (preview.value ? previewRows(preview.value.categories).bytes : 0))
+const outsideBytes = computed(() => (preview.value ? cleanOutsideCard(preview.value.categories) : 0))
+
+function fmtFreed(c: StorageStats['categories'][number]): string {
+  const n = freedBytes(c, preview.value?.categories)
+  return n === null ? '—' : fmtBytes(n)
+}
 
 /** Same wording as the tree's rows; the backend's text if a row has none. */
 function rowText(c: { id: string; label: string; description: string }, part: 'label' | 'description'): string {
@@ -68,7 +76,7 @@ async function loadStorage() {
   }
 }
 
-/** What "Clean now" would take, for its dialog. */
+/** What "Clean now" would take: its button, the card's Freed column and its dialog. */
 async function loadPreview() {
   previewLoading.value = true
   try {
@@ -117,10 +125,14 @@ async function compact() {
   }
 }
 
+function loadAll() {
+  return Promise.all([loadStorage(), loadPreview()])
+}
+
 onMounted(async () => {
-  await loadStorage()
+  await loadAll()
   // A cleanup (this button or the daily one) changed what is on disk.
-  unlistenCleaned = await listen('storage:cleaned', () => { loadStorage().catch(() => {}) })
+  unlistenCleaned = await listen('storage:cleaned', () => { loadAll().catch(() => {}) })
 })
 
 onUnmounted(() => {
@@ -145,17 +157,24 @@ onUnmounted(() => {
         </h2>
         <div class="flex items-center gap-1">
           <template v-if="canClean">
-            <Button variant="ghost" size="sm" :disabled="compacting" @click="compact">
+            <Button variant="destructive" size="sm" :disabled="compacting || storageLoading || compactBytes <= 0" @click="compact">
               <Spinner v-if="compacting" size="sm" />
               <Database v-else class="h-3.5 w-3.5" />
-              {{ t('storageCleanup.compact') }}
+              {{ t('storageCleanup.compact') }} · {{ fmtBytes(compactBytes) }}
             </Button>
-            <Button variant="outline" size="sm" :title="t('storageCleanup.viewOnly.cleanNowHint')" @click="openCleanup">
-              <Trash2 class="h-3.5 w-3.5" />
-              {{ t('storageCleanup.cleanNow') }}
+            <Button
+              variant="destructive"
+              size="sm"
+              :disabled="previewLoading || cleanBytes <= 0"
+              :title="t('storageCleanup.viewOnly.cleanNowHint')"
+              @click="openCleanup"
+            >
+              <Spinner v-if="previewLoading" size="sm" />
+              <Trash2 v-else class="h-3.5 w-3.5" />
+              {{ t('storageCleanup.cleanNow') }} · {{ fmtBytes(cleanBytes) }}
             </Button>
           </template>
-          <Button variant="ghost" size="sm" :disabled="storageLoading" @click="loadStorage">
+          <Button variant="ghost" size="sm" :disabled="storageLoading" @click="loadAll">
             <Spinner v-if="storageLoading" size="sm" />
             <RefreshCw v-else class="h-3.5 w-3.5" />
             {{ t('stats.storage.rescan') }}
@@ -173,6 +192,8 @@ onUnmounted(() => {
             <th class="font-normal pb-2">{{ t('stats.storage.category') }}</th>
             <th class="font-normal pb-2 text-right">{{ t('stats.storage.files') }}</th>
             <th class="font-normal pb-2 text-right">{{ t('stats.storage.size') }}</th>
+            <th class="font-normal pb-2 text-right">{{ t('storageCleanup.viewOnly.freed') }}</th>
+            <th class="font-normal pb-2 text-right">{{ t('storageCleanup.viewOnly.modified') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -186,9 +207,14 @@ onUnmounted(() => {
             </td>
             <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ fmtNum(c.file_count) }}</td>
             <td class="py-2 text-right tabular-nums align-top">{{ fmtBytes(c.size_bytes) }}</td>
+            <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ fmtFreed(c) }}</td>
+            <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ formatModified(c.modified_at) }}</td>
           </tr>
         </tbody>
       </table>
+      <p v-if="storage && outsideBytes > 0" class="mt-2 text-2xs text-muted-foreground">
+        {{ t('storageCleanup.viewOnly.outside', { size: fmtBytes(outsideBytes) }) }}
+      </p>
     </Card>
     <StorageCleanupDialog
       :open="cleanupOpen"

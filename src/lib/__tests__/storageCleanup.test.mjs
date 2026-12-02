@@ -2,7 +2,7 @@
 // Run: node --test src/lib/__tests__/storageCleanup.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { previewRows, formatLast, effectiveDays, isValidDays } from '../storageCleanup.ts'
+import { previewRows, formatLast, effectiveDays, isValidDays, formatModified, freedBytes, cleanOutsideCard } from '../storageCleanup.ts'
 
 const cat = (id, files, bytes, kept_items = 0, kept_bytes = 0) => ({ id, items: files, files, bytes, kept_items, kept_bytes })
 
@@ -29,4 +29,29 @@ test('N reads like the backend: 0 or 7–3650, anything else is 30', () => {
   assert.equal(isValidDays('3'), false)
   assert.equal(isValidDays(''), false)
   assert.equal(isValidDays('5000'), false)
+})
+
+test('a last change reads as local time with seconds, a missing one as a dash', () => {
+  const at = new Date(2026, 11, 2, 15, 4, 5)
+  assert.equal(formatModified(at.toISOString()), '02/12/2026 15:04:05')
+  assert.equal(formatModified(null), '—')
+  assert.equal(formatModified(undefined), '—')
+  assert.equal(formatModified('soon'), '—')
+})
+
+test('Freed: the database what Compact frees, worktrees what Clean now takes, the rest nothing', () => {
+  const preview = [cat('trash', 1, 100), cat('worktrees', 2, 30)]
+  assert.equal(freedBytes({ id: 'database', freeable_bytes: 4096 }, preview), 4096)
+  assert.equal(freedBytes({ id: 'database', freeable_bytes: null }, preview), null)
+  assert.equal(freedBytes({ id: 'worktrees' }, preview), 30)
+  assert.equal(freedBytes({ id: 'worktrees' }, [cat('trash', 1, 100)]), 0)
+  assert.equal(freedBytes({ id: 'worktrees' }, null), null)
+  assert.equal(freedBytes({ id: 'account_other' }, preview), null)
+  assert.equal(freedBytes({ id: 'codex_accounts' }, preview), null)
+})
+
+test('what Clean now takes outside the card leaves the worktrees out', () => {
+  assert.equal(cleanOutsideCard([cat('trash', 1, 100), cat('worktrees', 2, 30), cat('app_logs', 1, 5)]), 105)
+  assert.equal(cleanOutsideCard([cat('worktrees', 2, 30)]), 0)
+  assert.equal(cleanOutsideCard([]), 0)
 })
