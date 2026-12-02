@@ -89,7 +89,7 @@ test('R5: a row-less engine turn (a resume marker) before the next prompt keeps 
 test('R6: a log without result entries groups by user prompts only, as before', () => {
   const entries = [user('q'), tool('Read'), text('looking'), tool('Bash'), text('answer'), user('q2'), tool('Grep'), text('B')]
   const map = turnActivity(entries, false)
-  assert.deepEqual(map.blocks.map((b) => [b.at, b.keyAt, b.members, b.steps]), [[1, 0, [1, 3], 2], [6, 5, [6], 1]])
+  assert.deepEqual(map.blocks.map((b) => [b.at, b.keyAt, b.members, b.steps]), [[1, 0, [1, 2, 3], 2], [6, 5, [6], 1]])
   assert.deepEqual(answerRows(entries).map(([at, f]) => [at, f.from, f.to]), [[4, 1, 4], [7, 6, 7]])
 })
 
@@ -99,7 +99,7 @@ test('R6: while running, the open engine turn has no rows and runs; finished one
   assert.deepEqual(rows, [[3, 'answer']], 'the question row hides while its turn runs, as before')
   assert.deepEqual(turnActivity(entries, true).blocks.map((b) => [b.members, b.running, b.durationMs]), [
     [[1], false, 900],
-    [[4], true, null],
+    [[4, 5], true, null],
   ])
 })
 
@@ -128,7 +128,7 @@ test('engineTurns: split at prompts and results; empty ones left out; window hea
   assert.deepEqual(engineTurns([], true), [])
 })
 
-test('Codex phase does not decide the fold: commentary and final answer both stay out', () => {
+test('Codex phase: commentary before the last step folds; a final answer and the text after the last step stay out', () => {
   const entries = [
     user('q'),
     text('Listing the files.', { phase: 'commentary' }), // 1
@@ -138,5 +138,5 @@ test('Codex phase does not decide the fold: commentary and final answer both sta
     text('One more thing to check.', { phase: 'commentary' }), // 5: after the last step
     result(),
   ]
-  assert.deepEqual(turnActivity(entries, false).blocks[0].members, [2, 4])
+  assert.deepEqual(turnActivity(entries, false).blocks[0].members, [1, 2, 4])
 })

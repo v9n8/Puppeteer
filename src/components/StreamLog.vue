@@ -928,8 +928,7 @@ async function runTurnAction(i: number, action: TurnAction, from: DOMRect): Prom
 // lib/turnActivity decides which entries fold; the header sits above a block's
 // first entry and folded entries are simply not rendered, so every other entry
 // (prompts with their `data-user-turn` landmark, the text, the rows of buttons)
-// keeps its place in this flat list. Like the rows, it reads no growing text,
-// so a streamed chunk does not recompute it.
+// keeps its place in this flat list.
 const NO_ACTIVITY: TurnActivityMap = { blocks: [], memberOf: new Map(), headerAt: new Map() }
 const activity = computed(() =>
   props.groupSteps ? turnActivity(props.entries, !!props.running) : NO_ACTIVITY,
@@ -1095,7 +1094,7 @@ function toolResult(e: StreamEntry): unknown {
         :class="{ 'stream-entry': running && i !== entries.length - 1, 'turn-step-wrap': stepClass(i) === 'turn-step' }"
         v-memo="[entry, toolResult(entry), expanded[i], expandedCompacts.has(i), copiedCmd[i], expandedMessageIndices.has(i), running && i === entries.length - 1, i === streamingTextIndex ? shownLength : -1, footerKey(i), stepClass(i), quoteSetOf(entry), fileListVersion, entry.kind === 'user' ? promptPathsVersion : 0, subagents.childrenOf.get(i)?.length, subagentFind.get(i)?.join(), thinkingHits.has(i)]"
       >
-      <div :class="stepClass(i)">
+      <div :class="[stepClass(i), activity.blocks[activity.memberOf.get(i)!]?.narration.includes(i) && '*:opacity-75']">
       <!-- System init banner -->
       <div
         v-if="entry.kind === 'system'"

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // The header of one turn's folded work: "N steps · M files edited · K errors ·
-// 12.3s", or a live "working…" while the turn runs. Clicking it shows or hides
-// the turn's tool calls, file edits and thinking. components/StreamLog.vue
-// places it above the block's first entry; which entries fold is decided by
-// lib/turnActivity.
+// 12.3s". While the turn runs it ends on the agent's latest folded narration,
+// cut to one line, or a live "working…" before there is one. Clicking it shows
+// or hides the turn's tool calls, file edits, thinking and narration.
+// components/StreamLog.vue places it above the block's first entry; which
+// entries fold is decided by lib/turnActivity.
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, ListTree } from 'lucide-vue-next'
 import { formatActivityDuration, type TurnActivity } from '@/lib/turnActivity'
@@ -21,7 +22,7 @@ const { t } = useI18n()
 <template>
   <button
     type="button"
-    class="flex w-fit h-7 items-center gap-1.5 rounded-sm border border-border bg-background px-2 text-left text-xs leading-[1.6] text-muted-foreground select-none transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
+    class="flex w-fit max-w-full h-7 items-center gap-1.5 rounded-sm border border-border bg-background px-2 text-left text-xs leading-[1.6] text-muted-foreground select-none transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
     :aria-expanded="open"
     :title="open ? t('streamLog.activity.collapse') : t('streamLog.activity.expand')"
     @click="$emit('toggle')"
@@ -40,7 +41,8 @@ const { t } = useI18n()
       <span class="text-foreground/25">·</span>
       <span class="shrink-0 whitespace-nowrap text-destructive/80">{{ t('streamLog.activity.errors', block.errors) }}</span>
     </template>
-    <span v-if="block.running" class="ml-auto shrink-0 text-2xs text-warning/80 animate-pulse">
+    <span v-if="block.running && block.preview" class="ml-1 min-w-0 flex-1 truncate text-warning/80">{{ block.preview }}</span>
+    <span v-else-if="block.running" class="ml-auto shrink-0 text-2xs text-warning/80 animate-pulse">
       {{ t('streamLog.activity.working') }}
     </span>
     <span v-else-if="block.durationMs" class="ml-auto shrink-0 text-2xs font-mono tabular-nums text-foreground/40">

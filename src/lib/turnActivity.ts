@@ -1,12 +1,14 @@
 // Folding a turn's work into one block: the tool calls (file edits with their
-// diff cards too) and thinking collapse under a "N steps · M files edited"
-// header (components/sessions/TurnActivityHeader.vue, placed by
-// components/StreamLog.vue), while the prompt and every text the main agent
-// wrote stay in view. Kept free of Vue / DOM /
-// `@/` imports so it can be unit-tested with `node --test`.
+// diff cards too), thinking and the main agent's short narration between them
+// ("Reading the file…") collapse under a "N steps · M files edited" header
+// (components/sessions/TurnActivityHeader.vue, placed by
+// components/StreamLog.vue), so a closed block reads as its header and the
+// answer. The prompt, the answer and any text long or structured enough to be
+// a deliverable stay in view. Kept free of Vue / DOM / `@/` imports so it can
+// be unit-tested with `node --test`.
 import { editParts } from './editStats.ts'
 import { toolFileTargets } from './toolFiles.ts'
-import { engineTurns, hasThinkingText, isMainStep } from './turnModel.ts'
+import { engineTurns, hasThinkingText, isMainStep, type EngineTurn } from './turnModel.ts'
 import { subagentGroups } from './subagentGroups.ts'
 
 interface EntryLike {
@@ -23,6 +25,8 @@ interface EntryLike {
   sub?: boolean
   /** The Agent call a subagent's entry belongs to (see lib/streamEvents `StreamEntry`). */
   parent?: string
+  /** Codex's word on a text: `commentary` or `final_answer` (see lib/streamEvents `StreamEntry`). */
+  phase?: string
 }
 
 /** One turn's folded work. */
@@ -38,10 +42,14 @@ export interface TurnActivity {
   keyAt: number
   /**
    * Folded entries, ascending. Entries between them that are not listed (the
-   * main agent's text, a plan, a question to the user, an error) stay visible
-   * even when folded, in their place.
+   * answer, a deliverable-like text, a plan, a question to the user, an error)
+   * stay visible even when folded, in their place.
    */
   members: number[]
+  /** The main agent's texts among `members` (its narration), ascending; shown faded when open. */
+  narration: number[]
+  /** While running: the first line of the latest folded narration; null when none or settled. */
+  preview: string | null
   /**
    * The subagent entries listed inside the block's Agent cards (lib/subagentGroups),
    * ascending: not folded entries themselves, but what a ⌘F hit can open.
@@ -77,7 +85,8 @@ const EDIT_TOOLS = new Set(['edit', 'multiedit', 'write', 'notebookedit'])
 /**
  * Whether an entry inside the work part of a turn folds away. Tool calls (file
  * edits too), thinking, diagnostic lines and skill / meta injections do. The
- * main agent's text never does: it is what the reader reads. Neither do a
+ * main agent's text is not decided here: `turnActivity` folds it by where it
+ * sits and how long it is (`foldsNarration`). Neither do a
  * prompt, the turn's result, stderr, a compaction divider, a slash command,
  * IDE context, a conductor nudge, a background task's wake-up, an interrupt
  * marker and the tools in SHOWN_TOOLS: they mark where the agent was woken or
@@ -97,16 +106,85 @@ export function foldsAway(e: EntryLike): boolean {
   }
 }
 
+// A text at least this long reads as a deliverable, whatever its shape.
+const SIGNIFICANT_MIN_CHARS = 200
+// Shorter than this, even a list or a heading is a narration ("- ok", "# next").
+const STRUCTURED_MIN_CHARS = 40
+// A heading or a list item at the start of a line.
+const MARKDOWN_STRUCTURE = /^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s)/m
+
+/**
+ * Whether a text the agent wrote between tool calls is a deliverable (a
+ * summary, findings, a plan) rather than a narration, so it stays in view
+ * when its block is folded: 200+ characters, or 40+ with a heading / list, a
+ * blank line between paragraphs or two lines with content.
+ */
+export function isSignificantText(raw: string): boolean {
+  const text = raw.trim()
+  if (!text) return false
+  if (text.length >= SIGNIFICANT_MIN_CHARS) return true
+  if (text.length < STRUCTURED_MIN_CHARS) return false
+  if (MARKDOWN_STRUCTURE.test(text)) return true
+  if (/\n\s*\n/.test(text)) return true
+  return text.split('\n').filter((line) => line.trim()).length >= 2
+}
+
+/**
+ * A running block header's one-line preview: the first line with content of
+ * the latest narration that has some, whitespace collapsed; null when none.
+ */
+function narrationPreview(entries: readonly EntryLike[], narration: readonly number[]): string | null {
+  for (let k = narration.length - 1; k >= 0; k--) {
+    const line = (entries[narration[k]].text ?? '').split('\n').find((l) => l.trim())
+    if (line) return line.replace(/\s+/g, ' ').trim()
+  }
+  return null
+}
+
+const isMainText = (e: EntryLike) => e.kind === 'text' && !e.sub
+
+/**
+ * Whether a main-agent text at `i` folds as narration. Codex's final answer
+ * and a deliverable-like text never do. In a settled turn only text before the
+ * last step does, except the last one when nothing after the last step
+ * answers (`keepOut`): a stopped turn still shows where it was. In a running
+ * turn the text after the last step folds too: the next tool may follow it.
+ */
+function foldsNarration(e: EntryLike, i: number, turn: EngineTurn, keepOut: number): boolean {
+  if (e.phase === 'final_answer' || isSignificantText(e.text ?? '')) return false
+  if (turn.running) return true
+  return i < turn.lastStep && i !== keepOut
+}
+
+/**
+ * The text a settled turn with no answer keeps in view: its last main-agent
+ * text with content, when no such text follows the last step; -1 otherwise.
+ */
+function lastNarrationKept(entries: readonly EntryLike[], turn: EngineTurn): number {
+  if (turn.running) return -1
+  let last = -1
+  for (let i = turn.from; i <= turn.to; i++) {
+    if (!isMainText(entries[i]) || !entries[i].text?.trim()) continue
+    if (i > turn.lastStep) return -1
+    last = i
+  }
+  return last
+}
+
 /**
  * The fold blocks of a log, one per engine turn (lib/turnModel), as rows of
  * buttons are placed in lib/turnActions `turnFooters`. An engine turn's work
- * part ends at the main agent's last step; its text, before or after that,
- * stays out of the block in its place, so a closed block reads as its header
- * and the text, an open one in the original order. A subagent's entries always
+ * part ends at the main agent's last step. Its text before that is narration
+ * and folds in its place (see `foldsNarration`: not a deliverable-like one,
+ * not the last one of a turn with no answer); the text after it is the answer
+ * and stays out, except while the turn runs. So a closed block reads as its
+ * header and the answer, an open one in the original order, the narration
+ * counted as no step. A subagent's entries always
  * fold, wherever they are, and are not counted as steps; those shown inside
  * their Agent card (lib/subagentGroups) are no members at all, the card is. An
  * engine turn with neither a foldable step nor subagent work of its own gets
- * no block. While `running`, the open engine turn is the running one.
+ * no block. While `running`, the open engine turn is the running one; as its
+ * text decides the fold, a caller recomputes the map as that text streams.
  */
 export function turnActivity(entries: readonly EntryLike[], running: boolean): TurnActivityMap {
   const blocks: TurnActivity[] = []
@@ -117,6 +195,8 @@ export function turnActivity(entries: readonly EntryLike[], running: boolean): T
   for (const turn of engineTurns(entries, running)) {
     if (turn.lastStep === -1 && !turn.hasSub) continue
     const members: number[] = []
+    const narration: number[] = []
+    const keepOut = lastNarrationKept(entries, turn)
     const nested: number[] = []
     let steps = 0
     let errors = 0
@@ -132,6 +212,13 @@ export function turnActivity(entries: readonly EntryLike[], running: boolean): T
       if (subagents.grouped.has(i)) continue
       if (e.sub) {
         members.push(i)
+        continue
+      }
+      if (isMainText(e)) {
+        if (foldsNarration(e, i, turn, keepOut)) {
+          members.push(i)
+          narration.push(i)
+        }
         continue
       }
       if (!foldsAway(e) || i > turn.lastStep) continue
@@ -153,6 +240,8 @@ export function turnActivity(entries: readonly EntryLike[], running: boolean): T
       at: members[0],
       keyAt: turn.openAt >= 0 ? turn.openAt : members[0],
       members,
+      narration,
+      preview: turn.running ? narrationPreview(entries, narration) : null,
       nested,
       steps,
       filesEdited: files.size,
