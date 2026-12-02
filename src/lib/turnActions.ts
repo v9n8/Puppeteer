@@ -84,6 +84,20 @@ export function turnAnswerText(entries: readonly EntryLike[], from: number, to: 
 }
 
 /**
+ * The text a row's action works on: a question's prompt; an answer's text
+ * outside the turn's block (`folded` left out), except for the whole-turn
+ * view, which shows every entry and so needs every answer text as its Copy MD
+ * source.
+ */
+export function turnActionText(entries: readonly EntryLike[], f: TurnFooter, action: TurnAction, folded?: Folded): string {
+  if (f.side === 'question') {
+    const e = entries[f.from]
+    return e?.kind === 'user' ? e.text ?? '' : ''
+  }
+  return turnAnswerText(entries, f.from, f.to, action === 'fullscreenTurn' ? undefined : folded)
+}
+
+/**
  * Where a quote of the turn's answer points: the first answer text in
  * `[from, to]` that is not `folded` and carries a message id; -1 when none.
  */

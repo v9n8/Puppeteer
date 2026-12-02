@@ -2,7 +2,7 @@
 // Run: node --test src/lib/__tests__/turnActions.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { TURN_ACTION_FEATURES, answerAnchorAt, turnActions, turnAnswerText, turnFooters, turnPromptAt } from '../turnActions.ts'
+import { TURN_ACTION_FEATURES, answerAnchorAt, turnActionText, turnActions, turnAnswerText, turnFooters, turnPromptAt } from '../turnActions.ts'
 
 const user = (text) => ({ kind: 'user', text })
 const text = (t) => ({ kind: 'text', text: t })
@@ -127,6 +127,24 @@ test('turnAnswerText: leaves out the entries folded into the turn\'s block', () 
   const entries = [text('Reading.'), tool(), text('Now the tests.'), tool(), text('All green.'), result('')]
   assert.equal(turnAnswerText(entries, 0, 5, new Map([[0, 0], [1, 0], [2, 0], [3, 0]])), 'All green.')
   assert.equal(turnAnswerText(entries, 0, 5, new Set()), 'Reading.\n\nNow the tests.\n\nAll green.', 'nothing folded')
+})
+
+test('turnActionText: the prompt for a question; for an answer what shows outside the block, the whole turn for its view', () => {
+  const entries = [user('q'), text('Reading.'), tool(), text('All green.'), result('')]
+  const [[qAt, q], [, a]] = [...turnFooters(entries, false)]
+  const folded = new Set([1, 2])
+  assert.equal(qAt, 0)
+  for (const action of ['copy', 'quote', 'fullscreen', 'fullscreenTurn', 'saveNote']) {
+    assert.equal(turnActionText(entries, q, action, folded), 'q', `question ${action}`)
+  }
+  for (const action of ['copy', 'quote', 'fullscreen', 'saveNote']) {
+    assert.equal(turnActionText(entries, a, action, folded), 'All green.', `answer ${action}`)
+  }
+  assert.equal(
+    turnActionText(entries, a, 'fullscreenTurn', folded),
+    'Reading.\n\nAll green.',
+    'the whole-turn view shows the narration too: its Copy MD source keeps it',
+  )
 })
 
 test('answerAnchorAt: the first answer text with a message id that is not folded', () => {
