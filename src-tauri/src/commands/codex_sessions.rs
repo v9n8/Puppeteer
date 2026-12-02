@@ -431,6 +431,7 @@ pub(crate) fn parse_codex_rollout(file: &Path, project_path: &str) -> Option<Par
         model,
         turn_count,
         usage,
+        last_message_at: None,
     })
 }
 

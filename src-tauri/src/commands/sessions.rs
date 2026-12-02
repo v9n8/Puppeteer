@@ -75,6 +75,10 @@ pub(crate) struct ParsedTranscript {
     /// Number of assistant turns — also the multiplier for usage.
     pub turn_count: i64,
     pub usage: UsageTotals,
+    /// `timestamp` of the last user/assistant line: when the session was last
+    /// worked on. The file's mtime is not, since Claude Code also appends
+    /// bookkeeping lines (e.g. `artifact-autoreact-ledger`) to idle sessions.
+    pub last_message_at: Option<String>,
 }
 
 /// Parse a native Claude transcript into the shape the live session-sync needs.
@@ -93,6 +97,7 @@ pub(crate) fn parse_transcript(file: &Path, project_path: &str) -> Option<Parsed
     let mut model: Option<String> = None;
     let mut turn_count = 0i64;
     let mut usage = UsageTotals::default();
+    let mut last_message_at: Option<String> = None;
     let mut cwd_matches = false;
 
     for line in raw.lines() {
@@ -117,6 +122,9 @@ pub(crate) fn parse_transcript(file: &Path, project_path: &str) -> Option<Parsed
             t @ ("user" | "assistant") => {
                 if v.get("isSidechain").and_then(|x| x.as_bool()) == Some(true) {
                     continue;
+                }
+                if let Some(ts) = v.get("timestamp").and_then(|x| x.as_str()) {
+                    last_message_at = Some(ts.to_string());
                 }
                 let Some(msg) = v.get("message") else { continue };
                 let stripped = if t == "user" { without_session_framing(msg) } else { None };
@@ -185,6 +193,7 @@ pub(crate) fn parse_transcript(file: &Path, project_path: &str) -> Option<Parsed
         model,
         turn_count,
         usage,
+        last_message_at,
     })
 }
 
@@ -281,6 +290,23 @@ fn file_modified_rfc3339(path: &Path) -> String {
         .and_then(|m| m.modified())
         .map(|t| chrono::DateTime::<chrono::Utc>::from(t).to_rfc3339())
         .unwrap_or_default()
+}
+
+/// When the session was last worked on: its last message, else the file's mtime
+/// (Codex), else now. Written as the other run timestamps are, since History
+/// sorts them as strings.
+fn activity_at(parsed: &ParsedTranscript, file: &Path) -> String {
+    let at = parsed
+        .last_message_at
+        .as_deref()
+        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+        .map(|t| t.with_timezone(&chrono::Utc).to_rfc3339())
+        .unwrap_or_else(|| file_modified_rfc3339(file));
+    if at.is_empty() {
+        chrono::Utc::now().to_rfc3339()
+    } else {
+        at
+    }
 }
 
 /// Byte length of a file, used as the "how far have we mirrored this transcript"
@@ -548,29 +574,24 @@ async fn upsert_session_run_once(
         };
         write_log(&runs_dir, &conv_path, &parsed.log, engine).await?;
         // Re-tally usage from the now-larger transcript so stats track the turns
-        // added outside Puppeteer. created_at = transcript mtime.
-        let created_at = file_modified_rfc3339(file);
-        let created_at = if created_at.is_empty() {
-            chrono::Utc::now().to_rfc3339()
-        } else {
-            created_at
-        };
+        // added outside Puppeteer. created_at = the last message's time.
+        let created_at = activity_at(&parsed, file);
         sync_run_usage(db, &id, project_id, project_name, engine, &parsed, &created_at).await;
         // Remember where the transcript lives and how far we've mirrored it.
         // The transcript grew, so the session WAS worked on — outside Puppeteer, in
-        // `claude`/`codex` at a terminal. Stamp last_activity_at with the
-        // transcript mtime; without it those turns are invisible to the History
+        // `claude`/`codex` at a terminal. Stamp last_activity_at with the last
+        // message's time; without it those turns are invisible to the History
         // order and the session stays buried at its original created_at.
-        // Only when the transcript was written after Puppeteer's own last turn ended,
+        // Only when that message came after Puppeteer's own last turn ended,
         // though: the tail a Puppeteer turn flushes right before its sidecar exits is
-        // not user activity and must not reorder History.
+        // not user activity and must not reorder History. Neither is a growth
+        // made only of bookkeeping lines: the last message stays where it was.
+        let parse_at = |s: &str| chrono::DateTime::parse_from_rfc3339(s).ok();
         let external_work = finished_at
             .as_deref()
-            .and_then(|f| chrono::DateTime::parse_from_rfc3339(f).ok())
-            .zip(fs::metadata(file).and_then(|m| m.modified()).ok())
-            .is_none_or(|(fin, mtime)| {
-                mtime > std::time::SystemTime::from(fin) + std::time::Duration::from_secs(5)
-            });
+            .and_then(parse_at)
+            .zip(parse_at(&created_at))
+            .is_none_or(|(fin, at)| at > fin + chrono::Duration::seconds(5));
         let sql = if external_work {
             "UPDATE runs SET transcript_path = ?, transcript_synced_size = ?, last_activity_at = ? WHERE id = ?"
         } else {
@@ -612,16 +633,9 @@ async fn upsert_session_run_once(
     let output_path = log_path.to_string_lossy().to_string();
     let synced_size = file_size(file);
 
-    // created_at = session mtime so it sorts naturally among runs; mark done so
-    // the UI offers resume right away.
-    let created_at = {
-        let m = file_modified_rfc3339(file);
-        if m.is_empty() {
-            chrono::Utc::now().to_rfc3339()
-        } else {
-            m
-        }
-    };
+    // created_at = the last message's time so it sorts naturally among runs;
+    // mark done so the UI offers resume right away.
+    let created_at = activity_at(&parsed, file);
     let finished_at = chrono::Utc::now().to_rfc3339();
 
     // `OR IGNORE` makes this idempotent against the unique session index: if the
@@ -642,7 +656,7 @@ async fn upsert_session_run_once(
     .bind(&created_at)
     .bind(&finished_at)
     .bind(&created_at)
-    // last_activity_at = transcript mtime (not `finished_at`, which is merely
+    // last_activity_at = last message's time (not `finished_at`, which is merely
     // when Puppeteer noticed the session): the import must sort where the work
     // actually happened.
     .bind(&created_at)
@@ -1037,3 +1051,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 }
+
+#[cfg(test)]
+#[path = "sessions_activity_tests.rs"]
+mod activity_tests;
