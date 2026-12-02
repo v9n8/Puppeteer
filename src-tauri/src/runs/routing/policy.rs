@@ -385,7 +385,7 @@ Model and effort routing for delegated work. This is an explicit instruction fro
         let first = compose_and_record(&db, "r1", None, with_policy(framing(), policy.as_deref()).as_deref(), None)
             .await
             .unwrap();
-        assert_eq!(first, format!("FRAMING\n\n{V1_TEXT}"));
+        assert_eq!(first, format!("FRAMING\n\n{V1_TEXT}\n\n{}", crate::runs::standing_prompt::standing_blocks()));
         sqlx::query("UPDATE runs SET session_id = 's1' WHERE id = 'r1'").execute(&db).await.unwrap();
         add_version(&db, 2, "POLICY V2").await;
 

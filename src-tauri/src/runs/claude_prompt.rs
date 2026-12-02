@@ -1,5 +1,6 @@
 //! What Claude's system prompt is appended with (git-account context, framing,
-//! response style), kept the same on every turn of a session (AC-06).
+//! standing blocks, response style), kept the same on every turn of a session
+//! (AC-06).
 //!
 //! Each turn is a new sidecar that resumes the session, so the append is sent
 //! again every time. The prompt cache is a prefix (tools → system → messages):
@@ -17,8 +18,9 @@ use crate::db::Db;
 pub const APPEND_ENV: &str = "PUPPETEER_APPEND_SYSTEM_PROMPT";
 pub const SEED_STYLE_ENV: &str = "PUPPETEER_SEED_STYLE";
 
-/// The append of a new session's first turn, recorded for its resumes. `None`:
-/// nothing to append.
+/// The append of a new session's first turn, recorded for its resumes: the
+/// standing blocks (UX-102) go after the framing and before the style, so the
+/// style still has the last word on voice.
 pub async fn compose_and_record(
     db: &Db,
     run_id: &str,
@@ -26,7 +28,13 @@ pub async fn compose_and_record(
     framing: Option<&str>,
     style_block: Option<&str>,
 ) -> Option<String> {
-    let append = response_styles::compose_append(&[account_context, framing, style_block]);
+    let standing = crate::runs::standing_prompt::standing_blocks();
+    record(db, run_id, &[account_context, framing, Some(&standing), style_block]).await
+}
+
+/// Join `parts` into an append and record it. `None`: nothing to append.
+async fn record(db: &Db, run_id: &str, parts: &[Option<&str>]) -> Option<String> {
+    let append = response_styles::compose_append(parts);
     // '' records "nothing to append", so a resume does not take it for a run
     // from before the column and rebuild it.
     let _ = sqlx::query("UPDATE runs SET claude_append = ? WHERE id = ?")
@@ -83,15 +91,16 @@ pub async fn resume_env(
                 }
                 Some(recorded).filter(|a| !a.is_empty())
             }
-            // A session from before the column: rebuilt with the style its turns
-            // had so far (a new one is seeded below), then recorded.
+            // A session from before the column: rebuilt as its turns had it, with
+            // the style they had so far (a new one is seeded below) and without
+            // the standing blocks, which came later; then recorded.
             None => {
                 let previous = match previous_style {
                     Some(key) => response_styles::lookup(db, project_id, key).await,
                     None => None,
                 };
                 let block = response_styles::resolved_block(previous.as_ref());
-                compose_and_record(db, run_id, account_context.as_deref(), framing, block.as_deref()).await
+                record(db, run_id, &[account_context.as_deref(), framing, block.as_deref()]).await
             }
         }
     };
@@ -110,6 +119,7 @@ pub async fn resume_env(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::runs::standing_prompt::standing_blocks;
 
     async fn db() -> Db {
         let db = crate::commands::response_styles::tests::test_db().await;
@@ -140,12 +150,36 @@ mod tests {
     async fn the_first_turn_records_its_append() {
         let db = db().await;
         let block = response_styles::style_block("Be short.");
+        let standing = standing_blocks();
         let append = compose_and_record(&db, "r1", Some("ACCOUNT"), Some("FRAMING"), Some(&block)).await;
-        assert_eq!(append.as_deref(), Some(format!("ACCOUNT\n\nFRAMING\n\n{block}").as_str()));
+        assert_eq!(append.as_deref(), Some(format!("ACCOUNT\n\nFRAMING\n\n{standing}\n\n{block}").as_str()));
         assert_eq!(recorded(&db).await, append);
-        // Nothing to append is recorded too, as ''.
-        assert_eq!(compose_and_record(&db, "r1", None, Some(" "), None).await, None);
-        assert_eq!(recorded(&db).await.as_deref(), Some(""));
+        // No account, framing or style: the standing blocks alone.
+        assert_eq!(compose_and_record(&db, "r1", None, Some(" "), None).await, Some(standing.clone()));
+        assert_eq!(recorded(&db).await, Some(standing));
+    }
+
+    // UX-102: account → framing → standing blocks → style, so the style still
+    // has the last word on voice.
+    #[tokio::test]
+    async fn the_standing_blocks_sit_between_the_framing_and_the_style() {
+        let db = db().await;
+        let block = response_styles::style_block("Be short.");
+        let append = compose_and_record(&db, "r1", Some("ACCOUNT"), Some("FRAMING"), Some(&block)).await.unwrap();
+        let at = |part: &str| append.find(part).unwrap_or_else(|| panic!("{part} missing"));
+        let order = [
+            at("ACCOUNT"),
+            at("FRAMING"),
+            at("<output-surface>"),
+            at("<diagrams>"),
+            at("<verification>"),
+            at("<evidence>"),
+            at("<task-checklist>"),
+            at("<subagents>"),
+            at("<response-style>"),
+        ];
+        assert!(order.windows(2).all(|w| w[0] < w[1]), "out of order: {order:?}");
+        assert!(append.ends_with(&block));
     }
 
     #[tokio::test]
@@ -185,6 +219,7 @@ mod tests {
         let review = style("code_review", Some("Review it."));
         let env = resume_env(&db, "r1", "p1", true, Some("FRAMING"), Some("concise"), Some(&review)).await;
         let concise_block = response_styles::style_block(response_styles::builtin("concise").unwrap().body);
+        // As it was then: a session that never had the standing blocks gets none.
         let rebuilt = format!("FRAMING\n\n{concise_block}");
         assert_eq!(get(&env, APPEND_ENV), Some(rebuilt.as_str()));
         assert!(get(&env, SEED_STYLE_ENV).unwrap().contains("Review it."));
@@ -197,7 +232,7 @@ mod tests {
         set_recorded(&db, Some("OLD")).await;
         let review = style("code_review", Some("Review it."));
         let env = resume_env(&db, "r1", "p1", false, Some("FRAMING"), Some("concise"), Some(&review)).await;
-        let expected = format!("FRAMING\n\n{}", response_styles::style_block("Review it."));
+        let expected = format!("FRAMING\n\n{}\n\n{}", standing_blocks(), response_styles::style_block("Review it."));
         assert_eq!(env, vec![(APPEND_ENV, expected.clone())]);
         assert_eq!(recorded(&db).await.as_deref(), Some(expected.as_str()));
     }

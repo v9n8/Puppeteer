@@ -38,6 +38,7 @@ pub mod sidecar_path;
 pub mod slow_ops;
 pub mod snapshots;
 pub mod ssh_access;
+pub mod standing_prompt;
 pub mod start_failed;
 pub mod stdin_writer;
 pub mod step_marks;
