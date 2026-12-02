@@ -106,7 +106,7 @@ test('turnActivity: subagent work that lands after the turn ended (background Ag
   assert.deepEqual(blocks.map((b) => b.members), [[1]], 'no "0 steps" block for the second engine turn')
 })
 
-test('late background work: a pointer at the first step of each stretch after a prompt or result', () => {
+test('late background work: one pointer, at the first step of its latest stretch after a prompt or result', () => {
   const entries = [
     user('q'),
     tool('a1', 'Agent', { run_in_background: true }),
@@ -120,7 +120,42 @@ test('late background work: a pointer at the first step of each stretch after a 
     tool('g1', 'Grep', { pattern: 'x' }, sub('a1')),
     tool('b1', 'Bash', { command: 'ls' }, sub('a1')),
   ]
-  assert.deepEqual([...subagentGroups(entries).lateAt], [[5, 1], [9, 1]])
+  // The stretch after the result (5) gave way to the one after the next prompt (9).
+  assert.deepEqual([...subagentGroups(entries).lateAt], [[9, 1]])
+})
+
+test('late background work across three turns: still one pointer, in the latest turn', () => {
+  const entries = [
+    user('q'),
+    tool('a1', 'Agent', { run_in_background: true }),
+    result(),
+    tool('r1', 'Read', { file_path: '/a' }, sub('a1')),
+    user('two'),
+    result(),
+    tool('r2', 'Read', { file_path: '/b' }, sub('a1')),
+    user('three'),
+    text('ok'),
+    tool('r3', 'Read', { file_path: '/c' }, sub('a1')),
+    tool('r4', 'Read', { file_path: '/d' }, sub('a1')),
+  ]
+  assert.deepEqual([...subagentGroups(entries).lateAt], [[9, 1]])
+})
+
+test('late background work of two agents side by side: one pointer each', () => {
+  const entries = [
+    user('q'),
+    tool('a1', 'Agent', { run_in_background: true }),
+    tool('a2', 'Agent', { run_in_background: true }),
+    result(),
+    tool('x1', 'Read', { file_path: '/a' }, sub('a1')),
+    tool('y1', 'Read', { file_path: '/b' }, sub('a2')),
+    user('next'),
+    tool('y2', 'Grep', { pattern: 'y' }, sub('a2')),
+    tool('x2', 'Grep', { pattern: 'x' }, sub('a1')),
+    user('last'),
+    tool('y3', 'Grep', { pattern: 'z' }, sub('a2')),
+  ]
+  assert.deepEqual([...subagentGroups(entries).lateAt].sort((a, b) => a[0] - b[0]), [[8, 1], [10, 2]])
 })
 
 test('late background work: none for work that arrives before the turn ends', () => {

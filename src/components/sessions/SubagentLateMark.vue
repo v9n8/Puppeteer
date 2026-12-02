@@ -1,14 +1,18 @@
 <script setup lang="ts">
-// The one-line pointer left where a background subagent's late work arrives
-// (lib/subagentGroups `lateAt`): the work itself shows in the Agent card, which
-// sits in an earlier turn that is likely folded, so without this line nothing
-// here would tell that the agent is still busy. A click jumps to the card.
+// The one-line pointer left where a background subagent's latest late work
+// arrives (lib/subagentGroups `lateAt`, one per card): the work itself shows in
+// the Agent card, which sits in an earlier turn that is likely folded, so
+// without this line nothing here would tell that the agent is still busy. It
+// says what the agent is doing (lib/taskActivity) or how it ended. A click
+// opens the agent in the agents panel when the view has one (`canOpen`), else
+// jumps to the card; the arrow always jumps.
 // Not part of the ⌘F text (`search-skip`): the card holds the real steps.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Bot, CornerLeftUp } from 'lucide-vue-next'
 import type { StreamEntry } from '@/lib/streamEvents'
-import { subagentStepCount } from '@/lib/subagentGroups'
+import { latestSubagentTool, subagentStepCount } from '@/lib/subagentGroups'
+import { taskDoing } from '@/lib/taskActivity'
 
 const props = defineProps<{
   entries: readonly StreamEntry[]
@@ -16,8 +20,10 @@ const props = defineProps<{
   card: number
   /** Indices of every entry its subagent wrote, ascending. */
   children: readonly number[]
+  /** The view has an agents panel: a click opens the agent there. */
+  canOpen?: boolean
 }>()
-defineEmits<{ jump: [] }>()
+const emit = defineEmits<{ jump: []; open: [key: string] }>()
 const { t } = useI18n()
 
 const agent = computed(() => {
@@ -31,23 +37,42 @@ const name = computed(() => {
   return pick(o.description) || pick(o.subagent_type) || t('streamLog.agent')
 })
 const running = computed(() => !!agent.value?.task && !agent.value.task.done)
-const label = computed(() =>
-  t(running.value ? 'streamLog.subagent.lateRunning' : 'streamLog.subagent.lateDone', {
-    name: name.value,
-    steps: t('streamLog.activity.steps', subagentStepCount(props.entries, props.children)),
-  }),
-)
+const label = computed(() => {
+  const task = agent.value?.task
+  const vars = { name: name.value, steps: t('streamLog.activity.steps', subagentStepCount(props.entries, props.children)) }
+  if (running.value) {
+    const doing = taskDoing(task)?.text || latestSubagentTool(props.entries, props.children)
+    return doing ? t('streamLog.subagent.lateDoing', { ...vars, doing }) : t('streamLog.subagent.lateRunning', vars)
+  }
+  if (task?.status === 'failed') return t('streamLog.subagent.lateFailed', vars)
+  if (task?.status === 'stopped') return t('streamLog.subagent.lateStopped', vars)
+  return t('streamLog.subagent.lateDone', vars)
+})
+function onClick() {
+  if (props.canOpen && agent.value) emit('open', agent.value.id)
+  else emit('jump')
+}
 </script>
 
 <template>
-  <button
-    type="button"
-    class="search-skip my-1 flex w-fit max-w-full min-w-0 items-center gap-1.5 text-2xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer"
-    :title="t('streamLog.subagent.jump')"
-    @click="$emit('jump')"
-  >
-    <Bot class="h-3 w-3 shrink-0 text-fuchsia-400" aria-hidden="true" />
-    <span class="min-w-0 truncate" :class="{ 'animate-pulse': running }">{{ label }}</span>
-    <CornerLeftUp class="h-3 w-3 shrink-0" aria-hidden="true" />
-  </button>
+  <div class="search-skip my-1 flex w-fit max-w-full min-w-0 items-center gap-1.5 text-2xs text-foreground/50">
+    <button
+      type="button"
+      class="flex min-w-0 items-center gap-1.5 hover:text-foreground transition-colors cursor-pointer"
+      :title="canOpen ? t('streamLog.subagent.open') : t('streamLog.subagent.jump')"
+      @click="onClick"
+    >
+      <Bot class="h-3 w-3 shrink-0 text-fuchsia-400" aria-hidden="true" />
+      <span class="min-w-0 truncate" :class="{ 'animate-pulse': running }">{{ label }}</span>
+    </button>
+    <button
+      type="button"
+      class="shrink-0 hover:text-foreground transition-colors cursor-pointer"
+      :title="t('streamLog.subagent.jump')"
+      :aria-label="t('streamLog.subagent.jump')"
+      @click="$emit('jump')"
+    >
+      <CornerLeftUp class="h-3 w-3" aria-hidden="true" />
+    </button>
+  </div>
 </template>

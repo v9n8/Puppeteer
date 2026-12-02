@@ -28,10 +28,11 @@ export interface SubagentGroups {
   /** Every entry listed in `childrenOf`: shown in its Agent card, not in the main list. */
   grouped: Set<number>
   /**
-   * Grouped entry index → its card's index, for the first step of each stretch
-   * of subagent work that arrives after a later prompt or turn result (a
-   * background Agent): the card sits in an earlier, likely folded turn, so a
-   * one-line pointer marks the spot.
+   * Grouped entry index → its card's index, for the first step of the latest
+   * stretch of subagent work that arrives after a later prompt or turn result
+   * (a background Agent): the card sits in an earlier, likely folded turn, so a
+   * one-line pointer marks the spot. One per card: an earlier spot gives way to
+   * a later one, so an agent busy over many turns leaves one line, not many.
    */
   lateAt: Map<number, number>
 }
@@ -58,6 +59,8 @@ export function subagentGroups(entries: readonly EntryLike[]): SubagentGroups {
   const childrenOf = new Map<number, number[]>()
   const grouped = new Set<number>()
   const lateAt = new Map<number, number>()
+  // Card index → its current pointer's entry index.
+  const lateOf = new Map<number, number>()
   // Agent call id → index of the card its subagent's entries show in.
   const cardOf = new Map<string, number>()
   // The latest prompt or turn result: subagent work after it is late for any card before it.
@@ -69,7 +72,12 @@ export function subagentGroups(entries: readonly EntryLike[]): SubagentGroups {
     if (e.sub && e.parent) card = cardOf.get(e.parent)
     if (card !== undefined) {
       const list = childrenOf.get(card)
-      if (lastBoundary > (list ? list[list.length - 1] : card)) lateAt.set(i, card)
+      if (lastBoundary > (list ? list[list.length - 1] : card)) {
+        const prev = lateOf.get(card)
+        if (prev !== undefined) lateAt.delete(prev)
+        lateAt.set(i, card)
+        lateOf.set(card, i)
+      }
       if (list) list.push(i)
       else childrenOf.set(card, [i])
       grouped.add(i)

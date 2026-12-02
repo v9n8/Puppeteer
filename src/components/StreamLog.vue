@@ -83,6 +83,8 @@ const props = defineProps<{
   quoteReveal?: { id: string; seq: number } | null
   /** The agents panel asks to show an Agent card (UX-111). `seq` re-triggers. */
   agentCardJump?: { card: number; seq: number } | null
+  /** Late marks open their sub-agent in the agents panel (UX-112). */
+  openSubagent?: (key: string) => void
 }>()
 
 const emit = defineEmits<{
@@ -1077,7 +1079,7 @@ function toolResult(e: StreamEntry): unknown {
            wrapper, not the bubble, so the jump lands on the top of the turn.
            Prompts never fold, so the landmarks are always there. A thinking
            block with no text (only a signature) shows nothing. -->
-      <SubagentLateMark v-if="subagents.lateAt.has(i)" :entries="entries" :card="subagents.lateAt.get(i)!" :children="subagents.childrenOf.get(subagents.lateAt.get(i)!)!" @jump="jumpToCard(subagents.lateAt.get(i)!)" />
+      <SubagentLateMark v-if="subagents.lateAt.has(i)" :entries="entries" :card="subagents.lateAt.get(i)!" :children="subagents.childrenOf.get(subagents.lateAt.get(i)!)!" @jump="jumpToCard(subagents.lateAt.get(i)!)" :can-open="!!openSubagent" @open="openSubagent?.($event)" />
       <template v-if="!isFolded(i) && (entry.kind !== 'thinking' || hasThinkingText(entry))">
       <div
         v-entry-size

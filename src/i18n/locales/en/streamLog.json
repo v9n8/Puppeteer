@@ -132,6 +132,10 @@
     "collapse": "Hide the subagent's steps",
     "lateRunning": "Background agent “{name}” is still working · {steps}",
     "lateDone": "Background agent “{name}” worked here · {steps}",
+    "lateDoing": "Background agent “{name}”: {doing} · {steps}",
+    "lateFailed": "Background agent “{name}” failed · {steps}",
+    "lateStopped": "Background agent “{name}” was stopped · {steps}",
+    "open": "Show this sub-agent in the agents panel",
     "jump": "Jump to its card"
   },
   "turnCut": {

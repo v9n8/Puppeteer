@@ -132,6 +132,10 @@
     "collapse": "Ẩn các bước của sub-agent",
     "lateRunning": "Sub-agent chạy nền “{name}” vẫn đang làm · {steps}",
     "lateDone": "Sub-agent chạy nền “{name}” đã làm ở đây · {steps}",
+    "lateDoing": "Sub-agent chạy nền “{name}”: {doing} · {steps}",
+    "lateFailed": "Sub-agent chạy nền “{name}” bị lỗi · {steps}",
+    "lateStopped": "Sub-agent chạy nền “{name}” đã bị dừng · {steps}",
+    "open": "Xem sub-agent này trong panel Agent",
     "jump": "Tới card của sub-agent"
   },
   "turnCut": {
