@@ -84,7 +84,7 @@ pub(crate) fn rollout_meta(file: &Path) -> Option<(String, String)> {
 
 /// The rollout's first line when it is a `session_meta` record. Only that line
 /// is needed, so stream it rather than reading the whole (possibly large) file.
-fn read_session_meta(file: &Path) -> Option<Value> {
+pub(crate) fn read_session_meta(file: &Path) -> Option<Value> {
     let reader = BufReader::new(fs::File::open(file).ok()?);
     let first = reader
         .lines()
@@ -146,7 +146,7 @@ pub(crate) fn codex_thread_files(root: &Path, session_id: &str, keep: &std::coll
 }
 
 /// Walk the date-organized rollout tree and return every `rollout-*.jsonl` path.
-fn all_rollout_files(root: &Path) -> Vec<PathBuf> {
+pub(crate) fn all_rollout_files(root: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {

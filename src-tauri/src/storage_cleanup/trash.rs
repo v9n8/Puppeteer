@@ -6,8 +6,8 @@
 //! project that stays). The sizes are an estimate: a transcript's copies in
 //! other accounts are not counted.
 
+use super::breakdown::{Scope, Window};
 use super::{running_run_ids, Category, Ctx, Item, Target, CAT_TRASH};
-use chrono::{DateTime, Utc};
 use sqlx::Row;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 struct TrashedRun {
     id: String,
     project_id: String,
+    engine: String,
     conductor_run_id: Option<String>,
     deleted_at: Option<String>,
     project_deleted_at: Option<String>,
@@ -23,8 +24,14 @@ struct TrashedRun {
 }
 
 pub(super) async fn plan(ctx: &Ctx) -> Result<Category, String> {
+    let cutoff = ctx.now - chrono::Duration::days(i64::from(ctx.days));
+    plan_with(ctx, Scope::everything(Window::before(cutoff))).await
+}
+
+/// What is in the Trash for `scope`, aged by when it was trashed.
+pub(super) async fn plan_with(ctx: &Ctx, scope: Scope) -> Result<Category, String> {
     let rows = sqlx::query(
-        "SELECT r.id, r.project_id, r.conductor_run_id, r.deleted_at, r.protected, r.transcript_path, \
+        "SELECT r.id, r.project_id, r.engine, r.conductor_run_id, r.deleted_at, r.protected, r.transcript_path, \
                 p.path AS project_path, p.deleted_at AS project_deleted_at \
          FROM runs r JOIN projects p ON p.id = r.project_id \
          WHERE r.deleted_at IS NOT NULL OR p.deleted_at IS NOT NULL",
@@ -40,6 +47,7 @@ pub(super) async fn plan(ctx: &Ctx) -> Result<Category, String> {
         let files = run_files(&project_path, &id, transcript);
         runs.push(TrashedRun {
             project_id: row.try_get("project_id").map_err(|e| e.to_string())?,
+            engine: row.try_get("engine").map_err(|e| e.to_string())?,
             conductor_run_id: row.try_get("conductor_run_id").map_err(|e| e.to_string())?,
             deleted_at: row.try_get("deleted_at").map_err(|e| e.to_string())?,
             project_deleted_at: row.try_get("project_deleted_at").map_err(|e| e.to_string())?,
@@ -57,8 +65,7 @@ pub(super) async fn plan(ctx: &Ctx) -> Result<Category, String> {
     .await
     .map_err(|e| e.to_string())?;
     let running = running_run_ids(ctx).await?;
-    let cutoff = ctx.now - chrono::Duration::days(i64::from(ctx.days));
-    tokio::task::spawn_blocking(move || pick(&runs, &empty, &running, cutoff)).await.map_err(|e| e.to_string())
+    tokio::task::spawn_blocking(move || pick(&runs, &empty, &running, &scope)).await.map_err(|e| e.to_string())
 }
 
 /// A run's own files: its log, its run folder and its transcript.
@@ -69,20 +76,18 @@ pub(super) fn run_files(project_path: &str, id: &str, transcript: Option<String>
     files
 }
 
-/// Trashed before `cutoff`; a stamp that does not parse is never old.
-fn older(stamp: Option<&str>, cutoff: DateTime<Utc>) -> bool {
-    stamp
-        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-        .is_some_and(|at| at.with_timezone(&Utc) < cutoff)
-}
-
 fn size(run: &TrashedRun) -> (u64, u64) {
     run.files.iter().map(|f| super::fs_safe::size_of(f)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
 }
 
-fn pick(runs: &[TrashedRun], empty: &[(String, Option<String>)], running: &HashSet<String>, cutoff: DateTime<Utc>) -> Category {
+/// What goes for `scope`: trashed within its window (a stamp that does not
+/// parse has no age), of its engine and project. A project goes whole, so with
+/// an engine set it goes only when every run in it is of that engine.
+fn pick(runs: &[TrashedRun], empty: &[(String, Option<String>)], running: &HashSet<String>, scope: &Scope) -> Category {
     let mut category = Category::new(CAT_TRASH);
     let blocked = |r: &TrashedRun| r.protected || running.contains(&r.id);
+    let in_window = |stamp: Option<&str>| scope.window.contains_stamp(stamp);
+    let in_scope = |r: &TrashedRun| scope.wants_engine(&r.engine) && scope.wants_project(&r.project_id);
 
     // Runs of a trashed project go with the project, all or none.
     let mut projects: HashMap<&str, Vec<&TrashedRun>> = HashMap::new();
@@ -97,7 +102,7 @@ fn pick(runs: &[TrashedRun], empty: &[(String, Option<String>)], running: &HashS
     let mut sized_projects = HashSet::new();
     for id in project_ids {
         let members = &projects[id];
-        if !older(members[0].project_deleted_at.as_deref(), cutoff) {
+        if !in_window(members[0].project_deleted_at.as_deref()) || !members.iter().all(|r| in_scope(r)) {
             kept_projects.insert(id);
             continue;
         }
@@ -112,7 +117,7 @@ fn pick(runs: &[TrashedRun], empty: &[(String, Option<String>)], running: &HashS
         }
     }
     for (id, deleted_at) in empty {
-        if older(deleted_at.as_deref(), cutoff) {
+        if in_window(deleted_at.as_deref()) && scope.engine.is_none() && scope.wants_project(id) {
             category.items.push(Item { target: Target::Project(id.clone()), bytes: 0, files: 0 });
         }
     }
@@ -131,7 +136,7 @@ fn pick(runs: &[TrashedRun], empty: &[(String, Option<String>)], running: &HashS
     }
     let old: Vec<&TrashedRun> = runs
         .iter()
-        .filter(|r| r.project_deleted_at.is_none() && older(r.deleted_at.as_deref(), cutoff))
+        .filter(|r| r.project_deleted_at.is_none() && in_window(r.deleted_at.as_deref()) && in_scope(r))
         .collect();
     let sessions: HashSet<&str> = old.iter().map(|r| r.id.as_str()).collect();
     for run in old {
@@ -145,8 +150,9 @@ fn pick(runs: &[TrashedRun], empty: &[(String, Option<String>)], running: &HashS
             .map(|r| size(r))
             .fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
         // A worker may be in the Trash only with its project (no own stamp).
-        let recent = |r: &TrashedRun| !older(r.deleted_at.as_deref().or(r.project_deleted_at.as_deref()), cutoff);
-        if tree.iter().any(|r| blocked(r) || recent(r) || kept_projects.contains(r.project_id.as_str())) {
+        // One outside the scope keeps the session: nothing outside it goes.
+        let outside = |r: &TrashedRun| !in_window(r.deleted_at.as_deref().or(r.project_deleted_at.as_deref())) || !in_scope(r);
+        if tree.iter().any(|r| blocked(r) || outside(r) || kept_projects.contains(r.project_id.as_str())) {
             category.kept_items += 1;
             category.kept_bytes += bytes;
         } else {
@@ -191,6 +197,7 @@ mod tests {
     use crate::storage_cleanup::fs_safe::tests::{remove_db_dir, temp_dir, write};
     use crate::storage_cleanup::tests::test_db;
     use crate::storage_cleanup::{apply, plan as plan_all, Plan};
+    use chrono::Utc;
 
     fn ago(days: i64) -> String {
         (Utc::now() - chrono::Duration::days(days)).to_rfc3339()
@@ -330,6 +337,29 @@ mod tests {
         assert_eq!(run_ids(&ctx).await, ["p3-guard", "w-proj-old", "y"]);
         let projects: Vec<String> = sqlx::query_scalar("SELECT id FROM projects ORDER BY id").fetch_all(&ctx.db).await.unwrap();
         assert_eq!(projects, ["p1", "p3"]);
+        ctx.db.close().await;
+        remove_db_dir(&base);
+    }
+
+    /// Nothing outside a filter goes: a worker trashed before the window, or of
+    /// another engine, keeps its session.
+    #[tokio::test]
+    async fn a_session_stays_while_a_worker_is_outside_the_scope() {
+        let base = temp_dir("trash-scope");
+        let ctx = ctx_with(&base).await;
+        insert_project(&ctx, "p1", &base.join("proj"), None).await;
+        let worker = |id: &str, session: &str, extra: &str| format!("UPDATE runs SET conductor_run_id = '{session}', role = 'worker'{extra} WHERE id = '{id}'");
+        insert_run(&ctx, "s-old-worker", "p1", Some(ago(10)), "").await;
+        insert_run(&ctx, "w-older", "p1", Some(ago(40)), &worker("w-older", "s-old-worker", "")).await;
+        insert_run(&ctx, "s-codex-worker", "p1", Some(ago(10)), "").await;
+        insert_run(&ctx, "w-codex", "p1", Some(ago(10)), &worker("w-codex", "s-codex-worker", ", engine = 'codex'")).await;
+        insert_run(&ctx, "plain", "p1", Some(ago(10)), "").await;
+        let window = Window { from: Some(Utc::now() - chrono::Duration::days(15)), to: Some(Utc::now() - chrono::Duration::days(7)) };
+        let scope = Scope { engine: Some("claude".into()), window, ..Default::default() };
+        let category = plan_with(&ctx, scope).await.unwrap();
+        let picked: Vec<_> = category.items.iter().map(|i| i.target.describe()).collect();
+        assert_eq!(picked, ["run plain"]);
+        assert_eq!(category.kept_items, 2);
         ctx.db.close().await;
         remove_db_dir(&base);
     }

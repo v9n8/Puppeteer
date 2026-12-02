@@ -4,13 +4,18 @@
 //! older than N go; `memory/` and any run's transcript stay.
 
 use super::accounts::{canonical, transcript_paths};
+use super::breakdown::Window;
 use super::{fs_safe, Category, Ctx, Item, CAT_SIDECAR_JUNK};
 use crate::commands::sessions::encode_project_dir;
 use sqlx::Row;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 pub(super) async fn plan(ctx: &Ctx) -> Result<Category, String> {
+    plan_with(ctx, ctx.older_than_days()).await
+}
+
+/// Entries last changed within `window`.
+pub(super) async fn plan_with(ctx: &Ctx, window: Window) -> Result<Category, String> {
     let mut config_dirs: Vec<PathBuf> = ctx.home.iter().map(|h| h.join(".claude")).collect();
     for row in sqlx::query("SELECT config_dir FROM claude_accounts").fetch_all(&ctx.db).await.map_err(|e| e.to_string())? {
         let dir: String = row.try_get("config_dir").map_err(|e| e.to_string())?;
@@ -19,7 +24,7 @@ pub(super) async fn plan(ctx: &Ctx) -> Result<Category, String> {
         }
     }
     let transcripts = transcript_paths(ctx).await?;
-    let (slugs, cutoff) = (temp_slugs(&ctx.temp), ctx.cutoff());
+    let slugs = temp_slugs(&ctx.temp);
     tokio::task::spawn_blocking(move || {
         let mut category = Category::new(CAT_SIDECAR_JUNK);
         let mut seen = std::collections::HashSet::new();
@@ -27,7 +32,7 @@ pub(super) async fn plan(ctx: &Ctx) -> Result<Category, String> {
             for slug in &slugs {
                 let dir = config.join("projects").join(slug);
                 if seen.insert(canonical(&dir)) {
-                    plan_in(&mut category, &dir, &transcripts, cutoff);
+                    plan_in(&mut category, &dir, &transcripts, &window);
                 }
             }
         }
@@ -51,11 +56,11 @@ pub(super) fn temp_slugs(temp: &Path) -> Vec<String> {
     slugs
 }
 
-fn plan_in(category: &mut Category, dir: &Path, transcripts: &[PathBuf], cutoff: SystemTime) {
+fn plan_in(category: &mut Category, dir: &Path, transcripts: &[PathBuf], window: &Window) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         let path = entry.path();
-        if entry.file_name() == "memory" || fs_safe::newest_mtime(&path).is_none_or(|t| t >= cutoff) {
+        if entry.file_name() == "memory" || !fs_safe::newest_mtime(&path).is_some_and(|t| window.contains_time(t)) {
             continue;
         }
         let real = canonical(&path);

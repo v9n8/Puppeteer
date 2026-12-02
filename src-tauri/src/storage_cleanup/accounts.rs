@@ -4,11 +4,11 @@
 //! links into the global config (`skills`, `settings.json`…) go as links. A
 //! folder still holding a run's transcript is kept, so that run can resume.
 
+use super::breakdown::Window;
 use super::{fs_safe, Category, Ctx, Item, Target, CAT_DELETED_ACCOUNTS};
 use sqlx::Row;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 /// What still points into the accounts folder.
 struct InUse {
@@ -18,6 +18,11 @@ struct InUse {
 }
 
 pub(super) async fn plan(ctx: &Ctx) -> Result<Category, String> {
+    plan_with(ctx, ctx.older_than_days()).await
+}
+
+/// Folders last changed within `window`.
+pub(super) async fn plan_with(ctx: &Ctx, window: Window) -> Result<Category, String> {
     let rows = sqlx::query("SELECT id, config_dir FROM claude_accounts")
         .fetch_all(&ctx.db)
         .await
@@ -28,8 +33,8 @@ pub(super) async fn plan(ctx: &Ctx) -> Result<Category, String> {
         let dir: String = row.try_get("config_dir").map_err(|e| e.to_string())?;
         in_use.config_dirs.push(canonical(Path::new(&dir)));
     }
-    let (root, cutoff) = (ctx.app_data.join("claude-accounts"), ctx.cutoff());
-    tokio::task::spawn_blocking(move || plan_in(&root, &in_use, cutoff)).await.map_err(|e| e.to_string())
+    let root = ctx.app_data.join("claude-accounts");
+    tokio::task::spawn_blocking(move || plan_in(&root, &in_use, &window)).await.map_err(|e| e.to_string())
 }
 
 /// Every run's transcript, as stored.
@@ -46,7 +51,7 @@ pub(super) fn canonical(path: &Path) -> PathBuf {
     path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
 }
 
-fn plan_in(root: &Path, in_use: &InUse, cutoff: SystemTime) -> Category {
+fn plan_in(root: &Path, in_use: &InUse, window: &Window) -> Category {
     let mut category = Category::new(CAT_DELETED_ACCOUNTS);
     let Ok(entries) = std::fs::read_dir(root) else { return category };
     for entry in entries.flatten() {
@@ -58,7 +63,7 @@ fn plan_in(root: &Path, in_use: &InUse, cutoff: SystemTime) -> Category {
         let real = canonical(&dir);
         let live = entry.file_name().to_str().is_none_or(|name| in_use.account_ids.contains(name))
             || in_use.config_dirs.iter().any(|c| *c == real || *c == dir);
-        if live || fs_safe::newest_mtime(&dir).is_none_or(|t| t >= cutoff) {
+        if live || !fs_safe::newest_mtime(&dir).is_some_and(|t| window.contains_time(t)) {
             continue;
         }
         let size = fs_safe::size_of(&dir);
@@ -102,7 +107,7 @@ mod tests {
             config_dirs: vec![canonical(&root.join("live-by-dir"))],
             transcripts: vec![canonical(&root.join("gone-transcript/projects/p/s.jsonl"))],
         };
-        let category = plan_in(&root, &in_use, days_ago(30));
+        let category = plan_in(&root, &in_use, &Window::before(days_ago(30).into()));
         let picked: Vec<_> = category.items.iter().map(picked_path).collect();
         assert_eq!(picked, [root.join("gone-old")]);
         assert_eq!(category.kept_items, 1);
@@ -120,7 +125,7 @@ mod tests {
         std::os::unix::fs::symlink(&global, root.join("old/skills")).unwrap();
         age(&root.join("old"), 90);
         let in_use = InUse { account_ids: HashSet::new(), config_dirs: Vec::new(), transcripts: Vec::new() };
-        let category = plan_in(&root, &in_use, days_ago(30));
+        let category = plan_in(&root, &in_use, &Window::before(days_ago(30).into()));
         assert_eq!(category.items.len(), 1);
         let outcome = crate::storage_cleanup::remove_items(CAT_DELETED_ACCOUNTS, category.items);
         assert_eq!(outcome.errors, 0);

@@ -12,7 +12,8 @@
 //! issue/PR markdown (`<project>/.puppeteer/tasks/**`) is reported in two rows: the
 //! whole tree, and the orphaned subset — files no run points at. Claude/Codex
 //! categories cover the CLI's own session stores (`~/.claude/projects/**/*.jsonl`
-//! plus every managed account, `~/.codex/sessions/**/*.jsonl`).
+//! plus every managed account, `~/.codex/sessions/**/*.jsonl` plus every Codex
+//! account's `<home>/sessions`).
 
 use crate::db::Db;
 use serde::Serialize;
@@ -192,10 +193,7 @@ pub async fn get_storage_stats(app: tauri::AppHandle, db: State<'_, Db>) -> Resu
         claude_bytes += b;
         claude_files += c;
     }
-    let (codex_bytes, codex_files) = match home() {
-        Some(h) => scan(&h.join(".codex").join("sessions"), &is_jsonl),
-        None => (0, 0),
-    };
+    let (codex_bytes, codex_files) = codex_store_size(db.inner()).await;
 
     let mut categories = vec![
         StorageCategory {
@@ -253,7 +251,8 @@ pub async fn get_storage_stats(app: tauri::AppHandle, db: State<'_, Db>) -> Resu
         StorageCategory {
             id: CAT_CODEX.into(),
             label: "Codex CLI sessions".into(),
-            description: "Codex rollout session logs (~/.codex/sessions/**/*.jsonl). \
+            description: "Codex rollout session logs (~/.codex/sessions/**/*.jsonl, \
+                          plus every Codex account's sessions folder). \
                           Shared with the Codex CLI; a session's rollouts are \
                           removed when it is deleted in History."
                 .into(),
@@ -267,6 +266,12 @@ pub async fn get_storage_stats(app: tauri::AppHandle, db: State<'_, Db>) -> Resu
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
     categories.extend(crate::storage_cleanup::stats::categories(db.inner(), &app_data).await);
     Ok(with_totals(categories))
+}
+
+/// Rollouts in every Codex store: `~/.codex/sessions` and each account's.
+async fn codex_store_size(db: &Db) -> (u64, u64) {
+    let roots = crate::commands::codex_sessions::codex_sessions_roots(db).await;
+    roots.iter().map(|root| scan(root, &is_jsonl)).fold((0, 0), |(b, c), (rb, rc)| (b + rb, c + rc))
 }
 
 /// A subset row (orphans inside the tasks row, …) is counted once in the
@@ -299,6 +304,27 @@ mod tests {
         };
         let stats = with_totals(vec![cat("puppeteer_tasks", 10, false), cat("puppeteer_task_orphans", 4, true), cat("database", 5, false), cat("trash", 7, true)]);
         assert_eq!((stats.total_bytes, stats.total_files), (15, 2));
+    }
+
+    /// A Codex account's rollouts are counted, not only `~/.codex`'s.
+    #[tokio::test]
+    async fn every_codex_account_store_is_counted() {
+        let dir = std::env::temp_dir().join(format!("puppeteer-storage-codex-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = crate::db::init_db(&dir.join("data.db")).await.unwrap();
+        let shared_only = codex_store_size(&db).await;
+        let rollout = dir.join("codex-accounts/c1/sessions/2026/11/01/rollout-1-t.jsonl");
+        std::fs::create_dir_all(rollout.parent().unwrap()).unwrap();
+        std::fs::write(&rollout, "12345").unwrap();
+        sqlx::query("INSERT INTO codex_accounts (id, label, home_dir, created_at) VALUES ('c1', 'c', ?, 'c')")
+            .bind(dir.join("codex-accounts/c1").to_string_lossy().as_ref())
+            .execute(&db)
+            .await
+            .unwrap();
+        let with_account = codex_store_size(&db).await;
+        assert_eq!((with_account.0 - shared_only.0, with_account.1 - shared_only.1), (5, 1));
+        db.close().await;
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

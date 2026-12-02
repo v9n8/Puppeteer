@@ -55,7 +55,7 @@ pub async fn read_last(db: &Db) -> Option<LastCleanup> {
     serde_json::from_str(&value).ok()
 }
 
-fn context(app: &AppHandle, db: &Db, days: u32) -> Result<Ctx, String> {
+pub(super) fn context(app: &AppHandle, db: &Db, days: u32) -> Result<Ctx, String> {
     let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let registry = app.try_state::<RunRegistry>().ok_or("the run registry is not ready")?.inner().clone();
     let conductor = app.try_state::<crate::conductor::ConductorState>().map(|c| c.inner().clone());

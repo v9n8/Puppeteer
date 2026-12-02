@@ -4120,7 +4120,7 @@ async fn delete_single_run(
 
 /// Session ids come from the CLI but are joined into paths that are removed
 /// recursively, so anything other than a plain id is refused.
-fn is_plain_session_id(sid: &str) -> bool {
+pub(crate) fn is_plain_session_id(sid: &str) -> bool {
     !sid.is_empty()
         && sid
             .chars()

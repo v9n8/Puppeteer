@@ -9,6 +9,7 @@
 
 mod accounts;
 pub mod archive_auto;
+pub mod breakdown;
 pub mod commands;
 pub mod compact;
 pub mod fs_safe;
@@ -123,6 +124,11 @@ impl Ctx {
     /// `now` (a clock set back) is never older.
     fn cutoff(&self) -> SystemTime {
         SystemTime::from(self.now) - Duration::from_secs(u64::from(self.days) * 86_400)
+    }
+
+    /// [`Ctx::cutoff`] as a window: what the auto-clean may take.
+    fn older_than_days(&self) -> breakdown::Window {
+        breakdown::Window::before(self.cutoff().into())
     }
 }
 

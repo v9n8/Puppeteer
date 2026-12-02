@@ -3,23 +3,30 @@
 //! whose run no longer exists. The age guard matters too: a paste is saved
 //! before its run row exists.
 
+use super::breakdown::Window;
 use super::{fs_safe, Category, Ctx, Item, CAT_PASTES};
 use std::collections::HashSet;
 use std::path::Path;
 use std::time::SystemTime;
 
 pub(super) async fn plan(ctx: &Ctx) -> Result<Category, String> {
+    plan_with(ctx, ctx.older_than_days(), None).await
+}
+
+/// Orphan folders last changed within `window`. One changed at or after
+/// `fresh` is kept: its run may not be saved yet.
+pub(super) async fn plan_with(ctx: &Ctx, window: Window, fresh: Option<SystemTime>) -> Result<Category, String> {
     let runs: HashSet<String> = sqlx::query_scalar("SELECT id FROM runs")
         .fetch_all(&ctx.db)
         .await
         .map_err(|e| e.to_string())?
         .into_iter()
         .collect();
-    let (root, cutoff) = (ctx.app_data.join("pastes"), ctx.cutoff());
-    tokio::task::spawn_blocking(move || plan_in(&root, &runs, cutoff)).await.map_err(|e| e.to_string())
+    let root = ctx.app_data.join("pastes");
+    tokio::task::spawn_blocking(move || plan_in(&root, &runs, &window, fresh)).await.map_err(|e| e.to_string())
 }
 
-fn plan_in(root: &Path, runs: &HashSet<String>, cutoff: SystemTime) -> Category {
+fn plan_in(root: &Path, runs: &HashSet<String>, window: &Window, fresh: Option<SystemTime>) -> Category {
     let mut category = Category::new(CAT_PASTES);
     let Ok(entries) = std::fs::read_dir(root) else { return category };
     for entry in entries.flatten() {
@@ -30,10 +37,13 @@ fn plan_in(root: &Path, runs: &HashSet<String>, cutoff: SystemTime) -> Category 
             continue;
         }
         let path = entry.path();
-        if fs_safe::newest_mtime(&path).is_none_or(|t| t >= cutoff) {
+        let Some(changed) = fs_safe::newest_mtime(&path).filter(|t| window.contains_time(*t)) else { continue };
+        let size = fs_safe::size_of(&path);
+        if fresh.is_some_and(|fresh| changed >= fresh) {
+            category.kept_items += 1;
+            category.kept_bytes += size.0;
             continue;
         }
-        let size = fs_safe::size_of(&path);
         category.items.push(Item::path(root, path, size));
     }
     category
@@ -45,6 +55,10 @@ mod tests {
     use crate::storage_cleanup::tests::picked_path;
     use crate::storage_cleanup::fs_safe::tests::{backdate, days_ago, temp_dir, write};
 
+    fn before(days: u64) -> Window {
+        Window::before(days_ago(days).into())
+    }
+
     #[test]
     fn only_an_old_orphan_paste_goes() {
         let root = temp_dir("pastes");
@@ -55,7 +69,7 @@ mod tests {
             backdate(&root.join(run_id), days_ago(age));
         }
         let runs: HashSet<String> = ["live-old".to_string()].into();
-        let category = plan_in(&root, &runs, days_ago(30));
+        let category = plan_in(&root, &runs, &before(30), None);
         let picked: Vec<_> = category.items.iter().map(picked_path).collect();
         assert_eq!(picked, [root.join("orphan-old")]);
         std::fs::remove_dir_all(&root).unwrap();
@@ -68,9 +82,19 @@ mod tests {
         let image = crate::commands::paste_as_file::save_image_in(&root, "orphan", "image/png", "eA==").unwrap();
         backdate(&image, days_ago(90));
         backdate(&root.join("orphan"), days_ago(90));
-        let category = plan_in(&root, &HashSet::new(), days_ago(30));
+        let category = plan_in(&root, &HashSet::new(), &before(30), None);
         let picked: Vec<_> = category.items.iter().map(picked_path).collect();
         assert_eq!(picked, [root.join("orphan")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Its run may not be saved yet: counted as kept, never picked.
+    #[test]
+    fn an_orphan_changed_after_fresh_is_kept() {
+        let root = temp_dir("pastes-recent");
+        write(&root.join("orphan/p.txt"));
+        let category = plan_in(&root, &HashSet::new(), &Window::default(), Some(days_ago(1)));
+        assert_eq!((category.items.len(), category.kept_items), (0, 1));
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -81,7 +105,7 @@ mod tests {
         backdate(&root.join("orphan/old.txt"), days_ago(90));
         write(&root.join("orphan/new.txt"));
         backdate(&root.join("orphan"), days_ago(90));
-        assert!(plan_in(&root, &HashSet::new(), days_ago(30)).items.is_empty());
+        assert!(plan_in(&root, &HashSet::new(), &before(30), None).items.is_empty());
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

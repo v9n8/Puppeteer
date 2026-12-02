@@ -1,0 +1,106 @@
+//! Not-linked rows besides the transcripts: data whose session is gone, and
+//! the kinds the auto-clean already knows, each through its own planner with
+//! the filter in place of "older than N days".
+
+use super::filter::{Scope, Window};
+use super::snapshots::SnapshotUse;
+use super::{Row, ROW_ORPHAN_ATTACHMENTS, ROW_ORPHAN_SNAPSHOTS};
+use crate::storage_cleanup::fs_safe::{newest_mtime, size_of};
+use crate::storage_cleanup::{accounts, logs, pastes, sidecar_junk, tasks, trash, Category, Ctx};
+use std::collections::{BTreeSet, HashSet};
+use std::path::PathBuf;
+use std::time::SystemTime;
+
+/// Kept: changed within the last hour (its run may not be saved yet).
+const KEPT_RECENT: &str = super::unlinked::KEPT_RECENT;
+/// Kept: a deleted account's folder that still holds a run's transcript.
+pub(super) const KEPT_TRANSCRIPT: &str = "transcript";
+/// Kept: a Trash entry that must stay whole (protected, running, or part of a
+/// session or project that stays).
+pub(super) const KEPT_HELD: &str = "held";
+
+/// Pastes folders and `.puppeteer/runs/<id>/` folders with no run left.
+pub(super) async fn attachments_row(ctx: &Ctx, window: Window, fresh: SystemTime) -> Result<Row, String> {
+    let pasted = pastes::plan_with(ctx, window, Some(fresh)).await?;
+    let mut row = from_category(ROW_ORPHAN_ATTACHMENTS, &pasted, Some(KEPT_RECENT));
+    let runs: HashSet<String> = sqlx::query_scalar("SELECT id FROM runs").fetch_all(&ctx.db).await.map_err(|e| e.to_string())?.into_iter().collect();
+    // A path can belong to two project rows (removed, then added again).
+    let dirs: BTreeSet<PathBuf> = crate::commands::storage::puppeteer_dirs(&ctx.db, "runs").await.into_iter().collect();
+    let folders = tokio::task::spawn_blocking(move || {
+        let mut found = Row::new(ROW_ORPHAN_ATTACHMENTS);
+        for dir in &dirs {
+            for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                if !entry.file_type().is_ok_and(|t| t.is_dir()) || entry.file_name().to_str().is_none_or(|id| runs.contains(id)) {
+                    continue;
+                }
+                let path = entry.path();
+                let Some(changed) = newest_mtime(&path).filter(|t| window.contains_time(*t)) else { continue };
+                if changed >= fresh {
+                    found.keep(KEPT_RECENT);
+                } else {
+                    found.add(size_of(&path));
+                }
+            }
+        }
+        found
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    row.merge(folders);
+    Ok(row)
+}
+
+/// Snapshot blobs no `ok` snapshot needs, written within the window.
+pub(super) fn unused_snapshots_row(snapshots: &SnapshotUse, window: Window, fresh: SystemTime) -> Row {
+    let mut row = Row::new(ROW_ORPHAN_SNAPSHOTS);
+    for (path, len) in snapshots.unused() {
+        let Some(changed) = std::fs::metadata(path).and_then(|m| m.modified()).ok().filter(|t| window.contains_time(*t)) else { continue };
+        // A capture writes its blobs before its snapshot row.
+        if changed >= fresh {
+            row.keep(KEPT_RECENT);
+        } else {
+            row.add((len, 1));
+        }
+    }
+    row
+}
+
+pub(super) async fn tasks_row(ctx: &Ctx, scope: &Scope) -> Result<Row, String> {
+    let planned = tasks::plan_with(ctx, scope.window, scope.project_id.as_deref()).await?;
+    Ok(from_category(planned.id, &planned, None))
+}
+
+pub(super) async fn junk_row(ctx: &Ctx, window: Window) -> Result<Row, String> {
+    let planned = sidecar_junk::plan_with(ctx, window).await?;
+    Ok(from_category(planned.id, &planned, None))
+}
+
+pub(super) async fn accounts_row(ctx: &Ctx, window: Window) -> Result<Row, String> {
+    let planned = accounts::plan_with(ctx, window).await?;
+    Ok(from_category(planned.id, &planned, Some(KEPT_TRANSCRIPT)))
+}
+
+pub(super) async fn logs_row(ctx: &Ctx, window: Window) -> Result<Row, String> {
+    let planned = logs::plan_with(ctx, window).await?;
+    Ok(from_category(planned.id, &planned, None))
+}
+
+/// Sessions and projects in the Trash, aged by when they were trashed.
+pub(super) async fn trash_row(ctx: &Ctx, scope: &Scope) -> Result<Row, String> {
+    let planned = trash::plan_with(ctx, scope.clone()).await?;
+    let mut row = from_category(planned.id, &planned, Some(KEPT_HELD));
+    // A transcript's copies in other accounts are not counted (`trash`).
+    row.estimated = row.file_count > 0;
+    Ok(row)
+}
+
+/// A planner's category as a row: what it picked, and what it kept for
+/// `reason` (`None` for a planner that never keeps anything).
+fn from_category(id: &'static str, category: &Category, reason: Option<&str>) -> Row {
+    let summary = category.summary();
+    let mut row = Row::new(id);
+    row.add((summary.bytes, summary.files));
+    row.kept_items = category.kept_items;
+    row.kept_reason = reason.filter(|_| category.kept_items > 0).map(str::to_string);
+    row
+}

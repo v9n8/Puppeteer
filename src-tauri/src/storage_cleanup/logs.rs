@@ -2,6 +2,7 @@
 //! (`tracing_appender::rolling::daily`, `lib.rs`). A day older than N goes;
 //! today's file, which the app still writes, never does.
 
+use super::breakdown::Window;
 use super::{fs_safe, Category, Ctx, Item, CAT_APP_LOGS};
 use chrono::NaiveDate;
 use std::path::Path;
@@ -9,12 +10,23 @@ use std::path::Path;
 const PREFIX: &str = "puppeteer.log.";
 
 pub(super) async fn plan(ctx: &Ctx) -> Result<Category, String> {
-    let dir = ctx.app_data.join("logs");
-    let (today, days) = (ctx.now.date_naive(), ctx.days);
-    tokio::task::spawn_blocking(move || plan_in(&dir, today, days)).await.map_err(|e| e.to_string())
+    let days = i64::from(ctx.days);
+    plan_by(ctx, move |today, date, _| (today - date).num_days() > days).await
 }
 
-fn plan_in(dir: &Path, today: NaiveDate, days: u32) -> Category {
+/// Past days' logs last written within `window`.
+pub(super) async fn plan_with(ctx: &Ctx, window: Window) -> Result<Category, String> {
+    plan_by(ctx, move |_, _, path| std::fs::metadata(path).and_then(|m| m.modified()).is_ok_and(|t| window.contains_time(t))).await
+}
+
+/// Past days' logs that `picks(today, day, path)` takes.
+async fn plan_by(ctx: &Ctx, picks: impl Fn(NaiveDate, NaiveDate, &Path) -> bool + Send + 'static) -> Result<Category, String> {
+    let dir = ctx.app_data.join("logs");
+    let today = ctx.now.date_naive();
+    tokio::task::spawn_blocking(move || plan_in(&dir, today, picks)).await.map_err(|e| e.to_string())
+}
+
+fn plan_in(dir: &Path, today: NaiveDate, picks: impl Fn(NaiveDate, NaiveDate, &Path) -> bool) -> Category {
     let mut category = Category::new(CAT_APP_LOGS);
     let Ok(entries) = std::fs::read_dir(dir) else { return category };
     for entry in entries.flatten() {
@@ -22,10 +34,10 @@ fn plan_in(dir: &Path, today: NaiveDate, days: u32) -> Category {
             continue;
         }
         let Some(date) = entry.file_name().to_str().and_then(log_date) else { continue };
-        if date >= today || (today - date).num_days() <= i64::from(days) {
+        let path = entry.path();
+        if date >= today || !picks(today, date, &path) {
             continue;
         }
-        let path = entry.path();
         let size = fs_safe::size_of(&path);
         category.items.push(Item::path(dir, path, size));
     }
@@ -59,7 +71,7 @@ mod tests {
         ] {
             write(&dir.join(name));
         }
-        let category = plan_in(&dir, today, 30);
+        let category = plan_in(&dir, today, |today, date, _| (today - date).num_days() > 30);
         let mut picked: Vec<String> = category.items.iter().map(picked_name).collect();
         picked.sort();
         assert_eq!(picked, ["puppeteer.log.2025-01-01", "puppeteer.log.2026-10-23"]);
@@ -70,6 +82,6 @@ mod tests {
     #[test]
     fn a_missing_logs_folder_plans_nothing() {
         let dir = temp_dir("logs-missing").join("logs");
-        assert!(plan_in(&dir, NaiveDate::from_ymd_opt(2026, 11, 23).unwrap(), 30).items.is_empty());
+        assert!(plan_in(&dir, NaiveDate::from_ymd_opt(2026, 11, 23).unwrap(), |_, _, _| true).items.is_empty());
     }
 }

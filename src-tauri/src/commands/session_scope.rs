@@ -182,9 +182,14 @@ fn pick<'a>(cwd: &Path, claimants: &[(&'a Project, Vec<Root>)]) -> Option<&'a Pr
 }
 
 /// [`pick`] over every project, reading roots again once when none claims `cwd`.
-fn owner<'a>(cwd: &str, projects: &'a [Project]) -> Option<&'a Project> {
+pub(crate) fn owner<'a>(cwd: &str, projects: &'a [Project]) -> Option<&'a Project> {
     let cwd = Path::new(cwd);
     pick(cwd, &claimants(projects, ROOTS_FRESH)).or_else(|| pick(cwd, &claimants(projects, ROOTS_RETRY)))
+}
+
+/// [`may_hold`] for the roots of the project at `project`.
+pub(crate) fn project_may_hold(dir_name: &str, project: &str) -> bool {
+    may_hold(dir_name, &roots_of(project, ROOTS_FRESH))
 }
 
 /// Cheap pre-check on a transcript folder's name: it can only hold sessions of
@@ -193,7 +198,7 @@ fn may_hold(dir_name: &str, roots: &[Root]) -> bool {
     roots.iter().any(|r| r.path.to_str().is_some_and(|p| dir_name.starts_with(&encode_project_dir(p))))
 }
 
-async fn projects(db: &sqlx::SqlitePool) -> Result<Vec<Project>, String> {
+pub(crate) async fn projects(db: &sqlx::SqlitePool) -> Result<Vec<Project>, String> {
     let rows: Vec<(String, String, String)> =
         sqlx::query_as("SELECT id, name, path FROM projects").fetch_all(db).await.map_err(|e| e.to_string())?;
     Ok(rows.into_iter().map(|(id, name, path)| Project { id, name, path }).collect())

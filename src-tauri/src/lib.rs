@@ -116,6 +116,7 @@ use commands::stats::{
 };
 use commands::storage::get_storage_stats;
 use storage_cleanup::commands::{preview_storage_cleanup, run_storage_cleanup};
+use storage_cleanup::breakdown::get_storage_breakdown;
 use storage_cleanup::compact::compact_database;
 use commands::trash::list_trash;
 use commands::instruction_checks::get_instruction_warnings;
@@ -741,6 +742,7 @@ pub fn run() {
             reconcile_claude_sessions,
             reconcile_codex_sessions,
             get_storage_stats,
+            get_storage_breakdown,
             preview_storage_cleanup,
             run_storage_cleanup,
             compact_database,

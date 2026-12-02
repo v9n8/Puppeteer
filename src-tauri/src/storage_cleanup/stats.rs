@@ -66,34 +66,56 @@ fn add((a, b): (u64, u64), (c, d): (u64, u64)) -> (u64, u64) {
     (a + c, b + d)
 }
 
-fn rows(inputs: &Inputs) -> Vec<StorageCategory> {
-    let data = &inputs.app_data;
-    let accounts_root = data.join("claude-accounts");
-    let live = inputs.accounts.clone().unwrap_or_default();
+/// Claude account folders under `accounts_root`: (deleted accounts' whole
+/// folders, live accounts' everything but the transcripts in `projects/`,
+/// which are a row of their own).
+pub(super) fn account_sizes(accounts_root: &Path, live: &[(String, PathBuf)]) -> ((u64, u64), (u64, u64)) {
     let live_ids: HashSet<&str> = live.iter().map(|(id, _)| id.as_str()).collect();
     let live_dirs: HashSet<PathBuf> = live.iter().map(|(_, dir)| canonical(dir)).collect();
-
-    // Accounts: a folder no account owns is a deleted one's; in a live one,
-    // everything but the transcripts (`projects/`, a row of its own).
     let (mut deleted, mut other) = ((0, 0), (0, 0));
-    if inputs.accounts.is_some() {
-        for entry in std::fs::read_dir(&accounts_root).into_iter().flatten().flatten() {
-            if !entry.file_type().is_ok_and(|t| t.is_dir()) {
-                continue;
-            }
-            let dir = entry.path();
-            let name = entry.file_name();
-            if live_ids.contains(name.to_string_lossy().as_ref()) || live_dirs.contains(&canonical(&dir)) {
-                for part in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-                    if part.file_name() != "projects" {
-                        other = add(other, size_of(&part.path()));
-                    }
-                }
-            } else {
-                deleted = add(deleted, size_of(&dir));
-            }
+    for entry in std::fs::read_dir(accounts_root).into_iter().flatten().flatten() {
+        if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let dir = entry.path();
+        let name = entry.file_name();
+        if live_ids.contains(name.to_string_lossy().as_ref()) || live_dirs.contains(&canonical(&dir)) {
+            other = add(other, size_except(&dir, "projects"));
+        } else {
+            deleted = add(deleted, size_of(&dir));
         }
     }
+    (deleted, other)
+}
+
+/// `dir` without its child `skip`.
+fn size_except(dir: &Path, skip: &str) -> (u64, u64) {
+    std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|part| part.file_name() != skip).fold((0, 0), |sum, part| add(sum, size_of(&part.path())))
+}
+
+/// The Codex account folders without their rollouts (`<home>/sessions`), which
+/// the Codex rows count.
+pub(super) fn codex_accounts_size(app_data: &Path) -> (u64, u64) {
+    let root = app_data.join("codex-accounts");
+    std::fs::read_dir(&root).into_iter().flatten().flatten().fold((0, 0), |sum, entry| {
+        let part = if entry.file_type().is_ok_and(|t| t.is_dir()) { size_except(&entry.path(), "sessions") } else { size_of(&entry.path()) };
+        add(sum, part)
+    })
+}
+
+/// The database with its WAL and shared-memory files.
+pub(super) fn database_size(app_data: &Path) -> (u64, u64) {
+    ["data.db", "data.db-wal", "data.db-shm"]
+        .iter()
+        .filter_map(|f| std::fs::metadata(app_data.join(f)).ok())
+        .fold((0, 0), |(bytes, files), m| (bytes + m.len(), files + 1))
+}
+
+fn rows(inputs: &Inputs) -> Vec<StorageCategory> {
+    let data = &inputs.app_data;
+    let live = inputs.accounts.clone().unwrap_or_default();
+    // An unreadable account table shows no deleted account.
+    let (deleted, other) = if inputs.accounts.is_some() { account_sizes(&data.join("claude-accounts"), &live) } else { ((0, 0), (0, 0)) };
 
     let mut junk = (0, 0);
     let configs = inputs.home.iter().map(|h| h.join(".claude")).chain(live.iter().map(|(_, d)| d.clone()));
@@ -108,10 +130,7 @@ fn rows(inputs: &Inputs) -> Vec<StorageCategory> {
     }
 
     let trash = inputs.trashed.iter().fold((0, 0), |sum, f| add(sum, size_of(f)));
-    let database = ["data.db", "data.db-wal", "data.db-shm"]
-        .iter()
-        .filter_map(|f| std::fs::metadata(data.join(f)).ok())
-        .fold((0, 0), |(bytes, files), m| (bytes + m.len(), files + 1));
+    let database = database_size(data);
 
     vec![
         row("app_logs", "App logs", "Puppeteer's own log, one file per day. Days older than the auto-clean age are removed; today's file never is.", "<app data>/logs", size_of(&data.join("logs")), false),
@@ -122,7 +141,7 @@ fn rows(inputs: &Inputs) -> Vec<StorageCategory> {
         row("deleted_accounts", "Deleted Claude accounts", "Folders of Claude accounts that were removed. Cleaned unless a session's transcript is still inside.", "<app data>/claude-accounts", deleted, false),
         row("sidecar_junk", "Model check / translate transcripts", "Transcripts the model check and translation left in the temp folder's project (already counted in Claude CLI sessions). Never resumed.", "~/.claude/projects/<temp folder>", junk, true),
         row("account_other", "Claude account settings and caches", "Everything in the managed Claude accounts except transcripts: plugins, backups, shell snapshots, caches. Shown only.", "<app data>/claude-accounts", other, false),
-        row("codex_accounts", "Codex accounts", "Managed Codex account folders. Shown only.", "<app data>/codex-accounts", size_of(&data.join("codex-accounts")), false),
+        row("codex_accounts", "Codex accounts", "Managed Codex account folders, without their sessions (counted in Codex CLI sessions). Shown only.", "<app data>/codex-accounts", codex_accounts_size(data), false),
         row("database", "Database", "Puppeteer's database. Compact it to give back the space of deleted rows.", "<app data>/data.db", database, false),
     ]
 }
@@ -147,6 +166,7 @@ mod tests {
             write(&data.join(rel));
         }
         write(&data.join("claude-accounts/live/projects/p/s.jsonl"));
+        write(&data.join("codex-accounts/c1/sessions/2026/11/01/rollout-x.jsonl"));
         write(&data.join("claude-accounts/live/plugins/x.json"));
         write(&data.join("claude-accounts/live/.claude.json"));
         write(&data.join("claude-accounts/gone/.claude.json"));
