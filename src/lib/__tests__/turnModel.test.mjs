@@ -55,6 +55,16 @@ test('T5: Copy of the answer leaves out the subagent prose', () => {
   assert.equal(copied, 'A')
 })
 
+test('T5b: Copy of the answer leaves out the narration folded into the block, not the one a stopped turn keeps', () => {
+  const entries = [user('q'), text('Reading.'), tool('Read'), text('Now the tests.'), tool('Bash'), text('All green.'), result()]
+  const [[, f]] = answerRows(entries)
+  assert.equal(turnAnswerText(entries, f.from, f.to, turnActivity(entries, false).memberOf), 'All green.')
+
+  const stopped = [user('q'), text('Reading.'), tool('Read'), text('Now the tests.'), tool('Bash'), { kind: 'injected', source: 'interrupt', text: 'stopped' }]
+  const [[, g]] = answerRows(stopped)
+  assert.equal(turnAnswerText(stopped, g.from, g.to, turnActivity(stopped, false).memberOf), 'Now the tests.')
+})
+
 test('an engine turn with only subagent work after a result gets a block but no answer row', () => {
   const entries = [user('q'), text('A'), result(), tool('Read', sub), text('sub note', sub)]
   const map = turnActivity(entries, false)

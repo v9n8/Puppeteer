@@ -29,7 +29,7 @@ import ToolResultImages from './sessions/ToolResultImages.vue'
 import { CollapsibleMessage } from '@/components/ui'
 import { pickSurface } from '@/lib/selectionSurface'
 import { selectionHost, selectionQuoteNote, selectionSurfaces, surfaceEls } from '@/composables/useSelectionSurface'
-import { turnAnswerText, turnFooters, turnPromptAt, type TurnAction, type TurnFooter } from '@/lib/turnActions'
+import { answerAnchorAt, turnAnswerText, turnFooters, turnPromptAt, type TurnAction, type TurnFooter } from '@/lib/turnActions'
 import {
   activityMatches, activityOpen, formatActivityDuration, subagentFindHits, turnActivity, type TurnActivity, type TurnActivityMap,
 } from '@/lib/turnActivity'
@@ -858,11 +858,8 @@ const fullscreen = ref<Fullscreen | null>(null)
 // The Quote under an answer points at the answer's first message: the whole
 // message (start = end), as the quote is the whole answer.
 function answerAnchor(f: TurnFooter): QuoteAnchor | null {
-  for (let k = f.from; k <= f.to && k < props.entries.length; k++) {
-    const e = props.entries[k]
-    if (e.kind === 'text' && e.mid) return { entryId: e.mid, block: e.block ?? 0, start: 0, end: 0 }
-  }
-  return null
+  const e = props.entries[answerAnchorAt(props.entries, f.from, f.to, activity.value.memberOf)]
+  return e?.kind === 'text' && e.mid ? { entryId: e.mid, block: e.block ?? 0, start: 0, end: 0 } : null
 }
 
 async function runTurnAction(i: number, action: TurnAction, from: DOMRect): Promise<boolean> {
@@ -870,7 +867,7 @@ async function runTurnAction(i: number, action: TurnAction, from: DOMRect): Prom
   if (!f) return false
   const e = props.entries[i]
   const question = f.side === 'question'
-  const text = question ? (e.kind === 'user' ? e.text : '') : turnAnswerText(props.entries, f.from, f.to)
+  const text = question ? (e.kind === 'user' ? e.text : '') : turnAnswerText(props.entries, f.from, f.to, activity.value.memberOf)
   switch (action) {
     case 'copy':
       try {

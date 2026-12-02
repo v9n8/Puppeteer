@@ -2,7 +2,7 @@
 // Run: node --test src/lib/__tests__/turnActions.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { TURN_ACTION_FEATURES, turnActions, turnAnswerText, turnFooters, turnPromptAt } from '../turnActions.ts'
+import { TURN_ACTION_FEATURES, answerAnchorAt, turnActions, turnAnswerText, turnFooters, turnPromptAt } from '../turnActions.ts'
 
 const user = (text) => ({ kind: 'user', text })
 const text = (t) => ({ kind: 'text', text: t })
@@ -121,6 +121,25 @@ test('turnAnswerText: stays inside the range', () => {
   const entries = [text('before'), text('inside'), text('after')]
   assert.equal(turnAnswerText(entries, 1, 1), 'inside')
   assert.equal(turnAnswerText(entries, 2, 9), 'after')
+})
+
+test('turnAnswerText: leaves out the entries folded into the turn\'s block', () => {
+  const entries = [text('Reading.'), tool(), text('Now the tests.'), tool(), text('All green.'), result('')]
+  assert.equal(turnAnswerText(entries, 0, 5, new Map([[0, 0], [1, 0], [2, 0], [3, 0]])), 'All green.')
+  assert.equal(turnAnswerText(entries, 0, 5, new Set()), 'Reading.\n\nNow the tests.\n\nAll green.', 'nothing folded')
+})
+
+test('answerAnchorAt: the first answer text with a message id that is not folded', () => {
+  const entries = [
+    { kind: 'text', text: 'Reading.', mid: 'm1' }, // folded
+    { kind: 'text', text: 'sub', mid: 'm2', sub: true },
+    { kind: 'text', text: '  ', mid: 'm3' },
+    { kind: 'text', text: 'no id' },
+    { kind: 'text', text: 'Answer.', mid: 'm4' },
+  ]
+  assert.equal(answerAnchorAt(entries, 0, 4, new Set([0])), 4)
+  assert.equal(answerAnchorAt(entries, 0, 4), 0, 'nothing folded')
+  assert.equal(answerAnchorAt(entries, 1, 3), -1, 'none in range')
 })
 
 const allOn = () => true

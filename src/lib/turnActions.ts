@@ -50,7 +50,12 @@ interface EntryLike {
   turn?: number
   /** Written by a subagent (see lib/streamEvents `StreamEntry`). */
   sub?: boolean
+  /** The engine's id of the message a text came from (see lib/streamEvents `StreamEntry`). */
+  mid?: string
 }
+
+/** Entries folded into a turn's block (lib/turnActivity `memberOf`): not part of the answer. */
+type Folded = { has(i: number): boolean }
 
 const turnOf = (e: EntryLike | undefined): number | null =>
   e?.kind === 'user' && typeof e.turn === 'number' ? e.turn : null
@@ -66,15 +71,28 @@ function answerText(e: EntryLike): string {
 
 /**
  * The turn's answer as the markdown it was rendered from: every answer text in
- * `[from, to]`, one blank line apart.
+ * `[from, to]` that is not `folded` (the narration a closed block hides), one
+ * blank line apart.
  */
-export function turnAnswerText(entries: readonly EntryLike[], from: number, to: number): string {
+export function turnAnswerText(entries: readonly EntryLike[], from: number, to: number, folded?: Folded): string {
   const parts: string[] = []
   for (let i = from; i <= to && i < entries.length; i++) {
-    const text = answerText(entries[i])
+    const text = folded?.has(i) ? '' : answerText(entries[i])
     if (text) parts.push(text.trim())
   }
   return parts.join('\n\n')
+}
+
+/**
+ * Where a quote of the turn's answer points: the first answer text in
+ * `[from, to]` that is not `folded` and carries a message id; -1 when none.
+ */
+export function answerAnchorAt(entries: readonly EntryLike[], from: number, to: number, folded?: Folded): number {
+  for (let i = from; i <= to && i < entries.length; i++) {
+    const e = entries[i]
+    if (e.kind === 'text' && e.mid && !folded?.has(i) && answerText(e)) return i
+  }
+  return -1
 }
 
 /**
