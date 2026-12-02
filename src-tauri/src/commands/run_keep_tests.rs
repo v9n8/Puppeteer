@@ -176,3 +176,59 @@ async fn codex_runs_follow_the_same_rule() {
     assert_eq!(trash_all_runs_inner(&db, &registry, None, "p1").await.unwrap(), 1);
     assert_eq!(live(&db).await, ["archived", "c", "cw", "pinned"]);
 }
+
+/// Any running or held member keeps every other member of its tree: its conductor,
+/// its sibling workers and its own workers. A trashed member holds nothing.
+#[tokio::test]
+async fn one_holding_member_keeps_the_whole_tree() {
+    let db = test_db().await;
+    insert(
+        &db,
+        &[
+            // Pinned worker beside a plain sibling.
+            ("a", "p1", "claude", "done", 0, 0, false, None),
+            ("a1", "p1", "claude", "done", 1, 0, false, Some("a")),
+            ("a2", "p1", "claude", "done", 0, 0, false, Some("a")),
+            // Running worker beside a plain sibling.
+            ("b", "p1", "claude", "done", 0, 0, false, None),
+            ("b1", "p1", "claude", "running", 0, 0, false, Some("b")),
+            ("b2", "p1", "codex", "error", 0, 0, false, Some("b")),
+            // Lone running worker under a plain conductor.
+            ("c", "p1", "claude", "done", 0, 0, false, None),
+            ("c1", "p1", "claude", "running", 0, 0, false, Some("c")),
+            // Running conductor.
+            ("d", "p1", "claude", "running", 0, 0, false, None),
+            ("d1", "p1", "claude", "done", 0, 0, false, Some("d")),
+            ("d2", "p1", "claude", "done", 0, 0, false, Some("d")),
+            // Pinned sibling already in the Trash.
+            ("e", "p1", "claude", "done", 0, 0, false, None),
+            ("e1", "p1", "claude", "done", 1, 0, false, Some("e")),
+            ("e2", "p1", "claude", "done", 0, 0, false, Some("e")),
+        ],
+    )
+    .await;
+    sqlx::query("UPDATE runs SET deleted_at = 'd' WHERE id = 'e1'").execute(&db).await.unwrap();
+    assert_eq!(
+        reasons(&db).await,
+        [
+            r("a", Some("tree")),
+            r("a1", Some("pinned")),
+            r("a2", Some("tree")),
+            r("b", Some("tree")),
+            r("b1", Some("running")),
+            r("b2", Some("tree")),
+            r("c", Some("tree")),
+            r("c1", Some("running")),
+            r("d", Some("running")),
+            r("d1", Some("tree")),
+            r("d2", Some("tree")),
+            r("e", None),
+            r("e1", Some("pinned")),
+            r("e2", None),
+        ]
+    );
+
+    let registry = crate::runs::new_registry();
+    assert_eq!(trash_all_runs_inner(&db, &registry, None, "p1").await.unwrap(), 2, "e and e2");
+    assert_eq!(live(&db).await, ["a", "a1", "a2", "b", "b1", "b2", "c", "c1", "d", "d1", "d2"]);
+}

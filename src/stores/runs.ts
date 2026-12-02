@@ -738,7 +738,7 @@ export const useRunsStore = defineStore('runs', () => {
     for (const id of trashed) runMeta.delete(id)
   }
 
-  /** "Clear all": moves every run but running / pinned / protected / archived trees to the Trash. */
+  /** "Clear all": moves every run to the Trash but whole trees with a running / pinned / protected / archived member. */
   async function deleteAllRuns(project_id: string): Promise<number> {
     const count = await invoke<number>('trash_all_runs', { projectId: project_id })
     runs.value = keptByClearAll(runs.value)

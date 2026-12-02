@@ -43,7 +43,7 @@
   "deleteRunMessage": "Move {label} to the Trash? Its worker sessions go with it. Nothing is removed from disk until it is deleted permanently from the Trash.",
   "runDeleted": "Run moved to Trash",
   "deleteAllRunsTitle": "Delete all runs",
-  "deleteAllRunsMessage": "Move all runs of this project to the Trash? Running, pinned, protected and archived runs are skipped, together with their conductor or workers. Nothing is removed from disk until they are deleted permanently from the Trash.",
+  "deleteAllRunsMessage": "Move all runs of this project to the Trash? Running, pinned, protected and archived runs are skipped, together with their whole conductor/worker tree. Nothing is removed from disk until they are deleted permanently from the Trash.",
   "deleteAll": "Delete all",
   "allRunsDeleted": "All runs moved to Trash",
   "labelSession": "Session",

@@ -10,23 +10,17 @@ interface KeepableRun {
   conductor_run_id?: string | null
 }
 
-function isHeld(run: KeepableRun): boolean {
-  return !!run.pinned || !!run.protected || !!run.archived_at
+function holdsTree(run: KeepableRun): boolean {
+  return run.status === 'running' || !!run.pinned || !!run.protected || !!run.archived_at
 }
 
 /**
- * The runs a bulk cleanup keeps: running, pinned, protected or archived ones, and the
- * whole tree around a held one (trashing a conductor takes its workers along).
+ * The runs a bulk cleanup keeps: running, pinned, protected or archived ones, and every
+ * member of their conductor/worker tree (trashing a conductor takes its workers along).
+ * `runs` are the live (not trashed) runs, so a trashed member holds nothing.
  */
 export function keptByClearAll<T extends KeepableRun>(runs: readonly T[]): T[] {
-  const held = runs.filter(isHeld)
-  const heldIds = new Set(held.map(r => r.id))
-  const withHeldWorker = new Set(held.map(r => r.conductor_run_id).filter(id => id != null))
-  return runs.filter(
-    r =>
-      r.status === 'running' ||
-      heldIds.has(r.id) ||
-      withHeldWorker.has(r.id) ||
-      (r.conductor_run_id != null && heldIds.has(r.conductor_run_id)),
-  )
+  const treeOf = (r: KeepableRun) => r.conductor_run_id ?? r.id
+  const heldTrees = new Set(runs.filter(holdsTree).map(treeOf))
+  return runs.filter(r => heldTrees.has(treeOf(r)))
 }

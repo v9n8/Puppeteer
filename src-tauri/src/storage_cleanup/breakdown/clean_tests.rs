@@ -1,4 +1,4 @@
-use super::super::tests::{ago, row, sql, Machine};
+use super::super::tests::{ago, row, sql, Machine, T1, T2, T4};
 use super::*;
 use crate::storage_cleanup::breakdown::{ROW_ACCOUNT_OTHER, ROW_DATABASE};
 use crate::storage_cleanup::CAT_WORKTREES;
@@ -239,4 +239,83 @@ fn a_remote_controller_cannot_clean() {
     use crate::remote::guard::{is_local_only_command, refuses_invoke};
     assert!(is_local_only_command("clean_storage_selection"));
     assert!(refuses_invoke(crate::remote::ipc::BRIDGE_LABEL, "clean_storage_selection"));
+}
+
+/// Insert old Claude sessions of `p1` as `(id, pinned, archived, conductor)`.
+async fn insert_tree(machine: &Machine, rows: &[(&str, i64, bool, &str)]) {
+    let insert = "INSERT INTO runs (id, project_id, type, created_at, status, engine, last_activity_at, pinned, archived_at, conductor_run_id) \
+                  VALUES (?, 'p1', 'session', 'c', 'done', 'claude', ?, ?, NULLIF(?, ''), NULLIF(?, ''))";
+    for (id, pinned, archived, conductor) in rows {
+        let archived_at = if *archived { "2026-11-01T00:00:00Z" } else { "" };
+        sql(&machine.ctx.db, insert, &[id.to_string(), ago(40), pinned.to_string(), archived_at.into(), conductor.to_string()]).await;
+    }
+}
+
+const HELD_TREES: &[(&str, i64, bool, &str)] = &[
+    // Pinned worker under a plain conductor, beside a plain sibling.
+    ("c", 0, false, ""),
+    ("cw1", 1, false, "c"),
+    ("cw2", 0, false, "c"),
+    // Lone archived session.
+    ("arch", 0, true, ""),
+    // Plain worker of an archived conductor.
+    ("ac", 0, true, ""),
+    ("acw", 0, false, "ac"),
+    // Plain tree.
+    ("p", 0, false, ""),
+    ("pw", 0, false, "p"),
+];
+
+#[tokio::test]
+async fn held_sessions_and_their_trees_are_kept_with_their_reason() {
+    let machine = Machine::new().await;
+    insert_tree(&machine, HELD_TREES).await;
+    let outcome = clean(&machine, over_30_days(), &[ROW_CLAUDE_SESSIONS]).await.unwrap();
+    assert_eq!(trashed(&machine).await, ["p", "pw", "r1", "r3"]);
+    assert_eq!(outcome.trashed_sessions, 3, "r1, p and pw");
+    assert_eq!(kept(&outcome), [(ROW_CLAUDE_SESSIONS, "archived", 2), (ROW_CLAUDE_SESSIONS, "pinned", 1), (ROW_CLAUDE_SESSIONS, "tree", 3)]);
+    let archived: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM runs WHERE archived_at = '2026-11-01T00:00:00Z' ORDER BY id").fetch_all(&machine.ctx.db).await.unwrap();
+    assert_eq!(archived, ["ac", "arch"], "archived sessions stay in the archive");
+    machine.close().await;
+}
+
+/// "Clear all sessions" and the Storage tab keep the same sessions of the same project.
+#[tokio::test]
+async fn clear_all_and_the_storage_tab_keep_the_same_sessions() {
+    let rows: Vec<(&str, i64, bool, &str)> = HELD_TREES.iter().copied().chain([("rw", 0, false, "r")]).collect();
+    let mut live = Vec::new();
+    for storage_tab in [false, true] {
+        let machine = Machine::new().await;
+        insert_tree(&machine, &rows).await;
+        // A running conductor: its plain worker stays with it.
+        let insert = "INSERT INTO runs (id, project_id, type, created_at, status, engine, last_activity_at) VALUES ('r', 'p1', 'session', 'c', 'running', 'claude', ?)";
+        sql(&machine.ctx.db, insert, &[ago(40)]).await;
+        if storage_tab {
+            let filter = StorageFilter { project_id: Some("p1".into()), ..Default::default() };
+            clean(&machine, filter, &[ROW_CLAUDE_SESSIONS, ROW_CODEX_SESSIONS]).await.unwrap();
+        } else {
+            crate::commands::runs::trash_all_runs_inner(&machine.ctx.db, &machine.ctx.registry, None, "p1").await.unwrap();
+        }
+        let ids: Vec<String> =
+            sqlx::query_scalar("SELECT id FROM runs WHERE deleted_at IS NULL ORDER BY id").fetch_all(&machine.ctx.db).await.unwrap();
+        live.push(ids);
+        machine.close().await;
+    }
+    assert_eq!(live[0], ["ac", "acw", "arch", "c", "cw1", "cw2", "r", "rw"]);
+    assert_eq!(live[1], live[0]);
+}
+
+#[tokio::test]
+async fn an_unlinked_rollout_in_a_codex_account_home_is_deleted() {
+    let machine = Machine::new().await;
+    let store = machine.ctx.app_data.join("codex-accounts/c1/sessions/2026/10/01");
+    let rollout = |thread: &str| store.join(format!("rollout-2026-10-01T00-00-00-{thread}.jsonl"));
+    assert!(rollout(T4).exists());
+    let outcome = clean(&machine, over_30_days(), &[ROW_CODEX_UNLINKED]).await.unwrap();
+    assert!(!rollout(T4).exists(), "not linked to any session");
+    assert!(rollout(T1).exists() && rollout(T2).exists(), "r2's thread and its child stay");
+    assert!(machine.ctx.app_data.join("codex-accounts/c1/auth.json").exists());
+    assert_eq!((outcome.deleted_files, outcome.trashed_sessions), (2, 0), "T4 here and T3 in ~/.codex");
+    machine.close().await;
 }

@@ -8,10 +8,10 @@ use crate::storage_cleanup::tests::test_db;
 use chrono::Utc;
 use std::path::Path;
 
-const T1: &str = "11111111-1111-1111-1111-111111111111";
-const T2: &str = "22222222-2222-2222-2222-222222222222";
-const T3: &str = "33333333-3333-3333-3333-333333333333";
-const T4: &str = "44444444-4444-4444-4444-444444444444";
+pub(super) const T1: &str = "11111111-1111-1111-1111-111111111111";
+pub(super) const T2: &str = "22222222-2222-2222-2222-222222222222";
+pub(super) const T3: &str = "33333333-3333-3333-3333-333333333333";
+pub(super) const T4: &str = "44444444-4444-4444-4444-444444444444";
 
 /// A machine with one item of every kind, all 40 days old, in project `p1`.
 pub(super) struct Machine {

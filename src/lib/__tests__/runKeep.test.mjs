@@ -39,3 +39,26 @@ test('a held conductor keeps its plain workers', () => {
   ]
   assert.deepEqual(ids(runs), ['c', 'w', 'a', 'aw'])
 })
+
+test('a pinned or running worker keeps its conductor and every sibling', () => {
+  const runs = [
+    { id: 'a', status: 'done' },
+    { id: 'a1', status: 'done', pinned: true, conductor_run_id: 'a' },
+    { id: 'a2', status: 'done', conductor_run_id: 'a' },
+    { id: 'b', status: 'done' },
+    { id: 'b1', status: 'running', conductor_run_id: 'b' },
+    { id: 'b2', status: 'error', conductor_run_id: 'b' },
+    { id: 'c', status: 'done' },
+    { id: 'c1', status: 'done', conductor_run_id: 'c' },
+  ]
+  assert.deepEqual(ids(runs), ['a', 'a1', 'a2', 'b', 'b1', 'b2'])
+})
+
+test('a running conductor keeps its workers', () => {
+  const runs = [
+    { id: 'd', status: 'running' },
+    { id: 'd1', status: 'done', conductor_run_id: 'd' },
+    { id: 'd2', status: 'done', conductor_run_id: 'd' },
+  ]
+  assert.deepEqual(ids(runs), ['d', 'd1', 'd2'])
+})
