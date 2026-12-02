@@ -125,6 +125,65 @@ async fn wake_conductor_for_worker(
     wake_conductor(app, cst, &conductor_run_id).await;
 }
 
+/// What a wake does, settled before any resume or send.
+#[derive(Debug)]
+enum Prepared {
+    /// Nothing now: the server is down, the conductor is mid-turn (deferred),
+    /// its row cannot be read, or another wake holds the slot.
+    Nothing,
+    /// The conductor had read every worker itself (CO-10).
+    Skipped(crate::conductor::worker_results::Skip),
+    Send(Nudge),
+}
+
+#[derive(Debug)]
+struct Nudge {
+    alive: bool,
+    results: Vec<crate::conductor::worker_results::WorkerResult>,
+    idle_turns: Vec<(String, u64)>,
+    text: String,
+}
+
+/// Everything [`wake_conductor`] decides before it resumes or sends: it needs
+/// no running app, so it is what the tests drive.
+async fn prepare(db: &Db, registry: &RunRegistry, cst: &ConductorState, conductor_run_id: &str) -> Prepared {
+    // Server down (the switch went off and nothing was left running): a resume
+    // would be a plain run that cannot follow the nudge.
+    if cst.port() == 0 {
+        return Prepared::Nothing;
+    }
+    if cst.defer_wake_if_busy(conductor_run_id) {
+        return Prepared::Nothing;
+    }
+    let alive = match super::tools::worker_status(db, conductor_run_id).await {
+        Ok(s) => s == "running",
+        Err(_) => return Prepared::Nothing,
+    };
+    if !cst.begin_wake_turn(conductor_run_id) {
+        return Prepared::Nothing;
+    }
+
+    let idle = super::idle::idle_turns(registry).await;
+    let mut results = crate::conductor::worker_results::collect(db, conductor_run_id, &idle).await;
+    // The conductor already read every one of them with session_read (often
+    // right after session_wait, CO-10): a wake would cost a whole model call
+    // over its context just to repeat that. Skip it and move the mark past them.
+    let skip = crate::conductor::worker_results::skip_if_read(db, registry, conductor_run_id, &results).await;
+    if skip != crate::conductor::worker_results::Skip::No {
+        return Prepared::Skipped(skip);
+    }
+    // Counted before the reports are read: a turn that begins after this is
+    // not covered by them (`idle::settle_exit`). Noted as reported only once
+    // the nudge's turn starts (CO-14, `worker_results::confirm`).
+    let idle_turns: Vec<(String, u64)> = results
+        .iter()
+        .filter(|r| r.status == "idle")
+        .map(|r| (r.id.clone(), super::idle::turns(&r.id)))
+        .collect();
+    let text = crate::conductor::worker_results::nudge(db, conductor_run_id, &mut results).await;
+    Prepared::Send(Nudge { alive, results, idle_turns, text })
+}
+
 /// Nudge a conductor to read its finished workers. Three cases:
 ///   • mid-turn → defer; the nudge is delivered when that turn ends (injecting
 ///     now would collide with the in-flight turn);
@@ -138,48 +197,21 @@ async fn wake_conductor(
     cst: &crate::conductor::ConductorState,
     conductor_run_id: &str,
 ) {
-    // Server down (the switch went off and nothing was left running): a resume
-    // would be a plain run that cannot follow the nudge.
-    if cst.port() == 0 {
-        return;
-    }
     let db = db_from(app);
-
-    if cst.defer_wake_if_busy(conductor_run_id) {
-        return;
-    }
-    let alive = match super::tools::worker_status(&db, conductor_run_id).await {
-        Ok(s) => s == "running",
-        Err(_) => return,
-    };
-    if !cst.begin_wake_turn(conductor_run_id) {
-        return;
-    }
-
-    let idle = super::idle::idle_turns(&registry_from(app)).await;
-    let mut results = crate::conductor::worker_results::collect(&db, conductor_run_id, &idle).await;
-    // The conductor already read every one of them with session_read (often
-    // right after session_wait, CO-10): a wake would cost a whole model call
-    // over its context just to repeat that. Skip it, move the mark past them,
-    // and give the slot back; a wake deferred in the meantime goes out now.
-    let skip = crate::conductor::worker_results::skip_if_read(&db, &registry_from(app), conductor_run_id, &results).await;
-    if skip == crate::conductor::worker_results::Skip::CardsInFile {
-        cards_written(app, cst, conductor_run_id);
-    }
-    if skip != crate::conductor::worker_results::Skip::No {
-        if cst.turn_ended(conductor_run_id) {
-            Box::pin(wake_conductor(app, cst, conductor_run_id)).await;
+    let Nudge { alive, results, idle_turns, text: nudge } = match prepare(&db, &registry_from(app), cst, conductor_run_id).await {
+        Prepared::Nothing => return,
+        Prepared::Skipped(skip) => {
+            if skip == crate::conductor::worker_results::Skip::CardsInFile {
+                cards_written(app, cst, conductor_run_id);
+            }
+            // The slot goes back; a wake deferred in the meantime goes out now.
+            if cst.turn_ended(conductor_run_id) {
+                Box::pin(wake_conductor(app, cst, conductor_run_id)).await;
+            }
+            return;
         }
-        return;
-    }
-    // Counted before the reports are read: a turn that begins after this is
-    // not covered by them (`idle::settle_exit`).
-    let idle_turns: Vec<(String, u64)> = results
-        .iter()
-        .filter(|r| r.status == "idle")
-        .map(|r| (r.id.clone(), super::idle::turns(&r.id)))
-        .collect();
-    let nudge = crate::conductor::worker_results::nudge(&db, conductor_run_id, &mut results).await;
+        Prepared::Send(n) => n,
+    };
 
     let outcome = async {
         if !alive {
@@ -395,19 +427,68 @@ mod tests {
         assert_eq!(conductor_exited(&db, &cst, "c-exit", false).await, (Lost::GaveUp, false));
     }
 
-    /// The wake needs a running app, so the source is checked: a wake whose
-    /// workers were all read returns before any resume or nudge (CO-10).
-    #[test]
-    fn a_wake_for_workers_already_read_is_skipped_before_the_resume() {
-        let src = include_str!("wake.rs").replace("\r\n", "\n");
-        let body = &src[src.find("async fn wake_conductor(").unwrap()..];
-        let at = |s: &str| body.find(s).unwrap_or_else(|| panic!("missing {s}"));
-        let skip = at("if skip != crate::conductor::worker_results::Skip::No {");
-        assert!(at("worker_results::collect(&db, conductor_run_id, &idle)") < skip);
-        assert!(skip < at("worker_results::nudge(&db, conductor_run_id, &mut results)"));
-        assert!(skip < at("resume_run_with("));
-        // CO-14: an idle worker counts as reported once the nudge's turn starts
-        // (`worker_results::confirm`), not when the nudge is written.
-        assert!(!body[..body.find("\n}\n").unwrap()].contains("note_reported"));
+    fn live_cst(conductor: &str) -> ConductorState {
+        let cst = cst(conductor);
+        cst.set_port(1);
+        cst
+    }
+
+    /// CO-10/19: a wake for workers the conductor read itself is skipped: no
+    /// nudge waits for a turn, and the mark moves past them.
+    #[tokio::test]
+    async fn a_wake_for_workers_already_read_sends_no_nudge() {
+        let db = db("c-read", "done").await;
+        let cst = live_cst("c-read");
+        crate::conductor::nudge_reports::mark_read("w1", "2026-01-03T00:00:00Z");
+        let got = prepare(&db, &crate::runs::new_registry(), &cst, "c-read").await;
+        assert!(matches!(got, Prepared::Skipped(_)), "{got:?}");
+        assert_eq!(exited("c-read"), Lost::No);
+        assert!(collect(&db, "c-read", &HashMap::new()).await.is_empty());
+    }
+
+    /// A wake for an unread worker builds its nudge, but nothing counts as
+    /// reported yet: neither the mark nor an idle worker's turn (CO-14).
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_wake_names_unread_workers_without_reporting_them() {
+        let db = db("c-unread", "running").await;
+        sqlx::query(
+            "INSERT INTO runs (id, project_id, type, engine, status, created_at, conductor_run_id) VALUES ('w-idle-plan', 'p', 'session', 'claude', 'running', 'c', 'c-unread')",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let registry = crate::runs::new_registry();
+        let gate = crate::runs::TurnGate { turn_ended_at: Some("2026-01-04T00:00:00Z".into()), ..Default::default() };
+        let _live = crate::runs::bg_tasks::stop_tests::insert_live(&registry, "w-idle-plan", gate).await;
+        crate::conductor::idle::turn_began("w-idle-plan");
+        let cst = live_cst("c-unread");
+
+        let Prepared::Send(nudge) = prepare(&db, &registry, &cst, "c-unread").await else { panic!("no nudge") };
+        assert!(nudge.alive);
+        assert!(nudge.text.starts_with(NUDGE_OPENING) && nudge.text.contains("- worker w-idle-p (idle)"));
+        assert_eq!(nudge.idle_turns, [("w-idle-plan".to_string(), 1)]);
+        assert_eq!(exited("c-unread"), Lost::No, "nothing sent yet");
+        assert_eq!(collect(&db, "c-unread", &HashMap::new()).await.len(), 1);
+        // It exits before the nudge's turn began: its exit is still news.
+        set_status(&db, "w-idle-plan", "done").await;
+        sqlx::query("UPDATE runs SET finished_at = '2026-01-05T00:00:00Z' WHERE id = 'w-idle-plan'").execute(&db).await.unwrap();
+        crate::conductor::idle::settle_exit(&db, "w-idle-plan").await;
+        let idle = nudge.results.iter().find(|r| r.id == "w-idle-plan").unwrap().clone();
+        let exit = WorkerResult { finished_at: "2026-01-05T00:00:00Z".into(), ..idle };
+        assert!(!crate::conductor::nudge_reports::all_read(&[exit]));
+    }
+
+    /// No wake with the server down; one for a conductor mid-turn waits for
+    /// that turn's end.
+    #[tokio::test]
+    async fn a_wake_waits_for_the_server_and_the_conductors_turn() {
+        let db = db("c-wait", "running").await;
+        let cst = cst("c-wait");
+        assert!(matches!(prepare(&db, &crate::runs::new_registry(), &cst, "c-wait").await, Prepared::Nothing));
+        cst.set_port(1);
+        cst.turn_started("c-wait");
+        assert!(matches!(prepare(&db, &crate::runs::new_registry(), &cst, "c-wait").await, Prepared::Nothing));
+        assert!(cst.turn_ended("c-wait"), "deferred to the turn's end");
     }
 }

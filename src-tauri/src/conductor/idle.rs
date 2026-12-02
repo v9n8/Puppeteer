@@ -185,7 +185,7 @@ mod tests {
         let turn = &wake[wake.find("pub async fn on_worker_turn_ended(").unwrap()..wake.find("async fn wake_conductor_for_worker(").unwrap()];
         assert!(turn.find("super::idle::idle_turn(&registry_from(app), run_id)").unwrap() < turn.find("wake_conductor_for_worker(").unwrap());
         assert!(!turn.contains("escalate::"));
-        assert!(wake.contains("worker_results::collect(&db, conductor_run_id, &idle)"));
+        // That the wake reports idle workers: `wake::tests::a_wake_names_unread_workers_without_reporting_them`.
         let consumer = include_str!("mcp_http.rs");
         assert!(consumer.contains("WakeEvent::TurnEnded(run_id) => super::wake::on_worker_turn_ended(&app, &run_id).await"));
         let drain = include_str!("../runs/sidecar.rs");

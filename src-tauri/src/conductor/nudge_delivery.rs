@@ -346,18 +346,77 @@ mod tests {
         assert!(matches!(rx.try_recv(), Ok(crate::conductor::WakeEvent::TurnStarted(id)) if id == "nd-init"));
     }
 
-    /// Both need a running app, so the source is checked: `send_prompt` reports
-    /// a prompt once it is in the engine's input, and the drain reports each
-    /// turn's first main-thread activity.
+    /// The drain needs a running sidecar, so its part is checked in the
+    /// source: it reports each turn's first main-thread activity.
     #[test]
-    fn send_prompt_and_the_drain_feed_it() {
-        let runs = include_str!("../commands/runs.rs").replace("\r\n", "\n");
-        let send = &runs[runs.find("async fn send_prompt(").unwrap()..];
-        let send = &send[..send.find("\n}\n").unwrap()];
-        assert!(send.find("write_run_stdin(").unwrap() < send.find("nudge_delivery::prompt_written(run_id, text);").unwrap());
+    fn the_drain_reports_a_turns_first_activity() {
         let drain = include_str!("../runs/sidecar.rs").replace("\r\n", "\n");
         let gate = &drain[drain.find("if !gate_marked &&").unwrap()..];
         assert!(gate[..gate.find("// End the turn").unwrap()].contains("cst.main_turn_began(&run_id);"));
+    }
+
+    fn message(run_id: &str, text: &str) -> crate::commands::runs::SendUserMessagePayload {
+        crate::commands::runs::SendUserMessagePayload {
+            run_id: run_id.into(),
+            content: text.into(),
+            images: Vec::new(),
+            override_budget: true,
+            quotes: Vec::new(),
+            quote_set: None,
+        }
+    }
+
+    /// `send_prompt` marks the nudge as the prompt written last only once the
+    /// engine has it: a message the user sent first (the nudge then waits
+    /// behind it) or a send the engine never got does not count.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn only_a_nudge_the_engine_got_opens_the_next_turn() {
+        use crate::commands::runs::send_user_message_inner;
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        let dir = std::env::temp_dir().join(format!("puppeteer-nd-send-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p', 'p', ?, 'c')")
+            .bind(dir.to_string_lossy().to_string())
+            .execute(&db)
+            .await
+            .unwrap();
+        for id in ["nd-send", "nd-queued", "nd-closed"] {
+            sqlx::query("INSERT INTO runs (id, project_id, type, status, created_at) VALUES (?, 'p', 'session', 'running', 'c')")
+                .bind(id)
+                .execute(&db)
+                .await
+                .unwrap();
+        }
+        let registry = crate::runs::new_registry();
+        let nudge = format!("{NUDGE_OPENING} Finished now:");
+        let insert = |id: &'static str| crate::runs::bg_tasks::stop_tests::insert_live(&registry, id, Default::default());
+
+        let mut out = insert("nd-send").await;
+        sending("nd-send", &[wr("w1", "a")], Vec::new());
+        send_user_message_inner(&db, &registry, message("nd-send", &nudge), false).await.unwrap();
+        let got = tokio::time::timeout(std::time::Duration::from_secs(2), out.next_line()).await.unwrap().unwrap().unwrap();
+        assert!(got.contains("A worker you spawned"), "the engine got it");
+        assert!(is_written("nd-send"));
+
+        let _queued = insert("nd-queued").await;
+        sending("nd-queued", &[wr("w1", "a")], Vec::new());
+        send_user_message_inner(&db, &registry, message("nd-queued", "check the build"), false).await.unwrap();
+        send_user_message_inner(&db, &registry, message("nd-queued", &nudge), false).await.unwrap();
+        assert!(!is_written("nd-queued"), "the nudge waits behind the user's turn");
+
+        // Its engine is gone while its input still looks open: the write fails.
+        let _closed = insert("nd-closed").await;
+        let mut reg = registry.lock().await;
+        let child = &mut reg.get_mut("nd-closed").unwrap().child;
+        child.kill().await.unwrap();
+        child.wait().await.unwrap();
+        drop(reg);
+        sending("nd-closed", &[wr("w1", "a")], Vec::new());
+        assert!(send_user_message_inner(&db, &registry, message("nd-closed", &nudge), false).await.is_err());
+        assert!(!is_written("nd-closed"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// m3: a resend whose wake returned before sending it (skipped by CO-10,
