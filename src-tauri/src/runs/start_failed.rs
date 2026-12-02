@@ -55,6 +55,7 @@ pub(crate) async fn mark_start_failed(app: &AppHandle, db: &Db, registry: &RunRe
         return;
     };
     tracing::warn!(event = "run_start_failed", run_id = %run_id);
+    crate::runs::unread::mark_finished_unread(app, db, run_id).await;
     if let Some(bus) = app.try_state::<crate::remote::RemoteBus>() {
         bus.publish(crate::remote::RemoteRunEvent::Done {
             run_id: run_id.to_string(),

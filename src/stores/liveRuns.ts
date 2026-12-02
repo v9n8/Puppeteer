@@ -22,6 +22,7 @@ import { useToolPermissionsStore } from './toolPermissions'
 import { useProjectsStore } from './projects'
 import { useFlagBoardStore } from './flagBoard'
 import { useRunMcpBlockedStore } from './runMcpBlocked'
+import { useUnreadRunsStore } from './unreadRuns'
 
 /** An assistant message calling a puppeteer MCP tool whose name matches `tool`. */
 function callsPuppeteerTool(p: Record<string, unknown> | null, tool: RegExp): boolean {
@@ -78,12 +79,12 @@ export interface LiveSession {
   /** Set when a turn just tipped the global budget over — the next turn is blocked. */
   budgetBlocked: boolean
   /**
-   * True once the run has finished (run:done) but the user hasn't opened it
-   * since. Drives the "run finished" notification in the Active runs dock; it
-   * is cleared by `markSeen` when the user views the run. The finished status
-   * itself lives in `status` (done / failed / cancelled).
+   * True while the run is unread (`runs.unread_at`, stores/unreadRuns): its turn
+   * ended and the user has not read it since. Derived, never set: the backend
+   * stamps it, `markSeen` clears it. Drives the "run finished" notification in
+   * the Active runs dock. The finished status itself lives in `status`.
    */
-  notifyDone: boolean
+  readonly notifyDone: boolean
   /**
    * Why the last turn ended when the user did not end it (`run:done.end_reason`,
    * e.g. 'quota'); null otherwise. Cleared when the run goes live again.
@@ -180,6 +181,7 @@ function loadSlashCache(): Record<string, string[]> {
 export const useLiveRunsStore = defineStore('liveRuns', () => {
   // Reactive registry of streaming sessions, keyed by run id.
   const sessions = reactive(new Map<string, LiveSession>())
+  const unread = useUnreadRunsStore()
   // Side tables that don't need to be reactive (and shouldn't be proxied).
   const toolIndexes = new Map<string, Map<string, number>>()
   const unlisteners = new Map<string, UnlistenFn[]>()
@@ -302,7 +304,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
         slashCommands: [] as string[],
         rateLimit: null as RateLimitWindows | null,
         budgetBlocked: false,
-        notifyDone: false,
+        get notifyDone() { return unread.isUnread(runId) },
         endReason: null as string | null,
         attention: [] as RunAttention[],
         liveStatus: null as LiveStatus | null,
@@ -414,7 +416,6 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     activeRunIds.add(runId)
     const s = ensure(runId, projectId)
     s.status = 'running'
-    s.notifyDone = false
     s.endReason = null
     s.background = null
     await startListening(runId, projectId)
@@ -546,12 +547,8 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
         s.liveStatus = null
         s.background = null
         for (const id of answeredIds) if (id.startsWith(`${runId}:`)) answeredIds.delete(id)
-        // Flag a "run finished" notification for the Active runs dock. It stays
-        // until the user opens this run (markSeen). If the run is already on
-        // screen, RunView acknowledges it immediately so nothing shows.
-        // Conductor workers never flag one: their conductor relays the result,
-        // so only the conductor's own finish is worth surfacing.
-        s.notifyDone = !runsStore.runMeta.get(runId)?.conductor_run_id
+        // The "run finished" notification (`notifyDone`) is the backend's unread
+        // stamp, sent as `run:unread` (workers get none).
         const r = runsStore.runs.find((x) => x.id === runId)
         if (r) r.status = event.payload.status as typeof r.status
         // Only refresh the shared run list when it actually belongs to this
@@ -928,8 +925,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
 
   /** Clear the "run finished" notification once the user has viewed the run. */
   function markSeen(runId: string) {
-    const s = sessions.get(runId)
-    if (s && s.notifyDone) s.notifyDone = false
+    unread.markRead(runId)
     touch(runId)
     // Acknowledging the finish clears guard (3), so this session may now be
     // evictable — and seeing it also makes it the most recent, so this only

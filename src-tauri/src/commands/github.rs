@@ -90,6 +90,8 @@ pub struct RunRecord {
     /// archived. `list_runs` and `refetch_run` fill it; History and the Board hide it.
     #[serde(default)]
     pub archived_at: Option<String>,
+    /// `runs.unread_at` (UX-106): when the turn ended unread; None = read.
+    pub unread_at: Option<String>,
 }
 
 /// Repo identity loaded from the `repos` row, used to branch fetch by provider
@@ -386,7 +388,7 @@ pub async fn fetch_issue(
         effort: None,
         forked_from_run_id: None,
         end_reason: None,
-        flag_id: None, worktree_path: None, archived_at: None,
+        flag_id: None, worktree_path: None, archived_at: None, unread_at: None,
     })
 }
 
@@ -765,7 +767,7 @@ pub async fn fetch_pr(
         effort: None,
         forked_from_run_id: None,
         end_reason: None,
-        flag_id: None, worktree_path: None, archived_at: None,
+        flag_id: None, worktree_path: None, archived_at: None, unread_at: None,
     })
 }
 
@@ -916,7 +918,7 @@ pub async fn refetch_run(db: State<'_, Db>, run_id: String) -> Result<RunRecord,
         effort: None,
         forked_from_run_id: None,
         end_reason: None,
-        flag_id: None, worktree_path: None, archived_at: row.get("archived_at"),
+        flag_id: None, worktree_path: None, archived_at: row.get("archived_at"), unread_at: None,
     })
 }
 
@@ -946,7 +948,7 @@ pub(crate) async fn list_runs_inner(db: &Db, project_id: &str) -> Result<Vec<Run
     // can never disagree. No row cap: the list pages itself (UX-62), and a cap
     // would hide a project's oldest sessions without a word.
     let rows = sqlx::query(
-        "SELECT id, project_id, repo_id, type, ref_number, status, engine, model, input_path, output_path, session_id, claude_account_id, codex_account_id, started_at, finished_at, created_at, title, pinned, protected, role, conductor_run_id, style, effort, forked_from_run_id, end_reason, flag_id, worktree_path, archived_at,
+        "SELECT id, project_id, repo_id, type, ref_number, status, engine, model, input_path, output_path, session_id, claude_account_id, codex_account_id, started_at, finished_at, created_at, title, pinned, protected, role, conductor_run_id, style, effort, forked_from_run_id, end_reason, flag_id, worktree_path, archived_at, unread_at,
                 COALESCE(last_activity_at, finished_at, started_at, created_at) AS last_activity_at
          FROM runs WHERE project_id = ? AND deleted_at IS NULL
          ORDER BY pinned DESC, COALESCE(last_activity_at, finished_at, started_at, created_at) DESC"
@@ -986,6 +988,7 @@ pub(crate) async fn list_runs_inner(db: &Db, project_id: &str) -> Result<Vec<Run
         flag_id: row.get("flag_id"),
         worktree_path: row.get("worktree_path"),
         archived_at: row.get("archived_at"),
+        unread_at: row.get("unread_at"),
     }).collect())
 }
 

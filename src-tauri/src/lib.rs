@@ -916,6 +916,7 @@ pub fn run() {
             commands::session_flags::set_project_flag_hidden,
             commands::session_flags::set_run_flag,
             commands::run_archive::set_run_archived,
+            runs::unread::set_run_unread,
             commands::session_defaults::set_project_session_defaults,
             commands::paste_as_file::set_project_paste_as_file,
             commands::paste_as_file::save_pasted_text,

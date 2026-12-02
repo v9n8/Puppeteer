@@ -40,10 +40,10 @@ test('a failing emit is logged, not thrown', async () => {
 })
 
 test('the session pop-out reports the run it shows; the main window listens', () => {
-  const core = read('components/sessions/useRunSessionCore.ts')
-  assert.match(core, /if \(isSessionWindow && !isRemoteMode\(\)\) void notifyRunSeen\(emit, runId\)/)
+  const seen = read('components/sessions/useSeenWhileViewing.ts')
+  assert.match(seen, /if \(isSessionWindow && !isRemoteMode\(\)\) void notifyRunSeen\(emit, id\)/)
   const main = read('composables/useMainWindowEvents.ts')
-  assert.match(main, /listenRunSeen\(listen, \(runId\) => \{\s*if \(live\.get\(runId\)\?\.notifyDone\) live\.markSeen\(runId\)/)
+  assert.match(main, /listenRunSeen\(listen, \(runId\) => \{\s*if \(useUnreadRunsStore\(\)\.isUnread\(runId\)\) live\.markSeen\(runId\)/)
   assert.match(main, /unlistenRunSeen\?\.\(\)/)
 })
 

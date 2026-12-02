@@ -24,16 +24,15 @@ import { useFeaturesStore } from '@/stores/features'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { useUILayoutStore } from '@/stores/uiLayout'
 import { invoke } from '@/lib/tauri'
-import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { useConductorStore } from '@/stores/conductor'
 import { useConfirm } from '@/composables/useConfirm'
 import { usePrompt } from '@/composables/usePrompt'
 import { useToast } from '@/composables/useToast'
 import { IS_SESSION_WINDOW } from '@/lib/windowMode'
-import { isRemoteMode } from '@/lib/ipc/remote'
-import { notifyRunSeen } from '@/lib/runSeen'
 import { composerDefaults } from '@/lib/composerChips'
 import { useSessionRoot } from './useSessionRoot'
+import { useSeenWhileViewing } from './useSeenWhileViewing'
 
 export function useRunSessionCore() {
   const { t } = useI18n()
@@ -174,21 +173,8 @@ export function useRunSessionCore() {
   // Live streaming state for the focused run is owned by the liveRuns store so it
   // survives navigation and lets multiple runs stream at once.
   const session = computed(() => currentRunId.value ? live.get(currentRunId.value) : undefined)
-  // Viewing a run acknowledges its "run finished" notification in the Active runs
-  // dock. Fires when the focused run changes and when it finishes while on screen.
-  // A pop-out's store is its own, so it also tells the main window (which owns the
-  // Dock badge and the History dot) that the run was seen here. A remote-desktop
-  // window shows another machine's runs: this machine's badge is not theirs.
-  watch(
-    [currentRunId, () => session.value?.notifyDone],
-    () => {
-      const runId = currentRunId.value
-      if (!runId) return
-      if (session.value?.notifyDone) live.markSeen(runId)
-      if (isSessionWindow && !isRemoteMode()) void notifyRunSeen(emit, runId)
-    },
-    { immediate: true },
-  )
+  // Viewing a run reads it (UX-106): only while this window is shown and focused.
+  useSeenWhileViewing(currentRunId, isSessionWindow)
   const liveEntries = computed(() => session.value?.entries ?? [])
   const liveOutputLines = computed(() => session.value?.outputLines ?? [])
   const liveHasStream = computed(() => session.value?.hasStreamEvents ?? false)

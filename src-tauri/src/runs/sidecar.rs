@@ -1507,6 +1507,7 @@ pub async fn drain_sidecar(
     .bind(&run_id)
     .execute(&db_pool))
     .await;
+    super::unread::mark_finished_unread(&app, &db_pool, &run_id).await;
 
     // Read from the DB, not memory: a quota stop's registry entry may already
     // be gone (`stop_local_sidecar`), while its `end_reason` was written first.

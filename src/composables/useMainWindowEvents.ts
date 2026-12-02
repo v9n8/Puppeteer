@@ -50,6 +50,7 @@ import { FILE_WINDOW_DOCK, type FileWindowDock } from '@/lib/fileWindow'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { resolveRunProjects } from '@/lib/runReconcile'
 import { listenRunUnarchived } from '@/composables/useRunArchiveAction'
+import { useUnreadRunsStore } from '@/stores/unreadRuns'
 import { IS_POPOUT_WINDOW, IS_SESSION_WINDOW } from '@/lib/windowMode'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { isNewAppLaunch } from '@/lib/appLaunch'
@@ -465,7 +466,7 @@ export function useMainWindowEvents() {
 
     try {
       unlistenRunSeen = await listenRunSeen(listen, (runId) => {
-        if (live.get(runId)?.notifyDone) live.markSeen(runId)
+        if (useUnreadRunsStore().isUnread(runId)) live.markSeen(runId)
       })
     } catch {
       // Ignore (e.g. running outside the Tauri shell during dev in a browser).

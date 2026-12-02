@@ -13,6 +13,7 @@ import RunActionItems from '@/components/RunActionItems.vue'
 import HistoryFlagFilter from '@/components/sessions/HistoryFlagFilter.vue'
 import HistoryArchiveFilter from '@/components/sessions/HistoryArchiveFilter.vue'
 import HistoryUnseenDot from '@/components/sessions/HistoryUnseenDot.vue'
+import { useUnseenRunIds } from '@/composables/useUnseenRuns'
 import MultiSelectBar from '@/components/sessions/MultiSelectBar.vue'
 import FileTree from '@/components/FileTree.vue'
 import { Button, Input, DropdownMenu, ContextMenu } from '@/components/ui'
@@ -34,6 +35,7 @@ const {
   handleRefInput, creatingSession, handleNewSession, openFile, sessionRoot,
   selectedCount, isSelected, onRowClick,
 } = useRunSession()
+const unseenIds = useUnseenRunIds()
 
 // The tree lists the Project: a click shows that file, even for a worker whose
 // tabs read from its worktree.
@@ -303,7 +305,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
               />
               <span
                 class="flex-1 min-w-0 truncate text-foreground leading-[1.4]"
-                :class="[historyDensity === 'dense' ? 'text-xs' : 'text-sm', { 'font-medium': currentRunId === run.id }]"
+                :class="[historyDensity === 'dense' ? 'text-xs' : 'text-sm', { 'font-semibold': unseenIds.has(run.id), 'font-medium': currentRunId === run.id && !unseenIds.has(run.id) }]"
                 :title="historyDensity === 'dense' ? undefined : runLabel(run)"
               >{{ runLabel(run) }}</span>
               <!-- Dense rows have no meta line: the flag is only its dot (name in the tooltip). -->
@@ -339,7 +341,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
                 />
               </span>
               <!-- Finished while the user looked elsewhere (all densities). -->
-              <HistoryUnseenDot :run-id="run.id" />
+              <HistoryUnseenDot v-if="unseenIds.has(run.id)" />
               <!-- Relative age (compact/dense). The ⋯ trigger takes the row's
                    end on hover, so the time steps aside. -->
               <span

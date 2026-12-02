@@ -12,6 +12,7 @@ import { applyRunTitle } from '@/lib/runTitle'
 import { applyArchived, type ArchiveOutcome } from '@/lib/runArchive'
 import { keptByClearAll } from '@/lib/runKeep'
 import { compareRuns, mergeKeepingOrder as mergeRunsKeepingOrder, touchRunOrder } from '@/lib/runOrder'
+import { useUnreadRunsStore } from './unreadRuns'
 
 export { runActivityAt } from '@/lib/runOrder'
 
@@ -193,6 +194,9 @@ export interface RunRecord {
   /** When the session was archived (`runs.archived_at`, CA-08); null / absent = not archived.
    * History and the Board leave an archived session out (lib/runArchive). */
   archived_at?: string | null
+  /** When the run's turn ended unread (`runs.unread_at`, UX-106); null = read. Only `list_runs`
+   * fills it, and stores/unreadRuns keeps the live copy: read that, not this. */
+  unread_at?: string | null
 }
 
 export interface ProjectEntry {
@@ -290,7 +294,8 @@ export const useRunsStore = defineStore('runs', () => {
     if (!keepOrder) loading.value = true
     try {
       const list = await invoke<RunRecord[]>('list_runs', { projectId: project_id })
-      runs.value = keepOrder && loadedProjectId.value === project_id ? mergeKeepingOrder(list) : list
+      useUnreadRunsStore().syncFromList(list)
+      runs.value =keepOrder && loadedProjectId.value === project_id ? mergeKeepingOrder(list) : list
       loadedProjectId.value = project_id
       rememberRuns(runs.value)
     } catch (e) {
@@ -333,6 +338,7 @@ export const useRunsStore = defineStore('runs', () => {
    */
   async function refreshMeta(project_id: string) {
     const list = await invoke<RunRecord[]>('list_runs', { projectId: project_id })
+    useUnreadRunsStore().syncFromList(list)
     rememberRuns(list)
     if (project_id === loadedProjectId.value) runs.value = mergeKeepingOrder(list)
   }

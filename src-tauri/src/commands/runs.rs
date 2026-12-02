@@ -3454,7 +3454,7 @@ pub async fn rerun_run(db: State<'_, Db>, run_id: String) -> Result<RunRecord, S
         role: None,
         conductor_run_id: None,
         style: None, effort: None,
-        forked_from_run_id: None, end_reason: None, flag_id: None, worktree_path: None, archived_at: None,
+        forked_from_run_id: None, end_reason: None, flag_id: None, worktree_path: None, archived_at: None, unread_at: None,
     })
 }
 
@@ -3570,7 +3570,7 @@ pub async fn create_handoff_run(
             role: None,
             conductor_run_id: None,
             style: None, effort: None,
-            forked_from_run_id: None, end_reason: None, flag_id: None, worktree_path: None, archived_at: None,
+            forked_from_run_id: None, end_reason: None, flag_id: None, worktree_path: None, archived_at: None, unread_at: None,
         },
         context_path,
         summary_lines,
@@ -3630,7 +3630,7 @@ pub async fn create_session_run(
         role: None,
         conductor_run_id: None,
         style: None, effort: None,
-        forked_from_run_id: None, end_reason: None, flag_id: None, worktree_path: None, archived_at: None,
+        forked_from_run_id: None, end_reason: None, flag_id: None, worktree_path: None, archived_at: None, unread_at: None,
     })
 }
 
