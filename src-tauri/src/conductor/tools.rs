@@ -514,7 +514,8 @@ async fn session_read(
         Some(snap) => snap.turn_ended_at.clone(),
         None => row.get::<Option<String>, _>("finished_at").filter(|_| status != "running"),
     };
-    if let Some(at) = read_at {
+    // An idle worker's file may not hold its whole turn yet: not read then (b4).
+    if let Some(at) = read_at.filter(|_| super::nudge_reports::whole_turn_read(idle.is_some(), unfinished)) {
         // Unfinished as the nudge has it (CO-13): only `done` hides it.
         super::nudge_reports::note_read(&worker_id, &at, unfinished && status == "done");
     }
@@ -734,15 +735,13 @@ fn normalize_status(status: &str) -> &'static str {
     }
 }
 
-/// From the worker's stream-json log, the assistant text produced since its
-/// last user turn. Empty string when nothing is readable yet.
+/// From the worker's stream-json log, the assistant text of its main thread
+/// since its last user turn (subagents' lines left out). Empty string when
+/// nothing is readable yet.
 pub(crate) fn latest_reply_in(content: &str) -> String {
     let mut reply = String::new();
     for line in content.lines() {
-        let v: Value = match serde_json::from_str(line) {
-            Ok(v) => v,
-            Err(_) => continue,
-        };
+        let Some(v) = super::nudge_reports::main_thread_record(line) else { continue };
         match v.get("type").and_then(|t| t.as_str()) {
             Some("user") => reply.clear(),
             Some("assistant") => {

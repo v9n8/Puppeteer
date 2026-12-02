@@ -38,13 +38,21 @@ pub fn status_text(status: &str) -> &str {
     }
 }
 
+/// A worker log line's record, unless a subagent wrote it (`parent_tool_use_id`
+/// set): a background subagent logs on after the worker's turn ended, and its
+/// lines are neither the worker's reply nor a turn of its own (b2).
+pub(crate) fn main_thread_record(line: &str) -> Option<serde_json::Value> {
+    let v: serde_json::Value = serde_json::from_str(line).ok()?;
+    v.get("parent_tool_use_id").is_none_or(serde_json::Value::is_null).then_some(v)
+}
+
 /// Whether the log's last turn never reached its `result`: a `user` line
 /// (the prompt, or a tool result mid-turn) with no `result` after it. A log
 /// with no turn at all says nothing, so it is not flagged.
 fn turn_unfinished(content: &str) -> bool {
     let mut open = false;
     for line in content.lines() {
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+        let Some(v) = main_thread_record(line) else { continue };
         match v.get("type").and_then(|t| t.as_str()) {
             Some("user") => open = true,
             Some("result") => open = false,
@@ -180,6 +188,14 @@ pub async fn load(db: &Db, conductor_run_id: &str, results: &[WorkerResult]) -> 
     out
 }
 
+/// Whether a read of a worker's log holds its whole turn, so that the read
+/// counts. An idle worker's file can be behind its turn by a flush tick
+/// (500 ms): only once the turn's `result` is in it. A turn of tool calls
+/// only, with no text, is whole too (b5).
+pub(crate) fn whole_turn_read(idle: bool, turn_open: bool) -> bool {
+    !idle || !turn_open
+}
+
 /// A worker log's latest reply, and whether its last turn has no `result`.
 pub(crate) fn read_log(log_path: &Path) -> (String, bool) {
     let content = std::fs::read_to_string(log_path).unwrap_or_default();
@@ -193,9 +209,9 @@ pub(crate) fn read_log(log_path: &Path) -> (String, bool) {
 /// none of them has a finished turn to report.
 ///
 /// An idle worker is seen idle up to one flush tick (500 ms) before its turn's
-/// end reaches the log file. A report with no reply, or whose last turn has no
-/// `result` in the file yet, may be cut short: it is neither shown nor counted
-/// read, and the nudge for that worker carries it in full.
+/// end reaches the log file. A report whose last turn has no `result` in the
+/// file yet may be cut short: it is neither shown nor counted read, and the
+/// nudge for that worker carries it in full (`whole_turn_read`).
 pub async fn for_wait(db: &Db, registry: &RunRegistry, conductor_run_id: &str, worker_ids: &[String]) -> String {
     let mut results = Vec::with_capacity(worker_ids.len());
     for id in worker_ids {
@@ -228,7 +244,7 @@ pub async fn for_wait(db: &Db, registry: &RunRegistry, conductor_run_id: &str, w
         .await
         .into_iter()
         .zip(&results)
-        .filter(|(report, r)| r.status != "idle" || !(report.reply.is_empty() || report.turn_open))
+        .filter(|(report, r)| whole_turn_read(r.status == "idle", report.turn_open))
         .map(|(report, r)| {
             note_read(&r.id, &r.finished_at, report.status == UNFINISHED);
             report
@@ -534,6 +550,52 @@ mod tests {
                 .unwrap();
         }
         db
+    }
+
+    /// b2: a background subagent logs on after the worker's turn ended. Its
+    /// lines are neither the worker's reply nor a turn left open.
+    #[test]
+    fn a_background_subagents_lines_leave_the_workers_turn_and_reply_alone() {
+        let dir = std::env::temp_dir().join(format!("puppeteer-sidechain-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("w.log");
+        let lines = [
+            r#"{"type":"user","message":{"content":"go"}}"#,
+            r#"{"type":"assistant","parent_tool_use_id":null,"message":{"content":[{"type":"text","text":"Started the scan in the background"}]}}"#,
+            r#"{"type":"result","subtype":"success"}"#,
+            r#"{"type":"user","parent_tool_use_id":"toolu_1","message":{"content":[{"type":"tool_result","content":"ok"}]}}"#,
+            r#"{"type":"assistant","parent_tool_use_id":"toolu_1","message":{"content":[{"type":"text","text":"subagent notes"}]}}"#,
+        ];
+        std::fs::write(&log, lines.join("\n")).unwrap();
+        assert_eq!(read_log(&log), ("Started the scan in the background".to_string(), false));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// b5: an idle worker whose turn was tool calls only (no text) has its
+    /// whole turn in the file once its `result` is there: the wait counts it
+    /// read, or every wait would leave it to a wake.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_wait_reads_an_idle_worker_whose_turn_has_no_text() {
+        let dir = std::env::temp_dir().join(format!("puppeteer-no-text-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join(".puppeteer/runs")).unwrap();
+        let lines = [
+            r#"{"type":"user","message":{"content":"go"}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{}}]}}"#,
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"started"}]}}"#,
+            r#"{"type":"result","subtype":"success"}"#,
+        ];
+        std::fs::write(dir.join(".puppeteer/runs/w-no-text.log"), lines.join("\n")).unwrap();
+        let db = db_at(&dir, &[("w-no-text", "running", None)]).await;
+        let at = "2026-01-03T00:00:00Z";
+        let registry = crate::runs::new_registry();
+        let gate = crate::runs::TurnGate { turn_ended_at: Some(at.into()), ..Default::default() };
+        let _live = crate::runs::bg_tasks::stop_tests::insert_live(&registry, "w-no-text", gate).await;
+        let got = for_wait(&db, &registry, "c-no-text", &["w-no-text".to_string()]).await;
+        assert!(got.contains("Worker w-no-text — idle: no report"), "{got}");
+        let idle = WorkerResult { id: "w-no-text".into(), title: String::new(), status: "idle".into(), finished_at: at.into(), duration_ms: None, total_tokens: None, retried: None };
+        assert!(all_read(&[idle]), "its wake is skipped");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// M4: an idle worker's log file can be behind its turn (the drain
