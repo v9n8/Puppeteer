@@ -13,6 +13,7 @@ pub mod fork;
 pub mod handoff;
 pub mod image_assets;
 pub mod interrupted;
+pub mod keep_awake;
 pub mod live_records;
 pub mod liveness;
 pub mod mcp_blocked;

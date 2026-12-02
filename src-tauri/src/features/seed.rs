@@ -265,6 +265,7 @@ mod tests {
             "app.whats_new",
             "app.command_palette",
             "app.storage_cleanup",
+            "app.keep_awake",
         ] {
             let (m, p) = crate::features::entry(id).unwrap();
             assert!(!r.contains_key(&p.unwrap().key(m)), "{id}");

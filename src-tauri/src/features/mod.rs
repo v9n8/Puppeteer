@@ -192,6 +192,7 @@ pub static MODULES: &[Module] = &[
             on("whats_new"),
             on("command_palette"),
             on("storage_cleanup"),
+            on("keep_awake"),
         ],
     },
 ];
