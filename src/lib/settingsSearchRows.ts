@@ -72,6 +72,7 @@ export const SETTINGS_SEARCH_ROWS: Record<SettingsSectionId, SearchRow[]> = {
     { id: 'ai-subagentModel', labelKey: 'settings.ai.subagentModel', keywordsKey: kw('model') },
     { id: 'ai-subagentEffort', labelKey: 'settings.ai.subagentEffort' },
     { id: 'ai-compactWindow', labelKey: 'settings.ai.compactWindow' },
+    { id: 'ai-verifyOnStop', labelKey: 'settings.ai.verifyOnStop' },
   ],
   styles: [
     { id: 'styles-mine', labelKey: 'responseStyles.mineTitle' },

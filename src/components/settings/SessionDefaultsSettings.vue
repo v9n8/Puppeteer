@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // Settings → "Defaults for new sessions": engine, the model of each engine,
 // permission mode, effort, response style, worker cap and effort, the model
-// and effort of its sub-agents, and the auto-compact ceiling a new session
-// starts with. The one place these keys are edited; Settings › Model scans the
-// model lists and picks the models offered here. Translation has its own section (TranslateSettings).
+// and effort of its sub-agents, the auto-compact ceiling a new session starts
+// with, and whether a watched Claude run gets the verify-on-stop hook. The one
+// place these keys are edited; Settings › Model scans the model lists and picks
+// the models offered here. Translation has its own section (TranslateSettings).
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowUpRight, Sparkles } from 'lucide-vue-next'
-import { AppSelect, Button, Card, InfoTip, Input } from '@/components/ui'
+import { AppSelect, Button, Card, InfoTip, Input, ToggleSwitch } from '@/components/ui'
 import { EFFORT_LEVELS, effortLevelsFor, permissionModeOptions, type SelectOption } from '@/lib/engineOptions'
 import { shownStyles } from '@/lib/responseStyles'
 import { INHERIT, SUBAGENT_EFFORT_LEVELS, defaultEffortChoices, defaultStyleChoices, inheritEffortChoices } from '@/lib/sessionDefaults'
@@ -90,6 +91,9 @@ function commitCompactWindow() {
   compactDraft.value = v
   settings.value.claude_auto_compact_window = v
 }
+
+// Verify-on-stop for a watched Claude run (runs::verify_on_stop): off until turned on.
+const verifyOnStop = computed(() => settings.value.claude_verify_on_stop_watched === 'true')
 
 // The worker cap is typed into a draft and saved clamped once the field is left,
 // so "0" or "500" is stored as 1 or 100 and a half-typed number never auto-saves.
@@ -219,6 +223,16 @@ const styleOptions = computed(() => {
             @change="commitCompactWindow"
           />
           <p v-if="compactError" class="text-2xs text-destructive">{{ compactError }}</p>
+        </div>
+      </SettingsRow>
+      <SettingsRow search-id="ai-verifyOnStop" :label="t('settings.ai.verifyOnStop')" :hint="t('settings.ai.verifyOnStopHint')">
+        <div class="flex min-[901px]:justify-end">
+          <ToggleSwitch
+            size="md"
+            :checked="verifyOnStop"
+            :label="t('settings.ai.verifyOnStop')"
+            @toggle="settings.claude_verify_on_stop_watched = verifyOnStop ? 'false' : 'true'"
+          />
         </div>
       </SettingsRow>
   </Card>

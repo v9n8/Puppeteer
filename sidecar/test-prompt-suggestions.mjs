@@ -2,7 +2,8 @@
 // UX-104: a chat somebody reads asks the SDK for its suggested next prompt, and
 // the sidecar forwards it although it comes after the turn's `result`, once the
 // broker has closed the input. A Conductor worker's or an unattended turn
-// (PUPPETEER_VERIFY_ON_STOP) and a side task do not ask. No CLI, no network:
+// (PUPPETEER_UNWATCHED) and a side task do not ask; a watched chat that opted
+// into verify-on-stop (UX-105) still does. No CLI, no network:
 // the sidecar runs on the mock SDK (test-fixtures/mock-sdk.mjs, `suggestion`).
 //
 // Run: node test-prompt-suggestions.mjs   (from the sidecar/ dir)
@@ -65,9 +66,15 @@ const tests = {
     assert.equal(optionsOf(messages).promptSuggestions, true)
   },
 
+  async 'a watched chat with verify-on-stop on still asks (UX-105)'() {
+    const { messages } = await runTurn({ PUPPETEER_VERIFY_ON_STOP: '1', PUPPETEER_UNWATCHED: '' })
+    assert.equal(optionsOf(messages).promptSuggestions, true)
+    assert.ok(indexOf(messages, 'prompt_suggestion') > indexOf(messages, 'result'))
+  },
+
   async 'a worker or unattended turn, and a side task, do not ask'() {
     for (const [env, options] of [
-      [{ PUPPETEER_VERIFY_ON_STOP: '1' }, undefined],
+      [{ PUPPETEER_UNWATCHED: '1', PUPPETEER_VERIFY_ON_STOP: '1' }, undefined],
       [{}, { permissionMode: 'default', noTools: true }],
     ]) {
       const { messages } = await runTurn(env, options)

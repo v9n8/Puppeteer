@@ -221,7 +221,7 @@ mod tests {
         ] {
             let body = section(&src, from, to);
             assert_eq!(body.matches(call).count(), 1, "{from}");
-            let claude = section(body, "apply_claude_fallback_model(&mut cmd,", "apply_verify_on_stop(");
+            let claude = section(body, "apply_claude_fallback_model(&mut cmd,", "crate::runs::verify_on_stop::apply(");
             assert!(claude.contains(call), "{from}: not on the Claude path");
             assert!(body.contains(logged), "{from}");
         }

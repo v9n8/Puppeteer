@@ -1,0 +1,165 @@
+//! Verify before done (AC-24): [`ENV`] turns on the Claude sidecar's `Stop`
+//! hook, which asks the agent once per turn to run the checks for files it
+//! changed before it finishes.
+//!
+//! A turn whose reply nobody reads as it comes always gets it: a Conductor
+//! worker's (its conductor takes the reply as the result) or an unattended one
+//! (AC-23). A run somebody watches gets it only while [`SETTING`] is "true"
+//! (UX-105, Settings › New sessions); no row is off, so such a run stays as it
+//! was. Like `runs::compact_window`, the row is read at spawn time: a change
+//! applies from a session's next turn. Codex has no such hook.
+//!
+//! [`UNWATCHED_ENV`] tells the sidecar the turn is a worker's or an unattended
+//! one, so it asks for no next-prompt suggestion (UX-104): once a watched run
+//! can opt into the hook, [`ENV`] no longer says that. Each variable is removed
+//! when it does not apply, so a value in the app's own environment (an app
+//! started from a Puppeteer session) never reaches the sidecar.
+//!
+//! The key is portable and a Remote Control controller may set it: it costs at
+//! most one more round per turn that changed files, it is no safety limit.
+
+use tokio::process::Command;
+
+use crate::db::Db;
+
+/// Setting: "true" = a watched Claude run gets the hook too; anything else = off.
+pub const SETTING: &str = "claude_verify_on_stop_watched";
+pub const ENV: &str = "PUPPETEER_VERIFY_ON_STOP";
+/// Set for a worker's or an unattended turn only.
+pub const UNWATCHED_ENV: &str = "PUPPETEER_UNWATCHED";
+
+/// The watched-run opt-in. No row, any value but "true" or a failed read = off,
+/// the behaviour from before the setting existed.
+async fn watched_opt_in(db: &Db) -> bool {
+    sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = ?")
+        .bind(SETTING)
+        .fetch_optional(db)
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!(event = "verify_on_stop_read_failed", error = %e);
+            None
+        })
+        .is_some_and(|v| v.trim() == "true")
+}
+
+fn set_flag(cmd: &mut Command, key: &str, on: bool) {
+    if on {
+        cmd.env(key, "1");
+    } else {
+        cmd.env_remove(key);
+    }
+}
+
+/// Give a Claude turn's sidecar both flags. The row is only read for a watched turn.
+pub async fn apply(db: &Db, cmd: &mut Command, worker: bool, unattended: bool) {
+    let unwatched = worker || unattended;
+    set_flag(cmd, UNWATCHED_ENV, unwatched);
+    set_flag(cmd, ENV, unwatched || watched_opt_in(db).await);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::settings::set_setting;
+
+    async fn db() -> Db {
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        db
+    }
+
+    /// `key` as the spawn would see it: `Some("1")` = set, `None` = removed.
+    fn flag(cmd: &Command, key: &str) -> Option<String> {
+        let (_, v) = cmd.as_std().get_envs().find(|(k, _)| *k == key).expect("set or removed");
+        v.map(|v| v.to_string_lossy().into_owned())
+    }
+
+    /// (verify-on-stop, unwatched) for a turn, from a command that already
+    /// carries both, as one inherited from the app's own environment would.
+    async fn flags(db: &Db, worker: bool, unattended: bool) -> (Option<String>, Option<String>) {
+        let mut cmd = Command::new("x");
+        cmd.env(ENV, "inherited").env(UNWATCHED_ENV, "inherited");
+        apply(db, &mut cmd, worker, unattended).await;
+        (flag(&cmd, ENV), flag(&cmd, UNWATCHED_ENV))
+    }
+
+    fn one() -> Option<String> {
+        Some("1".into())
+    }
+
+    #[tokio::test]
+    async fn a_worker_or_an_unattended_turn_always_gets_both() {
+        let db = db().await;
+        for saved in [None, Some("false"), Some("true")] {
+            if let Some(v) = saved {
+                set_setting(&db, SETTING, v).await.unwrap();
+            }
+            for (worker, unattended) in [(true, false), (false, true), (true, true)] {
+                assert_eq!(flags(&db, worker, unattended).await, (one(), one()), "{saved:?} {worker} {unattended}");
+            }
+        }
+    }
+
+    /// No row = off: a watched turn gets neither, as before UX-105.
+    #[tokio::test]
+    async fn a_watched_turn_gets_the_hook_only_with_the_setting_on() {
+        let db = db().await;
+        assert_eq!(flags(&db, false, false).await, (None, None));
+        for off in ["false", "", "1", "yes"] {
+            set_setting(&db, SETTING, off).await.unwrap();
+            assert_eq!(flags(&db, false, false).await, (None, None), "{off:?}");
+        }
+        // Turned on while the session runs: its next turn (a new sidecar) gets it,
+        // still marked as watched so the sidecar keeps the next-prompt chip.
+        set_setting(&db, SETTING, "true").await.unwrap();
+        assert_eq!(flags(&db, false, false).await, (one(), None));
+        set_setting(&db, SETTING, " true ").await.unwrap();
+        assert_eq!(flags(&db, false, false).await, (one(), None));
+    }
+
+    #[tokio::test]
+    async fn settings_show_off_until_it_is_turned_on() {
+        use crate::commands::settings::read_settings;
+        let db = db().await;
+        assert_eq!(read_settings(&db).await.unwrap().claude_verify_on_stop_watched, "false");
+        set_setting(&db, SETTING, "true").await.unwrap();
+        assert_eq!(read_settings(&db).await.unwrap().claude_verify_on_stop_watched, "true");
+    }
+
+    #[test]
+    fn the_key_is_portable_and_remote_may_set_it() {
+        assert!(crate::commands::settings::is_portable_setting(SETTING));
+        assert!(crate::remote::guard::remote_may_set_setting(SETTING));
+    }
+
+    fn section<'a>(src: &'a str, from: &str, to: &str) -> &'a str {
+        let body = &src[src.find(from).unwrap()..];
+        &body[..body.find(to).unwrap()]
+    }
+
+    /// The spawns need an AppHandle, so the source is checked for where the
+    /// flags come from: start and resume each apply them once, on the Claude
+    /// path (Codex has no Stop hook), with the run's worker role; only a fresh
+    /// start can be unattended (AC-23).
+    #[test]
+    fn start_and_resume_pass_the_flags_on_the_claude_path() {
+        let src = include_str!("../commands/runs.rs").replace("\r\n", "\n");
+        let call = "crate::runs::verify_on_stop::apply(";
+        for (from, to, args) in [
+            ("pub(crate) async fn start_run_inner(", "#[tauri::command]", "db, &mut cmd, is_worker, unattended.is_some()"),
+            ("pub(crate) async fn resume_run_with(", "\n}\n", "db.inner(), &mut cmd, is_worker, false"),
+        ] {
+            let body = section(&src, from, to);
+            assert!(body.contains("let is_worker = ") && body.contains("r.role,"), "{from}");
+            assert_eq!(body.matches(call).count(), 1, "{from}: Claude only");
+            assert!(body.contains(&format!("{call}{args}).await;")), "{from}");
+            let claude = section(body, "apply_claude_fallback_model(&mut cmd,", "apply_claude_config_dir(&mut cmd,");
+            assert!(claude.contains(call), "{from}: not on the Claude path");
+        }
+        assert!(!src.contains(ENV) && !src.contains(UNWATCHED_ENV), "set here only");
+    }
+}

@@ -52,6 +52,7 @@ pub mod turn_refused;
 pub mod turn_timing;
 pub mod unattended;
 pub mod usage_cost;
+pub mod verify_on_stop;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex};

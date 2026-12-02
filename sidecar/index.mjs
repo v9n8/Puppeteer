@@ -638,10 +638,10 @@ function startQuery(firstText, opts = {}, firstImages) {
   // an `error_max_turns` result.
   const maxTurns = Number.parseInt(process.env.PUPPETEER_MAX_TURNS, 10)
   if (maxTurns > 0 && opts.noTools !== true) options.maxTurns = maxTurns
-  // Verify before done (AC-24): a Conductor worker's or an unattended turn.
+  // Verify before done (AC-24): set by the broker (UX-105).
   if (process.env.PUPPETEER_VERIFY_ON_STOP === '1' && opts.noTools !== true) options.hooks = verifyOnStopHooks()
-  // Else a chat someone reads: the next-prompt chip (UX-104).
-  else if (opts.noTools !== true) options.promptSuggestions = true
+  // A read chat: the next-prompt chip (UX-104).
+  if (process.env.PUPPETEER_UNWATCHED !== '1' && opts.noTools !== true) options.promptSuggestions = true
   // Sub-agent ceiling (QO-06): no `Agent` call above the session's model family.
   if (process.env.PUPPETEER_ROUTING_CEILING === '1' && opts.noTools !== true) options.hooks = withRoutingCeiling(options.hooks, options.model, send)
   // Large MCP results (CA-37): preview + file, off unless the broker sets the limit.

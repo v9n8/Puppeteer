@@ -35,6 +35,8 @@ export interface AppSettings {
   claude_subagent_effort: string
   /** Auto-compact ceiling of a Claude session, e.g. '400k' ('' = off); sets CLAUDE_CODE_AUTO_COMPACT_WINDOW. */
   claude_auto_compact_window: string
+  /** 'true' = a watched Claude run gets the verify-on-stop hook too (default 'false'); see runs::verify_on_stop. */
+  claude_verify_on_stop_watched: string
   terminal_app: string
   context_warn_percent: string
   context_limit_override: string
