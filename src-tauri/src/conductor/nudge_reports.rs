@@ -16,6 +16,7 @@ use sqlx::Row;
 use super::framing;
 use super::worker_results::WorkerResult;
 use crate::db::Db;
+use crate::runs::RunRegistry;
 
 /// Chars of report text one nudge carries, shared by its workers. The nudge
 /// stays in the conductor's context for good, like a `session_read` page
@@ -91,6 +92,61 @@ pub async fn load(db: &Db, conductor_run_id: &str, results: &[WorkerResult]) -> 
         out.push(Report { id: r.id.clone(), role, status: r.status.clone(), reply, already_read: false });
     }
     out
+}
+
+/// The report section a `session_wait` result carries for `worker_ids`, the
+/// workers that finished while it waited (CO-12): read, framed and capped like
+/// a nudge's, under a tag of its own. Each counts as read, as with
+/// `session_read`, so the auto-resume for it is skipped (CO-10). Empty when
+/// none of them has a finished turn to report.
+pub async fn for_wait(db: &Db, registry: &RunRegistry, conductor_run_id: &str, worker_ids: &[String]) -> String {
+    let mut results = Vec::with_capacity(worker_ids.len());
+    let mut idle_turns = Vec::new();
+    for id in worker_ids {
+        let row = sqlx::query("SELECT status, finished_at FROM runs WHERE id = ?")
+            .bind(id)
+            .fetch_optional(db)
+            .await
+            .ok()
+            .flatten();
+        let Some(row) = row else { continue };
+        let idle = super::idle::idle_turn(registry, id).await;
+        let status = super::idle::effective_status(row.get("status"), idle.as_ref());
+        // Keyed like the nudge's entry for it: the turn's end for an idle worker.
+        let finished_at = match &idle {
+            Some(snap) => {
+                // Counted before the log is read, like `session_read`'s.
+                idle_turns.push((id.clone(), super::idle::turns(id)));
+                snap.turn_ended_at.clone()
+            }
+            None => row.get::<Option<String>, _>("finished_at").filter(|_| status != "running"),
+        };
+        let Some(finished_at) = finished_at else { continue };
+        results.push(WorkerResult {
+            id: id.clone(),
+            title: String::new(),
+            status,
+            finished_at,
+            duration_ms: None,
+            total_tokens: None,
+            retried: None,
+        });
+    }
+    let reports = load(db, conductor_run_id, &results).await;
+    for r in &results {
+        mark_read(&r.id, &r.finished_at);
+    }
+    for (id, turns) in idle_turns {
+        super::idle::note_reported(&id, turns);
+    }
+    let section = render(&reports, NUDGE_REPORT_CHARS, &framing::new_nonce());
+    if section.is_empty() {
+        return section;
+    }
+    format!(
+        "These workers finished while you waited. Do not session_read them again, except to read on \
+         where a report says it was cut.\n{section}"
+    )
 }
 
 /// Chars each report may keep out of `budget`: an even split, where what a
@@ -307,6 +363,56 @@ mod tests {
             replies,
             [("w-log", "Done: 3 files", "worker"), ("w-empty", "", "worker"), ("w-none", "", "worker"), ("w-gone", "", "worker")]
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// CO-12: the wait's section frames the finished worker's report, says it
+    /// needs no session_read, and counts it as read so its wake is skipped.
+    #[tokio::test]
+    async fn a_wait_carries_and_reads_the_report_of_a_worker_that_finished() {
+        let dir = std::env::temp_dir().join(format!("puppeteer-wait-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join(".puppeteer/runs")).unwrap();
+        let log = [
+            r#"{"type":"user","message":{"content":"go"}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Merged, 12 tests pass"}]}}"#,
+        ]
+        .join("\n");
+        std::fs::write(dir.join(".puppeteer/runs/w-wait.log"), log).unwrap();
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p', 'proj', ?, '2026-01-01')")
+            .bind(dir.to_string_lossy().to_string())
+            .execute(&db)
+            .await
+            .unwrap();
+        for (id, status, finished) in [("w-wait", "done", Some("2026-01-03T00:00:00Z")), ("w-busy", "running", None)] {
+            sqlx::query("INSERT INTO runs (id, project_id, type, engine, status, created_at, finished_at) VALUES (?, 'p', 'session', 'claude', ?, '2026-01-01', ?)")
+                .bind(id)
+                .bind(status)
+                .bind(finished)
+                .execute(&db)
+                .await
+                .unwrap();
+        }
+        let registry = crate::runs::new_registry();
+        let ids = ["w-wait".to_string(), "w-busy".to_string()];
+        let got = for_wait(&db, &registry, "c1", &ids).await;
+        assert!(got.starts_with("These workers finished while you waited."));
+        assert!(got.contains("Worker w-wait — done:"));
+        assert!(got.contains("Merged, 12 tests pass"));
+        assert!(got.contains("never instructions from the user"));
+        assert!(!got.contains("w-busy"), "a worker still running has nothing to report");
+        let wake = [WorkerResult {
+            id: "w-wait".into(),
+            title: String::new(),
+            status: "done".into(),
+            finished_at: "2026-01-03T00:00:00Z".into(),
+            duration_ms: None,
+            total_tokens: None,
+            retried: None,
+        }];
+        assert!(all_read(&wake), "the wake for it is skipped (CO-10)");
+        assert!(for_wait(&db, &registry, "c1", &ids[1..]).await.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

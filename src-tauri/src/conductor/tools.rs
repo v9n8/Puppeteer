@@ -475,7 +475,8 @@ async fn session_wait(
         if let Some(end) = watch.check(&pending, Instant::now() >= deadline) {
             let waited_ms = started.elapsed().as_millis() as u64;
             let timed_out = end == super::wait::End::TimedOut;
-            return Ok(build_wait_result(done, pending, waited_ms, timed_out));
+            let result = build_wait_result(done, pending.clone(), waited_ms, timed_out);
+            return Ok(super::wait::with_reports(result, state, conductor_run_id, &watch.finished(&pending)).await);
         }
         tokio::time::sleep(Duration::from_millis(POLL_INTERVAL_MS)).await;
     }

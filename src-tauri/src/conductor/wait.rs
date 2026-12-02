@@ -80,6 +80,41 @@ impl Watch {
         let start = self.running_at_start.get_or_insert_with(|| pending.to_vec());
         verdict(self.return_on, start, pending, expired)
     }
+
+    /// Workers running at the first snapshot that no longer are: those that
+    /// finished while the call waited. One idle before the call is not among
+    /// them: its report is not news, like it is no reason to return.
+    pub(crate) fn finished(&self, pending: &[String]) -> Vec<String> {
+        self.running_at_start
+            .iter()
+            .flatten()
+            .filter(|id| !pending.contains(id))
+            .cloned()
+            .collect()
+    }
+}
+
+/// The wait's result with the reports of the workers in `finished` (CO-12):
+/// read and framed like an auto-resume nudge's, and counted as read like a
+/// `session_read`. Without them the conductor's next call was a `session_read`
+/// of each, one more model call over its whole context.
+pub(crate) async fn with_reports(
+    mut result: Value,
+    state: &super::mcp_http::HttpState,
+    conductor_run_id: &str,
+    finished: &[String],
+) -> Value {
+    use tauri::Manager;
+    if finished.is_empty() {
+        return result;
+    }
+    let db = state.app.state::<crate::db::Db>().inner().clone();
+    let registry = state.app.state::<crate::runs::RunRegistry>().inner().clone();
+    let reports = super::nudge_reports::for_wait(&db, &registry, conductor_run_id, finished).await;
+    if !reports.is_empty() {
+        result["reports"] = Value::String(reports);
+    }
+    result
 }
 
 #[cfg(test)]
@@ -134,6 +169,19 @@ mod tests {
         // Settled on the same snapshot the ceiling passed: not a timeout.
         assert_eq!(verdict(ReturnOn::Any, &start, &ids(&["b"]), true), Some(End::Settled));
         assert_eq!(verdict(ReturnOn::All, &start, &[], true), Some(End::Settled));
+    }
+
+    #[test]
+    fn finished_names_only_workers_that_were_running_at_the_start() {
+        let mut w = Watch::new(ReturnOn::Any);
+        assert!(w.finished(&ids(&["a"])).is_empty(), "no snapshot yet");
+        // `c` was idle at the start: it never counts as finished during the wait.
+        assert_eq!(w.check(&ids(&["a", "b"]), false), None);
+        assert_eq!(w.check(&ids(&["b"]), false), Some(End::Settled));
+        assert_eq!(w.finished(&ids(&["b"])), ids(&["a"]));
+        let mut all = Watch::new(ReturnOn::All);
+        all.check(&ids(&["a", "b"]), false);
+        assert_eq!(all.finished(&[]), ids(&["a", "b"]));
     }
 
     #[test]

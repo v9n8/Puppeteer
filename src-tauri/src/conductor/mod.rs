@@ -70,7 +70,10 @@ You control workers with these MCP tools (server `conductor`):
     "all" waits for every one) or the timeout elapses. A worker already idle when
     you call is listed in `done` but does not end the wait. `done` lists the idle
     workers, `pending` those still running; `timed_out: true` means the timeout
-    passed first. Only for work about to finish: see auto-resume below. It carries
+    passed first. `reports` carries the framed reports of the workers that
+    finished during the call (not of those idle before it): do not session_read
+    them again, except to read on where a report says it was cut. Only for work
+    about to finish: see auto-resume below. It carries
     `waited_human` (a ready-to-quote string like "1m 3s") and `waited_ms` — the
     time THIS call actually blocked. When you tell the human how long you waited,
     quote `waited_human` verbatim. NEVER report `timeout_ms`: it is only the upper
@@ -122,8 +125,8 @@ Typical loop when you delegate:
 2) End your turn and wait for the auto-resume (or, if a worker is about to
    finish, session_wait for it with a short timeout).
 3) On resume, read the finished workers' reports in the nudge (session_read only
-   a report it marks as cut). After session_wait, session_read each worker in
-   `done` that you have not read yet.
+   a report it marks as cut). After session_wait, read the reports in its
+   `reports`; session_read only a worker in `done` that you have not read yet.
 4) Judge the results yourself (do NOT rely on string matching). Decide whether to
    send follow-ups, spawn a specialist, or conclude.
 5) When the goal is met, write a concise final summary for the human.
