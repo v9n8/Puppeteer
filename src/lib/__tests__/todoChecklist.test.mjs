@@ -87,6 +87,40 @@ test('latestChecklist: null when the run has no checklist; tool name is case-ins
   assert.deepEqual(latestChecklist([{ kind: 'tool', name: 'todowrite', input: { todos: [] } }]), [])
 })
 
+const taskCreate = (subject, id) => ({
+  kind: 'tool', name: 'TaskCreate', input: { subject },
+  result: { content: `Task #${id} created successfully: ${subject}`, is_error: false },
+})
+const taskUpdate = (taskId, status) => ({ kind: 'tool', name: 'TaskUpdate', input: { taskId, status }, result: { content: 'ok', is_error: false } })
+
+test('latestChecklist: rebuilt from the task tools across the whole run', () => {
+  const entries = [
+    todoWrite([{ content: 'older plan', status: 'pending' }]),
+    { kind: 'user', text: 'go' }, taskCreate('A', '1'), taskCreate('B', '2'),
+    { kind: 'user', text: 'next' }, taskUpdate('1', 'completed'),
+  ]
+  assert.deepEqual(latestChecklist(entries), [{ content: 'A', status: 'completed' }, { content: 'B', status: 'pending' }])
+  // A list the user sent after them wins until the agent updates a task again.
+  const sent = [{ content: 'A', status: 'completed' }, { content: 'B', status: 'pending' }, { content: 'C', status: 'pending' }]
+  entries.push({ kind: 'user', text: checklistBlock(sent) })
+  assert.deepEqual(latestChecklist(entries), sent)
+  entries.push(taskCreate('C', '3'), taskUpdate('2', 'in_progress'))
+  assert.deepEqual(latestChecklist(entries).map((t) => t.status), ['completed', 'in_progress', 'pending'])
+})
+
+test('latestChecklist: task updates whose tasks are not in the log hide the editor', () => {
+  assert.equal(latestChecklist([{ kind: 'user', text: 'go' }, taskUpdate('4', 'completed')]), null)
+})
+
+test('checklistBlock: tells the agent to use its task tools, and TodoWrite only as a fallback', () => {
+  const block = checklistBlock([])
+  assert.match(block, /TaskList/)
+  assert.match(block, /TaskUpdate/)
+  assert.match(block, /TaskCreate/)
+  assert.match(block, /ToolSearch/)
+  assert.match(block, /TodoWrite if that is what you have/)
+})
+
 test('mergeChecklistIntoDraft: into an empty draft, leaving a blank line to type below', () => {
   const todos = [{ content: 'a', status: 'pending' }]
   assert.equal(mergeChecklistIntoDraft('', todos), `${checklistBlock(todos)}\n\n`)

@@ -57,6 +57,14 @@
   "waiting": "waiting…",
   "answer": "answer",
   "todos": "todos",
+  "taskTool": {
+    "created": "add task",
+    "started": "start",
+    "completed": "done",
+    "deleted": "remove task",
+    "updated": "update task",
+    "failed": "failed"
+  },
   "toolSearch": "tool-search",
   "searching": "searching…",
   "matches": "matches",

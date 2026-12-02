@@ -933,7 +933,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
 
   // The agent's checklist, editable from the composer: the list already in the
   // draft (edited, not sent yet), else the newest one in the log on screen. Null
-  // hides the button (no TodoWrite yet, or an engine that never writes one).
+  // hides the button (no checklist yet, or an engine that never writes one).
   const composerChecklist = computed(() => {
     const inDraft = parseChecklistBlock(followUpInput.value)
     if (inDraft) return inDraft

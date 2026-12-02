@@ -57,6 +57,14 @@
   "waiting": "đang chờ…",
   "answer": "trả lời",
   "todos": "todos",
+  "taskTool": {
+    "created": "thêm việc",
+    "started": "bắt đầu",
+    "completed": "xong",
+    "deleted": "bỏ việc",
+    "updated": "sửa việc",
+    "failed": "lỗi"
+  },
   "toolSearch": "tool-search",
   "searching": "đang tìm…",
   "matches": "kết quả khớp",

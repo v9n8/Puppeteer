@@ -4,6 +4,7 @@
 // entries and the live state, free of Vue / DOM / `@/` imports so they can be
 // unit-tested with `node --test`.
 import { normalizeTodos, type TodoItem } from './todoChecklist.ts'
+import { isTaskTool, taskChecklist } from './taskChecklist.ts'
 import { taskLabel, type BackgroundState } from './backgroundTasks.ts'
 
 export interface TurnEntryLike {
@@ -155,12 +156,17 @@ export function turnSteps(entries: readonly TurnEntryLike[]): TurnStep[] {
   return out
 }
 
-/** The agent's last `TodoWrite` list of the last turn; empty when the turn wrote none. */
+/**
+ * The agent's checklist when the last turn touched it, else empty: its last
+ * `TodoWrite` list, or the task list built from every turn's task calls (a
+ * `TaskUpdate` now may change a task made turns ago), whichever came last.
+ */
 export function turnTodos(entries: readonly TurnEntryLike[]): TodoItem[] {
   const turn = lastTurn(entries)
   if (!turn) return []
   for (let i = entries.length - 1; i >= turn.from; i--) {
     const e = entries[i]
+    if (e.kind === 'tool' && isTaskTool(e.name)) return taskChecklist(entries) ?? []
     if (e.kind !== 'tool' || lower(e.name) !== 'todowrite') continue
     const input = e.input && typeof e.input === 'object' ? (e.input as Record<string, unknown>) : {}
     return normalizeTodos(input.todos)

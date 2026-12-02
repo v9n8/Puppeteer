@@ -26,6 +26,9 @@ import ThinkingBlock from './sessions/ThinkingBlock.vue'
 import LocalCommandMark from './sessions/LocalCommandMark.vue'
 import PromptImages from './sessions/PromptImages.vue'
 import ToolResultImages from './sessions/ToolResultImages.vue'
+import TaskToolCard from './sessions/TaskToolCard.vue'
+import { isTaskTool } from '@/lib/taskChecklist'
+import { isTodoTool, todoItems, todoStats } from '@/lib/todoWriteCard'
 import { CollapsibleMessage } from '@/components/ui'
 import { pickSurface } from '@/lib/selectionSurface'
 import { selectionHost, selectionQuoteNote, selectionSurfaces, surfaceEls } from '@/composables/useSelectionSurface'
@@ -343,21 +346,6 @@ function isToolSearchTool(name: string): boolean {
 }
 function toolSearchQuery(input: unknown): string {
   return asStr(asObj(input).query)
-}
-
-// --- TodoWrite --------------------------------------------------------------
-interface TodoItem { content: string; status: string }
-function isTodoTool(name: string): boolean {
-  return (name || '').toLowerCase() === 'todowrite'
-}
-function todoItems(input: unknown): TodoItem[] {
-  const raw = asObj(input).todos
-  if (!Array.isArray(raw)) return []
-  return (raw as unknown[]).map((t) => ({ content: asStr(asObj(t).content), status: asStr(asObj(t).status) || 'pending' }))
-}
-function todoStats(input: unknown): { done: number; total: number } {
-  const items = todoItems(input)
-  return { done: items.filter((t) => t.status === 'completed').length, total: items.length }
 }
 
 // --- Web (fetch/search): render the fetched content as markdown -------------
@@ -1466,6 +1454,7 @@ function toolResult(e: StreamEntry): unknown {
         </div>
       </div>
 
+      <TaskToolCard v-else-if="entry.kind === 'tool' && isTaskTool(entry.name)" :entry="entry" :entries="entries" />
       <!-- ToolSearch: the search query + matched tools. -->
       <div
         v-else-if="entry.kind === 'tool' && isToolSearchTool(entry.name)"

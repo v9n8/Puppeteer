@@ -145,6 +145,21 @@ test('turnTodos: the last TodoWrite of the last turn, none when it wrote none', 
   assert.deepEqual(turnTodos([user(), tool('Read')]), [])
 })
 
+test('turnTodos: the task list built over every turn, when the last turn touched it', () => {
+  const created = (subject, id) => tool('TaskCreate', { subject }, { result: { content: `Task #${id} created successfully: ${subject}`, is_error: false } })
+  const updated = (taskId, status) => tool('TaskUpdate', { taskId, status }, { result: ok })
+  const entries = [user(), created('a', '1'), created('b', '2'), user(), updated('1', 'completed')]
+  const todos = turnTodos(entries)
+  assert.deepEqual(todos, [{ content: 'a', status: 'completed' }, { content: 'b', status: 'pending' }])
+  assert.deepEqual(todoProgress(todos), { done: 1, total: 2 })
+  // A later turn with no checklist activity: nothing for the bar.
+  assert.deepEqual(turnTodos([...entries, user(), tool('Read')]), [])
+  // A TodoWrite after the task calls in the same turn wins, and the other way round.
+  const write = tool('TodoWrite', { todos: [{ content: 'w', status: 'pending' }] })
+  assert.deepEqual(turnTodos([...entries, write]), [{ content: 'w', status: 'pending' }])
+  assert.deepEqual(turnTodos([user(), write, created('c', '3')]), [{ content: 'c', status: 'pending' }])
+})
+
 test('stepKind and toolDetail', () => {
   assert.equal(stepKind('MultiEdit'), 'edit')
   assert.equal(stepKind('Glob'), 'search')

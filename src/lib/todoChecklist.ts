@@ -1,10 +1,13 @@
 // Editable agent checklist (components/TodoChecklistPicker.vue in the RunView
-// composer). The agent plans with Claude's `TodoWrite` tool, shown read-only in
-// components/StreamLog.vue. The user edits that list, and the edited list goes
+// composer). The agent plans with Claude's task tools (`TaskCreate` / `TaskUpdate`,
+// rebuilt by lib/taskChecklist), or `TodoWrite` in older logs and other engines,
+// shown read-only in components/StreamLog.vue. The user edits that list, and the
+// edited list goes
 // into the draft as a <session_checklist> block, so the agent gets it with the
 // next message. It rides in the message text rather than a hidden prompt: the
 // user sees exactly what the agent gets, and no engine needs a new input path.
 // Kept free of Vue / Tauri / `@/` imports so it can be unit-tested with `node --test`.
+import { isTaskTool, taskChecklist } from './taskChecklist.ts'
 
 export type TodoStatus = 'pending' | 'in_progress' | 'completed'
 
@@ -22,7 +25,9 @@ const ROW_RE = /^- \[([ ~x])\] (.*)$/
 
 const INSTRUCTIONS =
   'I edited your todo list. Where it differs from the last list you wrote, this one is correct. ' +
-  'Update your todo list (TodoWrite) to match it before you go on: keep every item as written, ' +
+  'Make your task list match it before you go on. Use your task tools: TaskList for the current ids, ' +
+  'then TaskUpdate / TaskCreate until it matches (load them with ToolSearch first if they are deferred), ' +
+  'or TodoWrite if that is what you have. Keep every item as written, ' +
   'do not re-open an item marked completed, and do not drop an item I added. ' +
   'Legend: [ ] pending, [~] in progress, [x] completed.'
 const EMPTY_ROW = '(empty: I removed every item)'
@@ -80,16 +85,20 @@ export interface ChecklistEntry {
   name?: string
   input?: unknown
   text?: string
+  result?: { content?: string; is_error?: boolean }
 }
 
 /**
- * The newest checklist in a run: the agent's last `TodoWrite`, or a list the
- * user sent after it (the agent may not have rewritten its list yet). Null when
- * the run has neither, so the editor stays hidden.
+ * The newest checklist in a run: the agent's task list (as of its last task
+ * call) or last `TodoWrite`, or a list the user sent after it (the agent may not
+ * have rewritten its list yet). Null when the run has none, so the editor stays hidden.
  */
 export function latestChecklist(entries: readonly ChecklistEntry[]): TodoItem[] | null {
   for (let i = entries.length - 1; i >= 0; i--) {
     const e = entries[i]
+    // Null when the log holds only updates (their tasks are in history not loaded):
+    // an empty editor would tell the agent every item was removed.
+    if (e.kind === 'tool' && isTaskTool(e.name)) return taskChecklist(entries)
     if (e.kind === 'tool' && (e.name || '').toLowerCase() === 'todowrite') {
       const input = e.input && typeof e.input === 'object' ? (e.input as Record<string, unknown>) : {}
       return normalizeTodos(input.todos)
