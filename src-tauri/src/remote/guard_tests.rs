@@ -239,6 +239,8 @@ fn sensitive_commands_are_audited() {
         "set_run_flag",
         "set_run_archived",
         "set_run_unread",
+        "list_unread_runs",
+        "mark_project_runs_read",
         "get_run_mcp",
         "list_project_tool_permissions",
         "scan_sync_conflicts",

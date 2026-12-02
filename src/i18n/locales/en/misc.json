@@ -49,7 +49,8 @@
     "viewProject": "Project settings",
     "clearColor": "Clear color",
     "clearIcon": "Clear icon",
-    "allTabs": "All open tabs"
+    "allTabs": "All open tabs",
+    "unread": "{n} unread Session | {n} unread Sessions"
   },
   "translate": {
     "heading": "Translation",

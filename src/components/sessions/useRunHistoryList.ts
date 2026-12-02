@@ -17,6 +17,8 @@ import { runStatusKey } from '@/lib/interruptedRuns'
 import { waitsOnBackground } from '@/lib/backgroundTasks'
 import { useRunFlagFilter } from './useRunFlagFilter'
 import { useRunArchiveFilter } from './useRunArchiveFilter'
+import { useRunUnreadFilter } from './useRunUnreadFilter'
+import { useUnreadRunsStore } from '@/stores/unreadRuns'
 import { useRunArchiveAction } from '@/composables/useRunArchiveAction'
 import { useRunSelection } from './useRunSelection'
 import { resyncConfirmOptions, resyncRun } from '@/lib/runResync'
@@ -235,11 +237,16 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
     })
   })
   // Archived sessions (CA-08) have a view of their own; the flag filter applies on
-  // top of the search and that view: a row must pass all three.
+  // top of the search and that view, and the Unread filter (UX-107) on top of
+  // those: a row must pass all four.
   const { archiveView, archivedTotal, archiveFilteredRuns } = useRunArchiveFilter(projectId, searchedRuns)
   const {
-    projectFlags, flagFilter, flagCounts, flagOptions, flagFilteredRuns: filteredRuns, runFlag,
+    projectFlags, flagFilter, flagCounts, flagOptions, flagFilteredRuns, runFlag,
   } = useRunFlagFilter(projectId, archiveFilteredRuns)
+  const {
+    unreadOnly, unreadTotal, unreadFilteredRuns: filteredRuns, markAllRead,
+  } = useRunUnreadFilter(projectId, flagFilteredRuns, currentRunId)
+  const unreadRuns = useUnreadRunsStore()
 
   // ── History list ───────────────────────────────────────────────────────────
   // Worker sessions (run.conductor_run_id set) NEVER appear in the History list —
@@ -265,7 +272,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
   // still work on the whole list.
   const historyPage = ref(1)
   const pagedRuns = computed(() => pageSlice(displayRuns.value, historyPage.value))
-  watch([sessionSearch, flagFilter, archiveView], () => { historyPage.value = 1 })
+  watch([sessionSearch, flagFilter, archiveView, unreadOnly], () => { historyPage.value = 1 })
   // Also once the list has loaded: a deep link sets the session before its rows arrive.
   watch([currentRunId, () => runsStore.loading], ([id]) => {
     const page = pageOfIndex(displayRuns.value.findIndex((d) => d.run.id === id))
@@ -274,7 +281,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
   // Several rows at once (CA-25); a new search, filter or project starts over.
   const selection = useRunSelection({
     rows: computed(() => displayRuns.value.map((d) => d.run)),
-    resetOn: [sessionSearch, flagFilter, archiveView, projectId],
+    resetOn: [sessionSearch, flagFilter, archiveView, unreadOnly, projectId],
     isRunning: (run) => run.status === 'running' || runIsRunning(run),
     open: (runId) => { void loadRunLog(runId) },
     onTrashed: (runId) => {
@@ -524,6 +531,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
         resyncing: resyncingRunId.value === run.id,
         archiving: archivingRunId.value === run.id,
       },
+      unread: unreadRuns.isUnread(run.id),
     }
   }
 
@@ -543,6 +551,9 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
       toggleProtect: () => handleToggleProtect(run),
       toggleArchive: () => toggleArchive(run, { running: run.status === 'running' || runIsRunning(run) }),
       delete: () => handleDeleteRun(run.id),
+      toggleUnread: () => {
+        unreadRuns.setUnread(run.id, !unreadRuns.isUnread(run.id)).catch((e) => toast.error(String(e)))
+      },
     }
   }
 
@@ -718,7 +729,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
     leftTab, fetchError, needsLinkedIssue, linkedIssueInput, runIsRunning,
     runIcon, runStatusTitle, runWorkerCount, runRefIcon, runRelativeTime,
     runDenseTooltip, runIconColorClass, runClaudeAccountLabel, runModelLabel, runStarted,
-    runTimestamp, runTimestampFull, sessionSearch, archiveView, archivedTotal, toggleArchive, projectFlags, flagFilter, flagCounts, flagOptions, runFlag, filteredRuns, displayRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
+    runTimestamp, runTimestampFull, sessionSearch, archiveView, archivedTotal, toggleArchive, unreadOnly, unreadTotal, markAllRead, projectFlags, flagFilter, flagCounts, flagOptions, runFlag, filteredRuns, displayRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
     runGithubUrl, handleFetch, handleSubmitLinkedIssue, actionsMenuRunId, contextMenu, contextMenuRun, openRowMenu, closeRowMenu, renamingRunId,
     renameDraft, setRenameInputRef, cancelRename, commitRename, applyRename, renameViaPrompt, runActionProps,
     runActionHandlers, handleRefInput, clearActiveRunState, ...selection,

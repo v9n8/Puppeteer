@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // The one count pill: page header, tab strips and sidebar rows share this
-// shape. `default` is the neutral secondary chip; `warning` / `danger` are
-// solid tone fills (the border takes the fill colour so the size stays equal).
-withDefaults(defineProps<{ tone?: 'default' | 'warning' | 'danger' }>(), { tone: 'default' })
+// shape. `default` is the neutral secondary chip; `warning` / `danger` / `info`
+// are solid tone fills (the border takes the fill colour so the size stays equal).
+withDefaults(defineProps<{ tone?: 'default' | 'warning' | 'danger' | 'info' }>(), { tone: 'default' })
 </script>
 
 <template>
@@ -12,6 +12,7 @@ withDefaults(defineProps<{ tone?: 'default' | 'warning' | 'danger' }>(), { tone:
       'border-border bg-secondary text-foreground': tone === 'default',
       'border-warning bg-warning text-warning-foreground': tone === 'warning',
       'border-destructive bg-destructive text-destructive-foreground': tone === 'danger',
+      'border-info bg-info text-info-foreground': tone === 'info',
     }"
   >
     <slot />

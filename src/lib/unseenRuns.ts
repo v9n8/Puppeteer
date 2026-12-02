@@ -60,6 +60,50 @@ export function unseenRunIds(unread: UnreadIds, live: LiveMap, meta: Lookup<Unse
   return out
 }
 
+/** How many unseen runs each project has: the number on its tab (UX-107). */
+export function unseenCountsByProject(
+  ids: Iterable<string>,
+  projectOf: (runId: string) => string | undefined,
+): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const id of ids) {
+    const p = projectOf(id)
+    if (p) out.set(p, (out.get(p) ?? 0) + 1)
+  }
+  return out
+}
+
+/**
+ * The unseen run to read next (UX-107): the one unread the longest, in any
+ * project; `skip` (the run open now) is passed over. Same instant: by id, so
+ * the order never wobbles.
+ */
+export function nextUnseenRunId(
+  ids: Iterable<string>,
+  unreadAt: Lookup<string>,
+  skip?: string | null,
+): string | null {
+  let best: { id: string; at: string } | null = null
+  for (const id of ids) {
+    if (id === skip) continue
+    const at = unreadAt.get(id) ?? ''
+    if (!best || at < best.at || (at === best.at && id < best.id)) best = { id, at }
+  }
+  return best?.id ?? null
+}
+
+/**
+ * History's "Unread" filter (UX-107): the unseen rows, and the one open now,
+ * so reading it does not pull its row out from under the user.
+ */
+export function filterUnseen<T extends { id: string }>(
+  runs: readonly T[],
+  ids: { has(id: string): boolean },
+  openRunId: string | null,
+): T[] {
+  return runs.filter((r) => ids.has(r.id) || r.id === openRunId)
+}
+
 /**
  * The run the user is looking at in this window: the one open here, while the
  * window is shown and has the focus. A run open in a hidden window, or behind

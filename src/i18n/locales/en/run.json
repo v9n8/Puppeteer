@@ -459,6 +459,15 @@
     "chip": "Archived",
     "banner": "This Session is archived. Sending a message brings it back to History."
   },
+  "unread": {
+    "filter": "Unread Sessions ({n})",
+    "markRead": "Mark as read",
+    "markUnread": "Mark as unread",
+    "markAllRead": "Mark all as read",
+    "empty": "No unread Sessions",
+    "bulkReadN": "Marked {n} as read",
+    "bulkUnreadN": "Marked {n} as unread"
+  },
   "bulk": {
     "toolbar": "Selected Sessions",
     "selected": "{n} selected",

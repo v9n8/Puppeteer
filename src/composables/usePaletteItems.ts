@@ -7,7 +7,7 @@ import { computed, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import {
-  AppWindow, FolderOpen, ListTodo, LockKeyhole, MessageSquare, Plus, Slack, StickyNote, Trash2,
+  AppWindow, BellDot, FolderOpen, ListTodo, LockKeyhole, MessageSquare, Plus, Slack, StickyNote, Trash2,
 } from 'lucide-vue-next'
 import { NAV_ROUTES } from '@/lib/navigation'
 import { MENU_ACTION_FEATURES } from '@/lib/featureGate'
@@ -15,10 +15,14 @@ import { isMenuActionBound, runMenuAction } from '@/lib/appMenu'
 import { OPEN_WINDOWS_ACTION } from '@/lib/keymap'
 import { SETTINGS_SECTIONS, groupLabelKey } from '@/lib/settingsSections'
 import { focusSessionWindow } from '@/lib/sessionWindow'
+import { nextUnseenRunId } from '@/lib/unseenRuns'
 import type { PaletteItem } from '@/lib/commandPalette'
 import { useProjectsStore } from '@/stores/projects'
 import { runActivityAt, useRunsStore } from '@/stores/runs'
 import { useLiveRunsStore } from '@/stores/liveRuns'
+import { useUnreadRunsStore } from '@/stores/unreadRuns'
+import { useUnseenRunIds } from '@/composables/useUnseenRuns'
+import { useToast } from '@/composables/useToast'
 
 export interface PaletteCommand extends PaletteItem {
   icon: Component
@@ -45,6 +49,9 @@ export function usePaletteItems() {
   const projects = useProjectsStore()
   const runs = useRunsStore()
   const live = useLiveRunsStore()
+  const unread = useUnreadRunsStore()
+  const unseenIds = useUnseenRunIds()
+  const { toast } = useToast()
 
   async function openSession(runId: string, projectId: string) {
     if (await focusSessionWindow(runId)) {
@@ -52,6 +59,24 @@ export function usePaletteItems() {
       return
     }
     router.push({ name: 'project-run-detail', params: { projectId, runId } }).catch(() => {})
+  }
+
+  /** The run open in this window now, if any: "next" passes over it. */
+  function openRunId(): string | null {
+    const id = router.currentRoute.value.params.runId
+    return typeof id === 'string' ? id : null
+  }
+
+  // UX-107: the session unread the longest, in any project; opening it reads it,
+  // so the next call goes on to the one after.
+  function openNextUnread() {
+    const id = nextUnseenRunId(unseenIds.value, unread.unreadAt, openRunId())
+    const projectId = id ? runs.runMeta.get(id)?.project_id ?? unread.info.get(id)?.project_id : undefined
+    if (!id || !projectId) {
+      toast.info(t('palette.noUnread'))
+      return
+    }
+    void openSession(id, projectId)
   }
 
   const items = computed<PaletteCommand[]>(() => {
@@ -82,6 +107,9 @@ export function usePaletteItems() {
     const newSession: PaletteCommand[] = isMenuActionBound('file.newSession')
       ? [{ id: 'file.newSession', group: 'session', label: t('menu.newSession'), icon: Plus, run: () => runMenuAction('file.newSession') }]
       : []
+    const nextUnread: PaletteCommand = {
+      id: 'session.nextUnread', group: 'session', label: t('palette.nextUnread'), icon: BellDot, run: openNextUnread,
+    }
     const sessions: PaletteCommand[] = [...runs.runMeta.values()]
       .filter((r) => projectName.has(r.project_id))
       .sort((a, b) => runActivityAt(b).localeCompare(runActivityAt(a)))
@@ -117,7 +145,7 @@ export function usePaletteItems() {
       run: () => router.push(`/settings/${s.id}`).catch(() => {}),
     }))
 
-    return [...nav, ...newSession, ...sessions, ...projectItems, ...settings]
+    return [...nav, ...newSession, nextUnread, ...sessions, ...projectItems, ...settings]
   })
 
   return { items }

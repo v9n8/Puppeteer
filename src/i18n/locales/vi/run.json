@@ -459,6 +459,15 @@
     "chip": "Đã lưu trữ",
     "banner": "Session này đã được lưu trữ. Gửi tin nhắn sẽ đưa nó về History."
   },
+  "unread": {
+    "filter": "Session chưa đọc ({n})",
+    "markRead": "Đánh dấu đã đọc",
+    "markUnread": "Đánh dấu chưa đọc",
+    "markAllRead": "Đánh dấu tất cả đã đọc",
+    "empty": "Không có Session nào chưa đọc",
+    "bulkReadN": "Đã đánh dấu đã đọc {n}",
+    "bulkUnreadN": "Đã đánh dấu chưa đọc {n}"
+  },
   "bulk": {
     "toolbar": "Session đã chọn",
     "selected": "Đã chọn {n}",

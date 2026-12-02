@@ -12,6 +12,7 @@ import {
 import RunActionItems from '@/components/RunActionItems.vue'
 import HistoryFlagFilter from '@/components/sessions/HistoryFlagFilter.vue'
 import HistoryArchiveFilter from '@/components/sessions/HistoryArchiveFilter.vue'
+import HistoryUnreadFilter from '@/components/sessions/HistoryUnreadFilter.vue'
 import HistoryUnseenDot from '@/components/sessions/HistoryUnseenDot.vue'
 import { useUnseenRunIds } from '@/composables/useUnseenRuns'
 import MultiSelectBar from '@/components/sessions/MultiSelectBar.vue'
@@ -29,7 +30,7 @@ const {
   leftTab, fetchError, needsLinkedIssue, linkedIssueInput, runIsRunning,
   runIcon, runStatusTitle, runWorkerCount, runRefIcon, runRelativeTime,
   runDenseTooltip, runIconColorClass, runClaudeAccountLabel, runModelLabel, runStarted,
-  runTimestamp, runTimestampFull, sessionSearch, archiveView, runFlag, filteredRuns, displayRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
+  runTimestamp, runTimestampFull, sessionSearch, archiveView, unreadOnly, runFlag, filteredRuns, displayRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
   handleFetch, handleSubmitLinkedIssue, actionsMenuRunId, contextMenu, contextMenuRun, openRowMenu, closeRowMenu, renamingRunId, renameDraft,
   setRenameInputRef, cancelRename, commitRename, runActionProps, runActionHandlers,
   handleRefInput, creatingSession, handleNewSession, openFile, sessionRoot,
@@ -207,6 +208,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
           </p>
           <HistoryFlagFilter />
           <HistoryArchiveFilter />
+          <HistoryUnreadFilter />
           <Button
             v-if="runsStore.orderStale"
             variant="ghost"
@@ -228,7 +230,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
           {{ t('run.noSessionsYet') }}
         </div>
         <div v-else-if="filteredRuns.length === 0" class="px-4 py-6 text-center text-xs text-muted-foreground">
-          {{ archiveView === 'archived' && !sessionSearch ? t('run.archive.empty') : t('run.noMatchingSessions') }}
+          {{ archiveView === 'archived' && !sessionSearch ? t('run.archive.empty') : unreadOnly ? t('run.unread.empty') : t('run.noMatchingSessions') }}
         </div>
         <div
           v-else

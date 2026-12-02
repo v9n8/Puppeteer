@@ -13,6 +13,7 @@ import { useDragSort } from '@/composables/useDragSort'
 import { useProjectSwitcher } from '@/composables/useProjectSwitcher'
 import { useToast } from '@/composables/useToast'
 import { useTabDiscard } from '@/composables/useTabDiscard'
+import { useUnseenCounts } from '@/composables/useUnseenRuns'
 import {
   PROJECT_ICONS, projectColor, projectIcon, projectTextClass, swatchClass,
   type ProjectColor, type ProjectIcon,
@@ -43,6 +44,8 @@ const projectsStore = useProjectsStore()
 const runsStore = useRunsStore()
 const { newSession } = useProjectSwitcher()
 const { confirmDiscardRuns } = useTabDiscard()
+// Unread sessions per project (UX-107), every open tab, loaded or not.
+const unreadCounts = useUnseenCounts()
 
 const activeProjectId = computed(() =>
   typeof route.params.projectId === 'string' ? route.params.projectId : null,
@@ -312,6 +315,12 @@ async function jumpTo(projectId: string) {
 
         <!-- pending-permission badge (summed across the project's runs) -->
         <CountPill v-if="stateOf(tab.projectId).pending > 0" tone="warning">{{ stateOf(tab.projectId).pending }}</CountPill>
+        <!-- unread sessions: the info colour of History's unread dot, not the warning above -->
+        <CountPill
+          v-if="unreadCounts.get(tab.projectId)"
+          tone="info"
+          :title="t('misc.tabs.unread', { n: unreadCounts.get(tab.projectId) }, unreadCounts.get(tab.projectId) ?? 0)"
+        >{{ unreadCounts.get(tab.projectId) }}</CountPill>
 
         <!-- close -->
         <span

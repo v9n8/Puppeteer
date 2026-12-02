@@ -1,22 +1,27 @@
 <script setup lang="ts">
 // The bar under the History title while rows are picked (CA-25): how many, then
-// Archive (Unarchive in the Archived view), Flag ▾, Trash and Clear. Each action
-// runs the single-session command on every picked row; running sessions are left
+// Archive (Unarchive in the Archived view), Flag ▾, Mark as read / unread, Trash
+// and Clear. Each action runs the single-session command on every picked row;
+// running sessions are left
 // out of Archive and Trash, protected ones out of Trash, and one toast tells.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Archive, ArchiveRestore, Flag, Trash2, X } from 'lucide-vue-next'
+import { Archive, ArchiveRestore, Flag, Mail, MailOpen, Trash2, X } from 'lucide-vue-next'
 import { Button, DropdownItem, DropdownMenu, DropdownSeparator } from '@/components/ui'
 import { useSessionFlagsStore } from '@/stores/sessionFlags'
+import { useUnreadRunsStore } from '@/stores/unreadRuns'
 import { flagLabel, flagMenuGroups } from '@/lib/sessionFlags'
 import { swatchClass } from '@/lib/projectAppearance'
 import { useRunSession } from './useRunSession'
 
 const { t } = useI18n()
 const {
-  projectId, archiveView, selectedCount, bulkBusy, clearSelection, bulkArchive, bulkFlag, bulkTrash,
+  projectId, archiveView, selectedCount, selectedRuns, bulkBusy, clearSelection, bulkArchive, bulkFlag, bulkUnread, bulkTrash,
 } = useRunSession()
 const flagsStore = useSessionFlagsStore()
+const unreadRuns = useUnreadRunsStore()
+// One button (UX-107): "Mark as read" while a picked row is unread, else "Mark as unread".
+const anyUnread = computed(() => selectedRuns.value.some((r) => unreadRuns.isUnread(r.id)))
 
 const inArchive = computed(() => archiveView.value === 'archived')
 const groups = computed(() => flagMenuGroups(flagsStore.flagsOf(projectId.value)))
@@ -68,6 +73,16 @@ const groups = computed(() => flagMenuGroups(flagsStore.flagsOf(projectId.value)
         </template>
       </div>
     </DropdownMenu>
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      :disabled="bulkBusy"
+      :title="anyUnread ? t('run.unread.markRead') : t('run.unread.markUnread')"
+      :aria-label="anyUnread ? t('run.unread.markRead') : t('run.unread.markUnread')"
+      @click="bulkUnread(!anyUnread)"
+    >
+      <component :is="anyUnread ? MailOpen : Mail" class="h-3.5 w-3.5" />
+    </Button>
     <Button
       variant="ghost"
       size="icon-xs"

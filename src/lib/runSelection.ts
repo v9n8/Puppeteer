@@ -56,7 +56,7 @@ interface BulkRun {
   protected?: boolean
 }
 
-export type BulkAction = 'archive' | 'unarchive' | 'flag' | 'trash'
+export type BulkAction = 'archive' | 'unarchive' | 'flag' | 'unread' | 'trash'
 
 export interface BulkPlan<T> {
   /** The runs the action goes to, in the given order. */

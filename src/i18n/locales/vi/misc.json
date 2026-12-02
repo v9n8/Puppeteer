@@ -49,7 +49,8 @@
     "viewProject": "Cài đặt Project",
     "clearColor": "Bỏ màu",
     "clearIcon": "Bỏ biểu tượng",
-    "allTabs": "Mọi tab đang mở"
+    "allTabs": "Mọi tab đang mở",
+    "unread": "{n} Session chưa đọc"
   },
   "translate": {
     "heading": "Bản dịch",

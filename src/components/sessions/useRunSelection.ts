@@ -1,10 +1,11 @@
 // History's multi-select (CA-25): ⌘/Ctrl-click and Shift-click pick rows, the
-// MultiSelectBar archives, flags or trashes them in one go through the runs
+// MultiSelectBar archives, flags, marks read / unread or trashes them in one go through the runs
 // store's single-run commands, one after the other. Part of useRunHistoryList:
 // the rules live in lib/runSelection.
 import { computed, onScopeDispose, ref, watch, type ComputedRef, type WatchSource } from 'vue'
 import { i18n } from '@/i18n'
 import { useRunsStore, type RunRecord } from '@/stores/runs'
+import { useUnreadRunsStore } from '@/stores/unreadRuns'
 import { useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
 import { IS_MAC } from '@/lib/appMenu'
@@ -33,6 +34,7 @@ interface Options {
 
 export function useRunSelection(opts: Options) {
   const runs = useRunsStore()
+  const unreadRuns = useUnreadRunsStore()
   const { toast } = useToast()
   const { confirm } = useConfirm()
   const t = i18n.global.t
@@ -162,6 +164,15 @@ export function useRunSelection(opts: Options) {
     })
   }
 
+  /** Mark every selected row read or unread (UX-107). */
+  function bulkUnread(unread: boolean) {
+    return runBulk('unread', async (plan) => {
+      const { done, failed } = await each(plan.targets, (run) => unreadRuns.setUnread(run.id, unread))
+      clearSelection()
+      toast.info(summary(unread ? 'run.unread.bulkUnreadN' : 'run.unread.bulkReadN', done.length, plan, failed))
+    })
+  }
+
   /** Move the selected rows to the Trash, after asking; running and protected ones stay. */
   async function bulkTrash() {
     const plan = planBulk(selectedRuns.value, 'trash', opts.isRunning)
@@ -184,7 +195,7 @@ export function useRunSelection(opts: Options) {
   }
 
   return {
-    selectedCount, bulkBusy, isSelected, clearSelection, onRowClick,
-    bulkArchive, bulkFlag, bulkTrash,
+    selectedCount, selectedRuns, bulkBusy, isSelected, clearSelection, onRowClick,
+    bulkArchive, bulkFlag, bulkUnread, bulkTrash,
   }
 }

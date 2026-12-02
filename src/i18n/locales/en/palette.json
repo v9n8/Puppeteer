@@ -8,6 +8,8 @@
   "unpin": "Unpin",
   "hide": "Hide from the palette",
   "untitledSession": "Untitled session",
+  "nextUnread": "Go to next unread Session",
+  "noUnread": "No unread Sessions left",
   "group": {
     "pinned": "Pinned",
     "nav": "Navigation",
