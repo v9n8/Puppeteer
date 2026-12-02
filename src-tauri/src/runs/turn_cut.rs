@@ -52,7 +52,7 @@ pub async fn on_cancel(registry: &RunRegistry, run_id: &str, stamp_activity: boo
 /// Append one line to a log file. A last line the writer left unfinished gets
 /// its newline first, so the record is not glued to it. Reads one byte, not
 /// the file.
-fn append_line(path: &Path, line: &str) -> std::io::Result<()> {
+pub(crate) fn append_line(path: &Path, line: &str) -> std::io::Result<()> {
     let mut open = std::fs::OpenOptions::new();
     open.read(true).append(true);
     let mut f = super::rewind::open_log(path, &mut open)?;

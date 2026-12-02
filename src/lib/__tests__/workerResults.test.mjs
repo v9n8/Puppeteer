@@ -103,6 +103,20 @@ test('a card record written after its nudge takes the nudge too', () => {
   assert.equal(attachCards([{ kind: 'injected', source: 'skill', text: 'x' }], []), false)
 })
 
+test('cards of workers the conductor read itself stand alone, apart from the nudges around them (CO-19)', () => {
+  const rec = (id, extra = {}) => JSON.stringify({ type: '_puppeteer_worker_results', workers: [{ id, title: id, status: 'done', finished_at: 'f' }], ...extra })
+  const nudge = (n) => JSON.stringify({ type: 'user', message: { role: 'user', content: `[session] A worker you spawned has finished its turn. ${n}` } })
+  const { entries } = parseStreamLogWindow([nudge('A'), rec('wa'), rec('wr', { nudge: false }), nudge('B'), rec('wb')])
+  assert.deepEqual(entries.map((e) => [e.kind, e.workers?.[0]?.id, e.nudge?.slice(-1)]), [
+    ['worker_results', 'wa', 'A'],
+    ['worker_results', 'wr', ''],
+    ['worker_results', 'wb', 'B'],
+  ])
+  // A nudge right before such a record keeps its own entry.
+  const after = parseStreamLogWindow([nudge('C'), rec('wr', { nudge: false })]).entries
+  assert.deepEqual(after.map((e) => e.kind), ['injected', 'worker_results'])
+})
+
 test('cardStatus names a worker that stopped mid-turn instead of calling it done (CO-13)', () => {
   assert.deepEqual(cardStatus('unfinished'), { label: 'unfinished', color: 'cancelled' })
   assert.deepEqual(cardStatus('done'), { label: 'done', color: 'done' })

@@ -159,8 +159,7 @@ async fn wake_conductor(
     // right after session_wait, CO-10): a wake would cost a whole model call
     // over its context just to repeat that. Skip it, move the mark past them,
     // and give the slot back; a wake deferred in the meantime goes out now.
-    if crate::conductor::nudge_reports::all_read(&results) {
-        crate::conductor::worker_results::mark_reported(&db, conductor_run_id, &results).await;
+    if crate::conductor::worker_results::skip_if_read(&db, &registry_from(app), conductor_run_id, &results).await {
         if cst.turn_ended(conductor_run_id) {
             Box::pin(wake_conductor(app, cst, conductor_run_id)).await;
         }
@@ -351,7 +350,7 @@ mod tests {
         let src = include_str!("wake.rs").replace("\r\n", "\n");
         let body = &src[src.find("async fn wake_conductor(").unwrap()..];
         let at = |s: &str| body.find(s).unwrap_or_else(|| panic!("missing {s}"));
-        let skip = at("if crate::conductor::nudge_reports::all_read(&results) {");
+        let skip = at("if crate::conductor::worker_results::skip_if_read(&db, &registry_from(app), conductor_run_id, &results).await {");
         assert!(at("worker_results::collect(&db, conductor_run_id, &idle)") < skip);
         assert!(skip < at("worker_results::nudge(&db, conductor_run_id, &mut results)"));
         assert!(skip < at("resume_run_with("));

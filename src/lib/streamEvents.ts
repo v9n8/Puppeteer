@@ -294,7 +294,11 @@ export function applyStreamEvent(
 
   if (type === WORKER_RESULTS_TYPE) {
     const workers = parseWorkerResults(e)
-    if (workers.length && !attachCards(state.entries, workers)) state.entries.push({ kind: 'worker_results', workers })
+    if (!workers.length) return
+    // Cards of workers the conductor read itself (`session_wait`, CO-19): no nudge goes with
+    // them, so none is attached, before or after.
+    if (e.nudge === false) state.entries.push({ kind: 'worker_results', workers, nudge: '' })
+    else if (!attachCards(state.entries, workers)) state.entries.push({ kind: 'worker_results', workers })
     return
   }
 

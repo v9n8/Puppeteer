@@ -72,6 +72,18 @@ pub fn sending(conductor_run_id: &str, results: &[WorkerResult], idle_turns: Vec
     })
 }
 
+/// Those of `results` whose cards no nudge waiting here has drawn yet.
+pub fn uncarded(conductor_run_id: &str, results: &[WorkerResult]) -> Vec<WorkerResult> {
+    with(|m| {
+        let carded = m.get(conductor_run_id).map(|u| &u.carded);
+        results
+            .iter()
+            .filter(|r| !carded.is_some_and(|c| c.contains(&(r.id.clone(), r.finished_at.clone()))))
+            .cloned()
+            .collect()
+    })
+}
+
 /// The cards of `results` were written into the conductor's log.
 pub fn carded(conductor_run_id: &str, results: &[WorkerResult]) {
     with(|m| {

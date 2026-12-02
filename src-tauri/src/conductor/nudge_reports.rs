@@ -58,17 +58,44 @@ fn turn_unfinished(content: &str) -> bool {
 /// (often read right after `session_wait`) is still named by the next nudge;
 /// repeating a report it already has would only grow its context. Kept in
 /// memory: after a restart a report is sent again, which is merely redundant.
-static READ: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+/// With it, whether that read found the turn unfinished (CO-13): the nudge and
+/// the cards after it say so too, without reading the log again.
+static READ: LazyLock<Mutex<HashMap<String, (String, bool)>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// `session_read` read the reply of `worker_id`'s turn that ended at `finished_at`.
 pub fn mark_read(worker_id: &str, finished_at: &str) {
+    note_read(worker_id, finished_at, false);
+}
+
+/// A read of that turn that found it unfinished keeps saying so.
+fn note_read(worker_id: &str, finished_at: &str, unfinished: bool) {
     if let Ok(mut m) = READ.lock() {
-        m.insert(worker_id.to_string(), finished_at.to_string());
+        let was = read_as_in(&m, worker_id, finished_at) == Some(true);
+        m.insert(worker_id.to_string(), (finished_at.to_string(), unfinished || was));
     }
 }
 
+fn read_as_in(m: &HashMap<String, (String, bool)>, worker_id: &str, finished_at: &str) -> Option<bool> {
+    m.get(worker_id).filter(|(f, _)| f == finished_at).map(|(_, unfinished)| *unfinished)
+}
+
+/// Whether that turn was read, and if so whether it was unfinished.
+fn read_as(worker_id: &str, finished_at: &str) -> Option<bool> {
+    READ.lock().ok().and_then(|m| read_as_in(&m, worker_id, finished_at))
+}
+
 fn was_read(worker_id: &str, finished_at: &str) -> bool {
-    READ.lock().ok().is_some_and(|m| m.get(worker_id).is_some_and(|f| f == finished_at))
+    read_as(worker_id, finished_at).is_some()
+}
+
+/// The worker's status for its card, as the conductor's read of that turn
+/// saw it: `unfinished` when that read found it so.
+pub fn status_as_read(r: &WorkerResult) -> String {
+    if read_as(&r.id, &r.finished_at) == Some(true) {
+        UNFINISHED.to_string()
+    } else {
+        r.status.clone()
+    }
 }
 
 /// Every one of `results` was read with `session_read` (none: false). A wake
@@ -87,6 +114,9 @@ pub struct Report {
     pub reply: String,
     /// The conductor already read this turn's reply with `session_read`.
     pub already_read: bool,
+    /// The log's last turn has no `result` (CO-13). For a live worker the file
+    /// can be behind its turn (`for_wait`).
+    pub turn_open: bool,
 }
 
 /// Read each worker's latest reply from `.puppeteer/runs/<id>.log` of its
@@ -95,8 +125,15 @@ pub struct Report {
 pub async fn load(db: &Db, conductor_run_id: &str, results: &[WorkerResult]) -> Vec<Report> {
     let mut out = Vec::with_capacity(results.len());
     for r in results {
-        if was_read(&r.id, &r.finished_at) {
-            out.push(Report { id: r.id.clone(), role: String::new(), status: r.status.clone(), reply: String::new(), already_read: true });
+        if let Some(unfinished) = read_as(&r.id, &r.finished_at) {
+            out.push(Report {
+                id: r.id.clone(),
+                role: String::new(),
+                status: if unfinished { UNFINISHED.to_string() } else { r.status.clone() },
+                reply: String::new(),
+                already_read: true,
+                turn_open: false,
+            });
             continue;
         }
         let project_path = sqlx::query("SELECT p.path FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?")
@@ -124,7 +161,7 @@ pub async fn load(db: &Db, conductor_run_id: &str, results: &[WorkerResult]) -> 
         let role = framing::worker_role(db, conductor_run_id, &r.id)
             .await
             .unwrap_or_else(|_| "worker".to_string());
-        out.push(Report { id: r.id.clone(), role, status, reply, already_read: false });
+        out.push(Report { id: r.id.clone(), role, status, reply, already_read: false, turn_open: unfinished });
     }
     out
 }
@@ -134,6 +171,11 @@ pub async fn load(db: &Db, conductor_run_id: &str, results: &[WorkerResult]) -> 
 /// a nudge's, under a tag of its own. Each counts as read, as with
 /// `session_read`, so the auto-resume for it is skipped (CO-10). Empty when
 /// none of them has a finished turn to report.
+///
+/// An idle worker is seen idle up to one flush tick (500 ms) before its turn's
+/// end reaches the log file. A report with no reply, or whose last turn has no
+/// `result` in the file yet, may be cut short: it is neither shown nor counted
+/// read, and the nudge for that worker carries it in full.
 pub async fn for_wait(db: &Db, registry: &RunRegistry, conductor_run_id: &str, worker_ids: &[String]) -> String {
     let mut results = Vec::with_capacity(worker_ids.len());
     let mut idle_turns = Vec::new();
@@ -167,13 +209,19 @@ pub async fn for_wait(db: &Db, registry: &RunRegistry, conductor_run_id: &str, w
             retried: None,
         });
     }
-    let reports = load(db, conductor_run_id, &results).await;
-    for r in &results {
-        mark_read(&r.id, &r.finished_at);
-    }
-    for (id, turns) in idle_turns {
-        super::idle::note_reported(&id, turns);
-    }
+    let reports: Vec<Report> = load(db, conductor_run_id, &results)
+        .await
+        .into_iter()
+        .zip(&results)
+        .filter(|(report, r)| r.status != "idle" || !(report.reply.is_empty() || report.turn_open))
+        .map(|(report, r)| {
+            note_read(&r.id, &r.finished_at, report.status == UNFINISHED);
+            if let Some((_, turns)) = idle_turns.iter().find(|(id, _)| *id == r.id) {
+                super::idle::note_reported(&r.id, *turns);
+            }
+            report
+        })
+        .collect();
     let section = render(&reports, NUDGE_REPORT_CHARS, &framing::new_nonce());
     if section.is_empty() {
         return section;
@@ -254,7 +302,7 @@ mod tests {
     const NONCE: &str = "3fa9c1d2e8b0";
 
     fn rep(id: &str, status: &str, reply: &str) -> Report {
-        Report { id: id.into(), role: "reviewer".into(), status: status.into(), reply: reply.into(), already_read: false }
+        Report { id: id.into(), role: "reviewer".into(), status: status.into(), reply: reply.into(), already_read: false, turn_open: false }
     }
 
     #[test]
@@ -454,6 +502,95 @@ mod tests {
         assert!(all_read(&wake), "the wake for it is skipped (CO-10)");
         assert!(for_wait(&db, &registry, "c1", &ids[1..]).await.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    async fn db_at(dir: &Path, runs: &[(&str, &str, Option<&str>)]) -> Db {
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p', 'proj', ?, '2026-01-01')")
+            .bind(dir.to_string_lossy().to_string())
+            .execute(&db)
+            .await
+            .unwrap();
+        for (id, status, finished) in runs {
+            sqlx::query("INSERT INTO runs (id, project_id, type, engine, status, created_at, finished_at) VALUES (?, 'p', 'session', 'claude', ?, '2026-01-01', ?)")
+                .bind(id)
+                .bind(status)
+                .bind(finished)
+                .execute(&db)
+                .await
+                .unwrap();
+        }
+        db
+    }
+
+    /// M4: an idle worker's log file can be behind its turn (the drain
+    /// flushes on a tick). A wait that finds no `result` for its last turn
+    /// neither shows that report nor counts it read; the nudge after it
+    /// carries the report in full.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_wait_leaves_a_report_the_log_file_has_not_caught_up_with() {
+        let dir = std::env::temp_dir().join(format!("puppeteer-behind-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join(".puppeteer/runs")).unwrap();
+        let log = dir.join(".puppeteer/runs/w-behind.log");
+        let user = r#"{"type":"user","message":{"content":"go"}}"#;
+        let half = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Halfway"}]}}"#;
+        std::fs::write(&log, [user, half].join("\n")).unwrap();
+        let db = db_at(&dir, &[("w-behind", "running", None)]).await;
+        let at = "2026-01-03T00:00:00Z";
+        let registry = crate::runs::new_registry();
+        let gate = crate::runs::TurnGate { turn_ended_at: Some(at.into()), ..Default::default() };
+        let _live = crate::runs::bg_tasks::stop_tests::insert_live(&registry, "w-behind", gate).await;
+
+        let got = for_wait(&db, &registry, "c1", &["w-behind".to_string()]).await;
+        assert!(!got.contains("Halfway"));
+        let idle = WorkerResult {
+            id: "w-behind".into(),
+            title: String::new(),
+            status: "idle".into(),
+            finished_at: at.into(),
+            duration_ms: None,
+            total_tokens: None,
+            retried: None,
+        };
+        assert!(!all_read(std::slice::from_ref(&idle)), "its wake is not skipped");
+
+        let done = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"All done"}]}}"#;
+        std::fs::write(&log, [user, half, done, r#"{"type":"result"}"#].join("\n")).unwrap();
+        let later = load(&db, "c1", &[idle]).await;
+        assert!(!later[0].already_read);
+        assert!(later[0].reply.contains("All done"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// m1: a turn the wait read as unfinished stays so in the nudge (and the
+    /// card) after it, without the log being read again.
+    #[tokio::test]
+    async fn a_turn_read_as_unfinished_stays_unfinished() {
+        let dir = std::env::temp_dir().join(format!("puppeteer-read-cut-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join(".puppeteer/runs")).unwrap();
+        let user = r#"{"type":"user","message":{"content":"go"}}"#;
+        std::fs::write(dir.join(".puppeteer/runs/w-cut.log"), user).unwrap();
+        let at = "2026-01-03T00:00:00Z";
+        let db = db_at(&dir, &[("w-cut", "done", Some(at))]).await;
+        let got = for_wait(&db, &crate::runs::new_registry(), "c1", &["w-cut".to_string()]).await;
+        assert!(got.contains("Worker w-cut — ended without finishing its turn"));
+
+        let done = WorkerResult {
+            id: "w-cut".into(),
+            title: String::new(),
+            status: "done".into(),
+            finished_at: at.into(),
+            duration_ms: None,
+            total_tokens: None,
+            retried: None,
+        };
+        let _ = std::fs::remove_dir_all(&dir);
+        let later = load(&db, "c1", std::slice::from_ref(&done)).await;
+        assert!(later[0].already_read);
+        assert_eq!(later[0].status, UNFINISHED);
+        assert_eq!(status_as_read(&done), UNFINISHED);
     }
 
     /// CO-13: a turn is finished only by a `result` after its last `user` line.

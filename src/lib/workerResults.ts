@@ -110,14 +110,15 @@ export function parseWorkerResults(e: Record<string, unknown>): WorkerResult[] {
 
 /**
  * A conductor nudge right after a card record is the cards' own message: it moves onto
- * them (`nudge`) instead of becoming an entry. Returns true when it was taken.
+ * them (`nudge`) instead of becoming an entry. Returns true when it was taken. Cards that
+ * already have theirs, or have none by design (`nudge: ''`), keep it.
  */
 export function attachNudge(
   entries: { kind: string; nudge?: string }[],
   injected: { source?: string; text: string },
 ): boolean {
   const last = entries[entries.length - 1]
-  if (injected.source !== 'session' || last?.kind !== 'worker_results') return false
+  if (injected.source !== 'session' || last?.kind !== 'worker_results' || last.nudge !== undefined) return false
   entries[entries.length - 1] = { ...last, nudge: injected.text }
   return true
 }
