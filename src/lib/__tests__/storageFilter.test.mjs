@@ -1,0 +1,107 @@
+// Unit tests for lib/storageFilter.ts (Stats › Storage tab: filter, selection, wording ids).
+// Run: node --test src/lib/__tests__/storageFilter.test.mjs
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  bucketWindow, selectableIds, selectAllState, toggleAll, keepSelectable, keptReasons, cleanErrorKey,
+  DEFAULT_BUCKET, TIME_BUCKETS,
+} from '../storageFilter.ts'
+
+const now = new Date(2026, 11, 2, 15, 30) // 2 Dec 2026, 15:30 local
+const agoDate = (days) => { const d = new Date(now); d.setDate(d.getDate() - days); return d }
+const ago = (days) => agoDate(days).toISOString()
+// A bucket bound: N days ago + 1 ms, so exactly N days old is in the older bucket.
+const bound = (days) => new Date(agoDate(days).getTime() + 1).toISOString()
+const localIso = (y, m, d) => new Date(y, m - 1, d).toISOString()
+
+test('the default bucket is "over 30 days" and every bucket is offered', () => {
+  assert.equal(DEFAULT_BUCKET, 'over_30')
+  assert.deepEqual([...TIME_BUCKETS], ['within_7', 'days_7_15', 'days_15_30', 'over_30', 'all', 'custom'])
+})
+
+test('fixed buckets turn into [from, to) windows by age in local days', () => {
+  assert.deepEqual(bucketWindow('within_7', now), { from: bound(7), to: null })
+  assert.deepEqual(bucketWindow('days_7_15', now), { from: bound(15), to: bound(7) })
+  assert.deepEqual(bucketWindow('days_15_30', now), { from: bound(30), to: bound(15) })
+  assert.deepEqual(bucketWindow('over_30', now), { from: null, to: bound(30) })
+  assert.deepEqual(bucketWindow('all', now), { from: null, to: null })
+})
+
+test('adjacent buckets share a bound, so a moment falls in exactly one', () => {
+  const windows = ['within_7', 'days_7_15', 'days_15_30', 'over_30'].map((b) => bucketWindow(b, now))
+  const holds = (w, iso) => (w.from === null || iso >= w.from) && (w.to === null || iso < w.to)
+  for (const at of [ago(0), ago(7), ago(10), ago(15), ago(30), ago(31), ago(400)]) {
+    assert.equal(windows.filter((w) => holds(w, at)).length, 1, at)
+  }
+  // Exactly 7 days old is in "7–15 days"; 1 ms younger is "within 7 days".
+  assert.ok(holds(windows[1], ago(7)))
+  assert.ok(holds(windows[0], new Date(agoDate(7).getTime() + 1).toISOString()))
+  // Exactly 15 / 30 days old is in the older bucket too.
+  assert.ok(holds(windows[2], ago(15)))
+  assert.ok(holds(windows[3], ago(30)))
+})
+
+test('custom covers both picked days whole in local time', () => {
+  assert.deepEqual(bucketWindow('custom', now, { from: '2026-11-01', to: '2026-11-03' }), {
+    from: localIso(2026, 11, 1),
+    to: localIso(2026, 11, 4),
+  })
+  assert.deepEqual(bucketWindow('custom', now, { from: '2026-11-05', to: '2026-11-05' }), {
+    from: localIso(2026, 11, 5),
+    to: localIso(2026, 11, 6),
+  })
+})
+
+test('custom from after to is refused; an empty side is open', () => {
+  assert.deepEqual(bucketWindow('custom', now, { from: '2026-11-06', to: '2026-11-05' }), { error: 'order' })
+  assert.deepEqual(bucketWindow('custom', now, { from: '', to: '2026-11-05' }), { from: null, to: localIso(2026, 11, 6) })
+  assert.deepEqual(bucketWindow('custom', now, { from: '2026-11-05' }), { from: localIso(2026, 11, 5), to: null })
+  assert.deepEqual(bucketWindow('custom', now, { from: 'nope', to: null }), { from: null, to: null })
+})
+
+const row = (id, enabled = true) => ({ id, enabled, size_bytes: 0, file_count: 0, disabled_reason: null, estimated: false, kept_items: 0, kept_reason: null })
+const groups = [
+  { id: 'sessions', rows: [row('claude_sessions'), row('codex_sessions')] },
+  { id: 'not_linked', rows: [row('claude_unlinked'), row('app_logs', false)] },
+  { id: 'shown_only', rows: [row('database')] },
+]
+
+test('only enabled rows outside "shown only" are selectable', () => {
+  assert.deepEqual(selectableIds(groups), ['claude_sessions', 'codex_sessions', 'claude_unlinked'])
+})
+
+test('select-all is none, some or all over the selectable rows', () => {
+  const ids = selectableIds(groups)
+  assert.equal(selectAllState(ids, []), 'none')
+  assert.equal(selectAllState(ids, ['codex_sessions']), 'some')
+  assert.equal(selectAllState(ids, ids), 'all')
+  // A stale id (now disabled) does not count.
+  assert.equal(selectAllState(ids, ['app_logs']), 'none')
+  assert.equal(selectAllState([], []), 'none')
+})
+
+test('select-all checks every selectable row, then clears them', () => {
+  const ids = selectableIds(groups)
+  assert.deepEqual(toggleAll(ids, []), ids)
+  assert.deepEqual(toggleAll(ids, ['claude_sessions']), ids)
+  assert.deepEqual(toggleAll(ids, ids), [])
+})
+
+test('a rescan drops rows the filter disabled from the selection', () => {
+  assert.deepEqual(keepSelectable(['claude_sessions'], ['claude_sessions', 'app_logs']), ['claude_sessions'])
+})
+
+test('kept reasons are split, deduped, and unknown ones left out', () => {
+  assert.deepEqual(keptReasons('archived,pinned,tree'), ['archived', 'pinned', 'tree'])
+  assert.deepEqual(keptReasons('in_use,bogus,in_use'), ['in_use'])
+  assert.deepEqual(keptReasons(null), [])
+})
+
+test('refusals of the cleanup map to their message keys', () => {
+  assert.deepEqual(cleanErrorKey('busy'), { key: 'busy' })
+  assert.deepEqual(cleanErrorKey('no_rows'), { key: 'noRows' })
+  assert.deepEqual(cleanErrorKey('unknown_row:x'), { key: 'unknownRow', row: 'x' })
+  assert.deepEqual(cleanErrorKey('not_cleanable:database'), { key: 'notCleanable', row: 'database' })
+  assert.deepEqual(cleanErrorKey('row_disabled:app_logs:no_project'), { key: 'rowDisabled', row: 'app_logs', reason: 'no_project' })
+  assert.deepEqual(cleanErrorKey('from is after to'), { key: 'failed', error: 'from is after to' })
+})

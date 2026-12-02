@@ -6,6 +6,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { RefreshCw, Trash2, Info, HardDrive, Database } from 'lucide-vue-next'
+import StorageBreakdown from '@/components/stats/StorageBreakdown.vue'
 import StorageCleanupDialog from '@/components/stats/StorageCleanupDialog.vue'
 import { Button, Card, InfoTip, Spinner } from '@/components/ui'
 import { errorText } from '@/lib/featureGate'
@@ -137,6 +138,8 @@ onUnmounted(() => {
 <template>
   <div class="space-y-5">
     <p v-if="actionMsg" class="text-xs text-muted-foreground">{{ actionMsg }}</p>
+
+    <StorageBreakdown />
 
     <Card body-class="p-4">
       <div class="flex items-center justify-between mb-3">

@@ -101,5 +101,146 @@
     "archiveDaysHint": "Once a day, finished Sessions with no activity for this many days move to Archived in History. Pinned, protected and running Sessions stay; a conductor goes with its workers. A Session kept back that day is not archived later on its own: archive it by hand. Nothing is deleted: unarchive any time, and a new message brings a Session back. One you unarchive stays in History until it is used again. Applies to this machine only.",
     "archiveRange": "0 = off (default), or 7–3650 days.",
     "archiveInvalid": "Use 0 (off) or a number from 7 to 3650. Any other value keeps auto-archive off."
+  },
+  "selection": {
+    "title": "Clean by filter",
+    "note": "What the Sessions and files matching the filters take on disk. Tick rows and Clean selected: Sessions go to the Trash, data no Session owns is deleted for good. Running, pinned, protected and archived Sessions always stay. A size marked \"about\" is an estimate.",
+    "filter": {
+      "engine": "Engine",
+      "project": "Project",
+      "time": "Last activity",
+      "from": "From",
+      "to": "To",
+      "orderError": "“From” must be on or before “To”."
+    },
+    "bucket": {
+      "within_7": "Within 7 days",
+      "days_7_15": "7–15 days",
+      "days_15_30": "15–30 days",
+      "over_30": "Over 30 days",
+      "all": "All time",
+      "custom": "Custom from–to"
+    },
+    "group": {
+      "sessions": {
+        "label": "Sessions",
+        "description": "Sessions in History matching the filters, with everything they own. Cleaning moves them to the Trash."
+      },
+      "not_linked": {
+        "label": "Not linked to a Session",
+        "description": "Data no Session in History owns. Cleaning deletes it for good (the Trash row purges its Sessions)."
+      },
+      "shown_only": {
+        "label": "Shown only",
+        "description": "Shown for context; never cleaned here."
+      }
+    },
+    "row": {
+      "claude_sessions": {
+        "label": "Claude Sessions",
+        "description": "Claude Sessions in History: transcript and its folder, run log, attachments, task files and their share of Rewind snapshots."
+      },
+      "codex_sessions": {
+        "label": "Codex Sessions",
+        "description": "Codex Sessions in History: rollout, run log, attachments, task files and their share of Rewind snapshots."
+      },
+      "claude_unlinked": {
+        "label": "Claude CLI transcripts not in History",
+        "description": "Claude CLI transcripts no Session points at, in ~/.claude and every managed account."
+      },
+      "codex_unlinked": {
+        "label": "Codex CLI rollouts not in History",
+        "description": "Codex rollouts no Session points at, in ~/.codex and every Codex account."
+      },
+      "orphan_attachments": {
+        "label": "Attachments of deleted Sessions",
+        "description": "Pasted text, pasted images and tool images whose Session no longer exists."
+      },
+      "orphan_snapshots": {
+        "label": "Unused Rewind snapshot data",
+        "description": "Snapshot data no remaining snapshot points at. Rewind keeps working for every Session."
+      },
+      "puppeteer_task_orphans": {
+        "label": "Orphaned issue and PR files",
+        "description": "Issue / PR files under .puppeteer/tasks that no Session points at."
+      },
+      "sidecar_junk": {
+        "label": "Model check and translation transcripts",
+        "description": "Transcripts the model check and translation left behind. They are never resumed."
+      },
+      "deleted_accounts": {
+        "label": "Deleted Claude accounts",
+        "description": "Folders of Claude accounts that were removed. Kept while a Session's transcript is still inside."
+      },
+      "app_logs": {
+        "label": "App logs",
+        "description": "Puppeteer's own log, one file per day; today's file is never deleted."
+      },
+      "trash": {
+        "label": "Sessions in the Trash",
+        "description": "Sessions in the Trash, aged by when they were trashed. Cleaning purges them for good."
+      },
+      "database": {
+        "label": "Database",
+        "description": "Puppeteer's database. Compact it to give back the space of deleted rows."
+      },
+      "account_other": {
+        "label": "Claude account settings and caches",
+        "description": "Everything in the managed Claude accounts except transcripts."
+      },
+      "codex_accounts": {
+        "label": "Codex accounts",
+        "description": "Managed Codex account folders, without their rollouts."
+      },
+      "worktrees": {
+        "label": "Worker worktrees",
+        "description": "Copies of a Project a Conductor worker ran in. Auto-clean keeps its own rules for them."
+      }
+    },
+    "disabled": {
+      "no_project": "This data belongs to no Project: set the Project filter to All to clean it.",
+      "no_engine": "This data belongs to no engine: set the engine filter to All to clean it."
+    },
+    "resumeWarning": "claude --resume and the Codex CLI can no longer open these once cleaned. Files changed in the last hour and memory/ folders are always skipped.",
+    "keptNote": "{n} kept ({reasons})",
+    "reason": {
+      "running": "running",
+      "pinned": "pinned",
+      "protected": "protected",
+      "archived": "archived",
+      "tree": "same tree as a kept Session",
+      "recent": "changed in the last hour",
+      "transcript": "a Session transcript is inside",
+      "held": "protected, running or part of what stays",
+      "in_use": "in use"
+    },
+    "selectAll": "Select all",
+    "cleanSelected": "Clean selected",
+    "cleaning": "Cleaning…",
+    "loadFailed": "Could not read storage: {error}",
+    "confirm": {
+      "title": "Clean selected rows",
+      "toTrash": "Moved to the Trash:",
+      "permanent": "Deleted permanently:",
+      "total": "Total: {size}",
+      "trashNote": "Sessions moved to the Trash free their space when the Trash is purged. Running, pinned, protected and archived Sessions stay.",
+      "confirm": "Clean"
+    },
+    "done": {
+      "trashed": "{n} Session(s) moved to the Trash.",
+      "purged": "{n} Session(s) purged from the Trash.",
+      "deleted": "{files} file(s) deleted ({size}).",
+      "nothing": "Nothing to clean.",
+      "kept": "Kept: {list}.",
+      "errors": "{n} item(s) could not be removed; the app log names them."
+    },
+    "error": {
+      "busy": "A cleanup is already running. Try again when it finishes.",
+      "noRows": "Select at least one row.",
+      "unknownRow": "Unknown row: {row}. Rescan and try again.",
+      "notCleanable": "{row} is shown only and cannot be cleaned.",
+      "rowDisabled": "{row} cannot be cleaned with this filter: {reason}",
+      "failed": "Cleanup failed: {error}"
+    }
   }
 }

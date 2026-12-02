@@ -1,5 +1,6 @@
 import { invoke } from '@/lib/tauri'
 import type { CleanupOutcome, CleanupPreview, Compacted } from '@/lib/storageCleanup'
+import type { SelectionOutcome, StorageBreakdown, StorageFilter } from '@/lib/storageFilter'
 
 export interface StatsFilter {
   from?: string | null
@@ -110,6 +111,16 @@ export function previewStorageCleanup(): Promise<CleanupPreview> {
 /** Local-only. Rejects with `busy` while another cleanup runs. */
 export function runStorageCleanup(): Promise<CleanupOutcome> {
   return invoke<CleanupOutcome>('run_storage_cleanup')
+}
+
+/** The Storage tab's grouped rows for a filter. Read-only. */
+export function getStorageBreakdown(filter: StorageFilter): Promise<StorageBreakdown> {
+  return invoke<StorageBreakdown>('get_storage_breakdown', { filter })
+}
+
+/** Local-only. Rejects with `busy`, `no_rows`, `unknown_row:<id>`, `not_cleanable:<id>`, `row_disabled:<id>:<why>`. */
+export function cleanStorageSelection(filter: StorageFilter, rowIds: string[]): Promise<SelectionOutcome> {
+  return invoke<SelectionOutcome>('clean_storage_selection', { filter, rowIds })
 }
 
 /** Local-only. Rejects with `runs_active`, `db_busy`, `busy` or SQLite's message. */

@@ -49,7 +49,8 @@ for (const file of [
 test('Checkbox is a real checkbox, exported with Spinner from ui/index.ts', () => {
   const box = read('components/ui/Checkbox.vue')
   assert.match(box, /role="checkbox"/)
-  assert.match(box, /:aria-checked="modelValue"/)
+  // A select-all's mixed state reads as "mixed", otherwise checked or not.
+  assert.match(box, /:aria-checked="indeterminate \? 'mixed' : modelValue"/)
   assert.match(box, /:disabled="disabled"/)
   assert.match(box, /focus-visible:ring-2/)
   assert.match(box, /'update:modelValue'/)

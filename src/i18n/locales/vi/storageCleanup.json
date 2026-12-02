@@ -101,5 +101,146 @@
     "archiveDaysHint": "Mỗi ngày một lần, Session đã xong mà không có hoạt động quá số ngày này được chuyển vào mục Đã lưu trữ của History. Session đã ghim, đã khoá hoặc đang chạy được giữ nguyên; conductor đi cùng các worker của nó. Session bị giữ lại hôm đó sẽ không tự được lưu trữ về sau: hãy lưu trữ thủ công. Không xoá gì: có thể bỏ lưu trữ bất cứ lúc nào, và gửi tin mới sẽ đưa Session trở lại. Session bạn tự bỏ lưu trữ sẽ ở lại History cho tới khi được dùng lại. Chỉ áp dụng cho máy này.",
     "archiveRange": "0 = tắt (mặc định), hoặc 7–3650 ngày.",
     "archiveInvalid": "Dùng 0 (tắt) hoặc một số từ 7 đến 3650. Giá trị khác sẽ giữ tự lưu trữ ở trạng thái tắt."
+  },
+  "selection": {
+    "title": "Dọn theo bộ lọc",
+    "note": "Dung lượng của các Session và file khớp bộ lọc. Đánh dấu các dòng rồi bấm Dọn mục đã chọn: Session được chuyển vào Thùng rác, dữ liệu không thuộc Session nào bị xoá hẳn. Session đang chạy, đã ghim, đã khoá hoặc đã lưu trữ luôn được giữ. Kích thước có chữ \"khoảng\" là ước tính.",
+    "filter": {
+      "engine": "Engine",
+      "project": "Project",
+      "time": "Hoạt động gần nhất",
+      "from": "Từ",
+      "to": "Đến",
+      "orderError": "Ngày “Từ” phải trước hoặc bằng ngày “Đến”."
+    },
+    "bucket": {
+      "within_7": "Trong 7 ngày",
+      "days_7_15": "7–15 ngày",
+      "days_15_30": "15–30 ngày",
+      "over_30": "Trên 30 ngày",
+      "all": "Tất cả",
+      "custom": "Tuỳ chọn từ–đến"
+    },
+    "group": {
+      "sessions": {
+        "label": "Session",
+        "description": "Các Session trong History khớp bộ lọc, cùng mọi thứ chúng sở hữu. Dọn sẽ chuyển chúng vào Thùng rác."
+      },
+      "not_linked": {
+        "label": "Không gắn với Session",
+        "description": "Dữ liệu không thuộc Session nào trong History. Dọn sẽ xoá hẳn (dòng Thùng rác xoá hẳn các Session trong đó)."
+      },
+      "shown_only": {
+        "label": "Chỉ để xem",
+        "description": "Hiển thị để tham khảo; không dọn ở đây."
+      }
+    },
+    "row": {
+      "claude_sessions": {
+        "label": "Session Claude",
+        "description": "Session Claude trong History: transcript và thư mục của nó, log chạy, tệp đính kèm, file task và phần snapshot Rewind của chúng."
+      },
+      "codex_sessions": {
+        "label": "Session Codex",
+        "description": "Session Codex trong History: rollout, log chạy, tệp đính kèm, file task và phần snapshot Rewind của chúng."
+      },
+      "claude_unlinked": {
+        "label": "Transcript Claude CLI không có trong History",
+        "description": "Transcript Claude CLI không Session nào trỏ tới, trong ~/.claude và mọi tài khoản được quản lý."
+      },
+      "codex_unlinked": {
+        "label": "Rollout Codex CLI không có trong History",
+        "description": "Rollout Codex không Session nào trỏ tới, trong ~/.codex và mọi tài khoản Codex."
+      },
+      "orphan_attachments": {
+        "label": "Tệp đính kèm của Session đã xoá",
+        "description": "Đoạn dán, ảnh dán và ảnh của tool mà Session không còn nữa."
+      },
+      "orphan_snapshots": {
+        "label": "Dữ liệu snapshot Rewind không dùng",
+        "description": "Dữ liệu snapshot không snapshot nào còn trỏ tới. Rewind vẫn hoạt động cho mọi Session."
+      },
+      "puppeteer_task_orphans": {
+        "label": "File Issue và PR mồ côi",
+        "description": "File Issue / PR trong .puppeteer/tasks mà không Session nào trỏ tới."
+      },
+      "sidecar_junk": {
+        "label": "Transcript của kiểm tra model và dịch",
+        "description": "Transcript mà việc kiểm tra model và dịch để lại. Không bao giờ được resume."
+      },
+      "deleted_accounts": {
+        "label": "Tài khoản Claude đã xoá",
+        "description": "Thư mục của các tài khoản Claude đã gỡ. Được giữ nếu còn transcript của một Session bên trong."
+      },
+      "app_logs": {
+        "label": "Log của app",
+        "description": "Log của chính Puppeteer, mỗi ngày một file; file hôm nay không bao giờ bị xoá."
+      },
+      "trash": {
+        "label": "Session trong Thùng rác",
+        "description": "Session trong Thùng rác, tính tuổi từ lúc bị chuyển vào. Dọn sẽ xoá hẳn chúng."
+      },
+      "database": {
+        "label": "Database",
+        "description": "Database của Puppeteer. Thu gọn để lấy lại chỗ của các dòng đã xoá."
+      },
+      "account_other": {
+        "label": "Cài đặt và cache của tài khoản Claude",
+        "description": "Mọi thứ trong các tài khoản Claude được quản lý, trừ transcript."
+      },
+      "codex_accounts": {
+        "label": "Tài khoản Codex",
+        "description": "Thư mục tài khoản Codex được quản lý, không tính rollout."
+      },
+      "worktrees": {
+        "label": "Worktree của worker",
+        "description": "Bản sao Project mà một worker của Conductor đã chạy trong đó. Tự dọn xử lý chúng theo cách riêng."
+      }
+    },
+    "disabled": {
+      "no_project": "Dữ liệu này không thuộc Project nào: đặt bộ lọc Project về Tất cả để dọn.",
+      "no_engine": "Dữ liệu này không thuộc engine nào: đặt bộ lọc engine về Tất cả để dọn."
+    },
+    "resumeWarning": "Sau khi dọn, claude --resume và Codex CLI không mở lại được các file này. File đổi trong 1 giờ qua và thư mục memory/ luôn được bỏ qua.",
+    "keptNote": "Giữ lại {n} ({reasons})",
+    "reason": {
+      "running": "đang chạy",
+      "pinned": "đã ghim",
+      "protected": "đã khoá",
+      "archived": "đã lưu trữ",
+      "tree": "cùng cây với Session được giữ",
+      "recent": "đổi trong 1 giờ qua",
+      "transcript": "còn transcript của Session bên trong",
+      "held": "được bảo vệ, đang chạy hoặc thuộc phần được giữ",
+      "in_use": "đang được dùng"
+    },
+    "selectAll": "Chọn tất cả",
+    "cleanSelected": "Dọn mục đã chọn",
+    "cleaning": "Đang dọn…",
+    "loadFailed": "Không đọc được dung lượng: {error}",
+    "confirm": {
+      "title": "Dọn các dòng đã chọn",
+      "toTrash": "Chuyển vào Thùng rác:",
+      "permanent": "Xoá hẳn:",
+      "total": "Tổng: {size}",
+      "trashNote": "Session chuyển vào Thùng rác chỉ giải phóng chỗ khi Thùng rác được dọn. Session đang chạy, đã ghim, đã khoá hoặc đã lưu trữ được giữ.",
+      "confirm": "Dọn"
+    },
+    "done": {
+      "trashed": "Đã chuyển {n} Session vào Thùng rác.",
+      "purged": "Đã xoá hẳn {n} Session khỏi Thùng rác.",
+      "deleted": "Đã xoá {files} file ({size}).",
+      "nothing": "Không có gì để dọn.",
+      "kept": "Giữ lại: {list}.",
+      "errors": "{n} mục không xoá được; log của app ghi rõ từng mục."
+    },
+    "error": {
+      "busy": "Đang có một lần dọn chạy. Thử lại khi nó xong.",
+      "noRows": "Chọn ít nhất một dòng.",
+      "unknownRow": "Dòng không xác định: {row}. Quét lại rồi thử lại.",
+      "notCleanable": "{row} chỉ để xem, không dọn được.",
+      "rowDisabled": "Không dọn được {row} với bộ lọc này: {reason}",
+      "failed": "Dọn thất bại: {error}"
+    }
   }
 }

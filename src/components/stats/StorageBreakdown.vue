@@ -1,0 +1,340 @@
+<script setup lang="ts">
+// Stats › Storage: the filtered table (engine, project, age of last activity)
+// and "Clean selected". One row per kind of data, grouped by how a cleanup
+// takes it: Sessions go to the Trash, data no session owns is deleted for good,
+// shown-only rows are never selectable. Its own filter state (not the Usage
+// tab's) and its own `storage:cleaned` listener.
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { Info, RefreshCw, Trash2, TriangleAlert } from 'lucide-vue-next'
+import { AppSelect, Button, Card, Checkbox, DatePicker, InfoTip, Spinner } from '@/components/ui'
+import { errorText } from '@/lib/featureGate'
+import { isRemoteMode } from '@/lib/ipc/remote'
+import { useConfirm } from '@/composables/useConfirm'
+import { useToast } from '@/composables/useToast'
+import {
+  bucketWindow, cleanErrorKey, keepSelectable, keptReasons, selectableIds, selectAllState, toggleAll,
+  DEFAULT_BUCKET, GROUP_SESSIONS, GROUP_SHOWN_ONLY, RESUME_WARNING_ROWS, ROW_PATHS, TIME_BUCKETS,
+  type BreakdownRow, type SelectionOutcome, type StorageBreakdown, type StorageFilter, type TimeBucket,
+} from '@/lib/storageFilter'
+import { cleanStorageSelection, getStorageBreakdown } from '@/stores/stats'
+import { useProjectsStore } from '@/stores/projects'
+import { useRunsStore } from '@/stores/runs'
+import { useSessionTabsStore } from '@/stores/sessionTabs'
+import { useLiveRunsStore } from '@/stores/liveRuns'
+
+const { t, te } = useI18n()
+const { confirm } = useConfirm()
+const { toast } = useToast()
+const projectsStore = useProjectsStore()
+const runsStore = useRunsStore()
+const sessionTabs = useSessionTabsStore()
+const live = useLiveRunsStore()
+
+// Cleaning is local-only: a remote desktop only looks.
+const canClean = !isRemoteMode()
+
+const engine = ref('') // '' = all
+const projectId = ref('') // '' = all
+const bucket = ref<TimeBucket>(DEFAULT_BUCKET)
+const customFrom = ref('')
+const customTo = ref('')
+
+const breakdown = ref<StorageBreakdown | null>(null)
+// The filter the table on screen was read with: "Clean selected" sends it, so
+// what is cleaned is what the user saw (the backend plans again within it).
+const shownFilter = ref<StorageFilter | null>(null)
+const loading = ref(false)
+const loadError = ref<string | null>(null)
+const selected = ref<string[]>([])
+const cleaning = ref(false)
+let ticket = 0
+let unlistenCleaned: UnlistenFn | null = null
+
+const engineOptions = computed(() => [
+  { value: '', label: t('stats.engine.all') },
+  { value: 'claude', label: 'Claude' },
+  { value: 'codex', label: 'Codex' },
+])
+const projectOptions = computed(() => [
+  { value: '', label: t('stats.project.all') },
+  ...projectsStore.projects.map((p) => ({ value: p.id, label: p.name })),
+])
+const bucketOptions = computed(() => TIME_BUCKETS.map((b) => ({ value: b, label: t(`storageCleanup.selection.bucket.${b}`) })))
+
+const orderError = computed(() => {
+  if (bucket.value !== 'custom') return false
+  return 'error' in bucketWindow('custom', new Date(), { from: customFrom.value, to: customTo.value })
+})
+
+/** The filter for now, `null` while the custom range is the wrong way round. */
+function currentFilter(): StorageFilter | null {
+  const window = bucketWindow(bucket.value, new Date(), { from: customFrom.value, to: customTo.value })
+  if ('error' in window) return null
+  return { engine: engine.value || null, project_id: projectId.value || null, ...window }
+}
+
+const selectable = computed(() => (breakdown.value ? selectableIds(breakdown.value.groups) : []))
+const allState = computed(() => selectAllState(selectable.value, selected.value))
+const selectedRows = computed(() =>
+  (breakdown.value?.groups ?? []).flatMap((g) =>
+    g.rows.filter((r) => selected.value.includes(r.id)).map((row) => ({ row, group: g.id }))),
+)
+
+async function load() {
+  const filter = currentFilter()
+  if (!filter) return
+  const mine = ++ticket
+  loading.value = true
+  try {
+    const result = await getStorageBreakdown(filter)
+    if (mine !== ticket) return
+    breakdown.value = result
+    shownFilter.value = filter
+    loadError.value = null
+    selected.value = keepSelectable(selectableIds(result.groups), selected.value)
+  } catch (e) {
+    if (mine === ticket) loadError.value = t('storageCleanup.selection.loadFailed', { error: errorText(e, t) })
+  } finally {
+    if (mine === ticket) loading.value = false
+  }
+}
+
+watch([engine, projectId, bucket, customFrom, customTo], () => { load().catch(() => {}) })
+
+function setRow(id: string, on: boolean) {
+  selected.value = on ? [...selected.value.filter((x) => x !== id), id] : selected.value.filter((x) => x !== id)
+}
+
+function onSelectAll() {
+  selected.value = toggleAll(selectable.value, selected.value)
+}
+
+function fmtNum(n: number): string {
+  return n.toLocaleString('en-US')
+}
+
+function fmtBytes(n: number): string {
+  if (n <= 0) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), units.length - 1)
+  const v = n / Math.pow(1024, i)
+  return `${v.toFixed(i === 0 ? 0 : v >= 100 ? 0 : 1)} ${units[i]}`
+}
+
+function rowText(id: string, part: 'label' | 'description'): string {
+  const key = `storageCleanup.selection.row.${id}.${part}`
+  return te(key) ? t(key) : part === 'label' ? id : ''
+}
+
+function sizeText(row: BreakdownRow): string {
+  if (!row.enabled) return '—'
+  return row.estimated && row.size_bytes ? t('storageCleanup.about', { size: fmtBytes(row.size_bytes) }) : fmtBytes(row.size_bytes)
+}
+
+function reasonsText(reason: string | null | undefined): string {
+  return keptReasons(reason).map((r) => t(`storageCleanup.selection.reason.${r}`)).join(', ')
+}
+
+function keptNote(row: BreakdownRow): string {
+  const reasons = reasonsText(row.kept_reason)
+  return reasons ? t('storageCleanup.selection.keptNote', { n: fmtNum(row.kept_items), reasons }) : t('storageCleanup.kept', { n: fmtNum(row.kept_items) })
+}
+
+function groupBytes(rows: BreakdownRow[]): number {
+  return rows.reduce((n, r) => n + r.size_bytes, 0)
+}
+
+/** "Clean selected": confirm what goes where, clean, then say what happened. */
+async function cleanSelected() {
+  const filter = shownFilter.value
+  const picked = selectedRows.value
+  if (!filter || !picked.length) return
+  const line = ({ row }: { row: BreakdownRow }) => `• ${rowText(row.id, 'label')} — ${sizeText(row)}`
+  const toTrash = picked.filter((p) => p.group === GROUP_SESSIONS)
+  const permanent = picked.filter((p) => p.group !== GROUP_SESSIONS)
+  const parts: string[] = []
+  if (toTrash.length) parts.push([t('storageCleanup.selection.confirm.toTrash'), ...toTrash.map(line)].join('\n'))
+  if (permanent.length) parts.push([t('storageCleanup.selection.confirm.permanent'), ...permanent.map(line)].join('\n'))
+  parts.push(t('storageCleanup.selection.confirm.total', { size: fmtBytes(picked.reduce((n, p) => n + p.row.size_bytes, 0)) }))
+  if (toTrash.length) parts.push(t('storageCleanup.selection.confirm.trashNote'))
+  const ok = await confirm({
+    title: t('storageCleanup.selection.confirm.title'),
+    message: parts.join('\n\n'),
+    confirmLabel: t('storageCleanup.selection.confirm.confirm'),
+    variant: 'destructive',
+  })
+  if (!ok) return
+
+  cleaning.value = true
+  // History of the open Project: which of its sessions this cleanup trashes.
+  const openProject = runsStore.loadedProjectId
+  const before = openProject ? runsStore.runs.map((r) => r.id) : []
+  try {
+    const outcome = await cleanStorageSelection(filter, picked.map((p) => p.row.id))
+    if (outcome.trashed_sessions > 0 && openProject) await forgetTrashed(openProject, before)
+    showOutcome(outcome)
+    selected.value = []
+    // The table rescans on `storage:cleaned`.
+  } catch (e) {
+    const err = cleanErrorKey(e)
+    const row = err.row ? rowText(err.row, 'label') : ''
+    const reason = err.reason ? t(`storageCleanup.selection.disabled.${err.reason}`) : ''
+    toast.error(t(`storageCleanup.selection.error.${err.key}`, { row, reason, error: err.error ?? '' }), 6000)
+  } finally {
+    cleaning.value = false
+  }
+}
+
+// History itself reloads on `trash:changed`; its tabs and the Dock badge do
+// not, as on the Project overview's "Clear all sessions".
+async function forgetTrashed(project: string, before: string[]) {
+  await runsStore.refreshMeta(project)
+  if (runsStore.loadedProjectId !== project) return
+  const kept = new Set(runsStore.runs.map((r) => r.id))
+  const trashed = before.filter((id) => !kept.has(id))
+  sessionTabs.forget(trashed)
+  for (const id of trashed) live.discard(id)
+}
+
+function showOutcome(o: SelectionOutcome) {
+  const s = (key: string, params: Record<string, unknown>) => t(`storageCleanup.selection.done.${key}`, params)
+  const parts: string[] = []
+  if (o.trashed_sessions) parts.push(s('trashed', { n: fmtNum(o.trashed_sessions) }))
+  if (o.purged_sessions) parts.push(s('purged', { n: fmtNum(o.purged_sessions) }))
+  if (o.deleted_files || o.freed_bytes) parts.push(s('deleted', { files: fmtNum(o.deleted_files), size: fmtBytes(o.freed_bytes) }))
+  if (!parts.length) parts.push(s('nothing', {}))
+  if (o.kept.length) {
+    const kept = o.kept.map((k) => {
+      const reasons = reasonsText(k.reason)
+      const n = fmtNum(k.items)
+      return `${rowText(k.row_id, 'label')}: ${reasons ? `${n} (${reasons})` : n}`
+    })
+    parts.push(s('kept', { list: kept.join('; ') }))
+  }
+  const errors = o.errors.reduce((n, e) => n + e.items, 0)
+  if (errors) parts.push(s('errors', { n: fmtNum(errors) }))
+  const text = parts.join(' ')
+  if (errors) toast.error(text, 8000)
+  else toast.success(text, 6000)
+}
+
+onMounted(async () => {
+  if (projectsStore.projects.length === 0) projectsStore.fetchProjects().catch(() => {})
+  await load()
+  // A cleanup (this table, Clean now or the daily one) changed what is on disk.
+  unlistenCleaned = await listen('storage:cleaned', () => { load().catch(() => {}) })
+})
+
+onUnmounted(() => {
+  ticket++
+  if (unlistenCleaned) unlistenCleaned()
+})
+</script>
+
+<template>
+  <Card body-class="p-4">
+    <div class="flex items-center justify-between gap-2 mb-3">
+      <h2 class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+        {{ t('storageCleanup.selection.title') }}
+        <span v-if="breakdown" class="text-muted-foreground/60">
+          {{ t('stats.storage.totalSuffix', { bytes: fmtBytes(breakdown.total_bytes) }) }}
+        </span>
+        <InfoTip :text="t('storageCleanup.selection.note')" />
+      </h2>
+      <div class="flex items-center gap-1">
+        <Button v-if="canClean" variant="outline" size="sm" :disabled="!selected.length || cleaning || loading" @click="cleanSelected">
+          <Spinner v-if="cleaning" size="sm" />
+          <Trash2 v-else class="h-3.5 w-3.5" />
+          {{ cleaning ? t('storageCleanup.selection.cleaning') : t('storageCleanup.selection.cleanSelected') }}
+        </Button>
+        <Button variant="ghost" size="sm" :disabled="loading" @click="load">
+          <Spinner v-if="loading" size="sm" />
+          <RefreshCw v-else class="h-3.5 w-3.5" />
+          {{ t('stats.storage.rescan') }}
+        </Button>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 mb-3">
+      <AppSelect v-model="engine" :options="engineOptions" class="w-[150px]" :aria-label="t('storageCleanup.selection.filter.engine')" />
+      <AppSelect v-model="projectId" :options="projectOptions" class="w-[150px]" :aria-label="t('storageCleanup.selection.filter.project')" />
+      <AppSelect v-model="bucket" :options="bucketOptions" class="w-[170px]" :aria-label="t('storageCleanup.selection.filter.time')" />
+      <template v-if="bucket === 'custom'">
+        <DatePicker v-model="customFrom" :relative="false" :placeholder="t('storageCleanup.selection.filter.from')" />
+        <span class="text-xs text-muted-foreground">–</span>
+        <DatePicker v-model="customTo" :relative="false" :placeholder="t('storageCleanup.selection.filter.to')" />
+      </template>
+    </div>
+    <p v-if="orderError" class="text-xs text-destructive mb-3">{{ t('storageCleanup.selection.filter.orderError') }}</p>
+    <p v-if="loadError" class="text-xs text-destructive mb-3">{{ loadError }}</p>
+
+    <div v-if="!breakdown && loading" class="text-xs text-muted-foreground py-4">
+      {{ t('stats.storage.scanning') }}
+    </div>
+
+    <table v-else-if="breakdown" class="w-full text-xs" :class="loading && 'opacity-60'">
+      <thead>
+        <tr class="text-muted-foreground/70 text-left">
+          <th v-if="canClean" class="w-6 pb-2 font-normal">
+            <Checkbox
+              :model-value="allState === 'all'"
+              :indeterminate="allState === 'some'"
+              :disabled="!selectable.length"
+              :label="t('storageCleanup.selection.selectAll')"
+              @update:model-value="onSelectAll"
+            />
+          </th>
+          <th class="font-normal pb-2">{{ t('stats.storage.category') }}</th>
+          <th class="font-normal pb-2 text-right">{{ t('stats.storage.files') }}</th>
+          <th class="font-normal pb-2 text-right">{{ t('stats.storage.size') }}</th>
+        </tr>
+      </thead>
+      <tbody v-for="g in breakdown.groups" :key="g.id">
+        <tr class="border-t border-border">
+          <td :colspan="canClean ? 2 : 1" class="pt-3 pb-1 font-medium text-muted-foreground">
+            <span class="inline-flex items-center gap-1.5">
+              {{ t(`storageCleanup.selection.group.${g.id}.label`) }}
+              <InfoTip :text="t(`storageCleanup.selection.group.${g.id}.description`)" />
+            </span>
+          </td>
+          <td />
+          <td class="pt-3 pb-1 text-right tabular-nums text-muted-foreground">{{ fmtBytes(groupBytes(g.rows)) }}</td>
+        </tr>
+        <tr
+          v-for="r in g.rows"
+          :key="r.id"
+          class="border-t border-border/40"
+          :class="!r.enabled && 'opacity-50'"
+          :title="r.disabled_reason ? t(`storageCleanup.selection.disabled.${r.disabled_reason}`) : undefined"
+        >
+          <td v-if="canClean" class="py-2 align-top">
+            <Checkbox
+              v-if="g.id !== GROUP_SHOWN_ONLY && r.enabled"
+              :model-value="selected.includes(r.id)"
+              :label="rowText(r.id, 'label')"
+              @update:model-value="(v: boolean) => setRow(r.id, v)"
+            />
+          </td>
+          <td class="py-2">
+            <div class="flex items-center gap-1.5">
+              <span>{{ rowText(r.id, 'label') }}</span>
+              <span :title="rowText(r.id, 'description')">
+                <Info class="h-3 w-3 text-muted-foreground/50" />
+              </span>
+            </div>
+            <p v-if="ROW_PATHS[r.id]" class="font-mono text-2xs text-muted-foreground/60 mt-0.5">{{ ROW_PATHS[r.id] }}</p>
+            <p v-if="r.enabled && RESUME_WARNING_ROWS.has(r.id)" class="flex items-start gap-1 text-2xs text-warning mt-0.5">
+              <TriangleAlert class="h-3 w-3 shrink-0 mt-px" />
+              {{ t('storageCleanup.selection.resumeWarning') }}
+            </p>
+            <p v-if="r.enabled && r.kept_items" class="text-2xs text-warning mt-0.5">{{ keptNote(r) }}</p>
+          </td>
+          <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ r.enabled ? fmtNum(r.file_count) : '—' }}</td>
+          <td class="py-2 text-right tabular-nums align-top">{{ sizeText(r) }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </Card>
+</template>
