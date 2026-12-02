@@ -27,7 +27,7 @@ import LocalCommandMark from './sessions/LocalCommandMark.vue'
 import PromptImages from './sessions/PromptImages.vue'
 import ToolResultImages from './sessions/ToolResultImages.vue'
 import TaskToolCard from './sessions/TaskToolCard.vue'
-import { isTaskTool } from '@/lib/taskChecklist'
+import { isTaskCardTool } from '@/lib/taskToolCard'
 import { isTodoTool, todoItems, todoStats } from '@/lib/todoWriteCard'
 import { CollapsibleMessage } from '@/components/ui'
 import { pickSurface } from '@/lib/selectionSurface'
@@ -1454,7 +1454,7 @@ function toolResult(e: StreamEntry): unknown {
         </div>
       </div>
 
-      <TaskToolCard v-else-if="entry.kind === 'tool' && isTaskTool(entry.name)" :entry="entry" :entries="entries" />
+      <TaskToolCard v-else-if="entry.kind === 'tool' && isTaskCardTool(entry.name)" :entry="entry" :entries="entries" />
       <!-- ToolSearch: the search query + matched tools. -->
       <div
         v-else-if="entry.kind === 'tool' && isToolSearchTool(entry.name)"

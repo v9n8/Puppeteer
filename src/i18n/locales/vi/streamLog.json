@@ -63,6 +63,8 @@
     "completed": "xong",
     "deleted": "bỏ việc",
     "updated": "sửa việc",
+    "list": "xem danh sách việc",
+    "get": "xem việc",
     "failed": "lỗi"
   },
   "toolSearch": "tool-search",

@@ -63,6 +63,8 @@
     "completed": "done",
     "deleted": "remove task",
     "updated": "update task",
+    "list": "list tasks",
+    "get": "view task",
     "failed": "failed"
   },
   "toolSearch": "tool-search",
