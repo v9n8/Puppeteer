@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Conductor worker sidebar (or its thin rail). RunView shows it for a live or
-// pre-launch conductor. State lives in useRunSession.
+// Conductor worker sidebar (or its thin rail). RunView shows it once the
+// session has a worker. State lives in useRunSession.
 import { useI18n } from 'vue-i18n'
 import { Cpu, Pencil, Loader2, Network, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import ConductorWorkerPanel from '@/components/conductor/ConductorWorkerPanel.vue'
@@ -12,8 +12,8 @@ const { t } = useI18n()
 const {
   conductorStore, currentRunId, conductorWorkers, conductorEvents, workerPanelOpen,
   setWorkerPanelOpen, editingWorkerCap, workerCapDraft, savingWorkerCap, beginEditWorkerCap,
-  editWorkerCapFromRail, cancelEditWorkerCap, commitWorkerCap, pendingConductor,
-  effectiveWorkerCap, openSession,
+  editWorkerCapFromRail, cancelEditWorkerCap, commitWorkerCap, effectiveWorkerCap,
+  openSession,
 } = useRunSession()
 </script>
 
@@ -36,8 +36,7 @@ const {
         <Network class="h-3.5 w-3.5 text-foreground/40 shrink-0" />
         <span class="text-xs font-medium text-foreground/90 truncate">{{ t('conductor.workers') }}</span>
         <!-- Live count / editable cap. Click the cap to raise or lower the
-             worker limit — before launch it seeds the launch cap, after it
-             changes the running conductor's limit live. Rendered as a compact
+             running conductor's worker limit live. Rendered as a compact
              pill (running / limit) with the pencil revealed on hover. -->
         <div
           v-if="editingWorkerCap"
@@ -78,29 +77,20 @@ const {
         </button>
       </template>
     </div>
-    <!-- Rail: the worker cap stays reachable (notably before launch, when
-         no worker exists yet) — clicking expands the panel into the editor. -->
+    <!-- Rail: the worker cap stays reachable — clicking expands the panel
+         into the editor. -->
     <button
       v-if="!workerPanelOpen"
       type="button"
       class="mx-auto mt-1.5 flex shrink-0 flex-col items-center gap-0.5 rounded-md px-1 py-1 font-mono text-2xs leading-none text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
-      :title="pendingConductor ? t('conductor.preLaunchHint') : t('conductor.editMaxWorkers')"
+      :title="t('conductor.editMaxWorkers')"
       :aria-label="t('conductor.editMaxWorkers')"
       @click="editWorkerCapFromRail"
     >
       <Cpu class="h-3 w-3" />
       <span><span class="text-foreground/90">{{ conductorWorkers.length }}</span>/{{ effectiveWorkerCap }}</span>
     </button>
-    <!-- Pre-launch: no workers/timeline yet — guide the user to set the limit
-         and send the goal, rather than showing an empty worker tree. -->
-    <div
-      v-if="workerPanelOpen && pendingConductor"
-      class="p-3 text-2xs leading-relaxed text-muted-foreground"
-    >
-      {{ t('conductor.preLaunchHint') }}
-    </div>
     <ConductorWorkerPanel
-      v-else
       :collapsed="!workerPanelOpen"
       :workers="conductorWorkers"
       :events="conductorEvents"

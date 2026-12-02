@@ -2,7 +2,6 @@
   "workerCount": "{n}/{max} worker",
   "workerCountShort": "{n} worker",
   "editMaxWorkers": "Chỉnh số worker tối đa (1–100). Áp dụng cho lần tạo worker kế tiếp.",
-  "preLaunchHint": "Đặt số worker tối đa ở trên, rồi gửi mục tiêu ở khung chat để khởi chạy Session. Worker sẽ hiện ở đây khi được tạo.",
   "setMaxWorkersFailed": "Không cập nhật được số worker tối đa: {error}",
   "workers": "Worker",
   "noWorkers": "Chưa có worker nào được tạo.",

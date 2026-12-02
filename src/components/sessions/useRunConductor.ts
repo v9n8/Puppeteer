@@ -3,16 +3,17 @@
 // (see useRunSession.ts).
 import { ref, computed, watch } from 'vue'
 import { defaultWorkerCap } from '@/lib/workerCap'
+import { agentsPanelVisible } from '@/lib/agentsPanel'
 import type { RunSessionCore } from './useRunSessionCore'
 
 export function useRunConductor(core: RunSessionCore) {
   const {
-    t, runsStore, live, conductorStore, features, toast, projectId, currentRunId, currentStatus, appSettings,
+    t, runsStore, live, conductorStore, features, toast, projectId, currentRunId, appSettings,
   } = core
 
   // ── Conductor ──────────────────────────────────────────────────────────────
-  // A conductor is just this session that also drives worker runs. When the open
-  // run is one, we show the worker sidebar. The conductor store tracks the worker
+  // A conductor is just this session that also drives worker runs. Once it has a
+  // worker, we show the worker sidebar. The conductor store tracks the worker
   // tree event-driven (membership + timeline); per-worker *status* comes live from
   // the `liveRuns` store, so a worker flipping running→done updates instantly
   // without any backend round-trip.
@@ -27,8 +28,8 @@ export function useRunConductor(core: RunSessionCore) {
   )
   // The conductor's concurrent-worker cap (set at launch, editable live from the
   // sidebar header). Shown next to the live worker count so the user sees headroom
-  // at a glance. (Distinct from `conductorMaxWorkers`, the launch default applied
-  // when a fresh session sends its first message.)
+  // at a glance. (Distinct from `conductorMaxWorkers`, the launch cap applied when
+  // a fresh session sends its first message.)
   const conductorWorkerCap = computed(() => conductorStore.detail?.session?.max_workers ?? 0)
   const conductorEvents = computed(() => conductorStore.detail?.events ?? [])
   // The conductor the worker panel is anchored to for the open run: the run itself
@@ -42,8 +43,8 @@ export function useRunConductor(core: RunSessionCore) {
     return meta?.conductor_run_id ?? id
   })
   // ── Worker panel open/rail ──────────────────────────────────────────────────
-  // Auto: a session with no workers sits as the thin rail; it opens by itself
-  // once a worker appears. A manual toggle is remembered per session (anchor id)
+  // Auto: the panel opens by itself once the first worker appears (before that
+  // there is no panel at all). A manual toggle is remembered per session (anchor id)
   // for this app run and then always wins — it never auto-flips back.
   // The worker count also reads the run list (stable across session switches),
   // so the panel doesn't flash to the rail while the new detail is loading.
@@ -79,11 +80,9 @@ export function useRunConductor(core: RunSessionCore) {
   })
 
   // ── Worker-cap editing (sidebar header) ─────────────────────────────────────
-  // Two states share one editor:
-  //  • pre-launch (a fresh session / issue / PR not yet started) — the cap edits the
-  //    local `conductorMaxWorkers` ref that seeds the launch; no backend row exists.
-  //  • running/finished conductor — the cap is raised/lowered live: the backend
-  //    clamps to [1,100], persists it, and the next session_spawn enforces it.
+  // The panel only exists once a worker does, so the cap is always the launched
+  // conductor's, raised/lowered live: the backend clamps to [1,100], persists it,
+  // and the next session_spawn enforces it.
   // The draft is a separate ref so the 2s detail poll can't clobber it mid-edit.
   // Emitted value from <Input> is a string, so we parse on commit.
   const editingWorkerCap = ref(false)
@@ -107,12 +106,6 @@ export function useRunConductor(core: RunSessionCore) {
     const parsed = Math.round(Number(workerCapDraft.value))
     if (!Number.isFinite(parsed)) return
     const next = Math.min(100, Math.max(1, parsed))
-    // Pre-launch conductor: no session row yet, so just remember the launch cap.
-    if (!isConductor.value) {
-      conductorMaxWorkers.value = next
-      workerCapEdited = true
-      return
-    }
     // Target the anchored conductor — the open run may be one of its workers.
     const id = conductorStore.selectedId
     if (!id || next === conductorWorkerCap.value) return
@@ -128,28 +121,20 @@ export function useRunConductor(core: RunSessionCore) {
 
   // Every session is a conductor: any fetched (never-started) run — a fresh
   // session or a fetched issue/PR — launches through conductorStore.start on its
-  // first message. `conductorMaxWorkers` is the launch-time cap, editable from the
-  // worker sidebar before the goal is sent. It starts at Settings › "Default max
-  // workers" and follows that setting (it may load after this runs) until the
-  // user edits the cap here.
-  const conductorMaxWorkers = ref(defaultWorkerCap(appSettings.settings?.default_max_workers))
-  let workerCapEdited = false
-  watch(() => appSettings.settings?.default_max_workers, (raw) => {
-    if (!workerCapEdited) conductorMaxWorkers.value = defaultWorkerCap(raw)
-  })
+  // first message. `conductorMaxWorkers` is the launch-time cap: Settings ›
+  // "Default max workers" (it may load after this runs).
+  const conductorMaxWorkers = computed(() => defaultWorkerCap(appSettings.settings?.default_max_workers))
 
-  // The OPEN run is a pre-launch conductor. We surface the worker sidebar in this
-  // state too so the user can set the worker limit BEFORE sending the goal.
-  const pendingConductor = computed(
-    () => !!currentRunId.value && !isConductor.value && currentStatus.value === 'fetched',
+  // The worker sidebar takes width only once the session has a worker — and
+  // never while Conductor is off: a launch then runs as a plain session.
+  const showWorkerPanel = computed(() =>
+    agentsPanelVisible({
+      gateOn: features.allows('run.conductorPanel'),
+      workerCount: anchorWorkerCount.value,
+    }),
   )
-  // Show the worker sidebar for a live conductor OR a pending (pre-launch) one —
-  // not while Conductor is off: a launch then runs as a plain session.
-  const showWorkerPanel = computed(
-    () => features.allows('run.conductorPanel') && (isConductor.value || pendingConductor.value),
-  )
-  // Cap shown/edited in the header: the persisted live cap once launched, else the
-  // local launch-time ref.
+  // Cap shown/edited in the header: the persisted live cap, else (while the
+  // conductor detail is still loading) the launch-time cap.
   const effectiveWorkerCap = computed(() =>
     isConductor.value ? conductorWorkerCap.value : conductorMaxWorkers.value,
   )
@@ -175,7 +160,7 @@ export function useRunConductor(core: RunSessionCore) {
     conductorWorkers, conductorEvents, workerPanelOpen, setWorkerPanelOpen,
     conductorIdsWithRunningWorker, editingWorkerCap, workerCapDraft, savingWorkerCap,
     beginEditWorkerCap, editWorkerCapFromRail, cancelEditWorkerCap, commitWorkerCap,
-    conductorMaxWorkers, pendingConductor, showWorkerPanel, effectiveWorkerCap,
+    conductorMaxWorkers, showWorkerPanel, effectiveWorkerCap,
   }
 }
 

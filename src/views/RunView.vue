@@ -87,11 +87,10 @@ const hasChangedTab = computed(() => !!currentRunId.value && sessionTabs.stateFo
         </SessionSplitView>
       </div>
 
-      <!-- Conductor worker sidebar: for a live conductor, and also for a
-           fresh session / issue / PR not yet launched (so its worker limit can be
-           set before the goal is sent). The conductor itself is just this
-           session; this panel adds its worker tree + control-plane timeline,
-           collapsible to a thin rail. -->
+      <!-- Conductor worker sidebar: only once the session has a worker, so a
+           session without one keeps the full width. The conductor itself is just
+           this session; this panel adds its worker tree + control-plane
+           timeline, collapsible to a thin rail. -->
       <RunWorkerSidebar v-if="showWorkerPanel" />
     </div>
 
