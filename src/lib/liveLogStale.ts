@@ -4,6 +4,13 @@
 // such a run must read the file, or the cards stay hidden until the in-memory
 // copy is evicted or the app restarts. A running session is still fed live
 // events, so it keeps its live view.
+//
+// Marked app-wide (CO-35), not by the session view: the in-memory sessions
+// live in a global store, while the view listens only while it is mounted
+// and only to its own project's runs. A conductor of another project, or one
+// that ended while another screen was open, was never marked.
+
+import { listen } from '@tauri-apps/api/event'
 
 const stale = new Set<string>()
 
@@ -12,12 +19,28 @@ export function markLiveLogStale(runId: string): void {
   stale.add(runId)
 }
 
+type ListenSessionsChanged = (
+  event: string,
+  handler: (e: { payload: { run_id?: string } | undefined }) => void,
+) => Promise<unknown>
+
+/** Marks every run `sessions:changed` names, whatever its project. Once per window (main.ts). */
+export function installLiveLogStaleWatch(on: ListenSessionsChanged = listen): void {
+  on('sessions:changed', (e) => {
+    if (e.payload?.run_id) markLiveLogStale(e.payload.run_id)
+  }).catch(() => {
+    /* outside the Tauri shell */
+  })
+}
+
 /**
  * Whether opening `runId` shows its in-memory session rather than the file:
  * only while it is running, or when neither a forced reload nor a newer file
- * calls for the disk.
+ * calls for the disk. A "no" means the caller reads the file now, so the mark
+ * is used up: later opens show the in-memory session again.
  */
 export function showsLiveSession(live: { status: string } | undefined, force: boolean, runId: string): boolean {
-  if (!live) return false
-  return live.status === 'running' || !(force || stale.has(runId))
+  const shows = !!live && (live.status === 'running' || !(force || stale.has(runId)))
+  if (!shows) stale.delete(runId)
+  return shows
 }

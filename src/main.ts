@@ -11,6 +11,7 @@ import { isRemoteMode } from './lib/ipc/remote'
 import { installQuoteAppend } from './lib/quoteAppend'
 import { installAppearanceSync } from './lib/appearanceSync'
 import { installAnimationSync } from './lib/animationSync'
+import { installLiveLogStaleWatch } from './lib/liveLogStale'
 
 installHomeEndKeys()
 installFontPrefs()
@@ -30,6 +31,9 @@ function mountApp() {
   // Theme / language changed in any window (Settings may be its own window).
   // Here, after a remote-desktop boot, so its listen goes on the remote bus.
   installAppearanceSync(setLocale)
+  // A run's log file gained records (a conductor's cards) while no screen of
+  // its project listened: opening it must read the file.
+  installLiveLogStaleWatch()
   return app
 }
 
