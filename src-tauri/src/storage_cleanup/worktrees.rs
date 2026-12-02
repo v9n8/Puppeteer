@@ -1,9 +1,9 @@
 //! Worktrees of finished workers (`<app data>/worktrees/<worker id>`). The
 //! startup sweep (`conductor::worktree::sweep`) only takes cancelled and
-//! deleted workers; this takes a worker idle for more than N days whose
-//! worktree holds no unfinished work: nothing uncommitted, nothing in its
-//! scratch or export folders, and both its branch and its own `HEAD` already
-//! merged into the project's `HEAD`. It goes through `worktree::remove`, which
+//! deleted workers; this takes a worker idle for more than N days (any idle
+//! time for a manual cleanup) whose worktree holds no unfinished work: nothing
+//! uncommitted, nothing in its scratch or export folders, and both its branch
+//! and its own `HEAD` already merged into the project's `HEAD`. It goes through `worktree::remove`, which
 //! deletes the branch only when merged. A worker resumed later gets its
 //! worktree back (`worktree::launch_dir`).
 //!
@@ -43,11 +43,12 @@ pub(super) async fn plan(ctx: &Ctx) -> Result<Category, String> {
         .map(|(id, project, worktree, idle_since)| Worker { id, project: project.into(), worktree: worktree.into(), idle_since })
         .filter(|w| w.worktree.parent() == Some(root.as_path()))
         .collect();
-    let cutoff = ctx.now - chrono::Duration::days(i64::from(ctx.days));
+    let cutoff = ctx.age_limit();
     tokio::task::spawn_blocking(move || pick(&root, &workers, cutoff)).await.map_err(|e| e.to_string())
 }
 
-fn pick(root: &Path, workers: &[Worker], cutoff: DateTime<Utc>) -> Category {
+/// `cutoff`: idle since before it; `None` (a manual cleanup) takes any idle time.
+fn pick(root: &Path, workers: &[Worker], cutoff: Option<DateTime<Utc>>) -> Category {
     let mut category = Category::new(CAT_WORKTREES);
     // Two runs can name one folder (a resumed copy); look at it once.
     let mut seen = HashSet::new();
@@ -61,11 +62,13 @@ fn pick(root: &Path, workers: &[Worker], cutoff: DateTime<Utc>) -> Category {
             category.kept_bytes += size.0;
             continue;
         }
-        let old = worker
-            .idle_since
-            .as_deref()
-            .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-            .is_some_and(|at| at.with_timezone(&Utc) < cutoff);
+        let old = cutoff.is_none_or(|cutoff| {
+            worker
+                .idle_since
+                .as_deref()
+                .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+                .is_some_and(|at| at.with_timezone(&Utc) < cutoff)
+        });
         if old {
             let target = Target::Worktree {
                 root: root.to_path_buf(),
@@ -239,6 +242,29 @@ mod tests {
         // A resumed worker gets its worktree back.
         let dir = worktree::launch_dir(&project, &root.join("merged"), "merged").unwrap();
         assert!(dir.join("a.txt").exists());
+        db.close().await;
+        remove_db_dir(&base);
+    }
+
+    /// "Clean now" has no idle limit, but still only takes finished work.
+    #[tokio::test]
+    async fn a_manual_cleanup_takes_a_recently_idle_finished_worktree() {
+        let base = temp_dir("worktrees-manual");
+        let project = project_repo(&base);
+        let root = base.join("worktrees");
+        let ids = ["recent", "recent-dirty"];
+        for id in ids {
+            worktree::create(&project, &root, id).unwrap().unwrap();
+        }
+        std::fs::write(root.join("recent-dirty/new.txt"), "x").unwrap();
+        let db = insert_workers(&project, &root, &ids.map(|id| (id, 0, "done"))).await;
+        for (manual, want) in [(false, Vec::<String>::new()), (true, vec![root.join("recent").display().to_string()])] {
+            let ctx = Ctx { home: None, temp: base.join("no-tmp"), manual, ..Ctx::new(db.clone(), base.clone(), 30, crate::runs::new_registry(), None) };
+            let category = plan_all(&ctx).await.categories.into_iter().find(|c| c.id == CAT_WORKTREES).unwrap();
+            let picked: Vec<_> = category.items.iter().map(|i| i.target.describe()).collect();
+            assert_eq!(picked, want, "manual: {manual}");
+            assert_eq!(category.kept_items, 1, "the dirty one stays");
+        }
         db.close().await;
         remove_db_dir(&base);
     }

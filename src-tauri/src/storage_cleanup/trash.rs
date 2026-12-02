@@ -24,8 +24,8 @@ struct TrashedRun {
 }
 
 pub(super) async fn plan(ctx: &Ctx) -> Result<Category, String> {
-    let cutoff = ctx.now - chrono::Duration::days(i64::from(ctx.days));
-    plan_with(ctx, Scope::everything(Window::before(cutoff))).await
+    // A manual cleanup purges the whole Trash.
+    plan_with(ctx, Scope::everything(Window { from: None, to: ctx.age_limit() })).await
 }
 
 /// What is in the Trash for `scope`, aged by when it was trashed.

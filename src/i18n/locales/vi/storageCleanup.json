@@ -47,8 +47,8 @@
   },
   "dialog": {
     "title": "Dọn dung lượng",
-    "intro": "Các file này cũ hơn {days} ngày và không còn gì dùng tới. Chưa xoá gì cho tới khi bạn xác nhận.",
-    "offNote": "Tự dọn đang tắt, nên lần này dùng {days} ngày.",
+    "intro": "Những thứ không còn gì dùng tới, bất kể cũ hay mới. Chưa xoá gì cho tới khi bạn xác nhận.",
+    "keepNote": "Luôn giữ lại: log hôm nay, file vừa thay đổi trong 1 giờ qua, worktree còn việc dở, và snapshot Rewind của các Session còn trong History. Toàn bộ Thùng rác sẽ bị xoá hẳn.",
     "kind": "Loại",
     "files": "File",
     "size": "Kích thước",
@@ -56,7 +56,7 @@
     "keptWorktrees": "Giữ lại {n} worktree còn việc chưa xong (chưa commit hoặc chưa merge). Merge hoặc bỏ phần việc đó để giải phóng {size}.",
     "estimate": "Kích thước trong Thùng rác là ước tính.",
     "empty": "Hiện không có gì để dọn.",
-    "loading": "Đang tìm file cũ…",
+    "loading": "Đang tìm file không còn dùng…",
     "confirm": "Xoá {size}",
     "running": "Đang dọn…"
   },
@@ -242,8 +242,8 @@
   },
   "viewOnly": {
     "title": "Chỉ xem — không theo bộ lọc",
-    "note": "Dữ liệu tab này không dọn, đo trên toàn ổ đĩa, không theo bộ lọc. Thu gọn database lấy lại chỗ của các dòng đã xoá. Dọn ngay chạy tự dọn của Cài đặt › Dung lượng trên mọi thứ, cũng không theo bộ lọc.",
-    "cleanNowHint": "Chạy tự dọn của Cài đặt › Dung lượng trên mọi thứ: không giới hạn theo bộ lọc ở trên.",
+    "note": "Dữ liệu tab này không dọn, đo trên toàn ổ đĩa, không theo bộ lọc. Thu gọn database lấy lại chỗ của các dòng đã xoá. Dọn ngay xoá mọi thứ không còn gì dùng tới, bất kể cũ hay mới và không theo bộ lọc (tự dọn ở Cài đặt › Dung lượng vẫn theo số ngày).",
+    "cleanNowHint": "Xoá mọi thứ không còn gì dùng tới, bất kể cũ hay mới: không giới hạn theo bộ lọc ở trên.",
     "freed": "Giải phóng",
     "modified": "Thay đổi lần cuối",
     "outside": "Dọn ngay còn dọn ngoài bảng này: Thùng rác, snapshot, log, đoạn dán… — {size}"

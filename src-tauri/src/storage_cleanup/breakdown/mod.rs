@@ -18,6 +18,8 @@ mod sessions;
 mod snapshots;
 mod unlinked;
 
+pub(super) use orphans::unused_snapshot_blobs;
+
 pub use clean::clean_storage_selection;
 pub use filter::{Scope, StorageFilter, Window, ENGINE_CLAUDE, ENGINE_CODEX};
 
@@ -65,7 +67,7 @@ pub const NO_ENGINE: &str = "no_engine";
 
 /// A file changed this recently may still be in use (a CLI writing, a paste
 /// whose run is not saved yet): kept, whatever the window.
-const FRESH: Duration = Duration::from_secs(3600);
+pub(super) const FRESH: Duration = Duration::from_secs(3600);
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Row {

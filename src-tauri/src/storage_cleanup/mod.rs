@@ -29,7 +29,7 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 /// Age limit in days, as a whole number; "0" = auto-clean off.
 pub const DAYS_SETTING: &str = "storage_cleanup_days";
@@ -104,6 +104,8 @@ pub struct Ctx {
     pub now: DateTime<Utc>,
     /// Age limit in days, above 0 (the caller turns "off" into a default).
     pub days: u32,
+    /// "Clean now": no age limit, only what is in use stays (see [`Ctx::age_limit`]).
+    pub manual: bool,
     pub registry: RunRegistry,
     pub conductor: Option<crate::conductor::ConductorState>,
 }
@@ -117,18 +119,21 @@ impl Ctx {
         conductor: Option<crate::conductor::ConductorState>,
     ) -> Self {
         let home = std::env::var_os("HOME").map(PathBuf::from);
-        Self { db, app_data, home, temp: std::env::temp_dir(), now: Utc::now(), days, registry, conductor }
+        Self { db, app_data, home, temp: std::env::temp_dir(), now: Utc::now(), days, manual: false, registry, conductor }
     }
 
-    /// Anything last changed before this is older than N days. A time after
-    /// `now` (a clock set back) is never older.
-    fn cutoff(&self) -> SystemTime {
-        SystemTime::from(self.now) - Duration::from_secs(u64::from(self.days) * 86_400)
+    /// Anything last changed before this is older than N days; `None` for a
+    /// manual cleanup, which has no age limit.
+    fn age_limit(&self) -> Option<DateTime<Utc>> {
+        (!self.manual).then(|| self.now - chrono::Duration::days(i64::from(self.days)))
     }
 
-    /// [`Ctx::cutoff`] as a window: what the auto-clean may take.
+    /// What may go by its last change: older than N days, or for a manual
+    /// cleanup anything not changed within the last hour (it may still be in
+    /// use). A time after `now` (a clock set back) is never older.
     fn older_than_days(&self) -> breakdown::Window {
-        breakdown::Window::before(self.cutoff().into())
+        let fresh = || DateTime::from(SystemTime::from(self.now) - breakdown::FRESH);
+        breakdown::Window::before(self.age_limit().unwrap_or_else(fresh))
     }
 }
 
@@ -147,6 +152,9 @@ pub enum Target {
     Worktree { root: PathBuf, path: PathBuf, worker_id: String, project: PathBuf },
     /// The snapshot store, through its own sweep with this age limit.
     Snapshots { store: PathBuf, max_age_days: i64 },
+    /// Snapshot blobs no `ok` snapshot needs, by sha, through
+    /// `runs::snapshots::unused`, which checks them again.
+    UnusedBlobs { store: PathBuf, shas: Vec<String> },
 }
 
 impl Target {
@@ -155,7 +163,7 @@ impl Target {
             Target::Path { path, .. } | Target::AccountDir { path, .. } | Target::Worktree { path, .. } => {
                 path.display().to_string()
             }
-            Target::Snapshots { store, .. } => store.display().to_string(),
+            Target::Snapshots { store, .. } | Target::UnusedBlobs { store, .. } => store.display().to_string(),
             Target::Run(id) => format!("run {id}"),
             Target::Project(id) => format!("project {id}"),
         }
@@ -302,6 +310,9 @@ async fn apply_category(ctx: &Ctx, category: Category) -> CategoryOutcome {
             Target::Snapshots { store, max_age_days } => {
                 crate::runs::snapshots::sweep_with_max_age(&ctx.db, store, *max_age_days).await.map(|_| ())
             }
+            Target::UnusedBlobs { store, shas } => crate::runs::snapshots::unused::remove(&ctx.db, store, shas.clone())
+                .await
+                .and_then(|r| if r.errors > 0 { Err(format!("{} blob(s) could not be removed", r.errors)) } else { Ok(()) }),
             Target::Worktree { .. } => match worktrees::remove(ctx, &item.target).await {
                 Ok(false) => {
                     done.kept += 1;
@@ -344,6 +355,9 @@ fn tally(done: &mut CategoryOutcome, item: &Item, removed: Result<(), String>) {
         }
     }
 }
+
+#[cfg(test)]
+mod manual_tests;
 
 #[cfg(test)]
 pub(crate) mod tests {

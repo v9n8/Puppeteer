@@ -238,18 +238,7 @@ async fn plan(ctx: &Ctx, scope: &Scope, id: &'static str) -> Result<Plan, String
             files(pasted, KEPT_RECENT, Check::NoRun)
         }
         ROW_ORPHAN_SNAPSHOTS => {
-            let manifests: Vec<(String, String)> =
-                sqlx::query_as("SELECT run_id, manifest_sha FROM run_snapshots WHERE status = 'ok' AND manifest_sha IS NOT NULL")
-                    .fetch_all(&ctx.db)
-                    .await
-                    .map_err(|e| e.to_string())?;
-            let store = ctx.app_data.join("snapshots");
-            let (blobs, recent) = tokio::task::spawn_blocking(move || {
-                let used = super::snapshots::SnapshotUse::read(&store, manifests);
-                orphans::unused_snapshots(&used, window, fresh)
-            })
-            .await
-            .map_err(|e| e.to_string())?;
+            let (blobs, recent) = orphans::unused_snapshot_blobs(ctx, window, fresh).await?;
             let shas = blobs.iter().filter_map(|(path, _)| path.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
             let kept = if recent > 0 { vec![(KEPT_RECENT.to_string(), recent)] } else { Vec::new() };
             Plan { id, work: Work::Blobs(shas), kept }

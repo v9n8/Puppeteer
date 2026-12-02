@@ -57,10 +57,8 @@ async function clean() {
         <Spinner size="sm" /> {{ t('storageCleanup.dialog.loading') }}
       </p>
       <template v-else-if="preview">
-        <p class="text-muted-foreground">
-          {{ t('storageCleanup.dialog.intro', { days: preview.effective_days }) }}
-          <template v-if="preview.days === 0">{{ t('storageCleanup.dialog.offNote', { days: preview.effective_days }) }}</template>
-        </p>
+        <p class="text-muted-foreground">{{ t('storageCleanup.dialog.intro') }}</p>
+        <p class="text-2xs text-muted-foreground">{{ t('storageCleanup.dialog.keepNote') }}</p>
         <p v-if="!toClean.length" class="py-2 text-muted-foreground">{{ t('storageCleanup.dialog.empty') }}</p>
         <table v-else class="w-full">
           <thead>

@@ -47,8 +47,8 @@
   },
   "dialog": {
     "title": "Clean up storage",
-    "intro": "These files are older than {days} days and nothing uses them any more. Nothing is deleted until you confirm.",
-    "offNote": "Auto-clean is off, so this uses {days} days.",
+    "intro": "Things nothing uses any more, whatever their age. Nothing is deleted until you confirm.",
+    "keepNote": "Always kept: today's log, files changed in the last hour, worktrees with unfinished work, and the Rewind snapshots of Sessions in History. The whole Trash is purged.",
     "kind": "Kind",
     "files": "Files",
     "size": "Size",
@@ -56,7 +56,7 @@
     "keptWorktrees": "{n} worktree(s) with unfinished work (uncommitted or not merged) stay. Merge or discard that work to free {size}.",
     "estimate": "Sizes in the Trash are estimates.",
     "empty": "Nothing to clean up right now.",
-    "loading": "Looking for old files…",
+    "loading": "Looking for files nothing uses…",
     "confirm": "Delete {size}",
     "running": "Cleaning…"
   },
@@ -242,8 +242,8 @@
   },
   "viewOnly": {
     "title": "View only — not filtered",
-    "note": "Data this tab never cleans, measured on the whole disk whatever the filters say. Compact database gives back the space of deleted rows. Clean now runs the auto-clean of Settings › Storage on everything, also without the filters.",
-    "cleanNowHint": "Runs the auto-clean of Settings › Storage on everything: not limited by the filters above.",
+    "note": "Data this tab never cleans, measured on the whole disk whatever the filters say. Compact database gives back the space of deleted rows. Clean now removes everything nothing uses any more, at any age and without the filters (the automatic cleanup of Settings › Storage keeps its age limit).",
+    "cleanNowHint": "Removes everything nothing uses any more, at any age: not limited by the filters above.",
     "freed": "Freed",
     "modified": "Last modified",
     "outside": "Clean now also takes, outside this card: Trash, snapshots, logs, pastes… — {size}"

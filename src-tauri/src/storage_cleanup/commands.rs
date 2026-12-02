@@ -1,6 +1,7 @@
 //! The Stats page's cleanup: a preview (read-only, open to Remote Control) and
 //! the cleanup itself (local-only, `remote::guard`). The background runner
-//! (`runner`) uses the same [`run`].
+//! (`runner`) uses the same [`run`]. "Clean now" and its preview have no age
+//! limit (`Ctx::manual`); only the automatic cleanup follows N.
 
 use super::{apply, days, plan, CategorySummary, CleanupOutcome, Ctx, CAT_TRASH, DEFAULT_DAYS, LAST_SETTING, LOCK};
 use crate::db::Db;
@@ -12,6 +13,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 pub const CLEANED_EVENT: &str = "storage:cleaned";
 /// What a second cleanup gets while one is running.
 pub const BUSY: &str = "busy";
+/// The trigger of "Clean now", which has no age limit.
+pub const MANUAL: &str = "manual";
 
 /// The stored record of the last cleanup.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -28,7 +31,7 @@ pub struct LastCleanup {
 pub struct CleanupPreview {
     /// N as stored (0 = auto-clean off).
     pub days: u32,
-    /// The age a cleanup started now uses: N, or the default when N is 0.
+    /// The age the automatic cleanup uses: N, or the default when N is 0.
     pub effective_days: u32,
     /// A cleanup is running right now.
     pub busy: bool,
@@ -36,7 +39,7 @@ pub struct CleanupPreview {
     pub last: Option<LastCleanup>,
 }
 
-/// A manual cleanup with auto-clean off still needs an age.
+/// The automatic cleanup's age, also with auto-clean off.
 pub fn effective_days(days: u32) -> u32 {
     if days == 0 {
         DEFAULT_DAYS
@@ -66,7 +69,7 @@ pub(super) fn context(app: &AppHandle, db: &Db, days: u32) -> Result<Ctx, String
 pub async fn preview_storage_cleanup(app: AppHandle, db: State<'_, Db>) -> Result<CleanupPreview, String> {
     let stored = days(db.inner()).await?;
     let effective = effective_days(stored);
-    let ctx = context(&app, db.inner(), effective)?;
+    let ctx = Ctx { manual: true, ..context(&app, db.inner(), effective)? };
     let planned = plan(&ctx).await;
     Ok(CleanupPreview {
         days: stored,
@@ -80,16 +83,17 @@ pub async fn preview_storage_cleanup(app: AppHandle, db: State<'_, Db>) -> Resul
 #[tauri::command]
 pub async fn run_storage_cleanup(app: AppHandle, db: State<'_, Db>) -> Result<CleanupOutcome, String> {
     let days = effective_days(days(db.inner()).await?);
-    run(&app, db.inner(), days, "manual").await
+    run(&app, db.inner(), days, MANUAL).await
 }
 
-/// One cleanup with age limit `days`; `Err(BUSY)` while another one runs.
+/// One cleanup with age limit `days` (none for [`MANUAL`]); `Err(BUSY)` while
+/// another one runs.
 /// The result is stored, logged and announced.
 pub(crate) async fn run(app: &AppHandle, db: &Db, days: u32, trigger: &str) -> Result<CleanupOutcome, String> {
     let Ok(_held) = LOCK.try_lock() else {
         return Err(BUSY.into());
     };
-    let ctx = context(app, db, days)?;
+    let ctx = Ctx { manual: trigger == MANUAL, ..context(app, db, days)? };
     let outcome = apply(&ctx, plan(&ctx).await).await;
     let last = LastCleanup {
         at: ctx.now.to_rfc3339(),

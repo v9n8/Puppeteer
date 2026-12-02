@@ -89,6 +89,20 @@ pub(super) fn unused_snapshots(snapshots: &SnapshotUse, window: Window, fresh: S
     (blobs, recent)
 }
 
+/// [`unused_snapshots`] read from the database and the store: what the
+/// Storage tab's row and the manual cleanup take.
+pub(in crate::storage_cleanup) async fn unused_snapshot_blobs(ctx: &Ctx, window: Window, fresh: SystemTime) -> Result<(Vec<(PathBuf, u64)>, u64), String> {
+    let manifests: Vec<(String, String)> =
+        sqlx::query_as("SELECT run_id, manifest_sha FROM run_snapshots WHERE status = 'ok' AND manifest_sha IS NOT NULL")
+            .fetch_all(&ctx.db)
+            .await
+            .map_err(|e| e.to_string())?;
+    let store = ctx.app_data.join("snapshots");
+    tokio::task::spawn_blocking(move || unused_snapshots(&SnapshotUse::read(&store, manifests), window, fresh))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 pub(super) async fn tasks_row(ctx: &Ctx, scope: &Scope) -> Result<Row, String> {
     let planned = tasks::plan_with(ctx, scope.window, scope.project_id.as_deref()).await?;
     Ok(from_category(planned.id, &planned, None))

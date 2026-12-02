@@ -2,12 +2,21 @@
 //! the age limit there follows N. The cleanup runs the same sweep, and its
 //! preview asks the same question the sweep does: which blobs would the
 //! snapshots younger than N no longer need.
+//!
+//! A manual cleanup has no age limit, so the sweep would drop every session's
+//! Rewind: it takes only the blobs no `ok` snapshot needs, as the Storage
+//! tab's row does, and keeps those written within the last hour.
 
+use super::breakdown::{unused_snapshot_blobs, Window, FRESH};
 use super::{Category, Ctx, Item, Target, CAT_SNAPSHOTS};
 use crate::runs::snapshots::{plan_cleanup, stored_blobs};
 use chrono::SecondsFormat;
+use std::time::SystemTime;
 
 pub(super) async fn plan(ctx: &Ctx) -> Result<Category, String> {
+    if ctx.manual {
+        return plan_unused(ctx).await;
+    }
     let max_age_days = i64::from(ctx.days);
     // `created_at` is compared as text, in the format the sweep writes.
     let cutoff = (ctx.now - chrono::Duration::days(max_age_days)).to_rfc3339_opts(SecondsFormat::Millis, true);
@@ -41,6 +50,18 @@ pub(super) async fn plan(ctx: &Ctx) -> Result<Category, String> {
     })
     .await
     .map_err(|e| e.to_string())
+}
+
+async fn plan_unused(ctx: &Ctx) -> Result<Category, String> {
+    let (blobs, _) = unused_snapshot_blobs(ctx, Window::default(), SystemTime::from(ctx.now) - FRESH).await?;
+    let mut category = Category::new(CAT_SNAPSHOTS);
+    if !blobs.is_empty() {
+        let bytes = blobs.iter().map(|(_, len)| len).sum();
+        let files = blobs.len() as u64;
+        let shas = blobs.iter().filter_map(|(path, _)| path.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
+        category.items.push(Item { target: Target::UnusedBlobs { store: ctx.app_data.join("snapshots"), shas }, bytes, files });
+    }
+    Ok(category)
 }
 
 #[cfg(test)]

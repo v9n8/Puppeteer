@@ -1,6 +1,7 @@
 //! App logs: `<app data>/logs/puppeteer.log.<YYYY-MM-DD>`, one file per UTC day
-//! (`tracing_appender::rolling::daily`, `lib.rs`). A day older than N goes;
-//! today's file, which the app still writes, never does.
+//! (`tracing_appender::rolling::daily`, `lib.rs`). A day older than N goes (any
+//! past day for a manual cleanup); today's file, which the app still writes,
+//! never does.
 
 use super::breakdown::Window;
 use super::{fs_safe, Category, Ctx, Item, CAT_APP_LOGS};
@@ -10,8 +11,9 @@ use std::path::Path;
 const PREFIX: &str = "puppeteer.log.";
 
 pub(super) async fn plan(ctx: &Ctx) -> Result<Category, String> {
-    let days = i64::from(ctx.days);
-    plan_by(ctx, move |today, date, _| (today - date).num_days() > days).await
+    // A manual cleanup has no age limit: every past day goes.
+    let days = ctx.age_limit().map(|_| i64::from(ctx.days));
+    plan_by(ctx, move |today, date, _| days.is_none_or(|days| (today - date).num_days() > days)).await
 }
 
 /// Past days' logs last written within `window`.
