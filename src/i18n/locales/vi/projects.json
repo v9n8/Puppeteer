@@ -54,7 +54,7 @@
     "noConnections": "Chưa liên kết tài khoản hay máy chủ nào",
     "clearSessions": "Xóa mọi session",
     "clearSessionsTitle": "Xóa mọi session của Project",
-    "clearSessionsHint": "Chuyển mọi Session của Project này vào Thùng rác. Session đang chạy và được bảo vệ được bỏ qua.",
+    "clearSessionsHint": "Chuyển mọi Session của Project này vào Thùng rác. Session đang chạy, được ghim, được bảo vệ và đã lưu trữ được bỏ qua, cùng conductor hoặc worker của chúng.",
     "removeHint": "Chuyển Project và các Session của nó vào Thùng rác. File trên đĩa vẫn giữ nguyên."
   },
   "addIntro": "Chưa có Project nào đang mở. Session chạy trong thư mục của một Project, nên thêm Project trước.",

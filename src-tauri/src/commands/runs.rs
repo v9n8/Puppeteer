@@ -4618,11 +4618,10 @@ pub async fn set_run_protected(
     Ok(())
 }
 
-/// "Clear all": move every non-running, non-protected run of a project to the
-/// Trash, under one shared `deleted_at`. Returns the number trashed. Protected
-/// runs are kept so an important session survives, and protection cascades: a
-/// worker whose conductor is protected is kept too (users can still delete such
-/// a worker individually via `trash_run`).
+/// "Clear all": move every run of a project to the Trash, under one shared
+/// `deleted_at`. Returns the number trashed. Running, pinned, protected and
+/// archived runs are kept with their whole tree (`run_keep`); each can still be
+/// trashed on its own via `trash_run`.
 #[tauri::command]
 pub async fn trash_all_runs(
     app: AppHandle,
@@ -4651,13 +4650,10 @@ pub(crate) async fn trash_all_runs_inner(
     conductor: Option<&crate::conductor::ConductorState>,
     project_id: &str,
 ) -> Result<u32, String> {
-    let ids: Vec<String> = sqlx::query_scalar(
-        "SELECT id FROM runs r \
-         WHERE r.project_id = ? AND r.status != 'running' AND r.protected = 0 AND r.deleted_at IS NULL \
-         AND NOT EXISTS ( \
-             SELECT 1 FROM runs c WHERE c.id = r.conductor_run_id AND c.protected = 1 \
-         )",
-    )
+    let ids: Vec<String> = sqlx::query_scalar(&format!(
+        "SELECT id FROM runs r WHERE r.project_id = ? AND r.deleted_at IS NULL AND {} IS NULL",
+        super::run_keep::keep_reason_sql("r")
+    ))
     .bind(project_id)
     .fetch_all(db)
     .await

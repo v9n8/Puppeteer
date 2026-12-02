@@ -10,6 +10,7 @@ import { modelBlockedError } from '@/lib/enabledModels'
 import { backendErrorMessage } from '@/lib/backendError'
 import { applyRunTitle } from '@/lib/runTitle'
 import { applyArchived, type ArchiveOutcome } from '@/lib/runArchive'
+import { keptByClearAll } from '@/lib/runKeep'
 import { compareRuns, mergeKeepingOrder as mergeRunsKeepingOrder, touchRunOrder } from '@/lib/runOrder'
 
 export { runActivityAt } from '@/lib/runOrder'
@@ -737,20 +738,10 @@ export const useRunsStore = defineStore('runs', () => {
     for (const id of trashed) runMeta.delete(id)
   }
 
-  /** "Clear all": moves every run but running / protected ones to the Trash. */
+  /** "Clear all": moves every run but running / pinned / protected / archived trees to the Trash. */
   async function deleteAllRuns(project_id: string): Promise<number> {
     const count = await invoke<number>('trash_all_runs', { projectId: project_id })
-    // Mirror the backend: keep running runs (never deleted), protected runs, and
-    // workers whose conductor is protected (protection cascades to its workers).
-    const protectedIds = new Set(
-      runs.value.filter(r => r.protected).map(r => r.id),
-    )
-    runs.value = runs.value.filter(
-      r =>
-        r.status === 'running' ||
-        r.protected ||
-        (r.conductor_run_id != null && protectedIds.has(r.conductor_run_id)),
-    )
+    runs.value = keptByClearAll(runs.value)
     return count
   }
 
