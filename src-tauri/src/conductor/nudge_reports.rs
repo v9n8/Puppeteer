@@ -139,7 +139,8 @@ pub struct Report {
     pub status: String,
     /// Empty when the log is missing or holds no reply for the turn.
     pub reply: String,
-    /// The conductor already read this turn's reply with `session_read`.
+    /// The conductor already has this turn's reply: from `session_read`,
+    /// `session_wait` or a nudge it received.
     pub already_read: bool,
     /// The log's last turn has no `result` (CO-13). For a live worker the file
     /// can be behind its turn (`for_wait`).
@@ -290,7 +291,8 @@ pub fn render(reports: &[Report], budget: usize, nonce: &str) -> String {
     for (i, r) in reports.iter().enumerate() {
         out.push_str(&format!("\nWorker {} — {}:", r.id, status_text(&r.status)));
         if r.already_read {
-            out.push_str(" you already read this report with session_read.\n");
+            // Marked by session_read, session_wait or a delivered nudge alike.
+            out.push_str(" you already have this report (from session_read, session_wait or an earlier message).\n");
         } else if r.reply.is_empty() {
             out.push_str(" no report (its log has no reply for this turn).\n");
         } else {
@@ -393,7 +395,7 @@ mod tests {
         let mut read = rep("w-read", "done", "");
         read.already_read = true;
         let t = render(&[read, rep("w-new", "done", &"x".repeat(150))], 150, NONCE);
-        assert!(t.contains("Worker w-read — done: you already read this report with session_read."));
+        assert!(t.contains("Worker w-read — done: you already have this report (from session_read, session_wait or an earlier message)."));
         assert!(!t.contains("worker=\"w-read\""));
         assert!(!t.contains("Report cut"));
     }
