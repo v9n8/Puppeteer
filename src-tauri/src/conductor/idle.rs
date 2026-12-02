@@ -6,65 +6,11 @@
 //! (`runs::bg_tasks::snapshot`); the DB status alone cannot tell.
 
 use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
 
 use serde_json::{json, Value};
 
-use crate::db::Db;
 use crate::runs::bg_tasks::{snapshot, BgSnapshot};
 use crate::runs::RunRegistry;
-
-/// Turns each tracked worker began in its current process (the drain counts
-/// them, `turn_began`), and the count at which its idle report reached the
-/// conductor. Equal at its exit: no turn since that report, so the exit has
-/// nothing to add. A count, not the reply text: a later turn may end on the
-/// same words, and a report that is still being delivered when a new turn
-/// starts must not cover that turn.
-static TURNS: LazyLock<Mutex<HashMap<String, u64>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
-static REPORTED: LazyLock<Mutex<HashMap<String, u64>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
-
-/// A tracked worker began a turn (a follow-up, or a wake-up the CLI started).
-pub fn turn_began(worker_id: &str) {
-    if let Ok(mut m) = TURNS.lock() {
-        *m.entry(worker_id.to_string()).or_default() += 1;
-    }
-}
-
-/// Turns the worker began so far in its current process.
-pub fn turns(worker_id: &str) -> u64 {
-    TURNS.lock().ok().and_then(|m| m.get(worker_id).copied()).unwrap_or_default()
-}
-
-/// The conductor has the idle worker's reply as of `turns` begun
-/// (`session_read`, or a nudge that went through).
-pub fn note_reported(worker_id: &str, turns: u64) {
-    if let Ok(mut m) = REPORTED.lock() {
-        m.insert(worker_id.to_string(), turns);
-    }
-}
-
-/// A worker has exited. When no turn began since its idle report, this exit
-/// is marked read, so the wake for it is skipped like any wake for workers
-/// already read (CO-10): no second model call for the same report.
-pub async fn settle_exit(db: &Db, worker_id: &str) {
-    let now = TURNS.lock().ok().and_then(|mut m| m.remove(worker_id)).unwrap_or_default();
-    let Some(reported) = REPORTED.lock().ok().and_then(|mut m| m.remove(worker_id)) else {
-        return;
-    };
-    if reported != now {
-        return;
-    }
-    let finished_at = sqlx::query_scalar::<_, Option<String>>("SELECT finished_at FROM runs WHERE id = ?")
-        .bind(worker_id)
-        .fetch_optional(db)
-        .await
-        .ok()
-        .flatten()
-        .flatten();
-    if let Some(at) = finished_at {
-        super::nudge_reports::mark_read(worker_id, &at);
-    }
-}
 
 /// The live run's snapshot when its turn is over; None when it is not live
 /// here, or a turn is running (a follow-up, or a wake-up the CLI started).
@@ -193,47 +139,7 @@ mod tests {
         let flush = drain[gate..].find("log_file.flush(&log_buf.lock().await);").unwrap();
         let notify = drain[gate..].find("cst.notify_worker_turn_ended(run_id.clone());").unwrap();
         assert!(flush < notify);
-        assert!(drain.contains("crate::conductor::idle::turn_began(&run_id);"));
-    }
-
-    /// An idle worker's report is not sent again when it exits with no turn
-    /// begun since; a turn after the report (a wake-up, a follow-up) is.
-    #[tokio::test]
-    async fn an_exit_after_no_new_turn_reads_as_read() {
-        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-        sqlx::migrate!("./migrations").run(&db).await.unwrap();
-        sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p', 'p', '/tmp/p', 'c')").execute(&db).await.unwrap();
-        let at = "2026-11-24T11:30:00+00:00";
-        let exited = |id: &str| super::super::worker_results::WorkerResult {
-            id: id.into(),
-            title: String::new(),
-            status: "done".into(),
-            finished_at: at.into(),
-            duration_ms: None,
-            total_tokens: None,
-            retried: None,
-        };
-        for id in ["bg-quiet", "bg-woken", "bg-never"] {
-            sqlx::query("INSERT INTO runs (id, project_id, type, status, created_at, finished_at) VALUES (?, 'p', 'session', 'done', 'c', ?)")
-                .bind(id)
-                .bind(at)
-                .execute(&db)
-                .await
-                .unwrap();
-            turn_began(id);
-        }
-        note_reported("bg-quiet", turns("bg-quiet"));
-        // Reported while (or just before) a wake-up turn began.
-        note_reported("bg-woken", turns("bg-woken"));
-        turn_began("bg-woken");
-        for id in ["bg-quiet", "bg-woken", "bg-never"] {
-            settle_exit(&db, id).await;
-        }
-        assert!(super::super::nudge_reports::all_read(&[exited("bg-quiet")]));
-        assert!(!super::super::nudge_reports::all_read(&[exited("bg-woken")]));
-        assert!(!super::super::nudge_reports::all_read(&[exited("bg-never")]));
-        // The counts went with the process: a resumed worker starts over.
-        assert_eq!(turns("bg-quiet"), 0);
+        assert!(drain.contains("crate::conductor::turn_key::turn_began(&run_id);"));
     }
 
     #[test]

@@ -206,13 +206,10 @@ pub async fn confirm(db: &Db, conductor_run_id: &str) {
     if !delivered.mark.is_empty() {
         save_mark(db, conductor_run_id, &delivered.mark).await;
     }
-    for (id, turns) in &delivered.idle_turns {
-        // Only while it is still in that turn: one that exited meanwhile took
-        // its count with it (`idle::settle_exit`), and a count noted now would
-        // let its next process's first turn pass as read at its exit.
-        if super::idle::turns(id) == *turns {
-            super::idle::note_reported(id, *turns);
-        }
+    // The conductor has these turns now: an idle worker's exit with no turn
+    // since is the same turn (`turn_key`), so its wake is skipped (CO-10).
+    for (id, at, unfinished) in &delivered.named {
+        super::nudge_reports::note_read(id, at, *unfinished);
     }
 }
 
@@ -257,6 +254,7 @@ async fn draw_read(db: &Db, registry: &RunRegistry, conductor_run_id: &str, resu
     }
     let record = format!("{}\n", serde_json::json!({ "type": RECORD_TYPE, "workers": fresh, "nudge": false }));
     let log_buf = registry.lock().await.get(conductor_run_id).map(|h| h.log_buf.clone());
+    super::nudge_delivery::carded(conductor_run_id, &fresh);
     if let Some(log_buf) = log_buf {
         log_buf.lock().await.push_str(&record);
         return false;
@@ -314,11 +312,10 @@ pub async fn deliver<T>(
     registry: &RunRegistry,
     conductor_run_id: &str,
     results: &[WorkerResult],
-    idle_turns: Vec<(String, u64)>,
     send: impl std::future::Future<Output = Result<T, String>>,
 ) -> Result<T, String> {
     // Before the send: its turn may start before this task gets to run again.
-    let fresh = super::nudge_delivery::sending(conductor_run_id, results, idle_turns);
+    let fresh = super::nudge_delivery::sending(conductor_run_id, results);
     let sent = send.await?;
     if super::nudge_delivery::is_written(conductor_run_id) {
         push(registry, conductor_run_id, &fresh).await;
@@ -555,7 +552,7 @@ mod tests {
         run(&db, "w1", Some("c-fail"), "done", Some("2026-01-03T00:00:00Z"), None).await;
         let registry = live("c-fail").await;
         let results = collect(&db, "c-fail", &HashMap::new()).await;
-        let sent = deliver(&registry, "c-fail", &results, Vec::new(), async { Err::<(), _>("budget".to_string()) }).await;
+        let sent = deliver(&registry, "c-fail", &results, async { Err::<(), _>("budget".to_string()) }).await;
         assert!(sent.is_err());
         assert!(!crate::conductor::nudge_delivery::failed("c-fail"));
         let buf = registry.lock().await.get("c-fail").unwrap().log_buf.clone();
@@ -563,7 +560,7 @@ mod tests {
         let again: Vec<_> = collect(&db, "c-fail", &HashMap::new()).await.into_iter().map(|w| w.id).collect();
         assert_eq!(again, ["w1"]);
 
-        deliver(&registry, "c-fail", &results, Vec::new(), written("c-fail")).await.unwrap();
+        deliver(&registry, "c-fail", &results, written("c-fail")).await.unwrap();
         assert!(buf.lock().await.contains(RECORD_TYPE));
         confirm(&db, "c-fail").await;
         assert!(collect(&db, "c-fail", &HashMap::new()).await.is_empty());
@@ -578,7 +575,7 @@ mod tests {
         run(&db, "w1", Some("c-start"), "done", Some("2026-01-03T00:00:00Z"), None).await;
         let registry = live("c-start").await;
         let results = collect(&db, "c-start", &HashMap::new()).await;
-        deliver(&registry, "c-start", &results, Vec::new(), written("c-start")).await.unwrap();
+        deliver(&registry, "c-start", &results, written("c-start")).await.unwrap();
         assert_eq!(collect(&db, "c-start", &HashMap::new()).await.len(), 1, "sent, not started yet");
         confirm(&db, "c-start").await;
         assert!(collect(&db, "c-start", &HashMap::new()).await.is_empty());
@@ -595,12 +592,12 @@ mod tests {
         run(&db, "w1", Some("c-lost"), "done", Some("2026-01-03T00:00:00Z"), None).await;
         let registry = live("c-lost").await;
         let results = collect(&db, "c-lost", &HashMap::new()).await;
-        deliver(&registry, "c-lost", &results, Vec::new(), written("c-lost")).await.unwrap();
+        deliver(&registry, "c-lost", &results, written("c-lost")).await.unwrap();
 
         assert_eq!(exited("c-lost"), Lost::Resend);
         let again = collect(&db, "c-lost", &HashMap::new()).await;
         assert_eq!(again.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["w1"]);
-        deliver(&registry, "c-lost", &again, Vec::new(), written("c-lost")).await.unwrap();
+        deliver(&registry, "c-lost", &again, written("c-lost")).await.unwrap();
         let buf = registry.lock().await.get("c-lost").unwrap().log_buf.clone();
         assert_eq!(buf.lock().await.matches(RECORD_TYPE).count(), 1);
 
@@ -619,9 +616,9 @@ mod tests {
         run(&db, "w1", Some("c-twice"), "done", Some("2026-01-03T00:00:00Z"), None).await;
         let registry = live("c-twice").await;
         let results = collect(&db, "c-twice", &HashMap::new()).await;
-        deliver(&registry, "c-twice", &results, Vec::new(), written("c-twice")).await.unwrap();
+        deliver(&registry, "c-twice", &results, written("c-twice")).await.unwrap();
         assert_eq!(exited("c-twice"), Lost::Resend);
-        deliver(&registry, "c-twice", &results, Vec::new(), written("c-twice")).await.unwrap();
+        deliver(&registry, "c-twice", &results, written("c-twice")).await.unwrap();
         assert_eq!(exited("c-twice"), Lost::GaveUp);
         assert_eq!(exited("c-twice"), Lost::No);
         confirm(&db, "c-twice").await;
@@ -639,23 +636,22 @@ mod tests {
         run(&db, "c-idle", None, "running", None, None).await;
         for id in ["w-idle-lost", "w-idle-ok"] {
             run(&db, id, Some("c-idle"), "done", Some("2026-01-03T00:00:00Z"), None).await;
-            crate::conductor::idle::turn_began(id);
+            crate::conductor::turn_key::turn_began_at(id, chrono::DateTime::from_timestamp(1_767_000_000, 0).unwrap());
         }
         let registry = live("c-idle").await;
         let read_at_exit = |id: &str| all_read(&[WorkerResult { finished_at: "2026-01-03T00:00:00Z".into(), ..wr(id, "done", "") }]);
 
         let results = collect(&db, "c-idle", &HashMap::new()).await;
-        deliver(&registry, "c-idle", &results, vec![("w-idle-lost".into(), 1)], written("c-idle")).await.unwrap();
+        let lost = &results[..1];
+        deliver(&registry, "c-idle", lost, written("c-idle")).await.unwrap();
         assert_eq!(exited("c-idle"), Lost::Resend);
-        deliver(&registry, "c-idle", &results, vec![("w-idle-lost".into(), 1)], written("c-idle")).await.unwrap();
+        deliver(&registry, "c-idle", lost, written("c-idle")).await.unwrap();
         assert_eq!(exited("c-idle"), Lost::GaveUp);
-        crate::conductor::idle::settle_exit(&db, "w-idle-lost").await;
         assert!(!read_at_exit("w-idle-lost"));
 
-        deliver(&registry, "c-idle", &results, vec![("w-idle-ok".into(), 1)], written("c-idle")).await.unwrap();
+        deliver(&registry, "c-idle", &results[1..], written("c-idle")).await.unwrap();
         confirm(&db, "c-idle").await;
-        crate::conductor::idle::settle_exit(&db, "w-idle-ok").await;
-        assert!(read_at_exit("w-idle-ok"));
+        assert!(read_at_exit("w-idle-ok") && !read_at_exit("w-idle-lost"));
     }
 
     /// M2: an idle worker that exited before the nudge's turn began is not
@@ -664,22 +660,20 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn an_idle_worker_gone_before_the_nudges_turn_is_not_noted_as_reported() {
-        use crate::conductor::idle::{settle_exit, turn_began};
+        use crate::conductor::turn_key::{turn_began, turn_began_at};
         use crate::conductor::nudge_reports::all_read;
         let db = db().await;
         run(&db, "c-gone", None, "running", None, None).await;
         run(&db, "w-gone", Some("c-gone"), "done", Some("2026-01-03T00:00:00Z"), None).await;
         let registry = live("c-gone").await;
-        turn_began("w-gone");
+        turn_began_at("w-gone", chrono::DateTime::from_timestamp(1_767_000_000, 0).unwrap());
         let results = collect(&db, "c-gone", &HashMap::new()).await;
-        deliver(&registry, "c-gone", &results, vec![("w-gone".into(), 1)], written("c-gone")).await.unwrap();
-        settle_exit(&db, "w-gone").await;
+        deliver(&registry, "c-gone", &results, written("c-gone")).await.unwrap();
         confirm(&db, "c-gone").await;
 
         // `session_send` resumed it; its first turn ended and it exited.
         turn_began("w-gone");
-        sqlx::query("UPDATE runs SET finished_at = '2026-01-04T00:00:00Z' WHERE id = 'w-gone'").execute(&db).await.unwrap();
-        settle_exit(&db, "w-gone").await;
+        sqlx::query("UPDATE runs SET finished_at = ? WHERE id = 'w-gone'").bind(chrono::Utc::now().to_rfc3339()).execute(&db).await.unwrap();
         let again = collect(&db, "c-gone", &HashMap::new()).await;
         assert_eq!(again.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["w-gone"]);
         assert!(!all_read(&again), "its wake is not skipped");
@@ -741,7 +735,7 @@ mod tests {
         run(&db, "w-new", Some("c-drawn"), "done", Some("2026-01-04T00:00:00Z"), None).await;
         let registry = live("c-drawn").await;
         let first: Vec<_> = collect(&db, "c-drawn", &HashMap::new()).await.into_iter().take(1).collect();
-        deliver(&registry, "c-drawn", &first, Vec::new(), written("c-drawn")).await.unwrap();
+        deliver(&registry, "c-drawn", &first, written("c-drawn")).await.unwrap();
         assert_eq!(exited("c-drawn"), Lost::Resend);
 
         let results = collect(&db, "c-drawn", &HashMap::new()).await;
@@ -770,7 +764,7 @@ mod tests {
         let buf = registry.lock().await.get("c-queued").unwrap().log_buf.clone();
         let results = collect(&db, "c-queued", &HashMap::new()).await;
         // Queued: `send_user_message_inner` returned without writing it.
-        deliver(&registry, "c-queued", &results, Vec::new(), async { Ok::<(), String>(()) }).await.unwrap();
+        deliver(&registry, "c-queued", &results, async { Ok::<(), String>(()) }).await.unwrap();
         assert!(!buf.lock().await.contains(RECORD_TYPE), "not before the user's turn ends");
 
         // That turn ended: `send_prompt` writes the nudge, then logs its line.
@@ -781,7 +775,7 @@ mod tests {
         assert!(log.find(RECORD_TYPE).unwrap() < log.find("[session] nudge").unwrap());
 
         assert_eq!(exited("c-queued"), Lost::Resend);
-        deliver(&registry, "c-queued", &results, Vec::new(), written("c-queued")).await.unwrap();
+        deliver(&registry, "c-queued", &results, written("c-queued")).await.unwrap();
         assert_eq!(records(&buf.lock().await).len(), 1);
     }
 
@@ -799,7 +793,7 @@ mod tests {
         run(&db, "w1", Some("c-mark"), "done", Some("2026-01-03T00:00:00Z"), None).await;
         let registry = live("c-mark").await;
         let results = collect(&db, "c-mark", &HashMap::new()).await;
-        deliver(&registry, "c-mark", &results, Vec::new(), written("c-mark")).await.unwrap();
+        deliver(&registry, "c-mark", &results, written("c-mark")).await.unwrap();
         confirm(&db, "c-mark").await;
 
         // w2's nudge failed, then the user wrote to the conductor; then the app restarted.

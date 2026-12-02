@@ -14,6 +14,7 @@ use std::sync::{LazyLock, Mutex};
 use sqlx::Row;
 
 use super::framing;
+use super::turn_key::{self, TurnKey};
 use super::worker_results::WorkerResult;
 use crate::db::Db;
 use crate::runs::RunRegistry;
@@ -53,35 +54,41 @@ fn turn_unfinished(content: &str) -> bool {
     open
 }
 
-/// Per worker, the `finished_at` of the turn whose reply the conductor read
-/// with `session_read`. A worker that finished while the conductor was busy
-/// (often read right after `session_wait`) is still named by the next nudge;
-/// repeating a report it already has would only grow its context. Kept in
-/// memory: after a restart a report is sent again, which is merely redundant.
-/// With it, whether that read found the turn unfinished (CO-13): the nudge and
-/// the cards after it say so too, without reading the log again.
-static READ: LazyLock<Mutex<HashMap<String, (String, bool)>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+/// Per worker, the turn whose reply the conductor has: read with
+/// `session_read` / `session_wait`, or carried by a nudge whose turn started.
+/// A worker that finished while the conductor was busy (often read right
+/// after `session_wait`) is still named by the next nudge; repeating a report
+/// it already has would only grow its context. Keyed by the turn, not by the
+/// time it was reported at (CO-26, `turn_key`): an idle worker's exit with no
+/// turn since is the same turn, and a resumed worker's turns are new ones.
+/// Kept in memory: after a restart a report is sent again, which is merely
+/// redundant. With it, whether that read found the turn unfinished (CO-13):
+/// the nudge and the cards after it say so too, without reading the log again.
+static READ: LazyLock<Mutex<HashMap<String, (TurnKey, bool)>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
-/// `session_read` read the reply of `worker_id`'s turn that ended at `finished_at`.
+/// The conductor has the reply of `worker_id`'s turn that ended at `finished_at`.
+#[cfg(test)]
 pub fn mark_read(worker_id: &str, finished_at: &str) {
     note_read(worker_id, finished_at, false);
 }
 
 /// A read of that turn that found it unfinished keeps saying so.
-fn note_read(worker_id: &str, finished_at: &str, unfinished: bool) {
+pub(crate) fn note_read(worker_id: &str, finished_at: &str, unfinished: bool) {
+    let key = turn_key::of(worker_id, finished_at);
     if let Ok(mut m) = READ.lock() {
-        let was = read_as_in(&m, worker_id, finished_at) == Some(true);
-        m.insert(worker_id.to_string(), (finished_at.to_string(), unfinished || was));
+        let was = read_as_in(&m, worker_id, &key) == Some(true);
+        m.insert(worker_id.to_string(), (key, unfinished || was));
     }
 }
 
-fn read_as_in(m: &HashMap<String, (String, bool)>, worker_id: &str, finished_at: &str) -> Option<bool> {
-    m.get(worker_id).filter(|(f, _)| f == finished_at).map(|(_, unfinished)| *unfinished)
+fn read_as_in(m: &HashMap<String, (TurnKey, bool)>, worker_id: &str, key: &TurnKey) -> Option<bool> {
+    m.get(worker_id).filter(|(k, _)| k == key).map(|(_, unfinished)| *unfinished)
 }
 
 /// Whether that turn was read, and if so whether it was unfinished.
 fn read_as(worker_id: &str, finished_at: &str) -> Option<bool> {
-    READ.lock().ok().and_then(|m| read_as_in(&m, worker_id, finished_at))
+    let key = turn_key::of(worker_id, finished_at);
+    READ.lock().ok().and_then(|m| read_as_in(&m, worker_id, &key))
 }
 
 fn was_read(worker_id: &str, finished_at: &str) -> bool {
@@ -147,12 +154,7 @@ pub async fn load(db: &Db, conductor_run_id: &str, results: &[WorkerResult]) -> 
             Some(path) => {
                 let log_path = Path::new(&path).join(".puppeteer").join("runs").join(format!("{}.log", r.id));
                 // A worker's log runs to megabytes; parse it off the async runtime.
-                tokio::task::spawn_blocking(move || {
-                    let content = std::fs::read_to_string(&log_path).unwrap_or_default();
-                    (super::tools::latest_reply_in(&content), turn_unfinished(&content))
-                })
-                .await
-                .unwrap_or_default()
+                tokio::task::spawn_blocking(move || read_log(&log_path)).await.unwrap_or_default()
             }
             None => (String::new(), false),
         };
@@ -164,6 +166,12 @@ pub async fn load(db: &Db, conductor_run_id: &str, results: &[WorkerResult]) -> 
         out.push(Report { id: r.id.clone(), role, status, reply, already_read: false, turn_open: unfinished });
     }
     out
+}
+
+/// A worker log's latest reply, and whether its last turn has no `result`.
+pub(crate) fn read_log(log_path: &Path) -> (String, bool) {
+    let content = std::fs::read_to_string(log_path).unwrap_or_default();
+    (super::tools::latest_reply_in(&content), turn_unfinished(&content))
 }
 
 /// The report section a `session_wait` result carries for `worker_ids`, the
@@ -178,7 +186,6 @@ pub async fn load(db: &Db, conductor_run_id: &str, results: &[WorkerResult]) -> 
 /// read, and the nudge for that worker carries it in full.
 pub async fn for_wait(db: &Db, registry: &RunRegistry, conductor_run_id: &str, worker_ids: &[String]) -> String {
     let mut results = Vec::with_capacity(worker_ids.len());
-    let mut idle_turns = Vec::new();
     for id in worker_ids {
         let row = sqlx::query("SELECT status, finished_at FROM runs WHERE id = ?")
             .bind(id)
@@ -191,11 +198,7 @@ pub async fn for_wait(db: &Db, registry: &RunRegistry, conductor_run_id: &str, w
         let status = super::idle::effective_status(row.get("status"), idle.as_ref());
         // Keyed like the nudge's entry for it: the turn's end for an idle worker.
         let finished_at = match &idle {
-            Some(snap) => {
-                // Counted before the log is read, like `session_read`'s.
-                idle_turns.push((id.clone(), super::idle::turns(id)));
-                snap.turn_ended_at.clone()
-            }
+            Some(snap) => snap.turn_ended_at.clone(),
             None => row.get::<Option<String>, _>("finished_at").filter(|_| status != "running"),
         };
         let Some(finished_at) = finished_at else { continue };
@@ -216,9 +219,6 @@ pub async fn for_wait(db: &Db, registry: &RunRegistry, conductor_run_id: &str, w
         .filter(|(report, r)| r.status != "idle" || !(report.reply.is_empty() || report.turn_open))
         .map(|(report, r)| {
             note_read(&r.id, &r.finished_at, report.status == UNFINISHED);
-            if let Some((_, turns)) = idle_turns.iter().find(|(id, _)| *id == r.id) {
-                super::idle::note_reported(&r.id, *turns);
-            }
             report
         })
         .collect();
@@ -591,6 +591,26 @@ mod tests {
         assert!(later[0].already_read);
         assert_eq!(later[0].status, UNFINISHED);
         assert_eq!(status_as_read(&done), UNFINISHED);
+    }
+
+    /// b1: `session_read` gets the reply and the unfinished turn in one read
+    /// of the log, and its card says so like the nudge's would.
+    #[test]
+    fn a_log_read_as_unfinished_gives_an_unfinished_card() {
+        let dir = std::env::temp_dir().join(format!("puppeteer-read-log-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("w.log");
+        let user = r#"{"type":"user","message":{"content":"go"}}"#;
+        let said = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Building"}]}}"#;
+        std::fs::write(&log, [user, said].join("\n")).unwrap();
+        let (reply, unfinished) = read_log(&log);
+        assert_eq!((reply.as_str(), unfinished), ("Building", true));
+        let at = "2026-01-03T00:00:00Z";
+        note_read("w-read-log", at, unfinished);
+        let done = WorkerResult { id: "w-read-log".into(), title: String::new(), status: "done".into(), finished_at: at.into(), duration_ms: None, total_tokens: None, retried: None };
+        assert_eq!(status_as_read(&done), UNFINISHED);
+        assert_eq!(read_log(&dir.join("none.log")), (String::new(), false));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// CO-13: a turn is finished only by a `result` after its last `user` line.

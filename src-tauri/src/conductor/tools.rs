@@ -503,24 +503,20 @@ async fn session_read(
     let idle = super::idle::idle_turn(&registry(state), &worker_id).await;
     let status = super::idle::effective_status(row.get("status"), idle.as_ref());
     let project_path: String = row.get("project_path");
-    // Counted before the log is read, like a nudge's (`idle::settle_exit`).
-    let turns = super::idle::turns(&worker_id);
 
     let log_path = Path::new(&project_path)
         .join(".puppeteer")
         .join("runs")
         .join(format!("{}.log", worker_id));
-    let reply = extract_latest_reply(&log_path);
+    let (reply, unfinished) = super::nudge_reports::read_log(&log_path);
     // Keyed like the nudge's entry for it: the turn's end for an idle worker.
     let read_at = match &idle {
-        Some(snap) => {
-            super::idle::note_reported(&worker_id, turns);
-            snap.turn_ended_at.clone()
-        }
+        Some(snap) => snap.turn_ended_at.clone(),
         None => row.get::<Option<String>, _>("finished_at").filter(|_| status != "running"),
     };
     if let Some(at) = read_at {
-        super::nudge_reports::mark_read(&worker_id, &at);
+        // Unfinished as the nudge has it (CO-13): only `done` hides it.
+        super::nudge_reports::note_read(&worker_id, &at, unfinished && status == "done");
     }
     let (offset, max_chars) = read_window(&args);
     let role = framing::worker_role(&db, conductor_run_id, &worker_id).await?;
@@ -738,13 +734,8 @@ fn normalize_status(status: &str) -> &'static str {
     }
 }
 
-/// Parse the worker's stream-json log and return the assistant text produced
-/// since its last user turn. Empty string when nothing is readable yet.
-pub(crate) fn extract_latest_reply(log_path: &Path) -> String {
-    std::fs::read_to_string(log_path).map(|c| latest_reply_in(&c)).unwrap_or_default()
-}
-
-/// `extract_latest_reply` over a log already read.
+/// From the worker's stream-json log, the assistant text produced since its
+/// last user turn. Empty string when nothing is readable yet.
 pub(crate) fn latest_reply_in(content: &str) -> String {
     let mut reply = String::new();
     for line in content.lines() {

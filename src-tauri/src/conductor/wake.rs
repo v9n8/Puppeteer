@@ -45,7 +45,6 @@ pub async fn on_run_finished(app: &tauri::AppHandle, run_id: &str) {
     if crate::runs::routing::escalate::on_worker_finished(app, run_id).await {
         return;
     }
-    super::idle::settle_exit(&db_from(app), run_id).await;
     wake_conductor_for_worker(app, &cst, run_id).await;
 }
 
@@ -160,7 +159,6 @@ enum Prepared {
 struct Nudge {
     alive: bool,
     results: Vec<crate::conductor::worker_results::WorkerResult>,
-    idle_turns: Vec<(String, u64)>,
     text: String,
 }
 
@@ -192,16 +190,9 @@ async fn prepare(db: &Db, registry: &RunRegistry, cst: &ConductorState, conducto
     if skip != crate::conductor::worker_results::Skip::No {
         return Prepared::Skipped(skip);
     }
-    // Counted before the reports are read: a turn that begins after this is
-    // not covered by them (`idle::settle_exit`). Noted as reported only once
-    // the nudge's turn starts (CO-14, `worker_results::confirm`).
-    let idle_turns: Vec<(String, u64)> = results
-        .iter()
-        .filter(|r| r.status == "idle")
-        .map(|r| (r.id.clone(), super::idle::turns(&r.id)))
-        .collect();
+    // Read only once the nudge's turn starts (CO-14, `worker_results::confirm`).
     let text = crate::conductor::worker_results::nudge(db, conductor_run_id, &mut results).await;
-    Prepared::Send(Nudge { alive, results, idle_turns, text })
+    Prepared::Send(Nudge { alive, results, text })
 }
 
 /// Nudge a conductor to read its finished workers. Three cases:
@@ -218,7 +209,7 @@ async fn wake_conductor(
     conductor_run_id: &str,
 ) {
     let db = db_from(app);
-    let Nudge { alive, results, idle_turns, text: nudge } = match prepare(&db, &registry_from(app), cst, conductor_run_id).await {
+    let Nudge { alive, results, text: nudge } = match prepare(&db, &registry_from(app), cst, conductor_run_id).await {
         Prepared::Nothing => return,
         Prepared::Skipped(skip) => {
             if skip == crate::conductor::worker_results::Skip::CardsInFile {
@@ -264,7 +255,7 @@ async fn wake_conductor(
             },
             false,
         );
-        crate::conductor::worker_results::deliver(&registry, conductor_run_id, &results, idle_turns.clone(), send).await
+        crate::conductor::worker_results::deliver(&registry, conductor_run_id, &results, send).await
     }
     .await;
 
@@ -366,7 +357,7 @@ mod tests {
             total_tokens: None,
             retried: None,
         };
-        sending(conductor, &[w1], Vec::new());
+        sending(conductor, &[w1]);
         prompt_written(conductor, NUDGE_OPENING);
     }
 
@@ -490,19 +481,18 @@ mod tests {
         let registry = crate::runs::new_registry();
         let gate = crate::runs::TurnGate { turn_ended_at: Some("2026-01-04T00:00:00Z".into()), ..Default::default() };
         let _live = crate::runs::bg_tasks::stop_tests::insert_live(&registry, "w-idle-plan", gate).await;
-        crate::conductor::idle::turn_began("w-idle-plan");
+        crate::conductor::turn_key::turn_began_at("w-idle-plan", "2026-01-03T12:00:00Z".parse().unwrap());
         let cst = live_cst("c-unread");
 
         let Prepared::Send(nudge) = prepare(&db, &registry, &cst, "c-unread").await else { panic!("no nudge") };
         assert!(nudge.alive);
         assert!(nudge.text.starts_with(NUDGE_OPENING) && nudge.text.contains("- worker w-idle-p (idle)"));
-        assert_eq!(nudge.idle_turns, [("w-idle-plan".to_string(), 1)]);
+        assert!(!crate::conductor::nudge_reports::all_read(&nudge.results[1..]), "its turn not read yet");
         assert_eq!(exited("c-unread"), Lost::No, "nothing sent yet");
         assert_eq!(collect(&db, "c-unread", &HashMap::new()).await.len(), 1);
         // It exits before the nudge's turn began: its exit is still news.
         set_status(&db, "w-idle-plan", "done").await;
         sqlx::query("UPDATE runs SET finished_at = '2026-01-05T00:00:00Z' WHERE id = 'w-idle-plan'").execute(&db).await.unwrap();
-        crate::conductor::idle::settle_exit(&db, "w-idle-plan").await;
         let idle = nudge.results.iter().find(|r| r.id == "w-idle-plan").unwrap().clone();
         let exit = WorkerResult { finished_at: "2026-01-05T00:00:00Z".into(), ..idle };
         assert!(!crate::conductor::nudge_reports::all_read(&[exit]));
@@ -519,6 +509,107 @@ mod tests {
         cst.turn_started("c-wait");
         assert!(matches!(prepare(&db, &crate::runs::new_registry(), &cst, "c-wait").await, Prepared::Nothing));
         assert!(cst.turn_ended("c-wait"), "deferred to the turn's end");
+    }
+
+    /// An idle worker `id` of `conductor`: its turn began at `began` and
+    /// ended at `ended`, its sidecar still up.
+    #[cfg(unix)]
+    async fn idle_worker(db: &Db, registry: &RunRegistry, conductor: &str, id: &str, began: &str, ended: &str) -> crate::runs::bg_tasks::stop_tests::Echo {
+        sqlx::query("INSERT INTO runs (id, project_id, type, engine, status, created_at, conductor_run_id) VALUES (?, 'p', 'session', 'claude', 'running', 'c', ?)")
+            .bind(id)
+            .bind(conductor)
+            .execute(db)
+            .await
+            .unwrap();
+        crate::conductor::turn_key::turn_began_at(id, began.parse().unwrap());
+        let gate = crate::runs::TurnGate { turn_ended_at: Some(ended.into()), ..Default::default() };
+        crate::runs::bg_tasks::stop_tests::insert_live(registry, id, gate).await
+    }
+
+    /// The worker's sidecar exited at `at`.
+    async fn worker_exited(db: &Db, registry: &RunRegistry, id: &str, at: &str) {
+        registry.lock().await.remove(id);
+        sqlx::query("UPDATE runs SET status = 'done', finished_at = ? WHERE id = ?").bind(at).bind(id).execute(db).await.unwrap();
+    }
+
+    /// The conductor took the nudge `prepare` built: written, its turn begun.
+    async fn nudge_read(db: &Db, registry: &RunRegistry, conductor: &'static str, nudge: &Nudge) {
+        let send = async {
+            prompt_written(conductor, NUDGE_OPENING);
+            Ok::<(), String>(())
+        };
+        crate::conductor::worker_results::deliver(registry, conductor, &nudge.results, send).await.unwrap();
+        crate::conductor::worker_results::confirm(db, conductor).await;
+    }
+
+    /// A2: a nudge naming an idle worker begins its turn only after that
+    /// worker exited and was resumed (`session_send`) into a new turn. The new
+    /// turn is not the one the nudge named: its end still wakes the conductor.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_resumed_workers_new_turn_is_not_taken_for_the_one_a_nudge_named() {
+        let db = db("c-a2", "running").await;
+        let registry = crate::runs::new_registry();
+        let _w = idle_worker(&db, &registry, "c-a2", "w-a2", "2026-01-03T10:00:00Z", "2026-01-03T10:05:00Z").await;
+        let cst = live_cst("c-a2");
+        let Prepared::Send(nudge) = prepare(&db, &registry, &cst, "c-a2").await else { panic!("no nudge") };
+        assert!(nudge.results.iter().any(|r| r.id == "w-a2" && r.status == "idle"));
+        sending("c-a2", &nudge.results);
+        worker_exited(&db, &registry, "w-a2", "2026-01-03T10:06:00Z").await;
+        crate::conductor::turn_key::turn_began_at("w-a2", "2026-01-03T11:00:00Z".parse().unwrap());
+        nudge_read(&db, &registry, "c-a2", &nudge).await;
+        worker_exited(&db, &registry, "w-a2", "2026-01-03T11:30:00Z").await;
+        cst.turn_ended("c-a2");
+        let Prepared::Send(next) = prepare(&db, &registry, &cst, "c-a2").await else { panic!("the new turn's end must wake it") };
+        assert_eq!(next.results.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["w-a2"]);
+    }
+
+    /// B1: an idle worker whose nudge (and card) went through exits with no
+    /// turn since: the same turn, so no nudge and no second card.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_idle_worker_exiting_with_no_turn_since_gets_one_card() {
+        let db = db("c-b1", "running").await;
+        let registry = crate::runs::new_registry();
+        let _c = crate::runs::bg_tasks::stop_tests::insert_live(&registry, "c-b1", Default::default()).await;
+        let _w = idle_worker(&db, &registry, "c-b1", "w-b1", "2026-01-03T10:00:00Z", "2026-01-03T10:05:00Z").await;
+        let cst = live_cst("c-b1");
+        let Prepared::Send(nudge) = prepare(&db, &registry, &cst, "c-b1").await else { panic!("no nudge") };
+        nudge_read(&db, &registry, "c-b1", &nudge).await;
+        worker_exited(&db, &registry, "w-b1", "2026-01-03T10:20:00Z").await;
+        cst.turn_ended("c-b1");
+        let got = prepare(&db, &registry, &cst, "c-b1").await;
+        assert!(matches!(got, Prepared::Skipped(_)), "{got:?}");
+        let log = registry.lock().await.get("c-b1").unwrap().log_buf.clone();
+        let log = log.lock().await.clone();
+        let cards: Vec<_> = log.lines().filter(|l| l.contains("\"w-b1\"")).collect();
+        assert_eq!(cards.len(), 1, "{log}");
+        assert_eq!(exited("c-b1"), Lost::No, "no nudge waits");
+    }
+
+    /// CO-10 kept: an idle worker read with `session_read` (its turn's end as
+    /// the key) that exits with no turn since wakes no one; one that began a
+    /// turn after the read does.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_exit_after_a_read_turn_wakes_only_after_a_new_turn() {
+        use crate::conductor::nudge_reports::mark_read;
+        let db = db("c-co10", "running").await;
+        let registry = crate::runs::new_registry();
+        let _q = idle_worker(&db, &registry, "c-co10", "w-co10-quiet", "2026-01-03T10:00:00Z", "2026-01-03T10:05:00Z").await;
+        let _b = idle_worker(&db, &registry, "c-co10", "w-co10-woken", "2026-01-03T10:00:00Z", "2026-01-03T10:05:00Z").await;
+        mark_read("w1", "2026-01-03T00:00:00Z");
+        for id in ["w-co10-quiet", "w-co10-woken"] {
+            mark_read(id, "2026-01-03T10:05:00Z");
+        }
+        crate::conductor::turn_key::turn_began_at("w-co10-woken", "2026-01-03T10:10:00Z".parse().unwrap());
+        worker_exited(&db, &registry, "w-co10-quiet", "2026-01-03T10:20:00Z").await;
+        let cst = live_cst("c-co10");
+        assert!(matches!(prepare(&db, &registry, &cst, "c-co10").await, Prepared::Skipped(_)));
+        cst.turn_ended("c-co10");
+        worker_exited(&db, &registry, "w-co10-woken", "2026-01-03T10:30:00Z").await;
+        let Prepared::Send(nudge) = prepare(&db, &registry, &cst, "c-co10").await else { panic!("a new turn is news") };
+        assert_eq!(nudge.results.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["w-co10-woken"]);
     }
 
     /// A1: the nudge queued behind the user's turn is written as that turn

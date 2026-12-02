@@ -21,6 +21,7 @@ pub mod mcp_http;
 pub(crate) mod nudge_delivery;
 mod nudge_reports;
 pub mod tools;
+pub(crate) mod turn_key;
 mod wait;
 mod wake;
 mod worker_account;
