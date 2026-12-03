@@ -36,7 +36,7 @@ export interface SubagentRow {
   type: string
   description: string
   state: SubagentState
-  /** Started with `run_in_background`: it outlives its turn and can be stopped. */
+  /** Runs in the background (`run_in_background`, or the CLI's own choice): it outlives its turn and can be stopped. */
   background: boolean
   taskId?: string
   /** Epoch ms the app first saw its background task: a clock that survives a reload. */
@@ -83,7 +83,8 @@ export function subagentRows(
     if (e.kind !== 'tool' || !e.id || e.sub || groups.grouped.has(i) || !isAgentToolName(e.name)) continue
     const input = (e.input && typeof e.input === 'object' ? e.input : {}) as Record<string, unknown>
     const description = str(input.description)
-    const background = input.run_in_background === true
+    // The CLI also backgrounds a call that did not ask: its task start says so (UX-115).
+    const background = input.run_in_background === true || e.task?.backgrounded === true
     // Before its first progress a background card has no task id: its description finds the task.
     const bg = e.task?.taskId
       ? tasks.find((t) => t.taskId === e.task?.taskId)

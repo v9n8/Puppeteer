@@ -61,8 +61,8 @@ fn pick(v: &Value, keys: &[&str]) -> Map<String, Value> {
 }
 
 /// The run-log records that list every sub-agent of a run: its Agent calls
-/// (input reduced to what the panel reads), their results, the latest
-/// `task_progress` of each and its `task_notification` (with the hand-back
+/// (input reduced to what the panel reads), their results, the
+/// `task_started` of each, its latest `task_progress` and its `task_notification` (with the hand-back
 /// report, the background agent's final answer). In log order, so the
 /// webview's own parser builds the cards from them.
 pub(crate) fn subagent_records<I: IntoIterator<Item = String>>(lines: I) -> Vec<String> {
@@ -86,6 +86,11 @@ pub(crate) fn subagent_records<I: IntoIterator<Item = String>>(lines: I) -> Vec<
                 continue;
             }
             match v.get("subtype").and_then(Value::as_str) {
+                // Whether it runs in the background: the CLI may decide so with no flag in the call (UX-115).
+                Some("task_started") => {
+                    let rec = pick(&v, &["type", "subtype", "task_id", "tool_use_id", "is_backgrounded"]);
+                    out.push(Some(Value::Object(rec).to_string()));
+                }
                 Some("task_progress") => {
                     let rec = pick(&v, &["type", "subtype", "task_id", "tool_use_id", "usage", "last_tool_name", "summary"]);
                     if let Some(at) = progress_at.insert(tool_id.to_string(), out.len()) {
@@ -245,6 +250,7 @@ mod tests {
                 {"type":"text","text":"starting"},
                 {"type":"tool_use","id":"t-agent","name":"Agent","input":{"description":"Look","subagent_type":"Explore","prompt":"p".repeat(9000),"run_in_background":true,"extra":"x"}},
                 {"type":"tool_use","id":"t-bash","name":"Bash","input":{"command":"ls"}}]}}),
+            json!({"type":"system","subtype":"task_started","task_id":"a1","tool_use_id":"t-agent","is_backgrounded":true,"prompt":"p","uuid":"u"}),
             json!({"type":"system","subtype":"task_progress","task_id":"a1","tool_use_id":"t-agent","usage":{"tool_uses":1},"last_tool_name":"Read","uuid":"u"}),
             json!({"type":"system","subtype":"task_progress","task_id":"b1","tool_use_id":"t-bash","usage":{"tool_uses":1}}),
             json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t-bash","content":"files"}]}}),
@@ -254,19 +260,24 @@ mod tests {
             json!({"type":"system","subtype":"task_notification","task_id":"a1","tool_use_id":"t-agent","status":"completed","output_file":"/tmp/x","handback":"send","handback_report":{"text":"The report","extra":1}}),
         ]);
         let out = parsed(&subagent_records(log));
-        assert_eq!(out.len(), 4, "{out:#?}");
+        assert_eq!(out.len(), 5, "{out:#?}");
         let call = &out[0]["message"]["content"];
         assert_eq!(call.as_array().unwrap().len(), 1, "only the Agent call");
         assert_eq!(call[0]["input"]["description"], "Look");
         assert_eq!(call[0]["input"]["run_in_background"], true);
         assert!(call[0]["input"].get("extra").is_none());
         assert_eq!(call[0]["input"]["prompt"].as_str().unwrap().chars().count(), TEXT_MAX);
-        assert_eq!(out[1]["message"]["content"][0]["content"], "launched");
-        assert_eq!(out[2]["last_tool_name"], "Grep", "the older progress gave way");
-        assert!(out[2].get("uuid").is_none());
-        assert_eq!(out[3]["status"], "completed");
-        assert_eq!(out[3]["handback_report"], json!({"text":"The report"}));
-        assert!(out[3].get("output_file").is_none());
+        assert_eq!(
+            out[1],
+            json!({"type":"system","subtype":"task_started","task_id":"a1","tool_use_id":"t-agent","is_backgrounded":true}),
+            "the start says whether it runs in the background"
+        );
+        assert_eq!(out[2]["message"]["content"][0]["content"], "launched");
+        assert_eq!(out[3]["last_tool_name"], "Grep", "the older progress gave way");
+        assert!(out[3].get("uuid").is_none());
+        assert_eq!(out[4]["status"], "completed");
+        assert_eq!(out[4]["handback_report"], json!({"text":"The report"}));
+        assert!(out[4].get("output_file").is_none());
     }
 
     #[test]

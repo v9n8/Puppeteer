@@ -76,6 +76,21 @@ test('a background sub-agent keeps running after its launch result while it live
   assert.equal(rows(entries, { bgTasks: [] })[0].state, 'done')
 })
 
+test('a call the CLI backgrounds by itself (no run_in_background) is a background sub-agent', () => {
+  // As the CLI writes it today: no flag in the input, an async launch result, `is_backgrounded` on its start.
+  const launched = { content: 'Async agent launched successfully.' }
+  const entries = [agent('a', {}, { result: launched, task: { taskId: 't1', backgrounded: true, toolUses: 3 } })]
+  const [r] = rows(entries)
+  assert.equal(r.state, 'running', 'its launch result does not end it')
+  assert.equal(r.background, true)
+  entries[0] = { ...entries[0], task: { taskId: 't1', backgrounded: true, done: true, status: 'completed' } }
+  assert.equal(rows(entries)[0].state, 'done')
+  // A foreground call (started, not backgrounded) still ends with its result.
+  const fg = [agent('b', {}, { result: { content: 'found it' }, task: { taskId: 't2', backgrounded: false } })]
+  assert.equal(rows(fg)[0].state, 'done')
+  assert.equal(rows(fg)[0].background, false)
+})
+
 test('a background card without progress yet finds its task by description', () => {
   const entries = [agent('a', { run_in_background: true, description: 'scan repo' }, { result: { content: 'launched' } })]
   const bgTasks = [{ taskId: 't9', taskType: 'local_agent', description: 'scan repo', subagentType: 'Explore', startedAt: 5 }]

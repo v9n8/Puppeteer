@@ -93,7 +93,7 @@ export type StreamEntry =
       /** Epoch ms the call started / its result came back, from `_puppeteer_step_at` log records. */
       startedAt?: number
       endedAt?: number
-      /** The subagent / background task this call started (`task_progress`). */
+      /** The subagent / background task this call started (`task_started`, `task_progress`). */
       task?: TaskProgress
     }
   | {
@@ -136,6 +136,8 @@ export interface TaskProgress {
   status?: string
   /** A background agent's final report, when it handed back (`handback_report`). */
   report?: string
+  /** The engine runs it in the background (`task_started.is_backgrounded`), asked or not (UX-115). */
+  backgrounded?: boolean
   /** A `task_notification` arrived: the task ended (completed, failed or stopped). */
   done?: boolean
 }
@@ -321,7 +323,7 @@ export function applyStreamEvent(
     return
   }
 
-  if (type === 'system' && (e.subtype === 'task_progress' || e.subtype === 'task_notification')) {
+  if (type === 'system' && (e.subtype === 'task_started' || e.subtype === 'task_progress' || e.subtype === 'task_notification')) {
     const idx = typeof e.tool_use_id === 'string' ? state.toolIndex.get(e.tool_use_id) : undefined
     const entry = idx === undefined ? undefined : state.entries[idx]
     if (idx === undefined || entry?.kind !== 'tool') return
@@ -340,6 +342,7 @@ export function applyStreamEvent(
         summary: str(e.summary) ?? prev.summary,
         status: str(e.status) ?? prev.status,
         report: str((e.handback_report as Record<string, unknown> | undefined)?.text) ?? prev.report,
+        backgrounded: e.subtype === 'task_started' ? e.is_backgrounded === true : prev.backgrounded,
         done: e.subtype === 'task_notification',
       },
     }

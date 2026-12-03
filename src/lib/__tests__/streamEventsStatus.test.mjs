@@ -167,14 +167,14 @@ test('task_progress / task_notification: the subagent card follows its task', ()
     usage: { total_tokens: 12000, tool_uses: 3, duration_ms: 45000 }, last_tool_name: 'Grep',
   })
   assert.deepEqual(state.entries[0].task, {
-    taskId: 'a1', toolUses: 3, tokens: 12000, durationMs: 45000, lastTool: 'Grep', summary: undefined, status: undefined, report: undefined, done: false,
+    taskId: 'a1', toolUses: 3, tokens: 12000, durationMs: 45000, lastTool: 'Grep', summary: undefined, status: undefined, report: undefined, backgrounded: undefined, done: false,
   })
   applyStreamEvent(state, {
     type: 'system', subtype: 'task_notification', task_id: 'a1', tool_use_id: 'toolu_agent', status: 'completed',
     output_file: '', summary: 'Found it', usage: { total_tokens: 20000, tool_uses: 5, duration_ms: 60000 },
   })
   assert.deepEqual(state.entries[0].task, {
-    taskId: 'a1', toolUses: 5, tokens: 20000, durationMs: 60000, lastTool: 'Grep', summary: 'Found it', status: 'completed', report: undefined, done: true,
+    taskId: 'a1', toolUses: 5, tokens: 20000, durationMs: 60000, lastTool: 'Grep', summary: 'Found it', status: 'completed', report: undefined, backgrounded: undefined, done: true,
   })
   // How it ended (UX-111): a stopped or failed task says so.
   applyStreamEvent(state, toolUse('toolu_agent2', 'Agent'))
@@ -189,6 +189,19 @@ test('task_progress / task_notification: the subagent card follows its task', ()
     summary: 'delivered as a message', handback: 'send', handback_report: { text: '## Findings\nAll good' },
   })
   assert.equal(state.entries[2].task.report, '## Findings\nAll good')
+  // The CLI backgrounds an Agent call with no `run_in_background` (UX-115): its start says so, and that stays.
+  applyStreamEvent(state, toolUse('toolu_agent4', 'Agent'))
+  applyStreamEvent(state, {
+    type: 'system', subtype: 'task_started', task_id: 'a4', tool_use_id: 'toolu_agent4', description: 'Scan',
+    task_type: 'local_agent', is_backgrounded: true,
+  })
+  assert.equal(state.entries[3].task.taskId, 'a4')
+  assert.equal(state.entries[3].task.backgrounded, true)
+  assert.equal(state.entries[3].task.done, false)
+  applyStreamEvent(state, { type: 'system', subtype: 'task_progress', task_id: 'a4', tool_use_id: 'toolu_agent4', usage: { tool_uses: 2 } })
+  applyStreamEvent(state, { type: 'system', subtype: 'task_notification', task_id: 'a4', tool_use_id: 'toolu_agent4', status: 'completed' })
+  assert.equal(state.entries[3].task.backgrounded, true)
+  assert.equal(state.entries[3].task.done, true)
   // A task with no matching tool call adds nothing.
   const n = state.entries.length
   applyStreamEvent(state, { type: 'system', subtype: 'task_progress', task_id: 'x', usage: { tool_uses: 1 } })
