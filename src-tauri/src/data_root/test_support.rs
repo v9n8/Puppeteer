@@ -69,7 +69,8 @@ pub fn snapshot(dir: &Path) -> Vec<(PathBuf, u64, Option<SystemTime>)> {
         .into_iter()
         .filter_map(Result::ok)
         .map(|e| {
-            let meta = e.metadata().ok();
+            // The entry's own record: on Windows a listing carries a lagging copy of a folder's times.
+            let meta = std::fs::symlink_metadata(e.path()).ok();
             let rel = e.path().strip_prefix(dir).unwrap().to_path_buf();
             (rel, meta.as_ref().map_or(0, |m| m.len()), meta.and_then(|m| m.modified().ok()))
         })

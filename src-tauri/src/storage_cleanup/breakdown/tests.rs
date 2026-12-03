@@ -55,7 +55,8 @@ impl Machine {
         sql(&db, "INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'p1', ?, 'c'), ('p2', 'p2', ?, 'c')", &[s(&proj), s(&base.join("proj2"))]).await;
         sql(&db, "INSERT INTO claude_accounts (id, label, config_dir, created_at) VALUES ('a1', 'a', ?, 'c')", &[s(&account)]).await;
         sql(&db, "INSERT INTO codex_accounts (id, label, home_dir, created_at) VALUES ('c1', 'c', ?, 'c')", &[s(&codex_home)]).await;
-        let task = proj.join(".puppeteer/tasks/t/issue-1/issue.md");
+        // Joined part by part: the stored input path must equal what a walk returns on Windows too.
+        let task = proj.join(".puppeteer").join("tasks").join("t").join("issue-1").join("issue.md");
         let old = ago(40);
         sql(&db, "INSERT INTO runs (id, project_id, type, created_at, status, engine, session_id, input_path, last_activity_at) VALUES ('r1', 'p1', 'session', 'c', 'done', 'claude', 's1', ?, ?)", &[s(&task), old.clone()]).await;
         sql(&db, "INSERT INTO runs (id, project_id, type, created_at, status, engine, session_id, last_activity_at) VALUES ('r2', 'p1', 'session', 'c', 'done', 'codex', ?, ?)", &[T1.to_string(), old.clone()]).await;
@@ -63,7 +64,7 @@ impl Machine {
         sql(&db, "INSERT INTO run_snapshots (run_id, turn, created_at, workspace, status, manifest_sha) VALUES ('r1', 1, ?, '/p', 'ok', 'aa01')", &[old.clone()]).await;
 
         let slug = home.join(".claude/projects").join(encode_project_dir(&s(&proj)));
-        let cwd_line = format!(r#"{{"cwd":"{}"}}"#, s(&proj));
+        let cwd_line = serde_json::json!({ "cwd": s(&proj) }).to_string();
         // Claude sessions: r1's log, tool image, paste, transcripts in both stores, task file.
         for path in [proj.join(".puppeteer/runs/r1.log"), proj.join(".puppeteer/runs/r1/images/a.png"), data.join("pastes/r1/p.txt"), slug.join("s1.jsonl"), slug.join("s1/subagents/x.jsonl"), task.clone()] {
             write(&path);
@@ -256,7 +257,8 @@ async fn the_table_writes_nothing() {
             .flatten()
             .filter(|e| !e.file_name().to_string_lossy().starts_with("data.db"))
             .map(|e| {
-                let meta = e.metadata().unwrap();
+                // The entry's own record: on Windows a listing carries a lagging copy of a folder's times.
+                let meta = std::fs::symlink_metadata(e.path()).unwrap();
                 (e.into_path(), meta.len(), meta.modified().ok())
             })
             .collect()

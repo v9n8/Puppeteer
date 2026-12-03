@@ -248,10 +248,14 @@ pub(super) mod tests {
     const T4: &str = "44444444-4444-4444-4444-444444444444";
 
     pub(in crate::storage_cleanup::breakdown) fn rollout(root: &Path, thread: &str, parent: Option<&str>, cwd: &str) -> PathBuf {
-        let path = root.join(format!("2026/10/01/rollout-2026-10-01T00-00-00-{thread}.jsonl"));
-        let parent = parent.map(|p| format!(r#","parent_thread_id":"{p}""#)).unwrap_or_default();
+        // Joined part by part and JSON-encoded, so a Windows path matches a walk and parses.
+        let path = root.join("2026").join("10").join("01").join(format!("rollout-2026-10-01T00-00-00-{thread}.jsonl"));
+        let mut payload = serde_json::json!({ "id": thread, "cwd": cwd });
+        if let Some(p) = parent {
+            payload["parent_thread_id"] = p.into();
+        }
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, format!(r#"{{"type":"session_meta","payload":{{"id":"{thread}","cwd":"{cwd}"{parent}}}}}"#) + "\n").unwrap();
+        std::fs::write(&path, serde_json::json!({ "type": "session_meta", "payload": payload }).to_string() + "\n").unwrap();
         path
     }
 

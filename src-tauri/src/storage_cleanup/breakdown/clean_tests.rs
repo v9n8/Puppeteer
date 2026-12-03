@@ -50,7 +50,8 @@ fn listing(machine: &Machine) -> Vec<(PathBuf, u64, Option<SystemTime>)> {
         .flatten()
         .filter(|e| !e.file_name().to_string_lossy().starts_with("data.db"))
         .map(|e| {
-            let meta = e.metadata().unwrap();
+            // The entry's own record: on Windows a listing carries a lagging copy of a folder's times.
+            let meta = std::fs::symlink_metadata(e.path()).unwrap();
             (e.into_path(), meta.len(), meta.modified().ok())
         })
         .collect()
