@@ -482,7 +482,7 @@ pub(crate) async fn start_run_inner(
     }
 
     // Per-run scratch dir (also where the log lands).
-    let runs_dir = Path::new(&project_path).join(".puppeteer").join("runs");
+    let runs_dir = crate::data_root::get().runs_dir(&project_path);
     fs::create_dir_all(&runs_dir).map_err(|e| e.to_string())?;
     let log_path = runs_dir.join(format!("{}.log", payload.run_id));
 
@@ -2174,10 +2174,7 @@ pub async fn get_run_log(db: State<'_, Db>, run_id: String) -> Result<RunLog, St
     // Conventional log file written by start_run / resume_run drain task.
     // Prefer this over output_path because output_path may still point to the
     // input markdown when an earlier UPDATE silently failed or hasn't run yet.
-    let conv_path = Path::new(&project_path)
-        .join(".puppeteer")
-        .join("runs")
-        .join(format!("{}.log", run_id));
+    let conv_path = crate::data_root::get().run_log(&project_path, &run_id);
 
     // Both engines persist conversations to a shared transcript store the CLI /
     // VS Code extension also write. Run the same upsert core the watcher uses so
@@ -2386,10 +2383,7 @@ fn resolve_transcript(row: &RunLogRow) -> Option<PathBuf> {
 /// with `metadata().len()` instead of reading the whole file in — that check
 /// alone used to pull ~29MB off disk just to decide which path to use.
 pub(crate) fn resolve_log_source(row: &RunLogRow, run_id: &str) -> Option<(LogSource, PathBuf)> {
-    let conv = Path::new(&row.project_path)
-        .join(".puppeteer")
-        .join("runs")
-        .join(format!("{}.log", run_id));
+    let conv = crate::data_root::get().run_log(&row.project_path, run_id);
     if fs::metadata(&conv).map(|m| m.is_file() && m.len() > 0).unwrap_or(false) {
         return Some((LogSource::Conventional, conv));
     }
@@ -3506,9 +3500,8 @@ pub async fn create_handoff_run(
     };
 
     // Persist the transcript next to the per-run logs so the new run can read it.
-    let runs_dir = Path::new(&src.project_path).join(".puppeteer").join("runs");
-    fs::create_dir_all(&runs_dir).map_err(|e| e.to_string())?;
-    let context_path = runs_dir.join(format!("{}.context.md", new_id));
+    let context_path = crate::data_root::get().handoff_context_file(&src.project_path, &new_id);
+    fs::create_dir_all(context_path.parent().unwrap_or(Path::new(""))).map_err(|e| e.to_string())?;
     let (body, summary_lines) = crate::runs::handoff::context_file(&src.engine, summary.as_deref(), &transcript);
     fs::write(&context_path, body).map_err(|e| e.to_string())?;
     let context_path = context_path.to_string_lossy().to_string();
@@ -4040,9 +4033,9 @@ async fn delete_single_run(
         .await;
     crate::runs::model_usage::clear_baseline(db, run_id).await;
 
-    let runs_dir = Path::new(&project_path).join(".puppeteer").join("runs");
-    let _ = fs::remove_file(runs_dir.join(format!("{}.log", run_id)));
-    let _ = fs::remove_dir_all(runs_dir.join(run_id));
+    let root = crate::data_root::get();
+    let _ = fs::remove_file(root.run_log(&project_path, run_id));
+    let _ = fs::remove_dir_all(root.run_dir(&project_path, run_id));
     crate::commands::paste_as_file::remove_for_run(run_id);
     crate::runs::mcp_blocked::forget_skipped(run_id);
 
@@ -4795,7 +4788,7 @@ pub(crate) async fn resume_run_with(
     // A fork (runs::fork) has no session of its own before its first resume:
     // this resume copies its source's, named by the log's pending fork record.
     let last_records = read_records_backwards(
-        &Path::new(&project_path).join(".puppeteer").join("runs").join(format!("{}.log", run_id)),
+        &crate::data_root::get().run_log(&project_path, &run_id),
         u64::MAX,
         200,
         4 << 20,
@@ -4910,7 +4903,7 @@ pub(crate) async fn resume_run_with(
     // it), a session started elsewhere in its own folder: Claude finds the
     // transcript by that folder.
     let cwd = crate::commands::session_scope::run_cwd(&project_path, worktree_path, session_cwd, &run_id).await?;
-    let runs_dir = Path::new(&project_path).join(".puppeteer").join("runs");
+    let runs_dir = crate::data_root::get().runs_dir(&project_path);
     fs::create_dir_all(&runs_dir).map_err(|e| e.to_string())?;
     let log_path = runs_dir.join(format!("{}.log", run_id));
 

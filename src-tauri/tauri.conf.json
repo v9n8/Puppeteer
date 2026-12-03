@@ -62,7 +62,7 @@
             "/tmp/**",
             "/var/tmp/**"
           ],
-          "deny": ["**/.puppeteer/runs/*/mcp-results/**"]
+          "deny": ["**/.puppeteer/runs/*/mcp-results/**", "**/.puppeteer-dev/runs/*/mcp-results/**"]
         }
       }
     }

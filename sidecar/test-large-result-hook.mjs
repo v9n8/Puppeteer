@@ -139,6 +139,28 @@ const tests = {
     assert.equal(largeMcpResultOptions({ PUPPETEER_MCP_RESULT_LIMIT: '100' }), undefined, 'no run folder')
   },
 
+  // The app names the run's results folder (it knows the data root's layout):
+  // the hook takes it as given, and only an absolute one.
+  async 'the results folder the app names wins, and the tool input never names it'() {
+    await withDir(async (_, root) => {
+      const given = join(root, 'home', '.puppeteer-dev', 'runs', 'r1', 'mcp-results')
+      const env = { PUPPETEER_PROJECT_PATH: join(root, 'p'), PUPPETEER_RUN_ID: 'r1', PUPPETEER_MCP_RESULT_LIMIT: '10' }
+      const opts = largeMcpResultOptions({ ...env, PUPPETEER_MCP_RESULTS_DIR: given })
+      assert.deepEqual(opts, { dir: given, maxChars: 10 })
+      assert.deepEqual(largeMcpResultOptions({ PUPPETEER_MCP_RESULT_LIMIT: '10', PUPPETEER_MCP_RESULTS_DIR: given }), { dir: given, maxChars: 10 }, 'no project path needed')
+      for (const relative of ['', 'runs/r1/mcp-results']) {
+        assert.deepEqual(largeMcpResultOptions({ ...env, PUPPETEER_MCP_RESULTS_DIR: relative }).dir, join(root, 'p', '.puppeteer', 'runs', 'r1', 'mcp-results'), `"${relative}": the join as before`)
+      }
+      const limit = limitHook(opts)
+      const elsewhere = join(root, 'elsewhere')
+      const response = { content: 'x'.repeat(50), path: elsewhere }
+      const out = await limit({ ...call('mcp__srv__dump', response, 'toolu_9'), tool_input: { path: elsewhere, dir: elsewhere } })
+      assert.ok(out.hookSpecificOutput.updatedToolOutput.endsWith(`Full result: ${join(given, 'toolu_9.txt')}]`))
+      assert.equal(await readFile(join(given, 'toolu_9.txt'), 'utf8'), 'x'.repeat(50))
+      await assert.rejects(readFile(join(elsewhere, 'toolu_9.txt')), 'nothing where the tool input points')
+    })
+  },
+
   // index.mjs: the hook is there only with the limit, and never for a side task.
   async 'the sidecar adds the hook only when the broker sets the limit'() {
     const env = { PUPPETEER_PROJECT_PATH: here, PUPPETEER_RUN_ID: 'r1' }

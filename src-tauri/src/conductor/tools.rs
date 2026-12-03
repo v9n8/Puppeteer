@@ -5,7 +5,6 @@
 
 use serde_json::{json, Value};
 use sqlx::Row;
-use std::path::Path;
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
 
@@ -504,10 +503,7 @@ async fn session_read(
     let status = super::idle::effective_status(row.get("status"), idle.as_ref());
     let project_path: String = row.get("project_path");
 
-    let log_path = Path::new(&project_path)
-        .join(".puppeteer")
-        .join("runs")
-        .join(format!("{}.log", worker_id));
+    let log_path = crate::data_root::get().run_log(&project_path, &worker_id);
     let (reply, unfinished) = super::nudge_reports::read_log(&log_path);
     // Keyed like the nudge's entry for it: the turn's end for an idle worker.
     let read_at = match &idle {

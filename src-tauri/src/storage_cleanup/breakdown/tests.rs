@@ -274,3 +274,21 @@ fn a_remote_controller_may_read_the_table() {
     assert!(!is_local_only_command("get_storage_breakdown"));
     assert!(!refuses_invoke(crate::remote::ipc::BRIDGE_LABEL, "get_storage_breakdown"));
 }
+
+/// Home: a run folder with no run is found in the root's runs folder, never in
+/// a project's `.puppeteer/runs` (where the machine also has one).
+#[tokio::test]
+async fn home_orphan_run_folders_are_found_in_the_roots_runs_folder() {
+    let machine = Machine::new().await;
+    let root = machine.base.join("home").join(crate::data_root::DEBUG_ROOT);
+    let runs = root.join("runs");
+    for path in [runs.join("r1.log"), runs.join("r1/images/a.png"), runs.join("gone-home/x.txt")] {
+        write(&path);
+    }
+    let _scope = crate::data_root::test_support::ScopedRoot::new(crate::data_root::DataRoot::home(root, machine.ctx.app_data.clone()));
+    let fresh = SystemTime::now() + Duration::from_secs(3600);
+    let [_, folders] = orphans::attachments(&machine.ctx, Window::default(), fresh).await.unwrap();
+    let found: Vec<_> = folders.items.iter().map(|i| i.target.describe()).collect();
+    assert_eq!(found, [runs.join("gone-home").display().to_string()]);
+    machine.close().await;
+}

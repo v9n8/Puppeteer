@@ -317,7 +317,7 @@ struct Source {
 }
 
 fn log_path(project: &str, run_id: &str) -> PathBuf {
-    Path::new(project).join(".puppeteer").join("runs").join(format!("{run_id}.log"))
+    crate::data_root::get().run_log(project, run_id)
 }
 
 /// Fork `run_id` after the turn whose prompt record starts at byte `at_offset`

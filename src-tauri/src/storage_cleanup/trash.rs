@@ -10,7 +10,7 @@ use super::breakdown::{Scope, Window};
 use super::{running_run_ids, Category, Ctx, Item, Target, CAT_TRASH};
 use sqlx::Row;
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 struct TrashedRun {
     id: String,
@@ -70,8 +70,8 @@ pub(super) async fn plan_with(ctx: &Ctx, scope: Scope) -> Result<Category, Strin
 
 /// A run's own files: its log, its run folder and its transcript.
 pub(super) fn run_files(project_path: &str, id: &str, transcript: Option<String>) -> Vec<PathBuf> {
-    let runs_dir = Path::new(project_path).join(".puppeteer").join("runs");
-    let mut files = vec![runs_dir.join(format!("{id}.log")), runs_dir.join(id)];
+    let root = crate::data_root::get();
+    let mut files = vec![root.run_log(project_path, id), root.run_dir(project_path, id)];
     files.extend(transcript.filter(|t| !t.is_empty()).map(PathBuf::from));
     files
 }
@@ -195,10 +195,12 @@ pub(super) async fn purge(ctx: &Ctx, target: &Target) -> Result<usize, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data_root::test_support::ScopedRoot;
     use crate::storage_cleanup::fs_safe::tests::{remove_db_dir, temp_dir, write};
     use crate::storage_cleanup::tests::test_db;
     use crate::storage_cleanup::{apply, plan as plan_all, Plan};
     use chrono::Utc;
+    use std::path::Path;
 
     fn ago(days: i64) -> String {
         (Utc::now() - chrono::Duration::days(days)).to_rfc3339()
@@ -264,6 +266,55 @@ mod tests {
         assert_eq!(run_ids(&ctx).await, ["bad-stamp", "in-history", "kept-live", "kept-pending", "kept-protected", "recent"]);
         assert!(!proj.join(".puppeteer/runs/old.log").exists() && !proj.join(".puppeteer/runs/old").exists());
         assert!(proj.join(".puppeteer/runs/recent.log").exists());
+        ctx.db.close().await;
+        remove_db_dir(&base);
+    }
+
+    #[test]
+    fn a_runs_files_follow_the_layout() {
+        let base = temp_dir("trash-files");
+        let proj = base.join("proj");
+        let project = proj.to_string_lossy();
+        let transcript = Some("/t/s.jsonl".to_string());
+        let legacy = crate::data_root::DataRoot::legacy(base.join("app-data"));
+        let home = crate::data_root::DataRoot::home(base.join(".puppeteer-dev"), base.join("app-data"));
+        {
+            let _scope = ScopedRoot::new(legacy);
+            let runs = Path::new(project.as_ref()).join(".puppeteer").join("runs");
+            assert_eq!(run_files(&project, "r1", transcript.clone()), [runs.join("r1.log"), runs.join("r1"), PathBuf::from("/t/s.jsonl")]);
+        }
+        let _scope = ScopedRoot::new(home);
+        let runs = base.join(".puppeteer-dev").join("runs");
+        assert_eq!(run_files(&project, "r1", transcript), [runs.join("r1.log"), runs.join("r1"), PathBuf::from("/t/s.jsonl")]);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Home: the purge takes the run's log and folder from the root's runs
+    /// folder; a file left where Legacy kept it is not the run's.
+    #[tokio::test]
+    async fn home_purges_a_runs_files_from_the_roots_runs_folder() {
+        let base = temp_dir("trash-home");
+        let ctx = ctx_with(&base).await;
+        let _scope = ScopedRoot::new(crate::data_root::DataRoot::home(base.clone(), base.join("app-data")));
+        let proj = base.join("proj");
+        insert_project(&ctx, "p1", &proj, None).await;
+        insert_run(&ctx, "old", "p1", Some(ago(40)), "").await;
+        insert_run(&ctx, "recent", "p1", Some(ago(5)), "").await;
+        let runs = base.join("runs");
+        write(&runs.join("old.log"));
+        write(&runs.join("old/turn.json"));
+        write(&runs.join("recent.log"));
+        write(&proj.join(".puppeteer/runs/old.log"));
+
+        let category = plan_all(&ctx).await.categories.into_iter().find(|c| c.id == CAT_TRASH).unwrap();
+        let picked: Vec<_> = category.items.iter().map(|i| i.target.describe()).collect();
+        assert_eq!(picked, ["run old"]);
+        assert_eq!(category.items[0].files, 2);
+        let outcome = apply(&ctx, Plan { categories: vec![category] }).await;
+        assert_eq!(outcome.errors, 0);
+        assert!(!runs.join("old.log").exists() && !runs.join("old").exists());
+        assert!(runs.join("recent.log").exists());
+        assert!(proj.join(".puppeteer/runs/old.log").exists());
         ctx.db.close().await;
         remove_db_dir(&base);
     }

@@ -21,7 +21,7 @@ export { runActivityAt } from '@/lib/runOrder'
  *
  * `transcript_*` matters for mirrored Claude/Codex sessions: those can be
  * continued outside Puppeteer (the CLI, the IDE extension), and the conventional
- * `.puppeteer/runs/<id>.log` would NOT change when that happens. Watching only the
+ * `<id>.log` in the run's log folder would NOT change when that happens. Watching only the
  * target file's own size/mtime would silently serve a stale log.
  */
 export interface RunLogRevision {
@@ -507,7 +507,7 @@ export const useRunsStore = defineStore('runs', () => {
     return invoke<RunQuote[]>('list_run_quotes', { runId: run_id })
   }
 
-  // Writes the conversation to `<project>/.puppeteer/exports/` (redacted) and
+  // Writes the conversation to the project's exports folder (redacted) and
   // returns the file's path.
   async function exportTranscript(run_id: string): Promise<string> {
     return invoke<string>('export_run_transcript', { runId: run_id })
@@ -624,8 +624,8 @@ export const useRunsStore = defineStore('runs', () => {
     return invoke<RunLogPage>('get_run_log_page', { runId: run_id, before, limit })
   }
 
-  // Absolute path of the log file backing a run/session (`.puppeteer/runs/<id>.log`
-  // or the mirrored Claude/Codex transcript). Null when no log file exists yet.
+  // Absolute path of the log file backing a run/session (`<id>.log` in the run's
+  // log folder, or the mirrored Claude/Codex transcript). Null when no log file exists yet.
   async function getRunLogPath(run_id: string): Promise<string | null> {
     const result = await invoke<{ path: string | null }>('get_run_log_path', { runId: run_id })
     return result.path

@@ -92,7 +92,7 @@ const currentFlagName = computed(() => {
       <AppWindow class="h-3.5 w-3.5 shrink-0" />
       {{ t('run.popOutSession') }}
     </DropdownItem>
-    <!-- The session's own file (.puppeteer/runs/<id>.log). -->
+    <!-- The session's own file (<id>.log in its runs folder). -->
     <DropdownItem @click="emit('copyLogPath')">
       <Copy class="h-3.5 w-3.5 shrink-0" />
       {{ t('run.copyWorkDir') }}

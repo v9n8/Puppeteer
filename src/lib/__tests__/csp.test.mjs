@@ -109,13 +109,15 @@ test('asset: serves only temp folders from the static scope', () => {
 // Run folders hold each session's stream log and MCP result copies: never
 // allowed statically. Only `runs/<run id>/images/` is allowed, at runtime and
 // folder by folder; the deny is a backstop should a whole run folder ever be
-// allowed (it cannot match under a dot folder, hence the runtime rule).
+// allowed (it cannot match under a dot folder, hence the runtime rule). One
+// entry per name a runs folder sits under: a project's `.puppeteer`, or a home
+// root (`~/.puppeteer` is matched by the first, `~/.puppeteer-dev` needs its own).
 test('run folders are never served from the static scope', () => {
   const scope = security.assetProtocol.scope
   for (const entry of scope.allow) {
     assert.ok(!entry.includes('.puppeteer'), entry)
   }
-  assert.ok(scope.deny.includes('**/.puppeteer/runs/*/mcp-results/**'))
+  assert.deepEqual(scope.deny, ['**/.puppeteer/runs/*/mcp-results/**', '**/.puppeteer-dev/runs/*/mcp-results/**'])
 })
 
 // "Open Logs Folder", "Reveal in Finder" and opening an export reach files of

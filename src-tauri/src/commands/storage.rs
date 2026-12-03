@@ -74,7 +74,7 @@ fn is_log(p: &Path) -> bool {
     p.extension().map(|e| e == "log").unwrap_or(false)
 }
 
-/// What a run leaves under `.puppeteer/runs`: its log and the tool-result
+/// What a run leaves in its runs folder: its log and the tool-result
 /// images split out of it (CA-24, `<id>/images/`). Other per-run files are not run logs.
 fn is_run_file(p: &Path) -> bool {
     is_log(p) || crate::runs::image_assets::is_run_image(p)
@@ -129,11 +129,6 @@ pub(crate) async fn project_paths(db: &Db) -> Vec<String> {
     rows.into_iter().filter_map(|row| row.try_get::<String, _>("path").ok()).collect()
 }
 
-/// Every project's `.puppeteer/<sub>` directory.
-pub(crate) async fn puppeteer_dirs(db: &Db, sub: &str) -> Vec<PathBuf> {
-    project_paths(db).await.iter().map(|p| Path::new(p).join(".puppeteer").join(sub)).collect()
-}
-
 /// Every path referenced by a run as its input or output. A task file in this
 /// set still backs a run in History, so it is never an orphan.
 ///
@@ -168,10 +163,10 @@ pub(crate) async fn try_referenced_run_paths(db: &Db) -> Result<std::collections
 #[tauri::command]
 pub async fn get_storage_stats(db: State<'_, Db>) -> Result<StorageStats, String> {
     let locations = crate::data_root::get().storage_locations();
-    // Puppeteer run logs — sum *.log and their images across every project's .puppeteer/runs.
+    // Puppeteer run logs — sum *.log and their images across every runs folder.
     let mut puppeteer_bytes = 0u64;
     let mut puppeteer_files = 0u64;
-    for dir in puppeteer_dirs(db.inner(), "runs").await {
+    for dir in crate::data_root::get().runs_dirs_to_scan(&project_paths(db.inner()).await) {
         let (b, c) = scan(&dir, &is_run_file);
         puppeteer_bytes += b;
         puppeteer_files += c;
@@ -210,11 +205,7 @@ pub async fn get_storage_stats(db: State<'_, Db>) -> Result<StorageStats, String
         StorageCategory {
             id: CAT_PUPPETEER.into(),
             label: "Puppeteer run logs".into(),
-            description: "Log output of runs in every project (.puppeteer/runs/*.log), \
-                          with the images their tools returned (<id>/images). \
-                          Removed together with the session when it is deleted \
-                          in History."
-                .into(),
+            description: crate::data_root::get().run_logs_description(),
             path: locations.runs.clone(),
             size_bytes: puppeteer_bytes,
             file_count: puppeteer_files,
@@ -363,6 +354,25 @@ mod tests {
         assert!(!is_run_file(&runs.join("r1/mcp-results/0123456789abcdef.png")));
         assert!(!is_run_file(&runs.join("r1/mcp-results/out.txt")));
         assert!(!is_run_file(&runs.join("r1/images/.0123456789abcdef.png.x.tmp")));
+    }
+
+    /// Home: the run logs are counted in the root's runs folder, a project's
+    /// `.puppeteer/runs` is not looked at.
+    #[test]
+    fn home_run_logs_are_counted_in_the_roots_runs_folder() {
+        let base = std::env::temp_dir().join(format!("puppeteer-storage-runs-{}", uuid::Uuid::new_v4()));
+        let runs = base.join(".puppeteer-dev").join("runs");
+        let project = base.join("proj");
+        for (file, text) in [(runs.join("r1.log"), "1234"), (runs.join("r1/images/0123456789abcdef.png"), "12"), (runs.join("gone/x.txt"), "x")] {
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+        }
+        std::fs::create_dir_all(project.join(".puppeteer").join("runs")).unwrap();
+        std::fs::write(project.join(".puppeteer").join("runs").join("old.log"), "old").unwrap();
+        let root = crate::data_root::DataRoot::home(base.join(".puppeteer-dev"), base.join("app-data"));
+        let counted = root.runs_dirs_to_scan(&[project.to_string_lossy().into_owned()]).iter().map(|d| scan(d, &is_run_file)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
+        assert_eq!(counted, (6, 2));
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

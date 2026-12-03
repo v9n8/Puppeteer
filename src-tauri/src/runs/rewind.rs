@@ -245,7 +245,7 @@ async fn run_facts(db: &Db, registry: &RunRegistry, run_id: &str) -> Result<RunF
         .as_deref()
         .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
         .map(SystemTime::from);
-    let log = Path::new(&project).join(".puppeteer").join("runs").join(format!("{run_id}.log"));
+    let log = crate::data_root::get().run_log(&project, run_id);
     Ok(RunFacts { engine, session_id, log, stopped })
 }
 

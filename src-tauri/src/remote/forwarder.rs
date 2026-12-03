@@ -828,10 +828,7 @@ pub async fn send_project_list(
 
 /// The conventional log path for a run inside a project (INT-004).
 pub fn run_log_path(project_path: &str, run_id: &str) -> PathBuf {
-    PathBuf::from(project_path)
-        .join(".puppeteer")
-        .join("runs")
-        .join(format!("{run_id}.log"))
+    crate::data_root::get().run_log(project_path, run_id)
 }
 
 /// The last lines of the log (BR-006: at most [`REPLAY_MAX_LINES`]), from its

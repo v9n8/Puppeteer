@@ -48,7 +48,7 @@ pub const ROW_CODEX_SESSIONS: &str = "codex_sessions";
 pub const ROW_CLAUDE_UNLINKED: &str = "claude_unlinked";
 /// Codex rollouts no run owns, in `~/.codex/sessions` and every account home.
 pub const ROW_CODEX_UNLINKED: &str = "codex_unlinked";
-/// `<app data>/pastes/<id>/` and `<project>/.puppeteer/runs/<id>/` with no run.
+/// `<app data>/pastes/<id>/` and run folders `<runs folder>/<id>/` with no run.
 pub const ROW_ORPHAN_ATTACHMENTS: &str = "orphan_attachments";
 /// Rewind snapshot blobs no `ok` snapshot needs.
 pub const ROW_ORPHAN_SNAPSHOTS: &str = "orphan_snapshots";

@@ -489,7 +489,7 @@ async fn upsert_session_run_once(
 ) -> Result<SyncOutcome, String> {
     use sqlx::Row;
 
-    let runs_dir = Path::new(project_path).join(".puppeteer").join("runs");
+    let runs_dir = crate::data_root::get().runs_dir(project_path);
 
     // Was this session explicitly deleted? If so, never re-import it from the
     // lingering shared transcript — that's exactly the reappear-after-delete bug

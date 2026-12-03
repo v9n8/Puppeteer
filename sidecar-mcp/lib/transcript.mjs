@@ -1,8 +1,9 @@
 // Tolerant readers for Puppeteer run transcripts.
 //
 // Puppeteer persists each turn to two possible places:
-//   1. `<project>/.puppeteer/runs/<run_id>.log` — NDJSON stream-json written by the
-//      start/resume drain task (both engines).
+//   1. the run's log `<run_id>.log` — NDJSON stream-json written by the
+//      start/resume drain task (both engines), in the runs folder the app names in
+//      PUPPETEER_RUNS_DIR, else in `<project>/.puppeteer/runs/`.
 //   2. the shared transcript store the CLI / IDE also write (Claude JSONL under
 //      ~/.claude/projects, Codex rollout JSONL) — cached per run in
 //      `runs.transcript_path`.
@@ -68,14 +69,23 @@ export function parseTranscript(raw) {
 }
 
 /**
+ * The run's log: in the runs folder `env.PUPPETEER_RUNS_DIR` (absolute) when the
+ * app sets it, else under `projectPath`; never in the other place.
+ */
+export function runLogPath(run, projectPath, env = process.env) {
+  const runsDir = env.PUPPETEER_RUNS_DIR;
+  if (runsDir && path.isAbsolute(runsDir)) return path.join(runsDir, `${run.id}.log`);
+  return projectPath ? path.join(projectPath, '.puppeteer', 'runs', `${run.id}.log`) : null;
+}
+
+/**
  * Resolve and read a run's transcript. `projectPath` is the run's project dir
  * (from the joined `projects.path`). Returns {messages, source} or null.
  */
-export function readRunTranscript(run, projectPath) {
+export function readRunTranscript(run, projectPath, env = process.env) {
   const candidates = [];
-  if (projectPath) {
-    candidates.push(path.join(projectPath, '.puppeteer', 'runs', `${run.id}.log`));
-  }
+  const log = runLogPath(run, projectPath, env);
+  if (log) candidates.push(log);
   if (run.transcript_path) candidates.push(run.transcript_path);
   for (const file of candidates) {
     try {

@@ -9,11 +9,13 @@
 // for a side task (noTools): index.mjs. Only MCP tools: the CLI's own tools
 // (Bash, Read, …) keep their output as it is, since the CLI relies on it.
 //
-// The files go to `<project>/.puppeteer/runs/<run id>/mcp-results/`, built from
-// the broker's env, never from the tool's input; deleting the run deletes them.
+// The files go to the run's `mcp-results/` folder, which the app names in
+// PUPPETEER_MCP_RESULTS_DIR (absolute; it knows where the run's data lives).
+// Without it: `<project>/.puppeteer/runs/<run id>/mcp-results/`, built from the
+// broker's env. Never from the tool's input; deleting the run deletes them.
 
 import { mkdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 
 // The CLI compares a matcher made only of letters, digits, `_` and `|` as an
 // exact tool name, so a bare `mcp__` would match no tool: this is a pattern.
@@ -35,7 +37,10 @@ export function resultText(response) {
 // The hook's options from the broker's env, or undefined when it is off.
 export function largeMcpResultOptions(env) {
   const maxChars = Number.parseInt(env.PUPPETEER_MCP_RESULT_LIMIT, 10)
-  if (!(maxChars > 0) || !env.PUPPETEER_PROJECT_PATH || !env.PUPPETEER_RUN_ID) return undefined
+  if (!(maxChars > 0)) return undefined
+  const given = env.PUPPETEER_MCP_RESULTS_DIR
+  if (given && isAbsolute(given)) return { dir: given, maxChars }
+  if (!env.PUPPETEER_PROJECT_PATH || !env.PUPPETEER_RUN_ID) return undefined
   return { dir: join(env.PUPPETEER_PROJECT_PATH, '.puppeteer', 'runs', env.PUPPETEER_RUN_ID, 'mcp-results'), maxChars }
 }
 

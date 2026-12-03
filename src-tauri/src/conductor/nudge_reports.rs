@@ -173,7 +173,7 @@ pub async fn load(db: &Db, conductor_run_id: &str, results: &[WorkerResult]) -> 
             .map(|row| row.get::<String, _>("path"));
         let (reply, unfinished) = match project_path {
             Some(path) => {
-                let log_path = Path::new(&path).join(".puppeteer").join("runs").join(format!("{}.log", r.id));
+                let log_path = crate::data_root::get().run_log(&path, &r.id);
                 // A worker's log runs to megabytes; parse it off the async runtime.
                 tokio::task::spawn_blocking(move || read_log(&log_path)).await.unwrap_or_default()
             }

@@ -8,18 +8,19 @@
 //! each time the project list is read.
 //!
 //! Tauri's scope never matches a path component that starts with a dot
-//! (`.ssh`, `.git`, `.env`), and that default is kept: a project's
-//! `.puppeteer/runs/` holds each session's full stream log (tool outputs,
-//! files the agent read) and its MCP result copies, none of which the webview
-//! may read. Only the tool-result images split into
-//! `runs/<run id>/images/` are allowed, folder by folder. Tauri cannot take
-//! a folder back: a project moved to the Trash stays served until the next
-//! start.
+//! (`.ssh`, `.git`, `.env`), and that default is kept: the runs folder (a
+//! project's `.puppeteer/runs/`, or the home root's `runs/`) holds each
+//! session's full stream log (tool outputs, files the agent read) and its MCP
+//! result copies, none of which the webview may read. Only the tool-result
+//! images split into `runs/<run id>/images/` are allowed, folder by folder.
+//! Tauri cannot take a folder back: a project moved to the Trash stays served
+//! until the next start.
 
 use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager, Runtime};
 
+use crate::data_root::DataRoot;
 use crate::db::Db;
 
 /// Folders to serve for these project / repo roots: each root and every git
@@ -54,30 +55,31 @@ fn is_run_id(name: &str) -> bool {
     (8..=64).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
 }
 
-/// `dir`, canonical, when it is an existing `<root>/.puppeteer/runs/<run
-/// id>/images` folder whose last four components are real folders, not
-/// symlinks: a link there could point the allowed folder anywhere on disk.
+/// `dir`, canonical, when it is an existing run images folder of the data
+/// root's layout (`<project>/.puppeteer/runs/<run id>/images`, or
+/// `<home root>/runs/<run id>/images`) whose folders below the project / root
+/// are real folders, not symlinks: a link there could point the allowed folder
+/// anywhere on disk.
 pub(crate) fn run_images_dir(dir: &Path) -> Option<PathBuf> {
+    run_images_dir_in(&crate::data_root::get(), dir)
+}
+
+fn run_images_dir_in(root: &DataRoot, dir: &Path) -> Option<PathBuf> {
     let run = dir.parent()?;
-    let runs = run.parent()?;
-    let dot = runs.parent()?;
-    let root = dot.parent()?;
-    let names = [dir, run, runs, dot].map(|p| p.file_name().and_then(|n| n.to_str()));
-    let [Some("images"), Some(id), Some("runs"), Some(".puppeteer")] = names else {
-        return None;
-    };
-    if !is_run_id(id) {
+    let id = run.file_name()?.to_str()?;
+    // Legacy: the project, three folders above the run folder; Home ignores it.
+    let project = run.parent()?.parent()?.parent()?;
+    if !is_run_id(id) || dir != root.run_dir(project, id).join("images") {
         return None;
     }
     let real = dir.canonicalize().ok()?;
-    let expected = root.canonicalize().ok()?.join(".puppeteer").join("runs").join(id).join("images");
+    let expected = root.real_run_dir(project, id)?.join("images");
     (real == expected && real.is_dir()).then_some(real)
 }
 
-/// The image folder of every run under `root` (see [`run_images_dir`]).
-fn run_image_dirs(root: &Path) -> Vec<PathBuf> {
-    let runs = root.join(".puppeteer").join("runs");
-    let entries = match std::fs::read_dir(&runs) {
+/// The image folder of every run in the runs folder `runs` (see [`run_images_dir`]).
+fn run_images_in(root: &DataRoot, runs: &Path) -> Vec<PathBuf> {
+    let entries = match std::fs::read_dir(runs) {
         Ok(entries) => entries,
         Err(error) => {
             if error.kind() != std::io::ErrorKind::NotFound {
@@ -89,7 +91,7 @@ fn run_image_dirs(root: &Path) -> Vec<PathBuf> {
     entries
         .flatten()
         .filter(|entry| entry.file_name().to_str().is_some_and(is_run_id))
-        .filter_map(|entry| run_images_dir(&entry.path().join("images")))
+        .filter_map(|entry| run_images_dir_in(root, &entry.path().join("images")))
         .collect()
 }
 
@@ -101,9 +103,16 @@ pub(crate) struct Served {
     pub run_images: Vec<PathBuf>,
 }
 
-/// The folders of the live projects and their repos (none from the Trash).
+/// The folders of the live projects and their repos (none from the Trash),
+/// and the run image folders in them. Home keeps every run in one folder, so
+/// there only the runs of live projects are taken, as Legacy finds them.
 pub(crate) async fn collect(db: &Db, home: Option<PathBuf>) -> Result<Served, String> {
     let roots = crate::remote::fs_policy::live_project_roots(db).await?;
+    let data_root = crate::data_root::get();
+    let live_runs = match data_root.home_runs_dir() {
+        Some(_) => Some(live_project_runs(db).await?),
+        None => None,
+    };
     tokio::task::spawn_blocking(move || {
         // Canonical: git's metadata names canonical trees, and Tauri matches
         // canonical paths. A missing folder stays as written.
@@ -111,14 +120,33 @@ pub(crate) async fn collect(db: &Db, home: Option<PathBuf>) -> Result<Served, St
         let roots: Vec<PathBuf> = roots.iter().map(|r| canonical(Path::new(r))).collect();
         let home = home.as_deref().map(canonical);
         let folders = asset_dirs(&roots, home.as_deref(), crate::commands::files::worktrees::list);
-        // A session in a git working tree writes its runs under that tree.
-        let mut run_images: Vec<PathBuf> = folders.iter().flat_map(|d| run_image_dirs(d)).collect();
+        // Legacy: a session in a git working tree writes its runs under that
+        // tree. Home: every run is in the root's runs folder.
+        let runs_dirs = match data_root.home_runs_dir() {
+            Some(runs) => vec![runs],
+            None => folders.iter().map(|d| data_root.runs_dir(d)).collect(),
+        };
+        let mut run_images: Vec<PathBuf> = runs_dirs.iter().flat_map(|runs| run_images_in(&data_root, runs)).collect();
+        if let Some(live) = &live_runs {
+            let run_id = |images: &Path| images.parent().and_then(|r| r.file_name()).and_then(|n| n.to_str()).map(str::to_owned);
+            run_images.retain(|images| run_id(images).is_some_and(|id| live.contains(&id)));
+        }
         run_images.sort();
         run_images.dedup();
         Served { folders, run_images }
     })
     .await
     .map_err(|e| e.to_string())
+}
+
+/// Ids of the runs of projects not in the Trash.
+async fn live_project_runs(db: &Db) -> Result<std::collections::HashSet<String>, String> {
+    let ids: Vec<String> =
+        sqlx::query_scalar("SELECT r.id FROM runs r JOIN projects p ON p.id = r.project_id WHERE p.deleted_at IS NULL")
+            .fetch_all(db)
+            .await
+            .map_err(|e| e.to_string())?;
+    Ok(ids.into_iter().collect())
 }
 
 /// Allow the data root's media folders and the folders of [`collect`] in the
@@ -147,8 +175,8 @@ pub(crate) async fn refresh<R: Runtime>(app: &AppHandle<R>, db: &Db) {
 
 /// Serve one run's tool-result images, for a folder made after the last
 /// [`refresh`] (the next refresh finds it too). Call it once `dir` exists;
-/// it must be `<project>/.puppeteer/runs/<run id>/images` with no symlink in
-/// that tail, else it is refused and logged. Backend use only (no IPC
+/// it must be the images folder of a run in the layout's runs folder (see
+/// [`run_images_dir`]), else it is refused and logged. Backend use only (no IPC
 /// command): the caller names the folder of its own run.
 pub(crate) fn allow_run_images<R: Runtime>(app: &AppHandle<R>, dir: &Path) {
     match run_images_dir(dir) {
@@ -166,6 +194,8 @@ fn allow<R: Runtime>(app: &AppHandle<R>, dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data_root::test_support::{ScopedRoot, TempTree};
+    use crate::data_root::{DEBUG_ROOT, RELEASE_ROOT};
 
     const RUN: &str = "0b7c1d2e-3f40-4a5b-8c6d-7e8f90a1b2c3";
 
@@ -224,10 +254,19 @@ mod tests {
         root.join(".puppeteer").join("runs")
     }
 
+    /// The image folders the current layout finds for the project `root`.
+    fn run_image_dirs(root: &Path) -> Vec<PathBuf> {
+        let data_root = crate::data_root::get();
+        run_images_in(&data_root, &data_root.runs_dir(root))
+    }
+
+    fn fill_runs(root: &Path) {
+        fill_runs_at(&runs(root));
+    }
+
     /// A run folder as the app leaves it: the stream log, split images, MCP
     /// result copies, a run with no images, and a folder that is no run id.
-    fn fill_runs(root: &Path) {
-        let runs = runs(root);
+    fn fill_runs_at(runs: &Path) {
         write(&runs.join(format!("{RUN}.log")));
         write(&runs.join(RUN).join("images").join("1f2e3d4c5b6a7980.png"));
         write(&runs.join(RUN).join("mcp-results").join("r1.json"));
@@ -405,5 +444,85 @@ mod tests {
         let served = collect(&db, None).await.unwrap();
         assert_eq!(served.folders, [live.root.clone()]);
         assert_eq!(served.run_images, [runs(&live.root).join(RUN).join("images")]);
+    }
+
+    /// A home root of each name beside a project; `p` holds the project.
+    fn home_root(tree: &TempTree, name: &str) -> (DataRoot, PathBuf, PathBuf) {
+        let root = tree.path().join("home").join(name);
+        let project = tree.path().join("p");
+        std::fs::create_dir_all(&project).unwrap();
+        (DataRoot::home(root.clone(), tree.path().join("app-data")), root.join("runs"), project)
+    }
+
+    #[tokio::test]
+    async fn home_serves_a_run_s_images_from_the_root_s_runs_folder_only() {
+        for name in [RELEASE_ROOT, DEBUG_ROOT] {
+            let tree = TempTree::new("asset-home");
+            let (data_root, home_runs, project) = home_root(&tree, name);
+            fill_runs_at(&home_runs);
+            // The same run in the project's folder, as Legacy would have it.
+            fill_runs(&project);
+            let images = home_runs.join(RUN).join("images");
+            let db = db_with(&[("p1", &project, false), ("p2", &tree.path().join("gone"), true)]).await;
+            // A run of a project in the Trash, and a folder no run owns: not served.
+            let (gone, orphan) = ("1a2b3c4d-0000-4000-8000-000000000001", "1a2b3c4d-0000-4000-8000-000000000002");
+            sqlx::query("INSERT INTO runs (id, project_id, type, created_at) VALUES (?, 'p1', 'session', 'c'), (?, 'p2', 'session', 'c')")
+                .bind(RUN)
+                .bind(gone)
+                .execute(&db)
+                .await
+                .unwrap();
+            for id in [gone, orphan] {
+                write(&home_runs.join(id).join("images").join("1f2e3d4c5b6a7980.png"));
+            }
+            {
+                let _scope = ScopedRoot::new(data_root);
+                assert_eq!(run_images_dir(&images), Some(images.canonicalize().unwrap()), "{name}");
+                assert_eq!(run_images_dir(&runs(&project).join(RUN).join("images")), None, "{name}: not the project's");
+                assert_eq!(run_images_dir(&home_runs.join(RUN).join("mcp-results")), None, "{name}");
+                let served_now = collect(&db, None).await.unwrap();
+                assert_eq!(served_now.run_images, [images.canonicalize().unwrap()], "{name}");
+                let mut dirs = served_now.folders.clone();
+                dirs.extend(served_now.run_images);
+                let real_runs = home_runs.canonicalize().unwrap();
+                assert!(served(&dirs, &real_runs.join(RUN).join("images").join("1f2e3d4c5b6a7980.png")), "{name}");
+                assert!(!served(&dirs, &real_runs.join(format!("{RUN}.log"))), "{name}");
+                assert!(!served(&dirs, &real_runs.join(RUN).join("mcp-results").join("r1.json")), "{name}");
+            }
+            // Legacy never looks in the home root.
+            let _scope = ScopedRoot::new(DataRoot::legacy(tree.path().join("app-data")));
+            let legacy = collect(&db, None).await.unwrap();
+            assert_eq!(legacy.run_images, [runs(&project.canonicalize().unwrap()).join(RUN).join("images")], "{name}");
+            db.close().await;
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn home_refuses_run_images_behind_a_symlink() {
+        use std::os::unix::fs::symlink;
+        for name in [RELEASE_ROOT, DEBUG_ROOT] {
+            let tree = TempTree::new("asset-home-link");
+            let (data_root, home_runs, _) = home_root(&tree, name);
+            let _scope = ScopedRoot::new(data_root);
+            let out = tree.path().join("out");
+            std::fs::create_dir_all(out.join(RUN).join("images")).unwrap();
+            // The runs folder is a link.
+            std::fs::create_dir_all(home_runs.parent().unwrap()).unwrap();
+            symlink(&out, &home_runs).unwrap();
+            assert_eq!(run_images_dir(&home_runs.join(RUN).join("images")), None, "{name}");
+            assert_eq!(run_images_in(&crate::data_root::get(), &home_runs), Vec::<PathBuf>::new(), "{name}");
+            std::fs::remove_file(&home_runs).unwrap();
+            // The run folder is a link.
+            std::fs::create_dir_all(&home_runs).unwrap();
+            symlink(out.join(RUN), home_runs.join(RUN)).unwrap();
+            assert_eq!(run_images_dir(&home_runs.join(RUN).join("images")), None, "{name}");
+            // The images folder is a link.
+            let other = "9a8b7c6d-0000-4000-8000-000000000000";
+            std::fs::create_dir_all(home_runs.join(other)).unwrap();
+            symlink(out.join(RUN).join("images"), home_runs.join(other).join("images")).unwrap();
+            assert_eq!(run_images_dir(&home_runs.join(other).join("images")), None, "{name}");
+            assert_eq!(run_images_in(&crate::data_root::get(), &home_runs), Vec::<PathBuf>::new(), "{name}");
+        }
     }
 }

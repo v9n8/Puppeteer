@@ -196,8 +196,29 @@ mod tests {
     #[tokio::test]
     async fn only_an_old_clean_merged_worktree_goes_and_a_resume_brings_it_back() {
         let base = temp_dir("worktrees");
+        old_clean_merged_worktrees_go(&base, &base).await;
+    }
+
+    /// Home: the data root is a home root, so the worktrees are under
+    /// `~/.puppeteer-dev/worktrees`, a dot folder outside the project.
+    #[tokio::test]
+    async fn worktrees_under_a_home_root_are_cleaned_the_same_way() {
+        let base = temp_dir("worktrees-home");
+        let root = base.join(".puppeteer-dev");
+        let _scope = crate::data_root::test_support::ScopedRoot::new(crate::data_root::DataRoot::home(root.clone(), base.join("app-data")));
+        old_clean_merged_worktrees_go(&base, &root).await;
+    }
+
+    #[test]
+    fn scratch_and_exports_keep_a_worktree_in_both_layouts() {
+        assert_eq!(KEPT_IGNORED, [":(glob)**/.puppeteer/scratch/**", ":(glob)**/.puppeteer/exports/**"]);
+    }
+
+    /// The project and the database in `base`, the worktrees in `data`/worktrees.
+    async fn old_clean_merged_worktrees_go(base: &Path, data: &Path) {
+        let base = base.to_path_buf();
         let project = project_repo(&base);
-        let root = base.join("worktrees");
+        let root = data.join("worktrees");
         let ids = ["merged", "dirty", "unmerged", "detached", "scratch", "exports", "recent", "live"];
         for id in ids {
             worktree::create(&project, &root, id).unwrap().unwrap();
@@ -223,7 +244,7 @@ mod tests {
             .map(|&id| (id, if id == "recent" { 2 } else { 40 }, if id == "live" { "running" } else { "done" }))
             .collect();
         let db = insert_workers(&project, &root, &workers).await;
-        let ctx = Ctx { home: None, temp: base.join("no-tmp"), ..Ctx::new(db.clone(), base.clone(), 30, crate::runs::new_registry(), None) };
+        let ctx = Ctx { home: None, temp: base.join("no-tmp"), ..Ctx::new(db.clone(), data.to_path_buf(), 30, crate::runs::new_registry(), None) };
         let category = plan_all(&ctx).await.categories.into_iter().find(|c| c.id == CAT_WORKTREES).unwrap();
         let picked: Vec<_> = category.items.iter().map(|i| i.target.describe()).collect();
         assert_eq!(picked, [root.join("merged").display().to_string()], "ignored node_modules do not keep it");

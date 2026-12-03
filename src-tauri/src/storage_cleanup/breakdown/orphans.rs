@@ -19,7 +19,7 @@ pub(super) const KEPT_TRANSCRIPT: &str = "transcript";
 /// session or project that stays).
 pub(super) const KEPT_HELD: &str = "held";
 
-/// Pastes folders and `.puppeteer/runs/<id>/` folders with no run left.
+/// Pastes folders and run folders (`<runs>/<id>/`) with no run left.
 pub(super) async fn attachments_row(ctx: &Ctx, window: Window, fresh: SystemTime) -> Result<Row, String> {
     let mut row = Row::new(ROW_ORPHAN_ATTACHMENTS);
     for planned in attachments(ctx, window, fresh).await? {
@@ -34,7 +34,8 @@ pub(super) async fn attachments(ctx: &Ctx, window: Window, fresh: SystemTime) ->
     let pasted = pastes::plan_with(ctx, window, Some(fresh)).await?;
     let runs: HashSet<String> = sqlx::query_scalar("SELECT id FROM runs").fetch_all(&ctx.db).await.map_err(|e| e.to_string())?.into_iter().collect();
     // A path can belong to two project rows (removed, then added again).
-    let dirs: BTreeSet<PathBuf> = crate::commands::storage::puppeteer_dirs(&ctx.db, "runs").await.into_iter().collect();
+    let root = crate::data_root::get();
+    let dirs: BTreeSet<PathBuf> = root.runs_dirs_to_scan(&crate::commands::storage::project_paths(&ctx.db).await).into_iter().collect();
     let folders = tokio::task::spawn_blocking(move || {
         let mut found = Category::new(ROW_ORPHAN_ATTACHMENTS);
         for dir in &dirs {

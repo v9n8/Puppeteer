@@ -11,8 +11,6 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 /// What the hooks know about the run being started.
-// Read by the hooks in `runs.rs` / `projects.rs`, which start out empty.
-#[allow(dead_code)]
 pub struct RunCtx<'a> {
     /// The run's working directory (a worker's worktree, else the project).
     pub cwd: &'a str,
@@ -62,7 +60,9 @@ pub async fn run_env(db: &Db, run_id: &str, cwd: &str) -> Vec<(&'static str, OsS
             })
             .flatten(),
     };
-    root.sidecar_env(&RunCtx { cwd, run_id, input_path: input_path.as_deref() })
+    let ctx = RunCtx { cwd, run_id, input_path: input_path.as_deref() };
+    root.prepare_run_dirs(&ctx);
+    root.sidecar_env(&ctx)
 }
 
 /// Add the current root's [`DataRoot::mcp_env`] to an MCP server config's `env` object.
