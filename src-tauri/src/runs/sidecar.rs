@@ -582,11 +582,13 @@ pub async fn drain_sidecar(
     let mut liveness = Liveness::new(tokio::time::Instant::now());
     let mut watchdog_tick = tokio::time::interval(WATCHDOG_TICK);
     watchdog_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    // Armed once the session is provably over (`_puppeteer_closed`, or the sidecar
-    // process exited). If stdout hasn't reached EOF by then, a descendant holds
+    // Armed once the session is provably over (`_puppeteer_closed`, the sidecar
+    // process exited, or its entry is gone). If stdout hasn't reached EOF by then, a descendant holds
     // it: we stop waiting and finish the run (descendants are left running —
     // they may be legitimate — and reported), instead of waiting forever.
     let mut exit_deadline: Option<tokio::time::Instant> = None;
+    // stderr reached EOF: its arm is off, or the closed pipe wins every poll.
+    let mut stderr_done = false;
     // The exit code the sidecar reported with `_puppeteer_closed` (codex: the
     // app-server's code; claude: whether the session loop failed).
     let mut closed_code: Option<i64> = None;
@@ -742,7 +744,8 @@ pub async fn drain_sidecar(
             }
             // Watchdog: surface long waits (notices only), and detect the one
             // definitive hang the drain can see itself — the sidecar process has
-            // exited but stdout never reached EOF (an orphan still holds the pipe).
+            // exited (or its entry is gone) but stdout never reached EOF (an orphan
+            // still holds the pipe).
             _ = watchdog_tick.tick() => {
                 let pending: Vec<(String, String)> = crate::runs::permission::pending_for(&run_id)
                     .into_iter()
@@ -758,16 +761,8 @@ pub async fn drain_sidecar(
                 );
                 apply_liveness(actions, &app, &log_buf, &remote_bus, &run_id).await;
 
-                if exit_deadline.is_none() {
-                    let exited = {
-                        let mut reg = registry.lock().await;
-                        reg.own_mut(&run_id, generation)
-                            .map(|h| matches!(h.child.try_wait(), Ok(Some(_))))
-                            .unwrap_or(false)
-                    };
-                    if exited {
-                        exit_deadline = Some(tokio::time::Instant::now() + SIDECAR_EXIT_GRACE);
-                    }
+                if exit_deadline.is_none() && super::drain_watch::session_over(&mut *registry.lock().await, &run_id, generation) {
+                    exit_deadline = Some(tokio::time::Instant::now() + SIDECAR_EXIT_GRACE);
                 }
             }
             // Deferred drain-close safety net: a background task drained to 0 and no
@@ -787,8 +782,8 @@ pub async fn drain_sidecar(
                     super::bg_tasks::publish(&app, &registry, &run_id, generation, &mut bg_last).await;
                 }
             }
-            // The session is provably over (`_puppeteer_closed`, or the sidecar process
-            // exited) yet stdout is still open: something it started inherited
+            // The session is provably over (`_puppeteer_closed`, the sidecar process
+            // exited, or its entry is gone) yet stdout is still open: something it started inherited
             // the pipe. Nothing more can come from the session, so stop waiting
             // and finish the run. The descendants are NOT killed (they may be
             // legitimate, e.g. a dev server); they are reported with their group.
@@ -1099,7 +1094,7 @@ pub async fn drain_sidecar(
                                     results_in_process = 0;
                                     // A conductor's turn is live: a worker finishing now
                                     // defers its wake until this turn's `result`.
-                                    if let Some(cst) = app.try_state::<crate::conductor::ConductorState>() {
+                                    if let Some(cst) = super::drain_watch::conductor(&app, &registry, &run_id, generation).await {
                                         cst.turn_started(&run_id);
                                     }
                                     let origin = crate::runs::plan_usage_order::Origin::now("run_init", Some(&run_id));
@@ -1196,7 +1191,7 @@ pub async fn drain_sidecar(
                                             handles.turn_gate.busy = true;
                                         }
                                         super::bg_tasks::publish(&app, &registry, &run_id, generation, &mut bg_last).await;
-                                        if let Some(cst) = app.try_state::<crate::conductor::ConductorState>() {
+                                        if let Some(cst) = super::drain_watch::conductor(&app, &registry, &run_id, generation).await {
                                             // A worker's idle report no longer covers it (BG-04).
                                             if cst.is_tracked_worker(&run_id) {
                                                 crate::conductor::turn_key::turn_began(&run_id);
@@ -1288,7 +1283,7 @@ pub async fn drain_sidecar(
                                     {
                                         // Switched to another account during the turn (RT-04):
                                         // the sidecar is stopped; the next message resumes.
-                                    } else if let Some(cst) = app.try_state::<crate::conductor::ConductorState>() {
+                                    } else if let Some(cst) = super::drain_watch::conductor(&app, &registry, &run_id, generation).await {
                                         // A conductor's turn ended but its sidecar stays
                                         // alive (e.g. a backgrounded Bash), so `run:done`
                                         // won't fire. Signal the turn end on the wake
@@ -1375,7 +1370,8 @@ pub async fn drain_sidecar(
                     _ => break,
                 }
             }
-            line = stderr_reader.next_line() => {
+            line = stderr_reader.next_line(), if !stderr_done => {
+                stderr_done = super::drain_watch::stderr_ended(&line);
                 if let Ok(Some(l)) = line {
                     let actions = liveness.on_output(tokio::time::Instant::now());
                     apply_liveness(actions, &app, &log_buf, &remote_bus, &run_id).await;

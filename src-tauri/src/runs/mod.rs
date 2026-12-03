@@ -11,6 +11,7 @@ pub mod db_retry;
 pub mod deadline;
 pub mod disk_space;
 pub mod drain_end;
+pub mod drain_watch;
 pub mod edit_records;
 pub mod fork;
 pub mod generation;
