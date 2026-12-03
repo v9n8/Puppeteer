@@ -571,6 +571,7 @@ async fn spawn_warm(
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Failed to spawn sidecar ({node_bin}): {e}"))?;
+    crate::runs::process_tree::adopt(child.id());
     let proc_guard = crate::procs::track(
         crate::procs::ProcSpec::new(proc_kind, proc_label(proc_kind, is_codex)),
         child.id(),

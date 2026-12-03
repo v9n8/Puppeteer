@@ -944,6 +944,7 @@ async fn test_stdio(
             }
         }
     };
+    crate::runs::process_tree::adopt(child.id());
     let pgid = child.id();
     let _proc = crate::procs::track(
         crate::procs::ProcSpec::new(

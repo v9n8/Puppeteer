@@ -702,6 +702,7 @@ pub async fn refresh_plan_usage(
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Failed to spawn usage probe ({}): {}", node_bin, e))?;
+    crate::runs::process_tree::adopt(child.id());
     let _proc = crate::procs::track(
         crate::procs::ProcSpec::new(crate::procs::ProcKind::Probe, "Usage check (claude)"),
         child.id(),
@@ -850,6 +851,7 @@ pub async fn refresh_codex_plan_usage(
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Failed to spawn codex usage probe ({}): {}", node_bin, e))?;
+    crate::runs::process_tree::adopt(child.id());
     let _proc = crate::procs::track(
         crate::procs::ProcSpec::new(crate::procs::ProcKind::Probe, "Usage check (codex)"),
         child.id(),

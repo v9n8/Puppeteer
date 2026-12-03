@@ -596,6 +596,7 @@ pub(crate) async fn start_run_inner(
         let mut child = cmd
             .spawn()
             .map_err(|e| format!("Failed to spawn sidecar ({}): {}", node_bin, e))?;
+        crate::runs::process_tree::adopt(child.id());
         let spawned_at = std::time::Instant::now();
         let stdout = child.stdout.take().unwrap();
         let stderr = child.stderr.take().unwrap();
@@ -810,6 +811,7 @@ pub(crate) async fn start_run_inner(
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Failed to spawn codex sidecar ({}): {}", node_bin, e))?;
+    crate::runs::process_tree::adopt(child.id());
     let spawned_at = std::time::Instant::now();
     let stdout = child.stdout.take().unwrap();
     let stderr = child.stderr.take().unwrap();
@@ -5164,6 +5166,7 @@ pub(crate) async fn resume_run_with(
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Failed to spawn sidecar ({}): {}", node_bin, e))?;
+    crate::runs::process_tree::adopt(child.id());
     let spawned_at = std::time::Instant::now();
 
     let stdout = child.stdout.take().unwrap();

@@ -109,6 +109,7 @@ pub async fn run_probe(spawn: &ProbeSpawn, config_dir: Option<&str>) -> Result<V
     detach_sidecar_process_group(&mut cmd);
     cmd.kill_on_drop(true);
     let child = cmd.spawn().map_err(|e| format!("could not start the MCP probe: {e}"))?;
+    crate::runs::process_tree::adopt(child.id());
     let _proc = crate::procs::track(crate::procs::ProcSpec::new(crate::procs::ProcKind::Probe, "MCP probe"), child.id());
     let output = tokio::time::timeout(spawn.timeout, child.wait_with_output())
         .await

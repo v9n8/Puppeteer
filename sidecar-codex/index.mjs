@@ -52,7 +52,8 @@ import { configuredMcpServers, disableServerArgs, mcpCallGuard, withMcpLockdown 
 // nobody reads our output any more: tear the whole group down (CLI, MCP
 // servers, tool processes) rather than letting a turn run on, burning tokens,
 // with nobody listening. Processes that left the group are listed by Puppeteer's
-// background-process view at its next launch.
+// background-process view at its next launch. POSIX only: on Windows the flag is
+// not set, and the Job Object Puppeteer puts us in kills the tree when it dies.
 const OWN_GROUP = process.env.PUPPETEER_OWN_PROCESS_GROUP === '1'
 delete process.env.PUPPETEER_OWN_PROCESS_GROUP
 const PARENT_PID = process.ppid

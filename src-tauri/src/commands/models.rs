@@ -208,6 +208,7 @@ async fn probe_claude_model(env: ProbeEnv, model: String) -> ModelValidation {
         Ok(c) => c,
         Err(e) => return fail(model, format!("Failed to spawn sidecar: {e}")),
     };
+    crate::runs::process_tree::adopt(child.id());
     let _proc = crate::procs::track(
         crate::procs::ProcSpec::new(
             crate::procs::ProcKind::Probe,

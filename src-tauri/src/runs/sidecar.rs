@@ -316,10 +316,13 @@ pub fn detach_process_group(cmd: &mut tokio::process::Command) {
 /// [`detach_process_group`] for a Puppeteer Node sidecar (`sidecar/index.mjs`,
 /// `sidecar-codex/index.mjs`): also tells it that it leads its own group, so it
 /// tears the group down if Puppeteer dies (see the orphan guard there). The sidecar
-/// removes the variable from its env before spawning anything.
+/// removes the variable from its env before spawning anything. Unix only: on
+/// Windows the job from `process_tree::adopt` does this.
 pub fn detach_sidecar_process_group(cmd: &mut tokio::process::Command) {
     detach_process_group(cmd);
-    cmd.env("PUPPETEER_OWN_PROCESS_GROUP", "1");
+    if cfg!(unix) {
+        cmd.env("PUPPETEER_OWN_PROCESS_GROUP", "1");
+    }
 }
 
 /// Best-effort SIGKILL of the entire process group led by `pid` (Unix). Used on
@@ -334,8 +337,8 @@ pub fn kill_process_group(pid: u32) -> bool {
     }
     #[cfg(not(unix))]
     {
-        let _ = pid;
-        false
+        // Windows: the job `process_tree::adopt` put the tree in.
+        crate::runs::process_tree::kill(pid)
     }
 }
 
