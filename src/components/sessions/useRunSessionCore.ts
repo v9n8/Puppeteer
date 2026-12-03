@@ -174,7 +174,7 @@ export function useRunSessionCore() {
   // survives navigation and lets multiple runs stream at once.
   const session = computed(() => currentRunId.value ? live.get(currentRunId.value) : undefined)
   // Viewing a run reads it (UX-106): only while this window is shown and focused.
-  useSeenWhileViewing(currentRunId, isSessionWindow)
+  useSeenWhileViewing(currentRunId)
   const liveEntries = computed(() => session.value?.entries ?? [])
   const liveOutputLines = computed(() => session.value?.outputLines ?? [])
   const liveHasStream = computed(() => session.value?.hasStreamEvents ?? false)

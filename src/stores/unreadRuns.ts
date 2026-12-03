@@ -20,6 +20,8 @@ export interface RunUnreadEvent {
   unread: boolean
   /** When it became unread; null once read. */
   unread_at: string | null
+  /** Marked unread by hand: held in every window showing the run (FX-19). */
+  held?: boolean
 }
 
 /** A row of `list_unread_runs`. */
@@ -43,8 +45,9 @@ export const useUnreadRunsStore = defineStore('unreadRuns', () => {
   /** Run id → its project and status, for every unread run. */
   const info = reactive(new Map<string, UnreadRunInfo>())
   /**
-   * Runs marked unread by hand in this window: the run open on screen keeps the
-   * mark until the user leaves it and opens it again (useSeenWhileViewing).
+   * Runs marked unread by hand, in this window or another (`held` on the event):
+   * the run open on screen keeps the mark until the user leaves it and opens it
+   * again (useSeenWhileViewing). A window that never opens it holds nothing.
    */
   const held = new Set<string>()
 
@@ -116,7 +119,9 @@ export const useUnreadRunsStore = defineStore('unreadRuns', () => {
 
   listen<RunUnreadEvent>(RUN_UNREAD_EVENT, (e) => {
     const p = e.payload
-    if (p?.run_id) apply(p.run_id, p.unread ? p.unread_at : null, p.project_id ? { project_id: p.project_id } : undefined)
+    if (!p?.run_id) return
+    if (p.unread && p.held) held.add(p.run_id)
+    apply(p.run_id, p.unread ? p.unread_at : null, p.project_id ? { project_id: p.project_id } : undefined)
   }).catch(() => {
     // No event bus (outside the Tauri shell): list_runs still brings the marks.
   })

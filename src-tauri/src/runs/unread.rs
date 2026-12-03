@@ -32,6 +32,9 @@ pub struct UnreadPayload {
     pub unread: bool,
     /// When it became unread; None once read.
     pub unread_at: Option<String>,
+    /// Marked unread by hand: every window showing the run keeps the mark until
+    /// the user leaves the run and opens it again (FX-19).
+    pub held: bool,
 }
 
 /// A run that is unread now, with what a window needs to count and open it.
@@ -58,7 +61,7 @@ pub(crate) async fn stamp_finished(db: &Db, run_id: &str) -> Option<UnreadPayloa
     .map_err(|e| tracing::warn!(event = "run_unread_stamp_failed", run_id = %run_id, error = %e))
     .ok()
     .flatten();
-    row.map(|(unread_at, project_id)| UnreadPayload { run_id: run_id.to_string(), project_id, unread: true, unread_at })
+    row.map(|(unread_at, project_id)| UnreadPayload { run_id: run_id.to_string(), project_id, unread: true, unread_at, held: false })
 }
 
 /// The turn of `run_id` ended: stamp it unread and tell the windows. A window
@@ -71,6 +74,7 @@ pub(crate) async fn mark_finished_unread(app: &AppHandle, db: &Db, run_id: &str)
 
 /// Set or clear the unread mark by hand or on reading. Returns the payload to
 /// announce, None when nothing changed (already in that state, or no such run).
+/// Only the user marks a run unread, so that payload holds the mark (`held`).
 pub(crate) async fn set_unread(db: &Db, run_id: &str, unread: bool) -> Result<Option<UnreadPayload>, String> {
     let changed: Option<(Option<String>, String)> = if unread {
         sqlx::query_as(
@@ -89,16 +93,17 @@ pub(crate) async fn set_unread(db: &Db, run_id: &str, unread: bool) -> Result<Op
         .await
     }
     .map_err(|e| e.to_string())?;
-    Ok(changed.map(|(unread_at, project_id)| UnreadPayload { run_id: run_id.to_string(), project_id, unread, unread_at }))
+    Ok(changed.map(|(unread_at, project_id)| UnreadPayload { run_id: run_id.to_string(), project_id, unread, unread_at, held: unread }))
 }
 
 /// Every unread run the user can open: not a worker, not in the Trash (itself
-/// or through its project). Oldest unread first.
+/// or through its project), not archived (put away: its mark stays, and comes
+/// back with it, FX-19). Oldest unread first.
 pub(crate) async fn list_unread(db: &Db) -> Result<Vec<UnreadRun>, String> {
     sqlx::query_as(
         "SELECT r.id AS run_id, r.project_id, r.unread_at, r.status FROM runs r \
          JOIN projects p ON p.id = r.project_id \
-         WHERE r.unread_at IS NOT NULL AND r.conductor_run_id IS NULL \
+         WHERE r.unread_at IS NOT NULL AND r.conductor_run_id IS NULL AND r.archived_at IS NULL \
            AND r.deleted_at IS NULL AND p.deleted_at IS NULL \
          ORDER BY r.unread_at, r.id",
     )
@@ -120,7 +125,7 @@ pub(crate) async fn mark_project_read(db: &Db, project_id: &str) -> Result<Vec<U
     .map_err(|e| e.to_string())?;
     Ok(ids
         .into_iter()
-        .map(|run_id| UnreadPayload { run_id, project_id: project_id.to_string(), unread: false, unread_at: None })
+        .map(|run_id| UnreadPayload { run_id, project_id: project_id.to_string(), unread: false, unread_at: None, held: false })
         .collect())
 }
 
@@ -211,7 +216,7 @@ mod tests {
     async fn a_finished_turn_stamps_the_run_but_never_a_worker() {
         let db = test_db().await;
         let first = stamp_finished(&db, "s").await.expect("stamped");
-        assert_eq!((first.project_id.as_str(), first.unread), ("p1", true));
+        assert_eq!((first.project_id.as_str(), first.unread, first.held), ("p1", true, false));
         let first = first.unread_at.expect("stamp");
         assert_eq!(unread_at(&db, "s").await.as_deref(), Some(first.as_str()));
         assert!(stamp_finished(&db, "c").await.is_some(), "a conductor reports for itself");
@@ -227,12 +232,13 @@ mod tests {
         let db = test_db().await;
         let on = set_unread(&db, "s", true).await.unwrap().expect("changed");
         assert!(on.unread);
+        assert!(on.held, "a mark by hand holds in every window showing the run");
         assert_eq!((on.run_id.as_str(), on.project_id.as_str()), ("s", "p1"));
         assert_eq!(unread_at(&db, "s").await, on.unread_at);
         assert_eq!(set_unread(&db, "s", true).await.unwrap(), None, "already unread");
 
         let off = set_unread(&db, "s", false).await.unwrap().expect("changed");
-        assert_eq!(off, UnreadPayload { run_id: "s".into(), project_id: "p1".into(), unread: false, unread_at: None });
+        assert_eq!(off, UnreadPayload { run_id: "s".into(), project_id: "p1".into(), unread: false, unread_at: None, held: false });
         assert_eq!(unread_at(&db, "s").await, None);
         assert_eq!(set_unread(&db, "s", false).await.unwrap(), None, "already read");
         assert_eq!(set_unread(&db, "missing", false).await.unwrap(), None);
@@ -280,6 +286,16 @@ mod tests {
         assert_eq!(ids, [("t", "p2"), ("c", "p1"), ("s", "p1")]);
         assert_eq!(list[0].status, "failed");
         assert_eq!(list[0].unread_at, "2026-12-01T00:00:00Z");
+    }
+
+    #[tokio::test]
+    async fn an_archived_run_is_put_away_so_it_is_not_listed_but_keeps_its_mark() {
+        let db = test_db().await;
+        seed_more(&db).await;
+        sqlx::query("UPDATE runs SET archived_at = 'x' WHERE id = 't'").execute(&db).await.unwrap();
+        let ids: Vec<String> = list_unread(&db).await.unwrap().into_iter().map(|r| r.run_id).collect();
+        assert_eq!(ids, ["c", "s"]);
+        assert!(unread_at(&db, "t").await.is_some(), "un-archiving brings the dot back");
     }
 
     #[tokio::test]

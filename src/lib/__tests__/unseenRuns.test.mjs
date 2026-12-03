@@ -41,6 +41,13 @@ test('(d) a conductor worker is not: its conductor reports for it', () => {
   assert.equal(isUnseenDone('w', unread('w'), sessions(live('w')), meta({ w: { conductor_run_id: 'c' } })), false)
 })
 
+test('an archived run is put away: not counted, live or not, until it comes back (FX-19)', () => {
+  const archived = meta({ a: { status: 'done', archived_at: '2026-12-03T00:00:00Z' } })
+  assert.equal(isUnseenDone('a', unread('a'), noLive, archived), false)
+  assert.equal(isUnseenDone('a', unread('a'), sessions(live('a')), archived), false)
+  assert.equal(isUnseenDone('a', unread('a'), noLive, meta({ a: { status: 'done', archived_at: null } })), true)
+})
+
 test('(e) once read (no unread_at) it is not', () => {
   assert.equal(isUnseenDone('a', unread(), sessions(live('a')), noMeta), false)
 })
@@ -141,11 +148,12 @@ test('the unread state is the one source: liveRuns derives notifyDone and markSe
 
 test('a run on screen is read only while its window is visible and focused', () => {
   const core = read('components/sessions/useRunSessionCore.ts')
-  assert.match(core, /useSeenWhileViewing\(currentRunId, isSessionWindow\)/)
+  assert.match(core, /useSeenWhileViewing\(currentRunId\)/)
   const seen = read('components/sessions/useSeenWhileViewing.ts')
   assert.match(seen, /viewedRunId\(runId\.value, document\)/)
   for (const evt of ["'focus'", "'visibilitychange'"]) assert.ok(seen.includes(evt), evt)
-  assert.match(seen, /if \(isSessionWindow && !isRemoteMode\(\)\) void notifyRunSeen\(emit, id\)/)
+  // Reading it goes through the store's markRead, which tells every window (FX-19).
+  assert.match(seen, /if \(unread\.isUnread\(id\)\) live\.markSeen\(id\)/)
 })
 
 test('a trashed project drops its live sessions, and only those', () => {

@@ -15,7 +15,6 @@ import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
 import { EVT_TRASH_CHANGED } from '@/lib/trash'
 import { EVT_RUN_TITLE, type RunTitleEvent } from '@/lib/runTitle'
-import { listenRunSeen } from '@/lib/runSeen'
 import { PR_INBOX_WINDOW_OPEN_ROUTE, type PrInboxWindowOpenRoute } from '@/lib/prInboxWindow'
 import { CALENDAR_WINDOW_OPEN_ROUTE, type CalendarWindowOpenRoute } from '@/lib/calendarWindow'
 import { SCREEN_OPEN_ROUTE, type ScreenOpenRoute } from '@/lib/detachedScreens'
@@ -50,7 +49,6 @@ import { FILE_WINDOW_DOCK, type FileWindowDock } from '@/lib/fileWindow'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { resolveRunProjects } from '@/lib/runReconcile'
 import { listenRunUnarchived } from '@/composables/useRunArchiveAction'
-import { useUnreadRunsStore } from '@/stores/unreadRuns'
 import { IS_POPOUT_WINDOW, IS_SESSION_WINDOW } from '@/lib/windowMode'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { isNewAppLaunch } from '@/lib/appLaunch'
@@ -122,7 +120,6 @@ export function useMainWindowEvents() {
   // A session got its automatic short name: the sidebar and the dock follow.
   let unlistenRunTitle: UnlistenFn | null = null
   // A session pop-out showed a run: its finish is seen here too (Dock badge, History dot).
-  let unlistenRunSeen: UnlistenFn | null = null
   // Marks a run's message queue when its turn ends (see listenMainWindowEvents).
   let unsubscribeQueueTurnEnd: (() => void) | null = null
 
@@ -274,8 +271,6 @@ export function useMainWindowEvents() {
     unlistenTrashChanged = null
     unlistenRunTitle?.()
     unlistenRunTitle = null
-    unlistenRunSeen?.()
-    unlistenRunSeen = null
     unsubscribeQueueTurnEnd?.()
     unsubscribeQueueTurnEnd = null
   })
@@ -459,14 +454,6 @@ export function useMainWindowEvents() {
       unlistenRunTitle = await listen<RunTitleEvent>(EVT_RUN_TITLE, (e) => {
         const { run_id, title } = e.payload ?? {}
         if (run_id && title) runsStore.setRunTitle(run_id, title)
-      })
-    } catch {
-      // Ignore (e.g. running outside the Tauri shell during dev in a browser).
-    }
-
-    try {
-      unlistenRunSeen = await listenRunSeen(listen, (runId) => {
-        if (useUnreadRunsStore().isUnread(runId)) live.markSeen(runId)
       })
     } catch {
       // Ignore (e.g. running outside the Tauri shell during dev in a browser).

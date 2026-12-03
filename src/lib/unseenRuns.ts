@@ -16,6 +16,8 @@ export interface UnseenLiveLike {
 export interface UnseenMetaLike {
   conductor_run_id?: string | null
   status?: string
+  /** Archived (put away): not counted while it stays so; its mark is kept (FX-19). */
+  archived_at?: string | null
 }
 
 type Lookup<T> = { get(id: string): T | undefined }
@@ -31,7 +33,8 @@ function isBusy(s: UnseenLiveLike): boolean {
 /**
  * True when the run finished and is still unread. A run still going or still
  * asking for a permission is not "done" (its record's status stands in when it
- * is not live), a worker never counts (its conductor reports for it), a
+ * is not live), a worker never counts (its conductor reports for it), nor does
+ * an archived run (History hides it; un-archiving brings it back, FX-19), a
  * conductor whose worker still runs or waits is still at work, and a run this
  * window neither streams nor lists (one in the Trash) has no row to show it.
  */
@@ -45,7 +48,7 @@ export function isUnseenDone(
   const m = meta.get(runId)
   const s = live.get(runId)
   // Neither live nor listed: trashed (or never loaded), with no row to open.
-  if ((!m && !s) || m?.conductor_run_id) return false
+  if ((!m && !s) || m?.conductor_run_id || m?.archived_at) return false
   if (s ? isBusy(s) : m?.status === 'running') return false
   for (const w of live.values()) {
     if (isBusy(w) && meta.get(w.runId)?.conductor_run_id === runId) return false
