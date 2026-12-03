@@ -1,0 +1,145 @@
+# Changelog
+
+<!-- Generated from src/lib/releases.json by scripts/gen-changelog.mjs. Do not edit by hand. -->
+
+What changed in each Puppeteer release, newest first. Each line is in English, with the Vietnamese below it.
+
+Những gì thay đổi qua từng bản Puppeteer, bản mới nhất ở trên. Mỗi dòng có tiếng Anh, tiếng Việt ở ngay bên dưới.
+
+## 1.0.0 — 2026-12-03
+
+### New · Mới
+
+- Finished Sessions stay marked unread until you open them, also after a restart. Project tabs show how many are unread, History has an Unread filter with Mark all as read, and the palette can go to the next unread Session.
+  - Session đã xong giữ dấu chưa đọc cho tới khi bạn mở, kể cả sau khi khởi động lại. Tab Project hiện số Session chưa đọc, History có bộ lọc Session chưa đọc kèm Đánh dấu tất cả đã đọc, và palette có Tới Session chưa đọc kế tiếp.
+- Sessions can be marked read or unread from the row menu, the header menu or several at once.
+  - Có thể đánh dấu Session đã đọc hoặc chưa đọc từ menu của dòng, menu đầu trang hoặc chọn nhiều cùng lúc.
+- The right panel lists a Session's subagents: what each is doing, steps, tokens and a Stop button. Click one to see its Prompt, steps and result.
+  - Panel bên phải liệt kê subagent của Session: mỗi agent đang làm gì, số bước, token và nút Stop. Bấm vào một dòng để xem Prompt, các bước và kết quả.
+- After a turn, Claude's suggested next Prompt shows as a chip. Clicking it puts the text in the composer; it is never sent on its own.
+  - Sau mỗi lượt, Prompt kế tiếp Claude gợi ý hiện thành một chip. Bấm vào sẽ đưa chữ vào ô soạn, không tự gửi.
+- Stats has a Storage tab: filter by engine, Project and age, browse what takes space as a tree, and clean only the rows you tick.
+  - Thống kê có tab Dung lượng: lọc theo engine, Project và độ cũ, xem thứ chiếm chỗ dạng cây, và chỉ dọn những dòng bạn đánh dấu.
+- Puppeteer keeps the Mac from idle-sleeping while a Session runs (closing the lid still sleeps). It can be turned off in settings.
+  - Puppeteer giữ máy Mac không tự ngủ khi có Session đang chạy (gập máy vẫn ngủ). Có thể tắt trong cài đặt.
+- When the disk under a running Session has less than 10 GB free, Puppeteer warns you, at most every 30 minutes.
+  - Khi ổ đĩa của Session đang chạy còn dưới 10 GB, Puppeteer cảnh báo, tối đa 30 phút một lần.
+- Check before done can now be turned on for Claude Sessions you watch: after a turn that changed files, Claude runs the checks and reports before it finishes.
+  - Kiểm trước khi xong giờ bật được cho Session Claude bạn đang xem: lượt có sửa file thì Claude chạy lệnh kiểm và báo kết quả trước khi xong.
+- The phone app shows the suggested next Prompt and an unread dot. A Session read on the phone is marked read everywhere.
+  - App trên điện thoại hiện Prompt gợi ý kế tiếp và dấu chưa đọc. Session đọc trên điện thoại được đánh dấu đã đọc ở mọi nơi.
+
+### Improved · Cải thiện
+
+- A closed turn block also folds the agent's short notes between tool calls, so it reads as its header and the answer. Copy takes only what shows.
+  - Khối đóng của một lượt giờ gom cả các ghi chú ngắn của agent giữa các tool call, chỉ còn tiêu đề và câu trả lời. Copy chỉ lấy phần đang hiện.
+- The agent's checklist and turn progress work again with newer models, and task tool calls show as task cards instead of raw JSON.
+  - Checklist của agent và tiến độ lượt hoạt động lại với các model mới; tool call về task hiện thành thẻ task thay vì JSON thô.
+- Every Claude turn gets today's date and the current git state, so a Session opened earlier no longer works from stale info.
+  - Mỗi lượt Claude được gửi kèm ngày hôm nay và trạng thái git hiện tại, nên Session mở từ hôm trước không còn dựa vào thông tin cũ.
+- New Claude Sessions get standing guidance: no hard-wrapped text, Mermaid diagrams the app can draw, and no reporting of results it did not see.
+  - Session Claude mới có sẵn hướng dẫn: không ngắt dòng cứng, vẽ sơ đồ Mermaid app hiển thị được, và không báo kết quả chưa thấy.
+- Lines starting with "> " in a sent Prompt show as quotes.
+  - Dòng bắt đầu bằng "> " trong Prompt đã gửi hiện thành đoạn trích.
+- Conductor auto-resume is more reliable: worker reports are no longer lost or sent twice, a stopped Conductor stays stopped, and session_wait returns finished workers' reports.
+  - Conductor tự chạy tiếp ổn định hơn: báo cáo của worker không còn bị mất hay gửi hai lần, Conductor đã dừng thì giữ nguyên dừng, và session_wait trả luôn báo cáo của worker đã xong.
+
+### Changed · Thay đổi
+
+- The worker panel shows only when a Session has workers. New Sessions start with Settings › Default max workers.
+  - Panel worker chỉ hiện khi Session có worker. Session mới dùng Settings › Default max workers.
+- Clean now removes everything nothing uses, at any age. Rewind snapshots of Sessions still in History stay, and the automatic cleanup keeps its age limit.
+  - Dọn ngay xoá mọi thứ không còn dùng, bất kể cũ hay mới. Snapshot Rewind của Session còn trong History được giữ; tự dọn vẫn theo số ngày.
+- New installs keep their data in `~/.puppeteer`. Existing installs keep using their current folder.
+  - Bản cài mới lưu dữ liệu trong `~/.puppeteer`. Bản đã cài vẫn dùng thư mục cũ.
+
+### Fixed · Đã sửa
+
+- Clear all sessions no longer trashes pinned, protected or archived Sessions, and keeps their whole Conductor/worker tree.
+  - Clear all sessions không còn chuyển vào Thùng rác Session đã ghim, được bảo vệ hoặc đã lưu trữ, và giữ nguyên cả cây conductor/worker của chúng.
+- A Session synced from the claude CLI no longer jumps to the top of History when nobody touched it.
+  - Session đồng bộ từ claude CLI không còn nhảy lên đầu History khi không ai đụng tới.
+- A slash command such as /cost in a resumed Session runs as a command again instead of being sent to the model.
+  - Slash command như /cost trong Session chạy tiếp lại chạy như lệnh, không bị gửi cho model nữa.
+
+## 0.2.1 — 2026-12-01
+
+### Fixed · Đã sửa
+
+- The Linux AppImage and .deb are available again; 0.2.0 shipped without them.
+  - Bản Linux (AppImage và .deb) đã có lại; bản 0.2.0 ra mà thiếu hai file này.
+
+## 0.2.0 — 2026-12-01
+
+### New · Mới
+
+- Settings › MCP has a Suggestions tab: servers found on this machine or in a Project, agent proposals and the library. Importing one shows what will run first.
+  - Settings › MCP có tab Đề xuất: server tìm thấy trên máy hoặc trong một Project, đề xuất của agent và thư viện. Trước khi nhập, app cho xem thứ sẽ chạy.
+- Puppeteer asks before closing a file tab, closing a Project tab or leaving a Session when a file has unsaved edits.
+  - Puppeteer hỏi trước khi đóng tab file, đóng tab Project hoặc rời một Session khi còn file sửa chưa lưu.
+- Stats can open in its own window.
+  - Thống kê có thể mở trong cửa sổ riêng.
+- Middle-click closes a tab.
+  - Bấm chuột giữa để đóng tab.
+
+### Improved · Cải thiện
+
+- Sessions typed in the claude CLI now show slash commands, `!` shell commands and `#` memory notes as the CLI does. Each slash command starts its own turn and can be found by search.
+  - Session gõ trong claude CLI giờ hiện slash command, lệnh shell `!` và ghi chú memory `#` như trong CLI. Mỗi slash command mở một lượt riêng và tìm kiếm được.
+- Each turn folds its steps into one closed block and keeps the agent's text in view. Expand all opens every step and thinking entry.
+  - Mỗi lượt gom các bước vào một khối đóng, phần chữ của agent vẫn hiện. Expand all mở mọi bước và mọi đoạn thinking.
+- Find in a live Session searches the whole log, not only what is loaded. Jumping to an earlier Prompt keeps the newer messages, so you can scroll back down.
+  - Tìm trong Session đang chạy giờ tìm cả log, không chỉ phần đã tải. Nhảy tới Prompt cũ vẫn giữ các tin mới hơn nên cuộn xuống tiếp được.
+- Long Quote notes are kept whole. Sent Quote cards show two lines with Show more, and their text can be selected.
+  - Ghi chú Quote dài được giữ đủ. Thẻ Quote đã gửi hiện hai dòng kèm Xem thêm, và chọn được chữ bên trong.
+- A Session blocked from an MCP server shows the fix for that server. An imported server is on app-wide, and a changed source can be synced from the managed server.
+  - Session bị chặn một MCP server sẽ hiện cách sửa cho đúng server đó. Server vừa nhập được bật cho toàn app, và nguồn đã đổi có thể đồng bộ ngay trên server đang quản lý.
+- Accounts, MCP servers, response styles and the model list changed in one window show up in every window.
+  - Tài khoản, MCP server, response style và danh sách model đổi ở một cửa sổ sẽ cập nhật ở mọi cửa sổ.
+- Settings › About shows the last check time with a Check button, the update switch and a link to the repository.
+  - Settings › About hiện lần kiểm tra gần nhất cùng nút Kiểm tra, công tắc cập nhật và link tới repository.
+- The file viewer, Skill editor and Session tabs follow the UI text size.
+  - Trình xem file, trình sửa Skill và tab Session theo cỡ chữ của giao diện.
+
+### Changed · Thay đổi
+
+- Dates show as day/month/year everywhere, in English and Vietnamese.
+  - Ngày hiển thị dạng ngày/tháng/năm ở mọi nơi, cả tiếng Anh lẫn tiếng Việt.
+- Expand all and fold all now act once, on the turns shown at the moment.
+  - Expand all và fold all giờ chỉ áp dụng một lần, cho các lượt đang hiện lúc bấm.
+
+### Fixed · Đã sửa
+
+- A queued message is sent when you come back to a Session whose turn ended while you were away, and keeps going after an account switch. A restart no longer sends it by itself.
+  - Tin trong Queue sẽ được gửi khi bạn quay lại Session đã xong lượt lúc bạn đi vắng, và vẫn chạy tiếp sau khi đổi tài khoản. Khởi động lại app không còn tự gửi.
+- A Session moves to the top of the list when it starts a turn, and the other rows stay put.
+  - Session lên đầu danh sách khi bắt đầu một lượt, các dòng khác giữ nguyên chỗ.
+- The Stats and Projects links in the Settings and Gantt windows open the page again.
+  - Link Thống kê và Projects trong cửa sổ Settings và Gantt mở được trang trở lại.
+- Copy MD keeps the quotes and brackets at the edges of a selection.
+  - Copy MD giữ dấu nháy và dấu ngoặc ở hai đầu vùng chọn.
+
+## 0.1.0 — 2026-12-01
+
+### New · Mới
+
+- Run Claude and Codex from one app, through the CLIs you are already signed in to. No API key needed.
+  - Chạy Claude và Codex trong một app, qua CLI bạn đã đăng nhập sẵn. Không cần API key.
+- Conductor splits a goal into worker Sessions that run in parallel, each in its own git worktree if you want.
+  - Conductor chia một mục tiêu thành các Session con chạy song song, mỗi Session có thể có git worktree riêng.
+- Board and flags to track Sessions; History also shows CLI sessions started outside the app.
+  - Board và flag để theo dõi Session; Lịch sử hiện cả các Session CLI chạy ngoài app.
+- Skills, Rules, MCP servers, agents and slash commands, applied per Project.
+  - Skill, Rule, MCP server, agent và slash command, áp dụng theo từng Project.
+- Start runs from GitHub and GitLab issues and PRs, with a PR review inbox.
+  - Chạy từ issue và PR trên GitHub, GitLab, kèm hộp PR cần review.
+- Puppeteer checks for a new version each time it opens and installs it when you agree.
+  - Puppeteer tự kiểm tra bản mới mỗi lần mở và cài khi bạn đồng ý.
+- Skill changes made by Sessions nobody watches (schedules, Remote Control, Conductor workers) wait in Library › Skills for your approval, with a diff.
+  - Thay đổi Skill từ các Session không ai theo dõi (lịch chạy, Remote Control, worker của Conductor) sẽ chờ bạn duyệt trong Library › Skills, kèm diff.
+- Skills an agent writes are checked for hidden characters, commands that send secrets out, and requests to turn permission checks off.
+  - Skill do agent viết được kiểm tra ký tự ẩn, lệnh gửi secret ra ngoài và yêu cầu tắt kiểm tra quyền.
+- Auto-compact starts at 400k tokens by default, and Settings accepts a custom limit.
+  - Auto-compact mặc định bắt đầu ở 400k token, và Settings cho nhập mức tuỳ chọn.
+- A scheduled or Remote turn with a time limit is asked to wrap up and summarise at 80% of it.
+  - Lượt chạy theo lịch hoặc từ Remote có giới hạn thời gian sẽ được nhắc kết thúc và tóm tắt khi dùng hết 80% thời gian.

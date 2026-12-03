@@ -12,7 +12,7 @@ Puppeteer is a local-first desktop app for developers. It runs AI coding agents 
 
 ## Install
 
-Download the installer for your system from the [latest release](https://github.com/v9n8/Puppeteer/releases/latest): the `.dmg` for macOS (Apple Silicon and Intel), the `-setup.exe` or `.msi` for Windows, the `.AppImage` or `.deb` for Linux.
+Download the installer for your system from the [latest release](https://github.com/v9n8/Puppeteer/releases/latest): the `.dmg` for macOS (Apple Silicon and Intel), the `-setup.exe` or `.msi` for Windows, the `.AppImage` or `.deb` for Linux. What changed in each version is in the [changelog](CHANGELOG.md).
 
 The app needs **Node.js 22 or newer** and the **`claude` CLI** signed in with your Claude subscription (the `codex` CLI is optional) on the same machine.
 

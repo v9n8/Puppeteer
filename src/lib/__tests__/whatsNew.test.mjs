@@ -2,7 +2,9 @@
 // Run: node --test src/lib/__tests__/whatsNew.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { KIND_TONE, RELEASES, compareVersions, kindCounts, noteText, whatsNewAtLaunch } from '../whatsNew.ts'
+import { CHANGELOG_PATH, renderChangelog } from '../../../scripts/gen-changelog.mjs'
 
 const rel = (version) => ({ version, date: '2026-11-08', items: [{ kind: 'added', en: `en ${version}`, vi: `vi ${version}` }] })
 const versions = (r) => r.notes.map((n) => n.version)
@@ -101,4 +103,8 @@ test('KIND_TONE gives every kind its own badge tone', () => {
 
 test('KIND_TONE covers every kind used by the bundled notes', () => {
   for (const r of RELEASES) for (const i of r.items) assert.ok(KIND_TONE[i.kind], i.kind)
+})
+
+test('CHANGELOG.md matches releases.json (run pnpm changelog after editing the notes)', () => {
+  assert.equal(readFileSync(CHANGELOG_PATH, 'utf8'), renderChangelog(RELEASES))
 })

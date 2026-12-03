@@ -74,19 +74,19 @@ jobs:
           done
           exit "$status"
 
-      # The first RELEASES entry is the "What's new" toast of this version; a
+      # The first entry of releases.json is the "What's new" toast of this version; a
       # tag without its entry would ship an app that never shows one.
       - name: Check release notes
         run: |
           set -euo pipefail
           want="${GITHUB_REF_NAME#v}"
-          notes=$(sed -n "/^export const RELEASES/,/^]/s/^ *version: '\(.*\)',\$/\1/p" src/lib/whatsNew.ts | head -n1)
+          notes=$(jq -r '.[0].version // ""' src/lib/releases.json)
           if [[ -z "$notes" ]]; then
-            echo "::error::The first entry of RELEASES in src/lib/whatsNew.ts has no version, tag is $want; fill in its version and date before tagging"
+            echo "::error::The first entry of src/lib/releases.json has no version, tag is $want; fill in its version and date before tagging"
             exit 1
           fi
           if [[ "$notes" != "$want" ]]; then
-            echo "::error::The first entry of RELEASES in src/lib/whatsNew.ts has version $notes, tag is $want; add a $want entry at the top before tagging"
+            echo "::error::The first entry of src/lib/releases.json has version $notes, tag is $want; add a $want entry at the top before tagging"
             exit 1
           fi
 

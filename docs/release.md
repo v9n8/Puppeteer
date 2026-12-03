@@ -21,13 +21,15 @@ Viết số không có chữ `v` (ví dụ `0.2.0`). Chỉ tag mới có `v` (`v
 
 ### 2. Ghi "Có gì mới"
 
-Trong [`src/lib/whatsNew.ts`](../src/lib/whatsNew.ts), mảng `RELEASES`:
+Trong [`src/lib/releases.json`](../src/lib/releases.json) (mảng release, mới nhất ở đầu):
 
-- Nếu đầu mảng có entry `version: ''` (bản sắp phát hành), điền số version và ngày `YYYY-MM-DD` vào đó.
+- Nếu đầu mảng có entry `"version": ""` (bản sắp phát hành), điền số version và ngày `YYYY-MM-DD` vào đó.
 - Nếu không có, thêm một entry mới ở **đầu** mảng.
 - Mỗi dòng ghi chú có `kind` (`added` / `improved` / `changed` / `fixed`), câu tiếng Anh `en` và câu tiếng Việt `vi`.
 
 Entry này là nguồn cho mục "Có gì mới" trong Cài đặt › Giới thiệu, và cho toast hiện một lần khi người dùng mở bản mới. Bản không có entry thì không có toast.
+
+Sau đó chạy `pnpm changelog` để sinh lại [`CHANGELOG.md`](../CHANGELOG.md) (bản đọc trên GitHub, README link tới). Không sửa tay file này: test `whatsNew` fail khi nó lệch với JSON.
 
 ### 3. Commit, tag, push
 
@@ -35,7 +37,7 @@ Sửa xong bước 1 và 2 trong **một commit**:
 
 ```bash
 git switch main && git pull
-# ... đổi version + ghi whatsNew ...
+# ... đổi version + ghi releases.json + pnpm changelog ...
 git commit -m "RL-xx: Release v0.2.0"
 git push origin main
 git tag v0.2.0           # dạng vX.Y.Z, khớp version ở bước 1
@@ -127,7 +129,7 @@ Muốn ký, đặt **đủ** bộ secret (Settings → Secrets and variables →
 | Hiện tượng | Nguyên nhân thường gặp | Cách xử lý |
 |---|---|---|
 | `validate` báo `... has version X, tag is Y` | Quên đổi một trong 4 chỗ version | Xoá tag (`git tag -d vX.Y.Z && git push origin :vX.Y.Z`), sửa, commit, tag lại |
-| `validate` báo `The first entry of RELEASES ... has no version` hoặc `... has version X, tag is Y` | Entry đầu của `RELEASES` trong `src/lib/whatsNew.ts` còn `version: ''`, hoặc chưa thêm entry cho bản này | Xoá tag (`git tag -d vX.Y.Z && git push origin :vX.Y.Z`), điền hoặc thêm entry (bước 2), commit, tag lại |
+| `validate` báo `The first entry of src/lib/releases.json has no version` hoặc `... has version X, tag is Y` | Entry đầu của `src/lib/releases.json` còn `"version": ""`, hoặc chưa thêm entry cho bản này | Xoá tag (`git tag -d vX.Y.Z && git push origin :vX.Y.Z`), điền hoặc thêm entry (bước 2), commit, tag lại |
 | `validate` báo lỗi updater key | Có pubkey mà thiếu secret, hoặc ngược lại | Thiếu secret: đặt secret rồi chạy lại run. Thiếu pubkey: xoá tag, thêm pubkey, commit, tag lại |
 | Linux báo `failed to run linuxdeploy` | linuxdeploy chạy `ldd` và patchelf trên mọi file ELF (file chạy trên Linux) trong `resources`. Nó lỗi khi không tìm được thư viện đi kèm (ví dụ Claude CLI bản musl cần `libc.musl-x86_64.so.1`), hoặc khi patchelf làm hỏng file (Claude CLI bản glibc là binary Bun) | Bản musl: xoá trước khi bundle. Claude CLI glibc: bước `Bundle AppImage` đóng AppImage với file rỗng thế chỗ, rồi đặt lại file gốc và đóng lại. Muốn thấy file nào lỗi: chạy linuxdeploy trong container `ubuntu:22.04` với `--verbosity 1` |
 | Chỉ Windows hoặc Linux đỏ | Lỗi riêng OS đó | Bản macOS vẫn ra. Sửa rồi ra bản vá `vX.Y.Z+1` |

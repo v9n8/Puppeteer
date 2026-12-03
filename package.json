@@ -9,6 +9,7 @@
     "dev:vite": "vite",
     "check:i18n": "node scripts/check-i18n-messages.mjs",
     "check:size": "node scripts/check-file-growth.mjs",
+    "changelog": "node scripts/gen-changelog.mjs",
     "build": "tauri build",
     "build:vite": "node scripts/check-file-growth.mjs && node scripts/check-i18n-messages.mjs && vue-tsc --noEmit && vite build",
     "preview": "vite preview",
