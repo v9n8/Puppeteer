@@ -91,21 +91,14 @@ test('the pages Tauri serves hold no inline script or style', () => {
   }
 })
 
-// The asset: protocol reads files by path. Static scope = the app's own media
-// folders and the temp dirs; project folders are added at runtime
-// (src-tauri/src/asset_scope.rs), never the whole disk, HOME or app data
-// (data.db, account folders).
-test('asset: serves only app media and temp folders from the static scope', () => {
+// The asset: protocol reads files by path. Static scope = the temp dirs; the
+// data root's media folders (app data or ~/.puppeteer*, chosen at startup)
+// and project folders are added at runtime (src-tauri/src/asset_scope.rs),
+// never the whole disk, HOME or the data root itself (data.db, account folders).
+test('asset: serves only temp folders from the static scope', () => {
   const scope = security.assetProtocol.scope
   assert.ok(scope && !Array.isArray(scope), `scope is ${JSON.stringify(scope)}`)
-  assert.deepEqual(scope.allow, [
-    '$APPDATA/slack-threads/**',
-    '$APPDATA/slack-cache/**',
-    '$APPDATA/worktrees/**',
-    '$TEMP/**',
-    '/tmp/**',
-    '/var/tmp/**',
-  ])
+  assert.deepEqual(scope.allow, ['$TEMP/**', '/tmp/**', '/var/tmp/**'])
   for (const entry of scope.allow) {
     assert.ok(!/^(\*\*|\$HOME|\$APPDATA\/\*\*|\/\*\*)/.test(entry), entry)
   }
@@ -123,6 +116,18 @@ test('run folders are never served from the static scope', () => {
     assert.ok(!entry.includes('.puppeteer'), entry)
   }
   assert.ok(scope.deny.includes('**/.puppeteer/runs/*/mcp-results/**'))
+})
+
+// "Open Logs Folder", "Reveal in Finder" and opening an export reach files of
+// the data root. A scope's `*` does not match a leading-dot folder, so the
+// home roots are named beside `$HOME/**`, in both opener permissions.
+test('the opener reaches HOME and both home roots', () => {
+  const capability = JSON.parse(read('src-tauri/capabilities/default.json'))
+  for (const id of ['opener:allow-open-path', 'opener:allow-reveal-item-in-dir']) {
+    const entry = capability.permissions.find((p) => typeof p === 'object' && p.identifier === id)
+    assert.ok(entry, id)
+    assert.deepEqual(entry.allow.map((a) => a.path), ['$HOME/**', '$HOME/.puppeteer/**', '$HOME/.puppeteer-dev/**'], id)
+  }
 })
 
 // Tauri never adds its CSP in `pnpm dev` (the webview loads the Vite server

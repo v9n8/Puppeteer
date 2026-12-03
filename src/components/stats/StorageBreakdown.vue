@@ -16,7 +16,7 @@ import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import {
   bucketWindow, cleanErrorKey, keepSelectable, keptReasons, selectableIds, selectAllState, tableIsCurrent, toggleAll, toggleGroup,
-  BUCKET_SECTION_STARTS, DEFAULT_BUCKET, GROUP_SESSIONS, GROUP_SHOWN_ONLY, RESUME_WARNING_ROWS, ROW_PATHS, TIME_BUCKETS,
+  BUCKET_SECTION_STARTS, DEFAULT_BUCKET, GROUP_SESSIONS, GROUP_SHOWN_ONLY, RESUME_WARNING_ROWS, TIME_BUCKETS, rowPaths,
   type BreakdownGroup, type BreakdownRow, type FilterControls, type SelectionOutcome, type StorageBreakdown, type StorageFilter, type TimeBucket,
 } from '@/lib/storageFilter'
 import { cleanStorageSelection, getStorageBreakdown } from '@/stores/stats'
@@ -170,9 +170,12 @@ function fmtBytes(n: number): string {
   return `${v.toFixed(i === 0 ? 0 : v >= 100 ? 0 : 1)} ${units[i]}`
 }
 
+const paths = computed(() => rowPaths(breakdown.value?.data_root))
+
 function rowText(id: string, part: 'label' | 'description'): string {
   const key = `storageCleanup.selection.row.${id}.${part}`
-  return te(key) ? t(key) : part === 'label' ? id : ''
+  if (!te(key)) return part === 'label' ? id : ''
+  return t(key, { location: breakdown.value?.data_root?.tasks_in_text ?? '.puppeteer/tasks' })
 }
 
 function sizeText(row: BreakdownRow): string {
@@ -415,7 +418,7 @@ onUnmounted(() => {
                     <span>{{ rowText(r.id, 'label') }}</span>
                     <InfoTip v-if="rowText(r.id, 'description')" :text="rowText(r.id, 'description')" />
                   </div>
-                  <p v-if="ROW_PATHS[r.id]" class="font-mono text-2xs text-muted-foreground/60 mt-0.5">{{ ROW_PATHS[r.id] }}</p>
+                  <p v-if="paths[r.id]" class="font-mono text-2xs text-muted-foreground/60 mt-0.5">{{ paths[r.id] }}</p>
                   <p v-if="r.enabled && RESUME_WARNING_ROWS.has(r.id)" class="flex items-start gap-1 text-2xs text-warning mt-0.5">
                     <TriangleAlert class="h-3 w-3 shrink-0 mt-px" />
                     {{ t('storageCleanup.selection.resumeWarning') }}

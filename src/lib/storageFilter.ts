@@ -30,10 +30,22 @@ export interface BreakdownGroup {
   rows: BreakdownRow[]
 }
 
+/**
+ * Where run logs and fetched issue / PR files are (`DataRoot::storage_locations`):
+ * the project folders, or the home root once the data moved there.
+ */
+export interface StorageLocations {
+  runs: string
+  tasks: string
+  /** The tasks location as the orphaned-files row names it in its sentence. */
+  tasks_in_text: string
+}
+
 export interface StorageBreakdown {
   groups: BreakdownGroup[]
   total_bytes: number
   total_files: number
+  data_root?: StorageLocations
 }
 
 export interface SelectionOutcome {
@@ -78,6 +90,16 @@ export const ROW_PATHS: Record<string, string> = {
   account_other: '<app data>/claude-accounts',
   codex_accounts: '<app data>/codex-accounts',
   worktrees: '<app data>/worktrees',
+}
+
+/** [`ROW_PATHS`] with the run and task rows naming the backend's locations. */
+export function rowPaths(loc?: StorageLocations | null): Record<string, string> {
+  if (!loc) return ROW_PATHS
+  return {
+    ...ROW_PATHS,
+    orphan_attachments: `<app data>/pastes · ${loc.runs}`,
+    puppeteer_task_orphans: loc.tasks,
+  }
 }
 
 // ── Time buckets ────────────────────────────────────────────────────────────

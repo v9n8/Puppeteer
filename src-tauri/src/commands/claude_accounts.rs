@@ -89,7 +89,7 @@ fn claude_accounts_root() -> Result<PathBuf, String> {
         .map_err(|e| e.to_string())
 }
 
-fn account_config_dir(id: &str) -> Result<PathBuf, String> {
+pub(crate) fn account_config_dir(id: &str) -> Result<PathBuf, String> {
     Ok(claude_accounts_root()?.join(id))
 }
 

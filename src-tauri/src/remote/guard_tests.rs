@@ -713,3 +713,122 @@ fn code_index_denies_the_same_stores() {
     assert_eq!(dirs, SECRET_HOME_DIRS);
     assert!(js.contains(&format!("const APP_ID_PREFIX = '{APP_ID_PREFIX}';")));
 }
+
+/// The four Puppeteer roots under a temp HOME (both home roots, both builds' legacy app
+/// data), each holding a `data.db`, a secret and the parts a remote may read when active.
+struct RootsFixture {
+    _tree: crate::data_root::test_support::TempTree,
+    home: PathBuf,
+    prod: PathBuf,
+    dev: PathBuf,
+}
+
+impl RootsFixture {
+    fn new() -> Self {
+        let tree = crate::data_root::test_support::TempTree::new("guard-roots");
+        let (home, prod, dev) = crate::data_root::test_support::legacy_fixture(tree.path());
+        let fx = RootsFixture { home, prod, dev, _tree: tree };
+        for root in fx.all() {
+            for rel in ["data.db", "x", "claude-accounts/a1/.credentials.json", "logs/puppeteer.log", "slack-threads/f", "pastes/f"] {
+                let file = root.join(rel);
+                fs::create_dir_all(file.parent().unwrap()).unwrap();
+                fs::write(&file, b"x").unwrap();
+            }
+        }
+        fs::create_dir_all(fx.home.join("proj")).unwrap();
+        fx
+    }
+
+    fn release(&self) -> PathBuf {
+        self.home.join(crate::data_root::RELEASE_ROOT)
+    }
+
+    fn debug(&self) -> PathBuf {
+        self.home.join(crate::data_root::DEBUG_ROOT)
+    }
+
+    fn all(&self) -> [PathBuf; 4] {
+        [self.release(), self.debug(), self.prod.clone(), self.dev.clone()]
+    }
+
+    /// Both legacy layouts, and both home layouts.
+    fn layouts(&self) -> [crate::data_root::DataRoot; 4] {
+        use crate::data_root::DataRoot;
+        [
+            DataRoot::legacy(self.prod.clone()),
+            DataRoot::legacy(self.dev.clone()),
+            DataRoot::home(self.release(), self.prod.clone()),
+            DataRoot::home(self.debug(), self.dev.clone()),
+        ]
+    }
+}
+
+const READABLE_PARTS: [&str; 3] = ["logs/puppeteer.log", "slack-threads/f", "pastes/f"];
+
+#[test]
+fn every_puppeteer_root_is_denied_in_every_layout() {
+    let fx = RootsFixture::new();
+    for root in fx.layouts() {
+        let policy = SecretPaths::with_data_root(Some(&fx.home), &root);
+        let case = format!("{:?} {}", root.layout(), root.root().display());
+        for denied in [fx.release().join("x"), fx.debug().join("x"), fx.prod.join("data.db"), fx.dev.join("data.db")] {
+            assert!(policy.check(&denied.to_string_lossy()).unwrap_err().starts_with("permission denied"), "{case}: {}", denied.display());
+        }
+        for store in fx.all() {
+            let creds = store.join("claude-accounts/a1/.credentials.json");
+            assert!(policy.check(&creds.to_string_lossy()).is_err(), "{case}: {}", creds.display());
+        }
+    }
+}
+
+#[test]
+fn only_the_active_roots_logs_slack_files_and_pastes_are_readable() {
+    let fx = RootsFixture::new();
+    for root in fx.layouts() {
+        let policy = SecretPaths::with_data_root(Some(&fx.home), &root);
+        let case = format!("{:?} {}", root.layout(), root.root().display());
+        for store in fx.all() {
+            let active = store == root.root();
+            for rel in READABLE_PARTS {
+                let path = store.join(rel);
+                assert_eq!(policy.check(&path.to_string_lossy()).is_ok(), active, "{case}: {}", path.display());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_remote_desktop_writes_under_no_puppeteer_root() {
+    use crate::remote::fs_policy::{read_only_data_dirs, RemoteFs, Roots};
+    let fx = RootsFixture::new();
+    for root in fx.layouts() {
+        let policy = SecretPaths::with_data_root(Some(&fx.home), &root);
+        let roots = Roots { writable: vec![fx.home.clone()], read_only: read_only_data_dirs(&root), ..Roots::default() };
+        let fs = RemoteFs::new(roots, Some(&fx.home), policy);
+        let case = format!("{:?} {}", root.layout(), root.root().display());
+        assert!(fs.write(&fx.home.join("proj/new.txt")).is_ok(), "{case}: HOME stays writable");
+        for store in fx.all() {
+            for rel in ["x", "new.txt", "data.db"].into_iter().chain(READABLE_PARTS) {
+                let path = store.join(rel);
+                assert!(fs.write(&path).is_err(), "{case}: {}", path.display());
+            }
+        }
+        for rel in READABLE_PARTS {
+            assert!(fs.read(&root.root().join(rel)).is_ok(), "{case}: {rel}");
+        }
+    }
+}
+
+/// The projects store (JS) refuses a project inside a credential store: its list is a part of
+/// the Rust one and holds both home roots.
+#[test]
+fn projects_store_denies_both_home_roots() {
+    let js = include_str!("../../../sidecar-mcp/lib/projects-store.mjs");
+    let list = js.split("const SECRET_HOME_DIRS = [").nth(1).and_then(|r| r.split("];").next()).unwrap();
+    let dirs: Vec<&str> =
+        list.split(',').map(|d| d.trim().trim_matches('\'')).filter(|d| !d.is_empty()).collect();
+    assert!(dirs.iter().all(|d| SECRET_HOME_DIRS.contains(d)), "{dirs:?}");
+    for root in [crate::data_root::RELEASE_ROOT, crate::data_root::DEBUG_ROOT] {
+        assert!(dirs.contains(&root) && SECRET_HOME_DIRS.contains(&root), "{root}");
+    }
+}

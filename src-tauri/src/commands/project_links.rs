@@ -67,11 +67,13 @@ pub enum Linked {
     TrackedByGit,
 }
 
-/// Whether `path` lies inside a Puppeteer app data dir (`io.github.v9n8.puppeteer`, `io.github.v9n8.puppeteer.dev`, …) —
-/// i.e. a link to it was made by Puppeteer, possibly from another build or an older location.
+/// Whether `path` lies inside a Puppeteer app data dir (`io.github.v9n8.puppeteer`, `io.github.v9n8.puppeteer.dev`, …)
+/// or a home root's library (`~/.puppeteer/skills/…`) — i.e. a link to it was made by Puppeteer, possibly from
+/// another build or an older location.
 fn in_puppeteer_library(path: &Path) -> bool {
     path.ancestors()
         .any(|a| a.file_name().is_some_and(|n| n.to_string_lossy().starts_with("io.github.v9n8.puppeteer")))
+        || crate::data_root::in_home_root_library(path)
 }
 
 /// Whether git tracks anything at `dest` (a file, or files under a folder) in the project's repo.
@@ -690,6 +692,54 @@ mod tests {
 
         assert_eq!(ensure_symlink(&root, &dest, &src, no_copies).unwrap(), Linked::Yes);
         assert_eq!(fs::read_link(&dest).unwrap(), src);
+    }
+
+    /// The data root resolved with HOME at `home` (Legacy, as a build before the move).
+    fn scoped_home(root: &Path, home: &Path) -> crate::data_root::test_support::ScopedRoot {
+        let data = crate::data_root::DataRoot::legacy(root.join("app-data"));
+        crate::data_root::test_support::ScopedRoot::new(data.with_home(Some(home.to_path_buf())))
+    }
+
+    #[test]
+    fn links_into_a_home_root_library_are_repointed() {
+        let root = tmp("relink-home");
+        let _home = scoped_home(&root, &root.join("home"));
+        let old_lib = root.join("home/.puppeteer-dev/skills/skill");
+        let src = root.join("home/.puppeteer/skills/skill");
+        for d in [&old_lib, &src] {
+            fs::create_dir_all(d).unwrap();
+            fs::write(d.join("SKILL.md"), "x").unwrap();
+        }
+        let dest = root.join("proj/.claude/skills/skill");
+        fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&old_lib, &dest).unwrap();
+
+        assert_eq!(ensure_symlink(&root, &dest, &src, no_copies).unwrap(), Linked::Yes);
+        assert_eq!(fs::read_link(&dest).unwrap(), src);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A user's own link into a `.puppeteer` folder outside HOME's roots (another repo's) is
+    /// theirs: never repointed, never removed.
+    #[test]
+    fn links_into_another_repos_puppeteer_folder_are_left_alone() {
+        let root = tmp("relink-repo");
+        let _home = scoped_home(&root, &root.join("home"));
+        let theirs = root.join("team-kit/.puppeteer/skills/skill");
+        let src = root.join("home/.puppeteer/skills/skill");
+        for d in [&theirs, &src] {
+            fs::create_dir_all(d).unwrap();
+            fs::write(d.join("SKILL.md"), "x").unwrap();
+        }
+        let dest = root.join("proj/.claude/skills/skill");
+        fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&theirs, &dest).unwrap();
+
+        let err = ensure_symlink(&root, &dest, &src, no_copies).unwrap_err();
+        assert!(err.contains("already links to"), "{err}");
+        remove_installed(&root, &dest, &src, no_copies).unwrap();
+        assert_eq!(fs::read_link(&dest).unwrap(), theirs);
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

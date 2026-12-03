@@ -152,7 +152,7 @@
       },
       "puppeteer_task_orphans": {
         "label": "File Issue và PR mồ côi",
-        "description": "File Issue / PR trong .puppeteer/tasks mà không Session nào trỏ tới."
+        "description": "File Issue / PR trong {location} mà không Session nào trỏ tới."
       },
       "sidecar_junk": {
         "label": "Transcript của kiểm tra model và dịch",

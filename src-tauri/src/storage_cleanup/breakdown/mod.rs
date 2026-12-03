@@ -132,6 +132,8 @@ pub struct StorageBreakdown {
     pub groups: Vec<Group>,
     pub total_bytes: u64,
     pub total_files: u64,
+    /// Where run logs and fetched issue / PR files are, for the rows' location hints.
+    pub data_root: crate::data_root::StorageLocations,
 }
 
 /// The engine a row's data belongs to.
@@ -319,7 +321,7 @@ fn assemble(scope: &Scope, mut rows: HashMap<&'static str, Row>) -> StorageBreak
     }
     let all = || groups.iter().flat_map(|g| g.rows.iter());
     let (total_bytes, total_files) = (all().map(|r| r.size_bytes).sum(), all().map(|r| r.file_count).sum());
-    StorageBreakdown { groups, total_bytes, total_files }
+    StorageBreakdown { groups, total_bytes, total_files, data_root: crate::data_root::get().storage_locations() }
 }
 
 /// Claude's `projects/` folders: `~/.claude`'s and every account's, each once.

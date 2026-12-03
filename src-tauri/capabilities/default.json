@@ -66,11 +66,11 @@
     "opener:default",
     {
       "identifier": "opener:allow-open-path",
-      "allow": [{ "path": "$HOME/**" }]
+      "allow": [{ "path": "$HOME/**" }, { "path": "$HOME/.puppeteer/**" }, { "path": "$HOME/.puppeteer-dev/**" }]
     },
     {
       "identifier": "opener:allow-reveal-item-in-dir",
-      "allow": [{ "path": "$HOME/**" }]
+      "allow": [{ "path": "$HOME/**" }, { "path": "$HOME/.puppeteer/**" }, { "path": "$HOME/.puppeteer-dev/**" }]
     },
     "dialog:default",
     "fs:default",

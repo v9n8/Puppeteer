@@ -13,7 +13,7 @@ import { db, tx, normIds, nowRfc3339, findProject } from './store.mjs';
 // Credential stores under HOME (src-tauri/src/remote/guard.rs SECRET_HOME_DIRS):
 // a registered project becomes a root the remote desktop may browse.
 const SECRET_HOME_DIRS = [
-  '.puppeteer', '.ssh', '.aws', '.azure', '.codex', '.gnupg', '.kube', '.docker',
+  '.puppeteer', '.puppeteer-dev', '.ssh', '.aws', '.azure', '.codex', '.gnupg', '.kube', '.docker',
   '.password-store', '.config/gh', '.config/glab-cli', '.config/gcloud', 'Library/Keychains',
 ];
 

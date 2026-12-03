@@ -152,12 +152,12 @@ fn clean_optional(value: Option<String>) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
-fn app_data_dir(_app: &AppHandle) -> Result<PathBuf, String> {
+fn root_dir() -> Result<PathBuf, String> {
     crate::data_root::root_dir().map_err(|e| e.to_string())
 }
 
-fn account_dir(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
-    crate::azure_sandbox::account_dir(&app_data_dir(app)?, id)
+fn account_dir(id: &str) -> Result<PathBuf, String> {
+    crate::azure_sandbox::account_dir(&root_dir()?, id)
         .ok_or_else(|| "invalid Azure account id".to_string())
 }
 
@@ -185,13 +185,13 @@ fn row_to_account(row: &sqlx::sqlite::SqliteRow, root: Option<&Path>) -> AzureAc
     }
 }
 
-async fn fetch_account(app: &AppHandle, db: &Db, id: &str) -> Result<AzureAccount, String> {
+async fn fetch_account(db: &Db, id: &str) -> Result<AzureAccount, String> {
     let row = sqlx::query(&format!("{SELECT_COLUMNS} WHERE id = ?"))
         .bind(id)
         .fetch_one(db)
         .await
         .map_err(|e| e.to_string())?;
-    let root = app_data_dir(app)
+    let root = root_dir()
         .ok()
         .map(|d| crate::azure_sandbox::accounts_root(&d));
     Ok(row_to_account(&row, root.as_deref()))
@@ -452,14 +452,13 @@ pub const FEATURE: &str = "infra_access.azure";
 
 #[tauri::command]
 pub async fn list_azure_accounts(
-    app: AppHandle,
     db: State<'_, Db>,
 ) -> Result<Vec<AzureAccount>, String> {
     let rows = sqlx::query(&format!("{SELECT_COLUMNS} ORDER BY label"))
         .fetch_all(db.inner())
         .await
         .map_err(|e| e.to_string())?;
-    let root = app_data_dir(&app)
+    let root = root_dir()
         .ok()
         .map(|d| crate::azure_sandbox::accounts_root(&d));
     Ok(rows
@@ -481,7 +480,7 @@ pub async fn create_azure_account(
     let tags = clean_optional(payload.tags);
     let id = Uuid::new_v4().to_string();
     let now = chrono::Utc::now().to_rfc3339();
-    let dir = account_dir(&app, &id)?;
+    let dir = account_dir(&id)?;
 
     sqlx::query(
         "INSERT INTO azure_accounts (id, label, tenant, tags, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -519,7 +518,7 @@ pub async fn create_azure_account(
     }
     emit_changed(&app, AccountKind::Azure);
 
-    fetch_account(&app, db.inner(), &id).await
+    fetch_account(db.inner(), &id).await
 }
 
 #[tauri::command]
@@ -529,7 +528,7 @@ pub async fn update_azure_account(
     payload: UpdateAzureAccountPayload,
 ) -> Result<AzureAccount, String> {
     crate::features::require(db.inner(), FEATURE).await?;
-    let current = fetch_account(&app, db.inner(), &payload.id).await?;
+    let current = fetch_account(db.inner(), &payload.id).await?;
     let label = clean_required(&payload.label, "label")?;
     let tags = clean_optional(payload.tags);
 
@@ -539,7 +538,7 @@ pub async fn update_azure_account(
         let unchanged = current.subscription_id.as_deref() == Some(sub.as_str())
             || current.subscription_name.as_deref() == Some(sub.as_str());
         if !unchanged {
-            let dir = account_dir(&app, &payload.id)?;
+            let dir = account_dir(&payload.id)?;
             let lock = account_lock(&payload.id);
             let _guard = lock.lock().await;
             az_account_set(&dir, &sub).await?;
@@ -577,7 +576,7 @@ pub async fn update_azure_account(
         .map_err(|e| e.to_string())?;
     emit_changed(&app, AccountKind::Azure);
 
-    fetch_account(&app, db.inner(), &payload.id).await
+    fetch_account(db.inner(), &payload.id).await
 }
 
 #[tauri::command]
@@ -609,7 +608,7 @@ pub async fn delete_azure_account(
     // Dropping the dir discards the account's az session and token cache. There
     // are no per-project Azure sandboxes to clean: runs only ever see the shared
     // empty dir, and the shims hand out the account dir per call.
-    if let Ok(dir) = account_dir(&app, &id) {
+    if let Ok(dir) = account_dir(&id) {
         crate::azure_sandbox::remove_account_dir(&dir);
     }
     Ok(())
@@ -617,12 +616,11 @@ pub async fn delete_azure_account(
 
 #[tauri::command]
 pub async fn validate_azure_account(
-    app: AppHandle,
     db: State<'_, Db>,
     id: String,
 ) -> Result<AzureValidation, String> {
     crate::features::require(db.inner(), FEATURE).await?;
-    let dir = account_dir(&app, &id)?;
+    let dir = account_dir(&id)?;
     let lock = account_lock(&id);
     let _guard = lock.lock().await;
     if !crate::azure_sandbox::is_logged_in(&dir) {
@@ -646,8 +644,8 @@ pub async fn validate_azure_account(
 #[tauri::command]
 pub async fn azure_login(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
     crate::features::require(db.inner(), FEATURE).await?;
-    let account = fetch_account(&app, db.inner(), &id).await?;
-    let dir = account_dir(&app, &id)?;
+    let account = fetch_account(db.inner(), &id).await?;
+    let dir = account_dir(&id)?;
     let lock = account_lock(&id);
     let _guard = lock.lock().await;
     crate::azure_sandbox::create_account_dir(&dir)
@@ -668,12 +666,11 @@ pub async fn azure_login(app: AppHandle, db: State<'_, Db>, id: String) -> Resul
 
 #[tauri::command]
 pub async fn list_azure_subscriptions(
-    app: AppHandle,
     db: State<'_, Db>,
     id: String,
 ) -> Result<Vec<AzureSubscription>, String> {
     crate::features::require(db.inner(), FEATURE).await?;
-    let dir = account_dir(&app, &id)?;
+    let dir = account_dir(&id)?;
     let lock = account_lock(&id);
     let _guard = lock.lock().await;
     if !crate::azure_sandbox::is_logged_in(&dir) {

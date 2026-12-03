@@ -326,7 +326,7 @@ pub(crate) fn restore_managed_key(
     Ok(dest)
 }
 
-fn server_key_dir_path(server_id: &str) -> Option<PathBuf> {
+pub(crate) fn server_key_dir_path(server_id: &str) -> Option<PathBuf> {
     crate::data_root::root_dir()
         .ok()
         .and_then(|dir| server_key_dir_in(&dir.join(SERVER_KEYS_DIR), server_id))

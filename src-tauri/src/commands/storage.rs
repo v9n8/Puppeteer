@@ -8,13 +8,15 @@
 //! wholesale here used to leave runs pointing at transcripts that no longer
 //! existed, so they could not resume.
 //!
-//! Puppeteer run logs live at `<project>/.puppeteer/runs/<run_id>.log`. Fetched
-//! issue/PR markdown (`<project>/.puppeteer/tasks/**`) is reported in two rows: the
-//! whole tree, and the orphaned subset — files no run points at. Claude/Codex
+//! Puppeteer run logs live in the data root's run-log folder (`<run_id>.log`; where it
+//! is depends on the layout, `crate::data_root`). Fetched issue/PR markdown (the tasks
+//! folders) is reported in two rows: the whole tree, and the orphaned subset — files no
+//! run points at. Each row's `path` names the folder of the current layout. Claude/Codex
 //! categories cover the CLI's own session stores (`~/.claude/projects/**/*.jsonl`
 //! plus every managed account, `~/.codex/sessions/**/*.jsonl` plus every Codex
 //! account's `<home>/sessions`).
 
+use crate::data_root::StorageLocations;
 use crate::db::Db;
 use serde::Serialize;
 use sqlx::Row;
@@ -54,6 +56,8 @@ pub struct StorageStats {
     pub categories: Vec<StorageCategory>,
     pub total_bytes: u64,
     pub total_files: u64,
+    /// Where run logs and fetched issue / PR files are, for the rows' location hints.
+    pub data_root: StorageLocations,
 }
 
 fn home() -> Option<PathBuf> {
@@ -116,16 +120,18 @@ fn scan<P: Fn(&Path) -> bool>(root: &Path, pred: &P) -> (u64, u64) {
     (bytes, count)
 }
 
-/// Every project's `.puppeteer/<sub>` directory.
-pub(crate) async fn puppeteer_dirs(db: &Db, sub: &str) -> Vec<PathBuf> {
+/// Every project's folder, as stored.
+pub(crate) async fn project_paths(db: &Db) -> Vec<String> {
     let rows = match sqlx::query("SELECT path FROM projects").fetch_all(db).await {
         Ok(r) => r,
         Err(_) => return Vec::new(),
     };
-    rows.into_iter()
-        .filter_map(|row| row.try_get::<String, _>("path").ok())
-        .map(|p| Path::new(&p).join(".puppeteer").join(sub))
-        .collect()
+    rows.into_iter().filter_map(|row| row.try_get::<String, _>("path").ok()).collect()
+}
+
+/// Every project's `.puppeteer/<sub>` directory.
+pub(crate) async fn puppeteer_dirs(db: &Db, sub: &str) -> Vec<PathBuf> {
+    project_paths(db).await.iter().map(|p| Path::new(p).join(".puppeteer").join(sub)).collect()
 }
 
 /// Every path referenced by a run as its input or output. A task file in this
@@ -161,6 +167,7 @@ pub(crate) async fn try_referenced_run_paths(db: &Db) -> Result<std::collections
 
 #[tauri::command]
 pub async fn get_storage_stats(db: State<'_, Db>) -> Result<StorageStats, String> {
+    let locations = crate::data_root::get().storage_locations();
     // Puppeteer run logs — sum *.log and their images across every project's .puppeteer/runs.
     let mut puppeteer_bytes = 0u64;
     let mut puppeteer_files = 0u64;
@@ -208,7 +215,7 @@ pub async fn get_storage_stats(db: State<'_, Db>) -> Result<StorageStats, String
                           Removed together with the session when it is deleted \
                           in History."
                 .into(),
-            path: "<project>/.puppeteer/runs".into(),
+            path: locations.runs.clone(),
             size_bytes: puppeteer_bytes,
             file_count: puppeteer_files,
             subset: false,
@@ -223,7 +230,7 @@ pub async fn get_storage_stats(db: State<'_, Db>) -> Result<StorageStats, String
                           bulkiest part. Each file backs a run in History and is \
                           deleted with it."
                 .into(),
-            path: "<project>/.puppeteer/tasks".into(),
+            path: locations.tasks.clone(),
             size_bytes: task_bytes,
             file_count: task_files,
             subset: false,
@@ -238,7 +245,7 @@ pub async fn get_storage_stats(db: State<'_, Db>) -> Result<StorageStats, String
                           re-added, or from the pre-canonical folder layout. \
                           Files written by skills (pr-draft.md) are never touched."
                 .into(),
-            path: "<project>/.puppeteer/tasks".into(),
+            path: locations.tasks.clone(),
             size_bytes: orphan_bytes,
             file_count: orphan_files,
             subset: true,
@@ -279,7 +286,7 @@ pub async fn get_storage_stats(db: State<'_, Db>) -> Result<StorageStats, String
 
     let app_data = crate::data_root::root_dir().map_err(|e| e.to_string())?;
     categories.extend(crate::storage_cleanup::stats::categories(db.inner(), &app_data).await);
-    Ok(with_totals(categories))
+    Ok(with_totals(categories, locations))
 }
 
 /// Rollouts in every Codex store: `~/.codex/sessions` and each account's.
@@ -290,11 +297,11 @@ async fn codex_store_size(db: &Db) -> (u64, u64) {
 
 /// A subset row (orphans inside the tasks row, …) is counted once in the
 /// totals, and in the per-row percentages the UI derives from them.
-fn with_totals(categories: Vec<StorageCategory>) -> StorageStats {
+fn with_totals(categories: Vec<StorageCategory>, data_root: StorageLocations) -> StorageStats {
     let counted = || categories.iter().filter(|c| !c.subset);
     let total_bytes = counted().map(|c| c.size_bytes).sum();
     let total_files = counted().map(|c| c.file_count).sum();
-    StorageStats { categories, total_bytes, total_files }
+    StorageStats { categories, total_bytes, total_files, data_root }
 }
 
 #[cfg(test)]
@@ -318,7 +325,8 @@ mod tests {
             modified_at: None,
             freeable_bytes: None,
         };
-        let stats = with_totals(vec![cat("puppeteer_tasks", 10, false), cat("puppeteer_task_orphans", 4, true), cat("database", 5, false), cat("trash", 7, true)]);
+        let locations = crate::data_root::DataRoot::legacy(PathBuf::from("/data")).storage_locations();
+        let stats = with_totals(vec![cat("puppeteer_tasks", 10, false), cat("puppeteer_task_orphans", 4, true), cat("database", 5, false), cat("trash", 7, true)], locations);
         assert_eq!((stats.total_bytes, stats.total_files), (15, 2));
     }
 

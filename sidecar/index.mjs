@@ -63,6 +63,7 @@ import { dirname, join, resolve } from 'node:path'
 import { withRoutingCeiling } from './routing-hook.mjs'
 import { largeMcpResultOptions, withLargeMcpResults } from './large-result-hook.mjs'
 import { applyMcpLockdown } from './mcp-guard.mjs'
+import { additionalDirectoriesFrom } from './run-dirs.mjs'
 
 // --- Orphan guard ------------------------------------------------------------
 // Puppeteer spawns this sidecar as the leader of its own process group and says so
@@ -648,6 +649,8 @@ function startQuery(firstText, opts = {}, firstImages) {
   // Large MCP results (CA-37): preview + file, off unless the broker sets the limit.
   const largeMcp = opts.noTools !== true && largeMcpResultOptions(process.env)
   if (largeMcp) options.hooks = withLargeMcpResults(options.hooks, largeMcp)
+  const extraDirs = opts.noTools !== true ? additionalDirectoriesFrom(process.env) : []
+  if (extraDirs.length) options.additionalDirectories = extraDirs
   if (opts.cwd) options.cwd = opts.cwd
   // A throwaway session (translate) is never resumed: no transcript on disk.
   if (process.env.PUPPETEER_NO_PERSIST === '1') options.persistSession = false

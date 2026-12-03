@@ -2,7 +2,8 @@
 
 use super::DataRoot;
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 thread_local! {
     static SCOPED: RefCell<Option<DataRoot>> = const { RefCell::new(None) };
@@ -39,4 +40,53 @@ pub fn temp_base(tag: &str) -> PathBuf {
     // Not on Windows: `canonicalize` gives a `\\?\` path, where `/` in a join is no separator.
     let tmp = if cfg!(windows) { tmp } else { tmp.canonicalize().unwrap() };
     tmp.join(format!("puppeteer-{tag}-{}", uuid::Uuid::new_v4()))
+}
+
+/// A [`temp_base`] tree, removed on drop (also when a test fails).
+pub struct TempTree(PathBuf);
+
+impl TempTree {
+    pub fn new(tag: &str) -> Self {
+        Self(temp_base(tag))
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempTree {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Every entry under `dir` (itself excluded): relative path, size and mtime, sorted. A missing
+/// `dir` gives none. Symlinks are not followed.
+pub fn snapshot(dir: &Path) -> Vec<(PathBuf, u64, Option<SystemTime>)> {
+    let mut out: Vec<_> = walkdir::WalkDir::new(dir)
+        .min_depth(1)
+        .into_iter()
+        .filter_map(Result::ok)
+        .map(|e| {
+            let meta = e.metadata().ok();
+            let rel = e.path().strip_prefix(dir).unwrap().to_path_buf();
+            (rel, meta.as_ref().map_or(0, |m| m.len()), meta.and_then(|m| m.modified().ok()))
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// A fake HOME under `base` with both builds' legacy app data dirs, each holding a `data.db`:
+/// `(home, release app data, dev app data)`.
+pub fn legacy_fixture(base: &Path) -> (PathBuf, PathBuf, PathBuf) {
+    let home = base.join("home");
+    let support = home.join("Library").join("Application Support");
+    let [prod, dev] = super::LEGACY_IDS.map(|id| support.join(id));
+    for dir in [&prod, &dev] {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join("data.db"), b"db").unwrap();
+    }
+    (home, prod, dev)
 }

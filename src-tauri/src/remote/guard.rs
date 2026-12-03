@@ -383,6 +383,7 @@ pub fn audited_command(name: &str) -> bool {
 /// here, and a name that does not exist denies nothing.
 const SECRET_HOME_DIRS: &[&str] = &[
     ".puppeteer",
+    ".puppeteer-dev",
     ".ssh",
     ".aws",
     ".azure",
@@ -476,7 +477,7 @@ const APP_DATA_BASES: &[&str] = &["Library/Application Support", ".local/share",
 /// Readable parts of this app's data dir: Slack thread downloads (previews),
 /// the log folder (`remote_fs_log_dir`) and long pastes saved as `.txt` or queued
 /// images (`commands::paste_as_file`; `save_pasted_image` is allowed). Never credentials.
-const ALLOWED_APP_DIRS: &[&str] = &["slack-threads", "logs", "pastes"];
+pub(crate) const ALLOWED_APP_DIRS: &[&str] = &["slack-threads", "logs", "pastes"];
 
 /// Backup stores, anywhere (a Time Machine disk holds copies of every
 /// credential store above): folder names, and bundle extensions.
@@ -596,6 +597,18 @@ pub struct SecretPaths {
 impl SecretPaths {
     /// Policy for a given HOME and this app's data dir.
     pub fn new(home: Option<&Path>, app_data: Option<&Path>) -> Self {
+        Self::build(home, app_data, &[])
+    }
+
+    /// Policy for a given HOME and data root: the active root plays the app data dir (its
+    /// allowed parts readable), and both builds' legacy app data dirs are denied whole, active
+    /// or not.
+    pub fn with_data_root(home: Option<&Path>, root: &crate::data_root::DataRoot) -> Self {
+        Self::build(home, Some(root.root()), &root.legacy_app_data_dirs())
+    }
+
+    /// [`Self::new`] plus `extra_dirs` denied like a credential store.
+    fn build(home: Option<&Path>, app_data: Option<&Path>, extra_dirs: &[PathBuf]) -> Self {
         let mut p = SecretPaths {
             home: None,
             dirs: Vec::new(),
@@ -622,6 +635,7 @@ impl SecretPaths {
             p.allowed.extend(ALLOWED_APP_DIRS.iter().flat_map(|d| both_forms(&app_data.join(d))));
             p.app_parents.extend(app_data.parent().into_iter().flat_map(both_forms));
         }
+        p.dirs.extend(extra_dirs.iter().flat_map(|d| both_forms(d)));
         let ids = |paths: &[PathBuf]| paths.iter().filter_map(|x| FileId::of(x)).collect::<Vec<_>>();
         p.dir_ids = ids(&p.dirs);
         p.allowed_ids = ids(&p.allowed);
@@ -633,8 +647,7 @@ impl SecretPaths {
     /// The policy of this machine.
     pub fn for_app<R: Runtime>(app: &tauri::AppHandle<R>) -> Self {
         let home = app.path().home_dir().ok();
-        let app_data = crate::data_root::root_dir().ok();
-        Self::new(home.as_deref(), app_data.as_deref())
+        Self::with_data_root(home.as_deref(), &crate::data_root::get())
     }
 
     /// Whether `path` (already canonical) is or lies under a credential store:

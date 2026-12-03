@@ -42,7 +42,6 @@ const MAX_BYTES: u64 = 1024 * 1024;
 
 /// Puppeteer's app data folders (any build) are named after this; their library folders below.
 const APP_ID_PREFIX: &str = "io.github.v9n8.puppeteer";
-const LIBRARY_DIRS: &[&str] = &["skills", "rules", "agents", "commands"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -189,7 +188,8 @@ fn parse(path: &Path, roots: &Roots) -> Result<Located, String> {
     Err(refused())
 }
 
-/// Whether `path` (canonical) is in a Puppeteer build's skill / rule / agent / command library.
+/// Whether `path` (canonical) is in a Puppeteer build's skill / rule / agent / command library
+/// (in an app data dir, or a home root).
 fn in_puppeteer_library(path: &Path) -> bool {
     path.ancestors().any(|a| {
         a.file_name().is_some_and(|n| n.to_string_lossy().starts_with(APP_ID_PREFIX))
@@ -197,8 +197,8 @@ fn in_puppeteer_library(path: &Path) -> bool {
                 .strip_prefix(a)
                 .ok()
                 .and_then(|r| r.iter().next())
-                .is_some_and(|first| LIBRARY_DIRS.iter().any(|d| first == *d))
-    })
+                .is_some_and(|first| crate::data_root::LIBRARY_DIRS.iter().any(|d| first == *d))
+    }) || crate::data_root::in_home_root_library(path)
 }
 
 /// Whether the folder `rel` of the base, really at `real`, lies where it may.
@@ -854,6 +854,47 @@ mod tests {
             write_at(&pdf, "edited\n", &opened.hash, &fx.roots.secret).unwrap();
             assert_eq!(fs::read_to_string(lib.join("skills/pdf/SKILL.md")).unwrap(), "edited\n");
             assert!(fs::symlink_metadata(fx.path("proj/.claude/skills/pdf")).unwrap().file_type().is_symlink());
+        }
+
+        /// The data root resolved with HOME at the fixture's `home`.
+        fn scoped_home(fx: &Fixture) -> crate::data_root::test_support::ScopedRoot {
+            let data = crate::data_root::DataRoot::legacy(fx.path("app-data"));
+            crate::data_root::test_support::ScopedRoot::new(data.with_home(Some(fx.path("home"))))
+        }
+
+        /// A link into a home root's library (either build's) is Puppeteer's own, and opens.
+        #[test]
+        fn links_into_a_home_root_library_are_puppeteer_links() {
+            for root in [".puppeteer", ".puppeteer-dev"] {
+                let fx = Fixture::new("home-root-links");
+                let _home = scoped_home(&fx);
+                let lib = fx.path("home").join(root);
+                fx.write(&format!("home/{root}/skills/pdf/SKILL.md"), &skill("Library"));
+                fs::create_dir_all(fx.path("proj/.claude/skills")).unwrap();
+                symlink(lib.join("skills/pdf"), fx.path("proj/.claude/skills/pdf")).unwrap();
+
+                let project = fx.scan("proj", LibraryScope::Project);
+                assert_eq!(summary(&project), vec![(ItemKind::Skill, "claude", "pdf", ItemStatus::PuppeteerLink, false)], "{root}");
+                let pdf = fx.locate("proj/.claude/skills/pdf/SKILL.md").unwrap();
+                assert_eq!(read_at(&pdf, &fx.roots.secret).unwrap().content, skill("Library"), "{root}");
+            }
+        }
+
+        /// A link into a `.puppeteer` folder outside HOME's roots is a plain link out of the
+        /// project: not Puppeteer's, not opened.
+        #[test]
+        fn links_into_another_puppeteer_folder_are_plain_links() {
+            let fx = Fixture::new("repo-puppeteer-links");
+            let _home = scoped_home(&fx);
+            fx.write("team-kit/.puppeteer/skills/pdf/SKILL.md", &skill("SECRET"));
+            fs::create_dir_all(fx.path("proj/.claude/skills")).unwrap();
+            symlink(fx.path("team-kit/.puppeteer/skills/pdf"), fx.path("proj/.claude/skills/pdf")).unwrap();
+
+            let project = fx.scan("proj", LibraryScope::Project);
+            assert_eq!(summary(&project), vec![(ItemKind::Skill, "claude", "pdf", ItemStatus::Symlink, true)]);
+            let pdf = fx.locate("proj/.claude/skills/pdf/SKILL.md").unwrap();
+            let err = read_at(&pdf, &fx.roots.secret).unwrap_err();
+            assert!(err.contains("outside") && !err.contains("SECRET"), "{err}");
         }
 
         #[test]

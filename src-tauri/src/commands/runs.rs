@@ -1229,6 +1229,7 @@ async fn wire_broker(
     cmd.env("PUPPETEER_PROJECT_PATH", project_path);
     // GĐ7: the shim echoes this back so the broker can route `Ask` to this run.
     cmd.env("PUPPETEER_RUN_ID", run_id);
+    for (k, v) in crate::data_root::run_env::run_env(db, run_id, project_path).await { cmd.env(k, v); }
 
     // GĐ4: route `git` HTTPS auth through the Puppeteer credential helper (per-run,
     // never touching global git config) + set the commit identity from the

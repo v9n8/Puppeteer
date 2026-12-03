@@ -47,7 +47,7 @@ import {
   NEW_SESSION_ACTION, OPEN_WINDOWS_ACTION, PREVIOUS_PROJECT_ACTION, matchesAccelerator,
 } from '@/lib/keymap'
 import { openPath, openUrl } from '@tauri-apps/plugin-opener'
-import { appDataDir, join } from '@tauri-apps/api/path'
+import { invoke } from '@tauri-apps/api/core'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { remoteFs } from '@/lib/ipc/native'
 import { NAV_ROUTES } from '@/lib/navigation'
@@ -330,9 +330,10 @@ function bindGlobalMenuActions() {
     registerMenuAction('help.reportIssue', () => void openUrl(NEW_ISSUE_URL).catch(() => {})),
     registerMenuAction('help.openLogs', async () => {
       try {
-        // Same folder lib.rs points the tracing file appender at. A remote
-        // window shows the controlled machine's (its paths are that machine's).
-        const dir = isRemoteMode() ? await remoteFs.logDir() : await join(await appDataDir(), 'logs')
+        // Same folder lib.rs points the tracing file appender at (the data
+        // root's, so the backend names it). A remote window shows the
+        // controlled machine's (its paths are that machine's).
+        const dir = isRemoteMode() ? await remoteFs.logDir() : await invoke<string>('remote_fs_log_dir')
         await openPath(dir)
       } catch (e) {
         toast.error(String(e))

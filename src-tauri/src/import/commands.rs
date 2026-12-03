@@ -102,7 +102,7 @@ async fn file_dest(app: &AppHandle, db: &Db, scope: LibraryScope, project_id: Op
     Ok(FileDest { base, secret: SecretPaths::for_app(app), trash: &os_trash })
 }
 
-fn context() -> Result<ScanContext, String> {
+pub(crate) fn context() -> Result<ScanContext, String> {
     Ok(ScanContext { library_root: crate::data_root::root_dir().map_err(|e| e.to_string())? })
 }
 

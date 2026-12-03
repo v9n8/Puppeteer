@@ -8,8 +8,8 @@
 //! - a mounted volume (`/Volumes/*`, macOS), read + write;
 //! - a registered Puppeteer project or repo root (from the DB) and the remote upload
 //!   dir, read + write — they may live outside HOME;
-//! - Puppeteer's log folder and Slack thread downloads, read only: the log is the
-//!   trace a Controller must not erase;
+//! - Puppeteer's log folder, Slack thread downloads and saved pastes, read only: the
+//!   log is the trace a Controller must not erase;
 //!
 //! and, inside those, never a credential store ([`SecretPaths`]: `~/.ssh`,
 //! cloud CLI logins, Puppeteer's app data, …). Exports may land anywhere writable.
@@ -38,7 +38,7 @@ use std::path::{Path, PathBuf};
 use tauri::{Manager, Runtime, Webview};
 
 use crate::db::Db;
-use crate::remote::guard::{from_remote_bridge, FileId, SecretPaths, DATA_VOLUME};
+use crate::remote::guard::{from_remote_bridge, FileId, SecretPaths, ALLOWED_APP_DIRS, DATA_VOLUME};
 
 /// Most entries a copied / moved / imported tree may hold before the check
 /// gives up (and refuses).
@@ -90,6 +90,11 @@ pub(crate) async fn live_project_roots(db: &Db) -> Result<Vec<String>, String> {
     .map_err(|e| e.to_string())
 }
 
+/// The data root's parts a remote desktop may read: never write, though HOME is writable.
+pub(crate) fn read_only_data_dirs(root: &crate::data_root::DataRoot) -> Vec<PathBuf> {
+    ALLOWED_APP_DIRS.iter().map(|d| root.root().join(d)).collect()
+}
+
 fn refused(raw: &Path, why: &str) -> String {
     // `permission denied` maps to a 403 in the remote file proxy.
     format!("permission denied: {} ({why} from a remote desktop)", raw.display())
@@ -137,16 +142,14 @@ impl RemoteFs {
         let projects = live_project_roots(db).await?;
         let paths = app.path();
         let home = paths.home_dir().ok();
-        let app_data = crate::data_root::root_dir().ok();
+        let data_root = crate::data_root::get();
         let mut roots = Roots { projects: projects.into_iter().map(PathBuf::from).collect(), ..Roots::default() };
         roots.writable.extend(home.clone());
         #[cfg(target_os = "macos")]
         roots.writable.push(PathBuf::from(VOLUMES));
         roots.writable.extend(crate::remote::upload::uploads_root(app).ok());
-        if let Some(data) = &app_data {
-            roots.read_only.extend([data.join("slack-threads"), data.join("logs")]);
-        }
-        let secrets = SecretPaths::new(home.as_deref(), app_data.as_deref());
+        roots.read_only.extend(read_only_data_dirs(&data_root));
+        let secrets = SecretPaths::with_data_root(home.as_deref(), &data_root);
         Ok(Some(Self::new(roots, home.as_deref(), secrets)))
     }
 

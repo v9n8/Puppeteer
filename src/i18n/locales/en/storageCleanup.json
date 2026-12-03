@@ -152,7 +152,7 @@
       },
       "puppeteer_task_orphans": {
         "label": "Orphaned issue and PR files",
-        "description": "Issue / PR files under .puppeteer/tasks that no Session points at."
+        "description": "Issue / PR files under {location} that no Session points at."
       },
       "sidecar_junk": {
         "label": "Model check and translation transcripts",

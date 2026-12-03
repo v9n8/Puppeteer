@@ -470,6 +470,28 @@ const tests = {
     assert.equal((await initOptions({ ...base, model: 'claude-opus-5-5' })).fallbackModel, undefined)
   },
 
+  // Extra readable folders: the broker's PUPPETEER_ADDITIONAL_DIRS (home-root
+  // data only) reaches the SDK on start and resume; unset, malformed or relative
+  // gives none, and a side task never gets them.
+  async 'additional directories reach the SDK only from a valid env'() {
+    const initOptions = async (env, options = { permissionMode: 'default' }) => {
+      const { messages } = await runSidecar('echo', (msg, ctl) => {
+        if (msg.type === '_puppeteer_ready') ctl.send({ type: 'prompt', text: 'go', ...(options ? { options } : {}) })
+        if (msg.type === 'system' && msg.subtype === 'init') ctl.closeInput()
+      }, 10_000, env)
+      return messages.find((m) => m.type === 'system' && m.subtype === 'init').mock_options
+    }
+    const dir = join(tmpdir(), 'puppeteer-home-root', 'runs', 'r1')
+    const env = { PUPPETEER_ADDITIONAL_DIRS: JSON.stringify([dir]) }
+    assert.deepEqual((await initOptions(env)).additionalDirectories, [dir])
+    assert.deepEqual((await initOptions({ ...env, PUPPETEER_RESUME_SESSION: 'sess-1' }, null)).additionalDirectories, [dir])
+    for (const value of [undefined, '', 'not json', '{"a":1}', JSON.stringify(['runs/r1']), JSON.stringify([dir, 'x'])]) {
+      const opts = await initOptions(value === undefined ? {} : { PUPPETEER_ADDITIONAL_DIRS: value })
+      assert.equal(opts.additionalDirectories, undefined, String(value))
+    }
+    assert.equal((await initOptions(env, { permissionMode: 'default', noTools: true })).additionalDirectories, undefined)
+  },
+
   // Progress summaries (UX-110): a session's query asks the SDK for a one-line
   // "what the sub-agent is doing" in its task_progress, also on resume. A
   // side task, the model check and the usage probe run no sub-agent: not asked.

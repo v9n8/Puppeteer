@@ -2,9 +2,10 @@
 // Run: node --test src/lib/__tests__/storageFilter.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
-  bucketWindow, selectableIds, selectAllState, toggleAll, toggleGroup, keepSelectable, keptReasons, cleanErrorKey, sameControls, tableIsCurrent,
-  BUCKET_SECTION_STARTS, DEFAULT_BUCKET, TIME_BUCKETS,
+  bucketWindow, selectableIds, selectAllState, toggleAll, toggleGroup, keepSelectable, keptReasons, cleanErrorKey, sameControls, tableIsCurrent, rowPaths,
+  BUCKET_SECTION_STARTS, DEFAULT_BUCKET, ROW_PATHS, TIME_BUCKETS,
 } from '../storageFilter.ts'
 
 const now = new Date(2026, 11, 2, 15, 30) // 2 Dec 2026, 15:30 local
@@ -150,4 +151,36 @@ test('refusals of the cleanup map to their message keys', () => {
   assert.deepEqual(cleanErrorKey('not_cleanable:database'), { key: 'notCleanable', row: 'database' })
   assert.deepEqual(cleanErrorKey('row_disabled:app_logs:no_project'), { key: 'rowDisabled', row: 'app_logs', reason: 'no_project' })
   assert.deepEqual(cleanErrorKey('from is after to'), { key: 'failed', error: 'from is after to' })
+})
+
+// Location hints: the backend names where run logs and fetched issue / PR files
+// are (`DataRoot::storage_locations`). In the project-folder layout every hint
+// and the orphaned-files sentence read as they always did; in the home root
+// they name it.
+const LEGACY_LOCATIONS = { runs: '<project>/.puppeteer/runs', tasks: '<project>/.puppeteer/tasks', tasks_in_text: '.puppeteer/tasks' }
+const HOME_LOCATIONS = { runs: '~/.puppeteer/runs', tasks: '~/.puppeteer/projects/…/tasks', tasks_in_text: '~/.puppeteer/projects/…/tasks' }
+
+test('row paths stay as they were in the project-folder layout and name the home root after the move', () => {
+  assert.deepEqual(rowPaths(LEGACY_LOCATIONS), ROW_PATHS)
+  assert.equal(ROW_PATHS.orphan_attachments, '<app data>/pastes · <project>/.puppeteer/runs')
+  assert.equal(ROW_PATHS.puppeteer_task_orphans, '<project>/.puppeteer/tasks')
+  assert.equal(rowPaths(undefined), ROW_PATHS)
+  const home = rowPaths(HOME_LOCATIONS)
+  assert.equal(home.orphan_attachments, '<app data>/pastes · ~/.puppeteer/runs')
+  assert.equal(home.puppeteer_task_orphans, '~/.puppeteer/projects/…/tasks')
+  assert.deepEqual({ ...home, orphan_attachments: '', puppeteer_task_orphans: '' }, { ...ROW_PATHS, orphan_attachments: '', puppeteer_task_orphans: '' })
+})
+
+test('the orphaned-files description names the location it is given', () => {
+  const today = {
+    en: 'Issue / PR files under .puppeteer/tasks that no Session points at.',
+    vi: 'File Issue / PR trong .puppeteer/tasks mà không Session nào trỏ tới.',
+  }
+  for (const lang of ['en', 'vi']) {
+    const json = JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/storageCleanup.json`, import.meta.url), 'utf8'))
+    const text = json.selection.row.puppeteer_task_orphans.description
+    assert.equal(text.split('{location}').length, 2, lang)
+    assert.equal(text.replace('{location}', LEGACY_LOCATIONS.tasks_in_text), today[lang], lang)
+    assert.ok(text.replace('{location}', HOME_LOCATIONS.tasks_in_text).includes('~/.puppeteer/projects/…/tasks'), lang)
+  }
 })

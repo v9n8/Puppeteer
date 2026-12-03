@@ -29,6 +29,7 @@ import { createResolver, parseSource } from './code-index-parse.mjs';
 // test `code_index_denies_the_same_stores` there keeps them equal).
 const SECRET_HOME_DIRS = [
   '.puppeteer',
+  '.puppeteer-dev',
   '.ssh',
   '.aws',
   '.azure',

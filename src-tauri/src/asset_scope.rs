@@ -1,10 +1,11 @@
 //! Folders the `asset:` protocol serves beyond the static list in
 //! `tauri.conf.json` (`assetProtocol.scope`). With a `**` scope, any script
 //! that reached a webview could read every file of the machine with one
-//! `fetch(asset://…)`; the static list now holds only the app's own media
-//! folders and the temp dirs. Project folders live anywhere on disk (often
-//! outside HOME) and change while the app runs, so they are allowed here: at
-//! startup and each time the project list is read.
+//! `fetch(asset://…)`; the static list now holds only the temp dirs. The data
+//! root's media folders (`DataRoot::asset_dirs`) depend on the layout chosen
+//! at startup, and project folders live anywhere on disk (often outside HOME)
+//! and change while the app runs, so both are allowed here: at startup and
+//! each time the project list is read.
 //!
 //! Tauri's scope never matches a path component that starts with a dot
 //! (`.ssh`, `.git`, `.env`), and that default is kept: a project's
@@ -120,9 +121,15 @@ pub(crate) async fn collect(db: &Db, home: Option<PathBuf>) -> Result<Served, St
     .map_err(|e| e.to_string())
 }
 
-/// Allow the folders of [`collect`] in the asset scope. Never fails the
-/// caller: a folder left out only blanks its images, logged here.
+/// Allow the data root's media folders and the folders of [`collect`] in the
+/// asset scope. Never fails the caller: a folder left out only blanks its
+/// images, logged here. Allowing a folder again is a no-op (Tauri keeps a set).
 pub(crate) async fn refresh<R: Runtime>(app: &AppHandle<R>, db: &Db) {
+    // At runtime, not in `tauri.conf.json`: the root is either the app data
+    // dir or a home root, and `$HOME/.puppeteer*` cannot be written there.
+    for dir in crate::data_root::get().asset_dirs() {
+        allow(app, &dir);
+    }
     let served = match collect(db, app.path().home_dir().ok()).await {
         Ok(served) => served,
         Err(error) => {

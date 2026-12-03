@@ -1,6 +1,6 @@
 import { invoke } from '@/lib/tauri'
 import type { CleanupOutcome, CleanupPreview, Compacted } from '@/lib/storageCleanup'
-import type { SelectionOutcome, StorageBreakdown, StorageFilter } from '@/lib/storageFilter'
+import type { SelectionOutcome, StorageBreakdown, StorageFilter, StorageLocations } from '@/lib/storageFilter'
 
 export interface StatsFilter {
   from?: string | null
@@ -102,6 +102,7 @@ export interface StorageStats {
   categories: StorageCategory[]
   total_bytes: number
   total_files: number
+  data_root?: StorageLocations
 }
 
 export function getStorageStats(): Promise<StorageStats> {

@@ -15,7 +15,7 @@ import { errorText } from '@/lib/featureGate'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { useConfirm } from '@/composables/useConfirm'
 import { type CleanupOutcome, type CleanupPreview, cleanOutsideCard, formatModified, freedBytes, previewRows } from '@/lib/storageCleanup'
-import { ROW_PATHS, VIEW_ONLY_ROWS } from '@/lib/storageFilter'
+import { VIEW_ONLY_ROWS, rowPaths } from '@/lib/storageFilter'
 import { getStorageStats, previewStorageCleanup, compactDatabase, type StorageStats } from '@/stores/stats'
 
 const { t, te } = useI18n()
@@ -47,10 +47,12 @@ function fmtFreed(c: StorageStats['categories'][number]): string {
   return n === null ? '—' : fmtBytes(n)
 }
 
+const paths = computed(() => rowPaths(storage.value?.data_root))
+
 /** Same wording as the tree's rows; the backend's text if a row has none. */
 function rowText(c: { id: string; label: string; description: string }, part: 'label' | 'description'): string {
   const key = `storageCleanup.selection.row.${c.id}.${part}`
-  return te(key) ? t(key) : c[part]
+  return te(key) ? t(key, { location: storage.value?.data_root?.tasks_in_text ?? '.puppeteer/tasks' }) : c[part]
 }
 
 function fmtNum(n: number): string {
@@ -203,7 +205,7 @@ onUnmounted(() => {
                 <span>{{ rowText(c, 'label') }}</span>
                 <InfoTip v-if="rowText(c, 'description')" :text="rowText(c, 'description')" />
               </div>
-              <p class="font-mono text-2xs text-muted-foreground/60 mt-0.5">{{ ROW_PATHS[c.id] ?? c.path }}</p>
+              <p class="font-mono text-2xs text-muted-foreground/60 mt-0.5">{{ paths[c.id] ?? c.path }}</p>
             </td>
             <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ fmtNum(c.file_count) }}</td>
             <td class="py-2 text-right tabular-nums align-top">{{ fmtBytes(c.size_bytes) }}</td>

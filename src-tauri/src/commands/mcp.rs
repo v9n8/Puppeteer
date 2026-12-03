@@ -1599,6 +1599,7 @@ pub fn with_builtin_puppeteer(
                 "PUPPETEER_MCP_DISABLED_GROUPS": disabled_groups.join(","),
             }
         });
+        crate::data_root::run_env::add_mcp_env(&mut cfg, project_path);
         defer_builtin_tools(&mut cfg, engine);
         cfg
     });
