@@ -328,7 +328,7 @@ fn the_drain_feeds_the_recorder() {
     let observe = drain.find("routing.observe(parsed.as_ref()).await;").unwrap();
     let close = drain.find("routing.close().await;").unwrap();
     let hold = drain.find("routing.hold_if_failed(&app);").unwrap();
-    let status = drain.find("UPDATE runs SET status = ?").unwrap();
+    let status = drain.find("super::drain_end::settle(").unwrap();
     let notify = drain.rfind("cst.notify_run_finished(run_id.clone());").unwrap();
     assert!(new < observe && observe < close && close < hold && hold < status && status < notify);
     assert!(drain[..observe].ends_with("let parsed = serde_json::from_str::<Value>(&l).ok();\n                        "));

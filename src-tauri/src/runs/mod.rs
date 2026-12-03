@@ -10,8 +10,10 @@ pub mod current_state;
 pub mod db_retry;
 pub mod deadline;
 pub mod disk_space;
+pub mod drain_end;
 pub mod edit_records;
 pub mod fork;
+pub mod generation;
 pub mod handoff;
 pub mod image_assets;
 pub mod interrupted;
@@ -28,6 +30,7 @@ pub mod plan_usage_order;
 pub mod pricing;
 pub mod process_tree;
 pub mod queued_lost;
+pub mod queued_turn;
 pub mod quota_stop;
 pub mod quotes;
 pub mod rewind;
@@ -111,6 +114,9 @@ pub struct RunHandles {
     pub codex_account_id: Option<String>,
     /// The turn in flight and the follow-ups waiting for it to end.
     pub turn_gate: TurnGate,
+    /// Which spawn of the run this process is (`generation`): its drain only
+    /// touches an entry of its own generation.
+    pub generation: u64,
 }
 
 /// D4-15: a follow-up sent while a turn runs waits here instead of going to

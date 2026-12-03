@@ -519,6 +519,7 @@ mod tests {
                 claude_account_id: None,
                 codex_account_id: None,
                 turn_gate: crate::runs::TurnGate::default(),
+                generation: 0,
             },
         );
         registry

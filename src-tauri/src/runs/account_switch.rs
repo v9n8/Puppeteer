@@ -91,8 +91,21 @@ pub async fn stop_idle(
     engine: Engine,
     account: Option<&str>,
 ) -> SwitchOutcome {
+    stop_idle_scoped(db, registry, run_id, engine, account, None).await
+}
+
+/// [`stop_idle`], limited to the process of sidecar generation `only` when
+/// set (a drain never stops the run's next process).
+async fn stop_idle_scoped(
+    db: &Db,
+    registry: &RunRegistry,
+    run_id: &str,
+    engine: Engine,
+    account: Option<&str>,
+    only: Option<u64>,
+) -> SwitchOutcome {
     let mut reg = registry.lock().await;
-    let Some(handles) = reg.get(run_id) else {
+    let Some(handles) = reg.get(run_id).filter(|h| only.is_none_or(|g| h.generation == g)) else {
         return SwitchOutcome::Applied;
     };
     if !needs_respawn(engine.spawned_with(handles), account) {
@@ -179,8 +192,9 @@ pub async fn apply(
 }
 
 /// The drain, at the end of a turn whose sidecar stays alive: stop it when the
-/// run was switched to another account of its engine meanwhile.
-pub async fn stop_if_switched(db: &Db, registry: &RunRegistry, run_id: &str) -> SwitchOutcome {
+/// run was switched to another account of its engine meanwhile. Only the
+/// drain's own sidecar `generation`.
+pub async fn stop_if_switched(db: &Db, registry: &RunRegistry, run_id: &str, generation: u64) -> SwitchOutcome {
     type Row = (String, Option<String>, Option<String>, Option<String>);
     let row: Option<Row> =
         sqlx::query_as("SELECT engine, project_id, claude_account_id, codex_account_id FROM runs WHERE id = ?")
@@ -194,7 +208,7 @@ pub async fn stop_if_switched(db: &Db, registry: &RunRegistry, run_id: &str) -> 
     };
     // An account that cannot be resolved (deleted) is not switched to: the
     // resume would refuse it anyway, so keep the session as it is.
-    match engine.as_str() {
+    let (engine, account) = match engine.as_str() {
         "claude" => {
             let Ok(account) = crate::commands::claude_accounts::resolve_runtime_account(
                 db,
@@ -205,17 +219,18 @@ pub async fn stop_if_switched(db: &Db, registry: &RunRegistry, run_id: &str) -> 
             else {
                 return SwitchOutcome::Applied;
             };
-            stop_idle(db, registry, run_id, Engine::Claude, account.as_ref().map(|a| a.id.as_str())).await
+            (Engine::Claude, account.map(|a| a.id))
         }
         "codex" => {
             // The same resolution resume spawns with, so both agree.
             let Ok(account) = crate::commands::runs::run_codex_account(db, codex_explicit.as_deref()).await else {
                 return SwitchOutcome::Applied;
             };
-            stop_idle(db, registry, run_id, Engine::Codex, account.as_ref().map(|a| a.id.as_str())).await
+            (Engine::Codex, account.map(|a| a.id))
         }
-        _ => SwitchOutcome::Applied,
-    }
+        _ => return SwitchOutcome::Applied,
+    };
+    stop_idle_scoped(db, registry, run_id, engine, account.as_deref(), Some(generation)).await
 }
 
 #[cfg(test)]
@@ -283,6 +298,7 @@ mod tests {
                 claude_account_id: claude.map(Into::into),
                 codex_account_id: codex.map(Into::into),
                 turn_gate: TurnGate { busy, ..Default::default() },
+                generation: 0,
             },
         );
         registry
@@ -321,7 +337,7 @@ mod tests {
         // the run row now names the other account.
         registry.lock().await.get_mut("r1").unwrap().turn_gate.busy = false;
         sqlx::query("UPDATE runs SET claude_account_id = 'a2' WHERE id = 'r1'").execute(&db).await.unwrap();
-        assert_eq!(stop_if_switched(&db, &registry, "r1").await, SwitchOutcome::Restarted);
+        assert_eq!(stop_if_switched(&db, &registry, "r1", 0).await, SwitchOutcome::Restarted);
         assert!(!registry.lock().await.contains_key("r1"));
     }
 
@@ -329,10 +345,10 @@ mod tests {
     async fn the_drain_leaves_a_run_on_its_own_account_alone() {
         let db = db().await;
         let registry = live(false).await;
-        assert_eq!(stop_if_switched(&db, &registry, "r1").await, SwitchOutcome::Applied);
+        assert_eq!(stop_if_switched(&db, &registry, "r1", 0).await, SwitchOutcome::Applied);
         // A Codex run has no Claude account to follow.
         sqlx::query("UPDATE runs SET engine = 'codex', claude_account_id = 'a2' WHERE id = 'r1'").execute(&db).await.unwrap();
-        assert_eq!(stop_if_switched(&db, &registry, "r1").await, SwitchOutcome::Applied);
+        assert_eq!(stop_if_switched(&db, &registry, "r1", 0).await, SwitchOutcome::Applied);
         assert!(registry.lock().await.contains_key("r1"));
     }
 
@@ -376,7 +392,7 @@ mod tests {
 
         registry.lock().await.get_mut("r1").unwrap().turn_gate.busy = false;
         sqlx::query("UPDATE runs SET codex_account_id = 'c2' WHERE id = 'r1'").execute(&db).await.unwrap();
-        assert_eq!(stop_if_switched(&db, &registry, "r1").await, SwitchOutcome::Restarted);
+        assert_eq!(stop_if_switched(&db, &registry, "r1", 0).await, SwitchOutcome::Restarted);
         assert!(!registry.lock().await.contains_key("r1"));
     }
 
@@ -385,13 +401,13 @@ mod tests {
         let db = db().await;
         as_codex(&db, Some("c1")).await;
         let registry = live_on(false, None, Some("c1")).await;
-        assert_eq!(stop_if_switched(&db, &registry, "r1").await, SwitchOutcome::Applied);
+        assert_eq!(stop_if_switched(&db, &registry, "r1", 0).await, SwitchOutcome::Applied);
         // An id that no longer resolves is not switched to: resume would refuse
         // it. (The foreign key nulls it on a delete; an id left from before
         // that, or written with keys off, still reaches here.)
         sqlx::query("PRAGMA foreign_keys = OFF").execute(&db).await.unwrap();
         sqlx::query("UPDATE runs SET codex_account_id = 'gone' WHERE id = 'r1'").execute(&db).await.unwrap();
-        assert_eq!(stop_if_switched(&db, &registry, "r1").await, SwitchOutcome::Applied);
+        assert_eq!(stop_if_switched(&db, &registry, "r1", 0).await, SwitchOutcome::Applied);
         assert!(registry.lock().await.contains_key("r1"));
     }
 
@@ -423,5 +439,21 @@ mod tests {
         // Another stop of the system (the quota threshold) stays a cancel.
         sqlx::query("UPDATE runs SET end_reason = 'quota' WHERE id = 'r1'").execute(&db).await.unwrap();
         assert!(ended_as_cancelled(&db, "r1", None).await);
+    }
+
+    /// An older drain's turn end does not stop the run's next process, even
+    /// when the row names another account.
+    #[tokio::test]
+    async fn the_drain_leaves_another_generations_process_alone() {
+        let db = db().await;
+        let registry = live(false).await;
+        registry.lock().await.get_mut("r1").unwrap().generation = 51;
+        sqlx::query("UPDATE runs SET claude_account_id = 'a2' WHERE id = 'r1'").execute(&db).await.unwrap();
+        assert_eq!(stop_if_switched(&db, &registry, "r1", 50).await, SwitchOutcome::Applied);
+        let mut reg = registry.lock().await;
+        let next = reg.get_mut("r1").expect("still registered");
+        assert!(next.child.try_wait().unwrap().is_none(), "not killed");
+        drop(reg);
+        assert_eq!(end_reason(&db).await, None);
     }
 }

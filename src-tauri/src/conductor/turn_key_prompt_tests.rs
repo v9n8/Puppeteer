@@ -8,7 +8,8 @@
 use std::collections::HashMap;
 
 use super::*;
-use crate::commands::runs::{send_user_message_inner, start_queued_prompt, SendUserMessagePayload};
+use crate::commands::runs::{send_user_message_inner, SendUserMessagePayload};
+use crate::runs::queued_turn::start_queued_prompt;
 use crate::conductor::nudge_reports::{all_read, mark_read};
 use crate::conductor::worker_results::{collect, WorkerResult};
 use crate::db::Db;
@@ -136,7 +137,7 @@ async fn a_prompt_queued_behind_a_turn_leaves_that_turn_its_key() {
     let end = stamp();
     let key = of("w-queued-prompt", &end);
     mark_read("w-queued-prompt", &end);
-    assert_eq!(start_queued_prompt(&db, &registry, "w-queued-prompt").await, (true, 0), "written as the drain does at the end");
+    assert_eq!(start_queued_prompt(&db, &registry, "w-queued-prompt", 0).await, (true, 0), "written as the drain does at the end");
     assert_eq!(of("w-queued-prompt", &end), key);
     assert!(all_read(&[ended("w-queued-prompt", &end)]));
     assert_ne!(of("w-queued-prompt", &stamp()), key, "the queued prompt's turn");

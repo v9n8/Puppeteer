@@ -2,6 +2,7 @@ use super::run_codex_account::set_run_codex_account_inner;
 use crate::commands::github::RunRecord;
 use crate::db::Db;
 use crate::runs::broker::{audit, BrokerHandle};
+use crate::runs::generation::{RegistryGen, StopWait};
 use crate::runs::sidecar::{
     apply_claude_config_dir, apply_codex_home, apply_mcp_tool_timeout, augment_command_path,
     detach_sidecar_process_group, drain_sidecar, kill_process_group, resolve_codex_sidecar,
@@ -679,6 +680,7 @@ pub(crate) async fn start_run_inner(
             first_line = Some(format!("{}\n", first));
         }
 
+        let generation = crate::runs::generation::next();
         {
             let mut reg = registry.lock().await;
             reg.insert(
@@ -699,6 +701,7 @@ pub(crate) async fn start_run_inner(
                     claude_account_id: claude_account.as_ref().map(|a| a.id.clone()),
                     codex_account_id: None,
                     turn_gate: TurnGate { busy: first_line.is_some(), ..Default::default() },
+                    generation,
                 },
             );
         }
@@ -717,6 +720,7 @@ pub(crate) async fn start_run_inner(
             false,
             SpawnMarks { command_at, spawned_at, mcp_server_count },
             time_limit,
+            generation,
         ));
         // Registered and drained: now hand the first turn to the writer, once
         // the workspace is captured for Rewind. The log records the prompt (the
@@ -871,6 +875,7 @@ pub(crate) async fn start_run_inner(
         buf
     };
 
+    let generation = crate::runs::generation::next();
     {
         let mut reg = registry.lock().await;
         reg.insert(
@@ -891,6 +896,7 @@ pub(crate) async fn start_run_inner(
                 claude_account_id: claude_account.as_ref().map(|a| a.id.clone()),
                 codex_account_id: codex_account.as_ref().map(|a| a.id.clone()),
                 turn_gate: TurnGate { busy: first_line.is_some(), ..Default::default() },
+                generation,
             },
         );
     }
@@ -909,6 +915,7 @@ pub(crate) async fn start_run_inner(
         false,
         SpawnMarks { command_at, spawned_at, mcp_server_count: Some(server_count(&codex_mcp)) },
         time_limit,
+        generation,
     ));
     let turn = crate::runs::snapshots::before_turn(db, &payload.run_id).await;
     log_buf.lock().await.push_str(&record_first_prompt(turn));
@@ -1462,8 +1469,8 @@ pub async fn cancel_run(
 
 /// Remove a run from the registry and kill its sidecar; false when it was not
 /// live here. Writes nothing: the drain sees the missing entry as a cancel.
-pub(crate) async fn stop_local_sidecar(registry: &RunRegistry, run_id: &str) -> bool {
-    let handle = crate::runs::queued_lost::remove(&mut *registry.lock().await, run_id);
+pub(crate) async fn stop_local_sidecar(registry: &RunRegistry, run_id: &str, generation: u64) -> bool {
+    let handle = crate::runs::queued_lost::remove(&mut *registry.lock().await, run_id, generation);
     let Some(mut handles) = handle else { return false };
     // Kill the whole process group (node sidecar + claude/codex CLI), then
     // reap the node handle. Group kill prevents an orphaned CLI lingering.
@@ -1498,7 +1505,7 @@ pub(crate) enum StopOutcome {
 pub(crate) enum StopStart {
     Done(StopOutcome),
     /// The engine was asked to interrupt its turn: wait with [`finish_stop`].
-    Waiting(tokio::sync::oneshot::Receiver<()>),
+    Waiting(StopWait),
 }
 
 /// Stop a live run the way the engine can record (AC-13): ask it to interrupt
@@ -1507,7 +1514,7 @@ pub(crate) enum StopStart {
 pub(crate) async fn graceful_stop(registry: &RunRegistry, run_id: &str, grace: std::time::Duration) -> StopOutcome {
     match begin_stop(registry, run_id).await {
         StopStart::Done(outcome) => outcome,
-        StopStart::Waiting(ack) => finish_stop(registry, run_id, ack, grace).await,
+        StopStart::Waiting(wait) => finish_stop(registry, run_id, wait, grace).await,
     }
 }
 
@@ -1519,18 +1526,19 @@ pub(crate) async fn begin_stop(registry: &RunRegistry, run_id: &str) -> StopStar
     let Some(handles) = reg.get_mut(run_id) else {
         return StopStart::Done(StopOutcome::NotLive);
     };
+    let generation = handles.generation;
     let asked = !handles.turn_gate.stopping
         && handles.turn_gate.busy
         && handles.stdin.as_ref().is_some_and(|input| input.queue(INTERRUPT_LINE.to_string()).is_ok());
     if !asked {
         drop(reg);
-        stop_local_sidecar(registry, run_id).await;
+        stop_local_sidecar(registry, run_id, generation).await;
         return StopStart::Done(StopOutcome::Killed);
     }
     let (ack, waiting) = tokio::sync::oneshot::channel();
     handles.turn_gate.stopping = true;
     handles.turn_gate.stop_ack = Some(ack);
-    StopStart::Waiting(waiting)
+    StopStart::Waiting(StopWait { ack: waiting, generation })
 }
 
 /// Second half of [`graceful_stop`]: wait for the turn's `result` (the drain
@@ -1539,14 +1547,14 @@ pub(crate) async fn begin_stop(registry: &RunRegistry, run_id: &str) -> StopStar
 pub(crate) async fn finish_stop(
     registry: &RunRegistry,
     run_id: &str,
-    ack: tokio::sync::oneshot::Receiver<()>,
+    wait: StopWait,
     grace: std::time::Duration,
 ) -> StopOutcome {
-    match tokio::time::timeout(grace, ack).await {
+    match tokio::time::timeout(grace, wait.ack).await {
         Ok(Ok(())) => {
             let deadline = tokio::time::Instant::now() + grace;
             while tokio::time::Instant::now() < deadline {
-                if !registry.lock().await.contains_key(run_id) {
+                if registry.lock().await.own(run_id, wait.generation).is_none() {
                     return StopOutcome::Ended;
                 }
                 tokio::time::sleep(std::time::Duration::from_millis(50)).await;
@@ -1556,7 +1564,7 @@ pub(crate) async fn finish_stop(
         Ok(Err(_)) => return StopOutcome::Ended,
         Err(_) => {}
     }
-    if stop_local_sidecar(registry, run_id).await {
+    if stop_local_sidecar(registry, run_id, wait.generation).await {
         StopOutcome::Killed
     } else {
         StopOutcome::Ended
@@ -1587,12 +1595,12 @@ pub(crate) async fn cancel_run_detached(
     stamp_activity: bool,
 ) -> Result<(), String> {
     crate::runs::turn_cut::on_cancel(registry, run_id, stamp_activity).await;
-    let StopStart::Waiting(ack) = begin_stop(registry, run_id).await else {
+    let StopStart::Waiting(wait) = begin_stop(registry, run_id).await else {
         return mark_run_cancelled(db, run_id, stamp_activity).await;
     };
     let (registry, db, run_id) = (registry.clone(), db.clone(), run_id.to_string());
     tokio::spawn(async move {
-        finish_stop(&registry, &run_id, ack, STOP_GRACE).await;
+        finish_stop(&registry, &run_id, wait, STOP_GRACE).await;
         if let Err(e) = mark_run_cancelled(&db, &run_id, stamp_activity).await {
             tracing::warn!(event = "run_cancel_failed", run_id = %run_id, error = %e);
         }
@@ -1761,7 +1769,7 @@ const FOLLOW_UP_REFUSED: &str = "run does not accept follow-up input";
 /// resumed run's first included: the workspace is captured for Rewind first,
 /// before the agent can touch it, and the returned turn is the one the
 /// prompt's log line carries.
-async fn send_prompt(
+pub(crate) async fn send_prompt(
     db: &sqlx::SqlitePool,
     registry: &RunRegistry,
     run_id: &str,
@@ -1802,53 +1810,6 @@ async fn mark_prompt_sent(registry: &RunRegistry, run_id: &str) {
 /// How many MCP servers an assembled map hands the sidecar (`Null`: none).
 fn server_count(mcp: &serde_json::Value) -> usize {
     mcp.as_object().map_or(0, |servers| servers.len())
-}
-
-/// A turn of `run_id` just ended (its `result`, or a Codex turn that never
-/// started): start the next follow-up waiting for it, if any. Returns whether
-/// one started, in which case the session must stay open for it (otherwise
-/// the run has no turn in flight any more), and how many could not be handed
-/// over (the session's input closed first).
-pub(crate) async fn start_queued_prompt(
-    db: &sqlx::SqlitePool,
-    registry: &RunRegistry,
-    run_id: &str,
-) -> (bool, usize) {
-    let mut lost = 0;
-    loop {
-        let next = {
-            let mut reg = registry.lock().await;
-            let Some(handle) = reg.get_mut(run_id) else {
-                return (false, lost);
-            };
-            // A stopped session starts nothing more; the drain reports what
-            // still waits as lost when the session ends.
-            if handle.turn_gate.stopping {
-                return (false, lost);
-            }
-            let next = handle.turn_gate.queued.pop_front();
-            handle.turn_gate.busy = next.is_some();
-            next
-        };
-        let Some(prompt) = next else {
-            return (false, lost);
-        };
-        match send_prompt(db, registry, run_id, &prompt.text, &prompt.images, prompt.quote_set.as_deref()).await {
-            Ok(_) => return (true, lost),
-            Err(e) => {
-                tracing::warn!(event = "queued_prompt_failed", run_id = %run_id, error = %e);
-                lost += 1;
-            }
-        }
-    }
-}
-
-/// The run log's warning for follow-ups that waited for a turn but never
-/// reached the engine.
-pub(crate) fn queued_prompts_lost_notice(count: usize) -> String {
-    format!(
-        "⚠ {count} message(s) sent while the agent was working never reached it: the session ended first. Send again to continue."
-    )
 }
 
 /// Switch of [`steer_run`].
@@ -5218,6 +5179,7 @@ pub(crate) async fn resume_run_with(
         buf.push_str(compact_note.as_deref().unwrap_or_default());
     }
 
+    let generation = crate::runs::generation::next();
     {
         let mut reg = registry.lock().await;
         reg.insert(
@@ -5239,6 +5201,7 @@ pub(crate) async fn resume_run_with(
                 claude_account_id: claude_account.as_ref().map(|a| a.id.clone()),
                 codex_account_id: codex_account.as_ref().map(|a| a.id.clone()),
                 turn_gate: TurnGate::default(),
+                generation,
             },
         );
     }
@@ -5261,6 +5224,7 @@ pub(crate) async fn resume_run_with(
         SpawnMarks { command_at, spawned_at, mcp_server_count: Some(mcp_server_count) },
         // Unattended limits cover a fresh start only (`start_run_inner`).
         None,
+        generation,
     ));
 
     Ok(())
@@ -5955,6 +5919,7 @@ mod startup_input_tests {
                 claude_account_id: None,
                 codex_account_id: None,
                 turn_gate: TurnGate::default(),
+                generation: 0,
             },
         );
         queue_first_prompt(input.as_ref(), first_line);
@@ -6215,6 +6180,7 @@ mod prompt_log_tests {
 #[cfg(all(test, unix))]
 mod turn_gate_tests {
     use super::*;
+    use crate::runs::queued_turn::start_queued_prompt;
     use std::time::Duration;
     use tokio::io::{AsyncBufReadExt, BufReader};
 
@@ -6263,6 +6229,7 @@ mod turn_gate_tests {
                 claude_account_id: None,
                 codex_account_id: None,
                 turn_gate: TurnGate { busy, ..Default::default() },
+                generation: 0,
             },
         );
         (db, registry, stdout)
@@ -6312,7 +6279,7 @@ mod turn_gate_tests {
         assert!(log_of(&registry).await.is_empty());
 
         // The turn ends: it goes out now, logged as a prompt of its own.
-        assert_eq!(start_queued_prompt(&db, &registry, "r1").await, (true, 0));
+        assert_eq!(start_queued_prompt(&db, &registry, "r1", 0).await, (true, 0));
         let sent = next_line(&mut out).await.expect("the follow-up reached the engine");
         assert_eq!((sent["type"].as_str(), sent["text"].as_str()), (Some("prompt"), Some("second")));
         let logged: serde_json::Value = serde_json::from_str(log_of(&registry).await.trim()).unwrap();
@@ -6322,7 +6289,7 @@ mod turn_gate_tests {
 
         // Its own turn ends with nothing waiting: the run is idle again, and a
         // follow-up now goes straight out.
-        assert_eq!(start_queued_prompt(&db, &registry, "r1").await, (false, 0));
+        assert_eq!(start_queued_prompt(&db, &registry, "r1", 0).await, (false, 0));
         assert!(!registry.lock().await.get("r1").unwrap().turn_gate.busy);
         send_user_message_inner(&db, &registry, follow_up("third"), false).await.unwrap();
         assert_eq!(next_line(&mut out).await.unwrap()["text"], "third");
@@ -6355,7 +6322,7 @@ mod turn_gate_tests {
         later.quotes = vec![quote("def")];
         later.quote_set = Some("not-a-uuid".into());
         send_user_message_inner(&db, &registry, later, false).await.unwrap();
-        start_queued_prompt(&db, &registry, "r1").await;
+        start_queued_prompt(&db, &registry, "r1", 0).await;
         let log = log_of(&registry).await;
         let second: serde_json::Value = serde_json::from_str(log.lines().nth(1).unwrap()).unwrap();
         let second_set = second["quote_set"].as_str().unwrap().to_string();
@@ -6367,7 +6334,7 @@ mod turn_gate_tests {
 
         // No quotes: the record stays as it was.
         send_user_message_inner(&db, &registry, follow_up("plain"), false).await.ok();
-        start_queued_prompt(&db, &registry, "r1").await;
+        start_queued_prompt(&db, &registry, "r1", 0).await;
         let last: serde_json::Value = serde_json::from_str(log_of(&registry).await.lines().last().unwrap()).unwrap();
         assert_eq!(last["message"]["content"], "plain");
         assert!(last.get("quote_set").is_none());
@@ -6379,10 +6346,10 @@ mod turn_gate_tests {
         for text in ["a", "b"] {
             send_user_message_inner(&db, &registry, follow_up(text), false).await.unwrap();
         }
-        assert_eq!(start_queued_prompt(&db, &registry, "r1").await, (true, 0));
+        assert_eq!(start_queued_prompt(&db, &registry, "r1", 0).await, (true, 0));
         assert_eq!(next_line(&mut out).await.unwrap()["text"], "a");
         assert!(next_line(&mut out).await.is_none(), "b waits for a's turn to end");
-        assert_eq!(start_queued_prompt(&db, &registry, "r1").await, (true, 0));
+        assert_eq!(start_queued_prompt(&db, &registry, "r1", 0).await, (true, 0));
         assert_eq!(next_line(&mut out).await.unwrap()["text"], "b");
     }
 
@@ -6391,7 +6358,7 @@ mod turn_gate_tests {
         let (db, registry, _out) = running(true).await;
         send_user_message_inner(&db, &registry, follow_up("late"), false).await.unwrap();
         registry.lock().await.get_mut("r1").unwrap().stdin.take();
-        assert_eq!(start_queued_prompt(&db, &registry, "r1").await, (false, 1));
+        assert_eq!(start_queued_prompt(&db, &registry, "r1", 0).await, (false, 1));
         // Closed input: refused up front, never queued.
         assert_eq!(
             send_user_message_inner(&db, &registry, follow_up("later"), false).await,
@@ -6477,7 +6444,7 @@ mod turn_gate_tests {
         }
         // The turn ends: the follow-up waiting for it never starts.
         turn_ends(&registry).await;
-        assert_eq!(start_queued_prompt(&db, &registry, "r1").await, (false, 0));
+        assert_eq!(start_queued_prompt(&db, &registry, "r1", 0).await, (false, 0));
         assert!(next_line(&mut out).await.is_none());
         assert_eq!(registry.lock().await.get("r1").unwrap().turn_gate.queued.len(), 1);
     }
@@ -6908,7 +6875,7 @@ mod permission_audit_tests {
             tool_name: "Bash".to_string(),
             tool_input: input,
             ..Default::default()
-        });
+        }, None);
     }
 
     fn payload(run_id: &str, request_id: &str, decision: &str, remember: bool) -> RespondPermissionPayload {
@@ -6977,7 +6944,7 @@ mod permission_audit_tests {
             .await
             .is_err());
         assert!(permission::peek_pending("audit-undelivered", "r").is_some());
-        permission::clear_pending("audit-undelivered");
+        permission::clear_pending("audit-undelivered", 0);
         assert!(lines.tool_records("audit-lost").is_empty());
         assert!(lines.tool_records("audit-undelivered").is_empty());
     }

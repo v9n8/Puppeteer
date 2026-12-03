@@ -247,6 +247,7 @@ mod tests {
                     claude_account_id: None,
                     codex_account_id: None,
                     turn_gate: TurnGate::default(),
+                    generation: 0,
                 },
             );
         }

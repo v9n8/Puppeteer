@@ -15,6 +15,7 @@ use async_trait::async_trait;
 
 use super::{ApproverResolver, BrokerRequest};
 use crate::runs::permission::{BrokerPrompt, PermissionRequestEvent};
+use crate::runs::generation::RegistryGen;
 use crate::runs::{BrokerApprovals, BrokerRuns};
 use tauri::{AppHandle, Emitter};
 
@@ -120,7 +121,14 @@ impl Approver for ModalApprover {
         // listener is attached yet, and a (re)attached listener recovers it from
         // the pending store instead of the prompt never showing up. It also puts
         // the prompt under the run watchdog's "still waiting" reminders.
-        crate::runs::permission::track_pending(evt.clone());
+        // Stamped with the run's live sidecar, so an older one's drain ending
+        // does not withdraw it.
+        use tauri::Manager;
+        let generation = match self.app.try_state::<crate::runs::RunRegistry>() {
+            Some(reg) => reg.lock().await.generation_of(&self.run_id),
+            None => None,
+        };
+        crate::runs::permission::track_pending(evt.clone(), generation);
         // From here on, however this future ends — answered, expired, or DROPPED
         // because the shim hung up (e.g. its Bash call timed out) — the prompt is
         // withdrawn everywhere. Never leave a prompt nobody can act on.

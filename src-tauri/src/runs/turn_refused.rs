@@ -12,13 +12,21 @@
 
 use std::future::Future;
 
+use crate::runs::generation::RegistryGen;
 use crate::runs::RunRegistry;
 
 /// Settles `run_id`'s refused prompt. `start_next` starts the follow-up
 /// queued behind it, if any (true when one started); it does not run when a
-/// Stop was waiting. Returns whether that Stop was.
-pub async fn settle(registry: &RunRegistry, run_id: &str, live_bg_tasks: usize, start_next: impl Future<Output = bool>) -> bool {
-    let stopping = registry.lock().await.get_mut(run_id).is_some_and(|h| {
+/// Stop was waiting. Returns whether that Stop was. Only the entry of the
+/// drain's own `generation` is touched.
+pub async fn settle(
+    registry: &RunRegistry,
+    run_id: &str,
+    generation: u64,
+    live_bg_tasks: usize,
+    start_next: impl Future<Output = bool>,
+) -> bool {
+    let stopping = registry.lock().await.own_mut(run_id, generation).is_some_and(|h| {
         let stopping = h.turn_gate.stop_turn_ended();
         if stopping {
             h.stdin.take();
@@ -30,7 +38,7 @@ pub async fn settle(registry: &RunRegistry, run_id: &str, live_bg_tasks: usize, 
     }
     // Background tasks still running keep the session up, as after a `result`.
     if !start_next.await && live_bg_tasks == 0 {
-        if let Some(h) = registry.lock().await.get_mut(run_id) {
+        if let Some(h) = registry.lock().await.own_mut(run_id, generation) {
             h.stdin.take();
         }
     }
@@ -54,7 +62,7 @@ mod tests {
     async fn a_refused_prompt_with_nothing_queued_ends_the_session() {
         let registry = crate::runs::new_registry();
         let _live = insert_live(&registry, "tr-last", TurnGate::default()).await;
-        assert!(!settle(&registry, "tr-last", 0, async { false }).await);
+        assert!(!settle(&registry, "tr-last", 0, 0, async { false }).await);
         assert!(!input_open(&registry, "tr-last").await);
     }
 
@@ -64,10 +72,10 @@ mod tests {
     async fn a_queued_follow_up_or_a_live_task_keeps_the_session() {
         let registry = crate::runs::new_registry();
         let _next = insert_live(&registry, "tr-next", TurnGate::default()).await;
-        assert!(!settle(&registry, "tr-next", 0, async { true }).await);
+        assert!(!settle(&registry, "tr-next", 0, 0, async { true }).await);
         assert!(input_open(&registry, "tr-next").await);
         let _task = insert_live(&registry, "tr-task", TurnGate::default()).await;
-        settle(&registry, "tr-task", 1, async { false }).await;
+        settle(&registry, "tr-task", 0, 1, async { false }).await;
         assert!(input_open(&registry, "tr-task").await);
     }
 
@@ -81,8 +89,25 @@ mod tests {
             started.store(true, std::sync::atomic::Ordering::SeqCst);
             true
         };
-        assert!(settle(&registry, "tr-stop", 0, next).await);
+        assert!(settle(&registry, "tr-stop", 0, 0, next).await);
         assert!(!started.load(std::sync::atomic::Ordering::SeqCst));
         assert!(!input_open(&registry, "tr-stop").await);
+    }
+
+    /// An older drain's refused prompt leaves the next session alone: its
+    /// input stays open and its waiting Stop is not told.
+    #[tokio::test]
+    async fn another_generation_is_left_alone() {
+        let registry = crate::runs::new_registry();
+        let (ack, mut acked) = tokio::sync::oneshot::channel();
+        let gate = TurnGate { busy: true, stopping: true, stop_ack: Some(ack), ..Default::default() };
+        let _live = insert_live(&registry, "tr-gen", gate).await;
+        registry.lock().await.get_mut("tr-gen").unwrap().generation = 41;
+        assert!(!settle(&registry, "tr-gen", 40, 0, async { false }).await);
+        assert!(input_open(&registry, "tr-gen").await);
+        let reg = registry.lock().await;
+        let gate = &reg.get("tr-gen").unwrap().turn_gate;
+        assert!(gate.busy && gate.stopping && gate.stop_ack.is_some());
+        assert!(acked.try_recv().is_err(), "its Stop is still waiting");
     }
 }

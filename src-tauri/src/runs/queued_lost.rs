@@ -3,37 +3,39 @@
 //! it, before the drain gets to count what never ran, so the "never reached
 //! the agent" notice went missing after a second Stop (or a Stop whose turn
 //! did not end in time). The count is parked here until that drain reads it.
+//!
+//! Keyed by the sidecar generation too (`generation`): a count parked for one
+//! process is told by that process' drain only, and the next process
+//! starting cannot erase it before then.
 
 use std::collections::HashMap;
 use std::sync::{Mutex as StdMutex, OnceLock};
 
+use crate::runs::generation::RegistryGen;
 use crate::runs::RunHandles;
 
-fn lost() -> &'static StdMutex<HashMap<String, usize>> {
-    static LOST: OnceLock<StdMutex<HashMap<String, usize>>> = OnceLock::new();
+type Key = (String, u64);
+
+fn lost() -> &'static StdMutex<HashMap<Key, usize>> {
+    static LOST: OnceLock<StdMutex<HashMap<Key, usize>>> = OnceLock::new();
     LOST.get_or_init(Default::default)
 }
 
-pub(crate) fn record(run_id: &str, count: usize) {
+pub(crate) fn record(run_id: &str, generation: u64, count: usize) {
     if count > 0 {
-        lost().lock().unwrap_or_else(|e| e.into_inner()).insert(run_id.to_string(), count);
+        lost().lock().unwrap_or_else(|e| e.into_inner()).insert((run_id.to_string(), generation), count);
     }
 }
 
-/// The parked count for `run_id` (0 when none), removed so it is told once.
-pub(crate) fn take(run_id: &str) -> usize {
-    lost().lock().unwrap_or_else(|e| e.into_inner()).remove(run_id).unwrap_or(0)
+/// The count parked for `run_id`'s `generation` (0 when none), removed so it is told once.
+pub(crate) fn take(run_id: &str, generation: u64) -> usize {
+    lost().lock().unwrap_or_else(|e| e.into_inner()).remove(&(run_id.to_string(), generation)).unwrap_or(0)
 }
 
-/// A new session of the run starts: nothing from an earlier one carries over.
-pub(crate) fn clear(run_id: &str) {
-    take(run_id);
-}
-
-/// `reg.remove(run_id)` for a kill, recording the follow-ups it drops.
-pub(crate) fn remove(reg: &mut HashMap<String, RunHandles>, run_id: &str) -> Option<RunHandles> {
-    let handles = reg.remove(run_id)?;
-    record(run_id, handles.turn_gate.queued.len());
+/// `reg.remove(run_id)` of `generation` for a kill, recording the follow-ups it drops.
+pub(crate) fn remove(reg: &mut HashMap<String, RunHandles>, run_id: &str, generation: u64) -> Option<RunHandles> {
+    let handles = reg.remove_own(run_id, generation)?;
+    record(run_id, generation, handles.turn_gate.queued.len());
     Some(handles)
 }
 
@@ -42,30 +44,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn record_take_and_clear() {
-        assert_eq!(take("ql-a"), 0);
-        record("ql-a", 2);
-        assert_eq!(take("ql-a"), 2);
-        assert_eq!(take("ql-a"), 0, "told once");
+    fn record_and_take_per_generation() {
+        assert_eq!(take("ql-a", 1), 0);
+        record("ql-a", 1, 2);
+        assert_eq!(take("ql-a", 1), 2);
+        assert_eq!(take("ql-a", 1), 0, "told once");
 
-        record("ql-b", 0);
-        assert_eq!(take("ql-b"), 0, "nothing parked for an empty queue");
+        record("ql-b", 1, 0);
+        assert_eq!(take("ql-b", 1), 0, "nothing parked for an empty queue");
 
-        record("ql-c", 3);
-        clear("ql-c");
-        assert_eq!(take("ql-c"), 0, "a new session starts from nothing");
+        // A Stop of generation 3 parked 3; generation 4 started and had 1
+        // parked: each drain tells its own count, neither erases the other.
+        record("ql-c", 3, 3);
+        record("ql-c", 4, 1);
+        assert_eq!(take("ql-c", 3), 3);
+        assert_eq!(take("ql-c", 4), 1);
     }
 
+    /// The drain counts its own generation's parked prompts, and no longer
+    /// clears the run's counts when it starts.
     #[test]
-    fn the_drain_counts_parked_prompts_and_a_new_session_clears_them() {
+    fn the_drain_counts_its_own_parked_prompts() {
         let src = include_str!("sidecar.rs").replace("\r\n", "\n");
         let drain = &src[src.find("pub async fn drain_sidecar(").expect("drain_sidecar")..];
-        let body = &drain[drain.find(") {\n").expect("drain body")..];
-        let first = body.lines().nth(1).unwrap_or_default().trim();
-        assert_eq!(first, "crate::runs::queued_lost::clear(&run_id);");
-        let notice = body.find("let lost = registry").expect("the drain's lost count");
-        let count = &body[notice..notice + body[notice..].find(';').unwrap()];
-        assert!(count.contains("+ crate::runs::queued_lost::take(&run_id)"), "{count}");
+        assert!(!drain.contains("queued_lost::clear("));
+        assert!(drain.contains("super::drain_end::lost_follow_ups(&mut *registry.lock().await, &run_id, generation);"));
+        let end = include_str!("drain_end.rs").replace("\r\n", "\n");
+        assert!(end.contains("+ crate::runs::queued_lost::take(run_id, generation)"));
     }
 
     // The stand-in sidecar is `cat`, which Windows does not ship.
@@ -105,6 +110,7 @@ mod tests {
                     claude_account_id: None,
                     codex_account_id: None,
                     turn_gate,
+                    generation: 0,
                 },
             );
             registry
@@ -116,7 +122,7 @@ mod tests {
             assert!(matches!(begin_stop(&registry, "ql-stop2").await, StopStart::Waiting(_)));
             assert!(matches!(begin_stop(&registry, "ql-stop2").await, StopStart::Done(StopOutcome::Killed)));
             assert!(registry.lock().await.is_empty());
-            assert_eq!(super::take("ql-stop2"), 2);
+            assert_eq!(super::take("ql-stop2", 0), 2);
         }
 
         // One Stop leaves the queue in the registry for the drain to count, as
@@ -126,7 +132,7 @@ mod tests {
             let registry = busy_with_queue("ql-stop1", 2).await;
             assert!(matches!(begin_stop(&registry, "ql-stop1").await, StopStart::Waiting(_)));
             assert_eq!(registry.lock().await.get("ql-stop1").unwrap().turn_gate.queued.len(), 2);
-            assert_eq!(super::take("ql-stop1"), 0);
+            assert_eq!(super::take("ql-stop1", 0), 0);
         }
     }
 }

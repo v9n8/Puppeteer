@@ -24,6 +24,7 @@
 use crate::runs::liveness::{
     Action as LivenessAction, Liveness, SIDECAR_EXIT_GRACE, WATCHDOG_TICK,
 };
+use crate::runs::generation::RegistryGen;
 use crate::runs::permission::PermissionRequestEvent;
 use crate::runs::turn_timing::{SpawnMarks, TurnTiming};
 use crate::{conductor::idle, runs::RunRegistry};
@@ -450,8 +451,8 @@ pub async fn drain_sidecar(
     spawn_marks: SpawnMarks,
     // Minutes an unattended turn may run (`runs::unattended`); None = no clock.
     time_limit: Option<u32>,
+    generation: u64,
 ) {
-    crate::runs::queued_lost::clear(&run_id);
     let mut stdout_reader = BufReader::new(stdout).lines();
     let mut stderr_reader = BufReader::new(stderr).lines();
 
@@ -517,7 +518,7 @@ pub async fn drain_sidecar(
     if !project_id.is_empty() {
         let _ = app.emit(
             "run:activated",
-            serde_json::json!({ "run_id": run_id, "project_id": project_id }),
+            serde_json::json!({ "run_id": run_id, "project_id": project_id, "generation": generation }),
         );
     }
 
@@ -657,10 +658,11 @@ pub async fn drain_sidecar(
         buf: &Arc<TokioMutex<String>>,
         bus: &Option<crate::remote::RemoteBus>,
         run_id: &str,
+        generation: u64,
     ) -> bool {
-        let (started, lost) = crate::commands::runs::start_queued_prompt(db, registry, run_id).await;
+        let (started, lost) = super::queued_turn::start_queued_prompt(db, registry, run_id, generation).await;
         if lost > 0 {
-            let notice = crate::commands::runs::queued_prompts_lost_notice(lost);
+            let notice = super::queued_turn::queued_prompts_lost_notice(lost);
             watchdog_line(app, buf, bus, run_id, "warn", &notice).await;
         }
         started
@@ -759,7 +761,7 @@ pub async fn drain_sidecar(
                 if exit_deadline.is_none() {
                     let exited = {
                         let mut reg = registry.lock().await;
-                        reg.get_mut(&run_id)
+                        reg.own_mut(&run_id, generation)
                             .map(|h| matches!(h.child.try_wait(), Ok(Some(_))))
                             .unwrap_or(false)
                     };
@@ -778,11 +780,11 @@ pub async fn drain_sidecar(
                     let mut reg = registry.lock().await;
                     // A follow-up sent in the window has not streamed yet: its
                     // turn is coming, and its own `result` closes instead.
-                    if let Some(handles) = reg.get_mut(&run_id).filter(|h| !h.turn_gate.busy) {
+                    if let Some(handles) = reg.own_mut(&run_id, generation).filter(|h| !h.turn_gate.busy) {
                         handles.stdin.take();
                     }
                     drop(reg);
-                    super::bg_tasks::publish(&app, &registry, &run_id, &mut bg_last).await;
+                    super::bg_tasks::publish(&app, &registry, &run_id, generation, &mut bg_last).await;
                 }
             }
             // The session is provably over (`_puppeteer_closed`, or the sidecar process
@@ -791,7 +793,7 @@ pub async fn drain_sidecar(
             // and finish the run. The descendants are NOT killed (they may be
             // legitimate, e.g. a dev server); they are reported with their group.
             _ = super::deadline::sleep_until(exit_deadline) => {
-                let pgid = registry.lock().await.get(&run_id).and_then(|h| h.pgid);
+                let pgid = registry.lock().await.own(&run_id, generation).and_then(|h| h.pgid);
                 watchdog_line(&app, &log_buf, &remote_bus, &run_id, "warn", &detach_notice(pgid)).await;
                 detached = true;
                 break;
@@ -799,7 +801,7 @@ pub async fn drain_sidecar(
             // Most of an unattended turn's time is gone: ask it once to wrap up.
             _ = super::deadline::sleep_until(wrap_up_at) => {
                 wrap_up_at = None;
-                super::unattended::send_wrap_up(&registry, &run_id).await;
+                super::unattended::send_wrap_up(&registry, &run_id, generation).await;
             }
             // An unattended turn ran out of time: say why, then kill the
             // sidecar; the run ends `failed` once its process is gone.
@@ -809,7 +811,7 @@ pub async fn drain_sidecar(
                 watchdog_line(&app, &log_buf, &remote_bus, &run_id, "warn", &reason).await;
                 unresolved_error = true;
                 stop_reason = Some(reason);
-                crate::runs::unattended::stop_sidecar(&registry, &run_id).await;
+                crate::runs::unattended::stop_sidecar(&registry, &run_id, generation).await;
             }
             line = stdout_reader.next_line() => {
                 match line {
@@ -907,7 +909,7 @@ pub async fn drain_sidecar(
                                 // attached now (a re-attached one recovers it from
                                 // this store), and an answer that races in from a phone
                                 // must find it pending or it is refused.
-                                crate::runs::permission::track_pending(evt.clone());
+                                crate::runs::permission::track_pending(evt.clone(), Some(generation));
                                 // Remote tap: forward the permission_request with full
                                 // context so a Controller can decide (FR-006/BR-007).
                                 // Conductor workers use the SAME flow as any session:
@@ -1040,9 +1042,9 @@ pub async fn drain_sidecar(
                             // (Codex refused turn/start; the error came before it.)
                             // No `result` follows: the turn is settled here.
                             (Some(_), "_puppeteer_turn_failed") => {
-                                let next = start_queued_turn(&app, &db_pool, &registry, &log_buf, &remote_bus, &run_id);
-                                if !super::turn_refused::settle(&registry, &run_id, live_bg_tasks, next).await {
-                                    super::bg_tasks::publish(&app, &registry, &run_id, &mut bg_last).await;
+                                let next = start_queued_turn(&app, &db_pool, &registry, &log_buf, &remote_bus, &run_id, generation);
+                                if !super::turn_refused::settle(&registry, &run_id, generation, live_bg_tasks, next).await {
+                                    super::bg_tasks::publish(&app, &registry, &run_id, generation, &mut bg_last).await;
                                 }
                             }
                             // ---- control: lifecycle (swallow) -------------------
@@ -1063,7 +1065,7 @@ pub async fn drain_sidecar(
                                     .and_then(|c| c.as_str())
                                     .map(str::to_string);
                                 let mut reg = registry.lock().await;
-                                if let Some(handles) = reg.get_mut(&run_id) {
+                                if let Some(handles) = reg.own_mut(&run_id, generation) {
                                     handles.stdin.take();
                                 }
                                 drop(reg);
@@ -1143,7 +1145,7 @@ pub async fn drain_sidecar(
                                 {
                                     if let Some(tasks) = v.get("tasks") {
                                         live_bg_tasks = count_blocking_bg_tasks(tasks);
-                                        if let Some(handles) = registry.lock().await.get_mut(&run_id) {
+                                        if let Some(handles) = registry.lock().await.own_mut(&run_id, generation) {
                                             let next = super::bg_tasks::blocking_tasks(tasks);
                                             handles.turn_gate.bg_tasks = super::bg_tasks::merge_started(&handles.turn_gate.bg_tasks, next, &chrono::Utc::now().to_rfc3339());
                                         }
@@ -1175,7 +1177,7 @@ pub async fn drain_sidecar(
                                         // re-arm when it drains.
                                         drain_close_deadline = None;
                                     }
-                                    super::bg_tasks::publish(&app, &registry, &run_id, &mut bg_last).await;
+                                    super::bg_tasks::publish(&app, &registry, &run_id, generation, &mut bg_last).await;
                                 }
                                 // Any wake-turn activity cancels a pending deferred
                                 // drain-close: the turn is live, so its own `result` will
@@ -1190,10 +1192,10 @@ pub async fn drain_sidecar(
                                     // before any turn.
                                     if !gate_marked && v.get("type").and_then(|x| x.as_str()) != Some("system") {
                                         gate_marked = true;
-                                        if let Some(handles) = registry.lock().await.get_mut(&run_id) {
+                                        if let Some(handles) = registry.lock().await.own_mut(&run_id, generation) {
                                             handles.turn_gate.busy = true;
                                         }
-                                        super::bg_tasks::publish(&app, &registry, &run_id, &mut bg_last).await;
+                                        super::bg_tasks::publish(&app, &registry, &run_id, generation, &mut bg_last).await;
                                         if let Some(cst) = app.try_state::<crate::conductor::ConductorState>() {
                                             // A worker's idle report no longer covers it (BG-04).
                                             if cst.is_tracked_worker(&run_id) {
@@ -1245,7 +1247,7 @@ pub async fn drain_sidecar(
                                         let prompt_at = registry
                                             .lock()
                                             .await
-                                            .get_mut(&run_id)
+                                            .own_mut(&run_id, generation)
                                             .and_then(|h| h.turn_gate.prompt_at.take());
                                         let record = timing.finish(now.into_std(), prompt_at, &engine);
                                         tracing::info!(target: "puppeteer::turn_timing", run_id = %run_id, timing = %record);
@@ -1258,7 +1260,7 @@ pub async fn drain_sidecar(
                                     let stopping = registry
                                         .lock()
                                         .await
-                                        .get_mut(&run_id)
+                                        .own_mut(&run_id, generation)
                                         .is_some_and(|h| h.turn_gate.stop_turn_ended());
                                     // A follow-up sent during this turn starts now,
                                     // as a turn of its own: keep the session open.
@@ -1266,22 +1268,22 @@ pub async fn drain_sidecar(
                                     // before the user's turn ended: that turn is
                                     // still running.
                                     if user_turn_ended_once {
-                                        if let Some(handles) = registry.lock().await.get_mut(&run_id) {
+                                        if let Some(handles) = registry.lock().await.own_mut(&run_id, generation) {
                                             handles.turn_gate.turn_ended_at = Some(crate::conductor::turn_key::stamp());
                                         }
                                     }
                                     let next_turn = !stopping
                                         && user_turn_ended_once
-                                        && start_queued_turn(&app, &db_pool, &registry, &log_buf, &remote_bus, &run_id).await;
+                                        && start_queued_turn(&app, &db_pool, &registry, &log_buf, &remote_bus, &run_id, generation).await;
                                     let closing = stopping
                                         || (!next_turn && result_should_close_stdin(v, live_bg_tasks, user_turn_ended_once));
                                     if closing {
                                         let mut reg = registry.lock().await;
-                                        if let Some(handles) = reg.get_mut(&run_id) {
+                                        if let Some(handles) = reg.own_mut(&run_id, generation) {
                                             handles.stdin.take();
                                         }
                                     } else if !next_turn
-                                        && crate::runs::account_switch::stop_if_switched(&db_pool, &registry, &run_id).await
+                                        && crate::runs::account_switch::stop_if_switched(&db_pool, &registry, &run_id, generation).await
                                             == crate::runs::account_switch::SwitchOutcome::Restarted
                                     {
                                         // Switched to another account during the turn (RT-04):
@@ -1306,7 +1308,7 @@ pub async fn drain_sidecar(
                                             cst.notify_conductor_turn_ended(run_id.clone());
                                         }
                                     }
-                                    super::bg_tasks::publish(&app, &registry, &run_id, &mut bg_last).await;
+                                    super::bg_tasks::publish(&app, &registry, &run_id, generation, &mut bg_last).await;
                                     // This turn's usage is now recorded. Re-check
                                     // the global budget; if it tipped over, tell
                                     // the UI to lock the composer so the next turn
@@ -1405,7 +1407,7 @@ pub async fn drain_sidecar(
         drain_trailing_lines(&mut stderr_reader, SIDECAR_EXIT_GRACE).await
     };
     if !stderr_complete {
-        let pgid = registry.lock().await.get(&run_id).and_then(|h| h.pgid);
+        let pgid = registry.lock().await.own(&run_id, generation).and_then(|h| h.pgid);
         watchdog_line(
             &app,
             &log_buf,
@@ -1436,15 +1438,9 @@ pub async fn drain_sidecar(
     }
 
     // Follow-ups still waiting for a turn can never start now: say so.
-    let lost = registry
-        .lock()
-        .await
-        .get_mut(&run_id)
-        .map(|h| std::mem::take(&mut h.turn_gate.queued).len())
-        .unwrap_or(0)
-        + crate::runs::queued_lost::take(&run_id);
+    let lost = super::drain_end::lost_follow_ups(&mut *registry.lock().await, &run_id, generation);
     if lost > 0 {
-        let notice = crate::commands::runs::queued_prompts_lost_notice(lost);
+        let notice = super::queued_turn::queued_prompts_lost_notice(lost);
         watchdog_line(&app, &log_buf, &remote_bus, &run_id, "warn", &notice).await;
     }
 
@@ -1456,19 +1452,13 @@ pub async fn drain_sidecar(
     }
 
     // The sidecar is gone, so any request it was blocked on can never be answered.
-    crate::runs::permission::clear_pending(&run_id);
+    crate::runs::permission::clear_pending(&run_id, generation);
 
     // How the sidecar process ended. stdout EOF usually lands just before the
     // exit, so poll briefly — without holding the registry lock across the wait.
     let mut exit_status: Option<std::process::ExitStatus> = None;
     for _ in 0..60 {
-        let polled = {
-            let mut reg = registry.lock().await;
-            match reg.get_mut(&run_id) {
-                Some(h) => h.child.try_wait().ok().flatten().map(Some),
-                None => Some(None), // cancelled: removed by cancel_run
-            }
-        };
+        let polled = super::drain_end::poll_exit(&mut *registry.lock().await, &run_id, generation);
         if let Some(status) = polled {
             exit_status = status;
             break;
@@ -1482,33 +1472,11 @@ pub async fn drain_sidecar(
     // turn's `run:done` — otherwise the webview applies them out of order and
     // shows the live worker as finished.
     let mut reg = registry.lock().await;
-    // Cancelled iff the entry was already removed by cancel_run (not by an
-    // account switch), or a Stop ended the session by interrupting its turn.
-    let stopping = reg.remove(&run_id).map(|h| h.turn_gate.stopping);
-    let was_cancelled = super::account_switch::ended_as_cancelled(&db_pool, &run_id, stopping).await;
-    let final_status = final_run_status(
-        was_cancelled,
-        unresolved_error,
-        closed_code,
-        closed_signal.as_deref(),
-        exit_status,
-    );
-    let finished_at = crate::conductor::turn_key::exit_stamp(&run_id, final_status);
-    // A turn finishing is not user activity, so it must not float the run in
-    // History. last_activity_at is only pinned to the run's existing sort key
-    // (old row values) so the new finished_at can't take over the COALESCE.
-    crate::runs::db_retry::execute_with_retry("status", &run_id, || sqlx::query(
-        "UPDATE runs SET status = ?, finished_at = ?, \
-         last_activity_at = COALESCE(last_activity_at, finished_at, started_at, created_at, ?), \
-         output_path = ? WHERE id = ?",
-    )
-    .bind(final_status)
-    .bind(&finished_at)
-    .bind(&finished_at)
-    .bind(log_path.to_string_lossy().into_owned())
-    .bind(&run_id)
-    .execute(&db_pool))
-    .await;
+    let facts = super::drain_end::ExitFacts { unresolved_error, closed_code, closed_signal: closed_signal.as_deref(), exit_status };
+    let Some(final_status) = super::drain_end::settle(&mut reg, &db_pool, &run_id, generation, &facts, &log_path).await else {
+        // A newer session owns the run: it writes, announces and ends it.
+        return;
+    };
     super::unread::mark_finished_unread(&app, &db_pool, &run_id).await;
 
     // Read from the DB, not memory: a quota stop's registry entry may already
@@ -1530,7 +1498,7 @@ pub async fn drain_sidecar(
             end_reason: end_reason.clone(),
         });
     }
-    let mut done = serde_json::json!({ "run_id": run_id, "status": final_status });
+    let mut done = serde_json::json!({ "run_id": run_id, "status": final_status, "generation": generation });
     if let Some(reason) = stop_reason {
         done["reason"] = Value::String(reason);
     }
@@ -1615,7 +1583,7 @@ fn detach_notice(pgid: Option<u32>) -> String {
 /// `_puppeteer_error`, reported a non-zero code or a signal with `_puppeteer_closed`, or
 /// the process exited unsuccessfully. An unknown exit status (not reaped yet,
 /// or left running when we stopped waiting) counts as success.
-fn final_run_status(
+pub(crate) fn final_run_status(
     was_cancelled: bool,
     unresolved_error: bool,
     closed_code: Option<i64>,

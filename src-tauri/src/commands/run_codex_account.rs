@@ -138,6 +138,7 @@ mod tests {
                 claude_account_id: None,
                 codex_account_id: Some("c1".into()),
                 turn_gate: TurnGate { busy, ..Default::default() },
+                generation: 0,
             },
         );
         registry

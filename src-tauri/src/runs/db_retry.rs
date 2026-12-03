@@ -178,8 +178,12 @@ mod tests {
     /// `let _ =` is left on them.
     #[test]
     fn the_drain_retries_its_status_and_session_writes() {
-        let src = include_str!("sidecar.rs").replace("\r\n", "\n");
-        for marker in ["\"UPDATE runs SET status = ?, finished_at = ?", "\"UPDATE runs SET session_id = ? WHERE id = ?\""] {
+        let sidecar = include_str!("sidecar.rs").replace("\r\n", "\n");
+        let drain_end = include_str!("drain_end.rs").replace("\r\n", "\n");
+        for (src, marker) in [
+            (&drain_end, "\"UPDATE runs SET status = ?, finished_at = ?"),
+            (&sidecar, "\"UPDATE runs SET session_id = ? WHERE id = ?\""),
+        ] {
             let at = src.find(marker).unwrap_or_else(|| panic!("missing {marker}"));
             // From the end of the statement before it.
             let head = &src[src[..at].rfind(";\n").unwrap_or(0)..at];

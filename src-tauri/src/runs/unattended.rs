@@ -20,6 +20,7 @@
 //! controller cannot lift the limits of the runs it starts.
 
 use crate::db::Db;
+use crate::runs::generation::RegistryGen;
 use crate::runs::RunRegistry;
 use std::time::Duration;
 use tokio::process::Command;
@@ -110,11 +111,11 @@ pub fn clock(minutes: Option<u32>) -> (Option<Instant>, Option<Instant>) {
 /// Steer the turn in flight to wrap up, the way a user's steer goes (the drain
 /// logs it on the engine's `_puppeteer_steered`). Never waits for the write.
 /// Nothing is sent to an idle session (a steer there would start a turn) or to
-/// one a Stop is ending. True when the steer was queued.
-pub async fn send_wrap_up(registry: &RunRegistry, run_id: &str) -> bool {
+/// one a Stop is ending, nor to another generation's. True when the steer was queued.
+pub async fn send_wrap_up(registry: &RunRegistry, run_id: &str, generation: u64) -> bool {
     let reg = registry.lock().await;
     let Some(input) = reg
-        .get(run_id)
+        .own(run_id, generation)
         .filter(|h| h.turn_gate.busy && !h.turn_gate.stopping)
         .and_then(|h| h.stdin.as_ref())
     else {
@@ -143,9 +144,10 @@ pub fn time_reason(minutes: u32) -> String {
 }
 
 /// The turn's time ran out: kill its sidecar's process group, so the drain
-/// sees the process go and ends the run. False when the run is not live here.
-pub async fn stop_sidecar(registry: &RunRegistry, run_id: &str) -> bool {
-    let pgid = registry.lock().await.get(run_id).and_then(|h| h.pgid);
+/// sees the process go and ends the run. False when the run is not live here
+/// in that `generation`.
+pub async fn stop_sidecar(registry: &RunRegistry, run_id: &str, generation: u64) -> bool {
+    let pgid = registry.lock().await.own(run_id, generation).and_then(|h| h.pgid);
     pgid.is_some_and(crate::runs::sidecar::kill_process_group)
 }
 
@@ -233,7 +235,7 @@ mod tests {
         let between = &src[wrap_up..out_of_time];
         assert!(!between.contains("tokio::select!") && !between.contains("loop {"), "same select!");
         assert!(between.contains("wrap_up_at = None;"), "sent once");
-        assert!(between.contains("super::unattended::send_wrap_up(&registry, &run_id).await;"));
+        assert!(between.contains("super::unattended::send_wrap_up(&registry, &run_id, generation).await;"));
         let select = src[..wrap_up].rfind("tokio::select! {").unwrap();
         assert!(src[select..wrap_up].contains("_ = flush_tick.tick() =>"), "inside the drain's select!");
     }
@@ -266,17 +268,19 @@ mod tests {
                 claude_account_id: None,
                 codex_account_id: None,
                 turn_gate: TurnGate::default(),
+                generation: 0,
             },
         );
 
         // Idle (the turn ended before 80 %): a steer would start a turn.
-        assert!(!send_wrap_up(&registry, "r").await);
-        assert!(!send_wrap_up(&registry, "other").await);
+        assert!(!send_wrap_up(&registry, "r", 0).await);
+        assert!(!send_wrap_up(&registry, "other", 0).await);
         registry.lock().await.get_mut("r").unwrap().turn_gate.stopping = true;
         registry.lock().await.get_mut("r").unwrap().turn_gate.busy = true;
-        assert!(!send_wrap_up(&registry, "r").await, "a Stop is ending the turn");
+        assert!(!send_wrap_up(&registry, "r", 0).await, "a Stop is ending the turn");
         registry.lock().await.get_mut("r").unwrap().turn_gate.stopping = false;
-        assert!(send_wrap_up(&registry, "r").await);
+        assert!(!send_wrap_up(&registry, "r", 1).await, "another generation's turn");
+        assert!(send_wrap_up(&registry, "r", 0).await);
 
         let mut lines = tokio::io::BufReader::new(reader).lines();
         let line = tokio::time::timeout(Duration::from_secs(5), lines.next_line()).await.unwrap().unwrap().unwrap();
@@ -314,11 +318,15 @@ mod tests {
                 claude_account_id: None,
                 codex_account_id: None,
                 turn_gate: TurnGate::default(),
+                generation: 0,
             },
         );
 
-        assert!(!stop_sidecar(&registry, "other").await);
-        assert!(stop_sidecar(&registry, "r").await);
+        assert!(!stop_sidecar(&registry, "other", 0).await);
+        // Another generation's process is left running and registered.
+        assert!(!stop_sidecar(&registry, "r", 1).await);
+        assert!(registry.lock().await.get_mut("r").unwrap().child.try_wait().unwrap().is_none());
+        assert!(stop_sidecar(&registry, "r", 0).await);
         let status = tokio::time::timeout(std::time::Duration::from_secs(5), async {
             registry.lock().await.get_mut("r").unwrap().child.wait().await.unwrap()
         })

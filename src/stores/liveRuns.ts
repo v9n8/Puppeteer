@@ -15,6 +15,7 @@ import { COMPLETE_PAGING, toolIndexOf, type LivePaging } from '@/lib/livePaging'
 import { standingPermissionDecision } from '@/lib/permissionMemory'
 import { settleAfterTwoPasses, untrackedRunningRows } from '@/lib/runReconcile'
 import { readSnapshot, type BackgroundState } from '@/lib/backgroundTasks'
+import { isStaleDone, noteActivated } from '@/lib/runGeneration'
 import { EVT_SCHEDULES_CHANGED, SCHEDULE_WRITE_TOOL } from '@/lib/schedules'
 import type { PermissionRequest } from '@/components/PermissionPrompt.vue'
 import { useRunsStore } from './runs'
@@ -185,6 +186,8 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
   // Side tables that don't need to be reactive (and shouldn't be proxied).
   const toolIndexes = new Map<string, Map<string, number>>()
   const unlisteners = new Map<string, UnlistenFn[]>()
+  // Highest sidecar generation `run:activated` announced per run (`runGeneration`).
+  const activatedGenerations = new Map<string, number>()
   // Subscribers notified when a run emits `run:done`. Kept across turns on
   // purpose — a persistent run fires this on EVERY finished turn, and a
   // subscriber can re-arm its listeners before the next turn.
@@ -412,7 +415,8 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
    * the terminal status from its last `run:done` and becomes evictable while
    * running.
    */
-  async function activate(runId: string, projectId: string) {
+  async function activate(runId: string, projectId: string, generation?: unknown) {
+    noteActivated(activatedGenerations, runId, generation)
     activeRunIds.add(runId)
     const s = ensure(runId, projectId)
     s.status = 'running'
@@ -535,7 +539,8 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     )
 
     fns.push(
-      await listen<{ run_id: string; status: string; reason?: string; end_reason?: string }>(`run:done:${runId}`, (event) => {
+      await listen<{ run_id: string; status: string; reason?: string; end_reason?: string; generation?: number }>(`run:done:${runId}`, (event) => {
+        if (isStaleDone(activatedGenerations, runId, event.payload.generation)) return
         flushEvents() // drain any events still buffered this frame before stopping
         settlePartials(s.entries) // a sidecar that died mid-block sent no `result`
         activeRunIds.delete(runId)

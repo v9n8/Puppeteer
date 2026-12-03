@@ -395,7 +395,7 @@ mod tests {
         let b = body(&src, "pub async fn drain_sidecar(");
         let hook = b.find("super::unread::mark_finished_unread(&app, &db_pool, &run_id).await;").expect("hook");
         assert_eq!(b.matches("unread::mark_finished_unread(").count(), 1);
-        assert!(b.find("\"UPDATE runs SET status = ?, finished_at = ?").unwrap() < hook);
+        assert!(b.find("super::drain_end::settle(").unwrap() < hook, "after the final status is written");
         assert!(hook < b.find("run:done:").unwrap());
     }
 

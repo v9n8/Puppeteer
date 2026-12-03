@@ -112,6 +112,9 @@ pub fn model_of(last_model: Option<&str>) -> Option<String> {
 pub struct PendingPermission {
     pub event: PermissionRequestEvent,
     pub requested_at: chrono::DateTime<chrono::Utc>,
+    /// The run's sidecar generation the request was raised for (`generation`);
+    /// None when no process of the run was registered then.
+    pub generation: Option<u64>,
 }
 
 /// run_id -> open requests, in arrival order.
@@ -120,11 +123,12 @@ fn pending_store() -> &'static Mutex<HashMap<String, Vec<PendingPermission>>> {
     PENDING.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// Record a request the drain just emitted.
-pub fn track_pending(event: PermissionRequestEvent) {
+/// Record a request the drain (or the broker) just emitted for the run's
+/// sidecar `generation`.
+pub fn track_pending(event: PermissionRequestEvent, generation: Option<u64>) {
     let requested_at = event.requested_at.unwrap_or_else(chrono::Utc::now);
     let mut map = pending_store().lock().unwrap_or_else(|e| e.into_inner());
-    map.entry(event.run_id.clone()).or_default().push(PendingPermission { event, requested_at });
+    map.entry(event.run_id.clone()).or_default().push(PendingPermission { event, requested_at, generation });
 }
 
 /// Withdraw a request that ends without an answer: the sidecar settled it
@@ -185,10 +189,18 @@ pub fn peek_pending(run_id: &str, request_id: &str) -> Option<PendingPermission>
         .cloned()
 }
 
-/// Drop every open request of a run whose sidecar has exited.
-pub fn clear_pending(run_id: &str) {
+/// Drop the open requests of a run whose sidecar `generation` has exited:
+/// its own and unstamped ones. A request of the run's next process stays
+/// answerable.
+pub fn clear_pending(run_id: &str, generation: u64) {
     let mut map = pending_store().lock().unwrap_or_else(|e| e.into_inner());
-    map.remove(run_id);
+    let Some(list) = map.get_mut(run_id) else {
+        return;
+    };
+    list.retain(|p| p.generation.is_some_and(|g| g != generation));
+    if list.is_empty() {
+        map.remove(run_id);
+    }
 }
 
 /// Snapshot of the requests a run is still waiting on (oldest first).
@@ -281,9 +293,9 @@ mod tests {
             model: Some("gpt-5.1-codex".to_string()),
             requested_at: Some(at()),
             ..evt(run, "a")
-        });
+        }, None);
         let before = chrono::Utc::now();
-        track_pending(evt(run, "b"));
+        track_pending(evt(run, "b"), None);
 
         let a = peek_pending(run, "a").expect("pending");
         assert_eq!(a.requested_at, at());
@@ -296,14 +308,14 @@ mod tests {
         let b = peek_pending(run, "b").expect("pending");
         assert!(b.requested_at >= before, "no event time: stamped now");
         assert_eq!(b.event.requested_at, None);
-        clear_pending(run);
+        clear_pending(run, 0);
     }
 
     #[test]
     fn tracks_resolves_and_clears() {
         let run = "test-run-pending-store";
-        track_pending(evt(run, "a"));
-        track_pending(evt(run, "b"));
+        track_pending(evt(run, "a"), None);
+        track_pending(evt(run, "b"), None);
         let ids: Vec<String> = pending_for(run).into_iter().map(|p| p.event.request_id).collect();
         assert_eq!(ids, vec!["a", "b"]);
 
@@ -311,14 +323,14 @@ mod tests {
         let ids: Vec<String> = pending_for(run).into_iter().map(|p| p.event.request_id).collect();
         assert_eq!(ids, vec!["b"]);
 
-        clear_pending(run);
+        clear_pending(run, 0);
         assert!(pending_for(run).is_empty());
     }
 
     #[test]
     fn only_one_claim_wins_and_a_failed_delivery_can_be_retried() {
         let run = "test-run-claim";
-        track_pending(evt(run, "a"));
+        track_pending(evt(run, "a"), None);
         let first = take_pending(run, "a").expect("first claim wins");
         assert!(take_pending(run, "a").is_none(), "a second answer must lose");
         assert!(peek_pending(run, "a").is_none());
@@ -326,21 +338,37 @@ mod tests {
         assert!(peek_pending(run, "a").is_some(), "restored for a retry");
         assert!(take_pending(run, "a").is_some());
         assert!(take_pending(run, "missing").is_none());
-        clear_pending(run);
+        clear_pending(run, 0);
     }
 
     #[test]
     fn all_pending_spans_every_run() {
         let (r1, r2) = ("test-run-all-pending-1", "test-run-all-pending-2");
-        track_pending(evt(r1, "x1"));
-        track_pending(evt(r2, "x2"));
+        track_pending(evt(r1, "x1"), None);
+        track_pending(evt(r2, "x2"), None);
         let ids: Vec<String> = all_pending()
             .into_iter()
             .filter(|p| p.event.run_id == r1 || p.event.run_id == r2)
             .map(|p| p.event.request_id)
             .collect();
         assert!(ids.contains(&"x1".to_string()) && ids.contains(&"x2".to_string()));
-        clear_pending(r1);
-        clear_pending(r2);
+        clear_pending(r1, 0);
+        clear_pending(r2, 0);
+    }
+
+    /// The tail of a sidecar generation drops its own (and unstamped) requests
+    /// only: the next process' prompt stays answerable.
+    #[test]
+    fn clearing_a_generation_leaves_the_next_ones_requests() {
+        let run = "test-run-generation";
+        track_pending(evt(run, "a"), Some(4));
+        track_pending(evt(run, "b"), Some(5));
+        track_pending(evt(run, "c"), None);
+        clear_pending(run, 4);
+        let ids: Vec<String> = pending_for(run).into_iter().map(|p| p.event.request_id).collect();
+        assert_eq!(ids, vec!["b"]);
+        assert!(take_pending(run, "b").is_some(), "still answerable");
+        clear_pending(run, 5);
+        assert!(pending_for(run).is_empty());
     }
 }

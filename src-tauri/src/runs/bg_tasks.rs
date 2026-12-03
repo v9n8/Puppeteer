@@ -9,6 +9,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, State};
 
+use super::generation::RegistryGen;
 use super::{RunHandles, RunRegistry};
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -89,9 +90,9 @@ pub fn snapshot(run_id: &str, handles: &RunHandles) -> BgSnapshot {
 }
 
 /// Tell the webview when the run's snapshot changed since `last`, which the
-/// drain keeps between calls.
-pub async fn publish(app: &AppHandle, registry: &RunRegistry, run_id: &str, last: &mut Option<BgSnapshot>) {
-    let Some(snap) = registry.lock().await.get(run_id).map(|h| snapshot(run_id, h)) else {
+/// drain of sidecar `generation` keeps between calls.
+pub async fn publish(app: &AppHandle, registry: &RunRegistry, run_id: &str, generation: u64, last: &mut Option<BgSnapshot>) {
+    let Some(snap) = registry.lock().await.own(run_id, generation).map(|h| snapshot(run_id, h)) else {
         return;
     };
     if last.as_ref() == Some(&snap) {
@@ -290,6 +291,7 @@ pub(crate) mod stop_tests {
                 claude_account_id: None,
                 codex_account_id: None,
                 turn_gate,
+                generation: 0,
             },
         );
         stdout
@@ -322,7 +324,7 @@ pub(crate) mod stop_tests {
         let _out = insert_live(&registry, "r1", TurnGate { busy: true, turn_ended_at: ended, ..Default::default() }).await;
         let busy = snapshot("r1", registry.lock().await.get("r1").unwrap());
         assert!(!busy.turn_done);
-        assert_eq!(crate::commands::runs::start_queued_prompt(&db, &registry, "r1").await, (false, 0));
+        assert_eq!(crate::runs::queued_turn::start_queued_prompt(&db, &registry, "r1", 0).await, (false, 0));
         let free = snapshot("r1", registry.lock().await.get("r1").unwrap());
         assert!(free.turn_done, "the change the webview must be told of");
 
@@ -332,6 +334,6 @@ pub(crate) mod stop_tests {
         let arm = &src[src.find("(Some(_), \"_puppeteer_turn_failed\") => {").unwrap()..];
         let arm = &arm[..arm.find("\n                            }\n").unwrap()];
         let start = arm.find("start_queued_turn(").unwrap();
-        assert!(arm[start..].contains("super::bg_tasks::publish(&app, &registry, &run_id, &mut bg_last).await;"), "{arm}");
+        assert!(arm[start..].contains("super::bg_tasks::publish(&app, &registry, &run_id, generation, &mut bg_last).await;"), "{arm}");
     }
 }

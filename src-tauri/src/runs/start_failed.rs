@@ -190,6 +190,7 @@ mod tests {
                 claude_account_id: None,
                 codex_account_id: None,
                 turn_gate: Default::default(),
+                generation: 0,
             },
         );
         assert_eq!(flip_unregistered(&db, &*registry.lock().await, "r1", &now()).await, None);
