@@ -2,6 +2,8 @@
 //! turn failing at once, a CLI dying at start-up) still has a key of its
 //! own, so its end reaches the conductor; a prompt queued behind a running
 //! turn leaves that turn its key.
+// The fixtures serve the tests that need `cat` as a stand-in sidecar, which Windows does not ship.
+#![cfg_attr(not(unix), allow(dead_code, unused_imports))]
 
 use std::collections::HashMap;
 
@@ -10,6 +12,7 @@ use crate::commands::runs::{send_user_message_inner, start_queued_prompt, SendUs
 use crate::conductor::nudge_reports::{all_read, mark_read};
 use crate::conductor::worker_results::{collect, WorkerResult};
 use crate::db::Db;
+#[cfg(unix)]
 use crate::runs::bg_tasks::stop_tests::insert_live;
 use crate::runs::{RunRegistry, TurnGate};
 

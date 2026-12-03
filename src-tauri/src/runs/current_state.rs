@@ -178,8 +178,14 @@ async fn git(cwd: &Path, args: &[&str]) -> Option<String> {
 /// The git state of `cwd`, or `None` when it is not a repo or git did not
 /// answer within `budget`. A repo with no commit yet has an empty log.
 pub async fn git_state(cwd: &Path, budget: Duration) -> Option<GitState> {
+    let deadline = tokio::time::Instant::now() + budget;
     let both = async { tokio::join!(git(cwd, &STATUS_ARGS), git(cwd, &LOG_ARGS)) };
-    let (status, log) = tokio::time::timeout(budget, both).await.ok()?;
+    let (status, log) = tokio::time::timeout_at(deadline, both).await.ok()?;
+    // `timeout_at` polls git before its deadline, so an answer landing on the timer's
+    // tick past the deadline still comes back; drop it to keep to the budget.
+    if tokio::time::Instant::now() >= deadline {
+        return None;
+    }
     let mut state = parse_status(&status?);
     state.commits = log.map(|l| l.lines().map(str::to_string).collect()).unwrap_or_default();
     Some(state)
