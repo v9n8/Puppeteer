@@ -24,6 +24,7 @@ import { mergeContextModel, meterReading } from '@/lib/contextLimits'
 import type { TurnSide } from '@/lib/turnActions'
 import { resendEdit } from './useAutoSendEdit'
 import { canForkRun } from '@/lib/runFork'
+import { accountSwitchToastKey } from '@/lib/accountMenu'
 import {
   beginEdit, canEditResend, editDraftOf, endEdit, rewindErrorKey, rewindStep, type EditSession, type SentMessage,
 } from '@/lib/editResend'
@@ -503,20 +504,15 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   async function switchRunAccount(runId: string, engine: string, value: string): Promise<boolean> {
     if (savingAccount.value) return false
     const codex = engine === 'codex'
-    const keys = codex
-      ? ['run.codexAccountUpdated', 'run.codexAccountUpdatedNextTurn', 'run.codexAccountUpdateFailed']
-      : ['run.claudeAccountUpdated', 'run.claudeAccountUpdatedNextTurn', 'run.claudeAccountUpdateFailed']
     savingAccount.value = true
     try {
-      let outcome: string | null = null
-      if (codex) await runsStore.setRunCodexAccount(runId, value || null)
-      else outcome = await runsStore.setRunClaudeAccount(runId, value || null)
-      const status = runId === currentRunId.value ? currentStatus.value : runsStore.runs.find((r) => r.id === runId)?.status
-      if (outcome === 'restarted') toast.success(t('run.claudeAccountUpdatedRestarted'))
-      else toast.success(t(outcome === 'after_turn' || (outcome === null && status === 'running') ? keys[1] : keys[0]))
+      const outcome = codex
+        ? await runsStore.setRunCodexAccount(runId, value || null)
+        : await runsStore.setRunClaudeAccount(runId, value || null)
+      toast.success(t(accountSwitchToastKey(codex ? 'codex' : 'claude', outcome)))
       return true
     } catch (e) {
-      toast.error(t(keys[2], { error: String(e) }))
+      toast.error(t(codex ? 'run.codexAccountUpdateFailed' : 'run.claudeAccountUpdateFailed', { error: String(e) }))
       return false
     } finally {
       savingAccount.value = false

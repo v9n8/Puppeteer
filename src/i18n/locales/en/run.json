@@ -223,6 +223,7 @@
   "missingCodexAccount": "Deleted Codex account",
   "codexAccountUpdated": "Codex account changed for this run",
   "codexAccountUpdatedNextTurn": "Codex account changed for this run. Applies from the next turn.",
+  "codexAccountUpdatedRestarted": "Codex account changed. The idle session was stopped; your next message resumes on the new account.",
   "codexAccountUpdateFailed": "Could not change Codex account: {error}",
   "accountMenu": {
     "heading": "Account · {engine}",

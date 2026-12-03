@@ -223,6 +223,7 @@
   "missingCodexAccount": "Tài khoản Codex đã bị xóa",
   "codexAccountUpdated": "Đã đổi tài khoản Codex cho run này",
   "codexAccountUpdatedNextTurn": "Đã đổi tài khoản Codex cho run này. Áp dụng từ lượt sau.",
+  "codexAccountUpdatedRestarted": "Đã đổi tài khoản Codex. Session đang nghỉ đã được dừng; tin nhắn kế tiếp sẽ resume bằng tài khoản mới.",
   "codexAccountUpdateFailed": "Đổi tài khoản Codex thất bại: {error}",
   "accountMenu": {
     "heading": "Tài khoản · {engine}",

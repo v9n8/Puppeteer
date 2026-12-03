@@ -104,6 +104,10 @@ pub struct RunHandles {
     /// the global login and for Codex). A switch to another one replaces the
     /// process (`account_switch`).
     pub claude_account_id: Option<String>,
+    /// The Codex account the sidecar was spawned on (resolved id; None for
+    /// the shared `~/.codex` login and for Claude). A switch to another one
+    /// replaces the process (`account_switch`).
+    pub codex_account_id: Option<String>,
     /// The turn in flight and the follow-ups waiting for it to end.
     pub turn_gate: TurnGate,
 }

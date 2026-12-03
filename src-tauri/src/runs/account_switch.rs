@@ -1,12 +1,13 @@
-//! RT-04: a Claude account switch takes effect at the next turn, even when the
-//! run's sidecar is still alive.
+//! RT-04: a Claude or Codex account switch takes effect at the next turn, even
+//! when the run's sidecar is still alive.
 //!
-//! A sidecar runs under the login it was spawned with (`CLAUDE_CONFIG_DIR`) for
-//! its whole life. Normally it exits when a turn ends and the next message goes
-//! through `resume_run`, which spawns one on the run's current account. But a
-//! session with a background task (a backgrounded Bash, a Monitor, an agent)
-//! keeps its sidecar alive between turns, and a follow-up then goes to that old
-//! process — still on the old, possibly exhausted, account (#23).
+//! A sidecar runs under the login it was spawned with (`CLAUDE_CONFIG_DIR` /
+//! `CODEX_HOME`) for its whole life. Normally it exits when a turn ends and the
+//! next message goes through `resume_run`, which spawns one on the run's current
+//! account. But a session with a background task (a backgrounded Bash, a
+//! Monitor, an agent) keeps its sidecar alive between turns, and a follow-up
+//! then goes to that old process — still on the old, possibly exhausted,
+//! account (#23).
 //!
 //! So when the account changes while the process is alive:
 //! - no turn in flight: the process is stopped now (its background tasks with
@@ -18,17 +19,48 @@
 use serde::Serialize;
 
 use crate::db::Db;
-use crate::runs::RunRegistry;
+use crate::runs::{RunHandles, RunRegistry};
 
 /// `runs.end_reason` of a session stopped to switch accounts: its `run:done`
 /// then tells it apart from one the user stopped.
 pub const END_REASON: &str = "account_switch";
 
-/// The log line of a session stopped here.
+/// The log line of a Claude session stopped here.
 const NOTICE: &str =
     "[stderr] --- session stopped to switch the Claude account (background tasks included); the next message resumes on it ---\n";
 
-/// What a switch did to the run's live process (`set_run_claude_account`).
+/// The log line of a Codex session stopped here.
+const CODEX_NOTICE: &str =
+    "[stderr] --- session stopped to switch the Codex account; the next message resumes on it ---\n";
+
+/// Which login a run's process is tied to. Explicit rather than read off the
+/// handles: a Codex run on the shared `~/.codex` login has no account id at
+/// all, like a Claude run on the global login.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Engine {
+    Claude,
+    Codex,
+}
+
+impl Engine {
+    /// The account the live process was spawned on.
+    fn spawned_with(self, handles: &RunHandles) -> Option<&str> {
+        match self {
+            Engine::Claude => handles.claude_account_id.as_deref(),
+            Engine::Codex => handles.codex_account_id.as_deref(),
+        }
+    }
+
+    fn notice(self) -> &'static str {
+        match self {
+            Engine::Claude => NOTICE,
+            Engine::Codex => CODEX_NOTICE,
+        }
+    }
+}
+
+/// What a switch did to the run's live process (`set_run_claude_account`,
+/// `set_run_codex_account`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SwitchOutcome {
@@ -42,7 +74,7 @@ pub enum SwitchOutcome {
 }
 
 /// A process spawned on `spawned_with` must be replaced to run on `account`
-/// (resolved account ids; `None` = the global `~/.claude` login).
+/// (resolved account ids; `None` = the global `~/.claude` / `~/.codex` login).
 pub fn needs_respawn(spawned_with: Option<&str>, account: Option<&str>) -> bool {
     fn norm(v: Option<&str>) -> Option<&str> {
         v.map(str::trim).filter(|v| !v.is_empty())
@@ -52,12 +84,18 @@ pub fn needs_respawn(spawned_with: Option<&str>, account: Option<&str>) -> bool 
 
 /// Stop the run's live process when it runs on another account than
 /// `account` and no turn is in flight. Never waits for the run to end.
-pub async fn stop_idle(db: &Db, registry: &RunRegistry, run_id: &str, account: Option<&str>) -> SwitchOutcome {
+pub async fn stop_idle(
+    db: &Db,
+    registry: &RunRegistry,
+    run_id: &str,
+    engine: Engine,
+    account: Option<&str>,
+) -> SwitchOutcome {
     let mut reg = registry.lock().await;
     let Some(handles) = reg.get(run_id) else {
         return SwitchOutcome::Applied;
     };
-    if !needs_respawn(handles.claude_account_id.as_deref(), account) {
+    if !needs_respawn(engine.spawned_with(handles), account) {
         return SwitchOutcome::Applied;
     }
     if handles.turn_gate.busy || handles.turn_gate.stopping || !handles.turn_gate.queued.is_empty() {
@@ -78,7 +116,7 @@ pub async fn stop_idle(db: &Db, registry: &RunRegistry, run_id: &str, account: O
         return SwitchOutcome::Applied;
     };
     drop(reg);
-    handles.log_buf.lock().await.push_str(NOTICE);
+    handles.log_buf.lock().await.push_str(engine.notice());
     tracing::info!(event = "account_switch_stopped_sidecar", run_id = %run_id);
     if let Some(pgid) = handles.pgid {
         crate::runs::sidecar::kill_process_group(pgid);
@@ -115,10 +153,11 @@ pub async fn apply(
     db: &Db,
     registry: &RunRegistry,
     run_id: &str,
+    engine: Engine,
     account: Option<&str>,
     settle: std::time::Duration,
 ) -> SwitchOutcome {
-    let outcome = stop_idle(db, registry, run_id, account).await;
+    let outcome = stop_idle(db, registry, run_id, engine, account).await;
     if outcome == SwitchOutcome::Restarted {
         let deadline = tokio::time::Instant::now() + settle;
         while tokio::time::Instant::now() < deadline {
@@ -140,26 +179,43 @@ pub async fn apply(
 }
 
 /// The drain, at the end of a turn whose sidecar stays alive: stop it when the
-/// run was switched to another Claude account meanwhile.
+/// run was switched to another account of its engine meanwhile.
 pub async fn stop_if_switched(db: &Db, registry: &RunRegistry, run_id: &str) -> SwitchOutcome {
-    let row: Option<(Option<String>, Option<String>)> =
-        sqlx::query_as("SELECT project_id, claude_account_id FROM runs WHERE id = ? AND engine = 'claude'")
+    type Row = (String, Option<String>, Option<String>, Option<String>);
+    let row: Option<Row> =
+        sqlx::query_as("SELECT engine, project_id, claude_account_id, codex_account_id FROM runs WHERE id = ?")
             .bind(run_id)
             .fetch_optional(db)
             .await
             .ok()
             .flatten();
-    let Some((project_id, explicit)) = row else {
+    let Some((engine, project_id, claude_explicit, codex_explicit)) = row else {
         return SwitchOutcome::Applied;
     };
     // An account that cannot be resolved (deleted) is not switched to: the
     // resume would refuse it anyway, so keep the session as it is.
-    let Ok(account) =
-        crate::commands::claude_accounts::resolve_runtime_account(db, project_id.as_deref(), explicit.as_deref()).await
-    else {
-        return SwitchOutcome::Applied;
-    };
-    stop_idle(db, registry, run_id, account.as_ref().map(|a| a.id.as_str())).await
+    match engine.as_str() {
+        "claude" => {
+            let Ok(account) = crate::commands::claude_accounts::resolve_runtime_account(
+                db,
+                project_id.as_deref(),
+                claude_explicit.as_deref(),
+            )
+            .await
+            else {
+                return SwitchOutcome::Applied;
+            };
+            stop_idle(db, registry, run_id, Engine::Claude, account.as_ref().map(|a| a.id.as_str())).await
+        }
+        "codex" => {
+            // The same resolution resume spawns with, so both agree.
+            let Ok(account) = crate::commands::runs::run_codex_account(db, codex_explicit.as_deref()).await else {
+                return SwitchOutcome::Applied;
+            };
+            stop_idle(db, registry, run_id, Engine::Codex, account.as_ref().map(|a| a.id.as_str())).await
+        }
+        _ => SwitchOutcome::Applied,
+    }
 }
 
 #[cfg(test)]
@@ -187,6 +243,8 @@ mod tests {
             "INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'p', '/tmp/p1', 'c')",
             "INSERT INTO claude_accounts (id, label, config_dir, created_at) VALUES
                 ('a1', 'One', '/tmp/a1', 'c'), ('a2', 'Two', '/tmp/a2', 'c')",
+            "INSERT INTO codex_accounts (id, label, home_dir, is_default, created_at) VALUES
+                ('c1', 'One', '/tmp/c1', 0, 'c'), ('c2', 'Two', '/tmp/c2', 0, 'c')",
             "INSERT INTO runs (id, project_id, type, status, engine, created_at, claude_account_id)
                 VALUES ('r1', 'p1', 'session', 'running', 'claude', 'c', 'a1')",
         ] {
@@ -198,6 +256,11 @@ mod tests {
     /// A live run `r1` spawned on `a1` whose process (`sleep`, standing in for
     /// a sidecar kept alive by a background task) is idle unless `busy`.
     async fn live(busy: bool) -> RunRegistry {
+        live_on(busy, Some("a1"), None).await
+    }
+
+    /// [`live`], spawned on the given Claude / Codex accounts.
+    async fn live_on(busy: bool, claude: Option<&str>, codex: Option<&str>) -> RunRegistry {
         let mut child = Command::new("sleep")
             .arg("30")
             .stdin(std::process::Stdio::piped())
@@ -217,7 +280,8 @@ mod tests {
                 log_buf: Arc::new(Mutex::new(String::new())),
                 broker_run: None,
                 ssh_access: None,
-                claude_account_id: Some("a1".into()),
+                claude_account_id: claude.map(Into::into),
+                codex_account_id: codex.map(Into::into),
                 turn_gate: TurnGate { busy, ..Default::default() },
             },
         );
@@ -234,22 +298,22 @@ mod tests {
         let registry = live(false).await;
         let log = registry.lock().await.get("r1").map(|h| h.log_buf.clone()).unwrap();
         // Same account: nothing happens.
-        assert_eq!(stop_idle(&db, &registry, "r1", Some("a1")).await, SwitchOutcome::Applied);
+        assert_eq!(stop_idle(&db, &registry, "r1", Engine::Claude, Some("a1")).await, SwitchOutcome::Applied);
         assert!(registry.lock().await.contains_key("r1"));
 
-        assert_eq!(stop_idle(&db, &registry, "r1", Some("a2")).await, SwitchOutcome::Restarted);
+        assert_eq!(stop_idle(&db, &registry, "r1", Engine::Claude, Some("a2")).await, SwitchOutcome::Restarted);
         assert!(!registry.lock().await.contains_key("r1"), "the next message must resume");
         assert_eq!(end_reason(&db).await.as_deref(), Some(END_REASON));
         assert!(log.lock().await.contains("switch the Claude account"));
         // Not live any more: a second switch has nothing to stop.
-        assert_eq!(stop_idle(&db, &registry, "r1", Some("a1")).await, SwitchOutcome::Applied);
+        assert_eq!(stop_idle(&db, &registry, "r1", Engine::Claude, Some("a1")).await, SwitchOutcome::Applied);
     }
 
     #[tokio::test]
     async fn a_turn_in_flight_finishes_on_the_old_account_first() {
         let db = db().await;
         let registry = live(true).await;
-        assert_eq!(stop_idle(&db, &registry, "r1", Some("a2")).await, SwitchOutcome::AfterTurn);
+        assert_eq!(stop_idle(&db, &registry, "r1", Engine::Claude, Some("a2")).await, SwitchOutcome::AfterTurn);
         assert!(registry.lock().await.contains_key("r1"));
         assert_eq!(end_reason(&db).await, None);
 
@@ -272,6 +336,65 @@ mod tests {
         assert!(registry.lock().await.contains_key("r1"));
     }
 
+    /// Turn `r1` into a Codex run on `account`.
+    async fn as_codex(db: &Db, account: Option<&str>) {
+        sqlx::query("UPDATE runs SET engine = 'codex', claude_account_id = NULL, codex_account_id = ? WHERE id = 'r1'")
+            .bind(account)
+            .execute(db)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_idle_codex_process_is_stopped_on_a_switch() {
+        let db = db().await;
+        as_codex(&db, Some("c1")).await;
+        let registry = live_on(false, None, Some("c1")).await;
+        let log = registry.lock().await.get("r1").map(|h| h.log_buf.clone()).unwrap();
+        assert_eq!(stop_idle(&db, &registry, "r1", Engine::Codex, Some("c1")).await, SwitchOutcome::Applied);
+        assert!(registry.lock().await.contains_key("r1"));
+
+        assert_eq!(stop_idle(&db, &registry, "r1", Engine::Codex, Some("c2")).await, SwitchOutcome::Restarted);
+        assert!(!registry.lock().await.contains_key("r1"), "the next message must resume");
+        assert_eq!(end_reason(&db).await.as_deref(), Some(END_REASON));
+        assert!(log.lock().await.contains("switch the Codex account"));
+
+        // Back to the shared `~/.codex` login is a switch too.
+        let registry = live_on(false, None, Some("c1")).await;
+        assert_eq!(stop_idle(&db, &registry, "r1", Engine::Codex, None).await, SwitchOutcome::Restarted);
+        assert!(!registry.lock().await.contains_key("r1"));
+    }
+
+    #[tokio::test]
+    async fn a_codex_turn_in_flight_is_stopped_once_it_ends() {
+        let db = db().await;
+        as_codex(&db, Some("c1")).await;
+        let registry = live_on(true, None, Some("c1")).await;
+        assert_eq!(stop_idle(&db, &registry, "r1", Engine::Codex, Some("c2")).await, SwitchOutcome::AfterTurn);
+        assert!(registry.lock().await.contains_key("r1"));
+        assert_eq!(end_reason(&db).await, None);
+
+        registry.lock().await.get_mut("r1").unwrap().turn_gate.busy = false;
+        sqlx::query("UPDATE runs SET codex_account_id = 'c2' WHERE id = 'r1'").execute(&db).await.unwrap();
+        assert_eq!(stop_if_switched(&db, &registry, "r1").await, SwitchOutcome::Restarted);
+        assert!(!registry.lock().await.contains_key("r1"));
+    }
+
+    #[tokio::test]
+    async fn the_drain_leaves_a_codex_run_on_its_own_account_alone() {
+        let db = db().await;
+        as_codex(&db, Some("c1")).await;
+        let registry = live_on(false, None, Some("c1")).await;
+        assert_eq!(stop_if_switched(&db, &registry, "r1").await, SwitchOutcome::Applied);
+        // An id that no longer resolves is not switched to: resume would refuse
+        // it. (The foreign key nulls it on a delete; an id left from before
+        // that, or written with keys off, still reaches here.)
+        sqlx::query("PRAGMA foreign_keys = OFF").execute(&db).await.unwrap();
+        sqlx::query("UPDATE runs SET codex_account_id = 'gone' WHERE id = 'r1'").execute(&db).await.unwrap();
+        assert_eq!(stop_if_switched(&db, &registry, "r1").await, SwitchOutcome::Applied);
+        assert!(registry.lock().await.contains_key("r1"));
+    }
+
     #[tokio::test]
     async fn apply_returns_once_the_run_has_ended() {
         let db = db().await;
@@ -279,7 +402,7 @@ mod tests {
         // No drain here: the row stands for one that already wrote the end.
         sqlx::query("UPDATE runs SET status = 'cancelled' WHERE id = 'r1'").execute(&db).await.unwrap();
         let started = std::time::Instant::now();
-        let out = apply(&db, &registry, "r1", Some("a2"), std::time::Duration::from_secs(5)).await;
+        let out = apply(&db, &registry, "r1", Engine::Claude, Some("a2"), std::time::Duration::from_secs(5)).await;
         assert_eq!(out, SwitchOutcome::Restarted);
         assert!(started.elapsed() < std::time::Duration::from_secs(2));
     }
@@ -295,7 +418,7 @@ mod tests {
         assert!(ended_as_cancelled(&db, "r1", None).await);
         // Removed to switch accounts once the turn was over: not a cancel, so
         // what waits for the turn's end goes out on the new account.
-        assert_eq!(stop_idle(&db, &registry, "r1", Some("a2")).await, SwitchOutcome::Restarted);
+        assert_eq!(stop_idle(&db, &registry, "r1", Engine::Claude, Some("a2")).await, SwitchOutcome::Restarted);
         assert!(!ended_as_cancelled(&db, "r1", None).await);
         // Another stop of the system (the quota threshold) stays a cancel.
         sqlx::query("UPDATE runs SET end_reason = 'quota' WHERE id = 'r1'").execute(&db).await.unwrap();

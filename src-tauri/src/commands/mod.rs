@@ -45,6 +45,7 @@ pub mod response_styles;
 pub mod rules;
 pub mod run_archive;
 pub mod run_archive_backup;
+pub mod run_codex_account;
 pub(crate) mod run_keep;
 pub mod run_mcp;
 pub mod run_resync;

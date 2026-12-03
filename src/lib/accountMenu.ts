@@ -41,3 +41,24 @@ export function accountMenuRows(
     return { ...c, isDefault, isCurrent, expired, pick }
   })
 }
+
+/** What `set_run_claude_account` / `set_run_codex_account` did to the live process. */
+export type AccountSwitchOutcome = 'applied' | 'after_turn' | 'restarted'
+
+const SWITCH_TOASTS: Record<'claude' | 'codex', Record<AccountSwitchOutcome, string>> = {
+  claude: {
+    applied: 'run.claudeAccountUpdated',
+    after_turn: 'run.claudeAccountUpdatedNextTurn',
+    restarted: 'run.claudeAccountUpdatedRestarted',
+  },
+  codex: {
+    applied: 'run.codexAccountUpdated',
+    after_turn: 'run.codexAccountUpdatedNextTurn',
+    restarted: 'run.codexAccountUpdatedRestarted',
+  },
+}
+
+/** The i18n key of the toast after an account switch. */
+export function accountSwitchToastKey(engine: 'claude' | 'codex', outcome: AccountSwitchOutcome): string {
+  return SWITCH_TOASTS[engine][outcome]
+}

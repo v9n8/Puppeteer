@@ -2,7 +2,8 @@
 // Run: node --test src/lib/__tests__/accountMenu.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { accountMenuRows } from '../accountMenu.ts'
+import { readFileSync } from 'node:fs'
+import { accountMenuRows, accountSwitchToastKey } from '../accountMenu.ts'
 
 const claude = [
   { value: 'a1', label: 'Work', usageKey: 'claude:a1' },
@@ -58,4 +59,22 @@ test('the one login there is (value null) is current, not a default and not a ch
 
 test('no default account configured: no ★ and no ✓ until the run picks one', () => {
   assert.deepEqual(marks(accountMenuRows(claude, '', '')), ['a1:', 'a2:', 'a3:'])
+})
+
+test('the switch toast follows what happened to the live process, for both engines', () => {
+  const locale = (lang) => JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/run.json`, import.meta.url), 'utf8'))
+  const [en, vi] = [locale('en'), locale('vi')]
+  const want = {
+    claude: ['run.claudeAccountUpdated', 'run.claudeAccountUpdatedNextTurn', 'run.claudeAccountUpdatedRestarted'],
+    codex: ['run.codexAccountUpdated', 'run.codexAccountUpdatedNextTurn', 'run.codexAccountUpdatedRestarted'],
+  }
+  for (const [engine, keys] of Object.entries(want)) {
+    const got = ['applied', 'after_turn', 'restarted'].map((o) => accountSwitchToastKey(engine, o))
+    assert.deepEqual(got, keys)
+    for (const key of got) {
+      const leaf = key.replace(/^run\./, '')
+      assert.ok(en[leaf], `en ${key}`)
+      assert.ok(vi[leaf], `vi ${key}`)
+    }
+  }
 })

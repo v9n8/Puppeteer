@@ -1,3 +1,4 @@
+use super::run_codex_account::set_run_codex_account_inner;
 use crate::commands::github::RunRecord;
 use crate::db::Db;
 use crate::runs::broker::{audit, BrokerHandle};
@@ -695,6 +696,7 @@ pub(crate) async fn start_run_inner(
                     broker_run: Some(broker_run),
                     ssh_access,
                     claude_account_id: claude_account.as_ref().map(|a| a.id.clone()),
+                    codex_account_id: None,
                     turn_gate: TurnGate { busy: first_line.is_some(), ..Default::default() },
                 },
             );
@@ -885,6 +887,7 @@ pub(crate) async fn start_run_inner(
                 broker_run: Some(broker_run),
                 ssh_access,
                 claude_account_id: claude_account.as_ref().map(|a| a.id.clone()),
+                codex_account_id: codex_account.as_ref().map(|a| a.id.clone()),
                 turn_gate: TurnGate { busy: first_line.is_some(), ..Default::default() },
             },
         );
@@ -4428,7 +4431,7 @@ pub async fn set_run_claude_account_inner(
         // A sidecar kept alive between turns would take the next message on
         // the old account: replace it (RT-04).
         let account = account.as_ref().map(|a| a.id.as_str());
-        return Ok(crate::runs::account_switch::apply(db, registry, &run_id, account, STOP_GRACE * 2).await);
+        return Ok(crate::runs::account_switch::apply(db, registry, &run_id, crate::runs::account_switch::Engine::Claude, account, STOP_GRACE * 2).await);
     }
 
     let session_id: Option<String> = row.get("session_id");
@@ -4473,7 +4476,7 @@ pub async fn set_run_claude_account_inner(
 /// falls through to the project or default account: a session started before
 /// Codex accounts existed, or on the shared login, stays there until the user
 /// switches it.
-async fn run_codex_account(
+pub(crate) async fn run_codex_account(
     db: &Db,
     run_account_id: Option<&str>,
 ) -> Result<Option<crate::commands::codex_accounts::CodexRuntimeAccount>, String> {
@@ -4486,7 +4489,7 @@ async fn run_codex_account(
 /// Ensure a resumed Codex thread's rollout is in the home it resumes under
 /// (`None` = `~/.codex`), copying it from the store of the login it last ran
 /// with (see [`crate::commands::codex_sessions::mirror_rollout`]).
-async fn mirror_codex_rollout_for_account(
+pub(crate) async fn mirror_codex_rollout_for_account(
     db: &Db,
     session_id: &str,
     transcript_path: Option<&str>,
@@ -4506,68 +4509,15 @@ async fn mirror_codex_rollout_for_account(
 }
 
 /// Change the Codex account a run uses (`None` = the shared `~/.codex` login).
-/// Applies from the next resume, like [`set_run_claude_account`].
+/// Like [`set_run_claude_account`], an idle live sidecar is replaced.
 #[tauri::command]
 pub async fn set_run_codex_account(
     db: State<'_, Db>,
+    registry: State<'_, RunRegistry>,
     run_id: String,
     account_id: Option<String>,
-) -> Result<(), String> {
-    set_run_codex_account_inner(db.inner(), run_id, account_id).await
-}
-
-/// The body of [`set_run_codex_account`]. A running turn is still writing its
-/// rollout under the old home, so then only the id is stored: `resume_run`
-/// copies the rollout before the next turn. Otherwise the rollout is copied now
-/// and the run points at the copy.
-pub async fn set_run_codex_account_inner(
-    db: &Db,
-    run_id: String,
-    account_id: Option<String>,
-) -> Result<(), String> {
-    use sqlx::Row;
-
-    let account_id = account_id.and_then(|v| {
-        let v = v.trim().to_string();
-        (!v.is_empty()).then_some(v)
-    });
-    let row = sqlx::query("SELECT engine, status, session_id, transcript_path FROM runs WHERE id = ?")
-        .bind(&run_id)
-        .fetch_one(db)
-        .await
-        .map_err(|e| e.to_string())?;
-    let engine: String = row.get("engine");
-    if engine != "codex" {
-        return Err("Only Codex runs can use Codex accounts".to_string());
-    }
-    let account = run_codex_account(db, account_id.as_deref()).await?;
-
-    let status: String = row.get("status");
-    let session_id: Option<String> = row.get("session_id");
-    let mirrored = match session_id.as_deref().filter(|_| status != "running") {
-        Some(sid) => {
-            let transcript_path: Option<String> = row.get("transcript_path");
-            mirror_codex_rollout_for_account(
-                db,
-                sid,
-                transcript_path.as_deref(),
-                account.as_ref().map(|a| a.home_dir.as_str()),
-            )
-            .await?
-        }
-        None => None,
-    };
-
-    let query = match &mirrored {
-        Some(path) => sqlx::query(
-            "UPDATE runs SET codex_account_id = ?, transcript_path = ?, transcript_synced_size = NULL WHERE id = ?",
-        )
-        .bind(&account_id)
-        .bind(path.to_string_lossy().into_owned()),
-        None => sqlx::query("UPDATE runs SET codex_account_id = ? WHERE id = ?").bind(&account_id),
-    };
-    query.bind(&run_id).execute(db).await.map_err(|e| e.to_string())?;
-    Ok(())
+) -> Result<crate::runs::account_switch::SwitchOutcome, String> {
+    set_run_codex_account_inner(db.inner(), registry.inner(), run_id, account_id).await
 }
 
 /// Pin or unpin a run so it sorts to the top of the History list.
@@ -5284,6 +5234,7 @@ pub(crate) async fn resume_run_with(
                 broker_run,
                 ssh_access,
                 claude_account_id: claude_account.as_ref().map(|a| a.id.clone()),
+                codex_account_id: codex_account.as_ref().map(|a| a.id.clone()),
                 turn_gate: TurnGate::default(),
             },
         );
@@ -5999,6 +5950,7 @@ mod startup_input_tests {
                 broker_run: None,
                 ssh_access: None,
                 claude_account_id: None,
+                codex_account_id: None,
                 turn_gate: TurnGate::default(),
             },
         );
@@ -6306,6 +6258,7 @@ mod turn_gate_tests {
                 broker_run: None,
                 ssh_access: None,
                 claude_account_id: None,
+                codex_account_id: None,
                 turn_gate: TurnGate { busy, ..Default::default() },
             },
         );
@@ -7142,7 +7095,7 @@ mod codex_account_resume_tests {
         let copy = b.join(&day).join(&name);
 
         // Mid-turn: only the id; the rollout is still being written under `a`.
-        set_run_codex_account_inner(&db, "r1".into(), Some("b".into())).await.unwrap();
+        set_run_codex_account_inner(&db, &crate::runs::new_registry(), "r1".into(), Some("b".into())).await.unwrap();
         assert_eq!(row(db.clone()).await, (Some("b".into()), Some(src.to_string_lossy().into_owned())));
         assert!(!copy.exists());
 
@@ -7163,14 +7116,14 @@ mod codex_account_resume_tests {
             .unwrap();
         let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
         fs::File::options().write(true).open(&copy).unwrap().set_modified(later).unwrap();
-        set_run_codex_account_inner(&db, "r1".into(), Some("a".into())).await.unwrap();
+        set_run_codex_account_inner(&db, &crate::runs::new_registry(), "r1".into(), Some("a".into())).await.unwrap();
         assert_eq!(row(db.clone()).await, (Some("a".into()), Some(src.to_string_lossy().into_owned())));
         assert_eq!(fs::read_to_string(&src).unwrap(), "turns+more");
 
         // Unknown account, or a run of another engine: refused, nothing changes.
-        assert!(set_run_codex_account_inner(&db, "r1".into(), Some("gone".into())).await.is_err());
+        assert!(set_run_codex_account_inner(&db, &crate::runs::new_registry(), "r1".into(), Some("gone".into())).await.is_err());
         sqlx::query("UPDATE runs SET engine = 'claude' WHERE id = 'r1'").execute(&db).await.unwrap();
-        assert!(set_run_codex_account_inner(&db, "r1".into(), None).await.is_err());
+        assert!(set_run_codex_account_inner(&db, &crate::runs::new_registry(), "r1".into(), None).await.is_err());
         assert_eq!(row(db.clone()).await.0.as_deref(), Some("a"));
         let _ = (fs::remove_dir_all(a), fs::remove_dir_all(b));
     }

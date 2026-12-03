@@ -245,6 +245,7 @@ mod tests {
                     broker_run: None,
                     ssh_access: None,
                     claude_account_id: None,
+                    codex_account_id: None,
                     turn_gate: TurnGate::default(),
                 },
             );
