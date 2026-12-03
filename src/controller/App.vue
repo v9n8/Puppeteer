@@ -50,6 +50,7 @@ import type { ComposerTurn } from './components/SessionComposer.vue'
 import { ControllerConnection, type AuthState, type ConnStatus, type SecretSource } from './connection'
 import { createRunStore } from './runStore'
 import { requestPasteFile, type PasteSaveResult } from './pasteFile'
+import { readMarkCmd } from './readMark'
 import * as tokenStore from './sessionTokenStore'
 import type { LoginGrant } from './login'
 import {
@@ -365,6 +366,8 @@ function startConnection(secret: SecretSource | null): void {
     data.apply(p)
     push.apply(p)
     if (p.kind === 'appearance') setAppearance(p)
+    const mark = readMarkCmd(p, store.state.activeRunId, document.visibilityState === 'visible', c.state.hostFeatures.value)
+    if (mark) c.sendCommand(mark)
   })
   conn.value = c
   void c.connect()

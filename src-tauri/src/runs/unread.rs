@@ -16,7 +16,7 @@
 //! `mark_project_runs_read` are allowed and not audited, like a pin, a flag or
 //! the archive. The state stays on this machine: no settings backup. The phone
 //! app shows the mark in its run browser and reads a run it opens ([`mark_read`],
-//! FX-20) or watches finish while on screen ([`mark_seen`], FX-21).
+//! FX-20) or says it showed a turn's end on screen (`remote::read_mark`, FX-22).
 
 use std::sync::OnceLock;
 
@@ -108,8 +108,8 @@ pub fn init(app: AppHandle) {
     let _ = APP.set(app);
 }
 
-/// The user read the run on the phone (FX-20): clear the mark and tell the
-/// windows. Returns whether it was unread.
+/// The user read the run on the phone (FX-20, FX-22): clear the mark and tell
+/// the windows. Returns whether it was unread.
 pub(crate) async fn mark_read(db: &Db, run_id: &str) -> bool {
     match set_unread(db, run_id, false).await {
         Ok(Some(payload)) => {
@@ -124,24 +124,6 @@ pub(crate) async fn mark_read(db: &Db, run_id: &str) -> bool {
             false
         }
     }
-}
-
-/// Whether the phone is on screen now: connected, last said it is visible and
-/// heard from lately ([`PushHub::is_suppressed`], the rule that holds back
-/// pushes). The phone hides without closing the run or the socket, so having
-/// the run open is not enough (FX-21).
-///
-/// [`PushHub::is_suppressed`]: crate::remote::push::PushHub::is_suppressed
-fn on_screen(hub: Option<&crate::remote::push::PushHub>) -> bool {
-    hub.is_some_and(|h| h.is_suppressed())
-}
-
-/// A turn ended while the phone had the run open: read only if the phone is
-/// on screen. Returns whether it was cleared.
-pub(crate) async fn mark_seen(db: &Db, run_id: &str) -> bool {
-    use tauri::Manager;
-    let state = APP.get().and_then(|app| app.try_state::<crate::remote::RemoteState>());
-    on_screen(state.as_ref().map(|s| &s.push)) && mark_read(db, run_id).await
 }
 
 /// Every unread run the user can open: not a worker, not in the Trash (itself
@@ -384,41 +366,12 @@ mod tests {
         assert!(json("c").get("unread").is_none());
     }
 
-    /// FX-21: a turn that ends while the phone has the run open is read only
-    /// when the phone is on screen: connected, last said it is visible, heard
-    /// from lately (the push hub's own rule). A locked or backgrounded phone,
-    /// or a remote desktop, does not count.
-    #[test]
-    fn only_a_phone_on_screen_reads_a_turn_as_it_ends() {
-        let hub = crate::remote::push::PushHub::default();
-        assert!(!on_screen(None), "no remote at all");
-        assert!(!on_screen(Some(&hub)), "no phone connected");
-        hub.controller_attached(true);
-        assert!(on_screen(Some(&hub)));
-        hub.set_visible(false);
-        assert!(!on_screen(Some(&hub)), "screen locked / app in the background");
-        hub.set_visible(true);
-        assert!(on_screen(Some(&hub)));
-        hub.controller_detached();
-        assert!(!on_screen(Some(&hub)));
-        hub.controller_attached(false);
-        assert!(!on_screen(Some(&hub)), "a remote desktop is not the phone");
-    }
-
-    #[tokio::test]
-    async fn a_turn_ending_with_no_phone_on_screen_keeps_its_mark() {
-        let db = test_db().await;
-        stamp_finished(&db, "s").await.expect("stamped");
-        // No app in tests, so no phone can be on screen.
-        assert!(!mark_seen(&db, "s").await);
-        assert!(unread_at(&db, "s").await.is_some());
-    }
-
-    /// The phone reads a run when it opens it, and when a turn ends while it is
-    /// open (streamed) and on screen, like a window showing it. The handlers
+    /// The phone reads a run when it opens it, and when it reports that it
+    /// showed a turn's end on screen (`mark_run_read`, FX-22). The host never
+    /// guesses that a turn was seen: the forwarder marks nothing. The handlers
     /// need a live room, so the source is checked.
     #[test]
-    fn the_phone_marks_a_run_read_on_open_and_on_a_turn_it_watched_end() {
+    fn the_phone_marks_a_run_read_on_open_and_when_it_says_it_showed_a_turn_end() {
         let call = "crate::runs::unread::mark_read(";
         let handler = include_str!("../remote/handler.rs").replace("\r\n", "\n");
         let open = body(&handler, "async fn handle_open_run(");
@@ -426,12 +379,8 @@ mod tests {
         assert!(open.find("accept(ctx, action").unwrap() < open.find(call).unwrap(), "only once the open is accepted");
 
         let fwd = include_str!("../remote/forwarder.rs").replace("\r\n", "\n");
-        assert!(!fwd.contains(call), "a turn's end goes through the on-screen check");
-        let done = &fwd[fwd.find("if is_done {").expect("done branch")..];
-        let watched = &done[done.find("if streaming {").unwrap()..];
-        let hook = watched.find("crate::runs::unread::mark_seen(").expect("read while streamed");
-        assert!(hook < watched.find('}').unwrap(), "inside `if streaming`");
-        assert!(hook < watched.find("send_run_list(").unwrap(), "before the list goes out");
+        assert!(!fwd.contains("crate::runs::unread::"), "a turn's end is read only when the phone says so");
+        assert!(!include_str!("unread.rs").contains(&["fn mark", "_seen("].concat()), "no guess left");
     }
 
     /// The body of `fn_start` (up to its closing brace at column 0) in `src`.

@@ -616,8 +616,8 @@ pub const FEATURE_PUSH: &str = "push";
 
 /// What this Host advertises in `session_token.host_features`: the data
 /// screens, the Inbox's `list_pending`, Always (`allow_always` /
-/// `deny_always`) from a Controller, and Web Push.
-pub const HOST_FEATURES: [&str; 4] = ["data", "inbox", "remember", "push"];
+/// `deny_always`) from a Controller, Web Push, and `mark_run_read`.
+pub const HOST_FEATURES: [&str; 5] = ["data", "inbox", "remember", "push", crate::remote::read_mark::FEATURE];
 
 /// One slash command exposed to the Controller's composer palette.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -897,7 +897,7 @@ mod tests {
             host_features: HOST_FEATURES.iter().map(|f| f.to_string()).collect(),
         })
         .unwrap();
-        assert_eq!(v["host_features"], serde_json::json!(["data", "inbox", "remember", "push"]));
+        assert_eq!(v["host_features"], serde_json::json!(["data", "inbox", "remember", "push", "read_mark"]));
     }
 
     #[test]

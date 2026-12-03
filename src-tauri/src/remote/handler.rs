@@ -423,6 +423,7 @@ pub async fn handle(ctx: &HandlerCtx, cmd: CmdPayload) {
         "close_run" => handle_close_run(ctx, &cmd).await,
         "list_pending" => handle_list_pending(ctx, &cmd).await,
         "save_pasted_text" => crate::remote::paste::handle(ctx, &cmd).await,
+        "mark_run_read" => crate::remote::read_mark::handle(ctx, &cmd).await,
         // Unreachable: allow-list already gated. Defensive audit.
         _ => reject(ctx, action, run_id.as_deref(), RejectReason::NotAllowed).await,
     }

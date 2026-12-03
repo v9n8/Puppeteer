@@ -36,6 +36,7 @@ pub mod outbound;
 pub mod paste;
 pub mod protocol;
 pub mod push;
+pub mod read_mark;
 pub mod relay_check;
 pub mod session;
 pub mod transfer;

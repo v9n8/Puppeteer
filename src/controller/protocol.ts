@@ -1010,6 +1010,7 @@ export interface CmdPayload {
     | 'list_plan_usage'
     | 'open_run'
     | 'close_run'
+    | 'mark_run_read' // a turn's end shown on screen (readMark.ts)
     // Long paste saved as a `.txt` on the Host (RT-26); acked with its `path`.
     | 'save_pasted_text'
     // Remote desktop (a Controller that advertised FEATURE_IPC).
@@ -1165,7 +1166,7 @@ export const FEATURE_PUSH = 'push'
 
 /** What a Host can advertise in `session_token.host_features`. An older Host
  * sends none: the Controller then hides what it would only be refused. */
-export type HostFeature = 'data' | 'inbox' | 'remember' | 'push'
+export type HostFeature = 'data' | 'inbox' | 'remember' | 'push' | 'read_mark'
 
 /** Whether the Host advertised `feature`. */
 export function hostHas(features: readonly string[] | null | undefined, feature: HostFeature): boolean {

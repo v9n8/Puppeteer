@@ -23,7 +23,7 @@ pub const CMD_RATE_WINDOW: Duration = Duration::from_secs(60);
 /// The actions a Controller is allowed to invoke (FR-009). `list_runs` is a
 /// read-only browse of run metadata (added for full desktop parity — the trust
 /// boundary is device approval, not per-run share).
-pub const ALLOW_LIST: [&str; 34] = [
+pub const ALLOW_LIST: [&str; 35] = [
     "respond_permission",
     "start_run",
     "request_history",
@@ -39,6 +39,8 @@ pub const ALLOW_LIST: [&str; 34] = [
     // Navigation between runs; refused unless the client advertised multi_run.
     "open_run",
     "close_run",
+    // The phone showed a turn's end on screen: the run is read (FX-22).
+    "mark_run_read",
     // Re-send every still-open permission prompt (the phone's Inbox after a
     // screen lock, when the live frames went nowhere).
     "list_pending",
@@ -127,7 +129,7 @@ pub fn is_allowed_action(action: &str) -> bool {
 /// Browsing costs the Controller several of these per screen (open a run: list
 /// + history + meta + usage + files). Charging them to the 30/min command
 /// budget would make normal navigation trip the abuse limiter.
-pub const READ_ONLY_ACTIONS: [&str; 17] = [
+pub const READ_ONLY_ACTIONS: [&str; 18] = [
     "request_history",
     "list_runs",
     "list_projects",
@@ -138,6 +140,8 @@ pub const READ_ONLY_ACTIONS: [&str; 17] = [
     // Navigation: changes only what this session streams, never run state.
     "open_run",
     "close_run",
+    // Clears a run's unread dot, once per turn end (like opening it).
+    "mark_run_read",
     "list_pending",
     // Data browsing. Their writes (add / update / toggle / delete / set) stay
     // on the 30/min command budget.

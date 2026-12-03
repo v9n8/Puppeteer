@@ -300,8 +300,6 @@ pub async fn forward_loop(
                     // since the badges are rendered per open run.
                     if streaming {
                         send_plan_usage(&db, &session, &room_id, &out, &seq, &run_id).await;
-                        // Seen end on the phone: read, as in a window (FX-21).
-                        crate::runs::unread::mark_seen(&db, &run_id).await;
                     }
                     // A finished run changes the browse list; refresh it so the
                     // Controller's run list does not show a stale status.
