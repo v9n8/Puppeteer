@@ -36,3 +36,13 @@ test('the run browser shows the desktop unread mark', () => {
   const src = read('../../controller/components/RunBrowserView.vue')
   assert.match(src, /v-if="run\.unread"/)
 })
+
+// FX-21: every reconnect re-subscribes the link's run on the Host; a phone
+// showing something else must let it go, or its turns read as watched.
+test('a reconnect lets go of the link run when it is not on screen', () => {
+  const src = read('../../controller/App.vue')
+  const watcher = src.slice(src.indexOf("if (v !== 'authenticated' || !link.value) return"))
+  const body = watcher.slice(0, watcher.indexOf('\n  },\n)'))
+  assert.match(body, /if \(landOnLinkRun\) store\.setActiveRun\(link\.value\.run_id\)\n\s+else conn\.value\?\.closeRun\(link\.value\.run_id\)/)
+  assert.match(body, /conn\.value\?\.openRun\(active\)\n\s+conn\.value\?\.closeRun\(link\.value\.run_id\)/)
+})

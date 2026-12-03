@@ -608,7 +608,8 @@ function openInbox(): void {
 //
 // On a RE-authentication (reconnect) the Host resets its subscriptions to the
 // link's run, so a user who had navigated elsewhere must re-open that run or
-// their screen would silently stop streaming.
+// their screen would silently stop streaming — and let go of the link's run,
+// or the Host would count its turns as watched (FX-21).
 watch(
   () => auth.value,
   (v) => {
@@ -616,9 +617,11 @@ watch(
     const active = store.state.activeRunId
     if (!active) {
       if (landOnLinkRun) store.setActiveRun(link.value.run_id)
+      else conn.value?.closeRun(link.value.run_id)
       landOnLinkRun = false
     } else if (active !== link.value.run_id) {
       conn.value?.openRun(active)
+      conn.value?.closeRun(link.value.run_id)
     }
   },
 )
