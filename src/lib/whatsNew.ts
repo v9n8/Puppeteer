@@ -42,6 +42,117 @@ export interface Release {
  */
 export const RELEASES: Release[] = [
   {
+    version: '1.0.0',
+    date: '2026-12-03',
+    items: [
+      {
+        kind: 'added',
+        en: 'Finished Sessions stay marked unread until you open them, also after a restart. Project tabs show how many are unread, History has an Unread filter with Mark all as read, and the palette can go to the next unread Session.',
+        vi: 'Session đã xong giữ dấu chưa đọc cho tới khi bạn mở, kể cả sau khi khởi động lại. Tab Project hiện số Session chưa đọc, History có bộ lọc Session chưa đọc kèm Đánh dấu tất cả đã đọc, và palette có Tới Session chưa đọc kế tiếp.',
+      },
+      {
+        kind: 'added',
+        en: 'Sessions can be marked read or unread from the row menu, the header menu or several at once.',
+        vi: 'Có thể đánh dấu Session đã đọc hoặc chưa đọc từ menu của dòng, menu đầu trang hoặc chọn nhiều cùng lúc.',
+      },
+      {
+        kind: 'added',
+        en: "The right panel lists a Session's subagents: what each is doing, steps, tokens and a Stop button. Click one to see its Prompt, steps and result.",
+        vi: 'Panel bên phải liệt kê subagent của Session: mỗi agent đang làm gì, số bước, token và nút Stop. Bấm vào một dòng để xem Prompt, các bước và kết quả.',
+      },
+      {
+        kind: 'added',
+        en: "After a turn, Claude's suggested next Prompt shows as a chip. Clicking it puts the text in the composer; it is never sent on its own.",
+        vi: 'Sau mỗi lượt, Prompt kế tiếp Claude gợi ý hiện thành một chip. Bấm vào sẽ đưa chữ vào ô soạn, không tự gửi.',
+      },
+      {
+        kind: 'added',
+        en: 'Stats has a Storage tab: filter by engine, Project and age, browse what takes space as a tree, and clean only the rows you tick.',
+        vi: 'Thống kê có tab Dung lượng: lọc theo engine, Project và độ cũ, xem thứ chiếm chỗ dạng cây, và chỉ dọn những dòng bạn đánh dấu.',
+      },
+      {
+        kind: 'added',
+        en: 'Puppeteer keeps the Mac from idle-sleeping while a Session runs (closing the lid still sleeps). It can be turned off in settings.',
+        vi: 'Puppeteer giữ máy Mac không tự ngủ khi có Session đang chạy (gập máy vẫn ngủ). Có thể tắt trong cài đặt.',
+      },
+      {
+        kind: 'added',
+        en: 'When the disk under a running Session has less than 10 GB free, Puppeteer warns you, at most every 30 minutes.',
+        vi: 'Khi ổ đĩa của Session đang chạy còn dưới 10 GB, Puppeteer cảnh báo, tối đa 30 phút một lần.',
+      },
+      {
+        kind: 'added',
+        en: 'Check before done can now be turned on for Claude Sessions you watch: after a turn that changed files, Claude runs the checks and reports before it finishes.',
+        vi: 'Kiểm trước khi xong giờ bật được cho Session Claude bạn đang xem: lượt có sửa file thì Claude chạy lệnh kiểm và báo kết quả trước khi xong.',
+      },
+      {
+        kind: 'added',
+        en: 'The phone app shows the suggested next Prompt and an unread dot. A Session read on the phone is marked read everywhere.',
+        vi: 'App trên điện thoại hiện Prompt gợi ý kế tiếp và dấu chưa đọc. Session đọc trên điện thoại được đánh dấu đã đọc ở mọi nơi.',
+      },
+      {
+        kind: 'improved',
+        en: "A closed turn block also folds the agent's short notes between tool calls, so it reads as its header and the answer. Copy takes only what shows.",
+        vi: 'Khối đóng của một lượt giờ gom cả các ghi chú ngắn của agent giữa các tool call, chỉ còn tiêu đề và câu trả lời. Copy chỉ lấy phần đang hiện.',
+      },
+      {
+        kind: 'improved',
+        en: "The agent's checklist and turn progress work again with newer models, and task tool calls show as task cards instead of raw JSON.",
+        vi: 'Checklist của agent và tiến độ lượt hoạt động lại với các model mới; tool call về task hiện thành thẻ task thay vì JSON thô.',
+      },
+      {
+        kind: 'improved',
+        en: "Every Claude turn gets today's date and the current git state, so a Session opened earlier no longer works from stale info.",
+        vi: 'Mỗi lượt Claude được gửi kèm ngày hôm nay và trạng thái git hiện tại, nên Session mở từ hôm trước không còn dựa vào thông tin cũ.',
+      },
+      {
+        kind: 'improved',
+        en: 'New Claude Sessions get standing guidance: no hard-wrapped text, Mermaid diagrams the app can draw, and no reporting of results it did not see.',
+        vi: 'Session Claude mới có sẵn hướng dẫn: không ngắt dòng cứng, vẽ sơ đồ Mermaid app hiển thị được, và không báo kết quả chưa thấy.',
+      },
+      {
+        kind: 'improved',
+        en: 'Lines starting with "> " in a sent Prompt show as quotes.',
+        vi: 'Dòng bắt đầu bằng "> " trong Prompt đã gửi hiện thành đoạn trích.',
+      },
+      {
+        kind: 'improved',
+        en: "Conductor auto-resume is more reliable: worker reports are no longer lost or sent twice, a stopped Conductor stays stopped, and session_wait returns finished workers' reports.",
+        vi: 'Conductor tự chạy tiếp ổn định hơn: báo cáo của worker không còn bị mất hay gửi hai lần, Conductor đã dừng thì giữ nguyên dừng, và session_wait trả luôn báo cáo của worker đã xong.',
+      },
+      {
+        kind: 'changed',
+        en: 'The worker panel shows only when a Session has workers. New Sessions start with Settings › Default max workers.',
+        vi: 'Panel worker chỉ hiện khi Session có worker. Session mới dùng Settings › Default max workers.',
+      },
+      {
+        kind: 'changed',
+        en: 'Clean now removes everything nothing uses, at any age. Rewind snapshots of Sessions still in History stay, and the automatic cleanup keeps its age limit.',
+        vi: 'Dọn ngay xoá mọi thứ không còn dùng, bất kể cũ hay mới. Snapshot Rewind của Session còn trong History được giữ; tự dọn vẫn theo số ngày.',
+      },
+      {
+        kind: 'changed',
+        en: 'New installs keep their data in `~/.puppeteer`. Existing installs keep using their current folder.',
+        vi: 'Bản cài mới lưu dữ liệu trong `~/.puppeteer`. Bản đã cài vẫn dùng thư mục cũ.',
+      },
+      {
+        kind: 'fixed',
+        en: 'Clear all sessions no longer trashes pinned, protected or archived Sessions, and keeps their whole Conductor/worker tree.',
+        vi: 'Clear all sessions không còn chuyển vào Thùng rác Session đã ghim, được bảo vệ hoặc đã lưu trữ, và giữ nguyên cả cây conductor/worker của chúng.',
+      },
+      {
+        kind: 'fixed',
+        en: 'A Session synced from the claude CLI no longer jumps to the top of History when nobody touched it.',
+        vi: 'Session đồng bộ từ claude CLI không còn nhảy lên đầu History khi không ai đụng tới.',
+      },
+      {
+        kind: 'fixed',
+        en: 'A slash command such as /cost in a resumed Session runs as a command again instead of being sent to the model.',
+        vi: 'Slash command như /cost trong Session chạy tiếp lại chạy như lệnh, không bị gửi cho model nữa.',
+      },
+    ],
+  },
+  {
     version: '0.2.1',
     date: '2026-12-01',
     items: [
