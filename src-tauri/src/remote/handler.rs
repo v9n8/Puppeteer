@@ -1195,6 +1195,7 @@ async fn handle_open_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
     ctx.subscriptions.lock().await.insert(run_id.clone());
     *ctx.focus_run_id.lock().await = Some(run_id.clone());
     accept(ctx, action, Some(&run_id), None).await;
+    crate::runs::unread::mark_read(&ctx.db, &run_id).await; // Read on the phone (FX-20).
 
     // Replay first so the live stream that follows lands on top of real context.
     if let Some(path) = resolve_run_log(&ctx.db, &run_id).await {

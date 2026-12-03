@@ -14,7 +14,11 @@
 //!
 //! Remote Control: `set_run_unread`, `list_unread_runs` and
 //! `mark_project_runs_read` are allowed and not audited, like a pin, a flag or
-//! the archive. The state stays on this machine: no settings backup.
+//! the archive. The state stays on this machine: no settings backup. The phone
+//! app shows the mark in its run browser and reads a run it opens or watches
+//! finish ([`mark_read`], FX-20).
+
+use std::sync::OnceLock;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
@@ -94,6 +98,32 @@ pub(crate) async fn set_unread(db: &Db, run_id: &str, unread: bool) -> Result<Op
     }
     .map_err(|e| e.to_string())?;
     Ok(changed.map(|(unread_at, project_id)| UnreadPayload { run_id: run_id.to_string(), project_id, unread, unread_at, held: unread }))
+}
+
+/// The app, so a path holding only the database (the phone's) can tell the
+/// windows. Set once at startup; unset in tests, where nothing is emitted.
+static APP: OnceLock<AppHandle> = OnceLock::new();
+
+pub fn init(app: AppHandle) {
+    let _ = APP.set(app);
+}
+
+/// The user read the run on the phone (FX-20): clear the mark and tell the
+/// windows. Returns whether it was unread.
+pub(crate) async fn mark_read(db: &Db, run_id: &str) -> bool {
+    match set_unread(db, run_id, false).await {
+        Ok(Some(payload)) => {
+            if let Some(app) = APP.get() {
+                emit(app, payload);
+            }
+            true
+        }
+        Ok(None) => false,
+        Err(e) => {
+            tracing::warn!(event = "run_unread_clear_failed", run_id = %run_id, error = %e);
+            false
+        }
+    }
 }
 
 /// Every unread run the user can open: not a worker, not in the Trash (itself
@@ -313,6 +343,46 @@ mod tests {
         assert!(unread_at(&db, "t").await.is_some(), "another project keeps its marks");
         assert!(unread_at(&db, "lost").await.is_some());
         assert_eq!(mark_project_read(&db, "p1").await.unwrap(), Vec::new(), "nothing left to clear");
+    }
+
+    #[tokio::test]
+    async fn reading_on_the_phone_clears_the_mark_once() {
+        let db = test_db().await;
+        stamp_finished(&db, "s").await.expect("stamped");
+        assert!(mark_read(&db, "s").await, "cleared");
+        assert_eq!(unread_at(&db, "s").await, None);
+        assert!(!mark_read(&db, "s").await, "already read");
+        assert!(!mark_read(&db, "missing").await);
+    }
+
+    #[tokio::test]
+    async fn the_phone_run_list_carries_the_unread_mark() {
+        let db = test_db().await;
+        stamp_finished(&db, "s").await.expect("stamped");
+        let runs = crate::remote::forwarder::build_run_list(&db, None).await;
+        let json = |id: &str| serde_json::to_value(runs.iter().find(|r| r.id == id).unwrap()).unwrap();
+        assert_eq!(json("s")["unread"], true);
+        // Off the wire when read, like `archived`: an older Controller sees nothing new.
+        assert!(json("c").get("unread").is_none());
+    }
+
+    /// The phone reads a run when it opens it, and when a turn ends while it is
+    /// open (streamed), like a window showing it. The handlers need a live
+    /// room, so the source is checked.
+    #[test]
+    fn the_phone_marks_a_run_read_on_open_and_on_a_turn_it_watched_end() {
+        let call = "crate::runs::unread::mark_read(";
+        let handler = include_str!("../remote/handler.rs").replace("\r\n", "\n");
+        let open = body(&handler, "async fn handle_open_run(");
+        assert_eq!(open.matches(call).count(), 1);
+        assert!(open.find("accept(ctx, action").unwrap() < open.find(call).unwrap(), "only once the open is accepted");
+
+        let fwd = include_str!("../remote/forwarder.rs").replace("\r\n", "\n");
+        let done = &fwd[fwd.find("if is_done {").expect("done branch")..];
+        let watched = &done[done.find("if streaming {").unwrap()..];
+        let hook = watched.find(call).expect("read while streamed");
+        assert!(hook < watched.find('}').unwrap(), "inside `if streaming`");
+        assert!(hook < watched.find("send_run_list(").unwrap(), "before the list goes out");
     }
 
     /// The body of `fn_start` (up to its closing brace at column 0) in `src`.

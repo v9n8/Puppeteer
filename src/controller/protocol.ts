@@ -389,7 +389,8 @@ export interface RunInfo {
   /** Why the run ended when the user did not end it (`app_closed`, `quota`). */
   end_reason?: string | null
   /** Archived on the desktop (CA-08); absent (not archived) from an older Host. */
-  archived?: boolean
+  archived?: boolean  /** Unread on the desktop (FX-20); absent (read) from an older Host. */
+  unread?: boolean
 }
 
 /** A snapshot of every run the Controller may browse/control (FR-004+). */

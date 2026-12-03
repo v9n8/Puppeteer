@@ -197,6 +197,11 @@ function statusDotClass(run: RunInfo): string {
             </span>
           </span>
           <span
+            v-if="run.unread"
+            class="shrink-0 h-2 w-2 rounded-full bg-info"
+            :title="t('controller.inbox.unread')"
+          />
+          <span
             v-if="pending.has(run.id)"
             class="shrink-0 inline-flex items-center gap-1 rounded-md bg-warning/15 px-1.5 py-0.5 text-2xs font-medium text-warning"
             :title="t('controller.browser.needsApproval')"

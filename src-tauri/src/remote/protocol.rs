@@ -714,6 +714,10 @@ pub struct RunInfo {
     /// out. Absent (not archived) from an older Host.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub archived: bool,
+    /// Unread on the desktop (`runs.unread_at`, FX-20): a dot in the run browser.
+    /// Absent (read) from an older Host.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unread: bool,
 }
 
 /// A command from the Controller (SRS §5.2). `action` is validated against the

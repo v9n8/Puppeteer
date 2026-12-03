@@ -13,6 +13,8 @@ import {
   AlertTriangle, ArrowDown, ChevronLeft, X,
 } from 'lucide-vue-next'
 import StreamLog from '@/components/StreamLog.vue'
+import PromptSuggestionChip from '@/components/sessions/PromptSuggestionChip.vue'
+import { shownSuggestion } from '@/lib/promptSuggestion'
 import type { StreamEntry } from '@/lib/streamEvents'
 import type { PermissionRequest } from '@/components/PermissionPrompt.vue'
 import ConnectionBadge from './ConnectionBadge.vue'
@@ -110,6 +112,10 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const isActive = computed(() => props.status === 'connected')
+
+// The SDK's suggested next prompt under the last turn, as on the desktop (FX-20).
+const suggestion = computed(() => shownSuggestion(props.entries))
+const composerEl = ref<InstanceType<typeof SessionComposer> | null>(null)
 
 const statusLabel = computed(() => {
   switch (props.status) {
@@ -310,6 +316,12 @@ onUnmounted(() => {
       >
         <div ref="contentEl">
           <StreamLog :entries="entries" :running="running" :render-text="renderText" />
+          <PromptSuggestionChip
+            v-if="suggestion && runId"
+            :run-id="runId"
+            :text="suggestion"
+            @use="composerEl?.useSuggestion($event)"
+          />
         </div>
       </main>
       <button
@@ -343,6 +355,7 @@ onUnmounted(() => {
     <!-- Composer -->
     <SessionComposer
       v-else
+      ref="composerEl"
       :slash-commands="slashCommands"
       :project-files="projectFiles"
       :discovered-models="discoveredModels"

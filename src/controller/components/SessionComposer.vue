@@ -394,6 +394,20 @@ function toggleExpand(): void {
 
 watch(text, () => autoResize(), { flush: 'post' })
 
+/** The suggested next prompt (FX-20): onto its own line at the end of the
+ * draft to edit first, like the desktop chip. Never sent from here. */
+function useSuggestion(suggestion: string): void {
+  const sep = text.value && !text.value.endsWith('\n') ? '\n' : ''
+  text.value = `${text.value}${sep}${suggestion}`
+  nextTick(() => {
+    const el = composerEl.value
+    if (!el) return
+    el.focus()
+    el.setSelectionRange(text.value.length, text.value.length)
+  })
+}
+defineExpose({ useSuggestion })
+
 // ── slash-command palette ──────────────────────────────────────────────────
 const slashOpen = ref(false)
 const slashQuery = ref('')

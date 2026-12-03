@@ -300,6 +300,8 @@ pub async fn forward_loop(
                     // since the badges are rendered per open run.
                     if streaming {
                         send_plan_usage(&db, &session, &room_id, &out, &seq, &run_id).await;
+                        // Seen end on the phone: read, as in a window (FX-20).
+                        crate::runs::unread::mark_read(&db, &run_id).await;
                     }
                     // A finished run changes the browse list; refresh it so the
                     // Controller's run list does not show a stale status.
@@ -412,7 +414,7 @@ pub async fn build_run_list(db: &Db, only_run_id: Option<&str>) -> Vec<RunInfo> 
                 COALESCE(r.last_activity_at, r.finished_at, r.started_at, r.created_at) AS updated_at,
                 r.finished_at AS finished_at,
                 (IFNULL(r.role, '') = 'worker' OR TRIM(IFNULL(r.conductor_run_id, '')) != '') AS worker,
-                r.end_reason AS end_reason, r.archived_at IS NOT NULL AS archived
+                r.end_reason AS end_reason, r.archived_at IS NOT NULL AS archived, r.unread_at IS NOT NULL AS unread
          FROM runs r JOIN projects p ON p.id = r.project_id";
     let rows = match only_run_id {
         Some(run_id) => sqlx::query(&format!("{COLUMNS} WHERE r.id = ?"))
@@ -443,6 +445,7 @@ pub async fn build_run_list(db: &Db, only_run_id: Option<&str>) -> Vec<RunInfo> 
             worker: r.get::<i64, _>("worker") != 0,
             end_reason: r.get("end_reason"),
             archived: r.get::<i64, _>("archived") != 0,
+            unread: r.get::<i64, _>("unread") != 0,
         })
         .collect()
 }

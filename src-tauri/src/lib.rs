@@ -310,6 +310,7 @@ pub fn run() {
             runs::session_watcher::start(db.clone(), app.handle().clone());
             runs::routing::update::start(app.handle().clone());
             commands::run_archive::init(app.handle().clone());
+            runs::unread::init(app.handle().clone());
 
             // Materialize per-project AWS sandboxes for already-linked projects
             // and sweep the legacy per-run `aws-runs` dirs. Runs only read these
