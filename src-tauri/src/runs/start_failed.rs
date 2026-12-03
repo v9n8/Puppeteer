@@ -5,12 +5,14 @@
 //! `reconcile_interrupted_runs`. [`arm`] guards that window.
 //!
 //! The run ends `failed` with no `end_reason` (the UI already reads that pair).
+//! The guard also holds the run's claim (`claim`) until the row is settled.
 
 use std::collections::HashMap;
 
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::db::Db;
+use crate::runs::claim::RunClaim;
 use crate::runs::{RunHandles, RunRegistry};
 
 /// Armed right after the `running` UPDATE and held to the end of the start.
@@ -26,11 +28,16 @@ pub(crate) struct StartGuard {
     /// died, its drain ended the turn and a resume marked a newer one running
     /// (a later `started_at`): that turn is not this guard's to fail.
     armed_at: String,
+    /// Released with a registered run (its entry refuses the next claim), or
+    /// once the `failed` flip has landed: a retry right after the error must
+    /// not read the half-failed `running` row and be refused.
+    claim: Option<RunClaim>,
 }
 
-pub(crate) fn arm(app: &AppHandle, db: &Db, registry: &RunRegistry, run_id: &str) -> StartGuard {
+pub(crate) fn arm(app: &AppHandle, db: &Db, registry: &RunRegistry, run_id: &str, claim: RunClaim) -> StartGuard {
     let armed_at = chrono::Utc::now().to_rfc3339();
-    StartGuard { app: app.clone(), db: db.clone(), registry: registry.clone(), run_id: run_id.to_string(), armed_at }
+    let (app, db, registry, run_id) = (app.clone(), db.clone(), registry.clone(), run_id.to_string());
+    StartGuard { app, db, registry, run_id, armed_at, claim: Some(claim) }
 }
 
 impl Drop for StartGuard {
@@ -41,7 +48,11 @@ impl Drop for StartGuard {
         }
         let (app, db, registry) = (self.app.clone(), self.db.clone(), self.registry.clone());
         let (run_id, armed_at) = (std::mem::take(&mut self.run_id), std::mem::take(&mut self.armed_at));
-        tauri::async_runtime::spawn(async move { mark_start_failed(&app, &db, &registry, &run_id, &armed_at).await });
+        let claim = self.claim.take();
+        tauri::async_runtime::spawn(async move {
+            mark_start_failed(&app, &db, &registry, &run_id, &armed_at).await;
+            drop(claim);
+        });
     }
 }
 
@@ -216,7 +227,7 @@ mod tests {
             let body = section(head, end);
             let at = body.find(update).unwrap_or_else(|| panic!("{head}: missing {update}"));
             let after_update = at + body[at..].find("?;").expect("the UPDATE's own `?`") + 2;
-            let insert = body.find("reg.insert(").unwrap_or_else(|| panic!("{head}: missing registry insert"));
+            let insert = body.find("reg.register(").unwrap_or_else(|| panic!("{head}: missing registry insert"));
             assert!(after_update < insert, "{head}: UPDATE must come before the registry insert");
             let rest = body[after_update..].trim_start();
             assert!(
@@ -225,5 +236,18 @@ mod tests {
             );
             assert!(!body.contains("drop(_armed)"), "{head}: the guard must live to the end");
         }
+    }
+
+    /// The guard releases the run's claim only after its `failed` flip, so a
+    /// retry never reads the row still `running` from the failed start.
+    #[test]
+    fn the_guard_releases_the_claim_after_its_flip() {
+        let src = include_str!("start_failed.rs").replace("\r\n", "\n");
+        let body = &src[src.find("impl Drop for StartGuard").unwrap()..];
+        let body = &body[..body.find("\n}\n").unwrap()];
+        let flip = body.find("mark_start_failed(&app, &db, &registry, &run_id, &armed_at).await;").expect("the flip");
+        let release = body.find("drop(claim);").expect("the release");
+        assert!(flip < release, "released after the flip");
+        assert!(body.contains("let claim = self.claim.take();"), "moved into the flip's task");
     }
 }

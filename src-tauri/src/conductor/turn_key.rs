@@ -92,7 +92,7 @@ pub fn prompted(worker_id: &str) {
 /// exit keyed as that read turn would get neither a nudge nor a card. So it
 /// counts as a begin first. A clean exit after an idle turn stays that turn
 /// (B1). Only the drain's exit: a Stop writes `finished_at` again later
-/// (`mark_run_cancelled`), and a second begin would report it twice.
+/// (`cancel_row::mark_cancelled`), and a second begin would report it twice.
 pub fn exit_stamp(run_id: &str, status: &str) -> String {
     if status != "done" {
         begin_if_seen(run_id);

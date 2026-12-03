@@ -1,0 +1,338 @@
+//! One start, resume, rewind or fork of a run at a time. Each of
+//! them read the run's status and then acted on it, so two resumes racing (the
+//! composer and a conductor wake) both passed the "already active" check, both
+//! marked the row `running` and both spawned a sidecar, the second registry
+//! insert orphaning the first CLI. A rewind or fork rewriting the run's files
+//! and log could be raced by a resume starting on them.
+//!
+//! Each path takes a [`RunClaim`] as its first statement and holds it to its
+//! end. It is taken under the registry lock and refused while the run is
+//! registered or claimed by another path. The `running` mark is conditional
+//! too ([`won`]), so exactly one caller changes the row.
+//!
+//! Claims are kept per registry (tests build their own and reuse run ids),
+//! keyed by the address of its map. A claim keeps its registry alive, so that
+//! address cannot be reused while the claim is held.
+
+use std::collections::HashMap;
+use std::sync::{Mutex as StdMutex, OnceLock};
+
+use sqlx::sqlite::SqliteQueryResult;
+
+use crate::runs::{RunHandles, RunRegistry};
+
+type Map = HashMap<String, RunHandles>;
+type Key = (usize, String);
+
+/// The loser's error: what a resume of a running run always answered.
+pub(crate) const ALREADY_ACTIVE: &str = "Run is already active";
+
+struct Taken {
+    /// RFC 3339 UTC from chrono, like `started_at`, so the two compare as text.
+    at: String,
+    /// The generation the next sidecar spawn would get when it was taken.
+    next_generation: u64,
+}
+
+fn claims() -> &'static StdMutex<HashMap<Key, Taken>> {
+    static CLAIMS: OnceLock<StdMutex<HashMap<Key, Taken>>> = OnceLock::new();
+    CLAIMS.get_or_init(Default::default)
+}
+
+fn table_of(reg: &Map) -> usize {
+    reg as *const Map as usize
+}
+
+/// Held for a whole start / resume / rewind / fork; dropping it releases the run.
+pub(crate) struct RunClaim {
+    table: usize,
+    run_id: String,
+    _registry: RunRegistry,
+}
+
+impl Drop for RunClaim {
+    fn drop(&mut self) {
+        let key = (self.table, std::mem::take(&mut self.run_id));
+        claims().lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
+    }
+}
+
+/// Claims `run_id`; refused while it has a registry entry or another claim.
+pub(crate) async fn take(registry: &RunRegistry, run_id: &str) -> Result<RunClaim, String> {
+    // Under the registry lock: ordered against a drain's final write, which
+    // holds that lock (`drain_end::settle`), and against every insert.
+    let reg = registry.lock().await;
+    let key = (table_of(&reg), run_id.to_string());
+    let mut claims = claims().lock().unwrap_or_else(|e| e.into_inner());
+    if reg.contains_key(run_id) || claims.contains_key(&key) {
+        return Err(ALREADY_ACTIVE.into());
+    }
+    let taken = Taken { at: chrono::Utc::now().to_rfc3339(), next_generation: super::generation::peek() };
+    claims.insert(key.clone(), taken);
+    Ok(RunClaim { table: key.0, run_id: key.1, _registry: registry.clone() })
+}
+
+/// When the run was claimed after the sidecar of `generation` spawned (by the
+/// next start / resume / rewind / fork). None: unclaimed, or claimed by the
+/// start or resume that spawned it, still in its tail. Called under the lock.
+pub(crate) fn taken_after(reg: &Map, run_id: &str, generation: u64) -> Option<String> {
+    let claims = claims().lock().unwrap_or_else(|e| e.into_inner());
+    let taken = claims.get(&(table_of(reg), run_id.to_string()))?;
+    (taken.next_generation > generation).then(|| taken.at.clone())
+}
+
+/// The `running` mark of a start or resume (`… AND status != 'running'`):
+/// exactly one caller changes the row, the other gets [`ALREADY_ACTIVE`].
+pub(crate) fn won(marked: Result<SqliteQueryResult, sqlx::Error>) -> Result<(), String> {
+    if marked.map_err(|e| e.to_string())?.rows_affected() == 0 {
+        return Err(ALREADY_ACTIVE.into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::Db;
+    use crate::runs::new_registry;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use tokio::sync::Barrier;
+
+    const MARK: &str = "UPDATE runs SET status = 'running' WHERE id = ? AND status != 'running'";
+
+    async fn db_with(run_id: &str, status: &str) -> Db {
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'p', '/tmp/p1', 'c')")
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO runs (id, project_id, type, status, engine, created_at) VALUES (?, 'p1', 'session', ?, 'claude', 'c')")
+            .bind(run_id)
+            .bind(status)
+            .execute(&db)
+            .await
+            .unwrap();
+        db
+    }
+
+    async fn status_of(db: &Db, run_id: &str) -> String {
+        sqlx::query_scalar("SELECT status FROM runs WHERE id = ?").bind(run_id).fetch_one(db).await.unwrap()
+    }
+
+    async fn mark(db: &Db, run_id: &str) -> Result<(), String> {
+        won(sqlx::query(MARK).bind(run_id).execute(db).await)
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn racing_claims_have_one_winner() {
+        let registry = new_registry();
+        let barrier = Arc::new(Barrier::new(8));
+        let racers: Vec<_> = (0..8)
+            .map(|_| {
+                let (registry, barrier) = (registry.clone(), barrier.clone());
+                tokio::spawn(async move {
+                    barrier.wait().await;
+                    take(&registry, "c-race").await
+                })
+            })
+            .collect();
+        let mut won = Vec::new();
+        for r in racers {
+            match r.await.unwrap() {
+                Ok(claim) => won.push(claim),
+                Err(e) => assert_eq!(e, ALREADY_ACTIVE),
+            }
+        }
+        assert_eq!(won.len(), 1);
+        drop(won);
+        assert!(take(&registry, "c-race").await.is_ok(), "released with the winner");
+    }
+
+    /// Two callers that got past every check: only one changes the row.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_running_mark_has_one_winner() {
+        let db = db_with("c-mark", "done").await;
+        let barrier = Arc::new(Barrier::new(2));
+        let racers: Vec<_> = (0..2)
+            .map(|_| {
+                let (db, barrier) = (db.clone(), barrier.clone());
+                tokio::spawn(async move {
+                    barrier.wait().await;
+                    mark(&db, "c-mark").await
+                })
+            })
+            .collect();
+        let mut results = Vec::new();
+        for r in racers {
+            results.push(r.await.unwrap());
+        }
+        assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1, "{results:?}");
+        assert!(results.contains(&Err(ALREADY_ACTIVE.to_string())));
+        assert_eq!(status_of(&db, "c-mark").await, "running");
+    }
+
+    /// The resume's critical section: claim, status check, mark, spawn.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn two_racing_resumes_spawn_once() {
+        let db = db_with("c-resume", "done").await;
+        let registry = new_registry();
+        let spawned = Arc::new(AtomicUsize::new(0));
+        let barrier = Arc::new(Barrier::new(2));
+        let resume = |db: Db, registry: RunRegistry, spawned: Arc<AtomicUsize>, barrier: Arc<Barrier>| async move {
+            barrier.wait().await;
+            let _claim = take(&registry, "c-resume").await?;
+            if status_of(&db, "c-resume").await == "running" {
+                return Err(ALREADY_ACTIVE.to_string());
+            }
+            tokio::task::yield_now().await;
+            mark(&db, "c-resume").await?;
+            spawned.fetch_add(1, Ordering::SeqCst);
+            Ok::<(), String>(())
+        };
+        let a = tokio::spawn(resume(db.clone(), registry.clone(), spawned.clone(), barrier.clone()));
+        let b = tokio::spawn(resume(db.clone(), registry.clone(), spawned.clone(), barrier.clone()));
+        let (a, b) = (a.await.unwrap(), b.await.unwrap());
+        assert_eq!(spawned.load(Ordering::SeqCst), 1, "{a:?} {b:?}");
+        assert!(a.is_ok() != b.is_ok());
+    }
+
+    /// A rewind or fork holds the claim while it rewrites the run.
+    #[tokio::test]
+    async fn a_restore_claim_refuses_a_resume() {
+        let registry = new_registry();
+        let restoring = take(&registry, "c-restore").await.unwrap();
+        assert_eq!(take(&registry, "c-restore").await.err().as_deref(), Some(ALREADY_ACTIVE));
+        assert!(take(&new_registry(), "c-restore").await.is_ok(), "another registry is not affected");
+        drop(restoring);
+        assert!(take(&registry, "c-restore").await.is_ok());
+    }
+
+    /// An error before the mark (any `?`) leaves the row as it was and the run claimable.
+    #[tokio::test]
+    async fn a_failed_resume_releases_its_claim() {
+        let db = db_with("c-fail", "done").await;
+        let registry = new_registry();
+        let resume = async {
+            let _claim = take(&registry, "c-fail").await?;
+            Err::<(), String>("the assigned account was deleted".into())
+        };
+        assert!(resume.await.is_err());
+        assert_eq!(status_of(&db, "c-fail").await, "done");
+        assert!(take(&registry, "c-fail").await.is_ok(), "a retry works");
+    }
+
+    #[tokio::test]
+    async fn a_lost_mark_releases_the_claim() {
+        let db = db_with("c-lost", "running").await;
+        let registry = new_registry();
+        let claim = take(&registry, "c-lost").await.unwrap();
+        assert_eq!(mark(&db, "c-lost").await, Err(ALREADY_ACTIVE.to_string()));
+        drop(claim);
+        assert!(take(&registry, "c-lost").await.is_ok());
+    }
+
+    /// The claim of the start or resume that spawned a sidecar is not newer
+    /// than that sidecar; the next one, taken after it spawned, is.
+    #[tokio::test]
+    async fn only_a_claim_after_the_spawn_is_newer() {
+        let registry = new_registry();
+        let own = take(&registry, "c-gen").await.unwrap();
+        let spawned = super::super::generation::next();
+        assert_eq!(taken_after(&*registry.lock().await, "c-gen", spawned), None);
+        drop(own);
+        let next = take(&registry, "c-gen").await.unwrap();
+        assert!(taken_after(&*registry.lock().await, "c-gen", spawned).is_some());
+        drop(next);
+        assert_eq!(taken_after(&*registry.lock().await, "c-gen", spawned), None);
+    }
+
+    fn body_of(src: &str, head: &str, end: &str) -> String {
+        let from = src.find(head).unwrap_or_else(|| panic!("missing {head}"));
+        let rest = &src[from..];
+        rest[..rest.find(end).unwrap_or(rest.len())].to_string()
+    }
+
+    /// Start and resume need an AppHandle (no mock runtime here), so check in
+    /// the source that each claims the run before it reads, marks, spawns or
+    /// registers anything, marks it `running` only through [`won`], and hands
+    /// the claim to its start guard.
+    #[test]
+    fn starts_and_resumes_claim_first() {
+        let src = include_str!("../commands/runs.rs").replace("\r\n", "\n");
+        let cases = [
+            ("pub(crate) async fn start_run_inner(", "#[tauri::command]", "let claim = crate::runs::claim::take(registry, &payload.run_id).await?;", 1),
+            ("pub(crate) async fn resume_run_with(", "\n}\n", "let claim = crate::runs::claim::take(&registry, &run_id).await?;", 2),
+        ];
+        for (head, end, claim, marks) in cases {
+            let body = body_of(&src, head, end);
+            assert_eq!(body.matches("crate::runs::claim::take(").count(), 1, "{head}");
+            let at = body.find(claim).unwrap_or_else(|| panic!("{head}: missing {claim}"));
+            for later in ["sqlx::query", "crate::runs::claim::won(marked)?;", ".spawn()", "reg.register("] {
+                let first = body.find(later).unwrap_or_else(|| panic!("{head}: missing {later}"));
+                assert!(at < first, "{head}: the claim comes before {later}");
+            }
+            assert_eq!(body.matches("crate::runs::claim::won(marked)?;").count(), 1, "{head}");
+            assert_eq!(body.matches("WHERE id = ? AND status != 'running'\"").count(), marks, "{head}: conditional mark");
+            assert!(body.contains("crate::runs::start_failed::arm(") && body.contains(", claim);"), "{head}: the guard holds the claim");
+            assert!(!body.contains("reg.insert("), "{head}: inserts go through register");
+        }
+        assert_eq!(src.matches("reg.register(").count(), 3, "every spawn site registers");
+    }
+
+    /// A resume holds the run: a rewind or fork of it is refused, and once the
+    /// claim is gone they get past that point (and fail on what follows).
+    #[tokio::test]
+    async fn rewind_and_fork_refuse_a_claimed_run() {
+        let db = db_with("c-rw", "done").await;
+        let registry = new_registry();
+        let resuming = take(&registry, "c-rw").await.unwrap();
+        let rewind = super::super::rewind::rewind(&db, &registry, "c-rw", 1, "fp").await;
+        assert_eq!(rewind.err().as_deref(), Some("run_active"));
+        let fork = super::super::fork::fork(&db, &registry, "c-rw", None).await;
+        assert_eq!(fork.err().as_deref(), Some("run_active"));
+        drop(resuming);
+        let rewind = super::super::rewind::rewind(&db, &registry, "c-rw", 1, "fp").await.err();
+        assert!(rewind.is_some_and(|e| e != "run_active"));
+        let fork = super::super::fork::fork(&db, &registry, "c-rw", None).await.err();
+        assert!(fork.is_some_and(|e| e != "run_active"));
+        assert!(take(&registry, "c-rw").await.is_ok(), "both released the run");
+    }
+
+    /// The claim covers the whole rewrite: the restore and log cut of a
+    /// rewind, the log copy and row save of a fork.
+    #[test]
+    fn rewind_and_fork_hold_the_claim_throughout() {
+        let cases = [
+            (include_str!("rewind.rs"), "pub(crate) async fn rewind(", ["snapshots::restore(", "cut_log("]),
+            (include_str!("fork.rs"), "pub(crate) async fn fork(", ["write_log(", "save("]),
+        ];
+        for (src, head, rewrites) in cases {
+            let body = body_of(&src.replace("\r\n", "\n"), head, "\n}\n");
+            let at = body.find("let _claim = super::claim::take(").unwrap_or_else(|| panic!("{head}: no claim"));
+            for rewrite in rewrites {
+                let first = body.find(rewrite).unwrap_or_else(|| panic!("{head}: missing {rewrite}"));
+                assert!(at < first, "{head}: claimed before {rewrite}");
+            }
+            assert!(!body.contains("drop(_claim)") && !body.contains("let _ = super::claim::take("), "{head}");
+        }
+    }
+
+    // The stand-in sidecar is `cat`, which Windows does not ship.
+    #[cfg(unix)]
+    mod live {
+        use super::*;
+        use crate::runs::bg_tasks::stop_tests::insert_live;
+        use crate::runs::TurnGate;
+
+        #[tokio::test]
+        async fn a_registered_run_refuses_a_claim() {
+            let registry = new_registry();
+            let _out = insert_live(&registry, "c-live", TurnGate::default()).await;
+            assert_eq!(take(&registry, "c-live").await.err().as_deref(), Some(ALREADY_ACTIVE));
+            registry.lock().await.remove("c-live");
+            assert!(take(&registry, "c-live").await.is_ok());
+        }
+    }
+}

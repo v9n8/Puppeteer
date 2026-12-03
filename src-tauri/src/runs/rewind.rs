@@ -354,30 +354,43 @@ pub async fn rewind_run(
     turn: i64,
     fingerprint: String,
 ) -> Result<RewindOutcome, String> {
-    let (db, registry) = (db.inner(), registry.inner());
-    let facts = run_facts(db, registry, &run_id).await?;
-    ensure_folder_idle(db, registry, &run_id, turn).await?;
+    rewind(db.inner(), registry.inner(), &run_id, turn, &fingerprint).await
+}
+
+/// [`rewind_run`] over concrete refs. The run stays claimed (`claim`) until the
+/// restore and the log cut are done: a resume can neither start on the files
+/// being rewritten nor read a half-cut log.
+pub(crate) async fn rewind(
+    db: &Db,
+    registry: &RunRegistry,
+    run_id: &str,
+    turn: i64,
+    fingerprint: &str,
+) -> Result<RewindOutcome, String> {
+    let _claim = super::claim::take(registry, run_id).await.map_err(|_| "run_active")?;
+    let facts = run_facts(db, registry, run_id).await?;
+    ensure_folder_idle(db, registry, run_id, turn).await?;
     let cut = log_cut(&facts, turn).await?;
     let (conversation, _) = conversation_of(&cut);
     // The file part of the fingerprint is checked again by the restore itself,
     // under the snapshot lock.
-    let files_now = snapshots::preview(db, &run_id, turn, facts.stopped).await?;
+    let files_now = snapshots::preview(db, run_id, turn, facts.stopped).await?;
     if self::fingerprint(&files_now.fingerprint, conversation, &cut) != fingerprint {
         return Err("files_changed".into());
     }
-    let files = snapshots::restore(db, &run_id, turn, facts.stopped, &files_now.fingerprint).await?;
+    let files = snapshots::restore(db, run_id, turn, facts.stopped, &files_now.fingerprint).await?;
     if let Some(LogCut { offset, conversation: Ok(engine_cut), quote_sets }) = &cut {
         let (path, offset, engine_cut) = (facts.log.clone(), *offset, engine_cut.clone());
         tokio::task::spawn_blocking(move || cut_log(&path, offset, &engine_cut, turn))
             .await
             .map_err(|e| e.to_string())??;
-        crate::commands::session_search::refresh_run_later(db, &run_id);
+        crate::commands::session_search::refresh_run_later(db, run_id);
         // The cut is done: a failure here only leaves bookmarks the viewer no longer finds.
-        if let Err(e) = super::bookmarks::drop_from(db, &run_id, offset).await {
+        if let Err(e) = super::bookmarks::drop_from(db, run_id, offset).await {
             tracing::warn!(event = "run_bookmarks_drop_failed", run_id = %run_id, error = %e);
         }
         // Likewise the quotes of the prompts cut away (an edited resend sends its own).
-        if let Err(e) = super::quotes::drop_sets(db, &run_id, quote_sets).await {
+        if let Err(e) = super::quotes::drop_sets(db, run_id, quote_sets).await {
             tracing::warn!(event = "run_quotes_drop_failed", run_id = %run_id, error = %e);
         }
     }

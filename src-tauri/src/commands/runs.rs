@@ -190,6 +190,7 @@ pub(crate) async fn start_run_inner(
     let command_at = std::time::Instant::now();
     let db = &db;
     let registry = &registry;
+    let claim = crate::runs::claim::take(registry, &payload.run_id).await?;
     super::skill_proposals::set(db, &payload).await?;
 
     // Load run + project info
@@ -501,10 +502,10 @@ pub(crate) async fn start_run_inner(
     // list and composer can show which model the session actually runs on
     // (NULL means the engine's own default was used).
     let started_at = chrono::Utc::now().to_rfc3339();
-    sqlx::query(
+    let marked = sqlx::query(
         // A fresh start is a fresh Codex thread, re-seeded by its own thread/start
         // developer instructions (the sidecar reports `_puppeteer_framing_seeded`).
-        "UPDATE runs SET status = 'running', end_reason = NULL, interrupted_pending = 0, engine = ?, model = ?, effort = ?, style = ?, started_at = ?, last_activity_at = ?, framing_seeded = 0 WHERE id = ?",
+        "UPDATE runs SET status = 'running', end_reason = NULL, interrupted_pending = 0, engine = ?, model = ?, effort = ?, style = ?, started_at = ?, last_activity_at = ?, framing_seeded = 0 WHERE id = ? AND status != 'running'",
     )
     .bind(&engine)
     .bind(&model)
@@ -514,9 +515,9 @@ pub(crate) async fn start_run_inner(
     .bind(&started_at)
     .bind(&payload.run_id)
     .execute(db)
-    .await
-    .map_err(|e| e.to_string())?;
-    let _armed = crate::runs::start_failed::arm(&app, db, registry, &payload.run_id);
+    .await;
+    crate::runs::claim::won(marked)?;
+    let _armed = crate::runs::start_failed::arm(&app, db, registry, &payload.run_id, claim);
     // Q5: a first message to an archived session (or any start) brings it back.
     crate::commands::run_archive::unarchive_on_activity(db, &payload.run_id).await;
 
@@ -683,7 +684,7 @@ pub(crate) async fn start_run_inner(
         let generation = crate::runs::generation::next();
         {
             let mut reg = registry.lock().await;
-            reg.insert(
+            reg.register(
                 payload.run_id.clone(),
                 RunHandles {
                     proc: crate::procs::track(
@@ -703,7 +704,7 @@ pub(crate) async fn start_run_inner(
                     turn_gate: TurnGate { busy: first_line.is_some(), ..Default::default() },
                     generation,
                 },
-            );
+            )?;
         }
 
         tokio::spawn(drain_sidecar(
@@ -878,7 +879,7 @@ pub(crate) async fn start_run_inner(
     let generation = crate::runs::generation::next();
     {
         let mut reg = registry.lock().await;
-        reg.insert(
+        reg.register(
             payload.run_id.clone(),
             RunHandles {
                 proc: crate::procs::track(
@@ -898,7 +899,7 @@ pub(crate) async fn start_run_inner(
                 turn_gate: TurnGate { busy: first_line.is_some(), ..Default::default() },
                 generation,
             },
-        );
+        )?;
     }
 
     tokio::spawn(drain_sidecar(
@@ -1581,9 +1582,10 @@ pub(crate) async fn cancel_run_inner(
     run_id: &str,
     stamp_activity: bool,
 ) -> Result<(), String> {
+    let since = chrono::Utc::now().to_rfc3339();
     crate::runs::turn_cut::on_cancel(registry, run_id, stamp_activity).await;
     graceful_stop(registry, run_id, STOP_GRACE).await;
-    mark_run_cancelled(db, run_id, stamp_activity).await
+    crate::runs::cancel_row::mark_cancelled(db, run_id, stamp_activity, &since).await
 }
 
 /// [`cancel_run_inner`] for a caller that must not wait for the engine (a run's
@@ -1594,35 +1596,18 @@ pub(crate) async fn cancel_run_detached(
     run_id: &str,
     stamp_activity: bool,
 ) -> Result<(), String> {
+    let since = chrono::Utc::now().to_rfc3339();
     crate::runs::turn_cut::on_cancel(registry, run_id, stamp_activity).await;
     let StopStart::Waiting(wait) = begin_stop(registry, run_id).await else {
-        return mark_run_cancelled(db, run_id, stamp_activity).await;
+        return crate::runs::cancel_row::mark_cancelled(db, run_id, stamp_activity, &since).await;
     };
     let (registry, db, run_id) = (registry.clone(), db.clone(), run_id.to_string());
     tokio::spawn(async move {
         finish_stop(&registry, &run_id, wait, STOP_GRACE).await;
-        if let Err(e) = mark_run_cancelled(&db, &run_id, stamp_activity).await {
+        if let Err(e) = crate::runs::cancel_row::mark_cancelled(&db, &run_id, stamp_activity, &since).await {
             tracing::warn!(event = "run_cancel_failed", run_id = %run_id, error = %e);
         }
     });
-    Ok(())
-}
-
-async fn mark_run_cancelled(db: &sqlx::SqlitePool, run_id: &str, stamp_activity: bool) -> Result<(), String> {
-    let cancelled_at = crate::conductor::turn_key::stamp();
-    let sql = if stamp_activity {
-        "UPDATE runs SET status = 'cancelled', finished_at = ?, last_activity_at = ? WHERE id = ?"
-    } else {
-        "UPDATE runs SET status = 'cancelled', finished_at = ?, last_activity_at = COALESCE(last_activity_at, ?) WHERE id = ?"
-    };
-    sqlx::query(sql)
-        .bind(&cancelled_at)
-        .bind(&cancelled_at)
-        .bind(run_id)
-        .execute(db)
-        .await
-        .map_err(|e| e.to_string())?;
-
     Ok(())
 }
 
@@ -4630,6 +4615,7 @@ pub(crate) async fn resume_run_with(
 ) -> Result<(), String> {
     use sqlx::Row;
     let command_at = std::time::Instant::now();
+    let claim = crate::runs::claim::take(&registry, &run_id).await?;
 
     let row = sqlx::query(
         "SELECT r.engine, r.status, r.session_id, r.transcript_path, r.project_id, r.claude_account_id, r.codex_account_id,
@@ -4714,14 +4700,6 @@ pub(crate) async fn resume_run_with(
         return Err("This run has no captured session id — cannot resume".to_string());
     }
     let transcript_path = transcript_path.or_else(|| fork.as_ref().and_then(|f| f.transcript_path.clone()));
-
-    // Refuse if a handle for this run is still in the registry (shouldn't happen).
-    {
-        let reg = registry.lock().await;
-        if reg.contains_key(&run_id) {
-            return Err("Run already has an active subprocess".to_string());
-        }
-    }
 
     // A resumed top-level run is (or becomes) a conductor: re-inject its
     // `conductor` MCP server on BOTH engines. The framing is sent again too: on
@@ -4919,15 +4897,15 @@ pub(crate) async fn resume_run_with(
     };
     let mark_running = if resume_session {
         format!(
-            "UPDATE runs SET status = 'running', end_reason = NULL, interrupted_pending = 0, model = ?, effort = ?, style = ?, started_at = ?, finished_at = NULL, last_activity_at = {activity} WHERE id = ?"
+            "UPDATE runs SET status = 'running', end_reason = NULL, interrupted_pending = 0, model = ?, effort = ?, style = ?, started_at = ?, finished_at = NULL, last_activity_at = {activity} WHERE id = ? AND status != 'running'"
         )
     } else {
         format!(
             "UPDATE runs SET status = 'running', end_reason = NULL, interrupted_pending = 0, model = ?, effort = ?, style = ?, started_at = ?, finished_at = NULL, last_activity_at = {activity}, \
-             transcript_path = NULL, transcript_synced_size = NULL, framing_seeded = 0 WHERE id = ?"
+             transcript_path = NULL, transcript_synced_size = NULL, framing_seeded = 0 WHERE id = ? AND status != 'running'"
         )
     };
-    sqlx::query(&mark_running)
+    let marked = sqlx::query(&mark_running)
         .bind(&model)
         .bind(&effort)
         .bind(style.as_ref().map(|s| s.key.as_str()))
@@ -4935,9 +4913,9 @@ pub(crate) async fn resume_run_with(
         .bind(&started_at)
         .bind(&run_id)
         .execute(db.inner())
-        .await
-        .map_err(|e| e.to_string())?;
-    let _armed = crate::runs::start_failed::arm(&app, &db, &registry, &run_id);
+        .await;
+    crate::runs::claim::won(marked)?;
+    let _armed = crate::runs::start_failed::arm(&app, &db, &registry, &run_id, claim);
     if stamp_activity {
         crate::commands::run_archive::unarchive_on_activity(db.inner(), &run_id).await;
     }
@@ -5182,7 +5160,7 @@ pub(crate) async fn resume_run_with(
     let generation = crate::runs::generation::next();
     {
         let mut reg = registry.lock().await;
-        reg.insert(
+        reg.register(
             run_id.clone(),
             RunHandles {
                 proc: crate::procs::track(
@@ -5203,7 +5181,7 @@ pub(crate) async fn resume_run_with(
                 turn_gate: TurnGate::default(),
                 generation,
             },
-        );
+        )?;
     }
 
     let db_pool = db.inner().clone();
@@ -5935,7 +5913,7 @@ mod startup_input_tests {
             .connect("sqlite::memory:")
             .await
             .unwrap();
-        sqlx::query("CREATE TABLE runs (id TEXT PRIMARY KEY, status TEXT, finished_at TEXT, last_activity_at TEXT)")
+        sqlx::query("CREATE TABLE runs (id TEXT PRIMARY KEY, status TEXT, finished_at TEXT, last_activity_at TEXT, started_at TEXT)")
             .execute(&db)
             .await
             .unwrap();

@@ -3,6 +3,8 @@ pub mod auto_title;
 pub mod bg_tasks;
 pub mod bookmarks;
 pub mod broker;
+pub mod cancel_row;
+pub mod claim;
 pub mod claude_prompt;
 pub mod codex_bin;
 pub mod compact_window;

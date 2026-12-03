@@ -325,6 +325,8 @@ fn log_path(project: &str, run_id: &str) -> PathBuf {
 /// 'run_trashed', 'engine', 'fork_worker', 'not_started', 'no_log',
 /// 'fork_point_unknown'.
 pub(crate) async fn fork(db: &Db, registry: &RunRegistry, run_id: &str, at_offset: Option<u64>) -> Result<ForkOutcome, String> {
+    // Held to the end: no resume rewrites the source log while it is copied.
+    let _claim = super::claim::take(registry, run_id).await.map_err(|_| "run_active")?;
     let src: Source = sqlx::query_as(
         "SELECT r.project_id, r.repo_id, r.type, r.ref_number, r.status, r.engine, r.model, r.input_path, r.output_path,
                 r.session_id, r.transcript_path, r.claude_account_id, r.codex_account_id, r.title, r.style, r.effort, r.system_instruction,
@@ -335,7 +337,7 @@ pub(crate) async fn fork(db: &Db, registry: &RunRegistry, run_id: &str, at_offse
     .fetch_one(db)
     .await
     .map_err(|e| e.to_string())?;
-    if src.status == "running" || registry.lock().await.contains_key(run_id) {
+    if src.status == "running" {
         return Err("run_active".into());
     }
     if src.deleted_at.is_some() {

@@ -68,21 +68,31 @@ pub(crate) async fn settle(
         facts.exit_status,
     );
     let finished_at = crate::conductor::turn_key::exit_stamp(run_id, final_status);
+    // The next start / resume may have claimed the run (`claim`) once this
+    // entry was gone. A turn it marked running started after its claim: that
+    // turn is not this drain's to end. Before its mark the write goes ahead,
+    // and the mark lands after it.
+    let claimed_at = super::claim::taken_after(reg, run_id, generation);
     // A turn finishing is not user activity, so it must not float the run in
     // History. last_activity_at is only pinned to the run's existing sort key
     // (old row values) so the new finished_at can't take over the COALESCE.
-    crate::runs::db_retry::execute_with_retry("status", run_id, || sqlx::query(
+    let written = crate::runs::db_retry::execute_with_retry("status", run_id, || sqlx::query(
         "UPDATE runs SET status = ?, finished_at = ?, \
          last_activity_at = COALESCE(last_activity_at, finished_at, started_at, created_at, ?), \
-         output_path = ? WHERE id = ?",
+         output_path = ? WHERE id = ? AND (? IS NULL OR started_at IS NULL OR started_at <= ?)",
     )
     .bind(final_status)
     .bind(&finished_at)
     .bind(&finished_at)
     .bind(log_path.to_string_lossy().into_owned())
     .bind(run_id)
+    .bind(&claimed_at)
+    .bind(&claimed_at)
     .execute(db))
     .await;
+    if claimed_at.is_some() && written.is_some_and(|r| r.rows_affected() == 0) {
+        return None;
+    }
     Some(final_status)
 }
 
@@ -129,6 +139,69 @@ mod tests {
         let (status, finished_at) = row(&db, "de-absent").await;
         assert_eq!(status, "cancelled");
         assert!(finished_at.is_some());
+    }
+
+    async fn start_turn(db: &sqlx::SqlitePool, run_id: &str) {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        sqlx::query("UPDATE runs SET started_at = ? WHERE id = ?")
+            .bind(chrono::Utc::now().to_rfc3339())
+            .bind(run_id)
+            .execute(db)
+            .await
+            .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+
+    /// A Stop removed the entry, a resume claimed the run and marked its new
+    /// turn running before the old drain's tail: the tail writes nothing and
+    /// announces nothing.
+    #[tokio::test]
+    async fn a_claimed_and_marked_run_keeps_its_new_turn() {
+        let db = db().await;
+        running_row(&db, "de-claimed").await;
+        let registry = crate::runs::new_registry();
+        let old = crate::runs::generation::next();
+        let _resume = crate::runs::claim::take(&registry, "de-claimed").await.unwrap();
+        start_turn(&db, "de-claimed").await;
+        let mut reg = registry.lock().await;
+        assert_eq!(settle(&mut reg, &db, "de-claimed", old, &CLEAN, Path::new("/tmp/de.log")).await, None);
+        drop(reg);
+        assert_eq!(row(&db, "de-claimed").await, ("running".to_string(), None));
+    }
+
+    /// Claimed but not marked yet (or refused later): the old turn still gets
+    /// its final row, and the resume's mark lands after it.
+    #[tokio::test]
+    async fn a_claim_before_the_mark_keeps_the_final_write() {
+        let db = db().await;
+        running_row(&db, "de-early").await;
+        start_turn(&db, "de-early").await;
+        let registry = crate::runs::new_registry();
+        let old = crate::runs::generation::next();
+        let _resume = crate::runs::claim::take(&registry, "de-early").await.unwrap();
+        let mut reg = registry.lock().await;
+        assert_eq!(settle(&mut reg, &db, "de-early", old, &CLEAN, Path::new("/tmp/de.log")).await, Some("cancelled"));
+        drop(reg);
+        let (status, finished_at) = row(&db, "de-early").await;
+        assert_eq!(status, "cancelled");
+        assert!(finished_at.is_some());
+    }
+
+    /// A Stop during the start's tail (its snapshot), the start still holding
+    /// its claim: that claim is the drain's own session's, so the drain still
+    /// ends its turn.
+    #[tokio::test]
+    async fn the_own_starts_claim_keeps_the_final_write() {
+        let db = db().await;
+        running_row(&db, "de-own-claim").await;
+        let registry = crate::runs::new_registry();
+        let _start = crate::runs::claim::take(&registry, "de-own-claim").await.unwrap();
+        start_turn(&db, "de-own-claim").await;
+        let own = crate::runs::generation::next();
+        let mut reg = registry.lock().await;
+        assert_eq!(settle(&mut reg, &db, "de-own-claim", own, &CLEAN, Path::new("/tmp/de.log")).await, Some("cancelled"));
+        drop(reg);
+        assert_eq!(row(&db, "de-own-claim").await.0, "cancelled");
     }
 
     /// The tail announces nothing unless `settle` says the run is its own:
