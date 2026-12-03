@@ -9,10 +9,11 @@
 //! must not travel with the file.
 //!
 //! The destination is chosen here, never by the caller (a Controller may run
-//! the export): `<project>/.puppeteer/exports/`, next to the run logs.
+//! the export): the project's exports folder in the data root's layout,
+//! `<project>/.puppeteer/exports/` or `<root>/projects/<slug>/exports/`.
 
 use std::io::BufRead;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use tauri::State;
@@ -327,8 +328,14 @@ fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
     options.open(path)?.write_all(data)
 }
 
-/// Write the run's transcript under `<project>/.puppeteer/exports/` and return
-/// the file's path.
+/// The file the transcript of `run_id`, exported at `now`, is written to.
+pub(crate) fn export_path(project_path: &str, run_id: &str, now: chrono::DateTime<chrono::Utc>) -> PathBuf {
+    let short: String = run_id.chars().take(8).collect();
+    let name = format!("transcript-{short}-{}.md", now.format("%Y%m%d-%H%M%S"));
+    crate::data_root::get().exports_dir(project_path).join(name)
+}
+
+/// Write the run's transcript to [`export_path`] and return the file's path.
 #[tauri::command]
 pub async fn export_run_transcript(db: State<'_, Db>, run_id: String) -> Result<String, String> {
     let (title, engine, project_name, project_path): (Option<String>, String, String, String) = sqlx::query_as(
@@ -343,9 +350,7 @@ pub async fn export_run_transcript(db: State<'_, Db>, run_id: String) -> Result<
         return Err("no_log".into());
     };
     let now = chrono::Utc::now();
-    let dir = Path::new(&project_path).join(".puppeteer").join("exports");
-    let short: String = run_id.chars().take(8).collect();
-    let path = dir.join(format!("transcript-{short}-{}.md", now.format("%Y%m%d-%H%M%S")));
+    let path = export_path(&project_path, &run_id, now);
     let exported_at = now.to_rfc3339();
     let written = path.clone();
     tokio::task::spawn_blocking(move || -> Result<(), String> {
@@ -358,7 +363,9 @@ pub async fn export_run_transcript(db: State<'_, Db>, run_id: String) -> Result<
             exported_at: &exported_at,
         };
         let markdown = to_markdown(std::io::BufReader::new(file), &header).map_err(|e| e.to_string())?;
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        if let Some(dir) = written.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
         write_private(&written, markdown.as_bytes()).map_err(|e| e.to_string())
     })
     .await

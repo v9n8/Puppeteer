@@ -1,11 +1,11 @@
-//! Orphaned task files: issue / PR markdown under `<project>/.puppeteer/tasks`
-//! that no run points at (the Storage table's orphan row, `commands::storage`),
+//! Orphaned task files: issue / PR markdown in a project's task folder
+//! (`DataRoot::tasks_dir`) that no run points at (the Storage table's orphan row, `commands::storage`),
 //! last changed more than N days ago. Files skills write there are never task
 //! files, so they are never picked.
 
 use super::breakdown::Window;
 use super::{Category, Ctx, Item, CAT_TASK_ORPHANS};
-use crate::commands::storage::{is_puppeteer_task_file, puppeteer_dirs, try_referenced_run_paths};
+use crate::commands::storage::{is_puppeteer_task_file, project_paths, try_referenced_run_paths};
 use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
 use walkdir::WalkDir;
@@ -18,14 +18,15 @@ pub(super) async fn plan(ctx: &Ctx) -> Result<Category, String> {
 pub(super) async fn plan_with(ctx: &Ctx, window: Window, project_id: Option<&str>) -> Result<Category, String> {
     let referenced = try_referenced_run_paths(&ctx.db).await?;
     // A path can belong to two project rows (removed, then added again).
+    let root = crate::data_root::get();
     let dirs: BTreeSet<PathBuf> = match project_id {
-        None => puppeteer_dirs(&ctx.db, "tasks").await.into_iter().collect(),
+        None => root.tasks_dirs_to_scan(&project_paths(&ctx.db).await).into_iter().collect(),
         Some(id) => sqlx::query_scalar::<_, String>("SELECT path FROM projects WHERE id = ?")
             .bind(id)
             .fetch_optional(&ctx.db)
             .await
             .map_err(|e| e.to_string())?
-            .map(|path| PathBuf::from(path).join(".puppeteer").join("tasks"))
+            .map(|path| root.tasks_dir(path))
             .into_iter()
             .collect(),
     };

@@ -3283,11 +3283,8 @@ async fn load_clonable_run(db: &sqlx::SqlitePool, run_id: &str) -> Result<Clonab
         .or_else(|| {
             if run_type == "analyze_issue" {
                 ref_number.map(|n| {
-                    PathBuf::from(&project_path)
-                        .join(".puppeteer")
-                        .join("tasks")
-                        .join(format!("issue-{}", n))
-                        .join("issue.md")
+                    crate::data_root::get()
+                        .issue_fallback_file(&project_path, n)
                         .to_string_lossy()
                         .to_string()
                 })
@@ -3364,11 +3361,8 @@ async fn load_handoff_source_run(
             .or_else(|| {
                 if run_type == "analyze_issue" {
                     ref_number.map(|n| {
-                        PathBuf::from(&project_path)
-                            .join(".puppeteer")
-                            .join("tasks")
-                            .join(format!("issue-{}", n))
-                            .join("issue.md")
+                        crate::data_root::get()
+                            .issue_fallback_file(&project_path, n)
                             .to_string_lossy()
                             .to_string()
                     })

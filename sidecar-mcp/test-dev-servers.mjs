@@ -9,6 +9,8 @@
 //     only those, never a process that merely reads the log or holds the port;
 //   - `logs` filters, redacts by shape and fences the output with a fresh nonce;
 //   - a log file or directory the repo turned into a symlink is never used;
+//   - in the home layout the app names the log folder (PUPPETEER_DEV_SERVER_LOG_DIR): logs go
+//     there, the config stays in the repo, and the repo gets no new file;
 //   - the group hides with its switch (and with plan mode, see mcp.rs builtin_gates).
 //
 // Spawns small local Node servers on free loopback ports. No network, no DB.
@@ -19,12 +21,13 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import net from 'node:net';
-import { chmodSync, mkdirSync, mkdtempSync, openSync, closeSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, openSync, closeSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import {
   MAX_SERVERS,
   buildLaunchCommand,
   devServerConfigPath,
+  devServerLogBase,
   devServerLogPath,
   filterLog,
   findEntry,
@@ -313,6 +316,43 @@ rmSync(logDir, { recursive: true });
 symlinkSync(root, logDir);
 check(isError(await call('dev_server_start', { name: 'web' })), 'symlinked log directory: start refuses');
 rmSync(logDir);
+
+// Home layout: the app names the log folder under its own root; the config stays in the repo.
+check(webLog === join(root, '.puppeteer', 'dev-servers', 'web.log') && devServerLogBase(root) === root, 'no log folder set: the log is in the project, checked from its root');
+const home = realpathSync(mkdtempSync(join(tmpdir(), 'puppeteer-dev-servers-home-')));
+const homeLogDir = join(home, '.puppeteer', 'projects', '-p', 'dev-servers');
+const homeLog = join(homeLogDir, 'web.log');
+const HOME_ENV = { PUPPETEER_DEV_SERVER_LOG_DIR: homeLogDir };
+const withEnv = (value, fn) => {
+  const before = process.env.PUPPETEER_DEV_SERVER_LOG_DIR;
+  process.env.PUPPETEER_DEV_SERVER_LOG_DIR = value;
+  try {
+    return fn();
+  } finally {
+    if (before === undefined) delete process.env.PUPPETEER_DEV_SERVER_LOG_DIR;
+    else process.env.PUPPETEER_DEV_SERVER_LOG_DIR = before;
+  }
+};
+withEnv(homeLogDir, () => {
+  check(devServerLogPath(root, 'web') === homeLog && devServerLogBase(root) === dirname(homeLogDir), 'log folder set: the log is there, checked from the project data folder');
+  check(devServerConfigPath(root) === join(root, '.puppeteer', 'dev-servers.json'), 'log folder set: the config stays in the repo');
+});
+withEnv('relative/dev-servers', () => check(devServerLogPath(root, 'web') === webLog, 'a relative log folder is ignored'));
+const repoFiles = () => readdirSync(root, { recursive: true }).sort();
+const filesBefore = repoFiles();
+const homeCommand = `cd ${root} && node server.js > ${homeLog} 2>&1`;
+r = await call('dev_server_start', { name: 'web' }, HOME_ENV);
+check(!isError(r) && text(r).includes(homeCommand), 'log folder set: start writes the log there');
+check(modeOf(homeLog) === 0o600 && same(repoFiles(), filesBefore), 'log folder set: log ready and private, no new file in the repo');
+r = await call('dev_server_list', {}, HOME_ENV);
+check(text(r).includes('web: stopped') && text(r).includes(homeCommand), 'log folder set: list shows the same command');
+rmSync(homeLogDir, { recursive: true });
+symlinkSync(root, homeLogDir);
+r = await call('dev_server_start', { name: 'web' }, HOME_ENV);
+check(isError(r) && /symbolic link/.test(text(r)), 'log folder set: a linked log folder is refused');
+r = await call('dev_server_logs', { name: 'web' }, HOME_ENV);
+check(isError(r) && /symbolic link/.test(text(r)), 'log folder set: logs refuses a linked log folder');
+rmSync(home, { recursive: true, force: true });
 
 // Broken file: every tool reports it, nothing is offered.
 writeConfig('{ "servers": [');

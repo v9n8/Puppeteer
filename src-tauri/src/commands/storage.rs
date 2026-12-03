@@ -182,7 +182,7 @@ pub async fn get_storage_stats(db: State<'_, Db>) -> Result<StorageStats, String
     let referenced = referenced_run_paths(db.inner()).await;
     let (mut task_bytes, mut task_files) = (0u64, 0u64);
     let (mut orphan_bytes, mut orphan_files) = (0u64, 0u64);
-    for dir in puppeteer_dirs(db.inner(), "tasks").await {
+    for dir in crate::data_root::get().tasks_dirs_to_scan(&project_paths(db.inner()).await) {
         let (b, c) = scan(&dir, &is_puppeteer_task_file);
         task_bytes += b;
         task_files += c;
@@ -225,11 +225,7 @@ pub async fn get_storage_stats(db: State<'_, Db>) -> Result<StorageStats, String
         StorageCategory {
             id: CAT_PUPPETEER_TASKS.into(),
             label: "Fetched issue / PR files".into(),
-            description: "Issue and PR markdown fetched into every project \
-                          (.puppeteer/tasks/**), including full diffs — usually the \
-                          bulkiest part. Each file backs a run in History and is \
-                          deleted with it."
-                .into(),
+            description: tasks_row_description(&locations.tasks_in_text),
             path: locations.tasks.clone(),
             size_bytes: task_bytes,
             file_count: task_files,
@@ -293,6 +289,14 @@ pub async fn get_storage_stats(db: State<'_, Db>) -> Result<StorageStats, String
 async fn codex_store_size(db: &Db) -> (u64, u64) {
     let roots = crate::commands::codex_sessions::codex_sessions_roots(db).await;
     roots.iter().map(|root| scan(root, &is_jsonl)).fold((0, 0), |(b, c), (rb, rc)| (b + rb, c + rc))
+}
+
+/// The fetched-files row's text, naming where the files are (`StorageLocations::tasks_in_text`).
+pub(crate) fn tasks_row_description(tasks_in_text: &str) -> String {
+    format!(
+        "Issue and PR markdown fetched into every project ({tasks_in_text}/**), including full diffs — \
+         usually the bulkiest part. Each file backs a run in History and is deleted with it."
+    )
 }
 
 /// A subset row (orphans inside the tasks row, …) is counted once in the

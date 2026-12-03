@@ -13,7 +13,8 @@
 //      from the repo is an injection surface: LD_PRELOAD, NODE_OPTIONS).
 //
 // Puppeteer cannot see the engine's background shells, so the launch command sends the
-// output to `.puppeteer/dev-servers/<name>.log`. That file is how a server is found
+// output to `.puppeteer/dev-servers/<name>.log` (in the home layout the app names another
+// folder, PUPPETEER_DEV_SERVER_LOG_DIR; the config file stays in the repo). That file is how a server is found
 // again: the processes holding it open for writing are the ones this command started
 // (`lsof`), whichever engine ran it. Its declared port tells whether something else
 // already listens there.
@@ -53,8 +54,22 @@ export function devServerConfigPath(root) {
   return path.join(root, CONFIG_DIR, CONFIG_FILE);
 }
 
+// The app's own folder for the logs (`<root>/projects/<slug>/dev-servers`), when it set one.
+function logDirFromEnv() {
+  const dir = process.env.PUPPETEER_DEV_SERVER_LOG_DIR;
+  return dir && path.isAbsolute(dir) ? dir : null;
+}
+
 export function devServerLogPath(root, name) {
-  return path.join(root, CONFIG_DIR, LOG_DIR, `${name}.log`);
+  const dir = logDirFromEnv();
+  return dir ? path.join(dir, `${name}.log`) : path.join(root, CONFIG_DIR, LOG_DIR, `${name}.log`);
+}
+
+// Where the symlink check of a log starts: the project root, or the folder holding the
+// app's log folder.
+export function devServerLogBase(root) {
+  const dir = logDirFromEnv();
+  return dir ? path.dirname(dir) : root;
 }
 
 /**
@@ -308,7 +323,7 @@ const alive = (pid) => {
 
 async function view(root, entry) {
   const log = devServerLogPath(root, entry.name);
-  assertLocalPath(root, log);
+  assertLocalPath(devServerLogBase(root), log);
   const pids = logWriters(log);
   return {
     ...entry,
@@ -492,7 +507,7 @@ async function start({ name }) {
   assertRealCwd(root, v, v.cwdAbs);
   // The redirect target's directory must exist before the command runs.
   fs.mkdirSync(path.dirname(v.log), { recursive: true });
-  assertLocalPath(root, v.log);
+  assertLocalPath(devServerLogBase(root), v.log);
   // The shell's `>` would create the log with its umask, and keeps the mode of one that
   // exists; a server log can hold secrets. Never through a link swapped in after the check.
   const { O_WRONLY, O_CREAT, O_NOFOLLOW = 0 } = fs.constants;

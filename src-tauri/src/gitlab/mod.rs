@@ -273,10 +273,14 @@ pub fn repo_slug(provider: &str, owner: &str, repo: &str, repo_id: &str) -> Stri
 /// Where a repo's fetched task files live, and how they are named:
 ///
 /// ```text
-/// <project>/.puppeteer/tasks/<repo_slug>/issue-<n>/issue.md
-/// <project>/.puppeteer/tasks/<repo_slug>/pr-<n>/pr.md      (GitHub)
-/// <project>/.puppeteer/tasks/<repo_slug>/mr-<n>/mr.md      (GitLab)
+/// <tasks>/<repo_slug>/issue-<n>/issue.md
+/// <tasks>/<repo_slug>/pr-<n>/pr.md      (GitHub)
+/// <tasks>/<repo_slug>/mr-<n>/mr.md      (GitLab)
 /// ```
+///
+/// `<tasks>` is the project's task folder in the data root's layout
+/// (`DataRoot::tasks_dir`): `<project>/.puppeteer/tasks`, or
+/// `<root>/projects/<slug>/tasks` in the home layout.
 ///
 /// The path is a pure function of the immutable identity `(repo, kind, number)`
 /// and deliberately NOT of the linked issue. An earlier layout nested a PR under
@@ -304,9 +308,8 @@ impl TaskLocation<'_> {
         } else {
             (format!("pr-{}", number), "pr.md")
         };
-        std::path::Path::new(self.project_path)
-            .join(".puppeteer")
-            .join("tasks")
+        crate::data_root::get()
+            .tasks_dir(self.project_path)
             .join(self.repo_slug)
             .join(dir)
             .join(file)

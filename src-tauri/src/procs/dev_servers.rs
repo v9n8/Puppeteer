@@ -10,7 +10,8 @@
 //!   stays in the project, there is no `env`, at most 24 servers, names unique
 //!   ignoring case. A bad entry is dropped; a broken file is an error and nothing
 //!   in it is used;
-//! - output goes to `.puppeteer/dev-servers/<name>.log`, and the processes
+//! - output goes to `<name>.log` in the project's dev-server log folder
+//!   (`.puppeteer/dev-servers/`, or under the home root: `DataRoot`), and the processes
 //!   holding that file open for writing are the server (`lsof`), whoever started
 //!   it — so the agent's `dev_server_logs` / `dev_server_stop` find a server
 //!   started here, and this screen finds one the agent started;
@@ -24,6 +25,7 @@
 //! the log or listens on the declared port.
 
 use super::{ProcKind, ProcSpec};
+use crate::data_root::projects::dev_server_log_base;
 use crate::db::Db;
 use serde::Serialize;
 use serde_json::Value;
@@ -38,7 +40,6 @@ pub const FEATURE: &str = "orchestration.dev_servers";
 
 const CONFIG_DIR: &str = ".puppeteer";
 const CONFIG_FILE: &str = "dev-servers.json";
-const LOG_DIR: &str = "dev-servers";
 
 // A real project declares 2–5; the caps only stop a pathological file.
 pub const MAX_SERVERS: usize = 24;
@@ -90,7 +91,7 @@ pub fn config_path(root: &Path) -> PathBuf {
 }
 
 pub fn log_path(root: &Path, name: &str) -> PathBuf {
-    root.join(CONFIG_DIR).join(LOG_DIR).join(format!("{name}.log"))
+    crate::data_root::get().dev_server_log_dir(root).join(format!("{name}.log"))
 }
 
 /// Shell and control characters, refused in every token of the file. A deny
@@ -513,7 +514,7 @@ impl DevServers {
         let _turn = self.starting.lock().await;
         let root = normalize(root);
         let log = log_path(&root, &entry.name);
-        assert_local_path(&root, &log)?;
+        assert_local_path(&dev_server_log_base(&root), &log)?;
         let live = self.live_pid(&log);
         not_running(entry, live, log_writers(&log).await)?;
         if let Some(port) = entry.port {
@@ -534,7 +535,7 @@ impl DevServers {
         if let Some(dir) = log.parent() {
             std::fs::create_dir_all(dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
         }
-        assert_local_path(&root, &log)?;
+        assert_local_path(&dev_server_log_base(&root), &log)?;
         let out = open_log(&log)?;
         let err = out.try_clone().map_err(|e| e.to_string())?;
         let mut child = {
@@ -575,7 +576,7 @@ impl DevServers {
     pub async fn stop(&self, root: &Path, entry: &DevServer) -> Result<usize, String> {
         let root = normalize(root);
         let log = log_path(&root, &entry.name);
-        assert_local_path(&root, &log)?;
+        assert_local_path(&dev_server_log_base(&root), &log)?;
         let own = self.live_pid(&log);
         let writers = log_writers(&log).await;
         if writers.is_none() && own.is_none() {
@@ -648,7 +649,7 @@ pub fn read_log(root: &Path, entry: &DevServer) -> Result<DevServerLog, String> 
     use std::io::{Read, Seek, SeekFrom};
     let root = normalize(root);
     let log = log_path(&root, &entry.name);
-    assert_local_path(&root, &log)?;
+    assert_local_path(&dev_server_log_base(&root), &log)?;
     let mut o = std::fs::OpenOptions::new();
     o.read(true);
     #[cfg(unix)]
@@ -759,7 +760,7 @@ pub async fn devserver_list(
     let mut servers = Vec::new();
     for entry in config.servers {
         let log = log_path(&root, &entry.name);
-        assert_local_path(&root, &log)?;
+        assert_local_path(&dev_server_log_base(&root), &log)?;
         let mut pids = log_writers(&log).await;
         if let (Some(p), Some(own)) = (pids.as_mut(), state.live_pid(&log)) {
             if !p.contains(&own) {
