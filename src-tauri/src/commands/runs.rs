@@ -1340,7 +1340,7 @@ fn git_credential_helper(helper: &Path, windows: bool) -> std::ffi::OsString {
     format!("!{}", crate::commands::mcp::sh_quote(&path.replace('\\', "/"))).into()
 }
 
-async fn wire_aws_config(app: &AppHandle, db: &Db, cmd: &mut Command, project_id: &str) {
+async fn wire_aws_config(_app: &AppHandle, db: &Db, cmd: &mut Command, project_id: &str) {
     // Strip inherited AWS credentials from the sidecar parent. AWS SDKs prefer
     // env credentials over credential_process, so leaving these in place would
     // bypass the broker.
@@ -1366,7 +1366,7 @@ async fn wire_aws_config(app: &AppHandle, db: &Db, cmd: &mut Command, project_id
     }
     cmd.env("AWS_EC2_METADATA_DISABLED", "true");
 
-    let app_data_dir = match app.path().app_data_dir() {
+    let app_data_dir = match crate::data_root::root_dir() {
         Ok(dir) => dir,
         Err(_) => return,
     };
@@ -1403,7 +1403,7 @@ async fn wire_aws_config(app: &AppHandle, db: &Db, cmd: &mut Command, project_id
 /// Strip inherited Azure / azurerm credential env from the sidecar and point
 /// `AZURE_CONFIG_DIR` at the shared EMPTY sandbox, so nothing in the run
 /// authenticates to Azure except through the broker-gated shims.
-fn wire_azure_config(app: &AppHandle, cmd: &mut Command) {
+fn wire_azure_config(_app: &AppHandle, cmd: &mut Command) {
     for key in crate::commands::azure_accounts::AZURE_CREDENTIAL_ENV {
         cmd.env_remove(key);
     }
@@ -1420,7 +1420,7 @@ fn wire_azure_config(app: &AppHandle, cmd: &mut Command) {
     }
     // Never leave AZURE_CONFIG_DIR unset (that means `~/.azure`), even if the
     // app data dir cannot be resolved.
-    let empty_dir = match app.path().app_data_dir() {
+    let empty_dir = match crate::data_root::root_dir() {
         Ok(app_data_dir) => crate::azure_sandbox::empty_azure_dir(&app_data_dir),
         Err(_) => std::env::temp_dir().join("puppeteer-azure-empty"),
     };

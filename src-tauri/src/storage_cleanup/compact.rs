@@ -10,7 +10,7 @@ use crate::db::Db;
 use crate::runs::RunRegistry;
 use serde::Serialize;
 use std::path::Path;
-use tauri::{Manager, State};
+use tauri::State;
 
 pub const RUNS_ACTIVE: &str = "runs_active";
 pub const DB_BUSY: &str = "db_busy";
@@ -23,7 +23,6 @@ pub struct Compacted {
 
 #[tauri::command]
 pub async fn compact_database(
-    app: tauri::AppHandle,
     db: State<'_, Db>,
     registry: State<'_, RunRegistry>,
 ) -> Result<Compacted, String> {
@@ -33,7 +32,7 @@ pub async fn compact_database(
     if !registry.lock().await.is_empty() || any_running(db.inner()).await? {
         return Err(RUNS_ACTIVE.into());
     }
-    let path = app.path().app_data_dir().map_err(|e| e.to_string())?.join("data.db");
+    let path = crate::data_root::root_dir().map_err(|e| e.to_string())?.join("data.db");
     let done = compact_at(db.inner(), &path).await?;
     tracing::info!(event = "database_compacted", before = done.before_bytes, after = done.after_bytes);
     Ok(done)

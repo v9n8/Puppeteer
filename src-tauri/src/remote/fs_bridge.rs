@@ -379,9 +379,8 @@ pub fn remote_client_log(level: String, source: String, message: String) {
 /// This machine's log folder (where `lib.rs` points the tracing file
 /// appender), so a remote window's "Open logs" shows the controlled machine's.
 #[tauri::command]
-pub fn remote_fs_log_dir(app: tauri::AppHandle) -> Result<String, String> {
-    app.path()
-        .app_data_dir()
+pub fn remote_fs_log_dir() -> Result<String, String> {
+    crate::data_root::root_dir()
         .map(|p| p.join("logs").to_string_lossy().into_owned())
         .map_err(|e| e.to_string())
 }

@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use std::fs;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,8 +84,8 @@ pub fn project_dest(kind: LibraryKind, project_path: &str, name: &str) -> PathBu
     Path::new(project_path).join(".claude").join(kind.table()).join(format!("{name}.md"))
 }
 
-pub(crate) fn library_dir(app: &AppHandle, kind: LibraryKind) -> Result<PathBuf, String> {
-    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join(kind.table()))
+pub(crate) fn library_dir(_app: &AppHandle, kind: LibraryKind) -> Result<PathBuf, String> {
+    Ok(crate::data_root::root_dir().map_err(|e| e.to_string())?.join(kind.table()))
 }
 
 fn validate(kind: LibraryKind, name: &str, description: &str) -> Result<(), String> {

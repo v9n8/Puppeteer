@@ -232,7 +232,7 @@ impl DiscoveryInputs {
                 .fetch_all(db)
                 .await
                 .map_err(|e| e.to_string())?;
-        let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+        let app_data = crate::data_root::root_dir().map_err(|e| e.to_string())?;
         Ok(DiscoveryInputs {
             home,
             claude_config_dir: std::env::var_os("CLAUDE_CONFIG_DIR").filter(|d| !d.is_empty()).map(PathBuf::from),

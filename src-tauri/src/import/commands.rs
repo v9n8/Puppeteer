@@ -102,8 +102,8 @@ async fn file_dest(app: &AppHandle, db: &Db, scope: LibraryScope, project_id: Op
     Ok(FileDest { base, secret: SecretPaths::for_app(app), trash: &os_trash })
 }
 
-fn context(app: &AppHandle) -> Result<ScanContext, String> {
-    Ok(ScanContext { library_root: app.path().app_data_dir().map_err(|e| e.to_string())? })
+fn context() -> Result<ScanContext, String> {
+    Ok(ScanContext { library_root: crate::data_root::root_dir().map_err(|e| e.to_string())? })
 }
 
 /// The adapter `source` names, when it is offered for `dest`.
@@ -120,7 +120,7 @@ fn offered(source: &SourceRef, dest: &DestRef) -> Result<&'static dyn Adapter, S
 pub async fn list_import_sources(app: AppHandle, db: State<'_, Db>, into: ImportInto) -> Result<Vec<ImportSource>, String> {
     crate::features::require(db.inner(), FEATURE).await?;
     let home = app.path().home_dir().ok();
-    Ok(detect_sources(home.as_deref(), &projects(db.inner()).await?, &context(&app)?, into))
+    Ok(detect_sources(home.as_deref(), &projects(db.inner()).await?, &context()?, into))
 }
 
 #[tauri::command]
@@ -128,7 +128,7 @@ pub async fn scan_import_source(app: AppHandle, db: State<'_, Db>, source: Sourc
     crate::features::require(db.inner(), FEATURE).await?;
     let adapter = offered(&source, &dest)?;
     let root = root_of(&app, db.inner(), &source).await?;
-    let ctx = context(&app)?;
+    let ctx = context()?;
     let report = match &dest {
         DestRef::Library { scope, project_id } => {
             let files = file_dest(&app, db.inner(), *scope, project_id.as_deref()).await?;
@@ -159,7 +159,7 @@ pub async fn import_candidates(
     crate::features::require(db.inner(), FEATURE).await?;
     let adapter = offered(&source, &dest)?;
     let root = root_of(&app, db.inner(), &source).await?;
-    let mut candidates = adapter.scan(&root, source.scope, &context(&app)?).candidates;
+    let mut candidates = adapter.scan(&root, source.scope, &context()?).candidates;
     candidates.retain(|c| dest.fills().takes(c.kind));
     let outcomes = match &dest {
         DestRef::Library { scope, project_id } => {

@@ -16,7 +16,7 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 use uuid::Uuid;
 
 /// Adding, changing, testing or mapping a server is refused while it is off
@@ -200,10 +200,8 @@ fn set_private_permissions(path: &Path, mode: u32) {
     }
 }
 
-fn server_keys_root(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .app_data_dir()
+fn server_keys_root() -> Result<PathBuf, String> {
+    let dir = crate::data_root::root_dir()
         .map_err(|e| format!("no app data dir: {e}"))?
         .join(SERVER_KEYS_DIR);
     fs::create_dir_all(&dir).map_err(|e| format!("Failed to create server key dir: {e}"))?;
@@ -223,8 +221,8 @@ fn server_key_dir_in(root: &Path, server_id: &str) -> Option<PathBuf> {
     valid_server_id(server_id).then(|| root.join(server_id))
 }
 
-fn server_key_dir(app: &AppHandle, server_id: &str) -> Result<PathBuf, String> {
-    let dir = server_key_dir_in(&server_keys_root(app)?, server_id)
+fn server_key_dir(server_id: &str) -> Result<PathBuf, String> {
+    let dir = server_key_dir_in(&server_keys_root()?, server_id)
         .ok_or_else(|| "invalid server id".to_string())?;
     fs::create_dir_all(&dir).map_err(|e| format!("Failed to create server key dir: {e}"))?;
     set_private_permissions(&dir, 0o700);
@@ -280,7 +278,6 @@ async fn remote_key_paths(
 }
 
 fn import_private_key_file(
-    app: &AppHandle,
     server_id: &str,
     source_path: &str,
 ) -> Result<String, String> {
@@ -296,7 +293,7 @@ fn import_private_key_file(
         return Err("Private key selection must be a file".to_string());
     }
 
-    let dir = server_key_dir(app, server_id)?;
+    let dir = server_key_dir(server_id)?;
     let file_name = format!("{}-{}", Uuid::new_v4(), key_filename_from_source(&source));
     let dest = dir.join(file_name);
     fs::copy(&source, &dest).map_err(|e| format!("Failed to import private key file: {e}"))?;
@@ -306,9 +303,8 @@ fn import_private_key_file(
 
 /// Whether `path` is a private key Puppeteer copied into its own key store (as opposed to a user path
 /// such as `~/.ssh/id_ed25519`, which is portable as a plain path).
-pub(crate) fn is_managed_key_path(app: &AppHandle, path: &str) -> bool {
-    app.path()
-        .app_data_dir()
+pub(crate) fn is_managed_key_path(_app: &AppHandle, path: &str) -> bool {
+    crate::data_root::root_dir()
         .map(|dir| Path::new(path).starts_with(dir.join(SERVER_KEYS_DIR)))
         .unwrap_or(false)
 }
@@ -316,35 +312,34 @@ pub(crate) fn is_managed_key_path(app: &AppHandle, path: &str) -> bool {
 /// Write a private key restored from a settings backup into the server's managed key dir,
 /// replacing any key imported earlier. Returns the new key path.
 pub(crate) fn restore_managed_key(
-    app: &AppHandle,
+    _app: &AppHandle,
     server_id: &str,
     file_name: &str,
     data: &[u8],
 ) -> Result<String, String> {
-    let dir = server_key_dir(app, server_id)?;
+    let dir = server_key_dir(server_id)?;
     let dest = dir.join(format!("{}-{}", Uuid::new_v4(), sanitize_key_filename(file_name)));
     fs::write(&dest, data).map_err(|e| format!("Failed to restore private key file: {e}"))?;
     set_private_permissions(&dest, 0o600);
     let dest = dest.to_string_lossy().into_owned();
-    prune_imported_private_keys(app, server_id, &dest);
+    prune_imported_private_keys(server_id, &dest);
     Ok(dest)
 }
 
-fn server_key_dir_path(app: &AppHandle, server_id: &str) -> Option<PathBuf> {
-    app.path()
-        .app_data_dir()
+fn server_key_dir_path(server_id: &str) -> Option<PathBuf> {
+    crate::data_root::root_dir()
         .ok()
         .and_then(|dir| server_key_dir_in(&dir.join(SERVER_KEYS_DIR), server_id))
 }
 
-fn remove_imported_private_keys(app: &AppHandle, server_id: &str) {
-    if let Some(dir) = server_key_dir_path(app, server_id) {
+fn remove_imported_private_keys(server_id: &str) {
+    if let Some(dir) = server_key_dir_path(server_id) {
         let _ = fs::remove_dir_all(dir);
     }
 }
 
-fn prune_imported_private_keys(app: &AppHandle, server_id: &str, keep_path: &str) {
-    let Some(dir) = server_key_dir_path(app, server_id) else {
+fn prune_imported_private_keys(server_id: &str, keep_path: &str) {
+    let Some(dir) = server_key_dir_path(server_id) else {
         return;
     };
     let keep = PathBuf::from(keep_path);
@@ -421,7 +416,6 @@ pub async fn list_vps_servers(db: State<'_, Db>) -> Result<Vec<VpsServer>, Strin
 
 #[tauri::command]
 pub async fn create_vps_server(
-    app: AppHandle,
     webview: tauri::Webview,
     db: State<'_, Db>,
     payload: CreateServerPayload,
@@ -443,7 +437,7 @@ pub async fn create_vps_server(
     let now = chrono::Utc::now().to_rfc3339();
     let imported_private_key_path = if fields.auth_method == "key" {
         if let Some(source_path) = trimmed_optional(&payload.private_key_source_path) {
-            Some(import_private_key_file(&app, &id, &source_path)?)
+            Some(import_private_key_file(&id, &source_path)?)
         } else {
             fields.private_key_path.clone()
         }
@@ -469,13 +463,13 @@ pub async fn create_vps_server(
     .await;
     if let Err(e) = insert_result {
         if imported_private_key_path.is_some() {
-            remove_imported_private_keys(&app, &id);
+            remove_imported_private_keys(&id);
         }
         return Err(e.to_string());
     }
 
     if let Some(path) = imported_private_key_path.as_deref() {
-        prune_imported_private_keys(&app, &id, path);
+        prune_imported_private_keys(&id, path);
     }
 
     // Store the passphrase only when a non-empty one is supplied.
@@ -489,7 +483,6 @@ pub async fn create_vps_server(
 
 #[tauri::command]
 pub async fn update_vps_server(
-    app: AppHandle,
     webview: tauri::Webview,
     db: State<'_, Db>,
     payload: UpdateServerPayload,
@@ -526,7 +519,7 @@ pub async fn update_vps_server(
     )?;
     let imported_private_key_path = if fields.auth_method == "key" {
         if let Some(source_path) = trimmed_optional(&payload.private_key_source_path) {
-            Some(import_private_key_file(&app, &payload.id, &source_path)?)
+            Some(import_private_key_file(&payload.id, &source_path)?)
         } else {
             fields.private_key_path.clone()
         }
@@ -552,10 +545,10 @@ pub async fn update_vps_server(
 
     if let Some(path) = imported_private_key_path.as_deref() {
         if trimmed_optional(&payload.private_key_source_path).is_some() {
-            prune_imported_private_keys(&app, &payload.id, path);
+            prune_imported_private_keys(&payload.id, path);
         }
     } else if fields.auth_method == "agent" {
-        remove_imported_private_keys(&app, &payload.id);
+        remove_imported_private_keys(&payload.id);
     }
 
     // BR-005 / AC-008: a new non-empty passphrase overwrites; None/"" keeps the
@@ -570,13 +563,12 @@ pub async fn update_vps_server(
 
 #[tauri::command]
 pub async fn delete_vps_server(
-    app: AppHandle,
     db: State<'_, Db>,
     id: String,
 ) -> Result<(), String> {
     // BR-004: remove the Keychain secret alongside the row.
     let _ = secrets::delete_server_secret(&id);
-    remove_imported_private_keys(&app, &id);
+    remove_imported_private_keys(&id);
     sqlx::query("DELETE FROM servers WHERE id = ?")
         .bind(&id)
         .execute(db.inner())

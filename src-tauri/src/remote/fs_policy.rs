@@ -137,7 +137,7 @@ impl RemoteFs {
         let projects = live_project_roots(db).await?;
         let paths = app.path();
         let home = paths.home_dir().ok();
-        let app_data = paths.app_data_dir().ok();
+        let app_data = crate::data_root::root_dir().ok();
         let mut roots = Roots { projects: projects.into_iter().map(PathBuf::from).collect(), ..Roots::default() };
         roots.writable.extend(home.clone());
         #[cfg(target_os = "macos")]

@@ -19,7 +19,7 @@ use crate::db::Db;
 use serde::Serialize;
 use sqlx::Row;
 use std::path::{Path, PathBuf};
-use tauri::{Manager, State};
+use tauri::State;
 use walkdir::WalkDir;
 
 /// Stable category identifiers shared with the frontend; the cleanup's rows
@@ -160,7 +160,7 @@ pub(crate) async fn try_referenced_run_paths(db: &Db) -> Result<std::collections
 }
 
 #[tauri::command]
-pub async fn get_storage_stats(app: tauri::AppHandle, db: State<'_, Db>) -> Result<StorageStats, String> {
+pub async fn get_storage_stats(db: State<'_, Db>) -> Result<StorageStats, String> {
     // Puppeteer run logs — sum *.log and their images across every project's .puppeteer/runs.
     let mut puppeteer_bytes = 0u64;
     let mut puppeteer_files = 0u64;
@@ -277,7 +277,7 @@ pub async fn get_storage_stats(app: tauri::AppHandle, db: State<'_, Db>) -> Resu
         },
     ];
 
-    let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let app_data = crate::data_root::root_dir().map_err(|e| e.to_string())?;
     categories.extend(crate::storage_cleanup::stats::categories(db.inner(), &app_data).await);
     Ok(with_totals(categories))
 }

@@ -298,7 +298,6 @@ pub fn compare_identities(inputs: &DiscoveryInputs) -> Vec<ProfileIdentity> {
 /// sidecar, and a fixed folder of the app data as cwd (no project servers; fixed, so a CLI that
 /// did record its cwd in `.claude.json` would keep one entry, not one per probe — none was seen).
 pub async fn spawn_settings(app: &tauri::AppHandle, db: &Db) -> Result<ProbeSpawn, String> {
-    use tauri::Manager;
     let rows: Vec<(String, String)> = sqlx::query_as("SELECT key, value FROM settings WHERE key IN ('node_path', 'sidecar_path', 'claude_path')")
         .fetch_all(db)
         .await
@@ -309,7 +308,7 @@ pub async fn spawn_settings(app: &tauri::AppHandle, db: &Db) -> Result<ProbeSpaw
         &setting("node_path").unwrap_or_else(|| "node".to_string()),
         &setting("sidecar_path").unwrap_or_default(),
     )?;
-    let cwd = app.path().app_data_dir().map_err(|e| e.to_string())?.join("mcp-probe");
+    let cwd = crate::data_root::root_dir().map_err(|e| e.to_string())?.join("mcp-probe");
     std::fs::create_dir_all(&cwd).map_err(|e| e.to_string())?;
     Ok(ProbeSpawn {
         node,

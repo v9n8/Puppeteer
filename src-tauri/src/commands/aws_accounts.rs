@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use std::process::Stdio;
 use std::time::Duration;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 use tokio::process::Command;
 use uuid::Uuid;
 
@@ -294,7 +294,7 @@ pub async fn update_aws_account(
 
     // A region change must reach every project linked to this account, since
     // runs no longer rewrite the sandbox themselves.
-    if let Ok(app_data_dir) = app.path().app_data_dir() {
+    if let Ok(app_data_dir) = crate::data_root::root_dir() {
         let affected: Vec<String> =
             sqlx::query_scalar("SELECT id FROM projects WHERE aws_account_id = ?")
                 .bind(&payload.id)
@@ -343,7 +343,7 @@ pub async fn delete_aws_account(
         None,
     )
     .await?;
-    if let Ok(app_data_dir) = app.path().app_data_dir() {
+    if let Ok(app_data_dir) = crate::data_root::root_dir() {
         for project_id in &affected {
             crate::aws_sandbox::write_project_aws_config(db.inner(), &app_data_dir, project_id)
                 .await;
@@ -398,7 +398,6 @@ pub async fn aws_sso_login(db: State<'_, Db>, id: String) -> Result<(), String> 
 /// the default with `None`.
 #[tauri::command]
 pub async fn set_project_aws_account(
-    app: AppHandle,
     db: State<'_, Db>,
     project_id: String,
     account_id: Option<String>,
@@ -415,7 +414,7 @@ pub async fn set_project_aws_account(
     .await?;
     // Refresh (or remove) the project's AWS sandbox so runs read current config
     // without ever writing it themselves.
-    if let Ok(app_data_dir) = app.path().app_data_dir() {
+    if let Ok(app_data_dir) = crate::data_root::root_dir() {
         crate::aws_sandbox::write_project_aws_config(db.inner(), &app_data_dir, &project_id).await;
     }
     Ok(())

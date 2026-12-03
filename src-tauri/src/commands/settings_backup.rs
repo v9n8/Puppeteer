@@ -2032,7 +2032,7 @@ async fn apply_bundle(
         report.record("codexAccounts", &entry.label, result);
     }
     // Projects before notes / todos / threads so those can re-link to them.
-    let app_data = app.path().app_data_dir().ok();
+    let app_data = crate::data_root::root_dir().ok();
     let trashed_before = trashed_project_count(db).await;
     let mut project_ids: Vec<(usize, String)> = Vec::new();
     for (index, entry) in bundle.projects.iter().enumerate() {
@@ -2766,7 +2766,7 @@ async fn import_aws(db: &Db, entry: &AwsEntry) -> Result<Upsert, String> {
     }
 }
 
-async fn import_azure(app: &AppHandle, db: &Db, entry: &AzureEntry) -> Result<Upsert, String> {
+async fn import_azure(_app: &AppHandle, db: &Db, entry: &AzureEntry) -> Result<Upsert, String> {
     match id_by(db, "azure_accounts", "label", &entry.label).await? {
         Some(id) => {
             let changed = sqlx::query(
@@ -2792,7 +2792,7 @@ async fn import_azure(app: &AppHandle, db: &Db, entry: &AzureEntry) -> Result<Up
             // The az login session lives in a per-account config dir and is not portable: the
             // account arrives logged out, with its subscription pinned for the next login.
             let id = free_id(db, "azure_accounts", &entry.id).await;
-            let root = app.path().app_data_dir().map_err(|e| e.to_string())?;
+            let root = crate::data_root::root_dir().map_err(|e| e.to_string())?;
             let dir = crate::azure_sandbox::account_dir(&root, &id)
                 .ok_or_else(|| "invalid account id".to_string())?;
             crate::azure_sandbox::create_account_dir(&dir)
@@ -2876,7 +2876,7 @@ async fn import_google(
     )
 }
 
-async fn import_claude(app: &AppHandle, db: &Db, entry: &ClaudeEntry) -> Result<Upsert, String> {
+async fn import_claude(_app: &AppHandle, db: &Db, entry: &ClaudeEntry) -> Result<Upsert, String> {
     if id_by(db, "claude_accounts", "label", &entry.label)
         .await?
         .is_some()
@@ -2886,9 +2886,7 @@ async fn import_claude(app: &AppHandle, db: &Db, entry: &ClaudeEntry) -> Result<
     // Claude Code keeps the OAuth login in its own store for the config dir, so the account
     // arrives logged out (status unknown) and never as the default until it is logged in.
     let id = free_id(db, "claude_accounts", &entry.id).await;
-    let dir = app
-        .path()
-        .app_data_dir()
+    let dir = crate::data_root::root_dir()
         .map_err(|e| e.to_string())?
         .join("claude-accounts")
         .join(&id);

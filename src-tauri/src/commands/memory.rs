@@ -240,7 +240,7 @@ async fn resolve(
 fn dirs(app: &tauri::AppHandle) -> Result<(PathBuf, PathBuf, Option<PathBuf>), String> {
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
     let codex_home = instruction_checks::codex_home().unwrap_or_else(|| home.join(".codex"));
-    Ok((home, codex_home, app.path().app_data_dir().ok()))
+    Ok((home, codex_home, crate::data_root::root_dir().ok()))
 }
 
 #[tauri::command]

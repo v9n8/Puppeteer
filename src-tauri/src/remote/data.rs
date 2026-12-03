@@ -673,7 +673,7 @@ async fn toggle_set(ctx: &HandlerCtx, cmd: &CmdPayload) -> DataResult {
                 ToggleKind::GithubAccount | ToggleKind::GitlabAccount => {
                     git_accounts::set_enabled(db, provider, &pid, &id, enabled).await
                 }
-                _ => git_accounts::set_cloud_enabled(&ctx.app, db, provider, &pid, &id, enabled).await,
+                _ => git_accounts::set_cloud_enabled(db, provider, &pid, &id, enabled).await,
             }
         }
         ToggleKind::ClaudeAccount => {

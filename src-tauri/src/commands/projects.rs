@@ -1098,7 +1098,7 @@ pub async fn purge_project(
     crate::commands::runs::prune_run_audit(&webview, db.inner(), &outcome.deleted_ids).await;
     crate::slack_threads::emit_all_changed(&app);
     crate::item_links::emit_changed(&app, None);
-    if let Ok(app_data_dir) = app.path().app_data_dir() {
+    if let Ok(app_data_dir) = crate::data_root::root_dir() {
         crate::aws_sandbox::remove_project_aws_config(&app_data_dir, &id);
     }
     crate::commands::trash::emit_changed(&app);

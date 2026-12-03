@@ -6,12 +6,12 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use uuid::Uuid;
 use walkdir::WalkDir;
 
-pub(crate) fn skills_dir(app: &AppHandle) -> PathBuf {
-    app.path().app_data_dir().unwrap().join("skills")
+pub(crate) fn skills_dir(_app: &AppHandle) -> PathBuf {
+    crate::data_root::root_dir().unwrap().join("skills")
 }
 
 pub fn skill_hash(content: &str) -> String {

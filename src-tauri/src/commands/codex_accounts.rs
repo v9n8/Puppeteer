@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, State};
 use tokio::process::Command;
 use uuid::Uuid;
 
@@ -92,9 +92,8 @@ fn unique_label_error(e: sqlx::Error, label: &str) -> String {
     }
 }
 
-pub(crate) fn codex_accounts_root(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_data_dir()
+pub(crate) fn codex_accounts_root(_app: &AppHandle) -> Result<PathBuf, String> {
+    crate::data_root::root_dir()
         .map(|p| p.join("codex-accounts"))
         .map_err(|e| e.to_string())
 }

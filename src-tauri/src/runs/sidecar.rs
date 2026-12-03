@@ -159,9 +159,8 @@ pub fn resolve_mcp_script(app: &AppHandle, filename: &str) -> PathBuf {
 /// built-in MCP server so it can read notes/sessions. Falls back to a bare
 /// `data.db` if the app data dir can't be resolved (the MCP tools then error
 /// out cleanly rather than the run failing).
-pub fn resolve_db_path(app: &AppHandle) -> PathBuf {
-    app.path()
-        .app_data_dir()
+pub fn resolve_db_path(_app: &AppHandle) -> PathBuf {
+    crate::data_root::root_dir()
         .map(|d| d.join("data.db"))
         .unwrap_or_else(|_| PathBuf::from("data.db"))
 }

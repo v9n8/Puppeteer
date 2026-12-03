@@ -131,7 +131,7 @@ async fn tick(app: &tauri::AppHandle, db: &crate::db::Db, warned: &mut HashMap<u
     // The app's own data (the DB, the worker worktrees) is written by every run,
     // and may sit on a disk no run's folder is on.
     if !live.is_empty() {
-        if let Some((dev, avail, dir)) = app.path().app_data_dir().ok().and_then(|d| available(&d).map(|(dev, a)| (dev, a, d))) {
+        if let Some((dev, avail, dir)) = crate::data_root::root_dir().ok().and_then(|d| available(&d).map(|(dev, a)| (dev, a, d))) {
             disks.entry(dev).or_insert_with(|| (avail, dir.to_string_lossy().into_owned(), Vec::new()));
         }
     }

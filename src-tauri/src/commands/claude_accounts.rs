@@ -83,15 +83,14 @@ fn clean_label(label: &str) -> Result<String, String> {
     }
 }
 
-fn claude_accounts_root(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_data_dir()
+fn claude_accounts_root() -> Result<PathBuf, String> {
+    crate::data_root::root_dir()
         .map(|p| p.join("claude-accounts"))
         .map_err(|e| e.to_string())
 }
 
-fn account_config_dir(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
-    Ok(claude_accounts_root(app)?.join(id))
+fn account_config_dir(id: &str) -> Result<PathBuf, String> {
+    Ok(claude_accounts_root()?.join(id))
 }
 
 /// The config dir the CLI reads when no account is picked: `CLAUDE_CONFIG_DIR`
@@ -217,7 +216,7 @@ pub async fn create_claude_account(
 ) -> Result<ClaudeAccount, String> {
     let label = clean_label(&label)?;
     let id = Uuid::new_v4().to_string();
-    let config_dir = account_config_dir(&app, &id)?;
+    let config_dir = account_config_dir(&id)?;
     std::fs::create_dir_all(&config_dir).map_err(|e| e.to_string())?;
     ensure_shared_config(&config_dir);
 

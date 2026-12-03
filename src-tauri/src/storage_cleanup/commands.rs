@@ -59,7 +59,7 @@ pub async fn read_last(db: &Db) -> Option<LastCleanup> {
 }
 
 pub(super) fn context(app: &AppHandle, db: &Db, days: u32) -> Result<Ctx, String> {
-    let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let app_data = crate::data_root::root_dir().map_err(|e| e.to_string())?;
     let registry = app.try_state::<RunRegistry>().ok_or("the run registry is not ready")?.inner().clone();
     let conductor = app.try_state::<crate::conductor::ConductorState>().map(|c| c.inner().clone());
     Ok(Ctx::new(db.clone(), app_data, days, registry, conductor))

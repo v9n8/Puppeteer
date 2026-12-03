@@ -322,9 +322,7 @@ pub async fn prepare_ssh_access(
     }
 
     // Per-run scratch dir under app data: <app_data>/ssh-runs/<run_id>/.
-    let base = app
-        .path()
-        .app_data_dir()
+    let base = crate::data_root::root_dir()
         .map_err(|e| format!("no app data dir: {e}"))?;
     let dir = base.join("ssh-runs").join(run_id);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;

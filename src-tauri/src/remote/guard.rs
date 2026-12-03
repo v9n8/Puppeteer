@@ -633,7 +633,7 @@ impl SecretPaths {
     /// The policy of this machine.
     pub fn for_app<R: Runtime>(app: &tauri::AppHandle<R>) -> Self {
         let home = app.path().home_dir().ok();
-        let app_data = app.path().app_data_dir().ok();
+        let app_data = crate::data_root::root_dir().ok();
         Self::new(home.as_deref(), app_data.as_deref())
     }
 

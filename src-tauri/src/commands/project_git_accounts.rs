@@ -8,7 +8,7 @@
 //! Ids only — PATs and cloud credentials stay in the Keychain / CLI config.
 
 use crate::db::Db;
-use tauri::{AppHandle, Manager, State};
+use tauri::State;
 
 /// Tables and columns of one provider.
 #[derive(Clone, Copy)]
@@ -186,7 +186,6 @@ pub async fn set_project_git_account_enabled(
 /// project.
 #[tauri::command]
 pub async fn set_project_cloud_account_enabled(
-    app: AppHandle,
     db: State<'_, Db>,
     project_id: String,
     provider: String,
@@ -194,7 +193,7 @@ pub async fn set_project_cloud_account_enabled(
     enabled: bool,
 ) -> Result<(), String> {
     let p = cloud_provider(&provider)?;
-    set_cloud_enabled(&app, db.inner(), p, &project_id, &account_id, enabled).await
+    set_cloud_enabled(db.inner(), p, &project_id, &account_id, enabled).await
 }
 
 /// The switch an AWS / Azure account follows.
@@ -210,7 +209,6 @@ fn cloud_feature(p: Provider) -> &'static str {
 /// project's default cloud account. Enabling is refused while the provider's
 /// switch is off; disabling is not.
 pub async fn set_cloud_enabled(
-    app: &AppHandle,
     db: &Db,
     p: Provider,
     project_id: &str,
@@ -223,7 +221,7 @@ pub async fn set_cloud_enabled(
     set_enabled(db, p, project_id, account_id, enabled).await?;
     // The default may have changed: the AWS sandbox pins its region.
     if p.default_column == AWS.default_column {
-        if let Ok(app_data_dir) = app.path().app_data_dir() {
+        if let Ok(app_data_dir) = crate::data_root::root_dir() {
             crate::aws_sandbox::write_project_aws_config(db, &app_data_dir, project_id).await;
         }
     }

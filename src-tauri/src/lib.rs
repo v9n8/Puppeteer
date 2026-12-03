@@ -3,6 +3,7 @@ mod aws_sandbox;
 mod azure_sandbox;
 mod commands;
 mod conductor;
+mod data_root;
 mod db;
 mod db_slow;
 mod features;
@@ -209,10 +210,7 @@ pub fn run() {
         .manage(commands::mcp_setup::McpSetupState::default())
         .setup(|app| {
             use tauri::Manager;
-            let app_data_dir = app
-                .path()
-                .app_data_dir()
-                .expect("Failed to get app data dir");
+            let app_data_dir = data_root::init(app.handle()).expect("Failed to get app data dir");
             std::fs::create_dir_all(app_data_dir.join("skills"))
                 .expect("Failed to create skills dir");
             std::fs::create_dir_all(app_data_dir.join("rules"))

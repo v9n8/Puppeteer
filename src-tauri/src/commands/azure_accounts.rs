@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 use tokio::process::Command;
 use uuid::Uuid;
 
@@ -152,8 +152,8 @@ fn clean_optional(value: Option<String>) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
-fn app_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path().app_data_dir().map_err(|e| e.to_string())
+fn app_data_dir(_app: &AppHandle) -> Result<PathBuf, String> {
+    crate::data_root::root_dir().map_err(|e| e.to_string())
 }
 
 fn account_dir(app: &AppHandle, id: &str) -> Result<PathBuf, String> {

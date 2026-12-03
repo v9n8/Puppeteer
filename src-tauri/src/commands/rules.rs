@@ -5,7 +5,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 use uuid::Uuid;
 
 #[derive(Debug, Serialize, Clone)]
@@ -26,8 +26,8 @@ pub struct AppliedRule {
     pub codex_skill: bool,
 }
 
-pub(crate) fn rules_dir(app: &AppHandle) -> PathBuf {
-    app.path().app_data_dir().unwrap().join("rules")
+pub(crate) fn rules_dir(_app: &AppHandle) -> PathBuf {
+    crate::data_root::root_dir().unwrap().join("rules")
 }
 
 pub fn content_hash(content: &str) -> String {
