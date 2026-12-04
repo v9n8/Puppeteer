@@ -1020,6 +1020,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     mentionOpen.value = false
     const text = followUpInput.value.trim()
     if (!hasComposerInput() || !currentRunId.value || sendingFollowUp.value) return
+    if (refusedSlash(text)) return
     const quotes = draftQuotes.value
     const draft = followUpInput.value
     const result = await sendMessage(
@@ -1206,7 +1207,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // ── Message queue (UX-25): useComposerQueue ───────────────────────────────
   const {
     queueStore, queuedMessages, queueNotice, handleQueue, sendQueuedNow, removeQueuedMessage, editingQueuedId,
-    queuedEditText, startQueuedEdit, saveQueuedEdit, cancelQueuedEdit,
+    queuedEditText, startQueuedEdit, saveQueuedEdit, cancelQueuedEdit, refusedSlash,
   } = useComposerQueue(core, {
     turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
     draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer,

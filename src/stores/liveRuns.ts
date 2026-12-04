@@ -163,10 +163,11 @@ function pushOutputLine(s: LiveSession, text: string, isStderr: boolean) {
 // Built-in slash commands each engine ships with, used to seed the palette on
 // the very first session (before any `system.init` has been observed and
 // cached). The live init list — which also includes project/user custom
-// commands and skills — replaces this as soon as a run starts.
+// commands and skills — replaces this as soon as a run starts. Codex has an
+// app-server call for compact and review only, none for init or clear.
 const BUILTIN_SLASH_COMMANDS: Record<string, string[]> = {
   claude: ['compact', 'clear', 'context', 'init', 'review', 'security-review', 'usage', 'cost', 'help'],
-  codex: ['compact', 'clear', 'init', 'review'],
+  codex: ['compact', 'review'],
 }
 
 function loadSlashCache(): Record<string, string[]> {

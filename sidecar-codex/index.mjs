@@ -29,6 +29,7 @@
 //
 //   stdin (from broker): one JSON command per line
 //     {type:"prompt",text,options?}            → start a turn (after the one in flight, if any)
+//       `/compact`, `/review` → thread/compact/start, review/start; `/init`, `/clear` → a notice (slash.mjs)
 //     {type:"permission_response",requestId,decision,origin?,answers?,remember?}
 //       decision "allow" | "deny"; origin "local" | "remote" (who answered);
 //       answers: AskUserQuestion answers, question text → answer
@@ -42,8 +43,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, realpathSync, writeFileSync, writeSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { codexCaps, rewindMethods } from './codex-caps.mjs'
+import { codexCaps, rewindMethods, unknownMethod } from './codex-caps.mjs'
 import { configuredMcpServers, disableServerArgs, mcpCallGuard, withMcpLockdown } from './mcp-guard.mjs'
+import { sendSlash, shownItem, slashCall } from './slash.mjs'
 
 // --- Orphan guard ------------------------------------------------------------
 // Puppeteer spawns this sidecar as the leader of its own process group and says so
@@ -1284,7 +1286,7 @@ function emitItem(item, turnId) {
       emitCompactBoundary(turnId)
       return
     // Not shown: userMessage and hookPrompt (the broker already logs the
-    // user's entry), review-mode markers, image generation (no card for it yet).
+    // user's entry), the review's start marker, image generation (no card for it yet).
     default: {
       const use = toolUseOf(item)
       if (!use) return
@@ -1393,7 +1395,7 @@ function onServerMessage(msg) {
         if (ownThread) emitItemStarted(p.item)
         break
       case 'item/completed':
-        emitItem(p.item, p.turnId)
+        emitItem(shownItem(p.item), p.turnId)
         break
       case 'item/agentMessage/delta':
         if (ownThread) streamDelta(p.itemId, 'text', p.delta)
@@ -1571,14 +1573,6 @@ function belowMinimumCodex(version) {
 function refusedParams(response) {
   const e = response?.error
   return !!e && (e.code === -32602 || /unknown (field|variant)/i.test(e.message || ''))
-}
-
-// The app-server does not know the method: a plain -32601, or -32600 with
-// "unknown variant `<method>`" (how openai/codex@d15bf1d refuses a removed one,
-// codex-rs/app-server/src/message_processor.rs `deserialize_client_request`).
-function unknownMethod(response, method) {
-  const e = response?.error
-  return !!e && (e.code === -32601 || (e.message || '').includes(`unknown variant \`${method}\``))
 }
 
 // Drop the resumed (or copied) thread's last `numTurns` turns, by the first call
@@ -1817,6 +1811,7 @@ function startNextWaiting() {
 
 async function startTurn(text, images) {
   if (!threadId) { ctrl('_puppeteer_error', { error: 'no thread' }); return }
+  const call = NO_TOOLS ? null : slashCall(text, threadId, undefined, policyOnEveryTurn)
   turnActive = true
   turnCompleted = false
   turnErrorReported = false
@@ -1827,10 +1822,9 @@ async function startTurn(text, images) {
   turnUsageId = turnEndTotal = turnLastSum = turnLatestLast = null
   // Prepend the one-time framing seed to the first turn of a resumed thread.
   // Claimed up front so a second turn queued meanwhile can't seed it twice.
-  const seed = SEED_FRAMING
-  const styleSeed = SEED_STYLE
-  SEED_FRAMING = null
-  SEED_STYLE = null
+  const seed = call ? null : SEED_FRAMING
+  const styleSeed = call ? null : SEED_STYLE
+  if (!call) SEED_FRAMING = SEED_STYLE = null
   const prefix = [seed, styleSeed].filter(Boolean).join('\n\n')
   if (prefix) text = text ? `${prefix}\n\n${text}` : prefix
   // The thread already holds the policy (see policyOnEveryTurn); the mode can't
@@ -1844,21 +1838,21 @@ async function startTurn(text, images) {
   if (EFFORT) params.effort = EFFORT
   // Surface a rejected turn/start (e.g. bad input shape) instead of hanging: the
   // turn outcome otherwise arrives only via the turn/completed notification.
-  const starting = request('turn/start', params).catch((e) => ({ error: { message: e.message } })) // timed out / app-server gone: a refused turn
+  const starting = (call ? sendSlash(call, { request, note, out, images }) : request('turn/start', params)).catch((e) => ({ error: { message: e.message } })) // timed out / app-server gone: a refused turn
   const thisTurn = starting.then((r) => r?.result?.turn?.id ?? null)
   currentTurn = thisTurn
   const res = await starting
   // The reply names the turn too (for a codex that sends no turn/started),
   // unless the turn is already over by now.
   if (currentTurn === thisTurn && !turnUsageId) turnUsageId = res?.result?.turn?.id ?? null
-  if (res?.error) {
+  if (res?.error || res?.notice) {
     turnActive = false
-    ctrl('_puppeteer_error', { error: `turn/start failed: ${res.error.message || JSON.stringify(res.error)}` })
+    if (res.error) ctrl('_puppeteer_error', { error: `${call?.method || 'turn/start'} failed: ${res.error.message || JSON.stringify(res.error)}` })
     ctrl('_puppeteer_turn_failed')
     if (seed) SEED_FRAMING = seed // not delivered — retry on the next turn
     if (styleSeed) SEED_STYLE = styleSeed
     if (waitingPrompts.length) startNextWaiting()
-    else if (inputClosed) shutdown(1)
+    else if (inputClosed) shutdown(res.error ? 1 : 0)
   } else if (seed) {
     // Accepted: the framing is now in the thread history. Seed only once.
     ctrl('_puppeteer_framing_seeded')
@@ -1889,7 +1883,7 @@ async function steerTurn(text, images) {
 // turn then ends on its own turn/completed (status interrupted); a refusal or
 // a timeout is only logged, it never ends the session.
 async function interruptTurn() {
-  const turnId = await currentTurn
+  const turnId = (await currentTurn) ?? turnUsageId
   if (!threadId || !turnId) return
   try {
     rpcResult(await request('turn/interrupt', { threadId, turnId }), 'turn/interrupt')

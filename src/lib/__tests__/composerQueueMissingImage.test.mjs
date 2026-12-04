@@ -40,6 +40,7 @@ const composerFile = write('useComposerQueue.ts', fs.readFileSync(path.join(root
   .replace("from '@/lib/quoteAppend'", `from '${f(quoteStub)}'`)
   .replace("from '@/lib/messageQueue'", `from '${u('src/lib/messageQueue.ts')}'`)
   .replace("from '@/lib/backgroundTasks'", `from '${f(bgStub)}'`)
+  .replace("from '@/lib/slashCommand'", `from '${u('src/lib/slashCommand.ts')}'`)
   .replace("from '@/stores/messageQueue'", `from '${f(storeFile)}'`))
 
 const stored = new Map()

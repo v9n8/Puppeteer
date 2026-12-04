@@ -31,6 +31,7 @@
   "sendLabelResume": "Tiếp tục",
   "sendLabelSend": "Gửi",
   "sendFailed": "Gửi thất bại: {error}",
+  "codexSlashUnsupported": "Codex không có command /{cmd}, nên chưa gửi gì.",
   "noLogFileYet": "Session này chưa có file log",
   "logPathCopied": "Đã sao chép đường dẫn log",
   "runRenamed": "Đã đổi tên run",

@@ -16,15 +16,30 @@
 // thread) is in both lists; it is only marked as there for 0.133, the one
 // version whose session import was read (codex-rs/app-server/src/
 // request_processors/external_agent_config_processor.rs at rust-v0.133.0-alpha.1).
+// - codex-cli 0.154.0 (`app-server generate-json-schema --experimental`):
+//   thread/compact/start { threadId } and review/start { threadId, target } (the
+//   `/compact` and `/review` of slash.mjs). Both are in all three lists, so they
+//   are marked as there for the releases read, 0.133 to 0.154, and tried on any other.
 export function codexCaps(version) {
   const m = /^(\d+)\.(\d+)\./.exec(version || '')
   const upTo133 = !!m && Number(m[1]) === 0 && Number(m[2]) >= 1 && Number(m[2]) <= 133
   const is133 = !!m && Number(m[1]) === 0 && Number(m[2]) === 133
+  const slash = !!m && Number(m[1]) === 0 && Number(m[2]) >= 133 && Number(m[2]) <= 154 ? true : null
   return {
     'thread/rollback': upTo133 ? true : null,
     'thread/revert': upTo133 ? false : null,
     'externalAgentConfig/import': is133 ? true : null,
+    'thread/compact/start': slash,
+    'review/start': slash,
   }
+}
+
+// The app-server does not know the method: a plain -32601, or -32600 with
+// "unknown variant `<method>`" (how openai/codex@d15bf1d refuses a removed one,
+// codex-rs/app-server/src/message_processor.rs `deserialize_client_request`).
+export function unknownMethod(response, method) {
+  const e = response?.error
+  return !!e && (e.code === -32601 || (e.message || '').includes(`unknown variant \`${method}\``))
 }
 
 // The calls that drop a thread's last turns (Rewind, Fork), in the order to try

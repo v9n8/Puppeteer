@@ -2,8 +2,9 @@
 // Deterministic JSON-RPC fixture for test-deny.mjs (and the other approval
 // tests), with PUPPETEER_FIXTURE_USAGE for test-usage.mjs,
 // test-turn-outcome.mjs and test-max-turns.mjs, with PUPPETEER_FIXTURE_RPC for
-// test-rpc-timeout.mjs, with PUPPETEER_FIXTURE_ITEMS for test-items.mjs, and with
-// PUPPETEER_FIXTURE_USER_INPUT for test-user-input.mjs.
+// test-rpc-timeout.mjs, with PUPPETEER_FIXTURE_ITEMS for test-items.mjs (plus
+// PUPPETEER_FIXTURE_SLASH, _UNKNOWN and _REFUSE for test-slash.mjs), and
+// with PUPPETEER_FIXTURE_USER_INPUT for test-user-input.mjs.
 import { writeFileSync, appendFileSync } from 'node:fs'
 
 // `codex mcp list --json` (asked by every sidecar, mcp-guard.mjs): one configured server,
@@ -161,20 +162,46 @@ function handleRpc(message) {
 // or server requests) sent as they are after the turn/start reply, then
 // turn/completed — or, when an entry is `{ "hold": true }`, only once a
 // turn/interrupt ends the turn. Every client message, replies included, goes to the log.
+// PUPPETEER_FIXTURE_SLASH is a JSON object { "<method>": [messages] } for the
+// calls that start a turn without turn/start (thread/compact/start, review/start):
+// each gets its 0.154 reply, then its messages the same way.
+// PUPPETEER_FIXTURE_UNKNOWN is a comma list of methods refused as unknown (-32601),
+// PUPPETEER_FIXTURE_REFUSE one of methods refused for their params (-32600).
 const itemsScript = process.env.PUPPETEER_FIXTURE_ITEMS ? JSON.parse(process.env.PUPPETEER_FIXTURE_ITEMS) : null
+const slashScript = process.env.PUPPETEER_FIXTURE_SLASH ? JSON.parse(process.env.PUPPETEER_FIXTURE_SLASH) : {}
+const unknownMethods = (process.env.PUPPETEER_FIXTURE_UNKNOWN || '').split(',').filter(Boolean)
+const refusedMethods = (process.env.PUPPETEER_FIXTURE_REFUSE || '').split(',').filter(Boolean)
+const slashReplies = {
+  'thread/compact/start': {},
+  'review/start': { reviewThreadId: 'fixture-thread', turn: { id: 'fixture-turn' } },
+}
+// The turn played last waits for a turn/interrupt.
+let held = false
+
+function playTurn(messages) {
+  held = messages.some((m) => m.hold)
+  setTimeout(() => {
+    for (const m of messages) if (!m.hold) send({ jsonrpc: '2.0', ...m })
+    if (!held) send({ jsonrpc: '2.0', method: 'turn/completed', params: { threadId: 'fixture-thread', turn: { id: 'fixture-turn', status: 'completed' } } })
+  }, 30)
+}
 
 function handleItems(message) {
   if (fixtureLog && !message.method) appendFileSync(fixtureLog, JSON.stringify({ id: message.id, result: message.result }) + '\n')
   if (message.id === undefined || !message.method) return
-  if (message.method === 'thread/start') {
+  if (unknownMethods.includes(message.method)) {
+    send({ jsonrpc: '2.0', id: message.id, error: { code: -32601, message: 'method not found' } })
+  } else if (refusedMethods.includes(message.method)) {
+    send({ jsonrpc: '2.0', id: message.id, error: { code: -32600, message: 'Invalid request: missing field `threadId`' } })
+  } else if (message.method === 'thread/start') {
     send({ jsonrpc: '2.0', id: message.id, result: { thread: { id: 'fixture-thread' }, model: 'fixture' } })
   } else if (message.method === 'turn/start') {
     send({ jsonrpc: '2.0', id: message.id, result: { turn: { id: 'fixture-turn' } } })
-    setTimeout(() => {
-      for (const m of itemsScript) if (!m.hold) send({ jsonrpc: '2.0', ...m })
-      if (!itemsScript.some((m) => m.hold)) send({ jsonrpc: '2.0', method: 'turn/completed', params: { threadId: 'fixture-thread', turn: { id: 'fixture-turn', status: 'completed' } } })
-    }, 30)
-  } else if (message.method === 'turn/interrupt' && itemsScript.some((m) => m.hold)) {
+    playTurn(itemsScript)
+  } else if (message.method in slashReplies) {
+    send({ jsonrpc: '2.0', id: message.id, result: slashReplies[message.method] })
+    playTurn(slashScript[message.method] || [])
+  } else if (message.method === 'turn/interrupt' && held) {
     send({ jsonrpc: '2.0', id: message.id, result: {} })
     send({ jsonrpc: '2.0', method: 'turn/completed', params: { threadId: 'fixture-thread', turn: { id: 'fixture-turn', status: 'interrupted' } } })
   } else {

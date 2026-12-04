@@ -1,0 +1,73 @@
+// Claude-style slash commands on Codex. The app-server has its own calls for
+// `/compact` and `/review`; sent to turn/start, the model would only read the
+// words. Each call starts a turn of its own, which ends on turn/completed like
+// any other, so index.mjs runs it in place of turn/start and changes nothing else.
+import { codexCaps, unknownMethod } from './codex-caps.mjs'
+
+// Claude commands Codex has no app-server call for (kept in step with
+// codexUnsupportedSlash in src/lib/slashCommand.ts).
+const UNSUPPORTED = new Set(['init', 'clear'])
+
+// A prompt that is exactly `/name [args]`, as the call to make instead of turn/start:
+//   null                              not a command handled here: turn/start as before
+//   { name, method, params, ignored? } the call; `ignored`: text it cannot take
+//   { notice }                        nothing to call: say so, start no turn
+// Only the exact lower-case word counts, so a path or a sentence stays a prompt.
+// `policyPerTurn`: the thread does not hold this run's permission mode, only
+// turn/start carries it (index.mjs policyOnEveryTurn).
+export function slashCall(text, threadId, caps = codexCaps(process.env.PUPPETEER_CODEX_VERSION), policyPerTurn = false) {
+  const m = /^\/([a-z-]+)(?:\s+([\s\S]*))?$/.exec(String(text ?? '').trim())
+  if (!m) return null
+  const [, name, rest = ''] = m
+  const arg = rest.trim()
+  let call
+  if (name === 'compact') {
+    // 0.154's thread/compact/start takes the thread id and nothing else.
+    call = { method: 'thread/compact/start', params: { threadId } }
+    if (arg) call.ignored = arg
+  } else if (name === 'review') {
+    // review/start takes no permission mode, and the reviewer runs commands: it
+    // would run them under whatever mode the thread holds, not this run's.
+    if (policyPerTurn) return { notice: '⚠ This Codex does not keep the permission mode on the thread, so /review was not started. Ask for the review in a message instead.' }
+    // Inline delivery (the default; detached is deprecated). Free text is the
+    // custom reviewer's instructions, which read "against main" and the like.
+    const target = arg ? { type: 'custom', instructions: arg } : { type: 'uncommittedChanges' }
+    call = { method: 'review/start', params: { threadId, target } }
+  } else if (UNSUPPORTED.has(name)) {
+    return { notice: `⚠ Codex has no /${name}: nothing was sent to the model.` }
+  } else {
+    return null
+  }
+  if (caps[call.method] === false) return { notice: missing(name, call.method) }
+  return { name, ...call }
+}
+
+// Sends `call`. Resolves to the app-server's reply, as request() does, or to
+// { notice }, already logged, when there is nothing to call or this codex does
+// not know the method; the caller then ends the prompt with no turn.
+export async function sendSlash(call, { request, note, out, images }) {
+  if (!call.notice) {
+    if (call.ignored) note('Codex compacts without instructions: the text after /compact was not used.')
+    if (images?.length) note(`Codex takes no images with /${call.name}: the attached images were not sent.`)
+    const res = await request(call.method, call.params)
+    if (!unknownMethod(res, call.method)) {
+      // Said once the compaction is accepted, for a codex that streams no
+      // contextCompaction item; a refused one would leave it with no result to clear it.
+      if (!res?.error && call.method === 'thread/compact/start') out({ type: 'system', subtype: 'status', status: 'compacting' })
+      return res
+    }
+    call = { notice: missing(call.name, call.method) }
+  }
+  note(call.notice, 'warn')
+  return call
+}
+
+// How an item is shown: the reviewer's verdict as the turn's answer. The
+// review's start marker stays hidden.
+export function shownItem(item) {
+  return item?.type === 'exitedReviewMode' && typeof item.review === 'string'
+    ? { id: item.id, type: 'agentMessage', text: item.review, phase: 'final_answer' }
+    : item
+}
+
+const missing = (name, method) => `⚠ This Codex has no ${method}, so /${name} did nothing. Update Codex to use it from Puppeteer.`

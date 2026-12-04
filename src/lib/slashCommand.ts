@@ -31,3 +31,16 @@ export function slashCommandMessage(cmd: string): { text: string; images: never[
 export function resumeStyleFor(prompt: string, pick: string | undefined): string | undefined {
   return prompt.startsWith('/') ? undefined : pick
 }
+
+/**
+ * The Claude command Codex cannot run (`init`, `clear`) that `text` is, on a
+ * Codex session; null otherwise. Codex has no app-server call for them, and
+ * sent as a message the model would only read the words. Same word rule as the
+ * Codex sidecar (sidecar-codex/slash.mjs): the exact lower-case command, with
+ * or without text after it.
+ */
+export function codexUnsupportedSlash(engine: string | null | undefined, text: string): string | null {
+  if (engine !== 'codex') return null
+  const m = /^\/(init|clear)(?:\s|$)/.exec(text.trim())
+  return m ? m[1] : null
+}

@@ -10,6 +10,7 @@ import {
   emptyQueue, isDueToSend, loadQueuedImages, queuedPreview, saveQueuedImages, type QueuedDraft, type QueuedMessage,
 } from '@/lib/messageQueue'
 import { turnJustEnded } from '@/lib/backgroundTasks'
+import { codexUnsupportedSlash } from '@/lib/slashCommand'
 import type { EditSession } from '@/lib/editResend'
 import { useMessageQueueStore } from '@/stores/messageQueue'
 import type { ChatDraft } from '@/stores/chatDrafts'
@@ -79,6 +80,15 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     return t('run.queueWaiting')
   })
 
+  // A typed command Codex cannot run (/init, /clear) is not sent or queued: a
+  // notice says so and the text stays in the composer.
+  function refusedSlash(text: string): boolean {
+    const engine = loadedRunEngine.value || currentRun.value?.engine || effectiveEngine.value
+    const cmd = codexUnsupportedSlash(engine, text)
+    if (cmd) toast.info(t('run.codexSlashUnsupported', { cmd }))
+    return !!cmd
+  }
+
   function handleQueue() {
     mentionOpen.value = false
     slashOpen.value = false
@@ -92,6 +102,7 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
       quotes: draftQuotes.value,
     }
     if (!draft.text.trim() && !draft.images.length && !draft.files.length && !draft.quotes.length) return
+    if (refusedSlash(draft.text)) return
     // One at a time, so a message without images can't overtake one still saving.
     parking = parking.then(() => park(id, draft)).catch((e) => { toast.error(String(e)) })
     followUpInput.value = ''
@@ -245,6 +256,6 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
 
   return {
     queueStore, queuedMessages, queueNotice, handleQueue, sendQueuedNow, removeQueuedMessage, editingQueuedId,
-    queuedEditText, startQueuedEdit, saveQueuedEdit, cancelQueuedEdit,
+    queuedEditText, startQueuedEdit, saveQueuedEdit, cancelQueuedEdit, refusedSlash,
   }
 }

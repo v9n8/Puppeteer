@@ -31,6 +31,7 @@
   "sendLabelResume": "Resume",
   "sendLabelSend": "Send",
   "sendFailed": "Send failed: {error}",
+  "codexSlashUnsupported": "Codex has no /{cmd} command, so nothing was sent.",
   "noLogFileYet": "No log file for this session yet",
   "logPathCopied": "Log path copied",
   "runRenamed": "Run renamed",

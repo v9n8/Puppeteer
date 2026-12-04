@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { resumeStyleFor, slashCommandAction, slashCommandMessage } from '../slashCommand.ts'
+import { codexUnsupportedSlash, resumeStyleFor, slashCommandAction, slashCommandMessage } from '../slashCommand.ts'
 import { composeWithQuotes } from '../quote.ts'
 
 test('slashCommandAction: a finished or idle session sends it now', () => {
@@ -54,4 +54,34 @@ test('resumeStyleFor: a slash command sends no style pick; any other message doe
 test('the composer resumes with resumeStyleFor', () => {
   const src = readFileSync(new URL('../../components/sessions/useRunComposer.ts', import.meta.url), 'utf8')
   assert.match(src, /runsStore\.resumeRun\([^)]*resumeStyleFor\(prompt, style\)\)/)
+})
+
+// Codex has app-server calls for /compact and /review only. /init and /clear
+// leave its palette, and typed ones get a notice instead of reaching the model.
+test('codexUnsupportedSlash: /init and /clear on Codex, nothing else', () => {
+  assert.equal(codexUnsupportedSlash('codex', '/init'), 'init')
+  assert.equal(codexUnsupportedSlash('codex', '  /clear  '), 'clear')
+  assert.equal(codexUnsupportedSlash('codex', '/init now'), 'init')
+  for (const text of ['/compact', '/review', '/initialize', '/init-x', 'please /init', '/Init', '']) {
+    assert.equal(codexUnsupportedSlash('codex', text), null, text)
+  }
+  assert.equal(codexUnsupportedSlash('claude', '/init'), null)
+  assert.equal(codexUnsupportedSlash(undefined, '/clear'), null)
+})
+
+test('the Codex palette seed offers compact and review only; Claude keeps its list', () => {
+  const src = readFileSync(new URL('../../stores/liveRuns.ts', import.meta.url), 'utf8')
+  assert.match(src, /\n  codex: \['compact', 'review'\],\n/)
+  assert.match(src, /\n  claude: \['compact', 'clear', 'context', 'init', 'review', 'security-review', 'usage', 'cost', 'help'\],\n/)
+})
+
+test('a typed send and a queued message both check refusedSlash first', () => {
+  const composer = readFileSync(new URL('../../components/sessions/useRunComposer.ts', import.meta.url), 'utf8')
+  const send = composer.slice(composer.indexOf('async function handleSendFollowUp('))
+  assert.match(send.slice(0, send.indexOf('\n  }\n')), /if \(refusedSlash\(text\)\) return\n\s*const quotes/)
+  const queue = readFileSync(new URL('../../components/sessions/useComposerQueue.ts', import.meta.url), 'utf8')
+  const park = queue.slice(queue.indexOf('function handleQueue('))
+  // Before the composer is cleared, so the text stays.
+  assert.match(park.slice(0, park.indexOf('\n  }\n')), /if \(refusedSlash\(draft\.text\)\) return\n\s*\/\/ One at a time/)
+  assert.match(queue, /codexUnsupportedSlash\(engine, text\)/)
 })

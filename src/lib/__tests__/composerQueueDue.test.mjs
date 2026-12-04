@@ -40,6 +40,7 @@ const composerFile = write('useComposerQueue.ts', fs.readFileSync(path.join(root
   .replace("from '@/lib/quoteAppend'", `from '${f(quoteStub)}'`)
   .replace("from '@/lib/messageQueue'", `from '${u('src/lib/messageQueue.ts')}'`)
   .replace("from '@/lib/backgroundTasks'", `from '${f(bgStub)}'`)
+  .replace("from '@/lib/slashCommand'", `from '${u('src/lib/slashCommand.ts')}'`)
   .replace("from '@/stores/messageQueue'", `from '${f(storeFile)}'`))
 
 const stored = new Map()
@@ -59,7 +60,7 @@ let n = 0
  * `queued`. `stored` is left as is when `keepStorage` (a reload: the queue was
  * written before this window started); `newLaunch` is an app restart instead.
  */
-async function setup({ shown = 'run-1', queued = ['first', 'second'], owner = 'main', budgetOver = false, keepStorage = false, newLaunch = false } = {}) {
+async function setup({ shown = 'run-1', queued = ['first', 'second'], owner = 'main', budgetOver = false, keepStorage = false, newLaunch = false, engine = 'claude' } = {}) {
   if (!keepStorage) stored.clear()
   globalThis.__owner = owner
   setActivePinia(createPinia())
@@ -69,15 +70,16 @@ async function setup({ shown = 'run-1', queued = ['first', 'second'], owner = 'm
   for (const text of queued) store.enqueue('run-1', { text, images: [], files: [] })
   const { useComposerQueue } = await import(`${f(composerFile)}?${n++}`)
   const sent = []
+  const toasts = []
   let done = () => {}
   const busy = ref(false)
   const currentRunId = ref(shown)
   const core = {
     t: (k) => k,
-    toast: { error: () => {}, info: () => {} },
+    toast: { error: () => {}, info: (text) => { toasts.push(text) } },
     live: { onAnyDone: (cb) => { done = cb; return () => {} } },
-    currentRunId, currentRun: ref({ engine: 'claude' }), loadedRunEngine: ref(''),
-    effectiveEngine: ref('claude'), session: ref(null),
+    currentRunId, currentRun: ref({ engine }), loadedRunEngine: ref(''),
+    effectiveEngine: ref(engine), session: ref(null),
   }
   const deps = {
     turnBusy: computed(() => busy.value), sendingFollowUp: ref(false), editingMessage: computed(() => null),
@@ -94,8 +96,33 @@ async function setup({ shown = 'run-1', queued = ['first', 'second'], owner = 'm
     await settle()
   }
   await settle()
-  return { q, store, sent, busy, currentRunId, turnEnd }
+  return { q, store, sent, busy, currentRunId, turnEnd, deps, toasts }
 }
+
+// Codex has no /init or /clear: a queued one would reach its model as text.
+test('a /init queued on a Codex run is refused with a notice and stays in the composer', async () => {
+  const { q, store, deps, toasts } = await setup({ engine: 'codex', queued: [] })
+  deps.followUpInput.value = '/init'
+  q.handleQueue()
+  await settle()
+  assert.deepEqual(store.get('run-1').items, [])
+  assert.equal(deps.followUpInput.value, '/init')
+  assert.deepEqual(toasts, ['run.codexSlashUnsupported'])
+  deps.followUpInput.value = '/compact'
+  q.handleQueue()
+  await settle()
+  assert.deepEqual(store.get('run-1').items.map((i) => i.draft.text), ['/compact'])
+})
+
+test('a /init queued on a Claude run is queued as before', async () => {
+  const { q, store, deps, toasts } = await setup({ queued: [] })
+  deps.followUpInput.value = '/init'
+  q.handleQueue()
+  await settle()
+  assert.deepEqual(store.get('run-1').items.map((i) => i.draft.text), ['/init'])
+  assert.equal(deps.followUpInput.value, '')
+  assert.deepEqual(toasts, [])
+})
 
 test('a turn that ended while another session was shown sends once when its session is shown again', async () => {
   const { store, sent, currentRunId, turnEnd } = await setup({ shown: 'run-2' })
