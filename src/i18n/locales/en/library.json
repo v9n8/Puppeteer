@@ -175,6 +175,11 @@
       "write_file": "Write file",
       "delete_file": "Delete file"
     },
+    "ruleAction": {
+      "create": "New rule",
+      "update": "Edit",
+      "delete": "Delete rule"
+    },
     "fromRun": "From session: {title}",
     "runGone": "The session that asked is gone",
     "dialogTitle": "{action}: {skill}",

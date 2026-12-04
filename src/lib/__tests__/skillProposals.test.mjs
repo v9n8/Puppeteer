@@ -2,10 +2,10 @@
 // Run: node --test src/lib/__tests__/skillProposals.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { proposalDiff, proposalFields, proposalFile, proposalSkill } from '../skillProposals.ts'
+import { proposalActionKey, proposalDiff, proposalFields, proposalFile, proposalSkill, proposalsOfKind } from '../skillProposals.ts'
 
 const p = (over) => ({
-  id: 'x', action: 'update', skill_id: 's1', skill_name: 'review', name: null, description: null, target: null,
+  id: 'x', kind: 'skill', action: 'update', skill_id: 's1', skill_name: 'review', name: null, description: null, target: null,
   path: null, content: null, run_id: 'r1', run_title: 'Nightly', created_at: 't', current: null, ...over,
 })
 
@@ -33,4 +33,18 @@ test('metadata changes are listed; an unchanged name is not', () => {
   assert.deepEqual(proposalFields(p({ name: 'review', description: 'Better', target: 'both' })), [['description', 'Better'], ['target', 'both']])
   assert.deepEqual(proposalFields(p({ name: 'renamed' })), [['name', 'renamed']])
   assert.deepEqual(proposalFields(p({ action: 'create', skill_name: null, name: 'fresh', description: 'New' })), [['description', 'New']])
+})
+
+test('each Library tab shows the proposals of its own kind', () => {
+  const list = [p({ id: 'a' }), p({ id: 'b', kind: 'rule' }), p({ id: 'c' })]
+  assert.deepEqual(proposalsOfKind(list, 'skill').map((x) => x.id), ['a', 'c'])
+  assert.deepEqual(proposalsOfKind(list, 'rule').map((x) => x.id), ['b'])
+})
+
+test('a rule names its action as a rule, and its file as <name>.md', () => {
+  assert.equal(proposalActionKey(p({ action: 'create' })), 'library.proposals.action.create')
+  assert.equal(proposalActionKey(p({ kind: 'rule', action: 'create' })), 'library.proposals.ruleAction.create')
+  assert.equal(proposalActionKey(p({ kind: 'rule', action: 'delete' })), 'library.proposals.ruleAction.delete')
+  assert.equal(proposalFile(p({ kind: 'rule', skill_name: 'style' })), 'style.md')
+  assert.equal(proposalFile(p({ kind: 'rule', action: 'create', skill_id: null, skill_name: null, name: 'fresh' })), 'fresh.md')
 })

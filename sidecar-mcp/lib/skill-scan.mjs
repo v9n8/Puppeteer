@@ -1,7 +1,8 @@
 // Scan of what an agent writes into a skill (skills_create / skills_update /
-// skills_write_file). A skill is read into the prompt of every later session, so
-// a skill that tells the agent to send secrets out, or to drop its permission
-// checks, outlives the turn that wrote it. Runs on every turn, watched or not.
+// skills_write_file) or a rule (rules_create / rules_update). Both are read into the
+// prompt of every later session, so one that tells the agent to send secrets out, or
+// to drop its permission checks, outlives the turn that wrote it. Runs on every turn,
+// watched or not.
 //
 // Three kinds of content are refused:
 //   - characters a reader cannot see: Unicode tag characters, zero-width
@@ -71,29 +72,41 @@ export function scanSkillText(text) {
   return { ok: findings.length === 0, findings };
 }
 
-/** Throw when `text` holds anything [`scanSkillText`] refuses. `label` names the field. */
-export function assertSkillSafe(text, label = 'content') {
+/**
+ * Throw when `text` holds anything [`scanSkillText`] refuses. `label` names the field,
+ * `item` what is written (skill | rule).
+ */
+export function assertSkillSafe(text, label = 'content', item = 'skill') {
   const { ok, findings } = scanSkillText(text);
   if (ok) return;
   const lines = findings.map((f) => `- ${label} line ${f.line}: ${f.reason} (${f.kind})`);
-  throw new Error(`Refused: the skill ${label} looks unsafe, nothing was written.\n${lines.join('\n')}`);
+  throw new Error(`Refused: the ${item} ${label} looks unsafe, nothing was written.\n${lines.join('\n')}`);
 }
 
-/** Every text field of a skill write that ends up in a prompt. */
-export function assertSkillArgsSafe(a = {}) {
+/** Every text field of a skill or rule write that ends up in a prompt. */
+export function assertSkillArgsSafe(a = {}, item = 'skill') {
   for (const field of ['description', 'content']) {
-    if (a[field] != null) assertSkillSafe(a[field], field);
+    if (a[field] != null) assertSkillSafe(a[field], field, item);
   }
 }
 
-/** Wrap the skill write tools of `tools` (those still registered) with the scan, in place. */
+/** Write tool → what it writes. rules_delete carries no text. */
+const SCANNED = {
+  skills_create: 'skill',
+  skills_update: 'skill',
+  skills_write_file: 'skill',
+  rules_create: 'rule',
+  rules_update: 'rule',
+};
+
+/** Wrap the skill and rule write tools of `tools` (those still registered) with the scan, in place. */
 export function scanSkillWrites(tools) {
-  for (const name of ['skills_create', 'skills_update', 'skills_write_file']) {
+  for (const [name, item] of Object.entries(SCANNED)) {
     const tool = tools[name];
     if (!tool) continue;
     const write = tool.handler;
     tool.handler = (a) => {
-      assertSkillArgsSafe(a);
+      assertSkillArgsSafe(a, item);
       return write(a);
     };
   }

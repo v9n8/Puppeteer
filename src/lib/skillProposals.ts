@@ -1,6 +1,7 @@
-// Skill changes an agent asked for in a session nobody watched (commands/skill_proposals.rs,
-// sidecar-mcp/lib/skill-proposals.mjs): they wait under Library › Skills until the user
-// approves or rejects them. Pure helpers of components/library/SkillProposals.vue.
+// Skill and rule changes an agent asked for in a session nobody watched
+// (commands/skill_proposals.rs, sidecar-mcp/lib/skill-proposals.mjs): they wait under
+// Library › Skills / Library › Rules until the user approves or rejects them. Pure helpers
+// of components/library/SkillProposals.vue.
 
 /** Remote-callable: the pending changes, oldest first. */
 export const CMD_SKILL_PROPOSALS_LIST = 'skill_proposals_list'
@@ -9,12 +10,16 @@ export const CMD_SKILL_PROPOSAL_APPROVE = 'skill_proposal_approve'
 export const CMD_SKILL_PROPOSAL_REJECT = 'skill_proposal_reject'
 
 export type SkillProposalAction = 'create' | 'update' | 'delete' | 'write_file' | 'delete_file'
+/** What a proposal changes; a rule only has create, update and delete. */
+export type SkillProposalKind = 'skill' | 'rule'
 
 export interface SkillProposal {
   id: string
+  kind: SkillProposalKind
   action: SkillProposalAction
+  /** The skill or rule it changes. */
   skill_id: string | null
-  /** The skill's name now; null for a create, or when the skill is gone. */
+  /** The skill's or rule's name now; null for a create, or when it is gone. */
   skill_name: string | null
   /** The tool's arguments as the agent sent them (null = not sent). */
   name: string | null
@@ -25,7 +30,7 @@ export interface SkillProposal {
   run_id: string | null
   run_title: string | null
   created_at: string
-  /** The text the change replaces or removes: SKILL.md, or the file at `path`. */
+  /** The text the change replaces or removes: SKILL.md, the file at `path`, or the rule file. */
   current: string | null
 }
 
@@ -36,13 +41,24 @@ export interface SkillProposalApproved {
   failures: string[]
 }
 
-/** The skill a proposal is about, as the user knows it. */
+/** The proposals one Library tab shows: those of its kind. */
+export function proposalsOfKind(list: SkillProposal[], kind: SkillProposalKind): SkillProposal[] {
+  return list.filter((p) => p.kind === kind)
+}
+
+/** The i18n key of its action badge ("New rule" rather than "New skill" for a rule). */
+export function proposalActionKey(p: SkillProposal): string {
+  return `library.proposals.${p.kind === 'rule' ? 'ruleAction' : 'action'}.${p.action}`
+}
+
+/** The skill or rule a proposal is about, as the user knows it. */
 export function proposalSkill(p: SkillProposal): string {
   return p.skill_name ?? p.name ?? p.skill_id ?? '?'
 }
 
-/** The file it touches: SKILL.md unless a reference file is named. */
+/** The file it touches: a rule's own file; for a skill SKILL.md unless a reference file is named. */
 export function proposalFile(p: SkillProposal): string {
+  if (p.kind === 'rule') return `${proposalSkill(p)}.md`
   return p.path ?? 'SKILL.md'
 }
 

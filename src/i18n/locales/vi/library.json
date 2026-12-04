@@ -175,6 +175,11 @@
       "write_file": "Ghi file",
       "delete_file": "Xoá file"
     },
+    "ruleAction": {
+      "create": "Rule mới",
+      "update": "Sửa",
+      "delete": "Xoá rule"
+    },
     "fromRun": "Từ session: {title}",
     "runGone": "Session yêu cầu không còn nữa",
     "dialogTitle": "{action}: {skill}",

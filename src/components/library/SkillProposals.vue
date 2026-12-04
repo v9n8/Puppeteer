@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Library › Skills: the skill changes an agent asked for in a session nobody watched
-// (lib/skillProposals). Hidden while none waits. A row opens the change with its diff
+// Library › Skills / Rules: the skill or rule changes (`kind`) an agent asked for in a
+// session nobody watched (lib/skillProposals). Hidden while none waits. A row opens the change with its diff
 // against the current file; Approve applies it, Reject drops it. A remote desktop sees
 // the list but approves on this machine only (local-only commands).
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -15,20 +15,25 @@ import {
   CMD_SKILL_PROPOSALS_LIST,
   CMD_SKILL_PROPOSAL_APPROVE,
   CMD_SKILL_PROPOSAL_REJECT,
+  proposalActionKey,
   proposalDiff,
   proposalFields,
   proposalFile,
   proposalSkill,
+  proposalsOfKind,
   type SkillProposal,
   type SkillProposalApproved,
+  type SkillProposalKind,
 } from '@/lib/skillProposals'
 
+const props = defineProps<{ kind: SkillProposalKind }>()
 const emit = defineEmits<{ applied: [] }>()
 const { t } = useI18n()
 const { toast } = useToast()
 const remote = isRemoteMode()
 
-const proposals = ref<SkillProposal[]>([])
+const all = ref<SkillProposal[]>([])
+const proposals = computed(() => proposalsOfKind(all.value, props.kind))
 const open = ref(true)
 const openId = ref<string | null>(null)
 const busy = ref(false)
@@ -37,7 +42,7 @@ const diff = computed(() => (selected.value ? proposalDiff(selected.value) : nul
 
 async function load() {
   try {
-    proposals.value = await invoke<SkillProposal[]>(CMD_SKILL_PROPOSALS_LIST)
+    all.value = await invoke<SkillProposal[]>(CMD_SKILL_PROPOSALS_LIST)
   } catch (e) {
     console.warn('skill_proposals_list failed', e)
   }
@@ -97,7 +102,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', load))
           @click="openId = p.id"
         >
           <span class="flex min-w-0 items-center gap-1.5">
-            <Badge size="xs" tone="warning" class="shrink-0">{{ t(`library.proposals.action.${p.action}`) }}</Badge>
+            <Badge size="xs" tone="warning" class="shrink-0">{{ t(proposalActionKey(p)) }}</Badge>
             <span class="min-w-0 truncate font-mono text-xs">{{ proposalSkill(p) }}</span>
           </span>
           <span class="truncate text-2xs text-muted-foreground">
@@ -111,7 +116,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', load))
       :open="!!selected"
       size="xl"
       scroll-body
-      :title="selected ? t('library.proposals.dialogTitle', { action: t(`library.proposals.action.${selected.action}`), skill: proposalSkill(selected) }) : ''"
+      :title="selected ? t('library.proposals.dialogTitle', { action: t(proposalActionKey(selected)), skill: proposalSkill(selected) }) : ''"
       @close="openId = null"
     >
       <div v-if="selected" class="space-y-3 p-4 text-sm">

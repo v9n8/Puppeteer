@@ -64,6 +64,42 @@ impl Fixture {
         .unwrap();
     }
 
+    fn rule_file(&self, name: &str) -> PathBuf {
+        self.dir.join("rules").join(format!("{name}.md"))
+    }
+
+    async fn rule(&self, id: &str, name: &str, content: &str) {
+        let file = self.rule_file(name);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, content).unwrap();
+        sqlx::query("INSERT INTO rules (id, name, description, target, source_path, updated_at) VALUES (?, ?, 'desc', 'both', ?, ?)")
+            .bind(id)
+            .bind(name)
+            .bind(file.to_string_lossy().to_string())
+            .bind(T0)
+            .execute(&self.db)
+            .await
+            .unwrap();
+    }
+
+    async fn propose_rule(&self, id: &str, action: &str, rule_id: Option<&str>, fields: [Option<&str>; 3]) {
+        let [name, description, content] = fields;
+        sqlx::query(
+            "INSERT INTO skill_proposals (id, kind, action, skill_id, name, description, content, run_id, created_at)
+             VALUES (?, 'rule', ?, ?, ?, ?, ?, 'r1', ?)",
+        )
+        .bind(id)
+        .bind(action)
+        .bind(rule_id)
+        .bind(name)
+        .bind(description)
+        .bind(content)
+        .bind(format!("2026-01-01T00:00:0{}Z", id.len() % 10))
+        .execute(&self.db)
+        .await
+        .unwrap();
+    }
+
     async fn pending(&self) -> Vec<String> {
         sqlx::query_scalar("SELECT id FROM skill_proposals ORDER BY id").fetch_all(&self.db).await.unwrap()
     }
@@ -190,6 +226,88 @@ async fn approve_scans_the_content_again_and_keeps_a_refused_proposal() {
     assert_eq!(f.pending().await, ["x"]);
     assert_eq!(fs::read_to_string(f.skill_dir("review").join("SKILL.md")).unwrap(), "Review it.\n");
     assert!(f.approve("missing").await.unwrap_err().contains("not found"));
+}
+
+#[tokio::test]
+async fn the_list_shows_rule_proposals_with_the_rule_name_and_its_current_text() {
+    let f = Fixture::new("rule-list").await;
+    with_run(&f).await;
+    f.rule("r1", "style", "Use tabs.\n").await;
+    f.propose_rule("a", "create", None, [Some("fresh"), Some("New"), Some("Do it.")]).await;
+    f.propose_rule("bb", "update", Some("r1"), [None, None, Some("Use spaces.\n")]).await;
+    f.propose_rule("ccc", "delete", Some("r1"), [None; 3]).await;
+    f.propose_rule("dddd", "update", Some("r1"), [None, Some("Only the description"), None]).await;
+    // A skill proposal whose id only a rule has: each kind reads its own table.
+    f.propose("eeeee", "update", Some("r1"), [None, None, None, Some("x")]).await;
+
+    let rows = list(&f.db).await.unwrap();
+    assert_eq!(rows.iter().map(|r| r.kind.as_str()).collect::<Vec<_>>(), ["rule", "rule", "rule", "rule", "skill"]);
+    assert_eq!((rows[0].skill_name.as_deref(), rows[0].name.as_deref(), rows[0].current.as_deref()), (None, Some("fresh"), None));
+    assert_eq!(rows[0].run_title.as_deref(), Some("Nightly tidy"));
+    // An update of the text and a delete diff against the rule file.
+    assert_eq!(rows[1].skill_name.as_deref(), Some("style"));
+    assert_eq!(rows[1].current.as_deref(), Some("Use tabs.\n"));
+    assert_eq!(rows[2].current.as_deref(), Some("Use tabs.\n"));
+    // No content sent: nothing to diff.
+    assert_eq!(rows[3].current, None);
+    assert_eq!((rows[4].skill_name.as_deref(), rows[4].current.as_deref()), (None, None));
+}
+
+#[tokio::test]
+async fn reject_drops_a_rule_proposal_and_writes_nothing() {
+    let f = Fixture::new("rule-reject").await;
+    f.rule("r1", "style", "Use tabs.\n").await;
+    f.propose_rule("a", "update", Some("r1"), [None, None, Some("changed")]).await;
+    f.propose_rule("b", "create", None, [Some("fresh"), Some("New"), Some("x")]).await;
+
+    reject(&f.db, "a").await.unwrap();
+    reject(&f.db, "b").await.unwrap();
+    assert!(f.pending().await.is_empty());
+    assert_eq!(fs::read_to_string(f.rule_file("style")).unwrap(), "Use tabs.\n");
+    let fresh: Option<String> = sqlx::query_scalar("SELECT id FROM rules WHERE name = 'fresh'").fetch_optional(&f.db).await.unwrap();
+    assert_eq!(fresh, None);
+    assert!(!f.rule_file("fresh").exists());
+}
+
+// Runs the real apply script, like the five-action test above (Unix only for the same reason:
+// the rule's Claude link in the project is a symlink).
+#[cfg(unix)]
+#[tokio::test]
+async fn approve_applies_rule_proposals_and_syncs_their_projects() {
+    let f = Fixture::new("rule-approve").await;
+    with_run(&f).await;
+    f.rule("r1", "style", "Use tabs.\n").await;
+    f.rule("r2", "old", "Old rule.\n").await;
+    // `style` is applied to the project for both engines: Codex gets an AGENTS.md block.
+    crate::commands::rules::apply_rule_to_project(&f.db, "p1", "r1", true).await.unwrap();
+    let agents = f.dir.join("proj/AGENTS.md");
+    assert!(fs::read_to_string(&agents).unwrap().contains("Use tabs."));
+    f.propose_rule("1", "create", None, [Some("fresh"), Some("New one"), Some("Do it.\n")]).await;
+    f.propose_rule("2", "update", Some("r1"), [None, Some("Better"), Some("Use spaces.\n")]).await;
+    f.propose_rule("3", "delete", Some("r2"), [None; 3]).await;
+
+    let created = f.approve("1").await.unwrap();
+    assert_eq!(created.action, "create");
+    let fresh: String = sqlx::query_scalar("SELECT id FROM rules WHERE name = 'fresh'").fetch_one(&f.db).await.unwrap();
+    assert_eq!(created.skill_id.as_deref(), Some(fresh.as_str()));
+    assert_eq!(fs::read_to_string(f.rule_file("fresh")).unwrap(), "Do it.\n");
+
+    let updated = f.approve("2").await.unwrap();
+    assert_eq!(updated.action, "update");
+    assert!(updated.failures.is_empty(), "{:?}", updated.failures);
+    assert_eq!(fs::read_to_string(f.rule_file("style")).unwrap(), "Use spaces.\n");
+    let row = sqlx::query("SELECT description, target FROM rules WHERE id = 'r1'").fetch_one(&f.db).await.unwrap();
+    assert_eq!((row.get::<String, _>("description"), row.get::<String, _>("target")), ("Better".into(), "both".into()));
+    // Codex's copy is refreshed at once (sync_rule_to_projects), not on the next manual re-apply.
+    let block = fs::read_to_string(&agents).unwrap();
+    assert!(block.contains("Use spaces.") && !block.contains("Use tabs."), "{block}");
+
+    let deleted = f.approve("3").await.unwrap();
+    assert_eq!(deleted.action, "delete");
+    assert!(!f.rule_file("old").exists());
+    let gone: Option<String> = sqlx::query_scalar("SELECT id FROM rules WHERE id = 'r2'").fetch_optional(&f.db).await.unwrap();
+    assert_eq!(gone, None);
+    assert!(f.pending().await.is_empty());
 }
 
 fn start(on: bool) -> StartRunPayload {

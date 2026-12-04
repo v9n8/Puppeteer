@@ -445,7 +445,7 @@ const emptyTitle = computed(() => {
       >
         <div v-if="scope === 'global' || activeProjectId" class="shrink-0 px-4">
           <LibraryKindTabs v-model="kind" :kinds="kinds" :counts="counts" />
-          <SkillProposals v-if="kind === 'skill'" @applied="refresh" />
+          <SkillProposals v-if="kind === 'skill' || kind === 'rule'" :kind="kind" @applied="refresh" />
         </div>
         <ListDetailSidebar
           v-model:search="search"

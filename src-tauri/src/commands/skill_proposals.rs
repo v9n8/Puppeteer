@@ -1,17 +1,18 @@
-//! Skill changes an agent asked for in a turn nobody watches (migration 0039,
-//! `sidecar-mcp/lib/skill-proposals.mjs`). The built-in MCP server parks those calls
-//! in `skill_proposals` instead of writing the skill; the user reviews them under
-//! Library › Skills › Pending approval.
+//! Skill and rule changes an agent asked for in a turn nobody watches (migrations 0039,
+//! 0042, `sidecar-mcp/lib/skill-proposals.mjs`). The built-in MCP server parks those
+//! calls in `skill_proposals` (`kind` = skill | rule) instead of writing the library; the
+//! user reviews them under Library › Skills / Library › Rules › Pending approval.
 //!
 //! - [`set`]: `start_run` records whether a session started unattended, which the
 //!   sidecar reads (with `runs.role = 'worker'`) to decide.
 //! - Approving runs `sidecar-mcp/apply-skill-proposal.mjs`: the same store write a
 //!   watched turn makes, after scanning the content again (`lib/skill-scan.mjs`), so
-//!   there is one write path and one scan. Then the projects that use the skill are
-//!   re-linked ([`sync_skill_to_projects`]).
+//!   there is one write path and one scan. Then the projects that use the skill or rule
+//!   are re-linked ([`sync_skill_to_projects`], [`sync_rule_to_projects`]).
 //! - Listing is remote-callable; approve / reject are local-only (`remote/guard.rs`).
 //! - Not in settings backups: a pending change means nothing on another machine.
 
+use crate::commands::rules::sync_rule_to_projects;
 use crate::commands::runs::StartRunPayload;
 use crate::commands::skills::{read_skill_md, sync_skill_to_projects};
 use crate::db::Db;
@@ -33,10 +34,13 @@ const MARK_RETRY_DELAY: Duration = Duration::from_millis(200);
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct SkillProposal {
     pub id: String,
-    /// create | update | delete | write_file | delete_file
+    /// skill | rule
+    pub kind: String,
+    /// create | update | delete | write_file | delete_file (a rule: the first three)
     pub action: String,
+    /// The skill or rule it changes.
     pub skill_id: Option<String>,
-    /// The skill's name now (None for a create, or when the skill is gone).
+    /// The skill's or rule's name now (None for a create, or when it is gone).
     pub skill_name: Option<String>,
     /// The tool's arguments as the agent sent them (None = not sent).
     pub name: Option<String>,
@@ -48,7 +52,7 @@ pub struct SkillProposal {
     /// That session's title (None once it is gone).
     pub run_title: Option<String>,
     pub created_at: String,
-    /// The text the change replaces or removes: SKILL.md, or the file at `path`.
+    /// The text the change replaces or removes: SKILL.md, the file at `path`, or the rule file.
     pub current: Option<String>,
 }
 
@@ -96,21 +100,35 @@ fn read_inside(source: &str, rel: &str) -> Option<String> {
     std::fs::read_to_string(file).ok()
 }
 
-fn current_text(action: &str, source: Option<&str>, path: Option<&str>, content_sent: bool) -> Option<String> {
+/// A rule's source file (a file, not a folder), when it is not too large to show.
+fn read_rule_file(source: &str) -> Option<String> {
+    let meta = std::fs::metadata(source).ok()?;
+    if !meta.is_file() || meta.len() > MAX_CURRENT_BYTES {
+        return None;
+    }
+    std::fs::read_to_string(source).ok()
+}
+
+fn current_text(kind: &str, action: &str, source: Option<&str>, path: Option<&str>, content_sent: bool) -> Option<String> {
     let source = source?;
-    match action {
-        "update" if content_sent => Some(read_skill_md(source)),
-        "delete" => Some(read_skill_md(source)),
-        "write_file" | "delete_file" => read_inside(source, path?),
+    match (kind, action) {
+        ("rule", "update") if content_sent => read_rule_file(source),
+        ("rule", "delete") => read_rule_file(source),
+        ("rule", _) => None,
+        (_, "update") if content_sent => Some(read_skill_md(source)),
+        (_, "delete") => Some(read_skill_md(source)),
+        (_, "write_file" | "delete_file") => read_inside(source, path?),
         _ => None,
     }
 }
 
 pub(crate) async fn list(db: &Db) -> Result<Vec<SkillProposal>, String> {
     let rows = sqlx::query(
-        "SELECT sp.*, s.name AS skill_name, s.source_path, r.title AS run_title
+        "SELECT sp.*, COALESCE(s.name, ru.name) AS skill_name,
+                COALESCE(s.source_path, ru.source_path) AS source_path, r.title AS run_title
          FROM skill_proposals sp
-         LEFT JOIN skills s ON s.id = sp.skill_id
+         LEFT JOIN skills s ON sp.kind = 'skill' AND s.id = sp.skill_id
+         LEFT JOIN rules ru ON sp.kind = 'rule' AND ru.id = sp.skill_id
          LEFT JOIN runs r ON r.id = sp.run_id
          ORDER BY sp.created_at, sp.rowid",
     )
@@ -120,13 +138,15 @@ pub(crate) async fn list(db: &Db) -> Result<Vec<SkillProposal>, String> {
     Ok(rows
         .iter()
         .map(|row| {
+            let kind: String = row.get("kind");
             let action: String = row.get("action");
             let path: Option<String> = row.get("path");
             let content: Option<String> = row.get("content");
             let source: Option<String> = row.get("source_path");
-            let current = current_text(&action, source.as_deref(), path.as_deref(), content.is_some());
+            let current = current_text(&kind, &action, source.as_deref(), path.as_deref(), content.is_some());
             SkillProposal {
                 id: row.get("id"),
+                kind,
                 action,
                 skill_id: row.get("skill_id"),
                 skill_name: row.get("skill_name"),
@@ -148,12 +168,14 @@ pub(crate) async fn list(db: &Db) -> Result<Vec<SkillProposal>, String> {
 #[derive(Debug, Deserialize)]
 struct Applied {
     ok: bool,
+    /// skill | rule (missing from a script older than migration 0042: skill)
+    kind: Option<String>,
     action: Option<String>,
     skill_id: Option<String>,
     error: Option<String>,
 }
 
-/// The result of an approve: the skill it changed, and the projects that failed to re-link.
+/// The result of an approve: the skill or rule it changed, and the projects that failed to re-link.
 #[derive(Debug, Serialize, PartialEq)]
 pub struct Approved {
     pub action: String,
@@ -176,32 +198,36 @@ async fn run_apply(node: &str, script: &Path, db_path: &Path, id: &str) -> Resul
     cmd.kill_on_drop(true);
     let output = tokio::time::timeout(APPLY_TIMEOUT, cmd.output())
         .await
-        .map_err(|_| format!("applying the skill change took more than {} s", APPLY_TIMEOUT.as_secs()))?
+        .map_err(|_| format!("applying the change took more than {} s", APPLY_TIMEOUT.as_secs()))?
         .map_err(|e| format!("could not run {node}: {e}"))?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     let last = stdout.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or_default();
     serde_json::from_str(last).map_err(|_| {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let tail: String = stderr.lines().rev().take(3).collect::<Vec<_>>().join(" / ");
-        format!("applying the skill change failed: {tail}")
+        format!("applying the change failed: {tail}")
     })
 }
 
 /// Apply proposal `id` with `node` running `script` on the DB at `db_path`, then re-link
-/// the projects of a skill that is still there. A refused or failed apply keeps the row.
+/// the projects of a skill or rule that is still there. A refused or failed apply keeps the row.
 pub(crate) async fn approve_with(db: &Db, node: &str, script: &Path, db_path: &Path, id: &str) -> Result<Approved, String> {
     let applied = run_apply(node, script, db_path, id).await?;
     if !applied.ok {
-        return Err(applied.error.unwrap_or_else(|| "applying the skill change failed".to_string()));
+        return Err(applied.error.unwrap_or_else(|| "applying the change failed".to_string()));
     }
+    let kind = applied.kind.unwrap_or_else(|| "skill".to_string());
     let action = applied.action.unwrap_or_default();
-    let failures = match (action.as_str(), &applied.skill_id) {
-        ("update" | "write_file" | "delete_file", Some(skill_id)) => {
+    // A rule create is applied nowhere yet, and the store already unlinks a deleted rule.
+    // An update refreshes Codex's copy (and a renamed rule's links) now, not on a re-apply.
+    let failures = match (kind.as_str(), action.as_str(), &applied.skill_id) {
+        ("skill", "update" | "write_file" | "delete_file", Some(skill_id)) => {
             sync_skill_to_projects(db, skill_id).await.map_err(|e| e.to_string())?
         }
+        ("rule", "update", Some(rule_id)) => sync_rule_to_projects(db, rule_id).await.map_err(|e| e.to_string())?,
         _ => Vec::new(),
     };
-    tracing::info!(event = "skill_proposal_approved", id = %id, action = %action, skill_id = ?applied.skill_id);
+    tracing::info!(event = "skill_proposal_approved", id = %id, kind = %kind, action = %action, skill_id = ?applied.skill_id);
     Ok(Approved { action, skill_id: applied.skill_id, failures })
 }
 
@@ -214,13 +240,13 @@ async fn node_path(db: &Db) -> String {
         .unwrap_or_default()
 }
 
-/// Remote-callable, read-only: the pending skill changes, oldest first.
+/// Remote-callable, read-only: the pending skill and rule changes, oldest first.
 #[tauri::command]
 pub async fn skill_proposals_list(db: State<'_, Db>) -> Result<Vec<SkillProposal>, String> {
     list(db.inner()).await
 }
 
-/// Local-only: apply a pending change to the skill library.
+/// Local-only: apply a pending change to the skill or rule library.
 #[tauri::command]
 pub async fn skill_proposal_approve(app: AppHandle, db: State<'_, Db>, id: String) -> Result<Approved, String> {
     use crate::runs::sidecar::{resolve_db_path, resolve_mcp_script, resolve_node_bin};
@@ -236,7 +262,7 @@ pub(crate) async fn reject(db: &Db, id: &str) -> Result<(), String> {
         .await
         .map_err(|e| e.to_string())?;
     if done.rows_affected() == 0 {
-        return Err("This skill change is no longer pending.".to_string());
+        return Err("This change is no longer pending.".to_string());
     }
     tracing::info!(event = "skill_proposal_rejected", id = %id);
     Ok(())

@@ -182,7 +182,7 @@ jobs:
               run sidecar-codex "test-$t.mjs"
             done
           fi
-          for t in code-index dev-servers feature-groups file-tree google-server item-links mcp-propose projects schedules session-tools skill-proposals skill-scan skills slack-threads todos transcript wal; do
+          for t in code-index dev-servers feature-groups file-tree google-server item-links mcp-propose projects rule-proposals schedules session-tools skill-proposals skill-scan skills slack-threads todos transcript wal; do
             run sidecar-mcp "test-$t.mjs"
           done
 
