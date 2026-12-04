@@ -94,7 +94,8 @@ pub fn adopt(pid: Option<u32>) {
 
 /// Terminate the tree [`adopt`] made for `pid`. False when there is none or
 /// nothing in it is alive.
-// Only the non-Unix arm of `kill_process_group` calls it; Unix kills the group.
+// Only non-Unix code calls it (the non-Unix arm of `kill_process_group` and
+// `procs::win_ps`); Unix kills the group.
 #[cfg_attr(unix, allow(dead_code))]
 pub fn kill(pid: u32) -> bool {
     trees().kill(pid)

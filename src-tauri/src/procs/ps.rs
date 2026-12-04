@@ -5,20 +5,25 @@
 //! other processes' environment (`ps -E`) is not possible on recent macOS, so
 //! descendants are found through the parent / process-group links sampled here.
 
+#[cfg(unix)]
 use std::process::Command;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PsRow {
     pub pid: u32,
     pub ppid: u32,
+    /// Windows has no process groups: the pid itself there.
     pub pgid: u32,
     /// `lstart` exactly as `ps` prints it, whitespace-normalized
-    /// ("Mon Oct 26 09:25:52 2026"). Used as the identity stamp.
+    /// ("Mon Oct 26 09:25:52 2026"). Used as the identity stamp. On Windows the
+    /// creation time, rendered the same way.
     pub start: String,
     pub rss_kb: u64,
     pub cpu: f32,
-    /// Process state (`stat`); a leading `Z` marks a zombie.
+    /// Process state (`stat`); a leading `Z` marks a zombie. On Windows `Z` is
+    /// an exited process still held open, otherwise empty.
     pub stat: String,
+    /// The full command line; on Windows only the image path.
     pub command: String,
 }
 
@@ -56,8 +61,7 @@ pub fn snapshot() -> Option<Vec<PsRow>> {
     }
     #[cfg(not(unix))]
     {
-        let _ = Command::new::<&str>;
-        None
+        super::win_ps::snapshot()
     }
 }
 

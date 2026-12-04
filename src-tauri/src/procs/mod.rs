@@ -12,6 +12,9 @@ pub mod commands;
 pub mod dev_servers;
 pub mod ps;
 pub mod quit;
+#[cfg(test)]
+mod stop_tests;
+mod win_ps;
 
 use ps::PsRow;
 use serde::{Deserialize, Serialize};
@@ -540,7 +543,8 @@ fn signal_group(pgid: u32, sig: libc::c_int) -> bool {
 /// Stop processes: SIGTERM (SIGKILL when `force`), wait up to `wait` for them
 /// to exit, then SIGKILL whatever is left. Identity is re-checked against a
 /// fresh `ps` snapshot before every signal, so a recycled pid is never hit.
-/// Returns how many processes were signalled.
+/// Returns how many processes were signalled. Windows has no graceful phase:
+/// the processes are terminated, then waited for (`win_ps`).
 pub async fn terminate(
     pids: Vec<(u32, String)>,
     groups: Vec<u32>,
@@ -614,8 +618,7 @@ pub fn terminate_blocking(
     }
     #[cfg(not(unix))]
     {
-        let _ = (pids, groups, force, wait);
-        0
+        win_ps::terminate_blocking(pids, groups, force, wait)
     }
 }
 
