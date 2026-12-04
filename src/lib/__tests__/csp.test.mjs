@@ -6,6 +6,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { relayWsUrl } from '../remoteLogin.ts'
 
 const read = (rel) => readFileSync(new URL(`../../../${rel}`, import.meta.url), 'utf8')
 const security = JSON.parse(read('src-tauri/tauri.conf.json')).app.security
@@ -64,14 +65,40 @@ test('IPC and the pdf.js worker stay reachable', () => {
 })
 
 // Remote-desktop windows load the same page (`index.html?remote=1`) and open the
-// relay WebSocket from the webview (login and sessions). The relay host is set
-// by the user, so any encrypted socket is allowed; plain sockets and plain web
-// requests to arbitrary hosts are not.
+// relay WebSocket from the webview (login and sessions). Why a bare `wss:`:
+// - the relay is self-hosted and its URL is free text in Settings, so there is no
+//   fixed relay domain to name here;
+// - Tauri's CSP is fixed at build time for every window; a per-window policy built
+//   from the configured relay would need the window to be built in Rust (the app
+//   windows, the remote-desktop one included, are made from JS with
+//   `new WebviewWindow`; only the hidden bridge webview is built in Rust).
+// Residual risk: a script that ever runs in an app window (a script-src bypass) can
+// send data to any wss:// host. script-src stays 'self' with no inline / eval, and
+// every other connect-src scheme (plain ws:, http:, https:, *) stays closed, both
+// pinned here; the CSP does not stop such a script navigating away, though.
+// The HTML preview iframe (asset:) is not under this policy at all.
+// A loopback `ws://` relay is accepted by the backend but blocked in the built app
+// by design (dev only). Revisit if an official relay domain exists or the
+// remote-desktop window moves to a Rust builder.
 test('the relay WebSocket is reachable over wss: only', () => {
   const connect = csp['connect-src']
   assert.ok(connect.includes('wss:'), 'connect-src lacks wss:')
   for (const bad of ['ws:', '*', 'https:', 'http:']) assert.ok(!connect.includes(bad), `connect-src has ${bad}`)
   for (const src of connect) assert.ok(!src.startsWith('ws://'), `connect-src has ${src}`)
+})
+
+test('every relay URL the backend accepts is reachable from the remote-desktop window', () => {
+  const connect = csp['connect-src']
+  // Must match the accepted forms in src-tauri/src/remote/mod.rs check_relay_url tests.
+  for (const configured of ['wss://relay.example.com/ws', 'WSS://relay.example.com:8443/ws']) {
+    const scheme = new URL(relayWsUrl(configured)).protocol
+    assert.equal(scheme, 'wss:', configured)
+    assert.ok(connect.includes(scheme), `connect-src blocks ${configured}`)
+  }
+  // The loopback dev relay stays blocked in the built app (see above).
+  const loopback = new URL(relayWsUrl('ws://localhost:8080/ws')).protocol
+  assert.equal(loopback, 'ws:')
+  assert.ok(!connect.includes(loopback), 'connect-src allows ws:')
 })
 
 test('Tauri keeps its CSP handling on', () => {
