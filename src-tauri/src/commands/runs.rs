@@ -9,7 +9,7 @@ use crate::runs::sidecar::{
     resolve_sidecar, sdk_permission_mode,
 };
 use crate::runs::ssh_access::{self, SshAccessGuard};
-use crate::runs::stdin_writer::SidecarInput;
+use crate::runs::stdin_writer::{SendOutcome, SidecarInput};
 use crate::runs::turn_timing::SpawnMarks;
 use crate::runs::{BrokerRunCtx, BrokerRunGuard, BrokerRuns, QueuedPrompt, RunHandles, RunRegistry, TurnGate};
 use serde::{Deserialize, Serialize};
@@ -1816,7 +1816,7 @@ pub async fn steer_run(
     steer_run_inner(db.inner(), registry.inner(), payload).await
 }
 
-async fn steer_run_inner(db: &Db, registry: &RunRegistry, payload: SendUserMessagePayload) -> Result<(), String> {
+pub(crate) async fn steer_run_inner(db: &Db, registry: &RunRegistry, payload: SendUserMessagePayload) -> Result<(), String> {
     crate::features::require(db, STEER_FEATURE).await?;
     // It extends a turn that consumes tokens: same guardrail as a follow-up.
     let (engine, account_id) = run_engine_account(db, &payload.run_id).await?;
@@ -2004,14 +2004,14 @@ fn audit_answer(
 
 /// Queue one NDJSON line for a live run's sidecar and wait (bounded) for it to
 /// be written. The registry lock is held only to clone the run's input handle.
-/// A timeout never cancels the write or closes the input: the error says the
-/// line is still queued (see `stdin_writer`).
+/// A timeout never cancels the write or closes the input: it returns `Queued`
+/// and callers carry on as if written (see `stdin_writer`).
 pub(crate) async fn write_run_stdin(
     registry: &RunRegistry,
     run_id: &str,
     line: &str,
     not_accepting: &str,
-) -> Result<(), String> {
+) -> Result<SendOutcome, String> {
     let input = {
         let reg = registry.lock().await;
         let handle = reg
@@ -2022,9 +2022,11 @@ pub(crate) async fn write_run_stdin(
             .clone()
             .ok_or_else(|| not_accepting.to_string())?
     };
-    input
-        .send(line.to_string(), crate::runs::stdin_writer::ACK_TIMEOUT)
-        .await
+    let sent = input.send(line.to_string()).await;
+    if sent == Ok(SendOutcome::Queued) {
+        tracing::warn!(event = "stdin_ack_timeout", run_id = %run_id);
+    }
+    sent
 }
 
 /// Hand a freshly started run's first turn to its input writer. Never waits

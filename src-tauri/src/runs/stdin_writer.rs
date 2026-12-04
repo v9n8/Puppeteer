@@ -6,8 +6,9 @@
 //! can leave half a JSON line in the pipe, and closing stdin to recover would
 //! end the session (the codex sidecar treats EOF as "shut down"). So nothing is
 //! ever cancelled or closed because of a timeout here:
-//! * callers enqueue and wait for an ack with a timeout; on timeout they get an
-//!   error, but their line stays queued and is written later, in order;
+//! * callers enqueue and wait for an ack with a timeout; on timeout they get
+//!   `SendOutcome::Queued`: their line stays queued and is written later, in
+//!   order, so they carry on as if it were written;
 //! * a write stuck for long raises a notice (via the stall hook) and clears it
 //!   once it completes;
 //! * the input closes only explicitly — when every `SidecarInput` handle is
@@ -21,6 +22,25 @@ use tokio::sync::{mpsc, oneshot};
 pub const ACK_TIMEOUT: Duration = Duration::from_secs(30);
 /// A single write blocked this long raises the "not reading its input" notice.
 pub const STALL_NOTICE_AFTER: Duration = Duration::from_secs(30);
+
+// A `Queued` line never reaches the user as an error, so the stall notice is
+// the only sign the session is slow to read. It fires when one write has been
+// blocked that long; a reader that is slow but still moving (several lines each
+// taking a while) can make a send give up waiting without it.
+const _: () = assert!(STALL_NOTICE_AFTER.as_secs() <= ACK_TIMEOUT.as_secs());
+
+/// What became of a line handed to [`SidecarInput::send`]. Both mean "accepted
+/// for in-order delivery": callers do all their post-write bookkeeping on
+/// either. `Queued`: not written within the ack timeout (the sidecar is not
+/// reading; the stall hook raises the notice), still queued and written in
+/// order later.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SendOutcome {
+    Written,
+    Queued,
+}
+
+const NOT_ACCEPTING: &str = "run is not accepting input";
 
 /// Called with `true` when a write has been blocked for `STALL_NOTICE_AFTER`,
 /// and with `false` once that write completed.
@@ -36,6 +56,7 @@ struct WriteReq {
 #[derive(Clone)]
 pub struct SidecarInput {
     tx: mpsc::UnboundedSender<WriteReq>,
+    ack_timeout: Duration,
 }
 
 impl SidecarInput {
@@ -87,7 +108,14 @@ impl SidecarInput {
             // Every handle dropped: the queue is drained, close the pipe (EOF).
             drop(pipe);
         });
-        Self { tx }
+        Self { tx, ack_timeout: ACK_TIMEOUT }
+    }
+
+    /// Shorter ack timeout, so tests see `Queued` without waiting 30 s.
+    #[cfg(test)]
+    pub(crate) fn with_ack_timeout(mut self, ack_timeout: Duration) -> Self {
+        self.ack_timeout = ack_timeout;
+        self
     }
 
     /// Queue `line` without waiting for it to be written (fire-and-forget; a
@@ -97,23 +125,22 @@ impl SidecarInput {
         let (ack, _) = oneshot::channel();
         self.tx
             .send(WriteReq { line, ack })
-            .map_err(|_| "run is not accepting input".to_string())
+            .map_err(|_| NOT_ACCEPTING.to_string())
     }
 
-    /// Queue `line` and wait (up to `ack_timeout`) until it has been written.
-    /// On timeout the line stays queued and will still be delivered in order.
-    pub async fn send(&self, line: String, ack_timeout: Duration) -> Result<(), String> {
+    /// Queue `line` and wait (up to the ack timeout) until it has been written.
+    /// On timeout the line stays queued and will still be delivered in order:
+    /// `Ok(Queued)`. `Err` only when it never will be: the input is closed or
+    /// the write failed.
+    pub async fn send(&self, line: String) -> Result<SendOutcome, String> {
         let (ack, done) = oneshot::channel();
         self.tx
             .send(WriteReq { line, ack })
-            .map_err(|_| "run is not accepting input".to_string())?;
-        match tokio::time::timeout(ack_timeout, done).await {
-            Ok(Ok(res)) => res,
-            Ok(Err(_)) => Err("run is not accepting input".to_string()),
-            Err(_) => Err(
-                "The session is not reading its input right now. This message is queued and will be delivered in order once it does — don't send it again."
-                    .to_string(),
-            ),
+            .map_err(|_| NOT_ACCEPTING.to_string())?;
+        match tokio::time::timeout(self.ack_timeout, done).await {
+            Ok(Ok(res)) => res.map(|()| SendOutcome::Written),
+            Ok(Err(_)) => Err(NOT_ACCEPTING.to_string()),
+            Err(_) => Ok(SendOutcome::Queued),
         }
     }
 }
@@ -130,33 +157,27 @@ mod tests {
         (Box::new(move |v| s.lock().unwrap().push(v)), seen)
     }
 
-    // The sidecar doesn't read for a while: the caller times out, but nothing is
-    // closed or cut — a later line is queued behind it, and once the sidecar
-    // reads, it receives both lines whole and in order, then EOF on close.
+    // The sidecar doesn't read for a while: the caller stops waiting and is
+    // told the line is queued (not failed), and nothing is closed or cut — a
+    // later line is queued behind it, and once the sidecar reads, it receives
+    // both lines whole and in order, then EOF on close.
     #[tokio::test]
-    async fn ack_timeout_keeps_input_open_ordered_and_whole() {
+    async fn ack_timeout_reports_queued_and_keeps_order() {
         // A small pipe so a large line blocks until the reader starts.
         let (writer, mut reader) = tokio::io::duplex(1024);
         let (hook, stalls) = recorder();
-        let input = SidecarInput::spawn_with(writer, hook, Duration::from_millis(100));
+        let input = SidecarInput::spawn_with(writer, hook, Duration::from_millis(100))
+            .with_ack_timeout(Duration::from_millis(200));
 
         let big = format!(
             "{{\"type\":\"prompt\",\"text\":\"{}\"}}\n",
             "a".repeat(200_000)
         );
-        let err = input
-            .send(big.clone(), Duration::from_millis(200))
-            .await
-            .unwrap_err();
-        assert!(err.contains("queued"), "{err}");
+        assert_eq!(input.send(big.clone()).await, Ok(SendOutcome::Queued));
 
         // Queued behind the stuck write; must not overtake or interleave it.
-        let input2 = input.clone();
-        let second = tokio::spawn(async move {
-            input2
-                .send("{\"type\":\"end\"}\n".to_string(), Duration::from_secs(5))
-                .await
-        });
+        let input2 = input.clone().with_ack_timeout(Duration::from_secs(5));
+        let second = tokio::spawn(async move { input2.send("{\"type\":\"end\"}\n".to_string()).await });
 
         // The sidecar starts reading again.
         let mut got = Vec::new();
@@ -164,7 +185,7 @@ mod tests {
             reader.read_to_end(&mut got).await.unwrap();
             got
         });
-        assert!(second.await.unwrap().is_ok());
+        assert_eq!(second.await.unwrap(), Ok(SendOutcome::Written));
         assert_eq!(*stalls.lock().unwrap(), vec![true, false]);
 
         // Explicit close: drop every handle → EOF after the queue drained.
@@ -183,10 +204,7 @@ mod tests {
         let (writer, mut reader) = tokio::io::duplex(64 * 1024);
         let (hook, stalls) = recorder();
         let input = SidecarInput::spawn_with(writer, hook, Duration::from_millis(100));
-        input
-            .send("{\"x\":1}\n".to_string(), Duration::from_secs(1))
-            .await
-            .unwrap();
+        assert_eq!(input.send("{\"x\":1}\n".to_string()).await, Ok(SendOutcome::Written));
         drop(input);
         let mut got = String::new();
         reader.read_to_string(&mut got).await.unwrap();
@@ -202,13 +220,23 @@ mod tests {
         drop(reader);
         let (hook, _) = recorder();
         let input = SidecarInput::spawn_with(writer, hook, Duration::from_secs(5));
-        assert!(input
-            .send("a\n".to_string(), Duration::from_secs(1))
-            .await
-            .is_err());
-        assert!(input
-            .send("b\n".to_string(), Duration::from_secs(1))
-            .await
-            .is_err());
+        assert!(input.send("a\n".to_string()).await.unwrap_err().starts_with("write stdin:"));
+        assert!(input.send("b\n".to_string()).await.unwrap_err().starts_with("write stdin:"));
+    }
+
+    // Nothing will ever write the line (the writer task is gone): a failure,
+    // never `Queued`.
+    #[tokio::test]
+    async fn closed_channel_fails() {
+        let (tx, rx) = mpsc::unbounded_channel();
+        drop(rx);
+        let input = SidecarInput { tx, ack_timeout: Duration::from_millis(50) };
+        assert_eq!(input.send("a\n".to_string()).await, Err(NOT_ACCEPTING.to_string()));
+        assert_eq!(input.queue("b\n".to_string()), Err(NOT_ACCEPTING.to_string()));
     }
 }
+
+// The stand-in sidecar is `cat`, which Windows does not ship.
+#[cfg(all(test, unix))]
+#[path = "stdin_writer_queued_tests.rs"]
+mod queued_tests;
