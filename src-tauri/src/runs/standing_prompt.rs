@@ -18,12 +18,17 @@
 /// most of all prose in a fence it thinks is a `.md` file (AWOG measured a
 /// median of 80 chars/line there). Puppeteer renders markdown in a window that
 /// wraps by itself, and a hard-wrapped PR body pasted elsewhere stays broken.
+/// The model also nests ```bash inside a ```md draft; markdown-it follows
+/// CommonMark and closes the draft at the inner fence, so the prompt asks for
+/// a longer outer fence instead of the renderer guessing.
 const OUTPUT_SURFACE: &str = r#"<output-surface>
 Your replies appear as rendered markdown in a resizable app window, not in a fixed-width terminal. The window wraps long lines itself, so never break a line only to keep it short.
 
 Write each paragraph as one line and put a blank line between paragraphs. This applies to prose you put in a fenced block for the user to copy too, such as a PR description, an issue body or a commit message body: it gets pasted elsewhere, and a line break in the middle of a sentence arrives there as damage.
 
 Keep every line break that carries structure: code, command and tool output, diffs, logs, one list or checklist item per line, table rows, and line-based formats such as YAML, JSON, TOML or CSV.
+
+When a fenced block holds another fenced block, such as a draft comment with a command in it, fence the outer one with more backticks than any fence inside (````md around ```bash); with equal fences the inner closing line ends the outer block early and the rest of the draft renders outside it.
 </output-surface>"#;
 
 /// The preset says nothing of diagrams, and the run view draws mermaid fences.
