@@ -223,6 +223,8 @@ impl Drop for BrokerRunGuard {
         }
         // "Allow for this run" ends with the run.
         broker::approver::run_memory::forget(&self.run_id);
+        // So do the tool children the broker spawned for it.
+        broker::exec::children::kill_all(&self.run_id);
     }
 }
 

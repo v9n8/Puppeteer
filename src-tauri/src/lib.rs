@@ -343,6 +343,10 @@ pub fn run() {
                     socket_label: if cfg!(debug_assertions) { "app-dev" } else { "app" }.to_string(),
                     resolver,
                     app: Some(app.handle().clone()),
+                    exec: runs::broker::exec::ExecConfig {
+                        search_path: None,
+                        shim_dir: commands::runs::resolve_shim_dir(app.handle()).ok(),
+                    },
                 },
             ))
             .expect("Failed to start credential broker");

@@ -1,21 +1,20 @@
-//! Credential broker (GĐ2).
+//! Credential broker (GĐ2, AU-07).
 //!
-//! Tools served: `gh`/`glab`/`git` (tokens), `aws` (minted creds), `az` (the
-//! linked Azure account's config dir), `terraform` (AWS and/or Azure).
+//! Tools served: `gh`/`glab` (tokens), `aws` (minted creds), `az` (the linked
+//! Azure account's config dir), `terraform` (AWS and/or Azure) — all through
+//! `exec`: the app runs the tool with the credential in that child's env and
+//! relays its stdio, so no reply carries a secret. `git` (credential helper),
+//! `mcp` and `google` still get a reply with the secret until AU-08 / AU-09.
 //!
 //! An app-wide local server (a Unix socket; a named pipe on Windows, see
-//! `pipe`) that receives `{project_id,tool,argv,host}`
-//! NDJSON requests from the (future GĐ3) `gh`/`glab`/git shim, applies the pure
-//! policy engine (`policy`), consults an injectable `Approver` on `Ask`, resolves
-//! the project's token fail-closed (`token`), and replies with
-//! `{decision,reason?,token?}`. Every request is audited without the token.
-//!
-//! GĐ2 scope: this module stands alone and is unit-tested. It is NOT wired into
-//! `runs.rs` — the run spawn path is unchanged (Hard Rule 8). GĐ3 will call
-//! `start_broker` and pass a modal-backed `Approver`.
+//! `pipe`) that receives NDJSON requests, applies the pure policy engine
+//! (`policy`), consults the run's `Approver` on `Ask` and resolves the
+//! project's credentials fail-closed (`token`). Every request is audited
+//! without a secret.
 
 pub mod approver;
 pub mod audit;
+pub mod exec;
 pub mod mcp_creds;
 #[cfg(windows)]
 mod pipe;
@@ -88,20 +87,22 @@ pub struct BrokerRequest {
     /// (the server got a 401).
     #[serde(default)]
     pub refresh: bool,
+    /// `op:"exec"`: the app runs the tool (see `exec`).
+    #[serde(flatten)]
+    pub exec: exec::ExecFields,
 }
 
-/// Response returned to the shim (one NDJSON line). Secret fields are only
-/// present when the decision is `allow` and credentials were resolved.
+/// Response returned to the shim (one NDJSON line). `token` / `env` /
+/// `headers` (git, MCP) are secret and go in AU-08 / AU-09; gh / glab / aws /
+/// az / terraform only ever get a non-secret decision line (`exec`).
 #[derive(Serialize, Default)]
 pub struct BrokerResponse {
     pub decision: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    /// GitHub/GitLab token for gh/glab/git. Secret.
+    /// git credential helper, google. Secret.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
-    /// gh/glab: host of the account the token belongs to (not a secret). The glab
-    /// shim points glab at it (GITLAB_HOST) so the token only goes to that host.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
     /// Credential username for the git credential helper (NOT a secret). Only set
@@ -109,33 +110,14 @@ pub struct BrokerResponse {
     /// gh/glab so the existing shim contract is unchanged (backward-compat).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub username: Option<String>,
-    /// AWS credential fields for the aws/terraform shims / credential_process
-    /// helper. `aws_secret_access_key` and `aws_session_token` are secrets.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub aws_access_key_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub aws_secret_access_key: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub aws_session_token: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub aws_profile: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub aws_region: Option<String>,
-    /// Label of the AWS account the creds belong to (not a secret), so the aws
-    /// shim can tell the agent which account a `--profile` resolved to.
+    /// Label of the AWS account used (not a secret), so the aws shim can tell
+    /// the agent which account a `--profile` resolved to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aws_account_label: Option<String>,
-    /// Azure fields for the az/terraform shims: the linked account's isolated
-    /// AZURE_CONFIG_DIR plus tenant/subscription ids. The path itself is not a
-    /// credential, but the dir holds a plaintext MSAL token cache (refresh
-    /// tokens) readable by the same OS user — the same limitation as AWS profile
-    /// mode's ~/.aws SSO cache. Never log the dir's contents.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub azure_config_dir: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub azure_tenant_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub azure_subscription_id: Option<String>,
+    /// az / terraform: the linked Azure account is used, so the shim watches
+    /// stderr for an MFA rejection.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub azure: bool,
     /// mcp: env a user stdio server is started with. Secret values.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub env: Option<std::collections::HashMap<String, String>>,
@@ -152,13 +134,9 @@ impl BrokerResponse {
             ..Default::default()
         }
     }
+    /// google only (AU-09 removes it).
     fn allow_token(token: String, host: String) -> Self {
-        BrokerResponse {
-            decision: "allow".into(),
-            token: Some(token),
-            host: Some(host),
-            ..Default::default()
-        }
+        BrokerResponse { decision: "allow".into(), token: Some(token), host: Some(host), ..Default::default() }
     }
     fn allow_mcp(
         env: std::collections::HashMap<String, String>,
@@ -178,37 +156,6 @@ impl BrokerResponse {
             username: Some(username),
             ..Default::default()
         }
-    }
-    fn allow_aws(creds: token::ResolvedAwsCredentials) -> Self {
-        Self::allow_cloud(Some(creds), None)
-    }
-    fn allow_azure(azure: token::ResolvedAzureAccount) -> Self {
-        Self::allow_cloud(None, Some(azure))
-    }
-    /// Allow carrying whichever cloud credentials resolved (terraform may need
-    /// AWS, Azure, or both).
-    fn allow_cloud(
-        aws: Option<token::ResolvedAwsCredentials>,
-        azure: Option<token::ResolvedAzureAccount>,
-    ) -> Self {
-        let mut resp = BrokerResponse {
-            decision: "allow".into(),
-            ..Default::default()
-        };
-        if let Some(creds) = aws {
-            resp.aws_access_key_id = creds.access_key_id;
-            resp.aws_secret_access_key = creds.secret_access_key;
-            resp.aws_session_token = creds.session_token;
-            resp.aws_profile = creds.profile_name;
-            resp.aws_region = Some(creds.region);
-            resp.aws_account_label = Some(creds.account_label);
-        }
-        if let Some(az) = azure {
-            resp.azure_config_dir = Some(az.config_dir);
-            resp.azure_tenant_id = az.tenant_id;
-            resp.azure_subscription_id = az.subscription_id;
-        }
-        resp
     }
 }
 
@@ -240,6 +187,8 @@ pub struct BrokerConfig {
     /// AWS SSO session expires mid-run). `None` in unit tests — notifications are
     /// then skipped, everything else is unchanged.
     pub app: Option<AppHandle>,
+    /// Where `op:"exec"` finds the real tools.
+    pub exec: exec::ExecConfig,
 }
 
 /// Handle to a running broker. Dropping it aborts the accept loop and removes the
@@ -341,6 +290,7 @@ struct ConnCtx {
     db: Db,
     resolver: Arc<dyn ApproverResolver>,
     app: Option<AppHandle>,
+    exec: exec::ExecConfig,
 }
 
 impl ConnCtx {
@@ -352,7 +302,7 @@ impl ConnCtx {
     {
         let ctx = self.clone();
         tokio::spawn(async move {
-            if let Err(e) = handle_connection(read, write, &ctx.db, ctx.resolver, ctx.app).await {
+            if let Err(e) = handle_connection(read, write, &ctx.db, ctx.resolver, ctx.app, &ctx.exec).await {
                 tracing::warn!(target: "puppeteer::broker", "connection error: {e}");
             }
         });
@@ -369,6 +319,7 @@ pub async fn start_broker(db: Db, cfg: BrokerConfig) -> Result<BrokerHandle, Str
         db,
         resolver: cfg.resolver.clone(),
         app: cfg.app.clone(),
+        exec: cfg.exec.clone(),
     };
     #[cfg(unix)]
     let (path, task) = listen_unix(&cfg.socket_label, ctx)?;
@@ -477,9 +428,10 @@ async fn handle_connection<R, W>(
     db: &Db,
     resolver: Arc<dyn ApproverResolver>,
     app: Option<AppHandle>,
+    cfg: &exec::ExecConfig,
 ) -> Result<(), String>
 where
-    R: AsyncRead + Unpin,
+    R: AsyncRead + Unpin + Send + 'static,
     W: AsyncWrite + Unpin,
 {
     let mut lines = BoundedLines::new(read_half);
@@ -502,9 +454,9 @@ where
         // Bash call timed out, the command was killed) nobody can use the answer.
         // Dropping the processing future then withdraws its prompt (see
         // `approver::PendingPromptGuard`). `next_line` is cancel-safe.
-        let processing = process_line(&line, db, resolver.as_ref(), app.as_ref());
-        tokio::pin!(processing);
-        let resp = loop {
+        let mut granted = None;
+        let processing = process_line(&line, db, resolver.as_ref(), app.as_ref(), cfg, &mut granted);
+        let resp = { tokio::pin!(processing); loop {
             tokio::select! {
                 resp = &mut processing => break Some(resp),
                 next = lines.next_line() => match next {
@@ -514,7 +466,7 @@ where
                     _ => break None,
                 },
             }
-        };
+        } };
         let Some(resp) = resp else {
             return Ok(());
         };
@@ -525,6 +477,9 @@ where
             .await
             .map_err(|e| e.to_string())?;
         write_half.flush().await.map_err(|e| e.to_string())?;
+        if let Some(g) = granted {
+            return exec::serve(g, lines, !queued.is_empty(), write_half, cfg, resolver.as_ref()).await;
+        }
     }
     Ok(())
 }
@@ -536,9 +491,11 @@ async fn process_line(
     db: &Db,
     resolver: &dyn ApproverResolver,
     app: Option<&AppHandle>,
+    cfg: &exec::ExecConfig,
+    granted: &mut Option<exec::Granted>,
 ) -> BrokerResponse {
     // 1. Parse — malformed → deny (fail-closed).
-    let req: BrokerRequest = match serde_json::from_str(line) {
+    let mut req: BrokerRequest = match serde_json::from_str(line) {
         Ok(r) => r,
         Err(_) => {
             audit::audit_request("?", "?", &[], "deny", Some("malformed request"));
@@ -567,6 +524,10 @@ async fn process_line(
     // command invocations; they have their own fail-closed path.
     if mcp_creds::handles(&req.tool) {
         return mcp_creds::process(&req, db, resolver, app).await;
+    }
+    if let Err(reason) = exec::prepare(&mut req, cfg).await {
+        audit::audit_request(req.run_id.as_deref().unwrap_or("?"), &req.tool, &req.argv, "deny", Some(&reason));
+        return BrokerResponse::deny(reason);
     }
 
     // Audit under the run that issued the request (falls back to "?").
@@ -687,7 +648,7 @@ async fn process_line(
         return match token::resolve_aws_credentials_for_project(db, &req.project_id, aws_sel.as_deref()).await {
             Ok(Some(resolved)) => {
                 audit::audit_request(run_id, &req.tool, &req.argv, "allow", None);
-                BrokerResponse::allow_aws(resolved)
+                exec::grant(granted, req, exec::Creds::aws(resolved))
             }
             Ok(None) => {
                 let reason = "no AWS account linked for this project or credential unavailable";
@@ -702,7 +663,7 @@ async fn process_line(
         return match token::resolve_azure_for_project(db, &req.project_id, azure_sel.as_deref()).await {
             Ok(Some(resolved)) => {
                 audit::audit_request(run_id, &req.tool, &req.argv, "allow", None);
-                BrokerResponse::allow_azure(resolved)
+                exec::grant(granted, req, exec::Creds::azure(resolved))
             }
             Ok(None) => {
                 let reason = "no Azure account linked for this project — link one in Puppeteer project settings";
@@ -740,7 +701,7 @@ async fn process_line(
             return BrokerResponse::deny(reason);
         }
         audit::audit_request(run_id, &req.tool, &req.argv, "allow", None);
-        return BrokerResponse::allow_cloud(aws, azure);
+        return exec::grant(granted, req, exec::Creds::Cloud { aws, azure });
     }
 
     // Is this a `git credential get` request? Only then do we return a username
@@ -760,7 +721,9 @@ async fn process_line(
     match resolved {
         Ok(Some(resolved)) => {
             audit::audit_request(run_id, &req.tool, &req.argv, "allow", None);
-            if is_credential {
+            if req.tool != "git" {
+                exec::grant(granted, req, exec::Creds::Token(resolved))
+            } else if is_credential {
                 // username = real account username if present; else a provider
                 // convention: github → `x-access-token`, gitlab → `oauth2`.
                 let username = resolved
@@ -1090,19 +1053,19 @@ mod tests {
 
     /// A client connection to a test broker, as the shim makes it.
     #[cfg(unix)]
-    async fn connect(path: &std::path::Path) -> tokio::net::UnixStream {
+    pub(super) async fn connect(path: &std::path::Path) -> tokio::net::UnixStream {
         tokio::net::UnixStream::connect(path).await.unwrap()
     }
 
     #[cfg(windows)]
-    async fn connect(path: &std::path::Path) -> tokio::net::windows::named_pipe::NamedPipeClient {
+    pub(super) async fn connect(path: &std::path::Path) -> tokio::net::windows::named_pipe::NamedPipeClient {
         tokio::net::windows::named_pipe::ClientOptions::new().open(path).unwrap()
     }
 
     /// Test resolver: always returns the same approver regardless of `run_id`,
     /// so the existing round-trip tests exercise the approver branch directly.
     /// Their requests come from run `r1`, live in project `p1`.
-    struct StaticResolver(Arc<dyn Approver>);
+    pub(super) struct StaticResolver(pub(super) Arc<dyn Approver>);
 
     #[async_trait]
     impl ApproverResolver for StaticResolver {
@@ -1114,7 +1077,7 @@ mod tests {
         }
     }
 
-    async fn mem_db() -> Db {
+    pub(super) async fn mem_db() -> Db {
         let pool = SqlitePoolOptions::new()
             .max_connections(1)
             .connect("sqlite::memory:")
@@ -1177,51 +1140,18 @@ mod tests {
 
     /// Unique socket label for a test broker. Short on purpose: macOS caps a Unix
     /// socket path at 103 bytes, and `$TMPDIR/puppeteer-broker/<uuid>.sock` is over it.
-    fn test_socket_label() -> String {
+    pub(super) fn test_socket_label() -> String {
         uuid::Uuid::new_v4().simple().to_string()[..12].to_string()
     }
 
-    async fn round_trip(db: Db, approver: Arc<dyn Approver>, req_json: &str) -> BrokerResponse {
-        let socket_label = test_socket_label();
+    /// A CLI request without `op` gets `op:"exec"` and a cwd, as the shim sends.
+    /// On `allow`, the fake tool (`exec::tests::fake_tools`, a script printing
+    /// `env`) runs; `env` holds what it printed (empty on Windows).
+    async fn round_trip(db: Db, approver: Arc<dyn Approver>, req_json: &str) -> exec::tests::Reply {
         let resolver: Arc<dyn ApproverResolver> = Arc::new(StaticResolver(approver));
-        let handle = start_broker(
-            db,
-            BrokerConfig {
-                socket_label,
-                resolver,
-                app: None,
-            },
-        )
-        .await
-        .unwrap();
-        let (r, mut w) = tokio::io::split(connect(&handle.path).await);
-        let mut line = req_json.to_string();
-        line.push('\n');
-        w.write_all(line.as_bytes()).await.unwrap();
-        w.flush().await.unwrap();
-        let mut lines = BufReader::new(r).lines();
-        let resp_line = lines.next_line().await.unwrap().unwrap();
-        serde_json::from_str::<serde_json::Value>(&resp_line).unwrap();
-        // parse into typed for asserts
-        let v: serde_json::Value = serde_json::from_str(&resp_line).unwrap();
-        let field = |k: &str| v.get(k).and_then(|x| x.as_str()).map(|s| s.to_string());
-        BrokerResponse {
-            decision: v["decision"].as_str().unwrap().to_string(),
-            reason: field("reason"),
-            token: field("token"),
-            host: field("host"),
-            username: field("username"),
-            aws_access_key_id: field("aws_access_key_id"),
-            aws_secret_access_key: field("aws_secret_access_key"),
-            aws_session_token: field("aws_session_token"),
-            aws_profile: field("aws_profile"),
-            aws_region: field("aws_region"),
-            aws_account_label: field("aws_account_label"),
-            azure_config_dir: field("azure_config_dir"),
-            azure_tenant_id: field("azure_tenant_id"),
-            azure_subscription_id: field("azure_subscription_id"),
-            ..Default::default()
-        }
+        let exec = exec::ExecConfig { search_path: Some(exec::tests::fake_tools()), shim_dir: None };
+        let handle = start_broker(db, BrokerConfig { socket_label: test_socket_label(), resolver, app: None, exec }).await.unwrap();
+        exec::tests::exchange(connect(&handle.path).await, &exec::tests::as_exec(req_json)).await
     }
 
     /// Register a test Azure account root (process-wide, first call wins) and
@@ -1237,7 +1167,7 @@ mod tests {
 
     /// Insert an Azure account linked to `project_id`; when `logged_in`, write a
     /// signed-in `azureProfile.json` into its config dir. Returns the dir.
-    async fn link_azure(db: &Db, project_id: &str, logged_in: bool) -> std::path::PathBuf {
+    pub(super) async fn link_azure(db: &Db, project_id: &str, logged_in: bool) -> std::path::PathBuf {
         let account_id = uuid::Uuid::new_v4().to_string();
         let dir = test_azure_root().join(&account_id);
         let _ = std::fs::remove_dir_all(&dir);
@@ -1278,7 +1208,6 @@ mod tests {
         .await;
         assert_eq!(resp.decision, "deny");
         assert!(resp.reason.unwrap().contains("no Azure account linked"));
-        assert!(resp.azure_config_dir.is_none());
     }
 
     #[tokio::test]
@@ -1296,7 +1225,6 @@ mod tests {
             .reason
             .unwrap()
             .starts_with(token::AZURE_LOGIN_REQUIRED));
-        assert!(resp.azure_config_dir.is_none());
     }
 
     #[tokio::test]
@@ -1310,10 +1238,9 @@ mod tests {
         )
         .await;
         assert_eq!(resp.decision, "allow");
-        assert_eq!(resp.azure_config_dir.as_deref(), Some(dir.to_str().unwrap()));
-        assert_eq!(resp.azure_tenant_id.as_deref(), Some("ten-1"));
-        assert_eq!(resp.azure_subscription_id.as_deref(), Some("sub-1"));
-        assert!(resp.aws_access_key_id.is_none() && resp.token.is_none());
+        assert!(resp.azure && resp.token.is_none());
+        resp.child_env_is("AZURE_CONFIG_DIR", Some(dir.to_str().unwrap()));
+        resp.child_env_is("ARM_TENANT_ID", None);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1328,7 +1255,6 @@ mod tests {
         )
         .await;
         assert_eq!(resp.decision, "deny");
-        assert!(resp.azure_config_dir.is_none());
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1378,10 +1304,9 @@ mod tests {
         )
         .await;
         assert_eq!(resp.decision, "allow");
-        assert_eq!(resp.azure_config_dir.as_deref(), Some(dir.to_str().unwrap()));
-        assert_eq!(resp.azure_subscription_id.as_deref(), Some("sub-1"));
-        assert!(resp.aws_access_key_id.is_none());
-        assert!(resp.aws_region.is_none());
+        resp.child_env_is("AZURE_CONFIG_DIR", Some(dir.to_str().unwrap()));
+        resp.child_env_is("ARM_SUBSCRIPTION_ID", Some("sub-1"));
+        resp.child_env_is("AWS_ACCESS_KEY_ID", None);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1419,7 +1344,6 @@ mod tests {
         .await;
         assert_eq!(resp.decision, "deny");
         assert_eq!(resp.reason.as_deref(), Some("feature_disabled: infra_access.azure"));
-        assert!(resp.azure_config_dir.is_none());
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1440,7 +1364,6 @@ mod tests {
         .await;
         assert_eq!(resp.decision, "deny");
         assert_eq!(resp.reason.as_deref(), Some("feature_disabled: infra_access.aws"));
-        assert!(resp.aws_access_key_id.is_none());
     }
 
     #[tokio::test]
@@ -1458,7 +1381,6 @@ mod tests {
         .await;
         assert_eq!(resp.decision, "deny");
         assert!(resp.reason.unwrap().contains("no AWS or Azure account linked"));
-        assert!(resp.azure_config_dir.is_none());
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1476,7 +1398,6 @@ mod tests {
         .await;
         assert_eq!(resp.decision, "deny");
         assert!(resp.reason.unwrap().starts_with("feature_disabled:"));
-        assert!(resp.azure_config_dir.is_none());
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1494,7 +1415,6 @@ mod tests {
         .await;
         assert_eq!(resp.decision, "deny");
         assert!(resp.reason.unwrap().contains("data.external in main.tf"));
-        assert!(resp.azure_config_dir.is_none());
         // Approved → proceeds with credentials.
         let resp = round_trip(
             db.clone(),
@@ -1528,7 +1448,6 @@ mod tests {
         )
         .await;
         assert_eq!(resp.decision, "deny");
-        assert!(resp.azure_config_dir.is_none() && resp.aws_access_key_id.is_none());
     }
 
     #[tokio::test]
@@ -1619,13 +1538,14 @@ mod tests {
                 socket_label: test_socket_label(),
                 resolver,
                 app: None,
+                exec: Default::default(),
             },
         )
         .await
         .unwrap();
         let mut stream = connect(&handle.path).await;
         stream
-            .write_all(b"{\"project_id\":\"p1\",\"run_id\":\"r1\",\"tool\":\"gh\",\"argv\":[\"pr\",\"create\"]}\n")
+            .write_all(format!("{}\n", exec::tests::as_exec(r#"{"project_id":"p1","run_id":"r1","tool":"gh","argv":["pr","create"]}"#)).as_bytes())
             .await
             .unwrap();
         stream.flush().await.unwrap();
@@ -1650,7 +1570,7 @@ mod tests {
         let resolver: Arc<dyn ApproverResolver> = Arc::new(StaticResolver(approver));
         let task = tokio::spawn(async move {
             let (r, w) = tokio::io::split(server);
-            handle_connection(r, w, &db, resolver, None).await
+            handle_connection(r, w, &db, resolver, None, &exec::ExecConfig::default()).await
         });
         (client, task)
     }
@@ -1678,9 +1598,9 @@ mod tests {
             }
         }
         let (mut client, task) = serve_in_memory(Arc::new(WaitForever), mem_db().await);
-        let ask = b"{\"project_id\":\"p1\",\"run_id\":\"r1\",\"tool\":\"gh\",\"argv\":[\"pr\",\"create\"]}\n";
+        let ask = format!("{}\n", exec::tests::as_exec(r#"{"project_id":"p1","run_id":"r1","tool":"gh","argv":["pr","create"]}"#));
         for _ in 0..=MAX_QUEUED + 1 {
-            client.write_all(ask).await.unwrap();
+            client.write_all(ask.as_bytes()).await.unwrap();
         }
         let ended = tokio::time::timeout(std::time::Duration::from_secs(10), task).await;
         assert!(ended.expect("queue still growing").unwrap().is_err());
@@ -1708,6 +1628,7 @@ mod tests {
                 socket_label,
                 resolver,
                 app: None,
+                exec: Default::default(),
             },
         )
         .await
@@ -1744,21 +1665,21 @@ mod tests {
         let db = mem_db().await;
         let dir = link_azure(&db, "p1", true).await;
         let read = |extra: &str| {
-            format!(r#"{{"project_id":"p1","tool":"az","argv":["vm","list"]{extra}}}"#)
+            exec::tests::as_exec(&format!(r#"{{"project_id":"p1","tool":"az","argv":["vm","list"]{extra}}}"#))
         };
         for (resolver, extra, want) in [
             (LiveRun("p1"), "", "no live run for this request"),
             (LiveRun("p1"), r#","run_id":"r9""#, "no live run for this request"),
             (LiveRun("p2"), r#","run_id":"r1""#, "run does not belong to this project"),
         ] {
-            let resp = process_line(&read(extra), &db, &resolver, None).await;
+            let resp = process_line(&read(extra), &db, &resolver, None, &Default::default(), &mut None).await;
             assert_eq!(resp.decision, "deny", "{extra}");
             assert_eq!(resp.reason.as_deref(), Some(want), "{extra}");
-            assert!(resp.azure_config_dir.is_none(), "{extra}");
         }
-        let resp = process_line(&read(r#","run_id":"r1""#), &db, &LiveRun("p1"), None).await;
+        let mut granted = None;
+        let resp = process_line(&read(r#","run_id":"r1""#), &db, &LiveRun("p1"), None, &Default::default(), &mut granted).await;
         assert_eq!(resp.decision, "allow");
-        assert_eq!(resp.azure_config_dir.as_deref(), Some(dir.to_str().unwrap()));
+        assert!(resp.azure && granted.is_some());
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1828,9 +1749,6 @@ mod tests {
         )
         .await;
         assert_eq!(resp.decision, "deny");
-        assert!(resp.aws_access_key_id.is_none());
-        assert!(resp.aws_secret_access_key.is_none());
-        assert!(resp.aws_session_token.is_none());
         assert!(resp.token.is_none());
     }
 
@@ -1912,6 +1830,7 @@ mod tests {
                 socket_label,
                 resolver,
                 app: None,
+                exec: Default::default(),
             },
         )
         .await
@@ -1938,6 +1857,7 @@ mod tests {
                     socket_label: label,
                     resolver: resolver.clone(),
                     app: None,
+                    exec: Default::default(),
                 },
             )
         };
@@ -2083,8 +2003,7 @@ mod tests {
         )
         .await;
         assert_eq!(resp.decision, "allow");
-        assert_eq!(resp.azure_config_dir.as_deref(), Some(prod_dir.to_str().unwrap()));
-        assert_eq!(resp.azure_subscription_id.as_deref(), Some("sub-2"));
+        resp.child_env_is("AZURE_CONFIG_DIR", Some(prod_dir.to_str().unwrap()));
         // The picked account's own subscription needs no confirmation.
         let resp = round_trip(
             db.clone(),
@@ -2100,7 +2019,7 @@ mod tests {
             r#"{"project_id":"p1","run_id":"r1","tool":"az","argv":["group","list"]}"#,
         )
         .await;
-        assert_eq!(resp.azure_config_dir.as_deref(), Some(default_dir.to_str().unwrap()));
+        resp.child_env_is("AZURE_CONFIG_DIR", Some(default_dir.to_str().unwrap()));
         let _ = std::fs::remove_dir_all(default_dir);
         let _ = std::fs::remove_dir_all(prod_dir);
     }
@@ -2120,7 +2039,6 @@ mod tests {
         let reason = resp.reason.unwrap();
         assert!(reason.starts_with(token::UNKNOWN_CLOUD_ACCOUNT), "{reason}");
         assert!(reason.contains("\"Az\" (Dev)"), "{reason}");
-        assert!(resp.azure_config_dir.is_none());
         assert!(approver.0.lock().unwrap().is_empty(), "the user must not be asked");
         let _ = std::fs::remove_dir_all(dir);
     }
