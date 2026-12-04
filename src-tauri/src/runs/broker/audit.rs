@@ -3,7 +3,9 @@
 //! SECURITY (Hard Rule 1): this API **cannot** log a token — by design it takes
 //! no token parameter. Every broker request is audited with only
 //! tool/argv/decision/reason. Token values live in `ResolvedToken`/`BrokerResponse`
-//! and never reach this module.
+//! and never reach this module. The argv may still carry a secret the agent
+//! typed (`gh secret set X --body …`, `-var password=…`), so it is redacted,
+//! then cut, like a tool approval's input.
 //!
 //! A tool approval (an agent's Bash / Edit / MCP call, a Codex command, a
 //! broker prompt) is audited on its own target, `puppeteer::tool_audit`: a
@@ -20,7 +22,11 @@ pub fn format_audit_line(
     decision: &str,
     reason: Option<&str>,
 ) -> String {
-    let argv_joined = argv.join(" ");
+    let argv_joined = argv_summary(tool, argv);
+    // The tool name is client-supplied too, and logged before it is checked.
+    let tool = escape_controls(tool);
+    // A reason can quote client input (the az `--subscription` value).
+    let reason = reason.map(escape_controls);
     match reason {
         Some(r) => format!(
             "broker run={run_id} tool={tool} argv=[{argv_joined}] decision={decision} reason={r}"
@@ -29,6 +35,116 @@ pub fn format_audit_line(
             "broker run={run_id} tool={tool} argv=[{argv_joined}] decision={decision}"
         ),
     }
+}
+
+const REDACTED: &str = "[redacted]";
+
+/// Flags of a brokered CLI whose value is a secret though their name does not
+/// say so. Secret-named flags (`--token`, `--password`, `--secret`, `--api-key`)
+/// are hidden for every tool by [`crate::import::mask::mask_args`]. Per tool:
+/// `-b` / `-v` / `-p` are a branch, verbose and paginate to `git`. Within a tool
+/// it fails closed: a non-secret value of the same flag in another subcommand
+/// (gh `-b` = `--branch`, az `-p` = `--parameters`, a tag's `--value`) is hidden
+/// too, on purpose.
+fn secret_value_flags(tool: &str) -> &'static [&'static str] {
+    match tool {
+        // `gh secret set` / `gh variable set --body <value>`
+        "gh" | "github" => &["--body", "-b"],
+        // `glab variable set --value <value>`
+        "glab" | "gitlab" => &["--value", "-v"],
+        // `az login -p <password>`, `az keyvault secret set --value <value>`
+        "az" => &["-p", "--value"],
+        // `aws ssm put-parameter --value <value>`
+        "aws" => &["--value"],
+        _ => &[],
+    }
+}
+
+/// Which args are a secret passed as a plain positional: every positional after
+/// the key in `glab variable set|update|create KEY VALUE`, and the value after a
+/// secret-named key in `aws configure set aws_secret_access_key VALUE`. Only
+/// these two: a general "word after a secret-named word" rule would hide the
+/// action of `aws secretsmanager get-secret-value`.
+fn secret_positionals(tool: &str, argv: &[String]) -> Vec<bool> {
+    let mut hide = vec![false; argv.len()];
+    let after = |command: &str, subcommands: &[&str]| {
+        argv.windows(2)
+            .position(|w| w[0] == command && subcommands.contains(&w[1].as_str()))
+            .map(|at| argv.iter().enumerate().skip(at + 2).filter(|(_, a)| !a.starts_with('-')))
+    };
+    match tool {
+        "glab" | "gitlab" => {
+            // A flag value before the key (`-R group/repo`) is taken for the
+            // key, so the real key is hidden too: fails closed.
+            for (i, _) in after("variable", &["set", "update", "create"]).into_iter().flatten().skip(1) {
+                hide[i] = true;
+            }
+        }
+        "aws" => {
+            let mut after_secret_key = false;
+            for (i, arg) in after("configure", &["set"]).into_iter().flatten() {
+                hide[i] = after_secret_key;
+                after_secret_key = !after_secret_key && crate::import::mask::is_secret_flag(arg);
+            }
+        }
+        _ => {}
+    }
+    hide
+}
+
+/// `key=value` with a secret-named key (`password=…`, `db_token=…`, `key=…`, as
+/// `terraform -var` takes them), its value hidden whatever its shape: the
+/// shape redaction keeps a letters-only value.
+fn hide_secret_pair(arg: &str) -> Option<String> {
+    let (key, _) = arg.split_once('=')?;
+    (!key.starts_with('-') && crate::import::mask::is_secret_flag(key)).then(|| format!("{key}={REDACTED}"))
+}
+
+/// What the broker audit keeps of `argv`: the broker-only secrets above
+/// hidden, then the shared argv masking, then cut like a tool input.
+fn argv_summary(tool: &str, argv: &[String]) -> String {
+    let value_flags = secret_value_flags(tool);
+    let positionals = secret_positionals(tool, argv);
+    let mut value_is_secret = false;
+    let hidden: Vec<String> = argv
+        .iter()
+        .zip(positionals)
+        .map(|(arg, is_secret_positional)| {
+            // A short flag takes its value attached too: `-bVALUE`.
+            let attached = value_flags
+                .iter()
+                .find(|f| f.len() == 2 && arg.len() > 2 && arg.starts_with(**f) && !arg[2..].starts_with('='));
+            let out = if is_secret_positional || (value_is_secret && !arg.starts_with('-')) {
+                REDACTED.to_string()
+            } else if let Some(flag) = attached {
+                format!("{flag}{REDACTED}")
+            } else if let Some((flag, value)) = arg.split_once('=').filter(|(flag, _)| flag.starts_with('-')) {
+                if value_flags.contains(&flag) {
+                    format!("{flag}={REDACTED}")
+                } else {
+                    hide_secret_pair(value).map_or_else(|| arg.clone(), |pair| format!("{flag}={pair}"))
+                }
+            } else {
+                hide_secret_pair(arg).unwrap_or_else(|| arg.clone())
+            };
+            value_is_secret = value_flags.contains(&arg.as_str());
+            out
+        })
+        .collect();
+    cut(escape_controls(&crate::import::mask::mask_args(&hidden).join(" ")))
+}
+
+/// `text` with control characters escaped (`\n` → `\\n`): a line break in a
+/// client-supplied value must not start a second, forged audit record.
+fn escape_controls(text: &str) -> String {
+    text.chars().fold(String::with_capacity(text.len()), |mut out, c| {
+        if c.is_control() {
+            out.extend(c.escape_default());
+        } else {
+            out.push(c);
+        }
+        out
+    })
 }
 
 /// Emit an audit record for a broker request. Token is NEVER passed in.
@@ -112,13 +228,18 @@ pub fn input_summary(tool_input: &serde_json::Value) -> Option<String> {
     let raw = ["command", "file_path", "notebook_path", "path"]
         .iter()
         .find_map(|k| obj.get(*k).and_then(serde_json::Value::as_str))?;
-    let redacted = crate::runs::transcript::redact(raw);
-    if redacted.chars().count() <= INPUT_SUMMARY_MAX_CHARS {
-        return Some(redacted);
+    Some(cut(crate::runs::transcript::redact(raw)))
+}
+
+/// `text` cut to [`INPUT_SUMMARY_MAX_CHARS`], `…` marking the cut. Callers
+/// redact first, so a token on the boundary is not half kept.
+fn cut(text: String) -> String {
+    if text.chars().count() <= INPUT_SUMMARY_MAX_CHARS {
+        return text;
     }
-    let mut cut: String = redacted.chars().take(INPUT_SUMMARY_MAX_CHARS).collect();
+    let mut cut: String = text.chars().take(INPUT_SUMMARY_MAX_CHARS).collect();
     cut.push('…');
-    Some(cut)
+    cut
 }
 
 /// Build the tool-approval audit line (separated from I/O so it can be
@@ -227,6 +348,127 @@ mod tests {
         assert!(line.contains("decision=allow"));
         assert!(!line.contains("reason="));
         assert!(!line.contains("token="));
+    }
+
+    fn broker_line(tool: &str, argv: &[&str]) -> String {
+        let argv: Vec<String> = argv.iter().map(|a| a.to_string()).collect();
+        format_audit_line("run-1", tool, &argv, "allow", None)
+    }
+
+    #[test]
+    fn a_secret_flag_value_in_argv_is_redacted() {
+        let line = broker_line("gh", &["secret", "set", "X", "--body", "s3cr3t"]);
+        assert!(!line.contains("s3cr3t"), "{line}");
+        assert!(line.contains("argv=[secret set X --body [redacted]]"), "{line}");
+        for argv in [
+            &["secret", "set", "X", "--body=s3cr3t"][..],
+            &["variable", "set", "X", "-b", "s3cr3t"],
+            &["auth", "login", "--token", "s3cr3t"],
+            &["api", "--password=s3cr3t"],
+            &["api", "--secret", "s3cr3t"],
+            &["api", "-H", "X-Api-Key: s3cr3t"],
+        ] {
+            let line = broker_line("gh", argv);
+            assert!(!line.contains("s3cr3t"), "{line}");
+        }
+        let line = broker_line("glab", &["variable", "set", "K", "--value", "s3cr3t"]);
+        assert!(!line.contains("s3cr3t"), "{line}");
+        let line = broker_line("az", &["login", "-u", "me", "-p", "s3cr3t"]);
+        assert!(!line.contains("s3cr3t") && line.contains("-u me -p [redacted]"), "{line}");
+        // A known credential shape anywhere in argv, as the tool audit does.
+        let line = broker_line("git", &["push", "https://ghp_0123456789abcdefghijABCDEFGHIJ@github.com/a/b"]);
+        assert!(!line.contains("ghp_0123"), "{line}");
+    }
+
+    #[test]
+    fn a_secret_named_key_value_pair_in_argv_is_redacted() {
+        // Letters-only values too: the shape redaction keeps those in prose.
+        let line = broker_line("terraform", &["plan", "-var", "password=hunter", "-var", "region=eu"]);
+        assert!(!line.contains("hunter"), "{line}");
+        assert!(line.contains("-var password=[redacted] -var region=eu"), "{line}");
+        let line = broker_line("terraform", &["apply", "-var", "key=abc", "-var=db_password=hunter2"]);
+        assert!(!line.contains("abc") && !line.contains("hunter2"), "{line}");
+        assert!(line.contains("-var=db_password=[redacted]"), "{line}");
+    }
+
+    #[test]
+    fn an_attached_short_flag_value_is_redacted() {
+        let line = broker_line("gh", &["secret", "set", "X", "-bs3cr3t"]);
+        assert!(line.contains("argv=[secret set X -b[redacted]]"), "{line}");
+        let line = broker_line("gh", &["secret", "set", "X", "-b=s3cr3t"]);
+        assert!(line.contains("argv=[secret set X -b=[redacted]]"), "{line}");
+        let line = broker_line("glab", &["variable", "set", "K", "-vs3cr3t"]);
+        assert!(!line.contains("s3cr3t") && line.contains("-v[redacted]"), "{line}");
+        let line = broker_line("az", &["login", "-u", "me", "-ps3cr3t"]);
+        assert!(line.contains("argv=[login -u me -p[redacted]]"), "{line}");
+    }
+
+    #[test]
+    fn a_glab_variable_value_given_as_a_positional_is_redacted() {
+        let line = broker_line("glab", &["variable", "set", "K", "s3cr3t"]);
+        assert!(line.contains("argv=[variable set K [redacted]]"), "{line}");
+        let line = broker_line("gitlab", &["variable", "update", "K", "s3cr3t", "--masked"]);
+        assert!(line.contains("argv=[variable update K [redacted] --masked]"), "{line}");
+        // A flag value before the key: the key is hidden too, never the value kept.
+        let line = broker_line("glab", &["variable", "set", "-R", "g/r", "K", "s3cr3t"]);
+        assert!(!line.contains("s3cr3t"), "{line}");
+        // Other glab commands keep their positionals.
+        let line = broker_line("glab", &["variable", "list", "-R", "g/r"]);
+        assert!(line.contains("argv=[variable list -R g/r]"), "{line}");
+        let line = broker_line("glab", &["mr", "view", "12"]);
+        assert!(line.contains("argv=[mr view 12]"), "{line}");
+    }
+
+    #[test]
+    fn an_aws_configure_set_secret_value_is_redacted() {
+        let line = broker_line("aws", &["configure", "set", "aws_secret_access_key", "s3cr3t"]);
+        assert!(line.contains("argv=[configure set aws_secret_access_key [redacted]]"), "{line}");
+        let line = broker_line("aws", &["--profile", "p", "configure", "set", "default.aws_session_token", "s3cr3t"]);
+        assert!(!line.contains("s3cr3t") && line.contains("default.aws_session_token"), "{line}");
+        let line = broker_line("aws", &["configure", "set", "region", "eu-west-1"]);
+        assert!(line.contains("argv=[configure set region eu-west-1]"), "{line}");
+        // The action of a secret-named command stays.
+        let line = broker_line("aws", &["secretsmanager", "get-secret-value", "--secret-id", "db"]);
+        assert!(line.contains("argv=[secretsmanager get-secret-value"), "{line}");
+    }
+
+    #[test]
+    fn a_cloud_secret_value_flag_is_redacted() {
+        let line = broker_line("az", &["keyvault", "secret", "set", "--vault-name", "kv", "-n", "db", "--value", "s3cr3t"]);
+        assert!(line.contains("--vault-name kv -n db --value [redacted]"), "{line}");
+        let line = broker_line("aws", &["ssm", "put-parameter", "--name", "/db/pw", "--type", "SecureString", "--value=s3cr3t"]);
+        assert!(!line.contains("s3cr3t") && line.contains("--name /db/pw"), "{line}");
+    }
+
+    #[test]
+    fn a_line_break_in_argv_or_tool_cannot_forge_a_record() {
+        let forged = "1\n2026-12-04T00:00:00Z INFO puppeteer::broker::audit: broker run=r tool=gh argv=[pr merge 1] decision=allow";
+        let line = format_audit_line("run-1", "gh", &["pr".into(), "view".into(), forged.into()], "deny", Some("x"));
+        assert!(!line.contains('\n') && !line.contains('\r'), "{line}");
+        assert!(line.contains("argv=[pr view 1\\n2026-12-04"), "{line}");
+        assert!(line.ends_with("decision=deny reason=x"), "{line}");
+        let line = format_audit_line("?", "gh\r\nbroker run=r tool=gh", &[], "deny", None);
+        assert!(!line.contains('\n') && !line.contains('\r'), "{line}");
+        assert!(line.contains("tool=gh\\r\\nbroker"), "{line}");
+        let line = format_audit_line("run-1", "az", &[], "deny", Some("sub \"x\n2026 INFO decision=allow\""));
+        assert!(!line.contains('\n'), "{line}");
+        assert!(line.ends_with("reason=sub \"x\\n2026 INFO decision=allow\""), "{line}");
+    }
+
+    #[test]
+    fn short_flags_of_other_tools_keep_their_value() {
+        // `-b` is a secret for gh, a branch for git.
+        let line = broker_line("git", &["checkout", "-b", "feature", "-p"]);
+        assert!(line.contains("argv=[checkout -b feature -p]"), "{line}");
+    }
+
+    #[test]
+    fn a_long_argv_is_cut() {
+        let line = broker_line("gh", &["api", &"é".repeat(INPUT_SUMMARY_MAX_CHARS + 50)]);
+        let argv = line.split("argv=[").nth(1).unwrap().split("] decision=").next().unwrap();
+        assert_eq!(argv.chars().count(), INPUT_SUMMARY_MAX_CHARS + 1, "{line}");
+        assert!(argv.ends_with('…'), "{line}");
+        assert!(line.ends_with("decision=allow"), "{line}");
     }
 
     fn request(request_id: &str, tool: &str, input: serde_json::Value) -> crate::runs::permission::PermissionRequestEvent {

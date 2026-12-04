@@ -27,7 +27,7 @@ pub fn masked_summary(summary: &McpSummary) -> McpSummary {
 }
 
 /// Whether `flag` (`--api-key`, `-t`, `--token`) names a credential.
-fn is_secret_flag(flag: &str) -> bool {
+pub(crate) fn is_secret_flag(flag: &str) -> bool {
     let name = flag.trim_start_matches('-').to_ascii_uppercase().replace('-', "_");
     !name.is_empty() && (SECRET_FLAG_WORDS.iter().any(|w| name.contains(w)) || name.ends_with("KEY"))
 }
@@ -35,7 +35,7 @@ fn is_secret_flag(flag: &str) -> bool {
 /// Each arg with its credentials masked: `--flag=value` and `--flag value` of a secret-named
 /// flag, header values after `--header` / `-H`, URLs (user info, query, fragment), and whatever `transcript::redact` recognises by shape
 /// (known key prefixes, JWTs, bearer tokens, `NAME=value` of a secret name).
-fn mask_args(args: &[String]) -> Vec<String> {
+pub(crate) fn mask_args(args: &[String]) -> Vec<String> {
     let mut out = Vec::with_capacity(args.len());
     let mut value_is_secret = false;
     let mut value_is_header = false;
