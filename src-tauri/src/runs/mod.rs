@@ -185,6 +185,9 @@ pub struct BrokerRunCtx {
     /// The mode this run's process was started in; `bypassPermissions` lets an
     /// `Ask` through without the modal (a `Deny` still denies).
     pub permission_mode: String,
+    /// SHA-256 of the run's git proxy credential (`broker::proxy::creds`); the
+    /// credential itself is only in the run's env, and dies with this entry.
+    pub proxy_digest: Option<[u8; 32]>,
 }
 
 /// Live runs known to the singleton broker, keyed by `run_id`. Presence in this

@@ -1218,6 +1218,7 @@ async fn wire_broker(
     // Register the run as alive so its `Ask` modal can be routed. The guard
     // deregisters on Drop when the run's `RunHandles` is dropped.
     let runs = app.state::<BrokerRuns>().inner().clone();
+    let proxy = crate::runs::broker::proxy::creds::mint();
     let guard = BrokerRunGuard::register(
         runs,
         run_id.to_string(),
@@ -1225,6 +1226,7 @@ async fn wire_broker(
             cwd: Some(project_path.to_string()),
             project_id: Some(project_id.to_string()),
             permission_mode: permission_mode.to_string(),
+            proxy_digest: Some(proxy.digest),
         },
     );
 
@@ -1247,6 +1249,7 @@ async fn wire_broker(
     // linked account.
     let helper_path = shim_dir.join("git-credential-puppeteer");
     wire_git_config(cmd, &helper_path);
+    crate::runs::broker::proxy::wiring::wire(app, db, cmd, project_id, &proxy.credential).await;
     wire_commit_identity(cmd, db, project_id).await;
 
     // AWS: write a minimal per-run config; the `aws` CLI itself is broker-gated by

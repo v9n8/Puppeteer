@@ -3,8 +3,8 @@
 //! Tools served: `gh`/`glab` (tokens), `aws` (minted creds), `az` (the linked
 //! Azure account's config dir), `terraform` (AWS and/or Azure) — all through
 //! `exec`: the app runs the tool with the credential in that child's env and
-//! relays its stdio, so no reply carries a secret. `git` (credential helper),
-//! `mcp` and `google` still get a reply with the secret until AU-08 / AU-09.
+//! relays its stdio, so no reply carries a secret. git goes through the
+//! loopback `proxy` (AU-08); `mcp` and `google` replies carry secrets until AU-09.
 //!
 //! An app-wide local server (a Unix socket; a named pipe on Windows, see
 //! `pipe`) that receives NDJSON requests, applies the pure policy engine
@@ -19,6 +19,7 @@ pub mod mcp_creds;
 #[cfg(windows)]
 mod pipe;
 pub mod policy;
+pub mod proxy;
 pub mod token;
 
 use std::path::PathBuf;
@@ -36,7 +37,7 @@ use policy::PolicyDecision;
 use tauri::AppHandle;
 
 /// Request sent by the shim over the socket (one NDJSON line).
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct BrokerRequest {
     pub project_id: String,
     pub tool: String,
@@ -48,15 +49,11 @@ pub struct BrokerRequest {
     /// a live run of `project_id` → every request is denied.
     #[serde(default)]
     pub run_id: Option<String>,
-    /// gh / glab / git: the account the command picked (`PUPPETEER_GIT_ACCOUNT`) —
+    /// gh / glab: the account the command picked (`PUPPETEER_GIT_ACCOUNT`) —
     /// label, username or id of one of the project's enabled accounts. Absent →
     /// the default account.
     #[serde(default)]
     pub account: Option<String>,
-    /// git credential helper only: the username of the remote URL
-    /// (`https://<user>@host/...`). Selects that account when it is enabled.
-    #[serde(default)]
-    pub username: Option<String>,
     /// aws / terraform: the AWS account the command picked (`PUPPETEER_AWS_ACCOUNT`)
     /// — label, account id, profile name or id of an enabled account. Absent →
     /// the default account.
@@ -93,23 +90,18 @@ pub struct BrokerRequest {
 }
 
 /// Response returned to the shim (one NDJSON line). `token` / `env` /
-/// `headers` (git, MCP) are secret and go in AU-08 / AU-09; gh / glab / aws /
+/// `headers` (google, MCP) are secret and go in AU-09; gh / glab / aws /
 /// az / terraform only ever get a non-secret decision line (`exec`).
 #[derive(Serialize, Default)]
 pub struct BrokerResponse {
     pub decision: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    /// git credential helper, google. Secret.
+    /// google. Secret.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
-    /// Credential username for the git credential helper (NOT a secret). Only set
-    /// on the `git credential get` branch; `None` (and thus omitted from JSON) for
-    /// gh/glab so the existing shim contract is unchanged (backward-compat).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub username: Option<String>,
     /// Label of the AWS account used (not a secret), so the aws shim can tell
     /// the agent which account a `--profile` resolved to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -146,14 +138,6 @@ impl BrokerResponse {
             decision: "allow".into(),
             env: Some(env),
             headers: Some(headers),
-            ..Default::default()
-        }
-    }
-    fn allow_credential(token: String, username: String) -> Self {
-        BrokerResponse {
-            decision: "allow".into(),
-            token: Some(token),
-            username: Some(username),
             ..Default::default()
         }
     }
@@ -563,7 +547,7 @@ async fn process_line(
     let sel = token::AccountSelect {
         run_id: req.run_id.as_deref(),
         account: req.account.as_deref(),
-        url_username: req.username.as_deref(),
+        url_username: None,
     };
     let decision = if is_git_tool(&req.tool) && !matches!(decision, PolicyDecision::Deny { .. }) {
         match token::pick_git_account(db, &req.project_id, &req.tool, req.host.as_deref(), sel).await {
@@ -704,15 +688,6 @@ async fn process_line(
         return exec::grant(granted, req, exec::Creds::Cloud { aws, azure });
     }
 
-    // Is this a `git credential get` request? Only then do we return a username
-    // for the git credential helper (with a provider-appropriate fallback).
-    let is_credential = req.tool == "git"
-        && req
-            .argv
-            .first()
-            .map(|a| a.eq_ignore_ascii_case("credential"))
-            .unwrap_or(false);
-
     // 4. Token resolution (fail-closed). The command may name one of the
     // project's enabled accounts; otherwise the default (or the run's pin) is used.
     let resolved =
@@ -721,19 +696,7 @@ async fn process_line(
     match resolved {
         Ok(Some(resolved)) => {
             audit::audit_request(run_id, &req.tool, &req.argv, "allow", None);
-            if req.tool != "git" {
-                exec::grant(granted, req, exec::Creds::Token(resolved))
-            } else if is_credential {
-                // username = real account username if present; else a provider
-                // convention: github → `x-access-token`, gitlab → `oauth2`.
-                let username = resolved
-                    .username
-                    .clone()
-                    .unwrap_or_else(|| credential_username_fallback(&resolved.host));
-                BrokerResponse::allow_credential(resolved.token, username)
-            } else {
-                BrokerResponse::allow_token(resolved.token, resolved.host)
-            }
+            exec::grant(granted, req, exec::Creds::Token(resolved))
         }
         Ok(None) => {
             // Allow policy but no token → fail-closed deny (plan §3.3 / OQ#3).
@@ -1027,20 +990,6 @@ fn provider_name(provider: &str) -> &'static str {
         "GitHub"
     } else {
         "GitLab"
-    }
-}
-
-/// Provider-appropriate git credential username when the account has none stored.
-/// GitHub accepts any username with a PAT as password; the safe convention is
-/// `x-access-token`. GitLab accepts `oauth2` + PAT as password. Gitlab is
-/// detected by host (not github.com / api.github.com); everything else defaults
-/// to the GitHub convention.
-fn credential_username_fallback(host: &str) -> String {
-    let h = host.trim().to_ascii_lowercase();
-    if h == "github.com" || h == "api.github.com" || h.ends_with(".github.com") {
-        "x-access-token".to_string()
-    } else {
-        "oauth2".to_string()
     }
 }
 
@@ -1759,18 +1708,7 @@ mod tests {
         assert_eq!(resp.decision, "deny");
     }
 
-    // ---- AC1/AC4: git credential get branch ----
-
-    #[test]
-    fn credential_username_fallback_by_provider() {
-        assert_eq!(credential_username_fallback("github.com"), "x-access-token");
-        assert_eq!(
-            credential_username_fallback("api.github.com"),
-            "x-access-token"
-        );
-        assert_eq!(credential_username_fallback("gitlab.com"), "oauth2");
-        assert_eq!(credential_username_fallback("gitlab.example.com"), "oauth2");
-    }
+    // ---- a raw git request (the old credential helper) is denied ----
 
     #[tokio::test]
     async fn credential_get_no_account_is_deny_fail_closed() {
@@ -1789,7 +1727,7 @@ mod tests {
         .await;
         assert_eq!(resp.decision, "deny");
         assert!(resp.token.is_none());
-        assert!(resp.username.is_none());
+        assert_eq!(resp.reason.as_deref(), Some(exec::GIT_VIA_PROXY));
     }
 
     #[tokio::test]

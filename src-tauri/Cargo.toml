@@ -55,7 +55,11 @@ ignore = "0.4"
 # Move files to the OS trash (recoverable delete) for the file-tree context menu.
 trash = "5"
 octocrab = { version = "0.44", default-features = false, features = ["default-client", "rustls", "rustls-ring", "rustls-webpki-tokio"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+# `stream`: the git proxy (runs::broker::proxy) streams bodies both ways.
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+# The git proxy also trusts the OS root store (enterprise CAs); loaded once for
+# its own client only, so the app's other reqwest clients keep webpki roots.
+rustls-native-certs = "0.8"
 # Remote Control (C1): outbound WSS client to the relay + shared E2E crypto.
 tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
@@ -91,3 +95,11 @@ objc2-core-foundation = { version = "0.3", default-features = false, features = 
 # Process-group SIGKILL on app exit / cancel, so sidecar + CLI children don't
 # linger and burn API tokens after the app closes.
 libc = "0.2"
+
+[dev-dependencies]
+# Fake TLS upstreams for the git proxy tests: a throwaway test CA and a TLS
+# listener (ring only, as the rest of the tree), served by axum through hyper.
+rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio", "server", "service", "http1"] }

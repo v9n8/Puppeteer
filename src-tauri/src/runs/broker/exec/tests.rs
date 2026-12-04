@@ -221,6 +221,30 @@ async fn cli_requests_without_exec_are_denied_and_carry_no_secret() {
     assert!(!contains(&reply.raw, PAT));
 }
 
+// git authenticates through the loopback proxy: the broker hands no token to
+// any raw git request, whatever it claims (the old helper's `credential get`
+// with a host and URL username, a fetch, a push).
+#[tokio::test]
+async fn raw_git_requests_are_denied_without_any_secret() {
+    let db = mem_db().await;
+    link_github(&db).await;
+    link_gitlab(&db, "gitlab.com").await;
+    let handle = broker(db, Arc::new(FixedApprover(true)), fake_tools(), None).await;
+    for req in [
+        r#"{"project_id":"p1","run_id":"r1","tool":"git","argv":["credential","get"],"host":"github.com"}"#,
+        r#"{"project_id":"p1","run_id":"r1","tool":"git","argv":["credential","get"],"host":"github.com","username":"me","account":"main"}"#,
+        r#"{"project_id":"p1","run_id":"r1","tool":"git","argv":["credential","get"],"host":"gitlab.com"}"#,
+        r#"{"project_id":"p1","run_id":"r1","tool":"git","argv":["fetch"],"host":"github.com"}"#,
+        r#"{"project_id":"p1","run_id":"r1","tool":"git","argv":["push"],"host":"github.com"}"#,
+    ] {
+        let reply = exchange(connect(&handle.path).await, req).await;
+        assert_eq!(reply.decision, "deny", "{req}");
+        assert_eq!(reply.reason.as_deref(), Some(GIT_VIA_PROXY), "{req}");
+        assert!(reply.token.is_none() && reply.username.is_none(), "{req}");
+        assert!(!contains(&reply.raw, PAT) && !contains(&reply.raw, GL_PAT), "{req}");
+    }
+}
+
 #[tokio::test]
 async fn exec_needs_an_existing_absolute_cwd() {
     let db = mem_db().await;

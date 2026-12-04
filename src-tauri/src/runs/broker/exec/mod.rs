@@ -31,6 +31,9 @@ use super::{ApproverResolver, BoundedLines, BrokerRequest, BrokerResponse};
 /// Tools that run only through `op:"exec"`.
 const EXEC_TOOLS: [&str; 5] = ["gh", "glab", "aws", "az", "terraform"];
 pub const NOT_EXEC: &str = "run gh/glab/aws/az/terraform through the Puppeteer shim";
+/// A raw `git` request (the pre-AU-08 credential helper): git gets no token
+/// from the broker, it goes through the loopback proxy (`proxy`).
+pub const GIT_VIA_PROXY: &str = "git authenticates through the Puppeteer proxy";
 /// How long the child's pipes may stay open after it exited (a background
 /// grandchild holding them) before the tree is killed.
 const DRAIN_GRACE: Duration = Duration::from_secs(2);
@@ -110,8 +113,7 @@ pub struct Granted {
 /// app-side (whatever the request's `host` said). `Err` = deny reason.
 pub async fn prepare(req: &mut BrokerRequest, cfg: &ExecConfig) -> Result<(), String> {
     if !req.exec.is_exec() {
-        // Only the git credential helper still asks without exec (AU-08).
-        return if req.tool == "git" { Ok(()) } else { Err(NOT_EXEC.into()) };
+        return Err(if req.tool == "git" { GIT_VIA_PROXY } else { NOT_EXEC }.into());
     }
     if !EXEC_TOOLS.contains(&req.tool.as_str()) {
         return Err(format!("{} does not run through the Puppeteer broker", req.tool));

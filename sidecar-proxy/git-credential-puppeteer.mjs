@@ -1,28 +1,28 @@
-// Puppeteer git credential helper (GĐ4).
+// Puppeteer git credential helper (GĐ4, AU-08).
 //
 // git invokes a credential helper as `git-credential-<name> <action>` where
-// action ∈ {get, store, erase}. This helper routes `get` through the Puppeteer
-// broker (over the same per-run Unix socket as the gh/glab shim) and returns the
-// project's token as the credential password. `store`/`erase` are no-ops (Puppeteer
-// never persists credentials to disk).
+// action ∈ {get, store, erase}. A run's git talks to the Puppeteer loopback
+// proxy (`url.<proxy>/git/<host>/.insteadOf`); the proxy answers 401 and git
+// asks this helper, which returns the run's proxy credential — never an
+// upstream token. The proxy injects the account's token app-side.
 //
-// Hard rules (frozen):
-//   - NEVER log/write the token anywhere (no console, no stderr, no file). The
-//     ONLY output is the two `username=`/`password=` lines on stdout for `get`.
-//   - Fail-closed = exit 0 + print NOTHING (git treats "no credential" cleanly,
-//     so the run does not crash — it just fails HTTPS auth). We never exit
-//     non-zero, so a broker/misconfig problem never aborts `git fetch`.
-//   - Token is NEVER put in an env var or a URL — only the broker holds it and it
-//     is written once to stdout as `password=<token>`.
-//   - The helper never invokes real git and never reads `credential.helper`
-//     recursively.
+// Hard rules:
+//   - `get` answers ONLY for the proxy itself (`protocol=http`, `host` = the
+//     host:port of PUPPETEER_PROXY_URL). Any other host (`github.com`, …) gets
+//     nothing, so `git credential fill` never prints an upstream PAT.
+//   - The helper never talks to the broker, never logs, and never exits
+//     non-zero (no credential = print nothing; git then fails auth cleanly).
+//   - `store` / `erase` are no-ops.
 
-import { ask, gitAccountSelector } from './shim.mjs'
+import { gitAccountSelector } from './shim.mjs'
+
+/** Basic username the proxy reads as "no account picked". */
+export const NO_SELECTOR = 'puppeteer'
 
 /**
  * Parse git credential stdin (lines of `key=value`, terminated by a blank line)
  * into a plain object. Unknown keys are kept; array-valued keys (`wwwauth[]`)
- * are ignored. Pure function — no I/O — so it is unit-testable (AC5).
+ * are ignored. Pure function — no I/O.
  * @param {string} text
  * @returns {Record<string,string>}
  */
@@ -61,6 +61,29 @@ export function formatCredentialOutput(cred) {
 }
 
 /**
+ * The credential for a `get` request, or null. Only the proxy of this run
+ * (PUPPETEER_PROXY_URL) gets one: its per-run credential as the password, and
+ * the account the command picked (`PUPPETEER_GIT_ACCOUNT=work git push`) as
+ * the username. Pure.
+ * @param {Record<string,string>} fields parsed git credential request
+ * @param {Record<string,string|undefined>} env
+ * @returns {{username: string, password: string} | null}
+ */
+export function proxyCredential(fields, env) {
+  const token = env.PUPPETEER_PROXY_TOKEN
+  if (!env.PUPPETEER_PROXY_URL || !token) return null
+  let proxy
+  try {
+    proxy = new URL(env.PUPPETEER_PROXY_URL)
+  } catch {
+    return null
+  }
+  if (proxy.protocol !== 'http:' || fields.protocol !== 'http') return null
+  if (!fields.host || fields.host.toLowerCase() !== proxy.host.toLowerCase()) return null
+  return { username: gitAccountSelector(env) || NO_SELECTOR, password: token }
+}
+
+/**
  * Read all of stdin as a UTF-8 string.
  * @returns {Promise<string>}
  */
@@ -82,56 +105,12 @@ function readStdin() {
 
 /**
  * Credential helper orchestration. Always resolves; never throws to the caller.
- * Fail-closed = print nothing (exit 0). The entry point calls process.exit(0).
+ * The entry point calls process.exit(0).
  * @param {string|undefined} action
  */
 export async function run(action) {
   // store / erase → no-op. Puppeteer never persists credentials.
   if (action !== 'get') return
-
-  const sock = process.env.PUPPETEER_BROKER_SOCK
-  const projectId = process.env.PUPPETEER_PROJECT_ID
-  // Not configured → fail-closed (print nothing → git auth fails, run survives).
-  if (!sock || !projectId) return
-
-  const input = await readStdin()
-  const fields = parseCredentialInput(input)
-  const protocol = fields.protocol
-  const host = fields.host
-  // Only serve HTTPS with a concrete host; anything else → print nothing.
-  if (protocol !== 'https' || !host) return
-
-  let resp
-  try {
-    resp = await ask(sock, {
-      project_id: projectId,
-      tool: 'git',
-      argv: ['credential', 'get'],
-      host,
-      run_id: process.env.PUPPETEER_RUN_ID || null,
-      // Account picked for this git command (`PUPPETEER_GIT_ACCOUNT=work git push`),
-      // and the remote URL's username (`https://<user>@host/...`), which selects
-      // that account when it is one of the project's enabled accounts.
-      account: gitAccountSelector(process.env),
-      ...(fields.username ? { username: fields.username } : {}),
-    })
-  } catch {
-    // Broker unreachable → fail-closed, print nothing, do NOT crash the run.
-    return
-  }
-
-  // deny / no token → fail-closed (print nothing on stdout). The reason (no
-  // secret — e.g. the enabled accounts for an unknown PUPPETEER_GIT_ACCOUNT) goes
-  // to stderr, which git shows to the caller.
-  if (!resp || resp.decision !== 'allow' || !resp.token) {
-    if (resp && resp.reason) process.stderr.write(`puppeteer: git credential — ${resp.reason}\n`)
-    return
-  }
-
-  process.stdout.write(
-    formatCredentialOutput({
-      username: resp.username || 'x-access-token',
-      password: resp.token,
-    }),
-  )
+  const cred = proxyCredential(parseCredentialInput(await readStdin()), process.env)
+  if (cred) process.stdout.write(formatCredentialOutput(cred))
 }

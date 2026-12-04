@@ -341,7 +341,7 @@ pub fn run() {
                     // socket cũ khi khởi động; nếu trùng label sẽ kill broker
                     // của bản kia khi chạy song song).
                     socket_label: if cfg!(debug_assertions) { "app-dev" } else { "app" }.to_string(),
-                    resolver,
+                    resolver: resolver.clone(),
                     app: Some(app.handle().clone()),
                     exec: runs::broker::exec::ExecConfig {
                         search_path: None,
@@ -350,6 +350,12 @@ pub fn run() {
                 },
             ))
             .expect("Failed to start credential broker");
+            // git's loopback auth-injecting proxy (AU-08): without it a run's git gets no credential.
+            let proxy = runs::broker::proxy::ProxyConfig { db: db.clone(), resolver, runs: broker_runs.clone(), upstream: Default::default() };
+            match tauri::async_runtime::block_on(runs::broker::proxy::start_proxy(proxy)) {
+                Ok(h) => { app.manage(h); }
+                Err(e) => tracing::error!(target: "puppeteer::broker", "git proxy not started: {e}"),
+            }
 
             app.manage(db);
             mcp_discovery::commands::start(app.handle());
