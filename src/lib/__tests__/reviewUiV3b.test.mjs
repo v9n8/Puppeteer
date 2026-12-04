@@ -316,8 +316,8 @@ test('UR-40: the phone reads the Host\'s default permission mode, and an older H
 
 test('UR-40: the phone composer stars the default permission instead of a Default row', () => {
   const composer = read('../../controller/components/SessionComposer.vue')
-  assert.match(composer, /:model-value="shownPermissionMode"/)
-  assert.match(composer, /const shownPermissionMode = computed\(\(\) => props\.permissionMode \|\| permissionDefault\.value\)/)
-  // The Default row stays only for an older Host that does not send the default.
-  assert.match(composer, /permissionDefault\.value\s*\? markDefault\(permissionModeOptions\(t\), permissionDefault\.value\)\s*: \[\{ value: '', label: t\('controller\.composer\.modelDefault'\) \}/)
+  assert.match(composer, /:model-value="permissionChoices\.shown"/)
+  // The ★ and the Default row (only for an older Host that does not send the
+  // default) come from remotePermissionChoices, tested in remotePermissionModes.test.mjs.
+  assert.match(composer, /remotePermissionChoices\(t, props\.permissionMode, props\.defaultPermissionMode, t\('controller\.composer\.modelDefault'\)\)/)
 })

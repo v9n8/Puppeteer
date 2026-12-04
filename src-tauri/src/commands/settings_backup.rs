@@ -2227,7 +2227,7 @@ async fn import_settings(db: &Db, bundle: &Bundle, from_remote: bool, report: &m
             report.tally("settings", Upsert::Unchanged);
             continue;
         }
-        if key == "extra_args" || (key == "default_permission_mode" && value == "bypassPermissions") {
+        if key == "extra_args" || (key == "default_permission_mode" && crate::remote::permission_ceiling::import_refused(from_remote, value)) {
             widening.push(key.as_str());
             continue;
         }
@@ -3879,7 +3879,7 @@ async fn import_project(
     }
 
     if let Some(defaults) = &entry.session_defaults {
-        touched |= import_session_defaults(db, &id, defaults, &mut warnings).await?;
+        touched |= import_session_defaults(db, &id, defaults, policy.is_some(), &mut warnings).await?;
     }
     touched |= import_tool_permissions(db, &id, &entry.tool_permissions, &mut warnings).await?;
     touched |= crate::commands::paste_as_file::import(db, &id, entry.paste_as_file, &mut warnings).await?;
@@ -3899,6 +3899,7 @@ async fn import_session_defaults(
     db: &Db,
     project_id: &str,
     entry: &SessionDefaultsEntry,
+    from_remote: bool,
     warnings: &mut Vec<String>,
 ) -> Result<bool, String> {
     use crate::commands::session_defaults::{self as defaults, ENGINES};
@@ -3921,6 +3922,7 @@ async fn import_session_defaults(
     let model_codex = take("Codex model", &entry.model_codex, &model("codex"));
     let permission_mode = take("permission mode", &entry.permission_mode, &|v: &str| match v {
         "bypassPermissions" => Err("it would let the project's sessions skip every permission prompt".into()),
+        v if crate::remote::permission_ceiling::import_refused(from_remote, v) => Err("a paired device may not set it".into()),
         v if crate::commands::runs::is_valid_permission_mode(v) => Ok(()),
         v => Err(format!("unknown value '{v}'")),
     });

@@ -241,6 +241,7 @@ pub(crate) async fn resume_framing(
 #[allow(clippy::too_many_arguments)]
 pub async fn start_conductor(
     app: AppHandle,
+    webview: tauri::Webview,
     db: State<'_, Db>,
     registry: State<'_, RunRegistry>,
     conductor: State<'_, ConductorState>,
@@ -293,6 +294,16 @@ pub async fn start_conductor(
         }
     };
     let max_workers = defaults::initial_max_workers(db.inner(), max_workers).await;
+    // Checked before the conductor row exists: a refused start leaves nothing behind.
+    let permission_mode_override = crate::remote::permission_ceiling::gate_bridge(
+        &app,
+        &webview,
+        db.inner(),
+        crate::remote::permission_ceiling::Scope::Run(&run_id),
+        permission_mode_override.filter(|m| !m.trim().is_empty()),
+        "ipc:start_conductor",
+    )
+    .await?;
 
     let conductor_token = launch_token(
         db.inner(),
@@ -308,7 +319,7 @@ pub async fn start_conductor(
         run_id: run_id.clone(),
         engine_override,
         // None → start_run_inner falls back to the global default mode.
-        permission_mode_override: permission_mode_override.filter(|m| !m.trim().is_empty()),
+        permission_mode_override,
         prompt_override: if goal.is_empty() { None } else { Some(goal) },
         model_override,
         effort_override,

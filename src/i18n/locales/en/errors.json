@@ -4,5 +4,6 @@
   "runTypeNotStartable": "Run type '{type}' cannot be started as a session.",
   "gitlabAccountMissing": "No GitLab account is linked to this project. Link one in the project settings.",
   "gitlabAccountNotFound": "The linked GitLab account was not found.",
-  "gitlabPatMissing": "The GitLab account has no access token. Enter it again in Settings."
+  "gitlabPatMissing": "The GitLab account has no access token. Enter it again in Settings.",
+  "permissionModeNotAllowed": "Bypass and Don't ask can only be used at the host computer. Pick another permission mode."
 }

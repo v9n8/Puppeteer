@@ -205,6 +205,11 @@ impl IpcHub {
         self.lock().since
     }
 
+    /// The room of the attached IPC Controller, or `None` when no one is.
+    pub fn room_id(&self) -> Option<String> {
+        self.lock().route.as_ref().map(|r| r.room_id.clone())
+    }
+
     /// Hand one request to the bridge (queued until it is ready).
     pub async fn forward(&self, app: &AppHandle, request: serde_json::Value) {
         let deliver = {

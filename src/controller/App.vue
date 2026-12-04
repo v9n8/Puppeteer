@@ -73,6 +73,7 @@ import {
 } from './protocol'
 import { localYmd } from '@/lib/todoDue'
 import { intersectEnabled } from '@/lib/enabledModels'
+import { isRemoteRefusedMode } from '@/lib/remotePermissionModes'
 import type { TodoTab } from '@/lib/remoteTodos'
 
 const { t } = useI18n()
@@ -237,7 +238,9 @@ function pushMeta(): void {
     setRunMetaCmd(id, {
       engine: engine.value,
       model: model.value,
-      permissionMode: permissionMode.value,
+      // The Host refuses a refused mode whole: leave the desktop's pick alone so
+      // an engine / model change still lands.
+      permissionMode: isRemoteRefusedMode(permissionMode.value) ? '' : permissionMode.value,
     }),
   )
 }
@@ -721,6 +724,16 @@ function warnNotSent(): void {
   store.state.notice = t('controller.app.notConnected')
 }
 
+/** The notice for a turn the Host did not accept. */
+function hostRejectedNotice(reason: string | null | undefined): string {
+  if (reason === 'connection_lost' || reason === 'disconnected') return t('controller.app.connectionLost')
+  return reason === 'permission_mode_not_allowed'
+    ? t('controller.app.permissionModeRefused')
+    : reason
+      ? t('controller.app.hostRejectedReason', { reason })
+      : t('controller.app.hostRejected')
+}
+
 function onSend(turn: ComposerTurn): void {
   const id = runId.value
   if (!id) {
@@ -742,12 +755,7 @@ function onSend(turn: ComposerTurn): void {
   const sent = conn.value?.sendCommand(cmd, (accepted, reason) => {
     sending.value = false
     if (!accepted) {
-      store.state.notice =
-        reason === 'connection_lost' || reason === 'disconnected'
-          ? t('controller.app.connectionLost')
-          : reason
-            ? t('controller.app.hostRejectedReason', { reason })
-            : t('controller.app.hostRejected')
+      store.state.notice = hostRejectedNotice(reason)
       return
     }
     turn.accept()
@@ -782,12 +790,7 @@ function sendNewSession(projectId: string, turn: ComposerTurn): void {
   const sent = conn.value?.sendCommand(cmd, (accepted, reason, newRunId) => {
     sending.value = false
     if (!accepted || !newRunId) {
-      store.state.notice =
-        reason === 'connection_lost' || reason === 'disconnected'
-          ? t('controller.app.connectionLost')
-          : reason
-            ? t('controller.app.hostRejectedReason', { reason })
-            : t('controller.app.hostRejected')
+      store.state.notice = hostRejectedNotice(reason)
       return
     }
     turn.accept()

@@ -851,6 +851,7 @@ pub async fn focus_ai_cancel(
 #[tauri::command]
 pub async fn focus_start_with_ai(
     app: AppHandle,
+    webview: tauri::Webview,
     db: State<'_, Db>,
     registry: State<'_, RunRegistry>,
     todo_id: String,
@@ -862,6 +863,16 @@ pub async fn focus_start_with_ai(
         .project_id
         .clone()
         .ok_or("project_required: pick a project for this todo first")?;
+    // From a paired device the project's default mode is checked before the session exists.
+    let permission_mode = crate::remote::permission_ceiling::gate_bridge(
+        &app,
+        &webview,
+        &pool,
+        crate::remote::permission_ceiling::Scope::Project(&project_id),
+        None,
+        "ipc:focus_start_with_ai",
+    )
+    .await?;
     let run = crate::commands::runs::create_session_run(db.clone(), project_id, None).await?;
     let prompt = ai::start_prompt(
         &todo.id,
@@ -880,7 +891,7 @@ pub async fn focus_start_with_ai(
         let payload = crate::commands::runs::StartRunPayload {
             run_id: run.id.clone(),
             engine_override: None,
-            permission_mode_override: None,
+            permission_mode_override: permission_mode,
             prompt_override: Some(prompt),
             model_override: None,
             effort_override: None,

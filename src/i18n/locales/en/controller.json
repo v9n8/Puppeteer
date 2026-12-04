@@ -3,7 +3,8 @@
     "notConnected": "Could not send — not connected to the host.",
     "connectionLost": "Could not send — connection lost before the host confirmed.",
     "hostRejected": "Host rejected the command.",
-    "hostRejectedReason": "Host rejected the command: {reason}"
+    "hostRejectedReason": "Host rejected the command: {reason}",
+    "permissionModeRefused": "Bypass and Don't ask can only be used at the host computer. Pick another permission mode."
   },
   "planBar": {
     "noPlanData": "no plan data",
@@ -29,7 +30,8 @@
     "placeholderIdle": "Type a prompt — Enter to run (mention files with {'@'})",
     "removeImage": "Remove image",
     "removeFile": "Remove file",
-    "permTitle": "Permission mode (UI only — the host asks for each tool call)",
+    "permTitle": "Permission mode for turns sent from here (Bypass and Don't ask: host computer only)",
+    "permDesktopOnly": "This mode works only at the host computer — pick another to send from here.",
     "modelTitle": "Model (empty = engine/settings default)",
     "attachFile": "Attach files or images (or paste from clipboard)",
     "collapseComposer": "Collapse the composer",

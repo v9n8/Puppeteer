@@ -24,6 +24,11 @@
 //!   credentials (Puppeteer's app data, `~/.ssh`, cloud CLI logins, a
 //!   project's dotenv files, …).
 //!
+//! Commands that launch a run, or set a default permission mode, also refuse
+//! `bypassPermissions` / `dontAsk` from the bridge
+//! ([`crate::remote::permission_ceiling`]): such a run could read those
+//! credentials itself.
+//!
 //! The bridge's plugin calls are bounded by its own capability
 //! (`capabilities/remote-bridge.json`).
 

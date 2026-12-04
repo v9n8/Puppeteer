@@ -71,7 +71,8 @@ test('up to three names are shown, then how many more', () => {
 test('the settings auto-save warns after "Saved", from the store\'s live projects only', () => {
   const form = read('../../components/settings/useSettingsForm.ts')
   const saved = form.indexOf("toast.success(t('settings.toast.saved'))")
-  assert.ok(saved > 0 && form.indexOf('warnBlockedFollowers(changed.map') > saved)
+  // Only the keys that were saved (one refused key no longer holds back the others).
+  assert.ok(saved > 0 && form.indexOf('warnBlockedFollowers(saved, settings.value)') > saved)
   const warn = read('../../components/settings/warnBlockedFollowers.ts')
   // `list_projects` leaves the Trash out, so a trashed project is never named.
   assert.match(warn, /if \(!projects\.projects\.length\) await projects\.fetchProjects\(\)/)

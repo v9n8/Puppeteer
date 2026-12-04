@@ -9,7 +9,8 @@ import { useI18n } from 'vue-i18n'
 import { invoke } from '@/lib/tauri'
 import { useToast } from '@/composables/useToast'
 import { useAppSettingsStore } from '@/stores/appSettings'
-import { errorText } from '@/lib/featureGate'
+import { featureErrorMessage } from '@/lib/featureGate'
+import { backendErrorText } from '@/lib/backendError'
 import { TERMINAL_APPS, desktopOs } from '@/lib/terminalApps'
 import { normalizeColorTheme } from '@/lib/colorThemes'
 import { DEFAULT_WORKER_CAP } from '@/lib/workerCap'
@@ -147,18 +148,28 @@ export function createSettingsForm(): SettingsForm {
       ([k, v]) => String(v) !== String(lastSaved![k as keyof AppSettings]),
     )
     if (!changed.length) return
-    try {
-      for (const [key, value] of changed) {
+    // Key by key: one refused key must not hold back the others on every later save.
+    const saved: string[] = []
+    const failures: unknown[] = []
+    for (const [key, value] of changed) {
+      try {
         await invoke('update_setting', { key, value: String(value) })
+        Object.assign(lastSaved, { [key]: value })
+        saved.push(key)
+      } catch (e) {
+        failures.push(e)
+        // A mode a remote desktop may not set would be re-sent forever: show the stored one again.
+        if (String(e).startsWith('permission_mode_not_allowed:')) {
+          Object.assign(settings.value, { [key]: lastSaved[key as keyof AppSettings] })
+        }
       }
-      lastSaved = { ...settings.value }
-      // Keep the shared settings store (context meter + budget badge) in sync.
-      appSettings.refresh().catch(() => {})
-      toast.success(t('settings.toast.saved'))
-      warnBlockedFollowers(changed.map(([k]) => k), settings.value).catch((e) => console.warn('[settings] follower check failed', e))
-    } catch (e) {
-      toast.error(errorText(e, t))
     }
+    if (failures.length) toast.error(featureErrorMessage(failures[0], t) ?? backendErrorText(failures[0], t))
+    if (!saved.length) return
+    // Keep the shared settings store (context meter + budget badge) in sync.
+    appSettings.refresh().catch(() => {})
+    if (!failures.length) toast.success(t('settings.toast.saved'))
+    warnBlockedFollowers(saved, settings.value).catch((e) => console.warn('[settings] follower check failed', e))
   }
 
   // Auto-save: persist (debounced) whenever a setting changes.

@@ -3,7 +3,8 @@
     "notConnected": "Chưa gửi được — chưa kết nối tới host.",
     "connectionLost": "Chưa gửi được — mất kết nối trước khi host xác nhận.",
     "hostRejected": "Host từ chối lệnh.",
-    "hostRejectedReason": "Host từ chối lệnh: {reason}"
+    "hostRejectedReason": "Host từ chối lệnh: {reason}",
+    "permissionModeRefused": "Chỉ dùng được Bỏ qua quyền và Không hỏi ngay tại máy host. Hãy chọn chế độ quyền khác."
   },
   "planBar": {
     "noPlanData": "chưa có dữ liệu gói",
@@ -29,7 +30,8 @@
     "placeholderIdle": "Nhập prompt — Enter để chạy (nhắc file bằng {'@'})",
     "removeImage": "Xóa ảnh",
     "removeFile": "Xóa file",
-    "permTitle": "Chế độ quyền (chỉ UI — host sẽ hỏi cho từng lệnh gọi công cụ)",
+    "permTitle": "Chế độ quyền cho lượt gửi từ đây (Bỏ qua quyền và Không hỏi: chỉ tại máy host)",
+    "permDesktopOnly": "Chế độ này chỉ dùng được tại máy host — hãy chọn chế độ khác để gửi từ đây.",
     "modelTitle": "Model (để trống = mặc định theo engine/cài đặt)",
     "attachFile": "Đính kèm file hoặc ảnh (hoặc dán từ clipboard)",
     "collapseComposer": "Thu gọn ô soạn thảo",

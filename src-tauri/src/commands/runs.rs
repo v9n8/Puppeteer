@@ -165,21 +165,19 @@ fn apply_claude_fallback_model(cmd: &mut Command, setting: Option<&str>) {
 #[tauri::command]
 pub async fn start_run(
     app: AppHandle,
+    webview: tauri::Webview,
     db: State<'_, Db>,
     registry: State<'_, RunRegistry>,
     payload: StartRunPayload,
 ) -> Result<(), String> {
+    let payload = crate::remote::permission_ceiling::start_payload(&app, &webview, db.inner(), payload).await?;
     start_run_inner(app, db.inner().clone(), registry.inner().clone(), payload).await
 }
 
 /// Core of [`start_run`] over owned clones so the Remote Control host agent
 /// (FR-008 `start_run`) can launch a run from a background task without a Tauri
 /// `State`. `Db` (SqlitePool) and `RunRegistry` (Arc) are cheap to clone.
-///
-/// SECURITY (BR-011/CON-05): the remote path MUST pass
-/// `permission_mode_override = Some("default")`; this function honors whatever
-/// override it is given, exactly as the command does — the lock is enforced by
-/// the caller (the host agent) so the identical local behavior is preserved.
+/// A paired device's mode is checked by the caller (`remote::permission_ceiling`).
 pub(crate) async fn start_run_inner(
     app: AppHandle,
     db: Db,
@@ -1035,7 +1033,7 @@ pub(crate) fn resolve_effort(override_effort: Option<String>, default_effort: &s
 /// Resolve a run's permission mode: the per-run pick, else the project's
 /// default, else the global setting, else `default`. Runs store no mode of their
 /// own. Unknown modes count as unset.
-fn resolve_permission_mode(pick: Option<&str>, project: Option<&str>, global: &str) -> String {
+pub(crate) fn resolve_permission_mode(pick: Option<&str>, project: Option<&str>, global: &str) -> String {
     pick.filter(|m| is_valid_permission_mode(m))
         .map(str::to_string)
         .unwrap_or_else(|| crate::commands::session_defaults::fallback_permission_mode(project, global))
@@ -4575,6 +4573,7 @@ pub async fn read_run_input(db: State<'_, Db>, run_id: String) -> Result<String,
 #[tauri::command]
 pub async fn resume_run(
     app: AppHandle,
+    webview: tauri::Webview,
     db: State<'_, Db>,
     registry: State<'_, RunRegistry>,
     run_id: String,
@@ -4584,6 +4583,8 @@ pub async fn resume_run(
     style_override: Option<String>,
     override_budget: Option<bool>,
 ) -> Result<(), String> {
+    let permission_mode_override =
+        crate::remote::permission_ceiling::resume_mode(&app, &webview, db.inner(), &run_id, permission_mode_override).await?;
     resume_run_with(
         app,
         db,

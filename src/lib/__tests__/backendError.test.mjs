@@ -22,6 +22,16 @@ test('a coded error gives its message key', () => {
   )
 })
 
+test('a mode a paired device may not use gives its message key, without the quoted mode', () => {
+  assert.equal(
+    backendErrorMessage(
+      "permission_mode_not_allowed: 'bypassPermissions' cannot be used for a session started or resumed from a paired device; pick auto, acceptEdits, plan or default",
+      t,
+    ),
+    'errors.permissionModeNotAllowed',
+  )
+})
+
 test('the value the detail quotes goes to the message', () => {
   assert.equal(
     backendErrorMessage("run_type_not_startable: Run type 'rerun' cannot be started as a session.", t),
@@ -58,6 +68,7 @@ test('every code is one the backend sends', () => {
   const rust = [
     'src-tauri/src/conductor/commands.rs',
     'src-tauri/src/commands/github.rs',
+    'src-tauri/src/remote/permission_ceiling.rs',
   ].map(read).join('\n')
   for (const code of Object.keys(BACKEND_ERRORS)) {
     assert.ok(rust.includes(`"${code}: `), code)

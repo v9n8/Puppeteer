@@ -8,6 +8,7 @@ import { useToast } from '@/composables/useToast'
 import { useFocusStore } from '@/stores/focus'
 import { useFocusAiStore } from '@/stores/focusAi'
 import { aiErrorCode, type AiAnalyzeResult, type FocusTodo } from '@/lib/focus'
+import { backendErrorMessage } from '@/lib/backendError'
 
 /** "Pick a project" before starting a session on a project-less todo. */
 const pickProjectFor = ref<FocusTodo | null>(null)
@@ -23,6 +24,8 @@ export function useFocusAiActions() {
     const { code, detail } = aiErrorCode(e)
     if (code === 'cancelled') return null
     if (code && te(`focus.ai.errors.${code}`)) return t(`focus.ai.errors.${code}`)
+    const coded = backendErrorMessage(e, t)
+    if (coded) return coded
     return t('focus.ai.errors.unknown', { detail: code ? `${code}: ${detail}` : detail })
   }
 

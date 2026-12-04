@@ -180,7 +180,7 @@ async fn project_session_defaults_round_trip() {
         ProjectSessionDefaults { permission_mode: o("acceptEdits"), effort: o("low"), style: o("concise"), ..Default::default() }
     );
     // Again: nothing changes.
-    assert!(!import_session_defaults(&target, "a", by_name("api").session_defaults.as_ref().unwrap(), &mut Vec::new())
+    assert!(!import_session_defaults(&target, "a", by_name("api").session_defaults.as_ref().unwrap(), false, &mut Vec::new())
         .await
         .unwrap());
 

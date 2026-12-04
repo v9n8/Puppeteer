@@ -24,6 +24,8 @@ import { useFeaturesStore } from '@/stores/features'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { useUILayoutStore } from '@/stores/uiLayout'
 import { invoke } from '@/lib/tauri'
+import { isRemoteMode } from '@/lib/ipc/remote'
+import { isRemoteRefusedMode } from '@/lib/remotePermissionModes'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { useConductorStore } from '@/stores/conductor'
 import { useConfirm } from '@/composables/useConfirm'
@@ -122,12 +124,13 @@ export function useRunSessionCore() {
     if (applyingRemoteMeta) return
     const id = currentRunId.value
     if (!id) return
-    void invoke('set_run_meta', {
+    invoke('set_run_meta', {
       runId: id,
       engine: effectiveEngine.value || null,
       model: modelOverride.value || null,
-      permissionMode: permissionMode.value || null,
-    })
+      // A remote desktop's host refuses a refused mode whole; omit it so the rest lands.
+      permissionMode: (isRemoteMode() && isRemoteRefusedMode(permissionMode.value) ? '' : permissionMode.value) || null,
+    }).catch((e) => console.warn('[runMeta] set_run_meta failed', e))
   }
   watch([engineOverride, modelOverride, permissionMode], () => pushRunMeta())
   watch(

@@ -98,16 +98,24 @@ pub fn apply_run_meta(
 
 /// Desktop-side command: the composer pushes its current engine/model/permission
 /// selection here so the store stays authoritative and the controller mirrors it.
+/// A remote desktop's refused mode is refused whole (`permission_ceiling`).
 #[tauri::command]
-pub fn set_run_meta(
+#[allow(clippy::too_many_arguments)]
+pub async fn set_run_meta(
     app: AppHandle,
+    webview: tauri::Webview,
+    db: State<'_, crate::db::Db>,
     store: State<'_, RunMetaStore>,
     bus: State<'_, RemoteBus>,
     run_id: String,
     engine: Option<String>,
     model: Option<String>,
     permission_mode: Option<String>,
-) {
+) -> Result<(), String> {
+    use crate::remote::permission_ceiling as ceiling;
+    if ceiling::meta_refused(crate::remote::guard::from_remote_bridge(&webview), permission_mode.as_deref()) {
+        return Err(ceiling::refuse_meta(&app, db.inner(), &run_id, permission_mode.as_deref().unwrap_or_default()).await);
+    }
     apply_run_meta(
         &app,
         &store,
@@ -117,6 +125,7 @@ pub fn set_run_meta(
         model,
         permission_mode,
     );
+    Ok(())
 }
 
 /// Fill a snapshot's blank engine / model from the run's own row: what the run

@@ -7,8 +7,8 @@
 //!   scope explicitly: `allow_once`/`deny_once`, or `allow_always`/`deny_always`
 //!   (the desktop's per-project "remember" path). Anything else is rejected.
 //! - A remote `start_run` / `set_run_meta` may set any permission mode the
-//!   desktop can (parity by explicit product decision; the trust boundary is
-//!   device approval, not a locked-down remote mode).
+//!   desktop can, except `bypassPermissions` / `dontAsk`
+//!   ([`crate::remote::permission_ceiling`]).
 //! - AC-10 (BR-009): idempotency — a `request_id` is answered at most once.
 //! - AC-18 (BR-017): rate-limit 30 commands/minute per Controller.
 
@@ -237,6 +237,9 @@ pub enum RejectReason {
     RememberNotAllowed,
     /// `save_pasted_text`: the text is over the paste file's size cap.
     TooLarge,
+    /// A launch or selection in a mode a paired device may not use
+    /// ([`crate::remote::permission_ceiling`]).
+    PermissionModeNotAllowed,
 }
 
 impl RejectReason {
@@ -253,6 +256,7 @@ impl RejectReason {
             RejectReason::NotFound => "not_found",
             RejectReason::RememberNotAllowed => "remember_not_allowed",
             RejectReason::TooLarge => "too_large",
+            RejectReason::PermissionModeNotAllowed => "permission_mode_not_allowed",
         }
     }
 }

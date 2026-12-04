@@ -325,14 +325,19 @@ pub(crate) async fn write(db: &Db, project_id: &str, d: &ProjectSessionDefaults)
 }
 
 /// Replace a project's defaults for new sessions. Sessions that already ran
-/// keep their own engine, model, effort and style. Remote: allowed + audited.
+/// keep their own engine, model, effort and style. Remote: allowed + audited,
+/// but never a default mode a paired device may not launch with.
 #[tauri::command]
 pub async fn set_project_session_defaults(
     app: tauri::AppHandle,
+    webview: tauri::Webview,
     db: State<'_, Db>,
     project_id: String,
     defaults: ProjectSessionDefaults,
 ) -> Result<Project, String> {
+    use crate::remote::permission_ceiling::{default_gate_bridge, DefaultOf};
+    let (mode, action) = (defaults.permission_mode.as_deref(), "ipc:set_project_session_defaults");
+    default_gate_bridge(&app, &webview, db.inner(), DefaultOf::Project(&project_id), mode, action).await?;
     set(db.inner(), &project_id, defaults).await?;
     // The project's list of models may have changed: a paired phone gets it again.
     model_policy::notify_changed(&app);

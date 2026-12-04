@@ -11,6 +11,7 @@ import { AlertTriangle } from 'lucide-vue-next'
 import { invoke } from '@/lib/tauri'
 import { Button, Modal } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
+import { backendErrorText } from '@/lib/backendError'
 import {
   applyOutcomes, rowIds, toggleSelected, type InterruptedRun, type ResumeOutcome,
 } from '@/lib/interruptedRuns'
@@ -114,7 +115,7 @@ async function dismiss() {
           {{ rowMeta(row) }} · {{ t('interruptedRuns.mode', { mode: row.permission_mode }) }}
         </p>
         <p v-if="row.run_id in errors" class="text-2xs text-destructive">
-          {{ errors[row.run_id] || t('interruptedRuns.resumeFailed') }}
+          {{ errors[row.run_id] ? backendErrorText(errors[row.run_id], t) : t('interruptedRuns.resumeFailed') }}
         </p>
       </li>
     </ul>

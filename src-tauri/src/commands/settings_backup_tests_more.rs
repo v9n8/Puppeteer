@@ -671,6 +671,53 @@ async fn extra_args_and_bypass_permissions_are_not_imported() {
     assert_eq!(setting(&db, "default_permission_mode").await.as_deref(), Some("acceptEdits"));
 }
 
+/// From a paired device no default mode it may not launch with comes in either
+/// (`remote::permission_ceiling`); the same backup imported here still applies it.
+#[tokio::test]
+async fn a_remote_import_leaves_out_a_refused_default_mode() {
+    let db = test_db().await;
+    let bundle = |mode: &str| settings_bundle([("default_permission_mode".to_string(), mode.to_string())].into());
+    let mut report = ImportReport::default();
+    import_settings(&db, &bundle("dontAsk"), true, &mut report).await;
+    assert_eq!(setting(&db, "default_permission_mode").await, None);
+    assert_eq!(report.warnings, ["Settings that let a run do more were skipped: default_permission_mode"]);
+    // An allowed mode still travels from a paired device.
+    let mut report = ImportReport::default();
+    import_settings(&db, &bundle("plan"), true, &mut report).await;
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    assert_eq!(setting(&db, "default_permission_mode").await.as_deref(), Some("plan"));
+    // Imported at this machine, Don't ask applies.
+    let mut report = ImportReport::default();
+    import_settings(&db, &bundle("dontAsk"), false, &mut report).await;
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    assert_eq!(setting(&db, "default_permission_mode").await.as_deref(), Some("dontAsk"));
+}
+
+/// A project's default mode from a backup: the same rule, and `import_project` says
+/// whether the caller is a paired device.
+#[tokio::test]
+async fn a_remote_import_leaves_out_a_refused_project_default_mode() {
+    use crate::commands::session_defaults::load;
+    let db = test_db().await;
+    sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'shop', '/tmp/puppeteer-backup-ceiling', 'c')")
+        .execute(&db)
+        .await
+        .unwrap();
+    let entry = |mode: &str| SessionDefaultsEntry { permission_mode: Some(mode.to_string()), ..Default::default() };
+    let mut warnings = Vec::new();
+    assert!(!import_session_defaults(&db, "p1", &entry("dontAsk"), true, &mut warnings).await.unwrap());
+    assert_eq!(warnings, ["default permission mode left out: a paired device may not set it"]);
+    assert_eq!(load(&db, "p1").await.permission_mode, None);
+    let mut warnings = Vec::new();
+    assert!(import_session_defaults(&db, "p1", &entry("plan"), true, &mut warnings).await.unwrap());
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(import_session_defaults(&db, "p1", &entry("dontAsk"), false, &mut warnings).await.unwrap());
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(load(&db, "p1").await.permission_mode.as_deref(), Some("dontAsk"));
+    let src = include_str!("settings_backup.rs");
+    assert!(src.contains("import_session_defaults(db, &id, defaults, policy.is_some(), &mut warnings)"));
+}
+
 /// An agent's proposal waiting for review (`mcp_proposed`) stays out of a backup, with
 /// its project assignment; a reviewed one travels without where it came from.
 #[tokio::test]

@@ -10,6 +10,8 @@ import { useI18n } from 'vue-i18n'
 import { ArrowUpRight, Sparkles } from 'lucide-vue-next'
 import { AppSelect, Button, Card, InfoTip, Input, ToggleSwitch } from '@/components/ui'
 import { EFFORT_LEVELS, effortLevelsFor, permissionModeOptions, type SelectOption } from '@/lib/engineOptions'
+import { isRemoteMode } from '@/lib/ipc/remote'
+import { remotePermissionModeOptions } from '@/lib/remotePermissionModes'
 import { shownStyles } from '@/lib/responseStyles'
 import { INHERIT, SUBAGENT_EFFORT_LEVELS, defaultEffortChoices, defaultStyleChoices, inheritEffortChoices } from '@/lib/sessionDefaults'
 import { DEFAULT_WORKER_CAP, MAX_WORKER_CAP, MIN_WORKER_CAP, defaultWorkerCap } from '@/lib/workerCap'
@@ -171,7 +173,7 @@ const styleOptions = computed(() => {
         <AppSelect
           size="sm"
           v-model="settings.default_permission_mode"
-          :options="permissionModeOptions(t)"
+          :options="isRemoteMode() ? remotePermissionModeOptions(t) : permissionModeOptions(t)"
         />
       </SettingsRow>
       <SettingsRow search-id="ai-defaultEffort" :label="t('settings.ai.defaultEffort')" :hint="t('settings.ai.effortHint')">

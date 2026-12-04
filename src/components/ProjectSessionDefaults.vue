@@ -25,6 +25,9 @@ import { composerDefaults, composerStyleChoices, type ProjectSessionDefaults } f
 import { defaultEffortChoices } from '@/lib/sessionDefaults'
 import { NO_STYLE, shownStyles } from '@/lib/responseStyles'
 import { projectDefaultSelect, projectValueForPick } from '@/lib/defaultMark'
+import { isRemoteMode } from '@/lib/ipc/remote'
+import { remotePermissionModeOptions } from '@/lib/remotePermissionModes'
+import { backendErrorText } from '@/lib/backendError'
 import { PASTE_MAX_MAX_CHARS, parseMaxChars, pasteSetting, type PasteAsFileSetting } from '@/lib/pasteAsFile'
 import { IS_MAC } from '@/lib/appMenu'
 import { enterUnlessIme } from '@/lib/imeKey'
@@ -63,7 +66,7 @@ async function save(field: Exclude<keyof ProjectSessionDefaults, 'enabled_models
     await projectStore.setSessionDefaults(props.project.id, { ...own.value, [field]: next })
     toast.success(t('projectDetail.sessionDefaults.saved'))
   } catch (e) {
-    toast.error(String(e))
+    toast.error(backendErrorText(e, t))
   } finally {
     saving.value = false
   }
@@ -104,8 +107,13 @@ const codexModelSelect = computed(() => {
 })
 
 // ── Permission mode ──
+// A remote desktop may not set the modes its host refuses from a paired device.
 const permissionSelect = computed(() =>
-  projectDefaultSelect(permissionModeOptions(t), own.value.permission_mode, global.value.permissionMode),
+  projectDefaultSelect(
+    isRemoteMode() ? remotePermissionModeOptions(t) : permissionModeOptions(t),
+    own.value.permission_mode,
+    global.value.permissionMode,
+  ),
 )
 
 // ── Effort: the levels of this project's engine + default model ──

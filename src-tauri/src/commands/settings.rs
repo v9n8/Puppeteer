@@ -375,6 +375,12 @@ pub async fn update_setting(
     if crate::remote::guard::from_remote_bridge(&webview) && !crate::remote::guard::remote_may_set_setting(&key) {
         return Err(crate::remote::guard::DENIED.to_string());
     }
+    // Nor raise the default permission mode past what it may launch with.
+    if key == "default_permission_mode" {
+        let action = "ipc:update_setting:default_permission_mode";
+        use crate::remote::permission_ceiling::{default_gate_bridge, DefaultOf};
+        default_gate_bridge(&app, &webview, db.inner(), DefaultOf::Global, Some(&value), action).await?;
+    }
     // A switch's own key (`inbox_api_enabled`): tell the windows and services.
     if crate::features::owner(&key).is_some() {
         return crate::features::commands::write_legacy(&app, db.inner(), set_setting(db.inner(), &key, &value)).await;

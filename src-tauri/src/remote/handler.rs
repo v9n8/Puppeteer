@@ -8,7 +8,7 @@
 //!   - allow-list gate (AC-12)
 //!   - rate-limit 30/min (AC-18)
 //!   - `respond_permission`: explicit-scope decisions + idempotency (AC-10/AC-17)
-//!   - `start_run`: permission mode FORCED to default (AC-11)
+//!   - `start_run`: never bypassPermissions / dontAsk (permission_ceiling)
 //!   - `cancel_run`, `send_chat_message`, `request_history`
 //!
 //! Every path (accepted or rejected) writes exactly one audit row (AC-14).
@@ -17,6 +17,7 @@ use crate::db::Db;
 use crate::remote::agent::{now_unix, IdleClock, IDLE_TTL_SECS};
 use crate::remote::audit;
 use crate::remote::guard;
+use crate::remote::permission_ceiling as ceiling;
 use crate::remote::command::{
     data_action_permitted, is_allowed_action, is_data_action, is_push_action, map_remote_decision,
     push_action_permitted, CommandRateLimiter, IdempotencyGuard, RejectReason,
@@ -812,6 +813,9 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
                 command_ack(ctx, cmd, false, Some(reason.as_str())).await;
                 return;
             }
+            if ceiling::pin_for_controller(ctx, cmd, action, ceiling::Scope::Project(&project_id)).await.is_none() {
+                return;
+            }
             match create_session_run_for_remote(&ctx.db, &project_id, cmd.engine.clone()).await {
                 Ok(id) => {
                     created = true;
@@ -835,16 +839,12 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
         }
     };
 
-    // Engine, model and permission mode hints from the controller are ALL
-    // honored (desktop parity). An omitted/blank permission mode leaves the
-    // override as None so `start_run_inner` falls back to the settings default.
-    // Mirror the resolved selection into the shared meta store both ways.
+    // The controller's hints; a launch takes the mode permission_ceiling checked.
     let permission_mode = cmd.permission_mode.clone().filter(|s| !s.trim().is_empty());
     let engine = cmd.engine.clone().filter(|s| !s.trim().is_empty());
     let model = cmd.model.clone().filter(|s| !s.trim().is_empty());
     let effort = cmd.effort.clone().filter(|s| !s.trim().is_empty());
     let style = cmd.style.clone().filter(|s| !s.trim().is_empty());
-    publish_run_meta(ctx, &run_id, engine.clone(), model.clone(), permission_mode.clone());
 
     // Continue-vs-fresh decision — mirrors the desktop `submitFollowUp`: an
     // existing session that already captured a conversation (`session_id`) must be
@@ -881,6 +881,8 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
     let resumable = !is_running
         && existing_session.is_some()
         && (run_engine == "claude" || run_engine == "codex");
+    let Some(launch_mode) = ceiling::launch_mode(ctx, cmd, action, &run_id, is_running).await else { return };
+    publish_run_meta(ctx, &run_id, engine.clone(), model.clone(), permission_mode);
 
     if resumable || is_running {
         // A resume/follow-up needs message content; a fresh start can rely on the
@@ -896,16 +898,17 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
         if resumable {
             let db_state = ctx.app.state::<crate::db::Db>();
             let reg_state = ctx.app.state::<crate::runs::RunRegistry>();
-            if let Err(e) = crate::commands::runs::resume_run(
+            if let Err(e) = crate::commands::runs::resume_run_with(
                 ctx.app.clone(),
                 db_state,
                 reg_state,
                 run_id.clone(),
-                permission_mode.clone(),
+                launch_mode,
                 model.clone(),
                 effort.clone(),
                 style.clone(),
                 Some(false),
+                true,
             )
             .await
             {
@@ -940,7 +943,7 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
     let payload = crate::commands::runs::StartRunPayload {
         run_id: run_id.clone(),
         engine_override: engine,
-        permission_mode_override: permission_mode,
+        permission_mode_override: launch_mode,
         prompt_override: inline_mentions(cmd.text.as_deref(), &cmd.mentions),
         model_override: model,
         effort_override: effort,
@@ -1004,7 +1007,7 @@ fn publish_run_meta(
         run_id,
         engine,
         model,
-        permission_mode,
+        permission_mode.filter(|m| !ceiling::refused(m)),
     );
 }
 
@@ -1017,6 +1020,9 @@ async fn handle_set_run_meta(ctx: &HandlerCtx, cmd: &CmdPayload) {
         reject(ctx, action, None, RejectReason::Malformed).await;
         return;
     };
+    if !ceiling::meta_allowed(ctx, cmd, action, &run_id).await {
+        return;
+    }
     publish_run_meta(
         ctx,
         &run_id,

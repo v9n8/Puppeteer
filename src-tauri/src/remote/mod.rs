@@ -34,6 +34,7 @@ pub mod login;
 pub mod meta;
 pub mod outbound;
 pub mod paste;
+pub mod permission_ceiling;
 pub mod protocol;
 pub mod push;
 pub mod read_mark;

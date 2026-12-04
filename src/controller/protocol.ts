@@ -1308,8 +1308,8 @@ export interface TurnInput {
  * Build the command for sending one composer turn to the bound run. A running
  * run takes a follow-up (`send_chat_message`); an idle/finished run is
  * (re)started (`start_run`) — mirrors the desktop running-vs-start decision.
- * Never carries an honored permission mode: the Host forces `default` for exec
- * (CON-05/BR-011); `permission_mode` rides along for the Host's UI/audit only.
+ * The Host honours `permission_mode`, but refuses Bypass permissions / Don't
+ * ask for a turn from a paired device (remote/permission_ceiling.rs).
  */
 export function sendTurnCmd(runId: string, input: TurnInput, running: boolean): CmdPayload {
   return withTurn(

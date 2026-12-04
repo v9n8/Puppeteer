@@ -24,11 +24,11 @@ import {
   filterEnabledOptions,
   combinedModelOptions,
   engineForModel,
-  permissionModeOptions,
   type FetchedModel,
   type SelectOption,
 } from '@/lib/engineOptions'
 import { markDefault } from '@/lib/defaultMark'
+import { remotePermissionChoices } from '@/lib/remotePermissionModes'
 import { isImeKey } from '@/lib/imeKey'
 import { keepIndexInList } from '@/lib/listCursor'
 import { pasteFileName, type PasteAsFileSetting } from '@/lib/pasteAsFile'
@@ -135,15 +135,11 @@ const modelOptions = computed(() =>
 )
 // A run with no pick of its own reports an empty mode: the select shows the
 // default the Host resolves it to, marked ★. An older Host does not send that
-// default, so the Default row stays then.
-const permissionDefault = computed(() =>
-  permissionModeOptions(t).some((o) => o.value === props.defaultPermissionMode) ? props.defaultPermissionMode : '',
-)
-const shownPermissionMode = computed(() => props.permissionMode || permissionDefault.value)
-const permissionOptions = computed(() =>
-  permissionDefault.value
-    ? markDefault(permissionModeOptions(t), permissionDefault.value)
-    : [{ value: '', label: t('controller.composer.modelDefault') }, ...permissionModeOptions(t)],
+// default, so the Default row stays then. The Host refuses a turn from here in
+// Bypass permissions / Don't ask, so they are not offered, and a pick or default
+// in one of them gets a hint instead.
+const permissionChoices = computed(() =>
+  remotePermissionChoices(t, props.permissionMode, props.defaultPermissionMode, t('controller.composer.modelDefault')),
 )
 // Engine implied by the current pick; falls back to the run's engine (from Host
 // meta) when Default is selected, so Claude-only UI still keys off the right one.
@@ -860,14 +856,15 @@ function onKeydown(e: KeyboardEvent): void {
                     {{ t('controller.composer.permissionSetting') }}
                   </p>
                   <AppSelect
-                    :model-value="shownPermissionMode"
+                    :model-value="permissionChoices.shown"
                     size="sm"
-                    :options="permissionOptions"
+                    :options="permissionChoices.options"
                     :disabled="running"
                     class="h-8 w-full"
                     :title="t('controller.composer.permTitle')"
                     @update:model-value="emit('update:permissionMode', $event)"
                   />
+                  <p v-if="permissionChoices.blocked" class="text-2xs text-warning">{{ t('controller.composer.permDesktopOnly') }}</p>
                 </div>
               </div>
             </div>
