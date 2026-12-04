@@ -44,8 +44,9 @@ export function useRunConductor(core: RunSessionCore) {
   })
   // ── Agents panel open/rail ──────────────────────────────────────────────────
   // The panel exists only once there is a worker or a sub-agent to list
-  // (useRunSubagents), and then it starts open. A manual toggle is remembered
-  // per session (anchor id) for this app run and then always wins.
+  // (useRunSubagents), and then it starts as the thin rail: opening it takes
+  // the user's click, so a narrow window keeps its width for the conversation.
+  // A manual toggle is remembered per session (anchor id) for this app run.
   // The worker count also reads the run list (stable across session switches),
   // so the panel doesn't flash away while the new detail is loading.
   const workerPanelChoice = ref(new Map<string, boolean>())
@@ -56,7 +57,7 @@ export function useRunConductor(core: RunSessionCore) {
   })
   const workerPanelOpen = computed(() => {
     const id = conductorAnchorId.value
-    return (id ? workerPanelChoice.value.get(id) : undefined) ?? true
+    return (id ? workerPanelChoice.value.get(id) : undefined) ?? false
   })
   function setWorkerPanelOpen(open: boolean) {
     const id = conductorAnchorId.value

@@ -52,12 +52,33 @@ const {
 const composerRoot = ref<HTMLElement | null>(null)
 const paneWidth = ref(WIDE_FALLBACK)
 let paneObserver: ResizeObserver | null = null
+// The pane width the full toolbar needed when it last overflowed; below it the
+// chips stay folded. Measured because a checklist, a long account name or the
+// Vietnamese labels need more than the fixed widths allow, and the chips then
+// squeezed into each other (seen with the agents panel open).
+const toolbarRow = ref<HTMLElement | null>(null)
+const toolbarStart = ref<HTMLElement | null>(null)
+const toolbarEnd = ref<HTMLElement | null>(null)
+const fullChipsNeed = ref(0)
+function measureToolbar() {
+  const row = toolbarRow.value
+  if (!row || compactChips.value) return
+  const over = row.scrollWidth - row.clientWidth
+  if (over > 0) fullChipsNeed.value = paneWidth.value + over
+}
+// Another session has other chips: measure again.
+watch(currentRunId, () => { fullChipsNeed.value = 0 })
 onMounted(() => {
   const el = composerRoot.value
   if (!el || typeof ResizeObserver === 'undefined') return
   paneWidth.value = el.clientWidth
-  paneObserver = new ResizeObserver(() => { paneWidth.value = el.clientWidth })
-  paneObserver.observe(el)
+  // In the full layout neither toolbar group shrinks, so a chip growing (its
+  // label loaded, a run action shown) resizes a group and re-runs the check.
+  paneObserver = new ResizeObserver(() => {
+    paneWidth.value = el.clientWidth
+    measureToolbar()
+  })
+  for (const target of [el, toolbarStart.value, toolbarEnd.value]) if (target) paneObserver.observe(target)
 })
 onBeforeUnmount(() => paneObserver?.disconnect())
 const { panel: runSettingsPanel, pos: runSettingsPos } = useRunSettingsPanel(runSettingsRoot)
@@ -65,7 +86,10 @@ const runSettingsTitle = computed(() =>
   t('run.runSettingsTitle', { engine: [engineBadgeLabel.value, composerModelLabel.value].filter(Boolean).join(' · ') }),
 )
 const compactChips = computed(() =>
-  hideOptionalChips(paneWidth.value, { hasRunActions: currentStatus.value === 'running' || !!editingMessage.value }),
+  hideOptionalChips(paneWidth.value, {
+    hasRunActions: currentStatus.value === 'running' || !!editingMessage.value,
+    fullNeeds: fullChipsNeed.value,
+  }),
 )
 
 // A pasted or restored `@path` needs the project file list to show as a chip;
@@ -331,136 +355,138 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
         </div>
 
         <!-- Footer toolbar: attachments/actions plus compact run settings menu -->
-        <div class="flex items-center gap-1.5 border-t border-border px-2 py-1.5">
-          <Button
-            variant="ghost"
-            size="icon"
-            class="shrink-0"
-            :disabled="sendingFollowUp"
-            :title="t('run.attachFile')"
-            :aria-label="t('run.attachFile')"
-            @click="onPickFiles"
-          >
-            <Paperclip class="h-3.5 w-3.5" />
-          </Button>
-          <CapturePicker
-            :project-id="projectId"
-            :disabled="sendingFollowUp"
-            @insert="insertCaptureRef"
-            @picked="linkPicked"
-          />
-          <TodoChecklistPicker
-            v-if="composerChecklist"
-            :todos="composerChecklist"
-            :disabled="sendingFollowUp"
-            @apply="applyChecklist"
-          />
-          <div
-            ref="runSettingsRoot"
-            class="relative inline-flex min-w-0"
-            @keydown.esc.stop="closeRunSettingsMenu"
-          >
+        <div ref="toolbarRow" class="flex items-center gap-1.5 border-t border-border px-2 py-1.5">
+          <div ref="toolbarStart" class="flex items-center gap-1.5" :class="compactChips ? 'min-w-0' : 'shrink-0'">
             <Button
-              variant="outline"
-              size="xs"
-              class="min-w-0 rounded-sm font-normal"
-              :class="compactChips ? 'gap-0.5 px-1.5' : 'gap-1.5 px-2'"
-              :title="runSettingsTitle"
-              :aria-label="runSettingsTitle"
-              aria-haspopup="dialog"
-              :aria-expanded="runSettingsOpen"
-              @click.stop="toggleRunSettingsMenu"
+              variant="ghost"
+              size="icon"
+              class="shrink-0"
+              :disabled="sendingFollowUp"
+              :title="t('run.attachFile')"
+              :aria-label="t('run.attachFile')"
+              @click="onPickFiles"
             >
-              <EngineMark :engine="effectiveEngine" class="h-3.5 w-3.5 shrink-0" />
-              <span v-if="!compactChips" class="text-xs shrink-0">{{ engineBadgeLabel }}</span>
-              <span
-                v-if="composerModelLabel && !compactChips"
-                class="max-w-[9rem] truncate font-mono text-2xs text-muted-foreground"
-                :title="composerModelLabel"
-              >· {{ composerModelLabel }}</span>
-              <ChevronDown
-                class="h-3 w-3 shrink-0 text-muted-foreground transition-transform duration-200"
-                :class="{ 'rotate-180': runSettingsOpen }"
-              />
+              <Paperclip class="h-3.5 w-3.5" />
             </Button>
-            <Teleport to="body">
-              <transition
-                enter-active-class="transition duration-150 ease-out"
-                enter-from-class="opacity-0 translate-y-1"
-                leave-active-class="transition duration-100 ease-in"
-                leave-to-class="opacity-0 translate-y-1"
+            <CapturePicker
+              :project-id="projectId"
+              :disabled="sendingFollowUp"
+              @insert="insertCaptureRef"
+              @picked="linkPicked"
+            />
+            <TodoChecklistPicker
+              v-if="composerChecklist"
+              :todos="composerChecklist"
+              :disabled="sendingFollowUp"
+              @apply="applyChecklist"
+            />
+            <div
+              ref="runSettingsRoot"
+              class="relative inline-flex min-w-0"
+              @keydown.esc.stop="closeRunSettingsMenu"
+            >
+              <Button
+                variant="outline"
+                size="xs"
+                class="min-w-0 rounded-sm font-normal"
+                :class="compactChips ? 'gap-0.5 px-1.5' : 'gap-1.5 px-2'"
+                :title="runSettingsTitle"
+                :aria-label="runSettingsTitle"
+                aria-haspopup="dialog"
+                :aria-expanded="runSettingsOpen"
+                @click.stop="toggleRunSettingsMenu"
               >
-                <div
-                  v-if="runSettingsOpen"
-                  ref="runSettingsPanel"
-                  data-run-settings-panel
-                  role="dialog"
-                  class="fixed z-50 w-72 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-1rem)] overflow-y-auto rounded-md border border-border bg-popover p-3 shadow-lg shadow-black/20"
-                  :style="{ left: `${runSettingsPos.left}px`, top: `${runSettingsPos.top}px` }"
-                  :aria-label="t('run.runSettingsMenu')"
-                  @keydown.esc.stop="closeRunSettingsMenu"
+                <EngineMark :engine="effectiveEngine" class="h-3.5 w-3.5 shrink-0" />
+                <span v-if="!compactChips" class="text-xs shrink-0">{{ engineBadgeLabel }}</span>
+                <span
+                  v-if="composerModelLabel && !compactChips"
+                  class="max-w-[9rem] truncate font-mono text-2xs text-muted-foreground"
+                  :title="composerModelLabel"
+                >· {{ composerModelLabel }}</span>
+                <ChevronDown
+                  class="h-3 w-3 shrink-0 text-muted-foreground transition-transform duration-200"
+                  :class="{ 'rotate-180': runSettingsOpen }"
+                />
+              </Button>
+              <Teleport to="body">
+                <transition
+                  enter-active-class="transition duration-150 ease-out"
+                  enter-from-class="opacity-0 translate-y-1"
+                  leave-active-class="transition duration-100 ease-in"
+                  leave-to-class="opacity-0 translate-y-1"
                 >
-                  <div class="space-y-3">
-                    <div class="space-y-1.5">
-                      <div class="flex items-center gap-1.5 text-2xs font-medium uppercase text-muted-foreground">
-                        <Sparkles class="h-3 w-3 shrink-0" />
-                        <span>{{ t('run.modelSetting') }}</span>
+                  <div
+                    v-if="runSettingsOpen"
+                    ref="runSettingsPanel"
+                    data-run-settings-panel
+                    role="dialog"
+                    class="fixed z-50 w-72 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-1rem)] overflow-y-auto rounded-md border border-border bg-popover p-3 shadow-lg shadow-black/20"
+                    :style="{ left: `${runSettingsPos.left}px`, top: `${runSettingsPos.top}px` }"
+                    :aria-label="t('run.runSettingsMenu')"
+                    @keydown.esc.stop="closeRunSettingsMenu"
+                  >
+                    <div class="space-y-3">
+                      <div class="space-y-1.5">
+                        <div class="flex items-center gap-1.5 text-2xs font-medium uppercase text-muted-foreground">
+                          <Sparkles class="h-3 w-3 shrink-0" />
+                          <span>{{ t('run.modelSetting') }}</span>
+                        </div>
+                        <AppSelect
+                          :model-value="shownModel(modelOverride, defaultModel, modelOptions)"
+                          @update:model-value="onModelSelect"
+                          size="sm"
+                          :options="modelOptions"
+                          :disabled="currentStatus === 'running'"
+                          class="w-full"
+                          :title="t('run.modelTitle')"
+                        >
+                          <template #leading>
+                            <Sparkles class="h-3 w-3 text-muted-foreground shrink-0" />
+                          </template>
+                        </AppSelect>
                       </div>
-                      <AppSelect
-                        :model-value="shownModel(modelOverride, defaultModel, modelOptions)"
-                        @update:model-value="onModelSelect"
-                        size="sm"
-                        :options="modelOptions"
-                        :disabled="currentStatus === 'running'"
-                        class="w-full"
-                        :title="t('run.modelTitle')"
-                      >
-                        <template #leading>
-                          <Sparkles class="h-3 w-3 text-muted-foreground shrink-0" />
-                        </template>
-                      </AppSelect>
-                    </div>
-                    <div v-if="compactChips && effortLevelsNow.length" class="space-y-1.5">
-                      <div class="flex items-center gap-1.5 text-2xs font-medium uppercase text-muted-foreground">
-                        <Gauge class="h-3 w-3 shrink-0" />
-                        <span>{{ t('run.runOptions.effort') }}</span>
+                      <div v-if="compactChips && effortLevelsNow.length" class="space-y-1.5">
+                        <div class="flex items-center gap-1.5 text-2xs font-medium uppercase text-muted-foreground">
+                          <Gauge class="h-3 w-3 shrink-0" />
+                          <span>{{ t('run.runOptions.effort') }}</span>
+                        </div>
+                        <AppSelect
+                          :model-value="effortValue"
+                          size="sm"
+                          :options="effortOptions"
+                          class="w-full"
+                          :aria-label="t('run.runOptions.effort')"
+                          @update:model-value="effortPick = $event"
+                        />
                       </div>
-                      <AppSelect
-                        :model-value="effortValue"
-                        size="sm"
-                        :options="effortOptions"
-                        class="w-full"
-                        :aria-label="t('run.runOptions.effort')"
-                        @update:model-value="effortPick = $event"
+                      <div v-if="compactChips" class="space-y-1.5">
+                        <div class="flex items-center gap-1.5 text-2xs font-medium uppercase text-muted-foreground">
+                          <MessageSquareText class="h-3 w-3 shrink-0" />
+                          <span>{{ t('run.runOptions.style') }}</span>
+                        </div>
+                        <AppSelect
+                          :model-value="styleValue"
+                          size="sm"
+                          :options="styleOptions"
+                          class="w-full"
+                          :aria-label="t('run.runOptions.style')"
+                          @update:model-value="pickStyle"
+                        />
+                      </div>
+                      <RunMcpSection
+                        v-if="currentRunId"
+                        :run-id="currentRunId"
+                        :running="currentStatus === 'running'"
                       />
                     </div>
-                    <div v-if="compactChips" class="space-y-1.5">
-                      <div class="flex items-center gap-1.5 text-2xs font-medium uppercase text-muted-foreground">
-                        <MessageSquareText class="h-3 w-3 shrink-0" />
-                        <span>{{ t('run.runOptions.style') }}</span>
-                      </div>
-                      <AppSelect
-                        :model-value="styleValue"
-                        size="sm"
-                        :options="styleOptions"
-                        class="w-full"
-                        :aria-label="t('run.runOptions.style')"
-                        @update:model-value="pickStyle"
-                      />
-                    </div>
-                    <RunMcpSection
-                      v-if="currentRunId"
-                      :run-id="currentRunId"
-                      :running="currentStatus === 'running'"
-                    />
                   </div>
-                </div>
-              </transition>
-            </Teleport>
+                </transition>
+              </Teleport>
+            </div>
+            <RunComposerChips :compact="compactChips" />
           </div>
-          <RunComposerChips :compact="compactChips" />
 
-          <div class="ml-auto flex items-center gap-1.5 shrink-0">
+          <div ref="toolbarEnd" class="ml-auto flex items-center gap-1.5 shrink-0">
             <Button
               v-if="currentStatus === 'running'"
               variant="outline"
