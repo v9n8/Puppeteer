@@ -574,6 +574,8 @@ pub async fn drain_sidecar(
     // What the webview was last told of the background tasks and the turn
     // (`bg_tasks::publish`).
     let mut bg_last: Option<super::bg_tasks::BgSnapshot> = None;
+    // Follow-ups a turn's end handed off, delivered off this loop.
+    let mut queued_starts = super::queued_turn::QueuedStarts::default();
 
     // Watchdog: nothing may wait forever silently, and nothing is stopped or
     // answered on suspicion. Policy lives in `runs::liveness` (notices only);
@@ -649,25 +651,6 @@ pub async fn drain_sidecar(
             &format!("run:output:{}", run_id),
             serde_json::json!({ "run_id": run_id, "line": msg, "is_stderr": false, "level": "warn" }),
         );
-    }
-
-    // A turn just ended: start the next follow-up waiting for it, if any
-    // (`TurnGate`). True when one started.
-    async fn start_queued_turn(
-        app: &AppHandle,
-        db: &sqlx::SqlitePool,
-        registry: &RunRegistry,
-        buf: &Arc<TokioMutex<String>>,
-        bus: &Option<crate::remote::RemoteBus>,
-        run_id: &str,
-        generation: u64,
-    ) -> bool {
-        let (started, lost) = super::queued_turn::start_queued_prompt(db, registry, run_id, generation).await;
-        if lost > 0 {
-            let notice = super::queued_turn::queued_prompts_lost_notice(lost);
-            watchdog_line(app, buf, bus, run_id, "warn", &notice).await;
-        }
-        started
     }
 
     // Carry out the liveness decisions: notices go to the UI as a banner with a
@@ -1037,7 +1020,7 @@ pub async fn drain_sidecar(
                             // (Codex refused turn/start; the error came before it.)
                             // No `result` follows: the turn is settled here.
                             (Some(_), "_puppeteer_turn_failed") => {
-                                let next = start_queued_turn(&app, &db_pool, &registry, &log_buf, &remote_bus, &run_id, generation);
+                                let next = queued_starts.start_queued_turn(&db_pool, &registry, &run_id, generation);
                                 if !super::turn_refused::settle(&registry, &run_id, generation, live_bg_tasks, next).await {
                                     super::bg_tasks::publish(&app, &registry, &run_id, generation, &mut bg_last).await;
                                 }
@@ -1269,7 +1252,7 @@ pub async fn drain_sidecar(
                                     }
                                     let next_turn = !stopping
                                         && user_turn_ended_once
-                                        && start_queued_turn(&app, &db_pool, &registry, &log_buf, &remote_bus, &run_id, generation).await;
+                                        && queued_starts.start_queued_turn(&db_pool, &registry, &run_id, generation).await;
                                     let closing = stopping
                                         || (!next_turn && result_should_close_stdin(v, live_bg_tasks, user_turn_ended_once));
                                     if closing {
@@ -1433,8 +1416,9 @@ pub async fn drain_sidecar(
         );
     }
 
-    // Follow-ups still waiting for a turn can never start now: say so.
-    let lost = super::drain_end::lost_follow_ups(&mut *registry.lock().await, &run_id, generation);
+    // Follow-ups still waiting for a turn can never start now: say so. The
+    // starts in flight finish first, so their log lines make the final persist.
+    let lost = queued_starts.finish().await + super::drain_end::lost_follow_ups(&mut *registry.lock().await, &run_id, generation);
     if lost > 0 {
         let notice = super::queued_turn::queued_prompts_lost_notice(lost);
         watchdog_line(&app, &log_buf, &remote_bus, &run_id, "warn", &notice).await;

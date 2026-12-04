@@ -37,7 +37,16 @@ fn dead() -> SidecarInput {
 /// A live run `run_id` (DB row + registry entry) whose input is `input`.
 /// The `cat` child behind the entry is killed on drop, so a failing test
 /// leaves no process behind.
-async fn running(run_id: &str, gate: TurnGate, input: SidecarInput) -> (sqlx::SqlitePool, RunRegistry, Echo) {
+pub(crate) async fn running(run_id: &str, gate: TurnGate, input: SidecarInput) -> (sqlx::SqlitePool, RunRegistry, Echo) {
+    let db = run_db(run_id).await;
+    let registry = crate::runs::new_registry();
+    let echo = insert_live(&registry, run_id, gate).await;
+    registry.lock().await.get_mut(run_id).unwrap().stdin = Some(input);
+    (db, registry, echo)
+}
+
+/// A DB holding the running session `run_id` of a project.
+pub(crate) async fn run_db(run_id: &str) -> sqlx::SqlitePool {
     let db = sqlx::sqlite::SqlitePoolOptions::new()
         .max_connections(1)
         .connect("sqlite::memory:")
@@ -56,13 +65,10 @@ async fn running(run_id: &str, gate: TurnGate, input: SidecarInput) -> (sqlx::Sq
         .execute(&db)
         .await
         .unwrap();
-    let registry = crate::runs::new_registry();
-    let echo = insert_live(&registry, run_id, gate).await;
-    registry.lock().await.get_mut(run_id).unwrap().stdin = Some(input);
-    (db, registry, echo)
+    db
 }
 
-fn busy_with(queued: &[&str]) -> TurnGate {
+pub(crate) fn busy_with(queued: &[&str]) -> TurnGate {
     let mut gate = TurnGate { busy: true, ..Default::default() };
     for text in queued {
         gate.queued.push_back(QueuedPrompt { text: text.to_string(), images: Vec::new(), quote_set: None });
@@ -70,7 +76,7 @@ fn busy_with(queued: &[&str]) -> TurnGate {
     gate
 }
 
-fn message(run_id: &str, text: &str) -> SendUserMessagePayload {
+pub(crate) fn message(run_id: &str, text: &str) -> SendUserMessagePayload {
     SendUserMessagePayload {
         run_id: run_id.into(),
         content: text.into(),
@@ -81,13 +87,13 @@ fn message(run_id: &str, text: &str) -> SendUserMessagePayload {
     }
 }
 
-async fn log_of(registry: &RunRegistry, run_id: &str) -> String {
+pub(crate) async fn log_of(registry: &RunRegistry, run_id: &str) -> String {
     let buf = registry.lock().await.get(run_id).unwrap().log_buf.clone();
     let log = buf.lock().await.clone();
     log
 }
 
-async fn gate_of(registry: &RunRegistry, run_id: &str) -> (bool, usize, bool) {
+pub(crate) async fn gate_of(registry: &RunRegistry, run_id: &str) -> (bool, usize, bool) {
     let reg = registry.lock().await;
     let gate = &reg.get(run_id).unwrap().turn_gate;
     (gate.busy, gate.queued.len(), gate.prompt_at.is_some())

@@ -78,7 +78,7 @@ pub(crate) fn turn_began_at(worker_id: &str, at: DateTime<Utc>) {
 /// `result`, a CLI that dies at start-up writes nothing. Its end would then
 /// key as the turn before it, read already maybe, and the conductor never
 /// hear of it. A queued prompt is written only after the turn ahead has
-/// ended (`turn_ended_at`, then `start_queued_prompt`), so its begin comes
+/// ended (`turn_ended_at`, then `QueuedStarts`), so its begin comes
 /// after that end and leaves the end's key as it was. Only for a worker with
 /// a turn seen already ([`begin_if_seen`]).
 pub fn prompted(worker_id: &str) {

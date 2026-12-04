@@ -77,7 +77,7 @@ pub struct StartRunPayload {
 
 /// JSON the sidecar consumes on its `prompt` line: a flat array of
 /// `{ media_type, data }` the sidecar formats per engine.
-fn images_payload(images: &[ImageAttachment]) -> Vec<serde_json::Value> {
+pub(crate) fn images_payload(images: &[ImageAttachment]) -> Vec<serde_json::Value> {
     images
         .iter()
         .map(|img| serde_json::json!({ "media_type": img.media_type, "data": img.data }))
@@ -114,7 +114,7 @@ fn prompt_log_line(text: &str, images: &[ImageAttachment], turn: Option<i64>) ->
 /// [`prompt_log_line`] of a prompt that carried structured quotes: the record
 /// names them (`quote_set`, see `runs::quotes`) so the history view shows them
 /// as cards on the message.
-fn quoted_prompt_log_line(text: &str, images: &[ImageAttachment], turn: Option<i64>, quote_set: Option<&str>) -> String {
+pub(crate) fn quoted_prompt_log_line(text: &str, images: &[ImageAttachment], turn: Option<i64>, quote_set: Option<&str>) -> String {
     let mut line = serde_json::json!({ "type": "user", "message": { "role": "user", "content": log_user_content(text, images) } });
     if let Some(turn) = turn {
         line["turn"] = serde_json::Value::from(turn);
@@ -1694,8 +1694,8 @@ pub(crate) async fn send_user_message_inner(
             .to_string()
     });
     // A turn is running: the message waits for it to end and starts then as a
-    // turn of its own (`TurnGate`, `start_queued_prompt`). Not logged yet and
-    // no turn number: both come when it starts.
+    // turn of its own (`TurnGate`, `queued_turn::QueuedStarts`). Not logged
+    // yet and no turn number: both come when it starts.
     let held = {
         let mut reg = registry.lock().await;
         let handle = reg
@@ -1749,7 +1749,7 @@ pub(crate) async fn send_user_message_inner(
     Ok(turn)
 }
 
-const FOLLOW_UP_REFUSED: &str = "run does not accept follow-up input";
+pub(crate) const FOLLOW_UP_REFUSED: &str = "run does not accept follow-up input";
 
 /// Hand the sidecar a prompt that starts a turn now. Every later turn, a
 /// resumed run's first included: the workspace is captured for Rewind first,

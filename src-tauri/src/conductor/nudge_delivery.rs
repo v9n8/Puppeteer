@@ -106,7 +106,7 @@ pub fn forget_cards(run_id: &str) {
     CARDED.lock().unwrap_or_else(|e| e.into_inner()).retain(|(conductor, worker), _| conductor != run_id && worker != run_id);
 }
 
-/// A prompt went into `run_id`'s engine (`send_prompt`, direct or queued):
+/// A prompt went into `run_id`'s engine (`send_prompt`, or `QueuedStarts`):
 /// a worker's turn begins, and a conductor with a nudge waiting learns
 /// whether it is the nudge.
 pub fn prompt_written(run_id: &str, text: &str) {

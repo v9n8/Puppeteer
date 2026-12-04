@@ -239,4 +239,4 @@ mod tests {
 // The stand-in sidecar is `cat`, which Windows does not ship.
 #[cfg(all(test, unix))]
 #[path = "stdin_writer_queued_tests.rs"]
-mod queued_tests;
+pub(crate) mod queued_tests;
