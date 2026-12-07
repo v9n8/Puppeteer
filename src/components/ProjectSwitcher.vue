@@ -260,8 +260,8 @@ onBeforeUnmount(() => {
               :data-row="index"
               role="option"
               :aria-selected="index === active"
-              class="group flex min-h-11 cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-1"
-              :class="index === active ? 'bg-accent text-foreground' : 'text-foreground/90 hover:bg-accent'"
+              class="group flex min-h-11 cursor-pointer items-center gap-2.5 rounded-sm py-1"
+              :class="[hasRecent ? 'pl-5 pr-2.5' : 'px-2.5', index === active ? 'bg-accent text-foreground' : 'text-foreground/90 hover:bg-accent']"
               @mousemove="active = index"
               @click="choose(row.project.id)"
             >

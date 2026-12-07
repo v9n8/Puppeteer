@@ -412,6 +412,16 @@ test('UX-123: the History flag filter lists the flags only: no counts, no "Manag
   for (const lang of ['en', 'vi']) assert.equal(json(`../../i18n/locales/${lang}/sessionFlags.json`).filter.projectFlags, undefined, lang)
 })
 
+test('UX-124: grouped menus indent their rows under the headings', () => {
+  const tpl = (f) => { const src = read(`../../components/${f}`); return src.slice(src.indexOf('<template>')) }
+  assert.match(tpl('ProjectSwitcher.vue'), /hasRecent \? 'pl-5 pr-2\.5' : 'px-2\.5'/)
+  assert.match(tpl('CapturePicker.vue'), /group\.label \? 'pl-5 pr-2\.5' : 'px-2\.5'/)
+  assert.equal((tpl('CommandPalette.vue').match(/rounded py-1\.5 pl-5 pr-2\.5/g) ?? []).length, 2)
+  const linked = tpl('sessions/LinkedSessionsMenu.vue')
+  assert.match(linked, /<DropdownItem class="pl-5 pr-7"/)
+  assert.match(linked, /:key="c\.id"\s+class="pl-5"/)
+})
+
 test('UR-18: the sidebar toggle sits in the sidebar top row, not the title bar', () => {
   const bar = read('../../components/app/AppTitlebar.vue')
   assert.doesNotMatch(bar, /toggleSidebar|PanelLeft|showSidebar/)

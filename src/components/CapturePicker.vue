@@ -378,8 +378,8 @@ onBeforeUnmount(() => {
             :key="it.key"
             :ref="(el) => { if (el) rowEls[flat.indexOf(it)] = el as HTMLButtonElement }"
             type="button"
-            class="flex w-full cursor-pointer items-start gap-2 rounded px-2.5 py-1.5 text-left transition-colors"
-            :class="flat[active] === it ? 'bg-accent' : 'hover:bg-accent'"
+            class="flex w-full cursor-pointer items-start gap-2 rounded py-1.5 text-left transition-colors"
+            :class="[group.label ? 'pl-5 pr-2.5' : 'px-2.5', flat[active] === it ? 'bg-accent' : 'hover:bg-accent']"
             @mouseenter="active = flat.indexOf(it)"
             @click="pick(it)"
           >

@@ -151,11 +151,11 @@ watch(
       <DropdownLabel class="px-2.5 pb-0.5 pt-1">
         {{ t('sessionLink.label') }}
       </DropdownLabel>
-      <p v-if="links.length === 0" class="px-2.5 py-1.5 text-2xs text-muted-foreground" @click.stop>
+      <p v-if="links.length === 0" class="pl-5 pr-2.5 py-1.5 text-2xs text-muted-foreground" @click.stop>
         {{ t('sessionLink.empty') }}
       </p>
       <div v-for="link in links" :key="link.runId" class="group relative">
-        <DropdownItem class="pr-7" :title="rowTitle(link)" @click="emit('openRun', link)">
+        <DropdownItem class="pl-5 pr-7" :title="rowTitle(link)" @click="emit('openRun', link)">
           <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="runStatusDot(link.status)" />
           <span class="min-w-0 flex-1 truncate">{{ runLabel(link) }}</span>
           <span v-if="link.lastActivityAt" class="shrink-0 text-2xs tabular-nums text-muted-foreground">
@@ -181,7 +181,7 @@ watch(
         <DropdownLabel class="px-2.5 pb-1 pt-1">
           {{ t('sessionLink.linkSession') }}
         </DropdownLabel>
-        <p v-if="!projectId" class="px-2.5 pb-1.5 text-2xs text-muted-foreground">
+        <p v-if="!projectId" class="pl-5 pr-2.5 pb-1.5 text-2xs text-muted-foreground">
           {{ t('sessionLink.needProject') }}
         </p>
         <template v-else>
@@ -208,6 +208,7 @@ watch(
               v-for="c in filtered"
               v-else
               :key="c.id"
+              class="pl-5"
               :title="c.statusLabel"
               @click="emit('link', c.id)"
             >
