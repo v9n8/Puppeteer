@@ -69,6 +69,7 @@ async fn no_run_starts_an_unreviewed_proposal() {
         broker_sock: "/tmp/b.sock".into(),
         project_id: "p1".into(),
         run_id: "r1".into(),
+        proxy_url: None,
     };
     let ids: HashSet<String> = ["prop".to_string(), "orphan".to_string()].into();
     let (config, _) = resolve_run_mcp_servers(&db, &ids, "claude", &launch, None).await;

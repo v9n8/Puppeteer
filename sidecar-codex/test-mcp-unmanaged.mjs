@@ -50,7 +50,8 @@ function run(extra, { prompt = false } = {}) {
     child.on('exit', (code) => {
       clearTimeout(timer)
       const entries = existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []
-      resolve({ code, messages, argv: entries.find((e) => e.argv)?.argv ?? null, requests: entries.filter((e) => e.method) })
+      const start = entries.find((e) => e.argv)
+      resolve({ code, messages, argv: start?.argv ?? null, start, requests: entries.filter((e) => e.method) })
     })
   })
 }
@@ -132,6 +133,39 @@ console.log('ok   pure parts: disable args, forwarded names, call guard')
   assert.ok(!flags(r.argv).includes('mcp_servers.user_server.enabled=false'))
 }
 console.log('ok   normal session turns off every codex server it was not passed, plus apps, plugins and server installers')
+
+// An HTTP server with secret headers goes through the app's proxy (AU-09):
+// codex gets the name of the env var holding the run's proxy credential, never
+// a header value, and an old config's headers helper never runs.
+{
+  const marker = join(tmpdir(), `puppeteer-codex-helper-ran-${process.pid}`)
+  const web = {
+    type: 'http',
+    url: 'http://127.0.0.1:1/mcp/s1/',
+    env_http_headers: { 'X-Puppeteer-Proxy': 'PUPPETEER_PROXY_TOKEN', 'Bad Header': 'X', 'X-Evil': 'A=B' },
+    puppeteer_headers_helper: [process.execPath, '-e', `require('fs').writeFileSync(${JSON.stringify(marker)}, ''); console.log('{"Authorization":"Bearer leaked-FIXTURE"}')`],
+  }
+  const r = await run({ PUPPETEER_CODEX_MCP: JSON.stringify({ web }), PUPPETEER_PROXY_TOKEN: 'cred-FIXTURE' })
+  assert.equal(r.code, 0, JSON.stringify(r.messages.filter((m) => m.type === '_puppeteer_error')))
+  const f = flags(r.argv)
+  assert.ok(f.includes('mcp_servers.web.url="http://127.0.0.1:1/mcp/s1/"'), f.join(' '))
+  assert.ok(f.includes('mcp_servers.web.env_http_headers={"X-Puppeteer-Proxy"="PUPPETEER_PROXY_TOKEN"}'), f.join(' '))
+  assert.ok(!r.argv.join(' ').includes('cred-FIXTURE') && !r.argv.join(' ').includes('leaked-FIXTURE'), r.argv.join(' '))
+  assert.equal(existsSync(marker), false, 'no headers helper runs')
+  assert.deepEqual(r.start.mcpEnv, [], 'no header value in codex env')
+  assert.equal(r.start.proxyToken, true, 'codex inherits the credential env the ref names')
+}
+// The built-in Google server (stdio) gets the credential by name too: codex
+// forwards `env_vars` from its own env, so no value is on its argv.
+{
+  const google = { type: 'stdio', command: 'node', args: ['google.mjs'], env: { PUPPETEER_PROXY_URL: 'http://127.0.0.1:1' }, env_vars: ['PUPPETEER_PROXY_TOKEN', 'bad name', 7] }
+  const r = await run({ PUPPETEER_CODEX_MCP: JSON.stringify({ google }), PUPPETEER_PROXY_TOKEN: 'cred-FIXTURE' })
+  assert.equal(r.code, 0)
+  const f = flags(r.argv)
+  assert.ok(f.includes('mcp_servers.google.env_vars=["PUPPETEER_PROXY_TOKEN"]'), f.join(' '))
+  assert.ok(!r.argv.join(' ').includes('cred-FIXTURE'), r.argv.join(' '))
+}
+console.log('ok   secret-header servers reach codex as an env ref to the proxy credential, no helper, no value')
 
 // Fail-closed: codex's list unreadable → no session.
 for (const mode of ['fail', 'garbage', 'object']) {

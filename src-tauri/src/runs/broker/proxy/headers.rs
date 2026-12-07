@@ -54,9 +54,90 @@ pub fn response(src: &HeaderMap) -> HeaderMap {
     out
 }
 
-/// A browser sent this (git never does): an `Origin` or any `Sec-Fetch-*`.
+/// The header carrying the run's proxy credential on `/mcp` and `/google`.
+pub const PROXY_CREDENTIAL: &str = "x-puppeteer-proxy";
+
+/// Request headers an MCP client needs upstream (Streamable HTTP and legacy
+/// SSE), plus any `mcp-*` protocol header (`mcp_request`). A client
+/// `Authorization` is kept but a server's secret header of the same name
+/// replaces it; no `X-Puppeteer-*`, cookie or proxy header passes.
+const MCP_REQUEST: [&str; 9] = [
+    "content-type",
+    "accept",
+    "content-length",
+    "user-agent",
+    "authorization",
+    "cache-control",
+    "last-event-id",
+    "mcp-session-id",
+    "mcp-protocol-version",
+];
+
+/// Response headers passed back to an MCP client.
+const MCP_RESPONSE: [&str; 6] =
+    ["content-type", "content-encoding", "content-length", "cache-control", "mcp-session-id", "mcp-protocol-version"];
+
+/// Request headers a Google API call needs (`Authorization` is injected).
+const GOOGLE_REQUEST: [&str; 4] = ["content-type", "accept", "content-length", "user-agent"];
+
+/// Response headers passed back to the Google server.
+const GOOGLE_RESPONSE: [&str; 6] = ["content-type", "content-encoding", "content-length", "content-disposition", "cache-control", "etag"];
+
+fn pick(src: &HeaderMap, names: &[&'static str]) -> HeaderMap {
+    let mut out = HeaderMap::new();
+    for name in names {
+        let name = HeaderName::from_static(name);
+        for v in src.get_all(&name) {
+            out.append(name.clone(), v.clone());
+        }
+    }
+    out
+}
+
+pub fn mcp_request(src: &HeaderMap) -> HeaderMap {
+    let mut out = pick(src, &MCP_REQUEST);
+    // Protocol metadata (`mcp-method`, …) newer clients send; never a secret
+    // slot of ours, and `inject` still replaces a same-name secret header.
+    for (k, v) in src.iter().filter(|(k, _)| k.as_str().starts_with("mcp-") && !MCP_REQUEST.contains(&k.as_str())) {
+        out.append(k.clone(), v.clone());
+    }
+    out
+}
+
+pub fn mcp_response(src: &HeaderMap) -> HeaderMap {
+    pick(src, &MCP_RESPONSE)
+}
+
+pub fn google_request(src: &HeaderMap) -> HeaderMap {
+    pick(src, &GOOGLE_REQUEST)
+}
+
+pub fn google_response(src: &HeaderMap) -> HeaderMap {
+    pick(src, &GOOGLE_RESPONSE)
+}
+
+/// The run credential an `/mcp` / `/google` request presents.
+pub fn proxy_credential(h: &HeaderMap) -> Option<String> {
+    h.get(PROXY_CREDENTIAL).and_then(|v| v.to_str().ok()).map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+}
+
+/// Set `name: value` (replacing what the client sent), marked sensitive. A
+/// name or value that is not a valid header is skipped (`false`).
+pub fn inject(h: &mut HeaderMap, name: &str, value: &str) -> bool {
+    let (Ok(name), Ok(mut value)) = (HeaderName::from_bytes(name.trim().as_bytes()), HeaderValue::from_str(value)) else {
+        return false;
+    };
+    value.set_sensitive(true);
+    h.insert(name, value);
+    true
+}
+
+/// A browser sent this: an `Origin`, `Sec-Fetch-Site` or `Sec-Fetch-Dest`
+/// (a browser sends both with every request). git and git-lfs send none;
+/// Node's `fetch` (the built-in Google server) sends `Sec-Fetch-Mode` only,
+/// so that one alone is not a browser.
 pub fn from_browser(h: &HeaderMap) -> bool {
-    h.contains_key(header::ORIGIN) || h.keys().any(|k| k.as_str().starts_with("sec-fetch-"))
+    h.contains_key(header::ORIGIN) || h.contains_key("sec-fetch-site") || h.contains_key("sec-fetch-dest")
 }
 
 /// `(username, password)` of an `Authorization: Basic` header.
@@ -133,11 +214,48 @@ mod tests {
     }
 
     #[test]
+    fn mcp_and_google_headers_are_allowlisted_and_secrets_replace_the_clients() {
+        let src = map(&[
+            ("content-type", "application/json"),
+            ("accept", "application/json, text/event-stream"),
+            ("mcp-session-id", "s1"),
+            ("mcp-protocol-version", "2025-06-18"),
+            ("mcp-method", "server/discover"),
+            ("authorization", "Bearer client"),
+            ("x-puppeteer-proxy", "cred"),
+            ("x-puppeteer-google-account", "a"),
+            ("cookie", "a=b"),
+            ("proxy-authorization", "x"),
+            ("host", "127.0.0.1:1"),
+        ]);
+        let mut out = mcp_request(&src);
+        let mut names: Vec<&str> = out.keys().map(|k| k.as_str()).collect();
+        names.sort();
+        assert_eq!(names, ["accept", "authorization", "content-type", "mcp-method", "mcp-protocol-version", "mcp-session-id"]);
+        assert!(inject(&mut out, "Authorization", "Bearer secret"));
+        assert_eq!(out.get_all("authorization").iter().count(), 1);
+        assert_eq!(out["authorization"], "Bearer secret");
+        assert!(out["authorization"].is_sensitive());
+        assert!(!inject(&mut out, "bad name", "x") && !inject(&mut out, "x-ok", "line\nbreak"));
+        let g = google_request(&src);
+        assert!(!g.contains_key("authorization") && !g.contains_key("x-puppeteer-proxy") && g.contains_key("accept"));
+        let up = map(&[("content-type", "text/event-stream"), ("set-cookie", "s=1"), ("www-authenticate", "Bearer"), ("mcp-session-id", "s1")]);
+        let mut names: Vec<String> = mcp_response(&up).keys().map(|k| k.to_string()).collect();
+        names.sort();
+        assert_eq!(names, ["content-type", "mcp-session-id"]);
+        assert_eq!(proxy_credential(&src).as_deref(), Some("cred"));
+        assert_eq!(proxy_credential(&map(&[("x-puppeteer-proxy", " ")])), None);
+    }
+
+    #[test]
     fn browser_requests_are_recognised() {
         assert!(from_browser(&map(&[("origin", "https://evil.io")])));
         assert!(from_browser(&map(&[("sec-fetch-site", "cross-site")])));
-        assert!(from_browser(&map(&[("Sec-Fetch-Mode", "no-cors")])));
+        assert!(from_browser(&map(&[("Sec-Fetch-Dest", "image"), ("sec-fetch-mode", "no-cors")])));
+        assert!(from_browser(&map(&[("sec-fetch-mode", "navigate"), ("sec-fetch-site", "none"), ("sec-fetch-dest", "document")])));
         assert!(!from_browser(&map(&[("user-agent", "git/2.53")])));
+        // Node's fetch: `sec-fetch-mode: cors` only, no Origin.
+        assert!(!from_browser(&map(&[("sec-fetch-mode", "cors"), ("user-agent", "node"), ("accept", "*/*")])));
     }
 
     #[test]

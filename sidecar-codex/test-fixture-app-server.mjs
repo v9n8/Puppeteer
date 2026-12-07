@@ -32,7 +32,12 @@ if (process.argv.includes('mcp')) {
 }
 // When set, record argv and every client request as JSON lines.
 const fixtureLog = process.env.PUPPETEER_FIXTURE_LOG
-if (fixtureLog) appendFileSync(fixtureLog, JSON.stringify({ argv: process.argv.slice(2) }) + '\n')
+if (fixtureLog) {
+  // Which MCP header env vars codex got (names only), and whether it has the
+  // run's proxy credential to resolve an `env_http_headers` ref.
+  const mcpEnv = Object.keys(process.env).filter((k) => k.startsWith('PUPPETEER_MCP_HTTP_'))
+  appendFileSync(fixtureLog, JSON.stringify({ argv: process.argv.slice(2), mcpEnv, proxyToken: 'PUPPETEER_PROXY_TOKEN' in process.env }) + '\n')
+}
 
 const marker = process.env.PUPPETEER_DENY_TEST_MARKER
 const mcpMode = process.env.PUPPETEER_MCP_PERMISSION_KEY_TEST === '1'

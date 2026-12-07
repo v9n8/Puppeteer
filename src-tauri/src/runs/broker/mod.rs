@@ -3,8 +3,9 @@
 //! Tools served: `gh`/`glab` (tokens), `aws` (minted creds), `az` (the linked
 //! Azure account's config dir), `terraform` (AWS and/or Azure) — all through
 //! `exec`: the app runs the tool with the credential in that child's env and
-//! relays its stdio, so no reply carries a secret. git goes through the
-//! loopback `proxy` (AU-08); `mcp` and `google` replies carry secrets until AU-09.
+//! relays its stdio, so no reply carries a secret. git, HTTP MCP headers, the
+//! conductor bearer and Google go through the loopback `proxy` (AU-08, AU-09);
+//! a stdio MCP server with secret env runs through `exec` too (`mcp_creds`).
 //!
 //! An app-wide local server (a Unix socket; a named pipe on Windows, see
 //! `pipe`) that receives NDJSON requests, applies the pure policy engine
@@ -68,40 +69,21 @@ pub struct BrokerRequest {
     /// Absent → the default account.
     #[serde(default)]
     pub azure_account: Option<String>,
-    /// terraform only: the shim found code in the config that runs outside
-    /// Terraform (`data "external"`, `local-exec`, `data "http"`), or could not
-    /// read the config (fail-closed). Absent → false (other shims never send it).
-    #[serde(default)]
-    pub tf_external_code: bool,
-    /// Up to a few `file:kind` labels backing `tf_external_code`, for the reason.
-    #[serde(default)]
-    pub tf_external_hits: Vec<String>,
-    /// mcp only: the MCP server whose env/headers are wanted — a user server's
-    /// id, or `@conductor` (see `mcp_creds`).
+    /// mcp only: the user stdio server to start (see `mcp_creds`).
     #[serde(default)]
     pub server: Option<String>,
-    /// google only: mint a fresh access token instead of reusing the cached one
-    /// (the server got a 401).
-    #[serde(default)]
-    pub refresh: bool,
     /// `op:"exec"`: the app runs the tool (see `exec`).
     #[serde(flatten)]
     pub exec: exec::ExecFields,
 }
 
-/// Response returned to the shim (one NDJSON line). `token` / `env` /
-/// `headers` (google, MCP) are secret and go in AU-09; gh / glab / aws /
-/// az / terraform only ever get a non-secret decision line (`exec`).
+/// Response returned to the client (one NDJSON line): a non-secret decision
+/// only, for every tool. Never add a secret field (AU-06 ADR, P1).
 #[derive(Serialize, Default)]
 pub struct BrokerResponse {
     pub decision: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    /// google. Secret.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub token: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host: Option<String>,
     /// Label of the AWS account used (not a secret), so the aws shim can tell
     /// the agent which account a `--profile` resolved to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -110,12 +92,6 @@ pub struct BrokerResponse {
     /// stderr for an MFA rejection.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub azure: bool,
-    /// mcp: env a user stdio server is started with. Secret values.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub env: Option<std::collections::HashMap<String, String>>,
-    /// mcp: headers for an HTTP/SSE server (incl. the conductor's bearer). Secret values.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub headers: Option<std::collections::HashMap<String, String>>,
 }
 
 impl BrokerResponse {
@@ -123,21 +99,6 @@ impl BrokerResponse {
         BrokerResponse {
             decision: "deny".into(),
             reason: Some(reason.into()),
-            ..Default::default()
-        }
-    }
-    /// google only (AU-09 removes it).
-    fn allow_token(token: String, host: String) -> Self {
-        BrokerResponse { decision: "allow".into(), token: Some(token), host: Some(host), ..Default::default() }
-    }
-    fn allow_mcp(
-        env: std::collections::HashMap<String, String>,
-        headers: std::collections::HashMap<String, String>,
-    ) -> Self {
-        BrokerResponse {
-            decision: "allow".into(),
-            env: Some(env),
-            headers: Some(headers),
             ..Default::default()
         }
     }
@@ -504,10 +465,10 @@ async fn process_line(
         Some(_) => {}
     }
 
-    // MCP credentials (Google access tokens, MCP server env/headers) are not
-    // command invocations; they have their own fail-closed path.
+    // MCP servers and Google are not command invocations; they have their own
+    // fail-closed path.
     if mcp_creds::handles(&req.tool) {
-        return mcp_creds::process(&req, db, resolver, app).await;
+        return mcp_creds::process(req, db, resolver, granted).await;
     }
     if let Err(reason) = exec::prepare(&mut req, cfg).await {
         audit::audit_request(req.run_id.as_deref().unwrap_or("?"), &req.tool, &req.argv, "deny", Some(&reason));
@@ -532,12 +493,8 @@ async fn process_line(
     let decision = policy::evaluate_policy(&req.tool, &req.argv);
     let decision = match req.tool.as_str() {
         "az" => az_subscription_guard(db, &req, decision).await,
-        "terraform" => policy::escalate_terraform_external_code(
-            decision,
-            &req.argv,
-            req.tf_external_code,
-            &req.tf_external_hits,
-        ),
+        // The app scans the dir it runs terraform in; a client claim is ignored.
+        "terraform" => exec::tf_scan::escalate(decision, &req, cfg).await,
         _ => decision,
     };
 
@@ -1098,7 +1055,7 @@ mod tests {
     /// `env`) runs; `env` holds what it printed (empty on Windows).
     async fn round_trip(db: Db, approver: Arc<dyn Approver>, req_json: &str) -> exec::tests::Reply {
         let resolver: Arc<dyn ApproverResolver> = Arc::new(StaticResolver(approver));
-        let exec = exec::ExecConfig { search_path: Some(exec::tests::fake_tools()), shim_dir: None };
+        let exec = exec::tests::exec_config();
         let handle = start_broker(db, BrokerConfig { socket_label: test_socket_label(), resolver, app: None, exec }).await.unwrap();
         exec::tests::exchange(connect(&handle.path).await, &exec::tests::as_exec(req_json)).await
     }
@@ -1347,39 +1304,6 @@ mod tests {
         .await;
         assert_eq!(resp.decision, "deny");
         assert!(resp.reason.unwrap().starts_with("feature_disabled:"));
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[tokio::test]
-    async fn round_trip_terraform_external_code_asks() {
-        let db = mem_db().await;
-        let dir = link_azure(&db, "p1", true).await;
-        // Flag set → plan becomes Ask; a rejecting approver turns it into deny
-        // with the escalation reason and no credentials.
-        let resp = round_trip(
-            db.clone(),
-            Arc::new(FixedApprover(false)),
-            r#"{"project_id":"p1","run_id":"r1","tool":"terraform","argv":["plan"],"tf_external_code":true,"tf_external_hits":["main.tf:data.external"]}"#,
-        )
-        .await;
-        assert_eq!(resp.decision, "deny");
-        assert!(resp.reason.unwrap().contains("data.external in main.tf"));
-        // Approved → proceeds with credentials.
-        let resp = round_trip(
-            db.clone(),
-            Arc::new(FixedApprover(true)),
-            r#"{"project_id":"p1","run_id":"r1","tool":"terraform","argv":["plan"],"tf_external_code":true}"#,
-        )
-        .await;
-        assert_eq!(resp.decision, "allow");
-        // Field absent (older shim) → plain Allow without asking.
-        let resp = round_trip(
-            db,
-            Arc::new(FixedApprover(false)),
-            r#"{"project_id":"p1","run_id":"r1","tool":"terraform","argv":["plan"]}"#,
-        )
-        .await;
-        assert_eq!(resp.decision, "allow");
         let _ = std::fs::remove_dir_all(dir);
     }
 

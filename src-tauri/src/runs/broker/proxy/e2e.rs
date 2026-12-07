@@ -292,7 +292,7 @@ async fn gh_and_glab_children_get_no_git_wiring_and_see_the_real_remote() {
     let _tools = TempDir(PathBuf::from(&tools));
     let search_path = format!("{tools}:{}", git_bin.parent().unwrap().display());
     let resolver: Arc<dyn ApproverResolver> = Arc::new(StaticResolver(Arc::new(DenyAllApprover)));
-    let exec = ExecConfig { search_path: Some(search_path), shim_dir: None };
+    let exec = ExecConfig { search_path: Some(search_path), ..Default::default() };
     let handle = start_broker(db, BrokerConfig { socket_label: test_socket_label(), resolver, app: None, exec }).await.unwrap();
 
     // The run env the agent's shell has, sent as the request env.

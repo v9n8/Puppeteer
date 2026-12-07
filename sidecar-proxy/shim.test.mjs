@@ -9,7 +9,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { ask, pathWithoutDir, resolveReal, azureMfaRequired, gitAccountSelector, cloudAccountSelector, stripAwsProfileArgs, buildExecRequest, exitCodeFor, AZURE_MFA_HINT } from './shim.mjs'
+import { pathWithoutDir, resolveReal, azureMfaRequired, gitAccountSelector, cloudAccountSelector, stripAwsProfileArgs, buildExecRequest, exitCodeFor, AZURE_MFA_HINT } from './shim.mjs'
 import { FRAME, encodeFrame } from './relay.mjs'
 
 test('pathWithoutDir removes only the given dir', () => {
@@ -46,33 +46,6 @@ test('stripAwsProfileArgs: drops --profile and reports its value', () => {
   assert.deepEqual(stripAwsProfileArgs(['s3', 'ls', '--profile', 'prod']), { argv: ['s3', 'ls'], stripped: true, profile: 'prod' })
   assert.deepEqual(stripAwsProfileArgs(['--profile=dev', 'sts', 'get-caller-identity']), { argv: ['sts', 'get-caller-identity'], stripped: true, profile: 'dev' })
   assert.deepEqual(stripAwsProfileArgs(['s3', 'ls']), { argv: ['s3', 'ls'], stripped: false, profile: null })
-})
-
-test('ask: one NDJSON round trip over the broker endpoint (named pipe on Windows)', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puppeteer-shim-'))
-  const endpoint = process.platform === 'win32'
-    ? `\\\\.\\pipe\\${path.basename(dir)}`
-    : path.join(dir, 'b.sock')
-  let received = null
-  const server = net.createServer((c) => {
-    let buf = ''
-    c.on('data', (d) => {
-      buf += d
-      const nl = buf.indexOf('\n')
-      if (nl < 0) return
-      received = JSON.parse(buf.slice(0, nl))
-      c.end(JSON.stringify({ decision: 'deny', reason: 'test' }) + '\n')
-    })
-  })
-  await new Promise((r) => server.listen(endpoint, r))
-  try {
-    const resp = await ask(endpoint, { project_id: 'p1', tool: 'gh', argv: ['pr', 'list'], host: null })
-    assert.deepEqual(resp, { decision: 'deny', reason: 'test' })
-    assert.deepEqual(received, { project_id: 'p1', tool: 'gh', argv: ['pr', 'list'], host: null })
-  } finally {
-    await new Promise((r) => server.close(r))
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
 })
 
 test('resolveReal skips the shim dir and, on Windows, follows PATHEXT', () => {
@@ -133,13 +106,14 @@ test('buildExecRequest: aws --profile goes only in aws_profile', () => {
   }
 })
 
-test('buildExecRequest: terraform still sends its scan until the app runs it', () => {
+test('buildExecRequest: terraform claims nothing about its config (the app scans it)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puppeteer-shim-'))
   try {
     fs.writeFileSync(path.join(dir, 'main.tf'), 'data "external" "x" {\n  program = ["sh", "x.sh"]\n}\n')
     const { req } = buildExecRequest('terraform', ['plan'], {}, dir)
-    assert.equal(req.tf_external_code, true)
-    assert.ok(req.tf_external_hits.length > 0)
+    assert.equal('tf_external_code' in req, false)
+    assert.equal('tf_external_hits' in req, false)
+    assert.equal(req.cwd, dir)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }

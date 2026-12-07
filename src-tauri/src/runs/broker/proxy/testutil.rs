@@ -130,6 +130,39 @@ pub async fn fake_upstream(ca: &TestCa, on: Handler) -> FakeUpstream {
     FakeUpstream { addr, seen, task }
 }
 
+/// [`fake_upstream`] without TLS (an `http://` MCP server, the conductor).
+pub async fn fake_plain_upstream(on: Handler) -> FakeUpstream {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let seen: Arc<Mutex<Vec<Seen>>> = Default::default();
+    let seen2 = seen.clone();
+    let task = tokio::spawn(async move {
+        loop {
+            let Ok((tcp, _)) = listener.accept().await else { return };
+            let (on, seen) = (on.clone(), seen2.clone());
+            tokio::spawn(async move {
+                let svc = hyper::service::service_fn(move |req: hyper::Request<hyper::body::Incoming>| {
+                    let (on, seen) = (on.clone(), seen.clone());
+                    async move {
+                        let (parts, body) = req.into_parts();
+                        let body = axum::body::to_bytes(Body::new(body), usize::MAX).await.unwrap_or_default();
+                        let s = Seen {
+                            method: parts.method,
+                            uri: parts.uri.path_and_query().map(|p| p.to_string()).unwrap_or_default(),
+                            headers: parts.headers,
+                            body,
+                        };
+                        seen.lock().unwrap().push(s.clone());
+                        Ok::<_, std::convert::Infallible>(on(s).await)
+                    }
+                });
+                let _ = hyper::server::conn::http1::Builder::new().serve_connection(hyper_util::rt::TokioIo::new(tcp), svc).await;
+            });
+        }
+    });
+    FakeUpstream { addr, seen, task }
+}
+
 /// Records every approve call and answers `allow`.
 pub struct Recorder {
     pub allow: bool,
@@ -198,8 +231,9 @@ pub async fn harness(db: crate::db::Db, approver: Arc<dyn Approver>, ca: &TestCa
         extra_roots_pem: vec![ca.ca_pem.clone().into_bytes()],
         no_proxy: true,
         authority_map: map.iter().map(|(k, v)| (k.to_string(), v.clone())).collect(),
+        google_token: None,
     };
     let resolver = Arc::new(OneApprover { approver, runs: runs.clone() });
-    let proxy = start_proxy(ProxyConfig { db, resolver, runs: runs.clone(), upstream }).await.unwrap();
+    let proxy = start_proxy(ProxyConfig { db, resolver, runs: runs.clone(), upstream, conductor: None }).await.unwrap();
     Harness { proxy, credential: minted.credential, guard: Some(guard) }
 }

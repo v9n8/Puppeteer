@@ -1,21 +1,20 @@
 // Shared plumbing for the built-in `google` MCP server (Drive / Gmail / Calendar).
 //
-// - OAuth: asks Puppeteer's credential broker (PUPPETEER_BROKER_SOCK, the socket the
-//   gh shim uses) for a short-lived access token per account, so long runs keep
-//   working. Refresh tokens and the OAuth client
-//   secret never reach this process: its env and command line are readable by
+// - Auth: every Google API call goes to Puppeteer's loopback proxy
+//   (PUPPETEER_PROXY_URL, presenting the run's PUPPETEER_PROXY_TOKEN), which adds
+//   the account's short-lived access token app-side and forwards the call to
+//   `*.googleapis.com` only. No access token, refresh token or OAuth client
+//   secret ever reaches this process: its env and command line are readable by
 //   any process of the same user, the agent's own shell included.
-// - `gapi()`: thin authenticated fetch wrapper over the Google REST APIs.
+// - `gfetch()` / `gapi()`: fetch wrappers over the Google REST APIs.
 // - `runServer()`: hand-rolled JSON-RPC 2.0 stdio loop (async handlers), matching
 //   the built-in puppeteer server's protocol. Only JSON frames go to stdout; logs to
 //   stderr. Zero runtime dependencies (Node 18+ global fetch).
 
 import { AsyncLocalStorage } from 'node:async_hooks';
-import net from 'node:net';
 
-// The broker caches minted tokens itself and may hand out one that is already
-// most of an hour old, so only hold it briefly (asking again is a local call).
-const TOKEN_TTL_MS = 5 * 60_000;
+// The hosts the proxy serves (it refuses any other).
+const GOOGLE_HOST = /^([a-z0-9-]+\.)*googleapis\.com$/;
 
 // Connected accounts, from GOOGLE_ACCOUNTS (JSON array of {label,email,default}).
 function parseAccounts() {
@@ -32,8 +31,6 @@ function parseAccounts() {
 const ACCOUNTS = parseAccounts();
 // Per-tool-call selected account label (set by runServer). Undefined = default.
 export const accountCtx = new AsyncLocalStorage();
-// Access-token cache keyed by account label.
-const tokenCache = new Map(); // label → { accessToken, expiresAt }
 
 /** Resolve which account to use for the current call. */
 function resolveAccount(label) {
@@ -55,59 +52,37 @@ export function listAccounts() {
   return ACCOUNTS.map((a) => ({ label: a.label, email: a.email, default: !!a.default }));
 }
 
-/** One NDJSON request/response over the broker socket. */
-function askBroker(req) {
-  const sock = process.env.PUPPETEER_BROKER_SOCK;
-  if (!sock || !process.env.PUPPETEER_PROJECT_ID) {
-    return Promise.reject(new Error('Puppeteer credential broker not configured for this server.'));
+/** `https://<host>/…` of a Google API as a proxy URL. Throws for any other URL
+ *  or when the proxy is not configured. */
+export function proxyUrl(url) {
+  const base = process.env.PUPPETEER_PROXY_URL;
+  if (!base || !process.env.PUPPETEER_PROXY_TOKEN) {
+    throw new Error('Puppeteer proxy not configured for this server.');
   }
-  return new Promise((resolve, reject) => {
-    const conn = net.createConnection(sock);
-    let buf = '';
-    let settled = false;
-    const done = (fn, arg) => {
-      if (settled) return;
-      settled = true;
-      conn.destroy();
-      fn(arg);
-    };
-    conn.setTimeout(30_000, () => done(reject, new Error('credential broker timed out')));
-    conn.on('connect', () => conn.write(`${JSON.stringify(req)}\n`));
-    conn.on('data', (d) => {
-      buf += d.toString('utf8');
-      const nl = buf.indexOf('\n');
-      if (nl < 0) return;
-      try {
-        done(resolve, JSON.parse(buf.slice(0, nl)));
-      } catch (e) {
-        done(reject, e);
-      }
-    });
-    conn.on('error', () => done(reject, new Error('credential broker unreachable')));
-    conn.on('close', () => done(reject, new Error('credential broker closed the connection')));
-  });
+  const u = new URL(url);
+  if (u.protocol !== 'https:' || u.port || !GOOGLE_HOST.test(u.hostname)) {
+    throw new Error(`Not a Google API URL: ${u.origin}`);
+  }
+  return `${base.replace(/\/+$/, '')}/google/${u.hostname}${u.pathname}${u.search}`;
 }
 
-/** Access token for the current call's account; `refresh` skips every cache
- *  (after a 401). */
-export async function getAccessToken({ refresh = false } = {}) {
+/** fetch a Google API URL through the proxy as the current call's account.
+ *  `refresh` asks the app for a freshly minted token (the last call got a 401). */
+export async function gfetch(url, opts = {}, refresh = false) {
   const account = resolveAccount(accountCtx.getStore());
-  const cached = tokenCache.get(account.label);
-  if (!refresh && cached && Date.now() < cached.expiresAt) return cached.accessToken;
-  const resp = await askBroker({
-    project_id: process.env.PUPPETEER_PROJECT_ID,
-    run_id: process.env.PUPPETEER_RUN_ID || null,
-    tool: 'google',
-    argv: [],
-    host: null,
-    account: account.label,
-    refresh,
-  });
-  if (!resp || resp.decision !== 'allow' || !resp.token) {
-    throw new Error(`No Google access token for '${account.label}': ${(resp && resp.reason) || 'denied'}`);
+  const target = proxyUrl(url);
+  const headers = {
+    ...(opts.headers || {}),
+    'X-Puppeteer-Proxy': process.env.PUPPETEER_PROXY_TOKEN,
+    // Labels need not be ASCII; the proxy decodes it.
+    'X-Puppeteer-Google-Account': encodeURIComponent(account.label),
+  };
+  if (refresh) headers['X-Puppeteer-Refresh'] = '1';
+  try {
+    return await fetch(target, { ...opts, headers });
+  } catch (e) {
+    throw new Error(`Puppeteer proxy unreachable: ${e && e.message ? e.message : e}`);
   }
-  tokenCache.set(account.label, { accessToken: resp.token, expiresAt: Date.now() + TOKEN_TTL_MS });
-  return resp.token;
 }
 
 /** Authenticated fetch against a Google API. Throws on non-2xx with a trimmed
@@ -115,11 +90,7 @@ export async function getAccessToken({ refresh = false } = {}) {
  *  (for streaming/binary/text downloads); otherwise JSON or text is returned. */
 export async function gapi(url, opts = {}) {
   const { method = 'GET', headers = {}, body, raw = false } = opts;
-  const send = async (refresh) => fetch(url, {
-    method,
-    headers: { Authorization: `Bearer ${await getAccessToken({ refresh })}`, ...headers },
-    body,
-  });
+  const send = (refresh) => gfetch(url, { method, headers, body }, refresh);
   let res = await send(false);
   // A cached token can die early (revoked, or the machine slept past its
   // expiry): retry once with a freshly minted one.
@@ -140,7 +111,7 @@ export async function gapi(url, opts = {}) {
  *  { name: { description, inputSchema, handler(args) -> string|Promise<string> } }.
  *  With `multiAccount: true`, every tool gains an optional `account` argument
  *  (which connected account to act as), a `list_accounts` tool is added, and each
- *  handler runs inside the account context so getAccessToken() picks the right
+ *  handler runs inside the account context so gfetch() picks the right
  *  account automatically. */
 export function runServer({ serverInfo, tools, multiAccount = false }) {
   const DEFAULT_PROTOCOL = '2025-06-18';
@@ -232,7 +203,7 @@ export function runServer({ serverInfo, tools, multiAccount = false }) {
   }
 
   let buffer = '';
-  // Calls still awaiting Google or the broker when stdin closes must answer
+  // Calls still awaiting Google or the proxy when stdin closes must answer
   // before the process exits (same as sidecar-mcp/index.mjs).
   let inflight = 0;
   let stdinEnded = false;

@@ -180,6 +180,7 @@ mod tests {
             broker_sock: "/tmp/b.sock".into(),
             project_id: "p1".into(),
             run_id: "r1".into(),
+            proxy_url: None,
         }
     }
 

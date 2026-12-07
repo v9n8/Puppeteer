@@ -1174,10 +1174,10 @@ fn extract_initialize_result(body: &str) -> Option<String> {
 ///
 /// The config is handed to the engine CLI on its command line (`--mcp-config`,
 /// `-c mcp_servers.*`) and ends up in process environments, both readable by any
-/// process of the same user. So it only names a server; the values come from the
-/// credential broker when the server starts (stdio env, via
-/// `sidecar-proxy/puppeteer-mcp-launch.mjs`) or connects (HTTP headers, via Claude's
-/// `headersHelper` / the Codex sidecar). See `runs::broker::mcp_creds`.
+/// process of the same user. So it only names a server; the app uses the values
+/// itself: it starts a stdio server with secret env (via
+/// `sidecar-proxy/puppeteer-mcp-launch.mjs`, `runs::broker::mcp_creds`), and its
+/// loopback proxy injects HTTP headers (`runs::broker::proxy`).
 pub struct McpLaunch {
     pub node_bin: String,
     /// `puppeteer-mcp-launch.mjs` in the shim dir.
@@ -1185,6 +1185,10 @@ pub struct McpLaunch {
     pub broker_sock: std::path::PathBuf,
     pub project_id: String,
     pub run_id: String,
+    /// The proxy's base URL; `None` when the proxy is not running. The run's
+    /// credential is never in a config: the engines read it from the run env
+    /// (`PUPPETEER_PROXY_TOKEN`), since configs end up on their command lines.
+    pub proxy_url: Option<String>,
 }
 
 impl McpLaunch {
@@ -1207,13 +1211,11 @@ impl McpLaunch {
         ]
     }
 
-    /// Stdio server whose env comes from the broker: the launcher fetches it and
-    /// then runs `command args…` with it.
-    pub fn stdio_with_secret_env(&self, server: &str, command: &str, args: &[String]) -> serde_json::Value {
-        let mut argv = self.launcher_argv("env", server);
-        argv.push("--".into());
-        argv.push(command.to_string());
-        argv.extend(args.iter().cloned());
+    /// Stdio server with secret env: the launcher has the app start the
+    /// server's saved command with that env and relays its stdio. No command
+    /// in the config: the app never takes one from the launcher.
+    pub fn stdio_with_secret_env(&self, server: &str) -> serde_json::Value {
+        let argv = self.launcher_argv("env", server);
         serde_json::json!({
             "type": "stdio",
             "command": argv[0],
@@ -1222,48 +1224,6 @@ impl McpLaunch {
         })
     }
 
-    /// Point an HTTP/SSE server config at the broker for its headers. Claude runs
-    /// `headersHelper` through a shell and merges the JSON it prints; the Codex
-    /// sidecar runs `puppeteer_headers_helper` itself (Codex has no helper of its own)
-    /// and maps the result onto `env_http_headers`.
-    pub fn set_headers_helper(&self, cfg: &mut serde_json::Value, engine: &str, server: &str) {
-        let argv = self.launcher_argv("headers", server);
-        if engine == "codex" {
-            cfg["puppeteer_headers_helper"] = serde_json::json!(argv);
-        } else {
-            match headers_helper_command(&self.broker_env(), &argv, cfg!(windows)) {
-                Some(cmd) => cfg["headersHelper"] = serde_json::Value::String(cmd),
-                // Without the helper the server gets no secret headers: it is
-                // refused, never handed anything else.
-                None => tracing::warn!(event = "mcp_headers_helper_unquotable", server = %server),
-            }
-        }
-    }
-}
-
-/// The `headersHelper` command line. Claude runs it with `shell: true`: `/bin/sh`
-/// on Unix, `cmd.exe` on Windows. The CLI passes its own env through, which
-/// already carries the broker env; for `sh` it is also spelled out (single
-/// quotes keep a `\\.\pipe\…` name literal) so the helper keeps working if
-/// that ever changes. `cmd` has no `VAR=value command` form, so there it is left
-/// to the CLI, and an argument `cmd` would still expand or cut inside double
-/// quotes (`%`, `!`, `"`, a line break) gives no command at all.
-fn headers_helper_command(
-    env: &serde_json::Map<String, serde_json::Value>,
-    argv: &[String],
-    windows: bool,
-) -> Option<String> {
-    if windows {
-        let quoted = argv
-            .iter()
-            .map(|a| (!a.contains(['%', '!', '"', '\r', '\n'])).then(|| format!("\"{a}\"")))
-            .collect::<Option<Vec<_>>>()?;
-        return Some(quoted.join(" "));
-    }
-    let env = env
-        .iter()
-        .map(|(k, v)| format!("{k}={}", sh_quote(v.as_str().unwrap_or_default())));
-    Some(env.chain(argv.iter().map(|a| sh_quote(a))).collect::<Vec<_>>().join(" "))
 }
 
 /// Single-quote `s` for a POSIX shell.
@@ -1280,8 +1240,9 @@ pub(crate) fn sh_quote(s: &str) -> String {
 ///
 /// Only servers with `enabled = 1` that are in `server_ids` (the run's set,
 /// `run_mcp::run_mcp_selection`) count.
-/// Secret values never enter the config: a server that has env or header
-/// secrets is wired to fetch them from the broker at start (see [`McpLaunch`]).
+/// Secret values never enter the config: a stdio server with secret env is
+/// started by the app through the launcher, an HTTP / SSE server with secret
+/// headers goes through the app's proxy (see [`McpLaunch`]).
 pub async fn resolve_run_mcp_servers(
     db: &Db,
     server_ids: &std::collections::HashSet<String>,
@@ -1312,17 +1273,16 @@ pub async fn resolve_run_mcp_servers(
 
         match server.transport.as_str() {
             "stdio" => {
+                if !secret.env.is_empty() {
+                    map.insert(server.name.clone(), launch.stdio_with_secret_env(&server.id));
+                    continue;
+                }
                 let command = server.command.clone().unwrap_or_default();
                 // `npx` servers launch their installed bin directly (no
                 // per-run `npm exec` wrapper) once Puppeteer has installed them.
                 let (command, args) =
                     crate::commands::mcp_packages::direct_launch(&command, &server.args)
                         .unwrap_or((command, server.args.clone()));
-                if !secret.env.is_empty() {
-                    let cfg = launch.stdio_with_secret_env(&server.id, &command, &args);
-                    map.insert(server.name.clone(), cfg);
-                    continue;
-                }
                 let mut cfg = serde_json::json!({
                     "type": "stdio",
                     "command": command,
@@ -1338,7 +1298,7 @@ pub async fn resolve_run_mcp_servers(
                     "url": server.url.clone().unwrap_or_default(),
                 });
                 if !secret.headers.is_empty() {
-                    launch.set_headers_helper(&mut cfg, engine, &server.id);
+                    super::mcp_proxy::with_secret_headers(launch, &mut cfg, engine, &server);
                 }
                 map.insert(server.name.clone(), cfg);
             }
@@ -1353,7 +1313,7 @@ pub async fn resolve_run_mcp_servers(
                     "url": server.url.clone().unwrap_or_default(),
                 });
                 if !secret.headers.is_empty() {
-                    launch.set_headers_helper(&mut cfg, engine, &server.id);
+                    super::mcp_proxy::with_secret_headers(launch, &mut cfg, engine, &server);
                 }
                 map.insert(server.name.clone(), cfg);
             }
@@ -1682,6 +1642,7 @@ pub async fn with_builtin_google(
                 "args": [google_script.to_string_lossy()],
                 "env": env,
             });
+            launch.pass_proxy_token(&mut cfg, engine);
             defer_builtin_tools(&mut cfg, engine);
             cfg
         });
@@ -1708,12 +1669,13 @@ fn defer_builtin_tools(cfg: &mut serde_json::Value, engine: &str) {
 
 /// Env of the built-in `google` server: broker coordinates and the connected
 /// accounts, never a credential.
-fn google_server_env(
+pub(crate) fn google_server_env(
     launch: &McpLaunch,
     accounts: Vec<serde_json::Value>,
     project_path: &str,
 ) -> serde_json::Map<String, serde_json::Value> {
     let mut env = launch.broker_env();
+    env.extend(launch.proxy_env());
     env.insert(
         "GOOGLE_ACCOUNTS".into(),
         serde_json::Value::Array(accounts).to_string().into(),
@@ -1727,7 +1689,7 @@ fn google_server_env(
 #[cfg(test)]
 mod tests {
     use super::{
-        headers_helper_command, merge_secrets, remote_test_payload, sh_quote, McpLaunch, McpServer,
+        merge_secrets, remote_test_payload, sh_quote, McpLaunch, McpServer,
         SecretEntry, TestMcpConnectionPayload,
     };
     use std::collections::HashMap;
@@ -1793,75 +1755,21 @@ mod tests {
             broker_sock: "/tmp/b.sock".into(),
             project_id: "p1".into(),
             run_id: "r1".into(),
+            proxy_url: None,
         }
     }
 
     #[test]
     fn a_stdio_server_with_secret_env_gets_it_from_the_launcher() {
-        let cfg = launch().stdio_with_secret_env("srv-1", "npx", &["-y".into(), "pkg".into()]);
+        let cfg = launch().stdio_with_secret_env("srv-1");
         assert_eq!(cfg["command"], "/opt/node");
-        assert_eq!(
-            cfg["args"],
-            serde_json::json!(["/App Support/puppeteer-mcp-launch.mjs", "env", "srv-1", "--", "npx", "-y", "pkg"])
-        );
+        // No `-- <command>` tail: the app runs the server's saved command.
+        assert_eq!(cfg["args"], serde_json::json!(["/App Support/puppeteer-mcp-launch.mjs", "env", "srv-1"]));
         // Only the broker coordinates — no secret.
         assert_eq!(
             cfg["env"],
             serde_json::json!({ "PUPPETEER_BROKER_SOCK": "/tmp/b.sock", "PUPPETEER_PROJECT_ID": "p1", "PUPPETEER_RUN_ID": "r1" })
         );
-    }
-
-    #[test]
-    fn http_headers_come_from_a_helper_on_both_engines() {
-        let mut claude = serde_json::json!({ "type": "http", "url": "https://x" });
-        launch().set_headers_helper(&mut claude, "claude", "srv-1");
-        assert!(claude.get("headers").is_none());
-        let expected = if cfg!(windows) {
-            r#""/opt/node" "/App Support/puppeteer-mcp-launch.mjs" "headers" "srv-1""#
-        } else {
-            "PUPPETEER_BROKER_SOCK='/tmp/b.sock' PUPPETEER_PROJECT_ID='p1' PUPPETEER_RUN_ID='r1' \
-             '/opt/node' '/App Support/puppeteer-mcp-launch.mjs' 'headers' 'srv-1'"
-        };
-        assert_eq!(claude["headersHelper"], expected);
-
-        let mut codex = serde_json::json!({ "type": "http", "url": "https://x" });
-        launch().set_headers_helper(&mut codex, "codex", "srv-1");
-        assert!(codex.get("headers").is_none());
-        assert_eq!(
-            codex["puppeteer_headers_helper"],
-            serde_json::json!(["/opt/node", "/App Support/puppeteer-mcp-launch.mjs", "headers", "srv-1"])
-        );
-    }
-
-    #[test]
-    fn headers_helper_command_fits_the_shell_claude_runs_it_with() {
-        let mut env = serde_json::Map::new();
-        env.insert("PUPPETEER_BROKER_SOCK".into(), r"\\.\pipe\puppeteer-broker-S-1-5-21-1".into());
-        let argv = |launcher: &str| -> Vec<String> {
-            vec![r"C:\Program Files\nodejs\node.exe".into(), launcher.into(), "headers".into(), "@conductor".into()]
-        };
-        let launcher = r"C:\Users\A B\AppData\Local\Puppeteer\sidecar-proxy\puppeteer-mcp-launch.mjs";
-
-        // sh: single quotes keep every backslash of the pipe name and the paths.
-        assert_eq!(
-            headers_helper_command(&env, &argv(launcher), false).unwrap(),
-            [
-                r"PUPPETEER_BROKER_SOCK='\\.\pipe\puppeteer-broker-S-1-5-21-1'",
-                r"'C:\Program Files\nodejs\node.exe'",
-                r"'C:\Users\A B\AppData\Local\Puppeteer\sidecar-proxy\puppeteer-mcp-launch.mjs'",
-                "'headers' '@conductor'",
-            ]
-            .join(" ")
-        );
-        // cmd.exe: no env prefix (the CLI passes its env through), double quotes.
-        assert_eq!(
-            headers_helper_command(&env, &argv(launcher), true).unwrap(),
-            r#""C:\Program Files\nodejs\node.exe" "C:\Users\A B\AppData\Local\Puppeteer\sidecar-proxy\puppeteer-mcp-launch.mjs" "headers" "@conductor""#
-        );
-        // cmd would expand `%VAR%` / `!VAR!` even inside quotes: no helper at all.
-        for bad in [r"C:\Users\100%\x.mjs", r"C:\Users\a!b!\x.mjs", "C:\\a\"b.mjs"] {
-            assert_eq!(headers_helper_command(&env, &argv(bad), true), None, "{bad}");
-        }
     }
 
     #[test]

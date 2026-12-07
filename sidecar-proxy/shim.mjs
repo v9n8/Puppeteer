@@ -14,10 +14,8 @@
 //   - `resolveReal` (used by the ssh shim) self-excludes the shim dir from PATH
 //     so a shim never re-invokes itself.
 
-import net from 'node:net'
 import path from 'node:path'
 import fs from 'node:fs'
-import { scanTerraformExternalCode, terraformWorkDir } from './terraform-scan.mjs'
 import { exec } from './relay.mjs'
 
 // Distinct exit codes so failures are debuggable without leaking anything.
@@ -26,55 +24,6 @@ const EXIT_BROKER_UNREACHABLE = 98 // could not talk to broker
 const EXIT_DENIED = 99 // broker denied by policy / fail-closed
 const EXIT_REAL_NOT_FOUND = 96 // real tool not on the app's PATH
 const EXIT_EXEC_FAILED = 95 // spawning the real binary failed
-
-/**
- * Ask the broker for a decision: one NDJSON request line, one NDJSON response
- * line. Used by the git credential helper and the MCP launcher; the CLI tools
- * go through `relay.exec`, and the broker denies them here.
- * @param {string} sockPath
- * @param {object} req
- * @returns {Promise<{decision: string, reason?: string, token?: string, username?: string, env?: object, headers?: object}>}
- */
-export function ask(sockPath, req) {
-  return new Promise((resolve, reject) => {
-    const conn = net.createConnection(sockPath)
-    let buf = ''
-    let settled = false
-    const done = (fn, arg) => {
-      if (settled) return
-      settled = true
-      try {
-        conn.destroy()
-      } catch {
-        // ignore
-      }
-      fn(arg)
-    }
-    conn.on('connect', () => {
-      conn.write(JSON.stringify(req) + '\n')
-    })
-    conn.on('data', (d) => {
-      buf += d.toString('utf8')
-      const nl = buf.indexOf('\n')
-      if (nl >= 0) {
-        try {
-          done(resolve, JSON.parse(buf.slice(0, nl)))
-        } catch (e) {
-          done(reject, e)
-        }
-      }
-    })
-    conn.on('error', (e) => done(reject, e))
-    conn.on('close', () => {
-      if (!settled) done(reject, new Error('broker closed connection'))
-    })
-    // No inactivity timeout: a write op that needs approval keeps the socket
-    // idle while the user decides, and a visible prompt must never be silently
-    // denied (the broker re-alerts the user instead). This process's lifetime is
-    // bounded by its caller (e.g. the Bash tool timeout); when it dies, the
-    // broker sees the disconnect and withdraws the prompt.
-  })
-}
 
 /**
  * Resolve the real tool binary by scanning PATH with the shim's own
@@ -179,7 +128,8 @@ export function stripAwsProfileArgs(argv) {
 }
 
 /**
- * The `op:"exec"` request for this call. Pure apart from the terraform scan.
+ * The `op:"exec"` request for this call. Pure. terraform's external-code scan
+ * runs in the app, on the dir it runs terraform in (`terraform-scan-cli.mjs`).
  * `env` is the caller's whole env: the app keeps only what its allowlist
  * allows, and never takes PATH, proxy or CA settings from it.
  * @param {string} tool
@@ -218,20 +168,6 @@ export function buildExecRequest(tool, rawArgv, env, cwd) {
   }
   if (tool === 'az' || tool === 'terraform') {
     req.azure_account = cloudAccountSelector(env, 'PUPPETEER_AZURE_ACCOUNT')
-  }
-  if (tool === 'terraform') {
-    // Code that runs outside Terraform (data.external, local-exec, data.http)
-    // would execute with the linked credentials during plan/validate; the
-    // broker asks the user when it is present. Fail-closed on scan errors.
-    // (AU-09 moves this scan into the app.)
-    let scan
-    try {
-      scan = scanTerraformExternalCode(terraformWorkDir(argv, cwd))
-    } catch {
-      scan = { detected: true, hits: ['.:scan-error'] }
-    }
-    req.tf_external_code = scan.detected
-    req.tf_external_hits = scan.hits
   }
   return { req, profileStripped: Boolean(awsProfile?.stripped) }
 }

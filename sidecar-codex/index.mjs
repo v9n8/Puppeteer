@@ -38,7 +38,7 @@
 // Auth: `codex app-server` reads the same ChatGPT login as the codex CLI, so
 // runs bill against the user's subscription — no API key.
 
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, realpathSync, writeFileSync, writeSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -258,29 +258,26 @@ function classifyStderrLine(raw) {
 // placed BEFORE 'app-server'.
 //
 // The config carries no secrets (it ends up on codex's command line). An HTTP
-// server with secret headers comes with `puppeteer_headers_helper` — the argv of
-// sidecar-proxy/puppeteer-mcp-launch.mjs, which asks the credential broker for them.
-// Codex has no helper hook of its own, so we run it here and hand the values to
-// codex via env (`env_http_headers`), never via `-c` — so unlike on Claude,
-// those header values do sit in the codex process env. A server whose
-// credentials can't be fetched is left out (with a log line) rather than started
-// without them.
+// server with secret headers (and the conductor) is pointed at the app's
+// loopback proxy, which adds them; its config names only the env var that holds
+// the run's proxy credential (`env_http_headers`, e.g. `X-Puppeteer-Proxy` →
+// `PUPPETEER_PROXY_TOKEN`), which codex inherits from this sidecar. A stdio
+// server that needs it (the built-in Google server) gets it the same way:
+// `env_vars` names the variables codex forwards from its own env.
 
-/** Run a server's headers helper; null (server skipped) when it fails. */
-function helperHeaders(name, argv) {
-  if (!Array.isArray(argv) || !argv.length) return null
-  const r = spawnSync(argv[0], argv.slice(1), {
-    encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'pipe'],
-  })
-  if (r.status === 0) {
-    try {
-      const headers = JSON.parse(r.stdout)
-      if (headers && typeof headers === 'object') return headers
-    } catch { /* fall through */ }
+/** `env_http_headers` of a server: header → env var name, invalid entries dropped. */
+function envHeaderRefs(refs) {
+  const out = {}
+  if (!refs || typeof refs !== 'object' || Array.isArray(refs)) return out
+  for (const [header, name] of Object.entries(refs)) {
+    if (/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(header) && typeof name === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) out[header] = name
   }
-  // The helper's stderr names the reason (e.g. a broker denial) — never a secret.
-  note(`MCP server "${name}" skipped: could not get its credentials (${(r.stderr || '').trim() || r.error?.message || `exit ${r.status}`})`, 'warn')
-  return null
+  return out
+}
+
+/** `env_vars` of a stdio server: valid env var names only. */
+function envVarNames(names) {
+  return Array.isArray(names) ? names.filter((n) => typeof n === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) : []
 }
 
 // Escape a string as a TOML basic string: wrap in double quotes, escape
@@ -340,11 +337,7 @@ function buildMcpConfig() {
     if (!cfg || typeof cfg !== 'object') continue
     // Shared per-server knobs (only for transports we forward below).
     const isHttp = (cfg.type === 'http' || cfg.type === 'streamable_http') && cfg.url
-    let headers = cfg.headers
-    if (isHttp && cfg.puppeteer_headers_helper) {
-      headers = helperHeaders(name, cfg.puppeteer_headers_helper)
-      if (!headers) continue
-    }
+    const headers = cfg.headers
     const forwarded = (cfg.type === 'stdio' && cfg.command) || isHttp
     if (forwarded) {
       const timeoutSec = Number(cfg.tool_timeout_sec) > 0 ? Number(cfg.tool_timeout_sec) : MCP_TOOL_TIMEOUT_SEC
@@ -361,19 +354,23 @@ function buildMcpConfig() {
       if (cfg.env && typeof cfg.env === 'object' && Object.keys(cfg.env).length) {
         args.push('-c', `mcp_servers.${name}.env=${tomlInlineTable(cfg.env)}`)
       }
+      const envVars = envVarNames(cfg.env_vars)
+      if (envVars.length) args.push('-c', `mcp_servers.${name}.env_vars=${tomlStringArray(envVars)}`)
       continue
     }
 
     if (isHttp) {
       args.push('-c', `mcp_servers.${name}.url=${tomlString(cfg.url)}`)
-      if (headers && typeof headers === 'object' && Object.keys(headers).length) {
-        const headerEnvRefs = {}
+      const headerEnvRefs = envHeaderRefs(cfg.env_http_headers)
+      if (headers && typeof headers === 'object') {
         let i = 0
         for (const [header, value] of Object.entries(headers)) {
           const envName = `PUPPETEER_MCP_HTTP_${envNamePart(name)}_${currentServerIndex}_${i++}`
           env[envName] = String(value)
           headerEnvRefs[header] = envName
         }
+      }
+      if (Object.keys(headerEnvRefs).length) {
         args.push('-c', `mcp_servers.${name}.env_http_headers=${tomlInlineTable(headerEnvRefs)}`)
       }
     }

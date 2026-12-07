@@ -6,17 +6,24 @@
 //! with the token injected (`upstream`). Fetch is allowed; a push is asked
 //! once through the run's approver (`git`).
 //!
+//! AU-09: the same listener and run credential serve MCP servers' secret
+//! headers and the conductor bearer (`mcp`), and Google API calls with the
+//! account's access token (`google`), presented as `X-Puppeteer-Proxy`.
+//!
 //! Guard order on every request, before any body byte is read: `Host` must be
-//! `127.0.0.1:<port>` (DNS rebinding) → no `Origin` / `Sec-Fetch-*` (a
-//! browser page) → a live run's credential (`creds`) → a git route (`route`).
+//! `127.0.0.1:<port>` (DNS rebinding) → no `Origin` / `Sec-Fetch-Site|Dest` (a
+//! browser page) → a live run's credential (`creds`) → a route (`route`).
 
 pub mod creds;
 mod git;
+mod google;
 mod headers;
 mod lfs;
+mod mcp;
 mod pktline;
 mod rewrite;
 mod route;
+mod sse;
 mod upstream;
 pub mod wiring;
 
@@ -28,6 +35,8 @@ mod testutil;
 mod tests;
 #[cfg(test)]
 mod tests_lfs;
+#[cfg(test)]
+mod tests_mcp;
 
 use std::net::Ipv4Addr;
 use std::sync::Arc;
@@ -51,6 +60,8 @@ pub struct ProxyConfig {
     /// Live runs, with each run's credential digest.
     pub runs: BrokerRuns,
     pub upstream: UpstreamOptions,
+    /// The conductor registry (`/mcp/@conductor`); `None` → that route is refused.
+    pub conductor: Option<crate::conductor::ConductorState>,
 }
 
 /// The running proxy, kept in managed state for the app's lifetime. Dropping
@@ -82,6 +93,7 @@ struct Shared {
     upstream: upstream::Upstream,
     tickets: git::Tickets,
     transfers: lfs::TransferList,
+    conductor: Option<crate::conductor::ConductorState>,
 }
 
 /// Bind `127.0.0.1:<ephemeral>` and serve until the handle drops.
@@ -100,6 +112,7 @@ pub async fn start_proxy(cfg: ProxyConfig) -> Result<ProxyHandle, String> {
         upstream,
         tickets: Default::default(),
         transfers: Default::default(),
+        conductor: cfg.conductor,
     });
     let app = Router::new().fallback(handle).with_state(shared);
     let task = tokio::spawn(async move {
@@ -116,6 +129,9 @@ async fn handle(State(s): State<Arc<Shared>>, req: Request) -> Response {
     if !host_ok || headers::from_browser(req.headers()) {
         return plain(StatusCode::FORBIDDEN, "forbidden");
     }
+    if route::is_api(req.uri().path()) {
+        return api(&s, req).await;
+    }
     let Some((user, password)) = headers::basic_credential(req.headers()) else {
         return challenge();
     };
@@ -126,6 +142,27 @@ async fn handle(State(s): State<Arc<Shared>>, req: Request) -> Response {
         return plain(StatusCode::NOT_FOUND, "not a git endpoint");
     };
     git::serve(&s, git::Caller { run_id, ctx, user }, route, req).await
+}
+
+/// `/mcp/…` and `/google/…`: the run credential in `X-Puppeteer-Proxy`
+/// (none, wrong or ended → 403, nothing read or forwarded), then the route.
+async fn api(s: &Shared, req: Request) -> Response {
+    let Some((run_id, ctx)) = headers::proxy_credential(req.headers()).and_then(|c| creds::find_run(&s.runs, &c)) else {
+        return plain(StatusCode::FORBIDDEN, "Puppeteer proxy: credential required");
+    };
+    let project = ctx.project_id.clone().unwrap_or_default();
+    match route::parse_api(req.uri().path()) {
+        Some(route::ApiRoute::Mcp { server, rest }) => mcp::serve(s, &run_id, &project, &server, &rest, req).await,
+        Some(route::ApiRoute::Google { host, rest }) => google::serve(s, &run_id, &project, &host, &rest, req).await,
+        None => plain(StatusCode::NOT_FOUND, "not a Puppeteer proxy endpoint"),
+    }
+}
+
+/// The proxy base URL for a run's MCP config, when the proxy runs (then
+/// `wiring::wire` gave the run its credential env too).
+pub fn run_proxy(app: &tauri::AppHandle) -> Option<String> {
+    use tauri::Manager;
+    Some(app.try_state::<ProxyHandle>()?.base_url())
 }
 
 /// No / wrong / ended credential: git asks its credential helper and retries.

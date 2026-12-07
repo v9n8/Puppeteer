@@ -16,7 +16,7 @@ pub struct Injected {
     /// Values a request may override (the AWS region).
     pub defaults: Vec<(String, String)>,
     pub vars: Vec<(String, String)>,
-    /// Exact values masked in the relayed output.
+    /// Exact values masked in the relayed output (stderr only for an MCP server).
     pub secrets: Vec<String>,
 }
 
@@ -61,6 +61,7 @@ pub fn usable(tool: &str, creds: &Creds) -> bool {
         ("aws", Creds::Cloud { aws: Some(a), .. }) => aws_usable(a),
         ("az", Creds::Cloud { azure: Some(_), .. }) => true,
         ("terraform", Creds::Cloud { aws, azure }) => aws.as_ref().is_some_and(aws_usable) || azure.is_some(),
+        ("mcp", Creds::Mcp(_)) => true,
         _ => false,
     }
 }
@@ -104,6 +105,14 @@ pub fn injected(
             }
             if matches!(tool, "az" | "terraform") {
                 inject_azure(&mut out, tool, azure.as_ref(), boxes);
+            }
+        }
+        Creds::Mcp(m) => {
+            let mut env: Vec<(&String, &String)> = m.env.iter().collect();
+            env.sort();
+            for (k, v) in env {
+                out.set(k, v.clone());
+                out.secrets.push(v.clone());
             }
         }
     }
@@ -348,6 +357,20 @@ mod tests {
         assert!(v["AWS_CONFIG_FILE"].ends_with("aws-projects/_empty/config"));
         let i = injected("terraform", "p1", &Creds::Cloud { aws: Some(aws_keys()), azure: None }, &[], &boxes());
         assert!(map(&i.vars)["AZURE_CONFIG_DIR"].contains("_empty"));
+    }
+
+    #[test]
+    fn an_mcp_server_gets_its_secret_env_and_it_is_redacted() {
+        let m = Creds::Mcp(super::super::McpCommand {
+            command: "npx".into(),
+            args: vec![],
+            env: HashMap::from([("API_KEY".to_string(), "mcp-FIXTURE-0123456789".to_string()), ("MODE".to_string(), "x".to_string())]),
+        });
+        assert!(usable("mcp", &m));
+        assert!(!usable("gh", &m) && !usable("mcp", &token("github.com")));
+        let i = injected("mcp", "p1", &m, &[], &boxes());
+        assert_eq!(i.vars, vec![("API_KEY".to_string(), "mcp-FIXTURE-0123456789".to_string()), ("MODE".to_string(), "x".to_string())]);
+        assert!(i.secrets.contains(&"mcp-FIXTURE-0123456789".to_string()));
     }
 
     #[test]

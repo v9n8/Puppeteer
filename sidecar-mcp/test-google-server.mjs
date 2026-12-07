@@ -12,11 +12,12 @@
 //     specific connected account,
 //   - anything printed to stdout that isn't a JSON-RPC frame, which corrupts the
 //     protocol stream for the host,
-//   - a tool call that gets a token anywhere but the credential broker (the
-//     server holds no refresh token or client secret).
+//   - a tool call that reaches Google anywhere but through Puppeteer's proxy,
+//     or carries a token itself (the server holds no access token, refresh
+//     token or client secret; the proxy adds the token app-side).
 
 import { spawn } from 'node:child_process';
-import net from 'node:net';
+import http from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -37,7 +38,7 @@ function drive(frames, env = {}) {
     // Empty GOOGLE_ACCOUNTS: the server must still advertise its tools; only the
     // handlers need credentials.
     const child = spawn(process.execPath, [SERVER], {
-      env: { ...process.env, GOOGLE_ACCOUNTS: '[]', PUPPETEER_BROKER_SOCK: '', ...env },
+      env: { ...process.env, GOOGLE_ACCOUNTS: '[]', PUPPETEER_PROXY_URL: '', PUPPETEER_PROXY_TOKEN: '', ...env },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     let out = '';
@@ -110,7 +111,7 @@ for (const n of ['cal_create_event', 'cal_update_event', 'cal_delete_event', 'ca
   check(!!notify && /defaults to false/i.test(notify.description || ''), `${n} documents notify=false as the default`);
 }
 
-// With an account but no broker, a call fails closed with a broker error.
+// With an account but no proxy, a call fails closed with a proxy error.
 {
   const { parsed: frames } = await drive(
     [
@@ -121,12 +122,12 @@ for (const n of ['cal_create_event', 'cal_update_event', 'cal_delete_event', 'ca
   );
   const r = frames.find((m) => m.id === 2);
   const text = (r && r.result && r.result.content && r.result.content[0].text) || '';
-  check(!!r && r.result.isError && /broker/i.test(text), `a call without the broker fails closed (got: ${text.slice(0, 80)})`);
+  check(!!r && r.result.isError && /proxy/i.test(text), `a call without the proxy fails closed (got: ${text.slice(0, 80)})`);
 }
 
 // Tools that touch local files only accept paths inside the project or
 // ~/Downloads (symlinks followed), never HOME dot-folders or ~/Library. A refused
-// path fails before any Google call; an accepted one gets as far as the broker.
+// path fails before any Google call; an accepted one gets as far as the proxy.
 {
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'google-paths-')));
   const home = join(tmp, 'home');
@@ -171,14 +172,14 @@ for (const n of ['cal_create_event', 'cal_update_event', 'cal_delete_event', 'ca
   cases.forEach(([, , allowed, label], i) => {
     const r = frames.find((m) => m.id === 10 + i);
     const text = (r && r.result && r.result.content && r.result.content[0].text) || '';
-    const reachedBroker = /broker/i.test(text);
-    check(allowed ? reachedBroker : !reachedBroker && /refus/i.test(text), `${allowed ? 'accepts' : 'refuses'} ${label} (got: ${text.slice(0, 80)})`);
+    const reachedProxy = /proxy/i.test(text);
+    check(allowed ? reachedProxy : !reachedProxy && /refus/i.test(text), `${allowed ? 'accepts' : 'refuses'} ${label} (got: ${text.slice(0, 80)})`);
   });
   // Even with HOME itself as the project, its dot-folders and ~/Library stay off limits.
   const homeCases = [
     [join(home, '.ssh', 'authorized_keys'), /~\/\.ssh/],
     [join(home, 'LIBRARY', 'LaunchAgents', 'x.plist'), /~\/library/i],
-    [join(home, 'Documents', 'x.txt'), /broker/i],
+    [join(home, 'Documents', 'x.txt'), /proxy/i],
   ];
   const { parsed: homeFrames } = await drive(
     [
@@ -197,27 +198,34 @@ for (const n of ['cal_create_event', 'cal_update_event', 'cal_delete_event', 'ca
   rmSync(tmp, { recursive: true, force: true });
 }
 
-/** A fake credential broker that answers `reply` after `delayMs`. */
-async function fakeBroker(dir, reply, delayMs = 0) {
-  const sock = process.platform === 'win32' ? `\\\\.\\pipe\\puppeteer-google-${process.pid}-${Date.now()}` : join(dir, 'broker.sock');
-  const server = net.createServer((conn) => {
-    conn.on('data', () => setTimeout(() => conn.end(`${JSON.stringify(reply)}\n`), delayMs));
+/** A fake Puppeteer proxy: records requests, answers each with `reply(req, n)`
+ *  ({status, body}) after `delayMs`. */
+async function fakeProxy(reply, delayMs = 0) {
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => (body += d));
+    req.on('end', () => {
+      requests.push({ method: req.method, url: req.url, headers: req.headers, body });
+      const r = reply(req, requests.length);
+      setTimeout(() => res.writeHead(r.status, { 'content-type': r.type || 'application/json' }).end(r.body), delayMs);
+    });
   });
-  await new Promise((res) => server.listen(sock, res));
-  return { sock, close: () => server.close() };
+  await new Promise((res) => server.listen(0, '127.0.0.1', res));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  return { url, requests, close: () => new Promise((res) => server.close(res)) };
 }
 
-// The host closes stdin when the run ends; a call still waiting on the broker
+// The host closes stdin when the run ends; a call still waiting on the proxy
 // must answer before the server exits, not be dropped.
 {
-  const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'google-eof-')));
-  const broker = await fakeBroker(tmp, { decision: 'deny', reason: 'slow broker' }, 300);
+  const proxy = await fakeProxy(() => ({ status: 403, type: 'text/plain', body: 'Puppeteer proxy: slow proxy' }), 300);
   const child = spawn(process.execPath, [SERVER], {
     env: {
       ...process.env,
       GOOGLE_ACCOUNTS: JSON.stringify([{ label: 'A', email: 'a@x', default: true }]),
-      PUPPETEER_BROKER_SOCK: broker.sock,
-      PUPPETEER_PROJECT_ID: 'p',
+      PUPPETEER_PROXY_URL: proxy.url,
+      PUPPETEER_PROXY_TOKEN: 'cred-FIXTURE',
     },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
@@ -225,11 +233,41 @@ async function fakeBroker(dir, reply, delayMs = 0) {
   child.stdout.on('data', (d) => (out += d));
   child.stdin.end(`${JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'drive_list', arguments: {} } })}\n`);
   await new Promise((res) => child.on('close', res));
-  broker.close();
+  await proxy.close();
   const r = out.split('\n').filter(Boolean).map((l) => JSON.parse(l)).find((m) => m.id === 7);
   const text = (r && r.result && r.result.content && r.result.content[0].text) || '';
-  check(/slow broker/.test(text), `a call in flight when stdin closes still answers (got: ${text.slice(0, 80) || 'no reply'})`);
-  rmSync(tmp, { recursive: true, force: true });
+  check(/slow proxy/.test(text), `a call in flight when stdin closes still answers (got: ${text.slice(0, 80) || 'no reply'})`);
+}
+
+// A call goes to the proxy as `/google/<host>/<path>` with the run's credential
+// and the account (encoded), never with a token of its own; a 401 is retried
+// once asking for a fresh token. Calendar's direct DELETE goes the same way.
+{
+  let drives = 0;
+  // The first Drive call gets a 401 (the two tools run at once, in any order).
+  const proxy = await fakeProxy((req) => (req.url.includes('/drive/') && ++drives === 1 ? { status: 401, body: '{}' } : { status: 200, body: '{"files":[]}' }));
+  const accounts = [{ label: '仕事 A', email: 'a@x', default: true }, { label: 'B', email: 'b@x' }];
+  const { parsed: frames } = await drive(
+    [
+      { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
+      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'drive_list', arguments: {} } },
+      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'cal_delete_event', arguments: { event_id: 'e1', account: 'b@x' } } },
+    ],
+    { GOOGLE_ACCOUNTS: JSON.stringify(accounts), PUPPETEER_PROXY_URL: `${proxy.url}/`, PUPPETEER_PROXY_TOKEN: 'cred-FIXTURE' },
+  );
+  await proxy.close();
+  const reqs = proxy.requests;
+  const driveReqs = reqs.filter((q) => q.url.includes('/drive/'));
+  const del = reqs.find((q) => q.method === 'DELETE');
+  const r2 = frames.find((m) => m.id === 2);
+  check(!!r2 && !r2.result.isError, `drive_list works through the proxy (got: ${JSON.stringify(r2 && r2.result).slice(0, 80)})`);
+  check(reqs.length === 3 && driveReqs.length === 2, `three proxy requests, two for Drive (got ${reqs.length})`);
+  check(driveReqs[0] && driveReqs[0].url.startsWith('/google/www.googleapis.com/drive/v3/files?'), `the Google host and path ride under /google (got: ${driveReqs[0] && driveReqs[0].url})`);
+  check(reqs.every((q) => q.headers['x-puppeteer-proxy'] === 'cred-FIXTURE'), 'every call presents the run credential');
+  check(reqs.every((q) => !q.headers.authorization), 'the server sends no token of its own');
+  check(driveReqs[0] && driveReqs[0].headers['x-puppeteer-google-account'] === encodeURIComponent('仕事 A') && !driveReqs[0].headers['x-puppeteer-refresh'], 'the default account, encoded');
+  check(driveReqs[1] && driveReqs[1].headers['x-puppeteer-refresh'] === '1', 'a 401 is retried once with a fresh token');
+  check(!!del && del.url.startsWith('/google/www.googleapis.com/calendar/v3/calendars/') && del.headers['x-puppeteer-google-account'] === 'B', `calendar's DELETE goes through the proxy as the picked account (got: ${del && del.url})`);
 }
 
 // Ids from the model (or a mail it read) go into the URL path: one carrying
@@ -237,12 +275,11 @@ async function fakeBroker(dir, reply, delayMs = 0) {
 {
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'google-ids-')));
   writeFileSync(join(tmp, 'up.txt'), 'hi');
-  const broker = await fakeBroker(tmp, { decision: 'allow', token: 't' });
   // lib/google.mjs reads GOOGLE_ACCOUNTS when first imported, just below.
   Object.assign(process.env, {
     GOOGLE_ACCOUNTS: JSON.stringify([{ label: 'A', email: 'a@x', default: true }]),
-    PUPPETEER_BROKER_SOCK: broker.sock,
-    PUPPETEER_PROJECT_ID: 'p',
+    PUPPETEER_PROXY_URL: 'http://127.0.0.1:9',
+    PUPPETEER_PROXY_TOKEN: 'cred-FIXTURE',
     PUPPETEER_PROJECT_PATH: tmp,
   });
   const EVIL = 'ID/../x';
@@ -279,7 +316,6 @@ async function fakeBroker(dir, reply, delayMs = 0) {
     }
   }
   globalThis.fetch = realFetch;
-  broker.close();
   const raw = urls.filter((u) => u.url.split('?')[0].includes(EVIL));
   check(raw.length === 0, `ids are encoded in URL paths${raw.length ? ` (raw in: ${[...new Set(raw.map((u) => u.tool))].join(', ')})` : ''}`);
   check(urls.some((u) => u.url.includes(encodeURIComponent(EVIL))), 'the id still reaches the URL, encoded');

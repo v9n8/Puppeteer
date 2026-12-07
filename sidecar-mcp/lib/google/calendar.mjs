@@ -10,7 +10,7 @@
 // reorganising a calendar should not silently email attendees. Callers opt in
 // per call with `notify: true`.
 
-import { accountCtx, gapi, getAccessToken } from '../google.mjs';
+import { accountCtx, gapi, gfetch } from '../google.mjs';
 
 const BASE = 'https://www.googleapis.com/calendar/v3';
 const enc = encodeURIComponent;
@@ -412,11 +412,9 @@ export const tools = {
     handler: async (a) => {
       // Not gapi(): 410/404 mean "already gone", which is success here, and gapi
       // throws on every non-2xx.
-      const token = await getAccessToken();
-      const res = await fetch(
-        `${BASE}/calendars/${calPath(a.calendar_id)}/events/${enc(a.event_id)}?sendUpdates=${sendUpdates(a)}`,
-        { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } },
-      );
+      const url = `${BASE}/calendars/${calPath(a.calendar_id)}/events/${enc(a.event_id)}?sendUpdates=${sendUpdates(a)}`;
+      let res = await gfetch(url, { method: 'DELETE' });
+      if (res.status === 401) res = await gfetch(url, { method: 'DELETE' }, true);
       if (res.status === 410 || res.status === 404) return `Event ${a.event_id} was already deleted.`;
       if (!res.ok) {
         throw enrich(

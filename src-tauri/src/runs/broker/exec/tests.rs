@@ -13,8 +13,8 @@ use std::sync::{Arc, OnceLock};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 
 /// The PAT fixtures; their bytes must never reach a client.
-const PAT: &str = "ghp_FIXTUREau07secret0123456789";
-const GL_PAT: &str = "glpat-FIXTUREau07secret987654";
+pub(super) const PAT: &str = "ghp_FIXTUREau07secret0123456789";
+pub(super) const GL_PAT: &str = "glpat-FIXTUREau07secret987654";
 
 /// What a test client saw: the decision line and, after `allow`, the frames.
 pub struct Reply {
@@ -72,6 +72,26 @@ pub fn tool_dir(scripts: &[(&str, &str)]) -> String {
 pub fn fake_tools() -> String {
     static DIR: OnceLock<String> = OnceLock::new();
     DIR.get_or_init(|| tool_dir(&EXEC_TOOLS.map(|t| (t, "exec /usr/bin/env")))).clone()
+}
+
+/// The repo's `sidecar-proxy` (the shims, the terraform scan script).
+pub fn shim_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("sidecar-proxy")
+}
+
+/// node from the test process's PATH, as an absolute path (a child env's PATH
+/// holds only the fake tools). `None` without node.
+pub fn node_bin() -> Option<String> {
+    let path = std::env::var("PATH").ok()?;
+    let sep = if cfg!(windows) { ';' } else { ':' };
+    let dirs: Vec<String> = path.split(sep).map(str::to_string).collect();
+    let pathext = std::env::var("PATHEXT").ok();
+    resolve::real_binary("node", &dirs, pathext.as_deref()).ok().map(|p| p.to_string_lossy().into_owned())
+}
+
+/// Fake tools, the repo's terraform scan script and node.
+pub fn exec_config() -> ExecConfig {
+    ExecConfig { search_path: Some(fake_tools()), shim_dir: Some(shim_dir()), node_bin: node_bin() }
 }
 
 fn test_cwd() -> String {
@@ -155,7 +175,7 @@ where
 /// A broker whose exec tools come from `search_path`.
 async fn broker(db: Db, approver: Arc<dyn Approver>, search_path: String, shim_dir: Option<PathBuf>) -> BrokerHandle {
     let resolver: Arc<dyn ApproverResolver> = Arc::new(StaticResolver(approver));
-    let exec = ExecConfig { search_path: Some(search_path), shim_dir };
+    let exec = ExecConfig { search_path: Some(search_path), shim_dir, node_bin: None };
     start_broker(db, BrokerConfig { socket_label: test_socket_label(), resolver, app: None, exec }).await.unwrap()
 }
 
@@ -165,14 +185,14 @@ async fn ask(handle: &BrokerHandle, req: &str) -> Reply {
 
 /// A project `p1` whose default GitHub account has the fixture PAT (the
 /// tests' secret store is in memory).
-async fn link_github(db: &Db) {
+pub(super) async fn link_github(db: &Db) {
     let id = format!("gh-{}", uuid::Uuid::new_v4().simple());
     let _ = crate::secrets::set_account_pat(&id, PAT);
     sqlx::query("INSERT INTO github_accounts (id, label, username) VALUES (?, 'main', 'me')").bind(&id).execute(db).await.unwrap();
     sqlx::query("INSERT INTO projects (id, github_account_id) VALUES ('p1', ?)").bind(&id).execute(db).await.unwrap();
 }
 
-async fn link_gitlab(db: &Db, host: &str) {
+pub(super) async fn link_gitlab(db: &Db, host: &str) {
     let id = format!("gl-{}", uuid::Uuid::new_v4().simple());
     let _ = crate::secrets::set_gitlab_account_pat(&id, GL_PAT);
     sqlx::query("INSERT INTO gitlab_accounts (id, label, host, username) VALUES (?, 'corp', ?, 'me')")
@@ -188,7 +208,7 @@ async fn link_gitlab(db: &Db, host: &str) {
         .unwrap();
 }
 
-fn contains(hay: &[u8], needle: &str) -> bool {
+pub(super) fn contains(hay: &[u8], needle: &str) -> bool {
     hay.windows(needle.len()).any(|w| w == needle.as_bytes())
 }
 
@@ -446,7 +466,7 @@ async fn sleeper_broker(run_id: &str) -> BrokerHandle {
     link_github(&db).await;
     let tools = tool_dir(&[("gh", "/bin/sleep 30 & echo started; wait")]);
     let resolver: Arc<dyn ApproverResolver> = Arc::new(OneRun(run_id.to_string(), Arc::new(DenyAllApprover)));
-    let exec = ExecConfig { search_path: Some(tools), shim_dir: None };
+    let exec = ExecConfig { search_path: Some(tools), ..Default::default() };
     start_broker(db, BrokerConfig { socket_label: test_socket_label(), resolver, app: None, exec }).await.unwrap()
 }
 
@@ -486,7 +506,7 @@ async fn requester_gone_is_seen_while_stdin_is_backed_up() {
     link_github(&db).await;
     let tools = tool_dir(&[("gh", "echo started; exec /bin/sleep 30")]);
     let resolver: Arc<dyn ApproverResolver> = Arc::new(OneRun(run_id.clone(), Arc::new(DenyAllApprover)));
-    let exec = ExecConfig { search_path: Some(tools), shim_dir: None };
+    let exec = ExecConfig { search_path: Some(tools), ..Default::default() };
     let handle = start_broker(db, BrokerConfig { socket_label: test_socket_label(), resolver, app: None, exec }).await.unwrap();
     let (s, pid) = start_sleeper(&handle, &run_id).await;
     let (r, mut w) = tokio::io::split(s);

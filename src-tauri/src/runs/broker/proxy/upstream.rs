@@ -3,6 +3,10 @@
 //! (a 3xx comes back to the proxy, which only keeps same-host targets),
 //! connect timeout, no total timeout (a clone can take long), bodies streamed
 //! both ways.
+//!
+//! AU-09: a second client for `http://` upstreams only — an MCP server the
+//! user saved with an `http://` URL, and the loopback conductor. It never
+//! goes through an env proxy (a loopback target would break).
 
 use std::time::Duration;
 
@@ -21,10 +25,18 @@ pub struct UpstreamOptions {
     /// Tests: connect to `value` instead of the account host `key`.
     #[cfg(test)]
     pub authority_map: std::collections::HashMap<String, String>,
+    /// Tests: mint Google access tokens with this instead of Google's
+    /// token endpoint (`(account_id, refresh)`).
+    #[cfg(test)]
+    pub google_token: Option<fn(&str, bool) -> Result<String, String>>,
 }
 
 pub struct Upstream {
     client: reqwest::Client,
+    /// `http://` only (see the module doc).
+    plain: reqwest::Client,
+    #[cfg(test)]
+    pub google_token: Option<fn(&str, bool) -> Result<String, String>>,
     #[cfg(test)]
     authority_map: std::collections::HashMap<String, String>,
 }
@@ -70,8 +82,17 @@ impl Upstream {
             b = b.no_proxy();
         }
         let client = b.build().map_err(|_| "could not build the git proxy's HTTPS client".to_string())?;
+        let plain = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(CONNECT_TIMEOUT)
+            .no_proxy()
+            .build()
+            .map_err(|_| "could not build the proxy's HTTP client".to_string())?;
         Ok(Upstream {
             client,
+            plain,
+            #[cfg(test)]
+            google_token: opts.google_token,
             #[cfg(test)]
             authority_map: opts.authority_map.clone(),
         })
@@ -91,7 +112,8 @@ impl Upstream {
         headers: HeaderMap,
         body: Option<reqwest::Body>,
     ) -> Result<reqwest::Response, Failure> {
-        let mut req = self.client.request(method, url).headers(headers);
+        let client = if url.scheme() == "http" { &self.plain } else { &self.client };
+        let mut req = client.request(method, url).headers(headers);
         if let Some(body) = body {
             req = req.body(body);
         }

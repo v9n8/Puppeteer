@@ -14,6 +14,7 @@ pub mod frame;
 mod plan;
 mod redact;
 mod resolve;
+pub mod tf_scan;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -71,10 +72,12 @@ impl ExecFields {
 
 /// Where the app looks for the real tools. `search_path: None` = the app's
 /// trusted PATH (`augmented_path()`), read per call; tests pass their own.
+/// `node_bin: None` = the app's node (`resolve_node_bin`), for the terraform scan.
 #[derive(Default, Clone)]
 pub struct ExecConfig {
     pub search_path: Option<String>,
     pub shim_dir: Option<PathBuf>,
+    pub node_bin: Option<String>,
 }
 
 impl ExecConfig {
@@ -91,6 +94,16 @@ impl ExecConfig {
 pub enum Creds {
     Token(ResolvedToken),
     Cloud { aws: Option<ResolvedAwsCredentials>, azure: Option<ResolvedAzureAccount> },
+    /// A user stdio MCP server: its saved command and its secret env.
+    Mcp(McpCommand),
+}
+
+/// What the app runs for a stdio MCP server (`mcp_creds`): the command from
+/// the server's saved config, never from the request. Holds secret env values.
+pub struct McpCommand {
+    pub command: String,
+    pub args: Vec<String>,
+    pub env: HashMap<String, String>,
 }
 
 impl Creds {
@@ -219,7 +232,12 @@ where
     }
     let app_env = app_env();
     let dirs = cfg.dirs();
-    let bin = match resolve::real_binary(&tool, &dirs, pathext(&app_env)) {
+    let cwd = req.exec.cwd.clone().unwrap_or_default();
+    let (bin, argv) = match &creds {
+        Creds::Mcp(m) => (resolve::command_binary(&m.command, Path::new(&cwd), &dirs, pathext(&app_env)), m.args.clone()),
+        _ => (resolve::real_binary(&tool, &dirs, pathext(&app_env)), req.argv.clone()),
+    };
+    let bin = match bin {
         Ok(bin) => bin,
         Err(e) => {
             let kind = if e == resolve::ResolveError::BatchRefused { "batch_refused" } else { "not_found" };
@@ -229,6 +247,9 @@ where
     };
     let boxes = plan::Sandboxes::current();
     let injected = plan::injected(&tool, &req.project_id, &creds, &app_env, &boxes);
+    // An MCP server's stdout is its JSON-RPC stream: relayed unchanged (a
+    // saved env value may well appear in a reply). Its stderr is redacted.
+    let stdout_secrets: &[String] = if matches!(creds, Creds::Mcp(_)) { &[] } else { &injected.secrets };
     drop(creds);
     let env = env::build(&env::EnvInput {
         tool: &tool,
@@ -239,8 +260,7 @@ where
         defaults: &injected.defaults,
         injected: &injected.vars,
     });
-    let cwd = req.exec.cwd.clone().unwrap_or_default();
-    let mut child = match spawn(&bin, &req.argv, Path::new(&cwd), env) {
+    let mut child = match spawn(&bin, &argv, Path::new(&cwd), env) {
         Ok(child) => child,
         Err(_) => {
             audit_exec(&run_id, &tool, "exec_failed");
@@ -267,7 +287,7 @@ where
     let reader_task = AbortOnDrop(tokio::spawn(read_client(reader, line, child.stdin.take(), events_tx)));
     let mut stdout = child.stdout.take().ok_or("no stdout pipe")?;
     let mut stderr = child.stderr.take().ok_or("no stderr pipe")?;
-    let mut out_redact = redact::Redactor::new(&injected.secrets);
+    let mut out_redact = redact::Redactor::new(stdout_secrets);
     let mut err_redact = redact::Redactor::new(&injected.secrets);
     let (mut obuf, mut ebuf) = (vec![0u8; READ_CHUNK], vec![0u8; READ_CHUNK]);
     let (mut out_open, mut err_open) = (true, true);
@@ -481,3 +501,5 @@ fn exit_parts(status: &std::process::ExitStatus) -> (Option<i32>, Option<String>
 
 #[cfg(test)]
 pub(super) mod tests;
+#[cfg(test)]
+mod tests_sweep;

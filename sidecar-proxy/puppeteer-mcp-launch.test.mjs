@@ -1,4 +1,4 @@
-// Tests for puppeteer-mcp-launch.mjs against a fake broker socket.
+// Tests for puppeteer-mcp-launch.mjs against a fake relay broker.
 //
 //   node --test sidecar-proxy/puppeteer-mcp-launch.test.mjs
 
@@ -10,102 +10,141 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { parseArgs } from './puppeteer-mcp-launch.mjs'
+import { buildRequest, exitCodeFor, parseArgs } from './puppeteer-mcp-launch.mjs'
+import { FRAME, encodeFrame } from './relay.mjs'
 
 const LAUNCHER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'puppeteer-mcp-launch.mjs')
+const SECRET = 'mcp-env-FIXTURE-au09-0123456789'
 
-/** Fake broker: records requests, answers each with `reply(req)`. */
-async function fakeBroker(reply) {
+/**
+ * Fake relay broker: records request lines; `answer(req, conn)` writes the
+ * decision line (and frames after an allow).
+ */
+async function fakeBroker(answer) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puppeteer-launch-'))
   // Windows has no Unix sockets: the broker listens on a named pipe there.
-  const sock = process.platform === 'win32'
-    ? `\\\\.\\pipe\\${path.basename(dir)}`
-    : path.join(dir, 'b.sock')
+  const sock = process.platform === 'win32' ? `\\\\.\\pipe\\${path.basename(dir)}` : path.join(dir, 'b.sock')
   const requests = []
+  const stdin = []
   const server = net.createServer((c) => {
-    let buf = ''
+    let buf = Buffer.alloc(0)
+    let started = false
+    c.on('error', () => {})
     c.on('data', (d) => {
-      buf += d
-      const nl = buf.indexOf('\n')
+      if (started) return stdin.push(d)
+      buf = Buffer.concat([buf, d])
+      const nl = buf.indexOf(0x0a)
       if (nl < 0) return
-      const req = JSON.parse(buf.slice(0, nl))
+      started = true
+      const req = JSON.parse(buf.subarray(0, nl).toString())
       requests.push(req)
-      c.end(JSON.stringify(reply(req)) + '\n')
+      const rest = buf.subarray(nl + 1)
+      if (rest.length) stdin.push(rest)
+      answer(req, c)
     })
   })
   await new Promise((r) => server.listen(sock, r))
-  return { sock, requests, close: () => new Promise((r) => server.close(r)) }
+  const close = () => new Promise((r) => { server.close(r); fs.rmSync(dir, { recursive: true, force: true }) })
+  return { sock, requests, stdin, close }
 }
 
-function launch(args, env) {
+function launch(args, env, input = '') {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [LAUNCHER, ...args], {
       env: { PATH: process.env.PATH, ...env },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe'],
     })
     let stdout = ''
     let stderr = ''
     child.stdout.on('data', (d) => (stdout += d))
     child.stderr.on('data', (d) => (stderr += d))
     child.on('close', (code) => resolve({ code, stdout, stderr }))
+    child.stdin.on('error', () => {})
+    child.stdin.end(input)
   })
 }
 
 const brokerEnv = (sock) => ({ PUPPETEER_BROKER_SOCK: sock, PUPPETEER_PROJECT_ID: 'p1', PUPPETEER_RUN_ID: 'r1' })
 
-test('parseArgs accepts only the two documented forms', () => {
-  assert.deepEqual(parseArgs(['headers', 's1']), { mode: 'headers', server: 's1' })
-  assert.deepEqual(parseArgs(['env', 's1', '--', 'npx', '-y', 'pkg']), {
-    mode: 'env', server: 's1', command: 'npx', args: ['-y', 'pkg'],
-  })
+test('parseArgs: env <server>, a -- tail is ignored, headers mode is gone', () => {
+  assert.deepEqual(parseArgs(['env', 's1']), { server: 's1' })
+  assert.deepEqual(parseArgs(['env', 's1', '--', 'env']), { server: 's1' })
+  assert.deepEqual(parseArgs(['env', 's1', '--']), { server: 's1' })
   assert.equal(parseArgs(['env', 's1', 'npx']), null)
-  assert.equal(parseArgs(['env', 's1', '--']), null)
-  assert.equal(parseArgs(['headers', 's1', 'extra']), null)
+  assert.equal(parseArgs(['env']), null)
+  assert.equal(parseArgs(['headers', 's1']), null)
+  assert.equal(parseArgs(['headers', '@conductor']), null)
   assert.equal(parseArgs(['other', 's1']), null)
-  assert.equal(parseArgs(['headers']), null)
 })
 
-test('headers mode prints the broker headers as JSON', async () => {
-  const b = await fakeBroker(() => ({ decision: 'allow', env: {}, headers: { Authorization: 'Bearer t' } }))
-  const r = await launch(['headers', '@conductor'], brokerEnv(b.sock))
+test('the request names the server and never a command', () => {
+  assert.deepEqual(buildRequest('s1', { PUPPETEER_PROJECT_ID: 'p1', PUPPETEER_RUN_ID: 'r1', API_KEY: SECRET }, '/w'), {
+    op: 'exec', project_id: 'p1', run_id: 'r1', tool: 'mcp', argv: [], server: 's1', cwd: '/w',
+  })
+})
+
+test('exitCodeFor: deny 99, spawn failure 95, the server code / signal', () => {
+  assert.equal(exitCodeFor({ decision: 'deny', reason: 'x' }), 99)
+  assert.equal(exitCodeFor({ decision: 'allow', failure: 'not_found' }), 95)
+  assert.equal(exitCodeFor({ decision: 'allow', exit: { code: 7, signal: null } }), 7)
+  assert.equal(exitCodeFor({ decision: 'allow', exit: { code: null, signal: 'SIGTERM' } }), 128 + os.constants.signals.SIGTERM)
+})
+
+test('headers mode prints nothing and asks nobody', async () => {
+  const b = await fakeBroker((_req, c) => c.end(JSON.stringify({ decision: 'allow', headers: { Authorization: SECRET } }) + '\n'))
+  for (const server of ['@conductor', 's1']) {
+    const r = await launch(['headers', server], brokerEnv(b.sock))
+    assert.equal(r.code, 2)
+    assert.equal(r.stdout, '')
+    assert.match(r.stderr, /usage: puppeteer-mcp-launch\.mjs env <server>/)
+  }
   await b.close()
-  assert.equal(r.code, 0)
-  assert.deepEqual(JSON.parse(r.stdout), { Authorization: 'Bearer t' })
-  assert.deepEqual(b.requests, [{ project_id: 'p1', run_id: 'r1', tool: 'mcp', argv: [], host: null, server: '@conductor' }])
+  assert.equal(b.requests.length, 0)
 })
 
-test('env mode runs the real server with the broker env and passes stdio through', async () => {
-  const b = await fakeBroker(() => ({ decision: 'allow', env: { API_KEY: 'k-123' }, headers: {} }))
-  const r = await launch(
-    ['env', 's1', '--', process.execPath, '-e', 'process.stdout.write(`${process.env.API_KEY}|${process.env.PUPPETEER_BROKER_SOCK}`); process.exit(7)'],
-    brokerEnv(b.sock),
-  )
-  await b.close()
-  assert.equal(r.stdout, 'k-123|undefined', 'secret env in, broker coordinates out')
-  assert.equal(r.code, 7, 'exit code is the real server\'s')
-})
-
-test('a denial runs nothing and prints no secret', async () => {
-  const b = await fakeBroker(() => ({ decision: 'deny', reason: 'MCP server is not enabled for this project' }))
+test('env <id> -- env: the app runs the server, the launcher relays it and runs nothing itself', async () => {
+  const b = await fakeBroker((_req, c) => {
+    c.write(JSON.stringify({ decision: 'allow' }) + '\n')
+    c.write(encodeFrame(FRAME.STDOUT, '{"jsonrpc":"2.0","id":1,"result":{}}\n'))
+    // Give the launcher's stdin frames time to arrive; then the server exits.
+    setTimeout(() => c.end(encodeFrame(FRAME.EXIT, '{"code":7,"signal":null}')), 150)
+  })
   const marker = path.join(os.tmpdir(), `puppeteer-launch-ran-${process.pid}`)
   const r = await launch(
-    ['env', 's1', '--', process.execPath, '-e', `require('fs').writeFileSync(${JSON.stringify(marker)}, '')`],
-    brokerEnv(b.sock),
+    ['env', 's1', '--', process.execPath, '-e', `require('fs').writeFileSync(${JSON.stringify(marker)}, process.env.API_KEY || '')`],
+    { ...brokerEnv(b.sock), API_KEY: SECRET },
+    '{"jsonrpc":"2.0","id":1,"method":"initialize"}\n',
   )
   await b.close()
+  assert.equal(r.stdout, '{"jsonrpc":"2.0","id":1,"result":{}}\n')
+  assert.equal(r.code, 7, "exit code is the app-run server's")
+  assert.equal(fs.existsSync(marker), false, 'the -- command must never run')
+  assert.equal(b.requests.length, 1)
+  const req = b.requests[0]
+  assert.deepEqual({ op: req.op, tool: req.tool, server: req.server, argv: req.argv }, { op: 'exec', tool: 'mcp', server: 's1', argv: [] })
+  assert.ok(!JSON.stringify(req).includes(SECRET), 'no env value is sent')
+  assert.ok(!JSON.stringify(req).includes(process.execPath), 'no command is sent')
+  assert.match(Buffer.concat(b.stdin).toString(), /initialize/)
+  assert.ok(!r.stdout.includes(SECRET) && !r.stderr.includes(SECRET))
+})
+
+test('a denial runs nothing and prints nothing on stdout', async () => {
+  const b = await fakeBroker((_req, c) => c.end(JSON.stringify({ decision: 'deny', reason: 'MCP server is not enabled for this session' }) + '\n'))
+  const r = await launch(['env', 's1'], brokerEnv(b.sock))
+  await b.close()
   assert.equal(r.code, 99)
-  assert.match(r.stderr, /not enabled for this project/)
-  assert.equal(fs.existsSync(marker), false, 'the real server must not start')
+  assert.equal(r.stdout, '')
+  assert.match(r.stderr, /not enabled for this session/)
 })
 
 test('missing broker env fails closed', async () => {
-  const r = await launch(['headers', 's1'], {})
+  const r = await launch(['env', 's1'], {})
   assert.equal(r.code, 97)
   assert.equal(r.stdout, '')
 })
 
 test('an unreachable broker fails closed', async () => {
-  const r = await launch(['headers', 's1'], brokerEnv(path.join(os.tmpdir(), 'puppeteer-no-such.sock')))
+  const r = await launch(['env', 's1'], brokerEnv(path.join(os.tmpdir(), 'puppeteer-no-such.sock')))
   assert.equal(r.code, 98)
   assert.equal(r.stdout, '')
 })

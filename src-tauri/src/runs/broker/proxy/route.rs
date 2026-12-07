@@ -2,6 +2,9 @@
 //! route. Only git smart-HTTP and Git LFS endpoints are named; any other path
 //! on an account host is a [`Kind::Transfer`], served only when an LFS batch
 //! answer put it on the run's transfer allowlist (`lfs`).
+//!
+//! AU-09: `/mcp/<server>/<rest>` (a user HTTP / SSE server, or `@conductor`)
+//! and `/google/<*.googleapis.com>/<rest>` are read into an [`ApiRoute`].
 
 /// The git service an `info/refs` advertisement is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -186,9 +189,84 @@ pub fn valid_host(raw: &str) -> Option<String> {
     (name_ok && port_ok).then_some(h)
 }
 
+/// An MCP or Google route. The upstream origin is never in it: the app takes
+/// it from the server's saved URL, the conductor's port, or the Google host.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ApiRoute {
+    /// `server`: a user server id, or `@conductor`.
+    Mcp { server: String, rest: String },
+    /// `host`: `googleapis.com` or a subdomain of it.
+    Google { host: String, rest: String },
+}
+
+/// Whether `path` is in the MCP / Google families (a bad one is a 404, never
+/// a git challenge).
+pub fn is_api(path: &str) -> bool {
+    path.starts_with("/mcp/") || path.starts_with("/google/")
+}
+
+/// `None` = not a valid MCP / Google route.
+pub fn parse_api(path: &str) -> Option<ApiRoute> {
+    let (family, after) = match (path.strip_prefix("/mcp/"), path.strip_prefix("/google/")) {
+        (Some(a), _) => ("mcp", a),
+        (_, Some(a)) => ("google", a),
+        _ => return None,
+    };
+    let (head, rest) = match after.split_once('/') {
+        Some((h, r)) => (h, format!("/{r}")),
+        None => (after, "/".to_string()),
+    };
+    if !is_api_path(&rest) {
+        return None;
+    }
+    if family == "mcp" {
+        let ok = head == "@conductor"
+            || (!head.is_empty() && head.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'~')));
+        return ok.then(|| ApiRoute::Mcp { server: head.to_string(), rest });
+    }
+    let host = valid_host(head).filter(|h| !h.contains(':') && (h == "googleapis.com" || h.ends_with(".googleapis.com")))?;
+    Some(ApiRoute::Google { host, rest })
+}
+
+/// The upstream path of an API route: printable, no backslash, no literal
+/// `.` / `..` segment. Encoded characters stay as sent, so `%2e%2e` can still
+/// walk the path: the origin is fixed by the app, the path is the client's.
+fn is_api_path(rest: &str) -> bool {
+    !rest.contains('\\') && rest.split('/').all(|seg| seg != "." && seg != "..") && rest.bytes().all(|b| b.is_ascii_graphic())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn api_routes_name_a_server_or_a_google_host() {
+        let mcp = |server: &str, rest: &str| Some(ApiRoute::Mcp { server: server.into(), rest: rest.into() });
+        assert_eq!(parse_api("/mcp/srv-1/v1/mcp"), mcp("srv-1", "/v1/mcp"));
+        assert_eq!(parse_api("/mcp/srv-1"), mcp("srv-1", "/"));
+        assert_eq!(parse_api("/mcp/srv-1/"), mcp("srv-1", "/"));
+        assert_eq!(parse_api("/mcp/@conductor/mcp"), mcp("@conductor", "/mcp"));
+        assert_eq!(parse_api("/mcp/a%2Fb/x"), None);
+        assert_eq!(parse_api("/mcp/@other/x"), None);
+        assert_eq!(parse_api("/mcp//x"), None);
+        assert_eq!(parse_api("/mcp/s/../x"), None);
+        assert_eq!(parse_api("/mcp/s/a\\b"), None);
+        let g = |host: &str, rest: &str| Some(ApiRoute::Google { host: host.into(), rest: rest.into() });
+        assert_eq!(parse_api("/google/www.googleapis.com/drive/v3/files"), g("www.googleapis.com", "/drive/v3/files"));
+        assert_eq!(parse_api("/google/Gmail.GoogleApis.com/gmail/v1/users/me"), g("gmail.googleapis.com", "/gmail/v1/users/me"));
+        assert_eq!(parse_api("/google/googleapis.com/x"), g("googleapis.com", "/x"));
+        for bad in [
+            "/google/evil.com/x",
+            "/google/googleapis.com.evil.com/x",
+            "/google/evilgoogleapis.com/x",
+            "/google/www.googleapis.com:8443/x",
+            "/google/oauth2.googleapis.com/../x",
+            "/google/",
+        ] {
+            assert_eq!(parse_api(bad), None, "{bad}");
+        }
+        assert!(is_api("/mcp/x") && is_api("/google/x") && !is_api("/git/github.com/o/r/info/refs") && !is_api("/mcpx"));
+    }
 
     fn r(path: &str, query: Option<&str>, method: &str) -> Option<GitRoute> {
         parse(path, query, method)

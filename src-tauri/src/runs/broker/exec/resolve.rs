@@ -76,6 +76,17 @@ pub fn find(
     pathext: Option<&str>,
     runnable: impl Fn(&Path) -> bool,
 ) -> Result<PathBuf, ResolveError> {
+    find_in(tool, dirs, windows, pathext, runnable, false)
+}
+
+fn find_in(
+    tool: &str,
+    dirs: &[String],
+    windows: bool,
+    pathext: Option<&str>,
+    runnable: impl Fn(&Path) -> bool,
+    allow_batch: bool,
+) -> Result<PathBuf, ResolveError> {
     let names: Vec<String> = if windows {
         pathext
             .filter(|p| !p.trim().is_empty())
@@ -95,7 +106,7 @@ pub fn find(
                 Path::new(dir).join(name)
             };
             if runnable(&candidate) {
-                if windows && is_batch(&candidate) {
+                if windows && !allow_batch && is_batch(&candidate) {
                     return Err(ResolveError::BatchRefused);
                 }
                 return Ok(candidate);
@@ -124,6 +135,34 @@ pub fn child_search_dirs(path_value: &str, shim_dir: Option<&Path>) -> Vec<Strin
 /// The real `tool` on `dirs` of this machine.
 pub fn real_binary(tool: &str, dirs: &[String], pathext: Option<&str>) -> Result<PathBuf, ResolveError> {
     find(tool, dirs, cfg!(windows), pathext, |c| is_runnable(c))
+}
+
+/// A stdio MCP server's configured command. It is the user's own saved
+/// config, never agent-chosen, so a Windows batch file (`npx.cmd`) is fine:
+/// absolute → as is; with a path separator → against `cwd`; a bare name → on
+/// `dirs` (PATHEXT on Windows).
+pub fn command_binary(command: &str, cwd: &Path, dirs: &[String], pathext: Option<&str>) -> Result<PathBuf, ResolveError> {
+    command_in(command, cwd, dirs, cfg!(windows), pathext, is_runnable)
+}
+
+fn command_in(
+    command: &str,
+    cwd: &Path,
+    dirs: &[String],
+    windows: bool,
+    pathext: Option<&str>,
+    runnable: impl Fn(&Path) -> bool,
+) -> Result<PathBuf, ResolveError> {
+    let p = Path::new(command);
+    let has_sep = command.contains('/') || (windows && command.contains('\\'));
+    if command.is_empty() {
+        return Err(ResolveError::NotFound);
+    }
+    if p.is_absolute() || has_sep {
+        let full = if p.is_absolute() { p.to_path_buf() } else { cwd.join(p) };
+        return if runnable(&full) { Ok(full) } else { Err(ResolveError::NotFound) };
+    }
+    find_in(command, dirs, windows, pathext, runnable, true)
 }
 
 fn is_runnable(candidate: &Path) -> bool {
@@ -202,6 +241,23 @@ mod tests {
     }
 
     #[cfg(unix)]
+    #[test]
+    fn mcp_commands_resolve_from_the_saved_config() {
+        let dirs = vec!["/usr/bin".to_string(), "/opt/node/bin".to_string()];
+        let on_disk = on(&["/opt/node/bin/npx", "/w/./bin/srv", "/abs/srv"]);
+        assert_eq!(command_in("npx", Path::new("/w"), &dirs, false, None, &on_disk), Ok(PathBuf::from("/opt/node/bin/npx")));
+        assert_eq!(command_in("./bin/srv", Path::new("/w"), &dirs, false, None, &on_disk), Ok(PathBuf::from("/w/./bin/srv")));
+        assert_eq!(command_in("/abs/srv", Path::new("/w"), &dirs, false, None, &on_disk), Ok(PathBuf::from("/abs/srv")));
+        assert_eq!(command_in("nope", Path::new("/w"), &dirs, false, None, &on_disk), Err(ResolveError::NotFound));
+        assert_eq!(command_in("", Path::new("/w"), &dirs, false, None, &on_disk), Err(ResolveError::NotFound));
+        // Windows: `npx` is `npx.cmd`, which a user's MCP config may start.
+        let wdirs = vec![r"C:\Program Files\nodejs".to_string()];
+        let win = on(&[r"C:\Program Files\nodejs\npx.cmd"]);
+        assert_eq!(command_in("npx", Path::new(r"C:\w"), &wdirs, true, None, &win), Ok(PathBuf::from(r"C:\Program Files\nodejs\npx.cmd")));
+        // A brokered CLI's batch file is still refused.
+        assert_eq!(find("npx", &wdirs, true, None, &win), Err(ResolveError::BatchRefused));
+    }
+
     #[test]
     fn real_binary_needs_an_executable_file() {
         use std::os::unix::fs::PermissionsExt;

@@ -1133,6 +1133,7 @@ async fn assemble_run_mcp(
             .clone(),
         project_id: project_id.to_string(),
         run_id: run_id.to_string(),
+        proxy_url: crate::runs::broker::proxy::run_proxy(app),
     };
     // Unreadable switches count as off, like `features::is_on`.
     let tree = crate::features::commands::load(db).await.unwrap_or_else(|e| {

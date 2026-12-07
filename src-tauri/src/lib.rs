@@ -346,12 +346,17 @@ pub fn run() {
                     exec: runs::broker::exec::ExecConfig {
                         search_path: None,
                         shim_dir: commands::runs::resolve_shim_dir(app.handle()).ok(),
+                        node_bin: None,
                     },
                 },
             ))
             .expect("Failed to start credential broker");
-            // git's loopback auth-injecting proxy (AU-08): without it a run's git gets no credential.
-            let proxy = runs::broker::proxy::ProxyConfig { db: db.clone(), resolver, runs: broker_runs.clone(), upstream: Default::default() };
+            // Conductor registry (managed below); the proxy reaches the conductor for its runs.
+            let conductor_state = conductor::ConductorState::new();
+            // git's loopback auth-injecting proxy (AU-08), MCP headers / Google (AU-09).
+            let proxy = runs::broker::proxy::ProxyConfig {
+                db: db.clone(), resolver, runs: broker_runs.clone(), upstream: Default::default(), conductor: Some(conductor_state.clone()),
+            };
             match tauri::async_runtime::block_on(runs::broker::proxy::start_proxy(proxy)) {
                 Ok(h) => { app.manage(h); }
                 Err(e) => tracing::error!(target: "puppeteer::broker", "git proxy not started: {e}"),
@@ -408,7 +413,6 @@ pub fn run() {
             // state so conductor runs can point their `conductor` MCP server at it.
             // Only started when `orchestration.conductor` is on (nothing runs
             // yet at startup); its `features::apply` hook follows the switch.
-            let conductor_state = conductor::ConductorState::new();
             app.manage(conductor_state.clone());
             {
                 let app_handle = app.handle().clone();

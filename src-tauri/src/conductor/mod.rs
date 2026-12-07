@@ -706,9 +706,9 @@ pub fn on_features_changed(app: &AppHandle, change: &Change<'_>) {
 /// already-resolved MCP map. Only injected for conductor runs. A user server
 /// literally named `conductor` takes precedence.
 ///
-/// The bearer token is not in the config: the CLI fetches the header from the
-/// broker, which hands a run only its own session's token (see
-/// `runs::broker::mcp_creds`).
+/// The bearer token is not in the config: the server is reached through the
+/// app's proxy (`/mcp/@conductor`), which adds the bearer of the calling run's
+/// own session (see `runs::broker::proxy`).
 pub fn with_conductor(
     mcp: serde_json::Value,
     base_url: &str,
@@ -729,7 +729,10 @@ fn insert_conductor(
     };
     map.entry("conductor".to_string()).or_insert_with(|| {
         let mut cfg = serde_json::json!({ "type": "http", "url": base_url });
-        launch.set_headers_helper(&mut cfg, engine, crate::runs::broker::mcp_creds::CONDUCTOR_SERVER);
+        if !launch.via_proxy(&mut cfg, engine, crate::runs::broker::mcp_creds::CONDUCTOR_SERVER, base_url) {
+            // No proxy: no bearer either, so the conductor refuses the calls.
+            tracing::warn!(event = "conductor_mcp_unproxied", run_id = %launch.run_id);
+        }
         cfg
     });
     serde_json::Value::Object(map)
@@ -746,11 +749,11 @@ pub fn with_conductor_codex(
     base_url: &str,
     launch: &crate::commands::mcp::McpLaunch,
 ) -> serde_json::Value {
+    // Only tag our own server — a user server named `conductor` wins above
+    // and must keep its configured behavior.
+    let ours = mcp.get("conductor").is_none();
     let mut mcp = insert_conductor(mcp, base_url, launch, "codex");
     if let Some(cfg) = mcp.get_mut("conductor").and_then(|c| c.as_object_mut()) {
-        // Only tag our own server — a user server named `conductor` wins above
-        // and must keep its configured behavior.
-        let ours = cfg.get("url").and_then(|u| u.as_str()) == Some(base_url);
         if ours {
             cfg.entry("default_tools_approval_mode".to_string())
                 .or_insert_with(|| serde_json::Value::String("approve".to_string()));
@@ -807,37 +810,32 @@ mod tests {
             broker_sock: "/tmp/b.sock".into(),
             project_id: "p".into(),
             run_id: "c1".into(),
+            proxy_url: Some("http://127.0.0.1:5555".into()),
         }
     }
 
     #[test]
-    fn codex_conductor_server_auto_approves_and_fetches_token_from_broker() {
+    fn codex_conductor_server_auto_approves_and_goes_through_the_proxy() {
         let base = "http://127.0.0.1:4242/mcp";
         let mcp = with_conductor_codex(serde_json::json!({}), base, &launch());
         let c = &mcp["conductor"];
         assert_eq!(c["type"], "http");
-        assert_eq!(c["url"], base);
-        assert!(c.get("headers").is_none(), "no bearer in the config");
-        assert_eq!(
-            c["puppeteer_headers_helper"],
-            serde_json::json!(["/bin/node", "/shims/puppeteer-mcp-launch.mjs", "headers", "@conductor"])
-        );
+        assert_eq!(c["url"], "http://127.0.0.1:5555/mcp/@conductor/mcp");
+        assert!(c.get("headers").is_none(), "no bearer, no credential in the config");
+        assert_eq!(c["env_http_headers"], serde_json::json!({ "X-Puppeteer-Proxy": "PUPPETEER_PROXY_TOKEN" }));
+        assert!(c.get("puppeteer_headers_helper").is_none());
         assert_eq!(c["default_tools_approval_mode"], "approve");
     }
 
     #[test]
-    fn claude_conductor_server_uses_a_headers_helper() {
+    fn claude_conductor_server_goes_through_the_proxy() {
         let mcp = with_conductor(serde_json::json!({}), "http://127.0.0.1:1/mcp", &launch());
         let c = &mcp["conductor"];
-        assert!(c.get("headers").is_none(), "no bearer in the config");
+        assert_eq!(c["url"], "http://127.0.0.1:5555/mcp/@conductor/mcp");
+        // The run's proxy credential by reference (the CLI expands it), never the conductor's bearer.
+        assert_eq!(c["headers"], serde_json::json!({ "X-Puppeteer-Proxy": "${PUPPETEER_PROXY_TOKEN}" }));
         assert!(c.get("alwaysLoad").is_none(), "stays loaded, unlike the built-ins (AC-10)");
-        let expected = if cfg!(windows) {
-            r#""/bin/node" "/shims/puppeteer-mcp-launch.mjs" "headers" "@conductor""#
-        } else {
-            "PUPPETEER_BROKER_SOCK='/tmp/b.sock' PUPPETEER_PROJECT_ID='p' PUPPETEER_RUN_ID='c1' \
-             '/bin/node' '/shims/puppeteer-mcp-launch.mjs' 'headers' '@conductor'"
-        };
-        assert_eq!(c["headersHelper"], expected);
+        assert!(c.get("headersHelper").is_none());
     }
 
     #[test]

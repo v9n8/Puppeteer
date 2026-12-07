@@ -1,10 +1,11 @@
-// Terraform config scanner for the Puppeteer terraform shim.
+// Terraform config scanner, run by the app (through `terraform-scan-cli.mjs`).
 //
-// Before a terraform call is sent to the broker, the shim scans the config for
-// code that runs OUTSIDE Terraform — `data "external"`, `provisioner
-// "local-exec"`, `data "http"` — because during `plan`/`validate`/`console` it
-// would execute with the linked cloud credentials. The broker turns an
-// otherwise-allowed evaluating command into an approval prompt when found.
+// Before the app runs an evaluating terraform call, it scans the config in the
+// dir it runs terraform in for code that runs OUTSIDE Terraform — `data
+// "external"`, `provisioner "local-exec"`, `data "http"` — because during
+// `plan`/`validate`/`console` it would execute with the linked cloud
+// credentials. The broker turns such an otherwise-allowed command into an
+// approval prompt when found.
 //
 // Scope: `*.tf` / `*.tf.json` in the working dir, recursively in LOCAL module
 // sources (`module "x" { source = "./..." }` / `"../..."`, also `.\` / `..\`
