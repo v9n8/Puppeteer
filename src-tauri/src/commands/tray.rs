@@ -40,7 +40,8 @@ use tauri::menu::{MenuBuilder, MenuItemBuilder, Submenu, SubmenuBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-/// Monochrome menu-bar glyph (`</>`), black + alpha so macOS can tint it as a
+/// Monochrome menu-bar glyph (the app logo's line art, traced from
+/// `public/logo.png`), black + alpha so macOS can tint it as a
 /// template image — it turns white on a dark menu bar, black on a light one.
 const TRAY_ICON_PNG: &[u8] = include_bytes!("../../icons/tray-template.png");
 /// Only macOS tints template images. Windows and Linux would draw the glyph as
