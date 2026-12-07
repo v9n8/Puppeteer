@@ -36,6 +36,12 @@
 //                 options are written there when it is called.
 //   suggestion  — one turn; once the input ends, a `prompt_suggestion` follows its
 //                 result when `options.promptSuggestions` is on (like the CLI).
+//   elicitation — one turn: every ElicitationRequest in MOCK_ELICITATIONS (JSON
+//                 list) goes, one after another, to `options.onElicitation` with
+//                 `{ signal, requestId: 'req_<i>' }`. Per entry: `abortMs` aborts the
+//                 signal after that long (the CLI withdraws it); `afterClose` waits
+//                 for the input to end first. The result lists each answer, `'none'`
+//                 when the callback is not set (`mock_elicitations`).
 //   validate    — a model check (`validate_model`): writes the options to
 //                 MOCK_OPTIONS_FILE (the check sends no init message to echo them
 //                 in), passes MOCK_STDERR to `options.stderr`, then succeeds.
@@ -164,6 +170,21 @@ export function query({ prompt, options }) {
       }
       yield { type: 'result', subtype: 'success', mock_calls: calls }
       while (!(await input.next()).done) { /* until stdin closes */ }
+      return
+    }
+    if (scenario === 'elicitation') {
+      const answers = []
+      let inputDone = false
+      for (const [i, { abortMs, afterClose, ...request }] of JSON.parse(process.env.MOCK_ELICITATIONS || '[]').entries()) {
+        while (afterClose && !inputDone) inputDone = (await input.next()).done
+        if (typeof options.onElicitation !== 'function') { answers.push('none'); continue }
+        const ac = new AbortController()
+        const timer = abortMs ? setTimeout(() => ac.abort(), abortMs) : null
+        answers.push(await options.onElicitation(request, { signal: ac.signal, requestId: `req_${i}` }))
+        clearTimeout(timer)
+      }
+      yield { type: 'result', subtype: 'success', mock_elicitations: answers }
+      while (!inputDone) inputDone = (await input.next()).done
       return
     }
     if (scenario === 'echo') {

@@ -64,6 +64,7 @@ import { withRoutingCeiling } from './routing-hook.mjs'
 import { largeMcpResultOptions, withLargeMcpResults } from './large-result-hook.mjs'
 import { applyMcpLockdown } from './mcp-guard.mjs'
 import { additionalDirectoriesFrom } from './run-dirs.mjs'
+import { onElicitation } from './elicitation.mjs'
 
 // --- Orphan guard ------------------------------------------------------------
 // Puppeteer spawns this sidecar as the leader of its own process group and says so
@@ -700,6 +701,7 @@ function startQuery(firstText, opts = {}, firstImages) {
   options.systemPrompt = { type: 'preset', preset: 'claude_code', snapshot: true }
   if (appendSystemPrompt) options.systemPrompt.append = String(appendSystemPrompt)
   if (opts.noTools === true) applyNoTools(options)
+  else options.onElicitation = onElicitation(permissionMode, pendingPermissions, send)
   // 'warning' mode additionally polls /usage on an interval WHILE a run streams
   // (used when already near the plan limit). In every mode we still capture once
   // at `init` and once at `result` — piggybacking on this run's already-open

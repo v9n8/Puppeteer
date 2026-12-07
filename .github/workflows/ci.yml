@@ -172,6 +172,7 @@ jobs:
           run sidecar test-mcp-probe.mjs
           run sidecar test-large-result-hook.mjs
           run sidecar test-prompt-suggestions.mjs
+          run sidecar test-elicitation.mjs
           # The Codex tests stand a .mjs fixture in for the codex binary, and Windows
           # cannot start a script without a shell.
           if [[ "$RUNNER_OS" == Windows ]]; then
