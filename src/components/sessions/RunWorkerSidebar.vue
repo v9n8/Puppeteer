@@ -2,30 +2,47 @@
 // The agents panel (or its thin rail): the session's workers (Conductor) and
 // the open run's sub-agents (UX-111), each section only when it has any.
 // RunView shows the panel once either does. State lives in useRunSession.
+// `detached`: the panel fills the run's agents window (UX-119), always open.
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Cpu, Pencil, Loader2, Network, ChevronLeft, ChevronRight } from 'lucide-vue-next'
+import { emit } from '@tauri-apps/api/event'
+import { Cpu, Pencil, Loader2, Network, ChevronLeft, ChevronRight, SquareArrowOutUpRight } from 'lucide-vue-next'
 import ConductorWorkerPanel from '@/components/conductor/ConductorWorkerPanel.vue'
 import { Button, Input } from '@/components/ui'
 import { enterUnlessIme, isImeKey } from '@/lib/imeKey'
+import { WINDOW_OPEN_RUN, type WindowOpenRun } from '@/lib/sessionLinks'
 import SubagentPanel from './SubagentPanel.vue'
 import { useRunSession } from './useRunSession'
+
+const props = defineProps<{ detached?: boolean }>()
 
 const { t } = useI18n()
 const {
   conductorStore, currentRunId, conductorWorkers, conductorEvents, workerPanelOpen,
   setWorkerPanelOpen, editingWorkerCap, workerCapDraft, savingWorkerCap, beginEditWorkerCap,
   editWorkerCapFromRail, cancelEditWorkerCap, commitWorkerCap, effectiveWorkerCap,
-  openSession, showWorkerPanel, subagents,
+  openSession, showWorkerPanel, subagents, projectId, detachAgents,
 } = useRunSession()
+
+const open = computed(() => props.detached || workerPanelOpen.value)
+// The agents window has no transcript to show a worker in: the main window opens it.
+function openRun(runId: string) {
+  if (!props.detached) return void openSession(runId)
+  if (!runId) return
+  emit<WindowOpenRun>(WINDOW_OPEN_RUN, { projectId: projectId.value, runId }).catch((e) => {
+    console.error('[RunWorkerSidebar] cannot open the worker in the main window', runId, e)
+  })
+}
 </script>
 
 <template>
   <aside
-    class="shrink-0 border-l border-border/60 flex flex-col overflow-hidden bg-card/20 transition-[width]"
-    :class="workerPanelOpen ? 'w-80' : 'w-9'"
+    class="flex flex-col overflow-hidden bg-card/20"
+    :class="detached ? 'min-w-0 flex-1' : ['shrink-0 border-l border-border/60 transition-[width]', workerPanelOpen ? 'w-80' : 'w-9']"
   >
     <div class="flex items-center gap-1.5 px-2 h-8 border-b border-border/60 shrink-0">
       <Button
+        v-if="!detached"
         variant="ghost"
         size="icon-xs"
         :title="workerPanelOpen ? t('conductor.collapse') : t('conductor.expand')"
@@ -34,11 +51,22 @@ const {
       >
         <component :is="workerPanelOpen ? ChevronRight : ChevronLeft" class="h-3.5 w-3.5" />
       </Button>
-      <span v-if="workerPanelOpen" class="text-xs font-medium text-foreground/90 truncate">{{ t('agents.title') }}</span>
+      <span v-if="open" class="text-xs font-medium text-foreground/90 truncate" :class="{ 'pl-1': detached }">{{ t('agents.title') }}</span>
+      <Button
+        v-if="workerPanelOpen && !detached"
+        variant="ghost"
+        size="icon-xs"
+        class="ml-auto"
+        :title="t('agents.detach')"
+        :aria-label="t('agents.detach')"
+        @click="detachAgents"
+      >
+        <SquareArrowOutUpRight class="h-3.5 w-3.5" />
+      </Button>
     </div>
 
     <!-- Rail: the worker cap and one mark per worker and per sub-agent. -->
-    <template v-if="!workerPanelOpen">
+    <template v-if="!open">
       <template v-if="showWorkerPanel">
         <!-- The worker cap stays reachable — clicking expands the panel into the editor. -->
         <button
@@ -115,11 +143,14 @@ const {
           :events="conductorEvents"
           :active-worker-id="currentRunId"
           :conductor-run-id="conductorStore.selectedId"
-          @open-session="openSession"
-          @back-to-conductor="openSession(conductorStore.selectedId ?? '')"
+          @open-session="openRun"
+          @back-to-conductor="openRun(conductorStore.selectedId ?? '')"
         />
       </div>
       <SubagentPanel v-if="subagents.length" :class="{ 'border-t border-border/60': showWorkerPanel }" />
+      <p v-if="detached && !showWorkerPanel && !subagents.length" class="px-3 py-4 text-xs text-muted-foreground">
+        {{ t('agents.windowEmpty') }}
+      </p>
     </template>
   </aside>
 </template>

@@ -18,6 +18,7 @@ import { hrefFileRef } from '@/lib/fileLinks'
 import { formatActivityDuration } from '@/lib/turnActivity'
 import { isActive, type SubagentRow } from '@/lib/subagentList'
 import { transcriptAnswer, transcriptSteps } from '@/lib/subagentDisk'
+import { IS_AGENTS_WINDOW } from '@/lib/windowMode'
 import SubagentGroup from './SubagentGroup.vue'
 import SubagentStateIcon from './SubagentStateIcon.vue'
 import { useRunSession } from './useRunSession'
@@ -110,8 +111,9 @@ function onResultClick(e: MouseEvent) {
       <p class="text-xs text-foreground/80">{{ row.description }}</p>
       <p v-if="row.doing" class="text-2xs text-foreground/60">{{ row.doing.text }}</p>
       <p v-if="row.quietMs" class="text-2xs text-warning">{{ t('agents.quietFor', { time: formatActivityDuration(row.quietMs) }) }}</p>
+      <!-- The agents window (UX-119) has no transcript to jump to. -->
       <button
-        v-if="row.card !== undefined"
+        v-if="row.card !== undefined && !IS_AGENTS_WINDOW"
         type="button"
         class="flex w-fit items-center gap-1 text-2xs text-foreground/60 transition-colors cursor-pointer hover:text-foreground"
         @click="jumpToAgentCard(row.card)"
@@ -119,7 +121,7 @@ function onResultClick(e: MouseEvent) {
         <LocateFixed class="h-3 w-3 shrink-0" />
         {{ t('agents.jumpToCard') }}
       </button>
-      <p v-else class="text-2xs text-muted-foreground">{{ t('agents.noCard') }}</p>
+      <p v-else-if="row.card === undefined" class="text-2xs text-muted-foreground">{{ t('agents.noCard') }}</p>
     </div>
     <div v-if="prompt" class="border-t border-border px-3 py-1.5">
       <button

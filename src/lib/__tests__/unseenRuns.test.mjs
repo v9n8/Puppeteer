@@ -148,7 +148,8 @@ test('the unread state is the one source: liveRuns derives notifyDone and markSe
 
 test('a run on screen is read only while its window is visible and focused', () => {
   const core = read('components/sessions/useRunSessionCore.ts')
-  assert.match(core, /useSeenWhileViewing\(currentRunId\)/)
+  // The agents window (UX-119) shows none of the run's replies: it reads nothing.
+  assert.match(core, /useSeenWhileViewing\(IS_AGENTS_WINDOW \? ref\(null\) : currentRunId\)/)
   const seen = read('components/sessions/useSeenWhileViewing.ts')
   assert.match(seen, /viewedRunId\(runId\.value, document\)/)
   for (const evt of ["'focus'", "'visibilitychange'"]) assert.ok(seen.includes(evt), evt)

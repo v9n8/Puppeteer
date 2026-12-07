@@ -37,7 +37,7 @@ const {
   currentTurnSeq, turnAwayFromTop, scrollToFirstTurn, jumpToSessionTurn, prevTurn, nextTurn,
   onOutputPointerDown, historyAwayFromBottom, scrollHistoryToLatest, onHistoryScroll,
   runFind, findOpen, logHits, logHitsTruncated, logSearching, logSearchActive,
-  jumpToLogHit, jumpToLiveHit, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, quoteSets, quoteReveal, agentCardJump, showSubagent,
+  jumpToLogHit, jumpToLiveHit, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, quoteSets, quoteReveal, agentCardJump, showSubagent, agentsDetached,
   jumpToQuote, session, project, liveHasMore, liveLoadingMore, showEarlierLive, insertCaptureRef,
 } = useRunSession()
 // Which prompt (Lượt n) each hit of the whole log sits in.
@@ -277,7 +277,7 @@ function onOpenUrl(url: string) {
             :quote-sets="quoteSets"
             :quote-reveal="quoteReveal"
             :agent-card-jump="agentCardJump"
-            :open-subagent="showSubagent"
+            :open-subagent="agentsDetached ? undefined : showSubagent"
             @open-file="openFile"
             @open-url="onOpenUrl"
             @quote-jump="jumpToQuote"
@@ -352,7 +352,7 @@ function onOpenUrl(url: string) {
           :quote-sets="quoteSets"
           :quote-reveal="quoteReveal"
           :agent-card-jump="agentCardJump"
-          :open-subagent="showSubagent"
+          :open-subagent="agentsDetached ? undefined : showSubagent"
           @open-file="openFile"
           @open-url="onOpenUrl"
           @quote-jump="jumpToQuote"

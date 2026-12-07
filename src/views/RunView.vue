@@ -22,7 +22,7 @@ import { effectiveLayout, fileAreaTab, SPLIT_MIN_WINDOW } from '@/lib/sessionTab
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 
 const {
-  uiLayout, isSessionWindow, composerVisible, showAgentsPanel, rewindTarget, onRewound, closeRewind, currentRunId,
+  uiLayout, isSessionWindow, composerVisible, agentsPlace, rewindTarget, onRewound, closeRewind, currentRunId,
 } = createRunSession()
 
 // A file tab (V3-24) or the Changed files tab (V3-26) of this Session is selected:
@@ -48,7 +48,11 @@ const hasChangedTab = computed(() => !!currentRunId.value && sessionTabs.stateFo
 </script>
 
 <template>
-  <div class="flex flex-col h-full">
+  <!-- The run's agents window (UX-119): its agents panel and nothing else. -->
+  <div v-if="agentsPlace === 'window'" class="flex h-full overflow-hidden">
+    <RunWorkerSidebar detached />
+  </div>
+  <div v-else class="flex flex-col h-full">
     <div class="flex flex-1 overflow-hidden">
       <!-- Left panel: controls + history (hidden in focus mode, and in a session
            pop-out — that window is locked to its one run, no switcher). -->
@@ -90,8 +94,8 @@ const hasChangedTab = computed(() => !!currentRunId.value && sessionTabs.stateFo
       <!-- Agents panel: only once the session has a worker or the open run a
            sub-agent, so a session without either keeps the full width. It lists
            the workers (tree + control-plane timeline) and the sub-agents,
-           collapsible to a thin rail. -->
-      <RunWorkerSidebar v-if="showAgentsPanel" />
+           collapsible to a thin rail; left out while it has its own window. -->
+      <RunWorkerSidebar v-if="agentsPlace === 'side'" />
     </div>
 
     <RewindDialog

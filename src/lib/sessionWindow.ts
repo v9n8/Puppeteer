@@ -27,15 +27,22 @@ import { i18n } from '@/i18n'
 import { WINDOW_OPEN_RUN, type WindowOpenRun } from '@/lib/sessionLinks'
 
 // Small deterministic string hash (djb2) → a stable, label-safe window id per run.
-function hashLabel(s: string): string {
+// The agents window's label keeps the `session-` prefix so the capability's
+// `session-*` (src-tauri/capabilities/default.json) covers it too.
+function hashLabel(s: string, prefix = 'session-'): string {
   let h = 5381
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0
-  return popoutLabel(`session-${h.toString(36)}`)
+  return popoutLabel(`${prefix}${h.toString(36)}`)
 }
 
 /** The window label of a run's pop-out (whether or not it is currently open). */
 export function sessionWindowLabel(runId: string): string {
   return hashLabel(runId)
+}
+
+/** The window label of a run's agents window (UX-119), open or not. */
+export function agentsWindowLabel(runId: string): string {
+  return hashLabel(runId, 'session-agents-')
 }
 
 /** Bring an existing window to the front. Returns false if it's mid-teardown. */
@@ -69,24 +76,40 @@ export async function openSessionWindow(
   runId: string,
 ): Promise<WebviewWindow | null> {
   if (!projectId || !runId) return null
-  const label = hashLabel(runId)
+  return openRunWindow(hashLabel(runId), { sessionWindow: '1', projectId, runId }, {
+    title: 'Session — Puppeteer', width: 1000, height: 720, minWidth: 600, minHeight: 420,
+  })
+}
 
+/**
+ * Open (or focus) the window that shows only one run's agents panel (UX-119):
+ * the session window with `agentsWindow=1`. While it is open the run's own
+ * screen leaves the panel out (useRunSubagents).
+ */
+export async function openAgentsWindow(projectId: string, runId: string): Promise<WebviewWindow | null> {
+  if (!projectId || !runId) return null
+  return openRunWindow(agentsWindowLabel(runId), { sessionWindow: '1', agentsWindow: '1', projectId, runId }, {
+    title: 'Agents — Puppeteer', width: 380, height: 720, minWidth: 300, minHeight: 320,
+  })
+}
+
+async function openRunWindow(
+  label: string,
+  query: Record<string, string>,
+  size: { title: string; width: number; height: number; minWidth: number; minHeight: number },
+): Promise<WebviewWindow | null> {
   const existing = await WebviewWindow.getByLabel(label)
   if (existing) {
     await focusWindow(existing)
     return existing
   }
 
-  const params = new URLSearchParams({ sessionWindow: '1', projectId, runId })
+  const params = new URLSearchParams(query)
   const win = new WebviewWindow(label, {
     url: popoutUrl(`index.html?${params.toString()}`),
-    title: 'Session — Puppeteer',
-    width: 1000,
-    height: 720,
-    minWidth: 600,
-    minHeight: 420,
+    ...size,
     // Open on the monitor the user is working on, not the primary screen.
-    ...(await centerOnCurrentMonitor(1000, 720)),
+    ...(await centerOnCurrentMonitor(size.width, size.height)),
   })
   try {
     await whenWindowCreated(win)
@@ -98,7 +121,7 @@ export async function openSessionWindow(
   // Keep the menu-bar switcher in sync as this window comes and goes. The window
   // also sets its own OS title from the run name (App.vue), which refreshes the
   // tray again once that lands — this just covers the open/close edges.
-  trackWindowForTray(win, { projectId, runId })
+  trackWindowForTray(win, { projectId: query.projectId, runId: query.runId })
   return win
 }
 

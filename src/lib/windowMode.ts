@@ -13,6 +13,8 @@ export const IS_SESSION_WINDOW = params.get('sessionWindow') === '1'
 /** The project / run the session window was opened for (null in every other window). */
 export const SESSION_WINDOW_PROJECT_ID = params.get('projectId')
 export const SESSION_WINDOW_RUN_ID = params.get('runId')
+/** The session window shows only that run's agents panel (UX-119, lib/sessionWindow `openAgentsWindow`). */
+export const IS_AGENTS_WINDOW = IS_SESSION_WINDOW && params.get('agentsWindow') === '1'
 
 // Pop-out windows load the same SPA with a query flag; render a bare,
 // chrome-less host (no sidebar / nav / background work) in those cases.

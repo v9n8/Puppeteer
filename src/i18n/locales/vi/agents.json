@@ -20,5 +20,8 @@
   "noCard": "Thẻ Agent của sub-agent này không nằm trong phần log đã tải, nên các bước lấy từ transcript riêng của nó.",
   "railItem": "{type} — {description} ({state})",
   "transcriptLoading": "Đang đọc transcript…",
-  "transcriptError": "Không đọc được transcript: {error}"
+  "transcriptError": "Không đọc được transcript: {error}",
+  "detach": "Mở trong cửa sổ riêng",
+  "windowTitle": "Agent — {name}",
+  "windowEmpty": "Session này chưa có worker hay sub-agent nào. Khi session khởi chạy một agent, nó sẽ hiện ở đây."
 }

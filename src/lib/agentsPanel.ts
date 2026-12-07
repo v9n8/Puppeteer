@@ -1,5 +1,6 @@
-// When a session shows the agents panel on the right (UX-109, UX-111) and its
-// worker section. Kept pure so the rule is testable.
+// When a session shows the agents panel on the right (UX-109, UX-111), its
+// worker section, and where it goes once it has its own window (UX-119). Kept
+// pure so the rule is testable.
 
 export interface WorkerSectionInput {
   /** The `run.conductorPanel` feature gate. */
@@ -24,4 +25,23 @@ export function workerSectionVisible({ gateOn, workerCount }: WorkerSectionInput
  */
 export function agentsPanelVisible(input: AgentsPanelInput): boolean {
   return workerSectionVisible(input) || input.subagentCount > 0
+}
+
+export interface AgentsPanelPlaceInput {
+  /** `agentsPanelVisible` for the run on screen. */
+  visible: boolean
+  /** This window is the run's agents window (lib/sessionWindow `openAgentsWindow`). */
+  isAgentsWindow: boolean
+  /** The run's agents window is open. */
+  detached: boolean
+}
+
+/**
+ * `side`: beside the session; `window`: the whole window, which is the agents
+ * window (it stays up with no agent yet, so it never closes under the user);
+ * `none`: hidden, also while the agents window has it.
+ */
+export function agentsPanelPlace({ visible, isAgentsWindow, detached }: AgentsPanelPlaceInput): 'side' | 'window' | 'none' {
+  if (isAgentsWindow) return 'window'
+  return visible && !detached ? 'side' : 'none'
 }

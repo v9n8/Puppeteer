@@ -1,9 +1,9 @@
-// Unit tests for lib/agentsPanel.ts (UX-109, UX-111): when a session shows the
-// agents panel and its worker section.
+// Unit tests for lib/agentsPanel.ts (UX-109, UX-111, UX-119): when a session shows the
+// agents panel and its worker section, and where the panel goes once it has its own window.
 // Run: node --test src/lib/__tests__/agentsPanel.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { agentsPanelVisible, workerSectionVisible } from '../agentsPanel.ts'
+import { agentsPanelPlace, agentsPanelVisible, workerSectionVisible } from '../agentsPanel.ts'
 
 test('the worker section needs the conductor panel feature and a worker', () => {
   assert.equal(workerSectionVisible({ gateOn: false, workerCount: 3 }), false)
@@ -25,4 +25,15 @@ test('workers show the panel only while the conductor panel feature is on', () =
 test('a sub-agent shows the panel whatever the conductor feature says', () => {
   assert.equal(agentsPanelVisible({ gateOn: false, workerCount: 0, subagentCount: 1 }), true)
   assert.equal(agentsPanelVisible({ gateOn: true, workerCount: 0, subagentCount: 2 }), true)
+})
+
+test('the agents window shows the panel alone, even before there is an agent', () => {
+  assert.equal(agentsPanelPlace({ visible: false, isAgentsWindow: true, detached: true }), 'window')
+  assert.equal(agentsPanelPlace({ visible: true, isAgentsWindow: true, detached: true }), 'window')
+})
+
+test('a session whose panel has its own window does not show it beside the session', () => {
+  assert.equal(agentsPanelPlace({ visible: true, isAgentsWindow: false, detached: true }), 'none')
+  assert.equal(agentsPanelPlace({ visible: true, isAgentsWindow: false, detached: false }), 'side')
+  assert.equal(agentsPanelPlace({ visible: false, isAgentsWindow: false, detached: false }), 'none')
 })

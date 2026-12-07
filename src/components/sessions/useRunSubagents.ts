@@ -6,9 +6,16 @@
 // worker in-place, they are that worker's. Those are a window of the log, so
 // the whole log's Agent calls are read too and fill in the rest
 // (lib/subagentDisk, UX-113); a running row with no news for a while turns
-// `stale` (lib/subagentQuiet). Part of the RunView split (see useRunSession.ts).
+// `stale` (lib/subagentQuiet). The panel can move to its own window (UX-119):
+// while that window is open the run's screen leaves it out. Part of the RunView
+// split (see useRunSession.ts).
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
-import { agentsPanelVisible } from '@/lib/agentsPanel'
+import { listen } from '@tauri-apps/api/event'
+import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
+import { agentsPanelPlace, agentsPanelVisible } from '@/lib/agentsPanel'
+import { agentsWindowLabel, openAgentsWindow } from '@/lib/sessionWindow'
+import { IS_AGENTS_WINDOW } from '@/lib/windowMode'
+import { WINDOWS_CHANGED } from '@/lib/windowsOverlay'
 import { parseStreamLogWindow, type StreamEntry } from '@/lib/streamEvents'
 import { subagentGroups } from '@/lib/subagentGroups'
 import { isActive, subagentRows, type SubagentRow } from '@/lib/subagentList'
@@ -21,7 +28,7 @@ import type { RunLog } from './useRunLog'
 const DISK_POLL_MS = 10_000
 
 export function useRunSubagents(core: RunSessionCore, conductor: RunConductor, log: RunLog) {
-  const { t, runsStore, features, toast, session, liveEntries, currentStatus, currentRunId } = core
+  const { t, runsStore, features, toast, session, liveEntries, currentStatus, currentRunId, projectId } = core
   const { isViewingHistory, historyEntries } = log
 
   const entries = computed(() => (isViewingHistory.value ? historyEntries.value : liveEntries.value))
@@ -96,6 +103,54 @@ export function useRunSubagents(core: RunSessionCore, conductor: RunConductor, l
     subagentCount: subagents.value.length,
   }))
 
+  // Whether the run on screen has its agents window open: asked again when the run
+  // changes, when a tracked window opens or closes (lib/tray WINDOWS_CHANGED), and
+  // when the window found closes (its opener may be gone, so nobody announces it).
+  const agentsDetached = ref(false)
+  let checkSeq = 0
+  const watchedWindows = new Set<string>()
+  async function checkAgentsWindow() {
+    const seq = ++checkSeq
+    const runId = currentRunId.value
+    if (IS_AGENTS_WINDOW || !runId) {
+      agentsDetached.value = false
+      return
+    }
+    let win: WebviewWindow | null = null
+    try {
+      win = await WebviewWindow.getByLabel(agentsWindowLabel(runId))
+    } catch (e) {
+      console.warn('[useRunSubagents] agents window lookup failed', runId, e)
+    }
+    if (seq !== checkSeq) return
+    agentsDetached.value = !!win
+    if (!win || watchedWindows.has(win.label)) return
+    watchedWindows.add(win.label)
+    const label = win.label
+    void win.once('tauri://destroyed', () => {
+      watchedWindows.delete(label)
+      void checkAgentsWindow()
+    }).catch(() => watchedWindows.delete(label))
+  }
+  watch(currentRunId, () => void checkAgentsWindow(), { immediate: true })
+  let unlistenWindows: (() => void) | null = null
+  let disposed = false
+  listen(WINDOWS_CHANGED, () => void checkAgentsWindow())
+    .then((off) => (disposed ? off() : (unlistenWindows = off)))
+    .catch(() => { /* outside the Tauri shell */ })
+  onScopeDispose(() => {
+    disposed = true
+    unlistenWindows?.()
+  })
+  const agentsPlace = computed(() => agentsPanelPlace({
+    visible: showAgentsPanel.value, isAgentsWindow: IS_AGENTS_WINDOW, detached: agentsDetached.value,
+  }))
+  async function detachAgents() {
+    const runId = currentRunId.value
+    if (!runId || !(await openAgentsWindow(projectId.value, runId))) return
+    agentsDetached.value = true
+  }
+
   /** The Agent call entry a row comes from: a loaded card, or one only the whole log has. */
   function subagentEntryOf(row: SubagentRow): StreamEntry | undefined {
     if (row.card !== undefined) return entries.value[row.card]
@@ -142,7 +197,7 @@ export function useRunSubagents(core: RunSessionCore, conductor: RunConductor, l
 
   return {
     subagents, subagentEntries: entries, subagentChildren: computed(() => groups.value.childrenOf), subagentEntryOf,
-    showAgentsPanel, openSubagent, showSubagent, agentCardJump, jumpToAgentCard, stoppingSubagents, stopSubagent, subagentNow,
+    showAgentsPanel, agentsPlace, agentsDetached, detachAgents, openSubagent, showSubagent, agentCardJump, jumpToAgentCard, stoppingSubagents, stopSubagent, subagentNow,
   }
 }
 

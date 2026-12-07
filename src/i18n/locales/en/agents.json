@@ -20,5 +20,8 @@
   "noCard": "Its Agent card is not in the loaded part of the log, so its steps come from its own transcript.",
   "railItem": "{type} — {description} ({state})",
   "transcriptLoading": "Reading its transcript…",
-  "transcriptError": "Could not read its transcript: {error}"
+  "transcriptError": "Could not read its transcript: {error}",
+  "detach": "Open in its own window",
+  "windowTitle": "Agents — {name}",
+  "windowEmpty": "This session has no workers or sub-agents yet. They show here as soon as it starts one."
 }
