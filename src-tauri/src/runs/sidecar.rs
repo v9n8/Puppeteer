@@ -453,6 +453,7 @@ pub async fn drain_sidecar(
     time_limit: Option<u32>,
     generation: u64,
 ) {
+    let life = super::finishing::begin(&registry, &run_id, generation).await;
     let mut stdout_reader = BufReader::new(stdout).lines();
     let mut stderr_reader = BufReader::new(stderr).lines();
 
@@ -515,6 +516,8 @@ pub async fn drain_sidecar(
     // but nothing on the desktop. Keyed globally (not by run id) because the
     // webview cannot subscribe to a run id it does not yet know. Idempotent on the
     // JS side, so this is a no-op for runs the desktop already started locally.
+    // After an older drain's `run:done` (`finishing`).
+    super::finishing::tail_settled(&registry, &run_id).await;
     if !project_id.is_empty() {
         let _ = app.emit(
             "run:activated",
@@ -1446,14 +1449,10 @@ pub async fn drain_sidecar(
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
 
-    // Hold the registry lock until `run:done` is emitted. A resume (e.g. a
-    // conductor `session_send` that sees the DB status flip) needs this lock to
-    // register the next turn, so its `run:activated` can never overtake this
-    // turn's `run:done` — otherwise the webview applies them out of order and
-    // shows the live worker as finished.
-    let mut reg = registry.lock().await;
+    // The tail (`finishing`), not the registry lock, keeps a resume's
+    // `run:activated` after this `run:done`.
     let facts = super::drain_end::ExitFacts { unresolved_error, closed_code, closed_signal: closed_signal.as_deref(), exit_status };
-    let Some(final_status) = super::drain_end::settle(&mut reg, &db_pool, &run_id, generation, &facts, &log_path).await else {
+    let Some(end) = super::drain_end::settle(life, &registry, &db_pool, &run_id, generation, &facts, &log_path).await else {
         // A newer session owns the run: it writes, announces and ends it.
         return;
     };
@@ -1473,12 +1472,12 @@ pub async fn drain_sidecar(
     if let Some(bus) = &remote_bus {
         bus.publish(crate::remote::RemoteRunEvent::Done {
             run_id: run_id.clone(),
-            status: final_status.to_string(),
+            status: end.status.to_string(),
             worker: role.as_deref() == Some("worker"),
             end_reason: end_reason.clone(),
         });
     }
-    let mut done = serde_json::json!({ "run_id": run_id, "status": final_status, "generation": generation });
+    let mut done = serde_json::json!({ "run_id": run_id, "status": end.status, "generation": generation });
     if let Some(reason) = stop_reason {
         done["reason"] = Value::String(reason);
     }
@@ -1486,7 +1485,7 @@ pub async fn drain_sidecar(
         done["end_reason"] = Value::String(end_reason);
     }
     let _ = app.emit(&format!("run:done:{}", run_id), done);
-    drop(reg);
+    drop(end);
 
     // Close the conductor control loop: hand this finished run's id to the
     // conductor wake consumer (a channel send, never a direct resume). If the run

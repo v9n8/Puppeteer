@@ -10,8 +10,10 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::process::ExitStatus;
 
+use crate::runs::final_write::{FinalWrite, BACKOFF};
+use crate::runs::finishing::DrainLife;
 use crate::runs::generation::RegistryGen;
-use crate::runs::RunHandles;
+use crate::runs::{RunHandles, RunRegistry};
 
 type Map = HashMap<String, RunHandles>;
 
@@ -41,23 +43,43 @@ pub(crate) struct ExitFacts<'a> {
     pub exit_status: Option<ExitStatus>,
 }
 
-/// The run's final row, under the registry lock the drain holds until its
-/// `run:done` is out. None: a newer session owns the run, so nothing is
-/// removed or written and the caller announces nothing.
+/// A tail that owns its run: the status for `run:done`. Holding it keeps the
+/// run's claims waiting (`finishing`), so drop it once `run:done` is out.
+pub(crate) struct Settled {
+    pub status: &'static str,
+    _life: DrainLife,
+}
+
+/// The run's final row. The registry lock is held only for the
+/// generation-checked remove, the claim snapshot and the start of the tail
+/// (`finishing`); the database is read and written after it. None: a newer
+/// session owns the run, so nothing is removed or written and the caller
+/// announces nothing.
 pub(crate) async fn settle(
-    reg: &mut Map,
+    life: DrainLife,
+    registry: &RunRegistry,
     db: &sqlx::SqlitePool,
     run_id: &str,
     generation: u64,
     facts: &ExitFacts<'_>,
     log_path: &Path,
-) -> Option<&'static str> {
-    // Cancelled iff the entry was already removed by cancel_run (not by an
-    // account switch), or a Stop ended the session by interrupting its turn.
-    let stopping = match reg.generation_of(run_id) {
-        Some(g) if g != generation => return None,
-        Some(_) => reg.remove(run_id).map(|h| h.turn_gate.stopping),
-        None => None,
+) -> Option<Settled> {
+    let (stopping, claimed_at, tail_at) = {
+        let mut reg = registry.lock().await;
+        // Cancelled iff the entry was already removed by cancel_run (not by an
+        // account switch), or a Stop ended the session by interrupting its turn.
+        let stopping = match reg.generation_of(run_id) {
+            Some(g) if g != generation => return None,
+            Some(_) => reg.remove(run_id).map(|h| h.turn_gate.stopping),
+            None => None,
+        };
+        // No claim starts from here on, so this snapshot stays true. The next
+        // start / resume may have claimed the run once this entry was gone. A
+        // turn it marked running started after its claim: that turn is not
+        // this drain's to end. Before its mark the write goes ahead, and the
+        // mark lands after it.
+        life.enter_tail();
+        (stopping, super::claim::taken_after(&reg, run_id, generation), chrono::Utc::now().to_rfc3339())
     };
     let was_cancelled = super::account_switch::ended_as_cancelled(db, run_id, stopping).await;
     let final_status = super::sidecar::final_run_status(
@@ -67,38 +89,30 @@ pub(crate) async fn settle(
         facts.closed_signal,
         facts.exit_status,
     );
-    let finished_at = crate::conductor::turn_key::exit_stamp(run_id, final_status);
-    // The next start / resume may have claimed the run (`claim`) once this
-    // entry was gone. A turn it marked running started after its claim: that
-    // turn is not this drain's to end. Before its mark the write goes ahead,
-    // and the mark lands after it.
-    let claimed_at = super::claim::taken_after(reg, run_id, generation);
-    // A turn finishing is not user activity, so it must not float the run in
-    // History. last_activity_at is only pinned to the run's existing sort key
-    // (old row values) so the new finished_at can't take over the COALESCE.
-    let written = crate::runs::db_retry::execute_with_retry("status", run_id, || sqlx::query(
-        "UPDATE runs SET status = ?, finished_at = ?, \
-         last_activity_at = COALESCE(last_activity_at, finished_at, started_at, created_at, ?), \
-         output_path = ? WHERE id = ? AND (? IS NULL OR started_at IS NULL OR started_at <= ?)",
-    )
-    .bind(final_status)
-    .bind(&finished_at)
-    .bind(&finished_at)
-    .bind(log_path.to_string_lossy().into_owned())
-    .bind(run_id)
-    .bind(&claimed_at)
-    .bind(&claimed_at)
-    .execute(db))
-    .await;
-    if claimed_at.is_some() && written.is_some_and(|r| r.rows_affected() == 0) {
-        return None;
+    let write = FinalWrite {
+        status: final_status,
+        finished_at: crate::conductor::turn_key::exit_stamp(run_id, final_status),
+        output_path: log_path.to_string_lossy().into_owned(),
+        guard_at: claimed_at.clone().unwrap_or(tail_at),
+    };
+    match super::final_write::first_try(db, run_id, &write).await {
+        Some(r) if claimed_at.is_some() && r.rows_affected() == 0 => return None,
+        Some(_) => {}
+        // `run:done` still goes out with the status known here; the row
+        // catches up in the background.
+        None => {
+            let (db, registry) = (db.clone(), registry.clone());
+            super::final_write::spawn_retry(db, registry, life.table(), run_id.to_string(), generation, write, &BACKOFF);
+        }
     }
-    Some(final_status)
+    Some(Settled { status: final_status, _life: life })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::runs::busy_db_tests::{busy_db, install_status_switch, refuse_status_writes};
+    use std::time::Duration;
 
     const CLEAN: ExitFacts<'static> =
         ExitFacts { unresolved_error: false, closed_code: None, closed_signal: None, exit_status: None };
@@ -125,16 +139,23 @@ mod tests {
         sqlx::query_as("SELECT status, finished_at FROM runs WHERE id = ?").bind(run_id).fetch_one(db).await.unwrap()
     }
 
+    /// The drain's tail for `generation`, from its life's start; the tail
+    /// ends (claims released) when this returns.
+    async fn settle_now(registry: &RunRegistry, db: &sqlx::SqlitePool, run_id: &str, generation: u64) -> Option<&'static str> {
+        let life = crate::runs::finishing::begin(registry, run_id, generation).await;
+        settle(life, registry, db, run_id, generation, &CLEAN, Path::new("/tmp/de.log")).await.map(|end| end.status)
+    }
+
     /// With no process registered (a Stop removed it, no resume), the drain
     /// ends the run `cancelled`, as before.
     #[tokio::test]
     async fn an_absent_entry_ends_the_run_cancelled() {
         let db = db().await;
         running_row(&db, "de-absent").await;
-        let mut reg = Map::new();
-        assert_eq!(poll_exit(&mut reg, "de-absent", 1), Some(None));
-        assert_eq!(lost_follow_ups(&mut reg, "de-absent", 1), 0);
-        let status = settle(&mut reg, &db, "de-absent", 1, &CLEAN, Path::new("/tmp/de.log")).await;
+        let registry = crate::runs::new_registry();
+        assert_eq!(poll_exit(&mut *registry.lock().await, "de-absent", 1), Some(None));
+        assert_eq!(lost_follow_ups(&mut *registry.lock().await, "de-absent", 1), 0);
+        let status = settle_now(&registry, &db, "de-absent", 1).await;
         assert_eq!(status, Some("cancelled"));
         let (status, finished_at) = row(&db, "de-absent").await;
         assert_eq!(status, "cancelled");
@@ -163,9 +184,7 @@ mod tests {
         let old = crate::runs::generation::next();
         let _resume = crate::runs::claim::take(&registry, "de-claimed").await.unwrap();
         start_turn(&db, "de-claimed").await;
-        let mut reg = registry.lock().await;
-        assert_eq!(settle(&mut reg, &db, "de-claimed", old, &CLEAN, Path::new("/tmp/de.log")).await, None);
-        drop(reg);
+        assert_eq!(settle_now(&registry, &db, "de-claimed", old).await, None);
         assert_eq!(row(&db, "de-claimed").await, ("running".to_string(), None));
     }
 
@@ -179,9 +198,7 @@ mod tests {
         let registry = crate::runs::new_registry();
         let old = crate::runs::generation::next();
         let _resume = crate::runs::claim::take(&registry, "de-early").await.unwrap();
-        let mut reg = registry.lock().await;
-        assert_eq!(settle(&mut reg, &db, "de-early", old, &CLEAN, Path::new("/tmp/de.log")).await, Some("cancelled"));
-        drop(reg);
+        assert_eq!(settle_now(&registry, &db, "de-early", old).await, Some("cancelled"));
         let (status, finished_at) = row(&db, "de-early").await;
         assert_eq!(status, "cancelled");
         assert!(finished_at.is_some());
@@ -198,10 +215,59 @@ mod tests {
         let _start = crate::runs::claim::take(&registry, "de-own-claim").await.unwrap();
         start_turn(&db, "de-own-claim").await;
         let own = crate::runs::generation::next();
-        let mut reg = registry.lock().await;
-        assert_eq!(settle(&mut reg, &db, "de-own-claim", own, &CLEAN, Path::new("/tmp/de.log")).await, Some("cancelled"));
-        drop(reg);
+        assert_eq!(settle_now(&registry, &db, "de-own-claim", own).await, Some("cancelled"));
         assert_eq!(row(&db, "de-own-claim").await.0, "cancelled");
+    }
+
+    /// A busy database at the turn's end: the final write waits for it with
+    /// the registry free, so every other run's send, Stop and answer go on.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn settle_leaves_the_registry_free_during_its_write() {
+        let mut busy = busy_db(Duration::from_secs(5)).await;
+        running_row(&busy.db, "de-busy").await;
+        let registry = crate::runs::new_registry();
+        busy.hold().await;
+        let tail = tokio::spawn({
+            let (registry, db) = (registry.clone(), busy.db.clone());
+            async move { settle_now(&registry, &db, "de-busy", 20).await }
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let free = tokio::time::timeout(Duration::from_millis(300), registry.lock()).await;
+        assert!(free.is_ok(), "the registry is free while the write waits");
+        drop(free);
+        assert!(!tail.is_finished(), "still waiting on the database");
+        busy.release().await;
+        let status = tokio::time::timeout(Duration::from_secs(5), tail).await.expect("written").unwrap();
+        assert_eq!(status, Some("cancelled"));
+        assert_eq!(row(&busy.db, "de-busy").await.0, "cancelled");
+    }
+
+    /// A write that fails after the short retry: `run:done` still gets the
+    /// status, the write is parked as pending and lands in the background.
+    #[tokio::test]
+    async fn settle_hands_a_failed_write_to_the_retry() {
+        let db = db().await;
+        running_row(&db, "de-retry").await;
+        install_status_switch(&db).await;
+        refuse_status_writes(&db, true).await;
+        let registry = crate::runs::new_registry();
+        assert_eq!(settle_now(&registry, &db, "de-retry", 22).await, Some("cancelled"));
+        assert_eq!(row(&db, "de-retry").await.0, "running");
+        let parked = crate::runs::finishing::pending(&*registry.lock().await, "de-retry");
+        assert_eq!(parked.map(|(g, w)| (g, w.status)), Some((22, "cancelled")));
+        refuse_status_writes(&db, false).await;
+        let landed = tokio::time::timeout(Duration::from_secs(3), async {
+            while row(&db, "de-retry").await.0 == "running" {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await;
+        assert!(landed.is_ok(), "the first retry (1 s) lands it");
+        let (status, finished_at) = row(&db, "de-retry").await;
+        assert_eq!(status, "cancelled");
+        assert!(finished_at.is_some());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(crate::runs::finishing::pending(&*registry.lock().await, "de-retry").is_none());
     }
 
     /// The tail announces nothing unless `settle` says the run is its own:
@@ -233,7 +299,7 @@ mod tests {
     mod live {
         use super::*;
         use crate::runs::bg_tasks::stop_tests::insert_live;
-        use crate::runs::{QueuedPrompt, RunRegistry, TurnGate};
+        use crate::runs::{QueuedPrompt, TurnGate};
 
         fn queued(n: usize) -> TurnGate {
             let mut gate = TurnGate { busy: true, ..Default::default() };
@@ -258,8 +324,9 @@ mod tests {
             let _out = insert_live(&registry, "de-stale", queued(2)).await;
             set_generation(&registry, "de-stale", 11).await;
 
-            let mut reg = registry.lock().await;
-            assert_eq!(settle(&mut reg, &db, "de-stale", 10, &CLEAN, Path::new("/tmp/de.log")).await, None);
+            assert_eq!(settle_now(&registry, &db, "de-stale", 10).await, None);
+            assert!(!crate::runs::finishing::drain_alive(&*registry.lock().await, "de-stale"), "no tail left behind");
+            let reg = registry.lock().await;
             let next = reg.get("de-stale").expect("still registered");
             assert_eq!(next.generation, 11);
             assert!(next.stdin.is_some());
@@ -278,14 +345,39 @@ mod tests {
                 let registry = crate::runs::new_registry();
                 let _out = insert_live(&registry, run_id, TurnGate { stopping, ..Default::default() }).await;
                 set_generation(&registry, run_id, 12).await;
-                let mut reg = registry.lock().await;
-                assert_eq!(settle(&mut reg, &db, run_id, 12, &CLEAN, Path::new("/tmp/de.log")).await, Some(want));
-                assert!(reg.is_empty());
-                drop(reg);
+                assert_eq!(settle_now(&registry, &db, run_id, 12).await, Some(want));
+                assert!(registry.lock().await.is_empty());
                 let (status, finished_at) = row(&db, run_id).await;
                 assert_eq!(status, want);
                 assert!(finished_at.is_some());
             }
+        }
+
+        /// Run A's tail waits on a busy database; run B's follow-up is
+        /// written to its sidecar meanwhile (the registry part of `send`).
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn another_runs_send_is_not_blocked_by_a_busy_tail() {
+            let mut busy = busy_db(Duration::from_secs(5)).await;
+            running_row(&busy.db, "de-tail-a").await;
+            let registry = crate::runs::new_registry();
+            let mut echo = insert_live(&registry, "de-send-b", TurnGate::default()).await;
+            busy.hold().await;
+            let tail = tokio::spawn({
+                let (registry, db) = (registry.clone(), busy.db.clone());
+                async move { settle_now(&registry, &db, "de-tail-a", 21).await }
+            });
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let sent = tokio::time::timeout(
+                Duration::from_millis(300),
+                crate::commands::runs::write_run_stdin(&registry, "de-send-b", "x\n", "not accepting"),
+            )
+            .await;
+            assert_eq!(sent.expect("not blocked by A's tail"), Ok(crate::runs::stdin_writer::SendOutcome::Written));
+            let line = tokio::time::timeout(Duration::from_secs(2), echo.next_line()).await.expect("echoed");
+            assert_eq!(line.unwrap().as_deref(), Some("x"));
+            assert!(!tail.is_finished(), "A still waits on the database");
+            busy.release().await;
+            assert_eq!(tokio::time::timeout(Duration::from_secs(5), tail).await.expect("written").unwrap(), Some("cancelled"));
         }
 
         /// N+1's queued follow-ups are not N's to report, nor is a count

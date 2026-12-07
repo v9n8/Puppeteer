@@ -51,12 +51,13 @@ pub struct UnreadRun {
 }
 
 /// Stamp a run whose turn just ended unread. A worker is left alone, and a run
-/// already unread keeps its first stamp (the oldest unread finish).
+/// already unread keeps its first stamp (the oldest unread finish). A run
+/// marked `running` again (resumed meanwhile) is not stamped.
 /// Returns the payload to announce when the run is unread now.
 pub(crate) async fn stamp_finished(db: &Db, run_id: &str) -> Option<UnreadPayload> {
     let row: Option<(Option<String>, String)> = sqlx::query_as(
         "UPDATE runs SET unread_at = COALESCE(unread_at, ?) WHERE id = ? AND conductor_run_id IS NULL \
-         RETURNING unread_at, project_id",
+         AND status != 'running' RETURNING unread_at, project_id",
     )
     .bind(chrono::Utc::now().to_rfc3339())
     .bind(run_id)
@@ -240,6 +241,18 @@ mod tests {
         for id in ["s", "c", "w"] {
             assert_eq!(unread_at(&db, id).await, None, "{id}");
         }
+    }
+
+    /// A turn already resumed (the row `running` again) is not stamped by the
+    /// end of the turn before it.
+    #[tokio::test]
+    async fn a_running_run_is_not_stamped() {
+        let db = test_db().await;
+        sqlx::query("UPDATE runs SET status = 'running' WHERE id = 's'").execute(&db).await.unwrap();
+        assert_eq!(stamp_finished(&db, "s").await, None);
+        assert_eq!(unread_at(&db, "s").await, None);
+        sqlx::query("UPDATE runs SET status = 'done' WHERE id = 's'").execute(&db).await.unwrap();
+        assert!(stamp_finished(&db, "s").await.is_some());
     }
 
     #[tokio::test]

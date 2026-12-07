@@ -39,7 +39,7 @@ fn claims() -> &'static StdMutex<HashMap<Key, Taken>> {
     CLAIMS.get_or_init(Default::default)
 }
 
-fn table_of(reg: &Map) -> usize {
+pub(super) fn table_of(reg: &Map) -> usize {
     reg as *const Map as usize
 }
 
@@ -58,10 +58,22 @@ impl Drop for RunClaim {
 }
 
 /// Claims `run_id`; refused while it has a registry entry or another claim.
+/// Waits while a drain of the run is in its tail (`finishing`).
 pub(crate) async fn take(registry: &RunRegistry, run_id: &str) -> Result<RunClaim, String> {
-    // Under the registry lock: ordered against a drain's final write, which
-    // holds that lock (`drain_end::settle`), and against every insert.
-    let reg = registry.lock().await;
+    // Under the registry lock: ordered against every insert and against the
+    // remove that starts a drain's tail. That tail writes the final row and
+    // emits `run:done` unlocked, so the claim waits for its end.
+    let reg = loop {
+        let ended = super::finishing::tail_done().notified();
+        tokio::pin!(ended);
+        ended.as_mut().enable();
+        let reg = registry.lock().await;
+        if !super::finishing::tail_running(&reg, run_id) {
+            break reg;
+        }
+        drop(reg);
+        ended.await;
+    };
     let key = (table_of(&reg), run_id.to_string());
     let mut claims = claims().lock().unwrap_or_else(|e| e.into_inner());
     if reg.contains_key(run_id) || claims.contains_key(&key) {

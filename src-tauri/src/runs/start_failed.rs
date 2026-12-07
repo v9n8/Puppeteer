@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::db::Db;
 use crate::runs::claim::RunClaim;
-use crate::runs::{RunHandles, RunRegistry};
+use crate::runs::{finishing, RunHandles, RunRegistry};
 
 /// Armed right after the `running` UPDATE and held to the end of the start.
 /// Dropping it on any return (or a panic) marks the run failed unless its
@@ -59,10 +59,13 @@ impl Drop for StartGuard {
 /// Marks a run that never reached the registry `failed` and tells the UI the
 /// way a finished turn does (`run:done`). A registered run is left to its drain.
 pub(crate) async fn mark_start_failed(app: &AppHandle, db: &Db, registry: &RunRegistry, run_id: &str, armed_at: &str) {
-    // Held through `run:done`, like the drain's final write: a resume sent right
-    // after the error can't register (and announce) its turn before this one ends.
-    let reg = registry.lock().await;
-    let Some(role) = flip_unregistered(db, &reg, run_id, armed_at).await else {
+    // No registry lock across the write: this start's claim, released only
+    // after this returns (`StartGuard::drop`), keeps a resume sent right after
+    // the error (and its `run:activated`) after this `run:done`.
+    if left_to_its_drain(&*registry.lock().await, run_id, armed_at) {
+        return;
+    }
+    let Some(role) = flip(db, run_id, armed_at).await else {
         return;
     };
     tracing::warn!(event = "run_start_failed", run_id = %run_id);
@@ -76,16 +79,22 @@ pub(crate) async fn mark_start_failed(app: &AppHandle, db: &Db, registry: &RunRe
         });
     }
     let _ = app.emit(&format!("run:done:{run_id}"), serde_json::json!({ "run_id": run_id, "status": "failed" }));
-    drop(reg);
 }
 
-/// `running` → `failed` for a run with no registry entry whose turn started
-/// by `armed_at` (both RFC 3339 UTC from chrono, so they compare as text).
-/// Returns the run's role when the row changed, None when it was left alone.
-async fn flip_unregistered(db: &Db, reg: &HashMap<String, RunHandles>, run_id: &str, armed_at: &str) -> Option<Option<String>> {
-    if reg.contains_key(run_id) {
-        return None;
-    }
+/// The run's sidecar made it into the registry, so its drain ends the turn:
+/// still registered, still draining (a Stop removed the entry), or its final
+/// write parked for the retry (`finishing`). A write parked by an older
+/// turn's drain (guarded before this start) is not this start's.
+fn left_to_its_drain(reg: &HashMap<String, RunHandles>, run_id: &str, armed_at: &str) -> bool {
+    reg.contains_key(run_id)
+        || finishing::drain_alive(reg, run_id)
+        || finishing::pending(reg, run_id).is_some_and(|(_, w)| w.guard_at.as_str() > armed_at)
+}
+
+/// `running` → `failed` for a run whose turn started by `armed_at` (both
+/// RFC 3339 UTC from chrono, so they compare as text). Returns the run's
+/// role when the row changed, None when it was left alone.
+async fn flip(db: &Db, run_id: &str, armed_at: &str) -> Option<Option<String>> {
     sqlx::query_scalar(
         "UPDATE runs SET status = 'failed', finished_at = ? WHERE id = ? AND status = 'running' \
          AND (started_at IS NULL OR started_at <= ?) RETURNING role",
@@ -133,7 +142,7 @@ mod tests {
     #[tokio::test]
     async fn a_running_run_never_registered_fails() {
         let db = db_with_run("running").await;
-        let role = flip_unregistered(&db, &HashMap::new(), "r1", &now()).await;
+        let role = flip(&db, "r1", &now()).await;
         assert_eq!(role, Some(Some("worker".to_string())));
         let (status, finished_at, end_reason) = status_of(&db).await;
         assert_eq!(status, "failed");
@@ -149,7 +158,7 @@ mod tests {
     async fn a_turn_started_by_the_guarded_start_fails() {
         let db = db_with_run("running").await;
         sqlx::query("UPDATE runs SET started_at = ? WHERE id = 'r1'").bind(now()).execute(&db).await.unwrap();
-        assert!(flip_unregistered(&db, &HashMap::new(), "r1", &now()).await.is_some());
+        assert!(flip(&db, "r1", &now()).await.is_some());
         assert_eq!(status_of(&db).await.0, "failed");
     }
 
@@ -161,7 +170,7 @@ mod tests {
         let armed_at = now();
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         sqlx::query("UPDATE runs SET started_at = ? WHERE id = 'r1'").bind(now()).execute(&db).await.unwrap();
-        assert_eq!(flip_unregistered(&db, &HashMap::new(), "r1", &armed_at).await, None);
+        assert_eq!(flip(&db, "r1", &armed_at).await, None);
         assert_eq!(status_of(&db).await.0, "running");
     }
 
@@ -169,9 +178,75 @@ mod tests {
     async fn a_run_not_running_is_left_alone() {
         for status in ["done", "failed", "cancelled", "fetched"] {
             let db = db_with_run(status).await;
-            assert_eq!(flip_unregistered(&db, &HashMap::new(), "r1", &now()).await, None);
+            assert_eq!(flip(&db, "r1", &now()).await, None);
             assert_eq!(status_of(&db).await.0, status);
         }
+    }
+
+    /// The check takes the registry lock, the write runs after it: a held
+    /// database never stalls the other runs. `mark_start_failed` needs an
+    /// AppHandle, so its body is checked to be exactly that sequence.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_failed_start_leaves_the_registry_free_during_its_write() {
+        let src = include_str!("start_failed.rs").replace("\r\n", "\n");
+        let body = &src[src.find("pub(crate) async fn mark_start_failed(").unwrap()..];
+        let body = &body[..body.find("\n}\n").unwrap()];
+        let check = body.find("if left_to_its_drain(&*registry.lock().await, run_id, armed_at) {").expect("the check");
+        let write = body.find("let Some(role) = flip(db, run_id, armed_at).await else {").expect("the write");
+        assert!(check < write);
+        assert_eq!(body.matches("registry.lock()").count(), 1, "no guard kept across the write");
+        assert!(!body.contains("drop(reg)"));
+
+        let mut busy = crate::runs::busy_db_tests::busy_db(std::time::Duration::from_secs(5)).await;
+        sqlx::query("INSERT INTO runs (id, project_id, type, status, role, created_at) VALUES ('r1', 'p1', 'session', 'running', 'worker', 'c')")
+            .execute(&busy.db)
+            .await
+            .unwrap();
+        let registry = crate::runs::new_registry();
+        busy.hold().await;
+        let failing = tokio::spawn({
+            let (db, registry, armed_at) = (busy.db.clone(), registry.clone(), now());
+            async move {
+                if left_to_its_drain(&*registry.lock().await, "r1", &armed_at) {
+                    return None;
+                }
+                flip(&db, "r1", &armed_at).await
+            }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        assert!(tokio::time::timeout(std::time::Duration::from_millis(300), registry.lock()).await.is_ok());
+        assert!(!failing.is_finished(), "the flip waits on the database");
+        busy.release().await;
+        let role = tokio::time::timeout(std::time::Duration::from_secs(5), failing).await.expect("flipped").unwrap();
+        assert_eq!(role, Some(Some("worker".to_string())));
+    }
+
+    /// Without the lock across the write, a drain that removed its entry but
+    /// has not written yet, or whose write is parked, must not be overtaken by
+    /// a `failed` flip. A write parked by an older turn's drain is not this
+    /// start's: the flip goes ahead.
+    #[tokio::test]
+    async fn a_live_drain_or_its_parked_write_is_left_to_it() {
+        let registry = crate::runs::new_registry();
+        let armed_at = now();
+        assert!(!left_to_its_drain(&*registry.lock().await, "sf-drain", &armed_at));
+        let life = finishing::begin(&registry, "sf-drain", 1).await;
+        assert!(left_to_its_drain(&*registry.lock().await, "sf-drain", &armed_at));
+        drop(life);
+        let table = crate::runs::claim::table_of(&*registry.lock().await);
+        let parked = |guard_at: String| crate::runs::final_write::FinalWrite {
+            status: "done",
+            finished_at: "f".into(),
+            output_path: "o".into(),
+            guard_at,
+        };
+        let older = (chrono::Utc::now() - chrono::Duration::seconds(5)).to_rfc3339();
+        finishing::park_pending(table, "sf-drain", 2, parked(older));
+        assert!(!left_to_its_drain(&*registry.lock().await, "sf-drain", &armed_at), "an older turn's write");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        finishing::park_pending(table, "sf-drain", 3, parked(now()));
+        assert!(left_to_its_drain(&*registry.lock().await, "sf-drain", &armed_at), "its own sidecar's write");
+        finishing::clear_pending(table, "sf-drain", 3);
     }
 
     // The stand-in sidecar is `cat`, which Windows does not ship.
@@ -180,7 +255,6 @@ mod tests {
     async fn a_registered_run_is_left_to_its_drain() {
         use std::sync::Arc;
         use tokio::sync::Mutex;
-        let db = db_with_run("running").await;
         let child = tokio::process::Command::new("cat")
             .stdin(std::process::Stdio::piped())
             .kill_on_drop(true)
@@ -204,8 +278,7 @@ mod tests {
                 generation: 0,
             },
         );
-        assert_eq!(flip_unregistered(&db, &*registry.lock().await, "r1", &now()).await, None);
-        assert_eq!(status_of(&db).await.0, "running");
+        assert!(left_to_its_drain(&*registry.lock().await, "r1", &now()));
     }
 
     /// The window between the `running` UPDATE and the registry insert: the

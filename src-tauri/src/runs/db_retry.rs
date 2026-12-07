@@ -7,13 +7,14 @@ use std::future::Future;
 use std::time::{Duration, Instant};
 
 /// The waits before the 2nd and 3rd attempt. Kept short (2.5 s in all): the
-/// final status is written while the run registry is locked.
+/// final status write delays its run's tail (a resume of that run waits for
+/// it); one that still fails goes on in `final_write`'s retry task.
 pub(crate) const RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(500), Duration::from_secs(2)];
 
 /// No further try once the time spent, the tries themselves included, plus
 /// the next wait would pass this. A try can block for the busy timeout (10 s)
-/// or the pool's (30 s) before it fails; under the registry lock such a write
-/// then gets no second try and holds the lock no longer than it did before.
+/// or the pool's (30 s) before it fails; such a write then gets no second try
+/// here and holds its run's tail no longer than it did before.
 pub(crate) const RETRY_BUDGET: Duration = Duration::from_secs(3);
 
 /// Runs `write` (which rebuilds its query each call) until it succeeds, up to
@@ -175,20 +176,20 @@ mod tests {
     }
 
     /// Both last writes of a turn in the drain go through the retry; no silent
-    /// `let _ =` is left on them.
+    /// `let _ =` is left on them. The status write is one statement for the
+    /// tail's try and the background retry (`final_write::apply`).
     #[test]
     fn the_drain_retries_its_status_and_session_writes() {
         let sidecar = include_str!("sidecar.rs").replace("\r\n", "\n");
-        let drain_end = include_str!("drain_end.rs").replace("\r\n", "\n");
-        for (src, marker) in [
-            (&drain_end, "\"UPDATE runs SET status = ?, finished_at = ?"),
-            (&sidecar, "\"UPDATE runs SET session_id = ? WHERE id = ?\""),
-        ] {
-            let at = src.find(marker).unwrap_or_else(|| panic!("missing {marker}"));
-            // From the end of the statement before it.
-            let head = &src[src[..at].rfind(";\n").unwrap_or(0)..at];
-            assert!(head.contains("crate::runs::db_retry::execute_with_retry("), "{marker}: {head}");
-            assert!(!head.contains("let _ ="), "{marker}: {head}");
-        }
+        let final_write = include_str!("final_write.rs").replace("\r\n", "\n");
+        let at = sidecar.find("\"UPDATE runs SET session_id = ? WHERE id = ?\"").expect("session write");
+        // From the end of the statement before it.
+        let head = &sidecar[sidecar[..at].rfind(";\n").unwrap_or(0)..at];
+        assert!(head.contains("crate::runs::db_retry::execute_with_retry("), "{head}");
+        assert!(!head.contains("let _ ="), "{head}");
+        let apply = &final_write[final_write.find("pub(crate) async fn apply(").expect("apply")..];
+        let apply = &apply[..apply.find("\n}\n").unwrap()];
+        assert!(apply.contains("\"UPDATE runs SET status = ?, finished_at = ?"), "{apply}");
+        assert!(final_write.contains("crate::runs::db_retry::execute_with_retry(\"status\", run_id, || apply(db, run_id, w))"));
     }
 }

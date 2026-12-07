@@ -4673,7 +4673,7 @@ pub(crate) async fn resume_run_with(
         return Err("Only Claude and Codex runs can be resumed".to_string());
     }
     if status == "running" {
-        return Err("Run is already active".to_string());
+        crate::runs::stale_running::repair(db.inner(), &registry, &run_id).await?;
     }
     // A fork (runs::fork) has no session of its own before its first resume:
     // this resume copies its source's, named by the log's pending fork record.

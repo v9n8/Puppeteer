@@ -114,9 +114,13 @@ async fn stop_idle_scoped(
     if handles.turn_gate.busy || handles.turn_gate.stopping || !handles.turn_gate.queued.is_empty() {
         return SwitchOutcome::AfterTurn;
     }
-    // Written before the entry goes: the drain reads it once it sees the run
-    // removed, so it does not take the stop for a cancel, and reports it on
-    // `run:done`.
+    let Some(mut handles) = reg.remove(run_id) else {
+        return SwitchOutcome::Applied;
+    };
+    drop(reg);
+    // Written before the kill, with the registry free: the drain settles only
+    // after the process is gone, then reads it, so it does not take the stop
+    // for a cancel, and reports it on `run:done`.
     if let Err(e) = sqlx::query("UPDATE runs SET end_reason = ? WHERE id = ?")
         .bind(END_REASON)
         .bind(run_id)
@@ -125,10 +129,6 @@ async fn stop_idle_scoped(
     {
         tracing::warn!(event = "account_switch_end_reason_failed", run_id = %run_id, error = %e);
     }
-    let Some(mut handles) = reg.remove(run_id) else {
-        return SwitchOutcome::Applied;
-    };
-    drop(reg);
     handles.log_buf.lock().await.push_str(engine.notice());
     tracing::info!(event = "account_switch_stopped_sidecar", run_id = %run_id);
     if let Some(pgid) = handles.pgid {
@@ -185,8 +185,8 @@ pub async fn apply(
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
-        // The drain holds the registry until its `run:done` is out.
-        drop(registry.lock().await);
+        // The drain's tail ends once its `run:done` is out.
+        crate::runs::finishing::tail_settled(registry, run_id).await;
     }
     outcome
 }
@@ -254,8 +254,14 @@ mod tests {
     async fn db() -> Db {
         let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
         sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'p', '/tmp/p1', 'c')").execute(&db).await.unwrap();
+        seed(&db).await;
+        db
+    }
+
+    /// Two accounts per engine and the live run `r1` on Claude account `a1`.
+    async fn seed(db: &Db) {
         for sql in [
-            "INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'p', '/tmp/p1', 'c')",
             "INSERT INTO claude_accounts (id, label, config_dir, created_at) VALUES
                 ('a1', 'One', '/tmp/a1', 'c'), ('a2', 'Two', '/tmp/a2', 'c')",
             "INSERT INTO codex_accounts (id, label, home_dir, is_default, created_at) VALUES
@@ -263,9 +269,8 @@ mod tests {
             "INSERT INTO runs (id, project_id, type, status, engine, created_at, claude_account_id)
                 VALUES ('r1', 'p1', 'session', 'running', 'claude', 'c', 'a1')",
         ] {
-            sqlx::query(sql).execute(&db).await.unwrap();
+            sqlx::query(sql).execute(db).await.unwrap();
         }
-        db
     }
 
     /// A live run `r1` spawned on `a1` whose process (`sleep`, standing in for
@@ -421,6 +426,59 @@ mod tests {
         let out = apply(&db, &registry, "r1", Engine::Claude, Some("a2"), std::time::Duration::from_secs(5)).await;
         assert_eq!(out, SwitchOutcome::Restarted);
         assert!(started.elapsed() < std::time::Duration::from_secs(2));
+    }
+
+    /// A busy database during the switch's `end_reason` write: the entry is
+    /// already gone and the registry is free, so other runs go on.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_account_switch_stop_leaves_the_registry_free_during_its_write() {
+        let mut busy = crate::runs::busy_db_tests::busy_db(std::time::Duration::from_secs(5)).await;
+        seed(&busy.db).await;
+        let registry = live(false).await;
+        busy.hold().await;
+        let stopping = tokio::spawn({
+            let (db, registry) = (busy.db.clone(), registry.clone());
+            async move { stop_idle(&db, &registry, "r1", Engine::Claude, Some("a2")).await }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        let reg = tokio::time::timeout(std::time::Duration::from_millis(300), registry.lock()).await;
+        assert!(reg.as_ref().is_ok_and(|reg| !reg.contains_key("r1")), "free, the entry already gone");
+        drop(reg);
+        assert!(!stopping.is_finished(), "the write waits on the database");
+        busy.release().await;
+        let out = tokio::time::timeout(std::time::Duration::from_secs(5), stopping).await.expect("stopped").unwrap();
+        assert_eq!(out, SwitchOutcome::Restarted);
+        assert_eq!(end_reason(&busy.db).await.as_deref(), Some(END_REASON));
+    }
+
+    /// `apply` returns only once the drain's tail is over (its `run:done`
+    /// out), not when the registry lock is free.
+    #[tokio::test]
+    async fn the_switch_barrier_waits_for_the_tail() {
+        let db = db().await;
+        let registry = live(false).await;
+        sqlx::query("UPDATE runs SET status = 'cancelled' WHERE id = 'r1'").execute(&db).await.unwrap();
+        let tail = crate::runs::finishing::begin(&registry, "r1", 0).await;
+        {
+            let _reg = registry.lock().await;
+            tail.enter_tail();
+        }
+        let applying = tokio::spawn({
+            let (db, registry) = (db.clone(), registry.clone());
+            async move { apply(&db, &registry, "r1", Engine::Claude, Some("a2"), std::time::Duration::from_secs(5)).await }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert!(!applying.is_finished(), "waits for the tail");
+        drop(tail);
+        let out = tokio::time::timeout(std::time::Duration::from_millis(500), applying).await.expect("woken").unwrap();
+        assert_eq!(out, SwitchOutcome::Restarted);
+
+        let src = include_str!("account_switch.rs").replace("\r\n", "\n");
+        let body = &src[src.find("pub async fn apply(").unwrap()..];
+        let body = &body[..body.find("\n}\n").unwrap()];
+        assert!(body.contains("crate::runs::finishing::tail_settled(registry, run_id).await;"));
+        assert!(!body.contains("drop(registry.lock().await)"));
     }
 
     #[tokio::test]
