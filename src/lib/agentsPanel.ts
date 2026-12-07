@@ -47,3 +47,14 @@ export function agentsPanelPlace({ visible, isAgentsWindow, detached }: AgentsPa
   if (!visible) return 'none'
   return detached ? 'away' : 'side'
 }
+
+/**
+ * The run on screen changed while the panel of `pending` waits to open (its
+ * agents window came back, UX-121): open it when that run is shown; drop it
+ * when another one is. No run on screen yet keeps it waiting.
+ */
+export function dockedPanelStep(pending: string | null, runId: string | null): { open: boolean; pending: string | null } {
+  if (!pending) return { open: false, pending: null }
+  if (!runId) return { open: false, pending }
+  return { open: runId === pending, pending: null }
+}

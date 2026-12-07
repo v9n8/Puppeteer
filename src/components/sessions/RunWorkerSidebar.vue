@@ -4,14 +4,16 @@
 // RunView shows the panel once either does. State lives in useRunSession.
 // `detached`: the panel fills the run's agents window (UX-119), always open.
 // `away`: that window is open, so here the panel only offers to bring it forward (UX-120).
-import { computed } from 'vue'
+import { computed, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { emit } from '@tauri-apps/api/event'
-import { AppWindow, Cpu, Pencil, Loader2, Network, ChevronLeft, ChevronRight, SquareArrowOutUpRight } from 'lucide-vue-next'
+import { AppWindow, Cpu, Pencil, Loader2, Network, ChevronLeft, ChevronRight, SquareArrowDownLeft, SquareArrowOutUpRight } from 'lucide-vue-next'
 import ConductorWorkerPanel from '@/components/conductor/ConductorWorkerPanel.vue'
 import { Button, Input } from '@/components/ui'
 import { enterUnlessIme, isImeKey } from '@/lib/imeKey'
 import { WINDOW_OPEN_RUN, type WindowOpenRun } from '@/lib/sessionLinks'
+import { dockAgentsToMain } from '@/lib/sessionWindow'
+import { registerMergeBack } from '@/lib/windowsOverlay'
 import SubagentPanel from './SubagentPanel.vue'
 import { useRunSession } from './useRunSession'
 
@@ -34,6 +36,18 @@ function openRun(runId: string) {
     console.error('[RunWorkerSidebar] cannot open the worker in the main window', runId, e)
   })
 }
+
+// "Back to main window", as in a session's own window (RunHeader, UX-121).
+async function dock() {
+  if (!currentRunId.value) return
+  try {
+    await dockAgentsToMain(currentRunId.value, projectId.value)
+  } catch (e) {
+    console.error('[RunWorkerSidebar] cannot move the agents panel back to the main window', e)
+  }
+}
+// The "Open windows" overlay of another window asks this agents window to move back.
+if (props.detached) onBeforeUnmount(registerMergeBack(dock))
 </script>
 
 <template>
@@ -63,6 +77,17 @@ function openRun(runId: string) {
         @click="detachAgents"
       >
         <SquareArrowOutUpRight class="h-3.5 w-3.5" />
+      </Button>
+      <Button
+        v-if="detached"
+        variant="ghost"
+        size="icon-xs"
+        class="ml-auto"
+        :title="t('run.dockToMain')"
+        :aria-label="t('run.dockToMain')"
+        @click="dock"
+      >
+        <SquareArrowDownLeft class="h-3.5 w-3.5" />
       </Button>
     </div>
 

@@ -12,8 +12,8 @@
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
-import { agentsPanelPlace, agentsPanelVisible } from '@/lib/agentsPanel'
-import { agentsWindowLabel, openAgentsWindow } from '@/lib/sessionWindow'
+import { agentsPanelPlace, agentsPanelVisible, dockedPanelStep } from '@/lib/agentsPanel'
+import { AGENTS_WINDOW_DOCKED, agentsWindowLabel, openAgentsWindow, type AgentsWindowDocked } from '@/lib/sessionWindow'
 import { IS_AGENTS_WINDOW } from '@/lib/windowMode'
 import { WINDOWS_CHANGED } from '@/lib/windowsOverlay'
 import { parseStreamLogWindow, type StreamEntry } from '@/lib/streamEvents'
@@ -133,14 +133,31 @@ export function useRunSubagents(core: RunSessionCore, conductor: RunConductor, l
     }).catch(() => watchedWindows.delete(label))
   }
   watch(currentRunId, () => void checkAgentsWindow(), { immediate: true })
-  let unlistenWindows: (() => void) | null = null
+
+  // "Back to main window" in an agents window (UX-121): this screen opens that
+  // run's panel, now or once it shows the run (the same request moves it there).
+  let dockedPending: string | null = null
+  function onAgentsDocked(runId: string) {
+    if (IS_AGENTS_WINDOW || !runId) return
+    if (currentRunId.value === runId) conductor.setWorkerPanelOpen(true)
+    else dockedPending = runId
+  }
+  watch(currentRunId, (runId) => {
+    const step = dockedPanelStep(dockedPending, runId)
+    dockedPending = step.pending
+    if (step.open) conductor.setWorkerPanelOpen(true)
+  })
+
+  const unlisteners: (() => void)[] = []
   let disposed = false
-  listen(WINDOWS_CHANGED, () => void checkAgentsWindow())
-    .then((off) => (disposed ? off() : (unlistenWindows = off)))
+  const keep = (off: () => void) => (disposed ? off() : void unlisteners.push(off))
+  listen(WINDOWS_CHANGED, () => void checkAgentsWindow()).then(keep).catch(() => { /* outside the Tauri shell */ })
+  listen<AgentsWindowDocked>(AGENTS_WINDOW_DOCKED, (e) => onAgentsDocked(e.payload?.runId ?? ''))
+    .then(keep)
     .catch(() => { /* outside the Tauri shell */ })
   onScopeDispose(() => {
     disposed = true
-    unlistenWindows?.()
+    for (const off of unlisteners.splice(0)) off()
   })
   const agentsPlace = computed(() => agentsPanelPlace({
     visible: showAgentsPanel.value, isAgentsWindow: IS_AGENTS_WINDOW, detached: agentsDetached.value,

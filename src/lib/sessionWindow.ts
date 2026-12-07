@@ -134,3 +134,19 @@ export async function dockSessionToMain(runId: string, projectId: string): Promi
   await emit<WindowOpenRun>(WINDOW_OPEN_RUN, { projectId, runId, preferMain: true })
   await getCurrentWebviewWindow().close()
 }
+
+/** Emitted when an agents window moves back (UX-121): the screen that shows `runId` opens its panel. */
+export const AGENTS_WINDOW_DOCKED = 'agents-window:docked'
+export interface AgentsWindowDocked {
+  runId: string
+}
+
+/**
+ * "Back to main window" in a run's agents window: the main window comes forward
+ * on the run with its agents panel open, then this window closes.
+ */
+export async function dockAgentsToMain(runId: string, projectId: string): Promise<void> {
+  await emit<WindowOpenRun>(WINDOW_OPEN_RUN, { projectId, runId, preferMain: true })
+  await emit<AgentsWindowDocked>(AGENTS_WINDOW_DOCKED, { runId })
+  await getCurrentWebviewWindow().close()
+}
