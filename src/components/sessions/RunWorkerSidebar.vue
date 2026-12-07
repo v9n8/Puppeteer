@@ -3,10 +3,11 @@
 // the open run's sub-agents (UX-111), each section only when it has any.
 // RunView shows the panel once either does. State lives in useRunSession.
 // `detached`: the panel fills the run's agents window (UX-119), always open.
+// `away`: that window is open, so here the panel only offers to bring it forward (UX-120).
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { emit } from '@tauri-apps/api/event'
-import { Cpu, Pencil, Loader2, Network, ChevronLeft, ChevronRight, SquareArrowOutUpRight } from 'lucide-vue-next'
+import { AppWindow, Cpu, Pencil, Loader2, Network, ChevronLeft, ChevronRight, SquareArrowOutUpRight } from 'lucide-vue-next'
 import ConductorWorkerPanel from '@/components/conductor/ConductorWorkerPanel.vue'
 import { Button, Input } from '@/components/ui'
 import { enterUnlessIme, isImeKey } from '@/lib/imeKey'
@@ -14,7 +15,7 @@ import { WINDOW_OPEN_RUN, type WindowOpenRun } from '@/lib/sessionLinks'
 import SubagentPanel from './SubagentPanel.vue'
 import { useRunSession } from './useRunSession'
 
-const props = defineProps<{ detached?: boolean }>()
+const props = defineProps<{ detached?: boolean; away?: boolean }>()
 
 const { t } = useI18n()
 const {
@@ -53,7 +54,7 @@ function openRun(runId: string) {
       </Button>
       <span v-if="open" class="text-xs font-medium text-foreground/90 truncate" :class="{ 'pl-1': detached }">{{ t('agents.title') }}</span>
       <Button
-        v-if="workerPanelOpen && !detached"
+        v-if="workerPanelOpen && !detached && !away"
         variant="ghost"
         size="icon-xs"
         class="ml-auto"
@@ -65,8 +66,19 @@ function openRun(runId: string) {
       </Button>
     </div>
 
+    <!-- The list lives in the agents window: opened here, the panel brings it forward
+         (`detachAgents` focuses it, or opens it again if it was closed meanwhile). -->
+    <div v-if="away && open" class="flex flex-col gap-2 px-3 py-3 text-xs text-muted-foreground">
+      <p>{{ t('agents.awayNote') }}</p>
+      <Button variant="outline" size="sm" class="w-fit" @click="detachAgents">
+        <AppWindow class="h-3.5 w-3.5" />
+        {{ t('agents.showWindow') }}
+      </Button>
+    </div>
+
     <!-- Rail: the worker cap and one mark per worker and per sub-agent. -->
-    <template v-if="!open">
+    <template v-else-if="away" />
+    <template v-else-if="!open">
       <template v-if="showWorkerPanel">
         <!-- The worker cap stays reachable — clicking expands the panel into the editor. -->
         <button

@@ -94,8 +94,9 @@ const hasChangedTab = computed(() => !!currentRunId.value && sessionTabs.stateFo
       <!-- Agents panel: only once the session has a worker or the open run a
            sub-agent, so a session without either keeps the full width. It lists
            the workers (tree + control-plane timeline) and the sub-agents,
-           collapsible to a thin rail; left out while it has its own window. -->
-      <RunWorkerSidebar v-if="agentsPlace === 'side'" />
+           collapsible to a thin rail; while it has its own window, a stand-in
+           that brings that window forward (UX-120). -->
+      <RunWorkerSidebar v-if="agentsPlace === 'side' || agentsPlace === 'away'" :away="agentsPlace === 'away'" />
     </div>
 
     <RewindDialog

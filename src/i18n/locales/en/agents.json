@@ -23,5 +23,7 @@
   "transcriptError": "Could not read its transcript: {error}",
   "detach": "Open in its own window",
   "windowTitle": "Agents — {name}",
-  "windowEmpty": "This session has no workers or sub-agents yet. They show here as soon as it starts one."
+  "windowEmpty": "This session has no workers or sub-agents yet. They show here as soon as it starts one.",
+  "awayNote": "This panel is open in its own window.",
+  "showWindow": "Show its window"
 }

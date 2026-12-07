@@ -145,9 +145,12 @@ export function useRunSubagents(core: RunSessionCore, conductor: RunConductor, l
   const agentsPlace = computed(() => agentsPanelPlace({
     visible: showAgentsPanel.value, isAgentsWindow: IS_AGENTS_WINDOW, detached: agentsDetached.value,
   }))
+  // Opens the agents window, or brings it forward. Detaching folds this screen's
+  // panel to its rail, so it is opened here only to call the window back (UX-120).
   async function detachAgents() {
     const runId = currentRunId.value
     if (!runId || !(await openAgentsWindow(projectId.value, runId))) return
+    if (!agentsDetached.value) conductor.setWorkerPanelOpen(false)
     agentsDetached.value = true
   }
 

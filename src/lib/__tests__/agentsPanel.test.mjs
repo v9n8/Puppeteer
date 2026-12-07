@@ -32,8 +32,10 @@ test('the agents window shows the panel alone, even before there is an agent', (
   assert.equal(agentsPanelPlace({ visible: true, isAgentsWindow: true, detached: true }), 'window')
 })
 
-test('a session whose panel has its own window does not show it beside the session', () => {
-  assert.equal(agentsPanelPlace({ visible: true, isAgentsWindow: false, detached: true }), 'none')
+// UX-120: the session keeps a stand-in that brings the agents window forward, not the list itself.
+test('a session whose panel has its own window shows a stand-in beside the session', () => {
+  assert.equal(agentsPanelPlace({ visible: true, isAgentsWindow: false, detached: true }), 'away')
+  assert.equal(agentsPanelPlace({ visible: false, isAgentsWindow: false, detached: true }), 'none')
   assert.equal(agentsPanelPlace({ visible: true, isAgentsWindow: false, detached: false }), 'side')
   assert.equal(agentsPanelPlace({ visible: false, isAgentsWindow: false, detached: false }), 'none')
 })

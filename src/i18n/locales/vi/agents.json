@@ -23,5 +23,7 @@
   "transcriptError": "Không đọc được transcript: {error}",
   "detach": "Mở trong cửa sổ riêng",
   "windowTitle": "Agent — {name}",
-  "windowEmpty": "Session này chưa có worker hay sub-agent nào. Khi session khởi chạy một agent, nó sẽ hiện ở đây."
+  "windowEmpty": "Session này chưa có worker hay sub-agent nào. Khi session khởi chạy một agent, nó sẽ hiện ở đây.",
+  "awayNote": "Panel này đang mở ở cửa sổ riêng.",
+  "showWindow": "Hiện cửa sổ Agent"
 }

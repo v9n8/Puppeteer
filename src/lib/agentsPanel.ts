@@ -37,11 +37,13 @@ export interface AgentsPanelPlaceInput {
 }
 
 /**
- * `side`: beside the session; `window`: the whole window, which is the agents
- * window (it stays up with no agent yet, so it never closes under the user);
- * `none`: hidden, also while the agents window has it.
+ * `side`: beside the session; `away`: beside the session too, but only a
+ * stand-in that brings the agents window forward (UX-120), so the list is not
+ * shown twice; `window`: the whole window, which is the agents window (it stays
+ * up with no agent yet, so it never closes under the user); `none`: hidden.
  */
-export function agentsPanelPlace({ visible, isAgentsWindow, detached }: AgentsPanelPlaceInput): 'side' | 'window' | 'none' {
+export function agentsPanelPlace({ visible, isAgentsWindow, detached }: AgentsPanelPlaceInput): 'side' | 'away' | 'window' | 'none' {
   if (isAgentsWindow) return 'window'
-  return visible && !detached ? 'side' : 'none'
+  if (!visible) return 'none'
+  return detached ? 'away' : 'side'
 }
