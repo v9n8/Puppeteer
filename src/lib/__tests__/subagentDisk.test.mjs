@@ -39,6 +39,15 @@ test('a disk row takes the place of the bare background task of the same id', ()
   assert.deepEqual(out.map((r) => r.key), ['a'])
 })
 
+// UX-118: the log was read as the turn began, before the Agent call was written; that read
+// lists the call's live background task as a bare row next to the loaded card.
+test('a disk row of a task a loaded card already shows is left out', () => {
+  const loaded = [row('call', { card: 3, state: 'running', background: true, taskId: 't1', startedAt: 5 })]
+  const disk = [row('task:t1', { state: 'running', background: true, taskId: 't1', startedAt: 5 })]
+  const out = withDiskRows(loaded, disk)
+  assert.deepEqual(out.map((r) => r.key), ['call'])
+})
+
 test('nothing on disk leaves the rows as they are', () => {
   const loaded = [row('x', { card: 0 })]
   assert.equal(withDiskRows(loaded, []), loaded)

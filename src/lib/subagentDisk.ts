@@ -25,8 +25,10 @@ function rank(r: SubagentRow): [number, number, number] {
  */
 export function withDiskRows(rows: SubagentRow[], diskRows: readonly SubagentRow[]): SubagentRow[] {
   const loaded = new Set(rows.map((r) => r.key))
+  // A read from before the Agent call was written lists its task as a bare row (UX-118).
+  const loadedTasks = new Set(rows.filter((r) => r.card !== undefined).map((r) => r.taskId).filter(Boolean))
   const added = diskRows
-    .filter((d) => !loaded.has(d.key))
+    .filter((d) => !loaded.has(d.key) && !(d.taskId && loadedTasks.has(d.taskId)))
     .map((d) => ({ ...d, card: undefined, diskCard: d.card }))
   if (!added.length) return rows
   const covered = new Set(added.map((d) => d.taskId).filter(Boolean))
