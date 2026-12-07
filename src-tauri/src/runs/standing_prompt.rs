@@ -8,6 +8,7 @@
 //! every resume sends again byte for byte, so it stays in the prompt cache.
 //! Sessions recorded before it keep their old append. Side tasks with no tools
 //! never get it (`applyNoTools` in `sidecar/index.mjs` replaces the prompt).
+//! Codex gets them too, as developer instructions (`runs::prompt_blocks`).
 //!
 //! Written in our own words after AWOG (`sidecar/src/runtime/prompts.ts`) and
 //! Craft Agents (`packages/shared/src/prompts/system.ts`). Only capabilities
@@ -66,10 +67,18 @@ A subagent pays for its whole context again on every step, so the more it reads,
 </subagents>"#;
 
 const BLOCKS: [&str; 6] = [OUTPUT_SURFACE, DIAGRAMS, VERIFICATION, EVIDENCE, TASK_CHECKLIST, SUBAGENTS];
+/// Codex has none of the task tools `TASK_CHECKLIST` names; its checklist
+/// comes from `update_plan` (`sidecar-codex/index.mjs`).
+const CODEX_BLOCKS: [&str; 5] = [OUTPUT_SURFACE, DIAGRAMS, VERIFICATION, EVIDENCE, SUBAGENTS];
 
 /// The standing blocks, in order, as one part of the append.
 pub fn standing_blocks() -> String {
     BLOCKS.join("\n\n")
+}
+
+/// The standing blocks a Codex session gets, in the same order.
+pub fn codex_standing_blocks() -> String {
+    CODEX_BLOCKS.join("\n\n")
 }
 
 #[cfg(test)]

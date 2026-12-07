@@ -241,3 +241,27 @@ fn the_drain_hands_queued_turns_off_and_awaits_them_only_at_its_end() {
     assert!(finish < b.find("super::drain_end::lost_follow_ups(").unwrap());
     assert!(finish < b.find("run:done:").unwrap());
 }
+
+/// A queued Codex turn gets this moment's `<current_state>` like any other
+/// Codex turn (`codex_turn_state`); a Claude one's line is the same bytes as
+/// before.
+#[tokio::test]
+async fn a_queued_codex_turn_carries_the_state_and_a_claude_one_is_unchanged() {
+    let db = run_db("qs-codex").await;
+    let registry = crate::runs::new_registry();
+    let mut echo = insert_live(&registry, "qs-codex", busy_with(&["codex next"])).await;
+    crate::runs::codex_turn_state::track("qs-codex", 0, std::env::temp_dir());
+    assert!(QueuedStarts::default().start_queued_turn(&db, &registry, "qs-codex", 0).await);
+    let line = timeout(SHORT, echo.next_line()).await.unwrap().unwrap().unwrap();
+    let v: serde_json::Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(v["text"], "codex next");
+    assert!(v["state"].as_str().is_some_and(|s| s.starts_with("<current_state>\nToday: ")), "{line}");
+
+    let db = run_db("qs-claude").await;
+    let registry = crate::runs::new_registry();
+    let mut echo = insert_live(&registry, "qs-claude", busy_with(&["claude next"])).await;
+    assert!(QueuedStarts::default().start_queued_turn(&db, &registry, "qs-claude", 0).await);
+    let line = timeout(SHORT, echo.next_line()).await.unwrap().unwrap().unwrap();
+    let old = serde_json::json!({ "type": "prompt", "text": "claude next", "images": [] }).to_string();
+    assert_eq!(line, old);
+}

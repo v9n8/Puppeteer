@@ -1,9 +1,11 @@
 // Response style (UX-17) reaches Codex the right way:
-//  (A) new thread → after the framing in `developerInstructions`; only the
-//      framing is reported seeded, so a style alone never marks it;
-//  (B) resumed thread whose style changed → the style goes in thread/resume's
-//      `developerInstructions` too, and the broker's block is prepended to the
-//      FIRST turn only (after a framing seed), with no seeded report of its own.
+//  (A) new thread → the composed instructions (Rust puts the style after the
+//      framing, `runs::prompt_blocks`) are its `developerInstructions`; only the
+//      framing env is reported seeded, so a style alone never marks it;
+//  (B) resumed thread whose style changed → the instructions go in
+//      thread/resume's `developerInstructions` too, and the broker's block is
+//      prepended to the FIRST turn only (after a framing seed), with no seeded
+//      report of its own.
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
@@ -14,7 +16,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const fixture = join(here, 'test-fixture-framing.mjs')
 const SCRUB = [
   'PUPPETEER_RESUME_SESSION', 'PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS', 'PUPPETEER_CODEX_SEED_FRAMING',
-  'PUPPETEER_CODEX_STYLE_INSTRUCTIONS', 'PUPPETEER_CODEX_SEED_STYLE', 'PUPPETEER_CODEX_MCP', 'PUPPETEER_FIXTURE_COMPLETE_MS',
+  'PUPPETEER_CODEX_INSTRUCTIONS', 'PUPPETEER_CODEX_SEED_STYLE', 'PUPPETEER_CODEX_MCP', 'PUPPETEER_FIXTURE_COMPLETE_MS',
 ]
 
 function runSidecar(name, env, prompts) {
@@ -53,10 +55,10 @@ const seeded = (ctrl) => ctrl.filter((t) => t === '_puppeteer_framing_seeded').l
 const turnTexts = (rpc) => rpc.filter((r) => r.method === 'turn/start').map((r) => r.params.input?.[0]?.text)
 const threadStart = (rpc) => rpc.find((r) => r.method === 'thread/start')?.params || {}
 
-const a = await runSidecar('both', { PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS: 'FRAMING', PUPPETEER_CODEX_STYLE_INSTRUCTIONS: 'STYLE' }, ['hi'])
+const a = await runSidecar('both', { PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS: 'FRAMING', PUPPETEER_CODEX_INSTRUCTIONS: 'FRAMING\n\nSTYLE' }, ['hi'])
 const bothOk = threadStart(a.rpc).developerInstructions === 'FRAMING\n\nSTYLE' && seeded(a.ctrl) === 1 && turnTexts(a.rpc)[0] === 'hi'
 
-const b = await runSidecar('style-only', { PUPPETEER_CODEX_STYLE_INSTRUCTIONS: 'STYLE' }, ['hi'])
+const b = await runSidecar('style-only', { PUPPETEER_CODEX_INSTRUCTIONS: 'STYLE' }, ['hi'])
 const styleOnlyOk = threadStart(b.rpc).developerInstructions === 'STYLE' && seeded(b.ctrl) === 0
 
 const frame = '<session-framing>\nF\n</session-framing>'
@@ -65,7 +67,7 @@ const c = await runSidecar('resume', {
   PUPPETEER_RESUME_SESSION: 'thr-old',
   PUPPETEER_CODEX_SEED_FRAMING: frame,
   PUPPETEER_CODEX_SEED_STYLE: style,
-  PUPPETEER_CODEX_STYLE_INSTRUCTIONS: 'STYLE-NOW',
+  PUPPETEER_CODEX_INSTRUCTIONS: 'STYLE-NOW',
   PUPPETEER_FIXTURE_COMPLETE_MS: '200',
 }, ['first', 'second'])
 const texts = turnTexts(c.rpc)

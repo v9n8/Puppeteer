@@ -1,5 +1,5 @@
 //! UX-103: today's date and the git state, sent before the message of every
-//! Claude turn as a `<current_state>` block.
+//! Claude and Codex turn as a `<current_state>` block.
 //!
 //! The sidecar runs the `claude_code` preset with `snapshot: true`: the system
 //! prompt of a session's first turn, environment section included (date,
@@ -14,6 +14,10 @@
 //! and queued messages belong to the turn in flight and get none. Side tasks
 //! (`commands::translate`) spawn on their own and never get it. A transcript
 //! read back drops it (`conductor::strip_session_framing`).
+//!
+//! A Codex sidecar serves many turns, so an env set at spawn would go stale:
+//! there the block rides each turn's `prompt` line instead ([`now`],
+//! `runs::codex_turn_state`), with the same exceptions.
 
 use std::path::Path;
 use std::process::Stdio;
@@ -191,11 +195,16 @@ pub async fn git_state(cwd: &Path, budget: Duration) -> Option<GitState> {
     Some(state)
 }
 
-/// Set this turn's block on the sidecar's env, taken now in `cwd`.
-pub async fn apply(cmd: &mut Command, cwd: impl AsRef<Path>) {
+/// The block, taken now in `cwd`.
+pub async fn now(cwd: impl AsRef<Path>) -> String {
     let today = chrono::Local::now().format("%A, %Y-%m-%d").to_string();
     let git = git_state(cwd.as_ref(), GIT_BUDGET).await;
-    cmd.env(ENV, block(&today, git.as_ref()));
+    block(&today, git.as_ref())
+}
+
+/// Set this turn's block on the sidecar's env, taken now in `cwd`.
+pub async fn apply(cmd: &mut Command, cwd: impl AsRef<Path>) {
+    cmd.env(ENV, now(cwd).await);
 }
 
 #[cfg(test)]

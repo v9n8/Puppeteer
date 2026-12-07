@@ -28,7 +28,7 @@
 //         {type:"_puppeteer_mcp_blocked",server,source,reason}  ← an MCP server not passed (mcp-guard.mjs)
 //
 //   stdin (from broker): one JSON command per line
-//     {type:"prompt",text,options?}            → start a turn (after the one in flight, if any)
+//     {type:"prompt",text,images?,state?}      → start a turn (after the one in flight, if any)
 //       `/compact`, `/review` → thread/compact/start, review/start; `/init`, `/clear` → a notice (slash.mjs)
 //     {type:"permission_response",requestId,decision,origin?,answers?,remember?}
 //       decision "allow" | "deny"; origin "local" | "remote" (who answered);
@@ -124,22 +124,22 @@ const EFFORT = CODEX_EFFORTS.includes(process.env.PUPPETEER_CODEX_EFFORT) ? proc
 // run anything. Forces a read-only sandbox, turns off codex's exec/app/plugin
 // features, disables every MCP server, and declines any approval request.
 const NO_TOOLS = process.env.PUPPETEER_CODEX_NO_TOOLS === '1'
-// Extra system framing (session orchestration prompt / a worker's role
-// instruction), sent as `developerInstructions` on thread/start, thread/resume
-// and thread/fork. A new thread holds it from its first turn. A resumed or
-// forked thread takes it into its config, but codex adds it to the model's
+// `developerInstructions` of thread/start, thread/resume and thread/fork,
+// composed by Rust (`runs::prompt_blocks`): account, framing, standing blocks,
+// style. A new thread holds them from its first turn. A resumed or forked
+// thread takes them into its config, but codex adds them to the model's
 // context only when it rebuilds that context, at a compact: until then the
-// thread has only what its history holds, hence SEED_FRAMING.
+// thread has only what its history holds, hence the seeds below.
+const INSTRUCTIONS = process.env.PUPPETEER_CODEX_INSTRUCTIONS || null
+// The framing alone (session orchestration prompt / a worker's role
+// instruction): only it marks a new thread `_puppeteer_framing_seeded`.
 const DEVELOPER_INSTRUCTIONS = process.env.PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS || null
 // One-time framing seed for a RESUMED thread that never got it at start: the
 // broker hands us a ready-made <session-framing> block to prepend to this
 // sidecar's first turn, so the framing holds from that turn on.
 let SEED_FRAMING = process.env.PUPPETEER_CODEX_SEED_FRAMING || null
-// Response style (UX-17), kept apart from the framing so that only the framing
-// is reported as `_puppeteer_framing_seeded`. It goes after the framing in
-// `developerInstructions`; a RESUMED thread whose style changed also gets the
-// broker's ready-made block prepended to its first turn, like SEED_FRAMING.
-const STYLE_INSTRUCTIONS = process.env.PUPPETEER_CODEX_STYLE_INSTRUCTIONS || null
+// A RESUMED thread whose response style (UX-17) changed gets the broker's
+// ready-made block prepended to its first turn, like SEED_FRAMING.
 let SEED_STYLE = process.env.PUPPETEER_CODEX_SEED_STYLE || null
 // Session runs: stay up after a turn until the broker closes stdin (it does once
 // the turn's `result` leaves nothing queued), so a follow-up it hands over then
@@ -320,7 +320,7 @@ function buildMcpConfig() {
   delete env.PUPPETEER_CODEX_MCP
   delete env.PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS
   delete env.PUPPETEER_CODEX_SEED_FRAMING
-  delete env.PUPPETEER_CODEX_STYLE_INSTRUCTIONS
+  delete env.PUPPETEER_CODEX_INSTRUCTIONS
   delete env.PUPPETEER_CODEX_SEED_STYLE
   if (!raw) return { args: [], env }
   let servers
@@ -404,7 +404,7 @@ function noToolsEnv() {
   delete env.PUPPETEER_CODEX_MCP
   delete env.PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS
   delete env.PUPPETEER_CODEX_SEED_FRAMING
-  delete env.PUPPETEER_CODEX_STYLE_INSTRUCTIONS
+  delete env.PUPPETEER_CODEX_INSTRUCTIONS
   delete env.PUPPETEER_CODEX_SEED_STYLE
   return env
 }
@@ -1672,7 +1672,7 @@ async function bringUp() {
   rpcNotify('initialized', undefined)
 
   const { approvalPolicy, sandbox } = policyFor(PERMISSION_MODE)
-  const developerInstructions = [DEVELOPER_INSTRUCTIONS, STYLE_INSTRUCTIONS].filter(Boolean).join('\n\n')
+  const developerInstructions = INSTRUCTIONS
   let imported = null
   if (IMPORT_SESSION) {
     try {
@@ -1742,7 +1742,7 @@ async function bringUp() {
     .catch(() => {})
 
   ready = true
-  for (const t of promptQueue.splice(0)) (t.steer ? steerTurn : runPrompt)(t.text, t.images)
+  for (const t of promptQueue.splice(0)) (t.steer ? steerTurn : runPrompt)(t.text, t.images, t.state)
 }
 
 // Lightweight usage probe: initialize the app-server, read the account's plan
@@ -1796,17 +1796,17 @@ function sandboxPolicyObject(sandbox) {
   }
 }
 
-function runPrompt(text, images) {
-  if (turnActive) waitingPrompts.push({ text, images })
-  else startTurn(text, images)
+function runPrompt(text, images, state) {
+  if (turnActive) waitingPrompts.push({ text, images, state })
+  else startTurn(text, images, state)
 }
 
 function startNextWaiting() {
   const next = waitingPrompts.shift()
-  startTurn(next.text, next.images)
+  startTurn(next.text, next.images, next.state)
 }
 
-async function startTurn(text, images) {
+async function startTurn(text, images, state) {
   if (!threadId) { ctrl('_puppeteer_error', { error: 'no thread' }); return }
   const call = NO_TOOLS ? null : slashCall(text, threadId, undefined, policyOnEveryTurn)
   turnActive = true
@@ -1822,7 +1822,8 @@ async function startTurn(text, images) {
   const seed = call ? null : SEED_FRAMING
   const styleSeed = call ? null : SEED_STYLE
   if (!call) SEED_FRAMING = SEED_STYLE = null
-  const prefix = [seed, styleSeed].filter(Boolean).join('\n\n')
+  // This turn's <current_state> goes outermost, as on Claude (a slash call sends no text).
+  const prefix = [!NO_TOOLS && state, seed, styleSeed].filter(Boolean).join('\n\n')
   if (prefix) text = text ? `${prefix}\n\n${text}` : prefix
   // The thread already holds the policy (see policyOnEveryTurn); the mode can't
   // change mid-session, so a turn re-sends it only on a codex that needs it.
@@ -1931,8 +1932,8 @@ process.stdin.on('end', () => {
 function handleCommand(cmd) {
   switch (cmd.type) {
     case 'prompt':
-      if (!ready) promptQueue.push({ text: cmd.text, images: cmd.images })
-      else runPrompt(cmd.text, cmd.images)
+      if (!ready) promptQueue.push(cmd)
+      else runPrompt(cmd.text, cmd.images, cmd.state)
       break
     case 'steer':
       steerTurn(cmd.text, cmd.images)

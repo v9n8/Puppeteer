@@ -29,12 +29,12 @@ pub async fn compose_and_record(
     style_block: Option<&str>,
 ) -> Option<String> {
     let standing = crate::runs::standing_prompt::standing_blocks();
-    record(db, run_id, &[account_context, framing, Some(&standing), style_block]).await
+    let append = crate::runs::prompt_blocks::compose(account_context, framing, &standing, style_block);
+    record(db, run_id, append).await
 }
 
-/// Join `parts` into an append and record it. `None`: nothing to append.
-async fn record(db: &Db, run_id: &str, parts: &[Option<&str>]) -> Option<String> {
-    let append = response_styles::compose_append(parts);
+/// Record `append` for the session's resumes and return it. `None`: nothing to append.
+async fn record(db: &Db, run_id: &str, append: Option<String>) -> Option<String> {
     // '' records "nothing to append", so a resume does not take it for a run
     // from before the column and rebuild it.
     let _ = sqlx::query("UPDATE runs SET claude_append = ? WHERE id = ?")
@@ -100,7 +100,8 @@ pub async fn resume_env(
                     None => None,
                 };
                 let block = response_styles::resolved_block(previous.as_ref());
-                record(db, run_id, &[account_context.as_deref(), framing, block.as_deref()]).await
+                let append = response_styles::compose_append(&[account_context.as_deref(), framing, block.as_deref()]);
+                record(db, run_id, append).await
             }
         }
     };
@@ -224,6 +225,23 @@ mod tests {
         assert_eq!(get(&env, APPEND_ENV), Some(rebuilt.as_str()));
         assert!(get(&env, SEED_STYLE_ENV).unwrap().contains("Review it."));
         assert_eq!(recorded(&db).await.as_deref(), Some(rebuilt.as_str()));
+    }
+
+    // Byte snapshot of the whole append, standing text included: a refactor of
+    // how it is composed must not move a byte of what Claude gets (the prompt
+    // cache is a prefix). CRLF-normalised for an autocrlf checkout.
+    #[tokio::test]
+    async fn the_append_matches_the_snapshot() {
+        let golden = include_str!("claude_append_snapshot.txt").replace("\r\n", "\n");
+        let db = db().await;
+        let block = response_styles::style_block("Be short.");
+        let append = compose_and_record(&db, "r1", Some("ACCOUNT"), Some("FRAMING"), Some(&block)).await;
+        assert_eq!(append.as_deref(), Some(golden.as_str()));
+        assert_eq!(recorded(&db).await.as_deref(), Some(golden.as_str()));
+        // A new session on resume: the same text, without an account (none linked here).
+        let concise = style("concise", Some("Be short."));
+        let env = resume_env(&db, "r1", "p1", false, Some("FRAMING"), None, Some(&concise)).await;
+        assert_eq!(get(&env, APPEND_ENV), golden.strip_prefix("ACCOUNT\n\n"));
     }
 
     #[tokio::test]

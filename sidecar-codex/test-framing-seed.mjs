@@ -21,7 +21,7 @@ function runSidecar(name, env, prompts) {
   const childEnv = { ...process.env }
   for (const k of [
     'PUPPETEER_RESUME_SESSION', 'PUPPETEER_FORK_SESSION', 'PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS', 'PUPPETEER_CODEX_SEED_FRAMING',
-    'PUPPETEER_CODEX_STYLE_INSTRUCTIONS', 'PUPPETEER_CODEX_SEED_STYLE', 'PUPPETEER_CODEX_MODEL', 'PUPPETEER_CODEX_MCP',
+    'PUPPETEER_CODEX_INSTRUCTIONS', 'PUPPETEER_CODEX_SEED_STYLE', 'PUPPETEER_CODEX_MODEL', 'PUPPETEER_CODEX_MCP',
     'PUPPETEER_FIXTURE_COMPLETE_MS', 'PUPPETEER_FIXTURE_REFUSE_POLICY',
   ]) delete childEnv[k]
   return new Promise((resolve) => {
@@ -54,7 +54,7 @@ function runSidecar(name, env, prompts) {
 const seeded = (ctrl) => ctrl.filter((t) => t === '_puppeteer_framing_seeded').length
 const turnTexts = (rpc) => rpc.filter((r) => r.method === 'turn/start').map((r) => r.params.input?.[0]?.text)
 
-const a = await runSidecar('start', { PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS: 'FRAMING-A' }, ['hello'])
+const a = await runSidecar('start', { PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS: 'FRAMING-A', PUPPETEER_CODEX_INSTRUCTIONS: 'FRAMING-A' }, ['hello'])
 const aStart = a.rpc.find((r) => r.method === 'thread/start')
 const startOk = aStart?.params?.developerInstructions === 'FRAMING-A' &&
   seeded(a.ctrl) === 1 && turnTexts(a.rpc)[0] === 'hello'
@@ -64,6 +64,7 @@ const seed = '<session-framing>\nFRAMING-B\n</session-framing>'
 const b = await runSidecar('resume', {
   PUPPETEER_RESUME_SESSION: 'thr-old',
   PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS: 'FRAMING-B',
+  PUPPETEER_CODEX_INSTRUCTIONS: 'FRAMING-B',
   PUPPETEER_CODEX_MODEL: 'gpt-b',
   PUPPETEER_CODEX_SEED_FRAMING: seed,
   PUPPETEER_FIXTURE_COMPLETE_MS: '200',
@@ -84,6 +85,7 @@ const d = await runSidecar('fork', {
   PUPPETEER_RESUME_SESSION: 'thr-src',
   PUPPETEER_FORK_SESSION: '1',
   PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS: 'FRAMING-D',
+  PUPPETEER_CODEX_INSTRUCTIONS: 'FRAMING-D',
   PUPPETEER_CODEX_MODEL: 'gpt-d',
 }, ['go'])
 const dFork = d.rpc.find((r) => r.method === 'thread/fork')
@@ -93,6 +95,7 @@ const forkOk = dFork?.params?.developerInstructions === 'FRAMING-D' && dFork.par
 const e = await runSidecar('refused', {
   PUPPETEER_RESUME_SESSION: 'thr-old',
   PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS: 'FRAMING-E',
+  PUPPETEER_CODEX_INSTRUCTIONS: 'FRAMING-E',
   PUPPETEER_CODEX_MODEL: 'gpt-e',
   PUPPETEER_CODEX_SEED_FRAMING: seed,
   PUPPETEER_FIXTURE_REFUSE_POLICY: '1',

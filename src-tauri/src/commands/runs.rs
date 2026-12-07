@@ -789,13 +789,9 @@ pub(crate) async fn start_run_inner(
     if !codex_mcp.is_null() {
         cmd.env("PUPPETEER_CODEX_MCP", codex_mcp.to_string());
     }
-    // Conductor framing / worker instruction → Codex developer instructions.
-    if let Some(extra) = &extra_system_prompt {
-        cmd.env("PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS", extra);
-    }
-    // Response style → after the framing in the new thread's developer instructions.
-    if let Some(block) = &style_block {
-        cmd.env("PUPPETEER_CODEX_STYLE_INSTRUCTIONS", block);
+    // Account, framing, standing blocks, style → the thread's developer instructions.
+    for (k, v) in crate::runs::prompt_blocks::codex_env(db, &project_id, &payload.run_id, extra_system_prompt.as_deref(), style_block.as_deref()).await {
+        cmd.env(k, v);
     }
     // AC-19 experiment: a Claude → Codex handoff run starts from the imported
     // Claude session (the sidecar falls back to a new thread).
@@ -828,21 +824,11 @@ pub(crate) async fn start_run_inner(
     // Build the first turn (queued below, once the run is registered).
     let mut first_line: Option<String> = None;
     if input.is_some() {
-        let account_context =
-            crate::runs::broker::token::build_account_context(
-                &db_pool,
-                &project_id,
-                Some(&payload.run_id),
-            )
-            .await;
-        let prompt_text = account_context
-            .as_ref()
-            .map(|ctx| format!("{ctx}\n\nUser request:\n{prompt}"))
-            .unwrap_or_else(|| prompt.clone());
         let first = serde_json::json!({
             "type": "prompt",
-            "text": prompt_text,
+            "text": prompt,
             "images": images_payload(&payload.images),
+            "state": crate::runs::current_state::now(&cwd).await,
         });
         first_line = Some(format!("{}\n", first));
     }
@@ -875,6 +861,7 @@ pub(crate) async fn start_run_inner(
     };
 
     let generation = crate::runs::generation::next();
+    crate::runs::codex_turn_state::track(&payload.run_id, generation, &cwd);
     {
         let mut reg = registry.lock().await;
         reg.register(
@@ -1764,16 +1751,13 @@ pub(crate) async fn send_prompt(
     images: &[ImageAttachment],
     quote_set: Option<&str>,
 ) -> Result<Option<i64>, String> {
-    let send_line = format!(
-        "{}\n",
-        serde_json::json!({ "type": "prompt", "text": text, "images": images_payload(images) })
-    );
-    let log_buf = {
+    let (log_buf, generation) = {
         let reg = registry.lock().await;
         let handle = reg.get(run_id).ok_or_else(|| "run not active".to_string())?;
-        handle.log_buf.clone()
+        (handle.log_buf.clone(), handle.generation)
     };
     let turn = crate::runs::snapshots::before_turn(db, run_id).await;
+    let send_line = crate::runs::codex_turn_state::prompt_line(run_id, generation, text, images_payload(images)).await;
     // For the persisted log we record the equivalent stream-json user message so
     // the history view renders it (parseStreamLog only understands stream-json).
     let log_line = quoted_prompt_log_line(text, images, turn, quote_set);
@@ -5000,16 +4984,10 @@ pub(crate) async fn resume_run_with(
         if !codex_mcp.is_null() {
             cmd.env("PUPPETEER_CODEX_MCP", codex_mcp.to_string());
         }
-        // The framing and the style go in as developer instructions on a fresh
-        // thread and on thread/resume / thread/fork alike. A resumed thread takes
-        // them into its config but puts them in the model's context only when
-        // codex rebuilds it, at a compact; without them a compact would drop the
-        // framing for good.
-        if let Some(framing) = &framing {
-            cmd.env("PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS", framing);
-        }
-        if let Some(block) = &style_block {
-            cmd.env("PUPPETEER_CODEX_STYLE_INSTRUCTIONS", block);
+        // Developer instructions on thread/resume / thread/fork too: codex puts
+        // them in the context at a compact, which would drop them otherwise.
+        for (k, v) in crate::runs::prompt_blocks::codex_env(db.inner(), &project_id, &run_id, framing.as_deref(), style_block.as_deref()).await {
+            cmd.env(k, v);
         }
         // Until that compact, a resumed thread never started with this framing
         // (e.g. a legacy plain session) is seeded ONCE by prepending it to the
@@ -5165,6 +5143,9 @@ pub(crate) async fn resume_run_with(
     }
 
     let generation = crate::runs::generation::next();
+    if codex.is_some() {
+        crate::runs::codex_turn_state::track(&run_id, generation, &cwd);
+    }
     {
         let mut reg = registry.lock().await;
         reg.register(

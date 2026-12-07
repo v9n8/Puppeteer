@@ -4,7 +4,8 @@
 //! reading its process' last lines never sends the next session's prompt.
 //!
 //! The drain only takes the follow-up (one registry lock); a task delivers it
-//! (snapshot, write, log). The drain must keep reading stdout meanwhile: a
+//! (snapshot, write, log; the line from `codex_turn_state::prompt_line`, as in
+//! `send_prompt`). The drain must keep reading stdout meanwhile: a
 //! sidecar blocked on a full stdout pipe stops reading its stdin, so a drain
 //! waiting for the write's ack would wait on the sidecar waiting on it.
 
@@ -131,6 +132,8 @@ async fn hand_over(
     }
     // Before the write: the workspace is captured before the agent can touch it.
     let turn = crate::runs::snapshots::before_turn(db, run_id).await;
+    // Codex: this moment's `<current_state>`; before the turn's mark (git may take a while).
+    let line = crate::runs::codex_turn_state::prompt_line(run_id, generation, &prompt.text, images_payload(&prompt.images)).await;
     let (input, log_buf) = {
         let mut reg = registry.lock().await;
         let handle = reg.own_mut(run_id, generation).ok_or(NOT_ACTIVE)?;
@@ -149,10 +152,6 @@ async fn hand_over(
         handed.store(true, Ordering::Release);
         (input, handle.log_buf.clone())
     };
-    let line = format!(
-        "{}\n",
-        serde_json::json!({ "type": "prompt", "text": prompt.text, "images": images_payload(&prompt.images) })
-    );
     let log_line = quoted_prompt_log_line(&prompt.text, &prompt.images, turn, prompt.quote_set.as_deref());
     if input.send(line).await? == SendOutcome::Queued {
         tracing::warn!(event = "stdin_ack_timeout", run_id = %run_id);
