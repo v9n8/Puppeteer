@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // "Unread (n)" at the top of the History column (UX-107): keeps only the
 // sessions with the unread dot, and while on offers "Mark all as read" for the
-// project. Its state lives in useRunHistoryList (per project); the number in
-// "History · N" follows it. Hidden while nothing is unread and it is off.
+// project. Its state lives in useRunHistoryList (per project); the number beside
+// the History icon follows it. Hidden while nothing is unread and it is off. No
+// dot here: the rows already carry it.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CheckCheck } from 'lucide-vue-next'
@@ -25,7 +26,6 @@ const label = computed(() => t('run.unread.filter', { n: unreadTotal.value }))
     :aria-pressed="unreadOnly"
     @click="unreadOnly = !unreadOnly"
   >
-    <span class="h-2 w-2 shrink-0 rounded-full bg-info" aria-hidden="true" />
     <span class="font-mono">{{ unreadTotal }}</span>
   </button>
   <button

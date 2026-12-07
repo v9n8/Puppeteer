@@ -93,6 +93,11 @@ test('History has an Unread filter after the flag filter, and "Mark all as read"
   assert.match(button, /:aria-pressed="unreadOnly"/)
   assert.match(button, /v-if="unreadOnly && unreadTotal > 0"/)
   assert.match(button, /@click="markAllRead"/)
+  // The rows already carry the unread dot; the header button shows the number only.
+  assert.doesNotMatch(button, /bg-info/)
+  // The header shows a History icon, not the word.
+  assert.match(rail, /<History class="h-3\.5 w-3\.5" aria-hidden="true" \/>/)
+  assert.doesNotMatch(rail, /\{\{ t\('run\.history'\) \}\}/)
 })
 
 test('a row menu and the bulk bar mark sessions read or unread', () => {

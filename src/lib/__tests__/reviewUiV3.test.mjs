@@ -400,12 +400,14 @@ test('UR-15: compact rows show only the flag tag on line 2; the time steps aside
   for (const lang of ['en', 'vi']) assert.equal(json(`../../i18n/locales/${lang}/run.json`).resortSessions, undefined, lang)
 })
 
-test('UR-43: the History flag filter has one "Manage flags" entry, which opens the project\'s flags', () => {
+test('UX-123: the History flag filter lists the flags only: no counts, no "Manage flags"', () => {
   const src = read('../../components/sessions/HistoryFlagFilter.vue')
   const template = src.slice(src.indexOf('<template>'))
-  assert.equal((template.match(/sessionFlags\.menu\.manage/g) ?? []).length, 1)
-  assert.match(template, /openProjectFlags\(projectId\)/)
-  assert.doesNotMatch(src, /openManage|canManage|filter\.projectFlags/)
+  assert.doesNotMatch(template, /sessionFlags\.menu\.manage|openProjectFlags/)
+  assert.doesNotMatch(src, /flagCounts|\{\{ count \}\}|openManage|canManage|filter\.projectFlags/)
+  // Choices are indented under their headings; "View as board" carries the Board icon.
+  assert.equal((template.match(/<DropdownItem[^>]*class="pl-5"/g) ?? []).length, 3)
+  assert.match(template, /<Kanban [^>]*\/>\s*\{\{ t\('board\.viewAsBoard'\) \}\}/)
   assert.match(template, /board\.viewAsBoard/)
   for (const lang of ['en', 'vi']) assert.equal(json(`../../i18n/locales/${lang}/sessionFlags.json`).filter.projectFlags, undefined, lang)
 })

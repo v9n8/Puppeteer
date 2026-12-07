@@ -7,7 +7,7 @@ import { runActivityAt } from '@/stores/runs'
 import {
   GitPullRequest, Bug, Clock, MessageSquare, X, ShieldQuestion, MessageCircleQuestion, Pin,
   Shield, Pencil, Check, FolderTree, MoreHorizontal, Search, Network, Plus, ArrowUpDown,
-  ChevronLeft, ChevronRight,
+  ChevronLeft, ChevronRight, History,
 } from 'lucide-vue-next'
 import RunActionItems from '@/components/RunActionItems.vue'
 import HistoryFlagFilter from '@/components/sessions/HistoryFlagFilter.vue'
@@ -203,8 +203,13 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
           </div>
         </div>
         <div class="flex h-10 items-center justify-between gap-2 px-3 pt-2 pb-1 text-muted-foreground">
-          <p class="shrink-0 text-2xs font-normal text-muted-foreground uppercase tracking-wider">
-            {{ t('run.history') }}<span v-if="displayRuns.length" class="font-normal"> · {{ displayRuns.length }}</span>
+          <p
+            class="inline-flex shrink-0 items-center gap-1 text-2xs text-muted-foreground"
+            :title="t('run.history')"
+            :aria-label="t('run.history')"
+          >
+            <History class="h-3.5 w-3.5" aria-hidden="true" />
+            <span v-if="displayRuns.length" class="font-mono">{{ displayRuns.length }}</span>
           </p>
           <HistoryFlagFilter />
           <HistoryArchiveFilter />

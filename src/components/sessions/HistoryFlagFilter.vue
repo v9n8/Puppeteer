@@ -1,21 +1,19 @@
 <script setup lang="ts">
 // "All flags ▾" at the top of the History column (V3-19): filters the list by the
-// Session's flag, with the number of Sessions behind every choice. Its state lives
-// in useRunHistoryList (per project); the number in "History · N" follows it.
+// Session's flag. Its state lives in useRunHistoryList (per project); the number
+// beside the History icon follows it.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useFeaturesStore } from '@/stores/features'
-import { Check, ChevronDown, Filter } from 'lucide-vue-next'
+import { Check, ChevronDown, Filter, Kanban } from 'lucide-vue-next'
 import { DropdownMenu, DropdownItem, DropdownLabel, DropdownSeparator } from '@/components/ui'
 import { flagById, flagLabel } from '@/lib/sessionFlags'
 import { swatchClass } from '@/lib/projectAppearance'
-import { useFlagTargets } from './useFlagTargets'
 import { useRunSession } from './useRunSession'
 
 const { t } = useI18n()
-const { projectId, projectFlags, flagFilter, flagCounts, flagOptions } = useRunSession()
-const { canOpenProjectFlags, openProjectFlags } = useFlagTargets()
+const { projectId, projectFlags, flagFilter, flagOptions } = useRunSession()
 
 const features = useFeaturesStore()
 const router = useRouter()
@@ -57,9 +55,9 @@ const groups = computed(() => [
       <DropdownLabel class="px-2.5 pb-0.5 pt-1">
         {{ t('sessionFlags.filter.title') }}
       </DropdownLabel>
-      <DropdownItem @click="flagFilter = 'all'">
+      <!-- Choices sit deeper than the headings so the grouping reads at a glance. -->
+      <DropdownItem class="pl-5" @click="flagFilter = 'all'">
         <span class="min-w-0 flex-1 truncate">{{ t('sessionFlags.filter.all') }}</span>
-        <span class="font-mono text-2xs text-muted-foreground">{{ flagCounts.total }}</span>
         <Check class="h-3.5 w-3.5 shrink-0 text-primary" :class="{ invisible: flagFilter !== 'all' }" />
       </DropdownItem>
       <template v-for="group in groups" :key="group.key">
@@ -67,25 +65,23 @@ const groups = computed(() => [
           <DropdownLabel class="px-2.5 pb-0.5 pt-1">
             {{ group.title }}
           </DropdownLabel>
-          <DropdownItem v-for="{ flag, count } in group.options" :key="flag.id" @click="flagFilter = flag.id">
+          <DropdownItem v-for="{ flag } in group.options" :key="flag.id" class="pl-5" @click="flagFilter = flag.id">
             <span class="h-2 w-2 shrink-0 rounded-full" :class="swatchClass(flag.color)" aria-hidden="true" />
             <span class="min-w-0 flex-1 truncate">{{ flagLabel(flag) }}</span>
-            <span class="font-mono text-2xs text-muted-foreground">{{ count }}</span>
             <Check class="h-3.5 w-3.5 shrink-0 text-primary" :class="{ invisible: flagFilter !== flag.id }" />
           </DropdownItem>
         </template>
       </template>
       <DropdownSeparator />
-      <DropdownItem @click="flagFilter = 'none'">
+      <DropdownItem class="pl-5" @click="flagFilter = 'none'">
         <span class="min-w-0 flex-1 truncate">{{ t('sessionFlags.filter.none') }}</span>
-        <span class="font-mono text-2xs text-muted-foreground">{{ flagCounts.none }}</span>
         <Check class="h-3.5 w-3.5 shrink-0 text-primary" :class="{ invisible: flagFilter !== 'none' }" />
       </DropdownItem>
-      <template v-if="canOpenProjectFlags || boardOn">
+      <template v-if="boardOn">
         <DropdownSeparator />
-        <DropdownItem v-if="boardOn" @click="openBoard">{{ t('board.viewAsBoard') }}</DropdownItem>
-        <DropdownItem v-if="canOpenProjectFlags" @click="openProjectFlags(projectId)">
-          {{ t('sessionFlags.menu.manage') }}
+        <DropdownItem @click="openBoard">
+          <Kanban class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          {{ t('board.viewAsBoard') }}
         </DropdownItem>
       </template>
     </div>
