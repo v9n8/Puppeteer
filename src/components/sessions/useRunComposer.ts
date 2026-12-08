@@ -45,6 +45,7 @@ import { useComposerChips } from './useComposerChips'
 import { useQuotaNotice } from './useQuotaNotice'
 import { useComposerAttachments } from './useComposerAttachments'
 import { useComposerMention } from './useComposerMention'
+import { useComposerSlash } from './useComposerSlash'
 import { useComposerQueue } from './useComposerQueue'
 import { useComposerDelivery } from './useComposerDelivery'
 import { clickLeavesRunSettings } from './useRunSettingsPanel'
@@ -855,54 +856,13 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // ── @-mention, file matching and opening: useComposerMention ──────────────
   const composerEl = ref<HTMLTextAreaElement | null>(null)
   const {
-    fileListVersion, mentionOpen, mentionIndex, MENTION_LIMIT, ensureProjectFiles, pathChecker, fileMatcher,
+    fileListVersion, mentionOpen, mentionIndex, ensureProjectFiles, pathChecker, fileMatcher,
     mentionChipResolve, fileExists, openFile, mentionItems, detectMention, selectMention, mentionFileInComposer,
   } = useComposerMention(core, { composerEl, followUpInput, historyEntries })
 
-  // ── Slash-command palette (Claude advertises commands on system.init) ─────
-  // Prefer the live session's list; when viewing a finished run from disk the
-  // live session is gone, so fall back to the commands captured in the history.
-  const slashCommands = computed(() => {
-    const liveCmds = session.value?.slashCommands
-    if (liveCmds && liveCmds.length) return liveCmds
-    for (let i = historyEntries.value.length - 1; i >= 0; i--) {
-      const e = historyEntries.value[i]
-      if (e.kind === 'system' && e.slashCommands?.length) return e.slashCommands
-    }
-    // Brand-new session (no init event yet): fall back to the last commands this
-    // engine advertised in any prior session.
-    return live.cachedSlashCommands(effectiveEngine.value)
-  })
-  const slashOpen = ref(false)
-  const slashQuery = ref('')
-  const slashIndex = ref(0)
-  const slashItems = computed(() => {
-    const q = slashQuery.value.toLowerCase()
-    return slashCommands.value.filter((c) => c.toLowerCase().startsWith(q)).slice(0, MENTION_LIMIT)
-  })
-
-  // Open the palette while the whole composer is a bare `/command` token.
-  function detectSlash() {
-    // Read straight from the DOM element rather than the v-model ref: while an IME
-    // (e.g. Vietnamese Telex) is composing, Vue defers updating `followUpInput`
-    // until `compositionend`, so the ref is stale on every `input` event. The
-    // element's own `.value` is always current. Fall back to the ref pre-mount.
-    const text = composerEl.value?.value ?? followUpInput.value
-    const m = /^\/([a-zA-Z0-9_-]*)$/.exec(text)
-    if (!m || !slashCommands.value.length) { slashOpen.value = false; return }
-    slashQuery.value = m[1]
-    slashIndex.value = 0
-    slashOpen.value = true
-  }
-
-  function selectSlash(cmd: string) {
-    followUpInput.value = `/${cmd}`
-    slashOpen.value = false
-    nextTick(() => {
-      const el = composerEl.value
-      if (el) { el.focus(); const pos = followUpInput.value.length; el.setSelectionRange(pos, pos) }
-    })
-  }
+  // ── Slash-command palette: useComposerSlash ──────────────────────────────
+  const slash = useComposerSlash(core, { composerEl, followUpInput, historyEntries })
+  const { slashOpen, slashIndex, slashItems, selectSlash, detectSlash } = slash
 
   function onComposerInput() {
     detectMention()
@@ -1259,14 +1219,15 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     handleAccountChange, pendingImages, pendingFiles, isDraggingFile, addDroppedPaths, removePendingFile, onPickFiles, onComposerPaste,
     removePendingImage, chatEligible, chatPlaceholder, chatSendLabel, composerVisible,
     primaryDisabled, handlePrimaryAction, sendSlashCommand, autoResizeComposer,
-    startComposerDrag, resetComposerHeight, composerEl, mentionOpen, mentionIndex, slashOpen, slashIndex, slashItems,
-    selectSlash, onComposerInput, ensureProjectFiles, fileMatcher, mentionChipResolve, fileExists, pathChecker, fileListVersion, openFile, mentionItems,
+    startComposerDrag, resetComposerHeight, composerEl, mentionOpen, mentionIndex,
+    onComposerInput, ensureProjectFiles, fileMatcher, mentionChipResolve, fileExists, pathChecker, fileListVersion, openFile, mentionItems,
     selectMention, insertCaptureRef, composerChecklist,
     applyChecklist, linkPicked, onComposerKeydown, handleSendFollowUp, setupMentionBridge,
     handleCancel, stopping, selectionSurface, turnBusy, queuedMessages, queueNotice, handleQueue, sendQueuedNow,
     removeQueuedMessage, editingQueuedId, queuedEditText, startQueuedEdit, saveQueuedEdit,
     cancelQueuedEdit, editingMessage, rewindingEdit, cancelEditResend,
     ...chips,
+    ...slash,
   }
 }
 

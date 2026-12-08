@@ -29,6 +29,7 @@ import {
 import { remotePermissionChoices } from '@/lib/remotePermissionModes'
 import { isImeKey } from '@/lib/imeKey'
 import { keepIndexInList } from '@/lib/listCursor'
+import { insertSlashCommand, matchSlashCommands, slashQueryAt } from '@/lib/slashPalette'
 import { pasteFileName, type PasteAsFileSetting } from '@/lib/pasteAsFile'
 import { pasteChoice, pasteErrorKey, type PasteSaveResult } from '../pasteFile'
 import { accountPicker } from '../accounts'
@@ -396,35 +397,37 @@ defineExpose({ useSuggestion })
 const slashOpen = ref(false)
 const slashQuery = ref('')
 const slashIndex = ref(0)
-const slashItems = computed(() => {
-  const q = slashQuery.value.toLowerCase()
-  return props.slashCommands
-    .map((c) => c.name)
-    .filter((name) => name.toLowerCase().startsWith(q))
-    .slice(0, MENTION_LIMIT)
-})
+const slashItems = computed(() => matchSlashCommands(props.slashCommands.map((c) => c.name), slashQuery.value))
+
+// The element's value and caret, not `text`: an IME defers the v-model update.
+function textAndCaret(): { value: string; caret: number } {
+  const el = composerEl.value
+  const value = el?.value ?? text.value
+  return { value, caret: el?.selectionStart ?? value.length }
+}
 
 function detectSlash(): void {
-  const t = composerEl.value?.value ?? text.value
-  const m = /^\/([a-zA-Z0-9_-]*)$/.exec(t)
-  if (!m || !props.slashCommands.length) {
+  const { value, caret } = textAndCaret()
+  const q = slashQueryAt(value, caret)
+  if (q === null || !props.slashCommands.length) {
     slashOpen.value = false
     return
   }
-  slashQuery.value = m[1]
+  slashQuery.value = q
   slashIndex.value = 0
   slashOpen.value = true
 }
 
 function selectSlash(name: string): void {
-  text.value = `/${name}`
+  const { value, caret } = textAndCaret()
+  const next = insertSlashCommand(value, caret, name)
+  text.value = next.text
   slashOpen.value = false
   nextTick(() => {
     const el = composerEl.value
     if (el) {
       el.focus()
-      const pos = text.value.length
-      el.setSelectionRange(pos, pos)
+      el.setSelectionRange(next.caret, next.caret)
     }
   })
 }
