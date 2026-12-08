@@ -83,3 +83,18 @@ export function compareKind(path: string): 'image' | 'text' | null {
   if (NOT_COMPARABLE_EXT.includes(ext)) return null
   return 'text'
 }
+
+/**
+ * Max height for the sticky outline panel: the visible height of the pane it sits in, so the panel
+ * scrolls itself instead of hanging below the pane. `null` while the pane has no layout yet.
+ */
+export function outlineMaxHeight(paneHeight: number): number | null {
+  return Number.isFinite(paneHeight) && paneHeight > 0 ? Math.floor(paneHeight) : null
+}
+
+/** The scrollTop that brings an item fully into view, or `null` when it already is. */
+export function revealScrollTop(itemTop: number, itemHeight: number, scrollTop: number, viewHeight: number): number | null {
+  if (itemTop < scrollTop) return itemTop
+  if (itemTop + itemHeight > scrollTop + viewHeight) return itemHeight >= viewHeight ? itemTop : itemTop + itemHeight - viewHeight
+  return null
+}

@@ -7,11 +7,11 @@
 // is matched, in order, to a heading of the rendered `previewEl` by its text, and
 // that element gets the entry's slug as id. The match is redone whenever the
 // preview's markup changes (new content, markdown renderer finishing its load).
-import { computed, onBeforeUnmount, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { X } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
-import { markdownOutline, type OutlineItem } from '@/lib/markdownOutline'
+import { markdownOutline, outlineMaxHeight, revealScrollTop, type OutlineItem } from '@/lib/markdownOutline'
 import { useUILayoutStore } from '@/stores/uiLayout'
 
 const props = defineProps<{
@@ -81,6 +81,11 @@ watch(
 )
 watch(all, scan)
 
+// The panel is sticky inside the pane's scroller, so it is capped to the pane's own
+// visible height (not the window's) and scrolls by itself when its list is longer.
+const maxHeight = shallowRef<number | null>(null)
+const navEl = ref<HTMLElement | null>(null)
+let resize: ResizeObserver | null = null
 let scrolled: HTMLElement | null = null
 const onScroll = () => updateActive()
 watch(
@@ -89,13 +94,33 @@ watch(
     scrolled?.removeEventListener('scroll', onScroll)
     scrolled = el
     el?.addEventListener('scroll', onScroll, { passive: true })
+    resize?.disconnect()
+    resize = null
+    if (el) {
+      resize = new ResizeObserver(() => { maxHeight.value = outlineMaxHeight(el.clientHeight) })
+      resize.observe(el)
+    } else {
+      maxHeight.value = null
+    }
     updateActive()
   },
   { immediate: true },
 )
 
+// Keep the highlighted entry visible by moving the panel's own scroll only: scrollIntoView
+// would also scroll the document.
+watch(active, async () => {
+  await nextTick()
+  const nav = navEl.value
+  const item = nav?.querySelector<HTMLElement>('[aria-current="location"]')
+  if (!nav || !item) return
+  const top = revealScrollTop(item.offsetTop, item.offsetHeight, nav.scrollTop, nav.clientHeight)
+  if (top !== null) nav.scrollTop = top
+})
+
 onBeforeUnmount(() => {
   observer?.disconnect()
+  resize?.disconnect()
   scrolled?.removeEventListener('scroll', onScroll)
 })
 
@@ -106,7 +131,7 @@ function go(f: Found) {
 </script>
 
 <template>
-  <nav class="md-outline sticky top-0 shrink-0 flex flex-col gap-0.5 px-2 py-3 border-r border-border overflow-y-auto" :aria-label="t('files.outline.title')">
+  <nav ref="navEl" class="md-outline sticky top-0 shrink-0 flex flex-col gap-0.5 px-2 py-3 border-r border-border overflow-y-auto" :style="maxHeight !== null ? { maxHeight: `${maxHeight}px` } : undefined" :aria-label="t('files.outline.title')">
     <div class="mx-2 mb-1 flex items-center justify-between gap-1">
       <p class="min-w-0 truncate text-[13px] font-semibold text-foreground">{{ t('files.outline.title') }}</p>
       <Button variant="ghost" size="icon-sm" class="shrink-0" :title="t('files.outline.hide')" :aria-label="t('files.outline.hide')" @click="ui.setFileOutlineOpen(false)">
@@ -132,7 +157,7 @@ function go(f: Found) {
 <style scoped>
 .md-outline {
   width: 200px;
-  max-height: calc(100vh - 8rem);
+  overscroll-behavior: contain;
 }
 @media (max-width: 900px) {
   .md-outline {
