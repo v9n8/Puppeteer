@@ -33,12 +33,14 @@ import { Button, InfoTip, Input, Modal, Textarea } from '@/components/ui'
 import SecretNotesSidebar from '@/components/secretNotes/SecretNotesSidebar.vue'
 import SecretNoteHeader from '@/components/secretNotes/SecretNoteHeader.vue'
 import VaultGate from '@/components/secretNotes/VaultGate.vue'
+import NoteFieldsSection from '@/components/notes/NoteFieldsSection.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { setVaultOpenHere } from '@/composables/useVaultOpenGuard'
 import { useProjectsStore } from '@/stores/projects'
 import type { SecretNotesWindowSelect } from '@/lib/secretNotesWindow'
 import { parseAutoLockMinutes, revealCountdown } from '@/lib/secretVaultTimers'
+import { EMPTY_WORK, patchFor, type NoteFieldsPatch, type NoteWorkFields } from '@/lib/noteWork'
 import {
   MAX_SECRET_CONTENT,
   REVEAL_SECS,
@@ -50,6 +52,7 @@ import {
   secretNoteCreate,
   secretNoteDelete,
   secretNoteReveal,
+  secretNoteSetFields,
   secretNoteSetProject,
   secretNoteUpdate,
   secretNotesList,
@@ -292,6 +295,8 @@ const draftTitle = ref('')
 const draftContent = ref('')
 /** Project of the new note. */
 const draftProject = ref<string | null>(null)
+/** Work fields of the new note (the optional section of the create form). */
+const draftFields = ref<NoteWorkFields>({ ...EMPTY_WORK })
 /** What the editor started from, the yardstick for `dirty`. */
 let storedTitle = ''
 let storedContent = ''
@@ -312,6 +317,7 @@ function clearDraft() {
   creatingNew.value = false
   draftTitle.value = ''
   draftContent.value = ''
+  draftFields.value = { ...EMPTY_WORK }
   storedTitle = ''
   storedContent = ''
 }
@@ -323,6 +329,8 @@ interface HeldDraft {
   title: string
   content: string
   projectId: string | null
+  /** The new note's work fields (an edited note keeps its own). */
+  fields: NoteWorkFields
   storedTitle: string
   storedContent: string
 }
@@ -335,6 +343,7 @@ function holdDraft() {
     content: draftContent.value,
     // The note list is already emptied by the lock: an edited note keeps its own project.
     projectId: creatingNew.value ? draftProject.value : null,
+    fields: creatingNew.value ? draftFields.value : { ...EMPTY_WORK },
     storedTitle,
     storedContent,
   }
@@ -355,6 +364,7 @@ function restoreDraft() {
   draftTitle.value = d.title
   draftContent.value = d.content
   draftProject.value = d.projectId
+  draftFields.value = exists ? { ...EMPTY_WORK } : d.fields
   editing.value = true
   toast.info(t('secretNotes.draftRestored'))
   focusEditor()
@@ -418,7 +428,9 @@ async function save() {
   saving.value = true
   try {
     if (creatingNew.value) {
-      const m = await secretNoteCreate(draftTitle.value.trim(), draftContent.value, draftProject.value)
+      // Only a section with something set seals fields; untouched = none.
+      const fields = Object.keys(patchFor(EMPTY_WORK, draftFields.value)).length ? draftFields.value : null
+      const m = await secretNoteCreate(draftTitle.value.trim(), draftContent.value, draftProject.value, fields)
       selectedId.value = m.id
     } else if (selectedId.value) {
       await secretNoteUpdate(selectedId.value, draftTitle.value.trim(), draftContent.value)
@@ -464,6 +476,20 @@ async function setProject(projectId: string | null) {
     await refresh()
   } catch (e) {
     toast.error(errText(e))
+  }
+}
+
+/** Status / priority / deadline from the header row: no Reveal, the content is never fetched. */
+async function setFields(patch: NoteFieldsPatch) {
+  const id = selectedId.value
+  if (!id || !Object.keys(patch).length) return
+  try {
+    const m = await secretNoteSetFields(id, patch)
+    // Shown at once; the vault's changed event refreshes the list behind it.
+    notes.value = notes.value.map((n) => (n.id === m.id ? m : n))
+  } catch (e) {
+    toast.error(t('noteFields.saveFailed', { error: errText(e) }))
+    if (vaultError(e).code === 'vault_locked') await refresh()
   }
 }
 
@@ -682,6 +708,7 @@ onBeforeUnmount(() => {
           @cancel-edit="cancelEdit"
           @save="save"
           @set-project="setProject"
+          @set-fields="setFields"
           @reveal="reveal"
           @hide="hideContent"
           @copy="copy"
@@ -712,6 +739,7 @@ onBeforeUnmount(() => {
           <div v-else class="mt-2 flex shrink-0 justify-end">
             <InfoTip :text="t('secretNotes.editHint', { save: '⌘/Ctrl+Enter', esc: 'Esc' })" />
           </div>
+          <NoteFieldsSection v-if="creatingNew" v-model="draftFields" class="mt-2 shrink-0" />
         </div>
 
         <!-- Reading: hidden until revealed. -->

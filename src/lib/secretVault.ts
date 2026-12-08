@@ -5,6 +5,7 @@ import { invoke as localInvoke } from '@tauri-real/core'
 import { invoke } from '@/lib/tauri'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import type { SecretNoteMeta, VaultStatus } from '@/lib/secretVaultCore'
+import type { NoteFieldsPatch, NoteWorkFields } from '@/lib/noteWork'
 
 export * from '@/lib/secretVaultCore'
 
@@ -42,12 +43,20 @@ export async function secretNoteCopy(id: string): Promise<number> {
   if (!isRemoteMode()) return invoke<number>('secret_note_copy', { id })
   return localInvoke<number>('rd_copy_secret', { content: await secretNoteReveal(id) })
 }
-export const secretNoteCreate = (title: string, content: string, projectId: string | null) =>
-  invoke<SecretNoteMeta>('secret_note_create', { title, content, projectId })
+/** `fields`: the work fields sealed with the new note (null = none). */
+export const secretNoteCreate = (
+  title: string,
+  content: string,
+  projectId: string | null,
+  fields: NoteWorkFields | null = null,
+) => invoke<SecretNoteMeta>('secret_note_create', { title, content, projectId, fields })
 export const secretNoteUpdate = (id: string, title: string, content: string) =>
   invoke<SecretNoteMeta>('secret_note_update', { id, title, content })
 export const secretNoteSetProject = (id: string, projectId: string | null) =>
   invoke<void>('secret_note_set_project', { id, projectId })
+/** Status / priority / deadline without Reveal: the content never comes back. `patch`: absent = keep, null = clear. */
+export const secretNoteSetFields = (id: string, patch: NoteFieldsPatch) =>
+  invoke<SecretNoteMeta>('secret_note_set_fields', { id, patch })
 export const secretNoteDelete = (id: string) => invoke<void>('secret_note_delete', { id })
 export const secretNotesReorder = (ids: string[]) => invoke<void>('secret_notes_reorder', { ids })
 /** Moves a regular note into the vault (the note row and its session links are deleted). */

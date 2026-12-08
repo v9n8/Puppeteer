@@ -467,18 +467,36 @@ pub async fn secret_note_from_note(
     crate::features::require(db.inner(), FEATURE).await?;
     // Before sealing: a refused `delete_note` below would leave the note in both places.
     crate::features::require(db.inner(), crate::commands::notes::FEATURE).await?;
-    let row = sqlx::query("SELECT title, content, project_id FROM notes WHERE id = ?")
-        .bind(&note_id)
-        .fetch_optional(db.inner())
-        .await
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| vault::E_NOT_FOUND.to_string())?;
-    let (title, content, project_id): (String, String, Option<String>) =
-        (row.get("title"), row.get("content"), row.get("project_id"));
-    let m = unlocked(true, |d, dek| vault::create(d, dek, &title, &content, project_id, NoteWork::default()))?;
-    crate::commands::notes::delete_note(db, note_id).await?;
+    let m = move_note_to_vault(db.inner(), &note_id, |title, content, project_id, work| {
+        unlocked(true, |d, dek| vault::create(d, dek, title, content, project_id, work))
+    })
+    .await?;
     changed(&app);
     let _ = app.emit("item:changed", serde_json::json!({ "kind": "note" }));
+    Ok(m)
+}
+
+/// Seals regular note `note_id` through `seal` — title, content, project and its work
+/// fields (deadline, priority, status) — then deletes the row and its session links.
+/// Apart from the command so a test can run it with a vault of its own.
+async fn move_note_to_vault(
+    db: &Db,
+    note_id: &str,
+    seal: impl FnOnce(&str, &str, Option<String>, NoteWork) -> Result<SecretNoteMeta, String>,
+) -> Result<SecretNoteMeta, String> {
+    let row = sqlx::query(
+        "SELECT title, content, project_id, due_date, due_time, priority, status FROM notes WHERE id = ?",
+    )
+    .bind(note_id)
+    .fetch_optional(db)
+    .await
+    .map_err(|e| e.to_string())?
+    .ok_or_else(|| vault::E_NOT_FOUND.to_string())?;
+    let title: String = row.get("title");
+    let content: String = row.get("content");
+    let m = seal(&title, &content, row.get("project_id"), NoteWork::from_row(&row))?;
+    // The caller checked the notes feature before sealing.
+    crate::commands::notes::delete_note_inner(db, note_id).await?;
     Ok(m)
 }
 
@@ -599,5 +617,46 @@ mod tests {
         let open = body.find("unlocked(true,").expect("unlocked write");
         assert!(feature < open, "{body}");
         assert!(body.contains("vault::set_fields(") && body.contains("changed(&app)"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn make_secret_keeps_the_work_fields_and_removes_the_note() {
+        use crate::commands::notes::{add_note_inner, set_note_fields_inner};
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        let n = add_note_inner(&db, "Ship", "release notes", Some("p1".into()), None).await.unwrap();
+        let patch: NoteWorkPatch = serde_json::from_str(
+            r#"{"due_date": "2026-12-10", "due_time": "17:30", "priority": 1, "status": "in_progress"}"#,
+        )
+        .unwrap();
+        let note = set_note_fields_inner(&db, &n.id, &patch).await.unwrap();
+
+        let cheap = vault::KdfParams { opslimit: 1, memlimit: 64 * 1024 };
+        let (header, dek, _) = vault::new_header("correct horse", cheap).unwrap();
+        let mut data = VaultData { header: Some(header), ..Default::default() };
+        let m = move_note_to_vault(&db, &n.id, |title, content, project_id, work| {
+            vault::create(&mut data, &dek, title, content, project_id, work)
+        })
+        .await
+        .unwrap();
+
+        assert_eq!(m.work, note.work);
+        assert_eq!(m.work.due_date.as_deref(), Some("2026-12-10"));
+        assert_eq!(m.work.due_time.as_deref(), Some("17:30"));
+        assert_eq!(m.work.priority, Some(1));
+        assert_eq!(m.work.status.as_deref(), Some("in_progress"));
+        assert_eq!((m.title.as_str(), m.project_id.as_deref()), ("Ship", Some("p1")));
+        assert_eq!(vault::list(&data, &dek).unwrap()[0].work, note.work);
+        assert_eq!(vault::reveal(&data, &dek, &m.id).unwrap(), "release notes");
+        let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM notes WHERE id = ?")
+            .bind(&n.id)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(left, 0, "the regular note is gone");
     }
 }
