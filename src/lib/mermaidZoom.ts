@@ -3,15 +3,23 @@
 // Once a `.mermaid-diagram` placeholder has its <svg> swapped in (see
 // src/lib/mermaid.ts), this turns the persistent `.mermaid-render` wrapper into
 // an interactive viewport:
-//   - scroll-wheel zooms toward the cursor
+//   - Shift + scroll-wheel zooms toward the cursor (plain wheel with `wheelZoom`)
 //   - +/- buttons zoom toward the centre; the reset button restores 1:1
 //   - dragging pans
+//   - an optional expand button opens the diagram in a larger view
 //
 // Decorations are attached once per diagram. The mermaid directive re-runs on
 // every v-html update and only replaces the inner <svg>; the outer
 // `.mermaid-diagram`, the `.mermaid-render` viewport and the control toolbar all
 // survive, so listeners stay valid and we just re-apply the saved transform to
 // the fresh <svg>. State lives in a WeakMap keyed by the diagram element.
+
+export interface ZoomOptions {
+  /** Plain wheel zooms: for a view with nothing behind it to scroll. */
+  wheelZoom?: boolean
+  /** Adds an expand button that calls `open` with the diagram and the button. */
+  expand?: { label: string; open: (block: HTMLElement, button: HTMLElement) => void }
+}
 
 interface ZoomState {
   scale: number
@@ -33,6 +41,9 @@ const ZOOM_OUT_ICON =
   '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><line x1="8" x2="14" y1="11" y2="11"/></svg>'
 const RESET_ICON =
   '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>'
+
+const EXPAND_ICON =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/></svg>'
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v))
 
@@ -90,7 +101,7 @@ function makeButton(icon: string, title: string, onClick: () => void): HTMLButto
  * heavy setup (toolbar, listeners) runs once; later calls just re-apply the
  * saved transform to the (possibly new) <svg>.
  */
-export function enableMermaidZoom(block: HTMLElement): void {
+export function enableMermaidZoom(block: HTMLElement, opts: ZoomOptions = {}): void {
   const target = block.querySelector<HTMLElement>('.mermaid-render')
   if (!target) return
   const svg = getSvg(target)
@@ -121,6 +132,11 @@ export function enableMermaidZoom(block: HTMLElement): void {
       applyTransform(getSvg(target), s)
     }),
   )
+  const expand = opts.expand
+  if (expand) {
+    const btn = makeButton(EXPAND_ICON, expand.label, () => expand.open(block, btn))
+    controls.appendChild(btn)
+  }
   block.appendChild(controls)
 
   // --- wheel zoom (hold Shift so plain scroll passes through) --------------
@@ -128,7 +144,7 @@ export function enableMermaidZoom(block: HTMLElement): void {
     'wheel',
     (e: WheelEvent) => {
       // Only zoom while Shift is held; otherwise let the page/file scroll.
-      if (!e.shiftKey) return
+      if (!opts.wheelZoom && !e.shiftKey) return
       e.preventDefault()
       const rect = target.getBoundingClientRect()
       const px = e.clientX - rect.left

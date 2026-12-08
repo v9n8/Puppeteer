@@ -15,7 +15,9 @@
 
 import type { Directive } from 'vue'
 import type MarkdownIt from 'markdown-it'
-import { enableMermaidZoom } from './mermaidZoom'
+import { i18n } from '@/i18n'
+import { enableMermaidZoom, type ZoomOptions } from './mermaidZoom'
+import { openMermaidExpand } from './mermaidExpand'
 
 /** Register a custom fence renderer so ```mermaid blocks become diagram placeholders. */
 export function applyMermaidFence(md: MarkdownIt): void {
@@ -48,6 +50,11 @@ export function applyMermaidFence(md: MarkdownIt): void {
 let mermaidPromise: Promise<typeof import('mermaid').default> | null = null
 let lastTheme: 'dark' | 'default' | null = null
 let idCounter = 0
+
+// Read at decoration time, like the copy button's label.
+const expandOption = (): ZoomOptions => ({
+  expand: { label: i18n.global.t('common.expand'), open: openMermaidExpand },
+})
 // Cache rendered SVG by `${theme}\n${source}` so re-renders (frequent during
 // streaming) don't re-run the layout engine or flicker.
 const svgCache = new Map<string, string>()
@@ -101,7 +108,7 @@ export async function renderMermaidIn(el: HTMLElement): Promise<void> {
     if (cached) {
       target.innerHTML = cached
       block.dataset.rendered = cacheKey
-      enableMermaidZoom(block)
+      enableMermaidZoom(block, expandOption())
       continue
     }
 
@@ -120,7 +127,7 @@ export async function renderMermaidIn(el: HTMLElement): Promise<void> {
       svgCache.set(cacheKey, svg)
       target.innerHTML = svg
       block.dataset.rendered = cacheKey
-      enableMermaidZoom(block)
+      enableMermaidZoom(block, expandOption())
     } catch {
       // Unexpected render failure: leave the raw-source fallback visible.
     }

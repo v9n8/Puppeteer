@@ -13,7 +13,8 @@ const EXCEPTIONS = {
   // Hand-written SVG strings and paths, not lucide icons.
   'components/QuoteNotePopover.vue': 1,
   'lib/copyCode.ts': 2,
-  'lib/mermaidZoom.ts': 3,
+  'lib/mermaidExpand.ts': 1,
+  'lib/mermaidZoom.ts': 4,
   // A lucide Dot whose stroke draws the dot itself; an inline style is the one
   // form the `.lucide` rules do not override.
   'controller/components/SessionPlanUsageBar.vue': 1,
