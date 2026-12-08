@@ -34,7 +34,7 @@
   },
   "devicesBeta": {
     "badge": "Beta",
-    "notice": "Beta: tính năng này chưa sẵn sàng. Relay chưa được triển khai lên VPS và chưa được test, nên hiện chưa dùng được."
+    "notice": "Beta: relay và Điều khiển từ xa (ghép thiết bị, Remote desktop, Truyền file, Web Push) chưa dùng được. Relay chưa được triển khai lên VPS và chưa được test."
   },
   "general": {
     "themeSystem": "Theo hệ thống",

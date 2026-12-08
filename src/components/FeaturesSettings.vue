@@ -9,7 +9,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, RotateCcw, ToggleRight } from 'lucide-vue-next'
 import SettingsSectionHead from '@/components/settings/SettingsSectionHead.vue'
-import { Banner, Button, Card, Spinner, ToggleSwitch } from '@/components/ui'
+import { Badge, Banner, Button, Card, Spinner, ToggleSwitch } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { invoke } from '@/lib/tauri'
@@ -131,6 +131,14 @@ async function resetDefaults() {
               v-if="m.locked"
               class="shrink-0 rounded bg-muted px-1.5 py-px text-2xs text-muted-foreground"
             >{{ t('features.settings.core') }}</span>
+            <!-- Every prop of `remote` goes through the relay, which is not deployed yet. -->
+            <Badge
+              v-if="m.module === 'remote'"
+              tone="warning"
+              size="xs"
+              class="shrink-0"
+              :title="t('settings.devicesBeta.notice')"
+            >{{ t('settings.devicesBeta.badge') }}</Badge>
             <span class="ml-auto shrink-0 text-2xs tabular-nums text-muted-foreground">
               {{ t('features.settings.onCount', { on: m.onCount, total: m.props.length }) }}
             </span>

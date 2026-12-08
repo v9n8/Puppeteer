@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'radix-vue'
 import { ChevronRight, MonitorSmartphone, Smartphone } from 'lucide-vue-next'
-import { Button } from '@/components/ui'
+import { Badge, Button } from '@/components/ui'
 import { popoverContent } from '@/components/ui/calendarStyles'
 import { useEscapeClose } from '@/composables/useEscapeClose'
 import { useToast } from '@/composables/useToast'
@@ -133,6 +133,7 @@ onBeforeUnmount(() => stopWatch?.())
       >
         <p class="flex items-center gap-1.5 text-xs">
           <span class="font-semibold">{{ t('misc.remoteIndicator.title') }}</span>
+          <Badge tone="warning" size="xs" class="shrink-0" :title="t('settings.devicesBeta.notice')">{{ t('settings.devicesBeta.badge') }}</Badge>
           <span class="text-muted-foreground">·</span>
           <span
             class="min-w-0 truncate text-2xs"

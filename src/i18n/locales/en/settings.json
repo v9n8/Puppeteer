@@ -34,7 +34,7 @@
   },
   "devicesBeta": {
     "badge": "Beta",
-    "notice": "Beta: this feature is not ready yet. The relay is not deployed on a VPS and it has not been tested, so you cannot use it for now."
+    "notice": "Beta: the relay and Remote Control (device pairing, remote desktop, file transfer, Web Push) cannot be used yet. The relay is not deployed on a VPS and has not been tested."
   },
   "general": {
     "themeSystem": "System",

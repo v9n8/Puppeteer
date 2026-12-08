@@ -16,7 +16,8 @@ const { t } = useI18n()
 
 <template>
   <div class="space-y-4">
-    <!-- Beta: the relay is not deployed on a VPS nor tested yet, so nothing here works for users. -->
+    <!-- Beta: the relay is not deployed on a VPS nor tested yet. The notice names the relay and
+         Remote Control only: the Backup tab writes a local file and does not need the relay. -->
     <Banner tone="warning">{{ t('settings.devicesBeta.notice') }}</Banner>
 
     <DeviceRelaySettings />
