@@ -44,6 +44,7 @@
     "core:window:allow-title",
     "core:window:allow-set-title",
     "core:window:allow-set-badge-count",
+    "core:window:allow-set-overlay-icon",
     "core:window:allow-unminimize",
     "core:window:allow-minimize",
     "core:window:allow-set-always-on-top",

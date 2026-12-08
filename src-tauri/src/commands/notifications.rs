@@ -10,6 +10,8 @@
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
+mod platform;
+
 /// Event emitted when the user clicks a permission or run-finished notification. The payload
 /// tells the frontend which run to open. Serialized camelCase for JS.
 #[derive(Clone, Serialize)]
@@ -126,9 +128,9 @@ fn show_notification(
         let _ = notify_rust::set_application(ident);
     });
 
-    // `wait_for_action` blocks until the user interacts AND requires the main
-    // run loop (Tauri's event loop) to keep pumping to receive the delegate
-    // callback — so it must run on a background thread, never the main one.
+    // `wait_for_response` blocks until the user interacts AND, on macOS, requires
+    // the main run loop (Tauri's event loop) to keep pumping to receive the
+    // delegate callback — so it must run on a background thread, never the main one.
     std::thread::spawn(move || {
         let mut notification = notify_rust::Notification::new();
         notification.summary(&title).body(&body);
@@ -138,42 +140,80 @@ fn show_notification(
             if let Some(name) = sound {
                 notification.sound_name(name);
             }
-            // Critical: NSUserNotificationCenter only *waits for* (and thus
-            // reports) a click when the notification "needs a response" — i.e.
-            // it has at least one action/close button. Without this, the
-            // notification is sent fire-and-forget and `wait_for_action` returns
-            // immediately with no click ever captured. Adding an action makes
-            // both the "Open" button AND a plain body click deliver an event.
-            notification.action("open", &open_label);
         }
-        // Only macOS shows the button and plays the chosen sound; other
-        // systems keep their own default.
-        #[cfg(not(target_os = "macos"))]
-        drop((open_label, sound));
+        // Without its "Windows PowerShell" fallback id the toast shows "Puppeteer";
+        // Windows has no "Glass" / "Ping", so the sound is mapped.
+        #[cfg(windows)]
+        {
+            if let Some(id) = windows_app_id(&app) {
+                notification.app_id(id);
+            }
+            if let Some(name) = platform::windows_sound(sound) {
+                notification.sound_name(name);
+            }
+        }
+        // Freedesktop servers play their own sound; only the "Sound" switch being
+        // off has to silence it.
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            if sound.is_none() {
+                notification.hint(notify_rust::Hint::SuppressSound(true));
+            }
+        }
+        // Critical on macOS: NSUserNotificationCenter only *waits for* (and thus
+        // reports) a click when the notification "needs a response" — i.e. it has
+        // at least one action/close button — so it gets the "Open" button, which
+        // makes both that button AND a plain body click deliver an event. Linux
+        // gets the "default" action that reports a body click (`click_action`).
+        if let Some(id) = platform::click_action(platform::os_of(std::env::consts::OS)) {
+            notification.action(id, &open_label);
+        }
 
         match notification.show() {
             Ok(handle) => {
-                handle.wait_for_action(|action| {
-                    // "default" = body click, an action id = a button, and
-                    // "__closed" = dismissed without acting (ignore that one).
-                    if action != "__closed" {
-                        // Clicking a notification we handle ourselves does NOT
-                        // auto-activate a backgrounded app on macOS, so raise the
-                        // main window explicitly before routing.
-                        if let Some(win) = app.get_webview_window("main").filter(|_| raise_main) {
-                            let _ = win.unminimize();
-                            let _ = win.show();
-                            let _ = win.set_focus();
+                // Typed response, not `wait_for_action`: on Windows that one turns a
+                // body click into "__closed", so the click would never open anything.
+                let waited =
+                    handle.wait_for_response(|response: &notify_rust::NotificationResponse| {
+                        if platform::opens_target(response) {
+                            // Clicking a notification we handle ourselves does NOT
+                            // auto-activate a backgrounded app on macOS, so raise the
+                            // main window explicitly before routing.
+                            if let Some(win) = app.get_webview_window("main").filter(|_| raise_main)
+                            {
+                                let _ = win.unminimize();
+                                let _ = win.show();
+                                let _ = win.set_focus();
+                            }
+                            on_click(&app);
                         }
-                        on_click(&app);
-                    }
-                });
+                    });
+                if let Err(err) = waited {
+                    tracing::warn!("failed to wait for {label}: {err}");
+                }
             }
             Err(err) => {
                 tracing::warn!("failed to show {label}: {err}");
             }
         }
     });
+}
+
+/// The toast's AppUserModelID (`platform::toast_app_id`), worked out once.
+#[cfg(windows)]
+fn windows_app_id(app: &AppHandle) -> Option<&'static str> {
+    static ID: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    ID.get_or_init(|| {
+        let exe_dir = tauri::utils::platform::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(|dir| dir.to_string_lossy().into_owned()));
+        platform::toast_app_id(
+            &app.config().identifier,
+            exe_dir.as_deref(),
+            tauri::is_dev(),
+        )
+    })
+    .as_deref()
 }
 
 /// Show a native notification for a pending permission/question on a run the
@@ -303,7 +343,7 @@ pub async fn show_schedule_failed_notification(
 
 #[cfg(test)]
 mod tests {
-    use super::{open_button_label, sound_for};
+    use super::{open_button_label, platform, sound_for};
 
     #[test]
     fn open_button_uses_the_translated_label() {
@@ -333,5 +373,13 @@ mod tests {
     fn a_missing_or_unknown_kind_keeps_the_default_sound() {
         assert_eq!(sound_for(""), Some("default"));
         assert_eq!(sound_for("loud"), Some("default"));
+    }
+
+    #[test]
+    fn windows_tells_needs_you_from_done_and_keeps_silent() {
+        let needs_you = platform::windows_sound(sound_for("needs_you"));
+        assert_eq!(needs_you, Some("IM"));
+        assert_ne!(needs_you, platform::windows_sound(sound_for("done")));
+        assert_eq!(platform::windows_sound(sound_for("silent")), None);
     }
 }
