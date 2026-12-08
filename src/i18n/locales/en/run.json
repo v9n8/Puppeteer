@@ -315,7 +315,7 @@
   "queue": "Queue",
   "queueTitle": "Send this once the running turn ends (Enter). It waits above the composer, where you can edit or remove it",
   "queuedEdit": "Edit queued message",
-  "queuedSendNow": "Send now — while a turn runs, it starts right after that turn",
+  "queuedSendNow": "Send now — while a turn runs, it goes into that turn (Steer); with Steer off, it starts right after that turn",
   "queuedRemove": "Remove from the Queue",
   "queuedAttachmentsOnly": "Attachments only",
   "queueHeldFailed": "The turn failed, so the queued messages were not sent. Send them when you're ready.",

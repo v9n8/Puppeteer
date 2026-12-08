@@ -33,14 +33,14 @@ export interface ComposerQueueDeps {
   pendingImages: Attachments['pendingImages']
   pendingFiles: Attachments['pendingFiles']
   draftQuotes: Ref<DraftQuote[]>
-  sendMessage: (id: string, take: () => OutgoingMessage) => Promise<'sent' | 'declined' | 'failed'>
+  sendMessage: (id: string, take: () => OutgoingMessage, steer?: boolean) => Promise<'sent' | 'declined' | 'failed'>
   budgetIsOver: (engine: string) => Promise<boolean>
   showQuotaNotice: (engine: string) => Promise<boolean>
   focusComposer: () => void
 }
 
 export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) {
-  const { t, toast, live, currentRunId, currentRun, loadedRunEngine, effectiveEngine, session } = core
+  const { t, toast, live, features, currentRunId, currentRun, loadedRunEngine, effectiveEngine, session } = core
   const {
     turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
     draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer,
@@ -212,8 +212,10 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     if (await showQuotaNotice(engine)) focusComposer()
   }
 
-  // A chip's Send: now, as a follow-up. While a turn runs the engine starts it
-  // right after that turn, as a typed Send used to.
+  // A chip's Send: now. While a turn runs it goes into that turn as a steer,
+  // like the composer's Steer; with Steer off it waits for the turn to end.
+  // `turnBusy`, not a bare `running`: a turn over with background tasks left
+  // has nothing to steer (Codex refuses it) and takes a follow-up instead.
   async function sendQueuedNow(itemId: string) {
     const runId = currentRunId.value
     if (!runId || sendingFollowUp.value) return
@@ -225,7 +227,8 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
       return
     }
     if (!message) return tellMissing(missing, true)
-    const result = await sendMessage(runId, () => message)
+    const steer = turnBusy.value && features.isOn('sessions.steer')
+    const result = await sendMessage(runId, () => message, steer)
     if (result === 'sent') tellMissing(missing, false)
     else if (result === 'declined') queueStore.requeue(runId, item, 'budget')
     else if (result === 'failed') queueStore.requeue(runId, item, 'failed')

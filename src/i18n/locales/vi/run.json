@@ -315,7 +315,7 @@
   "queue": "Queue",
   "queueTitle": "Gửi tin này khi lượt đang chạy kết thúc (Enter). Tin chờ nằm phía trên ô soạn, sửa hoặc xoá được",
   "queuedEdit": "Sửa tin trong Queue",
-  "queuedSendNow": "Gửi ngay — nếu đang có lượt chạy, tin bắt đầu ngay sau lượt đó",
+  "queuedSendNow": "Gửi ngay — nếu đang có lượt chạy, tin được chèn vào lượt đó (Steer); khi Steer tắt, tin bắt đầu ngay sau lượt đó",
   "queuedRemove": "Xoá khỏi Queue",
   "queuedAttachmentsOnly": "Chỉ có file đính kèm",
   "queueHeldFailed": "Lượt vừa rồi bị lỗi nên tin trong Queue chưa được gửi. Bấm gửi khi bạn sẵn sàng.",
