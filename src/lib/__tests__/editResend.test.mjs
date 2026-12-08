@@ -92,6 +92,16 @@ test('rewindStep: refuse when the conversation cannot go back, confirm when file
   assert.equal(rewindStep({ conversation: false, files: files([{ path: 'a' }]) }), 'refuse')
 })
 
+test('rewindStep: busy while another session runs in the folder, unless the conversation cannot go back anyway', () => {
+  const files = (changes = []) => ({ changes, kept: [], fingerprint: 'f' })
+  const busy_runs = [{ id: 'b', title: 'B', project_id: 'p1' }]
+  assert.equal(rewindStep({ conversation: true, files: files(), busy_runs }), 'busy')
+  assert.equal(rewindStep({ conversation: true, files: files([{ path: 'a' }]), busy_runs }), 'busy')
+  assert.equal(rewindStep({ conversation: false, files: files(), busy_runs }), 'refuse')
+  assert.equal(rewindStep({ conversation: true, files: files(), busy_runs: [] }), 'rewind')
+  assert.equal(rewindStep({ conversation: true, files: files([{ path: 'a' }]), busy_runs: [] }), 'confirm')
+})
+
 test('rewindErrorKey: known refusals get their message, anything else is shown as is', () => {
   for (const code of REWIND_ERRORS) assert.equal(rewindErrorKey(code), `run.rewind.errors.${code}`)
   assert.equal(rewindErrorKey('snapshot_damaged: blob abc'), 'run.rewind.errors.snapshot_damaged')

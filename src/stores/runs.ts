@@ -4,6 +4,7 @@ import { ref, reactive, computed } from 'vue'
 import type { ImageAttachment } from '@/lib/streamEvents'
 import type { BookmarkSide, RunBookmark } from '@/lib/bookmarks'
 import type { QuoteInput, RunQuote } from '@/lib/quote'
+import type { BusyRun } from '@/lib/rewindBusy'
 import type { PermissionRequest } from '@/components/PermissionPrompt.vue'
 import { i18n } from '@/i18n'
 import { modelBlockedError } from '@/lib/enabledModels'
@@ -101,6 +102,8 @@ export interface RewindPreview {
   conversation: boolean
   conversation_reason: 'engine' | 'session_changed' | 'not_in_log' | null
   fingerprint: string
+  /** Sessions running in the same folder: `rewind_run` refuses while any is. */
+  busy_runs: BusyRun[]
 }
 
 export interface RewindOutcome {

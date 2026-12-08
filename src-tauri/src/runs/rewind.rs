@@ -30,6 +30,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::State;
 
+use super::rewind_busy::{self, BusyRun};
 use super::snapshots::{self, FEATURE};
 use super::RunRegistry;
 use crate::db::Db;
@@ -249,25 +250,6 @@ async fn run_facts(db: &Db, registry: &RunRegistry, run_id: &str) -> Result<RunF
     Ok(RunFacts { engine, session_id, log, stopped })
 }
 
-/// Another session still running in the same folder would race the restore.
-async fn ensure_folder_idle(db: &Db, registry: &RunRegistry, run_id: &str, turn: i64) -> Result<(), String> {
-    let workspace = snapshots::workspace_of_turn(db, run_id, turn).await?;
-    let active: Vec<String> = registry.lock().await.keys().cloned().collect();
-    for other in active.iter().filter(|id| *id != run_id) {
-        let same: Option<i64> =
-            sqlx::query_scalar("SELECT 1 FROM run_snapshots WHERE run_id = ? AND workspace = ? LIMIT 1")
-                .bind(other)
-                .bind(workspace.to_string_lossy().as_ref())
-                .fetch_optional(db)
-                .await
-                .map_err(|e| e.to_string())?;
-        if same.is_some() {
-            return Err("folder_busy".into());
-        }
-    }
-    Ok(())
-}
-
 async fn log_cut(facts: &RunFacts, turn: i64) -> Result<Option<LogCut>, String> {
     let (path, engine, session) = (facts.log.clone(), facts.engine.clone(), facts.session_id.clone());
     tokio::task::spawn_blocking(move || {
@@ -307,6 +289,8 @@ pub struct RewindPreview {
     pub conversation_reason: Option<&'static str>,
     /// Hand back to [`rewind_run`]: it refuses when anything changed since.
     pub fingerprint: String,
+    /// Sessions running in the same folder: [`rewind_run`] refuses while any is.
+    pub busy_runs: Vec<BusyRun>,
 }
 
 #[derive(Debug, Serialize)]
@@ -334,6 +318,7 @@ pub async fn preview_rewind(
     let cut = log_cut(&facts, turn).await?;
     let (conversation, conversation_reason) = conversation_of(&cut);
     let created_at = snapshots::of_run(db, &run_id).await?.into_iter().find(|s| s.turn == turn).map(|s| s.created_at);
+    let busy_runs = rewind_busy::busy_runs(db, registry, &run_id, turn).await?;
     Ok(RewindPreview {
         turn,
         created_at,
@@ -341,6 +326,7 @@ pub async fn preview_rewind(
         files,
         conversation,
         conversation_reason,
+        busy_runs,
     })
 }
 
@@ -369,7 +355,11 @@ pub(crate) async fn rewind(
 ) -> Result<RewindOutcome, String> {
     let _claim = super::claim::take(registry, run_id).await.map_err(|_| "run_active")?;
     let facts = run_facts(db, registry, run_id).await?;
-    ensure_folder_idle(db, registry, run_id, turn).await?;
+    // Another session running in the same folder would race the restore.
+    let busy = rewind_busy::busy_runs(db, registry, run_id, turn).await?;
+    if !busy.is_empty() {
+        return Err(rewind_busy::folder_busy_error(&busy));
+    }
     let cut = log_cut(&facts, turn).await?;
     let (conversation, _) = conversation_of(&cut);
     // The file part of the fingerprint is checked again by the restore itself,

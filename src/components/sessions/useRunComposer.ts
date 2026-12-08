@@ -26,8 +26,9 @@ import { resendEdit } from './useAutoSendEdit'
 import { canForkRun } from '@/lib/runFork'
 import { accountSwitchToastKey } from '@/lib/accountMenu'
 import {
-  beginEdit, canEditResend, editDraftOf, endEdit, rewindErrorKey, rewindStep, type EditSession, type SentMessage,
+  beginEdit, canEditResend, editDraftOf, endEdit, rewindStep, type EditSession, type SentMessage,
 } from '@/lib/editResend'
+import { editResendRefusal, rewindErrorMessage } from '@/lib/rewindBusy'
 import type { ChatDraft } from '@/stores/chatDrafts'
 import { FILE_MENTION_EVENT } from '@/lib/fileEvents'
 import type { ImageAttachment } from '@/lib/streamEvents'
@@ -1065,22 +1066,16 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     applyComposerDraft(endEdit(edit))
   }
 
-  function rewindErrorText(e: unknown): string {
-    const key = rewindErrorKey(e)
-    return key ? t(key) : String(e)
-  }
-
   // True once the conversation went back to just before the message.
   async function rewindForEdit(runId: string, turn: number): Promise<boolean> {
     try {
       const preview = await runsStore.previewRewind(runId, turn)
-      const step = rewindStep(preview)
-      if (step === 'refuse') {
-        const reason = t(`run.rewind.reason.${preview.conversation_reason ?? 'engine'}`)
-        toast.error(t('run.editResend.cannotRewind', { reason }))
+      const refused = editResendRefusal(preview, t)
+      if (refused) {
+        toast.error(refused)
         return false
       }
-      if (step === 'confirm') {
+      if (rewindStep(preview) === 'confirm') {
         return await new Promise<boolean>((settle) => {
           rewindTarget.value = { runId, turn, editResend: true, settle }
         })
@@ -1090,7 +1085,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       await onRewound(outcome, { runId, turn, editResend: true, settle: (ok) => { rewound = ok } })
       return rewound
     } catch (e) {
-      toast.error(rewindErrorText(e))
+      toast.error(rewindErrorMessage(e, t))
       return false
     }
   }

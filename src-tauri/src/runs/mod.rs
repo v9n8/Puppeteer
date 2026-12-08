@@ -51,6 +51,7 @@ pub mod queued_turn;
 pub mod quota_stop;
 pub mod quotes;
 pub mod rewind;
+pub mod rewind_busy;
 pub mod routing;
 pub mod session_tool_watch;
 pub mod session_watcher;

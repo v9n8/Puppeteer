@@ -89,6 +89,8 @@ export function endEdit<D>(session: EditSession<D>): D {
  * - 'refuse': the conversation cannot go back (engine, a newer session, the
  *   message not in the log). Resending would only add a message after the old
  *   one, so nothing is rewound or sent.
+ * - 'busy': another session runs in the same folder: the rewind would be
+ *   refused, so nothing is rewound or sent until it stops.
  * - 'confirm': files would be restored: the Rewind dialog lists them first,
  *   as "Rewind to here" does.
  * - 'rewind': no file is touched: rewind straight away.
@@ -96,8 +98,10 @@ export function endEdit<D>(session: EditSession<D>): D {
 export function rewindStep(preview: {
   conversation: boolean
   files: { changes: readonly unknown[]; kept: readonly unknown[] }
-}): 'refuse' | 'confirm' | 'rewind' {
+  busy_runs?: readonly unknown[]
+}): 'refuse' | 'busy' | 'confirm' | 'rewind' {
   if (!preview.conversation) return 'refuse'
+  if (preview.busy_runs?.length) return 'busy'
   return preview.files.changes.length > 0 || preview.files.kept.length > 0 ? 'confirm' : 'rewind'
 }
 
