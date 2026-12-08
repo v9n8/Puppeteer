@@ -126,6 +126,29 @@ export function deviceLoginDetails(run: { url: string | null; code: string | nul
 }
 
 /**
+ * Whether to offer "Sign in from another machine". Codex: until the device-code
+ * flow runs (it restarts the CLI with `--device-auth`). Claude: once the CLI
+ * printed its manual URL and until the user picked that path; the same CLI
+ * keeps waiting, so nothing restarts.
+ */
+export function offersAnotherMachine(
+  kind: AccountKind,
+  run: { url: string | null; deviceAuth: boolean },
+  manual: boolean,
+): boolean {
+  return kind === 'codex' ? !run.deviceAuth : !!run.url && !manual
+}
+
+/**
+ * Claude from another machine: the manual URL to open there (shown as text with
+ * a copy button, beside the paste field for the code that page shows). null
+ * until the user picked that path and the URL is known.
+ */
+export function claudeManualLogin(run: { url: string | null }, manual: boolean): { url: string } | null {
+  return manual && run.url ? { url: run.url } : null
+}
+
+/**
  * Whether a failed `codex login --device-auth` looks like OpenAI refusing
  * device-code sign-in (the per-account toggle in ChatGPT security settings is
  * off). The real wording is unverified, so match loosely: a mention of device

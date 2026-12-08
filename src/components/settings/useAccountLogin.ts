@@ -1,8 +1,9 @@
 // Sign-ins of the Settings accounts (Claude and Codex), shared by the account
 // list ("Sign in again") and the "Add account" dialog. Each one runs the
 // engine's own CLI in the background (`claude auth login`, `codex login`) and
-// settles when it exits; the page link it prints and Codex's device code
-// arrive as events. Create it once per screen: it cancels whatever is still
+// settles when it exits; the page link it prints, Codex's device code and
+// what Claude's CLI says on stderr while waiting (e.g. a pasted code it can't
+// read) arrive as events. Create it once per screen: it cancels whatever is still
 // running when that screen goes away.
 import { onMounted, onUnmounted, reactive } from 'vue'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
@@ -119,6 +120,11 @@ export function useAccountLogin() {
       await listen<{ accountId: string; code: string }>('codex_login_code', (e) => {
         const run = running('codex', e.payload.accountId)
         if (run) run.code = e.payload.code
+      }),
+      // The CLI keeps waiting after such a message, so the run stays running.
+      await listen<{ accountId: string; text: string }>('claude_login_output', (e) => {
+        const run = running('claude', e.payload.accountId)
+        if (run) run.error = e.payload.text
       }),
     )
   })

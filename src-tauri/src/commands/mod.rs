@@ -7,6 +7,7 @@ pub mod aws_accounts;
 pub mod aws_sso;
 pub mod azure_accounts;
 pub mod claude_accounts;
+pub mod cli_login;
 pub mod clipboard;
 pub mod codex_accounts;
 pub mod codex_sessions;

@@ -7,6 +7,7 @@
 //! until the user marks an account as default.
 
 use super::accounts_sync::{emit_changed, AccountKind};
+use super::cli_login;
 use crate::commands::project_links::link_if_free;
 use crate::db::Db;
 use crate::runs::sidecar::augment_command_path;
@@ -356,28 +357,9 @@ enum LoginLine {
     Text(String),
 }
 
-fn strip_ansi(line: &str) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut chars = line.chars();
-    while let Some(c) = chars.next() {
-        if c == '\u{1b}' {
-            // CSI: ESC [ params final-byte
-            if chars.next() == Some('[') {
-                for c in chars.by_ref() {
-                    if ('@'..='~').contains(&c) {
-                        break;
-                    }
-                }
-            }
-        } else {
-            out.push(c);
-        }
-    }
-    out
-}
-
-/// Reads `codex login` output line by line. The device-code flow prints the
-/// code on the line after "Enter this one-time code".
+/// Reads `codex login` output line by line, the same on every OS (CRLF, colours,
+/// OSC 8 links: `cli_login`). The device-code flow prints the code on the line
+/// after "Enter this one-time code".
 #[derive(Default)]
 struct LoginOutputParser {
     code_next: bool,
@@ -385,13 +367,12 @@ struct LoginOutputParser {
 
 impl LoginOutputParser {
     fn line(&mut self, raw: &str) -> Option<LoginLine> {
-        let line = strip_ansi(raw);
-        let line = line.trim();
+        let line = cli_login::clean_line(raw);
         if line.is_empty() {
             return None;
         }
-        if line.starts_with("https://") && !line.contains(char::is_whitespace) {
-            return Some(LoginLine::Url(line.to_string()));
+        if let Some(url) = cli_login::https_url(raw) {
+            return Some(LoginLine::Url(url));
         }
         if std::mem::take(&mut self.code_next) && !line.contains(char::is_whitespace) {
             return Some(LoginLine::Code(line.to_string()));
@@ -438,6 +419,7 @@ async fn codex_command(db: &Db, home: &str) -> Result<Command, String> {
     let mut cmd = Command::new(bin);
     // An npm install is a `#!/usr/bin/env node` script: it needs node on PATH.
     augment_command_path(&mut cmd);
+    cli_login::hide_console(&mut cmd);
     cmd.env("CODEX_HOME", home);
     Ok(cmd)
 }
@@ -482,12 +464,16 @@ pub async fn login_codex_account(
     }
 
     let mut child = cmd.spawn().map_err(|e| format!("Failed to run Codex login: {e}"))?;
+    let mut tree = cli_login::TreeGuard::adopt(child.id());
     let stdout = child.stdout.take().map(|r| pump_login_output(r, app.clone(), id.clone()));
     let stderr = child.stderr.take().map(|r| pump_login_output(r, app.clone(), id.clone()));
 
     let status = tokio::select! {
         res = tokio::time::timeout(LOGIN_TIMEOUT, child.wait()) => match res {
-            Ok(Ok(status)) => status,
+            Ok(Ok(status)) => {
+                tree.exited();
+                status
+            }
             Ok(Err(e)) => return Err(format!("Codex login failed: {e}")),
             Err(_) => {
                 return Err(format!("Codex login timed out after {} minutes", LOGIN_TIMEOUT.as_secs() / 60))
@@ -993,6 +979,28 @@ mod tests {
         assert_eq!(p.line("XYZ"), Some(LoginLine::Text("XYZ".into())));
         // A plain-http or non-URL line is never offered as a link.
         assert_eq!(p.line("http://localhost:1455"), Some(LoginLine::Text("http://localhost:1455".into())));
+    }
+
+    #[test]
+    fn reads_device_code_output_from_every_os() {
+        // Windows consoles and some terminals: CRLF tails, colours, OSC 8 links.
+        let device = "https://auth.openai.com/codex/device";
+        let url = |s: &str| Some(LoginLine::Url(s.into()));
+        let mut p = LoginOutputParser::default();
+        assert_eq!(p.line(&format!("{device}\r")), url(device));
+        assert_eq!(p.line(&format!("   \u{1b}[94m{device}\u{1b}[0m\r")), url(device));
+        assert_eq!(p.line(&format!("\u{1b}]8;;{device}\u{7}{device}\u{1b}]8;;\u{7}")), url(device));
+        assert_eq!(p.line(&format!("\u{1b}]8;;{device}\u{1b}\\{device}\u{1b}]8;;\u{1b}\\\r")), url(device));
+        // The link target is what a click opens, so it wins over the visible text.
+        assert_eq!(p.line(&format!("\u{1b}]8;;{device}\u{7}https://example.com\u{1b}]8;;\u{7}")), url(device));
+        assert_eq!(
+            p.line("\u{1b}]8;;http://localhost:1455\u{7}https://example.com\u{1b}]8;;\u{7}"),
+            Some(LoginLine::Text("https://example.com".into()))
+        );
+
+        p.line("2. Enter this one-time code \u{1b}[90m(expires in 15 minutes)\u{1b}[0m\r");
+        assert_eq!(p.line("   \u{1b}[94mABCD-12345\u{1b}[0m\r"), Some(LoginLine::Code("ABCD-12345".into())));
+        assert_eq!(p.line("\r"), None);
     }
 
     #[test]

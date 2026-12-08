@@ -1,15 +1,21 @@
 <script setup lang="ts">
 // The steps of one account sign-in (useAccountLogin), shown in the "Add
 // account" dialog and under an account row: the sign-in page (opened by the
-// CLI, or by hand), the wait, and the fallback the engine offers — Claude's
-// paste-a-code field, Codex's device code.
-import { computed, ref } from 'vue'
+// CLI, or by hand), the wait, and "Sign in from another machine" — Codex's
+// device code, or Claude's manual page link with a field for the code it shows.
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { Check, Circle, Copy } from 'lucide-vue-next'
 import { Banner, Button, Input, Spinner } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
-import { deviceLoginDetails, loginSteps, type AccountKind } from '@/lib/engineAccounts'
+import {
+  claudeManualLogin,
+  deviceLoginDetails,
+  loginSteps,
+  offersAnotherMachine,
+  type AccountKind,
+} from '@/lib/engineAccounts'
 import { enterUnlessIme } from '@/lib/imeKey'
 import type { LoginRun } from './useAccountLogin'
 
@@ -27,6 +33,10 @@ const { t } = useI18n()
 const { toast } = useToast()
 const code = ref('')
 const copied = ref<'url' | 'code' | null>(null)
+// Claude: the user chose to sign in from another machine. Local, as the CLI
+// does not change; a new sign-in (a new run) starts on the default path again.
+const manual = ref(false)
+watch(() => props.run, () => { manual.value = false })
 
 const steps = computed(() => {
   const labels = {
@@ -37,6 +47,13 @@ const steps = computed(() => {
   return loginSteps(props.run).map((s) => ({ ...s, label: labels[s.key] }))
 })
 const device = computed(() => deviceLoginDetails(props.run))
+const claudeManual = computed(() => (props.kind === 'claude' ? claudeManualLogin(props.run, manual.value) : null))
+const anotherMachine = computed(() => offersAnotherMachine(props.kind, props.run, manual.value))
+
+function signInFromAnotherMachine() {
+  if (props.kind === 'codex') emit('useDeviceCode')
+  else manual.value = true
+}
 
 async function openPage() {
   const url = props.run.url
@@ -113,25 +130,41 @@ async function copyText(which: 'url' | 'code', value: string | null) {
         </Button>
       </div>
 
-      <!-- Claude: the manual page shows a code when the browser can't reach the CLI -->
-      <div v-if="kind === 'claude' && run.url" class="flex items-center gap-1.5 pl-5">
-        <Input
-          v-model="code"
-          size="sm"
-          class="flex-1"
-          :placeholder="t('settings.accounts.login.pasteCode')"
-          @keydown.enter="enterUnlessIme($event, submit)"
-        />
-        <Button variant="outline" size="sm" :disabled="!code.trim()" @click="submit">
-          {{ t('settings.claude.loginSubmitCode') }}
-        </Button>
-      </div>
+      <!-- Claude from another machine: open the manual page there, paste the
+           code it shows; the browser there can't reach this machine's localhost -->
+      <template v-if="claudeManual">
+        <p class="pl-5 text-muted-foreground">{{ t('accountLogin.claudeManualHint') }}</p>
+        <div class="flex items-center gap-2 pl-5">
+          <code class="min-w-0 flex-1 break-all font-mono text-muted-foreground select-all">{{ claudeManual.url }}</code>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            :title="t('accountLogin.copyLink')"
+            :aria-label="t('accountLogin.copyLink')"
+            @click="copyText('url', claudeManual.url)"
+          >
+            <component :is="copied === 'url' ? Check : Copy" class="h-3.5 w-3.5" />
+          </Button>
+        </div>
+        <div class="flex items-center gap-1.5 pl-5">
+          <Input
+            v-model="code"
+            size="sm"
+            class="flex-1"
+            :placeholder="t('settings.accounts.login.pasteCode')"
+            @keydown.enter="enterUnlessIme($event, submit)"
+          />
+          <Button variant="outline" size="sm" :disabled="!code.trim()" @click="submit">
+            {{ t('settings.claude.loginSubmitCode') }}
+          </Button>
+        </div>
+      </template>
 
       <button
-        v-if="kind === 'codex' && !run.deviceAuth"
+        v-if="anotherMachine"
         type="button"
         class="pl-5 text-primary hover:underline cursor-pointer text-left"
-        @click="emit('useDeviceCode')"
+        @click="signInFromAnotherMachine"
       >
         {{ t('accountLogin.fromAnotherMachine') }}
       </button>

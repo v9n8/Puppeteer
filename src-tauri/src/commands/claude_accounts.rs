@@ -1,5 +1,6 @@
 use super::account_balance::{self, BalanceEngine, BalanceRecommendation};
 use super::accounts_sync::{emit_changed, AccountKind};
+use super::cli_login::{self, ClaudeLine, ClaudeLoginParser};
 use crate::db::Db;
 use crate::runs::sidecar::{apply_claude_config_dir, augment_command_path};
 use serde::Serialize;
@@ -181,6 +182,19 @@ async fn load_claude_path(db: &Db) -> Result<String, String> {
         .await
         .map_err(|e| e.to_string())?;
     Ok(claude_path_from_rows(&rows))
+}
+
+/// A `claude` command: the setting looked up on the augmented PATH (PATHEXT on
+/// Windows, so an npm `claude.cmd` is found too), that PATH set for the CLI's
+/// `#!/usr/bin/env node` shebang, and no console window on Windows.
+async fn claude_command(db: &Db) -> Result<Command, String> {
+    let setting = load_claude_path(db).await?;
+    let path = crate::runs::sidecar::augmented_path();
+    let exts = crate::runs::bin_locations::path_exts_here();
+    let mut cmd = Command::new(cli_login::program_on_path(&setting, path.as_deref(), &exts));
+    augment_command_path(&mut cmd);
+    cli_login::hide_console(&mut cmd);
+    Ok(cmd)
 }
 
 async fn fetch_account(db: &Db, id: &str) -> Result<ClaudeAccount, String> {
@@ -383,8 +397,9 @@ pub async fn set_project_account(
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 /// A `claude auth login` in flight for one account. The CLI waits for the
-/// browser's localhost callback; as a fallback it also accepts the code shown
-/// by the manual-login page on stdin.
+/// browser's localhost callback and also accepts, on stdin, the code shown by
+/// its manual sign-in page: the way to sign in from another machine, whose
+/// browser can't reach this machine's localhost.
 struct LoginSession {
     stdin: Mutex<Option<tokio::process::ChildStdin>>,
     cancel: tokio::sync::Notify,
@@ -418,19 +433,23 @@ struct ClaudeLoginUrlEvent {
     url: String,
 }
 
-/// The manual-login URL from the CLI's "If the browser didn't open, visit: <url>" line.
-fn parse_login_url(line: &str) -> Option<String> {
-    let rest = &line[line.find("visit:")? + "visit:".len()..];
-    let url = rest.trim().split_whitespace().next()?;
-    url.starts_with("https://").then(|| url.to_string())
+/// A message the CLI wrote to stderr while waiting (e.g. a pasted code it
+/// can't read), sign-in codes hidden.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ClaudeLoginOutputEvent {
+    account_id: String,
+    text: String,
 }
 
-/// Forward CLI output: emit the manual-login URL once seen, keep the text for
-/// error details.
+/// Forward one CLI stream: emit the manual sign-in URL once seen, keep the
+/// text for error details. `live` (stderr, where the CLI writes problems) also
+/// sends each text line to the panel as it comes.
 fn pump_login_output<R>(
     reader: R,
     app: AppHandle,
     account_id: String,
+    live: bool,
 ) -> tokio::task::JoinHandle<String>
 where
     R: tokio::io::AsyncRead + Unpin + Send + 'static,
@@ -438,19 +457,33 @@ where
     tokio::spawn(async move {
         use tokio::io::AsyncBufReadExt;
         let mut lines = tokio::io::BufReader::new(reader).lines();
+        let mut parser = ClaudeLoginParser::default();
         let mut text = String::new();
         while let Ok(Some(line)) = lines.next_line().await {
-            if let Some(url) = parse_login_url(&line) {
-                let _ = app.emit(
-                    "claude_login_url",
-                    ClaudeLoginUrlEvent {
-                        account_id: account_id.clone(),
-                        url,
-                    },
-                );
-            } else if !line.trim().is_empty() {
-                text.push_str(line.trim());
-                text.push('\n');
+            match parser.line(&line) {
+                Some(ClaudeLine::Url(url)) => {
+                    let _ = app.emit(
+                        "claude_login_url",
+                        ClaudeLoginUrlEvent {
+                            account_id: account_id.clone(),
+                            url,
+                        },
+                    );
+                }
+                Some(ClaudeLine::Text(line)) => {
+                    text.push_str(&line);
+                    text.push('\n');
+                    if live {
+                        let _ = app.emit(
+                            "claude_login_output",
+                            ClaudeLoginOutputEvent {
+                                account_id: account_id.clone(),
+                                text: line,
+                            },
+                        );
+                    }
+                }
+                None => {}
             }
         }
         text
@@ -459,8 +492,10 @@ where
 
 /// Sign an account in by running `claude auth login` in the background (no
 /// terminal), like `aws sso login` / `az login`. The CLI opens the browser and
-/// finishes on its own via the localhost callback; resolves once it exits,
-/// with the account re-validated.
+/// finishes on its own via the localhost callback; from another machine the
+/// user opens the manual URL (`claude_login_url`) there and pastes the code it
+/// shows (`submit_claude_login_code`). Resolves once the CLI exits, with the
+/// account re-validated.
 #[tauri::command]
 pub async fn login_claude_account(
     app: AppHandle,
@@ -469,7 +504,7 @@ pub async fn login_claude_account(
 ) -> Result<ClaudeValidation, String> {
     let account = fetch_account(db.inner(), &id).await?;
     std::fs::create_dir_all(&account.config_dir).map_err(|e| e.to_string())?;
-    let claude_bin = load_claude_path(db.inner()).await?;
+    let mut cmd = claude_command(db.inner()).await?;
 
     let session = Arc::new(LoginSession {
         stdin: Mutex::new(None),
@@ -484,7 +519,6 @@ pub async fn login_claude_account(
     }
     let _guard = LoginSessionGuard(id.clone());
 
-    let mut cmd = Command::new(&claude_bin);
     cmd.arg("auth")
         .arg("login")
         .arg("--claudeai")
@@ -495,25 +529,28 @@ pub async fn login_claude_account(
     if let Ok(home) = std::env::var("HOME") {
         cmd.current_dir(home);
     }
-    augment_command_path(&mut cmd);
     apply_claude_config_dir(&mut cmd, Some(&account.config_dir));
 
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Failed to run Claude login: {e}"))?;
+    let mut tree = cli_login::TreeGuard::adopt(child.id());
     *session.stdin.lock().await = child.stdin.take();
     let stdout = child
         .stdout
         .take()
-        .map(|r| pump_login_output(r, app.clone(), id.clone()));
+        .map(|r| pump_login_output(r, app.clone(), id.clone(), false));
     let stderr = child
         .stderr
         .take()
-        .map(|r| pump_login_output(r, app.clone(), id.clone()));
+        .map(|r| pump_login_output(r, app.clone(), id.clone(), true));
 
     let status = tokio::select! {
         res = tokio::time::timeout(LOGIN_TIMEOUT, child.wait()) => match res {
-            Ok(Ok(status)) => status,
+            Ok(Ok(status)) => {
+                tree.exited();
+                status
+            }
             Ok(Err(e)) => return Err(format!("Claude login failed: {e}")),
             Err(_) => {
                 return Err(format!(
@@ -529,13 +566,14 @@ pub async fn login_claude_account(
     };
 
     if !status.success() {
-        let mut detail = String::new();
-        for task in [stderr, stdout].into_iter().flatten() {
-            if let Ok(text) = task.await {
-                detail.push_str(&text);
-            }
+        let mut texts = Vec::new();
+        for task in [stderr, stdout] {
+            texts.push(match task {
+                Some(task) => task.await.unwrap_or_default(),
+                None => String::new(),
+            });
         }
-        let detail = detail.trim();
+        let detail = cli_login::failure_detail(&texts[0], &texts[1]);
         return Err(if detail.is_empty() {
             "Claude login failed.".to_string()
         } else {
@@ -590,16 +628,13 @@ pub async fn validate_claude_account_inner(
 ) -> Result<ClaudeValidation, String> {
     let account = fetch_account(db, id).await?;
     std::fs::create_dir_all(&account.config_dir).map_err(|e| e.to_string())?;
-    let claude_bin = load_claude_path(db).await?;
-
-    let mut cmd = Command::new(&claude_bin);
+    let mut cmd = claude_command(db).await?;
     cmd.arg("auth")
         .arg("status")
         .arg("--json")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    augment_command_path(&mut cmd);
     apply_claude_config_dir(&mut cmd, Some(&account.config_dir));
 
     let output = tokio::time::timeout(Duration::from_secs(20), cmd.output())
@@ -818,21 +853,6 @@ pub async fn account_config_dirs(db: &Db) -> Vec<String> {
         .into_iter()
         .filter(|d| !d.trim().is_empty())
         .collect()
-}
-
-#[cfg(test)]
-mod login_url_tests {
-    use super::parse_login_url;
-
-    #[test]
-    fn parses_manual_login_url() {
-        assert_eq!(
-            parse_login_url("If the browser didn't open, visit: https://claude.com/cai/oauth/authorize?code=true&x=1"),
-            Some("https://claude.com/cai/oauth/authorize?code=true&x=1".to_string())
-        );
-        assert_eq!(parse_login_url("Opening browser to sign in…"), None);
-        assert_eq!(parse_login_url("visit: javascript:alert(1)"), None);
-    }
 }
 
 #[cfg(all(test, unix))]

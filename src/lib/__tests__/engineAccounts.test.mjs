@@ -4,7 +4,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { accountKey, accountRows, deviceLoginDetails, isCodexDeviceAuthRefusal, loginSteps, SHARED_CODEX_KEY } from '../engineAccounts.ts'
+import {
+  accountKey, accountRows, claudeManualLogin, deviceLoginDetails, isCodexDeviceAuthRefusal, loginSteps,
+  offersAnotherMachine, SHARED_CODEX_KEY,
+} from '../engineAccounts.ts'
 
 const acc = (id, extra = {}) => ({
   id, label: id.toUpperCase(), email: null, auth_method: null, status: 'ready', is_default: false, ...extra,
@@ -82,6 +85,22 @@ test('device-code sign-in: the link and the code, as they arrive', () => {
   assert.deepEqual(deviceLoginDetails({ url: 'https://x', code: 'AB-12', deviceAuth: true }), { url: 'https://x', code: 'AB-12' })
 })
 
+test('"sign in from another machine" is offered once per sign-in, for both engines', () => {
+  const run = (url, deviceAuth = false) => ({ url, code: null, deviceAuth })
+  assert.equal(offersAnotherMachine('codex', run(null), false), true)
+  assert.equal(offersAnotherMachine('codex', run('https://x', true), false), false)
+  assert.equal(offersAnotherMachine('claude', run(null), false), false)
+  assert.equal(offersAnotherMachine('claude', run('https://claude.ai/oauth/authorize?x=1'), false), true)
+  assert.equal(offersAnotherMachine('claude', run('https://claude.ai/oauth/authorize?x=1'), true), false)
+})
+
+test('Claude from another machine: the manual link, only once chosen', () => {
+  const url = 'https://claude.ai/oauth/authorize?code=true&state=y'
+  assert.equal(claudeManualLogin({ url }, false), null)
+  assert.equal(claudeManualLogin({ url: null }, true), null)
+  assert.deepEqual(claudeManualLogin({ url }, true), { url })
+})
+
 // Fixtures built from the Codex CLI source (openai/codex d15bf1de,
 // codex-rs/login/src/device_code_auth.rs, codex-rs/cli/src/login.rs), wrapped
 // the way Puppeteer reports a failed login. Not observed from OpenAI at run time.
@@ -114,7 +133,7 @@ test('locales: the "another machine" label and the new sign-in strings in en and
   assert.equal(en.fromAnotherMachine, 'Sign in from another machine')
   assert.equal(vi.fromAnotherMachine, 'Đăng nhập từ máy khác')
   for (const l of [en, vi]) {
-    for (const k of ['copyLink', 'copyLinkFailed', 'deviceAuthOff']) assert.ok(l[k], k)
+    for (const k of ['copyLink', 'copyLinkFailed', 'claudeManualHint', 'deviceAuthOff']) assert.ok(l[k]?.trim(), k)
   }
   for (const lang of ['en', 'vi']) assert.equal(locale(lang, 'settings').accounts.login.useDeviceCode, undefined)
 })
