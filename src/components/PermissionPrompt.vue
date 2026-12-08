@@ -275,12 +275,15 @@ const reasonTip = computed(() =>
 )
 
 const headerTitle = computed(() => {
-  if (isPlan.value) return t('permission.headerPlanFinished')
+  if (isPlan.value) return engineLabel(props.request.engine, (engine) => t('permission.headerPlanFinished', { engine }), t('permission.headerPlanFinishedNoEngine'))
   if (headline.value) return headline.value.text
   return props.request.title || (isQuestions.value
     ? t('permission.headerQuestion')
     : engineLabel(props.request.engine, (engine) => t('permission.headerRequest', { engine }), t('permission.headerRequestNoEngine')))
 })
+
+const noPlanDetails = computed(() =>
+  engineLabel(props.request.engine, (engine) => t('permission.noPlanDetails', { engine }), t('permission.noPlanDetailsNoEngine')))
 
 // Who asked (engine · model · agent · time) and, for a broker prompt, as which account.
 const originParts = computed(() => [
@@ -515,7 +518,7 @@ function onKeydown(e: KeyboardEvent) {
         <pre
           v-else
           class="text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words"
-        >{{ planText || t('permission.noPlanDetails') }}</pre>
+        >{{ planText || noPlanDetails }}</pre>
       </div>
 
       <div v-else class="flex-1 min-h-0 px-5 py-4 overflow-auto">

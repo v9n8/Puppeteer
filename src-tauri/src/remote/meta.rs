@@ -67,6 +67,7 @@ impl RunMetaStore {
         if let Some(v) = permission_mode.filter(|s| !s.trim().is_empty()) {
             entry.permission_mode = Some(v);
         }
+        crate::runs::codex_plan_mode::note_selected(run_id, entry.permission_mode.as_deref());
         entry.clone()
     }
 }

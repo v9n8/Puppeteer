@@ -27,6 +27,15 @@ test('standing choice: allow / deny lists apply as before', () => {
   assert.equal(standingPermissionDecision(req('AskUserQuestion'), ['AskUserQuestion'], []), null)
 })
 
+test('standing choice: a plan review (Claude or Codex) is never answered by a list', () => {
+  for (const engine of ['claude', 'codex']) {
+    const plan = { tool_name: 'ExitPlanMode', engine }
+    assert.equal(standingPermissionDecision(plan, ['ExitPlanMode'], []), null)
+    assert.equal(standingPermissionDecision(plan, [], ['ExitPlanMode']), null)
+    assert.equal(canRememberPermission(plan), false)
+  }
+})
+
 test('standing choice: a once-only prompt is asked even if the tool is on the allow list', () => {
   // An Always saved for `terraform apply` must not auto-allow a later `terraform destroy`.
   assert.equal(standingPermissionDecision(req('terraform', true), ['terraform'], []), null)

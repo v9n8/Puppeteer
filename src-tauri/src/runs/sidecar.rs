@@ -938,6 +938,7 @@ pub async fn drain_sidecar(
                             (Some(_), "_puppeteer_routing_clamp") => {}
                             // An MCP server Puppeteer does not manage was blocked.
                             (Some(v), "_puppeteer_mcp_blocked") => crate::runs::mcp_blocked::on_blocked(&app, &run_id, v),
+                            (Some(v), "_puppeteer_mode_changed") => super::codex_plan_mode::on_mode_changed(&app, &run_id, v),
                             // The session is torn down for good (finished, or the
                             // engine died). Release stdin so the sidecar can exit,
                             // and make sure it does: a sidecar lingering here would
@@ -1160,7 +1161,8 @@ pub async fn drain_sidecar(
                                         && user_turn_ended_once
                                         && queued_starts.start_queued_turn(&db_pool, &registry, &run_id, generation).await;
                                     let closing = stopping
-                                        || (!next_turn && result_should_close_stdin(v, live_bg_tasks, user_turn_ended_once));
+                                        || (!next_turn && result_should_close_stdin(v, live_bg_tasks, user_turn_ended_once)
+                                            && !super::codex_plan_mode::holds_open(&run_id, generation));
                                     if closing {
                                         let mut reg = registry.lock().await;
                                         if let Some(handles) = reg.own_mut(&run_id, generation) {

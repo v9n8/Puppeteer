@@ -1,5 +1,6 @@
 {
-  "headerPlanFinished": "Claude đã lập xong kế hoạch",
+  "headerPlanFinished": "{engine} đã lập xong kế hoạch",
+  "headerPlanFinishedNoEngine": "Đã lập xong kế hoạch",
   "headerQuestion": "Claude có một câu hỏi",
   "headerRequest": "{engine} yêu cầu quyền",
   "headerRequestNoEngine": "Yêu cầu quyền",
@@ -12,7 +13,8 @@
   "selectAll": "Chọn tất cả mục phù hợp",
   "selectOne": "Chọn một",
   "otherPlaceholder": "Khác (nhập câu trả lời của bạn)…",
-  "noPlanDetails": "Claude không có chi tiết kế hoạch để hiển thị.",
+  "noPlanDetails": "{engine} không có chi tiết kế hoạch để hiển thị.",
+  "noPlanDetailsNoEngine": "Không có chi tiết kế hoạch để hiển thị.",
   "tool": "Công cụ",
   "commandTarget": "Lệnh / mục tiêu",
   "fullInput": "Đầu vào đầy đủ",

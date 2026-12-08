@@ -33,6 +33,7 @@ import { usePrompt } from '@/composables/usePrompt'
 import { useToast } from '@/composables/useToast'
 import { IS_AGENTS_WINDOW, IS_SESSION_WINDOW } from '@/lib/windowMode'
 import { composerDefaults } from '@/lib/composerChips'
+import { applyModeApplied, type ModeApplied } from '@/lib/appliedPermissionMode'
 import { useSessionRoot } from './useSessionRoot'
 import { useSeenWhileViewing } from './useSeenWhileViewing'
 
@@ -162,6 +163,13 @@ export function useRunSessionCore() {
     { immediate: true },
   )
 
+  // The mode a live Codex session now runs in, for any run (lib/appliedPermissionMode).
+  let modeUnlisten: UnlistenFn | null = null
+  let unmounted = false
+  void listen<ModeApplied>('run:mode_applied', (e) => {
+    modePicks.value = applyModeApplied(modePicks.value, e.payload)
+  }).then((fn) => (unmounted ? fn() : (modeUnlisten = fn)))
+
   const currentRun = computed(() => runsStore.runs.find(r => r.id === currentRunId.value))
 
   const currentIsSession = computed(() => currentRun.value?.run_type === 'session')
@@ -201,6 +209,8 @@ export function useRunSessionCore() {
   onUnmounted(() => {
     metaUnlisten?.()
     metaUnlisten = null
+    unmounted = true
+    modeUnlisten?.()
   })
 
   return {

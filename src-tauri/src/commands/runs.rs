@@ -11,7 +11,7 @@ use crate::runs::sidecar::{
 use crate::runs::ssh_access::{self, SshAccessGuard};
 use crate::runs::stdin_writer::{SendOutcome, SidecarInput};
 use crate::runs::turn_timing::SpawnMarks;
-use crate::runs::{BrokerRunCtx, BrokerRunGuard, BrokerRuns, LogBuf, QueuedPrompt, RunHandles, RunRegistry, TurnGate};
+use crate::runs::{codex_plan_mode, BrokerRunCtx, BrokerRunGuard, BrokerRuns, LogBuf, QueuedPrompt, RunHandles, RunRegistry, TurnGate};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::fs;
@@ -752,7 +752,7 @@ pub(crate) async fn start_run_inner(
     .await?;
     codex.apply_env(&mut cmd);
     apply_codex_home(&mut cmd, codex_account.as_ref().map(|a| a.home_dir.as_str()));
-    cmd.env("PUPPETEER_PERMISSION_MODE", &permission_mode);
+    codex_plan_mode::spawn_env(&mut cmd, &payload.run_id, &permission_mode, false);
     // The session ends when the drain closes its input, not at the end of
     // each turn: a follow-up sent meanwhile starts after it (`TurnGate`).
     cmd.env("PUPPETEER_CODEX_KEEP_OPEN", "1");
@@ -1622,11 +1622,12 @@ pub struct SendUserMessagePayload {
 
 #[tauri::command]
 pub async fn send_user_message(
+    webview: tauri::Webview,
     db: State<'_, Db>,
     registry: State<'_, RunRegistry>,
     payload: SendUserMessagePayload,
 ) -> Result<Option<i64>, String> {
-    send_user_message_inner(db.inner(), registry.inner(), payload, true).await
+    crate::runs::codex_mode_origin::send(&webview, db.inner(), registry.inner(), payload).await
 }
 
 /// A run's engine and the account of that engine it is on (`None`: the global
@@ -1954,6 +1955,7 @@ pub(crate) async fn respond_permission_inner(
         return Err(e);
     }
     audit_answer(&claimed.event, &payload, origin);
+    codex_plan_mode::after_answer(registry, &claimed, &payload.decision).await;
     Ok(claimed.event)
 }
 
@@ -3976,6 +3978,7 @@ async fn delete_single_run(
     let _ = fs::remove_dir_all(root.run_dir(&project_path, run_id));
     crate::commands::paste_as_file::remove_for_run(run_id);
     crate::runs::mcp_blocked::forget_skipped(run_id);
+    codex_plan_mode::forget(run_id);
 
     // Also delete every engine transcript of the session — in every Claude /
     // Codex account store (a switched account holds its own copy) plus subagent data —
@@ -4953,7 +4956,7 @@ pub(crate) async fn resume_run_with(
     let mut subagent_note = None;
     let compact_note;
     if let Some(codex) = &codex {
-        cmd.env("PUPPETEER_PERMISSION_MODE", &permission_mode);
+        codex_plan_mode::spawn_env(&mut cmd, &run_id, &permission_mode, true);
         cmd.env("PUPPETEER_CODEX_KEEP_OPEN", "1");
         codex.apply_env(&mut cmd);
         apply_codex_home(&mut cmd, codex_account.as_ref().map(|a| a.home_dir.as_str()));

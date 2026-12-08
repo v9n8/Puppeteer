@@ -25,7 +25,8 @@ export function canRememberPermission(req: RememberableRequest): boolean {
 /**
  * The answer a standing choice gives without asking, or `null` to show the
  * prompt. AskUserQuestion must always reach the user — auto-deciding it would
- * submit empty answers. Deny wins if both somehow apply. A `once_only` prompt
+ * submit empty answers — and so must a plan review (Claude's or Codex's), which
+ * only the user approves. Deny wins if both somehow apply. A `once_only` prompt
  * skips the allow list (an older Always, or one saved for a non-broker call of
  * the same name, must not pass it) but still honors the deny list — refusing
  * without asking is safe.
@@ -35,7 +36,7 @@ export function standingPermissionDecision(
   allowedTools: readonly string[],
   deniedTools: readonly string[],
 ): 'allow' | 'deny' | null {
-  if (req.tool_name === 'AskUserQuestion') return null
+  if (req.tool_name === 'AskUserQuestion' || req.tool_name === 'ExitPlanMode') return null
   if (deniedTools.includes(req.tool_name)) return 'deny'
   if (!req.once_only && allowedTools.includes(req.tool_name)) return 'allow'
   return null

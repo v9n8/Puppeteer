@@ -19,8 +19,10 @@
 //         {type:"_puppeteer_ready"} / {type:"_puppeteer_done"} / {type:"_puppeteer_error",error}
 //         {type:"_puppeteer_closed",code,signal}   ← session over (signal ⇒ crash)
 //         {type:"_puppeteer_permission_request",requestId,tool_name,tool_input,title,description}
+//           (also `ExitPlanMode` {plan} before a Plan turn's result: plan review, plan-approval.mjs)
 //         {type:"_puppeteer_permission_cancelled",requestId,level,text}  ← codex withdrew it, or no answer can come
 //         {type:"_puppeteer_turn_failed"}          ← a prompt never became a turn (no result follows)
+//         {type:"_puppeteer_mode_changed",mode}    ← the permission mode in force (mode-switch.mjs)
 //         {type:"_puppeteer_steered",text,images}  ← codex took a steer (turn/steer accepted)
 //         {type:"_puppeteer_context_usage",model,totalTokens,maxTokens}  ← before each result (AC-08)
 //         {type:"_puppeteer_limit_reached",kind:"turns",limit}  ← PUPPETEER_MAX_TURNS ended the turn
@@ -28,7 +30,8 @@
 //         {type:"_puppeteer_mcp_blocked",server,source,reason}  ← an MCP server not passed (mcp-guard.mjs)
 //
 //   stdin (from broker): one JSON command per line
-//     {type:"prompt",text,images?,state?}      → start a turn (after the one in flight, if any)
+//     {type:"prompt",text,images?,state?,mode?} → start a turn (after the one in flight, if any),
+//       in permission `mode` from that turn on (mode-switch.mjs)
 //       `/compact`, `/review` → thread/compact/start, review/start; `/init`, `/clear` → a notice (slash.mjs)
 //     {type:"permission_response",requestId,decision,origin?,answers?,remember?}
 //       decision "allow" | "deny"; origin "local" | "remote" (who answered);
@@ -46,6 +49,8 @@ import { dirname, join } from 'node:path'
 import { codexCaps, rewindMethods, unknownMethod } from './codex-caps.mjs'
 import { compactLimitArgs, rootsConfig, sandboxPolicyObject, writableRoots } from './codex-config.mjs'
 import { configuredMcpServers, disableServerArgs, mcpCallGuard, withMcpLockdown } from './mcp-guard.mjs'
+import { createModes } from './mode-switch.mjs'
+import { createPlanApproval } from './plan-approval.mjs'
 import { sendSlash, shownItem, slashCall } from './slash.mjs'
 import { verifyRound } from './verify-round.mjs'
 
@@ -549,45 +554,10 @@ function rpcError(id, message) {
   codex.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32601, message } }) + '\n')
 }
 
-// ── permission mode → codex policy/sandbox ────────────────────────────────
-function policyFor(mode) {
-  // Tool-less: read-only sandbox, and every command outside codex's safe
-  // allow-list asks — which emitPermission then declines. Env overrides are
-  // ignored so a stray tuning knob can't loosen it.
-  if (NO_TOOLS) return { approvalPolicy: 'untrusted', sandbox: 'read-only' }
-  let base
-  switch (mode) {
-    case 'plan':              base = { approvalPolicy: 'never',      sandbox: 'read-only' }; break
-    // "Ask via UI" (default) must genuinely gate tool calls so a remote/desktop
-    // `Deny` actually blocks execution. `on-request` lets Codex auto-run any
-    // command it deems safe (and only asks to escalate), so a denied escalation
-    // could still run in-sandbox — the P0 "Deny didn't block" bug. `untrusted`
-    // asks for every command outside Codex's safe read-only allow-list, and a
-    // `cancel`/`decline` on that prompt reliably prevents the command.
-    case 'default':           base = { approvalPolicy: 'untrusted',  sandbox: 'workspace-write' }; break
-    // Claude's `acceptEdits` has no one-to-one Codex policy. `on-request` with
-    // workspace-write is the closest equivalent: edits inside the workspace are
-    // sandboxed and allowed, while actions that need more access can still ask.
-    // Codex 0.144+ rejects the old `on-failure` value during thread/start (seen
-    // on 0.144; the v2 AskForApproval at openai/codex@d15bf1d has no such value);
-    // `on-request` is in the 0.133.0-alpha.1 app-server schema and at d15bf1d.
-    case 'acceptEdits':       base = { approvalPolicy: 'on-request', sandbox: 'workspace-write' }; break
-    case 'bypassPermissions': base = { approvalPolicy: 'never',      sandbox: 'danger-full-access' }; break
-    // Auto promises the engine decides and the user is not asked, as Claude's
-    // auto does. `never` keeps the workspace sandbox as the limit: a command that
-    // needs more fails back to Codex instead of asking the user.
-    case 'auto':              base = { approvalPolicy: 'never',      sandbox: 'workspace-write' }; break
-    // `dontAsk` / legacy: let Codex decide when to ask.
-    default:                  base = { approvalPolicy: 'on-request', sandbox: 'workspace-write' }
-  }
-  // Explicit overrides (tuning knob / tests).
-  if (process.env.PUPPETEER_CODEX_APPROVAL) base.approvalPolicy = process.env.PUPPETEER_CODEX_APPROVAL
-  if (process.env.PUPPETEER_CODEX_SANDBOX) base.sandbox = process.env.PUPPETEER_CODEX_SANDBOX
-  return base
-}
-
 // ── pending permission requests: codex rpc id ↔ puppeteer requestId ────────────
 const permWaiters = new Map() // requestId → { rpcId, command, kind, ... }
+const modes = createModes({ initial: PERMISSION_MODE, noTools: NO_TOOLS, env: process.env, cwd: CWD, request, note, ctrl, resumedFromPlan: !!RESUME_THREAD && process.env.PUPPETEER_CODEX_RESUMED_FROM_PLAN === '1' })
+const plan = createPlanApproval({ ctrl, out, nonce: PROC_NONCE, waiters: permWaiters, startTurn: (t, mode, started) => runPrompt(t, null, null, mode, started) })
 // Commands the user denied — so the matching commandExecution item renders as
 // rejected (not as a succeeded run).
 const declinedCommands = new Set()
@@ -617,6 +587,7 @@ function settleWaiter(requestId, accept, { answers, remember, origin } = {}) {
   const w = permWaiters.get(requestId)
   if (!w) return false
   permWaiters.delete(requestId)
+  if (w.kind === 'plan') return plan.settle(accept), true
   if (!accept && w.command != null) declinedCommands.add(cmdKey(w.command))
   if (w.kind === 'user_input') {
     rpcRespond(w.rpcId, { answers: accept ? userInputAnswers(answers, w.answerKeys) : {} })
@@ -846,8 +817,8 @@ function emitMcpToolResult(toolUseId, accepted, content = accepted ? 'Accepted b
 // declined in Auto, as the Claude sidecar declines what Auto cannot approve on
 // its own. Null: the mode asks the user.
 function mcpApprovalForMode() {
-  if (PERMISSION_MODE === 'bypassPermissions') return true
-  if (PERMISSION_MODE === 'auto') return false
+  if (modes.current === 'bypassPermissions') return true
+  if (modes.current === 'auto') return false
   return null
 }
 const AUTO_DECLINED_MCP = 'Declined: Auto mode does not ask, and approving this MCP call needs the user.'
@@ -956,6 +927,7 @@ function userInputAnswers(answers, answerKeys) {
 // ── translate codex item → Claude-shaped stream-json ──────────────────────
 let threadId = FORK ? null : RESUME_THREAD
 let modelName = null
+let threadEffort = null
 // Token usage. The codex app-server reports it on its own
 // `thread/tokenUsage/updated` notification (not on `turn/completed`), with two
 // breakdowns: `total` is the thread's running sum over every model request,
@@ -1173,7 +1145,7 @@ function toolUseOf(item) {
       return { name: 'WebSearch', input: { query: webSearchQuery(item) } }
     case 'imageView':
       return { name: 'Read', input: { file_path: item.path } }
-    // A plan-mode plan: the frontend's plan card. Shown only, never approved.
+    // A plan-mode plan: the frontend's plan card; its review is plan-approval.mjs.
     case 'plan':
       return { name: 'ExitPlanMode', input: { plan: String(item.text ?? '') } }
     default:
@@ -1398,6 +1370,7 @@ function onServerMessage(msg) {
         break
       case 'item/completed':
         verify.item(p.item)
+        if (ownThread) plan.noteItem(p.item)
         emitItem(shownItem(p.item), p.turnId)
         break
       case 'item/agentMessage/delta':
@@ -1527,6 +1500,17 @@ const waitingPrompts = []
 // ignored, never refused), or one that refused it on resume.
 let policyOnEveryTurn = belowMinimumCodex(process.env.PUPPETEER_CODEX_VERSION)
 let roots = []
+let rootsSandbox = null // the sandbox `roots` were read for
+
+// The run's extra writable roots for `sandbox` (none outside workspace-write),
+// read again when the mode in force changes the sandbox.
+async function rootsFor(sandbox) {
+  if (sandbox !== rootsSandbox) {
+    roots = await writableRoots(sandbox, { env: process.env, noTools: NO_TOOLS, cwd: CWD, request, note })
+    rootsSandbox = sandbox
+  }
+  return roots
+}
 
 function belowMinimumCodex(version) {
   const m = /^(\d+)\.(\d+)/.exec(version || '')
@@ -1639,8 +1623,8 @@ async function bringUp() {
   }), 'initialize')
   rpcNotify('initialized', undefined)
 
-  const { approvalPolicy, sandbox } = policyFor(PERMISSION_MODE)
-  roots = await writableRoots(sandbox, { env: process.env, noTools: NO_TOOLS, cwd: CWD, request, note })
+  const { approvalPolicy, sandbox } = modes.policy()
+  await rootsFor(sandbox)
   const developerInstructions = INSTRUCTIONS
   let imported = null
   if (IMPORT_SESSION) {
@@ -1674,6 +1658,7 @@ async function bringUp() {
     // A fork must never go on in the source thread.
     if (FORK && threadId === RESUME_THREAD) throw new Error('Codex returned the source thread for thread/fork')
     modelName = result?.model || null
+    threadEffort = result?.reasoningEffort ?? null
     // Rewind: drop the turns after the rewind point before any new turn. Done
     // before system.init, which tells the broker the cut is applied; a failure
     // stops here, so no turn runs on the un-rewound thread.
@@ -1692,6 +1677,7 @@ async function bringUp() {
     const result = rpcResult(await request('thread/start', startParams), 'thread/start')
     threadId = result?.thread?.id || null
     modelName = result?.model || null
+    threadEffort = result?.reasoningEffort ?? null
     latestTotal = ZERO_TOKENS
     // The new thread carries the framing from now on; the broker persists this
     // so a later resume doesn't seed it again.
@@ -1711,7 +1697,7 @@ async function bringUp() {
     .catch(() => {})
 
   ready = true
-  for (const t of promptQueue.splice(0)) (t.steer ? steerTurn : runPrompt)(t.text, t.images, t.state)
+  for (const t of promptQueue.splice(0)) (t.steer ? steerTurn : runPrompt)(t.text, t.images, t.state, t.mode)
 }
 
 // Lightweight usage probe: initialize the app-server, read the account's plan
@@ -1784,6 +1770,7 @@ function endTurn(p) {
   if (verify.hold(result, turnLimitHit)) return
   if (modelName) result.model = modelName
   if (turnStartedAt != null) result.duration_ms = Date.now() - turnStartedAt
+  plan.beforeResult(result, modes.current === 'plan' && KEEP_OPEN && !NO_TOOLS && !inputClosed && !waitingPrompts.length)
   out(result)
   ctrl('_puppeteer_done')
   turnActive = false
@@ -1794,17 +1781,26 @@ function endTurn(p) {
   else if (!KEEP_OPEN || inputClosed) shutdown(0)
 }
 
-function runPrompt(text, images, state) {
-  if (turnActive) waitingPrompts.push({ text, images, state })
-  else startTurn(text, images, state)
+function runPrompt(text, images, state, mode, started) {
+  if (turnActive) waitingPrompts.push({ text, images, state, mode, started })
+  else startTurn(text, images, state, false, mode, started)
 }
 
 function startNextWaiting() {
   const next = waitingPrompts.shift()
-  startTurn(next.text, next.images, next.state)
+  startTurn(next.text, next.images, next.state, false, next.mode, next.started)
 }
 
-async function startTurn(text, images, state, again) {
+// The policy of the mode in force, on a codex that needs it on every turn
+// (see policyOnEveryTurn), with the run's extra roots under workspace-write.
+async function everyTurnPolicy(params) {
+  if (!policyOnEveryTurn) return
+  const { approvalPolicy, sandbox } = modes.policy()
+  params.approvalPolicy = approvalPolicy
+  params.sandboxPolicy = sandboxPolicyObject(sandbox, await rootsFor(sandbox))
+}
+
+async function startTurn(text, images, state, again, mode, started) {
   if (!threadId) { ctrl('_puppeteer_error', { error: 'no thread' }); return }
   const call = NO_TOOLS ? null : slashCall(text, threadId, undefined, policyOnEveryTurn)
   turnActive = true
@@ -1823,18 +1819,13 @@ async function startTurn(text, images, state, again) {
   // This turn's <current_state> goes outermost, as on Claude (a slash call sends no text).
   const prefix = [!NO_TOOLS && state, seed, styleSeed].filter(Boolean).join('\n\n')
   if (prefix) text = text ? `${prefix}\n\n${text}` : prefix
-  // The thread already holds the policy (see policyOnEveryTurn); the mode can't
-  // change mid-session, so a turn re-sends it only on a codex that needs it.
+  // The thread already holds the policy (see policyOnEveryTurn): a turn re-sends
+  // it only on a codex that needs it, or to switch `mode` (mode-switch.mjs).
   const params = { threadId, input: userInput(text, images) }
-  if (policyOnEveryTurn) {
-    const { approvalPolicy, sandbox } = policyFor(PERMISSION_MODE)
-    params.approvalPolicy = approvalPolicy
-    params.sandboxPolicy = sandboxPolicyObject(sandbox, roots)
-  }
   if (EFFORT) params.effort = EFFORT
   // Surface a rejected turn/start (e.g. bad input shape) instead of hanging: the
   // turn outcome otherwise arrives only via the turn/completed notification.
-  const starting = (call ? sendSlash(call, { request, note, out, images }) : request('turn/start', params)).catch((e) => ({ error: { message: e.message } })) // timed out / app-server gone: a refused turn
+  const starting = (call ? sendSlash(call, { request, note, out, images }) : everyTurnPolicy(params).then(() => modes.turnStart(params, mode, { model: MODEL || modelName, effort: EFFORT || threadEffort }))).catch((e) => ({ error: { message: e.message } })) // timed out / app-server gone: a refused turn
   const thisTurn = starting.then((r) => r?.result?.turn?.id ?? null)
   currentTurn = thisTurn
   const res = await starting
@@ -1850,9 +1841,10 @@ async function startTurn(text, images, state, again) {
     if (styleSeed) SEED_STYLE = styleSeed
     if (waitingPrompts.length) startNextWaiting()
     else if (inputClosed) shutdown(res.error ? 1 : 0)
-  } else if (seed) {
+  } else {
+    started?.()
     // Accepted: the framing is now in the thread history. Seed only once.
-    ctrl('_puppeteer_framing_seeded')
+    if (seed) ctrl('_puppeteer_framing_seeded')
   }
 }
 
@@ -1931,19 +1923,23 @@ process.stdin.on('end', () => {
 function handleCommand(cmd) {
   switch (cmd.type) {
     case 'prompt':
+      plan.withdraw('a new message was sent')
       if (!ready) promptQueue.push(cmd)
-      else runPrompt(cmd.text, cmd.images, cmd.state)
+      else runPrompt(cmd.text, cmd.images, cmd.state, cmd.mode)
       break
     case 'steer':
+      plan.withdraw('a message was sent')
       steerTurn(cmd.text, cmd.images)
       break
     case 'permission_response':
       settleWaiter(cmd.requestId, cmd.decision === 'allow', { answers: cmd.answers, remember: cmd.remember, origin: cmd.origin })
       break
     case 'interrupt':
+      plan.withdraw('the session was stopped')
       interruptTurn()
       break
     case 'abort':
+      plan.withdraw('the session was stopped')
       shutdown(0)
       break
     default: break

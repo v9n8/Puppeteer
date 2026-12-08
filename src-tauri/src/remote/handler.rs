@@ -878,7 +878,7 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
         && existing_session.is_some()
         && (run_engine == "claude" || run_engine == "codex");
     let Some(launch_mode) = ceiling::launch_mode(ctx, cmd, action, &run_id, is_running).await else { return };
-    publish_run_meta(ctx, &run_id, engine.clone(), model.clone(), permission_mode);
+    publish_run_meta(ctx, &run_id, engine.clone(), model.clone(), crate::runs::codex_mode_origin::selection_after_launch(launch_mode.clone(), permission_mode));
 
     if resumable || is_running {
         // A resume/follow-up needs message content; a fresh start can rely on the
@@ -921,7 +921,7 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
             quotes: Vec::new(),
             quote_set: None,
         };
-        match crate::commands::runs::send_user_message_inner(&ctx.db, &ctx.registry, payload, true).await {
+        match crate::runs::codex_mode_origin::from_remote(&run_id, crate::commands::runs::send_user_message_inner(&ctx.db, &ctx.registry, payload, true)).await {
             Ok(_) => {
                 accept(ctx, action, Some(&run_id), None).await;
                 command_ack(ctx, cmd, true, None).await;
@@ -1086,7 +1086,7 @@ async fn handle_send_chat(ctx: &HandlerCtx, cmd: &CmdPayload) {
         quotes: Vec::new(),
         quote_set: None,
     };
-    match crate::commands::runs::send_user_message_inner(&ctx.db, &ctx.registry, payload, true).await {
+    match crate::runs::codex_mode_origin::from_remote(&run_id, crate::commands::runs::send_user_message_inner(&ctx.db, &ctx.registry, payload, true)).await {
         Ok(_) => {
             accept(ctx, action, Some(&run_id), None).await;
             command_ack(ctx, cmd, true, None).await;

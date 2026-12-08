@@ -11,6 +11,8 @@ pub mod cancel_row;
 pub mod claim;
 pub mod claude_prompt;
 pub mod codex_bin;
+pub mod codex_mode_origin;
+pub mod codex_plan_mode;
 pub mod codex_turn_env;
 pub mod codex_turn_state;
 pub mod compact_window;

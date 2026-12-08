@@ -36,6 +36,11 @@ pub async fn prompt_line(run_id: &str, generation: u64, text: &str, images: Vec<
     let mut line = serde_json::json!({ "type": "prompt", "text": text, "images": images });
     if let Some(cwd) = cwd_of(run_id, generation) {
         line["state"] = crate::runs::current_state::now(&cwd).await.into();
+        // The run's selected permission mode: a chip change applies on this turn,
+        // never a refused one from a paired device (AU-37).
+        if let Some(mode) = crate::runs::codex_mode_origin::line_mode(run_id) {
+            line["mode"] = mode.into();
+        }
     }
     format!("{line}\n")
 }

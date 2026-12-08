@@ -1,5 +1,6 @@
 {
-  "headerPlanFinished": "Claude finished planning",
+  "headerPlanFinished": "{engine} finished planning",
+  "headerPlanFinishedNoEngine": "Planning finished",
   "headerQuestion": "Claude has a question",
   "headerRequest": "{engine} requests permission",
   "headerRequestNoEngine": "Permission requested",
@@ -12,7 +13,8 @@
   "selectAll": "Select all that apply",
   "selectOne": "Select one",
   "otherPlaceholder": "Other (type your own answer)…",
-  "noPlanDetails": "Claude has no plan details to show.",
+  "noPlanDetails": "{engine} has no plan details to show.",
+  "noPlanDetailsNoEngine": "There are no plan details to show.",
   "tool": "Tool",
   "commandTarget": "Command / target",
   "fullInput": "Full input",

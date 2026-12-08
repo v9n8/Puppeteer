@@ -18,6 +18,11 @@
 // `unknown` (no such method).
 // config/read answers { config: PUPPETEER_FIXTURE_CONFIG (JSON, default {}) },
 // or an error with PUPPETEER_FIXTURE_CONFIG_FAIL, or never with _CONFIG_SILENT.
+// turn/start (test-plan-approval.mjs): PUPPETEER_FIXTURE_PLAN_TEXT completes a
+// turn run in the plan collaboration mode (any turn with _PLAN_ALWAYS) with a
+// `plan` item of that text; _REFUSE_COLLAB refuses a collaborationMode,
+// _REFUSE_TURN_POLICY an approvalPolicy / sandboxPolicy. Threads report
+// PUPPETEER_FIXTURE_THREAD_EFFORT as their reasoningEffort.
 import { appendFileSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
@@ -66,7 +71,7 @@ process.stdin.on('data', (chunk) => {
       // How the app-server refuses a method it does not have.
       send({ jsonrpc: '2.0', id: m.id, error: { code: -32600, message: `Invalid request: unknown variant \`${m.method}\`, expected one of \`initialize\`` } })
     } else if (m.method === 'thread/start') {
-      send({ jsonrpc: '2.0', id: m.id, result: { thread: { id: 'fixture-thread' }, model: 'fixture' } })
+      send({ jsonrpc: '2.0', id: m.id, result: { thread: { id: 'fixture-thread' }, model: 'fixture', reasoningEffort: process.env.PUPPETEER_FIXTURE_THREAD_EFFORT || null } })
     } else if (m.method === 'config/read') {
       if (process.env.PUPPETEER_FIXTURE_CONFIG_SILENT) continue
       send(process.env.PUPPETEER_FIXTURE_CONFIG_FAIL
@@ -92,7 +97,7 @@ process.stdin.on('data', (chunk) => {
       const mode = head && historyMode !== 'none' ? { historyMode } : {}
       // A fork is a new thread — unless PUPPETEER_FIXTURE_FORK_SAME_ID (a broken server).
       const id = m.method === 'thread/fork' && !process.env.PUPPETEER_FIXTURE_FORK_SAME_ID ? `fork-of-${m.params.threadId}` : m.params.threadId
-      send({ jsonrpc: '2.0', id: m.id, result: { thread: { id, ...mode, ...turns }, model: 'fixture' } })
+      send({ jsonrpc: '2.0', id: m.id, result: { thread: { id, ...mode, ...turns }, model: 'fixture', reasoningEffort: process.env.PUPPETEER_FIXTURE_THREAD_EFFORT || null } })
     } else if (m.method === 'turn/start') {
       // PUPPETEER_FIXTURE_FAIL_FIRST_TURN: refuse the first turn/start.
       if (process.env.PUPPETEER_FIXTURE_FAIL_FIRST_TURN && !refusedTurn) {
@@ -100,11 +105,20 @@ process.stdin.on('data', (chunk) => {
         send({ jsonrpc: '2.0', id: m.id, error: { code: -32600, message: 'bad input' } })
         continue
       }
+      const refuse = (process.env.PUPPETEER_FIXTURE_REFUSE_COLLAB && 'collaborationMode' in m.params && 'collaborationMode') ||
+        (process.env.PUPPETEER_FIXTURE_REFUSE_TURN_POLICY && ['approvalPolicy', 'sandboxPolicy'].find((k) => k in m.params))
+      if (refuse) {
+        send({ jsonrpc: '2.0', id: m.id, error: { code: -32600, message: `Invalid request: unknown field \`${refuse}\`` } })
+        continue
+      }
       const turn = { id: `turn-${m.id}` }
       send({ jsonrpc: '2.0', id: m.id, result: { turn } })
       const completeMs = process.env.PUPPETEER_FIXTURE_COMPLETE_MS
+      const planText = process.env.PUPPETEER_FIXTURE_PLAN_TEXT
+      const planned = planText && (m.params.collaborationMode?.mode === 'plan' || process.env.PUPPETEER_FIXTURE_PLAN_ALWAYS)
       if (completeMs) {
         setTimeout(() => {
+          if (planned) send({ jsonrpc: '2.0', method: 'item/completed', params: { threadId: m.params.threadId, turnId: turn.id, item: { id: `plan-${m.id}`, type: 'plan', text: planText } } })
           appendFileSync(out, JSON.stringify({ method: 'turn/completed', params: { turnId: turn.id } }) + '\n')
           send({ jsonrpc: '2.0', method: 'turn/completed', params: { threadId: m.params.threadId, turn } })
         }, Number(completeMs))

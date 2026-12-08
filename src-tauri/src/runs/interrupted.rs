@@ -272,7 +272,8 @@ async fn resume_and_send(app: AppHandle, run_id: String, message: String, from_b
         true,
     )
     .await?;
-    crate::commands::runs::send_user_message_inner(
+    // From a paired device, the message carries no refused mode the desktop selected.
+    crate::runs::codex_mode_origin::sent(from_bridge, &run_id.clone(), crate::commands::runs::send_user_message_inner(
         app.state::<Db>().inner(),
         app.state::<RunRegistry>().inner(),
         crate::commands::runs::SendUserMessagePayload {
@@ -284,7 +285,7 @@ async fn resume_and_send(app: AppHandle, run_id: String, message: String, from_b
             quote_set: None,
         },
         true,
-    )
+    ))
     .await
     .map(|_| ())
 }

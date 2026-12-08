@@ -133,7 +133,11 @@ async fn hand_over(
     // Before the write: the workspace is captured before the agent can touch it.
     let turn = crate::runs::snapshots::before_turn(db, run_id).await;
     // Codex: this moment's `<current_state>`; before the turn's mark (git may take a while).
-    let line = crate::runs::codex_turn_state::prompt_line(run_id, generation, &prompt.text, images_payload(&prompt.images)).await;
+    // Built as a queued start: no refused mode while a paired device's message may be the one waiting.
+    let line = crate::runs::codex_mode_origin::queued(async {
+        crate::runs::codex_turn_state::prompt_line(run_id, generation, &prompt.text, images_payload(&prompt.images)).await
+    })
+    .await;
     let (input, log_buf) = {
         let mut reg = registry.lock().await;
         let handle = reg.own_mut(run_id, generation).ok_or(NOT_ACTIVE)?;
