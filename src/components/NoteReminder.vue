@@ -56,6 +56,15 @@ function clearTimer() {
   timer = null
 }
 
+/** Whether the OS lets us notify now; never asks (the one request is at mount). */
+async function permissionNow(): Promise<boolean> {
+  try {
+    return await isPermissionGranted()
+  } catch {
+    return false
+  }
+}
+
 /** Plan with fresh data; calls made while one runs collapse into one more pass. */
 async function refresh() {
   if (running) {
@@ -88,6 +97,8 @@ async function plan() {
   const lead = parseLeadMinutes(appSettings.settings?.[LEAD_KEY])
   const due = planReminders(sources, lead, now, true)
   // Without permission nothing is fired, so nothing is marked: a later grant still reminds.
+  // A grant made after mount (System Settings) is picked up here without a restart.
+  if (due.fireNow.length && !permissionGranted) permissionGranted = await permissionNow()
   if (permissionGranted) {
     for (const s of due.fireNow) {
       const { title, body } = reminderNotification(s, words(), now)

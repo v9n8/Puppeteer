@@ -56,8 +56,9 @@ export interface ReminderPlan {
   nextAt: Date | null
 }
 
-// A timer never fires exactly on time, and with lead 0 the reminder time IS the moment the
-// deadline passes: the deadline's own minute still counts as "not passed" for reminding.
+// A timer never fires exactly on time, and with lead 0 on a timed deadline the reminder time
+// IS the moment the deadline passes: only then does the deadline's own minute still count as
+// "not passed". With any other lead a passed deadline is skipped at once.
 const DEADLINE_GRACE_MS = 60 * 1000
 
 /**
@@ -75,8 +76,9 @@ export function planReminders(sources: ReminderSource[], lead: number, now: Date
     if (Number.isNaN(fireAt)) continue
     if (fireAt > t) {
       if (!plan.nextAt || fireAt < plan.nextAt.getTime()) plan.nextAt = new Date(fireAt)
-    } else if (t < deadlinePassedAt(s.due_date, s.due_time).getTime() + DEADLINE_GRACE_MS) {
-      plan.fireNow.push(s)
+    } else {
+      const grace = lead === 0 && s.due_time ? DEADLINE_GRACE_MS : 0
+      if (t < deadlinePassedAt(s.due_date, s.due_time).getTime() + grace) plan.fireNow.push(s)
     }
   }
   return plan

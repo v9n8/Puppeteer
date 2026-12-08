@@ -95,8 +95,8 @@ test('already reminded for this deadline → skipped', () => {
 })
 
 test('missed while closed: fires at once if the deadline has not passed (AC-099)', () => {
-  // Reminder 09:45 (lead 15), deadline 10:00 still running at 10:00 (its own minute).
-  const timed = source({ id: 'timed', due_time: '10:00' })
+  // Reminder 09:46 (lead 15), deadline 10:01 still ahead at 10:00.
+  const timed = source({ id: 'timed', due_time: '10:01' })
   // Reminder 09:00, deadline the end of today.
   const dateOnly = source({ id: 'dateOnly', due_time: null })
   // Reminder 16:45 still ahead.
@@ -121,6 +121,23 @@ test('lead 0 fires at the deadline minute, even if the timer is late within it',
   assert.deepEqual(ids(planReminders([s], 0, at(2026, 12, 8, 17, 0), true).fireNow), ['n1'])
   assert.deepEqual(ids(planReminders([s], 0, at(2026, 12, 8, 17, 0, 30), true).fireNow), ['n1'])
   assert.deepEqual(planReminders([s], 0, at(2026, 12, 8, 17, 1), true).fireNow, [])
+})
+
+test('lead > 0: a deadline passed at its minute is skipped, no grace (AC-099)', () => {
+  // Deadline 17:00, lead 15, app opened at 17:00 or 17:00:30 → nothing.
+  const s = source({ due_time: '17:00' })
+  for (const lead of [5, 15, 30, 60, 1440]) {
+    assert.deepEqual(planReminders([s], lead, at(2026, 12, 8, 17, 0), true), { fireNow: [], nextAt: null }, String(lead))
+    assert.deepEqual(planReminders([s], lead, at(2026, 12, 8, 17, 0, 30), true), { fireNow: [], nextAt: null }, String(lead))
+  }
+  // A second before the deadline it still fires.
+  assert.deepEqual(ids(planReminders([s], 15, at(2026, 12, 8, 16, 59, 59), true).fireNow), ['n1'])
+})
+
+test('lead 0: a date-only deadline gets no grace past the end of its day', () => {
+  const s = source({ due_time: null })
+  assert.deepEqual(ids(planReminders([s], 0, at(2026, 12, 8, 23, 59, 59), true).fireNow), ['n1'])
+  assert.deepEqual(planReminders([s], 0, at(2026, 12, 9, 0, 0, 30), true).fireNow, [])
 })
 
 test('lead 1440: a deadline tomorrow is reminded today at the same time', () => {
