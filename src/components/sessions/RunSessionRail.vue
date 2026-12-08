@@ -1,13 +1,13 @@
 <script setup lang="ts">
-// Left rail of the run screen: Session tab (new session, fetch issue/PR,
+// Left rail of the run screen: Session tab (new session, sync sessions,
 // History list) and Files tab. RunView hides it in focus mode and in a
 // session pop-out. State lives in useRunSession.
 import { useI18n } from 'vue-i18n'
 import { runActivityAt } from '@/stores/runs'
 import {
-  GitPullRequest, Bug, Clock, MessageSquare, X, ShieldQuestion, MessageCircleQuestion, Pin,
+  Clock, MessageSquare, X, ShieldQuestion, MessageCircleQuestion, Pin,
   Shield, Pencil, Check, FolderTree, MoreHorizontal, Search, Network, Plus, ArrowUpDown,
-  ChevronLeft, ChevronRight, History,
+  ChevronLeft, ChevronRight, History, RefreshCw,
 } from 'lucide-vue-next'
 import RunActionItems from '@/components/RunActionItems.vue'
 import HistoryFlagFilter from '@/components/sessions/HistoryFlagFilter.vue'
@@ -22,20 +22,22 @@ import { projectTileClass, swatchClass } from '@/lib/projectAppearance'
 import { treePathIn } from '@/lib/sessionPaths'
 import { enterUnlessIme, isImeKey } from '@/lib/imeKey'
 import { useRunSession } from './useRunSession'
+import { useSessionSync } from './useSessionSync'
 
 const { t } = useI18n()
+const session = useRunSession()
 const {
-  runsStore, project, currentRunId, runLabel, sessionListEl, repos, refInput,
-  detectedRef, fetching, fetchOpen, fetchPanelEl, fetchTriggerEl, historyDensity,
-  leftTab, fetchError, needsLinkedIssue, linkedIssueInput, runIsRunning,
+  runsStore, project, currentRunId, runLabel, sessionListEl, historyDensity,
+  leftTab, runIsRunning,
   runIcon, runStatusTitle, runWorkerCount, runRefIcon, runRelativeTime,
   runDenseTooltip, runIconColorClass, runClaudeAccountLabel, runModelLabel, runStarted,
   runTimestamp, runTimestampFull, sessionSearch, archiveView, unreadOnly, runFlag, filteredRuns, displayRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
-  handleFetch, handleSubmitLinkedIssue, actionsMenuRunId, contextMenu, contextMenuRun, openRowMenu, closeRowMenu, renamingRunId, renameDraft,
+  actionsMenuRunId, contextMenu, contextMenuRun, openRowMenu, closeRowMenu, renamingRunId, renameDraft,
   setRenameInputRef, cancelRename, commitRename, runActionProps, runActionHandlers,
-  handleRefInput, creatingSession, handleNewSession, openFile, sessionRoot,
+  creatingSession, handleNewSession, openFile, sessionRoot,
   selectedCount, isSelected, onRowClick,
-} = useRunSession()
+} = session
+const { syncingSessions, canSyncSessions, syncSessions } = useSessionSync(session)
 const unseenIds = useUnseenRunIds()
 
 // The tree lists the Project: a click shows that file, even for a worker whose
@@ -78,7 +80,8 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
     </div>
 
     <!-- Compact top toolbar: one New session button (every session is a
-         conductor) and the Fetch issue/PR popover. Row density is set in
+         conductor) and Sync, which mirrors in sessions started outside the
+         app when the automatic mirror missed them. Row density is set in
          Settings › General. -->
     <div v-show="leftTab === 'session'" class="p-3 border-b border-border">
       <div class="relative flex items-center gap-1.5">
@@ -86,92 +89,18 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
           <Plus class="h-3.5 w-3.5" />
           {{ creatingSession ? t('run.creating') : t('run.newSession') }}
         </Button>
-        <span ref="fetchTriggerEl" class="inline-flex">
-          <Button
-            variant="outline"
-            size="icon"
-            class="h-8 w-8 rounded-sm font-normal text-muted-foreground"
-            :class="{ 'bg-accent text-foreground': fetchOpen }"
-            :title="t('run.fetchIssuePr')"
-            :aria-label="t('run.fetchIssuePr')"
-            :aria-expanded="fetchOpen"
-            @click="fetchOpen = !fetchOpen"
-          >
-            <GitPullRequest class="h-3.5 w-3.5" />
-          </Button>
-        </span>
-
-      <!-- Fetch popover: spans the toolbar row (the rail clips overflow, so
-           it can't hang off the icon itself). -->
-      <div
-        v-if="fetchOpen"
-        ref="fetchPanelEl"
-        class="absolute left-0 right-0 top-full z-30 mt-1.5 space-y-3 rounded-md border border-border bg-popover p-3 shadow-lg shadow-black/20"
-      >
-      <p class="text-2xs font-medium text-foreground/80">{{ t('run.fetchIssuePr') }}</p>
-
-      <div v-if="repos.length === 0" class="text-2xs text-warning/80 leading-relaxed">
-        {{ t('run.noReposConfigured') }}
-      </div>
-
-      <!-- The URL is the whole form: it names the repo, the kind and the
-           number, so there is nothing left to pick by hand. -->
-      <div>
-        <Input
-          :model-value="refInput"
-          @update:model-value="handleRefInput"
-          :placeholder="t('run.refPlaceholder')"
-          @keydown.enter="enterUnlessIme($event, () => handleFetch())"
-        />
-        <p v-if="fetchError" class="mt-1 text-2xs text-destructive">{{ fetchError }}</p>
-      </div>
-
-      <!-- Echo back what the URL was understood to mean. -->
-      <div
-        v-if="detectedRef"
-        class="flex items-center gap-1.5 px-2 py-1 text-2xs rounded-md bg-muted text-muted-foreground"
-      >
-        <component
-          :is="detectedRef.kind === 'pr' ? GitPullRequest : Bug"
-          class="h-3 w-3 shrink-0"
-        />
-        <span class="truncate">
-          {{ detectedRef.kind === 'pr' ? t('run.labelPr') : t('run.issue') }}
-          #{{ detectedRef.number }} · {{ detectedRef.repoName }}
-        </span>
-      </div>
-
-      <Button
-        v-if="!needsLinkedIssue"
-        variant="outline"
-        class="w-full"
-        :disabled="fetching || !detectedRef"
-        @click="handleFetch()"
-      >
-        {{ fetching
-          ? t('run.fetching')
-          : detectedRef?.kind === 'pr' ? t('run.fetchPr')
-          : detectedRef?.kind === 'issue' ? t('run.fetchIssue')
-          : t('run.fetchIssuePr') }}
-      </Button>
-
-      <!-- Linked issue prompt (shown when PR body has no Fixes/Closes/Resolves #N) -->
-      <div v-if="needsLinkedIssue" class="space-y-2">
-        <Input
-          v-model="linkedIssueInput"
-          :placeholder="t('run.linkedIssuePlaceholder')"
-          @keydown.enter="enterUnlessIme($event, handleSubmitLinkedIssue)"
-        />
         <Button
+          v-if="canSyncSessions"
           variant="outline"
-          class="w-full"
-          :disabled="fetching || !linkedIssueInput"
-          @click="handleSubmitLinkedIssue"
+          size="icon"
+          class="h-8 w-8 rounded-sm font-normal text-muted-foreground"
+          :disabled="syncingSessions"
+          :title="t('run.syncSessionsTitle')"
+          :aria-label="t('run.syncSessionsTitle')"
+          @click="syncSessions"
         >
-          {{ fetching ? t('run.fetching') : t('run.fetchWithLinkedIssue') }}
+          <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': syncingSessions }" />
         </Button>
-      </div>
-      </div>
       </div>
     </div>
 
