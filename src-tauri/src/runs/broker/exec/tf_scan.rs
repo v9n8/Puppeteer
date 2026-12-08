@@ -56,6 +56,7 @@ pub async fn scan(node: &str, script: &Path, cwd: &str, argv: &[String], env: Ve
     if !script.is_file() {
         return Scan::error();
     }
+    let cwd = drive_path(cwd, cfg!(windows));
     let mut cmd = tokio::process::Command::new(node);
     cmd.arg(script).arg(cwd).arg("--").args(argv);
     cmd.current_dir(cwd).env_clear().envs(env);
@@ -68,6 +69,16 @@ pub async fn scan(node: &str, script: &Path, cwd: &str, argv: &[String], env: Ve
     match tokio::time::timeout(timeout, cmd.output()).await {
         Ok(Ok(out)) => parse_output(out.status.success(), &out.stdout),
         _ => Scan::error(),
+    }
+}
+
+/// `\\?\C:\…` as `C:\…` on Windows. A run started in a canonical path has
+/// such a cwd, and the node scan reported such a dir unreadable (Windows CI),
+/// so every `plan` there asked.
+fn drive_path(cwd: &str, windows: bool) -> &str {
+    match cwd.strip_prefix(r"\\?\") {
+        Some(rest) if windows && rest.as_bytes().get(1) == Some(&b':') => rest,
+        _ => cwd,
     }
 }
 
@@ -111,6 +122,14 @@ mod tests {
         let many: Vec<String> = (0..50).map(|i| format!("f{i}.tf:data.http")).collect();
         let out = serde_json::json!({ "detected": true, "hits": many }).to_string();
         assert_eq!(parse_output(true, out.as_bytes()).hits.len(), MAX_HITS);
+    }
+
+    #[test]
+    fn a_verbatim_drive_path_is_given_to_node_plainly() {
+        assert_eq!(drive_path(r"\\?\C:\w\tf", true), r"C:\w\tf");
+        assert_eq!(drive_path(r"\\?\UNC\srv\share", true), r"\\?\UNC\srv\share");
+        assert_eq!(drive_path(r"C:\w", true), r"C:\w");
+        assert_eq!(drive_path(r"\\?\C:\w", false), r"\\?\C:\w");
     }
 
     use crate::runs::broker::approver::{Approver, FixedApprover};

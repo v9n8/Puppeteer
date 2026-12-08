@@ -244,11 +244,12 @@ mod tests {
 
     #[test]
     fn only_absolute_path_entries_are_searched() {
-        let dirs = |path: &str| absolute_path_dirs(OsStr::new(path));
-        let paths = |list: &[&str]| list.iter().map(PathBuf::from).collect::<Vec<_>>();
-        assert_eq!(dirs("/usr/bin::/bin"), paths(&["/usr/bin", "/bin"]));
-        assert_eq!(dirs(":bin:/usr/bin"), paths(&["/usr/bin"]));
-        assert_eq!(dirs(""), paths(&[]));
+        // Absolute and PATH-joined the host's way (`/usr/bin` is not absolute on Windows).
+        let (a, b) = (std::env::temp_dir().join("a"), std::env::temp_dir().join("b"));
+        let dirs = |list: &[&Path]| absolute_path_dirs(&std::env::join_paths(list).unwrap());
+        assert_eq!(dirs(&[&a, Path::new(""), &b]), [a.clone(), b]);
+        assert_eq!(dirs(&[Path::new(""), Path::new("bin"), &a]), [a]);
+        assert_eq!(absolute_path_dirs(OsStr::new("")), Vec::<PathBuf>::new());
     }
 
     #[test]

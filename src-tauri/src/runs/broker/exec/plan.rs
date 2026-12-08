@@ -320,7 +320,7 @@ mod tests {
         assert_eq!(v["AWS_SECRET_ACCESS_KEY"], "SECRETFIXTUREKEY0123");
         assert_eq!(v["AWS_SESSION_TOKEN"], "SESSIONFIXTURETOKEN");
         assert_eq!(v["AWS_EC2_METADATA_DISABLED"], "true");
-        assert!(v["AWS_CONFIG_FILE"].ends_with("aws-projects/p1/config"), "{}", v["AWS_CONFIG_FILE"]);
+        assert!(Path::new(&v["AWS_CONFIG_FILE"]).ends_with("aws-projects/p1/config"), "{}", v["AWS_CONFIG_FILE"]);
         assert!(!v.contains_key("AWS_PROFILE"));
         assert_eq!(map(&i.defaults)["AWS_REGION"], "ap-northeast-1");
         assert_eq!(i.secrets, vec!["SECRETFIXTUREKEY0123", "SESSIONFIXTURETOKEN"]);
@@ -354,7 +354,7 @@ mod tests {
         assert_eq!(v["AZURE_CONFIG_DIR"], "/data/azure/acc");
         assert_eq!(v["ARM_TENANT_ID"], "ten-1");
         assert_eq!(v["ARM_SUBSCRIPTION_ID"], "sub-1");
-        assert!(v["AWS_CONFIG_FILE"].ends_with("aws-projects/_empty/config"));
+        assert!(Path::new(&v["AWS_CONFIG_FILE"]).ends_with("aws-projects/_empty/config"));
         let i = injected("terraform", "p1", &Creds::Cloud { aws: Some(aws_keys()), azure: None }, &[], &boxes());
         assert!(map(&i.vars)["AZURE_CONFIG_DIR"].contains("_empty"));
     }

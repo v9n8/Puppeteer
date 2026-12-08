@@ -233,11 +233,10 @@ mod tests {
         assert_eq!(got, Err(ResolveError::BatchRefused));
         let got = find("tf", &dirs, true, Some(".BAT;.EXE"), on(&[r"C:\az\tf.bat"]));
         assert_eq!(got, Err(ResolveError::BatchRefused));
-        // A `.cmd` named file off Windows is just a file.
-        assert_eq!(
-            find("x.cmd", &["/bin".to_string()], false, None, on(&["/bin/x.cmd"])),
-            Ok(PathBuf::from("/bin/x.cmd"))
-        );
+        // A `.cmd` named file off Windows is just a file. (Joined as the Unix
+        // branch joins it, so the test host's separator does not matter.)
+        let unix_cmd = Path::new("/bin").join("x.cmd");
+        assert_eq!(find("x.cmd", &["/bin".to_string()], false, None, |c: &Path| c == unix_cmd), Ok(unix_cmd.clone()));
     }
 
     #[cfg(unix)]
