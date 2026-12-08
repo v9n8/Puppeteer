@@ -49,3 +49,24 @@ export function composerEmptyBesides(
 ): boolean {
   return !draft.text.trim() && !draft.images.length && !draft.files.length && draft.quotes.every((q) => sentQuoteIds.has(q.id))
 }
+
+/**
+ * Whether run `id` is running now: its live session's status, else the runs
+ * list's, as `currentStatus` reads them for the run on screen. Read after the
+ * budget dialog, not before: the turn may have ended while it was open.
+ */
+export function isRunningNow(liveStatus: string | undefined, runs: readonly { id: string; status: string }[], id: string): boolean {
+  return (liveStatus ?? runs.find((r) => r.id === id)?.status) === 'running'
+}
+
+/**
+ * A composer steer that was handed over (`taken`) but not sent comes back,
+ * never lost: held `steer` when the engine refused it, `failed` when its
+ * fallback follow-up failed. Null otherwise: sent, declined before it was
+ * taken, or not a steer (a failed typed message goes back into the composer).
+ */
+export function unsentSteer<M>(result: string, steer: boolean, taken: M | undefined): { message: M; hold: 'steer' | 'failed' } | null {
+  if (!steer || taken === undefined) return null
+  if (result === 'returned') return { message: taken, hold: 'steer' }
+  return result === 'failed' ? { message: taken, hold: 'failed' } : null
+}

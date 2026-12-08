@@ -3,7 +3,9 @@
 // Run: node --test src/lib/__tests__/steerReturn.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { composerEmptyBesides, parseSteerOutcome, returnedDraft, returnPlace } from '../steerReturn.ts'
+import {
+  composerEmptyBesides, isRunningNow, parseSteerOutcome, returnedDraft, returnPlace, unsentSteer,
+} from '../steerReturn.ts'
 
 test('parseSteerOutcome accepts the four answers of steer_run', () => {
   for (const v of ['steered', 'no_turn', 'ended', 'refused']) assert.equal(parseSteerOutcome(v), v)
@@ -40,4 +42,22 @@ test('composerEmptyBesides: the sent message\'s own quote cards do not count, an
   assert.equal(composerEmptyBesides({ ...empty, images: [{}] }, new Set(['q1'])), false)
   assert.equal(composerEmptyBesides({ ...empty, files: [{}] }, new Set(['q1'])), false)
   assert.equal(composerEmptyBesides({ ...empty, quotes: [{ id: 'q1' }, { id: 'q2' }] }, new Set(['q1'])), false)
+})
+
+test('isRunningNow: the live session\'s status first, else that run\'s in the runs list', () => {
+  const runs = [{ id: 'r0', status: 'running' }, { id: 'r1', status: 'done' }]
+  assert.equal(isRunningNow('running', runs, 'r1'), true, 'live wins over a stale list')
+  assert.equal(isRunningNow('done', runs, 'r0'), false, 'the turn ended while the dialog was open')
+  assert.equal(isRunningNow(undefined, runs, 'r0'), true, 'not live here: the list, for that id')
+  assert.equal(isRunningNow(undefined, runs, 'r1'), false)
+  assert.equal(isRunningNow(undefined, runs, 'gone'), false)
+})
+
+test('unsentSteer: a taken steer that was refused or failed comes back, held; nothing else does', () => {
+  const msg = { text: 'use tabs' }
+  assert.deepEqual(unsentSteer('returned', true, msg), { message: msg, hold: 'steer' })
+  assert.deepEqual(unsentSteer('failed', true, msg), { message: msg, hold: 'failed' })
+  for (const result of ['sent', 'declined']) assert.equal(unsentSteer(result, true, msg), null, result)
+  assert.equal(unsentSteer('failed', true, undefined), null, 'failed before it was taken: the draft stays')
+  assert.equal(unsentSteer('failed', false, msg), null, 'a typed message goes back into the composer')
 })

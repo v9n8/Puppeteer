@@ -29,6 +29,7 @@ import {
   beginEdit, canEditResend, editDraftOf, endEdit, rewindStep, type EditSession, type SentMessage,
 } from '@/lib/editResend'
 import { editResendRefusal, rewindErrorMessage } from '@/lib/rewindBusy'
+import { isRunningNow, unsentSteer } from '@/lib/steerReturn'
 import type { ChatDraft } from '@/stores/chatDrafts'
 import { FILE_MENTION_EVENT } from '@/lib/fileEvents'
 import type { ImageAttachment } from '@/lib/streamEvents'
@@ -996,13 +997,13 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       },
       steer,
     )
+    const back = unsentSteer(result, steer, taken)
     if (result === 'sent') {
       // Quotes added while it was sending stay for the next message.
       const sentIds = new Set(quotes.map((q) => q.id))
       draftQuotes.value = draftQuotes.value.filter((q) => !sentIds.has(q.id))
-    } else if (steer && taken && (result === 'returned' || result === 'failed')) {
-      // A steer the engine refused, or whose follow-up failed, is never lost.
-      await returnMessage(id, taken, result === 'returned' ? 'steer' : 'failed')
+    } else if (back) {
+      await returnMessage(id, back.message, back.hold)
     } else if (result === 'failed' && !followUpInput.value) {
       // Back for another try, unless a new message was started meanwhile.
       followUpInput.value = draft
@@ -1105,7 +1106,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       const override = await preflightBudget(runEngine)
       if (override === null) return 'declined'
       // Read now, not before the dialog: the turn may have ended while it was open.
-      const running = (live.get(id)?.status ?? runsStore.runs.find((r) => r.id === id)?.status) === 'running'
+      const running = isRunningNow(live.get(id)?.status, runsStore.runs, id)
 
       const { text, images, filePaths, quotes } = take()
       // The quotes go to the model as blockquotes ahead of the text, as they did
