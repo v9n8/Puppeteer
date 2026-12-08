@@ -42,7 +42,7 @@ import { useProjectsStore } from '@/stores/projects'
 import { useBackgroundProcessesStore } from '@/stores/backgroundProcesses'
 import { TRAY_PROCS_ID, trayCount } from '@/lib/backgroundProcesses'
 import { useFeaturesStore } from '@/stores/features'
-import { MENU_ACTION_FEATURES, allowsFeature } from '@/lib/featureGate'
+import { trayQuickActions } from '@/lib/featureGate'
 import { emit } from '@tauri-apps/api/event'
 import { forgetWindow, recordWindow } from '@/lib/windowRegistry'
 import { WINDOWS_CHANGED, type WindowMeta } from '@/lib/windowsOverlay'
@@ -279,18 +279,19 @@ export async function refreshTray(): Promise<void> {
     // windows omit `title` / `sessions` entirely so they can't clobber what the
     // main window set (see tray.rs).
     // Quick capture without bringing up the main window first.
-    const tree = useFeaturesStore().tree
-    const actions: TrayItem[] = [['file.newNote', 'menu.newNote']]
-      .filter(([action]) => allowsFeature(tree, MENU_ACTION_FEATURES[action]))
-      .map(([action, labelKey]): TrayItem => ({ kind: 'item', id: menuActionId(action), label: t(labelKey) }))
+    const features = useFeaturesStore()
+    const quick = trayQuickActions(features.tree, features.loaded)
 
     const spec: {
-      actions: TrayItem[]
+      actions?: TrayItem[]
       windows: TrayItem[]
       sessions?: TrayItem[]
       quitLabel: string
       title?: string
-    } = { actions, windows: items, quitLabel: t('tray.quit') }
+    } = { windows: items, quitLabel: t('tray.quit') }
+    if (quick) {
+      spec.actions = quick.map(([action, labelKey]): TrayItem => ({ kind: 'item', id: menuActionId(action), label: t(labelKey) }))
+    }
     let isMain = false
     try {
       isMain = getCurrentWebviewWindow().label === 'main'

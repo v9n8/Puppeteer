@@ -102,6 +102,20 @@ export function menuActionFeature(id: string, routes: readonly GatedRoute[]): st
   return MENU_ACTION_FEATURES[id]
 }
 
+/** The tray's quick actions: app-menu action id → label key. */
+const TRAY_QUICK_ACTIONS: readonly (readonly [string, string])[] = [['file.newNote', 'menu.newNote']]
+
+/**
+ * The tray quick actions the tree allows, or null while the tree has not loaded.
+ * Every window pushes the tray, and a pop-out often pushes before its tree
+ * arrives: an empty tree would send no actions and wipe the ones the tray holds.
+ * On null the caller leaves the section out, so tray.rs keeps its cached one.
+ */
+export function trayQuickActions(tree: FeatureTree, loaded: boolean): (readonly [string, string])[] | null {
+  if (!loaded) return null
+  return TRAY_QUICK_ACTIONS.filter(([action]) => allowsFeature(tree, MENU_ACTION_FEATURES[action]))
+}
+
 // Query flag of each gated pop-out kind (App.vue) → its feature.
 const POPOUT_FEATURES: readonly (readonly [string, string])[] = [
   ['prInboxWindow', 'code_hosting.pr_inbox'],

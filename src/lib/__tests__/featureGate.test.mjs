@@ -23,6 +23,7 @@ import {
   popoutFeature,
   routeFeature,
   startsGroup,
+  trayQuickActions,
 } from '../featureGate.ts'
 
 const prop = (id, effective, extra = {}) => ({
@@ -181,6 +182,19 @@ test('menuActionFeature: Go items follow their route, others the table', () => {
   assert.equal(allowsFeature(tree, menuActionFeature('window.noteList', navRoutes)), true)
   assert.equal(allowsFeature(tree, menuActionFeature('window.slackThreads', navRoutes)), false)
   assert.equal(allowsFeature(tree, menuActionFeature('help.reload', navRoutes)), true)
+})
+
+test('trayQuickActions: none to send before the tree loads, so the tray keeps its own', () => {
+  assert.equal(trayQuickActions([], false), null)
+  assert.equal(trayQuickActions(tree, false), null)
+})
+
+test('trayQuickActions: once loaded, only the actions whose feature is on', () => {
+  assert.deepEqual(trayQuickActions(tree, true), [['file.newNote', 'menu.newNote']])
+  const notesOff = [{ module: 'productivity', enabled: false, locked: false, props: [prop('productivity.notes', false)] }]
+  assert.deepEqual(trayQuickActions(notesOff, true), [])
+  // A tree that failed to load is loaded and empty: gated actions stay hidden.
+  assert.deepEqual(trayQuickActions([], true), [])
 })
 
 test('popoutFeature reads the window flag; the list window is the Notes window', () => {
