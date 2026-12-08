@@ -34,7 +34,7 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use remote_e2e::Session;
+use crate::remote::room_session::RoomSession;
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 use tauri::webview::PageLoadEvent;
@@ -63,14 +63,14 @@ const RECREATE_DELAY: Duration = Duration::from_millis(500);
 
 /// Where replies go: the authenticated IPC Controller's room.
 struct Route {
-    session: Arc<Session>,
+    session: RoomSession,
     room_id: String,
     out: OutboundTx,
     seq: Arc<SeqCounter>,
 }
 
 impl Route {
-    fn seal(&self, payload: &StreamPayload) -> Option<crate::remote::protocol::Envelope> {
+    fn seal(&self, payload: &StreamPayload) -> Option<crate::remote::outbound::OutFrame> {
         seal_stream(&self.session, &self.room_id, payload, self.seq.next())
     }
 }
@@ -160,7 +160,7 @@ impl IpcHub {
     pub async fn attach(
         &self,
         app: &AppHandle,
-        session: Arc<Session>,
+        session: RoomSession,
         room_id: String,
         out: OutboundTx,
         seq: Arc<SeqCounter>,
@@ -465,23 +465,19 @@ pub async fn remote_bridge_batch(
 mod tests {
     use super::*;
     use crate::remote::outbound::{channel, OutboundRx};
-    use remote_e2e::Keypair;
+    use remote_e2e::SessionV2;
 
     /// A hub routed to a fake room; returns the Controller's end to open frames.
-    fn routed() -> (IpcHub, OutboundRx, Session) {
-        let a = Keypair::generate();
-        let b = Keypair::generate();
-        let psk = b"ipc-test-psk-0123456789";
-        let host = Session::new(psk, &a, &b.public).unwrap();
-        let ctrl = Session::new(psk, &b, &a.public).unwrap();
+    fn routed() -> (IpcHub, OutboundRx, SessionV2) {
+        let (host, ctrl) = RoomSession::test_pair();
         let (out, rx) = channel();
         let hub = IpcHub::default();
-        let route = Route { session: Arc::new(host), room_id: "rm_1".into(), out, seq: Arc::new(SeqCounter::default()) };
+        let route = Route { session: host, room_id: "rm_1".into(), out, seq: Arc::new(SeqCounter::default()) };
         hub.set_route(route, 1);
         (hub, rx, ctrl)
     }
 
-    fn drain(rx: &mut OutboundRx, ctrl: &Session) -> Vec<(u64, serde_json::Value)> {
+    fn drain(rx: &mut OutboundRx, ctrl: &SessionV2) -> Vec<(u64, serde_json::Value)> {
         let mut got = Vec::new();
         while let Ok(env) = rx.try_recv() {
             let plain = ctrl.open(env.cipher.as_deref().unwrap()).unwrap();

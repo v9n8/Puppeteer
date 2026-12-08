@@ -21,12 +21,40 @@
 //! Dropping live output rather than queueing it unboundedly is the right trade:
 //! the Controller stays responsive to permission prompts (the one interaction
 //! that blocks a run) instead of drowning behind a backlog of log lines.
+//!
+//! Session frames are queued as plaintext [`SealJob`]s and sealed by the one
+//! consumer at dequeue, so the E2E counter follows the socket order and a shed
+//! frame never takes a counter (see [`crate::remote::room_session`]).
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use tokio::sync::mpsc;
 
 use crate::remote::protocol::Envelope;
+use crate::remote::room_session::{log_seal_failed, SealJob};
+
+/// One queued frame: ready to write, or still to be sealed at dequeue.
+pub enum OutFrame {
+    Ready(Envelope),
+    Seal(SealJob),
+}
+
+impl From<Envelope> for OutFrame {
+    fn from(env: Envelope) -> Self {
+        OutFrame::Ready(env)
+    }
+}
+
+impl OutFrame {
+    /// The envelope to write; `None` when sealing failed (the caller ends the
+    /// writer, which closes the socket and drops the room).
+    fn into_envelope(self) -> Option<Envelope> {
+        match self {
+            OutFrame::Ready(env) => Some(env),
+            OutFrame::Seal(job) => job.seal().map_err(|e| log_seal_failed(&e)).ok(),
+        }
+    }
+}
 
 /// Queue depth above which sheddable frames are dropped.
 ///
@@ -38,20 +66,20 @@ pub const OUTBOUND_HIGH_WATER: usize = 1024;
 /// Sender half: cloneable, non-blocking, depth-aware.
 #[derive(Clone)]
 pub struct OutboundTx {
-    tx: mpsc::UnboundedSender<Envelope>,
+    tx: mpsc::UnboundedSender<OutFrame>,
     depth: Arc<AtomicUsize>,
     shed: Arc<AtomicU64>,
 }
 
 /// Receiver half, owned by the socket writer task.
 pub struct OutboundRx {
-    rx: mpsc::UnboundedReceiver<Envelope>,
+    rx: mpsc::UnboundedReceiver<OutFrame>,
     depth: Arc<AtomicUsize>,
 }
 
 /// Create a connected pair.
 pub fn channel() -> (OutboundTx, OutboundRx) {
-    let (tx, rx) = mpsc::unbounded_channel::<Envelope>();
+    let (tx, rx) = mpsc::unbounded_channel::<OutFrame>();
     let depth = Arc::new(AtomicUsize::new(0));
     (
         OutboundTx {
@@ -68,10 +96,10 @@ impl OutboundTx {
     ///
     /// `Err(())` means the writer task is gone (socket closed) — callers treat
     /// that as "the room is gone" and stop.
-    pub fn send(&self, env: Envelope) -> Result<(), ()> {
+    pub fn send(&self, env: impl Into<OutFrame>) -> Result<(), ()> {
         // Count before sending so the receiver's decrement never underflows.
         self.depth.fetch_add(1, Ordering::Relaxed);
-        self.tx.send(env).map_err(|_| {
+        self.tx.send(env.into()).map_err(|_| {
             self.depth.fetch_sub(1, Ordering::Relaxed);
         })
     }
@@ -81,14 +109,14 @@ impl OutboundTx {
     /// Returns `Err(())` only when the writer is gone — a SHED frame is a normal
     /// outcome and reports `Ok(())`, because the caller has no useful recovery
     /// beyond carrying on.
-    pub fn send_lossy(&self, env: Envelope) -> Result<(), ()> {
+    pub fn send_lossy(&self, env: impl Into<OutFrame>) -> Result<(), ()> {
         self.offer(env).map(|_| ())
     }
 
     /// [`Self::send_lossy`] that tells the caller what happened: `Ok(true)`
     /// queued, `Ok(false)` shed — for a caller that must make up for a dropped
     /// frame (the remote-desktop IPC asks the Controller to resync).
-    pub fn offer(&self, env: Envelope) -> Result<bool, ()> {
+    pub fn offer(&self, env: impl Into<OutFrame>) -> Result<bool, ()> {
         if self.tx.is_closed() {
             return Err(());
         }
@@ -122,11 +150,12 @@ impl OutboundTx {
 }
 
 impl OutboundRx {
-    /// Await the next frame, keeping the depth gauge in step.
+    /// Await the next frame, keeping the depth gauge in step. A seal job is
+    /// sealed here; `None` also when sealing failed, which ends the writer.
     pub async fn recv(&mut self) -> Option<Envelope> {
-        let env = self.rx.recv().await?;
+        let frame = self.rx.recv().await?;
         self.depth.fetch_sub(1, Ordering::Relaxed);
-        Some(env)
+        frame.into_envelope()
     }
 
     /// Take an already-queued frame without awaiting. `Err(())` when the queue is
@@ -134,9 +163,9 @@ impl OutboundRx {
     #[allow(dead_code)]
     pub fn try_recv(&mut self) -> Result<Envelope, ()> {
         match self.rx.try_recv() {
-            Ok(env) => {
+            Ok(frame) => {
                 self.depth.fetch_sub(1, Ordering::Relaxed);
-                Ok(env)
+                frame.into_envelope().ok_or(())
             }
             Err(_) => Err(()),
         }

@@ -11,7 +11,8 @@
 //!
 //! Frame layout of the decoded `cipher` (see spec §4):
 //! `version(1B) | nonce(24B) | aead_ct`, with the version byte bound as AEAD
-//! associated data.
+//! associated data. The session channel uses framing v2 ([`v2`]): directional
+//! keys and an authenticated counter; v1 stays for the login channel.
 
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine as _;
@@ -25,6 +26,9 @@ use dryoc::classic::crypto_sign::{
     crypto_sign_detached, crypto_sign_seed_keypair, crypto_sign_verify_detached,
 };
 use dryoc::rng::copy_randombytes;
+
+pub mod v2;
+pub use v2::{Role, SessionV2, E2E_VERSION_V2};
 
 /// Wire format version carried as the first byte of every frame (spec §2).
 pub const E2E_VERSION: u8 = 0x01;
@@ -76,6 +80,12 @@ pub enum E2eError {
     WeakKex,
     /// AEAD decryption / authentication failed (tampered or wrong key).
     Decrypt,
+    /// A v2 frame whose counter is not newer than the last accepted one.
+    Replay,
+    /// A v2 frame sealed by this same side, fed back to it.
+    Reflected,
+    /// The v2 send counter has no value left; the session must end.
+    CounterExhausted,
 }
 
 impl core::fmt::Display for E2eError {
@@ -91,6 +101,9 @@ impl core::fmt::Display for E2eError {
             E2eError::Base64 => write!(f, "cipher is not valid base64"),
             E2eError::WeakKex => write!(f, "x25519 shared secret is degenerate"),
             E2eError::Decrypt => write!(f, "aead authentication failed"),
+            E2eError::Replay => write!(f, "replayed or reordered frame"),
+            E2eError::Reflected => write!(f, "frame sealed by this side"),
+            E2eError::CounterExhausted => write!(f, "send counter exhausted"),
         }
     }
 }
@@ -378,7 +391,7 @@ pub fn derive_effective_psk(link_secret_hex: &str, secret2: &str) -> [u8; KEY_LE
 // ---- helpers ----
 
 /// Converts a slice into a fixed array, erroring on length mismatch.
-fn to_array<const N: usize>(slice: &[u8], what: &'static str) -> Result<[u8; N], E2eError> {
+pub(crate) fn to_array<const N: usize>(slice: &[u8], what: &'static str) -> Result<[u8; N], E2eError> {
     slice.try_into().map_err(|_| E2eError::BadLength {
         what,
         expected: N,

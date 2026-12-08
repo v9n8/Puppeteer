@@ -59,7 +59,8 @@
     "verifiedFingerprint": "Verified host fingerprint: {fp}",
     "decodeErrorsTitle": "Some frames could not be decrypted/parsed",
     "disconnect": "Disconnect",
-    "newest": "Newest"
+    "newest": "Newest",
+    "handshakeAltered": "Connection refused: the handshake was altered on the way, possibly by the relay. Check the relay, then reload."
   },
   "otp": {
     "title": "Enter password or code",

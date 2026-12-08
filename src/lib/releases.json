@@ -7,6 +7,11 @@
         "kind": "changed",
         "en": "Remote password sign-in no longer accepts old cached web controller pages by default: if sign-in fails, reload the page. You can allow old pages again in Settings → Remote Control → Accept old controller pages.",
         "vi": "Đăng nhập từ xa bằng mật khẩu nay mặc định không nhận các trang web controller cũ còn lưu trong cache: nếu đăng nhập thất bại, hãy tải lại trang. Có thể cho phép lại trang cũ trong Settings → Remote Control → Chấp nhận trang điều khiển cũ."
+      },
+      {
+        "kind": "changed",
+        "en": "Remote control now rejects replayed messages. Outdated controllers are refused until updated: reload old open web tabs, redeploy a relay that still serves an older controller, and update older Puppeteer apps used for remote desktop.",
+        "vi": "Điều khiển từ xa nay từ chối các tin nhắn bị phát lại (replay). Controller cũ sẽ bị từ chối cho tới khi được cập nhật: tải lại các tab web cũ đang mở, deploy lại relay còn phục vụ controller cũ, và cập nhật các app Puppeteer cũ dùng cho remote desktop."
       }
     ]
   },

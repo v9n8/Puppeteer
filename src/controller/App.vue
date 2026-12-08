@@ -48,6 +48,7 @@ import {
 } from '@/lib/remoteInbox'
 import type { ComposerTurn } from './components/SessionComposer.vue'
 import { ControllerConnection, type AuthState, type ConnStatus, type SecretSource } from './connection'
+import { HANDSHAKE_ALTERED_ERROR } from './gateRefusal'
 import { createRunStore } from './runStore'
 import { requestPasteFile, type PasteSaveResult } from './pasteFile'
 import { readMarkCmd } from './readMark'
@@ -184,7 +185,7 @@ watch(
 )
 watch(
   () => conn.value?.state.lastError.value ?? null,
-  (v) => (lastError.value = v),
+  (v) => (lastError.value = v === HANDSHAKE_ALTERED_ERROR ? t('controller.session.handshakeAltered') : v),
   { immediate: true },
 )
 watch(

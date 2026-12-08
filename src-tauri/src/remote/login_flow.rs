@@ -35,6 +35,7 @@ pub async fn offer(db: &Db) -> Option<(Keypair, Option<Vec<u8>>, String)> {
         host_fingerprint: fingerprint,
         login_salt: salt.as_deref().map(pairing_hex),
         login_identity,
+        room_nonce: None,
     };
     let json = serde_json::to_vec(&offer).ok()?;
     Some((keypair, salt, base64::engine::general_purpose::STANDARD.encode(json)))

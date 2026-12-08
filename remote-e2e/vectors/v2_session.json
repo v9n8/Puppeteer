@@ -1,0 +1,66 @@
+{
+  "_note": "TEST VECTOR — DO NOT USE IN PRODUCTION. Keys/psk/nonces are fixed test data.",
+  "c2h_key_hex": "56c104c8b97f90c19a278b236a8873ab11dcf234eeab7354d98cc7b13337e0cd",
+  "controller_pk_hex": "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+  "controller_sk_hex": "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb",
+  "frames": [
+    {
+      "cipher_b64": "AgEAAAAAAAAAABAREhMUFRYXGBkaGxwdHh8gISIjJCUmJ+xxaiFEIEpqsJW7mUSfV7JqpFpvTDvaDppKUN9+m7A5m525VztltUrwGdRud/w=",
+      "counter": 0,
+      "dir": "h2c",
+      "nonce_hex": "101112131415161718191a1b1c1d1e1f2021222324252627",
+      "plaintext_utf8": "{\"kind\":\"session_token\",\"n\":0}"
+    },
+    {
+      "cipher_b64": "AgEAAAAAAAAAASAhIiMkJSYnKCkqKywtLi8wMTIzNDU2N+PlsXAZ25q+JAMkgjBt018shaWXzUZlOAj6bZjCrxzy8wlIo/6zLRDrJEoc",
+      "counter": 1,
+      "dir": "h2c",
+      "nonce_hex": "202122232425262728292a2b2c2d2e2f3031323334353637",
+      "plaintext_utf8": "{\"kind\":\"auth_result\",\"n\":1}"
+    },
+    {
+      "cipher_b64": "AgEAAAAAAAAAB3BxcnN0dXZ3eHl6e3x9fn+AgYKDhIWGh2fGtZIswgU26xKD1FgGs3Vx9jMDI6h96g4KgIoRS044+WEmTYuakQ==",
+      "counter": 7,
+      "dir": "h2c",
+      "nonce_hex": "707172737475767778797a7b7c7d7e7f8081828384858687",
+      "plaintext_utf8": "{\"kind\":\"stream\",\"n\":7}"
+    },
+    {
+      "cipher_b64": "AgIAAAAAAAAAAICBgoOEhYaHiImKi4yNjo+QkZKTlJWWlzDw/syyegqVuj/n4C/1fwcXUO+uqW3rIaGmaAPcLKav1qQfa4XNUsu6LhWB/2aV",
+      "counter": 0,
+      "dir": "c2h",
+      "nonce_hex": "808182838485868788898a8b8c8d8e8f9091929394959697",
+      "plaintext_utf8": "{\"action\":\"authenticate\",\"n\":0}"
+    },
+    {
+      "cipher_b64": "AgIAAAAAAAAAAZCRkpOUlZaXmJmam5ydnp+goaKjpKWmp+Tx6m+WyoF+xH5HKrvnZqIf5Wwmx9fAMzfPOlxBun7TxnhLs29Idylddy3aKQ==",
+      "counter": 1,
+      "dir": "c2h",
+      "nonce_hex": "909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7",
+      "plaintext_utf8": "{\"action\":\"ipc_invoke\",\"n\":1}"
+    }
+  ],
+  "h2c_key_hex": "0efc171a3759a40a62964c6649db3db06b12b6d52eae6d6ff73111f3fa75f9e7",
+  "host_pk_hex": "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a",
+  "host_sk_hex": "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+  "negatives": {
+    "altered_counter_b64": "AgIAAAAAAAAAAYCBgoOEhYaHiImKi4yNjo+QkZKTlJWWlzDw/syyegqVuj/n4C/1fwcXUO+uqW3rIaGmaAPcLKav1qQfa4XNUsu6LhWB/2aV",
+    "other_room_c2h_b64": "AgIAAAAAAAAAAKChoqOkpaanqKmqq6ytrq+wsbKztLW2t6/i7zsQUQZf5YtzrW+kqCrv/A2L8rJyFkEk4XClOb+e7y/YjJhECi++eKp1WBJK",
+    "reflected": "feed h2c counter 0 to the Host side -> reflected",
+    "replay": "deliver h2c counter 0 again after counter 1 -> replay",
+    "stale_gap": {
+      "cipher_b64": "AgEAAAAAAAAAAzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGRxP6FY0gyk/DxW41zS9cBBh3X+PaDsLxxJF5VidGcc9VmaKYh81Yjw==",
+      "counter": 3,
+      "dir": "h2c",
+      "nonce_hex": "303132333435363738393a3b3c3d3e3f4041424344454647",
+      "plaintext_utf8": "{\"kind\":\"stream\",\"n\":3}"
+    },
+    "v1_basic_json": "the basic.json cipher fed to v2 open -> unsupported version 1"
+  },
+  "other_room_h2c_key_hex": "b968a64d198db820b750664dc054636878d7de6dbca226dff61b76a1261c5343",
+  "other_room_nonce_hex": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+  "outdated_refusal_json": "{\"kind\":\"auth_result\",\"ok\":false,\"run_id\":\"r_1\",\"reason\":\"This controller is outdated. Reload the page or update Puppeteer, then sign in again.\"}",
+  "psk_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "room_nonce_hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+  "version": 2
+}

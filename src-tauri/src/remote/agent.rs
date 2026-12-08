@@ -32,10 +32,10 @@ use crate::remote::protocol::{
     CmdPayload, Envelope, FrameType, HandshakePayload, StreamPayload, FEATURE_MULTI_RUN,
     FEATURE_OUTPUT_BATCH,
 };
-use crate::remote::session::BoundSession;
+use crate::remote::{room_gate, session::BoundSession};
 use crate::runs::{BrokerApprovals, RunRegistry};
 use futures_util::{SinkExt, StreamExt};
-use remote_e2e::{derive_effective_psk, host_fingerprint, Session};
+use remote_e2e::{host_fingerprint, Session};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -755,11 +755,11 @@ async fn dispatch_inbound(
                 drop_room(deps, room_ctx, pending_room, forward_task).await;
             }
             // Offer the handshake and mint (or reuse) the OTP shown on the desktop.
-            let (host_pub, fp) = {
+            let (host_pub, fp, room_nonce) = {
                 let mut bound = deps.bound.lock().await;
                 let Some(b) = bound.as_mut() else { return; };
-                // A new room needs its own handshake answer before any gate.
-                b.controller_pub = None;
+                // A new room needs its own handshake answer and E2E nonce.
+                let room_nonce = b.begin_room();
                 // Reuse a still-live code (it may already be shown on the desktop
                 // via reveal) instead of rotating a fresh one out from under the
                 // user on every join; mint only when absent/expired.
@@ -778,10 +778,7 @@ async fn dispatch_inbound(
                         attempts_left,
                     },
                 );
-                (
-                    crate::remote::pairing_hex(&b.keypair.public),
-                    b.host_fingerprint.clone(),
-                )
+                (crate::remote::pairing_hex(&b.keypair.public), b.host_fingerprint.clone(), room_nonce)
             };
             *pending_room = Some(room_id.clone());
 
@@ -790,6 +787,7 @@ async fn dispatch_inbound(
                 host_fingerprint: fp,
                 login_salt: None,
                 login_identity: None,
+                room_nonce: Some(room_nonce),
             };
             if let Ok(json) = serde_json::to_vec(&offer) {
                 use base64::Engine as _;
@@ -839,7 +837,7 @@ async fn dispatch_inbound(
                 let plaintext = match ctx.session.open(cipher) {
                     Ok(pt) => pt,
                     Err(e) => {
-                        tracing::debug!(event = "remote_cmd_open_failed", error = %e);
+                        crate::remote::room_session::log_rejected(&e);
                         return;
                     }
                 };
@@ -865,15 +863,14 @@ async fn dispatch_inbound(
                 return;
             };
             let Some(cipher) = env.cipher.as_deref() else { return; };
-            try_authenticate_first_frame(
+            // Authenticated or refused as outdated → forget the pending room, so
+            // later commands take the authenticated path or go nowhere.
+            if try_authenticate_first_frame(
                 room_id, cipher, deps, out_tx, seq, rate, idem, idle,
                 room_ctx, forward_task,
             )
-            .await;
-            // Auth succeeded (room_ctx now set) → drop the stale `pending_room`
-            // so subsequent commands take the fast authenticated path instead of
-            // re-running the gate.
-            if room_ctx.is_some() {
+            .await
+            {
                 *pending_room = None;
             }
         }
@@ -947,7 +944,8 @@ async fn complete_handshake(
 
 /// Try to open the controller's first sealed frame with `session_secret` then
 /// `otp`. On success: authenticate, mint + persist a session token, send it,
-/// start the scoped forward loop, and dispatch the frame.
+/// start the scoped forward loop, and dispatch the frame. `true` = forget the
+/// pending room (authenticated, or refused as an outdated controller).
 #[allow(clippy::too_many_arguments)]
 async fn try_authenticate_first_frame(
     room_id: String,
@@ -960,15 +958,15 @@ async fn try_authenticate_first_frame(
     idle: &IdleClock,
     room_ctx: &mut Option<Arc<HandlerCtx>>,
     forward_task: &mut Option<tokio::task::JoinHandle<()>>,
-) {
+) -> bool {
     // Snapshot the fields we need to derive candidate keys (hold the lock only
     // briefly; open attempts are CPU-cheap).
-    let (link_secret, otp, session_secret, keypair, controller_pub, run_id, otp_expired, attempts_left) = {
+    let (link_secret, otp, session_secret, keypair, controller_pub, run_id, otp_expired, attempts_left, room_nonce) = {
         let bound = deps.bound.lock().await;
-        let Some(b) = bound.as_ref() else { return; };
+        let Some(b) = bound.as_ref() else { return false; };
         let Some(controller_pub) = b.controller_pub.clone() else {
             tracing::debug!(event = "remote_auth_no_controller_pub");
-            return;
+            return false;
         };
         (
             b.link_secret.clone(),
@@ -979,38 +977,22 @@ async fn try_authenticate_first_frame(
             b.run_id.clone(),
             b.otp_expired(Instant::now()),
             b.otp_attempts_left,
+            b.room_nonce,
         )
     };
 
-    // Try the reconnect key (session_secret) first, then — when the owner has set
-    // one — the master password, and finally the per-join OTP. Whichever `open`s
-    // authenticates. Both peers feed byte-identical inputs to
-    // `derive_effective_psk`, so a wrong secret simply yields a different key and
-    // every open fails — there is no comparison oracle. The master password and
-    // OTP share the `attempts_left` budget so brute force stays bounded.
-    let try_open = |secret2: &str| -> Option<(Session, Vec<u8>)> {
-        let psk = derive_effective_psk(&link_secret, secret2);
-        let session = Session::new(&psk, &keypair, &controller_pub).ok()?;
-        let pt = session.open(cipher).ok()?;
-        Some((session, pt))
-    };
-
+    // Reconnect secret, then master password, then OTP (`room_gate::secrets`);
+    // the gate frame's version byte picks v2 or the outdated-controller refusal.
     let master_password = crate::secrets::get_remote_master_password();
-    let opened = try_open(&session_secret)
-        .or_else(|| {
-            if attempts_left == 0 {
-                return None;
-            }
-            master_password.as_deref().and_then(|p| try_open(p))
-        })
-        .or_else(|| {
-            if otp_expired || attempts_left == 0 {
-                None
-            } else {
-                try_open(&otp)
-            }
-        });
-
+    let tried = room_gate::secrets(&session_secret, master_password.as_deref(), &otp, otp_expired, attempts_left);
+    let opened = match room_gate::open(&link_secret, &keypair, &controller_pub, room_nonce.as_ref(), &tried, cipher) {
+        room_gate::GateOpen::V2(s, p) => Some((s, p)),
+        room_gate::GateOpen::Outdated(v1) => {
+            room_gate::refuse_outdated(&deps.db, &deps.bound, out_tx, seq, &v1, &room_id).await;
+            return true;
+        }
+        room_gate::GateOpen::Failed => None,
+    };
     let Some((session, plaintext)) = opened else {
         // Auth failed. Decrement attempts; if exhausted/expired, invalidate.
         let (left, run) = {
@@ -1049,17 +1031,16 @@ async fn try_authenticate_first_frame(
                 reason: reason.to_string(),
             },
         );
-        return;
+        return false;
     };
 
-    // Authenticated. Build the session Arc, mark the bound session, mint a token.
-    let session = Arc::new(session);
+    // Authenticated. Mark the bound session, mint a token.
     let idle_expires = now_unix() + IDLE_TTL_SECS;
     idle.store(idle_expires, Ordering::SeqCst);
 
     let (token, rendezvous_code) = {
         let mut bound = deps.bound.lock().await;
-        let Some(b) = bound.as_mut() else { return; };
+        let Some(b) = bound.as_mut() else { return false; };
         b.authenticated = true;
         // Persist the session token credential (reconnect without OTP).
         let cred = crate::secrets::RemoteSession {
@@ -1087,8 +1068,7 @@ async fn try_authenticate_first_frame(
         login_identity: crate::remote::login_identity::pin(&deps.db).await,
     };
     if let Ok(json) = serde_json::to_vec(&token_payload) {
-        let c = session.seal(&json);
-        let _ = out_tx.send(Envelope::data(FrameType::Stream, &room_id, c, seq.next()));
+        let _ = out_tx.send(session.frame(FrameType::Stream, &room_id, json, seq.next()));
     }
     // Also send an explicit auth result for the controller UI.
     let auth_payload = StreamPayload::AuthResult {
@@ -1097,8 +1077,7 @@ async fn try_authenticate_first_frame(
         reason: None,
     };
     if let Ok(json) = serde_json::to_vec(&auth_payload) {
-        let c = session.seal(&json);
-        let _ = out_tx.send(Envelope::data(FrameType::Stream, &room_id, c, seq.next()));
+        let _ = out_tx.send(session.frame(FrameType::Stream, &room_id, json, seq.next()));
     }
 
     deps.connected.store(true, Ordering::SeqCst);
@@ -1244,6 +1223,7 @@ async fn try_authenticate_first_frame(
             tracing::debug!(event = "remote_first_frame_not_cmd");
         }
     }
+    true
 }
 
 // ---- Tauri event payloads ----

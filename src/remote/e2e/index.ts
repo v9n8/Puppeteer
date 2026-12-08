@@ -265,7 +265,7 @@ function lenPrefixed(bytes: Uint8Array): Uint8Array {
   return concat([new Uint8Array([n >> 8, n & 0xff]), bytes])
 }
 
-function assertLen(bytes: Uint8Array, expected: number, what: string): void {
+export function assertLen(bytes: Uint8Array, expected: number, what: string): void {
   if (bytes.length !== expected) {
     throw new E2eError(
       `bad length for ${what}: expected ${expected}, got ${bytes.length}`,
@@ -291,7 +291,7 @@ function compareBytes(a: Uint8Array, b: Uint8Array): number {
   return a.length - b.length
 }
 
-function concat(parts: readonly Uint8Array[]): Uint8Array {
+export function concat(parts: readonly Uint8Array[]): Uint8Array {
   let total = 0
   for (const p of parts) {
     total += p.length
@@ -305,6 +305,6 @@ function concat(parts: readonly Uint8Array[]): Uint8Array {
   return out
 }
 
-function textBytes(s: string): Uint8Array {
+export function textBytes(s: string): Uint8Array {
   return new TextEncoder().encode(s)
 }

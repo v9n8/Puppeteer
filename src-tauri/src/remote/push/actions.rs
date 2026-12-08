@@ -12,7 +12,7 @@
 use super::{send, store};
 use crate::remote::command::RejectReason;
 use crate::remote::handler::{accept, command_ack, reject, send_payload, HandlerCtx};
-use crate::remote::protocol::{CmdPayload, Envelope, FrameType, StreamPayload};
+use crate::remote::protocol::{CmdPayload, StreamPayload};
 use std::sync::Arc;
 use tauri::Manager;
 
@@ -224,7 +224,7 @@ async fn start_test(ctx: &HandlerCtx, cmd: &CmdPayload) -> Result<(), &'static s
 /// the room it came from: if that room is gone by then, the frame goes nowhere.
 struct Reply {
     db: crate::db::Db,
-    session: Arc<remote_e2e::Session>,
+    session: crate::remote::room_session::RoomSession,
     room_id: String,
     out: crate::remote::outbound::OutboundTx,
     seq: Arc<crate::remote::forwarder::SeqCounter>,
@@ -250,9 +250,8 @@ impl Reply {
             item_id: None,
             path: None,
         };
-        if let Ok(json) = serde_json::to_vec(&payload) {
-            let cipher = self.session.seal(&json);
-            let _ = self.out.send(Envelope::data(FrameType::Stream, &self.room_id, cipher, self.seq.next()));
+        if let Some(f) = crate::remote::forwarder::seal_stream(&self.session, &self.room_id, &payload, self.seq.next()) {
+            let _ = self.out.send(f);
         }
     }
 }

@@ -514,6 +514,7 @@ mod tests {
             host_fingerprint: "b".into(),
             login_salt,
             login_identity: None,
+            room_nonce: None,
         };
         assert_eq!(
             serde_json::to_string(&offer(None)).unwrap(),

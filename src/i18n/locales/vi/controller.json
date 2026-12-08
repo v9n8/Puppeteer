@@ -59,7 +59,8 @@
     "verifiedFingerprint": "Fingerprint host đã xác minh: {fp}",
     "decodeErrorsTitle": "Một số frame không thể giải mã/phân tích",
     "disconnect": "Ngắt kết nối",
-    "newest": "Mới nhất"
+    "newest": "Mới nhất",
+    "handshakeAltered": "Kết nối bị từ chối: quá trình bắt tay (handshake) đã bị sửa trên đường truyền, có thể do relay. Hãy kiểm tra relay rồi tải lại."
   },
   "otp": {
     "title": "Nhập mật khẩu hoặc mã",

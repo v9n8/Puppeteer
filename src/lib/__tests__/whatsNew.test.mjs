@@ -117,3 +117,13 @@ test('the notes tell the owner that old controller pages are refused', () => {
   assert.match(item.en, /Accept old controller pages/)
   assert.match(item.vi, /Chấp nhận trang điều khiển cũ/)
 })
+
+// New Hosts refuse controllers that predate replay protection; an old page can
+// only show the Host's English reason, so the owner learns it from the notes.
+test('the notes tell the owner that outdated controllers are refused', () => {
+  const upcoming = RELEASES.find((r) => r.version === '')
+  const item = upcoming?.items.find((i) => i.kind === 'changed' && /Outdated controllers/.test(i.en))
+  assert.ok(item, 'a changed item in the upcoming release about outdated controllers')
+  assert.match(item.en, /replayed messages/)
+  assert.match(item.vi, /Controller cũ/)
+})

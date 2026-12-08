@@ -57,9 +57,22 @@ pub struct BoundSession {
     /// The controller's ephemeral public key, captured from the handshake answer
     /// and used at the OTP gate to build the candidate E2E sessions.
     pub controller_pub: Option<Vec<u8>>,
+    /// This room's fresh Host nonce, mixed into the E2E v2 keys so a recorded
+    /// room cannot be replayed into a later one. Never persisted.
+    pub room_nonce: Option<[u8; remote_e2e::v2::ROOM_NONCE_LEN]>,
 }
 
 impl BoundSession {
+    /// Starts the handshake for a new room: forgets the last answer and draws
+    /// this room's nonce. Returns the nonce as hex for the offer.
+    pub fn begin_room(&mut self) -> String {
+        self.controller_pub = None;
+        let mut nonce = [0u8; remote_e2e::v2::ROOM_NONCE_LEN];
+        rand::thread_rng().fill_bytes(&mut nonce);
+        self.room_nonce = Some(nonce);
+        hex(&nonce)
+    }
+
     /// Whether the current OTP has expired (past its TTL).
     pub fn otp_expired(&self, now: Instant) -> bool {
         now >= self.otp_expires_at
@@ -152,6 +165,7 @@ pub fn generate(run_id: &str) -> Result<BoundSession, String> {
         authenticated: false,
         session_secret,
         controller_pub: None,
+        room_nonce: None,
     })
 }
 
@@ -186,6 +200,7 @@ pub fn rehydrate(cred: &crate::secrets::RemoteSession) -> Result<BoundSession, S
         authenticated: false,
         session_secret: cred.session_secret.clone(),
         controller_pub: None,
+        room_nonce: None,
     })
 }
 
@@ -320,6 +335,28 @@ mod tests {
         assert_eq!(s.rendezvous_code, "rv_reuse");
         assert_eq!(s.host_fingerprint, fp);
         assert!(!s.authenticated);
+    }
+
+    #[test]
+    fn every_room_draws_a_fresh_nonce_and_a_restart_keeps_none() {
+        let mut s = generate("r").unwrap();
+        assert!(s.room_nonce.is_none());
+        s.controller_pub = Some(vec![1; 32]);
+        let first = s.begin_room();
+        assert!(s.controller_pub.is_none(), "a new room needs its own answer");
+        assert_eq!(first.len(), 64);
+        assert_eq!(s.room_nonce.map(|n| hex(&n)), Some(first.clone()));
+        assert_ne!(s.begin_room(), first);
+        let cred = crate::secrets::RemoteSession {
+            run_id: "r".to_string(),
+            rendezvous_code: "rv".to_string(),
+            session_secret: s.session_secret.clone(),
+            host_pub: hex(&s.keypair.public),
+            host_secret: hex(&s.keypair.secret),
+            link_secret: s.link_secret.clone(),
+            idle_expires_at: 0,
+        };
+        assert!(rehydrate(&cred).unwrap().room_nonce.is_none(), "the nonce is never persisted");
     }
 
     #[test]

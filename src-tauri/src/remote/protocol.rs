@@ -893,6 +893,9 @@ pub enum HandshakePayload {
         /// Login slot only: the login identity's signature over this offer.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         login_identity: Option<super::login_identity::OfferIdentity>,
+        /// Session offers only: this room's Host nonce (hex). Present = E2E v2.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        room_nonce: Option<String>,
     },
     /// Controller → Host: answer with the Controller's ephemeral public key.
     HsAnswer {

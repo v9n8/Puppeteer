@@ -12,14 +12,14 @@ use crate::db::Db;
 use crate::remote::bus::{RemoteBus, RemoteRunEvent};
 use crate::remote::outbound::OutboundTx;
 use crate::remote::protocol::{
-    ClaudeAccountChoice, ClaudeAccountUsage, DiscoveredModel, EngineOption, Envelope, FrameType,
+    ClaudeAccountChoice, ClaudeAccountUsage, DiscoveredModel, EngineOption, FrameType,
     ModelOption,
     OutputLine, ProjectInfo,
     RunInfo,
     SlashCommandInfo,
     StreamPayload,
 };
-use remote_e2e::Session;
+use crate::remote::{outbound::OutFrame, room_session::RoomSession};
 use sqlx::Row;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -50,17 +50,16 @@ impl SeqCounter {
     }
 }
 
-/// Seal a stream payload into an envelope, or `None` if serialization/sealing
+/// A stream payload as a frame sealed at dequeue, or `None` if serialization
 /// fails (never panics on the network path).
 pub(crate) fn seal_stream(
-    session: &Session,
+    session: &RoomSession,
     room_id: &str,
     payload: &StreamPayload,
     seq: u64,
-) -> Option<Envelope> {
+) -> Option<OutFrame> {
     let json = serde_json::to_vec(payload).ok()?;
-    let cipher = session.seal(&json);
-    Some(Envelope::data(FrameType::Stream, room_id, cipher, seq))
+    Some(session.frame(FrameType::Stream, room_id, json, seq))
 }
 
 /// Map a tapped [`RemoteRunEvent`] to the wire [`StreamPayload`]; `None` for
@@ -191,7 +190,7 @@ pub struct ForwardScope {
 /// meta, usage) uses the non-droppable path.
 pub async fn forward_loop(
     bus: RemoteBus,
-    session: Arc<Session>,
+    session: RoomSession,
     room_id: String,
     out: OutboundTx,
     seq: Arc<SeqCounter>,
@@ -360,7 +359,7 @@ impl ForwardScope {
 fn flush_run(
     buffered: &mut HashMap<String, Vec<OutputLine>>,
     run_id: &str,
-    session: &Session,
+    session: &RoomSession,
     room_id: &str,
     out: &OutboundTx,
     seq: &SeqCounter,
@@ -382,7 +381,7 @@ fn flush_run(
 /// Drain every run's buffer. `Err(())` means the room/writer is gone.
 fn flush_all(
     buffered: &mut HashMap<String, Vec<OutputLine>>,
-    session: &Session,
+    session: &RoomSession,
     room_id: &str,
     out: &OutboundTx,
     seq: &SeqCounter,
@@ -451,7 +450,7 @@ pub async fn build_run_list(db: &Db, only_run_id: Option<&str>) -> Vec<RunInfo> 
 /// Seal + send a fresh (scoped) run-list snapshot to the Controller.
 pub async fn send_run_list(
     db: &Db,
-    session: &Session,
+    session: &RoomSession,
     room_id: &str,
     out: &OutboundTx,
     seq: &SeqCounter,
@@ -470,7 +469,7 @@ pub async fn send_run_list(
 pub async fn send_run_meta(
     db: &Db,
     store: &crate::remote::RunMetaStore,
-    session: &Session,
+    session: &RoomSession,
     room_id: &str,
     out: &OutboundTx,
     seq: &SeqCounter,
@@ -525,7 +524,7 @@ pub fn slash_command_list() -> Vec<SlashCommandInfo> {
 
 /// Seal + send the slash-command list to the Controller.
 pub async fn send_slash_command_list(
-    session: &Session,
+    session: &RoomSession,
     room_id: &str,
     out: &OutboundTx,
     seq: &SeqCounter,
@@ -589,7 +588,7 @@ pub fn engine_model_options() -> Vec<EngineOption> {
 /// the two selectors offering different lists.
 pub async fn send_engine_model_options(
     db: &Db,
-    session: &Session,
+    session: &RoomSession,
     room_id: &str,
     out: &OutboundTx,
     seq: &SeqCounter,
@@ -642,7 +641,7 @@ pub async fn send_engine_model_options(
 /// Reuses `stats::budget_status`, the off-Tauri-path badge builder.
 pub async fn send_plan_usage(
     db: &Db,
-    session: &Session,
+    session: &RoomSession,
     room_id: &str,
     out: &OutboundTx,
     seq: &SeqCounter,
@@ -702,7 +701,7 @@ pub async fn send_plan_usage(
 /// with the same look. Unset keys fall back to the desktop defaults.
 pub async fn send_appearance(
     db: &Db,
-    session: &Session,
+    session: &RoomSession,
     room_id: &str,
     out: &OutboundTx,
     seq: &SeqCounter,
@@ -731,7 +730,7 @@ pub async fn send_appearance(
 /// light. Used for @mention completion in the controller composer.
 pub async fn send_project_file_list(
     db: &Db,
-    session: &Session,
+    session: &RoomSession,
     room_id: &str,
     out: &OutboundTx,
     seq: &SeqCounter,
@@ -814,7 +813,7 @@ pub async fn build_project_list(db: &Db) -> Vec<ProjectInfo> {
 /// Seal + send the project list to the Controller.
 pub async fn send_project_list(
     db: &Db,
-    session: &Session,
+    session: &RoomSession,
     room_id: &str,
     out: &OutboundTx,
     seq: &SeqCounter,
@@ -853,7 +852,7 @@ fn log_tail(path: &std::path::Path) -> Vec<String> {
 /// `done = true`; live stream then continues without overlap because the
 /// Controller only started receiving live events after it joined.
 pub async fn replay_history(
-    session: &Session,
+    session: &RoomSession,
     room_id: &str,
     run_id: &str,
     log_path: &std::path::Path,
@@ -897,16 +896,10 @@ pub async fn replay_history(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use remote_e2e::Keypair;
     use std::io::Write;
 
-    fn test_session() -> Session {
-        // Two ephemeral keypairs + a shared psk → a real session key. Both ends
-        // derive the same key; here we just need any valid Session to seal with.
-        let a = Keypair::generate();
-        let b = Keypair::generate();
-        // psk must be >= 16 bytes (BLAKE2b keyed key minimum).
-        Session::new(b"unit-test-psk-0123456789", &a, &b.public).unwrap()
+    fn test_session() -> RoomSession {
+        RoomSession::test_pair().0
     }
 
     fn scope(multi_run: bool, subscribed: &[&str]) -> ForwardScope {
@@ -1089,11 +1082,7 @@ mod tests {
     #[test]
     fn replay_caps_to_max_lines_keeping_newest() {
         // Build a session for opening the sealed frames to verify content.
-        let a = Keypair::generate();
-        let b = Keypair::generate();
-        let psk = b"replay-test-psk-0123456789";
-        let host = Session::new(psk, &a, &b.public).unwrap();
-        let ctrl = Session::new(psk, &b, &a.public).unwrap();
+        let (host, ctrl) = RoomSession::test_pair();
 
         // Log with more than REPLAY_MAX_LINES lines.
         let path = temp_log("replay");
@@ -1135,11 +1124,7 @@ mod tests {
 
     #[test]
     fn replay_reads_only_the_end_of_a_huge_log() {
-        let a = Keypair::generate();
-        let b = Keypair::generate();
-        let psk = b"replay-test-psk-0123456789";
-        let host = Session::new(psk, &a, &b.public).unwrap();
-        let ctrl = Session::new(psk, &b, &a.public).unwrap();
+        let (host, ctrl) = RoomSession::test_pair();
 
         // Few lines, many bytes: the line cap alone would still read it whole.
         let path = temp_log("replay-huge");
@@ -1207,7 +1192,7 @@ mod tests {
         ] {
             sqlx::query(sql).execute(&db).await.unwrap();
         }
-        let session = Arc::new(test_session());
+        let (session, ctrl) = RoomSession::test_pair();
         let bus = RemoteBus::new();
         let (tx, mut rx) = crate::remote::outbound::channel();
         let task = tokio::spawn(forward_loop(
@@ -1230,8 +1215,8 @@ mod tests {
         };
         let second = rx.recv().await.unwrap();
         task.abort();
-        let open = |env: Envelope| -> StreamPayload {
-            serde_json::from_slice(&session.open(env.cipher.as_deref().unwrap()).unwrap()).unwrap()
+        let open = |env: crate::remote::protocol::Envelope| -> StreamPayload {
+            serde_json::from_slice(&ctrl.open(env.cipher.as_deref().unwrap()).unwrap()).unwrap()
         };
         let StreamPayload::RunList { runs } = open(first) else { panic!("expected run_list") };
         assert_eq!(runs.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["r_live"]);

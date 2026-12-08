@@ -17,7 +17,7 @@
  * plaintext, no `link_secret`/OTP are ever logged.
  */
 import { ref, type Ref } from 'vue'
-import { ready as e2eReady, generateKeypair, type Keypair, type Session } from '@/remote/e2e'
+import { ready as e2eReady, generateKeypair, type Keypair } from '@/remote/e2e'
 import {
   base64ToUtf8,
   cmdFrame,
@@ -46,7 +46,9 @@ import {
   type SessionLinkPayload,
   type StreamPayload,
 } from './protocol'
-import { verifyOffer, deriveSessionKey, sessionSecretBytes, HandshakeError } from './handshake'
+import { verifyOffer, sessionSecretBytes, HandshakeError } from './handshake'
+import { deriveWireSession, offerRoomNonce, type WireSession } from './wireSession'
+import { gateRefusalError } from './gateRefusal'
 import * as tokenStore from './sessionTokenStore'
 import { savePinFrom } from './loginPinStore'
 
@@ -192,7 +194,9 @@ export class ControllerConnection {
   private authMode: AuthMode
 
   private ws: WebSocket | null = null
-  private session: Session | null = null
+  private session: WireSession | null = null
+  /** The offer's E2E v2 room nonce; null = the Host speaks v1 (or it was stripped). */
+  private roomNonce: Uint8Array | null = null
   private seq = 0
   /** Set once the first drop starts the reconnect window; null while stable. */
   private reconnectDeadline: number | null = null
@@ -447,7 +451,15 @@ export class ControllerConnection {
   private sendSealedCommand(cmd: CmdPayload): boolean {
     if (!this.session || !this.ws || this.ws.readyState !== WebSocket.OPEN || !this.state.roomId.value) return false
     const plaintext = new TextEncoder().encode(JSON.stringify(cmd))
-    const cipher = this.session.seal(plaintext)
+    let cipher: string
+    try {
+      // Seal + send in one synchronous step keeps the wire in counter order.
+      cipher = this.session.seal(plaintext)
+    } catch {
+      // The v2 send counter ran out: this room is done.
+      this.restart('Session lost — reconnecting…')
+      return false
+    }
     try {
       this.ws.send(JSON.stringify(cmdFrame(this.state.roomId.value, cipher, this.nextSeq())))
     } catch {
@@ -598,6 +610,7 @@ export class ControllerConnection {
     this.session = null
     this.hostPub = null
     this.myKeypair = null
+    this.roomNonce = null
     this.state.roomId.value = null
     // Always a plain join: the relay routes it to whichever socket the Host is
     // on now, and a newer join replaces any stale room of ours.
@@ -715,6 +728,7 @@ export class ControllerConnection {
       // known yet. The answer gives the Host our public key; the first sealed
       // cmd (the OTP/token gate) follows once the secret is known.
       this.hostPub = verifyOffer(offerJson, this.link.host_fingerprint)
+      this.roomNonce = offerRoomNonce(offerJson)
       this.state.hostFingerprint.value = this.link.host_fingerprint
       if (!this.myKeypair) this.myKeypair = generateKeypair()
       this.sendEnvelope(
@@ -757,8 +771,7 @@ export class ControllerConnection {
     if (!this.hostPub || !this.myKeypair || !this.secret || !this.state.roomId.value) return
     try {
       const psk = sessionSecretBytes(this.link.link_secret, this.currentSecret2())
-      const { session } = deriveSessionKey(this.hostPub, psk, this.myKeypair)
-      this.session = session
+      this.session = deriveWireSession(this.hostPub, psk, this.myKeypair, this.roomNonce)
     } catch (e) {
       this.failTerminal(e instanceof HandshakeError ? e.message : 'Handshake failed')
       return
@@ -862,7 +875,7 @@ export class ControllerConnection {
       return
     }
     if (payload.kind === 'auth_result') {
-      if (!payload.ok) this.failAuth(payload.reason || 'Authentication failed — please try again.')
+      if (!payload.ok) this.onGateRefused(payload.reason)
       // ok:true is redundant with session_token; wait for the token.
       return
     }
@@ -932,10 +945,17 @@ export class ControllerConnection {
     this.sendCommand(requestHistoryCmd(this.link.run_id))
   }
 
+  /** An authentic `auth_result{ok:false}`. On v1 it can only mean a stripped
+   * advertisement: keep the (valid) token, a tampering relay must not force a new sign-in. */
+  private onGateRefused(reason?: string | null): void {
+    this.clearVerdictTimer()
+    this.failAuth(gateRefusalError(this.roomNonce !== null, reason), this.roomNonce === null)
+  }
+
   /** OTP rejected / expired / exhausted (or an equivalent silent close). The UI
    * re-prompts for the OTP; we clear any stale token and stop retrying. */
-  private failAuth(message: string): void {
-    if (!this.opts.ipc) tokenStore.clear()
+  private failAuth(message: string, keepToken = false): void {
+    if (!this.opts.ipc && !keepToken) tokenStore.clear()
     this.state.auth.value = 'failed'
     this.otpAttemptAt = null
     this.awaitingHostSince = null

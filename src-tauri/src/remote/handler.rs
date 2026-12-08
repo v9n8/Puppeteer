@@ -24,14 +24,14 @@ use crate::remote::command::{
 };
 use crate::remote::forwarder::{
     replay_history, run_log_path, send_engine_model_options, send_plan_usage,
-    send_project_file_list, send_project_list, send_run_list, send_slash_command_list, SeqCounter,
+    seal_stream, send_project_file_list, send_project_list, send_run_list, send_slash_command_list, SeqCounter,
 };
 use crate::remote::outbound::OutboundTx;
 use crate::features::{self, ModuleState};
 use crate::remote::{FocusRun, RunSubscriptions, DESKTOP_FEATURE, TRANSFER_FEATURE};
-use crate::remote::protocol::{CmdPayload, Envelope, FrameType, ImageAttachmentWire, StreamPayload};
+use crate::remote::protocol::{CmdPayload, ImageAttachmentWire, StreamPayload};
 use crate::runs::{BrokerApprovals, RunRegistry};
-use remote_e2e::Session;
+use crate::remote::room_session::RoomSession;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
@@ -67,7 +67,7 @@ pub struct HandlerCtx {
     pub db: Db,
     pub registry: RunRegistry,
     pub broker_approvals: BrokerApprovals,
-    pub session: Arc<Session>,
+    pub session: RoomSession,
     pub room_id: String,
     /// The run the session link was minted for. Always subscribed, and the only
     /// run a legacy (non-`multi_run`) Controller may touch.
@@ -189,18 +189,14 @@ async fn notice(ctx: &HandlerCtx, run_id: Option<String>, text: &str) {
         run_id,
         text: text.to_string(),
     };
-    if let Ok(json) = serde_json::to_vec(&payload) {
-        let cipher = ctx.session.seal(&json);
-        let env = Envelope::data(FrameType::Stream, &ctx.room_id, cipher, ctx.seq.next());
-        let _ = ctx.out.send(env);
+    if let Some(f) = seal_stream(&ctx.session, &ctx.room_id, &payload, ctx.seq.next()) {
+        let _ = ctx.out.send(f);
     }
 }
 
 pub(super) async fn send_payload(ctx: &HandlerCtx, payload: StreamPayload) {
-    if let Ok(json) = serde_json::to_vec(&payload) {
-        let cipher = ctx.session.seal(&json);
-        let env = Envelope::data(FrameType::Stream, &ctx.room_id, cipher, ctx.seq.next());
-        let _ = ctx.out.send(env);
+    if let Some(f) = seal_stream(&ctx.session, &ctx.room_id, &payload, ctx.seq.next()) {
+        let _ = ctx.out.send(f);
     }
 }
 

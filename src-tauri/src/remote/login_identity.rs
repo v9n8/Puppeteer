@@ -140,6 +140,7 @@ mod tests {
             host_fingerprint: "b".into(),
             login_salt: None,
             login_identity: None,
+            room_nonce: None,
         };
         let v = serde_json::to_value(&session_offer).unwrap();
         assert!(v.get("login_identity").is_none(), "the pre-auth session offer never advertises it");
