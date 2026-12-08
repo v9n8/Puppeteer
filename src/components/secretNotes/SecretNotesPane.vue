@@ -41,7 +41,7 @@ import { useToast } from '@/composables/useToast'
 import { useRegularNoteRows } from '@/composables/useRegularNoteRows'
 import { setVaultOpenHere } from '@/composables/useVaultOpenGuard'
 import { useProjectsStore } from '@/stores/projects'
-import type { SecretNotesWindowSelect } from '@/lib/secretNotesWindow'
+import type { NotesSelect } from '@/lib/notesScope'
 import { openItemCreateWindow } from '@/lib/itemWindow'
 import { parseAutoLockMinutes, revealCountdown } from '@/lib/secretVaultTimers'
 import { EMPTY_WORK, patchFor, type NoteFieldsPatch, type NoteKind, type NoteWorkFields } from '@/lib/noteWork'
@@ -654,7 +654,7 @@ async function confirmLeave(): Promise<boolean> {
 }
 
 /** Opened again from the app: re-point the project scope and / or select a note. */
-function applySelect(p: SecretNotesWindowSelect) {
+function applySelect(p: Pick<NotesSelect, 'projectId' | 'id'>) {
   if (p.projectId !== undefined) {
     contextProjectId.value = p.projectId ?? null
     projectFilter.value = p.projectId ?? ''

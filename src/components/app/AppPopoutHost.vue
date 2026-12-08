@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Every window that is not the main one: the bare pop-outs (file viewer,
-// permission prompt, new note, Notes, Secret notes, Slack, PR Inbox,
+// permission prompt, new note, Notes, Slack, PR Inbox,
 // Calendar, File Transfer, Settings, Stats) and the session pop-out. App.vue
 // renders this instead of the main window's chrome.
 import { computed } from 'vue'
@@ -14,7 +14,6 @@ import { ConfirmModal, PromptModal, ToastHost } from '@/components/ui'
 import ImageCompareHost from '@/components/ImageCompareHost.vue'
 import WindowsOverlay from '@/components/windows/WindowsOverlay.vue'
 import ItemWindow from '@/views/ItemWindow.vue'
-import ItemListWindow from '@/views/ItemListWindow.vue'
 import SecretNotesWindow from '@/views/SecretNotesWindow.vue'
 import SlackThreadsWindow from '@/views/SlackThreadsWindow.vue'
 import PrInboxWindow from '@/views/PrInboxWindow.vue'
@@ -27,7 +26,6 @@ import {
   IS_CALENDAR_WINDOW as isCalendarWindow,
   IS_FILE_TRANSFER_WINDOW as isFileTransferWindow,
   IS_FILE_WINDOW as isFileWindow,
-  IS_ITEM_LIST_WINDOW as isItemListWindow,
   IS_ITEM_WINDOW as isItemWindow,
   IS_PERMISSION_WINDOW as isPermissionWindow,
   IS_PR_INBOX_WINDOW as isPrInboxWindow,
@@ -72,10 +70,7 @@ const { t } = useI18n()
   <!-- THE new-note window: the capture window notes are written in. -->
   <ItemWindow v-else-if="isItemWindow" />
 
-  <!-- THE Notes window: stands beside the main window, replacing the drawer. -->
-  <ItemListWindow v-else-if="isItemListWindow" />
-
-  <!-- THE Secret notes window: the password-sealed vault (local only). -->
+  <!-- THE Notes window: regular notes and the password-sealed vault (local only). -->
   <SecretNotesWindow v-else-if="isSecretNotesWindow" />
 
   <!-- THE Slack threads window: Slack-like reader of the fetched + translated threads. -->

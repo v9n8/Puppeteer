@@ -63,7 +63,9 @@ test('existing names stay the same', () => {
   assert.equal(windowNameFor('fileviewer-1', 'a.ts', en), 'a.ts')
   assert.equal(windowNameFor('fileviewer-1', 'Puppeteer', en), 'File Viewer')
   assert.equal(windowNameFor('item-create', 'Puppeteer', en), 'New Item')
-  assert.equal(windowNameFor('item-list-note', 'Puppeteer', en), 'Notes')
+  // NT-06: one Notes window (label secret-notes), never named after a note's title.
+  assert.equal(windowNameFor('secret-notes', 'Notes — Puppeteer', en), 'Notes')
+  assert.equal(windowNameFor('secret-notes', 'My secret', en), 'Notes')
   assert.equal(windowNameFor('stats', 'whatever', en), locale('en', 'stats').title)
   assert.equal(windowNameFor('settings', 'Settings › A › B', en), locale('en', 'nav').settings)
   assert.equal(windowNameFor('remote-desktop', '', en), 'Remote Puppeteer')

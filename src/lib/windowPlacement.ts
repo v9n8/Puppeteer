@@ -56,7 +56,7 @@ export function loadPlacements(): PlacementMap {
 }
 
 export function getOpenMode(screen: DetachableScreen): OpenMode {
-  return openModeOf(loadPlacements(), screen)
+  return openModeOf(loadPlacements(), screen, side() === 'remote')
 }
 
 export function setOpenMode(screen: DetachableScreen, mode: OpenMode): void {

@@ -17,7 +17,7 @@ export const GROUP_LABEL_KEYS: Record<SidebarGroupId, string | null> = {
 /** Sidebar order. An id missing here sorts last, in the order it came in. */
 const ORDER: readonly string[] = [
   '/session', '/board', '/projects', '/running', '/schedules',
-  '/notes', '/calendar', '/pr-inbox', '/slack', 'secret-notes',
+  '/notes', '/calendar', '/pr-inbox', '/slack',
   '/library', '/servers',
   '/stats', '/trash', '/settings',
 ]
@@ -61,8 +61,6 @@ export function sidebarGroups<T extends SidebarSource>(items: readonly T[], tree
 export function navActive(id: string, routePath: string): boolean {
   if (id === '/session') return /^\/projects\/[^/]+(\/run\/[^/]+)?\/?$/.test(routePath)
   if (id === '/projects') return routePath === '/projects' || routePath === '/projects/'
-  // The window button has no route of its own; merged into the main window it is /secret-notes.
-  if (id === 'secret-notes') return routePath === '/secret-notes' || routePath.startsWith('/secret-notes/')
   return routePath === id || routePath.startsWith(`${id}/`)
 }
 

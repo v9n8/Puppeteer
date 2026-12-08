@@ -9,7 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { Hash, Link2, Plus, Slack, StickyNote } from 'lucide-vue-next'
 import { DropdownMenu, DropdownItem, DropdownSeparator } from '@/components/ui'
 import { openSlackWindow } from '@/lib/slackWindow'
-import { openItemListWindow } from '@/lib/itemListWindow'
+import { openNotesFromPopout } from '@/lib/secretNotesWindow'
 import { firstLine } from '@/lib/itemText'
 import { linkSummary } from '@/lib/sessionInfoBar'
 import type { RunLinkedItem } from '@/lib/sessionLinks'
@@ -47,7 +47,7 @@ function itemLabel(it: RunLinkedItem): string {
 }
 
 function openNote(id: string) {
-  openItemListWindow('note', { id }).catch((err) => console.error('[SessionLinksMenu] cannot open window', err))
+  openNotesFromPopout({ id }).catch((err) => console.error('[SessionLinksMenu] cannot open Notes', err))
 }
 </script>
 

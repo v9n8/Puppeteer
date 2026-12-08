@@ -28,7 +28,9 @@ export const DETACHABLE_SCREENS: readonly DetachableScreen[] = [
 const WINDOW_KINDS: readonly WindowKind[] = [...DETACHABLE_SCREENS, 'session', 'file']
 const OPEN_MODES: readonly OpenMode[] = ['main', 'window']
 
-// Secret notes and File transfer keep to their own window unless the user merges them (audit §5).
+// File transfer keeps to its own window unless the user merges it (audit §5).
+// 'secret-notes' is the Secret notes screen merged into Notes (NT-06): only its saved
+// mode is still read, once, by notesOpenMode.
 export const DEFAULT_OPEN_MODE: Record<DetachableScreen, OpenMode> = {
   notes: 'main',
   slack: 'main',
@@ -98,7 +100,9 @@ export function serializePlacements(all: { local: PlacementMap; remote: Placemen
   return JSON.stringify({ v: PLACEMENT_VERSION, local: all.local, remote: all.remote })
 }
 
-export function openModeOf(map: PlacementMap, screen: DetachableScreen): OpenMode {
+/** `remote`: the set of a remote-desktop window (see notesOpenMode). */
+export function openModeOf(map: PlacementMap, screen: DetachableScreen, remote = false): OpenMode {
+  if (screen === 'notes') return notesOpenMode(map, remote)
   return map[screen]?.mode ?? DEFAULT_OPEN_MODE[screen]
 }
 
@@ -106,17 +110,21 @@ export function openModeOf(map: PlacementMap, screen: DetachableScreen): OpenMod
  * Where the one Notes screen opens (NT-06, DEC-6). Notes and Secret notes used to be
  * two screens: a mode saved for Notes wins; else Secret notes saved as its own window
  * keeps the merged screen there (its default `window` is not a choice); else the main window.
+ * A remote desktop (`remote`) keeps the Secret notes default, its own window: copying a
+ * secret note onto this machine works only from that window (`remote-secret-notes`).
  */
-export function notesOpenMode(map: PlacementMap): OpenMode {
+export function notesOpenMode(map: PlacementMap, remote = false): OpenMode {
   const notes = map.notes?.mode
   if (notes) return notes
-  return map['secret-notes']?.mode === 'window' ? 'window' : 'main'
+  const secret = map['secret-notes']?.mode
+  if (remote) return secret ?? 'window'
+  return secret === 'window' ? 'window' : 'main'
 }
 
 /** The open mode of every detachable screen (defaults filled in). */
-export function openModesOf(map: PlacementMap): Record<DetachableScreen, OpenMode> {
+export function openModesOf(map: PlacementMap, remote = false): Record<DetachableScreen, OpenMode> {
   const modes = { ...DEFAULT_OPEN_MODE }
-  for (const screen of DETACHABLE_SCREENS) modes[screen] = openModeOf(map, screen)
+  for (const screen of DETACHABLE_SCREENS) modes[screen] = openModeOf(map, screen, remote)
   return modes
 }
 

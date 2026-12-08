@@ -93,6 +93,16 @@ test('notesOpenMode: a saved Notes choice wins, then Secret notes saved as its o
   assert.equal(notesOpenMode({ 'secret-notes': { mode: 'main' } }), 'main')
   assert.equal(notesOpenMode({ 'secret-notes': { bounds: MAIN } }), 'main')
   assert.equal(notesOpenMode({ notes: { bounds: MAIN }, 'secret-notes': { mode: 'window' } }), 'window')
+  // A remote desktop: its own window unless a choice was saved (Copy of a secret note works only there).
+  assert.equal(notesOpenMode({}, true), 'window')
+  assert.equal(notesOpenMode({ 'secret-notes': { mode: 'main' } }, true), 'main')
+  assert.equal(notesOpenMode({ notes: { mode: 'main' } }, true), 'main')
+  assert.equal(openModeOf({}, 'notes', true), 'window')
+  assert.equal(openModesOf({}, true).notes, 'window')
+  // The Notes screen's mode is this merge.
+  assert.equal(openModeOf({ 'secret-notes': { mode: 'window' } }, 'notes'), 'window')
+  assert.equal(openModeOf({}, 'notes'), 'main')
+  assert.equal(openModesOf({ 'secret-notes': { mode: 'window' } }).notes, 'window')
   // Read from storage as the app reads it.
   const stored = serializePlacements({ local: { 'secret-notes': { mode: 'window' } }, remote: {} })
   assert.equal(notesOpenMode(parsePlacements(stored).local), 'window')

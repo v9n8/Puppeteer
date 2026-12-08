@@ -345,7 +345,7 @@ fn the_bridge_gets_only_its_own_minimal_capability() {
             assert_eq!(cap["permissions"], serde_json::json!(["core:event:allow-listen", "core:event:allow-unlisten"]));
         } else {
             // The remote-desktop windows (controlling side) keep theirs.
-            for label in ["remote-desktop", "remote-session-abc", "remote-fileviewer-x", "remote-item-list-note"] {
+            for label in ["remote-desktop", "remote-session-abc", "remote-fileviewer-x", "remote-secret-notes"] {
                 assert!(windows.iter().any(|w| window_matches(w, label)), "{label}");
             }
         }

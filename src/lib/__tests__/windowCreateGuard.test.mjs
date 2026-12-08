@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 const FILES = [
-  'itemListWindow', 'slackWindow', 'prInboxWindow',
+  'slackWindow', 'prInboxWindow',
   'fileTransferWindow', 'secretNotesWindow', 'settingsWindow', 'calendarWindow',
 ]
 const src = (name) => readFileSync(new URL(`../${name}.ts`, import.meta.url), 'utf8')

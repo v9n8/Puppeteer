@@ -9,8 +9,7 @@ import { useAppSettingsStore } from '@/stores/appSettings'
 import { useFeaturesStore } from '@/stores/features'
 import { ITEM_CHANGED } from '@/lib/itemWindow'
 import { SECRET_VAULT_EVENT } from '@/lib/secretVault'
-import { openItemListWindow } from '@/lib/itemListWindow'
-import { openSecretNotes } from '@/lib/secretNotesWindow'
+import { openNotes } from '@/lib/secretNotesWindow'
 import {
   MAX_TIMER_MS, nextTimerDelay, parseLeadMinutes, planReminders, reminderNotification, type ReminderWords,
 } from '@/lib/noteReminders'
@@ -103,10 +102,9 @@ async function plan() {
   if (!unmounted) timer = setTimeout(() => void refresh(), nextTimerDelay(due, now))
 }
 
-/** Where a clicked reminder lands. The one Notes screen (NT-06) retargets this function only. */
+/** Where a clicked reminder lands: the note on the Notes screen; a secret one in scope Secret (behind the gate). */
 async function openRemindedNote({ kind, id }: NoteReminderClicked) {
-  if (kind === 'secret') await openSecretNotes(router, { id })
-  else await openItemListWindow('note', { id })
+  await openNotes(router, kind === 'secret' ? { scope: 'secret', id } : { id })
 }
 
 async function listenTo(event: string, handler: (payload: unknown) => void) {

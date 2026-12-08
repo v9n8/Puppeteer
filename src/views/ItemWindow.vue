@@ -3,8 +3,8 @@
 // `?itemWindow=1&mode=create&…`): QuickCaptureForm; it stays open so several
 // thoughts can be captured in a row.
 //
-// Reading and editing an existing note happen in the Notes window
-// (lib/itemListWindow). This window saves straight to the shared SQLite DB
+// Reading and editing an existing note happen on the Notes screen
+// (lib/secretNotesWindow). This window saves straight to the shared SQLite DB
 // through the Pinia stores, then broadcasts ITEM_CHANGED so those windows (other
 // webviews, with their own store copies) refetch.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'

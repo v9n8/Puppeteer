@@ -8,9 +8,9 @@ import { prInboxTarget } from '../lib/prInboxWindow'
 import { calendarTarget } from '../lib/calendarWindow'
 import { STATS_PATH, openStatsWindow, statsTarget } from '../lib/statsWindow'
 import { statsTabFromQuery } from '../lib/statsTab'
-import { notesTarget, openNotesWindow } from '../lib/itemListWindow'
+import { notesTarget, openNotesWindow } from '../lib/secretNotesWindow'
 import { slackTarget, openSlackThreadsWindow } from '../lib/slackWindow'
-import { NOTES_PATH, SLACK_PATH, parseItemQuery, parseSlackQuery } from '../lib/screenRoutes'
+import { NOTES_PATH, SLACK_PATH, parseSlackQuery } from '../lib/screenRoutes'
 import { fileTransferTarget } from '../lib/fileTransferWindow'
 import { isRemoteMode } from '../lib/ipc/remote'
 import { projectPageQuery } from '../lib/projectSections'
@@ -35,7 +35,7 @@ import { IS_SESSION_WINDOW } from '../lib/windowMode'
 import { getOpenMode } from '../lib/windowPlacement'
 import { SCREEN_OPEN_ROUTE, screenGuard, type ScreenOpenRoute } from '../lib/detachedScreens'
 import { openSettingsWindow } from '../lib/settingsWindow'
-import { LEGACY_SECRET_NOTES_PATH, secretNotesRedirect } from '../lib/notesScope'
+import { LEGACY_SECRET_NOTES_PATH, parseNotesQuery, secretNotesRedirect } from '../lib/notesScope'
 import {
   isSettingsSectionId, mcpLegacyLocation, resolveSettingsPlace, settingsLocation, settingsPlaceFromRoute, settingsRedirect,
 } from '../lib/settingsSections'
@@ -127,7 +127,11 @@ const router = createRouter({
           emit<ScreenOpenRoute>(SCREEN_OPEN_ROUTE, { path: to.fullPath }).catch(() => {})
           return false
         }
-        const loc = parseItemQuery(to.query)
+        const features = useFeaturesStore()
+        const loc = parseNotesQuery(to.query, {
+          notesOn: features.isOn('productivity.notes'),
+          vaultOn: features.isOn('productivity.secret_vault'),
+        })
         return screenGuard({ ...notesTarget, openWindow: () => openNotesWindow(loc) })(to, from)
       },
     },

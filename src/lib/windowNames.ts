@@ -17,8 +17,8 @@ export function clip(text: string): string {
 
 // The label shown for a window in the switcher. Some window kinds carry a
 // genuinely meaningful OS title — a session (the run name), a file viewer (the
-// file's basename), the permission window (its kind title) and the create and list
-// windows ("New Note" / "Notes: …") — so those use the live title, falling back to a
+// file's basename), the permission window (its kind title) and the create window
+// ("New Note") — so those use the live title, falling back to a
 // generic name. Every other kind gets a fixed, localized name keyed off its label
 // prefix. Creation-time placeholders ("Puppeteer", "New — Puppeteer") never count as
 // meaningful: they only show until the window sets its real title.
@@ -36,8 +36,8 @@ export function windowNameFor(windowLabel: string, osTitle: string, t: Translate
   if (windowLabel.startsWith('permission-')) return meaningful || t('permission.window.title')
   if (windowLabel.startsWith('fileviewer-')) return meaningful || t('tray.fileWindow')
   if (windowLabel === 'item-create') return meaningful || t('tray.newItem')
-  if (windowLabel === 'item-list-note') return meaningful || t('tray.noteListWindow')
-  if (windowLabel === 'secret-notes') return t('secretNotes.window.title')
+  // The Notes window; never a note's title (it may show the vault).
+  if (windowLabel === 'secret-notes') return t('tray.noteListWindow')
   if (windowLabel === 'slack-threads') return meaningful || t('slackThread.window.title')
   if (windowLabel === 'pr-inbox') return meaningful || t('prInbox.window.title')
   if (windowLabel === 'calendar') return meaningful || t('calendar.window.title')

@@ -16,8 +16,9 @@ test('F-8: the window button shows the "opens in window" text only when it does'
   const s = src('components/app/SidebarNavItem.vue')
   assert.match(s, /<span v-if="inOwnWindow" class="sr-only"/)
   assert.doesNotMatch(s, /:title="`\$\{tip\} — \$\{t\('nav\.opensInWindow'\)\}`"/)
-  assert.equal(navActive('secret-notes', '/secret-notes'), true)
-  assert.equal(navActive('secret-notes', '/projects'), false)
+  // Secret notes is a scope of Notes (NT-06), no sidebar entry of its own.
+  assert.equal(navActive('/notes', '/notes'), true)
+  assert.equal(navActive('/notes', '/projects'), false)
 })
 
 test('F-9: Calendar prev/next buttons are the 28px icon-sm size', () => {

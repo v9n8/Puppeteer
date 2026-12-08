@@ -128,7 +128,8 @@ export function trayQuickActions(tree: FeatureTree, loaded: boolean): (readonly 
 const POPOUT_FEATURES: readonly (readonly [string, string])[] = [
   ['prInboxWindow', 'code_hosting.pr_inbox'],
   ['calendarWindow', 'productivity.calendar'],
-  ['secretNotesWindow', 'productivity.secret_vault'],
+  // THE Notes window: regular notes, the vault, or both.
+  ['secretNotesWindow', NOTES_SCREEN_FEATURE],
   ['slackWindow', 'integrations.slack'],
   ['statsWindow', 'usage.stats'],
 ]
@@ -136,7 +137,6 @@ const POPOUT_FEATURES: readonly (readonly [string, string])[] = [
 /** The feature a pop-out window needs, from its URL query (`?statsWindow=1`). */
 export function popoutFeature(search: string): string | undefined {
   const q = new URLSearchParams(search)
-  if (q.get('itemListWindow') === '1') return 'productivity.notes'
   return POPOUT_FEATURES.find(([flag]) => q.get(flag) === '1')?.[1]
 }
 

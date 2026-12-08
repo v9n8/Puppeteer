@@ -30,7 +30,6 @@ import { useToast } from '@/composables/useToast'
 import { useProjectsStore } from '@/stores/projects'
 import { useNotesStore } from '@/stores/notes'
 import { ITEM_CHANGED, openItemCreateWindow, type ItemKind } from '@/lib/itemWindow'
-import { firstLine } from '@/lib/itemText'
 
 const { t } = useI18n()
 const { toast } = useToast()
@@ -219,13 +218,6 @@ function scheduleReload() {
   reloadTimer = setTimeout(() => void reloadAll(), 250)
 }
 
-// The host window's title, which doubles as its row in the menu-bar switcher
-// (lib/tray.ts): "Notes: <title>" for the open note.
-const windowTitle = computed(() => {
-  const n = notes.notes.find((x) => x.id === selectedId.value)
-  const name = n ? n.title.trim() || firstLine(n.content) : ''
-  return name ? t('item.notesWindowWith', { name }) : t('item.navNotes')
-})
 let unlisten: UnlistenFn[] = []
 
 /**
@@ -278,7 +270,6 @@ defineExpose({
   confirmDiscard,
   /** An edit with unsaved changes is open. */
   hasUnsavedEdit: () => !!detailRef.value?.hasUnsavedEdit(),
-  windowTitle,
 })
 
 onBeforeUnmount(() => {

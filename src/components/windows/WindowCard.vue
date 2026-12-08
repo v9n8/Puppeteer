@@ -54,7 +54,6 @@ const SCREEN_ICONS: Record<string, Component> = {
   calendar: CalendarDays,
   'pr-inbox': GitPullRequest,
   'slack-threads': Slack,
-  'item-list-note': StickyNote,
   'item-create': StickyNote,
   settings: Settings,
   'file-transfer': ArrowLeftRight,

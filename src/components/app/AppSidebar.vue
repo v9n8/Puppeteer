@@ -7,7 +7,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { getVersion } from '@tauri-apps/api/app'
-import { LockKeyhole, PanelLeft, Trash2 } from 'lucide-vue-next'
+import { PanelLeft, Trash2 } from 'lucide-vue-next'
 import { useProjectsStore } from '@/stores/projects'
 import { useFeaturesStore } from '@/stores/features'
 import { useUILayoutStore } from '@/stores/uiLayout'
@@ -19,12 +19,10 @@ import SidebarNavItem from '@/components/app/SidebarNavItem.vue'
 import SidebarRailRuns from '@/components/app/SidebarRailRuns.vue'
 import { Button } from '@/components/ui'
 import type { NavBadge } from '@/components/app/SidebarBadge.vue'
-import { openSecretNotes } from '@/lib/secretNotesWindow'
 import { NAV_ROUTES, type NavRoute } from '@/lib/navigation'
 import type { SidebarMode } from '@/lib/sidebarMode'
 import { navActive, sidebarGroups, type SidebarSource } from '@/lib/sidebarNav'
 import { useOpenModes } from '@/composables/useOpenModes'
-import { useRouteCaptureContext } from '@/composables/useRouteCaptureContext'
 
 const props = defineProps<{
   mode: SidebarMode
@@ -37,7 +35,6 @@ const projectsStore = useProjectsStore()
 const features = useFeaturesStore()
 const uiLayout = useUILayoutStore()
 const { t } = useI18n()
-const routeCaptureContext = useRouteCaptureContext()
 const { isInOwnWindow } = useOpenModes()
 
 // App version shown in the sidebar footer; read from Tauri so it always matches
@@ -61,13 +58,9 @@ interface Entry extends SidebarSource {
   screen?: NavRoute['screen']
 }
 
-// Secret notes is a window button (its own window by default, or the main
-// window's screen: the router decides). Trash is reached from here and the palette.
+// Secret notes is the Secret scope of Notes (⌘K and the Window menu still name it).
+// Trash is reached from here and the palette.
 const extras = computed<Entry[]>(() => [
-  {
-    id: 'secret-notes', group: 'mine', feature: 'productivity.secret_vault', label: t('secretNotes.nav'), icon: LockKeyhole, screen: 'secret-notes',
-    action: () => openSecretNotes(router, { projectId: routeCaptureContext().projectId }),
-  },
   { id: '/trash', group: 'foot', label: t('nav.trash'), icon: Trash2, to: '/trash' },
 ])
 

@@ -1,7 +1,7 @@
 // Opens THE capture window — "New note" (views/ItemWindow.vue): one shared,
 // always-on-top OS window (fixed label) that keeps taking captures until it's
 // closed. Opening it again focuses it and re-points its project / run. Reading
-// and editing an existing note happen in the Notes window (lib/itemListWindow).
+// and editing an existing note happen on the Notes screen (lib/secretNotesWindow).
 //
 // A pre-filled capture ("save this selection as a note") has to travel to a
 // window that may not exist yet, so it goes as an event behind a ready

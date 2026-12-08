@@ -12,7 +12,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import DetachButton from '@/components/app/DetachButton.vue'
 import NotesWorkspace from '@/components/notes/NotesWorkspace.vue'
-import { notesTarget, openNotesWindow } from '@/lib/itemListWindow'
+import { notesTarget, openNotesWindow } from '@/lib/secretNotesWindow'
 import { parseNotesQuery, type NotesFeatures } from '@/lib/notesScope'
 import { NOTES_PATH, notesPath } from '@/lib/screenRoutes'
 import { vaultLock } from '@/lib/secretVault'
@@ -64,7 +64,12 @@ onMounted(syncUrl)
 
 const detachTarget = computed(() => ({
   ...notesTarget,
-  openWindow: () => openNotesWindow({ projectId: located.value.projectId, id: located.value.id }),
+  openWindow: () =>
+    openNotesWindow(
+      scope.value === 'regular'
+        ? { projectId: located.value.projectId, id: located.value.id }
+        : { scope: scope.value },
+    ),
 }))
 
 // Open in new window asks once, then leaves the screen: the guard must not ask again.

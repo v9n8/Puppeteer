@@ -37,8 +37,7 @@ import { useFindShortcut } from '@/composables/usePageFind'
 import { normalizeColorTheme } from '@/lib/colorThemes'
 import { applyThemeMode } from '@/lib/themeMode'
 import { openItemCreateWindow } from '@/lib/itemWindow'
-import { openItemListWindow } from '@/lib/itemListWindow'
-import { openSecretNotes } from '@/lib/secretNotesWindow'
+import { openNotes } from '@/lib/secretNotesWindow'
 import {
   ABOUT_ACTION, IS_MAC, applyAppMenu, hasNativeMenu, isMenuActionBound, listenMenuActions, menuAccelerator,
   registerMenuAction, runMenuAction,
@@ -298,15 +297,16 @@ function bindGlobalMenuActions() {
     registerMenuAction(PREVIOUS_PROJECT_ACTION, () => switcher.goToPreviousProject()),
     // A NEW note is ALWAYS captured in the standalone capture window, from
     // every entry point — menu, shortcut, run screen (existing ones are
-    // read and edited in the Notes window).
+    // read and edited on the Notes screen).
     registerMenuAction('file.newNote', () =>
       openItemCreateWindow(routeCaptureContext()),
     ),
     registerMenuAction('window.noteList', () =>
-      openItemListWindow('note', { projectId: routeCaptureContext().projectId }),
+      openNotes(router, { projectId: routeCaptureContext().projectId }),
     ),
+    // Secret notes is the Secret scope of the Notes screen.
     registerMenuAction('window.secretNotes', () =>
-      openSecretNotes(router, { projectId: routeCaptureContext().projectId }),
+      openNotes(router, { scope: 'secret', projectId: routeCaptureContext().projectId }),
     ),
     registerMenuAction('window.slackThreads', () =>
       openSlackWindow({ projectId: routeCaptureContext().projectId }),

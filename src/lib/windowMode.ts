@@ -21,7 +21,7 @@ export const IS_AGENTS_WINDOW = IS_SESSION_WINDOW && params.get('agentsWindow') 
 export const IS_FILE_WINDOW = params.get('fileWindow') === '1'
 export const IS_PERMISSION_WINDOW = params.get('permissionWindow') === '1'
 export const IS_ITEM_WINDOW = params.get('itemWindow') === '1'
-export const IS_ITEM_LIST_WINDOW = params.get('itemListWindow') === '1'
+/** THE Notes window (lib/secretNotesWindow; the flag and label kept from the Secret notes window it replaced). */
 export const IS_SECRET_NOTES_WINDOW = params.get('secretNotesWindow') === '1'
 export const IS_SLACK_WINDOW = params.get('slackWindow') === '1'
 export const IS_PR_INBOX_WINDOW = params.get('prInboxWindow') === '1'
@@ -36,7 +36,6 @@ export const IS_POPOUT_WINDOW =
   IS_FILE_WINDOW ||
   IS_PERMISSION_WINDOW ||
   IS_ITEM_WINDOW ||
-  IS_ITEM_LIST_WINDOW ||
   IS_SECRET_NOTES_WINDOW ||
   IS_SLACK_WINDOW ||
   IS_PR_INBOX_WINDOW ||

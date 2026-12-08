@@ -1,15 +1,17 @@
-// Opens THE Secret notes window (views/SecretNotesWindow.vue, `?secretNotesWindow=1
-// [&projectId=][&id=]`): the vault of secret notes, laid out like the Notes
-// window. There is only ever ONE such window (fixed label); opening it again
-// focuses it and re-points it (project scope and / or the note to select).
+// Opens the Notes screen (components/notes/NotesWorkspace.vue: regular notes,
+// the secret notes vault, or both) where the user keeps it (lib/windowPlacement,
+// the main window by default): the `/notes` screen of the main window, or THE
+// Notes window (views/SecretNotesWindow.vue, `?secretNotesWindow=1[&scope=]
+// [&projectId=][&id=]`). There is only ever ONE such window (fixed label); opening
+// it again focuses it and re-points it (scope, project and / or the note to select).
+// Every "open Notes / this note / Secret notes" in the app lands here.
 //
-// It has two homes (lib/windowPlacement keeps the choice, its own window by
-// default): this window, or the `/secret-notes` screen of the main window
-// (views/SecretNotesView.vue).
-//
-// The vault commands (src-tauri/src/commands/secret_vault.rs) refuse every other
-// local webview but the main window. From a remote-desktop window it opens as `remote-secret-notes`,
-// driving the controlled Puppeteer's vault through its bridge.
+// The window keeps the label of the Secret notes window it replaced: the vault
+// commands (src-tauri/src/commands/secret_vault.rs) refuse every local webview but
+// this window and the main window, and its text never gets the selection bar
+// (lib/selectionSurface) nor a snapshot (lib/windowThumbs). From a remote-desktop
+// window it opens as `remote-secret-notes`, driving the controlled Puppeteer's
+// notes and vault through its bridge.
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { emit } from '@tauri-apps/api/event'
 import { trackWindowForTray } from '@/lib/tray'
@@ -19,70 +21,50 @@ import { getOpenMode } from '@/lib/windowPlacement'
 import type { Router } from 'vue-router'
 import { popoutLabel, popoutUrl } from '@/lib/popout'
 import { awaitWindowCreated } from '@/lib/windowCreateGuard'
+import { NOTES_SCREEN_FEATURE } from '@/lib/featureGate'
+import type { NotesSelect } from '@/lib/notesScope'
+import { NOTES_PATH, notesPath } from '@/lib/screenRoutes'
 import { useFeaturesStore } from '@/stores/features'
 
-/** Window label; the backend allows the vault commands from this window only. */
+/** Window label of the Notes window; the backend allows the vault commands from this window only. */
 export const SECRET_NOTES_WINDOW_LABEL = 'secret-notes'
 
-/** The screen's route in the main window (`?project=` and `?id=` carry what the window takes as options). */
-export const SECRET_NOTES_PATH = '/secret-notes'
-
-export const secretNotesTarget: ScreenTarget = {
-  screen: 'secret-notes',
-  path: SECRET_NOTES_PATH,
-  openWindow: () => openSecretNotesWindow(),
+export const notesTarget: ScreenTarget = {
+  screen: 'notes',
+  path: NOTES_PATH,
+  openWindow: () => openNotesWindow(),
 }
 
 /** Sent to the already-open window: re-point it. */
 export const SECRET_NOTES_WINDOW_SELECT = 'secret-notes-window:select'
 
-export interface SecretNotesWindowSelect {
-  /** undefined = keep the current project scope. */
-  projectId?: string | null
-  /** Secret note to select. */
-  id?: string | null
-}
+/** Where to open Notes: a scope (Regular when unset), a project, a note. */
+export type OpenNotesOptions = Pick<NotesSelect, 'scope' | 'projectId' | 'id'>
 
-export interface OpenSecretNotesWindowOptions {
-  /** Project to pre-filter the sidebar with (and default "+ New" to). */
-  projectId?: string | null
-  /** Secret note to select. */
-  id?: string | null
-}
-
-/** Where the user last left the vault: the main window's screen, or its own window (the route guard decides the rest). */
-export async function openSecretNotes(router: Router, opts: OpenSecretNotesWindowOptions = {}): Promise<void> {
-  if (getOpenMode('secret-notes') !== 'main') {
-    await openSecretNotesWindow(opts)
+/** Open Notes where the user keeps it (the route guard decides the rest). */
+export async function openNotes(router: Router, opts: OpenNotesOptions = {}): Promise<void> {
+  if (getOpenMode('notes') === 'window') {
+    await openNotesWindow(opts)
     return
   }
-  await router.push(screenLocation(opts)).catch(() => {})
+  await router.push(notesPath(opts)).catch(() => {})
 }
 
-/** The same from a pop-out (no router there): the main window opens the screen. */
-export async function openSecretNotesFromPopout(opts: OpenSecretNotesWindowOptions = {}): Promise<void> {
-  if (getOpenMode('secret-notes') !== 'main') {
-    await openSecretNotesWindow(opts)
+/** The same from a window without this app's router (a pop-out): the main window opens the screen. */
+export async function openNotesFromPopout(opts: OpenNotesOptions = {}): Promise<void> {
+  if (getOpenMode('notes') === 'window') {
+    await openNotesWindow(opts)
     return
   }
-  const { path, query } = screenLocation(opts)
-  const qs = new URLSearchParams(query).toString()
-  await emit<ScreenOpenRoute>(SCREEN_OPEN_ROUTE, { path: qs ? `${path}?${qs}` : path })
+  await emit<ScreenOpenRoute>(SCREEN_OPEN_ROUTE, { path: notesPath(opts) })
 }
 
-function screenLocation(opts: OpenSecretNotesWindowOptions): { path: string; query: Record<string, string> } {
-  const query: Record<string, string> = {}
-  if (opts.projectId) query.project = opts.projectId
-  if (opts.id) query.id = opts.id
-  return { path: SECRET_NOTES_PATH, query }
-}
-
-export async function openSecretNotesWindow(
-  opts: OpenSecretNotesWindowOptions = {},
-): Promise<WebviewWindow | null> {
-  // Off: no window, whichever entry asked.
-  if (!(await useFeaturesStore().isOnAfterLoad('productivity.secret_vault'))) return null
+/** Open (or focus) THE Notes window, whatever the saved choice says (Open in new window, the route guard). */
+export async function openNotesWindow(opts: OpenNotesOptions = {}): Promise<WebviewWindow | null> {
+  // Off (neither regular notes nor the vault): no window, whichever entry asked.
+  if (!(await useFeaturesStore().isOnAfterLoad(NOTES_SCREEN_FEATURE))) return null
   const projectId = opts.projectId ?? null
+  const scope = opts.scope ?? 'regular'
   const label = popoutLabel(SECRET_NOTES_WINDOW_LABEL)
 
   const existing = await WebviewWindow.getByLabel(label)
@@ -91,10 +73,13 @@ export async function openSecretNotesWindow(
       await existing.unminimize()
       await existing.show()
       await existing.setFocus()
+      // Each open starts on the scope it names (Regular when none). Selecting a
+      // note leaves the project scope alone (the list widens its filter if it must).
       await emit(SECRET_NOTES_WINDOW_SELECT, {
+        scope,
         projectId: opts.id ? undefined : projectId,
         id: opts.id ?? null,
-      } satisfies SecretNotesWindowSelect)
+      } satisfies NotesSelect)
     } catch {
       /* window may be mid-teardown */
     }
@@ -102,19 +87,20 @@ export async function openSecretNotesWindow(
   }
 
   const params = new URLSearchParams({ secretNotesWindow: '1' })
+  if (scope !== 'regular') params.set('scope', scope)
   if (projectId) params.set('projectId', projectId)
   if (opts.id) params.set('id', opts.id)
 
   const win = new WebviewWindow(label, {
     url: popoutUrl(`index.html?${params.toString()}`),
-    title: 'Secret notes — Puppeteer',
+    title: 'Notes — Puppeteer',
     minWidth: 760,
     minHeight: 480,
     // Where it was last left; the first time 1000 × 720 centred on the user's monitor.
-    ...(await placementOptions('secret-notes', { width: 1000, height: 720, minWidth: 760, minHeight: 480 })),
+    ...(await placementOptions('notes', { width: 1000, height: 720, minWidth: 760, minHeight: 480 })),
   })
   await awaitWindowCreated(win, 'secretNotesWindow')
   trackWindowForTray(win)
-  trackWindowBounds(win, 'secret-notes')
+  trackWindowBounds(win, 'notes')
   return win
 }

@@ -55,25 +55,20 @@ async fn apply_auto_lock(db: &Db) -> u64 {
 /// The local main window, where the vault can also be a screen (V3-41). Only this
 /// machine's: a remote desktop's own main window is labelled `remote-main`.
 const MAIN_WINDOW: &str = "main";
-/// The local Secret notes window (`SECRET_NOTES_WINDOW_LABEL` in src/lib/secretNotesWindow.ts).
+/// The local Notes window (`SECRET_NOTES_WINDOW_LABEL` in src/lib/secretNotesWindow.ts): the one
+/// own window of the Notes screen, regular and secret notes. It kept the Secret notes window's
+/// label, so the allowlist still names one own window (NT-06).
 const SECRET_NOTES_WINDOW: &str = "secret-notes";
-/// The local Notes window (`itemListWindowLabel('note')` in src/lib/itemListWindow.ts).
-const NOTES_WINDOW: &str = "item-list-note";
 /// The Secret notes window of a remote desktop driving ANOTHER Puppeteer
 /// (`toRemoteLabel` in src/lib/ipc/windows.ts): only [`rd_copy_secret`] here.
 const REMOTE_SECRET_NOTES_WINDOW: &str = "remote-secret-notes";
 
-fn allowed(label: &str, extra: &[&str]) -> bool {
-    label == SECRET_NOTES_WINDOW || label == MAIN_WINDOW || label == crate::remote::ipc::BRIDGE_LABEL || extra.contains(&label)
+fn allowed(label: &str) -> bool {
+    label == SECRET_NOTES_WINDOW || label == MAIN_WINDOW || label == crate::remote::ipc::BRIDGE_LABEL
 }
 
 fn local_only(webview: &Webview) -> Result<(), String> {
-    local_only_or(webview, &[])
-}
-
-/// `local_only`, also letting the `extra` local windows through.
-fn local_only_or(webview: &Webview, extra: &[&str]) -> Result<(), String> {
-    if !allowed(webview.label(), extra) {
+    if !allowed(webview.label()) {
         return Err("remote_denied".into());
     }
     Ok(())
@@ -469,7 +464,7 @@ pub async fn secret_note_from_note(
     db: State<'_, Db>,
     note_id: String,
 ) -> Result<SecretNoteMeta, String> {
-    local_only_or(&webview, &[NOTES_WINDOW])?;
+    local_only(&webview)?;
     crate::features::require(db.inner(), FEATURE).await?;
     // Before sealing: a refused `delete_note` below would leave the note in both places.
     crate::features::require(db.inner(), crate::commands::notes::FEATURE).await?;
@@ -549,14 +544,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_secret_notes_window_main_and_the_bridge_are_allowed() {
-        assert!(allowed(SECRET_NOTES_WINDOW, &[]));
+    fn only_the_notes_window_main_and_the_bridge_are_allowed() {
+        assert!(allowed(SECRET_NOTES_WINDOW));
         // A paired remote desktop drives the vault through the bridge.
-        assert!(allowed(crate::remote::ipc::BRIDGE_LABEL, &[]));
+        assert!(allowed(crate::remote::ipc::BRIDGE_LABEL));
         // The main window (V3-41) is this machine's own; a remote desktop's is `remote-main`.
-        assert!(allowed(MAIN_WINDOW, &[]));
-        for label in [NOTES_WINDOW, "remote-main", "main-2", "session-main", REMOTE_SECRET_NOTES_WINDOW, "remote-bridge-x", "session-1", "item-create"] {
-            assert!(!allowed(label, &[]), "{label} must be refused");
+        assert!(allowed(MAIN_WINDOW));
+        // `item-list-note` was the old Notes window (NT-06): gone, and refused like any other.
+        for label in ["item-list-note", "remote-item-list-note", "remote-main", "main-2", "session-main", REMOTE_SECRET_NOTES_WINDOW, "remote-bridge-x", "session-1", "item-create"] {
+            assert!(!allowed(label), "{label} must be refused");
         }
     }
 
@@ -584,10 +580,13 @@ mod tests {
     }
 
     #[test]
-    fn make_secret_is_also_allowed_from_the_notes_window() {
-        assert!(allowed(NOTES_WINDOW, &[NOTES_WINDOW]));
-        assert!(allowed(SECRET_NOTES_WINDOW, &[NOTES_WINDOW]));
-        assert!(!allowed("remote-item-list-note", &[NOTES_WINDOW]));
+    fn every_vault_command_has_the_same_reach() {
+        // One allowlist for all: no command lets an extra window through (NT-06 dropped
+        // Make secret's exception for the old Notes window).
+        let src = include_str!("secret_vault.rs");
+        assert!(command_body("secret_note_from_note").contains("local_only(&webview)?;"));
+        assert!(!src.contains(&["local_only", "_or("].concat()));
+        assert!(!src.contains(&["\"item-list", "-note\";"].concat()));
     }
 
     /// The body of command `name` in this file, up to the next command.
@@ -602,12 +601,12 @@ mod tests {
     fn set_fields_has_the_reach_of_update() {
         // Main, the Secret notes window and the bridge (a paired remote desktop); no other webview.
         let body = command_body("secret_note_set_fields");
-        assert!(body.contains("local_only(&webview)?;") && !body.contains("local_only_or("), "{body}");
+        assert!(body.contains("local_only(&webview)?;"), "{body}");
         for label in [MAIN_WINDOW, SECRET_NOTES_WINDOW, crate::remote::ipc::BRIDGE_LABEL] {
-            assert!(allowed(label, &[]), "{label}");
+            assert!(allowed(label), "{label}");
         }
-        for label in [NOTES_WINDOW, "remote-main", "remote-secret-notes", "session-1", "item-create"] {
-            assert!(!allowed(label, &[]), "{label} must be refused");
+        for label in ["item-list-note", "remote-main", "remote-secret-notes", "session-1", "item-create"] {
+            assert!(!allowed(label), "{label} must be refused");
         }
         use crate::remote::guard::{audited_command, is_local_only_command, refuses_invoke};
         assert!(audited_command("secret_note_set_fields"));

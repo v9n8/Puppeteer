@@ -215,16 +215,14 @@ test('trayQuickActions: once loaded, only the actions whose feature is on', () =
   assert.deepEqual(trayQuickActions([], true), [])
 })
 
-test('popoutFeature reads the window flag; the list window is the Notes window', () => {
+test('popoutFeature reads the window flag; the Notes window needs notes or the vault', () => {
   assert.equal(popoutFeature('?prInboxWindow=1'), 'code_hosting.pr_inbox')
   assert.equal(popoutFeature('?calendarWindow=1'), 'productivity.calendar')
-  assert.equal(popoutFeature('?secretNotesWindow=1&id=x'), 'productivity.secret_vault')
+  assert.equal(popoutFeature('?secretNotesWindow=1&id=x'), NOTES_SCREEN_FEATURE)
   assert.equal(popoutFeature('?slackWindow=1'), 'integrations.slack')
   assert.equal(popoutFeature('?statsWindow=1'), 'usage.stats')
-  assert.equal(popoutFeature('?itemListWindow=1&kind=note'), 'productivity.notes')
-  assert.equal(popoutFeature('?itemListWindow=1'), 'productivity.notes')
-  // Ungated windows and the main window.
-  for (const search of ['', '?fileWindow=1', '?permissionWindow=1', '?itemWindow=1', '?statsWindow=0']) {
+  // Ungated windows, the main window, and the old Notes window's flag (NT-06).
+  for (const search of ['', '?fileWindow=1', '?permissionWindow=1', '?itemWindow=1', '?statsWindow=0', '?itemListWindow=1']) {
     assert.equal(popoutFeature(search), undefined, search)
   }
 })
@@ -258,7 +256,6 @@ test('gated ids exist in the backend registry', () => {
     ...Object.values(MENU_ACTION_FEATURES),
     ...['prInboxWindow', 'calendarWindow', 'secretNotesWindow', 'slackWindow', 'statsWindow']
       .map((flag) => popoutFeature(`?${flag}=1`)),
-    popoutFeature('?itemListWindow=1&kind=note'),
     ...Object.values(ENTRY_FEATURES).flat(),
     NOTES_SCREEN_FEATURE,
   ])
@@ -271,7 +268,7 @@ test('gated ids exist in the backend registry', () => {
   ]) {
     for (const [, id] of read(file).matchAll(pattern)) used.add(id)
   }
-  for (const file of ['prInbox', 'calendar', 'secretNotes', 'slack', 'itemList', 'stats']) {
+  for (const file of ['prInbox', 'calendar', 'secretNotes', 'slack', 'stats']) {
     for (const [, id] of read(`../${file}Window.ts`).matchAll(/'((?:productivity|code_hosting|security|integrations|usage)\.\w+)'/g)) {
       used.add(id)
     }
