@@ -3,7 +3,7 @@ import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
 import { startAccountsSync } from '@/lib/accountsSync'
 import { ref } from 'vue'
-import type { AccountBudget } from '@/stores/claudeAccounts'
+import type { AccountBudget, BalanceRecommendation } from '@/stores/claudeAccounts'
 
 // Codex (ChatGPT) accounts, each signed in with `codex login` under its own
 // CODEX_HOME. No account is the default until the user picks one: Codex runs
@@ -29,6 +29,8 @@ export interface CodexValidation {
 
 export const useCodexAccountsStore = defineStore('codexAccounts', () => {
   const accounts = ref<CodexAccount[]>([])
+  // Latest auto-balance verdict (which account should be default + the spread).
+  const balance = ref<BalanceRecommendation | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
   // Per-account plan-usage verdict, keyed by account id (UX-41).
@@ -50,10 +52,20 @@ export const useCodexAccountsStore = defineStore('codexAccounts', () => {
     try {
       accounts.value = await invoke<CodexAccount[]>('list_codex_accounts')
       await Promise.all(accounts.value.map(a => fetchBudget(a.id)))
+      await fetchBalance()
     } catch (e) {
       error.value = String(e)
     } finally {
       loading.value = false
+    }
+  }
+
+  // Read-only balance verdict (lightest account + whether a swap is suggested).
+  async function fetchBalance() {
+    try {
+      balance.value = await invoke<BalanceRecommendation>('get_codex_balance')
+    } catch {
+      // Best-effort; leave any prior value.
     }
   }
 
@@ -135,7 +147,7 @@ export const useCodexAccountsStore = defineStore('codexAccounts', () => {
   }
 
   return {
-    accounts, loading, error, budgets, refreshingUsage, usageErrors,
-    fetch, fetchBudget, refreshUsage, probeAccountsUsageOnce, create, rename, remove, setDefault, login, cancelLogin, validate,
+    accounts, balance, loading, error, budgets, refreshingUsage, usageErrors,
+    fetch, fetchBudget, fetchBalance, refreshUsage, probeAccountsUsageOnce, create, rename, remove, setDefault, login, cancelLogin, validate,
   }
 })

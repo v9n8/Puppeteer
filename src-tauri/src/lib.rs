@@ -41,10 +41,10 @@ use commands::claude_accounts::{
     create_claude_account, delete_claude_account, get_claude_balance, list_claude_accounts,
     cancel_claude_account_login, login_claude_account, rename_claude_account,
     submit_claude_login_code, set_default_claude_account,
-    set_project_claude_account, validate_claude_account, BalanceGuard,
+    set_project_claude_account, validate_claude_account,
 };
 use commands::codex_accounts::{
-    cancel_codex_account_login, create_codex_account, delete_codex_account, list_codex_accounts,
+    cancel_codex_account_login, create_codex_account, delete_codex_account, get_codex_balance, list_codex_accounts,
     login_codex_account, rename_codex_account, set_default_codex_account,
     validate_codex_account,
 };
@@ -402,7 +402,6 @@ pub fn run() {
             commands::secret_vault::spawn_auto_lock(app.handle().clone());
             let library_db = app.state::<db::Db>().inner().clone();
             tauri::async_runtime::spawn(async move { commands::library_feature_sync::clean_on_start(&library_db).await });
-            app.manage(BalanceGuard::default());
             app.manage(new_registry());
             app.manage(approvals);
             app.manage(broker_runs);
@@ -604,6 +603,7 @@ pub fn run() {
             rename_codex_account,
             delete_codex_account,
             set_default_codex_account,
+            get_codex_balance,
             login_codex_account,
             cancel_codex_account_login,
             validate_codex_account,

@@ -332,13 +332,15 @@ pub(crate) async fn start_run_inner(
         crate::runs::account_snapshot::write(db, &payload.run_id, crate::runs::account_switch::Engine::Claude, &acct.id).await?;
     }
     // The Codex account, in the same order, snapshotted the same way. None =
-    // the shared `~/.codex` login, which the run then keeps on resume.
+    // the shared `~/.codex` login, which the run then keeps on resume. An
+    // unpinned start lets the auto-balancer refresh the default first.
     let codex_account = if engine == "claude" {
         None
     } else {
-        crate::commands::codex_accounts::resolve_runtime_account(
+        crate::commands::account_balance::codex_start_account(
+            &app,
             db,
-            Some(&project_id),
+            &project_id,
             existing_codex_account_id.as_deref(),
         )
         .await?

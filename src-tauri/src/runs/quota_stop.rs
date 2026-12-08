@@ -397,6 +397,36 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_quota_stopped_codex_session_keeps_its_account_after_a_default_swap() {
+        // AU-25: the stop is as before, and the auto-balancer that then moves
+        // the default off `x1` never re-points the stopped session.
+        let db = db().await;
+        crate::commands::settings::set_setting(&db, SETTING, "true").await.unwrap();
+        crate::commands::settings::set_setting(&db, "codex_auto_balance", "true").await.unwrap();
+        for q in [
+            "INSERT INTO codex_accounts (id, label, home_dir, status, is_default, created_at) VALUES ('x1', 'Work', '/tmp/x1', 'ready', 1, '2026-01-01')",
+            "INSERT INTO codex_accounts (id, label, home_dir, status, created_at) VALUES ('x2', 'Home', '/tmp/x2', 'ready', '2026-01-01')",
+            "INSERT INTO runs (id, project_id, type, engine, codex_account_id, status, created_at) VALUES ('x1-run', 'p', 'session', 'codex', 'x1', 'running', '2026-01-01')",
+        ] {
+            sqlx::query(q).execute(&db).await.unwrap();
+        }
+        let rl = serde_json::json!({ "primary": { "usedPercent": 95, "windowDurationMins": 300, "resetsAt": chrono::Utc::now().timestamp() + 3600 } });
+        assert!(crate::commands::codex_sessions::persist_codex_plan_usage(&db, "plan_usage_codex:x1", &rl).await);
+        let registry = registry(&["x1-run"]).await;
+        let latch = Latch::default();
+        on_guard_status_with(&latch, &registry, &db, "codex", Some("x1"), &status(85), None, |_, _| {}).await;
+        assert_eq!(on_guard_status_with(&latch, &registry, &db, "codex", Some("x1"), &status(92), None, |_, _| {}).await, vec!["x1-run"]);
+        assert_eq!(end_reason(&db, "x1-run").await.as_deref(), Some("quota"));
+
+        use crate::commands::account_balance::{evaluate_with, BalanceEngine, EngineGuard};
+        let swapped = evaluate_with(&db, &EngineGuard::default(), BalanceEngine::Codex, chrono::Utc::now()).await.unwrap();
+        assert_eq!(swapped.as_deref(), Some("x2"));
+        let account: Option<String> = sqlx::query_scalar("SELECT codex_account_id FROM runs WHERE id = 'x1-run'").fetch_one(&db).await.unwrap();
+        assert_eq!(account.as_deref(), Some("x1"));
+        assert_eq!(end_reason(&db, "x1-run").await.as_deref(), Some("quota"));
+    }
+
+    #[tokio::test]
     async fn off_stops_nothing() {
         let db = db().await;
         let registry = registry(&["a1-run", "a1-run2"]).await;

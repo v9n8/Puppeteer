@@ -870,6 +870,7 @@ pub async fn refresh_codex_plan_usage(
                     if let Some(rl) = value.get("usage").and_then(|u| u.get("rate_limits")) {
                         if crate::commands::codex_sessions::persist_codex_plan_usage(&db_pool, &plan_usage_key, rl).await {
                             let _ = app.emit("plan_usage_updated", serde_json::json!({ "provider": "codex", "source": "probe" }));
+                            super::account_balance::request_eval(&app, super::account_balance::BalanceEngine::Codex);
                             return Ok(true);
                         }
                     }
@@ -1265,14 +1266,15 @@ pub async fn budget_status(db: &Db, key: &str) -> BudgetStatus {
     }
 }
 
-/// The exact % the usage chip shows for one Claude account (its smallest plan
-/// window, 5h first). `None` when the account has no plan snapshot yet. Used by
-/// the auto-balancer so swaps follow the same number the user sees.
-pub async fn claude_display_percent(db: &Db, account_id: &str) -> Option<f64> {
-    let key = claude_plan_usage_key(Some(account_id));
-    let (plan_json, stale_secs, warn) = read_plan_snapshot(db, &key).await.ok()?;
-    let status = plan_display_status(plan_json.as_deref(), stale_secs, warn);
-    (status.source == "plan").then_some(status.percent as f64)
+/// The auto-balancer's view of a snapshot: the usage chip's % (5h first) and
+/// whether the 5h or binding weekly window is spent (≥ 100 % or blocked, live).
+pub(crate) fn plan_load(snapshot: &serde_json::Value) -> (Option<f64>, bool) {
+    let load = plan_display_view(snapshot, 120).map(|(_, v)| v.utilization.round());
+    let spent = [plan_window_by_key("five_hour", snapshot, 120), weekly_window(snapshot, 120)]
+        .into_iter()
+        .flatten()
+        .any(|v| !v.rolled_over && (v.utilization.round() >= 100.0 || v.status.as_deref() == Some("blocked")));
+    (load, spent)
 }
 
 #[tauri::command]

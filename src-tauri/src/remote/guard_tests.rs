@@ -76,6 +76,7 @@ fn everything_else_is_available_over_ipc() {
         "login_claude_account",
         "submit_claude_login_code",
         "list_codex_accounts",
+        "get_codex_balance",
         "login_codex_account",
         "delete_codex_account",
         "add_google_account",
@@ -363,6 +364,11 @@ fn remote_settings_are_all_but_remote_controls_own_and_feature_switches() {
         "keymap.config",
         // Models that are on (V3-62): a user setting; `update_setting` audits it with its key.
         "enabled_models",
+        // The auto-balancers' user settings, both engines (AU-25).
+        "claude_auto_balance",
+        "codex_auto_balance",
+        "codex_auto_balance_min_swap_minutes",
+        "codex_auto_balance_swap_threshold_pct",
     ] {
         assert!(remote_may_set_setting(key), "{key}");
     }
@@ -402,6 +408,9 @@ fn remote_settings_are_all_but_remote_controls_own_and_feature_switches() {
         "extra_args",
         "inbox_api_token",
         "terminal_app",
+        // The auto-balancers' record of their last swap (AU-25).
+        "claude_auto_balance_last_swap_at",
+        "codex_auto_balance_last_swap_at",
         "",
     ] {
         assert!(!remote_may_set_setting(key), "{key}");

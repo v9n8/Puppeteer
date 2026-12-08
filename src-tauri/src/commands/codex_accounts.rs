@@ -275,7 +275,13 @@ pub async fn set_default_codex_account(app: AppHandle, db: State<'_, Db>, id: Op
     Ok(())
 }
 
-async fn set_default_account(db: &Db, id: Option<&str>) -> Result<(), String> {
+/// Read-only auto-balance verdict for Settings, toggle on or off (AU-25).
+#[tauri::command]
+pub async fn get_codex_balance(db: State<'_, Db>) -> Result<super::account_balance::BalanceRecommendation, String> {
+    super::account_balance::compute_recommendation(db.inner(), super::account_balance::BalanceEngine::Codex).await
+}
+
+pub(crate) async fn set_default_account(db: &Db, id: Option<&str>) -> Result<(), String> {
     let id = id.map(str::trim).filter(|v| !v.is_empty());
     if let Some(id) = id {
         let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM codex_accounts WHERE id = ?")
@@ -634,7 +640,7 @@ pub async fn resolve_runtime_account(
     resolve_runtime_account_with(db, project_id, run_account_id, global_codex_home().as_deref()).await
 }
 
-async fn resolve_runtime_account_with(
+pub(crate) async fn resolve_runtime_account_with(
     db: &Db,
     project_id: Option<&str>,
     run_account_id: Option<&str>,

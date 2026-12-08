@@ -2,8 +2,8 @@
 // Settings → "Engines & accounts" → Accounts (UX-42): one list of the Claude
 // (CLAUDE_CONFIG_DIR) and Codex (CODEX_HOME) accounts, a badge for the kind on
 // each row (lib/engineAccounts), and one "Add account" button for both. The
-// Claude auto-balancer stays below the list. SettingsView fetches both account
-// stores before showing the sections.
+// Claude and Codex auto-balancers stay below the list (lib/autoBalance).
+// SettingsView fetches both account stores before showing the sections.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowRightLeft, LogIn, Pencil, Plus, Star, Trash2, UserCircle } from 'lucide-vue-next'
@@ -19,6 +19,7 @@ import AccountLoginProgress from './AccountLoginProgress.vue'
 import AddAccountDialog from './AddAccountDialog.vue'
 import RenameAccountModal from './RenameAccountModal.vue'
 import { accountRows, type AccountKind, type AccountRow } from '@/lib/engineAccounts'
+import { balanceSuggestion, isAutoBalanceOn, showsAutoBalance } from '@/lib/autoBalance'
 import { useAccountLogin } from './useAccountLogin'
 
 const { t } = useI18n()
@@ -139,19 +140,9 @@ async function remove(row: AccountRow) {
 
 // --- Claude auto-balance --------------------------------------------------
 
-const balanceOn = computed(() => settings.value.claude_auto_balance !== 'false')
-
-// Label of the account the balancer currently suggests as default.
-const balanceRecommendedLabel = computed(() => {
-  const id = claudeStore.balance?.recommended_id
-  return claudeStore.accounts.find((a) => a.id === id)?.label ?? ''
-})
-// Whether the balancer is flagging a worthwhile swap off the current default.
-const showBalanceSuggestion = computed(() => {
-  const b = claudeStore.balance
-  return !!b && b.should_swap && !!b.recommended_id
-    && b.recommended_id !== b.current_default_id
-})
+const balanceOn = computed(() => isAutoBalanceOn(settings.value.claude_auto_balance))
+// Label of the account the balancer suggests as default; null = no worthwhile swap.
+const balanceSuggested = computed(() => balanceSuggestion(claudeStore.balance, claudeStore.accounts))
 
 async function applyBalanceSuggestion() {
   const id = claudeStore.balance?.recommended_id
@@ -175,6 +166,33 @@ watch(
   () => {
     if (loading.value) return
     setTimeout(() => claudeStore.fetchBalance(), 700)
+  },
+)
+
+// --- Codex auto-balance (AU-25), the same block on the Codex keys ---------
+
+const codexBalanceOn = computed(() => isAutoBalanceOn(settings.value.codex_auto_balance))
+const codexBalanceSuggested = computed(() => balanceSuggestion(codexStore.balance, codexStore.accounts))
+
+async function applyCodexBalanceSuggestion() {
+  const id = codexStore.balance?.recommended_id
+  if (!id) return
+  try {
+    await codexStore.setDefault(id)
+  } catch (e) {
+    toast.error(String(e))
+  }
+}
+
+watch(
+  () => [
+    settings.value.codex_auto_balance,
+    settings.value.codex_auto_balance_swap_threshold_pct,
+    settings.value.codex_auto_balance_min_swap_minutes,
+  ],
+  () => {
+    if (loading.value) return
+    setTimeout(() => codexStore.fetchBalance(), 700)
   },
 )
 
@@ -335,7 +353,7 @@ onMounted(() => {
     </div>
 
     <!-- Auto-balance the Claude default across accounts -->
-    <div v-if="claudeStore.accounts.length > 1" class="space-y-3">
+    <div v-if="showsAutoBalance(claudeStore.accounts.length)" class="space-y-3">
       <SettingsRow :label="t('settings.claude.balance.title')" :hint="t('settings.claude.balance.hint')">
         <div class="flex min-[901px]:justify-end">
           <ToggleSwitch
@@ -367,10 +385,52 @@ onMounted(() => {
         </SettingsRow>
       </div>
 
-      <Banner v-if="showBalanceSuggestion" tone="info" :icon="ArrowRightLeft">
-        {{ t('settings.claude.balance.suggest', { account: balanceRecommendedLabel }) }}
+      <Banner v-if="balanceSuggested !== null" tone="info" :icon="ArrowRightLeft">
+        {{ t('settings.claude.balance.suggest', { account: balanceSuggested }) }}
         <template v-if="settings.claude_auto_balance === 'false'" #actions>
           <Button size="xs" variant="outline" @click="applyBalanceSuggestion">
+            {{ t('settings.claude.setDefault') }}
+          </Button>
+        </template>
+      </Banner>
+    </div>
+
+    <!-- Auto-balance the Codex default across its managed accounts -->
+    <div v-if="showsAutoBalance(codexStore.accounts.length)" class="space-y-3">
+      <SettingsRow :label="t('settings.accounts.codexBalanceTitle')" :hint="t('settings.accounts.codexBalanceHint')">
+        <div class="flex min-[901px]:justify-end">
+          <ToggleSwitch
+            size="md"
+            :checked="codexBalanceOn"
+            :label="t('settings.accounts.codexBalanceTitle')"
+            @toggle="settings.codex_auto_balance = codexBalanceOn ? 'false' : 'true'"
+          />
+        </div>
+      </SettingsRow>
+
+      <div class="space-y-3 pl-4">
+        <SettingsRow :label="t('settings.claude.balance.cooldown')">
+          <Input
+            v-model="settings.codex_auto_balance_min_swap_minutes"
+            type="number" min="0" max="1440" placeholder="10"
+            :disabled="!codexBalanceOn"
+            :class="{ 'bg-muted/60 text-muted-foreground cursor-not-allowed': !codexBalanceOn }"
+          />
+        </SettingsRow>
+        <SettingsRow :label="t('settings.claude.balance.threshold')">
+          <Input
+            v-model="settings.codex_auto_balance_swap_threshold_pct"
+            type="number" min="0" max="100" placeholder="10"
+            :disabled="!codexBalanceOn"
+            :class="{ 'bg-muted/60 text-muted-foreground cursor-not-allowed': !codexBalanceOn }"
+          />
+        </SettingsRow>
+      </div>
+
+      <Banner v-if="codexBalanceSuggested !== null" tone="info" :icon="ArrowRightLeft">
+        {{ t('settings.claude.balance.suggest', { account: codexBalanceSuggested }) }}
+        <template v-if="settings.codex_auto_balance === 'false'" #actions>
+          <Button size="xs" variant="outline" @click="applyCodexBalanceSuggestion">
             {{ t('settings.claude.setDefault') }}
           </Button>
         </template>

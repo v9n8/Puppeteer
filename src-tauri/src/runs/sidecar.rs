@@ -878,10 +878,8 @@ pub async fn drain_sidecar(
                                         // `provider` tells the usage rings which rows to re-read.
                                         let provider = is_codex.then_some("codex");
                                         let _ = app.emit("plan_usage_updated", serde_json::json!({ "run_id": run_id, "provider": provider }));
-                                        // Fresh Claude plan utilization → re-balance the default account.
-                                        if !is_codex {
-                                            crate::commands::claude_accounts::request_balance_eval(&app);
-                                        }
+                                        // Fresh plan utilization → re-balance that engine's default account.
+                                        crate::commands::account_balance::request_eval(&app, crate::commands::account_balance::plan_usage_engine(is_codex));
                                         let (quota_engine, quota_account) = if is_codex {
                                             ("codex", codex_account_id.as_deref())
                                         } else {

@@ -65,8 +65,11 @@ pub(crate) mod tests {
             (
                 "Claude",
                 include_str!("claude_accounts.rs"),
-                &["create_claude_account", "rename_claude_account", "delete_claude_account", "set_default_claude_account", "login_claude_account", "evaluate_and_maybe_swap"],
+                &["create_claude_account", "rename_claude_account", "delete_claude_account", "set_default_claude_account", "login_claude_account"],
             ),
+            // The auto-balancer's swaps, one kind per engine (AU-25).
+            ("Claude", include_str!("account_balance.rs"), &["evaluate_and_maybe_swap"]),
+            ("Codex", include_str!("account_balance.rs"), &["evaluate_and_maybe_swap", "codex_start_account"]),
             (
                 "Codex",
                 include_str!("codex_accounts.rs"),

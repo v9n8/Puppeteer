@@ -53,6 +53,9 @@ export interface AppSettings {
   claude_auto_balance: string
   claude_auto_balance_min_swap_minutes: string
   claude_auto_balance_swap_threshold_pct: string
+  codex_auto_balance: string
+  codex_auto_balance_min_swap_minutes: string
+  codex_auto_balance_swap_threshold_pct: string
   translate_engine: string
   translate_model: string
   translate_target_lang: string
@@ -118,6 +121,9 @@ export function createSettingsForm(): SettingsForm {
     claude_auto_balance: 'false',
     claude_auto_balance_min_swap_minutes: '10',
     claude_auto_balance_swap_threshold_pct: '10',
+    codex_auto_balance: 'false',
+    codex_auto_balance_min_swap_minutes: '10',
+    codex_auto_balance_swap_threshold_pct: '10',
     translate_engine: 'claude',
     translate_model: '',
     translate_target_lang: 'vi',

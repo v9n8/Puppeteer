@@ -200,7 +200,7 @@ pub fn gated<R: Runtime>(handler: impl Fn(Invoke<R>) -> bool + Send + Sync + 'st
 /// (`runs::unattended`): a session Remote Control starts is one, so a
 /// controller must not lift its own limits. The desktop notification switches
 /// (`desktop_notify`) too: a controller must not silence what this machine
-/// tells the person at it. Nor the routing policy update's own bookkeeping, nor
+/// tells the person at it. Nor the routing policy update's own bookkeeping (or the auto-balancers'), nor
 /// reading Slack DM threads (`slack_threads::dm`), nor the storage cleanup's (and auto-archive's) age limit and record.
 /// Nor what this machine runs: the Claude / Codex CLI paths, the extra arguments of every run,
 /// the Inbox API's bearer token and the terminal app.
@@ -221,6 +221,7 @@ pub fn remote_may_set_setting(key: &str) -> bool {
         && key != crate::storage_cleanup::archive_auto::DAYS_SETTING
         && key != crate::storage_cleanup::archive_auto::LAST_SETTING
         && !crate::runs::routing::update::is_bookkeeping(key)
+        && !crate::commands::account_balance::is_bookkeeping(key)
         && key != "claude_path"
         && key != "codex_path"
         && key != "extra_args"

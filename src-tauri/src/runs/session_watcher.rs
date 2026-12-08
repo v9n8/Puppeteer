@@ -203,6 +203,7 @@ async fn handle_change(db: &Pool<Sqlite>, app: &AppHandle, path: &Path) {
             let key = crate::commands::codex_sessions::rollout_usage_key(&accounts, path);
             if crate::commands::codex_sessions::persist_codex_plan_usage(db, &key, &rl).await {
                 let _ = app.emit("plan_usage_updated", serde_json::json!({ "provider": "codex" }));
+                crate::commands::account_balance::request_eval(app, crate::commands::account_balance::BalanceEngine::Codex);
             }
         }
     } else {

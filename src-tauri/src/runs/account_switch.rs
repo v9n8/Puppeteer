@@ -417,6 +417,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_default_swap_leaves_a_live_codex_run_alone() {
+        // AU-25: the auto-balancer moves the default, never a live run.
+        let db = db().await;
+        as_codex(&db, Some("c1")).await;
+        for q in [
+            "UPDATE codex_accounts SET status = 'ready', is_default = (id = 'c1')",
+            "INSERT INTO settings (key, value) VALUES ('codex_auto_balance', 'true')",
+        ] {
+            sqlx::query(q).execute(&db).await.unwrap();
+        }
+        // c1 at 60 %, c2 never ran (0 %).
+        let rl = serde_json::json!({ "primary": { "usedPercent": 60, "windowDurationMins": 300 } });
+        assert!(crate::commands::codex_sessions::persist_codex_plan_usage(&db, "plan_usage_codex:c1", &rl).await);
+        let registry = live_on(false, None, Some("c1")).await;
+        use crate::commands::account_balance::{evaluate_with, BalanceEngine, EngineGuard};
+        let swapped = evaluate_with(&db, &EngineGuard::default(), BalanceEngine::Codex, chrono::Utc::now()).await.unwrap();
+        assert_eq!(swapped.as_deref(), Some("c2"));
+
+        assert_eq!(stop_if_switched(&db, &registry, "r1", 0).await, SwitchOutcome::Applied);
+        assert!(registry.lock().await.contains_key("r1"));
+        let account: Option<String> = sqlx::query_scalar("SELECT codex_account_id FROM runs WHERE id = 'r1'").fetch_one(&db).await.unwrap();
+        assert_eq!(account.as_deref(), Some("c1"));
+        assert_eq!(end_reason(&db).await, None);
+    }
+
+    #[tokio::test]
     async fn apply_returns_once_the_run_has_ended() {
         let db = db().await;
         let registry = live(false).await;
