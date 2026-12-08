@@ -303,10 +303,13 @@ mod tests {
     }
 
     /// Starts a sleeper, prints the sleeper's pid, then exits: the sleeper's
-    /// parent link is gone afterwards.
+    /// parent link is gone afterwards. `detached`: Node puts any other child in
+    /// its own kill-on-close job, so the sleeper would die with this process
+    /// and the stop test would observe Node's job, not Puppeteer's. Detached,
+    /// it still joins Puppeteer's job (Node asks no breakaway).
     fn middle() -> String {
         format!(
-            "const s = require('child_process').spawn(process.execPath, ['-e', {SLEEPER:?}], {{ stdio: 'ignore' }}); \
+            "const s = require('child_process').spawn(process.execPath, ['-e', {SLEEPER:?}], {{ stdio: 'ignore', detached: true }}); \
              process.stdout.write(s.pid + '\\n', () => process.exit(0))"
         )
     }
