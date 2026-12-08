@@ -81,7 +81,7 @@ test('bridge denylist: menu / tray / own channel stay local, app events pass', (
   for (const e of ['menu://action', 'tray:open-processes', 'tray://open-run', 'remote-bridge://request', 'tauri://focus']) {
     assert.equal(isBridgeDeniedEvent(e), true, e)
   }
-  for (const e of ['run://status', 'remote://desktop-attached', 'todos://changed']) {
+  for (const e of ['run://status', 'remote://desktop-attached', 'item:changed']) {
     assert.equal(isBridgeDeniedEvent(e), false, e)
   }
 })

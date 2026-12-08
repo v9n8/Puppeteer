@@ -225,7 +225,7 @@ export interface CommandAckKind {
   reason?: string | null
   /** `start_run` that created a new session: the new run's id. */
   run_id?: string | null
-  /** `todo_add` / `note_add`: the new item's id. */
+  /** `note_add`: the new note's id. */
   item_id?: string | null
   /** `save_pasted_text`: the Host path of the saved `.txt` file. */
   path?: string | null
@@ -450,27 +450,6 @@ export interface IpcResyncKind {
 
 // ---- Data features ({@link FEATURE_DATA}) ----
 
-/** One todo (mirror of Host `TodoInfo`). No Focus fields — the phone does not
- * edit priority / estimate / AI plan. */
-export interface TodoInfo {
-  id: string
-  /** The full text: the first line is the title, the rest a note. */
-  text: string
-  done: boolean
-  project_id?: string | null
-  /** Local `YYYY-MM-DD`. */
-  due_date?: string | null
-  due_time?: string | null
-  created_at: string
-  completed_at?: string | null
-}
-
-/** Every todo; the Controller filters by project / done locally. */
-export interface TodoListKind {
-  kind: 'todo_list'
-  todos: TodoInfo[]
-}
-
 /** One note (Markdown) — mirror of Host `NoteInfo`. */
 export interface NoteInfo {
   id: string
@@ -589,7 +568,6 @@ export type StreamPayload =
   | IpcResultKind
   | IpcEventKind
   | IpcResyncKind
-  | TodoListKind
   | NoteListKind
   | ProjectTogglesKind
   | NoteKind
@@ -815,10 +793,6 @@ export function parseStreamPayload(json: unknown): StreamPayload | null {
         : null
     case 'ipc_resync':
       return { kind: 'ipc_resync' }
-    case 'todo_list':
-      return Array.isArray(o.todos)
-        ? { kind: 'todo_list', todos: (o.todos as unknown[]).filter(isTodoInfo) }
-        : null
     case 'note_list':
       return Array.isArray(o.notes)
         ? {
@@ -878,18 +852,6 @@ export function parseStreamPayload(json: unknown): StreamPayload | null {
     default:
       return null
   }
-}
-
-/** Narrow one todo row; drops anything missing required fields. */
-function isTodoInfo(v: unknown): v is TodoInfo {
-  if (!v || typeof v !== 'object') return false
-  const o = v as Record<string, unknown>
-  return (
-    typeof o.id === 'string' &&
-    typeof o.text === 'string' &&
-    typeof o.done === 'boolean' &&
-    typeof o.created_at === 'string'
-  )
 }
 
 /** Narrow one note row. */
@@ -1017,11 +979,6 @@ export interface CmdPayload {
     // Inbox: re-send every open permission prompt.
     | 'list_pending'
     // Data features (a Controller that advertised FEATURE_DATA).
-    | 'todo_list'
-    | 'todo_add'
-    | 'todo_update'
-    | 'todo_toggle'
-    | 'todo_delete'
     | 'note_list'
     | 'note_search'
     | 'note_add'
@@ -1080,19 +1037,17 @@ export interface CmdPayload {
   /** `ipc_listen` / `ipc_unlisten`: the app event name. */
   event?: string
   // ---- Data features ({@link FEATURE_DATA}) ----
-  /** The todo / note / skill / rule / MCP server a data action targets. */
+  /** The note / skill / rule / MCP server a data action targets. */
   item_id?: string
-  /** `todo_update` / `note_update`: fields to change (missing = untouched,
-   * `null` / `''` clears). */
-  patch?: TodoPatchWire | NotePatchWire
+  /** `note_update`: fields to change (missing = untouched, `null` / `''`
+   * clears). */
+  patch?: NotePatchWire
   /** `note_search`: text to look for in titles and contents. */
   query?: string
   /** `note_add`: title. */
   title?: string
   /** `note_add`: Markdown body. */
   content?: string
-  /** `todo_add`: local `YYYY-MM-DD` deadline. */
-  due_date?: string
   /** `project_toggle_set`: which kind of switch. */
   toggle_kind?: ToggleKind
   /** `project_toggle_set`: the new state. */
@@ -1111,13 +1066,6 @@ export interface CmdPayload {
   /** `push_subscribe`: sent on the phone's own initiative (a desktop removal
    * stands), not from a tap on "turn on". */
   auto?: boolean
-}
-
-/** The fields a `todo_update` may change (the Host refuses any other key). */
-export interface TodoPatchWire {
-  text?: string
-  due_date?: string | null
-  project_id?: string | null
 }
 
 /** The fields a `note_update` may change. */
@@ -1155,8 +1103,8 @@ export const FEATURE_MULTI_RUN = 'multi_run'
  * Controller understands none of the run-streaming payloads. */
 export const FEATURE_IPC = 'ipc'
 
-/** Advertise the Todo / Note / project-switch screens (`todo_*`, `note_*`,
- * `project_toggle*`). Without it the Host refuses those actions. */
+/** Advertise the Note / project-switch screens (`note_*`, `project_toggle*`).
+ * Without it the Host refuses those actions. */
 export const FEATURE_DATA = 'data'
 
 /** Advertise Web Push management (`push_*`). Without it the Host refuses them. */
@@ -1341,34 +1289,6 @@ function withTurn(cmd: CmdPayload, input: TurnInput): CmdPayload {
 }
 
 // ---- Data commands ({@link FEATURE_DATA}) ----
-
-/** `todo_list` — every todo, answered with a {@link TodoListKind}. */
-export function todoListCmd(): CmdPayload {
-  return { kind: 'cmd', action: 'todo_list' }
-}
-
-/** `todo_add` — a new todo; the Host pushes the fresh list. */
-export function todoAddCmd(input: { text: string; projectId?: string | null; dueDate?: string | null }): CmdPayload {
-  const cmd: CmdPayload = { kind: 'cmd', action: 'todo_add', text: input.text }
-  if (input.projectId) cmd.project_id = input.projectId
-  if (input.dueDate) cmd.due_date = input.dueDate
-  return cmd
-}
-
-/** `todo_update` — change title / note (`text`), deadline or project. */
-export function todoUpdateCmd(id: string, patch: TodoPatchWire): CmdPayload {
-  return { kind: 'cmd', action: 'todo_update', item_id: id, patch }
-}
-
-/** `todo_toggle` — flip done. */
-export function todoToggleCmd(id: string): CmdPayload {
-  return { kind: 'cmd', action: 'todo_toggle', item_id: id }
-}
-
-/** `todo_delete`. */
-export function todoDeleteCmd(id: string): CmdPayload {
-  return { kind: 'cmd', action: 'todo_delete', item_id: id }
-}
 
 /** `note_list` / `note_search` — a blank query lists; answered with a {@link NoteListKind}. */
 export function noteListCmd(projectId: string | null, query = ''): CmdPayload {

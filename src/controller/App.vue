@@ -8,7 +8,7 @@
  *
  * Once paired, the device can drive EVERY run on the Host (SRS BR-005 v1.1).
  * Behind the session screen sit bottom tabs — Inbox (every prompt waiting, runs
- * finished since the last visit) · Runs · Todo · Note · Project. A fresh link
+ * finished since the last visit) · Runs · Note · Project. A fresh link
  * pairing lands on the link's run; re-opening the app lands on the Inbox.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
@@ -20,8 +20,6 @@ import OtpEntryView from './components/OtpEntryView.vue'
 import SessionView from './components/SessionView.vue'
 import RunBrowserView from './components/RunBrowserView.vue'
 import InboxView from './components/InboxView.vue'
-import TodoView from './components/TodoView.vue'
-import TodoEditorView from './components/TodoEditorView.vue'
 import NoteListView from './components/NoteListView.vue'
 import NoteEditorView from './components/NoteEditorView.vue'
 import ProjectTogglesView from './components/ProjectTogglesView.vue'
@@ -70,12 +68,9 @@ import {
   type QuestionAnswers,
   type RemoteDecision,
   type SessionLinkPayload,
-  type TodoInfo,
 } from './protocol'
-import { localYmd } from '@/lib/todoDue'
 import { intersectEnabled } from '@/lib/enabledModels'
 import { isRemoteRefusedMode } from '@/lib/remotePermissionModes'
-import type { TodoTab } from '@/lib/remoteTodos'
 
 const { t } = useI18n()
 const { renderText, loadMarkdown } = useMarkdown()
@@ -83,7 +78,7 @@ const { renderText, loadMarkdown } = useMarkdown()
 const store = createRunStore()
 const conn = shallowRef<ControllerConnection | null>(null)
 
-// Todo / Note / project-switch screens (FEATURE_DATA).
+// Note / project-switch screens (FEATURE_DATA).
 const DATA_ERRORS = new Set([
   'not_connected', 'connection_lost', 'host_ack_timeout', 'not_found', 'malformed',
   'rate_limited', 'action_not_allowed', 'failed', 'load_timeout',
@@ -100,12 +95,6 @@ const data = createDataStore(
 // Web Push (host feature `push`): this phone's notification switch.
 const push = createPushStore((cmd, onAck) => conn.value?.sendCommand(cmd, onAck) ?? false)
 const noteEditorOpen = ref(false)
-// The todo editor: closed (null), a new todo (`todo: null`) or an existing one.
-const todoEditor = ref<{ todo: TodoInfo | null; today: string } | null>(null)
-// The Todo tab's filter, search and Active / Done switch, kept across the editor.
-const todoProjectId = ref('')
-const todoTab = ref<TodoTab>('active')
-const todoQuery = ref('')
 const toggleProjectId = ref<string | null>(null)
 const dataBusy = computed(() => data.state.pending > 0)
 
@@ -116,7 +105,7 @@ const hasData = computed(() => hostHas(hostFeatures.value, 'data'))
 const hasInbox = computed(() => hostHas(hostFeatures.value, 'inbox'))
 const hasRemember = computed(() => hostHas(hostFeatures.value, 'remember'))
 const hasPush = computed(() => hostHas(hostFeatures.value, 'push'))
-const DATA_TABS: ControllerTab[] = ['todo', 'note', 'project']
+const DATA_TABS: ControllerTab[] = ['note', 'project']
 const hiddenTabs = computed<ControllerTab[]>(() =>
   // Unknown until the token arrives: show everything rather than flicker.
   hostFeatures.value === null || hasData.value ? [] : DATA_TABS,
@@ -131,13 +120,6 @@ function openNoteEditor(note: NoteSummary | null): void {
   if (note) data.loadNote(note.id)
   else data.closeNote()
   noteEditorOpen.value = true
-}
-function openTodoEditor(todo: TodoInfo | null): void {
-  data.clearError()
-  todoEditor.value = { todo, today: localYmd() }
-}
-function closeTodoEditor(): void {
-  todoEditor.value = null
 }
 function closeNoteEditor(): void {
   noteEditorOpen.value = false
@@ -389,7 +371,6 @@ function disconnect(): void {
   store.reset()
   data.reset()
   noteEditorOpen.value = false
-  todoEditor.value = null
   link.value = null
   phase.value = 'link'
   status.value = 'idle'
@@ -547,11 +528,10 @@ function onTab(next: ControllerTab): void {
 
 // ── tab header ──────────────────────────────────────────────────────────────
 // One header for every tab: title, connection state, Refresh and Disconnect;
-// Sessions / Todo / Notes add a project dropdown, the Inbox its push bell.
+// Sessions / Notes add a project dropdown, the Inbox its push bell.
 const TAB_TITLES: Record<ControllerTab, string> = {
   inbox: 'controller.inbox.title',
   runs: 'controller.browser.title',
-  todo: 'controller.todo.title',
   note: 'controller.notes.title',
   project: 'controller.projectToggles.title',
 }
@@ -565,14 +545,12 @@ const projectFilterOptions = computed(() => [
 const headerProjectId = computed<string>({
   get: () => {
     if (tab.value === 'runs') return browserProjectId.value ?? ''
-    if (tab.value === 'todo') return todoProjectId.value
     if (tab.value === 'note') return data.state.noteFilter.projectId ?? ''
     if (tab.value === 'project') return toggleProjectId.value ?? ''
     return ''
   },
   set: (id) => {
     if (tab.value === 'runs') browserProjectId.value = id || null
-    else if (tab.value === 'todo') todoProjectId.value = id
     else if (tab.value === 'note') data.loadNotes(id || null, data.state.noteFilter.query)
     else if (tab.value === 'project' && id) selectToggleProject(id)
   },
@@ -590,9 +568,6 @@ function refreshTab(): void {
       break
     case 'runs':
       refreshRuns()
-      break
-    case 'todo':
-      data.loadTodos()
       break
     case 'note':
       data.loadNotes()
@@ -888,21 +863,6 @@ function onRequestFiles(): void {
     @clear-error="data.clearError()"
   />
 
-  <!-- The todo editor too: full height, like the note editor. -->
-  <TodoEditorView
-    v-else-if="!runId && !draftProjectId && tab === 'todo' && todoEditor"
-    :todo="todoEditor.todo"
-    :projects="store.state.projectList"
-    :default-project-id="todoProjectId"
-    :today="todoEditor.today"
-    :busy="dataBusy"
-    :error="data.state.error"
-    :save="data.saveTodo"
-    :remove="data.deleteTodo"
-    @back="closeTodoEditor"
-    @clear-error="data.clearError()"
-  />
-
   <div v-else-if="!runId && !draftProjectId" class="flex h-dvh min-h-0 flex-col bg-background text-foreground">
     <ControllerHeader :title="tabTitle">
       <template #badge>
@@ -961,20 +921,6 @@ function onRequestFiles(): void {
         @update:selected-project-id="browserProjectId = $event"
         @open="openRun"
         @new-session="startNewSession"
-      />
-      <TodoView
-        v-else-if="tab === 'todo'"
-        v-model:project-id="todoProjectId"
-        v-model:tab="todoTab"
-        v-model:query="todoQuery"
-        :todos="data.state.todos"
-        :projects="store.state.projectList"
-        :error="data.state.error"
-        :failed="data.state.failed.todos"
-        @open="openTodoEditor"
-        @toggle="data.toggleTodo"
-        @refresh="data.loadTodos()"
-        @clear-error="data.clearError()"
       />
       <NoteListView
         v-else-if="tab === 'note'"

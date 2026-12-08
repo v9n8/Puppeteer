@@ -23,7 +23,7 @@ pub const CMD_RATE_WINDOW: Duration = Duration::from_secs(60);
 /// The actions a Controller is allowed to invoke (FR-009). `list_runs` is a
 /// read-only browse of run metadata (added for full desktop parity — the trust
 /// boundary is device approval, not per-run share).
-pub const ALLOW_LIST: [&str; 35] = [
+pub const ALLOW_LIST: [&str; 30] = [
     "respond_permission",
     "start_run",
     "request_history",
@@ -46,13 +46,8 @@ pub const ALLOW_LIST: [&str; 35] = [
     "list_pending",
     // Save a long composer paste as a `.txt` file on the Host (RT-26, `paste.rs`).
     "save_pasted_text",
-    // Todos, notes and project switches; refused unless the client advertised
+    // Notes and project switches; refused unless the client advertised
     // `data` (see DATA_ACTIONS).
-    "todo_list",
-    "todo_add",
-    "todo_update",
-    "todo_toggle",
-    "todo_delete",
     "note_list",
     "note_search",
     "note_add",
@@ -71,12 +66,7 @@ pub const ALLOW_LIST: [&str; 35] = [
 
 /// The data actions: allow-listed, but only for a Controller that advertised
 /// [`crate::remote::protocol::FEATURE_DATA`].
-pub const DATA_ACTIONS: [&str; 13] = [
-    "todo_list",
-    "todo_add",
-    "todo_update",
-    "todo_toggle",
-    "todo_delete",
+pub const DATA_ACTIONS: [&str; 8] = [
     "note_list",
     "note_search",
     "note_add",
@@ -129,7 +119,7 @@ pub fn is_allowed_action(action: &str) -> bool {
 /// Browsing costs the Controller several of these per screen (open a run: list
 /// + history + meta + usage + files). Charging them to the 30/min command
 /// budget would make normal navigation trip the abuse limiter.
-pub const READ_ONLY_ACTIONS: [&str; 18] = [
+pub const READ_ONLY_ACTIONS: [&str; 17] = [
     "request_history",
     "list_runs",
     "list_projects",
@@ -143,9 +133,8 @@ pub const READ_ONLY_ACTIONS: [&str; 18] = [
     // Clears a run's unread dot, once per turn end (like opening it).
     "mark_run_read",
     "list_pending",
-    // Data browsing. Their writes (add / update / toggle / delete / set) stay
-    // on the 30/min command budget.
-    "todo_list",
+    // Data browsing. Their writes (add / update / delete / set) stay on the
+    // 30/min command budget.
     "note_list",
     "note_search",
     "project_toggles_get",
@@ -231,7 +220,7 @@ pub enum RejectReason {
     Unauthorized,
     /// Command carried a run_id that is not the single bound session run.
     WrongRun,
-    /// A data action named a todo / note / project / switch that does not exist.
+    /// A data action named a note / project / switch that does not exist.
     NotFound,
     /// Always (allow_always / deny_always) on a once-only broker prompt.
     RememberNotAllowed,
@@ -416,15 +405,10 @@ mod tests {
         }
     }
 
-    // ---- Data features (todos / notes / project switches) ----
+    // ---- Data features (notes / project switches) ----
     #[test]
     fn data_actions_are_allow_listed() {
         for a in [
-            "todo_list",
-            "todo_add",
-            "todo_update",
-            "todo_toggle",
-            "todo_delete",
             "note_list",
             "note_search",
             "note_add",
@@ -440,8 +424,8 @@ mod tests {
         for a in DATA_ACTIONS {
             assert!(is_allowed_action(a), "{a} must be allow-listed");
         }
-        // Lookalikes stay refused.
-        for a in ["todo_clear_done", "note_reorder", "secret_notes_list", "mcp_set_env", "Todo_list"] {
+        // Lookalikes, and the todo actions removed with the Tasks feature, stay refused.
+        for a in ["todo_list", "note_reorder", "secret_notes_list", "mcp_set_env", "Note_list"] {
             assert!(!is_allowed_action(a), "{a} must be rejected");
         }
     }
@@ -468,7 +452,7 @@ mod tests {
             assert!(push_action_permitted(a, true));
             assert!(!is_data_action(a), "{a} is not a data action");
         }
-        for a in ["respond_permission", "todo_list", "list_runs"] {
+        for a in ["respond_permission", "note_list", "list_runs"] {
             assert!(push_action_permitted(a, false), "{a} does not depend on push");
         }
         for a in ["push_send", "push_list", "Push_test", "push_set_events"] {
@@ -487,14 +471,10 @@ mod tests {
 
     #[test]
     fn data_reads_and_writes_use_the_right_budget() {
-        for a in ["todo_list", "note_list", "note_search", "project_toggles_get", "note_get"] {
+        for a in ["note_list", "note_search", "project_toggles_get", "note_get"] {
             assert!(is_read_only_action(a), "{a} only reads");
         }
         for a in [
-            "todo_add",
-            "todo_update",
-            "todo_toggle",
-            "todo_delete",
             "note_add",
             "note_update",
             "note_delete",

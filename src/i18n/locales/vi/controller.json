@@ -120,7 +120,6 @@
   "tabs": {
     "inbox": "Cần xử lý",
     "runs": "Sessions",
-    "todo": "Todo",
     "note": "Note",
     "project": "Setting"
   },
@@ -167,46 +166,6 @@
     "loadFailed": "Không tải được.",
     "retry": "Thử lại"
   },
-  "todo": {
-    "title": "Todo",
-    "active": "Đang làm · {count}",
-    "done": "Đã xong · {count}",
-    "groups": {
-      "overdue": "Quá hạn",
-      "today": "Hôm nay",
-      "upcoming": "Sắp tới",
-      "none": "Không có hạn"
-    },
-    "empty": "Không có việc nào.",
-    "emptyDone": "Chưa có việc nào xong.",
-    "add": "Thêm todo",
-    "markDone": "Đánh dấu xong",
-    "markOpen": "Đánh dấu chưa xong",
-    "dueToday": "Hôm nay",
-    "dueOn": "Hạn {date}",
-    "sheet": {
-      "newTitle": "Todo mới",
-      "editTitle": "Sửa todo",
-      "title": "Tiêu đề",
-      "titlePlaceholder": "Cần làm gì?",
-      "note": "Ghi chú",
-      "notePlaceholder": "Chi tiết (không bắt buộc)",
-      "due": "Hạn chót",
-      "project": "Project",
-      "delete": "Xoá",
-      "confirmDelete": "Bấm lần nữa để xoá",
-      "needsTitle": "Nhập tiêu đề trước đã."
-    },
-    "chips": {
-      "today": "Hôm nay",
-      "tomorrow": "Ngày mai",
-      "next_week": "Tuần sau",
-      "clear": "Bỏ hạn"
-    },
-    "searchPlaceholder": "Tìm todo…",
-    "clearSearch": "Xoá tìm kiếm",
-    "noResults": "Không có todo nào khớp."
-  },
   "notes": {
     "title": "Note",
     "searchPlaceholder": "Tìm trong note…",
@@ -235,7 +194,7 @@
     "skills": "Skill",
     "rules": "Rule",
     "builtin": "puppeteer (built-in)",
-    "builtinHint": "Notes, todos, sessions…",
+    "builtinHint": "Notes, sessions…",
     "builtinGlobal": "Áp dụng cho mọi Project",
     "none": "Chưa cài mục nào.",
     "footer": "Env, token và thông tin đăng nhập chỉ sửa trên máy tính.",

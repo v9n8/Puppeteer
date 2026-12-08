@@ -90,7 +90,7 @@ pub struct HandlerCtx {
     pub idle: IdleClock,
     /// A remote-desktop Controller (drives the UI over `ipc_*` commands).
     pub ipc: bool,
-    /// The Controller manages todos / notes / project switches ([`FEATURE_DATA`]).
+    /// The Controller manages notes / project switches ([`FEATURE_DATA`]).
     ///
     /// [`FEATURE_DATA`]: crate::remote::protocol::FEATURE_DATA
     pub data: bool,
@@ -220,7 +220,7 @@ async fn command_ack_for(
     send_command_ack(ctx, cmd, accepted, reason, run_id, None).await;
 }
 
-/// An accepted ack naming the todo / note a data action created.
+/// An accepted ack naming the note a data action created.
 pub(super) async fn command_ack_item(ctx: &HandlerCtx, cmd: &CmdPayload, item_id: Option<String>) {
     send_command_ack(ctx, cmd, true, None, None, item_id).await;
 }
@@ -1482,8 +1482,8 @@ mod tests {
             assert!(req["args"].is_null());
         }
         // A string merely mentioning it is fine.
-        let req = invoke_of("add_todo", serde_json::json!({ "title": "see __CHANNEL__:1" }));
-        assert_eq!(req["cmd"], "add_todo");
+        let req = invoke_of("add_note", serde_json::json!({ "title": "see __CHANNEL__:1" }));
+        assert_eq!(req["cmd"], "add_note");
     }
 
     #[test]

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The search row under a tab header (Sessions, Todo, Notes), with its own clear button. */
+/** The search row under a tab header (Sessions, Notes), with its own clear button. */
 import { Search, X } from 'lucide-vue-next'
 
 defineProps<{

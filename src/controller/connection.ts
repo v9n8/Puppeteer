@@ -132,7 +132,7 @@ export type CommandAckHandler = (
   accepted: boolean,
   reason?: string | null,
   runId?: string | null,
-  /** `todo_add` / `note_add`: the created item's id. */
+  /** `note_add`: the created note's id. */
   itemId?: string | null,
   /** `save_pasted_text`: the saved file's Host path. */
   path?: string | null,

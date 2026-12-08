@@ -120,7 +120,6 @@
   "tabs": {
     "inbox": "Inbox",
     "runs": "Sessions",
-    "todo": "Todo",
     "note": "Notes",
     "project": "Setting"
   },
@@ -167,46 +166,6 @@
     "loadFailed": "Could not load this.",
     "retry": "Try again"
   },
-  "todo": {
-    "title": "Todo",
-    "active": "Active · {count}",
-    "done": "Done · {count}",
-    "groups": {
-      "overdue": "Overdue",
-      "today": "Today",
-      "upcoming": "Upcoming",
-      "none": "No due date"
-    },
-    "empty": "Nothing to do here.",
-    "emptyDone": "No finished todos.",
-    "add": "New todo",
-    "markDone": "Mark as done",
-    "markOpen": "Mark as not done",
-    "dueToday": "Today",
-    "dueOn": "Due {date}",
-    "sheet": {
-      "newTitle": "New todo",
-      "editTitle": "Edit todo",
-      "title": "Title",
-      "titlePlaceholder": "What needs doing?",
-      "note": "Note",
-      "notePlaceholder": "Details (optional)",
-      "due": "Due date",
-      "project": "Project",
-      "delete": "Delete",
-      "confirmDelete": "Tap again to delete",
-      "needsTitle": "Add a title first."
-    },
-    "chips": {
-      "today": "Today",
-      "tomorrow": "Tomorrow",
-      "next_week": "Next week",
-      "clear": "No date"
-    },
-    "searchPlaceholder": "Search todos…",
-    "clearSearch": "Clear search",
-    "noResults": "No todo matches that."
-  },
   "notes": {
     "title": "Notes",
     "searchPlaceholder": "Search notes…",
@@ -235,7 +194,7 @@
     "skills": "Skill",
     "rules": "Rule",
     "builtin": "puppeteer (built-in)",
-    "builtinHint": "Notes, todos, sessions…",
+    "builtinHint": "Notes, sessions…",
     "builtinGlobal": "Applies to every project",
     "none": "None installed.",
     "footer": "Env, tokens and login details can only be changed on the desktop.",

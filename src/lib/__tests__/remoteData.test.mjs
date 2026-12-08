@@ -1,5 +1,5 @@
 // Unit tests for the Controller's data wire (controller/protocol.ts) and the
-// Todo / Note / switch store (controller/dataStore.ts).
+// Note / switch store (controller/dataStore.ts).
 // Run: node --test src/lib/__tests__/remoteData.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -50,27 +50,28 @@ function fakeSend() {
   return { sent, send }
 }
 
-test('saveTodo sends only the fields changed since the sheet opened', async () => {
+test('saveNote sends only the fields changed since the editor opened', async () => {
   const { sent, send } = fakeSend()
   const data = createDataStore(send, (r) => `err:${r}`)
-  const base = { id: 't1', text: 'Old', done: false, due_date: '2026-11-01', project_id: 'p1', created_at: 'c' }
-  // The desktop renamed it meanwhile; the phone only moved the date.
-  data.apply({ kind: 'todo_list', todos: [{ ...base, text: 'Renamed on desktop' }] })
-  const saving = data.saveTodo({ id: 't1', text: 'Old', dueDate: '2026-11-02', projectId: 'p1', base })
-  sent.at(-1).onAck(true)
-  assert.equal(await saving, true)
-  assert.deepEqual(sent.at(-1).cmd.patch, { due_date: '2026-11-02' })
+  const base = { id: 'n1', title: 'Old', content: 'body', project_id: 'p1', updated_at: 'u' }
+  // The phone only edited the body; a desktop rename of the title must survive.
+  const saving = data.saveNote({ id: 'n1', title: 'Old', content: 'new body', projectId: 'p1', base })
+  const update = sent.at(-1)
+  assert.equal(update.cmd.action, 'note_update')
+  update.onAck(true)
+  assert.equal((await saving).content, 'new body')
+  assert.deepEqual(update.cmd.patch, { content: 'new body' })
 })
 
 test('a refused or unanswered read stops the spinner', () => {
   const { sent, send } = fakeSend()
   const data = createDataStore(send, (r) => `err:${r}`)
-  data.loadTodos()
+  data.loadNote('n1')
   sent.at(-1).onAck(false, 'host_ack_timeout')
-  assert.equal(data.state.failed.todos, true)
+  assert.equal(data.state.failed.note, true)
   assert.equal(data.state.error, 'err:load_timeout')
-  data.loadTodos()
-  assert.equal(data.state.failed.todos, false, 'a retry clears the failure')
+  data.loadNote('n1')
+  assert.equal(data.state.failed.note, false, 'a retry clears the failure')
 })
 
 test('a stale note-list failure is ignored once the filter moved on', () => {

@@ -1,4 +1,4 @@
-//! Remote Control data actions: todos, notes and per-project switches
+//! Remote Control data actions: notes and per-project switches
 //! (`docs/remote-mobile-companion-spec.md` §2.B / §3.2).
 //!
 //! Only reached for a Controller that advertised
@@ -12,22 +12,20 @@
 //! audited exactly once; writes are answered with a `command_ack`.
 
 use crate::commands::project_git_accounts::{self as git_accounts, Provider};
-use crate::commands::{claude_accounts, mcp, notes, projects, rules, todos, vps_servers};
+use crate::commands::{claude_accounts, mcp, notes, projects, rules, vps_servers};
 use crate::db::Db;
 use crate::item_links::{self, ItemKind};
 use crate::remote::command::RejectReason;
 use crate::remote::handler::{accept, command_ack, command_ack_item, reject, send_payload, HandlerCtx};
 use crate::remote::protocol::{
-    BuiltinToggle, ClaudeAccountToggle, CmdPayload, NoteInfo, NoteSummary, StreamPayload, TodoInfo, ToggleItem,
+    BuiltinToggle, ClaudeAccountToggle, CmdPayload, NoteInfo, NoteSummary, StreamPayload, ToggleItem,
     NOTE_PREVIEW_CHARS,
 };
-use serde_json::{Map, Value};
+use serde_json::Value;
 use sqlx::Row;
 
 /// Longest id accepted (uuids are 36; leaves room for imported ids).
 pub const MAX_ID_LEN: usize = 128;
-/// Longest todo text (title + note).
-pub const MAX_TODO_TEXT: usize = 20_000;
 /// Longest note title.
 pub const MAX_NOTE_TITLE: usize = 1_000;
 /// Longest note body (Markdown).
@@ -35,9 +33,6 @@ pub const MAX_NOTE_CONTENT: usize = 1_000_000;
 /// Longest search query.
 pub const MAX_QUERY: usize = 200;
 
-/// Keys a `todo_update` patch may carry — the fields the phone edits. Focus
-/// fields (priority, estimate, status, AI plan…) stay desktop-only.
-pub const TODO_PATCH_KEYS: [&str; 3] = ["text", "due_date", "project_id"];
 /// Keys a `note_update` patch may carry.
 pub const NOTE_PATCH_KEYS: [&str; 3] = ["title", "content", "project_id"];
 
@@ -68,11 +63,6 @@ fn bounded_text(s: &str, max: usize) -> Result<(), RejectReason> {
     }
 }
 
-/// A `YYYY-MM-DD` date, or none for blank.
-fn valid_due_date(raw: Option<&str>) -> Result<Option<String>, RejectReason> {
-    crate::focus::validate::due_date(raw).map_err(|_| RejectReason::Malformed)
-}
-
 /// A string-or-null patch value; anything else is malformed.
 fn opt_string(v: &Value) -> Result<Option<&str>, RejectReason> {
     match v {
@@ -80,32 +70,6 @@ fn opt_string(v: &Value) -> Result<Option<&str>, RejectReason> {
         Value::String(s) => Ok(Some(s)),
         _ => Err(RejectReason::Malformed),
     }
-}
-
-/// Validate a `todo_update` patch into the map `update_todo_fields_inner`
-/// takes. Only [`TODO_PATCH_KEYS`]; at least one of them; `text` may not be
-/// cleared; a blank `project_id` / `due_date` clears it.
-pub fn todo_patch(wire: Option<&Value>) -> Result<Map<String, Value>, RejectReason> {
-    let obj = wire.and_then(Value::as_object).ok_or(RejectReason::Malformed)?;
-    if obj.is_empty() || obj.keys().any(|k| !TODO_PATCH_KEYS.contains(&k.as_str())) {
-        return Err(RejectReason::Malformed);
-    }
-    let mut out = Map::new();
-    for (key, val) in obj {
-        let s = opt_string(val)?;
-        let v = match key.as_str() {
-            "text" => {
-                let t = s.map(str::trim).filter(|t| !t.is_empty()).ok_or(RejectReason::Malformed)?;
-                bounded_text(t, MAX_TODO_TEXT)?;
-                Value::String(t.to_string())
-            }
-            "due_date" => valid_due_date(s)?.map_or(Value::Null, Value::String),
-            "project_id" => optional_id(s)?.map_or(Value::Null, Value::String),
-            _ => unreachable!("filtered above"),
-        };
-        out.insert(key.clone(), v);
-    }
-    Ok(out)
 }
 
 /// A validated `note_update` patch. `project_id: Some(None)` clears the link.
@@ -193,19 +157,6 @@ impl ToggleKind {
 }
 
 // ---- Wire mapping ------------------------------------------------------------
-
-fn todo_info(t: todos::Todo) -> TodoInfo {
-    TodoInfo {
-        id: t.id,
-        text: t.text,
-        done: t.done,
-        project_id: t.project_id,
-        due_date: t.due_date,
-        due_time: t.due_time,
-        created_at: t.created_at,
-        completed_at: t.completed_at,
-    }
-}
 
 /// A list row: the body cut to a preview (on a char boundary).
 pub fn note_summary(n: notes::Note) -> NoteSummary {
@@ -352,12 +303,10 @@ async fn exists(db: &Db, table: &str, id: &str) -> bool {
 
 // ---- Dispatch ----------------------------------------------------------------
 
-/// The feature switch a data action needs: todos and notes are refused while
-/// their prop is off, like their desktop commands (`features::require`).
+/// The feature switch a data action needs: notes are refused while their prop
+/// is off, like their desktop commands (`features::require`).
 fn action_feature(action: &str) -> Option<&'static str> {
-    if action.starts_with("todo_") {
-        Some(todos::FEATURE)
-    } else if action.starts_with("note_") {
+    if action.starts_with("note_") {
         Some(notes::FEATURE)
     } else {
         None
@@ -373,11 +322,6 @@ pub async fn handle(ctx: &HandlerCtx, cmd: &CmdPayload) {
     };
     let result = match action {
         _ if switched_off => Err(Failure::Rejected(RejectReason::NotAllowed)),
-        "todo_list" => todo_list(ctx).await,
-        "todo_add" => todo_add(ctx, cmd).await,
-        "todo_update" => todo_update(ctx, cmd).await,
-        "todo_toggle" => todo_toggle(ctx, cmd).await,
-        "todo_delete" => todo_delete(ctx, cmd).await,
         "note_list" | "note_search" => note_list(ctx, cmd).await,
         "note_get" => note_get(ctx, cmd).await,
         "note_add" => note_add(ctx, cmd).await,
@@ -419,89 +363,16 @@ impl From<RejectReason> for Failure {
     }
 }
 
-/// `Ok(Some(id))` names the todo / note an add created (echoed in the ack).
+/// `Ok(Some(id))` names the note an add created (echoed in the ack).
 type DataResult = Result<Option<String>, Failure>;
 
-/// A project id the action names must exist (a typo must not file a todo
+/// A project id the action names must exist (a typo must not file a note
 /// under a phantom project).
 async fn require_project(ctx: &HandlerCtx, project_id: Option<&str>) -> DataResult {
     match project_id {
         Some(pid) if !exists(&ctx.db, "projects", pid).await => Err(RejectReason::NotFound.into()),
         _ => Ok(None),
     }
-}
-
-async fn send_todo_list(ctx: &HandlerCtx) -> DataResult {
-    let list = todos::load_todos(&ctx.db).await.map_err(Failure::Failed)?;
-    send_payload(
-        ctx,
-        StreamPayload::TodoList {
-            todos: list.into_iter().map(todo_info).collect(),
-        },
-    )
-    .await;
-    Ok(None)
-}
-
-async fn todo_list(ctx: &HandlerCtx) -> DataResult {
-    send_todo_list(ctx).await
-}
-
-async fn todo_add(ctx: &HandlerCtx, cmd: &CmdPayload) -> DataResult {
-    let text = cmd.text.as_deref().map(str::trim).unwrap_or("");
-    if text.is_empty() {
-        return Err(RejectReason::Malformed.into());
-    }
-    bounded_text(text, MAX_TODO_TEXT)?;
-    let project_id = optional_id(cmd.project_id.as_deref())?;
-    let due_date = valid_due_date(cmd.due_date.as_deref())?;
-    require_project(ctx, project_id.as_deref()).await?;
-    let input = todos::NewTodo {
-        text: text.to_string(),
-        project_id,
-        due_date,
-        ..Default::default()
-    };
-    let todo = todos::add_todo_inner(&ctx.app, &ctx.db, input)
-        .await
-        .map_err(Failure::Failed)?;
-    // Push the fresh list so the phone shows the write without a round trip.
-    send_todo_list(ctx).await?;
-    Ok(Some(todo.id))
-}
-
-async fn require_todo(ctx: &HandlerCtx, cmd: &CmdPayload) -> Result<String, Failure> {
-    let id = valid_id(cmd.item_id.as_deref())?;
-    if !exists(&ctx.db, "todos", &id).await {
-        return Err(RejectReason::NotFound.into());
-    }
-    Ok(id)
-}
-
-async fn todo_update(ctx: &HandlerCtx, cmd: &CmdPayload) -> DataResult {
-    let patch = todo_patch(cmd.patch.as_ref())?;
-    let id = require_todo(ctx, cmd).await?;
-    require_project(ctx, patch.get("project_id").and_then(Value::as_str)).await?;
-    todos::update_todo_fields_inner(&ctx.app, &ctx.db, &id, &patch)
-        .await
-        .map_err(Failure::Failed)?;
-    send_todo_list(ctx).await
-}
-
-async fn todo_toggle(ctx: &HandlerCtx, cmd: &CmdPayload) -> DataResult {
-    let id = require_todo(ctx, cmd).await?;
-    todos::toggle_todo_inner(&ctx.app, &ctx.db, &id)
-        .await
-        .map_err(Failure::Failed)?;
-    send_todo_list(ctx).await
-}
-
-async fn todo_delete(ctx: &HandlerCtx, cmd: &CmdPayload) -> DataResult {
-    let id = require_todo(ctx, cmd).await?;
-    todos::delete_todo_inner(&ctx.app, &ctx.db, &id)
-        .await
-        .map_err(Failure::Failed)?;
-    send_todo_list(ctx).await
 }
 
 /// `note_list` / `note_search`: the reply echoes the filter. Writes are not
@@ -723,10 +594,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn todo_and_note_actions_need_their_feature() {
-        for action in ["todo_list", "todo_add", "todo_update", "todo_toggle", "todo_delete"] {
-            assert_eq!(action_feature(action), Some("productivity.todos"), "{action}");
-        }
+    fn note_actions_need_their_feature() {
         for action in ["note_list", "note_search", "note_get", "note_add", "note_update", "note_delete"] {
             assert_eq!(action_feature(action), Some("productivity.notes"), "{action}");
         }
@@ -745,31 +613,6 @@ mod tests {
         assert_eq!(valid_id(Some(&long)), Err(RejectReason::Malformed));
         assert_eq!(optional_id(Some("  ")), Ok(None));
         assert_eq!(optional_id(None), Ok(None));
-    }
-
-    #[test]
-    fn todo_patch_takes_only_the_phone_fields() {
-        let p = todo_patch(Some(&json!({ "text": " Ship ", "due_date": "2026-11-01", "project_id": "p1" })))
-            .unwrap();
-        assert_eq!(p["text"], "Ship");
-        assert_eq!(p["due_date"], "2026-11-01");
-        assert_eq!(p["project_id"], "p1");
-        // Blank / null clears the optional ones.
-        let p = todo_patch(Some(&json!({ "due_date": "", "project_id": null }))).unwrap();
-        assert_eq!(p["due_date"], Value::Null);
-        assert_eq!(p["project_id"], Value::Null);
-
-        let bad = |v: Value| todo_patch(Some(&v)).unwrap_err();
-        assert_eq!(bad(json!({})), RejectReason::Malformed);
-        assert_eq!(bad(json!({ "priority": 1 })), RejectReason::Malformed, "Focus fields stay desktop-only");
-        assert_eq!(bad(json!({ "done": true })), RejectReason::Malformed, "done goes through todo_toggle");
-        assert_eq!(bad(json!({ "text": "  " })), RejectReason::Malformed);
-        assert_eq!(bad(json!({ "text": null })), RejectReason::Malformed);
-        assert_eq!(bad(json!({ "text": 5 })), RejectReason::Malformed);
-        assert_eq!(bad(json!({ "due_date": "31/10/2026" })), RejectReason::Malformed);
-        assert_eq!(bad(json!({ "text": "x".repeat(MAX_TODO_TEXT + 1) })), RejectReason::Malformed);
-        assert_eq!(todo_patch(None).unwrap_err(), RejectReason::Malformed);
-        assert_eq!(todo_patch(Some(&json!("text"))).unwrap_err(), RejectReason::Malformed);
     }
 
     #[test]
@@ -819,7 +662,7 @@ mod tests {
         // Other acks keep their old shape.
         let plain = StreamPayload::CommandAck {
             command_id: "c2".into(),
-            action: "todo_toggle".into(),
+            action: "note_delete".into(),
             accepted: true,
             reason: None,
             run_id: None,

@@ -260,7 +260,7 @@ pub enum StreamPayload {
         /// `start_run` that created a new session: the new run's id.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         run_id: Option<String>,
-        /// `todo_add` / `note_add`: the new item's id.
+        /// `note_add`: the new note's id.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         item_id: Option<String>,
         /// `save_pasted_text`: the Host path of the saved `.txt` file.
@@ -435,8 +435,6 @@ pub enum StreamPayload {
         codex_account_id: Option<String>,
     },
     // ---- Data features ([`FEATURE_DATA`]) ----
-    /// Every todo (the Controller filters by project / done locally).
-    TodoList { todos: Vec<TodoInfo> },
     /// Notes matching a `note_list` / `note_search`, echoing the filter so the
     /// Controller can drop a stale reply. Title + a short preview only; the
     /// editor fetches the full note with `note_get`.
@@ -491,26 +489,6 @@ pub enum StreamPayload {
         subscribed: bool,
         events: crate::remote::push::coalesce::PushEvents,
     },
-}
-
-/// One todo as the Controller sees it — no Focus fields (priority, estimate,
-/// AI plan…), which the phone does not edit.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct TodoInfo {
-    pub id: String,
-    /// The full text: the first line is the title, the rest a note.
-    pub text: String,
-    pub done: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub project_id: Option<String>,
-    /// Local `YYYY-MM-DD`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub due_date: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub due_time: Option<String>,
-    pub created_at: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub completed_at: Option<String>,
 }
 
 /// One note (Markdown) as the Controller sees it.
@@ -630,8 +608,8 @@ pub const FEATURE_OUTPUT_BATCH: &str = "output_batch";
 /// SRS BR-005 v1.1) — this only controls what the client is able to render.
 pub const FEATURE_MULTI_RUN: &str = "multi_run";
 
-/// Feature flag a Controller advertises to manage todos, notes and per-project
-/// switches (`todo_*`, `note_*`, `project_toggle*`). Without it those actions
+/// Feature flag a Controller advertises to manage notes and per-project
+/// switches (`note_*`, `project_toggle*`). Without it those actions
 /// are refused, so an older bundle sees exactly the pre-data Host.
 pub const FEATURE_DATA: &str = "data";
 
@@ -837,10 +815,10 @@ pub struct CmdPayload {
     #[serde(default)]
     pub event: Option<String>,
     // ---- Data features ([`FEATURE_DATA`]) ----
-    /// The todo / note / skill / rule / MCP server a data action targets.
+    /// The note / skill / rule / MCP server a data action targets.
     #[serde(default)]
     pub item_id: Option<String>,
-    /// `todo_update` / `note_update`: the fields to change. A missing key is
+    /// `note_update`: the fields to change. A missing key is
     /// left alone, `null` clears it.
     #[serde(default)]
     pub patch: Option<serde_json::Value>,
@@ -853,9 +831,6 @@ pub struct CmdPayload {
     /// `note_add`: the note's Markdown.
     #[serde(default)]
     pub content: Option<String>,
-    /// `todo_add`: local `YYYY-MM-DD` deadline.
-    #[serde(default)]
-    pub due_date: Option<String>,
     /// `project_toggle_set`: `skill` | `rule` | `mcp` | `builtin_mcp`.
     #[serde(default)]
     pub toggle_kind: Option<String>,
