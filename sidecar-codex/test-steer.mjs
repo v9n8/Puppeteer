@@ -1,8 +1,9 @@
 // Steer on Codex (D4-06): a steer goes to the turn in flight as `turn/steer`
 // naming that turn — never as a new turn/start — even when it arrives while
 // the session is still starting. With no turn to steer, or when codex refuses
-// it, the sidecar warns instead of replaying it. Only a steer codex took is
-// reported back (`_puppeteer_steered`), for the broker to log (R-13).
+// it, the sidecar warns instead of replaying it. Each steer gets one verdict
+// back by its id: `_puppeteer_steered` (the broker logs it, R-13) or
+// `_puppeteer_steer_refused` (its sender gets the message back).
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
@@ -42,13 +43,15 @@ function runSidecar(name, commands, env = {}) {
         : []
       const warnings = out.filter((m) => m.type === '_puppeteer_log' && m.level === 'warn').map((m) => m.text)
       const steeredAcks = out.filter((m) => m.type === '_puppeteer_steered')
-      resolve({ methods: rpc.map((r) => r.method), rpc, warnings, steeredAcks })
+      const refusals = out.filter((m) => m.type === '_puppeteer_steer_refused')
+      resolve({ methods: rpc.map((r) => r.method), rpc, warnings, steeredAcks, refusals })
     }, 1500)
   })
 }
 
 const prompt = { type: 'prompt', text: 'build it' }
-const steer = { type: 'steer', text: 'use tabs', images: [{ media_type: 'image/png', data: 'AAAA' }] }
+const steer = { type: 'steer', id: 'steer-1', text: 'use tabs', images: [{ media_type: 'image/png', data: 'AAAA' }] }
+const refusedOnce = (r, id) => JSON.stringify(r.refusals) === JSON.stringify([id ? { type: '_puppeteer_steer_refused', id } : { type: '_puppeteer_steer_refused' }])
 
 const a = await runSidecar('steered', [prompt, steer])
 const started = a.rpc.find((r) => r.method === 'turn/start')
@@ -61,19 +64,25 @@ const steeredOk = a.methods.join(',') === 'thread/start,turn/start,turn/steer' &
     { type: 'image', url: 'data:image/png;base64,AAAA' },
   ]) &&
   started.params.input[0].text === 'build it' &&
-  a.warnings.length === 0 &&
-  JSON.stringify(a.steeredAcks) === JSON.stringify([{ type: '_puppeteer_steered', text: steer.text, images: steer.images }])
+  a.warnings.length === 0 && a.refusals.length === 0 &&
+  JSON.stringify(a.steeredAcks) === JSON.stringify([{ type: '_puppeteer_steered', id: 'steer-1', text: steer.text, images: steer.images }])
 
 const b = await runSidecar('no-turn', [steer])
 const noTurnOk = b.methods.join(',') === 'thread/start' &&
   b.warnings.length === 1 && /Steer not applied: no turn is running/.test(b.warnings[0]) &&
-  b.steeredAcks.length === 0
+  b.steeredAcks.length === 0 && refusedOnce(b, 'steer-1')
 
 const c = await runSidecar('refused', [prompt, steer], { PUPPETEER_FIXTURE_STEER_ERROR: 'no active turn to steer' })
 const refusedOk = c.methods.join(',') === 'thread/start,turn/start,turn/steer' &&
   c.warnings.length === 1 && /Steer not applied: no active turn to steer/.test(c.warnings[0]) &&
-  c.steeredAcks.length === 0
+  c.steeredAcks.length === 0 && refusedOnce(c, 'steer-1')
 
-const pass = !!(steeredOk && noTurnOk && refusedOk)
-console.log(JSON.stringify({ steeredOk, noTurnOk, refusedOk, methods: [a.methods, b.methods, c.methods], warnings: [a.warnings, b.warnings, c.warnings], acks: [a.steeredAcks.length, b.steeredAcks.length, c.steeredAcks.length], pass }))
+// A steer with no id (the unattended wrap-up) still gets its warning and a refusal line.
+const { id: _, ...noIdSteer } = steer
+const d = await runSidecar('no-id', [noIdSteer])
+const noIdOk = d.methods.join(',') === 'thread/start' &&
+  d.warnings.length === 1 && d.steeredAcks.length === 0 && refusedOnce(d, null)
+
+const pass = !!(steeredOk && noTurnOk && refusedOk && noIdOk)
+console.log(JSON.stringify({ steeredOk, noTurnOk, refusedOk, noIdOk, methods: [a.methods, b.methods, c.methods, d.methods], warnings: [a.warnings, b.warnings, c.warnings, d.warnings], acks: [a.steeredAcks.length, b.steeredAcks.length, c.steeredAcks.length], refusals: [a.refusals, b.refusals, c.refusals, d.refusals], pass }))
 process.exit(pass ? 0 : 1)

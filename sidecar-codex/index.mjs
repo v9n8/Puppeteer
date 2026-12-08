@@ -23,7 +23,8 @@
 //         {type:"_puppeteer_permission_cancelled",requestId,level,text}  ← codex withdrew it, or no answer can come
 //         {type:"_puppeteer_turn_failed"}          ← a prompt never became a turn (no result follows)
 //         {type:"_puppeteer_mode_changed",mode}    ← the permission mode in force (mode-switch.mjs)
-//         {type:"_puppeteer_steered",text,images}  ← codex took a steer (turn/steer accepted)
+//         {type:"_puppeteer_steered",id?,text,images}  ← codex took a steer (turn/steer accepted)
+//         {type:"_puppeteer_steer_refused",id?}  ← it did not (besides the warn note)
 //         {type:"_puppeteer_context_usage",model,totalTokens,maxTokens}  ← before each result (AC-08)
 //         {type:"_puppeteer_limit_reached",kind:"turns",limit}  ← PUPPETEER_MAX_TURNS ended the turn
 //           (AC-23); its result: subtype "error_max_turns", as Claude's
@@ -1697,7 +1698,7 @@ async function bringUp() {
     .catch(() => {})
 
   ready = true
-  for (const t of promptQueue.splice(0)) (t.steer ? steerTurn : runPrompt)(t.text, t.images, t.state, t.mode)
+  for (const t of promptQueue.splice(0)) t.steer ? steerTurn(t.text, t.images, t.id) : runPrompt(t.text, t.images, t.state, t.mode)
 }
 
 // Lightweight usage probe: initialize the app-server, read the account's plan
@@ -1850,11 +1851,11 @@ async function startTurn(text, images, state, again, mode, started) {
 
 // Steer (D4-06): add input to the turn in flight with `turn/steer`, which
 // starts no turn. A turn that is over (or a codex without turn/steer) refuses
-// it: say so, never replay it as a new turn behind the user's back. Only a
-// steer codex took is reported back: the broker logs it then, not on sending.
-async function steerTurn(text, images) {
+// it: say so, never replay it as a new turn behind the user's back. Either
+// verdict goes back by id; the broker logs a steer only once codex took it.
+async function steerTurn(text, images, id) {
   // Still starting up with the first prompt waiting: steer the turn it starts.
-  if (!ready && promptQueue.length) { promptQueue.push({ text, images, steer: true }); return }
+  if (!ready && promptQueue.length) { promptQueue.push({ text, images, id, steer: true }); return }
   const turnId = await currentTurn
   const res = turnId
     ? await request('turn/steer', { threadId, input: userInput(text, images), expectedTurnId: turnId })
@@ -1862,8 +1863,9 @@ async function steerTurn(text, images) {
     : null
   if (!turnId || res?.error) {
     note(`⚠ Steer not applied: ${res?.error?.message || 'no turn is running'}. Send it as a new message instead.`, 'warn')
+    ctrl('_puppeteer_steer_refused', { id })
   } else {
-    ctrl('_puppeteer_steered', { text, images })
+    ctrl('_puppeteer_steered', { id, text, images })
   }
 }
 
@@ -1929,7 +1931,7 @@ function handleCommand(cmd) {
       break
     case 'steer':
       plan.withdraw('a message was sent')
-      steerTurn(cmd.text, cmd.images)
+      steerTurn(cmd.text, cmd.images, cmd.id)
       break
     case 'permission_response':
       settleWaiter(cmd.requestId, cmd.decision === 'allow', { answers: cmd.answers, remember: cmd.remember, origin: cmd.origin })

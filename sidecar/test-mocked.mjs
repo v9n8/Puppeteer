@@ -670,25 +670,27 @@ const tests = {
   // Steer (D4-06): a steer reaches the SDK as a user message with priority
   // `next` (folded into the running turn); a plain follow-up goes with `later`
   // (D4-15: a turn of its own, after the one in flight). Before any turn there
-  // is nothing to steer: a warning, no crash. Only the steer that reached the
-  // SDK is reported back (`_puppeteer_steered`), for the broker to log (R-13).
+  // is nothing to steer: a warning and `_puppeteer_steer_refused`, no crash.
+  // A steer that reached the SDK is acked (`_puppeteer_steered`, logged, R-13).
+  // Both echo the steer's id.
   async 'steer reaches the SDK with priority next; a follow-up with later'() {
     const img = { media_type: 'image/png', data: 'AAAA' }
     const { messages, code } = await runSidecar('echo', (msg, ctl) => {
       if (msg.type === '_puppeteer_ready') {
-        ctl.send({ type: 'steer', text: 'too early' })
+        ctl.send({ type: 'steer', id: 's0', text: 'too early' })
         startPrompt(ctl)
       }
       if (msg.type === 'system' && msg.subtype === 'init') {
-        ctl.send({ type: 'steer', text: 'focus on the tests', images: [img] })
+        ctl.send({ type: 'steer', id: 's1', text: 'focus on the tests', images: [img] })
         ctl.send({ type: 'prompt', text: 'then this' })
         ctl.closeInput()
       }
     })
     const early = of(messages, '_puppeteer_log').filter((m) => m.level === 'warn' && /Steer not applied/.test(m.text))
     assert.equal(early.length, 1)
-    assert.deepEqual(of(messages, '_puppeteer_steered').map(({ text, images }) => ({ text, images })), [
-      { text: 'focus on the tests', images: [img] },
+    assert.deepEqual(of(messages, '_puppeteer_steer_refused').map(({ id }) => id), ['s0'])
+    assert.deepEqual(of(messages, '_puppeteer_steered').map(({ id, text, images }) => ({ id, text, images })), [
+      { id: 's1', text: 'focus on the tests', images: [img] },
     ])
     const [steer, followUp] = of(messages, 'mock_echo').map((m) => m.mock_input)
     assert.equal(steer.priority, 'next')

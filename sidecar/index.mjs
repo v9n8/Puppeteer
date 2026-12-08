@@ -40,7 +40,8 @@
 //   { "type": "_puppeteer_permission_cancelled", requestId, level, text }
 //                                      // a request settled here (CLI cancelled
 //                                      // it, or no answer can arrive any more)
-//   { "type": "_puppeteer_steered", text, images }  // a steer reached the SDK
+//   { "type": "_puppeteer_steered", id?, text, images }  // a steer reached the SDK
+//   { "type": "_puppeteer_steer_refused", id? }  // or did not (no turn)
 //   { "type": "_puppeteer_limit_reached", kind: "turns", limit }
 //                                      // PUPPETEER_MAX_TURNS ended the turn (AC-23),
 //                                      // right before its `error_max_turns` result
@@ -903,13 +904,14 @@ rl.on('line', (raw) => {
     // Steer: a message for the turn in flight. Priority `next` has the CLI fold
     // it into the running turn between tool calls instead of queueing a new
     // turn; a turn that has just ended takes it as the next prompt. Reported
-    // back once handed over: the broker logs a steer only when one landed.
+    // back by id either way: the broker logs a steer only when one landed.
     case 'steer':
       if (started && inputQueue) {
         inputQueue.push({ ...userMessage(cmd.text ?? '', cmd.images), priority: 'next' })
-        send({ type: '_puppeteer_steered', text: cmd.text ?? '', images: cmd.images })
+        send({ type: '_puppeteer_steered', id: cmd.id, text: cmd.text ?? '', images: cmd.images })
       } else {
         send({ type: '_puppeteer_log', level: 'warn', text: '⚠ Steer not applied: no turn is running.' })
+        send({ type: '_puppeteer_steer_refused', id: cmd.id })
       }
       break
     case 'permission_response': {
