@@ -161,6 +161,9 @@ const LOCAL_ONLY_COMMANDS: &[&str] = &[
     // An OS watcher on this machine; a Controller keeps the manual reload and the focus re-check.
     "start_file_viewer_watch",
     "stop_file_viewer_watch",
+    // Google sign-in from another machine: the pasted address carries the sign-in code (AU-48).
+    "submit_google_oauth_redirect",
+    "cancel_google_oauth",
 ];
 
 /// Whether `name` is refused to a Controller (see [`LOCAL_ONLY_COMMANDS`]).

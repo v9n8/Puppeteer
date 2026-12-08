@@ -22,6 +22,7 @@ pub mod github;
 pub mod github_accounts;
 pub mod gitlab_accounts;
 pub mod google;
+pub mod google_oauth;
 pub mod grammar;
 pub mod groups;
 pub mod inbox_api;

@@ -271,6 +271,18 @@ fn local_only_and_audited_commands_are_registered() {
 }
 
 #[test]
+fn google_oauth_paste_and_cancel_are_local_only() {
+    // The pasted address carries the sign-in code; starting a sign-in stays audited.
+    for name in ["submit_google_oauth_redirect", "cancel_google_oauth"] {
+        assert!(is_local_only_command(name), "{name}");
+        assert!(refuses_invoke(BRIDGE_LABEL, name), "{name}");
+        assert!(!audited_command(name), "{name}");
+    }
+    assert!(audited_command("add_google_account"));
+    assert!(audited_command("reauth_google_account"));
+}
+
+#[test]
 fn reset_usage_stats_is_local_only() {
     // It hard-deletes every run, the Trash included, and the whole usage ledger.
     assert!(is_local_only_command("reset_usage_stats"));

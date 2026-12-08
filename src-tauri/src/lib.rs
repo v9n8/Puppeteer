@@ -588,6 +588,8 @@ pub fn run() {
             reauth_google_account,
             google_client_status,
             google_forget_client,
+            commands::google_oauth::submit_google_oauth_redirect,
+            commands::google_oauth::cancel_google_oauth,
             list_claude_accounts,
             create_claude_account,
             rename_claude_account,

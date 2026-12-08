@@ -3,5 +3,15 @@
   "copyLink": "Sao chép liên kết",
   "copyLinkFailed": "Không sao chép được liên kết",
   "claudeManualHint": "Mở liên kết này trên máy kia và đăng nhập, rồi dán mã mà trang hiện ra vào đây.",
-  "deviceAuthOff": "Có thể tài khoản này chưa bật đăng nhập bằng mã thiết bị. Hãy bật trong cài đặt bảo mật ChatGPT rồi thử lại, hoặc đăng nhập ngay trên máy này."
+  "deviceAuthOff": "Có thể tài khoản này chưa bật đăng nhập bằng mã thiết bị. Hãy bật trong cài đặt bảo mật ChatGPT rồi thử lại, hoặc đăng nhập ngay trên máy này.",
+  "googleHint": "Mở liên kết này trên máy kia và đăng nhập. Trình duyệt bên đó sẽ không mở được trang bắt đầu bằng http://127.0.0.1 — hãy sao chép nguyên địa chỉ của trang đó rồi dán vào đây.",
+  "googlePastePlaceholder": "http://127.0.0.1:…/?state=…&code=…",
+  "googleSubmit": "Hoàn tất đăng nhập",
+  "googleFinishing": "Đang hoàn tất đăng nhập…",
+  "googleBrowserFailed": "Không mở được trình duyệt trên máy này. Hãy đăng nhập từ máy khác.",
+  "googlePasteNotUrl": "Hãy dán nguyên địa chỉ từ trình duyệt của máy kia, bắt đầu bằng http://127.0.0.1.",
+  "googlePasteWrongAddress": "Địa chỉ này không thuộc lần đăng nhập này: phải bắt đầu bằng http://127.0.0.1 và cùng cổng với liên kết ở trên.",
+  "googlePasteStateMismatch": "Địa chỉ này không khớp với lần đăng nhập này. Hãy mở liên kết ở trên rồi dán địa chỉ mà nó dẫn tới.",
+  "googlePasteNoCode": "Địa chỉ này không có mã đăng nhập. Hãy đăng nhập xong trên máy kia rồi sao chép lại địa chỉ.",
+  "googleNoAttempt": "Không có lần đăng nhập nào đang chờ. Hãy bắt đầu lại."
 }

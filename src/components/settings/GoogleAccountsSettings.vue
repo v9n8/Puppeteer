@@ -16,6 +16,9 @@ import { useToast } from '@/composables/useToast'
 import { useGoogleAccountsStore } from '@/stores/googleAccounts'
 import type { GoogleAccount } from '@/stores/googleCalendar'
 import { enterUnlessIme } from '@/lib/imeKey'
+import { isGoogleOauthCancelled } from '@/lib/googleOauth'
+import GoogleOauthPanel from './GoogleOauthPanel.vue'
+import { useGoogleOauth } from './useGoogleOauth'
 
 const { t } = useI18n()
 const { confirm } = useConfirm()
@@ -35,6 +38,9 @@ const googleError = ref<string | null>(null)
 const showGoogleClientForm = ref(false)
 const googleEditing = ref<string | null>(null)
 const googleEditLabel = ref('')
+// The waiting sign-ins (add, row re-auth), for "Sign in from another machine".
+const addOauth = useGoogleOauth()
+const reauthOauth = useGoogleOauth()
 
 async function loadGoogleStatus() {
   try {
@@ -52,9 +58,11 @@ async function addGoogleAccount() {
     return
   }
   googleAdding.value = true
+  const attempt = addOauth.newAttempt()
   try {
     await invoke<GoogleAccount>('add_google_account', {
       label,
+      attempt,
       ...(needCreds ? { clientId: googleClientId.value.trim(), clientSecret: googleClientSecret.value.trim() } : {}),
     })
     googleNewLabel.value = ''
@@ -63,8 +71,9 @@ async function addGoogleAccount() {
     await loadGoogleStatus()
     toast.success(t('settings.google.accountAdded'))
   } catch (e) {
-    googleError.value = String(e)
+    if (!isGoogleOauthCancelled(e)) googleError.value = String(e)
   } finally {
+    addOauth.end()
     googleAdding.value = false
   }
 }
@@ -138,15 +147,18 @@ async function handleValidateGoogle(id: string) {
 async function handleGoogleReauth(id: string) {
   googleBusyAccount.value = id
   googleAccountError.value[id] = ''
+  const attempt = reauthOauth.newAttempt()
   try {
-    await invoke<GoogleAccount>('reauth_google_account', { id })
+    await invoke<GoogleAccount>('reauth_google_account', { id, attempt })
+    reauthOauth.end()
     googleLoginNeeded.value[id] = false
     await loadGoogleStatus()
     // Re-validate straight away so a successful login turns the row green.
     await handleValidateGoogle(id)
   } catch (e) {
-    googleAccountError.value[id] = String(e)
+    if (!isGoogleOauthCancelled(e)) googleAccountError.value[id] = String(e)
   } finally {
+    reauthOauth.end()
     if (googleBusyAccount.value === id) googleBusyAccount.value = null
   }
 }
@@ -238,6 +250,7 @@ onMounted(loadGoogleStatus)
           >
             <span>{{ googleBusyAccount === acc.id ? t('settings.google.loggingIn') : t('settings.google.loginExpired') }}</span>
           </Banner>
+          <GoogleOauthPanel v-if="googleBusyAccount === acc.id && reauthOauth.state.attempt" :oauth="reauthOauth" />
           <p v-if="googleAccountError[acc.id]" class="text-2xs text-destructive">{{ googleAccountError[acc.id] }}</p>
         </template>
         <template v-else>
@@ -299,6 +312,7 @@ onMounted(loadGoogleStatus)
           <Trash2 class="h-3.5 w-3.5" /> {{ t('settings.google.forgetSaved') }}
         </Button>
       </div>
+      <GoogleOauthPanel v-if="googleAdding" :oauth="addOauth" />
     </div>
 
     <div v-if="!accountId" class="rounded-md border border-border/60 bg-muted/30 p-3 space-y-2">

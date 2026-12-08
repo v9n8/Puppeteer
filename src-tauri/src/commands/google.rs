@@ -3,7 +3,9 @@
 //! The user pastes their OWN OAuth Desktop-app credentials (QĐ: tự dán). We run
 //! the standard loopback authorization-code flow: open the consent screen in the
 //! browser, catch the redirect on a throwaway `127.0.0.1:<port>` listener, and
-//! exchange the code for a long-lived `refresh_token`. Only the refresh_token
+//! exchange the code for a long-lived `refresh_token`. When the browser is on
+//! another machine, the user pastes the address its redirect landed on instead
+//! (`google_oauth.rs`). Only the refresh_token
 //! (plus the client id/secret and account email) is persisted — into the same
 //! consolidated Keychain item as everything else (see `secrets.rs`).
 //!
@@ -20,13 +22,14 @@
 
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_opener::OpenerExt;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use uuid::Uuid;
 
 use super::accounts_sync::{emit_changed, AccountKind};
+use super::google_oauth;
 use crate::db::Db;
 use crate::secrets;
 
@@ -162,7 +165,7 @@ fn pct_decode(s: &str) -> String {
 }
 
 /// Pull `key=value` pairs out of a `?a=1&b=2` query string.
-fn query_param(query: &str, key: &str) -> Option<String> {
+pub(super) fn query_param(query: &str, key: &str) -> Option<String> {
     query.split('&').find_map(|pair| {
         let mut it = pair.splitn(2, '=');
         let k = it.next()?;
@@ -217,7 +220,7 @@ const REQUEST_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs
 /// Only a request carrying our `state` ends the wait: anything else (favicon,
 /// a stale tab, another local process) is answered and ignored, so it can
 /// neither stall nor cancel the sign-in.
-async fn wait_for_callback(listener: &TcpListener, state: &str) -> Result<String, String> {
+pub(super) async fn wait_for_callback(listener: &TcpListener, state: &str) -> Result<String, String> {
     loop {
         let (mut stream, _) = match listener.accept().await {
             Ok(pair) => pair,
@@ -262,12 +265,14 @@ struct OauthResult {
 }
 
 /// Run the loopback OAuth consent flow with the given client creds. Opens the
-/// browser, catches the `127.0.0.1` redirect, exchanges the code, and resolves
-/// the account email. Returns the refresh_token + email + granted scopes.
+/// browser, catches the `127.0.0.1` redirect (or a pasted copy of it, under
+/// `attempt`), exchanges the code, and resolves the account email. Returns the
+/// refresh_token + email + granted scopes.
 async fn run_oauth(
     app: &AppHandle,
     client_id: &str,
     client_secret: &str,
+    attempt: Option<String>,
 ) -> Result<OauthResult, String> {
     // Throwaway loopback listener on a random free port.
     let listener = TcpListener::bind("127.0.0.1:0")
@@ -293,19 +298,24 @@ async fn run_oauth(
         pkce_challenge(&code_verifier),
     );
 
-    app.opener()
-        .open_url(auth_url, None::<&str>)
-        .map_err(|e| format!("Failed to open browser: {e}"))?;
+    let id = attempt.unwrap_or_else(|| Uuid::new_v4().to_string());
+    let (_attempt, entry, paste_rx) = google_oauth::register(&id, port, &state)?;
+    // Not fatal: with no browser here the user signs in from another machine.
+    let browser_opened = app.opener().open_url(auth_url.clone(), None::<&str>).is_ok();
+    let _ = app.emit(
+        "google_oauth_url",
+        google_oauth::GoogleOauthUrl { attempt: id, url: auth_url, browser_opened },
+    );
 
-    // Wait for the redirect (5 min budget).
-    let query = tokio::time::timeout(
-        std::time::Duration::from_secs(300),
-        wait_for_callback(&listener, &state),
+    let code = google_oauth::wait_for_code(
+        &listener,
+        &state,
+        paste_rx,
+        &entry.cancel,
+        google_oauth::WAIT_BUDGET,
     )
-    .await
-    .map_err(|_| "Timed out waiting for Google authorization (5 min).".to_string())??;
-    let code = query_param(&query, "code")
-        .ok_or_else(|| "No authorization code in redirect.".to_string())?;
+    .await?;
+    drop(listener);
 
     // Exchange the code for tokens.
     let client = reqwest::Client::new();
@@ -395,6 +405,7 @@ pub async fn add_google_account(
     label: String,
     client_id: Option<String>,
     client_secret: Option<String>,
+    attempt: Option<String>,
 ) -> Result<GoogleAccount, String> {
     crate::features::require(db.inner(), FEATURE).await?;
     let label = label.trim().to_string();
@@ -424,7 +435,7 @@ pub async fn add_google_account(
     secrets::set_google_client(&client_id, &client_secret)
         .map_err(|e| format!("Failed to save credentials: {e}"))?;
 
-    let oauth = run_oauth(&app, &client_id, &client_secret).await?;
+    let oauth = run_oauth(&app, &client_id, &client_secret, attempt).await?;
 
     let existing: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM google_accounts")
         .fetch_one(db.inner())
@@ -579,6 +590,7 @@ pub async fn reauth_google_account(
     app: AppHandle,
     db: State<'_, Db>,
     id: String,
+    attempt: Option<String>,
 ) -> Result<GoogleAccount, String> {
     crate::features::require(db.inner(), FEATURE).await?;
     let row = sqlx::query("SELECT id, label, email, scope, is_default, created_at FROM google_accounts WHERE id = ?")
@@ -598,7 +610,7 @@ pub async fn reauth_google_account(
         }
     };
 
-    let oauth = run_oauth(&app, &client_id, &client_secret).await?;
+    let oauth = run_oauth(&app, &client_id, &client_secret, attempt).await?;
 
     sqlx::query("UPDATE google_accounts SET email = ?, scope = ? WHERE id = ?")
         .bind(&oauth.email)
