@@ -2,7 +2,7 @@
 // The composer under the AI result: palettes, attachments, prompt input and
 // the run controls. RunView shows it once a run is open; the usage row that
 // sat above the input is now RunStatusBar. State lives in useRunSession.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   Play, Square, FileText, Send, FolderClosed, Sparkles, ChevronDown, X,
@@ -45,6 +45,14 @@ const {
   editingMessage, rewindingEdit, cancelEditResend,
   effortPick, effortValue, effortLevelsNow, effortOptions, pickStyle, styleValue, styleOptions,
 } = useRunSession()
+
+// The palette shows about nine of up to ~100 rows: keep the keyboard row in
+// view, also when ↑ wraps from the first row to the last.
+const slashListEl = ref<HTMLElement | null>(null)
+watch(slashIndex, async (i) => {
+  await nextTick()
+  slashListEl.value?.querySelector<HTMLElement>(`[data-slash-row="${i}"]`)?.scrollIntoView({ block: 'nearest' })
+})
 
 // Effort and Response style fold into Run options when the Session pane is
 // narrow (V3-34). The composer spans the pane, so its own width is the pane's,
@@ -125,12 +133,14 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
       <!-- Slash-command palette (anchored above the textarea) -->
       <div
         v-if="slashOpen && slashItems.length"
+        ref="slashListEl"
         class="absolute bottom-full left-0 mb-1 max-h-60 w-72 max-w-full overflow-y-auto rounded-md border border-border bg-popover shadow-lg z-20"
       >
         <ul class="py-1 text-xs">
           <li
             v-for="(row, i) in slashRows"
             :key="row.name"
+            :data-slash-row="i"
             class="flex items-center gap-2 px-3 py-1.5 cursor-pointer font-mono"
             :class="i === slashIndex ? 'bg-primary/15 text-foreground' : 'text-foreground/80 hover:bg-muted'"
             @mousedown.prevent="selectSlash(row.name)"

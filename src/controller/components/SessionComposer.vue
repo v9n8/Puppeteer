@@ -433,6 +433,14 @@ function selectSlash(name: string): void {
   })
 }
 
+// The palette shows about nine of up to ~100 rows: keep the keyboard row in
+// view, also when ↑ wraps from the first row to the last.
+const slashListEl = ref<HTMLElement | null>(null)
+watch(slashIndex, async (i) => {
+  await nextTick()
+  slashListEl.value?.querySelector<HTMLElement>(`[data-slash-row="${i}"]`)?.scrollIntoView({ block: 'nearest' })
+})
+
 // ── @-mention autocomplete ─────────────────────────────────────────────────
 const mentionOpen = ref(false)
 const mentionQuery = ref('')
@@ -668,12 +676,14 @@ function onKeydown(e: KeyboardEvent): void {
       <!-- Slash-command palette -->
       <div
         v-if="slashOpen && slashItems.length"
+        ref="slashListEl"
         class="absolute bottom-full left-0 mb-1 max-h-60 w-72 max-w-[80vw] overflow-y-auto rounded-md border border-border bg-popover shadow-lg z-20"
       >
         <ul class="py-1 text-xs">
           <li
             v-for="(cmd, i) in slashItems"
             :key="cmd"
+            :data-slash-row="i"
             class="flex items-center gap-2 px-3 py-1.5 cursor-pointer font-mono"
             :class="i === slashIndex ? 'bg-primary/15 text-foreground' : 'text-foreground/80 hover:bg-muted'"
             @mousedown.prevent="selectSlash(cmd)"
