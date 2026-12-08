@@ -49,8 +49,8 @@ export const SETTINGS_SEARCH_ROWS: Record<SettingsSectionId, SearchRow[]> = {
     { id: 'focus-workDays', labelKey: 'focus.settings.workDays' },
   ],
   shortcuts: [
-    { id: 'shortcuts-palette', labelKey: 'settings.shortcuts.tabs.palette', tab: 'palette', keywordsKey: kw('palette') },
     { id: 'shortcuts-keymap', labelKey: 'settings.shortcuts.tabs.keymap', tab: 'keymap', keywordsKey: kw('keymap') },
+    { id: 'shortcuts-palette', labelKey: 'settings.shortcuts.tabs.palette', tab: 'palette', keywordsKey: kw('palette') },
   ],
   engines: [
     { id: 'engines-claudePath', labelKey: 'settings.engine.claudePath', keywordsKey: kw('enginePath') },

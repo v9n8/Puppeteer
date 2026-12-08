@@ -197,3 +197,11 @@ test('release of the About section survives the route and the window hand-off (F
   assert.deepEqual(settingsLocation(place).query, { release: '1.2.0' })
   assert.equal(settingsPlaceFromRoute({ section: 'general' }, { release: '1.2.0' }).release, undefined)
 })
+
+test('Shortcuts section: the Shortcuts tab comes first and opens by default, before Quick commands', () => {
+  const src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
+  const tabs = src('../../components/settings/ShortcutsSettings.vue')
+  assert.match(tabs, /const TABS: ShortcutsTab\[\] = \['keymap', 'palette'\]/)
+  assert.match(tabs, /defineModel<ShortcutsTab>\('tab', \{ default: 'keymap' \}\)/)
+  assert.match(src('../../views/SettingsView.vue'), /const shortcutsTab = ref<ShortcutsTab>\('keymap'\)/)
+})

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Settings → Shortcuts & quick commands: the ⌘K palette and the menu's shortcuts
+// Settings → Shortcuts & quick commands: the menu's shortcuts and the ⌘K palette
 // as two tabs. The tab is the model, so the URL (`?tab=`) holds it.
 import { nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -8,10 +8,10 @@ import KeymapSettings from '@/components/KeymapSettings.vue'
 
 export type ShortcutsTab = 'palette' | 'keymap'
 
-const TABS: ShortcutsTab[] = ['palette', 'keymap']
+const TABS: ShortcutsTab[] = ['keymap', 'palette']
 
 const { t } = useI18n()
-const tab = defineModel<ShortcutsTab>('tab', { default: 'palette' })
+const tab = defineModel<ShortcutsTab>('tab', { default: 'keymap' })
 const buttons = ref<HTMLButtonElement[]>([])
 
 // ← → move between tabs and select, like a native tab list.

@@ -81,7 +81,7 @@ const activeSection = computed<SettingsSectionId>(() => place.value.section)
 // A link with a tab or filter (`/settings/connections?type=google`, e.g. the
 // "Google settings" button on the MCP Servers screen's built-in row) opens on it.
 const devicesTab = ref<DevicesTab>('remote')
-const shortcutsTab = ref<ShortcutsTab>('palette')
+const shortcutsTab = ref<ShortcutsTab>('keymap')
 const connectionsFilter = ref<ConnectionFilter>('all')
 // The Limits tab is not in the URL: the search sets it before it opens the section.
 const limitsTab = ref<LimitsTab>('context')
