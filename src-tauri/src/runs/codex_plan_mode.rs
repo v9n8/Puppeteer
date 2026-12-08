@@ -291,7 +291,7 @@ mod tests {
         let drain = concat!(include_str!("sidecar.rs"), include_str!("sidecar/drain_tick.rs"), include_str!("sidecar/drain_line.rs"), include_str!("sidecar/drain_result.rs"), include_str!("sidecar/drain_tail.rs")).replace("\r\n", "\n");
         assert!(drain.contains("result_should_close_stdin(v, live_bg_tasks, user_turn_ended_once)\n                                            && !super::codex_plan_mode::holds_open(&run_id, generation));"));
         assert!(drain.contains("(Some(v), \"_puppeteer_mode_changed\") => super::codex_plan_mode::on_mode_changed(&app, &run_id, v),"));
-        let runs = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
+        let runs = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs/trash_ops.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
         let inner = &runs[runs.find("pub(crate) async fn respond_permission_inner(").unwrap()..];
         let inner = &inner[..inner.find("\n}\n").unwrap()];
         let answer = "audit_answer(&claimed.event, &payload, origin);\n    codex_plan_mode::after_answer(registry, &claimed, &payload.decision).await;";

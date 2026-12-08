@@ -106,7 +106,7 @@ mod tests {
     /// Every spawn site takes a generation and hands it to the drain it spawns.
     #[test]
     fn every_spawn_site_takes_a_generation() {
-        let src = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs/log_page.rs"), include_str!("../commands/runs/log_records.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
+        let src = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs/log_page.rs"), include_str!("../commands/runs/log_records.rs"), include_str!("../commands/runs/trash_ops.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
         assert_eq!(src.matches("let generation = crate::runs::generation::next();").count(), 3);
         assert_eq!(src.matches("tokio::spawn(drain_sidecar(").count(), 3);
     }

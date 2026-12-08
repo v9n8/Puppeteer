@@ -127,6 +127,7 @@ fn no_run_path_is_built_outside_the_data_root() {
         ("commands/runs.rs", concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs.rs"))),
         ("commands/runs/log_page.rs", include_str!("../commands/runs/log_page.rs")),
         ("commands/runs/log_records.rs", include_str!("../commands/runs/log_records.rs")),
+        ("commands/runs/trash_ops.rs", include_str!("../commands/runs/trash_ops.rs")),
         ("commands/sessions.rs", include_str!("../commands/sessions.rs")),
         ("commands/storage.rs", include_str!("../commands/storage.rs")),
         ("conductor/nudge_reports.rs", include_str!("../conductor/nudge_reports.rs")),
