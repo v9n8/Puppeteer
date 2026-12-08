@@ -67,6 +67,7 @@ mod tests {
             at("ACCOUNT"),
             at("FRAMING"),
             at("<output-surface>"),
+            at("<final-message>"),
             at("<diagrams>"),
             at("<verification>"),
             at("<evidence>"),

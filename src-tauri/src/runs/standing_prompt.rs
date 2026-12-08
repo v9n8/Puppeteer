@@ -37,6 +37,16 @@ When a fenced block holds another fenced block, such as a draft comment with a c
 Write numbers of 1,000 and above with the thousands separator of your reply's language (3,918 in English, 3.918 in Vietnamese), never with a space, even where the repo or its commit messages write them that way. Code, commands, paths, versions, IDs and output quoted verbatim keep their own form.
 </output-surface>"#;
 
+/// The preset says how to write, not how a turn should end, and a long turn
+/// left the user scrolling for the outcome and guessing what to do next. A
+/// rule in a user's CLAUDE.md reaches only that machine. The short notes this
+/// trims are the ones the run view folds (UX-100, `src/lib/turnActivity.ts`).
+/// AWOG's own final-message rule is not sent to its Claude or Codex sessions,
+/// and neither AWOG nor Craft asks for the "what next" line.
+const FINAL_MESSAGE: &str = r#"<final-message>
+The user reads a turn's last message first, and short notes between tool calls are folded away, so that last message must stand on its own. Open it with the outcome in one to three sentences: what you found, decided or changed, and whether you verified it. Then give only the detail that supports it, without repeating what the user just read. Close with one line on what happens next: the decision you need with the option you recommend and why, the one to three actions the user can take now, or that nothing more is needed; skip that line when a plain question got a plain answer. Between tool calls, write only when you find something that matters, change course or get blocked; skip notes on routine steps.
+</final-message>"#;
+
 /// The preset says nothing of diagrams, and the run view draws mermaid fences.
 const DIAGRAMS: &str = r#"<diagrams>
 A ```mermaid fenced block is drawn as a diagram in this window. When the shape of something is the answer (architecture, data flow, a sequence of calls, state changes), draw it in Mermaid instead of ASCII art. Keep one idea per diagram and split a big one into several. Put node labels that contain punctuation in double quotes so the diagram parses. Skip the diagram when a sentence is enough.
@@ -71,10 +81,10 @@ const SUBAGENTS: &str = r#"<subagents>
 A subagent pays for its whole context again on every step, so the more it reads, the more each later step costs. Give each one a single narrow question and a clear point to stop; split a broad survey into a few focused agents. Put what it needs in the prompt (paths, excerpts, what you already know) so it does not find it all again. Ask it to locate code with search, read only the relevant ranges of large files, and return a short answer with `path:line` references. Do a check that takes a couple of tool calls yourself instead of delegating it.
 </subagents>"#;
 
-const BLOCKS: [&str; 6] = [OUTPUT_SURFACE, DIAGRAMS, VERIFICATION, EVIDENCE, TASK_CHECKLIST, SUBAGENTS];
+const BLOCKS: [&str; 7] = [OUTPUT_SURFACE, FINAL_MESSAGE, DIAGRAMS, VERIFICATION, EVIDENCE, TASK_CHECKLIST, SUBAGENTS];
 /// Codex has none of the task tools `TASK_CHECKLIST` names; its checklist
 /// comes from `update_plan` (`sidecar-codex/index.mjs`).
-const CODEX_BLOCKS: [&str; 5] = [OUTPUT_SURFACE, DIAGRAMS, VERIFICATION, EVIDENCE, SUBAGENTS];
+const CODEX_BLOCKS: [&str; 6] = [OUTPUT_SURFACE, FINAL_MESSAGE, DIAGRAMS, VERIFICATION, EVIDENCE, SUBAGENTS];
 
 /// The standing blocks, in order, as one part of the append.
 pub fn standing_blocks() -> String {
@@ -93,7 +103,7 @@ mod tests {
     #[test]
     fn every_block_is_wrapped_in_its_own_tag_in_order() {
         let text = standing_blocks();
-        let tags = ["output-surface", "diagrams", "verification", "evidence", "task-checklist", "subagents"];
+        let tags = ["output-surface", "final-message", "diagrams", "verification", "evidence", "task-checklist", "subagents"];
         let mut from = 0;
         for tag in tags {
             let open = text[from..].find(&format!("<{tag}>")).map(|i| i + from).unwrap_or_else(|| panic!("<{tag}> missing or out of order"));
