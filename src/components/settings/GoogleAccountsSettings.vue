@@ -16,7 +16,7 @@ import { useToast } from '@/composables/useToast'
 import { useGoogleAccountsStore } from '@/stores/googleAccounts'
 import type { GoogleAccount } from '@/stores/googleCalendar'
 import { enterUnlessIme } from '@/lib/imeKey'
-import { isGoogleOauthCancelled } from '@/lib/googleOauth'
+import { googleRowLocked, isGoogleOauthCancelled } from '@/lib/googleOauth'
 import GoogleOauthPanel from './GoogleOauthPanel.vue'
 import { useGoogleOauth } from './useGoogleOauth'
 
@@ -73,7 +73,7 @@ async function addGoogleAccount() {
   } catch (e) {
     if (!isGoogleOauthCancelled(e)) googleError.value = String(e)
   } finally {
-    addOauth.end()
+    addOauth.end(attempt)
     googleAdding.value = false
   }
 }
@@ -150,7 +150,7 @@ async function handleGoogleReauth(id: string) {
   const attempt = reauthOauth.newAttempt()
   try {
     await invoke<GoogleAccount>('reauth_google_account', { id, attempt })
-    reauthOauth.end()
+    reauthOauth.end(attempt)
     googleLoginNeeded.value[id] = false
     await loadGoogleStatus()
     // Re-validate straight away so a successful login turns the row green.
@@ -158,7 +158,7 @@ async function handleGoogleReauth(id: string) {
   } catch (e) {
     if (!isGoogleOauthCancelled(e)) googleAccountError.value[id] = String(e)
   } finally {
-    reauthOauth.end()
+    reauthOauth.end(attempt)
     if (googleBusyAccount.value === id) googleBusyAccount.value = null
   }
 }
@@ -203,7 +203,7 @@ onMounted(loadGoogleStatus)
               <Button
                 variant="outline"
                 size="xs"
-                :disabled="googleBusyAccount === acc.id"
+                :disabled="googleRowLocked(googleBusyAccount, acc.id, !!reauthOauth.state.attempt)"
                 @click="handleValidateGoogle(acc.id)"
               >
                 {{ googleBusyAccount === acc.id ? '…' : t('settings.google.validate') }}
@@ -212,7 +212,7 @@ onMounted(loadGoogleStatus)
                 v-if="googleLoginNeeded[acc.id] || googleValidations[acc.id]?.missing_scopes?.length"
                 variant="outline"
                 size="xs"
-                :disabled="googleBusyAccount === acc.id"
+                :disabled="googleRowLocked(googleBusyAccount, acc.id, !!reauthOauth.state.attempt)"
                 @click="handleGoogleReauth(acc.id)"
               >
                 <LogIn class="h-3 w-3" />

@@ -25,6 +25,22 @@ export function googleOauthErrorKey(err: unknown): string | null {
   return ERROR_KEYS[text] ?? null
 }
 
+/**
+ * Whether a settled sign-in may reset the shared state: only when it is still
+ * the current one, so an older attempt ending never wipes a newer one.
+ */
+export function isCurrentAttempt(current: string | null, attempt: string): boolean {
+  return current !== null && current === attempt
+}
+
+/**
+ * Whether a row's Login / Validate is off: its own check or sign-in runs, or a
+ * re-auth waits on any row (one shared panel, so a second one would hide it).
+ */
+export function googleRowLocked(busyAccount: string | null, rowId: string, reauthWaiting: boolean): boolean {
+  return busyAccount === rowId || reauthWaiting
+}
+
 export function canSubmitPaste(text: string): boolean {
   return text.trim().length > 0
 }

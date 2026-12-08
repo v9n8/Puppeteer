@@ -3,7 +3,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  canSubmitPaste, GOOGLE_OAUTH_CANCELLED, googleOauthErrorKey, isGoogleOauthCancelled,
+  canSubmitPaste, GOOGLE_OAUTH_CANCELLED, googleOauthErrorKey, googleRowLocked, isCurrentAttempt,
+  isGoogleOauthCancelled,
 } from '../googleOauth.ts'
 
 test('each backend sentinel maps to its message key', () => {
@@ -32,4 +33,18 @@ test('only a non-blank paste can be submitted', () => {
   assert.equal(canSubmitPaste(''), false)
   assert.equal(canSubmitPaste('   \n'), false)
   assert.equal(canSubmitPaste('  http://127.0.0.1:5000/?state=s&code=c  '), true)
+})
+
+test('only the current attempt may reset the shared sign-in state', () => {
+  assert.equal(isCurrentAttempt('a2', 'a2'), true)
+  assert.equal(isCurrentAttempt('a2', 'a1'), false)
+  assert.equal(isCurrentAttempt(null, 'a1'), false)
+})
+
+test('a waiting re-auth locks Login and Validate on every row', () => {
+  assert.equal(googleRowLocked(null, 'A', false), false)
+  assert.equal(googleRowLocked('A', 'A', false), true)
+  assert.equal(googleRowLocked('A', 'B', false), false)
+  assert.equal(googleRowLocked('A', 'B', true), true)
+  assert.equal(googleRowLocked(null, 'C', true), true)
 })

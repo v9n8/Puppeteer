@@ -8,7 +8,7 @@ import { onMounted, onUnmounted, reactive } from 'vue'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { useI18n } from 'vue-i18n'
 import { invoke } from '@/lib/tauri'
-import { canSubmitPaste, googleOauthErrorKey } from '@/lib/googleOauth'
+import { canSubmitPaste, googleOauthErrorKey, isCurrentAttempt } from '@/lib/googleOauth'
 
 export interface GoogleOauthState {
   attempt: string | null
@@ -41,8 +41,9 @@ export function useGoogleOauth() {
     return attempt
   }
 
-  /** The invoke settled, however it ended. */
-  function end() {
+  /** The invoke of `attempt` settled, however it ended; a stale one is ignored. */
+  function end(attempt: string) {
+    if (!isCurrentAttempt(state.attempt, attempt)) return
     Object.assign(state, { attempt: null, url: null, error: null, submitting: false, finishing: false })
   }
 
