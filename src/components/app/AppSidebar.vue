@@ -65,7 +65,7 @@ interface Entry extends SidebarSource {
 // window's screen: the router decides). Trash is reached from here and the palette.
 const extras = computed<Entry[]>(() => [
   {
-    id: 'secret-notes', group: 'mine', feature: 'security.secret_vault', label: t('secretNotes.nav'), icon: LockKeyhole, screen: 'secret-notes',
+    id: 'secret-notes', group: 'mine', feature: 'productivity.secret_vault', label: t('secretNotes.nav'), icon: LockKeyhole, screen: 'secret-notes',
     action: () => openSecretNotes(router, { projectId: routeCaptureContext().projectId }),
   },
   { id: '/trash', group: 'foot', label: t('nav.trash'), icon: Trash2, to: '/trash' },

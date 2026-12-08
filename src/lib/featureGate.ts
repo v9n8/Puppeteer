@@ -91,7 +91,7 @@ export function routeFeature(path: string, routes: readonly GatedRoute[]): strin
 export const MENU_ACTION_FEATURES: Readonly<Record<string, string>> = {
   'file.newNote': 'productivity.notes',
   'window.noteList': 'productivity.notes',
-  'window.secretNotes': 'security.secret_vault',
+  'window.secretNotes': 'productivity.secret_vault',
   'window.slackThreads': 'integrations.slack',
   'view.commandPalette': 'app.command_palette',
 }
@@ -106,7 +106,7 @@ export function menuActionFeature(id: string, routes: readonly GatedRoute[]): st
 const POPOUT_FEATURES: readonly (readonly [string, string])[] = [
   ['prInboxWindow', 'code_hosting.pr_inbox'],
   ['calendarWindow', 'productivity.calendar'],
-  ['secretNotesWindow', 'security.secret_vault'],
+  ['secretNotesWindow', 'productivity.secret_vault'],
   ['slackWindow', 'integrations.slack'],
   ['statsWindow', 'usage.stats'],
 ]
@@ -187,7 +187,7 @@ export const ENTRY_FEATURES = {
   'item.note': ['productivity.notes'],
   'capture.slack': ['integrations.slack'],
   'capture.note': ['productivity.notes'],
-  'note.makeSecret': ['security.secret_vault'],
+  'note.makeSecret': ['productivity.secret_vault'],
 } as const satisfies Record<string, readonly string[]>
 
 export type GatedEntry = keyof typeof ENTRY_FEATURES

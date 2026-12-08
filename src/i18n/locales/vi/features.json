@@ -43,7 +43,6 @@
     "integrations": "Dịch vụ ngoài",
     "infra_access": "Truy cập hạ tầng",
     "remote": "Điều khiển từ xa",
-    "security": "Bảo mật",
     "usage": "Sử dụng & chi phí",
     "app": "Ứng dụng"
   },
@@ -92,7 +91,8 @@
     },
     "productivity": {
       "notes": "Ghi chú",
-      "calendar": "Lịch"
+      "calendar": "Lịch",
+      "secret_vault": "Ghi chú bí mật (vault)"
     },
     "integrations": {
       "google": "Tài khoản Google (Drive, Gmail, Lịch)",
@@ -109,9 +109,6 @@
       "web_push": "Web Push tới điện thoại đã ghép",
       "remote_desktop": "Remote desktop",
       "file_transfer": "Truyền file"
-    },
-    "security": {
-      "secret_vault": "Ghi chú bí mật (vault)"
     },
     "usage": {
       "stats": "Thống kê",

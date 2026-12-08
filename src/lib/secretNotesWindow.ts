@@ -81,7 +81,7 @@ export async function openSecretNotesWindow(
   opts: OpenSecretNotesWindowOptions = {},
 ): Promise<WebviewWindow | null> {
   // Off: no window, whichever entry asked.
-  if (!(await useFeaturesStore().isOnAfterLoad('security.secret_vault'))) return null
+  if (!(await useFeaturesStore().isOnAfterLoad('productivity.secret_vault'))) return null
   const projectId = opts.projectId ?? null
   const label = popoutLabel(SECRET_NOTES_WINDOW_LABEL)
 

@@ -176,7 +176,7 @@ mod tests {
             assert!(!crate::features::is_on(&db, id).await, "{id}");
         }
         // The off-by-default features users had before the registry still come on.
-        for id in ["productivity.calendar", "security.secret_vault", "integrations.slack"] {
+        for id in ["productivity.calendar", "productivity.secret_vault", "integrations.slack"] {
             assert!(crate::features::is_on(&db, id).await, "{id}");
         }
     }

@@ -145,6 +145,9 @@ pub static MODULES: &[Module] = &[
         props: &[
             on("notes"),
             Prop { depends_on: &["integrations.google"], ..off("calendar") },
+            // Moved here from the old `security` module: the legacy key keeps
+            // the value users already saved.
+            Prop { legacy_key: Some("feature.security.secret_vault"), ..off("secret_vault") },
         ],
     },
     Module {
@@ -172,7 +175,6 @@ pub static MODULES: &[Module] = &[
         locked: false,
         props: &[off("remote_control"), on("web_push"), on("remote_desktop"), on("file_transfer")],
     },
-    Module { id: "security", default: true, locked: false, props: &[off("secret_vault")] },
     Module {
         id: "usage",
         default: true,
@@ -536,6 +538,25 @@ mod tests {
         assert!(owner("mcp_builtin_google_enabled").is_none());
         let (m, p) = owner("feature.integrations.google").unwrap();
         assert_eq!((m.id, p.unwrap().id), ("integrations", "google"));
+    }
+
+    #[test]
+    fn the_vault_keeps_its_saved_switch_under_productivity() {
+        let saved = rows(&[("feature.security.secret_vault", "true"), ("feature.security", "false")]);
+        let tree = resolve(&saved);
+        let vault = prop(&tree, "productivity.secret_vault");
+        assert!(vault.effective);
+        assert_eq!(vault.stored, Some(true));
+        let (m, p) = owner("feature.security.secret_vault").unwrap();
+        assert_eq!((m.id, p.unwrap().id), ("productivity", "secret_vault"));
+        assert!(owner("feature.security").is_none());
+        assert!(owner("feature.productivity.secret_vault").is_none());
+
+        let mut r = saved;
+        r.insert("feature.productivity".into(), "false".into());
+        let tree = resolve(&r);
+        assert!(!prop(&tree, "productivity.secret_vault").effective);
+        assert_eq!(prop(&tree, "productivity.secret_vault").stored, Some(true));
     }
 
     #[test]

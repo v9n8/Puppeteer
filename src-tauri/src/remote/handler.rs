@@ -1456,7 +1456,7 @@ mod tests {
         for (name, args) in [
             ("set_feature", serde_json::json!({ "id": "text_tools.selection.translate", "enabled": true })),
             ("set_feature", serde_json::json!({ "id": "text_tools", "enabled": true })),
-            ("set_feature", serde_json::json!({ "id": "security.secret_vault", "enabled": true })),
+            ("set_feature", serde_json::json!({ "id": "productivity.secret_vault", "enabled": true })),
             ("reset_features", serde_json::json!({ "dryRun": false })),
         ] {
             let req = invoke_of(name, args.clone());

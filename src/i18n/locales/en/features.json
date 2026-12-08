@@ -43,7 +43,6 @@
     "integrations": "Integrations",
     "infra_access": "Infrastructure access",
     "remote": "Remote control",
-    "security": "Security",
     "usage": "Usage & cost",
     "app": "App"
   },
@@ -92,7 +91,8 @@
     },
     "productivity": {
       "notes": "Notes",
-      "calendar": "Calendar"
+      "calendar": "Calendar",
+      "secret_vault": "Secret notes (vault)"
     },
     "integrations": {
       "google": "Google account (Drive, Gmail, Calendar)",
@@ -109,9 +109,6 @@
       "web_push": "Web Push to paired phones",
       "remote_desktop": "Remote desktop",
       "file_transfer": "File transfer"
-    },
-    "security": {
-      "secret_vault": "Secret notes (vault)"
     },
     "usage": {
       "stats": "Stats",

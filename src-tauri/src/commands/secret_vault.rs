@@ -23,7 +23,7 @@ pub const SECRET_VAULT_EVENT: &str = "secret-vault://changed";
 /// Every command that opens the vault is refused while it is off
 /// (`features::require`). `secret_vault_status` and `secret_vault_lock` are
 /// not: the owner can still see and lock a vault left open.
-pub const FEATURE: &str = "security.secret_vault";
+pub const FEATURE: &str = "productivity.secret_vault";
 
 /// Setting holding the auto-lock time in minutes (backup-portable, never writable from a remote desktop).
 pub const AUTO_LOCK_SETTING: &str = "secret_vault.auto_lock_minutes";
@@ -532,7 +532,7 @@ mod tests {
         };
         let on = tree(&[("feature.security.secret_vault", "true")]);
         let prop_off = tree(&[]);
-        let module_off = tree(&[("feature.security.secret_vault", "true"), ("feature.security", "false")]);
+        let module_off = tree(&[("feature.security.secret_vault", "true"), ("feature.productivity", "false")]);
         assert!(!should_lock(&Change { before: &on, after: &on }));
         assert!(should_lock(&Change { before: &on, after: &prop_off }));
         assert!(should_lock(&Change { before: &on, after: &module_off }));

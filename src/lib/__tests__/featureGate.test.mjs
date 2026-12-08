@@ -173,7 +173,7 @@ test('menuActionFeature: Go items follow their route, others the table', () => {
   assert.equal(menuActionFeature('go./pr-inbox', navRoutes), 'code_hosting.pr_inbox')
   assert.equal(menuActionFeature('go./projects', navRoutes), undefined)
   assert.equal(menuActionFeature('file.newNote', navRoutes), 'productivity.notes')
-  assert.equal(menuActionFeature('window.secretNotes', navRoutes), 'security.secret_vault')
+  assert.equal(menuActionFeature('window.secretNotes', navRoutes), 'productivity.secret_vault')
   assert.equal(menuActionFeature('window.slackThreads', navRoutes), 'integrations.slack')
   assert.equal(menuActionFeature('file.newSession', navRoutes), undefined)
   assert.equal(menuActionFeature('view.toggleSidebar', navRoutes), undefined)
@@ -186,7 +186,7 @@ test('menuActionFeature: Go items follow their route, others the table', () => {
 test('popoutFeature reads the window flag; the list window is the Notes window', () => {
   assert.equal(popoutFeature('?prInboxWindow=1'), 'code_hosting.pr_inbox')
   assert.equal(popoutFeature('?calendarWindow=1'), 'productivity.calendar')
-  assert.equal(popoutFeature('?secretNotesWindow=1&id=x'), 'security.secret_vault')
+  assert.equal(popoutFeature('?secretNotesWindow=1&id=x'), 'productivity.secret_vault')
   assert.equal(popoutFeature('?slackWindow=1'), 'integrations.slack')
   assert.equal(popoutFeature('?statsWindow=1'), 'usage.stats')
   assert.equal(popoutFeature('?itemListWindow=1&kind=note'), 'productivity.notes')
@@ -348,9 +348,9 @@ test('entryOn: every entry hides once one of its features is off', () => {
 })
 
 test('entryOn: "Make secret" on a note needs the Secret vault', () => {
-  assert.deepEqual([...ENTRY_FEATURES['note.makeSecret']], ['security.secret_vault'])
+  assert.deepEqual([...ENTRY_FEATURES['note.makeSecret']], ['productivity.secret_vault'])
   assert.equal(entryOn(treeWith(['productivity.notes']), 'note.makeSecret'), false)
-  assert.equal(entryOn(treeWith(['security.secret_vault']), 'note.makeSecret'), true)
+  assert.equal(entryOn(treeWith(['productivity.secret_vault']), 'note.makeSecret'), true)
 })
 
 test('entryOn: a module that is off hides its entries', () => {

@@ -75,7 +75,7 @@ async function settingsGuard(to: RouteLocationNormalized, from: RouteLocationNor
  */
 async function secretNotesGuard(to: RouteLocationNormalized, from: RouteLocationNormalized) {
   if (IS_SESSION_WINDOW) return false
-  if (!(await useFeaturesStore().isOnAfterLoad('security.secret_vault'))) return FALLBACK_PATH
+  if (!(await useFeaturesStore().isOnAfterLoad('productivity.secret_vault'))) return FALLBACK_PATH
   return screenGuard(secretNotesTarget)(to, from)
 }
 
