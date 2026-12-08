@@ -43,7 +43,7 @@ mod tests {
     /// path has).
     #[test]
     fn start_and_resume_set_it_on_the_claude_path() {
-        let src = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
+        let src = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/start_wiring.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
         let call = "crate::runs::todo_tools::apply(&mut cmd);";
         for (from, to) in [
             ("pub(crate) async fn start_run_inner(", "#[tauri::command]"),

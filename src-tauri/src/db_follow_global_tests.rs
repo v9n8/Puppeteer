@@ -229,7 +229,7 @@ fn the_migrations_permission_and_effort_lists_match_what_a_run_accepts() {
     let modes = sql_list("UPDATE projects SET default_permission_mode");
     // Every listed mode is valid, and every mode `is_valid_permission_mode` names is listed.
     assert!(modes.iter().all(|m| crate::commands::runs::is_valid_permission_mode(m)), "{modes:?}");
-    let src = include_str!("commands/runs.rs").replace("\r\n", "\n");
+    let src = include_str!("commands/runs/start_wiring.rs").replace("\r\n", "\n");
     let body = &src[src.find("fn is_valid_permission_mode").unwrap()..];
     let body = &body[..body.find("\n}\n").unwrap()];
     let valid: Vec<String> = body.split('"').skip(1).step_by(2).map(str::to_string).collect();

@@ -227,7 +227,7 @@ mod tests {
     /// log gets the note of either.
     #[test]
     fn start_and_resume_apply_it_on_both_paths() {
-        let src = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
+        let src = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/start_wiring.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
         let call = "crate::runs::compact_window::apply(";
         let codex_call = "crate::runs::codex_turn_env::apply(";
         for (from, to, logged, codex_from, codex_to, codex_logged) in [

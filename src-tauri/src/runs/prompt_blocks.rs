@@ -158,7 +158,7 @@ mod tests {
     /// separate style env are gone.
     #[test]
     fn codex_start_and_resume_take_their_env_from_here() {
-        let src = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
+        let src = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/start_wiring.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
         let call = "crate::runs::prompt_blocks::codex_env(";
         let start = section(&src, "pub(crate) async fn start_run_inner(", "#[tauri::command]");
         let resume = section(&src, "pub(crate) async fn resume_run_with(", "\n}\n");

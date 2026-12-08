@@ -83,7 +83,7 @@ mod tests {
     /// turns these folders into writable roots.
     #[test]
     fn wire_broker_drops_an_inherited_value_first() {
-        let src = include_str!("../commands/runs.rs").replace("\r\n", "\n");
+        let src = include_str!("../commands/runs/start_wiring.rs").replace("\r\n", "\n");
         let body = &src[src.find("async fn wire_broker(").unwrap()..];
         let body = &body[..body.find("\n}\n").unwrap()];
         let removed = body.find("cmd.env_remove(crate::data_root::run_env::ADDITIONAL_DIRS_ENV);").expect("removed");

@@ -115,7 +115,7 @@ mod tests {
     /// `send_prompt` or the drain's queued-turn delivery writes it.
     #[test]
     fn codex_spawns_track_and_every_turn_line_comes_from_here() {
-        let src = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
+        let src = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/start_wiring.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
         let start = section(&src, "pub(crate) async fn start_run_inner(", "#[tauri::command]");
         let start_codex = &start[start.find("// ---- Codex: drive the").unwrap()..];
         assert!(start_codex.contains("\"state\": crate::runs::current_state::now(&cwd).await,"));

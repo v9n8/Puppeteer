@@ -265,7 +265,7 @@ mod tests {
         assert_eq!(tools.matches("defaults::worker_effort(").count(), 1);
         let spawn = &tools[tools.find("async fn session_spawn(").unwrap()..tools.find("pub(super) async fn reserve_worker(").unwrap()];
         assert!(spawn.contains("defaults::worker_effort(") && spawn.contains("effort_override: effort,"));
-        for src in [concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs/log_page.rs"), include_str!("../commands/runs/log_records.rs"), include_str!("../commands/runs/trash_ops.rs"), include_str!("../commands/runs.rs")), include_str!("commands.rs")] {
+        for src in [concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/start_wiring.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs/log_page.rs"), include_str!("../commands/runs/log_records.rs"), include_str!("../commands/runs/trash_ops.rs"), include_str!("../commands/runs.rs")), include_str!("commands.rs")] {
             assert!(!src.contains("worker_effort("));
         }
     }
