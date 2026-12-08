@@ -107,7 +107,7 @@ fn resolve_in(setting: &str, path_var: Option<&OsStr>, fallbacks: &[PathBuf]) ->
     Err(format!("Codex CLI `{name}` not found on PATH or in the usual install locations. {NOT_FOUND_HINT}"))
 }
 
-fn find_on_path(name: &str, path_var: &OsStr) -> Option<PathBuf> {
+pub(crate) fn find_on_path(name: &str, path_var: &OsStr) -> Option<PathBuf> {
     // Windows: npm installs `codex.cmd`, a native install `codex.exe`.
     let exts: &[&str] = if cfg!(windows) { &[".exe", ".cmd", ""] } else { &[""] };
     std::env::split_paths(path_var).find_map(|dir| {

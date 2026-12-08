@@ -43,8 +43,9 @@ pub fn message(avail: u64, path: &str) -> String {
     )
 }
 
-/// The disk holding `path` (its device id) and the bytes left on it for an
-/// unprivileged process. `None` when it cannot be read.
+/// The disk holding `path` (its device id on unix, its volume serial on
+/// Windows) and the bytes left on it for an unprivileged process. `None` when
+/// it cannot be read.
 #[cfg(unix)]
 pub fn available(path: &Path) -> Option<(u64, u64)> {
     use std::os::unix::ffi::OsStrExt;
@@ -61,7 +62,12 @@ pub fn available(path: &Path) -> Option<(u64, u64)> {
     Some((dev, avail))
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+mod win;
+#[cfg(windows)]
+pub use win::available;
+
+#[cfg(not(any(unix, windows)))]
 pub fn available(_path: &Path) -> Option<(u64, u64)> {
     None
 }

@@ -393,7 +393,7 @@ pub fn run() {
             focus::scheduler::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
             // Storage cleanup: an hourly check, cleaning at most once a day.
             storage_cleanup::runner::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
-            // Keep the Mac awake while a run is live (a 15 s look at the live runs).
+            // Keep the PC awake while a run is live (a 15 s look at the live runs).
             runs::keep_awake::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
             // Warn when a live run's disk is nearly full (a 60 s look while runs are live).
             runs::disk_space::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
