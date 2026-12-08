@@ -19,8 +19,9 @@
     "search": "Tìm trong nội dung"
   },
   "settings": {
-    "title": "Lệnh nhanh",
-    "help": "Mở bằng {shortcut}. Ghim hoặc ẩn một mục ngay trong bảng lệnh; lựa chọn được nhớ theo id nên đổi tên vẫn giữ.",
+    "title": "Bảng lệnh nhanh",
+    "help": "Ô tìm kiếm ở thanh tiêu đề, mở bằng {shortcut}: gõ vài chữ rồi Enter để tới một màn hình, Session, Project hay mục Cài đặt. Ở đây chọn nhóm nào hiện, mục nào ghim lên đầu, mục nào ẩn. Ghim hoặc ẩn ngay trong bảng lệnh; lựa chọn được nhớ theo id nên đổi tên vẫn giữ.",
+    "tryIt": "Thử ngay",
     "groups": "Nhóm",
     "pinned": "Mục đã ghim",
     "pinnedEmpty": "Chưa ghim mục nào. Ghim bằng nút ghim ở cuối dòng trong bảng lệnh.",

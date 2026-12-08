@@ -1,12 +1,12 @@
 <script setup lang="ts">
-// Settings → Shortcuts & quick commands → Quick commands: turn groups on / off and
+// Settings → Shortcuts & quick commands → Command palette: turn groups on / off and
 // order them, review the pinned and hidden items. Each part has a button that says
 // what it does; the two that empty a list ask first.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowDown, ArrowUp, Command, Eye, EyeOff, Pin, PinOff, RotateCcw, Search } from 'lucide-vue-next'
-import { Button, Card, InfoTip, ToggleSwitch } from '@/components/ui'
-import { IS_MAC, effectiveKeymap } from '@/lib/appMenu'
+import { Button, Card, InfoTip, Kbd, ToggleSwitch } from '@/components/ui'
+import { IS_MAC, effectiveKeymap, isMenuActionBound, runMenuAction } from '@/lib/appMenu'
 import { errorText } from '@/lib/featureGate'
 import {
   defaultPaletteConfig,
@@ -36,6 +36,9 @@ const shortcut = computed(() => {
   const accel = effectiveKeymap().get(PALETTE_ACTION)
   return accel ? formatAccelerator(accel, IS_MAC) : `${t('menu.view')} → ${t('menu.commandPalette')}`
 })
+
+// Bound only while the palette is mounted: main window, feature on.
+const canTry = computed(() => isMenuActionBound(PALETTE_ACTION))
 
 // An id whose item is gone (a deleted project, a session not loaded yet) still
 // shows, by its id, so it can be unpinned or shown again.
@@ -85,22 +88,22 @@ async function save(next: PaletteConfig) {
       <InfoTip :text="t('palette.settings.help', { shortcut })" />
     </template>
 
-    <!-- What the palette can do, as a mock-up row: the keys come from the real keymap -->
-    <section class="space-y-2">
-      <div
-        class="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-2xs"
-        aria-hidden="true"
+    <!-- The palette's own box, as in the title bar: clicking it opens the real
+         palette, so the tab shows what it configures instead of explaining it.
+         A Settings pop-out has no palette (App.vue mounts it in the main window
+         only), so there the box only shows the key. -->
+    <section>
+      <button
+        type="button"
+        class="flex w-full items-center gap-2 rounded-lg border border-input bg-card px-3 py-2 text-left text-muted-foreground transition-colors enabled:hover:bg-accent enabled:hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        :disabled="!canTry"
+        @click="runMenuAction(PALETTE_ACTION)"
       >
-        <Search class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        <span class="min-w-0 flex-1 truncate text-muted-foreground">{{ t('palette.box') }}</span>
-        <kbd class="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-foreground">{{ shortcut }}</kbd>
-        <span class="flex shrink-0 items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 text-foreground">
-          <Pin class="h-3 w-3" />{{ t('palette.pin') }}
-        </span>
-        <span class="flex shrink-0 items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 text-foreground">
-          <EyeOff class="h-3 w-3" />{{ t('palette.hide') }}
-        </span>
-      </div>
+        <Search class="h-3.5 w-3.5 shrink-0" />
+        <span class="min-w-0 flex-1 truncate text-sm">{{ t('palette.box') }}</span>
+        <Kbd v-if="effectiveKeymap().has(PALETTE_ACTION)" class="shrink-0">{{ shortcut }}</Kbd>
+        <span v-if="canTry" class="shrink-0 text-2xs font-medium text-primary">{{ t('palette.settings.tryIt') }}</span>
+      </button>
     </section>
 
     <!-- Groups: on / off and order -->

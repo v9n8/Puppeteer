@@ -205,3 +205,18 @@ test('Shortcuts section: the Shortcuts tab comes first and opens by default, bef
   assert.match(tabs, /defineModel<ShortcutsTab>\('tab', \{ default: 'keymap' \}\)/)
   assert.match(src('../../views/SettingsView.vue'), /const shortcutsTab = ref<ShortcutsTab>\('keymap'\)/)
 })
+
+test('Command palette tab: named like the menu item and opens the real palette from its box', () => {
+  const src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
+  const vue = src('../../components/CommandPaletteSettings.vue')
+  // The box is a button that runs the palette's menu action, only where the palette is mounted.
+  assert.match(vue, /const canTry = computed\(\(\) => isMenuActionBound\(PALETTE_ACTION\)\)/)
+  assert.match(vue, /:disabled="!canTry"\s+@click="runMenuAction\(PALETTE_ACTION\)"/)
+  assert.doesNotMatch(vue, /aria-hidden="true"/, 'no mock-up row left')
+  for (const locale of ['en', 'vi']) {
+    const settings = JSON.parse(src(`../../i18n/locales/${locale}/settings.json`))
+    const menu = JSON.parse(src(`../../i18n/locales/${locale}/menu.json`))
+    // "Bảng lệnh nhanh…" in the menu, "Bảng lệnh nhanh" on the tab (the English menu is Title Case).
+    assert.equal(`${settings.shortcuts.tabs.palette}…`.toLowerCase(), menu.commandPalette.toLowerCase(), locale)
+  }
+})

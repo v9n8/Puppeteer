@@ -19,8 +19,9 @@
     "search": "Search in content"
   },
   "settings": {
-    "title": "Quick commands",
-    "help": "Open it with {shortcut}. Pin or hide an item from the palette itself; it is remembered by its id, so renaming it keeps the choice.",
+    "title": "Command palette",
+    "help": "The search box in the title bar, opened with {shortcut}: type a few letters and press Enter to go to a screen, session, project or setting. Here you choose which groups show, which items are pinned to the top and which are hidden. Pin or hide an item from the palette itself; it is remembered by its id, so renaming it keeps the choice.",
+    "tryIt": "Try it",
     "groups": "Groups",
     "pinned": "Pinned items",
     "pinnedEmpty": "Nothing pinned yet. Pin with the pin button at the end of a row in the palette.",
