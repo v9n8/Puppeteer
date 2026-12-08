@@ -34,6 +34,7 @@ const treeAll = (on) => [
   { module: 'app', enabled: true, locked: false, props: [prop('app.command_palette', on)] },
   { module: 'infra_access', enabled: on, locked: false, props: [prop('infra_access.aws', on), prop('infra_access.azure', on)] },
   { module: 'integrations', enabled: on, locked: false, props: [prop('integrations.google', on)] },
+  { module: 'productivity', enabled: on, locked: false, props: [prop('productivity.notes', on)] },
 ]
 const find = (q, tree = treeAll(true)) => searchSettings(index, q, tree)
 const ids = (list) => list.map((e) => e.id)
@@ -79,6 +80,12 @@ test('a section switched off by its prop gives no result (Shortcuts)', () => {
   const off = treeAll(false)
   assert.ok(find('phim').some((e) => e.section === 'shortcuts'))
   assert.ok(!find('phim', off).some((e) => e.section === 'shortcuts'))
+})
+
+test('the reminder lead is found in Notes, only while Notes is on', () => {
+  assert.ok(ids(find('nhac truoc han')).includes('notes-reminderLead'))
+  assert.ok(ids(find('remind before deadline')).includes('notes-reminderLead'))
+  assert.ok(!find('nhac truoc han', treeAll(false)).some((e) => e.section === 'notes'))
 })
 
 test('resultPath: Group › Section, plus the tab of a row inside a tab', () => {

@@ -16,6 +16,7 @@ const treeAll = (on) => [
   { module: 'app', enabled: true, locked: false, props: [prop('app.command_palette', on)] },
   { module: 'infra_access', enabled: on, locked: false, props: [prop('infra_access.aws', on), prop('infra_access.azure', on)] },
   { module: 'integrations', enabled: on, locked: false, props: [prop('integrations.google', on)] },
+  { module: 'productivity', enabled: on, locked: false, props: [prop('productivity.notes', on)] },
 ]
 const shape = (nav) => nav.map((g) => [g.id, g.sections.map((s) => s.id)])
 
@@ -27,7 +28,7 @@ test('every section belongs to a known group, ids are unique', () => {
 
 test('settingsNav: all features on → four groups in order, every section listed', () => {
   assert.deepEqual(shape(settingsNav(SETTINGS_SECTIONS, treeAll(true))), [
-    ['general', ['general', 'flags', 'features', 'shortcuts']],
+    ['general', ['general', 'flags', 'features', 'shortcuts', 'notes']],
     ['ai', ['engines', 'model', 'ai', 'styles', 'translate', 'memory', 'limits', 'routing']],
     ['connections', ['connections', 'mcp', 'inbox']],
     ['system', ['devices', 'storage', 'about']],
@@ -62,8 +63,9 @@ test('settingsNav: groups follow SETTINGS_GROUPS order, not the input order', ()
 
 test('group and section labels exist in en and vi', () => {
   for (const locale of ['en', 'vi']) {
-    const msgs = JSON.parse(readFileSync(new URL(`../../i18n/locales/${locale}/settings.json`, import.meta.url), 'utf8'))
-    const get = (key) => key.split('.').slice(1).reduce((o, k) => o?.[k], msgs)
+    // A label key starts with its namespace (`settings.sections.general`, `noteReminders.section`).
+    const msgs = (ns) => JSON.parse(readFileSync(new URL(`../../i18n/locales/${locale}/${ns}.json`, import.meta.url), 'utf8'))
+    const get = (key) => key.split('.').slice(1).reduce((o, k) => o?.[k], msgs(key.split('.')[0]))
     for (const g of SETTINGS_GROUPS) assert.equal(typeof get(groupLabelKey(g.id)), 'string', `${locale} ${g.labelKey}`)
     for (const s of SETTINGS_SECTIONS) assert.equal(typeof get(s.labelKey), 'string', `${locale} ${s.labelKey}`)
   }

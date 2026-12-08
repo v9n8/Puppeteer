@@ -14,6 +14,7 @@ import PermissionNotifier from '@/components/PermissionNotifier.vue'
 import InterruptedRunsBanner from '@/components/InterruptedRunsBanner.vue'
 import PermissionWindowManager from '@/components/PermissionWindowManager.vue'
 import CalendarReminder from '@/components/CalendarReminder.vue'
+import NoteReminder from '@/components/NoteReminder.vue'
 import UpdateNotifier from '@/components/UpdateNotifier.vue'
 import WhatsNewToast from '@/components/WhatsNewToast.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
@@ -537,6 +538,8 @@ onMounted(async () => {
          clicking opens the event's detail drawer on the Calendar screen.
          Unmounted (timers cleared) while the Calendar or Google is off. -->
     <CalendarReminder v-if="features.isOn('productivity.calendar') && features.isOn('integrations.google')" />
+    <!-- Headless: note deadline reminders; here only, so a detached Notes window never doubles one. -->
+    <NoteReminder v-if="features.isOn('productivity.notes') && features.isOn('productivity.note_reminders') && !isRemoteMode()" />
 
     <!-- Offers a newer release of THIS app; a remote-desktop window drives
          another machine, which cannot be updated from here (install_update is

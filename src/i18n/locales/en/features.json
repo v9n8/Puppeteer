@@ -91,6 +91,7 @@
     },
     "productivity": {
       "notes": "Notes",
+      "note_reminders": "Note deadline reminders",
       "calendar": "Calendar",
       "secret_vault": "Secret notes (vault)"
     },

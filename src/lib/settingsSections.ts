@@ -2,7 +2,7 @@ import {
   Cpu, Palette, Sparkles, Plug, Gauge, Radio,
   Inbox, ToggleRight, Keyboard, Languages, Brain, Flag, Info, Boxes, Server, Route, HardDrive,
 } from 'lucide-vue-next'
-import { MessageSquareText } from 'lucide-vue-next'
+import { MessageSquareText, StickyNote } from 'lucide-vue-next'
 import { filterByFeature, type FeatureTree } from './featureGate.ts'
 import { isConnectionTypeId, type ConnectionTypeId } from './connectionTypes.ts'
 
@@ -29,6 +29,8 @@ export const SETTINGS_SECTIONS = [
   { id: 'features', group: 'general', labelKey: 'settings.sections.features', icon: ToggleRight },
   // The ⌘K palette and the menu's shortcuts: two tabs (`?tab=palette|keymap`).
   { id: 'shortcuts', group: 'general', labelKey: 'settings.sections.shortcuts', icon: Keyboard, feature: 'app.command_palette' },
+  // Note deadline reminders (components/NoteReminder.vue).
+  { id: 'notes', group: 'general', labelKey: 'noteReminders.section', icon: StickyNote, feature: 'productivity.notes' },
   { id: 'engines', group: 'ai', labelKey: 'settings.sections.engines', icon: Cpu },
   // Which models each engine may use (V3-63); every model picker filters by it.
   { id: 'model', group: 'ai', labelKey: 'settings.sections.model', icon: Boxes },

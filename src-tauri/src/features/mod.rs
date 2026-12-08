@@ -144,6 +144,7 @@ pub static MODULES: &[Module] = &[
         locked: false,
         props: &[
             on("notes"),
+            Prop { depends_on: &["productivity.notes"], ..on("note_reminders") },
             Prop { depends_on: &["integrations.google"], ..off("calendar") },
             // Moved here from the old `security` module: the legacy key keeps
             // the value users already saved.
@@ -446,6 +447,8 @@ mod tests {
         assert!(!prop(&tree, "remote.web_push").effective, "on in a module that is off");
         assert!(prop(&tree, "remote.web_push").default);
         assert!(prop(&tree, "productivity.notes").effective);
+        assert!(prop(&tree, "productivity.note_reminders").effective);
+        assert_eq!(entry("productivity.note_reminders").unwrap().1.unwrap().depends_on, ["productivity.notes"]);
         assert!(!prop(&tree, "productivity.calendar").effective);
         assert!(!prop(&tree, "integrations.inbox_api").effective);
         assert!(prop(&tree, "library.builtin_mcp_puppeteer").effective);
@@ -732,6 +735,7 @@ mod tests {
             crate::import::FEATURE,
             github::PR_INBOX_FEATURE,
             notes::FEATURE,
+            crate::commands::note_reminders::FEATURE,
             secret_vault::FEATURE,
             instruction_checks::FEATURE,
             groups::FEATURE,

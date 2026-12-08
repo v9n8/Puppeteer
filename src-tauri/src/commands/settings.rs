@@ -142,6 +142,10 @@ pub struct AppSettings {
     /// Archive finished sessions idle for this many days; "0" = off (the default), else
     /// 7–3650. Per machine; see `storage_cleanup::archive_auto`.
     pub archive_auto_days: String,
+    /// Minutes a note's timed deadline is reminded before it: "0" | "5" | "15" | "30" | "60" |
+    /// "1440"; anything else reads as 15 (`parseLeadMinutes`, src/lib/noteReminders.ts).
+    #[serde(rename = "notes.reminder_lead_minutes")]
+    pub notes_reminder_lead_minutes: String,
 }
 
 /// [`AppSettings::claude_fallback_model`] while the key is unset.
@@ -204,6 +208,8 @@ pub const PORTABLE_SETTING_KEYS: &[&str] = &[
     "secret_vault.auto_lock_minutes",
     // Reading Slack DM threads (RT-27, `slack_threads::dm`).
     "slack_dm_read",
+    // Note deadline reminders (NT-07b).
+    crate::commands::note_reminders::LEAD_SETTING,
 ];
 
 /// Key prefixes whose every row travels in a settings backup, for UI preferences stored as a
@@ -282,6 +288,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
         enabled_models: String::new(),
         storage_cleanup_days: crate::storage_cleanup::DEFAULT_DAYS.to_string(),
         archive_auto_days: "0".to_string(),
+        notes_reminder_lead_minutes: "15".to_string(),
     };
 
     for row in rows {
@@ -343,6 +350,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
             "enabled_models" => settings.enabled_models = value,
             crate::storage_cleanup::DAYS_SETTING => settings.storage_cleanup_days = value,
             crate::storage_cleanup::archive_auto::DAYS_SETTING => settings.archive_auto_days = value,
+            crate::commands::note_reminders::LEAD_SETTING => settings.notes_reminder_lead_minutes = value,
             _ => {}
         }
     }

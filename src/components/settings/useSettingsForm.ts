@@ -17,6 +17,8 @@ import { DEFAULT_WORKER_CAP } from '@/lib/workerCap'
 import { DEFAULT_COMPACT_WINDOW } from '@/lib/compactWindow'
 import { useWarnBlockedFollowers } from './warnBlockedFollowers'
 
+const NOTE_REMINDER_LEAD_KEY = 'notes.reminder_lead_minutes'
+
 export interface AppSettings {
   default_engine: string
   claude_path: string
@@ -66,6 +68,8 @@ export interface AppSettings {
   storage_cleanup_days: string
   /** Archive finished sessions idle for N days ('0' = off, else 7–3650). */
   archive_auto_days: string
+  /** Note deadline reminder lead in minutes: '0' | '5' | '15' | '30' | '60' | '1440'. */
+  'notes.reminder_lead_minutes': string
 }
 
 export interface SettingsForm {
@@ -132,6 +136,7 @@ export function createSettingsForm(): SettingsForm {
     desktop_notify: '',
     storage_cleanup_days: '30',
     archive_auto_days: '0',
+    'notes.reminder_lead_minutes': '15',
   })
   const loading = ref(true)
   // Snapshot of the last persisted settings so the auto-save watcher only
@@ -174,6 +179,8 @@ export function createSettingsForm(): SettingsForm {
     if (!saved.length) return
     // Keep the shared settings store (context meter + budget badge) in sync.
     appSettings.refresh().catch(() => {})
+    // The main window's note reminder scheduler reads the lead; Settings may be another window.
+    if (saved.includes(NOTE_REMINDER_LEAD_KEY)) void appSettings.notifyChanged([NOTE_REMINDER_LEAD_KEY])
     if (!failures.length) toast.success(t('settings.toast.saved'))
     warnBlockedFollowers(saved, settings.value).catch((e) => console.warn('[settings] follower check failed', e))
   }

@@ -83,6 +83,10 @@ fn local_only_or(webview: &Webview, extra: &[&str]) -> Result<(), String> {
 static PASSWORD_GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn changed(app: &AppHandle) {
+    // Deadline reminders keep the secret notes' ids and work fields; a locked vault keeps the last copy.
+    if let Ok(metas) = unlocked(false, |d, dek| vault::list(d, dek)) {
+        super::note_reminders::refresh_secret(&metas);
+    }
     let _ = app.emit(SECRET_VAULT_EVENT, ());
 }
 
@@ -317,7 +321,9 @@ pub async fn secret_vault_merge_old(
 pub async fn secret_notes_list(webview: Webview, db: State<'_, Db>) -> Result<Vec<SecretNoteMeta>, String> {
     local_only(&webview)?;
     crate::features::require(db.inner(), FEATURE).await?;
-    unlocked(false, |d, dek| vault::list(d, dek))
+    let metas = unlocked(false, |d, dek| vault::list(d, dek))?;
+    super::note_reminders::refresh_secret(&metas);
+    Ok(metas)
 }
 
 #[tauri::command]

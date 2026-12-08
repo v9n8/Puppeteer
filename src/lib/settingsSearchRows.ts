@@ -48,6 +48,9 @@ export const SETTINGS_SEARCH_ROWS: Record<SettingsSectionId, SearchRow[]> = {
     { id: 'shortcuts-keymap', labelKey: 'settings.shortcuts.tabs.keymap', tab: 'keymap', keywordsKey: kw('keymap') },
     { id: 'shortcuts-palette', labelKey: 'settings.shortcuts.tabs.palette', tab: 'palette', keywordsKey: kw('palette') },
   ],
+  notes: [
+    { id: 'notes-reminderLead', labelKey: 'noteReminders.lead' },
+  ],
   engines: [
     { id: 'engines-claudePath', labelKey: 'settings.engine.claudePath', keywordsKey: kw('enginePath') },
     { id: 'engines-codexPath', labelKey: 'settings.engine.codexPath', keywordsKey: kw('enginePath') },

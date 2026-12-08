@@ -1,0 +1,16 @@
+{
+  "noteDue": "Ghi chú đến hạn",
+  "secretNoteDue": "Ghi chú bí mật đến hạn",
+  "section": "Ghi chú",
+  "lead": "Nhắc trước hạn",
+  "leads": {
+    "l0": "Đúng hạn",
+    "l5": "5 phút",
+    "l15": "15 phút",
+    "l30": "30 phút",
+    "l60": "1 giờ",
+    "l1440": "1 ngày"
+  },
+  "dateOnlyHint": "Ghi chú chỉ có ngày được nhắc lúc 09:00 ngày đó.",
+  "secretHint": "Ghi chú bí mật chỉ được nhắc sau khi bạn mở khoá kho ít nhất một lần kể từ lúc mở app."
+}

@@ -91,6 +91,7 @@
     },
     "productivity": {
       "notes": "Ghi chú",
+      "note_reminders": "Nhắc hạn ghi chú",
       "calendar": "Lịch",
       "secret_vault": "Ghi chú bí mật (vault)"
     },

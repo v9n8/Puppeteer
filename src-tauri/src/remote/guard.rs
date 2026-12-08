@@ -167,6 +167,8 @@ const LOCAL_ONLY_COMMANDS: &[&str] = &[
     // Google sign-in from another machine: the pasted address carries the sign-in code (AU-48).
     "submit_google_oauth_redirect",
     "cancel_google_oauth",
+    // Note deadline reminders: this machine's notifications and the marks of what it showed.
+    "note_reminders_list", "note_reminder_fire",
 ];
 
 /// Whether `name` is refused to a Controller (see [`LOCAL_ONLY_COMMANDS`]).
