@@ -503,8 +503,12 @@
   border: 1px solid hsl(var(--border));
   padding: 0.4rem 0.65rem;
   text-align: left;
+  /* Undo the break-anywhere of .markdown-output: otherwise every column can shrink
+   * to one character and the table never overflows, so it never scrolls sideways. */
+  overflow-wrap: normal;
+  word-break: normal;
 }
-.markdown-output th { background: hsl(var(--muted)); font-weight: 600; color: hsl(var(--foreground)); }
+.markdown-output th { background: hsl(var(--muted)); font-weight: 600; color: hsl(var(--foreground)); white-space: nowrap; }
 .markdown-output tbody tr:nth-child(even) { background: hsl(var(--muted) / 0.35); }
 
 .markdown-output img { max-width: 100%; border-radius: 0.375rem; }
