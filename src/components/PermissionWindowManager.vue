@@ -123,7 +123,7 @@ function unlistenRun(runId: string) {
 }
 
 async function openFor(runId: string, indexFromRight: number) {
-  const win = await openPermissionWindow(runId, indexFromRight)
+  const win = await openPermissionWindow(runId, indexFromRight, live.get(runId)?.projectId || undefined)
   const entry: Tracked = { win, closingProgrammatically: false }
   tracked.set(runId, entry)
 

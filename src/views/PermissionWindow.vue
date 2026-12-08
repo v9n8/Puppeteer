@@ -21,11 +21,12 @@ import { useToast } from '@/composables/useToast'
 import PermissionPrompt, { type PermissionRequest } from '@/components/PermissionPrompt.vue'
 import PermissionRequestBody from '@/components/permission/PermissionRequestBody.vue'
 import PermissionToolRow from '@/components/permission/PermissionToolRow.vue'
+import { refreshTray } from '@/lib/tray'
 import { useMarkdown } from '@/lib/markdown'
 import { engineLabel } from '@/lib/permissionOrigin'
 import { permissionHeadline } from '@/lib/permissionImpact'
 import { brokerHeadline, isBrokerRequest } from '@/lib/brokerCommand'
-import { permissionWindowKind, permissionWindowTitleKey } from '@/lib/permissionWindowKind'
+import { permissionWindowKind, permissionWindowTitleKey, permissionWindowTitle } from '@/lib/permissionWindowKind'
 const { t } = useI18n()
 const { toast } = useToast()
 
@@ -89,16 +90,18 @@ const kindTitle = computed(() => {
 })
 
 async function applyTitle() {
-  const title = kindTitle.value ?? 'Puppeteer'
+  const title = permissionWindowTitle(kindTitle.value, session.value?.name)
   document.title = title
   try {
     await getCurrentWindow().setTitle(title)
+    // The tray and menu bar list read the OS title: tell them it changed.
+    await refreshTray()
   } catch {
     /* window api unavailable */
   }
 }
 
-watch(kindTitle, () => void applyTitle())
+watch([kindTitle, () => session.value?.name], () => void applyTitle())
 
 onMounted(async () => {
   void applyTitle()

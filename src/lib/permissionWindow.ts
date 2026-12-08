@@ -42,6 +42,7 @@ export function permissionWindowLabel(runId: string): string {
 export async function openPermissionWindow(
   runId: string,
   indexFromRight = 0,
+  projectId?: string,
 ): Promise<WebviewWindow> {
   const label = permissionWindowLabel(runId)
 
@@ -80,7 +81,8 @@ export async function openPermissionWindow(
   win.once('tauri://error', (e) => {
     console.error('[permissionWindow] failed to open window', e)
   })
-  trackWindowForTray(win)
+  // The run and Project let the Open windows overlay file the card and show its status.
+  trackWindowForTray(win, { runId, ...(projectId ? { projectId } : {}) })
   return win
 }
 

@@ -18,3 +18,13 @@ export function permissionWindowTitleKey(kind: PermissionWindowKind): string {
   if (kind === 'plan') return 'permission.window.planTitle'
   return 'permission.window.title'
 }
+
+/**
+ * The window's OS title: the kind title, then the session it belongs to, so the
+ * tray, the menu bar and the Open windows card tell several windows apart.
+ * "Puppeteer" until the window knows what it shows.
+ */
+export function permissionWindowTitle(kindTitle: string | null, sessionName?: string | null): string {
+  if (!kindTitle) return 'Puppeteer'
+  return sessionName ? `${kindTitle} — ${sessionName}` : kindTitle
+}
