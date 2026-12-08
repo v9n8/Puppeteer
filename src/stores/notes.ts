@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { invoke } from '@/lib/tauri'
 import { ref } from 'vue'
+import type { NoteFieldsPatch, NoteWorkFields } from '@/lib/noteWork'
 
 /**
  * Global quick-notes scratchpad, persisted in the app SQLite DB (notes table)
@@ -12,7 +13,7 @@ import { ref } from 'vue'
  *
  * Mutations apply optimistically for a snappy UI and refetch on error to resync.
  */
-export interface Note {
+export interface Note extends NoteWorkFields {
   id: string
   title: string
   content: string
@@ -22,11 +23,6 @@ export interface Note {
   updated_at: string
   /** Linked sessions whose run still exists. */
   linked_run_count: number
-  /** Work fields; all null = a plain note. Local date `YYYY-MM-DD`, time `HH:mm` (needs the date). */
-  due_date: string | null
-  due_time: string | null
-  priority: 1 | 2 | 3 | null
-  status: 'todo' | 'in_progress' | 'done' | null
 }
 
 export const useNotesStore = defineStore('notes', () => {
@@ -119,12 +115,7 @@ export const useNotesStore = defineStore('notes', () => {
    */
   async function setFields(
     id: string,
-    patch: {
-      due_date?: string | null
-      due_time?: string | null
-      priority?: 1 | 2 | 3 | null
-      status?: 'todo' | 'in_progress' | 'done' | null
-    },
+    patch: NoteFieldsPatch,
   ): Promise<boolean> {
     const n = notes.value.find(n => n.id === id)
     const prev = n
@@ -189,5 +180,23 @@ export const useNotesStore = defineStore('notes', () => {
     }
   }
 
-  return { notes, loading, loaded, error, fetchNotes, add, update, setProject, setFields, remove, removeMany, reorder }
+  /**
+   * Put the notes in the order of `ids` (every note, as the list's drag gives it),
+   * then persist. An `ids` that is not exactly the loaded notes is ignored.
+   */
+  async function reorderIds(ids: string[]) {
+    const byId = new Map(notes.value.map(n => [n.id, n]))
+    const next = ids.flatMap(id => byId.get(id) ?? [])
+    if (next.length !== notes.value.length || new Set(ids).size !== ids.length) return
+    const snapshot = notes.value
+    notes.value = next // optimistic
+    try {
+      await invoke('reorder_notes', { ids })
+    } catch (e) {
+      error.value = String(e)
+      notes.value = snapshot
+    }
+  }
+
+  return { notes, loading, loaded, error, fetchNotes, add, update, setProject, setFields, remove, removeMany, reorder, reorderIds }
 })

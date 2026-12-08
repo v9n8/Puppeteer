@@ -1,20 +1,13 @@
 <script setup lang="ts">
 // Left pane of the Notes window — the sibling of SlackSidebar, same layout:
 // search + the window's pin / reload (no custom titlebar), project filter +
-// "+ New", a segmented filter (All | Linked to a session), then the notes
-// grouped by project (each header collapsible, remembered in localStorage; its
-// 🗑 deletes the whole folder's shown notes — those passing the filters — after
-// the host confirms).
-//
-// A row: title, a one-line preview, its age and a link mark with the
-// linked-session count.
+// "+ New", then the notes list (notes/NoteListPanel: filters, sort, groups,
+// drag to reorder). Grouped by project, a group header's 🗑 deletes the whole
+// folder's shown notes — those passing the filters — after the host confirms.
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  ChevronDown,
-  ChevronRight,
   Folder,
-  Link2,
   Pin,
   PinOff,
   Plus,
@@ -25,29 +18,19 @@ import {
   Trash2,
   X,
 } from 'lucide-vue-next'
-import { AppSelect, Banner, Button, EmptyState, Input, SegmentedControl, Skeleton } from '@/components/ui'
-import { relativeAge } from '@/lib/itemText'
-import { formatFullDate } from '@/lib/slackThreadUtils'
-import type { ItemRow } from './itemRow'
-import {
-  groupClass,
-  groupHeaderClass,
-  listPaneClass,
-  listPaneHeadClass,
-  rowClass,
-  rowListClass,
-  noteRowSubClass,
-  noteRowTitleClass,
-} from '@/components/listDetail/rowStyles'
+import { AppSelect, Banner, Button, EmptyState, Input } from '@/components/ui'
+import NoteListPanel from '@/components/notes/NoteListPanel.vue'
+import type { ListRow, RowGroup } from '@/lib/noteListView'
+import { listPaneClass, listPaneHeadClass } from '@/components/listDetail/rowStyles'
 
 const props = defineProps<{
-  /** Already filtered. */
-  rows: ItemRow[]
+  /** Every note, unfiltered: the list filters, sorts and groups them. */
+  rows: ListRow[]
   /** True when there are no items at all (vs. none matching the filters). */
   emptyStore: boolean
   selectedId: string | null
   projectOptions: { value: string; label: string }[]
-  /** project id → name, for the group headers. */
+  /** project id → name, for the chips and group headers. */
   projectNames: Record<string, string>
   error: string | null
   pinned: boolean
@@ -60,14 +43,14 @@ const props = defineProps<{
 
 const search = defineModel<string>('search', { required: true })
 const projectFilter = defineModel<string>('project', { required: true })
-/** '' | 'linked'. */
-const filter = defineModel<string>('filter', { required: true })
 
 const emit = defineEmits<{
   select: [id: string]
   add: []
   /** Delete every item of a folder: a project id, or null for "No project". */
   deleteGroup: [projectId: string | null, label: string]
+  /** Drag to reorder: every note's id in the new order. */
+  reorder: [ids: string[]]
   togglePin: []
   reload: []
   retry: []
@@ -75,54 +58,22 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const FILTERS = computed(() => [
-  { value: '', label: t('item.filterAll') },
-  { value: 'linked', label: t('item.filterLinked') },
-])
+const panel = ref<InstanceType<typeof NoteListPanel> | null>(null)
+const selectedKey = computed(() => (props.selectedId ? `note:${props.selectedId}` : null))
 
-const COLLAPSED_KEY = 'items.note.collapsed'
+const PROJECT_GROUP = 'project:'
 
-function loadCollapsed(): Set<string> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]')
-    return new Set(Array.isArray(raw) ? raw.filter((x) => typeof x === 'string') : [])
-  } catch {
-    return new Set()
-  }
+/** A project group's 🗑: its project id, null for "No project". */
+function deleteFolder(group: RowGroup, label: string) {
+  const id = group.key.slice(PROJECT_GROUP.length)
+  emit('deleteGroup', id === 'none' ? null : id, label)
 }
 
-const collapsed = ref<Set<string>>(loadCollapsed())
-
-function toggle(key: string) {
-  const next = new Set(collapsed.value)
-  if (next.has(key)) next.delete(key)
-  else next.add(key)
-  collapsed.value = next
-  try {
-    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]))
-  } catch {
-    /* storage unavailable */
-  }
-}
-
-const NONE = '__none__'
-
-/** Rows by project (A–Z), "No project" last; list order kept inside a group. */
-const groups = computed(() => {
-  const map = new Map<string, ItemRow[]>()
-  for (const row of props.rows) {
-    const key = row.projectId ?? NONE
-    const list = map.get(key)
-    if (list) list.push(row)
-    else map.set(key, [row])
-  }
-  return [...map.entries()]
-    .map(([key, rows]) => ({
-      key,
-      label: key === NONE ? t('item.noProject') : props.projectNames[key] ?? key,
-      rows,
-    }))
-    .sort((a, b) => (a.key === NONE ? 1 : b.key === NONE ? -1 : a.label.localeCompare(b.label)))
+defineExpose({
+  /** The rows the list holds, in its order. */
+  visibleRows: computed<ListRow[]>(() => panel.value?.visibleRows ?? []),
+  /** Show a note opened from elsewhere (clears what hides it, expands its group). */
+  reveal: (id: string) => panel.value?.reveal(`note:${id}`),
 })
 </script>
 
@@ -184,105 +135,53 @@ const groups = computed(() => {
           {{ t('common.new') }}
         </Button>
       </div>
-      <SegmentedControl
-        v-model="filter"
-        :options="FILTERS"
-        :aria-label="t('item.filterLinkedTitle')"
-      />
     </div>
 
-    <!-- Groups -->
-    <div class="min-h-0 flex-1 overflow-y-auto px-2 py-2">
-      <Banner v-if="error" tone="destructive" class="mb-2">
-        {{ error }}
-        <template #actions>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            :title="t('item.reload')"
-            :aria-label="t('item.reload')"
-            @click="emit('retry')"
-          >
-            <RotateCw class="h-3 w-3" />
-          </Button>
-        </template>
-      </Banner>
-      <div v-if="loading && !error" class="space-y-2 px-1 py-2">
-        <Skeleton v-for="i in 6" :key="i" class="h-8 w-full rounded" />
-      </div>
-      <EmptyState
-        v-else-if="emptyStore && !error"
-        :icon="StickyNote"
-        :title="t('item.emptyNote')"
-        :hint="t('item.emptyNoteHint')"
-      />
-      <p v-else-if="rows.length === 0" class="px-3 py-8 text-center text-2xs text-muted-foreground">
-        {{ t('item.noResults') }}
-      </p>
-
-      <div v-for="g in groups" v-else :key="g.key" :class="groupClass">
-        <div :class="groupHeaderClass">
-          <button
-            type="button"
-            class="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left text-xs font-semibold text-foreground"
-            :aria-expanded="!collapsed.has(g.key)"
-            @click="toggle(g.key)"
-          >
-            <component
-              :is="collapsed.has(g.key) ? ChevronRight : ChevronDown"
-              class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-            />
-            <Folder class="h-3 w-3 shrink-0 text-muted-foreground" />
-            <span class="min-w-0 flex-1 truncate">{{ g.label }}</span>
-            <span class="shrink-0 text-2xs font-normal tabular-nums text-muted-foreground/80">
-              {{ g.rows.length }}
-            </span>
-          </button>
-          <Button
-            variant="destructive-ghost"
-            size="icon-xs"
-            class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover/folder:opacity-100"
-            :title="t('item.deleteFolder')"
-            :aria-label="t('item.deleteFolder')"
-            @click="emit('deleteGroup', g.key === NONE ? null : g.key, g.label)"
-          >
-            <Trash2 class="h-3 w-3" />
-          </Button>
-        </div>
-
-        <ul v-if="!collapsed.has(g.key)" :class="rowListClass">
-          <li v-for="row in g.rows" :key="row.id">
-            <div class="pl-6" :class="rowClass(row.id === selectedId, true)">
-              <button
-                type="button"
-                class="flex min-w-0 flex-1 cursor-pointer flex-col text-left"
-                :title="row.title"
-                @click="emit('select', row.id)"
-              >
-                <span class="flex w-full min-w-0 items-center gap-1.5">
-                  <span class="min-w-0 flex-1 truncate" :class="noteRowTitleClass">
-                    {{ row.title || t('item.untitled') }}
-                  </span>
-                  <span
-                    v-if="row.linkedRunCount > 0"
-                    class="flex shrink-0 items-center gap-0.5 text-2xs tabular-nums text-muted-foreground"
-                    :title="t('sessionLink.linkedCount', row.linkedRunCount)"
-                  >
-                    <Link2 class="h-3 w-3" />
-                    <template v-if="row.linkedRunCount > 1">{{ row.linkedRunCount }}</template>
-                  </span>
-                  <span class="shrink-0 text-2xs tabular-nums text-muted-foreground/80" :title="formatFullDate(row.at)">
-                    {{ relativeAge(row.at) }}
-                  </span>
-                </span>
-                <span v-if="row.preview" class="block w-full" :class="noteRowSubClass">
-                  {{ row.preview }}
-                </span>
-              </button>
-            </div>
-          </li>
-        </ul>
-      </div>
-    </div>
+    <NoteListPanel
+      ref="panel"
+      v-model:search="search"
+      v-model:project="projectFilter"
+      :rows="rows"
+      scope="regular"
+      :selected-key="selectedKey"
+      :project-names="projectNames"
+      :loading="loading && !error"
+      :empty-store="emptyStore && !error"
+      @select="emit('select', $event.id)"
+      @reorder="(_kind, ids) => emit('reorder', ids)"
+    >
+      <template #before>
+        <Banner v-if="error" tone="destructive" class="mb-2">
+          {{ error }}
+          <template #actions>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              :title="t('item.reload')"
+              :aria-label="t('item.reload')"
+              @click="emit('retry')"
+            >
+              <RotateCw class="h-3 w-3" />
+            </Button>
+          </template>
+        </Banner>
+      </template>
+      <template #empty>
+        <EmptyState :icon="StickyNote" :title="t('item.emptyNote')" :hint="t('item.emptyNoteHint')" />
+      </template>
+      <template #group-actions="{ group, label }">
+        <Button
+          v-if="group.key.startsWith(PROJECT_GROUP)"
+          variant="destructive-ghost"
+          size="icon-xs"
+          class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover/folder:opacity-100"
+          :title="t('item.deleteFolder')"
+          :aria-label="t('item.deleteFolder')"
+          @click="deleteFolder(group, label)"
+        >
+          <Trash2 class="h-3 w-3" />
+        </Button>
+      </template>
+    </NoteListPanel>
   </aside>
 </template>

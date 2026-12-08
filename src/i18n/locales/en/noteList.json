@@ -1,0 +1,34 @@
+{
+  "filters": "Filters",
+  "deadline": {
+    "overdue": "Overdue",
+    "today": "Today",
+    "next7": "Next 7 days",
+    "none": "No deadline",
+    "range": "Date range",
+    "later": "Later"
+  },
+  "clearFilters": "Clear filters ({n})",
+  "sortBy": "Sort by",
+  "sort": {
+    "deadline": "Deadline",
+    "priority": "Priority",
+    "status": "Status",
+    "updated": "Last edited",
+    "created": "Newest",
+    "manual": "Manual"
+  },
+  "groupBy": "Group by",
+  "group": {
+    "status": "Status",
+    "project": "Project",
+    "deadline": "Deadline",
+    "none": "None"
+  },
+  "statusOrder": "Status order",
+  "resetOrder": "Reset to default",
+  "moveUp": "Move up",
+  "moveDown": "Move down",
+  "dragOff": "Drag to reorder needs Manual sort, Regular or Secret, and no grouping.",
+  "secretRow": "Secret note"
+}

@@ -43,7 +43,6 @@ import {
   MAX_SECRET_CONTENT,
   REVEAL_SECS,
   contentBytes,
-  filterSecretNotes,
   lockOutcome,
   onVaultChanged,
   passwordProblem,
@@ -54,6 +53,7 @@ import {
   secretNoteSetProject,
   secretNoteUpdate,
   secretNotesList,
+  secretNotesReorder,
   vaultChangePassword,
   vaultError,
   vaultLock,
@@ -64,6 +64,7 @@ import {
   type SecretNoteMeta,
   type VaultStatus,
 } from '@/lib/secretVault'
+import { NO_PROJECT, secretListRow, type ListRow } from '@/lib/noteListView'
 
 const props = defineProps<{
   mode: 'window' | 'main'
@@ -157,12 +158,31 @@ async function onUnlocked(viaRecovery: boolean) {
 
 // ── Sidebar: search + project filter ─────────────────────────────────────────
 
-const NO_PROJECT = '__none__'
 const search = ref('')
 /** '' = all projects, NO_PROJECT = notes without one, else a project id. */
 const projectFilter = ref<string>(contextProjectId.value ?? '')
 
-const visible = computed(() => filterSecretNotes(notes.value, search.value, projectFilter.value, NO_PROJECT))
+// The vault lists notes in `position` order: the index is the Manual rank, and it
+// follows an optimistic reorder before the vault is read again.
+const rows = computed<ListRow[]>(() => notes.value.map((m, i) => secretListRow({ ...m, position: i })))
+
+const sidebarRef = ref<InstanceType<typeof SecretNotesSidebar> | null>(null)
+/** The rows the list shows (filters, search, sort and groups applied), in its order. */
+const visible = computed<ListRow[]>(() => sidebarRef.value?.visibleRows ?? rows.value)
+
+/** Persist a drag in the list: `ids` is every secret note in its new order. */
+async function reorder(ids: string[]) {
+  const byId = new Map(notes.value.map((n) => [n.id, n]))
+  const next = ids.flatMap((id) => byId.get(id) ?? [])
+  if (next.length !== notes.value.length) return
+  notes.value = next // optimistic
+  try {
+    await secretNotesReorder(ids)
+  } catch (e) {
+    toast.error(errText(e))
+    await refresh()
+  }
+}
 
 const projectNames = computed<Record<string, string>>(() =>
   Object.fromEntries(projects.projects.map((p) => [p.id, p.name])),
@@ -198,10 +218,7 @@ async function select(id: string | null) {
 
 /** Make a row visible under the filters (a note asked for from elsewhere). */
 function revealRow(id: string) {
-  const n = notes.value.find((x) => x.id === id)
-  if (!n || filterSecretNotes([n], search.value, projectFilter.value, NO_PROJECT).length) return
-  search.value = ''
-  projectFilter.value = ''
+  sidebarRef.value?.reveal(id)
 }
 
 function selectFirst() {
@@ -627,10 +644,11 @@ onBeforeUnmount(() => {
 
     <template v-else-if="status">
       <SecretNotesSidebar
+        ref="sidebarRef"
         v-model:search="search"
         v-model:project="projectFilter"
         v-model:merge-password="mergePassword"
-        :notes="visible"
+        :rows="rows"
         :empty-vault="notes.length === 0"
         :selected-id="creatingNew ? null : selectedId"
         :project-options="projectOptions"
@@ -643,6 +661,7 @@ onBeforeUnmount(() => {
         :show-pin="mode === 'window'"
         @select="select"
         @add="startCreate"
+        @reorder="reorder"
         @toggle-pin="emit('togglePin')"
         @set-auto-lock="setAutoLock"
         @lock="lockNow"

@@ -1,17 +1,14 @@
 <script setup lang="ts">
 // Left pane of the Secret notes window — the sibling of ItemSidebar, same
 // layout: search + the window's pin / lock, project filter + "+ New", then the
-// notes grouped by project (each header collapsible, remembered in localStorage).
+// notes list (notes/NoteListPanel: filters, sort, groups, drag to reorder).
 // The footer holds the vault itself: the auto-lock note and Change password.
 //
-// A row is the note's title and its age: there is no preview, the content is
-// only fetched on Reveal.
+// A row has no preview: the content is only fetched on Reveal.
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   AlertCircle,
-  ChevronDown,
-  ChevronRight,
   Folder,
   Lock,
   Pin,
@@ -21,20 +18,19 @@ import {
   X,
 } from 'lucide-vue-next'
 import { AppSelect, Banner, Button, Input, Spinner } from '@/components/ui'
-import { relativeAge } from '@/lib/itemText'
-import { formatFullDate } from '@/lib/slackThreadUtils'
-import type { SecretNoteMeta } from '@/lib/secretVault'
+import NoteListPanel from '@/components/notes/NoteListPanel.vue'
+import type { ListRow } from '@/lib/noteListView'
 import { AUTO_LOCK_CHOICES } from '@/lib/secretVaultTimers'
 import { listPaneClass, listPaneHeadClass } from '@/components/listDetail/rowStyles'
 
 const props = defineProps<{
-  /** Already filtered. */
-  notes: SecretNoteMeta[]
+  /** Every secret note, unfiltered: the list filters, sorts and groups them. */
+  rows: ListRow[]
   /** True when the vault holds no note at all (vs. none matching the filters). */
   emptyVault: boolean
   selectedId: string | null
   projectOptions: { value: string; label: string }[]
-  /** project id → name, for the group headers. */
+  /** project id → name, for the chips and group headers. */
   projectNames: Record<string, string>
   pinned: boolean
   /** Notes of an older vault, mergeable with its password. */
@@ -54,6 +50,8 @@ const mergePassword = defineModel<string>('mergePassword', { required: true })
 const emit = defineEmits<{
   select: [id: string]
   add: []
+  /** Drag to reorder: every secret note's id in the new order. */
+  reorder: [ids: string[]]
   togglePin: []
   lock: []
   merge: []
@@ -67,49 +65,14 @@ const autoLockOptions = computed(() =>
   AUTO_LOCK_CHOICES.map((m) => ({ value: String(m), label: t('secretNotes.autoLockChoice', { n: m }, m) })),
 )
 
-const COLLAPSED_KEY = 'items.secret.collapsed'
+const panel = ref<InstanceType<typeof NoteListPanel> | null>(null)
+const selectedKey = computed(() => (props.selectedId ? `secret:${props.selectedId}` : null))
 
-function loadCollapsed(): Set<string> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]')
-    return new Set(Array.isArray(raw) ? raw.filter((x) => typeof x === 'string') : [])
-  } catch {
-    return new Set()
-  }
-}
-
-const collapsed = ref<Set<string>>(loadCollapsed())
-
-function toggle(key: string) {
-  const next = new Set(collapsed.value)
-  if (next.has(key)) next.delete(key)
-  else next.add(key)
-  collapsed.value = next
-  try {
-    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]))
-  } catch {
-    /* storage unavailable */
-  }
-}
-
-const NONE = '__none__'
-
-/** Notes by project (A–Z), "No project" last; vault order kept inside a group. */
-const groups = computed(() => {
-  const map = new Map<string, SecretNoteMeta[]>()
-  for (const n of props.notes) {
-    const key = n.project_id ?? NONE
-    const list = map.get(key)
-    if (list) list.push(n)
-    else map.set(key, [n])
-  }
-  return [...map.entries()]
-    .map(([key, notes]) => ({
-      key,
-      label: key === NONE ? t('item.noProject') : props.projectNames[key] ?? key,
-      notes,
-    }))
-    .sort((a, b) => (a.key === NONE ? 1 : b.key === NONE ? -1 : a.label.localeCompare(b.label)))
+defineExpose({
+  /** The rows the list holds, in its order. */
+  visibleRows: computed<ListRow[]>(() => panel.value?.visibleRows ?? []),
+  /** Show a note opened from elsewhere (clears what hides it, expands its group). */
+  reveal: (id: string) => panel.value?.reveal(`secret:${id}`),
 })
 </script>
 
@@ -171,77 +134,49 @@ const groups = computed(() => {
       </div>
     </div>
 
-    <!-- Groups -->
-    <div class="min-h-0 flex-1 overflow-y-auto px-2 py-2">
-      <!-- Notes of another vault (backup import): merge with its password. -->
-      <form v-if="legacyCount" class="mb-2" @submit.prevent="emit('merge')">
-        <Banner tone="warning" :icon="AlertCircle">
-          <p>{{ t('secretNotes.merge.help', { n: legacyCount }) }}</p>
-          <div class="mt-1.5 flex items-center gap-1.5">
-            <Input
-              v-model="mergePassword"
-              type="password"
-              autocomplete="off"
-              size="xs"
-              :placeholder="t('secretNotes.merge.password')"
-            />
-            <Button type="submit" size="xs" class="shrink-0" :disabled="merging || !mergePassword">
-              <Spinner v-if="merging" size="xs" />
-              {{ t('secretNotes.merge.button') }}
-            </Button>
-          </div>
-        </Banner>
-      </form>
-      <p v-if="pendingCount" class="mb-2 px-1.5 text-2xs text-muted-foreground">
-        {{ t('secretNotes.pending', { n: pendingCount }) }}
-      </p>
-
-      <div v-if="emptyVault" class="px-3 py-8 text-center">
-        <p class="text-xs text-muted-foreground">{{ t('secretNotes.empty') }}</p>
-        <p class="mt-1 text-2xs text-muted-foreground/70">{{ t('secretNotes.emptyHint') }}</p>
-      </div>
-      <p v-else-if="notes.length === 0" class="px-3 py-8 text-center text-2xs text-muted-foreground">
-        {{ t('item.noResults') }}
-      </p>
-
-      <div v-for="g in groups" v-else :key="g.key" class="mb-2">
-        <button
-          type="button"
-          class="flex w-full cursor-pointer items-center gap-1 rounded px-1.5 py-1 text-left text-xs font-semibold text-foreground hover:bg-accent/50"
-          :aria-expanded="!collapsed.has(g.key)"
-          @click="toggle(g.key)"
-        >
-          <component
-            :is="collapsed.has(g.key) ? ChevronRight : ChevronDown"
-            class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-          />
-          <Folder class="h-3 w-3 shrink-0 text-muted-foreground" />
-          <span class="min-w-0 flex-1 truncate">{{ g.label }}</span>
-          <span class="shrink-0 text-2xs font-normal tabular-nums text-muted-foreground/80">
-            {{ g.notes.length }}
-          </span>
-        </button>
-
-        <ul v-if="!collapsed.has(g.key)" class="mt-px space-y-px">
-          <li v-for="n in g.notes" :key="n.id">
-            <button
-              type="button"
-              class="flex w-full cursor-pointer items-center gap-1.5 rounded-md py-1.5 pl-6 pr-2 text-left transition-colors"
-              :class="n.id === selectedId
-                ? 'bg-primary/15 text-foreground'
-                : 'text-foreground/85 hover:bg-accent/50'"
-              :title="n.title || t('secretNotes.untitled')"
-              @click="emit('select', n.id)"
-            >
-              <span class="min-w-0 flex-1 truncate text-sm">{{ n.title || t('secretNotes.untitled') }}</span>
-              <span class="shrink-0 text-2xs tabular-nums text-muted-foreground/80" :title="formatFullDate(n.updated_at)">
-                {{ relativeAge(n.updated_at) }}
-              </span>
-            </button>
-          </li>
-        </ul>
-      </div>
-    </div>
+    <NoteListPanel
+      ref="panel"
+      v-model:search="search"
+      v-model:project="projectFilter"
+      :rows="rows"
+      scope="secret"
+      :selected-key="selectedKey"
+      :project-names="projectNames"
+      :empty-store="emptyVault"
+      @select="emit('select', $event.id)"
+      @reorder="(_kind, ids) => emit('reorder', ids)"
+    >
+      <template #before>
+        <!-- Notes of another vault (backup import): merge with its password. -->
+        <form v-if="legacyCount" class="mb-2" @submit.prevent="emit('merge')">
+          <Banner tone="warning" :icon="AlertCircle">
+            <p>{{ t('secretNotes.merge.help', { n: legacyCount }) }}</p>
+            <div class="mt-1.5 flex items-center gap-1.5">
+              <Input
+                v-model="mergePassword"
+                type="password"
+                autocomplete="off"
+                size="xs"
+                :placeholder="t('secretNotes.merge.password')"
+              />
+              <Button type="submit" size="xs" class="shrink-0" :disabled="merging || !mergePassword">
+                <Spinner v-if="merging" size="xs" />
+                {{ t('secretNotes.merge.button') }}
+              </Button>
+            </div>
+          </Banner>
+        </form>
+        <p v-if="pendingCount" class="mb-2 px-1.5 text-2xs text-muted-foreground">
+          {{ t('secretNotes.pending', { n: pendingCount }) }}
+        </p>
+      </template>
+      <template #empty>
+        <div class="px-3 py-8 text-center">
+          <p class="text-xs text-muted-foreground">{{ t('secretNotes.empty') }}</p>
+          <p class="mt-1 text-2xs text-muted-foreground/70">{{ t('secretNotes.emptyHint') }}</p>
+        </div>
+      </template>
+    </NoteListPanel>
 
     <!-- The vault: auto-lock + change password. -->
     <div class="flex shrink-0 flex-col gap-1.5 border-t border-border px-3 py-2 text-2xs text-muted-foreground">

@@ -5,9 +5,9 @@
 // windows add their own chrome.
 //
 //   ┌ sidebar: search · reload,              │ detail header: title /        │
-//   │ segmented filter (All|Linked),         │ meta · [project][Sessions] |  │
-//   │ project filter + New, notes grouped    │ ✎ (⧉) ⋯                       │
-//   │ by project                             │ body: markdown, or the inline │
+//   │ project filter + New, filters · view,  │ meta · [project][Sessions] |  │
+//   │ notes grouped (status by default)      │ ✎ (⧉) ⋯                       │
+//   │                                        │ body: markdown, or the inline │
 //   │                                        │ editor while editing          │
 //   └────────────────────────────────────────┴───────────────────────────────┘
 //
@@ -31,7 +31,7 @@ import ItemHeader from '@/components/items/ItemHeader.vue'
 import ItemBody from '@/components/items/ItemBody.vue'
 import ItemFields from '@/components/items/ItemFields.vue'
 import FindBar from '@/components/FindBar.vue'
-import { noteRow, type ItemRow } from '@/components/items/itemRow'
+import { NO_PROJECT, noteListRow, type ListRow } from '@/lib/noteListView'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { usePageFind } from '@/composables/usePageFind'
@@ -83,31 +83,30 @@ const contextProjectId = ref<string | null>(props.contextProjectId ?? null)
 /** "Make secret": into the vault, its own window. */
 const canSecret = computed(() => features.allows('note.makeSecret'))
 
-// ── Sidebar: search + project filter + linked filter (all client-side) ─────
+// ── Sidebar: search + project filter; the list (NoteListPanel) filters the rest ──
 
-const NO_PROJECT = '__none__'
 const search = ref('')
 /** '' = all projects, NO_PROJECT = items without one, else a project id. */
 const projectFilter = defineModel<string>('project', { default: '' })
 if (!projectFilter.value) projectFilter.value = contextProjectId.value ?? ''
-/** '' | 'linked'. */
-const filter = ref<string>('')
 
 const loadError = computed(() => notes.error)
 
-const allRows = computed<ItemRow[]>(() => notes.notes.map(noteRow))
+// The store keeps notes in `position` order and reorders them in place on a drag,
+// so the index is the rank the Manual sort needs, already updated before a refetch.
+const allRows = computed<ListRow[]>(() => notes.notes.map((n, i) => noteListRow({ ...n, position: i })))
 
-function matchesFilters(row: ItemRow): boolean {
-  if (filter.value === 'linked' && row.linkedRunCount === 0) return false
-  if (projectFilter.value === NO_PROJECT) return !row.projectId
-  if (projectFilter.value) return row.projectId === projectFilter.value
-  return true
+const sidebarRef = ref<InstanceType<typeof ItemSidebar> | null>(null)
+/** The rows the list shows (filters, search, sort and groups applied), in its order. */
+const visibleRows = computed<ListRow[]>(() => sidebarRef.value?.visibleRows ?? allRows.value)
+
+/** Persist a drag in the list: `ids` is every note in its new order. */
+async function reorder(ids: string[]) {
+  notes.error = null
+  await notes.reorderIds(ids)
+  if (toastWriteError('item.saveFailed')) return
+  announce()
 }
-
-const visibleRows = computed(() => {
-  const q = search.value.trim().toLowerCase()
-  return allRows.value.filter((row) => matchesFilters(row) && (!q || row.hay.includes(q)))
-})
 
 const projectNames = computed<Record<string, string>>(() =>
   Object.fromEntries(projects.projects.map((p) => [p.id, p.name])),
@@ -191,13 +190,7 @@ async function select(id: string | null) {
 
 /** Make a row visible under the filters (an item opened from elsewhere). */
 function revealRow(id: string) {
-  const row = allRows.value.find((r) => r.id === id)
-  if (!row) return
-  search.value = ''
-  if (!matchesFilters(row)) {
-    projectFilter.value = ''
-    filter.value = ''
-  }
+  sidebarRef.value?.reveal(id)
 }
 
 // The selected item vanished (deleted here, elsewhere or by the AI). An
@@ -214,10 +207,12 @@ watch(item, (now, before) => {
 
 // A filter or search that hides the selected row clears the detail, so it never shows
 // something the list no longer has. An item being edited stays until the edit ends.
+// After the render: the list reads search / project from its props, so revealing a row
+// (which clears them) is only complete once they have reached it.
 watch(visibleRows, (rows) => {
   if (!ready.value || !selectedId.value || editing.value) return
   if (!rows.some((r) => r.id === selectedId.value)) void select(null)
-})
+}, { flush: 'post' })
 
 async function rescueDraft(text: string) {
   try {
@@ -532,10 +527,10 @@ onBeforeUnmount(() => {
 <template>
   <div class="flex h-full min-h-0 w-full overflow-hidden bg-background text-foreground">
     <ItemSidebar
+      ref="sidebarRef"
       v-model:search="search"
       v-model:project="projectFilter"
-      v-model:filter="filter"
-      :rows="visibleRows"
+      :rows="allRows"
       :empty-store="emptyStore"
       :selected-id="selectedId"
       :project-options="projectOptions"
@@ -548,6 +543,7 @@ onBeforeUnmount(() => {
       @select="select"
       @add="openCreate"
       @delete-group="removeGroup"
+      @reorder="reorder"
       @toggle-pin="emit_('togglePin')"
       @reload="reloadAll"
       @retry="reloadAll"

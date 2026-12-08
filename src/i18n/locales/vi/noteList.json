@@ -1,0 +1,34 @@
+{
+  "filters": "Bộ lọc",
+  "deadline": {
+    "overdue": "Quá hạn",
+    "today": "Hôm nay",
+    "next7": "7 ngày tới",
+    "none": "Không có hạn",
+    "range": "Khoảng ngày",
+    "later": "Sau đó"
+  },
+  "clearFilters": "Xoá lọc ({n})",
+  "sortBy": "Sắp xếp",
+  "sort": {
+    "deadline": "Deadline",
+    "priority": "Ưu tiên",
+    "status": "Trạng thái",
+    "updated": "Sửa gần nhất",
+    "created": "Tạo gần nhất",
+    "manual": "Thủ công"
+  },
+  "groupBy": "Nhóm theo",
+  "group": {
+    "status": "Trạng thái",
+    "project": "Project",
+    "deadline": "Mốc deadline",
+    "none": "Không nhóm"
+  },
+  "statusOrder": "Thứ tự trạng thái",
+  "resetOrder": "Khôi phục mặc định",
+  "moveUp": "Lên",
+  "moveDown": "Xuống",
+  "dragOff": "Kéo thả chỉ dùng được khi sắp xếp Thủ công, ở Thường hoặc Bí mật, và không nhóm.",
+  "secretRow": "Ghi chú bí mật"
+}
