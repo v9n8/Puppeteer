@@ -183,12 +183,14 @@ async function openFor(runId: string, indexFromRight: number) {
 // A new head request while the user has minimized the window brings it back
 // (without focus), so the run is never blocked behind a hidden window. The same
 // head re-synced never reads the minimized state.
-async function onHead(entry: Tracked, head: string | null) {
+async function onHead(runId: string, entry: Tracked, head: string | null) {
   if (!isNewHead(entry.lastHead, head)) return
   entry.lastHead = head
   // An answer given in the window was for the previous request.
   entry.answeredInWindow = false
   const minimized = await entry.win.isMinimized().catch(() => false)
+  // Closed while we waited: a capture now would outlive its window.
+  if (tracked.get(runId) !== entry) return
   if (!shouldBringBack(true, minimized)) return
   // Coming back while the user is in another app is a fresh focus moment.
   await capturePermissionFocus(entry.win.label)
@@ -253,7 +255,7 @@ async function reconcile() {
         if (tracked.has(runId) || closing.has(runId)) {
           sync(runId)
           const entry = tracked.get(runId)
-          if (entry) void onHead(entry, map.get(runId) ?? null)
+          if (entry) void onHead(runId, entry, map.get(runId) ?? null)
         } else {
           // One run failing to open must not stop the others from being shown.
           try {
