@@ -41,6 +41,11 @@ pub(crate) enum Availability {
     Unavailable(String),
 }
 
+/// The reason when the agent service does not answer: the only one the service fixes.
+pub(crate) const SERVICE_NOT_RUNNING: &str = "the OpenSSH Authentication Agent service is not running";
+/// The reason when `ssh-add` outlived its time limit.
+pub(crate) const SSH_ADD_NO_ANSWER: &str = "ssh-add did not answer";
+
 /// Classify `ssh-add -L` (exit code, stdout, stderr). Observed on Win32:
 /// service stopped or disabled → exit 2 + "Error connecting to agent"; running
 /// and empty → exit 1 + "The agent has no identities." (on stdout); running with
@@ -52,7 +57,7 @@ pub(crate) fn classify_list(exit: Option<i32>, stdout: &str, stderr: &str) -> Av
         Some(0) => Availability::Available(parse_identities(stdout)),
         Some(1) if said("has no identities") => Availability::Available(Vec::new()),
         _ if said("Error connecting to agent") || said("Could not open a connection") => {
-            Availability::Unavailable("the OpenSSH Authentication Agent service is not running".into())
+            Availability::Unavailable(SERVICE_NOT_RUNNING.into())
         }
         Some(n) => Availability::Unavailable(format!("unexpected ssh-add result (exit {n})")),
         None => Availability::Unavailable("ssh-add was stopped by a signal".into()),
@@ -232,14 +237,17 @@ pub(crate) fn removal_done(exit: Option<i32>, stderr: &str) -> bool {
 }
 
 /// The run-log line when passphrase keys could not be loaded (FR-5): aliases
-/// and the fix, never a path or a secret.
+/// and the fix for `reason` (S-4), never a path or a secret.
 pub(crate) fn unavailable_notice(aliases: &[String], reason: &str) -> String {
-    format!(
-        "[stderr] --- ssh: passphrase keys not loaded for {} ({reason}). Enable and start the \
-         \"OpenSSH Authentication Agent\" service once as an administrator \
-         (PowerShell: Set-Service ssh-agent -StartupType Automatic; Start-Service ssh-agent) ---\n",
-        aliases.join(", ")
-    )
+    let fix = match reason {
+        SERVICE_NOT_RUNNING => {
+            "Enable and start the \"OpenSSH Authentication Agent\" service once as an administrator \
+             (PowerShell: Set-Service ssh-agent -StartupType Automatic; Start-Service ssh-agent)"
+        }
+        SSH_ADD_NO_ANSWER => "The agent may be busy: try the run again",
+        _ => "Check that the Windows \"OpenSSH Client\" optional feature is installed and its ssh-add works",
+    };
+    format!("[stderr] --- ssh: passphrase keys not loaded for {} ({reason}). {fix} ---\n", aliases.join(", "))
 }
 
 #[cfg(test)]

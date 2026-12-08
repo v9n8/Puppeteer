@@ -220,6 +220,24 @@ fn notice_names_aliases_and_the_fix_only() {
     assert!(!n.contains('\\') && !n.contains('/'), "{n}");
 }
 
+/// S-4: the service fix only when the service is the cause.
+#[test]
+fn notice_gives_the_fix_for_its_reason() {
+    let a = ["web".to_string()];
+    let not_running = unavailable_notice(&a, SERVICE_NOT_RUNNING);
+    assert!(not_running.contains("Start-Service ssh-agent"), "{not_running}");
+    for reason in ["ssh-add could not be started", "unexpected ssh-add result (exit 3)", "ssh-add was stopped by a signal"] {
+        let n = unavailable_notice(&a, reason);
+        assert!(!n.contains("Start-Service"), "{n}");
+        assert!(n.contains("OpenSSH Client") && n.contains(reason), "{n}");
+    }
+    let slow = unavailable_notice(&a, SSH_ADD_NO_ANSWER);
+    assert!(!slow.contains("Start-Service") && slow.contains("try the run again"), "{slow}");
+    for n in [not_running, slow] {
+        assert!(n.starts_with("[stderr] ") && n.ends_with('\n') && n.contains("web"));
+    }
+}
+
 // ---- AC-8 / AC-13 through the real config writer ----
 
 use crate::runs::ssh_access::{build_ssh_config, MappedServer};

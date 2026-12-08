@@ -22,3 +22,10 @@ export function showAgentWarning(
   if (status?.state !== 'unavailable' || !form.isKey) return false
   return form.hasStoredPassphrase || form.typedPassphrase.length > 0
 }
+
+/** Whether the editor should ask for the status (again): for key auth, until the
+ *  backend says it does not apply here. The service can be enabled or stopped while
+ *  the editor is open, so it is asked again when the window regains focus. */
+export function agentStatusWanted(status: SshAgentStatus | null, isKey: boolean): boolean {
+  return isKey && status?.state !== 'not_applicable'
+}

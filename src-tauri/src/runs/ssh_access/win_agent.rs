@@ -76,7 +76,7 @@ fn classify(out: std::io::Result<std::process::Output>) -> Availability {
             &String::from_utf8_lossy(&o.stderr),
         ),
         Err(e) if e.kind() == std::io::ErrorKind::TimedOut => {
-            Availability::Unavailable("ssh-add did not answer".into())
+            Availability::Unavailable(agent_core::SSH_ADD_NO_ANSWER.into())
         }
         Err(_) => Availability::Unavailable("ssh-add could not be started".into()),
     }
@@ -334,11 +334,22 @@ fn remove_pending(dir: &Path, listing: &mut Vec<String>) {
         }
     }
     // Keep what still failed for the next try (S-2); the rest leaves the file.
-    let _ = std::fs::remove_file(&file);
-    let left = agent_core::still_pending(&tried);
-    if !left.is_empty() {
-        let _ = append_blobs(&file, &left);
+    let _ = rewrite_pending(&file, &agent_core::still_pending(&tried));
+}
+
+/// Replace the pending file with `left` (none: remove it). Written beside it and
+/// renamed over it (R2-1), so a failed write leaves the old blobs for the next try.
+fn rewrite_pending(file: &Path, left: &[String]) -> std::io::Result<()> {
+    if left.is_empty() {
+        return std::fs::remove_file(file);
     }
+    let temp = file.with_extension("tmp");
+    let _ = std::fs::remove_file(&temp);
+    if let Err(e) = append_blobs(&temp, left).and_then(|()| std::fs::rename(&temp, file)) {
+        let _ = std::fs::remove_file(&temp);
+        return Err(e);
+    }
+    Ok(())
 }
 
 /// Run end (guard drop): release `lease` on a thread of its own, as `ssh-add`
@@ -450,6 +461,27 @@ mod tests {
         assert_eq!(retired_dir(&dir, 7), runs.join("run-1.rm-7"));
         assert_eq!(left, vec![std::ffi::OsString::from("run-1")], "the old dir is gone, the new one stays");
         let _ = std::fs::remove_dir_all(runs.parent().unwrap());
+    }
+
+    /// R2-1: the pending file is replaced whole; a write that fails keeps the old blobs.
+    #[test]
+    fn a_failed_pending_rewrite_keeps_the_old_blobs() {
+        let blob = |c: char| format!("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5{}", c.to_string().repeat(16));
+        let root = temp_runs();
+        let file = root.join(PENDING_FILE);
+        append_blobs(&file, &[blob('a'), blob('b')]).unwrap();
+        let temp = file.with_extension("tmp");
+        std::fs::create_dir_all(&temp).unwrap(); // the temp file cannot be written
+        assert!(rewrite_pending(&file, &[blob('b')]).is_err());
+        let read = || agent_core::parse_record(&std::fs::read_to_string(&file).unwrap_or_default());
+        assert_eq!(read(), vec![blob('a'), blob('b')]);
+        std::fs::remove_dir(&temp).unwrap();
+        rewrite_pending(&file, &[blob('b')]).unwrap();
+        assert_eq!(read(), vec![blob('b')]);
+        assert!(!temp.exists());
+        rewrite_pending(&file, &[]).unwrap();
+        assert!(!file.exists());
+        let _ = std::fs::remove_dir_all(root.parent().unwrap());
     }
 
     /// S-1: a probe that timed out is "unavailable", with its own reason.

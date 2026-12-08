@@ -8,6 +8,7 @@
 // also remembers each server's last test result while the screen lives.
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useEventListener } from '@vueuse/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import {
   CheckCircle2, Copy, CopyPlus, KeyRound, MoreHorizontal, Plug, Trash2, Upload, X, XCircle,
@@ -20,7 +21,7 @@ import { relativeAge } from '@/lib/itemText'
 import ServerProjects from '@/components/servers/ServerProjects.vue'
 import { splitTags } from '@/lib/listGroups'
 import { addTags, joinTags, serverStatus, sshCommand } from '@/lib/serverRows'
-import { ENABLE_AGENT_COMMAND, showAgentWarning, type SshAgentStatus } from '@/lib/sshAgentWarning'
+import { agentStatusWanted, ENABLE_AGENT_COMMAND, showAgentWarning, type SshAgentStatus } from '@/lib/sshAgentWarning'
 import {
   useServersStore,
   type AuthMethod,
@@ -77,12 +78,20 @@ const validationError = ref<{ field: Field; message: string } | null>(null)
 
 const isKey = computed(() => authMethod.value === 'key')
 
-// Windows: a passphrase key needs the OpenSSH agent service (AU-30). Asked once,
-// when the form first shows key auth; `not_applicable` off Windows.
+// Windows: a passphrase key needs the OpenSSH agent service (AU-30). Asked when the
+// form shows key auth, and again when the window regains focus or a passphrase is
+// first typed (the user may have just enabled the service); `not_applicable` off Windows.
 const agentStatus = ref<SshAgentStatus | null>(null)
-watch(isKey, async (key) => {
-  if (key && !agentStatus.value) agentStatus.value = await store.agentStatus()
-}, { immediate: true })
+let agentAsking = false
+async function refreshAgentStatus() {
+  if (agentAsking || !agentStatusWanted(agentStatus.value, isKey.value)) return
+  agentAsking = true
+  // A failed ask (null) keeps the last known status, so a known `unavailable` banner stays.
+  try { agentStatus.value = (await store.agentStatus()) ?? agentStatus.value } finally { agentAsking = false }
+}
+watch(isKey, refreshAgentStatus, { immediate: true })
+watch(() => passphrase.value.length > 0, (typed) => { if (typed) void refreshAgentStatus() })
+useEventListener(window, 'focus', refreshAgentStatus)
 const agentWarning = computed(() => showAgentWarning(agentStatus.value, {
   isKey: isKey.value, hasStoredPassphrase: hasStoredPassphrase.value, typedPassphrase: passphrase.value,
 }))

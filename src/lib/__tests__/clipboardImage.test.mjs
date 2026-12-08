@@ -25,3 +25,11 @@ test('wantsNativeImage: not when the paste carried text, a file or a copied-file
   assert.equal(wantsNativeImage({ types: ['Files'], text: '', files: 1 }, true), false)
   assert.equal(wantsNativeImage({ types: ['text/uri-list'], text: '', files: 0 }, true), false)
 })
+
+test('clipboardImageError: known backend codes become a sentence key, anything else a read failure', async () => {
+  const { clipboardImageError } = await import('../clipboardImage.ts')
+  assert.equal(clipboardImageError('image_too_large'), 'tooLarge')
+  assert.equal(clipboardImageError(new Error('image_too_large')), 'tooLarge')
+  assert.equal(clipboardImageError('clipboard_timeout'), 'timeout')
+  assert.equal(clipboardImageError('task 7 panicked'), 'readFailed')
+})

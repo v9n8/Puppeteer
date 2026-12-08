@@ -19,6 +19,7 @@
     "readFailed": "Could not read the clipboard: {error}"
   },
   "imageTooLarge": "Image too large (max {size}MB).",
+  "clipboardImageTimeout": "The clipboard did not answer in time, so no image was attached.",
   "engineFallback": "the agent",
   "chatPlaceholderRunning": "Send a follow-up to {engine} — Enter queues it for when the turn ends, Shift+Enter for newline",
   "chatPlaceholderTurnDone": "Send a follow-up to {engine} — the turn is over, Enter sends it now, Shift+Enter for newline",

@@ -24,3 +24,12 @@ test('the command enables and starts the OpenSSH agent service', () => {
   assert.match(ENABLE_AGENT_COMMAND, /Set-Service ssh-agent -StartupType Automatic/)
   assert.match(ENABLE_AGENT_COMMAND, /Start-Service ssh-agent/)
 })
+
+test('agentStatusWanted: asked again while it can change, never off Windows', async () => {
+  const { agentStatusWanted } = await import('../sshAgentWarning.ts')
+  assert.equal(agentStatusWanted(null, true), true, 'not asked yet, or the lookup failed')
+  assert.equal(agentStatusWanted(status('unavailable'), true), true, 'the user may have enabled the service')
+  assert.equal(agentStatusWanted(status('available'), true), true, 'the user may have stopped it')
+  assert.equal(agentStatusWanted(status('not_applicable'), true), false, 'off Windows')
+  assert.equal(agentStatusWanted(null, false), false, 'password auth needs no agent')
+})

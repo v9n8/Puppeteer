@@ -4,7 +4,7 @@
 import { ref } from 'vue'
 import { invoke as localInvoke } from '@tauri-real/core'
 import { invoke } from '@/lib/tauri'
-import { CLIPBOARD_IMAGE_TOO_LARGE, isLinuxAgent, wantsNativeImage } from '@/lib/clipboardImage'
+import { clipboardImageError, isLinuxAgent, wantsNativeImage } from '@/lib/clipboardImage'
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
 import type { ImageAttachment } from '@/lib/streamEvents'
 import type { RunSessionCore } from './useRunSessionCore'
@@ -152,7 +152,9 @@ export function useComposerAttachments(core: RunSessionCore) {
       const img = await localInvoke<{ media_type: string; data: string } | null>('read_clipboard_image')
       if (img) pushPendingImage(img.media_type, img.data)
     } catch (e) {
-      if (String(e).includes(CLIPBOARD_IMAGE_TOO_LARGE)) toast.error(t('run.imageTooLarge', { size: MAX_IMAGE_BYTES / 1024 / 1024 }))
+      const kind = clipboardImageError(e)
+      if (kind === 'tooLarge') toast.error(t('run.imageTooLarge', { size: MAX_IMAGE_BYTES / 1024 / 1024 }))
+      else if (kind === 'timeout') toast.error(t('run.clipboardImageTimeout'))
       else toast.error(t('run.pasteAsFile.readFailed', { error: String(e) }))
     }
   }

@@ -19,6 +19,7 @@
     "readFailed": "Không đọc được clipboard: {error}"
   },
   "imageTooLarge": "Ảnh quá lớn (tối đa {size}MB).",
+  "clipboardImageTimeout": "Clipboard không phản hồi kịp nên chưa đính kèm được ảnh.",
   "engineFallback": "agent",
   "chatPlaceholderRunning": "Gửi tin tiếp theo cho {engine} — Enter để xếp vào Queue, gửi khi lượt xong; Shift+Enter để xuống dòng",
   "chatPlaceholderTurnDone": "Gửi tin tiếp theo cho {engine} — lượt đã xong, Enter để gửi ngay; Shift+Enter để xuống dòng",

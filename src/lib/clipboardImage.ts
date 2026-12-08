@@ -11,6 +11,15 @@
 /** The backend's error when the clipboard's image is over the composer's cap. */
 export const CLIPBOARD_IMAGE_TOO_LARGE = 'image_too_large'
 
+/** Which sentence a failed `read_clipboard_image` shows: the backend's codes
+ *  (`image_too_large`, `clipboard_timeout`) are never shown raw. */
+export function clipboardImageError(err: unknown): 'tooLarge' | 'timeout' | 'readFailed' {
+  const text = String(err)
+  if (text.includes(CLIPBOARD_IMAGE_TOO_LARGE)) return 'tooLarge'
+  if (text.includes('clipboard_timeout')) return 'timeout'
+  return 'readFailed'
+}
+
 /** Whether the user agent is a Linux desktop one (WebKitGTK), not Android. */
 export function isLinuxAgent(userAgent: string): boolean {
   return /linux/i.test(userAgent) && !/android/i.test(userAgent)

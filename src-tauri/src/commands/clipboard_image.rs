@@ -15,6 +15,8 @@ mod linux;
 /// Same cap as the composer's pasted images (`MAX_IMAGE_BYTES`, ~10 MB).
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+/// The error past the cap, which the composer turns into its sentence.
+const IMAGE_TOO_LARGE: &str = "image_too_large";
 
 /// A pasted image as the composer stores it: raw base64, no data-URL prefix.
 #[derive(Debug, PartialEq, Serialize)]
@@ -30,7 +32,7 @@ fn png_attachment(bytes: &[u8]) -> Result<Option<ClipboardImage>, String> {
         return Ok(None);
     }
     if bytes.len() > MAX_IMAGE_BYTES {
-        return Err("image_too_large".into());
+        return Err(IMAGE_TOO_LARGE.into());
     }
     let data = base64::engine::general_purpose::STANDARD.encode(bytes);
     Ok(Some(ClipboardImage { media_type: "image/png", data }))
