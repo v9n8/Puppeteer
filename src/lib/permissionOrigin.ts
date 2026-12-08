@@ -1,11 +1,10 @@
 /**
  * Who asked for a permission: the line under the prompt's title
- * ("Claude · opus-4-5 · main agent · 10:51 · 2 minutes ago"). Built only from
+ * ("Claude · opus-4-5 · main agent · 10:51"). Built only from
  * what the backend event really carries, so a broker prompt (no engine, model
  * or agent) never shows a stray "·" or a made-up "Claude".
  */
 import { shortModelId } from './runDisplay.ts'
-import { agoParts } from './remoteInbox.ts'
 
 /** `PermissionRequestEvent.agent` (src-tauri/src/runs/permission.rs). */
 export type PermissionAgent =
@@ -21,14 +20,13 @@ export interface PermissionOrigin {
 }
 
 export interface OriginLabels {
-  justNow: string
   main: string
   sub: string
   subNamed: (name: string) => string
 }
 
 export interface OriginPart {
-  key: 'engine' | 'model' | 'agent' | 'time' | 'ago'
+  key: 'engine' | 'model' | 'agent' | 'time'
   text: string
   /** Full value for a tooltip when `text` is shortened. */
   title?: string
@@ -55,7 +53,6 @@ export function engineLabel(
 /** The parts of the origin line that the request really has; [] = draw no line. */
 export function permissionOriginParts(
   req: PermissionOrigin,
-  now: Date,
   locale: string,
   labels: OriginLabels,
 ): OriginPart[] {
@@ -68,14 +65,11 @@ export function permissionOriginParts(
   else if (agent?.kind === 'sub') {
     parts.push({ key: 'agent', text: agent.name ? labels.subNamed(agent.name) : labels.sub, title: agent.id ?? undefined })
   }
+  // The clock time alone: a relative "just now" beside it only repeated it (UX-129).
   const at = req.requested_at ? Date.parse(req.requested_at) : NaN
   if (!Number.isNaN(at)) {
     const time = new Date(at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     parts.push({ key: 'time', text: time })
-    // Minute steps only: the caller's clock ticks once a minute (useMinuteClock).
-    const { value, unit } = agoParts(at, now.getTime())
-    const ago = unit === 'second' ? labels.justNow : new Intl.RelativeTimeFormat(locale).format(value, unit)
-    parts.push({ key: 'ago', text: ago })
   }
   return parts
 }

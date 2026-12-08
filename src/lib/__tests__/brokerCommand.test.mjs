@@ -11,6 +11,10 @@ import {
   brokerReasonText,
   brokerRisks,
   brokerTitle,
+  brokerAccounts,
+  brokerHeadline,
+  brokerPurpose,
+  brokerToolLabel,
   isBrokerRequest,
 } from '../brokerCommand.ts'
 
@@ -56,10 +60,10 @@ test('name: a GraphQL mutation', () => {
   assert.equal(action('gh', ...MUTATION).key, 'graphqlWrite')
 })
 
-test('name: a REST delete names the path', () => {
+test('name: a REST delete names the provider; the path stays in the command shown below', () => {
   assert.deepEqual(action('gh', 'api', '-X', 'DELETE', 'repos/o/r/issues/comments/5'), {
     key: 'apiDelete',
-    params: { provider: 'GitHub', path: 'repos/o/r/issues/comments/5' },
+    params: { provider: 'GitHub' },
   })
 })
 
@@ -131,17 +135,15 @@ test('name: anything else is the tool and its first two words', () => {
   })
 })
 
-test('title: a 200-character path is cut to 80 characters with an ellipsis', () => {
+test('title: a 200-character path does not lengthen it', () => {
   const path = 'repos/o/r/' + 'x'.repeat(190)
-  const text = title('en', 'gh', 'api', '-X', 'POST', path)
-  assert.ok(text.length <= 80, `${text.length}`)
-  assert.ok(text.endsWith('…'), text)
+  assert.equal(title('en', 'gh', 'api', '-X', 'POST', path), 'Write via GitHub API')
 })
 
 test('title: translated in en and vi', () => {
   assert.equal(title('en', 'gh', ...GRAPHQL_READ), 'Read GitHub data with GraphQL (gh api)')
   assert.equal(title('vi', 'gh', ...GRAPHQL_READ), 'Đọc dữ liệu GitHub bằng GraphQL (gh api)')
-  assert.equal(title('vi', 'gh', 'api', '-X', 'DELETE', 'repos/o/r/issues/comments/5'), 'Xoá qua GitHub API · repos/o/r/issues/comments/5')
+  assert.equal(title('vi', 'gh', 'api', '-X', 'DELETE', 'repos/o/r/issues/comments/5'), 'Xoá qua GitHub API')
   assert.equal(title('vi', 'gh', 'pr', 'merge', '12'), 'Merge PR #12')
   assert.equal(title('vi', 'gh', 'pr', 'create', '--fill'), 'Tạo PR')
   assert.equal(title('vi', 'gh', 'issue', 'edit', '34', '--add-label', 'x'), 'Sửa issue #34')
@@ -239,4 +241,71 @@ test('reason: an unknown code or no parts gives null (the English text stays)', 
   assert.equal(brokerReasonText(asked([...ASK, { code: 'somethingNew' }]), translator('en'), has('en')), null)
   assert.equal(brokerReasonText(asked([]), translator('en'), has('en')), null)
   assert.equal(brokerReasonText({ tool_name: 'Bash', tool_input: {} }, translator('en'), has('en')), null)
+})
+
+test('reason: skipped codes are left out; nothing left gives an empty string, not null', () => {
+  assert.equal(brokerReasonText(asked(ASK), translator('vi'), has('vi'), ['asAccount']), 'Cờ lạ -c: không chắc lệnh chỉ đọc')
+  assert.equal(brokerReasonText(asked([ASK[1]]), translator('vi'), has('vi'), ['asAccount']), '')
+  assert.equal(brokerReasonText(asked([...ASK, { code: 'somethingNew' }]), translator('vi'), has('vi'), ['asAccount']), null)
+})
+
+// ── UX-129: what a broker command is for ───────────────────────────────────
+
+const PROJECT_ITEM = ['api', '-X', 'PATCH', 'orgs/acme/projectsV2/201/items/331646705', '--input', '-']
+const headline = (lang, purpose, tool, ...argv) => brokerHeadline(req(tool, ...argv), purpose, translator(lang))
+
+test('purpose: named commands Puppeteer recognises', () => {
+  assert.deepEqual(brokerPurpose(req('gh', 'pr', 'comment', '12', '--body', 'x')), { key: 'prCommentN', params: { kind: 'PR', n: '12' } })
+  assert.deepEqual(brokerPurpose(req('gh', 'issue', 'comment', '34')), { key: 'issueCommentN', params: { n: '34' } })
+  assert.equal(brokerPurpose(req('gh', 'pr', 'merge', '12')).key, 'prMergeN')
+  assert.equal(brokerPurpose(req('git', 'push', 'origin', 'main')).key, 'gitPush')
+})
+
+test('purpose: gh api REST paths whose method says what they do', () => {
+  assert.equal(brokerPurpose(req('gh', ...PROJECT_ITEM)).key, 'projectItemEdit')
+  assert.equal(brokerPurpose(req('gh', 'api', '-X', 'DELETE', '/users/me/projectsV2/3/items/9')).key, 'projectItemDelete')
+  assert.equal(brokerPurpose(req('gh', 'api', 'orgs/acme/projectsV2/3/items', '-f', 'id=x')).key, 'projectItemAdd')
+  assert.deepEqual(brokerPurpose(req('gh', 'api', 'repos/o/r/issues/7/comments', '-f', 'body=hi')), { key: 'apiCommentN', params: { kind: 'PR', n: '7' } })
+  assert.deepEqual(brokerPurpose(req('gh', 'api', '-X', 'POST', 'repos/o/r/pulls/8/reviews?x=1')), { key: 'prReviewN', params: { kind: 'PR', n: '8' } })
+  assert.equal(brokerPurpose(req('gh', 'api', '-X', 'POST', 'repos/o/r/issues')).key, 'issueCreate')
+})
+
+test('purpose: none for a call Puppeteer cannot name', () => {
+  assert.equal(brokerPurpose(req('gh', 'api', 'repos/o/r/issues/7/comments')), null) // a GET reads the list
+  assert.equal(brokerPurpose(req('gh', 'api', '-X', 'PATCH', 'repos/o/r')), null)
+  assert.equal(brokerPurpose(req('gh', ...MUTATION)), null)
+  assert.equal(brokerPurpose(req('glab', 'api', '-X', 'POST', 'repos/o/r/issues')), null)
+  assert.equal(brokerPurpose(req('aws', 's3', 'rm', 's3://b/k')), null)
+})
+
+test('headline: Puppeteer label first, then the agent purpose, then the action', () => {
+  assert.deepEqual(headline('vi', 'Chuyển item sang Done', 'gh', ...PROJECT_ITEM), { text: 'Sửa item trên Project', source: 'label' })
+  assert.deepEqual(headline('vi', 'Đổi tên repo\nrồi báo lại', 'gh', 'api', '-X', 'PATCH', 'repos/o/r'), { text: 'Đổi tên repo', source: 'purpose' })
+  assert.deepEqual(headline('vi', '  ', 'gh', 'api', '-X', 'PATCH', 'repos/o/r'), { text: 'Ghi qua GitHub API', source: 'action' })
+  assert.deepEqual(headline('en', null, 'gh', 'pr', 'comment', '5'), { text: 'Comment on PR #5', source: 'label' })
+  const long = headline('en', 'x'.repeat(200), 'gh', 'api', '-X', 'PATCH', 'repos/o/r').text
+  assert.ok(long.length <= 80 && long.endsWith('…'), long)
+})
+
+test('tool label: the command words a person would say', () => {
+  assert.equal(brokerToolLabel(req('gh', ...PROJECT_ITEM)), 'gh api')
+  assert.equal(brokerToolLabel(req('gh', 'pr', 'merge', '12')), 'gh pr merge')
+  assert.equal(brokerToolLabel(req('glab', 'mr', 'merge', '7')), 'glab mr merge')
+  assert.equal(brokerToolLabel(req('git', 'push', 'origin', 'main')), 'git push')
+  assert.equal(brokerToolLabel(req('aws', '--region', 'us-east-1', 's3', 'rm', 's3://b/k')), 'aws s3 rm')
+  assert.equal(brokerToolLabel(req('terraform', 'apply')), 'terraform apply')
+  assert.equal(brokerToolLabel(req('gh', 'issue', '34')), 'gh issue')
+})
+
+test('accounts: provider and @login from the reason, full text kept', () => {
+  const reason = [
+    { code: 'apiBodyFromFile' },
+    { code: 'asAccount', params: { provider: 'GitHub', account: '"Sora-huan" (@sora-huan)' } },
+    { code: 'asAccount', params: { provider: 'GitLab', account: '"me"' } },
+  ]
+  assert.deepEqual(brokerAccounts({ ...req('gh', ...PROJECT_ITEM), broker: { argv: PROJECT_ITEM, reason } }), [
+    { text: 'GitHub @sora-huan', title: 'GitHub "Sora-huan" (@sora-huan)' },
+    { text: 'GitLab me', title: 'GitLab "me"' },
+  ])
+  assert.deepEqual(brokerAccounts(req('gh', 'pr', 'list')), [])
 })

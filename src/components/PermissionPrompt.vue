@@ -1,16 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ShieldAlert, Check, FileEdit, HelpCircle, ChevronLeft, ChevronRight, ClipboardList, AlertTriangle, Bot } from 'lucide-vue-next'
-import { Button, Checkbox } from '@/components/ui'
+import { ShieldAlert, Check, FileEdit, HelpCircle, ChevronLeft, ChevronRight, ClipboardList, AlertTriangle, Bot, Info, MessageSquareText } from 'lucide-vue-next'
+import { Button, Checkbox, InfoTip } from '@/components/ui'
 import { canRememberPermission } from '@/lib/permissionMemory'
 import { isActivationTarget } from '@/lib/permissionKeys'
-import { impactOpensItself, permissionDiffParts, permissionHeadline, permissionImpact, permissionRiskNotes } from '@/lib/permissionImpact'
-import { brokerReasonText, brokerTitle, isBrokerRequest, type BrokerPromptInfo } from '@/lib/brokerCommand'
+import { permissionDiffParts, permissionHeadline } from '@/lib/permissionImpact'
+import { brokerAccounts, brokerHeadline, brokerReasonText, isBrokerRequest, type BrokerPromptInfo } from '@/lib/brokerCommand'
 import { engineLabel, permissionOriginParts, type PermissionAgent } from '@/lib/permissionOrigin'
-import { useMinuteClock } from '@/composables/useMinuteClock'
 import PermissionRequestBody from '@/components/permission/PermissionRequestBody.vue'
-import PermissionRiskBadges from '@/components/permission/PermissionRiskBadges.vue'
+import PermissionToolRow from '@/components/permission/PermissionToolRow.vue'
 
 const { t, te, locale } = useI18n()
 
@@ -255,45 +254,43 @@ function submitAnswers() {
   emit('answer', answers)
 }
 
-// RT-21 (#4): a tool request's header says what it is for (the purpose, else the
-// tool and its target); the engine's own title moves to the line below, and one
-// line sums up the impact and its risks.
+// UX-129: a tool request's title says what it is for, short; the tool and its
+// risks go on the line under it, and any explanation sits behind an icon.
 const isToolRequest = computed(() => !isQuestions.value && !isPlan.value)
-// A broker prompt is titled by its action; its purpose stays in the body.
 const isBroker = computed(() => isBrokerRequest(props.request))
-const headline = computed(() => (isToolRequest.value && !isBroker.value ? permissionHeadline(props.request, props.purpose) : null))
-const sdkTitle = computed(() => (headline.value && props.request.title !== headline.value.text ? props.request.title : null))
-const impact = computed(() => permissionImpact(props.request))
-const impactLine = computed(() =>
-  [impact.value.summary, ...permissionRiskNotes(impact.value)]
-    .map((s) => t(`permission.impact.${s.key}`, s.params))
-    .join(' · '),
+// A broker prompt: Puppeteer's name for the command, else the agent's purpose, else the action.
+const headline = computed(() => {
+  if (!isToolRequest.value) return null
+  return isBroker.value ? brokerHeadline(props.request, props.purpose, t) : permissionHeadline(props.request, props.purpose)
+})
+// The agent's own words are not checked against the command, so they say whose they are.
+const purposeTip = computed(() => {
+  const p = (props.purpose ?? '').trim()
+  return isToolRequest.value && p ? `${t('permission.agentSays')}\n${p}` : ''
+})
+// Why it asks, in the app's language (the backend's English text when a code is
+// unknown); the account it runs as goes on the origin line instead.
+const reasonTip = computed(() =>
+  isToolRequest.value ? (brokerReasonText(props.request, t, te, ['asAccount']) ?? props.request.description ?? '') : '',
 )
-const impactOpen = computed(() => impactOpensItself(impact.value.risks))
-// A broker prompt's reason in the app's language; its English text when a code is unknown.
-const reasonLine = computed(() => brokerReasonText(props.request, t, te) ?? props.request.description)
-// The body repeats the purpose only when the header could not show all of it.
-const bodyPurpose = computed(() => (headline.value?.source === 'purpose' && headline.value.full ? null : props.purpose))
 
 const headerTitle = computed(() => {
   if (isPlan.value) return t('permission.headerPlanFinished')
-  if (isBroker.value) return brokerTitle(props.request, t)
   if (headline.value) return headline.value.text
   return props.request.title || (isQuestions.value
     ? t('permission.headerQuestion')
     : engineLabel(props.request.engine, (engine) => t('permission.headerRequest', { engine }), t('permission.headerRequestNoEngine')))
 })
 
-// Who asked (engine · model · agent · time); the relative part follows a minute clock.
-const now = useMinuteClock()
-const originParts = computed(() =>
-  permissionOriginParts(props.request, now.value, locale.value, {
-    justNow: t('permission.by.justNow'),
+// Who asked (engine · model · agent · time) and, for a broker prompt, as which account.
+const originParts = computed(() => [
+  ...permissionOriginParts(props.request, locale.value, {
     main: t('permission.by.main'),
     sub: t('permission.by.sub'),
     subNamed: (name) => t('permission.by.subNamed', { name }),
   }),
-)
+  ...brokerAccounts(props.request).map((a, i) => ({ key: `account${i}`, text: a.text, title: a.title })),
+])
 
 // --- Hotkeys ---------------------------------------------------------------
 // The panel grabs focus when it appears so its keydown handler receives keys
@@ -397,14 +394,39 @@ function onKeydown(e: KeyboardEvent) {
           :class="[isQuestions ? 'h-4 w-4' : 'h-5 w-5 mt-0.5', isQuestions || isPlan ? 'text-info' : 'text-warning']"
         />
         <div class="flex-1 min-w-0">
-          <h2
-            class="text-[calc(0.9375rem*var(--text-scale))] font-semibold text-foreground"
-            :class="isQuestions ? 'leading-tight' : 'leading-[1.4]'"
-          >{{ headerTitle }}</h2>
-          <p v-if="sdkTitle" class="mt-0.5 text-xs text-foreground/70 break-words">{{ sdkTitle }}</p>
+          <div class="flex min-w-0 items-start gap-1">
+            <h2
+              class="min-w-0 break-words text-[calc(0.9375rem*var(--text-scale))] font-semibold text-foreground"
+              :class="isQuestions ? 'leading-tight' : 'leading-[1.4]'"
+            >{{ headerTitle }}</h2>
+            <InfoTip v-if="purposeTip" :text="purposeTip">
+              <template #trigger>
+                <button
+                  type="button"
+                  class="inline-flex h-5 w-5 cursor-help items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  :aria-label="t('permission.agentSays')"
+                >
+                  <MessageSquareText class="h-3.5 w-3.5" />
+                </button>
+              </template>
+            </InfoTip>
+            <InfoTip v-if="reasonTip" :text="reasonTip">
+              <template #trigger>
+                <button
+                  type="button"
+                  class="inline-flex h-5 w-5 cursor-help items-center justify-center rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  :class="isBroker ? 'text-warning' : 'text-muted-foreground hover:text-foreground'"
+                  :aria-label="t('permission.whyAsk')"
+                >
+                  <component :is="isBroker ? AlertTriangle : Info" class="h-3.5 w-3.5" />
+                </button>
+              </template>
+            </InfoTip>
+          </div>
+          <PermissionToolRow v-if="isToolRequest" class="mt-1.5" :request="request" />
           <p
-            v-if="!isQuestions && !isPlan && originParts.length"
-            class="mt-0.5 flex min-w-0 items-start gap-1.5 text-xs text-muted-foreground"
+            v-if="isToolRequest && originParts.length"
+            class="mt-1 flex min-w-0 items-start gap-1.5 text-xs text-muted-foreground"
           >
             <Bot class="h-4 w-4 shrink-0" aria-hidden="true" />
             <span class="min-w-0 break-words">
@@ -417,16 +439,6 @@ function onKeydown(e: KeyboardEvent) {
           <p v-if="isPlan" class="text-xs text-foreground/60 mt-0.5">
             {{ t('permission.planReviewHint') }}
           </p>
-          <p v-else-if="!isQuestions && reasonLine" class="text-xs text-foreground/60 mt-0.5">
-            {{ reasonLine }}
-          </p>
-          <p v-else-if="!isQuestions && !impactLine" class="text-xs text-foreground/60 mt-0.5">
-            {{ t('permission.allowHint') }}
-          </p>
-          <div v-if="isToolRequest && impactLine" class="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-foreground/80">
-            <PermissionRiskBadges :risks="impact.risks" />
-            <span class="min-w-0 break-words">{{ impactLine }}</span>
-          </div>
         </div>
       </div>
 
@@ -507,7 +519,7 @@ function onKeydown(e: KeyboardEvent) {
       </div>
 
       <div v-else class="flex-1 min-h-0 px-5 py-4 overflow-auto">
-        <PermissionRequestBody :request="request" :purpose="bodyPurpose" :expanded="impactOpen" />
+        <PermissionRequestBody :request="request" />
       </div>
 
       <div class="@container/footer px-5 py-3 border-t border-border shrink-0">
@@ -519,12 +531,10 @@ function onKeydown(e: KeyboardEvent) {
           <span>{{ t('permission.broadScopeWarning') }}</span>
         </div>
         <div class="flex flex-col gap-2">
-          <span class="hidden text-2xs text-foreground/40 @[26rem]/footer:block">
+          <!-- A permission prompt shows its keys on the buttons instead (UX-129). -->
+          <span v-if="!isToolRequest" class="hidden text-2xs text-foreground/40 @[26rem]/footer:block">
             <template v-if="isQuestions">{{ t('permission.hintQuestions') }}</template>
-            <template v-else-if="isPlan">{{ t('permission.hintPlan') }}</template>
-            <!-- No ⇧↵ Always where the prompt cannot remember (a broker prompt is answered once). -->
-            <template v-else-if="canRemember">{{ t('permission.hintPermission') }}</template>
-            <template v-else>{{ t('permission.hintPermissionOnce') }}</template>
+            <template v-else>{{ t('permission.hintPlan') }}</template>
           </span>
           <!-- Action buttons: stack full-width in a narrow panel; wrap to a second row when four do not fit. -->
           <div class="flex flex-col gap-2 @[26rem]/footer:flex-row @[26rem]/footer:flex-wrap @[26rem]/footer:items-center @[26rem]/footer:justify-end">
@@ -580,7 +590,7 @@ function onKeydown(e: KeyboardEvent) {
                 class="w-full @[26rem]/footer:w-auto"
                 @click="emit('decide', 'deny', false)"
               >
-                {{ t('permission.deny') }}
+                {{ t('permission.deny') }} <span class="font-normal opacity-60" aria-hidden="true">Esc</span>
               </Button>
               <Button
                 v-if="canRemember"
@@ -598,7 +608,7 @@ function onKeydown(e: KeyboardEvent) {
                 @click="emit('decide', 'allow', true)"
                 :title="t('permission.allowAlwaysTitle')"
               >
-                {{ t('permission.always') }}
+                {{ t('permission.always') }} <span class="font-normal opacity-70" aria-hidden="true">⇧↵</span>
               </Button>
               <!-- Shown only when the backend judged the command read-only; it remembers the shape, not a standing rule. -->
               <Button
@@ -615,7 +625,7 @@ function onKeydown(e: KeyboardEvent) {
                 class="w-full @[26rem]/footer:w-auto"
                 @click="emit('decide', 'allow', false)"
               >
-                {{ t('permission.allow') }}
+                {{ t('permission.allow') }} <span class="font-normal opacity-70" aria-hidden="true">↵</span>
               </Button>
             </template>
           </div>

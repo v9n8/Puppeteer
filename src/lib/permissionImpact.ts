@@ -486,8 +486,6 @@ export interface PermissionHeadline {
   text: string
   /** `purpose`: why the agent wants it; `target`: the tool and what it acts on. */
   source: 'purpose' | 'target'
-  /** The whole purpose fits the headline, so the body need not repeat it. */
-  full: boolean
 }
 
 function clampLine(s: string, max: number): string {
@@ -514,31 +512,23 @@ export function permissionHeadline(
   req: ImpactRequest & { display_name?: string | null },
   purpose: string | null | undefined,
 ): PermissionHeadline | null {
-  const p = (purpose ?? '').trim()
-  const first = p.split('\n')[0].trim()
-  if (first) {
-    const text = clampLine(first, HEADLINE_MAX)
-    return { text, source: 'purpose', full: text === p }
-  }
+  const first = (purpose ?? '').trim().split('\n')[0].trim()
+  if (first) return { text: clampLine(first, HEADLINE_MAX), source: 'purpose' }
   const target = targetOf(req).trim().split('\n')[0]
   if (!target) return null
   const name = mcpParts(req.tool_name)?.tool || req.display_name || req.tool_name
-  return { text: clampLine(`${name} · ${target}`, HEADLINE_MAX), source: 'target', full: false }
+  return { text: clampLine(`${name} · ${target}`, HEADLINE_MAX), source: 'target' }
 }
 
-/** One short note per risky kind (write, delete, network), as keys under `permission.impact.`. */
-export function permissionRiskNotes(impact: PermissionImpact): ImpactSummary[] {
-  const out: ImpactSummary[] = []
-  if (impact.risks.includes('write')) out.push({ key: 'riskNoteWrite', params: {} })
-  if (impact.risks.includes('delete')) out.push({ key: 'riskNoteDelete', params: {} })
-  if (impact.risks.includes('network')) {
-    const hosts = [...new Set(impact.network.map((n) => n.host).filter(Boolean))]
-    out.push(hosts.length ? { key: 'riskNoteNetworkHost', params: { host: hosts.join(', ') } } : { key: 'riskNoteNetwork', params: {} })
-  }
-  return out
+/** The hosts the request talks to, for the Network badge ("Network → api.github.com"); [] when unknown. */
+export function impactHosts(impact: PermissionImpact): string[] {
+  return impact.risks.includes('network') ? [...new Set(impact.network.map((n) => n.host).filter(Boolean))] : []
 }
 
-/** The Impact block starts open when the request writes, deletes or goes over the network. */
-export function impactOpensItself(risks: readonly PermissionRisk[]): boolean {
-  return risks.some((r) => r !== 'read')
+/** Lines added and removed over every file the request writes; null when it writes none. */
+export function impactLineCounts(impact: PermissionImpact): { added: number; removed: number } | null {
+  if (!impact.files.length) return null
+  const added = impact.files.reduce((n, f) => n + f.added, 0)
+  const removed = impact.files.reduce((n, f) => n + f.removed, 0)
+  return added || removed ? { added, removed } : null
 }

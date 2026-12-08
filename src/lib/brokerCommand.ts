@@ -31,7 +31,6 @@ export interface BrokerAction {
   params: Record<string, string>
 }
 
-const PATH_MAX = 60
 const WORDS_MAX = 40
 const TITLE_MAX = 80
 
@@ -46,8 +45,8 @@ const AWS_GLOBAL_VALUE_FLAGS = new Set([
 ])
 const AZ_GLOBAL_VALUE_FLAGS = new Set(['--output', '-o', '--query', '--subscription'])
 const AZ_GLOBAL_BOOL_FLAGS = new Set(['--debug', '--verbose', '--only-show-errors', '--help', '-h'])
-const PR_ACTIONS = new Set(['merge', 'close', 'edit', 'review'])
-const ISSUE_ACTIONS = new Set(['edit', 'close'])
+const PR_ACTIONS = new Set(['merge', 'close', 'edit', 'review', 'comment'])
+const ISSUE_ACTIONS = new Set(['edit', 'close', 'comment'])
 const READ_GROUPS = new Set(['pr', 'mr', 'issue', 'repo', 'project', 'run', 'ci'])
 const READ_ACTIONS = new Set(['list', 'view', 'diff', 'status', 'checks'])
 
@@ -185,7 +184,7 @@ function ghAction(tool: 'gh' | 'glab', argv: string[]): BrokerAction {
     if (call.endpoint) {
       const method = apiMethod(call)
       const key = method === 'DELETE' ? 'apiDelete' : method === 'GET' || method === 'HEAD' ? 'apiRead' : 'apiWrite'
-      return { key, params: { provider, path: clamp(call.endpoint, PATH_MAX) } }
+      return { key, params: { provider } }
     }
   }
   const n = /^\d+$/.test(next) ? next : ''
@@ -277,11 +276,108 @@ export function brokerTitle(r: BrokerRequest, t: Translate): string {
  * Why the broker asks, in the app's language: each reason part translated and
  * joined. Null when there are no parts or one has a code this build does not
  * know, so the caller shows the backend's English text instead of half a sentence.
+ * Codes in `skip` are left out; '' (not null) when nothing is left to say.
  */
-export function brokerReasonText(r: BrokerRequest, t: Translate, has: (key: string) => boolean): string | null {
+export function brokerReasonText(
+  r: BrokerRequest,
+  t: Translate,
+  has: (key: string) => boolean,
+  skip: readonly string[] = [],
+): string | null {
   const parts = r.broker?.reason ?? []
   if (!parts.length) return null
-  const keys = parts.map((p) => `permission.brokerReason.${p.code}`)
-  if (!keys.every((k) => has(k))) return null
-  return parts.map((p, i) => t(keys[i], p.params ?? {})).join(' · ')
+  if (!parts.every((p) => has(`permission.brokerReason.${p.code}`))) return null
+  return parts
+    .filter((p) => !skip.includes(p.code))
+    .map((p) => t(`permission.brokerReason.${p.code}`, p.params ?? {}))
+    .join(' · ')
+}
+
+// ── Header of a broker prompt (UX-129) ─────────────────────────────────────
+
+/** Actions whose name already says what the command is for, so they can be the title. */
+const PURPOSE_KEYS = new Set([
+  'prCreate', 'prMerge', 'prMergeN', 'prClose', 'prCloseN', 'prEdit', 'prEditN',
+  'prReview', 'prReviewN', 'prComment', 'prCommentN',
+  'issueCreate', 'issueEdit', 'issueEditN', 'issueClose', 'issueCloseN', 'issueComment', 'issueCommentN',
+  'gitPush', 'terraformApply', 'terraformDestroy',
+])
+
+// `gh api` REST calls whose method and path say what they are for: [method, path, key].
+const API_PURPOSES: [string, RegExp, string][] = [
+  ['POST', /^repos\/[^/]+\/[^/]+\/issues\/(\d+)\/comments$/, 'apiCommentN'],
+  ['POST', /^repos\/[^/]+\/[^/]+\/pulls\/(\d+)\/reviews$/, 'prReviewN'],
+  ['POST', /^repos\/[^/]+\/[^/]+\/issues$/, 'issueCreate'],
+  ['POST', /^repos\/[^/]+\/[^/]+\/pulls$/, 'prCreate'],
+  ['POST', /^(?:orgs|users)\/[^/]+\/projectsV2\/\d+\/items$/, 'projectItemAdd'],
+  ['PATCH', /^(?:orgs|users)\/[^/]+\/projectsV2\/\d+\/items\/\d+$/, 'projectItemEdit'],
+  ['DELETE', /^(?:orgs|users)\/[^/]+\/projectsV2\/\d+\/items\/\d+$/, 'projectItemDelete'],
+]
+
+function apiPurpose(argv: string[]): BrokerAction | null {
+  const call = apiCall(argv.slice(argv.indexOf('api') + 1))
+  if (!call.endpoint || isGraphql(call.endpoint)) return null
+  const path = call.endpoint.replace(/^\/+/, '').split('?')[0]
+  const method = apiMethod(call)
+  for (const [m, re, key] of API_PURPOSES) {
+    const hit = method === m ? re.exec(path) : null
+    if (hit) return { key, params: hit[1] ? { kind: 'PR', n: hit[1] } : { kind: 'PR' } }
+  }
+  return null
+}
+
+/** What a broker command is for, when Puppeteer can tell from the command alone; null otherwise. */
+export function brokerPurpose(r: BrokerRequest): BrokerAction | null {
+  const named = brokerAction(r)
+  if (PURPOSE_KEYS.has(named.key)) return named
+  const argv = brokerArgv(r)
+  return r.tool_name === 'gh' && words(argv)[0] === 'api' ? apiPurpose(argv) : null
+}
+
+export interface BrokerHeadline {
+  text: string
+  /** `label`: Puppeteer named it from the command; `purpose`: the agent's own words; `action`: what the call does. */
+  source: 'label' | 'purpose' | 'action'
+}
+
+/**
+ * The broker prompt's title. Puppeteer's own name comes first because the agent's
+ * words are not checked against the command; then the agent's purpose (first
+ * line); then the bare action ("Write via GitHub API").
+ */
+export function brokerHeadline(r: BrokerRequest, purpose: string | null | undefined, t: Translate): BrokerHeadline {
+  const label = brokerPurpose(r)
+  if (label) return { text: clamp(t(`permission.impact.action.${label.key}`, label.params), TITLE_MAX), source: 'label' }
+  const first = (purpose ?? '').trim().split('\n')[0].trim()
+  if (first) return { text: clamp(first, TITLE_MAX), source: 'purpose' }
+  return { text: brokerTitle(r, t), source: 'action' }
+}
+
+const COMMAND_WORD = /^[a-z][a-z0-9-]*$/i
+
+/** The command as a person names it: `gh api`, `gh pr merge`, `git push`, `aws s3`. */
+export function brokerToolLabel(r: BrokerRequest): string {
+  const tool = r.tool_name
+  const argv = brokerArgv(r)
+  const path = tool === 'aws' ? awsPath(argv) : tool === 'az' ? azPath(argv).path : words(argv)
+  const two = tool === 'aws' || tool === 'az' || ((tool === 'gh' || tool === 'glab') && path[0] !== 'api')
+  const shown: string[] = []
+  for (const w of path.slice(0, two ? 2 : 1)) {
+    if (!COMMAND_WORD.test(w)) break
+    shown.push(w)
+  }
+  return [tool, ...shown].join(' ')
+}
+
+/** The accounts a broker command runs as (`GitHub @me`), from its reason; `title` keeps the full text. */
+export function brokerAccounts(r: BrokerRequest): { text: string; title: string }[] {
+  return (r.broker?.reason ?? [])
+    .filter((p) => p.code === 'asAccount')
+    .map((p) => {
+      const provider = p.params?.provider ?? ''
+      const account = p.params?.account ?? ''
+      const login = /\(@([^)\s]+)\)/.exec(account)?.[1]
+      const short = login ? `@${login}` : account.replace(/^"(.*)"$/, '$1')
+      return { text: `${provider} ${short}`.trim(), title: `${provider} ${account}`.trim() }
+    })
 }

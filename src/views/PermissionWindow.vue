@@ -20,9 +20,11 @@ import { useToast } from '@/composables/useToast'
 // to announce its own close.
 import PermissionPrompt, { type PermissionRequest } from '@/components/PermissionPrompt.vue'
 import PermissionRequestBody from '@/components/permission/PermissionRequestBody.vue'
+import PermissionToolRow from '@/components/permission/PermissionToolRow.vue'
 import { useMarkdown } from '@/lib/markdown'
 import { engineLabel } from '@/lib/permissionOrigin'
-import { brokerTitle, isBrokerRequest } from '@/lib/brokerCommand'
+import { permissionHeadline } from '@/lib/permissionImpact'
+import { brokerHeadline, isBrokerRequest } from '@/lib/brokerCommand'
 const { t } = useI18n()
 const { toast } = useToast()
 
@@ -44,10 +46,13 @@ const queue = ref<QueueItem[]>([])
 const viewIndex = ref(0)
 const viewed = computed(() => (viewIndex.value > 0 ? queue.value[viewIndex.value] ?? null : null))
 const viewedIsTool = computed(() => !['AskUserQuestion', 'ExitPlanMode'].includes(viewed.value?.request.tool_name ?? ''))
+// The same title the prompt gives it (UX-129): what it is for, short.
 const viewedTitle = computed(() => {
-  const r = viewed.value?.request
-  if (!r) return ''
-  return isBrokerRequest(r) ? brokerTitle(r, t) : r.title || r.display_name || r.tool_name
+  const v = viewed.value
+  if (!v) return ''
+  const r = v.request
+  if (isBrokerRequest(r)) return brokerHeadline(r, v.purpose, t).text
+  return permissionHeadline(r, v.purpose)?.text || r.title || r.display_name || r.tool_name
 })
 const allowedTools = ref<string[]>([])
 // Mirrors the window's always-on-top flag (opened with alwaysOnTop: true).
@@ -61,8 +66,8 @@ let syncUnlisten: UnlistenFn | null = null
 let readyTimer: ReturnType<typeof setInterval> | null = null
 let synced = false
 
-// Which session is asking — shown in the header and the OS title so several
-// permission windows open at once can be told apart.
+// Which session is asking — shown in the header so several permission windows
+// open at once can be told apart.
 const session = ref<{ name: string; project: string } | null>(null)
 
 // Main → popup: the current head request (or null when the queue is empty).
@@ -75,10 +80,9 @@ interface SyncPayload {
   session?: { name: string; project: string }
 }
 
+// Just "Permission": the session and Project already show in the header below (UX-129).
 async function applyTitle() {
-  const s = session.value
-  const name = s ? (s.project && s.name !== s.project ? `${s.name} — ${s.project}` : s.name) : ''
-  const title = name ? `${t('permission.window.osTitlePrefix')}: ${name}` : t('permission.window.title')
+  const title = t('permission.window.title')
   document.title = title
   try {
     await getCurrentWindow().setTitle(title)
@@ -88,7 +92,7 @@ async function applyTitle() {
 }
 
 onMounted(async () => {
-  document.title = t('permission.window.title')
+  void applyTitle()
   loadMarkdown()
 
   syncUnlisten = await listen<SyncPayload>(`permission:sync:${runId}`, (event) => {
@@ -104,11 +108,7 @@ onMounted(async () => {
     queue.value = event.payload?.queue ?? (head ? [{ request: head, purpose: purpose.value }] : [])
     if (viewIndex.value >= queue.value.length) viewIndex.value = 0
     allowedTools.value = event.payload?.allowedTools ?? []
-    const next = event.payload?.session ?? null
-    if (next?.name !== session.value?.name || next?.project !== session.value?.project) {
-      session.value = next
-      void applyTitle()
-    }
+    session.value = event.payload?.session ?? null
   })
 
   // Tell the main window we're ready so it (re)sends the current state — covers
@@ -220,7 +220,10 @@ async function togglePin() {
       <div v-if="viewed" class="flex h-full min-h-0 flex-col border-t-2 border-t-warning/70 bg-card">
         <div class="min-h-0 flex-1 space-y-3 overflow-auto px-5 py-4">
           <h2 class="text-sm font-medium text-foreground">{{ viewedTitle }}</h2>
-          <PermissionRequestBody v-if="viewedIsTool" :request="viewed.request" :purpose="viewed.purpose" />
+          <template v-if="viewedIsTool">
+            <PermissionToolRow :request="viewed.request" />
+            <PermissionRequestBody :request="viewed.request" />
+          </template>
         </div>
         <div class="flex shrink-0 flex-col gap-2 border-t border-border px-5 py-3">
           <p class="text-2xs text-foreground/40">{{ t('permission.viewOnly') }}</p>

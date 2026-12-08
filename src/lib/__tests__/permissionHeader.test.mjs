@@ -1,4 +1,5 @@
-// RT-21 (#4): the permission window's header wiring (the rules are in permissionImpact.test.mjs).
+// RT-21 (#4), UX-129: the permission window's header wiring (the rules are in
+// permissionImpact.test.mjs and brokerCommand.test.mjs).
 // Run: node --test src/lib/__tests__/permissionHeader.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -6,15 +7,26 @@ import { readFileSync } from 'node:fs'
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
-test('header: headline as title, SDK title on line 2, one impact / risk line', () => {
+test('header: a purpose title, explanations behind icons, then the tool row and who asked', () => {
   const src = read('../../components/PermissionPrompt.vue')
-  assert.match(src, /if \(headline\.value\) return headline\.value\.text/)
+  assert.match(src, /isBroker\.value \? brokerHeadline\(props\.request, props\.purpose, t\) : permissionHeadline\(props\.request, props\.purpose\)/)
+  assert.match(src, /brokerReasonText\(props\.request, t, te, \['asAccount'\]\)/)
   const t = src.slice(src.indexOf('<template>'))
-  assert.ok(t.indexOf('{{ headerTitle }}</h2>') < t.indexOf('v-if="sdkTitle"'))
-  assert.match(t, /<PermissionRiskBadges :risks="impact\.risks" \/>\s*<span[^>]*>\{\{ impactLine \}\}<\/span>/)
-  assert.match(t, /<PermissionRequestBody :request="request" :purpose="bodyPurpose" :expanded="impactOpen" \/>/)
+  const order = ['{{ headerTitle }}</h2>', '<InfoTip v-if="purposeTip"', '<InfoTip v-if="reasonTip"', '<PermissionToolRow', '<Bot ']
+  const at = order.map((s) => t.indexOf(s))
+  assert.ok(at.every((i) => i >= 0), JSON.stringify(at))
+  assert.deepEqual([...at].sort((a, b) => a - b), at)
+  assert.match(t, /<PermissionRequestBody :request="request" \/>/)
 })
 
-test('Impact block follows `expanded` when the request changes', () => {
-  assert.match(read('../../components/permission/PermissionImpact.vue'), /watch\(\(\) => \[props\.request, props\.expanded\] as const/)
+test('a permission prompt shows its keys on the buttons, not in a hint line', () => {
+  const t = read('../../components/PermissionPrompt.vue')
+  assert.ok(!t.includes('hintPermission'))
+  for (const key of ['>Esc<', '>⇧↵<', '>↵<']) assert.ok(t.includes(key), key)
+})
+
+test('Details starts folded and folds again for the next request', () => {
+  const src = read('../../components/permission/PermissionImpact.vue')
+  assert.match(src, /const open = ref\(false\)/)
+  assert.match(src, /watch\(\(\) => props\.request, \(\) => \{ open\.value = false \}\)/)
 })
