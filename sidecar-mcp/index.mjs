@@ -7,8 +7,7 @@
 //   • Slack threads (slack_threads_*) fetched + translated to Vietnamese by the app:
 //     list/read (Vietnamese, original on request)/search/rename/set_project/delete
 //   • Session recall — search & read past run transcripts across sessions
-//   • Todos / project context / VPS — full CRUD on todos (deadline, priority, estimate,
-//     status, source; ranked in the app's Focus board), git, managed servers
+//   • Project context / VPS — project info, git, managed servers
 //   • Skills & Rules library — CRUD the reusable skill/rule definitions (source-only)
 //   • Schedules — schedule_propose drafts a timed prompt, created off for the user to review
 //   • Dev servers — dev_server_* list/start/logs/stop the servers declared in
@@ -34,7 +33,6 @@ import { sessionTools } from './lib/session-tools.mjs';
 import { mcpProposeTools } from './lib/mcp-propose.mjs';
 import { devServerTools } from './lib/dev-servers.mjs';
 import { codeIndexTools } from './lib/code-index.mjs';
-import { formatEstimate } from './lib/todo-fields.mjs';
 import { disabledGroups, dropGroups, keepEnabled } from './lib/feature-groups.mjs';
 import { scanSkillWrites } from './lib/skill-scan.mjs';
 import { proposeSkillWrites } from './lib/skill-proposals.mjs';
@@ -46,24 +44,11 @@ const DEFAULT_PROTOCOL = '2025-06-18';
 
 const log = (...a) => process.stderr.write(`[puppeteer-mcp] ${a.join(' ')}\n`);
 const firstLine = (s = '') => String(s).split('\n').find((l) => l.trim()) || '';
-// Result of notes_set_project / todos_set_project: `Note abc is now in project "Puppeteer" (id).`
+// Result of notes_set_project: `Note abc is now in project "Puppeteer" (id).`
 const movedLine = (kind, r) => {
   const where = r.project_id ? `in project "${r.project_name ?? r.project_id}" (${r.project_id})` : 'global (no project)';
   const what = r.ids.length === 1 ? `${kind[0].toUpperCase()}${kind.slice(1)} ${r.ids[0]} is` : `${r.ids.length} ${kind}s are`;
   return `${what} now ${where}.`;
-};
-// One todo as a list line: `- [ ] text · due 2026-10-30 15:00 · P1 · ~2h · doing · …  (id)`.
-const todoLine = (t) => {
-  const bits = [];
-  if (t.due_date) bits.push(`due ${t.due_date}${t.due_time ? ` ${t.due_time}` : ''}`);
-  if (t.priority != null && t.priority !== 2) bits.push(`P${t.priority}`);
-  if (t.estimate_min != null) bits.push(`~${formatEstimate(t.estimate_min)}`);
-  if (!t.done && t.status && t.status !== 'todo') bits.push(t.status);
-  if (!t.done && t.snoozed_until) bits.push(`snoozed until ${t.snoozed_until}`);
-  if (t.project_name) bits.push(t.project_name);
-  if (t.source_url) bits.push(`source ${t.source_ref || t.source_url}`);
-  if (t.linked_runs) bits.push(`sessions: ${t.linked_runs}`);
-  return `- [${t.done ? 'x' : ' '}] ${t.text}${bits.map((b) => ` · ${b}`).join('')}  (${t.id})`;
 };
 // One linked repo: `- [id] name — /path · owner/repo` (or the GitLab path).
 const repoLine = (r) => {
@@ -382,160 +367,6 @@ const tools = {
       if (!t) return `No transcript available for run ${a.run_id}.`;
       const head = `# ${titleOf(run)}\n_${run.engine}/${run.status} · ${run.created_at} · ${run.project_name}_\n\n`;
       return head + renderTranscript(t.messages, Math.max(500, Math.min(40000, Number(a.max_chars) || 8000)));
-    },
-  },
-
-  // ---- Phase 2: Todos ------------------------------------------------------
-
-  todos_list: {
-    description:
-      'List Puppeteer todos. Default sort="due": open todos first by deadline (date, then time; no deadline last), then priority; sort="position" gives the manual list order. Set include_done=false to hide completed items, or scope="project" to only show the current project\'s todos. Each line shows deadline, priority, estimate, status, snooze, project, source link and linked session (run) ids. This is not the recommended work order: open Focus in Puppeteer for the recommended order.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        include_done: { type: 'boolean' },
-        scope: { type: 'string', enum: ['all', 'project'], description: 'all (default) or project' },
-        sort: { type: 'string', enum: ['due', 'position'], description: 'due (default) or position' },
-      },
-    },
-    handler: (a) => {
-      const rows = store.listTodos({ includeDone: a.include_done !== false, scope: a.scope, sort: a.sort || 'due' });
-      if (!rows.length) return 'No todos.';
-      return rows.map(todoLine).join('\n');
-    },
-  },
-
-  todos_add: {
-    description:
-      'Add a todo. Links to the current project by default; pass project="<id or name>" for another project, or scope="global" for a project-less task. Optional: deadline due="YYYY-MM-DD" (+ due_time="HH:MM", 24 h), priority 1–3 or "P1".."P3" (default 2), estimate ("30m", "2h", "1h30" or minutes, 5–2400), source_url (Slack thread, GitHub/GitLab issue or PR, run:<id>, or any URL). Use this to capture follow-up work that surfaces during a session; open Focus in Puppeteer for the recommended order.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        text: { type: 'string' },
-        scope: { type: 'string', enum: ['project', 'global'] },
-        project: { type: 'string', description: 'Project id or name (see projects_list); overrides scope' },
-        due: { type: 'string', description: 'Deadline, YYYY-MM-DD (local date)' },
-        due_time: { type: 'string', description: 'Deadline time, HH:MM 24 h (needs due)' },
-        priority: { type: ['integer', 'string'], description: '1 (high) – 3 (low), or "P1".."P3"; default 2' },
-        estimate: { type: ['string', 'integer'], description: '"30m", "2h", "1h30" or minutes' },
-        source_url: { type: 'string', description: 'Where the work comes from (link)' },
-      },
-      required: ['text'],
-    },
-    handler: (a) => {
-      const t = store.addTodo(a);
-      return `Added todo ${t.id}${t.project_id ? '' : ' (global)'}: ${todoLine(t).replace(/^- \[ \] /, '')}`;
-    },
-  },
-
-  todos_set_due: {
-    description:
-      'Set a todo\'s deadline (due="YYYY-MM-DD", a local date, plus optional due_time="HH:MM"; leave due_time out to keep the current time, "" for all day), or clear both by omitting due / passing "".',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        id: { type: 'string' },
-        due: { type: 'string', description: 'YYYY-MM-DD; omit or "" to clear' },
-        due_time: { type: 'string', description: 'HH:MM 24 h; omit to keep the current time, "" for all day' },
-      },
-      required: ['id'],
-    },
-    handler: (a) => {
-      const r = store.setTodoDue(a);
-      return r.due_date
-        ? `Todo ${r.id} is due ${r.due_date}${r.due_time ? ` ${r.due_time}` : ''}.`
-        : `Cleared the deadline of todo ${r.id}.`;
-    },
-  },
-
-  todos_done: {
-    description: 'Mark a todo done (or undo with done=false). Omit done to flip the current state.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        id: { type: 'string' },
-        done: { type: 'boolean', description: 'omit to toggle' },
-      },
-      required: ['id'],
-    },
-    handler: (a) => {
-      const r = a.done == null ? store.toggleTodo({ id: a.id }) : store.setTodoDone({ id: a.id, done: a.done });
-      return `Todo ${r.id} marked ${r.done ? 'done' : 'not done'}.`;
-    },
-  },
-
-  todos_update: {
-    description:
-      'Update a todo: text, priority (1–3 or "P1".."P3"), estimate ("30m", "2h", "1h30" or minutes; "" clears), status ("todo", "doing" = working on it now, "waiting" = blocked on someone else) and snooze_until (RFC3339 date-time, e.g. 2026-10-30T14:00:00+07:00; "" clears). Only the fields passed change. Open Focus in Puppeteer for the recommended order.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        id: { type: 'string' },
-        text: { type: 'string' },
-        priority: { type: ['integer', 'string'] },
-        estimate: { type: ['string', 'integer'] },
-        status: { type: 'string', enum: ['todo', 'doing', 'waiting'] },
-        snooze_until: { type: 'string', description: 'RFC3339; "" to un-snooze' },
-      },
-      required: ['id'],
-    },
-    handler: (a) => {
-      const r = store.updateTodo(a);
-      return `Updated todo ${r.id}: ${todoLine(r).replace(/^- \[.\] /, '')}`;
-    },
-  },
-
-  todos_delete: {
-    description:
-      'Delete one or more todos by id (permanent). Pass a single id or a list; the batch is applied in one transaction.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        id: { type: 'string' },
-        ids: { type: 'array', items: { type: 'string' }, description: 'Bulk delete' },
-      },
-    },
-    handler: (a) => {
-      const r = store.deleteTodos({ ids: a.ids ?? a.id });
-      return `Deleted ${r.deleted}/${r.requested} todo(s).`;
-    },
-  },
-
-  todos_clear_done: {
-    description: 'Delete every completed todo in one go.',
-    inputSchema: { type: 'object', properties: {} },
-    handler: () => {
-      const r = store.clearDoneTodos();
-      return r.deleted ? `Cleared ${r.deleted} completed todo(s).` : 'No completed todos to clear.';
-    },
-  },
-
-  todos_set_project: {
-    description:
-      'Move one or more todos to a project: project="<id or name>" (see projects_list), the current project by default, or no project with scope="global". Session links are kept. A batch is all or nothing.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        id: { type: 'string' },
-        ids: { type: 'array', items: { type: 'string' }, description: 'Bulk move' },
-        scope: { type: 'string', enum: ['project', 'global'] },
-        project: { type: 'string', description: 'Project id or name (see projects_list); overrides scope' },
-      },
-    },
-    handler: (a) => movedLine('todo', store.setTodoProject(a)),
-  },
-
-  todos_reorder: {
-    description:
-      'Reorder todos (priority: top first). The given ids move to the top in the given order; every other todo keeps its relative order below. Pass the full list for an exact ordering.',
-    inputSchema: {
-      type: 'object',
-      properties: { ids: { type: 'array', items: { type: 'string' } } },
-      required: ['ids'],
-    },
-    handler: (a) => {
-      const r = store.reorderTodos(a);
-      return `Reordered ${r.ordered} todo(s).`;
     },
   },
 

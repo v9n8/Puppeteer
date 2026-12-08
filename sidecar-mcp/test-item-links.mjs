@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Smoke test for the session links of notes / todos in the built-in `puppeteer`
-// MCP server (migration 0044: note_runs / todo_runs): list / read show the
-// linked session (run) ids of runs that still exist, and deletes drop the links
-// (the sidecar connection has no `foreign_keys`).
+// Smoke test for the session links of notes in the built-in `puppeteer` MCP
+// server (migration 0044: note_runs): list / read show the linked session (run)
+// ids of runs that still exist, and deletes drop the links (the sidecar
+// connection has no `foreign_keys`).
 //
-// Builds a throwaway DB from every real migration, seeds a project, runs, notes,
-// todos and links, then drives `index.mjs` over stdio. No network.
+// Builds a throwaway DB from every real migration, seeds a project, runs, a note
+// and links, then drives `index.mjs` over stdio. No network.
 //
 // Usage: node sidecar-mcp/test-item-links.mjs
 
@@ -47,9 +47,6 @@ db.prepare("UPDATE runs SET deleted_at = ? WHERE id = 'r-trash'").run(T0); // in
 db.prepare(
   "INSERT INTO notes (id, title, content, project_id, position, created_at, updated_at) VALUES ('n-1', 'Spec', 'body', ?, 0, ?, ?)",
 ).run(PROJECT, T0, T0);
-db.prepare(
-  "INSERT INTO todos (id, text, done, position, created_at, project_id) VALUES ('t-1', 'ship it', 1, 0, ?, ?)",
-).run(T0, PROJECT);
 const noteLink = db.prepare(
   "INSERT INTO note_runs (note_id, run_id, project_id, source, linked_at) VALUES ('n-1', ?, ?, 'manual', ?)",
 );
@@ -57,9 +54,6 @@ noteLink.run('r-b', PROJECT, '2026-01-02T00:00:00Z');
 noteLink.run('r-a', PROJECT, '2026-01-03T00:00:00Z');
 noteLink.run('r-gone', PROJECT, '2026-01-04T00:00:00Z'); // run row missing: hidden
 noteLink.run('r-trash', PROJECT, '2026-01-05T00:00:00Z');
-db.prepare(
-  "INSERT INTO todo_runs (todo_id, run_id, project_id, source, linked_at) VALUES ('t-1', 'r-a', ?, 'captured', ?)",
-).run(PROJECT, T0);
 
 // ---- Drive the server -------------------------------------------------------------
 
@@ -93,11 +87,7 @@ const calls = [
   ['notes-list', 'notes_list', {}],
   ['notes-read', 'notes_read', { id: 'n-1' }],
   ['recent', 'sessions_recent', { scope: 'all' }],
-  ['todos-due-bad', 'todos_set_due', { id: 't-1', due: '2026-02-30' }],
-  ['todos-due', 'todos_set_due', { id: 't-1', due: '2026-11-05' }],
-  ['todos-list', 'todos_list', {}],
   ['notes-delete', 'notes_delete', { id: 'n-1' }],
-  ['todos-clear', 'todos_clear_done', {}],
 ];
 const byId = await drive(
   calls.map(([, name, args], i) => ({ jsonrpc: '2.0', id: i + 1, method: 'tools/call', params: { name, arguments: args } })),
@@ -108,12 +98,8 @@ check(out['notes-list'].includes('[n-1] Spec') && out['notes-list'].endsWith('·
   'notes_list: linked session ids in link order, missing and trashed runs hidden');
 check(out.recent.includes('[r-a]') && !out.recent.includes('r-trash'), 'sessions_recent: a session in the trash is left out');
 check(out['notes-read'].includes('- linked_sessions: r-b, r-a\n'), 'notes_read: linked session ids');
-check(out['todos-due'] === 'Todo t-1 is due 2026-11-05.', 'todos_set_due: deadline set');
-check(out['todos-due-bad'].includes('invalid due date'), 'todos_set_due: impossible date rejected');
-check(out['todos-list'].includes('ship it · due 2026-11-05 · proj · sessions: r-a'), 'todos_list: deadline and linked session ids');
 const count = (table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
 check(count('notes') === 0 && count('note_runs') === 0, 'notes_delete: note and its links removed');
-check(count('todos') === 0 && count('todo_runs') === 0, 'todos_clear_done: done todos and their links removed');
 
 db.close();
 rmSync(appData, { recursive: true, force: true });

@@ -5,8 +5,8 @@
     "builtin": {
       "active": "Tích hợp sẵn · hoạt động",
       "disabled": "Tích hợp sẵn · đã tắt",
-      "description": "Dữ liệu của chính Puppeteer, dưới dạng các tool {tools}: ghi chú, todo, Session cũ (tìm và đọc), Project và repo, cây thư mục và git của Project, Slack thread app đã lưu, thư viện Skills và Rules, VPS và tài khoản cloud được quản lý, dev server, code index, đề xuất lịch chạy và đề xuất MCP server.",
-      "purpose": "Cho AI dùng những gì bạn lưu trong Puppeteer mà không phải dán vào prompt: nhớ lại một Session trước, ghi note hoặc todo, tra một rule, chạy lệnh trên server được quản lý.",
+      "description": "Dữ liệu của chính Puppeteer, dưới dạng các tool {tools}: ghi chú, Session cũ (tìm và đọc), Project và repo, cây thư mục và git của Project, Slack thread app đã lưu, thư viện Skills và Rules, VPS và tài khoản cloud được quản lý, dev server, code index, đề xuất lịch chạy và đề xuất MCP server.",
+      "purpose": "Cho AI dùng những gì bạn lưu trong Puppeteer mà không phải dán vào prompt: nhớ lại một Session trước, ghi note, tra một rule, chạy lệnh trên server được quản lý.",
       "settings": "Cài đặt Google",
       "needsClient": "Tích hợp sẵn · cần OAuth client",
       "noAccount": "Tích hợp sẵn · chưa có tài khoản",

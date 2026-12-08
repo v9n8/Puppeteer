@@ -38,8 +38,8 @@ for (const f of readdirSync(MIGRATIONS).filter((f) => /^\d{4}_.*\.sql$/.test(f))
   app.exec(readFileSync(join(MIGRATIONS, f), 'utf8'));
 }
 app.prepare("INSERT INTO projects (id, name, path, created_at) VALUES (?, 'proj', '/tmp/proj-1', ?)").run(PROJECT, T0);
-app.prepare("INSERT INTO todos (id, text, done, position, created_at, project_id) VALUES ('t-1', 'committed', 0, 0, ?, ?)")
-  .run(T0, PROJECT);
+app.prepare("INSERT INTO notes (id, title, content, project_id, position, created_at, updated_at) VALUES ('n-1', 'committed', '', ?, 0, ?, ?)")
+  .run(PROJECT, T0, T0);
 check(app.prepare('PRAGMA journal_mode').get().journal_mode === 'wal', 'fixture: data.db is in WAL mode');
 check(existsSync(`${dbPath}-wal`) && existsSync(`${dbPath}-shm`), 'fixture: -wal and -shm sit beside data.db');
 
@@ -76,10 +76,10 @@ function drive(calls) {
 // A read while the app holds an open write transaction: under the old rollback journal an
 // EXCLUSIVE transaction shut every reader out; under WAL the reader sees the last commit.
 app.exec('BEGIN EXCLUSIVE');
-app.prepare("INSERT INTO todos (id, text, done, position, created_at, project_id) VALUES ('t-2', 'uncommitted', 0, 1, ?, ?)")
-  .run(T0, PROJECT);
+app.prepare("INSERT INTO notes (id, title, content, project_id, position, created_at, updated_at) VALUES ('n-2', 'uncommitted', '', ?, 1, ?, ?)")
+  .run(PROJECT, T0, T0);
 let started = Date.now();
-const read = await drive([['list', 'todos_list', {}]]);
+const read = await drive([['list', 'notes_list', {}]]);
 const readMs = Date.now() - started;
 app.exec('COMMIT');
 check(read.list.includes('committed') && !read.list.includes('uncommitted'), `read during an app write: last commit seen (got: ${read.list})`);
@@ -89,10 +89,10 @@ check(readMs < 5000, `read during an app write: not kept waiting (${readMs} ms)`
 app.exec('BEGIN IMMEDIATE');
 const release = setTimeout(() => app.exec('COMMIT'), 300);
 started = Date.now();
-const write = await drive([['add', 'todos_add', { text: 'from the sidecar' }]]);
+const write = await drive([['add', 'notes_create', { content: 'from the sidecar' }]]);
 clearTimeout(release);
 if (app.isTransaction) app.exec('COMMIT');
-const added = app.prepare("SELECT COUNT(*) AS n FROM todos WHERE text = 'from the sidecar'").get().n;
+const added = app.prepare("SELECT COUNT(*) AS n FROM notes WHERE content = 'from the sidecar'").get().n;
 check(added === 1, `write behind the app's lock: waited, then committed (got: ${write.add}, ${Date.now() - started} ms)`);
 check(app.prepare('PRAGMA journal_mode').get().journal_mode === 'wal', 'the sidecar leaves the journal mode alone');
 

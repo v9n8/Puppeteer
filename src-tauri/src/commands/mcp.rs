@@ -1389,7 +1389,6 @@ pub async fn builtin_mcp_enabled(db: &Db, name: &str, project_id: &str) -> bool 
 /// `PUPPETEER_MCP_DISABLED_GROUPS`.
 const PUPPETEER_TOOL_GROUPS: &[(&str, &str)] = &[
     ("notes", "productivity.notes"),
-    ("todos", "productivity.todos"),
     ("slack", "integrations.slack"),
     ("vps", "infra_access.vps"),
     // `cloud_accounts_list` serves both: hidden once both are off, and it
@@ -1862,13 +1861,12 @@ mod tests {
 
     #[test]
     fn builtin_gates_follow_the_feature_tree() {
-        // Fresh install: notes on; todos, slack, vps, aws, azure, schedules, dev servers and the Google account off.
+        // Fresh install: notes on; slack, vps, aws, azure, schedules, dev servers and the Google account off.
         let g = gates(&[]);
         assert!(g.puppeteer && !g.google);
-        assert_eq!(g.disabled_groups, ["todos", "slack", "vps", "aws", "azure", "schedules", "dev_servers"]);
+        assert_eq!(g.disabled_groups, ["slack", "vps", "aws", "azure", "schedules", "dev_servers"]);
 
         let all_on = [
-            ("feature.productivity.todos", "true"),
             ("feature.integrations.google", "true"),
             ("feature.integrations.slack", "true"),
             ("feature.infra_access.vps", "true"),
@@ -1884,7 +1882,7 @@ mod tests {
         // A module off hides its props' groups and keeps the others.
         let mut rows = all_on.to_vec();
         rows.push(("feature.productivity", "false"));
-        assert_eq!(gates(&rows).disabled_groups, ["notes", "todos"]);
+        assert_eq!(gates(&rows).disabled_groups, ["notes"]);
 
         let mut rows = all_on.to_vec();
         rows.push(("feature.integrations", "false"));
@@ -1905,13 +1903,13 @@ mod tests {
         assert!(!g.puppeteer && !g.google);
         assert_eq!(
             g.disabled_groups,
-            ["notes", "todos", "slack", "vps", "aws", "azure", "schedules", "dev_servers", "code_index", "session_history"]
+            ["notes", "slack", "vps", "aws", "azure", "schedules", "dev_servers", "code_index", "session_history"]
         );
     }
 
     #[test]
     fn plan_mode_hides_the_dev_server_tools_only() {
-        let rows = [("feature.orchestration.dev_servers", "true"), ("feature.productivity.todos", "true")]
+        let rows = [("feature.orchestration.dev_servers", "true"), ("feature.integrations.slack", "true")]
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect();
@@ -1944,7 +1942,7 @@ mod tests {
             );
             map["puppeteer"]["env"].clone()
         };
-        assert_eq!(env(&["todos", "vps"])["PUPPETEER_MCP_DISABLED_GROUPS"], "todos,vps");
+        assert_eq!(env(&["notes", "vps"])["PUPPETEER_MCP_DISABLED_GROUPS"], "notes,vps");
         assert_eq!(env(&[])["PUPPETEER_MCP_DISABLED_GROUPS"], "");
         assert_eq!(env(&[])["PUPPETEER_RUN_ID"], "r1", "the session tools' caller, also under Codex");
     }

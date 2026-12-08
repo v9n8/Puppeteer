@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Feature switches on the built-in `puppeteer` MCP server: the groups listed in
-// PUPPETEER_MCP_DISABLED_GROUPS (notes, todos, slack, vps, aws, azure, schedules, dev_servers, code_index,
+// PUPPETEER_MCP_DISABLED_GROUPS (notes, slack, vps, aws, azure, schedules, dev_servers, code_index,
 // session_history) are
 // missing from tools/list and their tools answer tools/call as unknown; every
 // other tool stays. `cloud_accounts_list` serves aws and azure: it goes once
@@ -35,11 +35,10 @@ const check = (ok, label) => {
 
 // ---- Pure helpers ----------------------------------------------------------------
 
-check([...disabledGroups(' todos, ,vps ')].join() === 'todos,vps', 'disabledGroups: trims and drops blanks');
+check([...disabledGroups(' notes, ,vps ')].join() === 'notes,vps', 'disabledGroups: trims and drops blanks');
 check(disabledGroups(undefined).size === 0 && disabledGroups('').size === 0, 'disabledGroups: unset or empty hides nothing');
 check(
-  toolGroup('notes_list') === 'notes' && toolGroup('todos_add') === 'todos' &&
-    toolGroup('slack_threads_read') === 'slack' && toolGroup('vps_run') === 'vps' &&
+  toolGroup('notes_list') === 'notes' && toolGroup('slack_threads_read') === 'slack' && toolGroup('vps_run') === 'vps' &&
     toolGroup('schedule_propose') === 'schedules' && toolGroup('dev_server_start') === 'dev_servers' &&
     toolGroup('code_index') === 'code_index',
   'toolGroup: prefixes map to groups',
@@ -52,13 +51,13 @@ check(
   toolGroup('session_flag_set') === null && toolGroup('session_archive') === null && toolGroup('skills_list') === null,
   'toolGroup: core tools (session flag / archive included) have no group',
 );
-const reg = dropGroups({ todos_add: 1, notes_list: 2, git_status: 3 }, disabledGroups('todos,bogus'));
+const reg = dropGroups({ slack_threads_read: 1, notes_list: 2, git_status: 3 }, disabledGroups('slack,bogus'));
 check(Object.keys(reg).join() === 'notes_list,git_status', 'dropGroups: removes only the disabled groups');
 check(
   !hidden('cloud_accounts_list', disabledGroups('aws')) && hidden('cloud_accounts_list', disabledGroups('azure,aws')),
   'hidden: cloud_accounts_list goes only once aws and azure are both off',
 );
-check(!hidden('git_accounts_list', disabledGroups('notes,todos,slack,vps,aws,azure')), 'hidden: git_accounts_list is core');
+check(!hidden('git_accounts_list', disabledGroups('notes,slack,vps,aws,azure')), 'hidden: git_accounts_list is core');
 const kept = keepEnabled({ aws: [1], azure: [2] }, disabledGroups('aws'));
 check(kept.aws.length === 0 && kept.azure.length === 1, 'keepEnabled: empties the rows of a disabled group');
 const argv = sshArgs(
@@ -116,28 +115,28 @@ const groupsIn = (list) => new Set(list.map(toolGroup).filter(Boolean));
 // Unset: every group is there.
 let [list] = await rpc(null, [['tools/list', {}]]);
 const all = names(list);
-check(['notes', 'todos', 'slack', 'vps'].every((g) => groupsIn(all).has(g)), 'unset: all four groups listed');
+check(['notes', 'slack', 'vps'].every((g) => groupsIn(all).has(g)), 'unset: all three groups listed');
 
-// Todos off (fresh install default for productivity.todos).
-let [listed, add, note] = await rpc('todos', [
+// Notes off.
+let [listed, add, info] = await rpc('notes', [
   ['tools/list', {}],
-  ['tools/call', { name: 'todos_add', arguments: { text: 'hidden' } }],
-  ['tools/call', { name: 'notes_create', arguments: { content: 'kept' } }],
+  ['tools/call', { name: 'notes_create', arguments: { content: 'hidden' } }],
+  ['tools/call', { name: 'project_info', arguments: {} }],
 ]);
-const withoutTodos = names(listed);
-check(!withoutTodos.some((n) => n.startsWith('todos_')), 'todos off: no todos_* in tools/list');
-check(withoutTodos.length === all.filter((n) => !n.startsWith('todos_')).length, 'todos off: every other tool still listed');
-check(add?.error?.code === -32602 && add.error.message === 'Unknown tool: todos_add', 'todos off: todos_add is an unknown tool');
-check(db.prepare('SELECT COUNT(*) AS n FROM todos').get().n === 0, 'todos off: nothing written');
-check(/Created note/.test(note?.result?.content?.[0]?.text ?? ''), 'todos off: notes_create still works');
+const withoutNotes = names(listed);
+check(!withoutNotes.some((n) => n.startsWith('notes_')), 'notes off: no notes_* in tools/list');
+check(withoutNotes.length === all.filter((n) => !n.startsWith('notes_')).length, 'notes off: every other tool still listed');
+check(add?.error?.code === -32602 && add.error.message === 'Unknown tool: notes_create', 'notes off: notes_create is an unknown tool');
+check(db.prepare('SELECT COUNT(*) AS n FROM notes').get().n === 0, 'notes off: nothing written');
+check(/^# proj\n/.test(info?.result?.content?.[0]?.text ?? ''), 'notes off: project_info still works');
 
 // Everything a switch can hide is off: only core tools stay.
-[listed, add] = await rpc('notes,todos,slack,vps,schedules,dev_servers,code_index,session_history', [
+[listed, add] = await rpc('notes,slack,vps,schedules,dev_servers,code_index,session_history', [
   ['tools/list', {}],
   ['tools/call', { name: 'vps_list', arguments: {} }],
 ]);
 const core = names(listed);
-check(groupsIn(core).size === 0, 'all off: no notes / todos / slack / vps / schedule / dev server / code index / session history tool listed');
+check(groupsIn(core).size === 0, 'all off: no notes / slack / vps / schedule / dev server / code index / session history tool listed');
 check(['session_flag_set', 'project_info', 'skills_list', 'rules_list'].every((n) => core.includes(n)), 'all off: core tools stay');
 check(add?.error?.message === 'Unknown tool: vps_list', 'all off: vps_list is an unknown tool');
 
@@ -167,7 +166,7 @@ check(/aws-prod/.test(cloudText(cloud)) && /az-staging/.test(cloudText(cloud)), 
 [listed, cloud] = await rpc('aws', [['tools/list', {}], ['tools/call', { name: 'cloud_accounts_list', arguments: {} }]]);
 check(names(listed).includes('cloud_accounts_list'), 'aws off: cloud_accounts_list still listed');
 check(!/aws-prod/.test(cloudText(cloud)) && /az-staging/.test(cloudText(cloud)), 'aws off: only Azure accounts listed');
-[listed, cloud] = await rpc('notes,todos,slack,vps,aws,azure', [
+[listed, cloud] = await rpc('notes,slack,vps,aws,azure', [
   ['tools/list', {}],
   ['tools/call', { name: 'cloud_accounts_list', arguments: {} }],
 ]);

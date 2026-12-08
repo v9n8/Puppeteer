@@ -23,8 +23,6 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve, relative, sep } from 'node:path';
-import { normalizeSource } from './todo-source.mjs';
-import { normDue, normDueTime, normInstant, normStatus, parseEstimate, parsePriority } from './todo-fields.mjs';
 
 let handle = null;
 
@@ -104,7 +102,7 @@ function requireProject() {
 }
 
 /**
- * Where a note / todo goes: `project` (id or name) wins, then scope="global"
+ * Where a note goes: `project` (id or name) wins, then scope="global"
  * (null = no project), else the current project — which `strict` requires.
  */
 function targetProjectId({ scope, project } = {}, { strict = false } = {}) {
@@ -173,9 +171,9 @@ function reorderRows(table, ids, orderBy, { where = '', params = [], label = tab
 // ---- Notes -----------------------------------------------------------------
 
 /**
- * Session (run) ids linked to a note / todo (`note_runs` / `todo_runs`,
- * migration 0044) whose run still exists, comma-separated in link order, as
- * column `linked_runs`. `alias` is the items table alias.
+ * Session (run) ids linked to a note (`note_runs`, migration 0044) whose run
+ * still exists, comma-separated in link order, as column `linked_runs`. `alias`
+ * is the items table alias.
  */
 function linkedRunsCol(links, col, alias) {
   return `(SELECT group_concat(run_id, ', ') FROM (SELECT l.run_id FROM ${links} l
@@ -183,7 +181,6 @@ function linkedRunsCol(links, col, alias) {
     ORDER BY l.linked_at, l.run_id)) AS linked_runs`;
 }
 const NOTE_LINKS = linkedRunsCol('note_runs', 'note_id', 'n');
-const TODO_LINKS = linkedRunsCol('todo_runs', 'todo_id', 't');
 
 export function listNotes({ scope = 'project', limit = 50 } = {}) {
   const projectId = process.env.PUPPETEER_PROJECT_ID || null;
@@ -443,209 +440,6 @@ export function getRun(runId) {
        FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?`,
     )
     .get(runId);
-}
-
-// ---- Todos (global scratchpad) ---------------------------------------------
-//
-// Same invariants as src-tauri/src/commands/todos.rs: `status` is
-// todo|doing|waiting (default todo), `done` and `completed_at` change together
-// (un-doing returns to `todo`), `doing` stamps `started_at` once, every write
-// stamps `updated_at`, and a source link is normalised (lib/todo-source.mjs).
-
-const TODO_COLS = `t.id, t.text, t.done, t.position, t.created_at, t.project_id, t.due_date, t.due_time,
-  t.priority, t.estimate_min, t.estimate_source, t.status, t.snoozed_until, t.remind_at,
-  t.source_type, t.source_ref, t.source_url, t.started_at, t.completed_at, t.actual_min,
-  t.ai_analyzed_at, t.updated_at`;
-
-const TODO_SORTS = {
-  // Open first; earliest deadline (time-less = end of day), no deadline last;
-  // then priority and the list order. Done ones last, newest first.
-  due: `t.done ASC, (t.due_date IS NULL) ASC, t.due_date ASC, COALESCE(t.due_time, '99:99') ASC,
-        t.priority ASC, t.position ASC, t.completed_at DESC, t.created_at DESC`,
-  position: 't.position ASC, t.created_at DESC',
-};
-
-function requireTodo(id) {
-  if (!id) throw new Error('id is required');
-  const row = db().prepare('SELECT id, done, due_date, status, started_at FROM todos WHERE id = ?').get(id);
-  if (!row) throw new Error(`todo not found: ${id}`);
-  return row;
-}
-
-/**
- * scope="project" narrows to the current project's todos; default spans all.
- * sort="due" (default) or "position" (the quick list's manual order).
- */
-export function listTodos({ includeDone = true, scope = 'all', sort = 'due' } = {}) {
-  const order = TODO_SORTS[sort];
-  if (!order) throw new Error('sort must be "due" or "position"');
-  const clauses = [];
-  const params = [];
-  if (!includeDone) clauses.push('t.done = 0');
-  if (scope === 'project') {
-    clauses.push('t.project_id = ?');
-    params.push(requireProject());
-  }
-  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
-  return db()
-    .prepare(
-      `SELECT ${TODO_COLS}, ${TODO_LINKS}, p.name AS project_name
-       FROM todos t LEFT JOIN projects p ON p.id = t.project_id
-       ${where} ORDER BY ${order}`,
-    )
-    .all(...params);
-}
-
-/** New todos go to the top (a position below the current minimum), like the app. */
-export function addTodo({ text, scope = 'project', project, due, due_time, priority, estimate, estimate_min, source_url } = {}) {
-  const t = String(text || '').trim();
-  if (!t) throw new Error('text is required');
-  const dueDate = normDue(due);
-  const dueTime = normDueTime(due_time);
-  if (dueTime && !dueDate) throw new Error('due_time needs a due date');
-  const prio = priority == null || priority === '' ? 2 : parsePriority(priority);
-  const est = parseEstimate(estimate ?? estimate_min);
-  const src = normalizeSource(source_url);
-  const projectId = targetProjectId({ scope, project });
-  const min = db().prepare('SELECT MIN(position) AS m FROM todos').get();
-  const position = (min && min.m != null ? min.m : 0) - 1;
-  const id = randomUUID();
-  const now = nowRfc3339();
-  db()
-    .prepare(
-      `INSERT INTO todos (id, text, done, position, created_at, project_id, due_date, due_time, priority,
-         estimate_min, estimate_source, status, source_type, source_ref, source_url, updated_at)
-       VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, 'todo', ?, ?, ?, ?)`,
-    )
-    .run(
-      id, t, position, now, projectId, dueDate, dueTime, prio, est, est == null ? null : 'user',
-      src?.source_type ?? null, src?.source_ref ?? null, src?.source_url ?? null, now,
-    );
-  return readTodo(id);
-}
-
-export function readTodo(id) {
-  if (!id) throw new Error('id is required');
-  return db()
-    .prepare(
-      `SELECT ${TODO_COLS}, ${TODO_LINKS}, p.name AS project_name
-       FROM todos t LEFT JOIN projects p ON p.id = t.project_id WHERE t.id = ?`,
-    )
-    .get(id);
-}
-
-function writeDone(id, done) {
-  const now = nowRfc3339();
-  db()
-    .prepare(
-      `UPDATE todos SET done = ?,
-         completed_at = CASE WHEN ? = 0 THEN NULL WHEN done = 1 AND completed_at IS NOT NULL THEN completed_at ELSE ? END,
-         status = CASE WHEN ? = 0 AND done = 1 THEN 'todo' ELSE status END,
-         updated_at = ?
-       WHERE id = ?`,
-    )
-    .run(done ? 1 : 0, done ? 1 : 0, now, done ? 1 : 0, now, id);
-  return { id, done: !!done };
-}
-
-export function setTodoDone({ id, done = true } = {}) {
-  requireTodo(id);
-  return writeDone(id, done);
-}
-
-/** Flip done state without having to read it first. */
-export function toggleTodo({ id } = {}) {
-  const row = requireTodo(id);
-  return writeDone(id, !row.done);
-}
-
-/**
- * Patch a todo: text, priority, estimate, status, snooze_until (RFC3339; "" /
- * null clears). Keys left out are untouched.
- */
-export function updateTodo({ id, text, priority, estimate, estimate_min, status, snooze_until } = {}) {
-  const row = requireTodo(id);
-  const sets = [];
-  const params = [];
-  const set = (col, v) => {
-    sets.push(`${col} = ?`);
-    params.push(v);
-  };
-  if (text !== undefined) {
-    const t = String(text ?? '').trim();
-    if (!t) throw new Error('text is required');
-    set('text', t);
-  }
-  if (priority !== undefined && priority !== null) set('priority', parsePriority(priority));
-  const est = estimate !== undefined ? estimate : estimate_min;
-  if (est !== undefined) {
-    const m = parseEstimate(est);
-    set('estimate_min', m);
-    set('estimate_source', m == null ? null : 'user');
-  }
-  if (status !== undefined && status !== null) {
-    const st = normStatus(status);
-    set('status', st);
-    if (st === 'doing' && !row.started_at) set('started_at', nowRfc3339());
-  }
-  if (snooze_until !== undefined) set('snoozed_until', normInstant('snooze_until', snooze_until));
-  if (!sets.length) throw new Error('nothing to update (pass text, priority, estimate, status or snooze_until)');
-  set('updated_at', nowRfc3339());
-  db().prepare(`UPDATE todos SET ${sets.join(', ')} WHERE id = ?`).run(...params, id);
-  return readTodo(id);
-}
-
-/**
- * Set a todo's deadline (`YYYY-MM-DD`, optional `HH:MM` time; no time key
- * keeps the current one), or clear both with an empty / null due.
- */
-export function setTodoDue({ id, due, due_time } = {}) {
-  const row = requireTodo(id);
-  const dueDate = normDue(due);
-  // Like the app: no due_time key keeps the current time (dropped with the
-  // date); null / "" makes it an all-day deadline.
-  const kept = due_time === undefined ? db().prepare('SELECT due_time FROM todos WHERE id = ?').get(row.id).due_time : null;
-  const dueTime = dueDate ? (due_time === undefined ? kept : normDueTime(due_time)) : null;
-  if (normDueTime(due_time ?? null) && !dueDate) throw new Error('due_time needs a due date');
-  db()
-    .prepare('UPDATE todos SET due_date = ?, due_time = ?, updated_at = ? WHERE id = ?')
-    .run(dueDate, dueTime, nowRfc3339(), id);
-  return { id, due_date: dueDate, due_time: dueTime };
-}
-
-export function deleteTodos({ ids } = {}) {
-  const list = normIds(ids);
-  return tx((d) => {
-    // No `foreign_keys` on this connection: drop the session links explicitly.
-    const links = d.prepare('DELETE FROM todo_runs WHERE todo_id = ?');
-    const stmt = d.prepare('DELETE FROM todos WHERE id = ?');
-    const deleted = list.filter((id) => {
-      links.run(id);
-      return stmt.run(id).changes > 0;
-    });
-    return { deleted: deleted.length, requested: list.length };
-  });
-}
-
-export function clearDoneTodos() {
-  return tx((d) => {
-    d.prepare('DELETE FROM todo_runs WHERE todo_id IN (SELECT id FROM todos WHERE done = 1)').run();
-    const r = d.prepare('DELETE FROM todos WHERE done = 1').run();
-    return { deleted: Number(r.changes) };
-  });
-}
-
-/**
- * Move todos (`id` or `ids`) to `project` (id or name), the current project, or
- * no project with scope="global".
- */
-export function setTodoProject({ id, ids, scope = 'project', project } = {}) {
-  const projectId = targetProjectId({ scope, project }, { strict: true });
-  return setRowsProject('todos', 'todo', ids ?? id, projectId, nowRfc3339());
-}
-
-export function reorderTodos({ ids } = {}) {
-  return reorderRows('todos', normIds(ids), 'position ASC, created_at DESC');
 }
 
 // ---- Project info -----------------------------------------------------------

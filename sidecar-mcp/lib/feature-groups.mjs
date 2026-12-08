@@ -4,7 +4,7 @@
 // src-tauri/src/commands/mcp.rs). A hidden tool is left out
 // of tools/list and answers tools/call as an unknown tool.
 
-const PREFIXES = { notes: 'notes_', todos: 'todos_', slack: 'slack_threads_', vps: 'vps_', schedules: 'schedule_', dev_servers: 'dev_server_', code_index: 'code_index' };
+const PREFIXES = { notes: 'notes_', slack: 'slack_threads_', vps: 'vps_', schedules: 'schedule_', dev_servers: 'dev_server_', code_index: 'code_index' };
 // Groups matched by exact name: `session_flag_set` / `session_archive` share the
 // prefix but tidy other sessions; they are not past-session reading.
 const NAMED = { session_history: ['sessions_recent', 'sessions_search', 'session_read'] };
@@ -12,7 +12,7 @@ const NAMED = { session_history: ['sessions_recent', 'sessions_search', 'session
 // `git_accounts_list` has no group: code hosting is core.
 const SHARED = { cloud_accounts_list: ['aws', 'azure'] };
 
-/** `"todos, vps"` → Set {todos, vps}. Unknown names are kept but match nothing. */
+/** `"notes, vps"` → Set {notes, vps}. Unknown names are kept but match nothing. */
 export function disabledGroups(value) {
   return new Set(String(value ?? '').split(',').map((g) => g.trim()).filter(Boolean));
 }

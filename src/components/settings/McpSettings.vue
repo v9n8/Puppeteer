@@ -175,7 +175,6 @@ interface Builtin extends BuiltinInfo {
 const PUPPETEER_TOOL_GROUPS: { label: string; features?: string[] }[] = [
   { label: '📝 notes_list / read / search / create / update / append / set_project / reorder / delete', features: ['productivity.notes'] },
   { label: '🧠 sessions_recent / search / read', features: ['sessions.cross_session_search'] },
-  { label: '✅ todos_list / add / set_due / done / update / set_project / reorder / delete / clear_done', features: ['productivity.todos'] },
   { label: '📁 project_info / projects_list / projects_create / repos_list / repos_add / repos_remove / file_tree' },
   { label: '🔀 git_status / git_diff / git_accounts_list' },
   { label: '🖥️ vps_list / vps_run', features: ['infra_access.vps'] },

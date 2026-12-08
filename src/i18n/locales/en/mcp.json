@@ -5,8 +5,8 @@
     "builtin": {
       "active": "Built-in · active",
       "disabled": "Built-in · disabled",
-      "description": "Puppeteer's own data, as {tools} tools: notes, todos, past sessions (search and read), projects and repos, the project's file tree and git, Slack threads the app saved, the Skills and Rules library, managed VPS and cloud accounts, dev servers, the code index, and schedule and MCP server proposals.",
-      "purpose": "Lets the AI use what you keep in Puppeteer without pasting it into the prompt: recall an earlier session, write a note or todo, look up a rule, run a command on a managed server.",
+      "description": "Puppeteer's own data, as {tools} tools: notes, past sessions (search and read), projects and repos, the project's file tree and git, Slack threads the app saved, the Skills and Rules library, managed VPS and cloud accounts, dev servers, the code index, and schedule and MCP server proposals.",
+      "purpose": "Lets the AI use what you keep in Puppeteer without pasting it into the prompt: recall an earlier session, write a note, look up a rule, run a command on a managed server.",
       "settings": "Google settings",
       "needsClient": "Built-in · needs OAuth client",
       "noAccount": "Built-in · no account",
