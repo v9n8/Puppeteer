@@ -13,6 +13,7 @@ import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import ItemListPane from '@/components/items/ItemListPane.vue'
 import { useFloatingWindow } from '@/composables/useFloatingWindow'
 import { itemListSelectEvent, type ItemListSelect } from '@/lib/itemListWindow'
+import { openSecretNotesFromPopout } from '@/lib/secretNotesWindow'
 import { refreshTray } from '@/lib/tray'
 import { notesPath } from '@/lib/screenRoutes'
 
@@ -115,6 +116,7 @@ onBeforeUnmount(() => {
       :pinned="pinned"
       @selected="onSelected"
       @toggle-pin="togglePin"
+      @open-secret="openSecretNotesFromPopout($event ? { id: $event } : {})"
     />
     <!-- The pop-out doesn't mount the main app's dialog/toast hosts. -->
     <ConfirmModal />

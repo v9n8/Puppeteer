@@ -21,6 +21,13 @@ export interface NotesScopeLocation {
   id: string | null
 }
 
+/** Where the screen is asked to go (an opener, a link, the switch); unset = keep. */
+export interface NotesSelect {
+  scope?: NotesScope
+  projectId?: string | null
+  id?: string | null
+}
+
 /** The old Secret notes screen; its links land on the Notes screen in scope Secret. */
 export const LEGACY_SECRET_NOTES_PATH = '/secret-notes'
 

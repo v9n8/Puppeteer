@@ -1,10 +1,12 @@
 <script setup lang="ts">
-// Left pane of the Secret notes window — the sibling of ItemSidebar, same
-// layout: search + the window's pin / lock, project filter + "+ New", then the
-// notes list (notes/NoteListPanel: filters, sort, groups, drag to reorder).
-// The footer holds the vault itself: the auto-lock note and Change password.
+// Left pane of the Notes screen in scope Secret or All — the sibling of
+// ItemSidebar, same layout: search + the window's pin / lock, project filter +
+// "+ New", then the notes list (notes/NoteListPanel: filters, sort, groups, drag
+// to reorder). The footer holds the vault itself: the auto-lock note and Change
+// password.
 //
-// A row has no preview: the content is only fetched on Reveal.
+// A secret row has no preview (the content is only fetched on Reveal), and a
+// secret note is found by its title only: a hint under the search says so.
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -20,15 +22,18 @@ import {
 import { AppSelect, Banner, Button, Input, Spinner } from '@/components/ui'
 import NoteListPanel from '@/components/notes/NoteListPanel.vue'
 import type { ListRow } from '@/lib/noteListView'
+import type { NotesScope } from '@/lib/noteWork'
 import { AUTO_LOCK_CHOICES } from '@/lib/secretVaultTimers'
 import { listPaneClass, listPaneHeadClass } from '@/components/listDetail/rowStyles'
 
-const props = defineProps<{
-  /** Every secret note, unfiltered: the list filters, sorts and groups them. */
+defineProps<{
+  /** Every note of the scope, unfiltered: the list filters, sorts and groups them. */
   rows: ListRow[]
-  /** True when the vault holds no note at all (vs. none matching the filters). */
+  scope: Extract<NotesScope, 'all' | 'secret'>
+  /** True when the scope holds no note at all (vs. none matching the filters). */
   emptyVault: boolean
-  selectedId: string | null
+  /** `kind:id` of the selected row. */
+  selectedKey: string | null
   projectOptions: { value: string; label: string }[]
   /** project id → name, for the chips and group headers. */
   projectNames: Record<string, string>
@@ -48,7 +53,7 @@ const projectFilter = defineModel<string>('project', { required: true })
 const mergePassword = defineModel<string>('mergePassword', { required: true })
 
 const emit = defineEmits<{
-  select: [id: string]
+  select: [row: ListRow]
   add: []
   /** Drag to reorder: every secret note's id in the new order. */
   reorder: [ids: string[]]
@@ -66,13 +71,12 @@ const autoLockOptions = computed(() =>
 )
 
 const panel = ref<InstanceType<typeof NoteListPanel> | null>(null)
-const selectedKey = computed(() => (props.selectedId ? `secret:${props.selectedId}` : null))
 
 defineExpose({
   /** The rows the list holds, in its order. */
   visibleRows: computed<ListRow[]>(() => panel.value?.visibleRows ?? []),
   /** Show a note opened from elsewhere (clears what hides it, expands its group). */
-  reveal: (id: string) => panel.value?.reveal(`secret:${id}`),
+  reveal: (key: string) => panel.value?.reveal(key),
 })
 </script>
 
@@ -132,6 +136,7 @@ defineExpose({
           {{ t('secretNotes.new') }}
         </Button>
       </div>
+      <p class="text-2xs text-muted-foreground">{{ t('notesScope.searchHint') }}</p>
     </div>
 
     <NoteListPanel
@@ -139,11 +144,11 @@ defineExpose({
       v-model:search="search"
       v-model:project="projectFilter"
       :rows="rows"
-      scope="secret"
+      :scope="scope"
       :selected-key="selectedKey"
       :project-names="projectNames"
       :empty-store="emptyVault"
-      @select="emit('select', $event.id)"
+      @select="emit('select', $event)"
       @reorder="(_kind, ids) => emit('reorder', ids)"
     >
       <template #before>

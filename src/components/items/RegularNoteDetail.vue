@@ -1,0 +1,365 @@
+<script setup lang="ts">
+// The detail of one regular note — header, field row, the markdown body or its
+// inline editor — with everything done to that note: rename, edit, project and
+// work fields, delete, Make secret, Copy ID and the linked sessions. Shared by
+// the Notes list (components/items/ItemListPane.vue, scope Regular) and the
+// merged list of scope All (components/secretNotes/SecretNotesPane.vue), so a
+// regular note reads and edits the same in both. The host keys it by note id:
+// another note is a fresh detail.
+//
+// ✎ edits inline, ⌘/Ctrl+Enter saves, Esc cancels, clicking the title renames.
+// Sessions live in the main window: opening a linked one or starting a new one
+// is a request to it (WINDOW_OPEN_RUN / WINDOW_NEW_SESSION, App.vue).
+import { computed, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { emit as emitEvent } from '@tauri-apps/api/event'
+import ItemHeader from '@/components/items/ItemHeader.vue'
+import ItemBody from '@/components/items/ItemBody.vue'
+import ItemFields from '@/components/items/ItemFields.vue'
+import FindBar from '@/components/FindBar.vue'
+import { useConfirm } from '@/composables/useConfirm'
+import { useToast } from '@/composables/useToast'
+import { usePageFind } from '@/composables/usePageFind'
+import { useFeaturesStore } from '@/stores/features'
+import { useNotesStore, type Note } from '@/stores/notes'
+import { errorCode } from '@/stores/slackThreads'
+import { ITEM_CHANGED, type ItemKind } from '@/lib/itemWindow'
+import {
+  WINDOW_NEW_SESSION,
+  WINDOW_OPEN_RUN,
+  linkReference,
+  linkTargetRun,
+  listTargetRuns,
+  unlinkTargetRun,
+  type SessionLink,
+  type WindowNewSession,
+  type WindowOpenRun,
+} from '@/lib/sessionLinks'
+import { firstLine } from '@/lib/itemText'
+import { secretNoteFromNote, vaultError } from '@/lib/secretVault'
+
+const props = defineProps<{
+  noteId: string
+  /** The row that takes the selection once this note is deleted, handed back by `removed`. */
+  nextKey: string | null
+}>()
+
+const emit = defineEmits<{
+  /** Deleted from here; `nextKey` was the host's pick for the next selection. */
+  removed: [nextKey: string | null]
+  /** Deleted elsewhere (another window, the AI): an unsaved draft went to the clipboard. */
+  gone: []
+  /** Moved into the vault (`id` = the secret note), or null: the vault is locked or missing. */
+  openSecret: [id: string | null]
+}>()
+
+const { t } = useI18n()
+const { toast } = useToast()
+const { confirm } = useConfirm()
+const notes = useNotesStore()
+const features = useFeaturesStore()
+
+/** What this detail shows, for the link commands and ITEM_CHANGED. */
+const kind: ItemKind = 'note'
+/** "Make secret": into the vault, then shown there. */
+const canSecret = computed(() => features.allows('note.makeSecret'))
+
+const item = computed<Note | null>(() => notes.notes.find((n) => n.id === props.noteId) ?? null)
+
+/** Sessions linked to the note. */
+const links = ref<SessionLink[]>([])
+let linksSeq = 0
+async function loadLinks() {
+  const seq = ++linksSeq
+  try {
+    const list = await listTargetRuns({ kind, id: props.noteId })
+    if (seq === linksSeq) links.value = list
+  } catch {
+    /* an extra: keep what is shown */
+  }
+}
+
+const editing = ref(false)
+const renaming = ref(false)
+const bodyRef = ref<InstanceType<typeof ItemBody> | null>(null)
+
+// ⌘F searches the note as it reads (not its edit fields); an edit re-renders it,
+// which detaches the old matches.
+const bodyWrapEl = ref<HTMLElement | null>(null)
+const find = usePageFind(computed(() => (editing.value ? null : bodyWrapEl.value)))
+const findOpen = find.open
+watch([item, editing], () => (editing.value ? find.closeFind() : find.refresh()))
+
+/** Leaving unsaved edits takes a confirm; true = go ahead. */
+async function confirmDiscard(): Promise<boolean> {
+  if (!editing.value || !bodyRef.value?.dirty) return true
+  return confirm({
+    title: t('item.confirm.discardTitle'),
+    message: t('item.confirm.discardMessage'),
+    confirmLabel: t('item.confirm.discard'),
+  })
+}
+
+/** Set while this detail deletes the note: its vanishing is then not "deleted elsewhere". */
+let removing = false
+
+// The note vanished (deleted elsewhere or by the AI). An unsaved draft is not
+// dropped silently: it goes to the clipboard.
+watch(item, (now, before) => {
+  if (now || !before || removing) return
+  if (editing.value && bodyRef.value?.dirty) void rescueDraft(bodyRef.value.draftText(), 'deleted')
+  editing.value = false
+  emit('gone')
+})
+
+async function rescueDraft(text: string, why: 'deleted' | 'locked') {
+  const [copied, lost] = why === 'deleted'
+    ? ['item.deletedNoteDraftCopied', 'item.deletedNoteDraftLost']
+    : ['notesScope.lockedDraftCopied', 'notesScope.lockedDraftLost']
+  try {
+    await navigator.clipboard.writeText(text)
+    toast.info(t(copied))
+  } catch {
+    toast.error(t(lost))
+  }
+}
+
+// ── Writes ──────────────────────────────────────────────────────────────────
+
+/** Tell the other webviews (other windows, the main window's picker / menus). */
+function announce() {
+  emitEvent(ITEM_CHANGED, { kind }).catch(() => {})
+}
+
+function startEdit() {
+  if (!item.value) return
+  renaming.value = false
+  editing.value = true
+}
+
+// Esc / Cancel: a stray Esc must not silently drop a hand-written draft.
+async function cancelEdit() {
+  if (!(await confirmDiscard())) return
+  editing.value = false
+}
+
+function onSaved() {
+  editing.value = false
+  announce()
+}
+
+function startRename() {
+  if (!item.value) return
+  renaming.value = true
+}
+
+/**
+ * The notes store swallows a failed write (rolled back, `error` set). Say so in a
+ * toast and clear `error`: the sidebar's banner is for a list that failed to load.
+ */
+function toastWriteError(key: 'item.saveFailed' | 'item.deleteFailed'): boolean {
+  if (!notes.error) return false
+  toast.error(t(key, { error: notes.error }))
+  notes.error = null
+  return true
+}
+
+async function commitRename(title: string) {
+  renaming.value = false
+  const n = item.value
+  if (!n || !title || title === n.title) return
+  notes.error = null
+  // On failure the store has put the old title back.
+  await notes.update(n.id, title, n.content)
+  if (toastWriteError('item.saveFailed')) return
+  announce()
+}
+
+async function setProject(next: string | null) {
+  const it = item.value
+  if (!it || next === it.project_id) return
+  await notes.setProject(it.id, next)
+  announce()
+}
+
+/** Status / priority / deadline from the field row: saved at once, no edit mode. */
+async function setFields(patch: Partial<Pick<Note, 'due_date' | 'due_time' | 'priority' | 'status'>>) {
+  const it = item.value
+  if (!it || !Object.keys(patch).length) return
+  notes.error = null
+  // On failure the store has put the old values back.
+  if (!(await notes.setFields(it.id, patch))) {
+    toast.error(t('noteFields.saveFailed', { error: notes.error }))
+    notes.error = null
+    return
+  }
+  announce()
+}
+
+async function remove() {
+  const it = item.value
+  if (!it) return
+  const ok = await confirm({
+    title: t('item.confirm.deleteNoteTitle'),
+    message: t('item.confirm.deleteNoteMessage'),
+    confirmLabel: t('common.delete'),
+  })
+  if (!ok) return
+  const next = props.nextKey
+  editing.value = false
+  notes.error = null
+  removing = true
+  await notes.remove(it.id)
+  removing = false
+  // The store put the note back: it stays selected.
+  if (toastWriteError('item.deleteFailed')) return
+  emit('removed', next)
+  announce()
+}
+
+/** Move the note into the vault (the vault must be unlocked), then show it there. */
+async function makeSecret() {
+  const it = item.value
+  if (!it) return
+  const ok = await confirm({
+    title: t('secretNotes.makeSecret.title'),
+    message: t('secretNotes.makeSecret.message'),
+    confirmLabel: t('secretNotes.makeSecret.confirm'),
+  })
+  if (!ok) return
+  try {
+    const moved = await secretNoteFromNote(it.id)
+    editing.value = false
+    removing = true
+    await notes.fetchNotes()
+    removing = false
+    toast.success(t('secretNotes.makeSecret.done'))
+    emit('openSecret', moved.id)
+  } catch (e) {
+    removing = false
+    const { code } = vaultError(e)
+    if (code === 'vault_locked' || code === 'vault_missing') {
+      toast.info(t(`secretNotes.makeSecret.${code === 'vault_locked' ? 'needUnlock' : 'needVault'}`))
+      emit('openSecret', null)
+    } else {
+      toast.error(code ? t(`secretNotes.errors.${code}`) : String(e))
+    }
+  }
+}
+
+const copiedId = ref(false)
+async function copyId() {
+  try {
+    await navigator.clipboard.writeText(props.noteId)
+    copiedId.value = true
+    setTimeout(() => (copiedId.value = false), 1500)
+    toast.success(t('item.idCopied'))
+  } catch {
+    toast.error(t('common.copyFailed'))
+  }
+}
+
+// ── Linked sessions ─────────────────────────────────────────────────────────
+
+function openRun(link: SessionLink) {
+  emitEvent(WINDOW_OPEN_RUN, { projectId: link.projectId, runId: link.runId } satisfies WindowOpenRun).catch(
+    () => {},
+  )
+}
+
+async function unlinkRun(link: SessionLink) {
+  const snapshot = links.value.slice()
+  links.value = links.value.filter((l) => l.runId !== link.runId)
+  try {
+    await unlinkTargetRun({ kind, id: props.noteId }, link.runId)
+  } catch (e) {
+    links.value = snapshot
+    toast.error(t('sessionLink.unlinkFailed', { error: errorCode(e).detail }))
+  }
+}
+
+async function linkRun(runId: string) {
+  try {
+    await linkTargetRun({ kind, id: props.noteId }, runId, 'manual')
+    await loadLinks()
+  } catch (e) {
+    toast.error(t('sessionLink.linkFailed', { error: errorCode(e).detail }))
+  }
+}
+
+/**
+ * Ask the main window for a new session in the note's project, its composer
+ * prefilled with the note's reference; it links the note once the run exists.
+ */
+function newSession() {
+  const it = item.value
+  if (!it) return
+  if (!it.project_id) {
+    toast.info(t('item.needProject'))
+    return
+  }
+  const title = it.title.trim() || firstLine(it.content) || t('item.untitled')
+  emitEvent(WINDOW_NEW_SESSION, {
+    projectId: it.project_id,
+    text: linkReference(kind, it.id, title),
+    target: { kind, id: it.id },
+  } satisfies WindowNewSession).catch((e) => toast.error(String(e)))
+}
+
+onMounted(() => void loadLinks())
+
+defineExpose({
+  confirmDiscard,
+  /** An edit with unsaved changes is open. */
+  hasUnsavedEdit: () => editing.value && !!bodyRef.value?.dirty,
+  /** Editing (saved or not): the host holds back reloads and filter changes. */
+  isEditing: () => editing.value,
+  loadLinks,
+  /** The vault locked under scope All and takes this detail away: an unsaved edit goes to the clipboard. */
+  rescueLockedEdit: () => {
+    if (editing.value && bodyRef.value?.dirty) void rescueDraft(bodyRef.value.draftText(), 'locked')
+  },
+})
+</script>
+
+<template>
+  <section v-if="item" class="flex min-w-0 flex-1 flex-col">
+    <ItemHeader
+      :item="item"
+      :links="links"
+      :renaming="renaming"
+      :editing="editing"
+      :can-save="!!bodyRef?.canSave"
+      :saving="!!bodyRef?.saving"
+      :copied-id="copiedId"
+      :can-make-secret="canSecret"
+      @start-rename="startRename"
+      @commit-rename="commitRename"
+      @cancel-rename="renaming = false"
+      @edit="startEdit"
+      @cancel-edit="cancelEdit"
+      @save="bodyRef?.save()"
+      @open-run="openRun"
+      @unlink-run="unlinkRun"
+      @link-run="linkRun"
+      @new-session="newSession"
+      @copy-id="copyId"
+      @make-secret="makeSecret"
+      @delete="remove"
+    />
+    <ItemFields :item="item" @set-project="setProject" @set-fields="setFields" />
+    <!-- Zero-height anchor: the ⌘F bar floats over the body's top edge. -->
+    <div v-if="findOpen" class="relative z-20 h-0 shrink-0">
+      <FindBar :find="find" class="absolute top-2 right-4" />
+    </div>
+    <div ref="bodyWrapEl" class="flex min-h-0 flex-1 flex-col">
+      <ItemBody
+        ref="bodyRef"
+        :item="item"
+        :editing="editing"
+        @saved="onSaved"
+        @cancel="cancelEdit"
+      />
+    </div>
+  </section>
+</template>

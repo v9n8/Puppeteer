@@ -8,6 +8,7 @@ import {
   ENTRY_FEATURES,
   FALLBACK_PATH,
   MENU_ACTION_FEATURES,
+  NOTES_SCREEN_FEATURE,
   allowsFeature,
   confirmOnKey,
   entryOn,
@@ -80,6 +81,23 @@ test('isFeatureOn reads modules and props', () => {
   assert.equal(isFeatureOn(tree, 'productivity'), true)
   assert.equal(isFeatureOn(tree, 'productivity.notes'), true)
   assert.equal(isFeatureOn(tree, 'productivity.calendar'), false)
+})
+
+test('an id joined with | is on when any part is: the Notes screen needs notes or the vault', () => {
+  assert.equal(isFeatureOn(tree, 'productivity.calendar|productivity.notes'), true)
+  assert.equal(isFeatureOn(tree, 'productivity.calendar|code_hosting.pr_inbox'), false)
+  assert.deepEqual(NOTES_SCREEN_FEATURE.split('|'), ['productivity.notes', 'productivity.secret_vault'])
+  const on = (notes, vault) => [{
+    module: 'productivity',
+    enabled: true,
+    locked: false,
+    props: [prop('productivity.notes', notes), prop('productivity.secret_vault', vault)],
+  }]
+  assert.equal(isFeatureOn(on(true, false), NOTES_SCREEN_FEATURE), true)
+  assert.equal(isFeatureOn(on(false, true), NOTES_SCREEN_FEATURE), true)
+  assert.equal(isFeatureOn(on(false, false), NOTES_SCREEN_FEATURE), false)
+  assert.equal(fallbackPath('/notes', [{ path: '/notes', feature: NOTES_SCREEN_FEATURE }], on(false, true)), null)
+  assert.equal(fallbackPath('/notes', [{ path: '/notes', feature: NOTES_SCREEN_FEATURE }], on(false, false)), FALLBACK_PATH)
 })
 
 test('a module that is off turns its props off, except locked ones', () => {
@@ -242,6 +260,7 @@ test('gated ids exist in the backend registry', () => {
       .map((flag) => popoutFeature(`?${flag}=1`)),
     popoutFeature('?itemListWindow=1&kind=note'),
     ...Object.values(ENTRY_FEATURES).flat(),
+    NOTES_SCREEN_FEATURE,
   ])
   for (const [file, pattern] of [
     ['../navigation.ts', /feature: '([\w.]+)'/g],
@@ -258,7 +277,7 @@ test('gated ids exist in the backend registry', () => {
     }
   }
   assert.ok(used.size >= 10, `found ${used.size} ids`)
-  for (const id of used) assert.ok(registry.has(id), `${id} is not in the registry`)
+  for (const id of [...used].flatMap((u) => u.split('|'))) assert.ok(registry.has(id), `${id} is not in the registry`)
 })
 
 test('featureRows: a prop under a module that is off shows its own value, dimmed', () => {

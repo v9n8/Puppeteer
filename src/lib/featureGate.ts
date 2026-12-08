@@ -43,11 +43,19 @@ export interface ModuleState {
 export type FeatureTree = ModuleState[]
 
 /**
+ * The Notes screen shows regular notes, secret notes or both: it is there while
+ * either feature is on (a vault without regular notes is Secret only, DEC-8).
+ */
+export const NOTES_SCREEN_FEATURE = 'productivity.notes|productivity.secret_vault'
+
+/**
  * Whether a module (`productivity`) or prop (`productivity.notes`) is on.
  * A prop inside a module that is off is already off in the tree; a prop with a
  * missing dependency stays on (degraded). An id the tree does not know is off.
+ * `a|b` is on when any of them is (an entry two features share).
  */
 export function isFeatureOn(tree: FeatureTree, id: string): boolean {
+  if (id.includes('|')) return id.split('|').some((part) => isFeatureOn(tree, part))
   for (const m of tree) {
     if (m.module === id) return m.enabled
     const prop = m.props.find((p) => p.id === id)

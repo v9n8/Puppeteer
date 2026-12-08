@@ -1,0 +1,11 @@
+{
+  "scope": {
+    "regular": "Thường",
+    "all": "Tất cả",
+    "secret": "Bí mật"
+  },
+  "scopeLabel": "Phạm vi",
+  "searchHint": "Ghi chú bí mật chỉ tìm theo tiêu đề.",
+  "lockedDraftCopied": "Kho đã khoá — nội dung ghi chú chưa lưu đã được chép vào clipboard.",
+  "lockedDraftLost": "Kho đã khoá và không chép được nội dung ghi chú chưa lưu."
+}

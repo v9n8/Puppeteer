@@ -1,0 +1,11 @@
+{
+  "scope": {
+    "regular": "Regular",
+    "all": "All",
+    "secret": "Secret"
+  },
+  "scopeLabel": "Show",
+  "searchHint": "Secret notes are searched by title only.",
+  "lockedDraftCopied": "The vault locked — your unsaved note text was copied to the clipboard.",
+  "lockedDraftLost": "The vault locked and your unsaved note text could not be copied."
+}

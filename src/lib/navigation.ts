@@ -15,6 +15,7 @@ import {
   Slack,
   StickyNote,
 } from 'lucide-vue-next'
+import { NOTES_SCREEN_FEATURE } from '@/lib/featureGate'
 import type { DetachableScreen } from '@/lib/windowPlacementCore'
 import type { SidebarGroupId } from '@/lib/sidebarNav'
 
@@ -56,7 +57,7 @@ export const NAV_ROUTES: NavRoute[] = [
   { path: '/schedules', labelKey: 'nav.schedules', icon: CalendarClock, group: 'work', feature: 'orchestration.schedules' },
   { path: '/search', labelKey: 'nav.search', icon: Search, group: 'work', sidebar: false, feature: 'sessions.cross_session_search' },
     // The router's screen guard sends a screen to its own window when that is where the user keeps it.
-  { path: '/notes', labelKey: 'item.navNotes', icon: StickyNote, group: 'mine', feature: 'productivity.notes', screen: 'notes' },
+  { path: '/notes', labelKey: 'item.navNotes', icon: StickyNote, group: 'mine', feature: NOTES_SCREEN_FEATURE, screen: 'notes' },
   { path: '/calendar', labelKey: 'nav.calendar', icon: CalendarDays, group: 'mine', feature: 'productivity.calendar', screen: 'calendar' },
   { path: '/pr-inbox', labelKey: 'nav.prInbox', icon: GitPullRequest, group: 'mine', feature: 'code_hosting.pr_inbox', screen: 'pr-inbox' },
   { path: '/slack', labelKey: 'slackThread.nav', icon: Slack, group: 'mine', feature: 'integrations.slack', screen: 'slack' },

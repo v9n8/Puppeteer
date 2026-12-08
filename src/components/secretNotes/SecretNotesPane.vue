@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// The body of the Secret notes screen — the vault of notes sealed with a password
-// (backend src-tauri/src/secret_vault.rs) — drawn in its own window
-// (views/SecretNotesWindow.vue, `mode="window"`) or as the `/secret-notes` screen of
-// the main window (views/SecretNotesView.vue, `mode="main"`), laid out like the Notes
-// window:
+// The Notes screen in scope Secret or All (components/notes/NotesWorkspace.vue) — the
+// vault of notes sealed with a password (backend src-tauri/src/secret_vault.rs) — in
+// the Notes window (`mode="window"`) or the main window (`mode="main"`). In All
+// (`includeRegular`) the list also holds the regular notes, whose detail is
+// components/items/RegularNoteDetail.vue; "+ New" there opens the capture window.
 //
 //   ┌ sidebar: search · pin (window only) · lock, │ detail header: title / meta · │
 //   │ project filter + New,                       │ [project] | 👁 ⧉ ✎ ⋯           │
@@ -29,25 +29,28 @@ import { useI18n } from 'vue-i18n'
 import { type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { Eye, ShieldCheck, Timer } from 'lucide-vue-next'
-import { Button, InfoTip, Input, Modal, Textarea } from '@/components/ui'
+import { InfoTip, Input, Textarea } from '@/components/ui'
 import SecretNotesSidebar from '@/components/secretNotes/SecretNotesSidebar.vue'
 import SecretNoteHeader from '@/components/secretNotes/SecretNoteHeader.vue'
 import VaultGate from '@/components/secretNotes/VaultGate.vue'
+import VaultPasswordDialog from '@/components/secretNotes/VaultPasswordDialog.vue'
+import RegularNoteDetail from '@/components/items/RegularNoteDetail.vue'
 import NoteFieldsSection from '@/components/notes/NoteFieldsSection.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useRegularNoteRows } from '@/composables/useRegularNoteRows'
 import { setVaultOpenHere } from '@/composables/useVaultOpenGuard'
 import { useProjectsStore } from '@/stores/projects'
 import type { SecretNotesWindowSelect } from '@/lib/secretNotesWindow'
+import { openItemCreateWindow } from '@/lib/itemWindow'
 import { parseAutoLockMinutes, revealCountdown } from '@/lib/secretVaultTimers'
-import { EMPTY_WORK, patchFor, type NoteFieldsPatch, type NoteWorkFields } from '@/lib/noteWork'
+import { EMPTY_WORK, patchFor, type NoteFieldsPatch, type NoteKind, type NoteWorkFields } from '@/lib/noteWork'
 import {
   MAX_SECRET_CONTENT,
   REVEAL_SECS,
   contentBytes,
   lockOutcome,
   onVaultChanged,
-  passwordProblem,
   secretNoteCopy,
   secretNoteCreate,
   secretNoteDelete,
@@ -57,7 +60,6 @@ import {
   secretNoteUpdate,
   secretNotesList,
   secretNotesReorder,
-  vaultChangePassword,
   vaultError,
   vaultLock,
   vaultMergeOld,
@@ -77,6 +79,8 @@ const props = defineProps<{
   noteId?: string | null
   /** Window mode: the window is pinned on top (the main window has no pin). */
   pinned?: boolean
+  /** Scope All: the regular notes join the list. */
+  includeRegular?: boolean
 }>()
 
 const emit = defineEmits<{ togglePin: [] }>()
@@ -112,9 +116,14 @@ async function refresh() {
   } catch (e) {
     loadError.value = errText(e)
   }
-  if (!status.value?.unlocked) forgetOpen()
-  else if (heldDraft) restoreDraft()
-  else if (selectedId.value && !notes.value.some((n) => n.id === selectedId.value)) dropSelection()
+  if (!status.value?.unlocked) {
+    // All: the gate takes a regular note's detail away too.
+    regularRef.value?.rescueLockedEdit()
+    forgetOpen()
+  } else if (heldDraft) restoreDraft()
+  else if (selectedKind.value === 'secret' && selectedId.value && !notes.value.some((n) => n.id === selectedId.value)) {
+    dropSelection()
+  }
 }
 
 /** Drop everything sensitive the window holds (on lock), but an unsaved draft. */
@@ -122,7 +131,7 @@ function forgetOpen() {
   if (dirty.value) holdDraft()
   hideContent()
   clearDraft()
-  selectedId.value = null
+  setSelection('secret', null)
   // Not the recovery key: it must survive a lock until acknowledged.
   closePasswordDialog(true)
   mergePassword.value = ''
@@ -165,9 +174,18 @@ const search = ref('')
 /** '' = all projects, NO_PROJECT = notes without one, else a project id. */
 const projectFilter = ref<string>(contextProjectId.value ?? '')
 
+const regularRef = ref<InstanceType<typeof RegularNoteDetail> | null>(null)
+const regularRows = useRegularNoteRows(
+  computed(() => !!props.includeRegular),
+  () => !!regularRef.value?.isEditing(),
+)
+
 // The vault lists notes in `position` order: the index is the Manual rank, and it
 // follows an optimistic reorder before the vault is read again.
-const rows = computed<ListRow[]>(() => notes.value.map((m, i) => secretListRow({ ...m, position: i })))
+const rows = computed<ListRow[]>(() => [
+  ...regularRows.value,
+  ...notes.value.map((m, i) => secretListRow({ ...m, position: i })),
+])
 
 const sidebarRef = ref<InstanceType<typeof SecretNotesSidebar> | null>(null)
 /** The rows the list shows (filters, search, sort and groups applied), in its order. */
@@ -193,7 +211,7 @@ const projectNames = computed<Record<string, string>>(() =>
 
 const projectOptions = computed(() => {
   const ids = new Set<string>()
-  for (const n of notes.value) if (n.project_id) ids.add(n.project_id)
+  for (const r of rows.value) if (r.projectId) ids.add(r.projectId)
   if (projectFilter.value && projectFilter.value !== NO_PROJECT) ids.add(projectFilter.value)
   const named = [...ids]
     .map((id) => ({ value: id, label: projectNames.value[id] ?? id }))
@@ -207,33 +225,74 @@ const projectOptions = computed(() => {
 
 // ── Selection ──────────────────────────────────────────────────────────────────
 
+/** In All a row may be a regular note: the selection is a kind and an id. */
+const selectedKind = ref<NoteKind>('secret')
 const selectedId = ref<string | null>(null)
-const selected = computed(() => notes.value.find((n) => n.id === selectedId.value) ?? null)
+const selected = computed(() =>
+  selectedKind.value === 'secret' ? notes.value.find((n) => n.id === selectedId.value) ?? null : null,
+)
+/** The regular note whose detail shows (All only). */
+const regularId = computed(() =>
+  props.includeRegular && selectedKind.value === 'note' && !creatingNew.value ? selectedId.value : null,
+)
 
-async function select(id: string | null) {
-  if (id === selectedId.value && !creatingNew.value) return
+function setSelection(kind: NoteKind, id: string | null) {
+  selectedKind.value = kind
+  selectedId.value = id
+}
+
+/** Select `row`; none = nothing selected. */
+function setSelectionTo(row: Pick<ListRow, 'kind' | 'id'> | undefined) {
+  setSelection(row?.kind ?? 'secret', row?.id ?? null)
+}
+
+async function select(kind: NoteKind, id: string | null) {
+  if (kind === selectedKind.value && id === selectedId.value && !creatingNew.value) return
   if (!(await confirmDiscard())) return
   clearDraft()
   hideContent()
-  selectedId.value = id
-  if (id) revealRow(id)
-}
-
-/** Make a row visible under the filters (a note asked for from elsewhere). */
-function revealRow(id: string) {
-  sidebarRef.value?.reveal(id)
+  setSelection(kind, id)
+  // A note asked for from elsewhere: make its row visible under the filters.
+  if (id) sidebarRef.value?.reveal(`${kind}:${id}`)
 }
 
 function selectFirst() {
   const wanted = initialId && notes.value.some((n) => n.id === initialId) ? initialId : null
-  selectedId.value = wanted ?? visible.value[0]?.id ?? null
+  setSelectionTo(wanted ? { kind: 'secret', id: wanted } : visible.value[0])
 }
 
 /** The selected note vanished (deleted here or on another synced device). */
 function dropSelection() {
   if (editing.value && !creatingNew.value) clearDraft()
   hideContent()
-  selectedId.value = visible.value[0]?.id ?? null
+  setSelectionTo(visible.value[0])
+}
+
+/** The row after the selected one (else before): it takes over when the note is deleted. */
+const nextKey = computed(() => {
+  const list = visible.value
+  const i = list.findIndex((r) => r.kind === selectedKind.value && r.id === selectedId.value)
+  if (i < 0) return null
+  return (list[i + 1] ?? list[i - 1])?.key ?? null
+})
+
+/** Select the row with `key`, else the first one. */
+function selectKey(key: string | null) {
+  setSelectionTo(visible.value.find((r) => r.key === key) ?? visible.value[0])
+}
+
+// Out of All: a selected regular note leaves the list (the host asked about its edit first).
+watch(
+  () => props.includeRegular,
+  (on) => {
+    if (!on && selectedKind.value === 'note') setSelectionTo(visible.value.find((r) => r.kind === 'secret'))
+  },
+)
+
+/** Make secret from a regular note in All: show it in the vault (null: the vault locked meanwhile). */
+async function onMadeSecret(id: string | null) {
+  await refresh()
+  if (id) await select('secret', id)
 }
 
 // ── Reveal / copy ──────────────────────────────────────────────────────────────
@@ -358,7 +417,7 @@ function restoreDraft() {
   const exists = d.id !== null && notes.value.some((n) => n.id === d.id)
   hideContent()
   creatingNew.value = !exists
-  if (exists) selectedId.value = d.id
+  if (exists) setSelection('secret', d.id)
   storedTitle = exists ? d.storedTitle : ''
   storedContent = exists ? d.storedContent : ''
   draftTitle.value = d.title
@@ -372,6 +431,7 @@ function restoreDraft() {
 
 /** Leaving unsaved edits takes a confirm; true = go ahead. */
 async function confirmDiscard(): Promise<boolean> {
+  if (regularRef.value?.hasUnsavedEdit()) return regularRef.value.confirmDiscard()
   if (!dirty.value && !heldDraft) return true
   return confirm({
     title: t('item.confirm.discardTitle'),
@@ -388,12 +448,17 @@ function focusEditor() {
 }
 
 async function startCreate() {
+  const scoped = projectFilter.value && projectFilter.value !== NO_PROJECT ? projectFilter.value : null
+  // All: "+ New" is a regular note, written in the capture window.
+  if (props.includeRegular) {
+    void openItemCreateWindow({ projectId: scoped ?? contextProjectId.value })
+    return
+  }
   if (!(await confirmDiscard())) return
   clearDraft()
   hideContent()
   creatingNew.value = true
-  draftProject.value =
-    projectFilter.value && projectFilter.value !== NO_PROJECT ? projectFilter.value : contextProjectId.value
+  draftProject.value = scoped ?? contextProjectId.value
   editing.value = true
   focusEditor()
 }
@@ -431,7 +496,7 @@ async function save() {
       // Only a section with something set seals fields; untouched = none.
       const fields = Object.keys(patchFor(EMPTY_WORK, draftFields.value)).length ? draftFields.value : null
       const m = await secretNoteCreate(draftTitle.value.trim(), draftContent.value, draftProject.value, fields)
-      selectedId.value = m.id
+      setSelection('secret', m.id)
     } else if (selectedId.value) {
       await secretNoteUpdate(selectedId.value, draftTitle.value.trim(), draftContent.value)
     }
@@ -504,14 +569,12 @@ async function remove() {
   })
   if (!ok) return
   // The next row takes the selection.
-  const rows = visible.value
-  const i = rows.findIndex((r) => r.id === m.id)
-  const next = rows[i + 1]?.id ?? rows[i - 1]?.id ?? null
+  const next = nextKey.value
   try {
     await secretNoteDelete(m.id)
     hideContent()
     clearDraft()
-    selectedId.value = next
+    selectKey(next)
     await refresh()
   } catch (e) {
     toast.error(errText(e))
@@ -543,11 +606,6 @@ async function merge() {
 const passwordDialog = ref(false)
 /** Unlocked with the recovery key: a new password is due (no current one, no closing). */
 const mustChangePassword = ref(false)
-const currentPw = ref('')
-const newPw = ref('')
-const newPw2 = ref('')
-const savingPassword = ref(false)
-const newPwProblem = computed(() => (newPw.value ? passwordProblem(newPw.value, newPw2.value) : null))
 
 function openPasswordDialog(forced = false) {
   mustChangePassword.value = forced
@@ -557,29 +615,14 @@ function openPasswordDialog(forced = false) {
 /** `force` also closes a mandatory dialog (the vault locked under it). */
 function closePasswordDialog(force = false) {
   if (mustChangePassword.value && !force) return
-  currentPw.value = ''
-  newPw.value = ''
-  newPw2.value = ''
   passwordDialog.value = false
   mustChangePassword.value = false
 }
 
-async function changePassword() {
-  if (savingPassword.value || passwordProblem(newPw.value, newPw2.value)) return
-  if (!mustChangePassword.value && !currentPw.value) return
-  savingPassword.value = true
-  try {
-    const key = await vaultChangePassword(mustChangePassword.value ? null : currentPw.value, newPw.value)
-    closePasswordDialog(true)
-    toast.success(t('secretNotes.password.changed'))
-    // A new vault: the old recovery key opens nothing any more.
-    recoveryKey.value = key
-  } catch (e) {
-    toast.error(errText(e))
-    await refresh()
-  } finally {
-    savingPassword.value = false
-  }
+function onPasswordChanged(key: string) {
+  closePasswordDialog(true)
+  // A new vault: the old recovery key opens nothing any more.
+  recoveryKey.value = key
 }
 
 // ── Screen ───────────────────────────────────────────────────────────────────
@@ -616,13 +659,15 @@ function applySelect(p: SecretNotesWindowSelect) {
     contextProjectId.value = p.projectId ?? null
     projectFilter.value = p.projectId ?? ''
   }
-  if (p.id) void refresh().then(() => select(p.id ?? null))
+  if (p.id) void refresh().then(() => select('secret', p.id ?? null))
 }
 
 defineExpose({
   /** Unsaved edits, or a draft the lock cut off. */
-  hasUnsaved: () => dirty.value || !!heldDraft,
+  hasUnsaved: () => dirty.value || !!heldDraft || !!regularRef.value?.hasUnsavedEdit(),
   confirmDiscard,
+  /** Leaving All: an unsaved edit of the selected regular note is asked about. */
+  confirmDropRegular: async () => (await regularRef.value?.confirmDiscard()) ?? true,
   confirmLeave,
   hideContent,
   lockNow,
@@ -675,8 +720,9 @@ onBeforeUnmount(() => {
         v-model:project="projectFilter"
         v-model:merge-password="mergePassword"
         :rows="rows"
-        :empty-vault="notes.length === 0"
-        :selected-id="creatingNew ? null : selectedId"
+        :scope="includeRegular ? 'all' : 'secret'"
+        :empty-vault="rows.length === 0"
+        :selected-key="creatingNew || !selectedId ? null : `${selectedKind}:${selectedId}`"
         :project-options="projectOptions"
         :project-names="projectNames"
         :pinned="!!pinned"
@@ -685,7 +731,7 @@ onBeforeUnmount(() => {
         :merging="merging"
         :auto-lock-minutes="autoLockMinutes"
         :show-pin="mode === 'window'"
-        @select="select"
+        @select="select($event.kind, $event.id)"
         @add="startCreate"
         @reorder="reorder"
         @toggle-pin="emit('togglePin')"
@@ -695,7 +741,18 @@ onBeforeUnmount(() => {
         @change-password="openPasswordDialog()"
       />
 
-      <section v-if="creatingNew || selected" class="flex min-w-0 flex-1 flex-col">
+      <RegularNoteDetail
+        v-if="regularId"
+        ref="regularRef"
+        :key="regularId"
+        :note-id="regularId"
+        :next-key="nextKey"
+        @removed="selectKey"
+        @gone="selectKey(null)"
+        @open-secret="onMadeSecret"
+      />
+
+      <section v-else-if="creatingNew || selected" class="flex min-w-0 flex-1 flex-col">
         <SecretNoteHeader
           :note="creatingNew ? null : selected"
           :project-id="creatingNew ? draftProject : selected?.project_id ?? null"
@@ -777,40 +834,13 @@ onBeforeUnmount(() => {
     </template>
 
     <!-- Change password: re-encrypts the vault under a new key. -->
-    <Modal
+    <VaultPasswordDialog
       :open="passwordDialog"
-      size="sm"
-      :closable="!mustChangePassword"
-      :dismiss-on-overlay="false"
-      :title="mustChangePassword ? t('secretNotes.password.afterRecovery') : t('secretNotes.password.title')"
+      :forced="mustChangePassword"
       @close="closePasswordDialog()"
-    >
-      <form class="space-y-2 p-4" @submit.prevent="changePassword">
-        <p class="text-xs text-muted-foreground">{{ t('secretNotes.password.help') }}</p>
-        <Input
-          v-if="!mustChangePassword"
-          v-model="currentPw"
-          type="password"
-          autocomplete="current-password"
-          :placeholder="t('secretNotes.password.current')"
-        />
-        <Input v-model="newPw" type="password" autocomplete="new-password" :placeholder="t('secretNotes.setup.password')" />
-        <Input v-model="newPw2" type="password" autocomplete="new-password" :placeholder="t('secretNotes.setup.confirm')" />
-        <p v-if="newPwProblem" class="text-2xs text-destructive">{{ t(`secretNotes.password.${newPwProblem}`) }}</p>
-        <div class="flex items-center justify-end gap-2 pt-2">
-          <Button v-if="!mustChangePassword" variant="outline" size="sm" @click="closePasswordDialog()">
-            {{ t('common.cancel') }}
-          </Button>
-          <Button
-            type="submit"
-            size="sm"
-            :disabled="savingPassword || !!passwordProblem(newPw, newPw2) || (!mustChangePassword && !currentPw)"
-          >
-            {{ t('secretNotes.password.save') }}
-          </Button>
-        </div>
-      </form>
-    </Modal>
+      @changed="onPasswordChanged"
+      @failed="refresh"
+    />
 
   </div>
 </template>

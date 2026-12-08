@@ -1,8 +1,8 @@
 <script setup lang="ts">
-// The body of the Notes list — sidebar of notes, detail of the selected one —
-// shared by its hosts: the Notes screen (views/NotesView.vue) and the Notes
-// window (views/ItemListWindow.vue). A host may drive the project filter;
-// windows add their own chrome.
+// The Notes list in scope Regular — sidebar of notes, detail of the selected one
+// (components/items/RegularNoteDetail.vue, which scope All shares) — inside the
+// Notes screen (components/notes/NotesWorkspace.vue), in the main window or its
+// own window. The host may drive the project filter.
 //
 //   ┌ sidebar: search · reload,              │ detail header: title /        │
 //   │ project filter + New, filters · view,  │ meta · [project][Sessions] |  │
@@ -11,15 +11,11 @@
 //   │                                        │ editor while editing          │
 //   └────────────────────────────────────────┴───────────────────────────────┘
 //
-// Reading and editing both happen here: ✎ edits inline, ⌘/Ctrl+Enter saves,
-// Esc cancels, clicking a note's title renames it. Creating stays in the
-// capture window (lib/itemWindow, "+ New").
+// Creating stays in the capture window (lib/itemWindow, "+ New").
 //
 // A window is its own webview with its own store copy: ITEM_CHANGED (from the
 // capture window, the backend's link commands, the other windows) refetches; the
 // MCP sidecar writes without events, so focusing the window reloads too.
-// Sessions live in the main window: opening a linked one or starting a new one
-// is a request to it (WINDOW_OPEN_RUN / WINDOW_NEW_SESSION, App.vue).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event'
@@ -27,40 +23,20 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { StickyNote } from 'lucide-vue-next'
 import { EmptyState } from '@/components/ui'
 import ItemSidebar from '@/components/items/ItemSidebar.vue'
-import ItemHeader from '@/components/items/ItemHeader.vue'
-import ItemBody from '@/components/items/ItemBody.vue'
-import ItemFields from '@/components/items/ItemFields.vue'
-import FindBar from '@/components/FindBar.vue'
+import RegularNoteDetail from '@/components/items/RegularNoteDetail.vue'
 import { NO_PROJECT, noteListRow, type ListRow } from '@/lib/noteListView'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
-import { usePageFind } from '@/composables/usePageFind'
 import { useProjectsStore } from '@/stores/projects'
-import { useFeaturesStore } from '@/stores/features'
-import { useNotesStore, type Note } from '@/stores/notes'
-import { errorCode } from '@/stores/slackThreads'
+import { useNotesStore } from '@/stores/notes'
 import { ITEM_CHANGED, openItemCreateWindow, type ItemKind } from '@/lib/itemWindow'
-import {
-  WINDOW_NEW_SESSION,
-  WINDOW_OPEN_RUN,
-  linkReference,
-  linkTargetRun,
-  listTargetRuns,
-  unlinkTargetRun,
-  type SessionLink,
-  type WindowNewSession,
-  type WindowOpenRun,
-} from '@/lib/sessionLinks'
 import { firstLine } from '@/lib/itemText'
-import { secretNoteFromNote, vaultError } from '@/lib/secretVault'
-import { openSecretNotesFromPopout } from '@/lib/secretNotesWindow'
 
 const { t } = useI18n()
 const { toast } = useToast()
 const { confirm } = useConfirm()
 const notes = useNotesStore()
 const projects = useProjectsStore()
-const features = useFeaturesStore()
 
 const props = defineProps<{
   /** Item to select once loaded. */
@@ -75,13 +51,13 @@ const props = defineProps<{
 const emit_ = defineEmits<{
   selected: [id: string | null]
   togglePin: []
+  /** Make secret: show the vault (`id` = the moved note, null = unlock or create it first). */
+  openSecret: [id: string | null]
 }>()
 
-/** What this pane lists, for the link commands and ITEM_CHANGED. */
+/** What this pane lists, for ITEM_CHANGED. */
 const kind: ItemKind = 'note'
 const contextProjectId = ref<string | null>(props.contextProjectId ?? null)
-/** "Make secret": into the vault, its own window. */
-const canSecret = computed(() => features.allows('note.makeSecret'))
 
 // ── Sidebar: search + project filter; the list (NoteListPanel) filters the rest ──
 
@@ -104,7 +80,11 @@ const visibleRows = computed<ListRow[]>(() => sidebarRef.value?.visibleRows ?? a
 async function reorder(ids: string[]) {
   notes.error = null
   await notes.reorderIds(ids)
-  if (toastWriteError('item.saveFailed')) return
+  if (notes.error) {
+    toast.error(t('item.saveFailed', { error: notes.error }))
+    notes.error = null
+    return
+  }
   announce()
 }
 
@@ -131,61 +111,33 @@ const emptyStore = computed(() => allRows.value.length === 0)
 // ── Selection ───────────────────────────────────────────────────────────────
 
 const selectedId = ref<string | null>(null)
-const item = computed<Note | null>(() => {
-  const id = selectedId.value
-  if (!id) return null
-  return notes.notes.find((n) => n.id === id) ?? null
+const hasSelected = computed(() => notes.notes.some((n) => n.id === selectedId.value))
+const detailRef = ref<InstanceType<typeof RegularNoteDetail> | null>(null)
+
+/** The row after the selected one (else before): it takes over when the note is deleted. */
+const nextKey = computed(() => {
+  const rows = visibleRows.value
+  const i = rows.findIndex((r) => r.id === selectedId.value)
+  if (i < 0) return null
+  return (rows[i + 1] ?? rows[i - 1])?.key ?? null
 })
-
-/** Sessions linked to the selected item. */
-const links = ref<SessionLink[]>([])
-let linksSeq = 0
-async function loadLinks() {
-  const id = selectedId.value
-  const seq = ++linksSeq
-  if (!id) {
-    links.value = []
-    return
-  }
-  try {
-    const list = await listTargetRuns({ kind, id })
-    if (seq === linksSeq) links.value = list
-  } catch {
-    /* an extra: keep what is shown */
-  }
-}
-
-const editing = ref(false)
-const renaming = ref(false)
-const bodyRef = ref<InstanceType<typeof ItemBody> | null>(null)
-
-// ⌘F searches the item as it reads (not its edit fields); another item or an
-// edit re-renders it, which detaches the old matches.
-const bodyWrapEl = ref<HTMLElement | null>(null)
-const find = usePageFind(computed(() => (editing.value ? null : bodyWrapEl.value)))
-const findOpen = find.open
-watch([item, editing], () => (editing.value ? find.closeFind() : find.refresh()))
 
 /** Leaving unsaved edits takes a confirm; true = go ahead. */
 async function confirmDiscard(): Promise<boolean> {
-  if (!editing.value || !bodyRef.value?.dirty) return true
-  return confirm({
-    title: t('item.confirm.discardTitle'),
-    message: t('item.confirm.discardMessage'),
-    confirmLabel: t('item.confirm.discard'),
-  })
+  return (await detailRef.value?.confirmDiscard()) ?? true
+}
+
+/** Point the detail at `id`, no questions asked. */
+function show(id: string | null) {
+  selectedId.value = id
+  emit_('selected', id)
 }
 
 async function select(id: string | null) {
   if (id === selectedId.value) return
   if (!(await confirmDiscard())) return
-  editing.value = false
-  renaming.value = false
-  selectedId.value = id
+  show(id)
   if (id && !visibleRows.value.some((r) => r.id === id)) revealRow(id)
-  links.value = []
-  void loadLinks()
-  emit_('selected', id)
 }
 
 /** Make a row visible under the filters (an item opened from elsewhere). */
@@ -193,130 +145,25 @@ function revealRow(id: string) {
   sidebarRef.value?.reveal(id)
 }
 
-// The selected item vanished (deleted here, elsewhere or by the AI). An
-// unsaved draft is not dropped silently: it goes to the clipboard.
-watch(item, (now, before) => {
-  if (!now && before && selectedId.value) {
-    if (editing.value && bodyRef.value?.dirty) void rescueDraft(bodyRef.value.draftText())
-    editing.value = false
-    selectedId.value = visibleRows.value[0]?.id ?? null
-    void loadLinks()
-    emit_('selected', selectedId.value)
-  }
-})
+/** The detail deleted its note: the row it was handed, else the first one. */
+function onRemoved(key: string | null) {
+  show(allRows.value.find((r) => r.key === key)?.id ?? visibleRows.value[0]?.id ?? null)
+}
 
 // A filter or search that hides the selected row clears the detail, so it never shows
 // something the list no longer has. An item being edited stays until the edit ends.
 // After the render: the list reads search / project from its props, so revealing a row
 // (which clears them) is only complete once they have reached it.
 watch(visibleRows, (rows) => {
-  if (!ready.value || !selectedId.value || editing.value) return
+  if (!ready.value || !selectedId.value || detailRef.value?.isEditing()) return
   if (!rows.some((r) => r.id === selectedId.value)) void select(null)
 }, { flush: 'post' })
-
-async function rescueDraft(text: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-    toast.info(t('item.deletedNoteDraftCopied'))
-  } catch {
-    toast.error(t('item.deletedNoteDraftLost'))
-  }
-}
 
 // ── Writes ──────────────────────────────────────────────────────────────────
 
 /** Tell the other webviews (other windows, the main window's picker / menus). */
 function announce() {
   emit(ITEM_CHANGED, { kind }).catch(() => {})
-}
-
-function startEdit() {
-  if (!item.value) return
-  renaming.value = false
-  editing.value = true
-}
-
-// Esc / Cancel: a stray Esc must not silently drop a hand-written draft.
-async function cancelEdit() {
-  if (!(await confirmDiscard())) return
-  editing.value = false
-}
-
-function onSaved() {
-  editing.value = false
-  announce()
-}
-
-function startRename() {
-  if (!item.value) return
-  renaming.value = true
-}
-
-/**
- * The notes store swallows a failed write (rolled back, `error` set). Say so in a
- * toast and clear `error`: the sidebar's banner is for a list that failed to load.
- */
-function toastWriteError(key: 'item.saveFailed' | 'item.deleteFailed'): boolean {
-  if (!notes.error) return false
-  toast.error(t(key, { error: notes.error }))
-  notes.error = null
-  return true
-}
-
-async function commitRename(title: string) {
-  renaming.value = false
-  const n = item.value
-  if (!n || !title || title === n.title) return
-  notes.error = null
-  // On failure the store has put the old title back.
-  await notes.update(n.id, title, n.content)
-  if (toastWriteError('item.saveFailed')) return
-  announce()
-}
-
-async function setProject(next: string | null) {
-  const it = item.value
-  if (!it || next === it.project_id) return
-  await notes.setProject(it.id, next)
-  announce()
-}
-
-/** Status / priority / deadline from the field row: saved at once, no edit mode. */
-async function setFields(patch: Partial<Pick<Note, 'due_date' | 'due_time' | 'priority' | 'status'>>) {
-  const it = item.value
-  if (!it || !Object.keys(patch).length) return
-  notes.error = null
-  // On failure the store has put the old values back.
-  if (!(await notes.setFields(it.id, patch))) {
-    toast.error(t('noteFields.saveFailed', { error: notes.error }))
-    notes.error = null
-    return
-  }
-  announce()
-}
-
-async function remove() {
-  const it = item.value
-  if (!it) return
-  const ok = await confirm({
-    title: t('item.confirm.deleteNoteTitle'),
-    message: t('item.confirm.deleteNoteMessage'),
-    confirmLabel: t('common.delete'),
-  })
-  if (!ok) return
-  // The next row takes the selection.
-  const rows = visibleRows.value
-  const i = rows.findIndex((r) => r.id === it.id)
-  const next = rows[i + 1]?.id ?? rows[i - 1]?.id ?? null
-  editing.value = false
-  notes.error = null
-  await notes.remove(it.id)
-  // The store put the note back: it stays selected.
-  if (toastWriteError('item.deleteFailed')) return
-  selectedId.value = next
-  void loadLinks()
-  emit_('selected', next)
-  announce()
 }
 
 /**
@@ -334,13 +181,8 @@ async function removeGroup(projectId: string | null, label: string) {
   })
   if (!ok) return
   const gone = new Set(ids)
-  if (selectedId.value && gone.has(selectedId.value)) {
-    // The open item goes too: its unsaved draft is dropped with it (confirmed above).
-    editing.value = false
-    renaming.value = false
-    selectedId.value = visibleRows.value.find((r) => !gone.has(r.id))?.id ?? null
-    void loadLinks()
-  }
+  // The open item goes too: its unsaved draft is dropped with it (confirmed above).
+  if (selectedId.value && gone.has(selectedId.value)) show(visibleRows.value.find((r) => !gone.has(r.id))?.id ?? null)
   notes.error = null
   await notes.removeMany(ids)
   if (notes.error) toast.error(t('item.deleteFolderFailed', { error: notes.error }))
@@ -348,101 +190,9 @@ async function removeGroup(projectId: string | null, label: string) {
   announce()
 }
 
-/** Move the selected note into the vault (the vault must be unlocked), then show it there. */
-async function makeSecret() {
-  const it = item.value
-  if (!it) return
-  const ok = await confirm({
-    title: t('secretNotes.makeSecret.title'),
-    message: t('secretNotes.makeSecret.message'),
-    confirmLabel: t('secretNotes.makeSecret.confirm'),
-  })
-  if (!ok) return
-  try {
-    const moved = await secretNoteFromNote(it.id)
-    editing.value = false
-    await notes.fetchNotes()
-    toast.success(t('secretNotes.makeSecret.done'))
-    openSecretNotesFromPopout({ id: moved.id }).catch((err) => console.error('[ItemListPane] cannot open Secret notes', err))
-  } catch (e) {
-    const { code } = vaultError(e)
-    if (code === 'vault_locked' || code === 'vault_missing') {
-      openSecretNotesFromPopout({ projectId: it.project_id }).catch((err) => console.error('[ItemListPane] cannot open Secret notes', err))
-      toast.info(t(`secretNotes.makeSecret.${code === 'vault_locked' ? 'needUnlock' : 'needVault'}`))
-    } else {
-      toast.error(code ? t(`secretNotes.errors.${code}`) : String(e))
-    }
-  }
-}
-
-const copiedId = ref(false)
-async function copyId() {
-  const id = selectedId.value
-  if (!id) return
-  try {
-    await navigator.clipboard.writeText(id)
-    copiedId.value = true
-    setTimeout(() => (copiedId.value = false), 1500)
-    toast.success(t('item.idCopied'))
-  } catch {
-    toast.error(t('common.copyFailed'))
-  }
-}
-
 function openCreate() {
   const scoped = projectFilter.value && projectFilter.value !== NO_PROJECT ? projectFilter.value : null
   void openItemCreateWindow({ projectId: scoped ?? contextProjectId.value })
-}
-
-// ── Linked sessions ─────────────────────────────────────────────────────────
-
-function openRun(link: SessionLink) {
-  emit(WINDOW_OPEN_RUN, { projectId: link.projectId, runId: link.runId } satisfies WindowOpenRun).catch(
-    () => {},
-  )
-}
-
-async function unlinkRun(link: SessionLink) {
-  const id = selectedId.value
-  if (!id) return
-  const snapshot = links.value.slice()
-  links.value = links.value.filter((l) => l.runId !== link.runId)
-  try {
-    await unlinkTargetRun({ kind, id }, link.runId)
-  } catch (e) {
-    links.value = snapshot
-    toast.error(t('sessionLink.unlinkFailed', { error: errorCode(e).detail }))
-  }
-}
-
-async function linkRun(runId: string) {
-  const id = selectedId.value
-  if (!id) return
-  try {
-    await linkTargetRun({ kind, id }, runId, 'manual')
-    await loadLinks()
-  } catch (e) {
-    toast.error(t('sessionLink.linkFailed', { error: errorCode(e).detail }))
-  }
-}
-
-/**
- * Ask the main window for a new session in the item's project, its composer
- * prefilled with the item's reference; it links the item once the run exists.
- */
-function newSession() {
-  const it = item.value
-  if (!it) return
-  if (!it.project_id) {
-    toast.info(t('item.needProject'))
-    return
-  }
-  const title = it.title.trim() || firstLine(it.content) || t('item.untitled')
-  emit(WINDOW_NEW_SESSION, {
-    projectId: it.project_id,
-    text: linkReference(kind, it.id, title),
-    target: { kind, id: it.id },
-  } satisfies WindowNewSession).catch((e) => toast.error(String(e)))
 }
 
 // ── Reload / events ─────────────────────────────────────────────────────────
@@ -457,7 +207,7 @@ async function refresh() {
 async function reloadAll() {
   reloading.value = true
   try {
-    await Promise.all([refresh(), loadLinks()])
+    await Promise.all([refresh(), detailRef.value?.loadLinks()])
   } finally {
     reloading.value = false
   }
@@ -472,7 +222,7 @@ function scheduleReload() {
 // The host window's title, which doubles as its row in the menu-bar switcher
 // (lib/tray.ts): "Notes: <title>" for the open note.
 const windowTitle = computed(() => {
-  const n = item.value
+  const n = notes.notes.find((x) => x.id === selectedId.value)
   const name = n ? n.title.trim() || firstLine(n.content) : ''
   return name ? t('item.notesWindowWith', { name }) : t('item.navNotes')
 })
@@ -499,7 +249,7 @@ onMounted(async () => {
     // MCP sidecar writes (notes_*) emit no Tauri event.
     unlisten.push(
       await getCurrentWindow().onFocusChanged(({ payload: focused }) => {
-        if (focused && !editing.value) void reloadAll()
+        if (focused && !detailRef.value?.isEditing()) void reloadAll()
       }),
     )
   } catch {
@@ -527,7 +277,7 @@ defineExpose({
   setScope,
   confirmDiscard,
   /** An edit with unsaved changes is open. */
-  hasUnsavedEdit: () => editing.value && !!bodyRef.value?.dirty,
+  hasUnsavedEdit: () => !!detailRef.value?.hasUnsavedEdit(),
   windowTitle,
 })
 
@@ -562,48 +312,20 @@ onBeforeUnmount(() => {
       @reload="reloadAll"
       @retry="reloadAll"
     />
-    <section v-if="item" class="flex min-w-0 flex-1 flex-col">
-      <ItemHeader
-        :item="item"
-        :links="links"
-        :renaming="renaming"
-        :editing="editing"
-        :can-save="!!bodyRef?.canSave"
-        :saving="!!bodyRef?.saving"
-        :copied-id="copiedId"
-        :can-make-secret="canSecret"
-        @start-rename="startRename"
-        @commit-rename="commitRename"
-        @cancel-rename="renaming = false"
-        @edit="startEdit"
-        @cancel-edit="cancelEdit"
-        @save="bodyRef?.save()"
-        @open-run="openRun"
-        @unlink-run="unlinkRun"
-        @link-run="linkRun"
-        @new-session="newSession"
-        @copy-id="copyId"
-        @make-secret="makeSecret"
-        @delete="remove"
-      />
-      <ItemFields :item="item" @set-project="setProject" @set-fields="setFields" />
-      <!-- Zero-height anchor: the ⌘F bar floats over the body's top edge. -->
-      <div v-if="findOpen" class="relative z-20 h-0 shrink-0">
-        <FindBar :find="find" class="absolute top-2 right-4" />
-      </div>
-      <div ref="bodyWrapEl" class="flex min-h-0 flex-1 flex-col">
-        <ItemBody
-          ref="bodyRef"
-          :item="item"
-          :editing="editing"
-          @saved="onSaved"
-          @cancel="cancelEdit"
-        />
-      </div>
-    </section>
-    <div v-else class="flex min-w-0 flex-1 items-center justify-center p-6">
+    <!-- Keyed by note: another note is a fresh detail. It stays while its note
+         vanishes, to rescue an unsaved draft and hand the selection on. -->
+    <RegularNoteDetail
+      v-if="selectedId"
+      ref="detailRef"
+      :key="selectedId"
+      :note-id="selectedId"
+      :next-key="nextKey"
+      @removed="onRemoved"
+      @gone="show(visibleRows[0]?.id ?? null)"
+      @open-secret="emit_('openSecret', $event)"
+    />
+    <div v-if="!hasSelected" class="flex min-w-0 flex-1 items-center justify-center p-6">
       <EmptyState :icon="StickyNote" :hint="t('item.noSelectionNote')" />
     </div>
-
   </div>
 </template>
