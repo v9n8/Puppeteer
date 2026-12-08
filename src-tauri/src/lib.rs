@@ -870,6 +870,8 @@ pub fn run() {
             schedules::commands::run_schedule_now,
             runs::rewind::list_snapshots,
             commands::window_snapshot::snapshot_windows,
+            commands::permission_focus::permission_focus_capture,
+            commands::permission_focus::permission_focus_release,
             runs::rewind::preview_rewind,
             runs::rewind::rewind_run,
             runs::fork::fork_run,
@@ -963,6 +965,10 @@ pub fn run() {
                 // A File Transfer window closed mid-copy: drop its partial files.
                 tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } => {
                     remote::transfer::on_webview_destroyed(&label);
+                    commands::permission_focus::forget(&label);
+                }
+                tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Focused(true), .. } => {
+                    commands::permission_focus::on_window_focused(&label);
                 }
                 tauri::RunEvent::Exit => {
                     procs::quit::on_exit(app_handle);

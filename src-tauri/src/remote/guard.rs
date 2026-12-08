@@ -148,6 +148,9 @@ const LOCAL_ONLY_COMMANDS: &[&str] = &[
     "rd_copy_secret",
     "snapshot_windows",
     "start_file_drag",
+    // This machine's window focus (permission window hand-back).
+    "permission_focus_capture",
+    "permission_focus_release",
     // Secret notes auto-lock time: a controller must not make the vault stay open longer.
     "secret_vault_set_auto_lock",
     // Reading Slack DM threads (RT-27): a controller must not open this machine's DMs to itself.
