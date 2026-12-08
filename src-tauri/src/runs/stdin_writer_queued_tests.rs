@@ -89,7 +89,7 @@ pub(crate) fn message(run_id: &str, text: &str) -> SendUserMessagePayload {
 
 pub(crate) async fn log_of(registry: &RunRegistry, run_id: &str) -> String {
     let buf = registry.lock().await.get(run_id).unwrap().log_buf.clone();
-    let log = buf.lock().await.clone();
+    let log = buf.lock().await.pending().to_owned();
     log
 }
 

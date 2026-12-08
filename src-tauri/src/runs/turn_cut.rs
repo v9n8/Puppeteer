@@ -23,10 +23,11 @@ pub fn line(reason: &str, at: chrono::DateTime<chrono::Utc>) -> String {
     )
 }
 
-/// Whether a stop should leave a mark: a turn is running and this stop has not
-/// marked it yet (the quota stop marks first, then cancels).
-fn should_mark(busy: bool, pending: &str) -> bool {
-    busy && !pending.contains(MARKER)
+/// Whether a stop should leave a mark: a turn is running and this session has
+/// not been marked yet (the quota stop marks first, then cancels; a cut ends
+/// the session, so one mark per log buffer).
+fn should_mark(busy: bool, marked: bool) -> bool {
+    busy && !marked
 }
 
 /// Mark the turn a live run is in the middle of, through the log buffer the
@@ -38,8 +39,9 @@ pub async fn push_live(registry: &RunRegistry, run_id: &str, reason: &str) {
         _ => return,
     };
     let mut buf = log_buf.lock().await;
-    if should_mark(true, &buf) {
+    if should_mark(true, buf.turn_cut) {
         buf.push_str(&line(reason, chrono::Utc::now()));
+        buf.turn_cut = true;
     }
 }
 
@@ -114,11 +116,26 @@ mod tests {
 
     #[test]
     fn marks_only_a_running_turn_once() {
-        assert!(should_mark(true, ""));
-        assert!(should_mark(true, "{\"type\":\"assistant\"}\n"));
-        assert!(!should_mark(false, ""));
-        let pending = format!("[log:warn] quota\n{}", line("quota", chrono::Utc::now()));
-        assert!(!should_mark(true, &pending));
+        assert!(should_mark(true, false));
+        assert!(!should_mark(false, false));
+        assert!(!should_mark(true, true));
+    }
+
+    /// The quota stop's mark is not repeated by the cancel that follows, even
+    /// when a flush took the first mark out of the buffer in between.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_quota_mark_is_not_repeated_after_a_flush() {
+        let registry = crate::runs::new_registry();
+        let busy = crate::runs::TurnGate { busy: true, ..Default::default() };
+        let _out = crate::runs::bg_tasks::stop_tests::insert_live(&registry, "cut-flush", busy).await;
+        let log_buf = registry.lock().await["cut-flush"].log_buf.clone();
+        push_live(&registry, "cut-flush", "quota").await;
+        let chunk = super::super::log_buf::flush_with(&log_buf, false, |_| true).await;
+        assert_eq!(chunk.text.matches(MARKER).count(), 1);
+        assert_eq!(log_buf.lock().await.pending(), "");
+        push_live(&registry, "cut-flush", "agent").await;
+        assert_eq!(log_buf.lock().await.pending(), "");
     }
 
     #[test]

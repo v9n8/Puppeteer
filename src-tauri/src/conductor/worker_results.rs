@@ -513,7 +513,7 @@ mod tests {
                 child,
                 stdin: None,
                 session_id: std::sync::Arc::new(tokio::sync::Mutex::new(None)),
-                log_buf: std::sync::Arc::new(tokio::sync::Mutex::new(String::new())),
+                log_buf: std::sync::Arc::new(tokio::sync::Mutex::new(crate::runs::LogBuf::new())),
                 broker_run: None,
                 ssh_access: None,
                 claude_account_id: None,
@@ -543,12 +543,12 @@ mod tests {
         assert!(sent.is_err());
         assert!(!crate::conductor::nudge_delivery::failed("c-fail"));
         let buf = registry.lock().await.get("c-fail").unwrap().log_buf.clone();
-        assert!(!buf.lock().await.contains(RECORD_TYPE));
+        assert!(!buf.lock().await.pending().contains(RECORD_TYPE));
         let again: Vec<_> = collect(&db, "c-fail", &HashMap::new()).await.into_iter().map(|w| w.id).collect();
         assert_eq!(again, ["w-fail"]);
 
         deliver(&registry, "c-fail", &results, written("c-fail")).await.unwrap();
-        assert!(buf.lock().await.contains(RECORD_TYPE));
+        assert!(buf.lock().await.pending().contains(RECORD_TYPE));
         confirm(&db, "c-fail").await;
         assert!(collect(&db, "c-fail", &HashMap::new()).await.is_empty());
     }
@@ -586,7 +586,7 @@ mod tests {
         assert_eq!(again.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["w-lost"]);
         deliver(&registry, "c-lost", &again, written("c-lost")).await.unwrap();
         let buf = registry.lock().await.get("c-lost").unwrap().log_buf.clone();
-        assert_eq!(buf.lock().await.matches(RECORD_TYPE).count(), 1);
+        assert_eq!(buf.lock().await.pending().matches(RECORD_TYPE).count(), 1);
 
         confirm(&db, "c-lost").await;
         assert!(collect(&db, "c-lost", &HashMap::new()).await.is_empty());
@@ -732,7 +732,7 @@ mod tests {
         }
         assert_eq!(skip_if_read(&db, &registry, "c-drawn", &results).await, Skip::Done);
         let buf = registry.lock().await.get("c-drawn").unwrap().log_buf.clone();
-        let cards = records(&buf.lock().await);
+        let cards = records(buf.lock().await.pending());
         let ids: Vec<_> = cards.iter().map(|c| c["workers"].as_array().unwrap().len()).collect();
         assert_eq!(ids, [1, 1], "the lost nudge's card, then only w-new's");
         assert_eq!(cards[1]["workers"][0]["id"], "w-new");
@@ -753,18 +753,18 @@ mod tests {
         let results = collect(&db, "c-queued", &HashMap::new()).await;
         // Queued: `send_user_message_inner` returned without writing it.
         deliver(&registry, "c-queued", &results, async { Ok::<(), String>(()) }).await.unwrap();
-        assert!(!buf.lock().await.contains(RECORD_TYPE), "not before the user's turn ends");
+        assert!(!buf.lock().await.pending().contains(RECORD_TYPE), "not before the user's turn ends");
 
         // That turn ended: `send_prompt` writes the nudge, then logs its line.
         prompt_written("c-queued", NUDGE_OPENING);
         buf.lock().await.push_str("{\"type\":\"user\",\"message\":{\"content\":\"[session] nudge\"}}\n");
-        let log = buf.lock().await.clone();
+        let log = buf.lock().await.pending().to_owned();
         assert_eq!(records(&log).len(), 1);
         assert!(log.find(RECORD_TYPE).unwrap() < log.find("[session] nudge").unwrap());
 
         assert_eq!(exited("c-queued"), Lost::Resend);
         deliver(&registry, "c-queued", &results, written("c-queued")).await.unwrap();
-        assert_eq!(records(&buf.lock().await).len(), 1);
+        assert_eq!(records(buf.lock().await.pending()).len(), 1);
     }
 
     /// CO-08: after a restart the stored mark, not the conductor's later

@@ -29,6 +29,8 @@ pub mod interrupted;
 pub mod keep_awake;
 pub mod live_records;
 pub mod liveness;
+pub mod log_buf;
+pub mod log_flusher;
 pub mod mcp_blocked;
 pub mod mcp_result_limit;
 pub mod model_usage;
@@ -93,8 +95,8 @@ pub struct RunHandles {
     pub session_id: Arc<Mutex<Option<String>>>,
     /// Live log buffer shared with the stdout-drain task and `send_user_message`,
     /// so user follow-up messages are persisted to the log file alongside the
-    /// stream from the subprocess.
-    pub log_buf: Arc<Mutex<String>>,
+    /// stream from the subprocess. Holds only what is not in the file yet.
+    pub log_buf: Arc<Mutex<LogBuf>>,
     /// GĐ7: registration of this run in the app-wide singleton broker (Claude
     /// runs only; None for codex). The broker outlives every run; this guard only
     /// records that the run is alive — so its `Ask` modal can be routed — and, on
@@ -250,6 +252,7 @@ impl Drop for BrokerRunGuard {
 pub type BrokerApprovals = Arc<Mutex<HashMap<String, oneshot::Sender<BrokerAnswer>>>>;
 
 pub use broker::approver::run_memory::BrokerAnswer;
+pub use log_buf::LogBuf;
 
 pub fn new_broker_approvals() -> BrokerApprovals {
     Arc::new(Mutex::new(HashMap::new()))

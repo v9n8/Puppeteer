@@ -18,7 +18,7 @@ use crate::db::Db;
 static PUSHED: LazyLock<Mutex<HashMap<String, Vec<String>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Push `record` into the live log buffer of `conductor_run_id`.
-pub async fn push(conductor_run_id: &str, log_buf: &tokio::sync::Mutex<String>, record: String) {
+pub async fn push(conductor_run_id: &str, log_buf: &tokio::sync::Mutex<crate::runs::LogBuf>, record: String) {
     log_buf.lock().await.push_str(&record);
     noted(conductor_run_id, record);
 }
@@ -110,9 +110,10 @@ mod tests {
         let late = "{\"type\":\"_puppeteer_worker_results\",\"workers\":[{\"id\":\"w-b\"}],\"nudge\":false}\n";
         let log = dir.join(".puppeteer/runs/c-late-card.log");
         // The drain's last write held the buffer as it was then.
-        let buf = tokio::sync::Mutex::new("{\"type\":\"result\"}\n".to_string());
+        let buf = tokio::sync::Mutex::new(crate::runs::LogBuf::new());
+        buf.lock().await.push_str("{\"type\":\"result\"}\n");
         push("c-late-card", &buf, flushed.to_string()).await;
-        std::fs::write(&log, buf.lock().await.as_str()).unwrap();
+        std::fs::write(&log, buf.lock().await.pending()).unwrap();
         push("c-late-card", &buf, late.to_string()).await;
 
         assert!(settle_exit(&db, "c-late-card").await);

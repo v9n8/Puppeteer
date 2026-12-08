@@ -3,8 +3,8 @@
 //! `cancel_run_inner`) and a conductor's worker result cards
 //! (`conductor::worker_results`). The drain writes them to the file with the
 //! rest of the buffer; it also hands each one to the open session on
-//! `run:event:<id>` when it flushes, the way it emits step marks, so the
-//! session shows them without reloading its log.
+//! `run:event:<id>` when it flushes (`LiveRecords::flush`), the way it emits
+//! step marks, so the session shows them without reloading its log.
 //!
 //! A prompt the user sent (`send_prompt`) goes the same way, through a queue
 //! of its own rather than a scan of the buffer: its log line is a plain
@@ -16,6 +16,9 @@ use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
 use tauri::{AppHandle, Emitter};
+
+use super::log_buf::{self, LogBuf};
+use super::log_flusher::LogFlusher;
 
 /// Logged prompt lines waiting for the drain to emit them, by run.
 static PROMPTS: LazyLock<Mutex<HashMap<String, Vec<serde_json::Value>>>> =
@@ -45,27 +48,35 @@ pub fn emit_prompts(app: &AppHandle, run_id: &str) {
 /// buffer the drain wrote itself and has already emitted.
 const TYPES: [&str; 2] = [super::turn_cut::MARKER, crate::conductor::worker_results::RECORD_TYPE];
 
-/// How far into the run's log buffer the drain has looked.
+/// How far into the run's log the drain has looked: a log offset, which the
+/// buffer dropping what it flushed does not move.
 #[derive(Default)]
 pub struct LiveRecords {
     scanned: usize,
 }
 
 impl LiveRecords {
-    /// Emit the records in the part of `buf` not looked at yet.
-    pub fn emit_new(&mut self, app: &AppHandle, run_id: &str, buf: &str) {
+    /// Flush the log buffer to the file (`log_buf::flush`), then emit the
+    /// records in what was flushed and not looked at yet. Every flush goes
+    /// through here: bytes flushed without being looked at would be dropped
+    /// from the buffer unseen.
+    pub async fn flush(&mut self, app: &AppHandle, run_id: &str, buf: &tokio::sync::Mutex<LogBuf>, file: &mut LogFlusher, all: bool) {
+        let chunk = log_buf::flush(buf, file, all).await;
         emit_prompts(app, run_id);
-        for v in self.take(buf) {
+        for v in self.take(chunk.start, &chunk.text) {
             let _ = app.emit(&format!("run:event:{run_id}"), v);
         }
     }
 
-    /// The records among the whole lines of `buf` after the last call. A line
-    /// still being written waits for the next call. The buffer only grows.
-    fn take(&mut self, buf: &str) -> Vec<serde_json::Value> {
-        let Some(rest) = buf.get(self.scanned..) else { return Vec::new() };
+    /// The records among the whole lines of `text` (the log from offset
+    /// `start`) after the last call. A line still being written waits for the
+    /// next call. `text` starting past `scanned` means the cap dropped lines
+    /// in between: those are gone, read on from `start`.
+    fn take(&mut self, start: usize, text: &str) -> Vec<serde_json::Value> {
+        let from = self.scanned.saturating_sub(start);
+        let Some(rest) = text.get(from..) else { return Vec::new() };
         let Some(end) = rest.rfind('\n') else { return Vec::new() };
-        self.scanned += end + 1;
+        self.scanned = start + from + end + 1;
         rest[..end]
             .lines()
             // Cheap filter first: only these lines are worth parsing.
@@ -93,11 +104,11 @@ mod tests {
         // A step mark the drain emitted itself, and an agent quoting a record.
         buf.push_str("{\"type\":\"_puppeteer_step_mark\"}\n");
         buf.push_str("{\"type\":\"assistant\",\"text\":\"{\\\"type\\\":\\\"_puppeteer_turn_cut\\\"}\"}\n");
-        assert_eq!(types(&live.take(&buf)), ["_puppeteer_turn_cut"]);
-        assert!(live.take(&buf).is_empty());
+        assert_eq!(types(&live.take(0, &buf)), ["_puppeteer_turn_cut"]);
+        assert!(live.take(0, &buf).is_empty());
 
         buf.push_str("{\"type\":\"_puppeteer_worker_results\",\"workers\":[]}\n");
-        assert_eq!(types(&live.take(&buf)), ["_puppeteer_worker_results"]);
+        assert_eq!(types(&live.take(0, &buf)), ["_puppeteer_worker_results"]);
     }
 
     #[test]
@@ -118,8 +129,42 @@ mod tests {
     fn a_line_still_being_written_waits() {
         let mut live = LiveRecords::default();
         let mut buf = String::from("{\"type\":\"_puppeteer_turn_cut\",\"reason\":\"user\"");
-        assert!(live.take(&buf).is_empty());
+        assert!(live.take(0, &buf).is_empty());
         buf.push_str(",\"at\":\"2026-11-16T10:52:03Z\"}\n");
-        assert_eq!(types(&live.take(&buf)), ["_puppeteer_turn_cut"]);
+        assert_eq!(types(&live.take(0, &buf)), ["_puppeteer_turn_cut"]);
+    }
+
+    /// Flushes drop what they wrote from the buffer; the records around those
+    /// trims still come out once each and in order: across a good write, a
+    /// line still being written, a failed write, and the final flush.
+    #[tokio::test]
+    async fn records_across_a_trim_are_emitted_once() {
+        use super::super::log_buf::flush_with;
+        let cut = super::super::turn_cut::line("quota", chrono::Utc::now());
+        let card = "{\"type\":\"_puppeteer_worker_results\",\"workers\":[]}\n";
+        let buf = tokio::sync::Mutex::new(LogBuf::new());
+        let mut live = LiveRecords::default();
+        let mut take = |chunk: log_buf::Chunk| types(&live.take(chunk.start, &chunk.text)).iter().map(|t| t.to_string()).collect::<Vec<_>>();
+
+        buf.lock().await.push_str(&format!("{{\"type\":\"assistant\"}}\n{cut}"));
+        assert_eq!(take(flush_with(&buf, false, |_| true).await), ["_puppeteer_turn_cut"]);
+        assert_eq!(buf.lock().await.pending(), "", "the good write was dropped from the buffer");
+
+        // Half a card at the tick: it waits, then comes once.
+        buf.lock().await.push_str(&card[..20]);
+        assert!(take(flush_with(&buf, false, |_| true).await).is_empty());
+        buf.lock().await.push_str(&card[20..]);
+        assert_eq!(take(flush_with(&buf, false, |_| true).await), ["_puppeteer_worker_results"]);
+
+        // A failed write keeps the bytes; the retry does not repeat the card.
+        buf.lock().await.push_str(card);
+        assert_eq!(take(flush_with(&buf, false, |_| false).await), ["_puppeteer_worker_results"]);
+        buf.lock().await.push_str(&cut);
+        assert_eq!(take(flush_with(&buf, false, |_| true).await), ["_puppeteer_turn_cut"]);
+        assert_eq!(buf.lock().await.pending(), "");
+
+        // The final flush: nothing new, nothing repeated.
+        buf.lock().await.push_str("{\"type\":\"result\"}\n");
+        assert!(take(flush_with(&buf, true, |_| true).await).is_empty());
     }
 }

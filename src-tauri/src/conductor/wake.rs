@@ -599,7 +599,7 @@ mod tests {
         let got = prepare(&db, &registry, &cst, "c-b1").await;
         assert!(matches!(got, Prepared::Skipped(_)), "{got:?}");
         let log = registry.lock().await.get("c-b1").unwrap().log_buf.clone();
-        let log = log.lock().await.clone();
+        let log = log.lock().await.pending().to_owned();
         let cards: Vec<_> = log.lines().filter(|l| l.contains("\"w-b1\"")).collect();
         assert_eq!(cards.len(), 1, "{log}");
         assert_eq!(exited("c-b1"), Lost::No, "no nudge waits");

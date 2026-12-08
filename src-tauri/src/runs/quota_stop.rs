@@ -241,7 +241,7 @@ mod tests {
                     child,
                     stdin: None,
                     session_id: Arc::new(TokioMutex::new(None)),
-                    log_buf: Arc::new(TokioMutex::new(String::new())),
+                    log_buf: Arc::new(TokioMutex::new(crate::runs::LogBuf::new())),
                     broker_run: None,
                     ssh_access: None,
                     claude_account_id: None,
@@ -310,7 +310,7 @@ mod tests {
         assert_eq!(stopped, vec!["a1-run", "a1-run2"]);
         let reason = "Stopped: quota limit reached (5h 92% ≥ 90%)";
         assert!(notes.iter().all(|(_, line)| line == reason), "{notes:?}");
-        assert_eq!(a1_log.lock().await.as_str(), format!("[log:warn] {reason}\n"));
+        assert_eq!(a1_log.lock().await.pending(), format!("[log:warn] {reason}\n"));
         for id in ["a1-run", "a1-run2"] {
             assert_eq!(run_status(&db, id).await, "cancelled");
             assert!(!registry.lock().await.contains_key(id));
@@ -320,7 +320,7 @@ mod tests {
             assert_eq!(run_status(&db, id).await, want, "{id}");
         }
         assert!(registry.lock().await.contains_key("a2-run"));
-        assert!(registry.lock().await["a2-run"].log_buf.lock().await.is_empty());
+        assert!(registry.lock().await["a2-run"].log_buf.lock().await.pending().is_empty());
     }
 
     #[tokio::test]

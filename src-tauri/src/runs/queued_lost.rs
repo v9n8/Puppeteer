@@ -104,7 +104,7 @@ mod tests {
                     child,
                     stdin: input,
                     session_id: Arc::new(Mutex::new(None)),
-                    log_buf: Arc::new(Mutex::new(String::new())),
+                    log_buf: Arc::new(Mutex::new(crate::runs::LogBuf::new())),
                     broker_run: None,
                     ssh_access: None,
                     claude_account_id: None,

@@ -11,7 +11,7 @@ use crate::runs::sidecar::{
 use crate::runs::ssh_access::{self, SshAccessGuard};
 use crate::runs::stdin_writer::{SendOutcome, SidecarInput};
 use crate::runs::turn_timing::SpawnMarks;
-use crate::runs::{BrokerRunCtx, BrokerRunGuard, BrokerRuns, QueuedPrompt, RunHandles, RunRegistry, TurnGate};
+use crate::runs::{BrokerRunCtx, BrokerRunGuard, BrokerRuns, LogBuf, QueuedPrompt, RunHandles, RunRegistry, TurnGate};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::fs;
@@ -530,7 +530,7 @@ pub(crate) async fn start_run_inner(
     let db_pool = db.clone();
     let registry_arc = registry.clone();
     let session_id = Arc::new(TokioMutex::new(None::<String>));
-    let log_buf = Arc::new(TokioMutex::new(String::new()));
+    let log_buf = Arc::new(TokioMutex::new(LogBuf::new()));
 
     if engine == "claude" {
         // ---- Claude: drive the Agent-SDK sidecar (keeps subscription auth) ----
@@ -5107,7 +5107,7 @@ pub(crate) async fn resume_run_with(
 
     // A fork's session id is new: the engine's init names it.
     let session_id_state = Arc::new(TokioMutex::new(session_id.clone().filter(|_| !forking)));
-    let log_buf = Arc::new(TokioMutex::new(String::new()));
+    let log_buf = Arc::new(TokioMutex::new(LogBuf::new()));
 
     // Seed the buffer with a resume marker so the persisted log notes the resume
     // boundary between the original conversation and the new turns. The actual
@@ -5885,7 +5885,7 @@ mod startup_input_tests {
                 child,
                 stdin: input.clone(),
                 session_id: Arc::new(TokioMutex::new(None)),
-                log_buf: Arc::new(TokioMutex::new(String::new())),
+                log_buf: Arc::new(TokioMutex::new(LogBuf::new())),
                 broker_run: None,
                 ssh_access: None,
                 claude_account_id: None,
@@ -6195,7 +6195,7 @@ mod turn_gate_tests {
                 child,
                 stdin: input,
                 session_id: Arc::new(TokioMutex::new(None)),
-                log_buf: Arc::new(TokioMutex::new(String::new())),
+                log_buf: Arc::new(TokioMutex::new(LogBuf::new())),
                 broker_run: None,
                 ssh_access: None,
                 claude_account_id: None,
@@ -6225,7 +6225,7 @@ mod turn_gate_tests {
 
     async fn log_of(registry: &RunRegistry) -> String {
         let buf = registry.lock().await.get("r1").unwrap().log_buf.clone();
-        let log = buf.lock().await.clone();
+        let log = buf.lock().await.pending().to_owned();
         log
     }
 

@@ -166,7 +166,7 @@ mod tests {
         assert!(consumer.contains("WakeEvent::TurnEnded(run_id) => super::wake::on_worker_turn_ended(&app, &run_id).await"));
         let drain = include_str!("../runs/sidecar.rs");
         let gate = drain.find("if end == idle::TurnEnd::WorkerIdle {").unwrap();
-        let flush = drain[gate..].find("log_file.flush(&log_buf.lock().await);").unwrap();
+        let flush = drain[gate..].find("live.flush(&app, &run_id, &log_buf, &mut log_file, false).await;").unwrap();
         let notify = drain[gate..].find("cst.notify_worker_turn_ended(run_id.clone());").unwrap();
         assert!(flush < notify);
         assert!(drain.contains("crate::conductor::turn_key::turn_began(&run_id);"));

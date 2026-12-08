@@ -297,7 +297,7 @@ mod tests {
                 child,
                 stdin: input,
                 session_id: Arc::new(Mutex::new(None)),
-                log_buf: Arc::new(Mutex::new(String::new())),
+                log_buf: Arc::new(Mutex::new(crate::runs::LogBuf::new())),
                 broker_run: None,
                 ssh_access: None,
                 claude_account_id: claude.map(Into::into),
@@ -325,7 +325,7 @@ mod tests {
         assert_eq!(stop_idle(&db, &registry, "r1", Engine::Claude, Some("a2")).await, SwitchOutcome::Restarted);
         assert!(!registry.lock().await.contains_key("r1"), "the next message must resume");
         assert_eq!(end_reason(&db).await.as_deref(), Some(END_REASON));
-        assert!(log.lock().await.contains("switch the Claude account"));
+        assert!(log.lock().await.pending().contains("switch the Claude account"));
         // Not live any more: a second switch has nothing to stop.
         assert_eq!(stop_idle(&db, &registry, "r1", Engine::Claude, Some("a1")).await, SwitchOutcome::Applied);
     }
@@ -378,7 +378,7 @@ mod tests {
         assert_eq!(stop_idle(&db, &registry, "r1", Engine::Codex, Some("c2")).await, SwitchOutcome::Restarted);
         assert!(!registry.lock().await.contains_key("r1"), "the next message must resume");
         assert_eq!(end_reason(&db).await.as_deref(), Some(END_REASON));
-        assert!(log.lock().await.contains("switch the Codex account"));
+        assert!(log.lock().await.pending().contains("switch the Codex account"));
 
         // Back to the shared `~/.codex` login is a switch too.
         let registry = live_on(false, None, Some("c1")).await;

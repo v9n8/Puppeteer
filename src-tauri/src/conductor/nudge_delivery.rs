@@ -44,7 +44,7 @@ struct Unstarted {
 /// only once it starts, would show as raw text. So they go into the log when
 /// the nudge is written, right before its line (`attachNudge` pairs that order).
 struct Held {
-    log_buf: Arc<tokio::sync::Mutex<String>>,
+    log_buf: Arc<tokio::sync::Mutex<crate::runs::LogBuf>>,
     record: String,
     cards: Vec<WorkerResult>,
 }
@@ -122,7 +122,7 @@ pub fn prompt_written(run_id: &str, text: &str) {
 }
 
 /// The queued nudge's cards, for `prompt_written` once it is written.
-pub fn hold(conductor_run_id: &str, log_buf: Arc<tokio::sync::Mutex<String>>, record: String, results: &[WorkerResult]) {
+pub fn hold(conductor_run_id: &str, log_buf: Arc<tokio::sync::Mutex<crate::runs::LogBuf>>, record: String, results: &[WorkerResult]) {
     with(|m| {
         let Some(entry) = m.get_mut(conductor_run_id) else { return };
         entry.held = Some(Held { log_buf, record, cards: results.to_vec() });
