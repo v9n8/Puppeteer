@@ -1,0 +1,194 @@
+// Unit tests for lib/noteReminders.ts (when and with what text a note deadline is reminded).
+// Run: node --test src/lib/__tests__/noteReminders.test.mjs
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  DATE_ONLY_HOUR,
+  DEFAULT_LEAD,
+  MAX_TIMER_MS,
+  REMINDER_LEADS,
+  nextTimerDelay,
+  parseLeadMinutes,
+  planReminders,
+  reminderFireAt,
+  reminderNotification,
+} from '../noteReminders.ts'
+
+// Fixed "now": Tuesday 2026-12-08 10:00 local time.
+const NOW = new Date(2026, 11, 8, 10, 0)
+const at = (y, mo, d, h = 0, mi = 0, s = 0) => new Date(y, mo - 1, d, h, mi, s)
+const WORDS = { today: 'Today', tomorrow: 'Tomorrow', noteDue: 'Note due', secretNoteDue: 'Secret note due' }
+
+const source = (over = {}) => ({
+  kind: 'note',
+  id: 'n1',
+  title: 'Report',
+  due_date: '2026-12-08',
+  due_time: '17:00',
+  status: null,
+  reminded: false,
+  ...over,
+})
+const ids = (list) => list.map((s) => s.id)
+
+test('constants', () => {
+  assert.deepEqual([...REMINDER_LEADS], [0, 5, 15, 30, 60, 1440])
+  assert.equal(DEFAULT_LEAD, 15)
+  assert.equal(DATE_ONLY_HOUR, 9)
+  assert.equal(MAX_TIMER_MS, 15 * 60 * 1000)
+})
+
+test('parseLeadMinutes keeps the offered values, else 15 (AC-102)', () => {
+  for (const lead of [0, 5, 15, 30, 60, 1440]) {
+    assert.equal(parseLeadMinutes(lead), lead)
+    assert.equal(parseLeadMinutes(String(lead)), lead)
+  }
+  assert.equal(parseLeadMinutes(' 60 '), 60)
+  for (const bad of [undefined, null, '', ' ', '7', 'abc', '15abc', '-5', '1.5', '60.0', 7, -15, NaN, true, {}, []]) {
+    assert.equal(parseLeadMinutes(bad), 15, JSON.stringify(bad))
+  }
+})
+
+test('fire time: deadline today 17:00, lead 15 → 16:45 (AC-095)', () => {
+  assert.equal(reminderFireAt('2026-12-08', '17:00', 15).getTime(), at(2026, 12, 8, 16, 45).getTime())
+})
+
+test('fire time: a date-only deadline is 09:00 that day, any lead (AC-096)', () => {
+  for (const lead of REMINDER_LEADS) {
+    assert.equal(reminderFireAt('2026-12-10', null, lead).getTime(), at(2026, 12, 10, 9, 0).getTime(), String(lead))
+  }
+})
+
+test('fire time: lead 0 is the deadline, lead 1440 the day before (AC-097)', () => {
+  assert.equal(reminderFireAt('2026-12-10', '17:00', 0).getTime(), at(2026, 12, 10, 17, 0).getTime())
+  assert.equal(reminderFireAt('2026-12-10', '17:00', 1440).getTime(), at(2026, 12, 9, 17, 0).getTime())
+  // Across a month and a year boundary.
+  assert.equal(reminderFireAt('2027-01-01', '00:10', 30).getTime(), at(2026, 12, 31, 23, 40).getTime())
+  assert.equal(reminderFireAt('2026-12-01', '08:00', 1440).getTime(), at(2026, 11, 30, 8, 0).getTime())
+})
+
+test('fire time of an invalid deadline is an invalid Date', () => {
+  assert.ok(Number.isNaN(reminderFireAt('2026-02-30', null, 15).getTime()))
+  assert.ok(Number.isNaN(reminderFireAt('2026-12-10', '24:00', 15).getTime()))
+})
+
+test('disabled → an empty plan (AC-094)', () => {
+  const plan = planReminders([source({ due_time: '10:05' }), source({ id: 'n2', due_time: '11:00' })], 15, NOW, false)
+  assert.deepEqual(plan, { fireNow: [], nextAt: null })
+})
+
+test('done is never scheduled, a NULL status is (AC-098)', () => {
+  const future = { due_date: '2026-12-09', due_time: '12:00' }
+  const done = planReminders([source({ ...future, status: 'done' })], 15, NOW, true)
+  assert.deepEqual(done, { fireNow: [], nextAt: null })
+  const plain = planReminders([source({ ...future, status: null })], 15, NOW, true)
+  assert.deepEqual(plain.fireNow, [])
+  assert.equal(plain.nextAt.getTime(), at(2026, 12, 9, 11, 45).getTime())
+  for (const status of ['todo', 'in_progress']) {
+    assert.ok(planReminders([source({ ...future, status })], 15, NOW, true).nextAt, status)
+  }
+})
+
+test('already reminded for this deadline → skipped', () => {
+  const plan = planReminders([source({ due_time: '10:05', reminded: true })], 15, NOW, true)
+  assert.deepEqual(plan, { fireNow: [], nextAt: null })
+})
+
+test('missed while closed: fires at once if the deadline has not passed (AC-099)', () => {
+  // Reminder 09:45 (lead 15), deadline 10:00 still running at 10:00 (its own minute).
+  const timed = source({ id: 'timed', due_time: '10:00' })
+  // Reminder 09:00, deadline the end of today.
+  const dateOnly = source({ id: 'dateOnly', due_time: null })
+  // Reminder 16:45 still ahead.
+  const later = source({ id: 'later', due_time: '17:00' })
+  const plan = planReminders([timed, dateOnly, later], 15, NOW, true)
+  assert.deepEqual(ids(plan.fireNow), ['timed', 'dateOnly'])
+  assert.equal(plan.nextAt.getTime(), at(2026, 12, 8, 16, 45).getTime())
+})
+
+test('missed while closed: dropped when the deadline has passed (AC-099)', () => {
+  const sources = [
+    source({ id: 'timed', due_time: '09:58' }),
+    source({ id: 'yesterday', due_date: '2026-12-07', due_time: null }),
+    source({ id: 'longAgo', due_date: '2026-11-01', due_time: '12:00' }),
+  ]
+  assert.deepEqual(planReminders(sources, 15, NOW, true), { fireNow: [], nextAt: null })
+})
+
+test('lead 0 fires at the deadline minute, even if the timer is late within it', () => {
+  const s = source({ due_time: '17:00' })
+  assert.equal(planReminders([s], 0, at(2026, 12, 8, 16, 59), true).nextAt.getTime(), at(2026, 12, 8, 17, 0).getTime())
+  assert.deepEqual(ids(planReminders([s], 0, at(2026, 12, 8, 17, 0), true).fireNow), ['n1'])
+  assert.deepEqual(ids(planReminders([s], 0, at(2026, 12, 8, 17, 0, 30), true).fireNow), ['n1'])
+  assert.deepEqual(planReminders([s], 0, at(2026, 12, 8, 17, 1), true).fireNow, [])
+})
+
+test('lead 1440: a deadline tomorrow is reminded today at the same time', () => {
+  const s = source({ due_date: '2026-12-09', due_time: '09:30' })
+  assert.deepEqual(ids(planReminders([s], 1440, NOW, true).fireNow), ['n1'])
+  const t = source({ due_date: '2026-12-09', due_time: '11:00' })
+  assert.equal(planReminders([t], 1440, NOW, true).nextAt.getTime(), at(2026, 12, 8, 11, 0).getTime())
+})
+
+test('a changed deadline is planned again (AC-101)', () => {
+  // Reminded at 16:45 for 17:00; the deadline moves to 18:00, so the mark no longer matches.
+  const before = source({ due_time: '17:00', reminded: true })
+  const at1650 = at(2026, 12, 8, 16, 50)
+  assert.deepEqual(planReminders([before], 15, at1650, true), { fireNow: [], nextAt: null })
+  const after = { ...before, due_time: '18:00', reminded: false }
+  const plan = planReminders([after], 15, at1650, true)
+  assert.deepEqual(plan.fireNow, [])
+  assert.equal(plan.nextAt.getTime(), at(2026, 12, 8, 17, 45).getTime())
+  assert.deepEqual(ids(planReminders([after], 15, at(2026, 12, 8, 17, 45), true).fireNow), ['n1'])
+})
+
+test('nextAt is the earliest reminder ahead, across both kinds', () => {
+  const plan = planReminders(
+    [
+      source({ id: 'a', due_date: '2026-12-10', due_time: '08:00' }),
+      source({ id: 'b', kind: 'secret', title: null, due_date: '2026-12-08', due_time: '12:00' }),
+      source({ id: 'c', due_date: '2026-12-09', due_time: null }),
+    ],
+    30,
+    NOW,
+    true,
+  )
+  assert.deepEqual(plan.fireNow, [])
+  assert.equal(plan.nextAt.getTime(), at(2026, 12, 8, 11, 30).getTime())
+})
+
+test('an invalid deadline is skipped', () => {
+  const plan = planReminders([source({ due_date: 'nope' }), source({ id: 'n2', due_time: '25:00' })], 15, NOW, true)
+  assert.deepEqual(plan, { fireNow: [], nextAt: null })
+})
+
+test('regular note text: "Note due" / "{title} · {deadline}" (AC-107)', () => {
+  assert.deepEqual(reminderNotification(source(), WORDS, NOW), { title: 'Note due', body: 'Report · Today 17:00' })
+  assert.deepEqual(
+    reminderNotification(source({ due_date: '2026-12-09', due_time: null }), WORDS, NOW),
+    { title: 'Note due', body: 'Report · Tomorrow' },
+  )
+  assert.deepEqual(
+    reminderNotification(source({ title: '  ', due_date: '2026-12-20', due_time: '08:30' }), WORDS, NOW),
+    { title: 'Note due', body: '20/12/2026 08:30' },
+  )
+  assert.deepEqual(reminderNotification(source({ title: null }), WORDS, NOW), { title: 'Note due', body: 'Today 17:00' })
+})
+
+test('secret note text never holds the title, even if one is passed (AC-106)', () => {
+  const s = source({ kind: 'secret', id: 's1', title: 'Bank PIN 1234' })
+  const n = reminderNotification(s, WORDS, NOW)
+  assert.deepEqual(n, { title: 'Secret note due', body: 'Today 17:00' })
+  assert.ok(!JSON.stringify(n).includes('Bank'))
+  assert.deepEqual(
+    reminderNotification({ ...s, title: null, due_date: '2026-12-09', due_time: null }, WORDS, NOW),
+    { title: 'Secret note due', body: 'Tomorrow' },
+  )
+})
+
+test('nextTimerDelay waits until the next reminder, at most 15 minutes, never negative', () => {
+  assert.equal(nextTimerDelay({ fireNow: [], nextAt: null }, NOW), MAX_TIMER_MS)
+  assert.equal(nextTimerDelay({ fireNow: [], nextAt: at(2026, 12, 8, 10, 5) }, NOW), 5 * 60 * 1000)
+  assert.equal(nextTimerDelay({ fireNow: [], nextAt: at(2026, 12, 8, 16, 45) }, NOW), MAX_TIMER_MS)
+  assert.equal(nextTimerDelay({ fireNow: [], nextAt: at(2026, 12, 8, 9, 0) }, NOW), 0)
+})

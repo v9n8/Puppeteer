@@ -1,0 +1,105 @@
+// When and with what text a note's deadline is reminded. The scheduler
+// (components/NoteReminder.vue) asks the backend for the notes with a deadline, plans
+// with these functions, and hands each due one to `note_reminder_fire`. Kept free of
+// Vue / Tauri / `@/` imports so `node --test` can load it.
+import {
+  deadlineLabel,
+  deadlinePassedAt,
+  isValidHm,
+  isValidYmd,
+  type DeadlineWords,
+  type NoteKind,
+  type NoteStatus,
+} from './noteWork.ts'
+
+/** The lead times Settings › Notes offers, in minutes. */
+export const REMINDER_LEADS = [0, 5, 15, 30, 60, 1440] as const
+export type ReminderLead = (typeof REMINDER_LEADS)[number]
+export const DEFAULT_LEAD: ReminderLead = 15
+/** A date-only deadline is reminded at this hour of its day, whatever the lead. */
+export const DATE_ONLY_HOUR = 9
+/** The longest single wait, so a missed change is caught within 15 minutes (NFR-4). */
+export const MAX_TIMER_MS: number = 15 * 60 * 1000
+
+/** A note with a deadline as the backend lists it (`note_reminders_list`). */
+export interface ReminderSource {
+  kind: NoteKind
+  id: string
+  /** Regular note: its title or first line. Secret note: always null. */
+  title: string | null
+  due_date: string
+  due_time: string | null
+  status: NoteStatus | null
+  /** Already reminded for this exact deadline. */
+  reminded: boolean
+}
+
+/** The stored setting (`notes.reminder_lead_minutes`, a string) as a lead; anything else → 15. */
+export function parseLeadMinutes(raw: unknown): ReminderLead {
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw) : NaN
+  return REMINDER_LEADS.find((lead) => lead === n) ?? DEFAULT_LEAD
+}
+
+/** Timed: the deadline minus `lead` minutes (wall clock). Date-only: 09:00 that day. */
+export function reminderFireAt(dueDate: string, dueTime: string | null, lead: number): Date {
+  if (!isValidYmd(dueDate) || (dueTime !== null && !isValidHm(dueTime))) return new Date(NaN)
+  const [y, mo, d] = dueDate.split('-').map(Number)
+  if (!dueTime) return new Date(y, mo - 1, d, DATE_ONLY_HOUR, 0)
+  const [h, min] = dueTime.split(':').map(Number)
+  return new Date(y, mo - 1, d, h, min - lead)
+}
+
+export interface ReminderPlan {
+  /** Due now: reminder time reached and the deadline not passed yet. */
+  fireNow: ReminderSource[]
+  /** The next reminder time still ahead, if any. */
+  nextAt: Date | null
+}
+
+// A timer never fires exactly on time, and with lead 0 the reminder time IS the moment the
+// deadline passes: the deadline's own minute still counts as "not passed" for reminding.
+const DEADLINE_GRACE_MS = 60 * 1000
+
+/**
+ * Which notes to remind now and when to look again. Done and already-reminded notes are
+ * skipped; a reminder time that passed while the app was closed fires at once unless the
+ * deadline has passed too (then it is dropped). Nothing at all while `enabled` is false.
+ */
+export function planReminders(sources: ReminderSource[], lead: number, now: Date, enabled: boolean): ReminderPlan {
+  const plan: ReminderPlan = { fireNow: [], nextAt: null }
+  if (!enabled) return plan
+  const t = now.getTime()
+  for (const s of sources) {
+    if (s.status === 'done' || s.reminded) continue
+    const fireAt = reminderFireAt(s.due_date, s.due_time, lead).getTime()
+    if (Number.isNaN(fireAt)) continue
+    if (fireAt > t) {
+      if (!plan.nextAt || fireAt < plan.nextAt.getTime()) plan.nextAt = new Date(fireAt)
+    } else if (t < deadlinePassedAt(s.due_date, s.due_time).getTime() + DEADLINE_GRACE_MS) {
+      plan.fireNow.push(s)
+    }
+  }
+  return plan
+}
+
+export interface ReminderWords extends DeadlineWords {
+  noteDue: string
+  secretNoteDue: string
+}
+
+/**
+ * The notification: "Note due" / "{title} · {deadline}" for a regular note, "Secret note
+ * due" / "{deadline}" for a secret one, whose title never leaves the vault.
+ */
+export function reminderNotification(s: ReminderSource, words: ReminderWords, now: Date): { title: string; body: string } {
+  const label = deadlineLabel(s.due_date, s.due_time, now, words)
+  if (s.kind === 'secret') return { title: words.secretNoteDue, body: label }
+  const title = s.title?.trim()
+  return { title: words.noteDue, body: title ? `${title} · ${label}` : label }
+}
+
+/** How long to wait before planning again: until the next reminder, at most MAX_TIMER_MS. */
+export function nextTimerDelay(plan: ReminderPlan, now: Date): number {
+  if (!plan.nextAt) return MAX_TIMER_MS
+  return Math.max(0, Math.min(plan.nextAt.getTime() - now.getTime(), MAX_TIMER_MS))
+}
