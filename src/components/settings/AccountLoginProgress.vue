@@ -61,7 +61,7 @@ async function copyText(which: 'url' | 'code', value: string | null) {
     copied.value = which
     setTimeout(() => { if (copied.value === which) copied.value = null }, 1500)
   } catch {
-    toast.error(t(which === 'url' ? 'settings.accounts.login.copyLinkFailed' : 'settings.accounts.login.copyFailed'))
+    toast.error(t(which === 'url' ? 'accountLogin.copyLinkFailed' : 'settings.accounts.login.copyFailed'))
   }
 }
 </script>
@@ -93,8 +93,8 @@ async function copyText(which: 'url' | 'code', value: string | null) {
         <Button
           variant="ghost"
           size="icon-sm"
-          :title="t('settings.accounts.login.copyLink')"
-          :aria-label="t('settings.accounts.login.copyLink')"
+          :title="t('accountLogin.copyLink')"
+          :aria-label="t('accountLogin.copyLink')"
           @click="copyText('url', device.url)"
         >
           <component :is="copied === 'url' ? Check : Copy" class="h-3.5 w-3.5" />
@@ -133,7 +133,7 @@ async function copyText(which: 'url' | 'code', value: string | null) {
         class="pl-5 text-primary hover:underline cursor-pointer text-left"
         @click="emit('useDeviceCode')"
       >
-        {{ t('settings.accounts.login.fromAnotherMachine') }}
+        {{ t('accountLogin.fromAnotherMachine') }}
       </button>
 
       <p v-if="run.error" class="pl-5 text-destructive">{{ run.error }}</p>

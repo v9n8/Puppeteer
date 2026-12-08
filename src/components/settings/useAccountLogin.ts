@@ -63,8 +63,8 @@ export function useAccountLogin() {
           run.state = 'failed'
           // OpenAI refuses the device code unless the account turned it on:
           // say how, instead of the CLI's raw output.
-          run.error = kind === 'codex' && deviceAuth && isCodexDeviceAuthRefusal(msg)
-            ? t('settings.accounts.login.deviceAuthOff')
+          run.error = kind === 'codex' && deviceAuth && isCodexDeviceAuthRefusal(msg, !!run.code)
+            ? t('accountLogin.deviceAuthOff')
             : msg
         }
         return false

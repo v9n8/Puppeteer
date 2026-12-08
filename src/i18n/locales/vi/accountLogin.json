@@ -1,0 +1,6 @@
+{
+  "fromAnotherMachine": "Đăng nhập từ máy khác",
+  "copyLink": "Sao chép liên kết",
+  "copyLinkFailed": "Không sao chép được liên kết",
+  "deviceAuthOff": "Có thể tài khoản này chưa bật đăng nhập bằng mã thiết bị. Hãy bật trong cài đặt bảo mật ChatGPT rồi thử lại, hoặc đăng nhập ngay trên máy này."
+}

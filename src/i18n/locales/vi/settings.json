@@ -334,10 +334,6 @@
       "deviceCode": "Nhập mã này trên trang đăng nhập",
       "copyCode": "Sao chép mã",
       "pasteCode": "Trang hiện mã? Dán vào đây",
-      "fromAnotherMachine": "Đăng nhập từ máy khác",
-      "copyLink": "Sao chép liên kết",
-      "copyLinkFailed": "Không sao chép được liên kết",
-      "deviceAuthOff": "Tài khoản này chưa bật đăng nhập bằng mã thiết bị. Hãy bật trong cài đặt bảo mật ChatGPT rồi thử lại, hoặc đăng nhập ngay trên máy này.",
       "signedIn": "Đã đăng nhập",
       "signedInAs": "Đã đăng nhập: {email}",
       "notSignedIn": "Đăng nhập đã kết thúc nhưng tài khoản vẫn chưa đăng nhập."

@@ -82,32 +82,39 @@ test('device-code sign-in: the link and the code, as they arrive', () => {
   assert.deepEqual(deviceLoginDetails({ url: 'https://x', code: 'AB-12', deviceAuth: true }), { url: 'https://x', code: 'AB-12' })
 })
 
-// Invented fixtures: OpenAI's real refusal text has not been seen yet.
+// Fixtures built from the Codex CLI source (openai/codex d15bf1de,
+// codex-rs/login/src/device_code_auth.rs, codex-rs/cli/src/login.rs), wrapped
+// the way Puppeteer reports a failed login. Not observed from OpenAI at run time.
+const PROMPT = 'Follow these steps to sign in with ChatGPT using device code authorization:'
 test('a refused device code is told apart from other Codex sign-in failures', () => {
   for (const s of [
-    'Codex login failed: Error: device code authentication is not enabled for this account',
-    'device_auth disabled by workspace admin',
-    'Error: 403 Forbidden while requesting device code',
-    'Enable device code login in ChatGPT security settings',
-  ]) assert.equal(isCodexDeviceAuthRefusal(s), true, s)
+    'Codex login failed: Error logging in with device code: device code request failed with status 403 Forbidden',
+    'Codex login failed: Error logging in with device code: device code login is not enabled for this Codex server. Use the browser login or verify the server URL.',
+  ]) assert.equal(isCodexDeviceAuthRefusal(s, false), true, s)
   for (const s of [
-    'Codex login failed: device code expired',
-    'Codex login failed: error sending request: connection refused',
+    'Codex login failed: Error logging in with device code: error sending request for url (https://auth.openai.com/api/accounts/deviceauth/usercode)',
     'Codex login failed.',
     '',
     '403 Forbidden',
-  ]) assert.equal(isCodexDeviceAuthRefusal(s), false, s)
+  ]) assert.equal(isCodexDeviceAuthRefusal(s, false), false, s)
+})
+
+test('after the code was issued, a failure is not the device-code toggle', () => {
+  for (const s of [
+    `Codex login failed: ${PROMPT}\nError logging in with device code: device auth failed with status 401 Unauthorized`,
+    `Codex login failed: ${PROMPT}\nError logging in with device code: Permission denied (os error 13)`,
+  ]) assert.equal(isCodexDeviceAuthRefusal(s, true), false, s)
 })
 
 test('locales: the "another machine" label and the new sign-in strings in en and vi', () => {
-  const login = (lang) =>
-    JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/settings.json`, import.meta.url), 'utf8')).accounts.login
-  const en = login('en')
-  const vi = login('vi')
+  const locale = (lang, ns) =>
+    JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/${ns}.json`, import.meta.url), 'utf8'))
+  const en = locale('en', 'accountLogin')
+  const vi = locale('vi', 'accountLogin')
   assert.equal(en.fromAnotherMachine, 'Sign in from another machine')
   assert.equal(vi.fromAnotherMachine, 'Đăng nhập từ máy khác')
   for (const l of [en, vi]) {
     for (const k of ['copyLink', 'copyLinkFailed', 'deviceAuthOff']) assert.ok(l[k], k)
-    assert.equal(l.useDeviceCode, undefined)
   }
+  for (const lang of ['en', 'vi']) assert.equal(locale(lang, 'settings').accounts.login.useDeviceCode, undefined)
 })

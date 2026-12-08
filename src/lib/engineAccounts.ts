@@ -129,9 +129,13 @@ export function deviceLoginDetails(run: { url: string | null; code: string | nul
  * Whether a failed `codex login --device-auth` looks like OpenAI refusing
  * device-code sign-in (the per-account toggle in ChatGPT security settings is
  * off). The real wording is unverified, so match loosely: a mention of device
- * code/auth together with a "not enabled / not allowed" kind of word.
+ * code/auth together with a "not enabled / not allowed" kind of word. That
+ * refusal comes when the code is requested, so once a code was issued a
+ * failure is something else (the CLI's prompt alone already mentions the
+ * device code).
  */
-export function isCodexDeviceAuthRefusal(error: string): boolean {
+export function isCodexDeviceAuthRefusal(error: string, codeIssued: boolean): boolean {
+  if (codeIssued) return false
   const s = error.toLowerCase().replace(/[-_]+/g, ' ')
   const mentionsDevice = /device ?(code|auth)/.test(s)
   const refusal =
