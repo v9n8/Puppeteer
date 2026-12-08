@@ -1,6 +1,6 @@
 //! AU-19: what a session starts with on top of the engine's own prompt — the
-//! git-account context, the framing, the standing blocks and the response
-//! style — composed in one place for both engines, in that order: the style
+//! git-account context, the framing, the standing blocks (with the app
+//! language, UX-134) and the response style — composed in one place for both engines, in that order: the style
 //! has the last word on voice.
 //!
 //! Claude gets it as its system-prompt append, recorded for its resumes
@@ -13,7 +13,7 @@
 
 use crate::commands::response_styles;
 use crate::db::Db;
-use crate::runs::standing_prompt;
+use crate::runs::{language_prompt, standing_prompt};
 
 /// The composed developer instructions of a Codex spawn.
 pub const CODEX_INSTRUCTIONS_ENV: &str = "PUPPETEER_CODEX_INSTRUCTIONS";
@@ -29,16 +29,23 @@ pub fn compose(account: Option<&str>, framing: Option<&str>, standing: &str, sty
 }
 
 /// The env of a Codex spawn, start and resume alike: the composed developer
-/// instructions, plus the framing on its own.
+/// instructions, plus the framing on its own. `new_thread`: the thread starts
+/// with these instructions, so it has the app language; a resumed one gets it
+/// as a seed instead ([`language_prompt::resume_seed`]).
 pub async fn codex_env(
     db: &Db,
     project_id: &str,
     run_id: &str,
+    new_thread: bool,
     framing: Option<&str>,
     style: Option<&str>,
 ) -> Vec<(&'static str, String)> {
     let account = crate::runs::broker::token::build_account_context(db, project_id, Some(run_id)).await;
-    let standing = standing_prompt::codex_standing_blocks();
+    let lang = language_prompt::app_language(db).await;
+    let standing = format!("{}\n\n{}", standing_prompt::codex_standing_blocks(), language_prompt::block(lang));
+    if new_thread {
+        language_prompt::record(db, run_id, lang).await;
+    }
     let mut env = Vec::new();
     if let Some(text) = compose(account.as_deref(), framing, &standing, style) {
         env.push((CODEX_INSTRUCTIONS_ENV, text));
@@ -103,21 +110,41 @@ mod tests {
             .await
             .unwrap();
         let style = response_styles::style_block("Be short.");
-        let env = codex_env(&db, "p1", "r1", Some("FRAMING"), Some(&style)).await;
+        let env = codex_env(&db, "p1", "r1", true, Some("FRAMING"), Some(&style)).await;
         let text = get(&env, CODEX_INSTRUCTIONS_ENV).unwrap();
         assert!(text.contains("- GitHub: account \"main\" (@author) on github.com"), "{text}");
         assert!(text.contains("<output-surface>") && !text.contains("<task-checklist>"), "{text}");
         let at = |part: &str| text.find(part).unwrap_or_else(|| panic!("{part} missing"));
         assert!(at("- GitHub:") < at("FRAMING") && at("FRAMING") < at("<output-surface>"));
+        assert!(at("</subagents>") < at("<language>") && at("</language>") < at("<response-style>"));
         assert!(text.ends_with(&style));
         assert_eq!(get(&env, CODEX_FRAMING_ENV), Some("FRAMING"));
         // No framing: no framing env, so the new thread is not marked seeded.
-        let env = codex_env(&db, "p1", "r1", None, None).await;
+        let env = codex_env(&db, "p1", "r1", true, None, None).await;
         assert_eq!(get(&env, CODEX_FRAMING_ENV), None);
-        assert!(get(&env, CODEX_INSTRUCTIONS_ENV).unwrap().ends_with("</subagents>"));
+        assert!(get(&env, CODEX_INSTRUCTIONS_ENV).unwrap().ends_with(&language_prompt::block("en")));
         // No account linked (p2): the standing blocks still go.
-        let env = codex_env(&db, "p2", "r1", None, None).await;
-        assert_eq!(env, vec![(CODEX_INSTRUCTIONS_ENV, codex_standing_blocks())]);
+        let env = codex_env(&db, "p2", "r1", true, None, None).await;
+        let standing = format!("{}\n\n{}", codex_standing_blocks(), language_prompt::block("en"));
+        assert_eq!(env, vec![(CODEX_INSTRUCTIONS_ENV, standing)]);
+    }
+
+    // UX-134: a new thread starts with the app language; a resumed one keeps
+    // what it had until a compact, so it is left for the resume seed.
+    #[tokio::test]
+    async fn only_a_new_codex_thread_records_the_app_language() {
+        let db = response_styles::tests::test_db().await;
+        sqlx::query("INSERT INTO runs (id, project_id, type, engine, created_at) VALUES ('r1', 'p1', 'session', 'codex', 'c')")
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO settings (key, value) VALUES ('language', 'vi')").execute(&db).await.unwrap();
+        let env = codex_env(&db, "p1", "r1", false, None, None).await;
+        assert!(get(&env, CODEX_INSTRUCTIONS_ENV).unwrap().ends_with(&language_prompt::block("vi")));
+        assert!(language_prompt::resume_seed(&db, "r1").await.is_some());
+        sqlx::query("UPDATE runs SET prompt_language = NULL WHERE id = 'r1'").execute(&db).await.unwrap();
+        codex_env(&db, "p1", "r1", true, None, None).await;
+        assert_eq!(language_prompt::resume_seed(&db, "r1").await, None);
     }
 
     fn section<'a>(src: &'a str, from: &str, to: &str) -> &'a str {

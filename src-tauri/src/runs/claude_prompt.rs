@@ -10,17 +10,19 @@
 //! anyway. So the first turn's append is recorded (`runs.claude_append`) and
 //! every resume of that session sends it again as it is. A style picked since
 //! then reaches the model as a block before the next message instead
-//! ([`response_styles::style_change_seed`]), as on Codex.
+//! ([`response_styles::style_change_seed`]), as on Codex; so does a changed
+//! app language ([`language_prompt::resume_seed`]).
 
 use crate::commands::response_styles::{self, ResolvedStyle};
 use crate::db::Db;
+use crate::runs::language_prompt;
 
 pub const APPEND_ENV: &str = "PUPPETEER_APPEND_SYSTEM_PROMPT";
 pub const SEED_STYLE_ENV: &str = "PUPPETEER_SEED_STYLE";
 
 /// The append of a new session's first turn, recorded for its resumes: the
-/// standing blocks (UX-102) go after the framing and before the style, so the
-/// style still has the last word on voice.
+/// standing blocks (UX-102) and the app language (UX-134) go after the framing
+/// and before the style, so the style still has the last word on voice.
 pub async fn compose_and_record(
     db: &Db,
     run_id: &str,
@@ -28,8 +30,10 @@ pub async fn compose_and_record(
     framing: Option<&str>,
     style_block: Option<&str>,
 ) -> Option<String> {
-    let standing = crate::runs::standing_prompt::standing_blocks();
+    let lang = language_prompt::app_language(db).await;
+    let standing = format!("{}\n\n{}", crate::runs::standing_prompt::standing_blocks(), language_prompt::block(lang));
     let append = crate::runs::prompt_blocks::compose(account_context, framing, &standing, style_block);
+    language_prompt::record(db, run_id, lang).await;
     record(db, run_id, append).await
 }
 
@@ -46,8 +50,9 @@ async fn record(db: &Db, run_id: &str, append: Option<String>) -> Option<String>
 }
 
 /// The sidecar env of a Claude resume for its system prompt: the session's
-/// recorded append ([`APPEND_ENV`]) and, when the style changed since the last
-/// turn, the block to put before the next message ([`SEED_STYLE_ENV`]).
+/// recorded append ([`APPEND_ENV`]) and, when the style or the app language
+/// changed since the session last got it, the block(s) to put before the next
+/// message ([`SEED_STYLE_ENV`]).
 /// `resume_session` is false when the resume starts a new session (transcript
 /// gone, rewound to the start, a fork that cannot follow): that one gets a new
 /// append, with the current style in it.
@@ -110,7 +115,8 @@ pub async fn resume_env(
         env.push((APPEND_ENV, append));
     }
     if resume_session {
-        if let Some(seed) = response_styles::style_change_seed(previous_style, style) {
+        let style_seed = response_styles::style_change_seed(previous_style, style);
+        if let Some(seed) = language_prompt::join_seeds(style_seed, language_prompt::resume_seed(db, run_id).await) {
             env.push((SEED_STYLE_ENV, seed));
         }
     }
@@ -121,6 +127,16 @@ pub async fn resume_env(
 mod tests {
     use super::*;
     use crate::runs::standing_prompt::standing_blocks;
+
+    /// The standing blocks and the app language (English: none set here).
+    fn standing() -> String {
+        format!("{}\n\n{}", standing_blocks(), language_prompt::block("en"))
+    }
+
+    /// The session already has the app's language, so only the style is seeded.
+    async fn set_carried(db: &Db) {
+        language_prompt::record(db, "r1", "en").await;
+    }
 
     async fn db() -> Db {
         let db = crate::commands::response_styles::tests::test_db().await;
@@ -151,7 +167,7 @@ mod tests {
     async fn the_first_turn_records_its_append() {
         let db = db().await;
         let block = response_styles::style_block("Be short.");
-        let standing = standing_blocks();
+        let standing = standing();
         let append = compose_and_record(&db, "r1", Some("ACCOUNT"), Some("FRAMING"), Some(&block)).await;
         assert_eq!(append.as_deref(), Some(format!("ACCOUNT\n\nFRAMING\n\n{standing}\n\n{block}").as_str()));
         assert_eq!(recorded(&db).await, append);
@@ -178,6 +194,7 @@ mod tests {
             at("<evidence>"),
             at("<task-checklist>"),
             at("<subagents>"),
+            at("<language>"),
             at("<response-style>"),
         ];
         assert!(order.windows(2).all(|w| w[0] < w[1]), "out of order: {order:?}");
@@ -187,6 +204,7 @@ mod tests {
     #[tokio::test]
     async fn every_resume_sends_the_recorded_append_as_it_is() {
         let db = db().await;
+        set_carried(&db).await;
         set_recorded(&db, Some("ACCOUNT\n\nFRAMING")).await;
         let concise = style("concise", Some("Be short."));
         // Other framing now, same style: the recorded text, no seed.
@@ -204,6 +222,7 @@ mod tests {
     #[tokio::test]
     async fn a_changed_style_is_seeded_and_the_append_stays() {
         let db = db().await;
+        set_carried(&db).await;
         let block = response_styles::style_block("Be short.");
         set_recorded(&db, Some(&format!("FRAMING\n\n{block}"))).await;
         let review = style("code_review", Some("Review it."));
@@ -251,8 +270,35 @@ mod tests {
         set_recorded(&db, Some("OLD")).await;
         let review = style("code_review", Some("Review it."));
         let env = resume_env(&db, "r1", "p1", false, Some("FRAMING"), Some("concise"), Some(&review)).await;
-        let expected = format!("FRAMING\n\n{}\n\n{}", standing_blocks(), response_styles::style_block("Review it."));
+        let expected = format!("FRAMING\n\n{}\n\n{}", standing(), response_styles::style_block("Review it."));
         assert_eq!(env, vec![(APPEND_ENV, expected.clone())]);
         assert_eq!(recorded(&db).await.as_deref(), Some(expected.as_str()));
+    }
+
+    // UX-134: a session from before the language block, or whose language
+    // changed since, gets it once before its next message, after a style seed;
+    // the append it resumes with does not move.
+    #[tokio::test]
+    async fn a_missing_or_changed_language_is_seeded_once_after_the_style() {
+        let db = db().await;
+        set_recorded(&db, Some("FRAMING")).await;
+        sqlx::query("INSERT INTO settings (key, value) VALUES ('language', 'vi')").execute(&db).await.unwrap();
+        let review = style("code_review", Some("Review it."));
+        let env = resume_env(&db, "r1", "p1", true, Some("FRAMING"), Some("concise"), Some(&review)).await;
+        assert_eq!(get(&env, APPEND_ENV), Some("FRAMING"));
+        let seed = get(&env, SEED_STYLE_ENV).unwrap();
+        let style_seed = response_styles::style_change_seed(Some("concise"), Some(&review)).unwrap();
+        assert!(seed.starts_with(&format!("{style_seed}\n\n<session-framing>")), "{seed}");
+        assert!(seed.contains(&language_prompt::block("vi")));
+        // Sent: the next resume has nothing to seed.
+        let env = resume_env(&db, "r1", "p1", true, Some("FRAMING"), Some("code_review"), Some(&review)).await;
+        assert_eq!(env, vec![(APPEND_ENV, "FRAMING".to_string())]);
+        // A new session on resume has it in its append instead.
+        sqlx::query("UPDATE settings SET value = 'en' WHERE key = 'language'").execute(&db).await.unwrap();
+        let env = resume_env(&db, "r1", "p1", false, Some("FRAMING"), None, None).await;
+        assert_eq!(get(&env, APPEND_ENV), Some(format!("FRAMING\n\n{}", standing()).as_str()));
+        assert_eq!(get(&env, SEED_STYLE_ENV), None);
+        let env = resume_env(&db, "r1", "p1", true, Some("FRAMING"), None, None).await;
+        assert_eq!(get(&env, SEED_STYLE_ENV), None);
     }
 }

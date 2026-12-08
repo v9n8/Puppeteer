@@ -787,7 +787,7 @@ pub(crate) async fn start_run_inner(
         cmd.env("PUPPETEER_CODEX_MCP", codex_mcp.to_string());
     }
     // Account, framing, standing blocks, style → the thread's developer instructions.
-    for (k, v) in crate::runs::prompt_blocks::codex_env(db, &project_id, &payload.run_id, extra_system_prompt.as_deref(), style_block.as_deref()).await {
+    for (k, v) in crate::runs::prompt_blocks::codex_env(db, &project_id, &payload.run_id, true, extra_system_prompt.as_deref(), style_block.as_deref()).await {
         cmd.env(k, v);
     }
     // AC-19 experiment: a Claude → Codex handoff run starts from the imported
@@ -4986,7 +4986,7 @@ pub(crate) async fn resume_run_with(
         }
         // Developer instructions on thread/resume / thread/fork too: codex puts
         // them in the context at a compact, which would drop them otherwise.
-        for (k, v) in crate::runs::prompt_blocks::codex_env(db.inner(), &project_id, &run_id, framing.as_deref(), style_block.as_deref()).await {
+        for (k, v) in crate::runs::prompt_blocks::codex_env(db.inner(), &project_id, &run_id, !resume_session, framing.as_deref(), style_block.as_deref()).await {
             cmd.env(k, v);
         }
         // Until that compact, a resumed thread never started with this framing
@@ -4997,11 +4997,13 @@ pub(crate) async fn resume_run_with(
             if let Some(seed) = crate::conductor::codex_resume_seed(framing.as_deref(), framing_seeded) {
                 cmd.env("PUPPETEER_CODEX_SEED_FRAMING", seed);
             }
-            // Until that compact the thread keeps the style it already holds;
-            // only a changed style is seeded, the same way (prepended to the next turn).
-            if let Some(seed) =
-                crate::commands::response_styles::style_change_seed(previous_style.as_deref(), style.as_ref())
-            {
+            // Until that compact the thread keeps the style and app language it
+            // already holds; only a changed one is seeded, the same way (prepended
+            // to the next turn).
+            let style_seed =
+                crate::commands::response_styles::style_change_seed(previous_style.as_deref(), style.as_ref());
+            let language_seed = crate::runs::language_prompt::resume_seed(db.inner(), &run_id).await;
+            if let Some(seed) = crate::runs::language_prompt::join_seeds(style_seed, language_seed) {
                 cmd.env("PUPPETEER_CODEX_SEED_STYLE", seed);
             }
         }

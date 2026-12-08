@@ -508,8 +508,9 @@ function startQuery(firstText, opts = {}, firstImages) {
   const cmd = firstText.startsWith('/')
   // UX-103: date + git state.
   const state = !cmd && !opts.noTools && SIDECAR_ENV.PUPPETEER_TURN_STATE
-  // A resumed session keeps its first turn's system prompt: a style changed since
-  // comes as a block (the broker's <session-framing>) before this message.
+  // A resumed session keeps its first turn's system prompt: a style or app
+  // language changed since comes as a block (the broker's <session-framing>)
+  // before this message.
   const styleSeed = !cmd && SIDECAR_ENV.PUPPETEER_SEED_STYLE
   if (styleSeed) firstText = firstText ? `${styleSeed}\n\n${firstText}` : styleSeed
   if (state) firstText = firstText ? `${state}\n\n${firstText}` : state

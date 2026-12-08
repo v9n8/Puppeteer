@@ -140,8 +140,9 @@ const DEVELOPER_INSTRUCTIONS = process.env.PUPPETEER_CODEX_DEVELOPER_INSTRUCTION
 // broker hands us a ready-made <session-framing> block to prepend to this
 // sidecar's first turn, so the framing holds from that turn on.
 let SEED_FRAMING = process.env.PUPPETEER_CODEX_SEED_FRAMING || null
-// A RESUMED thread whose response style (UX-17) changed gets the broker's
-// ready-made block prepended to its first turn, like SEED_FRAMING.
+// A RESUMED thread whose response style (UX-17) or app language (UX-134)
+// changed gets the broker's ready-made block(s) prepended to its first turn,
+// like SEED_FRAMING.
 let SEED_STYLE = process.env.PUPPETEER_CODEX_SEED_STYLE || null
 // Session runs: stay up after a turn until the broker closes stdin (it does once
 // the turn's `result` leaves nothing queued), so a follow-up it hands over then
