@@ -103,6 +103,20 @@ pub struct Envelope {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
 
+    /// Register ack (relay → Host): hex nonce of this connection, which the
+    /// Host signs to prove its login identity in `create_pair`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub challenge: Option<String>,
+
+    /// `create_pair`: hex Ed25519 public key of the Host's login identity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_key: Option<String>,
+
+    /// `create_pair`: hex signature by `host_key` over this connection's
+    /// challenge, the slot and the code (`identity::listen_message`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_sig: Option<String>,
+
     /// `error`: human-readable message (no secrets, no cipher).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
@@ -114,6 +128,8 @@ impl Envelope {
         self.room_id.len() > MAX_ID_BYTES
             || self.pair_code.as_deref().is_some_and(|p| p.len() > MAX_ID_BYTES)
             || self.device_id.as_deref().is_some_and(|d| d.len() > MAX_ID_BYTES)
+            || self.host_key.as_deref().is_some_and(|k| k.len() > MAX_ID_BYTES)
+            || self.host_sig.as_deref().is_some_and(|k| k.len() > MAX_ID_BYTES)
     }
 
     /// Rough serialized size, for the outbound byte budget. Only the
@@ -128,33 +144,26 @@ impl Envelope {
             &self.slot,
             &self.code,
             &self.message,
+            &self.challenge,
+            &self.host_key,
+            &self.host_sig,
         ];
         64 + self.room_id.len() + opt.iter().filter_map(|f| f.as_deref()).map(str::len).sum::<usize>()
     }
 
     /// Build an `error` control frame (relay → sender).
     pub fn error(code: ErrorCode, message: impl Into<String>) -> Self {
-        Envelope {
-            t: FrameType::Error,
-            room_id: String::new(),
-            seq: None,
-            cipher: None,
-            device_id: None,
-            auth_token: None,
-            pair_code: None,
-            persistent: None,
-            resume_token: None,
-            slot: None,
-            code: Some(code.as_str().to_string()),
-            message: Some(message.into()),
-        }
+        let mut e = Self::bare(FrameType::Error, String::new());
+        e.code = Some(code.as_str().to_string());
+        e.message = Some(message.into());
+        e
     }
 
-    /// Build a `room_ready` control frame carrying the assigned `room_id`.
-    pub fn room_ready(room_id: impl Into<String>) -> Self {
+    /// A frame of type `t` for `room_id` with every optional field unset.
+    fn bare(t: FrameType, room_id: String) -> Self {
         Envelope {
-            t: FrameType::RoomReady,
-            room_id: room_id.into(),
+            t,
+            room_id,
             seq: None,
             cipher: None,
             device_id: None,
@@ -165,7 +174,15 @@ impl Envelope {
             slot: None,
             code: None,
             message: None,
+            challenge: None,
+            host_key: None,
+            host_sig: None,
         }
+    }
+
+    /// Build a `room_ready` control frame carrying the assigned `room_id`.
+    pub fn room_ready(room_id: impl Into<String>) -> Self {
+        Self::bare(FrameType::RoomReady, room_id.into())
     }
 
     /// Ack for `create_pair` (relay → Host): the Host now listens on its code.
@@ -179,57 +196,20 @@ impl Envelope {
 
     /// Build a `peer_left` control frame for the surviving peer.
     pub fn peer_left(room_id: impl Into<String>) -> Self {
-        Envelope {
-            t: FrameType::PeerLeft,
-            room_id: room_id.into(),
-            seq: None,
-            cipher: None,
-            device_id: None,
-            auth_token: None,
-            pair_code: None,
-            persistent: None,
-            resume_token: None,
-            slot: None,
-            code: None,
-            message: None,
-        }
+        Self::bare(FrameType::PeerLeft, room_id.into())
     }
 
     /// Build a `keepalive` heartbeat frame for `room_id` (empty for a pre-room
     /// socket-warming beat). The relay echoes this back to the sender.
     pub fn keepalive(room_id: impl Into<String>) -> Self {
-        Envelope {
-            t: FrameType::Keepalive,
-            room_id: room_id.into(),
-            seq: None,
-            cipher: None,
-            device_id: None,
-            auth_token: None,
-            pair_code: None,
-            persistent: None,
-            resume_token: None,
-            slot: None,
-            code: None,
-            message: None,
-        }
+        Self::bare(FrameType::Keepalive, room_id.into())
     }
 
     /// Ack for a control frame that has no dedicated response type.
     pub fn control_ack(room_id: impl Into<String>) -> Self {
-        Envelope {
-            t: FrameType::Control,
-            room_id: room_id.into(),
-            seq: None,
-            cipher: None,
-            device_id: None,
-            auth_token: None,
-            pair_code: None,
-            persistent: None,
-            resume_token: None,
-            slot: None,
-            code: Some("ok".to_string()),
-            message: None,
-        }
+        let mut e = Self::bare(FrameType::Control, room_id.into());
+        e.code = Some("ok".to_string());
+        e
     }
 }
 
@@ -255,6 +235,9 @@ pub enum ErrorCode {
     Forbidden,
     /// Too many frames in the rate-limit window.
     RateLimited,
+    /// `create_pair` on a code bound to another Host login identity. Outside
+    /// the Host's redial list on purpose: retrying cannot help.
+    CodeTaken,
 }
 
 impl ErrorCode {
@@ -270,6 +253,7 @@ impl ErrorCode {
             ErrorCode::Superseded => "superseded",
             ErrorCode::Forbidden => "forbidden",
             ErrorCode::RateLimited => "rate_limited",
+            ErrorCode::CodeTaken => "code_taken",
         }
     }
 }

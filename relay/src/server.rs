@@ -27,6 +27,7 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::config::Config;
+use crate::identity::ConnProof;
 use crate::protocol::{Envelope, ErrorCode, FrameType};
 use crate::ratelimit::RateLimiter;
 use crate::room::{ConnId, JoinOutcome, Notice, Outbound, RoomRegistry};
@@ -40,9 +41,10 @@ pub struct Shared {
 
 impl Shared {
     fn new(config: Config) -> Self {
+        let rooms = RoomRegistry::with_binding_limits(config.binding_ttl, config.max_bindings);
         Shared {
             config,
-            rooms: Mutex::new(RoomRegistry::default()),
+            rooms: Mutex::new(rooms),
             next_conn: AtomicU64::new(1),
         }
     }
@@ -225,6 +227,7 @@ async fn handle_connection(
     });
 
     let mut role = Role::Unknown;
+    let mut proof = ConnProof::new();
     let mut limiter = RateLimiter::new(
         shared.config.rate_limit_max,
         shared.config.rate_limit_window,
@@ -295,7 +298,7 @@ async fn handle_connection(
             continue;
         }
 
-        if dispatch(&shared, conn_id, &mut role, &out_tx, env).await {
+        if dispatch(&shared, conn_id, &mut role, &mut proof, &out_tx, env).await {
             break;
         }
     }
@@ -315,6 +318,14 @@ async fn handle_connection(
     Ok(())
 }
 
+/// `error{code_taken}` for a refused `create_pair`, echoing its slot so the
+/// Host knows which listen failed. Never echoes the code.
+fn code_taken(slot: Option<String>) -> Envelope {
+    let mut e = Envelope::error(ErrorCode::CodeTaken, "code is held by another host");
+    e.slot = slot;
+    e
+}
+
 /// Frames that count against the per-connection rate limit.
 fn is_rate_limited(t: FrameType) -> bool {
     !matches!(
@@ -329,6 +340,7 @@ async fn dispatch(
     shared: &Arc<Shared>,
     conn_id: ConnId,
     role: &mut Role,
+    proof: &mut ConnProof,
     out_tx: &Outbound,
     env: Envelope,
 ) -> bool {
@@ -351,7 +363,11 @@ async fn dispatch(
                 conn = conn_id,
                 device_id = env.device_id.as_deref().unwrap_or("")
             );
-            let _ = out_tx.send(Envelope::control_ack(String::new()));
+            // The challenge lets a Host prove its login identity in
+            // `create_pair`; older Hosts ignore the field.
+            let mut ack = Envelope::control_ack(String::new());
+            ack.challenge = Some(proof.challenge_hex());
+            let _ = out_tx.send(ack);
             false
         }
 
@@ -371,15 +387,35 @@ async fn dispatch(
             };
             let code = hash_code(pair_code);
             let slot = env.slot.clone().unwrap_or_default();
+            let identity = proof.identity_for(env.host_key.as_deref(), env.host_sig.as_deref(), &slot, pair_code);
+            if identity.is_none() && (env.host_key.is_some() || env.host_sig.is_some()) {
+                tracing::debug!(event = "listen_proof_invalid", conn = conn_id);
+            }
             let next_room_id = new_room_id();
             let mut rooms = shared.rooms.lock().await;
+            // Before the cap check, so a refused takeover always reads as
+            // `code_taken` (which a Host does not redial on).
+            if !rooms.admits(code, identity) {
+                drop(rooms);
+                tracing::warn!(event = "listen_code_taken", conn = conn_id);
+                let _ = out_tx.send(code_taken(env.slot));
+                return false;
+            }
             if rooms.len() >= shared.config.max_rooms && !rooms.is_listening(code) {
                 drop(rooms);
                 tracing::warn!(event = "room_cap_reached", conn = conn_id);
                 let _ = out_tx.send(Envelope::error(ErrorCode::BadRequest, "room cap reached"));
                 return false;
             }
-            deliver(rooms.listen(code, conn_id, out_tx.clone(), next_room_id.clone(), &slot));
+            match rooms.listen_as(code, conn_id, out_tx.clone(), next_room_id.clone(), &slot, identity) {
+                Ok(notices) => deliver(notices),
+                // Unreachable after `admits` under the same lock; refuse anyway.
+                Err(_) => {
+                    drop(rooms);
+                    let _ = out_tx.send(code_taken(env.slot));
+                    return false;
+                }
+            }
             let mut ack = Envelope::room_armed(next_room_id);
             ack.slot = env.slot;
             let _ = out_tx.send(ack);

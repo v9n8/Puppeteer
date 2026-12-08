@@ -37,8 +37,11 @@ pub struct RemoteStatus {
     /// login offer). Until then the legacy-salt switch has nothing to act on.
     pub has_login_salt: bool,
     /// Whether password logins still accept the legacy shared salt
-    /// (`login::LEGACY_SETTING`, on by default). Set with `update_setting`.
+    /// (`login::LEGACY_SETTING`, off unless set to `"true"`). Set with `update_setting`.
     pub login_legacy_salt: bool,
+    /// Whether the relay refused this Host's login listen because another
+    /// device on the relay holds the login code (`relay_proof`).
+    pub login_slot_taken: bool,
     /// The Host device id (generated once), when known.
     pub device_id: Option<String>,
     /// This device's alias (selects its password-login code), when set.
@@ -406,6 +409,7 @@ pub async fn remote_status(
         has_master_password: crate::secrets::has_remote_master_password(),
         has_login_salt: remote::login::stored_salt(db.inner()).await.is_some(),
         login_legacy_salt: remote::login::legacy_salt_accepted(db.inner()).await,
+        login_slot_taken: remote::relay_proof::LOGIN_SLOT_TAKEN.load(std::sync::atomic::Ordering::SeqCst),
         device_id,
         device_alias,
         bound_run_id,

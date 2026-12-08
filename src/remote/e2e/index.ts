@@ -22,6 +22,8 @@ const CONTEXT = 'puppeteer-remote-e2e/v1'
 const FP_CONTEXT = 'puppeteer-host-fp/v1'
 /** Domain-separation label for the two-layer (link_secret + OTP) psk KDF. */
 const OTP_KDF_CONTEXT = 'puppeteer-remote-otp/v1'
+/** Domain-separation label of the message a Host login identity signs in a login offer. */
+const LOGIN_OFFER_CONTEXT = 'puppeteer-login-offer/v1'
 
 /** X25519 / AEAD key length. */
 export const KEY_LEN = 32
@@ -234,7 +236,34 @@ export function deriveEffectivePsk(
   return sodium.crypto_generichash(KEY_LEN, input, textBytes(linkSecretHex))
 }
 
+/**
+ * Whether `sig` is a valid detached Ed25519 signature by `publicKey` over
+ * `msg` (the Host login identity). Mirrors the Rust `verify`. Never throws.
+ */
+export function verifyDetached(sig: Uint8Array, msg: Uint8Array, publicKey: Uint8Array): boolean {
+  if (sig.length !== 64 || publicKey.length !== PUB_LEN) return false
+  try {
+    return sodium.crypto_sign_verify_detached(sig, msg, publicKey)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The message a Host login identity signs in a password-login offer. Mirrors
+ * the Rust `login_offer_message` byte-for-byte:
+ * `CONTEXT ‖ u16be(len code) ‖ code ‖ eph_pub ‖ u16be(len salt) ‖ salt`.
+ */
+export function loginOfferMessage(loginCode: string, ephPub: Uint8Array, salt?: Uint8Array): Uint8Array {
+  return concat([textBytes(LOGIN_OFFER_CONTEXT), lenPrefixed(textBytes(loginCode)), ephPub, lenPrefixed(salt ?? new Uint8Array())])
+}
+
 // ---- helpers ----
+
+function lenPrefixed(bytes: Uint8Array): Uint8Array {
+  const n = Math.min(bytes.length, 0xffff)
+  return concat([new Uint8Array([n >> 8, n & 0xff]), bytes])
+}
 
 function assertLen(bytes: Uint8Array, expected: number, what: string): void {
   if (bytes.length !== expected) {

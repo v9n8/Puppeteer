@@ -185,6 +185,9 @@ async function clearMasterPassword() {
           class="font-mono"
           @keydown.enter="enterUnlessIme($event, saveConfig)"
         />
+        <p v-if="status?.running && status.login_slot_taken" class="mt-1 text-2xs text-warning leading-relaxed">
+          {{ t('remote.settings.loginSlotTaken') }}
+        </p>
       </SettingsRow>
 
       <!-- Master password: an optional stable code that replaces the per-join

@@ -76,6 +76,17 @@ pub struct Envelope {
 
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+
+    /// Register ack (relay → Host): hex nonce the login identity signs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub challenge: Option<String>,
+
+    /// `create_pair`: the login identity's public key and its listen proof
+    /// (`relay_proof`). An older relay ignores both.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_sig: Option<String>,
 }
 
 impl Envelope {
@@ -92,6 +103,9 @@ impl Envelope {
             slot: None,
             code: None,
             message: None,
+            challenge: None,
+            host_key: None,
+            host_sig: None,
         }
     }
 
@@ -284,6 +298,9 @@ pub enum StreamPayload {
         /// screens and buttons it would only get refused for.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         host_features: Vec<String>,
+        /// The Host's login identity, sent only after authentication so a paired controller can pin it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        login_identity: Option<super::login_identity::IdentityPin>,
     },
     /// Remote desktop: the outcome of one `ipc_invoke`. `value` is the command's
     /// return value, `error` its rejection, both exactly as the local UI sees.
@@ -313,6 +330,8 @@ pub enum StreamPayload {
         run_id: String,
         link_secret: String,
         token: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        login_identity: Option<super::login_identity::IdentityPin>,
     },
     /// Result of the first-frame authentication attempt (OTP or session).
     AuthResult {
@@ -871,6 +890,9 @@ pub enum HandshakePayload {
         /// session offers; a controller that predates it ignores it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         login_salt: Option<String>,
+        /// Login slot only: the login identity's signature over this offer.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        login_identity: Option<super::login_identity::OfferIdentity>,
     },
     /// Controller → Host: answer with the Controller's ephemeral public key.
     HsAnswer {
@@ -895,6 +917,7 @@ mod tests {
             rendezvous_code: "c".into(),
             idle_expires_at: 1,
             host_features: HOST_FEATURES.iter().map(|f| f.to_string()).collect(),
+            login_identity: None,
         })
         .unwrap();
         assert_eq!(v["host_features"], serde_json::json!(["data", "inbox", "remember", "push", "read_mark"]));

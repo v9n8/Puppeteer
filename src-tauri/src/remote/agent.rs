@@ -218,8 +218,11 @@ async fn connect_once(
     // Depth-aware queue: live stream/output is shed when the Controller's link
     // cannot keep up, so a slow phone never grows Host memory without bound.
     let (out_tx, mut out_rx) = crate::remote::outbound::channel();
+    use crate::remote::relay_proof as rp;
+    let (proof, mut proof_w) = rp::ListenProof::start(crate::remote::login_identity::identity(), &rp::LOGIN_SLOT_TAKEN);
     let writer = tokio::spawn(async move {
         while let Some(env) = out_rx.recv().await {
+            let env = proof_w.attach(env).await;
             match serde_json::to_string(&env) {
                 Ok(text) => {
                     if sink.send(Message::Text(text)).await.is_err() {
@@ -361,6 +364,7 @@ async fn connect_once(
                     );
                     break ConnectOutcome::Disconnected;
                 }
+                if proof.observe(&env) { continue; }
                 // Password-login frames are self-contained; everything else is
                 // the session path.
                 if login_frame(&env, login.as_ref()) {
@@ -387,7 +391,7 @@ async fn connect_once(
 }
 
 /// Relay errors that leave this connection useless (see the read loop).
-fn relay_error_needs_redial(code: Option<&str>) -> bool {
+pub(super) fn relay_error_needs_redial(code: Option<&str>) -> bool {
     matches!(code, Some("bad_request" | "rate_limited" | "forbidden" | "auth_failed"))
 }
 
@@ -498,18 +502,8 @@ async fn handle_login_frame(
             if env.code.as_deref() == Some("armed") || env.room_id.is_empty() {
                 return;
             }
-            let keypair = remote_e2e::Keypair::generate();
-            let Ok(fp) = host_fingerprint(&keypair.public) else { return };
-            let salt = crate::remote::login::login_salt(&deps.db).await;
-            let offer = HandshakePayload::HsOffer {
-                host_pub: crate::remote::pairing_hex(&keypair.public),
-                host_fingerprint: fp,
-                login_salt: salt.as_deref().map(crate::remote::pairing_hex),
-            };
-            if let Ok(json) = serde_json::to_vec(&offer) {
-                let cipher = base64::engine::general_purpose::STANDARD.encode(json);
-                let _ = out_tx.send(Envelope::data(FrameType::Control, &env.room_id, cipher, seq.next()));
-            }
+            let Some((keypair, salt, cipher)) = crate::remote::login_flow::offer(&deps.db).await else { return };
+            let _ = out_tx.send(Envelope::data(FrameType::Control, &env.room_id, cipher, seq.next()));
             tracing::info!(event = "remote_login_offered", room_id = %env.room_id);
             *login = Some(LoginPending {
                 room_id: env.room_id,
@@ -554,16 +548,15 @@ async fn handle_login_frame(
                 Session::new(psk, &l.keypair, &controller_pub).ok().and_then(|s| s.open(&cipher).ok().map(|pt| (s, pt)))
             })
             .await;
-            let Some((session, _)) = opened else {
-                if let Ok(mut f) = crate::remote::login::FAILURES.lock() {
-                    f.record_failure(&controller_pub, Instant::now());
+            let (session, _) = match opened {
+                Ok(o) => o,
+                Err(why) => {
+                    crate::remote::login_flow::refuse(deps, out_tx, &controller_pub, &room_id, why).await;
+                    *login = None;
+                    return;
                 }
-                tracing::warn!(event = "remote_login_failed", room_id = %room_id);
-                audit::audit(&deps.db, None, Some(&room_id), None, "login", audit::RESULT_REJECTED, Some("bad_password")).await;
-                let _ = out_tx.send(Envelope::revoke(room_id));
-                *login = None;
-                return;
             };
+            if let Ok(mut f) = crate::remote::login::FAILURES.lock() { f.record_success(); }
             // Hand out a full session link + token; mint a
             // session when none is bound or the bound one cannot be re-entered
             // (no link secret: persisted before it was stored).
@@ -572,6 +565,7 @@ async fn handle_login_frame(
                 return;
             };
             sync_listen(deps, out_tx, listening, room_ctx, pending_room, forward_task).await;
+            let grant = crate::remote::login_flow::granted(&deps.db, grant).await;
             if let Ok(json) = serde_json::to_vec(&grant) {
                 let c = session.seal(&json);
                 let _ = out_tx.send(Envelope::data(FrameType::Stream, &room_id, c, seq.next()));
@@ -634,6 +628,7 @@ fn grant_of(b: &BoundSession) -> StreamPayload {
         run_id: b.run_id.clone(),
         link_secret: b.link_secret.clone(),
         token: b.session_secret.clone(),
+        login_identity: None,
     }
 }
 
@@ -794,6 +789,7 @@ async fn dispatch_inbound(
                 host_pub,
                 host_fingerprint: fp,
                 login_salt: None,
+                login_identity: None,
             };
             if let Ok(json) = serde_json::to_vec(&offer) {
                 use base64::Engine as _;
@@ -1088,6 +1084,7 @@ async fn try_authenticate_first_frame(
         rendezvous_code,
         idle_expires_at: idle_expires,
         host_features: crate::remote::protocol::HOST_FEATURES.iter().map(|f| f.to_string()).collect(),
+        login_identity: crate::remote::login_identity::pin(&deps.db).await,
     };
     if let Ok(json) = serde_json::to_vec(&token_payload) {
         let c = session.seal(&json);

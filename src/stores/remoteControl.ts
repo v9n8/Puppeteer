@@ -30,8 +30,11 @@ export interface RemoteStatus {
   has_master_password: boolean
   /** Whether this Host has its own password-login salt yet (made on the first login offer). */
   has_login_salt: boolean
-  /** Whether password logins still accept the legacy shared salt (on by default). */
+  /** Whether password logins still accept the legacy shared salt (off by default). */
   login_legacy_salt: boolean
+  /** Whether the relay refused this Host's login listen: another device on the
+   * relay holds the same login code (set a different device name). */
+  login_slot_taken: boolean
   device_id: string | null
   /** This device's name; selects its password-login code. */
   device_alias: string | null

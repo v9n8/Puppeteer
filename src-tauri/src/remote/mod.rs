@@ -31,6 +31,8 @@ pub mod guard;
 pub mod handler;
 pub mod ipc;
 pub mod login;
+pub mod login_flow;
+pub mod login_identity;
 pub mod meta;
 pub mod outbound;
 pub mod paste;
@@ -39,6 +41,7 @@ pub mod protocol;
 pub mod push;
 pub mod read_mark;
 pub mod relay_check;
+pub mod relay_proof;
 pub mod session;
 pub mod transfer;
 pub mod upload;
@@ -288,6 +291,7 @@ impl RemoteState {
             .store(false, std::sync::atomic::Ordering::SeqCst);
         self.reconnecting
             .store(false, std::sync::atomic::Ordering::SeqCst);
+        relay_proof::LOGIN_SLOT_TAKEN.store(false, std::sync::atomic::Ordering::SeqCst);
     }
 }
 

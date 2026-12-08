@@ -8,7 +8,9 @@
 //! Public surface is kept small on purpose: [`config::Config`] and
 //! [`server::serve`] are enough to embed the relay (used by integration tests).
 
+pub mod binding;
 pub mod config;
+pub mod identity;
 pub mod protocol;
 pub mod ratelimit;
 pub mod room;

@@ -10,7 +10,7 @@ import { useI18n } from 'vue-i18n'
 import { KeyRound, Link2, ShieldCheck } from 'lucide-vue-next'
 import { Button, Input, Spinner, Textarea } from '@/components/ui'
 import { parseSessionLink, SessionLinkParseError, type SessionLinkPayload } from '../protocol'
-import { LoginError, loginWithPassword, type LoginGrant } from '../login'
+import { LoginError, loginWithPassword, type LoginErrorCode, type LoginGrant } from '../login'
 import { DEVICE_ALIAS_RE } from '@/lib/remoteLogin'
 import { enterUnlessIme } from '@/lib/imeKey'
 
@@ -64,12 +64,7 @@ async function submitPassword(): Promise<void> {
     emit('granted', grant)
   } catch (e) {
     const code = e instanceof LoginError ? e.code : 'network'
-    loginError.value =
-      code === 'wrong_password'
-        ? t('controller.link.loginWrongPassword')
-        : code === 'host_offline'
-          ? t('controller.link.loginHostOffline')
-          : t('controller.link.loginNetwork')
+    loginError.value = loginErrorText(code)
   } finally {
     loggingIn.value = false
   }
@@ -110,6 +105,22 @@ onMounted(() => {
     // Not a valid link in the URL — show the manual entry.
   }
 })
+/** The message for a failed password sign-in (no "connect anyway": a host
+ * mismatch is recovered by pairing through a fresh session link). */
+function loginErrorText(code: LoginErrorCode): string {
+  switch (code) {
+    case 'wrong_password':
+      return t('controller.link.loginWrongPassword')
+    case 'host_offline':
+      return t('controller.link.loginHostOffline')
+    case 'host_mismatch':
+      return t('controller.link.loginHostMismatch')
+    case 'host_outdated':
+      return t('controller.link.loginHostOutdated')
+    default:
+      return t('controller.link.loginNetwork')
+  }
+}
 </script>
 
 <template>

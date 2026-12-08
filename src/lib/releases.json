@@ -1,5 +1,16 @@
 [
   {
+    "version": "",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "kind": "changed",
+        "en": "Remote password sign-in no longer accepts old cached web controller pages by default: if sign-in fails, reload the page. You can allow old pages again in Settings → Remote Control → Accept old controller pages.",
+        "vi": "Đăng nhập từ xa bằng mật khẩu nay mặc định không nhận các trang web controller cũ còn lưu trong cache: nếu đăng nhập thất bại, hãy tải lại trang. Có thể cho phép lại trang cũ trong Settings → Remote Control → Chấp nhận trang điều khiển cũ."
+      }
+    ]
+  },
+  {
     "version": "1.0.0",
     "date": "2026-12-03",
     "items": [

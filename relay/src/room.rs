@@ -5,7 +5,9 @@
 //! - A Host connection **listens** on one rendezvous code per *slot*
 //!   (`create_pair`): the default slot carries the bound session's code, the
 //!   `login` slot the well-known password-login code. A listen lives exactly as
-//!   long as that connection: no TTL, no persistence.
+//!   long as that connection: no TTL, no persistence. A Host that proves its
+//!   login identity also binds the code to it for a while (`binding.rs`), so
+//!   another Host cannot take the code over.
 //! - A Controller **joins** a code. The relay opens a room `{host, controller}`
 //!   for it and tells both peers `room_ready`. A code has at most ONE room: a
 //!   newer join replaces the previous Controller ("latest wins"), which is what
@@ -22,9 +24,12 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use tokio::sync::{mpsc, Notify};
 
+use crate::binding::{BindingTable, CodeTaken};
+use crate::identity::HostKey;
 use crate::protocol::Envelope;
 
 /// Unique id for a live WebSocket connection.
@@ -207,9 +212,46 @@ pub struct RoomRegistry {
     /// Controller conn → the room it is in (at most one). A Host's rooms are
     /// always the rooms of the codes it listens on, found via `host_codes`.
     room_by_ctrl: HashMap<ConnId, String>,
+    /// code hash → the login identity it is bound to.
+    bindings: BindingTable,
 }
 
 impl RoomRegistry {
+    /// A registry whose code bindings use these limits (see `Config`).
+    pub fn with_binding_limits(ttl: Duration, max: usize) -> Self {
+        RoomRegistry {
+            bindings: BindingTable::new(ttl, max),
+            ..Default::default()
+        }
+    }
+
+    /// Whether a listener proving `identity` (or none) may listen on `code`.
+    pub fn admits(&mut self, code: u64, identity: Option<HostKey>) -> bool {
+        self.bindings.admit(code, identity, Instant::now()).is_ok()
+    }
+
+    /// [`listen`](Self::listen) behind the binding rules: a code bound to
+    /// another identity is refused untouched; a keyed listen (re)binds it.
+    pub fn listen_as(
+        &mut self,
+        code: u64,
+        host: ConnId,
+        host_out: Outbound,
+        next_room_id: String,
+        slot: &str,
+        identity: Option<HostKey>,
+    ) -> Result<Vec<Notice>, CodeTaken> {
+        let now = Instant::now();
+        self.bindings.admit(code, identity, now)?;
+        let notices = self.listen(code, host, host_out, next_room_id, slot);
+        if let Some(key) = identity {
+            if !self.bindings.hold(code, key, host, now) {
+                tracing::warn!(event = "binding_cap_reached", conn = host);
+            }
+        }
+        Ok(notices)
+    }
+
     /// Whether a Host already listens on this code (a re-listen does not grow
     /// the registry, so it is exempt from the cap).
     pub fn is_listening(&self, code: u64) -> bool {
@@ -235,7 +277,9 @@ impl RoomRegistry {
     ///   code is dropped and its room closed.
     /// - Another connection held this code (a stale socket of the same Host that
     ///   has not timed out yet): the newer Host takes it over and the old room
-    ///   is closed so its Controller re-joins the live Host.
+    ///   is closed so its Controller re-joins the live Host. Callers go through
+    ///   [`listen_as`](Self::listen_as), which allows this only for the same
+    ///   login identity (or between identity-less Hosts on an unbound code).
     ///
     /// Returns the peers to notify.
     pub fn listen(&mut self, code: u64, host: ConnId, host_out: Outbound, next_room_id: String, slot: &str) -> Vec<Notice> {
@@ -266,6 +310,8 @@ impl RoomRegistry {
     /// from the notices.
     fn unlisten(&mut self, code: u64, originator: Option<ConnId>) -> Vec<Notice> {
         if let Some(l) = self.listeners.remove(&code) {
+            // The single exit of a listen (replace, revoke, disconnect).
+            self.bindings.release(code, l.host, Instant::now());
             let key = (l.host, l.slot);
             if self.host_codes.get(&key) == Some(&code) {
                 self.host_codes.remove(&key);
@@ -643,5 +689,44 @@ mod tests {
         let refused = (0..128).any(|_| tx.send(big.clone()).is_err());
         assert!(refused, "a queue this large in bytes must trip the kill");
         futures_util::FutureExt::now_or_never(tx.killed()).expect("kill signalled");
+    }
+
+    #[test]
+    fn listen_as_refuses_a_bound_code_and_keeps_the_holder() {
+        let mut reg = RoomRegistry::default();
+        let (a_out, _ra) = sink();
+        assert!(reg.listen_as(1, 10, a_out.clone(), "rm_a".into(), "login", Some([1u8; 32])).is_ok());
+        assert_eq!(reg.listen_as(1, 11, sink().0, "rm_b".into(), "login", Some([2u8; 32])).err(), Some(CodeTaken));
+        assert_eq!(reg.listen_as(1, 12, sink().0, "rm_c".into(), "login", None).err(), Some(CodeTaken));
+        assert!(!reg.admits(1, None));
+        let (room, _) = joined(reg.join(1, 20, sink().0, "rm_n".into()));
+        assert_eq!(room, "rm_a", "the holder still gets the join");
+        // The same identity on a fresh connection takes over.
+        let notices = reg.listen_as(1, 13, sink().0, "rm_d".into(), "login", Some([1u8; 32])).expect("same key");
+        assert_eq!(notices.len(), 2, "the old room's host and controller are told");
+    }
+
+    #[test]
+    fn a_binding_survives_the_holders_disconnect() {
+        let mut reg = RoomRegistry::default();
+        assert!(reg.listen_as(1, 10, sink().0, "rm_a".into(), "", Some([1u8; 32])).is_ok());
+        reg.on_disconnect(10);
+        assert!(!reg.is_listening(1));
+        assert!(!reg.admits(1, None), "bound for the TTL after the disconnect");
+        assert!(reg.admits(1, Some([1u8; 32])));
+        let mut short = RoomRegistry::with_binding_limits(Duration::ZERO, 8);
+        assert!(short.listen_as(1, 10, sink().0, "rm_a".into(), "", Some([1u8; 32])).is_ok());
+        short.on_disconnect(10);
+        assert!(short.admits(1, None), "a zero TTL frees the code at once");
+    }
+
+    #[test]
+    fn identity_less_listens_take_over_each_other_as_before() {
+        let mut reg = RoomRegistry::default();
+        assert!(reg.listen_as(1, 10, sink().0, "rm_a".into(), "", None).is_ok());
+        assert!(reg.listen_as(1, 11, sink().0, "rm_b".into(), "", None).is_ok());
+        // A keyed Host may take over an identity-less listen (no binding yet).
+        assert!(reg.listen_as(1, 12, sink().0, "rm_c".into(), "", Some([1u8; 32])).is_ok());
+        assert!(!reg.admits(1, None));
     }
 }

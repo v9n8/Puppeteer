@@ -108,3 +108,12 @@ test('KIND_TONE covers every kind used by the bundled notes', () => {
 test('CHANGELOG.md matches releases.json (run pnpm changelog after editing the notes)', () => {
   assert.equal(readFileSync(CHANGELOG_PATH, 'utf8'), renderChangelog(RELEASES))
 })
+
+// Password sign-in refuses old cached controller pages by default now; the
+// owner learns it from the app, since an old page cannot show a new error.
+test('the notes tell the owner that old controller pages are refused', () => {
+  const item = RELEASES.flatMap((r) => r.items).find((i) => i.kind === 'changed' && /controller page/i.test(i.en))
+  assert.ok(item, 'a changed item about old controller pages')
+  assert.match(item.en, /Accept old controller pages/)
+  assert.match(item.vi, /Chấp nhận trang điều khiển cũ/)
+})

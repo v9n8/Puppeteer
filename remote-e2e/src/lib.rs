@@ -21,6 +21,9 @@ use dryoc::classic::crypto_aead_xchacha20poly1305_ietf::{
 use dryoc::classic::crypto_box::crypto_box_keypair;
 use dryoc::classic::crypto_core::crypto_scalarmult;
 use dryoc::classic::crypto_generichash::crypto_generichash;
+use dryoc::classic::crypto_sign::{
+    crypto_sign_detached, crypto_sign_seed_keypair, crypto_sign_verify_detached,
+};
 use dryoc::rng::copy_randombytes;
 
 /// Wire format version carried as the first byte of every frame (spec §2).
@@ -31,6 +34,16 @@ pub const CONTEXT: &[u8] = b"puppeteer-remote-e2e/v1";
 pub const FP_CONTEXT: &[u8] = b"puppeteer-host-fp/v1";
 /// Domain-separation label for the two-layer (link_secret + OTP) psk KDF.
 pub const OTP_KDF_CONTEXT: &[u8] = b"puppeteer-remote-otp/v1";
+
+/// Domain-separation label of the message a Host login identity signs in a
+/// password-login `hs_offer` (binds the ephemeral key and salt to the code).
+pub const LOGIN_OFFER_CONTEXT: &[u8] = b"puppeteer-login-offer/v1";
+/// Domain-separation label of the message a Host login identity signs to prove
+/// itself to the relay when listening on a code. The relay duplicates this
+/// format (`relay/src/identity.rs`); a shared vector pins both.
+pub const RELAY_LISTEN_CONTEXT: &[u8] = b"puppeteer-relay-listen/v1";
+/// Ed25519 detached signature length.
+pub const SIG_LEN: usize = 64;
 
 /// X25519 / AEAD key length.
 pub const KEY_LEN: usize = 32;
@@ -236,6 +249,89 @@ impl Session {
     }
 }
 
+/// A Host's long-term Ed25519 login identity. The seed is persisted by the
+/// app; the expanded secret never leaves this struct.
+#[derive(Clone)]
+pub struct Identity {
+    /// Ed25519 public key, safe to publish.
+    pub public: [u8; PUB_LEN],
+    secret: [u8; SIG_LEN],
+}
+
+impl Identity {
+    /// Rebuilds the key pair from its 32-byte seed (deterministic).
+    #[must_use]
+    pub fn from_seed(seed: &[u8; KEY_LEN]) -> Self {
+        let (public, secret) = crypto_sign_seed_keypair(seed);
+        Identity { public, secret }
+    }
+
+    /// A fresh random seed from the OS RNG.
+    #[must_use]
+    pub fn generate_seed() -> [u8; KEY_LEN] {
+        let mut seed = [0u8; KEY_LEN];
+        copy_randombytes(&mut seed);
+        seed
+    }
+
+    /// Detached Ed25519 signature over `msg` (deterministic, libsodium-compatible).
+    #[must_use]
+    pub fn sign(&self, msg: &[u8]) -> [u8; SIG_LEN] {
+        let mut sig = [0u8; SIG_LEN];
+        // Fixed-size inputs: dryoc documents this as infallible; on the
+        // unreachable error the zero signature simply fails verification.
+        let _ = crypto_sign_detached(&mut sig, msg, &self.secret);
+        sig
+    }
+}
+
+/// Verifies a detached Ed25519 signature.
+///
+/// # Errors
+/// - [`E2eError::BadLength`] if `public` or `sig` has the wrong size.
+/// - [`E2eError::Decrypt`] if the signature does not authenticate `msg`.
+pub fn verify(public: &[u8], msg: &[u8], sig: &[u8]) -> Result<(), E2eError> {
+    let public = to_array::<PUB_LEN>(public, "identity public key")?;
+    let sig = to_array::<SIG_LEN>(sig, "signature")?;
+    crypto_sign_verify_detached(&sig, msg, &public).map_err(|_| E2eError::Decrypt)
+}
+
+/// The message a login identity signs in a password-login offer:
+/// `LOGIN_OFFER_CONTEXT ‖ u16be(len code) ‖ code ‖ eph_pub ‖ u16be(len salt) ‖ salt`
+/// (salt length 0 when the offer carries none).
+#[must_use]
+pub fn login_offer_message(login_code: &str, eph_pub: &[u8; PUB_LEN], salt: Option<&[u8]>) -> Vec<u8> {
+    let salt = salt.unwrap_or_default();
+    let mut m = Vec::with_capacity(LOGIN_OFFER_CONTEXT.len() + 4 + login_code.len() + PUB_LEN + salt.len());
+    m.extend_from_slice(LOGIN_OFFER_CONTEXT);
+    push_len_prefixed(&mut m, login_code.as_bytes());
+    m.extend_from_slice(eph_pub);
+    push_len_prefixed(&mut m, salt);
+    m
+}
+
+/// The message a login identity signs to listen on `code` in `slot` over the
+/// relay connection that issued `challenge`:
+/// `RELAY_LISTEN_CONTEXT ‖ challenge ‖ u16be(len slot) ‖ slot ‖ u16be(len code) ‖ code`.
+#[must_use]
+pub fn relay_listen_message(challenge: &[u8; KEY_LEN], slot: &str, code: &str) -> Vec<u8> {
+    let mut m = Vec::with_capacity(RELAY_LISTEN_CONTEXT.len() + KEY_LEN + 4 + slot.len() + code.len());
+    m.extend_from_slice(RELAY_LISTEN_CONTEXT);
+    m.extend_from_slice(challenge);
+    push_len_prefixed(&mut m, slot.as_bytes());
+    push_len_prefixed(&mut m, code.as_bytes());
+    m
+}
+
+/// Appends `u16be(len) ‖ bytes`. Inputs are short wire strings; anything longer
+/// than `u16::MAX` is truncated in the length only, which makes the message
+/// unique-but-wrong rather than panicking.
+fn push_len_prefixed(m: &mut Vec<u8>, bytes: &[u8]) {
+    let len = u16::try_from(bytes.len()).unwrap_or(u16::MAX);
+    m.extend_from_slice(&len.to_be_bytes());
+    m.extend_from_slice(bytes);
+}
+
 /// Computes the hex host fingerprint from the host's ephemeral public key
 /// (spec §3). Controllers compare this against the value read from the QR to
 /// authenticate the Host and detect a relay MITM (SEC-006).
@@ -300,7 +396,8 @@ fn sort_pair(a: &[u8; PUB_LEN], b: &[u8; PUB_LEN]) -> ([u8; PUB_LEN], [u8; PUB_L
 }
 
 /// Lowercase hex encoding (no external dep).
-fn hex_encode(bytes: &[u8]) -> String {
+#[must_use]
+pub fn hex_encode(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut s = String::with_capacity(bytes.len() * 2);
     for &b in bytes {

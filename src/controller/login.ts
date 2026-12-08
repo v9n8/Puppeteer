@@ -5,35 +5,41 @@
  *
  * The E2E key is derived from the password and the salt in the Host's offer
  * (see `src/lib/remoteLogin.ts`), so a wrong password simply means no frame
- * ever opens — the Host stays silent and this times out. There is no pinned
- * fingerprint on this path; the password itself authenticates the Host, and the
- * granted link pins it from then on.
+ * ever opens — the Host stays silent and this times out. The offer is signed by
+ * the Host's login identity: once this browser has pinned it (from a previous
+ * grant or a link + OTP pairing, `loginPinStore.ts`), an offer that is not
+ * signed by it gets no answer at all, so a squatter on the login code learns
+ * nothing to guess against. The very first login here is trust on first use.
  */
-import { ready as e2eReady, generateKeypair, deriveEffectivePsk } from '@/remote/e2e'
-import { LOGIN_LINK_SECRET, loginCodeFor, loginSaltOf, sameOriginRelayUrl, stretchPassword } from '@/lib/remoteLogin'
+import { ready as e2eReady, generateKeypair, deriveEffectivePsk } from '../remote/e2e/index.ts'
+import { LOGIN_LINK_SECRET, loginCodeFor, sameOriginRelayUrl, stretchPassword } from '../lib/remoteLogin.ts'
+import { checkLoginOffer } from './loginOffer.ts'
+import { grantPin, loadPin, savePin, type IdentityPin } from './loginPinStore.ts'
 import {
   base64ToUtf8,
   cmdFrame,
   controlFrame,
-  fromHex,
   hsAnswerJson,
   joinFrame,
-  parseHsOffer,
   toHex,
   utf8ToBase64,
   type Envelope,
   type SessionLinkPayload,
-} from './protocol'
-import { deriveSessionKey } from './handshake'
+} from './protocol.ts'
+import { deriveSessionKey } from './handshake.ts'
 
 /** Long enough for PBKDF2 on a slow phone plus the Host's own check. */
 const LOGIN_TIMEOUT_MS = 20_000
 
-export type LoginErrorCode = 'host_offline' | 'wrong_password' | 'network'
+/** `host_mismatch`: the offer is not signed by the pinned Host identity.
+ * `host_outdated`: the offer has no salt (an old Host, or an altered offer). */
+export type LoginErrorCode = 'host_offline' | 'wrong_password' | 'network' | 'host_mismatch' | 'host_outdated'
 
 export class LoginError extends Error {
-  constructor(readonly code: LoginErrorCode) {
+  readonly code: LoginErrorCode
+  constructor(code: LoginErrorCode) {
     super(code)
+    this.code = code
   }
 }
 
@@ -54,6 +60,7 @@ export async function loginWithPassword(password: string, opts: LoginOptions = {
   await e2eReady()
   const relayUrl = opts.relayUrl ?? sameOriginRelayUrl(window.location)
   const loginCode = loginCodeFor(opts.device)
+  const pin = loadPin(relayUrl, loginCode)
 
   return new Promise<LoginGrant>((resolve, reject) => {
     let ws: WebSocket
@@ -66,6 +73,8 @@ export async function loginWithPassword(password: string, opts: LoginOptions = {
     let roomId: string | null = null
     let session: ReturnType<typeof deriveSessionKey>['session'] | null = null
     let answered = false
+    // The identity that signed the offer we answered (null: an unsigned, older Host).
+    let offerIdentity: IdentityPin | null = null
     let seq = 0
     let settled = false
 
@@ -122,16 +131,20 @@ export async function loginWithPassword(password: string, opts: LoginOptions = {
         } catch {
           return
         }
-        const offer = parseHsOffer(json)
-        const salt = loginSaltOf(json)
-        if (!offer || salt === null) return
+        // Checked before anything is sent: a refused offer gets no answer.
+        const checked = checkLoginOffer(json, loginCode, pin)
+        if (!checked) return
+        if ('error' in checked) {
+          finish(new LoginError(checked.error))
+          return
+        }
         answered = true
         const room = roomId
         const keypair = generateKeypair()
         send(controlFrame(room, utf8ToBase64(hsAnswerJson(toHex(keypair.publicKey))), ++seq))
-        // The PSK needs the Host's salt, so PBKDF2 runs only now; an offer without
-        // one is from a Host that predates per-Host salts (legacy salt).
-        const hostPub = fromHex(offer.host_pub)
+        // The PSK needs the Host's salt, so PBKDF2 runs only now.
+        const { hostPub, salt } = checked
+        offerIdentity = checked.identity
         stretchPassword(password, salt).then(
           (secret) => {
             if (settled) return
@@ -153,6 +166,8 @@ export async function loginWithPassword(password: string, opts: LoginOptions = {
           return
         }
         if (payload.kind !== 'login_granted') return
+        const pinned = grantPin(payload, loginCode, offerIdentity)
+        if (pinned) savePin(relayUrl, pinned)
         const str = (k: string): string => (typeof payload[k] === 'string' ? (payload[k] as string) : '')
         finish(null, {
           link: {

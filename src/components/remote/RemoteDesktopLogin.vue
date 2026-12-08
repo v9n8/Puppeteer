@@ -10,7 +10,7 @@ import { useI18n } from 'vue-i18n'
 import { invoke } from '@tauri-real/core'
 import { KeyRound, MonitorSmartphone } from 'lucide-vue-next'
 import { Button, Input, Spinner } from '@/components/ui'
-import { LoginError, loginWithPassword } from '@/controller/login'
+import { LoginError, loginWithPassword, type LoginErrorCode } from '@/controller/login'
 import { DEVICE_ALIAS_RE, relayWsUrl } from '@/lib/remoteLogin'
 import { saveRemoteDesktopSession } from '@/lib/remoteDesktopSession'
 
@@ -76,13 +76,25 @@ async function submit(): Promise<void> {
     location.reload()
   } catch (e) {
     const code = e instanceof LoginError ? e.code : 'network'
-    error.value =
-      code === 'wrong_password'
-        ? t('remote.desktop.login.wrongPassword')
-        : code === 'host_offline'
-          ? t('remote.desktop.login.hostOffline')
-          : t('remote.desktop.login.network')
+    error.value = loginErrorText(code)
     loggingIn.value = false
+  }
+}
+
+/** The message for a failed password sign-in (no "connect anyway": a host
+ * mismatch is recovered by pairing through a fresh session link). */
+function loginErrorText(code: LoginErrorCode): string {
+  switch (code) {
+    case 'wrong_password':
+      return t('remote.desktop.login.wrongPassword')
+    case 'host_offline':
+      return t('remote.desktop.login.hostOffline')
+    case 'host_mismatch':
+      return t('remote.desktop.login.hostMismatch')
+    case 'host_outdated':
+      return t('remote.desktop.login.hostOutdated')
+    default:
+      return t('remote.desktop.login.network')
   }
 }
 </script>

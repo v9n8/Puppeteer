@@ -692,6 +692,11 @@ struct RemoteSecrets {
     /// losing it silently invalidates them all.
     #[serde(default)]
     vapid_private_key: Option<String>,
+    /// Seed (hex) of the Host's Ed25519 login identity: proves the Host to the
+    /// relay and signs password-login offers, so controllers can pin it. Not
+    /// rotated by a password change.
+    #[serde(default)]
+    login_identity_seed: Option<String>,
 }
 
 /// The single active remote session's durable reconnect credential.
@@ -824,6 +829,26 @@ pub fn get_or_create_remote_vapid_key(generate: impl FnOnce() -> String) -> Resu
         return Err(e);
     }
     Ok(key)
+}
+
+/// The login identity seed (hex), minted with `generate` and stored if there
+/// is none yet. Same read-or-create-under-one-lock rule as the VAPID key.
+pub fn get_or_create_remote_login_identity(generate: impl FnOnce() -> String) -> Result<String> {
+    let mut guard = CACHE.lock().map_err(|_| anyhow!("secret cache poisoned"))?;
+    ensure_loaded(&mut guard);
+    let store = guard.as_mut().expect("store loaded");
+    if let Some(k) = store.remote.login_identity_seed.clone().filter(|k| !k.trim().is_empty()) {
+        return Ok(k);
+    }
+    let seed = generate();
+    store.remote.login_identity_seed = Some(seed.clone());
+    if let Err(e) = persist(store) {
+        // An identity that vanishes with the process would make pinned
+        // controllers refuse this Host after a restart: run without one.
+        store.remote.login_identity_seed = None;
+        return Err(e);
+    }
+    Ok(seed)
 }
 
 /// Persist (or replace) the single remote session's reconnect credential.

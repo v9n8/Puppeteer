@@ -20,8 +20,8 @@ import {
   generateKeypair,
   hostFingerprint,
   type Keypair,
-} from '@/remote/e2e'
-import { fromHex, parseHsOffer, toHex, type HsOffer } from './protocol'
+} from '../remote/e2e/index.ts'
+import { fromHex, parseHsOffer, toHex, type HsOffer } from './protocol.ts'
 
 /** A handshake failure with a user-facing reason (surfaced in the UI). */
 export class HandshakeError extends Error {

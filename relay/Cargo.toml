@@ -20,6 +20,10 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 uuid = { version = "1", features = ["v4"] }
 socket2 = "0.5"
+# Ed25519 verify of the Host login-identity proof, and the per-connection
+# challenge. Same crate as remote-e2e; a crates.io dep (not a path dep) keeps
+# the relay buildable from `relay/` alone (docker musl build).
+dryoc = "1.0"
 
 [dev-dependencies]
 tokio-tungstenite = "0.24"

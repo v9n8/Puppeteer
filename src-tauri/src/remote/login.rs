@@ -15,15 +15,18 @@
 //! so one table of guesses no longer fits every Host. The salt is public; it
 //! does not stop an offline guess against one captured frame. A controller page
 //! that predates the per-Host salt ignores it and stretches with the old shared
-//! salt, so the Host still accepts that PSK as a second try ([`open_login`]),
-//! until the owner turns that off ([`LEGACY_SETTING`]). The switch acts on the
-//! Host only: the offer travels in clear, so a relay can still strip the salt
-//! and make a new page send a legacy-salted frame; the Host then refuses it.
+//! salt; the Host accepts that PSK as a second try ([`open_login`]) only when
+//! the owner opted in ([`LEGACY_SETTING`] = `"true"`). Otherwise such a frame
+//! is refused like a wrong password, and audited apart. The offer is signed by
+//! the Host's login identity (`login_identity`), so a controller that pinned it
+//! refuses an offer whose salt was stripped or swapped.
 //!
 //! Brute force is bounded at the Host by [`FailureLimiter`]: a controller key
 //! gets [`MAX_FAILURES`] wrong passwords per [`FAILURE_WINDOW`], and every
-//! failure past the first few (from any key) adds a short global backoff capped
-//! at [`BACKOFF_CAP`]. PBKDF2 makes an offline guess against a captured frame
+//! failure past the first few (from any key) adds a doubling global backoff
+//! capped at [`BACKOFF_CAP`] (one hour), so a stranger gets at most a few dozen
+//! guesses a day. The owner is notified past [`ALERT_AFTER`] failures in a row
+//! (`login_flow`). PBKDF2 makes an offline guess against a captured frame
 //! expensive.
 
 use std::collections::{BTreeMap, VecDeque};
@@ -73,10 +76,10 @@ pub const PBKDF2_ROUNDS: u32 = 210_000;
 /// copies one machine's salt to another.
 pub const SALT_SETTING: &str = "remote_login_salt";
 const SALT_BYTES: usize = 16;
-/// Setting: `"false"` once the owner stops accepting the legacy shared salt;
-/// anything else (no row) accepts it, as old controller pages linger in
-/// browser and relay caches. Local-only and not portable, like [`SALT_SETTING`],
-/// so a remote desktop cannot turn it back on.
+/// Setting: `"true"` while the owner still accepts the legacy shared salt (for
+/// an old cached controller page); anything else, no row included, refuses it.
+/// Only the Settings switch writes it. Local-only and not portable, like
+/// [`SALT_SETTING`], so a remote desktop cannot turn it on.
 pub const LEGACY_SETTING: &str = "remote_login_legacy_salt";
 
 /// Wrong passwords one controller key may try per window before it is refused.
@@ -86,7 +89,15 @@ pub const FAILURE_WINDOW: Duration = Duration::from_secs(300);
 /// doubles it from [`BACKOFF_BASE`] up to [`BACKOFF_CAP`].
 const BACKOFF_FREE: u32 = 5;
 const BACKOFF_BASE: Duration = Duration::from_secs(1);
-pub const BACKOFF_CAP: Duration = Duration::from_secs(30);
+pub const BACKOFF_CAP: Duration = Duration::from_secs(3600);
+/// Quiet time after which the streak starts over. Longer than the cap on
+/// purpose: a reset as short as the backoff would hand the free attempts back
+/// every hour.
+pub const STREAK_QUIET_RESET: Duration = Duration::from_secs(24 * 3600);
+/// Failures in a row before the owner is notified, then at most once per
+/// [`ALERT_EVERY`] while they go on.
+pub const ALERT_AFTER: u32 = 10;
+pub const ALERT_EVERY: Duration = Duration::from_secs(3600);
 
 /// Stretched password → hex, the `secret2` fed to the login KDF.
 fn stretch(password: &str, salt: &[u8]) -> String {
@@ -159,7 +170,7 @@ pub async fn login_salt(db: &Db) -> Option<Vec<u8>> {
 
 /// Whether logins still accept the legacy shared salt (see [`LEGACY_SETTING`]).
 pub async fn legacy_salt_accepted(db: &Db) -> bool {
-    crate::remote::get_setting(db, LEGACY_SETTING).await.as_deref() != Some("false")
+    crate::remote::get_setting(db, LEGACY_SETTING).await.as_deref() == Some("true")
 }
 
 /// The salts a login frame is tried under, in order. Without a usable Host
@@ -179,26 +190,44 @@ fn login_salts(host_salt: Option<Vec<u8>>, legacy_accepted: bool) -> Vec<Vec<u8>
     }
 }
 
+/// Why a login frame was refused. Both count as one failure and look the same
+/// on the wire; only the audit tells them apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// No accepted PSK opens it: a wrong password.
+    Wrong,
+    /// It opens only under the legacy shared salt, which is switched off.
+    LegacySalt,
+}
+
 /// Try `open` with the login PSK of `password`: under this Host's salt
-/// (`host_salt`, the one its offer carried) first, then — unless the owner
-/// turned it off — under the legacy shared salt for a controller page that
-/// predates per-Host salts. The legacy PSK is only derived when the first one
-/// fails. `None` when none opens: one wrong password, for the caller to count
-/// once.
+/// (`host_salt`, the one its offer carried) first, then — when the owner opted
+/// in — under the legacy shared salt for a controller page that predates
+/// per-Host salts. The legacy PSK is only derived when the first one fails;
+/// with the switch off it is still derived once, only to tell an old page
+/// ([`Refusal::LegacySalt`]) from a wrong password. At most two PBKDF2 runs.
 pub async fn open_login<T>(
     db: &Db,
     password: String,
     host_salt: Option<Vec<u8>>,
     mut open: impl FnMut(&[u8; 32]) -> Option<T>,
-) -> Option<T> {
-    for salt in login_salts(host_salt, legacy_salt_accepted(db).await) {
-        let password = password.clone();
-        let psk = tokio::task::spawn_blocking(move || login_psk(&password, &salt)).await.ok()?;
-        if let Some(opened) = open(&psk) {
-            return Some(opened);
+) -> Result<T, Refusal> {
+    let legacy_on = legacy_salt_accepted(db).await;
+    let classify_legacy = host_salt.is_some() && !legacy_on;
+    for salt in login_salts(host_salt, legacy_on) {
+        if let Some(opened) = open(&psk_off_runtime(&password, salt).await?) {
+            return Ok(opened);
         }
     }
-    None
+    if classify_legacy && open(&psk_off_runtime(&password, LEGACY_SALT.to_vec()).await?).is_some() {
+        return Err(Refusal::LegacySalt);
+    }
+    Err(Refusal::Wrong)
+}
+
+async fn psk_off_runtime(password: &str, salt: Vec<u8>) -> Result<[u8; 32], Refusal> {
+    let password = password.to_string();
+    tokio::task::spawn_blocking(move || login_psk(&password, &salt)).await.map_err(|_| Refusal::Wrong)
 }
 
 /// Failed login attempts (process-wide, so re-dialing the relay does not
@@ -212,11 +241,14 @@ pub async fn open_login<T>(
 /// [`BACKOFF_FREE`] failures in a row, the next attempt waits a doubling
 /// backoff that never exceeds [`BACKOFF_CAP`] — at most one guess per cap,
 /// while the owner is never kept out longer than that once the noise stops.
+/// The streak ends with a successful login or after [`STREAK_QUIET_RESET`].
 pub struct FailureLimiter {
     by_key: BTreeMap<Vec<u8>, VecDeque<Instant>>,
-    /// Failures in a row from any key; reset after a quiet [`FAILURE_WINDOW`].
+    /// Failures in a row from any key.
     streak: u32,
     last: Option<Instant>,
+    /// When the owner was last notified about this streak.
+    alerted: Option<Instant>,
 }
 
 impl FailureLimiter {
@@ -225,6 +257,7 @@ impl FailureLimiter {
             by_key: BTreeMap::new(),
             streak: 0,
             last: None,
+            alerted: None,
         }
     }
 
@@ -236,9 +269,8 @@ impl FailureLimiter {
             }
             !failures.is_empty()
         });
-        if self.last.is_some_and(|t| !fresh(&t)) {
-            self.streak = 0;
-            self.last = None;
+        if self.last.is_some_and(|t| now.duration_since(t) >= STREAK_QUIET_RESET) {
+            self.record_success();
         }
     }
 
@@ -260,11 +292,25 @@ impl FailureLimiter {
         self.last.is_none_or(|t| now >= t + self.backoff())
     }
 
-    pub fn record_failure(&mut self, key: &[u8], now: Instant) {
+    /// Count a wrong password from `key`. `Some(streak)` when the owner should
+    /// be notified now: at [`ALERT_AFTER`] in a row, then hourly.
+    pub fn record_failure(&mut self, key: &[u8], now: Instant) -> Option<u32> {
         self.prune(now);
         self.by_key.entry(key.to_vec()).or_default().push_back(now);
         self.streak = self.streak.saturating_add(1);
         self.last = Some(now);
+        let due = self.streak >= ALERT_AFTER && self.alerted.is_none_or(|t| now.duration_since(t) >= ALERT_EVERY);
+        if due {
+            self.alerted = Some(now);
+        }
+        due.then_some(self.streak)
+    }
+
+    /// A login succeeded: the streak, its backoff and its alert end.
+    pub fn record_success(&mut self) {
+        self.streak = 0;
+        self.last = None;
+        self.alerted = None;
     }
 }
 
@@ -314,16 +360,29 @@ mod tests {
         db
     }
 
-    /// The upgrade path: a Host that now has its own salt still lets in a
-    /// controller page that only knows the old shared salt (the relay serves
-    /// the page, so page and Host can be on different versions).
+    /// A Host with its own salt and no switch row refuses a page that only
+    /// knows the old shared salt, even with the right password, and says so
+    /// apart from a wrong password (for the audit only).
     #[tokio::test]
-    async fn a_controller_without_the_salt_still_logs_in() {
+    async fn a_controller_without_the_salt_is_refused_by_default() {
         let db = test_db().await;
         let salt = login_salt(&db).await.expect("a salt");
+        assert!(!legacy_salt_accepted(&db).await, "no row means off");
         let legacy = crate::remote::pairing_unhex(LOGIN_PSK_VECTOR).unwrap();
         let opened = open_login(&db, "puppeteer-test-password".into(), Some(salt), |psk| (psk[..] == legacy[..]).then_some(())).await;
-        assert_eq!(opened, Some(()));
+        assert_eq!(opened, Err(Refusal::LegacySalt));
+    }
+
+    /// The owner opted back in ("true", written only by the Settings switch).
+    #[tokio::test]
+    async fn an_explicit_opt_in_still_lets_an_old_page_in() {
+        let db = test_db().await;
+        let salt = login_salt(&db).await.expect("a salt");
+        crate::remote::set_setting(&db, LEGACY_SETTING, "true").await.unwrap();
+        assert!(legacy_salt_accepted(&db).await);
+        let legacy = crate::remote::pairing_unhex(LOGIN_PSK_VECTOR).unwrap();
+        let opened = open_login(&db, "puppeteer-test-password".into(), Some(salt), |psk| (psk[..] == legacy[..]).then_some(())).await;
+        assert_eq!(opened, Ok(()));
     }
 
     #[tokio::test]
@@ -337,17 +396,18 @@ mod tests {
             (*psk == salted).then_some(())
         })
         .await;
-        assert_eq!(opened, Some(()));
+        assert_eq!(opened, Ok(()));
         assert_eq!(tried, vec![salted], "the legacy PSK is not derived when the first one opens");
 
-        // A wrong password: both tried, nothing opens (the caller records one failure).
+        // A wrong password: both tried (the legacy one only to classify),
+        // nothing opens (the caller records one failure).
         let mut tried = 0;
         let opened = open_login(&db, "wrong".into(), Some(salt), |_| {
             tried += 1;
             None::<()>
         })
         .await;
-        assert_eq!((opened, tried), (None, 2));
+        assert_eq!((opened, tried), (Err(Refusal::Wrong), 2));
 
         // No Host salt (unreadable setting): only the legacy one.
         let mut tried = Vec::new();
@@ -359,13 +419,12 @@ mod tests {
         assert_eq!(tried, vec![login_psk("pw", LEGACY_SALT)]);
     }
 
-    /// The owner turned the legacy salt off: a frame sealed under it (an old
-    /// controller page) no longer opens, after one try only, so the caller
-    /// still counts one failure for it.
+    /// The switch explicitly off ("false"): a frame sealed under the legacy
+    /// salt (an old controller page) is refused, after the Host salt and one
+    /// classifying try under the legacy salt, so the caller counts one failure.
     #[tokio::test]
-    async fn with_the_legacy_salt_off_only_the_host_salt_is_tried() {
+    async fn with_the_legacy_salt_off_an_old_page_is_refused() {
         let db = test_db().await;
-        assert!(legacy_salt_accepted(&db).await, "on until the owner turns it off");
         crate::remote::set_setting(&db, LEGACY_SETTING, "false").await.unwrap();
         assert!(!legacy_salt_accepted(&db).await);
 
@@ -377,13 +436,17 @@ mod tests {
             (psk[..] == legacy[..]).then_some(())
         })
         .await;
-        assert_eq!(opened, None, "an old-salt frame is refused");
-        assert_eq!(tried, vec![login_psk("puppeteer-test-password", &salt)], "one try, legacy never derived");
+        assert_eq!(opened, Err(Refusal::LegacySalt), "an old-salt frame is refused");
+        assert_eq!(
+            tried,
+            vec![login_psk("puppeteer-test-password", &salt), login_psk("puppeteer-test-password", LEGACY_SALT)],
+            "at most two PBKDF2 runs"
+        );
 
         // The page that knows the Host salt still gets in.
         let salted = crate::remote::pairing_unhex(SALTED_PSK_VECTOR).unwrap();
         let opened = open_login(&db, "puppeteer-test-password".into(), Some(salt), |psk| (psk[..] == salted[..]).then_some(())).await;
-        assert_eq!(opened, Some(()));
+        assert_eq!(opened, Ok(()));
     }
 
     /// No usable Host salt and the legacy one off would refuse every password:
@@ -394,7 +457,7 @@ mod tests {
         crate::remote::set_setting(&db, LEGACY_SETTING, "false").await.unwrap();
         let legacy = crate::remote::pairing_unhex(LOGIN_PSK_VECTOR).unwrap();
         let opened = open_login(&db, "puppeteer-test-password".into(), None, |psk| (psk[..] == legacy[..]).then_some(())).await;
-        assert_eq!(opened, Some(()));
+        assert_eq!(opened, Ok(()));
     }
 
     /// The Settings toggle reads the salt without making one.
@@ -446,7 +509,12 @@ mod tests {
     #[test]
     fn the_offer_carries_the_salt_only_when_set() {
         use crate::remote::protocol::HandshakePayload;
-        let offer = |login_salt| HandshakePayload::HsOffer { host_pub: "a".into(), host_fingerprint: "b".into(), login_salt };
+        let offer = |login_salt| HandshakePayload::HsOffer {
+            host_pub: "a".into(),
+            host_fingerprint: "b".into(),
+            login_salt,
+            login_identity: None,
+        };
         assert_eq!(
             serde_json::to_string(&offer(None)).unwrap(),
             r#"{"kind":"hs_offer","host_pub":"a","host_fingerprint":"b"}"#
@@ -504,7 +572,7 @@ mod tests {
             l.record_failure(A, t0);
         }
         assert!(!l.allow(A, t0));
-        assert!(!l.allow(A, t0 + BACKOFF_CAP));
+        assert!(!l.allow(A, t0 + FAILURE_WINDOW - Duration::from_secs(1)));
         assert!(l.allow(A, t0 + FAILURE_WINDOW));
     }
 
@@ -534,13 +602,14 @@ mod tests {
         assert!(l.allow(B, last + BACKOFF_CAP));
     }
 
-    /// Fresh keys do not buy a faster brute force: past the first few, guesses
-    /// are spaced at least by the growing backoff, then by the cap.
+    /// Fresh keys every 100 ms for a whole day: the doubling backoff and its
+    /// one-hour cap allow at most 48 guesses (about 40: 6 free, 12 on the ramp,
+    /// then one an hour).
     #[test]
-    fn brute_force_from_fresh_keys_is_slowed() {
+    fn a_day_of_fresh_key_guessing_gets_at_most_48_attempts() {
         let mut l = FailureLimiter::new();
         let t0 = Instant::now();
-        let span = Duration::from_secs(600);
+        let span = Duration::from_secs(24 * 3600);
         let mut tried = 0u32;
         let mut t = t0;
         while t < t0 + span {
@@ -551,24 +620,69 @@ mod tests {
             }
             t += Duration::from_millis(100);
         }
-        // 5 free + 1 + 2 + 4 + 8 + 16 s of backoff, then one per cap.
-        let ramp = 1 + 2 + 4 + 8 + 16;
-        let max = BACKOFF_FREE + 5 + (span.as_secs() as u32 - ramp) / BACKOFF_CAP.as_secs() as u32 + 1;
-        assert!(tried <= max, "{tried} guesses in 10 min (max {max})");
-        assert!(tried >= max - 1, "{tried} guesses in 10 min (expected about {max})");
+        assert!(tried <= 48, "{tried} guesses in 24 h");
+        assert!(tried >= 36, "{tried} guesses in 24 h (expected about 40)");
+    }
+
+    /// At the cap, the owner waits at most one hour after the last failure.
+    #[test]
+    fn at_the_cap_an_attempt_an_hour_after_the_last_failure_is_allowed() {
+        let mut l = FailureLimiter::new();
+        let t0 = Instant::now();
+        for i in 0..40u8 {
+            l.record_failure(&[i; 32], t0);
+        }
+        assert!(!l.allow(B, t0 + BACKOFF_CAP - Duration::from_secs(1)));
+        assert!(l.allow(B, t0 + BACKOFF_CAP));
     }
 
     #[test]
-    fn a_quiet_window_clears_the_backoff() {
+    fn a_successful_login_ends_the_streak() {
+        let mut l = FailureLimiter::new();
+        let t0 = Instant::now();
+        for i in 0..12u8 {
+            l.record_failure(&[i; 32], t0);
+        }
+        assert!(!l.allow(B, t0 + Duration::from_secs(1)));
+        l.record_success();
+        assert!(l.allow(B, t0 + Duration::from_secs(1)), "no backoff after a success");
+        l.record_failure(B, t0 + Duration::from_secs(1));
+        assert!(l.allow(A, t0 + Duration::from_secs(1)), "the next failure adds no backoff");
+    }
+
+    #[test]
+    fn the_owner_is_alerted_at_ten_in_a_row_then_at_most_hourly() {
+        let mut l = FailureLimiter::new();
+        let t0 = Instant::now();
+        let alerts: Vec<u32> = (1..=10u32).filter_map(|i| l.record_failure(&i.to_be_bytes(), t0)).collect();
+        assert_eq!(alerts, vec![10], "exactly one alert, at the 10th");
+        for i in 11..=30u32 {
+            let t = t0 + Duration::from_secs(u64::from(i) * 60);
+            assert_eq!(l.record_failure(&i.to_be_bytes(), t), None, "failure {i} within the hour");
+        }
+        assert_eq!(l.record_failure(B, t0 + ALERT_EVERY), Some(31), "the next one an hour later");
+        // A success clears the alert mark too.
+        l.record_success();
+        let again: Vec<u32> = (1..=10u32).filter_map(|i| l.record_failure(&i.to_be_bytes(), t0 + ALERT_EVERY)).collect();
+        assert_eq!(again, vec![10]);
+    }
+
+    /// The streak survives quiet spells shorter than a day (so a stranger
+    /// cannot win back the free attempts every hour), then starts over.
+    #[test]
+    fn only_a_quiet_day_clears_the_streak() {
         let mut l = FailureLimiter::new();
         let t0 = Instant::now();
         for i in 0..10u8 {
             l.record_failure(&[i; 32], t0);
         }
-        assert!(!l.allow(B, t0 + Duration::from_secs(1)));
-        let later = t0 + FAILURE_WINDOW;
-        assert!(l.allow(B, later));
-        l.record_failure(B, later);
-        assert!(l.allow(A, later), "one failure after a quiet window is free again");
+        let hour_later = t0 + BACKOFF_CAP;
+        assert!(l.allow(B, hour_later));
+        l.record_failure(B, hour_later);
+        assert!(!l.allow(A, hour_later + Duration::from_secs(1)), "still in the streak after an hour");
+        let day_later = hour_later + STREAK_QUIET_RESET;
+        assert!(l.allow(A, day_later));
+        l.record_failure(A, day_later);
+        assert!(l.allow(B, day_later), "one failure after a quiet day is free again");
     }
 }

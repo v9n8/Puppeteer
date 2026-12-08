@@ -6,6 +6,13 @@ What changed in each Puppeteer release, newest first. Each line is in English, w
 
 Những gì thay đổi qua từng bản Puppeteer, bản mới nhất ở trên. Mỗi dòng có tiếng Anh, tiếng Việt ở ngay bên dưới.
 
+## Next release · Bản sắp phát hành
+
+### Changed · Thay đổi
+
+- Remote password sign-in no longer accepts old cached web controller pages by default: if sign-in fails, reload the page. You can allow old pages again in Settings → Remote Control → Accept old controller pages.
+  - Đăng nhập từ xa bằng mật khẩu nay mặc định không nhận các trang web controller cũ còn lưu trong cache: nếu đăng nhập thất bại, hãy tải lại trang. Có thể cho phép lại trang cũ trong Settings → Remote Control → Chấp nhận trang điều khiển cũ.
+
 ## 1.0.0 — 2026-12-03
 
 ### New · Mới

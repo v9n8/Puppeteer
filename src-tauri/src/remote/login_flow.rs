@@ -1,0 +1,192 @@
+//! Host side of one password-login attempt, kept out of `agent.rs`: the signed
+//! offer, the refusal (count, notify, audit, close) and the grant's pin.
+//!
+//! A refused frame looks the same on the wire whatever the reason, so a peer
+//! learns nothing about why; only the audit row says `bad_password` or
+//! `legacy_salt`.
+
+use std::sync::Mutex;
+use std::time::Instant;
+
+use base64::Engine as _;
+use remote_e2e::{host_fingerprint, Keypair};
+
+use crate::db::Db;
+use crate::remote::agent::AgentDeps;
+use crate::remote::audit;
+use crate::remote::login::{FailureLimiter, Refusal, FAILURES};
+use crate::remote::login_identity::{self, sign_offer};
+use crate::remote::outbound::OutboundTx;
+use crate::remote::pairing_hex;
+use crate::remote::protocol::{Envelope, HandshakePayload, StreamPayload};
+
+/// A fresh login offer: the attempt's ephemeral key pair, the salt it carries
+/// and the base64 JSON to send. The offer is signed by the login identity
+/// when this Host has one.
+pub async fn offer(db: &Db) -> Option<(Keypair, Option<Vec<u8>>, String)> {
+    let keypair = Keypair::generate();
+    let fingerprint = host_fingerprint(&keypair.public).ok()?;
+    let salt = crate::remote::login::login_salt(db).await;
+    let alias = crate::remote::device_alias(db).await;
+    let code = crate::remote::login::login_code(alias.as_deref());
+    let login_identity = login_identity::identity().map(|id| sign_offer(&id, &code, &keypair.public, salt.as_deref()));
+    let offer = HandshakePayload::HsOffer {
+        host_pub: pairing_hex(&keypair.public),
+        host_fingerprint: fingerprint,
+        login_salt: salt.as_deref().map(pairing_hex),
+        login_identity,
+    };
+    let json = serde_json::to_vec(&offer).ok()?;
+    Some((keypair, salt, base64::engine::general_purpose::STANDARD.encode(json)))
+}
+
+/// The audit reason of a refusal.
+pub fn audit_reason(why: Refusal) -> &'static str {
+    match why {
+        Refusal::Wrong => "bad_password",
+        Refusal::LegacySalt => "legacy_salt",
+    }
+}
+
+/// What the controller sees for any refusal: its room closes.
+pub fn refusal_frames(room_id: &str) -> Vec<Envelope> {
+    vec![Envelope::revoke(room_id)]
+}
+
+/// Refuse a login frame: count the failure (notifying the owner when due),
+/// audit it, and close the room.
+pub async fn refuse(deps: &AgentDeps, out_tx: &OutboundTx, controller_pub: &[u8], room_id: &str, why: Refusal) {
+    count_failure_with(&FAILURES, controller_pub, Instant::now(), |title, body| notify_owner(&deps.app, title, body));
+    tracing::warn!(event = "remote_login_failed", room_id = %room_id, reason = audit_reason(why));
+    audit::audit(&deps.db, None, Some(room_id), None, "login", audit::RESULT_REJECTED, Some(audit_reason(why))).await;
+    for env in refusal_frames(room_id) {
+        let _ = out_tx.send(env);
+    }
+}
+
+/// Record one failure in `limiter` and call `notify` when the owner is due an
+/// alert.
+pub fn count_failure_with(limiter: &Mutex<FailureLimiter>, key: &[u8], now: Instant, notify: impl FnOnce(&str, &str)) {
+    let due = limiter.lock().ok().and_then(|mut l| l.record_failure(key, now));
+    if let Some(streak) = due {
+        let (title, body) = alert_text(streak);
+        notify(title, &body);
+    }
+}
+
+/// The owner alert. Plain English like the app's other OS notifications; it
+/// names no password, salt, key, room or code.
+pub fn alert_text(streak: u32) -> (&'static str, String) {
+    (
+        "Remote sign-in: wrong passwords",
+        format!(
+            "{streak} wrong master passwords in a row were tried on this Puppeteer's remote sign-in. \
+             Sign-in is slowed down. If this was not you, change the master password in Settings → Remote Control."
+        ),
+    )
+}
+
+fn notify_owner(app: &tauri::AppHandle, title: &str, body: &str) {
+    use tauri_plugin_notification::NotificationExt;
+    tracing::warn!(event = "remote_login_alert");
+    let _ = app.notification().builder().title(title).body(body).show();
+}
+
+/// The grant to send after a correct password, carrying the login identity pin.
+pub async fn granted(db: &Db, grant: StreamPayload) -> StreamPayload {
+    match grant {
+        StreamPayload::LoginGranted { host_fingerprint, rendezvous_code, run_id, link_secret, token, .. } => {
+            StreamPayload::LoginGranted {
+                host_fingerprint,
+                rendezvous_code,
+                run_id,
+                link_secret,
+                token,
+                login_identity: login_identity::pin(db).await,
+            }
+        }
+        other => other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_legacy_salt_refusal_looks_like_a_wrong_password_but_audits_apart() {
+        assert_ne!(audit_reason(Refusal::Wrong), audit_reason(Refusal::LegacySalt));
+        assert_eq!(audit_reason(Refusal::Wrong), "bad_password");
+        assert_eq!(audit_reason(Refusal::LegacySalt), "legacy_salt");
+        let wire = |frames: Vec<Envelope>| serde_json::to_string(&frames).unwrap();
+        assert_eq!(wire(refusal_frames("rm_1")), r#"[{"t":"revoke","room_id":"rm_1"}]"#);
+    }
+
+    #[test]
+    fn thirty_failures_in_an_hour_notify_the_owner_once() {
+        let limiter = Mutex::new(FailureLimiter::new());
+        let t0 = Instant::now();
+        let mut sent = Vec::new();
+        for i in 1..=30u32 {
+            let t = t0 + std::time::Duration::from_secs(u64::from(i) * 60);
+            count_failure_with(&limiter, &i.to_be_bytes(), t, |title, body| sent.push((title.to_string(), body.to_string())));
+        }
+        assert_eq!(sent.len(), 1, "one alert at the 10th failure, none for 11 to 30");
+        assert!(sent[0].1.starts_with("10 wrong master passwords"));
+    }
+
+    #[test]
+    fn the_alert_names_no_secret() {
+        let (title, body) = alert_text(10);
+        let password = "puppeteer-test-password";
+        let salt_hex = "000102030405060708090a0b0c0d0e0f";
+        let identity_hex = "2543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559d";
+        for text in [title, body.as_str()] {
+            assert!(!text.contains("puppeteer-login-v1"), "no login code");
+            assert!(!text.contains("rm_"), "no room id");
+            assert!(!text.contains(password) && !text.contains(salt_hex) && !text.contains(identity_hex));
+            let longest_hex_run = text
+                .split(|c: char| !c.is_ascii_hexdigit())
+                .map(str::len)
+                .max()
+                .unwrap_or(0);
+            assert!(longest_hex_run < 16, "no key-like hex in {text:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_grant_carries_the_pin() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        let grant = StreamPayload::LoginGranted {
+            host_fingerprint: "f".into(),
+            rendezvous_code: "c".into(),
+            run_id: "r".into(),
+            link_secret: "l".into(),
+            token: "t".into(),
+            login_identity: None,
+        };
+        let v = serde_json::to_value(granted(&db, grant).await).unwrap();
+        assert_eq!(v["login_identity"]["login_code"], "puppeteer-login-v1");
+        assert_eq!(v["login_identity"]["public"].as_str().map(str::len), Some(64));
+        assert_eq!(v["token"], "t", "the rest of the grant is unchanged");
+    }
+
+    #[tokio::test]
+    async fn the_offer_is_signed_over_the_login_code_key_and_salt() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        let (keypair, salt, cipher) = offer(&db).await.expect("an offer");
+        let json = base64::engine::general_purpose::STANDARD.decode(cipher).unwrap();
+        let HandshakePayload::HsOffer { host_pub, login_salt, login_identity, .. } = serde_json::from_slice(&json).unwrap() else {
+            panic!("an hs_offer");
+        };
+        assert_eq!(host_pub, pairing_hex(&keypair.public));
+        assert_eq!(login_salt, salt.as_deref().map(pairing_hex));
+        let id = login_identity.expect("signed");
+        let msg = remote_e2e::login_offer_message("puppeteer-login-v1", &keypair.public, salt.as_deref());
+        let public = crate::remote::pairing_unhex(&id.public).unwrap();
+        assert!(remote_e2e::verify(&public, &msg, &crate::remote::pairing_unhex(&id.sig).unwrap()).is_ok());
+        assert_eq!(id.fingerprint, host_fingerprint(&public).unwrap());
+    }
+}

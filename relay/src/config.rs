@@ -60,6 +60,11 @@ pub struct Config {
     /// Largest WebSocket message accepted. tokio-tungstenite otherwise defaults
     /// to 64 MiB, which is far above anything this protocol sends.
     pub max_message_bytes: usize,
+    /// How long a code stays bound to a Host login identity after that Host
+    /// stopped listening on it (in memory only; a restart frees every code).
+    pub binding_ttl: Duration,
+    /// Cap on code bindings. When full, new bindings are refused, never evicted.
+    pub max_bindings: usize,
 }
 
 impl Config {
@@ -92,6 +97,8 @@ impl Config {
         // carry more than one. 32 MiB keeps that comfortably inside the limit
         // while still halving the tokio-tungstenite default.
         let max_message_bytes = parse_u64("RELAY_MAX_MESSAGE_BYTES", 32 * 1024 * 1024)? as usize;
+        let binding_ttl = Duration::from_secs(parse_u64("RELAY_BINDING_TTL_SECS", 30 * 24 * 3600)?);
+        let max_bindings = parse_u64("RELAY_MAX_BINDINGS", 4096)? as usize;
 
         Ok(Config {
             bind,
@@ -102,6 +109,8 @@ impl Config {
             peer_liveness_timeout,
             max_rooms,
             max_message_bytes,
+            binding_ttl,
+            max_bindings,
         })
     }
 }
