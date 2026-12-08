@@ -336,14 +336,26 @@ setTimeout(() => {}, 90000);
         }
     }
 
-    /// A process this test started (created after `t0`), terminated when
-    /// dropped so a failed assert leaks nothing.
+    /// A process this test started, terminated when dropped so a failed
+    /// assert leaks nothing.
     struct Started(OwnedHandle);
 
     impl Started {
-        fn new(pid: u32, t0: u64) -> Self {
+        /// The spawned leader: its pid cannot be another process, since the
+        /// `Child` still holds its handle. Returns its creation time too.
+        fn leader(pid: u32) -> (Self, u64) {
             let (process, created) = open_live(pid).unwrap_or_else(|e| panic!("open {pid}: {e}"));
-            assert!(created >= t0, "{pid} is a process this test started");
+            (Self(process), created)
+        }
+
+        /// A process below the leader, refused unless it is not older than the
+        /// leader (a reused pid). Compared with the leader's creation time, not
+        /// a clock read here: both are stamped by the kernel the same way,
+        /// while a precise clock read can be later than a creation time taken
+        /// from the coarser tick.
+        fn new(pid: u32, leader_created: u64) -> Self {
+            let (process, created) = open_live(pid).unwrap_or_else(|e| panic!("open {pid}: {e}"));
+            assert!(created >= leader_created, "{pid} is a process this test started");
             Self(process)
         }
 
@@ -377,13 +389,12 @@ setTimeout(() => {}, 90000);
     /// Spawn the fake CLI as the sign-ins do and read its report.
     async fn start(mode: &str) -> Run {
         let fixture = Fixture::new();
-        let t0 = Native.now();
         let mut cmd = Command::new(fixture.0.join("fake-cli.cmd"));
         cmd.arg(mode).stdin(Stdio::null()).stdout(Stdio::piped()).kill_on_drop(true);
         hide_console(&mut cmd);
         let mut child = cmd.spawn().expect("node on PATH");
         let guard = TreeGuard::adopt(child.id());
-        let leader = Started::new(child.id().unwrap(), t0);
+        let (leader, born) = Started::leader(child.id().unwrap());
         let stdout = child.stdout.take().unwrap();
         let line = tokio::time::timeout(Duration::from_secs(20), BufReader::new(stdout).lines().next_line())
             .await
@@ -396,11 +407,11 @@ setTimeout(() => {}, 90000);
         };
         let cli_alive = mode != "exit-cli";
         Run {
-            cli: cli_alive.then(|| Started::new(pid("cli"), t0)),
-            helper: cli_alive.then(|| Started::new(pid("helper"), t0)),
-            detached: Started::new(pid("detached"), t0),
-            opener: (mode == "live-opener").then(|| Started::new(pid("opener"), t0)),
-            browser: Started::new(pid("browser"), t0),
+            cli: cli_alive.then(|| Started::new(pid("cli"), born)),
+            helper: cli_alive.then(|| Started::new(pid("helper"), born)),
+            detached: Started::new(pid("detached"), born),
+            opener: (mode == "live-opener").then(|| Started::new(pid("opener"), born)),
+            browser: Started::new(pid("browser"), born),
             child,
             guard: Some(guard),
             leader,
@@ -423,6 +434,7 @@ setTimeout(() => {}, 90000);
         drop(run.guard.take());
         assert_cli_gone(&run);
         assert!(run.opener.as_ref().unwrap().exits_within(5_000), "the opener (node) is gone");
+        assert!(!run.browser.exits_within(500), "the browser survives this stop order too");
     }
 
     #[tokio::test]
