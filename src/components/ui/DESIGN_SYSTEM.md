@@ -41,7 +41,7 @@ Question / plan prompts and the "ok" segment of usage meters use `info` (fixed h
 `dark:` variants follow the app's `.dark` class (`@custom-variant dark` in
 `main.css`), not the OS setting.
 
-Exceptions (raw palette is OK): `Badge` `info` tone (violet), charts/Gantt series colors,
+Exceptions (raw palette is OK): `Badge` `info` tone (violet), chart series colors,
 calendar event colors, decorations — data-driven palettes, not UI state.
 
 ### Radius

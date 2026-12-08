@@ -89,8 +89,7 @@
     },
     "code_hosting": {
       "issue_pr_runs": "Runs from issues and PRs",
-      "pr_inbox": "PR Reviews",
-      "gantt": "Gantt"
+      "pr_inbox": "PR Reviews"
     },
     "productivity": {
       "notes": "Notes",

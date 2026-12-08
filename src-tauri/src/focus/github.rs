@@ -113,7 +113,7 @@ pub fn find_board_item(resp: &Value, board_id: &str) -> (Option<Value>, Option<S
 /// Board fields of a fully paged item (`fieldValues.nodes` = every value).
 pub fn board_fields_of(item: &Value, mappings_json: &str) -> BoardFields {
     let m = parse_board_mappings(mappings_json);
-    let f = board_item_fields(item, &m, &Default::default());
+    let f = board_item_fields(item, &m);
     BoardFields {
         start: f.start,
         deadline: f.deadline,

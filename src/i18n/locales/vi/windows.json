@@ -59,7 +59,7 @@
   "minimize": "Thu nhỏ",
   "closeWindow": "Đóng cửa sổ",
   "closeWindowTip": "Đóng cửa sổ ({keys})",
-  "empty": "Chưa có cửa sổ riêng nào. Bấm “Tách cửa sổ” ở header một màn (Gantt, Lịch, Duyệt PR…) hoặc mở Session ở cửa sổ riêng để nó hiện ở đây.",
+  "empty": "Chưa có cửa sổ riêng nào. Bấm “Tách cửa sổ” ở header một màn (Lịch, Duyệt PR, Thống kê…) hoặc mở Session ở cửa sổ riêng để nó hiện ở đây.",
   "noMatch": "Không có cửa sổ riêng nào khớp “{query}”.",
   "clearFilter": "Xóa lọc",
   "confirm": {

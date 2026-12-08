@@ -25,7 +25,6 @@ const NAME_KEYS: Record<DetachableScreen, string> = {
   notes: 'nav.screenNames.notes',
   slack: 'nav.screenNames.slack',
   calendar: 'nav.screenNames.calendar',
-  gantt: 'nav.screenNames.gantt',
   'pr-inbox': 'nav.screenNames.prInbox',
   'secret-notes': 'nav.screenNames.secretNotes',
   settings: 'nav.screenNames.settings',

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// "+ Todo" dialog (spec §3.1) opened from a source — Slack thread, Gantt issue,
-// RunView, PR Inbox card — or the Focus header. The form is prefilled from the
+// "+ Todo" dialog (spec §3.1) opened from a source — Slack thread, RunView,
+// PR Inbox card — or the Focus header. The form is prefilled from the
 // context (title, project, source link, deadline) and nothing is saved until the
 // user presses "Add todo" (⌘/Ctrl+Enter).
 import { computed, nextTick, ref, watch } from 'vue'

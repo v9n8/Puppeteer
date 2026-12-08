@@ -27,9 +27,9 @@ test('thumbFor: picture, loading, icon', () => {
   assert.deepEqual(thumbFor({ label: 'calendar' }, cache, undefined), { kind: 'image', src: 'data:cal' })
   // A new shot is on its way: the old picture stays (no blink).
   assert.deepEqual(thumbFor({ label: 'calendar' }, cache, 'loading'), { kind: 'image', src: 'data:cal' })
-  assert.deepEqual(thumbFor({ label: 'gantt' }, cache, 'loading'), { kind: 'loading' })
-  assert.deepEqual(thumbFor({ label: 'gantt' }, cache, 'failed'), { kind: 'icon' })
-  assert.deepEqual(thumbFor({ label: 'gantt' }, cache, undefined), { kind: 'icon' })
+  assert.deepEqual(thumbFor({ label: 'pr-inbox' }, cache, 'loading'), { kind: 'loading' })
+  assert.deepEqual(thumbFor({ label: 'pr-inbox' }, cache, 'failed'), { kind: 'icon' })
+  assert.deepEqual(thumbFor({ label: 'pr-inbox' }, cache, undefined), { kind: 'icon' })
 })
 
 test('shouldShowBanner: only when every tried window failed', () => {

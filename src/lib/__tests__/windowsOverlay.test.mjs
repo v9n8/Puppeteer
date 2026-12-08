@@ -36,13 +36,13 @@ test('kindOfLabel: kinds by label', () => {
   assert.equal(kindOfLabel('remote-desktop'), 'remote')
   assert.equal(kindOfLabel('remote-calendar'), 'remote')
   assert.equal(kindOfLabel('remote-session-2'), 'remote')
-  for (const l of ['gantt', 'calendar', 'pr-inbox', 'settings', 'stats', 'focus', 'item-list-todo', 'file-transfer']) {
+  for (const l of ['calendar', 'pr-inbox', 'settings', 'stats', 'focus', 'item-list-todo', 'file-transfer']) {
     assert.equal(kindOfLabel(l), 'screen', l)
   }
 })
 
 test('canMergeBack: every window with its own Move back control', () => {
-  const yes = ['calendar', 'gantt', 'pr-inbox', 'settings', 'stats', 'focus', 'slack-threads', 'secret-notes', 'file-transfer',
+  const yes = ['calendar', 'pr-inbox', 'settings', 'stats', 'focus', 'slack-threads', 'secret-notes', 'file-transfer',
     'item-list-note', 'session-1']
   for (const l of yes) assert.ok(canMergeBack(l), l)
   for (const l of ['remote-desktop', 'remote-calendar', 'quick-capture', 'item-list-todo']) assert.ok(!canMergeBack(l), l)
@@ -84,22 +84,22 @@ test('isCloseCardKey: Delete is a text key while the filter has text', () => {
 
 test('cardsFrom: drops the main window and builds the second lines', () => {
   const cards = cardsFrom(
-    [win('main'), win('permission-x'), win('session-a', 'Fix SSO'), win('fileviewer-b', 'refresh.ts', true), win('gantt', 'Gantt'), win('remote-desktop', 'mac-mini')],
+    [win('main'), win('permission-x'), win('session-a', 'Fix SSO'), win('fileviewer-b', 'refresh.ts', true), win('pr-inbox', 'PR Reviews'), win('remote-desktop', 'mac-mini')],
     { 'session-a': { projectId: 'p1', runId: 'r1' }, 'fileviewer-b': { projectId: 'p1', folder: 'src/auth' } },
     { r1: 'waiting' },
     'session-a',
     ctx,
   )
-  assert.deepEqual(cards.map((c) => c.label), ['fileviewer-b', 'gantt', 'remote-desktop', 'session-a'])
+  assert.deepEqual(cards.map((c) => c.label), ['fileviewer-b', 'pr-inbox', 'remote-desktop', 'session-a'])
   const byLabel = Object.fromEntries(cards.map((c) => [c.label, c]))
   assert.equal(byLabel['session-a'].sub, 'Puppeteer')
   assert.equal(byLabel['session-a'].status, 'waiting')
   assert.equal(byLabel['session-a'].isHere, true)
   assert.equal(byLabel['fileviewer-b'].sub, 'Puppeteer · src/auth')
   assert.equal(byLabel['fileviewer-b'].minimized, true)
-  assert.equal(byLabel.gantt.sub, 'Màn tách ra')
+  assert.equal(byLabel['pr-inbox'].sub, 'Màn tách ra')
   assert.equal(byLabel['remote-desktop'].sub, 'mac-mini')
-  assert.equal(byLabel.gantt.isHere, false)
+  assert.equal(byLabel['pr-inbox'].isHere, false)
 })
 
 test('cardsFrom: the vault card carries no title, sub-line, project or status (QĐ-18)', () => {
@@ -131,7 +131,7 @@ const CARDS = cardsFrom(
     win('session-a', 'Sửa lỗi đăng nhập SSO'),
     win('session-b', 'Thêm phân trang'),
     win('fileviewer-c', 'refresh.ts'),
-    win('gantt', 'Gantt'),
+    win('pr-inbox', 'Duyệt PR'),
     win('calendar', 'Lịch'),
     win('remote-desktop', 'Puppeteer từ xa'),
   ],
@@ -163,21 +163,21 @@ test('groupCards by project: by name, "no project" last', () => {
 })
 
 test('initialSelection: from the main window, the window used last', () => {
-  assert.equal(initialSelection(CARDS, 'main', ['gantt', 'session-a']), 'gantt')
+  assert.equal(initialSelection(CARDS, 'main', ['pr-inbox', 'session-a']), 'pr-inbox')
   assert.equal(initialSelection(CARDS, 'main', ['gone', 'session-a']), 'session-a')
   assert.equal(initialSelection(CARDS, 'main', []), CARDS[0].label)
   assert.equal(initialSelection([], 'main', []), null)
 })
 
 test('initialSelection: from a session window, the session waiting for approval, else the last used other one', () => {
-  assert.equal(initialSelection(CARDS, 'session-a', ['gantt']), 'session-b')
-  const calm = cardsFrom([win('session-a', 'a'), win('gantt', 'g'), win('calendar', 'c')], {}, {}, 'session-a', ctx)
+  assert.equal(initialSelection(CARDS, 'session-a', ['pr-inbox']), 'session-b')
+  const calm = cardsFrom([win('session-a', 'a'), win('pr-inbox', 'g'), win('calendar', 'c')], {}, {}, 'session-a', ctx)
   assert.equal(initialSelection(calm, 'session-a', ['session-a', 'calendar']), 'calendar')
 })
 
 test('initialSelection: the only window is the one it opens on', () => {
-  const only = cardsFrom([win('gantt', 'g')], {}, {}, 'gantt', ctx)
-  assert.equal(initialSelection(only, 'gantt', []), 'gantt')
+  const only = cardsFrom([win('pr-inbox', 'g')], {}, {}, 'pr-inbox', ctx)
+  assert.equal(initialSelection(only, 'pr-inbox', []), 'pr-inbox')
 })
 
 test('moveSelection: arrows over a grid of 3 columns, ends stay put', () => {

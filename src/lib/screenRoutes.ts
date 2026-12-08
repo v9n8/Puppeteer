@@ -1,11 +1,10 @@
-// Addresses of the Notes, Slack and Gantt screens in the main window
-// (`/notes?id=`, `/slack?id=&project=&add=1`, `/gantt?project=`). Pure (no Vue,
+// Addresses of the Notes and Slack screens in the main window
+// (`/notes?id=`, `/slack?id=&project=&add=1`). Pure (no Vue,
 // Tauri or `@/` imports) so `node --test` can load it. The route guard, the
 // "open this note / thread" helpers and Merge back all build and read them here.
 
 export const NOTES_PATH = '/notes'
 export const SLACK_PATH = '/slack'
-export const GANTT_PATH = '/gantt'
 
 export interface ItemScreenLocation {
   /** A project id, or `__none__` for items without one. */
@@ -39,10 +38,6 @@ export function slackPath(loc: SlackLocation = {}): string {
   const q = itemQuery(loc)
   if (loc.add) q.add = '1'
   return withQuery(SLACK_PATH, q)
-}
-
-export function ganttPath(projectId?: string | null): string {
-  return withQuery(GANTT_PATH, projectId ? { project: projectId } : {})
 }
 
 function first(v: unknown): string | null {

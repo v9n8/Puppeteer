@@ -9,7 +9,6 @@
   "openInVscode": "Open project in VS Code",
   "openFolder": "Open project folder",
   "openInTerminal": "Open project folder in terminal",
-  "gantt": "Issues by milestone (Gantt)",
   "removeProject": "Remove project",
   "dragToReorder": "Drag to reorder",
   "selectFolderTitle": "Select Project Folder",

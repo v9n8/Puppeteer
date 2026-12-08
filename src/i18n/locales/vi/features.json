@@ -89,8 +89,7 @@
     },
     "code_hosting": {
       "issue_pr_runs": "Chạy từ issue và PR",
-      "pr_inbox": "Duyệt PR",
-      "gantt": "Gantt"
+      "pr_inbox": "Duyệt PR"
     },
     "productivity": {
       "notes": "Ghi chú",

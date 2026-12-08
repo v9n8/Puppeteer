@@ -4,7 +4,7 @@
 // Management only — nothing here opens a session (D3).
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Code2, Eye, EyeOff, FolderOpen, GanttChartSquare, SquareTerminal } from 'lucide-vue-next'
+import { Code2, Eye, EyeOff, FolderOpen, SquareTerminal } from 'lucide-vue-next'
 import { Banner, Button } from '@/components/ui'
 import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import ProjectSessionDefaults from '@/components/ProjectSessionDefaults.vue'
@@ -18,14 +18,12 @@ import ProjectLibrary from '@/components/projects/ProjectLibrary.vue'
 import ProjectServers from '@/components/projects/ProjectServers.vue'
 import { useToast } from '@/composables/useToast'
 import { invoke } from '@/lib/tauri'
-import { openGantt } from '@/lib/ganttWindow'
 import { projectIcon, projectTileClass } from '@/lib/projectAppearance'
 import { PROJECT_TABS, type ProjectPlace } from '@/lib/projectList'
 import {
   PROJECT_SECTIONS, projectNav, sectionGroup, tabSection, type ProjectSectionId,
 } from '@/lib/projectSections'
 import { useProjectsStore, type Project } from '@/stores/projects'
-import { useFeaturesStore } from '@/stores/features'
 import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
 
 const props = defineProps<{ project: Project }>()
@@ -41,7 +39,6 @@ defineSlots<{
 const { t } = useI18n()
 const { toast } = useToast()
 const store = useProjectsStore()
-const features = useFeaturesStore()
 const tabsStore = useWorkspaceTabsStore()
 
 // Opening a project scans it once for sync conflicts; the open ones add a Conflicts
@@ -115,16 +112,6 @@ async function toggleHidden() {
         </Button>
         <Button variant="outline" size="icon" :title="t('projects.openInTerminal')" :aria-label="t('projects.openInTerminal')" @click="openInTerminal">
           <SquareTerminal class="h-3.5 w-3.5" />
-        </Button>
-        <Button
-          v-if="features.allows('projects.gantt')"
-          variant="outline"
-          size="icon"
-          :title="t('projects.gantt')"
-          :aria-label="t('projects.gantt')"
-          @click="openGantt(project.id)"
-        >
-          <GanttChartSquare class="h-3.5 w-3.5" />
         </Button>
         <Button
           variant="outline"

@@ -115,7 +115,7 @@
   "toLinkHere": "to link it here.",
   "selectAccountPlaceholder": "Select an account…",
   "githubProjectBoard": "GitHub Project V2 Board",
-  "boardIntroPrefix": "Link a GitHub Project (V2 board) to enrich each issue with Start date / Deadline / Status in the milestone tracking view. Requires a GitHub account (GitHub tab) with the",
+  "boardIntroPrefix": "Link a GitHub Project (V2 board) to enrich each issue with Start date / Deadline / Status. Requires a GitHub account (GitHub tab) with the",
   "boardIntroScope": "scope.",
   "linkGithubFirst": "Link a GitHub account in the {tab} tab first.",
   "githubTab": "GitHub",

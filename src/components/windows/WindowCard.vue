@@ -7,7 +7,7 @@
 import { computed, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  AppWindow, ArrowLeftRight, CalendarDays, Check, FileText, GanttChartSquare, GitPullRequest, ListTodo,
+  AppWindow, ArrowLeftRight, CalendarDays, Check, FileText, GitPullRequest, ListTodo,
   LockKeyhole, MessageSquare, Monitor, Settings, Slack, SquareArrowDownLeft, StickyNote, Target, X,
 } from 'lucide-vue-next'
 import type { Thumb } from '@/lib/windowThumbs'
@@ -50,7 +50,6 @@ function onClick(e: MouseEvent) {
 const { t } = useI18n()
 
 const SCREEN_ICONS: Record<string, Component> = {
-  gantt: GanttChartSquare,
   calendar: CalendarDays,
   'pr-inbox': GitPullRequest,
   focus: Target,

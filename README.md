@@ -40,7 +40,7 @@ Puppeteer is built so you can keep working while the agents run.
 - **Two engines, one workflow:** Claude and Codex with the same history and permission prompts. Hand a session off to the other engine mid-conversation.
 - **Conductor:** multi-agent orchestration with parallel workers. Each worker can get its own git worktree.
 - **Agent library:** Skills, Rules, MCP servers, agents and slash commands, applied per project. Includes a built-in Puppeteer MCP server and a code index for agents.
-- **GitHub / GitLab:** start runs from issues and PRs, a PR review inbox, and a Gantt view of a project board.
+- **GitHub / GitLab:** start runs from issues and PRs, and a PR review inbox.
 - **History:** mirrors Claude and Codex CLI sessions started outside the app, search across sessions, and rewind file snapshots per turn.
 - **Productivity:** notes, todos, focus, calendar, scheduled prompts, Slack threads, and Google (Gmail, Drive, Calendar).
 - **Accounts and infrastructure:** several Claude, GitHub, GitLab, AWS, Azure and Google accounts linked per project, plus VPS / SSH servers. A per-run credential broker hands each run only its project's account.

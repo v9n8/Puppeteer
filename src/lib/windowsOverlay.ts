@@ -38,7 +38,7 @@ export interface CardContext {
   nameOf: (label: string, title: string) => string
   /** The Project name of a project id, '' when unknown. */
   projectNameOf: (projectId: string) => string
-  /** The second line of a window that is a whole screen (Calendar, Gantt…) or a remote one. */
+  /** The second line of a window that is a whole screen (Calendar, Stats…) or a remote one. */
   screenSub: (label: string, title: string) => string
 }
 
@@ -92,7 +92,7 @@ export function kindOfLabel(label: string): WindowKindTag | null {
 
 /** Screen windows (fixed label, or a prefix) whose own header has "Move back to main window". */
 const MERGE_BACK_LABELS: readonly string[] = [
-  'calendar', 'gantt', 'pr-inbox', 'settings', 'stats', 'focus', 'slack-threads', 'secret-notes', 'file-transfer',
+  'calendar', 'pr-inbox', 'settings', 'stats', 'focus', 'slack-threads', 'secret-notes', 'file-transfer',
   // The todo list window has no such button, only the notes one.
   'item-list-note',
 ]

@@ -6,13 +6,13 @@ import { applySearch, canClear, clearSearch, isPrSearchShortcut, searchState } f
 import { emptyFilters } from '../prInboxFilters.ts'
 
 test('typing leaves the applied text alone; apply copies it (trimmed)', () => {
-  const typed = { ...searchState(), draft: '  gantt ' }
+  const typed = { ...searchState(), draft: '  login ' }
   assert.equal(typed.applied, '')
-  assert.deepEqual(applySearch(typed), { draft: '  gantt ', applied: 'gantt' })
+  assert.deepEqual(applySearch(typed), { draft: '  login ', applied: 'login' })
 })
 
 test('applying an empty draft lifts the text filter', () => {
-  const s = applySearch({ draft: '', applied: 'gantt' })
+  const s = applySearch({ draft: '', applied: 'login' })
   assert.equal(s.applied, '')
 })
 

@@ -18,12 +18,3 @@ test('FX-10: the Storage settings Stats link opens Stats in the main window from
   assert.match(tpl, /<button v-if="IS_SETTINGS_WINDOW" type="button"[^>]*@click="openStats"/)
   assert.match(tpl, /<RouterLink v-else :to="STATS_STORAGE"/)
 })
-
-test('FX-10: the Gantt no-board banner link opens Projects › Board in the main window from the Gantt window', () => {
-  const src = read('views/IssuesGanttView.vue')
-  assert.match(src, /new URLSearchParams\(projectPageQuery\(selectedProjectId\.value, 'board'\)\)/)
-  assert.match(src, /emitEvent\(SCREEN_OPEN_ROUTE, \{ path \} satisfies ScreenOpenRoute\)/)
-  const tpl = template(src)
-  assert.match(tpl, /<button v-if="isGanttWindow" type="button"[^>]*@click="openBoardProject"/)
-  assert.match(tpl, /<RouterLink v-else :to="\{ path: '\/projects', query: projectPageQuery\(selectedProjectId, 'board'\) \}"/)
-})

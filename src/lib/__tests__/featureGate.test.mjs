@@ -186,7 +186,6 @@ test('popoutFeature reads the window flag; the list window goes by its kind', ()
   assert.equal(popoutFeature('?focusWindow=1'), 'productivity.focus|productivity.todos')
   assert.equal(popoutFeature('?prInboxWindow=1'), 'code_hosting.pr_inbox')
   assert.equal(popoutFeature('?calendarWindow=1'), 'productivity.calendar')
-  assert.equal(popoutFeature('?ganttWindow=1&project=p1'), 'code_hosting.gantt')
   assert.equal(popoutFeature('?secretNotesWindow=1&id=x'), 'security.secret_vault')
   assert.equal(popoutFeature('?slackWindow=1'), 'integrations.slack')
   assert.equal(popoutFeature('?statsWindow=1'), 'usage.stats')
@@ -231,7 +230,7 @@ test('gated ids exist in the backend registry', () => {
 
   const used = new Set([
     ...Object.values(MENU_ACTION_FEATURES),
-    ...['focusWindow', 'prInboxWindow', 'calendarWindow', 'ganttWindow', 'secretNotesWindow', 'slackWindow', 'statsWindow']
+    ...['focusWindow', 'prInboxWindow', 'calendarWindow', 'secretNotesWindow', 'slackWindow', 'statsWindow']
       .map((flag) => popoutFeature(`?${flag}=1`)),
     ...['todo', 'note'].map((kind) => popoutFeature(`?itemListWindow=1&kind=${kind}`)),
     ...Object.values(ENTRY_FEATURES).flat(),
@@ -245,7 +244,7 @@ test('gated ids exist in the backend registry', () => {
   ]) {
     for (const [, id] of read(file).matchAll(pattern)) used.add(id)
   }
-  for (const file of ['focus', 'prInbox', 'calendar', 'gantt', 'secretNotes', 'slack', 'itemList', 'stats']) {
+  for (const file of ['focus', 'prInbox', 'calendar', 'secretNotes', 'slack', 'itemList', 'stats']) {
     for (const [, id] of read(`../${file}Window.ts`).matchAll(/'((?:productivity|code_hosting|security|integrations|usage)\.\w+)'/g)) {
       used.add(id)
     }

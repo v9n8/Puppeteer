@@ -137,7 +137,7 @@ pub static MODULES: &[Module] = &[
         id: "code_hosting",
         default: true,
         locked: false,
-        props: &[core("issue_pr_runs"), on("pr_inbox"), off("gantt")],
+        props: &[core("issue_pr_runs"), on("pr_inbox")],
     },
     Module {
         id: "productivity",
@@ -718,7 +718,6 @@ mod tests {
             crate::conductor::worktree::FEATURE,
             crate::import::FEATURE,
             github::PR_INBOX_FEATURE,
-            github::GANTT_FEATURE,
             notes::FEATURE,
             todos::FEATURE,
             secret_vault::FEATURE,

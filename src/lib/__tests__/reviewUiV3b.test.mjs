@@ -178,7 +178,6 @@ test('UR-42: header refresh buttons are icon-only with title and aria-label; the
   const views = [
     ['../../views/BoardView.vue', 'board.refresh'],
     ['../../views/PrInboxView.vue', 'common.refresh'],
-    ['../../views/IssuesGanttView.vue', 'common.refresh'],
     ['../../views/SchedulesView.vue', 'schedules.refresh'],
     ['../../views/TrashView.vue', 'trash.refresh'],
     ['../../components/sessions/ChangedFilesTab.vue', 'run.changedFiles.reload'],

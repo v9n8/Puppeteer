@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Every window that is not the main one: the bare pop-outs (file viewer,
 // permission prompt, todo / note, lists, Secret notes, Slack, PR Inbox,
-// Calendar, Focus, File Transfer, Gantt, Settings, Stats) and the session pop-out. App.vue
+// Calendar, Focus, File Transfer, Settings, Stats) and the session pop-out. App.vue
 // renders this instead of the main window's chrome.
 import { computed } from 'vue'
 import { RouterView } from 'vue-router'
@@ -23,7 +23,6 @@ import FocusWindow from '@/views/FocusWindow.vue'
 import FileTransferWindow from '@/views/FileTransferWindow.vue'
 import SettingsWindow from '@/views/SettingsWindow.vue'
 import StatsWindow from '@/views/StatsWindow.vue'
-import IssuesGanttView from '@/views/IssuesGanttView.vue'
 import { popoutFeature } from '@/lib/featureGate'
 import {
   IS_CALENDAR_WINDOW as isCalendarWindow,
@@ -31,7 +30,6 @@ import {
   IS_FILE_WINDOW as isFileWindow,
   IS_FOCUS_WINDOW as isFocusWindow,
   IS_LEGACY_TODO_LIST_WINDOW as isLegacyTodoListWindow,
-  IS_GANTT_WINDOW as isGanttWindow,
   IS_ITEM_LIST_WINDOW as isItemListWindow,
   IS_ITEM_WINDOW as isItemWindow,
   IS_PERMISSION_WINDOW as isPermissionWindow,
@@ -103,18 +101,6 @@ const { t } = useI18n()
 
   <!-- THE Stats window: the Stats screen on its own OS window (when the user moved it there). -->
   <StatsWindow v-else-if="isStatsWindow" />
-
-  <!-- Pop-out Gantt window: bare Gantt chart on its own OS window. -->
-  <!-- Gantt pop-out: the board plus the dialog / toast hosts its row menu
-       ("+ Todo") needs, like PrInboxWindow. -->
-  <div
-    v-else-if="isGanttWindow"
-    class="app-shell flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground"
-  >
-    <IssuesGanttView class="min-h-0 flex-1" />
-    <ConfirmModal />
-    <ToastHost />
-  </div>
 
   <!-- Session pop-out: one run in its own OS window. Reuses the full RunView via
        the router, but with no sidebar / nav / docks / app-wide notifiers — just

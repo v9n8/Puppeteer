@@ -59,7 +59,7 @@
   "minimize": "Minimize",
   "closeWindow": "Close window",
   "closeWindowTip": "Close window ({keys})",
-  "empty": "No private windows yet. Press “Open in new window” in the header of a screen (Gantt, Calendar, PR Inbox…) or open a session in its own window and it shows up here.",
+  "empty": "No private windows yet. Press “Open in new window” in the header of a screen (Calendar, PR Inbox, Stats…) or open a session in its own window and it shows up here.",
   "noMatch": "No open window matches “{query}”.",
   "clearFilter": "Clear filter",
   "confirm": {

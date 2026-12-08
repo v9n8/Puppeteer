@@ -13,11 +13,9 @@ import { slackTarget, openSlackThreadsWindow } from '../lib/slackWindow'
 import { NOTES_PATH, SLACK_PATH, parseItemQuery, parseSlackQuery } from '../lib/screenRoutes'
 import { fileTransferTarget } from '../lib/fileTransferWindow'
 import { isRemoteMode } from '../lib/ipc/remote'
-import { ganttTarget, openGanttWindow } from '../lib/ganttWindow'
 import { openFocusWindow, tasksTarget } from '../lib/focusWindow'
 import { focusRedirect, parseTasksQuery } from '../lib/tasksRoute'
 import { projectPageQuery } from '../lib/projectSections'
-import IssuesGanttView from '../views/IssuesGanttView.vue'
 import NotesView from '../views/NotesView.vue'
 import SlackView from '../views/SlackView.vue'
 import RunView from '../views/RunView.vue'
@@ -125,7 +123,7 @@ const router = createRouter({
     { path: '/search', name: 'session-search', component: SessionSearchView },
     { path: '/schedules', name: 'schedules', component: SchedulesView },
     { path: '/trash', name: 'trash', component: TrashView },
-    // PR Inbox, Gantt, Calendar, Notes and Slack are screens of the main window or of
+    // PR Inbox, Calendar, Notes and Slack are screens of the main window or of
     // their own window (the saved choice, the main window by default; lib/windowPlacement).
     // `?project=` / `?id=` carry over to the window when that is where they live.
     {
@@ -133,15 +131,6 @@ const router = createRouter({
       name: 'pr-inbox',
       component: PrInboxView,
       beforeEnter: screenGuard(prInboxTarget),
-    },
-    {
-      path: '/gantt',
-      name: 'gantt',
-      component: IssuesGanttView,
-      beforeEnter: (to, from) => {
-        const project = typeof to.query.project === 'string' ? to.query.project : undefined
-        return screenGuard({ ...ganttTarget, openWindow: () => openGanttWindow(project) })(to, from)
-      },
     },
     {
       path: NOTES_PATH,

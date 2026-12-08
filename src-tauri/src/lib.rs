@@ -58,8 +58,8 @@ use commands::files::{
     read_file_base64, read_project_file, rename_entry, stat_paths, write_project_file,
 };
 use commands::github::{
-    fetch_issue, fetch_pr, list_milestone_board, list_milestone_issues,
-    list_review_requested_prs, list_runs, refetch_run, resolve_project_board,
+    fetch_issue, fetch_pr, list_review_requested_prs, list_runs, refetch_run,
+    resolve_project_board,
 };
 use commands::github_accounts::{
     create_github_account, delete_github_account, list_github_accounts, set_project_github_account,
@@ -683,8 +683,6 @@ pub fn run() {
             refetch_run,
             list_review_requested_prs,
             resolve_project_board,
-            list_milestone_board,
-            list_milestone_issues,
             list_runs,
             start_run,
             cancel_run,
@@ -972,7 +970,7 @@ pub fn run() {
             match event {
                 // Closing the MAIN window quits the whole app. On macOS this would
                 // otherwise leave the process alive because pop-outs (quick-create /
-                // gantt / file viewer) keep running — so the hidden sidecars never get killed.
+                // file viewer / calendar) keep running — so the hidden sidecars never get killed.
                 // Ask first when work is still running (see `procs::quit`), then
                 // close every auxiliary window and exit.
                 tauri::RunEvent::WindowEvent {

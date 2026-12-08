@@ -36,7 +36,7 @@ test('parsePlacements keeps valid entries and drops unknown keys and modes', () 
       bogus: { mode: 'window' },
       session: { mode: 'window', bounds: { x: 1, y: 2, width: 800, height: 600 } },
     },
-    remote: { gantt: { mode: 'main' } },
+    remote: { slack: { mode: 'main' } },
   })
   assert.deepEqual(parsePlacements(raw), {
     local: {
@@ -44,7 +44,7 @@ test('parsePlacements keeps valid entries and drops unknown keys and modes', () 
       // A session window has no mode, only bounds.
       session: { bounds: { x: 1, y: 2, width: 800, height: 600 } },
     },
-    remote: { gantt: { mode: 'main' } },
+    remote: { slack: { mode: 'main' } },
   })
 })
 
@@ -57,11 +57,11 @@ test('parsePlacements drops bounds with a negative / zero size, NaN or strings',
     null,
   ]
   for (const bounds of bad) {
-    const raw = JSON.stringify({ v: 1, local: { gantt: { mode: 'window', bounds } } })
-    assert.deepEqual(parsePlacements(raw).local, { gantt: { mode: 'window' } }, JSON.stringify(bounds))
+    const raw = JSON.stringify({ v: 1, local: { slack: { mode: 'window', bounds } } })
+    assert.deepEqual(parsePlacements(raw).local, { slack: { mode: 'window' } }, JSON.stringify(bounds))
   }
   // NaN / Infinity cannot be written as JSON; they arrive as null and are dropped too.
-  const raw = serializePlacements({ local: { gantt: { bounds: { x: NaN, y: 0, width: Infinity, height: 1 } } }, remote: {} })
+  const raw = serializePlacements({ local: { slack: { bounds: { x: NaN, y: 0, width: Infinity, height: 1 } } }, remote: {} })
   assert.deepEqual(parsePlacements(raw).local, {})
 })
 
@@ -81,7 +81,7 @@ test('openModeOf falls back to the default; secret notes and file transfer defau
   assert.equal(openModeOf({ calendar: { mode: 'window' } }, 'calendar'), 'window')
   assert.equal(openModeOf({ 'secret-notes': { mode: 'main' } }, 'secret-notes'), 'main')
   // Only bounds saved: the mode is still the default.
-  assert.equal(openModeOf({ gantt: { bounds: MAIN } }, 'gantt'), 'main')
+  assert.equal(openModeOf({ slack: { bounds: MAIN } }, 'slack'), 'main')
 })
 
 test('openModesOf lists every detachable screen', () => {

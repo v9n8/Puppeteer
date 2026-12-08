@@ -115,7 +115,7 @@
   "toLinkHere": "để liên kết ở đây.",
   "selectAccountPlaceholder": "Chọn một tài khoản…",
   "githubProjectBoard": "GitHub Project V2 Board",
-  "boardIntroPrefix": "Liên kết một GitHub Project (V2 board) để bổ sung Start date / Deadline / Status cho mỗi issue trong màn hình theo dõi milestone. Cần một tài khoản GitHub (tab GitHub) có scope",
+  "boardIntroPrefix": "Liên kết một GitHub Project (V2 board) để bổ sung Start date / Deadline / Status cho mỗi issue. Cần một tài khoản GitHub (tab GitHub) có scope",
   "boardIntroScope": ".",
   "linkGithubFirst": "Liên kết tài khoản GitHub trong tab {tab} trước.",
   "githubTab": "GitHub",
