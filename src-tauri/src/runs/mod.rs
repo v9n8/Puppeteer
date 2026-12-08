@@ -1,3 +1,4 @@
+pub mod account_snapshot;
 pub mod account_switch;
 pub mod auto_title;
 pub mod bg_tasks;

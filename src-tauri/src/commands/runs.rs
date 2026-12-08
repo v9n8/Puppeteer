@@ -329,11 +329,7 @@ pub(crate) async fn start_run_inner(
         None
     };
     if let Some(acct) = &claude_account {
-        let _ = sqlx::query("UPDATE runs SET claude_account_id = ? WHERE id = ?")
-            .bind(&acct.id)
-            .bind(&payload.run_id)
-            .execute(db)
-            .await;
+        crate::runs::account_snapshot::write(db, &payload.run_id, crate::runs::account_switch::Engine::Claude, &acct.id).await?;
     }
     // The Codex account, in the same order, snapshotted the same way. None =
     // the shared `~/.codex` login, which the run then keeps on resume.
@@ -348,11 +344,7 @@ pub(crate) async fn start_run_inner(
         .await?
     };
     if let Some(acct) = &codex_account {
-        let _ = sqlx::query("UPDATE runs SET codex_account_id = ? WHERE id = ?")
-            .bind(&acct.id)
-            .bind(&payload.run_id)
-            .execute(db)
-            .await;
+        crate::runs::account_snapshot::write(db, &payload.run_id, crate::runs::account_switch::Engine::Codex, &acct.id).await?;
     }
 
     // Global budget guardrail: refuse to start a new run when over budget

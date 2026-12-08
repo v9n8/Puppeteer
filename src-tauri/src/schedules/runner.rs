@@ -18,6 +18,9 @@
 //! push); a skip is not. The claim in step 1 already moved the slot on, so the
 //! next tick does not try, or announce, the same slot again.
 //!
+//! A database error on one schedule (moving, claiming, checking, recording) is
+//! logged and the tick goes on with the next one.
+//!
 //! A slot still ahead is moved when the machine's zone changed since it was
 //! worked out ([`on_this_clock`]).
 
@@ -104,10 +107,16 @@ where
                 .bind(&s.id)
                 .bind(&s.next_run_at)
                 .execute(db)
-                .await
-                .map_err(|e| e.to_string())?
-                .rows_affected()
-                    == 1;
+                .await;
+                // One schedule's failed write must not drop the rest of the tick;
+                // the slot stays as it was and the next tick tries again.
+                let moved = match moved {
+                    Ok(r) => r.rows_affected() == 1,
+                    Err(e) => {
+                        tracing::warn!(event = "schedule_move_failed", schedule_id = %s.id, error = %e);
+                        false
+                    }
+                };
                 if moved {
                     out.moved.push(s.id);
                 }
@@ -126,15 +135,29 @@ where
         .bind(&s.id)
         .bind(&s.next_run_at)
         .execute(db)
-        .await
-        .map_err(|e| e.to_string())?
-        .rows_affected()
-            == 1;
+        .await;
+        let claimed = match claimed {
+            Ok(r) => r.rows_affected() == 1,
+            Err(e) => {
+                // Not claimed, so not fired: the next tick tries again.
+                tracing::warn!(event = "schedule_claim_failed", schedule_id = %s.id, error = %e);
+                false
+            }
+        };
         if !claimed {
             continue;
         }
-        if let Some(run_id) = still_running(db, s.last_run_id.as_deref()).await? {
-            record(db, &s.id, now_utc, "skipped", None, Some(format!("session {run_id} is still running"))).await?;
+        // The slot is claimed already: without the check a start could overlap
+        // the last session, so a failed check skips this slot (with a trace).
+        let skip = match still_running(db, s.last_run_id.as_deref()).await {
+            Ok(running) => running.map(|run_id| format!("session {run_id} is still running")),
+            Err(e) => {
+                tracing::warn!(event = "schedule_check_failed", schedule_id = %s.id, error = %e);
+                Some(format!("could not check the last session: {e}"))
+            }
+        };
+        if let Some(message) = skip {
+            record_in_tick(db, &s.id, now_utc, "skipped", None, Some(message)).await;
             out.skipped.push(s.id);
             continue;
         }
@@ -148,13 +171,13 @@ where
         };
         match fire(firing).await {
             Ok(run_id) => {
-                record(db, &s.id, now_utc, "started", Some(&run_id), None).await?;
+                record_in_tick(db, &s.id, now_utc, "started", Some(&run_id), None).await;
                 out.fired.push(s.id);
             }
             Err(e) => {
                 tracing::warn!(event = "schedule_fire_failed", schedule_id = %s.id, error = %e);
                 let message = clip_message(e);
-                record(db, &s.id, now_utc, "error", None, Some(message.clone())).await?;
+                record_in_tick(db, &s.id, now_utc, "error", None, Some(message.clone())).await;
                 out.failed.push(FailedStart { schedule_id: s.id, name: s.name, message });
             }
         }
@@ -268,6 +291,15 @@ async fn record(
     .await
     .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// [`record`] for one schedule of a tick. The outcome already happened (a
+/// session may be running), so a failed write is logged and the tick goes on
+/// with the next due schedule instead of dropping them all.
+async fn record_in_tick(db: &Db, id: &str, at: DateTime<Utc>, status: &str, run_id: Option<&str>, message: Option<String>) {
+    if let Err(e) = record(db, id, at, status, run_id, message).await {
+        tracing::warn!(event = "schedule_record_failed", schedule_id = %id, status, run_id = ?run_id, error = %e);
+    }
 }
 
 /// Start every enabled schedule afresh from `now`: what came due while the
@@ -642,6 +674,134 @@ mod tests {
         assert!(tick(&db, now(), fire).await.unwrap().is_empty());
         assert!(seen.lock().unwrap().is_empty());
         assert!(get(&db, &id).await.unwrap().enabled);
+    }
+
+    /// Ticks two due schedules while writing the first one's outcome fails;
+    /// `skip_first` leaves its last session running. Returns (first, second, result).
+    async fn tick_with_first_record_failing(
+        fire_ok: bool,
+        skip_first: bool,
+    ) -> (Db, String, String, Arc<Mutex<Vec<Firing>>>, TickResult) {
+        let db = db().await;
+        switch(&db, true).await;
+        due_schedule(&db, "2020-01-01T00:00:00Z").await;
+        due_schedule(&db, "2020-01-01T00:00:00Z").await;
+        let ids: Vec<String> = super::super::list(&db).await.unwrap().into_iter().map(|s| s.id).collect();
+        let (first, second) = (ids[0].clone(), ids[1].clone());
+        if skip_first {
+            sqlx::query("INSERT INTO runs (id, project_id, type, status, created_at) VALUES ('r1', 'p1', 'session', 'running', 'c')")
+                .execute(&db)
+                .await
+                .unwrap();
+            sqlx::query("UPDATE schedules SET last_run_id = 'r1' WHERE id = ?").bind(&first).execute(&db).await.unwrap();
+        }
+        sqlx::query(&format!(
+            "CREATE TRIGGER no_record BEFORE UPDATE OF last_status ON schedules WHEN OLD.id = '{first}'
+             BEGIN SELECT RAISE(ABORT, 'record refused'); END"
+        ))
+        .execute(&db)
+        .await
+        .unwrap();
+        let (seen, mut ok) = recorder();
+        let r = if fire_ok {
+            tick(&db, now(), &mut ok).await.unwrap()
+        } else {
+            tick(&db, now(), |_| std::future::ready(Err::<String, _>("over budget".to_string()))).await.unwrap()
+        };
+        (db, first, second, seen, r)
+    }
+
+    #[tokio::test]
+    async fn a_failing_record_does_not_stop_the_next_due_schedule() {
+        let (db, first, second, seen, r) = tick_with_first_record_failing(true, false).await;
+        assert_eq!(seen.lock().unwrap().len(), 2, "both sessions start");
+        assert_eq!(r.fired, [first.clone(), second.clone()], "the first one did start");
+        assert_eq!(get(&db, &first).await.unwrap().last_status, None);
+        assert_eq!(get(&db, &second).await.unwrap().last_status.as_deref(), Some("started"));
+    }
+
+    #[tokio::test]
+    async fn a_failed_start_whose_record_fails_is_still_announced() {
+        let (db, first, second, _, r) = tick_with_first_record_failing(false, false).await;
+        let failed: Vec<&str> = r.failed.iter().map(|f| f.schedule_id.as_str()).collect();
+        assert_eq!(failed, [first.as_str(), second.as_str()]);
+        assert_eq!(get(&db, &second).await.unwrap().last_status.as_deref(), Some("error"));
+    }
+
+    #[tokio::test]
+    async fn a_skip_whose_record_fails_does_not_stop_the_next_due_schedule() {
+        let (db, first, second, seen, r) = tick_with_first_record_failing(true, true).await;
+        assert_eq!(r.skipped, [first]);
+        assert_eq!(r.fired, [second.clone()]);
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        assert_eq!(get(&db, &second).await.unwrap().last_status.as_deref(), Some("started"));
+    }
+
+    /// Two due schedules, in the order the tick reads them.
+    async fn two_due(db: &Db) -> (String, String) {
+        switch(db, true).await;
+        due_schedule(db, "2020-01-01T00:00:00Z").await;
+        due_schedule(db, "2020-01-01T00:00:00Z").await;
+        let ids: Vec<String> = super::super::list(db).await.unwrap().into_iter().map(|s| s.id).collect();
+        (ids[0].clone(), ids[1].clone())
+    }
+
+    #[tokio::test]
+    async fn a_failing_claim_does_not_stop_the_next_due_schedule() {
+        let db = db().await;
+        let (first, second) = two_due(&db).await;
+        sqlx::query(&format!(
+            "CREATE TRIGGER no_claim BEFORE UPDATE OF next_run_at ON schedules WHEN OLD.id = '{first}'
+             BEGIN SELECT RAISE(ABORT, 'claim refused'); END"
+        ))
+        .execute(&db)
+        .await
+        .unwrap();
+        let (seen, fire) = recorder();
+        let r = tick(&db, now(), fire).await.unwrap();
+        assert_eq!(r.fired, [second], "not claimed, so not fired; the next tick tries again");
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        assert_eq!(get(&db, &first).await.unwrap().next_run_at.as_deref(), Some("2020-01-01T00:00:00Z"));
+    }
+
+    #[tokio::test]
+    async fn a_failing_last_session_check_skips_that_slot_and_fires_the_next() {
+        let db = db().await;
+        let (first, second) = two_due(&db).await;
+        sqlx::query("UPDATE schedules SET last_run_id = 'r1' WHERE id = ?").bind(&first).execute(&db).await.unwrap();
+        // Only the first has a last session to look up, so only its check reads `runs`.
+        sqlx::query("ALTER TABLE runs RENAME TO runs_gone").execute(&db).await.unwrap();
+        let (seen, fire) = recorder();
+        let r = tick(&db, now(), fire).await.unwrap();
+        assert_eq!(r.skipped, [first.clone()], "claimed but unchecked: not fired, in case it overlaps");
+        assert_eq!(r.fired, [second]);
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        let s = get(&db, &first).await.unwrap();
+        assert_eq!(s.last_status.as_deref(), Some("skipped"));
+        assert!(s.last_message.unwrap().starts_with("could not check the last session: "));
+    }
+
+    #[tokio::test]
+    async fn a_failing_slot_move_does_not_stop_the_next_due_schedule() {
+        let db = db().await;
+        switch(&db, true).await;
+        // Set in Hanoi; ticked in Tokyo before the slot, so the tick moves it.
+        let set = "2026-11-08T07:00:00+07:00";
+        let daily = save(&db, input(None, Timing::Daily { time: "08:30".into() }), false, &at(set)).await.unwrap().id;
+        set_enabled(&db, &daily, true, &at(set)).await.unwrap();
+        let due = due_schedule(&db, "2020-01-01T00:00:00Z").await;
+        sqlx::query(&format!(
+            "CREATE TRIGGER no_move BEFORE UPDATE OF next_run_at ON schedules WHEN OLD.id = '{daily}'
+             BEGIN SELECT RAISE(ABORT, 'move refused'); END"
+        ))
+        .execute(&db)
+        .await
+        .unwrap();
+        let (seen, fire) = recorder();
+        let r = tick(&db, at("2026-11-08T09:10:00+09:00"), fire).await.unwrap();
+        assert!(r.moved.is_empty());
+        assert_eq!(r.fired, [due]);
+        assert_eq!(seen.lock().unwrap().len(), 1);
     }
 
     /// Enabled at `now`, then ticked at each `(moment, fires)` in turn, with
