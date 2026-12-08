@@ -2,6 +2,7 @@
 // Settings → Devices: the relay card (relay, device name, master password), then a tab
 // each for Remote Control and for the offline backup.
 import { useI18n } from 'vue-i18n'
+import { Banner } from '@/components/ui'
 import DeviceRelaySettings from '@/components/remote/DeviceRelaySettings.vue'
 import RemoteControlSettings from '@/components/remote/RemoteControlSettings.vue'
 import SettingsBackup from '@/components/SettingsBackup.vue'
@@ -15,6 +16,9 @@ const { t } = useI18n()
 
 <template>
   <div class="space-y-4">
+    <!-- Beta: the relay is not deployed on a VPS nor tested yet, so nothing here works for users. -->
+    <Banner tone="warning">{{ t('settings.devicesBeta.notice') }}</Banner>
+
     <DeviceRelaySettings />
 
     <div class="flex border-b border-border/60 text-xs font-medium" role="tablist">

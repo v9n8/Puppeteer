@@ -32,6 +32,10 @@
     "remote": "Điều khiển từ xa",
     "backup": "Sao lưu"
   },
+  "devicesBeta": {
+    "badge": "Beta",
+    "notice": "Beta: tính năng này chưa sẵn sàng. Relay chưa được triển khai lên VPS và chưa được test, nên hiện chưa dùng được."
+  },
   "general": {
     "themeSystem": "Theo hệ thống",
     "themeLight": "Sáng",

@@ -12,7 +12,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { useI18n } from 'vue-i18n'
 import DetachButton from '@/components/app/DetachButton.vue'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
-import { Banner, Button, InfoTip } from '@/components/ui'
+import { Badge, Banner, Button, InfoTip } from '@/components/ui'
 import DevicesSettings, { type DevicesTab } from '@/components/DevicesSettings.vue'
 import InboxApiSettings from '@/components/InboxApiSettings.vue'
 import FocusSettings from '@/components/FocusSettings.vue'
@@ -271,6 +271,7 @@ const mergePath = computed(() => settingsHref(settingsLocation(currentPlace.valu
               v-if="s.id === 'connections' && connectionsCount"
               class="ml-auto text-2xs tabular-nums text-muted-foreground"
             >{{ connectionsCount }}</span>
+            <Badge v-if="s.id === 'devices'" tone="warning" size="xs" class="ml-auto">{{ t('settings.devicesBeta.badge') }}</Badge>
           </button>
         </div>
       </nav>

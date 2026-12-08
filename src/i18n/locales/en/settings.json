@@ -32,6 +32,10 @@
     "remote": "Remote Control",
     "backup": "Backup"
   },
+  "devicesBeta": {
+    "badge": "Beta",
+    "notice": "Beta: this feature is not ready yet. The relay is not deployed on a VPS and it has not been tested, so you cannot use it for now."
+  },
   "general": {
     "themeSystem": "System",
     "themeLight": "Light",
