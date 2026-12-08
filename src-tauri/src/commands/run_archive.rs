@@ -295,7 +295,7 @@ mod tests {
     // an agent-driven one (stamp_activity = false) does not.
     #[test]
     fn user_message_and_resume_unarchive() {
-        let src = include_str!("runs.rs").replace("\r\n", "\n");
+        let src = concat!(include_str!("runs/start.rs"), include_str!("runs/cancel.rs"), include_str!("runs/send.rs"), include_str!("runs/account.rs"), include_str!("runs/resume.rs"), include_str!("runs.rs")).replace("\r\n", "\n");
         let section = |from: &str, to: &str| {
             let body = &src[src.find(from).unwrap()..];
             body[..body.find(to).unwrap()].to_string()
@@ -315,7 +315,7 @@ mod tests {
     // too; any start stamps the run active, so it never runs from the archive.
     #[test]
     fn starting_a_run_unarchives_it() {
-        let src = include_str!("runs.rs").replace("\r\n", "\n");
+        let src = concat!(include_str!("runs/start.rs"), include_str!("runs/cancel.rs"), include_str!("runs/send.rs"), include_str!("runs/account.rs"), include_str!("runs/resume.rs"), include_str!("runs.rs")).replace("\r\n", "\n");
         let body = &src[src.find("pub(crate) async fn start_run_inner(").unwrap()..];
         let body = &body[..body.find("\n}\n").unwrap()];
         let hook = "crate::commands::run_archive::unarchive_on_activity(db, &payload.run_id)";

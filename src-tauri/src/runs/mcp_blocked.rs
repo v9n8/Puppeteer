@@ -236,7 +236,7 @@ mod tests {
     #[test]
     fn the_skipped_list_outlives_the_sidecar_and_goes_with_the_run() {
         // A run that ends before its view attaches still shows what it left out.
-        assert!(!include_str!("sidecar.rs").contains("forget_skipped"));
+        assert!(!concat!(include_str!("sidecar.rs"), include_str!("sidecar/drain_tick.rs"), include_str!("sidecar/drain_result.rs"), include_str!("sidecar/drain_tail.rs")).contains("forget_skipped"));
         let runs = include_str!("../commands/runs.rs").replace("\r\n", "\n");
         let delete = &runs[runs.find("async fn delete_single_run(").unwrap()..];
         let delete = &delete[..delete.find("\n}\n").unwrap()];

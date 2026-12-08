@@ -272,7 +272,7 @@ mod tests {
     /// the claim to its start guard.
     #[test]
     fn starts_and_resumes_claim_first() {
-        let src = include_str!("../commands/runs.rs").replace("\r\n", "\n");
+        let src = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
         let cases = [
             ("pub(crate) async fn start_run_inner(", "#[tauri::command]", "let claim = crate::runs::claim::take(registry, &payload.run_id).await?;", 1),
             ("pub(crate) async fn resume_run_with(", "\n}\n", "let claim = crate::runs::claim::take(&registry, &run_id).await?;", 2),

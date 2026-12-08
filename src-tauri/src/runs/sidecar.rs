@@ -35,6 +35,12 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{ChildStderr, ChildStdout};
 use tokio::sync::Mutex as TokioMutex;
+mod drain_result;
+mod drain_tail;
+mod drain_tick;
+use drain_result::quota_stop_notice;
+use drain_tick::{append_log, apply_liveness, watchdog_line};
+use super::{bg_tasks, codex_plan_mode, drain_end, drain_watch, queued_turn, unread};
 
 const CLAUDE_AUTH_OVERRIDE_ENV: &[&str] = &[
     "ANTHROPIC_API_KEY",
@@ -375,10 +381,6 @@ pub async fn drain_sidecar(
         .try_state::<crate::remote::RemoteBus>()
         .map(|s| s.inner().clone());
 
-    async fn append_log(buf: &Arc<TokioMutex<LogBuf>>, line: &str) {
-        buf.lock().await.push_str(line);
-    }
-
     // Snapshot the run's project + engine once so usage rows are self-contained
     // (they survive deletion of the run/project). `engine` is already updated to
     // the effective engine before this task spawns.
@@ -525,101 +527,6 @@ pub async fn drain_sidecar(
     let (mut wrap_up_at, mut time_limit_at) = super::unattended::clock(time_limit);
     let mut stop_reason: Option<String> = None;
 
-    // Surface a watchdog message as a log line in the run (live + log + remote).
-    async fn watchdog_line(
-        app: &AppHandle,
-        buf: &Arc<TokioMutex<LogBuf>>,
-        bus: &Option<crate::remote::RemoteBus>,
-        run_id: &str,
-        level: &str,
-        msg: &str,
-    ) {
-        let is_err = level == "error";
-        append_log(buf, &format!("[log:{}] {}\n", level, msg)).await;
-        if let Some(bus) = bus {
-            bus.publish(crate::remote::RemoteRunEvent::Output {
-                run_id: run_id.to_string(),
-                line: msg.to_string(),
-                is_stderr: is_err,
-            });
-        }
-        let _ = app.emit(
-            &format!("run:output:{}", run_id),
-            serde_json::json!({ "run_id": run_id, "line": msg, "is_stderr": is_err, "level": level }),
-        );
-    }
-
-    // UX-14: show a session stopped at the quota block tier its reason live
-    // (`quota_stop` already wrote it into that session's log).
-    fn quota_stop_notice(app: &AppHandle, bus: &Option<crate::remote::RemoteBus>, run_id: &str, msg: &str) {
-        if let Some(bus) = bus {
-            bus.publish(crate::remote::RemoteRunEvent::Output {
-                run_id: run_id.to_string(),
-                line: msg.to_string(),
-                is_stderr: false,
-            });
-        }
-        let _ = app.emit(
-            &format!("run:output:{}", run_id),
-            serde_json::json!({ "run_id": run_id, "line": msg, "is_stderr": false, "level": "warn" }),
-        );
-    }
-
-    // Carry out the liveness decisions: notices go to the UI as a banner with a
-    // stop action (plus a log line) and to the remote bus (phone, push `stuck`);
-    // reminders re-alert about an open prompt.
-    async fn apply_liveness(
-        actions: Vec<LivenessAction>,
-        app: &AppHandle,
-        buf: &Arc<TokioMutex<LogBuf>>,
-        bus: &Option<crate::remote::RemoteBus>,
-        run_id: &str,
-    ) {
-        for action in actions {
-            match action {
-                LivenessAction::Notice(notice) => {
-                    let msg = notice.message();
-                    watchdog_line(app, buf, bus, run_id, "warn", &format!("⚠ {}", msg)).await;
-                    if let Some(bus) = bus {
-                        bus.publish(crate::remote::RemoteRunEvent::Attention {
-                            run_id: run_id.to_string(),
-                            key: notice.key(),
-                            kind: Some(notice.kind().to_string()),
-                            active: true,
-                        });
-                    }
-                    let _ = app.emit(
-                        &format!("run:attention:{}", run_id),
-                        serde_json::json!({
-                            "run_id": run_id, "key": notice.key(), "kind": notice.kind(),
-                            "message": msg, "params": notice.params(), "active": true,
-                        }),
-                    );
-                }
-                LivenessAction::Clear { key } => {
-                    if let Some(bus) = bus {
-                        bus.publish(crate::remote::RemoteRunEvent::Attention {
-                            run_id: run_id.to_string(),
-                            key: key.clone(),
-                            kind: None,
-                            active: false,
-                        });
-                    }
-                    let _ = app.emit(
-                        &format!("run:attention:{}", run_id),
-                        serde_json::json!({ "run_id": run_id, "key": key, "active": false }),
-                    );
-                }
-                LivenessAction::RemindPermission { request_id } => {
-                    let _ = app.emit(
-                        &format!("run:permission_reminder:{}", run_id),
-                        serde_json::json!({ "run_id": run_id, "request_id": request_id }),
-                    );
-                }
-            }
-        }
-    }
-
     // Persist the buffer as the run streams (it survives a restart mid-run);
     // emit records pushed from outside (live_records).
     let mut log_file = super::log_flusher::LogFlusher::new(log_path.clone(), merge_existing_log);
@@ -638,23 +545,11 @@ pub async fn drain_sidecar(
             // exited (or its entry is gone) but stdout never reached EOF (an orphan
             // still holds the pipe).
             _ = watchdog_tick.tick() => {
-                let pending: Vec<(String, String)> = crate::runs::permission::pending_for(&run_id)
-                    .into_iter()
-                    .map(|p| (p.event.request_id, p.event.tool_name))
-                    .collect();
-                // Quiet notices are Claude only: codex emits nothing while a long
-                // command runs.
-                let actions = liveness.tick(
-                    tokio::time::Instant::now(),
-                    turn_active,
-                    &pending,
-                    engine == "claude",
-                );
-                apply_liveness(actions, &app, &log_buf, &remote_bus, &run_id).await;
-
-                if exit_deadline.is_none() && super::drain_watch::session_over(&mut *registry.lock().await, &run_id, generation) {
-                    exit_deadline = Some(tokio::time::Instant::now() + SIDECAR_EXIT_GRACE);
-                }
+                drain_tick::on_watchdog_tick(
+                    &app, &run_id, &registry, generation, &log_buf, &remote_bus, &engine, turn_active,
+                    &mut liveness, &mut exit_deadline,
+                )
+                .await;
             }
             // Deferred drain-close safety net: a background task drained to 0 and no
             // wake turn started within the grace window, so the session is genuinely
@@ -1095,133 +990,13 @@ pub async fn drain_sidecar(
                                 // process exit so `run:done` can fire. Follow-ups
                                 // continue via resume_run.
                                 if v.get("type").and_then(|x| x.as_str()) == Some("result") {
-                                    let usage_recorded = capture_usage(
-                                        &db_pool, &run_id, &project_id, &project_name,
-                                        &engine, last_model.as_deref(), cli_version.as_deref(),
-                                        results_in_process, v,
+                                    user_turn_ended_once = drain_result::on_result(
+                                        &app, &run_id, &db_pool, &registry, generation, &log_buf, &remote_bus,
+                                        &project_id, &project_name, &engine, &quota_account_id, &last_model, &cli_version,
+                                        v, now, live_bg_tasks, &mut results_in_process, user_turn_ended_once,
+                                        &mut turn_active, &mut gate_marked, &mut timing, &mut queued_starts, &mut bg_last, &mut live, &mut log_file,
                                     )
                                     .await;
-                                    results_in_process += 1;
-                                    if usage_recorded {
-                                        let _ = app.emit(
-                                            "budget_status_updated",
-                                            serde_json::json!({ "run_id": run_id }),
-                                        );
-                                    }
-                                    crate::runs::auto_title::refresh_later(&app, &db_pool, &run_id);
-                                    // …but ONLY when this result truly ends the
-                                    // session's work. Two cases must NOT close it,
-                                    // or the permission channel dies mid-turn and
-                                    // tools fail with "AbortError: Stream closed":
-                                    //   1. a `result` the user never asked for (a
-                                    //      resumed session's leftover background
-                                    //      task) — see `result_ends_user_turn`;
-                                    //   2. a `result` emitted while background tasks
-                                    //      are still running — the CLI keeps the
-                                    //      session alive and wakes it in-process
-                                    //      when a task finishes.
-                                    // The run stays "running" until the last task
-                                    // drains; follow-ups then go to this same live
-                                    // sidecar rather than a resume.
-                                    turn_active = false;
-                                    gate_marked = false;
-                                    if result_ends_user_turn(v) {
-                                        user_turn_ended_once = true;
-                                        // Taken before a queued follow-up goes out
-                                        // below and marks its own prompt.
-                                        let prompt_at = registry
-                                            .lock()
-                                            .await
-                                            .own_mut(&run_id, generation)
-                                            .and_then(|h| h.turn_gate.prompt_at.take());
-                                        let record = timing.finish(now.into_std(), prompt_at, &engine);
-                                        tracing::info!(target: "puppeteer::turn_timing", run_id = %run_id, timing = %record);
-                                        append_log(&log_buf, &format!("{}\n", record)).await;
-                                    } else {
-                                        timing.skip_turn();
-                                    }
-                                    // A Stop waited for this turn to end (AC-13):
-                                    // close the session, start nothing queued.
-                                    let stopping = registry
-                                        .lock()
-                                        .await
-                                        .own_mut(&run_id, generation)
-                                        .is_some_and(|h| h.turn_gate.stop_turn_ended());
-                                    // A follow-up sent during this turn starts now,
-                                    // as a turn of its own: keep the session open.
-                                    // Not on a leftover task's `result` landing
-                                    // before the user's turn ended: that turn is
-                                    // still running.
-                                    if user_turn_ended_once {
-                                        if let Some(handles) = registry.lock().await.own_mut(&run_id, generation) {
-                                            handles.turn_gate.turn_ended_at = Some(crate::conductor::turn_key::stamp());
-                                        }
-                                    }
-                                    let next_turn = !stopping
-                                        && user_turn_ended_once
-                                        && queued_starts.start_queued_turn(&db_pool, &registry, &run_id, generation).await;
-                                    let closing = stopping
-                                        || (!next_turn && result_should_close_stdin(v, live_bg_tasks, user_turn_ended_once)
-                                            && !super::codex_plan_mode::holds_open(&run_id, generation));
-                                    if closing {
-                                        let mut reg = registry.lock().await;
-                                        if let Some(handles) = reg.own_mut(&run_id, generation) {
-                                            handles.stdin.take();
-                                        }
-                                    } else if !next_turn
-                                        && crate::runs::account_switch::stop_if_switched(&db_pool, &registry, &run_id, generation).await
-                                            == crate::runs::account_switch::SwitchOutcome::Restarted
-                                    {
-                                        // Switched to another account during the turn (RT-04):
-                                        // the sidecar is stopped; the next message resumes.
-                                    } else if let Some(cst) = super::drain_watch::conductor(&app, &registry, &run_id, generation).await {
-                                        // A conductor's turn ended but its sidecar stays
-                                        // alive (e.g. a backgrounded Bash), so `run:done`
-                                        // won't fire. Signal the turn end on the wake
-                                        // channel so a wake a worker deferred meanwhile is
-                                        // delivered to the live sidecar instead of lost.
-                                        // (When stdin closes, `run:done` covers it.)
-                                        // A worker's turn ended the same way (BG-04): its
-                                        // conductor is woken now, not at the exit. Which
-                                        // event goes, and when none does:
-                                        // `idle::turn_end`.
-                                        let end = idle::turn_end(next_turn, user_turn_ended_once, cst.is_tracked_worker(&run_id), cst.session(&run_id).is_some());
-                                        if end == idle::TurnEnd::WorkerIdle {
-                                            // The nudge reads the worker's reply from its log file.
-                                            live.flush(&app, &run_id, &log_buf, &mut log_file, false).await;
-                                            cst.notify_worker_turn_ended(run_id.clone());
-                                        } else if end == idle::TurnEnd::ConductorTurnEnded {
-                                            cst.notify_conductor_turn_ended(run_id.clone());
-                                        }
-                                    }
-                                    super::bg_tasks::publish(&app, &registry, &run_id, generation, &mut bg_last).await;
-                                    // This turn's usage is now recorded. Re-check
-                                    // the global budget; if it tipped over, tell
-                                    // the UI to lock the composer so the next turn
-                                    // (resume / follow-up) can't be started.
-                                    if let Ok(status) =
-                                        crate::commands::stats::guard_status(&db_pool, &engine, quota_account_id.as_deref()).await
-                                    {
-                                        if status.is_over {
-                                            let _ = app.emit(
-                                                &format!("run:budget_exceeded:{}", run_id),
-                                                serde_json::json!({
-                                                    "run_id": run_id,
-                                                    "source": status.source,
-                                                    "percent": status.percent,
-                                                }),
-                                            );
-                                        }
-                                        // Opt-in: also stop the sessions still running on
-                                        // this quota. This one is spared when its session
-                                        // is closing anyway: its turn has just ended.
-                                        crate::runs::quota_stop::on_guard_status(
-                                            &registry, &db_pool, &engine, quota_account_id.as_deref(), &status,
-                                            closing.then_some(run_id.as_str()),
-                                            |id, msg| quota_stop_notice(&app, &remote_bus, id, msg),
-                                        )
-                                        .await;
-                                    }
                                 }
                                 if let Some(bus) = remote_bus.as_ref().filter(|_| !is_delta) {
                                     bus.publish(crate::remote::RemoteRunEvent::Event {
@@ -1285,122 +1060,12 @@ pub async fn drain_sidecar(
 
     routing.close().await;
     routing.hold_if_failed(&app);
-    // Drain any trailing stderr after stdout closed — bounded: a descendant may
-    // hold stderr open long after the session ended. (Skipped when we already
-    // stopped waiting on the pipes.)
-    let (trailing, stderr_complete) = if detached {
-        (Vec::new(), true)
-    } else {
-        drain_trailing_lines(&mut stderr_reader, SIDECAR_EXIT_GRACE).await
-    };
-    if !stderr_complete {
-        let pgid = registry.lock().await.own(&run_id, generation).and_then(|h| h.pgid);
-        watchdog_line(
-            &app,
-            &log_buf,
-            &remote_bus,
-            &run_id,
-            "warn",
-            &detach_notice(pgid),
-        )
-        .await;
-    }
-    // Stop reading for good: from here on nothing is emitted for this run except
-    // its `run:done` below.
-    drop(stdout_reader);
-    drop(stderr_reader);
-    for l in trailing {
-        append_log(&log_buf, &format!("[stderr] {}\n", l)).await;
-        if let Some(bus) = &remote_bus {
-            bus.publish(crate::remote::RemoteRunEvent::Output {
-                run_id: run_id.clone(),
-                line: l.clone(),
-                is_stderr: true,
-            });
-        }
-        let _ = app.emit(
-            &format!("run:output:{}", run_id),
-            serde_json::json!({ "run_id": run_id, "line": l, "is_stderr": true }),
-        );
-    }
-
-    // Follow-ups still waiting for a turn can never start now: say so. The
-    // starts in flight finish first, so their log lines make the final persist.
-    let lost = queued_starts.finish().await + super::drain_end::lost_follow_ups(&mut *registry.lock().await, &run_id, generation);
-    if lost > 0 {
-        let notice = super::queued_turn::queued_prompts_lost_notice(lost);
-        watchdog_line(&app, &log_buf, &remote_bus, &run_id, "warn", &notice).await;
-    }
-
-    // Final persist + live records, before `run:done`.
-    live.flush(&app, &run_id, &log_buf, &mut log_file, true).await;
-
-    // The sidecar is gone, so any request it was blocked on can never be answered.
-    crate::runs::permission::clear_pending(&run_id, generation);
-
-    // How the sidecar process ended. stdout EOF usually lands just before the
-    // exit, so poll briefly — without holding the registry lock across the wait.
-    let mut exit_status: Option<std::process::ExitStatus> = None;
-    for _ in 0..60 {
-        let polled = super::drain_end::poll_exit(&mut *registry.lock().await, &run_id, generation);
-        if let Some(status) = polled {
-            exit_status = status;
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
-
-    // The tail (`finishing`), not the registry lock, keeps a resume's
-    // `run:activated` after this `run:done`.
-    let facts = super::drain_end::ExitFacts { unresolved_error, closed_code, closed_signal: closed_signal.as_deref(), exit_status };
-    let Some(end) = super::drain_end::settle(life, &registry, &db_pool, &run_id, generation, &facts, &log_path).await else {
-        // A newer session owns the run: it writes, announces and ends it.
-        return;
-    };
-    super::unread::mark_finished_unread(&app, &db_pool, &run_id).await;
-
-    // Read from the DB, not memory: a quota stop's registry entry may already
-    // be gone (`stop_local_sidecar`), while its `end_reason` was written first.
-    let (role, end_reason): (Option<String>, Option<String>) =
-        sqlx::query_as("SELECT role, end_reason FROM runs WHERE id = ?")
-            .bind(&run_id)
-            .fetch_optional(&db_pool)
-            .await
-            .map_err(|e| tracing::warn!(event = "run_done_meta_failed", run_id = %run_id, error = %e))
-            .ok()
-            .flatten()
-            .unwrap_or_default();
-    if let Some(bus) = &remote_bus {
-        bus.publish(crate::remote::RemoteRunEvent::Done {
-            run_id: run_id.clone(),
-            status: end.status.to_string(),
-            worker: role.as_deref() == Some("worker"),
-            end_reason: end_reason.clone(),
-        });
-    }
-    let mut done = serde_json::json!({ "run_id": run_id, "status": end.status, "generation": generation });
-    if let Some(reason) = stop_reason {
-        done["reason"] = Value::String(reason);
-    }
-    if let Some(end_reason) = end_reason {
-        done["end_reason"] = Value::String(end_reason);
-    }
-    let _ = app.emit(&format!("run:done:{}", run_id), done);
-    drop(end);
-
-    // Close the conductor control loop: hand this finished run's id to the
-    // conductor wake consumer (a channel send, never a direct resume). If the run
-    // is a worker, the consumer auto-resumes its idle conductor so it reads the
-    // result and continues without the human having to prod it; if the run is
-    // itself a conductor, the consumer frees its auto-wake slot. The channel hop
-    // keeps this drain future independent of `resume_run` (which spawns another
-    // drain), which would otherwise make the drain's auto-traits cyclic.
-    if let Some(cst) = app.try_state::<crate::conductor::ConductorState>() {
-        cst.notify_run_finished(run_id.clone());
-    }
-
-    // The turn's log is final: make it findable from other sessions.
-    crate::commands::session_search::refresh_run(&db_pool, &run_id).await;
+    drain_tail::finish_drain(
+        app, run_id, db_pool, registry, generation, log_buf, log_path, remote_bus, life,
+        stdout_reader, stderr_reader, queued_starts, live, log_file,
+        detached, unresolved_error, closed_code, closed_signal, stop_reason,
+    )
+    .await;
 }
 
 /// Grace window after a background task drains to 0 before the deferred

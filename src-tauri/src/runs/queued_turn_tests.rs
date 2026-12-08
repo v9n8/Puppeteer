@@ -232,6 +232,7 @@ fn the_drain_hands_queued_turns_off_and_awaits_them_only_at_its_end() {
     let src = include_str!("sidecar.rs").replace("\r\n", "\n");
     let b = &src[src.find("pub async fn drain_sidecar(").expect("drain_sidecar")..];
     let b = &b[..b.find("\n}\n").expect("end of drain_sidecar")];
+    let b = &format!("{b}{}", concat!(include_str!("sidecar/drain_result.rs"), include_str!("sidecar/drain_tail.rs")).replace("\r\n", "\n"));
     let start = "queued_starts.start_queued_turn(&db_pool, &registry, &run_id, generation)";
     assert_eq!(b.matches(start).count(), 2, "the `result` and `_puppeteer_turn_failed` arms");
     for inline in ["async fn start_queued_turn(", "start_queued_prompt(", "send_prompt(", "write_run_stdin("] {

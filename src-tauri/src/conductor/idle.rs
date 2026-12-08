@@ -164,7 +164,7 @@ mod tests {
         // That the wake reports idle workers: `wake::tests::a_wake_names_unread_workers_without_reporting_them`.
         let consumer = include_str!("mcp_http.rs");
         assert!(consumer.contains("WakeEvent::TurnEnded(run_id) => super::wake::on_worker_turn_ended(&app, &run_id).await"));
-        let drain = include_str!("../runs/sidecar.rs");
+        let drain = concat!(include_str!("../runs/sidecar.rs"), include_str!("../runs/sidecar/drain_tick.rs"), include_str!("../runs/sidecar/drain_result.rs"), include_str!("../runs/sidecar/drain_tail.rs"));
         let gate = drain.find("if end == idle::TurnEnd::WorkerIdle {").unwrap();
         let flush = drain[gate..].find("live.flush(&app, &run_id, &log_buf, &mut log_file, false).await;").unwrap();
         let notify = drain[gate..].find("cst.notify_worker_turn_ended(run_id.clone());").unwrap();

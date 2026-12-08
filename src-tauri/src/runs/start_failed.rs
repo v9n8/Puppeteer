@@ -280,7 +280,7 @@ mod tests {
     /// return) and kept alive for the rest of the start.
     #[test]
     fn every_failure_after_mark_running_goes_through_the_guard() {
-        let src = include_str!("../commands/runs.rs").replace("\r\n", "\n");
+        let src = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
         let section = |start: &str, end: &str| -> String {
             let from = src.find(start).unwrap_or_else(|| panic!("missing {start}"));
             let rest = &src[from..];

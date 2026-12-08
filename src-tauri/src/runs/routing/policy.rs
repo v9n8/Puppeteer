@@ -476,7 +476,7 @@ Model and effort routing for delegated work. This is an explicit instruction fro
     /// the bound text.
     #[test]
     fn start_binds_and_resume_reads_the_bound_text() {
-        let runs = include_str!("../../commands/runs.rs").replace("\r\n", "\n");
+        let runs = concat!(include_str!("../../commands/runs/start.rs"), include_str!("../../commands/runs/cancel.rs"), include_str!("../../commands/runs/send.rs"), include_str!("../../commands/runs/account.rs"), include_str!("../../commands/runs/resume.rs"), include_str!("../../commands/runs.rs")).replace("\r\n", "\n");
         let start = section(&runs, "pub(crate) async fn start_run_inner(", "#[tauri::command]");
         assert_eq!(start.matches("routing::policy::bind_for_start(db, &payload.run_id, &engine, is_worker)").count(), 1);
         assert!(start.contains("let extra_system_prompt: Option<String> = crate::runs::routing::policy::with_policy("));

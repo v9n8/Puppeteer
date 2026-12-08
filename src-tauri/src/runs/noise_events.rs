@@ -48,7 +48,7 @@ mod tests {
     /// partial delta, after the liveness watchdog has seen it.
     #[test]
     fn the_drain_keeps_it_out_of_the_log_and_the_remote_stream() {
-        let src = include_str!("sidecar.rs").replace("\r\n", "\n");
+        let src = concat!(include_str!("sidecar.rs"), include_str!("sidecar/drain_tick.rs"), include_str!("sidecar/drain_result.rs"), include_str!("sidecar/drain_tail.rs")).replace("\r\n", "\n");
         let drain = section(&src, "liveness.on_engine_event(now, v)", "// ---- non-JSON line");
         let flag = "let is_delta = is_partial_delta(v) || super::noise_events::is_thinking_tokens(v);";
         assert_eq!(src.matches("noise_events::is_thinking_tokens(").count(), 1);

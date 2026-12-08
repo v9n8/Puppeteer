@@ -59,6 +59,7 @@ mod tests {
         let src = include_str!("sidecar.rs").replace("\r\n", "\n");
         let body = &src[src.find("pub async fn drain_sidecar(").unwrap()..];
         let body = &body[body.find("\n    loop {\n").unwrap()..];
+        let body = &format!("{}{body}", concat!(include_str!("sidecar/drain_tick.rs"), include_str!("sidecar/drain_result.rs")).replace("\r\n", "\n"));
         body[..body.find("routing.close().await;").unwrap()].to_string()
     }
 

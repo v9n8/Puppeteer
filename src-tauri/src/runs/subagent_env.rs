@@ -259,7 +259,7 @@ mod tests {
     /// that path has), and the start / resume log gets the note.
     #[test]
     fn start_and_resume_apply_it_on_the_claude_path_only() {
-        let src = include_str!("../commands/runs.rs").replace("\r\n", "\n");
+        let src = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
         let call = "crate::runs::subagent_env::apply(";
         for (from, to, logged) in [
             ("pub(crate) async fn start_run_inner(", "#[tauri::command]", "log_buf.lock().await.push_str(&note);"),

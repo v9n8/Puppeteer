@@ -351,7 +351,7 @@ fn proposals_stay_out_of_settings_backups() {
 
 #[test]
 fn start_run_marks_every_fresh_start() {
-    let src = include_str!("runs.rs").replace("\r\n", "\n");
+    let src = concat!(include_str!("runs/start.rs"), include_str!("runs/cancel.rs"), include_str!("runs/send.rs"), include_str!("runs/account.rs"), include_str!("runs/resume.rs"), include_str!("runs.rs")).replace("\r\n", "\n");
     let start = &src[src.find("pub(crate) async fn start_run_inner(").unwrap()..];
     let start = &start[..start.find("\n}\n").unwrap()];
     // `?`: a refused flag write stops the start.

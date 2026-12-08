@@ -164,7 +164,7 @@ mod tests {
     /// of refusing.
     #[test]
     fn resume_repairs_instead_of_refusing() {
-        let src = include_str!("../commands/runs.rs").replace("\r\n", "\n");
+        let src = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
         let body = &src[src.find("pub(crate) async fn resume_run_with(").unwrap()..];
         let body = &body[..body.find("\n}\n").unwrap()];
         let claim = body.find("let claim = crate::runs::claim::take(&registry, &run_id).await?;").expect("claim");

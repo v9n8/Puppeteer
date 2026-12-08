@@ -83,7 +83,7 @@ mod tests {
     // the source that both snapshots propagate and come before the `running` mark.
     #[test]
     fn the_start_propagates_both_snapshots_before_the_running_mark() {
-        let src = include_str!("../commands/runs.rs").replace("\r\n", "\n");
+        let src = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
         let start = &src[src.find("pub(crate) async fn start_run_inner(").unwrap()..];
         let start = &start[..start.find("#[tauri::command]").unwrap()];
         let marked = start.find("crate::runs::claim::won(marked)?;").unwrap();

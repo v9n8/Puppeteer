@@ -206,7 +206,7 @@ mod tests {
         assert!(body(&handler, "async fn handle_send_chat(").contains(remote_send));
         assert!(handler.contains("publish_run_meta(ctx, &run_id, engine.clone(), model.clone(), crate::runs::codex_mode_origin::selection_after_launch(launch_mode.clone(), permission_mode));"));
 
-        let runs = include_str!("../commands/runs.rs").replace("\r\n", "\n");
+        let runs = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
         let cmd = body(&runs, "pub async fn send_user_message(");
         assert!(cmd.contains("crate::runs::codex_mode_origin::send(&webview, db.inner(), registry.inner(), payload).await"));
         assert!(!cmd.contains("send_user_message_inner("));

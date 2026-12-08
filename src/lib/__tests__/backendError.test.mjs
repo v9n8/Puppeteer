@@ -73,7 +73,7 @@ test('every code is one the backend sends', () => {
   for (const code of Object.keys(BACKEND_ERRORS)) {
     assert.ok(rust.includes(`"${code}: `), code)
   }
-  assert.match(read('src-tauri/src/commands/runs.rs'), /\.ok_or\(crate::conductor::commands::SESSION_PROMPT_REQUIRED\)\?/)
+  assert.match(read('src-tauri/src/commands/runs/start.rs'), /\.ok_or\(crate::conductor::commands::SESSION_PROMPT_REQUIRED\)\?/)
 })
 
 test('the three places that reached the UI no longer answer in Vietnamese', () => {
@@ -81,7 +81,7 @@ test('the three places that reached the UI no longer answer in Vietnamese', () =
   const sources = {
     'src-tauri/src/conductor/commands.rs': /fn start_conductor\([\s\S]*?\n}\n/,
     'src-tauri/src/commands/github.rs': /async fn gitlab_client_for\([\s\S]*?\n}\n/,
-    'src-tauri/src/commands/runs.rs': /let prompt = if is_session \{[\s\S]*?\} else if/,
+    'src-tauri/src/commands/runs/start.rs': /let prompt = if is_session \{[\s\S]*?\} else if/,
   }
   for (const [path, block] of Object.entries(sources)) {
     const body = read(path).match(block)?.[0]

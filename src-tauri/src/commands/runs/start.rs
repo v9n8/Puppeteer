@@ -1,0 +1,736 @@
+use super::*;
+
+/// Core of [`start_run`] over owned clones so the Remote Control host agent
+/// (FR-008 `start_run`) can launch a run from a background task without a Tauri
+/// `State`. `Db` (SqlitePool) and `RunRegistry` (Arc) are cheap to clone.
+/// A paired device's mode is checked by the caller (`remote::permission_ceiling`).
+pub(crate) async fn start_run_inner(
+    app: AppHandle,
+    db: Db,
+    registry: RunRegistry,
+    payload: StartRunPayload,
+) -> Result<(), String> {
+    use sqlx::Row;
+    let command_at = std::time::Instant::now();
+    let db = &db;
+    let registry = &registry;
+    let claim = crate::runs::claim::take(registry, &payload.run_id).await?;
+    super::skill_proposals::set(db, &payload).await?;
+
+    // Load run + project info
+    let run_row = sqlx::query(
+        "SELECT r.id, r.project_id, r.type, r.ref_number, r.input_path, r.output_path, r.engine, r.status, r.claude_account_id,
+                r.codex_account_id, r.system_instruction, r.worktree_path, r.style, r.model, r.effort, r.role, p.path as project_path
+         FROM runs r
+         JOIN projects p ON p.id = r.project_id
+         WHERE r.id = ?",
+    )
+    .bind(&payload.run_id)
+    .fetch_one(db)
+    .await
+    .map_err(|e| e.to_string())?;
+
+    let run_type: String = run_row.get("type");
+    let project_id: String = run_row.get("project_id");
+    let input_path: Option<String> = run_row.get("input_path");
+    let output_path: Option<String> = run_row.get("output_path");
+    let status: String = run_row.get("status");
+    let project_path: String = run_row.get("project_path");
+    let existing_claude_account_id: Option<String> = run_row.get("claude_account_id");
+    let existing_codex_account_id: Option<String> = run_row.get("codex_account_id");
+    let stored_instruction: Option<String> = run_row.get("system_instruction");
+    let existing_style: Option<String> = run_row.get("style");
+    let existing_model: Option<String> = run_row.get("model");
+    let existing_effort: Option<String> = run_row.get("effort");
+    let is_worker = run_row.get::<Option<String>, _>("role").as_deref() == Some("worker");
+    // Where the agent works: a Conductor worker's own worktree, else the
+    // project. Logs stay under the project either way.
+    let cwd = crate::conductor::worktree::run_dir(
+        &project_path,
+        run_row.get("worktree_path"),
+        &payload.run_id,
+    )
+    .await?;
+
+    let is_session = run_type == "session";
+
+    // Issue/PR runs need their cached input markdown; standalone sessions don't.
+    // Prefer input_path, fall back to output_path only when still 'fetched'
+    // (legacy rows pre-input_path migration).
+    let input_path: Option<String> = if is_session {
+        None
+    } else {
+        Some(
+            input_path
+                .or_else(|| {
+                    if status == "fetched" {
+                        output_path
+                    } else {
+                        None
+                    }
+                })
+                .ok_or("No input file for this run — please re-fetch the issue/PR")?,
+        )
+    };
+
+    // Load engine settings
+    let settings_rows = sqlx::query("SELECT key, value FROM settings")
+        .fetch_all(db)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let mut claude_path = "claude".to_string();
+    let mut codex_path = "codex".to_string();
+    let mut node_path = "node".to_string();
+    let mut sidecar_path = String::new();
+    let mut codex_sidecar_path = String::new();
+    let mut claude_model = String::new();
+    let mut claude_fallback_model: Option<String> = None;
+    let mut codex_model = String::new();
+    let mut extra_args = String::new();
+    // Fixed prompts for the GitHub "Analyze issue" / "Review PR" actions. No longer
+    // user-configurable; a per-run `custom_prompt` from the payload still overrides them.
+    let analyze_prompt =
+        "Please analyze this GitHub issue and create a detailed implementation plan.".to_string();
+    let review_prompt =
+        "Please review this pull request according to the configured skills.".to_string();
+    let mut default_permission_mode = "default".to_string();
+    let mut default_engine = "claude".to_string();
+    let mut default_effort = String::new();
+
+    for row in &settings_rows {
+        let key: String = row.get("key");
+        let value: String = row.get("value");
+        match key.as_str() {
+            "default_engine" => {
+                if !value.trim().is_empty() {
+                    default_engine = value;
+                }
+            }
+            "claude_path" => claude_path = value,
+            "codex_path" => codex_path = value,
+            "node_path" => node_path = value,
+            "sidecar_path" => sidecar_path = value,
+            "codex_sidecar_path" => codex_sidecar_path = value,
+            "claude_model" => claude_model = value,
+            "claude_fallback_model" => claude_fallback_model = Some(value),
+            "codex_model" => codex_model = value,
+            "extra_args" => extra_args = value,
+            "default_permission_mode" => default_permission_mode = value,
+            "default_effort" => default_effort = value,
+            _ => {}
+        }
+    }
+
+    // The project's defaults for new sessions (UX-19): each sits between what the
+    // run already has and the global setting.
+    let project_defaults = crate::commands::session_defaults::load(db, &project_id).await;
+
+    // Resolve the engine: an explicit per-run override wins, else the run's OWN
+    // persisted engine, else the project's default, else the global default.
+    // Falling back to the run's engine (not a default) is critical: a
+    // follow-up/restart that omits the engine — e.g. a remote `start_run` from
+    // the controller, whose selector may be empty — must NOT silently switch
+    // engines. Clobbering the engine here resets a Codex session to the default
+    // engine and loses its conversation.
+    let existing_engine: Option<String> = run_row.get("engine");
+    let engine = resolve_engine(
+        payload.engine_override.as_deref(),
+        existing_engine.as_deref(),
+        project_defaults.engine.as_deref(),
+        default_engine,
+    );
+
+    // Resolve the Claude account. A run-level selection wins, else project-linked
+    // → default → global. Snapshot the resolved id on the run so resume uses the
+    // same profile unless the user explicitly changes the run account later.
+    let claude_account = if engine == "claude" {
+        crate::commands::claude_accounts::resolve_runtime_account(
+            db,
+            Some(&project_id),
+            existing_claude_account_id.as_deref(),
+        )
+        .await?
+    } else {
+        None
+    };
+    if let Some(acct) = &claude_account {
+        crate::runs::account_snapshot::write(db, &payload.run_id, crate::runs::account_switch::Engine::Claude, &acct.id).await?;
+    }
+    // The Codex account, in the same order, snapshotted the same way. None =
+    // the shared `~/.codex` login, which the run then keeps on resume. An
+    // unpinned start lets the auto-balancer refresh the default first.
+    let codex_account = if engine == "claude" {
+        None
+    } else {
+        crate::commands::account_balance::codex_start_account(
+            &app,
+            db,
+            &project_id,
+            existing_codex_account_id.as_deref(),
+        )
+        .await?
+    };
+    if let Some(acct) = &codex_account {
+        crate::runs::account_snapshot::write(db, &payload.run_id, crate::runs::account_switch::Engine::Codex, &acct.id).await?;
+    }
+
+    // Global budget guardrail: refuse to start a new run when over budget
+    // (real plan utilization for this engine's resolved account, or the
+    // self-imposed token fallback), unless the user explicitly overrode it.
+    crate::commands::stats::enforce_budget(
+        db,
+        &engine,
+        claude_account
+            .as_ref()
+            .map(|a| a.id.as_str())
+            .or(codex_account.as_ref().map(|a| a.id.as_str())),
+        payload.override_budget,
+    )
+    .await?;
+
+    let permission_mode = resolve_permission_mode(
+        payload.permission_mode_override.as_deref(),
+        project_defaults.permission_mode.as_deref(),
+        &default_permission_mode,
+    );
+
+    // Every top-level run launches as a conductor (any engine, any run type);
+    // workers get `None`. Resolved here — not only by `start_conductor` — so
+    // every start path (desktop, Remote Control, rerun/handoff) is covered.
+    let conductor_launch = match app.try_state::<crate::conductor::ConductorState>() {
+        Some(cst) => {
+            let launch =
+                crate::conductor::commands::ensure_conductor_launch(db, cst.inner(), &payload.run_id)
+                    .await?;
+            if launch.is_some() {
+                crate::conductor::launch_mode::remember(db, cst.inner(), &payload.run_id, &permission_mode).await;
+            }
+            launch
+        }
+        None => None,
+    };
+    let conductor_token: Option<String> = payload
+        .conductor_token
+        .clone()
+        .or_else(|| conductor_launch.as_ref().map(|c| c.token.clone()));
+    // Role instruction (the caller's, else the one persisted for a worker) + the
+    // session framing. Both engines get it: Claude as an appended system prompt,
+    // Codex as thread developer instructions (which seeds the new thread).
+    let instruction = payload
+        .append_system_prompt
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or(stored_instruction);
+    let policy = crate::runs::routing::policy::bind_for_start(db, &payload.run_id, &engine, is_worker).await;
+    let extra_system_prompt: Option<String> = crate::runs::routing::policy::with_policy(
+        crate::conductor::run_framing(instruction.as_deref(), conductor_launch.as_ref()), policy.as_deref());
+    // A conductor outside bypass mode still runs its own orchestration tools
+    // without a modal; only real work stays permission-gated.
+    let auto_allow_conductor_tools =
+        conductor_token.is_some() && permission_mode != "bypassPermissions";
+
+    // Resolve the model: per-run override wins, else the run's own, else the
+    // project's, else the per-engine default setting. An empty result means "let
+    // the engine pick its default".
+    let engine_default_model = if engine == "codex" {
+        codex_model
+    } else {
+        claude_model
+    };
+    let model = resolve_model_for_engine(
+        &engine,
+        payload.model_override.clone(),
+        fallback_model(
+            &engine,
+            existing_model.as_deref(),
+            project_defaults.model_for(&engine),
+            engine_default_model,
+        ),
+    );
+    crate::model_policy::ensure_allowed(db, &project_id, &engine, model.as_deref(), existing_model.as_deref(), payload.model_override.as_deref()).await?;
+    let effort = resolve_effort(
+        payload.effort_override,
+        fallback_effort(existing_effort.as_deref(), project_defaults.effort.as_deref(), &default_effort),
+    );
+    // Response style: per-run pick > the run's own > defaults (response_styles).
+    let style = crate::commands::response_styles::resolve_run_style(
+        db,
+        &project_id,
+        payload.style_override.as_deref(),
+        existing_style.as_deref(),
+    )
+    .await;
+    let style_block = crate::commands::response_styles::resolved_block(style.as_ref());
+
+    let custom_prompt = payload
+        .prompt_override
+        .as_ref()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty());
+
+    let prompt = if is_session {
+        // A session's prompt is purely the user's first message.
+        custom_prompt
+            .ok_or(crate::conductor::commands::SESSION_PROMPT_REQUIRED)?
+            .to_string()
+    } else if run_type == "analyze_issue" {
+        let base = custom_prompt.unwrap_or(analyze_prompt.as_str());
+        format!(
+            "{}\n\nThe issue details are in: {}",
+            base,
+            input_path.as_deref().unwrap_or("")
+        )
+    } else {
+        let base = custom_prompt.unwrap_or(review_prompt.as_str());
+        format!(
+            "{}\n\nThe PR details are in: {}",
+            base,
+            input_path.as_deref().unwrap_or("")
+        )
+    };
+
+    // For a session, derive a sidebar title from the first message (once).
+    if is_session {
+        let title = super::sessions::truncate(&prompt, super::sessions::TITLE_MAX_CHARS);
+        let _ = sqlx::query("UPDATE runs SET title = ?, title_auto = 1 WHERE id = ? AND title IS NULL")
+            .bind(title.as_str())
+            .bind(&payload.run_id)
+            .execute(db)
+            .await;
+    }
+
+    // Per-run scratch dir (also where the log lands).
+    let runs_dir = crate::data_root::get().runs_dir(&project_path);
+    fs::create_dir_all(&runs_dir).map_err(|e| e.to_string())?;
+    let log_path = runs_dir.join(format!("{}.log", payload.run_id));
+
+    // Before marking it running: a missing binary leaves the run as it was.
+    let codex = if engine == "claude" {
+        None
+    } else {
+        Some(crate::runs::codex_bin::resolve_codex(&codex_path).await?)
+    };
+    let unattended = crate::runs::unattended::for_run(db, payload.unattended).await;
+    let time_limit = unattended.and_then(|l| l.time_limit());
+
+    // Update run status to running. Persist the resolved model so the History
+    // list and composer can show which model the session actually runs on
+    // (NULL means the engine's own default was used).
+    let started_at = chrono::Utc::now().to_rfc3339();
+    let marked = sqlx::query(
+        // A fresh start is a fresh Codex thread, re-seeded by its own thread/start
+        // developer instructions (the sidecar reports `_puppeteer_framing_seeded`).
+        "UPDATE runs SET status = 'running', end_reason = NULL, interrupted_pending = 0, engine = ?, model = ?, effort = ?, style = ?, started_at = ?, last_activity_at = ?, framing_seeded = 0 WHERE id = ? AND status != 'running'",
+    )
+    .bind(&engine)
+    .bind(&model)
+    .bind(&effort)
+    .bind(style.as_ref().map(|s| s.key.as_str()))
+    .bind(&started_at)
+    .bind(&started_at)
+    .bind(&payload.run_id)
+    .execute(db)
+    .await;
+    crate::runs::claim::won(marked)?;
+    let _armed = crate::runs::start_failed::arm(&app, db, registry, &payload.run_id, claim);
+    // Q5: a first message to an archived session (or any start) brings it back.
+    crate::commands::run_archive::unarchive_on_activity(db, &payload.run_id).await;
+
+    // Build extra args vec
+    let extra: Vec<String> = extra_args
+        .split_whitespace()
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .collect();
+
+    let run_id = payload.run_id.clone();
+    let db_pool = db.clone();
+    let registry_arc = registry.clone();
+    let session_id = Arc::new(TokioMutex::new(None::<String>));
+    let log_buf = Arc::new(TokioMutex::new(LogBuf::new()));
+
+    if engine == "claude" {
+        // ---- Claude: drive the Agent-SDK sidecar (keeps subscription auth) ----
+        let (node_bin, sidecar_script) = resolve_sidecar(&app, &node_path, &sidecar_path)?;
+        let mut cmd = Command::new(&node_bin);
+        cmd.current_dir(&cwd).arg(&sidecar_script);
+        augment_command_path(&mut cmd);
+        apply_mcp_tool_timeout(&mut cmd);
+        // GĐ3: per-run credential broker + gh/glab shim. Prepends the shim dir to
+        // PATH and sets PUPPETEER_BROKER_SOCK/PUPPETEER_PROJECT_ID. Fail-closed: no token
+        // is ever placed on the sidecar env. Held in RunHandles for Drop cleanup.
+        let (broker_run, ssh_access) = wire_broker(
+            &app,
+            db,
+            &mut cmd,
+            &payload.run_id,
+            &project_id,
+            &cwd,
+            &permission_mode,
+        )
+        .await?;
+        // Honor a custom claude binary if the user configured one; default uses
+        // the SDK's bundled CLI (both read the same Keychain login).
+        if claude_path != "claude" && !claude_path.trim().is_empty() {
+            cmd.env("PUPPETEER_CLAUDE_PATH", &claude_path);
+        }
+        cmd.env(
+            "PUPPETEER_USAGE_CAPTURE_MODE",
+            claude_usage_capture_mode(db, claude_account.as_ref().map(|a| a.id.as_str())).await,
+        );
+        cmd.env("PUPPETEER_USAGE_POLL_MS", "60000");
+        // Stream text/thinking deltas so the chat renders as the model writes.
+        cmd.env("PUPPETEER_PARTIAL_MESSAGES", "1");
+        if let Some(m) = &model {
+            cmd.env("PUPPETEER_MODEL", m);
+        }
+        apply_claude_fallback_model(&mut cmd, claude_fallback_model.as_deref());
+        if let Some(note) = crate::runs::subagent_env::apply(db, &project_id, &mut cmd).await {
+            log_buf.lock().await.push_str(&note);
+        }
+        if let Some(note) = crate::runs::compact_window::apply(db, &mut cmd).await {
+            log_buf.lock().await.push_str(&note);
+        }
+        crate::runs::mcp_result_limit::apply(&mut cmd);
+        crate::runs::todo_tools::apply(&mut cmd);
+        crate::runs::current_state::apply(&mut cmd, &cwd).await;
+        if let Some(e) = &effort {
+            cmd.env("PUPPETEER_EFFORT", e);
+        }
+        if let Some(limits) = &unattended {
+            limits.apply_env(&mut cmd);
+        }
+        crate::runs::verify_on_stop::apply(db, &mut cmd, is_worker, unattended.is_some()).await;
+        // Isolate this run to its resolved Claude account profile (clears inherited
+        // auth env overrides). No-op when no managed account applies (legacy global).
+        apply_claude_config_dir(&mut cmd, claude_account.as_ref().map(|a| a.config_dir.as_str()));
+        cmd.stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        detach_sidecar_process_group(&mut cmd);
+        cmd.kill_on_drop(true);
+
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("Failed to spawn sidecar ({}): {}", node_bin, e))?;
+        crate::runs::process_tree::adopt(child.id());
+        let spawned_at = std::time::Instant::now();
+        let stdout = child.stdout.take().unwrap();
+        let stderr = child.stderr.take().unwrap();
+        // The sidecar's input writer exists from the start: no write to the pipe
+        // ever happens on this task (a large first prompt or a sidecar stuck at
+        // startup must not block start_run before the run is even registered).
+        let input = child
+            .stdin
+            .take()
+            .map(|w| SidecarInput::spawn(w, input_stall_hook(&app, &payload.run_id)));
+
+        // Build the first turn (queued below, once the run is registered).
+        let mut first_line: Option<String> = None;
+        let mut mcp_server_count = None;
+        if input.is_some() {
+            // GĐ6 (AC1): describe the project's pre-wired git account(s) to Claude
+            // via an appended system prompt. `None` when nothing is linked → no
+            // field is added and the run behaves exactly as before (AC6). Never
+            // contains a token — label/username/host metadata only.
+            let account_context =
+                crate::runs::broker::token::build_account_context(
+                &db_pool,
+                &project_id,
+                Some(&payload.run_id),
+            )
+            .await;
+            let mut options = serde_json::json!({
+                "cwd": cwd,
+                "permissionMode": sdk_permission_mode(&permission_mode),
+                "model": model,
+            });
+            // The sidecar drops a level the model cannot take.
+            if let Some(e) = &effort {
+                options["effort"] = serde_json::Value::String(e.clone());
+            }
+            // One append, recorded for this session's resumes: the git-account
+            // context, the Conductor's framing, the standing blocks
+            // (runs::standing_prompt) and the response style, in that order.
+            if let Some(append) = crate::runs::claude_prompt::compose_and_record(
+                &db_pool,
+                &payload.run_id,
+                account_context.as_deref(),
+                extra_system_prompt.as_deref(),
+                style_block.as_deref(),
+            )
+            .await
+            {
+                options["appendSystemPrompt"] = serde_json::Value::String(append);
+            }
+            if auto_allow_conductor_tools {
+                options["allowedTools"] =
+                    serde_json::json!([crate::conductor::CONDUCTOR_TOOLS_ALLOW]);
+            }
+            // Inject the project's enabled MCP servers for the ACTUAL run engine
+            // (QĐ-2). Claude gets the full 3-transport map via options.mcpServers;
+            // MCP tools still flow through the existing canUseTool permission path.
+            let (mcp, _skipped) = assemble_run_mcp(
+                &app,
+                &db_pool,
+                "claude",
+                &node_bin,
+                &project_id,
+                &project_path,
+                &payload.run_id,
+                conductor_token.is_some(),
+                &permission_mode,
+                claude_account.as_ref().map(|a| a.id.as_str()),
+            )
+            .await?;
+            mcp_server_count = Some(server_count(&mcp));
+            if !mcp.is_null() {
+                options["mcpServers"] = mcp;
+            }
+            let first = serde_json::json!({
+                "type": "prompt",
+                "text": prompt,
+                "images": images_payload(&payload.images),
+                "options": options,
+            });
+            first_line = Some(format!("{}\n", first));
+        }
+
+        let generation = crate::runs::generation::next();
+        {
+            let mut reg = registry.lock().await;
+            reg.register(
+                payload.run_id.clone(),
+                RunHandles {
+                    proc: crate::procs::track(
+                        crate::procs::ProcSpec::new(crate::procs::ProcKind::Run, "Session")
+                            .run(&payload.run_id, &project_id),
+                        child.id(),
+                    ),
+                    pgid: child.id(),
+                    child,
+                    stdin: input.clone(),
+                    session_id: session_id.clone(),
+                    log_buf: log_buf.clone(),
+                    broker_run: Some(broker_run),
+                    ssh_access,
+                    claude_account_id: claude_account.as_ref().map(|a| a.id.clone()),
+                    codex_account_id: None,
+                    turn_gate: TurnGate { busy: first_line.is_some(), ..Default::default() },
+                    generation,
+                },
+            )?;
+        }
+
+        tokio::spawn(drain_sidecar(
+            app,
+            run_id,
+            cwd,
+            stdout,
+            stderr,
+            db_pool,
+            registry_arc,
+            session_id,
+            log_buf.clone(),
+            log_path,
+            false,
+            SpawnMarks { command_at, spawned_at, mcp_server_count },
+            time_limit,
+            generation,
+        ));
+        // Registered and drained: now hand the first turn to the writer, once
+        // the workspace is captured for Rewind. The log records the prompt (the
+        // SDK doesn't echo it) under the turn it was captured as.
+        let turn = crate::runs::snapshots::before_turn(db, &payload.run_id).await;
+        log_buf.lock().await.push_str(&prompt_log_line(&prompt, &payload.images, turn));
+        if first_line.is_some() {
+            mark_prompt_sent(registry, &payload.run_id).await;
+        }
+        queue_first_prompt(input.as_ref(), first_line);
+        return Ok(());
+    }
+
+    // ---- Codex: drive the `codex app-server` sidecar (subscription auth) ----
+    // Same NDJSON `_puppeteer_*` protocol as the Claude sidecar, so drain_sidecar,
+    // the stream renderer, and the permission modal all work unchanged. (Replaces
+    // the old one-shot `codex exec` path, which had no streaming/approval/multi-turn.)
+    let _ = &extra; // codex tuning is now via sandbox/approval env, not exec args
+    let Some(codex) = codex else {
+        return Err("Codex binary was not resolved".to_string());
+    };
+    let (node_bin, sidecar_script) = resolve_codex_sidecar(&app, &node_path, &codex_sidecar_path)?;
+    let mut cmd = Command::new(&node_bin);
+    cmd.current_dir(&cwd).arg(&sidecar_script);
+    augment_command_path(&mut cmd);
+    apply_mcp_tool_timeout(&mut cmd);
+    let (broker_run, ssh_access) = wire_broker(
+        &app,
+        db,
+        &mut cmd,
+        &payload.run_id,
+        &project_id,
+        &cwd,
+        &permission_mode,
+    )
+    .await?;
+    codex.apply_env(&mut cmd);
+    apply_codex_home(&mut cmd, codex_account.as_ref().map(|a| a.home_dir.as_str()));
+    codex_plan_mode::spawn_env(&mut cmd, &payload.run_id, &permission_mode, false);
+    // The session ends when the drain closes its input, not at the end of
+    // each turn: a follow-up sent meanwhile starts after it (`TurnGate`).
+    cmd.env("PUPPETEER_CODEX_KEEP_OPEN", "1");
+    if let Some(m) = &model {
+        cmd.env("PUPPETEER_CODEX_MODEL", m);
+    }
+    if let Some(e) = &effort {
+        cmd.env("PUPPETEER_CODEX_EFFORT", e);
+    }
+    if let Some(limits) = &unattended {
+        limits.apply_env(&mut cmd);
+    }
+    if let Some(note) = crate::runs::codex_turn_env::apply(db, &mut cmd, is_worker, unattended.is_some()).await {
+        log_buf.lock().await.push_str(&note);
+    }
+    // Inject the project's enabled MCP servers for Codex (QĐ-2: actual engine).
+    // Codex supports stdio + streamable HTTP; legacy SSE servers land in `skipped`.
+    let (codex_mcp, mcp_skipped) = assemble_run_mcp(
+        &app,
+        &db_pool,
+        "codex",
+        &node_bin,
+        &project_id,
+        &project_path,
+        &payload.run_id,
+        conductor_token.is_some(),
+        &permission_mode,
+        claude_account.as_ref().map(|a| a.id.as_str()),
+    )
+    .await?;
+    if !codex_mcp.is_null() {
+        cmd.env("PUPPETEER_CODEX_MCP", codex_mcp.to_string());
+    }
+    // Account, framing, standing blocks, style → the thread's developer instructions.
+    for (k, v) in crate::runs::prompt_blocks::codex_env(db, &project_id, &payload.run_id, true, extra_system_prompt.as_deref(), style_block.as_deref()).await {
+        cmd.env(k, v);
+    }
+    // AC-19 experiment: a Claude → Codex handoff run starts from the imported
+    // Claude session (the sidecar falls back to a new thread).
+    if let Some(source) = app
+        .try_state::<crate::runs::handoff::HandoffState>()
+        .and_then(|h| h.take_import(&payload.run_id))
+    {
+        cmd.env(crate::runs::handoff::CODEX_IMPORT_SESSION_ENV, source);
+    }
+    cmd.stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    detach_sidecar_process_group(&mut cmd);
+    cmd.kill_on_drop(true);
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Failed to spawn codex sidecar ({}): {}", node_bin, e))?;
+    crate::runs::process_tree::adopt(child.id());
+    let spawned_at = std::time::Instant::now();
+    let stdout = child.stdout.take().unwrap();
+    let stderr = child.stderr.take().unwrap();
+    // Input writer from the start; nothing writes the pipe on this task (see
+    // the Claude path above).
+    let input = child
+        .stdin
+        .take()
+        .map(|w| SidecarInput::spawn(w, input_stall_hook(&app, &payload.run_id)));
+
+    // Build the first turn (queued below, once the run is registered).
+    let mut first_line: Option<String> = None;
+    if input.is_some() {
+        let first = serde_json::json!({
+            "type": "prompt",
+            "text": prompt,
+            "images": images_payload(&payload.images),
+            "state": crate::runs::current_state::now(&cwd).await,
+        });
+        first_line = Some(format!("{}\n", first));
+    }
+
+    // Registered and drained (below): the first turn goes to the writer once
+    // the workspace is captured for Rewind. The log records the prompt (the
+    // sidecar doesn't echo it) under the turn it was captured as.
+    let record_first_prompt = |turn: Option<i64>| {
+        let mut buf = prompt_log_line(&prompt, &payload.images, turn);
+        buf.push_str(&codex.log_lines());
+
+        // Codex app-server does not support legacy SSE. When such servers are dropped,
+        // surface a one-line note in the run log so the user knows what/why.
+        if !mcp_skipped.is_empty() {
+            let text = format!(
+                "Bỏ qua {} MCP server SSE vì Codex chỉ hỗ trợ stdio/streamable HTTP: {}",
+                mcp_skipped.len(),
+                mcp_skipped.join(", ")
+            );
+            // `note`: not a prompt the engine got (Rewind counts those).
+            let note = serde_json::json!({
+                "type": "user",
+                "message": { "role": "user", "content": text },
+                "note": true,
+            });
+            buf.push_str(&note.to_string());
+            buf.push('\n');
+        }
+        buf
+    };
+
+    let generation = crate::runs::generation::next();
+    crate::runs::codex_turn_state::track(&payload.run_id, generation, &cwd);
+    {
+        let mut reg = registry.lock().await;
+        reg.register(
+            payload.run_id.clone(),
+            RunHandles {
+                proc: crate::procs::track(
+                    crate::procs::ProcSpec::new(crate::procs::ProcKind::Run, "Session")
+                        .run(&payload.run_id, &project_id),
+                    child.id(),
+                ),
+                pgid: child.id(),
+                child,
+                stdin: input.clone(),
+                session_id: session_id.clone(),
+                log_buf: log_buf.clone(),
+                broker_run: Some(broker_run),
+                ssh_access,
+                claude_account_id: claude_account.as_ref().map(|a| a.id.clone()),
+                codex_account_id: codex_account.as_ref().map(|a| a.id.clone()),
+                turn_gate: TurnGate { busy: first_line.is_some(), ..Default::default() },
+                generation,
+            },
+        )?;
+    }
+
+    tokio::spawn(drain_sidecar(
+        app,
+        run_id,
+        cwd,
+        stdout,
+        stderr,
+        db_pool,
+        registry_arc,
+        session_id,
+        log_buf.clone(),
+        log_path,
+        false,
+        SpawnMarks { command_at, spawned_at, mcp_server_count: Some(server_count(&codex_mcp)) },
+        time_limit,
+        generation,
+    ));
+    let turn = crate::runs::snapshots::before_turn(db, &payload.run_id).await;
+    log_buf.lock().await.push_str(&record_first_prompt(turn));
+    if first_line.is_some() {
+        mark_prompt_sent(registry, &payload.run_id).await;
+    }
+    queue_first_prompt(input.as_ref(), first_line);
+    Ok(())
+}

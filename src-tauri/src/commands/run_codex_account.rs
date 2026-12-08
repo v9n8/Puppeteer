@@ -190,7 +190,7 @@ mod tests {
 
     /// The body of `fn_start` in `commands/runs.rs`, up to `end`.
     fn runs_section(fn_start: &str, end: &str) -> String {
-        let src = include_str!("runs.rs").replace("\r\n", "\n");
+        let src = concat!(include_str!("runs/start.rs"), include_str!("runs/cancel.rs"), include_str!("runs/send.rs"), include_str!("runs/account.rs"), include_str!("runs/resume.rs"), include_str!("runs.rs")).replace("\r\n", "\n");
         let body = &src[src.find(fn_start).unwrap()..];
         body[..body.find(end).unwrap()].to_string()
     }

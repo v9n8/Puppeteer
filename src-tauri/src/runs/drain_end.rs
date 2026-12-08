@@ -279,6 +279,7 @@ mod tests {
         let src = include_str!("sidecar.rs").replace("\r\n", "\n");
         let b = &src[src.find("pub async fn drain_sidecar(").unwrap()..];
         let b = &b[..b.find("\n}\n").unwrap()];
+        let b = &format!("{b}{}", concat!(include_str!("sidecar/drain_tail.rs")).replace("\r\n", "\n"));
         let settle = b.find("super::drain_end::settle(").expect("settle");
         let stale = &b[settle..];
         let ret = stale.find("return;").expect("stale return");

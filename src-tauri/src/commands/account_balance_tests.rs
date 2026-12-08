@@ -598,7 +598,7 @@ fn the_probe_and_the_watcher_request_a_codex_evaluation() {
 #[test]
 fn every_codex_start_goes_through_the_hook() {
     // FR-7: `start_run_inner` resolves a Codex account only through the hook.
-    let src = include_str!("runs.rs").replace("\r\n", "\n");
+    let src = concat!(include_str!("runs/start.rs"), include_str!("runs/cancel.rs"), include_str!("runs/send.rs"), include_str!("runs/account.rs"), include_str!("runs/resume.rs"), include_str!("runs.rs")).replace("\r\n", "\n");
     let body = fn_body(&src, "start_run_inner");
     assert!(body.contains("account_balance::codex_start_account("));
     assert!(!body.contains("codex_accounts::resolve_runtime_account("));

@@ -324,6 +324,7 @@ async fn a_workers_failed_turn_is_remembered_for_the_hold() {
 fn the_drain_feeds_the_recorder() {
     let src = include_str!("../../sidecar.rs").replace("\r\n", "\n");
     let drain = &src[src.find("pub async fn drain_sidecar(").unwrap()..src.find("async fn drain_trailing_lines<R>(").unwrap()];
+    let drain = &format!("{drain}{}", concat!(include_str!("../../sidecar/drain_tail.rs")).replace("\r\n", "\n"));
     let new = drain.find("let mut routing = crate::runs::routing::record::Recorder::new(&db_pool, &run_id, &engine);").unwrap();
     let observe = drain.find("routing.observe(parsed.as_ref()).await;").unwrap();
     let close = drain.find("routing.close().await;").unwrap();

@@ -65,7 +65,7 @@ mod tests {
     /// clears the run's counts when it starts.
     #[test]
     fn the_drain_counts_its_own_parked_prompts() {
-        let src = include_str!("sidecar.rs").replace("\r\n", "\n");
+        let src = concat!(include_str!("sidecar.rs"), include_str!("sidecar/drain_tick.rs"), include_str!("sidecar/drain_result.rs"), include_str!("sidecar/drain_tail.rs")).replace("\r\n", "\n");
         let drain = &src[src.find("pub async fn drain_sidecar(").expect("drain_sidecar")..];
         assert!(!drain.contains("queued_lost::clear("));
         assert!(drain.contains("super::drain_end::lost_follow_ups(&mut *registry.lock().await, &run_id, generation);"));

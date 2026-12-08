@@ -373,7 +373,7 @@ This is a snapshot taken when the message was sent; re-run git before acting on 
     /// path (between two lines only that path has).
     #[test]
     fn start_and_resume_set_it_on_the_claude_path() {
-        let src = include_str!("../commands/runs.rs").replace("\r\n", "\n");
+        let src = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
         let call = "crate::runs::current_state::apply(&mut cmd, &cwd).await;";
         for (from, to) in [
             ("pub(crate) async fn start_run_inner(", "#[tauri::command]"),

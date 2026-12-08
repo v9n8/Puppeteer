@@ -1,0 +1,232 @@
+use super::*;
+
+#[derive(Debug, Deserialize)]
+pub struct SendUserMessagePayload {
+    pub run_id: String,
+    pub content: String,
+    /// Images pasted into the composer for this follow-up turn.
+    #[serde(default)]
+    pub images: Vec<ImageAttachment>,
+    /// Proceed even when the global budget is exceeded (user confirmed).
+    #[serde(default)]
+    pub override_budget: bool,
+    /// Structured quotes the prompt carries (UX-29). The text already holds
+    /// them as a blockquote; these only describe them (`runs::quotes`).
+    #[serde(default)]
+    pub quotes: Vec<crate::runs::quotes::QuoteInput>,
+    /// Id naming them on the prompt's log record, chosen by the composer so its
+    /// echo of the message can show them before the log is read back. A new one
+    /// is made when it is missing or not a UUID.
+    #[serde(default)]
+    pub quote_set: Option<String>,
+}
+
+#[tauri::command]
+pub async fn send_user_message(
+    webview: tauri::Webview,
+    db: State<'_, Db>,
+    registry: State<'_, RunRegistry>,
+    payload: SendUserMessagePayload,
+) -> Result<Option<i64>, String> {
+    crate::runs::codex_mode_origin::send(&webview, db.inner(), registry.inner(), payload).await
+}
+
+/// A run's engine and the account of that engine it is on (`None`: the global
+/// `~/.claude` / shared `~/.codex` login), as the budget guardrail reads them.
+async fn run_engine_account(db: &Db, run_id: &str) -> Result<(String, Option<String>), String> {
+    use sqlx::Row;
+    let row = sqlx::query("SELECT engine, claude_account_id, codex_account_id FROM runs WHERE id = ?")
+        .bind(run_id)
+        .fetch_one(db)
+        .await
+        .map_err(|e| e.to_string())?;
+    let engine: String = row.get("engine");
+    let account_id: Option<String> =
+        row.get(if engine == "codex" { "codex_account_id" } else { "claude_account_id" });
+    Ok((engine, account_id))
+}
+
+/// Core of [`send_user_message`] over concrete refs so the Remote Control host
+/// agent (FR-009 `send_chat_message`) can reuse it without a Tauri `State`.
+///
+/// `stamp_activity`: whether this turn counts as user activity and floats the
+/// run in History. False for agent-sent turns (Conductor follow-ups and wakes),
+/// so sessions don't reshuffle while the user isn't touching them.
+pub(crate) async fn send_user_message_inner(
+    db: &sqlx::SqlitePool,
+    registry: &RunRegistry,
+    payload: SendUserMessagePayload,
+    stamp_activity: bool,
+) -> Result<Option<i64>, String> {
+    // A follow-up turn consumes tokens like any other, so gate it too — against
+    // the guardrail for this run's engine and its assigned account.
+    let (engine, account_id) = run_engine_account(db, &payload.run_id).await?;
+    crate::commands::stats::enforce_budget(
+        db,
+        &engine,
+        account_id.as_deref(),
+        payload.override_budget,
+    )
+    .await?;
+
+    let text = payload.content.trim();
+    // A turn must carry text or at least one image.
+    if text.is_empty() && payload.images.is_empty() {
+        return Err("empty message".to_string());
+    }
+    let quote_set = (!payload.quotes.is_empty()).then(|| {
+        payload
+            .quote_set
+            .as_deref()
+            .and_then(|s| uuid::Uuid::parse_str(s).ok())
+            .unwrap_or_else(uuid::Uuid::new_v4)
+            .to_string()
+    });
+    // A turn is running: the message waits for it to end and starts then as a
+    // turn of its own (`TurnGate`, `queued_turn::QueuedStarts`). Not logged
+    // yet and no turn number: both come when it starts.
+    let held = {
+        let mut reg = registry.lock().await;
+        let handle = reg
+            .get_mut(&payload.run_id)
+            .ok_or_else(|| "run not active".to_string())?;
+        if handle.stdin.is_none() {
+            return Err(FOLLOW_UP_REFUSED.to_string());
+        }
+        if handle.turn_gate.stopping {
+            return Err(STOPPING_REFUSED.to_string());
+        }
+        let gate = &mut handle.turn_gate;
+        if gate.busy {
+            gate.queued.push_back(QueuedPrompt {
+                text: text.to_string(),
+                images: payload.images.clone(),
+                quote_set: quote_set.clone(),
+            });
+        }
+        std::mem::replace(&mut gate.busy, true)
+    };
+    let turn = if held {
+        None
+    } else {
+        let res = send_prompt(db, registry, &payload.run_id, text, &payload.images, quote_set.as_deref()).await;
+        if res.is_err() {
+            if let Some(handle) = registry.lock().await.get_mut(&payload.run_id) {
+                handle.turn_gate.busy = false;
+            }
+        }
+        res?
+    };
+    // The prompt went out (or waits for its turn): describe its quotes. A
+    // failure here costs the cards, not the message.
+    if let Some(set) = &quote_set {
+        if let Err(e) = crate::runs::quotes::save(db, &payload.run_id, set, payload.quotes).await {
+            tracing::warn!(event = "run_quotes_save_failed", run_id = %payload.run_id, error = %e);
+        }
+    }
+    // The turn is now the run's newest activity. Stamped here rather than only on
+    // `run:done` so the History row moves the moment the user hits send, even for
+    // a turn that then runs for minutes.
+    if stamp_activity {
+        crate::commands::run_archive::unarchive_on_activity(db, &payload.run_id).await;
+        let _ = sqlx::query("UPDATE runs SET last_activity_at = ? WHERE id = ?")
+            .bind(chrono::Utc::now().to_rfc3339())
+            .bind(&payload.run_id)
+            .execute(db)
+            .await;
+    }
+    Ok(turn)
+}
+
+pub(crate) const FOLLOW_UP_REFUSED: &str = "run does not accept follow-up input";
+
+/// Hand the sidecar a prompt that starts a turn now. Every later turn, a
+/// resumed run's first included: the workspace is captured for Rewind first,
+/// before the agent can touch it, and the returned turn is the one the
+/// prompt's log line carries.
+pub(crate) async fn send_prompt(
+    db: &sqlx::SqlitePool,
+    registry: &RunRegistry,
+    run_id: &str,
+    text: &str,
+    images: &[ImageAttachment],
+    quote_set: Option<&str>,
+) -> Result<Option<i64>, String> {
+    let (log_buf, generation) = {
+        let reg = registry.lock().await;
+        let handle = reg.get(run_id).ok_or_else(|| "run not active".to_string())?;
+        (handle.log_buf.clone(), handle.generation)
+    };
+    let turn = crate::runs::snapshots::before_turn(db, run_id).await;
+    let send_line = crate::runs::codex_turn_state::prompt_line(run_id, generation, text, images_payload(images)).await;
+    // For the persisted log we record the equivalent stream-json user message so
+    // the history view renders it (parseStreamLog only understands stream-json).
+    let log_line = quoted_prompt_log_line(text, images, turn, quote_set);
+    write_run_stdin(registry, run_id, &send_line, FOLLOW_UP_REFUSED).await?;
+    crate::conductor::nudge_delivery::prompt_written(run_id, text);
+    mark_prompt_sent(registry, run_id).await;
+    log_buf.lock().await.push_str(&log_line);
+    // Every window following the run shows it, not only the one that sent it.
+    crate::runs::live_records::push_prompt(run_id, &log_line);
+    Ok(turn)
+}
+
+/// Switch of [`steer_run`].
+pub const STEER_FEATURE: &str = "sessions.steer";
+
+/// Steer (D4-06): hand the turn in flight more instructions without starting a
+/// new turn. Claude folds it in between tool calls (priority `next`), Codex
+/// takes it through `turn/steer`; when the turn has already ended, Claude runs
+/// it as the next prompt and Codex refuses it with a warning in the log.
+///
+/// Not a turn for Rewind: no snapshot is taken and the log line carries no
+/// `turn` ([`steer_log_line`]), so "Rewind to here" is never offered on it.
+#[tauri::command]
+pub async fn steer_run(
+    db: State<'_, Db>,
+    registry: State<'_, RunRegistry>,
+    payload: SendUserMessagePayload,
+) -> Result<(), String> {
+    steer_run_inner(db.inner(), registry.inner(), payload).await
+}
+
+pub(crate) async fn steer_run_inner(db: &Db, registry: &RunRegistry, payload: SendUserMessagePayload) -> Result<(), String> {
+    crate::features::require(db, STEER_FEATURE).await?;
+    // It extends a turn that consumes tokens: same guardrail as a follow-up.
+    let (engine, account_id) = run_engine_account(db, &payload.run_id).await?;
+    crate::commands::stats::enforce_budget(db, &engine, account_id.as_deref(), payload.override_budget).await?;
+
+    let text = payload.content.trim();
+    if text.is_empty() && payload.images.is_empty() {
+        return Err("empty message".to_string());
+    }
+    let send_line = format!(
+        "{}\n",
+        serde_json::json!({ "type": "steer", "text": text, "images": images_payload(&payload.images) })
+    );
+    // Claude would run a steer that lands after the interrupt as a new turn.
+    if registry.lock().await.get(&payload.run_id).is_some_and(|h| h.turn_gate.stopping) {
+        return Err(STOPPING_REFUSED.to_string());
+    }
+    // Not logged here: the engine may still refuse it. The drain logs it on the
+    // sidecar's `_puppeteer_steered` ([`steered_log_line`]).
+    write_run_stdin(registry, &payload.run_id, &send_line, "run does not accept steering").await?;
+    let _ = sqlx::query("UPDATE runs SET last_activity_at = ? WHERE id = ?")
+        .bind(chrono::Utc::now().to_rfc3339())
+        .bind(&payload.run_id)
+        .execute(db)
+        .await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn end_run_input(registry: State<'_, RunRegistry>, run_id: String) -> Result<(), String> {
+    let mut reg = registry.lock().await;
+    let handle = reg
+        .get_mut(&run_id)
+        .ok_or_else(|| "run not active".to_string())?;
+    // Dropping the run's input handle closes the pipe (after any queued lines),
+    // which tells the sidecar to exit after finishing the current turn.
+    handle.stdin.take();
+    Ok(())
+}
