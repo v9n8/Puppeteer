@@ -152,13 +152,12 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     }
     // Its quote cards leave the composer with it.
     if (!item && sameRunOnScreen) draftQuotes.value = draftQuotes.value.filter((q) => !sentQuoteIds.has(q.id))
-    let back = item
-    if (!back) {
-      const draft = returnedDraft(message)
-      back = { id: crypto.randomUUID(), draft: { ...draft, images: await savedImages(runId, draft.images) } }
-    }
+    const back = item ?? { id: crypto.randomUUID(), draft: returnedDraft(message) }
+    // First and held at once, its images still inline: saving them takes an
+    // IPC, and a turn end meanwhile would send an older chip ahead of it.
     queueStore.requeue(runId, back, hold)
     if (hold === 'steer') toast.info(t('run.steerReturnedQueue'))
+    if (!item && back.draft.images.length) queueStore.setImages(runId, back.id, await savedImages(runId, back.draft.images))
   }
 
   // The message to send, its saved images read back from their files. An image

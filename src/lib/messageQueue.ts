@@ -110,6 +110,12 @@ export function requeue(q: MessageQueue, item: QueuedMessage, hold: QueueHold | 
   return { ...q, items: [item, ...q.items.filter((i) => i.id !== item.id)], hold }
 }
 
+/** Swap a queued message's images (once saved to files); one no longer queued is left alone. */
+export function setQueuedImages(q: MessageQueue, id: string, images: QueuedImage[]): MessageQueue {
+  if (!q.items.some((i) => i.id === id)) return q
+  return { ...q, items: q.items.map((i) => (i.id === id ? { id, draft: { ...copyDraft(i.draft), images: [...images] } } : i)) }
+}
+
 export interface TurnEnd {
   /** The run's status from `run:done`: done / failed / cancelled. */
   status: string

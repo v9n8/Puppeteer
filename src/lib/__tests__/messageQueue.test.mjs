@@ -15,6 +15,7 @@ import {
   requeue,
   sanitizeQueue,
   sendDue,
+  setQueuedImages,
   takeQueued,
 } from '../messageQueue.ts'
 
@@ -320,6 +321,15 @@ test('dropping the returned steer lifts its hold; dropping another chip keeps it
   assert.equal(editQueued(q, 's', 'steer 2').hold, 'steer', 'edited, still there')
   const failed = requeue(queueOf('a', 'b'), { id: 'f', draft: draft('f') }, 'failed')
   assert.equal(removeQueued(failed, 'f').hold, 'failed', 'other holds wait for a turn end')
+})
+
+test('setQueuedImages: swaps only that message\'s images, in place; a message gone is left alone', () => {
+  const saved = [{ media_type: 'image/png', path: '/p/1.png' }]
+  const q = requeue(editQueued(queueOf('a', 'b'), 'm2', 'b edited'), { id: 's', draft: draft('s') }, 'steer')
+  const next = setQueuedImages(q, 'm2', saved)
+  assert.deepEqual(next.items.map((i) => [i.id, i.draft.text, i.draft.images]), [['s', 's', []], ['m1', 'a', []], ['m2', 'b edited', saved]])
+  assert.equal(next.hold, 'steer')
+  assert.equal(setQueuedImages(q, 'gone', saved), q)
 })
 
 test('sanitizeQueue: a steer hold survives a reload', () => {

@@ -2,7 +2,8 @@ import { defineStore } from 'pinia'
 import { reactive } from 'vue'
 import {
   dropDue, editQueued, emptyQueue, enqueue as enqueueMessage, markTurnEnd as markTurnEndOf, onTurnEnd, removeQueued,
-  requeue as requeueMessage, sendDue, takeQueued, type MessageQueue, type QueueHold, type QueuedDraft, type QueuedMessage, type TurnEnd,
+  requeue as requeueMessage, sendDue, setQueuedImages, takeQueued, type MessageQueue, type QueueHold, type QueuedDraft,
+  type QueuedImage, type QueuedMessage, type TurnEnd,
 } from '@/lib/messageQueue'
 import { createQueueStorage, type QueueBackend } from '@/lib/messageQueueStorage'
 
@@ -106,6 +107,12 @@ export const useMessageQueueStore = defineStore('messageQueue', () => {
     write(runId, requeueMessage(fresh(runId), item, hold))
   }
 
+  function setImages(runId: string, id: string, images: QueuedImage[]) {
+    const q = fresh(runId)
+    const next = setQueuedImages(q, id, images)
+    if (next !== q) write(runId, next)
+  }
+
   /** A turn of the run ended: the message to send now, if any (already dequeued). */
   function turnEnded(runId: string, end: TurnEnd): QueuedMessage | null {
     const { queue, send } = onTurnEnd(fresh(runId), end)
@@ -142,5 +149,5 @@ export const useMessageQueueStore = defineStore('messageQueue', () => {
     for (const [runId, q] of Object.entries(queues)) if (q.due) write(runId, dropDue(q))
   }
 
-  return { queues, get, enqueue, edit, remove, take, requeue, turnEnded, markTurnEnd, takeDue, clearDueMarks }
+  return { queues, get, enqueue, edit, remove, take, requeue, setImages, turnEnded, markTurnEnd, takeDue, clearDueMarks }
 })

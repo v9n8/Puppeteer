@@ -183,3 +183,35 @@ test('a steer whose follow-up failed comes back held as failed, with no steer no
   assert.equal(s.queue().hold, 'failed')
   assert.deepEqual(s.toasts, [])
 })
+
+// The refused steer from a composer that is not empty carries an image, so it
+// is saved to a file before it lands in the queue. A turn end that marked the
+// queue due meanwhile must not send the older chip ahead of it.
+test('a returned steer is first and held before its images are saved: no turn end overtakes it', async () => {
+  const s = await setup({ draft: 'a new thought' })
+  await queueDraft(s) // an older chip already waits
+  const saving = Promise.withResolvers()
+  const invoke = globalThis.__invoke
+  globalThis.__invoke = async (cmd, args) => (cmd === 'save_pasted_image' ? (await saving.promise, invoke(cmd, args)) : invoke(cmd, args))
+  s.deps.followUpInput.value = 'a new thought'
+  const returned = s.q.returnMessage('run-1', message(), 'steer')
+  await s.turnEnd('done')
+  assert.deepEqual(s.sent, [], 'the older chip did not go out')
+  assert.equal(s.queue().hold, 'steer')
+  saving.resolve()
+  await returned
+  const [first, older] = s.queue().items
+  assert.equal(first.draft.text, 'use tabs')
+  assert.deepEqual(first.draft.images, [{ media_type: 'image/png', path: '/pastes/run-1/image-1.png' }], 'saved to a file')
+  assert.equal(older.draft.text, 'use tabs')
+  assert.deepEqual(s.toasts, ['run.steerReturnedQueue'])
+})
+
+test('an image of a returned steer that cannot be saved stays inline, with the toast', async () => {
+  const s = await setup({ draft: 'a new thought' })
+  globalThis.__invoke = async (cmd) => { throw new Error(`no ${cmd}`) }
+  await s.q.returnMessage('run-1', message(), 'steer')
+  assert.deepEqual(s.queue().items[0].draft.images, [png])
+  assert.equal(s.queue().hold, 'steer')
+  assert.deepEqual(s.toasts, ['run.steerReturnedQueue', 'run.queueImageNotSaved'])
+})
