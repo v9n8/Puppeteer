@@ -5,7 +5,7 @@
 use super::{SidecarInput, StallHook};
 use crate::commands::runs::{
     respond_permission_inner, send_user_message_inner, steer_run_inner, RespondPermissionPayload,
-    SendUserMessagePayload,
+    SendUserMessagePayload, SteerOutcome,
 };
 use crate::runs::broker::audit::{capture, Origin};
 use crate::runs::bg_tasks::stop_tests::{insert_live, Echo};
@@ -178,12 +178,24 @@ async fn a_permission_answer_whose_ack_times_out_is_not_shown_again() {
 async fn a_steer_whose_ack_times_out_counts_as_activity() {
     let (input, _reader) = stalled();
     let (db, registry, _echo) = running("aq-steer", busy_with(&[]), input).await;
-    steer_run_inner(&db, &registry, message("aq-steer", "use tabs")).await.unwrap();
-    let stamped: Option<String> = sqlx::query_scalar("SELECT last_activity_at FROM runs WHERE id = 'aq-steer'")
-        .fetch_one(&db)
-        .await
-        .unwrap();
-    assert!(stamped.is_some());
+    let (db2, registry2) = (db.clone(), registry.clone());
+    // It then waits for the engine's verdict, which this sidecar never gives.
+    let steer = tokio::spawn(async move { steer_run_inner(&db2, &registry2, message("aq-steer", "use tabs")).await });
+    let stamped = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let at: Option<String> = sqlx::query_scalar("SELECT last_activity_at FROM runs WHERE id = 'aq-steer'")
+                .fetch_one(&db)
+                .await
+                .unwrap();
+            if at.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    });
+    assert!(stamped.await.is_ok(), "stamped once queued");
     // The drain logs a steer once the engine takes it, never the send.
     assert!(log_of(&registry, "aq-steer").await.is_empty());
+    registry.lock().await.remove("aq-steer");
+    assert_eq!(steer.await.unwrap(), Ok(SteerOutcome::Refused));
 }

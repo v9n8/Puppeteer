@@ -4392,18 +4392,6 @@ mod turn_gate_tests {
         log
     }
 
-    // The sidecar decides whether a steer lands (Codex refuses one with no turn
-    // to steer), so handing it over logs nothing yet: the drain logs it when the
-    // sidecar reports `_puppeteer_steered`.
-    #[tokio::test]
-    async fn a_steer_reaches_the_engine_but_is_not_logged_until_it_takes_it() {
-        let (db, registry, mut out) = running(true).await;
-        steer_run_inner(&db, &registry, follow_up("use tabs")).await.unwrap();
-        let sent = next_line(&mut out).await.expect("the steer reached the engine");
-        assert_eq!((sent["type"].as_str(), sent["text"].as_str()), (Some("steer"), Some("use tabs")));
-        assert!(log_of(&registry).await.is_empty());
-    }
-
     #[tokio::test]
     async fn a_follow_up_sent_during_a_turn_waits_and_starts_as_its_own_turn() {
         let (db, registry, mut out) = running(true).await;
@@ -4573,7 +4561,7 @@ mod turn_gate_tests {
         // New input is refused while the stop waits.
         for refused in [
             send_user_message_inner(&db, &registry, follow_up("later"), false).await.map(|_| ()),
-            steer_run_inner(&db, &registry, follow_up("steer")).await,
+            steer_run_inner(&db, &registry, follow_up("steer")).await.map(|_| ()),
         ] {
             assert_eq!(refused, Err(STOPPING_REFUSED.to_string()));
         }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::runs::steer_outcome::{self, SteerVerdict};
 
 #[derive(Debug, Deserialize)]
 pub struct SendUserMessagePayload {
@@ -181,16 +182,29 @@ pub const STEER_FEATURE: &str = "sessions.steer";
 ///
 /// Not a turn for Rewind: no snapshot is taken and the log line carries no
 /// `turn` ([`steer_log_line`]), so "Rewind to here" is never offered on it.
+///
+/// Returns once the engine answered on this steer (`runs::steer_outcome`), so
+/// only the window that sent it learns whether it landed.
 #[tauri::command]
 pub async fn steer_run(
     db: State<'_, Db>,
     registry: State<'_, RunRegistry>,
     payload: SendUserMessagePayload,
-) -> Result<(), String> {
+) -> Result<SteerOutcome, String> {
     steer_run_inner(db.inner(), registry.inner(), payload).await
 }
 
-pub(crate) async fn steer_run_inner(db: &Db, registry: &RunRegistry, payload: SendUserMessagePayload) -> Result<(), String> {
+/// What became of a steer ([`steer_run`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SteerOutcome {
+    /// The engine took it into the turn in flight.
+    Steered,
+    /// The engine refused it (the turn had ended): nothing was sent on.
+    Refused,
+}
+
+pub(crate) async fn steer_run_inner(db: &Db, registry: &RunRegistry, payload: SendUserMessagePayload) -> Result<SteerOutcome, String> {
     crate::features::require(db, STEER_FEATURE).await?;
     // It extends a turn that consumes tokens: same guardrail as a follow-up.
     let (engine, account_id) = run_engine_account(db, &payload.run_id).await?;
@@ -200,24 +214,44 @@ pub(crate) async fn steer_run_inner(db: &Db, registry: &RunRegistry, payload: Se
     if text.is_empty() && payload.images.is_empty() {
         return Err("empty message".to_string());
     }
+    let id = uuid::Uuid::new_v4().to_string();
     let send_line = format!(
         "{}\n",
-        serde_json::json!({ "type": "steer", "text": text, "images": images_payload(&payload.images) })
+        serde_json::json!({ "type": "steer", "id": id, "text": text, "images": images_payload(&payload.images) })
     );
-    // Claude would run a steer that lands after the interrupt as a new turn.
-    if registry.lock().await.get(&payload.run_id).is_some_and(|h| h.turn_gate.stopping) {
-        return Err(STOPPING_REFUSED.to_string());
-    }
+    let verdict = {
+        let mut reg = registry.lock().await;
+        let handle = reg.get_mut(&payload.run_id).ok_or_else(|| "run not active".to_string())?;
+        // Claude would run a steer that lands after the interrupt as a new turn.
+        if handle.turn_gate.stopping {
+            return Err(STOPPING_REFUSED.to_string());
+        }
+        steer_outcome::expect(&mut handle.turn_gate, &id)
+    };
     // Not logged here: the engine may still refuse it. The drain logs it on the
     // sidecar's `_puppeteer_steered` ([`steered_log_line`]).
-    write_run_stdin(registry, &payload.run_id, &send_line, "run does not accept steering").await?;
+    if let Err(e) = write_run_stdin(registry, &payload.run_id, &send_line, "run does not accept steering").await {
+        steer_outcome::forget(registry, &payload.run_id, &id).await;
+        return Err(e);
+    }
     let _ = sqlx::query("UPDATE runs SET last_activity_at = ? WHERE id = ?")
         .bind(chrono::Utc::now().to_rfc3339())
         .bind(&payload.run_id)
         .execute(db)
         .await;
-    Ok(())
+    Ok(match steer_outcome::wait(verdict).await {
+        SteerVerdict::Taken => SteerOutcome::Steered,
+        SteerVerdict::Refused => {
+            // A backstop that ran out leaves the waiter behind.
+            steer_outcome::forget(registry, &payload.run_id, &id).await;
+            SteerOutcome::Refused
+        }
+    })
 }
+
+#[cfg(test)]
+#[path = "steer_tests.rs"]
+mod steer_tests;
 
 #[tauri::command]
 pub async fn end_run_input(registry: State<'_, RunRegistry>, run_id: String) -> Result<(), String> {

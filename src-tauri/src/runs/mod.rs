@@ -67,6 +67,7 @@ pub mod stale_running;
 pub mod standing_prompt;
 pub mod start_failed;
 pub mod stdin_writer;
+pub mod steer_outcome;
 pub mod step_marks;
 pub mod subagent_env;
 pub mod sync_gate;
@@ -166,6 +167,9 @@ pub struct TurnGate {
     /// When a turn of this process last ended (RFC 3339); whether the session
     /// waits for input now is `bg_tasks::snapshot`'s call.
     pub turn_ended_at: Option<String>,
+    /// Steers handed to the sidecar whose sender waits for the engine's verdict
+    /// (`steer_outcome`).
+    pub steer_waiters: steer_outcome::SteerWaiters,
 }
 
 impl TurnGate {

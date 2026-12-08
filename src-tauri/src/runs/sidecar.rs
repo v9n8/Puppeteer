@@ -801,11 +801,11 @@ pub async fn drain_sidecar(
                                 tracing::info!(target: "puppeteer::context_usage", run_id = %run_id, usage = %record);
                                 append_log(&log_buf, &format!("{}\n", record)).await;
                             }
-                            // ---- control: the engine took a steer --------------
-                            // Logged now, not when sent: a steer it refused (no
-                            // turn to steer) must not read as delivered.
-                            (Some(v), "_puppeteer_steered") => {
-                                append_log(&log_buf, &crate::commands::runs::steered_log_line(v)).await;
+                            // ---- control: the engine took (logged) or refused a
+                            // steer; its sender waits on it (`steer_outcome`).
+                            (Some(v), t @ ("_puppeteer_steered" | "_puppeteer_steer_refused")) => {
+                                let taken = t == "_puppeteer_steered";
+                                super::steer_outcome::on_report(&registry, &run_id, generation, &log_buf, taken, v).await;
                             }
                             // ---- control: an unattended turn hit its model-call limit
                             // (AC-23). The engine ended the turn itself; the run
