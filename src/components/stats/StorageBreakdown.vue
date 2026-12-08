@@ -16,7 +16,7 @@ import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import {
   bucketWindow, cleanErrorKey, keepSelectable, keptReasons, selectableIds, selectAllState, tableIsCurrent, toggleAll, toggleGroup,
-  BUCKET_SECTION_STARTS, DEFAULT_BUCKET, GROUP_SESSIONS, GROUP_SHOWN_ONLY, RESUME_WARNING_ROWS, TIME_BUCKETS, rowPaths,
+  BUCKET_SECTION_STARTS, DEFAULT_BUCKET, GROUP_SESSIONS, GROUP_SHOWN_ONLY, RESUME_WARNING_ROWS, TIME_BUCKETS, rowFreedBytes, rowPaths,
   type BreakdownGroup, type BreakdownRow, type FilterControls, type SelectionOutcome, type StorageBreakdown, type StorageFilter, type TimeBucket,
 } from '@/lib/storageFilter'
 import { cleanStorageSelection, getStorageBreakdown } from '@/stores/stats'
@@ -181,6 +181,16 @@ function rowText(id: string, part: 'label' | 'description'): string {
 function sizeText(row: BreakdownRow): string {
   if (!row.enabled) return '—'
   return row.estimated && row.size_bytes ? t('storageCleanup.about', { size: fmtBytes(row.size_bytes) }) : fmtBytes(row.size_bytes)
+}
+
+function freedText(group: string, row: BreakdownRow): string {
+  const n = rowFreedBytes(group, row)
+  if (n === null) return '—'
+  return row.estimated && n ? t('storageCleanup.about', { size: fmtBytes(n) }) : fmtBytes(n)
+}
+
+function groupFreedBytes(g: BreakdownGroup): number {
+  return g.rows.reduce((n, r) => n + (rowFreedBytes(g.id, r) ?? 0), 0)
 }
 
 function reasonsText(reason: string | null | undefined): string {
@@ -362,6 +372,12 @@ onUnmounted(() => {
           </th>
           <th class="font-normal pb-2 text-right">{{ t('stats.storage.files') }}</th>
           <th class="font-normal pb-2 text-right">{{ t('stats.storage.size') }}</th>
+          <th class="font-normal pb-2 text-right">
+            <span class="inline-flex items-center gap-1">
+              {{ t('storageCleanup.selection.freed') }}
+              <InfoTip :text="t('storageCleanup.selection.freedHint')" />
+            </span>
+          </th>
         </tr>
       </thead>
       <tbody v-for="g in groups" :key="g.id">
@@ -392,6 +408,7 @@ onUnmounted(() => {
           </td>
           <td />
           <td class="pt-3 pb-1 text-right tabular-nums text-muted-foreground">{{ fmtBytes(groupBytes(g.rows)) }}</td>
+          <td class="pt-3 pb-1 text-right tabular-nums text-muted-foreground">{{ fmtBytes(groupFreedBytes(g)) }}</td>
         </tr>
         <template v-if="!collapsed.includes(g.id)">
           <tr
@@ -429,6 +446,7 @@ onUnmounted(() => {
             </td>
             <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ r.enabled ? fmtNum(r.file_count) : '—' }}</td>
             <td class="py-2 text-right tabular-nums align-top">{{ sizeText(r) }}</td>
+            <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ freedText(g.id, r) }}</td>
           </tr>
         </template>
       </tbody>

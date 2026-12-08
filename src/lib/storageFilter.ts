@@ -70,6 +70,16 @@ export const GROUP_SHOWN_ONLY = 'shown_only'
  */
 export const VIEW_ONLY_ROWS = ['database', 'account_other', 'codex_accounts', 'worktrees']
 
+/**
+ * What cleaning a row gives back on disk now, `null` while it is disabled. Its
+ * size leaves out what a cleanup keeps; Sessions only move to the Trash, so
+ * they free nothing until the Trash is emptied.
+ */
+export function rowFreedBytes(group: string, row: BreakdownRow): number | null {
+  if (!row.enabled) return null
+  return group === GROUP_SESSIONS ? 0 : row.size_bytes
+}
+
 /** Rows of CLI transcripts no session owns: `claude --resume` / Codex lose them. */
 export const RESUME_WARNING_ROWS = new Set(['claude_unlinked', 'codex_unlinked'])
 

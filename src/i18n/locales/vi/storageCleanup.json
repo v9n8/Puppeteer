@@ -204,6 +204,8 @@
       "held": "được bảo vệ, đang chạy hoặc thuộc phần được giữ",
       "in_use": "đang được dùng"
     },
+    "freed": "Giải phóng",
+    "freedHint": "Dung lượng được trả lại ổ đĩa ngay khi dọn dòng đó. Session chỉ được chuyển vào Thùng rác nên chưa giải phóng gì: chỗ được trả lại khi Thùng rác được dọn (dòng Thùng rác, hoặc tự dọn).",
     "selectAll": "Chọn tất cả",
     "cleanSelected": "Dọn mục đã chọn",
     "cleaning": "Đang dọn…",

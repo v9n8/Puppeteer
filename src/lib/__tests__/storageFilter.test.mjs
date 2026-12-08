@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  bucketWindow, selectableIds, selectAllState, toggleAll, toggleGroup, keepSelectable, keptReasons, cleanErrorKey, sameControls, tableIsCurrent, rowPaths,
+  bucketWindow, selectableIds, selectAllState, toggleAll, toggleGroup, keepSelectable, keptReasons, cleanErrorKey, sameControls, tableIsCurrent, rowPaths, rowFreedBytes,
   BUCKET_SECTION_STARTS, DEFAULT_BUCKET, ROW_PATHS, TIME_BUCKETS,
 } from '../storageFilter.ts'
 
@@ -183,4 +183,12 @@ test('the orphaned-files description names the location it is given', () => {
     assert.equal(text.replace('{location}', LEGACY_LOCATIONS.tasks_in_text), today[lang], lang)
     assert.ok(text.replace('{location}', HOME_LOCATIONS.tasks_in_text).includes('~/.puppeteer/projects/…/tasks'), lang)
   }
+})
+
+test('the Freed column: what a not-linked row deletes, nothing for Sessions moved to the Trash, "—" while disabled', () => {
+  const row = (over) => ({ id: 'x', size_bytes: 500, file_count: 3, enabled: true, disabled_reason: null, estimated: false, kept_items: 0, kept_reason: null, ...over })
+  assert.equal(rowFreedBytes('not_linked', row()), 500)
+  assert.equal(rowFreedBytes('sessions', row()), 0)
+  assert.equal(rowFreedBytes('not_linked', row({ enabled: false, disabled_reason: 'no_project', size_bytes: 0 })), null)
+  assert.equal(rowFreedBytes('sessions', row({ enabled: false, disabled_reason: 'no_engine', size_bytes: 0 })), null)
 })

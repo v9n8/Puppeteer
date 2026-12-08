@@ -204,6 +204,8 @@
       "held": "protected, running or part of what stays",
       "in_use": "in use"
     },
+    "freed": "Freed",
+    "freedHint": "Disk space given back as soon as the row is cleaned. Sessions only move to the Trash, so they free nothing yet: the space comes back when the Trash is emptied (the Trash row, or the auto-clean).",
     "selectAll": "Select all",
     "cleanSelected": "Clean selected",
     "cleaning": "Cleaning…",
