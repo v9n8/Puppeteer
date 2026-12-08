@@ -7,7 +7,7 @@ import { ref, computed, nextTick, shallowReactive, watch, type Ref } from 'vue'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { invoke } from '@/lib/tauri'
 import { CMD_LIBRARY_SCAN, type DiskItem } from '@/lib/libraryDisk'
-import { insertSlashCommand, matchSlashCommands, slashQueryAt } from '@/lib/slashPalette'
+import { matchSlashCommands, pickSlashCommand, slashQueryAt } from '@/lib/slashPalette'
 import { slashRows as toSlashRows, slashScopeIndex } from '@/lib/slashScopes'
 import type { RunSessionCore } from './useRunSessionCore'
 
@@ -94,9 +94,10 @@ export function useComposerSlash(core: RunSessionCore, deps: ComposerSlashDeps) 
 
   function selectSlash(cmd: string) {
     const { text, caret } = textAndCaret()
-    const next = insertSlashCommand(text, caret, cmd)
-    followUpInput.value = next.text
+    const next = pickSlashCommand(text, caret, slashQuery.value, cmd)
     slashOpen.value = false
+    if (!next) return
+    followUpInput.value = next.text
     nextTick(() => {
       const el = composerEl.value
       if (el) { el.focus(); el.setSelectionRange(next.caret, next.caret) }

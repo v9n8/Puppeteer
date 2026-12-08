@@ -57,3 +57,16 @@ export function insertSlashCommand(text: string, caret: number, cmd: string): { 
   if (/^\s/.test(rest)) return { text: head + rest, caret: head.length }
   return { text: `${head} ${rest}`, caret: head.length + 1 }
 }
+
+/**
+ * `insertSlashCommand` guarded against a stale list: only the input, click and
+ * IME events re-run detection, so ←, Home or End can move the caret while the
+ * palette still shows the list for `query`. A pick then would leave junk such
+ * as `/g-ba /g-b`. Null when the caret no longer sits at the end of that query;
+ * the caller closes the palette and inserts nothing.
+ */
+export function pickSlashCommand(
+  text: string, caret: number, query: string, cmd: string,
+): { text: string; caret: number } | null {
+  return slashQueryAt(text, caret) === query ? insertSlashCommand(text, caret, cmd) : null
+}

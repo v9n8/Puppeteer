@@ -3,7 +3,7 @@
 // Run: node --test src/lib/__tests__/slashPalette.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { matchSlashCommands, slashQueryAt, insertSlashCommand } from '../slashPalette.ts'
+import { matchSlashCommands, slashQueryAt, insertSlashCommand, pickSlashCommand } from '../slashPalette.ts'
 
 // ── matchSlashCommands ──────────────────────────────────────────────────────
 
@@ -116,4 +116,22 @@ test('a command typed in front of an existing prompt keeps the prompt', () => {
     insertSlashCommand('/g-bphân tích issue #12', 4, 'g-ba'),
     { text: '/g-ba phân tích issue #12', caret: 6 },
   )
+})
+
+// ── pickSlashCommand ────────────────────────────────────────────────────────
+
+test('a pick at the caret the list was built for inserts the command', () => {
+  assert.deepEqual(pickSlashCommand('/g-b phân', 4, 'g-b', 'g-ba'), { text: '/g-ba phân', caret: 5 })
+})
+
+test('a pick after Home moved the caret to the start inserts nothing', () => {
+  assert.equal(pickSlashCommand('/g-b', 0, 'g-b', 'g-ba'), null)
+})
+
+test('a pick after the caret moved back inside the token inserts nothing', () => {
+  assert.equal(pickSlashCommand('/g-b', 2, 'g-b', 'g-ba'), null)
+})
+
+test('a pick after the caret moved past a space inserts nothing', () => {
+  assert.equal(pickSlashCommand('/g-b phân', 9, 'g-b', 'g-ba'), null)
 })

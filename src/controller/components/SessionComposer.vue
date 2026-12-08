@@ -29,7 +29,7 @@ import {
 import { remotePermissionChoices } from '@/lib/remotePermissionModes'
 import { isImeKey } from '@/lib/imeKey'
 import { keepIndexInList } from '@/lib/listCursor'
-import { insertSlashCommand, matchSlashCommands, slashQueryAt } from '@/lib/slashPalette'
+import { matchSlashCommands, pickSlashCommand, slashQueryAt } from '@/lib/slashPalette'
 import { pasteFileName, type PasteAsFileSetting } from '@/lib/pasteAsFile'
 import { pasteChoice, pasteErrorKey, type PasteSaveResult } from '../pasteFile'
 import { accountPicker } from '../accounts'
@@ -420,9 +420,10 @@ function detectSlash(): void {
 
 function selectSlash(name: string): void {
   const { value, caret } = textAndCaret()
-  const next = insertSlashCommand(value, caret, name)
-  text.value = next.text
+  const next = pickSlashCommand(value, caret, slashQuery.value, name)
   slashOpen.value = false
+  if (!next) return
+  text.value = next.text
   nextTick(() => {
     const el = composerEl.value
     if (el) {
