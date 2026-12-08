@@ -121,7 +121,8 @@ macro_rules! register_commands {
             update_note,
         };
         use crate::commands::secret_vault::{
-            rd_copy_secret, secret_note_copy, secret_note_create, secret_note_delete, secret_note_from_note, secret_note_reveal, secret_note_set_project,
+            rd_copy_secret, secret_note_copy, secret_note_create, secret_note_delete, secret_note_from_note, secret_note_reveal, secret_note_set_fields,
+            secret_note_set_project,
             secret_note_update, secret_notes_list, secret_notes_reorder, secret_vault_change_password, secret_vault_lock,
             secret_vault_merge_old, secret_vault_set_auto_lock, secret_vault_setup, secret_vault_status, secret_vault_touch, secret_vault_unlock, secret_vault_unlock_recovery,
         };
@@ -429,6 +430,7 @@ macro_rules! register_commands {
             secret_note_delete,
             secret_notes_reorder,
             secret_note_from_note,
+            secret_note_set_fields,
             rd_copy_secret,
             get_inbox_api_info,
             regenerate_inbox_api_token,

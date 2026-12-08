@@ -12,6 +12,7 @@
 //! the other windows refresh; it carries no note data.
 
 use crate::db::Db;
+use crate::note_work::{NoteWork, NoteWorkPatch};
 use crate::secret_vault::{self as vault, SecretNoteMeta, VaultData, DEFAULT_KDF};
 use crate::secrets::with_vault;
 use serde::Serialize;
@@ -370,10 +371,12 @@ pub async fn secret_note_create(
     title: String,
     content: String,
     project_id: Option<String>,
+    fields: Option<NoteWork>,
 ) -> Result<SecretNoteMeta, String> {
     local_only(&webview)?;
     crate::features::require(db.inner(), FEATURE).await?;
-    let m = unlocked(true, |d, dek| vault::create(d, dek, &title, &content, project_id))?;
+    let work = fields.unwrap_or_default();
+    let m = unlocked(true, |d, dek| vault::create(d, dek, &title, &content, project_id, work))?;
     changed(&app);
     Ok(m)
 }
@@ -390,6 +393,24 @@ pub async fn secret_note_update(
     local_only(&webview)?;
     crate::features::require(db.inner(), FEATURE).await?;
     let m = unlocked(true, |d, dek| vault::update(d, dek, &id, &title, &content))?;
+    changed(&app);
+    Ok(m)
+}
+
+/// Set a note's deadline, priority or status (`patch`: absent = keep, null =
+/// clear) without revealing it. Same reach as [`secret_note_update`]; audited
+/// over the bridge through the `secret_` prefix.
+#[tauri::command]
+pub async fn secret_note_set_fields(
+    app: AppHandle,
+    webview: Webview,
+    db: State<'_, Db>,
+    id: String,
+    patch: NoteWorkPatch,
+) -> Result<SecretNoteMeta, String> {
+    local_only(&webview)?;
+    crate::features::require(db.inner(), FEATURE).await?;
+    let m = unlocked(true, |d, dek| vault::set_fields(d, dek, &id, &patch))?;
     changed(&app);
     Ok(m)
 }
@@ -454,7 +475,7 @@ pub async fn secret_note_from_note(
         .ok_or_else(|| vault::E_NOT_FOUND.to_string())?;
     let (title, content, project_id): (String, String, Option<String>) =
         (row.get("title"), row.get("content"), row.get("project_id"));
-    let m = unlocked(true, |d, dek| vault::create(d, dek, &title, &content, project_id))?;
+    let m = unlocked(true, |d, dek| vault::create(d, dek, &title, &content, project_id, NoteWork::default()))?;
     crate::commands::notes::delete_note(db, note_id).await?;
     changed(&app);
     let _ = app.emit("item:changed", serde_json::json!({ "kind": "note" }));
@@ -543,5 +564,40 @@ mod tests {
         assert!(allowed(NOTES_WINDOW, &[NOTES_WINDOW]));
         assert!(allowed(SECRET_NOTES_WINDOW, &[NOTES_WINDOW]));
         assert!(!allowed("remote-item-list-note", &[NOTES_WINDOW]));
+    }
+
+    /// The body of command `name` in this file, up to the next command.
+    fn command_body(name: &str) -> &'static str {
+        let src = include_str!("secret_vault.rs");
+        let start = src.find(&format!("pub async fn {name}(")).unwrap_or_else(|| panic!("{name} not found"));
+        let body = &src[start..];
+        &body[..body.find("#[tauri::command]").unwrap_or(body.len())]
+    }
+
+    #[test]
+    fn set_fields_has_the_reach_of_update() {
+        // Main, the Secret notes window and the bridge (a paired remote desktop); no other webview.
+        let body = command_body("secret_note_set_fields");
+        assert!(body.contains("local_only(&webview)?;") && !body.contains("local_only_or("), "{body}");
+        for label in [MAIN_WINDOW, SECRET_NOTES_WINDOW, crate::remote::ipc::BRIDGE_LABEL] {
+            assert!(allowed(label, &[]), "{label}");
+        }
+        for label in [NOTES_WINDOW, "remote-main", "remote-secret-notes", "session-1", "item-create"] {
+            assert!(!allowed(label, &[]), "{label} must be refused");
+        }
+        use crate::remote::guard::{audited_command, is_local_only_command, refuses_invoke};
+        assert!(audited_command("secret_note_set_fields"));
+        assert!(!is_local_only_command("secret_note_set_fields"));
+        assert!(!refuses_invoke(crate::remote::ipc::BRIDGE_LABEL, "secret_note_set_fields"));
+    }
+
+    #[test]
+    fn set_fields_checks_the_feature_and_the_lock_first() {
+        // `unlocked` answers `vault_locked` without the session DEK; the feature check comes before it.
+        let body = command_body("secret_note_set_fields");
+        let feature = body.find("features::require(db.inner(), FEATURE)").expect("feature check");
+        let open = body.find("unlocked(true,").expect("unlocked write");
+        assert!(feature < open, "{body}");
+        assert!(body.contains("vault::set_fields(") && body.contains("changed(&app)"), "{body}");
     }
 }

@@ -7,8 +7,9 @@
 //! - the vault header: a random data key (DEK) wrapped under an Argon2id key
 //!   derived from the vault password, and again under a recovery key shown
 //!   once at setup;
-//! - each note's title + content sealed with the DEK (XChaCha20-Poly1305, the
-//!   AAD binds vault id + note id). Project, position and dates stay in clear.
+//! - each note's title + content (+ work fields, `crate::note_work`) sealed with
+//!   the DEK (XChaCha20-Poly1305, the AAD binds vault id + note id). Project,
+//!   position and dates stay in clear.
 //!
 //! So reading the Keychain (an agent running `security`, a backup
 //! file) yields ciphertext. The DEK only lives in this process while the vault
@@ -27,6 +28,7 @@
 //!
 //! Never log titles, contents, passwords or keys; errors are bare codes.
 
+use crate::note_work::NoteWork;
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use dryoc::classic::crypto_aead_xchacha20poly1305_ietf::{
@@ -120,7 +122,7 @@ pub struct VaultHeader {
 pub struct SealedNote {
     pub vault_id: String,
     pub nonce: String,
-    /// `{"title", "content"}` sealed with the DEK.
+    /// `{"title", "content", work fields}` sealed with the DEK.
     pub ciphertext: String,
     #[serde(default)]
     pub project_id: Option<String>,
@@ -129,11 +131,14 @@ pub struct SealedNote {
     pub updated_at: String,
 }
 
-/// A note's sealed part. No `Debug`: it holds the secret.
+/// A note's sealed part. No `Debug`: it holds the secret. Data sealed before
+/// the work fields existed reads them as empty.
 #[derive(Serialize, Deserialize)]
 struct NotePlain {
     title: String,
     content: String,
+    #[serde(flatten)]
+    work: NoteWork,
 }
 
 /// What the note list shows (no content).
@@ -145,6 +150,8 @@ pub struct SecretNoteMeta {
     pub position: i64,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(flatten)]
+    pub work: NoteWork,
 }
 
 impl VaultData {
@@ -333,10 +340,9 @@ pub fn unwrap_recovery(h: &VaultHeader, recovery: &str) -> Result<Zeroizing<Key>
     as_key(&dek)
 }
 
-fn seal_note(dek: &Key, vault_id: &str, note_id: &str, title: &str, content: &str) -> Result<(String, String), String> {
-    let plain = Zeroizing::new(
-        serde_json::to_vec(&NotePlain { title: title.into(), content: content.into() }).map_err(|_| E_CORRUPT.to_string())?,
-    );
+/// Every re-seal passes the whole opened `plain`, so no path drops the work fields.
+fn seal_note(dek: &Key, vault_id: &str, note_id: &str, plain: &NotePlain) -> Result<(String, String), String> {
+    let plain = Zeroizing::new(serde_json::to_vec(plain).map_err(|_| E_CORRUPT.to_string())?);
     seal(dek, &plain, &note_aad(vault_id, note_id))
 }
 
@@ -354,14 +360,15 @@ fn check_sizes(title: &str, content: &str) -> Result<(), String> {
 
 // ---- Note operations over vault data (pure, given the DEK) -------------------
 
-fn meta(id: &str, n: &SealedNote, title: String) -> SecretNoteMeta {
+fn meta(id: &str, n: &SealedNote, plain: &NotePlain) -> SecretNoteMeta {
     SecretNoteMeta {
         id: id.into(),
-        title,
+        title: plain.title.clone(),
         project_id: n.project_id.clone(),
         position: n.position,
         created_at: n.created_at.clone(),
         updated_at: n.updated_at.clone(),
+        work: plain.work.clone(),
     }
 }
 
@@ -374,7 +381,7 @@ pub fn list(data: &VaultData, dek: &Key) -> Result<Vec<SecretNoteMeta>, String> 
     // rather than hiding every other one.
     for (id, n) in data.notes.iter().filter(|(_, n)| n.vault_id == vault_id) {
         if let Ok(plain) = open_note(dek, id, n) {
-            out.push(meta(id, n, plain.title));
+            out.push(meta(id, n, &plain));
         }
     }
     out.sort_by(|a, b| a.position.cmp(&b.position).then_with(|| b.updated_at.cmp(&a.updated_at)));
@@ -398,15 +405,18 @@ pub fn create(
     title: &str,
     content: &str,
     project_id: Option<String>,
+    work: NoteWork,
 ) -> Result<SecretNoteMeta, String> {
+    work.check()?;
     check_sizes(title, content)?;
     let vault_id = data.current_id().ok_or_else(|| E_MISSING.to_string())?.to_string();
     let id = uuid::Uuid::new_v4().to_string();
-    let (nonce, ciphertext) = seal_note(dek, &vault_id, &id, title, content)?;
+    let plain = NotePlain { title: title.into(), content: content.into(), work };
+    let (nonce, ciphertext) = seal_note(dek, &vault_id, &id, &plain)?;
     let position = data.notes.values().map(|n| n.position).min().map_or(0, |p| p - 1);
     let ts = now();
     let note = SealedNote { vault_id, nonce, ciphertext, project_id, position, created_at: ts.clone(), updated_at: ts };
-    let out = meta(&id, &note, title.into());
+    let out = meta(&id, &note, &plain);
     data.notes.insert(id, note);
     Ok(out)
 }
@@ -414,11 +424,14 @@ pub fn create(
 pub fn update(data: &mut VaultData, dek: &Key, id: &str, title: &str, content: &str) -> Result<SecretNoteMeta, String> {
     check_sizes(title, content)?;
     let mut note = current_note(data, id)?.clone();
-    let (nonce, ciphertext) = seal_note(dek, &note.vault_id, id, title, content)?;
+    // The work fields are only in the sealed part: keep the old ones.
+    let work = open_note(dek, id, &note)?.work;
+    let plain = NotePlain { title: title.into(), content: content.into(), work };
+    let (nonce, ciphertext) = seal_note(dek, &note.vault_id, id, &plain)?;
     note.nonce = nonce;
     note.ciphertext = ciphertext;
     note.updated_at = now();
-    let out = meta(id, &note, title.into());
+    let out = meta(id, &note, &plain);
     data.notes.insert(id.into(), note);
     Ok(out)
 }
@@ -461,7 +474,7 @@ pub fn merge_old(data: &mut VaultData, dek: &Key, secret: &str) -> Result<usize,
         for id in ids {
             let mut note = data.notes[&id].clone();
             let Ok(plain) = open_note(&old_dek, &id, &note) else { continue };
-            let (nonce, ciphertext) = seal_note(dek, &vault_id, &id, &plain.title, &plain.content)?;
+            let (nonce, ciphertext) = seal_note(dek, &vault_id, &id, &plain)?;
             note.vault_id = vault_id.clone();
             note.nonce = nonce;
             note.ciphertext = ciphertext;
@@ -488,7 +501,7 @@ pub fn rotate(data: &mut VaultData, dek: &Key, password: &str, params: KdfParams
     for id in ids {
         let mut note = data.notes[&id].clone();
         let Ok(plain) = open_note(dek, &id, &note) else { continue };
-        let (nonce, ciphertext) = seal_note(&new_dek, &header.vault_id, &id, &plain.title, &plain.content)?;
+        let (nonce, ciphertext) = seal_note(&new_dek, &header.vault_id, &id, &plain)?;
         note.vault_id = header.vault_id.clone();
         note.nonce = nonce;
         note.ciphertext = ciphertext;
@@ -708,6 +721,10 @@ pub fn screen_locked() -> bool {
     !unsafe { dict.value((&*key as *const CFString).cast()) }.is_null()
 }
 
+mod fields;
+#[cfg(test)]
+mod fields_tests;
+pub use fields::set_fields;
 mod os_core;
 #[cfg(windows)]
 mod win;
@@ -756,7 +773,7 @@ mod tests {
     #[test]
     fn notes_round_trip_and_nothing_is_in_clear() {
         let (mut data, dek, _) = vault("correct horse");
-        let m = create(&mut data, &dek, "AWS root", "AKIA-very-secret", Some("p1".into())).unwrap();
+        let m = create(&mut data, &dek, "AWS root", "AKIA-very-secret", Some("p1".into()), NoteWork::default()).unwrap();
         assert_eq!(list(&data, &dek).unwrap()[0].title, "AWS root");
         assert_eq!(reveal(&data, &dek, &m.id).unwrap(), "AKIA-very-secret");
         let stored = serde_json::to_string(&data).unwrap();
@@ -782,7 +799,7 @@ mod tests {
     #[test]
     fn a_note_cannot_be_moved_to_another_id() {
         let (mut data, dek, _) = vault("correct horse");
-        let m = create(&mut data, &dek, "t", "c", None).unwrap();
+        let m = create(&mut data, &dek, "t", "c", None, NoteWork::default()).unwrap();
         let note = data.notes.remove(&m.id).unwrap();
         data.notes.insert("other".into(), note);
         assert_eq!(reveal(&data, &dek, "other").err().as_deref(), Some(E_CORRUPT));
@@ -799,7 +816,7 @@ mod tests {
     #[test]
     fn rotate_re_seals_under_a_new_vault() {
         let (mut data, dek, old_recovery) = vault("correct horse");
-        let m = create(&mut data, &dek, "t", "secret", None).unwrap();
+        let m = create(&mut data, &dek, "t", "secret", None, NoteWork::default()).unwrap();
         let old = data.header.clone().unwrap();
         let (new_dek, recovery) = rotate(&mut data, &dek, "battery staple", CHEAP).unwrap();
         let h = data.header.clone().unwrap();
@@ -815,8 +832,8 @@ mod tests {
     #[test]
     fn bad_notes_are_skipped() {
         let (mut data, dek, _) = vault("correct horse");
-        create(&mut data, &dek, "good", "g", None).unwrap();
-        let bad = create(&mut data, &dek, "bad", "b", None).unwrap();
+        create(&mut data, &dek, "good", "g", None, NoteWork::default()).unwrap();
+        let bad = create(&mut data, &dek, "bad", "b", None, NoteWork::default()).unwrap();
         data.notes.get_mut(&bad.id).unwrap().ciphertext = B64.encode([0u8; 40]);
         let titles: Vec<String> = list(&data, &dek).unwrap().into_iter().map(|m| m.title).collect();
         assert_eq!(titles, vec!["good".to_string()]);
@@ -826,7 +843,7 @@ mod tests {
     fn old_notes_merge_with_the_old_recovery_key() {
         let (mut mine, my_dek, _) = vault("mine password");
         let (mut old, old_dek, old_recovery) = vault("old password");
-        create(&mut old, &old_dek, "o", "o", None).unwrap();
+        create(&mut old, &old_dek, "o", "o", None, NoteWork::default()).unwrap();
         import(&mut mine, old);
         assert_eq!(merge_old(&mut mine, &my_dek, &old_recovery).unwrap(), 1);
     }
@@ -835,7 +852,7 @@ mod tests {
     fn import_of_another_vault_parks_it() {
         let (mut mine, my_dek, _) = vault("mine password");
         let (mut other, other_dek, _) = vault("other password");
-        create(&mut other, &other_dek, "o", "o", None).unwrap();
+        create(&mut other, &other_dek, "o", "o", None, NoteWork::default()).unwrap();
         assert_eq!(import(&mut mine, other.clone()), 1);
         assert_eq!(mine.legacy_count(), 1);
         assert_eq!(merge_old(&mut mine, &my_dek, "other password").unwrap(), 1);
@@ -850,7 +867,7 @@ mod tests {
         // Each parked header costs an Argon2id run on every merge attempt.
         let (mut mine, _, _) = vault("mine password");
         let (mut other, other_dek, _) = vault("other password");
-        let note = create(&mut other, &other_dek, "o", "o", None).unwrap();
+        let note = create(&mut other, &other_dek, "o", "o", None, NoteWork::default()).unwrap();
         let (header, sealed) = (other.header.clone().unwrap(), other.notes[&note.id].clone());
         for i in 0..50 {
             let vault_id = format!("v{i}");
