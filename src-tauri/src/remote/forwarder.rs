@@ -127,6 +127,7 @@ fn to_payload(ev: RemoteRunEvent) -> Option<StreamPayload> {
             // The bus carries composer selections only; the account is run state
             // and rides the DB-backed `send_run_meta` push instead.
             claude_account_id: None,
+            codex_account_id: None,
         },
         RemoteRunEvent::PermissionResolved { run_id, request_id } => {
             StreamPayload::PermissionResolved {
@@ -503,6 +504,7 @@ pub async fn send_run_meta(
         model: meta.model,
         permission_mode: meta.permission_mode,
         claude_account_id,
+        codex_account_id: super::run_account::codex_id(db, bound_run_id).await,
     };
     if let Some(env) = seal_stream(session, room_id, &payload, seq.next()) {
         let _ = out.send(env);
@@ -625,6 +627,7 @@ pub async fn send_engine_model_options(
         claude_models: Vec::new(),
         codex_models: codex.into_iter().map(to_wire).collect(),
         claude_accounts,
+        codex_accounts: super::run_account::codex_choices(db).await,
         enabled_models: crate::model_policy::wire(db).await,
         project_enabled_models: crate::model_policy::wire_projects(db).await,
         default_permission_mode: Some(default_mode),

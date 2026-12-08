@@ -41,10 +41,12 @@
     "runSettings": "Run settings",
     "engineSetting": "Engine",
     "claudeAccountSetting": "Claude account",
+    "codexAccountSetting": "Codex account",
     "permissionSetting": "Permission",
     "modelSetting": "Model",
     "modelDefault": "Default (from settings)",
     "globalClaudeAccount": "Global (~/.claude)",
+    "sharedCodexAccount": "Shared (~/.codex)",
     "settingsLockedRunning": "Settings are locked while the run is executing"
   },
   "session": {

@@ -61,6 +61,9 @@ const props = defineProps<{
   claudeAccountChoices: ClaudeAccountChoice[]
   /** The account the run executes with; `''` = global `~/.claude`. */
   claudeAccountId: string
+  /** The same for Codex; `''` = the shared `~/.codex`. */
+  codexAccountChoices: ClaudeAccountChoice[]
+  codexAccountId: string
   engine: string
   model: string
   permissionMode: string
@@ -106,6 +109,7 @@ const emit = defineEmits<{
   'update:model': [value: string]
   'update:permissionMode': [value: string]
   'update:claudeAccountId': [value: string]
+  'update:codexAccountId': [value: string]
   requestFiles: []
 }>()
 
@@ -362,6 +366,8 @@ onUnmounted(() => {
       :enabled-models="enabledModels"
       :claude-accounts="claudeAccountChoices"
       :claude-account-id="claudeAccountId"
+      :codex-accounts="codexAccountChoices"
+      :codex-account-id="codexAccountId"
       :engine="engine"
       :model="model"
       :permission-mode="permissionMode"
@@ -378,6 +384,7 @@ onUnmounted(() => {
       @update:model="emit('update:model', $event)"
       @update:permission-mode="emit('update:permissionMode', $event)"
       @update:claude-account-id="emit('update:claudeAccountId', $event)"
+      @update:codex-account-id="emit('update:codexAccountId', $event)"
       @request-files="emit('requestFiles')"
     />
   </div>

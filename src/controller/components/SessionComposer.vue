@@ -25,14 +25,13 @@ import {
   combinedModelOptions,
   engineForModel,
   type FetchedModel,
-  type SelectOption,
 } from '@/lib/engineOptions'
-import { markDefault } from '@/lib/defaultMark'
 import { remotePermissionChoices } from '@/lib/remotePermissionModes'
 import { isImeKey } from '@/lib/imeKey'
 import { keepIndexInList } from '@/lib/listCursor'
 import { pasteFileName, type PasteAsFileSetting } from '@/lib/pasteAsFile'
 import { pasteChoice, pasteErrorKey, type PasteSaveResult } from '../pasteFile'
+import { accountPicker } from '../accounts'
 import type { ClaudeAccountChoice } from '../protocol'
 import type { EnabledModels } from '@/lib/enabledModels'
 import type { CmdAttachment, SlashCommand } from '../protocol'
@@ -61,6 +60,9 @@ const props = withDefaults(
     claudeAccounts?: ClaudeAccountChoice[]
     /** The account the run currently executes with; `''` = global `~/.claude`. */
     claudeAccountId?: string
+    /** The same for Codex; `''` = the shared `~/.codex`. */
+    codexAccounts?: ClaudeAccountChoice[]
+    codexAccountId?: string
     /** Engine selectors (empty = default). */
     engine?: string
     model?: string
@@ -87,6 +89,8 @@ const props = withDefaults(
     enabledModels: null,
     claudeAccounts: () => [],
     claudeAccountId: '',
+    codexAccounts: () => [],
+    codexAccountId: '',
     engine: '',
     model: '',
     permissionMode: '',
@@ -107,6 +111,7 @@ const emit = defineEmits<{
   'update:model': [value: string]
   'update:permissionMode': [value: string]
   'update:claudeAccountId': [value: string]
+  'update:codexAccountId': [value: string]
   /** Ask the parent to (re)fetch the project file list (opened a mention). */
   requestFiles: []
 }>()
@@ -166,40 +171,23 @@ function onSettingsPointerDown(e: MouseEvent): void {
 onMounted(() => document.addEventListener('mousedown', onSettingsPointerDown))
 onUnmounted(() => document.removeEventListener('mousedown', onSettingsPointerDown))
 
-/** Accounts are a Claude-only concept, and only worth showing when the Host
- * actually manages some (or the run already points at one). */
-const showAccountSelect = computed(
-  () =>
-    selectedEngine.value === 'claude' &&
-    (props.claudeAccounts.length > 0 || !!props.claudeAccountId),
+/** The account select of the run's engine (Claude or Codex). */
+const accountSelect = computed(() =>
+  accountPicker(
+    selectedEngine.value,
+    { choices: props.claudeAccounts, id: props.claudeAccountId },
+    { choices: props.codexAccounts, id: props.codexAccountId },
+    { globalClaude: t('controller.composer.globalClaudeAccount'), sharedCodex: t('controller.composer.sharedCodexAccount') },
+  ),
 )
-
-// The default account (★): the Host's default one, else the global ~/.claude ('').
-const defaultAccountId = computed(() => props.claudeAccounts.find((a) => a.is_default)?.id ?? '')
-// No pick of its own: the select shows the default account, not a "Default" row.
-const shownAccountId = computed(() => props.claudeAccountId || defaultAccountId.value)
-const accountOptions = computed(() => {
-  const opts: SelectOption[] = props.claudeAccounts.map((a) => ({
-    value: a.id,
-    label: a.label + (a.email ? ` · ${a.email}` : ''),
-  }))
-  // An account the Host no longer lists (revoked/renamed) must still render, or
-  // the selector would silently show someone else's account as selected.
-  if (props.claudeAccountId && !opts.some((o) => o.value === props.claudeAccountId)) {
-    opts.unshift({ value: props.claudeAccountId, label: props.claudeAccountId })
-  }
-  // The global ~/.claude is listed only while it is the default (no default account).
-  if (!defaultAccountId.value) opts.unshift({ value: '', label: t('controller.composer.globalClaudeAccount') })
-  return markDefault(opts, defaultAccountId.value)
-})
+function onAccountSelect(v: string): void {
+  if (accountSelect.value.field === 'codex') emit('update:codexAccountId', v)
+  else emit('update:claudeAccountId', v)
+}
 
 /** Trigger-button label: the engine, or the account when one is chosen — that is
  * the setting most likely to surprise you mid-conversation. */
-const settingsBadge = computed(() => {
-  const acct = props.claudeAccounts.find((a) => a.id === props.claudeAccountId)
-  if (acct) return acct.label
-  return selectedEngine.value
-})
+const settingsBadge = computed(() => accountSelect.value.pickedLabel ?? selectedEngine.value)
 
 // Picking a model drives the engine too: Default (empty) follows the Host's
 // settings, a concrete pick sends its engine alongside.
@@ -835,19 +823,25 @@ function onKeydown(e: KeyboardEvent): void {
                   />
                 </div>
 
-                <!-- Claude-only, and only when the Host actually manages accounts. -->
-                <div v-if="showAccountSelect" class="space-y-1.5">
+                <!-- Only when the Host manages accounts for this engine. -->
+                <div v-if="accountSelect.field" class="space-y-1.5">
                   <p class="text-2xs font-medium uppercase tracking-wider text-muted-foreground">
-                    {{ t('controller.composer.claudeAccountSetting') }}
+                    {{
+                      t(
+                        accountSelect.field === 'codex'
+                          ? 'controller.composer.codexAccountSetting'
+                          : 'controller.composer.claudeAccountSetting',
+                      )
+                    }}
                   </p>
                   <AppSelect
-                    :model-value="shownAccountId"
+                    :model-value="accountSelect.shownId"
                     size="sm"
-                    :options="accountOptions"
+                    :options="accountSelect.options"
                     :disabled="running"
                     :title="running ? t('controller.composer.settingsLockedRunning') : ''"
                     class="h-8 w-full"
-                    @update:model-value="emit('update:claudeAccountId', $event)"
+                    @update:model-value="onAccountSelect"
                   />
                 </div>
 

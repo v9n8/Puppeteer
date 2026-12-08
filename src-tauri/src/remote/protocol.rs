@@ -367,6 +367,9 @@ pub enum StreamPayload {
         /// the desktop run-settings menu. Empty when none are configured.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         claude_accounts: Vec<ClaudeAccountChoice>,
+        /// Codex twin of `claude_accounts`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        codex_accounts: Vec<ClaudeAccountChoice>,
         /// The models that are on per engine (Settings › Model, V3-62); left out
         /// while every model is on. An older controller ignores it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -427,6 +430,9 @@ pub enum StreamPayload {
         /// the two differ, so the Controller must not collapse them.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         claude_account_id: Option<String>,
+        /// Codex twin of `claude_account_id`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        codex_account_id: Option<String>,
     },
     // ---- Data features ([`FEATURE_DATA`]) ----
     /// Every todo (the Controller filters by project / done locally).
@@ -795,6 +801,9 @@ pub struct CmdPayload {
     /// which is why this is an Option and not a plain String.
     #[serde(default)]
     pub claude_account_id: Option<String>,
+    /// `set_run_meta`: Codex twin of `claude_account_id`.
+    #[serde(default)]
+    pub codex_account_id: Option<String>,
     /// A slash command name the Controller invoked (accepted+ignored in v1).
     #[serde(default)]
     #[allow(dead_code)]
@@ -933,6 +942,7 @@ mod tests {
             claude_models: Vec::new(),
             codex_models: Vec::new(),
             claude_accounts: Vec::new(),
+            codex_accounts: Vec::new(),
             enabled_models,
             project_enabled_models: Default::default(),
             default_permission_mode: None,
@@ -959,6 +969,7 @@ mod tests {
             claude_models: Vec::new(),
             codex_models: Vec::new(),
             claude_accounts: Vec::new(),
+            codex_accounts: Vec::new(),
             enabled_models: None,
             project_enabled_models,
             default_permission_mode: None,
@@ -981,6 +992,7 @@ mod tests {
             claude_models: Vec::new(),
             codex_models: Vec::new(),
             claude_accounts: Vec::new(),
+            codex_accounts: Vec::new(),
             enabled_models: None,
             project_enabled_models: Default::default(),
             default_permission_mode,

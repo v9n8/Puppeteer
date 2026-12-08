@@ -265,6 +265,11 @@ function onClaudeAccount(v: string): void {
   if (!id) return
   conn.value?.sendCommand(setRunMetaCmd(id, { claudeAccountId: v }))
 }
+function onCodexAccount(v: string): void {
+  const id = runId.value
+  if (!id) return
+  conn.value?.sendCommand(setRunMetaCmd(id, { codexAccountId: v }))
+}
 
 // Whether the bound run is currently executing. We flip it optimistically on
 // send and clear it on a `done`.
@@ -1023,6 +1028,8 @@ function onRequestFiles(): void {
     :enabled-models="sessionEnabledModels"
     :claude-account-choices="store.state.claudeAccountChoices"
     :claude-account-id="store.state.runMeta.claudeAccountId"
+    :codex-account-choices="store.state.codexAccountChoices"
+    :codex-account-id="store.state.runMeta.codexAccountId"
     :engine="engine"
     :model="model"
     :permission-mode="permissionMode"
@@ -1051,6 +1058,7 @@ function onRequestFiles(): void {
     @update:model="onModel"
     @update:permission-mode="onPermissionMode"
     @update:claude-account-id="onClaudeAccount"
+    @update:codex-account-id="onCodexAccount"
     @request-files="onRequestFiles"
   />
 </template>

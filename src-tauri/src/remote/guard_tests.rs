@@ -148,6 +148,8 @@ fn sensitive_commands_are_audited() {
         "delete_claude_account",
         "login_codex_account",
         "delete_codex_account",
+        "set_run_claude_account",
+        "set_run_codex_account",
         "aws_sso_login",
         "update_mcp_server",
         "export_mcp_server",

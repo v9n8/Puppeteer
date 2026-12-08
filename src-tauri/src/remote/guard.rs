@@ -350,11 +350,13 @@ const AUDITED_COMMANDS: &[&str] = &[
     "delete_mcp_server",
     "set_project_mcp_servers",
     "set_project_builtin_mcp_enabled",
-    // Accounts: the default one, and which one (or none) a project's sessions use.
+    // Accounts: the default one, and which one (or none) a project's or a run's sessions use.
     "set_default_google_account",
     "set_default_claude_account",
     "set_project_claude_account",
     "set_default_codex_account",
+    "set_run_claude_account",
+    "set_run_codex_account",
     "set_project_github_account",
     "set_project_git_account_enabled",
     "set_project_cloud_account_enabled",

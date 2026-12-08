@@ -15,6 +15,7 @@
 import type { FetchedModel } from '@/lib/engineOptions'
 import { parseModelLists, type EnabledModels } from '../lib/enabledModels.ts'
 import { parsePermissionDefaults, type PermissionDefaults } from '../lib/permissionDefaults.ts'
+import { parseAccountChoices } from './accounts.ts'
 
 /** Re-exported so controller modules import wire types from one place. */
 export type { FetchedModel }
@@ -299,6 +300,8 @@ export interface EngineModelOptionsKind extends PermissionDefaults {
   codex_models: FetchedModel[]
   /** Managed Claude accounts a run may be switched to (desktop parity). */
   claude_accounts: ClaudeAccountChoice[]
+  /** Codex twin of `claude_accounts` (empty from an older Host). */
+  codex_accounts: ClaudeAccountChoice[]
   /** Models on per engine (V3-62) / project id (V3-64); absent = all on, or older Host. */
   enabled_models?: EnabledModels
   project_enabled_models?: Record<string, EnabledModels>
@@ -328,6 +331,8 @@ export interface RunMetaKind {
   /** Which managed Claude account the run executes with. `''` is the global
    * `~/.claude`; `null` means the Host did not report it (so leave ours alone). */
   claude_account_id?: string | null
+  /** Codex twin of `claude_account_id` (`''` = the shared `~/.codex`). */
+  codex_account_id?: string | null
 }
 
 /** One provider's subscription plan-usage verdict (mirror of the desktop
@@ -732,23 +737,13 @@ export function parseStreamPayload(json: unknown): StreamPayload | null {
             label: m.label as string,
             ...(typeof m.description === 'string' ? { description: m.description } : {}),
           }))
-      const accounts: ClaudeAccountChoice[] = (
-        Array.isArray(o.claude_accounts) ? o.claude_accounts : []
-      )
-        .filter((a): a is Record<string, unknown> => !!a && typeof a === 'object')
-        .filter((a) => typeof a.id === 'string' && typeof a.label === 'string')
-        .map((a) => ({
-          id: a.id as string,
-          label: a.label as string,
-          is_default: a.is_default === true,
-          email: typeof a.email === 'string' ? a.email : null,
-        }))
       return {
         kind: 'engine_model_options',
         engines: (o.engines as unknown[]).filter(isEngineModelOption),
         claude_models: models(o.claude_models),
         codex_models: models(o.codex_models),
-        claude_accounts: accounts,
+        claude_accounts: parseAccountChoices(o.claude_accounts),
+        codex_accounts: parseAccountChoices(o.codex_accounts),
         ...parseModelLists(o),
         ...parsePermissionDefaults(o),
       }
@@ -771,6 +766,7 @@ export function parseStreamPayload(json: unknown): StreamPayload | null {
             permission_mode: typeof o.permission_mode === 'string' ? o.permission_mode : null,
             claude_account_id:
               typeof o.claude_account_id === 'string' ? o.claude_account_id : null,
+            codex_account_id: typeof o.codex_account_id === 'string' ? o.codex_account_id : null,
           }
         : null
     case 'run_list':
@@ -1065,6 +1061,8 @@ export interface CmdPayload {
   /** `set_run_meta`: switch the run's managed Claude account. `''` selects the
    * global `~/.claude`; omitted leaves it untouched. */
   claude_account_id?: string
+  /** `set_run_meta`: Codex twin of `claude_account_id` (`''` = shared `~/.codex`). */
+  codex_account_id?: string
   /** Set on the first frame after a (re)join so the Host keys the OTP gate. */
   auth_mode?: AuthMode
   /**
@@ -1279,6 +1277,8 @@ export function setRunMetaCmd(
     permissionMode?: string
     /** Omit to leave the account alone; `''` selects the global `~/.claude`. */
     claudeAccountId?: string
+    /** Same, for Codex (`''` = shared `~/.codex`). */
+    codexAccountId?: string
   },
 ): CmdPayload {
   const cmd: CmdPayload = { kind: 'cmd', action: 'set_run_meta', run_id: runId }
@@ -1288,6 +1288,7 @@ export function setRunMetaCmd(
   // Compared against undefined, not truthiness: '' is a real choice (the global
   // ~/.claude), so a falsy check would make "switch to global" unsendable.
   if (sel.claudeAccountId !== undefined) cmd.claude_account_id = sel.claudeAccountId
+  if (sel.codexAccountId !== undefined) cmd.codex_account_id = sel.codexAccountId
   return cmd
 }
 

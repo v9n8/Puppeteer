@@ -194,9 +194,11 @@ export interface RunStoreState {
    * project's cached list (RT-22), the same array until that list changes. */
   projectFiles: string[]
   /** The bound run's live selection, mirrored from the Host (engine/model/mode). */
-  runMeta: { engine: string; model: string; permissionMode: string; claudeAccountId: string }
+  runMeta: { engine: string; model: string; permissionMode: string; claudeAccountId: string; codexAccountId: string }
   /** Managed Claude accounts the run may be switched to (run-settings menu). */
   claudeAccountChoices: ClaudeAccountChoice[]
+  /** The same for Codex. */
+  codexAccountChoices: ClaudeAccountChoice[]
   /** Models that are on per engine (Settings › Model on the Host); all on by default. */
   enabledModels: EnabledModels
   /** Per project id, the project's own list (Project › Model, V3-64); a project left
@@ -236,8 +238,9 @@ export function createRunStore() {
     engineModelOptions: [],
     discoveredModels: { codex: [] },
     projectFiles: [],
-    runMeta: { engine: '', model: '', permissionMode: '', claudeAccountId: '' },
+    runMeta: { engine: '', model: '', permissionMode: '', claudeAccountId: '', codexAccountId: '' },
     claudeAccountChoices: [],
+    codexAccountChoices: [],
     enabledModels: { ...ALL_MODELS_ON },
     projectEnabledModels: {},
     defaultPermissionMode: '',
@@ -375,6 +378,7 @@ export function createRunStore() {
         state.engineModelOptions = payload.engines
         state.discoveredModels = { codex: payload.codex_models ?? [] }
         state.claudeAccountChoices = payload.claude_accounts ?? []
+        state.codexAccountChoices = payload.codex_accounts ?? []
         state.enabledModels = payload.enabled_models ?? { ...ALL_MODELS_ON }
         state.projectEnabledModels = payload.project_enabled_models ?? {}
         state.defaultPermissionMode = payload.default_permission_mode ?? ''
@@ -394,6 +398,7 @@ export function createRunStore() {
         // reported" — leaves the current selection alone.
         if (payload.claude_account_id != null)
           state.runMeta.claudeAccountId = payload.claude_account_id
+        if (payload.codex_account_id != null) state.runMeta.codexAccountId = payload.codex_account_id
         break
       case 'plan_usage':
         // Mirror the desktop BudgetBadge (Claude + Codex). A provider may be null
@@ -606,8 +611,9 @@ export function createRunStore() {
     state.discoveredModels = { codex: [] }
     fileLists.clear()
     state.projectFiles = []
-    state.runMeta = { engine: '', model: '', permissionMode: '', claudeAccountId: '' }
+    state.runMeta = { engine: '', model: '', permissionMode: '', claudeAccountId: '', codexAccountId: '' }
     state.claudeAccountChoices = []
+    state.codexAccountChoices = []
     state.enabledModels = { ...ALL_MODELS_ON }
     state.projectEnabledModels = {}
     state.defaultPermissionMode = ''

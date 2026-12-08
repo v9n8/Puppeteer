@@ -41,10 +41,12 @@
     "runSettings": "Thiết lập run",
     "engineSetting": "Engine",
     "claudeAccountSetting": "Tài khoản Claude",
+    "codexAccountSetting": "Tài khoản Codex",
     "permissionSetting": "Quyền",
     "modelSetting": "Model",
     "modelDefault": "Mặc định (theo cài đặt)",
     "globalClaudeAccount": "Chung (~/.claude)",
+    "sharedCodexAccount": "Chung (~/.codex)",
     "settingsLockedRunning": "Không đổi được thiết lập khi run đang chạy"
   },
   "session": {

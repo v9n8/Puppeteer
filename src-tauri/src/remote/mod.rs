@@ -44,6 +44,7 @@ pub mod relay_check;
 pub mod relay_proof;
 pub mod room_gate;
 pub mod room_session;
+pub mod run_account;
 pub mod session;
 pub mod transfer;
 pub mod upload;

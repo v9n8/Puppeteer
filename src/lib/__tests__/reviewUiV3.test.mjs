@@ -554,8 +554,8 @@ test('UR-40: the other selects star the default instead of a default row or a "(
   assert.doesNotMatch(theme, /FOLLOW_HOST|followHost/)
   assert.equal((theme.match(/<Star/g) ?? []).length, 2)
   const composer = read('../../controller/components/SessionComposer.vue')
-  assert.match(composer, /:model-value="shownAccountId"/)
-  assert.match(composer, /markDefault\(opts, defaultAccountId\.value\)/)
+  assert.match(composer, /:model-value="accountSelect\.shownId"/)
+  assert.match(read('../../controller/accounts.ts'), /markDefault\(opts, defaultId\)/)
   for (const lang of ['en', 'vi']) {
     const settings = json(`../../i18n/locales/${lang}/settings.json`)
     for (const key of ['terminalMacos', 'terminalPowershell']) assert.doesNotMatch(settings.general[key], /default|mặc định/i, `${lang} ${key}`)
