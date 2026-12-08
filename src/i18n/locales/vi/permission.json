@@ -146,8 +146,9 @@
   },
   "window": {
     "title": "Xin quyền",
-    "headerLabel": "{engine} — Quyền",
-    "headerLabelNoEngine": "Quyền",
+    "questionTitle": "Câu hỏi",
+    "planTitle": "Duyệt kế hoạch",
+    "headerLabel": "{engine} — {kind}",
     "pinnedTitle": "Đang ghim trên cùng — bấm để bỏ ghim",
     "pinTitle": "Ghim luôn trên cùng",
     "pinFailed": "Không đổi được chế độ ghim trên cùng của cửa sổ này.",

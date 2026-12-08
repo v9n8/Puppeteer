@@ -146,8 +146,9 @@
   },
   "window": {
     "title": "Permission",
-    "headerLabel": "{engine} — Permission",
-    "headerLabelNoEngine": "Permission",
+    "questionTitle": "Question",
+    "planTitle": "Plan review",
+    "headerLabel": "{engine} — {kind}",
     "pinnedTitle": "Pinned on top — click to unpin",
     "pinTitle": "Keep on top",
     "pinFailed": "Couldn't change whether this window stays on top.",

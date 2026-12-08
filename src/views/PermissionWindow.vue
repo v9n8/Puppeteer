@@ -8,7 +8,7 @@
 // logic (shiftPermission + respond_permission), so there is exactly one writer and
 // no double-handling. All events are namespaced by runId so each run's window only
 // ever sees its own run.
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
@@ -25,6 +25,7 @@ import { useMarkdown } from '@/lib/markdown'
 import { engineLabel } from '@/lib/permissionOrigin'
 import { permissionHeadline } from '@/lib/permissionImpact'
 import { brokerHeadline, isBrokerRequest } from '@/lib/brokerCommand'
+import { permissionWindowKind, permissionWindowTitleKey } from '@/lib/permissionWindowKind'
 const { t } = useI18n()
 const { toast } = useToast()
 
@@ -80,9 +81,15 @@ interface SyncPayload {
   session?: { name: string; project: string }
 }
 
-// Just "Permission": the session and Project already show in the header below (UX-129).
+// What the head request is (UX-135): a question or a plan is not a permission.
+// Null with nothing waiting. The session and Project show in the header below (UX-129).
+const kindTitle = computed(() => {
+  const kind = permissionWindowKind(request.value?.tool_name)
+  return kind ? t(permissionWindowTitleKey(kind)) : null
+})
+
 async function applyTitle() {
-  const title = t('permission.window.title')
+  const title = kindTitle.value ?? 'Puppeteer'
   document.title = title
   try {
     await getCurrentWindow().setTitle(title)
@@ -90,6 +97,8 @@ async function applyTitle() {
     /* window api unavailable */
   }
 }
+
+watch(kindTitle, () => void applyTitle())
 
 onMounted(async () => {
   void applyTitle()
@@ -171,7 +180,7 @@ async function togglePin() {
       <div class="flex min-w-0 flex-col leading-tight">
         <!-- Project on top, session name below; generic label until the first sync. -->
         <span class="truncate text-xs text-muted-foreground" :title="session?.project">
-          {{ session?.project || engineLabel(request?.engine, (engine) => t('permission.window.headerLabel', { engine }), t('permission.window.headerLabelNoEngine')) }}
+          {{ session?.project || (kindTitle && engineLabel(request?.engine, (engine) => t('permission.window.headerLabel', { engine, kind: kindTitle }), kindTitle)) || 'Puppeteer' }}
         </span>
         <span v-if="session" class="truncate text-xs font-semibold text-foreground" :title="session.name">
           {{ session.name }}

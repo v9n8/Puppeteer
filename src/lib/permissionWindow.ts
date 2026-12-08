@@ -68,7 +68,8 @@ export async function openPermissionWindow(
   const params = new URLSearchParams({ permissionWindow: '1', runId })
   const win = new WebviewWindow(label, {
     url: popoutUrl(`index.html?${params.toString()}`),
-    title: 'Permission — Puppeteer',
+    // Neutral until the window names the request it shows (UX-135).
+    title: 'Puppeteer',
     width: PERMISSION_WINDOW_WIDTH,
     height: dock?.height ?? 640,
     minWidth: 360,
