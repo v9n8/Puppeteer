@@ -59,5 +59,5 @@ test('UX-98: the stats and remote-stats windows get the app permissions', () => 
 })
 
 test('UX-98: the menu-bar switcher names the Stats window', () => {
-  assert.match(read('lib/tray.ts'), /if \(windowLabel === 'stats'\) return t\('stats\.title'\)/)
+  assert.match(read('lib/windowNames.ts'), /if \(windowLabel === 'stats'\) return t\('stats\.title'\)/)
 })
