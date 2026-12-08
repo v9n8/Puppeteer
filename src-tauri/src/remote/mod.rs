@@ -48,6 +48,7 @@ pub mod run_account;
 pub mod session;
 pub mod transfer;
 pub mod upload;
+pub mod volumes;
 
 pub use bus::{RemoteBus, RemoteRunEvent};
 pub use meta::{apply_run_meta, RunMetaStore};

@@ -5,7 +5,9 @@
 //! an ALLOWLIST, not a denylist — a path is usable only under
 //!
 //! - HOME, read + write;
-//! - a mounted volume (`/Volumes/*`, macOS), read + write;
+//! - a mounted volume, read + write: below `/Volumes` (macOS), `/media/<user>`,
+//!   `/run/media/<user>`, `/mnt` (Linux), a local drive root but the system
+//!   drive and HOME's (Windows) — see [`crate::remote::volumes`];
 //! - a registered Puppeteer project or repo root (from the DB) and the remote upload
 //!   dir, read + write — they may live outside HOME;
 //! - Puppeteer's log folder, Slack thread downloads and saved pastes, read only: the
@@ -23,8 +25,9 @@
 //! so `..`, symlinks, case and the `/System/Volumes/Data` firmlink cannot
 //! reach outside them; the closest root decides (a read-only folder inside
 //! HOME stays read-only). A registered project root that would open far more
-//! than a project — HOME's ancestors (`/`, `/Users`), a volume root, `/Volumes`
-//! — is ignored.
+//! than a project — HOME's ancestors (`/`, `/Users`), a volume or drive root,
+//! the folders volumes are mounted in (`/Volumes`, `/media`, `/mnt`, …) — is
+//! ignored.
 //!
 //! Renaming or deleting ([`RemoteFs::change`]) is held to more: never a root,
 //! a mount point, nor a folder holding a credential store, Puppeteer's app data
@@ -39,15 +42,15 @@ use tauri::{Manager, Runtime, Webview};
 
 use crate::db::Db;
 use crate::remote::guard::{from_remote_bridge, FileId, SecretPaths, ALLOWED_APP_DIRS, DATA_VOLUME};
+use crate::remote::volumes::{drive_roots_here, too_wide_folders, volume_folders, Machine};
 
 /// Most entries a copied / moved / imported tree may hold before the check
 /// gives up (and refuses).
 const MAX_TREE_ENTRIES: usize = 50_000;
 
-/// Where macOS mounts external / network volumes. The boot volume's entry
-/// there is a symlink to `/`, resolved (and so not matched) before the check.
-#[cfg(target_os = "macos")]
-const VOLUMES: &str = "/Volumes";
+// The tests' name for the macOS volume folder.
+#[cfg(all(test, target_os = "macos"))]
+use crate::remote::volumes::MAC_VOLUMES as VOLUMES;
 
 /// A root, by identity.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -101,13 +104,20 @@ fn refused(raw: &Path, why: &str) -> String {
 }
 
 impl RemoteFs {
+    /// Tests: no drive roots, so a test never opens this machine's drives.
+    #[cfg(test)]
     pub fn new(roots: Roots, home: Option<&Path>, secrets: SecretPaths) -> Self {
+        Self::with_volumes(roots, &Machine::here(home), Vec::new(), home, secrets)
+    }
+
+    /// [`RemoteFs::new`] plus the Windows drive roots `drives` (parentless, so
+    /// kept apart from the parentless rule), writable unless too wide.
+    fn with_volumes(roots: Roots, machine: &Machine, drives: Vec<PathBuf>, home: Option<&Path>, secrets: SecretPaths) -> Self {
         // Above HOME: a project root there would open other users' homes, or `/`.
         let mut too_wide: Vec<FileId> = home
             .map(|h| h.ancestors().skip(1).filter_map(FileId::of).collect())
             .unwrap_or_default();
-        #[cfg(target_os = "macos")]
-        too_wide.extend(FileId::of(Path::new(VOLUMES)));
+        too_wide.extend(too_wide_folders(machine).iter().filter_map(|p| FileId::of(Path::new(p))));
         too_wide.extend(FileId::of(Path::new(DATA_VOLUME)));
         let build = |paths: Vec<PathBuf>, writable: bool, project: bool| -> Vec<Root> {
             paths
@@ -124,6 +134,11 @@ impl RemoteFs {
         let mut all = build(roots.read_only, false, false);
         all.extend(build(roots.writable, true, false));
         all.extend(build(roots.projects, true, true));
+        // HOME's drive is too wide (HOME's ancestor) even if passed in.
+        all.extend(drives.into_iter().filter_map(|d| {
+            let id = FileId::of(&d.canonicalize().ok()?)?;
+            (!too_wide.contains(&id)).then_some(Root { id, writable: true })
+        }));
         let mut fixed: HashSet<FileId> = all.iter().map(|r| r.id).collect();
         for p in secrets.protected().into_iter().chain(read_only) {
             let Ok(p) = p.canonicalize() else { continue };
@@ -145,12 +160,12 @@ impl RemoteFs {
         let data_root = crate::data_root::get();
         let mut roots = Roots { projects: projects.into_iter().map(PathBuf::from).collect(), ..Roots::default() };
         roots.writable.extend(home.clone());
-        #[cfg(target_os = "macos")]
-        roots.writable.push(PathBuf::from(VOLUMES));
+        let machine = Machine::here(home.as_deref());
+        roots.writable.extend(volume_folders(&machine).into_iter().map(PathBuf::from));
         roots.writable.extend(crate::remote::upload::uploads_root(app).ok());
         roots.read_only.extend(read_only_data_dirs(&data_root));
         let secrets = SecretPaths::with_data_root(home.as_deref(), &data_root);
-        Ok(Some(Self::new(roots, home.as_deref(), secrets)))
+        Ok(Some(Self::with_volumes(roots, &machine, drive_roots_here(&machine), home.as_deref(), secrets)))
     }
 
     /// The closest root `canonical` lies in.
@@ -516,5 +531,50 @@ mod tests {
         let mut roots = live_project_roots(&db).await.unwrap();
         roots.sort();
         assert_eq!(roots, ["/w/live", "/w/live/api"]);
+    }
+
+    #[test]
+    fn a_drive_root_is_a_writable_volume() {
+        let f = fx();
+        // A stand-in for `D:\` (Windows): a folder no other root covers.
+        let drive = f.base.join("outside");
+        fs::create_dir_all(drive.join("Users/bob/.ssh")).unwrap();
+        fs::write(drive.join("Users/bob/.ssh/id_rsa"), b"x").unwrap();
+        let roots = Roots { writable: vec![f.home.clone()], ..Roots::default() };
+        let machine = Machine::here(Some(&f.home));
+        // HOME's ancestor (here the temp base, on Windows HOME's drive) is never one.
+        let drives = vec![drive.clone(), f.base.clone()];
+        let policy = RemoteFs::with_volumes(roots, &machine, drives, Some(&f.home), SecretPaths::new(Some(&f.home), None));
+        assert_eq!(policy.roots.len(), 2, "{:?}", policy.roots);
+        assert!(policy.read(&drive.join("x.txt")).is_ok());
+        assert!(policy.write(&drive.join("new.txt")).is_ok());
+        assert!(policy.change(&drive.join("x.txt")).is_ok());
+        assert!(policy.change(&drive).unwrap_err().starts_with("permission denied"));
+        // Another home on the drive keeps its credential store; `..` leads nowhere.
+        assert!(policy.read(&drive.join("Users/bob/.ssh/id_rsa")).unwrap_err().starts_with("permission denied"));
+        assert!(policy.write(&drive.join("Users/bob/.ssh/authorized_keys")).is_err());
+        assert!(policy.read(&drive.join("../elsewhere-proj/main.rs")).is_err());
+        assert!(policy.write(&f.base.join("uploads/s.zip")).is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(f.home.join(".ssh/id_rsa"), drive.join("key.png")).unwrap();
+            assert!(policy.read(&drive.join("key.png")).is_err());
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_drive_root_is_never_a_project_root() {
+        let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()) + "\\";
+        let policy = RemoteFs::new(Roots { projects: vec![PathBuf::from(drive)], ..Roots::default() }, None, SecretPaths::new(None, None));
+        assert!(policy.roots.is_empty(), "{:?}", policy.roots);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_volume_folders_are_never_project_roots() {
+        let projects: Vec<PathBuf> = ["/media", "/run/media", "/mnt", "/run"].map(PathBuf::from).into();
+        let policy = RemoteFs::new(Roots { projects, ..Roots::default() }, None, SecretPaths::new(None, None));
+        assert!(policy.roots.is_empty(), "{:?}", policy.roots);
     }
 }
