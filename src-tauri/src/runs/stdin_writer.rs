@@ -41,6 +41,13 @@ pub enum SendOutcome {
 }
 
 const NOT_ACCEPTING: &str = "run is not accepting input";
+const WRITE_FAILED: &str = "write stdin: ";
+
+/// Whether `err` from [`SidecarInput::send`] / [`SidecarInput::queue`] means
+/// the sidecar's input is dead (it exited): no later line can reach it either.
+pub fn is_closed_input(err: &str) -> bool {
+    err == NOT_ACCEPTING || err.starts_with(WRITE_FAILED)
+}
 
 /// Called with `true` when a write has been blocked for `STALL_NOTICE_AFTER`,
 /// and with `false` once that write completed.
@@ -99,7 +106,7 @@ impl SidecarInput {
                 if stalled {
                     on_stall(false);
                 }
-                let res = res.map_err(|e| format!("write stdin: {}", e));
+                let res = res.map_err(|e| format!("{WRITE_FAILED}{e}"));
                 if let Err(e) = &res {
                     broken = Some(e.clone());
                 }
@@ -221,7 +228,8 @@ mod tests {
         let (hook, _) = recorder();
         let input = SidecarInput::spawn_with(writer, hook, Duration::from_secs(5));
         assert!(input.send("a\n".to_string()).await.unwrap_err().starts_with("write stdin:"));
-        assert!(input.send("b\n".to_string()).await.unwrap_err().starts_with("write stdin:"));
+        let later = input.send("b\n".to_string()).await.unwrap_err();
+        assert!(later.starts_with("write stdin:") && is_closed_input(&later));
     }
 
     // Nothing will ever write the line (the writer task is gone): a failure,
@@ -233,6 +241,7 @@ mod tests {
         let input = SidecarInput { tx, ack_timeout: Duration::from_millis(50) };
         assert_eq!(input.send("a\n".to_string()).await, Err(NOT_ACCEPTING.to_string()));
         assert_eq!(input.queue("b\n".to_string()), Err(NOT_ACCEPTING.to_string()));
+        assert!(is_closed_input(NOT_ACCEPTING) && !is_closed_input("run not active"));
     }
 }
 

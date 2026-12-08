@@ -251,8 +251,10 @@ pub(crate) async fn steer_run_inner(db: &Db, registry: &RunRegistry, payload: Se
     // sidecar's `_puppeteer_steered` ([`steered_log_line`]).
     if let Err(e) = write_run_stdin(registry, &payload.run_id, &send_line, STEER_REFUSED).await {
         steer_outcome::forget(registry, &payload.run_id, &id).await;
-        // The session ended between the check and the write.
-        return if e == "run not active" || e == STEER_REFUSED { Ok(SteerOutcome::Ended) } else { Err(e) };
+        // The session ended between the check and the write (its entry gone,
+        // its input closed, or the sidecar exited before `drain_end` ran).
+        let ended = e == "run not active" || e == STEER_REFUSED || crate::runs::stdin_writer::is_closed_input(&e);
+        return if ended { Ok(SteerOutcome::Ended) } else { Err(e) };
     }
     let _ = sqlx::query("UPDATE runs SET last_activity_at = ? WHERE id = ?")
         .bind(chrono::Utc::now().to_rfc3339())

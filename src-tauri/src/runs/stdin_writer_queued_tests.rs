@@ -28,7 +28,7 @@ fn stalled() -> (SidecarInput, tokio::io::DuplexStream) {
 }
 
 /// A sidecar that exited: its pipe is closed, so the write fails.
-fn dead() -> SidecarInput {
+pub(crate) fn dead() -> SidecarInput {
     let (writer, reader) = tokio::io::duplex(64);
     drop(reader);
     SidecarInput::spawn(writer, no_hook()).with_ack_timeout(Duration::from_millis(100))

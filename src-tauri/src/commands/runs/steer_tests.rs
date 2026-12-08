@@ -5,7 +5,7 @@
 use super::*;
 use crate::runs::bg_tasks::stop_tests::insert_live;
 use crate::runs::stand_in::Echo;
-use crate::runs::stdin_writer::queued_tests::{log_of, message, run_db};
+use crate::runs::stdin_writer::queued_tests::{dead, log_of, message, run_db, running};
 use std::time::Duration;
 use tokio::task::JoinHandle;
 
@@ -135,4 +135,15 @@ async fn a_session_that_is_over_reads_as_ended() {
     assert!(next_line(&mut out).await.is_none());
     registry.lock().await.remove("r1");
     assert_eq!(steer_run_inner(&db, &registry, message("r1", "use tabs")).await, Ok(SteerOutcome::Ended));
+}
+
+// The sidecar exited mid-turn but `drain_end` has not removed its entry yet:
+// the write fails on the dead pipe. That is a session over, not a failed send.
+#[tokio::test]
+async fn a_steer_to_an_input_that_died_reads_as_ended() {
+    let gate = TurnGate { busy: true, ..Default::default() };
+    let (db, registry, _echo) = running("r1", gate, dead()).await;
+    assert_eq!(steer_run_inner(&db, &registry, message("r1", "use tabs")).await, Ok(SteerOutcome::Ended));
+    assert!(registry.lock().await.get("r1").unwrap().turn_gate.steer_waiters.is_empty());
+    assert!(log_of(&registry, "r1").await.is_empty());
 }
