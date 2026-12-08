@@ -486,7 +486,12 @@ pub fn spawn_auto_lock(app: AppHandle) {
             let now = std::time::SystemTime::now();
             let slept = now.duration_since(last).map_or(true, |gap| gap > TICK * 4);
             last = now;
-            let locked = if slept || vault::screen_locked() { vault::lock_if_unlocked() } else { vault::lock_if_idle() };
+            // The lock-state query blocks (WTS, D-Bus): keep it off the async workers.
+            let locked = if slept || tokio::task::spawn_blocking(vault::screen_locked).await.unwrap_or(false) {
+                vault::lock_if_unlocked()
+            } else {
+                vault::lock_if_idle()
+            };
             if locked {
                 changed(&app);
             }

@@ -91,6 +91,13 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGSession"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFDictionary", "CFString"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# Secret notes: copy through the GTK 3 clipboard (X11 + Wayland) and read the
+# screen-lock state over D-Bus. Both already in the tree (tao, notify-rust) at
+# these versions with these features: no new crate.
+gtk = "0.18.2"
+zbus = "5.15.0"
+
 [target.'cfg(unix)'.dependencies]
 # Process-group SIGKILL on app exit / cancel, so sidecar + CLI children don't
 # linger and burn API tokens after the app closes.

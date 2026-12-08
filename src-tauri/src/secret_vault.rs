@@ -708,17 +708,27 @@ pub fn screen_locked() -> bool {
     !unsafe { dict.value((&*key as *const CFString).cast()) }.is_null()
 }
 
-#[cfg(not(target_os = "macos"))]
+mod os_core;
+#[cfg(windows)]
+mod win;
+#[cfg(windows)]
+pub use win::{clipboard_clear_if, clipboard_put, screen_locked};
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::{clipboard_clear_if, clipboard_put, screen_locked};
+
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 pub fn screen_locked() -> bool {
     false
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 pub fn clipboard_put(_text: &str) -> Result<isize, String> {
     Err("clipboard_unsupported".into())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 pub fn clipboard_clear_if(_change_count: isize) {}
 
 #[cfg(test)]
