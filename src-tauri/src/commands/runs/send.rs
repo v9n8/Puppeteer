@@ -175,10 +175,15 @@ pub(crate) async fn send_prompt(
 /// Switch of [`steer_run`].
 pub const STEER_FEATURE: &str = "sessions.steer";
 
+const STEER_REFUSED: &str = "run does not accept steering";
+
 /// Steer (D4-06): hand the turn in flight more instructions without starting a
 /// new turn. Claude folds it in between tool calls (priority `next`), Codex
-/// takes it through `turn/steer`; when the turn has already ended, Claude runs
-/// it as the next prompt and Codex refuses it with a warning in the log.
+/// takes it through `turn/steer`. With no turn in flight nothing is written:
+/// `NoTurn` (session up) or `Ended` (session over) has the sender send it as a
+/// normal follow-up instead. A turn that ends once the line went out is the
+/// engine's call: Claude runs it as the next prompt, Codex refuses it with a
+/// warning in the log (`Refused`), and the sender gets the message back.
 ///
 /// Not a turn for Rewind: no snapshot is taken and the log line carries no
 /// `turn` ([`steer_log_line`]), so "Rewind to here" is never offered on it.
@@ -200,6 +205,10 @@ pub async fn steer_run(
 pub enum SteerOutcome {
     /// The engine took it into the turn in flight.
     Steered,
+    /// The session is up but no turn runs: nothing was written.
+    NoTurn,
+    /// The session is over (no entry, or its input closed): nothing was written.
+    Ended,
     /// The engine refused it (the turn had ended): nothing was sent on.
     Refused,
 }
@@ -221,18 +230,27 @@ pub(crate) async fn steer_run_inner(db: &Db, registry: &RunRegistry, payload: Se
     );
     let verdict = {
         let mut reg = registry.lock().await;
-        let handle = reg.get_mut(&payload.run_id).ok_or_else(|| "run not active".to_string())?;
+        let Some(handle) = reg.get_mut(&payload.run_id) else { return Ok(SteerOutcome::Ended) };
         // Claude would run a steer that lands after the interrupt as a new turn.
         if handle.turn_gate.stopping {
             return Err(STOPPING_REFUSED.to_string());
+        }
+        if handle.stdin.is_none() {
+            return Ok(SteerOutcome::Ended);
+        }
+        // Nothing to join: Claude would start a turn the log never shows as a
+        // prompt, Codex would refuse it.
+        if !handle.turn_gate.busy {
+            return Ok(SteerOutcome::NoTurn);
         }
         steer_outcome::expect(&mut handle.turn_gate, &id)
     };
     // Not logged here: the engine may still refuse it. The drain logs it on the
     // sidecar's `_puppeteer_steered` ([`steered_log_line`]).
-    if let Err(e) = write_run_stdin(registry, &payload.run_id, &send_line, "run does not accept steering").await {
+    if let Err(e) = write_run_stdin(registry, &payload.run_id, &send_line, STEER_REFUSED).await {
         steer_outcome::forget(registry, &payload.run_id, &id).await;
-        return Err(e);
+        // The session ended between the check and the write.
+        return if e == "run not active" || e == STEER_REFUSED { Ok(SteerOutcome::Ended) } else { Err(e) };
     }
     let _ = sqlx::query("UPDATE runs SET last_activity_at = ? WHERE id = ?")
         .bind(chrono::Utc::now().to_rfc3339())

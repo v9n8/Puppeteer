@@ -111,3 +111,28 @@ async fn a_report_that_names_no_waiting_steer_settles_nothing() {
     report(&registry, 0, true, &sent).await;
     assert_eq!(outcome(task).await, Ok(SteerOutcome::Steered));
 }
+
+// A live session whose turn is over: nothing goes to the engine (Claude would
+// start an untracked turn, Codex would refuse it); the sender sends a follow-up.
+#[tokio::test]
+async fn with_no_turn_in_flight_nothing_is_written() {
+    let (db, registry, mut out) = live(false).await;
+    assert_eq!(steer_run_inner(&db, &registry, message("r1", "use tabs")).await, Ok(SteerOutcome::NoTurn));
+    assert!(next_line(&mut out).await.is_none());
+    assert!(log_of(&registry, "r1").await.is_empty());
+    let reg = registry.lock().await;
+    let gate = &reg.get("r1").unwrap().turn_gate;
+    assert!(!gate.busy && gate.steer_waiters.is_empty());
+}
+
+// The session is over (its input closed, or the run no longer registered):
+// nothing is written, and the sender resumes it with a follow-up.
+#[tokio::test]
+async fn a_session_that_is_over_reads_as_ended() {
+    let (db, registry, mut out) = live(true).await;
+    registry.lock().await.get_mut("r1").unwrap().stdin = None;
+    assert_eq!(steer_run_inner(&db, &registry, message("r1", "use tabs")).await, Ok(SteerOutcome::Ended));
+    assert!(next_line(&mut out).await.is_none());
+    registry.lock().await.remove("r1");
+    assert_eq!(steer_run_inner(&db, &registry, message("r1", "use tabs")).await, Ok(SteerOutcome::Ended));
+}

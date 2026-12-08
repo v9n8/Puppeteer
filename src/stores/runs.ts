@@ -10,6 +10,7 @@ import { i18n } from '@/i18n'
 import { modelBlockedError } from '@/lib/enabledModels'
 import { backendErrorMessage } from '@/lib/backendError'
 import { applyRunTitle } from '@/lib/runTitle'
+import { parseSteerOutcome, type SteerOutcome } from '@/lib/steerReturn'
 import { applyArchived, type ArchiveOutcome } from '@/lib/runArchive'
 import { keptByClearAll } from '@/lib/runKeep'
 import { compareRuns, mergeKeepingOrder as mergeRunsKeepingOrder, touchRunOrder } from '@/lib/runOrder'
@@ -468,17 +469,21 @@ export const useRunsStore = defineStore('runs', () => {
     return turn ?? null
   }
 
-  /** Steer (D4-06): add instructions to the turn in flight; starts no turn. */
+  /**
+   * Steer (D4-06): add instructions to the turn in flight; starts no turn.
+   * Resolves once the engine answered on it: whether it landed, or why not.
+   */
   async function steerRun(
     run_id: string,
     content: string,
     images?: ImageAttachment[],
     override_budget?: boolean,
-  ): Promise<void> {
-    await invoke('steer_run', {
+  ): Promise<SteerOutcome> {
+    const outcome = parseSteerOutcome(await invoke<unknown>('steer_run', {
       payload: { run_id, content, images: images ?? [], override_budget: override_budget ?? false },
-    })
+    }))
     touchRun(run_id)
+    return outcome
   }
 
   async function listSnapshots(run_id: string): Promise<RunSnapshot[]> {

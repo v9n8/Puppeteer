@@ -9,7 +9,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
 import { transcriptMarkdownSources } from '@/lib/selectionSurface'
 import {
-  composeWithQuotes, entryOrTextQuote, fileQuote, quoteInput, type DraftQuote, type QuoteSource,
+  composeWithQuotes, entryOrTextQuote, fileQuote, type DraftQuote, type QuoteSource,
 } from '@/lib/quote'
 import type { QuoteAnchor } from '@/lib/quoteAnchor'
 import { appendQuoteToDraft, registerQuoteComposer } from '@/lib/quoteAppend'
@@ -46,6 +46,7 @@ import { useQuotaNotice } from './useQuotaNotice'
 import { useComposerAttachments } from './useComposerAttachments'
 import { useComposerMention } from './useComposerMention'
 import { useComposerQueue } from './useComposerQueue'
+import { useComposerDelivery } from './useComposerDelivery'
 import { clickLeavesRunSettings } from './useRunSettingsPanel'
 
 /** One message on its way out, whether typed in the composer or taken from the queue. */
@@ -1129,7 +1130,6 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     steer = false,
   ): Promise<'sent' | 'declined' | 'failed'> {
     const isFetched = currentStatus.value === 'fetched'
-    const wasRunning = currentStatus.value === 'running'
     const runEngine =
       (!isFetched && (loadedRunEngine.value || currentRun.value?.engine)) || effectiveEngine.value
     sendingFollowUp.value = true
@@ -1138,6 +1138,8 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       // decline nothing is pushed and no "thinking" indicator appears.
       const override = await preflightBudget(runEngine)
       if (override === null) return 'declined'
+      // Read now, not before the dialog: the turn may have ended while it was open.
+      const running = (live.get(id)?.status ?? runsStore.runs.find((r) => r.id === id)?.status) === 'running'
 
       const { text, images, filePaths, quotes } = take()
       // The quotes go to the model as blockquotes ahead of the text, as they did
@@ -1160,37 +1162,10 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
 
       // Show the user message right away in the timeline (running / resume paths).
       const sent = live.pushUser(id, projectId.value, prompt, images)
-      // A steer starts no turn of its own, so its quotes stay plain text.
-      const quoteSet = quotes.length && !(steer && wasRunning) ? crypto.randomUUID() : null
-      if (quoteSet && sent.kind === 'user') {
-        sent.quoteSet = quoteSet
-        noteSentQuotes(id, quoteSet, quotes)
-      }
       stickToBottom.value = true // re-pin: the user just sent a message
       scrollMemory.forget(id)
       scrollOutputToBottom()
-
-      if (!wasRunning) {
-        live.setStatus(id, 'running')
-        setLocalRunStatus(id, 'running')
-        await live.startListening(id, projectId.value)
-        const { effort, style } = chips.chipOverrides(runEngine)
-        await runsStore.resumeRun(id, permissionMode.value || undefined, modelOverride.value || undefined, override, effort, resumeStyleFor(prompt, style))
-      }
-
-      if (steer && wasRunning) {
-        // No turn of its own, so no snapshot and no "Rewind to here".
-        await runsStore.steerRun(id, prompt, images, override)
-      } else {
-        const turn = await runsStore.sendUserMessage(
-          id, prompt, images, override, quoteSet ? { set: quoteSet, items: quotes.map(quoteInput) } : undefined,
-        )
-        if (wasRunning) live.noteTurnSent(id)
-        // The snapshot turn it was logged under: "Rewind to here" finds it by this.
-        if (turn !== null && sent.kind === 'user') sent.turn = turn
-        if (quoteSet) void loadQuotes(id)
-      }
-      return 'sent'
+      return await deliver(id, { prompt, images, quotes, override, steer, running, sent, runEngine })
     } catch (e) {
       live.appendOutput(id, t('run.sendFailed', { error: String(e) }))
       return 'failed'
@@ -1198,6 +1173,14 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       sendingFollowUp.value = false
     }
   }
+
+  const { deliver } = useComposerDelivery({ live, runsStore, noteSentQuotes, loadQuotes, async resume(id, prompt, runEngine, override) {
+    live.setStatus(id, 'running')
+    setLocalRunStatus(id, 'running')
+    await live.startListening(id, projectId.value)
+    const { effort, style } = chips.chipOverrides(runEngine)
+    await runsStore.resumeRun(id, permissionMode.value || undefined, modelOverride.value || undefined, override, effort, resumeStyleFor(prompt, style))
+  } })
 
   // ── Message queue (UX-25): useComposerQueue ───────────────────────────────
   const {
