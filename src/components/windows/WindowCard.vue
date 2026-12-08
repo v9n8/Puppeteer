@@ -1,14 +1,15 @@
 <script setup lang="ts">
 // One private window in the "Open windows" overlay: a thumbnail of the window (macOS) or
 // else a big icon of its kind, its name, a second line and, for a session, what it
-// is doing. The vault's card is the lock icon and nothing else (see cardsFrom).
+// is doing. The vault's card is the lock icon and nothing else (see cardsFrom). A permission
+// window's card has no close button: closing that window denies its request.
 // A round checkbox marks it for the actions on several windows (WindowsSelectionBar);
 // dragged onto the drop strip it moves back to the main window (useWindowsDrag).
 import { computed, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   AppWindow, ArrowLeftRight, CalendarDays, Check, FileText, GitPullRequest,
-  LockKeyhole, MessageSquare, Monitor, Settings, Slack, SquareArrowDownLeft, StickyNote, X,
+  LockKeyhole, MessageSquare, Monitor, Settings, ShieldQuestion, Slack, SquareArrowDownLeft, StickyNote, X,
 } from 'lucide-vue-next'
 import type { Thumb } from '@/lib/windowThumbs'
 import type { WindowCard } from '@/lib/windowsOverlay'
@@ -65,6 +66,7 @@ const icon = computed<Component>(() => {
     case 'file': return FileText
     case 'secret': return LockKeyhole
     case 'remote': return Monitor
+    case 'permission': return ShieldQuestion
     default: return SCREEN_ICONS[props.card.label] ?? AppWindow
   }
 })
@@ -141,6 +143,7 @@ const badge = computed(() => {
         class="absolute left-8 top-1.5 inline-flex h-[22px] items-center rounded-full bg-primary/12 px-2 text-[13px] font-medium text-primary"
       >{{ t('windows.here') }}</span>
       <button
+        v-if="card.canClose"
         type="button"
         class="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-md bg-background/80 text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100"
         :class="selected ? 'opacity-100' : ''"

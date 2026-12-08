@@ -10,6 +10,8 @@ defineProps<{
   count: number
   /** Of them, the ones that can move back to the main window. */
   mergeable: number
+  /** Of them, the ones the overlay may close (not a permission window). */
+  closable: number
   /** A selection box is being dragged: the count follows it and Esc puts the old marks back. */
   boxing?: boolean
 }>()
@@ -37,9 +39,9 @@ const { t } = useI18n()
       <Minus class="h-4 w-4" aria-hidden="true" />
       {{ t('windows.minimize') }}
     </Button>
-    <Button variant="outline" size="xs" class="gap-1.5 text-[13px]" @click="emit('close')">
+    <Button variant="outline" size="xs" class="gap-1.5 text-[13px]" :disabled="closable === 0" @click="emit('close')">
       <X class="h-4 w-4" aria-hidden="true" />
-      {{ t('windows.sel.close', { count }) }}
+      {{ t('windows.sel.close', { count: closable }) }}
     </Button>
     <Button variant="ghost" size="xs" class="text-[13px]" @click="emit('clear')">{{ t('windows.sel.clear') }}</Button>
     <span class="text-muted-foreground"><kbd>Esc</kbd> {{ t(boxing ? 'windows.foot.cancelBox' : 'windows.foot.clear') }}</span>

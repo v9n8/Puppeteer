@@ -29,7 +29,7 @@ import {
   isCloseCardKey, runMergeBack, cycleSelection, filterCards, flattenGroups, groupCards, initialSelection,
   moveSelection, parseGroupBy, selectionAfterClose, type GroupBy, type MoveDirection, type WindowTargeted,
 } from '@/lib/windowsOverlay'
-import { markAll, mergePlan, pruneMarks, rangeMark, toggleMark } from '@/lib/windowsSelection'
+import { closableLabels, markAll, mergePlan, pruneMarks, rangeMark, toggleMark } from '@/lib/windowsSelection'
 import { useOpenWindowsStore } from '@/stores/openWindows'
 
 const props = withDefaults(defineProps<{
@@ -82,9 +82,13 @@ const closeTip = computed(() => t('windows.closeWindowTip', { keys: keysClose.va
 const keysMarkAll = computed(() => formatAccelerator('CmdOrCtrl+A', IS_MAC))
 const canMergeAny = computed(() => store.cards.some((c) => c.canMerge))
 const mergeableMarks = computed(() => store.cards.filter((c) => c.canMerge && marks.value.has(c.label)).length)
+// A permission window is left out: closing it denies its request, so only the window itself does that.
 const closeLabels = computed(() =>
-  confirmClose.value === 'marked' ? [...marks.value] : store.cards.map((c) => c.label),
+  closableLabels(store.cards, confirmClose.value === 'marked' ? marks.value : store.cards.map((c) => c.label)),
 )
+const canCloseAny = computed(() => store.cards.some((c) => c.canClose))
+const closableMarks = computed(() => closableLabels(store.cards, marks.value).length)
+const selectedCanClose = computed(() => !!store.cards.find((c) => c.label === selected.value)?.canClose)
 const confirmTitle = computed(() =>
   confirmClose.value === 'marked'
     ? t('windows.confirm.titleSome', { count: closeLabels.value.length }, closeLabels.value.length)
@@ -168,6 +172,7 @@ async function activate(label: string | null) {
 }
 
 async function closeCard(label: string) {
+  if (closableLabels(store.cards, [label]).length === 0) return
   selected.value = selectionAfterClose(flat.value, label)
   // The card goes when the window is really gone (windows:changed), not now: a window
   // with unsaved changes asks first and may stay.
@@ -462,7 +467,7 @@ onBeforeUnmount(() => {
           variant="outline"
           size="sm"
           class="text-[13px]"
-          :disabled="total === 0"
+          :disabled="!canCloseAny"
           :title="`${t('windows.closeAll')} · ${t('windows.closeAllTip')}`"
           @click="confirmClose = 'all'"
         >
@@ -539,6 +544,7 @@ onBeforeUnmount(() => {
         v-if="marks.size > 0"
         :count="marks.size"
         :mergeable="mergeableMarks"
+        :closable="closableMarks"
         :boxing="!!selectBox"
         @merge="mergeWindows(marks)"
         @minimize="minimizeMarked"
@@ -555,7 +561,7 @@ onBeforeUnmount(() => {
             <span><kbd>Space</kbd> {{ t('windows.foot.mark') }}</span>
             <span><kbd>{{ keysMarkAll }}</kbd> {{ t('windows.foot.markAll') }}</span>
             <span>{{ t('windows.foot.box') }}</span>
-            <span><kbd>{{ keysClose }}</kbd> / <kbd>Delete</kbd> {{ t('windows.foot.close') }}</span>
+            <span v-if="selectedCanClose"><kbd>{{ keysClose }}</kbd> / <kbd>Delete</kbd> {{ t('windows.foot.close') }}</span>
             <span>{{ t('windows.foot.type') }}</span>
             <span><kbd>Esc</kbd> {{ t('windows.foot.exit') }}</span>
           </div>
@@ -580,7 +586,8 @@ onBeforeUnmount(() => {
         <span class="flex-1">{{ t('windows.open') }}</span>
         <span class="text-xs text-muted-foreground">Enter</span>
       </DropdownItem>
-      <DropdownItem :disabled="!menuCard || !menuCard.canMerge" @click="mergeCard(menu!.label)">
+      <!-- A permission window offers neither: it stays a window of its own, and closing it denies the request. -->
+      <DropdownItem v-if="menuCard?.kind !== 'permission'" :disabled="!menuCard || !menuCard.canMerge" @click="mergeCard(menu!.label)">
         <SquareArrowDownLeft class="h-4 w-4" aria-hidden="true" />
         <span class="flex-1">{{ t('windows.mergeBack') }}</span>
       </DropdownItem>
@@ -588,12 +595,14 @@ onBeforeUnmount(() => {
         <Minus class="h-4 w-4" aria-hidden="true" />
         <span class="flex-1">{{ t('windows.minimize') }}</span>
       </DropdownItem>
-      <DropdownSeparator />
-      <DropdownItem variant="destructive" @click="closeCard(menu!.label)">
-        <X class="h-4 w-4" aria-hidden="true" />
-        <span class="flex-1">{{ t('windows.closeWindow') }}</span>
-        <span class="text-xs">{{ keysClose }}</span>
-      </DropdownItem>
+      <template v-if="menuCard?.kind !== 'permission'">
+        <DropdownSeparator />
+        <DropdownItem variant="destructive" @click="closeCard(menu!.label)">
+          <X class="h-4 w-4" aria-hidden="true" />
+          <span class="flex-1">{{ t('windows.closeWindow') }}</span>
+          <span class="text-xs">{{ keysClose }}</span>
+        </DropdownItem>
+      </template>
     </ContextMenu>
 
     <div v-if="confirmClose" class="absolute inset-0 z-10 flex items-center justify-center bg-black/40" @click.self="confirmClose = null">

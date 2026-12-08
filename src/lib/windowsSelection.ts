@@ -76,6 +76,15 @@ export function mergePlan(
   return { merge, skip }
 }
 
+/** Which of `labels` the overlay may close (deduped, order kept); labels with no card are left out. */
+export function closableLabels(
+  cards: readonly Pick<WindowCard, 'label' | 'canClose'>[],
+  labels: Iterable<string>,
+): string[] {
+  const closable = new Set(cards.filter((c) => c.canClose).map((c) => c.label))
+  return [...new Set(labels)].filter((l) => closable.has(l))
+}
+
 /** A rectangle in one coordinate space (the grid's scroll content, for the selection box). */
 export interface Box {
   left: number

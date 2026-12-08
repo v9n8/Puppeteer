@@ -4,8 +4,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  boxBetween, boxHits, boxMarks, edgeScrollStep, markAll, mergePlan, pruneMarks, rangeMark, toggleMark,
+  boxBetween, boxHits, boxMarks, closableLabels, edgeScrollStep, markAll, mergePlan, pruneMarks, rangeMark, toggleMark,
 } from '../windowsSelection.ts'
+import { cardsFrom } from '../windowsOverlay.ts'
 
 const flat = ['a', 'b', 'c', 'd', 'e'].map((label) => ({ label }))
 const sorted = (set) => [...set].sort()
@@ -64,6 +65,44 @@ test('mergePlan: the window running the overlay moves back last', () => {
   assert.deepEqual(mergePlan([{ label: 'remote-desktop', canMerge: false }], ['remote-desktop'], 'remote-desktop'), {
     merge: [], skip: ['remote-desktop'],
   })
+})
+
+// A permission window next to a session, a screen and a file window, built by the overlay's own rules.
+const MIXED = cardsFrom(
+  [
+    { label: 'permission-abc', title: 'Permission', minimized: false },
+    { label: 'session-1', title: 'Fix SSO', minimized: false },
+    { label: 'calendar', title: 'Calendar', minimized: false },
+    { label: 'fileviewer-2', title: 'a.ts', minimized: false },
+  ],
+  { 'permission-abc': { runId: 'r1' }, 'session-1': { runId: 'r1' }, 'fileviewer-2': { runId: 'r1' } },
+  {},
+  'main',
+  { nameOf: (label, title) => title || label, projectNameOf: () => '', screenSub: () => '' },
+)
+
+test('mergePlan: a permission window is skipped, never moved back', () => {
+  const plan = mergePlan(MIXED, MIXED.map((c) => c.label), null)
+  assert.deepEqual(plan.skip, ['permission-abc'])
+  assert.deepEqual(sorted(plan.merge), ['calendar', 'fileviewer-2', 'session-1'])
+})
+
+test('closableLabels: a permission window is never closed from the overlay', () => {
+  // One card (its X, Delete, ⌘W, the menu).
+  assert.deepEqual(closableLabels(MIXED, ['permission-abc']), [])
+  assert.deepEqual(closableLabels(MIXED, ['session-1']), ['session-1'])
+  // The marked cards.
+  assert.deepEqual(closableLabels(MIXED, new Set(['calendar', 'permission-abc'])), ['calendar'])
+  // "Close all windows".
+  assert.deepEqual(
+    closableLabels(MIXED, MIXED.map((c) => c.label)),
+    ['calendar', 'fileviewer-2', 'session-1'],
+  )
+})
+
+test('closableLabels: order kept, repeats and windows already gone left out', () => {
+  const cards = [{ label: 'b', canClose: true }, { label: 'a', canClose: true }]
+  assert.deepEqual(closableLabels(cards, ['a', 'gone', 'b', 'a']), ['a', 'b'])
 })
 
 // Selection box (UR-72): touching a card marks it; ⇧ / ⌘ adds to the marks from before.

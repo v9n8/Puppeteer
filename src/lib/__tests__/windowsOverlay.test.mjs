@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   GROUP_STORAGE_KEY, META_STORAGE_KEY, RECENT_STORAGE_KEY, RUN_STATUS_STORAGE_KEY,
-  canMergeBack, cardsFrom, isCloseCardKey, registerMergeBack, runMergeBack, cycleSelection, filterCards, flattenGroups, fold, groupCards,
+  canMergeBack, cardsFrom, hasOwnOverlay, isCloseCardKey, registerMergeBack, runMergeBack, cycleSelection, filterCards, flattenGroups, fold, groupCards,
   initialSelection, kindOfLabel, moveSelection, parseGroupBy, parseMeta, parseRecent,
   parseRunStatuses, runStatusOf, selectionAfterClose, touchRecent,
 } from '../windowsOverlay.ts'
@@ -23,10 +23,18 @@ test('storage keys are the ones the issue fixed', () => {
   assert.ok(RECENT_STORAGE_KEY && RUN_STATUS_STORAGE_KEY && GROUP_STORAGE_KEY)
 })
 
-test('kindOfLabel: no card for the main window, the permission prompts and the bridge', () => {
-  for (const l of ['main', 'permission-prompt', 'permission-abc', 'remote-bridge', 'remote-permission-abc']) {
-    assert.equal(kindOfLabel(l), null, l)
-  }
+test('kindOfLabel: no card for the main window and the bridge', () => {
+  for (const l of ['main', 'remote-bridge']) assert.equal(kindOfLabel(l), null, l)
+})
+
+test('kindOfLabel: a permission window is a private window, here or controlled from another machine', () => {
+  assert.equal(kindOfLabel('permission-abc'), 'permission')
+  assert.equal(kindOfLabel('remote-permission-abc'), 'permission')
+})
+
+test('hasOwnOverlay: the permission window and the main window run no overlay of their own', () => {
+  for (const l of ['permission-abc', 'remote-permission-abc', 'main']) assert.equal(hasOwnOverlay(l), false, l)
+  for (const l of ['session-1', 'calendar', 'fileviewer-2', 'remote-desktop']) assert.equal(hasOwnOverlay(l), true, l)
 })
 
 test('kindOfLabel: kinds by label', () => {
@@ -50,6 +58,13 @@ test('canMergeBack: every window with its own Move back control', () => {
   assert.ok(!canMergeBack('fileviewer-1'))
   assert.ok(!canMergeBack('fileviewer-1', { projectId: 'p1' }))
   assert.ok(canMergeBack('fileviewer-1', { runId: 'r1' }))
+})
+
+test('canMergeBack: a permission window never moves back, even with a run', () => {
+  for (const l of ['permission-abc', 'remote-permission-abc']) {
+    assert.equal(canMergeBack(l), false, l)
+    assert.equal(canMergeBack(l, { runId: 'r1', projectId: 'p1' }), false, l)
+  }
 })
 
 test('runMergeBack runs what the window registered, and nothing after it unregisters', async () => {
@@ -84,13 +99,14 @@ test('isCloseCardKey: Delete is a text key while the filter has text', () => {
 
 test('cardsFrom: drops the main window and builds the second lines', () => {
   const cards = cardsFrom(
-    [win('main'), win('permission-x'), win('session-a', 'Fix SSO'), win('fileviewer-b', 'refresh.ts', true), win('pr-inbox', 'PR Reviews'), win('remote-desktop', 'mac-mini')],
+    [win('main'), win('remote-bridge'), win('session-a', 'Fix SSO'), win('fileviewer-b', 'refresh.ts', true), win('pr-inbox', 'PR Reviews'), win('remote-desktop', 'mac-mini')],
     { 'session-a': { projectId: 'p1', runId: 'r1' }, 'fileviewer-b': { projectId: 'p1', folder: 'src/auth' } },
     { r1: 'waiting' },
     'session-a',
     ctx,
   )
   assert.deepEqual(cards.map((c) => c.label), ['fileviewer-b', 'pr-inbox', 'remote-desktop', 'session-a'])
+  for (const c of cards) assert.equal(c.canClose, true, c.label)
   const byLabel = Object.fromEntries(cards.map((c) => [c.label, c]))
   assert.equal(byLabel['session-a'].sub, 'Puppeteer')
   assert.equal(byLabel['session-a'].status, 'waiting')
@@ -120,6 +136,56 @@ test('cardsFrom: the vault card carries no title, sub-line, project or status (Q
 test('cardsFrom: a session with no known status shows no badge (nothing guessed)', () => {
   const [card] = cardsFrom([win('session-a', 'x')], { 'session-a': { projectId: 'p1', runId: 'r9' } }, {}, 'main', ctx)
   assert.equal(card.status, undefined)
+})
+
+test('cardsFrom: a permission window reads as its own title, its Project and the status of its run', () => {
+  const [card] = cardsFrom(
+    [win('permission-abc', 'Permission — Fix SSO', true)],
+    { 'permission-abc': { projectId: 'p1', runId: 'r1' } },
+    { r1: 'waiting' },
+    'main',
+    { ...ctx, nameOf: (label, title) => `named ${title}` },
+  )
+  assert.equal(card.kind, 'permission')
+  assert.equal(card.title, 'named Permission — Fix SSO')
+  assert.equal(card.sub, 'Puppeteer')
+  assert.equal(card.projectName, 'Puppeteer')
+  assert.equal(card.status, 'waiting')
+  assert.equal(card.minimized, true)
+  assert.equal(card.canMerge, false)
+  assert.equal(card.canClose, false)
+})
+
+test('cardsFrom: a permission window of an unknown Project has an empty second line', () => {
+  const [card] = cardsFrom(
+    [win('remote-permission-abc', 'Question')],
+    { 'remote-permission-abc': { projectId: 'p-elsewhere', runId: 'r1' } },
+    {},
+    'main',
+    ctx,
+  )
+  assert.equal(card.kind, 'permission')
+  assert.equal(card.sub, '')
+  assert.equal(card.projectName, undefined)
+  assert.equal(card.status, undefined)
+})
+
+test('groupCards: a permission window sits with the sessions, and under its Project', () => {
+  const cards = cardsFrom(
+    [win('permission-a', 'Permission'), win('permission-b', 'Question'), win('session-c', 'x'), win('calendar', 'c')],
+    { 'permission-a': { projectId: 'p1', runId: 'r1' }, 'permission-b': { runId: 'r2' }, 'session-c': { projectId: 'p1' } },
+    {},
+    'main',
+    ctx,
+  )
+  assert.deepEqual(
+    groupCards(cards, 'type').map((g) => [g.key, g.cards.map((c) => c.label)]),
+    [['screen', ['calendar']], ['session', ['permission-a', 'permission-b', 'session-c']]],
+  )
+  assert.deepEqual(
+    groupCards(cards, 'project').map((g) => [g.key, g.cards.map((c) => c.label)]),
+    [['Puppeteer', ['permission-a', 'session-c']], ['none', ['calendar', 'permission-b']]],
+  )
 })
 
 test('fold: case and Vietnamese accents are ignored', () => {

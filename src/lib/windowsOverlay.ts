@@ -3,7 +3,7 @@
 // selection. No Vue / Tauri / `@/` imports so `node --test` can load it
 // (src/lib/__tests__/windowsOverlay.test.mjs).
 
-export type WindowKindTag = 'session' | 'file' | 'screen' | 'remote' | 'secret'
+export type WindowKindTag = 'session' | 'file' | 'screen' | 'remote' | 'secret' | 'permission'
 export type WindowRunStatus = 'running' | 'waiting' | 'error'
 
 /** What the opener of a window knew about it; the rest is derived from the label. */
@@ -25,6 +25,8 @@ export interface WindowCard {
   minimized: boolean
   isHere: boolean
   canMerge: boolean
+  /** Closing it here is allowed. A permission window closes only from itself: closing it denies the request. */
+  canClose: boolean
 }
 
 export interface WindowInfo {
@@ -68,20 +70,12 @@ export const RUN_STATUS_STORAGE_KEY = 'puppeteer.windowRunStatus'
 export const GROUP_STORAGE_KEY = 'puppeteer.windowOverlayGroup'
 const MAX_RECENT = 20
 
-/** Windows that never get a card: the main one and the two transient ones. */
-function isExcluded(label: string): boolean {
-  const own = label.startsWith('remote-') && label !== 'remote-desktop' ? label.slice('remote-'.length) : label
-  return (
-    label === 'main' ||
-    label === 'remote-bridge' ||
-    own === 'permission-prompt' ||
-    own.startsWith('permission-')
-  )
-}
-
-/** The kind of a window by its label, or null when it is not a "private window" (no card). */
+/** The kind of a window by its label, or null when it is not a "private window" (no card): the main one and the bridge. */
 export function kindOfLabel(label: string): WindowKindTag | null {
-  if (isExcluded(label)) return null
+  if (label === 'main' || label === 'remote-bridge') return null
+  // The permission window of a run (lib/permissionWindow.ts), also when the run is on another machine.
+  const own = label.startsWith('remote-') ? label.slice('remote-'.length) : label
+  if (own.startsWith('permission-')) return 'permission'
   // The remote-desktop window and the windows it opens (lib/ipc/windows.ts).
   if (label.startsWith('remote-')) return 'remote'
   if (label.startsWith('session-')) return 'session'
@@ -102,9 +96,19 @@ const MERGE_BACK_LABELS: readonly string[] = [
  */
 export function canMergeBack(label: string, meta?: WindowMeta): boolean {
   const kind = kindOfLabel(label)
+  if (kind === 'permission') return false
   if (kind === 'session') return true
   if (kind === 'file') return !!meta?.runId
   return MERGE_BACK_LABELS.includes(label)
+}
+
+/**
+ * Whether the window mounts an "Open windows" overlay of its own (AppPopoutHost.vue): every private
+ * window but the permission one. The main window has one too, but is reached another way.
+ */
+export function hasOwnOverlay(label: string): boolean {
+  const kind = kindOfLabel(label)
+  return kind !== null && kind !== 'permission'
 }
 
 // The window's own "Move back" control (MergeBackButton, the session header, the file viewer) registers
@@ -157,6 +161,7 @@ export function cardsFrom(
     const base = {
       label: w.label, kind, minimized: w.minimized, isHere: w.label === hereLabel,
       canMerge: canMergeBack(w.label, meta[w.label]),
+      canClose: kind !== 'permission',
     }
     // The vault never shows anything of its content: no OS title, no meta, no status (QĐ-18).
     if (kind === 'secret') {
@@ -167,10 +172,10 @@ export function cardsFrom(
     const projectName = m.projectId ? ctx.projectNameOf(m.projectId) : ''
     const title = ctx.nameOf(w.label, w.title)
     let sub = ''
-    if (kind === 'session') sub = projectName
+    if (kind === 'session' || kind === 'permission') sub = projectName
     else if (kind === 'file') sub = [projectName, m.folder].filter(Boolean).join(' · ')
     else sub = ctx.screenSub(w.label, w.title)
-    const status = kind === 'session' && m.runId ? statuses[m.runId] : undefined
+    const status = (kind === 'session' || kind === 'permission') && m.runId ? statuses[m.runId] : undefined
     cards.push({ ...base, title, sub, ...(projectName ? { projectName } : {}), ...(status ? { status } : {}) })
   }
   return cards.sort((a, b) => a.label.localeCompare(b.label))
@@ -195,7 +200,7 @@ export function filterCards(cards: readonly WindowCard[], query: string): Window
 const TYPE_ORDER = ['session', 'remote', 'screen']
 
 function typeKey(kind: WindowKindTag): string {
-  return kind === 'session' ? 'session' : kind === 'remote' ? 'remote' : 'screen'
+  return kind === 'session' || kind === 'permission' ? 'session' : kind === 'remote' ? 'remote' : 'screen'
 }
 
 /**

@@ -3,7 +3,7 @@
 import { emit } from '@tauri-apps/api/event'
 import { WebviewWindow, getAllWebviewWindows } from '@tauri-apps/api/webviewWindow'
 import { useOpenWindowsStore } from '@/stores/openWindows'
-import { WINDOWS_OVERLAY_OPEN, WINDOW_MERGE_REQUEST, kindOfLabel, type WindowTargeted } from '@/lib/windowsOverlay'
+import { WINDOWS_OVERLAY_OPEN, WINDOW_MERGE_REQUEST, hasOwnOverlay, type WindowTargeted } from '@/lib/windowsOverlay'
 
 /** Raise a window: out of the Dock, shown, focused. False when it is mid-teardown. */
 export async function raiseWindow(label: string): Promise<boolean> {
@@ -43,7 +43,7 @@ export async function openOverlayOnFocusedWindow(): Promise<void> {
   let target = 'main'
   try {
     for (const w of await getAllWebviewWindows()) {
-      if (w.label !== 'main' && kindOfLabel(w.label) && (await w.isFocused())) {
+      if (hasOwnOverlay(w.label) && (await w.isFocused())) {
         target = w.label
         break
       }
