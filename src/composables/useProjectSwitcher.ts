@@ -16,7 +16,7 @@ import { previousProject } from '@/lib/projectSwitcher'
 
 // Module-level: one popover per window, opened from the menu as well as its button.
 const open = ref(false)
-// One session at a time: a held ⌘T must not create a pile of them.
+// One session at a time: a held ⌘N must not create a pile of them.
 let creating = false
 
 export function useProjectSwitcher() {
@@ -75,7 +75,7 @@ export function useProjectSwitcher() {
   }
 
   /**
-   * The app-wide New Session (⌘T) off the project screen: in the project on
+   * The app-wide New Session (⌘N) off the project screen: in the project on
    * screen, else the last one used; with neither, the switcher opens to pick one.
    */
   function newSessionAnywhere() {

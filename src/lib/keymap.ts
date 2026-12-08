@@ -33,7 +33,7 @@ export const OPEN_WINDOWS_ACTION = 'window.openWindows'
 export const DEFAULT_KEYMAP: Readonly<Record<string, string>> = {
   'go./settings': 'CmdOrCtrl+,',
   [PALETTE_ACTION]: 'CmdOrCtrl+K',
-  [NEW_SESSION_ACTION]: 'CmdOrCtrl+T',
+  [NEW_SESSION_ACTION]: 'CmdOrCtrl+N',
   // Not ⌘` (AWOG's key): macOS uses it to cycle an app's windows, and the
   // pop-outs need that, so it is reserved below; ⌥ is added instead.
   [PREVIOUS_PROJECT_ACTION]: 'CmdOrCtrl+Alt+`',

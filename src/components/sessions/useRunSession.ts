@@ -111,7 +111,7 @@ function useRunViewLifecycle(s: RunSession) {
     nextTick(autoResizeComposer)
     document.addEventListener('mousedown', onRunSettingsPointerDown)
     document.addEventListener('mousedown', onAccountMenuPointerDown)
-    // File → New Session (⌘T). Bound on top of the app-wide one (App.vue) while
+    // File → New Session (⌘N). Bound on top of the app-wide one (App.vue) while
     // this screen is open, so the new session keeps the composer's engine choice.
     unbindNewSessionMenu = registerMenuAction('file.newSession', () => {
       void handleNewSession()

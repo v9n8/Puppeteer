@@ -150,13 +150,13 @@ test('resolveKeymap: one set of keys, one action — a change beats a default, t
   assert.equal(resolveKeymap(ACTIONS, keymap, false).has('go./projects'), false)
 })
 
-test('defaults: every one usable on both platforms, no two on the same keys (UX-09 ⌘T, ⌥⌘`)', () => {
+test('defaults: every one usable on both platforms, no two on the same keys (UX-09 ⌘N, ⌥⌘`)', () => {
   const ids = Object.keys(DEFAULT_KEYMAP)
   for (const isMac of [true, false]) {
     for (const id of ids) assert.equal(acceleratorProblem(DEFAULT_KEYMAP[id], isMac), null, `${id} on ${isMac ? 'mac' : 'other'}`)
     assert.equal(resolveKeymap(ids, {}, isMac).size, ids.length, 'none dropped as a duplicate')
   }
-  assert.equal(DEFAULT_KEYMAP[NEW_SESSION_ACTION], 'CmdOrCtrl+T')
+  assert.equal(DEFAULT_KEYMAP[NEW_SESSION_ACTION], 'CmdOrCtrl+N')
   assert.equal(DEFAULT_KEYMAP[PREVIOUS_PROJECT_ACTION], 'CmdOrCtrl+Alt+`')
   // AWOG's ⌘` stays the macOS window cycler, so it can't be the default there.
   assert.equal(acceleratorProblem('CmdOrCtrl+`', true), 'reserved')
