@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   DEFAULT_OPEN_MODE, DETACHABLE_SCREENS, PLACEMENT_STORAGE_KEY,
-  centerBounds, fitBounds, openModeOf, openModesOf, parsePlacements, serializePlacements,
+  centerBounds, fitBounds, notesOpenMode, openModeOf, openModesOf, parsePlacements, serializePlacements,
   withBounds, withOpenMode,
 } from '../windowPlacementCore.ts'
 
@@ -82,6 +82,20 @@ test('openModeOf falls back to the default; secret notes and file transfer defau
   assert.equal(openModeOf({ 'secret-notes': { mode: 'main' } }, 'secret-notes'), 'main')
   // Only bounds saved: the mode is still the default.
   assert.equal(openModeOf({ slack: { bounds: MAIN } }, 'slack'), 'main')
+})
+
+test('notesOpenMode: a saved Notes choice wins, then Secret notes saved as its own window, else main', () => {
+  assert.equal(notesOpenMode({ notes: { mode: 'main' }, 'secret-notes': { mode: 'window' } }), 'main')
+  assert.equal(notesOpenMode({ notes: { mode: 'window' } }), 'window')
+  assert.equal(notesOpenMode({ 'secret-notes': { mode: 'window' } }), 'window')
+  assert.equal(notesOpenMode({}), 'main')
+  // Secret notes merged back, or only its bounds saved: no choice of a window.
+  assert.equal(notesOpenMode({ 'secret-notes': { mode: 'main' } }), 'main')
+  assert.equal(notesOpenMode({ 'secret-notes': { bounds: MAIN } }), 'main')
+  assert.equal(notesOpenMode({ notes: { bounds: MAIN }, 'secret-notes': { mode: 'window' } }), 'window')
+  // Read from storage as the app reads it.
+  const stored = serializePlacements({ local: { 'secret-notes': { mode: 'window' } }, remote: {} })
+  assert.equal(notesOpenMode(parsePlacements(stored).local), 'window')
 })
 
 test('openModesOf lists every detachable screen', () => {

@@ -1,5 +1,5 @@
 // Addresses of the Notes and Slack screens in the main window
-// (`/notes?id=`, `/slack?id=&project=&add=1`). Pure (no Vue,
+// (`/notes?scope=&project=&id=`, `/slack?id=&project=&add=1`). Pure (no Vue,
 // Tauri or `@/` imports) so `node --test` can load it. The route guard, the
 // "open this note / thread" helpers and Merge back all build and read them here.
 
@@ -11,6 +11,11 @@ export interface ItemScreenLocation {
   projectId?: string | null
   /** The note / thread to select. */
   id?: string | null
+}
+
+export interface NotesLocation extends ItemScreenLocation {
+  /** Regular (the default, left out of the address), All or Secret (lib/notesScope). */
+  scope?: 'regular' | 'all' | 'secret'
 }
 
 export interface SlackLocation extends ItemScreenLocation {
@@ -30,8 +35,9 @@ function itemQuery(loc: ItemScreenLocation): Record<string, string> {
   return q
 }
 
-export function notesPath(loc: ItemScreenLocation = {}): string {
-  return withQuery(NOTES_PATH, itemQuery(loc))
+export function notesPath(loc: NotesLocation = {}): string {
+  const scope: Record<string, string> = loc.scope && loc.scope !== 'regular' ? { scope: loc.scope } : {}
+  return withQuery(NOTES_PATH, { ...scope, ...itemQuery(loc) })
 }
 
 export function slackPath(loc: SlackLocation = {}): string {

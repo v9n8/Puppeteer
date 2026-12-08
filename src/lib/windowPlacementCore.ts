@@ -102,6 +102,17 @@ export function openModeOf(map: PlacementMap, screen: DetachableScreen): OpenMod
   return map[screen]?.mode ?? DEFAULT_OPEN_MODE[screen]
 }
 
+/**
+ * Where the one Notes screen opens (NT-06, DEC-6). Notes and Secret notes used to be
+ * two screens: a mode saved for Notes wins; else Secret notes saved as its own window
+ * keeps the merged screen there (its default `window` is not a choice); else the main window.
+ */
+export function notesOpenMode(map: PlacementMap): OpenMode {
+  const notes = map.notes?.mode
+  if (notes) return notes
+  return map['secret-notes']?.mode === 'window' ? 'window' : 'main'
+}
+
 /** The open mode of every detachable screen (defaults filled in). */
 export function openModesOf(map: PlacementMap): Record<DetachableScreen, OpenMode> {
   const modes = { ...DEFAULT_OPEN_MODE }

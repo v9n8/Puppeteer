@@ -170,6 +170,14 @@ test('the Secret vault window is excluded, by query flag or label', () => {
   assert.equal(isSelectionExcludedWindow('?remote=1', 'remote-secret-notes'), true)
 })
 
+test('the one Notes window (label secret-notes) never gets the bar, whatever its scope', () => {
+  for (const scope of ['', '&scope=all', '&scope=secret', '&scope=regular']) {
+    assert.equal(isSelectionExcludedWindow(`?secretNotesWindow=1${scope}`, 'secret-notes'), true, scope)
+    assert.equal(isSelectionExcludedWindow(`?secretNotesWindow=1${scope}`, null), true, scope)
+  }
+  assert.equal(isSelectionExcludedWindow('', 'secret-notes'), true)
+})
+
 test('other windows are not excluded', () => {
   assert.equal(isSelectionExcludedWindow('', 'main'), false)
   assert.equal(isSelectionExcludedWindow('?fileWindow=1', 'file-viewer'), false)
