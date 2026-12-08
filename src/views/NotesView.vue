@@ -8,7 +8,7 @@
 //
 // The main window also renders sessions and other pages, so leaving the screen
 // locks the vault (an unsaved edit is asked about first).
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import DetachButton from '@/components/app/DetachButton.vue'
 import NotesWorkspace from '@/components/notes/NotesWorkspace.vue'
@@ -38,12 +38,16 @@ const located = ref({ projectId: initial.projectId ?? '', id: initial.id })
 let written = ''
 
 // Asked again (sidebar, ⌘K, a linked note, a reminder) while the screen is open: re-point it.
+// Then settle the address: a re-point that keeps the scope and the filter changes
+// nothing syncUrl watches, and a secret note's id must not stay in the address.
 watch(
   () => route.fullPath,
-  (path) => {
+  async (path) => {
     if (route.path !== NOTES_PATH || path === written) return
     const loc = parseNotesQuery(route.query, on())
-    void workspace.value?.applySelect({ scope: loc.scope, projectId: loc.projectId ?? undefined, id: loc.id })
+    await workspace.value?.applySelect({ scope: loc.scope, projectId: loc.projectId ?? undefined, id: loc.id })
+    await nextTick()
+    syncUrl()
   },
 )
 

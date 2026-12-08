@@ -134,14 +134,18 @@ function onOpenSecret(id: string | null) {
 let guardLive = true
 let statusReads = 0
 
+/** The pane on screen shows the vault unlocked: the guard is on whatever a read says. */
+const paneUnlocked = () => !!vaultPane.value?.unlocked
+
 async function readVaultOpen() {
   const read = ++statusReads
   try {
     const open = (await vaultStatus()).unlocked
     // An older read answering late, or the screen gone: not ours to set any more.
-    if (guardLive && read === statusReads) setVaultOpenHere(open)
+    if (guardLive && read === statusReads) setVaultOpenHere(open || paneUnlocked())
   } catch (e) {
-    // Unknown: the guard keeps what it last knew.
+    // Unknown: the guard keeps what it last knew, but never stays off over an unlocked pane.
+    if (guardLive && read === statusReads && paneUnlocked()) setVaultOpenHere(true)
     console.warn('[notes] vault status read failed', e)
   }
 }
@@ -159,10 +163,14 @@ if (props.mode === 'main') {
     }
     await readVaultOpen()
   })
-  // The pane unlocked, locked or mounted: read again at once.
+  // The pane unlocked, locked or mounted: read again at once; unlocked turns the guard on
+  // before the read answers.
   watch(
     () => vaultPane.value?.unlocked,
-    () => void readVaultOpen(),
+    (unlocked) => {
+      if (unlocked) setVaultOpenHere(true)
+      void readVaultOpen()
+    },
   )
   onBeforeUnmount(() => {
     guardLive = false
