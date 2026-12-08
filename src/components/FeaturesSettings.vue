@@ -1,20 +1,29 @@
 <script setup lang="ts">
 // Settings → "Features": one switch per module; clicking a module lists its
-// props. Locked props are dimmed with the reason, a prop missing a dependency
-// says what it lacks, and "Restore defaults" first lists what it would turn off
+// props. A locked, module-off or degraded prop carries an icon after its name
+// whose tooltip gives the reason (a prop missing a dependency says what it
+// lacks), and "Restore defaults" first lists what it would turn off
 // (a `reset_features` dry run). A switch listed in `CONFIRM_ON` asks before it
 // goes on. The switches are local-only, so a remote-desktop window shows them
 // read-only.
-import { computed, ref } from 'vue'
+import { computed, ref, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronRight, RotateCcw, ToggleRight } from 'lucide-vue-next'
+import { ChevronRight, Lock, PowerOff, RotateCcw, ToggleRight, TriangleAlert } from 'lucide-vue-next'
 import SettingsSectionHead from '@/components/settings/SettingsSectionHead.vue'
-import { Badge, Banner, Button, Card, Spinner, ToggleSwitch } from '@/components/ui'
+import { Badge, Banner, Button, Card, InfoTip, Spinner, ToggleSwitch } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { invoke } from '@/lib/tauri'
 import { isRemoteMode } from '@/lib/ipc/remote'
-import { CMD_RESET_FEATURES, CMD_SET_FEATURE, confirmOnKey, featureRows, type FeatureTree } from '@/lib/featureGate'
+import {
+  CMD_RESET_FEATURES,
+  CMD_SET_FEATURE,
+  confirmOnKey,
+  featureRows,
+  type FeatureReasonKey,
+  type FeatureTree,
+  type PropRow,
+} from '@/lib/featureGate'
 import { useFeaturesStore } from '@/stores/features'
 
 const { t } = useI18n()
@@ -34,9 +43,20 @@ function toggleExpanded(module: string) {
   expanded.value = next
 }
 
+const REASON_ICONS: Record<FeatureReasonKey, Component> = {
+  'features.reason.locked': Lock,
+  'features.reason.module_off': PowerOff,
+  'features.reason.missing_dependency': TriangleAlert,
+}
+
 /** Display name of a module or prop id. */
 function nameOf(id: string): string {
   return features.tree.some((m) => m.module === id) ? t(`features.module.${id}`) : t(`features.prop.${id}`)
+}
+
+/** Why a prop is locked, off with its module or degraded; empty for none. */
+function reasonText(p: PropRow): string {
+  return p.reasonKey ? t(p.reasonKey, { deps: p.degraded.map(nameOf).join(', ') }) : ''
 }
 
 function showError(e: unknown) {
@@ -113,9 +133,9 @@ async function resetDefaults() {
       {{ t('features.settings.loadError', { error: features.error ?? '' }) }}
     </p>
 
-    <div v-else class="divide-y divide-border/60 rounded-lg border border-border/60">
+    <div v-else class="divide-y divide-border/60 overflow-hidden rounded-lg border border-border/60">
       <div v-for="m in rows" :key="m.module">
-        <div class="flex items-center gap-3 px-3.5 py-2.5">
+        <div class="flex items-center gap-3 px-3.5 py-2.5" :class="expanded.has(m.module) && 'bg-muted/40'">
           <button
             type="button"
             class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
@@ -153,17 +173,27 @@ async function resetDefaults() {
           />
         </div>
 
-        <ul v-if="expanded.has(m.module)" class="space-y-2 border-t border-border/40 bg-muted/20 py-2 pl-9 pr-3.5">
-          <li v-for="p in m.props" :key="p.id" class="flex items-start gap-3">
-            <div class="min-w-0 flex-1" :class="p.muted && 'opacity-60'">
-              <p class="text-xs text-foreground">{{ t(`features.prop.${p.id}`) }}</p>
-              <p
-                v-if="p.reasonKey"
-                class="mt-0.5 text-2xs"
-                :class="p.reasonKey === 'features.reason.missing_dependency' ? 'text-warning' : 'text-muted-foreground'"
-              >
-                {{ t(p.reasonKey, { deps: p.degraded.map(nameOf).join(', ') }) }}
-              </p>
+        <ul v-if="expanded.has(m.module)" class="divide-y divide-border/40 border-t border-border/40 bg-muted/20">
+          <li
+            v-for="p in m.props"
+            :key="p.id"
+            class="flex items-center gap-3 py-2 pl-9 pr-3.5 transition-colors hover:bg-accent/50"
+          >
+            <div class="flex min-w-0 flex-1 items-center gap-1.5" :class="p.muted && 'opacity-60'">
+              <span class="min-w-0 text-xs text-foreground">{{ t(`features.prop.${p.id}`) }}</span>
+              <InfoTip v-if="p.reasonKey" :text="reasonText(p)">
+                <template #trigger>
+                  <span
+                    tabindex="0"
+                    role="img"
+                    :aria-label="reasonText(p)"
+                    class="inline-flex cursor-help rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    :class="p.reasonKey === 'features.reason.missing_dependency' ? 'text-warning' : 'text-muted-foreground'"
+                  >
+                    <component :is="REASON_ICONS[p.reasonKey]" class="h-3.5 w-3.5" />
+                  </span>
+                </template>
+              </InfoTip>
             </div>
             <ToggleSwitch
               :checked="p.checked"
