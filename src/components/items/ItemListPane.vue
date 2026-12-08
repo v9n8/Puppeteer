@@ -281,6 +281,20 @@ async function setProject(next: string | null) {
   announce()
 }
 
+/** Status / priority / deadline from the field row: saved at once, no edit mode. */
+async function setFields(patch: Partial<Pick<Note, 'due_date' | 'due_time' | 'priority' | 'status'>>) {
+  const it = item.value
+  if (!it || !Object.keys(patch).length) return
+  notes.error = null
+  // On failure the store has put the old values back.
+  if (!(await notes.setFields(it.id, patch))) {
+    toast.error(t('noteFields.saveFailed', { error: notes.error }))
+    notes.error = null
+    return
+  }
+  announce()
+}
+
 async function remove() {
   const it = item.value
   if (!it) return
@@ -572,7 +586,7 @@ onBeforeUnmount(() => {
         @make-secret="makeSecret"
         @delete="remove"
       />
-      <ItemFields :item="item" @set-project="setProject" />
+      <ItemFields :item="item" @set-project="setProject" @set-fields="setFields" />
       <!-- Zero-height anchor: the ⌘F bar floats over the body's top edge. -->
       <div v-if="findOpen" class="relative z-20 h-0 shrink-0">
         <FindBar :find="find" class="absolute top-2 right-4" />

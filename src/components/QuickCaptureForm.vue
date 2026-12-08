@@ -5,7 +5,8 @@
 // The draft it edits lives in useQuickCapture, not here, so re-rendering
 // doesn't discard a half-written capture. Saving writes straight to the shared
 // SQLite DB via the store and emits `saved` so the host can announce the change
-// to the main window.
+// to the main window. The optional task fields go in a second write after the
+// note exists (add_note stays as it is).
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Input, Textarea, AppSelect } from '@/components/ui'
@@ -14,6 +15,8 @@ import { useNotesStore } from '@/stores/notes'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuickCapture } from '@/composables/useQuickCapture'
 import { isImeKey } from '@/lib/imeKey'
+import { EMPTY_WORK, patchFor, type NoteWorkFields } from '@/lib/noteWork'
+import NoteFieldsSection from '@/components/notes/NoteFieldsSection.vue'
 
 const props = withDefaults(defineProps<{ autofocus?: boolean }>(), { autofocus: true })
 
@@ -32,6 +35,7 @@ const { noteTitle, noteContent, projectId, contextProjectId, runId, clearDraft }
 const NO_PROJECT = ''
 
 const saving = ref(false)
+const fields = ref<NoteWorkFields>({ ...EMPTY_WORK })
 const titleRef = ref<InstanceType<typeof Input> | null>(null)
 const noteBodyRef = ref<InstanceType<typeof Textarea> | null>(null)
 
@@ -65,9 +69,17 @@ async function submit() {
   saving.value = true
   const project = projectId.value || null
   try {
-    await notes.add(noteTitle.value, noteContent.value, project, effectiveRunId.value)
+    const note = await notes.add(noteTitle.value, noteContent.value, project, effectiveRunId.value)
+    const patch = patchFor(EMPTY_WORK, fields.value)
+    // The note is saved either way: a failed field write is reported, and the draft
+    // still clears so a retry can't create the note twice.
+    if (note && Object.keys(patch).length && !(await notes.setFields(note.id, patch))) {
+      toast.error(t('noteFields.saveFailed', { error: notes.error }))
+      notes.error = null
+    }
     toast.success(t('item.noteSaved'))
     clearDraft()
+    fields.value = { ...EMPTY_WORK }
     emit('saved')
     focusFirstField()
   } catch (e) {
@@ -122,5 +134,7 @@ defineExpose({ submit, canSubmit, saving, focus: focusFirstField })
         {{ t('item.runLinked') }}
       </p>
     </div>
+
+    <NoteFieldsSection v-model="fields" class="shrink-0" />
   </div>
 </template>
