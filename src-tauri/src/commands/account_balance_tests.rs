@@ -570,7 +570,7 @@ fn the_balancer_never_touches_a_run() {
 #[test]
 fn the_run_drain_requests_the_snapshots_engine() {
     // AC-18 (wiring half).
-    let src = include_str!("../runs/sidecar.rs").replace("\r\n", "\n");
+    let src = concat!(include_str!("../runs/sidecar.rs"), include_str!("../runs/sidecar/drain_tick.rs"), include_str!("../runs/sidecar/drain_line.rs"), include_str!("../runs/sidecar/drain_result.rs"), include_str!("../runs/sidecar/drain_tail.rs")).replace("\r\n", "\n");
     let start = src.find("(Some(v), \"_puppeteer_usage\")").unwrap();
     let arm = &src[start..start + src[start..].find("quota_stop::on_plan_snapshot").unwrap()];
     assert!(arm.contains("account_balance::request_eval(&app, crate::commands::account_balance::plan_usage_engine(is_codex));"));

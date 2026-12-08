@@ -322,7 +322,7 @@ pub(crate) mod stop_tests {
 
         // The drain tells it: the refused turn's handler publishes once no
         // queued follow-up took its place.
-        let src = include_str!("sidecar.rs").replace("\r\n", "\n");
+        let src = concat!(include_str!("sidecar.rs"), include_str!("sidecar/drain_tick.rs"), include_str!("sidecar/drain_line.rs"), include_str!("sidecar/drain_result.rs"), include_str!("sidecar/drain_tail.rs")).replace("\r\n", "\n");
         let arm = &src[src.find("(Some(_), \"_puppeteer_turn_failed\") => {").unwrap()..];
         let arm = &arm[..arm.find("\n                            }\n").unwrap()];
         let start = arm.find("start_queued_turn(").unwrap();

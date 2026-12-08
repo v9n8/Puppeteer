@@ -322,7 +322,7 @@ async fn a_workers_failed_turn_is_remembered_for_the_hold() {
 /// before the run's status is written (and the conductor told).
 #[test]
 fn the_drain_feeds_the_recorder() {
-    let src = include_str!("../../sidecar.rs").replace("\r\n", "\n");
+    let src = concat!(include_str!("../../sidecar.rs"), include_str!("../../sidecar/drain_tick.rs"), include_str!("../../sidecar/drain_line.rs"), include_str!("../../sidecar/drain_result.rs"), include_str!("../../sidecar/drain_tail.rs")).replace("\r\n", "\n");
     let drain = &src[src.find("pub async fn drain_sidecar(").unwrap()..src.find("async fn drain_trailing_lines<R>(").unwrap()];
     let drain = &format!("{drain}{}", concat!(include_str!("../../sidecar/drain_tail.rs")).replace("\r\n", "\n"));
     let new = drain.find("let mut routing = crate::runs::routing::record::Recorder::new(&db_pool, &run_id, &engine);").unwrap();

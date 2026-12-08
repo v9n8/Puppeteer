@@ -317,7 +317,7 @@ fn run_images_are_recognized_by_name_and_folder() {
 /// source; the mirror writer and the fork are run below.
 #[test]
 fn the_writers_call_the_helpers() {
-    let sidecar = include_str!("sidecar.rs").replace("\r\n", "\n");
+    let sidecar = concat!(include_str!("sidecar.rs"), include_str!("sidecar/drain_tick.rs"), include_str!("sidecar/drain_line.rs"), include_str!("sidecar/drain_result.rs"), include_str!("sidecar/drain_tail.rs")).replace("\r\n", "\n");
     let rewrite = sidecar.find("let (l, parsed) = super::image_assets::rewrite_line(&engine, l, parsed, &images_dir);").expect("drain rewrites");
     let parse = sidecar.find("let parsed = serde_json::from_str::<Value>(&l).ok();").expect("parse");
     let append = sidecar.find("append_log(&log_buf, &format!(\"{}\\n\", l)).await;").expect("append");

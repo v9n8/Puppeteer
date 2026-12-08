@@ -406,7 +406,7 @@ mod tests {
     fn a_finished_turn_stamps_the_run_after_its_status_and_before_run_done() {
         let src = include_str!("sidecar.rs").replace("\r\n", "\n");
         let b = body(&src, "pub async fn drain_sidecar(");
-        let b = &format!("{b}{}", concat!(include_str!("sidecar/drain_tail.rs")).replace("\r\n", "\n"));
+        let b = &format!("{b}{}", concat!(include_str!("sidecar/drain_line.rs"), include_str!("sidecar/drain_tail.rs")).replace("\r\n", "\n"));
         let hook = b.find("super::unread::mark_finished_unread(&app, &db_pool, &run_id).await;").expect("hook");
         assert_eq!(b.matches("unread::mark_finished_unread(").count(), 1);
         assert!(b.find("super::drain_end::settle(").unwrap() < hook, "after the final status is written");

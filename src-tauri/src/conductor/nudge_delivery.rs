@@ -359,8 +359,8 @@ mod tests {
     /// source: it reports each turn's first main-thread activity.
     #[test]
     fn the_drain_reports_a_turns_first_activity() {
-        let drain = include_str!("../runs/sidecar.rs").replace("\r\n", "\n");
-        let gate = &drain[drain.find("if !gate_marked &&").unwrap()..];
+        let drain = concat!(include_str!("../runs/sidecar.rs"), include_str!("../runs/sidecar/drain_tick.rs"), include_str!("../runs/sidecar/drain_line.rs"), include_str!("../runs/sidecar/drain_result.rs"), include_str!("../runs/sidecar/drain_tail.rs")).replace("\r\n", "\n");
+        let gate = &drain[drain.find("if !*gate_marked &&").unwrap()..];
         assert!(gate[..gate.find("// End the turn").unwrap()].contains("cst.main_turn_began(&run_id);"));
     }
 

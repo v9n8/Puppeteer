@@ -252,7 +252,7 @@ mod tests {
     /// goes through [`after_answer`].
     #[test]
     fn the_drain_and_the_answer_path_are_wired() {
-        let drain = concat!(include_str!("sidecar.rs"), include_str!("sidecar/drain_tick.rs"), include_str!("sidecar/drain_result.rs"), include_str!("sidecar/drain_tail.rs")).replace("\r\n", "\n");
+        let drain = concat!(include_str!("sidecar.rs"), include_str!("sidecar/drain_tick.rs"), include_str!("sidecar/drain_line.rs"), include_str!("sidecar/drain_result.rs"), include_str!("sidecar/drain_tail.rs")).replace("\r\n", "\n");
         assert!(drain.contains("result_should_close_stdin(v, live_bg_tasks, user_turn_ended_once)\n                                            && !super::codex_plan_mode::holds_open(&run_id, generation));"));
         assert!(drain.contains("(Some(v), \"_puppeteer_mode_changed\") => super::codex_plan_mode::on_mode_changed(&app, &run_id, v),"));
         let runs = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");

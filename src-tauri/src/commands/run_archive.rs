@@ -337,7 +337,7 @@ mod tests {
         assert!(set.contains("if !outcome.run_ids.is_empty() {\n        notify_lists_changed();"));
         let activity = body("pub(crate) async fn unarchive_on_activity(");
         assert!(activity.contains("notify_lists_changed();\n    true"), "after a real unarchive only");
-        let sidecar = include_str!("../runs/sidecar.rs");
+        let sidecar = concat!(include_str!("../runs/sidecar.rs"), include_str!("../runs/sidecar/drain_tick.rs"), include_str!("../runs/sidecar/drain_line.rs"), include_str!("../runs/sidecar/drain_result.rs"), include_str!("../runs/sidecar/drain_tail.rs"));
         assert!(sidecar.contains("if session_tools.lists_changed(v) {"), "an agent's session tools too");
     }
 }
