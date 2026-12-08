@@ -3,7 +3,8 @@
 // Run: node --test src/lib/__tests__/engineAccounts.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { accountKey, accountRows, loginSteps, SHARED_CODEX_KEY } from '../engineAccounts.ts'
+import { readFileSync } from 'node:fs'
+import { accountKey, accountRows, deviceLoginDetails, isCodexDeviceAuthRefusal, loginSteps, SHARED_CODEX_KEY } from '../engineAccounts.ts'
 
 const acc = (id, extra = {}) => ({
   id, label: id.toUpperCase(), email: null, auth_method: null, status: 'ready', is_default: false, ...extra,
@@ -72,4 +73,41 @@ test('device-code sign-in: the wait starts once the code is there', () => {
   assert.deepEqual(loginSteps({ url: 'https://x', code: 'ABCD-1234', deviceAuth: true }), [
     { key: 'open', state: 'done' }, { key: 'code', state: 'done' }, { key: 'wait', state: 'active' },
   ])
+})
+
+test('device-code sign-in: the link and the code, as they arrive', () => {
+  assert.equal(deviceLoginDetails({ url: 'https://x', code: 'AB-12', deviceAuth: false }), null)
+  assert.deepEqual(deviceLoginDetails({ url: null, code: null, deviceAuth: true }), { url: null, code: null })
+  assert.deepEqual(deviceLoginDetails({ url: 'https://x', code: null, deviceAuth: true }), { url: 'https://x', code: null })
+  assert.deepEqual(deviceLoginDetails({ url: 'https://x', code: 'AB-12', deviceAuth: true }), { url: 'https://x', code: 'AB-12' })
+})
+
+// Invented fixtures: OpenAI's real refusal text has not been seen yet.
+test('a refused device code is told apart from other Codex sign-in failures', () => {
+  for (const s of [
+    'Codex login failed: Error: device code authentication is not enabled for this account',
+    'device_auth disabled by workspace admin',
+    'Error: 403 Forbidden while requesting device code',
+    'Enable device code login in ChatGPT security settings',
+  ]) assert.equal(isCodexDeviceAuthRefusal(s), true, s)
+  for (const s of [
+    'Codex login failed: device code expired',
+    'Codex login failed: error sending request: connection refused',
+    'Codex login failed.',
+    '',
+    '403 Forbidden',
+  ]) assert.equal(isCodexDeviceAuthRefusal(s), false, s)
+})
+
+test('locales: the "another machine" label and the new sign-in strings in en and vi', () => {
+  const login = (lang) =>
+    JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/settings.json`, import.meta.url), 'utf8')).accounts.login
+  const en = login('en')
+  const vi = login('vi')
+  assert.equal(en.fromAnotherMachine, 'Sign in from another machine')
+  assert.equal(vi.fromAnotherMachine, 'Đăng nhập từ máy khác')
+  for (const l of [en, vi]) {
+    for (const k of ['copyLink', 'copyLinkFailed', 'deviceAuthOff']) assert.ok(l[k], k)
+    assert.equal(l.useDeviceCode, undefined)
+  }
 })

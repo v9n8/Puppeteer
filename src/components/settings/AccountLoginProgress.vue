@@ -9,7 +9,7 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import { Check, Circle, Copy } from 'lucide-vue-next'
 import { Banner, Button, Input, Spinner } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
-import { loginSteps, type AccountKind } from '@/lib/engineAccounts'
+import { deviceLoginDetails, loginSteps, type AccountKind } from '@/lib/engineAccounts'
 import { enterUnlessIme } from '@/lib/imeKey'
 import type { LoginRun } from './useAccountLogin'
 
@@ -26,7 +26,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const { toast } = useToast()
 const code = ref('')
-const copied = ref(false)
+const copied = ref<'url' | 'code' | null>(null)
 
 const steps = computed(() => {
   const labels = {
@@ -36,6 +36,7 @@ const steps = computed(() => {
   }
   return loginSteps(props.run).map((s) => ({ ...s, label: labels[s.key] }))
 })
+const device = computed(() => deviceLoginDetails(props.run))
 
 async function openPage() {
   const url = props.run.url
@@ -53,14 +54,14 @@ function submit() {
   code.value = ''
 }
 
-async function copyCode() {
-  if (!props.run.code) return
+async function copyText(which: 'url' | 'code', value: string | null) {
+  if (!value) return
   try {
-    await navigator.clipboard.writeText(props.run.code)
-    copied.value = true
-    setTimeout(() => { copied.value = false }, 1500)
+    await navigator.clipboard.writeText(value)
+    copied.value = which
+    setTimeout(() => { if (copied.value === which) copied.value = null }, 1500)
   } catch {
-    toast.error(t('settings.accounts.login.copyFailed'))
+    toast.error(t(which === 'url' ? 'settings.accounts.login.copyLinkFailed' : 'settings.accounts.login.copyFailed'))
   }
 }
 </script>
@@ -85,17 +86,30 @@ async function copyCode() {
         </li>
       </ol>
 
-      <!-- Codex device code: typed on the page, so show it big and copyable -->
-      <div v-if="run.deviceAuth && run.code" class="flex items-center gap-2 pl-5">
-        <code class="rounded-md border border-border bg-muted/40 px-2 py-1 font-mono text-sm tracking-wider select-all">{{ run.code }}</code>
+      <!-- Codex device flow: the page may be opened on another machine, so
+           show its link as text too; the code is typed there, so show it big -->
+      <div v-if="device?.url" class="flex items-center gap-2 pl-5">
+        <code class="min-w-0 flex-1 break-all font-mono text-muted-foreground select-all">{{ device.url }}</code>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          :title="t('settings.accounts.login.copyLink')"
+          :aria-label="t('settings.accounts.login.copyLink')"
+          @click="copyText('url', device.url)"
+        >
+          <component :is="copied === 'url' ? Check : Copy" class="h-3.5 w-3.5" />
+        </Button>
+      </div>
+      <div v-if="device?.code" class="flex items-center gap-2 pl-5">
+        <code class="rounded-md border border-border bg-muted/40 px-2 py-1 font-mono text-sm tracking-wider select-all">{{ device.code }}</code>
         <Button
           variant="ghost"
           size="icon-sm"
           :title="t('settings.accounts.login.copyCode')"
           :aria-label="t('settings.accounts.login.copyCode')"
-          @click="copyCode"
+          @click="copyText('code', device.code)"
         >
-          <component :is="copied ? Check : Copy" class="h-3.5 w-3.5" />
+          <component :is="copied === 'code' ? Check : Copy" class="h-3.5 w-3.5" />
         </Button>
       </div>
 
@@ -119,7 +133,7 @@ async function copyCode() {
         class="pl-5 text-primary hover:underline cursor-pointer text-left"
         @click="emit('useDeviceCode')"
       >
-        {{ t('settings.accounts.login.useDeviceCode') }}
+        {{ t('settings.accounts.login.fromAnotherMachine') }}
       </button>
 
       <p v-if="run.error" class="pl-5 text-destructive">{{ run.error }}</p>

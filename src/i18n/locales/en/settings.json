@@ -334,7 +334,10 @@
       "deviceCode": "Enter this code on the sign-in page",
       "copyCode": "Copy code",
       "pasteCode": "Page shows a code? Paste it here",
-      "useDeviceCode": "Browser can't reach Puppeteer? Use a device code instead",
+      "fromAnotherMachine": "Sign in from another machine",
+      "copyLink": "Copy link",
+      "copyLinkFailed": "Could not copy the link",
+      "deviceAuthOff": "This account has not turned on device code sign-in. Turn it on in ChatGPT security settings and try again, or sign in on this machine instead.",
       "signedIn": "Signed in",
       "signedInAs": "Signed in as {email}",
       "notSignedIn": "The sign-in ended, but the account is still not signed in."

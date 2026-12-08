@@ -115,3 +115,26 @@ export function loginSteps(run: { url: string | null; code: string | null; devic
   steps.push({ key: 'wait', state: run.deviceAuth && !run.code ? 'pending' : 'active' })
   return steps
 }
+
+/**
+ * Device-code sign-in: the page link and the one-time code, each shown as text
+ * with a copy button so they can be typed on another machine. null outside the
+ * device flow.
+ */
+export function deviceLoginDetails(run: { url: string | null; code: string | null; deviceAuth: boolean }) {
+  return run.deviceAuth ? { url: run.url, code: run.code } : null
+}
+
+/**
+ * Whether a failed `codex login --device-auth` looks like OpenAI refusing
+ * device-code sign-in (the per-account toggle in ChatGPT security settings is
+ * off). The real wording is unverified, so match loosely: a mention of device
+ * code/auth together with a "not enabled / not allowed" kind of word.
+ */
+export function isCodexDeviceAuthRefusal(error: string): boolean {
+  const s = error.toLowerCase().replace(/[-_]+/g, ' ')
+  const mentionsDevice = /device ?(code|auth)/.test(s)
+  const refusal =
+    /(not enabled|disabled|not allowed|not permitted|enable|turn on|security settings|forbidden|unauthori[sz]ed|\b40[13]\b|permission)/.test(s)
+  return mentionsDevice && refusal
+}

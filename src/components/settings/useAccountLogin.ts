@@ -9,7 +9,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { useI18n } from 'vue-i18n'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { useCodexAccountsStore } from '@/stores/codexAccounts'
-import { accountKey, type AccountKind } from '@/lib/engineAccounts'
+import { accountKey, isCodexDeviceAuthRefusal, type AccountKind } from '@/lib/engineAccounts'
 
 export interface LoginRun {
   state: 'running' | 'done' | 'failed' | 'cancelled'
@@ -61,7 +61,11 @@ export function useAccountLogin() {
           run.state = 'cancelled'
         } else {
           run.state = 'failed'
-          run.error = msg
+          // OpenAI refuses the device code unless the account turned it on:
+          // say how, instead of the CLI's raw output.
+          run.error = kind === 'codex' && deviceAuth && isCodexDeviceAuthRefusal(msg)
+            ? t('settings.accounts.login.deviceAuthOff')
+            : msg
         }
         return false
       } finally {
