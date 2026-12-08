@@ -963,6 +963,7 @@ pub fn run() {
                 // Exits that bypass the question (macOS Dock Quit, logout) still
                 // get the cleanup; a second run after a confirmed quit is cheap.
                 // A File Transfer window closed mid-copy: drop its partial files.
+                // A permission window, however it closed: drop its focus capture.
                 tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } => {
                     remote::transfer::on_webview_destroyed(&label);
                     commands::permission_focus::forget(&label);
