@@ -7,8 +7,8 @@
 //! ([`hide_console`]).
 
 use crate::procs::dev_servers::strip_ansi;
+use crate::procs::CliTree;
 use crate::runs::codex_bin::find_on_path_with;
-use crate::runs::process_tree;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
@@ -176,16 +176,17 @@ pub(crate) fn hide_console(cmd: &mut tokio::process::Command) {
     }
 }
 
-/// Ends a sign-in CLI's whole process tree when the sign-in stops before the
+/// Ends a sign-in CLI and its own helpers when the sign-in stops before the
 /// CLI exits (cancel, timeout, screen closed). On Windows `Child::kill` ends
-/// only the `cmd.exe` of a `.cmd` shim, not the `node` running the CLI; the
-/// tree's job reaches both. A no-op elsewhere, where `kill_on_drop` suffices.
-pub(crate) struct TreeGuard(Option<u32>);
+/// only the `cmd.exe` of a `.cmd` shim, not the `node` running the CLI, so the
+/// CLI chain is walked and ended by image name. The browser the CLI opened is
+/// spared: there is no job, which would hold a cold-started browser too
+/// ([`CliTree`]). A no-op elsewhere, where `kill_on_drop` suffices.
+pub(crate) struct TreeGuard(Option<CliTree>);
 
 impl TreeGuard {
     pub(crate) fn adopt(pid: Option<u32>) -> Self {
-        process_tree::adopt(pid);
-        Self(pid)
+        Self(Some(CliTree::pin(pid)))
     }
 
     /// The CLI exited on its own: leave what it started (a browser opened for
@@ -197,8 +198,8 @@ impl TreeGuard {
 
 impl Drop for TreeGuard {
     fn drop(&mut self) {
-        if let Some(pid) = self.0 {
-            process_tree::kill(pid);
+        if let Some(tree) = &self.0 {
+            tree.stop();
         }
     }
 }

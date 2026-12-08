@@ -3,7 +3,7 @@
 // engine's own CLI in the background (`claude auth login`, `codex login`) and
 // settles when it exits; the page link it prints, Codex's device code and
 // what Claude's CLI says on stderr while waiting (e.g. a pasted code it can't
-// read) arrive as events. Create it once per screen: it cancels whatever is still
+// read, shown as a muted note) arrive as events. Create it once per screen: it cancels whatever is still
 // running when that screen goes away.
 import { onMounted, onUnmounted, reactive } from 'vue'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
@@ -20,6 +20,8 @@ export interface LoginRun {
   code: string | null
   deviceAuth: boolean
   email: string | null
+  /** The CLI's latest message while it waits; not a failure. */
+  note: string | null
   error: string | null
 }
 
@@ -47,7 +49,7 @@ export function useAccountLogin() {
       // per account, so the old one has to end first.
       await stop(kind, id)
     }
-    const run = reactive<LoginRun>({ state: 'running', url: null, code: null, deviceAuth, email: null, error: null })
+    const run = reactive<LoginRun>({ state: 'running', url: null, code: null, deviceAuth, email: null, note: null, error: null })
     runs[key] = run
     const done = (async () => {
       try {
@@ -94,6 +96,7 @@ export function useAccountLogin() {
   async function submitCode(id: string, code: string): Promise<void> {
     const run = running('claude', id)
     if (!run || !code.trim()) return
+    run.note = null
     run.error = null
     try {
       await claudeStore.submitLoginCode(id, code.trim())
@@ -121,10 +124,11 @@ export function useAccountLogin() {
         const run = running('codex', e.payload.accountId)
         if (run) run.code = e.payload.code
       }),
-      // The CLI keeps waiting after such a message, so the run stays running.
+      // The CLI keeps waiting after such a message, so the run stays running
+      // and the message is a note, not an error; the latest one replaces it.
       await listen<{ accountId: string; text: string }>('claude_login_output', (e) => {
         const run = running('claude', e.payload.accountId)
-        if (run) run.error = e.payload.text
+        if (run) run.note = e.payload.text
       }),
     )
   })

@@ -146,8 +146,16 @@ fn times(process: &OwnedHandle) -> Option<(u64, u64)> {
     (ok != 0).then(|| (created.ticks(), kernel.ticks() + user.ticks()))
 }
 
+/// Open `pid` to terminate and wait for it, with its creation time. While the
+/// handle lives the pid cannot be reused (`cli_tree` pins a sign-in CLI so).
+pub(super) fn open_live(pid: u32) -> io::Result<(OwnedHandle, u64)> {
+    let process = open(pid, PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE)?;
+    let (created, _) = times(&process).ok_or_else(io::Error::last_os_error)?;
+    Ok((process, created))
+}
+
 /// A failed query reads as still running.
-fn has_exited(process: &OwnedHandle) -> bool {
+pub(super) fn has_exited(process: &OwnedHandle) -> bool {
     let mut code = 0u32;
     // SAFETY: `code` is writable; the handle has (limited) query access.
     let ok = unsafe { GetExitCodeProcess(process.as_raw_handle(), &mut code) };

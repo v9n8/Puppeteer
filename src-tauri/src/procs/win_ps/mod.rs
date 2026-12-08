@@ -26,11 +26,15 @@
 //! on Unix), so a dev-server grandchild whose parent died before Stop is not
 //! reached by the dev-server Stop button; the Processes screen still stops it
 //! by its own stamp.
+//!
+//! A sign-in CLI is stopped by [`cli_tree`] instead: by image name, so the
+//! user's browser it opened is spared.
 
 use super::ps::PsRow;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
+pub(super) mod cli_tree;
 #[cfg(windows)]
 mod win;
 #[cfg(windows)]

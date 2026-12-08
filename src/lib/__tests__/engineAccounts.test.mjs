@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  accountKey, accountRows, claudeManualLogin, deviceLoginDetails, isCodexDeviceAuthRefusal, loginSteps,
+  accountKey, accountRows, claudeManualLogin, deviceLoginDetails, isCodexDeviceAuthRefusal, loginMessages, loginSteps,
   offersAnotherMachine, SHARED_CODEX_KEY,
 } from '../engineAccounts.ts'
 
@@ -136,4 +136,24 @@ test('locales: the "another machine" label and the new sign-in strings in en and
     for (const k of ['copyLink', 'copyLinkFailed', 'claudeManualHint', 'deviceAuthOff']) assert.ok(l[k]?.trim(), k)
   }
   for (const lang of ['en', 'vi']) assert.equal(locale(lang, 'settings').accounts.login.useDeviceCode, undefined)
+})
+
+test('loginMessages: a running sign-in shows the CLI message as a note, not an error', () => {
+  const run = { state: 'running', note: 'Invalid code, try again', error: null }
+  assert.deepEqual(loginMessages(run), { note: 'Invalid code, try again', error: null })
+})
+
+test('loginMessages: a failure to send the code stays a separate error', () => {
+  const run = { state: 'running', note: 'Invalid code', error: 'Failed to write to the CLI' }
+  assert.deepEqual(loginMessages(run), { note: 'Invalid code', error: 'Failed to write to the CLI' })
+})
+
+test('loginMessages: an ended sign-in shows neither; the banner says how it ended', () => {
+  for (const state of ['failed', 'done', 'cancelled']) {
+    assert.deepEqual(loginMessages({ state, note: 'Invalid code', error: 'Claude login failed' }), { note: null, error: null }, state)
+  }
+})
+
+test('loginMessages: Codex sends no live output, so there is no note', () => {
+  assert.deepEqual(loginMessages({ state: 'running', note: null, error: null }), { note: null, error: null })
 })

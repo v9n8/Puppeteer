@@ -165,3 +165,17 @@ export function isCodexDeviceAuthRefusal(error: string, codeIssued: boolean): bo
     /(not enabled|disabled|not allowed|not permitted|enable|turn on|security settings|forbidden|unauthori[sz]ed|\b40[13]\b|permission)/.test(s)
   return mentionsDevice && refusal
 }
+
+/**
+ * What a sign-in shows under its steps while it runs. `note`: the CLI's own
+ * latest message (e.g. it could not read a pasted code), muted, because the
+ * CLI keeps waiting after it. `error`: a real failure, such as the code not
+ * reaching the CLI, in red. Once the run ended both are null: the result
+ * banner says how it ended.
+ */
+export function loginMessages(run: { state: string; note: string | null; error: string | null }): {
+  note: string | null
+  error: string | null
+} {
+  return run.state === 'running' ? { note: run.note, error: run.error } : { note: null, error: null }
+}

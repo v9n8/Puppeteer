@@ -16,6 +16,8 @@ pub mod quit;
 mod stop_tests;
 mod win_ps;
 
+pub(crate) use win_ps::cli_tree::CliTree;
+
 use ps::PsRow;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};

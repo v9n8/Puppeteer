@@ -12,6 +12,7 @@ import { useToast } from '@/composables/useToast'
 import {
   claudeManualLogin,
   deviceLoginDetails,
+  loginMessages,
   loginSteps,
   offersAnotherMachine,
   type AccountKind,
@@ -49,6 +50,7 @@ const steps = computed(() => {
 const device = computed(() => deviceLoginDetails(props.run))
 const claudeManual = computed(() => (props.kind === 'claude' ? claudeManualLogin(props.run, manual.value) : null))
 const anotherMachine = computed(() => offersAnotherMachine(props.kind, props.run, manual.value))
+const messages = computed(() => loginMessages(props.run))
 
 function signInFromAnotherMachine() {
   if (props.kind === 'codex') emit('useDeviceCode')
@@ -169,7 +171,8 @@ async function copyText(which: 'url' | 'code', value: string | null) {
         {{ t('accountLogin.fromAnotherMachine') }}
       </button>
 
-      <p v-if="run.error" class="pl-5 text-destructive">{{ run.error }}</p>
+      <p v-if="messages.note" class="pl-5 text-muted-foreground">{{ messages.note }}</p>
+      <p v-if="messages.error" class="pl-5 text-destructive">{{ messages.error }}</p>
     </template>
 
     <Banner v-else-if="run.state === 'done'" tone="success" live>
