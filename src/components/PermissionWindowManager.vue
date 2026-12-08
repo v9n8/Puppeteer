@@ -23,6 +23,7 @@ import {
 import { runDisplayName } from '@/lib/tray'
 import { permissionPurpose } from '@/lib/permissionImpact'
 import { decidePermission, answerPermission } from '@/lib/permissionDecision'
+import { isNewHead, shouldBringBack, bringBackWithoutFocus } from '@/lib/permissionWindowRestore'
 
 const live = useLiveRunsStore()
 
@@ -31,6 +32,8 @@ interface Tracked {
   // True while WE are closing the window (queue emptied / teardown), so the
   // destroyed handler can tell an app-driven close apart from a user cancel.
   closingProgrammatically: boolean
+  // Head request id last shown in this window; a different one is a new request.
+  lastHead: string | null
 }
 const tracked = new Map<string, Tracked>()
 // Runs whose window WE are closing but whose `tauri://destroyed` hasn't fired yet.
@@ -124,7 +127,7 @@ function unlistenRun(runId: string) {
 
 async function openFor(runId: string, indexFromRight: number) {
   const win = await openPermissionWindow(runId, indexFromRight, live.get(runId)?.projectId || undefined)
-  const entry: Tracked = { win, closingProgrammatically: false }
+  const entry: Tracked = { win, closingProgrammatically: false, lastHead: pending.value.get(runId) ?? null }
   tracked.set(runId, entry)
 
   // User closing the window while a request is still pending = cancel (deny it).
@@ -154,6 +157,19 @@ async function openFor(runId: string, indexFromRight: number) {
 
   // Push the current state now too (the window's ready ping also triggers a sync).
   sync(runId)
+}
+
+// A new head request while the user has minimized the window brings it back
+// (without focus), so the run is never blocked behind a hidden window. The same
+// head re-synced never reads the minimized state.
+async function onHead(entry: Tracked, head: string | null) {
+  if (!isNewHead(entry.lastHead, head)) return
+  entry.lastHead = head
+  const minimized = await entry.win.isMinimized().catch(() => false)
+  if (!shouldBringBack(true, minimized)) return
+  await bringBackWithoutFocus(entry.win).catch((e) =>
+    console.error('[PermissionWindowManager] failed to bring window back', e),
+  )
 }
 
 function closeFor(runId: string) {
@@ -211,6 +227,8 @@ async function reconcile() {
         await listenRun(runId)
         if (tracked.has(runId) || closing.has(runId)) {
           sync(runId)
+          const entry = tracked.get(runId)
+          if (entry) void onHead(entry, map.get(runId) ?? null)
         } else {
           // One run failing to open must not stop the others from being shown.
           try {
