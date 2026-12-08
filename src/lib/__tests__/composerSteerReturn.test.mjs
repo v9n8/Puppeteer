@@ -194,14 +194,14 @@ test('a returned steer is first and held before its images are saved: no turn en
   const invoke = globalThis.__invoke
   globalThis.__invoke = async (cmd, args) => (cmd === 'save_pasted_image' ? (await saving.promise, invoke(cmd, args)) : invoke(cmd, args))
   s.deps.followUpInput.value = 'a new thought'
-  const returned = s.q.returnMessage('run-1', message(), 'steer')
+  const returned = s.q.returnMessage('run-1', { ...message(), text: 'use spaces' }, 'steer')
   await s.turnEnd('done')
   assert.deepEqual(s.sent, [], 'the older chip did not go out')
   assert.equal(s.queue().hold, 'steer')
   saving.resolve()
   await returned
   const [first, older] = s.queue().items
-  assert.equal(first.draft.text, 'use tabs')
+  assert.equal(first.draft.text, 'use spaces')
   assert.deepEqual(first.draft.images, [{ media_type: 'image/png', path: '/pastes/run-1/image-1.png' }], 'saved to a file')
   assert.equal(older.draft.text, 'use tabs')
   assert.deepEqual(s.toasts, ['run.steerReturnedQueue'])

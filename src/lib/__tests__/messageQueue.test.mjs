@@ -323,6 +323,19 @@ test('dropping the returned steer lifts its hold; dropping another chip keeps it
   assert.equal(removeQueued(failed, 'f').hold, 'failed', 'other holds wait for a turn end')
 })
 
+// run:done can mark the queue due while the steer still waits for its verdict;
+// the return then holds a due queue. Dropping the returned chip must not send
+// the next one at once: it waits for a turn end, as when run:done came later.
+test('dropping the returned steer spends a due mark set before the return', () => {
+  const q = requeue(markTurnEnd(queueOf('a'), 'done'), { id: 's', draft: draft('steer') }, 'steer')
+  for (const lifted of [removeQueued(q, 's'), editQueued(q, 's', ' ')]) {
+    assert.equal(lifted.hold, null)
+    assert.ok(!lifted.due)
+    assert.equal(isDueToSend(lifted, false), false)
+  }
+  assert.equal(removeQueued(q, 'm1').due, true, 'the steer stays: the hold and the mark wait')
+})
+
 test('setQueuedImages: swaps only that message\'s images, in place; a message gone is left alone', () => {
   const saved = [{ media_type: 'image/png', path: '/p/1.png' }]
   const q = requeue(editQueued(queueOf('a', 'b'), 'm2', 'b edited'), { id: 's', draft: draft('s') }, 'steer')

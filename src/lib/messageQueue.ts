@@ -27,8 +27,9 @@ export interface QueuedMessage {
 /**
  * Why the queue did not send at the last turn end. The chips stay and the
  * composer says why; the next successful turn end, or a manual send, clears it.
- * `steer`: a steer came back unsent (its turn ended first); only a manual send
- * clears it, so no turn end sends it behind the user's back.
+ * `steer`: a steer came back unsent (its turn ended first); a manual send, or
+ * dropping the returned chip, clears it, so no turn end sends it behind the
+ * user's back.
  */
 export type QueueHold = 'failed' | 'cancelled' | 'budget' | 'steer'
 
@@ -72,24 +73,26 @@ export function editQueued(q: MessageQueue, id: string, text: string): MessageQu
     const draft = { ...copyDraft(item.draft), text }
     if (!draftIsEmpty(draft)) items.push({ id, draft })
   }
-  return { ...q, items, hold: holdAfterRemoval(q, items) }
+  return afterRemoval(q, items)
 }
 
 export function removeQueued(q: MessageQueue, id: string): MessageQueue {
-  const items = q.items.filter((i) => i.id !== id)
-  return { ...q, items, hold: holdAfterRemoval(q, items) }
+  return afterRemoval(q, q.items.filter((i) => i.id !== id))
 }
 
 /**
  * A `steer` hold stands for the returned steer, which `requeue` always puts at
  * the head: once the user drops that chip, the rest go out at the next good
- * turn end again. Removing any other chip leaves the steer, so the hold stays.
- * The hold is the queue's, not a chip's: an older returned steer further down
- * then goes like any chip, as it does once a later return holds the queue `failed`.
+ * turn end again. A due mark set before the return goes with the hold, or the
+ * next chip would go out at once. Removing any other chip leaves the steer, so
+ * the hold stays. The hold is the queue's, not a chip's: an older returned steer
+ * further down then goes like any chip, as it does once a later return holds the
+ * queue `failed`.
  */
-function holdAfterRemoval(q: MessageQueue, items: QueuedMessage[]): QueueHold | null {
+function afterRemoval(q: MessageQueue, items: QueuedMessage[]): MessageQueue {
   const head = q.items[0]?.id
-  return q.hold === 'steer' && !items.some((i) => i.id === head) ? null : q.hold
+  if (q.hold === 'steer' && !items.some((i) => i.id === head)) return { items, hold: null }
+  return { ...q, items }
 }
 
 /**
