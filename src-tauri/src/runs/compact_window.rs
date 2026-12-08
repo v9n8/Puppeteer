@@ -1,14 +1,17 @@
-//! The auto-compact ceiling of a Claude turn: Claude Code compacts the
-//! conversation once its context nears [`ENV`], so a lower ceiling stops a long
-//! session from sending a very large context on every call. Calls above 250k
-//! tokens were about 40% of the measured token use, and every compaction was a
-//! manual one.
+//! The auto-compact ceiling of a Claude or a Codex turn: Claude Code compacts
+//! the conversation once its context nears [`ENV`], so a lower ceiling stops a
+//! long session from sending a very large context on every call. Calls above
+//! 250k tokens were about 40% of the measured token use, and every compaction
+//! was a manual one. A Codex turn gets the same value in [`CODEX_ENV`]
+//! ([`apply_codex`]); its sidecar passes it as codex's
+//! `model_auto_compact_token_limit`, which codex caps at 90% of the model's
+//! window itself.
 //!
 //! Settings › New sessions picks the value. A machine that never picked one
 //! (no `settings` row) gets [`DEFAULT`]: a 1M session then compacts near 370k
 //! instead of near 1M. A saved "" is the "Off" choice (the CLI's own window)
-//! and stays off. Like `runs::subagent_env`, every Claude turn with tools,
-//! started or resumed, gets the variable set or removed here, read at spawn
+//! and stays off. Like `runs::subagent_env`, every turn with tools, Claude or
+//! Codex, started or resumed, gets the variable set or removed here, read at spawn
 //! time: a change applies from the session's next turn. Removing it also keeps
 //! a value in the app's own environment from reaching the CLI while off.
 //!
@@ -16,7 +19,7 @@
 //! range to the nearest bound, with its own warning. A value that is no size at
 //! all is left out here and the run log says why ([`apply`]).
 //!
-//! Not for Codex, side tasks (`commands::translate`), the model check
+//! Not for side tasks (`commands::translate`), the model check
 //! (`commands::models`) or the `/usage` probe (`commands::stats`). The key is
 //! portable and a Remote Control controller may set it: it lowers cost, it is
 //! no safety limit.
@@ -28,6 +31,8 @@ use crate::db::Db;
 /// Setting: the ceiling, e.g. `400k`; "" = off (the env is removed).
 pub const SETTING: &str = "claude_auto_compact_window";
 pub const ENV: &str = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
+/// The same ceiling for the Codex sidecar, as the raw size (`400k`).
+pub const CODEX_ENV: &str = "PUPPETEER_CODEX_COMPACT_LIMIT";
 /// The ceiling while [`SETTING`] has no row.
 pub const DEFAULT: &str = "400k";
 
@@ -74,22 +79,30 @@ async fn stored(db: &Db) -> Option<String> {
 /// Give a Claude turn's sidecar the ceiling; returns the run-log line to add
 /// when the setting holds no size.
 pub async fn apply(db: &Db, cmd: &mut Command) -> Option<String> {
+    apply_as(db, cmd, ENV, "Claude Code uses its own window").await
+}
+
+/// [`apply`] for a Codex turn's sidecar: same rule, [`CODEX_ENV`], Codex wording.
+pub async fn apply_codex(db: &Db, cmd: &mut Command) -> Option<String> {
+    apply_as(db, cmd, CODEX_ENV, "Codex uses its own limit").await
+}
+
+/// `own`: what the engine does without a ceiling, for the run-log line.
+async fn apply_as(db: &Db, cmd: &mut Command, env: &str, own: &str) -> Option<String> {
     match decide(stored(db).await.as_deref()) {
         Decision::Set(v) => {
-            cmd.env(ENV, v);
+            cmd.env(env, v);
             None
         }
         Decision::Off => {
-            cmd.env_remove(ENV);
+            cmd.env_remove(env);
             None
         }
         Decision::Ignored(v) => {
-            cmd.env_remove(ENV);
+            cmd.env_remove(env);
             // Debug quoting escapes a newline, so the value cannot fake a log line.
             let shown: String = v.chars().take(32).collect();
-            Some(format!(
-                "[log:info] Auto-compact window {shown:?} is not a size such as 400k, so Claude Code uses its own window.\n"
-            ))
+            Some(format!("[log:info] Auto-compact window {shown:?} is not a size such as 400k, so {own}.\n"))
         }
     }
 }
@@ -208,23 +221,45 @@ mod tests {
     }
 
     /// The spawns need an AppHandle, so the source is checked: start and resume
-    /// each apply the env once, on the Claude path only (between two lines only
-    /// that path has), and the start / resume log gets the note.
+    /// each apply the env once on the Claude path (between two lines only that
+    /// path has) and once on the Codex path (through `runs::codex_turn_env`,
+    /// between the Codex branch's first and last lines), and the start / resume
+    /// log gets the note of either.
     #[test]
-    fn start_and_resume_apply_it_on_the_claude_path_only() {
+    fn start_and_resume_apply_it_on_both_paths() {
         let src = include_str!("../commands/runs.rs").replace("\r\n", "\n");
         let call = "crate::runs::compact_window::apply(";
-        for (from, to, logged) in [
-            ("pub(crate) async fn start_run_inner(", "#[tauri::command]", "log_buf.lock().await.push_str(&note);"),
+        let codex_call = "crate::runs::codex_turn_env::apply(";
+        for (from, to, logged, codex_from, codex_to, codex_logged) in [
+            (
+                "pub(crate) async fn start_run_inner(",
+                "#[tauri::command]",
+                "log_buf.lock().await.push_str(&note);",
+                "// ---- Codex: drive the `codex app-server` sidecar",
+                "let mut child = cmd",
+                "log_buf.lock().await.push_str(&note);",
+            ),
             // Its log buffer is made after the spawn: the note waits for it.
-            ("pub(crate) async fn resume_run_with(", "\n}\n", "buf.push_str(compact_note.as_deref().unwrap_or_default());"),
+            (
+                "pub(crate) async fn resume_run_with(",
+                "\n}\n",
+                "buf.push_str(compact_note.as_deref().unwrap_or_default());",
+                "if let Some(codex) = &codex {",
+                "} else {",
+                "compact_note = crate::runs::codex_turn_env::apply(",
+            ),
         ] {
             let body = section(&src, from, to);
             assert_eq!(body.matches(call).count(), 1, "{from}");
             let claude = section(body, "apply_claude_fallback_model(&mut cmd,", "crate::runs::verify_on_stop::apply(");
             assert!(claude.contains(call), "{from}: not on the Claude path");
             assert!(body.contains(logged), "{from}");
+            assert_eq!(body.matches(codex_call).count(), 1, "{from}");
+            let codex = section(body, codex_from, codex_to);
+            assert!(codex.contains(codex_call) && codex.contains(codex_logged), "{from}: not on the Codex path");
         }
+        let helper = include_str!("codex_turn_env.rs");
+        assert!(helper.contains("crate::runs::compact_window::apply_codex(db, cmd).await"));
     }
 
     /// Side tasks, the model check and the `/usage` probe spawn on their own and

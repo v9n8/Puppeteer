@@ -44,8 +44,10 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync, writeSync } from 
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { codexCaps, rewindMethods, unknownMethod } from './codex-caps.mjs'
+import { compactLimitArgs, rootsConfig, sandboxPolicyObject, writableRoots } from './codex-config.mjs'
 import { configuredMcpServers, disableServerArgs, mcpCallGuard, withMcpLockdown } from './mcp-guard.mjs'
 import { sendSlash, shownItem, slashCall } from './slash.mjs'
+import { verifyRound } from './verify-round.mjs'
 
 // --- Orphan guard ------------------------------------------------------------
 // Puppeteer spawns this sidecar as the leader of its own process group and says so
@@ -210,6 +212,7 @@ const CWD = safeCwd()
 // Diagnostic log line (level: error|warn|info|debug|trace) — rendered as a muted
 // log entry in the UI, NOT as a system error. Use for codex tracing + sidecar notes.
 function note(text, level = 'info') { ctrl('_puppeteer_log', { level, text }) }
+const verify = verifyRound(process.env, NO_TOOLS, note, (text) => startTurn(text, null, null, true))
 
 // Forward a codex RateLimitSnapshot to the broker as the same `_puppeteer_usage`
 // control message the Claude sidecar emits, tagged `provider:"codex"`. The Rust
@@ -481,7 +484,7 @@ function ensureKeychainRules(env) {
 }
 ensureKeychainRules(mcpConfig.env || process.env)
 
-const codex = spawn(CODEX_BIN, [...mcpConfig.args, 'app-server'], { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'], env: mcpConfig.env })
+const codex = spawn(CODEX_BIN, [...mcpConfig.args, ...compactLimitArgs(process.env, NO_TOOLS, note), 'app-server'], { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'], env: mcpConfig.env })
 let rpcId = 1
 const pending = new Map() // request id → { resolve, reject, timer }
 // How long a request may wait for its reply before it fails, so a hung
@@ -499,6 +502,7 @@ const RPC_TIMEOUT_MS = {
   'turn/start': 30_000,
   'turn/steer': 30_000,
   'turn/interrupt': 30_000,
+  'config/read': 10_000,
 }
 const RPC_TIMEOUT_SCALE = Number(process.env.PUPPETEER_CODEX_RPC_TIMEOUT_SCALE) > 0 ? Number(process.env.PUPPETEER_CODEX_RPC_TIMEOUT_SCALE) : 1
 function request(method, params) {
@@ -1392,6 +1396,7 @@ function onServerMessage(msg) {
         if (ownThread) emitItemStarted(p.item)
         break
       case 'item/completed':
+        verify.item(p.item)
         emitItem(shownItem(p.item), p.turnId)
         break
       case 'item/agentMessage/delta':
@@ -1423,46 +1428,7 @@ function onServerMessage(msg) {
       case 'account/rateLimits/updated':
         emitCodexRateLimits(p)
         break
-      case 'turn/completed': {
-        const result = { type: 'result', subtype: 'success', num_turns: 1 }
-        // The broker ends the run `failed` on a `_puppeteer_error` that no later
-        // `success` result clears. Codex usually reports the failure first on an
-        // `error` notification (willRetry: false); report it here only if not.
-        const status = p.turn?.status
-        if (status === 'failed') {
-          const reason = describeTurnError(p.turn.error)
-          if (!turnErrorReported) ctrl('_puppeteer_error', { error: reason })
-          Object.assign(result, { subtype: 'error_during_execution', is_error: true, errors: [reason] })
-          if (p.turn.error?.codexErrorInfo) result.codex_error_info = p.turn.error.codexErrorInfo
-        } else if (status === 'interrupted' && turnLimitHit) {
-          // Stopped by MAX_TURNS: the broker says so and does not resume it.
-          // A turn that ended on its own with its last allowed request is not this.
-          ctrl('_puppeteer_limit_reached', { kind: 'turns', limit: MAX_TURNS })
-          Object.assign(result, { subtype: 'error_max_turns', is_error: true, num_turns: turnRequests })
-        } else if (status === 'interrupted') {
-          // Stopped on request: not an error, and not a success that would clear one.
-          Object.assign(result, { subtype: 'interrupted', is_error: false })
-        }
-        // Newer protocol: usage came via thread/tokenUsage/updated. Older
-        // protocol: it was carried on the turn/completed params themselves.
-        const usage = turnUsage() || mapCodexUsage(tokenBreakdown(p))
-        if (usage) result.usage = usage
-        emitContextUsage()
-        turnBaseline = turnUsageId = turnEndTotal = turnLastSum = turnLatestLast = null
-        streamedItems.clear()
-        startedTools.clear()
-        if (modelName) result.model = modelName
-        if (turnStartedAt != null) result.duration_ms = Date.now() - turnStartedAt
-        out(result)
-        ctrl('_puppeteer_done')
-        turnActive = false
-        turnCompleted = true
-        currentTurn = null
-        // A prompt that came in during the turn runs now, as a turn of its own.
-        if (waitingPrompts.length) startNextWaiting()
-        else if (!KEEP_OPEN || inputClosed) shutdown(0)
-        break
-      }
+      case 'turn/completed': endTurn(p); break
       case 'error': {
         const text = p.error ? describeTurnError(p.error) : (typeof p === 'string' ? p : JSON.stringify(p))
         // willRetry: codex reconnects on its own ("Reconnecting... 2/5") and the
@@ -1559,6 +1525,7 @@ const waitingPrompts = []
 // it on resume: one below the 0.133 minimum (an unknown field is silently
 // ignored, never refused), or one that refused it on resume.
 let policyOnEveryTurn = belowMinimumCodex(process.env.PUPPETEER_CODEX_VERSION)
+let roots = []
 
 function belowMinimumCodex(version) {
   const m = /^(\d+)\.(\d+)/.exec(version || '')
@@ -1672,6 +1639,7 @@ async function bringUp() {
   rpcNotify('initialized', undefined)
 
   const { approvalPolicy, sandbox } = policyFor(PERMISSION_MODE)
+  roots = await writableRoots(sandbox, { env: process.env, noTools: NO_TOOLS, cwd: CWD, request, note })
   const developerInstructions = INSTRUCTIONS
   let imported = null
   if (IMPORT_SESSION) {
@@ -1691,7 +1659,7 @@ async function bringUp() {
     // looser one is gated by this run's mode (a remote `Deny` must block).
     // The framing goes too, so the context codex rebuilds at a compact still
     // holds it (a seed in the history may not survive the compact).
-    const params = { threadId: resumeFrom, approvalPolicy, sandbox }
+    const params = { threadId: resumeFrom, approvalPolicy, sandbox, ...rootsConfig(roots) }
     if (MODEL) params.model = MODEL
     if (developerInstructions) params.developerInstructions = developerInstructions
     let response = await request(method, params)
@@ -1715,7 +1683,7 @@ async function bringUp() {
       : Number.isInteger(held) ? Math.min(ROLLBACK_TURNS, held) : ROLLBACK_TURNS
     if (numTurns > 0) await dropLastTurns(result.thread, numTurns)
   } else {
-    const startParams = { cwd: CWD, approvalPolicy, sandbox }
+    const startParams = { cwd: CWD, approvalPolicy, sandbox, ...rootsConfig(roots) }
     if (MODEL) startParams.model = MODEL
     if (developerInstructions) startParams.developerInstructions = developerInstructions
     // A side task is never resumed: no rollout on disk for each translation.
@@ -1783,17 +1751,46 @@ function userInput(text, images) {
   return input
 }
 
-// Map the thread/start `sandbox` string onto the turn/start `sandboxPolicy`
-// object shape. Only `type` is set, so the other fields take the app-server
-// defaults (no network, no extra writable roots): used only when
-// policyOnEveryTurn.
-function sandboxPolicyObject(sandbox) {
-  switch (sandbox) {
-    case 'read-only':          return { type: 'readOnly' }
-    case 'danger-full-access': return { type: 'dangerFullAccess' }
-    case 'workspace-write':
-    default:                   return { type: 'workspaceWrite' }
+// turn/completed, or a refused verify round ({}).
+function endTurn(p) {
+  const result = { type: 'result', subtype: 'success', num_turns: 1 }
+  // The broker ends the run `failed` on a `_puppeteer_error` that no later
+  // `success` result clears. Codex usually reports the failure first on an
+  // `error` notification (willRetry: false); report it here only if not.
+  const status = p.turn?.status
+  if (status === 'failed') {
+    const reason = describeTurnError(p.turn.error)
+    if (!turnErrorReported) ctrl('_puppeteer_error', { error: reason })
+    Object.assign(result, { subtype: 'error_during_execution', is_error: true, errors: [reason] })
+    if (p.turn.error?.codexErrorInfo) result.codex_error_info = p.turn.error.codexErrorInfo
+  } else if (status === 'interrupted' && turnLimitHit) {
+    // Stopped by MAX_TURNS: the broker says so and does not resume it.
+    // A turn that ended on its own with its last allowed request is not this.
+    ctrl('_puppeteer_limit_reached', { kind: 'turns', limit: MAX_TURNS })
+    Object.assign(result, { subtype: 'error_max_turns', is_error: true, num_turns: turnRequests })
+  } else if (status === 'interrupted') {
+    // Stopped on request: not an error, and not a success that would clear one.
+    Object.assign(result, { subtype: 'interrupted', is_error: false })
   }
+  // Newer protocol: usage came via thread/tokenUsage/updated. Older
+  // protocol: it was carried on the turn/completed params themselves.
+  const usage = turnUsage() || mapCodexUsage(tokenBreakdown(p))
+  if (usage) result.usage = usage
+  emitContextUsage()
+  turnBaseline = turnUsageId = turnEndTotal = turnLastSum = turnLatestLast = null
+  streamedItems.clear()
+  startedTools.clear()
+  if (verify.hold(result, turnLimitHit)) return
+  if (modelName) result.model = modelName
+  if (turnStartedAt != null) result.duration_ms = Date.now() - turnStartedAt
+  out(result)
+  ctrl('_puppeteer_done')
+  turnActive = false
+  turnCompleted = true
+  currentTurn = null
+  // A prompt that came in during the turn runs now, as a turn of its own.
+  if (waitingPrompts.length) startNextWaiting()
+  else if (!KEEP_OPEN || inputClosed) shutdown(0)
 }
 
 function runPrompt(text, images, state) {
@@ -1806,15 +1803,15 @@ function startNextWaiting() {
   startTurn(next.text, next.images, next.state)
 }
 
-async function startTurn(text, images, state) {
+async function startTurn(text, images, state, again) {
   if (!threadId) { ctrl('_puppeteer_error', { error: 'no thread' }); return }
   const call = NO_TOOLS ? null : slashCall(text, threadId, undefined, policyOnEveryTurn)
   turnActive = true
   turnCompleted = false
   turnErrorReported = false
-  turnRequests = 0
+  // A verify round (`again`) keeps the turn's budget and clock.
+  if (verify.begin(call, again)) { turnRequests = 0; turnStartedAt = Date.now() }
   turnLimitHit = false
-  turnStartedAt = Date.now()
   turnBaseline = latestTotal
   turnUsageId = turnEndTotal = turnLastSum = turnLatestLast = null
   // Prepend the one-time framing seed to the first turn of a resumed thread.
@@ -1831,7 +1828,7 @@ async function startTurn(text, images, state) {
   if (policyOnEveryTurn) {
     const { approvalPolicy, sandbox } = policyFor(PERMISSION_MODE)
     params.approvalPolicy = approvalPolicy
-    params.sandboxPolicy = sandboxPolicyObject(sandbox)
+    params.sandboxPolicy = sandboxPolicyObject(sandbox, roots)
   }
   if (EFFORT) params.effort = EFFORT
   // Surface a rejected turn/start (e.g. bad input shape) instead of hanging: the
@@ -1843,6 +1840,7 @@ async function startTurn(text, images, state) {
   // The reply names the turn too (for a codex that sends no turn/started),
   // unless the turn is already over by now.
   if (currentTurn === thisTurn && !turnUsageId) turnUsageId = res?.result?.turn?.id ?? null
+  if (again && res?.error) return verify.refused(res.error), endTurn({})
   if (res?.error || res?.notice) {
     turnActive = false
     if (res.error) ctrl('_puppeteer_error', { error: `${call?.method || 'turn/start'} failed: ${res.error.message || JSON.stringify(res.error)}` })

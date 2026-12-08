@@ -65,6 +65,7 @@ import { largeMcpResultOptions, withLargeMcpResults } from './large-result-hook.
 import { applyMcpLockdown } from './mcp-guard.mjs'
 import { additionalDirectoriesFrom } from './run-dirs.mjs'
 import { onElicitation } from './elicitation.mjs'
+import { CHECK_COMMANDS, VERIFY_REASON, WRITE_COMMANDS } from './verify-patterns.mjs'
 
 // --- Orphan guard ------------------------------------------------------------
 // Puppeteer spawns this sidecar as the leader of its own process group and says so
@@ -406,27 +407,7 @@ function applyNoTools(options) {
 // not a user-editable one. The tools come from the tool hooks, not from the
 // message loop: the SDK runs a hook as soon as the CLI asks, possibly before the
 // loop has read the messages that came before it.
-const VERIFY_REASON = "Before finishing, run the project's tests or checks for the files you changed and report the result. If none apply, say why."
 const EDIT_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']
-// A heuristic, not a parser: a missed command costs one extra round, a false
-// match one missed reminder.
-const CHECK_COMMANDS = [
-  /\b(pnpm|npm|yarn|bun)\s+(run\s+)?(test|lint|build|check|typecheck)\b/,
-  /\bcargo\s+(test|check|build|clippy|nextest)\b/,
-  /\bnode\s+(--test\b|\S*test\S*\.[cm]?js\b)/,
-  /\b(pytest|vitest|jest|tsc|eslint|ruff|mypy)\b/,
-  /\bpython3?\s+-m\s+(pytest|unittest)\b/,
-  /\bgo\s+(test|vet|build)\b/,
-  // As a command, not a word in a message (`git commit -m "make it work"`).
-  /(^|[;&|(]\s*)(make|gradle|\.\/gradlew|mvn)\b/,
-]
-const WRITE_COMMANDS = [
-  // A redirect to a file (not `2>&1`, `>/dev/null`, `=>` or `->`).
-  /(?<![0-9&=-])>>?\s*(?!&|\/dev\/null)[^\s|&;]/,
-  /\b(sed|perl)\s+(-\S+\s+)*-i/,
-  /\b(tee|rm|mv|cp|touch|mkdir|truncate|patch)\b/,
-  /\bgit\s+(apply|checkout|restore|rm|mv)\b/,
-]
 function verifyOnStopHooks() {
   const turn = { edited: false, checked: false, blocked: false }
   // A failed edit changed nothing; a failed check (red tests) still ran.

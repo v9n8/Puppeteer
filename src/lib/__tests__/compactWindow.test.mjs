@@ -48,3 +48,11 @@ test('Settings offers Custom and saves a typed value only when it is a size', ()
   assert.equal(src.match(/settings\.value\.claude_auto_compact_window = /g).length, 2, 'saved from those two places only')
   assert.match(src, /<Input\s+v-if="compactChoice === CUSTOM"[\s\S]*?@change="commitCompactWindow"/)
 })
+
+test('both languages say both engines compact, and Off is no Claude-only choice', () => {
+  for (const lang of ['en', 'vi']) {
+    const ai = JSON.parse(read(`../../i18n/locales/${lang}/settings.json`)).ai
+    assert.ok(ai.compactWindowHint.includes('Claude Code') && ai.compactWindowHint.includes('Codex'), lang)
+    assert.ok(!ai.compactWindowOff.includes('Claude'), lang)
+  }
+})

@@ -1,13 +1,14 @@
 //! Verify before done (AC-24): [`ENV`] turns on the Claude sidecar's `Stop`
-//! hook, which asks the agent once per turn to run the checks for files it
-//! changed before it finishes.
+//! hook, or the Codex sidecar's verify round (`runs::codex_turn_env`), which
+//! asks the agent once per turn to run the checks for files it changed before
+//! it finishes.
 //!
 //! A turn whose reply nobody reads as it comes always gets it: a Conductor
 //! worker's (its conductor takes the reply as the result) or an unattended one
 //! (AC-23). A run somebody watches gets it only while [`SETTING`] is "true"
 //! (UX-105, Settings › New sessions); no row is off, so such a run stays as it
 //! was. Like `runs::compact_window`, the row is read at spawn time: a change
-//! applies from a session's next turn. Codex has no such hook.
+//! applies from a session's next turn. Both engines follow the same rule.
 //!
 //! [`UNWATCHED_ENV`] tells the sidecar the turn is a worker's or an unattended
 //! one, so it asks for no next-prompt suggestion (UX-104): once a watched run
@@ -22,7 +23,7 @@ use tokio::process::Command;
 
 use crate::db::Db;
 
-/// Setting: "true" = a watched Claude run gets the hook too; anything else = off.
+/// Setting: "true" = a watched run gets the reminder too; anything else = off.
 pub const SETTING: &str = "claude_verify_on_stop_watched";
 pub const ENV: &str = "PUPPETEER_VERIFY_ON_STOP";
 /// Set for a worker's or an unattended turn only.
@@ -50,7 +51,7 @@ fn set_flag(cmd: &mut Command, key: &str, on: bool) {
     }
 }
 
-/// Give a Claude turn's sidecar both flags. The row is only read for a watched turn.
+/// Give a turn's sidecar both flags. The row is only read for a watched turn.
 pub async fn apply(db: &Db, cmd: &mut Command, worker: bool, unattended: bool) {
     let unwatched = worker || unattended;
     set_flag(cmd, UNWATCHED_ENV, unwatched);
@@ -142,24 +143,42 @@ mod tests {
     }
 
     /// The spawns need an AppHandle, so the source is checked for where the
-    /// flags come from: start and resume each apply them once, on the Claude
-    /// path (Codex has no Stop hook), with the run's worker role; only a fresh
-    /// start can be unattended (AC-23).
+    /// flags come from: start and resume each apply them once on the Claude path
+    /// and once on the Codex path (through `runs::codex_turn_env`), with the
+    /// run's worker role; only a fresh start can be unattended (AC-23).
     #[test]
-    fn start_and_resume_pass_the_flags_on_the_claude_path() {
+    fn start_and_resume_pass_the_flags_on_both_paths() {
         let src = include_str!("../commands/runs.rs").replace("\r\n", "\n");
         let call = "crate::runs::verify_on_stop::apply(";
-        for (from, to, args) in [
-            ("pub(crate) async fn start_run_inner(", "#[tauri::command]", "db, &mut cmd, is_worker, unattended.is_some()"),
-            ("pub(crate) async fn resume_run_with(", "\n}\n", "db.inner(), &mut cmd, is_worker, false"),
+        let codex_call = "crate::runs::codex_turn_env::apply(";
+        for (from, to, args, codex_from, codex_to) in [
+            (
+                "pub(crate) async fn start_run_inner(",
+                "#[tauri::command]",
+                "db, &mut cmd, is_worker, unattended.is_some()",
+                "// ---- Codex: drive the `codex app-server` sidecar",
+                "let mut child = cmd",
+            ),
+            (
+                "pub(crate) async fn resume_run_with(",
+                "\n}\n",
+                "db.inner(), &mut cmd, is_worker, false",
+                "if let Some(codex) = &codex {",
+                "} else {",
+            ),
         ] {
             let body = section(&src, from, to);
             assert!(body.contains("let is_worker = ") && body.contains("r.role,"), "{from}");
-            assert_eq!(body.matches(call).count(), 1, "{from}: Claude only");
+            assert_eq!(body.matches(call).count(), 1, "{from}: once on the Claude path");
             assert!(body.contains(&format!("{call}{args}).await;")), "{from}");
             let claude = section(body, "apply_claude_fallback_model(&mut cmd,", "apply_claude_config_dir(&mut cmd,");
             assert!(claude.contains(call), "{from}: not on the Claude path");
+            assert_eq!(body.matches(codex_call).count(), 1, "{from}: once on the Codex path");
+            let codex = section(body, codex_from, codex_to);
+            assert!(codex.contains(&format!("{codex_call}{args}).await")), "{from}: not on the Codex path");
         }
+        let helper = include_str!("codex_turn_env.rs");
+        assert!(helper.contains("crate::runs::verify_on_stop::apply(db, cmd, worker, unattended).await;"));
         assert!(!src.contains(ENV) && !src.contains(UNWATCHED_ENV), "set here only");
     }
 }

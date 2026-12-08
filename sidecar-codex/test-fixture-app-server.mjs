@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Deterministic JSON-RPC fixture for test-deny.mjs (and the other approval
 // tests), with PUPPETEER_FIXTURE_USAGE for test-usage.mjs,
-// test-turn-outcome.mjs and test-max-turns.mjs, with PUPPETEER_FIXTURE_RPC for
+// test-turn-outcome.mjs, test-max-turns.mjs, test-verify-on-stop.mjs,
+// test-compact-limit.mjs and test-extra-roots.mjs, with PUPPETEER_FIXTURE_RPC for
 // test-rpc-timeout.mjs, with PUPPETEER_FIXTURE_ITEMS for test-items.mjs (plus
 // PUPPETEER_FIXTURE_SLASH, _UNKNOWN and _REFUSE for test-slash.mjs), and
 // with PUPPETEER_FIXTURE_USER_INPUT for test-user-input.mjs.
@@ -61,11 +62,12 @@ function send(message) {
 
 // Usage mode: PUPPETEER_FIXTURE_USAGE is a JSON script
 //   { replay?: TokenUsageBreakdown, replayLate?: bool, turns: [{ fail?: bool, updates?: [ThreadTokenUsage], noTurnId?: bool,
-//     errors?: [{ error: TurnError, willRetry: bool }], status?: TurnStatus, error?: TurnError }] }
+//     errors?: [{ error: TurnError, willRetry: bool }], status?: TurnStatus, error?: TurnError, items?: [ThreadItem] }] }
 // `replay` is the stored total codex sends on thread/resume (right after its
 // reply, or with `replayLate` after the first turn/start reply); turn N plays
-// turns[N]: refused, or turn/started + its usage updates + its `error`
-// notifications + turn/completed (with `status`, default completed, and `error`).
+// turns[N]: refused, or turn/started + its `items` (item/completed each) + its
+// usage updates + its `error` notifications + turn/completed (with `status`,
+// default completed, and `error`) (test-verify-on-stop.mjs).
 // A turn with `everyMs` sends its updates that far apart instead, round and
 // round up to `maxUpdates` (default 40), and a turn/interrupt ends it
 // `interrupted` (test-max-turns.mjs).
@@ -78,6 +80,10 @@ const replayUsage = () => send({
   method: 'thread/tokenUsage/updated',
   params: { threadId: 'fixture-thread', turnId: 'old-turn', tokenUsage: { total: usageScript.replay, last: usageScript.replay, modelContextWindow: null } },
 })
+
+const sendItems = (script, turn) => {
+  for (const item of script.items || []) send({ jsonrpc: '2.0', method: 'item/completed', params: { threadId: 'fixture-thread', turnId: turn.id, item } })
+}
 
 function handleUsage(message) {
   if (message.id === undefined) return
@@ -96,6 +102,7 @@ function handleUsage(message) {
     if (n === 0 && usageScript.replay && usageScript.replayLate) replayUsage()
     if (script.everyMs) {
       send({ jsonrpc: '2.0', method: 'turn/started', params: { threadId: 'fixture-thread', turn } })
+      sendItems(script, turn)
       const updates = script.updates || []
       let sent = 0
       const finish = (status) => {
@@ -117,6 +124,7 @@ function handleUsage(message) {
     // Later, like a real model request: never in the same read as the reply.
     setTimeout(() => {
       send({ jsonrpc: '2.0', method: 'turn/started', params: { threadId: 'fixture-thread', turn } })
+      sendItems(script, turn)
       for (const tokenUsage of script.updates || []) {
         const params = { threadId: 'fixture-thread', tokenUsage }
         if (!script.noTurnId) params.turnId = turn.id

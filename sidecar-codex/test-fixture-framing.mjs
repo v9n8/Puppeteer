@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // JSON-RPC fixture for test-framing-seed.mjs, test-rewind.mjs, test-fork.mjs,
-// test-steer.mjs, test-queue.mjs, test-sandbox-policy.mjs and
-// test-import-session.mjs: records thread/start, thread/resume, thread/fork,
-// thread/rollback, thread/revert, externalAgentConfig/import, turn/start and
-// turn/steer params to PUPPETEER_FRAMING_RPC_OUT (NDJSON). A
+// test-steer.mjs, test-queue.mjs, test-sandbox-policy.mjs, test-extra-roots.mjs
+// and test-import-session.mjs: records thread/start, thread/resume, thread/fork,
+// thread/rollback, thread/revert, externalAgentConfig/import, config/read,
+// turn/start and turn/steer params to PUPPETEER_FRAMING_RPC_OUT (NDJSON). A
 // turn never completes, so it stays steerable — unless
 // PUPPETEER_FIXTURE_COMPLETE_MS is set: then it completes after that long
 // (recorded as `turn/completed`).
@@ -16,6 +16,8 @@
 // `imported-thread` — PUPPETEER_FIXTURE_IMPORT changes that: `stale` (a record
 // from an earlier import), `none` (no record), `silent` (no `…/completed`),
 // `unknown` (no such method).
+// config/read answers { config: PUPPETEER_FIXTURE_CONFIG (JSON, default {}) },
+// or an error with PUPPETEER_FIXTURE_CONFIG_FAIL, or never with _CONFIG_SILENT.
 import { appendFileSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
@@ -56,7 +58,7 @@ process.stdin.on('data', (chunk) => {
     if (!line) continue
     let m
     try { m = JSON.parse(line) } catch { continue }
-    if (['thread/start', 'thread/resume', 'thread/fork', 'thread/rollback', 'thread/revert', 'externalAgentConfig/import', 'turn/start', 'turn/steer'].includes(m.method)) {
+    if (['thread/start', 'thread/resume', 'thread/fork', 'thread/rollback', 'thread/revert', 'externalAgentConfig/import', 'config/read', 'turn/start', 'turn/steer'].includes(m.method)) {
       appendFileSync(out, JSON.stringify({ id: m.id, method: m.method, params: m.params }) + '\n')
     }
     if (m.id === undefined) continue
@@ -65,6 +67,11 @@ process.stdin.on('data', (chunk) => {
       send({ jsonrpc: '2.0', id: m.id, error: { code: -32600, message: `Invalid request: unknown variant \`${m.method}\`, expected one of \`initialize\`` } })
     } else if (m.method === 'thread/start') {
       send({ jsonrpc: '2.0', id: m.id, result: { thread: { id: 'fixture-thread' }, model: 'fixture' } })
+    } else if (m.method === 'config/read') {
+      if (process.env.PUPPETEER_FIXTURE_CONFIG_SILENT) continue
+      send(process.env.PUPPETEER_FIXTURE_CONFIG_FAIL
+        ? { jsonrpc: '2.0', id: m.id, error: { code: -32603, message: 'config unreadable' } }
+        : { jsonrpc: '2.0', id: m.id, result: { config: JSON.parse(process.env.PUPPETEER_FIXTURE_CONFIG || '{}') } })
     } else if (m.method === 'externalAgentConfig/import') {
       send({ jsonrpc: '2.0', id: m.id, result: {} })
       if (importMode === 'silent') continue

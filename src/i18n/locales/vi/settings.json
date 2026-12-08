@@ -422,10 +422,10 @@
     "subagentEffort": "Effort của sub-agent",
     "subagentEffortHint": "Effort cho các sub-agent mà một session Claude gọi, khi cả file agent lẫn lần gọi đều không ghi mức.",
     "compactWindow": "Trần tự nén",
-    "compactWindowHint": "Claude Code tự nén hội thoại của session khi context gần tới mức này, nên session dài gửi ít hơn ở mỗi lần gọi. Mỗi lần nén mất bớt chi tiết và tốn khoảng hai phút. Áp dụng từ lượt kế tiếp của session.",
-    "compactWindowOff": "Tắt (mặc định của Claude Code)",
-    "verifyOnStop": "Kiểm trước khi xong (chỉ Claude)",
-    "verifyOnStopHint": "Lượt có sửa file mà chưa chạy lệnh kiểm (test, lint, build) thì Claude được nhắc một lần chạy rồi báo kết quả trước khi xong. Tốn thêm tối đa một vòng cho lượt đó. Worker và lượt không người xem luôn có. Áp dụng từ lượt kế tiếp của session."
+    "compactWindowHint": "Claude Code và Codex tự nén hội thoại của session khi context gần tới mức này, nên session dài gửi ít hơn ở mỗi lần gọi. Mỗi lần nén mất bớt chi tiết và tốn khoảng hai phút. Áp dụng từ lượt kế tiếp của session.",
+    "compactWindowOff": "Tắt (mặc định của engine)",
+    "verifyOnStop": "Kiểm trước khi xong",
+    "verifyOnStopHint": "Lượt có sửa file mà chưa chạy lệnh kiểm (test, lint, build) thì agent được nhắc một lần chạy rồi báo kết quả trước khi xong. Tốn thêm tối đa một vòng cho lượt đó. Worker và lượt không người xem luôn có. Áp dụng từ lượt kế tiếp của session."
   },
   "translate": {
     "title": "Dịch",

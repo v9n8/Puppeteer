@@ -1,5 +1,5 @@
-// Static checks of the "Check before done" switch (UX-105): a watched Claude
-// run opts into the verify-on-stop hook (`runs::verify_on_stop`). The repo has
+// Static checks of the "Check before done" switch (UX-105): a watched run
+// opts into the verify-on-stop reminder (`runs::verify_on_stop`). The repo has
 // no component-mount tests, so the sources are read.
 // Run: node --test src/lib/__tests__/verifyOnStopSetting.test.mjs
 import { test } from 'node:test'
@@ -25,13 +25,14 @@ test('Settings › New sessions has the switch and saves "true" / "false"', () =
   assert.ok(SETTINGS_SEARCH_ROWS.ai.some((r) => r.id === 'ai-verifyOnStop' && r.labelKey === 'settings.ai.verifyOnStop'))
 })
 
-test('both languages say it is Claude only and costs at most one round', () => {
-  for (const [lang, claudeOnly, oneRound] of [
-    ['en', 'Claude only', 'at most one more round'],
-    ['vi', 'chỉ Claude', 'tối đa một vòng'],
+test('both languages name no single engine and cost at most one round', () => {
+  for (const [lang, oneRound] of [
+    ['en', 'at most one more round'],
+    ['vi', 'tối đa một vòng'],
   ]) {
     const ai = JSON.parse(read(`../../i18n/locales/${lang}/settings.json`)).ai
-    assert.ok(ai.verifyOnStop.includes(claudeOnly), lang)
+    for (const claudeOnly of ['Claude only', 'chỉ Claude']) assert.ok(!ai.verifyOnStop.includes(claudeOnly), lang)
+    assert.ok(!ai.verifyOnStopHint.includes('Claude'), lang)
     assert.ok(ai.verifyOnStopHint.includes(oneRound), lang)
   }
 })

@@ -771,6 +771,9 @@ pub(crate) async fn start_run_inner(
     if let Some(limits) = &unattended {
         limits.apply_env(&mut cmd);
     }
+    if let Some(note) = crate::runs::codex_turn_env::apply(db, &mut cmd, is_worker, unattended.is_some()).await {
+        log_buf.lock().await.push_str(&note);
+    }
     // Inject the project's enabled MCP servers for Codex (QĐ-2: actual engine).
     // Codex supports stdio + streamable HTTP; legacy SSE servers land in `skipped`.
     let (codex_mcp, mcp_skipped) = assemble_run_mcp(
@@ -1230,6 +1233,8 @@ async fn wire_broker(
     cmd.env("PUPPETEER_PROJECT_PATH", project_path);
     // GĐ7: the shim echoes this back so the broker can route `Ask` to this run.
     cmd.env("PUPPETEER_RUN_ID", run_id);
+    // Never inherited: the Codex sidecar makes these folders writable roots.
+    cmd.env_remove(crate::data_root::run_env::ADDITIONAL_DIRS_ENV);
     for (k, v) in crate::data_root::run_env::run_env(db, run_id, project_path).await { cmd.env(k, v); }
 
     // GĐ4: route `git` HTTPS auth through the Puppeteer credential helper (per-run,
@@ -4952,7 +4957,7 @@ pub(crate) async fn resume_run_with(
     let broker_run: Option<BrokerRunGuard> = Some(broker);
     let mcp_server_count;
     let mut subagent_note = None;
-    let mut compact_note = None;
+    let compact_note;
     if let Some(codex) = &codex {
         cmd.env("PUPPETEER_PERMISSION_MODE", &permission_mode);
         cmd.env("PUPPETEER_CODEX_KEEP_OPEN", "1");
@@ -4964,6 +4969,7 @@ pub(crate) async fn resume_run_with(
         if let Some(e) = &effort {
             cmd.env("PUPPETEER_CODEX_EFFORT", e);
         }
+        compact_note = crate::runs::codex_turn_env::apply(db.inner(), &mut cmd, is_worker, false).await;
         // Re-inject the project's MCP servers on resume: a resumed run spawns a
         // FRESH sidecar/query whose first prompt arrives via send_user_message
         // WITHOUT options, so (unlike start_run) MCP would otherwise be lost.

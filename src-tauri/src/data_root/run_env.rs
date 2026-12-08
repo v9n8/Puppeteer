@@ -72,3 +72,23 @@ pub fn add_mcp_env(cfg: &mut serde_json::Value, project_path: &str) {
         map.extend(env.into_iter().map(|(k, v)| (k.to_string(), v.into())));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::ADDITIONAL_DIRS_ENV;
+
+    /// The sidecar spawn needs an AppHandle, so the source is checked: `wire_broker` removes
+    /// the extra-folders variable before it adds this run's, so a value inherited from the
+    /// app's own environment (Legacy sets none) never reaches a sidecar. The Codex sidecar
+    /// turns these folders into writable roots.
+    #[test]
+    fn wire_broker_drops_an_inherited_value_first() {
+        let src = include_str!("../commands/runs.rs").replace("\r\n", "\n");
+        let body = &src[src.find("async fn wire_broker(").unwrap()..];
+        let body = &body[..body.find("\n}\n").unwrap()];
+        let removed = body.find("cmd.env_remove(crate::data_root::run_env::ADDITIONAL_DIRS_ENV);").expect("removed");
+        let added = body.find("crate::data_root::run_env::run_env(db, run_id, project_path)").expect("added");
+        assert!(removed < added);
+        assert_eq!(ADDITIONAL_DIRS_ENV, "PUPPETEER_ADDITIONAL_DIRS");
+    }
+}
