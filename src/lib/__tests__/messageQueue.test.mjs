@@ -309,6 +309,19 @@ test('a returned steer holds the queue through every turn end until the user sen
   assert.equal(queue.hold, null)
 })
 
+test('dropping the returned steer lifts its hold; dropping another chip keeps it', () => {
+  const q = requeue(queueOf('a', 'b'), { id: 's', draft: draft('steer') }, 'steer')
+  assert.equal(removeQueued(q, 'm1').hold, 'steer')
+  assert.equal(editQueued(q, 'm2', ' ').hold, 'steer')
+  const dropped = removeQueued(q, 's')
+  assert.equal(dropped.hold, null)
+  assert.equal(onTurnEnd(dropped, { status: 'done', overBudget: false }).send.id, 'm1')
+  assert.equal(editQueued(q, 's', '').hold, null, 'emptied by an edit')
+  assert.equal(editQueued(q, 's', 'steer 2').hold, 'steer', 'edited, still there')
+  const failed = requeue(queueOf('a', 'b'), { id: 'f', draft: draft('f') }, 'failed')
+  assert.equal(removeQueued(failed, 'f').hold, 'failed', 'other holds wait for a turn end')
+})
+
 test('sanitizeQueue: a steer hold survives a reload', () => {
   const q = requeue(queueOf('a'), { id: 's', draft: draft('steer') }, 'steer')
   assert.equal(sanitizeQueue(JSON.parse(JSON.stringify(q))).hold, 'steer')

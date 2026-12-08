@@ -72,11 +72,24 @@ export function editQueued(q: MessageQueue, id: string, text: string): MessageQu
     const draft = { ...copyDraft(item.draft), text }
     if (!draftIsEmpty(draft)) items.push({ id, draft })
   }
-  return { ...q, items }
+  return { ...q, items, hold: holdAfterRemoval(q, items) }
 }
 
 export function removeQueued(q: MessageQueue, id: string): MessageQueue {
-  return { ...q, items: q.items.filter((i) => i.id !== id) }
+  const items = q.items.filter((i) => i.id !== id)
+  return { ...q, items, hold: holdAfterRemoval(q, items) }
+}
+
+/**
+ * A `steer` hold stands for the returned steer, which `requeue` always puts at
+ * the head: once the user drops that chip, the rest go out at the next good
+ * turn end again. Removing any other chip leaves the steer, so the hold stays.
+ * The hold is the queue's, not a chip's: an older returned steer further down
+ * then goes like any chip, as it does once a later return holds the queue `failed`.
+ */
+function holdAfterRemoval(q: MessageQueue, items: QueuedMessage[]): QueueHold | null {
+  const head = q.items[0]?.id
+  return q.hold === 'steer' && !items.some((i) => i.id === head) ? null : q.hold
 }
 
 /**
