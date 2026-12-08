@@ -29,6 +29,7 @@ fn only_remote_control_config_and_plumbing_are_local_only() {
         "set_slack_dm_read",
         "set_project_slack_dm_read",
         "read_clipboard_text",
+        "read_clipboard_image",
         "set_inbox_api_enabled",
         "set_feature",
         "reset_features",

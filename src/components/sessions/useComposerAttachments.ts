@@ -2,7 +2,9 @@
 // in. Images go inline (base64), other files by absolute path. Split out of
 // useRunComposer, whose draft persistence reads and refills these lists.
 import { ref } from 'vue'
+import { invoke as localInvoke } from '@tauri-real/core'
 import { invoke } from '@/lib/tauri'
+import { CLIPBOARD_IMAGE_TOO_LARGE, isLinuxAgent, wantsNativeImage } from '@/lib/clipboardImage'
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
 import type { ImageAttachment } from '@/lib/streamEvents'
 import type { RunSessionCore } from './useRunSessionCore'
@@ -27,6 +29,7 @@ export function useComposerAttachments(core: RunSessionCore) {
   let imageSeq = 0
 
   const MAX_IMAGE_BYTES = 10 * 1024 * 1024 // ~10MB per image, matches engine limits
+  const IS_LINUX = isLinuxAgent(navigator.userAgent)
 
   // ── Dragged-in files referenced by path ───────────────────────────────────
   // Non-image files are attached by absolute path (not embedded); the agent opens
@@ -140,6 +143,18 @@ export function useComposerAttachments(core: RunSessionCore) {
     // (and mixed paste) still land in the textarea; a long text paste becomes a
     // `.txt` attachment (RT-26).
     if (handled || pasteAsFile.onPaste(e)) e.preventDefault()
+    else if (wantsNativeImage({ types: [...(e.clipboardData?.types ?? [])], text: e.clipboardData?.getData('text/plain') ?? '', files: e.clipboardData?.files.length ?? 0 }, IS_LINUX)) void pasteNativeImage()
+  }
+
+  // WebKitGTK gives a pasted image to no `paste` event (see `clipboardImage.ts`).
+  async function pasteNativeImage() {
+    try {
+      const img = await localInvoke<{ media_type: string; data: string } | null>('read_clipboard_image')
+      if (img) pushPendingImage(img.media_type, img.data)
+    } catch (e) {
+      if (String(e).includes(CLIPBOARD_IMAGE_TOO_LARGE)) toast.error(t('run.imageTooLarge', { size: MAX_IMAGE_BYTES / 1024 / 1024 }))
+      else toast.error(t('run.pasteAsFile.readFailed', { error: String(e) }))
+    }
   }
 
   function removePendingImage(id: string) {

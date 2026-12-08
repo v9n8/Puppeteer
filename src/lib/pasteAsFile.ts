@@ -66,7 +66,7 @@ export function isInvertPasteKey(
   e: Pick<KeyboardEvent, 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'key' | 'code' | 'isComposing'>,
   mac: boolean,
 ): boolean {
-  // WINDOWS-LINUX-REVIEW: the Ctrl+Shift+V branch; unverified that WebView2 / WebKitGTK deliver this keydown to the page.
+  // Ctrl+Shift+V reaches the page as key "V" with ctrl+shift on WebView2 and WebKitGTK (X11, Wayland) (AU-33 QA).
   const primary = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
   const v = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === 'v' : e.code === 'KeyV'
   return primary && e.shiftKey && !e.altKey && v && !e.isComposing

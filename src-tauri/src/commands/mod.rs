@@ -9,6 +9,7 @@ pub mod azure_accounts;
 pub mod claude_accounts;
 pub mod cli_login;
 pub mod clipboard;
+pub mod clipboard_image;
 pub mod codex_accounts;
 pub mod codex_sessions;
 pub mod file_tree_watcher;

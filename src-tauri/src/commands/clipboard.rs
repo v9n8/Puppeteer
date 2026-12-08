@@ -18,8 +18,8 @@ fn read() -> Option<String> {
     pb.stringForType(unsafe { NSPasteboardTypeString }).map(|s| s.to_string())
 }
 
-// WINDOWS-LINUX-REVIEW: unverified that the composer never needs this off macOS; there it
-// relies on the native `paste` event WebView2 / WebKitGTK fire for Ctrl+Shift+V instead.
+// Not needed off macOS: WebView2 and WebKitGTK (X11, Wayland) fire a native `paste` event
+// for Ctrl+Shift+V that carries the text, and the composer reads that (AU-33 QA).
 #[cfg(not(target_os = "macos"))]
 fn read() -> Option<String> {
     None

@@ -54,8 +54,9 @@ export function usePasteAsFile(core: RunSessionCore, addPendingFile: (path: stri
     }
   }
 
-  // WINDOWS-LINUX-REVIEW: the one-shot "invert the next paste" flag assumes WebView2 / WebKitGTK
-  // fire a native `paste` event for Ctrl+Shift+V right after its keydown; unverified.
+  // One-shot "invert the next paste": WebView2 and WebKitGTK (X11, Wayland) fire one native
+  // `paste` right after the Ctrl+Shift+V keydown (AU-33 QA, real OS keystrokes). It carries
+  // text only there: an image or a copied file gives an empty paste (see `clipboardImage.ts`).
   let invertNext = false
   const clearInvert = () => { invertNext = false }
 
@@ -77,7 +78,7 @@ export function usePasteAsFile(core: RunSessionCore, addPendingFile: (path: stri
    * caller then stops the browser from inserting it).
    */
   function onPaste(e: ClipboardEvent): boolean {
-    // WINDOWS-LINUX-REVIEW: consumes the flag Ctrl+Shift+V set; unverified that this paste is that one.
+    // Consumes the flag Ctrl+Shift+V set: on WebView2 / WebKitGTK this paste is that one (AU-33 QA).
     const inverted = invertNext
     clearInvert()
     const text = e.clipboardData?.getData('text/plain') ?? ''
@@ -111,8 +112,8 @@ export function usePasteAsFile(core: RunSessionCore, addPendingFile: (path: stri
       void pasteFromClipboard(el)
       return true
     }
-    // WINDOWS-LINUX-REVIEW: no preventDefault, so the native paste still fires and reads the flag;
-    // the flag also clears on blur. Unverified on WebView2 / WebKitGTK.
+    // No preventDefault, so the native paste still fires and reads the flag (seen on WebView2
+    // and WebKitGTK, AU-33 QA); the flag also clears on blur.
     invertNext = true
     el?.addEventListener('blur', clearInvert, { once: true })
     return true

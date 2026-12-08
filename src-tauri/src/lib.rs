@@ -808,6 +808,7 @@ pub fn run() {
             secret_vault_touch,
             secret_vault_set_auto_lock,
             commands::clipboard::read_clipboard_text,
+            commands::clipboard_image::read_clipboard_image,
             secret_vault_change_password,
             secret_vault_merge_old,
             secret_notes_list,
