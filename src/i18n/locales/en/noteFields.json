@@ -1,0 +1,21 @@
+{
+  "status": "Status",
+  "priority": "Priority",
+  "deadline": "Deadline",
+  "date": "Date",
+  "time": "Time",
+  "statuses": {
+    "todo": "To do",
+    "in_progress": "In progress",
+    "done": "Done",
+    "none": "Note (not a task)"
+  },
+  "priorities": {
+    "p1": "1 · High",
+    "p2": "2 · Medium",
+    "p3": "3 · Low",
+    "none": "None"
+  },
+  "taskSection": "Task fields (optional)",
+  "saveFailed": "Could not save: {error}"
+}

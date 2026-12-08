@@ -10,7 +10,7 @@ import {
   CalendarHeadCell, CalendarCell, CalendarCellTrigger,
 } from 'radix-vue'
 import type { DateValue } from '@internationalized/date'
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-vue-next'
+import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-vue-next'
 import { cn } from '@/lib/utils'
 import { useEscapeClose } from '@/composables/useEscapeClose'
 import { dateToYmd, formatDate, intlLocale, todayDate, ymdToDate } from '@/lib/dateValue'
@@ -30,10 +30,13 @@ const props = withDefaults(defineProps<{
   relative?: boolean
   /** Label while no date is picked (default "Pick a date"). */
   placeholder?: string
+  /** Show a × that sets the value to `''` while a date is picked. */
+  clearable?: boolean
 }>(), {
   size: 'sm',
   disabled: false,
   relative: true,
+  clearable: false,
 })
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
@@ -79,11 +82,34 @@ function select(d: DateValue | undefined) {
 function pickToday() {
   select(todayDate())
 }
+function clear() {
+  emit('update:modelValue', '')
+}
 </script>
 
 <template>
   <PopoverRoot v-model:open="open">
-    <PopoverTrigger as-child>
+    <!-- The × is a sibling of the trigger (a button cannot hold a button), so a
+         clearable picker gets a wrapper; without `clearable` the markup is unchanged. -->
+    <span v-if="clearable" :class="cn('relative inline-flex', attrs.class as string | undefined)">
+      <PopoverTrigger as-child>
+        <button type="button" :disabled="disabled" :class="cn(s.pickerTrigger(size), 'w-full', modelValue && 'pr-7')">
+          <CalendarDays class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <span class="truncate">{{ label }}</span>
+        </button>
+      </PopoverTrigger>
+      <button
+        v-if="modelValue && !disabled"
+        type="button"
+        :class="s.clearButton"
+        :title="t('dateTimePicker.clear')"
+        :aria-label="t('dateTimePicker.clear')"
+        @click="clear"
+      >
+        <X class="h-3.5 w-3.5" />
+      </button>
+    </span>
+    <PopoverTrigger v-else as-child>
       <button type="button" :disabled="disabled" :class="cn(s.pickerTrigger(size), attrs.class as string | undefined)">
         <CalendarDays class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span class="truncate">{{ label }}</span>

@@ -1,0 +1,21 @@
+{
+  "status": "Trạng thái",
+  "priority": "Ưu tiên",
+  "deadline": "Deadline",
+  "date": "Ngày",
+  "time": "Giờ",
+  "statuses": {
+    "todo": "To do",
+    "in_progress": "In progress",
+    "done": "Done",
+    "none": "Ghi chú (không phải việc)"
+  },
+  "priorities": {
+    "p1": "1 · Cao",
+    "p2": "2 · Vừa",
+    "p3": "3 · Thấp",
+    "none": "Không"
+  },
+  "taskSection": "Việc (tuỳ chọn)",
+  "saveFailed": "Không lưu được: {error}"
+}

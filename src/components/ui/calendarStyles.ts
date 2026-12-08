@@ -1,4 +1,4 @@
-// Shared look for DatePicker + DateRangePicker so both popovers stay in sync.
+// Shared look for DatePicker, DateRangePicker and TimePicker so their popovers stay in sync.
 // radix-vue Calendar parts expose state via data-* attributes (data-selected,
 // data-today, data-outside-view, data-disabled, …) — style through those.
 import { controlHeight, controlSize } from './controlStyles'
@@ -11,6 +11,11 @@ export const pickerTrigger = (size: keyof typeof controlSize) => [
   controlSize[size],
   controlHeight[size],
 ]
+
+/** The × inside a clearable field (DatePicker, TimePicker), at its right edge. */
+export const clearButton =
+  'absolute right-2 top-1/2 -translate-y-1/2 inline-flex cursor-pointer items-center justify-center rounded-sm ' +
+  'text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
 
 export const popoverContent =
   'z-[100] rounded-md border border-popover-border bg-popover p-3 text-popover-foreground shadow-lg shadow-black/20 outline-none'
