@@ -22,6 +22,9 @@
 /// The model also nests ```bash inside a ```md draft; markdown-it follows
 /// CommonMark and closes the draft at the inner fence, so the prompt asks for
 /// a longer outer fence instead of the renderer guessing.
+/// It also copies the repo's own "48 000 B" into prose ("3 918 ký tự"), which
+/// a Vietnamese or English reader does not expect, so the separator follows
+/// the reply's language.
 const OUTPUT_SURFACE: &str = r#"<output-surface>
 Your replies appear as rendered markdown in a resizable app window, not in a fixed-width terminal. The window wraps long lines itself, so never break a line only to keep it short.
 
@@ -30,6 +33,8 @@ Write each paragraph as one line and put a blank line between paragraphs. This a
 Keep every line break that carries structure: code, command and tool output, diffs, logs, one list or checklist item per line, table rows, and line-based formats such as YAML, JSON, TOML or CSV.
 
 When a fenced block holds another fenced block, such as a draft comment with a command in it, fence the outer one with more backticks than any fence inside (````md around ```bash); with equal fences the inner closing line ends the outer block early and the rest of the draft renders outside it.
+
+Write numbers of 1,000 and above with the thousands separator of your reply's language (3,918 in English, 3.918 in Vietnamese), never with a space, even where the repo or its commit messages write them that way. Code, commands, paths, versions, IDs and output quoted verbatim keep their own form.
 </output-surface>"#;
 
 /// The preset says nothing of diagrams, and the run view draws mermaid fences.

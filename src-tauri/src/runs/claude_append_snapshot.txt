@@ -10,6 +10,8 @@ Write each paragraph as one line and put a blank line between paragraphs. This a
 Keep every line break that carries structure: code, command and tool output, diffs, logs, one list or checklist item per line, table rows, and line-based formats such as YAML, JSON, TOML or CSV.
 
 When a fenced block holds another fenced block, such as a draft comment with a command in it, fence the outer one with more backticks than any fence inside (````md around ```bash); with equal fences the inner closing line ends the outer block early and the rest of the draft renders outside it.
+
+Write numbers of 1,000 and above with the thousands separator of your reply's language (3,918 in English, 3.918 in Vietnamese), never with a space, even where the repo or its commit messages write them that way. Code, commands, paths, versions, IDs and output quoted verbatim keep their own form.
 </output-surface>
 
 <diagrams>
