@@ -140,7 +140,8 @@ async function handleValidateGoogle(id: string) {
       googleAccountError.value[id] = String(e)
     }
   } finally {
-    googleBusyAccount.value = null
+    // Another row's sign-in may have taken the busy slot meanwhile; leave it.
+    if (googleBusyAccount.value === id) googleBusyAccount.value = null
   }
 }
 
