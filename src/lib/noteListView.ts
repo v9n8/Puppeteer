@@ -194,6 +194,27 @@ export function filterRows(rows: ListRow[], f: ListFilters, search: string, now:
   )
 }
 
+/** A filter group of ListFilters, or the search box. */
+export type FilterGroup = 'statuses' | 'priorities' | 'deadline' | 'linked' | 'project' | 'search'
+
+/**
+ * The filter groups (and the search) that keep `row` out of filterRows. Groups combine
+ * with AND, so clearing exactly these shows the row and leaves every other filter as set.
+ */
+export function filtersHiding(row: ListRow, f: ListFilters, search: string, now: Date): FilterGroup[] {
+  const hides = (part: Partial<ListFilters>, q = '') => !filterRows([row], { ...EMPTY_FILTERS, ...part }, q, now).length
+  const parts: [FilterGroup, Partial<ListFilters>][] = [
+    ['statuses', { statuses: f.statuses }],
+    ['priorities', { priorities: f.priorities }],
+    ['deadline', { deadline: f.deadline, range: f.range }],
+    ['linked', { linked: f.linked }],
+    ['project', { project: f.project }],
+  ]
+  const groups = parts.filter(([, part]) => hides(part)).map(([group]) => group)
+  if (hides({}, search)) groups.push('search')
+  return groups
+}
+
 /** One per active group (status, priority, deadline, linked, project): the "Clear filters (n)" count. */
 export function activeFilterCount(f: ListFilters): number {
   const deadlineOn = f.deadline !== 'all' && (f.deadline !== 'range' || rangeIsSet(f))

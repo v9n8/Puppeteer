@@ -164,22 +164,6 @@ export const useNotesStore = defineStore('notes', () => {
     }
   }
 
-  /** Move the note at `from` to `to` (drag-and-drop reorder), then persist. */
-  async function reorder(from: number, to: number) {
-    if (from === to) return
-    if (from < 0 || from >= notes.value.length) return
-    if (to < 0 || to >= notes.value.length) return
-    const snapshot = notes.value.slice()
-    const [moved] = notes.value.splice(from, 1)
-    notes.value.splice(to, 0, moved)
-    try {
-      await invoke('reorder_notes', { ids: notes.value.map(n => n.id) })
-    } catch (e) {
-      error.value = String(e)
-      notes.value = snapshot
-    }
-  }
-
   /**
    * Put the notes in the order of `ids` (every note, as the list's drag gives it),
    * then persist. An `ids` that is not exactly the loaded notes is ignored.
@@ -198,5 +182,5 @@ export const useNotesStore = defineStore('notes', () => {
     }
   }
 
-  return { notes, loading, loaded, error, fetchNotes, add, update, setProject, setFields, remove, removeMany, reorder, reorderIds }
+  return { notes, loading, loaded, error, fetchNotes, add, update, setProject, setFields, remove, removeMany, reorderIds }
 })

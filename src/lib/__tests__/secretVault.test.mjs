@@ -2,7 +2,7 @@
 // Run: node --test src/lib/__tests__/secretVault.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { contentBytes, filterSecretNotes, lockOutcome, passwordProblem, vaultError } from '../secretVaultCore.ts'
+import { contentBytes, lockOutcome, passwordProblem, vaultError } from '../secretVaultCore.ts'
 
 test('vaultError reads bare codes and the throttle delay', () => {
   assert.deepEqual(vaultError('vault_locked'), { code: 'vault_locked', wait: null })
@@ -23,17 +23,6 @@ test('passwordProblem', () => {
 test('contentBytes counts UTF-8', () => {
   assert.equal(contentBytes('abc'), 3)
   assert.equal(contentBytes('ệ'), 3)
-})
-
-test('filterSecretNotes by project and title', () => {
-  const notes = [
-    { id: '1', title: 'AWS root', project_id: 'p1', position: 0, created_at: '', updated_at: '' },
-    { id: '2', title: 'Wifi', project_id: null, position: 1, created_at: '', updated_at: '' },
-  ]
-  assert.deepEqual(filterSecretNotes(notes, '', '', '__none__').map((n) => n.id), ['1', '2'])
-  assert.deepEqual(filterSecretNotes(notes, 'aws', '', '__none__').map((n) => n.id), ['1'])
-  assert.deepEqual(filterSecretNotes(notes, '', '__none__', '__none__').map((n) => n.id), ['2'])
-  assert.deepEqual(filterSecretNotes(notes, '', 'p1', '__none__').map((n) => n.id), ['1'])
 })
 
 test('lockOutcome trusts the status read after a failed lock', () => {

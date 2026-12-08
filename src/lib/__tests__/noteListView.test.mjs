@@ -14,6 +14,7 @@ import {
   canDragReorder,
   deadlineBucket,
   filterRows,
+  filtersHiding,
   groupRows,
   mergeManualOrder,
   moveStatus,
@@ -229,6 +230,29 @@ test('filters combine with AND', () => {
   ]
   const f = filters({ statuses: ['todo'], priorities: [1], project: 'p1' })
   assert.deepEqual(ids(filterRows(rows, f, 'alpha', NOW)), ['a'])
+})
+
+test('filtersHiding names only the groups that hide the row', () => {
+  const row = note('a', { status: 'todo', priority: 2, project_id: 'p1', title: 'alpha', due_date: '2026-12-20' })
+  assert.deepEqual(filtersHiding(row, EMPTY_FILTERS, '', NOW), [])
+  // Set filters that all match the row hide nothing.
+  const matching = filters({ statuses: ['todo'], priorities: [2, 'none'], deadline: 'range', range: { from: '2026-12-15', to: '' }, project: 'p1' })
+  assert.deepEqual(filtersHiding(row, matching, 'alp', NOW), [])
+  // Status and search hide it; priority, deadline and project do not.
+  const some = filters({ statuses: ['done'], priorities: [2], deadline: 'next7', project: 'p1' })
+  assert.deepEqual(filtersHiding(row, some, 'beta', NOW), ['statuses', 'deadline', 'search'])
+  assert.deepEqual(
+    filtersHiding(row, filters({ statuses: ['done'], priorities: [1], deadline: 'overdue', linked: true, project: 'p2' }), 'x', NOW),
+    ['statuses', 'priorities', 'deadline', 'linked', 'project', 'search'],
+  )
+  // Clearing exactly those groups shows the row.
+  const cleared = { ...some, statuses: [], deadline: 'all', range: null }
+  assert.deepEqual(ids(filterRows([row], cleared, '', NOW)), ['a'])
+})
+
+test('filtersHiding: Linked hides a secret note, never matters for a linked regular one', () => {
+  assert.deepEqual(filtersHiding(secret('s'), filters({ linked: true }), '', NOW), ['linked'])
+  assert.deepEqual(filtersHiding(note('n', {}, { linked_run_count: 2 }), filters({ linked: true }), '', NOW), [])
 })
 
 test('activeFilterCount counts one per active group, project included (AC-077)', () => {

@@ -68,20 +68,6 @@ export function contentBytes(text: string): number {
   return new TextEncoder().encode(text).length
 }
 
-/** Top first (backend order), filtered by project ('' = all, NO_PROJECT = none) and title. */
-export function filterSecretNotes(
-  notes: SecretNoteMeta[],
-  query: string,
-  project: string,
-  noProject: string,
-): SecretNoteMeta[] {
-  const q = query.trim().toLowerCase()
-  return notes.filter((n) => {
-    if (project === noProject ? !!n.project_id : project && n.project_id !== project) return false
-    return !q || n.title.toLowerCase().includes(q)
-  })
-}
-
 /**
  * What the user must be told after "Lock now". The lock command's own result is
  * not trusted (auto-lock can race it): the vault status read afterwards decides.

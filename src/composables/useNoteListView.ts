@@ -10,6 +10,7 @@ import {
   DEFAULT_STATUS_ORDER,
   DEFAULT_VIEW_STATE,
   filterRows,
+  filtersHiding,
   groupRows,
   moveStatus,
   readViewState,
@@ -18,6 +19,7 @@ import {
   type GroupKey,
   type ListFilters,
   type ListRow,
+  type ListViewState,
   type StatusKey,
 } from '@/lib/noteListView'
 import type { NotesScope } from '@/lib/noteWork'
@@ -29,6 +31,17 @@ function viewStorage(): Storage | null {
   } catch {
     return null
   }
+}
+
+type StoredFilters = ListViewState['filters']
+
+const copyFilters = (f: StoredFilters): StoredFilters =>
+  ({ ...f, statuses: [...f.statuses], priorities: [...f.priorities], range: f.range && { ...f.range } })
+
+function sameFilters(a: StoredFilters, b: StoredFilters): boolean {
+  const asText = (f: StoredFilters) =>
+    JSON.stringify([f.statuses, f.priorities, f.deadline, f.range?.from, f.range?.to, f.linked])
+  return asText(a) === asText(b)
 }
 
 /** The key of the group `row` falls in under `group` (same keys as groupRows). */
@@ -48,7 +61,19 @@ export function useNoteListView(
   search: Ref<string>,
 ) {
   const view = reactive(readViewState(viewStorage()))
-  watch(view, (s) => writeViewState(viewStorage(), s), { deep: true })
+  /**
+   * Filters reveal() loosened to show one row: `shown` is what it set, `saved` the user's
+   * own set, which stays the stored one until the user changes the filters themselves.
+   */
+  let revealed: { saved: StoredFilters; shown: StoredFilters } | null = null
+  watch(view, (s) => {
+    if (revealed && sameFilters(s.filters, revealed.shown)) {
+      writeViewState(viewStorage(), { ...s, filters: revealed.saved })
+      return
+    }
+    revealed = null
+    writeViewState(viewStorage(), s)
+  }, { deep: true })
 
   const now = useMinuteClock()
 
@@ -84,6 +109,7 @@ export function useNoteListView(
 
   /** "Clear filters": every filter off, the project back to All projects. */
   function clearFilters() {
+    revealed = null
     view.filters = { ...DEFAULT_VIEW_STATE.filters, statuses: [], priorities: [] }
     project.value = ''
   }
@@ -97,16 +123,28 @@ export function useNoteListView(
   }
 
   /**
-   * Show a row opened from elsewhere: when the search or a filter hides it, they are
-   * cleared; its group is expanded.
+   * Show a row opened from elsewhere: only the search and the filter groups that hide it
+   * are cleared, and the stored filters stay the user's own; its group is expanded.
    */
   function reveal(key: string) {
     const row = rows.value.find((r) => r.key === key)
     if (!row) return
-    if (!filterRows([row], filters.value, search.value, now.value).length) {
-      search.value = ''
-      clearFilters()
+    const hiding = filtersHiding(row, filters.value, search.value, now.value)
+    if (hiding.some((g) => g !== 'project' && g !== 'search')) {
+      const saved = revealed?.saved ?? copyFilters(view.filters)
+      const next = copyFilters(view.filters)
+      if (hiding.includes('statuses')) next.statuses = []
+      if (hiding.includes('priorities')) next.priorities = []
+      if (hiding.includes('deadline')) {
+        next.deadline = 'all'
+        next.range = null
+      }
+      if (hiding.includes('linked')) next.linked = false
+      view.filters = next
+      revealed = { saved, shown: copyFilters(next) }
     }
+    if (hiding.includes('project')) project.value = ''
+    if (hiding.includes('search')) search.value = ''
     const group = groupKeyOf(row, view.group, now.value)
     if (isCollapsed(group)) toggleCollapsed(group)
   }
