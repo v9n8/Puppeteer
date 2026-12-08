@@ -27,6 +27,7 @@ import { engineLabel } from '@/lib/permissionOrigin'
 import { permissionHeadline } from '@/lib/permissionImpact'
 import { brokerHeadline, isBrokerRequest } from '@/lib/brokerCommand'
 import { permissionWindowKind, permissionWindowTitleKey, permissionWindowTitle } from '@/lib/permissionWindowKind'
+import { tagFromWindow } from '@/lib/permissionFocus'
 const { t } = useI18n()
 const { toast } = useToast()
 
@@ -147,7 +148,7 @@ onBeforeUnmount(() => {
 function onDecide(decision: 'allow' | 'deny', remember: boolean) {
   const req = request.value
   if (!req) return
-  emit(`permission:decide:${runId}`, { request_id: req.request_id, decision, remember })
+  emit(`permission:decide:${runId}`, tagFromWindow({ request_id: req.request_id, decision, remember }))
   // Optimistically clear so the panel doesn't linger; the main window will sync
   // the next request (or null) right after it resolves this one.
   request.value = null
@@ -157,7 +158,7 @@ function onDecide(decision: 'allow' | 'deny', remember: boolean) {
 function onAnswer(answers: Record<string, string>) {
   const req = request.value
   if (!req) return
-  emit(`permission:answer:${runId}`, { request_id: req.request_id, answers })
+  emit(`permission:answer:${runId}`, tagFromWindow({ request_id: req.request_id, answers }))
   request.value = null
   queue.value = queue.value.slice(1)
 }

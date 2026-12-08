@@ -19,11 +19,13 @@ import {
   openPermissionWindow,
   closePermissionWindow,
   permissionWindowLabel,
+  capturePermissionFocus,
 } from '@/lib/permissionWindow'
 import { runDisplayName } from '@/lib/tray'
 import { permissionPurpose } from '@/lib/permissionImpact'
 import { decidePermission, answerPermission } from '@/lib/permissionDecision'
 import { isNewHead, shouldBringBack, bringBackWithoutFocus } from '@/lib/permissionWindowRestore'
+import { answeredInWindow } from '@/lib/permissionFocus'
 
 const live = useLiveRunsStore()
 
@@ -34,6 +36,9 @@ interface Tracked {
   closingProgrammatically: boolean
   // Head request id last shown in this window; a different one is a new request.
   lastHead: string | null
+  // The user answered the shown request in this window itself, so its close may
+  // hand focus back to the app they came from (macOS).
+  answeredInWindow: boolean
 }
 const tracked = new Map<string, Tracked>()
 // Runs whose window WE are closing but whose `tauri://destroyed` hasn't fired yet.
@@ -105,18 +110,29 @@ function listenRun(runId: string): Promise<UnlistenFn[]> {
     // Stale decisions (not the head request any more) are dropped by decidePermission.
     p = Promise.all([
       listen(`permission:window-ready:${runId}`, () => sync(runId)),
-      listen<{ request_id: string; decision: 'allow' | 'deny'; remember: boolean }>(
+      listen<{ request_id: string; decision: 'allow' | 'deny'; remember: boolean; fromWindow?: boolean }>(
         `permission:decide:${runId}`,
-        (e) => decide(runId, e.payload.request_id, e.payload.decision, e.payload.remember),
+        (e) => {
+          noteAnswer(runId, e.payload)
+          decide(runId, e.payload.request_id, e.payload.decision, e.payload.remember)
+        },
       ),
-      listen<{ request_id: string; answers: Record<string, string> }>(
+      listen<{ request_id: string; answers: Record<string, string>; fromWindow?: boolean }>(
         `permission:answer:${runId}`,
-        (e) => answerQuestion(runId, e.payload.request_id, e.payload.answers),
+        (e) => {
+          noteAnswer(runId, e.payload)
+          answerQuestion(runId, e.payload.request_id, e.payload.answers)
+        },
       ),
     ])
     runListeners.set(runId, p)
   }
   return p
+}
+
+function noteAnswer(runId: string, payload: { request_id: string; fromWindow?: boolean }) {
+  const entry = tracked.get(runId)
+  if (entry && answeredInWindow(entry.lastHead, payload)) entry.answeredInWindow = true
 }
 
 function unlistenRun(runId: string) {
@@ -127,7 +143,12 @@ function unlistenRun(runId: string) {
 
 async function openFor(runId: string, indexFromRight: number) {
   const win = await openPermissionWindow(runId, indexFromRight, live.get(runId)?.projectId || undefined)
-  const entry: Tracked = { win, closingProgrammatically: false, lastHead: pending.value.get(runId) ?? null }
+  const entry: Tracked = {
+    win,
+    closingProgrammatically: false,
+    lastHead: pending.value.get(runId) ?? null,
+    answeredInWindow: false,
+  }
   tracked.set(runId, entry)
 
   // User closing the window while a request is still pending = cancel (deny it).
@@ -165,8 +186,12 @@ async function openFor(runId: string, indexFromRight: number) {
 async function onHead(entry: Tracked, head: string | null) {
   if (!isNewHead(entry.lastHead, head)) return
   entry.lastHead = head
+  // An answer given in the window was for the previous request.
+  entry.answeredInWindow = false
   const minimized = await entry.win.isMinimized().catch(() => false)
   if (!shouldBringBack(true, minimized)) return
+  // Coming back while the user is in another app is a fresh focus moment.
+  await capturePermissionFocus(entry.win.label)
   await bringBackWithoutFocus(entry.win).catch((e) =>
     console.error('[PermissionWindowManager] failed to bring window back', e),
   )
@@ -181,7 +206,7 @@ function closeFor(runId: string) {
   entry.closingProgrammatically = true
   tracked.delete(runId)
   closing.add(runId)
-  void closePermissionWindow(runId).finally(() => {
+  void closePermissionWindow(runId, entry.answeredInWindow).finally(() => {
     // Safety net: if the window vanished without a destroyed event reaching us,
     // don't leave the run blocked in `closing` forever.
     setTimeout(async () => {
