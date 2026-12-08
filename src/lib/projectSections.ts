@@ -1,5 +1,5 @@
 import {
-  Settings, KanbanSquare, SlidersHorizontal, MessageSquareText, KeyRound,
+  Settings, SlidersHorizontal, MessageSquareText, KeyRound,
   Library, Server, GitMerge, Rocket, ShieldCheck, Flag, Boxes,
 } from 'lucide-vue-next'
 
@@ -25,7 +25,6 @@ export type ProjectGroupId = (typeof PROJECT_GROUPS)[number]['id']
  */
 export const PROJECT_SECTIONS = [
   { id: 'overview', group: 'overview', icon: Settings },
-  { id: 'board', group: 'overview', icon: KanbanSquare },
   { id: 'session', group: 'defaults', icon: SlidersHorizontal },
   { id: 'styles', group: 'defaults', icon: MessageSquareText },
   // Shared flags this project hides, and its own flags (V3-21).

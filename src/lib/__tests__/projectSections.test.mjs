@@ -11,8 +11,9 @@ import {
 const shape = (nav) => nav.map((g) => [g.id, g.sections.map((s) => s.id)])
 
 // The flat tabs before the grouping: each must still be in the nav, under the same id.
+// `board` (the GitHub Project board link) is gone with Gantt and Focus (RM-06).
 const OLD_TABS = [
-  'overview', 'skills', 'rules', 'mcp', 'deploy', 'github', 'board',
+  'overview', 'skills', 'rules', 'mcp', 'deploy', 'github',
   'gitlab', 'aws', 'azure', 'claude', 'tools', 'conflicts',
 ]
 
@@ -38,7 +39,7 @@ test('no old tab is lost', () => {
 
 test('projectNav: five groups in order, conflicts under Library when present', () => {
   assert.deepEqual(shape(projectNav(PROJECT_SECTIONS, true)), [
-    ['overview', ['overview', 'board']],
+    ['overview', ['overview']],
     ['defaults', ['session', 'styles', 'flags', 'model']],
     ['connections', ['accounts', 'mcp']],
     ['library', ['files', 'conflicts']],
@@ -65,14 +66,13 @@ test('sectionFromQuery: every old tab id opens its section, anything else is ign
   for (const id of OLD_TABS) assert.equal(sectionFromQuery(id), MOVED[id] ?? id)
   for (const id of ['session', 'styles', 'flags', 'model', 'files']) assert.equal(sectionFromQuery(id), id)
   for (const inherited of ['toString', 'constructor', '__proto__']) assert.equal(sectionFromQuery(inherited), null)
-  for (const bad of [undefined, null, '', 'library', 'defaults', ['board'], 42]) {
+  for (const bad of [undefined, null, '', 'library', 'defaults', 'board', ['overview'], 42]) {
     assert.equal(sectionFromQuery(bad), null, String(bad))
   }
 })
 
 test('sectionGroup: the tab each section sits in', () => {
   assert.equal(sectionGroup('overview'), 'overview')
-  assert.equal(sectionGroup('board'), 'overview')
   assert.equal(sectionGroup('styles'), 'defaults')
   assert.equal(sectionGroup('accounts'), 'connections')
   assert.equal(sectionGroup('mcp'), 'connections')
@@ -93,7 +93,8 @@ test('tabSection: the requested section while the tab lists it, else the first',
 })
 
 test('projectPageQuery: the old settings link opens the same section on the Projects page', () => {
-  assert.deepEqual(projectPageQuery('p1', 'board'), { id: 'p1', tab: 'overview', section: 'board' })
+  // A link to the removed board section opens the project on its first tab.
+  assert.deepEqual(projectPageQuery('p1', 'board'), { id: 'p1' })
   assert.deepEqual(projectPageQuery('p1', 'claude'), { id: 'p1', tab: 'defaults', section: 'session' })
   assert.deepEqual(projectPageQuery('p1', 'rules'), { id: 'p1', tab: 'library', section: 'files' })
   assert.deepEqual(projectPageQuery('p1', 'tools'), { id: 'p1', tab: 'servers', section: 'tools' })

@@ -473,7 +473,6 @@ test('UR-38: long unbroken text wraps inside flex rows instead of overflowing', 
     ['../../components/conductor/WorkerResultCards.vue', /mt-1 min-w-0 \[overflow-wrap:anywhere\] whitespace-pre-wrap/],
     ['../../components/conductor/ConductorWorkerPanel.vue', /min-w-0 text-foreground\/80 \[overflow-wrap:anywhere\]/],
     ['../../components/FileTree.vue', /text-destructive break-all">\{\{ rootError/],
-    ['../../components/projects/ProjectBoard.vue', /text-foreground break-all">\{\{ project\.github_project_board_url/],
   ]
   for (const [file, re] of wraps) assert.match(read(file), re, file)
   // Account rows: only the label truncates; the "default" tag keeps its width.
@@ -639,7 +638,6 @@ test('UR-27: action labels have no trailing ellipsis, menu bar and loading text 
 test('UR-36: explanation text on project, MCP, library, Slack, server and note screens sits behind an info tip', () => {
   const tips = [
     ['projects/ProjectAccounts.vue', /<InfoTip\s+v-if="activeFilter !== 'all'"/],
-    ['projects/ProjectBoard.vue', /<InfoTip :text="`\$\{t\('projectDetail\.boardIntroPrefix'\)\}/],
     ['projects/ProjectFlags.vue', /<InfoTip :text="t\('sessionFlags\.project\.footer'/],
     ['projects/ProjectOverview.vue', /<InfoTip :text="t\('projectDetail\.colorHint'\)"/],
     ['projects/ProjectServers.vue', /<InfoTip :text="t\('projectDetail\.toolPermsIntro'\)"/],

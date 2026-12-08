@@ -196,7 +196,6 @@ test('UR-42: header refresh buttons are icon-only with title and aria-label; the
 test('UR-41: destructive resets and stops ask first; the sort note is an InfoTip', () => {
   const asks = [
     ['KeymapSettings.vue', 'keymap.resetAllAsk'],
-    ['projects/ProjectBoard.vue', 'projectDetail.unlinkAsk'],
     ['running/RunningSessionsTab.vue', 'processes.running.confirm.stopOneMessage'],
     ['remote/RemotePushSettings.vue', 'remote.push.removeAsk'],
     ['fileTransfer/FileTransferQueue.vue', 'fileTransfer.queue.cancelAllAsk'],

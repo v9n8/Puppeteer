@@ -12,7 +12,6 @@ import ResponseStylesSettings from '@/components/settings/ResponseStylesSettings
 import ProjectFlags from '@/components/projects/ProjectFlags.vue'
 import ProjectModels from '@/components/projects/ProjectModels.vue'
 import ProjectOverview from '@/components/projects/ProjectOverview.vue'
-import ProjectBoard from '@/components/projects/ProjectBoard.vue'
 import ProjectConnections from '@/components/projects/ProjectConnections.vue'
 import ProjectLibrary from '@/components/projects/ProjectLibrary.vue'
 import ProjectServers from '@/components/projects/ProjectServers.vue'
@@ -180,9 +179,8 @@ async function toggleHidden() {
 
       <ProjectOverview v-if="section === 'overview'" :project="project" @open="openSection" />
       <div v-else class="pt-4">
-        <ProjectBoard v-if="section === 'board'" :project="project" />
         <!-- Session defaults (UX-19): engine, models, mode, effort, style, Claude account -->
-        <ProjectSessionDefaults v-else-if="section === 'session'" :project="project" />
+        <ProjectSessionDefaults v-if="section === 'session'" :project="project" />
         <!-- This project's own response styles -->
         <div v-else-if="section === 'styles'" class="max-w-lg">
           <ResponseStylesSettings :project-id="project.id" />

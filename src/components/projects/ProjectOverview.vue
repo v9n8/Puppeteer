@@ -111,12 +111,7 @@ async function saveName(id: string, name: string) {
   const project = store.projects.find((p) => p.id === id)
   if (!project || !name.trim() || name === project.name) return
   try {
-    await store.updateProject({
-      id,
-      name,
-      github_project_board_url: project.github_project_board_url,
-      github_project_field_mappings: project.github_project_field_mappings,
-    })
+    await store.updateProject({ id, name })
     toast.success(t('projectDetail.toastSaved'))
   } catch (e) {
     toast.error(String(e))

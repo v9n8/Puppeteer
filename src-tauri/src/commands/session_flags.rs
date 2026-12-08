@@ -655,7 +655,7 @@ pub(crate) mod tests {
             let flag = create(&db, None, &format!("Flag {color}"), color).await.unwrap();
             assert_eq!(flag.color, color);
             assert_eq!(update(&db, "done", None, Some(color)).await.unwrap().color, color);
-            let project = crate::commands::projects::update_project_inner(&db, "p1", "a", None, None, Some(color.into()), None, None)
+            let project = crate::commands::projects::update_project_inner(&db, "p1", "a", Some(color.into()), None, None)
                 .await
                 .unwrap();
             assert_eq!(project.color.as_deref(), Some(color));
@@ -663,7 +663,7 @@ pub(crate) mod tests {
         for odd in ["Teal", "cyan", "tag-teal", "#0f766e", "violet "] {
             assert!(create(&db, None, "Odd", odd).await.is_err(), "{odd}");
             assert!(update(&db, "done", None, Some(odd)).await.is_err(), "{odd}");
-            let err = crate::commands::projects::update_project_inner(&db, "p1", "a", None, None, Some(odd.into()), None, None)
+            let err = crate::commands::projects::update_project_inner(&db, "p1", "a", Some(odd.into()), None, None)
                 .await
                 .unwrap_err();
             assert!(err.starts_with("invalid project color"), "{err}");

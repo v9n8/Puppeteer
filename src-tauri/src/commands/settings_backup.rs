@@ -168,10 +168,6 @@ struct ProjectEntry {
     created_at: String,
     #[serde(default)]
     position: i64,
-    #[serde(default)]
-    github_project_board_url: Option<String>,
-    #[serde(default)]
-    github_project_field_mappings: Option<String>,
     /// Display tone / lucide icon name / hidden flag (UX-08). Older backups have none of
     /// them: the colour and icon stay unset, and `hidden: None` leaves a matched project as is.
     #[serde(default)]
@@ -1390,8 +1386,7 @@ async fn collect_projects(db: &Db) -> Result<Vec<ProjectEntry>, String> {
     let mut out = Vec::new();
     for row in sqlx::query(
         "SELECT p.id, p.name, p.path, p.github_owner, p.github_repo, p.default_engine, p.created_at, \
-                p.position, p.github_project_board_url, p.github_project_field_mappings, \
-                p.color, p.icon, p.hidden, p.paste_as_file, p.paste_as_file_max_chars, p.slack_dm_read, \
+                p.position, p.color, p.icon, p.hidden, p.paste_as_file, p.paste_as_file_max_chars, p.slack_dm_read, \
                 gh.label AS github_account, gl.label AS gitlab_account, aws.label AS aws_account, az.label AS azure_account, \
                 cl.label AS claude_account, cx.label AS codex_account \
          FROM projects p \
@@ -1537,8 +1532,6 @@ async fn collect_projects(db: &Db) -> Result<Vec<ProjectEntry>, String> {
             default_engine: row.get("default_engine"),
             created_at: row.get("created_at"),
             position: row.get("position"),
-            github_project_board_url: row.get("github_project_board_url"),
-            github_project_field_mappings: row.get("github_project_field_mappings"),
             color: row.get("color"),
             icon: row.get("icon"),
             hidden: Some(row.get("hidden")),
@@ -3364,8 +3357,6 @@ async fn import_project(
             let changed = sqlx::query(
                 "UPDATE projects SET default_engine = ?, github_owner = COALESCE(?, github_owner), \
                  github_repo = COALESCE(?, github_repo), \
-                 github_project_board_url = COALESCE(?, github_project_board_url), \
-                 github_project_field_mappings = COALESCE(?, github_project_field_mappings), \
                  github_account_id = COALESCE(?, github_account_id), \
                  gitlab_account_id = COALESCE(?, gitlab_account_id), \
                  aws_account_id = COALESCE(?, aws_account_id), \
@@ -3376,8 +3367,6 @@ async fn import_project(
                  hidden = COALESCE(?, hidden) \
                  WHERE id = ? AND (default_engine IS NOT ? \
                  OR (? IS NOT NULL AND github_owner IS NOT ?) OR (? IS NOT NULL AND github_repo IS NOT ?) \
-                 OR (? IS NOT NULL AND github_project_board_url IS NOT ?) \
-                 OR (? IS NOT NULL AND github_project_field_mappings IS NOT ?) \
                  OR (? IS NOT NULL AND github_account_id IS NOT ?) \
                  OR (? IS NOT NULL AND gitlab_account_id IS NOT ?) \
                  OR (? IS NOT NULL AND aws_account_id IS NOT ?) \
@@ -3390,8 +3379,6 @@ async fn import_project(
             let values = [
                 &entry.github_owner,
                 &entry.github_repo,
-                &entry.github_project_board_url,
-                &entry.github_project_field_mappings,
                 &github,
                 &gitlab,
                 &aws,
@@ -3429,10 +3416,9 @@ async fn import_project(
                     .map_err(err)?;
             sqlx::query(
                 "INSERT INTO projects (id, name, path, github_owner, github_repo, default_engine, \
-                 created_at, position, github_project_board_url, github_project_field_mappings, \
-                 github_account_id, gitlab_account_id, aws_account_id, \
+                 created_at, position, github_account_id, gitlab_account_id, aws_account_id, \
                  azure_account_id, claude_account_id, codex_account_id, color, icon, hidden) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(&id)
             .bind(&entry.name)
@@ -3442,8 +3428,6 @@ async fn import_project(
             .bind(&entry.default_engine)
             .bind(&entry.created_at)
             .bind(position)
-            .bind(&entry.github_project_board_url)
-            .bind(&entry.github_project_field_mappings)
             .bind(&github)
             .bind(&gitlab)
             .bind(&aws)

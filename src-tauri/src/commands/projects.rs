@@ -52,12 +52,6 @@ pub struct Project {
     /// Codex account, or the shared `~/.codex` login when none is default.
     #[serde(default)]
     pub codex_account_id: Option<String>,
-    /// GitHub Project V2 board URL for milestone/issue tracking (`None` = not linked).
-    #[serde(default)]
-    pub github_project_board_url: Option<String>,
-    /// JSON-encoded field mappings for the linked board (start/deadline/status field ids).
-    #[serde(default)]
-    pub github_project_field_mappings: Option<String>,
     /// Number of runs recorded against this project (usage frequency).
     #[serde(default)]
     pub run_count: i64,
@@ -816,7 +810,7 @@ pub(crate) async fn list_projects_inner(db: &Db) -> Result<Vec<Project>, String>
                 (SELECT GROUP_CONCAT(account_id) FROM project_gitlab_accounts WHERE project_id = p.id) AS gitlab_account_ids, p.aws_account_id, p.azure_account_id, p.claude_account_id, p.codex_account_id, \
                 (SELECT GROUP_CONCAT(account_id) FROM project_aws_accounts WHERE project_id = p.id) AS aws_account_ids, \
                 (SELECT GROUP_CONCAT(account_id) FROM project_azure_accounts WHERE project_id = p.id) AS azure_account_ids, \
-                p.github_project_board_url, p.github_project_field_mappings, p.position, p.color, p.icon, p.hidden, \
+                p.position, p.color, p.icon, p.hidden, \
                 p.default_engine_override, p.default_model_claude, p.default_model_codex, \
                 p.default_permission_mode, p.default_effort, p.default_style, p.enabled_models, \
                 p.paste_as_file, p.paste_as_file_max_chars, p.slack_dm_read, \
@@ -850,8 +844,6 @@ pub(crate) async fn list_projects_inner(db: &Db) -> Result<Vec<Project>, String>
             azure_account_ids: split_ids(row.get("azure_account_ids")),
             claude_account_id: row.get("claude_account_id"),
             codex_account_id: row.get("codex_account_id"),
-            github_project_board_url: row.get("github_project_board_url"),
-            github_project_field_mappings: row.get("github_project_field_mappings"),
             run_count: row.get("run_count"),
             last_used_at: row.get("last_used_at"),
             position: row.get("position"),
@@ -964,8 +956,6 @@ pub async fn add_project(webview: tauri::Webview, db: State<'_, Db>, payload: Ad
         azure_account_ids: Vec::new(),
         claude_account_id: None,
         codex_account_id: None,
-        github_project_board_url: None,
-        github_project_field_mappings: None,
         run_count: 0,
         last_used_at: None,
         position,
@@ -1153,39 +1143,23 @@ pub(crate) fn check_appearance(field: &str, value: Option<&str>, allowed: &[&str
 }
 
 /// `color` / `icon` / `hidden`: `None` keeps the stored value, so callers that only
-/// rename a project or link a board leave its look alone; `""` clears a colour or icon.
+/// rename a project leave its look alone; `""` clears a colour or icon.
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
 pub async fn update_project(
     db: State<'_, Db>,
     id: String,
     name: String,
-    github_project_board_url: Option<String>,
-    github_project_field_mappings: Option<String>,
     color: Option<String>,
     icon: Option<String>,
     hidden: Option<bool>,
 ) -> Result<Project, String> {
-    update_project_inner(
-        db.inner(),
-        &id,
-        &name,
-        github_project_board_url,
-        github_project_field_mappings,
-        color,
-        icon,
-        hidden,
-    )
-    .await
+    update_project_inner(db.inner(), &id, &name, color, icon, hidden).await
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) async fn update_project_inner(
     db: &Db,
     id: &str,
     name: &str,
-    github_project_board_url: Option<String>,
-    github_project_field_mappings: Option<String>,
     color: Option<String>,
     icon: Option<String>,
     hidden: Option<bool>,
@@ -1193,14 +1167,12 @@ pub(crate) async fn update_project_inner(
     check_appearance("color", color.as_deref(), PROJECT_COLORS)?;
     check_appearance("icon", icon.as_deref(), PROJECT_ICONS)?;
     sqlx::query(
-        "UPDATE projects SET name = ?1, github_project_board_url = ?2, github_project_field_mappings = ?3, \
-         color = CASE WHEN ?4 IS NULL THEN color ELSE NULLIF(?4, '') END, \
-         icon = CASE WHEN ?5 IS NULL THEN icon ELSE NULLIF(?5, '') END, \
-         hidden = COALESCE(?6, hidden) WHERE id = ?7"
+        "UPDATE projects SET name = ?1, \
+         color = CASE WHEN ?2 IS NULL THEN color ELSE NULLIF(?2, '') END, \
+         icon = CASE WHEN ?3 IS NULL THEN icon ELSE NULLIF(?3, '') END, \
+         hidden = COALESCE(?4, hidden) WHERE id = ?5"
     )
         .bind(name)
-        .bind(&github_project_board_url)
-        .bind(&github_project_field_mappings)
         .bind(&color)
         .bind(&icon)
         .bind(hidden)
@@ -1221,7 +1193,7 @@ pub(crate) async fn project_by_id(db: &Db, id: &str) -> Result<Project, String> 
                 (SELECT GROUP_CONCAT(account_id) FROM project_gitlab_accounts WHERE project_id = p.id) AS gitlab_account_ids, p.aws_account_id, p.azure_account_id, p.claude_account_id, p.codex_account_id, \
                 (SELECT GROUP_CONCAT(account_id) FROM project_aws_accounts WHERE project_id = p.id) AS aws_account_ids, \
                 (SELECT GROUP_CONCAT(account_id) FROM project_azure_accounts WHERE project_id = p.id) AS azure_account_ids, \
-                p.github_project_board_url, p.github_project_field_mappings, p.position, p.color, p.icon, p.hidden, \
+                p.position, p.color, p.icon, p.hidden, \
                 p.default_engine_override, p.default_model_claude, p.default_model_codex, \
                 p.default_permission_mode, p.default_effort, p.default_style, p.enabled_models, \
                 p.paste_as_file, p.paste_as_file_max_chars, p.slack_dm_read, \
@@ -1250,8 +1222,6 @@ pub(crate) async fn project_by_id(db: &Db, id: &str) -> Result<Project, String> 
         azure_account_ids: split_ids(row.get("azure_account_ids")),
         claude_account_id: row.get("claude_account_id"),
         codex_account_id: row.get("codex_account_id"),
-        github_project_board_url: row.get("github_project_board_url"),
-        github_project_field_mappings: row.get("github_project_field_mappings"),
         run_count: row.get("run_count"),
         last_used_at: row.get("last_used_at"),
         position: row.get("position"),
@@ -2131,8 +2101,7 @@ mod appearance_tests {
             .unwrap();
         sqlx::migrate!("./migrations").run(&db).await.unwrap();
         sqlx::query(
-            "INSERT INTO projects (id, name, path, created_at, github_project_board_url) \
-             VALUES ('p1', 'shop', '/w/shop', 'c', 'https://board')",
+            "INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'shop', '/w/shop', 'c')",
         )
         .execute(&db)
         .await
@@ -2145,8 +2114,6 @@ mod appearance_tests {
             db,
             "p1",
             "shop",
-            Some("https://board".into()),
-            None,
             color.map(str::to_string),
             icon.map(str::to_string),
             hidden,

@@ -636,8 +636,8 @@ async fn projects_in_the_trash_are_not_exported() {
 async fn projects_round_trip_with_links_and_missing_folder() {
     let source = test_db().await;
     for sql in [
-        "INSERT INTO projects (id, name, path, default_engine, created_at, github_project_board_url) \
-         VALUES ('p1', 'shop', '/old/home/shop', 'codex', 'c', 'https://board')",
+        "INSERT INTO projects (id, name, path, default_engine, created_at) \
+         VALUES ('p1', 'shop', '/old/home/shop', 'codex', 'c')",
         "INSERT INTO repos (id, project_id, name, path, created_at, provider) \
          VALUES ('r1', 'p1', 'api', '/old/home/shop/api', 'c', 'gitlab')",
         "INSERT INTO mcp_servers (id, name, transport, created_at) VALUES ('m1', 'slack', 'stdio', 'c')",
@@ -670,17 +670,12 @@ async fn projects_round_trip_with_links_and_missing_folder() {
     assert!(warnings.is_empty(), "{warnings:?}");
     assert!(new_path.is_dir());
 
-    let (engine, board): (String, Option<String>) = sqlx::query_as(
-        "SELECT default_engine, github_project_board_url FROM projects WHERE id = ?",
-    )
-    .bind(&id)
-    .fetch_one(&target)
-    .await
-    .unwrap();
-    assert_eq!(
-        (engine.as_str(), board.as_deref()),
-        ("codex", Some("https://board"))
-    );
+    let engine: String = sqlx::query_scalar("SELECT default_engine FROM projects WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&target)
+        .await
+        .unwrap();
+    assert_eq!(engine, "codex");
     let links: (i64, i64, i64) = sqlx::query_as(
         "SELECT (SELECT COUNT(*) FROM repos WHERE project_id = ?1 AND provider = 'gitlab'), \
                 (SELECT COUNT(*) FROM project_mcp_servers WHERE project_id = ?1 AND server_id = 'm9'), \
@@ -694,6 +689,14 @@ async fn projects_round_trip_with_links_and_missing_folder() {
 
     // Second import: matched by path, nothing new.
     let (outcome, again, _) = import_project(&target, entry, false, None).await.unwrap();
+    assert_eq!((outcome, again.as_str()), (Upsert::Unchanged, id.as_str()));
+
+    // A backup from before the board link was removed still imports; its board fields are ignored.
+    let mut old = serde_json::to_value(entry).unwrap();
+    old["github_project_board_url"] = "https://github.com/orgs/o/projects/1".into();
+    old["github_project_field_mappings"] = r#"{"statusFieldId":"f1"}"#.into();
+    let old: ProjectEntry = serde_json::from_value(old).unwrap();
+    let (outcome, again, _) = import_project(&target, &old, false, None).await.unwrap();
     assert_eq!((outcome, again), (Upsert::Unchanged, id));
     let _ = std::fs::remove_dir_all(&home);
 }

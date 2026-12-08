@@ -49,7 +49,7 @@ test('an unknown tab opens the overview', () => {
 })
 
 test('no tab: the tab of the requested section, the old ids included', () => {
-  assert.equal(projectTab(undefined, 'board'), 'overview')
+  assert.equal(projectTab(undefined, 'rules'), 'library')
   assert.equal(projectTab(undefined, 'aws'), 'connections')
   assert.equal(projectTab(undefined, 'claude'), 'defaults')
   assert.equal(projectTab('nope', 'tools'), 'servers')

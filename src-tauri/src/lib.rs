@@ -58,7 +58,6 @@ use commands::files::{
 };
 use commands::github::{
     fetch_issue, fetch_pr, list_review_requested_prs, list_runs, refetch_run,
-    resolve_project_board,
 };
 use commands::github_accounts::{
     create_github_account, delete_github_account, list_github_accounts, set_project_github_account,
@@ -666,7 +665,6 @@ pub fn run() {
             fetch_pr,
             refetch_run,
             list_review_requested_prs,
-            resolve_project_board,
             list_runs,
             start_run,
             cancel_run,

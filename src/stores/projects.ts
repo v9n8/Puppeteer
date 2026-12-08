@@ -29,8 +29,6 @@ export interface Project {
   azure_account_ids: string[]
   claude_account_id: string | null
   codex_account_id: string | null
-  github_project_board_url: string | null
-  github_project_field_mappings: string | null
   run_count: number
   last_used_at: string | null
   position: number
@@ -53,22 +51,6 @@ export interface ProjectAppearancePatch {
   color?: ProjectColor | null
   icon?: ProjectIcon | null
   hidden?: boolean
-}
-
-export interface BoardField {
-  id: string
-  name: string
-  dataType: string
-}
-
-export interface BoardInfo {
-  id: string
-  title: string
-  url: string
-  number: number
-  owner: string
-  ownerType: string
-  fields: BoardField[]
 }
 
 export interface Repo {
@@ -297,14 +279,10 @@ export const useProjectsStore = defineStore('projects', () => {
   async function updateProject(payload: {
     id: string
     name: string
-    github_project_board_url?: string | null
-    github_project_field_mappings?: string | null
   } & ProjectAppearancePatch): Promise<Project> {
     const project = await invoke<Project>('update_project', {
       id: payload.id,
       name: payload.name,
-      githubProjectBoardUrl: payload.github_project_board_url ?? null,
-      githubProjectFieldMappings: payload.github_project_field_mappings ?? null,
       // The backend keeps a field it does not get and clears one sent as ''.
       color: payload.color === undefined ? undefined : (payload.color ?? ''),
       icon: payload.icon === undefined ? undefined : (payload.icon ?? ''),
@@ -314,19 +292,9 @@ export const useProjectsStore = defineStore('projects', () => {
     return project
   }
 
-  /** Change only the colour / icon / hidden flag, keeping the name and board link. */
+  /** Change only the colour / icon / hidden flag, keeping the name. */
   async function updateAppearance(project: Project, patch: ProjectAppearancePatch): Promise<Project> {
-    return updateProject({
-      id: project.id,
-      name: project.name,
-      github_project_board_url: project.github_project_board_url,
-      github_project_field_mappings: project.github_project_field_mappings,
-      ...patch,
-    })
-  }
-
-  async function resolveProjectBoard(project_id: string, url: string): Promise<BoardInfo> {
-    return invoke<BoardInfo>('resolve_project_board', { projectId: project_id, url })
+    return updateProject({ id: project.id, name: project.name, ...patch })
   }
 
   async function listRepos(project_id: string): Promise<Repo[]> {
@@ -540,7 +508,7 @@ export const useProjectsStore = defineStore('projects', () => {
   return {
     projects, loading, error, conflicts, ruleConflicts, projectConflicts,
     fetchProjects, reorder, detectProjectInfo, addProject, removeProject, updateProject, updateAppearance,
-    resolveProjectBoard, listRepos, addRepo, updateRepo, removeRepo,
+    listRepos, addRepo, updateRepo, removeRepo,
     getAppliedSkills, applySkill, removeSkillFromProject,
     setProjectAccount, setProjectGitAccountEnabled, setProjectGitlabAccount, setProjectAwsAccount, setProjectAzureAccount, setProjectCloudAccountEnabled, setProjectClaudeAccount, setSessionDefaults, setPasteAsFile, fetchConflicts, resolveConflict,
     openInVscode, openInFolder, openInTerminal,

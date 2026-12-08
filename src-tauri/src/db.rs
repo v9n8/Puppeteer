@@ -104,6 +104,10 @@ mod mcp_sources_tests;
 mod remove_tasks_tests;
 
 #[cfg(test)]
+#[path = "db_drop_project_board_tests.rs"]
+mod drop_project_board_tests;
+
+#[cfg(test)]
 mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
     use sqlx::Row;
