@@ -108,7 +108,7 @@ fn parse_head(head: &str, state: &mut GitState) {
     }
 }
 
-/// The block for `today` (e.g. `Wednesday, 2026-12-02`) and the git state;
+/// The block for `today` (e.g. `Wednesday, 02/12/2026 (GMT+7)`) and the git state;
 /// `None`: not a git repo, git failed or ran out of time, so the date alone.
 pub fn block(today: &str, git: Option<&GitState>) -> String {
     let mut out = format!("{OPEN}\nToday: {today}\n");
@@ -195,9 +195,23 @@ pub async fn git_state(cwd: &Path, budget: Duration) -> Option<GitState> {
     Some(state)
 }
 
+/// `Wednesday, 02/12/2026 (GMT+7)`: the date as replies write it (UX-127)
+/// and the machine's UTC offset, which the model needs to turn a UTC time
+/// from a tool into the user's local time.
+fn today_label(at: chrono::DateTime<chrono::FixedOffset>) -> String {
+    let secs = at.offset().local_minus_utc();
+    let sign = if secs < 0 { '-' } else { '+' };
+    let (hours, minutes) = (secs.abs() / 3600, secs.abs() % 3600 / 60);
+    let offset = match minutes {
+        0 => format!("GMT{sign}{hours}"),
+        _ => format!("GMT{sign}{hours}:{minutes:02}"),
+    };
+    format!("{} ({offset})", at.format("%A, %d/%m/%Y"))
+}
+
 /// The block, taken now in `cwd`.
 pub async fn now(cwd: impl AsRef<Path>) -> String {
-    let today = chrono::Local::now().format("%A, %Y-%m-%d").to_string();
+    let today = today_label(chrono::Local::now().fixed_offset());
     let git = git_state(cwd.as_ref(), GIT_BUDGET).await;
     block(&today, git.as_ref())
 }
@@ -211,7 +225,7 @@ pub async fn apply(cmd: &mut Command, cwd: impl AsRef<Path>) {
 mod tests {
     use super::*;
 
-    const TODAY: &str = "Wednesday, 2026-12-02";
+    const TODAY: &str = "Wednesday, 02/12/2026 (GMT+7)";
 
     fn paths(prefix: &str, n: usize) -> Vec<String> {
         (0..n).map(|i| format!("{prefix}{i}.rs")).collect()
@@ -245,7 +259,7 @@ mod tests {
         };
         assert_eq!(
             block(TODAY, Some(&git)),
-            "<current_state>\nToday: Wednesday, 2026-12-02\nBranch: main, up to date with origin/main\n\
+            "<current_state>\nToday: Wednesday, 02/12/2026 (GMT+7)\nBranch: main, up to date with origin/main\n\
 Working tree: clean\nRecent commits:\n  abc1234 Fix the login\n  def5678 Add tests\n\
 This is a snapshot taken when the message was sent; re-run git before acting on exact state.\n</current_state>"
         );
@@ -286,9 +300,22 @@ This is a snapshot taken when the message was sent; re-run git before acting on 
         assert!(b.contains("\nBranch: spike, no upstream\n") && b.contains("Working tree: clean"), "{b}");
     }
 
+    fn at(offset_secs: i32) -> chrono::DateTime<chrono::FixedOffset> {
+        use chrono::TimeZone;
+        chrono::FixedOffset::east_opt(offset_secs).unwrap().with_ymd_and_hms(2026, 12, 2, 9, 5, 0).unwrap()
+    }
+
+    #[test]
+    fn today_is_day_first_with_the_machine_offset() {
+        assert_eq!(today_label(at(7 * 3600)), "Wednesday, 02/12/2026 (GMT+7)");
+        assert_eq!(today_label(at(5 * 3600 + 1800)), "Wednesday, 02/12/2026 (GMT+5:30)");
+        assert_eq!(today_label(at(-(3 * 3600 + 1800))), "Wednesday, 02/12/2026 (GMT-3:30)");
+        assert_eq!(today_label(at(0)), "Wednesday, 02/12/2026 (GMT+0)");
+    }
+
     #[test]
     fn no_repo_gives_the_date_alone() {
-        assert_eq!(block(TODAY, None), "<current_state>\nToday: Wednesday, 2026-12-02\n</current_state>");
+        assert_eq!(block(TODAY, None), "<current_state>\nToday: Wednesday, 02/12/2026 (GMT+7)\n</current_state>");
     }
 
     fn temp_dir(label: &str) -> std::path::PathBuf {
