@@ -117,6 +117,32 @@ async fn flush(db: Db, run_id: &str) {
     }
 }
 
+/// A fork (`runs::fork`) resumes a copy of `from`'s thread: give the new run
+/// `to` the mode that thread last ran in (cached, else the row's). A fork cut
+/// at an earlier turn gets the latest one too: at worst its first turn ends a
+/// Plan template it no longer holds, the same as a Rewind on one run.
+pub async fn copy_to_fork(db: &Db, from: &str, to: &str) {
+    let mode = match last(from) {
+        Some(mode) => Some(mode),
+        None => sqlx::query_scalar("SELECT codex_ran_mode FROM runs WHERE id = ?")
+            .bind(from)
+            .fetch_optional(db)
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!(event = "codex_ran_mode_read_failed", run_id = %from, error = %e);
+                None
+            })
+            .flatten(),
+    };
+    let Some(mode) = mode else {
+        return;
+    };
+    let done = sqlx::query("UPDATE runs SET codex_ran_mode = ? WHERE id = ?").bind(&mode).bind(to).execute(db).await;
+    if let Err(e) = done {
+        tracing::warn!(event = "codex_ran_mode_write_failed", run_id = %to, error = %e);
+    }
+}
+
 /// The run was deleted (or, in a test, the app restarted): drop its cache entry.
 pub fn forget(run_id: &str) {
     cache().remove(run_id);
@@ -199,6 +225,32 @@ mod tests {
         // A run from before the column (NULL) resumes as before: no flag.
         assert_eq!(spawn(&db, "au51-d", "default", true).await, (some("default"), None));
         assert_eq!(last("au51-d"), None);
+    }
+
+    /// AU-54 (AU-51 QA U1): a fork resumes a copy of its source's thread, so
+    /// it starts with the mode that thread last ran in: the cached one, else
+    /// the row's. A source with none leaves the fork NULL, as before.
+    #[tokio::test]
+    async fn a_fork_starts_with_its_source_mode() {
+        let db = db(&["au54-src", "au54-fork", "au54-src2", "au54-fork2", "au54-src3", "au54-fork3"]).await;
+        let _attached = Attached;
+        record("au54-src", "plan").await;
+        copy_to_fork(&db, "au54-src", "au54-fork").await;
+        assert_eq!(column(&db, "au54-fork").await.as_deref(), Some("plan"));
+        assert_eq!(spawn(&db, "au54-fork", "default", true).await.1.as_deref(), Some("1"), "the fork's resume ends Plan");
+
+        sqlx::query("UPDATE runs SET codex_ran_mode = 'plan' WHERE id = 'au54-src2'").execute(&db).await.unwrap();
+        copy_to_fork(&db, "au54-src2", "au54-fork2").await;
+        assert_eq!(column(&db, "au54-fork2").await.as_deref(), Some("plan"), "after a restart: the row");
+
+        copy_to_fork(&db, "au54-src3", "au54-fork3").await;
+        assert_eq!(column(&db, "au54-fork3").await, None);
+
+        // fork() copies it once the fork's row is saved.
+        let fork = include_str!("fork.rs").replace("\r\n", "\n");
+        let body = &fork[fork.find("pub(crate) async fn fork(").unwrap()..];
+        let body = &body[body.find("if let Err(e) = saved {").unwrap()..body.find("\n}\n").unwrap()];
+        assert!(body.contains("    }\n    super::codex_ran_mode::copy_to_fork(db, run_id, &new_id).await;\n"));
     }
 
     /// A mode the sidecar reports (the drain cannot wait) reaches the row too.

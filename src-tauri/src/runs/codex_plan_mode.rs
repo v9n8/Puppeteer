@@ -144,7 +144,7 @@ pub async fn after_answer(registry: &RunRegistry, answered: &PendingPermission, 
     if decision == "allow" {
         // The sidecar implements the plan in Manual: select it now, so a message
         // sent before its report does not switch the session back to Plan (AU-51).
-        crate::runs::codex_plan_approve::approved(run_id);
+        crate::runs::codex_plan_approve::approved(run_id, &answered.event.request_id);
         return;
     }
     if decision != "deny" {

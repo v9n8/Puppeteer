@@ -402,6 +402,7 @@ pub(crate) async fn fork(db: &Db, registry: &RunRegistry, run_id: &str, at_offse
         let _ = std::fs::remove_file(&new_log);
         return Err(e);
     }
+    super::codex_ran_mode::copy_to_fork(db, run_id, &new_id).await;
     super::image_assets::share_with_fork(&log_path(&src.project_path, run_id), &new_log);
     tracing::info!(event = "run_forked", run_id = %run_id, fork = %new_id, at_offset = ?at_offset, conversation);
     Ok(ForkOutcome {

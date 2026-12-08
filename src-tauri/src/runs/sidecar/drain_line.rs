@@ -52,6 +52,10 @@ pub(super) async fn on_line(
                             (Some(v), "_puppeteer_permission_cancelled") => {
                                 let request_id = v.get("requestId").and_then(|x| x.as_str()).unwrap_or_default().to_string();
                                 let was_pending = crate::runs::permission::resolve_pending(&run_id, &request_id);
+                                if !was_pending && engine.as_str() == "codex" {
+                                    // Claimed by an answer the sidecar never saw (AU-54).
+                                    crate::runs::codex_plan_approve::withdrawn(&run_id, &request_id);
+                                }
                                 // A paired phone holds the prompt too (its Inbox
                                 // lists every run's): withdraw it there as well.
                                 if was_pending {
