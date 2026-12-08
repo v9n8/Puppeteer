@@ -1,4 +1,4 @@
-// Labels of a session (run) linked to a Slack thread / note / todo — shared by
+// Labels of a session (run) linked to a Slack thread / note — shared by
 // LinkedSessionsMenu and every window that lists linked sessions.
 import { useI18n } from 'vue-i18n'
 import type { SessionLink } from '@/lib/sessionLinks'

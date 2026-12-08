@@ -39,3 +39,8 @@ export function formatDateTimeFull(v: DateInput): string {
   const d = toDate(v)
   return d ? `${formatDateTime(d)}:${two(d.getSeconds())}` : ''
 }
+
+/** A local calendar date as `YYYY-MM-DD` (the storage / query form, not the display one). */
+export function localYmd(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+}

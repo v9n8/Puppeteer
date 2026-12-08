@@ -32,7 +32,7 @@ const usageDefaultKeys = computed(() => [
 const started = computed(() => currentStatus.value !== 'fetched')
 const hasMenus = computed(
   () => connectionGroups.value.length > 0
-    || features.allows('run.linkedSlack') || features.allows('run.linkedTodos') || features.allows('run.linkedNotes'),
+    || features.allows('run.linkedSlack') || features.allows('run.linkedNotes'),
 )
 </script>
 

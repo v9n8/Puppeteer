@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import CountPill from './CountPill.vue'
-// Top bar of a full-page view (Projects, Stats, Focus, PR Inbox, …): fixed
+// Top bar of a full-page view (Projects, Stats, PR Inbox, …): fixed
 // h-12 strip with the page title, an optional count pill, free-form content
 // after the title (slot `meta`) and right-aligned actions (slot `actions`).
 // List-detail screens use `listDetail/DetailHeader` for their right pane instead.

@@ -15,7 +15,5 @@
   "copyMdDone": "Copied as Markdown",
   "copyMdFailed": "Could not copy: {error}",
   "saveNote": "Note",
-  "saveNoteTitle": "Save the selection as a note",
-  "saveTodo": "Todo",
-  "saveTodoTitle": "Save the selection as a task"
+  "saveNoteTitle": "Save the selection as a note"
 }

@@ -14,7 +14,6 @@
     "routing": "Routing",
     "devices": "Devices",
     "inbox": "Inbox API",
-    "focus": "Focus",
     "features": "Features",
     "connections": "Connections",
     "mcp": "MCP",
@@ -557,7 +556,7 @@
   },
   "backup": {
     "title": "File backup",
-    "help": "Export your whole Puppeteer setup to one file and import it on another machine: app settings, the Skills / Rules library with groups, MCP servers, VPS servers, accounts (GitHub, GitLab, AWS, Azure, Google, Claude), notes / todos and Slack threads (with translations; attachments are downloaded again) and projects (repos, enabled Skills / Rules / groups, MCP and VPS servers, linked accounts). Session history stays on this machine.",
+    "help": "Export your whole Puppeteer setup to one file and import it on another machine: app settings, the Skills / Rules library with groups, MCP servers, VPS servers, accounts (GitHub, GitLab, AWS, Azure, Google, Claude), notes and Slack threads (with translations; attachments are downloaded again) and projects (repos, enabled Skills / Rules / groups, MCP and VPS servers, linked accounts). Session history stays on this machine.",
     "export": {
       "title": "Export",
       "includeSecrets": "Include secrets (encrypted)",
@@ -614,7 +613,6 @@
       "codexAccounts": "Codex accounts",
       "notes": "Notes",
       "secretNotes": "Secret notes",
-      "todos": "Todos",
       "bookmarks": "Session bookmarks",
       "sessionFlags": "Session flags",
       "archivedSessions": "Archived Sessions",
@@ -670,7 +668,7 @@
       "mcpGitAccounts": "MCP tool git_accounts_list",
       "mcpCloudAccounts": "MCP tool cloud_accounts_list",
       "googleMcp": "Google MCP tools (Drive, Gmail, Sheets, Calendar)",
-      "calendar": "Calendar and Focus"
+      "calendar": "Calendar"
     }
   },
   "model": {
@@ -714,7 +712,6 @@
       "sessionDefault": "New session default",
       "fallback": "Fallback",
       "translate": "Translation",
-      "focus": "Focus AI",
       "project": "Project {name}",
       "projects": "{n} Projects",
       "title": "Default model of: {place}"

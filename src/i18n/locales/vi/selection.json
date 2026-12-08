@@ -15,7 +15,5 @@
   "copyMdDone": "Đã sao chép dạng Markdown",
   "copyMdFailed": "Không sao chép được: {error}",
   "saveNote": "Ghi chú",
-  "saveNoteTitle": "Lưu đoạn đã chọn thành ghi chú",
-  "saveTodo": "Việc",
-  "saveTodoTitle": "Lưu đoạn đã chọn thành việc cần làm"
+  "saveNoteTitle": "Lưu đoạn đã chọn thành ghi chú"
 }

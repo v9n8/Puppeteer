@@ -5,7 +5,7 @@
 import { isFeatureOn, type FeatureTree } from './featureGate.ts'
 import { rawMarkdownForSelection } from './selectionMarkdown.ts'
 
-export type SelectionAction = 'quote' | 'translate' | 'copyMd' | 'saveNote' | 'saveTodo'
+export type SelectionAction = 'quote' | 'translate' | 'copyMd' | 'saveNote'
 
 /** Button order on the bar. */
 export const SELECTION_ACTIONS: readonly SelectionAction[] = [
@@ -13,20 +13,18 @@ export const SELECTION_ACTIONS: readonly SelectionAction[] = [
   'translate',
   'copyMd',
   'saveNote',
-  'saveTodo',
 ]
 
 /**
- * Features each button needs, all of them on. Saving a note / todo is useless
- * without the notes / todos feature, even though the registry only marks it as
- * a dependency (the prop itself stays on, degraded).
+ * Features each button needs, all of them on. Saving a note is useless without
+ * the notes feature, even though the registry only marks it as a dependency
+ * (the prop itself stays on, degraded).
  */
 export const ACTION_FEATURES: Readonly<Record<SelectionAction, readonly string[]>> = {
   quote: ['text_tools.selection.quote'],
   translate: ['text_tools.selection.translate'],
   copyMd: ['text_tools.selection.copy_md'],
   saveNote: ['text_tools.selection.save_note', 'productivity.notes'],
-  saveTodo: ['text_tools.selection.save_todo', 'productivity.todos'],
 }
 
 /** What a surface offers; a missing entry is off. */

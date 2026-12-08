@@ -13,8 +13,6 @@ import { slackTarget, openSlackThreadsWindow } from '../lib/slackWindow'
 import { NOTES_PATH, SLACK_PATH, parseItemQuery, parseSlackQuery } from '../lib/screenRoutes'
 import { fileTransferTarget } from '../lib/fileTransferWindow'
 import { isRemoteMode } from '../lib/ipc/remote'
-import { openFocusWindow, tasksTarget } from '../lib/focusWindow'
-import { focusRedirect, parseTasksQuery } from '../lib/tasksRoute'
 import { projectPageQuery } from '../lib/projectSections'
 import NotesView from '../views/NotesView.vue'
 import SlackView from '../views/SlackView.vue'
@@ -23,7 +21,6 @@ import SettingsView from '../views/SettingsView.vue'
 import StatsView from '../views/StatsView.vue'
 import CalendarView from '../views/CalendarView.vue'
 import FileTransferView from '../views/FileTransferView.vue'
-import TasksView from '../views/TasksView.vue'
 import SecretNotesView from '../views/SecretNotesView.vue'
 import RunningView from '../views/RunningView.vue'
 import BoardView from '../views/BoardView.vue'
@@ -150,18 +147,6 @@ const router = createRouter({
         return screenGuard({ ...slackTarget, openWindow: () => openSlackThreadsWindow({ projectId, id: id ?? undefined, add }) })(to, from)
       },
     },
-    // Tasks (Focus board + todo list) is a screen of the main window or of its own
-    // window (lib/focusWindow, the saved choice). `/focus` and its old links land on it.
-    {
-      path: '/tasks',
-      name: 'tasks',
-      component: TasksView,
-      beforeEnter: (to, from) => {
-        const { view, projectId, id } = parseTasksQuery(to.query)
-        return screenGuard({ ...tasksTarget, openWindow: () => openFocusWindow({ view, projectId, id }) })(to, from)
-      },
-    },
-    { path: '/focus', name: 'focus', redirect: (to) => focusRedirect(to.query) },
     { path: '/projects/:projectId', name: 'project-run', component: RunView },
     { path: '/projects/:projectId/run/:runId', name: 'project-run-detail', component: RunView },
     // The project settings page became the tabs of the Projects page (UX-50); old links land there.

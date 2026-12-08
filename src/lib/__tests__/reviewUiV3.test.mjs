@@ -542,9 +542,6 @@ test('UR-40: picking the desktop\'s (starred) look on the phone follows the desk
 })
 
 test('UR-40: the other selects star the default instead of a default row or a "(default)" label', () => {
-  const focus = read('../../components/FocusSettings.vue')
-  assert.match(focus, /markDefault\(/)
-  assert.doesNotMatch(focus, /calendar\.defaultAccount/)
   const schedules = read('../../views/SchedulesView.vue')
   assert.match(schedules, /projectDefaultSelect\(\[\{ value: 'claude'/)
   assert.doesNotMatch(schedules, /schedules\.engineDefault/)
@@ -560,7 +557,6 @@ test('UR-40: the other selects star the default instead of a default row or a "(
     const settings = json(`../../i18n/locales/${lang}/settings.json`)
     for (const key of ['terminalMacos', 'terminalPowershell']) assert.doesNotMatch(settings.general[key], /default|mặc định/i, `${lang} ${key}`)
     assert.equal(settings.azure.subscriptionDefault, undefined, lang)
-    assert.equal(json(`../../i18n/locales/${lang}/focus.json`).settings.calendar.defaultAccount, undefined, lang)
     assert.equal(json(`../../i18n/locales/${lang}/schedules.json`).engineDefault, undefined, lang)
     const controller = json(`../../i18n/locales/${lang}/controller.json`)
     assert.equal(controller.theme.followHostValue, undefined, lang)
@@ -619,7 +615,7 @@ test('UR-46: duplicate buttons are gone (empty project log, PR inbox clear-all)'
 test('UR-27: action labels have no trailing ellipsis, menu bar and loading text keep it', () => {
   const dropped = [
     'projectSwitcher.addProject', 'run.accountMenu.manage', 'files.tree.compareWith',
-    'focus.snooze.custom', 'interruptedRuns.choose', 'settings.general.fontCustom',
+    'interruptedRuns.choose', 'settings.general.fontCustom',
     'settings.backup.export.button', 'settings.backup.import.choose', 'projects.chooseFolder',
     'windows.openWindows', 'misc.remoteIndicator.pair',
   ]

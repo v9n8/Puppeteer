@@ -6,9 +6,6 @@
 // reads it. Ids are matched whole, never split on `.`: a prop id may itself
 // contain dots (`text_tools.selection.translate`).
 
-/** The Tasks screen shows Focus and / or the todo list: it stays while either prop is on. */
-export const TASKS_FEATURE = 'productivity.focus|productivity.todos'
-
 export const CMD_GET_FEATURES = 'get_features'
 /** `{ id, enabled }` → the new tree. Local-only. */
 export const CMD_SET_FEATURE = 'set_feature'
@@ -46,13 +43,11 @@ export interface ModuleState {
 export type FeatureTree = ModuleState[]
 
 /**
- * Whether a module (`productivity`) or prop (`productivity.focus`) is on.
+ * Whether a module (`productivity`) or prop (`productivity.notes`) is on.
  * A prop inside a module that is off is already off in the tree; a prop with a
  * missing dependency stays on (degraded). An id the tree does not know is off.
  */
 export function isFeatureOn(tree: FeatureTree, id: string): boolean {
-  // `a|b`: on while any of them is (a screen that serves two props, like Tasks).
-  if (id.includes('|')) return id.split('|').some((one) => isFeatureOn(tree, one))
   for (const m of tree) {
     if (m.module === id) return m.enabled
     const prop = m.props.find((p) => p.id === id)
@@ -94,9 +89,7 @@ export function routeFeature(path: string, routes: readonly GatedRoute[]): strin
  * a gated window or tool. `go.<path>` actions follow their route instead.
  */
 export const MENU_ACTION_FEATURES: Readonly<Record<string, string>> = {
-  'file.newTodo': 'productivity.todos',
   'file.newNote': 'productivity.notes',
-  'window.todoList': 'productivity.todos',
   'window.noteList': 'productivity.notes',
   'window.secretNotes': 'security.secret_vault',
   'window.slackThreads': 'integrations.slack',
@@ -111,7 +104,6 @@ export function menuActionFeature(id: string, routes: readonly GatedRoute[]): st
 
 // Query flag of each gated pop-out kind (App.vue) → its feature.
 const POPOUT_FEATURES: readonly (readonly [string, string])[] = [
-  ['focusWindow', TASKS_FEATURE],
   ['prInboxWindow', 'code_hosting.pr_inbox'],
   ['calendarWindow', 'productivity.calendar'],
   ['secretNotesWindow', 'security.secret_vault'],
@@ -119,15 +111,10 @@ const POPOUT_FEATURES: readonly (readonly [string, string])[] = [
   ['statsWindow', 'usage.stats'],
 ]
 
-/**
- * The feature a pop-out window needs, from its URL query (`?focusWindow=1`).
- * The list window serves both todos and notes, so its `kind` decides.
- */
+/** The feature a pop-out window needs, from its URL query (`?statsWindow=1`). */
 export function popoutFeature(search: string): string | undefined {
   const q = new URLSearchParams(search)
-  if (q.get('itemListWindow') === '1') {
-    return q.get('kind') === 'note' ? 'productivity.notes' : 'productivity.todos'
-  }
+  if (q.get('itemListWindow') === '1') return 'productivity.notes'
   return POPOUT_FEATURES.find(([flag]) => q.get(flag) === '1')?.[1]
 }
 
@@ -194,19 +181,13 @@ export function featureRows(tree: FeatureTree, readOnly: boolean): ModuleRow[] {
  */
 export const ENTRY_FEATURES = {
   'run.linkedSlack': ['integrations.slack'],
-  'run.linkedTodos': ['productivity.todos'],
   'run.linkedNotes': ['productivity.notes'],
   'run.conductorPanel': ['orchestration.conductor'],
   'run.handoff': ['sessions.handoff'],
-  'todo.add': ['productivity.todos'],
-  'item.todo': ['productivity.todos'],
   'item.note': ['productivity.notes'],
   'capture.slack': ['integrations.slack'],
   'capture.note': ['productivity.notes'],
-  'capture.todo': ['productivity.todos'],
   'note.makeSecret': ['security.secret_vault'],
-  // Busy time and pushing a plan both go through the Google account.
-  'focus.calendar': ['productivity.calendar', 'integrations.google'],
 } as const satisfies Record<string, readonly string[]>
 
 export type GatedEntry = keyof typeof ENTRY_FEATURES
@@ -251,7 +232,7 @@ export function confirmOnKey(id: string, enabled: boolean): string | null {
 
 type Translate = (key: string, params?: Record<string, unknown>) => string
 
-/** i18n key of a module (`productivity`) or prop (`productivity.focus`) name. */
+/** i18n key of a module (`productivity`) or prop (`productivity.notes`) name. */
 export function featureLabelKey(id: string): string {
   // Module ids have no dot; every prop id is `module.prop`.
   return id.includes('.') ? `features.prop.${id}` : `features.module.${id}`

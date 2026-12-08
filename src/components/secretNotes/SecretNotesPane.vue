@@ -3,7 +3,7 @@
 // (backend src-tauri/src/secret_vault.rs) — drawn in its own window
 // (views/SecretNotesWindow.vue, `mode="window"`) or as the `/secret-notes` screen of
 // the main window (views/SecretNotesView.vue, `mode="main"`), laid out like the Notes
-// / Todos windows:
+// window:
 //
 //   ┌ sidebar: search · pin (window only) · lock, │ detail header: title / meta · │
 //   │ project filter + New,                       │ [project] | 👁 ⧉ ✎ ⋯           │

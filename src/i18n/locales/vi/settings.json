@@ -14,7 +14,6 @@
     "routing": "Định tuyến model",
     "devices": "Thiết bị",
     "inbox": "Inbox API",
-    "focus": "Focus",
     "features": "Tính năng",
     "connections": "Kết nối",
     "mcp": "MCP",
@@ -557,7 +556,7 @@
   },
   "backup": {
     "title": "Sao lưu ra file",
-    "help": "Xuất toàn bộ cấu hình Puppeteer ra một file và nhập trên máy khác: cài đặt, thư viện Skills / Rules kèm nhóm, MCP server, VPS server, tài khoản (GitHub, GitLab, AWS, Azure, Google, Claude), ghi chú / todo và Slack thread (kèm bản dịch; file đính kèm được tải lại) và Project (repo, Skills / Rules / nhóm, MCP và VPS server đã bật, tài khoản gắn kèm). Lịch sử Session vẫn ở máy này.",
+    "help": "Xuất toàn bộ cấu hình Puppeteer ra một file và nhập trên máy khác: cài đặt, thư viện Skills / Rules kèm nhóm, MCP server, VPS server, tài khoản (GitHub, GitLab, AWS, Azure, Google, Claude), ghi chú và Slack thread (kèm bản dịch; file đính kèm được tải lại) và Project (repo, Skills / Rules / nhóm, MCP và VPS server đã bật, tài khoản gắn kèm). Lịch sử Session vẫn ở máy này.",
     "export": {
       "title": "Xuất",
       "includeSecrets": "Kèm secret (mã hoá)",
@@ -614,7 +613,6 @@
       "codexAccounts": "Tài khoản Codex",
       "notes": "Ghi chú",
       "secretNotes": "Note bí mật",
-      "todos": "Todo",
       "bookmarks": "Đánh dấu trong Session",
       "sessionFlags": "Flag của Session",
       "archivedSessions": "Session đã lưu trữ",
@@ -670,7 +668,7 @@
       "mcpGitAccounts": "Công cụ MCP git_accounts_list",
       "mcpCloudAccounts": "Công cụ MCP cloud_accounts_list",
       "googleMcp": "Công cụ MCP Google (Drive, Gmail, Sheets, Calendar)",
-      "calendar": "Calendar và Focus"
+      "calendar": "Calendar"
     }
   },
   "model": {
@@ -714,7 +712,6 @@
       "sessionDefault": "Mặc định Session",
       "fallback": "Dự phòng",
       "translate": "Dịch",
-      "focus": "Focus AI",
       "project": "Project {name}",
       "projects": "{n} Project",
       "title": "Đang là model mặc định của: {place}"

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// THE capture window — "New todo / note" (opened via lib/itemWindow,
-// `?itemWindow=1&mode=create&…`): QuickCaptureForm with Todo / Note tabs; it
-// stays open so several thoughts can be captured in a row.
+// THE capture window — "New note" (opened via lib/itemWindow,
+// `?itemWindow=1&mode=create&…`): QuickCaptureForm; it stays open so several
+// thoughts can be captured in a row.
 //
-// Reading and editing an existing item happen in the Notes / Todos windows
+// Reading and editing an existing note happen in the Notes window
 // (lib/itemListWindow). This window saves straight to the shared SQLite DB
 // through the Pinia stores, then broadcasts ITEM_CHANGED so those windows (other
 // webviews, with their own store copies) refetch.
@@ -11,7 +11,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { ListTodo, StickyNote } from 'lucide-vue-next'
+import { StickyNote } from 'lucide-vue-next'
 import { Button, ConfirmModal, ToastHost } from '@/components/ui'
 import WindowPinButton from '@/components/WindowPinButton.vue'
 import QuickCaptureForm from '@/components/QuickCaptureForm.vue'
@@ -21,31 +21,28 @@ import {
   ITEM_CHANGED,
   ITEM_WINDOW_PREFILL,
   ITEM_WINDOW_READY,
-  ITEM_WINDOW_SET_TAB,
-  type ItemKind,
+  ITEM_WINDOW_SET_CONTEXT,
+  type ItemContext,
   type ItemPrefill,
-  type ItemWindowSetTab,
 } from '@/lib/itemWindow'
 import { refreshTray } from '@/lib/tray'
-import { pickAvailable } from '@/lib/featureGate'
 import { useFeaturesStore } from '@/stores/features'
 
 const { t } = useI18n()
 // This is its own webview, so it gets its own copy of the capture state.
-const { tab, openCapture, setContext, adoptDraft } = useQuickCapture()
+const { openCapture, setContext, adoptDraft } = useQuickCapture()
 // Floats above other apps while focused; pin to keep it on top deliberately.
 const { pinned, togglePin } = useFloatingWindow()
 
 const params = new URLSearchParams(window.location.search)
-const initialKind: ItemKind = params.get('kind') === 'note' ? 'note' : 'todo'
 
 const formRef = ref<InstanceType<typeof QuickCaptureForm> | null>(null)
 
 let unlisten: UnlistenFn[] = []
 
 // The OS window title doubles as this window's row label in the menu-bar
-// switcher (lib/tray.ts); it follows the active tab.
-const windowTitle = computed(() => (tab.value === 'note' ? t('item.newNote') : t('item.newTodo')))
+// switcher (lib/tray.ts).
+const windowTitle = computed(() => t('item.newNote'))
 watch(
   windowTitle,
   async (title) => {
@@ -62,45 +59,26 @@ watch(
   { immediate: true },
 )
 
-const saveLabel = computed(() => (tab.value === 'todo' ? t('item.addTodo') : t('item.saveNote')))
-
-const TABS: { key: ItemKind; labelKey: string; icon: typeof ListTodo }[] = [
-  { key: 'todo', labelKey: 'item.tabTodo', icon: ListTodo },
-  { key: 'note', labelKey: 'item.tabNote', icon: StickyNote },
-]
-
-// A tab whose feature is off is dropped, and standing on it (opened or switched
-// there) moves to the other one. Both off: a "turned off" notice instead.
+// Notes off: a "turned off" notice instead of the form.
 const features = useFeaturesStore()
-const tabs = computed(() => TABS.filter((tb) => features.allows(tb.key === 'todo' ? 'item.todo' : 'item.note')))
-const allOff = computed(() => features.loaded && tabs.value.length === 0)
-watch(
-  [tab, tabs, () => features.loaded],
-  ([current, list, loaded]) => {
-    const next = loaded ? pickAvailable(current, list.map((tb) => tb.key)) : null
-    if (next && next !== current) tab.value = next
-  },
-  { immediate: true },
-)
+const allOff = computed(() => features.loaded && !features.allows('item.note'))
 
 function onSaved() {
-  emit(ITEM_CHANGED, { kind: tab.value })
+  emit(ITEM_CHANGED, { kind: 'note' })
 }
 
 onMounted(async () => {
   // Adopt the context this window was opened with (project / run being worked on).
   openCapture({
-    tab: initialKind,
     context: { projectId: params.get('projectId'), runId: params.get('runId') },
   })
 
-  // Reopening with a different tab focuses this window, switches here and
-  // re-points the capture context. The draft itself is left alone.
+  // Reopening focuses this window and re-points the capture context. The
+  // draft itself is left alone.
   unlisten.push(
-    await listen<ItemWindowSetTab>(ITEM_WINDOW_SET_TAB, (e) => {
+    await listen<ItemContext>(ITEM_WINDOW_SET_CONTEXT, (e) => {
       const payload = e.payload
       if (!payload) return
-      if (payload.kind === 'todo' || payload.kind === 'note') tab.value = payload.kind
       setContext({ projectId: payload.projectId ?? null, runId: payload.runId ?? null })
     }),
     // A capture started elsewhere ("save this selection as a note"). It only
@@ -108,11 +86,7 @@ onMounted(async () => {
     await listen<ItemPrefill>(ITEM_WINDOW_PREFILL, (e) => {
       const prefill = e.payload
       if (!prefill) return
-      const adopted = adoptDraft({
-        noteTitle: tab.value === 'note' ? prefill.title : undefined,
-        noteContent: tab.value === 'note' ? prefill.content : undefined,
-        todoText: tab.value === 'todo' ? prefill.content : undefined,
-      })
+      const adopted = adoptDraft({ noteTitle: prefill.title, noteContent: prefill.content })
       if (adopted.length) nextTick(() => formRef.value?.focus())
     }),
   )
@@ -138,19 +112,10 @@ onBeforeUnmount(() => {
   <div v-else class="flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground">
     <div class="flex min-h-0 flex-1 flex-col overflow-auto px-4 py-3">
       <div class="mb-3 flex items-center gap-1">
-        <button
-          v-for="tabItem in tabs"
-          :key="tabItem.key"
-          type="button"
-          class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-sm px-2.5 py-0 text-xs font-medium transition-colors"
-          :class="tab === tabItem.key
-            ? 'bg-accent text-foreground'
-            : 'text-muted-foreground hover:bg-accent hover:text-foreground'"
-          @click="tab = tabItem.key"
-        >
-          <component :is="tabItem.icon" class="h-3.5 w-3.5" />
-          {{ t(tabItem.labelKey) }}
-        </button>
+        <span class="inline-flex h-8 items-center gap-1.5 rounded-sm bg-accent px-2.5 py-0 text-xs font-medium text-foreground">
+          <StickyNote class="h-3.5 w-3.5" />
+          {{ t('item.tabNote') }}
+        </span>
 
         <!-- Pin: keep the capture window above other apps even when unfocused. -->
         <WindowPinButton class="ml-auto" :pinned="pinned" @toggle="togglePin" />
@@ -168,7 +133,7 @@ onBeforeUnmount(() => {
         :disabled="!formRef?.canSubmit || formRef?.saving"
         @click="formRef?.submit()"
       >
-        {{ saveLabel }}
+        {{ t('item.saveNote') }}
       </Button>
     </div>
 

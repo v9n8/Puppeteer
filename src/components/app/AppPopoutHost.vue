@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Every window that is not the main one: the bare pop-outs (file viewer,
-// permission prompt, todo / note, lists, Secret notes, Slack, PR Inbox,
-// Calendar, Focus, File Transfer, Settings, Stats) and the session pop-out. App.vue
+// permission prompt, new note, Notes, Secret notes, Slack, PR Inbox,
+// Calendar, File Transfer, Settings, Stats) and the session pop-out. App.vue
 // renders this instead of the main window's chrome.
 import { computed } from 'vue'
 import { RouterView } from 'vue-router'
@@ -19,7 +19,6 @@ import SecretNotesWindow from '@/views/SecretNotesWindow.vue'
 import SlackThreadsWindow from '@/views/SlackThreadsWindow.vue'
 import PrInboxWindow from '@/views/PrInboxWindow.vue'
 import CalendarWindow from '@/views/CalendarWindow.vue'
-import FocusWindow from '@/views/FocusWindow.vue'
 import FileTransferWindow from '@/views/FileTransferWindow.vue'
 import SettingsWindow from '@/views/SettingsWindow.vue'
 import StatsWindow from '@/views/StatsWindow.vue'
@@ -28,8 +27,6 @@ import {
   IS_CALENDAR_WINDOW as isCalendarWindow,
   IS_FILE_TRANSFER_WINDOW as isFileTransferWindow,
   IS_FILE_WINDOW as isFileWindow,
-  IS_FOCUS_WINDOW as isFocusWindow,
-  IS_LEGACY_TODO_LIST_WINDOW as isLegacyTodoListWindow,
   IS_ITEM_LIST_WINDOW as isItemListWindow,
   IS_ITEM_WINDOW as isItemWindow,
   IS_PERMISSION_WINDOW as isPermissionWindow,
@@ -42,7 +39,7 @@ import {
 } from '@/lib/windowMode'
 
 
-// The feature a gated pop-out (Focus, PR Inbox, Todos, …) belongs to, if this is one.
+// The feature a gated pop-out (PR Inbox, Notes, …) belongs to, if this is one.
 const gatedPopout = popoutFeature(window.location.search)
 
 const features = useFeaturesStore()
@@ -72,11 +69,11 @@ const { t } = useI18n()
   <!-- Pop-out permission prompt window: bare layout, mirrors the main window. -->
   <PermissionWindow v-else-if="isPermissionWindow" />
 
-  <!-- THE todo / note window: create or edit, the only place either is written. -->
+  <!-- THE new-note window: the capture window notes are written in. -->
   <ItemWindow v-else-if="isItemWindow" />
 
-  <!-- THE todo / note LIST window: stands beside the main window, replacing the drawer. -->
-  <ItemListWindow v-else-if="isItemListWindow && !isLegacyTodoListWindow" />
+  <!-- THE Notes window: stands beside the main window, replacing the drawer. -->
+  <ItemListWindow v-else-if="isItemListWindow" />
 
   <!-- THE Secret notes window: the password-sealed vault (local only). -->
   <SecretNotesWindow v-else-if="isSecretNotesWindow" />
@@ -89,9 +86,6 @@ const { t } = useI18n()
 
   <!-- THE Calendar window: the Calendar screen on its own OS window. -->
   <CalendarWindow v-else-if="isCalendarWindow" />
-
-  <!-- THE Tasks window: the Tasks screen on its own OS window (also what an old Todos window loads). -->
-  <FocusWindow v-else-if="isFocusWindow || isLegacyTodoListWindow" />
 
   <!-- THE File Transfer window (remote desktop only): this machine ⇄ the controlled Puppeteer. -->
   <FileTransferWindow v-else-if="isFileTransferWindow" />

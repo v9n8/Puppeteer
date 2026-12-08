@@ -1,8 +1,7 @@
 <script setup lang="ts">
-// Body of the Notes / Todos window's detail pane: the item as it reads (its
-// markdown) or, while `editing`, its inline editor — a note's title + body, a
-// todo's text — plus the save itself. The project (and a todo's deadline) live
-// in ItemFields above this body.
+// Body of the Notes window's detail pane: the note as it reads (its markdown)
+// or, while `editing`, its inline editor — title + body — plus the save itself.
+// The project lives in ItemFields above this body.
 //
 // ⌘/Ctrl+Enter saves, Esc cancels (both only inside the fields). The host
 // drives it through `editing` and the exposed `save()` / `reset()` / `focus()`.
@@ -20,12 +19,10 @@ import { useToast } from '@/composables/useToast'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
 import { SCREEN_SELECTION } from '@/lib/selectionScreens'
 import { useNotesStore, type Note } from '@/stores/notes'
-import { useTodosStore, type Todo } from '@/stores/todos'
 import { useProjectsStore } from '@/stores/projects'
 
 const props = defineProps<{
-  kind: 'note' | 'todo'
-  item: Note | Todo
+  item: Note
   /** false renders the item as it reads; true renders the fields. */
   editing: boolean
 }>()
@@ -40,25 +37,19 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const { toast } = useToast()
 const notes = useNotesStore()
-const todos = useTodosStore()
 const projects = useProjectsStore()
 const { renderText, loadMarkdown } = useMarkdown()
 
-const isNote = computed(() => props.kind === 'note')
-
 // What is stored — the yardstick for `dirty` and `reset`.
-const storedTitle = computed(() => (isNote.value ? (props.item as Note).title : ''))
-const storedContent = computed(() =>
-  isNote.value ? (props.item as Note).content : (props.item as Todo).text,
-)
-const done = computed(() => !isNote.value && (props.item as Todo).done)
+const storedTitle = computed(() => props.item.title)
+const storedContent = computed(() => props.item.content)
 
 // Selected text of the item as it reads can be translated, or copied as
 // markdown mapped back onto what is stored.
 const readEl = ref<HTMLElement | null>(null)
 useSelectionSurface({ el: readEl, allow: SCREEN_SELECTION.item, markdownSource: () => [storedContent.value] })
 
-// Draft fields: `title` is note-only; `content` is the note body / todo text.
+// Draft fields: the note's title and body.
 const title = ref('')
 const content = ref('')
 const saving = ref(false)
@@ -69,12 +60,8 @@ const dirty = computed(
   () => title.value !== storedTitle.value || content.value !== storedContent.value,
 )
 
-// A note may lose its title or its body, but not both; a todo must keep text —
-// saving it empty would delete the row (see the todos store), and Delete is the
-// only thing allowed to do that.
-const canSave = computed(() =>
-  isNote.value ? !!(title.value.trim() || content.value.trim()) : content.value.trim().length > 0,
-)
+// A note may lose its title or its body, but not both.
+const canSave = computed(() => !!(title.value.trim() || content.value.trim()))
 
 /** Reload the fields from what is stored, dropping unsaved edits. */
 function reset() {
@@ -85,7 +72,7 @@ function reset() {
 function focus() {
   nextTick(() => {
     // With a title already there, the body is where the user wants to land.
-    const el = isNote.value && !title.value ? titleRef.value?.$el : contentRef.value?.$el
+    const el = !title.value ? titleRef.value?.$el : contentRef.value?.$el
     ;(el as HTMLElement | undefined)?.focus()
   })
 }
@@ -97,15 +84,13 @@ async function save() {
     return
   }
   saving.value = true
-  // The stores swallow write errors (rolled back + `error` set): clear it first
+  // The store swallows write errors (rolled back + `error` set): clear it first
   // so a failed save keeps the fields open instead of dropping the draft.
-  const store = isNote.value ? notes : todos
-  store.error = null
+  notes.error = null
   try {
-    if (isNote.value) await notes.update(props.item.id, title.value, content.value)
-    else await todos.update(props.item.id, content.value)
-    if (store.error) {
-      toast.error(t('item.saveFailed', { error: store.error }))
+    await notes.update(props.item.id, title.value, content.value)
+    if (notes.error) {
+      toast.error(t('item.saveFailed', { error: notes.error }))
       return
     }
     emit('saved')
@@ -193,7 +178,6 @@ defineExpose({ canSave, dirty, saving, save, reset, focus, draftText })
   <!-- Editing: the fields fill the pane. -->
   <div v-if="editing" class="flex min-h-0 flex-1 flex-col px-5 py-4" @keydown="onKeydown">
     <Input
-      v-if="isNote"
       ref="titleRef"
       v-model="title"
       class="mb-2 shrink-0 font-medium"
@@ -203,7 +187,7 @@ defineExpose({ canSave, dirty, saving, save, reset, focus, draftText })
       ref="contentRef"
       v-model="content"
       class="min-h-[8rem] flex-1 resize-none font-mono leading-relaxed"
-      :placeholder="isNote ? t('item.notePlaceholder') : t('item.todoPlaceholder')"
+      :placeholder="t('item.notePlaceholder')"
     />
     <div class="mt-2 flex shrink-0 justify-end">
       <InfoTip :text="t('item.hint', { save: '⌘/Ctrl+Enter', esc: 'Esc' })" />
@@ -216,7 +200,6 @@ defineExpose({ canSave, dirty, saving, save, reset, focus, draftText })
       v-if="storedContent.trim()"
       ref="readEl"
       class="markdown-output text-sm"
-      :class="done ? 'opacity-60 line-through decoration-muted-foreground/60' : ''"
       @click="onViewClick"
       v-html="renderText(storedContent)"
     />

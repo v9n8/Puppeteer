@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Settings → Devices → Backup: export the whole Puppeteer configuration (settings, Skills/Rules
-// library, MCP + VPS servers, account metadata, notes/todos, Slack threads, projects) into one file and import it
+// library, MCP + VPS servers, account metadata, notes, Slack threads, projects) into one file and import it
 // on another machine. Secrets only travel when the user sets a password (sealed backend-side with
 // Argon2id + XChaCha20-Poly1305). Import merges by name and never deletes local items.
 import { computed, ref } from 'vue'

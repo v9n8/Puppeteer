@@ -1,6 +1,6 @@
 // Opens THE Secret notes window (views/SecretNotesWindow.vue, `?secretNotesWindow=1
-// [&projectId=][&id=]`): the vault of secret notes, laid out like the Notes / Todos
-// windows. There is only ever ONE such window (fixed label); opening it again
+// [&projectId=][&id=]`): the vault of secret notes, laid out like the Notes
+// window. There is only ever ONE such window (fixed label); opening it again
 // focuses it and re-points it (project scope and / or the note to select).
 //
 // It has two homes (lib/windowPlacement keeps the choice, its own window by

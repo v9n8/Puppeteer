@@ -6,8 +6,8 @@
 // menu bar works (appMenu.ts). That keeps labels on the app language and lets each
 // session pop-out show its own run title.
 //
-// On top sit two quick actions (New Todo… / New Note…), routed to the same
-// handlers as the app menu's File items.
+// On top sits a quick action (New Note…), routed to the same handler as the
+// app menu's File item.
 //
 // The menu lists every open window: the main window first, then each pop-out
 // (session, file viewer, item editor). Clicking a row focuses that window;
@@ -41,8 +41,6 @@ import { useRunsStore } from '@/stores/runs'
 import { useProjectsStore } from '@/stores/projects'
 import { useBackgroundProcessesStore } from '@/stores/backgroundProcesses'
 import { TRAY_PROCS_ID, trayCount } from '@/lib/backgroundProcesses'
-import { useFocusStore } from '@/stores/focus'
-import { TRAY_FOCUS_ID, trayBadge } from '@/lib/focusTray'
 import { useFeaturesStore } from '@/stores/features'
 import { MENU_ACTION_FEATURES, allowsFeature } from '@/lib/featureGate'
 import { emit } from '@tauri-apps/api/event'
@@ -104,11 +102,10 @@ const HIDDEN_WINDOW_LABELS = new Set(['permission-prompt', 'remote-bridge'])
 
 // The label shown for a window in the switcher. Some window kinds carry a
 // genuinely meaningful OS title — a session (the run name), a file viewer (the
-// file's basename), a todo/note editor ("Task: …" / "Note: …"), and the create
-// and list windows ("New Task" / "Todos" …, following their active tab) — so
+// file's basename), and the create and list windows ("New Note" / "Notes: …") — so
 // those use the live title, falling back to a generic name. Every other kind gets a fixed, localized
 // name keyed off its label prefix. Creation-time placeholders ("Puppeteer",
-// "Task — Puppeteer") never count as meaningful: they only show until the window sets
+// "New — Puppeteer") never count as meaningful: they only show until the window sets
 // its real title.
 export function labelFor(windowLabel: string, osTitle: string): string {
   return clip(rawLabelFor(windowLabel, osTitle))
@@ -127,13 +124,11 @@ function rawLabelFor(windowLabel: string, osTitle: string): string {
   if (windowLabel.startsWith('session-')) return meaningful || t('tray.untitledSession')
   if (windowLabel.startsWith('fileviewer-')) return meaningful || t('tray.fileWindow')
   if (windowLabel === 'item-create') return meaningful || t('tray.newItem')
-  if (windowLabel === 'item-list-todo') return meaningful || t('tray.todoListWindow')
   if (windowLabel === 'item-list-note') return meaningful || t('tray.noteListWindow')
   if (windowLabel === 'secret-notes') return t('secretNotes.window.title')
   if (windowLabel === 'slack-threads') return meaningful || t('slackThread.window.title')
   if (windowLabel === 'pr-inbox') return meaningful || t('prInbox.window.title')
   if (windowLabel === 'calendar') return meaningful || t('calendar.window.title')
-  if (windowLabel === 'focus') return meaningful || t('focus.window.title')
   // Its title is the "Settings › group › section" trail; the switcher just says Settings.
   if (windowLabel === 'settings') return t('nav.settings')
   if (windowLabel === 'stats') return t('stats.title')
@@ -190,23 +185,7 @@ const mark = (pending: number) => (pending > 0 ? '⚠ ' : '● ')
  * source to resend the menu whenever the section's contents change.
  */
 export function buildSessionItems(): TrayItem[] {
-  return [...buildFocusItems(), ...buildRunItems(), ...buildProcessItems()]
-}
-
-// "Focus (N overdue)": opens the Focus window (Rust raises it, or asks this
-// window to create it — `focus:open-window`). Lives in the main-window-owned
-// section because only the main window keeps the board loaded.
-function buildFocusItems(): TrayItem[] {
-  if (!useFeaturesStore().isOn('productivity.focus')) return []
-  const overdue = useFocusStore().overdueCount
-  return [
-    {
-      kind: 'item',
-      id: TRAY_FOCUS_ID,
-      label: overdue > 0 ? t('tray.focusOverdue', { count: overdue }) : t('tray.focus'),
-    },
-    { kind: 'separator' },
-  ]
+  return [...buildRunItems(), ...buildProcessItems()]
 }
 
 // "Background processes (N)": sessions plus processes left behind, so stray dev
@@ -345,10 +324,7 @@ export async function refreshTray(): Promise<void> {
     // main window set (see tray.rs).
     // Quick capture without bringing up the main window first.
     const tree = useFeaturesStore().tree
-    const actions: TrayItem[] = [
-      ['file.newTodo', 'menu.newTodo'],
-      ['file.newNote', 'menu.newNote'],
-    ]
+    const actions: TrayItem[] = [['file.newNote', 'menu.newNote']]
       .filter(([action]) => allowsFeature(tree, MENU_ACTION_FEATURES[action]))
       .map(([action, labelKey]): TrayItem => ({ kind: 'item', id: menuActionId(action), label: t(labelKey) }))
 
@@ -367,7 +343,8 @@ export async function refreshTray(): Promise<void> {
     }
     if (isMain) {
       // Running-session count beside the glyph.
-      spec.title = trayBadge(useLiveRunsStore().runningIds.length)
+      const running = useLiveRunsStore().runningIds.length
+      spec.title = running > 0 ? String(running) : ''
       spec.sessions = buildSessionItems()
     }
 

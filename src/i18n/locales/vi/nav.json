@@ -5,7 +5,6 @@
   "search": "Tìm kiếm",
   "prInbox": "Duyệt PR",
   "schedules": "Lịch chạy",
-  "tasks": "Việc",
   "library": "Thư viện",
   "servers": "Máy chủ",
   "stats": "Thống kê",
@@ -17,7 +16,6 @@
   "windowOpenFailed": "Không mở được cửa sổ: {error}",
   "mergeBack": "Gộp về cửa sổ chính",
   "screenNames": {
-    "tasks": "Việc",
     "notes": "Ghi chú",
     "slack": "Slack",
     "calendar": "Lịch",
@@ -34,7 +32,6 @@
   },
   "openInWindow": "Đang mở ở cửa sổ riêng",
   "rail": {
-    "overdue": "{n} quá hạn",
     "conflicts": "{n} xung đột | {n} xung đột",
     "runs": "Run đang hoạt động · {n}",
     "runsWaiting": "Run đang hoạt động · {n}, {waiting} chờ bạn"

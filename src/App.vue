@@ -3,7 +3,6 @@ import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { type UnlistenFn } from '@tauri-apps/api/event'
 import { useProjectsStore } from '@/stores/projects'
-import { useFocusStore } from '@/stores/focus'
 import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
@@ -86,8 +85,6 @@ const route = useRoute()
 const router = useRouter()
 const { vaultOpenHere } = useVaultOpenGuard()
 const projectsStore = useProjectsStore()
-// Focus board for the sidebar badge (number of overdue todos).
-const focusStore = useFocusStore()
 const appSettings = useAppSettingsStore()
 const tabsStore = useWorkspaceTabsStore()
 const uiLayout = useUILayoutStore()
@@ -298,17 +295,11 @@ function bindGlobalMenuActions() {
     registerMenuAction(NEW_SESSION_ACTION, () => switcher.newSessionAnywhere(), { fallback: true }),
     registerMenuAction('file.openProject', () => openSwitcher()),
     registerMenuAction(PREVIOUS_PROJECT_ACTION, () => switcher.goToPreviousProject()),
-    // A NEW todo / note is ALWAYS captured in the standalone capture window, from
+    // A NEW note is ALWAYS captured in the standalone capture window, from
     // every entry point — menu, shortcut, run screen (existing ones are
-    // read and edited in the Notes / Todos windows).
-    registerMenuAction('file.newTodo', () =>
-      openItemCreateWindow('todo', routeCaptureContext()),
-    ),
+    // read and edited in the Notes window).
     registerMenuAction('file.newNote', () =>
-      openItemCreateWindow('note', routeCaptureContext()),
-    ),
-    registerMenuAction('window.todoList', () =>
-      openItemListWindow('todo', { projectId: routeCaptureContext().projectId }),
+      openItemCreateWindow(routeCaptureContext()),
     ),
     registerMenuAction('window.noteList', () =>
       openItemListWindow('note', { projectId: routeCaptureContext().projectId }),
@@ -451,19 +442,6 @@ onMounted(async () => {
     }
     return
   }
-  // The board behind the sidebar badge and the tray row refetches every 60 s:
-  // only while Focus is on, stopped as soon as it is switched off.
-  let focusPolling = false
-  watch(
-    () => features.loaded && features.isOn('productivity.focus'),
-    (on) => {
-      if (on === focusPolling) return
-      focusPolling = on
-      if (on) void focusStore.start()
-      else focusStore.stop()
-    },
-    { immediate: true },
-  )
   // Tracked background processes: counts for the sidebar row + tray, and the
   // first snapshot the startup orphan prompt waits on.
   void bgProcs.start()

@@ -593,10 +593,10 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
 
   // Selected text in the output (live or history) gets the shared selection
   // toolbar: quote it into this run's composer, translate it, copy it as the
-  // markdown it was rendered from, or keep it as a note / todo filed under this run.
+  // markdown it was rendered from, or keep it as a note filed under this run.
   const selectionSurface = useSelectionSurface({
     el: [outputEl, historyEl],
-    allow: { quote: true, translate: true, copyMd: true, saveNote: true, saveTodo: true },
+    allow: { quote: true, translate: true, copyMd: true, saveNote: true },
     markdownSource: () => {
       if (isViewingHistory.value) {
         return historyHasStream.value ? transcriptMarkdownSources(historyEntries.value) : [viewingLog.value]
@@ -908,7 +908,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     detectSlash()
   }
 
-  // A reference from CapturePicker (Slack / web / note / todo) goes in at the
+  // A reference from CapturePicker (Slack / web / note) goes in at the
   // caret, appending when the composer isn't focused — same contract as
   // `mentionFileInComposer`. Deliberately does NOT send: the user reviews/edits first.
   function insertCaptureRef(text: string) {
@@ -943,7 +943,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     focusComposer()
   }
 
-  // A Slack thread / note / todo picked into this session's composer gets linked
+  // A Slack thread / note picked into this session's composer gets linked
   // to the session (best-effort: the reference is already inserted, a failure only
   // warns). Every session is a run from the moment it is created, so there is
   // always an id here.

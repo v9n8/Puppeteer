@@ -20,25 +20,25 @@ test('connectionSummary of nothing has total 0 (no button)', () => {
   assert.deepEqual(s.parts, [])
 })
 
-test('linkSummary: one thread and two todos', () => {
-  const on = { slack: true, todos: true, notes: true }
-  const s = linkSummary({ slack: 1, todos: 2, notes: 0 }, on)
+test('linkSummary: one thread and two notes', () => {
+  const on = { slack: true, notes: true }
+  const s = linkSummary({ slack: 1, notes: 2 }, on)
   assert.equal(s.total, 3)
-  assert.deepEqual(s.parts, [{ kind: 'slack', count: 1 }, { kind: 'todos', count: 2 }])
+  assert.deepEqual(s.parts, [{ kind: 'slack', count: 1 }, { kind: 'notes', count: 2 }])
 })
 
 test('linkSummary drops a group whose prop is off, and does not count it', () => {
   const s = linkSummary(
-    { slack: 4, todos: 2, notes: 1 },
-    { slack: false, todos: true, notes: true },
+    { slack: 4, notes: 1 },
+    { slack: false, notes: true },
   )
-  assert.equal(s.total, 3)
-  assert.deepEqual(s.parts.map((p) => p.kind), ['todos', 'notes'])
+  assert.equal(s.total, 1)
+  assert.deepEqual(s.parts.map((p) => p.kind), ['notes'])
 })
 
-test('linkSummary with all three off has total 0', () => {
-  const off = { slack: false, todos: false, notes: false }
-  assert.equal(linkSummary({ slack: 1, todos: 1, notes: 1 }, off).total, 0)
+test('linkSummary with both off has total 0', () => {
+  const off = { slack: false, notes: false }
+  assert.equal(linkSummary({ slack: 1, notes: 1 }, off).total, 0)
 })
 
 test('contextLevel switches at the warn percent and at 100', () => {

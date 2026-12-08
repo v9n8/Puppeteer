@@ -39,14 +39,13 @@ function treeWith(on, { textToolsOn = true } = {}) {
         'text_tools.selection.translate',
         'text_tools.selection.copy_md',
         'text_tools.selection.save_note',
-        'text_tools.selection.save_todo',
       ].map(p),
     },
     {
       module: 'productivity',
       enabled: true,
       locked: false,
-      props: ['productivity.notes', 'productivity.todos'].map(p),
+      props: ['productivity.notes'].map(p),
     },
   ]
 }
@@ -56,11 +55,9 @@ const ALL_ON = treeWith([
   'text_tools.selection.translate',
   'text_tools.selection.copy_md',
   'text_tools.selection.save_note',
-  'text_tools.selection.save_todo',
   'productivity.notes',
-  'productivity.todos',
 ])
-const ALLOW_ALL = { quote: true, translate: true, copyMd: true, saveNote: true, saveTodo: true }
+const ALLOW_ALL = { quote: true, translate: true, copyMd: true, saveNote: true }
 const CTX = { excludedWindow: false, hasQuoteTarget: true }
 
 // ── Buttons ─────────────────────────────────────────────────────────────────
@@ -78,16 +75,15 @@ test('all on and allowed: every button, in bar order', () => {
     'translate',
     'copyMd',
     'saveNote',
-    'saveTodo',
   ])
 })
 
 test('only what the surface allows', () => {
-  // RunView: translate + copy MD + note + todo; FileViewer and the reading
+  // RunView: translate + copy MD + note; FileViewer and the reading
   // screens (SCREEN_SELECTION): translate + copy MD.
   assert.deepEqual(
-    selectionActions(ALL_ON, { translate: true, copyMd: true, saveNote: true, saveTodo: true }, CTX),
-    ['translate', 'copyMd', 'saveNote', 'saveTodo'],
+    selectionActions(ALL_ON, { translate: true, copyMd: true, saveNote: true }, CTX),
+    ['translate', 'copyMd', 'saveNote'],
   )
   assert.deepEqual(selectionActions(ALL_ON, { translate: true, copyMd: true }, CTX), ['translate', 'copyMd'])
   assert.deepEqual(selectionActions(ALL_ON, { copyMd: true }, CTX), ['copyMd'])
@@ -113,23 +109,12 @@ test('save_note on but productivity.notes off: no Note button', () => {
   const tree = treeWith([
     'text_tools.selection.translate',
     'text_tools.selection.save_note',
-    'text_tools.selection.save_todo',
-    'productivity.todos',
   ])
-  assert.deepEqual(selectionActions(tree, ALLOW_ALL, CTX), ['translate', 'saveTodo'])
-})
-
-test('save_todo on but productivity.todos off: no Todo button', () => {
-  const tree = treeWith([
-    'text_tools.selection.save_note',
-    'text_tools.selection.save_todo',
-    'productivity.notes',
-  ])
-  assert.deepEqual(selectionActions(tree, ALLOW_ALL, CTX), ['saveNote'])
+  assert.deepEqual(selectionActions(tree, ALLOW_ALL, CTX), ['translate'])
 })
 
 test('text_tools module off: no button at all', () => {
-  const tree = treeWith(['productivity.notes', 'productivity.todos'], { textToolsOn: false })
+  const tree = treeWith(['productivity.notes'], { textToolsOn: false })
   assert.deepEqual(selectionActions(tree, ALLOW_ALL, CTX), [])
 })
 

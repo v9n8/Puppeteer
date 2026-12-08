@@ -30,15 +30,15 @@ const prop = (id, effective) => ({
   reason_key: null,
 })
 
-// Focus is off; Search is on.
+// Calendar is off; Search is on.
 const tree = [
-  { module: 'productivity', enabled: true, locked: false, props: [prop('productivity.focus', false)] },
+  { module: 'productivity', enabled: true, locked: false, props: [prop('productivity.calendar', false)] },
   { module: 'sessions', enabled: true, locked: false, props: [prop('sessions.cross_session_search', true)] },
 ]
 
 const items = [
   { id: 'go./projects', group: 'nav', label: 'Projects' },
-  { id: 'go./focus', group: 'nav', label: 'Focus', feature: 'productivity.focus' },
+  { id: 'go./calendar', group: 'nav', label: 'Calendar', feature: 'productivity.calendar' },
   { id: 'go./search', group: 'nav', label: 'Search', feature: 'sessions.cross_session_search' },
   { id: 'session:r1', group: 'session', label: 'Sửa lỗi đăng nhập', detail: 'Puppeteer' },
   { id: 'project:p1', group: 'project', label: 'Puppeteer', detail: '/Users/me/Puppeteer' },
@@ -164,7 +164,7 @@ test('resetPalettePart restores one part and keeps the others', () => {
 })
 
 test('visibleItems: an item whose prop is off is gone, even pinned', () => {
-  let config = togglePinned(defaultPaletteConfig(), 'go./focus')
+  let config = togglePinned(defaultPaletteConfig(), 'go./calendar')
   config = togglePinned(config, 'go./search')
   assert.deepEqual(
     visibleItems(items, config, tree).map((i) => i.id),

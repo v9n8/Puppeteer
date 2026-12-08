@@ -439,12 +439,9 @@
       "title": "Liên kết: {parts}",
       "titleNone": "Liên kết của Session — chưa có",
       "slackGroup": "Thread Slack · {n}",
-      "todoGroup": "Việc của Session này · {n}",
       "noteGroup": "Ghi chú · {n}",
-      "toggleTodo": "Đánh dấu xong / chưa xong",
       "parts": {
         "slack": "{n} thread Slack | {n} thread Slack",
-        "todos": "{n} việc | {n} việc",
         "notes": "{n} ghi chú | {n} ghi chú"
       }
     }

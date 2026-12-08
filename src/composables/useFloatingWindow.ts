@@ -1,4 +1,4 @@
-// Window-priority behaviour shared by every pop-out (note / todo editor, file
+// Window-priority behaviour shared by every pop-out (note editor, file
 // viewer). It answers the "these windows cover other apps" problem:
 //
 //   • Unpinned (default): the window floats above other apps ONLY while it has

@@ -18,8 +18,6 @@
   "pickerLinkFailed": "Không liên kết được với Session này: {error}",
   "openSlack": "Mở trong cửa sổ thread Slack",
   "openNote": "Mở trong cửa sổ Ghi chú",
-  "openTodo": "Mở trong cửa sổ Việc cần làm",
   "linkedCount": "Đã liên kết với {n} Session",
-  "emptyTodos": "Chưa có việc nào liên kết với Session này.",
   "emptyNotes": "Chưa có ghi chú nào liên kết với Session này."
 }

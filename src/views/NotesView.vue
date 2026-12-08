@@ -80,7 +80,6 @@ onBeforeRouteLeave(() => askedForDetach || confirmLeave())
       <ItemListPane
         ref="pane"
         v-model:project="projectFilter"
-        kind="note"
         hide-pin
         :initial-id="initial.id"
         :context-project-id="initial.projectId"

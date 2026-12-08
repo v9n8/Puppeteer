@@ -2,7 +2,7 @@
 // Run: node --test src/lib/__tests__/dateFormat.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { formatTime, formatDate, formatDateTime, formatDateTimeFull } from '../dateFormat.ts'
+import { formatTime, formatDate, formatDateTime, formatDateTimeFull, localYmd } from '../dateFormat.ts'
 
 // Local-time constructors keep the tests independent of the machine's zone.
 const d = (y, mo, day, h = 0, mi = 0, s = 0) => new Date(y, mo - 1, day, h, mi, s)
@@ -70,4 +70,8 @@ test('an unparsable value gives an empty string', () => {
   assert.equal(formatDate('nope'), '')
   assert.equal(formatDateTime(NaN), '')
   assert.equal(formatDateTimeFull(new Date('x')), '')
+})
+
+test('localYmd formats the local date', () => {
+  assert.equal(localYmd(new Date(2026, 0, 5, 23, 59)), '2026-01-05')
 })

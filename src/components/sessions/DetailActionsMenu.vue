@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The ⋯ menu that ends the header of the Slack / Notes / Todos windows' detail
+// The ⋯ menu that ends the header of the Slack / Notes windows' detail
 // pane: New session from this … (disabled without a project) · Copy ID ·
 // host-specific items (default slot) · Delete. The host confirms deletes and
 // shows the toasts.
@@ -8,7 +8,7 @@ import { Check, Copy, MoreHorizontal, Plus, Trash2 } from 'lucide-vue-next'
 import { Button, DropdownItem, DropdownMenu, DropdownSeparator } from '@/components/ui'
 
 withDefaults(defineProps<{
-  /** "New session from this thread / note / todo". */
+  /** "New session from this thread / note". */
   newSessionLabel: string
   /** Its tooltip; with no project, the "pick a project first" hint instead. */
   newSessionHint: string

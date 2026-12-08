@@ -68,7 +68,7 @@ export const useFeaturesStore = defineStore('features', () => {
     return starting
   }
 
-  /** Module (`productivity`) or prop (`productivity.focus`) id. */
+  /** Module (`productivity`) or prop (`productivity.notes`) id. */
   function isOn(id: string): boolean {
     return isFeatureOn(tree.value, id)
   }

@@ -1,5 +1,5 @@
-// Shared look of the list-detail sidebars (ListDetailSidebar, the Notes /
-// Todos ItemSidebar, Projects, Library…): the pane shell, 6px rows on a solid
+// Shared look of the list-detail sidebars (ListDetailSidebar, the Notes
+// ItemSidebar, Projects, Library…): the pane shell, 6px rows on a solid
 // accent when hovered or selected (a primary bar marks the selected one), and
 // a two-level text scale (title / secondary line).
 

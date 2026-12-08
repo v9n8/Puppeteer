@@ -439,12 +439,9 @@
       "title": "Links: {parts}",
       "titleNone": "Links of this session — none yet",
       "slackGroup": "Slack threads · {n}",
-      "todoGroup": "Todos of this session · {n}",
       "noteGroup": "Notes · {n}",
-      "toggleTodo": "Mark done / not done",
       "parts": {
         "slack": "{n} Slack thread | {n} Slack threads",
-        "todos": "{n} todo | {n} todos",
         "notes": "{n} note | {n} notes"
       }
     }

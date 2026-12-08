@@ -1,9 +1,9 @@
-// The capture draft inside the item window: which tab, the text being typed, and
-// which project/run it will be filed under.
+// The capture draft inside the item window: the note being typed, and which
+// project/run it will be filed under.
 //
-// The draft lives HERE rather than inside QuickCaptureForm so switching tab (or
-// anything else that re-renders the form) can't throw away a half-written note —
-// the fields come back exactly as they were.
+// The draft lives HERE rather than inside QuickCaptureForm so anything that
+// re-renders the form can't throw away a half-written note — the fields come
+// back exactly as they were.
 //
 // State is module-scope, but that scope is ONE webview: the item window is its
 // own window, so its capture state is naturally isolated from the main window.
@@ -11,16 +11,13 @@
 // prefill event and is merged through adoptDraft, which only fills fields that
 // are still empty — an in-flight capture is never clobbered.
 import { ref } from 'vue'
-import { emptyTodoDraft, type TodoDraft } from '@/lib/focus'
-
-export type QuickCaptureTab = 'todo' | 'note'
 
 /** The individual draft fields, addressable so a draft can be handed between surfaces. */
-export type QuickCaptureField = 'todoText' | 'noteTitle' | 'noteContent'
+export type QuickCaptureField = 'noteTitle' | 'noteContent'
 
 export type QuickCaptureDraft = Partial<Record<QuickCaptureField, string>>
 
-const DRAFT_FIELDS: QuickCaptureField[] = ['todoText', 'noteTitle', 'noteContent']
+const DRAFT_FIELDS: QuickCaptureField[] = ['noteTitle', 'noteContent']
 
 /** Where the capture came from; used to pre-fill the project and backlink. */
 export interface QuickCaptureContext {
@@ -29,10 +26,9 @@ export interface QuickCaptureContext {
 }
 
 export interface QuickCaptureOpenOptions {
-  tab?: QuickCaptureTab
-  /** Pre-filled note title (ignored on the Todo tab). */
+  /** Pre-filled note title. */
   title?: string
-  /** Pre-filled body: the todo text, or the note content. */
+  /** Pre-filled note content. */
   content?: string
   context?: QuickCaptureContext
 }
@@ -40,15 +36,10 @@ export interface QuickCaptureOpenOptions {
 const NO_PROJECT = ''
 
 const open = ref(false)
-const tab = ref<QuickCaptureTab>('todo')
 
-// Draft fields. Kept per tab so switching back and forth doesn't lose anything.
-const todoText = ref('')
+// Draft fields.
 const noteTitle = ref('')
 const noteContent = ref('')
-// The todo's Focus fields (deadline, priority, estimate, source — spec §3.1); its
-// `text` / `projectId` are unused, the fields above carry them.
-const todoMeta = ref<TodoDraft>(emptyTodoDraft())
 
 // The project the capture is filed under — seeded from the opening context, then
 // freely editable in the form. `runId` is the run it was captured from and is
@@ -61,16 +52,13 @@ export function useQuickCapture() {
   /**
    * Open the capture panel.
    *
-   * Re-pressing the shortcut while it is already open only switches tab — it
-   * must not disturb a half-typed capture. An explicitly pre-filled capture
-   * (e.g. "save this selection as a note") does replace that tab's draft, since
-   * that is a deliberate action on the user's part.
+   * Re-pressing the shortcut while it is already open must not disturb a
+   * half-typed capture. An explicitly pre-filled capture (e.g. "save this
+   * selection as a note") does replace the draft, since that is a deliberate
+   * action on the user's part.
    */
   function openCapture(options: QuickCaptureOpenOptions = {}) {
     const hasPrefill = !!(options.title || options.content)
-
-    if (options.tab) tab.value = options.tab
-    else if (!open.value) tab.value = 'todo'
 
     if (!open.value || hasPrefill) {
       // A fresh open (or an explicit capture) adopts the caller's context.
@@ -80,12 +68,8 @@ export function useQuickCapture() {
     }
 
     if (hasPrefill) {
-      if (tab.value === 'todo') {
-        todoText.value = options.content ?? ''
-      } else {
-        noteTitle.value = options.title ?? ''
-        noteContent.value = options.content ?? ''
-      }
+      noteTitle.value = options.title ?? ''
+      noteContent.value = options.content ?? ''
     }
 
     open.value = true
@@ -96,21 +80,15 @@ export function useQuickCapture() {
     open.value = false
   }
 
-  /** Clear the fields of the tab that was just saved. */
-  function clearDraft(saved: QuickCaptureTab) {
-    if (saved === 'todo') {
-      todoText.value = ''
-      todoMeta.value = emptyTodoDraft()
-    } else {
-      noteTitle.value = ''
-      noteContent.value = ''
-    }
+  /** Clear the fields of the note that was just saved. */
+  function clearDraft() {
+    noteTitle.value = ''
+    noteContent.value = ''
   }
 
   /** Everything typed so far, for handing the capture over to another surface. */
   function draftSnapshot(): QuickCaptureDraft {
     return {
-      todoText: todoText.value,
       noteTitle: noteTitle.value,
       noteContent: noteContent.value,
     }
@@ -124,7 +102,7 @@ export function useQuickCapture() {
    * what was handed over and must be left alone.
    */
   function clearDraftFields(fields: QuickCaptureField[], expected?: QuickCaptureDraft) {
-    const targets = { todoText, noteTitle, noteContent }
+    const targets = { noteTitle, noteContent }
     for (const field of fields) {
       if (expected && targets[field].value !== expected[field]) continue
       targets[field].value = ''
@@ -139,7 +117,7 @@ export function useQuickCapture() {
    * the sender can clear exactly those and keep the rest.
    */
   function adoptDraft(incoming: QuickCaptureDraft): QuickCaptureField[] {
-    const targets = { todoText, noteTitle, noteContent }
+    const targets = { noteTitle, noteContent }
     const adopted: QuickCaptureField[] = []
     for (const field of DRAFT_FIELDS) {
       const value = incoming[field]
@@ -160,9 +138,6 @@ export function useQuickCapture() {
 
   return {
     open,
-    tab,
-    todoText,
-    todoMeta,
     noteTitle,
     noteContent,
     projectId,

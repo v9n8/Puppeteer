@@ -32,7 +32,7 @@ test('parsePlacements keeps valid entries and drops unknown keys and modes', () 
     v: 1,
     local: {
       calendar: { mode: 'window', bounds: { x: -1200, y: 40, width: 1000.4, height: 700 } },
-      tasks: { mode: 'floating' },
+      notes: { mode: 'floating' },
       bogus: { mode: 'window' },
       session: { mode: 'window', bounds: { x: 1, y: 2, width: 800, height: 600 } },
     },
@@ -85,9 +85,9 @@ test('openModeOf falls back to the default; secret notes and file transfer defau
 })
 
 test('openModesOf lists every detachable screen', () => {
-  const modes = openModesOf({ tasks: { mode: 'window' } })
+  const modes = openModesOf({ notes: { mode: 'window' } })
   assert.deepEqual(Object.keys(modes).sort(), [...DETACHABLE_SCREENS].sort())
-  assert.equal(modes.tasks, 'window')
+  assert.equal(modes.notes, 'window')
   assert.equal(modes['file-transfer'], DEFAULT_OPEN_MODE['file-transfer'])
   assert.ok(DETACHABLE_SCREENS.includes('stats'))
 })

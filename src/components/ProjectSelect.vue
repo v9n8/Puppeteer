@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The project picker: "No project" + every project, with a folder icon.
-// `outline` at `xs` is the header control of the Slack / Notes / Todos windows'
+// `outline` at `xs` is the header control of the Slack / Notes windows'
 // detail pane; `default` is the plain field look of forms (Add thread dialog).
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'

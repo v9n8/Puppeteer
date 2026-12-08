@@ -6,7 +6,7 @@
 
 /** Screens with two homes (main window / own window). A new one = add it here. */
 export type DetachableScreen =
-  | 'tasks' | 'notes' | 'slack' | 'calendar' | 'pr-inbox'
+  | 'notes' | 'slack' | 'calendar' | 'pr-inbox'
   | 'secret-notes' | 'settings' | 'file-transfer' | 'stats'
 /** Windows whose size / position is remembered. 'session', 'file': many windows sharing one set. */
 export type WindowKind = DetachableScreen | 'session' | 'file'
@@ -23,14 +23,13 @@ export const PLACEMENT_STORAGE_KEY = 'puppeteer.windowPlacement'
 const PLACEMENT_VERSION = 1
 
 export const DETACHABLE_SCREENS: readonly DetachableScreen[] = [
-  'tasks', 'notes', 'slack', 'calendar', 'pr-inbox', 'secret-notes', 'settings', 'file-transfer', 'stats',
+  'notes', 'slack', 'calendar', 'pr-inbox', 'secret-notes', 'settings', 'file-transfer', 'stats',
 ]
 const WINDOW_KINDS: readonly WindowKind[] = [...DETACHABLE_SCREENS, 'session', 'file']
 const OPEN_MODES: readonly OpenMode[] = ['main', 'window']
 
 // Secret notes and File transfer keep to their own window unless the user merges them (audit §5).
 export const DEFAULT_OPEN_MODE: Record<DetachableScreen, OpenMode> = {
-  tasks: 'main',
   notes: 'main',
   slack: 'main',
   calendar: 'main',

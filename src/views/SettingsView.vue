@@ -15,7 +15,6 @@ import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import { Badge, Banner, Button, InfoTip } from '@/components/ui'
 import DevicesSettings, { type DevicesTab } from '@/components/DevicesSettings.vue'
 import InboxApiSettings from '@/components/InboxApiSettings.vue'
-import FocusSettings from '@/components/FocusSettings.vue'
 import FeaturesSettings from '@/components/FeaturesSettings.vue'
 import GeneralSettings from '@/components/settings/GeneralSettings.vue'
 import ConnectionsSettings from '@/components/settings/ConnectionsSettings.vue'
@@ -332,11 +331,6 @@ const mergePath = computed(() => settingsHref(settingsLocation(currentPlace.valu
         <!-- Remote Control + Sync & backup under their shared relay / device name / master password -->
         <div v-if="!loading && activeSection === 'devices'" class="max-w-4xl">
           <DevicesSettings v-model:tab="devicesTab" />
-        </div>
-
-        <!-- Focus board: working hours. Mounted only while shown so it reads the live settings. -->
-        <div v-if="!loading && activeSection === 'focus'" class="max-w-4xl">
-          <FocusSettings />
         </div>
 
         <!-- Inbox API for the Chrome extension (Slack thread links + translation). Mounted only while

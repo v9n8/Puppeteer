@@ -4,10 +4,7 @@
 // on the right. There is at most ONE (fixed label); opening it again focuses it and
 // re-points it (project scope and / or the item to select).
 //
-// Todos no longer have a window of their own: `'todo'` opens the Tasks screen in
-// its list view (lib/focusWindow `openTasks`), in the main window or its own.
-//
-// Every "open this note / todo" in the app lands here with `id`.
+// Every "open this note" in the app lands here with `id`.
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { emit } from '@tauri-apps/api/event'
 import { trackWindowForTray } from '@/lib/tray'
@@ -17,13 +14,12 @@ import { getOpenMode } from '@/lib/windowPlacement'
 import { NOTES_PATH, notesPath } from '@/lib/screenRoutes'
 import type { ItemKind } from '@/lib/itemWindow'
 import { openSlackWindow } from '@/lib/slackWindow'
-import { openTasks } from '@/lib/focusWindow'
 import { popoutLabel, popoutUrl } from '@/lib/popout'
 import { awaitWindowCreated } from '@/lib/windowCreateGuard'
 import { useFeaturesStore } from '@/stores/features'
 
 /**
- * The list windows' kinds: todos and notes. Slack threads have their own window
+ * The list window's kind: notes. Slack threads have their own window
  * (lib/slackWindow); `'slack'` here is only accepted to redirect there.
  */
 export type ItemListKind = ItemKind | 'slack'
@@ -45,8 +41,7 @@ export function itemListWindowLabel(kind: ItemKind): string {
 
 /**
  * Sent to an already-open list window to re-point it (project scope and / or
- * the item to select). Scoped per kind, so re-opening the todo window never
- * reaches the note window and vice versa.
+ * the item to select). Scoped per kind.
  */
 export function itemListSelectEvent(kind: ItemKind): string {
   return `item-list:select:${kind}`
@@ -67,22 +62,17 @@ export interface OpenItemListOptions {
 }
 
 /**
- * Open `kind` where the user keeps it: todos in the Tasks screen, notes on the
- * `/notes` screen of the main window or in the Notes window, optionally scoped to
- * a project and / or with an item selected.
+ * Open `kind` where the user keeps it: notes on the `/notes` screen of the main
+ * window or in the Notes window, optionally scoped to a project and / or with an
+ * item selected.
  */
 export async function openItemListWindow(
-  kind: ItemListKind = 'todo',
+  kind: ItemListKind = 'note',
   opts: OpenItemListOptions = {},
 ): Promise<WebviewWindow | null> {
   const projectId = opts.projectId ?? null
   // Slack threads moved out of this list into their own window.
   if (kind === 'slack') return openSlackWindow({ projectId, id: opts.id ?? undefined })
-  // Todos moved into the Tasks screen (list view), where the user keeps it.
-  if (kind === 'todo') {
-    await openTasks({ view: 'list', projectId: opts.id ? null : projectId, id: opts.id })
-    return null
-  }
   if (getOpenMode('notes') === 'window') return openNotesWindow({ projectId, id: opts.id })
   // Off: nothing opens, whichever entry asked.
   if (!(await useFeaturesStore().isOnAfterLoad('productivity.notes'))) return null

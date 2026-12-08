@@ -6,7 +6,7 @@ import { homePath, navActive, sessionNavTarget, sessionPath, sidebarGroups } fro
 
 const prop = (id, effective) => ({ id, effective })
 const tree = (...props) => [{ module: 'm', enabled: true, props }]
-const allOn = tree(prop('productivity.focus', true), prop('productivity.todos', true), prop('productivity.notes', true))
+const allOn = tree(prop('productivity.calendar', true), prop('productivity.notes', true))
 
 const items = [
   { id: '/stats', group: 'foot' },
@@ -14,7 +14,7 @@ const items = [
   { id: '/search', group: 'work', sidebar: false },
   { id: '/session', group: 'work' },
   { id: '/notes', group: 'mine', feature: 'productivity.notes' },
-  { id: '/tasks', group: 'mine', feature: 'productivity.focus|productivity.todos' },
+  { id: '/calendar', group: 'mine', feature: 'productivity.calendar' },
   { id: '/library', group: 'agent' },
   { id: '/trash', group: 'foot' },
   { id: '/settings', group: 'foot' },
@@ -24,7 +24,7 @@ test('sidebarGroups: four groups in order, entries in table order', () => {
   const groups = sidebarGroups(items, allOn)
   assert.deepEqual(groups.map((g) => g.id), ['work', 'mine', 'agent', 'foot'])
   assert.deepEqual(groups[0].items.map((i) => i.id), ['/session', '/projects'])
-  assert.deepEqual(groups[1].items.map((i) => i.id), ['/tasks', '/notes'])
+  assert.deepEqual(groups[1].items.map((i) => i.id), ['/notes', '/calendar'])
   assert.deepEqual(groups[3].items.map((i) => i.id), ['/stats', '/trash', '/settings'])
   assert.equal(groups[0].labelKey, 'nav.groups.work')
   assert.equal(groups[3].labelKey, null)

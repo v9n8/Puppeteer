@@ -1,8 +1,7 @@
-// Opens THE capture window — "New todo / note" (views/ItemWindow.vue): one
-// shared, always-on-top OS window (fixed label) with Todo / Note tabs that keeps
-// taking captures until it's closed. Opening it again focuses it and switches
-// tab. Reading and editing an existing item happen in the Notes / Todos windows
-// (lib/itemListWindow).
+// Opens THE capture window — "New note" (views/ItemWindow.vue): one shared,
+// always-on-top OS window (fixed label) that keeps taking captures until it's
+// closed. Opening it again focuses it and re-points its project / run. Reading
+// and editing an existing note happen in the Notes window (lib/itemListWindow).
 //
 // A pre-filled capture ("save this selection as a note") has to travel to a
 // window that may not exist yet, so it goes as an event behind a ready
@@ -14,7 +13,8 @@ import { trackWindowForTray } from '@/lib/tray'
 import { nextCascadePosition } from '@/lib/windowCascade'
 import { popoutLabel, popoutUrl } from '@/lib/popout'
 
-export type ItemKind = 'todo' | 'note'
+/** What the item link commands (`link_item_run` …) and ITEM_CHANGED name. */
+export type ItemKind = 'note'
 
 /** Project / run the capture should be filed under, when opened from one. */
 export interface ItemContext {
@@ -28,22 +28,19 @@ export interface ItemPrefill {
   content?: string
 }
 
-/** Sent by the create window when reopened: switch tab + re-point the context. */
-export interface ItemWindowSetTab extends ItemContext {
-  kind: ItemKind
-}
 
 const CREATE_WINDOW_LABEL = 'item-create'
 
 export const ITEM_WINDOW_READY = 'item:window-ready'
-export const ITEM_WINDOW_SET_TAB = 'item:window-set-tab'
+/** Sent to the create window when reopened: re-point the context (an ItemContext). */
+export const ITEM_WINDOW_SET_CONTEXT = 'item:window-set-context'
 export const ITEM_WINDOW_PREFILL = 'item:window-prefill'
 
 /**
- * Broadcast after any write to a todo / note (create, save, delete, toggle,
- * session links — the backend emits it too), so every window showing them — a
- * different webview, with its own store — refetches instead of showing stale
- * rows. Payload: `{ kind }`; no kind = both.
+ * Broadcast after any write to a note (create, save, delete, session links —
+ * the backend emits it too), so every window showing them — a different
+ * webview, with its own store — refetches instead of showing stale rows.
+ * Payload: `{ kind }`; no kind = any.
  */
 export const ITEM_CHANGED = 'item:changed'
 
@@ -88,19 +85,17 @@ async function waitForReady(): Promise<() => Promise<void>> {
 }
 
 /**
- * Open (or focus) the shared "new todo / note" window on the given tab.
+ * Open (or focus) the shared "new note" window.
  *
  * `prefill` starts the capture with text already in it; it only ever fills
  * fields that are still empty in the window, so it cannot clobber a capture the
  * user is already typing there.
  */
 export async function openItemCreateWindow(
-  kind: ItemKind = 'todo',
   context: ItemContext = {},
   prefill?: ItemPrefill,
 ): Promise<WebviewWindow> {
-  const payload: ItemWindowSetTab = {
-    kind,
+  const payload: ItemContext = {
     projectId: context.projectId ?? null,
     runId: context.runId ?? null,
   }
@@ -109,13 +104,13 @@ export async function openItemCreateWindow(
   if (existing) {
     if (await focusWindow(existing)) {
       // Already listening, so no handshake is needed.
-      await emit(ITEM_WINDOW_SET_TAB, payload)
+      await emit(ITEM_WINDOW_SET_CONTEXT, payload)
       if (hasPrefill(prefill)) await emit(ITEM_WINDOW_PREFILL, prefill)
     }
     return existing
   }
 
-  const params = new URLSearchParams({ itemWindow: '1', mode: 'create', kind })
+  const params = new URLSearchParams({ itemWindow: '1', mode: 'create' })
   if (context.projectId) params.set('projectId', context.projectId)
   if (context.runId) params.set('runId', context.runId)
 

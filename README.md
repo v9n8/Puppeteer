@@ -30,7 +30,7 @@ To run from source instead, see [Quick start](#quick-start).
 
 Puppeteer is built so you can keep working while the agents run.
 
-- **Work with text while you prompt.** Select text anywhere in a session to **Quote** it into the chat (each quote can carry its own note), **Translate** it, copy it as Markdown, or save it as a **Note** or a **Todo**. While a turn runs, **Queue** your next message or **Steer** the running turn.
+- **Work with text while you prompt.** Select text anywhere in a session to **Quote** it into the chat (each quote can carry its own note), **Translate** it, copy it as Markdown, or save it as a **Note**. While a turn runs, **Queue** your next message or **Steer** the running turn.
 - **Track work with a Board and flags.** The Board shows Sessions in columns by flag (Backlog, To Do, In Progress, In Review, Done, plus your own shared or per-project flags). Drag a card to change its flag, and filter History by flag.
 - **Windows that never block you.** Every run with a pending request gets its own **Permission** window, even runs in the background or in a pop-out, so switching between many sessions never loses a prompt. Files open as tabs of their session and can pop out into a window pinned on top. **Open windows** (`⌘⇧E` by default) lists every window and moves them back into the main window.
 - **File transfer.** Copy files between this computer and a machine you control through Remote Control, with a transfer queue and conflict handling (replace, merge, keep both, skip).
@@ -42,7 +42,7 @@ Puppeteer is built so you can keep working while the agents run.
 - **Agent library:** Skills, Rules, MCP servers, agents and slash commands, applied per project. Includes a built-in Puppeteer MCP server and a code index for agents.
 - **GitHub / GitLab:** start runs from issues and PRs, and a PR review inbox.
 - **History:** mirrors Claude and Codex CLI sessions started outside the app, search across sessions, and rewind file snapshots per turn.
-- **Productivity:** notes, todos, focus, calendar, scheduled prompts, Slack threads, and Google (Gmail, Drive, Calendar).
+- **Productivity:** notes, calendar, scheduled prompts, Slack threads, and Google (Gmail, Drive, Calendar).
 - **Accounts and infrastructure:** several Claude, GitHub, GitLab, AWS, Azure and Google accounts linked per project, plus VPS / SSH servers. A per-run credential broker hands each run only its project's account.
 - **Remote control:** pair a phone or another computer through a self-hosted relay with end-to-end encryption.
 - **Usage and cost:** token and cost stats, a context meter and a budget guardrail.

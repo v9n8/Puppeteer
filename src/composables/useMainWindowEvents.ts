@@ -8,9 +8,6 @@ import { useI18n } from 'vue-i18n'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { useProjectsStore } from '@/stores/projects'
-import { invoke } from '@/lib/tauri'
-import { openTasks } from '@/lib/focusWindow'
-import { FOCUS_OPEN_WINDOW, type FocusOpenTodo } from '@/lib/focus'
 import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
 import { EVT_TRASH_CHANGED } from '@/lib/trash'
@@ -88,7 +85,6 @@ export function useMainWindowEvents() {
 
   // Listener for a session row clicked in the menu-bar switcher (see lib/tray.ts).
   let unlistenTrayRun: UnlistenFn | null = null
-  let unlistenFocusOpen: UnlistenFn | null = null
 
   // Listener for the tray's "Background processes" row (lib/tray.ts).
   let unlistenTrayProcs: UnlistenFn | null = null
@@ -108,7 +104,7 @@ export function useMainWindowEvents() {
   // Listener for a detachable screen's own window asking for its screen here ("Move back to main window").
   let unlistenScreenRoute: UnlistenFn | null = null
 
-  // Listeners for the Slack / Notes / Todos windows opening a linked session or
+  // Listeners for the Slack / Notes windows opening a linked session or
   // starting a new one (lib/sessionLinks).
   let unlistenWindowRun: UnlistenFn | null = null
   let unlistenWindowNewSession: UnlistenFn | null = null
@@ -124,7 +120,7 @@ export function useMainWindowEvents() {
   let unsubscribeQueueTurnEnd: (() => void) | null = null
 
   // A session row in the menu-bar switcher (or a linked session in the Slack /
-  // Notes / Todos windows) was clicked: show the run where it lives — its own
+  // Notes windows) was clicked: show the run where it lives — its own
   // pop-out if it has one, otherwise this window. `projectHint` covers runs this
   // window never loaded.
   async function openRunFromTray(runId: string, projectHint?: string, preferMain = false) {
@@ -174,7 +170,7 @@ export function useMainWindowEvents() {
     router.push(path).catch(() => {})
   }
 
-  // "New session from this thread / note / todo" in a pop-out: the session is
+  // "New session from this thread / note" in a pop-out: the session is
   // created here, where the drafts store lives, its composer is prefilled with
   // the target's reference (not sent), the target is linked to it, then it opens.
   // One request per target at a time: a double click must not create two sessions.
@@ -245,8 +241,6 @@ export function useMainWindowEvents() {
     unlistenActivated = null
     unlistenTrayRun?.()
     unlistenTrayRun = null
-    unlistenFocusOpen?.()
-    unlistenFocusOpen = null
     unlistenTrayProcs?.()
     unlistenTrayProcs = null
     unlistenCaptureNotification?.()
@@ -341,18 +335,6 @@ export function useMainWindowEvents() {
       // Ignore (e.g. running outside the Tauri shell during dev in a browser).
     }
 
-    // A Focus reminder click (or the tray's Focus row) while the Tasks window is
-    // closed: show the todo where the user keeps the screen (this window, or a new
-    // Tasks window). The pending id is taken here, so it is not reopened later.
-    try {
-      unlistenFocusOpen = await listen<FocusOpenTodo>(FOCUS_OPEN_WINDOW, (e) => {
-        void invoke('focus_take_open_todo').catch(() => {})
-        openTasks({ view: 'focus', id: e.payload?.todo_id }).catch((err) => console.error('[mainWindowEvents] cannot open Tasks', err))
-      })
-    } catch {
-      // Ignore (e.g. running outside the Tauri shell during dev in a browser).
-    }
-
     // The tray's "Background processes" row: show the Processes screen here.
     try {
       unlistenTrayProcs = await listen(EVT_TRAY_OPEN, () => {
@@ -424,7 +406,7 @@ export function useMainWindowEvents() {
       // Ignore (e.g. running outside the Tauri shell during dev in a browser).
     }
 
-    // Linked sessions / "New session from this …" of the Slack, Notes and Todos
+    // Linked sessions / "New session from this …" of the Slack and Notes
     // windows (no router of this app there).
     try {
       unlistenWindowRun = await listen<WindowOpenRun>(WINDOW_OPEN_RUN, (e) => {

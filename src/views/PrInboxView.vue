@@ -285,7 +285,7 @@ function openPr(item: PrInboxItem) {
 // Open the review session already linked to this PR.
 // From the standalone window this asks the main window to show the run — its
 // session pop-out if it has one, else the main window (WINDOW_OPEN_RUN, the
-// Slack / Notes / Todos windows' mechanism, handled in App.vue).
+// Slack / Notes windows' mechanism, handled in App.vue).
 function openRun(item: PrInboxItem) {
   if (!item.project_id || !item.existing_run_id) return
   if (props.standalone) {

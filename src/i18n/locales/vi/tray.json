@@ -4,14 +4,11 @@
   "untitledSession": "Session chưa đặt tên",
   "fileWindow": "Trình xem tệp",
   "newItem": "Tạo mới",
-  "todoListWindow": "Việc cần làm",
   "noteListWindow": "Ghi chú",
   "windows": "Cửa sổ",
   "runningSessions": "Session đang chạy ({count})",
   "noRunningSessions": "Không có Session nào đang chạy",
   "backgroundProcesses": "Tiến trình nền ({count})",
   "remoteDesktopWindow": "Puppeteer từ xa",
-  "remoteWindow": "{name} (từ xa)",
-  "focus": "Focus",
-  "focusOverdue": "Focus — {count} việc quá hạn"
+  "remoteWindow": "{name} (từ xa)"
 }

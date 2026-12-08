@@ -1,19 +1,19 @@
 <script setup lang="ts">
-// The body of the Todos / Notes list — sidebar of items, detail of the selected
-// one — shared by its hosts: the Tasks screen (views/TasksView.vue, `embedded`,
-// todos) and the Notes window (views/ItemListWindow.vue). A host picks the kind
-// and may drive the project / source filter; windows add their own chrome.
+// The body of the Notes list — sidebar of notes, detail of the selected one —
+// shared by its hosts: the Notes screen (views/NotesView.vue) and the Notes
+// window (views/ItemListWindow.vue). A host may drive the project filter;
+// windows add their own chrome.
 //
 //   ┌ sidebar: search · reload,              │ detail header: title /        │
-//   │ segmented filter (notes All|Linked,    │ meta · [project][Sessions] |  │
-//   │ todos Open|Done|All), (project filter  │ (✓ Done) ✎ (⧉) ⋯              │
-//   │ + New unless embedded), items grouped  │ body: markdown, or the inline │
-//   │ by project                             │ editor while editing          │
+//   │ segmented filter (All|Linked),         │ meta · [project][Sessions] |  │
+//   │ project filter + New, notes grouped    │ ✎ (⧉) ⋯                       │
+//   │ by project                             │ body: markdown, or the inline │
+//   │                                        │ editor while editing          │
 //   └────────────────────────────────────────┴───────────────────────────────┘
 //
 // Reading and editing both happen here: ✎ edits inline, ⌘/Ctrl+Enter saves,
-// Esc cancels, clicking a note's title renames it (a todo: edits). Creating
-// stays in the capture window (lib/itemWindow, "+ New").
+// Esc cancels, clicking a note's title renames it. Creating stays in the
+// capture window (lib/itemWindow, "+ New").
 //
 // A window is its own webview with its own store copy: ITEM_CHANGED (from the
 // capture window, the backend's link commands, the other windows) refetches; the
@@ -24,25 +24,20 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { ListTodo, StickyNote } from 'lucide-vue-next'
-import AddTodoButton from '@/components/focus/AddTodoButton.vue'
+import { StickyNote } from 'lucide-vue-next'
 import { EmptyState } from '@/components/ui'
 import ItemSidebar from '@/components/items/ItemSidebar.vue'
 import ItemHeader from '@/components/items/ItemHeader.vue'
 import ItemBody from '@/components/items/ItemBody.vue'
 import ItemFields from '@/components/items/ItemFields.vue'
-import TaskDetailPanel from '@/components/tasks/TaskDetailPanel.vue'
-import { useTaskKeyboard } from '@/components/tasks/useTaskKeyboard'
 import FindBar from '@/components/FindBar.vue'
-import { noteRow, todoRow, type ItemRow } from '@/components/items/itemRow'
+import { noteRow, type ItemRow } from '@/components/items/itemRow'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { usePageFind } from '@/composables/usePageFind'
 import { useProjectsStore } from '@/stores/projects'
 import { useFeaturesStore } from '@/stores/features'
 import { useNotesStore, type Note } from '@/stores/notes'
-import { useTodosStore, type Todo } from '@/stores/todos'
-import { matchesSource, type FocusTodo } from '@/lib/focus'
 import { errorCode } from '@/stores/slackThreads'
 import { ITEM_CHANGED, openItemCreateWindow, type ItemKind } from '@/lib/itemWindow'
 import {
@@ -64,21 +59,14 @@ const { t } = useI18n()
 const { toast } = useToast()
 const { confirm } = useConfirm()
 const notes = useNotesStore()
-const todos = useTodosStore()
 const projects = useProjectsStore()
 const features = useFeaturesStore()
 
 const props = defineProps<{
-  /** Fixed for the host's lifetime. */
-  kind: ItemKind
   /** Item to select once loaded. */
   initialId?: string | null
   /** The project the host was opened from: the default filter and "+ New" project. */
   contextProjectId?: string | null
-  /** Inside the Tasks screen: its filter bar and header own the project filter, "New" and the pin. */
-  embedded?: boolean
-  /** Source filter of the Tasks screen ('' = all); read from each todo row. */
-  source?: string
   pinned?: boolean
   /** The main window's Notes screen: no pin button. */
   hidePin?: boolean
@@ -89,46 +77,32 @@ const emit_ = defineEmits<{
   togglePin: []
 }>()
 
-/** The kind this pane shows — fixed for its lifetime. */
-const kind: ItemKind = props.kind
+/** What this pane lists, for the link commands and ITEM_CHANGED. */
+const kind: ItemKind = 'note'
 const contextProjectId = ref<string | null>(props.contextProjectId ?? null)
 /** "Make secret": into the vault, its own window. */
-const canSecret = computed(() => kind === 'note' && features.allows('note.makeSecret'))
+const canSecret = computed(() => features.allows('note.makeSecret'))
 
-// ── Sidebar: search + project filter + kind filter (all client-side) ───────
+// ── Sidebar: search + project filter + linked filter (all client-side) ─────
 
 const NO_PROJECT = '__none__'
 const search = ref('')
 /** '' = all projects, NO_PROJECT = items without one, else a project id. */
 const projectFilter = defineModel<string>('project', { default: '' })
-if (!props.embedded && !projectFilter.value) projectFilter.value = contextProjectId.value ?? ''
-/** notes: '' | 'linked'; todos: 'active' | 'done' | 'all'. */
-const filter = ref<string>(kind === 'note' ? '' : 'active')
+if (!projectFilter.value) projectFilter.value = contextProjectId.value ?? ''
+/** '' | 'linked'. */
+const filter = ref<string>('')
 
-const loadError = computed(() => (kind === 'note' ? notes.error : todos.error))
+const loadError = computed(() => notes.error)
 
-const allRows = computed<ItemRow[]>(() =>
-  kind === 'note' ? notes.notes.map(noteRow) : todos.todos.map(todoRow),
-)
-
-const sourceById = computed(() => new Map(todos.todos.map((td) => [td.id, td.source_type])))
+const allRows = computed<ItemRow[]>(() => notes.notes.map(noteRow))
 
 function matchesFilters(row: ItemRow): boolean {
   if (filter.value === 'linked' && row.linkedRunCount === 0) return false
-  if (filter.value === 'active' && row.done) return false
-  if (filter.value === 'done' && !row.done) return false
-  return matchesScope(row)
-}
-
-/** The project / source filter alone (what the open count follows). */
-function matchesScope(row: ItemRow): boolean {
-  if (props.source && !matchesSource(sourceById.value.get(row.id), props.source)) return false
   if (projectFilter.value === NO_PROJECT) return !row.projectId
   if (projectFilter.value) return row.projectId === projectFilter.value
   return true
 }
-
-const openCount = computed(() => allRows.value.filter((r) => !r.done && matchesScope(r)).length)
 
 const visibleRows = computed(() => {
   const q = search.value.trim().toLowerCase()
@@ -158,12 +132,10 @@ const emptyStore = computed(() => allRows.value.length === 0)
 // ── Selection ───────────────────────────────────────────────────────────────
 
 const selectedId = ref<string | null>(null)
-const item = computed<Note | Todo | null>(() => {
+const item = computed<Note | null>(() => {
   const id = selectedId.value
   if (!id) return null
-  return kind === 'note'
-    ? notes.notes.find((n) => n.id === id) ?? null
-    : todos.todos.find((x) => x.id === id) ?? null
+  return notes.notes.find((n) => n.id === id) ?? null
 })
 
 /** Sessions linked to the selected item. */
@@ -187,14 +159,6 @@ async function loadLinks() {
 const editing = ref(false)
 const renaming = ref(false)
 const bodyRef = ref<InstanceType<typeof ItemBody> | null>(null)
-/** A todo is shown by the Tasks detail panel, which owns its own editing. */
-const panelRef = ref<InstanceType<typeof TaskDetailPanel> | null>(null)
-const todoItem = computed(() => (kind === 'todo' ? (item.value as FocusTodo | null) : null))
-
-function onPanelChanged() {
-  void refresh()
-  announce()
-}
 
 // ⌘F searches the item as it reads (not its edit fields); another item or an
 // edit re-renders it, which detaches the old matches.
@@ -205,7 +169,6 @@ watch([item, editing], () => (editing.value ? find.closeFind() : find.refresh())
 
 /** Leaving unsaved edits takes a confirm; true = go ahead. */
 async function confirmDiscard(): Promise<boolean> {
-  if (kind === 'todo') return (await panelRef.value?.confirmDiscard()) ?? true
   if (!editing.value || !bodyRef.value?.dirty) return true
   return confirm({
     title: t('item.confirm.discardTitle'),
@@ -233,7 +196,7 @@ function revealRow(id: string) {
   search.value = ''
   if (!matchesFilters(row)) {
     projectFilter.value = ''
-    filter.value = kind === 'note' ? '' : 'all'
+    filter.value = ''
   }
 }
 
@@ -307,7 +270,7 @@ function toastWriteError(key: 'item.saveFailed' | 'item.deleteFailed'): boolean 
 
 async function commitRename(title: string) {
   renaming.value = false
-  const n = item.value as Note | null
+  const n = item.value
   if (!n || !title || title === n.title) return
   notes.error = null
   // On failure the store has put the old title back.
@@ -323,16 +286,9 @@ async function setProject(next: string | null) {
   announce()
 }
 
-async function toggleDone(id: string) {
-  if (kind !== 'todo') return
-  await todos.toggle(id)
-  announce()
-}
-
 async function remove() {
   const it = item.value
   if (!it) return
-  // Only notes get here: a todo is deleted from its detail panel.
   const ok = await confirm({
     title: t('item.confirm.deleteNoteTitle'),
     message: t('item.confirm.deleteNoteMessage'),
@@ -361,12 +317,9 @@ async function remove() {
 async function removeGroup(projectId: string | null, label: string) {
   const ids = visibleRows.value.filter((r) => (r.projectId ?? null) === projectId).map((r) => r.id)
   if (!ids.length) return
-  const isNote = kind === 'note'
   const ok = await confirm({
-    title: isNote ? t('item.confirm.deleteNoteFolderTitle') : t('item.confirm.deleteTodoFolderTitle'),
-    message: isNote
-      ? t('item.confirm.deleteNoteFolderMessage', { n: ids.length, folder: label }, ids.length)
-      : t('item.confirm.deleteTodoFolderMessage', { n: ids.length, folder: label }, ids.length),
+    title: t('item.confirm.deleteNoteFolderTitle'),
+    message: t('item.confirm.deleteNoteFolderMessage', { n: ids.length, folder: label }, ids.length),
     confirmLabel: t('common.delete'),
     variant: 'destructive',
   })
@@ -379,11 +332,9 @@ async function removeGroup(projectId: string | null, label: string) {
     selectedId.value = visibleRows.value.find((r) => !gone.has(r.id))?.id ?? null
     void loadLinks()
   }
-  const store = isNote ? notes : todos
-  store.error = null
-  if (isNote) await notes.removeMany(ids)
-  else await todos.removeMany(ids)
-  if (store.error) toast.error(t('item.deleteFolderFailed', { error: store.error }))
+  notes.error = null
+  await notes.removeMany(ids)
+  if (notes.error) toast.error(t('item.deleteFolderFailed', { error: notes.error }))
   else toast.success(t('item.folderDeleted', { n: ids.length }, ids.length))
   announce()
 }
@@ -391,7 +342,7 @@ async function removeGroup(projectId: string | null, label: string) {
 /** Move the selected note into the vault (the vault must be unlocked), then show it there. */
 async function makeSecret() {
   const it = item.value
-  if (!it || kind !== 'note') return
+  if (!it) return
   const ok = await confirm({
     title: t('secretNotes.makeSecret.title'),
     message: t('secretNotes.makeSecret.message'),
@@ -431,7 +382,7 @@ async function copyId() {
 
 function openCreate() {
   const scoped = projectFilter.value && projectFilter.value !== NO_PROJECT ? projectFilter.value : null
-  void openItemCreateWindow(kind, { projectId: scoped ?? contextProjectId.value })
+  void openItemCreateWindow({ projectId: scoped ?? contextProjectId.value })
 }
 
 // ── Linked sessions ─────────────────────────────────────────────────────────
@@ -477,8 +428,7 @@ function newSession() {
     toast.info(t('item.needProject'))
     return
   }
-  const n = it as Note
-  const title = n.title.trim() || firstLine(n.content) || t('item.untitled')
+  const title = it.title.trim() || firstLine(it.content) || t('item.untitled')
   emit(WINDOW_NEW_SESSION, {
     projectId: it.project_id,
     text: linkReference(kind, it.id, title),
@@ -492,8 +442,7 @@ function newSession() {
 const ready = ref(false)
 const reloading = ref(false)
 async function refresh() {
-  if (kind === 'note') await notes.fetchNotes()
-  else await todos.fetchTodos()
+  await notes.fetchNotes()
 }
 
 async function reloadAll() {
@@ -512,10 +461,9 @@ function scheduleReload() {
 }
 
 // The host window's title, which doubles as its row in the menu-bar switcher
-// (lib/tray.ts): "Notes: <title>" for the open note, "Todos" for the todos.
+// (lib/tray.ts): "Notes: <title>" for the open note.
 const windowTitle = computed(() => {
-  if (kind === 'todo') return t('item.navTodos')
-  const n = item.value as Note | null
+  const n = item.value
   const name = n ? n.title.trim() || firstLine(n.content) : ''
   return name ? t('item.notesWindowWith', { name }) : t('item.navNotes')
 })
@@ -539,7 +487,7 @@ onMounted(async () => {
         if (!e.payload?.kind || e.payload.kind === kind) scheduleReload()
       }),
     )
-    // MCP sidecar writes (notes_* / todos_*) emit no Tauri event.
+    // MCP sidecar writes (notes_*) emit no Tauri event.
     unlisten.push(
       await getCurrentWindow().onFocusChanged(({ payload: focused }) => {
         if (focused && !editing.value) void reloadAll()
@@ -564,48 +512,13 @@ function setScope(projectId: string | null | undefined) {
   projectFilter.value = projectId ?? ''
 }
 
-// ── Keys of the todo list (V3-39): ↑ ↓ pick, Space done, E edit, Enter open ──
-const sidebarRef = ref<InstanceType<typeof ItemSidebar> | null>(null)
-const rowButton = (id: string) =>
-  (sidebarRef.value?.$el as HTMLElement | undefined)?.querySelector<HTMLElement>(`[data-task-row="${CSS.escape(id)}"]`) ?? null
-
-async function pickRow(id: string) {
-  await select(id)
-  if (selectedId.value !== id) return
-  await nextTick()
-  const el = rowButton(id)
-  el?.focus({ preventScroll: true })
-  el?.scrollIntoView({ block: 'nearest' })
-}
-async function editRow(id: string) {
-  await pickRow(id)
-  if (selectedId.value === id) panelRef.value?.startEdit()
-}
-const keyboard = useTaskKeyboard({
-  columns: () => [
-    [...((sidebarRef.value?.$el as HTMLElement | undefined)?.querySelectorAll<HTMLElement>('[data-task-row]') ?? [])].map(
-      (el) => el.dataset.taskRow as string,
-    ),
-  ],
-  week: () => false,
-  selectedId,
-  todoOf: (id) => (kind === 'todo' ? ((todos.todos.find((x) => x.id === id) as FocusTodo | undefined) ?? null) : null),
-  select: pickRow,
-  open: pickRow,
-  edit: editRow,
-  changed: onPanelChanged,
-})
-function onSidebarKeydown(e: KeyboardEvent) {
-  if (kind === 'todo') keyboard.onKeydown(e)
-}
-
 defineExpose({
   select,
   selectFresh,
   setScope,
   confirmDiscard,
   /** An edit with unsaved changes is open. */
-  hasUnsavedEdit: () => (kind === 'todo' ? !!panelRef.value?.hasUnsavedEdit() : editing.value && !!bodyRef.value?.dirty),
+  hasUnsavedEdit: () => editing.value && !!bodyRef.value?.dirty,
   windowTitle,
 })
 
@@ -619,11 +532,9 @@ onBeforeUnmount(() => {
 <template>
   <div class="flex h-full min-h-0 w-full overflow-hidden bg-background text-foreground">
     <ItemSidebar
-      ref="sidebarRef"
       v-model:search="search"
       v-model:project="projectFilter"
       v-model:filter="filter"
-      :kind="kind"
       :rows="visibleRows"
       :empty-store="emptyStore"
       :selected-id="selectedId"
@@ -633,22 +544,17 @@ onBeforeUnmount(() => {
       :pinned="!!pinned"
       :hide-pin="hidePin"
       :reloading="reloading"
-      :embedded="embedded"
-      :open-count="openCount"
       :loading="!ready"
       @select="select"
-      @keydown="onSidebarKeydown"
       @add="openCreate"
-      @toggle-done="toggleDone"
       @delete-group="removeGroup"
       @toggle-pin="emit_('togglePin')"
       @reload="reloadAll"
       @retry="reloadAll"
     />
-    <TaskDetailPanel v-if="todoItem" ref="panelRef" :todo="todoItem" mode="pane" @changed="onPanelChanged" />
-    <section v-else-if="item" class="flex min-w-0 flex-1 flex-col">
+    <section v-if="item" class="flex min-w-0 flex-1 flex-col">
       <ItemHeader
-        :item="item as Note"
+        :item="item"
         :links="links"
         :renaming="renaming"
         :editing="editing"
@@ -670,7 +576,7 @@ onBeforeUnmount(() => {
         @make-secret="makeSecret"
         @delete="remove"
       />
-      <ItemFields :item="item as Note" @set-project="setProject" />
+      <ItemFields :item="item" @set-project="setProject" />
       <!-- Zero-height anchor: the ⌘F bar floats over the body's top edge. -->
       <div v-if="findOpen" class="relative z-20 h-0 shrink-0">
         <FindBar :find="find" class="absolute top-2 right-4" />
@@ -678,7 +584,6 @@ onBeforeUnmount(() => {
       <div ref="bodyWrapEl" class="flex min-h-0 flex-1 flex-col">
         <ItemBody
           ref="bodyRef"
-          :kind="kind"
           :item="item"
           :editing="editing"
           @saved="onSaved"
@@ -687,18 +592,7 @@ onBeforeUnmount(() => {
       </div>
     </section>
     <div v-else class="flex min-w-0 flex-1 items-center justify-center p-6">
-      <EmptyState
-        v-if="embedded && emptyStore && ready"
-        :icon="kind === 'note' ? StickyNote : ListTodo"
-        :title="t('tasks.emptyTitle')"
-      >
-        <AddTodoButton button-variant="primary" size="sm" />
-      </EmptyState>
-      <EmptyState
-        v-else
-        :icon="kind === 'note' ? StickyNote : ListTodo"
-        :hint="kind === 'note' ? t('item.noSelectionNote') : t('tasks.pickOne')"
-      />
+      <EmptyState :icon="StickyNote" :hint="t('item.noSelectionNote')" />
     </div>
 
   </div>

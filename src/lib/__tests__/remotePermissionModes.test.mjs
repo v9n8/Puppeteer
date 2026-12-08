@@ -133,7 +133,4 @@ test('a refused default reads in the UI language and does not wedge the settings
 
 test('the other bridge-reachable starts show the refusal in the UI language', () => {
   assert.match(read('src/components/InterruptedRunsBanner.vue'), /errors\[row\.run_id\] \? backendErrorText\(errors\[row\.run_id\], t\)/)
-  const focus = read('src/components/focus/useFocusAiActions.ts')
-  const errorText = focus.slice(focus.indexOf('function errorText('))
-  assert.match(errorText.slice(0, 500), /const coded = backendErrorMessage\(e, t\)\s*if \(coded\) return coded/)
 })

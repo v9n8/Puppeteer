@@ -7,8 +7,8 @@
 import { computed, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  AppWindow, ArrowLeftRight, CalendarDays, Check, FileText, GitPullRequest, ListTodo,
-  LockKeyhole, MessageSquare, Monitor, Settings, Slack, SquareArrowDownLeft, StickyNote, Target, X,
+  AppWindow, ArrowLeftRight, CalendarDays, Check, FileText, GitPullRequest,
+  LockKeyhole, MessageSquare, Monitor, Settings, Slack, SquareArrowDownLeft, StickyNote, X,
 } from 'lucide-vue-next'
 import type { Thumb } from '@/lib/windowThumbs'
 import type { WindowCard } from '@/lib/windowsOverlay'
@@ -52,9 +52,7 @@ const { t } = useI18n()
 const SCREEN_ICONS: Record<string, Component> = {
   calendar: CalendarDays,
   'pr-inbox': GitPullRequest,
-  focus: Target,
   'slack-threads': Slack,
-  'item-list-todo': ListTodo,
   'item-list-note': StickyNote,
   'item-create': StickyNote,
   settings: Settings,

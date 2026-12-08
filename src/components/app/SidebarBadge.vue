@@ -8,7 +8,7 @@ export interface NavBadge {
 
 <script setup lang="ts">
 import CountPill from '@/components/ui/CountPill.vue'
-// The count pill at the end of a sidebar row (overdue todos, sync conflicts).
+// The count pill at the end of a sidebar row (sync conflicts).
 defineProps<{ badge?: NavBadge | null }>()
 </script>
 

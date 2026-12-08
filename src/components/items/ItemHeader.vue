@@ -6,8 +6,7 @@
 //   right [Sessions (n) ▾] | ✎ Edit · ⧉ Copy ID (not in ⋯) ·
 //         ⋯ (New session from this note · Make secret · Delete)
 //
-// The project is edited in the body (ItemFields). A todo's header is
-// components/tasks/TaskDetailHeader.vue.
+// The project is edited in the body (ItemFields).
 //
 // While editing, the actions give way to Cancel · Save (⌘/Ctrl+Enter / Esc do
 // the same inside the fields). Narrow pane: the title gives way first, then the

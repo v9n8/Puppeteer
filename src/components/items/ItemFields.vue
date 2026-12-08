@@ -1,7 +1,6 @@
 <script setup lang="ts">
-// A note's properties at the top of the Notes detail body: its project. Same
-// label-over-field look as TodoMetaFields. (A todo's properties live in
-// components/tasks/TaskFieldsGrid.vue.)
+// A note's properties at the top of the Notes detail body: its project, as a
+// label over its field.
 import { useI18n } from 'vue-i18n'
 import ProjectSelect from '@/components/ProjectSelect.vue'
 import type { Note } from '@/stores/notes'

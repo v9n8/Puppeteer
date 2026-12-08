@@ -1,7 +1,7 @@
 import { i18n } from '@/i18n'
 import { formatDate } from './dateFormat.ts'
 
-/** A todo / note's one-line label: the first non-empty line, stripped of markdown noise. */
+/** A note's one-line label: the first non-empty line, stripped of markdown noise. */
 export function firstLine(text: string): string {
   const line = text.split('\n').find((l) => l.trim()) ?? ''
   return line

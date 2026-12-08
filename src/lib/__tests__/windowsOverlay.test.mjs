@@ -36,16 +36,16 @@ test('kindOfLabel: kinds by label', () => {
   assert.equal(kindOfLabel('remote-desktop'), 'remote')
   assert.equal(kindOfLabel('remote-calendar'), 'remote')
   assert.equal(kindOfLabel('remote-session-2'), 'remote')
-  for (const l of ['calendar', 'pr-inbox', 'settings', 'stats', 'focus', 'item-list-todo', 'file-transfer']) {
+  for (const l of ['calendar', 'pr-inbox', 'settings', 'stats', 'item-list-note', 'file-transfer']) {
     assert.equal(kindOfLabel(l), 'screen', l)
   }
 })
 
 test('canMergeBack: every window with its own Move back control', () => {
-  const yes = ['calendar', 'pr-inbox', 'settings', 'stats', 'focus', 'slack-threads', 'secret-notes', 'file-transfer',
+  const yes = ['calendar', 'pr-inbox', 'settings', 'stats', 'slack-threads', 'secret-notes', 'file-transfer',
     'item-list-note', 'session-1']
   for (const l of yes) assert.ok(canMergeBack(l), l)
-  for (const l of ['remote-desktop', 'remote-calendar', 'quick-capture', 'item-list-todo']) assert.ok(!canMergeBack(l), l)
+  for (const l of ['remote-desktop', 'remote-calendar', 'quick-capture', 'item-create']) assert.ok(!canMergeBack(l), l)
   // A file viewer has the button only when a session opened it.
   assert.ok(!canMergeBack('fileviewer-1'))
   assert.ok(!canMergeBack('fileviewer-1', { projectId: 'p1' }))

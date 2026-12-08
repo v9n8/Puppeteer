@@ -1,25 +1,23 @@
 <script setup lang="ts">
-// "Insert Slack thread / note / todo" picker for the chat composer, built on
+// "Insert Slack thread / note" picker for the chat composer, built on
 // DropdownMenu. Picking an item does NOT paste its content: it emits a
-// one-line reference — `[Slack] <title> (id: …)`, `[Note] <title> (id: …)`, or
-// `[Todo] (id: …)` — and the AI resolves the id through the puppeteer MCP tools when
-// it needs more.
+// one-line reference — `[Slack] <title> (id: …)` or `[Note] <title> (id: …)` —
+// and the AI resolves the id through the puppeteer MCP tools when it needs more.
 //
 // The host inserts the emitted text at the caret (own line, focus, never
 // sends). The picked item is also reported
 // (`picked`) so the host can link it to its session.
 //
-// A segmented All | Slack | Note | Todo filter (remembered in
-// localStorage) narrows the kind; todos show open ones unless "Show done" is on.
-// A kind whose feature is off is left out; with all three off, no picker.
+// A segmented All | Slack | Note filter (remembered in localStorage) narrows
+// the kind. A kind whose feature is off is left out; with both off, no picker.
 // Rows: the run's project first, then the rest; newest first. The search box
-// filters title / channel / workspace / thread preview / note body / todo text; ↑ ↓ move, Enter inserts. Slack rows not yet `ready` carry
+// filters title / channel / workspace / thread preview / note body; ↑ ↓ move, Enter inserts. Slack rows not yet `ready` carry
 // their status mark (spinner / error).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { Inbox, ListTodo, Search, Slack, StickyNote } from 'lucide-vue-next'
-import { Button, Checkbox, DropdownLabel, DropdownMenu, SegmentedControl, type SegmentedOption } from '@/components/ui'
+import { Inbox, Search, Slack, StickyNote } from 'lucide-vue-next'
+import { Button, DropdownLabel, DropdownMenu, SegmentedControl, type SegmentedOption } from '@/components/ui'
 import { linkReference, type LinkTarget } from '@/lib/sessionLinks'
 import SlackStatusIcon from '@/components/slack/SlackStatusIcon.vue'
 import { firstLine, relativeAge } from '@/lib/itemText'
@@ -29,7 +27,6 @@ import {
   type SlackThreadSummary,
 } from '@/stores/slackThreads'
 import { useNotesStore, type Note } from '@/stores/notes'
-import { useTodosStore, type Todo } from '@/stores/todos'
 import { useFeaturesStore } from '@/stores/features'
 import { pickAvailable, type GatedEntry } from '@/lib/featureGate'
 
@@ -46,12 +43,12 @@ const emit = defineEmits<{
   picked: [target: LinkTarget]
 }>()
 
-type PickKind = 'slack' | 'note' | 'todo'
+type PickKind = 'slack' | 'note'
 type Filter = 'all' | PickKind
 const FILTER_STORAGE_KEY = 'puppeteer.capturePicker.filter'
-const FILTERS: Filter[] = ['all', 'slack', 'note', 'todo']
-const KIND_ICON = { slack: Slack, note: StickyNote, todo: ListTodo } as const
-const KIND_ENTRY: Record<PickKind, GatedEntry> = { slack: 'capture.slack', note: 'capture.note', todo: 'capture.todo' }
+const FILTERS: Filter[] = ['all', 'slack', 'note']
+const KIND_ICON = { slack: Slack, note: StickyNote } as const
+const KIND_ENTRY: Record<PickKind, GatedEntry> = { slack: 'capture.slack', note: 'capture.note' }
 
 function loadFilter(): Filter {
   try {
@@ -66,7 +63,7 @@ function loadFilter(): Filter {
 interface PickItem {
   key: string
   kind: PickKind
-  /** The thread / note / todo id. */
+  /** The thread / note id. */
   id: string
   title: string
   meta: string
@@ -75,7 +72,6 @@ interface PickItem {
   sortAt: string
   /** Lower-cased text the search box matches. */
   hay: string
-  done: boolean
   /** Inserted as-is. */
   reference: string
   /** Slack only: the thread, for its status mark. */
@@ -85,11 +81,10 @@ interface PickItem {
 const { t } = useI18n()
 const slack = useSlackThreadsStore()
 const notes = useNotesStore()
-const todos = useTodosStore()
 const features = useFeaturesStore()
 
 /** Kinds whose feature is on: the others get no chip, no rows, no fetch. */
-const kinds = computed(() => (['slack', 'note', 'todo'] as const).filter((k) => features.allows(KIND_ENTRY[k])))
+const kinds = computed(() => (['slack', 'note'] as const).filter((k) => features.allows(KIND_ENTRY[k])))
 
 const open = ref(false)
 const query = ref('')
@@ -103,8 +98,6 @@ const filterOptions = computed<SegmentedOption<Filter>[]>(() =>
     icon: f === 'all' ? undefined : KIND_ICON[f],
   })),
 )
-/** Todos: open ones only unless this is on. */
-const showDone = ref(false)
 const active = ref(0)
 const searchEl = ref<HTMLInputElement | null>(null)
 const rowEls = ref<HTMLButtonElement[]>([])
@@ -127,7 +120,6 @@ function slackItem(th: SlackThreadSummary): PickItem {
     projectId: th.projectId,
     sortAt: th.updatedAt,
     hay: `${th.title}\n${th.channel ?? ''}\n${th.workspace ?? ''}\n${th.preview}`.toLowerCase(),
-    done: false,
     reference: reference('slack', th.id, title),
     thread: th,
   }
@@ -146,28 +138,11 @@ function noteItem(n: Note): PickItem {
     projectId: n.project_id,
     sortAt: n.updated_at,
     hay: `${n.title}\n${n.content}`.toLowerCase(),
-    done: false,
     reference: reference('note', n.id, title),
   }
 }
 
-function todoItem(x: Todo): PickItem {
-  const title = firstLine(x.text) || t('item.untitled')
-  return {
-    key: `todo:${x.id}`,
-    id: x.id,
-    kind: 'todo',
-    title,
-    meta: [x.done ? t('item.statusDone') : '', relativeAge(x.created_at)].filter(Boolean).join(' · '),
-    projectId: x.project_id,
-    sortAt: x.created_at,
-    hay: x.text.toLowerCase(),
-    done: x.done,
-    reference: reference('todo', x.id),
-  }
-}
-
-/** The one-line reference the AI gets: kind, title (none for a todo), id. */
+/** The one-line reference the AI gets: kind, title, id. */
 const reference = linkReference
 
 // ── Filtering / grouping ────────────────────────────────────────────────────
@@ -175,17 +150,10 @@ const reference = linkReference
 const allItems = computed<PickItem[]>(() => [
   ...(kinds.value.includes('slack') ? slack.threads.map(slackItem) : []),
   ...(kinds.value.includes('note') ? notes.notes.map(noteItem) : []),
-  ...(kinds.value.includes('todo') ? todos.todos.map(todoItem) : []),
 ])
 
 /** The current kind, before the search: what "nothing here yet" is judged on. */
-const ofFilter = computed(() =>
-  allItems.value.filter((it) => {
-    if (filter.value !== 'all' && it.kind !== filter.value) return false
-    if (it.kind === 'todo' && it.done && !showDone.value) return false
-    return true
-  }),
-)
+const ofFilter = computed(() => allItems.value.filter((it) => filter.value === 'all' || it.kind === filter.value))
 
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
@@ -222,14 +190,10 @@ const emptyText = computed(() => {
       return t('slackThread.sidebar.empty')
     case 'note':
       return t('item.emptyNote')
-    case 'todo':
-      return t('item.emptyTodo')
     default:
       return t('capture.picker.empty')
   }
 })
-
-const showDoneToggle = computed(() => filter.value === 'todo' || (filter.value === 'all' && kinds.value.includes('todo')))
 
 function pick(it: PickItem) {
   emit('insert', it.reference)
@@ -246,15 +210,9 @@ function setFilter(next: Filter) {
   nextTick(() => searchEl.value?.focus())
 }
 
-function toggleShowDone() {
-  showDone.value = !showDone.value
-  nextTick(() => searchEl.value?.focus())
-}
-
 function refresh() {
   if (kinds.value.includes('slack')) void slack.fetchList(null)
   if (kinds.value.includes('note')) void notes.fetchNotes()
-  if (kinds.value.includes('todo')) void todos.fetchTodos()
 }
 
 function onOpenChange(value: boolean) {
@@ -283,7 +241,7 @@ function onSearchKeydown(e: KeyboardEvent) {
   }
 }
 
-watch([query, filter, showDone], () => {
+watch([query, filter], () => {
   active.value = 0
 })
 watch(active, (i) => {
@@ -340,14 +298,6 @@ onBeforeUnmount(() => {
             @keydown="onSearchKeydown"
           >
         </div>
-        <!-- Todos: open ones by default; done ones on request. -->
-        <label
-          v-if="showDoneToggle"
-          class="flex cursor-pointer items-center gap-1.5 px-0.5 text-2xs text-muted-foreground hover:text-foreground"
-        >
-          <Checkbox :model-value="showDone" :label="t('capture.picker.showDone')" @update:model-value="toggleShowDone" />
-          {{ t('capture.picker.showDone') }}
-        </label>
       </div>
 
       <div class="max-h-72 overflow-y-auto">
@@ -388,10 +338,7 @@ onBeforeUnmount(() => {
               class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground"
             />
             <span class="block min-w-0 flex-1">
-              <span
-                class="block w-full truncate text-sm text-popover-foreground"
-                :class="it.done && 'text-muted-foreground line-through'"
-              >{{ it.title }}</span>
+              <span class="block w-full truncate text-sm text-popover-foreground">{{ it.title }}</span>
               <span class="block w-full truncate text-2xs text-muted-foreground">{{ it.meta }}</span>
             </span>
             <SlackStatusIcon

@@ -34,7 +34,7 @@ import { useProjectsStore } from '@/stores/projects'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { errorText } from '@/lib/featureGate'
 import { createLatestRead } from '@/lib/latestRead'
-import { localYmd } from '@/lib/todoDue'
+import { localYmd } from '@/lib/dateFormat'
 import { enterUnlessIme } from '@/lib/imeKey'
 import {
   getUsageStats, backfillUsage, resetUsageStats, NO_ACCOUNT,

@@ -24,7 +24,6 @@ import {
   routeFeature,
   startsGroup,
 } from '../featureGate.ts'
-import { SETTINGS_SECTIONS } from '../settingsSections.ts'
 
 const prop = (id, effective, extra = {}) => ({
   id,
@@ -44,16 +43,7 @@ const tree = [
     module: 'productivity',
     enabled: true,
     locked: false,
-    props: [
-      prop('productivity.notes', true),
-      prop('productivity.todos', true, { stored: true }),
-      prop('productivity.focus', true, {
-        stored: true,
-        degraded: ['productivity.calendar'],
-        reason_key: 'features.reason.missing_dependency',
-      }),
-      prop('productivity.calendar', false),
-    ],
+    props: [prop('productivity.notes', true, { stored: true }), prop('productivity.calendar', false)],
   },
   {
     module: 'code_hosting',
@@ -69,6 +59,19 @@ const tree = [
     enabled: true,
     locked: false,
     props: [prop('text_tools.selection.translate', true), prop('text_tools.selection.save_note', false)],
+  },
+  {
+    module: 'orchestration',
+    enabled: true,
+    locked: false,
+    props: [
+      prop('orchestration.conductor', false),
+      prop('orchestration.conductor_worktree', true, {
+        stored: true,
+        degraded: ['orchestration.conductor'],
+        reason_key: 'features.reason.missing_dependency',
+      }),
+    ],
   },
 ]
 
@@ -86,8 +89,8 @@ test('a module that is off turns its props off, except locked ones', () => {
 })
 
 test('a prop with a missing dependency stays on', () => {
-  assert.equal(isFeatureOn(tree, 'productivity.focus'), true)
-  assert.equal(isFeatureOn(tree, 'productivity.calendar'), false)
+  assert.equal(isFeatureOn(tree, 'orchestration.conductor_worktree'), true)
+  assert.equal(isFeatureOn(tree, 'orchestration.conductor'), false)
 })
 
 test('dotted prop ids match whole, never split', () => {
@@ -108,7 +111,6 @@ test('unknown ids and an empty (not yet loaded) tree are off', () => {
 test('filterByFeature keeps ungated items and those whose feature is on', () => {
   const routes = [
     { path: '/projects' },
-    { path: '/focus', feature: 'productivity.focus' },
     { path: '/pr-inbox', feature: 'code_hosting.pr_inbox' },
     { path: '/calendar', feature: 'productivity.calendar' },
     { path: '/notes', feature: 'productivity.notes' },
@@ -116,7 +118,7 @@ test('filterByFeature keeps ungated items and those whose feature is on', () => 
   ]
   assert.deepEqual(
     filterByFeature(routes, tree).map((r) => r.path),
-    ['/projects', '/focus', '/notes'],
+    ['/projects', '/notes'],
   )
   // Turning the module off hides every route it gates.
   const off = tree.map((m) =>
@@ -132,7 +134,7 @@ test('filterByFeature keeps ungated items and those whose feature is on', () => 
 // Shaped like lib/navigation's NAV_ROUTES (which imports Vue, so not loadable here).
 const navRoutes = [
   { path: '/projects', group: 'work' },
-  { path: '/focus', group: 'work', feature: 'productivity.focus' },
+  { path: '/notes', group: 'work', feature: 'productivity.notes' },
   { path: '/pr-inbox', group: 'work', feature: 'code_hosting.pr_inbox' },
   { path: '/calendar', group: 'work', feature: 'productivity.calendar' },
   { path: '/skills', group: 'config' },
@@ -151,15 +153,15 @@ test('allowsFeature: ungated always, gated only when on', () => {
 test('group dividers follow the filtered list', () => {
   const groups = (items) => items.map((r, i) => (startsGroup(items, i) ? `| ${r.path}` : r.path))
   assert.deepEqual(groups(navRoutes), [
-    '/projects', '/focus', '/pr-inbox', '/calendar', '| /skills', '/servers', '| /stats', '/settings',
+    '/projects', '/notes', '/pr-inbox', '/calendar', '| /skills', '/servers', '| /stats', '/settings',
   ])
   // Stats off: the app group still opens with a divider, on Settings.
-  assert.deepEqual(groups(filterByFeature(navRoutes, tree)), ['/projects', '/focus', '| /skills', '| /settings'])
+  assert.deepEqual(groups(filterByFeature(navRoutes, tree)), ['/projects', '/notes', '| /skills', '| /settings'])
   assert.equal(startsGroup([], 0), false)
 })
 
 test('routeFeature matches the route and the paths under it, never a prefix of a name', () => {
-  assert.equal(routeFeature('/focus', navRoutes), 'productivity.focus')
+  assert.equal(routeFeature('/notes', navRoutes), 'productivity.notes')
   assert.equal(routeFeature('/servers/abc', navRoutes), 'infra_access.vps')
   assert.equal(routeFeature('/stats', navRoutes), 'usage.stats')
   assert.equal(routeFeature('/statsx', navRoutes), undefined)
@@ -170,37 +172,29 @@ test('routeFeature matches the route and the paths under it, never a prefix of a
 test('menuActionFeature: Go items follow their route, others the table', () => {
   assert.equal(menuActionFeature('go./pr-inbox', navRoutes), 'code_hosting.pr_inbox')
   assert.equal(menuActionFeature('go./projects', navRoutes), undefined)
-  assert.equal(menuActionFeature('file.newTodo', navRoutes), 'productivity.todos')
   assert.equal(menuActionFeature('file.newNote', navRoutes), 'productivity.notes')
   assert.equal(menuActionFeature('window.secretNotes', navRoutes), 'security.secret_vault')
   assert.equal(menuActionFeature('window.slackThreads', navRoutes), 'integrations.slack')
   assert.equal(menuActionFeature('file.newSession', navRoutes), undefined)
   assert.equal(menuActionFeature('view.toggleSidebar', navRoutes), undefined)
-  // With the tree above: todos on, Slack off (unknown to it).
-  assert.equal(allowsFeature(tree, menuActionFeature('window.todoList', navRoutes)), true)
+  // With the tree above: notes on, Slack off (unknown to it).
+  assert.equal(allowsFeature(tree, menuActionFeature('window.noteList', navRoutes)), true)
   assert.equal(allowsFeature(tree, menuActionFeature('window.slackThreads', navRoutes)), false)
   assert.equal(allowsFeature(tree, menuActionFeature('help.reload', navRoutes)), true)
 })
 
-test('popoutFeature reads the window flag; the list window goes by its kind', () => {
-  assert.equal(popoutFeature('?focusWindow=1'), 'productivity.focus|productivity.todos')
+test('popoutFeature reads the window flag; the list window is the Notes window', () => {
   assert.equal(popoutFeature('?prInboxWindow=1'), 'code_hosting.pr_inbox')
   assert.equal(popoutFeature('?calendarWindow=1'), 'productivity.calendar')
   assert.equal(popoutFeature('?secretNotesWindow=1&id=x'), 'security.secret_vault')
   assert.equal(popoutFeature('?slackWindow=1'), 'integrations.slack')
   assert.equal(popoutFeature('?statsWindow=1'), 'usage.stats')
   assert.equal(popoutFeature('?itemListWindow=1&kind=note'), 'productivity.notes')
-  assert.equal(popoutFeature('?itemListWindow=1&kind=todo'), 'productivity.todos')
-  assert.equal(popoutFeature('?itemListWindow=1'), 'productivity.todos')
+  assert.equal(popoutFeature('?itemListWindow=1'), 'productivity.notes')
   // Ungated windows and the main window.
-  for (const search of ['', '?fileWindow=1', '?permissionWindow=1', '?itemWindow=1', '?focusWindow=0']) {
+  for (const search of ['', '?fileWindow=1', '?permissionWindow=1', '?itemWindow=1', '?statsWindow=0']) {
     assert.equal(popoutFeature(search), undefined, search)
   }
-})
-
-test('an `a|b` id is on while either side is', () => {
-  assert.equal(isFeatureOn(tree, 'productivity.calendar|productivity.todos'), true)
-  assert.equal(isFeatureOn(tree, 'productivity.calendar|code_hosting.pr_inbox'), false)
 })
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -230,9 +224,9 @@ test('gated ids exist in the backend registry', () => {
 
   const used = new Set([
     ...Object.values(MENU_ACTION_FEATURES),
-    ...['focusWindow', 'prInboxWindow', 'calendarWindow', 'secretNotesWindow', 'slackWindow', 'statsWindow']
+    ...['prInboxWindow', 'calendarWindow', 'secretNotesWindow', 'slackWindow', 'statsWindow']
       .map((flag) => popoutFeature(`?${flag}=1`)),
-    ...['todo', 'note'].map((kind) => popoutFeature(`?itemListWindow=1&kind=${kind}`)),
+    popoutFeature('?itemListWindow=1&kind=note'),
     ...Object.values(ENTRY_FEATURES).flat(),
   ])
   for (const [file, pattern] of [
@@ -244,32 +238,32 @@ test('gated ids exist in the backend registry', () => {
   ]) {
     for (const [, id] of read(file).matchAll(pattern)) used.add(id)
   }
-  for (const file of ['focus', 'prInbox', 'calendar', 'secretNotes', 'slack', 'itemList', 'stats']) {
+  for (const file of ['prInbox', 'calendar', 'secretNotes', 'slack', 'itemList', 'stats']) {
     for (const [, id] of read(`../${file}Window.ts`).matchAll(/'((?:productivity|code_hosting|security|integrations|usage)\.\w+)'/g)) {
       used.add(id)
     }
   }
   assert.ok(used.size >= 10, `found ${used.size} ids`)
-  for (const id of [...used].flatMap((one) => one.split('|'))) assert.ok(registry.has(id), `${id} is not in the registry`)
+  for (const id of used) assert.ok(registry.has(id), `${id} is not in the registry`)
 })
 
 test('featureRows: a prop under a module that is off shows its own value, dimmed', () => {
-  const [productivity, codeHosting, textTools] = featureRows(tree, false)
+  const [productivity, codeHosting, textTools, orchestration] = featureRows(tree, false)
 
   assert.deepEqual(
     { checked: productivity.checked, editable: productivity.editable, locked: productivity.locked, onCount: productivity.onCount },
-    { checked: true, editable: true, locked: false, onCount: 3 },
+    { checked: true, editable: true, locked: false, onCount: 1 },
   )
-  assert.deepEqual(productivity.props[2], {
-    id: 'productivity.focus',
+  assert.deepEqual(orchestration.props[1], {
+    id: 'orchestration.conductor_worktree',
     checked: true,
     editable: true,
     muted: false,
     reasonKey: 'features.reason.missing_dependency',
-    degraded: ['productivity.calendar'],
+    degraded: ['orchestration.conductor'],
   })
   // Never saved: its default.
-  assert.equal(productivity.props[3].checked, false)
+  assert.equal(productivity.props[1].checked, false)
 
   assert.equal(codeHosting.checked, false)
   assert.equal(codeHosting.onCount, 1, 'only the locked prop is in effect')
@@ -353,40 +347,22 @@ test('entryOn: every entry hides once one of its features is off', () => {
   assert.equal(entryOn([], 'run.handoff'), false, 'nothing loaded: hidden')
 })
 
-test('entryOn: the Calendar entries need both Calendar and the Google account', () => {
-  assert.deepEqual([...ENTRY_FEATURES['focus.calendar']].sort(), ['integrations.google', 'productivity.calendar'])
-  assert.equal(entryOn(treeWith(['productivity.calendar']), 'focus.calendar'), false)
-  assert.equal(entryOn(treeWith(['integrations.google']), 'focus.calendar'), false)
-  assert.equal(entryOn(treeWith(['productivity.calendar', 'integrations.google']), 'focus.calendar'), true)
-})
-
 test('entryOn: "Make secret" on a note needs the Secret vault', () => {
   assert.deepEqual([...ENTRY_FEATURES['note.makeSecret']], ['security.secret_vault'])
   assert.equal(entryOn(treeWith(['productivity.notes']), 'note.makeSecret'), false)
   assert.equal(entryOn(treeWith(['security.secret_vault']), 'note.makeSecret'), true)
 })
 
-test('Settings: the Focus section hides while Focus is off', () => {
-  const focus = SETTINGS_SECTIONS.find((s) => s.id === 'focus')
-  assert.equal(focus.feature, 'productivity.focus')
-  const ids = (on) =>
-    filterByFeature([...SETTINGS_SECTIONS], [{ module: 'productivity', enabled: true, locked: false, props: [prop('productivity.focus', on)] }])
-      .map((s) => s.id)
-  assert.ok(ids(true).includes('focus'))
-  assert.ok(!ids(false).includes('focus'))
-  assert.ok(ids(false).includes('general'), 'ungated sections stay')
-})
-
 test('entryOn: a module that is off hides its entries', () => {
-  const off = [{ module: 'productivity', enabled: false, locked: false, props: [prop('productivity.todos', false, { stored: true })] }]
-  assert.equal(entryOn(off, 'item.todo'), false)
-  assert.equal(entryOn(off, 'todo.add'), false)
+  const off = [{ module: 'productivity', enabled: false, locked: false, props: [prop('productivity.notes', false, { stored: true })] }]
+  assert.equal(entryOn(off, 'item.note'), false)
+  assert.equal(entryOn(off, 'capture.note'), false)
 })
 
 test('pickAvailable keeps the current choice, else the first offered', () => {
-  assert.equal(pickAvailable('note', ['todo', 'note']), 'note')
-  assert.equal(pickAvailable('todo', ['note']), 'note', 'its tab is gone: the other one')
-  assert.equal(pickAvailable('todo', []), null, 'nothing offered')
+  assert.equal(pickAvailable('note', ['slack', 'note']), 'note')
+  assert.equal(pickAvailable('slack', ['note']), 'note', 'its tab is gone: the other one')
+  assert.equal(pickAvailable('slack', []), null, 'nothing offered')
   assert.equal(pickAvailable('slack', ['all', 'note']), 'all', 'a filter falls back to All')
 })
 
@@ -406,7 +382,7 @@ const t = (key, params) => (params ? `${key}${JSON.stringify(params)}` : key)
 
 test('featureLabelKey: module vs prop (whose id may hold more dots)', () => {
   assert.equal(featureLabelKey('productivity'), 'features.module.productivity')
-  assert.equal(featureLabelKey('productivity.focus'), 'features.prop.productivity.focus')
+  assert.equal(featureLabelKey('productivity.notes'), 'features.prop.productivity.notes')
   assert.equal(featureLabelKey('text_tools.selection.translate'), 'features.prop.text_tools.selection.translate')
 })
 

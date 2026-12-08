@@ -5,7 +5,6 @@
   "search": "Search",
   "prInbox": "PR Reviews",
   "schedules": "Schedules",
-  "tasks": "Tasks",
   "library": "Library",
   "servers": "Servers",
   "stats": "Stats",
@@ -17,7 +16,6 @@
   "windowOpenFailed": "Could not open the window: {error}",
   "mergeBack": "Move back to main window",
   "screenNames": {
-    "tasks": "Tasks",
     "notes": "Notes",
     "slack": "Slack",
     "calendar": "Calendar",
@@ -34,7 +32,6 @@
   },
   "openInWindow": "Open in its own window",
   "rail": {
-    "overdue": "{n} overdue",
     "conflicts": "{n} conflict | {n} conflicts",
     "runs": "Active runs · {n}",
     "runsWaiting": "Active runs · {n}, {waiting} waiting for you"

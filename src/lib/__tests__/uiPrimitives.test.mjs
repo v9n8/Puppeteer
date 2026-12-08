@@ -29,14 +29,10 @@ test('no bare <Loader2> outside ui/Spinner.vue', () => {
 // The files that drew their own box + bold tick. (ColorSwatchGrid's tick marks the
 // picked colour dot; it is not a checkbox.)
 for (const file of [
-  'components/items/ItemSidebar.vue',
-  'components/sessions/SessionLinksMenu.vue',
-  'components/CapturePicker.vue',
   'components/PermissionPrompt.vue',
   'controller/components/ControllerPermissionPrompt.vue',
   'components/processes/QuitProcessesDialog.vue',
   'components/prInbox/PrInboxFiltersPopover.vue',
-  'components/focus/FocusTodoRow.vue',
   'components/board/BoardFilterPopover.vue',
 ]) {
   test(`${file} uses <Checkbox> instead of its own box and tick`, () => {

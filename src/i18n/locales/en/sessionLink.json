@@ -18,8 +18,6 @@
   "pickerLinkFailed": "Could not link it to this session: {error}",
   "openSlack": "Open in the Slack threads window",
   "openNote": "Open in the Notes window",
-  "openTodo": "Open in the Todos window",
   "linkedCount": "Linked to {n} session | Linked to {n} sessions",
-  "emptyTodos": "No todos linked to this session yet.",
   "emptyNotes": "No notes linked to this session yet."
 }

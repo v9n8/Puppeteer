@@ -13,7 +13,6 @@ const prop = (id, effective) => ({
 })
 // Every gated section's feature, switched on or off together.
 const treeAll = (on) => [
-  { module: 'productivity', enabled: on, locked: false, props: [prop('productivity.focus', on)] },
   { module: 'app', enabled: true, locked: false, props: [prop('app.command_palette', on)] },
   { module: 'infra_access', enabled: on, locked: false, props: [prop('infra_access.aws', on), prop('infra_access.azure', on)] },
   { module: 'integrations', enabled: on, locked: false, props: [prop('integrations.google', on)] },
@@ -28,7 +27,7 @@ test('every section belongs to a known group, ids are unique', () => {
 
 test('settingsNav: all features on → four groups in order, every section listed', () => {
   assert.deepEqual(shape(settingsNav(SETTINGS_SECTIONS, treeAll(true))), [
-    ['general', ['general', 'flags', 'features', 'focus', 'shortcuts']],
+    ['general', ['general', 'flags', 'features', 'shortcuts']],
     ['ai', ['engines', 'model', 'ai', 'styles', 'translate', 'memory', 'limits', 'routing']],
     ['connections', ['connections', 'mcp', 'inbox']],
     ['system', ['devices', 'storage', 'about']],

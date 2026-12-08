@@ -8,16 +8,8 @@ import { navActive } from '../sidebarNav.ts'
 
 const src = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
 
-test('F-3: no class passed to AddTodoButton (its root is a fragment)', () => {
-  assert.doesNotMatch(src('views/FocusView.vue'), /<AddTodoButton[^>]*\sclass=/)
-})
-
 test('F-4: a filter that hides the selected row clears the selection', () => {
   assert.match(src('components/items/ItemListPane.vue'), /watch\(visibleRows,/)
-})
-
-test('F-7: the snooze menu treats focus inside the fading menu as lost', () => {
-  assert.match(src('components/focus/FocusSnoozeMenu.vue'), /closest\('\.ui-popover'\)/)
 })
 
 test('F-8: the window button shows the "opens in window" text only when it does', () => {

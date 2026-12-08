@@ -7,7 +7,7 @@ import type { ProjectServer } from '@/stores/servers'
 import { invoke } from '@/lib/tauri'
 import type { ConnectionKind } from '@/lib/sessionInfoBar'
 import { useRunLinkedItems } from '@/composables/useRunLinkedItems'
-import { openItemCreateWindow, type ItemKind } from '@/lib/itemWindow'
+import { openItemCreateWindow } from '@/lib/itemWindow'
 import type { RunSessionCore } from './useRunSessionCore'
 
 interface RunGithubAccounts { default: string | null; pinned: boolean; enabled: string[] }
@@ -156,11 +156,11 @@ export function useRunHeaderInfo(core: RunSessionCore) {
     return { projectId: projectId.value, runId: currentRunId.value }
   }
 
-  function openQuickCapture(kind: ItemKind) {
-    openItemCreateWindow(kind, captureContext())
+  function openQuickCapture() {
+    openItemCreateWindow(captureContext())
   }
 
-  // Slack threads / todos / notes linked to this session, for the info bar's Links menu.
+  // Slack threads / notes linked to this session, for the info bar's Links menu.
   const linked = useRunLinkedItems(currentRunId)
 
   // Keep the server chips in sync if the active project changes without a remount.

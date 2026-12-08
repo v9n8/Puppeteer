@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The sessions linked to a Slack thread / note / todo, in its header next to
+// The sessions linked to a Slack thread / note, in its header next to
 // its project: a "Sessions" button with the linked count (muted at 0) — the
 // mirror of the session info bar's Links menu (SessionLinksMenu) — opening one menu with two sections:
 //

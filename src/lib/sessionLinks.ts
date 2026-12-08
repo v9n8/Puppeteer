@@ -1,6 +1,6 @@
 // Links between sessions (runs) and the things a session works from — Slack
-// threads, notes, todos — shared by every surface that shows or makes them:
-// the Slack / Notes / Todos windows (LinkedSessionsMenu, "New session from
+// threads, notes — shared by every surface that shows or makes them:
+// the Slack / Notes windows (LinkedSessionsMenu, "New session from
 // this …"), the composer's CapturePicker (auto-link on pick) and RunView's
 // linked-items menu.
 //
@@ -10,7 +10,7 @@
 import { invoke } from '@/lib/tauri'
 
 /** What a session can be linked to. */
-export type LinkKind = 'slack' | 'note' | 'todo'
+export type LinkKind = 'slack' | 'note'
 
 export interface LinkTarget {
   kind: LinkKind
@@ -19,7 +19,7 @@ export interface LinkTarget {
 
 /**
  * `manual` (Link session menu) · `picker` (CapturePicker) · `created_from_thread`
- * / `created_from_item` ("New session from this …") · `captured` (a note / todo
+ * / `created_from_item` ("New session from this …") · `captured` (a note
  * written from inside the session).
  */
 export type SessionLinkSource =
@@ -29,7 +29,7 @@ export type SessionLinkSource =
   | 'created_from_item'
   | 'captured'
 
-/** A session linked to a thread / note / todo, with what its row needs. */
+/** A session linked to a thread / note, with what its row needs. */
 export interface SessionLink {
   runId: string
   /** The run's current project. */
@@ -90,11 +90,11 @@ export function runStatusDot(status: string): string {
   }
 }
 
-const REF_TAG: Record<LinkKind, string> = { slack: 'Slack', note: 'Note', todo: 'Todo' }
+const REF_TAG: Record<LinkKind, string> = { slack: 'Slack', note: 'Note' }
 
 /**
  * The one-line composer reference the AI resolves through the puppeteer MCP tools:
- * `[Slack] <title> (id: …)`, `[Note] <title> (id: …)`, `[Todo] (id: …)`.
+ * `[Slack] <title> (id: …)`, `[Note] <title> (id: …)`.
  */
 export function linkReference(kind: LinkKind, id: string, title?: string): string {
   return `[${REF_TAG[kind]}]${title ? ` ${title}` : ''} (id: ${id})`
@@ -129,15 +129,14 @@ export function createdFromSource(kind: LinkKind): SessionLinkSource {
   return kind === 'slack' ? 'created_from_thread' : 'created_from_item'
 }
 
-/** A note / todo linked to a session (`list_run_items`). */
+/** A note linked to a session (`list_run_items`). */
 export interface RunLinkedItem {
-  kind: 'note' | 'todo'
+  kind: 'note'
   id: string
-  /** A note's own title ('' when none); '' for a todo. */
+  /** The note's own title ('' when none). */
   title: string
-  /** Note content / todo text. */
+  /** The note's content. */
   text: string
-  done: boolean
   projectId: string | null
   linkedAt: string
 }

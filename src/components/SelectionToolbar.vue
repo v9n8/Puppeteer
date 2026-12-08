@@ -7,7 +7,7 @@
 // from here or from the row under a turn (StreamLog).
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Languages, ListTodo, ClipboardCopy, Quote, StickyNote } from 'lucide-vue-next'
+import { Languages, ClipboardCopy, Quote, StickyNote } from 'lucide-vue-next'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import TranslatePopover from '@/components/TranslatePopover.vue'
 import QuoteNotePopover from '@/components/QuoteNotePopover.vue'
@@ -68,7 +68,6 @@ const ICONS = {
   translate: Languages,
   copyMd: ClipboardCopy,
   saveNote: StickyNote,
-  saveTodo: ListTodo,
 } as const
 
 // The main window shows a short "Quote" (the tooltip still names the target);
@@ -198,15 +197,12 @@ async function run(action: SelectionAction) {
     case 'saveNote':
       saveNote(b.surface, b.text)
       break
-    case 'saveTodo':
-      void openItemCreateWindow('todo', b.surface.capture?.().context ?? {}, { content: b.text })
-      break
   }
 }
 
 function saveNote(surface: SelectionSurface, text: string) {
   const cap = surface.capture?.()
-  void openItemCreateWindow('note', cap?.context ?? {}, { title: cap?.noteTitle, content: text })
+  void openItemCreateWindow(cap?.context ?? {}, { title: cap?.noteTitle, content: text })
 }
 
 // The open popover re-sends its text on a language switch or a retry: switching

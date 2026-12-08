@@ -1,4 +1,4 @@
-// The project / run on screen, for filing a new todo / note (or opening a list
+// The project / run on screen, for filing a new note (or opening a list
 // window) under it. Shared by the app menu (App.vue) and the sidebar buttons.
 import { useRoute } from 'vue-router'
 

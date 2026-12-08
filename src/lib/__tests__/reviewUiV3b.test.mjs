@@ -243,7 +243,6 @@ test('UR-37: remaining screens put their explanations behind an InfoTip and drop
     ['components/prInbox/PrInboxBotAccountsModal.vue', 'prInbox.botAccounts.hint'],
     ['components/ImageCompareView.vue', 'files.compare.hint'],
     ['components/fileTransfer/FileTransferScreen.vue', 'fileTransfer.hint'],
-    ['components/focus/FocusAiDialogs.vue', 'focus.ai.pickProjectHint'],
     ['components/calendar/EventEditorModal.vue', 'calendar.editor.attendeesEditHint'],
     ['components/calendar/EventEditorModal.vue', 'calendar.editor.remindersEditHint'],
     ['components/calendar/EventEditorModal.vue', 'calendar.editor.recurrenceEditHint'],

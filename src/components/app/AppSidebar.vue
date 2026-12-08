@@ -9,7 +9,6 @@ import { useI18n } from 'vue-i18n'
 import { getVersion } from '@tauri-apps/api/app'
 import { LockKeyhole, PanelLeft, Trash2 } from 'lucide-vue-next'
 import { useProjectsStore } from '@/stores/projects'
-import { useFocusStore } from '@/stores/focus'
 import { useFeaturesStore } from '@/stores/features'
 import { useUILayoutStore } from '@/stores/uiLayout'
 import ActiveRunsDock from '@/components/ActiveRunsDock.vue'
@@ -35,8 +34,6 @@ const rail = computed(() => props.mode === 'rail')
 const route = useRoute()
 const router = useRouter()
 const projectsStore = useProjectsStore()
-// Focus board for the sidebar badge (number of overdue todos).
-const focusStore = useFocusStore()
 const features = useFeaturesStore()
 const uiLayout = useUILayoutStore()
 const { t } = useI18n()
@@ -93,7 +90,6 @@ const mainGroups = computed(() => groups.value.filter((g) => g.id !== 'foot'))
 const footItems = computed(() => groups.value.find((g) => g.id === 'foot')?.items ?? [])
 
 function badgeFor(id: string): NavBadge | null {
-  if (id === '/tasks') return { count: focusStore.overdueCount, tone: 'danger', title: t('focus.buckets.overdue') }
   if (id === '/projects') {
     return { count: projectsStore.conflicts.length + projectsStore.ruleConflicts.length, tone: 'warning' }
   }
@@ -104,7 +100,7 @@ function badgeFor(id: string): NavBadge | null {
 function badgeTip(id: string): string | undefined {
   const b = badgeFor(id)
   if (!b || b.count <= 0) return undefined
-  return id === '/tasks' ? t('nav.rail.overdue', { n: b.count }) : t('nav.rail.conflicts', { n: b.count }, b.count)
+  return t('nav.rail.conflicts', { n: b.count }, b.count)
 }
 </script>
 

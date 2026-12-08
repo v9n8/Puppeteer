@@ -34,7 +34,6 @@ const SELECTION_PROPS = [
   'text_tools.selection.translate',
   'text_tools.selection.copy_md',
   'text_tools.selection.save_note',
-  'text_tools.selection.save_todo',
 ]
 
 /** Every selection prop on, minus `off`; `textToolsOn` is the module switch. */
@@ -50,12 +49,12 @@ function tree({ off = [], textToolsOn = true } = {}) {
       module: 'productivity',
       enabled: true,
       locked: false,
-      props: ['productivity.notes', 'productivity.todos'].map((id) => prop(id, true)),
+      props: ['productivity.notes'].map((id) => prop(id, true)),
     },
   ]
 }
 
-const ALLOW_ALL = { quote: true, translate: true, copyMd: true, saveNote: true, saveTodo: true }
+const ALLOW_ALL = { quote: true, translate: true, copyMd: true, saveNote: true }
 
 // ── Which windows are the vault ─────────────────────────────────────────────
 

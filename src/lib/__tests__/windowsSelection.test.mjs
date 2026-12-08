@@ -45,11 +45,11 @@ test('mergePlan skips the windows that cannot move back, keeps the order', () =>
     { label: 'session-1', canMerge: true },
     { label: 'remote-desktop', canMerge: false },
     { label: 'pr-inbox', canMerge: true },
-    { label: 'item-list-todo', canMerge: false },
+    { label: 'item-create', canMerge: false },
   ]
   assert.deepEqual(
-    mergePlan(cards, ['pr-inbox', 'remote-desktop', 'session-1', 'item-list-todo', 'closed-already'], null),
-    { merge: ['pr-inbox', 'session-1'], skip: ['remote-desktop', 'item-list-todo'] },
+    mergePlan(cards, ['pr-inbox', 'remote-desktop', 'session-1', 'item-create', 'closed-already'], null),
+    { merge: ['pr-inbox', 'session-1'], skip: ['remote-desktop', 'item-create'] },
   )
 })
 

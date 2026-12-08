@@ -56,7 +56,7 @@ export interface TurnBookmarks {
   toggle: (promptAt: number, side: TurnSide) => void
 }
 
-/** What "save as note / todo" files the capture under. */
+/** What "save as note" files the capture under. */
 export interface SelectionCapture {
   context: ItemContext
   noteTitle?: string

@@ -1,11 +1,9 @@
-// What a session is linked to — Slack threads, notes, todos — loaded once for
+// What a session is linked to — Slack threads, notes — loaded once for
 // the info bar's Links menu (SessionLinksMenu): one request per source, not
 // per menu. Resyncs on `slack-threads://changed` / `item:changed` (links,
 // renames and deletes all emit them), debounced.
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { invoke } from '@/lib/tauri'
-import { useToast } from '@/composables/useToast'
 import { ITEM_CHANGED } from '@/lib/itemWindow'
 import { listRunItems, type RunLinkedItem } from '@/lib/sessionLinks'
 import {
@@ -15,12 +13,10 @@ import {
 } from '@/stores/slackThreads'
 
 export function useRunLinkedItems(runId: Ref<string | null>) {
-  const { toast } = useToast()
   const threads = ref<SlackThreadSummary[]>([])
   const items = ref<RunLinkedItem[]>([])
 
   const notes = computed(() => items.value.filter((i) => i.kind === 'note'))
-  const todos = computed(() => items.value.filter((i) => i.kind === 'todo'))
 
   let loadSeq = 0
   async function load() {
@@ -66,18 +62,5 @@ export function useRunLinkedItems(runId: Ref<string | null>) {
     unlisten = []
   })
 
-  /** Tick / untick a linked todo; the row flips at once and is reloaded if the call fails. */
-  async function toggleTodo(id: string) {
-    const todo = items.value.find((i) => i.kind === 'todo' && i.id === id)
-    if (!todo) return
-    todo.done = !todo.done
-    try {
-      await invoke('toggle_todo', { id })
-    } catch (e) {
-      toast.error(String(e))
-      await load()
-    }
-  }
-
-  return { threads, notes, todos, toggleTodo }
+  return { threads, notes }
 }

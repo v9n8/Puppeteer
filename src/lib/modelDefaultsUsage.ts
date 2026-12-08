@@ -6,7 +6,7 @@
 export type ModelEngine = 'claude' | 'codex'
 
 /** A place that names a default model. */
-export type ModelUsePlace = 'sessionDefault' | 'fallback' | 'translate' | 'focus' | 'project'
+export type ModelUsePlace = 'sessionDefault' | 'fallback' | 'translate' | 'project'
 
 export interface ModelUse {
   place: ModelUsePlace
@@ -80,9 +80,6 @@ export function defaultChangePlace(change: DefaultChange): { place: ModelUsePlac
       return { place: 'fallback', section: 'ai' }
     case 'translate_model':
       return { place: 'translate', section: 'translate' }
-    case 'focus.ai_model':
-      // No screen picks the Focus AI model (the setting is written directly).
-      return { place: 'focus' }
     default:
       return { place: 'project' }
   }

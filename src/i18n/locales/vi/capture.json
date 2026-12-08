@@ -1,14 +1,12 @@
 {
   "picker": {
-    "title": "Chèn thread Slack, ghi chú hoặc todo",
+    "title": "Chèn thread Slack hoặc ghi chú",
     "search": "Tìm…",
     "thisProject": "Project này",
     "otherProjects": "Project khác",
     "all": "Tất cả",
     "slack": "Slack",
-    "empty": "Chưa có gì để chèn: thêm thread Slack bằng link, hoặc viết ghi chú / todo.",
-    "note": "Ghi chú",
-    "todo": "Todo",
-    "showDone": "Hiện cả todo đã xong"
+    "empty": "Chưa có gì để chèn: thêm thread Slack bằng link, hoặc viết ghi chú.",
+    "note": "Ghi chú"
   }
 }

@@ -152,7 +152,6 @@ function buildSpec(state: MenuState): MenuSpec {
       { kind: 'item', id: PREVIOUS_PROJECT_ACTION, label: t('menu.previousProject') },
       SEPARATOR,
       ...gated([
-        { kind: 'item', id: 'file.newTodo', label: t('menu.newTodo') },
         { kind: 'item', id: 'file.newNote', label: t('menu.newNote') },
       ]),
       SEPARATOR,
@@ -201,7 +200,6 @@ function buildSpec(state: MenuState): MenuSpec {
   submenus.push({ label: t('menu.go'), items: goMenuItems() })
 
   const featureWindows = gated([
-    { kind: 'item', id: 'window.todoList', label: t('menu.todoList') },
     { kind: 'item', id: 'window.noteList', label: t('menu.noteList') },
     { kind: 'item', id: 'window.secretNotes', label: t('menu.secretNotes') },
     { kind: 'item', id: 'window.slackThreads', label: t('menu.slackThreads') },

@@ -1,28 +1,20 @@
 <script setup lang="ts">
-// Left pane of the Notes / Todos window — the sibling of SlackSidebar, same
-// layout: search + the window's pin / reload (no custom titlebar), project
-// filter + "+ New", a segmented filter (notes: All | Linked to a session;
-// todos: Open | Done | All), then the items grouped by project (each header
-// collapsible, remembered in localStorage per kind; its 🗑 deletes the whole
-// folder's shown items — those passing the filters — after the host confirms).
+// Left pane of the Notes window — the sibling of SlackSidebar, same layout:
+// search + the window's pin / reload (no custom titlebar), project filter +
+// "+ New", a segmented filter (All | Linked to a session), then the notes
+// grouped by project (each header collapsible, remembered in localStorage; its
+// 🗑 deletes the whole folder's shown notes — those passing the filters — after
+// the host confirms).
 //
-// Embedded in the Tasks screen (`embedded`): the screen's own filter bar holds the
-// project, its header holds "New" and the window holds the pin, so those three
-// go; a line counts the open todos instead.
-//
-// A note row: title, a one-line preview, its age and a link mark with the
-// linked-session count. A todo row: a clickable checkbox, its first line, its
-// deadline (red when overdue, amber when due within a few days), age and the
-// link mark.
+// A row: title, a one-line preview, its age and a link mark with the
+// linked-session count.
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  CalendarDays,
   ChevronDown,
   ChevronRight,
   Folder,
   Link2,
-  ListTodo,
   Pin,
   PinOff,
   Plus,
@@ -33,11 +25,8 @@ import {
   Trash2,
   X,
 } from 'lucide-vue-next'
-import { AppSelect, Banner, Button, Checkbox, EmptyState, Input, SegmentedControl, Skeleton } from '@/components/ui'
+import { AppSelect, Banner, Button, EmptyState, Input, SegmentedControl, Skeleton } from '@/components/ui'
 import { relativeAge } from '@/lib/itemText'
-import { formatDate, ymdToDate } from '@/lib/dateValue'
-import { formatDate as formatAppDate } from '@/lib/dateFormat'
-import { dueStatus, localYmd } from '@/lib/todoDue'
 import { formatFullDate } from '@/lib/slackThreadUtils'
 import type { ItemRow } from './itemRow'
 import {
@@ -49,12 +38,9 @@ import {
   rowListClass,
   noteRowSubClass,
   noteRowTitleClass,
-  rowSubClass,
-  rowTitleClass,
 } from '@/components/listDetail/rowStyles'
 
 const props = defineProps<{
-  kind: 'note' | 'todo'
   /** Already filtered. */
   rows: ItemRow[]
   /** True when there are no items at all (vs. none matching the filters). */
@@ -68,23 +54,18 @@ const props = defineProps<{
   reloading: boolean
   /** The main window's Notes screen: no pin (that belongs to the window). */
   hidePin?: boolean
-  /** Inside the Tasks screen: no pin, project filter or "New"; todos show a count line. */
-  embedded?: boolean
-  /** Todos not done under the current filters (the count line). */
-  openCount?: number
   /** First load not finished: placeholders instead of the empty notice. */
   loading?: boolean
 }>()
 
 const search = defineModel<string>('search', { required: true })
 const projectFilter = defineModel<string>('project', { required: true })
-/** notes: '' | 'linked'; todos: 'active' | 'done' | 'all'. */
+/** '' | 'linked'. */
 const filter = defineModel<string>('filter', { required: true })
 
 const emit = defineEmits<{
   select: [id: string]
   add: []
-  toggleDone: [id: string]
   /** Delete every item of a folder: a project id, or null for "No project". */
   deleteGroup: [projectId: string | null, label: string]
   togglePin: []
@@ -92,42 +73,14 @@ const emit = defineEmits<{
   retry: []
 }>()
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
-/** Deadline badges by row id: date + urgency (a done todo is never late). */
-const dueBadges = computed(() => {
-  const today = localYmd()
-  const out: Record<string, { label: string; title: string; tone: string }> = {}
-  for (const row of props.rows) {
-    const d = ymdToDate(row.dueDate)
-    if (!d) continue
-    const status = row.done ? 'later' : dueStatus(row.dueDate, today)
-    out[row.id] = {
-      label: formatAppDate(row.dueDate!),
-      title: t('item.dueOn', { date: `${formatDate(d, locale.value, { weekday: 'long' })} ${formatAppDate(row.dueDate!)}` }),
-      tone:
-        status === 'overdue' ? 'bg-destructive/15 font-medium text-destructive'
-        : status === 'today' || status === 'soon' ? 'bg-warning/15 font-medium text-warning'
-        : 'text-muted-foreground',
-    }
-  }
-  return out
-})
+const FILTERS = computed(() => [
+  { value: '', label: t('item.filterAll') },
+  { value: 'linked', label: t('item.filterLinked') },
+])
 
-const FILTERS = computed(() =>
-  props.kind === 'note'
-    ? [
-        { value: '', label: t('item.filterAll') },
-        { value: 'linked', label: t('item.filterLinked') },
-      ]
-    : [
-        { value: 'active', label: t('item.statusActive') },
-        { value: 'done', label: t('item.statusDone') },
-        { value: 'all', label: t('item.statusAll') },
-      ],
-)
-
-const COLLAPSED_KEY = `items.${props.kind}.collapsed`
+const COLLAPSED_KEY = 'items.note.collapsed'
 
 function loadCollapsed(): Set<string> {
   try {
@@ -194,7 +147,7 @@ const groups = computed(() => {
           </button>
         </div>
         <Button
-          v-if="!embedded && !hidePin"
+          v-if="!hidePin"
           :variant="pinned ? 'primary' : 'outline'"
           size="icon"
           class="shrink-0"
@@ -218,7 +171,7 @@ const groups = computed(() => {
           <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': reloading }" />
         </Button>
       </div>
-      <div v-if="!embedded" class="flex items-center gap-1.5">
+      <div class="flex items-center gap-1.5">
         <div class="min-w-0 flex-1">
           <AppSelect v-model="projectFilter" :options="projectOptions" size="sm">
             <template #leading>
@@ -234,11 +187,8 @@ const groups = computed(() => {
       <SegmentedControl
         v-model="filter"
         :options="FILTERS"
-        :aria-label="kind === 'note' ? t('item.filterLinkedTitle') : t('item.filterStatusTitle')"
+        :aria-label="t('item.filterLinkedTitle')"
       />
-      <p v-if="embedded && kind === 'todo'" class="text-2xs text-muted-foreground">
-        {{ t('tasks.countOpen', { n: openCount ?? 0 }) }}
-      </p>
     </div>
 
     <!-- Groups -->
@@ -262,9 +212,9 @@ const groups = computed(() => {
       </div>
       <EmptyState
         v-else-if="emptyStore && !error"
-        :icon="kind === 'note' ? StickyNote : ListTodo"
-        :title="kind === 'note' ? t('item.emptyNote') : t('item.emptyTodo')"
-        :hint="kind === 'note' ? t('item.emptyNoteHint') : t('item.emptyTodoHint')"
+        :icon="StickyNote"
+        :title="t('item.emptyNote')"
+        :hint="t('item.emptyNoteHint')"
       />
       <p v-else-if="rows.length === 0" class="px-3 py-8 text-center text-2xs text-muted-foreground">
         {{ t('item.noResults') }}
@@ -302,36 +252,16 @@ const groups = computed(() => {
 
         <ul v-if="!collapsed.has(g.key)" :class="rowListClass">
           <li v-for="row in g.rows" :key="row.id">
-            <div class="pl-6" :class="rowClass(row.id === selectedId, kind === 'note')">
-              <Checkbox
-                v-if="kind === 'todo'"
-                class="mt-0.5"
-                :model-value="row.done"
-                :label="row.done ? t('item.markNotDone') : t('item.markDone')"
-                @update:model-value="emit('toggleDone', row.id)"
-              />
+            <div class="pl-6" :class="rowClass(row.id === selectedId, true)">
               <button
                 type="button"
-                :data-task-row="kind === 'todo' ? row.id : undefined"
                 class="flex min-w-0 flex-1 cursor-pointer flex-col text-left"
                 :title="row.title"
                 @click="emit('select', row.id)"
               >
                 <span class="flex w-full min-w-0 items-center gap-1.5">
-                  <span
-                    class="min-w-0 flex-1 truncate"
-                    :class="[kind === 'note' ? noteRowTitleClass : rowTitleClass, row.done && 'text-muted-foreground line-through']"
-                  >
+                  <span class="min-w-0 flex-1 truncate" :class="noteRowTitleClass">
                     {{ row.title || t('item.untitled') }}
-                  </span>
-                  <span
-                    v-if="dueBadges[row.id]"
-                    class="flex shrink-0 items-center gap-0.5 rounded px-1 text-2xs tabular-nums"
-                    :class="dueBadges[row.id].tone"
-                    :title="dueBadges[row.id].title"
-                  >
-                    <CalendarDays class="h-3 w-3" />
-                    {{ dueBadges[row.id].label }}
                   </span>
                   <span
                     v-if="row.linkedRunCount > 0"
@@ -345,7 +275,7 @@ const groups = computed(() => {
                     {{ relativeAge(row.at) }}
                   </span>
                 </span>
-                <span v-if="row.preview" class="block w-full" :class="kind === 'note' ? noteRowSubClass : rowSubClass">
+                <span v-if="row.preview" class="block w-full" :class="noteRowSubClass">
                   {{ row.preview }}
                 </span>
               </button>

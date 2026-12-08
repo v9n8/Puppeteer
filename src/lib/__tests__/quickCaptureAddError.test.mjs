@@ -1,5 +1,5 @@
 // Quick capture shows "saved" and clears the draft unless `add()` rejects, so a
-// failed add_note / add_todo must rethrow instead of only setting `error`.
+// failed add_note must rethrow instead of only setting `error`.
 // Static check: the repo has no Pinia store tests.
 // Run: node --test src/lib/__tests__/quickCaptureAddError.test.mjs
 import { test } from 'node:test'
@@ -8,7 +8,6 @@ import { readFileSync } from 'node:fs'
 
 const STORES = {
   notes: new URL('../../stores/notes.ts', import.meta.url),
-  todos: new URL('../../stores/todos.ts', import.meta.url),
 }
 
 for (const [name, file] of Object.entries(STORES)) {

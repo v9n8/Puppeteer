@@ -1,6 +1,6 @@
 import {
   Cpu, Palette, Sparkles, Plug, Gauge, Radio,
-  Inbox, Target, ToggleRight, Keyboard, Languages, Brain, Flag, Info, Boxes, Server, Route, HardDrive,
+  Inbox, ToggleRight, Keyboard, Languages, Brain, Flag, Info, Boxes, Server, Route, HardDrive,
 } from 'lucide-vue-next'
 import { MessageSquareText } from 'lucide-vue-next'
 import { filterByFeature, type FeatureTree } from './featureGate.ts'
@@ -27,7 +27,6 @@ export const SETTINGS_SECTIONS = [
   { id: 'general', group: 'general', labelKey: 'settings.sections.general', icon: Palette },
   { id: 'flags', group: 'general', labelKey: 'settings.sections.flags', icon: Flag },
   { id: 'features', group: 'general', labelKey: 'settings.sections.features', icon: ToggleRight },
-  { id: 'focus', group: 'general', labelKey: 'settings.sections.focus', icon: Target, feature: 'productivity.focus' },
   // The ⌘K palette and the menu's shortcuts: two tabs (`?tab=palette|keymap`).
   { id: 'shortcuts', group: 'general', labelKey: 'settings.sections.shortcuts', icon: Keyboard, feature: 'app.command_palette' },
   { id: 'engines', group: 'ai', labelKey: 'settings.sections.engines', icon: Cpu },

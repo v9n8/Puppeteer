@@ -7,7 +7,7 @@ import { computed, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import {
-  AppWindow, BellDot, FolderOpen, ListTodo, LockKeyhole, MessageSquare, Plus, Slack, StickyNote, Trash2,
+  AppWindow, BellDot, FolderOpen, LockKeyhole, MessageSquare, Plus, Slack, StickyNote, Trash2,
 } from 'lucide-vue-next'
 import { NAV_ROUTES } from '@/lib/navigation'
 import { MENU_ACTION_FEATURES } from '@/lib/featureGate'
@@ -33,7 +33,6 @@ export interface PaletteCommand extends PaletteItem {
 
 // Windows of the native Window menu, by action id.
 const WINDOW_ACTIONS: readonly { id: string; labelKey: string; icon: Component }[] = [
-  { id: 'window.todoList', labelKey: 'menu.todoList', icon: ListTodo },
   { id: 'window.noteList', labelKey: 'menu.noteList', icon: StickyNote },
   { id: 'window.secretNotes', labelKey: 'menu.secretNotes', icon: LockKeyhole },
   { id: 'window.slackThreads', labelKey: 'menu.slackThreads', icon: Slack },

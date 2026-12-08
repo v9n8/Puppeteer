@@ -3,9 +3,7 @@
 // [&projectId=][&id=]`) — one window, laid out like the Slack threads window. Only
 // the shell lives here: it reads the URL, keeps the OS title (the menu-bar switcher's
 // row), the pin, re-pointing when the window is opened again and the unsaved-draft
-// check on close. The list and the detail are components/items/ItemListPane.vue,
-// which the Tasks screen reuses for todos (a Todos window opened before that
-// screen existed loads the Tasks window instead, see AppPopoutHost).
+// check on close. The list and the detail are components/items/ItemListPane.vue.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
@@ -14,7 +12,6 @@ import { ConfirmModal, ToastHost } from '@/components/ui'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import ItemListPane from '@/components/items/ItemListPane.vue'
 import { useFloatingWindow } from '@/composables/useFloatingWindow'
-import type { ItemKind } from '@/lib/itemWindow'
 import { itemListSelectEvent, type ItemListSelect } from '@/lib/itemListWindow'
 import { refreshTray } from '@/lib/tray'
 import { notesPath } from '@/lib/screenRoutes'
@@ -23,8 +20,6 @@ const { t } = useI18n()
 const { pinned, togglePin } = useFloatingWindow()
 
 const params = new URLSearchParams(window.location.search)
-/** The kind this window shows — fixed for its lifetime (one window per kind). */
-const kind: ItemKind = params.get('kind') === 'note' ? 'note' : 'todo'
 const initialId = params.get('id') || null
 const contextProjectId = params.get('projectId') || null
 
@@ -75,7 +70,7 @@ onMounted(async () => {
   try {
     unlisten.push(
       // Reopened from the app: re-point the project scope and / or select an item.
-      await listen<ItemListSelect>(itemListSelectEvent(kind), (e) => {
+      await listen<ItemListSelect>(itemListSelectEvent('note'), (e) => {
         const p = e.payload
         if (!p) return
         if (p.projectId !== undefined) pane.value?.setScope(p.projectId)
@@ -107,7 +102,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground">
-    <header v-if="kind === 'note'" class="flex h-10 shrink-0 items-center gap-2 border-b border-border/60 px-3">
+    <header class="flex h-10 shrink-0 items-center gap-2 border-b border-border/60 px-3">
       <h1 class="min-w-0 flex-1 truncate text-sm font-semibold">{{ t('item.navNotes') }}</h1>
       <MergeBackButton screen="notes" :path="mergePath" :confirm-leave="confirmMerge" />
     </header>
@@ -115,7 +110,6 @@ onBeforeUnmount(() => {
       ref="pane"
       v-model:project="projectFilter"
       class="min-h-0 flex-1"
-      :kind="kind"
       :initial-id="initialId"
       :context-project-id="contextProjectId"
       :pinned="pinned"

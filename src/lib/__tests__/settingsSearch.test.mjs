@@ -31,7 +31,6 @@ const prop = (id, effective) => ({
   id, stored: null, effective, locked: false, default: effective, degraded: [], reason_key: null,
 })
 const treeAll = (on) => [
-  { module: 'productivity', enabled: on, locked: false, props: [prop('productivity.focus', on)] },
   { module: 'app', enabled: true, locked: false, props: [prop('app.command_palette', on)] },
   { module: 'infra_access', enabled: on, locked: false, props: [prop('infra_access.aws', on), prop('infra_access.azure', on)] },
   { module: 'integrations', enabled: on, locked: false, props: [prop('integrations.google', on)] },
@@ -76,10 +75,8 @@ test('a row name ranks before a keyword-only match, results are capped', () => {
   if (firstKeywordOnly !== -1) assert.ok(lastNameMatch < firstKeywordOnly)
 })
 
-test('a section switched off by its prop gives no result (Focus, Shortcuts)', () => {
+test('a section switched off by its prop gives no result (Shortcuts)', () => {
   const off = treeAll(false)
-  assert.ok(find('focus').some((e) => e.section === 'focus'))
-  assert.ok(!find('focus', off).some((e) => e.section === 'focus'))
   assert.ok(find('phim').some((e) => e.section === 'shortcuts'))
   assert.ok(!find('phim', off).some((e) => e.section === 'shortcuts'))
 })
