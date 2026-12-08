@@ -192,10 +192,12 @@ const STEER_REFUSED: &str = "run does not accept steering";
 /// only the window that sent it learns whether it landed.
 #[tauri::command]
 pub async fn steer_run(
+    webview: tauri::Webview,
     db: State<'_, Db>,
     registry: State<'_, RunRegistry>,
     payload: SendUserMessagePayload,
 ) -> Result<SteerOutcome, String> {
+    crate::conductor::relay_origin::steered(&webview, db.inner(), &payload.run_id).await;
     steer_run_inner(db.inner(), registry.inner(), payload).await
 }
 

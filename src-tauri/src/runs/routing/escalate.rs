@@ -284,6 +284,11 @@ async fn retry_if_failed(app: &tauri::AppHandle, run_id: &str) -> bool {
         Ok(mode) => mode,
         Err(e) => return skipped(format!("resume_failed: {e}")).await,
     };
+    // AU-43: a remote Conductor turn cannot retry the worker in a refused mode.
+    let mode = match crate::conductor::relay_origin::launch_mode(&db, &conductor_run_id, run_id, mode, "conductor:escalation").await {
+        Ok(mode) => mode,
+        Err(e) => return skipped(format!("resume_failed: {e}")).await,
+    };
     let resumed = crate::commands::runs::resume_run_with(
         app.clone(),
         app.state::<Db>(),
@@ -308,7 +313,7 @@ async fn retry_if_failed(app: &tauri::AppHandle, run_id: &str) -> bool {
         }
     };
     let registry = app.state::<crate::runs::RunRegistry>().inner().clone();
-    let sent = crate::commands::runs::send_user_message_inner(
+    let sent = crate::conductor::relay_origin::relayed(&db, &conductor_run_id, run_id, crate::commands::runs::send_user_message_inner(
         &db,
         &registry,
         crate::commands::runs::SendUserMessagePayload {
@@ -320,7 +325,7 @@ async fn retry_if_failed(app: &tauri::AppHandle, run_id: &str) -> bool {
             quote_set: None,
         },
         false,
-    )
+    ))
     .await;
     if let Err(e) = sent {
         undo_retry(&db, &closed.row_id, &retry_row).await;

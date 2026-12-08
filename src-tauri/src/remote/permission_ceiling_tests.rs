@@ -295,9 +295,9 @@ fn every_launch_site_is_reviewed() {
         ("remote/handler.rs", 2, "phone / web Controller: pin_for_controller / launch_mode"),
         ("conductor/commands.rs", 1, "start_conductor: gate_bridge"),
         ("runs/interrupted.rs", 1, "the cut-off runs banner's resume: gate"),
-        ("conductor/tools.rs", 2, "workers: capped at their conductor's own mode"),
+        ("conductor/tools.rs", 2, "workers: capped at their conductor's own mode; a remote turn: relay_origin"),
         ("conductor/wake.rs", 1, "wake: the mode the conductor launched with"),
-        ("runs/routing/escalate.rs", 1, "escalation: keeps the worker's mode"),
+        ("runs/routing/escalate.rs", 1, "escalation: keeps the worker's mode; a remote turn: relay_origin"),
         ("schedules/runner.rs", 1, "schedules: switching one on is local-only"),
     ];
     fn walk(dir: &std::path::Path, root: &std::path::Path, out: &mut Vec<(String, usize)>) {

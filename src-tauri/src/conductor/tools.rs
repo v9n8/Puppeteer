@@ -151,6 +151,7 @@ async fn session_spawn(
         permission_mode.as_deref(),
     )
     .await?;
+    let permission_mode = super::relay_origin::spawn_mode(&db, &state.conductor, conductor_run_id, &worker_id, permission_mode).await?;
 
     let worktree = match super::worktree::assign(&db, &super::worktree::root(), &worker_id).await {
         Ok(worktree) => worktree,
@@ -600,6 +601,7 @@ async fn session_send(
                 .map_err(|e| e.to_string())?;
             let permission_mode =
                 super::defaults::worker_resume_mode(&db, &state.conductor, conductor_run_id, &worker_id, &engine).await?;
+            let permission_mode = super::relay_origin::launch_mode(&db, conductor_run_id, &worker_id, permission_mode, "conductor:session_send").await?;
             super::worker_account::follow_conductor(&db, conductor_run_id, &worker_id).await?;
             crate::commands::runs::resume_run_with(
                 state.app.clone(),
@@ -617,7 +619,8 @@ async fn session_send(
         }
     }
 
-    crate::commands::runs::send_user_message_inner(
+    // AU-43: with the origin of the Conductor's turn.
+    super::relay_origin::relayed(&db, conductor_run_id, &worker_id, crate::commands::runs::send_user_message_inner(
         &db,
         &reg,
         crate::commands::runs::SendUserMessagePayload {
@@ -629,7 +632,7 @@ async fn session_send(
             quote_set: None,
         },
         false,
-    )
+    ))
     .await?;
 
     log_event(state, conductor_run_id, "send", json!({ "worker_id": worker_id })).await;

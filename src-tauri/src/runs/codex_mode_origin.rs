@@ -16,8 +16,9 @@
 //!   treated as remote while a paired device has sent to the run since the
 //!   desktop last started a turn itself. That is the safe direction: the
 //!   desktop's pick then applies on the desktop's next turn;
-//! * any other send (the desktop, Conductor, schedules) carries the selection
-//!   as it is.
+//! * any other send (the desktop, schedules) carries the selection as it is;
+//!   a Conductor's relay to a worker inherits the origin of the Conductor's
+//!   turn (`conductor::relay_origin`, AU-43), which these sends mark.
 //!
 //! A Controller launch also stores the mode it checked as the run's selection
 //! ([`selection_after_launch`]), so the store and the composer match the mode
@@ -53,6 +54,7 @@ fn remote_sent() -> std::sync::MutexGuard<'static, HashSet<String>> {
 /// `send` (a message from a paired device to `run_id`) runs as a remote send.
 pub async fn from_remote<F: Future>(run_id: &str, send: F) -> F::Output {
     remote_sent().insert(run_id.to_string());
+    crate::conductor::relay_origin::mark(run_id, true).await;
     ORIGIN.scope(Origin::Remote, send).await
 }
 
@@ -61,6 +63,7 @@ pub async fn sent<F: Future>(remote: bool, run_id: &str, send: F) -> F::Output {
     if remote {
         from_remote(run_id, send).await
     } else {
+        crate::conductor::relay_origin::mark(run_id, false).await;
         send.await
     }
 }
@@ -112,6 +115,7 @@ pub fn selection_after_launch(launch_mode: Option<String>, pick: Option<String>)
 /// The run was deleted.
 pub fn forget(run_id: &str) {
     remote_sent().remove(run_id);
+    crate::conductor::relay_origin::forget(run_id);
 }
 
 #[cfg(test)]

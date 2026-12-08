@@ -331,9 +331,12 @@ pub async fn start_conductor(
         unattended: false,
     };
 
-    if let Err(e) =
-        start_run_inner(app, db.inner().clone(), registry.inner().clone(), payload).await
-    {
+    // AU-43: the goal is the Conductor's first turn; stored before it can call a tool.
+    let marked = super::relay_origin::started(db.inner(), &run_id, crate::remote::guard::from_remote_bridge(&webview)).await;
+    if let Err(e) = match marked {
+        Ok(()) => start_run_inner(app, db.inner().clone(), registry.inner().clone(), payload).await,
+        Err(e) => Err(e),
+    } {
         let _ = sqlx::query("UPDATE conductor_sessions SET status = 'failed', finished_at = ? WHERE id = ?")
             .bind(chrono::Utc::now().to_rfc3339())
             .bind(&run_id)

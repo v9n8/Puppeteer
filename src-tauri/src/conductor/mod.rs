@@ -21,6 +21,7 @@ pub mod launch_mode;
 pub mod mcp_http;
 pub(crate) mod nudge_delivery;
 mod nudge_reports;
+pub(crate) mod relay_origin;
 pub mod tools;
 pub(crate) mod turn_key;
 mod wait;

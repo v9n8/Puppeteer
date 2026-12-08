@@ -42,6 +42,7 @@ pub async fn init_db(db_path: &Path) -> Result<Db> {
         .connect_with(connect_options(db_path))
         .await?;
     sqlx::migrate!("./migrations").run(&pool).await?;
+    crate::conductor::relay_origin::attach(&pool);
     // Before the startup code reads settings: the Inbox API listener must
     // already see a fresh install's switch off.
     crate::features::seed::seed(&pool).await?;
