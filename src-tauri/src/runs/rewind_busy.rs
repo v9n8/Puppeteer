@@ -137,6 +137,64 @@ mod tests {
         assert_eq!(busy_runs(&db, &registry, "a", 9).await.unwrap_err(), "snapshot_not_found");
     }
 
+    // The refusal through `rewind` itself, with a session really running. A
+    // stale fingerprint would fail with `files_changed`: getting `folder_busy`
+    // shows the check still comes first, before the restore and the log cut.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_rewind_is_refused_while_another_session_runs_in_the_folder() {
+        let db = crate::runs::bookmarks::tests::db_with_run("a").await;
+        add_snapshot(&db, "a", 1, "/f").await;
+        add_run(&db, "b", Some("Feedback layout")).await;
+        add_snapshot(&db, "b", 1, "/f").await;
+        let registry = running("b").await;
+
+        let e = super::super::rewind::rewind(&db, &registry, "a", 1, "stale").await.unwrap_err();
+        let b = BusyRun { id: "b".into(), title: Some("Feedback layout".into()), project_id: Some("p1".into()) };
+        assert_eq!(e, folder_busy_error(&[b]));
+
+        // Once it stopped, the same rewind gets past the check.
+        registry.lock().await.clear();
+        let e = super::super::rewind::rewind(&db, &registry, "a", 1, "stale").await.unwrap_err();
+        assert!(!e.starts_with("folder_busy"), "{e}");
+    }
+
+    /// A registry where `run_id` runs, its "sidecar" being `cat`.
+    #[cfg(unix)]
+    async fn running(run_id: &str) -> RunRegistry {
+        use crate::runs::stdin_writer::SidecarInput;
+        use crate::runs::{RunHandles, TurnGate};
+        use std::sync::Arc;
+        use tokio::sync::Mutex;
+
+        let mut child = tokio::process::Command::new("cat")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let input = child.stdin.take().map(|w| SidecarInput::spawn(w, Box::new(|_| {})));
+        let registry = crate::runs::new_registry();
+        registry.lock().await.insert(
+            run_id.to_string(),
+            RunHandles {
+                proc: None,
+                pgid: None,
+                child,
+                stdin: input,
+                session_id: Arc::new(Mutex::new(None)),
+                log_buf: Arc::new(Mutex::new(crate::runs::LogBuf::new())),
+                broker_run: None,
+                ssh_access: None,
+                claude_account_id: None,
+                codex_account_id: None,
+                turn_gate: TurnGate::default(),
+                generation: 0,
+            },
+        );
+        registry
+    }
+
     #[test]
     fn the_refusal_carries_the_code_then_the_sessions_as_json() {
         let busy = vec![

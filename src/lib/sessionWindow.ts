@@ -63,7 +63,11 @@ async function focusWindow(win: WebviewWindow): Promise<boolean> {
  * to showing it in the main window.
  */
 export async function focusSessionWindow(runId: string): Promise<boolean> {
-  const existing = await WebviewWindow.getByLabel(hashLabel(runId))
+  // A failed lookup must not leave the click doing nothing: the caller falls back.
+  const existing = await WebviewWindow.getByLabel(hashLabel(runId)).catch((e) => {
+    console.warn('[sessionWindow] cannot look up the window of run', runId, e)
+    return null
+  })
   return existing ? focusWindow(existing) : false
 }
 
