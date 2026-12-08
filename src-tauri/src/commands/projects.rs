@@ -7,6 +7,9 @@ use std::process::Command;
 use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
 
+#[cfg(any(target_os = "linux", test))]
+mod linux_launch;
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Project {
     pub id: String,
@@ -302,15 +305,7 @@ fn open_in_vscode_inner(path: String, file: Option<String>) -> Result<(), String
     }
 
     #[cfg(target_os = "linux")]
-    {
-        let mut cmd = std::process::Command::new("code");
-        cmd.arg(&path);
-        if let Some(ref f) = file {
-            cmd.arg(f);
-        }
-        cmd.spawn()
-            .map_err(|e| format!("Failed to open VS Code: {}", e))?;
-    }
+    linux_launch::open_editor(&path, file.as_deref())?;
 
     Ok(())
 }
@@ -359,12 +354,7 @@ fn open_in_chrome_inner(path: String) -> Result<(), String> {
     }
 
     #[cfg(target_os = "linux")]
-    {
-        std::process::Command::new("google-chrome")
-            .arg(&path)
-            .spawn()
-            .map_err(|e| format!("Failed to open Chrome: {}", e))?;
-    }
+    linux_launch::open_browser(&path)?;
 
     Ok(())
 }

@@ -23,6 +23,7 @@ mod secret_vault;
 mod secrets;
 mod slack_threads;
 mod storage_cleanup;
+mod webkit_env;
 
 use commands::app_menu::set_app_menu;
 use commands::tray::set_tray_menu;
@@ -176,6 +177,7 @@ use std::sync::Arc;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    webkit_env::apply();
     tauri::Builder::default()
         // MUST be the first plugin: a second launch of the same build hands its
         // args to the running instance and exits, instead of starting a rival
