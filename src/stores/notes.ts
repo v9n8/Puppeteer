@@ -22,6 +22,11 @@ export interface Note {
   updated_at: string
   /** Linked sessions whose run still exists. */
   linked_run_count: number
+  /** Work fields; all null = a plain note. Local date `YYYY-MM-DD`, time `HH:mm` (needs the date). */
+  due_date: string | null
+  due_time: string | null
+  priority: 1 | 2 | 3 | null
+  status: 'todo' | 'in_progress' | 'done' | null
 }
 
 export const useNotesStore = defineStore('notes', () => {
@@ -106,6 +111,42 @@ export const useNotesStore = defineStore('notes', () => {
     }
   }
 
+  /**
+   * Change a note's work fields (optimistic). The backend validates and answers
+   * with the stored note, which replaces the local one; on failure the old
+   * values come back and `error` is set. Returns whether it saved. `patch`:
+   * absent = keep, null = clear; clearing the date clears the time.
+   */
+  async function setFields(
+    id: string,
+    patch: {
+      due_date?: string | null
+      due_time?: string | null
+      priority?: 1 | 2 | 3 | null
+      status?: 'todo' | 'in_progress' | 'done' | null
+    },
+  ): Promise<boolean> {
+    const n = notes.value.find(n => n.id === id)
+    const prev = n
+      ? { due_date: n.due_date, due_time: n.due_time, priority: n.priority, status: n.status }
+      : null
+    if (n) {
+      Object.assign(n, patch)
+      if (patch.due_date === null) n.due_time = null
+    }
+    try {
+      const saved = await invoke<Note>('set_note_fields', { id, patch })
+      // Into the same object: views holding the selected note keep a live reference.
+      const cur = notes.value.find(n => n.id === id)
+      if (cur) Object.assign(cur, saved)
+      return true
+    } catch (e) {
+      error.value = String(e)
+      if (n && prev) Object.assign(n, prev)
+      return false
+    }
+  }
+
   async function remove(id: string) {
     const i = notes.value.findIndex(n => n.id === id)
     if (i === -1) return
@@ -148,5 +189,5 @@ export const useNotesStore = defineStore('notes', () => {
     }
   }
 
-  return { notes, loading, loaded, error, fetchNotes, add, update, setProject, remove, removeMany, reorder }
+  return { notes, loading, loaded, error, fetchNotes, add, update, setProject, setFields, remove, removeMany, reorder }
 })

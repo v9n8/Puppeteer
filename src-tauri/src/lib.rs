@@ -15,6 +15,7 @@ mod inbox_api;
 mod item_links;
 mod mcp_discovery;
 mod model_policy;
+mod note_work;
 mod procs;
 mod remote;
 mod runs;

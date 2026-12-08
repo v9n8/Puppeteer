@@ -1,5 +1,6 @@
 use crate::db::Db;
 use crate::item_links::{self, ItemKind};
+use crate::note_work::{NoteWork, NoteWorkPatch};
 use serde::Serialize;
 use sqlx::Row;
 use tauri::State;
@@ -13,7 +14,9 @@ pub const FEATURE: &str = "productivity.notes";
 /// optionally links the note to a project. Sessions (runs) are linked through
 /// `note_runs` (see `item_links`); `linked_run_count` counts those whose run
 /// still exists. `position` orders the list (ascending: lower value sits
-/// higher / top). Drag-and-drop reorder rewrites positions.
+/// higher / top). Drag-and-drop reorder rewrites positions. `work` (deadline,
+/// priority, status) is flattened to top-level keys; the reminder mark
+/// `reminded_for` stays in the DB.
 #[derive(Debug, Serialize, Clone)]
 pub struct Note {
     pub id: String,
@@ -24,6 +27,8 @@ pub struct Note {
     pub created_at: String,
     pub updated_at: String,
     pub linked_run_count: i64,
+    #[serde(flatten)]
+    pub work: NoteWork,
 }
 
 fn row_to_note(row: &sqlx::sqlite::SqliteRow) -> Note {
@@ -36,6 +41,7 @@ fn row_to_note(row: &sqlx::sqlite::SqliteRow) -> Note {
         created_at: row.get("created_at"),
         updated_at: row.get("updated_at"),
         linked_run_count: row.get("linked_run_count"),
+        work: NoteWork::from_row(row),
     }
 }
 
@@ -74,7 +80,7 @@ pub async fn list_notes_inner(
     let query = query.map(str::trim).filter(|q| !q.is_empty());
     let mut sql = format!(
         "SELECT n.id, n.title, n.content, n.project_id, n.position, n.created_at, n.updated_at, \
-         {} FROM notes n WHERE 1 = 1",
+         n.due_date, n.due_time, n.priority, n.status, {} FROM notes n WHERE 1 = 1",
         item_links::linked_count_sql(ItemKind::Note, "n")
     );
     if project_id.is_some() {
@@ -100,7 +106,7 @@ pub async fn list_notes_inner(
 pub async fn get_note(db: &Db, id: &str) -> Result<Note, String> {
     let row = sqlx::query(&format!(
         "SELECT n.id, n.title, n.content, n.project_id, n.position, n.created_at, n.updated_at, \
-         {} FROM notes n WHERE n.id = ?",
+         n.due_date, n.due_time, n.priority, n.status, {} FROM notes n WHERE n.id = ?",
         item_links::linked_count_sql(ItemKind::Note, "n")
     ))
     .bind(id)
@@ -177,6 +183,7 @@ pub async fn add_note_inner(
         created_at: now.clone(),
         updated_at: now,
         linked_run_count: linked as i64,
+        work: NoteWork::default(),
     })
 }
 
@@ -207,6 +214,43 @@ pub async fn update_note_inner(db: &Db, id: &str, title: &str, content: &str) ->
         .await
         .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Change a note's work fields: keys absent from `patch` keep their value,
+/// `null` clears (see [`NoteWorkPatch`]). An invalid result writes nothing.
+#[tauri::command]
+pub async fn set_note_fields(db: State<'_, Db>, id: String, patch: NoteWorkPatch) -> Result<Note, String> {
+    crate::features::require(db.inner(), FEATURE).await?;
+    set_note_fields_inner(db.inner(), &id, &patch).await
+}
+
+pub async fn set_note_fields_inner(db: &Db, id: &str, patch: &NoteWorkPatch) -> Result<Note, String> {
+    let current = get_note(db, id).await?;
+    if patch.is_empty() {
+        return Ok(current);
+    }
+    let work = current.work.apply(patch)?;
+    let now = chrono::Utc::now().to_rfc3339();
+    // A changed deadline drops the reminder mark, so the new one is reminded
+    // too (even when it goes back to a deadline reminded before). On the
+    // right-hand side the columns still hold the old row's values.
+    sqlx::query(
+        "UPDATE notes SET due_date = ?, due_time = ?, priority = ?, status = ?, updated_at = ?, \
+         reminded_for = CASE WHEN due_date IS ? AND due_time IS ? THEN reminded_for ELSE NULL END \
+         WHERE id = ?",
+    )
+    .bind(&work.due_date)
+    .bind(&work.due_time)
+    .bind(work.priority)
+    .bind(&work.status)
+    .bind(&now)
+    .bind(&work.due_date)
+    .bind(&work.due_time)
+    .bind(id)
+    .execute(db)
+    .await
+    .map_err(|e| e.to_string())?;
+    get_note(db, id).await
 }
 
 /// Link or unlink a note from a project. Pass `None` to clear the link. Session
@@ -296,6 +340,10 @@ pub async fn reorder_notes(db: State<'_, Db>, ids: Vec<String>) -> Result<(), St
     tx.commit().await.map_err(|e| e.to_string())?;
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "notes_fields_tests.rs"]
+mod fields_tests;
 
 #[cfg(test)]
 mod tests {

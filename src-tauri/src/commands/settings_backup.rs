@@ -46,7 +46,10 @@ use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
+use notes_backup::{import_note, NoteEntry};
 
+#[path = "settings_backup_notes.rs"]
+mod notes_backup;
 #[path = "session_defaults_backup.rs"]
 mod sd_backup;
 #[cfg(test)]
@@ -461,18 +464,6 @@ struct CodexEntry {
 pub(crate) struct ProjectRef {
     pub(crate) name: String,
     pub(crate) path: String,
-}
-
-#[derive(Serialize, Deserialize)]
-struct NoteEntry {
-    id: String,
-    title: String,
-    content: String,
-    position: i64,
-    created_at: String,
-    updated_at: String,
-    #[serde(default)]
-    project: Option<ProjectRef>,
 }
 
 /// A bookmark on a session's turn (`runs::bookmarks`).
@@ -1200,33 +1191,7 @@ async fn collect(
         })
         .collect();
 
-    let project_of = |row: &sqlx::sqlite::SqliteRow| -> Option<ProjectRef> {
-        let name: Option<String> = row.get("project_name");
-        let path: Option<String> = row.get("project_path");
-        Some(ProjectRef {
-            name: name?,
-            path: path?,
-        })
-    };
-    let notes = sqlx::query(
-        "SELECT n.id, n.title, n.content, n.position, n.created_at, n.updated_at, \
-                p.name AS project_name, p.path AS project_path \
-         FROM notes n LEFT JOIN projects p ON p.id = n.project_id ORDER BY n.position",
-    )
-    .fetch_all(db)
-    .await
-    .map_err(err)?
-    .iter()
-    .map(|row| NoteEntry {
-        id: row.get("id"),
-        title: row.get("title"),
-        content: row.get("content"),
-        position: row.get("position"),
-        created_at: row.get("created_at"),
-        updated_at: row.get("updated_at"),
-        project: project_of(row),
-    })
-    .collect();
+    let notes = notes_backup::collect(db).await?;
 
     let (slack_threads, slack_users, slack_channels) = collect_slack(db).await?;
     let projects = collect_projects(db).await?;
@@ -2836,56 +2801,6 @@ async fn import_codex(app: &AppHandle, db: &Db, entry: &CodexEntry) -> Result<Up
     .bind(&entry.label)
     .bind(home.to_string_lossy().as_ref())
     .bind(chrono::Utc::now().to_rfc3339())
-    .execute(db)
-    .await
-    .map_err(|e| e.to_string())?;
-    Ok(Upsert::Created)
-}
-
-async fn import_note(db: &Db, entry: &NoteEntry) -> Result<Upsert, String> {
-    let project_id = resolve_project(db, &entry.project).await;
-    let exists = id_by(db, "notes", "id", &entry.id).await?.is_some();
-    if exists {
-        // An unresolvable project keeps the note's current local project.
-        let changed = sqlx::query(
-            "UPDATE notes SET title = ?, content = ?, position = ?, updated_at = ?, \
-             project_id = COALESCE(?, project_id) \
-             WHERE id = ? AND (title IS NOT ? OR content IS NOT ? OR position IS NOT ? \
-             OR (? IS NOT NULL AND project_id IS NOT ?))",
-        )
-        .bind(&entry.title)
-        .bind(&entry.content)
-        .bind(entry.position)
-        .bind(&entry.updated_at)
-        .bind(&project_id)
-        .bind(&entry.id)
-        .bind(&entry.title)
-        .bind(&entry.content)
-        .bind(entry.position)
-        .bind(&project_id)
-        .bind(&project_id)
-        .execute(db)
-        .await
-        .map_err(|e| e.to_string())?
-        .rows_affected()
-            > 0;
-        return Ok(if changed {
-            Upsert::Updated
-        } else {
-            Upsert::Unchanged
-        });
-    }
-    sqlx::query(
-        "INSERT INTO notes (id, title, content, project_id, position, created_at, updated_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?)",
-    )
-    .bind(&entry.id)
-    .bind(&entry.title)
-    .bind(&entry.content)
-    .bind(&project_id)
-    .bind(entry.position)
-    .bind(&entry.created_at)
-    .bind(&entry.updated_at)
     .execute(db)
     .await
     .map_err(|e| e.to_string())?;

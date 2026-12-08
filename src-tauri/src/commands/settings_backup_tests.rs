@@ -372,6 +372,7 @@ async fn notes_merge_by_id_and_relink_projects() {
             name: "puppeteer".into(),
             path: "/other/puppeteer".into(),
         }),
+        work: Default::default(),
     };
     assert_eq!(import_note(&db, &note).await.unwrap(), Upsert::Created);
     assert_eq!(import_note(&db, &note).await.unwrap(), Upsert::Unchanged);

@@ -27,6 +27,7 @@ import * as projectsStore from './lib/projects-store.mjs';
 import { readRunTranscript, renderTranscript, findSnippet } from './lib/transcript.mjs';
 import { fileTree, gitStatus, gitDiff } from './lib/project.mjs';
 import { runOnServer } from './lib/ssh.mjs';
+import { noteTools } from './lib/note-tools.mjs';
 import { slackThreadTools } from './lib/slack-thread-tools.mjs';
 import { scheduleTools } from './lib/schedule-tools.mjs';
 import { sessionTools } from './lib/session-tools.mjs';
@@ -83,80 +84,8 @@ const fmtTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${
 // Each: { description, inputSchema (JSON Schema), handler(args) -> string }.
 
 const tools = {
-  notes_list: {
-    description:
-      'List Puppeteer quick notes (markdown scratchpad). Defaults to the current project; pass scope="all" for every project. Returns id, title, a short preview and the linked session (run) ids.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        scope: { type: 'string', enum: ['project', 'all'], description: 'project (default) or all' },
-        limit: { type: 'integer', minimum: 1, maximum: 200 },
-      },
-    },
-    handler: (a) => {
-      const rows = store.listNotes(a);
-      if (!rows.length) return 'No notes found.';
-      return rows
-        .map((n) => {
-          const title = n.title || firstLine(n.content) || '(untitled)';
-          const preview = firstLine(n.content).slice(0, 120);
-          const sessions = n.linked_runs ? ` · sessions: ${n.linked_runs}` : '';
-          return `- [${n.id}] ${title}${preview && preview !== title ? ` — ${preview}` : ''} (updated ${n.updated_at})${sessions}`;
-        })
-        .join('\n');
-    },
-  },
-
-  notes_read: {
-    description: 'Read the full markdown body of one note by id (plus the linked session (run) ids, when any).',
-    inputSchema: {
-      type: 'object',
-      properties: { id: { type: 'string' } },
-      required: ['id'],
-    },
-    handler: (a) => {
-      const n = store.readNote(a.id);
-      if (!n) return `Note not found: ${a.id}`;
-      const sessions = n.linked_runs ? `\n- linked_sessions: ${n.linked_runs}` : '';
-      return `# ${n.title || '(untitled)'}${sessions}\n\n${n.content || '(empty)'}`;
-    },
-  },
-
-  notes_create: {
-    description:
-      'Create a new quick note. Links to the current project by default; pass project="<id or name>" for another project, or scope="global" for a project-less note. Use this to persist decisions, specs or context for later sessions.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        content: { type: 'string', description: 'Markdown body' },
-        title: { type: 'string', description: 'Optional short title' },
-        scope: { type: 'string', enum: ['project', 'global'] },
-        project: { type: 'string', description: 'Project id or name (see projects_list); overrides scope' },
-      },
-      required: ['content'],
-    },
-    handler: (a) => {
-      const n = store.createNote(a);
-      return `Created note ${n.id}.`;
-    },
-  },
-
-  notes_update: {
-    description: 'Replace a note\'s title and/or content. Omitted fields are left unchanged.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        id: { type: 'string' },
-        title: { type: 'string' },
-        content: { type: 'string' },
-      },
-      required: ['id'],
-    },
-    handler: (a) => {
-      store.updateNote(a);
-      return `Updated note ${a.id}.`;
-    },
-  },
+  // notes_list / read / create / update carry the work fields (lib/note-tools.mjs).
+  ...noteTools({ firstLine }),
 
   notes_append: {
     description: 'Append a markdown block to an existing note (adds a blank line separator).',

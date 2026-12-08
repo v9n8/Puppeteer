@@ -44,8 +44,9 @@ function db() {
 
 const nowIso = () => new Date().toISOString();
 
-// Shared with slack-store.mjs (same handle, same transaction / id / scope rules).
-export { db, tx, normIds, requireProject, nowRfc3339 };
+// Shared with slack-store.mjs (same handle, same transaction / id / scope rules)
+// and note-fields.mjs (the linked-sessions column).
+export { db, tx, normIds, requireProject, nowRfc3339, NOTE_LINKS };
 
 /**
  * Current UTC time in the exact shape of Rust's `chrono::Utc::now().to_rfc3339()`
@@ -181,26 +182,6 @@ function linkedRunsCol(links, col, alias) {
     ORDER BY l.linked_at, l.run_id)) AS linked_runs`;
 }
 const NOTE_LINKS = linkedRunsCol('note_runs', 'note_id', 'n');
-
-export function listNotes({ scope = 'project', limit = 50 } = {}) {
-  const projectId = process.env.PUPPETEER_PROJECT_ID || null;
-  const lim = Math.max(1, Math.min(200, Number(limit) || 50));
-  if (scope === 'project' && projectId) {
-    return db()
-      .prepare(
-        `SELECT n.id, n.title, n.content, n.project_id, n.updated_at, ${NOTE_LINKS}
-         FROM notes n WHERE n.project_id = ?
-         ORDER BY n.position ASC, n.updated_at DESC LIMIT ?`,
-      )
-      .all(projectId, lim);
-  }
-  return db()
-    .prepare(
-      `SELECT n.id, n.title, n.content, n.project_id, n.updated_at, ${NOTE_LINKS}
-       FROM notes n ORDER BY n.position ASC, n.updated_at DESC LIMIT ?`,
-    )
-    .all(lim);
-}
 
 export function readNote(id) {
   if (!id) throw new Error('note id is required');

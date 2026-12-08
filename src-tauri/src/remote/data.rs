@@ -684,6 +684,7 @@ mod tests {
             created_at: "c".into(),
             updated_at: "u".into(),
             linked_run_count: 0,
+            work: Default::default(),
         });
         assert_eq!(row.preview.chars().count(), NOTE_PREVIEW_CHARS);
         let v = serde_json::to_value(&row).unwrap();

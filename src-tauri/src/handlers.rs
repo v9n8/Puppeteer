@@ -117,7 +117,8 @@ macro_rules! register_commands {
         };
         use crate::commands::item_links::{link_item_run, list_item_runs, list_run_items, unlink_item_run};
         use crate::commands::notes::{
-            add_note, delete_note, delete_notes, list_notes, reorder_notes, set_note_project, update_note,
+            add_note, delete_note, delete_notes, list_notes, reorder_notes, set_note_fields, set_note_project,
+            update_note,
         };
         use crate::commands::secret_vault::{
             rd_copy_secret, secret_note_copy, secret_note_create, secret_note_delete, secret_note_from_note, secret_note_reveal, secret_note_set_project,
@@ -407,6 +408,7 @@ macro_rules! register_commands {
             delete_note,
             delete_notes,
             reorder_notes,
+            set_note_fields,
             secret_vault_status,
             secret_vault_setup,
             secret_vault_unlock,
