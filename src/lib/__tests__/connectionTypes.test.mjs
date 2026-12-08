@@ -64,7 +64,7 @@ const EVIDENCE = {
     azure: [['sidecar-mcp/index.mjs', 'cloud_accounts_list'], ['sidecar-mcp/lib/store.mjs', "'azure_accounts'"]],
   },
   googleMcp: {
-    google: [['src-tauri/src/runs/broker/mcp_creds.rs', 'FROM google_accounts']],
+    google: [['src-tauri/src/runs/broker/proxy/google.rs', 'FROM google_accounts']],
   },
   calendar: {
     google: [['src-tauri/src/commands/gcalendar.rs', 'FROM google_accounts']],
