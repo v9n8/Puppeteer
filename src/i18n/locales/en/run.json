@@ -585,5 +585,8 @@
   "mcpResetAsk": "Every MCP server you switched for this session follows the Project again.",
   "mentionSourceHint": "Sent as text — the agent decides whether to use it",
   "mentionKindSkill": "Skill",
-  "mentionKindMcp": "MCP"
+  "mentionKindMcp": "MCP",
+  "slashScopeGlobal": "Global (~/.claude) — available in every project",
+  "slashScopePlugin": "Plugin — available in every project",
+  "slashAlsoGlobal": "Also in Global (~/.claude)"
 }

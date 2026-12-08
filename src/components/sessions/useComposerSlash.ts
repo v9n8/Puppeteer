@@ -1,11 +1,46 @@
 // The composer's slash-command palette: the session's command list, the query
 // at the caret, and inserting a picked command in front of the prompt.
-// Matching rules live in lib/slashPalette (shared with the Controller web).
+// Matching rules live in lib/slashPalette (shared with the Controller web);
+// the Global / plugin badges come from lib/slashScopes over `library_scan`.
 // Split out of useRunComposer.
-import { ref, computed, nextTick, type Ref } from 'vue'
+import { ref, computed, nextTick, shallowReactive, watch, type Ref } from 'vue'
 import type { StreamEntry } from '@/lib/streamEvents'
+import { invoke } from '@/lib/tauri'
+import { CMD_LIBRARY_SCAN, type DiskItem } from '@/lib/libraryDisk'
 import { insertSlashCommand, matchSlashCommands, slashQueryAt } from '@/lib/slashPalette'
+import { slashRows as toSlashRows, slashScopeIndex } from '@/lib/slashScopes'
 import type { RunSessionCore } from './useRunSessionCore'
+
+// Project ids are UUIDs, so this key never clashes with one.
+const GLOBAL_KEY = '~global'
+// Last good scan per scope, shared by every composer (split view included):
+// a reopened palette shows its badges at once while the refresh runs behind.
+const scanCache = shallowReactive(new Map<string, DiskItem[]>())
+// One scan at a time across composers; an open during a scan is skipped, the next open refreshes.
+let scanInFlight = false
+
+// Disk changes (a skill added or renamed) show up the next time the palette opens.
+// A failed scan keeps the last good result; the palette works without badges.
+async function refreshSlashScope(projectId: string | undefined): Promise<void> {
+  if (scanInFlight) return
+  scanInFlight = true
+  try {
+    const [global, project] = await Promise.allSettled([
+      invoke<DiskItem[]>(CMD_LIBRARY_SCAN, { scope: 'global' }),
+      projectId
+        ? invoke<DiskItem[]>(CMD_LIBRARY_SCAN, { scope: 'project', projectId })
+        : Promise.resolve<DiskItem[]>([]),
+    ])
+    if (global.status === 'fulfilled') scanCache.set(GLOBAL_KEY, global.value)
+    else console.warn('[slashScope] global scan failed', projectId, global.reason)
+    if (projectId) {
+      if (project.status === 'fulfilled') scanCache.set(projectId, project.value)
+      else console.warn('[slashScope] project scan failed', projectId, project.reason)
+    }
+  } finally {
+    scanInFlight = false
+  }
+}
 
 export interface ComposerSlashDeps {
   composerEl: Ref<HTMLTextAreaElement | null>
@@ -14,7 +49,7 @@ export interface ComposerSlashDeps {
 }
 
 export function useComposerSlash(core: RunSessionCore, deps: ComposerSlashDeps) {
-  const { live, session, effectiveEngine } = core
+  const { t, live, session, project, effectiveEngine } = core
   const { composerEl, followUpInput, historyEntries } = deps
 
   // Claude advertises commands on system.init. Prefer the live session's list;
@@ -68,5 +103,15 @@ export function useComposerSlash(core: RunSessionCore, deps: ComposerSlashDeps) 
     })
   }
 
-  return { slashOpen, slashIndex, slashItems, detectSlash, selectSlash }
+  // `detectSlash` sets `slashOpen` on every keystroke; the watch fires only on a
+  // change, so typing in an open palette never scans again.
+  watch(slashOpen, (open) => { if (open) void refreshSlashScope(project.value?.id) })
+  const slashScope = computed(() => slashScopeIndex(
+    scanCache.get(GLOBAL_KEY) ?? [],
+    project.value ? scanCache.get(project.value.id) ?? [] : [],
+    effectiveEngine.value,
+  ))
+  const slashRows = computed(() => toSlashRows(slashItems.value, slashScope.value, t('run.slashAlsoGlobal')))
+
+  return { slashOpen, slashIndex, slashItems, slashRows, detectSlash, selectSlash }
 }

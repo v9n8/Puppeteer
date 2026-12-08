@@ -585,5 +585,8 @@
   "mcpResetAsk": "Mọi MCP server bạn đã bật/tắt riêng cho session này sẽ theo Project trở lại.",
   "mentionSourceHint": "Gửi dạng chữ — agent tự quyết có dùng hay không",
   "mentionKindSkill": "Skill",
-  "mentionKindMcp": "MCP"
+  "mentionKindMcp": "MCP",
+  "slashScopeGlobal": "Global (~/.claude) — dùng được ở mọi project",
+  "slashScopePlugin": "Plugin — dùng được ở mọi project",
+  "slashAlsoGlobal": "Cũng có bản Global (~/.claude)"
 }

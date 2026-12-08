@@ -6,7 +6,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   Play, Square, FileText, Send, FolderClosed, Sparkles, ChevronDown, X,
-  Paperclip, Clock, Pencil, Gauge, MessageSquareText, BookOpen, Server,
+  Paperclip, Clock, Pencil, Gauge, MessageSquareText, BookOpen, Server, Globe, Puzzle,
 } from 'lucide-vue-next'
 import AppSelect from '@/components/AppSelect.vue'
 import CapturePicker from '@/components/CapturePicker.vue'
@@ -36,7 +36,7 @@ const {
   removePendingFile, onPickFiles, onComposerPaste, removePendingImage, chatEligible,
   chatPlaceholder, chatSendLabel, primaryDisabled, handlePrimaryAction,
   startComposerDrag, resetComposerHeight, composerEl, mentionOpen, mentionIndex, slashOpen,
-  slashIndex, slashItems, selectSlash, onComposerInput, mentionItems, selectMention, mentionChipResolve, ensureProjectFiles,
+  slashIndex, slashItems, slashRows, selectSlash, onComposerInput, mentionItems, selectMention, mentionChipResolve, ensureProjectFiles,
   insertCaptureRef, composerChecklist, applyChecklist, linkPicked,
   onComposerKeydown, handleSendFollowUp, handleCancel, stopping, turnBusy, queuedMessages, queueNotice, handleQueue,
   sendQueuedNow, removeQueuedMessage, editingQueuedId, queuedEditText, startQueuedEdit, saveQueuedEdit,
@@ -129,15 +129,27 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
       >
         <ul class="py-1 text-xs">
           <li
-            v-for="(cmd, i) in slashItems"
-            :key="cmd"
+            v-for="(row, i) in slashRows"
+            :key="row.name"
             class="flex items-center gap-2 px-3 py-1.5 cursor-pointer font-mono"
             :class="i === slashIndex ? 'bg-primary/15 text-foreground' : 'text-foreground/80 hover:bg-muted'"
-            @mousedown.prevent="selectSlash(cmd)"
+            @mousedown.prevent="selectSlash(row.name)"
             @mouseenter="slashIndex = i"
           >
             <span class="text-primary">/</span>
-            <span class="truncate">{{ cmd }}</span>
+            <!-- InfoTip has several root nodes and an inline-flex shrink-0 trigger, so the name truncates by its own cap -->
+            <InfoTip v-if="row.tip" :text="row.tip">
+              <template #trigger><span class="block max-w-56 truncate">{{ row.name }}</span></template>
+            </InfoTip>
+            <span v-else class="truncate">{{ row.name }}</span>
+            <span v-if="row.badge" class="ml-auto inline-flex shrink-0 text-muted-foreground">
+              <InfoTip :text="t(row.badge === 'global' ? 'run.slashScopeGlobal' : 'run.slashScopePlugin')">
+                <template #trigger>
+                  <Globe v-if="row.badge === 'global'" class="h-3 w-3" />
+                  <Puzzle v-else class="h-3 w-3" />
+                </template>
+              </InfoTip>
+            </span>
           </li>
         </ul>
       </div>
