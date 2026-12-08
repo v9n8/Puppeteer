@@ -259,8 +259,8 @@ fn sensitive_commands_are_audited() {
 #[test]
 fn local_only_and_audited_commands_are_registered() {
     // A renamed command would silently fall off the list.
-    let lib = include_str!("../lib.rs");
-    let handler = &lib[lib.find("generate_handler![").expect("generate_handler! in lib.rs")..];
+    let lib = include_str!("../handlers.rs");
+    let handler = &lib[lib.find("generate_handler![").expect("generate_handler! in handlers.rs")..];
     for name in LOCAL_ONLY_COMMANDS.iter().chain(AUDITED_COMMANDS) {
         assert!(
             handler.lines().any(|l| l.trim().trim_end_matches(',').rsplit("::").next() == Some(name)),
@@ -319,8 +319,8 @@ fn the_invoke_gate_refuses_only_the_bridge() {
 
 #[test]
 fn the_invoke_gate_is_installed() {
-    let lib = include_str!("../lib.rs");
-    assert!(lib.contains(".invoke_handler(remote::guard::gated(tauri::generate_handler!["), "lib.rs must wrap generate_handler! with guard::gated");
+    let lib = include_str!("../handlers.rs");
+    assert!(lib.contains(".invoke_handler(remote::guard::gated(tauri::generate_handler!["), "handlers.rs must wrap generate_handler! with guard::gated");
 }
 
 /// Tauri capability windows: exact labels or a trailing-`*` glob here.

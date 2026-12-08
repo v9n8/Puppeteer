@@ -61,7 +61,7 @@ test('the Unread filter keeps unread rows, and the row open now', () => {
 })
 
 test('the backend lists unread runs of every project, and marks a whole project read', () => {
-  const lib = read('../src-tauri/src/lib.rs')
+  const lib = read('../src-tauri/src/handlers.rs')
   assert.match(lib, /runs::unread::list_unread_runs,/)
   assert.match(lib, /runs::unread::mark_project_runs_read,/)
   const store = read('stores/unreadRuns.ts')

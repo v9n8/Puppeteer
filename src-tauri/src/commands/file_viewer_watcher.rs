@@ -386,7 +386,7 @@ mod tests {
 
     #[test]
     fn the_commands_are_registered_and_local_only() {
-        let lib = include_str!("../lib.rs");
+        let lib = concat!(include_str!("../lib.rs"), include_str!("../handlers.rs"));
         for name in ["start_file_viewer_watch", "stop_file_viewer_watch"] {
             assert!(lib.contains(&format!("file_viewer_watcher::{name},")), "{name} is not in generate_handler!");
             assert!(crate::remote::guard::is_local_only_command(name), "{name}");

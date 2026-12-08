@@ -309,7 +309,7 @@ mod tests {
 
     #[test]
     fn the_commands_are_registered_local_only_and_hooked() {
-        let lib = include_str!("../lib.rs");
+        let lib = concat!(include_str!("../lib.rs"), include_str!("../handlers.rs"));
         for name in ["permission_focus_capture", "permission_focus_release"] {
             assert!(lib.contains(&format!("permission_focus::{name},")), "{name} is not in generate_handler!");
             assert!(crate::remote::guard::is_local_only_command(name), "{name}");

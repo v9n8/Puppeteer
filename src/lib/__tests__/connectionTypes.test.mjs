@@ -84,7 +84,7 @@ test('registry: unique ids, every type has a validate command and at least one c
 })
 
 test('registry: validate commands are registered Tauri commands the type already calls', () => {
-  const lib = read('src-tauri/src/lib.rs')
+  const lib = read('src-tauri/src/handlers.rs')
   const handler = lib.slice(lib.indexOf('generate_handler!['))
   for (const t of CONNECTION_TYPES) {
     assert.match(handler, new RegExp(`\\b${t.validateCommand},`), `${t.validateCommand} not in generate_handler`)

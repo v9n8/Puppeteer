@@ -13,7 +13,7 @@
 //! feature, or the command name the relay handler sees (a plugin call such as
 //! `plugin:event|emit` can make the bridge run something else). Three gates:
 //!
-//! - [`refuses_invoke`]: the app's `invoke_handler` (lib.rs) refuses every
+//! - [`refuses_invoke`]: the app's `invoke_handler` (handlers.rs) refuses every
 //!   [`is_local_only_command`] coming from the bridge, whatever route it took.
 //!   The relay handler checks the same names first (defence in depth), and
 //!   audits those plus the sensitive ones it lets through ([`audited_command`]).

@@ -618,7 +618,7 @@ mod tests {
 
     #[test]
     fn the_commands_are_registered_and_remote_may_call_them() {
-        let lib = include_str!("../lib.rs");
+        let lib = include_str!("../handlers.rs");
         for name in ["list_interrupted_runs", "dismiss_interrupted_runs", "resume_interrupted_runs"] {
             assert!(lib.contains(&format!("runs::interrupted::{name},")), "{name} is not in generate_handler!");
             assert!(!crate::remote::guard::is_local_only_command(name), "{name}");

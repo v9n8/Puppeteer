@@ -246,7 +246,7 @@ mod tests {
     #[test]
     fn a_remote_desktop_may_read_the_skipped_servers() {
         // Names of servers the session view shows anyway; read-only.
-        let lib = include_str!("../lib.rs");
+        let lib = include_str!("../handlers.rs");
         assert!(lib.contains("runs::mcp_blocked::list_run_mcp_skipped,"));
         assert!(!crate::remote::guard::is_local_only_command("list_run_mcp_skipped"));
     }
