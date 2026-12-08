@@ -251,6 +251,7 @@ fn sensitive_commands_are_audited() {
         "list_project_sync_conflicts",
         "read_sync_conflict_sides",
         "get_run_edit_records",
+        "ssh_agent_status",
     ] {
         assert!(!audited_command(name), "{name}");
     }

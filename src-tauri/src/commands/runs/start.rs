@@ -372,6 +372,9 @@ pub(crate) async fn start_run_inner(
             &permission_mode,
         )
         .await?;
+        if let Some(n) = ssh_access.as_ref().and_then(|g| g.notice()) {
+            log_buf.lock().await.push_str(n);
+        }
         // Honor a custom claude binary if the user configured one; default uses
         // the SDK's bundled CLI (both read the same Keychain login).
         if claude_path != "claude" && !claude_path.trim().is_empty() {
@@ -576,6 +579,9 @@ pub(crate) async fn start_run_inner(
         &permission_mode,
     )
     .await?;
+    if let Some(n) = ssh_access.as_ref().and_then(|g| g.notice()) {
+        log_buf.lock().await.push_str(n);
+    }
     codex.apply_env(&mut cmd);
     apply_codex_home(&mut cmd, codex_account.as_ref().map(|a| a.home_dir.as_str()));
     codex_plan_mode::spawn_env(&mut cmd, &payload.run_id, &permission_mode, false);

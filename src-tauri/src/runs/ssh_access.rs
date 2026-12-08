@@ -21,6 +21,11 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 use tokio::process::Command;
 
+mod agent_core;
+mod agent_leases;
+pub(crate) mod owner_acl;
+pub(crate) mod win_agent;
+
 /// One project-mapped server, ready to render into an ssh config `Host` block.
 ///
 /// NO passphrase field by construction (SEC-301): the passphrase never reaches
@@ -124,14 +129,14 @@ pub fn build_ssh_config(
             }
             // Key-auth servers use the per-run agent (holds ssh-add'ed keys).
             if let Some(sock) = per_run_sock.filter(|p| !p.is_empty()) {
-                out.push_str(&format!("    IdentityAgent {}\n", ssh_config_value(sock)));
+                out.push_str(&format!("    IdentityAgent {}\n", ssh_config_value(&agent_core::agent_value(sock))));
             }
         } else if s.auth_method == "agent" {
             // Agent-auth servers inherit the user's OWN agent, not the empty
             // per-run one (SRS §3.3). No user agent → no IdentityAgent → ssh
             // fails cleanly rather than silently against a keyless agent.
             if let Some(sock) = user_sock.filter(|p| !p.is_empty()) {
-                out.push_str(&format!("    IdentityAgent {}\n", ssh_config_value(sock)));
+                out.push_str(&format!("    IdentityAgent {}\n", ssh_config_value(&agent_core::agent_value(sock))));
             }
         }
         out.push('\n');
@@ -275,6 +280,17 @@ pub struct SshAccessGuard {
     /// Background-process registration of the agent; released after the kill
     /// below, so an agent that survives it is listed as a leftover.
     _proc: Option<crate::procs::ProcGuard>,
+    /// Windows: this run's hold on identities in the user's agent service.
+    lease: Option<u64>,
+    /// Run-log line about keys that could not be loaded (Windows).
+    notice: Option<String>,
+}
+
+impl SshAccessGuard {
+    /// Run-log line for the caller to push once its log exists.
+    pub fn notice(&self) -> Option<&str> {
+        self.notice.as_deref()
+    }
 }
 
 impl Drop for SshAccessGuard {
@@ -285,6 +301,11 @@ impl Drop for SshAccessGuard {
             unsafe {
                 libc::kill(pid as i32, libc::SIGTERM);
             }
+        }
+        // Windows: remove the run's identities from the agent service, then the dir.
+        if let Some(lease) = self.lease.take() {
+            win_agent::release(lease, std::mem::take(&mut self.dir));
+            return;
         }
         // Remove the temp dir (config + agent socket). Best-effort.
         let _ = std::fs::remove_dir_all(&self.dir);
@@ -326,6 +347,14 @@ pub async fn prepare_ssh_access(
         .map_err(|e| format!("no app data dir: {e}"))?;
     let dir = base.join("ssh-runs").join(run_id);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    if cfg!(windows) {
+        let user_sock = std::env::var("SSH_AUTH_SOCK").ok();
+        let secret = |id: &str| crate::secrets::get_server_secret(id).passphrase;
+        let managed = |p: &str| crate::commands::vps_servers::is_managed_key_path(app, p);
+        let w = win_agent::prepare_run(&dir, &mapped, user_sock.as_deref(), resolve_askpass(app), managed, secret).await?;
+        cmd.env("PUPPETEER_SSH_CONFIG", &w.config_path);
+        return Ok(Some(SshAccessGuard { agent_pid: None, dir, _proc: None, lease: Some(w.lease), notice: w.notice }));
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -394,6 +423,8 @@ pub async fn prepare_ssh_access(
         agent_pid,
         dir,
         _proc: proc,
+        lease: None,
+        notice: None,
     }))
 }
 
@@ -408,16 +439,13 @@ async fn spawn_agent(sock_path: &std::path::Path) -> Option<u32> {
         .arg(sock_path)
         .output()
         .await;
-    match out {
-        Ok(o) if o.status.success() => {
-            let text = String::from_utf8_lossy(&o.stdout);
-            parse_agent_pid(&text)
-        }
-        Ok(_) | Err(_) => {
-            eprintln!("puppeteer: ssh-agent failed to start for run (transparent ssh degraded)");
-            None
-        }
-    }
+    let result = match out {
+        Ok(o) => agent_core::classify_agent_output(o.status.success(), parse_agent_pid(&String::from_utf8_lossy(&o.stdout))),
+        Err(_) => Err("ssh-agent could not be started"),
+    };
+    result
+        .map_err(|why| eprintln!("puppeteer: ssh-agent failed to start for run (transparent ssh degraded): {why}"))
+        .ok()
 }
 
 /// Parse the `SSH_AGENT_PID=<n>;` line ssh-agent prints on stdout.
@@ -475,13 +503,13 @@ async fn add_key(app: &AppHandle, _db: &Db, sock_path: &std::path::Path, server_
 /// dev fallback.
 fn resolve_askpass(app: &AppHandle) -> Option<PathBuf> {
     if let Ok(p) = std::env::var("PUPPETEER_SHIM_DIR") {
-        let cand = PathBuf::from(p).join("puppeteer-askpass");
+        let cand = PathBuf::from(p).join(agent_core::askpass_name(cfg!(windows)));
         if cand.exists() {
             return Some(cand);
         }
     }
     if let Ok(res) = app.path().resource_dir() {
-        let cand = res.join("sidecar-proxy").join("puppeteer-askpass");
+        let cand = res.join("sidecar-proxy").join(agent_core::askpass_name(cfg!(windows)));
         if cand.exists() {
             return Some(cand);
         }
@@ -489,7 +517,7 @@ fn resolve_askpass(app: &AppHandle) -> Option<PathBuf> {
     let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("sidecar-proxy")
-        .join("puppeteer-askpass");
+        .join(agent_core::askpass_name(cfg!(windows)));
     if dev.exists() {
         Some(dev)
     } else {

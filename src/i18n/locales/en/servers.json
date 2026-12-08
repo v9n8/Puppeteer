@@ -53,6 +53,8 @@
     "passphraseUnchanged": "•••••• (unchanged)",
     "passphraseOptional": "optional",
     "passphraseHint": "Stored in the OS keychain only. Leave blank to keep the existing value.",
+    "agentUnavailableTitle": "Runs can't use this key yet",
+    "agentUnavailableBody": "Windows keeps passphrase keys in the \"OpenSSH Authentication Agent\" service, which is not running. An administrator enables and starts it once in PowerShell:",
     "connection": "Connection",
     "testing": "Testing…",
     "saveFirst": "Save first to enable testing",

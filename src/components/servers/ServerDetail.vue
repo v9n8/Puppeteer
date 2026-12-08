@@ -20,6 +20,7 @@ import { relativeAge } from '@/lib/itemText'
 import ServerProjects from '@/components/servers/ServerProjects.vue'
 import { splitTags } from '@/lib/listGroups'
 import { addTags, joinTags, serverStatus, sshCommand } from '@/lib/serverRows'
+import { ENABLE_AGENT_COMMAND, showAgentWarning, type SshAgentStatus } from '@/lib/sshAgentWarning'
 import {
   useServersStore,
   type AuthMethod,
@@ -75,6 +76,16 @@ const saving = ref(false)
 const validationError = ref<{ field: Field; message: string } | null>(null)
 
 const isKey = computed(() => authMethod.value === 'key')
+
+// Windows: a passphrase key needs the OpenSSH agent service (AU-30). Asked once,
+// when the form first shows key auth; `not_applicable` off Windows.
+const agentStatus = ref<SshAgentStatus | null>(null)
+watch(isKey, async (key) => {
+  if (key && !agentStatus.value) agentStatus.value = await store.agentStatus()
+}, { immediate: true })
+const agentWarning = computed(() => showAgentWarning(agentStatus.value, {
+  isKey: isKey.value, hasStoredPassphrase: hasStoredPassphrase.value, typedPassphrase: passphrase.value,
+}))
 
 function snapshot(): string {
   return JSON.stringify([
@@ -395,6 +406,11 @@ const labelClass = 'text-2xs font-medium text-muted-foreground uppercase trackin
               :placeholder="hasStoredPassphrase ? t('servers.editor.passphraseUnchanged') : t('servers.editor.passphraseOptional')"
               class="font-mono"
             />
+            <Banner v-if="agentWarning" tone="warning">
+              <p class="font-medium">{{ t('servers.editor.agentUnavailableTitle') }}</p>
+              <p>{{ t('servers.editor.agentUnavailableBody') }}</p>
+              <code class="mt-1 block select-all break-all font-mono text-2xs">{{ ENABLE_AGENT_COMMAND }}</code>
+            </Banner>
           </div>
         </DetailSection>
 

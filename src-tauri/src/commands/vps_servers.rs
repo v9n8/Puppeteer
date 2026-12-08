@@ -195,8 +195,11 @@ fn set_private_permissions(path: &Path, mode: u32) {
     }
     #[cfg(not(unix))]
     {
+        // Windows: owner-only ACL instead of the mode (Win32 ssh ignores a key `Users` can read).
         let _ = mode;
-        let _ = path;
+        if let Err(e) = crate::runs::ssh_access::owner_acl::restrict_to_owner(path) {
+            eprintln!("puppeteer: could not restrict a server key file to its owner: {e}");
+        }
     }
 }
 

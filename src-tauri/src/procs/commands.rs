@@ -246,7 +246,7 @@ pub fn install(app: &tauri::App, app_data_dir: &std::path::Path) {
         let marker = ssh_runs.to_string_lossy().to_string();
         let agents: Vec<(u32, String)> = rows
             .iter()
-            .filter(|r| r.command.contains("ssh-agent") && r.command.contains(&marker))
+            .filter(|r| is_run_agent(&r.command, &marker))
             .map(|r| (r.pid, r.start.clone()))
             .collect();
         if !agents.is_empty() {
@@ -255,6 +255,8 @@ pub fn install(app: &tauri::App, app_data_dir: &std::path::Path) {
             });
         }
     }
+    // Windows: identities a crashed run put in the user's agent service.
+    crate::runs::ssh_access::win_agent::sweep_records(&ssh_runs, app_data_dir);
     if let Ok(dirs) = std::fs::read_dir(&ssh_runs) {
         for d in dirs.flatten() {
             let _ = std::fs::remove_dir_all(d.path());
@@ -265,4 +267,26 @@ pub fn install(app: &tauri::App, app_data_dir: &std::path::Path) {
     app.manage(tracker);
     app.manage(super::quit::QuitState::default());
     app.manage(super::dev_servers::DevServers::default());
+}
+
+/// A per-run `ssh-agent` (its socket path under `ssh-runs` is on the command
+/// line). The Windows agent service never matches: its command line has no such
+/// path, and it is the user's, not ours to stop.
+fn is_run_agent(command: &str, marker: &str) -> bool {
+    command.contains("ssh-agent") && command.contains(marker)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_run_agent;
+
+    #[test]
+    fn only_per_run_agents_are_leftovers() {
+        let unix = "/Users/u/Library/Application Support/app/ssh-runs";
+        assert!(is_run_agent(&format!("ssh-agent -a {unix}/r1/agent.sock"), unix));
+        assert!(!is_run_agent("ssh-agent -a /tmp/other.sock", unix));
+        let win = r"C:\Users\u\AppData\Roaming\app\ssh-runs";
+        assert!(!is_run_agent(r"C:\Windows\System32\OpenSSH\ssh-agent.exe", win));
+        assert!(!is_run_agent(r#""C:\Windows\System32\OpenSSH\ssh-agent.exe""#, win));
+    }
 }

@@ -618,6 +618,7 @@ pub fn run() {
             update_vps_server,
             delete_vps_server,
             test_vps_connection,
+            commands::ssh_agent_status::ssh_agent_status,
             list_project_servers,
             list_server_projects,
             map_server_to_project,

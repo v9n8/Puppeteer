@@ -53,6 +53,8 @@
     "passphraseUnchanged": "•••••• (giữ nguyên)",
     "passphraseOptional": "tùy chọn",
     "passphraseHint": "Chỉ lưu trong keychain của hệ điều hành. Để trống để giữ giá trị hiện tại.",
+    "agentUnavailableTitle": "Run chưa dùng được key này",
+    "agentUnavailableBody": "Windows giữ key có passphrase trong service \"OpenSSH Authentication Agent\", service này đang không chạy. Quản trị viên bật và khởi động nó một lần trong PowerShell:",
     "connection": "Kết nối",
     "testing": "Đang kiểm tra…",
     "saveFirst": "Lưu trước để bật kiểm tra",

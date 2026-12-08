@@ -67,6 +67,7 @@ pub(crate) mod transcript_copies;
 pub(crate) mod transcript_lines;
 pub mod settings;
 pub mod settings_backup;
+pub mod ssh_agent_status;
 pub mod skill_proposals;
 pub mod skills;
 pub mod slack_threads;

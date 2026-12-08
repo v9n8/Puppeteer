@@ -555,6 +555,7 @@ pub(crate) async fn resume_run_with(
         }
         buf.push_str(subagent_note.as_deref().unwrap_or_default());
         buf.push_str(compact_note.as_deref().unwrap_or_default());
+        buf.push_str(ssh_access.as_ref().and_then(|g| g.notice()).unwrap_or_default());
     }
 
     let generation = crate::runs::generation::next();

@@ -70,6 +70,15 @@ test('every PATH shim has a Windows .cmd wrapper that runs it with node', () => 
   }
 })
 
+test('the askpass helper has a Windows .cmd wrapper that runs it with node (AU-30)', () => {
+  const dir = path.dirname(fileURLToPath(import.meta.url))
+  assert.ok(fs.readFileSync(path.join(dir, 'puppeteer-askpass'), 'utf8').startsWith('#!/usr/bin/env node'))
+  const cmd = fs.readFileSync(path.join(dir, 'puppeteer-askpass.cmd'), 'utf8')
+  assert.match(cmd, /^@node "%~dp0puppeteer-askpass" %\*\r?$/m)
+  // Only the prompt is forwarded; the passphrase stays in the environment (SEC-301).
+  assert.doesNotMatch(cmd, /PUPPETEER_ASKPASS_PASS/)
+})
+
 test('buildExecRequest: op exec, cwd, the caller env, selectors; no host claim', () => {
   const env = { PUPPETEER_PROJECT_ID: 'p1', PUPPETEER_RUN_ID: 'r1', PUPPETEER_GIT_ACCOUNT: ' work ', PATH: '/usr/bin', NO_COLOR: '1' }
   const { req } = buildExecRequest('glab', ['mr', 'list', '-R', 'https://git.corp.io/g/r'], env, '/repo')

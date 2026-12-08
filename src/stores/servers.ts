@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { invoke } from '@/lib/tauri'
 import { ref } from 'vue'
+import type { SshAgentStatus } from '@/lib/sshAgentWarning'
 
 export type AuthMethod = 'agent' | 'key'
 
@@ -99,6 +100,15 @@ export const useServersStore = defineStore('servers', () => {
     return result
   }
 
+  /** Whether runs can load passphrase keys here (Windows agent service); `null` when unknown. */
+  async function agentStatus(): Promise<SshAgentStatus | null> {
+    try {
+      return await invoke<SshAgentStatus>('ssh_agent_status')
+    } catch {
+      return null
+    }
+  }
+
   // --- Per-project mapping (GĐ2) ---
 
   /** List the servers mapped to a project (server summary + role). */
@@ -134,6 +144,7 @@ export const useServersStore = defineStore('servers', () => {
     updateServer,
     deleteServer,
     testConnection,
+    agentStatus,
     listForProject,
     listProjectsOf,
     mapToProject,
