@@ -7,8 +7,10 @@ import { invoke } from '@/lib/tauri'
 import type { DraftQuote } from '@/lib/quote'
 import { composerWindowLabel } from '@/lib/quoteAppend'
 import {
-  emptyQueue, isDueToSend, loadQueuedImages, queuedPreview, saveQueuedImages, type QueuedDraft, type QueuedMessage,
+  emptyQueue, isDueToSend, loadQueuedImages, queuedPreview, saveQueuedImages, type QueuedDraft, type QueuedImage,
+  type QueuedMessage,
 } from '@/lib/messageQueue'
+import { composerEmptyBesides, returnedDraft, returnPlace } from '@/lib/steerReturn'
 import { turnJustEnded } from '@/lib/backgroundTasks'
 import { codexUnsupportedSlash } from '@/lib/slashCommand'
 import type { EditSession } from '@/lib/editResend'
@@ -33,17 +35,19 @@ export interface ComposerQueueDeps {
   pendingImages: Attachments['pendingImages']
   pendingFiles: Attachments['pendingFiles']
   draftQuotes: Ref<DraftQuote[]>
-  sendMessage: (id: string, take: () => OutgoingMessage, steer?: boolean) => Promise<'sent' | 'declined' | 'failed'>
+  sendMessage: (id: string, take: () => OutgoingMessage, steer?: boolean) => Promise<'sent' | 'declined' | 'failed' | 'returned'>
   budgetIsOver: (engine: string) => Promise<boolean>
   showQuotaNotice: (engine: string) => Promise<boolean>
   focusComposer: () => void
+  /** Put a draft into the composer without saving it as the session's draft. */
+  applyComposerDraft: (draft: ChatDraft) => void
 }
 
 export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) {
   const { t, toast, live, features, currentRunId, currentRun, loadedRunEngine, effectiveEngine, session } = core
   const {
     turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
-    draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer,
+    draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft,
   } = deps
 
   // ── Message queue (UX-25) ─────────────────────────────────────────────────
@@ -77,6 +81,7 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     if (hold === 'failed') return t('run.queueHeldFailed')
     if (hold === 'cancelled') return t('run.queueHeldCancelled')
     if (hold === 'budget') return t('run.queueHeldBudget')
+    if (hold === 'steer') return t('run.queueHeldSteer')
     return t('run.queueWaiting')
   })
 
@@ -115,13 +120,45 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
   // paste folder: the queue in localStorage keeps their paths, not the base64.
   let parking = Promise.resolve()
   async function park(runId: string, draft: QueuedDraft) {
-    const saved = await saveQueuedImages(draft.images, (image) =>
+    queueStore.enqueue(runId, { ...draft, images: await savedImages(runId, draft.images) })
+  }
+
+  async function savedImages(runId: string, images: QueuedImage[]): Promise<QueuedImage[]> {
+    const saved = await saveQueuedImages(images, (image) =>
       invoke<string>('save_pasted_image', { runId, mediaType: image.media_type, data: image.data }))
     if (saved.failed && !toldImageNotSaved) {
       toldImageNotSaved = true
       toast.error(t('run.queueImageNotSaved'))
     }
-    queueStore.enqueue(runId, { ...draft, images: saved.images })
+    return saved.images
+  }
+
+  // A message that was not sent comes back, never lost: a steer the engine
+  // refused (its turn ended first), or one whose fallback follow-up failed.
+  // Typed in the composer: back into it while this run is on screen and the
+  // composer is empty, else the run's first chip. From a chip (`item`): that
+  // chip, first. The queue is held, so no turn end sends it by itself.
+  async function returnMessage(runId: string, message: OutgoingMessage, hold: 'steer' | 'failed', item?: QueuedMessage) {
+    const sameRunOnScreen = currentRunId.value === runId
+    const sentQuoteIds = new Set(message.quotes.map((q) => q.id))
+    const composerEmpty = composerEmptyBesides(
+      { text: followUpInput.value, images: pendingImages.value, files: pendingFiles.value, quotes: draftQuotes.value },
+      sentQuoteIds,
+    )
+    if (returnPlace({ fromQueue: !!item, sameRunOnScreen, composerEmpty }) === 'composer') {
+      applyComposerDraft(returnedDraft(message))
+      if (hold === 'steer') toast.info(t('run.steerReturnedComposer'))
+      return
+    }
+    // Its quote cards leave the composer with it.
+    if (!item && sameRunOnScreen) draftQuotes.value = draftQuotes.value.filter((q) => !sentQuoteIds.has(q.id))
+    let back = item
+    if (!back) {
+      const draft = returnedDraft(message)
+      back = { id: crypto.randomUUID(), draft: { ...draft, images: await savedImages(runId, draft.images) } }
+    }
+    queueStore.requeue(runId, back, hold)
+    if (hold === 'steer') toast.info(t('run.steerReturnedQueue'))
   }
 
   // The message to send, its saved images read back from their files. An image
@@ -232,6 +269,7 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     if (result === 'sent') tellMissing(missing, false)
     else if (result === 'declined') queueStore.requeue(runId, item, 'budget')
     else if (result === 'failed') queueStore.requeue(runId, item, 'failed')
+    else if (result === 'returned') await returnMessage(runId, message, 'steer', item)
   }
 
   function removeQueuedMessage(itemId: string) {
@@ -259,6 +297,6 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
 
   return {
     queueStore, queuedMessages, queueNotice, handleQueue, sendQueuedNow, removeQueuedMessage, editingQueuedId,
-    queuedEditText, startQueuedEdit, saveQueuedEdit, cancelQueuedEdit, refusedSlash,
+    queuedEditText, startQueuedEdit, saveQueuedEdit, cancelQueuedEdit, refusedSlash, returnMessage,
   }
 }

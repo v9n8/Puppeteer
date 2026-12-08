@@ -27,8 +27,10 @@ export interface QueuedMessage {
 /**
  * Why the queue did not send at the last turn end. The chips stay and the
  * composer says why; the next successful turn end, or a manual send, clears it.
+ * `steer`: a steer came back unsent (its turn ended first); only a manual send
+ * clears it, so no turn end sends it behind the user's back.
  */
-export type QueueHold = 'failed' | 'cancelled' | 'budget'
+export type QueueHold = 'failed' | 'cancelled' | 'budget' | 'steer'
 
 export interface MessageQueue {
   items: QueuedMessage[]
@@ -106,10 +108,11 @@ export interface TurnEnd {
  * A turn of the run ended. A successful turn sends the head of the queue, one
  * per turn end, as a normal follow-up; the rest wait for the turn it starts. A
  * failed or cancelled turn, or a blocked budget, keeps every message and holds
- * the queue so the user decides.
+ * the queue so the user decides. A `steer` hold stays whatever the turn end.
  */
 export function onTurnEnd(q: MessageQueue, end: TurnEnd): { queue: MessageQueue; send: QueuedMessage | null } {
   if (!q.items.length) return { queue: q.hold ? emptyQueue() : q, send: null }
+  if (q.hold === 'steer') return { queue: q, send: null }
   let hold: QueueHold | null
   if (end.status === 'failed') hold = 'failed'
   else if (end.status === 'cancelled') hold = 'cancelled'
@@ -129,7 +132,7 @@ export function onTurnEnd(q: MessageQueue, end: TurnEnd): { queue: MessageQueue;
  * cancelled one holds it, as `onTurnEnd` would.
  */
 export function markTurnEnd(q: MessageQueue, status: string): MessageQueue {
-  if (!q.items.length) return q
+  if (!q.items.length || q.hold === 'steer') return q
   if (status === 'done') return { items: q.items, hold: null, due: true }
   if (status === 'failed' || status === 'cancelled') return { items: q.items, hold: status }
   return q
@@ -154,7 +157,7 @@ export function dropDue(q: MessageQueue): MessageQueue {
   return q.due ? { items: q.items, hold: q.hold } : q
 }
 
-const HOLDS: readonly string[] = ['failed', 'cancelled', 'budget']
+const HOLDS: readonly string[] = ['failed', 'cancelled', 'budget', 'steer']
 
 function sanitizeImage(raw: unknown): QueuedImage | null {
   if (!raw || typeof raw !== 'object') return null

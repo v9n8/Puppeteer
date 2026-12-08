@@ -19,3 +19,33 @@ export function parseSteerOutcome(v: unknown): SteerOutcome {
   if (typeof v === 'string' && OUTCOMES.includes(v)) return v as SteerOutcome
   throw new Error(`unexpected steer outcome: ${JSON.stringify(v)}`)
 }
+
+/**
+ * Where a message that was not sent goes back. Typed in the composer: back
+ * into it while this run is on screen and nothing new was typed, else the
+ * run's first chip. From a chip: the same chip, first.
+ */
+export function returnPlace(at: { fromQueue: boolean; sameRunOnScreen: boolean; composerEmpty: boolean }): 'composer' | 'queue' {
+  return !at.fromQueue && at.sameRunOnScreen && at.composerEmpty ? 'composer' : 'queue'
+}
+
+/** A message as the composer handed it over, as a draft again: file paths become attached files. */
+export function returnedDraft<I, Q>(msg: { text: string; images: I[]; filePaths: string[]; quotes: Q[] }) {
+  return {
+    text: msg.text,
+    images: [...msg.images],
+    files: msg.filePaths.map((path) => ({ name: path.split(/[\\/]/).filter(Boolean).pop() ?? path, path })),
+    quotes: [...msg.quotes],
+  }
+}
+
+/**
+ * The composer holds nothing new. The sent message's own quote cards don't
+ * count: they still show while it sends, until it is known to be sent.
+ */
+export function composerEmptyBesides(
+  draft: { text: string; images: unknown[]; files: unknown[]; quotes: { id: string }[] },
+  sentQuoteIds: ReadonlySet<string>,
+): boolean {
+  return !draft.text.trim() && !draft.images.length && !draft.files.length && draft.quotes.every((q) => sentQuoteIds.has(q.id))
+}

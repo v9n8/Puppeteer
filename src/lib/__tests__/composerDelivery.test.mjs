@@ -1,7 +1,8 @@
 // A message on its way out, after the budget and the echo: a steer goes into
 // the turn in flight; one the backend finds no turn for (no_turn / ended) goes
 // out as the normal follow-up it would have been, quotes, images, file paths
-// and budget override included, never asked again.
+// and budget override included, never asked again. One the engine refused
+// comes back as 'returned' with its echo gone, never replayed as a turn.
 // Loads the real useComposerDelivery with its `@/` import rewritten; the run
 // store, live store and resume are stubs that record what was called.
 // Run: node --test src/lib/__tests__/composerDelivery.test.mjs
@@ -30,13 +31,18 @@ const prompt = '> quoted line\n\nfix the test\n\n@/repo/a.ts'
 function setup({ status = 'running', steer = 'steered', sendFails = false } = {}) {
   const calls = []
   const doneCallbacks = new Set()
-  const session = { status }
+  const earlier = { kind: 'assistant', text: 'working on it' }
+  const sent = { kind: 'user', text: prompt, images: [png], echoPending: true }
+  const session = { status, entries: [earlier, sent] }
+  const currentRunId = { value: 'run-1' }
   const deps = {
     live: {
       get: (id) => (id === 'run-1' ? session : undefined),
       onDone: (id, cb) => { doneCallbacks.add(cb); return () => doneCallbacks.delete(cb) },
       noteTurnSent: (id) => calls.push(['noteTurnSent', id]),
+      replaceEntries: (id, entries) => { session.entries = entries },
     },
+    currentRunId,
     runsStore: {
       steerRun: async (...a) => { calls.push(['steer_run', ...a]); return steer },
       sendUserMessage: async (...a) => {
@@ -49,13 +55,12 @@ function setup({ status = 'running', steer = 'steered', sendFails = false } = {}
     loadQuotes: (id) => calls.push(['loadQuotes', id]),
     resume: async (...a) => { calls.push(['resume', ...a]) },
   }
-  const sent = { kind: 'user', text: prompt, images: [png], echoPending: true }
   const { deliver } = useComposerDelivery(deps)
   const go = (over = {}) => deliver('run-1', {
     prompt, images: [png], quotes: [quote], override: true, steer: true, running: true, sent, runEngine: 'codex', ...over,
   })
   const done = (s = 'completed') => { session.status = s; for (const cb of [...doneCallbacks]) cb(s) }
-  return { go, calls, sent, done, doneCallbacks }
+  return { go, calls, sent, done, doneCallbacks, session, earlier, currentRunId }
 }
 
 const names = (calls) => calls.map((c) => c[0])
@@ -79,6 +84,24 @@ test('no turn left in a live session: one normal follow-up, no resume, Rewind tu
   assert.deepEqual(quotes.items, [{ kind: 'text', excerpt: 'quoted line', note: '' }])
   assert.equal(sent.turn, 7)
   assert.match(sent.quoteSet, /^[0-9a-f-]{36}$/)
+})
+
+test('a steer the engine refused comes back: its echo goes, no follow-up, no resume', async () => {
+  const { go, calls, session, earlier } = setup({ steer: 'refused' })
+  assert.equal(await go(), 'returned')
+  assert.deepEqual(names(calls), ['steer_run'])
+  assert.deepEqual(session.entries, [earlier])
+})
+
+test('the session ended while another session is on screen: it comes back, no resume with these picks', async () => {
+  const { go, calls, done, session, earlier, currentRunId } = setup({ steer: 'ended' })
+  const pending = go()
+  currentRunId.value = 'run-2'
+  await new Promise((r) => setTimeout(r, 20))
+  done()
+  assert.equal(await pending, 'returned')
+  assert.deepEqual(names(calls), ['steer_run'])
+  assert.deepEqual(session.entries, [earlier])
 })
 
 test('the session ended: waits for its run:done, then resumes and sends the follow-up', async () => {

@@ -295,3 +295,21 @@ test('isDueToSend: only a due queue with messages, no hold and no turn running',
   assert.equal(isDueToSend({ ...due, hold: 'budget' }, false), false, 'held')
   assert.equal(isDueToSend({ ...due, items: [] }, false), false, 'nothing queued')
 })
+
+test('a returned steer holds the queue through every turn end until the user sends it', () => {
+  const q = requeue(queueOf('second'), { id: 's', draft: draft('steer') }, 'steer')
+  for (const status of ['done', 'failed', 'cancelled']) {
+    assert.deepEqual(onTurnEnd(q, { status, overBudget: false }), { queue: q, send: null })
+    assert.equal(markTurnEnd(q, status), q)
+  }
+  assert.deepEqual(sendDue({ ...q, due: true }, false).send, null)
+  assert.equal(isDueToSend({ ...q, due: true }, false), false)
+  const { queue, item } = takeQueued(q, 's')
+  assert.equal(item.draft.text, 'steer')
+  assert.equal(queue.hold, null)
+})
+
+test('sanitizeQueue: a steer hold survives a reload', () => {
+  const q = requeue(queueOf('a'), { id: 's', draft: draft('steer') }, 'steer')
+  assert.equal(sanitizeQueue(JSON.parse(JSON.stringify(q))).hold, 'steer')
+})

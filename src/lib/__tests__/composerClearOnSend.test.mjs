@@ -13,7 +13,8 @@ const body = src.slice(start, src.indexOf('\n  }\n', start))
 test('the input is cleared inside take, before the send finishes', () => {
   const take = body.slice(body.indexOf('() => {'), body.indexOf('steer,\n'))
   assert.match(take, /followUpInput\.value = ''/)
-  assert.match(take, /return \{ text, images: takePendingImages\(\)/)
+  // Kept as `taken` too: a steer that comes back unsent is given back whole.
+  assert.match(take, /return \(taken = \{ text, images: takePendingImages\(\)/)
   // Nothing else clears it once the send is done.
   assert.equal(body.match(/followUpInput\.value = ''/g).length, 1)
 })

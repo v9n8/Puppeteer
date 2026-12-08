@@ -1024,13 +1024,15 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     if (!hasComposerInput() || !currentRunId.value || sendingFollowUp.value) return
     if (refusedSlash(text)) return
     const quotes = draftQuotes.value
+    const id = currentRunId.value
+    let taken: OutgoingMessage | undefined
     const draft = followUpInput.value
     const result = await sendMessage(
-      currentRunId.value,
+      id,
       () => {
         // Cleared once taken, not after the resume and send: those can take a while.
         followUpInput.value = ''
-        return { text, images: takePendingImages(), filePaths: takePendingFilePaths(), quotes }
+        return (taken = { text, images: takePendingImages(), filePaths: takePendingFilePaths(), quotes })
       },
       steer,
     )
@@ -1038,6 +1040,9 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       // Quotes added while it was sending stay for the next message.
       const sentIds = new Set(quotes.map((q) => q.id))
       draftQuotes.value = draftQuotes.value.filter((q) => !sentIds.has(q.id))
+    } else if (steer && taken && (result === 'returned' || result === 'failed')) {
+      // A steer the engine refused, or whose follow-up failed, is never lost.
+      await returnMessage(id, taken, result === 'returned' ? 'steer' : 'failed')
     } else if (result === 'failed' && !followUpInput.value) {
       // Back for another try, unless a new message was started meanwhile.
       followUpInput.value = draft
@@ -1123,12 +1128,13 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // Send one message to the run on screen: the first message of a fetched run,
   // a follow-up (resuming a finished run), or a steer. `take` hands over the
   // message only once the budget is confirmed, so on a decline it stays where
-  // it was. 'failed' means it may already be echoed in the timeline.
+  // it was. 'failed' means it may already be echoed in the timeline;
+  // 'returned', a steer that was not sent, its echo gone.
   async function sendMessage(
     id: string,
     take: () => OutgoingMessage,
     steer = false,
-  ): Promise<'sent' | 'declined' | 'failed'> {
+  ): Promise<'sent' | 'declined' | 'failed' | 'returned'> {
     const isFetched = currentStatus.value === 'fetched'
     const runEngine =
       (!isFetched && (loadedRunEngine.value || currentRun.value?.engine)) || effectiveEngine.value
@@ -1174,7 +1180,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     }
   }
 
-  const { deliver } = useComposerDelivery({ live, runsStore, noteSentQuotes, loadQuotes, async resume(id, prompt, runEngine, override) {
+  const { deliver } = useComposerDelivery({ live, runsStore, currentRunId, noteSentQuotes, loadQuotes, async resume(id, prompt, runEngine, override) {
     live.setStatus(id, 'running')
     setLocalRunStatus(id, 'running')
     await live.startListening(id, projectId.value)
@@ -1185,10 +1191,10 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // ── Message queue (UX-25): useComposerQueue ───────────────────────────────
   const {
     queueStore, queuedMessages, queueNotice, handleQueue, sendQueuedNow, removeQueuedMessage, editingQueuedId,
-    queuedEditText, startQueuedEdit, saveQueuedEdit, cancelQueuedEdit, refusedSlash,
+    queuedEditText, startQueuedEdit, saveQueuedEdit, cancelQueuedEdit, refusedSlash, returnMessage,
   } = useComposerQueue(core, {
     turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
-    draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer,
+    draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft,
   })
 
   // Permission / question prompts are not handled in this composer: the global
