@@ -1,5 +1,6 @@
 // Pure helpers of the secret notes vault (wrappers in lib/secretVault.ts, backend in
 // src-tauri/src/secret_vault.rs). Kept free of Tauri imports so node:test can load them.
+import type { NoteWorkFields } from './noteWork.ts'
 
 export interface VaultStatus {
   exists: boolean
@@ -13,8 +14,11 @@ export interface VaultStatus {
   auto_lock_secs: number
 }
 
-/** A secret note as listed: never its content (`secretNoteReveal` / `secretNoteCopy`). */
-export interface SecretNoteMeta {
+/**
+ * A secret note as listed: never its content (`secretNoteReveal` / `secretNoteCopy`). The work
+ * fields are sealed with the note and shown only while the vault is unlocked.
+ */
+export interface SecretNoteMeta extends NoteWorkFields {
   id: string
   title: string
   project_id: string | null
