@@ -173,11 +173,13 @@ async function resetDefaults() {
           />
         </div>
 
-        <ul v-if="expanded.has(m.module)" class="divide-y divide-border/40 border-t border-border/40 bg-muted/20">
+        <!-- Tree lines: the trunk sits under the header's chevron (px-3.5 + half its
+             width = 21px); the last row stops it halfway (└). -->
+        <ul v-if="expanded.has(m.module)" class="border-t border-border/40 bg-muted/20">
           <li
             v-for="p in m.props"
             :key="p.id"
-            class="flex items-center gap-3 py-2 pl-9 pr-3.5 transition-colors hover:bg-accent/50"
+            class="relative flex items-center gap-3 py-2 pl-9 pr-3.5 transition-colors hover:bg-accent/50 before:absolute before:inset-y-0 before:left-[21px] before:w-px before:bg-muted-foreground/40 last:before:bottom-1/2 after:absolute after:left-[21px] after:top-1/2 after:h-px after:w-2.5 after:bg-muted-foreground/40"
           >
             <div class="flex min-w-0 flex-1 items-center gap-1.5" :class="p.muted && 'opacity-60'">
               <span class="min-w-0 text-xs text-foreground">{{ t(`features.prop.${p.id}`) }}</span>
