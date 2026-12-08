@@ -22,14 +22,14 @@ use std::path::{Path, PathBuf};
 /// The working trees of `root`'s repository, listed on first use and then kept:
 /// one command call reads git's metadata at most once, however many paths it
 /// checks.
-pub(super) struct WorkTrees<'a> {
+pub(crate) struct WorkTrees<'a> {
     /// Canonical, as every caller in `files.rs` resolves it first.
     root: &'a Path,
     trees: OnceCell<Vec<PathBuf>>,
 }
 
 impl<'a> WorkTrees<'a> {
-    pub(super) fn new(root: &'a Path) -> Self {
+    pub(crate) fn new(root: &'a Path) -> Self {
         Self { root, trees: OnceCell::new() }
     }
 

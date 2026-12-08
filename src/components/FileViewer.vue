@@ -7,7 +7,7 @@
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  FileCode2, AArrowDown, AArrowUp, ExternalLink, FileQuestion, FileWarning, FolderOpen, Code2, Pencil, Save, X, Search, ZoomIn, ZoomOut, Columns2, RefreshCw,
+  FileCode2, AArrowDown, AArrowUp, ExternalLink, FileQuestion, FileWarning, FolderOpen, Code2, Pencil, Save, X, Search, ZoomIn, ZoomOut, Columns2,
 } from 'lucide-vue-next'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import * as pdfjsLib from 'pdfjs-dist'
@@ -17,6 +17,8 @@ import { openPath, revealItemInDir } from '@tauri-apps/plugin-opener'
 import type MarkdownIt from 'markdown-it'
 import { Button, SegmentedControl } from '@/components/ui'
 import ViewerFileName from '@/components/files/ViewerFileName.vue'
+import ViewerReloadButton from '@/components/files/ViewerReloadButton.vue'
+import { useDiskChange } from '@/composables/useDiskChange'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
 import type { QuoteSource } from '@/lib/quote'
 import { isImeKey } from '@/lib/imeKey'
@@ -100,6 +102,7 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 const reloading = ref(false)
 const kind = ref<FileKind>('text')
+const { changedOnDisk, clearDiskChange } = useDiskChange(() => (fileKind(props.path) === 'text' ? props : null), { content, truncated, loading, reloading, error })
 const assetUrl = ref('')
 const absPath = ref('')
 const bodyEl = ref<HTMLElement | null>(null)
@@ -461,6 +464,7 @@ async function saveEdit() {
   try {
     await runsStore.writeProjectFile(props.projectPath, curPath.value, editContent.value)
     content.value = editContent.value
+    clearDiskChange()
     editing.value = false
     // The preview renders the file on disk, so it must re-fetch after a save.
     if (isHtml.value) assetUrl.value = pageUrl(absPath.value)
@@ -682,6 +686,7 @@ async function load() {
     // Never render a partial view for oversized files — the "too large" notice
     // plus an external-editor button replaces the misleadingly incomplete text.
     content.value = res.truncated ? '' : res.content
+    clearDiskChange()
   } catch (e) {
     error.value = String(e)
   } finally {
@@ -726,6 +731,7 @@ async function reload() {
     curPath.value = res.path
     truncated.value = res.truncated
     content.value = res.truncated ? '' : res.content
+    clearDiskChange()
   } catch (e) {
     error.value = String(e)
   } finally {
@@ -938,18 +944,7 @@ defineExpose({ onRevealInFolder, onOpenInApp })
         <Search class="h-3.5 w-3.5" />
       </Button>
       <!-- Reload the file's latest content from disk -->
-      <Button
-        v-if="kind === 'text'"
-        variant="ghost"
-        size="icon-sm"
-        class="shrink-0"
-        :title="t('files.viewer.reloadFromDisk')"
-        :aria-label="t('files.viewer.reloadFromDisk')"
-        :disabled="reloading"
-        @click="reload"
-      >
-        <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': reloading }" />
-      </Button>
+      <ViewerReloadButton v-if="kind === 'text'" :changed="changedOnDisk" :dirty="dirty" :reloading="reloading" @reload="reload" />
       <!-- Edit toggle (text / markdown files only) -->
       <Button
         v-if="editable && !editing"

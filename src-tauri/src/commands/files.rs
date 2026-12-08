@@ -174,7 +174,7 @@ fn preview_allows(root: &Path, path: &Path, trees: &WorkTrees) -> bool {
 
 /// Resolve `file_path` (absolute, or relative to the canonical `root`) to the
 /// canonical path the viewer may read, or why it may not.
-fn resolve_readable(root: &Path, file_path: &str, policy: Option<&RemoteFs>, trees: &WorkTrees) -> Result<PathBuf, String> {
+pub(crate) fn resolve_readable(root: &Path, file_path: &str, policy: Option<&RemoteFs>, trees: &WorkTrees) -> Result<PathBuf, String> {
     // Resolve the requested path: absolute as-is, relative against the root.
     let requested = Path::new(file_path);
     let joined: PathBuf = if requested.is_absolute() {

@@ -15,7 +15,8 @@ const RESET = 'RotateCcw'
 // its label says.
 const CASES = [
   ['components/FileTree.vue', 'files.tree.reload', REFRESH],
-  ['components/FileViewer.vue', 'files.viewer.reloadFromDisk', REFRESH],
+  ['components/files/ViewerReloadButton.vue', 'files.viewer.reloadFromDisk', REFRESH],
+  ['components/files/ViewerReloadButton.vue', 'files.viewer.changedOnDiskHint', REFRESH],
   ['components/BackupImportReport.vue', 'settings.backup.report.reload', REFRESH],
   ['components/import/ConfigImportDialog.vue', 'configImport.refresh', REFRESH],
   ['components/items/ItemSidebar.vue', 'item.reload', REFRESH],

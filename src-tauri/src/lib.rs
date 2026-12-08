@@ -367,6 +367,7 @@ pub fn run() {
             app.manage(db);
             mcp_discovery::commands::start(app.handle());
             app.manage(FileTreeWatchers::default());
+            app.manage(commands::file_viewer_watcher::FileViewerWatchers::default());
             // One warm translation sidecar, shared by the UI and the Inbox API.
             let translate_state = TranslateState::default();
             app.manage(translate_state.clone());
@@ -719,6 +720,8 @@ pub fn run() {
             list_dir,
             set_file_tree_watch,
             stop_file_tree_watch,
+            commands::file_viewer_watcher::start_file_viewer_watch,
+            commands::file_viewer_watcher::stop_file_viewer_watch,
             read_project_file,
             stat_paths,
             write_project_file,

@@ -12,6 +12,7 @@ pub mod clipboard;
 pub mod codex_accounts;
 pub mod codex_sessions;
 pub mod file_tree_watcher;
+pub mod file_viewer_watcher;
 pub mod files;
 pub mod focus;
 pub mod focus_ai;
