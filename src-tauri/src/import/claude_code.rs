@@ -182,9 +182,10 @@ impl Adapter for ClaudeCode {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::project_links::{create_symlink, symlinks_or_skip};
 
     fn tmp(label: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("puppeteer-import-cc-{label}-{}", uuid::Uuid::new_v4()));
@@ -198,7 +199,7 @@ mod tests {
     }
 
     fn ids(report: &ScanReport) -> Vec<(ImportKind, String, String)> {
-        report.candidates.iter().map(|c| (c.kind, c.id.clone(), c.name.clone())).collect()
+        report.candidates.iter().map(|c| (c.kind, slashed(&c.id), c.name.clone())).collect()
     }
 
     #[test]
@@ -218,7 +219,7 @@ mod tests {
         // What the import dialog receives.
         let json = serde_json::to_string(&report).unwrap();
         assert!(!json.contains("SECRET"), "{json}");
-        let by_id = |id: &str| report.candidates.iter().find(|c| c.id == id).unwrap();
+        let by_id = |id: &str| report.candidates.iter().find(|c| slashed(&c.id) == id).unwrap();
         let one = by_id("mcp:one").mcp.as_ref().unwrap();
         assert_eq!(one.args, ["srv", "--api-key=[redacted]", "--header", "X-API-Key: [redacted]"]);
         assert_eq!(by_id("mcp:web").mcp.as_ref().unwrap().url.as_deref(), Some("https://[redacted]@mcp.example.com/mcp?token=[redacted]"));
@@ -228,6 +229,7 @@ mod tests {
 
     #[test]
     fn a_project_yields_one_candidate_per_item_and_skips_the_apps_own_links() {
+        if !symlinks_or_skip("a_project_yields_one_candidate_per_item_and_skips_the_apps_own_links") { return; }
         let base = tmp("project");
         let root = base.join("my app");
         let lib = base.join("appdata");
@@ -243,8 +245,8 @@ mod tests {
         // What Puppeteer installed: links into its app data.
         write(&lib.join("skills/own/SKILL.md"), "---\nname: own\n---\n");
         write(&lib.join("agents/mine.md"), "---\nname: mine\n---\n");
-        std::os::unix::fs::symlink(lib.join("skills/own"), root.join(".claude/skills/own")).unwrap();
-        std::os::unix::fs::symlink(lib.join("agents/mine.md"), root.join(".claude/agents/mine.md")).unwrap();
+        create_symlink(&lib.join("skills/own"), &root.join(".claude/skills/own")).unwrap();
+        create_symlink(&lib.join("agents/mine.md"), &root.join(".claude/agents/mine.md")).unwrap();
 
         let ctx = ScanContext { library_root: lib };
         let report = ClaudeCode.scan(&root, Scope::Project, &ctx);
@@ -260,7 +262,7 @@ mod tests {
                 (ImportKind::Command, "commands:.claude/commands/deploy.md".into(), "deploy".into()),
             ]
         );
-        let by_id = |id: &str| report.candidates.iter().find(|c| c.id == id).unwrap();
+        let by_id = |id: &str| report.candidates.iter().find(|c| slashed(&c.id) == id).unwrap();
         let mcp = by_id("mcp:gh.tools").mcp.as_ref().unwrap();
         assert_eq!((mcp.transport.as_str(), mcp.env_keys.clone()), ("stdio", vec!["GH_TOKEN".to_string()]));
         assert_eq!((mcp.command.as_deref(), mcp.args.clone()), (Some("npx"), vec!["gh".to_string()]));
@@ -291,7 +293,7 @@ mod tests {
         let problems: Vec<_> = report
             .problems
             .iter()
-            .map(|p| (p.path.rsplit('/').next().unwrap().to_string(), p.message.split(' ').take(2).collect::<Vec<_>>().join(" ")))
+            .map(|p| (slashed(&p.path).rsplit('/').next().unwrap().to_string(), p.message.split(' ').take(2).collect::<Vec<_>>().join(" ")))
             .collect();
         assert_eq!(
             problems,

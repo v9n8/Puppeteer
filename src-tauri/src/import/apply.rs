@@ -269,7 +269,7 @@ async fn free_name(db: &Db, kind: ImportKind, base: &str) -> Result<String, Stri
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::import::claude_code::ClaudeCode;
@@ -279,7 +279,8 @@ mod tests {
     use crate::import::gemini::Gemini;
     use crate::import::vscode::VsCode;
     use crate::import::windsurf::Windsurf;
-    use crate::import::{scan, Adapter, Dest, ScanContext, Scope};
+    use crate::commands::project_links::{create_symlink, symlinks_or_skip};
+    use crate::import::{scan, slashed, Adapter, Dest, ScanContext, Scope};
     use sqlx::sqlite::SqlitePoolOptions;
     use std::io::Write;
     use std::sync::{Arc, Mutex};
@@ -368,7 +369,7 @@ mod tests {
         /// As `import_candidates` does for the Library: from the adapter's own scan.
         fn import_files(&self, adapter: &dyn Adapter, picks: &[Pick]) -> Vec<Outcome> {
             let report = adapter.scan(&self.root, Scope::Project, &self.ctx);
-            import_files(&self.files(), &report.candidates, picks)
+            import_files(&self.files(), &report.candidates, &as_scanned(&report.candidates, picks))
         }
 
         /// As `import_candidates` does for the MCP list.
@@ -380,6 +381,12 @@ mod tests {
         async fn names(&self, table: &str) -> Vec<String> {
             sqlx::query_scalar(&format!("SELECT name FROM {table} ORDER BY name")).fetch_all(&self.db).await.unwrap()
         }
+    }
+
+    /// `picks` with the scan's own ids: the tests write ids with `/`, a Windows scan's carry `\`.
+    fn as_scanned(candidates: &[Candidate], picks: &[Pick]) -> Vec<Pick> {
+        let id = |p: &Pick| candidates.iter().find(|c| slashed(&c.id) == p.id).map_or(p.id.clone(), |c| c.id.clone());
+        picks.iter().map(|p| Pick { id: id(p), ..p.clone() }).collect()
     }
 
     fn pick(id: &str) -> Pick {
@@ -394,7 +401,7 @@ mod tests {
     const SKILL: &str = "skills:.windsurf/skills/pdf";
 
     fn summary(outcomes: &[Outcome]) -> Vec<(String, Status, Option<String>)> {
-        outcomes.iter().map(|o| (o.id.clone(), o.status, o.name.clone())).collect()
+        outcomes.iter().map(|o| (slashed(&o.id), o.status, o.name.clone())).collect()
     }
 
     fn no_secrets() -> impl Fn(&str, &HashMap<String, String>, &HashMap<String, String>) -> Result<(), String> + Sync {
@@ -416,7 +423,7 @@ mod tests {
     /// The text a scan of `adapter` read for candidate `id`.
     fn scanned_text(f: &Fixture, adapter: &dyn Adapter, id: &str) -> String {
         let report = adapter.scan(&f.root, Scope::Project, &f.ctx);
-        match &report.candidates.iter().find(|c| c.id == id).unwrap().payload {
+        match &report.candidates.iter().find(|c| slashed(&c.id) == id).unwrap().payload {
             Payload::Text(text) => text.clone(),
             _ => panic!("{id} is not a text candidate"),
         }
@@ -492,10 +499,11 @@ mod tests {
 
     #[tokio::test]
     async fn an_overwritten_link_is_removed_and_its_target_kept() {
+        if !symlinks_or_skip("an_overwritten_link_is_removed_and_its_target_kept") { return; }
         let f = Fixture::new("link").await;
         write(&f.path("elsewhere/style.md"), "shared");
         fs::create_dir_all(f.dest.join(".claude/rules")).unwrap();
-        std::os::unix::fs::symlink(f.path("elsewhere/style.md"), f.dest.join(".claude/rules/style.md")).unwrap();
+        create_symlink(&f.path("elsewhere/style.md"), &f.dest.join(".claude/rules/style.md")).unwrap();
         let got = f.import_files(&Windsurf, &[with(OnConflict::Overwrite, RULE)]);
         assert_eq!(got[0].status, Status::Imported, "{got:?}");
         assert!(!fs::symlink_metadata(f.dest.join(".claude/rules/style.md")).unwrap().file_type().is_symlink());
@@ -505,14 +513,15 @@ mod tests {
 
     #[tokio::test]
     async fn the_source_itself_is_never_overwritten() {
+        if !symlinks_or_skip("the_source_itself_is_never_overwritten") { return; }
         let f = Fixture::new("self").await;
         // The project keeps Claude's rules as a link to Windsurf's: the target is the source.
         fs::create_dir_all(f.root.join(".claude")).unwrap();
-        std::os::unix::fs::symlink(f.root.join(".windsurf/rules"), f.root.join(".claude/rules")).unwrap();
+        create_symlink(&f.root.join(".windsurf/rules"), &f.root.join(".claude/rules")).unwrap();
         let before = tree(&f.root.join(".windsurf"));
         let report = Windsurf.scan(&f.root, Scope::Project, &f.ctx);
         let files = FileDest { base: f.root.clone(), ..f.files() };
-        let got = import_files(&files, &report.candidates, &[with(OnConflict::Overwrite, RULE)]);
+        let got = import_files(&files, &report.candidates, &as_scanned(&report.candidates, &[with(OnConflict::Overwrite, RULE)]));
         assert_eq!(got[0].status, Status::Failed);
         assert!(got[0].message.as_deref().unwrap().contains("is what is being imported"), "{got:?}");
         assert_eq!(tree(&f.root.join(".windsurf")), before);
@@ -520,10 +529,11 @@ mod tests {
 
     #[tokio::test]
     async fn nothing_is_written_through_a_claude_folder_linked_out_of_the_project() {
+        if !symlinks_or_skip("nothing_is_written_through_a_claude_folder_linked_out_of_the_project") { return; }
         let f = Fixture::new("outside").await;
         let outside = std::env::temp_dir().join(format!("puppeteer-import-outside-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&outside).unwrap();
-        std::os::unix::fs::symlink(&outside, f.dest.join(".claude")).unwrap();
+        create_symlink(&outside, &f.dest.join(".claude")).unwrap();
         let got = f.import_files(&Windsurf, &[pick(RULE), pick(SKILL)]);
         assert!(got.iter().all(|o| o.status == Status::Failed && o.message.as_deref().unwrap().contains("leads outside")), "{got:?}");
         assert_eq!(fs::read_dir(&outside).unwrap().count(), 0, "not even a folder is made there");
@@ -661,7 +671,7 @@ mod tests {
         let file_report = scan(&f.db, &ClaudeCode, &f.root, Scope::Project, &f.ctx, Dest::Files(&files)).await;
         returned += &serde_json::to_string(&file_report).unwrap();
         let file_picks = [pick("agents:.claude/agents/rev.md"), pick("commands:.claude/commands/ship.md")];
-        returned += &serde_json::to_string(&import_files(&files, &file_report.candidates, &file_picks)).unwrap();
+        returned += &serde_json::to_string(&import_files(&files, &file_report.candidates, &as_scanned(&file_report.candidates, &file_picks))).unwrap();
         let home_report = scan(&f.db, &ClaudeCode, &home, Scope::Global, &f.ctx, Dest::Mcp).await;
         returned += &serde_json::to_string(&home_report).unwrap();
         let home_outcomes = import_mcp(&f.db, &home_report.candidates, &[pick("mcp:gh")], &sink).await;

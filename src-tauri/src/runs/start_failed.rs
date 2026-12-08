@@ -249,17 +249,11 @@ mod tests {
         finishing::clear_pending(table, "sf-drain", 3);
     }
 
-    // The stand-in sidecar is `cat`, which Windows does not ship.
-    #[cfg(unix)]
     #[tokio::test]
     async fn a_registered_run_is_left_to_its_drain() {
         use std::sync::Arc;
         use tokio::sync::Mutex;
-        let child = tokio::process::Command::new("cat")
-            .stdin(std::process::Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-            .unwrap();
+        let child = crate::runs::stand_in::sink().spawn().expect("node on PATH");
         let registry = crate::runs::new_registry();
         registry.lock().await.insert(
             "r1".to_string(),

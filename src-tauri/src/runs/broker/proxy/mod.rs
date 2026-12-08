@@ -27,6 +27,7 @@ mod sse;
 mod upstream;
 pub mod wiring;
 
+// Unix only: Git runs the #!/usr/bin/env node credential helper through sh on Windows (MANUAL there).
 #[cfg(all(test, unix))]
 mod e2e;
 #[cfg(test)]

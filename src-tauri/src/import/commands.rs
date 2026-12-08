@@ -186,7 +186,7 @@ pub async fn import_candidates(
     Ok(outcomes)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

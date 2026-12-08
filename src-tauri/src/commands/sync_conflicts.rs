@@ -32,8 +32,7 @@ use std::path::{Path, PathBuf};
 use tauri::State;
 
 mod resolve;
-// Symlinks throughout, like the other link tests (rules.rs).
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests;
 
 pub(crate) use resolve::{detach_materialized, resolve_rule, resolve_skill};

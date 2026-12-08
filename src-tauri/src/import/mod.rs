@@ -683,9 +683,21 @@ fn mcp_export(name: &str, value: &Value) -> Result<McpServerExport, String> {
     })
 }
 
+/// For tests: an id or path with `/` separators on every OS.
+#[cfg(test)]
+pub(crate) fn slashed(s: &str) -> String {
+    s.replace('\\', "/")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn slashed_turns_windows_separators_into_slashes() {
+        assert_eq!(slashed(r"rule:.claude\rules\x.md"), "rule:.claude/rules/x.md");
+        assert_eq!(slashed("skill:a/b"), "skill:a/b");
+    }
 
     #[test]
     fn frontmatter_reads_flat_and_block_values() {
@@ -758,10 +770,10 @@ mod tests {
         assert_eq!(library_rule_text("Tests", &["*.ts".into()], "b"), "---\ndescription: \"Tests\"\npaths:\n  - \"*.ts\"\n---\nb");
     }
 
-    #[cfg(unix)]
     #[test]
     fn links_are_read_only_where_their_source_may_reach() {
-        use std::os::unix::fs::symlink;
+        use crate::commands::project_links::{create_symlink, symlinks_or_skip};
+        if !symlinks_or_skip("links_are_read_only_where_their_source_may_reach") { return; }
         let base = std::env::temp_dir().join(format!("puppeteer-import-links-{}", uuid::Uuid::new_v4()));
         let write = |path: &Path, content: &str| {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -769,7 +781,7 @@ mod tests {
         };
         let link = |target: &Path, path: &Path| {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
-            symlink(target, path).unwrap();
+            create_symlink(target, path).unwrap();
         };
         let (home, proj) = (base.join("home"), base.join("proj"));
         let ctx = ScanContext { library_root: home.join("Library/Application Support/io.github.v9n8.puppeteer") };
@@ -788,8 +800,10 @@ mod tests {
         link(&home.join(".ssh/id_ed25519"), &proj.join(".claude/agents/key.md"));
         link(&base.join("elsewhere/kit"), &proj.join(".claude/skills/kit"));
         link(&base.join("elsewhere/kit/SKILL.md"), &proj.join(".claude/skills/inner/SKILL.md"));
-        link(Path::new("../../../home/.ssh/id_ed25519"), &proj.join(".cursor/rules/style.mdc"));
-        link(Path::new("../home/.claude.json"), &proj.join(".mcp.json"));
+        // Relative targets, with the OS separator: Windows resolves no `/` in a relative link.
+        let up = Path::new("..");
+        link(&up.join("..").join("..").join("home").join(".ssh").join("id_ed25519"), &proj.join(".cursor/rules/style.mdc"));
+        link(&up.join("home").join(".claude.json"), &proj.join(".mcp.json"));
         link(&home.join(".claude.json"), &proj.join(".cursor/mcp.json"));
         let mut report = claude_code::ClaudeCode.scan(&proj, Scope::Project, &ctx);
         let cursor = cursor::Cursor.scan(&proj, Scope::Project, &ctx);
@@ -798,7 +812,7 @@ mod tests {
         let names = |r: &ScanReport| r.candidates.iter().map(|c| c.name.clone()).collect::<Vec<_>>();
         let refused = |r: &ScanReport, root: &Path| {
             let mut p: Vec<String> =
-                r.problems.iter().map(|p| Path::new(&p.path).strip_prefix(root).unwrap().display().to_string()).collect();
+                r.problems.iter().map(|p| slashed(&Path::new(&p.path).strip_prefix(root).unwrap().display().to_string())).collect();
             p.sort();
             p
         };

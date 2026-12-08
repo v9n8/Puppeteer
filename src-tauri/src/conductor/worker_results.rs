@@ -500,11 +500,10 @@ mod tests {
         assert_eq!(card["retried"], serde_json::json!({ "from": "sonnet/medium", "to": "opus/medium" }));
     }
 
-    /// A live conductor: a `sleep` stand-in sidecar (Windows ships no `sleep`).
-    #[cfg(unix)]
+    /// A live conductor: an idle stand-in sidecar.
     async fn live(id: &str) -> RunRegistry {
         let registry = crate::runs::new_registry();
-        let child = tokio::process::Command::new("sleep").arg("30").kill_on_drop(true).spawn().unwrap();
+        let child = crate::runs::stand_in::idle().spawn().expect("node on PATH");
         registry.lock().await.insert(
             id.to_string(),
             crate::runs::RunHandles {
@@ -531,7 +530,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn a_failed_nudge_leaves_no_cards_and_reports_the_workers_again() {
         let db = db().await;
@@ -554,7 +552,6 @@ mod tests {
     }
 
     /// CO-11: the mark moves when the nudge's turn starts, not when it was written.
-    #[cfg(unix)]
     #[tokio::test]
     async fn the_mark_moves_once_the_wake_turn_starts() {
         let db = db().await;
@@ -570,7 +567,6 @@ mod tests {
 
     /// CO-11: a sidecar gone before the nudge's turn started keeps the mark;
     /// the one resend names the same worker and draws no second card.
-    #[cfg(unix)]
     #[tokio::test]
     async fn a_nudge_lost_before_its_turn_is_resent_once_without_a_second_card() {
         use crate::conductor::nudge_delivery::{exited, Lost};
@@ -594,7 +590,6 @@ mod tests {
     }
 
     /// CO-11: the resend lost as well → given up; the mark stays for the next wake.
-    #[cfg(unix)]
     #[tokio::test]
     async fn a_resend_lost_as_well_is_not_tried_again() {
         use crate::conductor::nudge_delivery::{exited, Lost};
@@ -614,7 +609,6 @@ mod tests {
 
     /// CO-14: an idle worker's report counts as read only once the nudge's
     /// turn started; after a lost nudge its exit still wakes the conductor.
-    #[cfg(unix)]
     #[tokio::test]
     async fn an_idle_worker_in_a_lost_nudge_is_not_taken_as_read_at_its_exit() {
         use crate::conductor::nudge_delivery::{exited, Lost};
@@ -644,7 +638,6 @@ mod tests {
     /// M2: an idle worker that exited before the nudge's turn began is not
     /// noted as reported then: its next process's first turn, once over,
     /// still wakes the conductor.
-    #[cfg(unix)]
     #[tokio::test]
     async fn an_idle_worker_gone_before_the_nudges_turn_is_not_noted_as_reported() {
         use crate::conductor::turn_key::{stamp, turn_began, turn_began_at};
@@ -713,7 +706,6 @@ mod tests {
 
     /// M3 with CO-11: a live conductor gets the record in its buffer, and a
     /// worker whose card a lost nudge already drew gets no second one.
-    #[cfg(unix)]
     #[tokio::test]
     async fn a_skipped_wake_draws_only_the_cards_not_drawn_yet() {
         use crate::conductor::nudge_delivery::{exited, Lost};
@@ -741,7 +733,6 @@ mod tests {
     /// m4: a nudge queued behind a running turn (`TurnGate`) draws its cards
     /// only once its own prompt is written, right before its log line, so the
     /// session pairs them; a resend after it draws none twice.
-    #[cfg(unix)]
     #[tokio::test]
     async fn a_queued_nudge_draws_its_cards_when_it_is_written() {
         use crate::conductor::nudge_delivery::{exited, prompt_written, Lost};
@@ -769,7 +760,6 @@ mod tests {
 
     /// CO-08: after a restart the stored mark, not the conductor's later
     /// activity, decides which workers are still unreported.
-    #[cfg(unix)]
     #[tokio::test]
     async fn the_reported_mark_survives_a_restart() {
         let db = db().await;

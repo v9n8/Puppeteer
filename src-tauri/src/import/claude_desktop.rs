@@ -61,7 +61,7 @@ impl Adapter for ClaudeDesktop {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -82,12 +82,15 @@ mod tests {
 
     #[test]
     fn the_config_lives_in_the_apps_folder() {
+        let home = Path::new("h");
         let want = if cfg!(target_os = "macos") {
-            "/h/Library/Application Support/Claude/claude_desktop_config.json"
+            home.join("Library").join("Application Support")
+        } else if cfg!(windows) {
+            home.join("AppData").join("Roaming")
         } else {
-            "/h/.config/Claude/claude_desktop_config.json"
+            home.join(".config")
         };
-        assert_eq!(config_path(Path::new("/h")), PathBuf::from(want));
+        assert_eq!(config_path(home), want.join("Claude").join("claude_desktop_config.json"));
     }
 
     #[test]
@@ -113,10 +116,10 @@ mod tests {
         let mut got: Vec<_> = report.candidates.iter().map(|c| (c.id.as_str(), c.name.as_str())).collect();
         got.sort();
         assert_eq!(got, [("mcp:brave search", "brave-search"), ("mcp:filesystem", "filesystem")]);
-        let by_id = |id: &str| report.candidates.iter().find(|c| c.id == id).unwrap();
+        let by_id = |id: &str| report.candidates.iter().find(|c| slashed(&c.id) == id).unwrap();
         let brave = by_id("mcp:brave search");
         assert_eq!(brave.mcp.as_ref().unwrap().env_keys, ["APPDATA", "BRAVE_API_KEY"]);
-        assert!(brave.origin.ends_with("Claude/claude_desktop_config.json"), "{}", brave.origin);
+        assert!(Path::new(&brave.origin).ends_with("Claude/claude_desktop_config.json"), "{}", brave.origin);
         let Payload::Mcp(fs) = &by_id("mcp:filesystem").payload else { panic!() };
         assert_eq!((fs.transport.as_str(), fs.args.len()), ("stdio", 3));
 

@@ -313,9 +313,10 @@ pub(crate) async fn import_backup_item(
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::project_links::{create_symlink, symlinks_or_skip};
     use sqlx::sqlite::SqlitePoolOptions;
     use std::process::Command;
     use LibraryKind::{Agent, Command as Cmd};
@@ -397,6 +398,7 @@ mod tests {
 
     #[tokio::test]
     async fn apply_links_into_claude() {
+        if !symlinks_or_skip("apply_links_into_claude") { return; }
         let f = Fixture::new("apply").await;
         for (kind, folder) in [(Agent, ".claude/agents"), (Cmd, ".claude/commands")] {
             let item = f.create(kind, "fix", "body").await;
@@ -411,6 +413,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_file_of_the_same_name_is_a_conflict_and_never_touched() {
+        if !symlinks_or_skip("a_file_of_the_same_name_is_a_conflict_and_never_touched") { return; }
         let f = Fixture::new("conflict").await;
         let item = f.create(Agent, "fix", "library").await;
         let dest = f.project.join(".claude/agents/fix.md");
@@ -427,7 +430,7 @@ mod tests {
         fs::remove_file(&dest).unwrap();
         let other = f.project.join("other.md");
         fs::write(&other, "other").unwrap();
-        std::os::unix::fs::symlink(&other, &dest).unwrap();
+        create_symlink(&other, &dest).unwrap();
         assert!(apply_item(&f.db, Agent, "p1", &item.id).await.is_err());
         assert_eq!(fs::read_link(&dest).unwrap(), other);
     }

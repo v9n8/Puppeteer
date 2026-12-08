@@ -199,13 +199,11 @@ pub(crate) fn queued_prompts_lost_notice(count: usize) -> String {
     )
 }
 
-// The stand-in sidecar is `cat`, which Windows does not ship.
-#[cfg(all(test, unix))]
+#[cfg(test)]
 #[path = "queued_turn_tests.rs"]
 mod starts_tests;
 
-// The stand-in sidecar is `cat`, which Windows does not ship.
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::runs::bg_tasks::stop_tests::insert_live;

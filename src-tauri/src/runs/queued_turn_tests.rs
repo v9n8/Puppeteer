@@ -21,7 +21,7 @@ fn not_reading() -> (SidecarInput, tokio::io::DuplexStream) {
     (SidecarInput::spawn(writer, Box::new(|_| {})), reader)
 }
 
-/// The text of the next prompt that reached the `cat` engine, if one comes soon.
+/// The text of the next prompt that reached the echo engine, if one comes soon.
 async fn echoed(echo: &mut Echo) -> Option<String> {
     let line = timeout(Duration::from_millis(300), echo.next_line()).await.ok()?.ok()??;
     let v: serde_json::Value = serde_json::from_str(&line).ok()?;

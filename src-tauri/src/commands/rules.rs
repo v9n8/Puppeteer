@@ -788,10 +788,10 @@ async fn record_conflict(
     .await;
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::project_links::is_symlink;
+    use crate::commands::project_links::{is_symlink, remove_link, symlinks_or_skip};
     use crate::commands::projects::{
         apply_skill_to_project, apply_skill_with_engines, remove_skill_from_project_inner,
     };
@@ -850,6 +850,7 @@ mod tests {
 
     #[tokio::test]
     async fn inline_rule_links_claude_and_inlines_codex() {
+        if !symlinks_or_skip("inline_rule_links_claude_and_inlines_codex") { return; }
         let (db, project, lib) = setup("inline").await;
         let source = add_rule(&db, &lib, "style", "both", "---\nname: style\n---\n\nUse tabs.\n").await;
 
@@ -870,6 +871,7 @@ mod tests {
 
     #[tokio::test]
     async fn skill_mode_rule_becomes_a_codex_skill() {
+        if !symlinks_or_skip("skill_mode_rule_becomes_a_codex_skill") { return; }
         let (db, project, lib) = setup("skill-mode").await;
         add_rule(&db, &lib, "ci", "codex", "---\nname: ci\ncodex_mode: skill\n---\n\nPin actions.\n").await;
 
@@ -892,6 +894,7 @@ mod tests {
 
     #[tokio::test]
     async fn legacy_copy_is_replaced_only_when_unedited() {
+        if !symlinks_or_skip("legacy_copy_is_replaced_only_when_unedited") { return; }
         let (db, project, lib) = setup("legacy").await;
         let content = "---\nname: git\n---\n\nNo force push.\n";
         add_rule(&db, &lib, "git", "claude", content).await;
@@ -919,6 +922,7 @@ mod tests {
 
     #[tokio::test]
     async fn edited_legacy_copy_is_backed_up_on_target_change() {
+        if !symlinks_or_skip("edited_legacy_copy_is_backed_up_on_target_change") { return; }
         let (db, project, lib) = setup("legacy-remove").await;
         let content = "Rule body.\n";
         add_rule(&db, &lib, "doc", "both", content).await;
@@ -943,6 +947,7 @@ mod tests {
 
     #[tokio::test]
     async fn target_change_removes_the_dropped_engine() {
+        if !symlinks_or_skip("target_change_removes_the_dropped_engine") { return; }
         let (db, project, lib) = setup("target").await;
         add_rule(&db, &lib, "lang", "both", "Speak Vietnamese.\n").await;
         apply_rule_to_project(&db, "p1", "lang", true).await.unwrap();
@@ -970,6 +975,7 @@ mod tests {
 
     #[tokio::test]
     async fn skills_link_per_engine_and_migrate_legacy_codex_copy() {
+        if !symlinks_or_skip("skills_link_per_engine_and_migrate_legacy_codex_copy") { return; }
         let (db, project, lib) = setup("skills").await;
         let source = lib.join("skills/review");
         fs::create_dir_all(source.join("references")).unwrap();
@@ -1006,7 +1012,7 @@ mod tests {
 
         // A copy-era Claude copy that is merely stale (SKILL.md from the last sync) still migrates.
         let stale = project.join(".claude/skills/review");
-        fs::remove_file(&stale).unwrap();
+        remove_link(&stale).unwrap();
         fs::create_dir_all(stale.join("references")).unwrap();
         fs::write(stale.join("references/a.md"), "older ref text").unwrap();
         fs::write(stale.join("references/dropped.md"), "removed from source since").unwrap();
@@ -1042,6 +1048,7 @@ mod tests {
 
     #[tokio::test]
     async fn skill_target_is_only_the_default_for_projects_new_to_it() {
+        if !symlinks_or_skip("skill_target_is_only_the_default_for_projects_new_to_it") { return; }
         let (db, project, lib) = setup("skill-engines").await;
         let other = project.with_file_name("other");
         fs::create_dir_all(&other).unwrap();

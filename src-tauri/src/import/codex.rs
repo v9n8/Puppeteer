@@ -215,9 +215,10 @@ pub(super) fn mcp_export(name: &str, value: &Toml) -> Result<McpServerExport, St
     })
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::project_links::{create_symlink, symlinks_or_skip};
 
     fn tmp(label: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("puppeteer-import-codex-{label}-{}", uuid::Uuid::new_v4()));
@@ -231,14 +232,14 @@ mod tests {
     }
 
     fn ids(report: &ScanReport) -> Vec<(ImportKind, String, String)> {
-        report.candidates.iter().map(|c| (c.kind, c.id.clone(), c.name.clone())).collect()
+        report.candidates.iter().map(|c| (c.kind, slashed(&c.id), c.name.clone())).collect()
     }
 
     fn problems(report: &ScanReport) -> Vec<(String, Option<String>, String)> {
         report
             .problems
             .iter()
-            .map(|p| (p.path.rsplit('/').next().unwrap().to_string(), p.item.clone(), p.message.clone()))
+            .map(|p| (slashed(&p.path).rsplit('/').next().unwrap().to_string(), p.item.clone(), p.message.clone()))
             .collect()
     }
 
@@ -273,6 +274,7 @@ args = ["SECRET-ARG", 1]
 
     #[test]
     fn home_yields_servers_agents_md_skills_and_prompts() {
+        if !symlinks_or_skip("home_yields_servers_agents_md_skills_and_prompts") { return; }
         let home = tmp("home");
         let lib = home.join("Library/Application Support/io.github.v9n8.puppeteer");
         write(&home.join(".codex/config.toml"), CONFIG);
@@ -286,7 +288,7 @@ args = ["SECRET-ARG", 1]
         write(&home.join(".codex/prompts/notes.txt"), "not a prompt");
         // A global skill Puppeteer linked (D2-05).
         write(&lib.join("skills/own/SKILL.md"), "---\nname: own\n---\n");
-        std::os::unix::fs::symlink(lib.join("skills/own"), home.join(".agents/skills/own")).unwrap();
+        create_symlink(&lib.join("skills/own"), &home.join(".agents/skills/own")).unwrap();
 
         let ctx = ScanContext { library_root: lib };
         let report = Codex.scan(&home, Scope::Global, &ctx);
@@ -313,7 +315,7 @@ args = ["SECRET-ARG", 1]
                 ("config.toml".into(), Some("wrong".into()), "`args` is not a list of strings".into()),
             ]
         );
-        let by_id = |id: &str| report.candidates.iter().find(|c| c.id == id).unwrap();
+        let by_id = |id: &str| report.candidates.iter().find(|c| slashed(&c.id) == id).unwrap();
         let docs = by_id("mcp:docs");
         assert_eq!(docs.mcp.as_ref().unwrap().env_keys, ["API_KEY"]);
         let Payload::Mcp(export) = &docs.payload else { panic!() };

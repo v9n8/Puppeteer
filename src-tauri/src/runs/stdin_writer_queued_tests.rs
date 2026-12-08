@@ -35,7 +35,7 @@ fn dead() -> SidecarInput {
 }
 
 /// A live run `run_id` (DB row + registry entry) whose input is `input`.
-/// The `cat` child behind the entry is killed on drop, so a failing test
+/// The echo child behind the entry is killed on drop, so a failing test
 /// leaves no process behind.
 pub(crate) async fn running(run_id: &str, gate: TurnGate, input: SidecarInput) -> (sqlx::SqlitePool, RunRegistry, Echo) {
     let db = run_db(run_id).await;

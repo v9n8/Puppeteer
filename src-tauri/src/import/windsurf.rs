@@ -159,7 +159,7 @@ fn library_rule(content: &str) -> String {
     library_rule_text(&frontmatter(content).description, &paths, body)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -175,11 +175,11 @@ mod tests {
     }
 
     fn ids(report: &ScanReport) -> Vec<(ImportKind, String, String)> {
-        report.candidates.iter().map(|c| (c.kind, c.id.clone(), c.name.clone())).collect()
+        report.candidates.iter().map(|c| (c.kind, slashed(&c.id), c.name.clone())).collect()
     }
 
     fn text<'a>(report: &'a ScanReport, id: &str) -> &'a str {
-        let c = report.candidates.iter().find(|c| c.id == id).unwrap();
+        let c = report.candidates.iter().find(|c| slashed(&c.id) == id).unwrap();
         let Payload::Text(text) = &c.payload else { panic!("{c:?}") };
         text
     }
@@ -218,7 +218,7 @@ mod tests {
             ]
         );
         let export = |id: &str| {
-            let Payload::Mcp(e) = &report.candidates.iter().find(|c| c.id == id).unwrap().payload else { panic!() };
+            let Payload::Mcp(e) = &report.candidates.iter().find(|c| slashed(&c.id) == id).unwrap().payload else { panic!() };
             e.clone()
         };
         let remote = export("mcp:remote");

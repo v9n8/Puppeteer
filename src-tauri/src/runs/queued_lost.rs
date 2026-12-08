@@ -73,8 +73,6 @@ mod tests {
         assert!(end.contains("+ crate::runs::queued_lost::take(run_id, generation)"));
     }
 
-    // The stand-in sidecar is `cat`, which Windows does not ship.
-    #[cfg(unix)]
     mod stop {
         use crate::commands::runs::{begin_stop, StopOutcome, StopStart};
         use crate::runs::stdin_writer::SidecarInput;
@@ -82,14 +80,9 @@ mod tests {
         use std::sync::Arc;
         use tokio::sync::Mutex;
 
-        // A busy run whose "sidecar" is `cat`, with `queued` follow-ups waiting.
+        // A busy run whose "sidecar" reads and never answers, with `queued` follow-ups waiting.
         async fn busy_with_queue(run_id: &str, queued: usize) -> RunRegistry {
-            let mut child = tokio::process::Command::new("cat")
-                .stdin(std::process::Stdio::piped())
-                .stdout(std::process::Stdio::null())
-                .kill_on_drop(true)
-                .spawn()
-                .unwrap();
+            let mut child = crate::runs::stand_in::sink().spawn().expect("node on PATH");
             let input = child.stdin.take().map(|w| SidecarInput::spawn(w, Box::new(|_| {})));
             let mut turn_gate = TurnGate { busy: true, ..Default::default() };
             for i in 0..queued {

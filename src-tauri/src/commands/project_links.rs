@@ -370,6 +370,30 @@ pub fn is_symlink(dest: &Path) -> bool {
     fs::symlink_metadata(dest).is_ok_and(|m| m.file_type().is_symlink())
 }
 
+/// For tests that make or expect symlinks: true when this account can create
+/// them (probed once). A Windows account without the right prints why the
+/// test is skipped and gets false; elsewhere a refusal is a failure. On CI the
+/// skip is a failure too, so the leg that proves Windows never passes silently.
+#[cfg(test)]
+pub(crate) fn symlinks_or_skip(test: &str) -> bool {
+    static PROBE: OnceLock<Result<(), String>> = OnceLock::new();
+    let probe = PROBE.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("puppeteer-symlink-probe-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(dir.join("target")).map_err(|e| e.to_string())?;
+        let made = create_symlink(&dir.join("target"), &dir.join("link"));
+        let _ = fs::remove_dir_all(&dir);
+        made
+    });
+    match probe {
+        Ok(()) => true,
+        Err(e) if cfg!(windows) && std::env::var_os("CI").is_none() => {
+            eprintln!("skip: {test}: this Windows account cannot create symlinks (enable Developer Mode or run elevated): {e}");
+            false
+        }
+        Err(e) => panic!("{test}: cannot create a symlink: {e}"),
+    }
+}
+
 /// Finder metadata files, never part of a skill — ignored when comparing copies.
 fn is_os_junk(path: &Path) -> bool {
     path.file_name().is_some_and(|n| n == ".DS_Store")
@@ -495,7 +519,7 @@ pub(crate) fn remove_link(dest: &Path) -> std::io::Result<()> {
     fs::remove_file(dest).or_else(|_| fs::remove_dir(dest))
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -511,6 +535,7 @@ mod tests {
 
     #[test]
     fn creates_link_and_is_idempotent() {
+        if !symlinks_or_skip("creates_link_and_is_idempotent") { return; }
         let root = tmp("create");
         let src = root.join("src.md");
         fs::write(&src, "a").unwrap();
@@ -524,6 +549,7 @@ mod tests {
 
     #[test]
     fn replaces_known_copy_but_keeps_edited_copy() {
+        if !symlinks_or_skip("replaces_known_copy_but_keeps_edited_copy") { return; }
         let root = tmp("copy");
         let src = root.join("src.md");
         fs::write(&src, "source").unwrap();
@@ -559,6 +585,7 @@ mod tests {
 
     #[test]
     fn refuses_foreign_link_but_replaces_dangling_one() {
+        if !symlinks_or_skip("refuses_foreign_link_but_replaces_dangling_one") { return; }
         let root = tmp("foreign");
         let src = root.join("src.md");
         let other = root.join("other.md");
@@ -566,7 +593,7 @@ mod tests {
         fs::write(&other, "b").unwrap();
 
         let dest = root.join("dest.md");
-        std::os::unix::fs::symlink(&other, &dest).unwrap();
+        create_symlink(&other, &dest).unwrap();
         assert!(ensure_symlink(&root, &dest, &src, no_copies).is_err());
         // Removal leaves a link it doesn't own.
         remove_installed(&root, &dest, &src, no_copies).unwrap();
@@ -579,6 +606,7 @@ mod tests {
 
     #[test]
     fn removing_a_dir_link_keeps_the_source() {
+        if !symlinks_or_skip("removing_a_dir_link_keeps_the_source") { return; }
         let root = tmp("remove");
         let src = root.join("skill");
         fs::create_dir_all(&src).unwrap();
@@ -593,6 +621,7 @@ mod tests {
 
     #[test]
     fn symlinked_parent_folder_is_never_touched() {
+        if !symlinks_or_skip("symlinked_parent_folder_is_never_touched") { return; }
         let root = tmp("shared-parent");
         let src = root.join("lib/skill");
         fs::create_dir_all(&src).unwrap();
@@ -601,7 +630,7 @@ mod tests {
         ensure_symlink(&root, &claude, &src, no_copies).unwrap();
         // `.agents/skills` is the same folder as `.claude/skills`.
         fs::create_dir_all(root.join(".agents")).unwrap();
-        std::os::unix::fs::symlink(root.join(".claude/skills"), root.join(".agents/skills")).unwrap();
+        create_symlink(&root.join(".claude/skills"), &root.join(".agents/skills")).unwrap();
         let codex = root.join(".agents/skills/skill");
 
         assert!(ensure_symlink(&root, &codex, &src, no_copies).is_err());
@@ -679,6 +708,7 @@ mod tests {
 
     #[test]
     fn links_into_another_puppeteer_library_are_repointed() {
+        if !symlinks_or_skip("links_into_another_puppeteer_library_are_repointed") { return; }
         let root = tmp("relink");
         let old_lib = root.join("Application Support/io.github.v9n8.puppeteer.dev/skills/skill");
         let src = root.join("Application Support/io.github.v9n8.puppeteer/skills/skill");
@@ -688,7 +718,7 @@ mod tests {
         }
         let dest = root.join("proj/.claude/skills/skill");
         fs::create_dir_all(dest.parent().unwrap()).unwrap();
-        std::os::unix::fs::symlink(&old_lib, &dest).unwrap();
+        create_symlink(&old_lib, &dest).unwrap();
 
         assert_eq!(ensure_symlink(&root, &dest, &src, no_copies).unwrap(), Linked::Yes);
         assert_eq!(fs::read_link(&dest).unwrap(), src);
@@ -702,6 +732,7 @@ mod tests {
 
     #[test]
     fn links_into_a_home_root_library_are_repointed() {
+        if !symlinks_or_skip("links_into_a_home_root_library_are_repointed") { return; }
         let root = tmp("relink-home");
         let _home = scoped_home(&root, &root.join("home"));
         let old_lib = root.join("home/.puppeteer-dev/skills/skill");
@@ -712,7 +743,7 @@ mod tests {
         }
         let dest = root.join("proj/.claude/skills/skill");
         fs::create_dir_all(dest.parent().unwrap()).unwrap();
-        std::os::unix::fs::symlink(&old_lib, &dest).unwrap();
+        create_symlink(&old_lib, &dest).unwrap();
 
         assert_eq!(ensure_symlink(&root, &dest, &src, no_copies).unwrap(), Linked::Yes);
         assert_eq!(fs::read_link(&dest).unwrap(), src);
@@ -723,6 +754,7 @@ mod tests {
     /// theirs: never repointed, never removed.
     #[test]
     fn links_into_another_repos_puppeteer_folder_are_left_alone() {
+        if !symlinks_or_skip("links_into_another_repos_puppeteer_folder_are_left_alone") { return; }
         let root = tmp("relink-repo");
         let _home = scoped_home(&root, &root.join("home"));
         let theirs = root.join("team-kit/.puppeteer/skills/skill");
@@ -733,7 +765,7 @@ mod tests {
         }
         let dest = root.join("proj/.claude/skills/skill");
         fs::create_dir_all(dest.parent().unwrap()).unwrap();
-        std::os::unix::fs::symlink(&theirs, &dest).unwrap();
+        create_symlink(&theirs, &dest).unwrap();
 
         let err = ensure_symlink(&root, &dest, &src, no_copies).unwrap_err();
         assert!(err.contains("already links to"), "{err}");
@@ -756,6 +788,7 @@ mod tests {
 
     #[test]
     fn link_if_free_never_touches_what_is_there() {
+        if !symlinks_or_skip("link_if_free_never_touches_what_is_there") { return; }
         let home = tmp("free");
         let src = home.join("lib/skill");
         fs::create_dir_all(&src).unwrap();
@@ -771,9 +804,9 @@ mod tests {
         fs::create_dir_all(&own).unwrap();
         fs::write(own.join("SKILL.md"), "mine").unwrap();
         let foreign = dir.join("foreign");
-        std::os::unix::fs::symlink(home.join("lib"), &foreign).unwrap();
+        create_symlink(&home.join("lib"), &foreign).unwrap();
         let dangling = dir.join("dangling");
-        std::os::unix::fs::symlink(home.join("gone"), &dangling).unwrap();
+        create_symlink(&home.join("gone"), &dangling).unwrap();
         for d in [&own, &foreign, &dangling] {
             let err = link_if_free(&home, d, &src).unwrap_err();
             assert!(err.contains("isn't Puppeteer's"), "{err}");
@@ -785,13 +818,14 @@ mod tests {
 
     #[test]
     fn link_if_free_refuses_a_symlinked_folder() {
+        if !symlinks_or_skip("link_if_free_refuses_a_symlinked_folder") { return; }
         let home = tmp("free-parent");
         let src = home.join("lib/skill");
         fs::create_dir_all(&src).unwrap();
         // `~/.claude/skills` kept in a dotfiles repo, say.
         fs::create_dir_all(home.join("dotfiles/skills")).unwrap();
         fs::create_dir_all(home.join(".claude")).unwrap();
-        std::os::unix::fs::symlink(home.join("dotfiles/skills"), home.join(".claude/skills")).unwrap();
+        create_symlink(&home.join("dotfiles/skills"), &home.join(".claude/skills")).unwrap();
         let dest = home.join(".claude/skills/skill");
 
         let err = link_if_free(&home, &dest, &src).unwrap_err();
@@ -801,14 +835,26 @@ mod tests {
 
     #[test]
     fn home_is_never_a_project_root() {
+        if !symlinks_or_skip("home_is_never_a_project_root") { return; }
         let Some(home) = std::env::home_dir() else { return };
         let err = require_project_dir(&home).unwrap_err();
         assert!(err.contains("home folder"), "{err}");
         // Reached through a symlink it is still HOME; any other folder is a project.
         let root = tmp("home");
-        std::os::unix::fs::symlink(&home, root.join("home")).unwrap();
+        create_symlink(&home, &root.join("home")).unwrap();
         assert!(require_project_dir(&root.join("home")).is_err());
         assert!(require_project_dir(&root).is_ok());
+    }
+
+    #[test]
+    fn symlinks_or_skip_is_true_where_links_can_be_made() {
+        let can = symlinks_or_skip("symlinks_or_skip_is_true_where_links_can_be_made");
+        assert!(can || cfg!(windows), "only a Windows account may lack the right to make symlinks");
+        if !can { return; }
+        let root = tmp("probe");
+        fs::create_dir_all(root.join("dir")).unwrap();
+        create_symlink(&root.join("dir"), &root.join("link")).unwrap();
+        assert!(is_symlink(&root.join("link")));
     }
 
     #[test]

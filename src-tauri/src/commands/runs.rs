@@ -5848,7 +5848,7 @@ mod tool_record_tests {
     }
 }
 
-// The stand-in sidecars are `sleep` / `cat`, which Windows does not ship.
+// Unix only: asserts the POSIX process group is gone (killpg); Windows has no group here.
 #[cfg(all(test, unix))]
 mod startup_input_tests {
     use super::*;
@@ -6147,19 +6147,18 @@ mod prompt_log_tests {
     }
 }
 
-// The stand-in sidecar is `cat`, which Windows does not ship.
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod turn_gate_tests {
     use super::*;
     use crate::runs::queued_turn::start_queued_prompt;
     use std::time::Duration;
-    use tokio::io::{AsyncBufReadExt, BufReader};
+    use crate::runs::stand_in::Echo;
 
-    // A run whose "sidecar" is `cat`: every line handed to it comes back on its
+    // A run whose "sidecar" echoes like `cat`: every line handed to it comes back on its
     // stdout, so the test sees exactly what reached the engine and when.
     async fn running(
         busy: bool,
-    ) -> (Db, RunRegistry, tokio::io::Lines<BufReader<tokio::process::ChildStdout>>) {
+    ) -> (Db, RunRegistry, Echo) {
         let db = sqlx::sqlite::SqlitePoolOptions::new()
             .max_connections(1)
             .connect("sqlite::memory:")
@@ -6177,13 +6176,7 @@ mod turn_gate_tests {
             .execute(&db)
             .await
             .unwrap();
-        let mut child = Command::new("cat")
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-            .unwrap();
-        let stdout = BufReader::new(child.stdout.take().unwrap()).lines();
+        let (mut child, stdout) = crate::runs::stand_in::spawn_echo().await;
         let input = child.stdin.take().map(|w| SidecarInput::spawn(w, Box::new(|_| {})));
         let registry = crate::runs::new_registry();
         registry.lock().await.insert(
@@ -6217,7 +6210,7 @@ mod turn_gate_tests {
         }
     }
 
-    async fn next_line(out: &mut tokio::io::Lines<BufReader<tokio::process::ChildStdout>>) -> Option<serde_json::Value> {
+    async fn next_line(out: &mut Echo) -> Option<serde_json::Value> {
         let line = tokio::time::timeout(Duration::from_millis(300), out.next_line()).await.ok()?.ok()??;
         serde_json::from_str(&line).ok()
     }

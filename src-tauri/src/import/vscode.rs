@@ -208,7 +208,7 @@ fn copilot_server(mut server: Value) -> Result<Value, String> {
     Ok(server)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -224,7 +224,7 @@ mod tests {
     }
 
     fn ids(report: &ScanReport) -> Vec<(ImportKind, String, String)> {
-        report.candidates.iter().map(|c| (c.kind, c.id.clone(), c.name.clone())).collect()
+        report.candidates.iter().map(|c| (c.kind, slashed(&c.id), c.name.clone())).collect()
     }
 
     fn problems(report: &ScanReport) -> Vec<(String, String)> {
@@ -234,13 +234,13 @@ mod tests {
     }
 
     fn text<'a>(report: &'a ScanReport, id: &str) -> &'a str {
-        let c = report.candidates.iter().find(|c| c.id == id).unwrap();
+        let c = report.candidates.iter().find(|c| slashed(&c.id) == id).unwrap();
         let Payload::Text(text) = &c.payload else { panic!("{c:?}") };
         text
     }
 
     fn export<'a>(report: &'a ScanReport, id: &str) -> &'a McpServerExport {
-        let c = report.candidates.iter().find(|c| c.id == id).unwrap();
+        let c = report.candidates.iter().find(|c| slashed(&c.id) == id).unwrap();
         let Payload::Mcp(export) = &c.payload else { panic!("{c:?}") };
         export
     }
@@ -292,7 +292,7 @@ mod tests {
             ]
         );
         let fs = export(&report, "mcp:fs");
-        assert_eq!(fs.args, ["fs".to_string(), format!("{}/src", root.display())]);
+        assert_eq!(fs.args, ["fs".to_string(), format!("{}{}src", root.display(), std::path::MAIN_SEPARATOR)]);
         assert_eq!((fs.env["PORT"].as_str(), fs.env.contains_key("UNSET")), ("8080", false));
         assert_eq!(export(&report, "mcp:web").transport, "http");
         assert_eq!(

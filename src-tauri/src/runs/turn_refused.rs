@@ -45,7 +45,7 @@ pub async fn settle(
     false
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::runs::bg_tasks::stop_tests::insert_live;

@@ -126,7 +126,7 @@ fn server(mut server: Value) -> Result<Value, String> {
     Ok(server)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -142,11 +142,11 @@ mod tests {
     }
 
     fn ids(report: &ScanReport) -> Vec<(ImportKind, String, String)> {
-        report.candidates.iter().map(|c| (c.kind, c.id.clone(), c.name.clone())).collect()
+        report.candidates.iter().map(|c| (c.kind, slashed(&c.id), c.name.clone())).collect()
     }
 
     fn export<'a>(report: &'a ScanReport, id: &str) -> &'a McpServerExport {
-        let c = report.candidates.iter().find(|c| c.id == id).unwrap();
+        let c = report.candidates.iter().find(|c| slashed(&c.id) == id).unwrap();
         let Payload::Mcp(export) = &c.payload else { panic!("{c:?}") };
         export
     }

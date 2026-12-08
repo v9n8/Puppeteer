@@ -855,9 +855,10 @@ pub async fn account_config_dirs(db: &Db) -> Vec<String> {
         .collect()
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod shared_config_tests {
     use super::*;
+    use crate::commands::project_links::{create_symlink, symlinks_or_skip};
 
     fn scratch(name: &str) -> PathBuf {
         // Spaces, quotes, `$` and non-ASCII, as a HOME might have.
@@ -879,6 +880,7 @@ mod shared_config_tests {
 
     #[test]
     fn links_the_shared_entries_only() {
+        if !symlinks_or_skip("links_the_shared_entries_only") { return; }
         let root = scratch("links");
         let global = global_with_everything(&root);
         let acct = root.join("acct");
@@ -898,6 +900,7 @@ mod shared_config_tests {
 
     #[test]
     fn missing_source_is_skipped_until_it_appears() {
+        if !symlinks_or_skip("missing_source_is_skipped_until_it_appears") { return; }
         let root = scratch("missing");
         let global = root.join(".claude");
         std::fs::create_dir_all(&global).unwrap();
@@ -921,6 +924,7 @@ mod shared_config_tests {
 
     #[test]
     fn own_file_is_kept() {
+        if !symlinks_or_skip("own_file_is_kept") { return; }
         let root = scratch("own");
         let global = global_with_everything(&root);
         let acct = root.join("acct");
@@ -938,14 +942,15 @@ mod shared_config_tests {
 
     #[test]
     fn wrong_or_dangling_link_is_repointed() {
+        if !symlinks_or_skip("wrong_or_dangling_link_is_repointed") { return; }
         let root = scratch("repoint");
         let global = global_with_everything(&root);
         let acct = root.join("acct");
         std::fs::create_dir_all(&acct).unwrap();
         let elsewhere = root.join("old-skills");
         std::fs::create_dir_all(&elsewhere).unwrap();
-        std::os::unix::fs::symlink(&elsewhere, acct.join("skills")).unwrap();
-        std::os::unix::fs::symlink(root.join("gone.md"), acct.join("CLAUDE.md")).unwrap();
+        create_symlink(&elsewhere, &acct.join("skills")).unwrap();
+        create_symlink(&root.join("gone.md"), &acct.join("CLAUDE.md")).unwrap();
 
         link_shared_config(&acct, Some(&global));
         assert_eq!(std::fs::read_link(acct.join("skills")).unwrap(), global.join("skills"));
@@ -956,6 +961,7 @@ mod shared_config_tests {
 
     #[test]
     fn running_twice_changes_nothing() {
+        if !symlinks_or_skip("running_twice_changes_nothing") { return; }
         let root = scratch("twice");
         let global = global_with_everything(&root);
         let acct = root.join("acct");

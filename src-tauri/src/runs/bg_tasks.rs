@@ -238,17 +238,15 @@ mod tests {
     }
 }
 
-// The stand-in sidecar is `cat`, which Windows does not ship.
-#[cfg(all(test, unix))]
+#[cfg(test)]
 pub(crate) mod stop_tests {
     use super::*;
     use crate::runs::stdin_writer::SidecarInput;
     use crate::runs::TurnGate;
     use std::sync::Arc;
-    use tokio::io::{AsyncBufReadExt, BufReader};
     use tokio::sync::Mutex;
 
-    pub(crate) type Echo = tokio::io::Lines<BufReader<tokio::process::ChildStdout>>;
+    pub(crate) use crate::runs::stand_in::Echo;
 
     async fn live(tasks: &[&str]) -> (RunRegistry, Echo) {
         let bg_tasks = tasks
@@ -266,16 +264,10 @@ pub(crate) mod stop_tests {
         (registry, out)
     }
 
-    /// Register a live run whose "sidecar" is `cat`: what reaches it comes
-    /// back on the returned stdout.
+    /// Register a live run whose "sidecar" echoes like `cat`: what reaches it
+    /// comes back on the returned stdout.
     pub(crate) async fn insert_live(registry: &RunRegistry, run_id: &str, turn_gate: TurnGate) -> Echo {
-        let mut child = tokio::process::Command::new("cat")
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-            .unwrap();
-        let stdout = BufReader::new(child.stdout.take().unwrap()).lines();
+        let (mut child, stdout) = crate::runs::stand_in::spawn_echo().await;
         let input = child.stdin.take().map(|w| SidecarInput::spawn(w, Box::new(|_| {})));
         registry.lock().await.insert(
             run_id.to_string(),

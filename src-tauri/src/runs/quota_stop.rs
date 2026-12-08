@@ -192,13 +192,11 @@ async fn on_guard_status_with(
     stopped
 }
 
-// The stand-in sidecars are `sleep`, which Windows does not ship.
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::runs::{RunHandles, TurnGate};
     use std::sync::Arc;
-    use tokio::process::Command;
     use tokio::sync::Mutex as TokioMutex;
 
     async fn db() -> Db {
@@ -225,12 +223,11 @@ mod tests {
         db
     }
 
-    /// A live run: a `sleep` stand-in sidecar in its own process group.
+    /// A live run: an idle stand-in sidecar in its own process group.
     async fn registry(ids: &[&str]) -> RunRegistry {
         let registry = crate::runs::new_registry();
         for id in ids {
-            let mut cmd = Command::new("sleep");
-            cmd.arg("30");
+            let mut cmd = crate::runs::stand_in::idle();
             crate::runs::sidecar::detach_process_group(&mut cmd);
             let child = cmd.spawn().unwrap();
             registry.lock().await.insert(

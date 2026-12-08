@@ -62,7 +62,7 @@ impl Adapter for Craft {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -78,7 +78,7 @@ mod tests {
     }
 
     fn ids(report: &ScanReport) -> Vec<(String, String)> {
-        report.candidates.iter().map(|c| (c.id.clone(), c.name.clone())).collect()
+        report.candidates.iter().map(|c| (slashed(&c.id), c.name.clone())).collect()
     }
 
     #[test]
@@ -111,7 +111,7 @@ mod tests {
         let commit = &report.candidates[0];
         assert_eq!((commit.description.as_str(), commit.target.as_deref()), ("Commits", Some("claude")));
         assert_eq!(report.problems.len(), 1);
-        assert!(report.problems[0].path.ends_with("broken/SKILL.md"));
+        assert!(Path::new(&report.problems[0].path).ends_with("broken/SKILL.md"));
         assert_eq!(Craft.detect(&home, Scope::Global, &ctx), [ImportKind::Skill]);
         assert!(!serde_json::to_string(&report).unwrap().contains("SECRET"));
     }

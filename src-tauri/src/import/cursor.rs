@@ -205,7 +205,7 @@ pub(super) fn globs(head: &str, value: &str) -> Vec<String> {
     items.iter().map(|g| g.trim().trim_matches('"').trim_matches('\'').to_string()).filter(|g| !g.is_empty()).collect()
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -221,14 +221,14 @@ mod tests {
     }
 
     fn ids(report: &ScanReport) -> Vec<(ImportKind, String, String)> {
-        report.candidates.iter().map(|c| (c.kind, c.id.clone(), c.name.clone())).collect()
+        report.candidates.iter().map(|c| (c.kind, slashed(&c.id), c.name.clone())).collect()
     }
 
     fn problems(report: &ScanReport) -> Vec<(String, Option<String>, String)> {
         report
             .problems
             .iter()
-            .map(|p| (p.path.rsplit('/').next().unwrap().to_string(), p.item.clone(), p.message.clone()))
+            .map(|p| (slashed(&p.path).rsplit('/').next().unwrap().to_string(), p.item.clone(), p.message.clone()))
             .collect()
     }
 
@@ -274,9 +274,9 @@ mod tests {
                 (ImportKind::Rule, "rules:.cursorrules".into(), "web-app-cursorrules".into()),
             ]
         );
-        let by_id = |id: &str| report.candidates.iter().find(|c| c.id == id).unwrap();
+        let by_id = |id: &str| report.candidates.iter().find(|c| slashed(&c.id) == id).unwrap();
         let Payload::Mcp(fs) = &by_id("mcp:fs").payload else { panic!() };
-        let src = format!("{}/src", root.display());
+        let src = format!("{}{}src", root.display(), std::path::MAIN_SEPARATOR);
         assert_eq!(fs.args, ["fs", src.as_str(), "web app"]);
         assert_eq!(by_id("mcp:remote").mcp.as_ref().unwrap().header_keys, ["Authorization"]);
 
