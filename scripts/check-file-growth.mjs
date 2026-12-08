@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Fail when a source file that is over the size cap still grows.
+ * Fail when a source or locale file that is over the size cap still grows.
  *
  * Why this exists: the agent's file-reading tool stops near 48 KB, so a file
  * past that size can no longer be read whole and every edit to it gets riskier.
@@ -29,10 +29,20 @@ const SCOPE_DIRS = /^(src\/|src-tauri\/src\/|sidecar[^/]*\/|relay\/|remote-e2e\/
 const SCOPE_EXTS = /\.(rs|ts|vue|mjs|js)$/
 // Migrations are append-only history; vendored deps are not ours to split.
 const EXCLUDED = /(^|\/)(migrations|node_modules)\//
+// Locale JSON is hand-edited like source and was the first JSON past the cap.
+// Other JSON (lockfiles, fixtures, release history, config) is generated,
+// recorded or tiny, so it stays out.
+const LOCALE_JSON = /^src\/i18n\/locales\/.+\.json$/
 
-/** Whether a repo-relative path is a source file this gate looks at. */
+/** Whether a repo-relative path is a locale string file (src/i18n/locales/<lang>/<ns>.json). */
+export function isLocaleJson(path) {
+  return LOCALE_JSON.test(path)
+}
+
+/** Whether a repo-relative path is a file this gate looks at. */
 export function inScope(path) {
-  return SCOPE_DIRS.test(path) && SCOPE_EXTS.test(path) && !EXCLUDED.test(path)
+  if (EXCLUDED.test(path)) return false
+  return isLocaleJson(path) || (SCOPE_DIRS.test(path) && SCOPE_EXTS.test(path))
 }
 
 /**
@@ -141,7 +151,7 @@ function main() {
 
   const short = base.slice(0, 8)
   if (blocked.length === 0) {
-    console.log(`file-growth: ${files.length} changed source files checked against ${short}, none over ${SIZE_CAP} B grew more than ${GROWTH_SLACK} B`)
+    console.log(`file-growth: ${files.length} changed files checked against ${short}, none over ${SIZE_CAP} B grew more than ${GROWTH_SLACK} B`)
     return 0
   }
   console.error(`file-growth: ${blocked.length} files over ${SIZE_CAP} B grew more than ${GROWTH_SLACK} B since ${short}\n`)
@@ -150,10 +160,16 @@ function main() {
     // An annotation shows the reason in the PR checks, where the skipped test jobs hide it.
     if (process.env.GITHUB_ACTIONS === 'true') {
       const file = path.replace(/[%\r\n:,]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)
-      console.log(`::error file=${file}::${before} B → ${after} B (+${after - before} B); over ${SIZE_CAP} B, move new code to a module beside it`)
+      const fix = isLocaleJson(path) ? 'move new strings to a new locale file beside it' : 'move new code to a module beside it'
+      console.log(`::error file=${file}::${before} B → ${after} B (+${after - before} B); over ${SIZE_CAP} B, ${fix}`)
     }
   }
-  console.error('\n  hint: put the new code in a new module beside the file and keep only a small bridging change here')
+  if (blocked.some((f) => !isLocaleJson(f.path))) {
+    console.error('\n  hint: put the new code in a new module beside the file and keep only a small bridging change here')
+  }
+  if (blocked.some((f) => isLocaleJson(f.path))) {
+    console.error('\n  hint: for locale JSON, put the new strings in a new namespace file under src/i18n/locales/<lang>/ (en and vi) and use that namespace')
+  }
   return 1
 }
 

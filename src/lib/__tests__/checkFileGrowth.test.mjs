@@ -2,7 +2,7 @@
 // Run: node --test src/lib/__tests__/checkFileGrowth.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { verdict, inScope, storedSize } from '../../../scripts/check-file-growth.mjs'
+import { verdict, inScope, isLocaleJson, storedSize } from '../../../scripts/check-file-growth.mjs'
 
 const blocked = (before, after) => verdict({ before, after }).blocked
 
@@ -47,17 +47,46 @@ test('size on disk counts CRLF as LF, so a Windows checkout measures like the st
   assert.equal(storedSize(Buffer.from('a\rb\r\n')), 4)
 })
 
-test('scope: source trees and extensions only, no migrations or i18n json', () => {
+test('scope: source trees, extensions and locale json only', () => {
   assert.equal(inScope('src/components/StreamLog.vue'), true)
   assert.equal(inScope('src-tauri/src/commands/runs.rs'), true)
   assert.equal(inScope('sidecar-mcp/lib/schedule-tools.mjs'), true)
   assert.equal(inScope('relay/src/main.rs'), true)
   assert.equal(inScope('scripts/check-file-growth.mjs'), true)
-  assert.equal(inScope('src/i18n/locales/en/settings.json'), false)
+  assert.equal(inScope('src/i18n/locales/en/settings.json'), true)
+  assert.equal(inScope('src/i18n/locales/vi/accountLogin.json'), true)
   assert.equal(inScope('src-tauri/migrations/0001_init.sql'), false)
   assert.equal(inScope('src-tauri/build.rs'), false)
   assert.equal(inScope('docs/reports/plan.md'), false)
   assert.equal(inScope('landing/index.js'), false)
   assert.equal(inScope('pnpm-lock.yaml'), false)
   assert.equal(inScope('sidecar/node_modules/x/index.js'), false)
+})
+
+test('scope: other json stays out (lockfiles, fixtures, vectors, release notes, config)', () => {
+  assert.equal(inScope('sidecar/package-lock.json'), false)
+  assert.equal(inScope('pnpm-lock.yaml'), false)
+  assert.equal(inScope('sidecar-codex/fixtures/x.methods.json'), false)
+  assert.equal(inScope('remote-e2e/vectors/x.json'), false)
+  assert.equal(inScope('src-tauri/src/focus/source_vectors.json'), false)
+  assert.equal(inScope('src/lib/releases.json'), false)
+  assert.equal(inScope('src-tauri/tauri.conf.json'), false)
+  assert.equal(inScope('package.json'), false)
+  assert.equal(inScope('scripts/i18n-glossary.json'), false)
+  assert.equal(inScope('src/i18n/glossary.json'), false)
+})
+
+test('isLocaleJson: only json under src/i18n/locales', () => {
+  assert.equal(isLocaleJson('src/i18n/locales/en/run.json'), true)
+  assert.equal(isLocaleJson('src/i18n/index.ts'), false)
+  assert.equal(isLocaleJson('src/i18n/locales/en/README.md'), false)
+})
+
+test('locale json is judged like source: grandfathered vi/settings.json (48 022 B)', () => {
+  assert.equal(blocked(48_022, 48_200), false)
+  assert.equal(blocked(48_022, 47_000), false)
+  assert.equal(blocked(48_022, 48_300), true)
+  assert.equal(blocked(0, 48_001), true)
+  assert.equal(blocked(30_000, 47_999), false)
+  assert.equal(blocked(47_700, 48_100), true)
 })
