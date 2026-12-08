@@ -12,8 +12,12 @@ use tokio::process::{Child, Command};
 
 /// Starts a sleeper, prints its pid, idles. Both give up on their own after
 /// 90 s, so nothing outlives a test run for long even if the cleanup fails.
+/// On Windows Node puts a child that is not `detached` in its own kill-on-close
+/// job, so the sleeper would die with the leader whatever Puppeteer does; a
+/// detached one stays the leader's child (same parent link) but outlives it, as
+/// on Unix. On Unix `detached` would move it out of the leader's group.
 const LEADER: &str = r#"
-const c = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 90000)'], { stdio: 'ignore' });
+const c = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 90000)'], { stdio: 'ignore', detached: process.platform === 'win32' });
 process.stdout.write(c.pid + '\n');
 setTimeout(() => {}, 90000);
 "#;

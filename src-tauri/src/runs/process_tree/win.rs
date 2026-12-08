@@ -249,11 +249,15 @@ mod tests {
     /// A `node` leader that, once it reads a line, starts a `node` sleeper,
     /// prints the sleeper's pid, then idles (or exits when `then_exit`). Waiting
     /// for input first means the sleeper starts after the job is assigned.
+    /// `detached`: Node puts any other child in its own kill-on-close job, so
+    /// the sleeper would die with the leader and the tests would observe Node's
+    /// job, not this one. Detached, it still joins this job (Node asks no
+    /// breakaway).
     fn spawn_leader(then_exit: bool) -> Child {
         let after = if then_exit { "process.exit(0)" } else { "" };
         let script = format!(
             "process.stdin.once('data', () => {{ \
-               const c = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {{}}, 1000)'], {{ stdio: 'ignore' }}); \
+               const c = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {{}}, 1000)'], {{ stdio: 'ignore', detached: true }}); \
                process.stdout.write(c.pid + '\\n', () => {{ {after} }}); \
              }}); setInterval(() => {{}}, 1000)"
         );
