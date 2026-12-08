@@ -12,6 +12,8 @@ Keep every line break that carries structure: code, command and tool output, dif
 When a fenced block holds another fenced block, such as a draft comment with a command in it, fence the outer one with more backticks than any fence inside (````md around ```bash); with equal fences the inner closing line ends the outer block early and the rest of the draft renders outside it.
 
 Write numbers of 1,000 and above with the thousands separator of your reply's language (3,918 in English, 3.918 in Vietnamese), never with a space, even where the repo or its commit messages write them that way. Code, commands, paths, versions, IDs and output quoted verbatim keep their own form.
+
+Write dates and times in the user's local time as HH:mm:ss dd/MM/yyyy, 24-hour and zero-padded (08:47:18 08/12/2026), converting UTC or ISO values from tools first. Drop whole parts the context makes obvious, never reorder them: the seconds, the year when it is this year, the date when it is today, or the time when only the day matters (08:47 08/12, 08:47, 08/12/2026). Code, commands, logs and quoted output keep their own form.
 </output-surface>
 
 <final-message>
