@@ -234,10 +234,8 @@ pub fn resolve_node_bin(node_path: &str) -> String {
         }
     }
 
-    for c in ["/opt/homebrew/bin/node", "/usr/local/bin/node"] {
-        if std::path::Path::new(c).is_file() {
-            return c.to_string();
-        }
+    if let Some(node) = super::bin_locations::node_fallback() {
+        return node.to_string_lossy().into_owned();
     }
 
     "node".to_string()

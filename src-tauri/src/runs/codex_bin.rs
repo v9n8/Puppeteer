@@ -4,8 +4,11 @@
 //! The `codex_path` setting defaults to a bare `codex`, but a GUI-launched app
 //! often has no `codex` on PATH even after `augment_command_path`: Codex.app
 //! ships its CLI inside the bundle. So a bare `codex` that PATH can't find is
-//! looked up in the usual install locations before giving up.
+//! looked up in the usual install locations before giving up: on Windows the
+//! npm / nodejs / nvm-windows / Volta folders, on Linux `~/.local/bin`, nvm,
+//! Volta (see `bin_locations`).
 
+use crate::runs::bin_locations::{install_dirs_here, path_exts_here, Tool};
 use crate::runs::sidecar::augmented_path;
 use std::collections::HashMap;
 use std::ffi::OsStr;
@@ -74,13 +77,11 @@ pub fn resolve_codex_bin(setting: &str) -> Result<PathBuf, String> {
 }
 
 fn install_locations() -> Vec<PathBuf> {
-    let mut out = vec![PathBuf::from("/Applications/Codex.app/Contents/Resources/codex")];
-    if let Some(home) = std::env::var_os("HOME") {
-        out.push(Path::new(&home).join("Applications/Codex.app/Contents/Resources/codex"));
-    }
-    out.push(PathBuf::from("/opt/homebrew/bin/codex"));
-    out.push(PathBuf::from("/usr/local/bin/codex"));
-    out
+    let exts = path_exts_here();
+    install_dirs_here(Tool::Codex)
+        .iter()
+        .flat_map(|dir| exts.iter().map(move |ext| dir.join(format!("codex{ext}"))))
+        .collect()
 }
 
 fn resolve_in(setting: &str, path_var: Option<&OsStr>, fallbacks: &[PathBuf]) -> Result<PathBuf, String> {
@@ -107,14 +108,18 @@ fn resolve_in(setting: &str, path_var: Option<&OsStr>, fallbacks: &[PathBuf]) ->
     Err(format!("Codex CLI `{name}` not found on PATH or in the usual install locations. {NOT_FOUND_HINT}"))
 }
 
+/// Windows tries PATHEXT's extensions: npm installs `codex.cmd`, a native
+/// install `codex.exe`.
 pub(crate) fn find_on_path(name: &str, path_var: &OsStr) -> Option<PathBuf> {
-    // Windows: npm installs `codex.cmd`, a native install `codex.exe`.
-    let exts: &[&str] = if cfg!(windows) { &[".exe", ".cmd", ""] } else { &[""] };
-    std::env::split_paths(path_var).find_map(|dir| {
-        exts.iter()
-            .map(|ext| dir.join(format!("{name}{ext}")))
-            .find(|p| is_executable(p))
-    })
+    find_on_path_with(name, path_var, &path_exts_here())
+}
+
+/// Absolute entries only: an empty or relative one (`""`, `.`, `bin`) would be
+/// read from the working folder, so a cloned repo's binary could run instead.
+pub(crate) fn find_on_path_with(name: &str, path_var: &OsStr, exts: &[String]) -> Option<PathBuf> {
+    std::env::split_paths(path_var)
+        .filter(|dir| dir.is_absolute())
+        .find_map(|dir| exts.iter().map(|ext| dir.join(format!("{name}{ext}"))).find(|p| is_executable(p)))
 }
 
 fn is_executable(path: &Path) -> bool {
@@ -227,6 +232,52 @@ mod tests {
 
         // A path is used as given, never replaced by another install.
         assert_eq!(resolve_in(installed.to_str().unwrap(), Some(&path), &[]).unwrap(), installed);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Removes what a test put under the cwd, even when it panics.
+    struct CwdFiles(Vec<PathBuf>);
+    impl Drop for CwdFiles {
+        fn drop(&mut self) {
+            for p in &self.0 {
+                let _ = std::fs::remove_file(p);
+                let _ = std::fs::remove_dir_all(p);
+            }
+        }
+    }
+
+    #[test]
+    fn relative_path_entries_are_ignored() {
+        // Real files under the cwd (the crate dir under `cargo test`): a relative
+        // entry can only pick a cwd binary when one exists there.
+        let name = format!("fop-{}", std::process::id());
+        let rel_dir = format!("fop-dir-{}", std::process::id());
+        let _cleanup = CwdFiles(vec![PathBuf::from(&name), PathBuf::from(&rel_dir)]);
+        fake_bin(Path::new("."), &name, "#!/bin/sh\n");
+        std::fs::create_dir_all(&rel_dir).unwrap();
+        fake_bin(Path::new(&rel_dir), &name, "#!/bin/sh\n");
+        for entry in ["", ".", rel_dir.as_str()] {
+            let path = std::env::join_paths([entry]).unwrap();
+            assert_eq!(find_on_path(&name, &path), None, "PATH entry {entry:?}");
+        }
+
+        let root = scratch("relative");
+        let absolute = fake_bin(&root, &name, "#!/bin/sh\n");
+        let path = std::env::join_paths([PathBuf::new(), PathBuf::from("."), PathBuf::from(&rel_dir), root.clone()]).unwrap();
+        assert_eq!(find_on_path(&name, &path), Some(absolute));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn windows_ext_order_on_disk() {
+        let root = scratch("exts");
+        fake_bin(&root, "codex", "#!/bin/sh\n");
+        let cmd = fake_bin(&root, "codex.cmd", "@echo off\n");
+        let path = std::env::join_paths([root.clone()]).unwrap();
+        let exts: Vec<String> = [".exe", ".cmd", ""].iter().map(|e| e.to_string()).collect();
+        assert_eq!(find_on_path_with("codex", &path, &exts), Some(cmd));
+        let exe = fake_bin(&root, "codex.exe", "");
+        assert_eq!(find_on_path_with("codex", &path, &exts), Some(exe));
         let _ = std::fs::remove_dir_all(&root);
     }
 

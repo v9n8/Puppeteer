@@ -7,6 +7,9 @@
 //! `node` and asking for `process.execPath` — that works no matter how the
 //! version manager exposes it.
 //!
+//! The shell is `$SHELL`, else `/bin/zsh` on macOS and `/bin/bash` on Linux;
+//! Windows is not probed.
+//!
 //! The probe is bounded by [`PROBE_TIMEOUT`]. On 2026-11-30 a stale
 //! `~/.pyenv/shims/.pyenv-shim` lock made `pyenv rehash` (run from `.zshrc`)
 //! wait 60 s, and every resume waited with it.
@@ -102,7 +105,12 @@ impl Cache {
 }
 
 fn probe() -> Option<ShellEnv> {
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
+    let os = super::bin_locations::current_os();
+    // Windows: no login shell to ask. Settled as found, so no retry or warning
+    // follows; `resolve_node_bin` falls back to PATH and the install folders.
+    let Some(shell) = super::bin_locations::login_shell(os, std::env::var("SHELL").ok().as_deref()) else {
+        return Some(ShellEnv::default());
+    };
     let started = Instant::now();
     match run_shell(&shell, &["-lic", SCRIPT], PROBE_TIMEOUT) {
         Ok(out) => Some(parse(&out)),
