@@ -1423,8 +1423,7 @@ pub async fn list_review_requested_prs(db: State<'_, Db>) -> Result<PrInboxResul
 
 // ---------------------------------------------------------------------------
 // GitHub Projects V2 board link. Read-only: resolve a board's fields for the
-// settings mapper; Focus AI reads each issue's Start / Deadline / Status field
-// values through the mappings.
+// settings mapper.
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Serialize, Clone)]
@@ -1565,93 +1564,6 @@ pub async fn resolve_project_board(
         owner_type,
         fields,
     })
-}
-
-#[derive(Default)]
-pub(crate) struct BoardMappings {
-    pub(crate) board_id: Option<String>,
-    start_field_id: Option<String>,
-    deadline_field_id: Option<String>,
-    status_field_id: Option<String>,
-}
-
-pub(crate) fn parse_board_mappings(json: &str) -> BoardMappings {
-    let v: serde_json::Value = serde_json::from_str(json).unwrap_or(serde_json::Value::Null);
-    let get = |k: &str| v.get(k).and_then(|x| x.as_str()).map(|s| s.to_string());
-    BoardMappings {
-        board_id: get("boardId"),
-        start_field_id: get("startFieldId"),
-        deadline_field_id: get("deadlineFieldId"),
-        status_field_id: get("statusFieldId"),
-    }
-}
-
-/// Start / Deadline / Status of one board item.
-#[derive(Default, Clone)]
-pub(crate) struct BoardItemFields {
-    pub(crate) start: Option<String>,
-    pub(crate) deadline: Option<String>,
-    pub(crate) status: Option<String>,
-}
-
-/// Add `days` to a `YYYY-MM-DD` date, returning the ISO date string.
-fn add_days(date: &str, days: i64) -> Option<String> {
-    let d = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
-    Some((d + chrono::Duration::days(days)).format("%Y-%m-%d").to_string())
-}
-
-/// Start / Deadline / Status of one board item (`fieldValues` of a
-/// `ProjectV2Item` node) per the project's field mappings.
-pub(crate) fn board_item_fields(
-    item: &serde_json::Value,
-    m: &BoardMappings,
-) -> BoardItemFields {
-    let mut fields = BoardItemFields::default();
-    if let Some(fv_nodes) = item.pointer("/fieldValues/nodes").and_then(|n| n.as_array()) {
-        for fv in fv_nodes {
-            let field_id = fv.pointer("/field/id").and_then(|v| v.as_str());
-            let Some(field_id) = field_id else { continue };
-            let typename = fv.get("__typename").and_then(|t| t.as_str()).unwrap_or("");
-            match typename {
-                "ProjectV2ItemFieldDateValue" => {
-                    let date = fv.get("date").and_then(|d| d.as_str()).map(|s| {
-                        // Date scalar is YYYY-MM-DD; keep only the date part.
-                        s.split('T').next().unwrap_or(s).to_string()
-                    });
-                    if Some(field_id) == m.start_field_id.as_deref() {
-                        fields.start = date.clone();
-                    }
-                    if Some(field_id) == m.deadline_field_id.as_deref() {
-                        fields.deadline = date;
-                    }
-                }
-                "ProjectV2ItemFieldSingleSelectValue" => {
-                    if Some(field_id) == m.status_field_id.as_deref() {
-                        fields.status = fv
-                            .get("name")
-                            .and_then(|n| n.as_str())
-                            .map(|s| s.to_string());
-                    }
-                }
-                "ProjectV2ItemFieldIterationValue" => {
-                    let start = fv.get("startDate").and_then(|d| d.as_str());
-                    let duration = fv.get("duration").and_then(|d| d.as_i64());
-                    if let Some(start) = start {
-                        if Some(field_id) == m.start_field_id.as_deref() {
-                            fields.start = Some(start.to_string());
-                        }
-                        if Some(field_id) == m.deadline_field_id.as_deref() {
-                            fields.deadline = duration
-                                .and_then(|d| add_days(start, d))
-                                .or_else(|| Some(start.to_string()));
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    fields
 }
 
 #[cfg(test)]

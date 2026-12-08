@@ -405,7 +405,7 @@ mod tests {
         let dir = temp_dir();
         let file = dir.join("t.jsonl");
         std::fs::write(&file, ai_title("Short name")).unwrap();
-        // A user / Focus AI / pre-migration title, and a review run.
+        // A user / pre-migration title, and a review run.
         run(&db, "mine", "session", "claude", "Mine", 0, Some(&file)).await;
         run(&db, "review", "review_pr", "claude", "PR #1", 1, Some(&file)).await;
         assert_eq!(retitle(&db, "mine", no_ask).await, None);

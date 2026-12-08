@@ -1,9 +1,8 @@
-//! Notes / todos ↔ sessions (runs), the `note_runs` / `todo_runs` tables
-//! (migration 0044) — the sibling of `slack_threads::run_links`: link
-//! (idempotent, the first source wins; an item without a project takes the
-//! run's), unlink, the sessions of an item, the items of a session, and the
-//! clean-ups on run / project / item delete. Readers join `runs`, so a link
-//! whose run is gone is never listed.
+//! Notes ↔ sessions (runs), the `note_runs` table — the sibling of
+//! `slack_threads::run_links`: link (idempotent, the first source wins; an
+//! item without a project takes the run's), unlink, the sessions of an item,
+//! the items of a session, and the clean-ups on run / project / item delete.
+//! Readers join `runs`, so a link whose run is gone is never listed.
 
 use crate::db::Db;
 use crate::slack_threads::run_links::LinkRunResult;
@@ -12,8 +11,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use tauri::{AppHandle, Emitter};
 
-/// Broadcast after any write to notes / todos (same event the windows emit);
-/// payload `{ kind }`, `kind` omitted = both kinds.
+/// Broadcast after any write to notes (same event the windows emit);
+/// payload `{ kind }`, `kind` omitted = every kind.
 pub const ITEM_CHANGED_EVENT: &str = "item:changed";
 
 /// Where a link came from.
@@ -23,16 +22,14 @@ pub const SOURCES: [&str; 4] = ["manual", "picker", "created_from_item", "captur
 #[serde(rename_all = "lowercase")]
 pub enum ItemKind {
     Note,
-    Todo,
 }
 
 impl ItemKind {
-    pub const ALL: [ItemKind; 2] = [ItemKind::Note, ItemKind::Todo];
+    pub const ALL: [ItemKind; 1] = [ItemKind::Note];
 
     pub fn as_str(self) -> &'static str {
         match self {
             ItemKind::Note => "note",
-            ItemKind::Todo => "todo",
         }
     }
 
@@ -40,7 +37,6 @@ impl ItemKind {
     fn items(self) -> &'static str {
         match self {
             ItemKind::Note => "notes",
-            ItemKind::Todo => "todos",
         }
     }
 
@@ -48,7 +44,6 @@ impl ItemKind {
     fn links(self) -> &'static str {
         match self {
             ItemKind::Note => "note_runs",
-            ItemKind::Todo => "todo_runs",
         }
     }
 
@@ -56,14 +51,12 @@ impl ItemKind {
     fn col(self) -> &'static str {
         match self {
             ItemKind::Note => "note_id",
-            ItemKind::Todo => "todo_id",
         }
     }
 
     fn label(self) -> &'static str {
         match self {
             ItemKind::Note => "note",
-            ItemKind::Todo => "todo",
         }
     }
 }
@@ -79,7 +72,7 @@ pub fn linked_count_sql(kind: ItemKind, alias: &str) -> String {
     )
 }
 
-/// A session linked to a note / todo (same fields as a Slack thread's).
+/// A session linked to a note (same fields as a Slack thread's).
 #[derive(Debug, Serialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemRunLink {
@@ -98,17 +91,16 @@ pub struct ItemRunLink {
     pub last_activity_at: Option<String>,
 }
 
-/// A note / todo linked to a session.
+/// A note linked to a session.
 #[derive(Debug, Serialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RunLinkedItem {
     pub kind: ItemKind,
     pub id: String,
-    /// A note's own title ('' when it has none); '' for a todo.
+    /// The note's own title ('' when it has none).
     pub title: String,
-    /// The body (note content / todo text).
+    /// The note's content.
     pub text: String,
-    pub done: bool,
     pub project_id: Option<String>,
     pub linked_at: String,
 }
@@ -121,7 +113,7 @@ fn now() -> String {
     chrono::Utc::now().to_rfc3339()
 }
 
-/// Emit `item:changed` (`kind` None = both kinds).
+/// Emit `item:changed` (`kind` None = every kind).
 pub fn emit_changed(app: &AppHandle, kind: Option<ItemKind>) {
     #[derive(Clone, Serialize)]
     struct Payload {
@@ -185,19 +177,13 @@ pub async fn link(
     .rows_affected()
         > 0;
     let project_set = if item_project.is_none() {
-        // Notes track their last edit; todos have no updated_at.
-        let q = match kind {
-            ItemKind::Note => sqlx::query(
-                "UPDATE notes SET project_id = ?, updated_at = ? WHERE id = ? AND project_id IS NULL",
-            )
-            .bind(&run_project)
-            .bind(&ts),
-            ItemKind::Todo => {
-                sqlx::query("UPDATE todos SET project_id = ? WHERE id = ? AND project_id IS NULL")
-                    .bind(&run_project)
-            }
-        };
-        q.bind(item_id)
+        sqlx::query(&format!(
+            "UPDATE {} SET project_id = ?, updated_at = ? WHERE id = ? AND project_id IS NULL",
+            kind.items()
+        ))
+        .bind(&run_project)
+        .bind(&ts)
+        .bind(item_id)
             .execute(&mut *tx)
             .await
             .map_err(internal)?
@@ -272,10 +258,10 @@ pub async fn runs_of_item(
         .collect())
 }
 
-/// Notes then todos linked to a run, each most recently linked first.
+/// Notes linked to a run, most recently linked first.
 pub async fn items_of_run(db: &Db, run_id: &str) -> Result<Vec<RunLinkedItem>, CodedError> {
     let notes = sqlx::query(
-        "SELECT n.id, n.title, n.content AS text, 0 AS done, n.project_id, l.linked_at \
+        "SELECT n.id, n.title, n.content AS text, n.project_id, l.linked_at \
          FROM note_runs l JOIN notes n ON n.id = l.note_id \
          WHERE l.run_id = ? ORDER BY l.linked_at DESC",
     )
@@ -283,32 +269,20 @@ pub async fn items_of_run(db: &Db, run_id: &str) -> Result<Vec<RunLinkedItem>, C
     .fetch_all(db)
     .await
     .map_err(internal)?;
-    let todos = sqlx::query(
-        "SELECT t.id, '' AS title, t.text, t.done, t.project_id, l.linked_at \
-         FROM todo_runs l JOIN todos t ON t.id = l.todo_id \
-         WHERE l.run_id = ? ORDER BY l.linked_at DESC",
-    )
-    .bind(run_id)
-    .fetch_all(db)
-    .await
-    .map_err(internal)?;
-    let item = |kind: ItemKind, row: &sqlx::sqlite::SqliteRow| RunLinkedItem {
-        kind,
-        id: row.get("id"),
-        title: row.get("title"),
-        text: row.get("text"),
-        done: row.get::<i64, _>("done") != 0,
-        project_id: row.get("project_id"),
-        linked_at: row.get("linked_at"),
-    };
     Ok(notes
         .iter()
-        .map(|r| item(ItemKind::Note, r))
-        .chain(todos.iter().map(|r| item(ItemKind::Todo, r)))
+        .map(|row| RunLinkedItem {
+            kind: ItemKind::Note,
+            id: row.get("id"),
+            title: row.get("title"),
+            text: row.get("text"),
+            project_id: row.get("project_id"),
+            linked_at: row.get("linked_at"),
+        })
         .collect())
 }
 
-/// Drop every note / todo link of a deleted run; returns how many went.
+/// Drop every note link of a deleted run; returns how many went.
 pub async fn delete_for_run(db: &Db, run_id: &str) -> Result<u64, sqlx::Error> {
     let mut n = 0;
     for kind in ItemKind::ALL {
@@ -321,7 +295,7 @@ pub async fn delete_for_run(db: &Db, run_id: &str) -> Result<u64, sqlx::Error> {
     Ok(n)
 }
 
-/// Drop every note / todo link of a project's runs (call BEFORE the project
+/// Drop every note link of a project's runs (call BEFORE the project
 /// row goes: its runs cascade away with it). Returns how many went.
 pub async fn delete_for_project(db: &Db, project_id: &str) -> Result<u64, sqlx::Error> {
     let mut n = 0;
@@ -356,7 +330,7 @@ where
     Ok(())
 }
 
-/// Turn an item's capture run (`add_note` / `add_todo` with a `run_id`) into a
+/// Turn an item's capture run (`add_note` with a `run_id`) into a
 /// `captured` link. Best-effort: an unknown run is skipped. True = linked.
 pub async fn link_captured(db: &Db, kind: ItemKind, item_id: &str, run_id: Option<&str>) -> bool {
     let Some(run_id) = run_id.filter(|r| !r.is_empty()) else {
@@ -417,18 +391,6 @@ mod tests {
         .unwrap();
     }
 
-    async fn insert_todo(db: &Db, id: &str, project_id: Option<&str>) {
-        sqlx::query(
-            "INSERT INTO todos (id, text, done, position, created_at, project_id) \
-             VALUES (?, 'do it', 0, 0, '2026-01-01', ?)",
-        )
-        .bind(id)
-        .bind(project_id)
-        .execute(db)
-        .await
-        .unwrap();
-    }
-
     async fn count(db: &Db, table: &str) -> i64 {
         sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
             .fetch_one(db)
@@ -442,7 +404,6 @@ mod tests {
         insert_run(&db, "r1", "p2", "2026-02-01T00:00:00Z").await;
         insert_run(&db, "r2", "p2", "2026-03-01T00:00:00Z").await;
         insert_note(&db, "n1", None).await;
-        insert_todo(&db, "t1", Some("p1")).await;
 
         let r = link(&db, ItemKind::Note, "n1", "r1", "picker")
             .await
@@ -458,7 +419,7 @@ mod tests {
             project_of(&db, ItemKind::Note, "n1").await.as_deref(),
             Some("p2")
         );
-        assert_eq!(project_of(&db, ItemKind::Todo, "nope").await, None);
+        assert_eq!(project_of(&db, ItemKind::Note, "nope").await, None);
         // Re-link: no-op, the first source is kept.
         let r = link(&db, ItemKind::Note, "n1", "r1", "manual")
             .await
@@ -475,15 +436,18 @@ mod tests {
         assert_eq!(got, [("r2", "created_from_item"), ("r1", "picker")]);
         assert_eq!(links[1].title.as_deref(), Some("Run r1"));
 
-        // A todo that has a project keeps it.
-        let r = link(&db, ItemKind::Todo, "t1", "r1", "manual")
+        // A note that has a project keeps it.
+        insert_note(&db, "n2", Some("p1")).await;
+        let r = link(&db, ItemKind::Note, "n2", "r1", "manual")
             .await
             .unwrap();
         assert!(r.created && !r.project_set);
+        assert_eq!(project_of(&db, ItemKind::Note, "n2").await.as_deref(), Some("p1"));
         let items = items_of_run(&db, "r1").await.unwrap();
-        let kinds: Vec<(ItemKind, &str)> = items.iter().map(|i| (i.kind, i.id.as_str())).collect();
-        assert_eq!(kinds, [(ItemKind::Note, "n1"), (ItemKind::Todo, "t1")]);
-        assert_eq!(items[1].text, "do it");
+        let mut ids: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
+        ids.sort();
+        assert_eq!(ids, ["n1", "n2"]);
+        assert!(items.iter().all(|i| i.kind == ItemKind::Note && i.text == "body"));
 
         // The list count joins runs.
         let n: i64 = sqlx::query_scalar(&format!(
@@ -500,11 +464,11 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(e.code, "invalid_source");
-        let e = link(&db, ItemKind::Todo, "t1", "nope", "manual")
+        let e = link(&db, ItemKind::Note, "n1", "nope", "manual")
             .await
             .unwrap_err();
         assert_eq!(e.code, "run_not_found");
-        let e = link(&db, ItemKind::Todo, "nope", "r1", "manual")
+        let e = link(&db, ItemKind::Note, "nope", "r1", "manual")
             .await
             .unwrap_err();
         assert_eq!(e.code, "not_found");
@@ -543,10 +507,8 @@ mod tests {
         insert_run(&db, "r2", "p1", "2026-02-02T00:00:00Z").await;
         insert_run(&db, "r3", "p2", "2026-02-03T00:00:00Z").await;
         insert_note(&db, "n1", Some("p1")).await;
-        insert_todo(&db, "t1", Some("p1")).await;
         for r in ["r1", "r2", "r3"] {
             link(&db, ItemKind::Note, "n1", r, "manual").await.unwrap();
-            link(&db, ItemKind::Todo, "t1", r, "manual").await.unwrap();
         }
 
         // A run removed behind our back: hidden.
@@ -555,40 +517,33 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(
-            runs_of_item(&db, ItemKind::Todo, "t1").await.unwrap().len(),
+            runs_of_item(&db, ItemKind::Note, "n1").await.unwrap().len(),
             2
         );
 
-        // The run-delete path drops the links of both kinds.
+        // The run-delete path drops the links.
         let registry = crate::runs::RunRegistry::default();
         crate::commands::runs::delete_run_inner(&db, &registry, "r2")
             .await
             .unwrap();
-        assert_eq!(delete_for_run(&db, "r1").await.unwrap(), 2);
+        assert_eq!(delete_for_run(&db, "r1").await.unwrap(), 1);
         assert_eq!(count(&db, "note_runs").await, 1);
-        assert_eq!(count(&db, "todo_runs").await, 1);
 
         // Project removal (r3 is p2's).
-        assert_eq!(delete_for_project(&db, "p2").await.unwrap(), 2);
-        assert_eq!(
-            count(&db, "note_runs").await + count(&db, "todo_runs").await,
-            0
-        );
+        assert_eq!(delete_for_project(&db, "p2").await.unwrap(), 1);
+        assert_eq!(count(&db, "note_runs").await, 0);
 
         // Unlink + item delete.
         insert_run(&db, "r4", "p1", "2026-02-04T00:00:00Z").await;
         link(&db, ItemKind::Note, "n1", "r4", "manual")
             .await
             .unwrap();
-        link(&db, ItemKind::Todo, "t1", "r4", "manual")
-            .await
-            .unwrap();
         assert!(unlink(&db, ItemKind::Note, "n1", "r4").await.unwrap());
         assert!(!unlink(&db, ItemKind::Note, "n1", "r4").await.unwrap());
-        delete_for_items(&db, ItemKind::Todo, "t1").await.unwrap();
-        assert_eq!(
-            count(&db, "note_runs").await + count(&db, "todo_runs").await,
-            0
-        );
+        link(&db, ItemKind::Note, "n1", "r4", "manual")
+            .await
+            .unwrap();
+        delete_for_items(&db, ItemKind::Note, "n1").await.unwrap();
+        assert_eq!(count(&db, "note_runs").await, 0);
     }
 }

@@ -204,16 +204,6 @@ pub const PORTABLE_SETTING_KEYS: &[&str] = &[
     "secret_vault.auto_lock_minutes",
     // Reading Slack DM threads (RT-27, `slack_threads::dm`).
     "slack_dm_read",
-    // Focus (focus::settings); the calendar choice stays per machine.
-    "focus.work_start",
-    "focus.work_end",
-    "focus.work_days",
-    "focus.morning_time",
-    "focus.notify_enabled",
-    "focus.notify_kinds",
-    "focus.calibration_enabled",
-    "focus.ai_engine",
-    "focus.ai_model",
 ];
 
 /// Key prefixes whose every row travels in a settings backup, for UI preferences stored as a

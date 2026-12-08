@@ -112,13 +112,8 @@ impl ThreadLink {
     }
 }
 
-/// Parse a Slack thread link (see the module docs). A DM link is refused: callers
-/// that read threads use [`parse_thread_link_any`] and ask `dm::check` instead.
-pub fn parse_thread_link(input: &str) -> Result<ThreadLink, LinkError> {
-    parse(input, false)
-}
-
-/// [`parse_thread_link`], DM links included (whether one may be read is `dm::check`'s).
+/// Parse a Slack thread link (see the module docs), DM links included (whether one
+/// may be read is `dm::check`'s).
 pub fn parse_thread_link_any(input: &str) -> Result<ThreadLink, LinkError> {
     parse(input, true)
 }
@@ -185,6 +180,11 @@ fn parse(input: &str, allow_dm: bool) -> Result<ThreadLink, LinkError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The parser with DM links refused.
+    fn parse_thread_link(input: &str) -> Result<ThreadLink, LinkError> {
+        parse(input, false)
+    }
 
     #[test]
     fn spec_table() {

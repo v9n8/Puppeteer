@@ -64,8 +64,7 @@
         "quote": "Quote đoạn đã chọn vào ô chat",
         "translate": "Dịch đoạn đã chọn",
         "copy_md": "Copy đoạn chọn dạng Markdown",
-        "save_note": "Lưu đoạn chọn thành ghi chú",
-        "save_todo": "Lưu đoạn chọn thành việc cần làm"
+        "save_note": "Lưu đoạn chọn thành ghi chú"
       }
     },
     "library": {
@@ -93,8 +92,6 @@
     },
     "productivity": {
       "notes": "Ghi chú",
-      "todos": "Việc cần làm",
-      "focus": "Focus",
       "calendar": "Lịch"
     },
     "integrations": {

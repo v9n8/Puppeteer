@@ -53,25 +53,11 @@ pub(crate) fn show_clickable(
     label: &'static str,
     on_click: impl FnOnce(&AppHandle) + Send + 'static,
 ) {
-    show_clickable_opts(app, title, body, label, true, on_click)
-}
-
-/// `show_clickable`; `raise_main = false` leaves window raising to `on_click`
-/// (a Focus reminder raises the Focus window instead).
-pub(crate) fn show_clickable_opts(
-    app: AppHandle,
-    title: String,
-    body: String,
-    label: &'static str,
-    raise_main: bool,
-    on_click: impl FnOnce(&AppHandle) + Send + 'static,
-) {
     show_notification(
         app,
         title,
         body,
         label,
-        raise_main,
         open_button_label(None),
         Some(DEFAULT_SOUND),
         on_click,
@@ -110,7 +96,6 @@ fn show_notification(
     title: String,
     body: String,
     label: &'static str,
-    raise_main: bool,
     open_label: String,
     sound: Option<&'static str>,
     on_click: impl FnOnce(&AppHandle) + Send + 'static,
@@ -179,8 +164,7 @@ fn show_notification(
                             // Clicking a notification we handle ourselves does NOT
                             // auto-activate a backgrounded app on macOS, so raise the
                             // main window explicitly before routing.
-                            if let Some(win) = app.get_webview_window("main").filter(|_| raise_main)
-                            {
+                            if let Some(win) = app.get_webview_window("main") {
                                 let _ = win.unminimize();
                                 let _ = win.show();
                                 let _ = win.set_focus();
@@ -285,7 +269,6 @@ fn show_run_notification(
         title,
         body,
         label,
-        true,
         open_button_label(open_label),
         sound_for(sound.as_deref().unwrap_or_default()),
         move |app| {
@@ -331,7 +314,6 @@ pub async fn show_schedule_failed_notification(
         title,
         body,
         "schedule failed notification",
-        true,
         open_button_label(open_label),
         sound_for(sound.as_deref().unwrap_or_default()),
         |app| {

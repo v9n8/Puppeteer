@@ -221,7 +221,7 @@ pub fn set_app_menu<R: Runtime>(app: AppHandle<R>, spec: MenuSpec) -> Result<(),
 ///
 /// On macOS the menu bar is app-global, so an item can be clicked while a
 /// pop-out (permission / calendar) holds focus — hence focusing main
-/// first: a "Go → Todos" that navigated an invisible window would look broken.
+/// first: a "Go → Notes" that navigated an invisible window would look broken.
 pub fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: tauri::menu::MenuEvent) {
     let id = event.id().0.clone();
     // Tauri routes tray-menu clicks through this same global listener. Tray ids are

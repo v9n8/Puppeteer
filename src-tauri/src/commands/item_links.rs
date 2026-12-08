@@ -1,4 +1,4 @@
-//! Tauri commands linking notes / todos to sessions (runs) — the sibling of
+//! Tauri commands linking notes to sessions (runs) — the sibling of
 //! the Slack thread link commands. Errors are `"<code>: <detail>"` strings.
 //! Writes broadcast `item:changed` so the list windows resync. A kind whose
 //! switch is off is refused, and left out of a session's items.
@@ -14,11 +14,10 @@ type CmdResult<T> = Result<T, String>;
 pub fn feature(kind: ItemKind) -> &'static str {
     match kind {
         ItemKind::Note => crate::commands::notes::FEATURE,
-        ItemKind::Todo => crate::commands::todos::FEATURE,
     }
 }
 
-/// The notes / todos linked to a run, without the kinds switched off.
+/// The notes linked to a run, without the kinds switched off.
 async fn visible_items(db: &Db, run_id: &str) -> CmdResult<Vec<RunLinkedItem>> {
     let items = item_links::items_of_run(db, run_id)
         .await
@@ -32,7 +31,7 @@ async fn visible_items(db: &Db, run_id: &str) -> CmdResult<Vec<RunLinkedItem>> {
     Ok(items.into_iter().filter(|i| on.contains(&i.kind)).collect())
 }
 
-/// Link a note / todo to a session (idempotent). An item without a project
+/// Link a note to a session (idempotent). An item without a project
 /// takes the run's.
 #[tauri::command]
 pub async fn link_item_run(
@@ -71,7 +70,7 @@ pub async fn unlink_item_run(
     Ok(())
 }
 
-/// Sessions linked to a note / todo (runs that still exist).
+/// Sessions linked to a note (runs that still exist).
 #[tauri::command]
 pub async fn list_item_runs(
     db: State<'_, Db>,
@@ -84,7 +83,7 @@ pub async fn list_item_runs(
         .map_err(|e| e.to_string())
 }
 
-/// Notes / todos linked to a session.
+/// Notes linked to a session.
 #[tauri::command]
 pub async fn list_run_items(db: State<'_, Db>, run_id: String) -> CmdResult<Vec<RunLinkedItem>> {
     visible_items(db.inner(), &run_id).await
@@ -103,18 +102,14 @@ mod tests {
              VALUES ('r1', 'p1', 'session', 'done', 'claude', '2026-01-01')",
             "INSERT INTO notes (id, title, content, position, created_at, updated_at) \
              VALUES ('n1', 'T', 'body', 0, '2026-01-01', '2026-01-01')",
-            "INSERT INTO todos (id, text, done, position, created_at) VALUES ('t1', 'do it', 0, 0, '2026-01-01')",
         ] {
             sqlx::query(sql).execute(&db).await.unwrap();
         }
         item_links::link(&db, ItemKind::Note, "n1", "r1", "manual").await.unwrap();
-        item_links::link(&db, ItemKind::Todo, "t1", "r1", "manual").await.unwrap();
         let kinds = |items: Vec<RunLinkedItem>| items.into_iter().map(|i| i.kind).collect::<Vec<_>>();
 
-        // Fresh install: notes on, todos off.
+        // Fresh install: notes on.
         assert_eq!(kinds(visible_items(&db, "r1").await.unwrap()), [ItemKind::Note]);
-        set_setting(&db, "feature.productivity.todos", "true").await.unwrap();
-        assert_eq!(kinds(visible_items(&db, "r1").await.unwrap()), [ItemKind::Note, ItemKind::Todo]);
         set_setting(&db, "feature.productivity", "false").await.unwrap();
         assert!(visible_items(&db, "r1").await.unwrap().is_empty());
     }

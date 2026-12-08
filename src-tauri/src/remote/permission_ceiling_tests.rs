@@ -103,7 +103,7 @@ async fn bridge_refuses_when_the_default_resolves_to_a_refused_mode() {
     set_global(&db, "plan").await;
     set_project(&db, Some("dontAsk")).await;
     assert!(gate(&db, None, true, Scope::Run("r1"), None, "ipc:start_conductor").await.is_err());
-    let err = gate(&db, None, true, Scope::Project("p1"), None, "ipc:focus_start_with_ai").await.unwrap_err();
+    let err = gate(&db, None, true, Scope::Project("p1"), None, "ipc:start_run").await.unwrap_err();
     assert_eq!(err, refusal_error("dontAsk"));
     // An allowed pick still launches over a refused default.
     assert_eq!(gate(&db, None, true, Scope::Run("r1"), s("plan"), "ipc:start_run").await, Ok(s("plan")));
@@ -278,11 +278,6 @@ fn bridge_commands_gate_before_launch() {
     before(body, "permission_ceiling::gate_bridge(", "launch_token(");
     assert!(section(body, "permission_ceiling::gate_bridge(", ".await").contains("Scope::Run(&run_id)"));
 
-    let focus = fix(include_str!("../commands/focus_ai.rs"));
-    let body = section(&focus, "pub async fn focus_start_with_ai(", "\n}\n");
-    before(body, "permission_ceiling::gate_bridge(", "create_session_run(");
-    assert!(body.contains("permission_mode_override: permission_mode,"));
-
     // The banner's resume of cut-off runs: checked in runs/interrupted.rs (its own
     // tests allow no other file to name its functions).
 
@@ -299,7 +294,6 @@ fn every_launch_site_is_reviewed() {
         ("commands/runs.rs", 2, "start_run / resume_run: start_payload / resume_mode"),
         ("remote/handler.rs", 2, "phone / web Controller: pin_for_controller / launch_mode"),
         ("conductor/commands.rs", 1, "start_conductor: gate_bridge"),
-        ("commands/focus_ai.rs", 1, "focus_start_with_ai: gate_bridge"),
         ("runs/interrupted.rs", 1, "the cut-off runs banner's resume: gate"),
         ("conductor/tools.rs", 2, "workers: capped at their conductor's own mode"),
         ("conductor/wake.rs", 1, "wake: the mode the conductor launched with"),

@@ -1117,7 +1117,7 @@ pub(crate) async fn purge_project_inner(
         Some(true) => {}
     }
     let outcome = crate::commands::runs::purge_project_runs(db, registry, conductor, id).await?;
-    // Links of Slack threads / notes / todos keyed by the project only (the
+    // Links of Slack threads / notes keyed by the project only (the
     // link tables have no FK to runs).
     crate::slack_threads::run_links::delete_for_project(db, id)
         .await

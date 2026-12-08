@@ -22,7 +22,6 @@ pub const SEEDED_KEY: &str = "feature._seeded";
 /// already inserts `settings` rows, so they cannot tell a fresh install apart.
 const USER_TABLES: &[&str] = &[
     "projects",
-    "todos",
     "notes",
     "skills",
     "rules",
@@ -177,17 +176,16 @@ mod tests {
             assert!(!crate::features::is_on(&db, id).await, "{id}");
         }
         // The off-by-default features users had before the registry still come on.
-        for id in ["productivity.todos", "productivity.focus", "security.secret_vault", "integrations.slack"] {
+        for id in ["productivity.calendar", "security.secret_vault", "integrations.slack"] {
             assert!(crate::features::is_on(&db, id).await, "{id}");
         }
     }
 
     /// A user who never added a project still used the app: the seed must not
-    /// hide the todos, notes or accounts they have.
+    /// hide the notes or accounts they have.
     #[tokio::test]
     async fn any_user_data_without_a_project_is_an_upgrade() {
         for sql in [
-            "INSERT INTO todos (id, text, position, created_at) VALUES ('t1', 'x', 0, 'c')",
             "INSERT INTO notes (id, position, created_at, updated_at) VALUES ('n1', 0, 'c', 'c')",
             "INSERT INTO google_accounts (id, label, created_at) VALUES ('g1', 'me', 'c')",
             "INSERT INTO servers (id, label, host, port, username, auth_method, created_at) \
@@ -197,7 +195,7 @@ mod tests {
             let db = db().await;
             sqlx::query(sql).execute(&db).await.unwrap();
             seed(&db).await.unwrap();
-            for id in ["productivity.todos", "productivity.notes", "integrations.google", "infra_access.vps"] {
+            for id in ["productivity.calendar", "productivity.notes", "integrations.google", "infra_access.vps"] {
                 assert!(crate::features::is_on(&db, id).await, "{id} after {sql}");
             }
         }
@@ -209,14 +207,14 @@ mod tests {
         add_project(&db).await;
         set_setting(&db, crate::inbox_api::ENABLED_SETTING_KEY, "false").await.unwrap();
         set_setting(&db, "mcp_builtin_puppeteer_enabled", "false").await.unwrap();
-        set_setting(&db, "feature.productivity.todos", "false").await.unwrap();
+        set_setting(&db, "feature.productivity.calendar", "false").await.unwrap();
         seed(&db).await.unwrap();
         let r = rows(&db).await;
 
         assert_eq!(r.get(crate::inbox_api::ENABLED_SETTING_KEY).map(String::as_str), Some("false"));
         assert_eq!(r.get("mcp_builtin_puppeteer_enabled").map(String::as_str), Some("false"));
-        assert_eq!(r.get("feature.productivity.todos").map(String::as_str), Some("false"));
-        assert_eq!(r.get("feature.productivity.focus").map(String::as_str), Some("true"));
+        assert_eq!(r.get("feature.productivity.calendar").map(String::as_str), Some("false"));
+        assert_eq!(r.get("feature.integrations.slack").map(String::as_str), Some("true"));
     }
 
     #[tokio::test]

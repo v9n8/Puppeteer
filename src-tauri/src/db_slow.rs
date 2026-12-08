@@ -17,8 +17,8 @@ use std::time::{Duration, Instant};
 pub const SLOW_ACQUIRE: Duration = Duration::from_secs(5);
 
 /// Startup stagger: heavy one-shot jobs wait so they do not hold connections
-/// while the windows load their settings and switches (t = 0), the Focus and
-/// schedule runners make their first tick (10 s, 20 s) and the storage
+/// while the windows load their settings and switches (t = 0), the schedule
+/// runner makes its first tick (20 s) and the storage
 /// cleanup starts (120 s). The usage rebuild reads every run log once.
 pub const USAGE_REBUILD_DELAY: Duration = Duration::from_secs(30);
 /// The search index catch-up writes one transaction per changed run; a search

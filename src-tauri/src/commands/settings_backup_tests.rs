@@ -354,7 +354,7 @@ async fn bookmarks_land_on_the_same_session_or_are_skipped() {
 }
 
 #[tokio::test]
-async fn notes_and_todos_merge_by_id_and_relink_projects() {
+async fn notes_merge_by_id_and_relink_projects() {
     let db = test_db().await;
     sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p-local', 'puppeteer', '/x/puppeteer', 'now')")
         .execute(&db)
@@ -387,31 +387,15 @@ async fn notes_and_todos_merge_by_id_and_relink_projects() {
     // An unresolvable project keeps the local link.
     assert_eq!(project.as_deref(), Some("p-local"));
 
-    let todo = TodoEntry {
-        id: "t1".into(),
-        text: "do".into(),
-        done: true,
-        position: 3,
-        created_at: "c".into(),
-        due_date: Some("2026-11-05".into()),
-        project: None,
-        focus: serde_json::json!({ "due_time": "15:00", "priority": 1, "estimate_min": 90 })
-            .as_object()
-            .unwrap()
-            .clone(),
-    };
-    assert_eq!(import_todo(&db, &todo).await.unwrap(), Upsert::Created);
-    assert_eq!(import_todo(&db, &todo).await.unwrap(), Upsert::Unchanged);
-    let row: (Option<String>, i64, Option<i64>, String) = sqlx::query_as(
-        "SELECT due_time, priority, estimate_min, status FROM todos WHERE id = 't1'",
-    )
-    .fetch_one(&db)
-    .await
+    // A backup from before Tasks were removed still opens; its todos are ignored.
+    let old: Bundle = serde_json::from_value(serde_json::json!({
+        "format": FORMAT,
+        "version": VERSION,
+        "exported_at": "now",
+        "todos": [{ "id": "t1", "text": "do", "done": false, "position": 0, "created_at": "c" }],
+    }))
     .unwrap();
-    assert_eq!(row, (Some("15:00".into()), 1, Some(90), "todo".into()));
-    let mut edited = todo;
-    edited.focus.insert("priority".into(), 3.into());
-    assert_eq!(import_todo(&db, &edited).await.unwrap(), Upsert::Updated);
+    assert!(old.notes.is_empty());
 }
 
 #[tokio::test]
@@ -560,7 +544,6 @@ async fn slack_threads_round_trip_and_merge_by_key() {
         claude_accounts: vec![],
         codex_accounts: vec![],
         notes: vec![],
-        todos: vec![],
         slack_threads: threads,
         slack_users: users,
         slack_channels: channels,

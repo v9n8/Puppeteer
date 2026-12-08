@@ -96,7 +96,6 @@ pub static MODULES: &[Module] = &[
             on("selection.translate"),
             on("selection.copy_md"),
             Prop { depends_on: &["productivity.notes"], ..on("selection.save_note") },
-            Prop { depends_on: &["productivity.todos"], ..on("selection.save_todo") },
         ],
     },
     Module {
@@ -145,9 +144,6 @@ pub static MODULES: &[Module] = &[
         locked: false,
         props: &[
             on("notes"),
-            off("todos"),
-            // Capacity (focus::capacity) needs the calendar.
-            Prop { depends_on: &["productivity.todos", "productivity.calendar"], ..off("focus") },
             Prop { depends_on: &["integrations.google"], ..off("calendar") },
         ],
     },
@@ -448,7 +444,7 @@ mod tests {
         assert!(!prop(&tree, "remote.web_push").effective, "on in a module that is off");
         assert!(prop(&tree, "remote.web_push").default);
         assert!(prop(&tree, "productivity.notes").effective);
-        assert!(!prop(&tree, "productivity.todos").effective);
+        assert!(!prop(&tree, "productivity.calendar").effective);
         assert!(!prop(&tree, "integrations.inbox_api").effective);
         assert!(prop(&tree, "library.builtin_mcp_puppeteer").effective);
         assert!(prop(&tree, "library.code_index").effective);
@@ -464,25 +460,25 @@ mod tests {
     fn module_switch_keeps_prop_choices() {
         let mut r = rows(&[
             ("feature.productivity", "true"),
-            ("feature.productivity.focus", "false"),
+            ("feature.productivity.calendar", "false"),
             ("feature.productivity.notes", "true"),
         ]);
         let tree = resolve(&r);
         assert!(prop(&tree, "productivity.notes").effective);
-        assert!(!prop(&tree, "productivity.focus").effective);
+        assert!(!prop(&tree, "productivity.calendar").effective);
 
         r.insert("feature.productivity".into(), "false".into());
         let tree = resolve(&r);
         assert!(!module(&tree, "productivity").enabled);
         assert!(!prop(&tree, "productivity.notes").effective);
-        assert!(!prop(&tree, "productivity.focus").effective);
+        assert!(!prop(&tree, "productivity.calendar").effective);
         assert_eq!(prop(&tree, "productivity.notes").stored, Some(true));
         assert_eq!(prop(&tree, "productivity.notes").reason_key, Some("features.reason.module_off"));
 
         r.insert("feature.productivity".into(), "true".into());
         let tree = resolve(&r);
         assert!(prop(&tree, "productivity.notes").effective);
-        assert!(!prop(&tree, "productivity.focus").effective);
+        assert!(!prop(&tree, "productivity.calendar").effective);
     }
 
     #[test]
@@ -506,25 +502,21 @@ mod tests {
 
     #[test]
     fn missing_dependency_degrades_but_keeps_the_prop_on() {
-        let tree = resolve(&rows(&[
-            ("feature.productivity.todos", "true"),
-            ("feature.productivity.focus", "true"),
-        ]));
-        let focus = prop(&tree, "productivity.focus");
-        assert!(focus.effective);
-        assert_eq!(focus.degraded, vec!["productivity.calendar".to_string()]);
-        assert_eq!(focus.reason_key, Some("features.reason.missing_dependency"));
         // Off props report no degradation.
-        assert!(prop(&tree, "productivity.calendar").degraded.is_empty());
+        assert!(prop(&resolve(&HashMap::new()), "productivity.calendar").degraded.is_empty());
+
+        let tree = resolve(&rows(&[("feature.productivity.calendar", "true")]));
+        let calendar = prop(&tree, "productivity.calendar");
+        assert!(calendar.effective);
+        assert_eq!(calendar.degraded, vec!["integrations.google".to_string()]);
+        assert_eq!(calendar.reason_key, Some("features.reason.missing_dependency"));
 
         let tree = resolve(&rows(&[
-            ("feature.productivity.todos", "true"),
-            ("feature.productivity.focus", "true"),
             ("feature.productivity.calendar", "true"),
             ("feature.integrations.google", "true"),
         ]));
-        assert!(prop(&tree, "productivity.focus").degraded.is_empty());
-        assert_eq!(prop(&tree, "productivity.focus").reason_key, None);
+        assert!(prop(&tree, "productivity.calendar").degraded.is_empty());
+        assert_eq!(prop(&tree, "productivity.calendar").reason_key, None);
     }
 
     #[test]
@@ -651,7 +643,7 @@ mod tests {
         assert!(!effective(&tree, "integrations.inbox_api"), "on, but its module is off");
         assert!(effective(&tree, "productivity"));
         assert!(effective(&tree, "text_tools.selection.translate"));
-        assert!(!effective(&tree, "productivity.todos"));
+        assert!(!effective(&tree, "productivity.calendar"));
         for id in ["nope", "inbox_api_enabled", "text_tools.selection"] {
             assert!(!effective(&tree, id), "{id}");
         }
@@ -659,11 +651,11 @@ mod tests {
 
     #[test]
     fn turned_off_lists_modules_and_props_that_go_off() {
-        let before = resolve(&rows(&[("feature.remote", "true"), ("feature.productivity.todos", "true")]));
+        let before = resolve(&rows(&[("feature.remote", "true"), ("feature.productivity.calendar", "true")]));
         let after = resolve(&HashMap::new());
         assert_eq!(
             turned_off(&before, &after),
-            ["remote", "productivity.todos", "remote.web_push", "remote.remote_desktop", "remote.file_transfer"]
+            ["remote", "productivity.calendar", "remote.web_push", "remote.remote_desktop", "remote.file_transfer"]
         );
         assert!(turned_off(&after, &before).is_empty());
     }
@@ -686,8 +678,8 @@ mod tests {
         let off = |id: &str| Err(format!("feature_disabled: {id}"));
         let cases: &[(&[(&str, &str)], &str, Result<(), String>)] = &[
             (&[], "productivity.notes", Ok(())),
-            (&[], "productivity.todos", off("productivity.todos")),
-            (&[("feature.productivity.todos", "true")], "productivity.todos", Ok(())),
+            (&[], "productivity.calendar", off("productivity.calendar")),
+            (&[("feature.productivity.calendar", "true")], "productivity.calendar", Ok(())),
             (&[("feature.productivity", "false")], "productivity.notes", off("productivity.notes")),
             (&[("feature.usage", "false")], "usage", off("usage")),
             (&[("feature.sessions.core", "false")], "sessions.core", Ok(())),
@@ -708,7 +700,7 @@ mod tests {
     /// real prop, on when its switch is on and refused when it is off.
     #[tokio::test]
     async fn gated_commands_follow_their_prop() {
-        use crate::commands::{github, groups, instruction_checks, notes, runs, secret_vault, todos};
+        use crate::commands::{github, groups, instruction_checks, notes, runs, secret_vault};
         for id in [
             runs::HANDOFF_FEATURE,
             runs::FIND_IN_PAGE_FEATURE,
@@ -719,14 +711,12 @@ mod tests {
             crate::import::FEATURE,
             github::PR_INBOX_FEATURE,
             notes::FEATURE,
-            todos::FEATURE,
             secret_vault::FEATURE,
             instruction_checks::FEATURE,
             groups::FEATURE,
             crate::slack_threads::FEATURE,
             crate::commands::google::FEATURE,
             crate::commands::gcalendar::FEATURE,
-            crate::commands::focus::FEATURE,
             crate::commands::stats::STATS_FEATURE,
             crate::commands::aws_accounts::FEATURE,
             crate::commands::azure_accounts::FEATURE,
@@ -798,10 +788,10 @@ mod tests {
 
     #[test]
     fn the_gate_tells_a_busy_database_from_a_switch_that_is_off() {
-        assert_eq!(gate("productivity.todos", Ok(true)), Ok(()));
-        assert_eq!(gate("productivity.todos", Ok(false)), Err("feature_disabled: productivity.todos".into()));
+        assert_eq!(gate("productivity.notes", Ok(true)), Ok(()));
+        assert_eq!(gate("productivity.notes", Ok(false)), Err("feature_disabled: productivity.notes".into()));
         assert_eq!(
-            gate("productivity.todos", Err("pool timed out".into())),
+            gate("productivity.notes", Err("pool timed out".into())),
             Err("database_busy: pool timed out".into())
         );
     }

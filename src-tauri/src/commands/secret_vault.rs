@@ -510,7 +510,7 @@ mod tests {
         assert!(allowed(crate::remote::ipc::BRIDGE_LABEL, &[]));
         // The main window (V3-41) is this machine's own; a remote desktop's is `remote-main`.
         assert!(allowed(MAIN_WINDOW, &[]));
-        for label in [NOTES_WINDOW, "remote-main", "main-2", "session-main", REMOTE_SECRET_NOTES_WINDOW, "remote-bridge-x", "session-1", "item-list-todo"] {
+        for label in [NOTES_WINDOW, "remote-main", "main-2", "session-main", REMOTE_SECRET_NOTES_WINDOW, "remote-bridge-x", "session-1", "item-create"] {
             assert!(!allowed(label, &[]), "{label} must be refused");
         }
     }

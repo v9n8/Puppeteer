@@ -1,6 +1,6 @@
 //! Background process tracker.
 //!
-//! Every long-lived process Puppeteer spawns (run sidecars, warm translate / Focus AI
+//! Every long-lived process Puppeteer spawns (run sidecars, warm translate
 //! sessions, probes, MCP tests, per-run ssh-agents, dev servers) is registered here.
 //! A periodic `ps` sample follows each one's whole tree — its process group plus
 //! every descendant by parent link, so children that `setsid()` out of the group
@@ -40,9 +40,6 @@ pub enum ProcKind {
     Run,
     Translate,
     SlackTranslate,
-    /// One-shot Focus AI engine (P3); was the Pulse digest engine.
-    #[serde(alias = "pulse_digest")]
-    FocusAi,
     /// One-shot handoff summary engine (`runs::handoff`).
     HandoffSummary,
     /// One-shot "Add with AI" engine of the MCP screen (`commands::mcp_setup`).

@@ -210,7 +210,7 @@ mod tests {
         let db = db().await;
         for (key, value) in [
             ("feature.remote", "true"),
-            ("feature.productivity.todos", "true"),
+            ("feature.productivity.calendar", "true"),
             ("feature.productivity", "false"),
             ("inbox_api_enabled", "true"),
             ("mcp_builtin_puppeteer_enabled", "false"),
@@ -229,11 +229,11 @@ mod tests {
         assert_eq!(turned_off(&before, &after), preview);
         assert!(preview.contains(&"remote".to_string()));
         assert!(preview.contains(&"integrations.inbox_api".to_string()));
-        assert!(!preview.contains(&"productivity.todos".to_string()), "already off: module was off");
+        assert!(!preview.contains(&"productivity.calendar".to_string()), "already off: module was off");
 
         assert_eq!(value(&db, "feature.remote").await.as_deref(), Some("false"));
         assert_eq!(value(&db, "feature.productivity").await.as_deref(), Some("true"));
-        assert_eq!(value(&db, "feature.productivity.todos").await.as_deref(), Some("false"));
+        assert_eq!(value(&db, "feature.productivity.calendar").await.as_deref(), Some("false"));
         assert_eq!(value(&db, "inbox_api_enabled").await.as_deref(), Some("false"));
         assert_eq!(value(&db, "mcp_builtin_puppeteer_enabled").await.as_deref(), Some("true"));
         assert_eq!(value(&db, "theme").await.as_deref(), Some("dark"), "other settings untouched");

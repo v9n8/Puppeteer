@@ -7,7 +7,6 @@ mod data_root;
 mod db;
 mod db_slow;
 mod features;
-mod focus;
 mod github;
 mod gitlab;
 mod import;
@@ -131,14 +130,6 @@ use commands::slack_threads::{
     rename_slack_thread, reorder_slack_threads, retranslate_slack_thread, set_slack_thread_project,
     translate_slack_reply, unlink_slack_thread_run,
 };
-use commands::focus::{
-    focus_board, focus_refresh_calendar, focus_settings_get, focus_settings_set,
-    focus_take_open_todo,
-};
-use commands::focus_ai::{
-    focus_ai_analyze, focus_ai_cancel, focus_ai_plan_today, focus_ai_suggest, focus_day_plan_get,
-    focus_plan_to_calendar, focus_start_with_ai, focus_suggest_actual,
-};
 use commands::item_links::{link_item_run, list_item_runs, list_run_items, unlink_item_run};
 use commands::notes::{
     add_note, delete_note, delete_notes, list_notes, reorder_notes, set_note_project, update_note,
@@ -147,10 +138,6 @@ use commands::secret_vault::{
     rd_copy_secret, secret_note_copy, secret_note_create, secret_note_delete, secret_note_from_note, secret_note_reveal, secret_note_set_project,
     secret_note_update, secret_notes_list, secret_notes_reorder, secret_vault_change_password, secret_vault_lock,
     secret_vault_merge_old, secret_vault_set_auto_lock, secret_vault_setup, secret_vault_status, secret_vault_touch, secret_vault_unlock, secret_vault_unlock_recovery,
-};
-use commands::todos::{
-    add_todo, clear_completed_todos, delete_todo, delete_todos, list_todos, reorder_todos,
-    toggle_todo, update_todo, update_todo_fields,
 };
 use commands::vps_servers::{
     create_vps_server, delete_vps_server, list_project_servers, list_server_projects, list_vps_servers,
@@ -207,7 +194,6 @@ pub fn run() {
         // its labels follow the app language; this only routes clicks back.
         .on_menu_event(commands::app_menu::on_menu_event)
         .manage(commands::app_menu::AppMenuState::default())
-        .manage(commands::focus_ai::FocusAiState::default())
         .manage(runs::handoff::HandoffState::default())
         .manage(commands::mcp_setup::McpSetupState::default())
         .setup(|app| {
@@ -392,8 +378,6 @@ pub fn run() {
                 // Re-queue threads a previous session left unfinished.
                 tauri::async_runtime::spawn(async move { slack_state.startup_recover().await });
             }
-            // Focus reminders (focus::scheduler): a 60 s tick while the app runs.
-            focus::scheduler::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
             // Storage cleanup: an hourly check, cleaning at most once a day.
             storage_cleanup::runner::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
             // Keep the PC awake while a run is live (a 15 s look at the live runs).
@@ -772,28 +756,6 @@ pub fn run() {
             run_storage_cleanup,
             clean_storage_selection,
             compact_database,
-            list_todos,
-            add_todo,
-            toggle_todo,
-            update_todo,
-            update_todo_fields,
-            focus_board,
-            focus_settings_get,
-            focus_settings_set,
-            focus_refresh_calendar,
-            focus_take_open_todo,
-            focus_ai_suggest,
-            focus_ai_analyze,
-            focus_ai_plan_today,
-            focus_day_plan_get,
-            focus_plan_to_calendar,
-            focus_ai_cancel,
-            focus_start_with_ai,
-            focus_suggest_actual,
-            delete_todo,
-            delete_todos,
-            clear_completed_todos,
-            reorder_todos,
             list_notes,
             add_note,
             update_note,

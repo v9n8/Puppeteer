@@ -3,7 +3,7 @@
 //!
 //! The file is JSON (`*.puppeteer-backup`). It holds the portable app settings, the Skills / Rules
 //! library (file contents included) with their groups, the Agents / Commands library, MCP servers,
-//! VPS servers, account metadata (GitHub, GitLab, AWS, Azure, Google, Claude, Codex), notes / todos and Slack threads (messages and
+//! VPS servers, account metadata (GitHub, GitLab, AWS, Azure, Google, Claude, Codex), notes and Slack threads (messages and
 //! translations; attachments are re-downloaded) and projects with their repos, enabled
 //! Skills / Rules / groups / Agents / Commands / MCP / VPS servers, account links, defaults for new
 //! sessions, standing tool permissions. Sessions and usage history stay; their bookmarks travel (to
@@ -16,7 +16,7 @@
 //! carries no secret and the accounts must sign in again after import.
 //!
 //! Import merges by name: an item whose name/label exists locally is overwritten with the
-//! imported version, a new one is created, and nothing local is ever deleted. Notes and todos
+//! imported version, a new one is created, and nothing local is ever deleted. Notes
 //! match by id, Slack threads by channel + thread ts, projects by path then name (paths under the
 //! exporting machine's home are moved under this one's; a missing project folder is created only
 //! when the user allows it). Library files replaced by an import are moved to the legacy backups
@@ -130,8 +130,6 @@ struct Bundle {
     codex_accounts: Vec<CodexEntry>,
     #[serde(default)]
     notes: Vec<NoteEntry>,
-    #[serde(default)]
-    todos: Vec<TodoEntry>,
     #[serde(default)]
     slack_threads: Vec<SlackThreadEntry>,
     #[serde(default)]
@@ -481,22 +479,6 @@ struct NoteEntry {
     project: Option<ProjectRef>,
 }
 
-#[derive(Serialize, Deserialize)]
-struct TodoEntry {
-    id: String,
-    text: String,
-    done: bool,
-    position: i64,
-    created_at: String,
-    #[serde(default)]
-    due_date: Option<String>,
-    #[serde(default)]
-    project: Option<ProjectRef>,
-    /// Focus columns (`TODO_FOCUS_COLS`), nulls left out.
-    #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
-    focus: serde_json::Map<String, serde_json::Value>,
-}
-
 /// A bookmark on a session's turn (`runs::bookmarks`).
 #[derive(Serialize, Deserialize)]
 struct BookmarkEntry {
@@ -531,42 +513,6 @@ struct ResponseStyleEntry {
     /// and in backups from before the samples were rows.
     #[serde(default)]
     builtin_key: Option<String>,
-}
-
-/// Focus columns of `todos` (migration 0067) carried by a backup.
-const TODO_FOCUS_COLS: [&str; 16] = [
-    "due_time",
-    "priority",
-    "estimate_min",
-    "estimate_source",
-    "status",
-    "snoozed_until",
-    "remind_at",
-    "source_type",
-    "source_ref",
-    "source_url",
-    "started_at",
-    "completed_at",
-    "actual_min",
-    "ai_plan",
-    "ai_analyzed_at",
-    "updated_at",
-];
-
-/// `json_object(...)` of the Focus columns of todo row `t`.
-fn todo_focus_sql() -> String {
-    let args: Vec<String> = TODO_FOCUS_COLS
-        .iter()
-        .map(|c| format!("'{c}', t.{c}"))
-        .collect();
-    format!("json_object({})", args.join(", "))
-}
-
-fn todo_focus_of(json: &str) -> serde_json::Map<String, serde_json::Value> {
-    let mut m: serde_json::Map<String, serde_json::Value> =
-        serde_json::from_str(json).unwrap_or_default();
-    m.retain(|_, v| !v.is_null());
-    m
 }
 
 /// A fetched Slack thread with its messages (original + Vietnamese) and file metadata. File
@@ -812,7 +758,6 @@ impl Bundle {
             ("claudeAccounts", self.claude_accounts.len()),
             ("codexAccounts", self.codex_accounts.len()),
             ("notes", self.notes.len()),
-            ("todos", self.todos.len()),
             ("slackThreads", self.slack_threads.len()),
             ("projects", self.projects.len()),
             ("bookmarks", self.bookmarks.len()),
@@ -953,7 +898,7 @@ async fn id_by(db: &Db, table: &str, column: &str, value: &str) -> Result<Option
     .map_err(|e| e.to_string())
 }
 
-/// Find the local project an exported note/todo belonged to: same path first, then same name.
+/// Find the local project an exported note belonged to: same path first, then same name.
 async fn resolve_project(db: &Db, project: &Option<ProjectRef>) -> Option<String> {
     let project = project.as_ref()?;
     if let Ok(Some(id)) = id_by(db, "projects", "path", &project.path).await {
@@ -1286,27 +1231,6 @@ async fn collect(
         project: project_of(row),
     })
     .collect();
-    let todos = sqlx::query(&format!(
-        "SELECT t.id, t.text, t.done, t.position, t.created_at, t.due_date, \
-                {} AS focus_json, p.name AS project_name, p.path AS project_path \
-         FROM todos t LEFT JOIN projects p ON p.id = t.project_id ORDER BY t.position",
-        todo_focus_sql()
-    ))
-    .fetch_all(db)
-    .await
-    .map_err(err)?
-    .iter()
-    .map(|row| TodoEntry {
-        id: row.get("id"),
-        text: row.get("text"),
-        done: row.get::<i64, _>("done") != 0,
-        position: row.get("position"),
-        created_at: row.get("created_at"),
-        due_date: row.get("due_date"),
-        project: project_of(row),
-        focus: todo_focus_of(row.get("focus_json")),
-    })
-    .collect();
 
     let (slack_threads, slack_users, slack_channels) = collect_slack(db).await?;
     let projects = collect_projects(db).await?;
@@ -1354,7 +1278,6 @@ async fn collect(
         claude_accounts,
         codex_accounts,
         notes,
-        todos,
         slack_threads,
         slack_users,
         slack_channels,
@@ -2031,7 +1954,7 @@ async fn apply_bundle(
         let result = import_codex(&app, db, entry).await;
         report.record("codexAccounts", &entry.label, result);
     }
-    // Projects before notes / todos / threads so those can re-link to them.
+    // Projects before notes / threads so those can re-link to them.
     let app_data = crate::data_root::root_dir().ok();
     let trashed_before = trashed_project_count(db).await;
     let mut project_ids: Vec<(usize, String)> = Vec::new();
@@ -2065,10 +1988,6 @@ async fn apply_bundle(
     for entry in &bundle.notes {
         let result = import_note(db, entry).await;
         report.record("notes", &entry.title, result);
-    }
-    for entry in &bundle.todos {
-        let result = import_todo(db, entry).await;
-        report.record("todos", &entry.text, result);
     }
     let mut orphan_bookmarks = 0;
     for entry in &bundle.bookmarks {
@@ -2170,7 +2089,6 @@ fn remap_bundle_paths(bundle: &mut Bundle, local_home: Option<&str>) {
         .notes
         .iter_mut()
         .filter_map(|n| n.project.as_mut())
-        .chain(bundle.todos.iter_mut().filter_map(|t| t.project.as_mut()))
         .chain(bundle.response_styles.iter_mut().filter_map(|s| s.project.as_mut()))
         .chain(bundle.session_flags.project_refs_mut())
         .chain(
@@ -3107,92 +3025,6 @@ async fn import_bookmark(db: &Db, entry: &BookmarkEntry) -> Result<Option<Upsert
         }
     };
     Ok(Some(outcome))
-}
-
-/// Write the backup's Focus columns over todo `id` (missing keys = column
-/// default / null). A backup from before Focus (no columns) leaves the row
-/// alone. Returns whether anything changed.
-async fn import_todo_focus(db: &Db, id: &str, focus: &serde_json::Map<String, serde_json::Value>) -> Result<bool, String> {
-    if focus.is_empty() {
-        return Ok(false);
-    }
-    let before: String = sqlx::query_scalar(&format!("SELECT {} FROM todos t WHERE t.id = ?", todo_focus_sql()))
-        .bind(id)
-        .fetch_one(db)
-        .await
-        .map_err(|e| e.to_string())?;
-    let mut want = focus.clone();
-    want.retain(|k, v| TODO_FOCUS_COLS.contains(&k.as_str()) && !v.is_null());
-    want.entry("priority").or_insert(2.into());
-    want.entry("status").or_insert("todo".into());
-    if todo_focus_of(&before) == want {
-        return Ok(false);
-    }
-    let sets: Vec<String> = TODO_FOCUS_COLS.iter().map(|c| format!("{c} = ?")).collect();
-    let sql = format!("UPDATE todos SET {} WHERE id = ?", sets.join(", "));
-    let mut q = sqlx::query(&sql);
-    for c in TODO_FOCUS_COLS {
-        q = match want.get(c) {
-            Some(serde_json::Value::Number(n)) => q.bind(n.as_i64()),
-            Some(serde_json::Value::String(v)) => q.bind(v.clone()),
-            Some(v) => q.bind(v.to_string()),
-            None => q.bind(None::<String>),
-        };
-    }
-    q.bind(id).execute(db).await.map_err(|e| e.to_string())?;
-    Ok(true)
-}
-
-async fn import_todo(db: &Db, entry: &TodoEntry) -> Result<Upsert, String> {
-    let project_id = resolve_project(db, &entry.project).await;
-    let exists = id_by(db, "todos", "id", &entry.id).await?.is_some();
-    if exists {
-        let changed = sqlx::query(
-            "UPDATE todos SET text = ?, done = ?, position = ?, due_date = ?, \
-             project_id = COALESCE(?, project_id) \
-             WHERE id = ? AND (text IS NOT ? OR done IS NOT ? OR position IS NOT ? \
-             OR due_date IS NOT ? OR (? IS NOT NULL AND project_id IS NOT ?))",
-        )
-        .bind(&entry.text)
-        .bind(entry.done as i64)
-        .bind(entry.position)
-        .bind(&entry.due_date)
-        .bind(&project_id)
-        .bind(&entry.id)
-        .bind(&entry.text)
-        .bind(entry.done as i64)
-        .bind(entry.position)
-        .bind(&entry.due_date)
-        .bind(&project_id)
-        .bind(&project_id)
-        .execute(db)
-        .await
-        .map_err(|e| e.to_string())?
-        .rows_affected()
-            > 0;
-        let focus_changed = import_todo_focus(db, &entry.id, &entry.focus).await?;
-        return Ok(if changed || focus_changed {
-            Upsert::Updated
-        } else {
-            Upsert::Unchanged
-        });
-    }
-    sqlx::query(
-        "INSERT INTO todos (id, text, done, position, created_at, due_date, project_id) \
-         VALUES (?, ?, ?, ?, ?, ?, ?)",
-    )
-    .bind(&entry.id)
-    .bind(&entry.text)
-    .bind(entry.done as i64)
-    .bind(entry.position)
-    .bind(&entry.created_at)
-    .bind(&entry.due_date)
-    .bind(&project_id)
-    .execute(db)
-    .await
-    .map_err(|e| e.to_string())?;
-    import_todo_focus(db, &entry.id, &entry.focus).await?;
-    Ok(Upsert::Created)
 }
 
 /// Slack user / channel name caches; local rows win. Imported users are marked stale so the

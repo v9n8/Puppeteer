@@ -99,7 +99,6 @@ fn everything_else_is_available_over_ipc() {
         "remote_status",
         "remote_end_session",
         "remote_fs_read",
-        "add_todo",
         "update_setting",
         "set_project_builtin_mcp_enabled",
         "search_run_log",
@@ -346,7 +345,7 @@ fn the_bridge_gets_only_its_own_minimal_capability() {
             assert_eq!(cap["permissions"], serde_json::json!(["core:event:allow-listen", "core:event:allow-unlisten"]));
         } else {
             // The remote-desktop windows (controlling side) keep theirs.
-            for label in ["remote-desktop", "remote-session-abc", "remote-fileviewer-x", "remote-item-list-todo"] {
+            for label in ["remote-desktop", "remote-session-abc", "remote-fileviewer-x", "remote-item-list-note"] {
                 assert!(windows.iter().any(|w| window_matches(w, label)), "{label}");
             }
         }
@@ -371,7 +370,6 @@ fn remote_settings_are_all_but_remote_controls_own_and_feature_switches() {
         // Usage quota tiers: the warning one follows the block ones.
         "budget_5h_percent",
         "quota_warn_percent",
-        "focus.work_start",
         "featured",
         // Command palette layout: a UI preference, like the theme.
         "palette.config",

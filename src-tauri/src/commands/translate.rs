@@ -506,7 +506,7 @@ fn build_prompt(source: &str, target_name: &str, style: &str) -> String {
 const DEFAULT_CLAUDE_MODEL: &str = "haiku";
 
 /// Options that open the warm claude session. Every caller of this engine (UI
-/// translate, Inbox API, Slack thread translate, Focus AI, Skill eval) feeds it
+/// translate, Inbox API, Slack thread translate, Skill eval) feeds it
 /// UNTRUSTED text, so the session is tool-less: `noTools` makes the sidecar
 /// strip every tool/MCP source and deny any call — a prompt injection in a Slack
 /// message or GitHub comment must not reach Bash/Write/WebFetch. Never pair it
@@ -607,7 +607,6 @@ fn proc_label(kind: crate::procs::ProcKind, is_codex: bool) -> String {
     use crate::procs::ProcKind;
     let what = match kind {
         ProcKind::SlackTranslate => "Slack translation session",
-        ProcKind::FocusAi => "Focus AI session",
         ProcKind::HandoffSummary => "Handoff summary session",
         ProcKind::McpSetup => "MCP setup session",
         _ => "Translation session",
@@ -893,31 +892,6 @@ pub async fn submit_prompt(
     }
     let settings = load_settings(db).await?;
     submit_with(app, state, &settings, prompt, want_events, None).await
-}
-
-/// [`submit_prompt`] with the engine / model swapped for `engine` / `model`
-/// (Focus AI settings; empty = the translate ones). A new engine without a
-/// model uses that engine's default.
-pub async fn submit_prompt_as(
-    app: &AppHandle,
-    db: &Db,
-    state: &TranslateState,
-    prompt: String,
-    engine: &str,
-    model: &str,
-) -> Result<(u64, Option<UnboundedReceiver<TurnEvent>>), String> {
-    if prompt.trim().is_empty() {
-        return Err(ERR_NOTHING_TO_TRANSLATE.to_string());
-    }
-    let mut settings = load_settings(db).await?;
-    if !engine.trim().is_empty() && !engine.trim().eq_ignore_ascii_case(settings.engine.trim()) {
-        settings.engine = engine.trim().to_ascii_lowercase();
-        settings.model = String::new();
-    }
-    if !model.trim().is_empty() {
-        settings.model = model.trim().to_string();
-    }
-    submit_with(app, state, &settings, prompt, true, None).await
 }
 
 /// The engine, model and account a caller picks for its side task (MCP "Add with AI"), in place

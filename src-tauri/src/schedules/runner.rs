@@ -1,5 +1,5 @@
 //! The schedule loop: every 30 s, while [`FEATURE`] is on, fire each enabled
-//! schedule that came due. Like the Focus reminders it reads the switch on
+//! schedule that came due. It reads the switch on
 //! every tick, so turning it off stops the firing within one tick; the
 //! [`on_features_changed`] hook only moves the slots on when it comes back.
 //!

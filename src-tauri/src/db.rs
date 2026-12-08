@@ -100,6 +100,10 @@ mod run_title_auto_tests;
 mod mcp_sources_tests;
 
 #[cfg(test)]
+#[path = "db_remove_tasks_tests.rs"]
+mod remove_tasks_tests;
+
+#[cfg(test)]
 mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
     use sqlx::Row;

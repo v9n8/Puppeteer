@@ -237,7 +237,7 @@ pub fn on_exit(app: &AppHandle) {
 }
 
 /// Kill every registered run sidecar (and its CLI) and the warm translate /
-/// Slack / Focus AI / Skill eval / handoff summary / MCP setup sessions, so no
+/// Slack / Skill eval / handoff summary / MCP setup sessions, so no
 /// `claude` / `codex` process lingers burning API tokens. Idempotent; also run
 /// on `RunEvent::Exit`.
 pub fn stop_app_sidecars(app: &AppHandle) {
@@ -260,9 +260,6 @@ pub fn stop_app_sidecars(app: &AppHandle) {
         .state::<crate::slack_threads::SlackTranslateState>()
         .inner()
         .clone();
-    let focus_ai = app
-        .try_state::<crate::commands::focus_ai::FocusAiState>()
-        .map(|s| s.inner().clone());
     let handoff = app
         .try_state::<crate::runs::handoff::HandoffState>()
         .map(|s| s.inner().clone());
@@ -272,9 +269,6 @@ pub fn stop_app_sidecars(app: &AppHandle) {
     tauri::async_runtime::block_on(async move {
         translate.shutdown().await;
         slack.0.shutdown().await;
-        if let Some(focus_ai) = focus_ai {
-            focus_ai.shutdown().await;
-        }
         if let Some(handoff) = handoff {
             handoff.shutdown().await;
         }

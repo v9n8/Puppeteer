@@ -223,7 +223,7 @@ async fn feature_switches_round_trip_through_a_backup() {
     let db = test_db().await;
     for (key, value) in [
         ("feature.remote", "true"),
-        ("feature.productivity.todos", "true"),
+        ("feature.productivity.calendar", "true"),
         ("feature.text_tools.selection.translate", "false"),
         ("inbox_api_enabled", "true"),
         (SEEDED_KEY, "1"),

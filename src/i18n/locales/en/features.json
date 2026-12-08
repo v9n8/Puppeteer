@@ -64,8 +64,7 @@
         "quote": "Quote selected text into the chat",
         "translate": "Translate selected text",
         "copy_md": "Copy selection as Markdown",
-        "save_note": "Save selection as a note",
-        "save_todo": "Save selection as a todo"
+        "save_note": "Save selection as a note"
       }
     },
     "library": {
@@ -93,8 +92,6 @@
     },
     "productivity": {
       "notes": "Notes",
-      "todos": "Todos",
-      "focus": "Focus",
       "calendar": "Calendar"
     },
     "integrations": {
