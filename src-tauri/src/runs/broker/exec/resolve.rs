@@ -258,6 +258,8 @@ mod tests {
         assert_eq!(find("npx", &wdirs, true, None, &win), Err(ResolveError::BatchRefused));
     }
 
+    // The exec bit only exists on Unix; elsewhere any file is runnable.
+    #[cfg(unix)]
     #[test]
     fn real_binary_needs_an_executable_file() {
         use std::os::unix::fs::PermissionsExt;
