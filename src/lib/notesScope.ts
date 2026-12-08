@@ -59,3 +59,15 @@ export function parseNotesQuery(query: Record<string, unknown>, on: NotesFeature
 export function secretNotesRedirect(query: Record<string, unknown>): string {
   return notesPath({ scope: 'secret', ...parseItemQuery(query) })
 }
+
+/**
+ * Where the screen is, for its address, Open in new window and Move back: the scope,
+ * the project filter (in every scope) and the selected note in Regular only — a
+ * secret note's id is never written into an address.
+ */
+export function notesAddress(
+  scope: NotesScope,
+  loc: { projectId: string | null; id: string | null },
+): NotesScopeLocation {
+  return { scope, projectId: loc.projectId || null, id: scope === 'regular' ? loc.id || null : null }
+}

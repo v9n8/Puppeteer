@@ -1,11 +1,13 @@
 // Unit tests for lib/notesScope.ts: the scope of the Notes screen read from its
-// address, what the features allow, and where old Secret notes links go.
+// address, what the features allow, where old Secret notes links go, and what the
+// screen writes back into its address.
 // Run: node --test src/lib/__tests__/notesScope.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  LEGACY_SECRET_NOTES_PATH, allowedScope, parseNotesQuery, scopeOptions, secretNotesRedirect,
+  LEGACY_SECRET_NOTES_PATH, allowedScope, notesAddress, parseNotesQuery, scopeOptions, secretNotesRedirect,
 } from '../notesScope.ts'
+import { notesPath } from '../screenRoutes.ts'
 
 const BOTH = { notesOn: true, vaultOn: true }
 const NO_VAULT = { notesOn: true, vaultOn: false }
@@ -58,4 +60,20 @@ test('old /secret-notes links land on scope Secret with project and id', () => {
 test('the redirect reads back as the same place', () => {
   const url = new URL(secretNotesRedirect({ project: 'P', id: 'X' }), 'http://x')
   assert.deepEqual(parseNotesQuery(Object.fromEntries(url.searchParams), BOTH), { scope: 'secret', projectId: 'P', id: 'X' })
+})
+
+test('the address keeps the project in every scope and the note in Regular only', () => {
+  const at = (scope, projectId, id) => notesPath(notesAddress(scope, { projectId, id }))
+  assert.equal(at('regular', 'P', 'n1'), '/notes?project=P&id=n1')
+  assert.equal(at('all', 'P', 'n1'), '/notes?scope=all&project=P')
+  assert.equal(at('secret', 'P', 'X'), '/notes?scope=secret&project=P')
+  assert.equal(at('secret', '__none__', null), '/notes?scope=secret&project=__none__')
+  assert.equal(at('regular', '', null), '/notes')
+  assert.deepEqual(notesAddress('secret', { projectId: '', id: 'X' }), { scope: 'secret', projectId: null, id: null })
+})
+
+test('an old secret link written back keeps its project, never the note id', () => {
+  const url = new URL(secretNotesRedirect({ project: 'P', id: 'X' }), 'http://x')
+  const loc = parseNotesQuery(Object.fromEntries(url.searchParams), BOTH)
+  assert.equal(notesPath(notesAddress(loc.scope, loc)), '/notes?scope=secret&project=P')
 })

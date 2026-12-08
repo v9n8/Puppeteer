@@ -3,8 +3,8 @@
 // or of its own window: the saved choice (lib/windowPlacement) decides,
 // DetachButton / MergeBackButton move it. The body is
 // components/notes/NotesWorkspace.vue, the same the window shows. The address
-// follows the scope and, in Regular, the project filter and the selected note, so
-// a reload or Open in new window carries them along.
+// follows the scope, the project filter and, in Regular, the selected note, so a
+// reload or Open in new window carries them along (never a secret note's id).
 //
 // The main window also renders sessions and other pages, so leaving the screen
 // locks the vault (an unsaved edit is asked about first).
@@ -13,7 +13,7 @@ import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import DetachButton from '@/components/app/DetachButton.vue'
 import NotesWorkspace from '@/components/notes/NotesWorkspace.vue'
 import { notesTarget, openNotesWindow } from '@/lib/secretNotesWindow'
-import { parseNotesQuery, type NotesFeatures } from '@/lib/notesScope'
+import { notesAddress, parseNotesQuery, type NotesFeatures } from '@/lib/notesScope'
 import { NOTES_PATH, notesPath } from '@/lib/screenRoutes'
 import { vaultLock } from '@/lib/secretVault'
 import type { NotesScope } from '@/lib/noteWork'
@@ -31,7 +31,7 @@ const on = (): NotesFeatures => ({
 const initial = parseNotesQuery(route.query, on())
 const workspace = ref<InstanceType<typeof NotesWorkspace> | null>(null)
 const scope = ref<NotesScope>(initial.scope)
-/** Regular: the project filter and the selected note. */
+/** The project filter and, in Regular, the selected note. */
 const located = ref({ projectId: initial.projectId ?? '', id: initial.id })
 
 /** The address this screen wrote last: its own replace is not a request to re-point. */
@@ -49,12 +49,7 @@ watch(
 
 function syncUrl() {
   if (route.path !== NOTES_PATH) return
-  const regular = scope.value === 'regular'
-  const target = notesPath({
-    scope: scope.value,
-    projectId: regular ? located.value.projectId : null,
-    id: regular ? located.value.id : null,
-  })
+  const target = notesPath(notesAddress(scope.value, located.value))
   if (target === route.fullPath) return
   written = target
   router.replace(target).catch(() => {})
@@ -64,12 +59,7 @@ onMounted(syncUrl)
 
 const detachTarget = computed(() => ({
   ...notesTarget,
-  openWindow: () =>
-    openNotesWindow(
-      scope.value === 'regular'
-        ? { projectId: located.value.projectId, id: located.value.id }
-        : { scope: scope.value },
-    ),
+  openWindow: () => openNotesWindow(notesAddress(scope.value, located.value)),
 }))
 
 // Open in new window asks once, then leaves the screen: the guard must not ask again.

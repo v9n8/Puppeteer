@@ -39,7 +39,6 @@ import NoteFieldsSection from '@/components/notes/NoteFieldsSection.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useRegularNoteRows } from '@/composables/useRegularNoteRows'
-import { setVaultOpenHere } from '@/composables/useVaultOpenGuard'
 import { useProjectsStore } from '@/stores/projects'
 import type { NotesSelect } from '@/lib/notesScope'
 import { openItemCreateWindow } from '@/lib/itemWindow'
@@ -83,7 +82,11 @@ const props = defineProps<{
   includeRegular?: boolean
 }>()
 
-const emit = defineEmits<{ togglePin: [] }>()
+const emit = defineEmits<{
+  togglePin: []
+  /** The sidebar's project filter, for the host's address. */
+  projectFilter: [projectId: string]
+}>()
 
 const { t } = useI18n()
 const { toast } = useToast()
@@ -173,6 +176,7 @@ async function onUnlocked(viaRecovery: boolean) {
 const search = ref('')
 /** '' = all projects, NO_PROJECT = notes without one, else a project id. */
 const projectFilter = ref<string>(contextProjectId.value ?? '')
+watch(projectFilter, (p) => emit('projectFilter', p), { immediate: true })
 
 const regularRef = ref<InstanceType<typeof RegularNoteDetail> | null>(null)
 const regularRows = useRegularNoteRows(
@@ -638,13 +642,6 @@ async function setAutoLock(minutes: number) {
   }
 }
 
-// While the vault is open in the main window, the selection bar and Translate stay off
-// (components/SelectionToolbar via composables/useVaultOpenGuard): the webview also
-// renders Session text and other pages.
-if (props.mode === 'main') {
-  watch(unlocked, (open) => setVaultOpenHere(open), { immediate: true })
-}
-
 /** Leaving with unsaved edits asks first; true = go ahead, and the draft is dropped. */
 async function confirmLeave(): Promise<boolean> {
   if (!(await confirmDiscard())) return false
@@ -697,7 +694,6 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   unlisten.forEach((off) => off())
   forgetOpen()
-  if (props.mode === 'main') setVaultOpenHere(false)
 })
 </script>
 

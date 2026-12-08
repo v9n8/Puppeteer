@@ -11,15 +11,21 @@
 // to Regular hides the secret notes without locking the vault; leaving the screen
 // locks it (the host). An unsaved edit in the pane being left is asked about first.
 // The scope is never stored: the host opens on what its address names.
-import { computed, nextTick, ref, watch } from 'vue'
+//
+// In the main window the selection bar stays off while the vault is unlocked, for
+// the whole life of the screen and whatever the scope (composables/useVaultOpenGuard).
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { type UnlistenFn } from '@tauri-apps/api/event'
 import { Lock, TextSelect } from 'lucide-vue-next'
 import { Button, PageHeader, SegmentedControl } from '@/components/ui'
 import ItemListPane from '@/components/items/ItemListPane.vue'
 import SecretNotesPane from '@/components/secretNotes/SecretNotesPane.vue'
+import { setVaultOpenHere } from '@/composables/useVaultOpenGuard'
 import { pageCount } from '@/lib/pageCount'
 import { allowedScope, scopeOptions, type NotesFeatures, type NotesSelect } from '@/lib/notesScope'
 import type { NotesScope } from '@/lib/noteWork'
+import { onVaultChanged, vaultStatus } from '@/lib/secretVault'
 import { useFeaturesStore } from '@/stores/features'
 import { useNotesStore } from '@/stores/notes'
 
@@ -38,7 +44,7 @@ const scope = defineModel<NotesScope>('scope', { required: true })
 
 const emit = defineEmits<{
   togglePin: []
-  /** Regular: the project filter and the selected note, for the host's address. */
+  /** The project filter and, in Regular, the selected note, for the host's address. */
   located: [loc: { projectId: string; id: string | null }]
 }>()
 
@@ -63,7 +69,14 @@ const contextProject = ref<string | null>(props.projectId ?? null)
 /** Regular: the list's project filter and selected note. */
 const regularProject = ref(props.projectId ?? '')
 const regularId = ref<string | null>(null)
-watch([regularProject, regularId], ([projectId, id]) => emit('located', { projectId, id }))
+/** All / Secret: the vault pane's project filter (a secret note's id never reaches the host). */
+const vaultProject = ref(props.projectId ?? '')
+watch([shown, regularProject, regularId, vaultProject], () =>
+  emit(
+    'located',
+    inVault(shown.value) ? { projectId: vaultProject.value, id: null } : { projectId: regularProject.value, id: regularId.value },
+  ),
+)
 
 /** The vault is open on screen (main window): the selection bar is off, Lock now shows. */
 const vaultOpen = computed(() => inVault(shown.value) && !!vaultPane.value?.unlocked)
@@ -111,6 +124,51 @@ async function applySelect(loc: NotesSelect): Promise<boolean> {
 /** Make secret in Regular: show the vault, on the moved note (null: the gate to unlock or create it). */
 function onOpenSecret(id: string | null) {
   void applySelect({ scope: 'secret', id })
+}
+
+// ── Selection guard (main window) ──────────────────────────────────────────────
+// The main window's webview also renders sessions and other pages, so the selection
+// bar (Quote, Translate, Copy MD, Note) stays off while the vault is unlocked. Regular
+// hides the secret notes but keeps the vault open, and the vault pane unmounts there:
+// the screen, not the pane, follows the vault. The Notes window never shows the bar.
+let guardLive = true
+let statusReads = 0
+
+async function readVaultOpen() {
+  const read = ++statusReads
+  try {
+    const open = (await vaultStatus()).unlocked
+    // An older read answering late, or the screen gone: not ours to set any more.
+    if (guardLive && read === statusReads) setVaultOpenHere(open)
+  } catch (e) {
+    // Unknown: the guard keeps what it last knew.
+    console.warn('[notes] vault status read failed', e)
+  }
+}
+
+if (props.mode === 'main') {
+  let offVault: UnlistenFn | null = null
+  onMounted(async () => {
+    try {
+      // Locked or unlocked anywhere (Lock now, auto-lock, another window).
+      const off = await onVaultChanged(() => void readVaultOpen())
+      if (guardLive) offVault = off
+      else off()
+    } catch {
+      /* running outside the Tauri shell */
+    }
+    await readVaultOpen()
+  })
+  // The pane unlocked, locked or mounted: read again at once.
+  watch(
+    () => vaultPane.value?.unlocked,
+    () => void readVaultOpen(),
+  )
+  onBeforeUnmount(() => {
+    guardLive = false
+    offVault?.()
+    setVaultOpenHere(false)
+  })
 }
 
 defineExpose({
@@ -188,6 +246,7 @@ defineExpose({
         :note-id="nextNoteId"
         :include-regular="shown === 'all'"
         :pinned="pinned"
+        @project-filter="vaultProject = $event"
         @toggle-pin="emit('togglePin')"
       />
     </div>

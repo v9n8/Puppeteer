@@ -19,7 +19,7 @@ import NotesWorkspace from '@/components/notes/NotesWorkspace.vue'
 import { useFloatingWindow } from '@/composables/useFloatingWindow'
 import { refreshTray } from '@/lib/tray'
 import { SECRET_NOTES_WINDOW_SELECT } from '@/lib/secretNotesWindow'
-import { parseNotesQuery, type NotesSelect } from '@/lib/notesScope'
+import { notesAddress, parseNotesQuery, type NotesSelect } from '@/lib/notesScope'
 import { notesPath } from '@/lib/screenRoutes'
 import type { NotesScope } from '@/lib/noteWork'
 import { useFeaturesStore } from '@/stores/features'
@@ -36,18 +36,11 @@ const initial = parseNotesQuery(
 )
 const workspace = ref<InstanceType<typeof NotesWorkspace> | null>(null)
 const scope = ref<NotesScope>(initial.scope)
-/** Regular: the project filter and the selected note. */
+/** The project filter and, in Regular, the selected note. */
 const located = ref({ projectId: initial.projectId ?? '', id: initial.id })
 
-/** Where "Move back to main window" lands: the scope, and in Regular the note being read. */
-const mergePath = computed(() => {
-  const regular = scope.value === 'regular'
-  return notesPath({
-    scope: scope.value,
-    projectId: regular ? located.value.projectId : null,
-    id: regular ? located.value.id : null,
-  })
-})
+/** Where "Move back to main window" lands: the scope, the project filter, and in Regular the note being read. */
+const mergePath = computed(() => notesPath(notesAddress(scope.value, located.value)))
 
 // The OS title doubles as this window's row in the menu-bar switcher (lib/tray.ts).
 // It never names a note: the window may show the vault.
