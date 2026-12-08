@@ -109,6 +109,10 @@ mod remove_tasks_tests;
 mod drop_project_board_tests;
 
 #[cfg(test)]
+#[path = "db_run_codex_ran_mode_tests.rs"]
+mod run_codex_ran_mode_tests;
+
+#[cfg(test)]
 mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
     use sqlx::Row;

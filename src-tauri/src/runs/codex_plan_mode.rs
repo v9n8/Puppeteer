@@ -14,14 +14,19 @@
 //!   The store is the only writer of the mirror ([`note_selected`]), and a
 //!   paired device cannot store a refused mode there (`permission_ceiling`),
 //!   nor make its turn apply one the desktop selected (`codex_mode_origin`).
+//! * Approve selects Manual as soon as the answer is delivered
+//!   (`codex_plan_approve`), so a message sent before the sidecar's report does
+//!   not switch the session back to Plan.
 //! * The sidecar reports the mode in force (`_puppeteer_mode_changed`: after an
 //!   Approve, or a refused switch); [`on_mode_changed`] puts it in the store and
-//!   tells every window (`run:mode_applied`), so a later resume uses it.
+//!   tells every window (`run:mode_applied`), so a later resume uses it. A
+//!   report that only confirms the Approve's Manual is not stored again: a pick
+//!   made since then stays ([`reported`]).
 //! * A collaboration mode overrides the thread's effort and instructions, so a
 //!   resumed thread gets `default` (ending codex's Plan template) only when its
-//!   last turn ran in Plan: [`spawned`] says so from the mode each Codex spawn
-//!   and each reported switch of the run ran in ([`note_ran`]), kept in memory
-//!   (an app restart forgets it, as it does the selection).
+//!   last turn ran in Plan: [`spawned`] says so from the mode the thread last
+//!   ran a turn in, kept on the run (`codex_ran_mode`, `runs.codex_ran_mode`)
+//!   so an app restart keeps it. [`ran`] is the mode the live session is in.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -29,6 +34,8 @@ use std::sync::{LazyLock, Mutex};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::db::Db;
+use crate::runs::codex_ran_mode;
 use crate::runs::generation::RegistryGen;
 use crate::runs::permission::{pending_for, PendingPermission};
 use crate::runs::RunRegistry;
@@ -41,29 +48,45 @@ const PLAN_TOOL: &str = "ExitPlanMode";
 /// Run → the permission mode selected for it (mirror of `RunMetaStore`).
 static SELECTED: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
-/// Run → the mode its latest Codex turn ran in (spawn mode, then each switch).
+/// Run → the mode its live Codex session is in (spawn mode, then each switch).
 static RAN: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
-/// A Codex spawn of `run_id` runs in `mode`. True when the run last ran in
-/// Plan and this spawn does not: its resumed thread still holds the Plan
-/// template (`PUPPETEER_CODEX_RESUMED_FROM_PLAN`).
+/// A Codex spawn of `run_id` runs in `mode` (now the mode in force, [`ran`]).
+/// True when its thread last ran a turn in Plan and this spawn does not: the
+/// resumed thread still holds the Plan template (`PUPPETEER_CODEX_RESUMED_FROM_PLAN`).
 pub fn spawned(run_id: &str, mode: &str) -> bool {
-    let before = RAN.lock().unwrap_or_else(|e| e.into_inner()).insert(run_id.to_string(), mode.to_string());
-    before.as_deref() == Some("plan") && mode != "plan"
+    RAN.lock().unwrap_or_else(|e| e.into_inner()).insert(run_id.to_string(), mode.to_string());
+    codex_ran_mode::last(run_id).as_deref() == Some("plan") && mode != "plan"
 }
 
 /// A Codex spawn's mode: `PUPPETEER_PERMISSION_MODE`, recorded for the run,
 /// and on a `resume` the [`spawned`] flag.
-pub fn spawn_env(cmd: &mut tokio::process::Command, run_id: &str, mode: &str, resume: bool) {
+pub async fn spawn_env(cmd: &mut tokio::process::Command, app: &AppHandle, db: &Db, run_id: &str, mode: &str, resume: bool) {
+    crate::runs::codex_plan_approve::attach(app);
+    spawn_env_with(cmd, db, run_id, mode, resume).await;
+}
+
+/// [`spawn_env`] without the app handle. A start runs its first turn in
+/// `mode` at once; a resume runs none until a prompt, so it records nothing.
+pub async fn spawn_env_with(cmd: &mut tokio::process::Command, db: &Db, run_id: &str, mode: &str, resume: bool) {
+    codex_ran_mode::attach(db);
+    crate::runs::codex_plan_approve::reset(run_id);
     cmd.env("PUPPETEER_PERMISSION_MODE", mode);
+    if resume {
+        codex_ran_mode::restore(db, run_id).await;
+    }
     if spawned(run_id, mode) && resume {
         cmd.env("PUPPETEER_CODEX_RESUMED_FROM_PLAN", "1");
+    }
+    if !resume {
+        codex_ran_mode::record(run_id, mode).await;
     }
 }
 
 /// The run's session switched to `mode` (the sidecar reported it).
 pub fn note_ran(run_id: &str, mode: &str) {
     RAN.lock().unwrap_or_else(|e| e.into_inner()).insert(run_id.to_string(), mode.to_string());
+    codex_ran_mode::note(run_id, mode);
 }
 
 /// The run was deleted: drop what is kept for it.
@@ -71,6 +94,8 @@ pub fn forget(run_id: &str) {
     SELECTED.lock().unwrap_or_else(|e| e.into_inner()).remove(run_id);
     RAN.lock().unwrap_or_else(|e| e.into_inner()).remove(run_id);
     crate::runs::codex_mode_origin::forget(run_id);
+    crate::runs::codex_plan_approve::reset(run_id);
+    codex_ran_mode::forget(run_id);
 }
 
 /// The mode `run_id`'s latest Codex turn ran in, if known.
@@ -104,17 +129,27 @@ pub fn holds_open(run_id: &str, generation: u64) -> bool {
         .any(|p| p.generation == Some(generation) && is_codex_plan_review(p))
 }
 
-/// A permission answer was delivered. Keep planning (`deny`) on a Codex plan
-/// review ends the session the drain held open for it, unless something else
-/// keeps it busy (a turn, a queued follow-up, a background task, another prompt).
+/// A permission answer was delivered. Approve (`allow`) on a Codex plan review
+/// selects Manual at once ([`codex_plan_approve::approved`](crate::runs::codex_plan_approve::approved)).
+/// Keep planning (`deny`) ends the session the drain held open for it, unless something
+/// else keeps it busy (a turn, a queued follow-up, a background task, another prompt).
 pub async fn after_answer(registry: &RunRegistry, answered: &PendingPermission, decision: &str) {
     let Some(generation) = answered.generation else {
         return;
     };
-    if decision != "deny" || !is_codex_plan_review(answered) {
+    if !is_codex_plan_review(answered) {
         return;
     }
     let run_id = answered.event.run_id.as_str();
+    if decision == "allow" {
+        // The sidecar implements the plan in Manual: select it now, so a message
+        // sent before its report does not switch the session back to Plan (AU-51).
+        crate::runs::codex_plan_approve::approved(run_id);
+        return;
+    }
+    if decision != "deny" {
+        return;
+    }
     if pending_for(run_id).iter().any(|p| p.generation == Some(generation)) {
         return;
     }
@@ -132,13 +167,23 @@ pub fn applied_mode(v: &Value) -> Option<&str> {
     v.get("mode").and_then(Value::as_str).filter(|m| MODES.contains(m))
 }
 
+/// The sidecar reports `mode` in force for `run_id`: note it, and say whether
+/// the run's selection needs it. Not when it only confirms the Approve the host
+/// already selected: a pick made since then is newer and stays.
+pub(crate) fn reported(run_id: &str, mode: &str) -> bool {
+    note_ran(run_id, mode);
+    !crate::runs::codex_plan_approve::confirms(run_id, mode)
+}
+
 /// The sidecar reports the mode now in force: store it as the run's selection
 /// (desktop composer + Controller) and tell every window.
 pub fn on_mode_changed(app: &AppHandle, run_id: &str, v: &Value) {
     let Some(mode) = applied_mode(v) else {
         return;
     };
-    note_ran(run_id, mode);
+    if !reported(run_id, mode) {
+        return;
+    }
     if let (Some(store), Some(bus)) = (
         app.try_state::<crate::remote::RunMetaStore>(),
         app.try_state::<crate::remote::RemoteBus>(),
@@ -197,39 +242,30 @@ mod tests {
         assert_eq!(applied_mode(&serde_json::json!({})), None);
     }
 
-    #[test]
-    fn a_resume_is_flagged_only_after_the_run_last_ran_in_plan() {
-        assert!(!spawned("cpm-ran", "default"), "first spawn");
-        assert!(!spawned("cpm-ran", "acceptEdits"), "never in Plan");
-        assert!(!spawned("cpm-ran", "plan"), "into Plan");
-        assert!(!spawned("cpm-ran", "plan"), "Plan again: collab plan anyway");
-        assert!(spawned("cpm-ran", "default"), "out of Plan");
-        assert!(!spawned("cpm-ran", "default"), "ended once");
-        // A switch reported inside a session counts as where the run last ran.
-        assert!(!spawned("cpm-ran2", "plan"));
-        note_ran("cpm-ran2", "default");
-        assert!(!spawned("cpm-ran2", "default"), "the sidecar already ended Plan");
-        note_ran("cpm-ran2", "plan");
-        forget("cpm-ran2");
-        assert!(!spawned("cpm-ran2", "default"), "deleted run");
+    /// The flag follows the mode the thread last ran a turn in: a resume that
+    /// runs no turn keeps it (AU-51), a turn or a reported switch moves it.
+    #[tokio::test]
+    async fn a_resume_is_flagged_only_after_the_run_last_ran_in_plan() {
+        use crate::runs::codex_ran_mode::test_support::{db, spawn, Attached};
+        let db = db(&["cpm-ran", "cpm-ran2"]).await;
+        let _attached = Attached;
+        let flag = || Some("1".to_string());
+        assert_eq!(spawn(&db, "cpm-ran", "default", false).await, (Some("default".into()), None), "first spawn");
+        assert_eq!(spawn(&db, "cpm-ran", "acceptEdits", true).await.1, None, "never in Plan");
+        note_ran("cpm-ran", "plan");
+        assert_eq!(spawn(&db, "cpm-ran", "plan", true).await.1, None, "Plan again: collab plan anyway");
+        assert_eq!(spawn(&db, "cpm-ran", "default", true).await, (Some("default".into()), flag()), "out of Plan");
+        assert_eq!(spawn(&db, "cpm-ran", "default", true).await.1, flag(), "no turn ran: still in Plan");
+        note_ran("cpm-ran", "default");
+        assert_eq!(spawn(&db, "cpm-ran", "default", true).await.1, None, "the sidecar already ended Plan");
+        assert_eq!(ran("cpm-ran").as_deref(), Some("default"));
+
+        // A start out of a Plan run's thread is a fresh thread: never flagged.
+        assert_eq!(spawn(&db, "cpm-ran2", "plan", false).await.1, None);
+        assert_eq!(spawn(&db, "cpm-ran2", "default", false).await.1, None);
         note_selected("cpm-ran2", Some("plan"));
         forget("cpm-ran2");
-        assert_eq!(selected("cpm-ran2"), None);
-
-        // The spawn env: the mode always, the flag only on a resume out of Plan.
-        let env = |cmd: &tokio::process::Command, key: &str| {
-            cmd.as_std().get_envs().find(|(k, _)| *k == key).and_then(|(_, v)| v).map(|v| v.to_string_lossy().into_owned())
-        };
-        let mut start = tokio::process::Command::new("node");
-        spawn_env(&mut start, "cpm-env", "plan", false);
-        assert_eq!(env(&start, "PUPPETEER_PERMISSION_MODE").as_deref(), Some("plan"));
-        let mut resume = tokio::process::Command::new("node");
-        spawn_env(&mut resume, "cpm-env", "default", true);
-        assert_eq!(env(&resume, "PUPPETEER_PERMISSION_MODE").as_deref(), Some("default"));
-        assert_eq!(env(&resume, "PUPPETEER_CODEX_RESUMED_FROM_PLAN").as_deref(), Some("1"));
-        let mut again = tokio::process::Command::new("node");
-        spawn_env(&mut again, "cpm-env", "default", true);
-        assert_eq!(env(&again, "PUPPETEER_CODEX_RESUMED_FROM_PLAN"), None);
+        assert_eq!((selected("cpm-ran2"), ran("cpm-ran2")), (None, None), "deleted run");
     }
 
     /// A tracked Codex spawn's prompt line carries the selected mode; a
@@ -262,10 +298,14 @@ mod tests {
         assert!(inner.contains(answer));
         // Both Codex spawns record their mode; only a resume can be flagged.
         let start = &runs[runs.find("pub(crate) async fn start_run_inner(").unwrap()..];
-        assert!(start[..start.find("#[tauri::command]").unwrap()].contains("codex_plan_mode::spawn_env(&mut cmd, &payload.run_id, &permission_mode, false);"));
+        assert!(start[..start.find("#[tauri::command]").unwrap()].contains("codex_plan_mode::spawn_env(&mut cmd, &app, db, &payload.run_id, &permission_mode, false).await;"));
         let resume = &runs[runs.find("pub(crate) async fn resume_run_with(").unwrap()..];
-        assert!(resume[..resume.find("\n}\n").unwrap()].contains("codex_plan_mode::spawn_env(&mut cmd, &run_id, &permission_mode, true);"));
+        assert!(resume[..resume.find("\n}\n").unwrap()].contains("codex_plan_mode::spawn_env(&mut cmd, &app, db.inner(), &run_id, &permission_mode, true).await;"));
         assert!(runs.contains("crate::runs::mcp_blocked::forget_skipped(run_id);\n    codex_plan_mode::forget(run_id);"));
+        // Every turn the host starts records the mode it runs in (AU-51).
+        let turn = include_str!("codex_turn_state.rs").replace("\r\n", "\n");
+        let line = &turn[turn.find("pub async fn prompt_line(").unwrap()..];
+        assert!(line[..line.find("\n}\n").unwrap()].contains("crate::runs::codex_ran_mode::record(run_id, &m).await;"));
     }
 
     #[cfg(unix)]

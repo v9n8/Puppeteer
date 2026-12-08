@@ -584,7 +584,7 @@ pub(crate) async fn start_run_inner(
     }
     codex.apply_env(&mut cmd);
     apply_codex_home(&mut cmd, codex_account.as_ref().map(|a| a.home_dir.as_str()));
-    codex_plan_mode::spawn_env(&mut cmd, &payload.run_id, &permission_mode, false);
+    codex_plan_mode::spawn_env(&mut cmd, &app, db, &payload.run_id, &permission_mode, false).await;
     // The session ends when the drain closes its input, not at the end of
     // each turn: a follow-up sent meanwhile starts after it (`TurnGate`).
     cmd.env("PUPPETEER_CODEX_KEEP_OPEN", "1");

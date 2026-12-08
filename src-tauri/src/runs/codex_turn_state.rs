@@ -41,6 +41,11 @@ pub async fn prompt_line(run_id: &str, generation: u64, text: &str, images: Vec<
         if let Some(mode) = crate::runs::codex_mode_origin::line_mode(run_id) {
             line["mode"] = mode.into();
         }
+        // The mode this turn runs in is where the thread last ran (AU-51).
+        let ran_in = line["mode"].as_str().map(str::to_string).or_else(|| crate::runs::codex_plan_mode::ran(run_id));
+        if let Some(m) = ran_in {
+            crate::runs::codex_ran_mode::record(run_id, &m).await;
+        }
     }
     format!("{line}\n")
 }

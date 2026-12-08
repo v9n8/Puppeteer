@@ -366,7 +366,7 @@ pub(crate) async fn resume_run_with(
     let mut subagent_note = None;
     let compact_note;
     if let Some(codex) = &codex {
-        codex_plan_mode::spawn_env(&mut cmd, &run_id, &permission_mode, true);
+        codex_plan_mode::spawn_env(&mut cmd, &app, db.inner(), &run_id, &permission_mode, true).await;
         cmd.env("PUPPETEER_CODEX_KEEP_OPEN", "1");
         codex.apply_env(&mut cmd);
         apply_codex_home(&mut cmd, codex_account.as_ref().map(|a| a.home_dir.as_str()));
