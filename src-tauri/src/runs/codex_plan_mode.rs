@@ -5,7 +5,8 @@
 //!   closes the session's input at that `result`, which would withdraw the
 //!   prompt at once, so it keeps the session open while one is pending
 //!   ([`holds_open`]). Approve: the sidecar starts the implementing turn, whose
-//!   `result` closes as usual. Keep planning: [`after_answer`] closes the input,
+//!   `result` closes as usual; the gate counts it as running from the Approve
+//!   (`codex_plan_busy`). Keep planning: [`after_answer`] closes the input,
 //!   the same end as any turn.
 //! * The mode a session runs in is the run's selection in `RunMetaStore`
 //!   (composer chip, Controller). Every Codex `prompt` line carries it
@@ -130,7 +131,8 @@ pub fn holds_open(run_id: &str, generation: u64) -> bool {
 }
 
 /// A permission answer was delivered. Approve (`allow`) on a Codex plan review
-/// selects Manual at once ([`codex_plan_approve::approved`](crate::runs::codex_plan_approve::approved)).
+/// counts as a running turn ([`codex_plan_busy::approved`](crate::runs::codex_plan_busy::approved))
+/// and selects Manual at once ([`codex_plan_approve::approved`](crate::runs::codex_plan_approve::approved)).
 /// Keep planning (`deny`) ends the session the drain held open for it, unless something
 /// else keeps it busy (a turn, a queued follow-up, a background task, another prompt).
 pub async fn after_answer(registry: &RunRegistry, answered: &PendingPermission, decision: &str) {
@@ -142,6 +144,9 @@ pub async fn after_answer(registry: &RunRegistry, answered: &PendingPermission, 
     }
     let run_id = answered.event.run_id.as_str();
     if decision == "allow" {
+        // The implementing turn runs from now: a message sent before its first
+        // event waits for it instead of going out as a turn of its own (RV-09).
+        crate::runs::codex_plan_busy::approved(registry, run_id, generation, &answered.event.request_id).await;
         // The sidecar implements the plan in Manual: select it now, so a message
         // sent before its report does not switch the session back to Plan (AU-51).
         crate::runs::codex_plan_approve::approved(run_id, &answered.event.request_id);

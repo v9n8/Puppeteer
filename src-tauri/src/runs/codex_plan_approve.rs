@@ -49,6 +49,11 @@ pub fn attach(app: &AppHandle) {
     let _ = APP.set(app.clone());
 }
 
+/// The handle [`attach`] kept: the answer path's own emits (`codex_plan_busy`).
+pub(crate) fn app() -> Option<&'static AppHandle> {
+    APP.get()
+}
+
 /// Approve was delivered for `run_id`'s plan review `request_id`: select Manual
 /// now, on the desktop composer, the Controller and every window, as the report would.
 pub fn approved(run_id: &str, request_id: &str) {

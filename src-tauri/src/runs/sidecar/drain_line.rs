@@ -56,6 +56,10 @@ pub(super) async fn on_line(
                                 if !was_pending && engine.as_str() == "codex" {
                                     // Claimed by an answer the sidecar never saw (AU-54).
                                     crate::runs::codex_plan_approve::withdrawn(&run_id, &request_id);
+                                    // No implementing turn comes for its Approve either (RV-09).
+                                    if crate::runs::codex_plan_busy::withdrawn(&db_pool, &registry, &run_id, generation, &request_id, *gate_marked, queued_starts).await {
+                                        super::bg_tasks::publish(&app, &registry, &run_id, generation, &mut bg_last).await;
+                                    }
                                 }
                                 // A paired phone holds the prompt too (its Inbox
                                 // lists every run's): withdraw it there as well.

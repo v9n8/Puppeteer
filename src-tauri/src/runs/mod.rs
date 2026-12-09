@@ -13,6 +13,7 @@ pub mod claude_prompt;
 pub mod codex_bin;
 pub mod codex_mode_origin;
 pub mod codex_plan_approve;
+pub mod codex_plan_busy;
 pub mod codex_plan_mode;
 pub mod codex_ran_mode;
 pub mod codex_shim;
@@ -177,6 +178,9 @@ pub struct TurnGate {
     /// Claude steers taken and not yet run, and the `result` held open for
     /// one (`steer_turns`).
     pub steer_turns: steer_turns::SteerTurns,
+    /// The busy an approved Codex plan holds until its implementing turn
+    /// shows itself (`codex_plan_busy`).
+    pub plan_busy: codex_plan_busy::PlanBusy,
 }
 
 impl TurnGate {

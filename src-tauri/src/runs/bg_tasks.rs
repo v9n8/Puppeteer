@@ -92,14 +92,21 @@ pub fn snapshot(run_id: &str, handles: &RunHandles) -> BgSnapshot {
 /// Tell the webview when the run's snapshot changed since `last`, which the
 /// drain of sidecar `generation` keeps between calls.
 pub async fn publish(app: &AppHandle, registry: &RunRegistry, run_id: &str, generation: u64, last: &mut Option<BgSnapshot>) {
-    let Some(snap) = registry.lock().await.own(run_id, generation).map(|h| snapshot(run_id, h)) else {
+    let Some(snap) = registry.lock().await.own_mut(run_id, generation).and_then(|h| due(run_id, h, last)) else {
         return;
     };
-    if last.as_ref() == Some(&snap) {
-        return;
-    }
     let _ = app.emit(&format!("run:bg_tasks:{run_id}"), &snap);
     *last = Some(snap);
+}
+
+/// The snapshot to send, None when the webview has it already (`last`). One
+/// sent outside the drain (`codex_plan_busy`) makes `last` stale: forgotten.
+fn due(run_id: &str, handles: &mut RunHandles, last: &mut Option<BgSnapshot>) -> Option<BgSnapshot> {
+    if handles.turn_gate.plan_busy.take_emitted() {
+        *last = None;
+    }
+    let snap = snapshot(run_id, handles);
+    (last.as_ref() != Some(&snap)).then_some(snap)
 }
 
 /// The snapshot of a live run, for a webview that (re)loaded after the event
@@ -327,5 +334,30 @@ pub(crate) mod stop_tests {
         let arm = &arm[..arm.find("\n                            }\n").unwrap()];
         let start = arm.find("start_queued_turn(").unwrap();
         assert!(arm[start..].contains("super::bg_tasks::publish(&app, &registry, &run_id, generation, &mut bg_last).await;"), "{arm}");
+    }
+
+    // An approved Codex plan sent its busy snapshot from the answer path: the
+    // drain's memo may hold that very snapshot, or an older one, so its next
+    // publish sends what it reads whatever the memo says.
+    #[tokio::test]
+    async fn a_snapshot_sent_outside_the_drain_is_sent_again() {
+        let registry = crate::runs::new_registry();
+        let ended = Some("2026-12-09T09:00:00+00:00".to_string());
+        let _out = insert_live(&registry, "rv09-due", TurnGate { turn_ended_at: ended, ..Default::default() }).await;
+        let mut reg = registry.lock().await;
+        let h = reg.get_mut("rv09-due").unwrap();
+        let mut last = due("rv09-due", h, &mut None);
+        assert!(last.as_ref().is_some_and(|s| s.turn_done));
+        assert_eq!(due("rv09-due", h, &mut last), None, "unchanged: not sent again");
+        drop(reg);
+
+        crate::runs::codex_plan_busy::approved(&registry, "rv09-due", 0, "plan-1").await;
+        let mut reg = registry.lock().await;
+        let h = reg.get_mut("rv09-due").unwrap();
+        let mut last = Some(snapshot("rv09-due", h));
+        let again = due("rv09-due", h, &mut last).expect("the memo is forgotten");
+        assert!(!again.turn_done);
+        last = Some(again);
+        assert_eq!(due("rv09-due", h, &mut last), None, "the flag is spent");
     }
 }
