@@ -67,6 +67,7 @@ import { applyMcpLockdown } from './mcp-guard.mjs'
 import { createTaskOutputTail } from './task-output-tail.mjs'
 import { additionalDirectoriesFrom } from './run-dirs.mjs'
 import { onElicitation } from './elicitation.mjs'
+import { applyThinking } from './thinking-options.mjs'
 import { CHECK_COMMANDS, VERIFY_REASON, WRITE_COMMANDS } from './verify-patterns.mjs'
 
 // --- Orphan guard ------------------------------------------------------------
@@ -687,6 +688,7 @@ function startQuery(firstText, opts = {}, firstImages) {
   if (appendSystemPrompt) options.systemPrompt.append = String(appendSystemPrompt)
   if (opts.noTools === true) applyNoTools(options)
   else options.onElicitation = onElicitation(permissionMode, pendingPermissions, send)
+  applyThinking(options, opts, canonicalClaudeModel)
   // 'warning' mode additionally polls /usage on an interval WHILE a run streams
   // (used when already near the plan limit). In every mode we still capture once
   // at `init` and once at `result` — piggybacking on this run's already-open
