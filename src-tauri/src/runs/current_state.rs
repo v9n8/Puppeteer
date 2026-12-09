@@ -24,6 +24,7 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use tokio::process::Command;
+use crate::procs::HideConsole;
 
 pub const ENV: &str = "PUPPETEER_TURN_STATE";
 pub const OPEN: &str = "<current_state>";
@@ -164,7 +165,7 @@ fn git_lines(git: &GitState) -> String {
 /// One git call: no optional locks (the user's index is not held), no prompt,
 /// no network (status and log only). Killed when the budget drops it.
 async fn git(cwd: &Path, args: &[&str]) -> Option<String> {
-    let out = Command::new("git")
+    let out = Command::new("git").hide_console()
         .arg("-C")
         .arg(cwd)
         .args(args)

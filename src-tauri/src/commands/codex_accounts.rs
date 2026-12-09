@@ -11,6 +11,7 @@ use super::cli_login;
 use crate::commands::project_links::link_if_free;
 use crate::db::Db;
 use crate::runs::sidecar::augment_command_path;
+use crate::procs::HideConsole;
 use serde::Serialize;
 use sqlx::Row;
 use std::collections::HashMap;
@@ -419,7 +420,7 @@ async fn codex_command(db: &Db, home: &str) -> Result<Command, String> {
     let mut cmd = Command::new(bin);
     // An npm install is a `#!/usr/bin/env node` script: it needs node on PATH.
     augment_command_path(&mut cmd);
-    cli_login::hide_console(&mut cmd);
+    cmd.hide_console();
     cmd.env("CODEX_HOME", home);
     Ok(cmd)
 }

@@ -18,6 +18,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
+use crate::procs::HideConsole;
 
 /// Re-install a floating spec in the background once its install is this old.
 const REFRESH_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
@@ -218,6 +219,7 @@ async fn install(spec: &str, dir: &Path) -> Result<(), String> {
 async fn install_into(spec: &str, dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let mut cmd = tokio::process::Command::new("npm");
+    cmd.hide_console();
     cmd.arg("install")
         .arg("--prefix")
         .arg(dir)

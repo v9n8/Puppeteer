@@ -27,6 +27,7 @@
 use super::{ProcKind, ProcSpec};
 use crate::data_root::projects::dev_server_log_base;
 use crate::db::Db;
+use crate::procs::HideConsole;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
@@ -406,7 +407,7 @@ pub async fn log_writers(file: &Path) -> Option<Vec<u32>> {
     if !file.exists() {
         return Some(Vec::new());
     }
-    let out = tokio::process::Command::new("lsof")
+    let out = tokio::process::Command::new("lsof").hide_console()
         .args(["-F", "pa", "--"])
         .arg(file)
         .stdin(std::process::Stdio::null())
@@ -540,6 +541,7 @@ impl DevServers {
         let err = out.try_clone().map_err(|e| e.to_string())?;
         let mut child = {
             let mut cmd = tokio::process::Command::new(&entry.command);
+            cmd.hide_console();
             cmd.args(&entry.args)
                 .current_dir(&cwd)
                 .env_clear()

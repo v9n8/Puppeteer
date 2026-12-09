@@ -6,6 +6,7 @@
 //! could be committed. They only warn — nothing here changes the project.
 
 use crate::db::Db;
+use crate::procs::HideConsole;
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -95,7 +96,7 @@ fn tracked_paths(project: &Path, candidates: &[String]) -> Vec<String> {
     if candidates.is_empty() {
         return Vec::new();
     }
-    let Ok(output) = Command::new("git")
+    let Ok(output) = Command::new("git").hide_console()
         .arg("-C")
         .arg(project)
         .args(["ls-files", "-z", "--"])
@@ -232,7 +233,7 @@ fn first_symlink(dir: &Path) -> Option<PathBuf> {
 /// True when `rel` (relative to `project`) sits in a git work tree and is not ignored, i.e. could
 /// be committed. Relative so a project path reached through a symlink still resolves.
 fn git_tracks_path(project: &Path, rel: &Path) -> bool {
-    let output = Command::new("git")
+    let output = Command::new("git").hide_console()
         .arg("-C")
         .arg(project)
         .args(["check-ignore", "-q", "--"])

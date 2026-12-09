@@ -11,6 +11,7 @@
 
 use crate::db::Db;
 use crate::secrets;
+use crate::procs::HideConsole;
 use sqlx::Row;
 
 /// A resolved credential for one project/tool. `token` is a secret — never log it.
@@ -492,6 +493,7 @@ fn parse_export_credentials(stdout: &[u8]) -> Result<CachedAwsSecret, String> {
 /// itself is expired/absent it returns `Err(AWS_SSO_LOGIN_REQUIRED)`.
 async fn export_aws_credentials(profile: &str, region: &str) -> Result<CachedAwsSecret, String> {
     let mut cmd = tokio::process::Command::new("aws");
+    cmd.hide_console();
     cmd.arg("configure")
         .arg("export-credentials")
         .arg("--profile")

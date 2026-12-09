@@ -1,4 +1,5 @@
 use super::*;
+use crate::procs::HideConsole;
 
 /// [`resume_run`] with control over whether the resume counts as user activity.
 /// The Conductor passes `stamp_activity = false` when it resumes a worker or
@@ -329,6 +330,7 @@ pub(crate) async fn resume_run_with(
         resolve_sidecar(&app, &node_path, &sidecar_path)?
     };
     let mut cmd = Command::new(&node_bin);
+    cmd.hide_console();
     cmd.current_dir(&cwd).arg(&sidecar_script);
     if let (true, Some(session_id)) = (resume_session, session_id.as_deref()) {
         // The sidecar resumes this session/thread on its first prompt.

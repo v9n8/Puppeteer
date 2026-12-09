@@ -20,6 +20,7 @@ use super::{DiscoveredServer, DiscoveryInputs, DiscoveryProblem, DiscoveryScope,
 use crate::db::Db;
 use crate::import::{read_config, Scope};
 use crate::runs::sidecar::{apply_claude_config_dir, augment_command_path, detach_sidecar_process_group};
+use crate::procs::HideConsole;
 use serde::Deserialize;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -96,6 +97,7 @@ pub struct ProbeSpawn {
 /// started with, like a run without an account).
 pub async fn run_probe(spawn: &ProbeSpawn, config_dir: Option<&str>) -> Result<Vec<ProbedServer>, String> {
     let mut cmd = tokio::process::Command::new(&spawn.node);
+    cmd.hide_console();
     cmd.arg(&spawn.script).arg(&spawn.cwd).current_dir(&spawn.cwd);
     augment_command_path(&mut cmd);
     if let Some(path) = &spawn.claude_path {

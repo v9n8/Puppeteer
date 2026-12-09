@@ -10,6 +10,7 @@
 
 use crate::runs::bin_locations::{install_dirs_here, path_exts_here, Tool};
 use crate::runs::sidecar::augmented_path;
+use crate::procs::HideConsole;
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -155,6 +156,7 @@ async fn codex_version(bin: &Path) -> Option<String> {
 
 async fn probe_version(bin: &Path) -> Option<String> {
     let mut cmd = tokio::process::Command::new(bin);
+    cmd.hide_console();
     cmd.arg("--version")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())

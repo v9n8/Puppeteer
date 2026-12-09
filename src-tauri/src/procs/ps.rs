@@ -41,12 +41,13 @@ const PS_FORMAT: &str = "pid=,ppid=,pgid=,lstart=,rss=,%cpu=,stat=,command=";
 pub fn snapshot() -> Option<Vec<PsRow>> {
     #[cfg(unix)]
     {
+        use super::HideConsole;
         let bin = if std::path::Path::new("/bin/ps").exists() {
             "/bin/ps"
         } else {
             "ps"
         };
-        let out = Command::new(bin)
+        let out = Command::new(bin).hide_console()
             .args(["-axww", "-o", PS_FORMAT])
             .env("LC_ALL", "C")
             // UTC: the start stamp is our identity key and must not change

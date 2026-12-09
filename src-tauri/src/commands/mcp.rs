@@ -8,6 +8,7 @@
 use super::lists_sync::mcp_changed;
 use crate::db::Db;
 use crate::secrets;
+use crate::procs::HideConsole;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Duration;
@@ -920,6 +921,7 @@ async fn test_stdio(
     }
 
     let mut cmd = Command::new(command);
+    cmd.hide_console();
     cmd.args(args);
     // GUI launches don't inherit the login-shell PATH (nvm/Homebrew), so bare
     // `npx`/`uvx` wouldn't resolve. Applied before user env so it can override.

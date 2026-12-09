@@ -159,7 +159,7 @@ function listViaGit(root) {
       'git',
       // A repo's own config must not run a program here (core.fsmonitor is a command).
       ['-c', 'core.fsmonitor=false', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'],
-      { cwd: root, timeout: 10_000, maxBuffer: 64 * 1024 * 1024 },
+      { cwd: root, timeout: 10_000, maxBuffer: 64 * 1024 * 1024, windowsHide: true },
       (err, stdout) => {
         if (err) return resolve(null);
         const files = [];

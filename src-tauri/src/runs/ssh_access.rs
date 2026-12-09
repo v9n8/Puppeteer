@@ -16,6 +16,7 @@
 //!     keys via askpass — verified at runtime (NFR-304), not in these unit tests.
 
 use crate::db::Db;
+use crate::procs::HideConsole;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
@@ -434,7 +435,7 @@ pub async fn prepare_ssh_access(
 async fn spawn_agent(sock_path: &std::path::Path) -> Option<u32> {
     // `ssh-agent -a <sock>` daemonizes and prints the agent pid; we parse it so
     // the guard can kill it. `-D` (foreground) would block, so use the default.
-    let out = Command::new("ssh-agent")
+    let out = Command::new("ssh-agent").hide_console()
         .arg("-a")
         .arg(sock_path)
         .output()
@@ -480,6 +481,7 @@ async fn add_key(app: &AppHandle, _db: &Db, sock_path: &std::path::Path, server_
     };
 
     let mut cmd = Command::new("ssh-add");
+    cmd.hide_console();
     cmd.arg(key_path)
         .env("SSH_AUTH_SOCK", sock_path)
         .env("SSH_ASKPASS", &askpass)

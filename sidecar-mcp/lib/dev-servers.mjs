@@ -280,7 +280,7 @@ export function logWriters(file) {
   if (!fs.existsSync(file)) return [];
   let out;
   try {
-    out = execFileSync('lsof', ['-F', 'pa', '--', file], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });
+    out = execFileSync('lsof', ['-F', 'pa', '--', file], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
   } catch (e) {
     // lsof exits 1 when nobody has the file open; anything else means it cannot tell.
     if (e.status !== 1) return null;

@@ -13,6 +13,7 @@
 
 use super::{fs_safe, running_run_ids, Category, Ctx, Item, Target, CAT_WORKTREES};
 use crate::conductor::worktree;
+use crate::procs::HideConsole;
 use chrono::{DateTime, Utc};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -106,7 +107,7 @@ fn finished_work(project: &Path, worktree: &Path, worker_id: &str) -> bool {
 
 /// `git -C dir args`: its output on success.
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
-    let out = Command::new("git").arg("-C").arg(dir).args(args).output().ok()?;
+    let out = Command::new("git").hide_console().arg("-C").arg(dir).args(args).output().ok()?;
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 

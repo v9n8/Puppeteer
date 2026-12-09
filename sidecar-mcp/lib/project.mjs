@@ -76,6 +76,7 @@ function git(args) {
       timeout: 10000,
       maxBuffer: 4 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
     }).trim();
   } catch (e) {
     const msg = (e && (e.stderr || e.message)) || String(e);

@@ -18,6 +18,7 @@ use std::io::Read;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::{mpsc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
+use crate::procs::HideConsole;
 
 /// `(node_execpath, shell_PATH)`; `(None, None)` when the probe failed.
 pub type ShellEnv = (Option<String>, Option<String>);
@@ -155,7 +156,7 @@ enum RunError {
 /// interactive shell in a background group stops itself for the terminal when
 /// the app runs from one, as under `tauri dev`).
 fn run_shell(shell: &str, args: &[&str], timeout: Duration) -> Result<String, RunError> {
-    let mut child = Command::new(shell)
+    let mut child = Command::new(shell).hide_console()
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

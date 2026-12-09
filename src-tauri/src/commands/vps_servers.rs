@@ -9,6 +9,7 @@
 
 use crate::db::Db;
 use crate::secrets;
+use crate::procs::HideConsole;
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use std::{
@@ -622,6 +623,7 @@ async fn run_ssh_probe(server: &VpsServer) -> TestConnectionResult {
     use tokio::process::Command;
 
     let mut cmd = Command::new("ssh");
+    cmd.hide_console();
     cmd.arg("-o")
         .arg("BatchMode=yes")
         .arg("-o")

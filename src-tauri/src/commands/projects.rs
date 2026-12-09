@@ -1,6 +1,7 @@
 use crate::commands::session_defaults::ProjectSessionDefaults;
 use crate::commands::skills::{remove_skill_artifacts, write_skill_artifacts, SkillEngines};
 use crate::db::Db;
+use crate::procs::HideConsole;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::process::Command;
@@ -182,7 +183,7 @@ fn parse_remote_url(raw: &str) -> Option<DetectedRemote> {
 }
 
 fn detect_remote(project_path: &str) -> Option<DetectedRemote> {
-    let output = Command::new("git")
+    let output = Command::new("git").hide_console()
         .args(["remote", "get-url", "origin"])
         .current_dir(project_path)
         .output()
@@ -281,6 +282,7 @@ fn open_in_vscode_inner(path: String, file: Option<String>) -> Result<(), String
     #[cfg(target_os = "macos")]
     {
         let mut cmd = std::process::Command::new("open");
+        cmd.hide_console();
         cmd.args(["-a", "Visual Studio Code", &path]);
         if let Some(ref f) = file {
             cmd.arg(f);
@@ -292,7 +294,7 @@ fn open_in_vscode_inner(path: String, file: Option<String>) -> Result<(), String
     #[cfg(target_os = "windows")]
     {
         let (program, args) = windows_vscode_command(&path, file.as_deref());
-        std::process::Command::new(program)
+        std::process::Command::new(program).hide_console()
             .args(args)
             .spawn()
             .map_err(|e| format!("Failed to open VS Code: {}", e))?;
@@ -333,7 +335,7 @@ fn open_in_chrome_inner(path: String) -> Result<(), String> {
 
     #[cfg(target_os = "macos")]
     {
-        std::process::Command::new("open")
+        std::process::Command::new("open").hide_console()
             .args(["-a", "Google Chrome", &path])
             .spawn()
             .map_err(|e| format!("Failed to open Chrome: {}", e))?;
@@ -381,7 +383,7 @@ fn open_in_folder_inner(path: String) -> Result<(), String> {
 
     #[cfg(target_os = "macos")]
     {
-        std::process::Command::new("open")
+        std::process::Command::new("open").hide_console()
             .arg(&path)
             .spawn()
             .map_err(|e| format!("Failed to open folder: {}", e))?;
@@ -389,7 +391,7 @@ fn open_in_folder_inner(path: String) -> Result<(), String> {
 
     #[cfg(target_os = "windows")]
     {
-        std::process::Command::new("explorer")
+        std::process::Command::new("explorer").hide_console()
             .arg(&path)
             .spawn()
             .map_err(|e| format!("Failed to open folder: {}", e))?;
@@ -397,7 +399,7 @@ fn open_in_folder_inner(path: String) -> Result<(), String> {
 
     #[cfg(target_os = "linux")]
     {
-        std::process::Command::new("xdg-open")
+        std::process::Command::new("xdg-open").hide_console()
             .arg(&path)
             .spawn()
             .map_err(|e| format!("Failed to open folder: {}", e))?;
@@ -447,7 +449,7 @@ fn open_in_terminal_inner(path: String, terminal_app: String) -> Result<(), Stri
 
         // `open -a <App> <path>` launches the app with a new window/tab cd'd into `path`.
         let app = if use_iterm { "iTerm" } else { "Terminal" };
-        std::process::Command::new("open")
+        std::process::Command::new("open").hide_console()
             .args(["-a", app, &path])
             .spawn()
             .map_err(|e| format!("Failed to open {}: {}", app, e))?;
@@ -569,7 +571,7 @@ fn run_osascript(script: &str) -> Result<String, String> {
     use std::io::Write;
     use std::process::{Command, Stdio};
 
-    let mut child = Command::new("osascript")
+    let mut child = Command::new("osascript").hide_console()
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -593,7 +595,7 @@ fn run_osascript(script: &str) -> Result<String, String> {
 fn cwds_for_tty(tty: &str) -> Vec<String> {
     let short = tty.trim_start_matches("/dev/");
     let mut cwds = Vec::new();
-    let pids = match std::process::Command::new("ps")
+    let pids = match std::process::Command::new("ps").hide_console()
         .args(["-t", short, "-o", "pid="])
         .output()
     {
@@ -601,7 +603,7 @@ fn cwds_for_tty(tty: &str) -> Vec<String> {
         Err(_) => return cwds,
     };
     for pid in pids.split_whitespace() {
-        if let Ok(o) = std::process::Command::new("lsof")
+        if let Ok(o) = std::process::Command::new("lsof").hide_console()
             .args(["-a", "-d", "cwd", "-p", pid, "-Fn"])
             .output()
         {

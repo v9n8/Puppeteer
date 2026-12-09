@@ -13,6 +13,7 @@ use crate::runs::sidecar::{
     resolve_codex_sidecar, resolve_sidecar,
 };
 use crate::runs::RunRegistry;
+use crate::procs::HideConsole;
 use chrono::{Duration, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{QueryBuilder, Row, Sqlite};
@@ -677,6 +678,7 @@ pub async fn refresh_plan_usage(
 
     let (node_bin, sidecar_script) = resolve_sidecar(&app, &node_path, &sidecar_path)?;
     let mut cmd = Command::new(&node_bin);
+    cmd.hide_console();
     cmd.current_dir(&cwd).arg(&sidecar_script);
     augment_command_path(&mut cmd);
     if claude_path != "claude" && !claude_path.trim().is_empty() {
@@ -837,6 +839,7 @@ pub async fn refresh_codex_plan_usage(
     let codex = crate::runs::codex_bin::resolve_codex(&codex_path).await?;
     let (node_bin, sidecar_script) = resolve_codex_sidecar(&app, &node_path, &codex_sidecar_path)?;
     let mut cmd = Command::new(&node_bin);
+    cmd.hide_console();
     cmd.current_dir(&cwd).arg(&sidecar_script);
     augment_command_path(&mut cmd);
     cmd.env("PUPPETEER_CODEX_USAGE_PROBE", "1");

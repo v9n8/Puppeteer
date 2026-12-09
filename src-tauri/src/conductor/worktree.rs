@@ -29,6 +29,7 @@ use std::sync::OnceLock;
 use serde::Serialize;
 
 use crate::db::Db;
+use crate::procs::HideConsole;
 
 pub const FEATURE: &str = "orchestration.conductor_worktree";
 
@@ -64,6 +65,7 @@ where
     S: AsRef<OsStr>,
 {
     let mut cmd = Command::new("git");
+    cmd.hide_console();
     if let Some(index) = index {
         cmd.env("GIT_INDEX_FILE", index);
     }
@@ -190,7 +192,7 @@ pub(crate) fn remove(root: &Path, worktree: &Path) {
     }
     if let (Some(common), Some(name)) = (common, worktree.file_name()) {
         // `-d`: a branch with commits not merged into HEAD is kept.
-        let _ = Command::new("git")
+        let _ = Command::new("git").hide_console()
             .arg("--git-dir")
             .arg(common)
             .args(["branch", "-d", &branch_for(&name.to_string_lossy())])
@@ -377,7 +379,7 @@ pub fn merge(project: &Path, worktree: &Path, worker_id: &str) -> Result<MergeOu
     };
 
     let message = format!("Merge worker branch {branch}");
-    let out = Command::new("git")
+    let out = Command::new("git").hide_console()
         .arg("-C")
         .arg(&top)
         .args(["merge", "--no-edit", "-m", &message, &branch])

@@ -35,6 +35,15 @@ export function buildArgs(config, argv) {
 }
 
 /**
+ * Options for the real ssh/scp: stdio inherited so interactive/streamed remote
+ * output flows through; `windowsHide` so Windows opens no console window for it.
+ * @returns {import('node:child_process').SpawnOptions}
+ */
+export function spawnOptions() {
+  return { stdio: 'inherit', windowsHide: true }
+}
+
+/**
  * Entry point for a shim. `tool` is 'ssh' or 'scp'.
  * @param {string} tool
  */
@@ -48,8 +57,7 @@ export function run(tool) {
     process.exit(EXIT_REAL_NOT_FOUND)
   }
 
-  // stdio inherited so interactive/streamed remote output flows through.
-  const child = spawn(realBin, buildArgs(config, argv), { stdio: 'inherit' })
+  const child = spawn(realBin, buildArgs(config, argv), spawnOptions())
   child.on('error', () => {
     process.stderr.write(`puppeteer: failed to exec ${tool}\n`)
     process.exit(EXIT_EXEC_FAILED)

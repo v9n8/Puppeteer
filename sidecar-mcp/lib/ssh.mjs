@@ -32,6 +32,7 @@ export function runOnServer(server, command, { timeoutMs = 30000 } = {}) {
       timeout: timeoutMs,
       maxBuffer: 4 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
     });
     return { ok: true, output: out.trim() || '(no output)' };
   } catch (e) {

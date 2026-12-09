@@ -193,7 +193,7 @@ async fn claude_command(db: &Db) -> Result<Command, String> {
     let exts = crate::runs::bin_locations::path_exts_here();
     let mut cmd = Command::new(cli_login::program_on_path(&setting, path.as_deref(), &exts));
     augment_command_path(&mut cmd);
-    cli_login::hide_console(&mut cmd);
+    crate::procs::HideConsole::hide_console(&mut cmd);
     Ok(cmd)
 }
 

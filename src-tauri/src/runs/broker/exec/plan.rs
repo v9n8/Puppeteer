@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use super::Creds;
 use crate::runs::broker::token::{ResolvedAwsCredentials, ResolvedAzureAccount};
+use crate::procs::HideConsole;
 
 /// What the app adds to a child's env. Never `Debug` / `Serialize`: it holds secrets.
 #[derive(Default)]
@@ -254,6 +255,7 @@ pub async fn origin_url(cwd: &Path, dirs: &[String], app_env: &[(String, String)
         injected: &[],
     });
     let mut cmd = tokio::process::Command::new(git);
+    cmd.hide_console();
     cmd.arg("-C").arg(cwd).args(["remote", "get-url", "origin"]);
     cmd.env_clear().envs(env).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     cmd.kill_on_drop(true);

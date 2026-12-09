@@ -7,6 +7,7 @@
 
 use super::accounts_sync::{emit_changed, AccountKind};
 use crate::db::Db;
+use crate::procs::HideConsole;
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use std::collections::HashMap;
@@ -221,6 +222,7 @@ fn account_lock(id: &str) -> Arc<tokio::sync::Mutex<()>> {
 /// token into a dir that was already removed.
 fn az_command(dir: &Path) -> Command {
     let mut cmd = Command::new("az");
+    cmd.hide_console();
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

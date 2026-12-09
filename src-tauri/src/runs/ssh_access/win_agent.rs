@@ -32,6 +32,7 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
+use crate::procs::HideConsole;
 
 /// Which lease holds which identity, for this app process.
 static LEASES: LazyLock<Mutex<Leases>> = LazyLock::new(|| Mutex::new(Leases::default()));
@@ -59,12 +60,7 @@ fn ssh_add() -> std::process::Command {
     let program = agent_core::ssh_add_program(cfg!(windows), root.as_deref(), |p| p.is_file());
     let mut cmd = std::process::Command::new(program);
     cmd.env_remove("SSH_AUTH_SOCK").stdin(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
+    cmd.hide_console();
     cmd
 }
 

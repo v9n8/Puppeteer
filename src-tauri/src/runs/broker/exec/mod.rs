@@ -28,6 +28,7 @@ use tokio::sync::mpsc;
 
 use super::token::{ResolvedAwsCredentials, ResolvedAzureAccount, ResolvedToken};
 use super::{ApproverResolver, BoundedLines, BrokerRequest, BrokerResponse};
+use crate::procs::HideConsole;
 
 /// Tools that run only through `op:"exec"`.
 const EXEC_TOOLS: [&str; 5] = ["gh", "glab", "aws", "az", "terraform"];
@@ -388,12 +389,7 @@ fn spawn(bin: &Path, argv: &[String], cwd: &Path, env: Vec<(String, String)>) ->
     cmd.args(argv).current_dir(cwd).env_clear().envs(env);
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     crate::runs::sidecar::detach_process_group(&mut cmd);
-    #[cfg(windows)]
-    {
-        // A console tool started by the GUI app would open a console window.
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
+    cmd.hide_console();
     cmd.spawn()
 }
 

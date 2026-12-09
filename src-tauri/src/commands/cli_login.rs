@@ -4,7 +4,7 @@
 //! The output is read the same way on every OS (CRLF, `\r` redraws, CSI colours,
 //! OSC 8 links ended by BEL or ST), so the reading logic has no `cfg` and its
 //! tests run on every CI leg. The only OS switch is at the spawn edge
-//! ([`hide_console`]).
+//! ([`crate::procs::HideConsole`]).
 
 use crate::procs::dev_servers::strip_ansi;
 use crate::procs::CliTree;
@@ -163,17 +163,6 @@ pub(crate) fn program_on_path(setting: &str, path_var: Option<&OsStr>, exts: &[S
     path_var
         .and_then(|p| find_on_path_with(setting, p, exts))
         .unwrap_or_else(|| given.to_path_buf())
-}
-
-/// A CLI started by the GUI app would open its own console window on Windows
-/// (a `.cmd` shim runs under `cmd.exe`).
-#[cfg_attr(not(windows), allow(unused_variables))]
-pub(crate) fn hide_console(cmd: &mut tokio::process::Command) {
-    #[cfg(windows)]
-    {
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
 }
 
 /// Ends a sign-in CLI and its own helpers when the sign-in stops before the

@@ -36,6 +36,7 @@ use crate::runs::sidecar::{
     apply_claude_config_dir, apply_codex_home, augment_command_path, detach_sidecar_process_group,
     kill_process_group, resolve_codex_sidecar, resolve_sidecar,
 };
+use crate::procs::HideConsole;
 use serde_json::Value;
 use sqlx::Row;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -543,6 +544,7 @@ async fn spawn_warm(
     };
     let cwd = std::env::temp_dir();
     let mut cmd = tokio::process::Command::new(&node_bin);
+    cmd.hide_console();
     cmd.current_dir(&cwd).arg(&sidecar_script);
     augment_command_path(&mut cmd);
     if is_codex {

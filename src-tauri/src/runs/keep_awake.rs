@@ -25,6 +25,7 @@ use std::time::Duration;
 mod hold;
 
 use hold::{Backend, Keeper};
+use crate::procs::HideConsole;
 
 #[cfg(windows)]
 mod win;
@@ -110,6 +111,7 @@ fn spec(kind: Kind, pid: u32, path_var: Option<&OsStr>) -> Result<HoldSpec, Stri
 
 fn command(spec: &HoldSpec) -> tokio::process::Command {
     let mut cmd = tokio::process::Command::new(&spec.program);
+    cmd.hide_console();
     cmd.args(&spec.args).env_clear();
     if let Some(path) = &spec.path_env {
         cmd.env("PATH", path);

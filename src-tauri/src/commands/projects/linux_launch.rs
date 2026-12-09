@@ -92,7 +92,8 @@ fn which_on_path(name: &str) -> Option<PathBuf> {
 
 #[cfg(target_os = "linux")]
 fn spawn(launch: Launch, what: &str) -> Result<(), String> {
-    std::process::Command::new(&launch.program)
+    use crate::procs::HideConsole;
+    std::process::Command::new(&launch.program).hide_console()
         .args(&launch.args)
         .spawn()
         .map(|_| ())

@@ -22,6 +22,7 @@ use crate::db::Db;
 use crate::runs::sidecar::{
     apply_claude_config_dir, augment_command_path, detach_process_group, resolve_sidecar,
 };
+use crate::procs::HideConsole;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sqlx::Row;
@@ -182,6 +183,7 @@ struct ProbeEnv {
 async fn probe_claude_model(env: ProbeEnv, model: String) -> ModelValidation {
     let cwd = std::env::temp_dir();
     let mut cmd = tokio::process::Command::new(&env.node_bin);
+    cmd.hide_console();
     cmd.current_dir(&cwd).arg(&env.sidecar_script);
     augment_command_path(&mut cmd);
     // Match a real run: only pin the binary when a custom path is configured,
@@ -398,6 +400,7 @@ async fn discover_codex_models(codex_path: &str) -> Result<Vec<ModelOption>, Str
     let bin = crate::runs::codex_bin::resolve_codex_bin(codex_path)?;
     let codex_path = bin.display();
     let mut cmd = tokio::process::Command::new(&bin);
+    cmd.hide_console();
     cmd.arg("debug").arg("models");
     augment_command_path(&mut cmd);
     cmd.stdin(std::process::Stdio::null())

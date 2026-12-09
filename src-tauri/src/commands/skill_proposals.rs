@@ -16,6 +16,7 @@ use crate::commands::rules::sync_rule_to_projects;
 use crate::commands::runs::StartRunPayload;
 use crate::commands::skills::{read_skill_md, sync_skill_to_projects};
 use crate::db::Db;
+use crate::procs::HideConsole;
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use std::path::{Component, Path};
@@ -189,6 +190,7 @@ async fn run_apply(node: &str, script: &Path, db_path: &Path, id: &str) -> Resul
         return Err(format!("{APPLY_SCRIPT} not found at {}", script.display()));
     }
     let mut cmd = tokio::process::Command::new(node);
+    cmd.hide_console();
     cmd.arg(script).arg(id).env("PUPPETEER_DB_PATH", db_path);
     augment_command_path(&mut cmd);
     cmd.stdin(std::process::Stdio::null())

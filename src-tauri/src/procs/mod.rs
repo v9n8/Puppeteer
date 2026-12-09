@@ -9,14 +9,18 @@
 //! visible and can be stopped.
 
 pub mod commands;
+pub mod console;
 pub mod dev_servers;
 pub mod ps;
 pub mod quit;
+#[cfg(test)]
+mod hide_console_tests;
 #[cfg(test)]
 mod stop_tests;
 mod win_ps;
 
 pub(crate) use win_ps::cli_tree::CliTree;
+pub use console::HideConsole;
 
 use ps::PsRow;
 use serde::{Deserialize, Serialize};

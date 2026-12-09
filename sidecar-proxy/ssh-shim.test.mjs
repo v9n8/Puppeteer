@@ -2,7 +2,7 @@
 // Run with: node --test sidecar-proxy/ssh-shim.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert'
-import { buildArgs } from './ssh-shim.mjs'
+import { buildArgs, spawnOptions } from './ssh-shim.mjs'
 
 test('buildArgs prepends -F <config> when config is set', () => {
   assert.deepEqual(
@@ -26,4 +26,8 @@ test('buildArgs -F lands at the FRONT so the config wins', () => {
 test('buildArgs tolerates a missing argv', () => {
   assert.deepEqual(buildArgs('/cfg', undefined), ['-F', '/cfg'])
   assert.deepEqual(buildArgs('', undefined), [])
+})
+
+test('spawnOptions passes stdio through and hides the Windows console', () => {
+  assert.deepEqual(spawnOptions(), { stdio: 'inherit', windowsHide: true })
 })

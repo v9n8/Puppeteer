@@ -22,6 +22,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use crate::procs::HideConsole;
 
 static BACKUP_ROOT: OnceLock<PathBuf> = OnceLock::new();
 
@@ -79,7 +80,7 @@ fn in_puppeteer_library(path: &Path) -> bool {
 /// Whether git tracks anything at `dest` (a file, or files under a folder) in the project's repo.
 pub(crate) fn git_tracked(root: &Path, dest: &Path) -> bool {
     let Ok(rel) = dest.strip_prefix(root) else { return false };
-    std::process::Command::new("git")
+    std::process::Command::new("git").hide_console()
         .arg("-C")
         .arg(root)
         .args(["ls-files", "-z", "--"])
@@ -91,7 +92,7 @@ pub(crate) fn git_tracked(root: &Path, dest: &Path) -> bool {
 /// Top-level names under `rel` that git tracks anything in, with one `git ls-files` for the folder.
 /// Not a repo, or `rel` behind a symlink: none.
 pub(crate) fn tracked_names(root: &Path, rel: &str) -> HashSet<String> {
-    let Ok(out) = std::process::Command::new("git").arg("-C").arg(root).args(["ls-files", "-z", "--", rel]).output()
+    let Ok(out) = std::process::Command::new("git").hide_console().arg("-C").arg(root).args(["ls-files", "-z", "--", rel]).output()
     else {
         return HashSet::new();
     };

@@ -286,7 +286,8 @@ mod tests {
 mod win_tests {
     use super::super::win::{has_exited, open_live, Native};
     use super::super::StopOs;
-    use crate::commands::cli_login::{hide_console, TreeGuard};
+    use crate::commands::cli_login::TreeGuard;
+    use crate::procs::HideConsole;
     use std::os::windows::io::OwnedHandle;
     use std::path::PathBuf;
     use std::process::Stdio;
@@ -391,7 +392,7 @@ setTimeout(() => {}, 90000);
         let fixture = Fixture::new();
         let mut cmd = Command::new(fixture.0.join("fake-cli.cmd"));
         cmd.arg(mode).stdin(Stdio::null()).stdout(Stdio::piped()).kill_on_drop(true);
-        hide_console(&mut cmd);
+        cmd.hide_console();
         let mut child = cmd.spawn().expect("node on PATH");
         let guard = TreeGuard::adopt(child.id());
         let (leader, born) = Started::leader(child.id().unwrap());

@@ -1,6 +1,7 @@
 use super::accounts_sync::{emit_changed, AccountKind};
 use crate::db::Db;
 use crate::secrets;
+use crate::procs::HideConsole;
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use std::process::Stdio;
@@ -137,6 +138,7 @@ async fn fetch_account(db: &Db, id: &str) -> Result<AwsAccount, String> {
 
 async fn validate_aws_identity(profile_name: &str, region: &str) -> Result<AwsValidation, String> {
     let mut cmd = Command::new("aws");
+    cmd.hide_console();
     cmd.arg("sts")
         .arg("get-caller-identity")
         .arg("--output")

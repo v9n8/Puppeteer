@@ -15,6 +15,7 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
 use tokio::process::Command;
+use crate::procs::HideConsole;
 
 // SSO login opens a browser and blocks until the user finishes the flow.
 const SSO_LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
@@ -123,6 +124,7 @@ pub async fn run_sso_login(profile_name: &str) -> Result<(), String> {
         return Err("profile_name is required".to_string());
     }
     let mut cmd = Command::new("aws");
+    cmd.hide_console();
     cmd.arg("sso")
         .arg("login")
         .arg("--profile")

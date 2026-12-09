@@ -16,6 +16,7 @@ use std::time::Duration;
 use super::ExecConfig;
 use crate::runs::broker::policy::{self, PolicyDecision};
 use crate::runs::broker::BrokerRequest;
+use crate::procs::HideConsole;
 
 pub const SCRIPT: &str = "terraform-scan-cli.mjs";
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -61,11 +62,7 @@ pub async fn scan(node: &str, script: &Path, cwd: &str, argv: &[String], env: Ve
     cmd.arg(script).arg(cwd).arg("--").args(argv);
     cmd.current_dir(cwd).env_clear().envs(env);
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
-    #[cfg(windows)]
-    {
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
+    cmd.hide_console();
     match tokio::time::timeout(timeout, cmd.output()).await {
         Ok(Ok(out)) => parse_output(out.status.success(), &out.stdout),
         _ => Scan::error(),

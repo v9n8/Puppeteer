@@ -1,4 +1,5 @@
 use super::*;
+use crate::procs::HideConsole;
 
 /// Core of [`start_run`] over owned clones so the Remote Control host agent
 /// (FR-008 `start_run`) can launch a run from a background task without a Tauri
@@ -356,6 +357,7 @@ pub(crate) async fn start_run_inner(
         // ---- Claude: drive the Agent-SDK sidecar (keeps subscription auth) ----
         let (node_bin, sidecar_script) = resolve_sidecar(&app, &node_path, &sidecar_path)?;
         let mut cmd = Command::new(&node_bin);
+        cmd.hide_console();
         cmd.current_dir(&cwd).arg(&sidecar_script);
         augment_command_path(&mut cmd);
         apply_mcp_tool_timeout(&mut cmd);
@@ -566,6 +568,7 @@ pub(crate) async fn start_run_inner(
     };
     let (node_bin, sidecar_script) = resolve_codex_sidecar(&app, &node_path, &codex_sidecar_path)?;
     let mut cmd = Command::new(&node_bin);
+    cmd.hide_console();
     cmd.current_dir(&cwd).arg(&sidecar_script);
     augment_command_path(&mut cmd);
     apply_mcp_tool_timeout(&mut cmd);
