@@ -3,25 +3,24 @@
 // run it.
 import { plainLines } from './markdownPlain.ts'
 
-/** A note's display title: its own title, else the first content line. */
+/** A note's display title: its own title, else the first content line as plain
+ * text (the same rule as the desktop Notes list). */
 export function noteDisplayTitle(note: { title: string; content: string }): string {
-  const title = note.title.trim()
-  if (title) return title
-  const line = note.content.split('\n').find((l) => l.trim()) ?? ''
-  return line.replace(/^\s*(#{1,6}|[-*+]|>)\s+/, '').trim()
+  return note.title.trim() || (plainLines(note.content)[0] ?? '')
 }
 
 /** A one-paragraph plain preview of a note body (Markdown markers dropped). */
 export function notePreview(content: string, max = 160): string {
-  const flat = plainLines(content).join(' ')
-  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
+  return clip(plainLines(content).join(' '), max)
 }
 
-/** The list preview of a note: its body, minus the first line when that line
- * already serves as the title. */
+/** The list preview of a note: its body, minus the first plain line when that
+ * line already serves as the title. */
 export function noteListPreview(note: { title: string; content: string }, max = 160): string {
-  if (note.title.trim()) return notePreview(note.content, max)
-  const lines = note.content.split('\n')
-  const first = lines.findIndex((l) => l.trim())
-  return notePreview(first < 0 ? '' : lines.slice(first + 1).join('\n'), max)
+  const lines = plainLines(note.content)
+  return clip((note.title.trim() ? lines : lines.slice(1)).join(' '), max)
+}
+
+function clip(flat: string, max: number): string {
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
 }

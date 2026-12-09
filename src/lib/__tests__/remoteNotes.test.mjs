@@ -22,3 +22,10 @@ test('noteListPreview skips the line used as the title', () => {
   assert.equal(noteListPreview({ title: 'T', content: 'body' }), 'body')
   assert.equal(noteListPreview({ title: '', content: '' }), '')
 })
+
+test('title and preview of an untitled note match the desktop list', () => {
+  const note = { title: '', content: '```\n**Ship** `v2`\n```\n- [ ] _next_ step' }
+  assert.equal(noteDisplayTitle(note), 'Ship v2')
+  assert.equal(noteListPreview(note), 'next step')
+  assert.equal(noteDisplayTitle({ title: '', content: '**Ship** `v2`' }), 'Ship v2')
+})

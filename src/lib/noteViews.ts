@@ -155,3 +155,36 @@ export function settleMove(
   delete rest[key]
   return rest
 }
+
+/**
+ * Runs the saves of one card one after another, in drop order, never side by side: two
+ * status writes of one note cannot answer out of order, so the note ends where it was
+ * dropped last. Each task gets the state the card's last finished save left (`initial`
+ * when none is queued) and returns the state it leaves; `settle(last)` runs after each,
+ * `last` true when no later save of that card is queued. The returned promise rejects
+ * when the task does; the next save of the card runs either way.
+ */
+export function cardSaveQueue<S>() {
+  const cards = new Map<string, { tail: Promise<void>; state: S }>()
+  return function enqueue(
+    key: string,
+    initial: S,
+    task: (state: S) => Promise<S>,
+    settle: (last: boolean) => void,
+  ): Promise<void> {
+    const card = cards.get(key) ?? { tail: Promise.resolve(), state: initial }
+    const run = card.tail
+      .then(() => task(card.state))
+      .then((state) => { card.state = state })
+      .finally(() => {
+        const last = card.tail === tail
+        if (last) cards.delete(key)
+        settle(last)
+      })
+    // The error reaches the caller through `run`; the chain only waits for the end.
+    const tail = run.catch(() => {})
+    card.tail = tail
+    cards.set(key, card)
+    return run
+  }
+}

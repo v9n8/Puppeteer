@@ -1,3 +1,12 @@
+<script lang="ts">
+import { cardSaveQueue } from '@/lib/noteViews'
+import type { NoteStatus } from '@/lib/noteWork'
+
+/** Status saves per card, module-wide so a board re-mounted (view switched away and
+ * back) still waits for a save the old one started. Drained cards leave the queue. */
+const enqueueSave = cardSaveQueue<NoteStatus | null>()
+</script>
+
 <script setup lang="ts">
 // The Kanban view of the Notes frame (components/notes/NotesBrowser): one column per
 // status, always four, in the rail's status order (one source: dragging a column header
@@ -45,16 +54,21 @@ const columns = computed(() => kanbanColumns(props.rows, props.statusOrder, move
 
 const statusOf = (row: ListRow): StatusKey => moved.value[row.key] ?? row.status ?? 'none'
 
-async function move(row: ListRow, status: StatusKey) {
+function move(row: ListRow, status: StatusKey) {
   moved.value = { ...moved.value, [row.key]: status }
-  try {
-    await props.changeStatus(row, status)
-  } finally {
-    moved.value = settleMove(moved.value, row.key, status)
-  }
+  // Saves of one card run in drop order; each starts from the status the previous one left,
+  // since `row.status` can still be the one from before a queued save.
+  enqueueSave(
+    row.key,
+    row.status,
+    async (from) => ((await props.changeStatus({ ...row, status: from }, status)) ? (status === 'none' ? null : status) : from),
+    (last) => {
+      if (last) moved.value = settleMove(moved.value, row.key, status)
+    },
+  ).catch((e) => console.warn('[note-kanban] saving the status failed', e))
 }
 
-const cards = useNoteCardDrag({ board: toRef(props, 'scroller'), onDrop: (row, status) => void move(row, status), statusOf })
+const cards = useNoteCardDrag({ board: toRef(props, 'scroller'), onDrop: move, statusOf })
 const dragging = cards.drag
 
 const board = ref<HTMLElement | null>(null)

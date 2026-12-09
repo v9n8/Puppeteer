@@ -10,6 +10,7 @@ import {
   COLUMN_KEYS,
   FACTORY_COLUMNS,
   VIEW_MODE_KEY,
+  cardSaveQueue,
   kanbanColumns,
   moveColumn,
   normalizeColumns,
@@ -142,6 +143,52 @@ test('settleMove: a finished save clears only its own move', () => {
   const again = { 'note:a': 'in_progress' }
   assert.equal(settleMove(again, 'note:a', 'done'), again)
   assert.deepEqual(settleMove({}, 'note:a', 'done'), {})
+})
+
+test('cardSaveQueue: saves of one card run in drop order, each from the last saved state', async () => {
+  const enqueue = cardSaveQueue()
+  const log = []
+  const waits = []
+  // A save that answers only when its test says so; `ok` false = not saved.
+  const save = (to, ok = true) => (from) => {
+    log.push(`start ${from}→${to}`)
+    return new Promise((resolve) => waits.push(() => resolve(ok ? to : from)))
+  }
+  const settled = []
+  const a1 = enqueue('a', 'todo', save('done'), (last) => settled.push(['done', last]))
+  const a2 = enqueue('a', 'todo', save('in_progress', false), (last) => settled.push(['in_progress', last]))
+  const a3 = enqueue('a', 'todo', save('todo'), (last) => settled.push(['todo', last]))
+  const b1 = enqueue('b', null, save('done'), () => {})
+  await new Promise((r) => setTimeout(r))
+  // Card a waits for its first save; card b is not held up by a.
+  assert.deepEqual(log, ['start todo→done', 'start null→done'])
+  waits[1]()
+  await b1
+  waits[0]()
+  await a1
+  await new Promise((r) => setTimeout(r))
+  assert.deepEqual(log.slice(2), ['start done→in_progress']) // from what the first save left
+  waits[2]() // not saved: the next one starts from `done` again
+  await a2
+  await new Promise((r) => setTimeout(r))
+  assert.deepEqual(log.slice(3), ['start done→todo'])
+  waits[3]()
+  await a3
+  assert.deepEqual(settled, [['done', false], ['in_progress', false], ['todo', true]])
+  // Drained: a new drop starts from the row's own status again.
+  enqueue('a', 'none-yet', save('done'), () => {})
+  await new Promise((r) => setTimeout(r))
+  assert.equal(log.at(-1), 'start none-yet→done')
+})
+
+test('cardSaveQueue: a failing save rejects to its caller and does not stop the next one', async () => {
+  const enqueue = cardSaveQueue()
+  const settled = []
+  const bad = enqueue('a', 'todo', () => Promise.reject(new Error('ipc')), (last) => settled.push(last))
+  const good = enqueue('a', 'todo', async (from) => `${from}+done`, (last) => settled.push(last))
+  await assert.rejects(bad, /ipc/)
+  await good
+  assert.deepEqual(settled, [false, true])
 })
 
 // ── Plain preview ────────────────────────────────────────────────────────

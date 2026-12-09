@@ -69,9 +69,20 @@ const allOff = computed(() => features.loaded && !features.allows('item.note'))
 // Long enough to read the "Note saved" toast before the window goes with it.
 const CLOSE_AFTER_SAVE_MS = 700
 
+// Set once a save went through: the window is about to close and clear the
+// draft, so the form stops taking input rather than drop what is typed.
+const closing = ref(false)
+let closeTimer: number | undefined
+
 function closeWindow() {
+  // Cancel during the wait after a save closes now: the timer must not close (and clear) again.
+  window.clearTimeout(closeTimer)
   clearDraft()
-  getCurrentWindow().close().catch(() => { /* outside the Tauri shell */ })
+  getCurrentWindow().close().catch((e) => {
+    // Still open (outside the Tauri shell): give the form back instead of leaving it inert.
+    closing.value = false
+    console.warn('[item-window] closing the window failed', e)
+  })
 }
 
 async function cancel() {
@@ -87,16 +98,21 @@ async function cancel() {
   closeWindow()
 }
 
-// Set once a save went through: the window is about to close and clear the
-// draft, so the form stops taking input rather than drop what is typed.
-const closing = ref(false)
-
 function onSaved() {
   closing.value = true
-  // Close once the other windows have been told to refetch.
+  // Close once the other windows have been told to refetch, unless a prefill came
+  // in meanwhile and kept the window open.
   emit(ITEM_CHANGED, { kind: 'note' })
     .catch((e) => console.warn('[item-window] announcing the saved note failed', e))
-    .finally(() => window.setTimeout(closeWindow, CLOSE_AFTER_SAVE_MS))
+    .finally(() => {
+      if (closing.value) closeTimer = window.setTimeout(closeWindow, CLOSE_AFTER_SAVE_MS)
+    })
+}
+
+/** A new capture arrived while the saved one was closing: stay open for it. */
+function cancelClose() {
+  closing.value = false
+  window.clearTimeout(closeTimer)
 }
 
 onMounted(async () => {
@@ -119,7 +135,10 @@ onMounted(async () => {
       const prefill = e.payload
       if (!prefill) return
       const adopted = adoptDraft({ noteTitle: prefill.title, noteContent: prefill.content })
-      if (adopted.length) nextTick(() => formRef.value?.focus())
+      if (!adopted.length) return
+      // Closing after a save would clear the draft, and this text with it.
+      if (closing.value) cancelClose()
+      nextTick(() => formRef.value?.focus())
     }),
   )
 
