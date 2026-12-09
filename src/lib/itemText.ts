@@ -1,15 +1,10 @@
 import { i18n } from '@/i18n'
 import { formatDate } from './dateFormat.ts'
+import { plainLines } from './markdownPlain.ts'
 
-/** A note's one-line label: the first non-empty line, stripped of markdown noise. */
+/** A note's one-line label: the first line with text, stripped of markdown noise (lib/markdownPlain). */
 export function firstLine(text: string): string {
-  const line = text.split('\n').find((l) => l.trim()) ?? ''
-  return line
-    .replace(/^\s*[-*+]\s+\[[ xX]\]\s*/, '') // checklist marker
-    .replace(/^\s*[-*+]\s+/, '') // bullet
-    .replace(/^\s*#{1,6}\s+/, '') // heading
-    .replace(/^\s*>\s?/, '') // quote
-    .trim()
+  return plainLines(text)[0] ?? ''
 }
 
 /** Compact "2h", "3d" style age of an item, falling back to a short date. */

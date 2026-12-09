@@ -6,11 +6,9 @@ import { useMinuteClock } from '@/composables/useMinuteClock'
 import {
   canDragReorder,
   deadlineBucket,
-  DEFAULT_STATUS_ORDER,
   filterRows,
   filtersHiding,
   groupRows,
-  moveStatus,
   readViewState,
   sortRows,
   writeViewState,
@@ -18,7 +16,6 @@ import {
   type ListFilters,
   type ListRow,
   type ListViewState,
-  type StatusKey,
 } from '@/lib/noteListView'
 import type { NotesScope } from '@/lib/noteWork'
 
@@ -103,14 +100,6 @@ export function useNoteListView(
     view.collapsed = isCollapsed(key) ? view.collapsed.filter((k) => k !== key) : [...view.collapsed, key]
   }
 
-  function moveStatusKey(key: StatusKey, delta: -1 | 1) {
-    view.statusOrder = moveStatus(view.statusOrder, key, delta)
-  }
-
-  function resetStatusOrder() {
-    view.statusOrder = [...DEFAULT_STATUS_ORDER]
-  }
-
   /**
    * Show a row opened from elsewhere: only the search and the filter groups that hide it
    * are cleared, and the stored filters stay the user's own; its group is expanded.
@@ -146,8 +135,6 @@ export function useNoteListView(
     canDrag,
     isCollapsed,
     toggleCollapsed,
-    moveStatusKey,
-    resetStatusOrder,
     reveal,
   }
 }

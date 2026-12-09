@@ -17,6 +17,7 @@ import {
   readViewMode,
   sameColumns,
   setColumnShown,
+  settleMove,
   shownColumns,
   writeColumns,
   writeViewMode,
@@ -131,6 +132,16 @@ test('kanbanColumns: a move being saved shows the card in its new column', () =>
   const rows = [row('a', { status: 'todo' }), row('b', { status: 'todo' })]
   const cols = kanbanColumns(rows, ['todo', 'in_progress', 'done', 'none'], { 'note:a': 'done' })
   assert.deepEqual(cols.map((c) => c.rows.map((r) => r.id)), [['b'], [], ['a'], []])
+})
+
+test('settleMove: a finished save clears only its own move', () => {
+  const moved = { 'note:a': 'done', 'note:b': 'todo' }
+  assert.deepEqual(settleMove(moved, 'note:a', 'done'), { 'note:b': 'todo' })
+  assert.deepEqual(moved, { 'note:a': 'done', 'note:b': 'todo' }) // not mutated
+  // Dragged again (to in_progress) before the first save (done) answered: the later move stays.
+  const again = { 'note:a': 'in_progress' }
+  assert.equal(settleMove(again, 'note:a', 'done'), again)
+  assert.deepEqual(settleMove({}, 'note:a', 'done'), {})
 })
 
 // ── Plain preview ────────────────────────────────────────────────────────

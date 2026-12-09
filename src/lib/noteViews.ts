@@ -139,3 +139,19 @@ export function kanbanColumns(
   }
   return columns
 }
+
+/**
+ * `moved` once the save of `key` → `status` has ended: the entry goes only while it is
+ * still that move's, so a card dragged again before the first save answers keeps the
+ * column of its latest drop.
+ */
+export function settleMove(
+  moved: Record<string, StatusKey>,
+  key: string,
+  status: StatusKey,
+): Record<string, StatusKey> {
+  if (moved[key] !== status) return moved
+  const rest = { ...moved }
+  delete rest[key]
+  return rest
+}

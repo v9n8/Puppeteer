@@ -40,7 +40,7 @@
   "createdAt": "Tạo lúc {date}",
   "updatedAt": "Cập nhật lúc {date}",
   "renameHint": "Bấm để đổi tên",
-  "editTitle": "Sửa (E)",
+  "editTitle": "Sửa",
   "moreActions": "Thao tác khác",
   "filterAll": "Tất cả",
   "filterLinked": "Đã liên kết Session",

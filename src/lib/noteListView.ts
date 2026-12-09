@@ -3,6 +3,7 @@
 // (useNoteListView, NoteListPanel) only wires these together. Kept free of Vue /
 // Tauri / `@/` imports so `node --test` can load it.
 import { localYmd } from './dateFormat.ts'
+import { plainLines } from './markdownPlain.ts'
 import {
   deadlinePassedAt,
   isValidYmd,
@@ -57,34 +58,10 @@ export interface SecretRowInput extends Partial<NoteWorkFields> {
   updated_at: string
 }
 
-/** Inline markdown markers out of one line (as lib/remoteNotes `notePreview`): links keep their text. */
-function plainInline(line: string): string {
-  return line
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1') // [text](url), ![alt](src)
-    .replace(/[*`~]+/g, '') // bold / italic, code, strike
-    .replace(/(^|\W)_+(?=\S)/g, '$1') // _italic_ / __bold__, not snake_case
-    .replace(/(\S)_+(?=\W|$)/g, '$1')
-    .trim()
-}
-
-// Same as `firstLine` in lib/itemText.ts (plus the inline markers), which imports i18n
-// and so cannot load under node.
-function firstLine(text: string): string {
-  const line = text.split('\n').find((l) => l.trim()) ?? ''
-  // A code fence line is markup only.
-  if (/^\s*(```|~~~)/.test(line)) return ''
-  return plainInline(line
-    .replace(/^\s*[-*+]\s+\[[ xX]\]\s*/, '') // checklist marker
-    .replace(/^\s*[-*+]\s+/, '') // bullet
-    .replace(/^\s*\d+[.)]\s+/, '') // numbered
-    .replace(/^\s*#{1,6}\s+/, '') // heading
-    .replace(/^\s*>\s?/, '')) // quote
-}
-
 /** A regular note's row; title / preview as the old sidebar row (items/itemRow.ts). */
 export function noteListRow(n: NoteRowInput): ListRow {
   const ownTitle = n.title.trim()
-  const lines = n.content.split('\n').map(firstLine).filter(Boolean)
+  const lines = plainLines(n.content)
   return {
     ...workFields(n),
     kind: 'note',

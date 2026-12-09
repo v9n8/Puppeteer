@@ -11,11 +11,11 @@
 import { computed, ref, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Folder, GripVertical, Lock, TriangleAlert } from 'lucide-vue-next'
-import { Badge } from '@/components/ui'
+import { Badge, CountPill } from '@/components/ui'
 import { useDragSort } from '@/composables/useDragSort'
 import { useNoteCardDrag } from '@/composables/useNoteCardDrag'
 import { deadlineLabel, deadlineState } from '@/lib/noteWork'
-import { kanbanColumns } from '@/lib/noteViews'
+import { kanbanColumns, settleMove } from '@/lib/noteViews'
 import { normalizeStatusOrder, type ListRow, type StatusKey } from '@/lib/noteListView'
 
 const props = defineProps<{
@@ -50,9 +50,7 @@ async function move(row: ListRow, status: StatusKey) {
   try {
     await props.changeStatus(row, status)
   } finally {
-    const rest = { ...moved.value }
-    delete rest[row.key]
-    moved.value = rest
+    moved.value = settleMove(moved.value, row.key, status)
   }
 }
 
@@ -125,9 +123,7 @@ const projectName = (r: ListRow) => (r.projectId ? props.projectNames[r.projectI
           <GripVertical class="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
           <i class="h-2 w-2 shrink-0 rounded-full border-[1.5px]" :class="STATUS_RING[col.status]" />
           <span class="min-w-0 truncate">{{ t(`noteFields.statuses.${col.status}`) }}</span>
-          <span class="shrink-0 rounded-full border border-border bg-card px-1.5 font-medium leading-4 tabular-nums text-muted-foreground">
-            {{ col.rows.length }}
-          </span>
+          <CountPill class="tabular-nums">{{ col.rows.length }}</CountPill>
         </h4>
         <button
           v-for="row in col.rows"

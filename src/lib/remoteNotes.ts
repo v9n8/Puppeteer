@@ -1,6 +1,7 @@
 // Pure logic behind the Remote Controller's Note screens: a note's display
 // title and its plain-text list preview. Tauri- and i18n-free so node:test can
 // run it.
+import { plainLines } from './markdownPlain.ts'
 
 /** A note's display title: its own title, else the first content line. */
 export function noteDisplayTitle(note: { title: string; content: string }): string {
@@ -12,12 +13,7 @@ export function noteDisplayTitle(note: { title: string; content: string }): stri
 
 /** A one-paragraph plain preview of a note body (Markdown markers dropped). */
 export function notePreview(content: string, max = 160): string {
-  const flat = content
-    .split('\n')
-    .map((l) => l.replace(/^\s*(#{1,6}|[-*+]\s+\[[ xX]\]|[-*+]|>|\d+\.)\s+/, '').trim())
-    .filter(Boolean)
-    .join(' ')
-    .replace(/[*_`]+/g, '')
+  const flat = plainLines(content).join(' ')
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
 }
 

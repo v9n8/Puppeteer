@@ -40,7 +40,7 @@
   "createdAt": "Created {date}",
   "updatedAt": "Updated {date}",
   "renameHint": "Click to rename",
-  "editTitle": "Edit (E)",
+  "editTitle": "Edit",
   "moreActions": "More actions",
   "filterAll": "All",
   "filterLinked": "Linked to a session",

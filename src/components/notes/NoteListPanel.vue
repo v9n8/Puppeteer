@@ -11,7 +11,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown, ChevronRight } from 'lucide-vue-next'
-import { Skeleton } from '@/components/ui'
+import { CountPill, Skeleton } from '@/components/ui'
 import NoteListRow from '@/components/notes/NoteListRow.vue'
 import { rowListClass } from '@/components/listDetail/rowStyles'
 import { useDragSort } from '@/composables/useDragSort'
@@ -126,11 +126,7 @@ function onSelect(row: ListRow) {
             class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
           />
           <span class="min-w-0 truncate">{{ g.label }}</span>
-          <span
-            class="shrink-0 rounded-full border border-border bg-card px-1.5 text-2xs font-medium leading-4 tabular-nums text-muted-foreground"
-          >
-            {{ g.rows.length }}
-          </span>
+          <CountPill class="tabular-nums">{{ g.rows.length }}</CountPill>
         </button>
         <slot name="group-actions" :group="g" :label="g.label" />
       </div>
