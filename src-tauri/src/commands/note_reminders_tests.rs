@@ -194,7 +194,8 @@ async fn secret_rows_are_listed_only_while_the_vault_is_on() {
 
 #[test]
 fn the_vault_refreshes_the_cache_only_while_it_is_open() {
-    let src = include_str!("secret_vault.rs");
+    // A Windows checkout has CRLF endings; the "\n}\n" end marker needs LF.
+    let src = include_str!("secret_vault.rs").replace("\r\n", "\n");
     let changed = &src[src.find("fn changed(").unwrap()..];
     let changed = &changed[..changed.find("\n}\n").unwrap()];
     // A locked vault fails `unlocked` and leaves the cache as it was.
