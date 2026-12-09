@@ -22,6 +22,14 @@ test('a coded error gives its message key', () => {
   )
 })
 
+test('a missing Git Bash gives its message key, in both languages', () => {
+  assert.equal(
+    backendErrorMessage('git_bash_missing: Git Bash was not found. Install Git for Windows or set CLAUDE_CODE_GIT_BASH_PATH.', t),
+    'errors.gitBashMissing',
+  )
+  for (const lang of ['en', 'vi']) assert.ok(messages(lang).gitBashMissing, lang)
+})
+
 test('a mode a paired device may not use gives its message key, without the quoted mode', () => {
   assert.equal(
     backendErrorMessage(
@@ -69,6 +77,7 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/conductor/commands.rs',
     'src-tauri/src/commands/github.rs',
     'src-tauri/src/remote/permission_ceiling.rs',
+    'src-tauri/src/runs/git_bash.rs',
   ].map(read).join('\n')
   for (const code of Object.keys(BACKEND_ERRORS)) {
     assert.ok(rust.includes(`"${code}: `), code)

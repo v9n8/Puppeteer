@@ -5,5 +5,6 @@
   "gitlabAccountMissing": "Chưa cấu hình GitLab account cho project. Hãy link account trong cài đặt project.",
   "gitlabAccountNotFound": "Không tìm thấy GitLab account đã link.",
   "gitlabPatMissing": "GitLab account chưa có PAT. Hãy nhập lại token trong cài đặt.",
-  "permissionModeNotAllowed": "Chỉ dùng được Bỏ qua quyền và Không hỏi ngay tại máy host. Hãy chọn chế độ quyền khác."
+  "permissionModeNotAllowed": "Chỉ dùng được Bỏ qua quyền và Không hỏi ngay tại máy host. Hãy chọn chế độ quyền khác.",
+  "gitBashMissing": "Claude cần Git Bash trên Windows. Hãy cài Git for Windows (git-scm.com), hoặc đặt CLAUDE_CODE_GIT_BASH_PATH trỏ tới bash.exe, rồi chạy lại."
 }

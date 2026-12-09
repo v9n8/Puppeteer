@@ -5,5 +5,6 @@
   "gitlabAccountMissing": "No GitLab account is linked to this project. Link one in the project settings.",
   "gitlabAccountNotFound": "The linked GitLab account was not found.",
   "gitlabPatMissing": "The GitLab account has no access token. Enter it again in Settings.",
-  "permissionModeNotAllowed": "Bypass and Don't ask can only be used at the host computer. Pick another permission mode."
+  "permissionModeNotAllowed": "Bypass and Don't ask can only be used at the host computer. Pick another permission mode.",
+  "gitBashMissing": "Claude needs Git Bash on Windows. Install Git for Windows (git-scm.com), or set CLAUDE_CODE_GIT_BASH_PATH to your bash.exe, then start again."
 }

@@ -355,6 +355,7 @@ pub(crate) async fn start_run_inner(
 
     if engine == "claude" {
         // ---- Claude: drive the Agent-SDK sidecar (keeps subscription auth) ----
+        let git_bash = crate::runs::git_bash::preflight_here()?;
         let (node_bin, sidecar_script) = resolve_sidecar(&app, &node_path, &sidecar_path)?;
         let mut cmd = Command::new(&node_bin);
         cmd.hide_console();
@@ -382,6 +383,7 @@ pub(crate) async fn start_run_inner(
         if claude_path != "claude" && !claude_path.trim().is_empty() {
             cmd.env("PUPPETEER_CLAUDE_PATH", &claude_path);
         }
+        crate::runs::git_bash::apply(&mut cmd, &git_bash);
         cmd.env(
             "PUPPETEER_USAGE_CAPTURE_MODE",
             claude_usage_capture_mode(db, claude_account.as_ref().map(|a| a.id.as_str())).await,

@@ -20,6 +20,7 @@ export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
   gitlab_account_missing: { key: 'errors.gitlabAccountMissing' },
   gitlab_account_not_found: { key: 'errors.gitlabAccountNotFound' },
   gitlab_pat_missing: { key: 'errors.gitlabPatMissing' },
+  git_bash_missing: { key: 'errors.gitBashMissing' },
   permission_mode_not_allowed: { key: 'errors.permissionModeNotAllowed' },
 }
 

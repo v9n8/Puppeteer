@@ -32,6 +32,7 @@ pub mod final_write;
 pub mod finishing;
 pub mod fork;
 pub mod generation;
+pub mod git_bash;
 pub mod handoff;
 pub mod image_assets;
 pub mod interrupted;
