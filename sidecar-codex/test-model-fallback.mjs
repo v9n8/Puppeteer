@@ -1,7 +1,9 @@
-// Codex fallback model: a turn that fails with `serverOverloaded` runs once
-// more on PUPPETEER_CODEX_FALLBACK_MODEL, with no failure reported for the
-// first attempt; every other failure, a second overload, an unset fallback,
-// a fallback equal to the model and a no-tools run keep today's error path.
+// Codex fallback model: a turn that fails with `serverOverloaded` after its 5
+// same-model retries (test-overload-retry.mjs; waits scaled to 0 here) runs
+// once more on PUPPETEER_CODEX_FALLBACK_MODEL, with no failure reported for the
+// earlier attempts; every other failure, an overload on the fallback, an unset
+// fallback, a fallback equal to the model and a no-tools run keep today's
+// error path.
 // The turn after a retried one goes back to the main model. A verify round
 // after a retry stays on the fallback; a held overload the turn did not end on
 // (interrupted) is still shown; a retry keeps the turn's request budget.
@@ -32,6 +34,7 @@ function runSidecar(name, script, { prompts = 1, env = {} } = {}) {
         PUPPETEER_CODEX_PATH: fixture,
         PUPPETEER_FIXTURE_USAGE: JSON.stringify(script),
         PUPPETEER_FIXTURE_LOG: log,
+        PUPPETEER_CODEX_OVERLOAD_WAIT_SCALE: '0',
         ...env,
       },
     })
@@ -84,17 +87,20 @@ const overloaded = { message: 'Server overloaded', codexErrorInfo: 'serverOverlo
 // Codex reports the final failure on `error` (willRetry: false), then on turn/completed.
 const overloadedTurn = { updates: [update(bd(100, 10), bd(100, 10))], errors: [{ error: overloaded, willRetry: false }], status: 'failed', error: overloaded }
 const FB = { PUPPETEER_CODEX_FALLBACK_MODEL: ' fb ' }
+// The first try and its 5 same-model retries, all overloaded.
+const SIX = Array(6).fill(overloadedTurn)
+const sameModel = (run, n) => run.starts.slice(0, n).every((s) => !('model' in s))
 const checks = {}
 
-// Off by default: no env, an overload fails the turn as today.
-const off = await runSidecar('off', { turns: [overloadedTurn] })
-checks.offNoRetry = off.starts.length === 1 && off.results.length === 1 && off.results[0].is_error === true &&
+// Off by default: no env, an overload fails the turn after the same-model retries.
+const off = await runSidecar('off', { turns: SIX })
+checks.offNoRetry = off.starts.length === 6 && sameModel(off, 6) && off.results.length === 1 && off.results[0].is_error === true &&
   off.errors.length === 1 && off.retried.length === 0 && brokerStatus(off) === 'failed'
 
-// Overloaded, then the retry on the fallback succeeds.
-const ok = await runSidecar('retry', { turns: [overloadedTurn, { updates: [update(bd(130, 15), bd(30, 5))] }] }, { env: FB })
-checks.retryOnFallback = ok.starts.length === 2 && !('model' in ok.starts[0]) && ok.starts[1].model === 'fb' &&
-  JSON.stringify(ok.starts[0].input) === JSON.stringify(ok.starts[1].input)
+// Overloaded on every same-model try, then the retry on the fallback succeeds.
+const ok = await runSidecar('retry', { turns: [...SIX, { updates: [update(bd(130, 15), bd(30, 5))] }] }, { env: FB })
+checks.retryOnFallback = ok.starts.length === 7 && sameModel(ok, 6) && ok.starts[6].model === 'fb' &&
+  JSON.stringify(ok.starts[0].input) === JSON.stringify(ok.starts[6].input)
 checks.retryNoFailure = ok.results.length === 1 && ok.results[0].subtype === 'success' && ok.errors.length === 0 && brokerStatus(ok) === 'done'
 checks.retryModelAndUsage = ok.results[0]?.model === 'fb' && ok.results[0]?.usage?.input_tokens === 30 && ok.results[0]?.usage?.output_tokens === 5
 checks.retryLogLine = ok.retried.length === 1 && ok.retried[0] === 'Retried on fb'
@@ -119,36 +125,45 @@ checks.noRetry_interrupted = stopped.starts.length === 1 && stopped.results[0]?.
 const refused = await runSidecar('refused', { turns: [{ fail: true }, {}] }, { env: FB })
 checks.noRetry_refused = refused.starts.length === 1 && refused.results.length === 0 && refused.errors.length === 1 && refused.retried.length === 0
 
-// The retry fails too: its failure is reported, and there is no second retry.
-const twice = await runSidecar('twice', { turns: [overloadedTurn, overloadedTurn, {}] }, { env: FB })
-checks.maxOneRetry = twice.starts.length === 2 && twice.results.length === 1 && twice.results[0].is_error === true &&
+// The fallback try fails too: its failure is reported, and nothing follows.
+const twice = await runSidecar('twice', { turns: [...SIX, overloadedTurn, {}] }, { env: FB })
+checks.maxOneRetry = twice.starts.length === 7 && twice.results.length === 1 && twice.results[0].is_error === true &&
   twice.errors.length >= 1 && twice.retried.length === 1 && brokerStatus(twice) === 'failed'
 
 // The next turns go back to the main model: named once, then left alone.
-const back = await runSidecar('restore', { turns: [overloadedTurn, {}, {}, {}] }, { prompts: 3, env: FB })
-checks.nextTurnMainModel = back.starts.length === 4 && back.starts[1].model === 'fb' && back.starts[2].model === 'fixture' &&
-  !('model' in back.starts[3]) && back.results.length === 3 && back.results[1].model === 'fixture'
+const back = await runSidecar('restore', { turns: [...SIX, {}, {}, {}] }, { prompts: 3, env: FB })
+checks.nextTurnMainModel = back.starts.length === 9 && back.starts[6].model === 'fb' && back.starts[7].model === 'fixture' &&
+  !('model' in back.starts[8]) && back.results.length === 3 && back.results[1].model === 'fixture'
 
-// A fallback equal to the model, and a no-tools side task: no retry.
-const same = await runSidecar('same', { turns: [overloadedTurn, {}] }, { env: { PUPPETEER_CODEX_MODEL: 'fb', ...FB } })
-checks.noRetry_sameModel = same.starts.length === 1 && same.results[0]?.is_error === true && same.retried.length === 0
+// A fallback equal to the model: the same-model retries only. A no-tools side task: no retry.
+const same = await runSidecar('same', { turns: [...SIX, {}] }, { env: { PUPPETEER_CODEX_MODEL: 'fb', ...FB } })
+checks.noRetry_sameModel = same.starts.length === 6 && same.results[0]?.is_error === true && same.retried.length === 0
 const noTools = await runSidecar('no-tools', { turns: [overloadedTurn, {}] }, { env: { PUPPETEER_CODEX_NO_TOOLS: '1', ...FB } })
 checks.noRetry_noTools = noTools.starts.length === 1 && noTools.retried.length === 0
 
 // Pure: startTurn(text, images, state, again, mode, started) arguments.
+const failedTurn = { turn: { status: 'failed', error: overloaded } }
 const pure = () => {
-  const reported = []
-  const fb = createModelFallback({ PUPPETEER_CODEX_FALLBACK_MODEL: 'fb' }, false, () => {}, (i) => (typeof i === 'string' ? i : null), (e) => reported.push(e))
-  return { fb, reported }
+  const reported = [], timers = []
+  let last = null
+  const fb = createModelFallback({ PUPPETEER_CODEX_FALLBACK_MODEL: 'fb' }, false, () => {}, (e) => reported.push(e),
+    { restart: (a) => { last = a }, schedule: (f) => timers.push(f), clear: () => {} })
+  // The 5 same-model retries, each started as startTurn would.
+  const exhaust = () => {
+    for (let i = 0; i < 5; i++) { fb.holds(overloaded); fb.retry(failedTurn); timers.shift()(); fb.model(last, false, 'main'); fb.params({}) }
+  }
+  return { fb, reported, exhaust, args: () => last }
 }
 const userTurn = ['p', [], null, false]
 const verifyRound = ['check', [], null, true]
 {
-  const { fb } = pure()
+  const { fb, exhaust, args } = pure()
   fb.model(userTurn, false, 'main')
+  exhaust()
   fb.holds(overloaded)
-  const retried = fb.retry({ turn: { status: 'failed', error: overloaded } })
-  const retryModel = fb.model(fb.args, false, 'main')
+  const retried = fb.retry(failedTurn)
+  const retryModel = fb.model(args(), false, 'main')
+  fb.params({})
   const verifyModel = fb.model(verifyRound, true, 'main')
   checks.verifyAfterRetryOnFallback = retried && retryModel === 'fb' && verifyModel === 'fb' && fb.used === 'fb'
   const nextModel = fb.model(userTurn, false, 'main')
@@ -166,10 +181,12 @@ const verifyRound = ['check', [], null, true]
   checks.heldReportedOnInterrupt = !again && reported.length === 1 && reported[0] === overloaded
   const f = pure()
   f.fb.model(userTurn, false, 'main')
+  f.exhaust()
   f.fb.holds(overloaded)
-  f.fb.retry({ turn: { status: 'failed', error: overloaded } })
-  f.fb.model(f.fb.args, false, 'main')
-  f.fb.retry({ turn: { status: 'failed', error: overloaded } })
+  f.fb.retry(failedTurn)
+  f.fb.model(f.args(), false, 'main')
+  f.fb.params({})
+  f.fb.retry(failedTurn)
   checks.heldNotReportedOnFailed = f.reported.length === 0
 }
 
@@ -179,7 +196,7 @@ checks.heldOverloadShownOnInterrupt = cut.starts.length === 1 && cut.retried.len
   cut.errors.length === 1 && /overloaded/i.test(cut.errors[0]) && cut.results[0]?.subtype === 'interrupted'
 
 // PUPPETEER_MAX_TURNS counts the requests of both attempts: two on the failed
-// one, so the retry hits the limit of 3 on its first request.
+// one, so the (same-model) retry hits the limit of 3 on its first request.
 const step = bd(10, 1)
 const budget = await runSidecar('budget', {
   turns: [

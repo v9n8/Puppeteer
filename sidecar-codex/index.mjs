@@ -54,7 +54,7 @@ import { compactLimitArgs, rootsConfig, sandboxPolicyObject, writableRoots } fro
 import { buildMcpConfig } from './mcp-config.mjs'
 import { configuredMcpServers, disableServerArgs, mcpCallGuard, withMcpLockdown } from './mcp-guard.mjs'
 import { createModes } from './mode-switch.mjs'
-import { createModelFallback } from './model-fallback.mjs'
+import { codexErrorCode, createModelFallback } from './model-fallback.mjs'
 import { createPlanApproval } from './plan-approval.mjs'
 import { sendSlash, shownItem, slashCall } from './slash.mjs'
 import { createSubAgents } from './sub-agents.mjs'
@@ -220,7 +220,7 @@ const CWD = safeCwd()
 // Diagnostic log line (level: error|warn|info|debug|trace) — rendered as a muted
 // log entry in the UI, NOT as a system error. Use for codex tracing + sidecar notes.
 function note(text, level = 'info') { ctrl('_puppeteer_log', { level, text }) }
-const modelFallback = createModelFallback(process.env, NO_TOOLS, note, codexErrorCode, (e) => ctrl('_puppeteer_error', { error: describeTurnError(e) }))
+const modelFallback = createModelFallback(process.env, NO_TOOLS, note, (e) => ctrl('_puppeteer_error', { error: describeTurnError(e) }), { restart: (a) => startTurn(...a), idle: () => { currentTurn = null } })
 const verify = verifyRound(process.env, NO_TOOLS, note, (text) => startTurn(text, null, null, true))
 const turnSummary = createTurnSummary({ noTools: NO_TOOLS, cwd: CWD, request, note, refused: refusedParams })
 
@@ -935,14 +935,6 @@ const CODEX_ERROR_HINTS = {
   serverOverloaded: 'Codex servers are overloaded, try again later',
 }
 
-// `codexErrorInfo` is a bare code ("usageLimitExceeded") or, for the codes that
-// carry an HTTP status, a one-key object ({ httpConnectionFailed: { httpStatusCode } }).
-function codexErrorCode(info) {
-  if (typeof info === 'string') return info
-  if (info && typeof info === 'object') return Object.keys(info)[0] ?? null
-  return null
-}
-
 // A codex TurnError ({ message, codexErrorInfo, additionalDetails }) as one line.
 function describeTurnError(err) {
   if (typeof err === 'string') return err
@@ -1036,6 +1028,7 @@ function toolUseOf(item) {
 }
 
 function emitToolUse(id, use) {
+  modelFallback.toolRan()
   out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id, name: use.name, input: use.input }] } })
 }
 
@@ -1286,7 +1279,7 @@ function onServerMessage(msg) {
       case 'account/rateLimits/updated':
         emitCodexRateLimits(p)
         break
-      case 'turn/completed': modelFallback.retry(p) ? startTurn(...modelFallback.args) : terminals.atTurnEnd(() => endTurn(p)); break
+      case 'turn/completed': ownThread && modelFallback.retry(p) || terminals.atTurnEnd(() => endTurn(p)); break
       case 'error': {
         const text = p.error ? describeTurnError(p.error) : (typeof p === 'string' ? p : JSON.stringify(p))
         // willRetry: codex reconnects on its own ("Reconnecting... 2/5") and the
@@ -1296,7 +1289,7 @@ function onServerMessage(msg) {
           emitRetryStatus(p.error)
           break
         }
-        if (turnActive && modelFallback.holds(p.error)) break
+        if (turnActive && ownThread && modelFallback.holds(p.error)) break
         if (turnActive) turnErrorReported = true
         ctrl('_puppeteer_error', { error: text })
         break
@@ -1695,7 +1688,7 @@ async function startTurn(text, images, state, again, mode, started) {
   turnCompleted = false
   turnErrorReported = false
   // A verify round (`again`) and a retry keep the turn's budget and clock.
-  if (verify.begin(call, again) && !modelFallback.used) { turnRequests = 0; turnStartedAt = Date.now() }
+  if (verify.begin(call, again) && !modelFallback.retried) { turnRequests = 0; turnStartedAt = Date.now() }
   turnLimitHit = false
   turnBaseline = latestTotal
   turnUsageId = turnEndTotal = turnLastSum = turnLatestLast = null
@@ -1709,7 +1702,7 @@ async function startTurn(text, images, state, again, mode, started) {
   if (prefix) text = text ? `${prefix}\n\n${text}` : prefix
   // The thread already holds the policy (see policyOnEveryTurn): a turn re-sends
   // it only on a codex that needs it, or to switch `mode` (mode-switch.mjs).
-  const params = { threadId, input: userInput(text, images) }
+  const params = modelFallback.params({ threadId, input: userInput(text, images) })
   if (EFFORT) params.effort = EFFORT
   if (model) params.model = model
   // Surface a rejected turn/start (e.g. bad input shape) instead of hanging: the
@@ -1762,6 +1755,7 @@ async function steerTurn(text, images, id) {
 // turn then ends on its own turn/completed (status interrupted); a refusal or
 // a timeout is only logged, it never ends the session.
 async function interruptTurn() {
+  if (modelFallback.cancel()) return terminals.atTurnEnd(() => endTurn({ turn: { status: 'interrupted' } }))
   const turnId = (await currentTurn) ?? turnUsageId
   if (!threadId || !turnId) return
   try {
