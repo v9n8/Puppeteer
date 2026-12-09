@@ -244,3 +244,39 @@ test('clearing the path answers re-links the finalized log entries', () => {
   const log = readFileSync(new URL('../../components/StreamLog.vue', import.meta.url), 'utf8')
   assert.match(log, /v-memo="\[[^"]*\bfileListVersion\b/)
 })
+
+test('findPlainPaths: a long run of path segments stays fast (bounded repeat)', () => {
+  // Unbounded segment repeats rescanned the whole run from every start (~2 s at 40 KB);
+  // the generous bound leaves room for a loaded CI machine.
+  for (const text of [
+    'a/'.repeat(20000) + 'x',
+    'C:\\' + 'a\\'.repeat(20000) + 'x',
+    '../'.repeat(13000) + 'x',
+    'A'.repeat(40000),
+    'a-'.repeat(20000),
+  ]) {
+    const t0 = performance.now()
+    findPlainPaths(text)
+    assert.ok(performance.now() - t0 < 1000, 'findPlainPaths took too long')
+  }
+})
+
+test('findPlainPaths: a path next to a long blob still links', () => {
+  const [p] = findPlainPaths('see src/a.ts then ' + 'A'.repeat(5000) + ' and b/c.ts')
+  assert.equal(p.text, 'src/a.ts')
+  assert.equal(findPlainPaths('see src/a.ts then ' + 'A'.repeat(5000) + ' and b/c.ts').length, 2)
+})
+
+test('findPlainPaths: a path with 30 directories is still linked whole', () => {
+  const path = 'd/'.repeat(30) + 'f.ts'
+  assert.deepEqual(findPlainPaths(`see ${path} now`).map((m) => m.path), [path])
+})
+
+test('ImageCompareView and ItemBody treat a Windows drive path as absolute', () => {
+  const img = readFileSync(new URL('../../components/ImageCompareView.vue', import.meta.url), 'utf8')
+  assert.match(img, /import \{[^}]*\bisAbsolute\b[^}]*\} from '@\/lib\/fileLinks'/)
+  assert.match(img, /isAbsolute\(rel\)/)
+  assert.doesNotMatch(img, /startsWith\('\/'\)/)
+  const item = readFileSync(new URL('../../components/items/ItemBody.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(item, /startsWith\('\/'\)/)
+})

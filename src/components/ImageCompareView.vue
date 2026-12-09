@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { ZoomIn, ZoomOut, ArrowLeftRight, X } from 'lucide-vue-next'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { Button, InfoTip } from '@/components/ui'
+import { isAbsolute } from '@/lib/fileLinks'
 
 const props = defineProps<{
   projectPath: string
@@ -26,7 +27,7 @@ function basename(p: string): string {
 // protocol caches by path, so a changed image would otherwise stay stale).
 function mediaUrl(rel: string): string {
   const root = props.projectPath.replace(/\/+$/, '')
-  const abs = rel.startsWith('/') ? rel : `${root}/${rel}`
+  const abs = isAbsolute(rel) ? rel : `${root}/${rel}`
   return `${convertFileSrc(abs)}?v=${Date.now()}`
 }
 

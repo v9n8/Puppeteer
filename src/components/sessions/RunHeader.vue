@@ -3,7 +3,6 @@
 // A session's own window adds a ⋯ menu with the session's actions. Connections and links live in the info bar
 // under the composer. State lives in useRunSession.
 import { useI18n } from 'vue-i18n'
-import { desktopOs } from '@/lib/terminalApps'
 import { modKey } from '@/lib/platformLabels'
 import { MoreHorizontal, Search, SquareArrowOutUpRight, SquareArrowDownLeft } from 'lucide-vue-next'
 import RunActionItems from '@/components/RunActionItems.vue'
@@ -19,7 +18,7 @@ import { registerMergeBack } from '@/lib/windowsOverlay'
 import { titleEditRequest } from './titleEditRequest'
 
 const { t } = useI18n()
-const mod = modKey(desktopOs(navigator.userAgent))
+const mod = modKey()
 const {
   projectId, isSessionWindow, currentRun, popoutSession, runActionProps, runActionHandlers, runFind,
 } = useRunSession()

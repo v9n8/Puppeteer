@@ -22,6 +22,7 @@ import { useFileTreeStore } from '@/stores/fileTree'
 import { useToast } from '@/composables/useToast'
 import { usePrompt } from '@/composables/usePrompt'
 import { invoke } from '@/lib/tauri'
+import { latestOnly } from '@/lib/latestOnly'
 import type { DirEntry } from '@/stores/runs'
 import { dropHover, nativeDropPoint, outboundDrag, treeDrag, treeDropTargetAt } from '@/lib/fileTreeDnd'
 
@@ -73,7 +74,9 @@ let watchedProject: string | null = null
 // True while the last backend watch sync failed (e.g. OS watch limit): the tree
 // then only refreshes on manual reload, so say so instead of failing silently.
 const watchError = ref(false)
+const beginWatchSync = latestOnly()
 async function syncWatch() {
+  const current = beginWatchSync()
   const p = props.projectPath
   const on = props.active !== false
   if (watchedProject && (watchedProject !== p || !on)) {
@@ -86,9 +89,9 @@ async function syncWatch() {
   watchedProject = p
   try {
     await invoke('set_file_tree_watch', { projectPath: p, relDirs: watchedDirs.value })
-    watchError.value = false
+    if (current()) watchError.value = false
   } catch {
-    watchError.value = true
+    if (current()) watchError.value = true
   }
 }
 watch([() => props.active, () => props.projectPath, watchedDirs], syncWatch, { immediate: true })

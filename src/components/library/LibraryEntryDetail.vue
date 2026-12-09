@@ -8,7 +8,6 @@
 // is neither deleted nor duplicated here.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { desktopOs } from '@/lib/terminalApps'
 import { modKey } from '@/lib/platformLabels'
 import { CopyPlus, Eye, Link2, Pencil, Trash2 } from 'lucide-vue-next'
 import { Badge, Banner, Button, SegmentedControl } from '@/components/ui'
@@ -47,7 +46,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const mod = modKey(desktopOs(navigator.userAgent))
+const mod = modKey()
 const isDark = useIsDark()
 const { toast } = useToast()
 const { renderText, loadMarkdown } = useMarkdown()

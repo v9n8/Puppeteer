@@ -136,9 +136,13 @@ const PATH_EXTENSIONS = new Set([
 // Windows drive lead (`C:\` or `C:/`) with `dir\` or `dir/` segments, or an
 // optional `/`, `./` or `../` lead with `dir/` segments (a leading dot allowed:
 // `.github/`); then a file name with an extension and an optional line reference
-// (`:12`, `:12:5`, `:12-20`, `#L12`, `#L12-L20`).
+// (`:12`, `:12:5`, `:12-20`, `#L12`, `#L12-L20`). The directory repeats are capped
+// at 32: unbounded, every start position rescanned a long `a/a/a/…` run (quadratic).
 const PLAIN_PATH_RE =
-  /([a-z][a-z0-9+.-]*:\/\/[^\s<>"'`]+)|((?:[a-z]:[\\/](?:\.?[\w@+-][\w.@+-]*[\\/])*|(?:\/|(?:\.{1,2}\/)+)?(?:\.?[\w@+-][\w.@+-]*\/)*)\.?[\w@+-][\w.@+-]*\.([a-z0-9]+)(?::\d+(?::\d+)?(?:-\d+)?|#L\d+(?:-L?\d+)?)?)/gi
+  /([a-z][a-z0-9+.-]*:\/\/[^\s<>"'`]+)|((?:[a-z]:[\\/](?:\.?[\w@+-][\w.@+-]*[\\/]){0,32}|(?:\/|(?:\.{1,2}\/)+)?(?:\.?[\w@+-][\w.@+-]*\/){0,32})\.?[\w@+-][\w.@+-]*\.([a-z0-9]+)(?::\d+(?::\d+)?(?:-\d+)?|#L\d+(?:-L?\d+)?)?)/gi
+
+// Longest whitespace-separated token still scanned for a path.
+const MAX_PATH_TOKEN = 4096
 
 // A path glued to these is part of something else: `~/x.ts` (no home
 // expansion), `C:a.ts`, `host:/x.ts`, `\\server\x.ts`, the tail of a longer token.
@@ -170,18 +174,26 @@ export interface PlainPath {
 /** Find the bare file paths in a run of prose (candidates; whether they exist is asked later). */
 export function findPlainPaths(text: string): PlainPath[] {
   const out: PlainPath[] = []
-  PLAIN_PATH_RE.lastIndex = 0
-  let m: RegExpExecArray | null
-  while ((m = PLAIN_PATH_RE.exec(text))) {
-    const raw = m[2]
-    if (raw === undefined) continue // a URL
-    const start = m.index
-    const end = start + raw.length
-    if (!PATH_EXTENSIONS.has(m[3].toLowerCase())) continue
-    if (start > 0 && PATH_GLUE_BEFORE.test(text[start - 1])) continue
-    if (end < text.length && PATH_GLUE_AFTER.test(text[end])) continue
-    const ref = splitLineRef(raw)
-    out.push({ start, end, text: raw, path: ref.path, line: ref.line })
+  // A path holds no whitespace, so each whitespace-separated token is matched on its
+  // own; a token longer than any real path (a base64 blob, a `../` run) is skipped,
+  // which keeps the regex from rescanning it from every start position.
+  const tokens = /\S+/g
+  let t: RegExpExecArray | null
+  while ((t = tokens.exec(text))) {
+    if (t[0].length > MAX_PATH_TOKEN) continue
+    PLAIN_PATH_RE.lastIndex = 0
+    let m: RegExpExecArray | null
+    while ((m = PLAIN_PATH_RE.exec(t[0]))) {
+      const raw = m[2]
+      if (raw === undefined) continue // a URL
+      const start = t.index + m.index
+      const end = start + raw.length
+      if (!PATH_EXTENSIONS.has(m[3].toLowerCase())) continue
+      if (start > 0 && PATH_GLUE_BEFORE.test(text[start - 1])) continue
+      if (end < text.length && PATH_GLUE_AFTER.test(text[end])) continue
+      const ref = splitLineRef(raw)
+      out.push({ start, end, text: raw, path: ref.path, line: ref.line })
+    }
   }
   return out
 }

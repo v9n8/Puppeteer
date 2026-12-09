@@ -10,7 +10,6 @@
 import { formatDateTime } from '@/lib/dateFormat'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { desktopOs } from '@/lib/terminalApps'
 import { modKey } from '@/lib/platformLabels'
 import { emit as emitEvent } from '@tauri-apps/api/event'
 import { AlertCircle, CircleDot, Folder, History, Loader2, Lock, RotateCw, ScanSearch } from 'lucide-vue-next'
@@ -37,7 +36,7 @@ const props = defineProps<{
 const emit = defineEmits<{ openSection: [id: SettingsSectionId] }>()
 
 const { t, locale } = useI18n()
-const mod = modKey(desktopOs(navigator.userAgent))
+const mod = modKey()
 const { toast } = useToast()
 const appSettings = useAppSettingsStore()
 const modelCatalog = useModelCatalogStore()

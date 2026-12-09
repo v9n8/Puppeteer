@@ -9,7 +9,6 @@
 // new list turns that model off. The backend checks the pair again (AC-14).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { desktopOs } from '@/lib/terminalApps'
 import { modKey } from '@/lib/platformLabels'
 import { RouterLink } from 'vue-router'
 import { ArrowUpRight, Boxes, CircleDot, Info } from 'lucide-vue-next'
@@ -34,7 +33,7 @@ const props = defineProps<{ project: Project }>()
 const emit = defineEmits<{ open: [section: ProjectSectionId] }>()
 
 const { t } = useI18n()
-const mod = modKey(desktopOs(navigator.userAgent))
+const mod = modKey()
 const { confirm } = useConfirm()
 const { toast } = useToast()
 const projectStore = useProjectsStore()

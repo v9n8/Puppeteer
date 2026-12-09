@@ -24,6 +24,7 @@
     "all": "All Claude accounts",
     "none": "No account (~/.claude)",
     "deleted": "(deleted account)",
+    "codexTag": "Codex",
     "codexShared": "Codex (shared)",
     "default": "default"
   },

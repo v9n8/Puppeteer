@@ -24,6 +24,7 @@
     "all": "Tất cả tài khoản Claude",
     "none": "Không tài khoản (~/.claude)",
     "deleted": "(tài khoản đã xoá)",
+    "codexTag": "Codex",
     "codexShared": "Codex (dùng chung)",
     "default": "mặc định"
   },

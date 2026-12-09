@@ -22,7 +22,6 @@ const drafts = new Map<string, Draft>()
 // Drafts are kept per thread for the lifetime of the window.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { desktopOs } from '@/lib/terminalApps'
 import { modKey } from '@/lib/platformLabels'
 import { Languages, SendHorizontal } from 'lucide-vue-next'
 import { Button, Spinner, Textarea, ToggleSwitch } from '@/components/ui'
@@ -37,7 +36,7 @@ const TRANSLATE_DELAY_MS = 900
 const AUTO_TRANSLATE_KEY = 'puppeteer.slackReply.autoTranslate'
 
 const { t } = useI18n()
-const mod = modKey(desktopOs(navigator.userAgent))
+const mod = modKey()
 const { toast } = useToast()
 const { errorText } = useSlackText()
 const store = useSlackThreadsStore()

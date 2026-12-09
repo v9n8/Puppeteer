@@ -714,7 +714,7 @@ async function doReset() {
               <tbody>
                 <tr v-for="a in stats.by_account" :key="`${a.engine}:${a.account_id ?? 'none'}`" class="border-t border-border/40">
                   <td class="py-1.5 truncate max-w-[200px]">{{ accountName(a) }}
-                    <span v-if="a.engine === 'codex' && a.account_id" class="ml-1 text-muted-foreground/70">Codex</span>
+                    <span v-if="a.engine === 'codex' && a.account_id" class="ml-1 text-muted-foreground/70">{{ t('stats.account.codexTag') }}</span>
                   </td>
                   <td class="py-1.5 text-right tabular-nums">{{ fmtNum(a.tokens) }}</td>
                   <td class="py-1.5 text-right tabular-nums text-muted-foreground">{{ fmtCost(a.cost) }}</td>

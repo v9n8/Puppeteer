@@ -24,3 +24,17 @@ test('modKey fills a {mod} hint the way vue-i18n would', () => {
   assert.equal(fill('Save ({mod}S)', 'windows'), 'Save (Ctrl+S)')
   assert.equal(fill('{mod}↵ to send', 'linux'), 'Ctrl+↵ to send')
 })
+
+test('modKey() defaults to the OS of navigator.userAgent', () => {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  const withUa = (userAgent) => Object.defineProperty(globalThis, 'navigator', { value: { userAgent }, configurable: true })
+  try {
+    withUa('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')
+    assert.equal(modKey(), '⌘')
+    withUa('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
+    assert.equal(modKey(), 'Ctrl+')
+  } finally {
+    if (saved) Object.defineProperty(globalThis, 'navigator', saved)
+    else delete globalThis.navigator
+  }
+})

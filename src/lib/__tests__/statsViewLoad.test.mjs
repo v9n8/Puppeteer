@@ -43,3 +43,12 @@ test('Backfill and Reset show on the Usage tab only; the window buttons on both'
   assert.match(rest, /<MergeBackButton v-if="windowed"/)
   assert.match(rest, /<DetachButton v-else/)
 })
+
+test('the Codex tag in the account cell is translated, not hardcoded', () => {
+  assert.doesNotMatch(src, />Codex<\/span>/)
+  assert.match(src, /t\('stats\.account\.codexTag'\)/)
+  for (const lang of ['en', 'vi']) {
+    const json = JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/stats.json`, import.meta.url), 'utf8'))
+    assert.equal(typeof json.account.codexTag, 'string')
+  }
+})
