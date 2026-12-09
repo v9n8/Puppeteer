@@ -223,7 +223,10 @@ pub(super) async fn on_line(
                                 if taken && engine == "claude" && crate::runs::steer_turns::on_taken(&registry, &run_id, generation).await {
                                     *steer_hold = Some(now + crate::runs::steer_turns::STEER_TURN_GRACE);
                                 }
-                                super::steer_outcome::on_report(&registry, &run_id, generation, &log_buf, taken, v).await;
+                                if let Some(id) = super::steer_outcome::on_report(&registry, &run_id, generation, &log_buf, taken, v).await {
+                                    watchdog_line(&app, &log_buf, &remote_bus, &run_id, "warn", crate::runs::steer_unwaited::DELIVERED_LATE).await;
+                                    crate::runs::steer_unwaited::emit_late(&app, &run_id, &id);
+                                }
                             }
                             // ---- control: an unattended turn hit its model-call limit
                             // (AC-23). The engine ended the turn itself; the run

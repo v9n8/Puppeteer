@@ -18,7 +18,9 @@
 //!   desktop's pick then applies on the desktop's next turn;
 //! * any other send (the desktop, schedules) carries the selection as it is;
 //!   a Conductor's relay to a worker inherits the origin of the Conductor's
-//!   turn (`conductor::relay_origin`, AU-43), which these sends mark.
+//!   turn (`conductor::relay_origin`, AU-43), which these sends mark: a
+//!   paired device's at once, the desktop's only once its prompt line is
+//!   written or its queued turn starts (`turn_sender`).
 //!
 //! A Controller launch also stores the mode it checked as the run's selection
 //! ([`selection_after_launch`]), so the store and the composer match the mode
@@ -55,16 +57,16 @@ fn remote_sent() -> std::sync::MutexGuard<'static, HashSet<String>> {
 pub async fn from_remote<F: Future>(run_id: &str, send: F) -> F::Output {
     remote_sent().insert(run_id.to_string());
     crate::conductor::relay_origin::mark(run_id, true).await;
-    ORIGIN.scope(Origin::Remote, send).await
+    ORIGIN.scope(Origin::Remote, crate::runs::turn_sender::scope(crate::runs::turn_sender::Sender::Device, send)).await
 }
 
-/// `send` runs as a remote send when `remote`, else as it is.
+/// `send` runs as a remote send when `remote`, else as the desktop's: its
+/// `local` mark waits for the prompt's delivery (`turn_sender`).
 pub async fn sent<F: Future>(remote: bool, run_id: &str, send: F) -> F::Output {
     if remote {
         from_remote(run_id, send).await
     } else {
-        crate::conductor::relay_origin::mark(run_id, false).await;
-        send.await
+        crate::runs::turn_sender::scope(crate::runs::turn_sender::Sender::Desktop, send).await
     }
 }
 
@@ -227,5 +229,21 @@ mod tests {
 
         let turn_state = include_str!("codex_turn_state.rs");
         assert!(turn_state.contains("if let Some(mode) = crate::runs::codex_mode_origin::line_mode(run_id) {"));
+
+        // The turn origin of a Conductor: a paired device's send is marked at
+        // once and carries its sender; the desktop's waits for its delivery.
+        let origin = include_str!("codex_mode_origin.rs").replace("\r\n", "\n");
+        let from_remote = body(&origin, "pub async fn from_remote<");
+        assert!(from_remote.contains("crate::conductor::relay_origin::mark(run_id, true).await;"));
+        assert!(from_remote.contains("crate::runs::turn_sender::scope(crate::runs::turn_sender::Sender::Device, send)"));
+        let sent = body(&origin, "pub async fn sent<");
+        assert!(!sent.contains("relay_origin::mark("), "no local mark before the send ran");
+        assert!(sent.contains("crate::runs::turn_sender::scope(crate::runs::turn_sender::Sender::Desktop, send).await"));
+        let prompt = body(&runs, "pub(crate) async fn send_prompt(");
+        let write = prompt.find("let outcome = write_run_stdin(").expect("send_prompt keeps the outcome");
+        assert!(prompt[write..].contains("crate::runs::turn_sender::written(run_id, outcome).await;"));
+        let hand_over = body(&queued_turn, "async fn hand_over(");
+        let write = hand_over.find("let outcome = input.send(line).await?;").expect("hand_over keeps the outcome");
+        assert!(hand_over[write..].contains("crate::runs::turn_sender::started(run_id, prompt.sender, outcome).await;"));
     }
 }

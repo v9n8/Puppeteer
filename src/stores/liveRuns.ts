@@ -24,6 +24,7 @@ import { useToolPermissionsStore } from './toolPermissions'
 import { useProjectsStore } from './projects'
 import { useFlagBoardStore } from './flagBoard'
 import { useRunMcpBlockedStore } from './runMcpBlocked'
+import { listenLateSteer } from './lateSteer'
 import { useUnreadRunsStore } from './unreadRuns'
 
 /** An assistant message calling a puppeteer MCP tool whose name matches `tool`. */
@@ -598,6 +599,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     )
 
     fns.push(await useRunMcpBlockedStore().listenTo(runId))
+    fns.push(await listenLateSteer(runId))
 
     fns.push(
       await listen<unknown>(`run:bg_tasks:${runId}`, (event) => {

@@ -67,8 +67,9 @@ const names = (calls) => calls.map((c) => c[0])
 
 test('a steer the engine took: one steer_run, no follow-up, the echo kept as it is', async () => {
   const { go, calls, sent } = setup()
-  assert.equal(await go(), 'sent')
-  assert.deepEqual(calls, [['steer_run', 'run-1', prompt, [png], true]])
+  assert.equal(await go({ steerId: 'steer-1' }), 'sent')
+  // Named, so a late delivery finds its held copy.
+  assert.deepEqual(calls, [['steer_run', 'run-1', prompt, [png], true, 'steer-1']])
   assert.equal(sent.quoteSet, undefined)
   assert.equal(sent.turn, undefined)
 })

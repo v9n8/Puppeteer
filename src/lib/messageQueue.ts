@@ -22,6 +22,12 @@ export type QueuedDraft = Omit<ChatDraft, 'images'> & { images: QueuedImage[] }
 export interface QueuedMessage {
   id: string
   draft: QueuedDraft
+  /**
+   * The steer this chip holds a copy of, once the engine refused it (or its
+   * answer timed out): the backend names it if it delivers that steer late
+   * (`withdrawLateSteer`). An edit makes it the user's own message, so it goes.
+   */
+  steerId?: string
 }
 
 /**
@@ -96,6 +102,22 @@ function afterRemoval(q: MessageQueue, items: QueuedMessage[]): MessageQueue {
 }
 
 /**
+ * The engine took steer `steerId` after its answer timed out (backend
+ * `run:steer_late`): the chip holding its copy goes, as if dropped, so it is
+ * not sent twice. A copy edited, sent again, or back in the composer is not a
+ * chip with that id any more and stays. `withdrawn`: whether a chip went.
+ */
+export function withdrawLateSteer(q: MessageQueue, steerId: string): { queue: MessageQueue; withdrawn: boolean } {
+  const item = q.items.find((i) => i.steerId === steerId)
+  return item ? { queue: removeQueued(q, item.id), withdrawn: true } : { queue: q, withdrawn: false }
+}
+
+/** `item` holding a copy of steer `steerId` (none: not a steer's copy any more). */
+export function withSteerId(item: QueuedMessage, steerId: string | undefined): QueuedMessage {
+  return steerId ? { id: item.id, draft: item.draft, steerId } : { id: item.id, draft: item.draft }
+}
+
+/**
  * Take one message out to send it now (the chip's Send button). Sending by hand
  * answers whatever held the queue, so the hold goes too.
  */
@@ -116,7 +138,7 @@ export function requeue(q: MessageQueue, item: QueuedMessage, hold: QueueHold | 
 /** Swap a queued message's images (once saved to files); one no longer queued is left alone. */
 export function setQueuedImages(q: MessageQueue, id: string, images: QueuedImage[]): MessageQueue {
   if (!q.items.some((i) => i.id === id)) return q
-  return { ...q, items: q.items.map((i) => (i.id === id ? { id, draft: { ...copyDraft(i.draft), images: [...images] } } : i)) }
+  return { ...q, items: q.items.map((i) => (i.id === id ? { ...i, draft: { ...copyDraft(i.draft), images: [...images] } } : i)) }
 }
 
 export interface TurnEnd {
@@ -268,7 +290,8 @@ export function sanitizeQueue(raw: unknown): MessageQueue | null {
       if (!it || typeof it !== 'object' || typeof it.id !== 'string' || !it.id) continue
       if (items.some((i) => i.id === it.id)) continue
       const draft = sanitizeDraft(it.draft)
-      if (draft) items.push({ id: it.id, draft })
+      if (!draft) continue
+      items.push(typeof it.steerId === 'string' && it.steerId ? { id: it.id, draft, steerId: it.steerId } : { id: it.id, draft })
     }
   }
   if (!items.length) return null

@@ -21,7 +21,7 @@ fn no_hook() -> StallHook {
 /// A sidecar that never reads: the 1-byte pipe fills on the first line, so
 /// no write completes and no ack comes. The reader is returned so the pipe
 /// stays open (a write error would be a failure, not a stall).
-fn stalled() -> (SidecarInput, tokio::io::DuplexStream) {
+pub(crate) fn stalled() -> (SidecarInput, tokio::io::DuplexStream) {
     let (writer, reader) = tokio::io::duplex(1);
     let input = SidecarInput::spawn(writer, no_hook()).with_ack_timeout(Duration::from_millis(100));
     (input, reader)
@@ -71,7 +71,7 @@ pub(crate) async fn run_db(run_id: &str) -> sqlx::SqlitePool {
 pub(crate) fn busy_with(queued: &[&str]) -> TurnGate {
     let mut gate = TurnGate { busy: true, ..Default::default() };
     for text in queued {
-        gate.queued.push_back(QueuedPrompt { text: text.to_string(), images: Vec::new(), quote_set: None });
+        gate.queued.push_back(QueuedPrompt { text: text.to_string(), images: Vec::new(), quote_set: None, sender: None });
     }
     gate
 }

@@ -370,7 +370,8 @@ fn audit_answer(
 /// Queue one NDJSON line for a live run's sidecar and wait (bounded) for it to
 /// be written. The registry lock is held only to clone the run's input handle.
 /// A timeout never cancels the write or closes the input: it returns `Queued`
-/// and callers carry on as if written (see `stdin_writer`).
+/// and callers carry on as if written (see `stdin_writer`), except the
+/// Conductor turn origin, which waits for `Written` (`runs::turn_sender`).
 pub(crate) async fn write_run_stdin(
     registry: &RunRegistry,
     run_id: &str,

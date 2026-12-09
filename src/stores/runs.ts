@@ -478,9 +478,12 @@ export const useRunsStore = defineStore('runs', () => {
     content: string,
     images?: ImageAttachment[],
     override_budget?: boolean,
+    steerId?: string,
   ): Promise<SteerOutcome> {
     const outcome = parseSteerOutcome(await invoke<unknown>('steer_run', {
       payload: { run_id, content, images: images ?? [], override_budget: override_budget ?? false },
+      // Names it in a late `run:steer_late` event, so its held copy is withdrawn.
+      steerId: steerId ?? null,
     }))
     touchRun(run_id)
     return outcome

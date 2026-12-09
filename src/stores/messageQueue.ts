@@ -2,8 +2,8 @@ import { defineStore } from 'pinia'
 import { reactive } from 'vue'
 import {
   dropDue, editQueued, emptyQueue, enqueue as enqueueMessage, markTurnEnd as markTurnEndOf, onTurnEnd, removeQueued,
-  requeue as requeueMessage, sendDue, setQueuedImages, takeQueued, type MessageQueue, type QueueHold, type QueuedDraft,
-  type QueuedImage, type QueuedMessage, type TurnEnd,
+  requeue as requeueMessage, sendDue, setQueuedImages, takeQueued, withdrawLateSteer, type MessageQueue, type QueueHold,
+  type QueuedDraft, type QueuedImage, type QueuedMessage, type TurnEnd,
 } from '@/lib/messageQueue'
 import { createQueueStorage, type QueueBackend } from '@/lib/messageQueueStorage'
 
@@ -149,5 +149,14 @@ export const useMessageQueueStore = defineStore('messageQueue', () => {
     for (const [runId, q] of Object.entries(queues)) if (q.due) write(runId, dropDue(q))
   }
 
-  return { queues, get, enqueue, edit, remove, take, requeue, setImages, turnEnded, markTurnEnd, takeDue, clearDueMarks }
+  /** The engine took steer `steerId` late: its held chip goes. True when one went. */
+  function withdrawSteer(runId: string, steerId: string): boolean {
+    const { queue, withdrawn } = withdrawLateSteer(fresh(runId), steerId)
+    if (withdrawn) write(runId, queue)
+    return withdrawn
+  }
+
+  return {
+    queues, get, enqueue, edit, remove, take, requeue, setImages, turnEnded, markTurnEnd, takeDue, clearDueMarks, withdrawSteer,
+  }
 })

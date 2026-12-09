@@ -15,6 +15,13 @@ fn worker(run_id: &str, mode: &str) {
     track(run_id, 1, std::env::temp_dir());
 }
 
+/// A desktop send whose prompt line reached the sidecar (`send_prompt`): the
+/// `local` mark comes with the write (`turn_sender`).
+async fn desktop_turn(run_id: &str) {
+    let written = crate::runs::turn_sender::written(run_id, crate::runs::stdin_writer::SendOutcome::Written);
+    sent(false, run_id, written).await;
+}
+
 /// A migrated in-memory database with conductors `ro-c` (legacy: no origin
 /// stored), `ro-c-remote` / `ro-c-local` and workers `ro-w`, `ro-w2`.
 async fn db() -> Db {
@@ -61,7 +68,7 @@ async fn a_relay_from_a_local_conductor_turn_keeps_the_selection() {
     for mode in ["bypassPermissions", "dontAsk"] {
         let (c, w) = (format!("ro-ac2-c-{mode}"), format!("ro-ac2-w-{mode}"));
         worker(&w, mode);
-        sent(false, &c, async {}).await;
+        desktop_turn(&c).await;
         assert_eq!(relayed(&db, &c, &w, line(&w)).await["mode"], mode);
     }
 }
@@ -81,11 +88,11 @@ async fn the_last_turn_giver_wins() {
     let db = db().await;
     from_remote("ro-last", async {}).await;
     assert!(remote_turn(&db, "ro-last").await);
-    sent(false, "ro-last", async {}).await;
+    desktop_turn("ro-last").await;
     assert!(!remote_turn(&db, "ro-last").await);
     from_remote("ro-last", async {}).await;
     assert!(remote_turn(&db, "ro-last").await);
-    sent(false, "ro-last", async {}).await;
+    desktop_turn("ro-last").await;
     crate::runs::codex_mode_origin::forget("ro-last");
     assert!(remote_turn(&db, "ro-last").await, "forgotten, no row: unknown");
 }
@@ -185,7 +192,10 @@ fn every_conductor_worker_launch_and_send_is_origin_aware() {
 
     let origin = fix(include_str!("../runs/codex_mode_origin.rs"));
     assert!(section(&origin, "pub async fn from_remote<", "\n}\n").contains("crate::conductor::relay_origin::mark(run_id, true).await;"));
-    assert!(section(&origin, "pub async fn sent<", "\n}\n").contains("crate::conductor::relay_origin::mark(run_id, false).await;"));
+    // The desktop's `local` mark waits for its prompt's delivery (`turn_sender`).
+    assert!(section(&origin, "pub async fn sent<", "\n}\n").contains("crate::runs::turn_sender::scope(crate::runs::turn_sender::Sender::Desktop, send).await"));
+    let sender = fix(include_str!("../runs/turn_sender.rs"));
+    assert_eq!(sender.matches("crate::conductor::relay_origin::mark(run_id, remote).await;").count(), 2);
     assert!(section(&origin, "pub fn forget(", "\n}\n").contains("crate::conductor::relay_origin::forget(run_id);"));
 
     let commands = fix(include_str!("commands.rs"));
@@ -224,7 +234,7 @@ async fn a_mark_is_stored_once_a_database_is_attached() {
         }
     };
     from_remote("ro-c-remote", async {}).await;
-    sent(false, "ro-c-local", async {}).await;
+    desktop_turn("ro-c-local").await;
     assert_eq!(stored("ro-c-remote").await.as_deref(), Some("remote"));
     assert_eq!(stored("ro-c-local").await.as_deref(), Some("local"));
     forget("ro-c-remote");

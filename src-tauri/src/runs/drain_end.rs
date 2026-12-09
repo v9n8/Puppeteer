@@ -305,7 +305,7 @@ mod tests {
         fn queued(n: usize) -> TurnGate {
             let mut gate = TurnGate { busy: true, ..Default::default() };
             for i in 0..n {
-                gate.queued.push_back(QueuedPrompt { text: format!("f{i}"), images: Vec::new(), quote_set: None });
+                gate.queued.push_back(QueuedPrompt { text: format!("f{i}"), images: Vec::new(), quote_set: None, sender: None });
             }
             gate
         }

@@ -7,8 +7,8 @@ import { invoke } from '@/lib/tauri'
 import type { DraftQuote } from '@/lib/quote'
 import { composerWindowLabel } from '@/lib/quoteAppend'
 import {
-  emptyQueue, isDueToSend, loadQueuedImages, queuedPreview, saveQueuedImages, type QueuedDraft, type QueuedImage,
-  type QueuedMessage,
+  emptyQueue, isDueToSend, loadQueuedImages, queuedPreview, saveQueuedImages, withSteerId, type QueuedDraft,
+  type QueuedImage, type QueuedMessage,
 } from '@/lib/messageQueue'
 import { composerEmptyBesides, returnedDraft, returnPlace } from '@/lib/steerReturn'
 import { turnJustEnded } from '@/lib/backgroundTasks'
@@ -17,7 +17,7 @@ import type { EditSession } from '@/lib/editResend'
 import { useMessageQueueStore } from '@/stores/messageQueue'
 import type { ChatDraft } from '@/stores/chatDrafts'
 import type { RunSessionCore } from './useRunSessionCore'
-import type { OutgoingMessage } from './useRunComposer'
+import type { OutgoingMessage } from './useComposerDelivery'
 import type { useComposerAttachments } from './useComposerAttachments'
 
 type Attachments = ReturnType<typeof useComposerAttachments>
@@ -152,7 +152,7 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     }
     // Its quote cards leave the composer with it.
     if (!item && sameRunOnScreen) draftQuotes.value = draftQuotes.value.filter((q) => !sentQuoteIds.has(q.id))
-    const back = item ?? { id: crypto.randomUUID(), draft: returnedDraft(message) }
+    const back = withSteerId(item ?? { id: crypto.randomUUID(), draft: returnedDraft(message) }, message.steerId)
     // First and held at once, its images still inline: saving them takes an
     // IPC, and a turn end meanwhile would send an older chip ahead of it.
     queueStore.requeue(runId, back, hold)

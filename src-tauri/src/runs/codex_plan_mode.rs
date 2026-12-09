@@ -354,7 +354,7 @@ mod tests {
             assert!(input_open(&registry, "cpm-busy").await);
 
             let mut queued = TurnGate::default();
-            queued.queued.push_back(crate::runs::QueuedPrompt { text: "next".into(), images: vec![], quote_set: None });
+            queued.queued.push_back(crate::runs::QueuedPrompt { text: "next".into(), images: vec![], quote_set: None, sender: None });
             let _c = insert_live(&registry, "cpm-queued", queued).await;
             after_answer(&registry, &answered("cpm-queued", "ExitPlanMode", "codex", 0), "deny").await;
             assert!(input_open(&registry, "cpm-queued").await);

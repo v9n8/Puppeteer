@@ -74,6 +74,7 @@ pub mod start_failed;
 pub mod stdin_writer;
 pub mod steer_outcome;
 pub mod steer_turns;
+pub mod steer_unwaited;
 pub mod step_marks;
 pub mod subagent_env;
 pub mod sync_gate;
@@ -81,6 +82,7 @@ pub mod todo_tools;
 pub mod transcript;
 pub mod turn_cut;
 pub mod turn_refused;
+pub mod turn_sender;
 pub mod turn_timing;
 pub mod unattended;
 pub mod unread;
@@ -176,6 +178,8 @@ pub struct TurnGate {
     /// Steers handed to the sidecar whose sender waits for the engine's verdict
     /// (`steer_outcome`).
     pub steer_waiters: steer_outcome::SteerWaiters,
+    /// Steers no one waits for any more: timed out, or the unattended wrap-up (`steer_unwaited`).
+    pub steer_unwaited: steer_unwaited::SteerUnwaited,
     /// Claude steers taken and not yet run, and the `result` held open for
     /// one (`steer_turns`).
     pub steer_turns: steer_turns::SteerTurns,
@@ -200,6 +204,8 @@ pub struct QueuedPrompt {
     pub images: Vec<crate::commands::runs::ImageAttachment>,
     /// The prompt's structured quotes (`runs::quotes`), named on its log record.
     pub quote_set: Option<String>,
+    /// Who sent it (none: the app), marked as the Conductor origin when it starts (`turn_sender`).
+    pub sender: Option<turn_sender::Sender>,
 }
 
 pub type RunRegistry = Arc<Mutex<HashMap<String, RunHandles>>>;

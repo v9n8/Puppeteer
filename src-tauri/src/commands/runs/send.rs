@@ -103,6 +103,7 @@ pub(crate) async fn send_user_message_inner(
                 text: text.to_string(),
                 images: payload.images.clone(),
                 quote_set: quote_set.clone(),
+                sender: crate::runs::turn_sender::current(),
             });
         }
         std::mem::replace(&mut gate.busy, true)
@@ -163,7 +164,8 @@ pub(crate) async fn send_prompt(
     // For the persisted log we record the equivalent stream-json user message so
     // the history view renders it (parseStreamLog only understands stream-json).
     let log_line = quoted_prompt_log_line(text, images, turn, quote_set);
-    write_run_stdin(registry, run_id, &send_line, FOLLOW_UP_REFUSED).await?;
+    let outcome = write_run_stdin(registry, run_id, &send_line, FOLLOW_UP_REFUSED).await?;
+    crate::runs::turn_sender::written(run_id, outcome).await;
     crate::conductor::nudge_delivery::prompt_written(run_id, text);
     mark_prompt_sent(registry, run_id).await;
     log_buf.lock().await.push_str(&log_line);
@@ -190,16 +192,19 @@ const STEER_REFUSED: &str = "run does not accept steering";
 /// `turn` ([`steer_log_line`]), so "Rewind to here" is never offered on it.
 ///
 /// Returns once the engine answered on this steer (`runs::steer_outcome`), so
-/// only the window that sent it learns whether it landed.
+/// only the window that sent it learns whether it landed. `steer_id` (a UUID
+/// the window chose, else one is made) names it in a `run:steer_late` event
+/// when the engine takes it after the answer gave up (`runs::steer_unwaited`).
 #[tauri::command]
 pub async fn steer_run(
     webview: tauri::Webview,
     db: State<'_, Db>,
     registry: State<'_, RunRegistry>,
     payload: SendUserMessagePayload,
+    steer_id: Option<String>,
 ) -> Result<SteerOutcome, String> {
     crate::conductor::relay_origin::steered(&webview, db.inner(), &payload.run_id).await;
-    steer_run_inner(db.inner(), registry.inner(), payload).await
+    steer_run_as(db.inner(), registry.inner(), payload, steer_id.as_deref()).await
 }
 
 /// What became of a steer ([`steer_run`]).
@@ -216,7 +221,18 @@ pub enum SteerOutcome {
     Refused,
 }
 
+#[cfg(test)]
 pub(crate) async fn steer_run_inner(db: &Db, registry: &RunRegistry, payload: SendUserMessagePayload) -> Result<SteerOutcome, String> {
+    steer_run_as(db, registry, payload, None).await
+}
+
+/// [`steer_run_inner`] under the id `steer_id`, when it is a UUID.
+pub(crate) async fn steer_run_as(
+    db: &Db,
+    registry: &RunRegistry,
+    payload: SendUserMessagePayload,
+    steer_id: Option<&str>,
+) -> Result<SteerOutcome, String> {
     crate::features::require(db, STEER_FEATURE).await?;
     // It extends a turn that consumes tokens: same guardrail as a follow-up.
     let (engine, account_id) = run_engine_account(db, &payload.run_id).await?;
@@ -226,12 +242,8 @@ pub(crate) async fn steer_run_inner(db: &Db, registry: &RunRegistry, payload: Se
     if text.is_empty() && payload.images.is_empty() {
         return Err("empty message".to_string());
     }
-    let id = uuid::Uuid::new_v4().to_string();
-    let send_line = format!(
-        "{}\n",
-        serde_json::json!({ "type": "steer", "id": id, "text": text, "images": images_payload(&payload.images) })
-    );
-    let verdict = {
+    let mut id = steer_id.and_then(|s| uuid::Uuid::parse_str(s).ok()).unwrap_or_else(uuid::Uuid::new_v4).to_string();
+    let (verdict, generation) = {
         let mut reg = registry.lock().await;
         let Some(handle) = reg.get_mut(&payload.run_id) else { return Ok(SteerOutcome::Ended) };
         // Claude would run a steer that lands after the interrupt as a new turn.
@@ -246,8 +258,17 @@ pub(crate) async fn steer_run_inner(db: &Db, registry: &RunRegistry, payload: Se
         if !handle.turn_gate.busy {
             return Ok(SteerOutcome::NoTurn);
         }
-        steer_outcome::expect(&mut handle.turn_gate, &id)
+        // An id already waiting keeps its waiter: the repeat gets a fresh one,
+        // so the first sender still hears its own verdict.
+        if handle.turn_gate.steer_waiters.contains_key(&id) {
+            id = uuid::Uuid::new_v4().to_string();
+        }
+        (steer_outcome::expect(&mut handle.turn_gate, &id), handle.generation)
     };
+    let send_line = format!(
+        "{}\n",
+        serde_json::json!({ "type": "steer", "id": id, "text": text, "images": images_payload(&payload.images) })
+    );
     // Not logged here: the engine may still refuse it. The drain logs it on the
     // sidecar's `_puppeteer_steered` ([`steered_log_line`]).
     if let Err(e) = write_run_stdin(registry, &payload.run_id, &send_line, STEER_REFUSED).await {
@@ -262,13 +283,9 @@ pub(crate) async fn steer_run_inner(db: &Db, registry: &RunRegistry, payload: Se
         .bind(&payload.run_id)
         .execute(db)
         .await;
-    Ok(match steer_outcome::wait(verdict).await {
+    Ok(match steer_outcome::wait(registry, &payload.run_id, generation, &id, verdict).await {
         SteerVerdict::Taken => SteerOutcome::Steered,
-        SteerVerdict::Refused => {
-            // A backstop that ran out leaves the waiter behind.
-            steer_outcome::forget(registry, &payload.run_id, &id).await;
-            SteerOutcome::Refused
-        }
+        SteerVerdict::Refused => SteerOutcome::Refused,
     })
 }
 

@@ -48,17 +48,8 @@ import { useComposerAttachments } from './useComposerAttachments'
 import { useComposerMention } from './useComposerMention'
 import { useComposerSlash } from './useComposerSlash'
 import { useComposerQueue } from './useComposerQueue'
-import { useComposerDelivery } from './useComposerDelivery'
+import { useComposerDelivery, type OutgoingMessage } from './useComposerDelivery'
 import { clickLeavesRunSettings } from './useRunSettingsPanel'
-
-/** One message on its way out, whether typed in the composer or taken from the queue. */
-export interface OutgoingMessage {
-  text: string
-  images: ImageAttachment[]
-  filePaths: string[]
-  /** Sent ahead of the text as blockquotes, and saved as cards (UX-29). */
-  quotes: DraftQuote[]
-}
 
 export function useRunComposer(core: RunSessionCore, conductor: RunConductor, log: RunLog, header: RunHeaderInfo) {
   const {
@@ -1111,7 +1102,8 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       // Read now, not before the dialog: the turn may have ended while it was open.
       const running = isRunningNow(live.get(id)?.status, runsStore.runs, id)
 
-      const { text, images, filePaths, quotes } = take()
+      const message = take(), { text, images, filePaths, quotes } = message
+      if (steer) message.steerId = crypto.randomUUID() // a held copy's name (`withdrawLateSteer`)
       // The quotes go to the model as blockquotes ahead of the text, as they did
       // when they were `> ` text in the draft.
       const prompt = composePrompt(composeWithQuotes(quotes, text), filePaths)
@@ -1135,7 +1127,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       stickToBottom.value = true // re-pin: the user just sent a message
       scrollMemory.forget(id)
       scrollOutputToBottom()
-      return await deliver(id, { prompt, images, quotes, override, steer, running, sent, runEngine })
+      return await deliver(id, { prompt, images, quotes, override, steer, steerId: message.steerId, running, sent, runEngine })
     } catch (e) {
       live.appendOutput(id, t('run.sendFailed', { error: String(e) }))
       return 'failed'

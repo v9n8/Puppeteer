@@ -24,7 +24,7 @@ export interface ComposerDeliveryDeps {
   }
   currentRunId: Ref<string | null>
   runsStore: {
-    steerRun(runId: string, content: string, images?: ImageAttachment[], override?: boolean): Promise<SteerOutcome>
+    steerRun(runId: string, content: string, images?: ImageAttachment[], override?: boolean, steerId?: string): Promise<SteerOutcome>
     sendUserMessage(
       runId: string, content: string, images?: ImageAttachment[], override?: boolean,
       quotes?: { set: string; items: ReturnType<typeof quoteInput>[] },
@@ -36,6 +36,17 @@ export interface ComposerDeliveryDeps {
   resume(runId: string, prompt: string, runEngine: string, override: boolean): Promise<void>
 }
 
+/** One message on its way out, whether typed in the composer or taken from the queue. */
+export interface OutgoingMessage {
+  text: string
+  images: ImageAttachment[]
+  filePaths: string[]
+  /** Sent ahead of the text as blockquotes, and saved as cards (UX-29). */
+  quotes: DraftQuote[]
+  /** Set when it goes as a steer: the name its held copy keeps (`withdrawLateSteer`). */
+  steerId?: string
+}
+
 export interface Delivery {
   prompt: string
   images: ImageAttachment[]
@@ -43,6 +54,8 @@ export interface Delivery {
   /** The confirmed budget override; carried to a fallback follow-up, never asked again. */
   override: boolean
   steer: boolean
+  /** Names the steer, so a late delivery finds its held copy (`withdrawLateSteer`). */
+  steerId?: string
   /** Whether the run was live, read once the budget was confirmed. */
   running: boolean
   /** The message's echo in the live timeline. */
@@ -83,7 +96,7 @@ export function useComposerDelivery(deps: ComposerDeliveryDeps) {
     let running = msg.running
     if (msg.steer && running) {
       // No turn of its own, so no snapshot and no "Rewind to here".
-      const outcome = await runsStore.steerRun(id, prompt, images, override)
+      const outcome = await runsStore.steerRun(id, prompt, images, override, msg.steerId)
       if (outcome === 'steered') return 'sent'
       // Never replayed as a turn of its own behind the user's back.
       if (outcome === 'refused') {

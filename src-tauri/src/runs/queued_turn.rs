@@ -157,10 +157,13 @@ async fn hand_over(
         (input, handle.log_buf.clone())
     };
     let log_line = quoted_prompt_log_line(&prompt.text, &prompt.images, turn, prompt.quote_set.as_deref());
-    if input.send(line).await? == SendOutcome::Queued {
+    let outcome = input.send(line).await?;
+    if outcome == SendOutcome::Queued {
         tracing::warn!(event = "stdin_ack_timeout", run_id = %run_id);
     }
     drop(input);
+    // Its sender's turn now: the Conductor origin follows (`turn_sender`).
+    crate::runs::turn_sender::started(run_id, prompt.sender, outcome).await;
     // Before the log line, so a nudge's cards land ahead of it.
     crate::conductor::nudge_delivery::prompt_written(run_id, &prompt.text);
     log_buf.lock().await.push_str(&log_line);
@@ -216,7 +219,7 @@ mod tests {
         let registry = crate::runs::new_registry();
         let mut gate = TurnGate { busy: true, ..Default::default() };
         for text in ["a", "b"] {
-            gate.queued.push_back(QueuedPrompt { text: text.into(), images: Vec::new(), quote_set: None });
+            gate.queued.push_back(QueuedPrompt { text: text.into(), images: Vec::new(), quote_set: None, sender: None });
         }
         let _out = insert_live(&registry, "qt-gen", gate).await;
         registry.lock().await.get_mut("qt-gen").unwrap().generation = 31;

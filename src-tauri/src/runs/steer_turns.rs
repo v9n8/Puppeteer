@@ -18,7 +18,9 @@
 //!
 //! A steer written while the `result` already sits in the sidecar's output is
 //! reported after it: its waiter (`steer_outcome`, registered before the
-//! write) counts as pending at the `result` too.
+//! write) counts as pending at the `result` too, and so does an unattended
+//! wrap-up steer until its verdict (`steer_unwaited`). A steer whose backstop
+//! ran out does not: only its late report counts (`on_taken`).
 //!
 //! Claude only: Codex refuses a steer on an ended turn (`turn/steer`).
 
@@ -109,7 +111,7 @@ pub(crate) async fn hold_at_result(registry: &RunRegistry, run_id: &str, generat
         gate.steer_turns.held = false;
         return false;
     }
-    let in_flight = !gate.steer_waiters.is_empty();
+    let in_flight = !gate.steer_waiters.is_empty() || gate.steer_unwaited.wrap_up_in_flight();
     let held = gate.steer_turns.hold(in_flight);
     if held {
         gate.busy = true;

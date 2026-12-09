@@ -5,7 +5,8 @@
 //! So `steer_run` names each steer with an id, waits here for the sidecar's
 //! answer on that id (`_puppeteer_steered` or `_puppeteer_steer_refused`) and
 //! returns it, and the sender gets a refused message back. The waiter lives in
-//! the run's `TurnGate`, so it goes away with the run's handles.
+//! the run's `TurnGate`, so it goes away with the run's handles. A steer whose
+//! answer comes after the backstop gave up is reported late (`steer_unwaited`).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -46,25 +47,46 @@ pub async fn forget(registry: &RunRegistry, run_id: &str, id: &str) {
     }
 }
 
-/// The verdict on a steer. No answer — the run's handles were dropped (session
-/// ended, killed) or the backstop ran out — reads as `Refused`: the message
-/// then goes back to the user, held, and nothing is sent on their behalf.
-/// Assuming `Taken` could lose it silently.
-pub async fn wait(rx: oneshot::Receiver<SteerVerdict>) -> SteerVerdict {
-    wait_for(rx, STEER_VERDICT_WAIT).await
+/// The verdict on steer `id` of run generation `generation`. No answer — the
+/// run's handles were dropped (session ended, killed) or the backstop ran out
+/// — reads as `Refused`: the message then goes back to the user, held, and
+/// nothing is sent on their behalf. Assuming `Taken` could lose it silently.
+/// A backstop that ran out hands the steer to `steer_unwaited`, so a late
+/// answer is still told; one that raced in meanwhile is returned instead.
+pub async fn wait(registry: &RunRegistry, run_id: &str, generation: u64, id: &str, rx: oneshot::Receiver<SteerVerdict>) -> SteerVerdict {
+    wait_within(registry, run_id, generation, id, rx, STEER_VERDICT_WAIT).await
 }
 
-async fn wait_for(rx: oneshot::Receiver<SteerVerdict>, limit: Duration) -> SteerVerdict {
+/// [`wait`] with a backstop of `limit`.
+pub(crate) async fn wait_within(
+    registry: &RunRegistry,
+    run_id: &str,
+    generation: u64,
+    id: &str,
+    mut rx: oneshot::Receiver<SteerVerdict>,
+    limit: Duration,
+) -> SteerVerdict {
+    if let Some(verdict) = wait_for(&mut rx, limit).await {
+        return verdict;
+    }
+    crate::runs::steer_unwaited::gave_up(registry, run_id, generation, id).await;
+    rx.try_recv().unwrap_or(SteerVerdict::Refused)
+}
+
+/// The verdict within `limit` (a dropped waiter reads as `Refused`), else None.
+async fn wait_for(rx: &mut oneshot::Receiver<SteerVerdict>, limit: Duration) -> Option<SteerVerdict> {
     match tokio::time::timeout(limit, rx).await {
-        Ok(Ok(verdict)) => verdict,
-        _ => SteerVerdict::Refused,
+        Ok(Ok(verdict)) => Some(verdict),
+        Ok(Err(_)) => Some(SteerVerdict::Refused),
+        Err(_) => None,
     }
 }
 
 /// A sidecar's verdict line, from the drain of run generation `generation`. A
 /// taken steer is logged now, not when sent, so a refused one never reads as
-/// delivered. Its waiter, if any, is told; a report with no id (the unattended
-/// wrap-up steer) or no waiter settles nothing.
+/// delivered. Its waiter, if any, is told; else the steer no one waits for
+/// is settled (`steer_unwaited`). Returns the id of a timed-out steer the
+/// engine took after all, for the drain to report as delivered late.
 pub async fn on_report(
     registry: &RunRegistry,
     run_id: &str,
@@ -72,18 +94,19 @@ pub async fn on_report(
     log_buf: &Arc<Mutex<LogBuf>>,
     taken: bool,
     report: &Value,
-) {
+) -> Option<String> {
     if taken {
         log_buf.lock().await.push_str(&crate::commands::runs::steered_log_line(report));
     }
-    let Some(id) = report.get("id").and_then(|i| i.as_str()) else { return };
-    let waiter = registry
-        .lock()
-        .await
-        .own_mut(run_id, generation)
-        .and_then(|h| h.turn_gate.steer_waiters.remove(id));
-    if let Some(tx) = waiter {
-        let _ = tx.send(if taken { SteerVerdict::Taken } else { SteerVerdict::Refused });
+    let id = report.get("id").and_then(|i| i.as_str())?;
+    let mut reg = registry.lock().await;
+    let gate = &mut reg.own_mut(run_id, generation)?.turn_gate;
+    match gate.steer_waiters.remove(id) {
+        Some(tx) => {
+            let _ = tx.send(if taken { SteerVerdict::Taken } else { SteerVerdict::Refused });
+            None
+        }
+        None => crate::runs::steer_unwaited::settle(gate, id, taken),
     }
 }
 
@@ -93,8 +116,9 @@ mod tests {
 
     #[tokio::test]
     async fn no_answer_in_time_reads_as_refused() {
-        let (_tx, rx) = oneshot::channel();
-        assert_eq!(wait_for(rx, Duration::from_millis(10)).await, SteerVerdict::Refused);
+        let (_tx, mut rx) = oneshot::channel();
+        assert_eq!(wait_for(&mut rx, Duration::from_millis(10)).await, None, "the backstop ran out");
+        assert!(rx.try_recv().is_err(), "nothing raced in: `wait` reads it as `Refused`");
     }
 
     #[tokio::test]
@@ -102,7 +126,7 @@ mod tests {
         let mut gate = TurnGate::default();
         let rx = expect(&mut gate, "s1");
         drop(gate);
-        assert_eq!(wait(rx).await, SteerVerdict::Refused);
+        assert_eq!(wait(&crate::runs::new_registry(), "so-none", 0, "s1", rx).await, SteerVerdict::Refused);
     }
 
     #[tokio::test]
@@ -110,6 +134,6 @@ mod tests {
         let mut gate = TurnGate::default();
         let rx = expect(&mut gate, "s1");
         let _ = gate.steer_waiters.remove("s1").unwrap().send(SteerVerdict::Taken);
-        assert_eq!(wait(rx).await, SteerVerdict::Taken);
+        assert_eq!(wait(&crate::runs::new_registry(), "so-none", 0, "s1", rx).await, SteerVerdict::Taken);
     }
 }

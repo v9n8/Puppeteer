@@ -86,7 +86,7 @@ mod tests {
             let input = child.stdin.take().map(|w| SidecarInput::spawn(w, Box::new(|_| {})));
             let mut turn_gate = TurnGate { busy: true, ..Default::default() };
             for i in 0..queued {
-                turn_gate.queued.push_back(QueuedPrompt { text: format!("follow-up {i}"), images: Vec::new(), quote_set: None });
+                turn_gate.queued.push_back(QueuedPrompt { text: format!("follow-up {i}"), images: Vec::new(), quote_set: None, sender: None });
             }
             let registry = crate::runs::new_registry();
             registry.lock().await.insert(

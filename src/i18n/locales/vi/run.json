@@ -325,6 +325,7 @@
   "queueHeldSteer": "Lượt đã kết thúc trước khi tin Steer này tới nơi. Gửi khi bạn sẵn sàng.",
   "steerReturnedComposer": "Lượt đã kết thúc trước khi tin Steer tới nơi nên chưa gửi. Tin đã được đưa lại vào ô soạn.",
   "steerReturnedQueue": "Lượt đã kết thúc trước khi tin Steer tới nơi nên chưa gửi. Tin đang chờ trong Queue.",
+  "steerDeliveredLate": "Tin Steer cuối cùng vẫn tới được agent, chỉ là tới muộn. Bản giữ lại trong Queue đã được gỡ để không gửi hai lần.",
   "queueWaiting": "Chưa gửi: lượt đã kết thúc khi Session này không mở ở cửa sổ này. Bấm gửi khi bạn sẵn sàng.",
   "queueImageNotSaved": "Không lưu được ảnh ra file. Tin trong Queue vẫn giữ ảnh, nhưng tải lại app có thể làm mất ảnh.",
   "queueImageMissing": "Ảnh của tin trong Queue không còn nữa, nên tin được gửi không kèm ảnh đó.",

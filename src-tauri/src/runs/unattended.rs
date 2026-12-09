@@ -109,21 +109,21 @@ pub fn clock(minutes: Option<u32>) -> (Option<Instant>, Option<Instant>) {
 }
 
 /// Steer the turn in flight to wrap up, the way a user's steer goes (the drain
-/// logs it on the engine's `_puppeteer_steered`). Never waits for the write.
+/// logs it on the engine's `_puppeteer_steered`). Never waits for the write; in
+/// flight until its verdict (`steer_unwaited`), so a closing `result` waits for it.
 /// Nothing is sent to an idle session (a steer there would start a turn) or to
 /// one a Stop is ending, nor to another generation's. True when the steer was queued.
 pub async fn send_wrap_up(registry: &RunRegistry, run_id: &str, generation: u64) -> bool {
-    let reg = registry.lock().await;
-    let Some(input) = reg
-        .own(run_id, generation)
-        .filter(|h| h.turn_gate.busy && !h.turn_gate.stopping)
-        .and_then(|h| h.stdin.as_ref())
-    else {
+    let mut reg = registry.lock().await;
+    let Some(handle) = reg.own_mut(run_id, generation).filter(|h| h.turn_gate.busy && !h.turn_gate.stopping) else {
         return false;
     };
-    let line = serde_json::json!({ "type": "steer", "text": WRAP_UP_TEXT, "images": [] });
+    let Some(input) = handle.stdin.as_ref() else { return false };
+    let id = uuid::Uuid::new_v4().to_string();
+    let line = serde_json::json!({ "type": "steer", "id": id, "text": WRAP_UP_TEXT, "images": [] });
     let queued = input.queue(format!("{line}\n")).is_ok();
     if queued {
+        handle.turn_gate.steer_unwaited.wrap_up_sent(id);
         tracing::info!(event = "unattended_wrap_up_sent", run_id = %run_id);
     }
     queued
@@ -284,8 +284,12 @@ mod tests {
 
         let mut lines = tokio::io::BufReader::new(reader).lines();
         let line = tokio::time::timeout(Duration::from_secs(5), lines.next_line()).await.unwrap().unwrap().unwrap();
-        let v: serde_json::Value = serde_json::from_str(&line).unwrap();
+        let mut v: serde_json::Value = serde_json::from_str(&line).unwrap();
+        // Named, so its verdict ends its time in flight (`steer_unwaited`).
+        let id = v.as_object_mut().unwrap().remove("id").unwrap();
+        assert!(uuid::Uuid::parse_str(id.as_str().unwrap()).is_ok());
         assert_eq!(v, serde_json::json!({ "type": "steer", "text": WRAP_UP_TEXT, "images": [] }));
+        assert!(registry.lock().await.get("r").unwrap().turn_gate.steer_unwaited.wrap_up_in_flight());
         // Only the one line was written.
         registry.lock().await.clear();
         assert_eq!(lines.next_line().await.unwrap(), None);

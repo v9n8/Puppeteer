@@ -98,7 +98,7 @@ async fn a_report_that_names_no_waiting_steer_settles_nothing() {
     let task = steer(&db, &registry, "use tabs");
     let sent = next_line(&mut out).await.unwrap();
 
-    // No id (the unattended wrap-up steer): logged when taken, nothing settled.
+    // No id: logged when taken, nothing settled.
     let no_id = serde_json::json!({ "type": "_puppeteer_steered", "text": "wrap up" });
     steer_outcome::on_report(&registry, "r1", 0, &log_buf(&registry).await, true, &no_id).await;
     assert_eq!(log_of(&registry, "r1").await, steer_log_line("wrap up", &[]));
@@ -146,4 +146,46 @@ async fn a_steer_to_an_input_that_died_reads_as_ended() {
     assert_eq!(steer_run_inner(&db, &registry, message("r1", "use tabs")).await, Ok(SteerOutcome::Ended));
     assert!(registry.lock().await.get("r1").unwrap().turn_gate.steer_waiters.is_empty());
     assert!(log_of(&registry, "r1").await.is_empty());
+}
+
+// The window names its steer, so a late `run:steer_late` finds its held copy;
+// anything but a UUID is replaced.
+#[tokio::test]
+async fn a_steer_id_from_the_window_is_used() {
+    let (db, registry, mut out) = live(true).await;
+    let chosen = uuid::Uuid::new_v4().to_string();
+    for (given, kept) in [(Some(chosen.as_str()), true), (Some("not-a-uuid"), false), (None, false)] {
+        let (db2, registry2, given_owned) = (db.clone(), registry.clone(), given.map(str::to_string));
+        let task = tokio::spawn(async move { steer_run_as(&db2, &registry2, message("r1", "use tabs"), given_owned.as_deref()).await });
+        let sent = next_line(&mut out).await.unwrap();
+        let id = sent["id"].as_str().unwrap();
+        assert!(uuid::Uuid::parse_str(id).is_ok(), "{given:?}");
+        assert_eq!(id == chosen, kept, "{given:?}");
+        report(&registry, 0, true, &sent).await;
+        assert_eq!(outcome(task).await, Ok(SteerOutcome::Steered));
+    }
+}
+
+// A repeated window id must not replace the first steer's waiter: the repeat
+// is sent under a fresh id and each sender hears its own verdict.
+#[tokio::test]
+async fn a_steer_id_given_twice_keeps_the_first_waiter() {
+    let (db, registry, mut out) = live(true).await;
+    let chosen = uuid::Uuid::new_v4().to_string();
+    let spawn = |text: &'static str| {
+        let (db, registry, chosen) = (db.clone(), registry.clone(), chosen.clone());
+        tokio::spawn(async move { steer_run_as(&db, &registry, message("r1", text), Some(chosen.as_str())).await })
+    };
+    let first = spawn("use tabs");
+    let sent1 = next_line(&mut out).await.unwrap();
+    let second = spawn("use spaces");
+    let sent2 = next_line(&mut out).await.unwrap();
+    assert_eq!(sent1["id"].as_str(), Some(chosen.as_str()));
+    assert_ne!(sent2["id"], sent1["id"]);
+    assert!(uuid::Uuid::parse_str(sent2["id"].as_str().unwrap()).is_ok());
+
+    report(&registry, 0, true, &sent1).await;
+    report(&registry, 0, false, &sent2).await;
+    assert_eq!(outcome(first).await, Ok(SteerOutcome::Steered));
+    assert_eq!(outcome(second).await, Ok(SteerOutcome::Refused));
 }
