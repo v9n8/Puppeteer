@@ -37,3 +37,17 @@ fn a_remote_change_is_announced_as_the_windows_listen_for_it() {
     assert!(ts.contains("keys: string[]"), "payload field");
     assert_eq!(settings_changed_payload("week_start"), serde_json::json!({ "keys": ["week_start"] }));
 }
+
+#[test]
+fn a_remote_look_change_is_announced_as_the_windows_apply_it() {
+    // The windows apply theme, palette and language from this event in TS (`installAppearanceSync`).
+    let ts = include_str!("../../../src/lib/appearanceSync.ts");
+    assert!(ts.contains(&format!("APPEARANCE_CHANGED = '{APPEARANCE_CHANGED}'")), "event name");
+    for field in ["theme?: string", "colorTheme?: string", "language?: string"] {
+        assert!(ts.contains(field), "payload field {field}");
+    }
+    assert_eq!(appearance_changed_payload("theme", "dark"), Some(serde_json::json!({ "theme": "dark" })));
+    assert_eq!(appearance_changed_payload("color_theme", "rose"), Some(serde_json::json!({ "colorTheme": "rose" })));
+    assert_eq!(appearance_changed_payload("language", "vi"), Some(serde_json::json!({ "language": "vi" })));
+    assert_eq!(appearance_changed_payload("week_start", "sunday"), None);
+}
