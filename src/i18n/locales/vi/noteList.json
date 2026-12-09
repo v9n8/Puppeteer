@@ -8,7 +8,6 @@
     "range": "Khoảng ngày",
     "later": "Sau đó"
   },
-  "clearFilters": "Xoá lọc ({n})",
   "sortBy": "Sắp xếp",
   "sort": {
     "deadline": "Deadline",
@@ -26,9 +25,23 @@
     "none": "Không nhóm"
   },
   "statusOrder": "Thứ tự trạng thái",
-  "resetOrder": "Khôi phục mặc định",
-  "moveUp": "Lên",
-  "moveDown": "Xuống",
   "dragOff": "Kéo thả chỉ dùng được khi sắp xếp Thủ công, ở Thường hoặc Bí mật, và không nhóm.",
-  "secretRow": "Ghi chú bí mật"
+  "secretRow": "Ghi chú bí mật",
+  "shownOfTotal": "Đang hiện {shown}/{total} ghi chú",
+  "rail": {
+    "label": "Bộ lọc và sắp xếp",
+    "sortGroup": "Sắp xếp & nhóm",
+    "other": "Khác",
+    "linkedSecret": "Ghi chú bí mật không liên kết Session",
+    "orderHint": "Kéo, hoặc bấm ↑ ↓, để đổi thứ tự",
+    "reset": "Khôi phục",
+    "setDefault": "Đặt mặc định",
+    "forget": "Xoá mặc định của tôi, về mặc định gốc",
+    "saved": "Đã lưu làm mặc định",
+    "restored": "Đã khôi phục mặc định",
+    "forgotten": "Đã về mặc định gốc"
+  },
+  "chips": {
+    "remove": "Bỏ lọc này"
+  }
 }

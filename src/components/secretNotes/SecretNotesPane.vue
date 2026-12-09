@@ -1,15 +1,11 @@
 <script setup lang="ts">
 // The Notes screen in scope Secret or All (components/notes/NotesWorkspace.vue) — the
 // vault of notes sealed with a password (backend src-tauri/src/secret_vault.rs) — in
-// the Notes window (`mode="window"`) or the main window (`mode="main"`). In All
-// (`includeRegular`) the list also holds the regular notes, whose detail is
-// components/items/RegularNoteDetail.vue; "+ New" there opens the capture window.
-//
-//   ┌ sidebar: search · pin (window only) · lock, │ detail header: title / meta · │
-//   │ project filter + New,                       │ [project] | 👁 ⧉ ✎ ⋯           │
-//   │ notes grouped by project,                   │ body: hidden content (Reveal) │
-//   │ auto-lock menu · Change password            │ or the inline editor          │
-//   └─────────────────────────────────────────────┴───────────────────────────────┘
+// the Notes window or the main window, in the Notes frame (notes/NotesBrowser: the
+// vault gate in the list's place while locked, VaultMenu in the toolbar,
+// SecretNoteDetail in the panel). In All (`includeRegular`) the list also holds the
+// regular notes (detail: items/RegularNoteDetail.vue); "+ New note" there opens the
+// capture window.
 //
 // No vault → setup (then the recovery key, shown once); locked → unlock with the
 // password or the recovery key (which then asks for a new password). Secret notes
@@ -28,18 +24,18 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { Eye, ShieldCheck, Timer } from 'lucide-vue-next'
-import { InfoTip, Input, Textarea } from '@/components/ui'
-import SecretNotesSidebar from '@/components/secretNotes/SecretNotesSidebar.vue'
-import SecretNoteHeader from '@/components/secretNotes/SecretNoteHeader.vue'
+import NotesBrowser from '@/components/notes/NotesBrowser.vue'
+import SecretNoteDetail from '@/components/secretNotes/SecretNoteDetail.vue'
 import VaultGate from '@/components/secretNotes/VaultGate.vue'
+import VaultListNotices from '@/components/secretNotes/VaultListNotices.vue'
+import VaultMenu from '@/components/secretNotes/VaultMenu.vue'
 import VaultPasswordDialog from '@/components/secretNotes/VaultPasswordDialog.vue'
 import RegularNoteDetail from '@/components/items/RegularNoteDetail.vue'
-import NoteFieldsSection from '@/components/notes/NoteFieldsSection.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useRegularNoteRows } from '@/composables/useRegularNoteRows'
 import { useProjectsStore } from '@/stores/projects'
+import { useNotesStore } from '@/stores/notes'
 import type { NotesSelect } from '@/lib/notesScope'
 import { openItemCreateWindow } from '@/lib/itemWindow'
 import { parseAutoLockMinutes, revealCountdown } from '@/lib/secretVaultTimers'
@@ -71,20 +67,16 @@ import {
 import { NO_PROJECT, secretListRow, type ListRow } from '@/lib/noteListView'
 
 const props = defineProps<{
-  mode: 'window' | 'main'
   /** The project the screen was opened from: the default filter and "+ New" project. */
   projectId?: string | null
   /** A secret note to select once the vault is open. */
   noteId?: string | null
-  /** Window mode: the window is pinned on top (the main window has no pin). */
-  pinned?: boolean
   /** Scope All: the regular notes join the list. */
   includeRegular?: boolean
 }>()
 
 const emit = defineEmits<{
-  togglePin: []
-  /** The sidebar's project filter, for the host's address. */
+  /** The list's project filter, for the host's address. */
   projectFilter: [projectId: string]
 }>()
 
@@ -92,6 +84,7 @@ const { t } = useI18n()
 const { toast } = useToast()
 const { confirm } = useConfirm()
 const projects = useProjectsStore()
+const regularNotes = useNotesStore()
 
 const initialId = props.noteId || null
 const contextProjectId = ref<string | null>(props.projectId || null)
@@ -159,6 +152,12 @@ async function lockNow() {
   toast.error(t(outcome === 'failed-open' ? 'secretNotes.lockFailed' : 'secretNotes.lockFailedUnknown', { error: errText(lockError) }))
 }
 
+/** The toolbar's Reload: the vault, and in All the regular notes (the MCP sidecar writes without events). */
+function reloadAll() {
+  void refresh()
+  if (props.includeRegular) void regularNotes.fetchNotes()
+}
+
 function onCreated(key: string) {
   recoveryKey.value = key
   void refresh()
@@ -168,10 +167,10 @@ async function onUnlocked(viaRecovery: boolean) {
   await refresh()
   // Opened with the recovery key: a new password is due before anything else.
   if (viaRecovery) openPasswordDialog(true)
-  else if (!selectedId.value && !editing.value) selectFirst()
+  else if (!selectedId.value && !editing.value) void selectFirst()
 }
 
-// ── Sidebar: search + project filter ─────────────────────────────────────────
+// ── Toolbar: search + project filter ─────────────────────────────────────────
 
 const search = ref('')
 /** '' = all projects, NO_PROJECT = notes without one, else a project id. */
@@ -191,9 +190,9 @@ const rows = computed<ListRow[]>(() => [
   ...notes.value.map((m, i) => secretListRow({ ...m, position: i })),
 ])
 
-const sidebarRef = ref<InstanceType<typeof SecretNotesSidebar> | null>(null)
+const browserRef = ref<InstanceType<typeof NotesBrowser> | null>(null)
 /** The rows the list shows (filters, search, sort and groups applied), in its order. */
-const visible = computed<ListRow[]>(() => sidebarRef.value?.visibleRows ?? rows.value)
+const visible = computed<ListRow[]>(() => browserRef.value?.visibleRows ?? rows.value)
 
 /** Persist a drag in the list: `ids` is every secret note in its new order. */
 async function reorder(ids: string[]) {
@@ -257,10 +256,12 @@ async function select(kind: NoteKind, id: string | null) {
   hideContent()
   setSelection(kind, id)
   // A note asked for from elsewhere: make its row visible under the filters.
-  if (id) sidebarRef.value?.reveal(`${kind}:${id}`)
+  if (id) browserRef.value?.reveal(`${kind}:${id}`)
 }
 
-function selectFirst() {
+async function selectFirst() {
+  // The frame stays mounted behind the gate: it holds the unlocked rows only once it re-renders.
+  await nextTick()
   const wanted = initialId && notes.value.some((n) => n.id === initialId) ? initialId : null
   setSelectionTo(wanted ? { kind: 'secret', id: wanted } : visible.value[0])
 }
@@ -364,8 +365,7 @@ const draftFields = ref<NoteWorkFields>({ ...EMPTY_WORK })
 let storedTitle = ''
 let storedContent = ''
 const saving = ref(false)
-const titleRef = ref<InstanceType<typeof Input> | null>(null)
-const contentRef = ref<InstanceType<typeof Textarea> | null>(null)
+const detailRef = ref<InstanceType<typeof SecretNoteDetail> | null>(null)
 
 const tooLarge = computed(() => contentBytes(draftContent.value) > MAX_SECRET_CONTENT)
 const canSave = computed(
@@ -445,10 +445,7 @@ async function confirmDiscard(): Promise<boolean> {
 }
 
 function focusEditor() {
-  nextTick(() => {
-    const el = draftTitle.value ? contentRef.value?.$el : titleRef.value?.$el
-    ;(el as HTMLElement | undefined)?.focus()
-  })
+  nextTick(() => detailRef.value?.focusEditor())
 }
 
 async function startCreate() {
@@ -511,17 +508,6 @@ async function save() {
     if (vaultError(e).code === 'vault_locked') await refresh()
   } finally {
     saving.value = false
-  }
-}
-
-function onEditorKeydown(e: KeyboardEvent) {
-  if (e.isComposing || e.keyCode === 229) return
-  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-    e.preventDefault()
-    void save()
-  } else if (e.key === 'Escape') {
-    e.preventDefault()
-    void cancelEdit()
   }
 }
 
@@ -670,6 +656,10 @@ defineExpose({
   lockNow,
   applySelect,
   unlocked,
+  /** The host's "+ New note". */
+  startCreate,
+  /** The scope's note count for the host's header (null while locked). */
+  total: computed(() => (unlocked.value ? rows.value.length : null)),
 })
 
 const unlisten: UnlistenFn[] = []
@@ -688,7 +678,7 @@ onMounted(async () => {
     /* running outside the Tauri shell */
   }
   await refresh()
-  if (status.value?.unlocked) selectFirst()
+  if (status.value?.unlocked) void selectFirst()
 })
 
 onBeforeUnmount(() => {
@@ -699,64 +689,85 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="flex h-full w-full min-w-0 overflow-hidden bg-background text-foreground">
-    <VaultGate
-      v-if="!unlocked"
-      :status="status"
-      :load-error="loadError"
-      :recovery-key="recoveryKey"
-      @created="onCreated"
-      @unlocked="onUnlocked"
-      @ack-recovery="recoveryKey = null; selectFirst()"
-    />
+    <NotesBrowser
+      ref="browserRef"
+      v-model:search="search"
+      v-model:project="projectFilter"
+      :rows="unlocked ? rows : []"
+      :scope="includeRegular ? 'all' : 'secret'"
+      :selected-key="creatingNew || !selectedId ? null : `${selectedKind}:${selectedId}`"
+      :project-names="projectNames"
+      :project-options="projectOptions"
+      :empty-store="rows.length === 0"
+      :locked="!unlocked"
+      :panel-open="!!(regularId || creatingNew || selected)"
+      @select="select($event.kind, $event.id)"
+      @reorder="(_kind, ids) => reorder(ids)"
+      @reload="reloadAll"
+    >
+      <template #gate>
+        <VaultGate
+          :status="status"
+          :load-error="loadError"
+          :recovery-key="recoveryKey"
+          @created="onCreated"
+          @unlocked="onUnlocked"
+          @ack-recovery="recoveryKey = null; selectFirst()"
+        />
+      </template>
+      <template #toolbar-extra>
+        <VaultMenu
+          v-if="unlocked"
+          :auto-lock-minutes="autoLockMinutes"
+          @set-auto-lock="setAutoLock"
+          @change-password="openPasswordDialog()"
+        />
+      </template>
+      <template #before>
+        <VaultListNotices
+          v-if="status"
+          v-model:merge-password="mergePassword"
+          :legacy-count="status.legacy_count"
+          :pending-count="status.pending_count"
+          :merging="merging"
+          @merge="merge"
+        />
+      </template>
+      <template #empty>
+        <div class="px-3 py-8 text-center">
+          <p class="text-xs text-muted-foreground">{{ t('secretNotes.empty') }}</p>
+          <p class="mt-1 text-2xs text-muted-foreground/70">{{ t('secretNotes.emptyHint') }}</p>
+        </div>
+      </template>
 
-    <template v-else-if="status">
-      <SecretNotesSidebar
-        ref="sidebarRef"
-        v-model:search="search"
-        v-model:project="projectFilter"
-        v-model:merge-password="mergePassword"
-        :rows="rows"
-        :scope="includeRegular ? 'all' : 'secret'"
-        :empty-vault="rows.length === 0"
-        :selected-key="creatingNew || !selectedId ? null : `${selectedKind}:${selectedId}`"
-        :project-options="projectOptions"
-        :project-names="projectNames"
-        :pinned="!!pinned"
-        :legacy-count="status.legacy_count"
-        :pending-count="status.pending_count"
-        :merging="merging"
-        :auto-lock-minutes="autoLockMinutes"
-        :show-pin="mode === 'window'"
-        @select="select($event.kind, $event.id)"
-        @add="startCreate"
-        @reorder="reorder"
-        @toggle-pin="emit('togglePin')"
-        @set-auto-lock="setAutoLock"
-        @lock="lockNow"
-        @merge="merge"
-        @change-password="openPasswordDialog()"
-      />
+      <template #panel>
+        <RegularNoteDetail
+          v-if="regularId"
+          ref="regularRef"
+          :key="regularId"
+          :note-id="regularId"
+          :next-key="nextKey"
+          @removed="selectKey"
+          @gone="selectKey(null)"
+          @open-secret="onMadeSecret"
+        />
 
-      <RegularNoteDetail
-        v-if="regularId"
-        ref="regularRef"
-        :key="regularId"
-        :note-id="regularId"
-        :next-key="nextKey"
-        @removed="selectKey"
-        @gone="selectKey(null)"
-        @open-secret="onMadeSecret"
-      />
-
-      <section v-else-if="creatingNew || selected" class="flex min-w-0 flex-1 flex-col">
-        <SecretNoteHeader
+        <SecretNoteDetail
+          v-else
+          ref="detailRef"
+          v-model:title="draftTitle"
+          v-model:body="draftContent"
+          v-model:fields="draftFields"
           :note="creatingNew ? null : selected"
-          :project-id="creatingNew ? draftProject : selected?.project_id ?? null"
+          :creating="creatingNew"
           :editing="editing"
+          :project-id="creatingNew ? draftProject : selected?.project_id ?? null"
+          :revealed="content"
+          :hide-in="hideIn"
+          :revealing="revealing"
           :can-save="canSave"
           :saving="saving"
-          :revealed="content !== null"
-          :revealing="revealing"
+          :too-large="tooLarge"
           @edit="startEdit"
           @cancel-edit="cancelEdit"
           @save="save"
@@ -767,67 +778,8 @@ onBeforeUnmount(() => {
           @copy="copy"
           @delete="remove"
         />
-
-        <!-- Editing: the fields fill the pane. -->
-        <div v-if="editing" class="flex min-h-0 flex-1 flex-col px-5 py-4" @keydown="onEditorKeydown">
-          <Input
-            ref="titleRef"
-            v-model="draftTitle"
-            class="mb-2 shrink-0 font-medium"
-            autocomplete="off"
-            spellcheck="false"
-            :placeholder="t('item.titlePlaceholder')"
-          />
-          <Textarea
-            ref="contentRef"
-            v-model="draftContent"
-            class="min-h-[8rem] flex-1 resize-none font-mono leading-relaxed"
-            autocomplete="off"
-            autocorrect="off"
-            autocapitalize="off"
-            spellcheck="false"
-            :placeholder="t('secretNotes.contentPlaceholder')"
-          />
-          <p v-if="tooLarge" class="mt-2 shrink-0 text-2xs text-destructive">{{ t('secretNotes.errors.too_large') }}</p>
-          <div v-else class="mt-2 flex shrink-0 justify-end">
-            <InfoTip :text="t('secretNotes.editHint', { save: '⌘/Ctrl+Enter', esc: 'Esc' })" />
-          </div>
-          <NoteFieldsSection v-if="creatingNew" v-model="draftFields" class="mt-2 shrink-0" />
-        </div>
-
-        <!-- Reading: hidden until revealed. -->
-        <div v-else class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          <template v-if="content !== null">
-            <p class="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground" aria-live="off">
-              <Timer class="h-4 w-4 shrink-0" aria-hidden="true" />
-              {{ t('secretNotes.autoHideIn', { n: hideIn }) }}
-            </p>
-            <pre class="select-text whitespace-pre-wrap break-words font-mono text-sm leading-relaxed">{{ content }}</pre>
-          </template>
-          <button
-            v-else
-            type="button"
-            class="flex w-full cursor-pointer flex-col items-center gap-1.5 rounded-md border border-dashed border-border/70 px-4 py-8 text-muted-foreground transition-colors hover:border-primary/50 hover:bg-accent/30 hover:text-foreground"
-            :disabled="revealing"
-            @click="reveal"
-          >
-            <Eye class="h-4 w-4" />
-            <span class="font-mono text-xs tracking-widest">••••••••••••</span>
-            <span class="text-2xs">{{ t('secretNotes.clickToReveal') }}</span>
-          </button>
-          <p class="mt-3 text-2xs text-muted-foreground">{{ t('secretNotes.revealHint', { n: REVEAL_SECS }) }}</p>
-        </div>
-      </section>
-
-      <div v-else class="flex min-w-0 flex-1 items-center justify-center p-6">
-        <div class="text-center">
-          <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-muted">
-            <ShieldCheck class="h-6 w-6 text-muted-foreground" />
-          </div>
-          <p class="max-w-xs text-xs text-muted-foreground">{{ t('secretNotes.noSelection') }}</p>
-        </div>
-      </div>
-    </template>
+      </template>
+    </NotesBrowser>
 
     <!-- Change password: re-encrypts the vault under a new key. -->
     <VaultPasswordDialog
@@ -837,6 +789,5 @@ onBeforeUnmount(() => {
       @changed="onPasswordChanged"
       @failed="refresh"
     />
-
   </div>
 </template>

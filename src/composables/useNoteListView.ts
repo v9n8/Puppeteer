@@ -4,11 +4,9 @@
 import { computed, reactive, watch, type Ref } from 'vue'
 import { useMinuteClock } from '@/composables/useMinuteClock'
 import {
-  activeFilterCount,
   canDragReorder,
   deadlineBucket,
   DEFAULT_STATUS_ORDER,
-  DEFAULT_VIEW_STATE,
   filterRows,
   filtersHiding,
   groupRows,
@@ -25,7 +23,7 @@ import {
 import type { NotesScope } from '@/lib/noteWork'
 
 /** `window.localStorage` itself throws when storage is blocked. */
-function viewStorage(): Storage | null {
+export function viewStorage(): Storage | null {
   try {
     return window.localStorage
   } catch {
@@ -87,8 +85,6 @@ export function useNoteListView(
     project: project.value,
   }))
 
-  const filterCount = computed(() => activeFilterCount(filters.value))
-
   /** Filtered, sorted, grouped; project groups in first-seen order (the caller sorts them by name). */
   const groups = computed(() =>
     groupRows(
@@ -105,13 +101,6 @@ export function useNoteListView(
 
   function toggleCollapsed(key: string) {
     view.collapsed = isCollapsed(key) ? view.collapsed.filter((k) => k !== key) : [...view.collapsed, key]
-  }
-
-  /** "Clear filters": every filter off, the project back to All projects. */
-  function clearFilters() {
-    revealed = null
-    view.filters = { ...DEFAULT_VIEW_STATE.filters, statuses: [], priorities: [] }
-    project.value = ''
   }
 
   function moveStatusKey(key: StatusKey, delta: -1 | 1) {
@@ -152,12 +141,11 @@ export function useNoteListView(
   return {
     view,
     now,
-    filterCount,
+    filters,
     groups,
     canDrag,
     isCollapsed,
     toggleCollapsed,
-    clearFilters,
     moveStatusKey,
     resetStatusOrder,
     reveal,

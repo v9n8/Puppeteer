@@ -8,7 +8,6 @@
     "range": "Date range",
     "later": "Later"
   },
-  "clearFilters": "Clear filters ({n})",
   "sortBy": "Sort by",
   "sort": {
     "deadline": "Deadline",
@@ -26,9 +25,23 @@
     "none": "None"
   },
   "statusOrder": "Status order",
-  "resetOrder": "Reset to default",
-  "moveUp": "Move up",
-  "moveDown": "Move down",
   "dragOff": "Drag to reorder needs Manual sort, Regular or Secret, and no grouping.",
-  "secretRow": "Secret note"
+  "secretRow": "Secret note",
+  "shownOfTotal": "{shown} of {total} notes shown",
+  "rail": {
+    "label": "Filters and sort",
+    "sortGroup": "Sort & group",
+    "other": "Other",
+    "linkedSecret": "Secret notes can't link to sessions",
+    "orderHint": "Drag, or press ↑ ↓, to reorder",
+    "reset": "Reset",
+    "setDefault": "Set as default",
+    "forget": "Clear my default, use the original",
+    "saved": "Saved as default",
+    "restored": "Reset to default",
+    "forgotten": "Back to the original default"
+  },
+  "chips": {
+    "remove": "Remove this filter"
+  }
 }

@@ -3,8 +3,11 @@
 // (scope Regular, components/items/ItemListPane.vue), the vault's secret notes
 // (Secret) or both in one list (All) — the last two in
 // components/secretNotes/SecretNotesPane.vue, behind the vault gate while the
-// vault is locked. Hosted by the main window (views/NotesView.vue) and by the one
-// Notes window (views/SecretNotesWindow.vue), which add Detach / Move back.
+// vault is locked. Both panes show the same frame (components/notes/NotesBrowser).
+// Hosted by the main window (views/NotesView.vue) and by the one Notes window
+// (views/SecretNotesWindow.vue), which add Detach / Move back. The header holds the
+// scope's note count, "+ New note" (the pane on screen decides where it is written),
+// Lock now while the vault is open and, in the window, the pin.
 //
 // The scope switch shows only when both features are on (lib/notesScope): no vault
 // means Regular only, the vault without regular notes means Secret only. Switching
@@ -17,17 +20,16 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { type UnlistenFn } from '@tauri-apps/api/event'
-import { Lock, TextSelect } from 'lucide-vue-next'
-import { Button, PageHeader, SegmentedControl } from '@/components/ui'
+import { Lock, Plus, TextSelect } from 'lucide-vue-next'
+import { Button, CountPill, PageHeader, SegmentedControl } from '@/components/ui'
+import WindowPinButton from '@/components/WindowPinButton.vue'
 import ItemListPane from '@/components/items/ItemListPane.vue'
 import SecretNotesPane from '@/components/secretNotes/SecretNotesPane.vue'
 import { setVaultOpenHere } from '@/composables/useVaultOpenGuard'
-import { pageCount } from '@/lib/pageCount'
 import { allowedScope, scopeOptions, type NotesFeatures, type NotesSelect } from '@/lib/notesScope'
 import type { NotesScope } from '@/lib/noteWork'
 import { onVaultChanged, vaultStatus } from '@/lib/secretVault'
 import { useFeaturesStore } from '@/stores/features'
-import { useNotesStore } from '@/stores/notes'
 
 const props = defineProps<{
   mode: 'main' | 'window'
@@ -50,7 +52,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const features = useFeaturesStore()
-const notesStore = useNotesStore()
 
 const on = computed<NotesFeatures>(() => ({
   notesOn: features.isOn('productivity.notes'),
@@ -78,8 +79,18 @@ watch([shown, regularProject, regularId, vaultProject], () =>
   ),
 )
 
-/** The vault is open on screen (main window): the selection bar is off, Lock now shows. */
+/** The vault is open on screen: Lock now shows (main window: the selection bar is off). */
 const vaultOpen = computed(() => inVault(shown.value) && !!vaultPane.value?.unlocked)
+
+/** The note count of the scope on screen (null: not loaded, or the vault locked). */
+const count = computed(() => (inVault(shown.value) ? vaultPane.value?.total : regularPane.value?.total) ?? null)
+/** Secret can only write into an open vault. */
+const canCreate = computed(() => shown.value !== 'secret' || vaultOpen.value)
+
+function startCreate() {
+  if (inVault(shown.value)) void vaultPane.value?.startCreate()
+  else regularPane.value?.startCreate()
+}
 
 /** An unsaved edit in the pane on screen is asked about; true = go ahead (a secret draft is dropped). */
 async function confirmLeave(): Promise<boolean> {
@@ -190,11 +201,7 @@ defineExpose({
 
 <template>
   <div class="flex h-full min-h-0 flex-col bg-background">
-    <PageHeader
-      v-if="mode === 'main'"
-      :title="t('item.navNotes')"
-      :count="shown === 'regular' ? pageCount(notesStore.loaded, notesStore.error, notesStore.notes.length) : null"
-    >
+    <PageHeader v-if="mode === 'main'" :title="t('item.navNotes')" :count="count">
       <template #meta>
         <SegmentedControl
           v-if="options.length"
@@ -216,11 +223,18 @@ defineExpose({
           <Lock class="h-4 w-4" aria-hidden="true" />
           <span class="max-[901px]:hidden">{{ t('secretNotes.lockNow') }}</span>
         </Button>
+        <Button size="sm" :disabled="!canCreate" @click="startCreate">
+          <Plus class="h-4 w-4" aria-hidden="true" />
+          {{ t('item.newNote') }}
+        </Button>
         <slot name="actions" />
       </template>
     </PageHeader>
     <header v-else class="flex h-10 shrink-0 items-center gap-2 border-b border-border/60 px-3">
-      <h1 class="min-w-0 flex-1 truncate text-sm font-semibold">{{ t('item.navNotes') }}</h1>
+      <div class="flex min-w-0 flex-1 items-center gap-2">
+        <h1 class="min-w-0 truncate text-sm font-semibold">{{ t('item.navNotes') }}</h1>
+        <CountPill v-if="count !== null">{{ count }}</CountPill>
+      </div>
       <SegmentedControl
         v-if="options.length"
         :model-value="shown"
@@ -230,6 +244,21 @@ defineExpose({
         :aria-label="t('notesScope.scopeLabel')"
         @update:model-value="applySelect({ scope: $event })"
       />
+      <Button
+        v-if="vaultOpen"
+        variant="ghost"
+        size="icon-sm"
+        :title="t('secretNotes.lockNow')"
+        :aria-label="t('secretNotes.lockNow')"
+        @click="vaultPane?.lockNow()"
+      >
+        <Lock class="h-3.5 w-3.5" />
+      </Button>
+      <Button size="xs" :disabled="!canCreate" @click="startCreate">
+        <Plus class="h-3.5 w-3.5" aria-hidden="true" />
+        {{ t('item.newNote') }}
+      </Button>
+      <WindowPinButton :pinned="!!pinned" @toggle="emit('togglePin')" />
       <slot name="actions" />
     </header>
 
@@ -240,22 +269,16 @@ defineExpose({
         v-model:project="regularProject"
         :initial-id="nextNoteId"
         :context-project-id="contextProject"
-        :pinned="pinned"
-        :hide-pin="mode === 'main'"
         @selected="regularId = $event"
-        @toggle-pin="emit('togglePin')"
         @open-secret="onOpenSecret"
       />
       <SecretNotesPane
         v-else
         ref="vaultPane"
-        :mode="mode"
         :project-id="contextProject"
         :note-id="nextNoteId"
         :include-regular="shown === 'all'"
-        :pinned="pinned"
         @project-filter="vaultProject = $event"
-        @toggle-pin="emit('togglePin')"
       />
     </div>
   </div>

@@ -1,7 +1,6 @@
 <script setup lang="ts" generic="T extends { id: string }">
-// Left pane of the list-detail screens (Servers, Rules, Skills, MCP) — the
-// same layout as the Notes window's ItemSidebar: search (+ toolbar slot for
-// icon buttons), "+ New" beside the search box (or, with a controls row, next
+// Left pane of the list-detail screens (Servers, Rules, Skills, MCP): search
+// (+ toolbar slot for icon buttons), "+ New" beside the search box (or, with a controls row, next
 // to those controls on the row below), an optional
 // segmented filter, then the rows in collapsible groups (remembered in
 // localStorage under `collapseKey`).

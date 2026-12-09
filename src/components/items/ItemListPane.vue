@@ -1,17 +1,18 @@
 <script setup lang="ts">
-// The Notes list in scope Regular — sidebar of notes, detail of the selected one
+// The Notes list in scope Regular — the Notes frame (components/notes/NotesBrowser:
+// rail, toolbar, list) with the detail of the selected note in its panel
 // (components/items/RegularNoteDetail.vue, which scope All shares) — inside the
 // Notes screen (components/notes/NotesWorkspace.vue), in the main window or its
 // own window. The host may drive the project filter.
 //
-//   ┌ sidebar: search · reload,              │ detail header: title /        │
-//   │ project filter + New, filters · view,  │ meta · [project][Sessions] |  │
-//   │ notes grouped (status by default)      │ ✎ (⧉) ⋯                       │
-//   │                                        │ body: markdown, or the inline │
-//   │                                        │ editor while editing          │
-//   └────────────────────────────────────────┴───────────────────────────────┘
+//   ┌ rail: filters,  │ search · project · reload  │ detail header: title /        │
+//   │ sort & group,   │ chips · shown/total        │ meta · [project][Sessions] |  │
+//   │ my default      │ notes grouped (status by   │ ✎ (⧉) ⋯                       │
+//   │                 │ default); a load error on  │ body: markdown, or the inline │
+//   │                 │ top with Retry             │ editor while editing          │
+//   └─────────────────┴────────────────────────────┴───────────────────────────────┘
 //
-// Creating stays in the capture window (lib/itemWindow, "+ New").
+// Creating stays in the capture window (lib/itemWindow, the host's "+ New note").
 //
 // A window is its own webview with its own store copy: ITEM_CHANGED (from the
 // capture window, the backend's link commands, the other windows) refetches; the
@@ -20,11 +21,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { StickyNote } from 'lucide-vue-next'
-import { EmptyState } from '@/components/ui'
-import ItemSidebar from '@/components/items/ItemSidebar.vue'
+import { RotateCw, StickyNote, Trash2 } from 'lucide-vue-next'
+import { Banner, Button, EmptyState } from '@/components/ui'
+import NotesBrowser from '@/components/notes/NotesBrowser.vue'
 import RegularNoteDetail from '@/components/items/RegularNoteDetail.vue'
-import { NO_PROJECT, noteListRow, type ListRow } from '@/lib/noteListView'
+import { NO_PROJECT, noteListRow, type ListRow, type RowGroup } from '@/lib/noteListView'
+import { pageCount } from '@/lib/pageCount'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useProjectsStore } from '@/stores/projects'
@@ -42,14 +44,10 @@ const props = defineProps<{
   initialId?: string | null
   /** The project the host was opened from: the default filter and "+ New" project. */
   contextProjectId?: string | null
-  pinned?: boolean
-  /** The main window's Notes screen: no pin button. */
-  hidePin?: boolean
 }>()
 
 const emit_ = defineEmits<{
   selected: [id: string | null]
-  togglePin: []
   /** Make secret: show the vault (`id` = the moved note, null = unlock or create it first). */
   openSecret: [id: string | null]
 }>()
@@ -58,7 +56,7 @@ const emit_ = defineEmits<{
 const kind: ItemKind = 'note'
 const contextProjectId = ref<string | null>(props.contextProjectId ?? null)
 
-// ── Sidebar: search + project filter; the list (NoteListPanel) filters the rest ──
+// ── Toolbar: search + project filter; the frame (NotesBrowser) filters the rest ──
 
 const search = ref('')
 /** '' = all projects, NO_PROJECT = items without one, else a project id. */
@@ -71,9 +69,9 @@ const loadError = computed(() => notes.error)
 // so the index is the rank the Manual sort needs, already updated before a refetch.
 const allRows = computed<ListRow[]>(() => notes.notes.map((n, i) => noteListRow({ ...n, position: i })))
 
-const sidebarRef = ref<InstanceType<typeof ItemSidebar> | null>(null)
+const browserRef = ref<InstanceType<typeof NotesBrowser> | null>(null)
 /** The rows the list shows (filters, search, sort and groups applied), in its order. */
-const visibleRows = computed<ListRow[]>(() => sidebarRef.value?.visibleRows ?? allRows.value)
+const visibleRows = computed<ListRow[]>(() => browserRef.value?.visibleRows ?? allRows.value)
 
 /** Persist a drag in the list: `ids` is every note in its new order. */
 async function reorder(ids: string[]) {
@@ -141,7 +139,7 @@ async function select(id: string | null) {
 
 /** Make a row visible under the filters (an item opened from elsewhere). */
 function revealRow(id: string) {
-  sidebarRef.value?.reveal(id)
+  browserRef.value?.reveal(`note:${id}`)
 }
 
 /** The detail deleted its note: the row it was handed, else the first one. */
@@ -166,7 +164,7 @@ function announce() {
 }
 
 /**
- * Delete a folder as the sidebar shows it: the items of the project (null =
+ * Delete a folder as the list shows it: the items of the project (null =
  * "No project") that pass the current filters and search — hidden ones stay.
  */
 async function removeGroup(projectId: string | null, label: string) {
@@ -189,6 +187,14 @@ async function removeGroup(projectId: string | null, label: string) {
   announce()
 }
 
+const PROJECT_GROUP = 'project:'
+
+/** A project group's 🗑: its project id, null for "No project". */
+function deleteFolder(group: RowGroup, label: string) {
+  const id = group.key.slice(PROJECT_GROUP.length)
+  void removeGroup(id === 'none' ? null : id, label)
+}
+
 function openCreate() {
   const scoped = projectFilter.value && projectFilter.value !== NO_PROJECT ? projectFilter.value : null
   void openItemCreateWindow({ projectId: scoped ?? contextProjectId.value })
@@ -196,7 +202,7 @@ function openCreate() {
 
 // ── Reload / events ─────────────────────────────────────────────────────────
 
-/** The first load is done (until then the sidebar shows placeholders). */
+/** The first load is done (until then the list shows placeholders). */
 const ready = ref(false)
 const reloading = ref(false)
 async function refresh() {
@@ -268,6 +274,10 @@ defineExpose({
   selectFresh,
   setScope,
   confirmDiscard,
+  /** The host's "+ New note": the capture window. */
+  startCreate: openCreate,
+  /** The scope's note count for the host's header (null until loaded). */
+  total: computed(() => pageCount(notes.loaded, notes.error, notes.notes.length)),
   /** An edit with unsaved changes is open. */
   hasUnsavedEdit: () => !!detailRef.value?.hasUnsavedEdit(),
 })
@@ -280,43 +290,71 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 w-full overflow-hidden bg-background text-foreground">
-    <ItemSidebar
-      ref="sidebarRef"
-      v-model:search="search"
-      v-model:project="projectFilter"
-      :rows="allRows"
-      :empty-store="emptyStore"
-      :selected-id="selectedId"
-      :project-options="projectOptions"
-      :project-names="projectNames"
-      :error="loadError"
-      :pinned="!!pinned"
-      :hide-pin="hidePin"
-      :reloading="reloading"
-      :loading="!ready"
-      @select="select"
-      @add="openCreate"
-      @delete-group="removeGroup"
-      @reorder="reorder"
-      @toggle-pin="emit_('togglePin')"
-      @reload="reloadAll"
-      @retry="reloadAll"
-    />
-    <!-- Keyed by note: another note is a fresh detail. It stays while its note
-         vanishes, to rescue an unsaved draft and hand the selection on. -->
-    <RegularNoteDetail
-      v-if="selectedId"
-      ref="detailRef"
-      :key="selectedId"
-      :note-id="selectedId"
-      :next-key="nextKey"
-      @removed="onRemoved"
-      @gone="show(visibleRows[0]?.id ?? null)"
-      @open-secret="emit_('openSecret', $event)"
-    />
-    <div v-if="!hasSelected" class="flex min-w-0 flex-1 items-center justify-center p-6">
-      <EmptyState :icon="StickyNote" :hint="t('item.noSelectionNote')" />
-    </div>
-  </div>
+  <NotesBrowser
+    ref="browserRef"
+    v-model:search="search"
+    v-model:project="projectFilter"
+    :rows="allRows"
+    scope="regular"
+    :selected-key="selectedId ? `note:${selectedId}` : null"
+    :project-names="projectNames"
+    :project-options="projectOptions"
+    :loading="!ready && !loadError"
+    :empty-store="emptyStore && !loadError"
+    :reloading="reloading"
+    :panel-open="!!selectedId"
+    @select="select($event.id)"
+    @reorder="(_kind, ids) => reorder(ids)"
+    @reload="reloadAll"
+  >
+    <template #before>
+      <Banner v-if="loadError" tone="destructive" class="mb-2">
+        {{ loadError }}
+        <template #actions>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            :title="t('item.reload')"
+            :aria-label="t('item.reload')"
+            @click="reloadAll"
+          >
+            <RotateCw class="h-3 w-3" />
+          </Button>
+        </template>
+      </Banner>
+    </template>
+    <template #empty>
+      <EmptyState :icon="StickyNote" :title="t('item.emptyNote')" :hint="t('item.emptyNoteHint')" />
+    </template>
+    <template #group-actions="{ group, label }">
+      <Button
+        v-if="group.key.startsWith(PROJECT_GROUP)"
+        variant="destructive-ghost"
+        size="icon-xs"
+        class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover/folder:opacity-100"
+        :title="t('item.deleteFolder')"
+        :aria-label="t('item.deleteFolder')"
+        @click="deleteFolder(group, label)"
+      >
+        <Trash2 class="h-3 w-3" />
+      </Button>
+    </template>
+    <template #panel>
+      <!-- Keyed by note: another note is a fresh detail. It stays while its note
+           vanishes, to rescue an unsaved draft and hand the selection on. -->
+      <RegularNoteDetail
+        v-if="selectedId"
+        ref="detailRef"
+        :key="selectedId"
+        :note-id="selectedId"
+        :next-key="nextKey"
+        @removed="onRemoved"
+        @gone="show(visibleRows[0]?.id ?? null)"
+        @open-secret="emit_('openSecret', $event)"
+      />
+      <div v-if="!hasSelected" class="flex min-w-0 flex-1 items-center justify-center p-6">
+        <EmptyState :icon="StickyNote" :hint="t('item.noSelectionNote')" />
+      </div>
+    </template>
+  </NotesBrowser>
 </template>
