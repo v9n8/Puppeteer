@@ -6,6 +6,7 @@
 // `@/` imports so it can be unit-tested with `node --test`.
 import { isAgentToolName, latestSubagentTool, subagentStepCount, type SubagentGroups } from './subagentGroups.ts'
 import { taskDoing, type TaskDoing } from './taskActivity.ts'
+import { subagentTier } from './subagentModel.ts'
 import type { BgTask } from './backgroundTasks.ts'
 import type { TaskProgress } from './streamEvents.ts'
 
@@ -18,6 +19,7 @@ interface EntryLike {
   sub?: boolean
   task?: TaskProgress
   elapsedSecs?: number
+  agentModel?: string
 }
 
 /** `stale`: running, but nothing about it changed for a while (lib/subagentQuiet). */
@@ -49,6 +51,9 @@ export interface SubagentRow {
   doing?: TaskDoing
   /** How long a `stale` row has shown no change. */
   quietMs?: number
+  /** Its model and the effort its call asked for (lib/subagentModel); unknown for a task with no card loaded. */
+  model?: string
+  effort?: string
 }
 
 export interface SubagentListContext {
@@ -107,6 +112,7 @@ export function subagentRows(
       toolUses: e.task?.toolUses,
       tokens: e.task?.tokens,
       doing: state === 'running' ? taskDoing(e.task) ?? (latest ? { text: latest, isSummary: false } : undefined) : undefined,
+      ...subagentTier(e),
     })
   }
   for (const t of tasks) {

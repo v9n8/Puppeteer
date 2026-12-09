@@ -12,6 +12,7 @@ import { elapsedLabel } from '@/lib/backgroundTasks'
 import { formatActivityDuration } from '@/lib/turnActivity'
 import { formatTokensShort } from '@/lib/contextLimits'
 import { isActive, type SubagentRow, type SubagentState } from '@/lib/subagentList'
+import { tierLabel } from '@/lib/subagentModel'
 import SubagentStateIcon from './SubagentStateIcon.vue'
 import SubagentDetail from './SubagentDetail.vue'
 import { useRunSession } from './useRunSession'
@@ -47,6 +48,8 @@ function metaOf(r: SubagentRow): string {
   const parts: string[] = []
   if (r.card !== undefined) parts.push(t('streamLog.activity.steps', r.steps))
   if (r.tokens) parts.push(t('streamLog.tokensSuffix', { tokens: formatTokensShort(r.tokens) }))
+  const tier = tierLabel(r)
+  if (tier) parts.push(tier)
   return parts.join(' · ')
 }
 const canStop = (r: SubagentRow) => r.background && isActive(r.state) && !!r.taskId

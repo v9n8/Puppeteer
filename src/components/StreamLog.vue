@@ -38,6 +38,7 @@ import {
   activityMatches, activityOpen, formatActivityDuration, subagentFindHits, turnActivity, type TurnActivity, type TurnActivityMap,
 } from '@/lib/turnActivity'
 import { isAgentToolName as isAgentTool, latestSubagentTool, subagentGroups } from '@/lib/subagentGroups'
+import { agentTierLabel } from '@/lib/subagentModel'
 import { thinkingFindHits } from '@/lib/thinkingFold'
 import { applyStepsCommand } from '@/lib/stepsCommand'
 import { hasThinkingText } from '@/lib/turnModel'
@@ -1374,6 +1375,7 @@ function toolResult(e: StreamEntry): unknown {
           <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': expanded[i] }" />
           <Bot class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ agentInfo(entry.input).subagent || t('streamLog.agent') }}</span>
+          <span v-if="agentTierLabel(entry)" class="text-2xs font-mono shrink-0 text-foreground/45">{{ agentTierLabel(entry) }}</span>
           <span class="text-2xs text-foreground/60 truncate">{{ agentInfo(entry.input).description }}</span>
           <span
             v-if="entry.task && taskProgressText(entry.task)"

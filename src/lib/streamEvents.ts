@@ -95,6 +95,8 @@ export type StreamEntry =
       endedAt?: number
       /** The subagent / background task this call started (`task_started`, `task_progress`). */
       task?: TaskProgress
+      /** An Agent call's sub-agent: the model its latest message names (UX-140). */
+      agentModel?: string
     }
   | {
       kind: 'result'
@@ -201,6 +203,19 @@ function progressToolId(toolIndex: Map<string, number>, e: Record<string, unknow
   const parent = e.parent_tool_use_id
   if (e.heartbeat === true && typeof parent === 'string' && toolIndex.has(parent)) return parent
   return null
+}
+
+/**
+ * Only a sub-agent's own messages say which model it runs on: keep it on its
+ * Agent call. The latest wins, so a switch to the fallback model shows. A
+ * `<synthetic>` message (an API error the CLI writes) names no real model.
+ */
+function noteAgentModel(state: Pick<StreamState, 'entries' | 'toolIndex'>, parent: unknown, model: unknown) {
+  if (typeof parent !== 'string' || typeof model !== 'string' || !model || model.startsWith('<')) return
+  const idx = state.toolIndex.get(parent)
+  const entry = idx === undefined ? undefined : state.entries[idx]
+  // New object, not a mutation: StreamLog's v-memo keys on entry identity.
+  if (idx !== undefined && entry?.kind === 'tool' && entry.agentModel !== model) state.entries[idx] = { ...entry, agentModel: model }
 }
 
 /**
@@ -368,6 +383,7 @@ export function applyStreamEvent(
     }
     const mainThread = e.parent_tool_use_id == null
     const subFlag = mainThread ? {} : subagentFlags(e.parent_tool_use_id)
+    if (!mainThread) noteAgentModel(state, e.parent_tool_use_id, message?.model)
     // The SDK sends a message one content block per event, all with the same
     // id: number its text blocks across those events.
     const mid = typeof message?.id === 'string' && message.id ? message.id : undefined

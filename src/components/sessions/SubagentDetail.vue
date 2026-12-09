@@ -17,6 +17,7 @@ import { toolStyle as toolLook, type ToolIconName } from '@/lib/toolStyle'
 import { hrefFileRef } from '@/lib/fileLinks'
 import { formatActivityDuration } from '@/lib/turnActivity'
 import { isActive, type SubagentRow } from '@/lib/subagentList'
+import { tierLabel } from '@/lib/subagentModel'
 import { transcriptAnswer, transcriptSteps } from '@/lib/subagentDisk'
 import { IS_AGENTS_WINDOW } from '@/lib/windowMode'
 import SubagentGroup from './SubagentGroup.vue'
@@ -107,6 +108,7 @@ function onResultClick(e: MouseEvent) {
         <SubagentStateIcon :state="row.state" />
         <span class="shrink-0 font-mono font-semibold text-foreground/80">{{ row.type || t('streamLog.agent') }}</span>
         <span class="text-2xs text-foreground/50">{{ t(`agents.state.${row.state}`) }}</span>
+        <span v-if="tierLabel(row)" class="ml-auto truncate font-mono text-2xs text-foreground/50" :title="row.model">{{ tierLabel(row) }}</span>
       </div>
       <p class="text-xs text-foreground/80">{{ row.description }}</p>
       <p v-if="row.doing" class="text-2xs text-foreground/60">{{ row.doing.text }}</p>
