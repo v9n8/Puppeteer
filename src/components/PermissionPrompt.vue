@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ShieldAlert, Check, FileEdit, HelpCircle, ChevronLeft, ChevronRight, ClipboardList, AlertTriangle, Bot, Info, MessageSquareText } from 'lucide-vue-next'
 import { Button, Checkbox, InfoTip } from '@/components/ui'
 import { canRememberPermission } from '@/lib/permissionMemory'
-import { isActivationTarget } from '@/lib/permissionKeys'
+import { isActivationTarget, keyGuard } from '@/lib/permissionKeys'
 import { permissionDiffParts, permissionHeadline } from '@/lib/permissionImpact'
 import { brokerAccounts, brokerHeadline, brokerReasonText, isBrokerRequest, type BrokerPromptInfo } from '@/lib/brokerCommand'
 import { engineLabel, permissionOriginParts, type PermissionAgent } from '@/lib/permissionOrigin'
@@ -299,8 +299,38 @@ const originParts = computed(() => [
 // The panel grabs focus when it appears so its keydown handler receives keys
 // without stealing them from the composer when the user clicks back into it.
 const rootEl = ref<HTMLElement | null>(null)
+
+// Grabbing focus means an Enter typed for another app can land here, so keys are
+// ignored for a moment after the prompt shows or comes back. Inline hosts never
+// steal focus and stay unguarded.
+let armedAt = Number.NEGATIVE_INFINITY
+function armKeyGuard() {
+  if (props.autofocus) armedAt = performance.now()
+}
+// A focused button would still turn a stray Enter/Space into a click (unguarded), so on
+// re-arm focus moves back to the panel. Text fields stay: typing there decides nothing.
+function rearmKeyGuard() {
+  armKeyGuard()
+  if (!props.autofocus) return
+  const active = document.activeElement as HTMLElement | null
+  const isTextField = active?.tagName === 'INPUT' || active?.tagName === 'TEXTAREA' || active?.isContentEditable
+  if (isActivationTarget(active) && !isTextField) rootEl.value?.focus()
+}
+function onVisibility() {
+  if (document.visibilityState === 'visible') rearmKeyGuard()
+}
+watch(() => props.request.request_id, rearmKeyGuard)
+
 onMounted(() => {
-  if (props.autofocus) rootEl.value?.focus()
+  armKeyGuard()
+  if (!props.autofocus) return
+  rootEl.value?.focus()
+  window.addEventListener('focus', rearmKeyGuard)
+  document.addEventListener('visibilitychange', onVisibility)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('focus', rearmKeyGuard)
+  document.removeEventListener('visibilitychange', onVisibility)
 })
 
 function isEditableTarget(e: KeyboardEvent): boolean {
@@ -311,6 +341,7 @@ function isEditableTarget(e: KeyboardEvent): boolean {
 
 function onKeydown(e: KeyboardEvent) {
   if (e.isComposing || e.keyCode === 229) return // mid-IME composition
+  if (keyGuard(performance.now(), armedAt) === 'blocked') return
   const editable = isEditableTarget(e)
   // Enter on a focused button / <summary> / link (reached with Tab) activates that
   // element; it must not also count as "Allow", or Tab → "Deny" → Enter would allow.

@@ -9,3 +9,12 @@ export function isActivationTarget(target: unknown): boolean {
   if (!el || typeof el.closest !== 'function') return false
   return el.isContentEditable === true || el.closest(ACTIVATABLE) !== null
 }
+
+// Keys pressed this soon after the prompt appears or regains focus were typed for
+// another app (the window steals focus), so they must not decide the request.
+export const KEY_GUARD_MS = 500
+export type KeyGuardState = 'blocked' | 'open'
+
+export function keyGuard(now: number, armedAt: number, ms = KEY_GUARD_MS): KeyGuardState {
+  return now - armedAt < ms ? 'blocked' : 'open'
+}
