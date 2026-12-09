@@ -61,7 +61,7 @@ pub struct StorageStats {
 }
 
 fn home() -> Option<PathBuf> {
-    std::env::var("HOME").ok().map(PathBuf::from)
+    crate::home::home_dir()
 }
 
 /// `.jsonl` transcript predicate used by both Claude and Codex session stores.

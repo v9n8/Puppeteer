@@ -47,7 +47,7 @@ pub async fn categories(db: &Db, app_data: &Path) -> Vec<StorageCategory> {
     let freeable = freeable_bytes(db).await;
     let inputs = Inputs {
         app_data: app_data.to_path_buf(),
-        home: std::env::var_os("HOME").map(PathBuf::from),
+        home: crate::home::home_dir(),
         temp: std::env::temp_dir(),
         accounts,
         trashed: trashed.into_iter().flat_map(|(id, project, transcript)| run_files(&project, &id, transcript)).collect(),

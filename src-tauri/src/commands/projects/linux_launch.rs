@@ -102,7 +102,7 @@ fn spawn(launch: Launch, what: &str) -> Result<(), String> {
 
 #[cfg(target_os = "linux")]
 pub(super) fn open_editor(path: &str, file: Option<&str>) -> Result<(), String> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = crate::home::home_dir();
     let flatpak_has = |id: &str| {
         flatpak_app_dirs(home.as_deref(), id)
             .iter()

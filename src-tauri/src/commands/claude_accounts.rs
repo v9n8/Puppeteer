@@ -101,7 +101,7 @@ fn global_claude_dir() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("CLAUDE_CONFIG_DIR").filter(|d| !d.is_empty()) {
         return Some(PathBuf::from(dir));
     }
-    std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".claude"))
+    crate::home::home_dir().map(|h| h.join(".claude"))
 }
 
 /// Link the global config entries into an account's config dir. Runs on create,
@@ -526,7 +526,7 @@ pub async fn login_claude_account(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    if let Ok(home) = std::env::var("HOME") {
+    if let Some(home) = crate::home::home_dir() {
         cmd.current_dir(home);
     }
     apply_claude_config_dir(&mut cmd, Some(&account.config_dir));

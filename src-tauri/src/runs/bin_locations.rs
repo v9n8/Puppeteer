@@ -159,7 +159,7 @@ pub(crate) fn install_dirs_here(tool: Tool) -> Vec<PathBuf> {
 }
 
 fn nvm_versions_here() -> Vec<String> {
-    let Some(home) = std::env::var_os("HOME") else {
+    let Some(home) = crate::home::home_dir() else {
         return Vec::new();
     };
     std::fs::read_dir(Path::new(&home).join(".nvm/versions/node"))

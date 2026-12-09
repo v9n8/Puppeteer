@@ -460,7 +460,7 @@ pub async fn login_codex_account(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    if let Some(home) = std::env::var_os("HOME") {
+    if let Some(home) = crate::home::home_dir() {
         cmd.current_dir(home);
     }
 

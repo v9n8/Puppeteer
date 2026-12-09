@@ -66,7 +66,7 @@ pub fn on_features_changed(app: &AppHandle, change: &Change<'_>) {
 async fn follow(db: Pool<Sqlite>, app: AppHandle) {
     let mut slot = WATCHER.lock().await;
     *slot = None;
-    let Some(home) = std::env::var_os("HOME") else {
+    let Some(home) = crate::home::home_dir() else {
         return;
     };
     let claude = features::is_on(&db, CLAUDE_MIRROR).await;

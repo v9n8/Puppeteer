@@ -45,7 +45,7 @@ struct ConfigSection {
 fn aws_config_path() -> Option<PathBuf> {
     // Always target the canonical `~/.aws/config`; ignore any AWS_CONFIG_FILE
     // override (it may be an ephemeral per-run sandbox config).
-    let home = std::env::var_os("HOME")?;
+    let home = crate::home::home_dir()?;
     Some(PathBuf::from(home).join(".aws").join("config"))
 }
 

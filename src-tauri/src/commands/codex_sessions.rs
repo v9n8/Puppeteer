@@ -39,7 +39,7 @@ pub(crate) fn codex_sessions_root() -> Option<PathBuf> {
 pub(crate) fn sessions_root_for(home: Option<&str>) -> Option<PathBuf> {
     match home.map(str::trim).filter(|h| !h.is_empty()) {
         Some(home) => Some(Path::new(home).join("sessions")),
-        None => std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".codex").join("sessions")),
+        None => crate::home::home_dir().map(|h| h.join(".codex").join("sessions")),
     }
 }
 

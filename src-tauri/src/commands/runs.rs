@@ -1056,7 +1056,7 @@ pub async fn create_handoff_run(
 
     if crate::runs::handoff::codex_import_enabled() && src.engine == "claude" && target_engine == "codex" {
         let cwd = src.worktree_path.as_deref().or(src.session_cwd.as_deref()).unwrap_or(&src.project_path);
-        let source = std::env::var_os("HOME").and_then(|home| {
+        let source = crate::home::home_dir().and_then(|home| {
             crate::runs::handoff::claude_import_source(Path::new(&home), cwd, src.session_id.as_deref().unwrap_or(""))
         });
         match source {
@@ -1192,7 +1192,7 @@ pub async fn rename_run(db: State<'_, Db>, run_id: String, title: String) -> Res
 }
 
 fn global_claude_transcript_path(project_path: &str, session_id: &str) -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
+    let home = crate::home::home_dir()?;
     Some(
         PathBuf::from(home)
             .join(".claude")

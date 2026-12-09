@@ -37,7 +37,7 @@ pub(crate) fn encode_project_dir(path: &str) -> String {
 }
 
 pub(crate) fn claude_sessions_dir(project_path: &str) -> Option<PathBuf> {
-    let home = std::env::var("HOME").ok()?;
+    let home = crate::home::home_dir()?;
     let dir = Path::new(&home)
         .join(".claude")
         .join("projects")

@@ -1247,7 +1247,7 @@ async fn collect(
         response_styles,
         session_flags: crate::commands::session_flags_backup::collect(db).await?,
         archived_runs: crate::commands::run_archive_backup::collect(db).await?,
-        home_dir: std::env::var("HOME").ok().filter(|h| !h.is_empty()),
+        home_dir: crate::home::home_dir().map(|h| h.to_string_lossy().into_owned()),
         secrets: None,
     };
     Ok((bundle, secret))
@@ -1822,7 +1822,7 @@ async fn apply_bundle(
     policy: Option<&RemoteFs>,
     mut report: ImportReport,
 ) -> ImportReport {
-    remap_bundle_paths(&mut bundle, std::env::var("HOME").ok().as_deref());
+    remap_bundle_paths(&mut bundle, crate::home::home_dir().map(|h| h.to_string_lossy().into_owned()).as_deref());
 
     let features_before = crate::features::commands::load(db).await;
     import_settings(db, &bundle, policy.is_some(), &mut report).await;

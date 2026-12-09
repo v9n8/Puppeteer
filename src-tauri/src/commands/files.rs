@@ -118,7 +118,7 @@ fn stat_within(project_path: &str, paths: &[String], policy: Option<&RemoteFs>) 
 /// the file viewer is allowed to read them even though they sit outside any
 /// project directory.
 fn transcript_root_allows(path: &Path) -> bool {
-    let Ok(home) = std::env::var("HOME") else {
+    let Some(home) = crate::home::home_dir() else {
         return false;
     };
     let home = Path::new(&home);
@@ -135,7 +135,7 @@ fn transcript_root_allows(path: &Path) -> bool {
 /// but they're the user's own files and the viewer is a read-only preview, so we
 /// allow previewing them. Keeps system directories (`/etc`, `/var`, …) off-limits.
 fn home_allows(path: &Path) -> bool {
-    let Ok(home) = std::env::var("HOME") else {
+    let Some(home) = crate::home::home_dir() else {
         return false;
     };
     Path::new(&home)

@@ -118,7 +118,7 @@ impl Ctx {
         registry: RunRegistry,
         conductor: Option<crate::conductor::ConductorState>,
     ) -> Self {
-        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let home = crate::home::home_dir();
         Self { db, app_data, home, temp: std::env::temp_dir(), now: Utc::now(), days, manual: false, registry, conductor }
     }
 

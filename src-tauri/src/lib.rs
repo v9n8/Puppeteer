@@ -10,6 +10,7 @@ mod features;
 mod github;
 mod gitlab;
 mod handlers;
+mod home;
 mod import;
 mod inbox_api;
 mod item_links;

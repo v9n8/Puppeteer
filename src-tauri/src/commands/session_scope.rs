@@ -70,8 +70,8 @@ pub(crate) fn transcript_cwd(file: &Path) -> Option<String> {
 /// The `projects/` folders Claude files transcripts under: `~/.claude`'s and
 /// every managed account's (AC-011).
 pub(crate) async fn store_roots(db: &sqlx::SqlitePool) -> Vec<PathBuf> {
-    let mut roots: Vec<PathBuf> = std::env::var_os("HOME")
-        .map(|home| PathBuf::from(home).join(".claude").join("projects"))
+    let mut roots: Vec<PathBuf> = crate::home::home_dir()
+        .map(|home| home.join(".claude").join("projects"))
         .into_iter()
         .collect();
     roots.extend(

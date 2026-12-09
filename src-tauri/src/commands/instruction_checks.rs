@@ -60,7 +60,7 @@ pub async fn get_instruction_warnings(
         .map_err(|e| format!("Project not found: {}", e))?;
     let path: String = row.get("path");
     let codex_home = codex_home();
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = crate::home::home_dir();
     let mut warnings = check_project(Path::new(&path), codex_home.as_deref(), home.as_deref());
 
     // Every place Puppeteer would install this project's skills/rules.
@@ -125,7 +125,7 @@ pub(crate) fn codex_home() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("CODEX_HOME") {
         return Some(PathBuf::from(dir));
     }
-    std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".codex"))
+    crate::home::home_dir().map(|h| h.join(".codex"))
 }
 
 pub fn check_project(project: &Path, codex_home: Option<&Path>, home: Option<&Path>) -> Vec<InstructionWarning> {

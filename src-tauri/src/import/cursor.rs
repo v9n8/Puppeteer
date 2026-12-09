@@ -135,7 +135,7 @@ fn importable_servers(report: &mut ScanReport, path: &Path, root: &Path, scope: 
 pub(super) fn folder_vars(root: &Path, scope: Scope) -> Vec<(&'static str, String)> {
     let sep = std::path::MAIN_SEPARATOR_STR.to_string();
     let mut vars = vec![("${pathSeparator}", sep.clone()), ("${/}", sep)];
-    let home = if scope == Scope::Global { Some(root.to_path_buf()) } else { std::env::var_os("HOME").map(PathBuf::from) };
+    let home = if scope == Scope::Global { Some(root.to_path_buf()) } else { crate::home::home_dir() };
     if let Some(home) = home {
         vars.push(("${userHome}", home.display().to_string()));
     }
