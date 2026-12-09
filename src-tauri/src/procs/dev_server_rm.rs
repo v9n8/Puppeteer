@@ -10,10 +10,17 @@
 //! of the same pid in the process snapshot: a pid reused between the two reads
 //! drops out. The matchers are pure (no `cfg`); only the API shim is
 //! Windows-only. No process is started and no shell is run.
+//!
+//! A list asks about every log at once: one session per log (`RmGetList` names
+//! the holders of all registered files together, not which file each holds),
+//! all in parallel under one time budget, and one process snapshot.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::sync::{mpsc, Mutex};
+use std::time::{Duration, Instant};
 
 /// A user shell holds the log only because it runs the command; it is never
 /// the server, even when the entry's command is one.
@@ -36,20 +43,25 @@ pub(crate) fn server_stems(command: &str) -> Vec<String> {
     stems
 }
 
-/// Of `found` (`(pid, start ticks)` from the Restart Manager), the pids that
-/// are the server: listed in `procs` (`(pid, created ticks, image)`) with the
-/// same start time and an image named like one of `stems`. Never pid 0..=4
-/// (Idle, System) or `me`. Sorted.
-pub(crate) fn rm_servers(found: &[(u32, u64)], procs: &[(u32, u64, String)], stems: &[String], me: u32) -> Vec<u32> {
-    let pids: BTreeSet<u32> = found
+/// Of `found` (`(pid, start ticks)` from the Restart Manager), the holders
+/// that are the server: listed in `procs` (`(pid, created ticks, image)`) with
+/// the same start time and an image named like one of `stems`. Never pid 0..=4
+/// (Idle, System) or `me`. Sorted by pid.
+pub(crate) fn rm_servers(
+    found: &[(u32, u64)],
+    procs: &[(u32, u64, String)],
+    stems: &[String],
+    me: u32,
+) -> Vec<(u32, u64)> {
+    let servers: BTreeSet<(u32, u64)> = found
         .iter()
         .filter(|(pid, _)| *pid > 4 && *pid != me)
         .filter(|(pid, start)| {
             procs.iter().any(|(p, created, image)| p == pid && created == start && stems.contains(&image_stem(image)))
         })
-        .map(|(pid, _)| *pid)
+        .copied()
         .collect();
-    pids.into_iter().collect()
+    servers.into_iter().collect()
 }
 
 /// The lookup from its two OS reads: `holders` (the Restart Manager answer)
@@ -60,7 +72,7 @@ pub(crate) fn log_servers(
     procs: impl FnOnce() -> Option<Vec<(u32, u64, String)>>,
     command: &str,
     me: u32,
-) -> Option<Vec<u32>> {
+) -> Option<Vec<(u32, u64)>> {
     let found = holders()?;
     if found.is_empty() {
         return Some(Vec::new());
@@ -68,12 +80,97 @@ pub(crate) fn log_servers(
     Some(rm_servers(&found, &procs()?, &server_stems(command), me))
 }
 
+/// [`log_servers`] of many logs: `found` holds each log's Restart Manager
+/// answer, `commands` its entry's command, in the same order. The snapshot is
+/// read once, and only when some log has a holder.
+pub(crate) fn log_servers_many(
+    found: Vec<Option<Vec<(u32, u64)>>>,
+    procs: impl FnOnce() -> Option<Vec<(u32, u64, String)>>,
+    commands: &[String],
+    me: u32,
+) -> Vec<Option<Vec<(u32, u64)>>> {
+    let held = found.iter().any(|f| f.as_ref().is_some_and(|v| !v.is_empty()));
+    let snapshot = if held { procs() } else { None };
+    found.into_iter().zip(commands).map(|(f, command)| log_servers(|| f, || snapshot.clone(), command, me)).collect()
+}
+
+/// Stop's targets from the servers found: each pid with the stamp of its
+/// creation time (the text `win_ps` compares), so Stop's own snapshot matches
+/// only the same process. A creation time with no stamp drops the pid: an
+/// empty stamp would match any process with that pid.
+pub(crate) fn stamped(servers: &[(u32, u64)]) -> Vec<(u32, String)> {
+    servers.iter().filter_map(|(pid, created)| Some((*pid, super::win_ps::stamp(*created)?))).collect()
+}
+
+/// A blocking OS read, run on its own thread by [`answers_within`].
+pub(crate) type Job<T> = Box<dyn FnOnce() -> Option<T> + Send>;
+
+/// Each job's answer, in order, all run in parallel under one budget: the
+/// call returns when every job answered or `wait` has passed. A job still
+/// running then reads `None` and finishes on its own (a blocking OS call cannot
+/// be cancelled); a job whose thread starts after the budget never runs.
+pub(crate) fn answers_within<T: Send + 'static>(jobs: Vec<Job<T>>, wait: Duration) -> Vec<Option<T>> {
+    let deadline = Instant::now() + wait;
+    let (tx, rx) = mpsc::channel();
+    let mut out: Vec<Option<T>> = jobs.iter().map(|_| None).collect();
+    for (i, job) in jobs.into_iter().enumerate() {
+        let tx = tx.clone();
+        let spawned = std::thread::Builder::new().name("dev-server-holders".into()).spawn(move || {
+            if Instant::now() < deadline {
+                let _ = tx.send((i, job()));
+            }
+        });
+        if let Err(e) = spawned {
+            tracing::warn!(event = "dev_server_lookup_thread_failed", error = %e, "cannot tell who writes one log");
+        }
+    }
+    drop(tx);
+    let mut left = out.len();
+    while left > 0 {
+        // A zero wait still takes an answer that is already in.
+        match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok((i, answer)) => {
+                out[i] = answer;
+                left -= 1;
+            }
+            Err(_) => break,
+        }
+    }
+    out
+}
+
+/// Logs whose Restart Manager lookup is still running, process-wide.
+static IN_FLIGHT: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+/// A log's lookup in flight; dropping it (on every path, panic included)
+/// frees the log for the next lookup.
+pub(crate) struct Claim {
+    set: &'static Mutex<BTreeSet<PathBuf>>,
+    path: PathBuf,
+}
+
+/// Claims `path` in `set`; `None` while an earlier lookup of it still runs.
+/// A lookup stuck in `RmGetList` keeps its session until the OS answers, so
+/// a reload must not open another one for the same log: that row reads
+/// `None` (cannot tell) instead.
+pub(crate) fn claim(set: &'static Mutex<BTreeSet<PathBuf>>, path: &Path) -> Option<Claim> {
+    let mut held = set.lock().unwrap_or_else(|e| e.into_inner());
+    held.insert(path.to_path_buf()).then(|| Claim { set, path: path.to_path_buf() })
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        self.set.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.path);
+    }
+}
+
 #[cfg(windows)]
 mod run {
     use std::mem::size_of;
     use std::os::windows::ffi::OsStrExt;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::ptr::{null, null_mut};
+    use std::time::Duration;
 
     const ERROR_SUCCESS: u32 = 0;
     const ERROR_MORE_DATA: u32 = 234;
@@ -200,14 +297,27 @@ mod run {
         None
     }
 
-    /// The server's pids among the holders of `log`; `None` when this system
-    /// cannot tell.
-    pub(crate) fn log_writers(log: &Path, command: &str) -> Option<Vec<u32>> {
+    /// The servers (`(pid, created ticks)`) among the holders of each log,
+    /// with its entry's command: every Restart Manager lookup runs in parallel
+    /// within `wait` (one that did not answer in time reads `None`, cannot
+    /// tell), then one snapshot serves them all.
+    pub(crate) fn log_writers_many(logs: Vec<(PathBuf, String)>, wait: Duration) -> Vec<Option<Vec<(u32, u64)>>> {
+        let (paths, commands): (Vec<PathBuf>, Vec<String>) = logs.into_iter().unzip();
+        let jobs = paths
+            .into_iter()
+            .map(|p| {
+                Box::new(move || {
+                    let _claim = super::claim(&super::IN_FLIGHT, &p)?;
+                    log_holders(&p)
+                }) as super::Job<_>
+            })
+            .collect();
+        let found = super::answers_within(jobs, wait);
         let procs = || -> Option<Vec<(u32, u64, String)>> {
             let procs = crate::procs::win_ps::procs_exact()?;
             Some(procs.into_iter().filter(|p| !p.exited).map(|p| (p.pid, p.created, p.command)).collect())
         };
-        super::log_servers(|| log_holders(log), procs, command, std::process::id())
+        super::log_servers_many(found, procs, &commands, std::process::id())
     }
 
     #[cfg(test)]
@@ -258,7 +368,11 @@ mod run {
             );
             let pid = child.0.id();
             let found = super::log_holders(&file).expect("the Restart Manager answers");
-            assert!(found.iter().any(|(p, _)| *p == pid), "the writer is listed: {found:?}");
+            let created = crate::procs::win_ps::procs_exact().expect("the snapshot reads").into_iter().find(|p| p.pid == pid);
+            let created = created.expect("ping is in the snapshot").created;
+            assert!(found.contains(&(pid, created)), "the writer is listed with its exact creation ticks: {found:?}");
+            let servers = super::log_writers_many(vec![(file.clone(), "ping".into())], Duration::from_secs(5));
+            assert!(servers[0].as_ref().is_some_and(|s| s.contains(&(pid, created))), "ping is the server: {servers:?}");
             child.0.kill().unwrap();
             assert!(exited_within(&mut child.0, Duration::from_secs(10)), "ping ends once killed");
             let found = super::log_holders(&file).expect("the Restart Manager answers");
@@ -270,7 +384,7 @@ mod run {
 }
 
 #[cfg(windows)]
-pub(crate) use run::log_writers;
+pub(crate) use run::log_writers_many;
 
 #[cfg(test)]
 mod tests {
@@ -322,7 +436,7 @@ mod tests {
             (9000, T0 + 9 * SEC),
         ];
         let stems = server_stems("pnpm");
-        assert_eq!(rm_servers(&found, &procs(), &stems, 9000), [7400, 7420]);
+        assert_eq!(rm_servers(&found, &procs(), &stems, 9000), [(7400, T0 + SEC), (7420, T0 + 3 * SEC)]);
         let me_is_node = [(9000, T0 + 9 * SEC, "node.exe".to_string())];
         assert!(rm_servers(&[(9000, T0 + 9 * SEC)], &me_is_node, &stems, 9000).is_empty(), "never the app");
     }
@@ -333,8 +447,8 @@ mod tests {
     fn a_node_that_only_holds_the_port_is_not_the_server() {
         let found = [(7400, T0 + SEC)];
         let pids = rm_servers(&found, &procs(), &server_stems("pnpm"), 9000);
-        assert_eq!(pids, [7400]);
-        assert!(!pids.contains(&7500));
+        assert_eq!(pids, [(7400, T0 + SEC)]);
+        assert!(!pids.iter().any(|(p, _)| *p == 7500));
         assert!(rm_servers(&[], &procs(), &server_stems("pnpm"), 9000).is_empty());
     }
 
@@ -343,7 +457,7 @@ mod tests {
         let stems = server_stems("pnpm");
         assert!(rm_servers(&[(7600, T0 + 5 * SEC + 1)], &procs(), &stems, 9000).is_empty(), "start differs by one tick");
         assert!(rm_servers(&[(7700, T0)], &procs(), &stems, 9000).is_empty(), "not in the snapshot");
-        assert_eq!(rm_servers(&[(7600, T0 + 5 * SEC)], &procs(), &stems, 9000), [7600]);
+        assert_eq!(rm_servers(&[(7600, T0 + 5 * SEC)], &procs(), &stems, 9000), [(7600, T0 + 5 * SEC)]);
     }
 
     #[test]
@@ -353,6 +467,121 @@ mod tests {
         assert_eq!(log_servers(|| Some(vec![(7400, T0 + SEC)]), || None, "pnpm", 9000), None, "snapshot failed");
         let unread = || -> Option<Vec<(u32, u64, String)>> { panic!("no holder, no snapshot") };
         assert_eq!(log_servers(|| Some(vec![]), unread, "pnpm", 9000), Some(vec![]));
-        assert_eq!(log_servers(|| Some(vec![(7400, T0 + SEC), (7410, T0 + 2 * SEC)]), all, "pnpm", 9000), Some(vec![7400]));
+        let found = || Some(vec![(7400, T0 + SEC), (7410, T0 + 2 * SEC)]);
+        assert_eq!(log_servers(found, all, "pnpm", 9000), Some(vec![(7400, T0 + SEC)]));
+    }
+
+    // System is pid 4: a node image there with a matching start is still not
+    // the server; the same at pid 5 is.
+    #[test]
+    fn pid_4_is_never_a_server() {
+        let procs: Vec<(u32, u64, String)> = [4, 5].map(|p| (p, T0, "node.exe".to_string())).into();
+        let stems = server_stems("pnpm");
+        assert!(rm_servers(&[(4, T0)], &procs, &stems, 9000).is_empty());
+        assert_eq!(rm_servers(&[(5, T0)], &procs, &stems, 9000), [(5, T0)]);
+        assert_eq!(rm_servers(&[(4, T0), (5, T0)], &procs, &stems, 9000), [(5, T0)]);
+    }
+
+    // A list: each row reads as its single lookup would, from one snapshot.
+    #[test]
+    fn many_matches_single_and_reads_the_snapshot_once() {
+        let found = vec![
+            Some(vec![(7400, T0 + SEC), (7410, T0 + 2 * SEC), (8000, T0 + 6 * SEC)]),
+            Some(vec![]),
+            None,
+            Some(vec![(7420, T0 + 3 * SEC), (9000, T0 + 9 * SEC)]),
+        ];
+        let commands: Vec<String> = ["pnpm", "pnpm", "pnpm", "bun"].map(String::from).into();
+        let reads = std::cell::Cell::new(0);
+        let snapshot = || {
+            reads.set(reads.get() + 1);
+            Some(procs())
+        };
+        let many = log_servers_many(found.clone(), snapshot, &commands, 9000);
+        assert_eq!(reads.get(), 1, "one snapshot for the whole list");
+        for (i, row) in many.iter().enumerate() {
+            let single = log_servers(|| found[i].clone(), || Some(procs()), &commands[i], 9000);
+            assert_eq!(*row, single, "row {i}");
+        }
+        assert_eq!(many, [Some(vec![(7400, T0 + SEC)]), Some(vec![]), None, Some(vec![(7420, T0 + 3 * SEC)])]);
+
+        let failed = log_servers_many(found, || None, &commands, 9000);
+        assert_eq!(failed, [None, Some(vec![]), None, None], "no snapshot: only an empty log still answers");
+    }
+
+    #[test]
+    fn no_holder_reads_no_snapshot() {
+        let unread = || -> Option<Vec<(u32, u64, String)>> { panic!("no holder, no snapshot") };
+        let commands: Vec<String> = ["pnpm", "pnpm"].map(String::from).into();
+        assert_eq!(log_servers_many(vec![Some(vec![]), None], unread, &commands, 9000), [Some(vec![]), None]);
+    }
+
+    #[test]
+    fn stamped_uses_the_creation_stamp_and_drops_unstamped() {
+        let before_1970 = 1;
+        assert_eq!(
+            stamped(&[(7400, T0 + SEC), (7410, before_1970)]),
+            [(7400, "Mon Aug 18 14:13:21 2025".to_string())]
+        );
+        assert!(stamped(&[]).is_empty());
+    }
+
+    fn job<T: Send + 'static>(after: Duration, answer: Option<T>) -> Job<T> {
+        Box::new(move || {
+            std::thread::sleep(after);
+            answer
+        })
+    }
+
+    // A hung lookup costs the list its budget once, not once per row, and the
+    // rows that answered keep their answer.
+    #[test]
+    fn answers_within_keeps_the_answers_in_time() {
+        let started = Instant::now();
+        let jobs = vec![job(Duration::ZERO, Some(1)), job(Duration::from_secs(2), Some(2)), job(Duration::ZERO, None)];
+        assert_eq!(answers_within(jobs, Duration::from_millis(300)), [Some(1), None, None]);
+        assert!(started.elapsed() < Duration::from_secs(1), "{:?}", started.elapsed());
+
+        let started = Instant::now();
+        let jobs = vec![job(Duration::from_millis(20), Some(1)), job(Duration::ZERO, Some(2))];
+        assert_eq!(answers_within(jobs, Duration::from_secs(5)), [Some(1), Some(2)]);
+        assert!(started.elapsed() < Duration::from_secs(1), "all answered: no wait for the budget");
+        assert!(answers_within::<u8>(Vec::new(), Duration::from_secs(5)).is_empty());
+    }
+
+    // A lookup still running holds its log: the next one for that log reads
+    // None at once (never a second session), other logs still answer, and the
+    // log is free again once the first lookup ends.
+    #[test]
+    fn a_log_whose_lookup_still_runs_is_skipped_until_it_ends() {
+        static SET: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+        let log = Path::new("/logs/web.log");
+        let (release, wait) = mpsc::channel::<()>();
+        let (claimed, is_claimed) = mpsc::channel();
+        let stuck = std::thread::spawn(move || {
+            let _claim = claim(&SET, Path::new("/logs/web.log")).expect("first lookup claims");
+            claimed.send(()).unwrap();
+            let _ = wait.recv_timeout(Duration::from_secs(5));
+        });
+        is_claimed.recv_timeout(Duration::from_secs(5)).expect("the first lookup started");
+        let lookup = |p: &'static str| -> Job<u8> { Box::new(move || claim(&SET, Path::new(p)).map(|_| 1)) };
+        let rows = answers_within(vec![lookup("/logs/web.log"), lookup("/logs/api.log")], Duration::from_secs(5));
+        assert_eq!(rows, [None, Some(1)], "the stuck log cannot tell; the other answers");
+        release.send(()).unwrap();
+        stuck.join().unwrap();
+        assert!(claim(&SET, log).is_some(), "free once the first lookup ended");
+        assert!(SET.lock().unwrap().is_empty(), "every claim removed on drop");
+    }
+
+    // Past the budget no lookup starts (no Restart Manager session opens).
+    #[test]
+    fn a_job_after_the_budget_never_runs() {
+        let (tx, rx) = mpsc::channel();
+        let ran: Job<()> = Box::new(move || {
+            let _ = tx.send(());
+            Some(())
+        });
+        assert_eq!(answers_within(vec![ran], Duration::ZERO), [None]);
+        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "the job did not run");
     }
 }

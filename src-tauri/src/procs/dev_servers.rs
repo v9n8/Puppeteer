@@ -25,7 +25,7 @@
 //! broker + shims a run gets. A second copy is refused while something writes
 //! the log or listens on the declared port.
 
-use super::dev_server_holders::{log_writers, log_writers_many, not_running, port_taken, stop_groups, stop_targets};
+use super::dev_server_holders::{log_writers, log_writers_many, not_running, port_taken, stop_plan, stop_writers};
 use super::dev_server_launch::{child_path, resolve_launch};
 use super::{ProcKind, ProcSpec};
 use crate::data_root::projects::dev_server_log_base;
@@ -512,16 +512,15 @@ impl DevServers {
     }
 
     /// Stop the processes writing `entry`'s log (and the group of one started
-    /// here; on Windows each with its tree, `stop_groups`). Never a process that only holds the port. Returns how many were
-    /// signalled.
+    /// here; on Windows each with its tree, only while its pid is still the
+    /// process found: `stop_plan`). Never a process that only holds the port.
+    /// Returns how many were signalled.
     pub async fn stop(&self, root: &Path, entry: &DevServer) -> Result<usize, String> {
         let root = normalize(root);
         let log = log_path(&root, &entry.name);
         assert_local_path(&dev_server_log_base(&root), &log)?;
         let own = self.live_pid(&log);
-        let pids = stop_targets(entry, own, log_writers(&log, entry).await)?;
-        let groups = stop_groups(own, &pids, cfg!(windows));
-        let targets = pids.into_iter().map(|p| (p, String::new())).collect();
+        let (targets, groups) = stop_plan(entry, own, stop_writers(&log, entry).await, cfg!(windows))?;
         Ok(super::terminate(targets, groups, false, STOP_GRACE).await)
     }
 }
