@@ -261,6 +261,16 @@ mod tests {
     }
 
     #[test]
+    fn a_request_cannot_pick_the_aws_profile_or_config() {
+        let keys = ["AWS_PROFILE", "AWS_DEFAULT_PROFILE", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE"];
+        let request: HashMap<String, String> = keys.iter().map(|k| (k.to_string(), "/tmp/agent".to_string())).collect();
+        let env = run("aws", false, &request, &[]);
+        assert!(keys.iter().all(|k| !env.contains_key(*k)), "{:?}", env.keys().collect::<Vec<_>>());
+        let env = run("aws", false, &request, &kv(&[("AWS_PROFILE", "app")]));
+        assert_eq!(env["AWS_PROFILE"], "app", "the app's profile wins");
+    }
+
+    #[test]
     fn injected_values_win_and_are_not_refused() {
         let env = run("glab", false, &agent(), &kv(&[("GITLAB_TOKEN", "glpat-x"), ("GITLAB_HOST", "git.corp.io"), ("PAGER", "less")]));
         assert_eq!(env["GITLAB_TOKEN"], "glpat-x");

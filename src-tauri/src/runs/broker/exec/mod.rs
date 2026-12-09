@@ -8,6 +8,7 @@
 //! process group (Unix) or Job Object (Windows), and its whole tree is killed
 //! when the requester disconnects or the run ends (`children`).
 
+mod aws_profile;
 pub mod children;
 mod env;
 pub mod frame;
@@ -132,6 +133,7 @@ pub async fn prepare(req: &mut BrokerRequest, cfg: &ExecConfig) -> Result<(), St
     if !EXEC_TOOLS.contains(&req.tool.as_str()) {
         return Err(format!("{} does not run through the Puppeteer broker", req.tool));
     }
+    aws_profile::refuse(&req.tool, &req.argv)?;
     let cwd = match req.exec.cwd.as_deref().map(PathBuf::from) {
         Some(p) if p.is_absolute() && p.is_dir() => p,
         _ => return Err("cwd is not a directory".into()),

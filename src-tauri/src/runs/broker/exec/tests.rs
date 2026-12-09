@@ -278,6 +278,27 @@ async fn exec_needs_an_existing_absolute_cwd() {
     }
 }
 
+// A raw request (no shim to strip it) that picks an AWS profile in argv is
+// refused before policy, even by an approver that says yes to everything.
+#[tokio::test]
+async fn aws_profile_in_argv_is_denied_before_policy_and_approval() {
+    let approvers: [Arc<dyn Approver>; 2] = [Arc::new(FixedApprover(true)), Arc::new(DenyAllApprover)];
+    for approver in approvers {
+        let handle = broker(mem_db().await, approver, fake_tools(), None).await;
+        let aws = |argv: &str| format!(r#"{{"project_id":"p1","run_id":"r1","tool":"aws","argv":{argv}}}"#);
+        for argv in [r#"["--prof","other","s3","ls"]"#, r#"["s3","rm","s3://b/k","--profile=x"]"#, r#"["--PROFILE","x","sts","get-caller-identity"]"#] {
+            let reply = ask(&handle, &aws(argv)).await;
+            assert_eq!(reply.decision, "deny", "{argv}");
+            assert!(reply.reason.as_deref().unwrap_or_default().contains("remove --profile"), "{argv}: {:?}", reply.reason);
+            assert!(reply.frames.is_empty(), "{argv}: spawned");
+        }
+        for argv in [r#"["s3","ls"]"#, r#"["sts","get-caller-identity","--query=--profile"]"#] {
+            let reply = ask(&handle, &aws(argv)).await;
+            assert!(!reply.reason.as_deref().unwrap_or_default().contains("remove --profile"), "{argv}: {:?}", reply.reason);
+        }
+    }
+}
+
 // ---- allowed calls: the secret is only in the child ----
 
 #[tokio::test]
