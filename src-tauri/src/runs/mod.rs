@@ -15,6 +15,7 @@ pub mod codex_mode_origin;
 pub mod codex_plan_approve;
 pub mod codex_plan_mode;
 pub mod codex_ran_mode;
+pub mod codex_shim;
 pub mod codex_turn_env;
 pub mod codex_turn_state;
 pub mod compact_window;

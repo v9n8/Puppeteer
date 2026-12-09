@@ -29,13 +29,20 @@ const NOT_FOUND_HINT: &str = "Install Codex, or set the Codex binary path in Set
 pub struct CodexBin {
     pub path: PathBuf,
     pub version: Option<String>,
+    /// The JS file an npm `codex.cmd` runs (`codex_shim`); None for a binary
+    /// the sidecar can start itself.
+    pub entry: Option<PathBuf>,
 }
 
 impl CodexBin {
     /// Hand the binary to a Codex sidecar. The path is always set, so the
-    /// sidecar never falls back to its own PATH lookup.
+    /// sidecar never falls back to its own PATH lookup; an npm shim's script
+    /// too, which the sidecar runs with node instead of the shim.
     pub fn apply_env(&self, cmd: &mut tokio::process::Command) {
         cmd.env("PUPPETEER_CODEX_PATH", &self.path);
+        if let Some(entry) = &self.entry {
+            cmd.env("PUPPETEER_CODEX_ENTRY", entry);
+        }
         if let Some(v) = &self.version {
             cmd.env("PUPPETEER_CODEX_VERSION", v);
         }
@@ -44,7 +51,10 @@ impl CodexBin {
     /// Run-log lines naming the binary and its version, plus a warning when
     /// the version is unknown or below the supported minimum.
     pub fn log_lines(&self) -> String {
-        let path = self.path.display();
+        let path = match &self.entry {
+            Some(entry) => format!("{} (run as node {})", self.path.display(), entry.display()),
+            None => self.path.display().to_string(),
+        };
         let (major, minor, patch) = MIN_VERSION;
         match self.version.as_deref() {
             Some(v) => {
@@ -66,8 +76,9 @@ impl CodexBin {
 /// Resolve the binary from the `codex_path` setting and read its version.
 pub async fn resolve_codex(setting: &str) -> Result<CodexBin, String> {
     let path = resolve_codex_bin(setting)?;
+    let entry = crate::runs::codex_shim::shim_entry(&path)?;
     let version = codex_version(&path).await;
-    Ok(CodexBin { path, version })
+    Ok(CodexBin { path, version, entry })
 }
 
 /// The binary the `codex_path` setting points to: a path as given; a bare name
@@ -325,11 +336,40 @@ mod tests {
 
     #[test]
     fn log_lines_name_the_binary_and_warn_below_minimum() {
-        let bin = |v: Option<&str>| CodexBin { path: PathBuf::from("/x/codex"), version: v.map(str::to_string) };
+        let bin = |v: Option<&str>| CodexBin { path: PathBuf::from("/x/codex"), version: v.map(str::to_string), entry: None };
         assert_eq!(bin(Some("0.133.0-alpha.1")).log_lines(), "[log:info] [codex] codex-cli 0.133.0-alpha.1 at /x/codex\n");
         let old = bin(Some("0.120.0")).log_lines();
         assert!(old.starts_with("[log:info] [codex] codex-cli 0.120.0 at /x/codex\n[log:warn] "), "{old}");
         assert!(bin(None).log_lines().starts_with("[log:warn] [codex] could not read the version of /x/codex"));
+    }
+
+    fn sidecar_env(bin: &CodexBin) -> HashMap<String, String> {
+        let mut cmd = tokio::process::Command::new("sidecar");
+        bin.apply_env(&mut cmd);
+        cmd.as_std()
+            .get_envs()
+            .filter_map(|(k, v)| Some((k.to_str()?.to_string(), v?.to_str()?.to_string())))
+            .collect()
+    }
+
+    #[test]
+    fn an_npm_shim_hands_its_script_to_the_sidecar() {
+        let shim = PathBuf::from(r"C:\Users\Jane Doe\AppData\Roaming\npm\codex.cmd");
+        let entry = PathBuf::from(r"C:\Users\Jane Doe\AppData\Roaming\npm\node_modules\@openai\codex\bin\codex.js");
+        let npm = CodexBin { path: shim.clone(), version: Some("0.133.0".into()), entry: Some(entry.clone()) };
+        let env = sidecar_env(&npm);
+        assert_eq!(env.get("PUPPETEER_CODEX_PATH").map(String::as_str), shim.to_str());
+        assert_eq!(env.get("PUPPETEER_CODEX_ENTRY").map(String::as_str), entry.to_str());
+        let line = npm.log_lines();
+        assert!(line.starts_with("[log:info] [codex] codex-cli 0.133.0 at ") && line.contains(&format!("(run as node {})", entry.display())), "{line}");
+        let unknown = CodexBin { version: None, ..npm }.log_lines();
+        assert!(unknown.contains(&format!("(run as node {})", entry.display())), "{unknown}");
+
+        // A native binary: no entry, as before.
+        let native = CodexBin { path: PathBuf::from("/x/codex"), version: None, entry: None };
+        let env = sidecar_env(&native);
+        assert_eq!(env.get("PUPPETEER_CODEX_PATH").map(String::as_str), Some("/x/codex"));
+        assert!(!env.contains_key("PUPPETEER_CODEX_ENTRY") && !native.log_lines().contains("run as node"));
     }
 
     #[cfg(unix)]

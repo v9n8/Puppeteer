@@ -1,17 +1,18 @@
 // Source scan: every console program the MCP sidecar starts (git, ssh, lsof)
-// is started with `windowsHide: true`, so Windows opens no console window for it.
+// and the Codex sidecar starts (codex) is started with `windowsHide: true`, so
+// Windows opens no console window for it.
 // Run: node --test src/lib/__tests__/sidecarWindowsHide.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 
-const root = new URL('../../../sidecar-mcp/', import.meta.url)
 const CALL = /\b(spawn|spawnSync|execFile|execFileSync)\(/g
 
-function sources() {
+function sources(dir, subdirs = []) {
+  const root = new URL(`../../../${dir}/`, import.meta.url)
   const top = readdirSync(root).filter((n) => n.endsWith('.mjs') && !n.startsWith('test-'))
-  const lib = readdirSync(new URL('lib/', root)).filter((n) => n.endsWith('.mjs')).map((n) => `lib/${n}`)
-  return [...top, ...lib].map((name) => [name, readFileSync(new URL(name, root), 'utf8')])
+  const sub = subdirs.flatMap((d) => readdirSync(new URL(`${d}/`, root)).filter((n) => n.endsWith('.mjs')).map((n) => `${d}/${n}`))
+  return [...top, ...sub].map((name) => [name, readFileSync(new URL(name, root), 'utf8')])
 }
 
 // The text of the call from its name to the matching closing paren.
@@ -24,10 +25,11 @@ function callText(src, start) {
   return src.slice(start)
 }
 
-test('sidecar-mcp starts console programs with windowsHide', () => {
+// The scanned calls lacking `windowsHide: true`, as `file:line`, and how many were seen.
+function scan(files) {
   let calls = 0
   const missing = []
-  for (const [name, src] of sources()) {
+  for (const [name, src] of files) {
     for (const m of src.matchAll(CALL)) {
       const line = src.slice(src.lastIndexOf('\n', m.index) + 1, src.indexOf('\n', m.index))
       if (/^\s*(import|\/\/|\*)/.test(line)) continue
@@ -37,6 +39,17 @@ test('sidecar-mcp starts console programs with windowsHide', () => {
       }
     }
   }
+  return { calls, missing }
+}
+
+test('sidecar-mcp starts console programs with windowsHide', () => {
+  const { calls, missing } = scan(sources('sidecar-mcp', ['lib']))
   assert.ok(calls >= 5, `the scan saw only ${calls} calls`)
+  assert.deepEqual(missing, [])
+})
+
+test('sidecar-codex starts codex with windowsHide', () => {
+  const { calls, missing } = scan(sources('sidecar-codex'))
+  assert.ok(calls >= 2, `the scan saw only ${calls} calls`)
   assert.deepEqual(missing, [])
 })

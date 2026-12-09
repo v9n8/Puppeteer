@@ -48,6 +48,7 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync, writeSync } from 
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { codexCaps, rewindMethods, unknownMethod } from './codex-caps.mjs'
+import { codexLaunch } from './codex-launch.mjs'
 import { compactLimitArgs, rootsConfig, sandboxPolicyObject, writableRoots } from './codex-config.mjs'
 import { buildMcpConfig } from './mcp-config.mjs'
 import { configuredMcpServers, disableServerArgs, mcpCallGuard, withMcpLockdown } from './mcp-guard.mjs'
@@ -360,7 +361,8 @@ function ensureKeychainRules(env) {
 }
 ensureKeychainRules(mcpConfig.env || process.env)
 
-const codex = spawn(CODEX_BIN, [...mcpConfig.args, ...compactLimitArgs(process.env, NO_TOOLS, note), 'app-server'], { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'], env: mcpConfig.env })
+const launch = codexLaunch(CODEX_BIN, [...mcpConfig.args, ...compactLimitArgs(process.env, NO_TOOLS, note), 'app-server'])
+const codex = spawn(launch.command, launch.args, { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'], env: mcpConfig.env, windowsHide: true })
 let rpcId = 1
 const pending = new Map() // request id → { resolve, reject, timer }
 // How long a request may wait for its reply before it fails, so a hung

@@ -18,14 +18,16 @@
 // `loaded`), the Claude sidecar's `_puppeteer_mcp_blocked` shape.
 
 import { spawnSync } from 'node:child_process'
+import { codexLaunch } from './codex-launch.mjs'
 
 // The MCP servers codex's own config defines for `cwd`, as `{ name, type }`
 // (`type`: the transport codex reports, `stdio` | `streamable_http`, or null).
 // Fail-closed: throws when the list cannot be read, so no session starts with
 // them enabled.
 export function configuredMcpServers(codexBin, cwd, env = process.env) {
-  const r = spawnSync(codexBin, ['mcp', 'list', '--json'], {
-    cwd, env, encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'ignore'],
+  const { command, args } = codexLaunch(codexBin, ['mcp', 'list', '--json'])
+  const r = spawnSync(command, args, {
+    cwd, env, encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
   })
   if (r.error) throw new Error(`codex mcp list failed: ${r.error.message}`)
   if (r.status !== 0) throw new Error(`codex mcp list exited with ${r.status ?? r.signal}`)
