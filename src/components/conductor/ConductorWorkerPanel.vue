@@ -21,6 +21,8 @@ import { ChevronLeft, ChevronRight, ShieldQuestion } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
 import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
+import { useCodexAccountsStore } from '@/stores/codexAccounts'
+import { engineAccountLabel } from '@/lib/runAccountLabel'
 import { useRunsStore, type RunRecord } from '@/stores/runs'
 import { useUILayoutStore, TIMELINE_MIN_HEIGHT } from '@/stores/uiLayout'
 import {
@@ -62,6 +64,7 @@ function isActive(w: ConductorWorker): boolean {
 const { t } = useI18n()
 const live = useLiveRunsStore()
 const claudeStore = useClaudeAccountsStore()
+const codexStore = useCodexAccountsStore()
 const runsStore = useRunsStore()
 const uiLayout = useUILayoutStore()
 const density = computed(() => uiLayout.listDensity)
@@ -76,11 +79,11 @@ const runById = computed(() => {
   return map
 })
 
-// Same rules as RunView's runClaudeAccountLabel: only Claude workers with a
-// known account get a badge; Codex / legacy runs show nothing.
+// Same rule as the History rows (runAccountLabel): the worker's own engine account.
 function workerAccountLabel(w: ConductorWorker): string {
-  if (w.engine !== 'claude' || !w.claude_account_id) return ''
-  return claudeStore.accounts.find((a) => a.id === w.claude_account_id)?.label ?? ''
+  return engineAccountLabel(
+    w.engine, w.claude_account_id, w.codex_account_id, claudeStore.accounts, codexStore.accounts,
+  )
 }
 // Mirrors RunView's runModelLabel: persisted model, else the engine name.
 function workerModelLabel(w: ConductorWorker): string {

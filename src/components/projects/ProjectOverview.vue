@@ -27,6 +27,8 @@ import { useAppSettingsStore } from '@/stores/appSettings'
 import { useAwsAccountsStore } from '@/stores/awsAccounts'
 import { useAzureAccountsStore } from '@/stores/azureAccounts'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
+import { useCodexAccountsStore } from '@/stores/codexAccounts'
+import { engineAccountLabel } from '@/lib/runAccountLabel'
 import { useGithubAccountsStore } from '@/stores/githubAccounts'
 import { useGitlabAccountsStore } from '@/stores/gitlabAccounts'
 import { useLiveRunsStore } from '@/stores/liveRuns'
@@ -46,6 +48,7 @@ const { toast } = useToast()
 const store = useProjectsStore()
 const appSettings = useAppSettingsStore()
 const claudeStore = useClaudeAccountsStore()
+const codexStore = useCodexAccountsStore()
 const ghStore = useGithubAccountsStore()
 const glStore = useGitlabAccountsStore()
 const awsStore = useAwsAccountsStore()
@@ -58,6 +61,7 @@ const tabsStore = useWorkspaceTabsStore()
 
 appSettings.ensureLoaded().catch(() => {})
 if (!claudeStore.accounts.length) claudeStore.fetch().catch(() => {})
+if (!codexStore.accounts.length) codexStore.fetch().catch(() => {})
 
 // --- Repos and mapped servers (no bulk endpoint: loaded per selected project) ---
 const repos = ref<Repo[] | null>(null)
@@ -168,6 +172,12 @@ const claudeAccountLabel = computed(() => {
   const def = claudeStore.accounts.find((a) => a.is_default)
   return def ? t('projectDetail.claudeDefaultOption', { label: def.label }) : t('projectDetail.sessionDefaults.noAccount')
 })
+// Codex session default: the project's linked Codex account, else no guessed default.
+const codexAccountLabel = computed(
+  () =>
+    engineAccountLabel('codex', null, props.project.codex_account_id, [], codexStore.accounts) ||
+    t('projectDetail.sessionDefaults.noAccount'),
+)
 
 // --- Connections: the default account of each provider (+N other enabled) and mapped servers ---
 type Tone = 'info' | 'warning' | 'primary' | 'success' | 'error' | 'neutral'
@@ -409,6 +419,10 @@ async function remove() {
         <template v-if="defaults.engine !== 'codex'">
           <dt class="text-muted-foreground">{{ t('projects.overview.claudeAccount') }}</dt>
           <dd class="min-w-0 truncate" :title="claudeAccountLabel">{{ claudeAccountLabel }}</dd>
+        </template>
+        <template v-else>
+          <dt class="text-muted-foreground">{{ t('projects.overview.codexAccount') }}</dt>
+          <dd class="min-w-0 truncate" :title="codexAccountLabel">{{ codexAccountLabel }}</dd>
         </template>
       </dl>
     </DetailSection>

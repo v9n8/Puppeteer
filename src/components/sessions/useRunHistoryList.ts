@@ -3,6 +3,7 @@
 // Part of the RunView split (see useRunSession.ts).
 import { ref, computed, nextTick, watch, type ComponentPublicInstance } from 'vue'
 import type { Repo } from '@/stores/projects'
+import { engineAccountLabel } from '@/lib/runAccountLabel'
 import { runActivityAt, type RunRecord } from '@/stores/runs'
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
@@ -41,7 +42,7 @@ interface ParsedRef {
 
 export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor, log: RunLog) {
   const {
-    t, router, runsStore, live, tabsStore, claudeStore, uiLayout, confirm, prompt, toast, projectId,
+    t, router, runsStore, live, tabsStore, claudeStore, codexStore, uiLayout, confirm, prompt, toast, projectId,
     isSessionWindow, activeRunId, engineOverride, loadedRunEngine, currentRunId, runLabel,
   } = core
   const {
@@ -144,7 +145,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
   function runAccountModelLine(run: RunRecord, short = true): string {
     if (!runStarted(run)) return ''
     const model = short ? runModelShort(run) : runModelLabel(run)
-    const acc = runClaudeAccountLabel(run)
+    const acc = runAccountLabel(run)
     return acc ? `${acc} · ${model}` : model
   }
 
@@ -172,15 +173,13 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
     return runStatusColorClass(run.status)
   }
 
-  // History row: which Claude account this run used. Only Claude runs record an
-  // account id (Codex has no per-run account), so we return a label just for
-  // engine 'claude' with a matching, known account — otherwise '' (no badge).
-  // Legacy runs with no run-level account fall back to the global ~/.claude, so
-  // they intentionally show nothing rather than a guessed account.
-  function runClaudeAccountLabel(run: RunRecord): string {
-    if (run.engine !== 'claude' || !run.claude_account_id) return ''
-    const acc = claudeStore.accounts.find((a) => a.id === run.claude_account_id)
-    return acc ? acc.label : ''
+  // History row: which account this run used. Each engine records its own account
+  // id on the run and reads only that one (lib/runAccountLabel.ts). Legacy runs with
+  // no run-level account, or a deleted account, show nothing rather than a guess.
+  function runAccountLabel(run: RunRecord): string {
+    return engineAccountLabel(
+      run.engine, run.claude_account_id, run.codex_account_id, claudeStore.accounts, codexStore.accounts,
+    )
   }
 
   // History row: the model this run runs on. Prefer the persisted per-run model
@@ -728,7 +727,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
     repos, refInput, detectedRef, fetching, fetchOpen, fetchPanelEl, fetchTriggerEl, historyDensity,
     leftTab, fetchError, needsLinkedIssue, linkedIssueInput, runIsRunning,
     runIcon, runStatusTitle, runWorkerCount, runRefIcon, runRelativeTime,
-    runDenseTooltip, runIconColorClass, runClaudeAccountLabel, runModelLabel, runStarted,
+    runDenseTooltip, runIconColorClass, runAccountLabel, runModelLabel, runStarted,
     runTimestamp, runTimestampFull, sessionSearch, archiveView, archivedTotal, toggleArchive, unreadOnly, unreadTotal, markAllRead, projectFlags, flagFilter, flagCounts, flagOptions, runFlag, filteredRuns, displayRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
     runGithubUrl, handleFetch, handleSubmitLinkedIssue, actionsMenuRunId, contextMenu, contextMenuRun, openRowMenu, closeRowMenu, renamingRunId,
     renameDraft, setRenameInputRef, cancelRename, commitRename, applyRename, renameViaPrompt, runActionProps,

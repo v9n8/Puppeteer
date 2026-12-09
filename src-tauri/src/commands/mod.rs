@@ -76,6 +76,7 @@ pub mod skill_proposals;
 pub mod skills;
 pub mod slack_threads;
 pub mod stats;
+pub(crate) mod stats_accounts;
 pub(crate) mod stats_days;
 pub mod storage;
 pub mod sync_conflicts;

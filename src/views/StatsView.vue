@@ -106,13 +106,16 @@ const projectOptions = computed(() => [
 ])
 
 // Only meaningful once managed Claude accounts exist; picking one implies Claude.
-const hasAccounts = computed(() => accountsStore.accounts.length > 0)
+const hasAccounts = computed(
+  () => accountsStore.accounts.length > 0 || (stats.value?.by_account ?? []).some((a) => a.engine === 'codex'),
+)
 const accountOptions = computed(() => [
   { value: '', label: t('stats.account.all') },
   ...accountsStore.accounts.map((a) => ({ value: a.id, label: a.label })),
   { value: NO_ACCOUNT, label: t('stats.account.none') },
 ])
 function accountName(a: AccountStat): string {
+  if (!a.account_id && a.engine === 'codex') return t('stats.account.codexShared')
   if (!a.account_id) return t('stats.account.none')
   return a.account_label ?? t('stats.account.deleted')
 }
@@ -709,8 +712,10 @@ async function doReset() {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="a in stats.by_account" :key="a.account_id ?? 'none'" class="border-t border-border/40">
-                  <td class="py-1.5 truncate max-w-[200px]">{{ accountName(a) }}</td>
+                <tr v-for="a in stats.by_account" :key="`${a.engine}:${a.account_id ?? 'none'}`" class="border-t border-border/40">
+                  <td class="py-1.5 truncate max-w-[200px]">{{ accountName(a) }}
+                    <span v-if="a.engine === 'codex' && a.account_id" class="ml-1 text-muted-foreground/70">Codex</span>
+                  </td>
                   <td class="py-1.5 text-right tabular-nums">{{ fmtNum(a.tokens) }}</td>
                   <td class="py-1.5 text-right tabular-nums text-muted-foreground">{{ fmtCost(a.cost) }}</td>
                   <td class="py-1.5 text-right tabular-nums text-muted-foreground">{{ fmtNum(a.runs) }}</td>

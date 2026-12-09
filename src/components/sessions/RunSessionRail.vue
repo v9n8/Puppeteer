@@ -30,7 +30,7 @@ const {
   runsStore, project, currentRunId, runLabel, sessionListEl, historyDensity,
   leftTab, runIsRunning,
   runIcon, runStatusTitle, runWorkerCount, runRefIcon, runRelativeTime,
-  runDenseTooltip, runIconColorClass, runClaudeAccountLabel, runModelLabel, runStarted,
+  runDenseTooltip, runIconColorClass, runAccountLabel, runModelLabel, runStarted,
   runTimestamp, runTimestampFull, sessionSearch, archiveView, unreadOnly, runFlag, filteredRuns, displayRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
   actionsMenuRunId, contextMenu, contextMenuRun, openRowMenu, closeRowMenu, renamingRunId, renameDraft,
   setRenameInputRef, cancelRename, commitRename, runActionProps, runActionHandlers,
@@ -322,16 +322,16 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
                 <span class="min-w-0 truncate">{{ runFlag(run)!.label }}</span>
               </span>
               <!-- Account badge shown alongside the model when the run has a
-                   known Claude account (the name implies Claude); Codex and
-                   legacy/account-less runs show just the model. `pr-6` keeps
+                   known account of its own engine; legacy/account-less runs
+                   show just the model. `pr-6` keeps
                    the badges clear of the hover actions (⋯) at the row's end. -->
               <div class="flex flex-wrap items-center gap-1.5" :class="{ invisible: !runStarted(run) }">
                 <span
-                  v-if="runClaudeAccountLabel(run)"
+                  v-if="runAccountLabel(run)"
                   class="shrink-0 truncate max-w-[10rem] px-1.5 py-0.5 rounded bg-primary/10 text-2xs font-medium tracking-wide text-primary"
-                  :title="runClaudeAccountLabel(run)"
+                  :title="runAccountLabel(run)"
                 >
-                  {{ runClaudeAccountLabel(run) }}
+                  {{ runAccountLabel(run) }}
                 </span>
                 <!-- The model this run actually runs on (falls back to engine). -->
                 <span

@@ -88,6 +88,8 @@ pub struct ModelStat {
 
 #[derive(Debug, Serialize)]
 pub struct AccountStat {
+    /// `claude` or `codex`: an account id is only meaningful within its engine.
+    pub engine: String,
     /// None = no managed account (global `~/.claude`).
     pub account_id: Option<String>,
     /// None when the account was deleted since (or for `account_id = None`).
@@ -139,14 +141,7 @@ pub async fn get_usage_stats(
 }
 
 pub(super) async fn usage_stats(db: &Db, filter: &StatsFilter) -> Result<StatsResult, String> {
-    let mut qb = QueryBuilder::<Sqlite>::new(
-        "SELECT u.run_id, u.project_id, u.project_name, u.engine, u.model, \
-         u.input_tokens, u.output_tokens, u.cache_creation_tokens, u.cache_read_tokens, \
-         u.total_tokens, u.cost_usd, u.cost_estimated, u.num_turns, u.created_at, \
-         u.claude_account_id, a.label AS account_label \
-         FROM run_usage u LEFT JOIN claude_accounts a ON a.id = u.claude_account_id \
-         WHERE 1 = 1",
-    );
+    let mut qb = QueryBuilder::<Sqlite>::new(super::stats_accounts::USAGE_QUERY);
     super::stats_days::push_bounds(&mut qb, filter)?;
     if let Some(e) = filter.engine.as_ref().filter(|s| !s.is_empty()) {
         qb.push(" AND u.engine = ").push_bind(e.clone());
@@ -176,7 +171,7 @@ pub(super) async fn usage_stats(db: &Db, filter: &StatsFilter) -> Result<StatsRe
     let mut by_engine: HashMap<String, Bucket> = HashMap::new();
     let mut by_project: HashMap<String, (Option<String>, Bucket)> = HashMap::new();
     let mut by_model: HashMap<String, Bucket> = HashMap::new();
-    let mut by_account: HashMap<String, (Option<String>, Bucket)> = HashMap::new();
+    let mut by_account: HashMap<super::stats_accounts::AccountKey, (Option<String>, Bucket)> = HashMap::new();
 
     for (i, row) in rows.iter().enumerate() {
         let run_id: Option<String> = row.get("run_id");
@@ -215,7 +210,7 @@ pub(super) async fn usage_stats(db: &Db, filter: &StatsFilter) -> Result<StatsRe
         summary.total_turns += num_turns;
         all_runs.insert(run_key.clone());
 
-        let engine_is_claude = engine == "claude";
+        let engine_name = engine.clone();
         daily.entry(date).or_default().add(total, cost, &run_key);
         by_engine.entry(engine).or_default().add(total, cost, &run_key);
         let proj_key = project_id.clone().unwrap_or_else(|| "__none".to_string());
@@ -225,13 +220,14 @@ pub(super) async fn usage_stats(db: &Db, filter: &StatsFilter) -> Result<StatsRe
         proj_entry.1.add(total, cost, &run_key);
         let model_key = model.clone().unwrap_or_else(|| "__unknown".to_string());
         by_model.entry(model_key).or_default().add(total, cost, &run_key);
-        if engine_is_claude {
-            let account_id: Option<String> = row.get("claude_account_id");
-            let account_label: Option<String> = row.get("account_label");
-            let acct_entry = by_account
-                .entry(account_id.unwrap_or_else(|| NO_ACCOUNT.to_string()))
-                .or_insert_with(|| (account_label, Bucket::default()));
-            acct_entry.1.add(total, cost, &run_key);
+        if let Some((key, label)) = super::stats_accounts::account_slot(
+            &engine_name,
+            row.get("claude_account_id"),
+            row.get("account_label"),
+            row.get("codex_account_id"),
+            row.get("codex_account_label"),
+        ) {
+            by_account.entry(key).or_insert_with(|| (label, Bucket::default())).1.add(total, cost, &run_key);
         }
     }
 
@@ -284,8 +280,9 @@ pub(super) async fn usage_stats(db: &Db, filter: &StatsFilter) -> Result<StatsRe
 
     let mut by_account: Vec<AccountStat> = by_account
         .into_iter()
-        .map(|(id, (label, b))| AccountStat {
-            account_id: if id == NO_ACCOUNT { None } else { Some(id) },
+        .map(|((engine, id), (label, b))| AccountStat {
+            engine,
+            account_id: id,
             account_label: label,
             tokens: b.tokens,
             cost: b.cost,
@@ -1493,6 +1490,7 @@ mod account_stats_tests {
         let split: Vec<(Option<&str>, Option<&str>, i64, i64)> = all
             .by_account
             .iter()
+            .filter(|a| a.engine == "claude")
             .map(|a| (a.account_id.as_deref(), a.account_label.as_deref(), a.tokens, a.runs))
             .collect();
         assert_eq!(

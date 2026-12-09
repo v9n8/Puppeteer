@@ -373,7 +373,6 @@
     "fallbackHint": "Chạy thay một lượt khi model Claude bị quá tải hoặc tạm không dùng được; lượt sau thử lại model đó. Lượt ấy tính usage và hạn mức theo model dự phòng.",
     "defaultCodexModel": "Model Codex",
     "modelListsHint": "Chọn model được dùng và quét danh sách model ở",
-    "codexStaticHint": "Codex không hỗ trợ liệt kê model động — danh sách này cố định.",
     "defaultPermissionMode": "Chế độ quyền",
     "permModes": {
       "auto": {

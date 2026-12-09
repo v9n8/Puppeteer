@@ -396,6 +396,7 @@ pub struct ConductorWorker {
     /// so the worker panel can show the same badges as the History rows.
     pub model: Option<String>,
     pub claude_account_id: Option<String>,
+    pub codex_account_id: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -443,7 +444,7 @@ pub async fn get_conductor_detail(
     // Newest activity first, mirroring the History list's sort (list_runs) so the
     // most recently active worker sits at the top instead of forcing a scroll down.
     let wrows = sqlx::query(
-        "SELECT id, title, status, engine, model, claude_account_id FROM runs
+        "SELECT id, title, status, engine, model, claude_account_id, codex_account_id FROM runs
          WHERE conductor_run_id = ? AND deleted_at IS NULL
          ORDER BY COALESCE(last_activity_at, finished_at, started_at, created_at) DESC",
     )
@@ -460,6 +461,7 @@ pub async fn get_conductor_detail(
             engine: r.get("engine"),
             model: r.get("model"),
             claude_account_id: r.get("claude_account_id"),
+            codex_account_id: r.get("codex_account_id"),
         })
         .collect();
 

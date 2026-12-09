@@ -44,6 +44,7 @@ export interface ConductorWorker {
   engine: string
   model: string | null
   claude_account_id: string | null
+  codex_account_id: string | null
 }
 export interface ConductorEvent {
   ts: string

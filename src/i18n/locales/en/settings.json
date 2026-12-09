@@ -373,7 +373,6 @@
     "fallbackHint": "Takes over a turn while the Claude model is overloaded or unavailable; the next turn tries the model again. Its usage and limits apply to that turn.",
     "defaultCodexModel": "Codex model",
     "modelListsHint": "Choose the models offered, and scan the lists, in",
-    "codexStaticHint": "Codex does not support dynamic model listing — this list is fixed.",
     "defaultPermissionMode": "Permission mode",
     "permModes": {
       "auto": {

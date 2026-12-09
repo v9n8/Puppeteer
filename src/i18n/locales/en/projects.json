@@ -49,6 +49,7 @@
     "engine": "Engine",
     "model": "Model",
     "claudeAccount": "Claude account",
+    "codexAccount": "Codex account",
     "noRepos": "No repositories linked",
     "noConnections": "No accounts or servers linked",
     "clearSessions": "Delete all sessions",

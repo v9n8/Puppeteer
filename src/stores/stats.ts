@@ -57,6 +57,7 @@ export interface ModelStat {
 }
 
 export interface AccountStat {
+  engine: string
   account_id: string | null
   account_label: string | null
   tokens: number
