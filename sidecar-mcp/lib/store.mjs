@@ -39,6 +39,10 @@ function db() {
   // mode (stored in the file, nothing to set here): reads never wait on a writer,
   // only writers wait on each other.
   handle.exec('PRAGMA busy_timeout = 10000');
+  // Note text deleted or rewritten here must not stay readable in free pages. The pragma is per
+  // connection, so the app's pool setting (src-tauri/src/db.rs) does not reach this handle; ON
+  // like the app, since FAST leaves overflow pages behind.
+  handle.exec('PRAGMA secure_delete = ON');
   return handle;
 }
 
