@@ -8,6 +8,7 @@
 //! process group (Unix) or Job Object (Windows), and its whole tree is killed
 //! when the requester disconnects or the run ends (`children`).
 
+pub(super) mod aws_home;
 mod aws_profile;
 pub mod children;
 pub mod cli_config;
@@ -124,6 +125,7 @@ pub struct Granted {
     req: BrokerRequest,
     creds: Creds,
     cli_config: Option<cli_config::CliConfigDir>,
+    aws_home: Option<aws_home::AwsHome>,
 }
 
 /// Before policy: refuse what never runs, check the cwd, and pick glab's host
@@ -160,12 +162,16 @@ pub fn grant(out: &mut Option<Granted>, req: BrokerRequest, creds: Creds) -> Bro
         Ok(c) => c,
         Err(e) => return BrokerResponse::deny(e),
     };
+    let aws_home = match aws_home::for_grant(&req.tool, &creds) {
+        Ok(h) => h,
+        Err(e) => return BrokerResponse::deny(e),
+    };
     let mut resp = BrokerResponse { decision: "allow".into(), ..Default::default() };
     if let Creds::Cloud { aws, azure } = &creds {
         resp.aws_account_label = aws.as_ref().map(|a| a.account_label.clone());
         resp.azure = azure.is_some();
     }
-    *out = Some(Granted { req, creds, cli_config });
+    *out = Some(Granted { req, creds, cli_config, aws_home });
     resp
 }
 
@@ -232,7 +238,7 @@ where
     R: AsyncRead + Unpin + Send + 'static,
     W: AsyncWrite + Unpin,
 {
-    let Granted { req, creds, cli_config } = granted;
+    let Granted { req, creds, cli_config, aws_home } = granted;
     let run_id = req.run_id.clone().unwrap_or_default();
     let tool = req.tool.clone();
     if read_ahead {
@@ -259,6 +265,9 @@ where
     // Removed when `serve` returns, after the child exited.
     if let Some(dir) = &cli_config {
         injected.vars.extend(dir.env());
+    }
+    if let Some(home) = &aws_home {
+        injected.vars.extend(home.env().iter().cloned());
     }
     // An MCP server's stdout is its JSON-RPC stream: relayed unchanged (a
     // saved env value may well appear in a reply). Its stderr is redacted.
@@ -509,6 +518,8 @@ fn exit_parts(status: &std::process::ExitStatus) -> (Option<i32>, Option<String>
 
 #[cfg(test)]
 pub(super) mod tests;
+#[cfg(test)]
+mod tests_aws_home;
 #[cfg(test)]
 mod tests_cli_config;
 #[cfg(test)]

@@ -115,6 +115,10 @@ pub fn build(input: &EnvInput) -> Vec<(String, String)> {
     let w = input.windows;
     let mut env = Env { windows: w, vars: Vec::new() };
     for (k, v) in input.app_env {
+        // aws gets an app-owned home (`aws_home`): this pair would lead back to the real one.
+        if input.tool == "aws" && listed(k, &super::aws_home::WINDOWS_HOME_PAIR, &[], w) {
+            continue;
+        }
         if listed(k, APP_BASICS, APP_BASIC_PREFIXES, w) && !is_refused(k, w) {
             env.set(k, v);
         }
@@ -358,6 +362,32 @@ mod tests {
         assert_eq!(env["COMPUTERNAME"], "PC");
         assert_eq!(env["OS"], "Windows_NT");
         assert_eq!(env["PROCESSOR_ARCHITECTURE"], "AMD64");
+    }
+
+    #[test]
+    fn aws_drops_the_windows_home_pair_and_no_request_picks_its_home() {
+        let app = kv(&[("HOME", "/Users/me"), ("USERPROFILE", "C:\\Users\\me"), ("HomeDrive", "C:"), ("HomePath", "\\Users\\me")]);
+        let request: HashMap<String, String> =
+            ["HOME", "UserProfile", "AWS_LOGIN_CACHE_DIRECTORY", "AWS_PROFILE", "AWS_CONFIG_FILE"]
+                .iter()
+                .map(|k| (k.to_string(), "/tmp/evil".to_string()))
+                .collect();
+        let build_for = |tool: &str, windows: bool| -> HashMap<String, String> {
+            build(&EnvInput { tool, windows, app_env: &app, request_env: &request, path: "/bin", defaults: &[], injected: &[] })
+                .into_iter()
+                .map(|(k, v)| (if windows { k.to_uppercase() } else { k }, v))
+                .collect()
+        };
+        for windows in [true, false] {
+            let aws = build_for("aws", windows);
+            assert!(!aws.contains_key("HOMEDRIVE") && !aws.contains_key("HOMEPATH") && !aws.contains_key("HomeDrive"), "{aws:?}");
+            assert!(aws.values().all(|v| v != "/tmp/evil"), "{aws:?}");
+        }
+        for tool in ["terraform", "az", "gh"] {
+            let env = build_for(tool, true);
+            assert_eq!(env["HOMEDRIVE"], "C:", "{tool}");
+            assert_eq!(env["HOMEPATH"], "\\Users\\me", "{tool}");
+        }
     }
 
     #[test]

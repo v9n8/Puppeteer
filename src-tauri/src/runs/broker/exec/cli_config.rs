@@ -113,7 +113,7 @@ fn write_private(path: &Path, body: &str) -> io::Result<()> {
 
 /// Creates `dir` owner-only when missing; one already there must be a real
 /// folder of this user that no one else can enter (refused, not repaired).
-fn ensure_private_dir(dir: &Path) -> io::Result<()> {
+pub(super) fn ensure_private_dir(dir: &Path) -> io::Result<()> {
     if fs::symlink_metadata(dir).is_err() {
         let mut builder = fs::DirBuilder::new();
         builder.recursive(true);

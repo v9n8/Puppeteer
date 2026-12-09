@@ -512,10 +512,11 @@ async fn export_aws_credentials(profile: &str, region: &str) -> Result<CachedAws
     // per-run overrides are applied only to child run commands, not here.
     cmd.env_remove("AWS_PROFILE");
     cmd.env_remove("AWS_DEFAULT_PROFILE");
-    // Force the user's real ~/.aws config; never let an inherited per-run
-    // AWS_CONFIG_FILE/credentials override shadow the linked profile.
-    cmd.env_remove("AWS_CONFIG_FILE");
-    cmd.env_remove("AWS_SHARED_CREDENTIALS_FILE");
+    // An app-owned home: a `~/.aws/cli/alias` could shadow this very command.
+    // It pins the user's real ~/.aws config and credentials (an inherited
+    // per-run override never shadows the linked profile) and links the SSO cache.
+    let aws_home = super::exec::aws_home::for_export()?;
+    aws_home.apply(&mut cmd);
     cmd.env("AWS_REGION", region);
     cmd.env("AWS_DEFAULT_REGION", region);
 
