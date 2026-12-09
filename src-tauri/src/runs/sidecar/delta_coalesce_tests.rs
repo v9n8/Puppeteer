@@ -269,7 +269,8 @@ fn fixture_replay_counts() {
     let out = replay(&input);
     assert_eq!(block_text(input.iter().map(|(_, v)| v.clone())), block_text(out.iter().map(|(_, v)| v.clone())));
     let (before, after) = (input.len(), out.len());
-    assert!(after <= before);
+    // Deterministic synthetic turn: a coalescing regression must fail here, not just print a worse ratio.
+    assert!(before >= 5 * after, "run:event before {before}, after {after}: fewer than 5x");
     let (peak_before, peak_after) = (peak_per_second(input.iter().map(|(t, _)| *t)), peak_per_second(out.iter().map(|(t, _)| *t)));
     println!(
         "synthetic turn: run:event before {before}, after {after} ({:.1}x fewer); peak per second before {peak_before}, after {peak_after}",
