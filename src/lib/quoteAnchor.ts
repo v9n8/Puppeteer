@@ -16,6 +16,16 @@
 export const QUOTE_SRC_ATTR = 'data-quote-src'
 /** Which text block of that message it is (`StreamEntry.block`). */
 export const QUOTE_BLOCK_ATTR = 'data-quote-block'
+/**
+ * Marks the text of a user prompt's bubble (UX-145): the prompt's index in the
+ * entries on screen. The caller turns it into the prompt's log record.
+ */
+export const QUOTE_PROMPT_ATTR = 'data-quote-prompt'
+/**
+ * Sent up from a quote's host before it is highlighted, so a container that
+ * cuts its content short (CollapsibleMessage) opens and the range shows.
+ */
+export const QUOTE_REVEAL_EVENT = 'quote-reveal'
 
 /** A point in a block: `offset` UTF-16 code units into text piece `piece`. */
 export interface PiecePoint {
@@ -130,6 +140,13 @@ export interface QuoteAnchor {
   end: number
 }
 
+/** A selection in a user prompt's bubble: `promptAt` is its entry index on screen. */
+export interface PromptAnchor {
+  promptAt: number
+  start: number
+  end: number
+}
+
 // ── DOM ──────────────────────────────────────────────────────────────────────
 
 /**
@@ -170,16 +187,8 @@ function elementOf(node: Node): Element | null {
   return node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement
 }
 
-/**
- * The anchor of a selection made in a session log: the message block its start
- * is in, and offsets into that block's text. A selection that runs on into the
- * next message is cut at the end of the first. Null outside a message block.
- */
-export function anchorFromRange(range: Range | null | undefined): QuoteAnchor | null {
-  if (!range || range.collapsed) return null
-  const host = elementOf(range.startContainer)?.closest(`[${QUOTE_SRC_ATTR}]`)
-  const entryId = host?.getAttribute(QUOTE_SRC_ATTR)
-  if (!host || !entryId) return null
+/** A selection's offsets in the text of `host`, cut at its end. */
+function offsetsIn(host: Element, range: Range): { start: number; end: number } | null {
   const nodes = quoteTextNodes(host)
   if (!nodes.length) return null
   const pieces = nodes.map((n) => n.data)
@@ -187,9 +196,26 @@ export function anchorFromRange(range: Range | null | undefined): QuoteAnchor | 
   const to = host.contains(range.endContainer)
     ? piecePointOf(nodes, range.endContainer, range.endOffset)
     : { piece: nodes.length - 1, offset: pieces[pieces.length - 1].length }
-  const offsets = selectionOffsets(pieces, from, to)
+  return selectionOffsets(pieces, from, to)
+}
+
+/**
+ * The anchor of a selection made in a session log: the message block (or user
+ * prompt) its start is in, and offsets into that block's text. A selection that
+ * runs on into the next message is cut at the end of the first. Null outside
+ * a message block or a prompt's text.
+ */
+export function anchorFromRange(range: Range | null | undefined): QuoteAnchor | PromptAnchor | null {
+  if (!range || range.collapsed) return null
+  const host = elementOf(range.startContainer)?.closest(`[${QUOTE_SRC_ATTR}], [${QUOTE_PROMPT_ATTR}]`)
+  if (!host) return null
+  const entryId = host.getAttribute(QUOTE_SRC_ATTR)
+  const promptAt = host.getAttribute(QUOTE_PROMPT_ATTR)
+  if (!entryId && !promptAt) return null
+  const offsets = offsetsIn(host, range)
   if (!offsets) return null
-  return { entryId, block: Number(host.getAttribute(QUOTE_BLOCK_ATTR)) || 0, ...offsets }
+  if (entryId) return { entryId, block: Number(host.getAttribute(QUOTE_BLOCK_ATTR)) || 0, ...offsets }
+  return { promptAt: Number(promptAt), ...offsets }
 }
 
 /** A message's blocks on screen, the quoted block first. */

@@ -14,7 +14,7 @@ import { isAwayFromTop, promptsBefore } from '@/lib/turnPosition'
 import { useScrollMemory } from '@/composables/useScrollMemory'
 import { bookmarkKey, placeBookmarks, type RunBookmark } from '@/lib/bookmarks'
 import { pendingRunQuotes, quoteSetViews, type DraftQuote, type RunQuote } from '@/lib/quote'
-import { flashQuoteSource, quoteHosts, quoteRangeIn } from '@/lib/quoteAnchor'
+import { useQuoteSources } from './useQuoteSources'
 import type { TurnSide } from '@/lib/turnActions'
 import { openSessionWindow } from '@/lib/sessionWindow'
 import { showsLiveSession } from '@/lib/liveLogStale'
@@ -955,53 +955,10 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     if (runId === currentRunId.value) void loadQuotes(runId)
   }))
 
-  // Opens the folded block a jumped-to message sits in (StreamLog).
-  const quoteReveal = shallowRef<{ id: string; seq: number } | null>(null)
-  let quoteRevealSeq = 0
-
-  /**
-   * Scroll to what a card quotes and highlight exactly that range. The history
-   * pane loads the window holding its message first (one read, like a ⌘F hit);
-   * the live pane shows what it has.
-   */
-  async function jumpToQuote(q: RunQuote) {
-    const id = q.kind === 'entry' ? q.source_entry_id : null
-    if (!id) return
-    const runId = currentRunId.value
-    if (!shownHasMessage(id) && isViewingHistory.value && historyHasStream.value && q.source_offset !== null) {
-      const offset = q.source_offset
-      firstLoadedSeq.value = promptsBefore(navTurns.value.map((t) => t.offset), offset)
-      await jumpToHistoryOffset(offset)
-    }
-    if (currentRunId.value !== runId) return
-    if (!shownHasMessage(id)) {
-      toast.error(t(isViewingHistory.value || q.source_offset === null ? 'streamLog.quotes.sourceGone' : 'streamLog.quotes.notLoaded'))
-      return
-    }
-    quoteReveal.value = { id, seq: ++quoteRevealSeq }
-    await nextTick()
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-    const root = turnScrollEl.value
-    if (!root) return
-    const hosts = quoteHosts(root, id, q.block_index ?? 0)
-    if (!hosts.length) return
-    const start = q.start_offset ?? 0
-    const end = q.end_offset ?? 0
-    let host = hosts[0]
-    let range: Range | null = null
-    if (end > start) {
-      for (const h of hosts) {
-        range = quoteRangeIn(h, start, end, q.excerpt)
-        if (range) {
-          host = h
-          break
-        }
-      }
-    }
-    // Reading back up: the next streamed chunk must not pull the reader down.
-    if (!isViewingHistory.value) stickToBottom.value = false
-    flashQuoteSource(host, range)
-  }
+  const { quoteReveal, jumpToQuote, selectionQuote } = useQuoteSources(core, {
+    shownHasMessage, isViewingHistory, historyHasStream, firstLoadedSeq, navTurns, sessionTurns, promptTurns,
+    loadedTurnOffset, turnScrollEl, stickToBottom, jumpToHistoryOffset, turnAnchor, loadSessionTurns, jumpToSessionTurn,
+  })
 
   // ── Rewind (sessions.rewind) ─────────────────────────────────────────────────
   // Turns of the shown run whose workspace snapshot can still be restored.
@@ -1509,7 +1466,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     rewindTarget, onRewound, closeRewind, promptNumber, forking, forkRun, runFind, findOpen, logHits,
     logHitsTruncated, logSearching,
     logSearchActive, jumpToLogHit, openRouteSearchHit, loadInputContent, clearHistoryView,
-    loadRunLog, quoteSets, quoteReveal, jumpToQuote, loadQuotes, noteSentQuotes, shownHasMessage,
+    loadRunLog, quoteSets, quoteReveal, jumpToQuote, loadQuotes, noteSentQuotes, shownHasMessage, selectionQuote,
     loadSessionTurns, loadBookmarks, // RT-16: reloaded after a re-sync rebuilds the log
     ...livePaging,
   }

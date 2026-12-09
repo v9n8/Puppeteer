@@ -44,7 +44,7 @@ import { applyStepsCommand } from '@/lib/stepsCommand'
 import { hasThinkingText } from '@/lib/turnModel'
 import { sentBubbleView, type QuoteCard, type QuoteSetView, type RunQuote } from '@/lib/quote'
 import { bubbleBlocks } from '@/lib/userBubbleBlocks'
-import { QUOTE_BLOCK_ATTR, QUOTE_SRC_ATTR, type QuoteAnchor } from '@/lib/quoteAnchor'
+import { QUOTE_BLOCK_ATTR, QUOTE_PROMPT_ATTR, QUOTE_SRC_ATTR, type QuoteAnchor } from '@/lib/quoteAnchor'
 import { codePathCandidate, findPlainPaths, hrefFileRef, linkPlainPaths, parseLineRef, splitLineRef, type PathChecker } from '@/lib/fileLinks'
 import FileLinkMenu from './FileLinkMenu.vue'
 
@@ -1123,7 +1123,7 @@ function toolResult(e: StreamEntry): unknown {
             :class="bubbleOf(entry).text ? 'mb-2' : ''"
           />
           <CollapsibleMessage v-if="bubbleOf(entry).text" :max-height="256" fade="hsl(var(--secondary))" :disabled="expandedMessageIndices.has(i)">
-            <div class="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]"><div
+            <div :[QUOTE_PROMPT_ATTR]="i" class="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]"><div
                 v-for="(blk, bi) in bubbleBlocks(bubbleOf(entry).text)"
                 :key="bi"
                 :class="{ 'user-quote': blk.quote }"

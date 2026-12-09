@@ -19,7 +19,7 @@ const emit = defineEmits<{ open: [] }>()
 const { t } = useI18n()
 
 const isFile = computed(() => props.card.quote.kind === 'file')
-const gone = computed(() => props.card.quote.kind === 'entry' && !props.card.jumpable)
+const gone = computed(() => (props.card.quote.kind === 'entry' || props.card.quote.kind === 'prompt') && !props.card.jumpable)
 const title = computed(() => (isFile.value ? t('streamLog.quotes.openFile') : t('streamLog.quotes.goToSource')))
 const sourceLabel = computed(() => {
   const q = props.card.quote

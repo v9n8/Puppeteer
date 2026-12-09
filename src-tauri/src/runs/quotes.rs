@@ -13,6 +13,10 @@
 //! still leads to the occurrence that was selected. [`of_run`] also says where
 //! each quoted message sits in the run log now (`source_offset`), or that it is
 //! gone (a Rewind cut it, the log was purged or rebuilt without ids).
+//!
+//! A quote of one of the user's own prompts (UX-145) is anchored by the byte
+//! offset of the prompt's record in the log (`prompt_offset`), like a bookmark:
+//! a prompt record has no id of its own.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -42,6 +46,8 @@ pub struct QuoteInput {
     pub line_start: Option<i64>,
     #[serde(default)]
     pub line_end: Option<i64>,
+    #[serde(default)]
+    pub prompt_offset: Option<i64>,
     pub excerpt: String,
     #[serde(default)]
     pub note: String,
@@ -62,6 +68,7 @@ pub struct RunQuote {
     pub path: Option<String>,
     pub line_start: Option<i64>,
     pub line_end: Option<i64>,
+    pub prompt_offset: Option<i64>,
     pub excerpt: String,
     pub note: String,
     pub created_at: String,
@@ -82,7 +89,7 @@ const NOTE_MAX_CHARS: usize = 20_000;
 const ID_MAX_CHARS: usize = 200;
 
 const COLUMNS: &str = "id, run_id, quote_set, position, kind, source_run_id, source_entry_id, block_index, \
-     start_offset, end_offset, path, line_start, line_end, excerpt, note, created_at";
+     start_offset, end_offset, path, line_start, line_end, prompt_offset, excerpt, note, created_at";
 
 fn clip(s: &str, max: usize) -> String {
     s.chars().take(max).collect()
@@ -98,8 +105,8 @@ fn non_negative(v: Option<i64>) -> Option<i64> {
 
 /// A quote as stored: an anchor that doesn't hold together is dropped down to
 /// what is left of it (an entry quote without a message id, a file quote
-/// without a path, become plain text), never refused: the prompt is already
-/// on its way to the engine.
+/// without a path, a prompt quote without its record's offset, become plain
+/// text), never refused: the prompt is already on its way to the engine.
 fn normalize(q: QuoteInput) -> Option<QuoteInput> {
     let excerpt = clip(&q.excerpt, EXCERPT_MAX_CHARS);
     if excerpt.trim().is_empty() {
@@ -122,6 +129,26 @@ fn normalize(q: QuoteInput) -> Option<QuoteInput> {
                 source_run_id: short(q.source_run_id),
                 source_entry_id: Some(entry),
                 block_index: Some(non_negative(q.block_index).unwrap_or(0)),
+                start_offset: Some(start),
+                end_offset: Some(end),
+                excerpt,
+                note,
+                ..Default::default()
+            })
+        }
+        "prompt" => {
+            let (Some(at), Some(start), Some(end)) =
+                (non_negative(q.prompt_offset), non_negative(q.start_offset), non_negative(q.end_offset))
+            else {
+                return Some(text);
+            };
+            if end <= start {
+                return Some(text);
+            }
+            Some(QuoteInput {
+                kind: "prompt".into(),
+                source_run_id: short(q.source_run_id),
+                prompt_offset: Some(at),
                 start_offset: Some(start),
                 end_offset: Some(end),
                 excerpt,
@@ -162,7 +189,7 @@ pub async fn save(db: &Db, run_id: &str, quote_set: &str, quotes: Vec<QuoteInput
     for (position, q) in kept.into_iter().enumerate() {
         let res = sqlx::query(&format!(
             "INSERT INTO run_quotes ({COLUMNS})
-             SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM runs WHERE id = ?"
+             SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM runs WHERE id = ?"
         ))
         .bind(uuid::Uuid::new_v4().to_string())
         .bind(quote_set)
@@ -176,6 +203,7 @@ pub async fn save(db: &Db, run_id: &str, quote_set: &str, quotes: Vec<QuoteInput
         .bind(&q.path)
         .bind(q.line_start)
         .bind(q.line_end)
+        .bind(q.prompt_offset)
         .bind(&q.excerpt)
         .bind(&q.note)
         .bind(&now)
@@ -250,7 +278,7 @@ pub async fn copy_sets(
             _ => q.source_run_id,
         };
         copied += sqlx::query(&format!(
-            "INSERT INTO run_quotes ({COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            "INSERT INTO run_quotes ({COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         ))
         .bind(uuid::Uuid::new_v4().to_string())
         .bind(to)
@@ -265,6 +293,7 @@ pub async fn copy_sets(
         .bind(&q.path)
         .bind(q.line_start)
         .bind(q.line_end)
+        .bind(q.prompt_offset)
         .bind(&q.excerpt)
         .bind(&q.note)
         .bind(&q.created_at)
@@ -321,6 +350,46 @@ pub(crate) fn locate_messages(path: &Path, ids: &[&str]) -> std::io::Result<Hash
     Ok(found)
 }
 
+/// Which of `offsets` still start a `user` record in the log at `path`: the
+/// prompts a prompt quote (UX-145) points at. An offset past the end (a Rewind
+/// cut the log) or inside another record is absent.
+pub(crate) fn locate_prompts(path: &Path, offsets: &[u64]) -> std::io::Result<Vec<u64>> {
+    use std::io::{BufRead, BufReader, Seek, SeekFrom};
+
+    let mut found = Vec::new();
+    if offsets.is_empty() {
+        return Ok(found);
+    }
+    let mut reader = BufReader::new(std::fs::File::open(path)?);
+    let len = reader.get_ref().metadata()?.len();
+    let mut raw: Vec<u8> = Vec::new();
+    for &at in offsets {
+        if at >= len {
+            continue;
+        }
+        // A record starts the file or follows a newline.
+        if at > 0 {
+            reader.seek(SeekFrom::Start(at - 1))?;
+            let mut prev = [0u8; 1];
+            std::io::Read::read_exact(&mut reader, &mut prev)?;
+            if prev[0] != b'\n' {
+                continue;
+            }
+        } else {
+            reader.seek(SeekFrom::Start(0))?;
+        }
+        raw.clear();
+        reader.read_until(b'\n', &mut raw)?;
+        let line = String::from_utf8_lossy(&raw);
+        let is_user = serde_json::from_str::<serde_json::Value>(line.trim_end())
+            .is_ok_and(|v| v.get("type").and_then(|t| t.as_str()) == Some("user"));
+        if is_user {
+            found.push(at);
+        }
+    }
+    Ok(found)
+}
+
 /// The quotes of a run's prompts, each with where its quoted message sits in
 /// the run log now. Read-only: a remote Controller may call it.
 #[tauri::command]
@@ -336,16 +405,33 @@ pub async fn list_run_quotes(db: State<'_, Db>, run_id: String) -> Result<Vec<Ru
         ids.dedup();
         ids
     };
-    if ids.is_empty() {
+    let prompts: Vec<u64> = {
+        let mut at: Vec<u64> = quotes
+            .iter()
+            .filter(|q| q.kind == "prompt")
+            .filter_map(|q| q.prompt_offset.and_then(|o| u64::try_from(o).ok()))
+            .collect();
+        at.sort_unstable();
+        at.dedup();
+        at
+    };
+    if ids.is_empty() && prompts.is_empty() {
         return Ok(quotes);
     }
     let row = crate::commands::runs::fetch_run_log_row(db.inner(), &run_id).await?;
-    let found = match crate::commands::runs::resolve_log_source(&row, &run_id) {
-        Some((_, path)) => locate_messages(&path, &ids).map_err(|e| format!("read log: {e}"))?,
-        None => HashMap::new(),
+    let (found, prompts_found) = match crate::commands::runs::resolve_log_source(&row, &run_id) {
+        Some((_, path)) => (
+            locate_messages(&path, &ids).map_err(|e| format!("read log: {e}"))?,
+            locate_prompts(&path, &prompts).map_err(|e| format!("read log: {e}"))?,
+        ),
+        None => (HashMap::new(), Vec::new()),
     };
     for q in &mut quotes {
-        q.source_offset = q.source_entry_id.as_ref().and_then(|id| found.get(id).copied());
+        q.source_offset = if q.kind == "prompt" {
+            q.prompt_offset.and_then(|o| u64::try_from(o).ok()).filter(|o| prompts_found.contains(o))
+        } else {
+            q.source_entry_id.as_ref().and_then(|id| found.get(id).copied())
+        };
     }
     Ok(quotes)
 }
@@ -460,6 +546,54 @@ mod tests {
         // The user line that only mentions the id is not the message.
         assert_eq!(found.get("msg_2"), Some(&at(3)));
         assert!(!found.contains_key("msg_gone"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    fn prompt(at: Option<i64>, start: i64, end: i64) -> QuoteInput {
+        QuoteInput {
+            kind: "prompt".into(),
+            source_run_id: Some("r1".into()),
+            prompt_offset: at,
+            start_offset: Some(start),
+            end_offset: Some(end),
+            excerpt: "ask".into(),
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_prompt_quote_keeps_its_record_offset_and_a_broken_one_turns_to_text() {
+        let db = db_with_run("r1").await;
+        let saved = save(&db, "r1", "s", vec![prompt(Some(120), 2, 5), prompt(None, 0, 3), prompt(Some(9), 4, 4)])
+            .await
+            .unwrap();
+        assert_eq!(saved, 3);
+        let rows = of_run(&db, "r1").await.unwrap();
+        let shape: Vec<_> =
+            rows.iter().map(|q| (q.kind.as_str(), q.prompt_offset, q.start_offset, q.end_offset)).collect();
+        assert_eq!(shape, [
+            ("prompt", Some(120), Some(2), Some(5)),
+            ("text", None, None, None),
+            ("text", None, None, None),
+        ]);
+    }
+
+    #[test]
+    fn prompts_are_found_only_where_a_user_record_starts() {
+        let dir = std::env::temp_dir().join(format!("puppeteer-quotes-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("r.log");
+        let lines = [
+            r#"{"type":"user","message":{"role":"user","content":"first"}}"#,
+            r#"{"type":"assistant","message":{"id":"msg_1","content":[{"type":"text","text":"a"}]}}"#,
+            r#"{"type":"user","message":{"role":"user","content":"second"},"turn":2}"#,
+        ];
+        std::fs::write(&path, lines.join("\n") + "\n").unwrap();
+        let at = |i: usize| lines[..i].iter().map(|l| l.len() as u64 + 1).sum::<u64>();
+        let len = at(3);
+        // The assistant record, the middle of a record and past the end (a Rewind cut) are not prompts.
+        let found = locate_prompts(&path, &[0, at(1), at(2), at(2) + 3, len, len + 50]).unwrap();
+        assert_eq!(found, [0, at(2)]);
         std::fs::remove_dir_all(&dir).ok();
     }
 }

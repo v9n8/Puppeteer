@@ -10,17 +10,17 @@ import { onBeforeUnmount, onDeactivated, shallowRef, type Ref } from 'vue'
 import type { ItemContext } from '@/lib/itemWindow'
 import type { SelectionAllow } from '@/lib/selectionSurface'
 import type { TurnSide } from '@/lib/turnActions'
-import type { QuoteAnchor } from '@/lib/quoteAnchor'
+import type { PromptAnchor, QuoteAnchor } from '@/lib/quoteAnchor'
 import type { SentMessage } from '@/lib/editResend'
 
 /** Where a quote goes; `label` names it on the button. */
 export interface QuoteTarget {
   label: string
   /**
-   * `anchor`: where in the session's log the text was taken from (UX-29), if
-   * known. `note`: the user's remark on it, typed in the Quote popover (UX-46).
+   * `anchor`: where in the session's log the text was taken from (UX-29), or
+   * the user prompt it was taken from (UX-145), if known. `note`: the user's remark on it, typed in the Quote popover (UX-46).
    */
-  append: (text: string, anchor?: QuoteAnchor | null, note?: string) => void
+  append: (text: string, anchor?: QuoteAnchor | PromptAnchor | null, note?: string) => void
 }
 
 /** Taking the session shown on a surface back to one of its turns (Rewind). */
@@ -107,7 +107,7 @@ export interface SelectionQuoteNote {
   /** Taken when Quote was clicked: a file window's target names the lines selected then. */
   target: QuoteTarget
   text: string
-  anchor: QuoteAnchor | null
+  anchor: QuoteAnchor | PromptAnchor | null
   /** What Quote was clicked from (the bar's spot, a turn's button), in viewport coordinates. */
   at: { left: number; top: number; bottom: number }
 }

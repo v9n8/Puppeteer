@@ -3,8 +3,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  appendQuote, composeWithQuotes, draftFromSentPrompt, entryOrTextQuote, fileQuote, pendingRunQuotes, pickQuoteRun,
-  quoteInput, quoteSetViews, sanitizeDraftQuotes, sentBubbleView, serializeQuotes, stripQuotePrefix,
+  appendQuote, composeWithQuotes, draftFromSentPrompt, draftQuoteLink, draftQuoteOf, entryOrTextQuote, fileQuote,
+  pendingRunQuotes, pickQuoteRun, promptQuote, quoteInput, quoteSetViews, sanitizeDraftQuotes, sentBubbleView,
+  serializeQuotes, stripQuotePrefix,
 } from '../quote.ts'
 
 test('appendQuote: into an empty draft, leaving a blank line to type below', () => {
@@ -267,4 +268,43 @@ test('sanitizeDraftQuotes: stored quotes survive a reload, malformed ones are dr
     null,
   ]), [])
   assert.deepEqual(sanitizeDraftQuotes('nope'), [])
+})
+
+// ── Quotes of the user's own prompts (UX-145) ──────────────────────────────
+const promptQ = promptQuote('p1', 'tôi thấy', 'r1', 2048, { start: 0, end: 8 }, '  why  ')
+
+test('promptQuote: anchored by its record offset, saved and read back as such', () => {
+  assert.deepEqual(promptQ, {
+    id: 'p1', kind: 'prompt', excerpt: 'tôi thấy', run_id: 'r1', prompt_offset: 2048, start: 0, end: 8, note: '  why  ',
+  })
+  assert.deepEqual(quoteInput(promptQ), {
+    kind: 'prompt', source_run_id: 'r1', prompt_offset: 2048, start_offset: 0, end_offset: 8, excerpt: 'tôi thấy', note: 'why',
+  })
+  const [sent] = pendingRunQuotes('r1', 's1', [promptQ])
+  assert.deepEqual(draftQuoteOf(sent, 'again'), { ...promptQ, id: 'again', note: 'why' })
+  // The blockquote the model gets is the same as for any quote.
+  assert.equal(serializeQuotes([promptQ]), serializeQuotes([{ ...textQ, excerpt: 'tôi thấy', note: 'why' }]))
+})
+
+test('a prompt quote leads back while its record is in the log; a gone one is not clickable', () => {
+  const views = quoteSetViews([
+    row({ id: 'a', kind: 'prompt', source_entry_id: null, block_index: null, prompt_offset: 2048, source_offset: 2048 }),
+    row({ id: 'b', position: 1, kind: 'prompt', source_entry_id: null, block_index: null, prompt_offset: 4096, source_offset: null }),
+  ])
+  assert.deepEqual(views.get('s1').cards.map((c) => [c.quote.id, c.jumpable]), [['a', true], ['b', false]])
+  // Just sent: the quoted prompt's record is in the log already.
+  const [sent] = pendingRunQuotes('r1', 's9', [promptQ])
+  assert.deepEqual([sent.source_offset, sent.pending], [2048, false])
+  assert.equal(quoteSetViews([sent]).get('s9').cards[0].jumpable, true)
+  assert.deepEqual(draftQuoteLink(promptQ, () => false, false), { to: 'message', quote: pendingRunQuotes('r1', '', [promptQ])[0] })
+})
+
+test('sanitizeDraftQuotes: a prompt quote survives a reload, a broken one is dropped', () => {
+  const stored = JSON.parse(JSON.stringify([promptQ]))
+  assert.deepEqual(sanitizeDraftQuotes(stored), [promptQ])
+  assert.deepEqual(sanitizeDraftQuotes([
+    { ...promptQ, prompt_offset: -1 },
+    { ...promptQ, start: 4, end: 4 },
+    { ...promptQ, run_id: '' },
+  ]), [])
 })

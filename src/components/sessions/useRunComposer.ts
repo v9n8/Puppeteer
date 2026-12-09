@@ -9,9 +9,9 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
 import { transcriptMarkdownSources } from '@/lib/selectionSurface'
 import {
-  composeWithQuotes, entryOrTextQuote, fileQuote, type DraftQuote, type QuoteSource,
+  composeWithQuotes, fileQuote, type DraftQuote, type QuoteSource,
 } from '@/lib/quote'
-import type { QuoteAnchor } from '@/lib/quoteAnchor'
+import type { PromptAnchor, QuoteAnchor } from '@/lib/quoteAnchor'
 import { appendQuoteToDraft, registerQuoteComposer } from '@/lib/quoteAppend'
 import { composerStatus, turnBusy as isTurnBusy } from '@/lib/backgroundTasks'
 import { resumeStyleFor, slashCommandAction, slashCommandMessage } from '@/lib/slashCommand'
@@ -75,7 +75,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     historyContextTokens, historyContextStale, historyModel, isViewingHistory, sourceText, stickToBottom,
     scrollOutputToBottom, scrollMemory, bookmarkState, toggleBookmark, snapshotTurns, rewindTarget,
     clearHistoryView, loadRunLog, loadQuotes, noteSentQuotes, forkRun, onRewound, promptNumber,
-    seedLiveFromHistory,
+    seedLiveFromHistory, selectionQuote,
   } = log
   const {
     captureContext,
@@ -616,9 +616,12 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       if (!run || sendingFollowUp.value) return null
       return {
         label: runLabel(run),
-        // Anchored to the message it was taken from when the selection was in one.
-        append: (text: string, anchor?: QuoteAnchor | null, note?: string) => {
-          addDraftQuote(entryOrTextQuote(crypto.randomUUID(), text, run.id, anchor, note))
+        // Anchored to the message (or own prompt, UX-145) it was taken from when the selection was in one.
+        append: async (text: string, anchor?: QuoteAnchor | PromptAnchor | null, note?: string) => {
+          const q = await selectionQuote(run.id, text, anchor, note)
+          // A prompt's scan can outlast a switch: the draft on screen is another run's then.
+          if (currentRun.value?.id !== run.id) return
+          addDraftQuote(q)
           focusComposer()
         },
       }

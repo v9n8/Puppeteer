@@ -92,6 +92,20 @@ export interface EntryQuote extends QuoteBase {
   end: number
 }
 
+/**
+ * A quote of one of the user's own prompts of the session (UX-145). A prompt
+ * record has no id, so it is anchored like a bookmark: by the byte offset of
+ * its record in the run log. `start` / `end` are UTF-16 offsets into the text
+ * its bubble renders as (lib/quoteAnchor).
+ */
+export interface PromptQuote extends QuoteBase {
+  kind: 'prompt'
+  run_id: string
+  prompt_offset: number
+  start: number
+  end: number
+}
+
 /** A selection in a file window (D1-06). */
 export interface FileQuote extends QuoteBase {
   kind: 'file'
@@ -104,7 +118,7 @@ export interface TextQuote extends QuoteBase {
   kind: 'text'
 }
 
-export type DraftQuote = EntryQuote | FileQuote | TextQuote
+export type DraftQuote = EntryQuote | PromptQuote | FileQuote | TextQuote
 
 /** Where a selection or a turn sits in the session's log (lib/quoteAnchor). */
 export interface QuoteAnchorRef {
@@ -132,6 +146,21 @@ export function entryOrTextQuote(
     }
   }
   return { id, kind: 'text', excerpt, ...noteField(note) }
+}
+
+/** A new quote of a prompt of `runId` whose log record starts at byte `promptOffset`. */
+export function promptQuote(
+  id: string,
+  excerpt: string,
+  runId: string,
+  promptOffset: number,
+  range: { start: number; end: number },
+  note?: string,
+): PromptQuote {
+  return {
+    id, kind: 'prompt', excerpt, run_id: runId, prompt_offset: promptOffset, start: range.start, end: range.end,
+    ...noteField(note),
+  }
 }
 
 export function fileQuote(id: string, excerpt: string, source: QuoteSource, note?: string): FileQuote {
@@ -185,7 +214,7 @@ export interface RunQuote {
   /** The prompt it belongs to: `quote_set` on the prompt's log record. */
   quote_set: string
   position: number
-  kind: 'entry' | 'file' | 'text'
+  kind: 'entry' | 'prompt' | 'file' | 'text'
   source_run_id: string | null
   source_entry_id: string | null
   block_index: number | null
@@ -194,10 +223,12 @@ export interface RunQuote {
   path: string | null
   line_start: number | null
   line_end: number | null
+  /** A prompt quote's anchor: the byte offset of the quoted prompt's record (UX-145). */
+  prompt_offset: number | null
   excerpt: string
   note: string
   created_at: string
-  /** Byte offset of the quoted message's record in the run log now; null = gone. */
+  /** Byte offset of the quoted message's (or prompt's) record in the run log now; null = gone. */
   source_offset: number | null
   /** Just sent from here, its source on screen: not read back from the log yet. */
   pending?: boolean
@@ -214,6 +245,7 @@ export interface QuoteInput {
   path?: string
   line_start?: number
   line_end?: number
+  prompt_offset?: number
   excerpt: string
   note: string
 }
@@ -223,6 +255,12 @@ export function quoteInput(q: DraftQuote): QuoteInput {
   if (q.kind === 'entry') {
     return {
       kind: 'entry', source_run_id: q.run_id, source_entry_id: q.source_entry_id, block_index: q.block_index,
+      start_offset: q.start, end_offset: q.end, excerpt: q.excerpt, note,
+    }
+  }
+  if (q.kind === 'prompt') {
+    return {
+      kind: 'prompt', source_run_id: q.run_id, prompt_offset: q.prompt_offset,
       start_offset: q.start, end_offset: q.end, excerpt: q.excerpt, note,
     }
   }
@@ -242,6 +280,12 @@ export function draftQuoteOf(q: RunQuote, id: string): DraftQuote {
     return {
       ...base, kind: 'entry', run_id: q.source_run_id ?? q.run_id, source_entry_id: q.source_entry_id,
       block_index: q.block_index ?? 0, start: q.start_offset ?? 0, end: q.end_offset ?? 0,
+    }
+  }
+  if (q.kind === 'prompt' && q.prompt_offset != null) {
+    return {
+      ...base, kind: 'prompt', run_id: q.source_run_id ?? q.run_id, prompt_offset: q.prompt_offset,
+      start: q.start_offset ?? 0, end: q.end_offset ?? 0,
     }
   }
   if (q.kind === 'file' && q.path) {
@@ -270,7 +314,7 @@ export function draftFromSentPrompt(
 /** A sent quote's card: whether clicking it leads anywhere. */
 export interface QuoteCard {
   quote: RunQuote
-  /** An entry quote whose message is still in the log, or a file quote. */
+  /** An entry or prompt quote whose source is still in the log, or a file quote. */
   jumpable: boolean
 }
 
@@ -296,7 +340,9 @@ export function quoteSetViews(rows: readonly RunQuote[]): Map<string, QuoteSetVi
       quote,
       jumpable: quote.kind === 'file'
         ? !!quote.path
-        : quote.kind === 'entry' && !!quote.source_entry_id && (quote.source_offset !== null || !!quote.pending),
+        : quote.kind === 'prompt'
+          ? quote.prompt_offset !== null && quote.source_offset !== null
+          : quote.kind === 'entry' && !!quote.source_entry_id && (quote.source_offset !== null || !!quote.pending),
     }))
     views.set(set, { cards, prefix: serializeQuotes(list.map((q) => draftQuoteOf(q, q.id))) })
   }
@@ -373,6 +419,11 @@ export function sanitizeDraftQuotes(raw: unknown): DraftQuote[] {
         ...base, kind: 'entry', run_id: q.run_id, source_entry_id: q.source_entry_id,
         block_index: q.block_index, start: q.start, end: q.end,
       })
+    } else if (q.kind === 'prompt' && typeof q.run_id === 'string' && q.run_id && int(q.prompt_offset)
+      && int(q.start) && int(q.end) && q.end > q.start) {
+      out.push({
+        ...base, kind: 'prompt', run_id: q.run_id, prompt_offset: q.prompt_offset, start: q.start, end: q.end,
+      })
     } else if (q.kind === 'file' && typeof q.path === 'string' && q.path) {
       const l = q.lines as Record<string, unknown> | undefined
       const lines = l && int(l.start) && int(l.end) ? { start: l.start, end: l.end } : undefined
@@ -387,7 +438,8 @@ export function sanitizeDraftQuotes(raw: unknown): DraftQuote[] {
 /**
  * The quotes of a prompt just sent from this window, as cards before the log
  * is read back: the source of an entry quote is on screen (it was just
- * selected), so it counts as there.
+ * selected), so it counts as there. A quoted prompt's record is in the log
+ * already (its offset came from a scan of it).
  */
 export function pendingRunQuotes(runId: string, quoteSet: string, quotes: readonly DraftQuote[]): RunQuote[] {
   return quotes.map((q, position) => {
@@ -397,7 +449,8 @@ export function pendingRunQuotes(runId: string, quoteSet: string, quotes: readon
       source_run_id: i.source_run_id ?? null, source_entry_id: i.source_entry_id ?? null,
       block_index: i.block_index ?? null, start_offset: i.start_offset ?? null, end_offset: i.end_offset ?? null,
       path: i.path ?? null, line_start: i.line_start ?? null, line_end: i.line_end ?? null,
-      excerpt: i.excerpt, note: i.note, created_at: '', source_offset: null, pending: i.kind === 'entry',
+      prompt_offset: i.prompt_offset ?? null, excerpt: i.excerpt, note: i.note, created_at: '',
+      source_offset: i.kind === 'prompt' ? i.prompt_offset ?? null : null, pending: i.kind === 'entry',
     }
   })
 }
@@ -421,6 +474,8 @@ export function draftQuoteLink(
 ): DraftQuoteLink {
   if (q.kind === 'file') return { to: 'file', path: q.path, line: q.lines?.start ?? null }
   if (q.kind === 'text') return { to: 'none', reason: null }
+  // Loaded on the jump when not on screen, like a prompt picked in the navigator.
+  if (q.kind === 'prompt') return { to: 'message', quote: pendingRunQuotes(q.run_id, '', [q])[0] }
   if (onScreen(q.source_entry_id)) return { to: 'message', quote: pendingRunQuotes(q.run_id, '', [q])[0] }
   return { to: 'none', reason: moreLoadable ? 'notLoaded' : 'gone' }
 }

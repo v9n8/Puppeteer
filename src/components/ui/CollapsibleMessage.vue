@@ -86,7 +86,8 @@ onBeforeUnmount(() => ro?.disconnect())
 </script>
 
 <template>
-  <div>
+  <!-- `quote-reveal`: a quote jump to text inside (lib/quoteAnchor) opens it. -->
+  <div @quote-reveal="expanded = true">
     <div
       class="relative"
       :style="collapsed ? { maxHeight: `${maxHeight}px`, overflow: 'hidden' } : undefined"
