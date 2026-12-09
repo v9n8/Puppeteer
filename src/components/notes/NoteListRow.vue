@@ -1,14 +1,13 @@
 <script setup lang="ts">
 // One row of the Notes list (NoteListPanel), for a regular or a secret note:
 //
-//   ● Title                               🔒 🔗2
-//     [In progress]  ⚠ Today 17:00  [Project]
-//     preview of the body (regular notes only)
+//   ●  Title 🔒 🔗2                          [In progress]   Today 17:00
+//      preview of the body, markers stripped
 //
-// The dot is the priority (1 red, 2 orange, 3 gray, none: empty). The deadline reads
-// red with ⚠ when overdue and orange when due today; a done note is dimmed and struck
-// through, its deadline never tinted. The status chip is left out when the list is
-// grouped by status, the project chip when grouped by project.
+// The dot is the priority (1 red, 2 orange, 3 gray, none: empty). The chip is the
+// project when the list is grouped by status, else the status (none: no chip). The
+// deadline sits in a fixed column on the right: red with ⚠ when overdue, orange when due
+// today; a done note is dimmed and struck through, its deadline never tinted.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Link2, Lock, TriangleAlert } from 'lucide-vue-next'
@@ -20,13 +19,11 @@ import type { ListRow } from '@/lib/noteListView'
 const props = defineProps<{
   row: ListRow
   selected: boolean
-  showStatus: boolean
-  showProject: boolean
+  /** Which chip the row shows. */
+  chip: 'status' | 'project'
   /** project id → name. */
   projectNames: Record<string, string>
   now: Date
-  /** Inside a group header: indented under it. */
-  indented: boolean
 }>()
 
 const emit = defineEmits<{ select: [] }>()
@@ -54,68 +51,61 @@ const deadline = computed(() => {
 
 const deadlineClass = computed(() => {
   switch (deadline.value.state) {
-    case 'overdue': return 'text-destructive'
-    case 'today': return 'text-warning'
+    case 'overdue': return 'font-medium text-destructive'
+    case 'today': return 'font-medium text-warning'
     default: return 'text-muted-foreground'
   }
 })
 
 const untitled = computed(() => t(props.row.kind === 'secret' ? 'secretNotes.untitled' : 'item.untitled'))
-const projectName = computed(() => {
-  const id = props.row.projectId
-  return id ? props.projectNames[id] ?? id : ''
+const chipText = computed(() => {
+  const r = props.row
+  if (props.chip === 'project') return r.projectId ? props.projectNames[r.projectId] ?? r.projectId : ''
+  return r.status ? t(`noteFields.statuses.${r.status}`) : ''
 })
-const hasMeta = computed(
-  () => (props.showStatus && !!props.row.status) || !!deadline.value.label || (props.showProject && !!projectName.value),
-)
 </script>
 
 <template>
-  <div :class="[rowClass(selected, true), indented && 'pl-6', done && 'opacity-60']">
+  <div :class="[rowClass(selected, true), done && 'opacity-60']">
     <button
       type="button"
-      class="flex min-w-0 flex-1 cursor-pointer flex-col text-left"
+      class="grid min-w-0 flex-1 cursor-pointer grid-cols-[10px_minmax(0,1fr)_auto_96px] items-center gap-2.5 text-left"
       :title="row.title || untitled"
       @click="emit('select')"
     >
-      <span class="flex w-full min-w-0 items-center gap-1.5">
-        <span
-          class="h-2 w-2 shrink-0 rounded-full"
-          :class="row.priority ? PRIORITY_DOT[row.priority] : ''"
-          :title="row.priority ? t(`noteFields.priorities.p${row.priority}`) : undefined"
-        />
-        <span class="min-w-0 flex-1 truncate" :class="[noteRowTitleClass, done && 'line-through']">
-          {{ row.title || untitled }}
+      <span
+        class="h-2 w-2 rounded-full"
+        :class="row.priority ? PRIORITY_DOT[row.priority] : ''"
+        :title="row.priority ? t(`noteFields.priorities.p${row.priority}`) : undefined"
+      />
+      <span class="flex min-w-0 flex-col">
+        <span class="flex min-w-0 items-center gap-1.5">
+          <span class="min-w-0 truncate" :class="[noteRowTitleClass, done && 'line-through']">
+            {{ row.title || untitled }}
+          </span>
+          <span v-if="row.kind === 'secret'" class="flex shrink-0 text-muted-foreground" :title="t('noteList.secretRow')">
+            <Lock class="h-3 w-3" />
+            <span class="sr-only">{{ t('noteList.secretRow') }}</span>
+          </span>
+          <span
+            v-if="row.linkedRunCount > 0"
+            class="flex shrink-0 items-center gap-0.5 text-2xs tabular-nums text-muted-foreground"
+            :title="t('sessionLink.linkedCount', row.linkedRunCount)"
+          >
+            <Link2 class="h-3 w-3" />
+            <template v-if="row.linkedRunCount > 1">{{ row.linkedRunCount }}</template>
+          </span>
         </span>
-        <span v-if="row.kind === 'secret'" class="flex shrink-0 text-muted-foreground" :title="t('noteList.secretRow')">
-          <Lock class="h-3 w-3" />
-          <span class="sr-only">{{ t('noteList.secretRow') }}</span>
-        </span>
-        <span
-          v-if="row.linkedRunCount > 0"
-          class="flex shrink-0 items-center gap-0.5 text-2xs tabular-nums text-muted-foreground"
-          :title="t('sessionLink.linkedCount', row.linkedRunCount)"
-        >
-          <Link2 class="h-3 w-3" />
-          <template v-if="row.linkedRunCount > 1">{{ row.linkedRunCount }}</template>
-        </span>
+        <span v-if="row.preview" :class="noteRowSubClass">{{ row.preview }}</span>
       </span>
-      <span v-if="hasMeta" class="mt-1 flex w-full min-w-0 flex-wrap items-center gap-1.5 pl-3.5">
-        <Badge v-if="showStatus && row.status" size="xs">{{ t(`noteFields.statuses.${row.status}`) }}</Badge>
-        <span
-          v-if="deadline.label"
-          class="flex shrink-0 items-center gap-0.5 text-2xs tabular-nums"
-          :class="deadlineClass"
-        >
-          <TriangleAlert v-if="deadline.state === 'overdue'" class="h-3 w-3" />
-          {{ deadline.label }}
-        </span>
-        <Badge v-if="showProject && projectName" size="xs" class="min-w-0 max-w-full">
-          <span class="truncate">{{ projectName }}</span>
+      <span class="flex min-w-0 max-w-40 justify-end">
+        <Badge v-if="chipText" size="xs" class="min-w-0 max-w-full">
+          <span class="truncate">{{ chipText }}</span>
         </Badge>
       </span>
-      <span v-if="row.preview" class="block w-full pl-3.5" :class="noteRowSubClass">
-        {{ row.preview }}
+      <span class="flex items-center justify-end gap-0.5 whitespace-nowrap text-2xs tabular-nums" :class="deadlineClass">
+        <TriangleAlert v-if="deadline.label && deadline.state === 'overdue'" class="h-3 w-3 shrink-0" />
+        {{ deadline.label }}
       </span>
     </button>
   </div>

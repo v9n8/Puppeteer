@@ -31,6 +31,7 @@ import RegularNoteDetail from '@/components/items/RegularNoteDetail.vue'
 import { NO_PROJECT, noteListRow, type ListRow, type RowGroup } from '@/lib/noteListView'
 import { pageCount } from '@/lib/pageCount'
 import { useConfirm } from '@/composables/useConfirm'
+import { useNoteStatusChange } from '@/composables/useNoteStatusChange'
 import { useToast } from '@/composables/useToast'
 import { useProjectsStore } from '@/stores/projects'
 import { useNotesStore } from '@/stores/notes'
@@ -41,6 +42,7 @@ const { toast } = useToast()
 const { confirm } = useConfirm()
 const notes = useNotesStore()
 const projects = useProjectsStore()
+const { changeStatus } = useNoteStatusChange()
 
 const props = defineProps<{
   /** Item to select once loaded. */
@@ -326,6 +328,7 @@ onBeforeUnmount(() => {
     :empty-store="emptyStore && !loadError"
     :reloading="reloading"
     :panel-open="!!selectedId || creating"
+    :change-status="changeStatus"
     @select="select($event.id)"
     @reorder="(_kind, ids) => reorder(ids)"
     @reload="reloadAll"

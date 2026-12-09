@@ -34,6 +34,7 @@ import VaultPasswordDialog from '@/components/secretNotes/VaultPasswordDialog.vu
 import RegularNoteDetail from '@/components/items/RegularNoteDetail.vue'
 import RegularNoteCreate from '@/components/notes/RegularNoteCreate.vue'
 import { useConfirm } from '@/composables/useConfirm'
+import { useNoteStatusChange } from '@/composables/useNoteStatusChange'
 import { useToast } from '@/composables/useToast'
 import { useRegularNoteRows } from '@/composables/useRegularNoteRows'
 import { useProjectsStore } from '@/stores/projects'
@@ -99,6 +100,7 @@ function errText(e: unknown): string {
 
 const status = ref<VaultStatus | null>(null)
 const notes = ref<SecretNoteMeta[]>([])
+const { changeStatus } = useNoteStatusChange(notes)
 const loadError = ref('')
 /** Shown once after setup / a password change, until acknowledged. */
 const recoveryKey = ref<string | null>(null)
@@ -721,6 +723,7 @@ onBeforeUnmount(() => {
       :empty-store="rows.length === 0"
       :locked="!unlocked"
       :panel-open="!!(regularId || creatingNew || creatingRegular || selected)"
+      :change-status="changeStatus"
       @select="select($event.kind, $event.id)"
       @reorder="(_kind, ids) => reorder(ids)"
       @reload="reloadAll"

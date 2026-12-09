@@ -43,5 +43,33 @@
   },
   "chips": {
     "remove": "Remove this filter"
+  },
+  "views": {
+    "label": "View",
+    "list": "List",
+    "table": "Table",
+    "kanban": "Kanban"
+  },
+  "table": {
+    "columns": "Columns",
+    "visible": "Visible columns",
+    "dragHint": "drag to reorder",
+    "alwaysShown": "always shown",
+    "headerHint": "Drag to reorder",
+    "col": {
+      "priority": "Priority",
+      "title": "Title",
+      "status": "Status",
+      "deadline": "Deadline",
+      "project": "Project",
+      "updated": "Updated",
+      "created": "Created",
+      "session": "Session"
+    }
+  },
+  "kanban": {
+    "hint": "Drag a column header to reorder columns. Drag a card to another column to change its status.",
+    "columnHint": "Drag to reorder columns",
+    "moved": "Moved to \"{status}\""
   }
 }

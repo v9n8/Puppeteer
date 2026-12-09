@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The List view of the Notes frame (components/notes/NotesBrowser): the notes in
 // collapsible groups, or one flat list. The frame filters, sorts, groups and labels them
-// (composables/useNoteListView); this only shows them. Rows are dragged to reorder only
+// (composables/useNoteListView); this only shows them. A group's band (chevron · name ·
+// count) sticks to the top while its rows scroll; the rows hang under it on a guide line. Rows are dragged to reorder only
 // with Manual sort, one kind and no groups; `reorder` carries that kind's full new order,
 // hidden notes kept in place.
 //
@@ -12,7 +13,7 @@ import { useI18n } from 'vue-i18n'
 import { ChevronDown, ChevronRight } from 'lucide-vue-next'
 import { Skeleton } from '@/components/ui'
 import NoteListRow from '@/components/notes/NoteListRow.vue'
-import { groupClass, groupHeaderClass, rowListClass } from '@/components/listDetail/rowStyles'
+import { rowListClass } from '@/components/listDetail/rowStyles'
 import { useDragSort } from '@/composables/useDragSort'
 import { moveId } from '@/lib/flagEditor'
 import { mergeManualOrder, type GroupKey, type ListRow, type RowGroup } from '@/lib/noteListView'
@@ -103,18 +104,17 @@ function onSelect(row: ListRow) {
         <NoteListRow
           :row="row"
           :selected="row.key === selectedKey"
-          :show-status="true"
-          :show-project="true"
+          chip="status"
           :project-names="projectNames"
           :now="now"
-          :indented="false"
           @select="onSelect(row)"
         />
       </li>
     </ul>
 
-    <div v-for="g in groups" v-else :key="g.key" :class="groupClass">
-      <div :class="groupHeaderClass">
+    <div v-for="g in groups" v-else :key="g.key" class="mb-2 last:mb-0">
+      <!-- -top-2: flush with the top of the scroll box, past its padding. -->
+      <div class="group/folder sticky -top-2 z-[2] flex min-h-7.5 items-center gap-1.5 rounded-md bg-background pl-2 pr-1">
         <button
           type="button"
           class="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left text-xs font-semibold text-foreground"
@@ -125,24 +125,24 @@ function onSelect(row: ListRow) {
             :is="isCollapsed(g.key) ? ChevronRight : ChevronDown"
             class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
           />
-          <span class="min-w-0 flex-1 truncate">{{ g.label }}</span>
-          <span class="shrink-0 text-2xs font-normal tabular-nums text-muted-foreground/80">
+          <span class="min-w-0 truncate">{{ g.label }}</span>
+          <span
+            class="shrink-0 rounded-full border border-border bg-card px-1.5 text-2xs font-medium leading-4 tabular-nums text-muted-foreground"
+          >
             {{ g.rows.length }}
           </span>
         </button>
         <slot name="group-actions" :group="g" :label="g.label" />
       </div>
 
-      <ul v-if="!isCollapsed(g.key)" :class="rowListClass">
+      <ul v-if="!isCollapsed(g.key)" class="ml-[15px] mt-1 space-y-px border-l border-border pl-2">
         <li v-for="row in g.rows" :key="row.key">
           <NoteListRow
             :row="row"
             :selected="row.key === selectedKey"
-            :show-status="groupBy !== 'status'"
-            :show-project="groupBy !== 'project'"
+            :chip="groupBy === 'status' ? 'project' : 'status'"
             :project-names="projectNames"
             :now="now"
-            :indented="true"
             @select="onSelect(row)"
           />
         </li>

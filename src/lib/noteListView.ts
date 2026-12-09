@@ -57,15 +57,28 @@ export interface SecretRowInput extends Partial<NoteWorkFields> {
   updated_at: string
 }
 
-// Same as `firstLine` in lib/itemText.ts, which imports i18n and so cannot load under node.
+/** Inline markdown markers out of one line (as lib/remoteNotes `notePreview`): links keep their text. */
+function plainInline(line: string): string {
+  return line
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1') // [text](url), ![alt](src)
+    .replace(/[*`~]+/g, '') // bold / italic, code, strike
+    .replace(/(^|\W)_+(?=\S)/g, '$1') // _italic_ / __bold__, not snake_case
+    .replace(/(\S)_+(?=\W|$)/g, '$1')
+    .trim()
+}
+
+// Same as `firstLine` in lib/itemText.ts (plus the inline markers), which imports i18n
+// and so cannot load under node.
 function firstLine(text: string): string {
   const line = text.split('\n').find((l) => l.trim()) ?? ''
-  return line
+  // A code fence line is markup only.
+  if (/^\s*(```|~~~)/.test(line)) return ''
+  return plainInline(line
     .replace(/^\s*[-*+]\s+\[[ xX]\]\s*/, '') // checklist marker
     .replace(/^\s*[-*+]\s+/, '') // bullet
+    .replace(/^\s*\d+[.)]\s+/, '') // numbered
     .replace(/^\s*#{1,6}\s+/, '') // heading
-    .replace(/^\s*>\s?/, '') // quote
-    .trim()
+    .replace(/^\s*>\s?/, '')) // quote
 }
 
 /** A regular note's row; title / preview as the old sidebar row (items/itemRow.ts). */

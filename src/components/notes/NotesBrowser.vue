@@ -7,10 +7,14 @@
 // the host owns the rows, the selection and every write.
 //
 //   ┌ rail 240px ──┬ search · project · reload · toolbar-extra ─┬ panel 400px ┐
-//   │ Filters      │ chips · shown/total                         │ (slot)      │
-//   │ Sort & group │ the list, or the `gate` (vault locked)      │             │
+//   │ Filters      │ view · chips · shown/total · [Columns]      │ (slot)      │
+//   │ Sort & group │ List / Table / Kanban, or the `gate`        │             │
 //   │ Reset · Set  │                                             │             │
 //   └──────────────┴─────────────────────────────────────────────┴─────────────┘
+//
+// The view (List, Table or Kanban) and the Table's columns are remembered in localStorage,
+// one value for every scope (lib/noteViews). A Kanban card dropped on another column calls
+// the host's `changeStatus` (composables/useNoteStatusChange), which saves and toasts.
 //
 // The panel shows only while `panelOpen` (a note selected, or a form open). Esc closes
 // it — `closePanel`, the host asks about unsaved text — unless a field, a menu, a
@@ -22,10 +26,13 @@
 import { computed, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useEventListener, useMediaQuery } from '@vueuse/core'
-import { Folder, ListFilter, RefreshCw, Search, X } from 'lucide-vue-next'
-import { AppSelect, Button, Drawer, InfoTip, Input } from '@/components/ui'
+import { Folder, Kanban, List, ListFilter, RefreshCw, Search, Table2, X } from 'lucide-vue-next'
+import { AppSelect, Button, Drawer, InfoTip, Input, SegmentedControl, Skeleton } from '@/components/ui'
+import NoteColumnsPopover from '@/components/notes/NoteColumnsPopover.vue'
 import NoteFilterChips from '@/components/notes/NoteFilterChips.vue'
+import NoteKanban from '@/components/notes/NoteKanban.vue'
 import NoteListPanel from '@/components/notes/NoteListPanel.vue'
+import NoteTable from '@/components/notes/NoteTable.vue'
 import NotesRail from '@/components/notes/NotesRail.vue'
 import { useNoteListView, viewStorage } from '@/composables/useNoteListView'
 import { useSavedDefault } from '@/composables/useSavedDefault'
@@ -44,7 +51,16 @@ import {
   writeRailDefault,
   type RailValues,
 } from '@/lib/noteRail'
-import type { ListRow, RowGroup } from '@/lib/noteListView'
+import { filterRows, sortRows, type ListRow, type RowGroup, type StatusKey } from '@/lib/noteListView'
+import {
+  COLUMNS_KEY,
+  FACTORY_COLUMNS,
+  readColumns,
+  readViewMode,
+  writeColumns,
+  writeViewMode,
+  type ViewMode,
+} from '@/lib/noteViews'
 import type { NoteKind, NotesScope } from '@/lib/noteWork'
 
 const props = defineProps<{
@@ -64,6 +80,8 @@ const props = defineProps<{
   locked?: boolean
   /** The panel shows a note or a form; closed, the list takes its room. */
   panelOpen: boolean
+  /** Save a note's new status (a Kanban drop); resolves false when it was not saved. */
+  changeStatus: (row: ListRow, status: StatusKey) => Promise<boolean>
 }>()
 
 const search = defineModel<string>('search', { required: true })
@@ -108,8 +126,32 @@ const shownGroups = computed<(RowGroup & { label: string })[]>(() => {
   )
 })
 
-/** The rows the list holds, in its order (collapsed groups included). */
-const visibleRows = computed(() => shownGroups.value.flatMap((g) => g.rows))
+// ── View: List / Table / Kanban ──────────────────────────────────────────────
+
+const viewMode = ref<ViewMode>(readViewMode(viewStorage()))
+watch(viewMode, (v) => writeViewMode(viewStorage(), v))
+
+const viewOptions = computed(() => [
+  { value: 'list' as const, label: t('noteList.views.list'), icon: List },
+  { value: 'table' as const, label: t('noteList.views.table'), icon: Table2 },
+  { value: 'kanban' as const, label: t('noteList.views.kanban'), icon: Kanban },
+])
+
+const columns = ref(readColumns(viewStorage(), COLUMNS_KEY) ?? FACTORY_COLUMNS)
+watch(columns, (c) => writeColumns(viewStorage(), COLUMNS_KEY, c))
+
+/** Filtered and sorted, no groups: the Table's rows and the Kanban's cards. */
+const sortedRows = computed(() =>
+  sortRows(filterRows(props.rows, filters.value, search.value, now.value), view.sort, view.statusOrder),
+)
+
+/** The rows the view holds, in its order (the List's collapsed groups included). */
+const visibleRows = computed(() =>
+  viewMode.value === 'list' ? shownGroups.value.flatMap((g) => g.rows) : sortedRows.value,
+)
+
+/** The Table / Kanban scroll box (the Kanban scrolls it sideways while a card is dragged). */
+const viewScroll = ref<HTMLElement | null>(null)
 
 const counts = computed(() => optionCounts(props.rows, filters.value, search.value, now.value))
 const filterGroups = computed(() => railFilterGroupCount(filters.value))
@@ -250,6 +292,13 @@ defineExpose({
       </div>
 
       <div class="flex min-h-9 shrink-0 items-center gap-2 border-b border-border px-3 py-1.5">
+        <SegmentedControl
+          v-model="viewMode"
+          :options="viewOptions"
+          :stretch="false"
+          radio
+          :aria-label="t('noteList.views.label')"
+        />
         <NoteFilterChips v-model:filters="view.filters" :linked-on="scope !== 'secret'" class="min-w-0 flex-1" />
         <span
           class="ml-auto shrink-0 text-2xs tabular-nums text-muted-foreground"
@@ -257,6 +306,7 @@ defineExpose({
         >
           {{ visibleRows.length }}/{{ rows.length }}
         </span>
+        <NoteColumnsPopover v-if="viewMode === 'table'" v-model="columns" />
       </div>
 
       <div class="relative flex min-h-0 flex-1 flex-col">
@@ -264,7 +314,7 @@ defineExpose({
           <slot name="gate" />
         </div>
         <NoteListPanel
-          v-else
+          v-else-if="viewMode === 'list'"
           :rows="rows"
           :groups="shownGroups"
           :group-by="view.group"
@@ -285,6 +335,36 @@ defineExpose({
             <slot name="group-actions" :group="group" :label="label" />
           </template>
         </NoteListPanel>
+        <div v-else ref="viewScroll" class="min-h-0 flex-1 overflow-auto px-2 py-2">
+          <slot name="before" />
+          <div v-if="loading" class="space-y-2 px-1 py-2">
+            <Skeleton v-for="i in 6" :key="i" class="h-8 w-full rounded" />
+          </div>
+          <slot v-else-if="emptyStore" name="empty" />
+          <NoteKanban
+            v-else-if="viewMode === 'kanban'"
+            v-model:status-order="view.statusOrder"
+            :rows="sortedRows"
+            :selected-key="selectedKey"
+            :project-names="projectNames"
+            :now="now"
+            :change-status="changeStatus"
+            :scroller="viewScroll"
+            @select="emit('select', $event)"
+          />
+          <p v-else-if="sortedRows.length === 0" class="px-3 py-8 text-center text-2xs text-muted-foreground">
+            {{ t('item.noResults') }}
+          </p>
+          <NoteTable
+            v-else
+            v-model:columns="columns"
+            :rows="sortedRows"
+            :selected-key="selectedKey"
+            :project-names="projectNames"
+            :now="now"
+            @select="emit('select', $event)"
+          />
+        </div>
         <!-- Narrow overlay covers the list only, so the toolbar and chips stay reachable. -->
         <div
           v-if="!locked && narrow && panelOpen"

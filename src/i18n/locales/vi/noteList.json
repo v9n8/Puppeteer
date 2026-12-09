@@ -43,5 +43,33 @@
   },
   "chips": {
     "remove": "Bỏ lọc này"
+  },
+  "views": {
+    "label": "Kiểu hiển thị",
+    "list": "Danh sách",
+    "table": "Bảng",
+    "kanban": "Kanban"
+  },
+  "table": {
+    "columns": "Cột",
+    "visible": "Cột hiển thị",
+    "dragHint": "kéo để đổi thứ tự",
+    "alwaysShown": "luôn hiện",
+    "headerHint": "Kéo để đổi thứ tự",
+    "col": {
+      "priority": "Ưu tiên",
+      "title": "Tiêu đề",
+      "status": "Trạng thái",
+      "deadline": "Deadline",
+      "project": "Project",
+      "updated": "Sửa gần nhất",
+      "created": "Ngày tạo",
+      "session": "Session"
+    }
+  },
+  "kanban": {
+    "hint": "Kéo tiêu đề cột để đổi thứ tự cột. Kéo thẻ sang cột khác để đổi trạng thái.",
+    "columnHint": "Kéo để đổi thứ tự cột",
+    "moved": "Đã chuyển sang \"{status}\""
   }
 }
