@@ -1,5 +1,7 @@
 pub mod account_snapshot;
 pub mod account_switch;
+#[cfg(test)]
+mod agent_context_budget_tests;
 pub mod auto_title;
 pub mod bg_tasks;
 pub mod bin_locations;

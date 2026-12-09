@@ -411,7 +411,7 @@ fn rpc_error(code: i64, message: &str) -> Value {
 }
 
 /// Static tool schema advertised via `tools/list`.
-fn tool_specs() -> Value {
+pub(crate) fn tool_specs() -> Value {
     json!([
         {
             "name": "session_spawn",
