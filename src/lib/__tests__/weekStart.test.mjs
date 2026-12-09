@@ -24,7 +24,9 @@ test('Settings shows an unknown stored value as Monday before taking the save sn
   const form = readFileSync(new URL('../../components/settings/useSettingsForm.ts', import.meta.url), 'utf8')
   const load = form.match(/async function load\(\) \{([\s\S]*?)\n  \}/)
   assert.ok(load, 'load() not found')
-  const normalize = load[1].indexOf("settings.value.week_start = parseWeekStart(settings.value.week_start) === 0 ? 'sunday' : 'monday'")
+  // The value mapping itself is tested in settingsFollow.test.mjs (normalizeFormSetting).
+  assert.match(load[1], /for \(const key of \[[^\]]*'week_start'[^\]]*\] as const\)/, 'week_start is not in the normalized keys')
+  const normalize = load[1].indexOf('settings.value[key] = normalizeFormSetting(key, settings.value[key])')
   assert.ok(normalize >= 0, 'week_start is not normalized on load')
   // Before lastSaved, so the normalized value is not auto-saved back.
   assert.ok(normalize < load[1].indexOf('lastSaved = { ...settings.value }'))

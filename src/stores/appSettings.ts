@@ -91,13 +91,27 @@ export const useAppSettingsStore = defineStore('appSettings', () => {
   // One listener per window for the store's lifetime: a save made in another
   // window (the Settings window) re-reads here (lib/settingsSync.ts).
   let syncing = false
+  // Reads may answer out of order (a save's own refresh and the `settings:changed`
+  // one overlap): keep the newest. `settingsRead` numbers the read `settings` came
+  // from, so the Settings form can skip one started before its own save (useSettingsForm).
+  let readsStarted = 0
+  const settingsRead = ref(0)
   async function refresh() {
     if (!syncing) {
       syncing = true
       void startSettingsSync(listen, refresh)
     }
-    settings.value = await invoke<AppSettings>('get_settings')
+    const read = ++readsStarted
+    const next = await invoke<AppSettings>('get_settings')
+    if (read < settingsRead.value) return
+    settingsRead.value = read
+    settings.value = next
     loaded.value = true
+  }
+
+  /** How many reads have started so far: a `settingsRead` above it is from a read started later. */
+  function readCount() {
+    return readsStarted
   }
 
   /** Call after a save succeeded so the other windows re-read `keys`. */
@@ -110,5 +124,5 @@ export const useAppSettingsStore = defineStore('appSettings', () => {
     if (!loaded.value) await refresh()
   }
 
-  return { settings, loaded, refresh, ensureLoaded, notifyChanged }
+  return { settings, settingsRead, loaded, refresh, readCount, ensureLoaded, notifyChanged }
 })

@@ -12,10 +12,10 @@ import { useAppSettingsStore } from '@/stores/appSettings'
 import { featureErrorMessage } from '@/lib/featureGate'
 import { backendErrorText } from '@/lib/backendError'
 import { TERMINAL_APPS, desktopOs } from '@/lib/terminalApps'
-import { normalizeColorTheme } from '@/lib/colorThemes'
 import { DEFAULT_WORKER_CAP } from '@/lib/workerCap'
 import { DEFAULT_COMPACT_WINDOW } from '@/lib/compactWindow'
-import { WEEK_START_SETTING, parseWeekStart } from '@/lib/weekStart'
+import { WEEK_START_SETTING } from '@/lib/weekStart'
+import { isUnsavedEdit, normalizeFormSetting, settingsToFollow } from '@/lib/settingsFollow'
 import { useWarnBlockedFollowers } from './warnBlockedFollowers'
 
 const NOTE_REMINDER_LEAD_KEY = 'notes.reminder_lead_minutes'
@@ -84,6 +84,8 @@ export interface SettingsForm {
   load: () => Promise<void>
   /** Write the keys that differ from the last snapshot (no-op when none do). */
   persistChanges: () => Promise<void>
+  /** True while `key` holds a value the user changed and auto-save has not written yet. */
+  isUnsaved: (key: keyof AppSettings) => boolean
 }
 
 const SETTINGS_FORM: InjectionKey<SettingsForm> = Symbol('settingsForm')
@@ -148,15 +150,19 @@ export function createSettingsForm(): SettingsForm {
   // pushes keys that actually changed.
   let lastSaved: AppSettings | null = null
   let saveTimer: ReturnType<typeof setTimeout> | null = null
+  // Shared-store reads numbered up to this one started before the form's own last
+  // read or save answered: they may carry the old value, so the follow skips them.
+  let readFence = 0
 
   async function load() {
+    // The shared store's listener (re-read on `settings:changed`) starts with its
+    // first load; the form follows that store below. No second fetch once loaded.
+    appSettings.ensureLoaded().catch((e) => console.warn('[settings] shared settings load failed', e))
     settings.value = await invoke<AppSettings>('get_settings')
-    // Older backends don't know this key yet; show the default instead of a blank select.
-    settings.value.quit_background_policy ||= 'ask'
-    // A removed palette (macos, tahoe…) shows as the one that replaced it.
-    settings.value.color_theme = normalizeColorTheme(settings.value.color_theme)
-    // Calendars read any other value as Monday; show that so one segment is lit.
-    settings.value.week_start = parseWeekStart(settings.value.week_start) === 0 ? 'sunday' : 'monday'
+    readFence = appSettings.readCount()
+    for (const key of ['quit_background_policy', 'color_theme', 'week_start'] as const) {
+      settings.value[key] = normalizeFormSetting(key, settings.value[key])
+    }
     lastSaved = { ...settings.value }
   }
 
@@ -173,6 +179,7 @@ export function createSettingsForm(): SettingsForm {
       try {
         await invoke('update_setting', { key, value: String(value) })
         Object.assign(lastSaved, { [key]: value })
+        readFence = appSettings.readCount()
         saved.push(key)
       } catch (e) {
         failures.push(e)
@@ -199,16 +206,22 @@ export function createSettingsForm(): SettingsForm {
     saveTimer = setTimeout(persistChanges, 400)
   }, { deep: true })
 
-  // Deleting the default response style empties `default_style` in the backend
-  // (UX-36), and the styles store refreshes the shared settings: follow it the
-  // same way.
-  watch(() => appSettings.settings?.default_style, (value) => {
-    if (value === undefined || !lastSaved || lastSaved.default_style === value) return
-    settings.value.default_style = value
-    lastSaved.default_style = value
+  // Follow a setting saved elsewhere: a Remote Control controller or another
+  // window (the shared store re-reads on `settings:changed`), or the backend
+  // emptying `default_style` when the default response style is deleted (UX-36).
+  // Taken into lastSaved too, so the auto-save above does not write it back.
+  watch(() => appSettings.settings, (stored) => {
+    if (!lastSaved || appSettings.settingsRead <= readFence) return
+    const followed = settingsToFollow(stored as Record<string, unknown> | null, settings.value, lastSaved)
+    Object.assign(lastSaved, followed)
+    Object.assign(settings.value, followed)
   })
 
-  const form: SettingsForm = { settings, loading, load, persistChanges }
+  function isUnsaved(key: keyof AppSettings): boolean {
+    return !!lastSaved && isUnsavedEdit(settings.value[key], lastSaved[key])
+  }
+
+  const form: SettingsForm = { settings, loading, load, persistChanges, isUnsaved }
   provide(SETTINGS_FORM, form)
   return form
 }

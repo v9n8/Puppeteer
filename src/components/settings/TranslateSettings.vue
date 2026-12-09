@@ -10,16 +10,19 @@ import { useModelOptions } from './useModelOptions'
 import SettingsRow from './SettingsRow.vue'
 
 const { t } = useI18n()
-const { settings } = useSettingsForm()
+const { settings, isUnsaved } = useSettingsForm()
 // Translation model choices follow the chosen translation engine, reusing the
 // same option tables (with cached models merged in, models turned off left out)
 // as the default-model selects.
 const { translateModelOptions } = useModelOptions()
 
-// Reset the translation model when switching to an engine that doesn't offer it.
+// Reset the translation model when the user switches to an engine that doesn't
+// offer it. An engine taken from a save made elsewhere (Remote Control) is not an
+// edit here: resetting would save '' over the model that save set or kept.
 watch(
   () => settings.value.translate_engine,
   () => {
+    if (!isUnsaved('translate_engine')) return
     if (!translateModelOptions.value.some((o) => o.value === settings.value.translate_model)) {
       settings.value.translate_model = ''
     }
