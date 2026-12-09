@@ -11,6 +11,7 @@
 //!   4. Default   -> Ask    (any unknown / unlisted subcommand; NEVER silent-Allow)
 
 pub(crate) mod api_call;
+pub(crate) mod terraform_providers;
 
 /// Outcome of policy evaluation for a single `gh`/`glab`/`git` invocation.
 #[derive(Debug, Clone, PartialEq, Eq)]

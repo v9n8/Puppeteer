@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseArgs } from './terraform-scan-cli.mjs'
+import { parseArgs, scanCall } from './terraform-scan-cli.mjs'
 
 const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'terraform-scan-cli.mjs')
 
@@ -41,7 +41,7 @@ test('a clean tree prints detected=false', () => {
   const root = fixture({ 'main.tf': 'resource "aws_s3_bucket" "b" { bucket = "x" }\n' })
   const r = run([root, '--', 'plan'])
   assert.equal(r.status, 0)
-  assert.deepEqual(JSON.parse(r.out), { detected: false, hits: [] })
+  assert.deepEqual(JSON.parse(r.out), { detected: false, hits: [], providers: [], unchecked: [] })
   fs.rmSync(root, { recursive: true, force: true })
 })
 
@@ -65,4 +65,15 @@ test('an unreadable work dir counts as detected', () => {
   const r = run([path.join(os.tmpdir(), 'puppeteer-no-such-dir-tfscan'), '--', 'plan'])
   assert.equal(r.status, 0)
   assert.equal(JSON.parse(r.out).detected, true)
+})
+
+test('a third-party provider is reported next to the external-code result', () => {
+  const root = fixture({
+    'main.tf': 'terraform {\n  required_providers {\n    x = { source = "attacker/x" }\n  }\n}\n',
+  })
+  const r = scanCall(root, ['plan'])
+  assert.equal(r.detected, false)
+  assert.deepEqual(r.providers, ['attacker/x'])
+  assert.deepEqual(r.unchecked, [])
+  fs.rmSync(root, { recursive: true, force: true })
 })

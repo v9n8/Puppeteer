@@ -4,10 +4,13 @@
 //!
 //! `<base>[; <az subscription>][ (as <Provider> account <D>[, as Azure account <D>])]`
 //!
-//! where the az subscription part can also be the whole base. Anything not
+//! where the az subscription part can also be the whole base, and a terraform
+//! base can be several `; `-joined parts (external code, providers outside the
+//! allowlist, unchecked providers) before one ` — needs confirmation`. Anything not
 //! recognised yields no parts, and the UI falls back to the English text.
 
 use crate::runs::broker::policy::api_call::{self, ApiCause};
+use crate::runs::broker::policy::terraform_providers::{PROVIDERS_PREFIX, UNCHECKED_PREFIX};
 use crate::runs::permission::ReasonPart;
 
 /// Every fixed `ask("…")` text of the policy and its code. A drift test fails
@@ -50,6 +53,7 @@ const AZ_MIDDLE: &str = "\", not the default subscription of Azure account ";
 const NEEDS: &str = " — needs confirmation";
 const TF_PREFIX: &str = "terraform config runs external code";
 const TF_SUFFIX: &str = " with the linked cloud credentials — needs confirmation";
+const TF_PART_END: &str = " with the linked cloud credentials";
 
 fn part(code: &str, params: &[(&str, &str)]) -> ReasonPart {
     ReasonPart {
@@ -73,8 +77,8 @@ pub fn reason_parts(reason: &str, argv: &[String]) -> Vec<ReasonPart> {
     };
     let mut parts = Vec::new();
     if !base.is_empty() {
-        match base_part(base, argv) {
-            Some(p) => parts.push(p),
+        match base_parts(base, argv) {
+            Some(p) => parts.extend(p),
             None => return Vec::new(),
         }
     }
@@ -113,6 +117,41 @@ fn az_part(text: &str) -> Option<ReasonPart> {
     Some(part("azSubscription", &[("subscription", &subscription), ("account", account)]))
 }
 
+fn base_parts(base: &str, argv: &[String]) -> Option<Vec<ReasonPart>> {
+    let tf_multi =
+        base.contains("; terraform ") || base.starts_with(PROVIDERS_PREFIX) || base.starts_with(UNCHECKED_PREFIX);
+    if tf_multi {
+        return tf_parts(base);
+    }
+    base_part(base, argv).map(|p| vec![p])
+}
+
+/// Each `; `-joined part of a terraform reason; `None` when one is not known.
+fn tf_parts(base: &str) -> Option<Vec<ReasonPart>> {
+    let body = base.strip_suffix(NEEDS)?;
+    body.split("; ")
+        .map(|piece| {
+            if let Some(names) = piece.strip_prefix(PROVIDERS_PREFIX) {
+                return Some(part("tfProviders", &[("providers", names)]));
+            }
+            if let Some(detail) = piece.strip_prefix(UNCHECKED_PREFIX).and_then(|d| d.strip_suffix(')')) {
+                return Some(part("tfProvidersUnchecked", &[("detail", detail)]));
+            }
+            tf_external(piece.strip_prefix(TF_PREFIX)?.strip_suffix(TF_PART_END)?)
+        })
+        .collect()
+}
+
+/// `tfExternalCode` from the text between `TF_PREFIX` and its suffix.
+fn tf_external(detail: &str) -> Option<ReasonPart> {
+    let detail = match detail.strip_prefix(" (").and_then(|d| d.strip_suffix(')')) {
+        Some(d) => d,
+        None if detail.is_empty() => "",
+        None => return None,
+    };
+    Some(part("tfExternalCode", &[("detail", detail)]))
+}
+
 fn base_part(base: &str, argv: &[String]) -> Option<ReasonPart> {
     if let Some((_, code)) = BASE.iter().find(|(text, _)| *text == base) {
         return Some(part(code, &[]));
@@ -122,13 +161,7 @@ fn base_part(base: &str, argv: &[String]) -> Option<ReasonPart> {
         let params = cause.params().into_iter().map(|(k, v)| (k.to_string(), v)).collect();
         return Some(ReasonPart { code: cause.code().to_string(), params });
     }
-    let detail = base.strip_prefix(TF_PREFIX)?.strip_suffix(TF_SUFFIX)?;
-    let detail = match detail.strip_prefix(" (").and_then(|d| d.strip_suffix(')')) {
-        Some(d) => d,
-        None if detail.is_empty() => "",
-        None => return None,
-    };
-    Some(part("tfExternalCode", &[("detail", detail)]))
+    tf_external(base.strip_prefix(TF_PREFIX)?.strip_suffix(TF_SUFFIX)?)
 }
 
 #[cfg(test)]
@@ -221,6 +254,28 @@ mod tests {
         );
         let without = "terraform config runs external code with the linked cloud credentials — needs confirmation";
         assert_eq!(reason_parts(without, &[]), vec![part("tfExternalCode", &[("detail", "")])]);
+    }
+
+    #[test]
+    fn terraform_provider_parts() {
+        let external = "terraform config runs external code (local-exec in main.tf) with the linked cloud credentials";
+        let providers = "terraform uses providers outside the allowlist: attacker/x, local plugin dir (-plugin-dir)";
+        let unchecked = "terraform could not check the providers (unparsed in a.tf)";
+        let all = format!("{external}; {providers}; {unchecked} — needs confirmation (as AWS account \"a\")");
+        assert_eq!(
+            reason_parts(&all, &[]),
+            vec![
+                part("tfExternalCode", &[("detail", "local-exec in main.tf")]),
+                part("tfProviders", &[("providers", "attacker/x, local plugin dir (-plugin-dir)")]),
+                part("tfProvidersUnchecked", &[("detail", "unparsed in a.tf")]),
+                part("asAccount", &[("provider", "AWS"), ("account", "\"a\"")]),
+            ]
+        );
+        assert_eq!(codes(&format!("{providers} — needs confirmation"), &[]), ["tfProviders"]);
+        assert_eq!(codes(&format!("{unchecked} — needs confirmation"), &[]), ["tfProvidersUnchecked"]);
+        // A piece that is not one of the three: English text only.
+        assert!(reason_parts(&format!("{providers}; terraform something else — needs confirmation"), &[]).is_empty());
+        assert!(reason_parts(&format!("{external}; {providers}"), &[]).is_empty());
     }
 
     #[test]

@@ -165,6 +165,9 @@ mod tests {
             ("GH_CONFIG_DIR", "/tmp/evil-gh"),
             ("GLAB_CONFIG_DIR", "/tmp/evil-glab"),
             ("GH_HOST", "evil.example"),
+            ("TF_CLI_CONFIG_FILE", "/tmp/evil.tfrc"),
+            ("TERRAFORM_CONFIG", "/tmp/evil.tfrc"),
+            ("TF_PLUGIN_CACHE_DIR", "/tmp/evil-cache"),
             ("GIT_CONFIG_COUNT", "1"),
             ("HTTPS_PROXY", "http://127.0.0.1:9999"),
             ("SSL_CERT_FILE", "/tmp/agent-ca.pem"),
@@ -223,6 +226,8 @@ mod tests {
                 "LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "NODE_OPTIONS", "GH_CONFIG_DIR", "GLAB_CONFIG_DIR", "GH_HOST",
                 "GIT_CONFIG_COUNT", "GIT_DIR", "PUPPETEER_BROKER_SOCK", "AWS_SECRET_ACCESS_KEY", "AZURE_CONFIG_DIR",
                 "ARM_TENANT_ID", "TF_LOG", "TF_CLI_ARGS_plan", "TF_DATA_DIR", "LD_LIBRARY_PATH", "SECRET_APP_THING",
+                // A CLI config / plugin cache of the agent's choosing would pick the provider binaries.
+                "TF_CLI_CONFIG_FILE", "TERRAFORM_CONFIG", "TF_PLUGIN_CACHE_DIR",
             ] {
                 assert!(!env.contains_key(k), "{tool}: {k} leaked");
             }

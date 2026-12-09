@@ -139,6 +139,8 @@
     "tfWorkspace": "terraform workspace change",
     "tfChange": "terraform operation changes infrastructure or state",
     "tfExternalCode": "The terraform config runs external code {detail} with the linked cloud credentials",
+    "tfProviders": "terraform uses providers outside the allowlist: {providers}",
+    "tfProvidersUnchecked": "terraform providers could not be checked ({detail})",
     "azUnrecognized": "Unrecognized az invocation",
     "azGlobalFlags": "az global flags before the command",
     "azRest": "az rest can call any Azure API",

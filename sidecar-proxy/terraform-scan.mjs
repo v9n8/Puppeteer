@@ -19,8 +19,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-const MAX_DEPTH = 12
-const MAX_FILES = 2000
+export const MAX_DEPTH = 12
+export const MAX_FILES = 2000
 const MAX_HITS = 5
 
 // Raw-text patterns, always applied. The parsers below add what they miss:
@@ -63,7 +63,7 @@ const EXTERNAL_BLOCKS = new Map([
 // internal/getmodules/moduleaddrs/source_parsing.go, moduleSourceLocalPrefixes
 // + parseModuleSourceLocal), so match the decoded string value, not the raw
 // text: `".\\mod"` in a .tf file is `.\mod`.
-const LOCAL_SOURCE_PREFIXES = ['./', '../', '.\\', '..\\']
+export const LOCAL_SOURCE_PREFIXES = ['./', '../', '.\\', '..\\']
 const IDENT = /[\p{L}_][\p{L}\p{N}_-]*/uy
 // A module source must be a literal; `${` / `%{` (even escaped) means it is not.
 const TEMPLATE = /[$%]\{/
@@ -71,7 +71,7 @@ const HCL_ESCAPES = { n: '\n', r: '\r', t: '\t', '"': '"', '\\': '\\' }
 
 // HCL quoted-string escapes (\n \r \t \" \\ \uNNNN \UNNNNNNNN). Template
 // sequences are left as-is: a module source must be a literal anyway.
-function decodeHcl(body) {
+export function decodeHcl(body) {
   return body.replace(/\\(?:u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|(.))/gs, (m, u, U, c) => {
     if (u || U) {
       const cp = parseInt(u || U, 16)
@@ -225,7 +225,7 @@ function hclBlocks(text) {
 // Minimal JSON parser keeping duplicate keys (objects are `{ entries }`):
 // HCL JSON bodies allow the same property more than once (json/spec.md), and
 // JSON.parse would keep only the last `"module"`.
-function parseJsonEntries(text) {
+export function parseJsonEntries(text) {
   let i = text.charCodeAt(0) === 0xfeff ? 1 : 0
   const STR = /"(?:[^"\\\u0000-\u001f]|\\.)*"/y
   const PRIM = /-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/y

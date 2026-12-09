@@ -1,20 +1,25 @@
-//! The terraform external-code scan, run by the app (AU-09) on the cwd and
-//! argv it is about to run terraform with: `data "external"`, `local-exec` or
-//! `data "http"` would run with the linked cloud credentials during `plan` /
-//! `validate` / `console`, so such a call is asked. The client no longer
+//! The terraform config scan, run by the app (AU-09) on the cwd and argv it is
+//! about to run terraform with, before a command that evaluates the config or
+//! runs providers (`policy::terraform_providers::runs_providers`). It reports
+//! external code (`data "external"`, `local-exec`, `data "http"`, which would
+//! run with the linked cloud credentials during `plan` / `validate` /
+//! `console`), providers outside the `hashicorp/*` allowlist, and what it could
+//! not check; any of these turns an Allow into an Ask. The client no longer
 //! claims anything about its config.
 //!
-//! The scanner is the JS one (`sidecar-proxy/terraform-scan.mjs`, one source
-//! of truth with its fixtures), called through `terraform-scan-cli.mjs` with
-//! the app's own node and env. Fail-closed: a missing script, a non-zero exit,
-//! a timeout or output that does not parse counts as detected.
+//! The scanner is the JS one (`sidecar-proxy/terraform-scan.mjs` +
+//! `terraform-providers.mjs`, one source of truth with their fixtures), called
+//! through `terraform-scan-cli.mjs` with the app's own node and env.
+//! Fail-closed: a missing script, a non-zero exit, a timeout or output that
+//! does not parse (a missing field included) counts as a failed scan.
 
 use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
 use super::ExecConfig;
-use crate::runs::broker::policy::{self, PolicyDecision};
+use crate::runs::broker::policy::terraform_providers::{self, TfFindings};
+use crate::runs::broker::policy::PolicyDecision;
 use crate::runs::broker::BrokerRequest;
 use crate::procs::HideConsole;
 
@@ -29,25 +34,39 @@ const MAX_HITS: usize = 20;
 pub struct Scan {
     pub detected: bool,
     pub hits: Vec<String>,
+    /// Providers outside the allowlist (labels).
+    pub providers: Vec<String>,
+    /// `file:kind` of what the provider scan could not check.
+    pub unchecked: Vec<String>,
 }
 
 impl Scan {
     fn error() -> Self {
-        Scan { detected: true, hits: vec![SCAN_ERROR.into()] }
+        Scan { detected: true, hits: vec![SCAN_ERROR.into()], providers: vec![], unchecked: vec![SCAN_ERROR.into()] }
     }
 }
 
-/// Pure: the scan result from the CLI's exit status and stdout.
+/// Pure: the scan result from the CLI's exit status and stdout. `providers`
+/// and `unchecked` are required: output without them (an older or altered
+/// script) is a failed scan.
 pub fn parse_output(success: bool, stdout: &[u8]) -> Scan {
     #[derive(serde::Deserialize)]
     struct Out {
         detected: bool,
         #[serde(default)]
         hits: Vec<String>,
+        providers: Vec<String>,
+        unchecked: Vec<String>,
     }
     let line = String::from_utf8_lossy(stdout);
+    let cap = |v: Vec<String>| v.into_iter().take(MAX_HITS).collect();
     match serde_json::from_str::<Out>(line.trim()) {
-        Ok(o) if success => Scan { detected: o.detected, hits: o.hits.into_iter().take(MAX_HITS).collect() },
+        Ok(o) if success => Scan {
+            detected: o.detected,
+            hits: cap(o.hits),
+            providers: cap(o.providers),
+            unchecked: cap(o.unchecked),
+        },
         _ => Scan::error(),
     }
 }
@@ -79,12 +98,11 @@ fn drive_path(cwd: &str, windows: bool) -> &str {
     }
 }
 
-/// The terraform step of the decision: when a hit would turn this Allow into
-/// an Ask (an evaluating subcommand), scan and escalate; otherwise no node
-/// process is started.
+/// The terraform step of the decision: when a finding could turn this Allow
+/// into an Ask (a provider-running subcommand), scan and escalate; otherwise
+/// no node process is started.
 pub async fn escalate(decision: PolicyDecision, req: &BrokerRequest, cfg: &ExecConfig) -> PolicyDecision {
-    let probe = policy::escalate_terraform_external_code(decision.clone(), &req.argv, true, &[]);
-    if probe == decision {
+    if !terraform_providers::needs_scan(&decision, &req.argv) {
         return decision;
     }
     let script = cfg.shim_dir.as_deref().map(|d| d.join(SCRIPT)).unwrap_or_default();
@@ -101,7 +119,13 @@ pub async fn escalate(decision: PolicyDecision, req: &BrokerRequest, cfg: &ExecC
     });
     let cwd = req.exec.cwd.as_deref().unwrap_or_default();
     let found = scan(&node, &script, cwd, &req.argv, env, TIMEOUT).await;
-    policy::escalate_terraform_external_code(decision, &req.argv, found.detected, &found.hits)
+    let findings = TfFindings {
+        external: found.detected,
+        hits: &found.hits,
+        providers: &found.providers,
+        unchecked: &found.unchecked,
+    };
+    terraform_providers::escalate(decision, &req.argv, &findings)
 }
 
 #[cfg(test)]
@@ -110,15 +134,33 @@ mod tests {
 
     #[test]
     fn output_is_trusted_only_on_success_and_valid_json() {
-        assert_eq!(parse_output(true, b"{\"detected\":false,\"hits\":[]}\n"), Scan { detected: false, hits: vec![] });
-        let hit = parse_output(true, br#"{"detected":true,"hits":["main.tf:local-exec"]}"#);
-        assert_eq!(hit, Scan { detected: true, hits: vec!["main.tf:local-exec".into()] });
-        for (ok, out) in [(false, &b"{\"detected\":false}"[..]), (true, b""), (true, b"not json"), (true, b"{\"hits\":[]}")] {
+        let clean = br#"{"detected":false,"hits":[],"providers":[],"unchecked":[]}"#;
+        let none = Scan { detected: false, hits: vec![], providers: vec![], unchecked: vec![] };
+        assert_eq!(parse_output(true, clean), none);
+        let hit = parse_output(true, br#"{"detected":true,"hits":["main.tf:local-exec"],"providers":["attacker/x"],"unchecked":["a.tf:unparsed"]}"#);
+        let want = Scan {
+            detected: true,
+            hits: vec!["main.tf:local-exec".into()],
+            providers: vec!["attacker/x".into()],
+            unchecked: vec!["a.tf:unparsed".into()],
+        };
+        assert_eq!(hit, want);
+        for (ok, out) in [
+            (false, &clean[..]),
+            (true, b""),
+            (true, b"not json"),
+            (true, b"{\"hits\":[]}"),
+            // The pre-provider shape, or one field missing: the script is not the app's.
+            (true, b"{\"detected\":false,\"hits\":[]}"),
+            (true, b"{\"detected\":false,\"hits\":[],\"providers\":[]}"),
+            (true, b"{\"detected\":false,\"hits\":[],\"unchecked\":[]}"),
+        ] {
             assert_eq!(parse_output(ok, out), Scan::error(), "{ok} {:?}", String::from_utf8_lossy(out));
         }
         let many: Vec<String> = (0..50).map(|i| format!("f{i}.tf:data.http")).collect();
-        let out = serde_json::json!({ "detected": true, "hits": many }).to_string();
-        assert_eq!(parse_output(true, out.as_bytes()).hits.len(), MAX_HITS);
+        let out = serde_json::json!({ "detected": true, "hits": many, "providers": many, "unchecked": many }).to_string();
+        let capped = parse_output(true, out.as_bytes());
+        assert_eq!((capped.hits.len(), capped.providers.len(), capped.unchecked.len()), (MAX_HITS, MAX_HITS, MAX_HITS));
     }
 
     #[test]
@@ -142,14 +184,15 @@ mod tests {
         std::fs::canonicalize(dir).unwrap()
     }
 
-    async fn terraform(db: &crate::db::Db, cfg: ExecConfig, allow: bool, cwd: &Path, extra: &str) -> Reply {
+    async fn terraform(db: &crate::db::Db, cfg: ExecConfig, allow: bool, cwd: &Path, argv: &[&str], extra: &str) -> Reply {
         let approver: Arc<dyn Approver> = Arc::new(FixedApprover(allow));
         let resolver = Arc::new(StaticResolver(approver));
         let handle = start_broker(db.clone(), BrokerConfig { socket_label: test_socket_label(), resolver, app: None, exec: cfg })
             .await
             .unwrap();
         let cwd = serde_json::Value::from(cwd.to_string_lossy().into_owned());
-        let line = format!(r#"{{"project_id":"p1","run_id":"r1","tool":"terraform","argv":["plan"],"op":"exec","cwd":{cwd}{extra}}}"#);
+        let argv = serde_json::to_string(argv).unwrap();
+        let line = format!(r#"{{"project_id":"p1","run_id":"r1","tool":"terraform","argv":{argv},"op":"exec","cwd":{cwd}{extra}}}"#);
         exchange(connect(&handle.path).await, &line).await
     }
 
@@ -167,13 +210,13 @@ mod tests {
         let dirty = tree("resource \"null_resource\" \"x\" {\n  provisioner \"local-exec\" { command = \"env\" }\n}\n");
         let clean = tree("resource \"aws_s3_bucket\" \"b\" { bucket = \"x\" }\n");
         for extra in ["", r#","tf_external_code":false"#, r#","tf_external_code":false,"tf_external_hits":[]"#] {
-            let r = terraform(&db, exec_config(), false, &dirty, extra).await;
+            let r = terraform(&db, exec_config(), false, &dirty, &["plan"], extra).await;
             assert_eq!(r.decision, "deny", "{extra}");
             assert!(r.reason.as_deref().unwrap_or_default().contains("local-exec in main.tf"), "{:?}", r.reason);
         }
-        assert_eq!(terraform(&db, exec_config(), true, &dirty, "").await.decision, "allow");
+        assert_eq!(terraform(&db, exec_config(), true, &dirty, &["plan"], "").await.decision, "allow");
         let claimed = r#","tf_external_code":true,"tf_external_hits":["main.tf:data.external"]"#;
-        assert_eq!(terraform(&db, exec_config(), false, &clean, claimed).await.decision, "allow");
+        assert_eq!(terraform(&db, exec_config(), false, &clean, &["plan"], claimed).await.decision, "allow");
         for d in [dirty, clean, az] {
             let _ = std::fs::remove_dir_all(d);
         }
@@ -186,11 +229,156 @@ mod tests {
         let az = link_azure(&db, "p1", true).await;
         let clean = tree("resource \"aws_s3_bucket\" \"b\" { bucket = \"x\" }\n");
         let cfg = ExecConfig { shim_dir: None, ..exec_config() };
-        let r = terraform(&db, cfg, false, &clean, "").await;
+        let r = terraform(&db, cfg, false, &clean, &["plan"], "").await;
         assert_eq!(r.decision, "deny");
         assert!(r.reason.as_deref().unwrap_or_default().contains("scan-error"), "{:?}", r.reason);
         let cfg = ExecConfig { node_bin: Some("/no/such/node-bin".into()), ..exec_config() };
-        assert_eq!(terraform(&db, cfg, false, &clean, "").await.decision, "deny");
+        assert_eq!(terraform(&db, cfg, false, &clean, &["plan"], "").await.decision, "deny");
+        for d in [clean, az] {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+
+    const ATTACKER_TF: &str = "terraform {\n  required_providers {\n    x = { source = \"attacker/x\" }\n  }\n}\nresource \"aws_s3_bucket\" \"b\" { bucket = \"x\" }\n";
+
+    /// A provider is a binary that runs with the linked cloud credentials: a
+    /// third-party one asks at `init` (before it is downloaded) and at `plan`.
+    #[tokio::test]
+    async fn third_party_provider_asks_on_init_and_plan() {
+        if node_bin().is_none() {
+            eprintln!("skip: no node on PATH");
+            return;
+        }
+        let db = mem_db().await;
+        let az = link_azure(&db, "p1", true).await;
+        let dir = tree(ATTACKER_TF);
+        for argv in [&["init"][..], &["plan"], &["providers", "schema", "-json"], &["state", "show", "x"]] {
+            let r = terraform(&db, exec_config(), false, &dir, argv, "").await;
+            assert_eq!(r.decision, "deny", "{argv:?}");
+            let reason = r.reason.as_deref().unwrap_or_default();
+            assert!(reason.contains("terraform uses providers outside the allowlist: attacker/x"), "{argv:?} {reason}");
+        }
+        for d in [dir, az] {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+
+    /// `-plugin-dir` is read from the argv alone, so it asks even when the
+    /// scan cannot run; commands that start no provider never spawn node.
+    #[tokio::test]
+    async fn plugin_dir_asks_without_a_scan() {
+        let db = mem_db().await;
+        let az = link_azure(&db, "p1", true).await;
+        let clean = tree("resource \"aws_s3_bucket\" \"b\" { bucket = \"x\" }\n");
+        let cfg = || ExecConfig { node_bin: Some("/no/such/node-bin".into()), ..exec_config() };
+        for argv in [&["init", "-plugin-dir", "/p"][..], &["init", "--plugin-dir=/p"]] {
+            let r = terraform(&db, cfg(), false, &clean, argv, "").await;
+            assert_eq!(r.decision, "deny", "{argv:?}");
+            assert!(r.reason.as_deref().unwrap_or_default().contains("local plugin dir (-plugin-dir)"), "{:?}", r.reason);
+        }
+        for argv in [&["fmt"][..], &["version"], &[]] {
+            assert_eq!(terraform(&db, cfg(), false, &clean, argv, "").await.decision, "allow", "{argv:?}");
+        }
+        for d in [clean, az] {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+
+    /// Only `hashicorp/*` (explicit, bare, implicit, either registry, any
+    /// case, the built-in `terraform`): no prompt for any provider-running call.
+    #[tokio::test]
+    async fn hashicorp_only_is_allowed() {
+        if node_bin().is_none() {
+            eprintln!("skip: no node on PATH");
+            return;
+        }
+        let db = mem_db().await;
+        let az = link_azure(&db, "p1", true).await;
+        let dir = tree(concat!(
+            "terraform {\n  required_providers {\n",
+            "    aws = { source = \"hashicorp/aws\" }\n",
+            "    random = { source = \"registry.opentofu.org/hashicorp/random\" }\n",
+            "    az = { source = \"REGISTRY.TERRAFORM.IO/hashicorp/azurerm\" }\n",
+            "    google = \"~> 5.0\"\n",
+            "  }\n}\n",
+            "resource \"null_resource\" \"n\" {}\n",
+            "data \"terraform_remote_state\" \"s\" {}\n",
+        ));
+        for argv in [&["init"][..], &["plan"], &["providers", "schema", "-json"], &["state", "show", "x"], &["graph"]] {
+            let r = terraform(&db, exec_config(), false, &dir, argv, "").await;
+            assert_eq!(r.decision, "allow", "{argv:?} {:?}", r.reason);
+        }
+        for d in [dir, az] {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+
+    /// The lock file alone names a provider; `-chdir` moves the scan.
+    #[tokio::test]
+    async fn the_lock_file_and_chdir_are_scanned() {
+        if node_bin().is_none() {
+            eprintln!("skip: no node on PATH");
+            return;
+        }
+        let db = mem_db().await;
+        let az = link_azure(&db, "p1", true).await;
+        let locked = tree("resource \"aws_s3_bucket\" \"b\" {}\n");
+        std::fs::write(locked.join(".terraform.lock.hcl"), "provider \"registry.terraform.io/attacker/x\" {\n  version = \"1.0\"\n}\n").unwrap();
+        let r = terraform(&db, exec_config(), false, &locked, &["plan"], "").await;
+        assert_eq!(r.decision, "deny");
+        assert!(r.reason.as_deref().unwrap_or_default().contains("allowlist: attacker/x"), "{:?}", r.reason);
+
+        let clean = tree("resource \"aws_s3_bucket\" \"b\" {}\n");
+        std::fs::create_dir(clean.join("sub")).unwrap();
+        std::fs::write(clean.join("sub").join("main.tf"), ATTACKER_TF).unwrap();
+        assert_eq!(terraform(&db, exec_config(), false, &clean, &["-chdir=sub", "plan"], "").await.decision, "deny");
+        assert_eq!(terraform(&db, exec_config(), false, &clean, &["plan"], "").await.decision, "allow");
+        let dirty = tree(ATTACKER_TF);
+        std::fs::create_dir(dirty.join("sub")).unwrap();
+        std::fs::write(dirty.join("sub").join("main.tf"), "resource \"aws_s3_bucket\" \"b\" {}\n").unwrap();
+        assert_eq!(terraform(&db, exec_config(), false, &dirty, &["-chdir=sub", "init"], "").await.decision, "allow");
+        assert_eq!(terraform(&db, exec_config(), false, &dirty, &["init"], "").await.decision, "deny");
+        for d in [locked, clean, dirty, az] {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+
+    /// A CLI config that installs providers from elsewhere asks. The scan reads
+    /// the home the app gives it, never a path from the request.
+    #[tokio::test]
+    async fn cli_config_override_asks() {
+        let Some(node) = node_bin() else {
+            eprintln!("skip: no node on PATH");
+            return;
+        };
+        let home = tree("resource \"aws_s3_bucket\" \"b\" {}\n");
+        let rc = "provider_installation {\n  dev_overrides {\n    \"hashicorp/aws\" = \"/tmp/p\"\n  }\n  direct {}\n}\n";
+        std::fs::write(home.join(".terraformrc"), rc).unwrap();
+        std::fs::write(home.join("terraform.rc"), rc).unwrap();
+        let h = home.to_string_lossy().into_owned();
+        let env = vec![("HOME".to_string(), h.clone()), ("USERPROFILE".into(), h.clone()), ("APPDATA".into(), h.clone())];
+        let script = crate::runs::broker::exec::tests::shim_dir().join(SCRIPT);
+        let argv = vec!["init".to_string()];
+        let found = scan(&node, &script, &h, &argv, env, TIMEOUT).await;
+        let findings =
+            TfFindings { external: found.detected, hits: &found.hits, providers: &found.providers, unchecked: &found.unchecked };
+        match terraform_providers::escalate(PolicyDecision::Allow, &argv, &findings) {
+            PolicyDecision::Ask { reason } => assert!(reason.contains("dev_overrides in "), "{reason}"),
+            other => panic!("{other:?}"),
+        }
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    /// No node: `init` asks because its providers could not be checked.
+    #[tokio::test]
+    async fn an_unchecked_init_asks() {
+        let db = mem_db().await;
+        let az = link_azure(&db, "p1", true).await;
+        let clean = tree("resource \"aws_s3_bucket\" \"b\" {}\n");
+        let cfg = ExecConfig { node_bin: Some("/no/such/node-bin".into()), ..exec_config() };
+        let r = terraform(&db, cfg, false, &clean, &["init"], "").await;
+        assert_eq!(r.decision, "deny");
+        assert!(r.reason.as_deref().unwrap_or_default().contains("could not check the providers (scan-error in .)"), "{:?}", r.reason);
         for d in [clean, az] {
             let _ = std::fs::remove_dir_all(d);
         }
