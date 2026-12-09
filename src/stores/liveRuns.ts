@@ -11,6 +11,7 @@ import {
   type ImageAttachment,
 } from '@/lib/streamEvents'
 import { applyPromptEcho } from '@/lib/promptEcho'
+import { isSlashListEvent, parseSlashMeta, type SlashMeta } from '@/lib/codexSlash'
 import { COMPLETE_PAGING, toolIndexOf, type LivePaging } from '@/lib/livePaging'
 import { standingPermissionDecision } from '@/lib/permissionMemory'
 import { settleAfterTwoPasses, untrackedRunningRows } from '@/lib/runReconcile'
@@ -73,8 +74,10 @@ export interface LiveSession {
   contextStale: boolean
   /** True once a per-message `assistant` usage has set contextTokens this run. */
   sawAssistantUsage: boolean
-  /** Slash commands advertised by the engine on `system.init` (Claude). */
+  /** Slash commands advertised by the engine on `system.init` (Claude; Codex also on `system/slash_commands`). */
   slashCommands: string[]
+  /** Codex: where each of `slashCommands` comes from (lib/codexSlash). */
+  slashMeta?: SlashMeta[]
   /** Real claude.ai subscription rate-limit windows, when reported (Claude). */
   rateLimit: RateLimitWindows | null
   /** Set when a turn just tipped the global budget over — the next turn is blocked. */
@@ -500,9 +503,10 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
           schedulesDirty = false
           emit(EVT_SCHEDULES_CHANGED).catch((e) => console.warn('[liveRuns] schedules refresh failed', e))
         }
-        // Capture slash commands advertised on system.init (Claude only).
-        if (p && p.type === 'system' && p.subtype === 'init' && Array.isArray(p.slash_commands)) {
+        // Capture slash commands advertised on system.init (Codex: also a later list).
+        if (isSlashListEvent(p) && Array.isArray(p.slash_commands)) {
           s.slashCommands = (p.slash_commands as unknown[]).map((c) => String(c))
+          s.slashMeta = parseSlashMeta(p)
           const engine = runsStore.runs.find((r) => r.id === runId)?.engine
           cacheSlashCommands(engine, s.slashCommands)
         }

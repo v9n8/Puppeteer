@@ -9,6 +9,7 @@ import { invoke } from '@/lib/tauri'
 import { CMD_LIBRARY_SCAN, type DiskItem } from '@/lib/libraryDisk'
 import { matchSlashCommands, pickSlashCommand, slashQueryAt } from '@/lib/slashPalette'
 import { slashRows as toSlashRows, slashScopeIndex } from '@/lib/slashScopes'
+import { CMD_REFRESH_CODEX_SLASH, metaSlashRows } from '@/lib/codexSlash'
 import type { RunSessionCore } from './useRunSessionCore'
 
 // Project ids are UUIDs, so this key never clashes with one.
@@ -66,10 +67,21 @@ export function useComposerSlash(core: RunSessionCore, deps: ComposerSlashDeps) 
     // engine advertised in any prior session.
     return live.cachedSlashCommands(effectiveEngine.value)
   })
+  // Codex: the sources of the list (skills, plugins, prompts), from the same place as slashCommands.
+  const slashMeta = computed(() => {
+    if (session.value?.slashCommands.length) return session.value.slashMeta
+    for (let i = historyEntries.value.length - 1; i >= 0; i--) {
+      const e = historyEntries.value[i]
+      if (e.kind === 'system' && e.slashCommands?.length) return e.slashMeta
+    }
+    return undefined
+  })
   const slashOpen = ref(false)
   const slashQuery = ref('')
   const slashIndex = ref(0)
-  const slashItems = computed(() => matchSlashCommands(slashCommands.value, slashQuery.value))
+  const metaRows = computed(() => (slashMeta.value ? metaSlashRows(slashMeta.value, slashQuery.value) : null))
+  // One item per row, so the keyboard pick (slashItems[slashIndex]) stays on the highlighted row.
+  const slashItems = computed(() => metaRows.value?.map((r) => r.name) ?? matchSlashCommands(slashCommands.value, slashQuery.value))
 
   // Read straight from the DOM element rather than the v-model ref: while an IME
   // (e.g. Vietnamese Telex) is composing, Vue defers updating `followUpInput`
@@ -106,13 +118,21 @@ export function useComposerSlash(core: RunSessionCore, deps: ComposerSlashDeps) 
 
   // `detectSlash` sets `slashOpen` on every keystroke; the watch fires only on a
   // change, so typing in an open palette never scans again.
-  watch(slashOpen, (open) => { if (open) void refreshSlashScope(project.value?.id) })
+  watch(slashOpen, (open) => {
+    if (!open) return
+    void refreshSlashScope(project.value?.id)
+    // A live Codex run re-reads its skills, plugins and prompts; the list comes back on the stream.
+    const s = session.value
+    if (effectiveEngine.value === 'codex' && s?.status === 'running') {
+      invoke(CMD_REFRESH_CODEX_SLASH, { runId: s.runId }).catch((e) => console.warn('[slash] codex refresh failed', s.runId, e))
+    }
+  })
   const slashScope = computed(() => slashScopeIndex(
     scanCache.get(GLOBAL_KEY) ?? [],
     project.value ? scanCache.get(project.value.id) ?? [] : [],
     effectiveEngine.value,
   ))
-  const slashRows = computed(() => toSlashRows(slashItems.value, slashScope.value, t('run.slashAlsoGlobal')))
+  const slashRows = computed(() => metaRows.value ?? toSlashRows(slashItems.value, slashScope.value, t('run.slashAlsoGlobal')))
 
   return { slashOpen, slashIndex, slashItems, slashRows, detectSlash, selectSlash }
 }

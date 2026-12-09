@@ -20,6 +20,8 @@
 //   thread/compact/start { threadId } and review/start { threadId, target } (the
 //   `/compact` and `/review` of slash.mjs). Both are in all three lists, so they
 //   are marked as there for the releases read, 0.133 to 0.154, and tried on any other.
+//   skills/list and plugin/list (the `/` list, slash-catalog.mjs) are in all three
+//   lists too, and marked the same way.
 export function codexCaps(version) {
   const m = /^(\d+)\.(\d+)\./.exec(version || '')
   const upTo133 = !!m && Number(m[1]) === 0 && Number(m[2]) >= 1 && Number(m[2]) <= 133
@@ -31,6 +33,8 @@ export function codexCaps(version) {
     'externalAgentConfig/import': is133 ? true : null,
     'thread/compact/start': slash,
     'review/start': slash,
+    'skills/list': slash,
+    'plugin/list': slash,
   }
 }
 

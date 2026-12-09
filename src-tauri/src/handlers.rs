@@ -85,7 +85,7 @@ macro_rules! register_commands {
             remove_rule_from_project, resolve_rule_sync_conflict,
         };
         use crate::commands::runs::{
-            cancel_run, create_handoff_run, create_session_run, end_run_input, purge_run, restore_run,
+            cancel_run, create_handoff_run, create_session_run, end_run_input, purge_run, refresh_codex_slash, restore_run,
             get_run_log, get_run_log_forward, get_run_log_page, get_run_log_path, get_run_log_revision, get_run_tool_records, get_run_user_records, list_live_runs, list_pending_permissions, read_run_input, rename_run, rerun_run, respond_permission,
             resume_run, search_run_log, send_user_message, set_run_claude_account, set_run_codex_account, set_run_pinned, set_run_protected, start_run, trash_all_runs, trash_run,
             steer_run,
@@ -335,6 +335,7 @@ macro_rules! register_commands {
             send_user_message,
             steer_run,
             end_run_input,
+            refresh_codex_slash,
             read_run_input,
             resume_run,
             trash_run,

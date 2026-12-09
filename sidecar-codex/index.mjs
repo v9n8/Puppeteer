@@ -53,6 +53,7 @@ import { configuredMcpServers, disableServerArgs, mcpCallGuard, withMcpLockdown 
 import { createModes } from './mode-switch.mjs'
 import { createPlanApproval } from './plan-approval.mjs'
 import { sendSlash, shownItem, slashCall } from './slash.mjs'
+import { slashCatalogFor } from './slash-catalog.mjs'
 import { verifyRound } from './verify-round.mjs'
 
 // --- Orphan guard ------------------------------------------------------------
@@ -557,6 +558,7 @@ function rpcError(id, message) {
 
 // ── pending permission requests: codex rpc id ↔ puppeteer requestId ────────────
 const permWaiters = new Map() // requestId → { rpcId, command, kind, ... }
+const slashes = slashCatalogFor({ noTools: NO_TOOLS, cwd: CWD, args: mcpConfig.args, request, note, out })
 const modes = createModes({ initial: PERMISSION_MODE, noTools: NO_TOOLS, env: process.env, cwd: CWD, request, note, ctrl, resumedFromPlan: !!RESUME_THREAD && process.env.PUPPETEER_CODEX_RESUMED_FROM_PLAN === '1' })
 const plan = createPlanApproval({ ctrl, out, nonce: PROC_NONCE, waiters: permWaiters, startTurn: (t, mode, started) => runPrompt(t, null, null, mode, started) })
 // Commands the user denied — so the matching commandExecution item renders as
@@ -1688,7 +1690,8 @@ async function bringUp() {
   if (!threadId) throw new Error('Codex initialized without a thread id')
 
   // system.init lets the broker capture session_id (= threadId) for resume.
-  out({ type: 'system', subtype: 'init', session_id: threadId, model: modelName, cwd: CWD, tools: NO_TOOLS ? [] : ['Bash', 'Edit'] })
+  await slashes.start()
+  out({ type: 'system', subtype: 'init', session_id: threadId, model: modelName, cwd: CWD, tools: NO_TOOLS ? [] : ['Bash', 'Edit'], ...slashes.commands() })
   ctrl('_puppeteer_ready', { threadId, capabilities: { heartbeat_ms: HEARTBEAT_MS } })
 
   // Snapshot plan usage right away (cheap, no turn) so the badge is fresh from
@@ -1783,6 +1786,7 @@ function endTurn(p) {
 }
 
 function runPrompt(text, images, state, mode, started) {
+  text = slashes.expand(text)
   if (turnActive) waitingPrompts.push({ text, images, state, mode, started })
   else startTurn(text, images, state, false, mode, started)
 }
@@ -1944,7 +1948,7 @@ function handleCommand(cmd) {
       plan.withdraw('the session was stopped')
       shutdown(0)
       break
-    default: break
+    default: slashes.handle(cmd)
   }
 }
 

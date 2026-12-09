@@ -968,7 +968,7 @@ function onRequestFiles(): void {
     :pending="pending"
     :pending-elsewhere="pendingElsewhere"
     :render-text="renderText"
-    :slash-commands="store.state.slashCommands"
+    :slash-commands="runView?.slashCommands ?? store.state.slashCommands"
     :project-files="store.state.projectFiles"
     :discovered-models="store.state.discoveredModels"
     :enabled-models="sessionEnabledModels"

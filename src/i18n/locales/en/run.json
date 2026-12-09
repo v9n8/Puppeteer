@@ -588,5 +588,6 @@
   "mentionKindMcp": "MCP",
   "slashScopeGlobal": "Global (~/.claude) — available in every project",
   "slashScopePlugin": "Plugin — available in every project",
+  "slashScopePrompt": "Custom prompt (~/.codex/prompts or .codex/prompts)",
   "slashAlsoGlobal": "Also in Global (~/.claude)"
 }

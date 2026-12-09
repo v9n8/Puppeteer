@@ -179,7 +179,7 @@ jobs:
             echo "::notice::sidecar-codex tests skipped on Windows"
           else
             for t in always-allow compact-limit context-usage current-state deny effort exit-signal extra-roots fork framing-seed import-session items keychain-rules max-turns mcp-approval-mode mcp-permission-key mcp-unmanaged \
-                     no-tools-fail-closed no-tools plan-approval protocol-methods queue rewind rpc-timeout sandbox-policy slash steer stdin-eof-midturn style turn-outcome usage user-input verify-on-stop verify-round; do
+                     no-tools-fail-closed no-tools plan-approval protocol-methods queue rewind rpc-timeout sandbox-policy slash slash-catalog steer stdin-eof-midturn style turn-outcome usage user-input verify-on-stop verify-round; do
               run sidecar-codex "test-$t.mjs"
             done
           fi

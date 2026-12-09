@@ -35,6 +35,7 @@ import {
   type StuckNotices,
 } from '@/lib/remoteInbox'
 import { ALL_MODELS_ON, type EnabledModels } from '@/lib/enabledModels'
+import { slashCommandsFromEvent } from '@/lib/codexSlash'
 import type { PermissionRequest } from '@/components/PermissionPrompt.vue'
 import type {
   ClaudeAccountChoice,
@@ -77,6 +78,8 @@ interface RunView {
   rateLimit: RateLimitWindows | null
   /** Latest turn's usage (tokens + cost) for the usage badge. */
   usage: UsageInfo | null
+  /** The run's own `/` list (Codex), when its stream carried one; else the Host's baseline. */
+  slashCommands?: SlashCommand[]
 }
 
 /** Coerce a claude.ai `resets_at` (ISO string or epoch secs/ms) to ISO. */
@@ -122,6 +125,7 @@ function foldMetrics(run: RunView, event: unknown): void {
   const p = event && typeof event === 'object' ? (event as Record<string, unknown>) : null
   if (p) {
     if (p.type === 'system' && p.subtype === 'init' && typeof p.model === 'string') run.model = p.model
+    run.slashCommands = slashCommandsFromEvent(p) ?? run.slashCommands
     captureRateLimit(run, p)
   }
   // Context-window occupancy: use the LATEST per-message assistant usage (the

@@ -11,7 +11,8 @@ export interface SlashScopeEntry {
   alsoGlobal: boolean
 }
 export type SlashScopeIndex = Map<string, SlashScopeEntry>
-export type SlashBadge = 'global' | 'plugin' | null
+// `prompt`: a Codex custom prompt (lib/codexSlash).
+export type SlashBadge = 'global' | 'plugin' | 'prompt' | null
 export interface SlashRow {
   name: string
   badge: SlashBadge

@@ -588,5 +588,6 @@
   "mentionKindMcp": "MCP",
   "slashScopeGlobal": "Global (~/.claude) — dùng được ở mọi project",
   "slashScopePlugin": "Plugin — dùng được ở mọi project",
+  "slashScopePrompt": "Prompt tùy chỉnh (~/.codex/prompts hoặc .codex/prompts)",
   "slashAlsoGlobal": "Cũng có bản Global (~/.claude)"
 }

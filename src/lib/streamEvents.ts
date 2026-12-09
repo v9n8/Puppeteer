@@ -9,6 +9,7 @@ import { applyResultEvent } from './streamResult'
 import { applyContextUsage, type ContextMeter } from './contextMeter'
 import { subagentFlags } from './subagentGroups'
 import { PROMPT_SUGGESTION_TYPE, applyPromptSuggestion } from './promptSuggestion'
+import { parseSlashMeta, type SlashMeta } from './codexSlash'
 
 export { parseIdeContext } from './streamUserMessage'
 export type { IdeContextItem, ImageAttachment } from './streamUserMessage'
@@ -25,6 +26,8 @@ export type StreamEntry =
       cwd?: string
       sessionId?: string
       slashCommands?: string[]
+      /** Codex: where each of `slashCommands` comes from (lib/codexSlash). */
+      slashMeta?: SlashMeta[]
       /** `claude_code_version` — decides whether usage totals carry over resumes. */
       cliVersion?: string
       /** Skill names and MCP server names the engine lists, for the composer's `@` popup (lib/mentionSources). */
@@ -281,6 +284,7 @@ export function applyStreamEvent(
       cwd: typeof e.cwd === 'string' ? e.cwd : undefined,
       sessionId: typeof e.session_id === 'string' ? e.session_id : undefined,
       slashCommands: Array.isArray(e.slash_commands) ? (e.slash_commands as unknown[]).map(String) : undefined,
+      slashMeta: parseSlashMeta(e),
       cliVersion: typeof e.claude_code_version === 'string' ? e.claude_code_version : undefined,
       skills: Array.isArray(e.skills) ? e.skills.filter((s): s is string => typeof s === 'string') : undefined,
       mcpServers: Array.isArray(e.mcp_servers) ? initServerNames(e.mcp_servers) : undefined,

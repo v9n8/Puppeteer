@@ -139,7 +139,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
         <ul class="py-1 text-xs">
           <li
             v-for="(row, i) in slashRows"
-            :key="row.name"
+            :key="`${i}:${row.name}`"
             :data-slash-row="i"
             class="flex items-center gap-2 px-3 py-1.5 cursor-pointer font-mono"
             :class="i === slashIndex ? 'bg-primary/15 text-foreground' : 'text-foreground/80 hover:bg-muted'"
@@ -153,9 +153,10 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             </InfoTip>
             <span v-else class="truncate">{{ row.name }}</span>
             <span v-if="row.badge" class="ml-auto inline-flex shrink-0 text-muted-foreground">
-              <InfoTip :text="t(row.badge === 'global' ? 'run.slashScopeGlobal' : 'run.slashScopePlugin')">
+              <InfoTip :text="t(row.badge === 'global' ? 'run.slashScopeGlobal' : row.badge === 'prompt' ? 'run.slashScopePrompt' : 'run.slashScopePlugin')">
                 <template #trigger>
                   <Globe v-if="row.badge === 'global'" class="h-3 w-3" />
+                  <FileText v-else-if="row.badge === 'prompt'" class="h-3 w-3" />
                   <Puzzle v-else class="h-3 w-3" />
                 </template>
               </InfoTip>

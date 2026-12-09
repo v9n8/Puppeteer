@@ -27,6 +27,7 @@ mod log_page;
 mod log_records;
 mod resume;
 mod send;
+mod slash_refresh;
 mod start;
 mod start_wiring;
 mod trash_ops;
@@ -39,6 +40,7 @@ pub use log_records::{get_run_tool_records, get_run_user_records, search_run_log
 pub(crate) use log_records::{find_match, match_snippet, record_texts};
 pub(crate) use resume::resume_run_with;
 pub use send::*;
+pub use slash_refresh::refresh_codex_slash;
 pub(crate) use start::start_run_inner;
 pub(crate) use start_wiring::{engine_of_model, fallback_effort, is_valid_permission_mode, resolve_effort, resolve_permission_mode, resolve_shim_dir, wire_tool_broker, EFFORT_LEVELS};
 use start_wiring::{assemble_run_mcp, fallback_model, resolve_engine, resolve_model_for_engine, wire_broker};

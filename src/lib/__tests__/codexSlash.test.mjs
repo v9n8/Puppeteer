@@ -1,0 +1,81 @@
+// The Codex `/` list with sources (lib/codexSlash.ts): palette rows and marks,
+// the stream entry it rides on, and the Controller's list from the same events.
+// Run: node --test src/lib/__tests__/codexSlash.test.mjs
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { register } from 'node:module'
+import { metaSlashRows, parseSlashMeta, isSlashListEvent, slashCommandsFromEvent } from '../codexSlash.ts'
+
+// streamEvents.ts imports siblings without an extension (Vite style).
+register(
+  'data:text/javascript,' +
+    encodeURIComponent(`
+      export async function resolve(spec, ctx, next) {
+        try { return await next(spec, ctx) } catch (e) {
+          if (spec.startsWith('.') && !/\\.[cm]?[jt]s$/.test(spec)) return next(spec + '.ts', ctx)
+          throw e
+        }
+      }`),
+)
+const { applyStreamEvent, createStreamState } = await import('../streamEvents.ts')
+
+const meta = [
+  { name: 'compact', source: 'builtin' },
+  { name: 'review', source: 'builtin' },
+  { name: 'tidy', source: 'global', description: 'Tidy up' },
+  { name: 'ship', source: 'project' },
+  { name: 'linear', source: 'plugin' },
+  { name: 'fix', source: 'prompt', description: 'Fix a bug', argumentHint: '[issue]' },
+  { name: 'tidy', source: 'prompt', description: 'Prompt tidy' },
+]
+const codexInit = { type: 'system', subtype: 'init', session_id: 't', slash_commands: meta.map((m) => m.name), slash_command_meta: meta }
+
+test('each source gets its mark; built-ins and project items none', () => {
+  const rows = metaSlashRows(meta, '')
+  assert.deepEqual(rows.map((r) => `${r.name}:${r.badge}`), [
+    'compact:null', 'review:null', 'tidy:global', 'tidy:prompt', 'ship:null', 'linear:plugin', 'fix:prompt',
+  ])
+  assert.equal(rows.find((r) => r.name === 'fix').tip, 'Fix a bug\n[issue]')
+  assert.equal(rows[0].tip, '')
+})
+
+test('the query filters and ranks as the palette does, keeping both rows of a shared name', () => {
+  assert.deepEqual(metaSlashRows(meta, 'ti').map((r) => `${r.name}:${r.badge}`), ['tidy:global', 'tidy:prompt'])
+  assert.deepEqual(metaSlashRows(meta, 'zzz'), [])
+})
+
+test('parseSlashMeta keeps well-formed entries; a Claude init has none', () => {
+  const parsed = parseSlashMeta({ slash_command_meta: [{ name: 'a', source: 'prompt' }, { name: '', source: 'prompt' }, { name: 'b', source: 'other' }, null, 'x', { name: 'c', source: 'global', description: 3 }] })
+  assert.deepEqual(parsed, [{ name: 'a', source: 'prompt', description: undefined, argumentHint: undefined }, { name: 'c', source: 'global', description: undefined, argumentHint: undefined }])
+  assert.equal(parseSlashMeta({ type: 'system', subtype: 'init', slash_commands: ['compact', 'clear'] }), undefined)
+})
+
+test('a list event is system.init or system/slash_commands', () => {
+  assert.ok(isSlashListEvent(codexInit))
+  assert.ok(isSlashListEvent({ type: 'system', subtype: 'slash_commands' }))
+  assert.ok(!isSlashListEvent({ type: 'system', subtype: 'status' }))
+  assert.ok(!isSlashListEvent(null))
+})
+
+test('the init entry carries the meta; a list refresh adds no transcript entry', () => {
+  const state = createStreamState()
+  applyStreamEvent(state, codexInit)
+  applyStreamEvent(state, { type: 'system', subtype: 'slash_commands', slash_commands: ['compact'], slash_command_meta: [{ name: 'compact', source: 'builtin' }] })
+  assert.equal(state.entries.length, 1)
+  assert.deepEqual(state.entries[0].slashMeta.map((m) => m.name), meta.map((m) => m.name))
+  const claude = createStreamState()
+  applyStreamEvent(claude, { type: 'system', subtype: 'init', slash_commands: ['compact'] })
+  assert.equal(claude.entries[0].slashMeta, undefined)
+})
+
+test('the Controller list of a Codex run is the desktop list, with descriptions', () => {
+  const list = slashCommandsFromEvent(codexInit)
+  // Same entries as the desktop palette's rows (the palette groups a shared name).
+  assert.deepEqual(list.map((c) => c.name).sort(), metaSlashRows(meta, '').map((r) => r.name).sort())
+  assert.deepEqual(list.map((c) => c.name), codexInit.slash_commands)
+  assert.equal(list.find((c) => c.name === 'fix').description, 'Fix a bug')
+  // A Claude init (no sources): the Controller keeps the Host's baseline list.
+  assert.equal(slashCommandsFromEvent({ type: 'system', subtype: 'init', slash_commands: ['compact'] }), undefined)
+  assert.equal(slashCommandsFromEvent({ type: 'system', subtype: 'init' }), undefined)
+  assert.equal(slashCommandsFromEvent({ type: 'assistant' }), undefined)
+})

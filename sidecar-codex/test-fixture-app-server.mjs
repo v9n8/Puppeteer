@@ -4,9 +4,10 @@
 // test-turn-outcome.mjs, test-max-turns.mjs, test-verify-on-stop.mjs,
 // test-compact-limit.mjs and test-extra-roots.mjs, with PUPPETEER_FIXTURE_RPC for
 // test-rpc-timeout.mjs, with PUPPETEER_FIXTURE_ITEMS for test-items.mjs (plus
-// PUPPETEER_FIXTURE_SLASH, _UNKNOWN and _REFUSE for test-slash.mjs), and
+// PUPPETEER_FIXTURE_SLASH, _UNKNOWN and _REFUSE for test-slash.mjs, _LISTS for
+// test-slash-catalog.mjs), and
 // with PUPPETEER_FIXTURE_USER_INPUT for test-user-input.mjs.
-import { writeFileSync, appendFileSync } from 'node:fs'
+import { writeFileSync, appendFileSync, readFileSync } from 'node:fs'
 
 // `codex mcp list --json` (asked by every sidecar, mcp-guard.mjs): one configured server,
 // or — PUPPETEER_FIXTURE_MCP_LIST=fail|garbage|object — a failing / unparsable answer,
@@ -188,6 +189,19 @@ const slashReplies = {
   'thread/compact/start': {},
   'review/start': { reviewThreadId: 'fixture-thread', turn: { id: 'fixture-turn' } },
 }
+// test-slash-catalog.mjs: PUPPETEER_FIXTURE_LISTS (JSON), or the file named by
+// PUPPETEER_FIXTURE_LISTS_FILE read on each call, maps a list method to its
+// answer: a result, { error }, { delay, reply } or "hang" (never answered).
+function listReplies() {
+  const file = process.env.PUPPETEER_FIXTURE_LISTS_FILE
+  return JSON.parse(file ? readFileSync(file, 'utf8') : process.env.PUPPETEER_FIXTURE_LISTS || '{}')
+}
+function answerList(message, reply) {
+  if (reply === 'hang') return
+  if (reply?.delay) { setTimeout(() => answerList(message, reply.reply), reply.delay); return }
+  if (reply?.error) send({ jsonrpc: '2.0', id: message.id, error: reply.error })
+  else send({ jsonrpc: '2.0', id: message.id, result: reply })
+}
 // The turn played last waits for a turn/interrupt.
 let held = false
 
@@ -214,6 +228,8 @@ function handleItems(message) {
   } else if (message.method in slashReplies) {
     send({ jsonrpc: '2.0', id: message.id, result: slashReplies[message.method] })
     playTurn(slashScript[message.method] || [])
+  } else if (message.method in listReplies()) {
+    answerList(message, listReplies()[message.method])
   } else if (message.method === 'turn/interrupt' && held) {
     send({ jsonrpc: '2.0', id: message.id, result: {} })
     send({ jsonrpc: '2.0', method: 'turn/completed', params: { threadId: 'fixture-thread', turn: { id: 'fixture-turn', status: 'interrupted' } } })
