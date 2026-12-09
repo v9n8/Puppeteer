@@ -209,6 +209,7 @@ pub fn run() {
                         search_path: None,
                         shim_dir: commands::runs::resolve_shim_dir(app.handle()).ok(),
                         node_bin: None,
+                        runs: Some(broker_runs.clone()),
                     },
                 },
             ))

@@ -2,16 +2,13 @@
 //! forward. Fetch (`upload-pack`) is allowed; a push (`receive-pack`, an LFS
 //! upload batch) is asked once through the run's approver — Bypass approves,
 //! "allow for this run" never applies to it (`run_memory` has no key for
-//! git). An approval opens a single-use push ticket for that repo, so an LFS
-//! push asks once, before any object is uploaded, and its receive-pack POST
-//! rides on it. A denial reaches git as an `ERR` pkt-line for fetch
-//! (`remote error:`), as a rejected push status or side-band error for a push
-//! (`[remote rejected]` / `remote:`), as a JSON `message` for git-lfs; nothing
-//! is forwarded.
-
-use std::collections::HashMap;
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+//! git). An approval opens a single-use push ticket for that repo and the ref
+//! its prompt showed, so an LFS push asks once, before any object is
+//! uploaded, and its receive-pack POST rides on it when it updates only the
+//! refs shown (`push_ticket`). A denial reaches git as an `ERR` pkt-line for
+//! fetch (`remote error:`), as a rejected push status or side-band error for
+//! a push (`[remote rejected]` / `remote:`), as a JSON `message` for
+//! git-lfs; nothing is forwarded.
 
 use axum::body::{Body, Bytes};
 use axum::extract::Request;
@@ -20,6 +17,7 @@ use axum::response::{IntoResponse, Response};
 use futures_util::StreamExt;
 
 use super::pktline::{self, Commands};
+use super::push_ticket::covers_push;
 use super::route::{GitRoute, Kind, Service};
 use super::rewrite::account_authority;
 use super::{headers, lfs, Shared};
@@ -34,7 +32,6 @@ const MAX_COMMANDS: usize = 1024 * 1024;
 const WATCH_BUFFER: usize = 8 * 1024 * 1024;
 const MAX_LFS_REQUEST: usize = 1024 * 1024;
 const MAX_LFS_ANSWER: usize = 8 * 1024 * 1024;
-const TICKET_TTL: Duration = Duration::from_secs(600);
 /// The helper's username when the command picked no account.
 const NO_SELECTOR: &str = "puppeteer";
 const LFS_JSON: &str = "application/vnd.git-lfs+json";
@@ -45,29 +42,6 @@ pub(super) struct Caller {
     pub run_id: String,
     pub ctx: BrokerRunCtx,
     pub user: String,
-}
-
-/// Open push approvals, keyed by run + host + repo.
-#[derive(Default)]
-pub(super) struct Tickets(Mutex<HashMap<(String, String, String), Instant>>);
-
-impl Tickets {
-    fn key(run_id: &str, r: &GitRoute) -> (String, String, String) {
-        (run_id.to_string(), r.host.clone(), r.repo_key())
-    }
-    fn open(&self, run_id: &str, r: &GitRoute) {
-        if let Ok(mut m) = self.0.lock() {
-            m.retain(|_, until| *until > Instant::now());
-            m.insert(Self::key(run_id, r), Instant::now() + TICKET_TTL);
-        }
-    }
-    fn holds(&self, run_id: &str, r: &GitRoute) -> bool {
-        self.0.lock().is_ok_and(|m| m.get(&Self::key(run_id, r)).is_some_and(|u| *u > Instant::now()))
-    }
-    /// The push's receive-pack POST closes its ticket.
-    fn take(&self, run_id: &str, r: &GitRoute) -> bool {
-        self.0.lock().is_ok_and(|mut m| m.remove(&Self::key(run_id, r)).is_some_and(|u| u > Instant::now()))
-    }
 }
 
 /// A body to forward: bytes already read, then (maybe) the rest of the stream.
@@ -146,7 +120,8 @@ pub(super) async fn serve(s: &Shared, caller: Caller, route: GitRoute, req: Requ
             let Some(batch) = lfs::parse_request(&body) else {
                 return deny("unknown Git LFS batch operation");
             };
-            if batch.operation == lfs::Operation::Upload && !s.tickets.holds(&caller.run_id, &route) {
+            let ref_name = batch.ref_name.as_deref();
+            if batch.operation == lfs::Operation::Upload && !s.tickets.covers_batch(&caller.run_id, &route, ref_name) {
                 // The approval opens the push ticket: the ref push that follows
                 // goes through without a second prompt, so the prompt says so.
                 let mut argv = vec!["push".into(), route.target()];
@@ -155,7 +130,7 @@ pub(super) async fn serve(s: &Shared, caller: Caller, route: GitRoute, req: Requ
                 if !ask(s, &caller.run_id, &project, &acct, argv, "push", Upload::None).await.0 {
                     return deny(&push_reason(&acct));
                 }
-                s.tickets.open(&caller.run_id, &route);
+                s.tickets.open(&caller.run_id, &route, ref_name);
             }
             Upload::Bytes(Bytes::from(batch.body))
         }
@@ -265,7 +240,9 @@ async fn receive_pack(
         argv.push("(refs not shown)".to_string());
     }
     argv.extend(pktline::shown_refs(&updates));
-    if s.tickets.take(&caller.run_id, route) {
+    // The first push after the upload consumes the ticket, allowed or not.
+    let ticket = s.tickets.take(&caller.run_id, route);
+    if ticket.is_some_and(|refs| covers_push(&refs, &updates)) {
         audit::audit_request(&caller.run_id, "git", &argv, "allow", Some("push approved with its Git LFS upload"));
         return Ok(Upload::Stream(head, stream));
     }

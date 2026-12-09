@@ -17,7 +17,7 @@ use crate::runs::broker::{start_broker, BrokerConfig, BrokerHandle};
 
 async fn broker(db: Db, approver: Arc<dyn Approver>, search_path: String) -> BrokerHandle {
     let resolver = Arc::new(StaticResolver(approver));
-    let exec = ExecConfig { search_path: Some(search_path), shim_dir: None, node_bin: None };
+    let exec = ExecConfig { search_path: Some(search_path), shim_dir: None, node_bin: None, runs: super::tests::test_runs() };
     start_broker(db, BrokerConfig { socket_label: test_socket_label(), resolver, app: None, exec }).await.unwrap()
 }
 

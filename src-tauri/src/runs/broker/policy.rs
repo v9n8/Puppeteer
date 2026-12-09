@@ -208,7 +208,7 @@ fn evaluate_gh_like(argv: &[String], is_glab: bool) -> PolicyDecision {
 
 /// aws global flags that take a value (`--region us-east-1`), from the CLI's
 /// own option table (`awscli/data/cli.json`).
-const AWS_GLOBAL_VALUE_FLAGS: &[&str] = &[
+pub(crate) const AWS_GLOBAL_VALUE_FLAGS: &[&str] = &[
     "--endpoint-url",
     "--output",
     "--query",
@@ -235,7 +235,7 @@ const AWS_GLOBAL_BOOL_FLAGS: &[&str] = &[
 
 /// The aws global flag `token` names, exact or as a unique abbreviation (the
 /// CLI's argparse accepts `--reg` for `--region`), ignoring a `=value` part.
-fn aws_global_flag(token: &str) -> Option<&'static str> {
+pub(crate) fn aws_global_flag(token: &str) -> Option<&'static str> {
     let name = token.split('=').next().unwrap_or(token);
     let all = || AWS_GLOBAL_VALUE_FLAGS.iter().chain(AWS_GLOBAL_BOOL_FLAGS).copied();
     if let Some(f) = all().find(|f| *f == name) {

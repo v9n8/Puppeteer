@@ -14,6 +14,8 @@ pub mod children;
 pub mod cli_config;
 mod env;
 pub mod frame;
+mod out_args;
+pub mod out_paths;
 mod plan;
 mod redact;
 mod resolve;
@@ -32,6 +34,7 @@ use tokio::sync::mpsc;
 use super::token::{ResolvedAwsCredentials, ResolvedAzureAccount, ResolvedToken};
 use super::{ApproverResolver, BoundedLines, BrokerRequest, BrokerResponse};
 use crate::procs::HideConsole;
+pub use out_paths::check_paths;
 
 /// Tools that run only through `op:"exec"`.
 const EXEC_TOOLS: [&str; 5] = ["gh", "glab", "aws", "az", "terraform"];
@@ -77,11 +80,14 @@ impl ExecFields {
 /// Where the app looks for the real tools. `search_path: None` = the app's
 /// trusted PATH (`augmented_path()`), read per call; tests pass their own.
 /// `node_bin: None` = the app's node (`resolve_node_bin`), for the terraform scan.
+/// `runs`: the live runs, for the folders a run may write output files to
+/// (`out_paths`); `None` = no run has any.
 #[derive(Default, Clone)]
 pub struct ExecConfig {
     pub search_path: Option<String>,
     pub shim_dir: Option<PathBuf>,
     pub node_bin: Option<String>,
+    pub runs: Option<crate::runs::BrokerRuns>,
 }
 
 impl ExecConfig {
@@ -91,6 +97,13 @@ impl ExecConfig {
             crate::runs::sidecar::augmented_path().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
         });
         resolve::child_search_dirs(&path, self.shim_dir.as_deref())
+    }
+
+    /// The run's own folders, app-side (never from the request); empty for an
+    /// unknown run.
+    fn run_roots(&self, run_id: Option<&str>) -> Vec<PathBuf> {
+        let (Some(runs), Some(id)) = (&self.runs, run_id) else { return Vec::new() };
+        runs.lock().ok().and_then(|m| m.get(id).map(|c| c.roots.clone())).unwrap_or_default()
     }
 }
 
@@ -522,5 +535,7 @@ pub(super) mod tests;
 mod tests_aws_home;
 #[cfg(test)]
 mod tests_cli_config;
+#[cfg(test)]
+mod tests_out_paths;
 #[cfg(test)]
 mod tests_sweep;

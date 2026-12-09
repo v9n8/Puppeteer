@@ -26,6 +26,11 @@ impl RefUpdate {
             self.name.clone()
         }
     }
+
+    /// A zero new oid: the push deletes this ref.
+    pub fn is_delete(&self) -> bool {
+        is_zero(&self.new)
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]

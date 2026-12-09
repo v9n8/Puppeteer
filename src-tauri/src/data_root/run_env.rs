@@ -65,6 +65,14 @@ pub async fn run_env(db: &Db, run_id: &str, cwd: &str) -> Vec<(&'static str, OsS
     root.sidecar_env(&ctx)
 }
 
+/// The extra folders a run's env gives the SDK (the JSON array of [`ADDITIONAL_DIRS_ENV`]).
+pub fn additional_dirs(env: &[(&'static str, OsString)]) -> Vec<PathBuf> {
+    let Some((_, v)) = env.iter().find(|(k, _)| *k == ADDITIONAL_DIRS_ENV) else {
+        return Vec::new();
+    };
+    serde_json::from_str::<Vec<String>>(&v.to_string_lossy()).unwrap_or_default().into_iter().map(PathBuf::from).collect()
+}
+
 /// Add the current root's [`DataRoot::mcp_env`] to an MCP server config's `env` object.
 pub fn add_mcp_env(cfg: &mut serde_json::Value, project_path: &str) {
     let env = get().mcp_env(project_path);
@@ -75,7 +83,16 @@ pub fn add_mcp_env(cfg: &mut serde_json::Value, project_path: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::ADDITIONAL_DIRS_ENV;
+    use super::{additional_dirs, ADDITIONAL_DIRS_ENV};
+    use std::path::PathBuf;
+
+    #[test]
+    fn additional_dirs_reads_the_json_array() {
+        let env = [("OTHER", "x".into()), (ADDITIONAL_DIRS_ENV, r#"["/a/b","/c"]"#.into())];
+        assert_eq!(additional_dirs(&env), vec![PathBuf::from("/a/b"), PathBuf::from("/c")]);
+        assert!(additional_dirs(&[("OTHER", "x".into())]).is_empty());
+        assert!(additional_dirs(&[(ADDITIONAL_DIRS_ENV, "not json".into())]).is_empty());
+    }
 
     /// The sidecar spawn needs an AppHandle, so the source is checked: `wire_broker` removes
     /// the extra-folders variable before it adds this run's, so a value inherited from the

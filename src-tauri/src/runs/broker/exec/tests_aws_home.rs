@@ -32,7 +32,7 @@ fn keys() -> ResolvedAwsCredentials {
 
 /// Grant and serve one aws request; the child's stdout.
 async fn run_aws(script: &str, request_env: serde_json::Value) -> String {
-    let cfg = ExecConfig { search_path: Some(tool_dir(&[("aws", script)])), shim_dir: None, node_bin: None };
+    let cfg = ExecConfig { search_path: Some(tool_dir(&[("aws", script)])), shim_dir: None, node_bin: None, runs: super::tests::test_runs() };
     let line = format!(r#"{{"project_id":"p1","run_id":"r1","tool":"aws","argv":["s3","ls"],"env":{request_env}}}"#);
     let req: BrokerRequest = serde_json::from_str(&as_exec(&line)).unwrap();
     let mut granted = None;

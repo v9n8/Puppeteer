@@ -8,10 +8,13 @@
 //! base can be several `; `-joined parts (external code, providers outside the
 //! allowlist, unchecked providers) before one ` — needs confirmation`. A glab
 //! base can start with the repo-local config part, then `; ` and the policy's
-//! text. Anything not recognised yields no parts, and the UI falls back to the
+//! text. Any base can start with the output paths outside the run's folders,
+//! alone before ` — needs confirmation` or before `; ` and the rest. Anything
+//! not recognised yields no parts, and the UI falls back to the
 //! English text.
 
 use crate::runs::broker::exec::cli_config::GLAB_LOCAL_CONFIG;
+use crate::runs::broker::exec::out_paths::OUTSIDE_PREFIX;
 use crate::runs::broker::policy::api_call::{self, ApiCause};
 use crate::runs::broker::policy::terraform_providers::{PROVIDERS_PREFIX, UNCHECKED_PREFIX};
 use crate::runs::permission::ReasonPart;
@@ -121,6 +124,15 @@ fn az_part(text: &str) -> Option<ReasonPart> {
 }
 
 fn base_parts(base: &str, argv: &[String]) -> Option<Vec<ReasonPart>> {
+    if let Some(rest) = base.strip_prefix(OUTSIDE_PREFIX) {
+        if let Some(paths) = rest.strip_suffix(NEEDS).filter(|p| !p.contains("; ")) {
+            return Some(vec![part("outsidePath", &[("paths", paths)])]);
+        }
+        let (paths, rest) = rest.split_once("; ")?;
+        let mut parts = vec![part("outsidePath", &[("paths", paths)])];
+        parts.extend(base_parts(rest, argv)?);
+        return Some(parts);
+    }
     if let Some(rest) = base.strip_prefix(GLAB_LOCAL_CONFIG) {
         let local = part("glabLocalConfig", &[]);
         if rest == NEEDS {
@@ -297,6 +309,20 @@ mod tests {
         assert_eq!(reason_parts(&joined, &[]), vec![part("glabLocalConfig", &[]), part("writeOperation", &[]), account]);
         assert!(reason_parts(&format!("{GLAB_LOCAL_CONFIG}; something else"), &[]).is_empty());
         assert!(reason_parts(GLAB_LOCAL_CONFIG, &[]).is_empty());
+    }
+
+    #[test]
+    fn outside_path_alone_or_before_the_rest() {
+        let outside = || part("outsidePath", &[("paths", "/tmp/x, /etc/y")]);
+        let alone = format!("{OUTSIDE_PREFIX}/tmp/x, /etc/y — needs confirmation");
+        assert_eq!(reason_parts(&alone, &[]), vec![outside()]);
+        let policy = format!("{OUTSIDE_PREFIX}/tmp/x, /etc/y; aws s3 write operation — needs confirmation (as AWS account \"a\")");
+        let account = part("asAccount", &[("provider", "AWS"), ("account", "\"a\"")]);
+        assert_eq!(reason_parts(&policy, &[]), vec![outside(), part("awsS3Write", &[]), account]);
+        let glab = format!("{OUTSIDE_PREFIX}/tmp/x, /etc/y; {GLAB_LOCAL_CONFIG}; write operation — needs confirmation");
+        assert_eq!(reason_parts(&glab, &[]), vec![outside(), part("glabLocalConfig", &[]), part("writeOperation", &[])]);
+        assert!(reason_parts(&format!("{OUTSIDE_PREFIX}/tmp/x; something else"), &[]).is_empty());
+        assert!(reason_parts(&format!("{OUTSIDE_PREFIX}/tmp/x"), &[]).is_empty());
     }
 
     #[test]

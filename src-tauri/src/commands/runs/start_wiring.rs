@@ -295,6 +295,12 @@ pub(super) async fn wire_broker(
     // deregisters on Drop when the run's `RunHandles` is dropped.
     let runs = app.state::<BrokerRuns>().inner().clone();
     let proxy = crate::runs::broker::proxy::creds::mint();
+    // Never inherited: the Codex sidecar makes these folders writable roots.
+    cmd.env_remove(crate::data_root::run_env::ADDITIONAL_DIRS_ENV);
+    let run_env = crate::data_root::run_env::run_env(db, run_id, project_path).await;
+    // A broker exec writes output files only under the run's own folders.
+    let mut roots = vec![std::path::PathBuf::from(project_path)];
+    roots.extend(crate::data_root::run_env::additional_dirs(&run_env));
     let guard = BrokerRunGuard::register(
         runs,
         run_id.to_string(),
@@ -303,6 +309,7 @@ pub(super) async fn wire_broker(
             project_id: Some(project_id.to_string()),
             permission_mode: permission_mode.to_string(),
             proxy_digest: Some(proxy.digest),
+            roots,
         },
     );
 
@@ -318,9 +325,7 @@ pub(super) async fn wire_broker(
     cmd.env("PUPPETEER_PROJECT_PATH", project_path);
     // GĐ7: the shim echoes this back so the broker can route `Ask` to this run.
     cmd.env("PUPPETEER_RUN_ID", run_id);
-    // Never inherited: the Codex sidecar makes these folders writable roots.
-    cmd.env_remove(crate::data_root::run_env::ADDITIONAL_DIRS_ENV);
-    for (k, v) in crate::data_root::run_env::run_env(db, run_id, project_path).await { cmd.env(k, v); }
+    for (k, v) in run_env { cmd.env(k, v); }
 
     // GĐ4: route `git` HTTPS auth through the Puppeteer credential helper (per-run,
     // never touching global git config) + set the commit identity from the

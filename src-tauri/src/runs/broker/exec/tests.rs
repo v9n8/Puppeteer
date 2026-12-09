@@ -91,11 +91,19 @@ pub fn node_bin() -> Option<String> {
 
 /// Fake tools, the repo's terraform scan script and node.
 pub fn exec_config() -> ExecConfig {
-    ExecConfig { search_path: Some(fake_tools()), shim_dir: Some(shim_dir()), node_bin: node_bin() }
+    ExecConfig { search_path: Some(fake_tools()), shim_dir: Some(shim_dir()), node_bin: node_bin(), runs: test_runs() }
 }
 
-fn test_cwd() -> String {
+pub(super) fn test_cwd() -> String {
     std::fs::canonicalize(std::env::temp_dir()).unwrap().to_string_lossy().into_owned()
+}
+
+/// Run `r1` (every test request's run) with the temp dir as its folder.
+pub(super) fn test_runs() -> Option<crate::runs::BrokerRuns> {
+    let runs = crate::runs::new_broker_runs();
+    let ctx = crate::runs::BrokerRunCtx { roots: vec![test_cwd().into()], ..Default::default() };
+    runs.lock().unwrap().insert("r1".into(), ctx);
+    Some(runs)
 }
 
 /// `req_json` as the shim sends it: an exec tool without `op` gets
@@ -175,7 +183,7 @@ where
 /// A broker whose exec tools come from `search_path`.
 async fn broker(db: Db, approver: Arc<dyn Approver>, search_path: String, shim_dir: Option<PathBuf>) -> BrokerHandle {
     let resolver: Arc<dyn ApproverResolver> = Arc::new(StaticResolver(approver));
-    let exec = ExecConfig { search_path: Some(search_path), shim_dir, node_bin: None };
+    let exec = ExecConfig { search_path: Some(search_path), shim_dir, node_bin: None, runs: test_runs() };
     start_broker(db, BrokerConfig { socket_label: test_socket_label(), resolver, app: None, exec }).await.unwrap()
 }
 

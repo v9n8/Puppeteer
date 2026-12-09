@@ -501,6 +501,7 @@ async fn process_line(
         }
         _ => decision,
     };
+    let decision = exec::check_paths(decision, &req, cfg);
 
     // gh / glab / git: settle which account the call uses before asking the
     // user — an unknown PUPPETEER_GIT_ACCOUNT is denied up front, and an approval

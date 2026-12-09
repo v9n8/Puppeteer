@@ -21,6 +21,7 @@ mod headers;
 mod lfs;
 mod mcp;
 mod pktline;
+mod push_ticket;
 mod rewrite;
 mod route;
 mod sse;
@@ -92,7 +93,7 @@ struct Shared {
     runs: BrokerRuns,
     port: u16,
     upstream: upstream::Upstream,
-    tickets: git::Tickets,
+    tickets: push_ticket::Tickets,
     transfers: lfs::TransferList,
     conductor: Option<crate::conductor::ConductorState>,
 }

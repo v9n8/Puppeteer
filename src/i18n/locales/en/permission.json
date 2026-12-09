@@ -142,6 +142,7 @@
     "tfProviders": "terraform uses providers outside the allowlist: {providers}",
     "tfProvidersUnchecked": "terraform providers could not be checked ({detail})",
     "glabLocalConfig": "This repo has its own glab config (.git/glab-cli), which can send the linked token elsewhere",
+    "outsidePath": "Writes to a path outside the run's folders: {paths}",
     "azUnrecognized": "Unrecognized az invocation",
     "azGlobalFlags": "az global flags before the command",
     "azRest": "az rest can call any Azure API",

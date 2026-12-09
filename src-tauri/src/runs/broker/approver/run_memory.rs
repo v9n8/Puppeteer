@@ -42,9 +42,10 @@ pub struct MemoryKey {
 }
 
 /// Reason codes of reads that print secrets or credentials: asking each time
-/// is the only guard against the agent re-reading them in a loop.
+/// is the only guard against the agent re-reading them in a loop. A write
+/// outside the run's folders is asked each time too: the path is the point.
 const SECRET_CODES: &[&str] =
-    &["awsSecret", "azSecret", "authSensitive", "tfOutputSensitive", "tfShowSensitive", "tfStatePull"];
+    &["awsSecret", "azSecret", "authSensitive", "tfOutputSensitive", "tfShowSensitive", "tfStatePull", "outsidePath"];
 
 const GH_GROUPS: &[&str] = &["pr", "mr", "issue", "repo", "project", "run", "ci"];
 const GH_READS: &[&str] = &["list", "view", "diff", "status", "checks"];
@@ -219,6 +220,16 @@ mod tests {
         assert_eq!(key_for("az", &argv(&["rest", "-m", "get", "--url", "u"]), rest), None);
         let delete = argv(&["rest", "list", "--method", "delete", "--url", "u"]);
         assert_eq!(key_for("az", &delete, rest), None);
+    }
+
+    #[test]
+    fn a_path_outside_the_run_is_never_eligible() {
+        use crate::runs::broker::exec::out_paths::OUTSIDE_PREFIX;
+        let read = argv(&["ec2", "describe-instances", "/tmp/x"]);
+        let alone = format!("{OUTSIDE_PREFIX}/tmp/x — needs confirmation");
+        assert_eq!(key_for("aws", &read, &alone), None);
+        let joined = format!("{OUTSIDE_PREFIX}/tmp/x; unknown or unlisted aws command — needs confirmation");
+        assert_eq!(key_for("aws", &read, &joined), None);
     }
 
     #[test]

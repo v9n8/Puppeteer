@@ -49,7 +49,14 @@ async fn lfs_setup(allow: bool) -> Setup {
 }
 
 async fn batch(s: &Setup, operation: &str) -> (StatusCode, Value) {
-    let body = json!({"operation": operation, "transfers": ["basic"], "ref": {"name": "refs/heads/main"}, "objects": [{"oid": "abc", "size": 3}]});
+    batch_for(s, operation, Some("refs/heads/main")).await
+}
+
+async fn batch_for(s: &Setup, operation: &str, ref_name: Option<&str>) -> (StatusCode, Value) {
+    let mut body = json!({"operation": operation, "transfers": ["basic"], "objects": [{"oid": "abc", "size": 3}]});
+    if let Some(r) = ref_name {
+        body["ref"] = json!({"name": r});
+    }
     let resp = super::tests::client()
         .post(s.url("/g/r.git/info/lfs/objects/batch"))
         .basic_auth("puppeteer", Some(&s.h.credential))
@@ -147,4 +154,91 @@ async fn lock_verify_and_list_are_allowed_and_a_lock_write_asks() {
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].0[0], "lfs-lock");
     assert_eq!(s.up.requests().len(), 2);
+}
+
+const FEATURE: &str = "refs/heads/feature";
+
+async fn push(s: &Setup, refs: &[(&str, &str, &str)]) {
+    s.post("/g/r.git/git-receive-pack", push_body(refs)).await.text().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_ticket_for_one_ref_does_not_let_a_push_to_another_through() {
+    let s = lfs_setup(true).await;
+    assert_eq!(batch_for(&s, "upload", Some(FEATURE)).await.0, StatusCode::OK);
+    push(&s, &[(A, B, "refs/heads/main")]).await;
+    let calls = s.approver.calls();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[1].0[2], "refs/heads/main");
+}
+
+#[tokio::test]
+async fn a_push_of_the_approved_ref_and_another_asks() {
+    let s = lfs_setup(true).await;
+    batch_for(&s, "upload", Some(FEATURE)).await;
+    push(&s, &[(A, B, FEATURE), (A, B, "refs/heads/main")]).await;
+    assert_eq!(s.approver.calls().len(), 2);
+}
+
+#[tokio::test]
+async fn a_batch_for_a_new_ref_asks_and_adds_it_to_the_ticket() {
+    let s = lfs_setup(true).await;
+    batch_for(&s, "upload", Some(FEATURE)).await;
+    // Same ref, and a ref-less batch (objects only): no new prompt.
+    batch_for(&s, "upload", Some(FEATURE)).await;
+    batch_for(&s, "upload", None).await;
+    assert_eq!(s.approver.calls().len(), 1);
+    batch_for(&s, "upload", Some("refs/heads/other")).await;
+    let calls = s.approver.calls();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[1].0[2], "refs/heads/other");
+    push(&s, &[(A, B, FEATURE), (A, B, "refs/heads/other")]).await;
+    assert_eq!(s.approver.calls().len(), 2);
+}
+
+#[tokio::test]
+async fn a_mismatched_push_consumes_the_ticket() {
+    let s = lfs_setup(true).await;
+    batch_for(&s, "upload", Some(FEATURE)).await;
+    push(&s, &[(A, B, "refs/heads/main")]).await;
+    push(&s, &[(A, B, FEATURE)]).await;
+    assert_eq!(s.approver.calls().len(), 3);
+}
+
+#[tokio::test]
+async fn a_ticket_without_a_ref_covers_no_push() {
+    let s = lfs_setup(true).await;
+    batch_for(&s, "upload", None).await;
+    batch_for(&s, "upload", None).await;
+    assert_eq!(s.approver.calls().len(), 1);
+    push(&s, &[(A, B, "refs/heads/main")]).await;
+    assert_eq!(s.approver.calls().len(), 2);
+}
+
+#[tokio::test]
+async fn deleting_the_approved_ref_asks() {
+    let s = lfs_setup(true).await;
+    batch_for(&s, "upload", Some(FEATURE)).await;
+    push(&s, &[(A, "0000000000000000000000000000000000000000", FEATURE)]).await;
+    let calls = s.approver.calls();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[1].0[2], "refs/heads/feature (delete)");
+}
+
+#[tokio::test]
+async fn an_unreadable_push_asks_and_consumes_the_ticket() {
+    let s = lfs_setup(true).await;
+    batch_for(&s, "upload", Some(FEATURE)).await;
+    let resp = super::tests::client()
+        .post(s.url("/g/r.git/git-receive-pack"))
+        .basic_auth("puppeteer", Some(&s.h.credential))
+        .header("content-encoding", "gzip")
+        .body(push_body(&[(A, B, FEATURE)]))
+        .send()
+        .await
+        .unwrap();
+    resp.text().await.unwrap();
+    assert_eq!(s.approver.calls().len(), 2);
+    push(&s, &[(A, B, FEATURE)]).await;
+    assert_eq!(s.approver.calls().len(), 3);
 }
