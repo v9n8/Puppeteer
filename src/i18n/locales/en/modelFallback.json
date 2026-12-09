@@ -1,0 +1,4 @@
+{
+  "codexLabel": "Codex fallback model",
+  "codexHint": "Runs a turn once more on this model when Codex servers are overloaded; the next turn uses the main model again. Its usage counts against this model."
+}

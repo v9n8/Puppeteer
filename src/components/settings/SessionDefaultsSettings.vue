@@ -30,7 +30,7 @@ const { t } = useI18n()
 const { settings } = useSettingsForm()
 const modelCatalog = useModelCatalogStore()
 const styles = useResponseStylesStore()
-const { claudeModelOptions, claudeFallbackOptions, claudeSubagentOptions, codexModelOptions } = useModelOptions()
+const { claudeModelOptions, claudeFallbackOptions, claudeSubagentOptions, codexModelOptions, codexFallbackOptions } = useModelOptions()
 
 onMounted(() => {
   // The global styles; Settings › Response styles loads the same list.
@@ -168,6 +168,9 @@ const styleOptions = computed(() => {
             <ArrowUpRight class="h-3.5 w-3.5" />
           </Button>
         </div>
+      </SettingsRow>
+      <SettingsRow search-id="ai-codexFallbackModel" :label="t('modelFallback.codexLabel')" :hint="t('modelFallback.codexHint')">
+        <AppSelect size="sm" v-model="settings.codex_fallback_model" :options="codexFallbackOptions" />
       </SettingsRow>
       <SettingsRow search-id="ai-defaultPermissionMode" :label="t('settings.ai.defaultPermissionMode')" :hint="t('settings.ai.permissionHint')">
         <AppSelect

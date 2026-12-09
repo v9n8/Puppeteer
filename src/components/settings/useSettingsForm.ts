@@ -29,6 +29,7 @@ export interface AppSettings {
   claude_model: string
   claude_fallback_model: string
   codex_model: string
+  codex_fallback_model: string
   extra_args: string
   theme: string
   language: string
@@ -103,6 +104,7 @@ export function createSettingsForm(): SettingsForm {
     claude_model: '',
     claude_fallback_model: 'sonnet',
     codex_model: '',
+    codex_fallback_model: '',
     extra_args: '',
     theme: 'system',
     language: 'en',

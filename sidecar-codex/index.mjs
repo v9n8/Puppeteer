@@ -53,6 +53,7 @@ import { compactLimitArgs, rootsConfig, sandboxPolicyObject, writableRoots } fro
 import { buildMcpConfig } from './mcp-config.mjs'
 import { configuredMcpServers, disableServerArgs, mcpCallGuard, withMcpLockdown } from './mcp-guard.mjs'
 import { createModes } from './mode-switch.mjs'
+import { createModelFallback } from './model-fallback.mjs'
 import { createPlanApproval } from './plan-approval.mjs'
 import { sendSlash, shownItem, slashCall } from './slash.mjs'
 import { slashCatalogFor } from './slash-catalog.mjs'
@@ -215,6 +216,7 @@ const CWD = safeCwd()
 // Diagnostic log line (level: error|warn|info|debug|trace) — rendered as a muted
 // log entry in the UI, NOT as a system error. Use for codex tracing + sidecar notes.
 function note(text, level = 'info') { ctrl('_puppeteer_log', { level, text }) }
+const modelFallback = createModelFallback(process.env, NO_TOOLS, note, codexErrorCode)
 const verify = verifyRound(process.env, NO_TOOLS, note, (text) => startTurn(text, null, null, true))
 
 // Forward a codex RateLimitSnapshot to the broker as the same `_puppeteer_usage`
@@ -1275,7 +1277,7 @@ function onServerMessage(msg) {
       case 'account/rateLimits/updated':
         emitCodexRateLimits(p)
         break
-      case 'turn/completed': endTurn(p); break
+      case 'turn/completed': modelFallback.retry(p) ? startTurn(...modelFallback.args) : endTurn(p); break
       case 'error': {
         const text = p.error ? describeTurnError(p.error) : (typeof p === 'string' ? p : JSON.stringify(p))
         // willRetry: codex reconnects on its own ("Reconnecting... 2/5") and the
@@ -1285,6 +1287,7 @@ function onServerMessage(msg) {
           emitRetryStatus(p.error)
           break
         }
+        if (turnActive && modelFallback.holds(p.error)) break
         if (turnActive) turnErrorReported = true
         ctrl('_puppeteer_error', { error: text })
         break
@@ -1642,7 +1645,7 @@ function endTurn(p) {
   streamedItems.clear()
   startedTools.clear()
   if (verify.hold(result, turnLimitHit)) return
-  if (modelName) result.model = modelName
+  if (modelName) result.model = modelFallback.used || modelName
   if (turnStartedAt != null) result.duration_ms = Date.now() - turnStartedAt
   plan.beforeResult(result, modes.current === 'plan' && KEEP_OPEN && !NO_TOOLS && !inputClosed && !waitingPrompts.length)
   out(result)
@@ -1678,6 +1681,7 @@ async function everyTurnPolicy(params) {
 async function startTurn(text, images, state, again, mode, started) {
   if (!threadId) { ctrl('_puppeteer_error', { error: 'no thread' }); return }
   const call = NO_TOOLS ? null : slashCall(text, threadId, undefined, policyOnEveryTurn)
+  const model = modelFallback.model(arguments, !!(call || again), MODEL || modelName)
   turnActive = true
   turnCompleted = false
   turnErrorReported = false
@@ -1698,9 +1702,10 @@ async function startTurn(text, images, state, again, mode, started) {
   // it only on a codex that needs it, or to switch `mode` (mode-switch.mjs).
   const params = { threadId, input: userInput(text, images) }
   if (EFFORT) params.effort = EFFORT
+  if (model) params.model = model
   // Surface a rejected turn/start (e.g. bad input shape) instead of hanging: the
   // turn outcome otherwise arrives only via the turn/completed notification.
-  const starting = (call ? sendSlash(call, { request, note, out, images }) : everyTurnPolicy(params).then(() => modes.turnStart(params, mode, { model: MODEL || modelName, effort: EFFORT || threadEffort }))).catch((e) => ({ error: { message: e.message } })) // timed out / app-server gone: a refused turn
+  const starting = (call ? sendSlash(call, { request, note, out, images }) : everyTurnPolicy(params).then(() => modes.turnStart(params, mode, { model: model || MODEL || modelName, effort: EFFORT || threadEffort }))).catch((e) => ({ error: { message: e.message } })) // timed out / app-server gone: a refused turn
   const thisTurn = starting.then((r) => r?.result?.turn?.id ?? null)
   currentTurn = thisTurn
   const res = await starting

@@ -11,6 +11,7 @@ pub mod cancel_row;
 pub mod claim;
 pub mod claude_prompt;
 pub mod codex_bin;
+pub mod codex_fallback;
 pub mod codex_mode_origin;
 pub mod codex_plan_approve;
 pub mod codex_plan_busy;

@@ -1,0 +1,4 @@
+{
+  "codexLabel": "Model dự phòng của Codex",
+  "codexHint": "Chạy lại một lượt trên model này khi máy chủ Codex bị quá tải; lượt sau quay về model chính. Usage của lượt ấy tính cho model này."
+}

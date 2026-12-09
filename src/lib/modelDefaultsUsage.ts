@@ -19,6 +19,7 @@ export interface UsageSettings {
   claude_model?: string
   codex_model?: string
   claude_fallback_model?: string
+  codex_fallback_model?: string
   translate_engine?: string
   translate_model?: string
 }
@@ -50,6 +51,7 @@ export function modelDefaultsUsage(
   add('claude', s.claude_model, { place: 'sessionDefault' })
   add('codex', s.codex_model, { place: 'sessionDefault' })
   for (const id of (s.claude_fallback_model ?? '').split(',')) add('claude', id, { place: 'fallback' })
+  add('codex', s.codex_fallback_model, { place: 'fallback' })
   add(sideEngine(s.translate_engine), s.translate_model, { place: 'translate' })
   for (const p of projects) {
     const use = { place: 'project' as const, projectId: p.id, projectName: p.name }
@@ -77,6 +79,7 @@ export function defaultChangePlace(change: DefaultChange): { place: ModelUsePlac
     case 'codex_model':
       return { place: 'sessionDefault', section: 'ai' }
     case 'claude_fallback_model':
+    case 'codex_fallback_model':
       return { place: 'fallback', section: 'ai' }
     case 'translate_model':
       return { place: 'translate', section: 'translate' }

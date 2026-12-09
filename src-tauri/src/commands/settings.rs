@@ -16,6 +16,9 @@ pub struct AppSettings {
     pub claude_fallback_model: String,
     /// Default model for Codex runs ("" = engine default, e.g. gpt-5-codex, gpt-5).
     pub codex_model: String,
+    /// Model a Codex turn runs on once more when Codex servers are overloaded
+    /// (`runs::codex_fallback`). "" (the default) = off.
+    pub codex_fallback_model: String,
     pub extra_args: String,
     pub theme: String,
     /// UI language: "en" (default) | "vi".
@@ -165,6 +168,7 @@ pub const PORTABLE_SETTING_KEYS: &[&str] = &[
     "claude_model",
     "claude_fallback_model",
     "codex_model",
+    "codex_fallback_model",
     "extra_args",
     "theme",
     "language",
@@ -246,6 +250,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
         claude_model: "".to_string(),
         claude_fallback_model: DEFAULT_CLAUDE_FALLBACK_MODEL.to_string(),
         codex_model: "".to_string(),
+        codex_fallback_model: "".to_string(),
         extra_args: "".to_string(),
         theme: "system".to_string(),
         language: "en".to_string(),
@@ -305,6 +310,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
             "claude_model" => settings.claude_model = value,
             "claude_fallback_model" => settings.claude_fallback_model = value,
             "codex_model" => settings.codex_model = value,
+            "codex_fallback_model" => settings.codex_fallback_model = value,
             "extra_args" => settings.extra_args = value,
             "theme" => settings.theme = value,
             "language" => settings.language = value,

@@ -64,6 +64,7 @@ export const SETTINGS_SEARCH_ROWS: Record<SettingsSectionId, SearchRow[]> = {
     { id: 'ai-defaultClaudeModel', labelKey: 'settings.ai.defaultClaudeModel', keywordsKey: kw('model') },
     { id: 'ai-claudeFallbackModel', labelKey: 'settings.ai.claudeFallbackModel', keywordsKey: kw('model') },
     { id: 'ai-defaultCodexModel', labelKey: 'settings.ai.defaultCodexModel', keywordsKey: kw('model') },
+    { id: 'ai-codexFallbackModel', labelKey: 'modelFallback.codexLabel', keywordsKey: kw('model') },
     { id: 'ai-defaultPermissionMode', labelKey: 'settings.ai.defaultPermissionMode' },
     { id: 'ai-defaultEffort', labelKey: 'settings.ai.defaultEffort' },
     { id: 'ai-defaultStyle', labelKey: 'settings.ai.defaultStyle' },

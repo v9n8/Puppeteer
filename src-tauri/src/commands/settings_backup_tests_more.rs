@@ -118,6 +118,7 @@ fn feature_switches_are_portable_but_not_the_seed_flag() {
     for key in [
         "theme",
         "claude_fallback_model",
+        "codex_fallback_model",
         "unattended_max_turns",
         "unattended_max_minutes",
         "feature.remote",

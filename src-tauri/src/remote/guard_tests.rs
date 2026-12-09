@@ -361,6 +361,7 @@ fn remote_settings_are_all_but_remote_controls_own_and_feature_switches() {
         "claude_model",
         // The fallback model (AC-17), like the other model keys.
         "claude_fallback_model",
+        "codex_fallback_model",
         "default_permission_mode",
         "node_path",
         "project_path_map",

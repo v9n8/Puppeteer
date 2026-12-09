@@ -2,7 +2,8 @@
 //! verify-on-stop flag (`runs::verify_on_stop`, the same rule: a worker's or an
 //! unattended turn always, a watched one with the setting on) and the
 //! auto-compact ceiling (`runs::compact_window`, in its Codex env). The Codex
-//! sidecar turns them into its verify round and codex's compact limit. One call
+//! sidecar turns them into its verify round and codex's compact limit. It also
+//! gets the Codex fallback model (`runs::codex_fallback`). One call
 //! per spawn keeps the start and resume paths of `commands::runs` short.
 
 use tokio::process::Command;
@@ -13,6 +14,7 @@ use crate::db::Db;
 /// ceiling setting holds no size.
 pub async fn apply(db: &Db, cmd: &mut Command, worker: bool, unattended: bool) -> Option<String> {
     crate::runs::verify_on_stop::apply(db, cmd, worker, unattended).await;
+    crate::runs::codex_fallback::apply(db, cmd).await;
     crate::runs::compact_window::apply_codex(db, cmd).await
 }
 
@@ -20,7 +22,7 @@ pub async fn apply(db: &Db, cmd: &mut Command, worker: bool, unattended: bool) -
 mod tests {
     use super::*;
     use crate::commands::settings::set_setting;
-    use crate::runs::{compact_window, verify_on_stop};
+    use crate::runs::{codex_fallback, compact_window, verify_on_stop};
 
     async fn db() -> Db {
         let db = sqlx::sqlite::SqlitePoolOptions::new()
@@ -99,5 +101,18 @@ mod tests {
         let mut cmd = Command::new("x");
         apply(&db, &mut cmd, false, false).await;
         assert_eq!(env(&cmd, compact_window::ENV), None, "Claude's variable untouched");
+    }
+
+    /// Start and resume both spawn through here, so both get the fallback model.
+    #[tokio::test]
+    async fn the_fallback_model_reaches_the_codex_env() {
+        let db = db().await;
+        let mut cmd = Command::new("x");
+        cmd.env(codex_fallback::ENV, "inherited");
+        apply(&db, &mut cmd, false, false).await;
+        assert_eq!(env(&cmd, codex_fallback::ENV), Some(None), "no row: removed");
+        set_setting(&db, codex_fallback::SETTING, "gpt-5.1-codex-mini").await.unwrap();
+        apply(&db, &mut cmd, false, false).await;
+        assert_eq!(env(&cmd, codex_fallback::ENV), set("gpt-5.1-codex-mini"));
     }
 }

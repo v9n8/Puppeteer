@@ -77,6 +77,11 @@ export function useModelOptions() {
     )
   })
   const codexModelOptions = computed(() => codexOptionsFor(settings.value.codex_model))
+  // Codex fallback choices: off, then the Codex models (no "engine default" row).
+  const codexFallbackOptions = computed(() => [
+    { value: '', label: t('settings.ai.fallbackOff') },
+    ...codexOptionsFor(settings.value.codex_fallback_model).filter((o) => o.value !== ''),
+  ])
   // The translate model follows the translate engine.
   const translateModelOptions = computed(() =>
     settings.value.translate_engine === 'codex'
@@ -89,5 +94,5 @@ export function useModelOptions() {
     modelCatalog.ensureLoaded().catch(() => {})
   })
 
-  return { claudeModelOptions, claudeFallbackOptions, claudeSubagentOptions, codexModelOptions, translateModelOptions }
+  return { claudeModelOptions, claudeFallbackOptions, claudeSubagentOptions, codexModelOptions, codexFallbackOptions, translateModelOptions }
 }
