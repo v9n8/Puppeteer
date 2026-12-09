@@ -495,6 +495,10 @@ async fn process_line(
         "az" => az_subscription_guard(db, &req, decision).await,
         // The app scans the dir it runs terraform in; a client claim is ignored.
         "terraform" => exec::tf_scan::escalate(decision, &req, cfg).await,
+        "glab" => {
+            let cwd = std::path::Path::new(req.exec.cwd.as_deref().unwrap_or_default());
+            exec::cli_config::escalate_glab(decision, cwd, cfg).await
+        }
         _ => decision,
     };
 

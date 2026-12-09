@@ -141,6 +141,7 @@
     "tfExternalCode": "Cấu hình terraform chạy code bên ngoài {detail} bằng thông tin cloud đã liên kết",
     "tfProviders": "terraform dùng provider ngoài danh sách cho phép: {providers}",
     "tfProvidersUnchecked": "Không kiểm tra được provider của terraform ({detail})",
+    "glabLocalConfig": "Repo có cấu hình glab riêng (.git/glab-cli), có thể gửi token đã liên kết đi nơi khác",
     "azUnrecognized": "Lệnh az không nhận ra",
     "azGlobalFlags": "Cờ toàn cục az đứng trước lệnh",
     "azRest": "az rest gọi được mọi Azure API",

@@ -6,9 +6,12 @@
 //!
 //! where the az subscription part can also be the whole base, and a terraform
 //! base can be several `; `-joined parts (external code, providers outside the
-//! allowlist, unchecked providers) before one ` — needs confirmation`. Anything not
-//! recognised yields no parts, and the UI falls back to the English text.
+//! allowlist, unchecked providers) before one ` — needs confirmation`. A glab
+//! base can start with the repo-local config part, then `; ` and the policy's
+//! text. Anything not recognised yields no parts, and the UI falls back to the
+//! English text.
 
+use crate::runs::broker::exec::cli_config::GLAB_LOCAL_CONFIG;
 use crate::runs::broker::policy::api_call::{self, ApiCause};
 use crate::runs::broker::policy::terraform_providers::{PROVIDERS_PREFIX, UNCHECKED_PREFIX};
 use crate::runs::permission::ReasonPart;
@@ -118,6 +121,13 @@ fn az_part(text: &str) -> Option<ReasonPart> {
 }
 
 fn base_parts(base: &str, argv: &[String]) -> Option<Vec<ReasonPart>> {
+    if let Some(rest) = base.strip_prefix(GLAB_LOCAL_CONFIG) {
+        let local = part("glabLocalConfig", &[]);
+        if rest == NEEDS {
+            return Some(vec![local]);
+        }
+        return Some(vec![local, base_part(rest.strip_prefix("; ")?, argv)?]);
+    }
     let tf_multi =
         base.contains("; terraform ") || base.starts_with(PROVIDERS_PREFIX) || base.starts_with(UNCHECKED_PREFIX);
     if tf_multi {
@@ -276,6 +286,17 @@ mod tests {
         // A piece that is not one of the three: English text only.
         assert!(reason_parts(&format!("{providers}; terraform something else — needs confirmation"), &[]).is_empty());
         assert!(reason_parts(&format!("{external}; {providers}"), &[]).is_empty());
+    }
+
+    #[test]
+    fn glab_local_config_alone_or_before_the_policy_text() {
+        let alone = format!("{GLAB_LOCAL_CONFIG} — needs confirmation (as GitLab account \"c\")");
+        let account = part("asAccount", &[("provider", "GitLab"), ("account", "\"c\"")]);
+        assert_eq!(reason_parts(&alone, &[]), vec![part("glabLocalConfig", &[]), account.clone()]);
+        let joined = format!("{GLAB_LOCAL_CONFIG}; write operation — needs confirmation (as GitLab account \"c\")");
+        assert_eq!(reason_parts(&joined, &[]), vec![part("glabLocalConfig", &[]), part("writeOperation", &[]), account]);
+        assert!(reason_parts(&format!("{GLAB_LOCAL_CONFIG}; something else"), &[]).is_empty());
+        assert!(reason_parts(GLAB_LOCAL_CONFIG, &[]).is_empty());
     }
 
     #[test]

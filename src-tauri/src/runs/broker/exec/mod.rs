@@ -10,6 +10,7 @@
 
 mod aws_profile;
 pub mod children;
+pub mod cli_config;
 mod env;
 pub mod frame;
 mod plan;
@@ -122,6 +123,7 @@ impl Creds {
 pub struct Granted {
     req: BrokerRequest,
     creds: Creds,
+    cli_config: Option<cli_config::CliConfigDir>,
 }
 
 /// Before policy: refuse what never runs, check the cwd, and pick glab's host
@@ -154,12 +156,16 @@ pub fn grant(out: &mut Option<Granted>, req: BrokerRequest, creds: Creds) -> Bro
     if !plan::usable(&req.tool, &creds) {
         return BrokerResponse::deny(format!("{} — credential unavailable", req.tool));
     }
+    let cli_config = match cli_config::for_grant(&req.tool, &creds) {
+        Ok(c) => c,
+        Err(e) => return BrokerResponse::deny(e),
+    };
     let mut resp = BrokerResponse { decision: "allow".into(), ..Default::default() };
     if let Creds::Cloud { aws, azure } = &creds {
         resp.aws_account_label = aws.as_ref().map(|a| a.account_label.clone());
         resp.azure = azure.is_some();
     }
-    *out = Some(Granted { req, creds });
+    *out = Some(Granted { req, creds, cli_config });
     resp
 }
 
@@ -226,7 +232,7 @@ where
     R: AsyncRead + Unpin + Send + 'static,
     W: AsyncWrite + Unpin,
 {
-    let Granted { req, creds } = granted;
+    let Granted { req, creds, cli_config } = granted;
     let run_id = req.run_id.clone().unwrap_or_default();
     let tool = req.tool.clone();
     if read_ahead {
@@ -249,7 +255,11 @@ where
         }
     };
     let boxes = plan::Sandboxes::current();
-    let injected = plan::injected(&tool, &req.project_id, &creds, &app_env, &boxes);
+    let mut injected = plan::injected(&tool, &req.project_id, &creds, &app_env, &boxes);
+    // Removed when `serve` returns, after the child exited.
+    if let Some(dir) = &cli_config {
+        injected.vars.extend(dir.env());
+    }
     // An MCP server's stdout is its JSON-RPC stream: relayed unchanged (a
     // saved env value may well appear in a reply). Its stderr is redacted.
     let stdout_secrets: &[String] = if matches!(creds, Creds::Mcp(_)) { &[] } else { &injected.secrets };
@@ -499,5 +509,7 @@ fn exit_parts(status: &std::process::ExitStatus) -> (Option<i32>, Option<String>
 
 #[cfg(test)]
 pub(super) mod tests;
+#[cfg(test)]
+mod tests_cli_config;
 #[cfg(test)]
 mod tests_sweep;

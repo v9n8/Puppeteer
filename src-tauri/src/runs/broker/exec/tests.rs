@@ -339,8 +339,12 @@ async fn agent_env_is_filtered_and_pinned() {
     );
     let reply = ask(&handle, &req).await;
     assert_eq!(reply.decision, "allow");
-    for k in ["LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "NODE_OPTIONS", "GH_CONFIG_DIR", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "PUPPETEER_RUN_ID"] {
+    for k in ["LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "NODE_OPTIONS", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "PUPPETEER_RUN_ID"] {
         reply.child_env_is(k, None);
+    }
+    // Pinned to the app's own folder (`tests_cli_config`), never the request's.
+    if cfg!(unix) {
+        assert!(reply.env.get("GH_CONFIG_DIR").is_some_and(|d| d != "/tmp/evil"));
     }
     reply.child_env_is("GH_PAGER", Some("cat"));
     reply.child_env_is("GH_PROMPT_DISABLED", Some("1"));
