@@ -242,15 +242,28 @@ async fn handle_tools_call(
 
     let outcome = tools::dispatch(state, conductor_run_id, name, args).await;
     Ok(match outcome {
-        Ok(value) => tool_result_ok(value),
+        Ok(value) => tool_result(name, value),
         Err(msg) => tool_result_err(&msg),
     })
 }
 
+/// Result of tool `name`. The `session_guide` text is prose for the model, so it
+/// goes out as is; every other payload goes out as JSON.
+fn tool_result(name: &str, value: Value) -> Value {
+    match value {
+        Value::String(text) if name == "session_guide" => tool_result_text(text),
+        other => tool_result_ok(other),
+    }
+}
+
 /// Wrap a successful tool payload in MCP `content` blocks.
 fn tool_result_ok(value: Value) -> Value {
+    tool_result_text(value.to_string())
+}
+
+fn tool_result_text(text: String) -> Value {
     json!({
-        "content": [{ "type": "text", "text": value.to_string() }],
+        "content": [{ "type": "text", "text": text }],
         "isError": false,
     })
 }
@@ -492,6 +505,11 @@ pub(crate) fn tool_specs() -> Value {
                 "properties": { "worker_id": { "type": "string" } },
                 "required": ["worker_id"]
             }
+        },
+        {
+            "name": "session_guide",
+            "description": "Read the full guide to delegating work to workers. Call it once before your first session_spawn.",
+            "inputSchema": { "type": "object", "properties": {} }
         }
     ])
 }
@@ -517,13 +535,20 @@ mod tests {
     use super::*;
     use crate::conductor::CONDUCTOR_SYSTEM_PROMPT;
 
+    /// What a conductor is taught: the short framing, then the guide it reads.
+    fn taught() -> String {
+        format!("{CONDUCTOR_SYSTEM_PROMPT}\n{}", crate::conductor::guide::CONDUCTOR_GUIDE)
+    }
+
     #[test]
     fn every_tool_is_in_the_conductor_prompt() {
         let specs = tool_specs();
         // An empty or reshaped list would make the check below pass vacuously.
         assert!(specs.as_array().is_some_and(|s| !s.is_empty()));
-        let missing = tools_missing_from(CONDUCTOR_SYSTEM_PROMPT, &specs);
-        assert!(missing.is_empty(), "CONDUCTOR_SYSTEM_PROMPT never names these tools: {missing:?}");
+        // The short framing names `session_guide(`; the guide teaches the rest.
+        assert!(CONDUCTOR_SYSTEM_PROMPT.contains("session_guide("));
+        let missing = tools_missing_from(&taught(), &specs);
+        assert!(missing.is_empty(), "the framing and the guide never name these tools: {missing:?}");
     }
 
     #[test]
@@ -541,10 +566,25 @@ mod tests {
     }
 
     #[test]
+    fn a_string_result_goes_out_as_raw_text() {
+        let guide = tool_result("session_guide", Value::String("a \"b\"\nc".into()));
+        assert_eq!(guide["content"][0]["text"], "a \"b\"\nc");
+        let object = tool_result("session_guide", json!({ "k": "v" }));
+        assert_eq!(object["content"][0]["text"], r#"{"k":"v"}"#);
+    }
+
+    #[test]
+    fn a_string_result_of_another_tool_stays_json() {
+        let other = tool_result("session_list", Value::String("a \"b\"".into()));
+        assert_eq!(other["content"][0]["text"], r#""a \"b\"""#);
+        assert_eq!(tool_result_ok(Value::String("x".into()))["content"][0]["text"], r#""x""#);
+    }
+
+    #[test]
     fn missing_tool_is_reported() {
         let mut specs = tool_specs();
         specs.as_array_mut().unwrap().push(json!({ "name": "session_x" }));
-        assert_eq!(tools_missing_from(CONDUCTOR_SYSTEM_PROMPT, &specs), ["session_x"]);
+        assert_eq!(tools_missing_from(&taught(), &specs), ["session_x"]);
     }
 
     async fn accepts(port: u16) -> bool {

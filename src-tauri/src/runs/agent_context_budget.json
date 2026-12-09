@@ -1,6 +1,6 @@
 {
-  "claude_append_bytes": 13174,
-  "codex_instructions_bytes": 11790,
-  "conductor_tool_specs_bytes": 4514,
+  "claude_append_bytes": 7763,
+  "codex_instructions_bytes": 6379,
+  "conductor_tool_specs_bytes": 4700,
   "puppeteer_mcp_tools_bytes": 30327
 }

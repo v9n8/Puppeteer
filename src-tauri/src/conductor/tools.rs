@@ -92,6 +92,7 @@ pub async fn dispatch(
         "session_read" => session_read(state, conductor_run_id, args).await,
         "session_send" => session_send(state, conductor_run_id, args).await,
         "session_cancel" => session_cancel(state, conductor_run_id, args).await,
+        "session_guide" => Ok(super::guide::session_guide()),
         other => Err(format!("unknown tool: {}", other)),
     }
 }

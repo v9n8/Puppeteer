@@ -352,7 +352,7 @@ mod tests {
     /// QO-AC73: both descriptions say what an omitted mode means.
     #[test]
     fn the_spawn_tool_says_an_omitted_mode_is_the_sessions_own() {
-        assert!(super::super::CONDUCTOR_SYSTEM_PROMPT.contains("Omit `permission_mode` to give the worker your own mode."));
+        assert!(super::super::guide::CONDUCTOR_GUIDE.contains("Omit `permission_mode` to give the worker your own mode."));
         assert!(include_str!("mcp_http.rs").contains("Omit it to give the worker your own mode (or the nearest stricter one its engine has)"));
     }
 }

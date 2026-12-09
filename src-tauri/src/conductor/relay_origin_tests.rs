@@ -171,10 +171,10 @@ fn every_conductor_worker_launch_and_send_is_origin_aware() {
     let tools = fix(include_str!("tools.rs"));
     let dispatch = section(&tools, "pub async fn dispatch(", "\n}\n");
     let arms: Vec<&str> = dispatch.lines().filter_map(|l| l.trim().strip_prefix('"')).map(|l| &l[..l.find('"').unwrap()]).collect();
-    // Read only / stop only: session_list, session_poll, session_wait, session_read, session_cancel.
+    // Read only / stop only: session_list, session_poll, session_wait, session_read, session_cancel, session_guide.
     assert_eq!(
         arms,
-        ["session_spawn", "session_list", "session_poll", "session_wait", "session_read", "session_send", "session_cancel"]
+        ["session_spawn", "session_list", "session_poll", "session_wait", "session_read", "session_send", "session_cancel", "session_guide"]
     );
     let tools_code = code(&tools);
     assert_eq!(tools_code.matches("send_user_message_inner(").count(), 1);
