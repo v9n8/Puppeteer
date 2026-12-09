@@ -37,6 +37,7 @@ use tokio::process::{ChildStderr, ChildStdout};
 use tokio::sync::Mutex as TokioMutex;
 #[cfg(test)]
 mod codex_bg_tests;
+mod delta_coalesce;
 mod drain_line;
 mod drain_result;
 mod drain_tail;
@@ -543,12 +544,14 @@ pub async fn drain_sidecar(
     let mut session_tools = super::session_tool_watch::SessionToolWatch::default();
     let mut flush_tick = tokio::time::interval(std::time::Duration::from_millis(500));
     flush_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut deltas = delta_coalesce::DeltaStream::new(&app, &run_id);
     let mut routing = crate::runs::routing::record::Recorder::new(&db_pool, &run_id, &engine);
     let images_dir = super::image_assets::images_dir(&log_path, &run_id);
 
     loop {
         tokio::select! {
-            _ = flush_tick.tick() => live.flush(&app, &run_id, &log_buf, &mut log_file, false).await,
+            _ = flush_tick.tick() => { deltas.flush(); live.flush(&app, &run_id, &log_buf, &mut log_file, false).await }
+            _ = super::deadline::sleep_until(deltas.deadline()) => deltas.flush(),
             // Watchdog: surface long waits (notices only), and detect the one
             // definitive hang the drain can see itself — the sidecar process has
             // exited (or its entry is gone) but stdout never reached EOF (an orphan
@@ -653,7 +656,7 @@ pub async fn drain_sidecar(
                             &l, &parsed, kind, now, &mut last_model, &mut cli_version, &mut results_in_process, &mut live_bg_tasks,
                             &mut user_turn_ended_once, &mut drain_close_deadline, &mut turn_active, &mut gate_marked, &mut timing,
                             &mut queued_starts, &mut bg_last, &mut live, &mut log_file, &mut session_tools, &mut exit_deadline,
-                            &mut closed_code, &mut closed_signal, &mut unresolved_error, &mut stop_reason, &mut steer_hold,
+                            &mut closed_code, &mut closed_signal, &mut unresolved_error, &mut stop_reason, &mut steer_hold, &mut deltas,
                         )
                         .await;
                     }
@@ -682,6 +685,7 @@ pub async fn drain_sidecar(
         }
     }
 
+    deltas.flush();
     routing.close().await;
     routing.hold_if_failed(&app);
     drain_tail::finish_drain(

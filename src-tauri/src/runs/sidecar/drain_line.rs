@@ -42,7 +42,12 @@ pub(super) async fn on_line(
     unresolved_error: &mut bool,
     stop_reason: &mut Option<String>,
     steer_hold: &mut Option<tokio::time::Instant>,
+    deltas: &mut delta_coalesce::DeltaStream,
 ) {
+                        // A held delta batch goes out before anything this line emits.
+                        if !delta_coalesce::mergeable(parsed) {
+                            deltas.flush();
+                        }
                         match (parsed.as_ref(), kind) {
                             // ---- control: sidecar heartbeat (liveness only) -----
                             (Some(_), "_puppeteer_heartbeat") => {}
@@ -428,7 +433,7 @@ pub(super) async fn on_line(
                                     });
                                 }
                                 super::live_records::emit_prompts(&app, &run_id);
-                                let _ = app.emit(&format!("run:event:{}", run_id), v.clone());
+                                deltas.emit(v, now);
                                 if let Some(m) = super::step_marks::step_mark(v, chrono::Utc::now().timestamp_millis()) {
                                     append_log(&log_buf, &format!("{}\n", m)).await;
                                     let _ = app.emit(&format!("run:event:{}", run_id), m);

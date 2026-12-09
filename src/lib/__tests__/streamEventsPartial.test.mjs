@@ -155,3 +155,18 @@ test('a prompt keeps the Rewind turn Puppeteer logged it under', () => {
     { kind: 'user', text: 'untagged' },
   ])
 })
+
+test('one merged delta equals the small deltas (the drain coalesces them)', () => {
+  const thinkingDelta = (index, thinking) => delta(index, { type: 'thinking_delta', thinking })
+  const opens = [start(0, { type: 'thinking', thinking: '' }), start(1, { type: 'text', text: '' })]
+  const small = run([
+    opens[0], thinkingDelta(0, 'Let '), thinkingDelta(0, 'me '), thinkingDelta(0, 'think'),
+    opens[1], textDelta(1, 'Xin '), textDelta(1, 'chào'), textDelta(1, '!'),
+  ])
+  const merged = run([opens[0], thinkingDelta(0, 'Let me think'), opens[1], textDelta(1, 'Xin chào!')])
+  assert.deepEqual(merged.entries, small.entries)
+  assert.deepEqual(merged.entries, [
+    { kind: 'thinking', text: 'Let me think', streaming: true },
+    { kind: 'text', text: 'Xin chào!', streaming: true },
+  ])
+})
