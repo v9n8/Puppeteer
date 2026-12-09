@@ -3,6 +3,8 @@
 // A session's own window adds a ⋯ menu with the session's actions. Connections and links live in the info bar
 // under the composer. State lives in useRunSession.
 import { useI18n } from 'vue-i18n'
+import { desktopOs } from '@/lib/terminalApps'
+import { modKey } from '@/lib/platformLabels'
 import { MoreHorizontal, Search, SquareArrowOutUpRight, SquareArrowDownLeft } from 'lucide-vue-next'
 import RunActionItems from '@/components/RunActionItems.vue'
 import { Button, DropdownMenu, DropdownSeparator } from '@/components/ui'
@@ -17,6 +19,7 @@ import { registerMergeBack } from '@/lib/windowsOverlay'
 import { titleEditRequest } from './titleEditRequest'
 
 const { t } = useI18n()
+const mod = modKey(desktopOs(navigator.userAgent))
 const {
   projectId, isSessionWindow, currentRun, popoutSession, runActionProps, runActionHandlers, runFind,
 } = useRunSession()
@@ -54,8 +57,8 @@ if (isSessionWindow) {
         v-if="runFind.enabled.value"
         variant="ghost"
         size="icon-sm"
-        :title="t('run.findInSession')"
-        :aria-label="t('run.findInSession')"
+        :title="t('run.findInSession', { mod })"
+        :aria-label="t('run.findInSession', { mod })"
         :aria-pressed="runFind.open.value"
         :class="{ 'bg-primary/15 text-primary hover:text-primary': runFind.open.value }"
         @click="runFind.open.value ? runFind.closeFind() : runFind.openFind()"

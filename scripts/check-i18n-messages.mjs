@@ -88,6 +88,10 @@ for (const locale of readdirSync(LOCALES_DIR)) {
           message,
         })
       }
+      // A bare ⌘ is wrong on Windows / Linux; write `{mod}` (see lib/platformLabels.ts).
+      if (/⌘(?!\/Ctrl)/.test(message)) {
+        failures.push({ where: `${locale}/${namespace}.${key}`, code: 'LITERAL_CMD_KEY', message })
+      }
       if (locale === 'vi') {
         for (const hit of findBannedTerms(message, GLOSSARY, `${namespace}.${key}`)) {
           glossaryHits.push({ where: `${locale}/${namespace}.${key}`, ...hit })

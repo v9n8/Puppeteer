@@ -39,7 +39,7 @@
   "missingHint": "File chưa có: mở ra để viết, lưu sẽ tạo file",
   "preview": "Xem trước",
   "editor": "Soạn thảo",
-  "saveHint": "Lưu (⌘S)",
+  "saveHint": "Lưu ({mod}S)",
   "saving": "Đang lưu…",
   "saved": "Đã lưu",
   "unsaved": "Chưa lưu",

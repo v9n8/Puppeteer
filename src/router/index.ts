@@ -36,6 +36,7 @@ import { getOpenMode } from '../lib/windowPlacement'
 import { SCREEN_OPEN_ROUTE, screenGuard, type ScreenOpenRoute } from '../lib/detachedScreens'
 import { openSettingsWindow } from '../lib/settingsWindow'
 import { LEGACY_SECRET_NOTES_PATH, parseNotesQuery, secretNotesRedirect } from '../lib/notesScope'
+import { CATCH_ALL_ROUTE } from './catchAll'
 import {
   isSettingsSectionId, mcpLegacyLocation, resolveSettingsPlace, settingsLocation, settingsPlaceFromRoute, settingsRedirect,
 } from '../lib/settingsSections'
@@ -185,6 +186,7 @@ const router = createRouter({
     { path: '/processes', redirect: { path: '/running', query: { tab: 'processes' } } },
     // Settings › About replaced the About screen; old links land there.
     { path: '/about', redirect: '/settings/about' },
+    CATCH_ALL_ROUTE,
   ],
 })
 

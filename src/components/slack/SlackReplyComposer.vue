@@ -22,6 +22,8 @@ const drafts = new Map<string, Draft>()
 // Drafts are kept per thread for the lifetime of the window.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { desktopOs } from '@/lib/terminalApps'
+import { modKey } from '@/lib/platformLabels'
 import { Languages, SendHorizontal } from 'lucide-vue-next'
 import { Button, Spinner, Textarea, ToggleSwitch } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
@@ -35,6 +37,7 @@ const TRANSLATE_DELAY_MS = 900
 const AUTO_TRANSLATE_KEY = 'puppeteer.slackReply.autoTranslate'
 
 const { t } = useI18n()
+const mod = modKey(desktopOs(navigator.userAgent))
 const { toast } = useToast()
 const { errorText } = useSlackText()
 const store = useSlackThreadsStore()
@@ -217,7 +220,7 @@ function onKeydown(e: KeyboardEvent) {
       <Button
         size="sm"
         :disabled="!canSend"
-        :title="autoTranslate ? t('slackThread.reply.hint') : t('slackThread.reply.hintRaw')"
+        :title="autoTranslate ? t('slackThread.reply.hint', { mod }) : t('slackThread.reply.hintRaw', { mod })"
         @click="send"
       >
         <Spinner v-if="sending" size="sm" />

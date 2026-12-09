@@ -703,7 +703,7 @@
     "unsaved": "Chưa lưu",
     "changes": "{n} thay đổi chưa lưu",
     "cancel": "Hủy",
-    "saveTip": "Lưu (⌘S)",
+    "saveTip": "Lưu ({mod}S)",
     "saved": "Đã lưu thay đổi model",
     "turnedOff": "đã tắt",
     "projectLine": "Mỗi Project có thể chỉ cho dùng một phần các model khả dụng, ở",

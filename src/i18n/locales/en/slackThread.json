@@ -157,8 +157,8 @@
     "retry": "Translate again",
     "placeholderRaw": "Write a reply (sent as-is)…",
     "autoTranslate": "Auto-translate",
-    "hint": "Translated into English when you stop typing · ⌘↵ to send",
-    "hintRaw": "Sent as-is, no translation · ⌘↵ to send",
+    "hint": "Translated into English when you stop typing · {mod}↵ to send",
+    "hintRaw": "Sent as-is, no translation · {mod}↵ to send",
     "send": "Send",
     "sent": "Reply posted to Slack",
     "sendFailed": "Could not post the reply: {error}"

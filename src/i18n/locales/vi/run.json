@@ -142,7 +142,7 @@
     "save": "Lưu tên",
     "cancel": "Hủy đổi tên"
   },
-  "findInSession": "Tìm trong Session (⌘F)",
+  "findInSession": "Tìm trong Session ({mod}F)",
   "bookmarks": {
     "title": "Đánh dấu",
     "question": "Câu hỏi",

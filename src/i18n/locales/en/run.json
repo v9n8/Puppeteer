@@ -142,7 +142,7 @@
     "save": "Save name",
     "cancel": "Cancel rename"
   },
-  "findInSession": "Find in session (⌘F)",
+  "findInSession": "Find in session ({mod}F)",
   "bookmarks": {
     "title": "Bookmarks",
     "question": "Question",

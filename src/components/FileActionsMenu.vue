@@ -11,6 +11,8 @@
 // bridges for "mention in chat" and image compare.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { desktopOs } from '@/lib/terminalApps'
+import { revealTreeKey } from '@/lib/platformLabels'
 import {
   AtSign, Chrome, ClipboardPaste, Code, Columns2, Copy, CopyPlus, ExternalLink,
   FilePlus, FolderOpen, FolderPlus, Link, Pencil, Scissors, Trash2,
@@ -40,6 +42,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const os = desktopOs(navigator.userAgent)
 const actions = useFileActions()
 
 const isImage = computed(() => !!props.target && !props.target.isDir && isImagePath(props.target.path))
@@ -117,7 +120,7 @@ async function onDelete() {
     <DropdownSeparator />
     <DropdownItem @click="actions.revealInFolder(projectPath, target)">
       <FolderOpen class="h-3.5 w-3.5 shrink-0" />
-      {{ t('files.tree.revealInFinder') }}
+      {{ t(revealTreeKey(os)) }}
     </DropdownItem>
     <DropdownItem @click="actions.openInDefaultApp(projectPath, target)">
       <ExternalLink class="h-3.5 w-3.5 shrink-0" />

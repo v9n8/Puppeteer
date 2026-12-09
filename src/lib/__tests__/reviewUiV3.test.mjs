@@ -660,7 +660,7 @@ test('UR-36: explanation text on project, MCP, library, Slack, server and note s
   assert.doesNotMatch(read('../../components/mcp/McpAiAddDialog.vue'), /<p[^>]*>\{\{ t\('mcp\.aiAdd\.privacy'\)/)
   // Restating the label: dropped (library subtitle) or moved to the control's title (Slack send).
   assert.doesNotMatch(read('../../views/LibraryView.vue'), /library\.subtitle/)
-  assert.match(read('../../components/slack/SlackReplyComposer.vue'), /:title="autoTranslate \? t\('slackThread\.reply\.hint'\)/)
+  assert.match(read('../../components/slack/SlackReplyComposer.vue'), /:title="autoTranslate \? t\('slackThread\.reply\.hint', \{ mod \}\)/)
   // Keys nothing uses any more are deleted in both languages.
   for (const lang of ['en', 'vi']) {
     assert.equal(json(`../../i18n/locales/${lang}/mcp.json`).detail.perProject, undefined)

@@ -9,6 +9,8 @@
 // new list turns that model off. The backend checks the pair again (AC-14).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { desktopOs } from '@/lib/terminalApps'
+import { modKey } from '@/lib/platformLabels'
 import { RouterLink } from 'vue-router'
 import { ArrowUpRight, Boxes, CircleDot, Info } from 'lucide-vue-next'
 import { Button, Card, ToggleSwitch } from '@/components/ui'
@@ -32,6 +34,7 @@ const props = defineProps<{ project: Project }>()
 const emit = defineEmits<{ open: [section: ProjectSectionId] }>()
 
 const { t } = useI18n()
+const mod = modKey(desktopOs(navigator.userAgent))
 const { confirm } = useConfirm()
 const { toast } = useToast()
 const projectStore = useProjectsStore()
@@ -313,7 +316,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <CircleDot class="h-4 w-4" />{{ t('projectDetail.model.changes', { n: changeCount }, changeCount) }}
         </span>
         <Button variant="ghost" size="xs" :disabled="busy" @click="discard">{{ t('projectDetail.model.cancel') }}</Button>
-        <Button size="xs" :disabled="busy" :title="t('projectDetail.model.saveTip')" @click="save">{{ t('projectDetail.model.save') }}</Button>
+        <Button size="xs" :disabled="busy" :title="t('projectDetail.model.saveTip', { mod })" @click="save">{{ t('projectDetail.model.save') }}</Button>
       </div>
     </Card>
   </div>

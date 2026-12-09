@@ -157,8 +157,8 @@
     "retry": "Dịch lại",
     "placeholderRaw": "Viết phản hồi (gửi nguyên văn)…",
     "autoTranslate": "Tự dịch",
-    "hint": "Tự dịch sang tiếng Anh khi bạn ngừng gõ · ⌘↵ để gửi",
-    "hintRaw": "Gửi nguyên văn, không dịch · ⌘↵ để gửi",
+    "hint": "Tự dịch sang tiếng Anh khi bạn ngừng gõ · {mod}↵ để gửi",
+    "hintRaw": "Gửi nguyên văn, không dịch · {mod}↵ để gửi",
     "send": "Gửi",
     "sent": "Đã gửi phản hồi lên Slack",
     "sendFailed": "Không gửi được phản hồi: {error}"

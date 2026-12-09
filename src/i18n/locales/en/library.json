@@ -39,7 +39,7 @@
   "missingHint": "The file isn't there yet: open it to write it, a save creates it",
   "preview": "Preview",
   "editor": "Editor",
-  "saveHint": "Save (⌘S)",
+  "saveHint": "Save ({mod}S)",
   "saving": "Saving…",
   "saved": "Saved",
   "unsaved": "Unsaved",

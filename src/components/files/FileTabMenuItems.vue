@@ -11,6 +11,7 @@ import { DropdownItem, DropdownSeparator } from '@/components/ui'
 import { useFileActions, type FileTarget } from '@/lib/fileActions'
 import { compareKind } from '@/lib/markdownOutline'
 import { desktopOs } from '@/lib/terminalApps'
+import { revealTreeKey } from '@/lib/platformLabels'
 
 const props = defineProps<{
   projectPath: string
@@ -24,7 +25,6 @@ const { t } = useI18n()
 const actions = useFileActions()
 
 const os = desktopOs(navigator.userAgent)
-const REVEAL_KEY = { macos: 'revealInFinder', windows: 'revealInExplorer', linux: 'revealInFolder' } as const
 
 const kind = computed(() => compareKind(props.target.path))
 const compareLock = computed(() => {
@@ -45,7 +45,7 @@ const compareLock = computed(() => {
   </DropdownItem>
   <DropdownItem @click="actions.revealInFolder(projectPath, target)">
     <FolderSearch class="h-3.5 w-3.5 shrink-0" />
-    {{ t(`files.tree.${REVEAL_KEY[os]}`) }}
+    {{ t(revealTreeKey(os)) }}
   </DropdownItem>
 
   <DropdownSeparator />

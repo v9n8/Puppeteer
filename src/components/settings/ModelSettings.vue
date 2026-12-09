@@ -10,6 +10,8 @@
 import { formatDateTime } from '@/lib/dateFormat'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { desktopOs } from '@/lib/terminalApps'
+import { modKey } from '@/lib/platformLabels'
 import { emit as emitEvent } from '@tauri-apps/api/event'
 import { AlertCircle, CircleDot, Folder, History, Loader2, Lock, RotateCw, ScanSearch } from 'lucide-vue-next'
 import { Badge, Banner, Button, InfoTip, Spinner, ToggleSwitch } from '@/components/ui'
@@ -35,6 +37,7 @@ const props = defineProps<{
 const emit = defineEmits<{ openSection: [id: SettingsSectionId] }>()
 
 const { t, locale } = useI18n()
+const mod = modKey(desktopOs(navigator.userAgent))
 const { toast } = useToast()
 const appSettings = useAppSettingsStore()
 const modelCatalog = useModelCatalogStore()
@@ -386,7 +389,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </span>
         <span class="flex-1" />
         <Button variant="ghost" size="xs" :disabled="busy" @click="discard">{{ t('settings.model.cancel') }}</Button>
-        <Button size="xs" :disabled="busy" :title="t('settings.model.saveTip')" @click="startSave">{{ t('settings.model.save.action') }}</Button>
+        <Button size="xs" :disabled="busy" :title="t('settings.model.saveTip', { mod })" @click="startSave">{{ t('settings.model.save.action') }}</Button>
       </div>
     </template>
 

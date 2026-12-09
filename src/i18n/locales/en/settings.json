@@ -703,7 +703,7 @@
     "unsaved": "Unsaved",
     "changes": "{n} unsaved change | {n} unsaved changes",
     "cancel": "Cancel",
-    "saveTip": "Save (⌘S)",
+    "saveTip": "Save ({mod}S)",
     "saved": "Model changes saved",
     "turnedOff": "turned off",
     "projectLine": "Each Project can allow only some of the available models, in",

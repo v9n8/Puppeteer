@@ -6,6 +6,8 @@
 // (FileActionsMenu). The actions are the explorer's own, from lib/fileActions.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { desktopOs } from '@/lib/terminalApps'
+import { revealTreeKey } from '@/lib/platformLabels'
 import { Code, Copy, FileText, FolderOpen, Link2 } from 'lucide-vue-next'
 import { ContextMenu, DropdownItem, DropdownSeparator } from '@/components/ui'
 import { useFileActions, type FileTarget } from '@/lib/fileActions'
@@ -22,6 +24,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const os = desktopOs(navigator.userAgent)
 const actions = useFileActions()
 
 const file = computed<FileTarget | null>(() => {
@@ -43,7 +46,7 @@ const file = computed<FileTarget | null>(() => {
       </DropdownItem>
       <DropdownItem @click="actions.revealInFolder(projectPath, file)">
         <FolderOpen class="h-3.5 w-3.5 shrink-0" />
-        {{ t('files.tree.revealInFinder') }}
+        {{ t(revealTreeKey(os)) }}
       </DropdownItem>
       <DropdownSeparator />
       <DropdownItem @click="actions.copyAbsPath(projectPath, file)">
