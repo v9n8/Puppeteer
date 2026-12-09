@@ -145,10 +145,25 @@ mod tests {
         out
     }
 
+    /// Built with concat! so this file does not match its own needles. `var_os(` also
+    /// catches `use std::env::var_os`; bare `var("HOME")` is not a needle (seam closures
+    /// are named `var`).
+    fn offending(src: &str) -> Vec<usize> {
+        let needles = [concat!("env::var", "(\"HOME\")"), concat!("var_os", "(\"HOME\")")];
+        production_lines(src).into_iter().filter(|(_, l)| needles.iter().any(|n| l.contains(n))).map(|(n, _)| n).collect()
+    }
+
+    #[test]
+    fn the_home_scan_flags_a_bare_var_os_but_not_a_seam_closure() {
+        let bare = concat!("use std::env::var_os; let h = var_os", "(\"HOME\");");
+        assert_eq!(offending(bare), vec![1]);
+        assert_eq!(offending(concat!("let h = std::env::var", "(\"HOME\");")), vec![1]);
+        assert_eq!(offending(concat!("let h = std::env::var_os", "(\"HOME\");")), vec![1]);
+        assert!(offending(concat!("let h = var", "(\"HOME\");")).is_empty());
+    }
+
     #[test]
     fn no_home_env_reads_outside_home_rs() {
-        // Built with concat! so this file does not match its own needles.
-        let needles = [concat!("env::var", "(\"HOME\")"), concat!("env::var_os", "(\"HOME\")")];
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut files = Vec::new();
         sources(&root, &mut files);
@@ -159,10 +174,8 @@ mod tests {
                 continue;
             }
             let src = std::fs::read_to_string(&path).unwrap();
-            for (n, line) in production_lines(&src) {
-                if needles.iter().any(|needle| line.contains(needle)) {
-                    offenders.push(format!("{}:{n}", path.strip_prefix(&root).unwrap().display()));
-                }
+            for n in offending(&src) {
+                offenders.push(format!("{}:{n}", path.strip_prefix(&root).unwrap().display()));
             }
         }
         assert!(offenders.is_empty(), "read the home through crate::home::home_dir():\n{}", offenders.join("\n"));

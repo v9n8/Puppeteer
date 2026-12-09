@@ -29,13 +29,16 @@ pub(crate) fn parse_shim_entry(text: &str) -> Option<String> {
         let prefix = ["%dp0%", "%~dp0"].iter().find(|p| lower.starts_with(*p))?;
         let rel = quoted[prefix.len()..].trim_start_matches(['\\', '/']);
         let ext = rel.rsplit_once('.')?.1.to_ascii_lowercase();
-        ["js", "cjs", "mjs", "cmd"].contains(&ext.as_str()).then(|| rel.to_string())
+        ["js", "cjs", "mjs", "cmd", "bat"].contains(&ext.as_str()).then(|| rel.to_string())
     })
 }
 
-/// `dir` joined with a shim's `\`-separated relative path, on any OS.
-fn join_rel(dir: &Path, rel: &str) -> PathBuf {
-    rel.split(['\\', '/']).filter(|p| !p.is_empty() && *p != ".").fold(dir.to_path_buf(), |acc, p| acc.join(p))
+/// `dir` joined with a shim's `\`-separated relative path, on any OS. `None` for a
+/// segment with `:` (a drive letter would replace `dir` on Windows; `x:stream` is an
+/// NTFS stream): a shim's path stays under its own folder.
+fn join_rel(dir: &Path, rel: &str) -> Option<PathBuf> {
+    let mut parts = rel.split(['\\', '/']).filter(|p| !p.is_empty() && *p != ".");
+    parts.try_fold(dir.to_path_buf(), |acc, p| (!p.contains(':')).then(|| acc.join(p)))
 }
 
 /// The `codex` script named by `package.json` `bin` (a string or `{ codex }`),
@@ -44,7 +47,7 @@ fn package_bin_entry(pkg_dir: &Path) -> Option<PathBuf> {
     let json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(pkg_dir.join("package.json")).ok()?).ok()?;
     let bin = json.get("bin")?;
     let rel = bin.as_str().or_else(|| bin.get("codex")?.as_str())?;
-    let entry = join_rel(pkg_dir, rel);
+    let entry = join_rel(pkg_dir, rel)?;
     let inside = entry.canonicalize().ok()?.starts_with(pkg_dir.canonicalize().ok()?);
     (inside && entry.is_file()).then_some(entry)
 }
@@ -71,7 +74,7 @@ pub(crate) fn shim_script(shim: &Path) -> Option<PathBuf> {
 /// The script a shim's text names, through up to `hops` further shims.
 fn follow(shim: &Path, hops: usize) -> Option<PathBuf> {
     let text = std::fs::read(shim).ok()?;
-    let entry = join_rel(shim.parent()?, &parse_shim_entry(&String::from_utf8_lossy(&text))?);
+    let entry = join_rel(shim.parent()?, &parse_shim_entry(&String::from_utf8_lossy(&text))?)?;
     if is_shim(&entry) {
         return if hops > 1 { follow(&entry, hops - 1) } else { None };
     }
@@ -174,6 +177,32 @@ mod tests {
         let err = shim_entry(&shim).unwrap_err();
         assert!(err.contains("install the native codex.exe or reinstall with npm"), "{err}");
         assert!(err.contains(&shim.display().to_string()), "{err}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_shim_chain_follows_a_bat_target() {
+        let root = scratch("bat");
+        codex_js(&root);
+        write(&root.join("inner.bat"), NPM10);
+        let outer = write(&root.join("codex.cmd"), "@\"%~dp0\\inner.bat\"   %*\r\n");
+        let entry = shim_entry(&outer).unwrap().expect("an entry");
+        assert!(entry.is_file() && entry.ends_with("node_modules/@openai/codex/bin/codex.js"), "{entry:?}");
+        assert_eq!(parse_shim_entry("\"%dp0%\\inner.bat\"").as_deref(), Some("inner.bat"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_drive_or_stream_segment_is_rejected() {
+        let dir = Path::new("/base");
+        assert_eq!(join_rel(dir, "C:\\evil\\x.js"), None);
+        assert_eq!(join_rel(dir, "a\\x.js:stream"), None);
+        assert_eq!(join_rel(dir, "..\\@openai\\codex\\bin\\codex.js"), Some(dir.join("..").join("@openai/codex/bin/codex.js")));
+        let root = scratch("drive");
+        let shim = write(&root.join("codex.cmd"), "@\"%dp0%\\C:\\x.js\" %*\r\n");
+        let err = shim_entry(&shim).unwrap_err();
+        assert!(err.contains("install the native codex.exe"), "{err}");
+        assert_eq!(shim_script(&shim), None);
         let _ = std::fs::remove_dir_all(&root);
     }
 

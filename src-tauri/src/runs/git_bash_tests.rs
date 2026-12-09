@@ -184,3 +184,13 @@ fn path_entries_with_forward_slashes_or_quotes_are_matched() {
     let cmd = [r"D:\dev\Git\cmd\git.exe", r"D:\dev\Git\bin\bash.exe"];
     assert_eq!(resolve(&[], &cmd, &["D:/dev/Git/cmd"]).as_deref(), Some(cmd[1]));
 }
+
+#[test]
+fn start_and_resume_both_run_the_git_bash_preflight() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/commands/runs");
+    for file in ["start.rs", "resume.rs"] {
+        let src = std::fs::read_to_string(dir.join(file)).unwrap();
+        assert!(src.contains("git_bash::preflight_here()"), "{file} must call the preflight");
+        assert!(src.contains("git_bash::apply("), "{file} must apply the found path");
+    }
+}

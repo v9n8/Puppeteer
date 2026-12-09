@@ -324,6 +324,8 @@ pub(crate) async fn resume_run_with(
         crate::commands::run_archive::unarchive_on_activity(db.inner(), &run_id).await;
     }
 
+    // Same refusal as a start, before anything is spawned; the armed claim is released on `?`.
+    let git_bash = if engine == "claude" { crate::runs::git_bash::preflight_here()? } else { None };
     let (node_bin, sidecar_script) = if engine == "codex" {
         resolve_codex_sidecar(&app, &node_path, &codex_sidecar_path)?
     } else {
@@ -423,6 +425,7 @@ pub(crate) async fn resume_run_with(
             }
         }
     } else {
+        crate::runs::git_bash::apply(&mut cmd, &git_bash);
         cmd.env(
             "PUPPETEER_PERMISSION_MODE",
             sdk_permission_mode(&permission_mode),
