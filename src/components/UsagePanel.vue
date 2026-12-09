@@ -5,7 +5,8 @@
 // Settings. Rules: lib/usageRing; opening and pinning: UsageSummary.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RefreshCw, Settings, Sparkles, Star, Terminal } from 'lucide-vue-next'
+import { RefreshCw, Settings, Star } from 'lucide-vue-next'
+import EngineMark from '@/components/sessions/EngineMark.vue'
 import {
   resetCountdown, usageColumns, windowSeverity,
   type UsageRingAccount, type UsageSeverity, type UsageThresholds, type UsageWindow,
@@ -32,8 +33,8 @@ const SEV_TEXT: Record<UsageSeverity, string> = { ok: 'text-info', warn: 'text-w
 const SEV_BG: Record<UsageSeverity, string> = { ok: 'bg-info', warn: 'bg-warning', over: 'bg-destructive' }
 const COLS = 'grid grid-cols-[minmax(0,1fr)_112px_112px] items-center gap-x-4'
 const ENGINES = [
-  { name: 'Claude', icon: Sparkles },
-  { name: 'Codex', icon: Terminal },
+  { name: 'Claude', engine: 'claude' },
+  { name: 'Codex', engine: 'codex' },
 ]
 
 // The time to reset in short ("5n 14g"); the cell's tooltip names the window.
@@ -139,7 +140,7 @@ const refreshingAny = computed(() => props.rows.some((r) => r.refreshing))
         :aria-label="b.name"
       >
         <div class="flex h-8 min-w-0 items-center gap-1.5 border-b border-border bg-muted px-2.5 text-2xs font-semibold text-foreground">
-          <component :is="b.icon" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <EngineMark :engine="b.engine" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           {{ b.name }}<span class="font-normal text-muted-foreground">· {{ b.rows.length }}</span>
         </div>
         <ul class="divide-y divide-border">

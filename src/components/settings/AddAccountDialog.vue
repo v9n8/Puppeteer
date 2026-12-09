@@ -6,11 +6,11 @@
 // empty account behind.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Bot, Sparkles } from 'lucide-vue-next'
 import { Button, InfoTip, Input, Modal } from '@/components/ui'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { useCodexAccountsStore } from '@/stores/codexAccounts'
 import AccountLoginProgress from './AccountLoginProgress.vue'
+import EngineMark from '@/components/sessions/EngineMark.vue'
 import { accountKey, type AccountKind } from '@/lib/engineAccounts'
 import { enterUnlessIme } from '@/lib/imeKey'
 import type { AccountLogin } from './useAccountLogin'
@@ -36,8 +36,8 @@ const closing = ref(false)
 const labelInput = ref<{ $el?: HTMLInputElement } | null>(null)
 
 const KINDS = computed(() => [
-  { id: 'claude' as const, icon: Sparkles, title: t('settings.accounts.add.claude'), desc: t('settings.accounts.add.claudeDesc') },
-  { id: 'codex' as const, icon: Bot, title: t('settings.accounts.add.codex'), desc: t('settings.accounts.add.codexDesc') },
+  { id: 'claude' as const, title: t('settings.accounts.add.claude'), desc: t('settings.accounts.add.claudeDesc') },
+  { id: 'codex' as const, title: t('settings.accounts.add.codex'), desc: t('settings.accounts.add.codexDesc') },
 ])
 const STEPS = computed(() => [
   t('settings.accounts.add.stepType'),
@@ -142,7 +142,7 @@ async function close() {
           @click="kind = k.id"
           @dblclick="toName"
         >
-          <component :is="k.icon" class="h-4 w-4 text-muted-foreground" />
+          <EngineMark :engine="k.id" class="h-4 w-4 text-muted-foreground" />
           <span class="text-xs font-medium">{{ k.title }}</span>
           <span class="text-2xs text-muted-foreground leading-relaxed">{{ k.desc }}</span>
         </button>
