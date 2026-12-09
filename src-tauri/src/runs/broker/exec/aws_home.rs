@@ -12,6 +12,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use super::Creds;
 
@@ -26,6 +27,9 @@ pub const WINDOWS_HOME_PAIR: [&str; 2] = ["HOMEDRIVE", "HOMEPATH"];
 const CONFIG_KEYS: [&str; 2] = ["AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE"];
 const LOGIN_CACHE_KEY: &str = "AWS_LOGIN_CACHE_DIRECTORY";
 const NO_HOME: &str = "aws — no home folder for the AWS profile";
+/// The startup sweep keeps homes this close to the app start: a coarse mtime
+/// (FAT 2 s, HFS+ 1 s) must never round a live home below the cutoff.
+const SWEEP_MARGIN: Duration = Duration::from_secs(10);
 
 /// A fresh owner-only home for one aws call. Removed on drop.
 pub struct AwsHome {
@@ -117,6 +121,12 @@ pub fn for_export() -> Result<AwsHome, String> {
     for_export_in(&parent_dir(), &home, super::app_env())
 }
 
+/// A `for_export` home under `parent` for another module's tests.
+#[cfg(test)]
+pub(crate) fn export_home_in(parent: &Path, home: &Path) -> AwsHome {
+    for_export_in(parent, home, vec![]).unwrap()
+}
+
 fn for_export_in(parent: &Path, home: &Path, app_env: Vec<(String, String)>) -> Result<AwsHome, String> {
     let app_env: Vec<(String, String)> =
         app_env.into_iter().filter(|(k, _)| !CONFIG_KEYS.iter().any(|c| same_key(k, c))).collect();
@@ -206,6 +216,84 @@ fn sso_target(home: &Path) -> io::Result<PathBuf> {
         return Err(refused("sso overlaps .aws/cli"));
     }
     Ok(target)
+}
+
+/// `Drop` is the only other cleanup, so a crash leaves homes behind. Run once
+/// at app start: every home of this process is made later, and the app is
+/// single-instance, so nothing older is live. Best effort, never fails.
+pub fn sweep_stale(started: SystemTime) {
+    let Some(cutoff) = cutoff_for(started) else { return };
+    let mut parents = vec![std::env::temp_dir().join(TEMP_DIR)];
+    if let Ok(root) = crate::data_root::root_dir() {
+        parents.push(root.join(DIR));
+    }
+    let removed: usize = parents.iter().map(|p| sweep_in(p, cutoff)).sum();
+    if removed > 0 {
+        tracing::info!(event = "stale_aws_homes_swept", count = removed);
+    }
+}
+
+fn cutoff_for(started: SystemTime) -> Option<SystemTime> {
+    started.checked_sub(SWEEP_MARGIN)
+}
+
+/// Removes the `aws-*` folders directly under `parent` last changed before
+/// `cutoff`; returns how many. Links and files are skipped, never followed.
+fn sweep_in(parent: &Path, cutoff: SystemTime) -> usize {
+    match fs::symlink_metadata(parent) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            tracing::debug!(event = "aws_home_sweep_skipped", path = %parent.display(), "no aws-home folder yet");
+            return 0;
+        }
+        Err(e) => {
+            tracing::warn!(event = "aws_home_sweep_failed", path = %parent.display(), kind = ?e.kind());
+            return 0;
+        }
+        Ok(meta) if meta.file_type().is_symlink() || !meta.is_dir() => {
+            tracing::warn!(event = "aws_home_sweep_refused", path = %parent.display(), "not a folder");
+            return 0;
+        }
+        Ok(_) => {}
+    }
+    let entries = match fs::read_dir(parent) {
+        Ok(entries) => entries,
+        Err(e) => {
+            tracing::warn!(event = "aws_home_sweep_failed", path = %parent.display(), kind = ?e.kind());
+            return 0;
+        }
+    };
+    let mut removed = 0;
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(e) => {
+                tracing::warn!(event = "aws_home_sweep_failed", path = %parent.display(), kind = ?e.kind());
+                continue;
+            }
+        };
+        if !entry.file_name().to_str().is_some_and(|n| n.starts_with("aws-")) {
+            continue;
+        }
+        let path = entry.path();
+        let meta = match fs::symlink_metadata(&path) {
+            Ok(meta) => meta,
+            Err(e) => {
+                tracing::warn!(event = "aws_home_sweep_failed", path = %path.display(), kind = ?e.kind());
+                continue;
+            }
+        };
+        // `is_dir` is false for a symlink or a Windows junction: never followed.
+        if !meta.file_type().is_dir() || !meta.modified().is_ok_and(|m| m < cutoff) {
+            continue;
+        }
+        // The `.aws/sso` link inside is removed as a link, as in `Drop`.
+        match fs::remove_dir_all(&path) {
+            Ok(()) => removed += 1,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => tracing::warn!(event = "aws_home_sweep_failed", path = %path.display(), kind = ?e.kind()),
+        }
+    }
+    removed
 }
 
 #[cfg(unix)]

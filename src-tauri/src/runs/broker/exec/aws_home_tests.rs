@@ -274,3 +274,118 @@ fn the_apps_own_export_reads_the_real_config_and_links_sso() {
     assert!(home.dir.join(".aws/sso/cache/t.json").is_file());
     assert!(!home.dir.join(".aws/cli/alias").exists());
 }
+
+#[test]
+fn apply_drops_the_windows_pair_and_sets_the_home() {
+    let root = TempTree::new("rv36-aws-home");
+    let real = fake_home(root.path());
+    let home = for_export_in(&root.path().join("aws-home"), &real, vec![]).unwrap();
+    let mut cmd = tokio::process::Command::new("aws");
+    cmd.env("HOMEDRIVE", "C:").env("HOMEPATH", "\\Users\\me").env("HOME", "/Users/me");
+    home.apply(&mut cmd);
+    let got: HashMap<String, Option<String>> = cmd
+        .as_std()
+        .get_envs()
+        .map(|(k, v)| (k.to_string_lossy().into_owned(), v.map(|v| v.to_string_lossy().into_owned())))
+        .collect();
+    assert_eq!(got["HOMEDRIVE"], None, "removed");
+    assert_eq!(got["HOMEPATH"], None, "removed");
+    let dir = path_str(&home.dir);
+    assert_eq!(got["HOME"].as_deref(), Some(dir.as_str()));
+    assert_eq!(got["USERPROFILE"].as_deref(), Some(dir.as_str()));
+    let want = env_map(&home);
+    for key in ["AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "AWS_LOGIN_CACHE_DIRECTORY"] {
+        assert_eq!(got[key].as_deref(), Some(want[key].as_str()), "{key}");
+    }
+}
+
+/// A key-mode and a profile home left behind, as after a crash.
+fn crashed_homes(parent: &Path, real: &Path) -> [PathBuf; 2] {
+    let keys = prepare_in(parent, "aws-keys", &Mode::Keys).unwrap();
+    let with_profile = prepare_in(parent, "aws-profile", &profile(real, &[])).unwrap();
+    let dirs = [keys.dir.clone(), with_profile.dir.clone()];
+    std::mem::forget(keys);
+    std::mem::forget(with_profile);
+    dirs
+}
+
+#[test]
+fn the_sweep_removes_stale_homes_and_leaves_the_real_sso() {
+    let root = TempTree::new("rv36-aws-sweep");
+    let real = fake_home(root.path());
+    let parent = root.path().join("aws-home");
+    let homes = crashed_homes(&parent, &real);
+    fs::create_dir(parent.join("keep-me")).unwrap();
+    fs::write(parent.join("aws-file"), "x").unwrap();
+    let outside = root.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("f"), "x").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&outside, parent.join("aws-link")).unwrap();
+    assert_eq!(sweep_in(&parent, SystemTime::now() + Duration::from_secs(60)), 2);
+    for dir in &homes {
+        assert!(fs::symlink_metadata(dir).is_err(), "{} removed", dir.display());
+    }
+    assert!(real.join(".aws/sso/cache/t.json").is_file());
+    assert!(real.join(".aws/cli/alias").is_file());
+    assert!(parent.join("keep-me").is_dir());
+    assert!(parent.join("aws-file").is_file());
+    #[cfg(unix)]
+    assert!(fs::symlink_metadata(parent.join("aws-link")).unwrap().file_type().is_symlink());
+    assert!(outside.join("f").is_file());
+}
+
+#[test]
+fn the_sweep_keeps_a_home_made_after_start() {
+    let root = TempTree::new("rv36-aws-sweep");
+    let real = fake_home(root.path());
+    let parent = root.path().join("aws-home");
+    let started = SystemTime::now();
+    let homes = crashed_homes(&parent, &real);
+    assert_eq!(sweep_in(&parent, cutoff_for(started).unwrap()), 0);
+    assert!(homes.iter().all(|d| d.is_dir()));
+}
+
+#[test]
+fn the_sweep_never_fails() {
+    let root = TempTree::new("rv36-aws-sweep");
+    let later = SystemTime::now() + Duration::from_secs(60);
+    assert_eq!(sweep_in(&root.path().join("gone"), later), 0);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let elsewhere = root.path().join("elsewhere");
+        fs::create_dir_all(elsewhere.join("aws-x")).unwrap();
+        let linked = root.path().join("linked");
+        std::os::unix::fs::symlink(&elsewhere, &linked).unwrap();
+        assert_eq!(sweep_in(&linked, later), 0, "a linked parent is not followed");
+        assert!(elsewhere.join("aws-x").is_dir());
+
+        let parent = root.path().join("aws-home");
+        let locked = parent.join("aws-a/locked");
+        fs::create_dir_all(&locked).unwrap();
+        fs::write(locked.join("f"), "x").unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o500)).unwrap();
+        fs::create_dir_all(parent.join("aws-b")).unwrap();
+        let removed = sweep_in(&parent, later);
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(removed, 1);
+        assert!(!parent.join("aws-b").exists());
+        assert!(locked.join("f").is_file());
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn the_sweep_removes_a_junction_as_a_link() {
+    use crate::commands::link_fallback::{create_link_with, LinkMade};
+    let root = TempTree::new("rv36-aws-sweep");
+    let real = fake_home(root.path());
+    let sso = real.join(".aws").join("sso");
+    let aws = root.path().join("aws-home").join("aws-j").join(".aws");
+    fs::create_dir_all(&aws).unwrap();
+    assert_eq!(create_link_with(&sso, &aws.join("sso"), false, true), Ok(LinkMade::Junction));
+    assert_eq!(sweep_in(&root.path().join("aws-home"), SystemTime::now() + Duration::from_secs(60)), 1);
+    assert!(fs::symlink_metadata(root.path().join("aws-home").join("aws-j")).is_err());
+    assert!(sso.join("cache").join("t.json").is_file());
+}

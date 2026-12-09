@@ -8,7 +8,7 @@
 //! process group (Unix) or Job Object (Windows), and its whole tree is killed
 //! when the requester disconnects or the run ends (`children`).
 
-pub(super) mod aws_home;
+pub(crate) mod aws_home;
 mod aws_profile;
 pub mod children;
 pub mod cli_config;

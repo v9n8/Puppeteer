@@ -2,6 +2,7 @@ use super::accounts_sync::{emit_changed, AccountKind};
 use crate::db::Db;
 use crate::secrets;
 use crate::procs::HideConsole;
+use crate::runs::broker::exec::aws_home::{self, AwsHome};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use std::process::Stdio;
@@ -137,32 +138,15 @@ async fn fetch_account(db: &Db, id: &str) -> Result<AwsAccount, String> {
 }
 
 async fn validate_aws_identity(profile_name: &str, region: &str) -> Result<AwsValidation, String> {
-    let mut cmd = Command::new("aws");
-    cmd.hide_console();
-    cmd.arg("sts")
-        .arg("get-caller-identity")
-        .arg("--output")
-        .arg("json")
-        .arg("--region")
-        .arg(region)
-        .arg("--profile")
-        .arg(profile_name)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    // No app-owned home, no aws: a `~/.aws/cli/alias` could turn this call into
+    // another command. Dropped at return; the builder's `kill_on_drop` makes
+    // sure the child is gone first, even when the timeout below fires.
+    let aws_home = aws_home::for_export()?;
+    let mut cmd = sts_identity_command(profile_name, region, &aws_home);
     // GUI launches (Finder/Dock) don't inherit the login-shell PATH, so `aws`
     // (typically /usr/local/bin or /opt/homebrew/bin) isn't found. Recover the
     // login PATH like the sidecar/ssh commands do.
     crate::runs::sidecar::augment_command_path(&mut cmd);
-    // The app may have inherited a per-run AWS_CONFIG_FILE / credentials override
-    // (Puppeteer's sandbox writes a minimal one for run children). Force the CLI back
-    // to the user's real ~/.aws config so `--profile` resolves against the same
-    // file the profile picker reads.
-    cmd.env_remove("AWS_CONFIG_FILE");
-    cmd.env_remove("AWS_SHARED_CREDENTIALS_FILE");
-    cmd.env_remove("AWS_ACCESS_KEY_ID");
-    cmd.env_remove("AWS_SECRET_ACCESS_KEY");
-    cmd.env_remove("AWS_SESSION_TOKEN");
 
     let output = match tokio::time::timeout(STS_TIMEOUT, cmd.output()).await {
         Ok(Ok(output)) => output,
@@ -194,6 +178,32 @@ async fn validate_aws_identity(profile_name: &str, region: &str) -> Result<AwsVa
         arn: identity.arn,
         user_id: identity.user_id,
     })
+}
+
+fn sts_identity_command(profile_name: &str, region: &str, aws_home: &AwsHome) -> Command {
+    let mut cmd = Command::new("aws");
+    cmd.hide_console();
+    cmd.arg("sts")
+        .arg("get-caller-identity")
+        .arg("--output")
+        .arg("json")
+        .arg("--region")
+        .arg(region)
+        .arg("--profile")
+        .arg(profile_name)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    cmd.env_remove("AWS_ACCESS_KEY_ID");
+    cmd.env_remove("AWS_SECRET_ACCESS_KEY");
+    cmd.env_remove("AWS_SESSION_TOKEN");
+    // After the removes. The app may have inherited a per-run AWS_CONFIG_FILE /
+    // credentials override (Puppeteer's sandbox writes a minimal one for run
+    // children); the home pins the user's real ~/.aws config so `--profile`
+    // resolves against the same file the profile picker reads.
+    aws_home.apply(&mut cmd);
+    cmd
 }
 
 #[tauri::command]
@@ -420,4 +430,22 @@ pub async fn set_project_aws_account(
         crate::aws_sandbox::write_project_aws_config(db.inner(), &app_data_dir, &project_id).await;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::aws_sso::tests::{args, assert_app_home, fake_home};
+    use crate::data_root::test_support::TempTree;
+
+    #[test]
+    fn sts_identity_runs_with_the_app_home() {
+        let root = TempTree::new("rv36-sts");
+        let real = fake_home(root.path());
+        let home = aws_home::export_home_in(&root.path().join("aws-home"), &real);
+        let cmd = sts_identity_command("dev", "eu-west-1", &home);
+        assert_app_home(&cmd, &home, &real);
+        let want = ["sts", "get-caller-identity", "--output", "json", "--region", "eu-west-1", "--profile", "dev"];
+        assert_eq!(args(&cmd), want);
+    }
 }

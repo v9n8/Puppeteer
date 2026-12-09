@@ -71,6 +71,7 @@ pub fn run() {
         .manage(commands::mcp_setup::McpSetupState::default())
         .setup(|app| {
             use tauri::Manager;
+            let app_started = std::time::SystemTime::now();
             let app_data_dir = data_root::init(app.handle()).expect("Failed to get app data dir");
             std::fs::create_dir_all(app_data_dir.join("skills"))
                 .expect("Failed to create skills dir");
@@ -109,6 +110,8 @@ pub fn run() {
                 let _ = LOG_GUARD.set(guard);
             }
             data_root::pin::log_start();
+            // aws homes a crash left behind (older than this start).
+            tauri::async_runtime::spawn_blocking(move || runs::broker::exec::aws_home::sweep_stale(app_started));
             // Probe the login shell now, so the first resume or spawn does not
             // wait for it (it can take seconds, up to its timeout).
             tauri::async_runtime::spawn_blocking(|| {
