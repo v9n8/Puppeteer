@@ -249,6 +249,8 @@ process.stdin.on('data', (chunk) => {
     let message
     try { message = JSON.parse(line) } catch { continue }
     if (fixtureLog && message.method) appendFileSync(fixtureLog, JSON.stringify({ id: message.id, method: message.method, params: message.params }) + '\n')
+    // The turn-summary lookup (turn-summary.mjs) reads the config before a turn in every mode.
+    if (message.method === 'config/read') { send({ jsonrpc: '2.0', id: message.id, result: { config: {} } }); continue }
     if (usageScript) { handleUsage(message); continue }
     if (rpcMode) { handleRpc(message); continue }
     if (itemsScript) { handleItems(message); continue }

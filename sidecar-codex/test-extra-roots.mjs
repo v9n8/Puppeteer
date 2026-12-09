@@ -72,8 +72,10 @@ function run(name, env, prompts = ['one']) {
       try { process.kill(-child.pid, 'SIGKILL') } catch {}
       groups.delete(child.pid)
       const rpc = readLines(rpcOut)
-      const of = (method) => rpc.filter((r) => r.method === method).map((r) => r.params)
-      resolve({ of, logs, warns: logs.filter((l) => l.level === 'warn').map((l) => l.text) })
+      // The roots are read before the thread call; the read after it is the reasoning-summary lookup.
+      const threadAt = rpc.findIndex((r) => /^thread\/(start|resume|fork)$/.test(r.method))
+      const of = (method) => rpc.filter((r, i) => r.method === method && (method !== 'config/read' || threadAt < 0 || i < threadAt)).map((r) => r.params)
+      resolve({ of, logs, warns: logs.filter((l) => l.level === 'warn' && !/reasoning summaries/.test(l.text)).map((l) => l.text) })
     }, 1500)
   })
 }
@@ -148,7 +150,8 @@ for (const mode of ['plan', 'bypassPermissions']) {
 {
   const unset = await runFull('unset', {})
   check('AC-29 baseline ran', unset.length > 3 && unset.some((l) => l.includes('"turn/start"')), unset.length)
-  check('AC-29 baseline asks no config/read', !unset.some((l) => l.includes('config/read')), '')
+  const threadAt = unset.findIndex((l) => /"thread\/(start|resume|fork)"/.test(l))
+  check('AC-29 baseline asks no roots config/read', !unset.slice(0, threadAt).some((l) => l.includes('config/read')), '')
   for (const [name, value] of [['not-json', 'not json'], ['relative', '["relative"]'], ['empty', '']]) {
     const lines = await runFull(name, { PUPPETEER_ADDITIONAL_DIRS: value })
     check(`AC-29 ${name}: same argv and requests`, same(lines, unset), { lines, unset })

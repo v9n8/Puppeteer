@@ -50,7 +50,7 @@ function runSidecar(name, env) {
       const rpc = existsSync(rpcOut)
         ? readFileSync(rpcOut, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l))
         : []
-      resolve({ methods: rpc.map((r) => r.method), rpc, initAfterRpc })
+      resolve({ methods: rpc.map((r) => r.method).filter((m) => m !== 'config/read'), rpc, initAfterRpc })
     }, 1500)
   })
 }

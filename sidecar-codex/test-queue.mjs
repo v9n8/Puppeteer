@@ -44,7 +44,7 @@ function runSidecar(name, env, onMessage) {
       const rpc = existsSync(rpcOut)
         ? readFileSync(rpcOut, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l))
         : []
-      resolve({ code, out, rpc, methods: rpc.map((r) => r.method) })
+      resolve({ code, out, rpc, methods: rpc.map((r) => r.method).filter((m) => m !== 'config/read') })
     })
   })
 }

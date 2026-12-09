@@ -44,7 +44,7 @@ function runSidecar(name, commands, env = {}) {
       const warnings = out.filter((m) => m.type === '_puppeteer_log' && m.level === 'warn').map((m) => m.text)
       const steeredAcks = out.filter((m) => m.type === '_puppeteer_steered')
       const refusals = out.filter((m) => m.type === '_puppeteer_steer_refused')
-      resolve({ methods: rpc.map((r) => r.method), rpc, warnings, steeredAcks, refusals })
+      resolve({ methods: rpc.map((r) => r.method).filter((m) => m !== 'config/read'), rpc, warnings, steeredAcks, refusals })
     }, 1500)
   })
 }

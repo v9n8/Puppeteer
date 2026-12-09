@@ -21,7 +21,7 @@
 // turn/start (test-plan-approval.mjs): PUPPETEER_FIXTURE_PLAN_TEXT completes a
 // turn run in the plan collaboration mode (any turn with _PLAN_ALWAYS) with a
 // `plan` item of that text; _REFUSE_COLLAB refuses a collaborationMode,
-// _REFUSE_TURN_POLICY an approvalPolicy / sandboxPolicy. Threads report
+// _REFUSE_TURN_POLICY an approvalPolicy / sandboxPolicy, _REFUSE_SUMMARY a summary. Threads report
 // PUPPETEER_FIXTURE_THREAD_EFFORT as their reasoningEffort.
 // thread/backgroundTerminals/* (test-bg-terminals.mjs) are always recorded.
 // PUPPETEER_FIXTURE_BG_TERMINALS: a JSON array of terminals that `list` answers
@@ -123,7 +123,8 @@ process.stdin.on('data', (chunk) => {
         continue
       }
       const refuse = (process.env.PUPPETEER_FIXTURE_REFUSE_COLLAB && 'collaborationMode' in m.params && 'collaborationMode') ||
-        (process.env.PUPPETEER_FIXTURE_REFUSE_TURN_POLICY && ['approvalPolicy', 'sandboxPolicy'].find((k) => k in m.params))
+        (process.env.PUPPETEER_FIXTURE_REFUSE_TURN_POLICY && ['approvalPolicy', 'sandboxPolicy'].find((k) => k in m.params)) ||
+        (process.env.PUPPETEER_FIXTURE_REFUSE_SUMMARY && 'summary' in m.params && 'summary')
       if (refuse) {
         send({ jsonrpc: '2.0', id: m.id, error: { code: -32600, message: `Invalid request: unknown field \`${refuse}\`` } })
         continue

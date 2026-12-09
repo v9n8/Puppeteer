@@ -58,6 +58,7 @@ import { createModelFallback } from './model-fallback.mjs'
 import { createPlanApproval } from './plan-approval.mjs'
 import { sendSlash, shownItem, slashCall } from './slash.mjs'
 import { createSubAgents } from './sub-agents.mjs'
+import { createTurnSummary } from './turn-summary.mjs'
 import { slashCatalogFor } from './slash-catalog.mjs'
 import { isSideTask } from './side-task.mjs'
 import { verifyRound } from './verify-round.mjs'
@@ -221,6 +222,7 @@ const CWD = safeCwd()
 function note(text, level = 'info') { ctrl('_puppeteer_log', { level, text }) }
 const modelFallback = createModelFallback(process.env, NO_TOOLS, note, codexErrorCode, (e) => ctrl('_puppeteer_error', { error: describeTurnError(e) }))
 const verify = verifyRound(process.env, NO_TOOLS, note, (text) => startTurn(text, null, null, true))
+const turnSummary = createTurnSummary({ noTools: NO_TOOLS, cwd: CWD, request, note, refused: refusedParams })
 
 // Forward a codex RateLimitSnapshot to the broker as the same `_puppeteer_usage`
 // control message the Claude sidecar emits, tagged `provider:"codex"`. The Rust
@@ -1712,7 +1714,7 @@ async function startTurn(text, images, state, again, mode, started) {
   if (model) params.model = model
   // Surface a rejected turn/start (e.g. bad input shape) instead of hanging: the
   // turn outcome otherwise arrives only via the turn/completed notification.
-  const starting = (call ? sendSlash(call, { request, note, out, images }) : everyTurnPolicy(params).then(() => modes.turnStart(params, mode, { model: model || MODEL || modelName, effort: EFFORT || threadEffort }))).catch((e) => ({ error: { message: e.message } })) // timed out / app-server gone: a refused turn
+  const starting = (call ? sendSlash(call, { request, note, out, images }) : everyTurnPolicy(params).then(() => turnSummary.send(params, (p) => modes.turnStart(p, mode, { model: model || MODEL || modelName, effort: EFFORT || threadEffort })))).catch((e) => ({ error: { message: e.message } })) // timed out / app-server gone: a refused turn
   const thisTurn = starting.then((r) => r?.result?.turn?.id ?? null)
   currentTurn = thisTurn
   const res = await starting
