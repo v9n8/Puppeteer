@@ -72,7 +72,8 @@ const userTurn = ['p', [], null, false]
   const { c, timers, cleared, starts } = controller()
   c.model(userTurn, false, 'main')
   c.retry(failedTurn)
-  checks.lateErrorHeldWhileWaiting = c.holds({ message: 'late' })
+  checks.lateOverloadHeldWhileWaiting = c.holds(OV)
+  checks.otherErrorShownWhileWaiting = !c.holds({ message: 'late' }) && !c.holds({ codexErrorInfo: 'usageLimitExceeded' })
   checks.cancelWhileWaiting = c.cancel() === true && cleared.length === 1 && !starts.length && !c.holds({ message: 'x' })
   const b = controller()
   b.c.model(userTurn, false, 'main')
@@ -105,7 +106,7 @@ function runSidecar(name, script, { prompts = ['p0'], env = {}, onLine } = {}) {
         ...childEnv,
         PUPPETEER_PERMISSION_MODE: 'default',
         PUPPETEER_CODEX_PATH: fixture,
-        PUPPETEER_FIXTURE_USAGE: JSON.stringify(script),
+        ...(script ? { PUPPETEER_FIXTURE_USAGE: JSON.stringify(script) } : {}),
         PUPPETEER_FIXTURE_LOG: log,
         PUPPETEER_CODEX_OVERLOAD_WAIT_SCALE: '0.002',
         ...env,
@@ -230,6 +231,37 @@ checks.stopInterrupted = stop.starts.length === 1 && stop.results.length === 1 &
 const quota = { message: 'limit', codexErrorInfo: 'usageLimitExceeded' }
 const other = await runSidecar('other', { turns: [{ errors: [{ error: quota, willRetry: false }], status: 'failed', error: quota }, {}] })
 checks.otherNoRetry = other.starts.length === 1 && other.warns.length === 0 && other.errors.length === 1 && brokerStatus(other) === 'failed'
+
+// Items mode (no usage script): a turn played from PUPPETEER_FIXTURE_ITEMS / _SLASH.
+const T = 'fixture-thread'
+const turnStarted = { method: 'turn/started', params: { threadId: T, turn: { id: 'fixture-turn' } } }
+const ovError = { method: 'error', params: { threadId: T, turnId: 'fixture-turn', error: OV, willRetry: false } }
+const ovCompleted = { method: 'turn/completed', params: { threadId: T, turn: { id: 'fixture-turn', status: 'failed', error: OV } } }
+
+// An overloaded /compact: no retry, the error as today.
+const compact = await runSidecar('compact', null, {
+  prompts: ['/compact'],
+  env: { PUPPETEER_FIXTURE_ITEMS: '[]', PUPPETEER_FIXTURE_SLASH: JSON.stringify({ 'thread/compact/start': [turnStarted, ovError, ovCompleted, { hold: true }] }) },
+})
+checks.compactNoRetry = compact.rpc.filter((m) => m.method === 'thread/compact/start').length === 1 && compact.starts.length === 0 &&
+  compact.warns.length === 0 && compact.errors.length === 1 && compact.errors[0].startsWith(HINT) && brokerStatus(compact) === 'failed'
+
+// Stop after the held overload error, before turn/completed: no retry, the error once.
+let heldStop = false
+const stopHeld = await runSidecar('stop-held', null, {
+  env: { PUPPETEER_FIXTURE_ITEMS: JSON.stringify([turnStarted, ovError, { hold: true }]), PUPPETEER_CODEX_KEEP_OPEN: '1' },
+  onLine: (m, child) => {
+    if (heldStop || m.type !== '_puppeteer_ready') return
+    heldStop = true
+    // The held error shows no line: Stop once the fixture (30 ms after turn/start) has sent it.
+    setTimeout(() => {
+      child.stdin.write(JSON.stringify({ type: 'interrupt' }) + '\n')
+      setTimeout(() => child.stdin.end(), 300)
+    }, 400)
+  },
+})
+checks.stopHeldNoRetry = stopHeld.starts.length === 1 && stopHeld.warns.length === 0 && stopHeld.errors.length === 1 &&
+  stopHeld.errors[0].startsWith(HINT) && stopHeld.results.length === 1 && stopHeld.count('_puppeteer_done') === 1
 
 const failed = Object.keys(checks).filter((k) => !checks[k])
 console.log(JSON.stringify({ failed, pass: !failed.length }))

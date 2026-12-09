@@ -55,14 +55,19 @@ export function createModelFallback(env, noTools, note, report = () => {}, { res
     },
     // The turn/start params: a retry sends the failed try's again (same input,
     // framing seed included), only its model may change.
+    // Not rolled back first (dropLastTurns): nothing here shows whether Codex
+    // keeps a failed turn's user message in the thread, and a rollback of a turn
+    // it did not keep would drop the turn before it. Duplicates in the history
+    // after an overload are checked by hand.
     params(p) {
       if (!replay) return (sent = p)
       replay = false
       return sent
     },
     toolRan() { ran = true },
-    // A failure that will be retried is not reported, nor one during the wait.
-    holds(err) { return !!timer || (eligible(err) && !!(held = err)) },
+    // A failure that will be retried is not reported, nor a late overload
+    // during the wait; any other error during the wait is reported.
+    holds(err) { return (!!timer && RETRYABLE.has(codexErrorCode(err?.codexErrorInfo))) || (eligible(err) && !!(held = err)) },
     // True when the turn goes on: a same-model retry is waiting, or the
     // fallback try has started.
     retry(p) {
