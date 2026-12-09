@@ -182,7 +182,8 @@ const STEER_REFUSED: &str = "run does not accept steering";
 /// takes it through `turn/steer`. With no turn in flight nothing is written:
 /// `NoTurn` (session up) or `Ended` (session over) has the sender send it as a
 /// normal follow-up instead. A turn that ends once the line went out is the
-/// engine's call: Claude runs it as the next prompt, Codex refuses it with a
+/// engine's call: Claude runs it as the next prompt, in a session kept open
+/// for it (`runs::steer_turns`), Codex refuses it with a
 /// warning in the log (`Refused`), and the sender gets the message back.
 ///
 /// Not a turn for Rewind: no snapshot is taken and the log line carries no

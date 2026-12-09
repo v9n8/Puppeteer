@@ -70,6 +70,7 @@ pub mod standing_prompt;
 pub mod start_failed;
 pub mod stdin_writer;
 pub mod steer_outcome;
+pub mod steer_turns;
 pub mod step_marks;
 pub mod subagent_env;
 pub mod sync_gate;
@@ -172,6 +173,9 @@ pub struct TurnGate {
     /// Steers handed to the sidecar whose sender waits for the engine's verdict
     /// (`steer_outcome`).
     pub steer_waiters: steer_outcome::SteerWaiters,
+    /// Claude steers taken and not yet run, and the `result` held open for
+    /// one (`steer_turns`).
+    pub steer_turns: steer_turns::SteerTurns,
 }
 
 impl TurnGate {

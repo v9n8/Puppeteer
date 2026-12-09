@@ -43,6 +43,7 @@ pub(super) async fn on_result(
     mut bg_last: &mut Option<crate::runs::bg_tasks::BgSnapshot>,
     live: &mut crate::runs::live_records::LiveRecords,
     mut log_file: &mut crate::runs::log_flusher::LogFlusher,
+    steer_hold: &mut Option<tokio::time::Instant>,
 ) -> bool {
                                     let usage_recorded = capture_usage(
                                         &db_pool, &run_id, &project_id, &project_name,
@@ -112,12 +113,18 @@ pub(super) async fn on_result(
                                     let closing = stopping
                                         || (!next_turn && result_should_close_stdin(v, live_bg_tasks, user_turn_ended_once)
                                             && !super::codex_plan_mode::holds_open(&run_id, generation));
+                                    // A Claude steer taken as the turn ended runs as a
+                                    // turn of its own: keep the session open for it.
+                                    let held = engine == "claude" && crate::runs::steer_turns::hold_at_result(registry, run_id, generation, closing).await;
+                                    let closing = closing && !held;
+                                    *steer_hold = held.then_some(now + crate::runs::steer_turns::STEER_TURN_GRACE);
                                     if closing {
                                         let mut reg = registry.lock().await;
                                         if let Some(handles) = reg.own_mut(&run_id, generation) {
                                             handles.stdin.take();
                                         }
                                     } else if !next_turn
+                                        && !held
                                         && crate::runs::account_switch::stop_if_switched(&db_pool, &registry, &run_id, generation).await
                                             == crate::runs::account_switch::SwitchOutcome::Restarted
                                     {
@@ -134,7 +141,7 @@ pub(super) async fn on_result(
                                         // conductor is woken now, not at the exit. Which
                                         // event goes, and when none does:
                                         // `idle::turn_end`.
-                                        let end = idle::turn_end(next_turn, user_turn_ended_once, cst.is_tracked_worker(&run_id), cst.session(&run_id).is_some());
+                                        let end = idle::turn_end(next_turn || held, user_turn_ended_once, cst.is_tracked_worker(&run_id), cst.session(&run_id).is_some());
                                         if end == idle::TurnEnd::WorkerIdle {
                                             // The nudge reads the worker's reply from its log file.
                                             live.flush(&app, &run_id, &log_buf, &mut log_file, false).await;

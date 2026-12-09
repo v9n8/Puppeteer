@@ -39,6 +39,7 @@ mod drain_line;
 mod drain_result;
 mod drain_tail;
 mod drain_tick;
+mod steer_hold;
 use drain_result::quota_stop_notice;
 use drain_tick::{append_log, apply_liveness, watchdog_line};
 use super::{bg_tasks, codex_plan_mode, drain_end, drain_watch, queued_turn, unread};
@@ -477,6 +478,7 @@ pub async fn drain_sidecar(
     // the `background_tasks_changed` branch. Disarmed the moment a wake turn shows
     // activity; fires (closes) only if the session stays idle through the window.
     let mut drain_close_deadline: Option<tokio::time::Instant> = None;
+    let mut steer_hold = None;
 
     // True while a MAIN-thread turn is streaming (main-thread content since the
     // last `result`). A drain landing mid-turn must not arm the close — see
@@ -570,6 +572,7 @@ pub async fn drain_sidecar(
                     super::bg_tasks::publish(&app, &registry, &run_id, generation, &mut bg_last).await;
                 }
             }
+            _ = super::deadline::sleep_until(steer_hold) => steer_hold::on_expired(&mut steer_hold, &db_pool, &registry, &run_id, generation, turn_active, &mut queued_starts).await,
             // The session is provably over (`_puppeteer_closed`, the sidecar process
             // exited, or its entry is gone) yet stdout is still open: something it started inherited
             // the pipe. Nothing more can come from the session, so stop waiting
@@ -645,7 +648,7 @@ pub async fn drain_sidecar(
                             &l, &parsed, kind, now, &mut last_model, &mut cli_version, &mut results_in_process, &mut live_bg_tasks,
                             &mut user_turn_ended_once, &mut drain_close_deadline, &mut turn_active, &mut gate_marked, &mut timing,
                             &mut queued_starts, &mut bg_last, &mut live, &mut log_file, &mut session_tools, &mut exit_deadline,
-                            &mut closed_code, &mut closed_signal, &mut unresolved_error, &mut stop_reason,
+                            &mut closed_code, &mut closed_signal, &mut unresolved_error, &mut stop_reason, &mut steer_hold,
                         )
                         .await;
                     }

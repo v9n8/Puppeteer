@@ -41,6 +41,7 @@ pub(super) async fn on_line(
     closed_signal: &mut Option<String>,
     unresolved_error: &mut bool,
     stop_reason: &mut Option<String>,
+    steer_hold: &mut Option<tokio::time::Instant>,
 ) {
                         match (parsed.as_ref(), kind) {
                             // ---- control: sidecar heartbeat (liveness only) -----
@@ -214,6 +215,10 @@ pub(super) async fn on_line(
                             // steer; its sender waits on it (`steer_outcome`).
                             (Some(v), t @ ("_puppeteer_steered" | "_puppeteer_steer_refused")) => {
                                 let taken = t == "_puppeteer_steered";
+                                // A `result` held for a steer's turn waits again from here.
+                                if taken && engine == "claude" && crate::runs::steer_turns::on_taken(&registry, &run_id, generation).await {
+                                    *steer_hold = Some(now + crate::runs::steer_turns::STEER_TURN_GRACE);
+                                }
                                 super::steer_outcome::on_report(&registry, &run_id, generation, &log_buf, taken, v).await;
                             }
                             // ---- control: an unattended turn hit its model-call limit
@@ -403,7 +408,7 @@ pub(super) async fn on_line(
                                         &app, &run_id, &db_pool, &registry, generation, &log_buf, &remote_bus,
                                         &project_id, &project_name, &engine, &quota_account_id, &last_model, &cli_version,
                                         v, now, *live_bg_tasks, &mut results_in_process, *user_turn_ended_once,
-                                        &mut turn_active, &mut gate_marked, &mut timing, &mut queued_starts, &mut bg_last, &mut live, &mut log_file,
+                                        &mut turn_active, &mut gate_marked, &mut timing, &mut queued_starts, &mut bg_last, &mut live, &mut log_file, steer_hold,
                                     )
                                     .await;
                                 }
