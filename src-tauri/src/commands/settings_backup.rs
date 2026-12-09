@@ -17,7 +17,9 @@
 //!
 //! Import merges by name: an item whose name/label exists locally is overwritten with the
 //! imported version, a new one is created, and nothing local is ever deleted. Notes
-//! match by id, Slack threads by channel + thread ts, projects by path then name (paths under the
+//! match by id and are overwritten only when the backup's `updated_at` is newer; a note field
+//! absent from the backup keeps its local value. Slack threads by channel + thread ts,
+//! projects by path then name (paths under the
 //! exporting machine's home are moved under this one's; a missing project folder is created only
 //! when the user allows it). Library files replaced by an import are moved to the legacy backups
 //! first.

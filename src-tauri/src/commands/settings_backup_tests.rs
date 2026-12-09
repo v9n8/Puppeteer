@@ -366,7 +366,7 @@ async fn notes_merge_by_id_and_relink_projects() {
         content: "body".into(),
         position: 0,
         created_at: "c".into(),
-        updated_at: "u".into(),
+        updated_at: "2026-12-01T10:00:00+00:00".into(),
         // Same name, different path on the other machine → matched by name.
         project: Some(ProjectRef {
             name: "puppeteer".into(),
@@ -376,7 +376,9 @@ async fn notes_merge_by_id_and_relink_projects() {
     };
     assert_eq!(import_note(&db, &note).await.unwrap(), Upsert::Created);
     assert_eq!(import_note(&db, &note).await.unwrap(), Upsert::Unchanged);
+    // Only a newer backup overwrites an existing note.
     note.content = "edited".into();
+    note.updated_at = "2026-12-01T11:00:00+00:00".into();
     note.project = None;
     assert_eq!(import_note(&db, &note).await.unwrap(), Upsert::Updated);
     let (content, project): (String, Option<String>) =

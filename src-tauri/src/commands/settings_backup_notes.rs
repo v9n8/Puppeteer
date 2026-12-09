@@ -1,15 +1,17 @@
 //! Notes in a settings backup: the entry, its export query and its import. Kept out of
 //! `settings_backup.rs` (over the file-size cap); declared there as a child module so the
-//! private `Upsert`, `id_by` and `resolve_project` stay reachable.
+//! private `Upsert` and `resolve_project` stay reachable.
 //!
-//! An entry carries the note's work fields (deadline, priority, status) at its top level;
-//! a backup from before them reads as "no fields". The reminder mark `reminded_for` is local
-//! and never exported. An import does not clear it either: a mark only counts while it equals
-//! the note's current deadline, so a deadline changed by the import is reminded again.
+//! An entry carries the note's work fields (deadline, priority, status) at its top level.
+//! An existing note is overwritten only by a newer entry (by `updated_at`); a work field absent
+//! from it (a backup from before them) keeps the local value, `null` clears it. The reminder
+//! mark `reminded_for` is local and never exported. An import does not clear it either: a mark
+//! only counts while it equals the note's current deadline, so a deadline changed by the import
+//! is reminded again.
 
-use super::{id_by, resolve_project, ProjectRef, Upsert};
+use super::{resolve_project, ProjectRef, Upsert};
 use crate::db::Db;
-use crate::note_work::NoteWork;
+use crate::note_work::{NoteWork, NoteWorkPatch};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 
@@ -28,7 +30,7 @@ pub(super) struct NoteEntry {
     #[serde(default)]
     pub(super) project: Option<ProjectRef>,
     #[serde(flatten)]
-    pub(super) work: NoteWork,
+    pub(super) work: NoteWorkPatch,
 }
 
 /// Every note, in list order, with the project it belongs to (by name and path).
@@ -60,18 +62,52 @@ pub(super) async fn collect(db: &Db) -> Result<Vec<NoteEntry>, String> {
             created_at: row.get("created_at"),
             updated_at: row.get("updated_at"),
             project: project_of(row),
-            work: NoteWork::from_row(row),
+            work: all_fields(NoteWork::from_row(row)),
         })
         .collect())
 }
 
+/// Every field as a present key, so an export always carries all four (`null` when unset).
+fn all_fields(w: NoteWork) -> NoteWorkPatch {
+    NoteWorkPatch {
+        due_date: Some(w.due_date),
+        due_time: Some(w.due_time),
+        priority: Some(w.priority),
+        status: Some(w.status),
+    }
+}
+
+/// Whether the backup's stamp is strictly later than the local one, compared as instants.
+/// A backup stamp that does not parse, or lies more than a day ahead of now, cannot prove it
+/// is newer, so the local note stays (a far-future stamp would block every later backup);
+/// an unreadable local stamp loses.
+fn is_newer(backup: &str, local: &str) -> bool {
+    use chrono::{DateTime, Duration, Utc};
+    match (DateTime::parse_from_rfc3339(backup), DateTime::parse_from_rfc3339(local)) {
+        (Err(_), _) => false,
+        (Ok(b), _) if b > Utc::now() + Duration::hours(24) => false,
+        (Ok(_), Err(_)) => true,
+        (Ok(b), Ok(l)) => b > l,
+    }
+}
+
 pub(super) async fn import_note(db: &Db, entry: &NoteEntry) -> Result<Upsert, String> {
-    // The same rules as every other writer: a hand-edited file cannot store a bad deadline.
-    entry.work.check()?;
-    let w = &entry.work;
+    let local = sqlx::query("SELECT updated_at, due_date, due_time, priority, status FROM notes WHERE id = ?")
+        .bind(&entry.id)
+        .fetch_optional(db)
+        .await
+        .map_err(|e| e.to_string())?;
+    // The same rules as every other writer, checked on the merged result: a hand-edited file
+    // cannot store a bad deadline.
+    let base = local.as_ref().map(NoteWork::from_row).unwrap_or_default();
+    let w = &base.apply(&entry.work)?;
+    if let Some(row) = &local {
+        if !is_newer(&entry.updated_at, row.get("updated_at")) {
+            return Ok(Upsert::Unchanged);
+        }
+    }
     let project_id = resolve_project(db, &entry.project).await;
-    let exists = id_by(db, "notes", "id", &entry.id).await?.is_some();
-    if exists {
+    if local.is_some() {
         // An unresolvable project keeps the note's current local project.
         let changed = sqlx::query(
             "UPDATE notes SET title = ?, content = ?, position = ?, updated_at = ?, \

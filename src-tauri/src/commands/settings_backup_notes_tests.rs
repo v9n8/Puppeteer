@@ -80,7 +80,7 @@ async fn a_backup_from_before_the_fields_imports_with_none() {
         }],
     }))
     .unwrap();
-    assert_eq!(old.notes[0].work, NoteWork::default());
+    assert!(old.notes[0].work.is_empty());
     let db = test_db().await;
     assert_eq!(import_note(&db, &old.notes[0]).await.unwrap(), Upsert::Created);
     assert_eq!(work_of(&db, "n-old").await, NoteWork::default());
@@ -107,7 +107,9 @@ async fn fields_round_trip_into_an_empty_database() {
     // Again: nothing changed. A changed field alone is an update.
     assert_eq!(import_note(&target, &entries[0]).await.unwrap(), Upsert::Unchanged);
     let mut done = entries.into_iter().next().unwrap();
-    done.work.status = Some("done".into());
+    done.work.status = Some(Some("done".into()));
+    // The local stamp `u` is unreadable, so a readable backup stamp counts as newer.
+    done.updated_at = T0.into();
     assert_eq!(import_note(&target, &done).await.unwrap(), Upsert::Updated);
     assert_eq!(work_of(&target, "n-full").await.status.as_deref(), Some("done"));
 }
@@ -123,8 +125,120 @@ async fn an_entry_with_a_bad_field_is_refused_and_nothing_is_written() {
     .unwrap();
     assert_eq!(import_note(&db, &entry).await.unwrap_err(), crate::note_work::E_TIME_NEEDS_DATE);
     entry.id = "n2".into();
-    entry.work = NoteWork { due_date: Some("2026-13-01".into()), ..NoteWork::default() };
+    entry.work = NoteWorkPatch { due_date: Some(Some("2026-13-01".into())), ..Default::default() };
     assert_eq!(import_note(&db, &entry).await.unwrap_err(), crate::note_work::E_DUE_DATE);
     let titles: Vec<String> = sqlx::query_scalar("SELECT title FROM notes").fetch_all(&db).await.unwrap();
     assert_eq!(titles, ["T"]);
+}
+
+const T0: &str = "2026-12-01T10:00:00+00:00";
+
+/// A local note `n1` with every work field and a reminder mark, last saved at `T0`.
+async fn local_full_note() -> Db {
+    let db = test_db().await;
+    sqlx::query(
+        "INSERT INTO notes (id, title, content, position, created_at, updated_at, due_date, due_time, \
+         priority, status, reminded_for) VALUES ('n1', 'T', 'body', 0, 'c', ?, '2026-12-10', '17:30', 2, \
+         'in_progress', '2026-12-10 17:30')",
+    )
+    .bind(T0)
+    .execute(&db)
+    .await
+    .unwrap();
+    db
+}
+
+/// An entry for `n1` titled `title`, stamped `updated_at`, plus the given work keys.
+fn entry_for_n1(title: &str, updated_at: &str, work: serde_json::Value) -> NoteEntry {
+    let mut json = serde_json::json!({
+        "id": "n1", "title": title, "content": "body", "position": 0,
+        "created_at": "c", "updated_at": updated_at,
+    });
+    json.as_object_mut().unwrap().extend(work.as_object().unwrap().clone());
+    serde_json::from_value(json).unwrap()
+}
+
+async fn title_of(db: &Db, id: &str) -> String {
+    sqlx::query_scalar("SELECT title FROM notes WHERE id = ?").bind(id).fetch_one(db).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_newer_entry_without_work_keys_keeps_local_fields() {
+    let db = local_full_note().await;
+    let entry = entry_for_n1("New", "2026-12-01T11:00:00+00:00", serde_json::json!({}));
+    assert_eq!(import_note(&db, &entry).await.unwrap(), Upsert::Updated);
+    assert_eq!(title_of(&db, "n1").await, "New");
+    assert_eq!(work_of(&db, "n1").await, full());
+}
+
+#[tokio::test]
+async fn a_newer_entry_with_null_clears_only_that_field() {
+    let db = local_full_note().await;
+    let work = serde_json::json!({ "priority": null, "status": "done" });
+    let entry = entry_for_n1("T", "2026-12-01T11:00:00+00:00", work);
+    assert_eq!(import_note(&db, &entry).await.unwrap(), Upsert::Updated);
+    let expected = NoteWork { priority: None, status: Some("done".into()), ..full() };
+    assert_eq!(work_of(&db, "n1").await, expected);
+}
+
+#[tokio::test]
+async fn an_older_entry_changes_nothing() {
+    let db = local_full_note().await;
+    let work = serde_json::json!({ "due_date": null, "priority": 1, "status": "done" });
+    let entry = entry_for_n1("Old", "2026-12-01T09:00:00+00:00", work);
+    assert_eq!(import_note(&db, &entry).await.unwrap(), Upsert::Unchanged);
+    assert_eq!(title_of(&db, "n1").await, "T");
+    assert_eq!(work_of(&db, "n1").await, full());
+}
+
+#[tokio::test]
+async fn an_equal_stamp_changes_nothing() {
+    let db = local_full_note().await;
+    // The same instant as T0, written in another offset.
+    let entry = entry_for_n1("Other", "2026-12-01T19:00:00+09:00", serde_json::json!({ "status": "done" }));
+    assert_eq!(import_note(&db, &entry).await.unwrap(), Upsert::Unchanged);
+    assert_eq!(title_of(&db, "n1").await, "T");
+    assert_eq!(work_of(&db, "n1").await, full());
+}
+
+#[tokio::test]
+async fn an_entry_without_a_readable_stamp_changes_nothing() {
+    let db = local_full_note().await;
+    let entry = entry_for_n1("Other", "u", serde_json::json!({ "status": "done" }));
+    assert_eq!(import_note(&db, &entry).await.unwrap(), Upsert::Unchanged);
+    assert_eq!(title_of(&db, "n1").await, "T");
+    assert_eq!(work_of(&db, "n1").await, full());
+}
+
+#[tokio::test]
+async fn a_newer_entry_keeps_the_reminder_mark() {
+    let db = local_full_note().await;
+    let entry = entry_for_n1("New", "2026-12-01T11:00:00+00:00", serde_json::json!({ "status": "done" }));
+    assert_eq!(import_note(&db, &entry).await.unwrap(), Upsert::Updated);
+    let mark: Option<String> = sqlx::query_scalar("SELECT reminded_for FROM notes WHERE id = 'n1'")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(mark.as_deref(), Some("2026-12-10 17:30"));
+    // The same newer entry again finds nothing to change.
+    assert_eq!(import_note(&db, &entry).await.unwrap(), Upsert::Unchanged);
+}
+
+#[test]
+fn is_newer_rules() {
+    assert!(is_newer("2026-12-01T10:00:01Z", T0));
+    assert!(!is_newer("2026-12-01T10:00:00Z", T0), "equal in another form");
+    assert!(!is_newer("2026-12-01T10:00:00.000+00:00", "2026-12-01T10:00:00.000000Z"));
+    assert!(is_newer("2026-12-01T10:00:00.5+00:00", T0), "fractional seconds count");
+    assert!(!is_newer("2026-12-01T09:59:59Z", T0));
+    assert!(!is_newer("u", T0), "unreadable backup stamp keeps the local note");
+    assert!(!is_newer("", "u"));
+    assert!(is_newer(T0, "u"), "unreadable local stamp loses");
+}
+
+#[test]
+fn a_stamp_far_in_the_future_is_unreadable() {
+    assert!(!is_newer("9999-12-31T00:00:00Z", T0), "would block every later backup");
+    let soon = (chrono::Utc::now() + chrono::Duration::hours(1)).to_rfc3339();
+    assert!(is_newer(&soon, T0), "a little clock skew is tolerated");
 }

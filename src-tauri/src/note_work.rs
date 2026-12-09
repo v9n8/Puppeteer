@@ -29,15 +29,16 @@ pub struct NoteWork {
 /// A partial write, per field: key absent = keep, `null` = clear, a value =
 /// set. An empty or blank string also clears `due_date`, `due_time` and
 /// `status` (for clients that cannot send null).
-#[derive(Debug, Clone, Default, Deserialize)]
+/// Serializes the same way: an absent key is skipped, `Some(None)` is `null`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct NoteWorkPatch {
-    #[serde(default, deserialize_with = "present")]
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub due_date: Option<Option<String>>,
-    #[serde(default, deserialize_with = "present")]
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub due_time: Option<Option<String>>,
-    #[serde(default, deserialize_with = "present")]
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub priority: Option<Option<i64>>,
-    #[serde(default, deserialize_with = "present")]
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub status: Option<Option<String>>,
 }
 
