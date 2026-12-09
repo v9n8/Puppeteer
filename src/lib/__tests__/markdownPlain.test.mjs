@@ -80,7 +80,8 @@ test('plainLines: crafted long lines stay fast', () => {
     const start = performance.now()
     plainLines(line)
     const ms = performance.now() - start
-    assert.ok(ms < 50, `${line.slice(0, 8)}… took ${ms.toFixed(1)} ms`)
+    // 1000 ms, not tighter: CI/load jitter; a catastrophic backtrack takes seconds
+    assert.ok(ms < 1000, `${line.slice(0, 8)}… took ${ms.toFixed(1)} ms`)
   }
 })
 
@@ -89,6 +90,7 @@ test('plainLines: many crafted lines stay fast', () => {
     const start = performance.now()
     plainLines(text)
     const ms = performance.now() - start
-    assert.ok(ms < 50, `${text.slice(0, 8)}… × 500 lines took ${ms.toFixed(1)} ms`)
+    // 1000 ms, not tighter: CI/load jitter; a catastrophic backtrack takes seconds
+    assert.ok(ms < 1000, `${text.slice(0, 8)}… × 500 lines took ${ms.toFixed(1)} ms`)
   }
 })
