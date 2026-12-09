@@ -11,8 +11,11 @@
 //! [`tier`] holds the pure vocabulary all layers share (model families, effort
 //! levels, task kinds).
 
+pub mod codex_ladder;
 pub mod commands;
 pub mod escalate;
+#[cfg(test)]
+mod escalate_codex_tests;
 pub mod policy;
 pub mod record;
 pub mod report;

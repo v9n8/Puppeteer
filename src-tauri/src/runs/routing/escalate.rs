@@ -1,6 +1,7 @@
 //! Layer 3b: a conductor worker whose turn ended with `Verification: FAIL` is
-//! resumed once more, one tier up ([`super::tier::next_up`]), before its
-//! conductor is woken (QO-FR38 … QO-FR42). The retry gets a row of its own
+//! resumed once more, one tier up ([`super::tier::next_up`] for Claude,
+//! [`super::codex_ladder::next_up`] for Codex), before its conductor is woken
+//! (QO-FR38 … QO-FR42). The retry gets a row of its own
 //! (`decided_by = 'escalation'`); the failed row is marked `escalated`. When
 //! the retry ends, its row is already an escalation, so the conductor is woken
 //! whatever it says: one retry per piece of work at most.
@@ -12,6 +13,7 @@
 use serde::Serialize;
 use tauri::{Emitter, Manager};
 
+use super::codex_ladder::{self, Rung, Step};
 use super::tier::{self, Effort, Model};
 use crate::db::Db;
 
@@ -35,17 +37,20 @@ pub struct Facts {
     pub retried: bool,
     pub model: Option<Model>,
     pub effort: Option<Effort>,
-    /// The conductor's model family.
+    /// The conductor's model family (Claude only).
     pub ceiling: Option<Model>,
     pub running: usize,
     pub max_workers: usize,
+    /// Codex only: the run's model and effort as stored, and the live model list.
+    pub model_id: Option<String>,
+    pub effort_id: Option<String>,
+    pub codex_models: Vec<Rung>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Skip {
     NotFailed,
     Cancelled,
-    Codex,
     Disabled,
     AlreadyRetried,
     TopTier,
@@ -57,7 +62,6 @@ impl Skip {
         match self {
             Skip::NotFailed => "not_failed",
             Skip::Cancelled => "cancelled",
-            Skip::Codex => "codex",
             Skip::Disabled => "disabled",
             Skip::AlreadyRetried => "already_retried",
             Skip::TopTier => "top_tier",
@@ -66,10 +70,12 @@ impl Skip {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Decision {
     /// Retry on this tier (a part that stays the same is the worker's own).
     Escalate(Option<Model>, Option<Effort>),
+    /// A Codex worker's retry tier.
+    EscalateCodex(Step),
     Skip(Skip),
 }
 
@@ -80,22 +86,29 @@ pub fn decide_escalation(f: &Facts) -> Decision {
         Skip::NotFailed
     } else if f.run_status == "cancelled" {
         Skip::Cancelled
-    } else if f.engine != "claude" {
-        Skip::Codex
     } else if !f.enabled {
         Skip::Disabled
     } else if f.retried {
         Skip::AlreadyRetried
-    } else if let Some((model, effort)) = tier::next_up(f.model, f.effort, f.ceiling) {
+    } else if let Some(up) = next_up(f) {
         if f.running >= f.max_workers {
             Skip::CapReached
         } else {
-            return Decision::Escalate(model, effort);
+            return up;
         }
     } else {
         Skip::TopTier
     };
     Decision::Skip(skip)
+}
+
+/// The engine's tier one step up, as the decision to retry on it.
+fn next_up(f: &Facts) -> Option<Decision> {
+    if f.engine == "claude" {
+        tier::next_up(f.model, f.effort, f.ceiling).map(|(model, effort)| Decision::Escalate(model, effort))
+    } else {
+        codex_ladder::next_up(f.model_id.as_deref(), f.effort_id.as_deref(), &f.codex_models).map(Decision::EscalateCodex)
+    }
 }
 
 /// The worker row that just closed, with the runs it belongs to.
@@ -259,6 +272,13 @@ async fn retry_if_failed(app: &tauri::AppHandle, run_id: &str) -> bool {
         Err(e) => return skipped(format!("resume_failed: {e}")).await,
     };
     let engine = closed.engine.clone().unwrap_or_default();
+    let stored = |v: Option<&str>| v.map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
+    // Codex only, and only the cached list: no discovery process on a retry.
+    let codex_models = if engine == "claude" {
+        Vec::new()
+    } else {
+        Rung::from_options(&crate::commands::models::active_discovered_models(&db).await)
+    };
     let facts = Facts {
         verification: "fail".into(),
         run_status: closed.run_status.clone().unwrap_or_default(),
@@ -270,14 +290,19 @@ async fn retry_if_failed(app: &tauri::AppHandle, run_id: &str) -> bool {
         ceiling: family(closed.conductor_model.as_deref()),
         running,
         max_workers,
-    };
-    let (model, effort) = match decide_escalation(&facts) {
-        Decision::Escalate(model, effort) => (model, effort),
-        Decision::Skip(skip) => return skipped(skip.as_str().into()).await,
+        model_id: stored(closed.model.as_deref()),
+        effort_id: stored(closed.effort.as_deref()),
+        codex_models,
     };
     // Only a part that goes up is named; the rest stays the run's own.
-    let model_override = model.filter(|m| Some(*m) != facts.model).map(|m| m.as_str().to_string());
-    let effort_override = effort.map(|e| e.as_str().to_string());
+    let (model_override, effort_override) = match decide_escalation(&facts) {
+        Decision::Escalate(model, effort) => (
+            model.filter(|m| Some(*m) != facts.model).map(|m| m.as_str().to_string()),
+            effort.map(|e| e.as_str().to_string()),
+        ),
+        Decision::EscalateCodex(Step { model, effort }) => (model, Some(effort)),
+        Decision::Skip(skip) => return skipped(skip.as_str().into()).await,
+    };
 
     // The retry keeps the mode the worker ran with (QO-07).
     let mode = match crate::conductor::defaults::worker_resume_mode(&db, &cst, &conductor_run_id, run_id, &engine).await {
@@ -398,6 +423,9 @@ mod tests {
             ceiling: Some(Opus),
             running: 0,
             max_workers: 3,
+            model_id: None,
+            effort_id: None,
+            codex_models: vec![],
         }
     }
 
@@ -416,7 +444,7 @@ mod tests {
         assert_eq!(skip(|f| (f.model, f.effort) = (Some(Opus), Some(High))), Decision::Skip(Skip::TopTier));
         assert_eq!(skip(|f| f.running = 3), Decision::Skip(Skip::CapReached));
         assert_eq!(skip(|f| f.enabled = false), Decision::Skip(Skip::Disabled));
-        assert_eq!(skip(|f| f.engine = "codex".into()), Decision::Skip(Skip::Codex));
+        assert_eq!(skip(|f| f.engine = "codex".into()), Decision::Skip(Skip::TopTier));
         assert_eq!(skip(|f| f.run_status = "cancelled".into()), Decision::Skip(Skip::Cancelled));
         // A failed run (an error ended the turn) that still said FAIL is retried.
         assert_eq!(skip(|f| f.run_status = "failed".into()), Decision::Escalate(Some(Opus), Some(Medium)));
