@@ -562,8 +562,8 @@ async fn spawn_warm(
     }
     if !is_codex {
         apply_claude_config_dir(&mut cmd, s.claude_config_dir.as_deref());
-        cmd.env("PUPPETEER_NO_PERSIST", "1");
     }
+    super::side_task_env::mark_side_task(&mut cmd);
     cmd.stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());

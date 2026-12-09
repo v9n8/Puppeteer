@@ -57,6 +57,7 @@ import { createModelFallback } from './model-fallback.mjs'
 import { createPlanApproval } from './plan-approval.mjs'
 import { sendSlash, shownItem, slashCall } from './slash.mjs'
 import { slashCatalogFor } from './slash-catalog.mjs'
+import { isSideTask } from './side-task.mjs'
 import { verifyRound } from './verify-round.mjs'
 
 // --- Orphan guard ------------------------------------------------------------
@@ -1549,7 +1550,7 @@ async function bringUp() {
     if (MODEL) startParams.model = MODEL
     if (developerInstructions) startParams.developerInstructions = developerInstructions
     // A side task is never resumed: no rollout on disk for each translation.
-    if (NO_TOOLS) startParams.ephemeral = true
+    if (isSideTask(process.env)) startParams.ephemeral = true
     const result = rpcResult(await request('thread/start', startParams), 'thread/start')
     threadId = result?.thread?.id || null
     modelName = result?.model || null

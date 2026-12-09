@@ -59,6 +59,7 @@ pub mod run_mcp;
 pub mod run_resync;
 pub mod runs;
 pub mod session_defaults;
+pub mod side_task_env;
 pub mod flag_board;
 pub mod session_flags;
 pub mod session_flags_backup;
