@@ -28,6 +28,7 @@ import LocalCommandMark from './sessions/LocalCommandMark.vue'
 import PromptImages from './sessions/PromptImages.vue'
 import ToolResultImages from './sessions/ToolResultImages.vue'
 import TaskToolCard from './sessions/TaskToolCard.vue'
+import BashLiveOutput from './sessions/BashLiveOutput.vue'
 import { isTaskCardTool } from '@/lib/taskToolCard'
 import { isTodoTool, todoItems, todoStats } from '@/lib/todoWriteCard'
 import { CollapsibleMessage } from '@/components/ui'
@@ -1278,6 +1279,7 @@ function toolResult(e: StreamEntry): unknown {
             </div>
             <pre class="text-2xs font-mono text-emerald-300/90 whitespace-pre-wrap break-words leading-relaxed"><span class="select-none text-emerald-500/60">$ </span>{{ bashInfo(entry.input).command }}</pre>
           </div>
+          <BashLiveOutput v-if="runId" :run-id="runId" :tool-use-id="entry.id" />
           <!-- Command output (stdout/stderr). -->
           <div v-if="entry.result" class="px-3 py-2 border-t border-border">
             <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">

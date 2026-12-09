@@ -25,6 +25,7 @@ import { useProjectsStore } from './projects'
 import { useFlagBoardStore } from './flagBoard'
 import { useRunMcpBlockedStore } from './runMcpBlocked'
 import { listenLateSteer } from './lateSteer'
+import { useRunTaskOutputStore } from './runTaskOutput'
 import { useUnreadRunsStore } from './unreadRuns'
 
 /** An assistant message calling a puppeteer MCP tool whose name matches `tool`. */
@@ -539,6 +540,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
 
     fns.push(
       await listen<unknown>(`run:event:${runId}`, (event) => {
+        useRunTaskOutputStore().observe(runId, event.payload)
         eventBuffer.push(event.payload)
         scheduleFlush()
       }),
@@ -600,6 +602,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
 
     fns.push(await useRunMcpBlockedStore().listenTo(runId))
     fns.push(await listenLateSteer(runId))
+    fns.push(await useRunTaskOutputStore().listenTo(runId))
 
     fns.push(
       await listen<unknown>(`run:bg_tasks:${runId}`, (event) => {
@@ -949,6 +952,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
   function discard(runId: string) {
     stopListening(runId)
     useRunMcpBlockedStore().forget(runId) // its MCP notice goes with the session
+    useRunTaskOutputStore().forget(runId)
     sessions.delete(runId)
     toolIndexes.delete(runId)
     lastTouched.delete(runId)

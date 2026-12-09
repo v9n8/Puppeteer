@@ -255,6 +255,8 @@ pub(super) async fn on_line(
                             // An MCP server Puppeteer does not manage was blocked.
                             (Some(v), "_puppeteer_mcp_blocked") => crate::runs::mcp_blocked::on_blocked(&app, &run_id, v),
                             (Some(v), "_puppeteer_mode_changed") => super::codex_plan_mode::on_mode_changed(&app, &run_id, v),
+                            // Live Bash output: shown only, never logged or forwarded.
+                            (Some(v), "_puppeteer_task_output") => crate::runs::task_output::on_output(&app, &run_id, v),
                             // The session is torn down for good (finished, or the
                             // engine died). Release stdin so the sidecar can exit,
                             // and make sure it does: a sidecar lingering here would

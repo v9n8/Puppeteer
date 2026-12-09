@@ -173,6 +173,7 @@ jobs:
           run sidecar test-large-result-hook.mjs
           run sidecar test-prompt-suggestions.mjs
           run sidecar test-elicitation.mjs
+          run sidecar test-task-output-tail.mjs
           # Pure (no codex binary): how the sidecar starts an npm codex.cmd on Windows.
           run sidecar-codex test-codex-launch.mjs
           # The Codex tests stand a .mjs fixture in for the codex binary, and Windows

@@ -17,6 +17,9 @@
 //                 way an interrupted turn does.
 //   bg-task     — the turn ends with a background task alive (`bash-1`);
 //                 `stopTask('bash-1')` empties the live set, another id rejects.
+//   task-output — a foreground Bash task (`bmock1`, tool use `toolu_tail`) runs
+//                 for MOCK_TAIL_MS (default 1500), then its tool result, then the
+//                 turn's result.
 //   verify-stop — a turn per input, scripted by MOCK_TURNS (JSON, one entry per
 //                 turn): `tools` [{ tool, command?, failed? }] go through the
 //                 tool hooks, then the Stop hook runs like the CLI's loop (after a
@@ -123,6 +126,16 @@ export function query({ prompt, options }) {
       yield { type: 'result', subtype: 'success' }
       await bashStopped
       yield { type: 'system', subtype: 'background_tasks_changed', tasks: [] }
+      while (!(await input.next()).done) { /* until stdin closes */ }
+      return
+    }
+    if (scenario === 'task-output') {
+      const tail = Number(process.env.MOCK_TAIL_MS || 1500)
+      yield { type: 'system', subtype: 'task_started', task_id: 'bmock1', tool_use_id: 'toolu_tail', description: 'echo', task_type: 'local_bash', is_backgrounded: false, session_id: 'mock-session' }
+      await new Promise((resolve) => setTimeout(resolve, tail))
+      yield { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_tail', content: 'done' }] } }
+      await new Promise((resolve) => setTimeout(resolve, tail / 2))
+      yield { type: 'result', subtype: 'success' }
       while (!(await input.next()).done) { /* until stdin closes */ }
       return
     }

@@ -64,6 +64,7 @@ import { dirname, join, resolve } from 'node:path'
 import { withRoutingCeiling } from './routing-hook.mjs'
 import { largeMcpResultOptions, withLargeMcpResults } from './large-result-hook.mjs'
 import { applyMcpLockdown } from './mcp-guard.mjs'
+import { createTaskOutputTail } from './task-output-tail.mjs'
 import { additionalDirectoriesFrom } from './run-dirs.mjs'
 import { onElicitation } from './elicitation.mjs'
 import { CHECK_COMMANDS, VERIFY_REASON, WRITE_COMMANDS } from './verify-patterns.mjs'
@@ -655,6 +656,7 @@ function startQuery(firstText, opts = {}, firstImages) {
   }
   // Only the servers above load or answer (a side task has its own lockdown).
   const mcpGuard = opts.noTools === true ? null : applyMcpLockdown(options, send)
+  const taskTail = opts.noTools === true ? null : createTaskOutputTail({ send, cwd: options.cwd || process.cwd() })
   const resume = opts.resume || process.env.PUPPETEER_RESUME_SESSION
   if (resume) options.resume = resume
   // Rewind: go on from this earlier entry of the session; what came after it
@@ -710,6 +712,7 @@ function startQuery(firstText, opts = {}, firstImages) {
         // Emit raw stream-json so the Rust drain parses it like the CLI output.
         process.stdout.write(JSON.stringify(message) + '\n')
         mcpGuard?.(message)
+        taskTail?.observe(message)
         // Snapshot plan usage once the session is live (at init the CLI is up
         // and the control channel works; by `result` it's already tearing down).
         // Fire-and-forget — NEVER await here: the control response is multiplexed
@@ -734,6 +737,7 @@ function startQuery(firstText, opts = {}, firstImages) {
     } finally {
       stopUsagePolling()
       await flushUsageCaptures()
+      taskTail?.close()
       // `code` mirrors the process exit code: non-zero = the session failed.
       send({ type: '_puppeteer_closed', code: failed ? 1 : 0 })
       exitAfterSession(failed ? 1 : 0)

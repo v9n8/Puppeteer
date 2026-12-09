@@ -79,6 +79,7 @@ pub mod steer_unwaited;
 pub mod step_marks;
 pub mod subagent_env;
 pub mod sync_gate;
+pub mod task_output;
 pub mod todo_tools;
 pub mod transcript;
 pub mod turn_cut;
