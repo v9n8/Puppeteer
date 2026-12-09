@@ -12,7 +12,8 @@
 //!   in it is used;
 //! - output goes to `<name>.log` in the project's dev-server log folder
 //!   (`.puppeteer/dev-servers/`, or under the home root: `DataRoot`), and the processes
-//!   holding that file open for writing are the server (`lsof`), whoever started
+//!   holding that file open for writing are the server (`dev_server_holders`:
+//!   `lsof`, `/proc` on Linux, the port's node on Windows), whoever started
 //!   it — so the agent's `dev_server_logs` / `dev_server_stop` find a server
 //!   started here, and this screen finds one the agent started;
 //! - a symlinked `.puppeteer`, log directory, log or config is never used.
@@ -24,6 +25,8 @@
 //! broker + shims a run gets. A second copy is refused while something writes
 //! the log or listens on the declared port.
 
+use super::dev_server_holders::{log_writers, not_running, port_taken, stop_targets};
+use super::dev_server_launch::{child_path, resolve_launch};
 use super::{ProcKind, ProcSpec};
 use crate::data_root::projects::dev_server_log_base;
 use crate::db::Db;
@@ -52,7 +55,6 @@ const MAX_COMMAND_LEN: usize = 120;
 
 /// Bytes of a log the screen reads (its end).
 const LOG_TAIL_BYTES: u64 = 64 * 1024;
-const LSOF_TIMEOUT: Duration = Duration::from_secs(5);
 const PORT_PROBE_TIMEOUT: Duration = Duration::from_millis(400);
 /// Grace between SIGTERM and SIGKILL on Stop.
 const STOP_GRACE: Duration = Duration::from_secs(3);
@@ -384,44 +386,6 @@ pub fn clean_env(parent: impl IntoIterator<Item = (OsString, OsString)>) -> Vec<
         .collect()
 }
 
-/// `lsof -F pa` output → pids holding the file open for writing (`w` / `u`
-/// access); a reader such as `tail -f` is not one. Never pid 1 or `me`.
-fn parse_lsof(out: &str, me: u32) -> Vec<u32> {
-    let mut pids = BTreeSet::new();
-    let mut pid = 0u32;
-    for line in out.lines() {
-        if let Some(p) = line.strip_prefix('p') {
-            pid = p.trim().parse().unwrap_or(0);
-        } else if let Some(mode) = line.strip_prefix('a') {
-            if mode.contains(['w', 'u']) && pid > 1 && pid != me {
-                pids.insert(pid);
-            }
-        }
-    }
-    pids.into_iter().collect()
-}
-
-/// Pids writing `file`: the processes its launch command started. `Some([])`
-/// when none, `None` when `lsof` cannot tell.
-pub async fn log_writers(file: &Path) -> Option<Vec<u32>> {
-    if !file.exists() {
-        return Some(Vec::new());
-    }
-    let out = tokio::process::Command::new("lsof").hide_console()
-        .args(["-F", "pa", "--"])
-        .arg(file)
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .kill_on_drop(true)
-        .output();
-    let out = tokio::time::timeout(LSOF_TIMEOUT, out).await.ok()?.ok()?;
-    // lsof exits 1 when nobody has the file open; anything else means it cannot tell.
-    match out.status.code() {
-        Some(0) | Some(1) => Some(parse_lsof(&String::from_utf8_lossy(&out.stdout), std::process::id())),
-        _ => None,
-    }
-}
-
 /// Whether something accepts connections on `port` (IPv4 or IPv6 loopback).
 pub async fn port_in_use(port: u16) -> bool {
     let probe = |host: &'static str| async move {
@@ -453,32 +417,6 @@ fn open_log(log: &Path) -> Result<std::fs::File, String> {
             .map_err(|e| format!("Cannot restrict {}: {e}", log.display()))?;
     }
     Ok(file)
-}
-
-fn already_running(entry: &DevServer, pids: &[u32]) -> String {
-    let pids: Vec<String> = pids.iter().map(u32::to_string).collect();
-    format!(
-        "\"{}\" is already running (pid {}{}). A second copy would fight for the same port and log.",
-        entry.name,
-        pids.join(", "),
-        entry.port.map(|p| format!(", port {p}")).unwrap_or_default()
-    )
-}
-
-/// `live`: the pid of the copy started here; `writers`: [`log_writers`].
-fn not_running(entry: &DevServer, live: Option<u32>, writers: Option<Vec<u32>>) -> Result<(), String> {
-    if let Some(pid) = live {
-        return Err(already_running(entry, &[pid]));
-    }
-    match writers {
-        Some(pids) if !pids.is_empty() => Err(already_running(entry, &pids)),
-        Some(_) => Ok(()),
-        // Start truncates the log: a copy lsof could not see would lose it.
-        None => Err(format!(
-            "Cannot tell whether \"{}\" is already running: lsof did not answer for its log. Stop it, or delete the log if nothing runs, then start again.",
-            entry.name
-        )),
-    }
 }
 
 /// Dev servers this app started, and the lock that keeps two Starts apart.
@@ -517,7 +455,7 @@ impl DevServers {
         let log = log_path(&root, &entry.name);
         assert_local_path(&dev_server_log_base(&root), &log)?;
         let live = self.live_pid(&log);
-        not_running(entry, live, log_writers(&log).await)?;
+        not_running(entry, live, log_writers(&log, entry).await)?;
         if let Some(port) = entry.port {
             if let Some(pid) = self.live_on_port(port) {
                 return Err(format!(
@@ -526,13 +464,13 @@ impl DevServers {
                 ));
             }
             if port_in_use(port).await {
-                return Err(format!(
-                    "Port {port} is already in use by a process Puppeteer did not start, so \"{}\" would not come up.",
-                    entry.name
-                ));
+                return Err(port_taken(&entry.name, port).await);
             }
         }
         let cwd = real_entry_cwd(&root, entry)?;
+        // Before the log is truncated: a command that is not there starts nothing.
+        let path = child_path(&env).or_else(|| std::env::var_os("PATH"));
+        let run = resolve_launch(&entry.command, path.as_deref(), &crate::runs::bin_locations::path_exts_here())?;
         if let Some(dir) = log.parent() {
             std::fs::create_dir_all(dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
         }
@@ -540,9 +478,10 @@ impl DevServers {
         let out = open_log(&log)?;
         let err = out.try_clone().map_err(|e| e.to_string())?;
         let mut child = {
-            let mut cmd = tokio::process::Command::new(&entry.command);
+            let mut cmd = tokio::process::Command::new(&run.program);
             cmd.hide_console();
-            cmd.args(&entry.args)
+            cmd.args(&run.pre_args)
+                .args(&entry.args)
                 .current_dir(&cwd)
                 .env_clear()
                 .envs(env)
@@ -580,17 +519,7 @@ impl DevServers {
         let log = log_path(&root, &entry.name);
         assert_local_path(&dev_server_log_base(&root), &log)?;
         let own = self.live_pid(&log);
-        let writers = log_writers(&log).await;
-        if writers.is_none() && own.is_none() {
-            return Err(format!("Cannot find the processes of \"{}\": lsof is not available.", entry.name));
-        }
-        let mut pids = writers.unwrap_or_default();
-        if let Some(p) = own.filter(|p| !pids.contains(p)) {
-            pids.push(p);
-        }
-        if pids.is_empty() {
-            return Err(format!("\"{}\" is not running from its declared command.", entry.name));
-        }
+        let pids = stop_targets(entry, own, log_writers(&log, entry).await)?;
         let targets = pids.into_iter().map(|p| (p, String::new())).collect();
         Ok(super::terminate(targets, own.into_iter().collect(), false, STOP_GRACE).await)
     }
@@ -688,7 +617,7 @@ pub struct DevServerView {
     /// The exact command Start runs.
     pub launch: String,
     pub log: String,
-    /// Writers of the log; `None` when `lsof` cannot tell.
+    /// Writers of the log; `None` when this system cannot tell.
     pub pids: Option<Vec<u32>>,
     pub port_busy: Option<bool>,
     /// `running` | `port_busy` | `unknown` | `stopped`.
@@ -763,7 +692,7 @@ pub async fn devserver_list(
     for entry in config.servers {
         let log = log_path(&root, &entry.name);
         assert_local_path(&dev_server_log_base(&root), &log)?;
-        let mut pids = log_writers(&log).await;
+        let mut pids = log_writers(&log, &entry).await;
         if let (Some(p), Some(own)) = (pids.as_mut(), state.live_pid(&log)) {
             if !p.contains(&own) {
                 p.push(own);
@@ -1031,12 +960,6 @@ mod tests {
     }
 
     #[test]
-    fn lsof_writers_only() {
-        let out = "p100\nf1\naw\nf2\nau\np200\nf3\nar\np1\naw\np300\nf9\nau\n";
-        assert_eq!(parse_lsof(out, 300), [100]);
-    }
-
-    #[test]
     fn strips_ansi_and_redraws() {
         assert_eq!(strip_ansi("\x1b[31mERROR\x1b[0m x\r\nnext"), "ERROR x\nnext");
         assert_eq!(strip_ansi("10%\r50%\r100%"), "100%");
@@ -1076,7 +999,7 @@ mod tests {
         let pid = servers.start(&r.0, &sleeper(), env.clone(), None).await.unwrap();
         let log = log_path(&r.0, "web");
         assert!(log.is_file());
-        if let Some(writers) = log_writers(&log).await {
+        if let Some(writers) = log_writers(&log, &sleeper()).await {
             assert_eq!(writers, [pid], "the server writes its log; the app does not");
         }
         let err = servers.start(&r.0, &sleeper(), env.clone(), None).await.unwrap_err();
@@ -1084,7 +1007,7 @@ mod tests {
 
         // Started by someone else (the agent's shell): still found by its log.
         let other = DevServers::default();
-        if log_writers(&log).await.is_some() {
+        if log_writers(&log, &sleeper()).await.is_some() {
             let err = other.start(&r.0, &sleeper(), env, None).await.unwrap_err();
             assert!(err.contains("already running"), "{err}");
         }
@@ -1121,18 +1044,6 @@ mod tests {
         for secret in ["GH_TOKEN", "AWS_", "ghp_from_parent", "aws_from_parent"] {
             assert!(!log.contains(secret), "{secret} leaked: {log}");
         }
-    }
-
-    // Start opens the log with truncate: when lsof cannot tell whether a copy
-    // writes it, going on would wipe the log of a running server.
-    #[test]
-    fn start_is_refused_when_lsof_cannot_tell() {
-        let e = sleeper();
-        assert!(not_running(&e, None, Some(vec![])).is_ok());
-        assert!(not_running(&e, None, Some(vec![42])).unwrap_err().contains("already running"));
-        assert!(not_running(&e, Some(7), None).unwrap_err().contains("already running"));
-        let err = not_running(&e, None, None).unwrap_err();
-        assert!(err.contains("lsof"), "{err}");
     }
 
     #[test]

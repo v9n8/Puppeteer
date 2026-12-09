@@ -62,6 +62,12 @@ pub(crate) fn shim_entry(shim: &Path) -> Result<Option<PathBuf>, String> {
         .ok_or_else(|| format!("Codex at {} is an npm launcher Puppeteer cannot start: {SHIM_HINT}.", shim.display()))
 }
 
+/// The script any npm / pnpm / yarn shim runs (a dev server's `pnpm.cmd`), or
+/// `None`: no Codex-only fallback.
+pub(crate) fn shim_script(shim: &Path) -> Option<PathBuf> {
+    follow(shim, MAX_HOPS)
+}
+
 /// The script a shim's text names, through up to `hops` further shims.
 fn follow(shim: &Path, hops: usize) -> Option<PathBuf> {
     let text = std::fs::read(shim).ok()?;

@@ -1,0 +1,14 @@
+
+Active Connections
+
+  Proto  Local Address          Foreign Address        State           PID
+  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING       1044
+  TCP    127.0.0.1:5173         0.0.0.0:0              LISTENING       7400
+  TCP    127.0.0.1:5173         127.0.0.1:50123        ESTABLISHED     7400
+  TCP    127.0.0.1:50123        127.0.0.1:5173         ESTABLISHED     9100
+  TCP    0.0.0.0:3000           0.0.0.0:0              ABHÖREN         8800
+  TCP    [::]:135               [::]:0                 LISTENING       1044
+  TCP    [::1]:5173             [::]:0                 LISTENING       7400
+  TCP    [::1]:8080             [::]:0                 LISTENING       6200
+  TCP    garbled
+  UDP    0.0.0.0:5353           *:*                                    2200

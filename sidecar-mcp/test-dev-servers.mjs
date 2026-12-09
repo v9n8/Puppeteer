@@ -37,10 +37,10 @@ import {
   resolveEntryCwd,
 } from './lib/dev-servers.mjs';
 
-// Dev servers are found with `lsof` and launched by a POSIX shell command line: no
-// Windows support yet.
+// The launch command is a POSIX shell command line, so this end-to-end test runs off
+// Windows; the Windows lookups and Stop are in test-dev-server-holders.mjs.
 if (process.platform === 'win32') {
-  process.stdout.write('Skipped: dev servers need lsof and a POSIX shell.\n');
+  process.stdout.write('Skipped: the launch command needs a POSIX shell.\n');
   process.exit(0);
 }
 
@@ -276,14 +276,14 @@ chmodSync(webLog, 0o644);
 r = await call('dev_server_start', { name: 'web' });
 check(!isError(r) && modeOf(webLog) === 0o600, 'start: an existing log is made private again');
 
-// lsof cannot tell who writes the log: the command's `>` would wipe a running copy's log.
+// Nobody can tell who writes the log (macOS: lsof fails): start goes on and says the log
+// of an unseen copy would be overwritten. Linux reads /proc and needs no lsof.
 const stubBin = realpathSync(mkdtempSync(join(tmpdir(), 'puppeteer-dev-servers-bin-')));
 writeFileSync(join(stubBin, 'lsof'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
 writeFileSync(webLog, 'output of a running copy\n');
-chmodSync(webLog, 0o644);
 r = await call('dev_server_start', { name: 'web' }, { PATH: `${stubBin}:${process.env.PATH}` });
-check(isError(r) && /lsof/.test(text(r)) && !text(r).includes(command), 'lsof cannot tell: start refuses, no command');
-check(readFileSync(webLog, 'utf8') === 'output of a running copy\n' && modeOf(webLog) === 0o644, 'lsof cannot tell: the log is untouched');
+check(!isError(r) && text(r).includes(command), 'lsof cannot tell: start still returns the command');
+check(/Could not check for another copy/.test(text(r)) === (process.platform === 'darwin'), 'lsof cannot tell: the start text says so (macOS only; Linux reads /proc)');
 // No lsof at all and no log yet: nothing can be writing it, the first start goes on.
 rmSync(webLog);
 r = await call('dev_server_start', { name: 'web' }, { PATH: join(stubBin, 'missing') });

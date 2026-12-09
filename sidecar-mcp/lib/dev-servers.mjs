@@ -16,14 +16,17 @@
 // output to `.puppeteer/dev-servers/<name>.log` (in the home layout the app names another
 // folder, PUPPETEER_DEV_SERVER_LOG_DIR; the config file stays in the repo). That file is how a server is found
 // again: the processes holding it open for writing are the ones this command started
-// (`lsof`), whichever engine ran it. Its declared port tells whether something else
+// (lib/dev-server-holders.mjs: `lsof`, `/proc` on Linux, the port's node on Windows),
+// whichever engine ran it. Its declared port tells whether something else
 // already listens there.
 
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { logWriters, ownerSuffix, portOwners, stopError, stopPids, uncheckedNote, unknownReason } from './dev-server-holders.mjs';
+
+export { logWriters };
 
 const CONFIG_DIR = '.puppeteer';
 const CONFIG_FILE = 'dev-servers.json';
@@ -272,29 +275,6 @@ export const CONFIG_EXAMPLE = JSON.stringify(
 
 // ---- Processes ----------------------------------------------------------------------
 
-/**
- * Pids holding `file` open for writing: the processes its launch command started
- * (a `tail -f` only reads it). `[]` when none, `null` when `lsof` cannot tell.
- */
-export function logWriters(file) {
-  if (!fs.existsSync(file)) return [];
-  let out;
-  try {
-    out = execFileSync('lsof', ['-F', 'pa', '--', file], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
-  } catch (e) {
-    // lsof exits 1 when nobody has the file open; anything else means it cannot tell.
-    if (e.status !== 1) return null;
-    out = e.stdout || '';
-  }
-  const pids = new Set();
-  let pid = 0;
-  for (const line of out.split('\n')) {
-    if (line.startsWith('p')) pid = Number(line.slice(1));
-    else if (line.startsWith('a') && /[wu]/.test(line) && Number.isInteger(pid) && pid > 1 && pid !== process.pid) pids.add(pid);
-  }
-  return [...pids].sort((a, b) => a - b);
-}
-
 /** Whether something accepts connections on `port` (IPv4 or IPv6 loopback). */
 async function portInUse(port) {
   const probe = (host) =>
@@ -324,7 +304,7 @@ const alive = (pid) => {
 async function view(root, entry) {
   const log = devServerLogPath(root, entry.name);
   assertLocalPath(devServerLogBase(root), log);
-  const pids = logWriters(log);
+  const pids = logWriters(log, entry);
   return {
     ...entry,
     cwdAbs: resolveEntryCwd(root, entry),
@@ -338,7 +318,7 @@ async function view(root, entry) {
 function statusOf(v) {
   if (v.pids?.length) return 'running';
   if (v.portBusy) return `port ${v.port} in use by a process this tool did not start`;
-  if (v.pids === null && v.port == null) return 'unknown (lsof unavailable, no port declared)';
+  if (v.pids === null && v.port == null) return `unknown (${unknownReason()}, no port declared)`;
   return 'stopped';
 }
 
@@ -491,16 +471,11 @@ async function start({ name }) {
       `dev_server_logs({ name: "${v.name}" }) or stop it with dev_server_stop({ name: "${v.name}" }).`
     );
   }
-  // The command's `>` truncates the log: a copy lsof could not see would lose it.
-  if (v.pids === null) {
-    throw new Error(
-      `Cannot tell whether "${v.name}" is already running: lsof did not answer for its log. ` +
-        'Ask the user to stop it, or to delete the log if nothing runs, then start again.',
-    );
-  }
+  // Nobody can tell who writes the log (`v.pids === null`): go on, and say so below; the
+  // port check still refuses a copy that listens.
   if (v.portBusy) {
     throw new Error(
-      `Port ${v.port} is already in use by a process this tool did not start, so "${v.name}" would not come up. ` +
+      `Port ${v.port} is already in use by a process this tool did not start${ownerSuffix(portOwners(v.port))}, so "${v.name}" would not come up. ` +
         'Ask the user what holds the port before starting anything.',
     );
   }
@@ -522,7 +497,8 @@ async function start({ name }) {
     `so the user approves it (Claude: Bash with run_in_background: true; a shell tool with no background option: ` +
     `append " &"):\n\n${v.launch}\n\n` +
     `Working directory: ${v.cwdAbs}${v.port != null ? `\nExpected port: ${v.port}` : ''}\n` +
-    `Run it verbatim: its output goes to ${v.log}, which is how dev_server_logs and dev_server_stop find it.`
+    `Run it verbatim: its output goes to ${v.log}, which is how dev_server_logs and dev_server_stop find it.` +
+    uncheckedNote(v)
   );
 }
 
@@ -551,25 +527,14 @@ const STOP_WAIT_MS = 3000;
 
 async function stop({ name }) {
   const { view: v } = await lookup(name);
-  if (v.pids === null) throw new Error(`Cannot find the processes of "${v.name}": lsof is not available.`);
-  if (!v.pids.length) {
-    throw new Error(
-      `"${v.name}" is not running from its declared command.` +
-        (v.portBusy ? ` Port ${v.port} is in use by a process this tool did not start; it is left alone.` : ''),
-    );
-  }
-  for (const pid of v.pids) {
-    try {
-      process.kill(pid, 'SIGTERM');
-    } catch {
-      // Already gone.
-    }
-  }
+  const error = stopError(v);
+  if (error) throw new Error(error);
+  stopPids(v.pids);
   const deadline = Date.now() + STOP_WAIT_MS;
   while (v.pids.some(alive) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
   const left = v.pids.filter(alive);
   return left.length
-    ? `Sent SIGTERM to "${v.name}" (pid ${v.pids.join(', ')}); pid ${left.join(', ')} still running after ${STOP_WAIT_MS / 1000} s.`
+    ? `Asked "${v.name}" to stop (pid ${v.pids.join(', ')}); pid ${left.join(', ')} still running after ${STOP_WAIT_MS / 1000} s.`
     : `Stopped dev server "${v.name}" (pid ${v.pids.join(', ')}).`;
 }
 
