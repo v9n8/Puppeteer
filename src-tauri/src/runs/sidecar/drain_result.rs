@@ -45,6 +45,7 @@ pub(super) async fn on_result(
     mut log_file: &mut crate::runs::log_flusher::LogFlusher,
     steer_hold: &mut Option<tokio::time::Instant>,
 ) -> bool {
+                                    crate::runs::precompact::on_turn_end(app, db_pool, run_id, engine, v).await;
                                     let usage_recorded = capture_usage(
                                         &db_pool, &run_id, &project_id, &project_name,
                                         &engine, last_model.as_deref(), cli_version.as_deref(),

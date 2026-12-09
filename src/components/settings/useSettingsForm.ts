@@ -43,6 +43,7 @@ export interface AppSettings {
   claude_subagent_model: string
   claude_subagent_effort: string
   claude_auto_compact_window: string
+  claude_precompact_before_expiry: string
   claude_verify_on_stop_watched: string
   /** QO-06 routing switches (Settings › Routing): "true" | "false". */
   'routing.policy_enabled': string
@@ -119,6 +120,7 @@ export function createSettingsForm(): SettingsForm {
     claude_subagent_model: '',
     claude_subagent_effort: 'medium',
     claude_auto_compact_window: DEFAULT_COMPACT_WINDOW,
+    claude_precompact_before_expiry: 'false',
     claude_verify_on_stop_watched: 'false',
     'routing.policy_enabled': 'true',
     'routing.escalation_enabled': 'true',

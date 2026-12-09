@@ -11,6 +11,9 @@ import { subagentFlags } from './subagentGroups'
 import { PROMPT_SUGGESTION_TYPE, applyPromptSuggestion } from './promptSuggestion'
 import { parseSlashMeta, type SlashMeta } from './codexSlash'
 
+/** The record the app writes after its own `/compact` before the cache expired (TR-16, `runs/precompact.rs`). */
+export const AUTO_COMPACT_TYPE = '_puppeteer_auto_compact'
+
 export { parseIdeContext } from './streamUserMessage'
 export type { IdeContextItem, ImageAttachment } from './streamUserMessage'
 export { settlePartials } from './streamPartials'
@@ -80,6 +83,8 @@ export type StreamEntry =
   | { kind: 'worker_results'; workers: WorkerResult[]; nudge?: string }
   /** The turn above was cut short (V3-29): a one-line mark, not a message. */
   | ({ kind: 'turn_cut' } & TurnCut)
+  /** The app sent `/compact` by itself before the cache expired (TR-16): a one-line mark. */
+  | { kind: 'auto_compact' }
   | {
       kind: 'tool'
       id: string
@@ -319,6 +324,11 @@ export function applyStreamEvent(
 
   if (type === TURN_CUT_TYPE) {
     state.entries.push({ kind: 'turn_cut', ...parseTurnCut(e) })
+    return
+  }
+
+  if (type === AUTO_COMPACT_TYPE) {
+    state.entries.push({ kind: 'auto_compact' })
     return
   }
 

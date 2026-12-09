@@ -1,5 +1,5 @@
 //! A message the app sends to a session by itself (TR-06's continue after a
-//! quota reset), through the same path as the user's follow-up: budget guard,
+//! quota reset, TR-16's `/compact` before the cache expires), through the same path as the user's follow-up: budget guard,
 //! account and permission mode apply, and the turn shows in the log as usual.
 //!
 //! [`cancel_pending`] is the one hook every send to a run goes through (the
@@ -150,9 +150,11 @@ pub async fn send(app: &AppHandle, run_id: &str, text: &str, mode: Option<String
     AUTOMATIC.scope((), message).await.map(|_| ())
 }
 
-/// Drop every automatic send still waiting on `run_id`.
+/// Drop every automatic send still waiting on `run_id`. An automatic send
+/// passes here too, so one feature's send drops the other's (D-B11).
 pub async fn cancel_pending(db: &Db, run_id: &str) {
     crate::runs::limit_resume::cancel(db, run_id).await;
+    crate::runs::precompact::cancel(run_id);
 }
 
 #[cfg(test)]

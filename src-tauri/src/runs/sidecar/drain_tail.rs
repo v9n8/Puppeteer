@@ -108,6 +108,7 @@ pub(super) async fn finish_drain(
             .flatten()
             .unwrap_or_default();
     crate::runs::limit_resume::on_run_end(&app, &db_pool, &run_id, end_reason.as_deref()).await;
+    crate::runs::precompact::forget_observed(&run_id);
     if let Some(bus) = &remote_bus {
         bus.publish(crate::remote::RemoteRunEvent::Done {
             run_id: run_id.clone(),

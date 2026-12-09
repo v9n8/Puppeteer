@@ -299,7 +299,7 @@ fn every_launch_site_is_reviewed() {
         ("conductor/wake.rs", 1, "wake: the mode the conductor launched with"),
         ("runs/routing/escalate.rs", 1, "escalation: keeps the worker's mode; a remote turn: relay_origin"),
         ("schedules/runner.rs", 1, "schedules: switching one on is local-only"),
-        ("runs/auto_send.rs", 1, "continue after a quota reset: the stored mode, gated when a paired device arms it (limit_resume)"),
+        ("runs/auto_send.rs", 1, "continue after a quota reset: the stored mode, gated when a paired device arms it (limit_resume); /compact before the cache expires: local-only setting (precompact)"),
     ];
     fn walk(dir: &std::path::Path, root: &std::path::Path, out: &mut Vec<(String, usize)>) {
         for entry in std::fs::read_dir(dir).unwrap().flatten() {

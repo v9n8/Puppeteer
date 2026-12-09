@@ -1,0 +1,5 @@
+{
+  "settingLabel": "Compact automatically before the cache expires",
+  "settingHint": "When a Claude session of 200k tokens or more sits idle, Puppeteer sends /compact two minutes before its prompt cache expires, so the next message does not re-read the whole context uncached. Cost if you never come back: one cached read and the summary. Nothing is sent while a turn, a permission question or a background task is open, past the quota warning tier, or after you send a message yourself.",
+  "mark": "Sent /compact automatically before the cache expired"
+}

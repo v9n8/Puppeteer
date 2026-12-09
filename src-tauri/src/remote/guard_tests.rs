@@ -418,6 +418,8 @@ fn remote_settings_are_all_but_remote_controls_own_and_feature_switches() {
         "quota_stop_running",
         // Continuing a session by itself after the quota resets (TR-06).
         "quota_auto_resume",
+        // Compacting a session by itself before its cache expires (TR-16).
+        "claude_precompact_before_expiry",
         // The limits on unattended turns (AC-23), Remote Control starts included.
         "unattended_max_turns",
         "unattended_max_minutes",

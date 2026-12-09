@@ -50,6 +50,9 @@ pub struct AppSettings {
     /// Auto-compact ceiling of a Claude session, e.g. "400k"; "" = off (the
     /// CLI's own window); no row = `runs::compact_window::DEFAULT`.
     pub claude_auto_compact_window: String,
+    /// "true" = send `/compact` shortly before a large Claude session's cache
+    /// expires; "false" (default). See `runs::precompact`.
+    pub claude_precompact_before_expiry: String,
     /// "true" = a Claude run somebody watches gets the verify-on-stop hook too;
     /// unset / "false" = only workers and unattended turns. See `runs::verify_on_stop`.
     pub claude_verify_on_stop_watched: String,
@@ -185,6 +188,7 @@ pub const PORTABLE_SETTING_KEYS: &[&str] = &[
     "claude_subagent_model",
     "claude_subagent_effort",
     "claude_auto_compact_window",
+    "claude_precompact_before_expiry",
     "claude_verify_on_stop_watched",
     // QO-06 routing switches (`runs::routing::policy`, `runs::routing::escalate`).
     "routing.policy_enabled",
@@ -268,6 +272,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
         claude_subagent_model: String::new(),
         claude_subagent_effort: crate::runs::subagent_env::DEFAULT_EFFORT.to_string(),
         claude_auto_compact_window: crate::runs::compact_window::DEFAULT.to_string(),
+        claude_precompact_before_expiry: "false".to_string(),
         claude_verify_on_stop_watched: "false".to_string(),
         routing_policy_enabled: "true".to_string(),
         routing_escalation_enabled: "true".to_string(),
@@ -329,6 +334,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
             "claude_subagent_model" => settings.claude_subagent_model = value,
             "claude_subagent_effort" => settings.claude_subagent_effort = value,
             "claude_auto_compact_window" => settings.claude_auto_compact_window = value,
+            crate::runs::precompact::SETTING => settings.claude_precompact_before_expiry = value,
             crate::runs::verify_on_stop::SETTING => settings.claude_verify_on_stop_watched = value,
             "routing.policy_enabled" => settings.routing_policy_enabled = value,
             "routing.escalation_enabled" => settings.routing_escalation_enabled = value,
@@ -439,6 +445,7 @@ pub async fn update_setting(
         return crate::features::commands::write_legacy(&app, db.inner(), set_setting(db.inner(), &key, &value)).await;
     }
     set_setting(db.inner(), &key, &value).await?;
+    crate::runs::precompact::on_setting_changed(&key, &value);
     // A remote desktop's own `emit` stays among its own windows (`src/lib/ipc/event.ts`), and
     // the bridge refuses `plugin:event|emit` anyway, so the windows open here would keep the
     // old value until they reload: tell them from here.

@@ -94,6 +94,9 @@ function commitCompactWindow() {
   settings.value.claude_auto_compact_window = v
 }
 
+// TR-16 (runs::precompact): send /compact shortly before a large session's cache expires. Off by default.
+const precompact = computed(() => settings.value.claude_precompact_before_expiry === 'true')
+
 // Verify-on-stop for a watched Claude run (runs::verify_on_stop): off until turned on.
 const verifyOnStop = computed(() => settings.value.claude_verify_on_stop_watched === 'true')
 
@@ -228,6 +231,16 @@ const styleOptions = computed(() => {
             @change="commitCompactWindow"
           />
           <p v-if="compactError" class="text-2xs text-destructive">{{ compactError }}</p>
+        </div>
+      </SettingsRow>
+      <SettingsRow search-id="ai-precompact" :label="t('precompact.settingLabel')" :hint="t('precompact.settingHint')">
+        <div class="flex min-[901px]:justify-end">
+          <ToggleSwitch
+            size="md"
+            :checked="precompact"
+            :label="t('precompact.settingLabel')"
+            @toggle="settings.claude_precompact_before_expiry = precompact ? 'false' : 'true'"
+          />
         </div>
       </SettingsRow>
       <SettingsRow search-id="ai-verifyOnStop" :label="t('settings.ai.verifyOnStop')" :hint="t('settings.ai.verifyOnStopHint')">

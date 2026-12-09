@@ -1,0 +1,5 @@
+{
+  "settingLabel": "Tự nén trước khi cache hết hạn",
+  "settingHint": "Khi một session Claude từ 200k token trở lên đang rảnh, Puppeteer gửi /compact hai phút trước khi prompt cache hết hạn, để tin nhắn tới không phải đọc lại toàn bộ context mà không có cache. Chi phí nếu bạn không quay lại: một lần đọc cache và phần tóm tắt. Không gửi gì khi còn một lượt đang chạy, một câu hỏi quyền hay một tác vụ nền, khi đã qua ngưỡng cảnh báo quota, hoặc khi bạn đã tự gửi tin nhắn.",
+  "mark": "Đã tự gửi /compact trước khi cache hết hạn"
+}

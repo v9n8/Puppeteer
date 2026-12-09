@@ -940,7 +940,7 @@ fn weekly_window(snapshot: &serde_json::Value, stale_secs: i64) -> Option<PlanWi
 }
 
 /// `quota_warn_percent` as a threshold: 0 (off) when empty or not a number.
-fn parse_quota_warn_percent(value: &str) -> i64 {
+pub(crate) fn parse_quota_warn_percent(value: &str) -> i64 {
     value.trim().parse::<i64>().unwrap_or(0).clamp(0, 100)
 }
 

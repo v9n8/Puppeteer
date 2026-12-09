@@ -46,7 +46,7 @@ pub fn emit_prompts(app: &AppHandle, run_id: &str) {
 
 /// The record types pushed from outside the drain. Everything else in the
 /// buffer the drain wrote itself and has already emitted.
-const TYPES: [&str; 2] = [super::turn_cut::MARKER, crate::conductor::worker_results::RECORD_TYPE];
+const TYPES: [&str; 3] = [super::turn_cut::MARKER, crate::conductor::worker_results::RECORD_TYPE, super::precompact::MARKER];
 
 /// How far into the run's log the drain has looked: a log offset, which the
 /// buffer dropping what it flushed does not move.

@@ -212,7 +212,8 @@ pub fn gated<R: Runtime>(handler: impl Fn(Invoke<R>) -> bool + Send + Sync + 'st
 /// switch, which gates that MCP together with `integrations.google`, and the
 /// switch that stops running sessions at the quota block tier (it kills
 /// sessions on this machine mid-turn) and whether a session continues by
-/// itself after the quota resets (it starts a turn nobody asked for), and the limits on unattended turns
+/// itself after the quota resets or compacts before its cache expires (each
+/// starts a turn nobody asked for), and the limits on unattended turns
 /// (`runs::unattended`): a session Remote Control starts is one, so a
 /// controller must not lift its own limits. The desktop notification switches
 /// (`desktop_notify`) too: a controller must not silence what this machine
@@ -228,6 +229,7 @@ pub fn remote_may_set_setting(key: &str) -> bool {
         && key != "mcp_builtin_google_enabled"
         && key != crate::runs::quota_stop::SETTING
         && key != crate::runs::limit_resume::SETTING
+        && key != crate::runs::precompact::SETTING
         && key != crate::runs::unattended::MAX_TURNS_SETTING
         && key != crate::runs::unattended::MAX_MINUTES_SETTING
         && key != "desktop_notify"

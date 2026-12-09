@@ -765,3 +765,26 @@ async fn quota_auto_resume_travels_but_not_into_a_remote_import() {
     import_settings(&remote, &settings_bundle(exported), true, &mut report).await;
     assert_eq!(setting(&remote, key).await, None);
 }
+
+/// TR-16: "compact before the cache expires" travels with a backup and not
+/// into a remote import, like the other switches that start turns unasked.
+#[tokio::test]
+async fn precompact_setting_travels_but_not_into_a_remote_import() {
+    use crate::commands::settings::{is_portable_setting, set_setting};
+    let key = crate::runs::precompact::SETTING;
+    assert!(is_portable_setting(key));
+    let db = test_db().await;
+    set_setting(&db, key, "true").await.unwrap();
+    let exported = collect_settings(&db).await.unwrap();
+    assert_eq!(exported.get(key).map(String::as_str), Some("true"));
+
+    let target = test_db().await;
+    let mut report = ImportReport::default();
+    import_settings(&target, &settings_bundle(exported.clone()), false, &mut report).await;
+    assert_eq!(setting(&target, key).await.as_deref(), Some("true"));
+
+    let remote = test_db().await;
+    let mut report = ImportReport::default();
+    import_settings(&remote, &settings_bundle(exported), true, &mut report).await;
+    assert_eq!(setting(&remote, key).await, None);
+}

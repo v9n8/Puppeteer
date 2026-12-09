@@ -23,6 +23,7 @@ import SubagentGroup from './sessions/SubagentGroup.vue'
 import SubagentLateMark from './sessions/SubagentLateMark.vue'
 import WorkerResultCards from './conductor/WorkerResultCards.vue'
 import TurnCutMark from './sessions/TurnCutMark.vue'
+import AutoCompactMark from './sessions/AutoCompactMark.vue'
 import ThinkingBlock from './sessions/ThinkingBlock.vue'
 import LocalCommandMark from './sessions/LocalCommandMark.vue'
 import PromptImages from './sessions/PromptImages.vue'
@@ -1183,6 +1184,7 @@ function toolResult(e: StreamEntry): unknown {
 
       <WorkerResultCards v-else-if="entry.kind === 'worker_results'" :workers="entry.workers" :nudge="entry.nudge" />
       <TurnCutMark v-else-if="entry.kind === 'turn_cut'" :cut="entry" />
+      <AutoCompactMark v-else-if="entry.kind === 'auto_compact'" />
       <!-- Harness-injected message (skill, nudge, meta): a slim marker the user can expand. -->
       <div v-else-if="entry.kind === 'injected'" class="my-1.5 flex flex-col items-start gap-1">
         <button
