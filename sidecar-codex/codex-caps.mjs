@@ -22,10 +22,15 @@
 //   are marked as there for the releases read, 0.133 to 0.154, and tried on any other.
 //   skills/list and plugin/list (the `/` list, slash-catalog.mjs) are in all three
 //   lists too, and marked the same way.
+//   thread/backgroundTerminals/list and /terminate (bg-terminals.mjs) are in the
+//   0.154 list and not in 0.133's (which has /clean only): marked as there from
+//   0.154, missing for 0.133, and not known for the releases between.
 export function codexCaps(version) {
   const m = /^(\d+)\.(\d+)\./.exec(version || '')
   const upTo133 = !!m && Number(m[1]) === 0 && Number(m[2]) >= 1 && Number(m[2]) <= 133
   const is133 = !!m && Number(m[1]) === 0 && Number(m[2]) === 133
+  const from154 = !!m && Number(m[1]) === 0 && Number(m[2]) >= 154
+  const bgTerminals = from154 ? true : is133 ? false : null
   const slash = !!m && Number(m[1]) === 0 && Number(m[2]) >= 133 && Number(m[2]) <= 154 ? true : null
   return {
     'thread/rollback': upTo133 ? true : null,
@@ -35,6 +40,8 @@ export function codexCaps(version) {
     'review/start': slash,
     'skills/list': slash,
     'plugin/list': slash,
+    'thread/backgroundTerminals/list': bgTerminals,
+    'thread/backgroundTerminals/terminate': bgTerminals,
   }
 }
 

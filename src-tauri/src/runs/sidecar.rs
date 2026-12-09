@@ -35,6 +35,8 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{ChildStderr, ChildStdout};
 use tokio::sync::Mutex as TokioMutex;
+#[cfg(test)]
+mod codex_bg_tests;
 mod drain_line;
 mod drain_result;
 mod drain_tail;

@@ -47,6 +47,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, realpathSync, writeFileSync, writeSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { createBgTerminals } from './bg-terminals.mjs'
 import { codexCaps, rewindMethods, unknownMethod } from './codex-caps.mjs'
 import { codexLaunch } from './codex-launch.mjs'
 import { compactLimitArgs, rootsConfig, sandboxPolicyObject, writableRoots } from './codex-config.mjs'
@@ -434,6 +435,7 @@ function rpcError(id, message) {
 const permWaiters = new Map() // requestId → { rpcId, command, kind, ... }
 const slashes = slashCatalogFor({ noTools: NO_TOOLS, cwd: CWD, args: mcpConfig.args, request, note, out })
 const modes = createModes({ initial: PERMISSION_MODE, noTools: NO_TOOLS, env: process.env, cwd: CWD, request, note, ctrl, resumedFromPlan: !!RESUME_THREAD && process.env.PUPPETEER_CODEX_RESUMED_FROM_PLAN === '1' })
+const terminals = createBgTerminals({ request, out, getThreadId: () => threadId })
 const plan = createPlanApproval({ ctrl, out, nonce: PROC_NONCE, waiters: permWaiters, startTurn: (t, mode, started) => runPrompt(t, null, null, mode, started) })
 const subs = createSubAgents()
 // Commands the user denied — so the matching commandExecution item renders as
@@ -1282,7 +1284,7 @@ function onServerMessage(msg) {
       case 'account/rateLimits/updated':
         emitCodexRateLimits(p)
         break
-      case 'turn/completed': modelFallback.retry(p) ? startTurn(...modelFallback.args) : endTurn(p); break
+      case 'turn/completed': modelFallback.retry(p) ? startTurn(...modelFallback.args) : terminals.atTurnEnd(() => endTurn(p)); break
       case 'error': {
         const text = p.error ? describeTurnError(p.error) : (typeof p === 'string' ? p : JSON.stringify(p))
         // willRetry: codex reconnects on its own ("Reconnecting... 2/5") and the
@@ -1828,6 +1830,7 @@ function handleCommand(cmd) {
       plan.withdraw('the session was stopped')
       shutdown(0)
       break
+    case 'stop_task': terminals.stop(cmd.taskId); break
     default: slashes.handle(cmd)
   }
 }
@@ -1839,6 +1842,7 @@ let shutdownCode = null
 
 function shutdown(code) {
   if (shutdownCode === null) shutdownCode = code
+  terminals.close()
   if (estderrBuf.trim()) { classifyStderrLine(estderrBuf); estderrBuf = '' }
   try { codex.kill() } catch {}
   setTimeout(() => process.exit(code), 50)

@@ -19,7 +19,7 @@ const versions = [
 
 // Any quoted string in the sidecar that is a client method of some version is a
 // call it makes (methods are also picked at run time, as with thread/fork).
-const source = ['index.mjs', 'slash.mjs', 'slash-catalog.mjs', 'codex-config.mjs'].map((f) => readFileSync(join(here, f), 'utf8')).join('\n')
+const source = ['index.mjs', 'slash.mjs', 'slash-catalog.mjs', 'codex-config.mjs', 'bg-terminals.mjs'].map((f) => readFileSync(join(here, f), 'utf8')).join('\n')
 const literals = new Set([...source.matchAll(/'([A-Za-z]+(?:\/[A-Za-z_]+)*)'/g)].map((m) => m[1]))
 const allRequests = new Set(versions.flatMap((v) => v.clientRequests))
 const allNotifications = new Set(versions.flatMap((v) => v.clientNotifications))

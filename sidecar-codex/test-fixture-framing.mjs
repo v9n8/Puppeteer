@@ -23,6 +23,11 @@
 // `plan` item of that text; _REFUSE_COLLAB refuses a collaborationMode,
 // _REFUSE_TURN_POLICY an approvalPolicy / sandboxPolicy. Threads report
 // PUPPETEER_FIXTURE_THREAD_EFFORT as their reasoningEffort.
+// thread/backgroundTerminals/* (test-bg-terminals.mjs) are always recorded.
+// PUPPETEER_FIXTURE_BG_TERMINALS: a JSON array of terminals that `list` answers
+// as { data } and `terminate` removes by processId (PUPPETEER_FIXTURE_BG_LISTS_LEFT:
+// the terminals end on their own after that many lists); `unknown` (no such
+// methods) or `error` (both fail).
 import { appendFileSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
@@ -40,7 +45,10 @@ const send = (m) => process.stdout.write(JSON.stringify(m) + '\n')
 const head = process.env.PUPPETEER_FIXTURE_CODEX === 'head'
 const historyMode = process.env.PUPPETEER_FIXTURE_HISTORY_MODE || 'paginated'
 const importMode = process.env.PUPPETEER_FIXTURE_IMPORT || 'ok'
-const known = (method) => (head ? method !== 'thread/rollback' : method !== 'thread/revert') &&
+const bgMode = process.env.PUPPETEER_FIXTURE_BG_TERMINALS || ''
+let bgTerminals = bgMode.startsWith('[') ? JSON.parse(bgMode) : []
+let bgListsLeft = Number(process.env.PUPPETEER_FIXTURE_BG_LISTS_LEFT) || Infinity
+const known = (method) => !(bgMode === 'unknown' && method.startsWith('thread/backgroundTerminals/')) && (head ? method !== 'thread/rollback' : method !== 'thread/revert') &&
   !(importMode === 'unknown' && method === 'externalAgentConfig/import')
 
 function recordImport(session) {
@@ -63,13 +71,22 @@ process.stdin.on('data', (chunk) => {
     if (!line) continue
     let m
     try { m = JSON.parse(line) } catch { continue }
-    if (['thread/start', 'thread/resume', 'thread/fork', 'thread/rollback', 'thread/revert', 'externalAgentConfig/import', 'config/read', 'turn/start', 'turn/steer'].includes(m.method)) {
+    if (['thread/start', 'thread/resume', 'thread/fork', 'thread/rollback', 'thread/revert', 'externalAgentConfig/import', 'config/read', 'turn/start', 'turn/steer'].includes(m.method) ||
+      m.method?.startsWith('thread/backgroundTerminals/')) {
       appendFileSync(out, JSON.stringify({ id: m.id, method: m.method, params: m.params }) + '\n')
     }
     if (m.id === undefined) continue
     if (!known(m.method)) {
       // How the app-server refuses a method it does not have.
       send({ jsonrpc: '2.0', id: m.id, error: { code: -32600, message: `Invalid request: unknown variant \`${m.method}\`, expected one of \`initialize\`` } })
+    } else if (m.method?.startsWith('thread/backgroundTerminals/')) {
+      if (bgMode === 'error') {
+        send({ jsonrpc: '2.0', id: m.id, error: { code: -32000, message: 'boom' } })
+        continue
+      }
+      if (m.method.endsWith('/terminate')) bgTerminals = bgTerminals.filter((t) => t.processId !== m.params.processId)
+      if (m.method.endsWith('/list') && --bgListsLeft < 0) bgTerminals = []
+      send({ jsonrpc: '2.0', id: m.id, result: m.method.endsWith('/list') ? { data: bgTerminals } : {} })
     } else if (m.method === 'thread/start') {
       send({ jsonrpc: '2.0', id: m.id, result: { thread: { id: 'fixture-thread' }, model: 'fixture', reasoningEffort: process.env.PUPPETEER_FIXTURE_THREAD_EFFORT || null } })
     } else if (m.method === 'config/read') {
