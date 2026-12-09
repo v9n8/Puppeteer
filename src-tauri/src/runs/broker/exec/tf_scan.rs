@@ -12,19 +12,23 @@
 //! through `terraform-scan-cli.mjs` with the app's own node and env.
 //! Fail-closed: a missing script, a non-zero exit, a timeout or output that
 //! does not parse (a missing field included) counts as a failed scan.
+//!
+//! Alongside, the installed provider packages are hashed and looked up in the
+//! app's store (`tf_packages`), also for an Ask of a command that starts
+//! providers (`apply` …), so its prompt names a binary the app did not install.
 
 use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
-use super::ExecConfig;
+use super::{tf_packages, ExecConfig};
 use crate::runs::broker::policy::terraform_providers::{self, TfFindings};
 use crate::runs::broker::policy::PolicyDecision;
 use crate::runs::broker::BrokerRequest;
 use crate::procs::HideConsole;
 
 pub const SCRIPT: &str = "terraform-scan-cli.mjs";
-const TIMEOUT: Duration = Duration::from_secs(10);
+pub const TIMEOUT: Duration = Duration::from_secs(10);
 /// The hit a failed scan reports (shown in the prompt as `scan-error in .`).
 const SCAN_ERROR: &str = ".:scan-error";
 /// More would only lengthen the prompt (the policy shows five).
@@ -100,11 +104,38 @@ fn drive_path(cwd: &str, windows: bool) -> &str {
 
 /// The terraform step of the decision: when a finding could turn this Allow
 /// into an Ask (a provider-running subcommand), scan and escalate; otherwise
-/// no node process is started.
+/// no node process is started. The packages are checked for every command
+/// that starts providers and is not denied; what was seen goes with `req`.
 pub async fn escalate(decision: PolicyDecision, req: &BrokerRequest, cfg: &ExecConfig) -> PolicyDecision {
-    if !terraform_providers::needs_scan(&decision, &req.argv) {
+    if !terraform_providers::needs_package_check(&decision, &req.argv) {
         return decision;
     }
+    let cwd = req.exec.cwd.as_deref().unwrap_or_default();
+    let packages = tf_packages::check(cwd, &req.argv, cfg.tf_store.as_ref(), TIMEOUT);
+    let scanned = terraform_providers::needs_scan(&decision, &req.argv);
+    let (found, mut checked) = if scanned {
+        tokio::join!(node_scan(req, cfg), packages)
+    } else {
+        (Scan { detected: false, hits: vec![], providers: vec![], unchecked: vec![] }, packages.await)
+    };
+    // An `init` records what it installs only after a full node scan: one the
+    // policy already asked for (`-migrate-state` …) could install from a local
+    // mirror nobody checked, and that binary must not become trusted.
+    checked.seen.complete &= scanned && found.unchecked.is_empty();
+    req.exec.tf_pending.set(checked.seen);
+    let mut unchecked = found.unchecked;
+    unchecked.extend(checked.unchecked);
+    let findings = TfFindings {
+        external: found.detected,
+        hits: &found.hits,
+        providers: &found.providers,
+        binaries: &checked.unknown,
+        unchecked: &unchecked,
+    };
+    terraform_providers::escalate(decision, &req.argv, &findings)
+}
+
+async fn node_scan(req: &BrokerRequest, cfg: &ExecConfig) -> Scan {
     let script = cfg.shim_dir.as_deref().map(|d| d.join(SCRIPT)).unwrap_or_default();
     let node = cfg.node_bin.clone().unwrap_or_else(|| crate::runs::sidecar::resolve_node_bin(""));
     let app_env = super::app_env();
@@ -118,14 +149,7 @@ pub async fn escalate(decision: PolicyDecision, req: &BrokerRequest, cfg: &ExecC
         injected: &[],
     });
     let cwd = req.exec.cwd.as_deref().unwrap_or_default();
-    let found = scan(&node, &script, cwd, &req.argv, env, TIMEOUT).await;
-    let findings = TfFindings {
-        external: found.detected,
-        hits: &found.hits,
-        providers: &found.providers,
-        unchecked: &found.unchecked,
-    };
-    terraform_providers::escalate(decision, &req.argv, &findings)
+    scan(&node, &script, cwd, &req.argv, env, TIMEOUT).await
 }
 
 #[cfg(test)]
@@ -360,8 +384,13 @@ mod tests {
         let script = crate::runs::broker::exec::tests::shim_dir().join(SCRIPT);
         let argv = vec!["init".to_string()];
         let found = scan(&node, &script, &h, &argv, env, TIMEOUT).await;
-        let findings =
-            TfFindings { external: found.detected, hits: &found.hits, providers: &found.providers, unchecked: &found.unchecked };
+        let findings = TfFindings {
+            external: found.detected,
+            hits: &found.hits,
+            providers: &found.providers,
+            binaries: &[],
+            unchecked: &found.unchecked,
+        };
         match terraform_providers::escalate(PolicyDecision::Allow, &argv, &findings) {
             PolicyDecision::Ask { reason } => assert!(reason.contains("dev_overrides in "), "{reason}"),
             other => panic!("{other:?}"),

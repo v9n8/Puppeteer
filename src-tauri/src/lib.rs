@@ -213,6 +213,7 @@ pub fn run() {
                         shim_dir: commands::runs::resolve_shim_dir(app.handle()).ok(),
                         node_bin: None,
                         runs: Some(broker_runs.clone()),
+                        tf_store: Some(db.clone()),
                     },
                 },
             ))

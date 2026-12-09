@@ -36,12 +36,22 @@ const PROVIDER_FUNCTION = /\bprovider::([\p{L}_][\p{L}\p{N}_-]*)::/gu
 
 /**
  * A provider source address, normalised like Terraform: no host means the
- * Terraform registry, a bare type means `hashicorp/<type>`, case-insensitive.
+ * Terraform registry, a bare type means `hashicorp/<type>`, ASCII
+ * case-insensitive. A non-ASCII source is never allowed and never folded
+ * (Terraform's IDNA mapping could read `ｈａｓｈｉｃｏｒｐ` or `haſhicorp` as
+ * `hashicorp`; the app's package hashing accepts strict ASCII names only), so
+ * it is reported with those chars escaped.
  * @param {string} raw
  * @returns {{addr: string, allowed: boolean, label: string}}
  */
 export function normaliseSource(raw) {
-  const s = String(raw).normalize('NFKC').trim().toLowerCase()
+  if (/[^\x20-\x7e]/.test(String(raw))) {
+    const addr = String(raw).trim()
+    // Escaped, so the prompt shows no glyph that reads as `hashicorp`.
+    const label = addr.replace(/[^\x20-\x7e]/gu, (c) => `\\u{${c.codePointAt(0).toString(16)}}`)
+    return { addr, allowed: false, label }
+  }
+  const s = String(raw).trim().toLowerCase()
   const parts = s.split('/')
   if (parts.length > 3 || parts.some((p) => !p)) return { addr: s, allowed: false, label: String(raw).trim() }
   const [host, ns, type] =

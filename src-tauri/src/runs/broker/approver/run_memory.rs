@@ -44,8 +44,18 @@ pub struct MemoryKey {
 /// Reason codes of reads that print secrets or credentials: asking each time
 /// is the only guard against the agent re-reading them in a loop. A write
 /// outside the run's folders is asked each time too: the path is the point.
-const SECRET_CODES: &[&str] =
-    &["awsSecret", "azSecret", "authSensitive", "tfOutputSensitive", "tfShowSensitive", "tfStatePull", "outsidePath"];
+/// So is a provider binary the app did not install: the next one may differ
+/// (terraform is never remembered anyway; this keeps it so).
+const SECRET_CODES: &[&str] = &[
+    "awsSecret",
+    "azSecret",
+    "authSensitive",
+    "tfOutputSensitive",
+    "tfShowSensitive",
+    "tfStatePull",
+    "outsidePath",
+    "tfProviderBinaries",
+];
 
 const GH_GROUPS: &[&str] = &["pr", "mr", "issue", "repo", "project", "run", "ci"];
 const GH_READS: &[&str] = &["list", "view", "diff", "status", "checks"];
@@ -220,6 +230,16 @@ mod tests {
         assert_eq!(key_for("az", &argv(&["rest", "-m", "get", "--url", "u"]), rest), None);
         let delete = argv(&["rest", "list", "--method", "delete", "--url", "u"]);
         assert_eq!(key_for("az", &delete, rest), None);
+    }
+
+    #[test]
+    fn binaries_reason_is_never_remembered() {
+        use crate::runs::broker::policy::terraform_providers::BINARIES_PREFIX;
+        let reason = format!("{BINARIES_PREFIX}hashicorp/aws 5.0.0 darwin_arm64 — needs confirmation");
+        assert_eq!(key_for("terraform", &argv(&["plan"]), &reason), None);
+        assert!(SECRET_CODES.contains(&"tfProviderBinaries"));
+        // Even on a tool whose reads are remembered, the code alone blocks it.
+        assert_eq!(key_for("aws", &argv(&["ec2", "describe-instances"]), &reason), None);
     }
 
     #[test]

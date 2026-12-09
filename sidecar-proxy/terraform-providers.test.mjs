@@ -40,6 +40,14 @@ test('normalisation: default host, bare type, case, spaces, other hosts', () => 
     ['example.com/hashicorp/aws', 'example.com/hashicorp/aws', false, 'example.com/hashicorp/aws'],
     ['a/b/c/d', 'a/b/c/d', false, 'a/b/c/d'],
     ['hashicorp//aws', 'hashicorp//aws', false, 'hashicorp//aws'],
+    // Look-alikes: never folded into an allowed name, shown escaped.
+    ['ｒｅｇｉｓｔｒｙ.terraform.io/hashicorp/aws', 'ｒｅｇｉｓｔｒｙ.terraform.io/hashicorp/aws', false, String.raw`\u{ff52}\u{ff45}\u{ff47}\u{ff49}\u{ff53}\u{ff54}\u{ff52}\u{ff59}.terraform.io/hashicorp/aws`],
+    ['registry.terraform.io/ｈａｓｈｉｃｏｒｐ/aws', 'registry.terraform.io/ｈａｓｈｉｃｏｒｐ/aws', false, String.raw`registry.terraform.io/\u{ff48}\u{ff41}\u{ff53}\u{ff48}\u{ff49}\u{ff43}\u{ff4f}\u{ff52}\u{ff50}/aws`],
+    ['haſhicorp/aws', 'haſhicorp/aws', false, String.raw`ha\u{17f}hicorp/aws`],
+    ['\u04bbashicorp/aws', '\u04bbashicorp/aws', false, String.raw`\u{4bb}ashicorp/aws`],
+    ['ａｗｓ', 'ａｗｓ', false, String.raw`\u{ff41}\u{ff57}\u{ff53}`],
+    ['registry.terraform.io:443/hashicorp/aws', 'registry.terraform.io:443/hashicorp/aws', false, 'registry.terraform.io:443/hashicorp/aws'],
+    ['registry.terraform.io./hashicorp/aws', 'registry.terraform.io./hashicorp/aws', false, 'registry.terraform.io./hashicorp/aws'],
   ]) {
     assert.deepEqual(normaliseSource(raw), { addr, allowed, label }, raw)
   }

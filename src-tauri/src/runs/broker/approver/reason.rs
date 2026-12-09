@@ -6,7 +6,8 @@
 //!
 //! where the az subscription part can also be the whole base, and a terraform
 //! base can be several `; `-joined parts (external code, providers outside the
-//! allowlist, unchecked providers) before one ` — needs confirmation`. A glab
+//! allowlist, unknown provider binaries, unchecked providers) before one
+//! ` — needs confirmation`, the first of which can be a policy text. A glab
 //! base can start with the repo-local config part, then `; ` and the policy's
 //! text. Any base can start with the output paths outside the run's folders,
 //! alone before ` — needs confirmation` or before `; ` and the rest. Anything
@@ -16,7 +17,7 @@
 use crate::runs::broker::exec::cli_config::GLAB_LOCAL_CONFIG;
 use crate::runs::broker::exec::out_paths::OUTSIDE_PREFIX;
 use crate::runs::broker::policy::api_call::{self, ApiCause};
-use crate::runs::broker::policy::terraform_providers::{PROVIDERS_PREFIX, UNCHECKED_PREFIX};
+use crate::runs::broker::policy::terraform_providers::{BINARIES_PREFIX, PROVIDERS_PREFIX, UNCHECKED_PREFIX};
 use crate::runs::permission::ReasonPart;
 
 /// Every fixed `ask("…")` text of the policy and its code. A drift test fails
@@ -140,8 +141,8 @@ fn base_parts(base: &str, argv: &[String]) -> Option<Vec<ReasonPart>> {
         }
         return Some(vec![local, base_part(rest.strip_prefix("; ")?, argv)?]);
     }
-    let tf_multi =
-        base.contains("; terraform ") || base.starts_with(PROVIDERS_PREFIX) || base.starts_with(UNCHECKED_PREFIX);
+    let tf_multi = base.contains("; terraform ")
+        || [PROVIDERS_PREFIX, BINARIES_PREFIX, UNCHECKED_PREFIX].iter().any(|p| base.starts_with(p));
     if tf_multi {
         return tf_parts(base);
     }
@@ -149,12 +150,20 @@ fn base_parts(base: &str, argv: &[String]) -> Option<Vec<ReasonPart>> {
 }
 
 /// Each `; `-joined part of a terraform reason; `None` when one is not known.
+/// The first may be the policy's own Ask (`apply` naming unknown binaries).
 fn tf_parts(base: &str) -> Option<Vec<ReasonPart>> {
     let body = base.strip_suffix(NEEDS)?;
     body.split("; ")
-        .map(|piece| {
+        .enumerate()
+        .map(|(i, piece)| {
             if let Some(names) = piece.strip_prefix(PROVIDERS_PREFIX) {
                 return Some(part("tfProviders", &[("providers", names)]));
+            }
+            if let Some(names) = piece.strip_prefix(BINARIES_PREFIX) {
+                return Some(part("tfProviderBinaries", &[("providers", names)]));
+            }
+            if let Some((_, code)) = BASE.iter().find(|(text, _)| i == 0 && text.strip_suffix(NEEDS) == Some(piece)) {
+                return Some(part(code, &[]));
             }
             if let Some(detail) = piece.strip_prefix(UNCHECKED_PREFIX).and_then(|d| d.strip_suffix(')')) {
                 return Some(part("tfProvidersUnchecked", &[("detail", detail)]));
@@ -298,6 +307,25 @@ mod tests {
         // A piece that is not one of the three: English text only.
         assert!(reason_parts(&format!("{providers}; terraform something else — needs confirmation"), &[]).is_empty());
         assert!(reason_parts(&format!("{external}; {providers}"), &[]).is_empty());
+    }
+
+    #[test]
+    fn binaries_piece_maps_to_its_code() {
+        let bin = "terraform provider binaries not installed by the app: hashicorp/aws 5.0.0 darwin_arm64, hashicorp/null 3.2.0 darwin_arm64";
+        let names = [("providers", "hashicorp/aws 5.0.0 darwin_arm64, hashicorp/null 3.2.0 darwin_arm64")];
+        assert_eq!(reason_parts(&format!("{bin} — needs confirmation"), &[]), vec![part("tfProviderBinaries", &names)]);
+        let unchecked = "terraform could not check the providers (unreadable in hashicorp/x 1.0.0 linux_amd64)";
+        assert_eq!(
+            codes(&format!("terraform uses providers outside the allowlist: attacker/x; {bin}; {unchecked} — needs confirmation"), &[]),
+            ["tfProviders", "tfProviderBinaries", "tfProvidersUnchecked"]
+        );
+        // After a policy Ask (first piece only), with the account suffix.
+        let apply = format!("terraform operation changes infrastructure or state; {bin} — needs confirmation (as AWS account \"a\")");
+        assert_eq!(codes(&apply, &[]), ["tfChange", "tfProviderBinaries", "asAccount"]);
+        let migrate = format!("terraform init state migration rewrites remote state; {bin}; {unchecked} — needs confirmation");
+        assert_eq!(codes(&migrate, &[]), ["tfInitMigrate", "tfProviderBinaries", "tfProvidersUnchecked"]);
+        // A policy text after the first piece is not one.
+        assert!(reason_parts(&format!("{bin}; terraform workspace change — needs confirmation"), &[]).is_empty());
     }
 
     #[test]

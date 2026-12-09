@@ -60,7 +60,10 @@ pub struct BypassApprover;
 
 #[async_trait]
 impl Approver for BypassApprover {
-    async fn approve(&self, _req: &BrokerRequest, _reason: &str) -> bool {
+    async fn approve(&self, req: &BrokerRequest, _reason: &str) -> bool {
+        // No person saw the prompt: an unknown terraform provider it named is
+        // not trusted from now on.
+        req.exec.tf_pending.mark_unattended();
         true
     }
 }

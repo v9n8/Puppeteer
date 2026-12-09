@@ -5,15 +5,19 @@
 //! other than `hashicorp/<type>` on the Terraform / OpenTofu registry, or when
 //! that could not be checked. Pure, like the rest of the policy.
 //!
-//! One prompt names every cause: `<external code>; <providers>; <unchecked>`
-//! plus one ` — needs confirmation`. The external-code part alone keeps its
-//! old text; `approver/reason.rs` reads the parts back for the UI.
+//! One prompt names every cause: `<external code>; <providers>; <binaries>;
+//! <unchecked>` plus one ` — needs confirmation`. The external-code part alone
+//! keeps its old text; `approver/reason.rs` reads the parts back for the UI.
+//! Provider binaries the app did not install (`exec/tf_packages.rs`) are also
+//! named in a prompt the policy already asks for (`apply`, `destroy` …), so
+//! the person approving it knows.
 
 use super::{ask, escalate_terraform_external_code, split_argv, PolicyDecision};
 
 const NEEDS: &str = " — needs confirmation";
 pub const PROVIDERS_PREFIX: &str = "terraform uses providers outside the allowlist: ";
 pub const UNCHECKED_PREFIX: &str = "terraform could not check the providers (";
+pub const BINARIES_PREFIX: &str = "terraform provider binaries not installed by the app: ";
 /// Names shown in the prompt; more would only lengthen it.
 const SHOWN: usize = 5;
 
@@ -22,6 +26,8 @@ pub struct TfFindings<'a> {
     pub external: bool,
     pub hits: &'a [String],
     pub providers: &'a [String],
+    /// Labels of installed packages the app does not know.
+    pub binaries: &'a [String],
     pub unchecked: &'a [String],
 }
 
@@ -35,6 +41,23 @@ pub fn runs_providers(argv: &[String]) -> bool {
         Some("state") => pos.get(1).map(String::as_str) == Some("show"),
         _ => false,
     }
+}
+
+/// Subcommands that start providers whatever the policy decided: the
+/// provider-running ones plus those it always asks for.
+fn starts_providers(argv: &[String]) -> bool {
+    let (pos, _flags) = split_argv(argv);
+    runs_providers(argv) || matches!(pos.first().map(String::as_str), Some("apply" | "destroy" | "import" | "refresh" | "test"))
+}
+
+/// Whether the installed provider packages must be checked: an Allow may
+/// become an Ask, and an Ask must name them. A Deny runs nothing.
+pub fn needs_package_check(decision: &PolicyDecision, argv: &[String]) -> bool {
+    !matches!(decision, PolicyDecision::Deny { .. }) && starts_providers(argv)
+}
+
+pub fn is_init(argv: &[String]) -> bool {
+    split_argv(argv).0.first().map(String::as_str) == Some("init")
 }
 
 /// Whether the app must scan before deciding: only an Allow can still turn
@@ -103,12 +126,35 @@ fn shown(items: impl Iterator<Item = String>) -> Vec<String> {
     out
 }
 
+/// The binaries and unchecked pieces.
+fn package_parts(found: &TfFindings, parts: &mut Vec<String>) {
+    let names = shown(found.binaries.iter().map(|s| clean(s)));
+    if !names.is_empty() {
+        parts.push(format!("{BINARIES_PREFIX}{}", names.join(", ")));
+    }
+    let unchecked = shown(found.unchecked.iter().map(|u| file_kind(clean(u))));
+    if !unchecked.is_empty() {
+        parts.push(format!("{UNCHECKED_PREFIX}{})", unchecked.join(", ")));
+    }
+}
+
 /// Escalate an `Allow` to one `Ask` naming external code (see
-/// `escalate_terraform_external_code`), providers outside the allowlist and
-/// what could not be checked. Any other decision is returned unchanged.
+/// `escalate_terraform_external_code`), providers outside the allowlist,
+/// unknown provider binaries and what could not be checked. An `Ask` of a
+/// command that starts providers gets the last two appended; any other
+/// decision is returned unchanged.
 pub fn escalate(decision: PolicyDecision, argv: &[String], found: &TfFindings) -> PolicyDecision {
-    if decision != PolicyDecision::Allow {
-        return decision;
+    match decision {
+        PolicyDecision::Allow => {}
+        PolicyDecision::Ask { reason } if starts_providers(argv) => {
+            let mut parts = vec![reason.strip_suffix(NEEDS).unwrap_or(&reason).to_string()];
+            package_parts(found, &mut parts);
+            if parts.len() == 1 {
+                return PolicyDecision::Ask { reason };
+            }
+            return ask(&format!("{}{NEEDS}", parts.join("; ")));
+        }
+        other => return other,
     }
     let mut parts = Vec::new();
     if let PolicyDecision::Ask { reason } =
@@ -121,10 +167,7 @@ pub fn escalate(decision: PolicyDecision, argv: &[String], found: &TfFindings) -
         if !names.is_empty() {
             parts.push(format!("{PROVIDERS_PREFIX}{}", names.join(", ")));
         }
-        let unchecked = shown(found.unchecked.iter().map(|u| file_kind(clean(u))));
-        if !unchecked.is_empty() {
-            parts.push(format!("{UNCHECKED_PREFIX}{})", unchecked.join(", ")));
-        }
+        package_parts(found, &mut parts);
     }
     if parts.is_empty() {
         return decision;
@@ -146,7 +189,7 @@ mod tests {
     }
 
     fn found<'a>(hits: &'a [String], providers: &'a [String], unchecked: &'a [String]) -> TfFindings<'a> {
-        TfFindings { external: !hits.is_empty(), hits, providers, unchecked }
+        TfFindings { external: !hits.is_empty(), hits, providers, binaries: &[], unchecked }
     }
 
     fn reason(d: PolicyDecision) -> String {
@@ -278,5 +321,74 @@ mod tests {
         assert_eq!(escalate(deny.clone(), &argv(&["plan"]), &f), deny);
         // Not provider-running: nothing to add.
         assert_eq!(escalate(PolicyDecision::Allow, &argv(&["fmt"]), &f), PolicyDecision::Allow);
+    }
+
+    const BIN: &str = "terraform provider binaries not installed by the app: ";
+
+    #[test]
+    fn escalate_adds_the_binaries_piece_in_order() {
+        let hits = strings(&["main.tf:local-exec"]);
+        let providers = strings(&["attacker/x"]);
+        let unchecked = strings(&["a.tf:unparsed"]);
+        let binaries = strings(&["hashicorp/aws 5.0.0 darwin_arm64"]);
+        let all = TfFindings { external: true, hits: &hits, providers: &providers, binaries: &binaries, unchecked: &unchecked };
+        let external = "terraform config runs external code (local-exec in main.tf) with the linked cloud credentials";
+        assert_eq!(
+            reason(escalate(PolicyDecision::Allow, &argv(&["plan"]), &all)),
+            format!("{external}; {PROVIDERS_PREFIX}attacker/x; {BIN}hashicorp/aws 5.0.0 darwin_arm64; {UNCHECKED_PREFIX}unparsed in a.tf){NEEDS}")
+        );
+        let only = TfFindings { binaries: &binaries, ..found(&[], &[], &[]) };
+        assert_eq!(BINARIES_PREFIX, BIN);
+        for a in [&["init"][..], &["validate"], &["console"], &["providers", "schema", "-json"]] {
+            assert_eq!(
+                reason(escalate(PolicyDecision::Allow, &argv(a), &only)),
+                format!("{BIN}hashicorp/aws 5.0.0 darwin_arm64{NEEDS}"),
+                "{a:?}"
+            );
+        }
+        // At most five names, control and format chars stripped.
+        let many: Vec<String> =
+            ["a\u{200b}/x 1 l", "b\u{1b}/x 1 l", "c/x 1 l", "d/x 1 l", "e/x 1 l", "f/x 1 l"].iter().map(|s| s.to_string()).collect();
+        let six = TfFindings { binaries: &many, ..found(&[], &[], &[]) };
+        assert_eq!(
+            reason(escalate(PolicyDecision::Allow, &argv(&["plan"]), &six)),
+            format!("{BIN}a/x 1 l, b/x 1 l, c/x 1 l, d/x 1 l, e/x 1 l{NEEDS}")
+        );
+        // Not provider-running: nothing.
+        assert_eq!(escalate(PolicyDecision::Allow, &argv(&["fmt"]), &only), PolicyDecision::Allow);
+    }
+
+    /// A prompt the policy already shows names unknown binaries too: the
+    /// person approving `apply` must know what will run.
+    #[test]
+    fn asks_that_start_providers_carry_the_binaries_piece() {
+        let binaries = strings(&["hashicorp/aws 5.0.0 darwin_arm64"]);
+        let unchecked = strings(&["provider store:missing"]);
+        let f = TfFindings { binaries: &binaries, unchecked: &unchecked, ..found(&[], &[], &[]) };
+        let change = "terraform operation changes infrastructure or state";
+        for a in [&["apply"][..], &["destroy"], &["import", "a.b", "id"], &["refresh"], &["-chdir=x", "apply", "-auto-approve"]] {
+            let a = argv(a);
+            let before = evaluate_policy("terraform", &a);
+            assert_eq!(
+                reason(escalate(before, &a, &f)),
+                format!("{change}; {BIN}hashicorp/aws 5.0.0 darwin_arm64; {UNCHECKED_PREFIX}missing in provider store){NEEDS}"),
+                "{a:?}"
+            );
+            assert!(needs_package_check(&evaluate_policy("terraform", &a), &a), "{a:?}");
+        }
+        // Nothing found: the policy's text, byte for byte.
+        let apply = argv(&["apply"]);
+        assert_eq!(escalate(evaluate_policy("terraform", &apply), &apply, &found(&[], &[], &[])), evaluate_policy("terraform", &apply));
+        // A Deny or a command that starts no provider: untouched, not checked.
+        let deny = PolicyDecision::Deny { reason: "x".into() };
+        assert_eq!(escalate(deny.clone(), &apply, &f), deny);
+        assert!(!needs_package_check(&deny, &apply));
+        let ws = argv(&["workspace", "select", "x"]);
+        assert_eq!(escalate(evaluate_policy("terraform", &ws), &ws, &f), evaluate_policy("terraform", &ws));
+        for a in [&["fmt"][..], &["version"], &[]] {
+            assert!(!needs_package_check(&PolicyDecision::Allow, &argv(a)), "{a:?}");
+        }
+        assert!(is_init(&argv(&["-chdir=x", "INIT", "-upgrade"])));
+        assert!(!is_init(&argv(&["plan", "init"])));
     }
 }

@@ -19,6 +19,7 @@ pub mod out_paths;
 mod plan;
 mod redact;
 mod resolve;
+pub mod tf_packages;
 pub mod tf_scan;
 
 use std::collections::HashMap;
@@ -61,6 +62,10 @@ pub struct ExecFields {
     pub cwd: Option<String>,
     #[serde(default)]
     pub env: HashMap<String, String>,
+    /// terraform: the provider packages seen at decision time (`tf_packages`).
+    /// App-side only, never read from the request.
+    #[serde(skip)]
+    pub tf_pending: tf_packages::Pending,
 }
 
 impl std::fmt::Debug for ExecFields {
@@ -81,13 +86,15 @@ impl ExecFields {
 /// trusted PATH (`augmented_path()`), read per call; tests pass their own.
 /// `node_bin: None` = the app's node (`resolve_node_bin`), for the terraform scan.
 /// `runs`: the live runs, for the folders a run may write output files to
-/// (`out_paths`); `None` = no run has any.
+/// (`out_paths`); `None` = no run has any. `tf_store`: the app DB holding the
+/// trusted terraform provider packages; `None` = none is trusted.
 #[derive(Default, Clone)]
 pub struct ExecConfig {
     pub search_path: Option<String>,
     pub shim_dir: Option<PathBuf>,
     pub node_bin: Option<String>,
     pub runs: Option<crate::runs::BrokerRuns>,
+    pub tf_store: Option<crate::db::Db>,
 }
 
 impl ExecConfig {
@@ -295,6 +302,7 @@ where
         defaults: &injected.defaults,
         injected: &injected.vars,
     });
+    tf_packages::record_approved(&req, cfg.tf_store.as_ref()).await;
     let mut child = match spawn(&bin, &argv, Path::new(&cwd), env) {
         Ok(child) => child,
         Err(_) => {
@@ -403,6 +411,8 @@ where
     drop(reader_task);
     let status = status.ok_or("no exit status")?;
     let (code, signal) = exit_parts(&status);
+    // Before the exit frame, so the client's next command sees the record.
+    tf_packages::record_after_init(&req, cfg.tf_store.as_ref(), code, tf_scan::TIMEOUT).await;
     audit_exec(&run_id, &tool, &signal.as_deref().map_or_else(|| format!("exit={}", code.unwrap_or(-1)), |s| format!("signal={s}")));
     let exit = serde_json::json!({ "code": code, "signal": signal }).to_string();
     write_frames(&mut writer, frame::EXIT, exit.as_bytes()).await.map_err(|e| e.to_string())?;
@@ -539,3 +549,5 @@ mod tests_cli_config;
 mod tests_out_paths;
 #[cfg(test)]
 mod tests_sweep;
+#[cfg(test)]
+mod tests_tf_packages;

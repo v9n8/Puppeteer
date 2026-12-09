@@ -141,6 +141,7 @@
     "tfExternalCode": "The terraform config runs external code {detail} with the linked cloud credentials",
     "tfProviders": "terraform uses providers outside the allowlist: {providers}",
     "tfProvidersUnchecked": "terraform providers could not be checked ({detail})",
+    "tfProviderBinaries": "terraform provider binaries not installed by the app: {providers}",
     "glabLocalConfig": "This repo has its own glab config (.git/glab-cli), which can send the linked token elsewhere",
     "outsidePath": "Writes to a path outside the run's folders: {paths}",
     "azUnrecognized": "Unrecognized az invocation",
