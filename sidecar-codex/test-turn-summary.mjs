@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { summaryFor } from './turn-summary.mjs'
+import { createTurnSummary, summaryFor } from './turn-summary.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const fixture = join(here, 'test-fixture-framing.mjs')
@@ -19,6 +19,19 @@ check('config none wins', summaryFor({ noTools: false, config: { model_reasoning
 check('no tools -> unset', summaryFor({ noTools: true, config: {} }) === undefined)
 check('null config -> unset', summaryFor({ noTools: false, config: null }) === undefined)
 check('string config -> unset', summaryFor({ noTools: false, config: 'x' }) === undefined)
+
+// Resend without `summary` only when the refusal names it as the unknown field.
+async function resends(message) {
+  const sent = []
+  const ts = createTurnSummary({ noTools: false, cwd: '/', request: async () => ({ result: { config: {} } }), note: () => {}, refused: (r) => !!r?.error })
+  await ts.send({}, async (p) => { sent.push({ ...p }); return sent.length === 1 ? { error: { code: -32600, message } } : { result: {} } })
+  return sent.length === 2 && !('summary' in sent[1])
+}
+check('refusal naming summary -> resend', await resends('Invalid request: unknown field `summary`'))
+check('refusal quoting "summary" -> resend', await resends('Invalid params: unknown field "summary"'))
+check('another field refused, summary only listed -> no resend',
+  !(await resends('Invalid request: unknown field `approvalPolicy`, expected one of `threadId`, `input`, `summary`, `effort`')))
+check('refusal without the field name -> no resend', !(await resends('Invalid params')))
 
 function runSidecar(name, env, prompts) {
   const work = mkdtempSync(join(tmpdir(), `puppeteer-codex-summary-${name}-`))
@@ -39,11 +52,15 @@ function runSidecar(name, env, prompts) {
       const rpc = existsSync(rpcOut)
         ? readFileSync(rpcOut, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l))
         : []
-      const warns = []
+      const warns = [], results = []
       for (const l of buf.split('\n')) {
-        try { const o = JSON.parse(l); if (o.type === '_puppeteer_log' && o.level === 'warn') warns.push(o.text) } catch {}
+        try {
+          const o = JSON.parse(l)
+          if (o.type === '_puppeteer_log' && o.level === 'warn') warns.push(o.text)
+          if (o.type === 'result') results.push(o.subtype)
+        } catch {}
       }
-      resolve({ rpc, turns: rpc.filter((r) => r.method === 'turn/start').map((r) => r.params), warns })
+      resolve({ rpc, turns: rpc.filter((r) => r.method === 'turn/start').map((r) => r.params), warns, results })
     }, 2000)
   })
 }
@@ -66,8 +83,14 @@ check('config fail: two turns without summary', fail.turns.length === 2 && fail.
 check('config fail: one read', reads(fail) === 1, String(reads(fail)))
 check('config fail: one warn', fail.warns.filter((w) => /config\/read failed/.test(w)).length === 1, JSON.stringify(fail.warns))
 
+// A read that answers no config object: the same as a failed read.
+const empty = await runSidecar('empty', { PUPPETEER_FIXTURE_CONFIG: 'null' }, ['one'])
+check('config not an object: summary absent', empty.turns.length === 1 && !('summary' in empty.turns[0]), JSON.stringify(empty.turns))
+check('config not an object: one warn', empty.warns.filter((w) => /config\/read failed \(no config\)/.test(w)).length === 1, JSON.stringify(empty.warns))
+
 const refuse = await runSidecar('refuse', { PUPPETEER_FIXTURE_REFUSE_SUMMARY: '1' }, ['one', 'two'])
 check('refused: 3 turn/start (with, without, without)', refuse.turns.length === 3 && 'summary' in refuse.turns[0] && !('summary' in refuse.turns[1]) && !('summary' in refuse.turns[2]), JSON.stringify(refuse.turns))
+check('refused: each prompt ends success', refuse.results.join() === 'success,success', JSON.stringify(refuse.results))
 check('refused: one warn', refuse.warns.filter((w) => /reasoning summaries/.test(w)).length === 1, JSON.stringify(refuse.warns))
 
 if (failures.length) { console.error('FAIL\n' + failures.join('\n')); process.exit(1) }

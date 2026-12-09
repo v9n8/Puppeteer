@@ -10,6 +10,12 @@ export function summaryFor({ noTools, config }) {
   return 'auto'
 }
 
+// The field named as the refused one (serde: "unknown field `summary`", or quoted
+// "summary"), not just listed: serde's message also lists every expected field,
+// so another field's refusal says "expected one of ... `summary` ...". The real
+// Codex wording is unverified here (no codex CLI): checked by hand.
+const SUMMARY_REFUSAL = /unknown field [`'"]summary[`'"]|[`'"]summary[`'"]\s*(is )?(not (allowed|supported|recognized|expected)|unknown|unexpected)/i
+
 // `refused` is the sidecar's refusedParams predicate (a codex that does not know the field).
 export function createTurnSummary({ noTools, cwd, request, note, refused }) {
   let cached = null
@@ -34,8 +40,8 @@ export function createTurnSummary({ noTools, cwd, request, note, refused }) {
     const summary = await value()
     if (summary) params.summary = summary
     const res = await sendFn(params)
-    // Only a refusal that names `summary`: another field's refusal must not be resent (the mode switch reports each failure).
-    if (!params.summary || !refused(res) || !/summary/i.test(res.error.message || '')) return res
+    // Only a refusal of `summary` itself: another field's refusal must not be resent (the mode switch reports each failure).
+    if (!params.summary || !refused(res) || !SUMMARY_REFUSAL.test(res.error.message || '')) return res
     delete params.summary
     const retry = await sendFn(params)
     if (!retry?.error) {
