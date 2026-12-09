@@ -8,6 +8,8 @@ export interface BackupInfo {
   appVersion: string
   hasSecrets: boolean
   counts: Record<string, number>
+  /** Full ids (`orchestration.schedules`) of opt-in features the backup would turn on here. */
+  optInFeatures?: string[]
 }
 
 export interface ImportCounts {
@@ -20,6 +22,8 @@ export interface ImportReport {
   counts: Record<string, ImportCounts>
   secretsImported: boolean
   warnings: string[]
+  /** Opt-in features left off because they were not ticked. */
+  skippedFeatures?: string[]
 }
 
 export const BACKUP_SECTION_KEYS = [
@@ -32,4 +36,19 @@ export const BACKUP_SECTION_KEYS = [
 export function formatExportedAt(value: string) {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? value : formatDateTimeFull(date)
+}
+
+/** i18n key of a feature's name, shared with Settings → Features. */
+export function featureLabelKey(id: string) {
+  return `features.prop.${id}`
+}
+
+/** i18n key of what turning the opt-in feature on lets Puppeteer do. */
+export function featureRiskKey(id: string) {
+  return `features.importConsent.risk.${id}`
+}
+
+/** The offered features the user ticked, in offered order: what `import_settings_backup` may turn on. */
+export function tickedFeatureIds(offered: string[], checked: Record<string, boolean>) {
+  return offered.filter((id) => checked[id])
 }

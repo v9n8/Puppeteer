@@ -13,7 +13,14 @@ import BackupContents from '@/components/BackupContents.vue'
 import BackupImportReport from '@/components/BackupImportReport.vue'
 import { useToast } from '@/composables/useToast'
 import { invoke } from '@/lib/tauri'
-import { formatExportedAt, type BackupInfo, type ImportReport } from '@/lib/settingsBackup'
+import {
+  featureLabelKey,
+  featureRiskKey,
+  formatExportedAt,
+  tickedFeatureIds,
+  type BackupInfo,
+  type ImportReport,
+} from '@/lib/settingsBackup'
 
 const MIN_PASSWORD = 8
 const FILE_EXT = 'puppeteer-backup'
@@ -65,6 +72,8 @@ const importPassword = ref('')
 const createMissingDirs = ref(true)
 const importing = ref(false)
 const report = ref<ImportReport | null>(null)
+// Opt-in features the backup would turn on: unticked for every new file, so nothing risky turns on unasked.
+const enabledFeatures = ref<Record<string, boolean>>({})
 
 async function chooseFile() {
   const selected = await open({
@@ -74,6 +83,7 @@ async function chooseFile() {
   if (!selected || Array.isArray(selected)) return
   report.value = null
   importPassword.value = ''
+  enabledFeatures.value = {}
   try {
     importInfo.value = await invoke<BackupInfo>('inspect_settings_backup', { path: selected })
     importPath.value = selected
@@ -92,6 +102,7 @@ async function runImport() {
       path: importPath.value,
       password: importInfo.value?.hasSecrets && importPassword.value ? importPassword.value : null,
       createMissingDirs: createMissingDirs.value,
+      enableFeatures: tickedFeatureIds(importInfo.value?.optInFeatures ?? [], enabledFeatures.value),
     })
     importPassword.value = ''
     importInfo.value = null
@@ -204,6 +215,18 @@ function cancelImport() {
             {{ t('settings.backup.import.createMissingDirs') }}
           </label>
           <InfoTip :text="t('settings.backup.import.createMissingDirsHint')" />
+        </div>
+
+        <div v-if="importInfo.optInFeatures?.length" class="space-y-1.5">
+          <p class="text-xs font-medium">{{ t('features.importConsent.title') }}</p>
+          <p class="text-2xs text-muted-foreground">{{ t('features.importConsent.hint') }}</p>
+          <label v-for="id in importInfo.optInFeatures" :key="id" class="flex items-start gap-2 text-xs">
+            <input v-model="enabledFeatures[id]" type="checkbox" class="mt-0.5 accent-primary">
+            <span>
+              {{ t(featureLabelKey(id)) }}
+              <span class="block text-2xs text-warning">{{ t(featureRiskKey(id)) }}</span>
+            </span>
+          </label>
         </div>
 
         <div class="flex items-center gap-2">

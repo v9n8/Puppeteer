@@ -360,8 +360,13 @@ pub struct PropState {
     pub reason_key: Option<&'static str>,
 }
 
+/// Whether a stored switch value reads as on: anything but `false`.
+pub(crate) fn value_on(value: &str) -> bool {
+    value.trim() != "false"
+}
+
 fn stored(rows: &HashMap<String, String>, key: &str) -> Option<bool> {
-    rows.get(key).map(|v| v.trim() != "false")
+    rows.get(key).map(|v| value_on(v))
 }
 
 /// Effective tree from the `settings` rows (rows the registry does not own are

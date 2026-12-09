@@ -124,5 +124,22 @@
       "keep_awake": "Giữ máy Mac thức khi có session đang chạy",
       "disk_space_warning": "Cảnh báo khi ổ đĩa của session đang chạy sắp đầy"
     }
+  },
+  "importConsent": {
+    "title": "Tính năng mà bản sao lưu này bật",
+    "hint": "Đang tắt ở máy này nhưng bật trong bản sao lưu. Chỉ tick cái bạn muốn: cái không tick sẽ giữ tắt.",
+    "skipped": "Giữ tắt (không tick): {names}",
+    "risk": {
+      "library": {
+        "skills_global": "Ghi skill vào thư mục home, nơi các CLI ngoài Puppeteer cũng đọc."
+      },
+      "orchestration": {
+        "schedules": "Tự chạy agent theo lịch, kể cả khi bạn không ở máy.",
+        "dev_servers": "Khởi động và dừng các tiến trình khai báo trong repo của từng Project."
+      },
+      "integrations": {
+        "inbox_api": "Mở một API cục bộ trên máy này cho Chrome extension."
+      }
+    }
   }
 }

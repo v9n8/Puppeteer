@@ -52,6 +52,7 @@ use notes_backup::{import_note, NoteEntry};
 
 #[path = "settings_backup_notes.rs"]
 mod notes_backup;
+mod gate;
 #[path = "session_defaults_backup.rs"]
 mod sd_backup;
 #[cfg(test)]
@@ -1756,10 +1757,10 @@ pub async fn inspect_settings_backup(
     webview: tauri::Webview,
     db: State<'_, Db>,
     path: String,
-) -> Result<BackupInfo, String> {
+) -> Result<gate::Preview, String> {
     let policy = crate::remote::fs_policy::RemoteFs::for_caller(&webview, db.inner()).await?;
     let path = crate::remote::fs_policy::read(policy.as_ref(), std::path::Path::new(&path))?;
-    Ok(read_bundle(&path.to_string_lossy())?.info())
+    gate::preview(&db, &path, policy).await
 }
 
 #[tauri::command]
@@ -1770,7 +1771,8 @@ pub async fn import_settings_backup(
     path: String,
     password: Option<String>,
     create_missing_dirs: Option<bool>,
-) -> Result<ImportReport, String> {
+    enable_features: Option<Vec<String>>,
+) -> Result<gate::Report, String> {
     let policy = crate::remote::fs_policy::RemoteFs::for_caller(&webview, db.inner()).await?;
     let path = crate::remote::fs_policy::read(policy.as_ref(), std::path::Path::new(&path))?;
     let bundle = read_bundle(&path.to_string_lossy())?;
@@ -1800,7 +1802,7 @@ pub async fn import_settings_backup(
         }
         (None, _) => None,
     };
-    Ok(apply_bundle(
+    gate::apply(
         &app,
         db.inner(),
         bundle,
@@ -1808,8 +1810,9 @@ pub async fn import_settings_backup(
         create_missing_dirs.unwrap_or(false),
         policy.as_ref(),
         report,
+        enable_features,
     )
-    .await)
+    .await
 }
 
 /// Merge `bundle` into this machine. `policy`: called by a Remote Control controller, so the

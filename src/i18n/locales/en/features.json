@@ -124,5 +124,22 @@
       "keep_awake": "Keep the Mac awake while a session runs",
       "disk_space_warning": "Warn when a running session's disk is nearly full"
     }
+  },
+  "importConsent": {
+    "title": "Features this backup turns on",
+    "hint": "Off here and on in the backup. Tick only the ones you want: unticked ones stay off.",
+    "skipped": "Left off (not ticked): {names}",
+    "risk": {
+      "library": {
+        "skills_global": "Writes skills into your home folder, which the CLIs outside Puppeteer read too."
+      },
+      "orchestration": {
+        "schedules": "Starts agent runs on a timer, also while you are away.",
+        "dev_servers": "Starts and stops processes declared in each project's repo."
+      },
+      "integrations": {
+        "inbox_api": "Opens a local API on this machine for the Chrome extension."
+      }
+    }
   }
 }
