@@ -368,10 +368,11 @@ pub fn set_tray_menu<R: Runtime>(app: AppHandle<R>, spec: TraySpec) -> Result<()
         tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
         // Only touch the title when the frontend actually sent one (outer Some);
         // an empty string collapses back to icon-only, a non-empty one shows the
-        // running-session count beside the glyph.
+        // running-session count beside the glyph. Clear with `Some("")`, never
+        // `None`: tray-icon's macOS `set_title(None)` leaves the old text on the
+        // button, so the last count would stay beside the glyph forever.
         if let Some(title) = &spec.title {
-            let title = title.as_deref().filter(|t| !t.is_empty());
-            tray.set_title(title).map_err(|e| e.to_string())?;
+            tray.set_title(Some(title.as_deref().unwrap_or(""))).map_err(|e| e.to_string())?;
         }
     }
     Ok(())
