@@ -203,11 +203,10 @@ const tools = {
 
   sessions_recent: {
     description:
-      'List recent Puppeteer runs/sessions (chat history) with duration, tokens and cost. Defaults to the current project; scope="all" spans every project. Pass from/to (local YYYY-MM-DD, inclusive) to list a day or date range — e.g. for a daily work summary — and get totals. Use the returned run ids with session_read.',
+      'List recent Puppeteer runs/sessions (chat history) with duration, tokens and cost, for the current project only. Pass from/to (local YYYY-MM-DD, inclusive) to list a day or date range — e.g. for a daily work summary — and get totals. Use the returned run ids with session_read.',
     inputSchema: {
       type: 'object',
       properties: {
-        scope: { type: 'string', enum: ['project', 'all'] },
         limit: { type: 'integer', minimum: 1, maximum: 200, description: 'default 20, or 200 when from/to is set' },
         from: { type: 'string', description: 'inclusive local start date, YYYY-MM-DD' },
         to: { type: 'string', description: 'inclusive local end date, YYYY-MM-DD' },
@@ -229,7 +228,6 @@ const tools = {
         ].filter(Boolean);
         return (
           `- [${r.id}] ${titleOf(r)}${ref} · ${r.type} · ${r.engine}/${r.status}` +
-          `${a.scope === 'all' ? ` · ${r.project_name}` : ''}` +
           `${usage.length ? ` · ${usage.join(' · ')}` : ''} (${r.started_at || r.created_at})`
         );
       });
@@ -246,12 +244,11 @@ const tools = {
 
   sessions_search: {
     description:
-      'Full-text search across past run transcripts (long-term memory). Returns matching sessions with a snippet. Defaults to the current project. Use session_read to open a full match.',
+      'Full-text search across past run transcripts (long-term memory). Returns matching sessions with a snippet, for the current project only. Use session_read to open a full match.',
     inputSchema: {
       type: 'object',
       properties: {
         query: { type: 'string' },
-        scope: { type: 'string', enum: ['project', 'all'] },
         limit: { type: 'integer', minimum: 1, maximum: 50, description: 'max matches to return (default 20)' },
         max_runs: { type: 'integer', minimum: 1, maximum: 500, description: 'how many recent runs to scan (default 80)' },
       },
@@ -272,7 +269,7 @@ const tools = {
         const hit = findSnippet(t.messages, query);
         if (hit) {
           matches.push(
-            `- [${r.id}] ${titleOf(r)} · ${r.engine}${a.scope === 'all' ? ` · ${r.project_name}` : ''} (${r.created_at})\n    ${hit.role}: ${hit.snippet}`,
+            `- [${r.id}] ${titleOf(r)} · ${r.engine} (${r.created_at})\n    ${hit.role}: ${hit.snippet}`,
           );
           if (matches.length >= limit) break;
         }
@@ -295,7 +292,7 @@ const tools = {
     },
     handler: (a) => {
       const run = store.getRun(a.run_id);
-      if (!run) return `Run not found: ${a.run_id}`;
+      if (!run) return `No session ${a.run_id} in this project.`;
       const t = readRunTranscript(run, run.project_path);
       if (!t) return `No transcript available for run ${a.run_id}.`;
       const head = `# ${titleOf(run)}\n_${run.engine}/${run.status} · ${run.created_at} · ${run.project_name}_\n\n`;

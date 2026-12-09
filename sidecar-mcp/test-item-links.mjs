@@ -86,7 +86,7 @@ function drive(frames) {
 const calls = [
   ['notes-list', 'notes_list', {}],
   ['notes-read', 'notes_read', { id: 'n-1' }],
-  ['recent', 'sessions_recent', { scope: 'all' }],
+  ['recent', 'sessions_recent', {}],
   ['notes-delete', 'notes_delete', { id: 'n-1' }],
 ];
 const byId = await drive(

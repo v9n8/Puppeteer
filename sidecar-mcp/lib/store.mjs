@@ -337,7 +337,9 @@ function localDayStartIso(ymd, dayOffset = 0) {
  * tokens / cost / `agent_ms` count only the usage that happened in the range.
  */
 export function recentRuns({ scope = 'project', limit, from, to } = {}) {
-  const projectId = process.env.PUPPETEER_PROJECT_ID || null;
+  // Rejected, not ignored: an agent must not believe it searched every project.
+  if (scope !== 'project') throw new Error(`scope="${scope}" is not available: session history covers the current project only.`);
+  const projectId = requireProject();
   for (const [name, v] of [['from', from], ['to', to]]) {
     if (v && !YMD_RE.test(String(v))) throw new Error(`${name} must be YYYY-MM-DD`);
   }
@@ -350,13 +352,10 @@ export function recentRuns({ scope = 'project', limit, from, to } = {}) {
   const hi = to ? localDayStartIso(to, 1) : '9999-12-31T00:00:00Z';
   const inRange = (col) => `julianday(${col}) >= julianday(?) AND julianday(${col}) < julianday(?)`;
 
-  const where = ['r.deleted_at IS NULL', 'p.deleted_at IS NULL'];
+  const where = ['r.deleted_at IS NULL', 'p.deleted_at IS NULL', 'r.project_id = ?'];
   const params = [];
   if (ranged) params.push(lo, hi); // usage subquery
-  if (scope === 'project' && projectId) {
-    where.push('r.project_id = ?');
-    params.push(projectId);
-  }
+  params.push(projectId);
   if (ranged) {
     where.push(`((${inRange('COALESCE(r.started_at, r.created_at)')}) OR u.run_id IS NOT NULL)`);
     params.push(lo, hi);
@@ -418,9 +417,10 @@ export function getRun(runId) {
     .prepare(
       `SELECT r.id, r.title, r.type, r.engine, r.status, r.session_id,
               r.transcript_path, r.created_at, p.name AS project_name, p.path AS project_path
-       FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?`,
+       FROM runs r JOIN projects p ON p.id = r.project_id
+       WHERE r.id = ? AND r.project_id = ? AND r.deleted_at IS NULL AND p.deleted_at IS NULL`,
     )
-    .get(runId);
+    .get(runId, requireProject());
 }
 
 // ---- Project info -----------------------------------------------------------

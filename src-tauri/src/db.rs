@@ -26,6 +26,11 @@ const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(30);
 ///
 /// `synchronous = NORMAL` is the usual pairing with WAL: still no corruption on a crash or power
 /// loss, only the last few commits may roll back on power loss; FULL would fsync every commit.
+///
+/// `secure_delete = ON` zeroes what a DELETE or UPDATE frees, overflow pages included (FAST
+/// would leave long text in freed pages), so a note made secret leaves no plaintext behind;
+/// the cost is extra page writes on deletes. Notes made secret are now wiped from the database
+/// file; text deleted before this update stays in free space until Storage cleanup › Compact runs.
 fn connect_options(db_path: &Path) -> SqliteConnectOptions {
     SqliteConnectOptions::new()
         .filename(db_path)
@@ -33,6 +38,7 @@ fn connect_options(db_path: &Path) -> SqliteConnectOptions {
         .journal_mode(SqliteJournalMode::Wal)
         .synchronous(SqliteSynchronous::Normal)
         .busy_timeout(BUSY_TIMEOUT)
+        .pragma("secure_delete", "ON")
 }
 
 pub async fn init_db(db_path: &Path) -> Result<Db> {

@@ -90,3 +90,19 @@ async fn a_reader_does_not_wait_for_an_open_write_transaction() {
     db.close().await;
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn pool_connections_secure_delete() {
+    let (dir, path) = temp_db();
+    let db = init_db(&path).await.unwrap();
+    // Two connections held at once: the pragma is per connection, so both must have it.
+    let mut a = db.acquire().await.unwrap();
+    let mut b = db.acquire().await.unwrap();
+    for conn in [&mut a, &mut b] {
+        let on: i64 = sqlx::query("PRAGMA secure_delete").fetch_one(&mut **conn).await.unwrap().get(0);
+        assert_eq!(on, 1);
+    }
+    drop((a, b));
+    db.close().await;
+    let _ = std::fs::remove_dir_all(&dir);
+}

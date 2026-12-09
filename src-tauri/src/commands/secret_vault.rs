@@ -498,7 +498,20 @@ async fn move_note_to_vault(
     let m = seal(&title, &content, row.get("project_id"), NoteWork::from_row(&row))?;
     // The caller checked the notes feature before sealing.
     crate::commands::notes::delete_note_inner(db, note_id).await?;
+    checkpoint_after_make_secret(db, note_id).await;
     Ok(m)
+}
+
+/// Copies the WAL into `data.db` and empties it, so the deleted note's frames do not linger in
+/// `data.db-wal` (`secure_delete` zeroes the freed space in the pages). The note is already sealed
+/// and gone, so a busy or failed checkpoint only warns: SQLite's next checkpoint overwrites it.
+async fn checkpoint_after_make_secret(db: &Db, note_id: &str) {
+    let reason = match sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)").fetch_one(db).await {
+        Ok(row) if row.get::<i64, _>(0) == 0 => return,
+        Ok(_) => "busy: another connection is still reading".to_string(),
+        Err(e) => e.to_string(),
+    };
+    tracing::warn!(note_id, %reason, "make secret: WAL checkpoint did not complete");
 }
 
 /// `features::apply` hook: switching the vault off (or its module) locks a
@@ -663,5 +676,87 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(left, 0, "the regular note is gone");
+    }
+
+    fn temp_dir() -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("puppeteer-make-secret-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    async fn make_secret(db: &Db, note_id: &str) -> Result<SecretNoteMeta, String> {
+        let cheap = vault::KdfParams { opslimit: 1, memlimit: 64 * 1024 };
+        let (header, dek, _) = vault::new_header("correct horse", cheap).unwrap();
+        let mut data = VaultData { header: Some(header), ..Default::default() };
+        move_note_to_vault(db, note_id, |title, content, project_id, work| {
+            vault::create(&mut data, &dek, title, content, project_id, work)
+        })
+        .await
+    }
+
+    fn contains(haystack: &[u8], needle: &str) -> bool {
+        haystack.windows(needle.len()).any(|w| w == needle.as_bytes())
+    }
+
+    #[tokio::test]
+    async fn make_secret_leaves_no_plaintext_in_the_db_files() {
+        use crate::commands::notes::{add_note_inner, update_note_inner};
+        let dir = temp_dir();
+        let path = dir.join("data.db");
+        let db = crate::db::init_db(&path).await.unwrap();
+        let id = uuid::Uuid::new_v4().simple().to_string();
+        let (title, draft, body) = (format!("TITLE{id}"), format!("DRAFT{id}"), format!("BODY{id}"));
+        // Past one 4 KB page, so the final text sits in overflow pages.
+        let content = format!("{body} {} {body}", "filler ".repeat(1500));
+        let n = add_note_inner(&db, &title, &draft, None, None).await.unwrap();
+        update_note_inner(&db, &n.id, &title, &content).await.unwrap();
+
+        make_secret(&db, &n.id).await.unwrap();
+
+        let mut bytes = std::fs::read(&path).unwrap();
+        bytes.extend(std::fs::read(dir.join("data.db-wal")).unwrap_or_default());
+        for marker in [&title, &draft, &body] {
+            assert!(!contains(&bytes, marker), "{marker} is still in the database files");
+        }
+        db.close().await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn make_secret_survives_a_blocked_checkpoint() {
+        use crate::commands::notes::add_note_inner;
+        let dir = temp_dir();
+        let path = dir.join("data.db");
+        let opts = sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(&path)
+            .create_if_missing(true)
+            .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal)
+            .busy_timeout(std::time::Duration::from_millis(50));
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(2).connect_with(opts).await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        let n = add_note_inner(&db, "Keys", "hunter2", None, None).await.unwrap();
+
+        // An open read transaction pins the WAL, so TRUNCATE cannot finish.
+        let mut reader = db.acquire().await.unwrap();
+        sqlx::query("BEGIN").execute(&mut *reader).await.unwrap();
+        sqlx::query("SELECT COUNT(*) FROM notes").fetch_one(&mut *reader).await.unwrap();
+
+        tokio::time::timeout(std::time::Duration::from_secs(10), make_secret(&db, &n.id))
+            .await
+            .expect("a blocked checkpoint must not hang the move")
+            .expect("a blocked checkpoint must not fail the move");
+
+        let wal = std::fs::metadata(dir.join("data.db-wal")).map(|m| m.len()).unwrap_or(0);
+        assert!(wal > 0, "the checkpoint was not blocked, so this test proves nothing");
+        sqlx::query("COMMIT").execute(&mut *reader).await.unwrap();
+        drop(reader);
+        let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM notes WHERE id = ?")
+            .bind(&n.id)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(left, 0, "the regular note is gone");
+        db.close().await;
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
