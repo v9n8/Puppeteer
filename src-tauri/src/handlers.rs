@@ -100,7 +100,7 @@ macro_rules! register_commands {
             get_plan_usage, get_plan_usage_codex, get_run_budget, get_usage_stats,
             refresh_codex_plan_usage, refresh_plan_usage, reset_usage_stats,
         };
-        use crate::commands::storage::get_storage_stats;
+        use crate::commands::storage::{get_storage_stats, take_data_root_notice};
         use crate::storage_cleanup::commands::{preview_storage_cleanup, run_storage_cleanup};
         use crate::storage_cleanup::breakdown::{clean_storage_selection, get_storage_breakdown};
         use crate::storage_cleanup::compact::compact_database;
@@ -398,6 +398,7 @@ macro_rules! register_commands {
             reconcile_claude_sessions,
             reconcile_codex_sessions,
             get_storage_stats,
+            take_data_root_notice,
             get_storage_breakdown,
             preview_storage_cleanup,
             run_storage_cleanup,

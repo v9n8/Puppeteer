@@ -160,6 +160,13 @@ pub(crate) async fn try_referenced_run_paths(db: &Db) -> Result<std::collections
     Ok(set)
 }
 
+/// The one-time notice that an older data folder still exists beside the home root. None once
+/// taken, or when an earlier start already showed it.
+#[tauri::command]
+pub fn take_data_root_notice() -> Option<crate::data_root::pin::DataRootNotice> {
+    crate::data_root::pin::take_notice()
+}
+
 #[tauri::command]
 pub async fn get_storage_stats(db: State<'_, Db>) -> Result<StorageStats, String> {
     let locations = crate::data_root::get().storage_locations();

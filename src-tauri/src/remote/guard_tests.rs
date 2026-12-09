@@ -54,6 +54,7 @@ fn only_remote_control_config_and_plumbing_are_local_only() {
         "clean_storage_selection",
         "snapshot_windows",
         "autostart_set",
+        "take_data_root_notice",
     ] {
         assert!(is_local_only_command(name), "{name}");
     }

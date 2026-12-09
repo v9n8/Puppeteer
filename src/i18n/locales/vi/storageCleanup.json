@@ -249,5 +249,8 @@
     "freed": "Giải phóng",
     "modified": "Thay đổi lần cuối",
     "outside": "Dọn ngay còn dọn ngoài bảng này: Thùng rác, snapshot, log, đoạn dán… — {size}"
+  },
+  "dataRootNotice": {
+    "legacyBeside": "Vẫn còn một thư mục dữ liệu Puppeteer cũ ở {legacy}. Puppeteer tiếp tục dùng {home}; không có gì bị di chuyển hay xoá."
   }
 }

@@ -19,6 +19,9 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+pub mod pin;
+#[cfg(test)]
+mod pin_tests;
 pub mod projects;
 pub mod run_env;
 pub mod runs;
@@ -36,6 +39,8 @@ pub enum Layout {
 
 /// In the home root: once it exists, the home root is used even beside legacy data.
 pub const MARKER: &str = ".migrated";
+/// In the home root: the user has seen the notice that a legacy `data.db` still exists beside it.
+pub const NOTICE_SEEN: &str = ".legacy-notice-seen";
 /// The home root's name under HOME, per build (split like the Keychain item, `secrets.rs`).
 pub const RELEASE_ROOT: &str = ".puppeteer";
 pub const DEBUG_ROOT: &str = ".puppeteer-dev";
@@ -228,9 +233,11 @@ pub fn root_dir() -> Result<PathBuf, Unset> {
 pub fn init<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<PathBuf, String> {
     use tauri::Manager;
     let legacy = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let home = app.path().home_dir().ok();
+    let home = crate::home::home_dir();
     let root = resolve(home.as_deref(), &legacy, cfg!(debug_assertions));
     prepare(&root).map_err(|e| format!("{}: {e}", root.root().display()))?;
+    // Never fails startup: a marker that cannot be written is logged by `pin::log_start`.
+    pin::remember(pin::pin(&root));
     set(root);
     Ok(get().root().to_path_buf())
 }

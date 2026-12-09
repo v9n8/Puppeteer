@@ -129,6 +129,8 @@ const LOCAL_ONLY_COMMANDS: &[&str] = &[
     // Storage cleanup: deletes old files, worktrees and Trash entries for good.
     "run_storage_cleanup",
     "clean_storage_selection",
+    // The one-time notice of an older data folder: meant for the person at this machine.
+    "take_data_root_notice",
     // Compact: rewrites this machine's whole database (VACUUM).
     "compact_database",
     // Usage reset: hard-deletes every run (the Trash included) and the usage ledger.

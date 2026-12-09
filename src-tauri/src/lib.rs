@@ -108,6 +108,7 @@ pub fn run() {
                     .try_init();
                 let _ = LOG_GUARD.set(guard);
             }
+            data_root::pin::log_start();
             // Probe the login shell now, so the first resume or spawn does not
             // wait for it (it can take seconds, up to its timeout).
             tauri::async_runtime::spawn_blocking(|| {

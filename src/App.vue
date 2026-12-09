@@ -32,6 +32,7 @@ import { useToast } from '@/composables/useToast'
 import { useRouteCaptureContext } from '@/composables/useRouteCaptureContext'
 import { useMainWindowEvents } from '@/composables/useMainWindowEvents'
 import { useRoutingNotice } from '@/composables/useRoutingNotice'
+import { useDataRootNotice } from '@/composables/useDataRootNotice'
 import { useVaultOpenGuard } from '@/composables/useVaultOpenGuard'
 import { useFindShortcut } from '@/composables/usePageFind'
 import { normalizeColorTheme } from '@/lib/colorThemes'
@@ -176,6 +177,7 @@ if (!isPopoutWindow) {
 // new session (attached in onMounted, main window only).
 const { listenMainWindowEvents } = useMainWindowEvents()
 const startRoutingNotice = useRoutingNotice()
+const startDataRootNotice = useDataRootNotice()
 
 // The page on screen whose feature was just switched off (Settings, another
 // window, a remote desktop) moves away, as the router guard would on entry.
@@ -464,6 +466,8 @@ onMounted(async () => {
   await listenMainWindowEvents()
   // An automatic routing policy version made while the app was closed or starting.
   void startRoutingNotice()
+  // An older data folder still beside the home root (shown once).
+  void startDataRootNotice()
 
   // Load projects up front so app-wide UI (e.g. permission notifications) can
   // resolve project names without waiting for the Projects view to open.

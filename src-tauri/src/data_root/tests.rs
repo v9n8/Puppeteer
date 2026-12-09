@@ -120,6 +120,14 @@ fn only_the_data_root_module_asks_tauri_for_the_app_data_dir() {
 }
 
 #[test]
+fn init_reads_home_through_crate_home() {
+    // One HOME source app-wide (Windows: `USERPROFILE` when `HOME` is unset).
+    let src = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/data_root.rs")).unwrap();
+    assert!(src.contains("crate::home::home_dir()"));
+    assert!(!src.contains("path().home_dir()"), "read HOME through `crate::home::home_dir()`");
+}
+
+#[test]
 fn the_remote_policy_is_built_from_the_same_app_data_dir() {
     let tree = TempTree::new("data-root");
     let base = tree.path();
