@@ -254,8 +254,12 @@ async fn a_thousand_projects_migrate_in_under_a_second() {
         .unwrap();
     }
     tx.commit().await.unwrap();
+    // Time 0033 alone, not `migrate`: that also runs every later migration, whose fixed cost
+    // has nothing to do with the project count and, on a loaded machine (the full parallel
+    // `cargo test`), pushed the total past the bound (1.005 s). 0033 is six set-based UPDATEs
+    // with no per-project work, so the bound still catches a per-project query or a quadratic scan.
     let started = Instant::now();
-    migrate(&db).await;
+    sqlx::raw_sql(MIGRATION).execute(&db).await.unwrap();
     assert!(started.elapsed() < Duration::from_secs(1), "{:?}", started.elapsed());
     let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM projects WHERE default_model_claude IS NOT NULL")
         .fetch_one(&db)

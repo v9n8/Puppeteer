@@ -382,6 +382,14 @@ pub async fn resolve_default_engine(db: &Db) -> String {
         .unwrap_or_else(|| "claude".to_string())
 }
 
+/// The event each window's settings store re-reads on (`src/lib/settingsSync.ts`).
+const SETTINGS_CHANGED: &str = "settings:changed";
+
+/// Its payload, `SettingsChanged` in `src/lib/settingsSync.ts`.
+fn settings_changed_payload(key: &str) -> serde_json::Value {
+    serde_json::json!({ "keys": [key] })
+}
+
 #[tauri::command]
 pub async fn update_setting(
     app: tauri::AppHandle,
@@ -405,6 +413,15 @@ pub async fn update_setting(
         return crate::features::commands::write_legacy(&app, db.inner(), set_setting(db.inner(), &key, &value)).await;
     }
     set_setting(db.inner(), &key, &value).await?;
+    // A remote desktop's own `emit` stays among its own windows (`src/lib/ipc/event.ts`), and
+    // the bridge refuses `plugin:event|emit` anyway, so the windows open here would keep the
+    // old value until they reload: tell them from here.
+    if crate::remote::guard::from_remote_bridge(&webview) {
+        use tauri::Emitter;
+        if let Err(e) = app.emit(SETTINGS_CHANGED, settings_changed_payload(&key)) {
+            tracing::warn!(error = %e, "settings:changed emit failed");
+        }
+    }
     // A paired phone gets the models and the default permission mode again (UR-40).
     if key == crate::model_policy::SETTING || key == "default_permission_mode" {
         crate::model_policy::notify_changed(&app);

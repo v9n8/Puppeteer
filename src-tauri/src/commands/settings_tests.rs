@@ -28,3 +28,12 @@ fn week_start_is_portable_and_remote_may_set_it() {
     assert!(is_portable_setting("week_start"));
     assert!(crate::remote::guard::remote_may_set_setting("week_start"));
 }
+
+#[test]
+fn a_remote_change_is_announced_as_the_windows_listen_for_it() {
+    // The windows listen in TS; a renamed event or payload field there would silently stop the refresh.
+    let ts = include_str!("../../../src/lib/settingsSync.ts");
+    assert!(ts.contains(&format!("SETTINGS_CHANGED = '{SETTINGS_CHANGED}'")), "event name");
+    assert!(ts.contains("keys: string[]"), "payload field");
+    assert_eq!(settings_changed_payload("week_start"), serde_json::json!({ "keys": ["week_start"] }));
+}
