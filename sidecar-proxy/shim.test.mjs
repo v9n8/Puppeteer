@@ -9,7 +9,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { pathWithoutDir, resolveReal, azureMfaRequired, gitAccountSelector, cloudAccountSelector, stripAwsProfileArgs, buildExecRequest, exitCodeFor, AZURE_MFA_HINT } from './shim.mjs'
+import { pathWithoutDir, resolveReal, azureMfaRequired, gitAccountSelector, cloudAccountSelector, stripAwsProfileArgs, buildExecRequest, exitCodeFor, brokerUnreachableMessage, AZURE_MFA_HINT } from './shim.mjs'
 import { FRAME, encodeFrame } from './relay.mjs'
 
 test('pathWithoutDir removes only the given dir', () => {
@@ -142,6 +142,20 @@ test('exitCodeFor: deny 99, not found 96, batch 99, exec failure 95, child code 
   assert.equal(said.at(-1), AZURE_MFA_HINT)
 })
 
+test('brokerUnreachableMessage: a sandbox-blocked socket says so, anything else stays generic', () => {
+  for (const code of ['EPERM', 'EACCES']) {
+    const msg = brokerUnreachableMessage('gh', { code })
+    assert.equal(
+      msg,
+      'puppeteer: gh — the command sandbox blocks the Puppeteer credential broker (fail-closed). ' +
+        'In Codex, allow network access for this project (sandbox_workspace_write.network_access) or use Bypass.\n',
+    )
+  }
+  for (const err of [{ code: 'ENOENT' }, { code: 'ECONNREFUSED' }, new Error('broker closed connection'), undefined]) {
+    assert.equal(brokerUnreachableMessage('aws', err), 'puppeteer: broker unreachable — aws denied (fail-closed)\n')
+  }
+})
+
 /**
  * A fake broker: records each request and answers with `decision`, then
  * (after allow) the given frames.
@@ -265,6 +279,25 @@ test('shim end to end: deny, not found, aws --profile notice, az MFA hint', asyn
 
 test('shim: no broker → 98, not configured → 97', async () => {
   const missing = process.platform === 'win32' ? '\\\\.\\pipe\\puppeteer-no-such-pipe' : path.join(os.tmpdir(), 'puppeteer-no-such.sock')
-  assert.equal((await runShim('gh', ['pr', 'list'], missing)).code, 98)
+  const r = await runShim('gh', ['pr', 'list'], missing)
+  assert.equal(r.code, 98)
+  assert.equal(r.err, 'puppeteer: broker unreachable — gh denied (fail-closed)\n')
   assert.equal((await runShim('gh', ['pr', 'list'], '')).code, 97)
+})
+
+// A socket the shim may not reach (EACCES), as under a sandbox that blocks it.
+test('shim: a broker the sandbox blocks → 98 with the sandbox hint, nothing relayed', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async () => {
+  const broker = await fakeBroker({ decision: 'allow' }, [encodeFrame(FRAME.EXIT, '{"code":0,"signal":null}')])
+  const dir = path.dirname(broker.endpoint)
+  fs.chmodSync(dir, 0o000)
+  try {
+    const r = await runShim('gh', ['pr', 'list'], broker.endpoint)
+    assert.equal(r.code, 98)
+    assert.equal(r.out, '')
+    assert.match(r.err, /sandbox blocks/)
+    assert.equal(broker.seen.requests.length, 0)
+  } finally {
+    fs.chmodSync(dir, 0o700)
+    await broker.close()
+  }
 })

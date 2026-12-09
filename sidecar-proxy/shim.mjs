@@ -217,13 +217,29 @@ export async function run(tool) {
         if (azureMfaRequired(tail)) mfaRequired = true
       },
     })
-  } catch {
-    process.stderr.write(
-      `puppeteer: broker unreachable — ${tool} denied (fail-closed)\n`,
-    )
+  } catch (e) {
+    process.stderr.write(brokerUnreachableMessage(tool, e))
     process.exit(EXIT_BROKER_UNREACHABLE)
   }
   process.exit(exitCodeFor(tool, res, (msg) => process.stderr.write(msg), mfaRequired))
+}
+
+/**
+ * The line for a broker connection that failed. EPERM / EACCES on the socket
+ * means a command sandbox (Codex without network access) refused it, which the
+ * generic line would leave unexplained. Pure.
+ * @param {string} tool
+ * @param {unknown} err
+ */
+export function brokerUnreachableMessage(tool, err) {
+  const code = /** @type {{code?: unknown}|undefined} */ (err)?.code
+  if (code === 'EPERM' || code === 'EACCES') {
+    return (
+      `puppeteer: ${tool} — the command sandbox blocks the Puppeteer credential broker (fail-closed). ` +
+      'In Codex, allow network access for this project (sandbox_workspace_write.network_access) or use Bypass.\n'
+    )
+  }
+  return `puppeteer: broker unreachable — ${tool} denied (fail-closed)\n`
 }
 
 /**
