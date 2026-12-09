@@ -34,6 +34,7 @@ export const SETTINGS_SEARCH_ROWS: Record<SettingsSectionId, SearchRow[]> = {
     { id: 'general-chatFontSize', labelKey: 'settings.general.chatFontSize', keywordsKey: kw('font') },
     { id: 'general-monoFont', labelKey: 'settings.general.monoFont', keywordsKey: kw('font') },
     { id: 'general-language', labelKey: 'settings.language', keywordsKey: kw('language') },
+    { id: 'general-weekStart', labelKey: 'dateTimePicker.weekStart.label' },
     { id: 'general-terminalApp', labelKey: 'settings.general.terminalApp' },
     { id: 'general-launchAtLogin', labelKey: 'settings.general.launchAtLogin' },
     { id: 'general-quitPolicy', labelKey: 'settings.general.quitPolicy' },

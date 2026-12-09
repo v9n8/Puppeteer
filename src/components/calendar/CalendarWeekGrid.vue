@@ -6,6 +6,8 @@ import { startOfWeek, addDays, sameDay, minutesOfDay, parseEventTime } from '@/l
 import { lunarInfo } from '@/lib/lunar'
 import { isOngoing, nowLineTop } from '@/lib/calendarNow'
 import { allDayByDay } from '@/lib/calendarAllDay'
+import { WEEKDAY_KEYS, weekdayOrder } from '@/lib/calendarGrid'
+import { useWeekStart } from '@/composables/useWeekStart'
 import { useMinuteClock } from '@/composables/useMinuteClock'
 
 const props = defineProps<{
@@ -34,11 +36,11 @@ function onColumnClick(day: Date, e: MouseEvent) {
   emit('createAt', start)
 }
 const HOURS = Array.from({ length: 24 }, (_, i) => i)
-const WEEKDAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
-const WEEKDAYS = computed(() => WEEKDAY_KEYS.map(k => t(`calendar.week.${k}`)))
+const weekStart = useWeekStart()
+const WEEKDAYS = computed(() => weekdayOrder(weekStart.value).map(d => t(`calendar.week.${WEEKDAY_KEYS[d]}`)))
 
 const weekDays = computed(() => {
-  const start = startOfWeek(props.anchorDate)
+  const start = startOfWeek(props.anchorDate, weekStart.value)
   return Array.from({ length: 7 }, (_, i) => addDays(start, i))
 })
 

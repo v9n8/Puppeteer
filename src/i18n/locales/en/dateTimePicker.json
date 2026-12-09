@@ -20,5 +20,10 @@
   "nextMonth": "Next month",
   "nextYear": "Next year",
   "dateInvalid": "Invalid date, use {format}",
-  "timeInvalid": "Invalid time (00:00–23:59)"
+  "timeInvalid": "Invalid time (00:00–23:59)",
+  "weekStart": {
+    "label": "Week starts on",
+    "monday": "Monday",
+    "sunday": "Sunday"
+  }
 }

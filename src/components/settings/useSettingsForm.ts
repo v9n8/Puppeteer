@@ -15,9 +15,12 @@ import { TERMINAL_APPS, desktopOs } from '@/lib/terminalApps'
 import { normalizeColorTheme } from '@/lib/colorThemes'
 import { DEFAULT_WORKER_CAP } from '@/lib/workerCap'
 import { DEFAULT_COMPACT_WINDOW } from '@/lib/compactWindow'
+import { WEEK_START_SETTING } from '@/lib/weekStart'
 import { useWarnBlockedFollowers } from './warnBlockedFollowers'
 
 const NOTE_REMINDER_LEAD_KEY = 'notes.reminder_lead_minutes'
+// Read by other windows (reminder scheduler, Notes / capture calendars); Settings may be another window.
+const NOTIFIED_KEYS = [NOTE_REMINDER_LEAD_KEY, WEEK_START_SETTING]
 
 export interface AppSettings {
   default_engine: string
@@ -30,6 +33,7 @@ export interface AppSettings {
   theme: string
   language: string
   color_theme: string
+  week_start: string
   default_permission_mode: string
   default_effort: string
   default_style: string
@@ -101,6 +105,7 @@ export function createSettingsForm(): SettingsForm {
     theme: 'system',
     language: 'en',
     color_theme: 'default',
+    week_start: 'monday',
     default_permission_mode: 'default',
     default_effort: '',
     default_style: '',
@@ -179,8 +184,8 @@ export function createSettingsForm(): SettingsForm {
     if (!saved.length) return
     // Keep the shared settings store (context meter + budget badge) in sync.
     appSettings.refresh().catch(() => {})
-    // The main window's note reminder scheduler reads the lead; Settings may be another window.
-    if (saved.includes(NOTE_REMINDER_LEAD_KEY)) void appSettings.notifyChanged([NOTE_REMINDER_LEAD_KEY])
+    const notified = saved.filter((key) => NOTIFIED_KEYS.includes(key))
+    if (notified.length) void appSettings.notifyChanged(notified)
     if (!failures.length) toast.success(t('settings.toast.saved'))
     warnBlockedFollowers(saved, settings.value).catch((e) => console.warn('[settings] follower check failed', e))
   }

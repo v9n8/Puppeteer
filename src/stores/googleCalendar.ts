@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
 import { invoke } from '@/lib/tauri'
 import { translateText } from '@/lib/translate'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { emit, listen } from '@tauri-apps/api/event'
-import { startOfWeek, addDays, startOfMonth, endOfMonth, colorForIndex } from '@/lib/calendar'
+import { startOfWeek, addDays, monthGridBounds, colorForIndex } from '@/lib/calendar'
+import { useWeekStart } from '@/composables/useWeekStart'
 import { mergeAccountEvents } from '@/lib/calendarNow'
 
 /**
@@ -362,16 +363,16 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     requestedEvent.value = null
   }
 
+  const weekStart = useWeekStart()
+
   /** [start, endExclusive) covering the whole visible grid for a given anchor. */
   function boundsFor(date: Date, mode: ViewMode): { start: Date; end: Date } {
     if (mode === 'week') {
-      const start = startOfWeek(date)
+      const start = startOfWeek(date, weekStart.value)
       return { start, end: addDays(start, 7) }
     }
-    // Month grid: pad to whole weeks (Mon-start) so leading/trailing days show.
-    const first = startOfMonth(date)
-    const last = endOfMonth(date)
-    return { start: startOfWeek(first), end: addDays(startOfWeek(last), 7) }
+    // Month grid: the 42 days CalendarMonthGrid shows, leading/trailing days included.
+    return monthGridBounds(date, weekStart.value)
   }
 
   const rangeBounds = computed<{ start: Date; end: Date }>(() =>
@@ -468,6 +469,12 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     }
     prefetchNeighbors()
   }
+
+  // Saved in the Settings window while this one shows the grid: no focus or activation
+  // follows, so load the days the moved grid now shows.
+  watch(weekStart, () => {
+    if (accounts.value.length) void fetchEvents()
+  })
 
   /** Accounts whose "Retry" is in flight (blocks a second click). */
   const retrying = ref<Set<string>>(new Set())

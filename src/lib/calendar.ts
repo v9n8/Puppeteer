@@ -1,5 +1,6 @@
 // Small date helpers for the unified Google Calendar screen. Uses the native
 // Date API only (no external date lib).
+import type { WeekStart } from './weekStart.ts'
 
 /** Local-time YYYY-MM-DD (NOT toISOString, which shifts to UTC). */
 export function fmtLocal(d: Date): string {
@@ -21,11 +22,11 @@ export function startOfDay(d: Date): Date {
   return x
 }
 
-/** Monday-based start of the week containing `d`. */
-export function startOfWeek(d: Date): Date {
+/** Start of the week containing `d`; `ws` is the weekday of the first column (1 = Monday). */
+export function startOfWeek(d: Date, ws: WeekStart = 1): Date {
   const x = startOfDay(d)
-  const dow = (x.getDay() + 6) % 7 // 0 = Monday
-  return addDays(x, -dow)
+  const back = (x.getDay() - ws + 7) % 7
+  return addDays(x, -back)
 }
 
 export function startOfMonth(d: Date): Date {
@@ -34,6 +35,12 @@ export function startOfMonth(d: Date): Date {
 
 export function endOfMonth(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth() + 1, 0)
+}
+
+/** [start, endExclusive) of the 6 × 7 month grid around `anchor`: 42 days, so the loaded range is what shows. */
+export function monthGridBounds(anchor: Date, ws: WeekStart): { start: Date; end: Date } {
+  const start = startOfWeek(startOfMonth(anchor), ws)
+  return { start, end: addDays(start, 42) }
 }
 
 export function sameDay(a: Date, b: Date): boolean {

@@ -2,7 +2,9 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { CalEvent } from '@/stores/googleCalendar'
-import { startOfMonth, startOfWeek, addDays, sameDay, parseEventTime } from '@/lib/calendar'
+import { monthGridBounds, addDays, sameDay, parseEventTime } from '@/lib/calendar'
+import { WEEKDAY_KEYS, weekdayOrder } from '@/lib/calendarGrid'
+import { useWeekStart } from '@/composables/useWeekStart'
 import { lunarInfo } from '@/lib/lunar'
 
 const props = defineProps<{
@@ -27,13 +29,13 @@ function onCellClick(d: Date) {
   emit('createAt', start)
 }
 
-const WEEKDAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
-const WEEKDAYS = computed(() => WEEKDAY_KEYS.map(k => t(`calendar.month.${k}`)))
+const weekStart = useWeekStart()
+const WEEKDAYS = computed(() => weekdayOrder(weekStart.value).map(d => t(`calendar.month.${WEEKDAY_KEYS[d]}`)))
 
-// 6 rows × 7 days, Monday-based, covering the anchor month plus padding days.
+// 6 rows × 7 days from the week start setting, covering the anchor month plus padding days.
 const days = computed(() => {
-  const gridStart = startOfWeek(startOfMonth(props.anchorDate))
-  return Array.from({ length: 42 }, (_, i) => addDays(gridStart, i))
+  const { start } = monthGridBounds(props.anchorDate, weekStart.value)
+  return Array.from({ length: 42 }, (_, i) => addDays(start, i))
 })
 
 const today = new Date()

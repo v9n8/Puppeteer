@@ -20,6 +20,8 @@ export interface AppSettings {
   theme: string
   language: string
   color_theme: string
+  /** First column of every calendar: 'monday' (default) | 'sunday'; read with `useWeekStart` (composables/useWeekStart.ts). */
+  week_start: string
   default_permission_mode: string
   /** Default reasoning effort for new runs ('' = engine decides); see lib/engineOptions.ts EFFORT_LEVELS. */
   default_effort: string

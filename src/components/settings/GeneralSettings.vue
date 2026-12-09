@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Settings → "General", in three cards: Appearance (light / dark mode, color
 // theme, row density), Text (preview, font, weight, smoothing, text sizes, code
-// font) and App (language, terminal app, launch at login, quit policy). Theme
+// font) and App (language, week start, terminal app, launch at login, quit policy). Theme
 // and language apply on change, ahead of the debounced auto-save; the Text
 // card and the row density are per-machine (localStorage) and apply at once.
 import { computed, onMounted, ref, watch } from 'vue'
@@ -32,6 +32,12 @@ const { t } = useI18n()
 const { confirm } = useConfirm()
 const { toast } = useToast()
 const { settings, loading } = useSettingsForm()
+
+// Strings live in dateTimePicker.json: settings.json is at the file size cap.
+const weekStartOptions = computed<SegmentedOption<string>[]>(() => [
+  { value: 'monday', label: t('dateTimePicker.weekStart.monday') },
+  { value: 'sunday', label: t('dateTimePicker.weekStart.sunday') },
+])
 
 const modeOptions = computed<SegmentedOption<string>[]>(() => [
   { value: 'system', label: t('settings.general.themeSystem'), icon: Monitor },
@@ -298,6 +304,11 @@ watch(() => settings.value.language, (v) => {
           v-model="settings.language"
           :options="SUPPORTED_LOCALES.map((l) => ({ value: l.value, label: l.label }))"
         />
+      </SettingsRow>
+      <SettingsRow class="px-4 py-3" search-id="general-weekStart" :label="t('dateTimePicker.weekStart.label')">
+        <div class="flex justify-end">
+          <SegmentedControl v-model="settings.week_start" :options="weekStartOptions" :stretch="false" />
+        </div>
       </SettingsRow>
       <SettingsRow class="px-4 py-3" search-id="general-terminalApp" :label="t('settings.general.terminalApp')">
         <AppSelect

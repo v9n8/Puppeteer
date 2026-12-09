@@ -20,5 +20,10 @@
   "nextMonth": "Tháng sau",
   "nextYear": "Năm sau",
   "dateInvalid": "Ngày không hợp lệ, cần dạng {format}",
-  "timeInvalid": "Giờ không hợp lệ (00:00–23:59)"
+  "timeInvalid": "Giờ không hợp lệ (00:00–23:59)",
+  "weekStart": {
+    "label": "Tuần bắt đầu",
+    "monday": "Thứ 2",
+    "sunday": "Chủ nhật"
+  }
 }

@@ -22,6 +22,8 @@ pub struct AppSettings {
     pub language: String,
     /// Named color palette: "default" or an id from `src/lib/colorThemes.ts`.
     pub color_theme: String,
+    /// First column of every calendar: "monday" (default; also unset or unknown) | "sunday".
+    pub week_start: String,
     pub default_permission_mode: String,
     /// Default reasoning effort for new runs: "low" | "medium" | "high" | "xhigh" |
     /// "max", or "" to let the engine decide. A run's own pick wins (`runs::resolve_effort`).
@@ -167,6 +169,7 @@ pub const PORTABLE_SETTING_KEYS: &[&str] = &[
     "theme",
     "language",
     "color_theme",
+    "week_start",
     "default_permission_mode",
     "default_effort",
     "default_style",
@@ -247,6 +250,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
         theme: "system".to_string(),
         language: "en".to_string(),
         color_theme: "default".to_string(),
+        week_start: "monday".to_string(),
         default_permission_mode: "default".to_string(),
         default_effort: String::new(),
         default_style: String::new(),
@@ -305,6 +309,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
             "theme" => settings.theme = value,
             "language" => settings.language = value,
             "color_theme" => settings.color_theme = value,
+            "week_start" => settings.week_start = value,
             "default_permission_mode" => settings.default_permission_mode = value,
             "default_effort" => settings.default_effort = value,
             "default_style" => settings.default_style = value,
@@ -416,3 +421,7 @@ pub async fn set_setting(db: &Db, key: &str, value: &str) -> Result<(), String> 
         .map_err(|e| e.to_string())?;
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "settings_tests.rs"]
+mod tests;
