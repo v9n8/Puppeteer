@@ -87,7 +87,9 @@ fn group(pending: &[Pending]) -> Vec<Group> {
 }
 
 const CUT_OFF: &str = "[session] The app closed in the middle of your last turn, so it was cut off. \
-Check the files you were editing (they may be half-written), then continue the task.";
+Check the files you were editing (they may be half-written). \
+An action that changes state (a commit, a migration, an API call) may have finished or may still be running: \
+confirm what it did before repeating it, and if you cannot tell, say so instead of running it again. Then continue the task.";
 
 const WORKERS_NEXT: &str = "Call session_list() and session_read() before deciding; \
 resend work with session_send() only if it is still needed.";
@@ -349,16 +351,34 @@ mod tests {
     fn the_message_names_every_cut_off_worker() {
         assert_eq!(
             resume_message(true, &[]),
-            "[session] The app closed in the middle of your last turn, so it was cut off. Check the files you were editing (they may be half-written), then continue the task."
+            "[session] The app closed in the middle of your last turn, so it was cut off. Check the files you were editing (they may be half-written). An action that changes state (a commit, a migration, an API call) may have finished or may still be running: confirm what it did before repeating it, and if you cannot tell, say so instead of running it again. Then continue the task."
         );
         assert_eq!(
             resume_message(true, &ids(&["w-1", "w-2"])),
-            "[session] The app closed in the middle of your last turn, so it was cut off. Check the files you were editing (they may be half-written), then continue the task. \
+            "[session] The app closed in the middle of your last turn, so it was cut off. Check the files you were editing (they may be half-written). An action that changes state (a commit, a migration, an API call) may have finished or may still be running: confirm what it did before repeating it, and if you cannot tell, say so instead of running it again. Then continue the task. \
              Your workers w-1, w-2 were cut off too and are now cancelled. Call session_list() and session_read() before deciding; resend work with session_send() only if it is still needed."
         );
         let idle = resume_message(false, &ids(&["w-1"]));
         assert!(idle.starts_with("[session] The app closed while your workers w-1 were running"), "{idle}");
         assert!(!idle.contains("your last turn"), "an idle conductor's own turn was not cut off: {idle}");
+        // Byte for byte the text from before the confirm-before-repeating change.
+        assert_eq!(
+            idle,
+            "[session] The app closed while your workers w-1 were running, so they were cut off and are now cancelled. \
+             Call session_list() and session_read() before deciding; resend work with session_send() only if it is still needed."
+        );
+    }
+
+    #[test]
+    fn the_cut_off_message_confirms_before_repeating() {
+        assert!(CUT_OFF.len() <= 400, "{}", CUT_OFF.len());
+        assert!(!CUT_OFF.contains('\n'));
+        assert!(CUT_OFF.starts_with("[session] "));
+        assert!(CUT_OFF.contains("half-written") && CUT_OFF.contains("before repeating"));
+        let with_workers = resume_message(true, &ids(&["w-1", "w-2"]));
+        assert_eq!(with_workers.matches("before repeating").count(), 1);
+        assert!(with_workers.ends_with(WORKERS_NEXT), "{with_workers}");
+        assert!(with_workers.contains("Your workers w-1, w-2 were cut off too and are now cancelled. "));
     }
 
     async fn db() -> Db {
