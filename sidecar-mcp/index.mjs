@@ -18,7 +18,8 @@
 // Scope: env `PUPPETEER_PROJECT_ID` / `PUPPETEER_PROJECT_PATH` pin the "current project";
 // `PUPPETEER_DB_PATH` points at Puppeteer's SQLite store; `PUPPETEER_MCP_DISABLED_GROUPS`
 // hides tool groups switched off in the app or not allowed in the run's permission mode
-// (lib/feature-groups.mjs). Hand-rolled
+// (lib/feature-groups.mjs); a feature switched off later is refused at call time
+// (lib/feature-live.mjs). Hand-rolled
 // protocol keeps this dependency-free (nothing to `npm install` / bundle). Only
 // JSON-RPC frames go to stdout; everything else must use stderr.
 
@@ -35,15 +36,18 @@ import { mcpProposeTools } from './lib/mcp-propose.mjs';
 import { devServerTools } from './lib/dev-servers.mjs';
 import { codeIndexTools } from './lib/code-index.mjs';
 import { disabledGroups, dropGroups, keepEnabled } from './lib/feature-groups.mjs';
+import { liveGate, readFeatureRows, refusal } from './lib/feature-live.mjs';
 import { scanSkillWrites } from './lib/skill-scan.mjs';
 import { proposeSkillWrites } from './lib/skill-proposals.mjs';
 
 const SERVER_INFO = { name: 'puppeteer', version: '0.1.0' };
-// Fixed for the process: a run keeps the tools it was launched with.
+// Fixed for the process: a run keeps the tools it was launched with (tools/list);
+// a feature switched off since is refused at call time (liveDisabled).
 const DISABLED_GROUPS = disabledGroups(process.env.PUPPETEER_MCP_DISABLED_GROUPS);
 const DEFAULT_PROTOCOL = '2025-06-18';
 
 const log = (...a) => process.stderr.write(`[puppeteer-mcp] ${a.join(' ')}\n`);
+const liveDisabled = liveGate({ read: () => readFeatureRows(store.db), log });
 const firstLine = (s = '') => String(s).split('\n').find((l) => l.trim()) || '';
 // Result of notes_set_project: `Note abc is now in project "Puppeteer" (id).`
 const movedLine = (kind, r) => {
@@ -487,7 +491,7 @@ const tools = {
       'List the AWS / Azure accounts enabled for the current project and which one is the default for each provider. aws / az / terraform use the default unless a command is prefixed with PUPPETEER_AWS_ACCOUNT=<label> (e.g. `PUPPETEER_AWS_ACCOUNT=prod aws s3 ls`) or PUPPETEER_AZURE_ACCOUNT=<label> (e.g. `PUPPETEER_AZURE_ACCOUNT=staging az group list`) — pick the account that owns the resources. No secrets are returned.',
     inputSchema: { type: 'object', properties: {} },
     handler: () => {
-      const { aws, azure } = keepEnabled(store.listCloudAccounts(), DISABLED_GROUPS);
+      const { aws, azure } = keepEnabled(store.listCloudAccounts(), new Set([...DISABLED_GROUPS, ...liveDisabled()]));
       if (!aws.length && !azure.length) return 'No AWS or Azure accounts are enabled for this project.';
       const lines = [
         ...aws.map(
@@ -877,6 +881,11 @@ function handle(msg) {
       const tool = tools[name];
       if (!tool) {
         replyError(id, -32602, `Unknown tool: ${name}`);
+        return;
+      }
+      const off = refusal(name, DISABLED_GROUPS, liveDisabled());
+      if (off) {
+        reply(id, { content: [{ type: 'text', text: `Error: ${off}` }], isError: true });
         return;
       }
       const ok = (text) => reply(id, { content: [{ type: 'text', text: String(text) }] });
