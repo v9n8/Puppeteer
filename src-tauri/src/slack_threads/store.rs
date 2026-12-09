@@ -628,6 +628,15 @@ pub async fn files_of(db: &Db, app_data: &Path, id: &str) -> Result<Vec<SlackFil
     Ok(rows.iter().map(|r| row_to_file(app_data, r)).collect())
 }
 
+/// One file by its record id (`slack_files.id`).
+pub async fn file_by_id(db: &Db, app_data: &Path, id: &str) -> Result<Option<SlackFile>, sqlx::Error> {
+    let row = sqlx::query("SELECT * FROM slack_files WHERE id = ?")
+        .bind(id)
+        .fetch_optional(db)
+        .await?;
+    Ok(row.map(|r| row_to_file(app_data, &r)))
+}
+
 /// `(user_id, display_name, real_name, avatar_path, is_bot)`
 type UserRow = (String, Option<String>, Option<String>, Option<String>, i64);
 

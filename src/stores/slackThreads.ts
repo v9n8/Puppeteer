@@ -158,6 +158,15 @@ export interface SlackThreadRunLink extends SessionLink {
   threadId: string
 }
 
+/**
+ * Open a downloaded file with the OS default app. The backend picks the path
+ * from the record id and refuses an executable; the webview's own openPath is
+ * denied on Slack downloads.
+ */
+export function openSlackFile(id: string): Promise<void> {
+  return invoke<void>('open_slack_file', { id })
+}
+
 /** Threads linked to a session, most recently linked first. */
 export function listRunSlackThreads(runId: string): Promise<SlackThreadSummary[]> {
   return invoke<SlackThreadSummary[]>('list_run_slack_threads', { runId })

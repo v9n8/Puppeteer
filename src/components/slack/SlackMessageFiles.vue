@@ -7,7 +7,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { convertFileSrc } from '@tauri-apps/api/core'
-import { openPath, openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
+import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 import {
   ExternalLink,
   File,
@@ -22,7 +22,7 @@ import {
 import { useToast } from '@/composables/useToast'
 import { slackFileAction } from '@/lib/slackFileOpen'
 import { formatSize } from '@/lib/slackThreadUtils'
-import type { SlackFile } from '@/stores/slackThreads'
+import { openSlackFile, type SlackFile } from '@/stores/slackThreads'
 
 const props = defineProps<{ files: SlackFile[] }>()
 const emit = defineEmits<{ openImage: [fileId: string] }>()
@@ -70,7 +70,7 @@ async function openFile(f: SlackFile) {
   const action = slackFileAction(f)
   if (action === 'open' || action === 'reveal') {
     try {
-      if (action === 'open') await openPath(f.filePath!)
+      if (action === 'open') await openSlackFile(f.id)
       else await revealItemInDir(f.filePath!)
     } catch (e) {
       toast.error(t('slackThread.file.openFailed', { error: String(e) }))

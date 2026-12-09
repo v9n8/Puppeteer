@@ -283,6 +283,14 @@ fn google_oauth_paste_and_cancel_are_local_only() {
 }
 
 #[test]
+fn open_slack_file_is_local_only() {
+    // It launches an app on this machine on a file someone sent over Slack.
+    assert!(is_local_only_command("open_slack_file"));
+    assert!(refuses_invoke(BRIDGE_LABEL, "open_slack_file"));
+    assert!(!audited_command("open_slack_file"));
+}
+
+#[test]
 fn reset_usage_stats_is_local_only() {
     // It hard-deletes every run, the Trash included, and the whole usage ledger.
     assert!(is_local_only_command("reset_usage_stats"));

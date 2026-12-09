@@ -4,6 +4,7 @@
 
 use crate::commands::translate::{submit_prompt, TranslateState, TurnEvent};
 use crate::db::Db;
+use crate::slack_threads::open_file;
 use crate::slack_threads::run_links::{self, LinkRunResult, SlackThreadRunLink};
 use crate::slack_threads::store::{
     self, AddSlackThreadResult, SlackThreadSummary, SlackThreadView,
@@ -63,6 +64,22 @@ pub async fn get_slack_thread(
     store::get_view(&ctx.db, &ctx.app_data, &id)
         .await
         .map_err(err)
+}
+
+/// Open a downloaded file with the OS default app, by record id only. The
+/// webview's own `openPath` is denied on Slack downloads (default.json), so
+/// this is the one way to open one; an executable is refused (`risky_file`).
+#[tauri::command]
+pub async fn open_slack_file(state: State<'_, SlackThreadsState>, id: String) -> CmdResult<()> {
+    require(&state).await?;
+    let ctx = state.ctx();
+    let file = store::file_by_id(&ctx.db, &ctx.app_data, &id)
+        .await
+        .map_err(|e| err(store::internal(e)))?
+        .ok_or_else(|| err(CodedError::new("not_found", "no such Slack file")))?;
+    let path = open_file::open_target(&ctx.app_data, &file).map_err(err)?;
+    tauri_plugin_opener::open_path(&path, None::<&str>)
+        .map_err(|e| err(CodedError::new("open_failed", e.to_string())))
 }
 
 #[tauri::command]

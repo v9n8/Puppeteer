@@ -111,7 +111,7 @@ macro_rules! register_commands {
         use crate::commands::slack_threads::{
             add_slack_thread, check_slack_dm_scopes, delete_slack_threads, get_slack_thread,
             get_slack_token_status, link_slack_thread_run, list_run_slack_threads, list_slack_thread_runs,
-            list_slack_threads, mark_slack_thread_seen, post_slack_thread_reply, refresh_slack_thread,
+            list_slack_threads, mark_slack_thread_seen, open_slack_file, post_slack_thread_reply, refresh_slack_thread,
             rename_slack_thread, reorder_slack_threads, retranslate_slack_thread, set_slack_thread_project,
             translate_slack_reply, unlink_slack_thread_run,
         };
@@ -440,6 +440,7 @@ macro_rules! register_commands {
             add_slack_thread,
             list_slack_threads,
             get_slack_thread,
+            open_slack_file,
             refresh_slack_thread,
             retranslate_slack_thread,
             translate_slack_reply,

@@ -158,6 +158,8 @@ const LOCAL_ONLY_COMMANDS: &[&str] = &[
     // Reading Slack DM threads (RT-27): a controller must not open this machine's DMs to itself.
     "set_slack_dm_read",
     "set_project_slack_dm_read",
+    // Opening a downloaded Slack file with this machine's default app.
+    "open_slack_file",
     // This machine's clipboard, which the secret vault copies secrets to.
     "read_clipboard_text", "read_clipboard_image",
     // File Transfer window, this machine's half (remote/transfer.rs).

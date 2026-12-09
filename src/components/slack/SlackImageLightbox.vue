@@ -1,17 +1,17 @@
 <script setup lang="ts">
 // Full-window viewer for the images of a thread: Esc closes, the ‹ / › buttons
 // step through every downloaded image of the thread, and "Open with the default app" hands the
-// file to the OS (openPath) — or shows it in its folder when its extension is executable.
+// file to the OS (open_slack_file) — or shows it in its folder when its extension is executable.
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { convertFileSrc } from '@tauri-apps/api/core'
-import { openPath, revealItemInDir } from '@tauri-apps/plugin-opener'
+import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import { ChevronLeft, ChevronRight, ExternalLink, FolderOpen, X } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { slackFileAction } from '@/lib/slackFileOpen'
 import { formatSize } from '@/lib/slackThreadUtils'
-import type { SlackFile } from '@/stores/slackThreads'
+import { openSlackFile, type SlackFile } from '@/stores/slackThreads'
 
 const props = defineProps<{
   /** Every downloaded image of the thread, in message order. */
@@ -39,7 +39,7 @@ async function openDefault() {
   const f = current.value
   if (!f?.filePath) return
   try {
-    if (slackFileAction(f) === 'open') await openPath(f.filePath)
+    if (slackFileAction(f) === 'open') await openSlackFile(f.id)
     else await revealItemInDir(f.filePath)
   } catch (e) {
     toast.error(t('slackThread.file.openFailed', { error: String(e) }))

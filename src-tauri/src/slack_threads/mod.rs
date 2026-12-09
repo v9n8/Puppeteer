@@ -28,6 +28,7 @@ pub mod files;
 pub mod job;
 pub mod link;
 pub mod mrkdwn;
+pub mod open_file;
 pub mod run_links;
 pub mod store;
 pub mod token;

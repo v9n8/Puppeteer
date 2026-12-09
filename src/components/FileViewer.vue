@@ -36,7 +36,7 @@ import { useRunsStore } from '@/stores/runs'
 import { useProjectsStore } from '@/stores/projects'
 import { applyMermaidFence, vMermaid } from '@/lib/mermaid'
 import { dropRemoteMediaAttr, guardMarkdownImages } from '@/lib/markdownImages'
-import { PREVIEW_PURIFY_CONFIG, dropPreviewClassAttr } from '@/lib/markdownSanitize'
+import { PREVIEW_PURIFY_CONFIG, applyTableAlign, dropPreviewClassAttr } from '@/lib/markdownSanitize'
 import { vCopyCode } from '@/lib/copyCode'
 import { matchProjectFile, hrefFileRef, isAbsolute, linkTargetPath, decorateFileLinks } from '@/lib/fileLinks'
 import { loadFontPrefs } from '@/lib/appFonts'
@@ -509,6 +509,7 @@ async function loadMarkdown() {
     ])
     _md = new MarkdownIt({ html: true, linkify: true, typographer: true, breaks: true })
     applyMermaidFence(_md)
+    applyTableAlign(_md)
     guardMarkdownImages(_md)
     // Raw HTML can still carry <img src=https:…>, srcset or SVG <image href>.
     // A private instance keeps the hook off the shared DOMPurify (Slack uses it).

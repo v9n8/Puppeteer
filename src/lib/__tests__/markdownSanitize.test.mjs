@@ -5,7 +5,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { PREVIEW_CLASS_ALLOW, PREVIEW_PURIFY_CONFIG, dropPreviewClassAttr } from '../markdownSanitize.ts'
+import MarkdownIt from 'markdown-it'
+import { PREVIEW_CLASS_ALLOW, PREVIEW_PURIFY_CONFIG, applyTableAlign, dropPreviewClassAttr } from '../markdownSanitize.ts'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
@@ -57,4 +58,37 @@ test('the file viewer sanitizes with the preview config and class hook', () => {
   const viewer = read('../../components/FileViewer.vue')
   assert.match(viewer, /addHook\('uponSanitizeAttribute', dropPreviewClassAttr\)/)
   assert.match(viewer, /purify\.sanitize\(html, PREVIEW_PURIFY_CONFIG\)/)
+})
+
+function renderAligned(src) {
+  const md = new MarkdownIt({ html: true })
+  applyTableAlign(md)
+  return md.render(src)
+}
+
+test('table column alignment survives as the align attribute, not style', () => {
+  const html = renderAligned('| a | b | c | d |\n|:--|:-:|--:|---|\n| 1 | 2 | 3 | 4 |\n')
+  for (const align of ['left', 'center', 'right']) {
+    assert.equal(html.split(`<th align="${align}">`).length - 1, 1, align)
+    assert.equal(html.split(`<td align="${align}">`).length - 1, 1, align)
+  }
+  assert.match(html, /<th>d<\/th>/)
+  assert.ok(!html.includes('style='))
+})
+
+test('a table cell style other than a plain alignment is dropped whole', () => {
+  const md = new MarkdownIt()
+  md.core.ruler.push('evil', (state) => {
+    for (const t of state.tokens) if (t.type === 'td_open') t.attrSet('style', 'text-align:right;color:red')
+  })
+  applyTableAlign(md)
+  const html = md.render('| a |\n|---|\n| 1 |\n')
+  assert.match(html, /<td>1<\/td>/)
+  assert.ok(!html.includes('style=') && !html.includes('align='))
+})
+
+test('the file preview applies table alignment and still forbids style', () => {
+  const src = read('../../components/FileViewer.vue')
+  assert.match(src, /applyTableAlign\(_md\)/)
+  assert.ok(PREVIEW_PURIFY_CONFIG.FORBID_ATTR.includes('style'))
 })

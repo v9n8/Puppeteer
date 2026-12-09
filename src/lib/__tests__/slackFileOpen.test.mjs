@@ -28,14 +28,20 @@ test('files not downloaded fall back to the permalink', () => {
   assert.equal(slackFileAction(file({ downloadStatus: 'error', filePath: null, permalink: null })), 'none')
 })
 
-test('every Slack open site goes through slackFileAction', () => {
+test('every Slack open site goes through slackFileAction and the backend command', () => {
   for (const sfc of ['SlackMessageFiles.vue', 'SlackThreadPane.vue', 'SlackImageLightbox.vue']) {
     const src = read(`../../components/slack/${sfc}`)
     assert.match(src, /slackFileAction\(/, sfc)
     assert.match(src, /revealItemInDir\(/, sfc)
-    // The only openPath call sits in the 'open' branch.
-    const calls = src.split('openPath(').length - 1
-    assert.equal(calls, 1, `${sfc}: openPath calls`)
-    assert.match(src, /=== 'open'\)?[^]{0,200}openPath\(/, sfc)
+    // The webview's openPath is denied on Slack downloads: opening goes by record id.
+    assert.ok(!src.includes('openPath'), `${sfc}: openPath`)
+    const calls = src.split('openSlackFile(').length - 1
+    assert.equal(calls, 1, `${sfc}: openSlackFile calls`)
+    assert.match(src, /=== 'open'\)?[^]{0,200}openSlackFile\((f|file)\.id\)/, sfc)
   }
+})
+
+test('the store opens a Slack file by record id only', () => {
+  const src = read('../../stores/slackThreads.ts')
+  assert.match(src, /export function openSlackFile\(id: string\)[^]{0,120}invoke<void>\('open_slack_file', \{ id \}\)/)
 })
