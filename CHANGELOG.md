@@ -6,14 +6,63 @@ What changed in each Puppeteer release, newest first. Each line is in English, w
 
 Những gì thay đổi qua từng bản Puppeteer, bản mới nhất ở trên. Mỗi dòng có tiếng Anh, tiếng Việt ở ngay bên dưới.
 
-## Next release · Bản sắp phát hành
+## 2.0.0 — 2026-12-09
+
+### New · Mới
+
+- Notes can be tasks: set a status, priority and deadline, then filter, sort and group the list by them. Secret notes keep these fields too.
+  - Ghi chú có thể là việc cần làm: đặt Trạng thái, Ưu tiên và Deadline, rồi lọc, sắp xếp và nhóm danh sách theo đó. Ghi chú bí mật cũng có các trường này.
+- Notes with a deadline remind you with a system notification; pick how early in Settings › General › Notes.
+  - Ghi chú có deadline sẽ nhắc bằng thông báo của hệ điều hành; chọn nhắc trước bao lâu trong Settings › Chung › Ghi chú.
+- The agents panel can open in its own window.
+  - Panel agent có thể mở ở cửa sổ riêng.
+- Sign in from another machine: Claude by pasting the code, Codex with a device code, Google by pasting the redirected address.
+  - Đăng nhập từ máy khác: Claude bằng cách dán mã, Codex bằng device code, Google bằng cách dán địa chỉ được chuyển tới.
+- Codex Sessions catch up with Claude: plan approval and mode switch mid-Session, /compact and /review, Check before done, and auto-balance across Codex accounts.
+  - Session Codex theo kịp Claude: duyệt plan và đổi chế độ giữa Session, /compact và /review, Kiểm trước khi xong, và tự cân bằng giữa các tài khoản Codex.
+- Claude Sessions show questions from MCP servers and send your answer back.
+  - Session Claude hiện câu hỏi từ server MCP và gửi câu trả lời của bạn về.
+
+### Improved · Cải thiện
+
+- The file viewer flags a file changed on disk, Mermaid diagrams open full-window, and wide Markdown tables scroll sideways.
+  - Trình xem file báo khi file bị đổi trên đĩa, sơ đồ Mermaid mở được toàn cửa sổ, và bảng Markdown rộng cuộn ngang.
+- The slash palette matches any part of a name, marks Global and plugin items, and works in front of a written Prompt.
+  - Bảng lệnh slash tìm theo bất kỳ phần nào của tên, đánh dấu mục Global và plugin, và dùng được ở đầu Prompt đã viết.
+- A Steer that misses the turn is no longer lost: it is sent as a normal message or comes back to you.
+  - Steer tới trễ lượt không còn bị mất: nó được gửi như tin nhắn thường hoặc trả lại cho bạn.
+- The permission window says what a request is for in one line, shows in Open windows, comes back when minimized, and returns focus to your app after you answer.
+  - Cửa sổ xin quyền nói yêu cầu dùng để làm gì trong một dòng, hiện trong Cửa sổ riêng đang mở, tự hiện lại khi bị thu nhỏ, và trả focus về app của bạn sau khi trả lời.
+- When another Session blocks a Rewind, the dialog names it.
+  - Khi Session khác chặn Rewind, hộp thoại nêu tên Session đó.
+- Sessions write in the app's language, give times in your local time, and end a turn with the outcome and next steps.
+  - Session viết bằng ngôn ngữ của app, ghi giờ theo giờ máy bạn, và kết thúc lượt bằng kết quả cùng bước tiếp theo.
+- Windows and Linux catch up with macOS: Stop ends the whole Session, the computer stays awake during runs, and clipboard images, Secret notes copy, low-disk warnings and notification clicks work.
+  - Windows và Linux theo kịp macOS: Stop dừng hẳn cả Session, máy không ngủ khi đang chạy, và dán ảnh, chép Ghi chú bí mật, cảnh báo sắp đầy ổ đĩa, bấm thông báo đều hoạt động.
+- Account tokens for CLI tools, git push, MCP servers and Google are added by the app itself, so an agent never sees them.
+  - Token tài khoản cho tool CLI, git push, server MCP và Google do app tự gắn vào, nên agent không bao giờ thấy.
 
 ### Changed · Thay đổi
 
+- Tasks, Focus and Gantt are removed, with the GitHub Project board link and the phone's Todo tab. Use notes with a deadline instead.
+  - Đã bỏ Tasks, Focus và Gantt, cùng liên kết GitHub Project board và tab Todo trên điện thoại. Dùng ghi chú có deadline thay thế.
+- Regular and secret notes share one Notes screen with a Regular / All / Secret switch; the vault switch moved to Settings › Features › Productivity.
+  - Ghi chú thường và bí mật dùng chung một màn hình Ghi chú với nút chuyển Thường / Tất cả / Bí mật; công tắc kho bí mật chuyển sang Settings › Tính năng › Công việc cá nhân.
+- ⌘N (Ctrl+N) now starts a new Session, and Sync sessions replaces the rail's Fetch issue/PR button.
+  - ⌘N (Ctrl+N) giờ tạo Session mới, và Đồng bộ Session thay nút Fetch issue/PR trên rail.
+- Remote Control and Settings › Devices are marked Beta, and remote Sessions can no longer use Bypass or Don't ask.
+  - Remote Control và Settings › Devices được gắn nhãn Beta, và Session từ xa không còn dùng được Bypass hay Don't ask.
+- Rules an agent writes in an unwatched Session wait for your approval under Library › Rules.
+  - Rule do agent ghi trong Session không ai theo dõi sẽ chờ bạn duyệt trong Library › Rules.
 - Remote password sign-in no longer accepts old cached web controller pages by default: if sign-in fails, reload the page. You can allow old pages again in Settings → Remote Control → Accept old controller pages.
   - Đăng nhập từ xa bằng mật khẩu nay mặc định không nhận các trang web controller cũ còn lưu trong cache: nếu đăng nhập thất bại, hãy tải lại trang. Có thể cho phép lại trang cũ trong Settings → Remote Control → Chấp nhận trang điều khiển cũ.
 - Remote control now rejects replayed messages. Outdated controllers are refused until updated: reload old open web tabs, redeploy a relay that still serves an older controller, and update older Puppeteer apps used for remote desktop.
   - Điều khiển từ xa nay từ chối các tin nhắn bị phát lại (replay). Controller cũ sẽ bị từ chối cho tới khi được cập nhật: tải lại các tab web cũ đang mở, deploy lại relay còn phục vụ controller cũ, và cập nhật các app Puppeteer cũ dùng cho remote desktop.
+
+### Fixed · Đã sửa
+
+- Sending, resuming, stopping and switching accounts are more reliable, and schedules keep firing when one fails.
+  - Gửi, tiếp tục, dừng và đổi tài khoản ổn định hơn, và lịch chạy vẫn tiếp tục khi một lịch gặp lỗi.
 
 ## 1.0.0 — 2026-12-03
 
