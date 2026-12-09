@@ -27,6 +27,7 @@ use tauri::menu::{
 };
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
+use super::app_menu_scope::MAIN_LABEL;
 use super::tray::{self, TrayItem};
 
 /// Event carrying a clicked item's id to the main window's webview.
@@ -187,7 +188,8 @@ fn build_submenu<R: Runtime>(
     submenu.build().map_err(|e| e.to_string())
 }
 
-/// Build the cached spec (if any) and install it app-wide.
+/// Build the cached spec (if any) and install it: app-wide on macOS, on the main
+/// window only on Windows / Linux (see `app_menu_scope`).
 pub fn rebuild<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let Some(state) = app.try_state::<AppMenuState>() else {
         return Ok(());
@@ -203,12 +205,12 @@ pub fn rebuild<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
         menu = menu.item(&build_submenu(app, &sub.label, &sub.items, &windows)?);
     }
     let menu = menu.build().map_err(|e| e.to_string())?;
-    app.set_menu(menu).map_err(|e| e.to_string())?;
-    Ok(())
+    super::app_menu_scope::install(app, menu)
 }
 
-/// Build the described menu and install it app-wide, replacing Tauri's default
-/// (which is where the empty File/Edit/View menus came from).
+/// Build the described menu and install it (app-wide on macOS, main window
+/// elsewhere), replacing Tauri's default (which is where the empty
+/// File/Edit/View menus came from).
 #[tauri::command]
 pub fn set_app_menu<R: Runtime>(app: AppHandle<R>, spec: MenuSpec) -> Result<(), String> {
     if let Some(state) = app.try_state::<AppMenuState>() {
@@ -232,7 +234,7 @@ pub fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: tauri::menu::MenuEve
         return;
     }
     if id == QUIT_ITEM_ID {
-        match app.get_webview_window("main") {
+        match app.get_webview_window(MAIN_LABEL) {
             Some(win) => {
                 let _ = win.close();
             }
@@ -240,10 +242,10 @@ pub fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: tauri::menu::MenuEve
         }
         return;
     }
-    if let Some(win) = app.get_webview_window("main") {
+    if let Some(win) = app.get_webview_window(MAIN_LABEL) {
         let _ = win.set_focus();
     }
-    let _ = app.emit_to("main", MENU_ACTION_EVENT, id);
+    let _ = app.emit_to(MAIN_LABEL, MENU_ACTION_EVENT, id);
 }
 
 #[cfg(test)]
