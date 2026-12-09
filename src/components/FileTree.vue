@@ -70,17 +70,26 @@ const watchedDirs = computed(() => {
 // project currently being watched so a project switch or hide tears the old one
 // down before starting the new — otherwise a stale watcher would linger.
 let watchedProject: string | null = null
+// True while the last backend watch sync failed (e.g. OS watch limit): the tree
+// then only refreshes on manual reload, so say so instead of failing silently.
+const watchError = ref(false)
 async function syncWatch() {
   const p = props.projectPath
   const on = props.active !== false
   if (watchedProject && (watchedProject !== p || !on)) {
     const prev = watchedProject
     watchedProject = null
+    watchError.value = false
     await invoke('stop_file_tree_watch', { projectPath: prev }).catch(() => {})
   }
   if (!on || !p) return
   watchedProject = p
-  await invoke('set_file_tree_watch', { projectPath: p, relDirs: watchedDirs.value }).catch(() => {})
+  try {
+    await invoke('set_file_tree_watch', { projectPath: p, relDirs: watchedDirs.value })
+    watchError.value = false
+  } catch {
+    watchError.value = true
+  }
 }
 watch([() => props.active, () => props.projectPath, watchedDirs], syncWatch, { immediate: true })
 
@@ -281,6 +290,8 @@ onBeforeUnmount(() => {
         </Button>
       </div>
     </div>
+
+    <div v-if="watchError" class="px-3 py-1 text-2xs text-muted-foreground border-b border-border/60">{{ t('files.tree.watchFailed') }}</div>
 
     <!-- Body -->
     <div

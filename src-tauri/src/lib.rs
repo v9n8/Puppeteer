@@ -413,6 +413,8 @@ pub fn run() {
                 tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } => {
                     remote::transfer::on_webview_destroyed(&label);
                     commands::permission_focus::forget(&label);
+                    // A window closed with its file tree open: release its watches.
+                    tauri::Manager::state::<FileTreeWatchers>(app_handle).forget_window(&label);
                 }
                 tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Focused(true), .. } => {
                     commands::permission_focus::on_window_focused(&label);

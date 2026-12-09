@@ -44,6 +44,7 @@
     "reload": "Tải lại",
     "gitIgnored": "Bị .gitignore bỏ qua",
     "emptyFolder": "Thư mục trống",
+    "watchFailed": "Không thể tự cập nhật thư mục này. Dùng Tải lại để làm mới.",
     "empty": "trống",
     "copy": "Sao chép",
     "cut": "Cắt",

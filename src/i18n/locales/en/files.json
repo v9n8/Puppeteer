@@ -44,6 +44,7 @@
     "reload": "Reload",
     "gitIgnored": "Ignored by .gitignore",
     "emptyFolder": "Empty folder",
+    "watchFailed": "Live updates are unavailable for this folder. Use Reload to refresh.",
     "empty": "empty",
     "copy": "Copy",
     "cut": "Cut",
