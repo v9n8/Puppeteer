@@ -3,9 +3,10 @@
 // vault of notes sealed with a password (backend src-tauri/src/secret_vault.rs) — in
 // the Notes window or the main window, in the Notes frame (notes/NotesBrowser: the
 // vault gate in the list's place while locked, VaultMenu in the toolbar,
-// SecretNoteDetail in the panel). In All (`includeRegular`) the list also holds the
-// regular notes (detail: items/RegularNoteDetail.vue); "+ New note" there opens the
-// capture window.
+// SecretNoteDetail in the panel, closed until a note is picked or a form opens; × / Esc
+// close it). In All (`includeRegular`) the list also holds the regular notes (detail:
+// items/RegularNoteDetail.vue), and "+ New note" writes a regular note in the panel
+// (notes/RegularNoteCreate).
 //
 // No vault → setup (then the recovery key, shown once); locked → unlock with the
 // password or the recovery key (which then asks for a new password). Secret notes
@@ -31,13 +32,13 @@ import VaultListNotices from '@/components/secretNotes/VaultListNotices.vue'
 import VaultMenu from '@/components/secretNotes/VaultMenu.vue'
 import VaultPasswordDialog from '@/components/secretNotes/VaultPasswordDialog.vue'
 import RegularNoteDetail from '@/components/items/RegularNoteDetail.vue'
+import RegularNoteCreate from '@/components/notes/RegularNoteCreate.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useRegularNoteRows } from '@/composables/useRegularNoteRows'
 import { useProjectsStore } from '@/stores/projects'
 import { useNotesStore } from '@/stores/notes'
 import type { NotesSelect } from '@/lib/notesScope'
-import { openItemCreateWindow } from '@/lib/itemWindow'
 import { parseAutoLockMinutes, revealCountdown } from '@/lib/secretVaultTimers'
 import { EMPTY_WORK, patchFor, type NoteFieldsPatch, type NoteKind, type NoteWorkFields } from '@/lib/noteWork'
 import {
@@ -113,8 +114,9 @@ async function refresh() {
     loadError.value = errText(e)
   }
   if (!status.value?.unlocked) {
-    // All: the gate takes a regular note's detail away too.
+    // All: the gate takes a regular note's detail or create form away too.
     regularRef.value?.rescueLockedEdit()
+    void regularCreateRef.value?.rescueLocked()
     forgetOpen()
   } else if (heldDraft) restoreDraft()
   else if (selectedKind.value === 'secret' && selectedId.value && !notes.value.some((n) => n.id === selectedId.value)) {
@@ -127,6 +129,7 @@ function forgetOpen() {
   if (dirty.value) holdDraft()
   hideContent()
   clearDraft()
+  creatingRegular.value = false
   setSelection('secret', null)
   // Not the recovery key: it must survive a lock until acknowledged.
   closePasswordDialog(true)
@@ -236,7 +239,9 @@ const selected = computed(() =>
 )
 /** The regular note whose detail shows (All only). */
 const regularId = computed(() =>
-  props.includeRegular && selectedKind.value === 'note' && !creatingNew.value ? selectedId.value : null,
+  props.includeRegular && selectedKind.value === 'note' && !creatingNew.value && !creatingRegular.value
+    ? selectedId.value
+    : null,
 )
 
 function setSelection(kind: NoteKind, id: string | null) {
@@ -250,8 +255,9 @@ function setSelectionTo(row: Pick<ListRow, 'kind' | 'id'> | undefined) {
 }
 
 async function select(kind: NoteKind, id: string | null) {
-  if (kind === selectedKind.value && id === selectedId.value && !creatingNew.value) return
+  if (kind === selectedKind.value && id === selectedId.value && !creatingNew.value && !creatingRegular.value) return
   if (!(await confirmDiscard())) return
+  creatingRegular.value = false
   clearDraft()
   hideContent()
   setSelection(kind, id)
@@ -259,18 +265,18 @@ async function select(kind: NoteKind, id: string | null) {
   if (id) browserRef.value?.reveal(`${kind}:${id}`)
 }
 
+/** The panel opens closed: only the note the screen was opened on is selected. */
 async function selectFirst() {
   // The frame stays mounted behind the gate: it holds the unlocked rows only once it re-renders.
   await nextTick()
-  const wanted = initialId && notes.value.some((n) => n.id === initialId) ? initialId : null
-  setSelectionTo(wanted ? { kind: 'secret', id: wanted } : visible.value[0])
+  if (initialId && notes.value.some((n) => n.id === initialId)) setSelection('secret', initialId)
 }
 
-/** The selected note vanished (deleted here or on another synced device). */
+/** The selected note vanished (deleted here or on another synced device): the panel closes. */
 function dropSelection() {
   if (editing.value && !creatingNew.value) clearDraft()
   hideContent()
-  setSelectionTo(visible.value[0])
+  setSelection('secret', null)
 }
 
 /** The row after the selected one (else before): it takes over when the note is deleted. */
@@ -281,16 +287,19 @@ const nextKey = computed(() => {
   return (list[i + 1] ?? list[i - 1])?.key ?? null
 })
 
-/** Select the row with `key`, else the first one. */
+/** Select the row with `key`; none = the panel closes. */
 function selectKey(key: string | null) {
-  setSelectionTo(visible.value.find((r) => r.key === key) ?? visible.value[0])
+  setSelectionTo(visible.value.find((r) => r.key === key))
 }
 
-// Out of All: a selected regular note leaves the list (the host asked about its edit first).
+// Out of All: a selected regular note (or its create form) leaves with the list (the
+// host asked about its edit first).
 watch(
   () => props.includeRegular,
   (on) => {
-    if (!on && selectedKind.value === 'note') setSelectionTo(visible.value.find((r) => r.kind === 'secret'))
+    if (on) return
+    creatingRegular.value = false
+    if (selectedKind.value === 'note') setSelection('secret', null)
   },
 )
 
@@ -366,6 +375,9 @@ let storedTitle = ''
 let storedContent = ''
 const saving = ref(false)
 const detailRef = ref<InstanceType<typeof SecretNoteDetail> | null>(null)
+/** All: a regular note is written in the panel; the selection stays for its Cancel. */
+const creatingRegular = ref(false)
+const regularCreateRef = ref<InstanceType<typeof RegularNoteCreate> | null>(null)
 
 const tooLarge = computed(() => contentBytes(draftContent.value) > MAX_SECRET_CONTENT)
 const canSave = computed(
@@ -436,6 +448,7 @@ function restoreDraft() {
 /** Leaving unsaved edits takes a confirm; true = go ahead. */
 async function confirmDiscard(): Promise<boolean> {
   if (regularRef.value?.hasUnsavedEdit()) return regularRef.value.confirmDiscard()
+  if (creatingRegular.value) return (await regularCreateRef.value?.confirmDiscard()) ?? true
   if (!dirty.value && !heldDraft) return true
   return confirm({
     title: t('item.confirm.discardTitle'),
@@ -448,20 +461,26 @@ function focusEditor() {
   nextTick(() => detailRef.value?.focusEditor())
 }
 
+/** "+ New note": a regular note in All, else a secret one; Cancel shows the selection again. */
 async function startCreate() {
+  if (creatingNew.value || creatingRegular.value || !(await confirmDiscard())) return
   const scoped = projectFilter.value && projectFilter.value !== NO_PROJECT ? projectFilter.value : null
-  // All: "+ New" is a regular note, written in the capture window.
-  if (props.includeRegular) {
-    void openItemCreateWindow({ projectId: scoped ?? contextProjectId.value })
-    return
-  }
-  if (!(await confirmDiscard())) return
   clearDraft()
   hideContent()
-  creatingNew.value = true
   draftProject.value = scoped ?? contextProjectId.value
+  if (props.includeRegular) {
+    creatingRegular.value = true
+    return
+  }
+  creatingNew.value = true
   editing.value = true
   focusEditor()
+}
+
+/** The regular note written in All: show it. */
+async function onRegularCreated(id: string) {
+  creatingRegular.value = false
+  await select('note', id)
 }
 
 async function startEdit() {
@@ -647,10 +666,11 @@ function applySelect(p: Pick<NotesSelect, 'projectId' | 'id'>) {
 
 defineExpose({
   /** Unsaved edits, or a draft the lock cut off. */
-  hasUnsaved: () => dirty.value || !!heldDraft || !!regularRef.value?.hasUnsavedEdit(),
+  hasUnsaved: () =>
+    dirty.value || !!heldDraft || !!regularRef.value?.hasUnsavedEdit() || !!regularCreateRef.value?.hasUnsaved(),
   confirmDiscard,
-  /** Leaving All: an unsaved edit of the selected regular note is asked about. */
-  confirmDropRegular: async () => (await regularRef.value?.confirmDiscard()) ?? true,
+  /** Leaving All: an unsaved edit of the selected regular note (or a new one's text) is asked about. */
+  confirmDropRegular: async () => (await (regularRef.value ?? regularCreateRef.value)?.confirmDiscard()) ?? true,
   confirmLeave,
   hideContent,
   lockNow,
@@ -695,15 +715,16 @@ onBeforeUnmount(() => {
       v-model:project="projectFilter"
       :rows="unlocked ? rows : []"
       :scope="includeRegular ? 'all' : 'secret'"
-      :selected-key="creatingNew || !selectedId ? null : `${selectedKind}:${selectedId}`"
+      :selected-key="creatingNew || creatingRegular || !selectedId ? null : `${selectedKind}:${selectedId}`"
       :project-names="projectNames"
       :project-options="projectOptions"
       :empty-store="rows.length === 0"
       :locked="!unlocked"
-      :panel-open="!!(regularId || creatingNew || selected)"
+      :panel-open="!!(regularId || creatingNew || creatingRegular || selected)"
       @select="select($event.kind, $event.id)"
       @reorder="(_kind, ids) => reorder(ids)"
       @reload="reloadAll"
+      @close-panel="select('secret', null)"
     >
       <template #gate>
         <VaultGate
@@ -741,8 +762,16 @@ onBeforeUnmount(() => {
       </template>
 
       <template #panel>
+        <RegularNoteCreate
+          v-if="creatingRegular"
+          ref="regularCreateRef"
+          :project-id="draftProject"
+          @created="onRegularCreated"
+          @cancel="creatingRegular = false"
+          @close="select('secret', null)"
+        />
         <RegularNoteDetail
-          v-if="regularId"
+          v-else-if="regularId"
           ref="regularRef"
           :key="regularId"
           :note-id="regularId"
@@ -750,16 +779,16 @@ onBeforeUnmount(() => {
           @removed="selectKey"
           @gone="selectKey(null)"
           @open-secret="onMadeSecret"
+          @close="select('secret', null)"
         />
 
         <SecretNoteDetail
-          v-else
+          v-else-if="creatingNew || selected"
           ref="detailRef"
           v-model:title="draftTitle"
           v-model:body="draftContent"
           v-model:fields="draftFields"
           :note="creatingNew ? null : selected"
-          :creating="creatingNew"
           :editing="editing"
           :project-id="creatingNew ? draftProject : selected?.project_id ?? null"
           :revealed="content"
@@ -777,6 +806,7 @@ onBeforeUnmount(() => {
           @hide="hideContent"
           @copy="copy"
           @delete="remove"
+          @close="select('secret', null)"
         />
       </template>
     </NotesBrowser>

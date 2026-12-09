@@ -12,14 +12,16 @@
 //   │ Reset · Set  │                                             │             │
 //   └──────────────┴─────────────────────────────────────────────┴─────────────┘
 //
-// In a window narrower than 1100px the rail moves into a drawer behind "Filters" and
-// the panel lies over the list.
+// The panel shows only while `panelOpen` (a note selected, or a form open). Esc closes
+// it — `closePanel`, the host asks about unsaved text — unless a field, a menu, a
+// dialog or IME has the key (lib/notesPanel). In a window narrower than 1100px the
+// rail moves into a drawer behind "Filters" and the panel lies over the list.
 //
 // Slots: `gate` (in the list's place while `locked`; the panel hides), `panel`,
 // `toolbar-extra`, and the list's `before`, `empty`, `group-actions` ({ group, label }).
 import { computed, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useMediaQuery } from '@vueuse/core'
+import { useEventListener, useMediaQuery } from '@vueuse/core'
 import { Folder, ListFilter, RefreshCw, Search, X } from 'lucide-vue-next'
 import { AppSelect, Button, Drawer, InfoTip, Input } from '@/components/ui'
 import NoteFilterChips from '@/components/notes/NoteFilterChips.vue'
@@ -28,6 +30,9 @@ import NotesRail from '@/components/notes/NotesRail.vue'
 import { useNoteListView, viewStorage } from '@/composables/useNoteListView'
 import { useSavedDefault } from '@/composables/useSavedDefault'
 import { useToast } from '@/composables/useToast'
+import { isImeKey } from '@/lib/imeKey'
+import { hasOpenModal } from '@/lib/modalStack'
+import { escClosesPanel, isTypingTarget } from '@/lib/notesPanel'
 import {
   FACTORY_RAIL,
   NOTES_NARROW_QUERY,
@@ -57,7 +62,7 @@ const props = defineProps<{
   reloading?: boolean
   /** The vault is locked: the `gate` slot takes the list's place and the panel hides. */
   locked?: boolean
-  /** The panel shows a note (a narrow window lays it over the list only then). */
+  /** The panel shows a note or a form; closed, the list takes its room. */
   panelOpen: boolean
 }>()
 
@@ -70,6 +75,8 @@ const emit = defineEmits<{
   /** The full new order of that kind's notes. */
   reorder: [kind: NoteKind, ids: string[]]
   reload: []
+  /** Esc with the panel open. */
+  closePanel: []
 }>()
 
 const { t } = useI18n()
@@ -145,6 +152,20 @@ const narrow = useMediaQuery(NOTES_NARROW_QUERY)
 const drawerOpen = ref(false)
 watch(narrow, (on) => {
   if (!on) drawerOpen.value = false
+})
+
+useEventListener(window, 'keydown', (e: KeyboardEvent) => {
+  const close = escClosesPanel({
+    key: e.key,
+    ime: isImeKey(e),
+    defaultPrevented: e.defaultPrevented,
+    modalOpen: hasOpenModal() || drawerOpen.value,
+    typing: isTypingTarget(e.target as HTMLElement | null),
+    panelOpen: props.panelOpen && !props.locked,
+  })
+  if (!close) return
+  e.preventDefault()
+  emit('closePanel')
 })
 
 defineExpose({
@@ -274,7 +295,7 @@ defineExpose({
       </div>
     </section>
 
-    <div v-if="!locked && !narrow" class="flex min-h-0 w-[400px] min-w-0 shrink-0 border-l border-border bg-card">
+    <div v-if="!locked && !narrow && panelOpen" class="flex min-h-0 w-[400px] min-w-0 shrink-0 border-l border-border bg-card">
       <slot name="panel" />
     </div>
 

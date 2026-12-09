@@ -1,51 +1,57 @@
 <script setup lang="ts">
-// Body of the Notes window's detail pane: the note as it reads (its markdown)
-// or, while `editing`, its inline editor — title + body — plus the save itself.
-// The project lives in ItemFields above this body.
+// Body of a regular note in the Notes panel: the note as it reads — title (click →
+// inline rename) with the host's `title-aside` (the linked Sessions menu), the host's
+// fields (slot `fields`: ItemFields), the markdown — or,
+// while `editing`, the panel's form (notes/NoteEditorForm) on a draft of title +
+// body, plus the save itself. The fields save at once in both modes.
 //
-// ⌘/Ctrl+Enter saves, Esc cancels (both only inside the fields). The host
-// drives it through `editing` and the exposed `save()` / `reset()` / `focus()`.
-//
-// Markdown links never navigate the webview: URLs go to the OS browser; a
-// relative link is a file in the item's project, opened in the app's own file
-// viewer window.
+// The host drives it through `editing` / `renaming` and the exposed `save()` /
+// `reset()` / `focus()`. Markdown links never navigate the webview
+// (composables/useNoteLinks).
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { openUrl } from '@tauri-apps/plugin-opener'
-import { InfoTip, Input, Textarea } from '@/components/ui'
-import { openFileWindow } from '@/lib/fileWindow'
+import InlineRenameInput from '@/components/InlineRenameInput.vue'
+import NoteEditorForm from '@/components/notes/NoteEditorForm.vue'
 import { useMarkdown } from '@/lib/markdown'
+import { firstLine } from '@/lib/itemText'
 import { useToast } from '@/composables/useToast'
+import { useNoteLinks } from '@/composables/useNoteLinks'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
 import { SCREEN_SELECTION } from '@/lib/selectionScreens'
 import { useNotesStore, type Note } from '@/stores/notes'
-import { useProjectsStore } from '@/stores/projects'
 
 const props = defineProps<{
   item: Note
-  /** false renders the item as it reads; true renders the fields. */
+  /** false renders the item as it reads; true renders the form. */
   editing: boolean
+  /** The title is an inline rename field. */
+  renaming: boolean
 }>()
 
 const emit = defineEmits<{
   /** Written to the DB; the host leaves editing and broadcasts. */
   saved: []
-  /** Esc inside the fields. */
+  /** Cancel / Esc in the form. */
   cancel: []
+  startRename: []
+  commitRename: [title: string]
+  cancelRename: []
 }>()
 
 const { t } = useI18n()
 const { toast } = useToast()
 const notes = useNotesStore()
-const projects = useProjectsStore()
-const { renderText, loadMarkdown } = useMarkdown()
+const { renderText, loadMarkdown } = useMarkdown({ taskLists: true })
+const { openLink } = useNoteLinks(() => props.item.project_id)
 
 // What is stored — the yardstick for `dirty` and `reset`.
 const storedTitle = computed(() => props.item.title)
 const storedContent = computed(() => props.item.content)
 
+const heading = computed(() => storedTitle.value.trim() || firstLine(storedContent.value) || t('item.untitled'))
+
 // Selected text of the item as it reads can be translated, or copied as
-// markdown mapped back onto what is stored.
+// markdown mapped back onto what is stored. ⌘F searches it too (the host).
 const readEl = ref<HTMLElement | null>(null)
 useSelectionSurface({ el: readEl, allow: SCREEN_SELECTION.item, markdownSource: () => [storedContent.value] })
 
@@ -53,8 +59,7 @@ useSelectionSurface({ el: readEl, allow: SCREEN_SELECTION.item, markdownSource: 
 const title = ref('')
 const content = ref('')
 const saving = ref(false)
-const titleRef = ref<InstanceType<typeof Input> | null>(null)
-const contentRef = ref<InstanceType<typeof Textarea> | null>(null)
+const formRef = ref<InstanceType<typeof NoteEditorForm> | null>(null)
 
 const dirty = computed(
   () => title.value !== storedTitle.value || content.value !== storedContent.value,
@@ -70,11 +75,7 @@ function reset() {
 }
 
 function focus() {
-  nextTick(() => {
-    // With a title already there, the body is where the user wants to land.
-    const el = !title.value ? titleRef.value?.$el : contentRef.value?.$el
-    ;(el as HTMLElement | undefined)?.focus()
-  })
+  void nextTick(() => formRef.value?.focus())
 }
 
 async function save() {
@@ -99,59 +100,6 @@ async function save() {
   }
 }
 
-function onKeydown(e: KeyboardEvent) {
-  if (e.isComposing || e.keyCode === 229) return
-  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-    e.preventDefault()
-    void save()
-  } else if (e.key === 'Escape') {
-    e.preventDefault()
-    emit('cancel')
-  }
-}
-
-const projectPath = computed(
-  () => projects.projects.find((p) => p.id === props.item.project_id)?.path ?? null,
-)
-
-async function onViewClick(e: MouseEvent) {
-  const anchor = (e.target as HTMLElement).closest('a') as HTMLAnchorElement | null
-  if (!anchor) return
-  e.preventDefault()
-  const href = anchor.getAttribute('href') ?? ''
-  if (!href) return
-  if (/^(https?:|mailto:)/i.test(href)) {
-    openUrl(href).catch(() => {
-      /* opener unavailable */
-    })
-    return
-  }
-  // A file path: strip any #fragment, decode %-escapes, then resolve against the
-  // project root unless it is already absolute.
-  let rel = href.replace(/#.*$/, '')
-  try {
-    rel = decodeURIComponent(rel)
-  } catch {
-    /* keep raw on malformed escapes */
-  }
-  if (!rel) return
-  let root = projectPath.value
-  if (!root) {
-    await projects.fetchProjects()
-    root = projectPath.value
-  }
-  if (!root) {
-    toast.error(t('item.noProjectPath'))
-    return
-  }
-  const abs = rel.startsWith('/') ? rel : `${root.replace(/\/$/, '')}/${rel}`
-  try {
-    await openFileWindow(root, abs)
-  } catch (err) {
-    toast.error(t('item.openFileFailed', { path: abs, error: String(err) }))
-  }
-}
-
 // Another item starts clean; entering the fields starts from what is stored.
 watch(() => props.item.id, reset, { immediate: true })
 watch(
@@ -171,38 +119,58 @@ function draftText(): string {
   return title.value.trim() ? `# ${title.value.trim()}\n\n${content.value}` : content.value
 }
 
-defineExpose({ canSave, dirty, saving, save, reset, focus, draftText })
+defineExpose({ canSave, dirty, saving, save, reset, focus, draftText, readEl })
 </script>
 
 <template>
-  <!-- Editing: the fields fill the pane. -->
-  <div v-if="editing" class="flex min-h-0 flex-1 flex-col px-5 py-4" @keydown="onKeydown">
-    <Input
-      ref="titleRef"
-      v-model="title"
-      class="mb-2 shrink-0 font-medium"
-      :placeholder="t('item.titlePlaceholder')"
-    />
-    <Textarea
-      ref="contentRef"
-      v-model="content"
-      class="min-h-[8rem] flex-1 resize-none font-mono leading-relaxed"
-      :placeholder="t('item.notePlaceholder')"
-    />
-    <div class="mt-2 flex shrink-0 justify-end">
-      <InfoTip :text="t('item.hint', { save: '⌘/Ctrl+Enter', esc: 'Esc' })" />
-    </div>
-  </div>
+  <!-- Editing: the panel's form. -->
+  <NoteEditorForm
+    v-if="editing"
+    ref="formRef"
+    v-model:title="title"
+    v-model:content="content"
+    :saving="saving"
+    :can-save="canSave"
+    :save-label="t('common.save')"
+    :content-placeholder="t('item.notePlaceholder')"
+    :project-id="item.project_id"
+    @save="save"
+    @cancel="emit('cancel')"
+  >
+    <template #fields><slot name="fields" /></template>
+  </NoteEditorForm>
 
-  <!-- Reading: the markdown. -->
-  <div v-else class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-    <div
-      v-if="storedContent.trim()"
-      ref="readEl"
-      class="markdown-output text-sm"
-      @click="onViewClick"
-      v-html="renderText(storedContent)"
-    />
-    <p v-else class="text-sm italic text-muted-foreground">{{ t('item.empty') }}</p>
+  <!-- Reading: title, fields, the markdown. -->
+  <div v-else class="min-h-0 flex-1 overflow-y-auto">
+    <div class="flex items-start gap-2 px-5 pt-4">
+      <InlineRenameInput
+        v-if="renaming"
+        class="min-w-0 flex-1 text-base font-semibold leading-snug"
+        :value="item.title"
+        :placeholder="t('item.titlePlaceholder')"
+        @commit="emit('commitRename', $event)"
+        @cancel="emit('cancelRename')"
+      />
+      <h2
+        v-else
+        class="min-w-0 flex-1 cursor-text break-words rounded text-base font-semibold leading-snug transition-colors hover:bg-accent/50"
+        :title="t('item.renameHint')"
+        @click="emit('startRename')"
+      >
+        {{ heading }}
+      </h2>
+      <slot name="title-aside" />
+    </div>
+    <slot name="fields" />
+    <div class="px-5 py-4">
+      <div
+        v-if="storedContent.trim()"
+        ref="readEl"
+        class="markdown-output text-sm"
+        @click="openLink"
+        v-html="renderText(storedContent)"
+      />
+      <p v-else class="text-sm italic text-muted-foreground">{{ t('item.empty') }}</p>
+    </div>
   </div>
 </template>

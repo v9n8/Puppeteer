@@ -27,7 +27,6 @@
   "noProject": "No project",
   "runLinked": "Linked to the current AI session — open it again from the list.",
   "noteSaved": "Note saved",
-  "hint": "Markdown supported · {save} to save · {esc} to cancel",
   "confirm": {
     "deleteNoteTitle": "Delete note",
     "deleteNoteMessage": "Remove this note?",
@@ -47,11 +46,9 @@
   "filterLinked": "Linked to a session",
   "filterLinkedTitle": "Filter by linked session",
   "metaUpdated": "Updated {age}",
-  "metaChars": "{n} character | {n} characters",
   "newSessionNote": "New session from this note",
   "newSessionHint": "Open a new session in its project with this item referenced in the composer",
   "needProject": "Pick a project for it first",
-  "noSelectionNote": "Pick a note on the left to read it.",
   "noProjectPath": "This item has no project folder to resolve the link against.",
   "openFileFailed": "Could not open {path}: {error}",
   "saveFailed": "Could not save: {error}",
@@ -65,5 +62,9 @@
   "capture": {
     "discardPrompt": "Discard unsaved text?",
     "keepWriting": "Keep writing"
+  },
+  "panel": {
+    "close": "Close panel (Esc)",
+    "editing": "Editing"
   }
 }

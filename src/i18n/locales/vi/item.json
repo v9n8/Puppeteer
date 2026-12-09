@@ -27,7 +27,6 @@
   "noProject": "Không có Project",
   "runLinked": "Đã gắn với Session AI hiện tại — mở lại từ danh sách.",
   "noteSaved": "Đã lưu ghi chú",
-  "hint": "Hỗ trợ Markdown · {save} để lưu · {esc} để hủy",
   "confirm": {
     "deleteNoteTitle": "Xóa ghi chú",
     "deleteNoteMessage": "Gỡ ghi chú này?",
@@ -47,11 +46,9 @@
   "filterLinked": "Đã liên kết Session",
   "filterLinkedTitle": "Lọc theo Session đã liên kết",
   "metaUpdated": "Cập nhật {age}",
-  "metaChars": "{n} ký tự",
   "newSessionNote": "Tạo Session mới từ ghi chú này",
   "newSessionHint": "Mở một Session mới trong Project của mục này, ô soạn tin đã chèn sẵn tham chiếu tới nó",
   "needProject": "Hãy chọn Project cho mục này trước",
-  "noSelectionNote": "Chọn một ghi chú bên trái để xem.",
   "noProjectPath": "Mục này chưa gắn Project có thư mục để mở liên kết.",
   "openFileFailed": "Không mở được {path}: {error}",
   "saveFailed": "Không lưu được: {error}",
@@ -65,5 +62,9 @@
   "capture": {
     "discardPrompt": "Bỏ nội dung chưa lưu?",
     "keepWriting": "Tiếp tục viết"
+  },
+  "panel": {
+    "close": "Đóng panel (Esc)",
+    "editing": "Đang sửa"
   }
 }

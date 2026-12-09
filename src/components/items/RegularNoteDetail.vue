@@ -1,13 +1,14 @@
 <script setup lang="ts">
-// The detail of one regular note — header, field row, the markdown body or its
-// inline editor — with everything done to that note: rename, edit, project and
-// work fields, delete, Make secret, Copy ID and the linked sessions. Shared by
-// the Notes list (components/items/ItemListPane.vue, scope Regular) and the
-// merged list of scope All (components/secretNotes/SecretNotesPane.vue), so a
-// regular note reads and edits the same in both. The host keys it by note id:
-// another note is a fresh detail.
+// The detail of one regular note in the Notes panel — header, title, field row,
+// the markdown body or the panel's form — with everything done to that note:
+// rename, edit, project and work fields, delete, Make secret, Copy ID and the
+// linked sessions. Shared by the Notes list (components/items/ItemListPane.vue,
+// scope Regular) and the merged list of scope All
+// (components/secretNotes/SecretNotesPane.vue), so a regular note reads and edits
+// the same in both. The host keys it by note id: another note is a fresh detail.
 //
-// ✎ edits inline, ⌘/Ctrl+Enter saves, Esc cancels, clicking the title renames.
+// ✎ edits in the panel, ⌘/Ctrl+Enter saves, Esc cancels, clicking the title
+// renames, × closes the panel (`close`: the host asks about unsaved edits).
 // Sessions live in the main window: opening a linked one or starting a new one
 // is a request to it (WINDOW_OPEN_RUN / WINDOW_NEW_SESSION, App.vue).
 import { computed, onMounted, ref, watch } from 'vue'
@@ -17,6 +18,7 @@ import ItemHeader from '@/components/items/ItemHeader.vue'
 import ItemBody from '@/components/items/ItemBody.vue'
 import ItemFields from '@/components/items/ItemFields.vue'
 import FindBar from '@/components/FindBar.vue'
+import LinkedSessionsMenu from '@/components/sessions/LinkedSessionsMenu.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { usePageFind } from '@/composables/usePageFind'
@@ -51,6 +53,8 @@ const emit = defineEmits<{
   gone: []
   /** Moved into the vault (`id` = the secret note), or null: the vault is locked or missing. */
   openSecret: [id: string | null]
+  /** × in the header. */
+  close: []
 }>()
 
 const { t } = useI18n()
@@ -83,10 +87,9 @@ const editing = ref(false)
 const renaming = ref(false)
 const bodyRef = ref<InstanceType<typeof ItemBody> | null>(null)
 
-// ⌘F searches the note as it reads (not its edit fields); an edit re-renders it,
+// ⌘F searches the note's markdown as it reads (not its form); an edit re-renders it,
 // which detaches the old matches.
-const bodyWrapEl = ref<HTMLElement | null>(null)
-const find = usePageFind(computed(() => (editing.value ? null : bodyWrapEl.value)))
+const find = usePageFind(computed(() => (editing.value ? null : bodyRef.value?.readEl ?? null)))
 const findOpen = find.open
 watch([item, editing], () => (editing.value ? find.closeFind() : find.refresh()))
 
@@ -314,6 +317,8 @@ defineExpose({
   hasUnsavedEdit: () => editing.value && !!bodyRef.value?.dirty,
   /** Editing (saved or not): the host holds back reloads and filter changes. */
   isEditing: () => editing.value,
+  /** Deleting its note: the row is already gone from the list, but the detail picks what comes next. */
+  isRemoving: () => removing,
   loadLinks,
   /** The vault locked under scope All and takes this detail away: an unsaved edit goes to the clipboard. */
   rescueLockedEdit: () => {
@@ -323,43 +328,48 @@ defineExpose({
 </script>
 
 <template>
-  <section v-if="item" class="flex min-w-0 flex-1 flex-col">
+  <section v-if="item" class="flex min-h-0 min-w-0 flex-1 flex-col">
     <ItemHeader
       :item="item"
-      :links="links"
-      :renaming="renaming"
       :editing="editing"
-      :can-save="!!bodyRef?.canSave"
-      :saving="!!bodyRef?.saving"
       :copied-id="copiedId"
       :can-make-secret="canSecret"
-      @start-rename="startRename"
-      @commit-rename="commitRename"
-      @cancel-rename="renaming = false"
       @edit="startEdit"
-      @cancel-edit="cancelEdit"
-      @save="bodyRef?.save()"
-      @open-run="openRun"
-      @unlink-run="unlinkRun"
-      @link-run="linkRun"
       @new-session="newSession"
       @copy-id="copyId"
       @make-secret="makeSecret"
       @delete="remove"
+      @close="emit('close')"
     />
-    <ItemFields :item="item" @set-project="setProject" @set-fields="setFields" />
     <!-- Zero-height anchor: the ⌘F bar floats over the body's top edge. -->
     <div v-if="findOpen" class="relative z-20 h-0 shrink-0">
       <FindBar :find="find" class="absolute top-2 right-4" />
     </div>
-    <div ref="bodyWrapEl" class="flex min-h-0 flex-1 flex-col">
-      <ItemBody
-        ref="bodyRef"
-        :item="item"
-        :editing="editing"
-        @saved="onSaved"
-        @cancel="cancelEdit"
-      />
-    </div>
+    <ItemBody
+      ref="bodyRef"
+      :item="item"
+      :editing="editing"
+      :renaming="renaming"
+      @saved="onSaved"
+      @cancel="cancelEdit"
+      @start-rename="startRename"
+      @commit-rename="commitRename"
+      @cancel-rename="renaming = false"
+    >
+      <!-- The project (edited in ItemFields, under it) decides what can be linked. -->
+      <template #title-aside>
+        <LinkedSessionsMenu
+          class="shrink-0"
+          :project-id="item.project_id"
+          :links="links"
+          @open-run="openRun"
+          @unlink-run="unlinkRun"
+          @link="linkRun"
+        />
+      </template>
+      <template #fields>
+        <ItemFields :item="item" @set-project="setProject" @set-fields="setFields" />
+      </template>
+    </ItemBody>
   </section>
 </template>

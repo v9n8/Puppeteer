@@ -7,10 +7,11 @@
 // SQLite DB via the store and emits `saved` so the host can announce the change
 // to the main window. Project and the optional task fields sit in one inline
 // grid (NoteFieldRow); the task fields go in a second write after the note
-// exists (add_note stays as it is).
+// exists (add_note stays as it is). The content is the Notes panel's markdown field
+// (notes/MarkdownField): rendered at rest, styled markdown while typed in.
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Input, Textarea, AppSelect } from '@/components/ui'
+import { Input, AppSelect } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { useNotesStore } from '@/stores/notes'
 import { useProjectsStore } from '@/stores/projects'
@@ -18,6 +19,7 @@ import { useQuickCapture } from '@/composables/useQuickCapture'
 import { isImeKey } from '@/lib/imeKey'
 import { EMPTY_WORK, patchFor, type NoteFieldsPatch, type NoteWorkFields } from '@/lib/noteWork'
 import NoteFieldRow from '@/components/notes/NoteFieldRow.vue'
+import MarkdownField from '@/components/notes/MarkdownField.vue'
 
 const props = withDefaults(defineProps<{ autofocus?: boolean }>(), { autofocus: true })
 
@@ -38,7 +40,7 @@ const NO_PROJECT = ''
 const saving = ref(false)
 const fields = ref<NoteWorkFields>({ ...EMPTY_WORK })
 const titleRef = ref<InstanceType<typeof Input> | null>(null)
-const noteBodyRef = ref<InstanceType<typeof Textarea> | null>(null)
+const noteBodyRef = ref<InstanceType<typeof MarkdownField> | null>(null)
 
 const projectOptions = computed(() => [
   { value: NO_PROJECT, label: t('item.noProject') },
@@ -64,8 +66,8 @@ function focusFirstField() {
   nextTick(() => {
     // With a title already filled in (e.g. a captured selection) the body is
     // where the user actually wants to land.
-    const el = noteTitle.value ? noteBodyRef.value?.$el : titleRef.value?.$el
-    ;(el as HTMLElement | undefined)?.focus()
+    if (noteTitle.value) noteBodyRef.value?.focus()
+    else (titleRef.value?.$el as HTMLElement | undefined)?.focus()
   })
 }
 
@@ -95,9 +97,10 @@ async function submit() {
 }
 
 // ⌘/Ctrl+Enter saves; Esc asks the host to dismiss. Plain Enter stays a newline
-// (markdown checklists and multi-line notes are the common case).
+// (markdown checklists and multi-line notes are the common case). The markdown
+// field handles both keys itself (submit / cancel) and marks them handled.
 function onKeydown(e: KeyboardEvent) {
-  if (isImeKey(e)) return // the Esc that cancels IME text must not dismiss the form
+  if (e.defaultPrevented || isImeKey(e)) return // the Esc that cancels IME text must not dismiss the form
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing) {
     e.preventDefault()
     submit()
@@ -118,11 +121,15 @@ defineExpose({ submit, canSubmit, saving, focus: focusFirstField })
 <template>
   <div class="flex min-h-0 flex-1 flex-col space-y-2.5" @keydown="onKeydown">
     <Input ref="titleRef" v-model="noteTitle" :placeholder="t('item.noteTitlePlaceholder')" />
-    <Textarea
+    <MarkdownField
       ref="noteBodyRef"
       v-model="noteContent"
-      class="min-h-[10rem] flex-1"
+      class="flex-1"
+      min-height="10rem"
       :placeholder="t('item.notePlaceholder')"
+      :project-id="projectId || null"
+      @submit="submit"
+      @cancel="emit('dismiss')"
     />
 
     <NoteFieldRow :fields="fields" class="shrink-0" @patch="applyFields">

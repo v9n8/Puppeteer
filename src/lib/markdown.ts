@@ -7,16 +7,19 @@
 // streamed event (and especially the burst released when a permission is
 // allowed) re-parses the whole conversation's markdown synchronously, freezing
 // the main thread. Each caller gets its own cache via a fresh useMarkdown().
+// `taskLists` renders `- [ ]` / `- [x]` as read-only checkboxes (notes); off by
+// default, so the run view keeps them as text.
 import { ref } from 'vue'
 import type MarkdownIt from 'markdown-it'
 import { applyMermaidFence } from '@/lib/mermaid'
 import { guardMarkdownImages } from '@/lib/markdownImages'
+import { applyTaskCheckboxes } from '@/lib/markdownTasks'
 
 function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
-export function useMarkdown() {
+export function useMarkdown(opts: { taskLists?: boolean } = {}) {
   const mdReady = ref(false)
   /** True when the markdown renderer failed to load (e.g. its lazy chunk 404'd).
    * Surfaced so a caller can warn + offer a retry instead of silently falling
@@ -65,6 +68,7 @@ export function useMarkdown() {
       _md.linkify.set({ fuzzyLink: false })
       applyMermaidFence(_md)
       guardMarkdownImages(_md)
+      if (opts.taskLists) applyTaskCheckboxes(_md)
       mdReady.value = true
       mdError.value = false
     } catch {

@@ -1,36 +1,25 @@
 <script setup lang="ts">
-// Header of the Notes window's detail pane — the sibling of SlackThreadHeader,
-// same layout and controls:
+// Header of a regular note in the Notes panel (notes/NotePanelHeader):
 //
-//   title (click → inline rename) / updated · N characters
-//   right [Sessions (n) ▾] | ✎ Edit · ⧉ Copy ID (not in ⋯) ·
-//         ⋯ (New session from this note · Make secret · Delete)
+//   project · updated <age>   [✎ Edit] [🗑] [⋯] | [×]
+//   ⋯ = New session from this note · Copy ID · Make secret
 //
-// The project is edited in the body (ItemFields).
-//
-// While editing, the actions give way to Cancel · Save (⌘/Ctrl+Enter / Esc do
-// the same inside the fields). Narrow pane: the title gives way first, then the
-// project name truncates.
+// The crumb's tooltip has the created / updated dates. While editing it reads
+// "Editing" with × only (the form's footer saves or cancels). The title, the
+// linked Sessions menu and the fields live in the body (ItemBody, ItemFields): the
+// panel is too narrow for them in this row.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check, Copy, LockKeyhole, Pencil } from 'lucide-vue-next'
-import { Button, DropdownItem } from '@/components/ui'
-import InlineRenameInput from '@/components/InlineRenameInput.vue'
-import LinkedSessionsMenu from '@/components/sessions/LinkedSessionsMenu.vue'
-import DetailActionsMenu from '@/components/sessions/DetailActionsMenu.vue'
-import { firstLine, relativeAge } from '@/lib/itemText'
+import { Check, Copy, LockKeyhole, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-vue-next'
+import { Button, DropdownItem, DropdownMenu } from '@/components/ui'
+import NotePanelHeader from '@/components/notes/NotePanelHeader.vue'
 import { formatFullDate } from '@/lib/slackThreadUtils'
-import type { SessionLink } from '@/lib/sessionLinks'
 import type { Note } from '@/stores/notes'
+import { useProjectsStore } from '@/stores/projects'
 
 const props = defineProps<{
   item: Note
-  /** Sessions linked to the item. */
-  links: SessionLink[]
-  renaming: boolean
   editing: boolean
-  canSave: boolean
-  saving: boolean
   /** Copy ID just fired: its icon becomes a tick. */
   copiedId: boolean
   /** A note can move into the secret notes vault (local windows only). */
@@ -38,35 +27,21 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  startRename: []
-  commitRename: [title: string]
-  cancelRename: []
   edit: []
-  cancelEdit: []
-  save: []
-  openRun: [link: SessionLink]
-  unlinkRun: [link: SessionLink]
-  linkRun: [runId: string]
   newSession: []
   copyId: []
   makeSecret: []
   delete: []
+  close: []
 }>()
 
 const { t } = useI18n()
+const projects = useProjectsStore()
 
-const heading = computed(
-  () => props.item.title.trim() || firstLine(props.item.content) || t('item.untitled'),
-)
-
-/** updated · N characters */
-const meta = computed(() => {
-  const chars = [...props.item.content].length
-  return [
-    t('item.metaUpdated', { age: relativeAge(props.item.updated_at) }),
-    t('item.metaChars', { n: chars }, chars),
-  ].join(' · ')
-})
+const crumb = computed(() => ({
+  projectName: projects.projects.find((p) => p.id === props.item.project_id)?.name ?? t('item.noProject'),
+  editedAt: props.item.updated_at,
+}))
 
 const metaTitle = computed(() => {
   const lines = [t('item.createdAt', { date: formatFullDate(props.item.created_at) })]
@@ -78,95 +53,45 @@ const metaTitle = computed(() => {
 </script>
 
 <template>
-  <div class="flex shrink-0 items-center gap-3 border-b border-border/60 px-5 py-2.5">
-    <div class="min-w-[6rem] flex-1">
-      <div class="flex min-w-0 items-center gap-1.5">
-        <InlineRenameInput
-          v-if="renaming"
-          class="w-full text-base font-bold leading-snug"
-          :value="item.title"
-          :placeholder="t('item.titlePlaceholder')"
-          @commit="emit('commitRename', $event)"
-          @cancel="emit('cancelRename')"
-        />
-        <h1
-          v-else
-          class="min-w-0 cursor-text truncate rounded text-base font-semibold leading-snug transition-colors hover:bg-accent/50"
-          :title="`${heading}\n${t('item.renameHint')}`"
-          @click="emit('startRename')"
-        >
-          {{ heading }}
-        </h1>
-      </div>
-      <p class="mt-0.5 truncate text-xs text-muted-foreground" :title="metaTitle">
-        {{ meta }}
-      </p>
-    </div>
-
-    <div class="flex min-w-0 items-center gap-1.5">
-      <!-- The project (edited in ItemFields, in the body) decides what can be linked. -->
-      <LinkedSessionsMenu
-        class="shrink-0"
-        :project-id="item.project_id"
-        :links="links"
-        @open-run="emit('openRun', $event)"
-        @unlink-run="emit('unlinkRun', $event)"
-        @link="emit('linkRun', $event)"
-      />
-      <div class="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
-
-      <template v-if="editing">
-        <Button variant="outline" size="sm" class="shrink-0" @click="emit('cancelEdit')">
-          {{ t('common.cancel') }}
-        </Button>
-        <Button
-          variant="primary"
-          size="sm"
-          class="shrink-0"
-          :disabled="!canSave || saving"
-          :title="'⌘/Ctrl+Enter'"
-          @click="emit('save')"
-        >
-          {{ t('common.save') }}
+  <NotePanelHeader v-if="editing" :title="t('item.panel.editing')" @close="emit('close')" />
+  <NotePanelHeader v-else :crumb="crumb" :hint="metaTitle" @close="emit('close')">
+    <Button variant="outline" size="sm" class="shrink-0" :title="t('item.editTitle')" @click="emit('edit')">
+      <Pencil class="h-3.5 w-3.5" />
+      {{ t('item.edit') }}
+    </Button>
+    <Button
+      variant="destructive-ghost"
+      size="icon"
+      class="shrink-0"
+      :title="t('common.delete')"
+      :aria-label="t('common.delete')"
+      @click="emit('delete')"
+    >
+      <Trash2 class="h-3.5 w-3.5" />
+    </Button>
+    <DropdownMenu align="right" class="shrink-0">
+      <template #trigger>
+        <Button variant="ghost" size="icon" :title="t('item.moreActions')" :aria-label="t('item.moreActions')">
+          <MoreHorizontal class="h-3.5 w-3.5" />
         </Button>
       </template>
-      <template v-else>
-        <Button
-          variant="outline"
-          size="icon"
-          class="shrink-0"
-          :title="t('item.editTitle')"
-          :aria-label="t('item.edit')"
-          @click="emit('edit')"
-        >
-          <Pencil class="h-3.5 w-3.5" />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          class="shrink-0"
-          :title="t('item.copyId')"
-          :aria-label="t('item.copyId')"
-          @click="emit('copyId')"
-        >
-          <component :is="copiedId ? Check : Copy" class="h-3.5 w-3.5" />
-        </Button>
-        <DetailActionsMenu
-          :new-session-label="t('item.newSessionNote')"
-          :new-session-hint="item.project_id ? t('item.newSessionHint') : t('item.needProject')"
-          :can-new-session="!!item.project_id"
-          :copied-id="copiedId"
-          :show-copy-id="false"
-          @new-session="emit('newSession')"
-          @copy-id="emit('copyId')"
-          @delete="emit('delete')"
-        >
-          <DropdownItem v-if="canMakeSecret" @click="emit('makeSecret')">
-            <LockKeyhole class="h-3.5 w-3.5" />
-            {{ t('secretNotes.makeSecret.action') }}
-          </DropdownItem>
-        </DetailActionsMenu>
-      </template>
-    </div>
-  </div>
+      <DropdownItem
+        :disabled="!item.project_id"
+        :title="item.project_id ? t('item.newSessionHint') : t('item.needProject')"
+        @click="emit('newSession')"
+      >
+        <Plus class="h-3.5 w-3.5" />
+        {{ t('item.newSessionNote') }}
+      </DropdownItem>
+      <!-- Label stays put: the tick and the toast carry the feedback. -->
+      <DropdownItem @click="emit('copyId')">
+        <component :is="copiedId ? Check : Copy" class="h-3.5 w-3.5" />
+        {{ t('item.copyId') }}
+      </DropdownItem>
+      <DropdownItem v-if="canMakeSecret" @click="emit('makeSecret')">
+        <LockKeyhole class="h-3.5 w-3.5" />
+        {{ t('secretNotes.makeSecret.action') }}
+      </DropdownItem>
+    </DropdownMenu>
+  </NotePanelHeader>
 </template>

@@ -1,23 +1,26 @@
 <script setup lang="ts">
-// The detail of a secret note in the Notes screen (components/secretNotes/SecretNotesPane,
-// which holds every bit of its state and makes every vault call): the header
-// (SecretNoteHeader), then the editor while editing or creating, else the content —
-// hidden until revealed, with the countdown to hiding it again. In the editor
-// ⌘/Ctrl+Enter saves and Esc cancels (not the Esc that ends an IME composition).
-// Neither a note nor a new one: a hint to pick or create one.
-import { ref } from 'vue'
+// A secret note in the Notes panel (components/secretNotes/SecretNotesPane, which
+// holds every bit of its state and makes every vault call): the header
+// (SecretNoteHeader), then the panel's form (notes/NoteEditorForm) while editing or
+// creating, else the note as it reads — title (click → edit), its fields, then the
+// content: hidden until revealed, then rendered markdown with the countdown to
+// hiding it again. The fields of a saved note save at once (no Reveal needed); a
+// new note's are a draft sealed with it.
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Eye, ShieldCheck, Timer } from 'lucide-vue-next'
-import { InfoTip, Input, Textarea } from '@/components/ui'
+import { Eye, Timer } from 'lucide-vue-next'
+import ProjectSelect from '@/components/ProjectSelect.vue'
+import NoteEditorForm from '@/components/notes/NoteEditorForm.vue'
+import NoteFieldRow from '@/components/notes/NoteFieldRow.vue'
 import SecretNoteHeader from '@/components/secretNotes/SecretNoteHeader.vue'
-import NoteFieldsSection from '@/components/notes/NoteFieldsSection.vue'
+import { useMarkdown } from '@/lib/markdown'
+import { useNoteLinks } from '@/composables/useNoteLinks'
 import { REVEAL_SECS, type SecretNoteMeta } from '@/lib/secretVault'
-import type { NoteFieldsPatch, NoteWorkFields } from '@/lib/noteWork'
+import { workFields, type NoteFieldsPatch, type NoteWorkFields } from '@/lib/noteWork'
 
-defineProps<{
-  /** null while creating, or with nothing selected. */
+const props = defineProps<{
+  /** null while creating. */
   note: SecretNoteMeta | null
-  creating: boolean
   editing: boolean
   projectId: string | null
   /** The revealed content; null while hidden. */
@@ -46,111 +49,119 @@ const emit = defineEmits<{
   hide: []
   copy: []
   delete: []
+  close: []
 }>()
 
 const { t } = useI18n()
+// The revealed text is rendered without the renderer's cache: it is not kept once hidden.
+const { renderText, loadMarkdown } = useMarkdown({ taskLists: true })
+onMounted(loadMarkdown)
+const { openLink } = useNoteLinks(() => props.projectId)
 
-const titleRef = ref<InstanceType<typeof Input> | null>(null)
-const contentRef = ref<InstanceType<typeof Textarea> | null>(null)
+const formRef = ref<InstanceType<typeof NoteEditorForm> | null>(null)
 
-function onEditorKeydown(e: KeyboardEvent) {
-  if (e.isComposing || e.keyCode === 229) return
-  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-    e.preventDefault()
-    emit('save')
-  } else if (e.key === 'Escape') {
-    e.preventDefault()
-    emit('cancelEdit')
-  }
+/** A saved note's fields, else the new note's draft. */
+const shownFields = computed(() => (props.note ? workFields(props.note) : fields.value))
+
+function patchFields(patch: NoteFieldsPatch) {
+  if (props.note) emit('setFields', patch)
+  else fields.value = { ...fields.value, ...patch }
 }
 
 defineExpose({
   /** Focus the content when the draft has a title, else the title. */
-  focusEditor() {
-    const el = title.value ? contentRef.value?.$el : titleRef.value?.$el
-    ;(el as HTMLElement | undefined)?.focus()
-  },
+  focusEditor: () => formRef.value?.focus(),
 })
 </script>
 
 <template>
-  <section v-if="creating || note" class="flex min-h-0 min-w-0 flex-1 flex-col">
+  <section class="flex min-h-0 min-w-0 flex-1 flex-col">
     <SecretNoteHeader
       :note="note"
-      :project-id="projectId"
       :editing="editing"
-      :can-save="canSave"
-      :saving="saving"
       :revealed="revealed !== null"
       :revealing="revealing"
       @edit="emit('edit')"
-      @cancel-edit="emit('cancelEdit')"
-      @save="emit('save')"
-      @set-project="emit('setProject', $event)"
-      @set-fields="emit('setFields', $event)"
       @reveal="emit('reveal')"
       @hide="emit('hide')"
       @copy="emit('copy')"
       @delete="emit('delete')"
+      @close="emit('close')"
     />
 
-    <!-- Editing: the fields fill the pane. -->
-    <div v-if="editing" class="flex min-h-0 flex-1 flex-col px-5 py-4" @keydown="onEditorKeydown">
-      <Input
-        ref="titleRef"
-        v-model="title"
-        class="mb-2 shrink-0 font-medium"
-        autocomplete="off"
-        spellcheck="false"
-        :placeholder="t('item.titlePlaceholder')"
-      />
-      <Textarea
-        ref="contentRef"
-        v-model="body"
-        class="min-h-[8rem] flex-1 resize-none font-mono leading-relaxed"
-        autocomplete="off"
-        autocorrect="off"
-        autocapitalize="off"
-        spellcheck="false"
-        :placeholder="t('secretNotes.contentPlaceholder')"
-      />
-      <p v-if="tooLarge" class="mt-2 shrink-0 text-2xs text-destructive">{{ t('secretNotes.errors.too_large') }}</p>
-      <div v-else class="mt-2 flex shrink-0 justify-end">
-        <InfoTip :text="t('secretNotes.editHint', { save: '⌘/Ctrl+Enter', esc: 'Esc' })" />
-      </div>
-      <NoteFieldsSection v-if="creating" v-model="fields" class="mt-2 shrink-0" />
-    </div>
-
-    <!-- Reading: hidden until revealed. -->
-    <div v-else class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-      <template v-if="revealed !== null">
-        <p class="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground" aria-live="off">
-          <Timer class="h-4 w-4 shrink-0" aria-hidden="true" />
-          {{ t('secretNotes.autoHideIn', { n: hideIn }) }}
-        </p>
-        <pre class="select-text whitespace-pre-wrap break-words font-mono text-sm leading-relaxed">{{ revealed }}</pre>
+    <NoteEditorForm
+      v-if="editing"
+      ref="formRef"
+      v-model:title="title"
+      v-model:content="body"
+      sensitive
+      :saving="saving"
+      :can-save="canSave"
+      :save-label="note ? t('common.save') : t('item.saveNote')"
+      :content-placeholder="t('secretNotes.contentPlaceholder')"
+      :error="tooLarge ? t('secretNotes.errors.too_large') : ''"
+      :project-id="projectId"
+      @save="emit('save')"
+      @cancel="emit('cancelEdit')"
+    >
+      <template #fields>
+        <div class="border-b border-border/60 px-5 py-3">
+          <NoteFieldRow :fields="shownFields" @patch="patchFields">
+            <template #project>
+              <label class="block text-2xs font-medium text-muted-foreground">{{ t('item.fieldProject') }}</label>
+              <ProjectSelect :model-value="projectId" @update:model-value="emit('setProject', $event)" />
+            </template>
+          </NoteFieldRow>
+        </div>
       </template>
-      <button
-        v-else
-        type="button"
-        class="flex w-full cursor-pointer flex-col items-center gap-1.5 rounded-md border border-dashed border-border/70 px-4 py-8 text-muted-foreground transition-colors hover:border-primary/50 hover:bg-accent/30 hover:text-foreground"
-        :disabled="revealing"
-        @click="emit('reveal')"
-      >
-        <Eye class="h-4 w-4" />
-        <span class="font-mono text-xs tracking-widest">••••••••••••</span>
-        <span class="text-2xs">{{ t('secretNotes.clickToReveal') }}</span>
-      </button>
-      <p class="mt-3 text-2xs text-muted-foreground">{{ t('secretNotes.revealHint', { n: REVEAL_SECS }) }}</p>
+    </NoteEditorForm>
+
+    <div v-else-if="note" class="min-h-0 flex-1 overflow-y-auto">
+      <div class="px-5 pt-4">
+        <h2
+          class="cursor-text break-words rounded text-base font-semibold leading-snug transition-colors hover:bg-accent/50"
+          :title="t('item.editTitle')"
+          @click="emit('edit')"
+        >
+          {{ note.title.trim() || t('secretNotes.untitled') }}
+        </h2>
+      </div>
+      <div class="border-b border-border/60 px-5 py-3">
+        <NoteFieldRow :fields="shownFields" @patch="patchFields">
+          <template #project>
+            <label class="block text-2xs font-medium text-muted-foreground">{{ t('item.fieldProject') }}</label>
+            <ProjectSelect :model-value="projectId" @update:model-value="emit('setProject', $event)" />
+          </template>
+        </NoteFieldRow>
+      </div>
+
+      <div class="px-5 py-4">
+        <template v-if="revealed !== null">
+          <p class="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground" aria-live="off">
+            <Timer class="h-4 w-4 shrink-0" aria-hidden="true" />
+            {{ t('secretNotes.autoHideIn', { n: hideIn }) }}
+          </p>
+          <div
+            v-if="revealed.trim()"
+            class="markdown-output select-text text-sm"
+            @click="openLink"
+            v-html="renderText(revealed, true)"
+          />
+          <p v-else class="text-sm italic text-muted-foreground">{{ t('item.empty') }}</p>
+        </template>
+        <button
+          v-else
+          type="button"
+          class="flex w-full cursor-pointer flex-col items-center gap-1.5 rounded-md border border-dashed border-border/70 px-4 py-8 text-muted-foreground transition-colors hover:border-primary/50 hover:bg-accent/30 hover:text-foreground"
+          :disabled="revealing"
+          @click="emit('reveal')"
+        >
+          <Eye class="h-4 w-4" />
+          <span class="font-mono text-xs tracking-widest">••••••••••••</span>
+          <span class="text-2xs">{{ t('secretNotes.clickToReveal') }}</span>
+        </button>
+        <p class="mt-3 text-2xs text-muted-foreground">{{ t('secretNotes.revealHint', { n: REVEAL_SECS }) }}</p>
+      </div>
     </div>
   </section>
-
-  <div v-else class="flex min-w-0 flex-1 items-center justify-center p-6">
-    <div class="text-center">
-      <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-muted">
-        <ShieldCheck class="h-6 w-6 text-muted-foreground" />
-      </div>
-      <p class="max-w-xs text-xs text-muted-foreground">{{ t('secretNotes.noSelection') }}</p>
-    </div>
-  </div>
 </template>

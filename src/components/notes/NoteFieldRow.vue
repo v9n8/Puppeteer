@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // A note's work fields as a 2-column grid of labelled controls: an optional Project
 // row (the `project` slot, full width), Status | Priority, then Deadline (full width).
-// Shared by regular notes (ItemFields), secret notes (SecretNoteHeader) and the new
-// note forms (QuickCaptureForm, NoteFieldsSection). Every
+// Shared by regular notes (ItemFields), secret notes (SecretNoteDetail) and the new
+// note forms (QuickCaptureForm, RegularNoteCreate). Every
 // pick emits a patch of the keys that changed, so the host saves at once — there
 // is no edit mode. "None" on Status / Priority clears the field (null); the
 // deadline's × buttons clear the date (and with it the time) or the time alone.

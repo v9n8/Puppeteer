@@ -1,18 +1,20 @@
 <script setup lang="ts">
 // The Notes list in scope Regular — the Notes frame (components/notes/NotesBrowser:
-// rail, toolbar, list) with the detail of the selected note in its panel
+// rail, toolbar, list) with the selected note in its panel
 // (components/items/RegularNoteDetail.vue, which scope All shares) — inside the
 // Notes screen (components/notes/NotesWorkspace.vue), in the main window or its
 // own window. The host may drive the project filter.
 //
-//   ┌ rail: filters,  │ search · project · reload  │ detail header: title /        │
-//   │ sort & group,   │ chips · shown/total        │ meta · [project][Sessions] |  │
-//   │ my default      │ notes grouped (status by   │ ✎ (⧉) ⋯                       │
-//   │                 │ default); a load error on  │ body: markdown, or the inline │
-//   │                 │ top with Retry             │ editor while editing          │
-//   └─────────────────┴────────────────────────────┴───────────────────────────────┘
+//   ┌ rail: filters,  │ search · project · reload  │ panel (closed until a note   │
+//   │ sort & group,   │ chips · shown/total        │ is picked or "+ New note"):  │
+//   │ my default      │ notes grouped (status by   │ header · title · fields ·    │
+//   │                 │ default); a load error on  │ markdown, or the form        │
+//   │                 │ top with Retry             │                              │
+//   └─────────────────┴────────────────────────────┴──────────────────────────────┘
 //
-// Creating stays in the capture window (lib/itemWindow, the host's "+ New note").
+// Nothing is selected on opening (but `initialId`). The host's "+ New note" opens the
+// create form in the panel (notes/RegularNoteCreate); Cancel goes back to the note
+// shown before, Save shows the new one. × / Esc close the panel.
 //
 // A window is its own webview with its own store copy: ITEM_CHANGED (from the
 // capture window, the backend's link commands, the other windows) refetches; the
@@ -24,6 +26,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { RotateCw, StickyNote, Trash2 } from 'lucide-vue-next'
 import { Banner, Button, EmptyState } from '@/components/ui'
 import NotesBrowser from '@/components/notes/NotesBrowser.vue'
+import RegularNoteCreate from '@/components/notes/RegularNoteCreate.vue'
 import RegularNoteDetail from '@/components/items/RegularNoteDetail.vue'
 import { NO_PROJECT, noteListRow, type ListRow, type RowGroup } from '@/lib/noteListView'
 import { pageCount } from '@/lib/pageCount'
@@ -31,7 +34,7 @@ import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useProjectsStore } from '@/stores/projects'
 import { useNotesStore } from '@/stores/notes'
-import { ITEM_CHANGED, openItemCreateWindow, type ItemKind } from '@/lib/itemWindow'
+import { ITEM_CHANGED, type ItemKind } from '@/lib/itemWindow'
 
 const { t } = useI18n()
 const { toast } = useToast()
@@ -108,8 +111,12 @@ const emptyStore = computed(() => allRows.value.length === 0)
 // ── Selection ───────────────────────────────────────────────────────────────
 
 const selectedId = ref<string | null>(null)
-const hasSelected = computed(() => notes.notes.some((n) => n.id === selectedId.value))
 const detailRef = ref<InstanceType<typeof RegularNoteDetail> | null>(null)
+
+/** The create form is in the panel; the selection stays for its Cancel. */
+const creating = ref(false)
+const createProject = ref<string | null>(null)
+const createRef = ref<InstanceType<typeof RegularNoteCreate> | null>(null)
 
 /** The row after the selected one (else before): it takes over when the note is deleted. */
 const nextKey = computed(() => {
@@ -119,8 +126,9 @@ const nextKey = computed(() => {
   return (rows[i + 1] ?? rows[i - 1])?.key ?? null
 })
 
-/** Leaving unsaved edits takes a confirm; true = go ahead. */
+/** Leaving unsaved edits (or the create form's text) takes a confirm; true = go ahead. */
 async function confirmDiscard(): Promise<boolean> {
+  if (creating.value) return (await createRef.value?.confirmDiscard()) ?? true
   return (await detailRef.value?.confirmDiscard()) ?? true
 }
 
@@ -131,8 +139,9 @@ function show(id: string | null) {
 }
 
 async function select(id: string | null) {
-  if (id === selectedId.value) return
+  if (id === selectedId.value && !creating.value) return
   if (!(await confirmDiscard())) return
+  creating.value = false
   show(id)
   if (id && !visibleRows.value.some((r) => r.id === id)) revealRow(id)
 }
@@ -142,17 +151,18 @@ function revealRow(id: string) {
   browserRef.value?.reveal(`note:${id}`)
 }
 
-/** The detail deleted its note: the row it was handed, else the first one. */
+/** The detail deleted its note: the row it was handed while the list shows it, else the panel closes. */
 function onRemoved(key: string | null) {
-  show(allRows.value.find((r) => r.key === key)?.id ?? visibleRows.value[0]?.id ?? null)
+  show(visibleRows.value.find((r) => r.key === key)?.id ?? null)
 }
 
 // A filter or search that hides the selected row clears the detail, so it never shows
-// something the list no longer has. An item being edited stays until the edit ends.
+// something the list no longer has. An item being edited stays until the edit ends, and
+// one being deleted stays until the detail hands over the next row (or keeps it on failure).
 // After the render: the list reads search / project from its props, so revealing a row
 // (which clears them) is only complete once they have reached it.
 watch(visibleRows, (rows) => {
-  if (!ready.value || !selectedId.value || detailRef.value?.isEditing()) return
+  if (!ready.value || !selectedId.value || creating.value || detailRef.value?.isEditing() || detailRef.value?.isRemoving()) return
   if (!rows.some((r) => r.id === selectedId.value)) void select(null)
 }, { flush: 'post' })
 
@@ -195,9 +205,22 @@ function deleteFolder(group: RowGroup, label: string) {
   void removeGroup(id === 'none' ? null : id, label)
 }
 
-function openCreate() {
+async function openCreate() {
+  if (creating.value || !(await confirmDiscard())) return
   const scoped = projectFilter.value && projectFilter.value !== NO_PROJECT ? projectFilter.value : null
-  void openItemCreateWindow({ projectId: scoped ?? contextProjectId.value })
+  createProject.value = scoped ?? contextProjectId.value
+  creating.value = true
+}
+
+/** Cancel: back to the note shown before, if the list still shows it. */
+function cancelCreate() {
+  creating.value = false
+  if (selectedId.value && !visibleRows.value.some((r) => r.id === selectedId.value)) show(null)
+}
+
+async function onCreated(id: string) {
+  creating.value = false
+  await select(id)
 }
 
 // ── Reload / events ─────────────────────────────────────────────────────────
@@ -255,9 +278,9 @@ onMounted(async () => {
   }
   await refresh()
   await nextTick()
-  // A stale `id` (deleted since) falls back to the first row.
+  // A stale `id` (deleted since) opens nothing: the panel stays closed.
   const wanted = props.initialId && allRows.value.some((r) => r.id === props.initialId) ? props.initialId : null
-  const first = selectedId.value ?? wanted ?? visibleRows.value[0]?.id ?? null
+  const first = selectedId.value ?? wanted
   if (first) await select(first)
   ready.value = true
 })
@@ -274,12 +297,12 @@ defineExpose({
   selectFresh,
   setScope,
   confirmDiscard,
-  /** The host's "+ New note": the capture window. */
+  /** The host's "+ New note": the create form in the panel. */
   startCreate: openCreate,
   /** The scope's note count for the host's header (null until loaded). */
   total: computed(() => pageCount(notes.loaded, notes.error, notes.notes.length)),
-  /** An edit with unsaved changes is open. */
-  hasUnsavedEdit: () => !!detailRef.value?.hasUnsavedEdit(),
+  /** An edit with unsaved changes, or the create form with text, is open. */
+  hasUnsavedEdit: () => !!detailRef.value?.hasUnsavedEdit() || !!createRef.value?.hasUnsaved(),
 })
 
 onBeforeUnmount(() => {
@@ -296,16 +319,17 @@ onBeforeUnmount(() => {
     v-model:project="projectFilter"
     :rows="allRows"
     scope="regular"
-    :selected-key="selectedId ? `note:${selectedId}` : null"
+    :selected-key="selectedId && !creating ? `note:${selectedId}` : null"
     :project-names="projectNames"
     :project-options="projectOptions"
     :loading="!ready && !loadError"
     :empty-store="emptyStore && !loadError"
     :reloading="reloading"
-    :panel-open="!!selectedId"
+    :panel-open="!!selectedId || creating"
     @select="select($event.id)"
     @reorder="(_kind, ids) => reorder(ids)"
     @reload="reloadAll"
+    @close-panel="select(null)"
   >
     <template #before>
       <Banner v-if="loadError" tone="destructive" class="mb-2">
@@ -340,21 +364,27 @@ onBeforeUnmount(() => {
       </Button>
     </template>
     <template #panel>
+      <RegularNoteCreate
+        v-if="creating"
+        ref="createRef"
+        :project-id="createProject"
+        @created="onCreated"
+        @cancel="cancelCreate"
+        @close="select(null)"
+      />
       <!-- Keyed by note: another note is a fresh detail. It stays while its note
-           vanishes, to rescue an unsaved draft and hand the selection on. -->
+           vanishes, to rescue an unsaved draft, then the panel closes. -->
       <RegularNoteDetail
-        v-if="selectedId"
+        v-else-if="selectedId"
         ref="detailRef"
         :key="selectedId"
         :note-id="selectedId"
         :next-key="nextKey"
         @removed="onRemoved"
-        @gone="show(visibleRows[0]?.id ?? null)"
+        @gone="show(null)"
         @open-secret="emit_('openSecret', $event)"
+        @close="select(null)"
       />
-      <div v-if="!hasSelected" class="flex min-w-0 flex-1 items-center justify-center p-6">
-        <EmptyState :icon="StickyNote" :hint="t('item.noSelectionNote')" />
-      </div>
     </template>
   </NotesBrowser>
 </template>

@@ -650,8 +650,6 @@ test('UR-36: explanation text on project, MCP, library, Slack, server and note s
     ['servers/ServerDetail.vue', /<InfoTip v-if="!isKey" :text="t\('servers\.editor\.agentHint'\)"/],
     ['servers/ServerDetail.vue', /<InfoTip :text="t\('servers\.editor\.keyCopiedHint'\)"/],
     ['servers/ServerDetail.vue', /<InfoTip :text="t\('servers\.editor\.passphraseHint'\)"/],
-    ['items/ItemBody.vue', /<InfoTip :text="t\('item\.hint'/],
-    ['secretNotes/SecretNoteDetail.vue', /<InfoTip :text="t\('secretNotes\.editHint'/],
   ]
   for (const [file, re] of tips) assert.match(read(`../../components/${file}`), re, file)
   // The visible paragraphs are gone.

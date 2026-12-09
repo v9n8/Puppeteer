@@ -16,6 +16,5 @@
     "p3": "3 · Low",
     "none": "None"
   },
-  "taskSection": "Task fields (optional)",
   "saveFailed": "Could not save: {error}"
 }
