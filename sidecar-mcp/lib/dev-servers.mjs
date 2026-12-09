@@ -24,7 +24,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { logWriters, ownerSuffix, portOwners, stopError, stopPids, uncheckedNote, unknownReason } from './dev-server-holders.mjs';
+import { logWriters, logWritersMany, ownerSuffix, portOwners, stopError, stopPids, uncheckedNote, unknownReason } from './dev-server-holders.mjs';
 
 export { logWriters };
 
@@ -301,10 +301,11 @@ const alive = (pid) => {
   }
 };
 
-async function view(root, entry) {
+// `found`: the writers, when the caller looked them up for several servers at once.
+async function view(root, entry, found) {
   const log = devServerLogPath(root, entry.name);
   assertLocalPath(devServerLogBase(root), log);
-  const pids = logWriters(log, entry);
+  const pids = found === undefined ? logWriters(log, entry) : found;
   return {
     ...entry,
     cwdAbs: resolveEntryCwd(root, entry),
@@ -458,7 +459,13 @@ async function list() {
     ? `\n\nIgnored entries in ${config.configPath}:\n${config.problems.map((p) => `- ${p}`).join('\n')}`
     : '';
   if (!config.servers.length) return `No usable server is declared in ${config.configPath}.${problems}`;
-  const views = await Promise.all(config.servers.map((e) => view(root, e)));
+  const logs = config.servers.map((e) => {
+    const log = devServerLogPath(root, e.name);
+    assertLocalPath(devServerLogBase(root), log);
+    return log;
+  });
+  const writers = logWritersMany(config.servers.map((e, i) => [logs[i], e]));
+  const views = await Promise.all(config.servers.map((e, i) => view(root, e, writers[i])));
   return `Dev servers declared in ${config.configPath}:\n${views.map(describe).join('\n')}${problems}`;
 }
 

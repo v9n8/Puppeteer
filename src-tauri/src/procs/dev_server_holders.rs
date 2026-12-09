@@ -2,15 +2,17 @@
 //!
 //! - macOS: `lsof` on the log;
 //! - Linux: `/proc/*/fd` + `fdinfo` (`dev_server_proc`), no `lsof` needed;
-//! - Windows: no file-handle lookup, so the `node` (or the command itself)
-//!   listening on the declared port (`dev_server_netstat`); no port, no answer.
+//!   a list of servers walks `/proc` once;
+//! - Windows: the `node` (or command) processes holding the log open, from the
+//!   Restart Manager (`dev_server_rm`); never the port owner. Stop ends each
+//!   of them with its tree.
 //!
 //! Three answers: `Some(pids)`, `Some([])` (none), `None` (cannot tell). Start
 //! goes on when it cannot tell, Stop then needs the copy this app started.
 
 use super::dev_servers::DevServer;
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// `lsof -F pa` output → pids holding the file open for writing (`w` / `u`
 /// access); a reader such as `tail -f` is not one. Never pid 1 or `me`.
@@ -49,18 +51,6 @@ async fn lsof_writers(file: &Path) -> Option<Vec<u32>> {
     }
 }
 
-/// The node (or the command itself) listening on `entry`'s declared port.
-#[cfg(windows)]
-async fn port_servers(entry: &DevServer) -> Option<Vec<u32>> {
-    let owners = super::dev_server_netstat::port_owners(entry.port?).await?;
-    if owners.is_empty() {
-        return Some(owners);
-    }
-    let images: Vec<(u32, String)> = super::ps::snapshot()?.into_iter().map(|r| (r.pid, r.command)).collect();
-    let stems = ["node".to_string(), entry.command.clone()];
-    Some(super::dev_server_netstat::port_servers(&owners, &images, &stems))
-}
-
 /// Pids writing `file`, `entry`'s log: the processes its launch command
 /// started. `Some([])` when none, `None` when this system cannot tell.
 pub(super) async fn log_writers(file: &Path, entry: &DevServer) -> Option<Vec<u32>> {
@@ -71,16 +61,42 @@ pub(super) async fn log_writers(file: &Path, entry: &DevServer) -> Option<Vec<u3
     {
         let _ = entry;
         let file = file.to_path_buf();
-        tokio::task::spawn_blocking(move || super::dev_server_proc::log_writers(&file)).await.ok().flatten()
+        let lookup = move || super::dev_server_proc::log_writers_many(std::slice::from_ref(&file))?.pop();
+        tokio::task::spawn_blocking(lookup).await.ok().flatten()
     }
     #[cfg(windows)]
     {
-        port_servers(entry).await
+        const RM_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+        let (file, command) = (file.to_path_buf(), entry.command.clone());
+        let lookup = tokio::task::spawn_blocking(move || super::dev_server_rm::log_writers(&file, &command));
+        tokio::time::timeout(RM_TIMEOUT, lookup).await.ok()?.ok().flatten()
     }
     #[cfg(not(any(target_os = "linux", windows)))]
     {
         let _ = entry;
         lsof_writers(file).await
+    }
+}
+
+/// [`log_writers`] of each log with its entry, in order. Linux walks `/proc`
+/// once for all of them; elsewhere it is one lookup per log.
+pub(super) async fn log_writers_many(logs: &[PathBuf], entries: &[DevServer]) -> Vec<Option<Vec<u32>>> {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = entries;
+        let exists: Vec<bool> = logs.iter().map(|l| l.exists()).collect();
+        let live: Vec<PathBuf> = logs.iter().zip(&exists).filter(|(_, e)| **e).map(|(l, _)| l.clone()).collect();
+        let found = tokio::task::spawn_blocking(move || super::dev_server_proc::log_writers_many(&live)).await.ok().flatten();
+        let mut found = found.map(Vec::into_iter);
+        exists.iter().map(|e| if *e { found.as_mut().and_then(Iterator::next) } else { Some(Vec::new()) }).collect()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let mut out = Vec::with_capacity(logs.len());
+        for (log, entry) in logs.iter().zip(entries) {
+            out.push(log_writers(log, entry).await);
+        }
+        out
     }
 }
 
@@ -163,6 +179,17 @@ pub(super) fn stop_targets(entry: &DevServer, own: Option<u32>, writers: Option<
     Ok(pids)
 }
 
+/// The pids Stop ends with their whole tree: on Windows every target (a holder
+/// may be the `pnpm` root of a `cmd` and `node`), elsewhere only the copy started
+/// here (the writers there already are every process of the tree).
+pub(super) fn stop_groups(own: Option<u32>, pids: &[u32], windows: bool) -> Vec<u32> {
+    let mut groups = if windows { pids.to_vec() } else { Vec::new() };
+    if let Some(p) = own.filter(|p| !groups.contains(p)) {
+        groups.push(p);
+    }
+    groups
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -209,6 +236,15 @@ mod tests {
         assert!(err.contains("not running from its declared command"), "{err}");
         let err = stop_targets(&e, None, None).unwrap_err();
         assert!(err.starts_with("Cannot find the processes of \"web\""), "{err}");
+    }
+
+    #[test]
+    fn windows_stop_ends_every_holder_with_its_tree() {
+        assert_eq!(stop_groups(Some(7), &[9, 7], true), [9, 7]);
+        assert_eq!(stop_groups(None, &[9, 11], true), [9, 11]);
+        assert_eq!(stop_groups(Some(7), &[9], true), [9, 7]);
+        assert_eq!(stop_groups(Some(7), &[9, 7], false), [7], "Unix: the writers stay plain pids");
+        assert!(stop_groups(None, &[9], false).is_empty());
     }
 
     #[test]

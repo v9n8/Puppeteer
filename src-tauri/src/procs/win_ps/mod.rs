@@ -22,10 +22,11 @@
 //! Object (`runs::process_tree`) is ended through the job, which also reaches
 //! descendants the snapshot cannot link any more.
 //!
-//! Known gap: dev servers get no job (an app crash must leave them running, as
-//! on Unix), so a dev-server grandchild whose parent died before Stop is not
-//! reached by the dev-server Stop button; the Processes screen still stops it
-//! by its own stamp.
+//! Dev servers get no job (an app crash must leave them running, as on Unix).
+//! Their Stop button ends every process holding the server's log as a tree
+//! (`dev_server_rm`), so a grandchild whose parent died before Stop is still
+//! reached while it holds the log. Known gap: one that closed the log is not;
+//! the Processes screen still stops it by its own stamp.
 //!
 //! A sign-in CLI is stopped by [`cli_tree`] instead: by image name, so the
 //! user's browser it opened is spared.
@@ -270,6 +271,14 @@ pub(super) fn stop_with<O: StopOs>(
 #[cfg_attr(unix, allow(dead_code))]
 pub(super) fn snapshot() -> Option<Vec<PsRow>> {
     snapshot_with(&os::Native)
+}
+
+/// Every process with its exact creation ticks ([`snapshot`] rounds them to
+/// the second), to match a Restart Manager answer; `None` as [`snapshot`].
+#[cfg_attr(unix, allow(dead_code))]
+pub(super) fn procs_exact() -> Option<Vec<WinProc>> {
+    let taken_at = os::Native.now();
+    Some(sanitize(os::Native.procs()?, taken_at))
 }
 
 /// `procs::terminate_blocking` on Windows: no graceful phase (terminate, then

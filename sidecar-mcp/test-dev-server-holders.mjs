@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Who a dev server is, per OS (lib/dev-server-holders.mjs), against the fixtures the app's
 // Rust tests read (src-tauri/src/procs/dev_server_fixtures/, outside the bundled sidecar):
-//   - Linux `/proc/net/tcp{,6}` rows, socket inodes → pids, fdinfo write flags, log holders;
+//   - Linux `/proc/net/tcp{,6}` rows, socket inodes → pids, fdinfo write flags, log holders,
+//     and one `/proc` walk for a list of servers;
 //   - Windows `netstat -ano` listening rows (IPv4 + IPv6, any language) and the image guard
 //     that keeps an unrelated port owner from counting as the server;
 //   - the Start / Stop decisions when nobody can tell who writes the log, and Stop on Windows
@@ -20,6 +21,7 @@ import {
   listeningInodes,
   logHolders,
   logWriters,
+  logWritersMany,
   ownerSuffix,
   parseLsof,
   parseNetstatAno,
@@ -33,6 +35,7 @@ import {
   taskkillArgs,
   uncheckedNote,
   unknownReason,
+  writersByLog,
 } from './lib/dev-server-holders.mjs';
 import { buildLaunchCommand } from './lib/dev-servers.mjs';
 
@@ -71,6 +74,33 @@ check(fdinfoWrites(W) && fdinfoWrites(RW) && !fdinfoWrites(R) && !fdinfoWrites('
 const log = '/home/me/app/.puppeteer/dev-servers/web.log';
 const rows = [[100, log, W], [200, log, R], [300, `${log} (deleted)`, RW], [400, `${log}.old`, W], [1, log, W], [900, log, W]];
 check(same(logHolders(rows, log, 900), [100, 300]), 'log holders: writers of this log only, (deleted) kept');
+
+// A list of several servers reads every fd once, and each answer is that log's alone.
+const base = '/home/me/app/.puppeteer/dev-servers';
+const logs = ['web', 'api', 'docs'].map((n) => `${base}/${n}.log`);
+const links = [
+  [100, '/proc/100', '1', logs[0]],
+  [100, '/proc/100', '2', logs[0]],
+  [200, '/proc/200', '1', logs[1]],
+  [300, '/proc/300', '3', logs[1]],
+  [400, '/proc/400', '1', '/dev/null'],
+  [500, '/proc/500', '1', `${logs[0]} (deleted)`],
+  [900, '/proc/900', '1', logs[2]],
+];
+let walks = 0;
+const infoRead = [];
+const readInfo = (dir, fd) => {
+  infoRead.push(`${dir}/${fd}`);
+  return dir === '/proc/300' ? R : W;
+};
+const all = writersByLog(logs, () => (walks++, links), readInfo, 900);
+check(walks === 1, 'several logs: one /proc walk');
+check(same(all, [[100, 500], [200], []]), 'several logs: writers per log, (deleted) kept, a reader and this process left out');
+check(!infoRead.includes('/proc/400/1'), 'several logs: fdinfo read only for an fd on one of them');
+check(logs.every((l, i) => same(writersByLog([l], () => links, readInfo, 900)[0], all[i])), 'several logs: each answer equals the single lookup');
+check(same(writersByLog([], () => { throw new Error('walked'); }, readInfo, 900), []), 'no log: no walk');
+const gone = join(tmpdir(), `pp-no-such-log-${process.pid}.log`);
+check(same(logWritersMany([[gone, {}], [`${gone}2`, {}]], 'linux'), [[], []]), 'several logs: a missing log has no writer');
 
 // ---- Windows netstat + image guard -----------------------------------------------------------
 

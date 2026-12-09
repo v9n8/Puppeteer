@@ -25,7 +25,7 @@
 //! broker + shims a run gets. A second copy is refused while something writes
 //! the log or listens on the declared port.
 
-use super::dev_server_holders::{log_writers, not_running, port_taken, stop_targets};
+use super::dev_server_holders::{log_writers, log_writers_many, not_running, port_taken, stop_groups, stop_targets};
 use super::dev_server_launch::{child_path, resolve_launch};
 use super::{ProcKind, ProcSpec};
 use crate::data_root::projects::dev_server_log_base;
@@ -512,7 +512,7 @@ impl DevServers {
     }
 
     /// Stop the processes writing `entry`'s log (and the group of one started
-    /// here). Never a process that only holds the port. Returns how many were
+    /// here; on Windows each with its tree, `stop_groups`). Never a process that only holds the port. Returns how many were
     /// signalled.
     pub async fn stop(&self, root: &Path, entry: &DevServer) -> Result<usize, String> {
         let root = normalize(root);
@@ -520,8 +520,9 @@ impl DevServers {
         assert_local_path(&dev_server_log_base(&root), &log)?;
         let own = self.live_pid(&log);
         let pids = stop_targets(entry, own, log_writers(&log, entry).await)?;
+        let groups = stop_groups(own, &pids, cfg!(windows));
         let targets = pids.into_iter().map(|p| (p, String::new())).collect();
-        Ok(super::terminate(targets, own.into_iter().collect(), false, STOP_GRACE).await)
+        Ok(super::terminate(targets, groups, false, STOP_GRACE).await)
     }
 }
 
@@ -689,10 +690,13 @@ pub async fn devserver_list(
     let root = project_root(db.inner(), &project_id).await?;
     let config = load_config(&root)?;
     let mut servers = Vec::new();
-    for entry in config.servers {
-        let log = log_path(&root, &entry.name);
-        assert_local_path(&dev_server_log_base(&root), &log)?;
-        let mut pids = log_writers(&log, &entry).await;
+    let logs: Vec<PathBuf> = config.servers.iter().map(|e| log_path(&root, &e.name)).collect();
+    for log in &logs {
+        assert_local_path(&dev_server_log_base(&root), log)?;
+    }
+    let mut writers = log_writers_many(&logs, &config.servers).await.into_iter();
+    for (entry, log) in config.servers.into_iter().zip(logs) {
+        let mut pids = writers.next().flatten();
         if let (Some(p), Some(own)) = (pids.as_mut(), state.live_pid(&log)) {
             if !p.contains(&own) {
                 p.push(own);

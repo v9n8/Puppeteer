@@ -8,6 +8,7 @@
 
 use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::path::{Path, PathBuf};
 
 /// `st` of a listening socket in `/proc/net/tcp{,6}`.
 pub(crate) const TCP_LISTEN: u8 = 0x0A;
@@ -111,6 +112,31 @@ pub(crate) fn log_holders(rows: &[(u32, String, String)], log: &str, me: u32) ->
     pids.into_iter().collect()
 }
 
+/// Pids writing each of `logs`, from one walk of every fd: `walk` lists
+/// `(pid, fd path, link text)` and runs at most once, whatever the number of
+/// logs; `read_info` reads the `fdinfo` of an fd on one of them. One answer per
+/// log, as [`log_holders`].
+pub(crate) fn writers_by_log(
+    logs: &[String],
+    walk: impl FnOnce() -> Vec<(u32, PathBuf, String)>,
+    read_info: impl Fn(&Path) -> Option<String>,
+    me: u32,
+) -> Vec<Vec<u32>> {
+    if logs.is_empty() {
+        return Vec::new();
+    }
+    let rows: Vec<(u32, String, String)> = walk()
+        .into_iter()
+        .filter(|(_, _, link)| logs.iter().any(|log| is_log_link(link, log)))
+        .filter_map(|(pid, fd, link)| {
+            // fd/<n> → fdinfo/<n>
+            let info = fd.parent()?.parent()?.join("fdinfo").join(fd.file_name()?);
+            Some((pid, link, read_info(&info)?))
+        })
+        .collect();
+    logs.iter().map(|log| log_holders(&rows, log, me)).collect()
+}
+
 #[cfg(target_os = "linux")]
 mod walk {
     use std::path::{Path, PathBuf};
@@ -138,21 +164,16 @@ mod walk {
         out
     }
 
-    /// `None` only when this process cannot read its own fds (no `/proc`).
-    pub(crate) fn log_writers(log: &Path) -> Option<Vec<u32>> {
+    /// The writers of each of `logs`, from one `/proc` walk. `None` only when
+    /// this process cannot read its own fds (no `/proc`).
+    pub(crate) fn log_writers_many(logs: &[PathBuf]) -> Option<Vec<Vec<u32>>> {
         std::fs::read_dir("/proc/self/fd").ok()?;
-        let log = std::fs::canonicalize(log).unwrap_or_else(|_| log.to_path_buf());
-        let log = log.to_string_lossy().into_owned();
-        let rows: Vec<(u32, String, String)> = fd_links()
-            .into_iter()
-            .filter(|(_, _, link)| link.strip_suffix(" (deleted)").unwrap_or(link) == log)
-            .filter_map(|(pid, fd, link)| {
-                // fd/<n> → fdinfo/<n>
-                let info = fd.parent()?.parent()?.join("fdinfo").join(fd.file_name()?);
-                Some((pid, link, std::fs::read_to_string(info).ok()?))
-            })
+        let logs: Vec<String> = logs
+            .iter()
+            .map(|log| std::fs::canonicalize(log).unwrap_or_else(|_| log.clone()).to_string_lossy().into_owned())
             .collect();
-        Some(super::log_holders(&rows, &log, std::process::id()))
+        let read_info = |info: &Path| std::fs::read_to_string(info).ok();
+        Some(super::writers_by_log(&logs, fd_links, read_info, std::process::id()))
     }
 
     /// Pids listening on `port`; `None` when `/proc/net/tcp*` cannot be read.
@@ -174,7 +195,7 @@ mod walk {
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) use walk::{log_writers, port_owners};
+pub(crate) use walk::{log_writers_many, port_owners};
 
 #[cfg(test)]
 mod tests {
@@ -249,6 +270,46 @@ mod tests {
         assert!(!fdinfo_writes(FD_READ));
         assert!(!fdinfo_writes("pos:\t0\n"));
         assert!(!fdinfo_writes("flags:\tnot-octal\n"));
+    }
+
+    // A list of several servers reads every fd once, not once per server, and
+    // each answer is what the lookup of that log alone gives.
+    #[test]
+    fn one_walk_answers_every_log() {
+        let base = "/home/me/app/.puppeteer/dev-servers";
+        let logs: Vec<String> = ["web", "api", "docs"].iter().map(|n| format!("{base}/{n}.log")).collect();
+        let links: Vec<(u32, PathBuf, String)> = [
+            (100, "/proc/100/fd/1", logs[0].clone()),
+            (100, "/proc/100/fd/2", logs[0].clone()),
+            (200, "/proc/200/fd/1", logs[1].clone()),
+            (300, "/proc/300/fd/3", logs[1].clone()),
+            (400, "/proc/400/fd/1", "/dev/null".to_string()),
+            (500, "/proc/500/fd/1", format!("{} (deleted)", logs[0])),
+            (900, "/proc/900/fd/1", logs[2].clone()),
+        ]
+        .into_iter()
+        .map(|(p, fd, l)| (p, PathBuf::from(fd), l))
+        .collect();
+        let walks = std::cell::Cell::new(0);
+        let walk = || {
+            walks.set(walks.get() + 1);
+            links.clone()
+        };
+        let read = std::cell::RefCell::new(Vec::new());
+        let read_info = |info: &Path| {
+            read.borrow_mut().push(info.to_path_buf());
+            Some(if info == Path::new("/proc/300/fdinfo/3") { FD_READ } else { FD_WRITE }.to_string())
+        };
+        let all = writers_by_log(&logs, walk, read_info, 900);
+        assert_eq!(walks.get(), 1, "one walk for three logs");
+        assert_eq!(all, [vec![100, 500], vec![200], vec![]]);
+        assert!(!read.borrow().contains(&PathBuf::from("/proc/400/fdinfo/1")), "fdinfo read only for a log");
+        for (log, want) in logs.iter().zip(&all) {
+            let alone = writers_by_log(std::slice::from_ref(log), || links.clone(), read_info, 900);
+            assert_eq!(&alone[0], want, "{log}");
+        }
+        let none = writers_by_log(&[], || -> Vec<(u32, PathBuf, String)> { panic!("no log, no walk") }, read_info, 900);
+        assert!(none.is_empty());
     }
 
     #[test]

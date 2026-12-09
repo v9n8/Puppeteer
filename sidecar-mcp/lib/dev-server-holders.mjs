@@ -2,9 +2,11 @@
 // `src-tauri/src/procs/dev_server_holders.rs` (+ `dev_server_proc.rs`, `dev_server_netstat.rs`),
 // so both sides find the same server:
 //   - macOS: `lsof` on the log;
-//   - Linux: `/proc/*/fd` + `fdinfo`, no `lsof` needed;
-//   - Windows: no file-handle lookup, so the `node` (or the command itself) listening on
-//     the declared port (`netstat -ano`); no port declared, no answer.
+//   - Linux: `/proc/*/fd` + `fdinfo`, no `lsof` needed; a list of servers walks `/proc` once;
+//   - Windows: the `node` (or the command itself) listening on the declared port
+//     (`netstat -ano`); no port declared, no answer. The app asks the Restart Manager
+//     for the log's holders instead; Node has no binding for it, so this side keeps
+//     the port guess.
 // Three answers: pids, `[]` (none), `null` (cannot tell). The parsers are pure and run
 // on every OS against the fixtures the Rust tests read.
 
@@ -84,6 +86,25 @@ export function logHolders(rows, log, me) {
   return [...pids].sort((a, b) => a - b);
 }
 
+const stripDeleted = (link) => (link.endsWith(' (deleted)') ? link.slice(0, -' (deleted)'.length) : link);
+
+/**
+ * Pids writing each of `logs`, from one walk of every fd: `walk()` lists `[pid, proc dir, fd,
+ * link]` and runs at most once, whatever the number of logs; `readInfo(procDir, fd)` reads the
+ * fdinfo of an fd on one of them (`null` when gone). One answer per log, as `logHolders`.
+ */
+export function writersByLog(logs, walk, readInfo, me) {
+  if (!logs.length) return [];
+  const wanted = new Set(logs);
+  const rows = [];
+  for (const [pid, dir, fd, link] of walk()) {
+    if (!wanted.has(stripDeleted(link))) continue;
+    const info = readInfo(dir, fd);
+    if (info !== null) rows.push([pid, link, info]);
+  }
+  return logs.map((log) => logHolders(rows, log, me));
+}
+
 const portOf = (addr) => {
   const i = addr.lastIndexOf(':');
   return i < 0 || !/^\d+$/.test(addr.slice(i + 1)) ? null : Number(addr.slice(i + 1));
@@ -157,28 +178,29 @@ function fdLinks() {
   return out;
 }
 
-function procWriters(file) {
+const readFdinfo = (dir, fd) => {
+  try {
+    return fs.readFileSync(path.join(dir, 'fdinfo', fd), 'utf8');
+  } catch {
+    return null; // Closed meanwhile.
+  }
+};
+
+// The writers of each of `files`, from one `/proc` walk; all `null` without `/proc`.
+function procWritersMany(files) {
   try {
     fs.readdirSync('/proc/self/fd');
   } catch {
-    return null;
+    return files.map(() => null);
   }
-  let log = file;
-  try {
-    log = fs.realpathSync(file);
-  } catch {
-    // Gone meanwhile: compare the path as given.
-  }
-  const rows = [];
-  for (const [pid, dir, fd, link] of fdLinks()) {
-    if ((link.endsWith(' (deleted)') ? link.slice(0, -' (deleted)'.length) : link) !== log) continue;
+  const logs = files.map((file) => {
     try {
-      rows.push([pid, link, fs.readFileSync(path.join(dir, 'fdinfo', fd), 'utf8')]);
+      return fs.realpathSync(file);
     } catch {
-      // Closed meanwhile.
+      return file; // Gone meanwhile: compare the path as given.
     }
-  }
-  return logHolders(rows, log, process.pid);
+  });
+  return writersByLog(logs, fdLinks, readFdinfo, process.pid);
 }
 
 function procPortOwners(port) {
@@ -236,9 +258,18 @@ function windowsWriters(entry) {
  */
 export function logWriters(file, entry, platform = process.platform) {
   if (!fs.existsSync(file)) return [];
-  if (platform === 'linux') return procWriters(file);
+  if (platform === 'linux') return procWritersMany([file])[0];
   if (platform === 'win32') return windowsWriters(entry);
   return lsofWriters(file);
+}
+
+/** `logWriters` of each `[file, entry]`, in order; Linux walks `/proc` once for all of them. */
+export function logWritersMany(items, platform = process.platform) {
+  if (platform !== 'linux') return items.map(([file, entry]) => logWriters(file, entry, platform));
+  const exists = items.map(([file]) => fs.existsSync(file));
+  const found = procWritersMany(items.filter((_, i) => exists[i]).map(([file]) => file));
+  let k = 0;
+  return exists.map((e) => (e ? found[k++] : []));
 }
 
 /** Pids listening on `port`, to name a port's owner; `null` when this system cannot tell. */
