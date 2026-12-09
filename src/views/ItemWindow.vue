@@ -22,11 +22,13 @@ import { useFloatingWindow } from '@/composables/useFloatingWindow'
 import {
   ITEM_CHANGED,
   ITEM_WINDOW_PREFILL,
+  ITEM_WINDOW_PREFILL_ACK,
   ITEM_WINDOW_READY,
   ITEM_WINDOW_SET_CONTEXT,
   type ItemContext,
-  type ItemPrefill,
+  type ItemPrefillRequest,
 } from '@/lib/itemWindow'
+import { prefillAnswer, type PrefillAck } from '@/lib/itemPrefillAck'
 import { refreshTray } from '@/lib/tray'
 import { useFeaturesStore } from '@/stores/features'
 
@@ -73,13 +75,20 @@ const CLOSE_AFTER_SAVE_MS = 700
 // draft, so the form stops taking input rather than drop what is typed.
 const closing = ref(false)
 let closeTimer: number | undefined
+// Set once close() is on its way (unlike `closing`, no prefill can undo it): a prefill
+// arriving now is answered "closing" so the opener sends it to a fresh window.
+let closingForGood = false
 
 function closeWindow() {
+  // Before the draft goes: a prefill handled from here on would be lost with the window.
+  closingForGood = true
   // Cancel during the wait after a save closes now: the timer must not close (and clear) again.
   window.clearTimeout(closeTimer)
   clearDraft()
   getCurrentWindow().close().catch((e) => {
-    // Still open (outside the Tauri shell): give the form back instead of leaving it inert.
+    // Still open (outside the Tauri shell): give the form back instead of leaving it inert,
+    // and take prefills again.
+    closingForGood = false
     closing.value = false
     console.warn('[item-window] closing the window failed', e)
   })
@@ -129,16 +138,25 @@ onMounted(async () => {
       if (!payload) return
       setContext({ projectId: payload.projectId ?? null, runId: payload.runId ?? null })
     }),
-    // A capture started elsewhere ("save this selection as a note"). It only
-    // fills fields still empty here, so it can't clobber what's being typed.
-    await listen<ItemPrefill>(ITEM_WINDOW_PREFILL, (e) => {
+    // A capture started elsewhere ("save this selection as a note"), or a plain
+    // reopen (no text). It only fills fields still empty here, so it can't clobber
+    // what's being typed; filled fields still count as taken ("accepted"), only
+    // closing hands it back.
+    await listen<ItemPrefillRequest>(ITEM_WINDOW_PREFILL, (e) => {
       const prefill = e.payload
       if (!prefill) return
+      const answer = prefillAnswer(closingForGood)
+      if (prefill.requestId) {
+        const ack: PrefillAck = { requestId: prefill.requestId, answer }
+        emit(ITEM_WINDOW_PREFILL_ACK, ack).catch((err) => console.warn('[item-window] answering a prefill failed', err))
+      }
+      if (answer === 'closing') return
       const adopted = adoptDraft({ noteTitle: prefill.title, noteContent: prefill.content })
-      if (!adopted.length) return
-      // Closing after a save would clear the draft, and this text with it.
-      if (closing.value) cancelClose()
-      nextTick(() => formRef.value?.focus())
+      // Asked for again while closing after a save: closing would clear the draft (and
+      // this text with it), or leave a plain reopen with no window.
+      const reopened = closing.value
+      if (reopened) cancelClose()
+      if (adopted.length || reopened) nextTick(() => formRef.value?.focus())
     }),
   )
 

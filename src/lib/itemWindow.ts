@@ -6,12 +6,16 @@
 // A pre-filled capture ("save this selection as a note") has to travel to a
 // window that may not exist yet, so it goes as an event behind a ready
 // handshake: a freshly spawned webview isn't listening, and Tauri events are not
-// buffered.
+// buffered. A window that already asked the OS to close can't keep it, so the
+// existing window answers each request, prefill or not (lib/itemPrefillAck), and,
+// when it is closing or silent, the request goes to a fresh window once the old
+// one is gone.
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { emit, listen } from '@tauri-apps/api/event'
 import { trackWindowForTray } from '@/lib/tray'
 import { nextCascadePosition } from '@/lib/windowCascade'
 import { popoutLabel, popoutUrl } from '@/lib/popout'
+import { needsFreshWindow, prefillAckWaiter, waitUntilGone, type PrefillAnswer } from '@/lib/itemPrefillAck'
 
 /** What the item link commands (`link_item_run` …) and ITEM_CHANGED name. */
 export type ItemKind = 'note'
@@ -28,6 +32,13 @@ export interface ItemPrefill {
   content?: string
 }
 
+/**
+ * ITEM_WINDOW_PREFILL's payload; `requestId` asks for an ITEM_WINDOW_PREFILL_ACK (a PrefillAck).
+ * Without text it only asks whether the window stays open (a plain reopen).
+ */
+export interface ItemPrefillRequest extends ItemPrefill {
+  requestId?: string
+}
 
 const CREATE_WINDOW_LABEL = 'item-create'
 
@@ -35,6 +46,7 @@ export const ITEM_WINDOW_READY = 'item:window-ready'
 /** Sent to the create window when reopened: re-point the context (an ItemContext). */
 export const ITEM_WINDOW_SET_CONTEXT = 'item:window-set-context'
 export const ITEM_WINDOW_PREFILL = 'item:window-prefill'
+export const ITEM_WINDOW_PREFILL_ACK = 'item:window-prefill-ack'
 
 /**
  * Broadcast after any write to a note (create, save, delete, session links —
@@ -47,8 +59,13 @@ export const ITEM_CHANGED = 'item:changed'
 // Generous: the window has to boot the SPA before it can listen. On timeout we
 // send the prefill anyway; losing it is better than hanging the caller.
 const READY_TIMEOUT_MS = 6000
+// A live window answers within milliseconds; silence means it is going away.
+const ACK_TIMEOUT_MS = 1000
+// Bounded: a window that neither takes the prefill nor closes must not hang the caller.
+const GONE_TIMEOUT_MS = 3000
+const GONE_POLL_MS = 50
 
-function hasPrefill(prefill?: ItemPrefill): boolean {
+function hasPrefill(prefill?: ItemPrefill): prefill is ItemPrefill {
   return !!(prefill?.title?.trim() || prefill?.content?.trim())
 }
 
@@ -84,6 +101,30 @@ async function waitForReady(): Promise<() => Promise<void>> {
   }
 }
 
+function newRequestId(): string {
+  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+}
+
+/** Send a request to the open window and wait for its answer (null: none in time). */
+async function sendPrefill(prefill: ItemPrefill): Promise<PrefillAnswer | null> {
+  const requestId = newRequestId()
+  const { onAck, answer } = prefillAckWaiter(requestId, ACK_TIMEOUT_MS)
+  // Armed before the emit: events are not buffered.
+  const unlisten = await listen(ITEM_WINDOW_PREFILL_ACK, (e) => onAck(e.payload))
+  try {
+    await emit(ITEM_WINDOW_PREFILL, { ...prefill, requestId } satisfies ItemPrefillRequest)
+    return await answer
+  } finally {
+    unlisten()
+  }
+}
+
+// One open at a time from this window: two captures replacing a closing window at once
+// would both create the label (the second fails) and both take the one READY.
+let openQueue: Promise<unknown> = Promise.resolve()
+
 /**
  * Open (or focus) the shared "new note" window.
  *
@@ -91,23 +132,37 @@ async function waitForReady(): Promise<() => Promise<void>> {
  * fields that are still empty in the window, so it cannot clobber a capture the
  * user is already typing there.
  */
-export async function openItemCreateWindow(
-  context: ItemContext = {},
-  prefill?: ItemPrefill,
-): Promise<WebviewWindow> {
+export function openItemCreateWindow(context: ItemContext = {}, prefill?: ItemPrefill): Promise<WebviewWindow> {
+  const run = openQueue.then(() => openOrCreate(context, prefill))
+  openQueue = run.catch(() => {})
+  return run
+}
+
+async function openOrCreate(context: ItemContext, prefill?: ItemPrefill): Promise<WebviewWindow> {
   const payload: ItemContext = {
     projectId: context.projectId ?? null,
     runId: context.runId ?? null,
   }
 
-  const existing = await WebviewWindow.getByLabel(popoutLabel(CREATE_WINDOW_LABEL))
+  const label = popoutLabel(CREATE_WINDOW_LABEL)
+  const existing = await WebviewWindow.getByLabel(label)
   if (existing) {
-    if (await focusWindow(existing)) {
-      // Already listening, so no handshake is needed.
-      await emit(ITEM_WINDOW_SET_CONTEXT, payload)
-      if (hasPrefill(prefill)) await emit(ITEM_WINDOW_PREFILL, prefill)
+    // Already listening, so no ready handshake is needed.
+    if (await focusWindow(existing)) await emit(ITEM_WINDOW_SET_CONTEXT, payload)
+    // Asked even without text (and when focus failed): a closing window would take the
+    // request down with it, leaving the user with no window at all.
+    const request: ItemPrefill = hasPrefill(prefill) ? prefill : {}
+    if (!needsFreshWindow(await sendPrefill(request))) return existing
+    // Closing (or mid-teardown, or silent): the request goes to a fresh window once
+    // this one is gone; the label can't be reused before.
+    const gone = await waitUntilGone(async () => !(await WebviewWindow.getByLabel(label)), GONE_TIMEOUT_MS, GONE_POLL_MS)
+    if (!gone) {
+      // Still there: its close() failed (it takes requests again) or it hangs. Ask once more.
+      if (needsFreshWindow(await sendPrefill(request))) {
+        console.warn('[itemWindow] the new-note window neither took the request nor closed')
+      }
+      return existing
     }
-    return existing
   }
 
   const params = new URLSearchParams({ itemWindow: '1', mode: 'create' })
@@ -116,7 +171,7 @@ export async function openItemCreateWindow(
 
   const awaitReady = hasPrefill(prefill) ? await waitForReady() : null
 
-  const win = new WebviewWindow(popoutLabel(CREATE_WINDOW_LABEL), {
+  const win = new WebviewWindow(label, {
     url: popoutUrl(`index.html?${params.toString()}`),
     title: 'New — Puppeteer',
     width: 420,

@@ -24,7 +24,7 @@ import { Badge, CountPill } from '@/components/ui'
 import { useDragSort } from '@/composables/useDragSort'
 import { useNoteCardDrag } from '@/composables/useNoteCardDrag'
 import { deadlineLabel, deadlineState } from '@/lib/noteWork'
-import { kanbanColumns, settleMove } from '@/lib/noteViews'
+import { kanbanColumns, queuedSaveFrom, settleMove } from '@/lib/noteViews'
 import { normalizeStatusOrder, type ListRow, type StatusKey } from '@/lib/noteListView'
 
 const props = defineProps<{
@@ -56,12 +56,17 @@ const statusOf = (row: ListRow): StatusKey => moved.value[row.key] ?? row.status
 
 function move(row: ListRow, status: StatusKey) {
   moved.value = { ...moved.value, [row.key]: status }
+  const to = status === 'none' ? null : status
   // Saves of one card run in drop order; each starts from the status the previous one left,
-  // since `row.status` can still be the one from before a queued save.
+  // since `row.status` can still be the one from before a queued save, unless the board's
+  // live row (another window may have moved the note meanwhile) says it still needs saving.
   enqueueSave(
     row.key,
     row.status,
-    async (from) => ((await props.changeStatus({ ...row, status: from }, status)) ? (status === 'none' ? null : status) : from),
+    async (threaded) => {
+      const from = queuedSaveFrom(threaded, props.rows.find((r) => r.key === row.key)?.status, to)
+      return (await props.changeStatus({ ...row, status: from }, status)) ? to : from
+    },
     (last) => {
       if (last) moved.value = settleMove(moved.value, row.key, status)
     },

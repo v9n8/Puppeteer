@@ -188,3 +188,15 @@ export function cardSaveQueue<S>() {
     return run
   }
 }
+
+/**
+ * The status a queued save of one card starts from. `threaded` is what the card's previous
+ * save left (`cardSaveQueue`), `live` the row's status on the board now (undefined when the
+ * row is not shown). Neither is sure to be fresher: `live` misses a write of another window
+ * until the `item:changed` refetch lands, `threaded` misses it for good. A save starting at
+ * its target is skipped, so it starts there only when both say so: a needless save stores
+ * the dropped status once more, a wrong skip loses the drop.
+ */
+export function queuedSaveFrom<S>(threaded: S, live: S | undefined, target: S): S {
+  return threaded === target && live !== undefined ? live : threaded
+}

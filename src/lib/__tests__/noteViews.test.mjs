@@ -14,6 +14,7 @@ import {
   kanbanColumns,
   moveColumn,
   normalizeColumns,
+  queuedSaveFrom,
   readColumns,
   readViewMode,
   sameColumns,
@@ -189,6 +190,50 @@ test('cardSaveQueue: a failing save rejects to its caller and does not stop the 
   await assert.rejects(bad, /ipc/)
   await good
   assert.deepEqual(settled, [false, true])
+})
+
+test('queuedSaveFrom: a queued save skips only when the queue and the live row both say it is there', () => {
+  // The previous save left `done`; another window moved the note to `todo` meanwhile and the
+  // board refetched: a drop back on `done` must still be saved.
+  assert.equal(queuedSaveFrom('done', 'todo', 'done'), 'todo')
+  // Both agree it is already there: skipped (a failed save left it where it was).
+  assert.equal(queuedSaveFrom('done', 'done', 'done'), 'done')
+  // The queue says it needs saving: saved, whatever the live row (which may still lag) says.
+  assert.equal(queuedSaveFrom('todo', 'done', 'done'), 'todo')
+  assert.equal(queuedSaveFrom(null, 'in_progress', 'done'), null)
+  // Row not on the board (filtered out): the queue's status.
+  assert.equal(queuedSaveFrom('done', undefined, 'done'), 'done')
+  // No status (`none`) is a status too.
+  assert.equal(queuedSaveFrom(null, 'todo', null), 'todo')
+})
+
+test('cardSaveQueue + queuedSaveFrom: a drop queued behind another window\'s change still ends saved', async () => {
+  const enqueue = cardSaveQueue()
+  let live = 'todo' // the board's row
+  let stored = 'todo' // the database
+  const saves = []
+  // What NoteKanban queues: start from queuedSaveFrom, skip when already there; `ok` false = not saved.
+  const drop = (to, ok = true) => enqueue('a', live, async (threaded) => {
+    const from = queuedSaveFrom(threaded, live, to)
+    if (from === to) return to
+    saves.push(`${from}→${to}${ok ? '' : ' failed'}`)
+    if (!ok) return from
+    stored = to
+    live = to
+    return to
+  }, () => {})
+  const first = drop('done')
+  const failing = drop('in_progress', false)
+  const back = drop('done')
+  await first
+  // Another window moves the note to `todo` and the board refetches, before the queued saves run.
+  stored = 'todo'
+  live = 'todo'
+  await failing
+  await back
+  // The queue alone still says `done` (the failed save left it), which would skip the last drop.
+  assert.deepEqual(saves, ['todo→done', 'done→in_progress failed', 'todo→done'])
+  assert.equal(stored, 'done')
 })
 
 // ── Plain preview ────────────────────────────────────────────────────────
