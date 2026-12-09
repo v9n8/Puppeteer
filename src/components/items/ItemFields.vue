@@ -1,8 +1,7 @@
 <script setup lang="ts">
 // A note's properties at the top of the Notes detail body, each a label over its
 // field, in NoteFieldRow's grid: the project, then the work fields (status,
-// priority, deadline). Every
-// change saves at once (the pane writes it), no edit mode.
+// priority, deadline). Every change saves at once (the pane writes it), no edit mode.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ProjectSelect from '@/components/ProjectSelect.vue'

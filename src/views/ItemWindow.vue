@@ -87,9 +87,16 @@ async function cancel() {
   closeWindow()
 }
 
+// Set once a save went through: the window is about to close and clear the
+// draft, so the form stops taking input rather than drop what is typed.
+const closing = ref(false)
+
 function onSaved() {
+  closing.value = true
   // Close once the other windows have been told to refetch.
-  emit(ITEM_CHANGED, { kind: 'note' }).finally(() => window.setTimeout(closeWindow, CLOSE_AFTER_SAVE_MS))
+  emit(ITEM_CHANGED, { kind: 'note' })
+    .catch((e) => console.warn('[item-window] announcing the saved note failed', e))
+    .finally(() => window.setTimeout(closeWindow, CLOSE_AFTER_SAVE_MS))
 }
 
 onMounted(async () => {
@@ -146,7 +153,7 @@ onBeforeUnmount(() => {
         <WindowPinButton class="ml-auto" :pinned="pinned" @toggle="togglePin" />
       </div>
 
-      <QuickCaptureForm ref="formRef" @saved="onSaved" @dismiss="cancel" />
+      <QuickCaptureForm ref="formRef" :inert="closing" @saved="onSaved" @dismiss="cancel" />
     </div>
 
     <!-- Submit bar: the shortcut on the left, Cancel and the capture form's submit on the right. -->

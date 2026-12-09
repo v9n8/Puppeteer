@@ -3,6 +3,7 @@
 // Run: node --test src/lib/__tests__/weekStart.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { DEFAULT_WEEK_START, WEEK_START_SETTING, parseWeekStart } from '../weekStart.ts'
 import { fmtLocal, monthGridBounds, startOfWeek } from '../calendar.ts'
 
@@ -16,6 +17,17 @@ test('only "sunday" starts the week on Sunday; unset or unknown is Monday', () =
   for (const raw of [undefined, null, '', 'Sunday', ' sunday', 'tuesday', 0, 1]) {
     assert.equal(parseWeekStart(raw), DEFAULT_WEEK_START, String(raw))
   }
+})
+
+test('Settings shows an unknown stored value as Monday before taking the save snapshot', () => {
+  // Static check: the repo has no component-mount tests.
+  const form = readFileSync(new URL('../../components/settings/useSettingsForm.ts', import.meta.url), 'utf8')
+  const load = form.match(/async function load\(\) \{([\s\S]*?)\n  \}/)
+  assert.ok(load, 'load() not found')
+  const normalize = load[1].indexOf("settings.value.week_start = parseWeekStart(settings.value.week_start) === 0 ? 'sunday' : 'monday'")
+  assert.ok(normalize >= 0, 'week_start is not normalized on load')
+  // Before lastSaved, so the normalized value is not auto-saved back.
+  assert.ok(normalize < load[1].indexOf('lastSaved = { ...settings.value }'))
 })
 
 test('startOfWeek with a Monday start (the default)', () => {

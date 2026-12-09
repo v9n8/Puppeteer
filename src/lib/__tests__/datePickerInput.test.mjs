@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  DATE_PATTERNS, backspaceMasked, commitTime, dateFieldFormat, formatDateInput, inYmdRange, maskDate, maskTime,
+  DATE_PATTERNS, backspaceMasked, clampYmd, commitTime, dateFieldFormat, formatDateInput, inYmdRange, maskDate, maskTime,
   parseDateInput,
 } from '../datePickerInput.ts'
 
@@ -58,6 +58,14 @@ test('inYmdRange is inclusive and open when a bound is missing', () => {
   assert.equal(inYmdRange('2026-12-24', '2026-12-25'), false)
   assert.equal(inYmdRange('2026-12-26', undefined, '2026-12-25'), false)
   assert.equal(inYmdRange('2026-12-26'), true)
+})
+
+test('clampYmd stops at the bounds and keeps a date inside them', () => {
+  assert.equal(clampYmd('2026-12-24', '2026-12-25', '2026-12-31'), '2026-12-25')
+  assert.equal(clampYmd('2027-01-07', '2026-12-25', '2026-12-31'), '2026-12-31')
+  assert.equal(clampYmd('2026-12-28', '2026-12-25', '2026-12-31'), '2026-12-28')
+  assert.equal(clampYmd('2026-12-24'), '2026-12-24')
+  assert.equal(clampYmd('2026-12-24', undefined, '2026-12-20'), '2026-12-20')
 })
 
 test('maskTime inserts the colon and pads a one-digit hour', () => {

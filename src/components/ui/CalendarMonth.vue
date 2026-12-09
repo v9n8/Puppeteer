@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 import {
   WEEKDAY_KEYS, addDays, monthGrid, monthOf, shiftMonth, todayYmd, weekdayOrder, type YearMonth,
 } from '@/lib/calendarGrid'
-import { inYmdRange } from '@/lib/datePickerInput'
+import { clampYmd, inYmdRange } from '@/lib/datePickerInput'
 import { formatDate, ymdToDate } from '@/lib/dateValue'
 import type { WeekStart } from '@/lib/weekStart'
 import * as s from './calendarStyles'
@@ -56,12 +56,18 @@ function go(months: number) {
 const grid = ref<HTMLElement | null>(null)
 const focusYmd = ref('')
 
+// Always an enabled day: a disabled button can't take focus, so a tabindex on it
+// would leave the grid with no Tab stop. A month wholly out of range has none; its
+// nearest allowed day is where ArrowDown from the field goes.
 const tabbable = computed(() => {
   const inMonth = cells.value.filter((c) => c.inMonth).map((c) => c.ymd)
-  return [focusYmd.value, props.selected, today].find((d) => inMonth.includes(d)) ?? inMonth[0]
+  const enabled = inMonth.filter((d) => inYmdRange(d, props.min, props.max))
+  return [focusYmd.value, props.selected, today].find((d) => enabled.includes(d))
+    ?? enabled[0] ?? clampYmd(inMonth[0], props.min, props.max)
 })
 
-function focusCell(ymd: string) {
+function focusCell(day: string) {
+  const ymd = clampYmd(day, props.min, props.max)
   focusYmd.value = ymd
   const target = monthOf(ymd)
   if (target.year !== props.month.year || target.month !== props.month.month) emit('update:month', target)

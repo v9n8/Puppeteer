@@ -67,6 +67,13 @@ export function inYmdRange(ymd: string, min?: string, max?: string): boolean {
   return (!min || ymd >= min) && (!max || ymd <= max)
 }
 
+/** The nearest date inside the inclusive bounds: keyboard moves stop at min / max. */
+export function clampYmd(ymd: string, min?: string, max?: string): string {
+  if (min && ymd < min) return min
+  if (max && ymd > max) return max
+  return ymd
+}
+
 /** Digits only; `:` after two hour digits; a first digit 3–9 is a one-digit hour (`9` → `09:`). */
 export function maskTime(raw: string): string {
   let digits = raw.replace(/\D/g, '')

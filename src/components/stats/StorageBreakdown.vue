@@ -310,13 +310,14 @@ onUnmounted(() => {
 <template>
   <Card body-class="p-4">
     <h2 class="text-xs font-medium text-muted-foreground mb-3">{{ t('storageCleanup.selection.filter.title') }}</h2>
-    <div class="flex flex-wrap items-center gap-2">
+    <!-- items-start: a date's error line under its field must not shift the other controls. -->
+    <div class="flex flex-wrap items-start gap-2">
       <AppSelect v-model="engine" :options="engineOptions" class="w-[150px]" :aria-label="t('storageCleanup.selection.filter.engine')" />
       <AppSelect v-model="projectId" :options="projectOptions" class="w-[150px]" :aria-label="t('storageCleanup.selection.filter.project')" />
       <AppSelect v-model="bucket" :options="bucketOptions" class="w-[170px]" :aria-label="t('storageCleanup.selection.filter.time')" />
       <template v-if="bucket === 'custom'">
         <DatePicker v-model="customFrom" :placeholder="t('storageCleanup.selection.filter.from')" />
-        <span class="text-xs text-muted-foreground">–</span>
+        <span class="text-xs leading-8 text-muted-foreground">–</span>
         <DatePicker v-model="customTo" :placeholder="t('storageCleanup.selection.filter.to')" />
       </template>
     </div>

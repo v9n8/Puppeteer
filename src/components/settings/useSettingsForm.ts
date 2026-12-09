@@ -15,7 +15,7 @@ import { TERMINAL_APPS, desktopOs } from '@/lib/terminalApps'
 import { normalizeColorTheme } from '@/lib/colorThemes'
 import { DEFAULT_WORKER_CAP } from '@/lib/workerCap'
 import { DEFAULT_COMPACT_WINDOW } from '@/lib/compactWindow'
-import { WEEK_START_SETTING } from '@/lib/weekStart'
+import { WEEK_START_SETTING, parseWeekStart } from '@/lib/weekStart'
 import { useWarnBlockedFollowers } from './warnBlockedFollowers'
 
 const NOTE_REMINDER_LEAD_KEY = 'notes.reminder_lead_minutes'
@@ -155,6 +155,8 @@ export function createSettingsForm(): SettingsForm {
     settings.value.quit_background_policy ||= 'ask'
     // A removed palette (macos, tahoe…) shows as the one that replaced it.
     settings.value.color_theme = normalizeColorTheme(settings.value.color_theme)
+    // Calendars read any other value as Monday; show that so one segment is lit.
+    settings.value.week_start = parseWeekStart(settings.value.week_start) === 0 ? 'sunday' : 'monday'
     lastSaved = { ...settings.value }
   }
 

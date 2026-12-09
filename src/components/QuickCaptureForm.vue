@@ -87,8 +87,8 @@ async function submit() {
     toast.success(t('item.noteSaved'))
     clearDraft()
     fields.value = { ...EMPTY_WORK }
+    // No refocus: the host closes the window once `saved` is announced.
     emit('saved')
-    focusFirstField()
   } catch (e) {
     toast.error(String(e))
   } finally {
