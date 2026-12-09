@@ -1,0 +1,6 @@
+{
+  "title": "Cache đã hết hạn · lượt tới đọc lại ~{tokens}",
+  "body": "Prompt cache đã hết hạn. Tin nhắn tới sẽ xử lý lại khoảng {tokens} token không có cache, dù có nén hay không. Nếu còn làm tiếp nhiều lượt, nén trước sẽ giúp các lượt sau nhẹ hơn.",
+  "compact": "Nén",
+  "dismiss": "Bỏ qua tới lượt sau"
+}

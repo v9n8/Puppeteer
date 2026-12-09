@@ -1,0 +1,6 @@
+{
+  "title": "Cache expired · next message re-reads ~{tokens}",
+  "body": "The prompt cache expired. Your next message re-processes about {tokens} tokens without the cache, compacted or not. If more turns follow, compacting first makes them lighter.",
+  "compact": "Compact",
+  "dismiss": "Dismiss until the next turn"
+}

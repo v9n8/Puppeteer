@@ -109,6 +109,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   // Context-window state reconstructed from a persisted log (history view).
   const historyContextTokens = ref(0)
   const historyContextStale = ref(false) // RT-09: figure predates a /compact
+  const historyCacheTtlMs = ref<number | null>(null) // TR-07
   const historyModel = ref<string | null>(null)
 
   // ── History paging ──────────────────────────────────────────────────────────
@@ -370,7 +371,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   // jumps above it, which page back so the newest records stay loaded.
   const history = { runId: viewingLogRunId, hasStream: historyHasStream, entries: historyEntries, cursor: historyCursor,
     hasMore: historyHasMore, hasMoreBelow: historyHasMoreBelow, preambleModel: historyPreambleModel,
-    contextTokens: historyContextTokens, contextStale: historyContextStale,
+    contextTokens: historyContextTokens, contextStale: historyContextStale, cacheTtlMs: historyCacheTtlMs,
     loadingMore: historyLoadingMore, firstSeq: firstLoadedSeq, el: historyEl }
   const pageBack = useHistoryPageBack(runsStore, history, jumpToHistoryOffset)
   // RT-07: the live pane pages in the log's older part when its copy lacks it.
@@ -1268,6 +1269,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     historyToolIndex.clear()
     historyContextTokens.value = 0
     historyContextStale.value = false
+    historyCacheTtlMs.value = null
     historyModel.value = null
     historyCursor.value = null
     historyHasMore.value = false
@@ -1339,6 +1341,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
       historyToolIndex.clear()
       historyContextTokens.value = 0
       historyContextStale.value = false
+      historyCacheTtlMs.value = null
       historyModel.value = null
       historyCursor.value = null
       historyHasMore.value = false
@@ -1376,6 +1379,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
         historyHasStream.value = true
         historyContextTokens.value = parsed.contextTokens
         historyContextStale.value = parsed.contextStale
+        historyCacheTtlMs.value = parsed.cacheTtlMs
         historyModel.value = parsed.model
         historyCursor.value = page.cursor
         historyHasMore.value = page.has_more
@@ -1452,7 +1456,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
 
   return {
     openSession, popoutSession, outputEl, historyEl, sessionListEl, viewingLogRunId, viewingLog,
-    historyEntries, historyHasStream, historyLoading, historyContextTokens, historyContextStale, historyModel,
+    historyEntries, historyHasStream, historyLoading, historyContextTokens, historyContextStale, historyCacheTtlMs, historyModel,
     HISTORY_PAGE_STEP, historyHasMore, historyLoadingMore, historyHasMoreBelow, showEarlierHistory,
     showLaterHistory, inputContent, inputContentRunId, inputContentError, inputContentLoading,
     renderText, loadMarkdown, isViewingHistory, mentionedFileEntries, hasLiveOutput,

@@ -163,12 +163,14 @@ export interface StreamState {
   contextTokens: number
   /** `contextTokens` predates the last `/compact` (see `ContextMeter`). */
   contextStale: boolean
+  /** TR-07: the prompt cache's TTL in ms, null when unknown (see `ContextMeter`). */
+  cacheTtlMs: number | null
   /** Model id seen on the latest `system.init` (for the context-window limit). */
   model: string | null
 }
 
 export function createStreamState(): StreamState {
-  return { entries: [], toolIndex: new Map(), contextTokens: 0, contextStale: false, model: null }
+  return { entries: [], toolIndex: new Map(), contextTokens: 0, contextStale: false, cacheTtlMs: null, model: null }
 }
 
 /**
@@ -510,7 +512,7 @@ export function parseStreamLogWindow(
   // only as a fallback for engines that never emit per-message usage. A
   // high-water max would stay pinned to an earlier spike after the window
   // shrinks. See `applyContextUsage`.
-  const meter: ContextMeter = { contextTokens: 0, contextStale: false, sawAssistantUsage: false }
+  const meter: ContextMeter = { contextTokens: 0, contextStale: false, sawAssistantUsage: false, cacheTtlMs: null }
   for (const line of lines) {
     const logMatch = line.match(/^\[log:([a-z]+)\]\s?([\s\S]*)$/)
     if (logMatch) {
@@ -530,6 +532,7 @@ export function parseStreamLogWindow(
   }
   state.contextTokens = meter.contextTokens
   state.contextStale = meter.contextStale
+  state.cacheTtlMs = meter.cacheTtlMs ?? null
   // Latest model id seen on a system.init entry — feeds the context limit.
   for (let i = state.entries.length - 1; i >= 0; i--) {
     const e = state.entries[i]

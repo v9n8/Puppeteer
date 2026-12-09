@@ -76,6 +76,8 @@ export interface LiveSession {
   contextStale: boolean
   /** True once a per-message `assistant` usage has set contextTokens this run. */
   sawAssistantUsage: boolean
+  cacheTtlMs?: number | null // TR-07 (ContextMeter)
+  lastRequestAt?: number | null // TR-07 (ContextMeter, live only)
   /** Slash commands advertised by the engine on `system.init` (Claude; Codex also on `system/slash_commands`). */
   slashCommands: string[]
   /** Codex: where each of `slashCommands` comes from (lib/codexSlash). */
@@ -522,7 +524,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
         // exactly what Claude's own context indicator reports. The `result`
         // event's usage is a cumulative per-turn sum that over-counts, so it is
         // only a fallback for engines that never emit per-message usage.
-        applyContextUsage(s, payload)
+        applyContextUsage(s, payload, Date.now())
       }
       // sessionId/model come from a system entry; scan once per flush, not per
       // event (the earlier per-event O(n) scan grew costly on long sessions).

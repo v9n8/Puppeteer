@@ -21,6 +21,7 @@ import {
   latestChecklist, mergeChecklistIntoDraft, parseChecklistBlock, type TodoItem,
 } from '@/lib/todoChecklist'
 import { mergeContextModel, meterReading } from '@/lib/contextLimits'
+import { pickCacheTtl } from '@/lib/cacheExpiry'
 import type { TurnSide } from '@/lib/turnActions'
 import { resendEdit } from './useAutoSendEdit'
 import { canForkRun } from '@/lib/runFork'
@@ -63,7 +64,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   } = conductor
   const {
     outputEl, historyEl, viewingLog, historyEntries, historyHasStream,
-    historyContextTokens, historyContextStale, historyModel, isViewingHistory, sourceText, stickToBottom,
+    historyContextTokens, historyContextStale, historyCacheTtlMs, historyModel, isViewingHistory, sourceText, stickToBottom,
     scrollOutputToBottom, scrollMemory, bookmarkState, toggleBookmark, snapshotTurns, rewindTarget,
     clearHistoryView, loadRunLog, loadQuotes, noteSentQuotes, forkRun, onRewound, promptNumber,
     seedLiveFromHistory, selectionQuote,
@@ -144,6 +145,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     meterReading(session.value, { tokens: historyContextTokens.value, stale: historyContextStale.value }))
   const contextTokens = computed(() => contextReading.value.tokens)
   const contextStale = computed(() => contextReading.value.stale)
+  const cacheTtlMs = computed(() => pickCacheTtl(session.value, historyCacheTtlMs.value)) // TR-07
   const contextModel = computed(() =>
     // `system.init` drops the `[1m]` suffix; re-attach it from the composer pick so
     // 1M runs resolve to the 1M context limit rather than 200K. With no pick in
@@ -1207,7 +1209,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   return {
     runSettingsOpen, runSettingsRoot, engineBadgeLabel, effectiveEngine, runSettingsTitle,
     toggleRunSettingsMenu, closeRunSettingsMenu, onRunSettingsPointerDown, modelOptions, defaultModel,
-    onModelSelect, contextTokens, contextStale, contextModel, composerModelLabel, contextRateLimit,
+    onModelSelect, contextTokens, contextStale, cacheTtlMs, contextModel, composerModelLabel, contextRateLimit,
     creatingSession, handleNewSession, handoffTarget, handingOff, startingEngineSession,
     engineSwitchBusy, closeHandoffDialog, doHandoff, startNewEngineSession, followUpInput,
     sendingFollowUp, draftQuotes, removeDraftQuote, setDraftQuoteNote, selectedAccountId,

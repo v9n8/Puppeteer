@@ -34,6 +34,7 @@ export interface LivePagingDeps {
     preambleModel: Ref<string | null>
     contextTokens: Ref<number>
     contextStale: Ref<boolean>
+    cacheTtlMs: Ref<number | null>
   }
 }
 
@@ -101,6 +102,7 @@ export function useLivePaging(d: LivePagingDeps) {
       let merged: StreamEntry[] | null = null
       let tailTokens = 0
       let tailStale = false
+      let tailTtl: number | null = null
       for (let i = 0; i < MAX_TAIL_PAGES; i++) {
         const page = await d.runsStore.getRunLogPage(runId, before, i === 0 ? d.pageInitial : d.pageStep)
         if (i === 0) seedModel = modelFromPreamble(page.preamble)
@@ -109,6 +111,7 @@ export function useLivePaging(d: LivePagingDeps) {
         if (i === 0) {
           tailTokens = parsed.contextTokens
           tailStale = parsed.contextStale
+          tailTtl = parsed.cacheTtlMs
         }
         if (m.kind === 'merged') {
           merged = m.entries
@@ -130,6 +133,7 @@ export function useLivePaging(d: LivePagingDeps) {
       if (merged && !s.sawAssistantUsage && tailTokens > 0) {
         s.contextTokens = tailTokens
         s.contextStale = tailStale
+        s.cacheTtlMs = tailTtl
         s.sawAssistantUsage = true
       }
       if (merged) {
@@ -236,6 +240,7 @@ export function useLivePaging(d: LivePagingDeps) {
         if (!s.sawAssistantUsage && h.contextTokens.value > 0) {
           s.contextTokens = h.contextTokens.value
           s.contextStale = h.contextStale.value
+          s.cacheTtlMs = h.cacheTtlMs.value
           s.sawAssistantUsage = true
         }
         return
