@@ -689,6 +689,7 @@ pub async fn refresh_plan_usage(
         account_id.as_deref(),
     )
     .await?;
+    crate::runs::host_session_env::scrub(&mut cmd);
     apply_claude_config_dir(&mut cmd, claude_account.as_ref().map(|a| a.config_dir.as_str()));
     cmd.stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())

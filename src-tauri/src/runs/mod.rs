@@ -34,6 +34,7 @@ pub mod fork;
 pub mod generation;
 pub mod git_bash;
 pub mod handoff;
+pub mod host_session_env;
 pub mod image_assets;
 pub mod interrupted;
 pub mod keep_awake;

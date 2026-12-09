@@ -534,6 +534,7 @@ pub async fn login_claude_account(
     if let Some(home) = crate::home::home_dir() {
         cmd.current_dir(home);
     }
+    crate::runs::host_session_env::scrub(&mut cmd);
     apply_claude_config_dir(&mut cmd, Some(&account.config_dir));
 
     let mut child = cmd
@@ -640,6 +641,7 @@ pub async fn validate_claude_account_inner(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    crate::runs::host_session_env::scrub(&mut cmd);
     apply_claude_config_dir(&mut cmd, Some(&account.config_dir));
 
     let output = tokio::time::timeout(Duration::from_secs(20), cmd.output())

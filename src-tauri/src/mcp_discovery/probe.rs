@@ -103,6 +103,7 @@ pub async fn run_probe(spawn: &ProbeSpawn, config_dir: Option<&str>) -> Result<V
     if let Some(path) = &spawn.claude_path {
         cmd.env("PUPPETEER_CLAUDE_PATH", path);
     }
+    crate::runs::host_session_env::scrub(&mut cmd);
     apply_claude_config_dir(&mut cmd, config_dir);
     // The CLI's stderr can echo config; the probe's answer is on stdout.
     cmd.stdin(std::process::Stdio::null())

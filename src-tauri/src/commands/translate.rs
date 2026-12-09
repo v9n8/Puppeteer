@@ -561,6 +561,7 @@ async fn spawn_warm(
         cmd.env("PUPPETEER_CLAUDE_PATH", &s.claude_path);
     }
     if !is_codex {
+        crate::runs::host_session_env::scrub(&mut cmd);
         apply_claude_config_dir(&mut cmd, s.claude_config_dir.as_deref());
     }
     super::side_task_env::mark_side_task(&mut cmd);

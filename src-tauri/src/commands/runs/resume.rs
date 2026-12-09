@@ -497,6 +497,7 @@ pub(crate) async fn resume_run_with(
                 serde_json::json!([crate::conductor::CONDUCTOR_TOOLS_ALLOW]).to_string(),
             );
         }
+        crate::runs::host_session_env::scrub(&mut cmd);
         // Reuse the original run's Claude account profile (clears inherited auth
         // env overrides). No-op for legacy runs → keeps the global profile.
         apply_claude_config_dir(&mut cmd, claude_account.as_ref().map(|a| a.config_dir.as_str()));

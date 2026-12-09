@@ -411,6 +411,7 @@ pub(crate) async fn start_run_inner(
             limits.apply_env(&mut cmd);
         }
         crate::runs::verify_on_stop::apply(db, &mut cmd, is_worker, unattended.is_some()).await;
+        crate::runs::host_session_env::scrub(&mut cmd);
         // Isolate this run to its resolved Claude account profile (clears inherited
         // auth env overrides). No-op when no managed account applies (legacy global).
         apply_claude_config_dir(&mut cmd, claude_account.as_ref().map(|a| a.config_dir.as_str()));

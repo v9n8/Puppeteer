@@ -191,6 +191,7 @@ async fn probe_claude_model(env: ProbeEnv, model: String) -> ModelValidation {
     if env.claude_path != "claude" && !env.claude_path.trim().is_empty() {
         cmd.env("PUPPETEER_CLAUDE_PATH", &env.claude_path);
     }
+    crate::runs::host_session_env::scrub(&mut cmd);
     apply_claude_config_dir(&mut cmd, env.config_dir.as_deref());
     // A probe is never resumed: no transcript under the temp dir's project slug.
     cmd.env("PUPPETEER_NO_PERSIST", "1");
