@@ -1,0 +1,32 @@
+// Which Codex agent asks for permission. A collabAgentToolCall item (from any
+// thread, so nested sub-agents too) names the threads it hands work to and the
+// model they run; an approval request names the thread that asks. The
+// `_puppeteer_permission_request` then carries the same `agent_id` Claude's
+// sidecar sends (null for the main agent) plus `agent_name` (the sub-agent's
+// model, null when unknown).
+//
+// Approval params carrying `threadId` is not proven by any schema in the repo,
+// so attribution is defensive: only a non-empty threadId other than the
+// session's own counts as a sub-agent; anything else reads as the main agent.
+// The map lives as long as the sidecar process, which is one per session.
+
+export function createSubAgents() {
+  const labels = new Map() // sub-agent thread id → its model, or null
+
+  return {
+    note(msg) {
+      if (msg?.method !== 'item/started' && msg?.method !== 'item/completed') return
+      const item = msg.params?.item
+      if (item?.type !== 'collabAgentToolCall') return
+      for (const id of item.receiverThreadIds ?? []) {
+        // A later item without a model keeps the name already known.
+        if (typeof id === 'string' && id) labels.set(id, item.model || labels.get(id) || null)
+      }
+    },
+    of(params, mainThreadId) {
+      const id = typeof params?.threadId === 'string' ? params.threadId : ''
+      if (!id || !mainThreadId || id === mainThreadId) return { agent_id: null, agent_name: null }
+      return { agent_id: id, agent_name: labels.get(id) ?? null }
+    },
+  }
+}

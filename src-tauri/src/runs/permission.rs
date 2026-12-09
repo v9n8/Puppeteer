@@ -76,8 +76,9 @@ pub struct ReasonPart {
     pub params: std::collections::BTreeMap<String, String>,
 }
 
-/// The agent behind a permission request. The SDK hands `canUseTool` only the
-/// sub-agent's id, never its name, so `name` stays None until a source has it.
+/// The agent behind a permission request. Claude's SDK hands `canUseTool` only
+/// the sub-agent's id, so `name` stays None there; Codex names the sub-agent by
+/// the model its `collabAgentToolCall` ran.
 #[derive(Debug, Serialize, Clone, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PermissionAgent {
@@ -91,13 +92,18 @@ pub enum PermissionAgent {
 }
 
 /// The agent of a `_puppeteer_permission_request` payload. Claude's sidecar
-/// always sends `agent_id` (null for the main agent); Codex has no sub-agents.
+/// always sends `agent_id` (null for the main agent). Codex sends `agent_id`
+/// (the asking thread) and `agent_name` on approvals only; its other prompts
+/// (MCP input, questions) cannot tell, so no key means no attribution.
 pub fn agent_of(engine: &str, v: &Value) -> Option<PermissionAgent> {
-    if engine != "claude" {
-        return None;
+    match engine {
+        "claude" => {}
+        "codex" if v.get("agent_id").is_some() => {}
+        _ => return None,
     }
+    let name = v.get("agent_name").and_then(Value::as_str).filter(|n| !n.is_empty()).map(str::to_string);
     match v.get("agent_id").and_then(Value::as_str) {
-        Some(id) if !id.is_empty() => Some(PermissionAgent::Sub { id: Some(id.to_string()), name: None }),
+        Some(id) if !id.is_empty() => Some(PermissionAgent::Sub { id: Some(id.to_string()), name }),
         _ => Some(PermissionAgent::Main),
     }
 }
@@ -274,8 +280,20 @@ mod tests {
         assert_eq!(agent_of("claude", &serde_json::json!({})), Some(PermissionAgent::Main));
         assert_eq!(agent_of("claude", &serde_json::json!({ "agent_id": null })), Some(PermissionAgent::Main));
         assert_eq!(agent_of("claude", &serde_json::json!({ "agent_id": "" })), Some(PermissionAgent::Main));
-        assert_eq!(agent_of("codex", &serde_json::json!({ "agent_id": "ag-1" })), None);
         assert_eq!(agent_of("", &serde_json::json!({})), None);
+        assert_eq!(agent_of("", &serde_json::json!({ "agent_id": "ag-1" })), None);
+    }
+
+    #[test]
+    fn agent_of_attributes_codex_sub_agents() {
+        let sub = |id: &str, name: Option<&str>| Some(PermissionAgent::Sub { id: Some(id.to_string()), name: name.map(str::to_string) });
+        let codex = |v| agent_of("codex", &v);
+        assert_eq!(codex(serde_json::json!({ "agent_id": "t2", "agent_name": "gpt-5" })), sub("t2", Some("gpt-5")));
+        assert_eq!(codex(serde_json::json!({ "agent_id": "tX" })), sub("tX", None));
+        assert_eq!(codex(serde_json::json!({ "agent_id": "t2", "agent_name": "" })), sub("t2", None));
+        assert_eq!(codex(serde_json::json!({ "agent_id": null, "agent_name": null })), Some(PermissionAgent::Main));
+        assert_eq!(codex(serde_json::json!({ "agent_id": "" })), Some(PermissionAgent::Main));
+        assert_eq!(codex(serde_json::json!({})), None);
     }
 
     #[test]

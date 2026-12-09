@@ -32,7 +32,7 @@ export interface PermissionRequest {
   engine?: string | null
   /** Model id from the run's latest `system.init`. */
   model?: string | null
-  /** Which agent asked; absent when the engine has no sub-agents (Codex). */
+  /** Which agent asked; absent when the engine cannot tell (a broker prompt, a Codex question or MCP input). */
   agent?: PermissionAgent | null
   /** RFC 3339 UTC. */
   requested_at?: string | null

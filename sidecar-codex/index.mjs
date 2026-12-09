@@ -56,6 +56,7 @@ import { createModes } from './mode-switch.mjs'
 import { createModelFallback } from './model-fallback.mjs'
 import { createPlanApproval } from './plan-approval.mjs'
 import { sendSlash, shownItem, slashCall } from './slash.mjs'
+import { createSubAgents } from './sub-agents.mjs'
 import { slashCatalogFor } from './slash-catalog.mjs'
 import { isSideTask } from './side-task.mjs'
 import { verifyRound } from './verify-round.mjs'
@@ -434,12 +435,13 @@ const permWaiters = new Map() // requestId → { rpcId, command, kind, ... }
 const slashes = slashCatalogFor({ noTools: NO_TOOLS, cwd: CWD, args: mcpConfig.args, request, note, out })
 const modes = createModes({ initial: PERMISSION_MODE, noTools: NO_TOOLS, env: process.env, cwd: CWD, request, note, ctrl, resumedFromPlan: !!RESUME_THREAD && process.env.PUPPETEER_CODEX_RESUMED_FROM_PLAN === '1' })
 const plan = createPlanApproval({ ctrl, out, nonce: PROC_NONCE, waiters: permWaiters, startTurn: (t, mode, started) => runPrompt(t, null, null, mode, started) })
+const subs = createSubAgents()
 // Commands the user denied — so the matching commandExecution item renders as
 // rejected (not as a succeeded run).
 const declinedCommands = new Set()
 const cmdKey = (c) => (Array.isArray(c) ? c.join(' ') : String(c ?? '')).trim()
 
-function emitPermission(rpcReqId, { tool_name, tool_input, title, description, display_name }, waiter = {}) {
+function emitPermission(rpcReqId, { tool_name, tool_input, title, description, display_name, agent }, waiter = {}) {
   const requestId = `codex-${PROC_NONCE}-${rpcReqId}`
   permWaiters.set(requestId, { rpcId: rpcReqId, command: tool_input?.command, kind: 'approval', toolName: tool_name, ...waiter })
   if (NO_TOOLS) {
@@ -454,7 +456,7 @@ function emitPermission(rpcReqId, { tool_name, tool_input, title, description, d
     ctrl('_puppeteer_log', { level: 'warn', text: `⚠ ${tool_name} was denied: the session can no longer receive permission answers.` })
     return
   }
-  ctrl('_puppeteer_permission_request', { requestId, tool_name, tool_input, title, description, display_name })
+  ctrl('_puppeteer_permission_request', { requestId, tool_name, tool_input, title, description, display_name, ...agent })
 }
 
 // Answer a pending codex approval / elicitation / question (from the user's
@@ -1186,18 +1188,19 @@ function onServerMessage(msg) {
   // server → client REQUEST (approval / elicitation)
   if (msg.method && msg.id != null && !('result' in msg) && !('error' in msg)) {
     const p = msg.params || {}
+    const agent = subs.of(p, threadId)
     switch (msg.method) {
       case 'item/commandExecution/requestApproval':
-        emitPermission(msg.id, { tool_name: 'Bash', tool_input: { command: p.command }, title: p.reason || 'Run a shell command', description: p.command })
+        emitPermission(msg.id, { tool_name: 'Bash', tool_input: { command: p.command }, title: p.reason || 'Run a shell command', description: p.command, agent })
         return
       case 'execCommandApproval':
-        emitPermission(msg.id, { tool_name: 'Bash', tool_input: { command: Array.isArray(p.command) ? p.command.join(' ') : p.command }, title: p.reason || 'Run a shell command' }, { legacy: true })
+        emitPermission(msg.id, { tool_name: 'Bash', tool_input: { command: Array.isArray(p.command) ? p.command.join(' ') : p.command }, title: p.reason || 'Run a shell command', agent }, { legacy: true })
         return
       case 'item/fileChange/requestApproval':
-        emitPermission(msg.id, { tool_name: 'Edit', tool_input: p, title: p.reason || 'Apply a file change' })
+        emitPermission(msg.id, { tool_name: 'Edit', tool_input: p, title: p.reason || 'Apply a file change', agent })
         return
       case 'applyPatchApproval':
-        emitPermission(msg.id, { tool_name: 'Edit', tool_input: p, title: p.reason || 'Apply a patch' }, { legacy: true })
+        emitPermission(msg.id, { tool_name: 'Edit', tool_input: p, title: p.reason || 'Apply a patch', agent }, { legacy: true })
         return
       case 'mcpServer/elicitation/request':
         if (process.env.PUPPETEER_CODEX_MCP_TRACE) {
@@ -1237,6 +1240,7 @@ function onServerMessage(msg) {
     const waiter = notificationWaiters.get(msg.method)
     if (waiter) { notificationWaiters.delete(msg.method); waiter() }
     guardMcp(msg.method, p)
+    subs.note(msg)
     // A notification naming another thread (a sub-agent's) is not streamed
     // into this one.
     const ownThread = !p.threadId || !threadId || p.threadId === threadId
