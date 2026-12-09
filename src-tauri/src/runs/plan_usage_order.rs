@@ -55,11 +55,16 @@ fn five_hour_percent(snapshot: &Value) -> Option<f64> {
     snapshot.pointer("/windows/five_hour/utilization").and_then(Value::as_f64)
 }
 
-/// A window's reset, to the minute: `/usage` adds fractions of a second the
-/// events don't (`07:00:00.465069+00:00` vs `07:00:00`).
-fn reset_minute(window: &Value) -> Option<i64> {
+/// Resets this close are one window: `/usage` stamps it a fraction of a second
+/// off the events' whole second, on either side (`07:00:00.465069+00:00` or
+/// `06:59:59.982349+00:00` vs `07:00:00`), so cutting to the minute can put
+/// the same window a minute early. Real windows are hours apart.
+const SAME_WINDOW_SLACK_SECS: i64 = 300;
+
+/// A window's reset, in epoch seconds.
+fn reset_secs(window: &Value) -> Option<i64> {
     let reset = window.get("resets_at").and_then(Value::as_str)?;
-    Some(DateTime::parse_from_rfc3339(reset).ok()?.timestamp().div_euclid(60))
+    Some(DateTime::parse_from_rfc3339(reset).ok()?.timestamp())
 }
 
 /// Put the stored % (and its reset) back on every window `snapshot` reads
@@ -79,12 +84,16 @@ fn keep_stored_percent(snapshot: &mut Value, prior: Option<&Value>) -> Vec<Strin
         let Some(stored_percent) = stored.get("utilization").and_then(Value::as_f64) else {
             continue;
         };
-        let (Some(stored_reset), Some(fresh_reset)) = (reset_minute(stored), reset_minute(fresh)) else {
+        let (Some(stored_reset), Some(fresh_reset)) = (reset_secs(stored), reset_secs(fresh)) else {
             continue;
         };
         let fresh_percent = fresh.get("utilization").and_then(Value::as_f64);
-        let stale = fresh_reset < stored_reset
-            || (fresh_reset == stored_reset && fresh_percent.is_none_or(|p| p < stored_percent));
+        let same_window = (fresh_reset - stored_reset).abs() <= SAME_WINDOW_SLACK_SECS;
+        let stale = if same_window {
+            fresh_percent.is_none_or(|p| p < stored_percent)
+        } else {
+            fresh_reset < stored_reset
+        };
         if stale {
             fresh["utilization"] = stored["utilization"].clone();
             fresh["resets_at"] = stored["resets_at"].clone();
@@ -273,6 +282,19 @@ mod tests {
         let next = usage_at(3.0, "2026-11-23T12:00:00.2+00:00");
         assert!(persist_plan_usage(&db, "plan_usage", &next, &Origin::now("probe", None)).await);
         assert_eq!(stored(&db).await, Some(3.0));
+    }
+
+    #[tokio::test]
+    async fn a_usage_reset_just_before_the_events_second_is_the_same_window() {
+        let db = db().await;
+        assert!(persist_plan_rate_limit_event(&db, "plan_usage", &live_event(0.43), &Origin::now("run_event", Some("r1"))).await);
+        // 2026-12-09: `/usage` stamped the window a minute early once cut to the minute.
+        let early = "2026-11-23T06:59:59.982349+00:00";
+        assert!(persist_plan_usage(&db, "plan_usage", &usage_at(46.0, early), &Origin::now("probe", None)).await);
+        assert_eq!(stored(&db).await, Some(46.0));
+        // A lower % for that window still keeps the stored one.
+        assert!(persist_plan_usage(&db, "plan_usage", &usage_at(40.0, early), &Origin::now("probe", None)).await);
+        assert_eq!(stored(&db).await, Some(46.0));
     }
 
     #[tokio::test]
