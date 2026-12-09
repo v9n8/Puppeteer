@@ -2,13 +2,15 @@
 // threadId is a sub-agent thread carries agent_id (that thread) and agent_name
 // (the model its collabAgentToolCall named), nested sub-agents included; the
 // main thread, a missing or empty threadId carries agent_id null; an unknown
-// thread carries its id and no name.
+// thread carries its id and no name. A model string is cleaned before it is
+// shown: no control, bidi or quote characters, at most 64 characters.
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
+import { agentLabel, createSubAgents } from './sub-agents.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const work = mkdtempSync(join(tmpdir(), 'puppeteer-codex-sub-agents-'))
@@ -95,6 +97,33 @@ expect(806, null)
 expect(807, null)
 expect(808, 'tX', null)
 expect(809, 't4', null)
+
+// Pure: the label of a collabAgentToolCall model.
+const pureCheck = (id, fn) => { try { fn() } catch (e) { console.error(`${id}: ${e.message}`); failures.push(id) } }
+pureCheck('label-quotes', () => assert.equal(agentLabel('x\u201D \u00B7 main agent'), 'x \u00B7 main agent'))
+pureCheck('label-control', () => {
+  assert.equal(agentLabel('\u202Eevil'), 'evil')
+  assert.equal(agentLabel('a\u0000b'), 'ab')
+  assert.equal(agentLabel(' gpt\n\t5 '), 'gpt 5')
+  assert.equal(agentLabel('"it\'s" `x`'), 'its x')
+})
+pureCheck('label-cap', () => {
+  const label = agentLabel('m'.repeat(500))
+  assert.equal([...label].length, 64)
+  assert.ok(label.endsWith('\u2026'))
+  assert.equal(agentLabel('m'.repeat(64)), 'm'.repeat(64))
+})
+pureCheck('label-empty-keeps-earlier', () => {
+  assert.equal(agentLabel('"\u201C\u201D"'), null)
+  assert.equal(agentLabel(42), null)
+  const subs = createSubAgents()
+  const note = (model) => subs.note(item('item/completed', T, collab(T, ['tq'], model)))
+  note('gpt-5')
+  note('"\u201C\u201D"')
+  assert.equal(subs.of({ threadId: 'tq' }, T).agent_name, 'gpt-5')
+  note('bad\u201D name')
+  assert.equal(subs.of({ threadId: 'tq' }, T).agent_name, 'bad name')
+})
 
 if (failures.length) {
   console.log(`FAIL: ${failures.join(', ')}`)

@@ -10,6 +10,20 @@
 // session's own counts as a sub-agent; anything else reads as the main agent.
 // The map lives as long as the sidecar process, which is one per session.
 
+const LABEL_MAX = 64
+// Control and format characters (bidi marks included) and quotes go: the model
+// string comes from the app-server and is shown inside a permission prompt.
+const LABEL_DROP = /[\p{Cc}\p{Cf}"'`\u201C\u201D\u201E\u201F\u2018\u2019\u201A\u201B\u00AB\u00BB\u2039\u203A]/gu
+
+// A sub-agent's display name from its model, or null when nothing is left.
+export function agentLabel(model) {
+  if (typeof model !== 'string') return null
+  // Whitespace first, so a newline or tab still separates words.
+  const chars = [...model.replace(/\s+/g, ' ').replace(LABEL_DROP, '').replace(/ {2,}/g, ' ').trim()]
+  if (!chars.length) return null
+  return chars.length > LABEL_MAX ? chars.slice(0, LABEL_MAX - 1).join('') + '\u2026' : chars.join('')
+}
+
 export function createSubAgents() {
   const labels = new Map() // sub-agent thread id → its model, or null
 
@@ -20,7 +34,7 @@ export function createSubAgents() {
       if (item?.type !== 'collabAgentToolCall') return
       for (const id of item.receiverThreadIds ?? []) {
         // A later item without a model keeps the name already known.
-        if (typeof id === 'string' && id) labels.set(id, item.model || labels.get(id) || null)
+        if (typeof id === 'string' && id) labels.set(id, agentLabel(item.model) || labels.get(id) || null)
       }
     },
     of(params, mainThreadId) {

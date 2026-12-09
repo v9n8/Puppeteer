@@ -7,8 +7,9 @@ const RETRYABLE = new Set(['serverOverloaded'])
 
 // Hooks for index.mjs: `model` on every turn start, `holds` on a final `error`
 // notification, `retry` on turn/completed.
-// `codexErrorCode` is index.mjs's parser of `codexErrorInfo`.
-export function createModelFallback(env, noTools, note, codexErrorCode) {
+// `codexErrorCode` is index.mjs's parser of `codexErrorInfo`; `report` shows a
+// held failure the turn did not end on (e.g. interrupted after the overload).
+export function createModelFallback(env, noTools, note, codexErrorCode, report = () => {}) {
   const fallback = noTools ? null : env.PUPPETEER_CODEX_FALLBACK_MODEL?.trim() || null
   // The turn's startTurn arguments and model; `skip` for slash calls and verify
   // rounds; `used` once this turn was retried; `restore` names the main model
@@ -20,6 +21,9 @@ export function createModelFallback(env, noTools, note, codexErrorCode) {
     // The model for this turn/start, or undefined to leave Codex's choice.
     model(startArgs, slashOrVerify, turnModel) {
       if (pending) { pending = false; return fallback }
+      // A verify round (startTurn's `again`) belongs to the turn: it stays on
+      // the model the turn ran on, so the result's model is true.
+      if (startArgs[3]) { skip = true; return used || undefined }
       // Without the onStarted callback: the retry is the same turn to the user.
       args = [...startArgs].slice(0, 5)
       skip = slashOrVerify; main = turnModel; used = held = null
@@ -29,10 +33,16 @@ export function createModelFallback(env, noTools, note, codexErrorCode) {
     holds(err) { return eligible(err) && !!(held = err) },
     // True when the caller should start the turn again with `args`.
     retry(p) {
-      if (p.turn?.status !== 'failed' || !eligible(p.turn.error || held)) return false
-      used = fallback; pending = true; restore = main
-      note(`Retried on ${fallback}`, 'info')
-      return true
+      const failed = p.turn?.status === 'failed'
+      if (failed && eligible(p.turn.error || held)) {
+        used = fallback; pending = true; restore = main; held = null
+        note(`Retried on ${fallback}`, 'info')
+        return true
+      }
+      // A failed end reports its own error (endTurn); any other end would drop it.
+      if (held && !failed) report(held)
+      held = null
+      return false
     },
     get args() { return args },
     get used() { return used },

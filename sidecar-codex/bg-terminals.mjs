@@ -55,7 +55,9 @@ function stderrLog(method, e) {
 }
 
 // `env`: PUPPETEER_CODEX_VERSION (the gate) and PUPPETEER_CODEX_BG_POLL_MS (tests).
-export function createBgTerminals({ request, out, getThreadId, env = process.env, timers = globalThis, logError = stderrLog }) {
+// `fail` gets a throw of a deferred turn end: it runs from a timer or a promise,
+// where no caller's try/catch sees it and it would end the process.
+export function createBgTerminals({ request, out, getThreadId, env = process.env, timers = globalThis, logError = stderrLog, fail = (e) => logError('turn end', e) }) {
   const caps = codexCaps(env.PUPPETEER_CODEX_VERSION)
   const pollMs = Number(env.PUPPETEER_CODEX_BG_POLL_MS) || POLL_MS
   let on = caps[LIST] === true && caps[TERMINATE] === true
@@ -123,7 +125,7 @@ export function createBgTerminals({ request, out, getThreadId, env = process.env
         if (done) return
         done = true
         timers.clearTimeout(cap)
-        cb()
+        try { cb() } catch (e) { fail(e) }
       }
       const cap = timers.setTimeout(finish, TURN_END_CAP_MS)
       refresh().finally(finish)

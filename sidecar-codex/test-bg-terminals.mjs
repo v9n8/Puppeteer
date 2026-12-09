@@ -1,7 +1,8 @@
 // Codex background terminals (codex >= 0.154): listed as Claude-shaped
 // `background_tasks_changed` lines, stopped on `stop_task`.
 //   Part A (pure, mock clock): the item mapping, the version gate, polling only
-//   while terminals live, errors kept to stderr, an unknown method turning it off.
+//   while terminals live, errors kept to stderr, an unknown method turning it off,
+//   a throwing turn end reported instead of escaping.
 //   Part B (the sidecar on the framing fixture): the list goes out before the
 //   turn's `result`, Stop terminates the listed terminal only, nothing is called
 //   on a codex without the methods, and the session ends once the list empties.
@@ -62,6 +63,7 @@ function harness(opts = {}) {
   const bg = createBgTerminals({
     env: { PUPPETEER_CODEX_VERSION: version }, request, out: (e) => events.push(e), getThreadId: () => threadId,
     timers: clock.timers, logError: (method, e) => errors.push(`${method}: ${e.message}`),
+    ...(opts.fail ? { fail: opts.fail } : {}),
   })
   return { bg, clock, calls, events, errors, lists: () => calls.filter((c) => c.method === LIST).length }
 }
@@ -202,6 +204,37 @@ await check('A7 a turn end waits at most 3 s for the list', async () => {
   assert.equal(done, false)
   h.clock.fire(3000)
   assert.equal(done, true)
+})
+
+await check('A8 a throwing turn end goes to fail, never out of the timer or promise', async () => {
+  const escaped = []
+  const onRejection = (e) => escaped.push(e)
+  process.on('unhandledRejection', onRejection)
+  try {
+    // The list answers: the turn end runs from refresh().finally.
+    const failed = []
+    const h = harness({ answers: [listOf(T1)], fail: (e) => failed.push(e.message) })
+    h.bg.atTurnEnd(() => { throw new Error('boom') })
+    await sleep(50)
+    assert.deepEqual(failed, ['boom'])
+    // The list hangs: the turn end runs from the cap timer.
+    const timed = []
+    const t = harness({ answers: ['hang'], fail: (e) => timed.push(e.message) })
+    t.bg.atTurnEnd(() => { throw new Error('boom') })
+    await flush()
+    assert.doesNotThrow(() => t.clock.fire(3000))
+    assert.deepEqual(timed, ['boom'])
+    // Without a `fail`, it is logged like the other errors.
+    const d = harness({ answers: ['hang'] })
+    d.bg.atTurnEnd(() => { throw new Error('boom') })
+    await flush()
+    d.clock.fire(3000)
+    assert.deepEqual(d.errors, ['turn end: boom'])
+    await sleep(50)
+    assert.deepEqual(escaped, [])
+  } finally {
+    process.off('unhandledRejection', onRejection)
+  }
 })
 
 // ── Part B ───────────────────────────────────────────────────────────────────

@@ -98,7 +98,8 @@ export async function readCapped(handle, cap = MAX_PROMPT_BYTES) {
 /**
  * `[{ name, source, description, argumentHint, body }]` from each
  * `{ dir, root?, source }` (`*.md`, not recursive, name = file stem). A later
- * dir overrides a same-named prompt of an earlier one. A missing dir is no
+ * dir overrides a same-named prompt of an earlier one, with a warning naming
+ * both dirs (a repo can shadow the user's own prompt). A missing dir is no
  * prompts. A dir given a `root` (repo content, untrusted) that resolves
  * outside it, like a symlinked `.codex/prompts`, is skipped with a warning;
  * a dir with no root (the user's own, often symlinked by a dotfile manager)
@@ -111,6 +112,7 @@ export async function readCapped(handle, cap = MAX_PROMPT_BYTES) {
  */
 export async function readPromptDirs(dirs, warn) {
   const byName = new Map()
+  const dirOf = new Map() // prompt name → the dir it was read from
   for (const { dir, root, source } of dirs) {
     let files, realDir
     try {
@@ -133,7 +135,11 @@ export async function readPromptDirs(dirs, warn) {
         const handle = await open(real, OPEN_FLAGS)
         let text
         try { text = await readCapped(handle) } finally { await handle.close() }
-        byName.set(name, { name, source, ...parsePromptFile(text) })
+        const prompt = { name, source, ...parsePromptFile(text) }
+        const prevDir = dirOf.get(name)
+        if (prevDir && prevDir !== dir) warn(`prompt /${name} in ${dir} overrides the one in ${prevDir}`)
+        byName.set(name, prompt)
+        dirOf.set(name, dir)
       } catch (e) {
         warn(`prompt ${file} skipped: ${e.message}`)
       }

@@ -184,8 +184,57 @@ await check('Prompt dirs: project overrides user, bad file skipped with a warnin
     { dir: join(d.work, 'missing'), root: d.work, source: 'prompt' },
   ], (t) => warned.push(t))
   assert.deepEqual(got.map((p) => [p.name, p.body, p.description]).sort(), [['a', 'project a', undefined], ['b', 'user b', 'B']])
-  assert.equal(warned.length, 1)
+  assert.equal(warned.length, 2)
   assert.match(warned[0], /bad\.md/)
+  assert.equal(warned[1], `prompt /a in ${join(d.cwd, '.codex', 'prompts')} overrides the one in ${join(d.home, 'prompts')}`)
+})
+
+await check('Prompt dirs: an override is warned with both folders; distinct names are not', async () => {
+  const d = dirs('pure-override', { userPrompts: { 'deploy.md': 'user deploy', 'mine.md': 'm' }, projectPrompts: { 'deploy.md': 'repo deploy', 'theirs.md': 't' } })
+  const warned = []
+  const got = await readPromptDirs([
+    { dir: join(d.home, 'prompts'), source: 'prompt' },
+    { dir: join(d.cwd, '.codex', 'prompts'), root: d.cwd, source: 'prompt' },
+  ], (t) => warned.push(t))
+  assert.deepEqual(got.filter((p) => p.name === 'deploy').map((p) => p.body), ['repo deploy'])
+  assert.equal(warned.length, 1)
+  assert.match(warned[0], /^prompt \/deploy in /)
+  assert.ok(warned[0].includes(join(d.home, 'prompts')) && warned[0].includes(join(d.cwd, '.codex', 'prompts')))
+  const plain = dirs('pure-distinct', { userPrompts: { 'mine.md': 'm' }, projectPrompts: { 'theirs.md': 't' } })
+  const quiet = []
+  await readPromptDirs([
+    { dir: join(plain.home, 'prompts'), source: 'prompt' },
+    { dir: join(plain.cwd, '.codex', 'prompts'), root: plain.cwd, source: 'prompt' },
+  ], (t) => quiet.push(t))
+  assert.deepEqual(quiet, [])
+})
+
+await check('The fixture with no mode answers skills/list and plugin/list at once', async () => {
+  const child = spawn('node', [join(here, 'test-fixture-app-server.mjs')], { env: baseEnv, stdio: ['pipe', 'pipe', 'ignore'] })
+  try {
+    const replies = new Map()
+    let buf = ''
+    const both = new Promise((resolve) => {
+      child.stdout.on('data', (chunk) => {
+        buf += chunk
+        let nl
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, nl); buf = buf.slice(nl + 1)
+          try { const m = JSON.parse(line); if (m.id !== undefined) replies.set(m.id, m) } catch {}
+        }
+        if (replies.has(1) && replies.has(2)) resolve()
+      })
+    })
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'skills/list', params: {} }) + '\n')
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'plugin/list', params: {} }) + '\n')
+    let timer
+    await Promise.race([both, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('no list replies within 1 s')), 1000) })])
+    clearTimeout(timer)
+    assert.deepEqual(replies.get(1).result, {})
+    assert.deepEqual(replies.get(2).result, {})
+  } finally {
+    child.kill('SIGKILL')
+  }
 })
 
 await check('Prompt dirs: FIFO or outside symlink, oversized file skipped by name; normal file and in-folder symlink kept', async () => {

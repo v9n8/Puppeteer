@@ -219,7 +219,7 @@ const CWD = safeCwd()
 // Diagnostic log line (level: error|warn|info|debug|trace) — rendered as a muted
 // log entry in the UI, NOT as a system error. Use for codex tracing + sidecar notes.
 function note(text, level = 'info') { ctrl('_puppeteer_log', { level, text }) }
-const modelFallback = createModelFallback(process.env, NO_TOOLS, note, codexErrorCode)
+const modelFallback = createModelFallback(process.env, NO_TOOLS, note, codexErrorCode, (e) => ctrl('_puppeteer_error', { error: describeTurnError(e) }))
 const verify = verifyRound(process.env, NO_TOOLS, note, (text) => startTurn(text, null, null, true))
 
 // Forward a codex RateLimitSnapshot to the broker as the same `_puppeteer_usage`
@@ -435,7 +435,7 @@ function rpcError(id, message) {
 const permWaiters = new Map() // requestId → { rpcId, command, kind, ... }
 const slashes = slashCatalogFor({ noTools: NO_TOOLS, cwd: CWD, args: mcpConfig.args, request, note, out })
 const modes = createModes({ initial: PERMISSION_MODE, noTools: NO_TOOLS, env: process.env, cwd: CWD, request, note, ctrl, resumedFromPlan: !!RESUME_THREAD && process.env.PUPPETEER_CODEX_RESUMED_FROM_PLAN === '1' })
-const terminals = createBgTerminals({ request, out, getThreadId: () => threadId })
+const terminals = createBgTerminals({ request, out, getThreadId: () => threadId, fail: (e) => ctrl('_puppeteer_error', { error: String(e?.stack || e) }) })
 const plan = createPlanApproval({ ctrl, out, nonce: PROC_NONCE, waiters: permWaiters, startTurn: (t, mode, started) => runPrompt(t, null, null, mode, started) })
 const subs = createSubAgents()
 // Commands the user denied — so the matching commandExecution item renders as
@@ -1692,8 +1692,8 @@ async function startTurn(text, images, state, again, mode, started) {
   turnActive = true
   turnCompleted = false
   turnErrorReported = false
-  // A verify round (`again`) keeps the turn's budget and clock.
-  if (verify.begin(call, again)) { turnRequests = 0; turnStartedAt = Date.now() }
+  // A verify round (`again`) and a retry keep the turn's budget and clock.
+  if (verify.begin(call, again) && !modelFallback.used) { turnRequests = 0; turnStartedAt = Date.now() }
   turnLimitHit = false
   turnBaseline = latestTotal
   turnUsageId = turnEndTotal = turnLastSum = turnLatestLast = null

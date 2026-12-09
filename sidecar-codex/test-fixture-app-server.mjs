@@ -6,7 +6,8 @@
 // test-rpc-timeout.mjs, with PUPPETEER_FIXTURE_ITEMS for test-items.mjs (plus
 // PUPPETEER_FIXTURE_SLASH, _UNKNOWN and _REFUSE for test-slash.mjs, _LISTS for
 // test-slash-catalog.mjs), and
-// with PUPPETEER_FIXTURE_USER_INPUT for test-user-input.mjs.
+// with PUPPETEER_FIXTURE_USER_INPUT for test-user-input.mjs. With no mode,
+// skills/list and plugin/list get empty lists at once.
 import { writeFileSync, appendFileSync, readFileSync } from 'node:fs'
 
 // `codex mcp list --json` (asked by every sidecar, mcp-guard.mjs): one configured server,
@@ -260,7 +261,7 @@ process.stdin.on('data', (chunk) => {
         id: message.id,
         result: { thread: { id: 'fixture-thread' }, model: 'fixture' },
       })
-    } else if (message.method === 'account/rateLimits/read') {
+    } else if (message.method === 'account/rateLimits/read' || message.method === 'skills/list' || message.method === 'plugin/list') {
       send({ jsonrpc: '2.0', id: message.id, result: {} })
     } else if (message.method === 'turn/start') {
       send({ jsonrpc: '2.0', id: message.id, result: { turn: { id: 'fixture-turn' } } })
