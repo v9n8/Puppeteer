@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // A message's files, Slack style: downloaded images as inline thumbnails (click →
-// lightbox), other downloaded files as cards opening with the OS default app, and
+// lightbox), other downloaded files as cards opening with the OS default app (or
+// shown in their folder when executable), and
 // files Puppeteer could not download (error / too large / unavailable / pending) as
 // dimmed cards with the reason + "Open in Slack" (permalink).
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { convertFileSrc } from '@tauri-apps/api/core'
-import { openPath, openUrl } from '@tauri-apps/plugin-opener'
+import { openPath, openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 import {
   ExternalLink,
   File,
@@ -19,6 +20,7 @@ import {
   FileAudio,
 } from 'lucide-vue-next'
 import { useToast } from '@/composables/useToast'
+import { slackFileAction } from '@/lib/slackFileOpen'
 import { formatSize } from '@/lib/slackThreadUtils'
 import type { SlackFile } from '@/stores/slackThreads'
 
@@ -65,15 +67,22 @@ function thumbStyle(f: SlackFile) {
 }
 
 async function openFile(f: SlackFile) {
-  if (f.filePath && f.downloadStatus === 'done') {
+  const action = slackFileAction(f)
+  if (action === 'open' || action === 'reveal') {
     try {
-      await openPath(f.filePath)
+      if (action === 'open') await openPath(f.filePath!)
+      else await revealItemInDir(f.filePath!)
     } catch (e) {
       toast.error(t('slackThread.file.openFailed', { error: String(e) }))
     }
-  } else if (f.permalink) {
-    openUrl(f.permalink).catch((e) => toast.error(String(e)))
+  } else if (action === 'permalink') {
+    openUrl(f.permalink!).catch((e) => toast.error(String(e)))
   }
+}
+
+function fileTitle(f: SlackFile): string {
+  if (f.downloadStatus !== 'done') return unavailableReason(f)
+  return f.isRisky ? t('slackThread.file.showInFolderTitle', { name: f.name }) : t('slackThread.file.open', { name: f.name })
 }
 </script>
 
@@ -107,7 +116,7 @@ async function openFile(f: SlackFile) {
         :class="f.downloadStatus === 'done'
           ? 'cursor-pointer hover:border-border hover:bg-accent/40'
           : f.permalink ? 'cursor-pointer opacity-70 hover:opacity-100' : 'cursor-default opacity-60'"
-        :title="f.downloadStatus === 'done' ? t('slackThread.file.open', { name: f.name }) : unavailableReason(f)"
+        :title="fileTitle(f)"
         @click="openFile(f)"
       >
         <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-muted">

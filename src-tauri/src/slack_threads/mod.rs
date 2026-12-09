@@ -8,6 +8,7 @@
 //! - `mrkdwn`: placeholder protection, plain text, prompt text (pure)
 //! - `translate`: batching + prompt + output parsing, `run_translation`
 //! - `files`: file downloads + avatar cache
+//! - `file_safety`: risky-extension check + macOS quarantine
 //! - `store`: SQL for the commands
 //! - `run_links`: thread ↔ session (run) links
 //! - `job`: one fetch + translate job
@@ -22,6 +23,7 @@
 pub mod api;
 pub mod dm;
 pub mod dm_scopes;
+pub mod file_safety;
 pub mod files;
 pub mod job;
 pub mod link;

@@ -118,7 +118,9 @@
     "unavailable": "This file cannot be downloaded",
     "error": "Download failed",
     "pending": "Not downloaded yet",
-    "openFailed": "Could not open the file: {error}"
+    "openFailed": "Could not open the file: {error}",
+    "showInFolder": "Show in folder",
+    "showInFolderTitle": "{name} can run programs, so it is shown in its folder instead of opened"
   },
   "add": {
     "title": "Add Slack thread",

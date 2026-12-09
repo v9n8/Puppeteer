@@ -118,7 +118,9 @@
     "unavailable": "Không tải được tệp này",
     "error": "Tải tệp thất bại",
     "pending": "Chưa tải xong",
-    "openFailed": "Không mở được tệp: {error}"
+    "openFailed": "Không mở được tệp: {error}",
+    "showInFolder": "Hiện trong thư mục",
+    "showInFolderTitle": "{name} có thể chạy chương trình nên chỉ hiện trong thư mục, không mở trực tiếp"
   },
   "add": {
     "title": "Thêm thread Slack",

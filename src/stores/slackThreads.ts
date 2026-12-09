@@ -83,6 +83,8 @@ export interface SlackFile {
   permalink: string | null
   /** mime image/* and downloaded. */
   isImage: boolean
+  /** Executable extension: reveal in its folder, never open. */
+  isRisky: boolean
 }
 
 export interface SlackMessage {

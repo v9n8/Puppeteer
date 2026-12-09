@@ -12,9 +12,10 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { convertFileSrc } from '@tauri-apps/api/core'
-import { openPath, openUrl } from '@tauri-apps/plugin-opener'
+import { openPath, openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 import { useMarkdown } from '@/lib/markdown'
 import type { MrkdwnContext } from '@/lib/slackMrkdwn'
+import { slackFileAction } from '@/lib/slackFileOpen'
 import { groupMessages } from '@/lib/slackThreadUtils'
 import {
   isBusy,
@@ -135,8 +136,11 @@ function onLegacyClick(e: MouseEvent) {
   e.preventDefault()
   const href = anchor.getAttribute('href') ?? ''
   const file = legacyFiles.value.find((f) => f.filePath && convertFileSrc(f.filePath) === href)
-  if (file?.filePath) {
-    openPath(file.filePath).catch(() => {
+  const action = file ? slackFileAction(file) : 'none'
+  if (file?.filePath && (action === 'open' || action === 'reveal')) {
+    // An executable is shown in its folder, never run from one click.
+    const opened = action === 'open' ? openPath(file.filePath) : revealItemInDir(file.filePath)
+    opened.catch(() => {
       /* opener unavailable */
     })
   } else if (/^(https?:|mailto:)/i.test(href)) {

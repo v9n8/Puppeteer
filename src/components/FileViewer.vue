@@ -36,6 +36,7 @@ import { useRunsStore } from '@/stores/runs'
 import { useProjectsStore } from '@/stores/projects'
 import { applyMermaidFence, vMermaid } from '@/lib/mermaid'
 import { dropRemoteMediaAttr, guardMarkdownImages } from '@/lib/markdownImages'
+import { PREVIEW_PURIFY_CONFIG, dropPreviewClassAttr } from '@/lib/markdownSanitize'
 import { vCopyCode } from '@/lib/copyCode'
 import { matchProjectFile, hrefFileRef, isAbsolute, linkTargetPath, decorateFileLinks } from '@/lib/fileLinks'
 import { loadFontPrefs } from '@/lib/appFonts'
@@ -494,10 +495,9 @@ function renderText(md: string): string {
   if (!mdReady.value || !_md) return escapeHtml(md ?? '').replace(/\n/g, '<br/>')
   const html = _md.render(md ?? '')
   // html:true lets raw HTML through (needed for inline <svg> diagrams in docs),
-  // so sanitize before v-html. DOMPurify's default config keeps SVG/MathML and
-  // data-* attributes (so the mermaid placeholder survives) while stripping
-  // <script>, event handlers and other XSS vectors — the app's CSP is only
-  // a backup.
+  // so sanitize before v-html: no <script>, event handlers, styles or classes
+  // other than the mermaid placeholder (lib/markdownSanitize.ts) — the app's
+  // CSP is only a backup.
   return _sanitize ? _sanitize(html) : html
 }
 async function loadMarkdown() {
@@ -514,7 +514,8 @@ async function loadMarkdown() {
     // A private instance keeps the hook off the shared DOMPurify (Slack uses it).
     const purify = DOMPurify(window)
     purify.addHook('uponSanitizeAttribute', dropRemoteMediaAttr)
-    _sanitize = (html: string) => purify.sanitize(html, { USE_PROFILES: { html: true, svg: true, svgFilters: true } })
+    purify.addHook('uponSanitizeAttribute', dropPreviewClassAttr)
+    _sanitize = (html: string) => purify.sanitize(html, PREVIEW_PURIFY_CONFIG)
     mdReady.value = true
   } catch {
     /* leave _md null; renderText falls back to escaped text */

@@ -1,14 +1,15 @@
 <script setup lang="ts">
 // Full-window viewer for the images of a thread: Esc closes, the ‹ / › buttons
 // step through every downloaded image of the thread, and "Open with the default app" hands the
-// file to the OS (openPath).
+// file to the OS (openPath) — or shows it in its folder when its extension is executable.
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { convertFileSrc } from '@tauri-apps/api/core'
-import { openPath } from '@tauri-apps/plugin-opener'
-import { ChevronLeft, ChevronRight, ExternalLink, X } from 'lucide-vue-next'
+import { openPath, revealItemInDir } from '@tauri-apps/plugin-opener'
+import { ChevronLeft, ChevronRight, ExternalLink, FolderOpen, X } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
+import { slackFileAction } from '@/lib/slackFileOpen'
 import { formatSize } from '@/lib/slackThreadUtils'
 import type { SlackFile } from '@/stores/slackThreads'
 
@@ -26,6 +27,7 @@ const { toast } = useToast()
 
 const index = computed(() => Math.max(0, props.images.findIndex((f) => f.id === props.currentId)))
 const current = computed(() => props.images[index.value] ?? null)
+const reveals = computed(() => !!current.value && slackFileAction(current.value) === 'reveal')
 
 function step(delta: number) {
   const n = props.images.length
@@ -34,9 +36,11 @@ function step(delta: number) {
 }
 
 async function openDefault() {
-  if (!current.value?.filePath) return
+  const f = current.value
+  if (!f?.filePath) return
   try {
-    await openPath(current.value.filePath)
+    if (slackFileAction(f) === 'open') await openPath(f.filePath)
+    else await revealItemInDir(f.filePath)
   } catch (e) {
     toast.error(t('slackThread.file.openFailed', { error: String(e) }))
   }
@@ -75,8 +79,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
         </span>
       </span>
       <Button variant="outline" size="xs" @click="openDefault">
-        <ExternalLink class="h-3 w-3" />
-        {{ t('slackThread.lightbox.openDefault') }}
+        <FolderOpen v-if="reveals" class="h-3 w-3" />
+        <ExternalLink v-else class="h-3 w-3" />
+        {{ reveals ? t('slackThread.file.showInFolder') : t('slackThread.lightbox.openDefault') }}
       </Button>
       <button
         type="button"

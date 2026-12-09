@@ -253,6 +253,11 @@ async fn download_one(
     tokio::fs::rename(&part, &final_path)
         .await
         .map_err(|e| DlError::Failed(e.to_string()))?;
+    // Every Slack download, not only risky ones: Gatekeeper then asks before
+    // anything inside (an archive, a disk image) runs. Not fatal.
+    if let Err(e) = super::file_safety::quarantine(&final_path) {
+        tracing::warn!(event = "slack_file_quarantine_failed", error = %e);
+    }
     // Drop older versions with another name.
     if let Ok(mut rd) = tokio::fs::read_dir(dir).await {
         while let Ok(Some(entry)) = rd.next_entry().await {

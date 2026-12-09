@@ -87,6 +87,8 @@ pub struct SlackFile {
     pub height: Option<i64>,
     pub permalink: Option<String>,
     pub is_image: bool,
+    /// Executable extension: the UI reveals the file instead of opening it.
+    pub is_risky: bool,
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq)]
@@ -586,16 +588,19 @@ fn abs(app_data: &Path, rel: Option<String>) -> Option<String> {
     rel.map(|r| app_data.join(r).to_string_lossy().to_string())
 }
 
-fn row_to_file(app_data: &Path, row: &SqliteRow) -> SlackFile {
+pub(super) fn row_to_file(app_data: &Path, row: &SqliteRow) -> SlackFile {
     let status: String = row.get("download_status");
     let mime: Option<String> = row.get("mime");
     let done = status == "done";
     let path: Option<String> = row.get("file_path");
+    let name: String = row.get("name");
+    // The saved (cleaned) name is what the OS would run; Slack's name until then.
+    let is_risky = super::file_safety::is_risky_file(path.as_deref().unwrap_or(&name));
     SlackFile {
         id: row.get("id"),
         slack_file_id: row.get("slack_file_id"),
         message_ts: row.get("message_ts"),
-        name: row.get("name"),
+        name,
         title: row.get("title"),
         is_image: done && mime.as_deref().is_some_and(|m| m.starts_with("image/")),
         mime,
@@ -607,6 +612,7 @@ fn row_to_file(app_data: &Path, row: &SqliteRow) -> SlackFile {
         width: row.get("width"),
         height: row.get("height"),
         permalink: row.get("permalink"),
+        is_risky,
     }
 }
 
