@@ -22,6 +22,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use super::link_fallback;
 use crate::procs::HideConsole;
 
 static BACKUP_ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -271,6 +272,9 @@ pub fn ensure_symlink(root: &Path, dest: &Path, target: &Path, known: impl Known
             if git_tracked(root, dest) {
                 return Ok(Linked::TrackedByGit);
             }
+            if link_fallback::is_current_copy(dest, target) {
+                return Ok(Linked::Yes);
+            }
             clear_copy(root, dest, known)?;
         }
     }
@@ -325,6 +329,7 @@ pub fn link_if_free(root: &Path, dest: &Path, target: &Path) -> Result<(), Strin
     match inspect(dest)? {
         Existing::Nothing => {}
         Existing::Link(current) if current == target => return Ok(()),
+        _ if link_fallback::is_current_copy(dest, target) => return Ok(()),
         _ => {
             return Err(format!(
                 "{} already exists and isn't Puppeteer's — rename or remove it (or rename the skill), then try again",
@@ -381,7 +386,8 @@ pub(crate) fn symlinks_or_skip(test: &str) -> bool {
     let probe = PROBE.get_or_init(|| {
         let dir = std::env::temp_dir().join(format!("puppeteer-symlink-probe-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(dir.join("target")).map_err(|e| e.to_string())?;
-        let made = create_symlink(&dir.join("target"), &dir.join("link"));
+        // The real symlink, not a fallback: these tests read the link back.
+        let made = link_fallback::try_symlink(&dir.join("target"), &dir.join("link")).map_err(|e| e.to_string());
         let _ = fs::remove_dir_all(&dir);
         made
     });
@@ -488,25 +494,14 @@ fn remove_copy(dest: &Path) -> Result<(), String> {
 
 #[cfg(unix)]
 pub(crate) fn create_symlink(target: &Path, dest: &Path) -> Result<(), String> {
-    std::os::unix::fs::symlink(target, dest)
+    link_fallback::try_symlink(target, dest)
         .map_err(|e| format!("Cannot create symlink {} → {}: {}", dest.display(), target.display(), e))
 }
 
+/// A symlink, else (Developer Mode off) a junction, hard link or copy.
 #[cfg(windows)]
 pub(crate) fn create_symlink(target: &Path, dest: &Path) -> Result<(), String> {
-    let result = if target.is_dir() {
-        std::os::windows::fs::symlink_dir(target, dest)
-    } else {
-        std::os::windows::fs::symlink_file(target, dest)
-    };
-    result.map_err(|e| {
-        format!(
-            "Cannot create symlink {} → {}: {} (Windows needs Developer Mode enabled to create symlinks)",
-            dest.display(),
-            target.display(),
-            e
-        )
-    })
+    link_fallback::link(target, dest)
 }
 
 #[cfg(unix)]

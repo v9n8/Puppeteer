@@ -113,7 +113,10 @@ pub fn ensure_shared_config(config_dir: &Path) {
 }
 
 fn link_shared_config(config_dir: &Path, global: Option<&Path>) {
-    use crate::commands::project_links::{create_symlink, remove_link};
+    use crate::commands::{
+        link_fallback,
+        project_links::{create_symlink, remove_link},
+    };
     if !config_dir.is_dir() {
         return;
     }
@@ -137,6 +140,8 @@ fn link_shared_config(config_dir: &Path, global: Option<&Path>) {
                     continue;
                 }
             }
+            // A hard link or copy made on Windows without Developer Mode: already current.
+            Ok(_) if link_fallback::is_current_copy(&dest, &target) => continue,
             Ok(_) => {
                 tracing::warn!(event = "claude_account_link_kept_own", dir = %config_dir.display(), entry = name);
                 continue;

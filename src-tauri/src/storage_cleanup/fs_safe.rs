@@ -28,6 +28,10 @@ pub fn remove_under(root: &Path, path: &Path) -> Result<(), String> {
         return Err("a login file".into());
     }
     let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+    // A junction is a link too, but std calls it neither file nor folder: remove the link only.
+    if meta.file_type().is_symlink() {
+        return crate::commands::project_links::remove_link(path).map_err(|e| e.to_string());
+    }
     if meta.is_dir() {
         if let Some(found) = protected_inside(path) {
             return Err(format!("holds {}", found.display()));
