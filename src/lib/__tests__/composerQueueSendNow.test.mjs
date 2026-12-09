@@ -41,6 +41,7 @@ const composerFile = write('useComposerQueue.ts', fs.readFileSync(path.join(root
   .replace("from '@/lib/steerReturn'", `from '${u('src/lib/steerReturn.ts')}'`)
   .replace("from '@/lib/backgroundTasks'", `from '${f(bgStub)}'`)
   .replace("from '@/lib/slashCommand'", `from '${u('src/lib/slashCommand.ts')}'`)
+  .replace("from '@/lib/limitResume'", `from '${u('src/lib/limitResume.ts')}'`)
   .replace("from '@/stores/messageQueue'", `from '${f(storeFile)}'`))
 
 const stored = new Map()

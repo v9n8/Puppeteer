@@ -1,0 +1,16 @@
+{
+  "continueAt": "Continue at {time}",
+  "armedSentence": "The session continues by itself at {time}.",
+  "willContinue": "Will continue at {time}",
+  "willContinueTitle": "Sends \"Continue where you left off.\" a minute after the quota resets. Sending a message yourself cancels it.",
+  "cancel": "Cancel",
+  "blockedTitle": "Quota reached",
+  "blockedMessage": "The plan's quota stopped this session. It resets at {time}.",
+  "settingLabel": "Continue automatically when the quota resets",
+  "settingHint": "When the plan's quota stops a session and the reset time is known, Puppeteer sends \"Continue where you left off.\" a minute after the reset. Off: the quota notice offers a \"Continue at\" button instead. Nothing is sent if you send a message first, archive the session, a turn is already running, or more than 24 hours have passed.",
+  "skippedTitle": "Session did not continue",
+  "skippedBody": "{title}: the continue after the quota reset was not sent ({reason}).",
+  "reasonBudget": "the usage block threshold is still reached",
+  "reasonFailed": "the session could not be resumed",
+  "reasonModeUnknown": "the permission mode the session ran in is not known, so it was not resumed in a default that could allow more"
+}

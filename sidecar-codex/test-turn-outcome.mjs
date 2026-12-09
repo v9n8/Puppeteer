@@ -69,7 +69,7 @@ function brokerStatus(run) {
   return unresolved || run.code !== 0 ? 'failed' : 'done'
 }
 
-const usageLimit = { message: "You've hit your usage limit.", codexErrorInfo: 'usageLimitExceeded', additionalDetails: null }
+const usageLimit = { message: "You've hit your usage limit. Try again at 3:37 PM.", codexErrorInfo: 'usageLimitExceeded', additionalDetails: null }
 
 // 1. Out of quota: codex sends the final `error` (willRetry: false), then
 //    turn/completed `failed` with the same error. One error line, not two.
@@ -82,6 +82,9 @@ const quotaResult = quota.results[0]
 const quotaOk = quota.results.length === 1 &&
   quotaResult.subtype === 'error_during_execution' && quotaResult.is_error === true &&
   quotaResult.codex_error_info === 'usageLimitExceeded' &&
+  // TR-06: the broker reads when the quota lets the session continue.
+  quotaResult.limit_blocked === true && typeof quotaResult.limit_resets_at === 'string' &&
+  !Number.isNaN(Date.parse(quotaResult.limit_resets_at)) &&
   /usage limit reached/i.test(quotaResult.errors?.[0] || '') &&
   quota.errors.length === 1 && /usage limit reached: You've hit your usage limit/i.test(quota.errors[0]) &&
   brokerStatus(quota) === 'failed'

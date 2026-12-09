@@ -1,8 +1,12 @@
 // Quota reached (V3-36): the app only tells which window is over and which
 // other account is still usable; the user switches in the account chip. The
 // facts come from the stored plan snapshots (lib/quotaNotice); this file adds
-// the run's accounts and the sentences.
+// the run's accounts and the sentences. TR-06: when the app knows when the
+// quota resets, the notice offers "Continue at HH:MM" (lib/limitResume).
+import { useI18n } from 'vue-i18n'
+import { invoke } from '@/lib/tauri'
 import { usageWindows } from '@/lib/usageRing'
+import { noticeChoice, timeLabel, type LimitResumeInfo } from '@/lib/limitResume'
 import { quotaAlternatives, quotaNoticeText, type QuotaAccount, type QuotaNoticeParts } from '@/lib/quotaNotice'
 import { useConfirm } from '@/composables/useConfirm'
 import type { RunSessionCore } from './useRunSessionCore'
@@ -19,8 +23,9 @@ export function useQuotaNotice(
   /** Usage row of the account the session runs `engine` on (the chip's account). */
   runUsageKey: (engine: string) => string,
 ) {
-  const { t, currentRun, claudeStore, codexStore } = core
-  const { notify } = useConfirm()
+  const { t, currentRun, claudeStore, codexStore, toast } = core
+  const { notify, confirm } = useConfirm()
+  const { locale } = useI18n()
 
   // Only the run's own engine: the account chip refuses another one.
   async function quotaFacts(engine: string): Promise<QuotaFacts | null> {
@@ -73,14 +78,32 @@ export function useQuotaNotice(
     })
   }
 
-  // After a turn tipped the account over: tell, with a single Close. Resolves
-  // once closed; false when nothing was shown.
-  async function showQuotaNotice(engine: string): Promise<boolean> {
+  // After a turn tipped the account over, or the plan quota blocked it: tell,
+  // with a single Close, or with "Continue at HH:MM" when the reset is known
+  // and not armed yet. Resolves once closed; false when nothing was shown.
+  async function showQuotaNotice(engine: string, runId?: string, info?: LimitResumeInfo | null): Promise<boolean> {
     const facts = await quotaFacts(engine)
-    if (!facts) return false
+    const choice = runId ? noticeChoice(info) : 'none'
+    if (!facts && choice === 'none') return false
+    const time = timeLabel(info?.resume_at ?? info?.reset_at, locale.value)
+    const title = facts ? t('run.quotaNotice.title', { account: facts.account }) : t('limitResume.blockedTitle')
+    const told = facts
+      ? [usedSentence(facts), alternativeSentence(facts)].filter(Boolean).join(' ')
+      : t('limitResume.blockedMessage', { time })
+    if (choice === 'offer' && runId) {
+      const take = await confirm({
+        title,
+        message: told,
+        confirmLabel: t('limitResume.continueAt', { time }),
+        cancelLabel: t('common.close'),
+        variant: 'primary',
+      })
+      if (take) await invoke('arm_limit_resume', { runId }).catch((e) => toast.error(String(e)))
+      return true
+    }
     await notify({
-      title: t('run.quotaNotice.title', { account: facts.account }),
-      message: [usedSentence(facts), alternativeSentence(facts)].filter(Boolean).join(' '),
+      title,
+      message: choice === 'armed' ? `${told} ${t('limitResume.armedSentence', { time })}` : told,
       closeLabel: t('common.close'),
       variant: 'primary',
     })

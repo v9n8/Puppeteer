@@ -195,6 +195,7 @@ pub(crate) async fn start_run_inner(
         project_defaults.permission_mode.as_deref(),
         &default_permission_mode,
     );
+    crate::runs::auto_send::note_launch(&payload.run_id, &permission_mode);
 
     // Every top-level run launches as a conductor (any engine, any run type);
     // workers get `None`. Resolved here — not only by `start_conductor` — so

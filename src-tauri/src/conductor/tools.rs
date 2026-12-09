@@ -315,7 +315,7 @@ pub(super) async fn worker_permission_mode(
 /// the `acceptEdits` policy and `auto` in the same workspace sandbox without
 /// ever asking (`policyFor` in sidecar-codex). Any engine but
 /// `claude` launches the Codex sidecar. `None` for a mode no engine knows.
-fn permission_rank(mode: &str, engine: &str) -> Option<u8> {
+pub(crate) fn permission_rank(mode: &str, engine: &str) -> Option<u8> {
     match mode {
         "plan" => Some(0),
         "default" => Some(1),

@@ -80,6 +80,9 @@ pub struct AppSettings {
     /// Stop the running sessions of an engine / account once it reaches a block
     /// threshold above. "false" (default) | "true"; see `runs::quota_stop`.
     pub quota_stop_running: String,
+    /// Continue a session by itself when the quota that blocked it resets.
+    /// "false" (default) | "true"; see `runs::limit_resume`.
+    pub quota_auto_resume: String,
     /// Model calls one unattended turn (a schedule's, a Remote Control start)
     /// may make, as a whole number; "0" = no limit. See `runs::unattended`.
     pub unattended_max_turns: String,
@@ -194,6 +197,7 @@ pub const PORTABLE_SETTING_KEYS: &[&str] = &[
     "budget_week_percent",
     "quota_warn_percent",
     "quota_stop_running",
+    "quota_auto_resume",
     "unattended_max_turns",
     "unattended_max_minutes",
     "claude_auto_balance",
@@ -275,6 +279,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
         budget_week_percent: "".to_string(),
         quota_warn_percent: "".to_string(),
         quota_stop_running: "false".to_string(),
+        quota_auto_resume: "false".to_string(),
         unattended_max_turns: crate::runs::unattended::DEFAULT_MAX_TURNS.to_string(),
         unattended_max_minutes: crate::runs::unattended::DEFAULT_MAX_MINUTES.to_string(),
         claude_auto_balance: "false".to_string(),
@@ -335,6 +340,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
             "budget_week_percent" => settings.budget_week_percent = value,
             "quota_warn_percent" => settings.quota_warn_percent = value,
             "quota_stop_running" => settings.quota_stop_running = value,
+            "quota_auto_resume" => settings.quota_auto_resume = value,
             "unattended_max_turns" => settings.unattended_max_turns = value,
             "unattended_max_minutes" => settings.unattended_max_minutes = value,
             "claude_auto_balance" => settings.claude_auto_balance = value,

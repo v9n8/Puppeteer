@@ -1,0 +1,16 @@
+{
+  "continueAt": "Tiếp tục lúc {time}",
+  "armedSentence": "Session sẽ tự tiếp tục lúc {time}.",
+  "willContinue": "Sẽ tiếp tục lúc {time}",
+  "willContinueTitle": "Gửi \"Continue where you left off.\" một phút sau khi quota reset. Bạn tự gửi tin nhắn thì lần hẹn này bị huỷ.",
+  "cancel": "Huỷ",
+  "blockedTitle": "Đã chạm quota",
+  "blockedMessage": "Quota của gói đã dừng Session này. Quota reset lúc {time}.",
+  "settingLabel": "Tự tiếp tục khi quota reset",
+  "settingHint": "Khi quota của gói dừng một Session và biết giờ reset, Puppeteer gửi \"Continue where you left off.\" một phút sau giờ reset. Khi tắt: thông báo quota có nút \"Tiếp tục lúc\" để bạn tự chọn. Không gửi gì nếu bạn gửi tin nhắn trước, lưu trữ Session, đang có lượt chạy, hoặc đã quá 24 giờ.",
+  "skippedTitle": "Session không tiếp tục",
+  "skippedBody": "{title}: lần tiếp tục sau khi quota reset không được gửi ({reason}).",
+  "reasonBudget": "vẫn đang chạm mức chặn usage",
+  "reasonFailed": "không resume được Session",
+  "reasonModeUnknown": "không biết Session đã chạy ở chế độ quyền nào, nên không resume bằng chế độ mặc định có thể cho phép nhiều hơn"
+}

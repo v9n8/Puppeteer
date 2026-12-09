@@ -369,6 +369,8 @@ pub(crate) async fn rewind(
         return Err("files_changed".into());
     }
     let files = snapshots::restore(db, run_id, turn, facts.stopped, &files_now.fingerprint).await?;
+    // The user undid turns: nothing may continue them by itself.
+    crate::runs::auto_send::cancel_pending(db, run_id).await;
     if let Some(LogCut { offset, conversation: Ok(engine_cut), quote_sets }) = &cut {
         let (path, offset, engine_cut) = (facts.log.clone(), *offset, engine_cut.clone());
         tokio::task::spawn_blocking(move || cut_log(&path, offset, &engine_cut, turn))

@@ -20,6 +20,7 @@ import ComposerQuoteBlock from './ComposerQuoteBlock.vue'
 import ComposerMentionOverlay from './ComposerMentionOverlay.vue'
 import { COMPOSER_TEXT } from './composerTextStyle'
 import RunComposerChips from './RunComposerChips.vue'
+import LimitResumeChip from './LimitResumeChip.vue'
 import { useRunSession } from './useRunSession'
 import { useRunSettingsPanel } from './useRunSettingsPanel'
 import RunMcpSection from './RunMcpSection.vue'
@@ -507,6 +508,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
               </Teleport>
             </div>
             <RunComposerChips :compact="compactChips" />
+            <LimitResumeChip v-if="currentRunId" :run-id="currentRunId" />
           </div>
 
           <div ref="toolbarEnd" class="ml-auto flex items-center gap-1.5 shrink-0">

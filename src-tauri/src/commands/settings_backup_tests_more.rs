@@ -742,3 +742,26 @@ async fn unreviewed_mcp_proposals_and_their_assignments_stay_out_of_a_backup() {
     let json = serde_json::to_string(&servers).unwrap();
     assert!(!json.contains("r1") && !json.contains("Add fs") && !json.contains("t2"), "{json}");
 }
+
+/// TR-06: "continue when the quota resets" travels like the quota stop switch, and
+/// not into a remote import; the run's arm itself (`limit_resume_at`) never does.
+#[tokio::test]
+async fn quota_auto_resume_travels_but_not_into_a_remote_import() {
+    use crate::commands::settings::set_setting;
+    let key = crate::runs::limit_resume::SETTING;
+    let db = test_db().await;
+    set_setting(&db, key, "true").await.unwrap();
+    let exported = collect_settings(&db).await.unwrap();
+    assert_eq!(exported.get(key).map(String::as_str), Some("true"));
+    assert!(!exported.keys().any(|k| k.contains("limit_resume_at")));
+
+    let target = test_db().await;
+    let mut report = ImportReport::default();
+    import_settings(&target, &settings_bundle(exported.clone()), false, &mut report).await;
+    assert_eq!(setting(&target, key).await.as_deref(), Some("true"));
+
+    let remote = test_db().await;
+    let mut report = ImportReport::default();
+    import_settings(&remote, &settings_bundle(exported), true, &mut report).await;
+    assert_eq!(setting(&remote, key).await, None);
+}

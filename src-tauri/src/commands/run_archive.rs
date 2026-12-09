@@ -138,6 +138,9 @@ pub(crate) async fn archive_tree(
         .await
         .map_err(err)?;
     tx.commit().await.map_err(err)?;
+    for id in &ids {
+        crate::runs::auto_send::cancel_pending(db, id).await;
+    }
     Ok(ids)
 }
 

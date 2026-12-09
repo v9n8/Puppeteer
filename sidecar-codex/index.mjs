@@ -61,6 +61,7 @@ import { createSubAgents } from './sub-agents.mjs'
 import { createTurnSummary } from './turn-summary.mjs'
 import { slashCatalogFor } from './slash-catalog.mjs'
 import { isSideTask } from './side-task.mjs'
+import { limitFields } from './limit-reset.mjs'
 import { verifyRound } from './verify-round.mjs'
 
 // --- Orphan guard ------------------------------------------------------------
@@ -1629,6 +1630,7 @@ function endTurn(p) {
     if (!turnErrorReported) ctrl('_puppeteer_error', { error: reason })
     Object.assign(result, { subtype: 'error_during_execution', is_error: true, errors: [reason] })
     if (p.turn.error?.codexErrorInfo) result.codex_error_info = p.turn.error.codexErrorInfo
+    Object.assign(result, limitFields(p.turn.error, new Date()))
   } else if (status === 'interrupted' && turnLimitHit) {
     // Stopped by MAX_TURNS: the broker says so and does not resume it.
     // A turn that ended on its own with its last allowed request is not this.

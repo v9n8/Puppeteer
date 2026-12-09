@@ -2,6 +2,7 @@ pub mod account_snapshot;
 pub mod account_switch;
 #[cfg(test)]
 mod agent_context_budget_tests;
+pub mod auto_send;
 pub mod auto_title;
 pub mod bg_tasks;
 pub mod bin_locations;
@@ -41,6 +42,8 @@ pub mod image_assets;
 pub mod interrupted;
 pub mod keep_awake;
 pub mod language_prompt;
+pub mod limit_detect;
+pub mod limit_resume;
 pub mod live_records;
 pub mod liveness;
 pub mod log_buf;

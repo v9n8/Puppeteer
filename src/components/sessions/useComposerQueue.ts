@@ -14,6 +14,7 @@ import { composerEmptyBesides, returnedDraft, returnPlace } from '@/lib/steerRet
 import { turnJustEnded } from '@/lib/backgroundTasks'
 import { codexUnsupportedSlash } from '@/lib/slashCommand'
 import type { EditSession } from '@/lib/editResend'
+import { shouldNoticeQuota, type LimitResumeInfo } from '@/lib/limitResume'
 import { useMessageQueueStore } from '@/stores/messageQueue'
 import type { ChatDraft } from '@/stores/chatDrafts'
 import type { RunSessionCore } from './useRunSessionCore'
@@ -37,7 +38,7 @@ export interface ComposerQueueDeps {
   draftQuotes: Ref<DraftQuote[]>
   sendMessage: (id: string, take: () => OutgoingMessage, steer?: boolean) => Promise<'sent' | 'declined' | 'failed' | 'returned'>
   budgetIsOver: (engine: string) => Promise<boolean>
-  showQuotaNotice: (engine: string) => Promise<boolean>
+  showQuotaNotice: (engine: string, runId?: string, info?: LimitResumeInfo | null) => Promise<boolean>
   focusComposer: () => void
   /** Put a draft into the composer without saving it as the session's draft. */
   applyComposerDraft: (draft: ChatDraft) => void
@@ -241,11 +242,14 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
   // (V3-36). Only the window that drains the queue tells, so a pop-out doesn't
   // tell twice. The queued message stays held.
   async function noticeQuota(runId: string, status: string) {
-    if (status !== 'done' && status !== 'cancelled') return
+    if (status !== 'done' && status !== 'cancelled' && status !== 'failed') return
     if (!(await ownsQueue(runId))) return
     const engine = loadedRunEngine.value || currentRun.value?.engine || effectiveEngine.value
-    if (!(await budgetIsOver(engine)) || currentRunId.value !== runId) return
-    if (await showQuotaNotice(engine)) focusComposer()
+    // The reset the app detected at the sidecar's exit, before this `run:done` (TR-06).
+    const info = await invoke<LimitResumeInfo>('get_limit_resume', { runId }).catch(() => null)
+    const over = status !== 'failed' && (await budgetIsOver(engine))
+    if (!shouldNoticeQuota(status, over, info) || currentRunId.value !== runId) return
+    if (await showQuotaNotice(engine, runId, info)) focusComposer()
   }
 
   // A chip's Send: now. While a turn runs it goes into that turn as a steer,

@@ -94,6 +94,7 @@ export const SETTINGS_SEARCH_ROWS: Record<SettingsSectionId, SearchRow[]> = {
     { id: 'limits-block5h', labelKey: 'settings.sessions.block5h', tab: 'quota', keywordsKey: kw('quota') },
     { id: 'limits-blockWeekly', labelKey: 'settings.sessions.blockWeekly', tab: 'quota', keywordsKey: kw('quota') },
     { id: 'limits-stopRunning', labelKey: 'settings.sessions.stopRunning', tab: 'quota', keywordsKey: kw('quota') },
+    { id: 'limits-autoResume', labelKey: 'limitResume.settingLabel', tab: 'quota', keywordsKey: kw('quota') },
     { id: 'limits-unattendedMaxTurns', labelKey: 'settings.sessions.unattendedMaxTurns', tab: 'unattended', keywordsKey: kw('limits') },
     { id: 'limits-unattendedMaxMinutes', labelKey: 'settings.sessions.unattendedMaxMinutes', tab: 'unattended', keywordsKey: kw('limits') },
     { id: 'limits-notify', labelKey: 'settings.sessions.notifyTitle', tab: 'notify', keywordsKey: kw('notify') },

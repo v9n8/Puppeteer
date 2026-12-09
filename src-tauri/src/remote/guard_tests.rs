@@ -68,6 +68,9 @@ fn everything_else_is_available_over_ipc() {
         "list_server_projects",
         "start_run",
         "send_user_message",
+        "arm_limit_resume",
+        "cancel_limit_resume",
+        "get_limit_resume",
         "save_pasted_image",
         "list_github_accounts",
         "create_github_account",
@@ -413,6 +416,8 @@ fn remote_settings_are_all_but_remote_controls_own_and_feature_switches() {
         "mcp_builtin_google_enabled",
         // Stopping running sessions at the quota block tier: local-only.
         "quota_stop_running",
+        // Continuing a session by itself after the quota resets (TR-06).
+        "quota_auto_resume",
         // The limits on unattended turns (AC-23), Remote Control starts included.
         "unattended_max_turns",
         "unattended_max_minutes",

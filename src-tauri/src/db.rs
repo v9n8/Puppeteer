@@ -119,6 +119,10 @@ mod drop_project_board_tests;
 mod run_codex_ran_mode_tests;
 
 #[cfg(test)]
+#[path = "db_run_limit_resume_tests.rs"]
+mod run_limit_resume_tests;
+
+#[cfg(test)]
 mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
     use sqlx::Row;

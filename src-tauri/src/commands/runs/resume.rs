@@ -190,6 +190,7 @@ pub(crate) async fn resume_run_with(
         project_defaults.permission_mode.as_deref(),
         &default_permission_mode,
     );
+    crate::runs::auto_send::note_launch(&run_id, &permission_mode);
     if let (Some(cst), Some(_)) = (&cst, &conductor_launch) {
         crate::conductor::launch_mode::remember(db.inner(), cst.inner(), &run_id, &permission_mode).await;
     }

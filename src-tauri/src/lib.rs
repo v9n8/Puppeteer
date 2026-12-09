@@ -272,6 +272,8 @@ pub fn run() {
             // Scheduled prompts (schedules::runner): a 30 s tick while the app runs;
             // it fires nothing while `orchestration.schedules` is off.
             schedules::runner::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
+            // TR-06: continue a session when its quota resets (armed runs only).
+            runs::limit_resume::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
 
             // Conductor: managed registry + loopback MCP server (session_* tools).
             // The server binds an ephemeral 127.0.0.1 port and records it in the

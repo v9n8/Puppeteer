@@ -292,6 +292,7 @@ pub(super) async fn on_line(
                                 }
                                 capture_session_id(&session_id_arc, &db_pool, &run_id, v).await;
                                 timing.on_event(now.into_std(), v);
+                                crate::runs::limit_detect::observe(run_id, engine, v);
                                 // Track the active model from the init event so it
                                 // can be stamped onto the usage row at turn end.
                                 if v.get("type").and_then(|x| x.as_str()) == Some("system")

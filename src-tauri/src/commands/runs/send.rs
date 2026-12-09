@@ -75,6 +75,7 @@ pub(crate) async fn send_user_message_inner(
     if text.is_empty() && payload.images.is_empty() {
         return Err("empty message".to_string());
     }
+    crate::runs::auto_send::cancel_pending(db, &payload.run_id).await;
     let quote_set = (!payload.quotes.is_empty()).then(|| {
         payload
             .quote_set
@@ -98,6 +99,9 @@ pub(crate) async fn send_user_message_inner(
             return Err(STOPPING_REFUSED.to_string());
         }
         let gate = &mut handle.turn_gate;
+        if gate.busy && crate::runs::auto_send::is_automatic() {
+            return Err(crate::runs::auto_send::RUNNING.to_string());
+        }
         if gate.busy {
             gate.queued.push_back(QueuedPrompt {
                 text: text.to_string(),
@@ -242,6 +246,7 @@ pub(crate) async fn steer_run_as(
     if text.is_empty() && payload.images.is_empty() {
         return Err("empty message".to_string());
     }
+    crate::runs::auto_send::cancel_pending(db, &payload.run_id).await;
     let mut id = steer_id.and_then(|s| uuid::Uuid::parse_str(s).ok()).unwrap_or_else(uuid::Uuid::new_v4).to_string();
     let (verdict, generation) = {
         let mut reg = registry.lock().await;

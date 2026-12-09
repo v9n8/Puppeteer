@@ -131,6 +131,7 @@ let permissionGranted = false
 let unlistenClick: UnlistenFn | null = null
 let unlistenScheduleFailed: UnlistenFn | null = null
 let unlistenScheduleClick: UnlistenFn | null = null
+let unlistenLimitSkipped: UnlistenFn | null = null
 let unsubscribeDone: (() => void) | null = null
 let unsubscribeReminder: (() => void) | null = null
 const notified = new Set<string>()
@@ -262,6 +263,29 @@ function notifyScheduleFailed(name: string, message: string) {
   })
 }
 
+// TR-06: an armed "continue when the quota resets" that did not go out (budget
+// guard, resume or send error). Sent focused or not, like a failed turn's: it
+// fired while nobody was typing. A skip the user caused stays silent.
+interface LimitSkipped { run_id?: string; project_id?: string; title?: string | null; reason?: string }
+function notifyLimitSkipped(e: LimitSkipped) {
+  if (!permissionGranted || !allowed('failed') || !e.run_id || !e.project_id) return
+  const reason = t(
+    e.reason === 'budget' ? 'limitResume.reasonBudget'
+      : e.reason === 'mode_unknown' ? 'limitResume.reasonModeUnknown'
+        : 'limitResume.reasonFailed',
+  )
+  invoke('show_run_finished_notification', {
+    title: t('limitResume.skippedTitle'),
+    body: t('limitResume.skippedBody', { title: e.title || projectName(e.project_id), reason }),
+    projectId: e.project_id,
+    runId: e.run_id,
+    openLabel: t('runNotify.open'),
+    sound: soundFor('failed'),
+  }).catch(() => {
+    // ignore — the session's composer no longer shows the arm
+  })
+}
+
 onMounted(async () => {
   try {
     permissionGranted = await isPermissionGranted()
@@ -305,6 +329,7 @@ onMounted(async () => {
     unlistenScheduleFailed = await listen<{ name?: string; message?: string }>(EVT_SCHEDULE_FAILED, (e) => {
       notifyScheduleFailed(e.payload?.name ?? '', e.payload?.message ?? '')
     })
+    unlistenLimitSkipped = await listen<LimitSkipped>('limit_resume:skipped', (e) => notifyLimitSkipped(e.payload ?? {}))
     unlistenScheduleClick = await listen('schedule-failed-notification-clicked', () => {
       getCurrentWindow()
         .setFocus()
@@ -323,6 +348,8 @@ onBeforeUnmount(() => {
   unlistenScheduleFailed = null
   unlistenScheduleClick?.()
   unlistenScheduleClick = null
+  unlistenLimitSkipped?.()
+  unlistenLimitSkipped = null
   unsubscribeDone?.()
   unsubscribeDone = null
   unsubscribeReminder?.()

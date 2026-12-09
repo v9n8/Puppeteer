@@ -31,6 +31,8 @@ const warnNotBelowBlock = computed(() => {
 // Stopping acts on the block thresholds, so it needs one of them set.
 const hasBlock = computed(() => blocks.value.some((block) => block > 0))
 const stopRunning = computed(() => settings.value.quota_stop_running === 'true')
+// TR-06: continue a session by itself once the quota that blocked it resets.
+const autoResume = computed(() => settings.value.quota_auto_resume === 'true')
 
 // Sub-tabs keep this section one screen tall. The choice is not saved.
 export type LimitsTab = 'context' | 'quota' | 'unattended' | 'notify'
@@ -120,6 +122,16 @@ const tabHint = computed(() => ({
           <p class="text-2xs leading-relaxed" :class="stopRunning ? 'text-warning' : 'text-muted-foreground'">{{ t('settings.sessions.stopRunningWarning') }}</p>
           <p v-if="!hasBlock" class="text-2xs text-muted-foreground leading-relaxed">{{ t('settings.sessions.stopRunningNoBlock') }}</p>
         </div>
+        <SettingsRow search-id="limits-autoResume" :label="t('limitResume.settingLabel')" :hint="t('limitResume.settingHint')">
+          <div class="flex min-[901px]:justify-end">
+            <ToggleSwitch
+              size="md"
+              :checked="autoResume"
+              :label="t('limitResume.settingLabel')"
+              @toggle="settings.quota_auto_resume = autoResume ? 'false' : 'true'"
+            />
+          </div>
+        </SettingsRow>
       </template>
   </Card>
 </template>
