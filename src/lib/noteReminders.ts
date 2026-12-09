@@ -90,14 +90,13 @@ export interface ReminderWords extends DeadlineWords {
 }
 
 /**
- * The notification: "Note due" / "{title} · {deadline}" for a regular note, "Secret note
- * due" / "{deadline}" for a secret one, whose title never leaves the vault.
+ * The labels of a reminder: the fixed title of its kind ("Note due" / "Secret note due") and the
+ * deadline label. Never note text: the backend builds the body from the stored note (its title and
+ * this deadline for a regular note, the deadline alone for a secret one).
  */
-export function reminderNotification(s: ReminderSource, words: ReminderWords, now: Date): { title: string; body: string } {
-  const label = deadlineLabel(s.due_date, s.due_time, now, words)
-  if (s.kind === 'secret') return { title: words.secretNoteDue, body: label }
-  const title = s.title?.trim()
-  return { title: words.noteDue, body: title ? `${title} · ${label}` : label }
+export function reminderText(s: ReminderSource, words: ReminderWords, now: Date): { heading: string; deadline: string } {
+  const heading = s.kind === 'secret' ? words.secretNoteDue : words.noteDue
+  return { heading, deadline: deadlineLabel(s.due_date, s.due_time, now, words) }
 }
 
 /** How long to wait before planning again: until the next reminder, at most MAX_TIMER_MS. */

@@ -41,6 +41,7 @@ pub mod mcp_setup;
 pub mod mcp_sources;
 pub mod memory;
 pub mod models;
+pub mod note_reminder_marks;
 pub mod note_reminders;
 pub mod notes;
 pub mod notifications;

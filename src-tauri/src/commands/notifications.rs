@@ -61,7 +61,29 @@ pub(crate) fn show_clickable(
         open_button_label(None),
         Some(DEFAULT_SOUND),
         on_click,
-    )
+    );
+}
+
+/// [`show_clickable`] that waits until the OS accepted or refused the
+/// notification: `Err` when `show()` failed (the click wait still runs on its
+/// own thread after an `Ok`).
+pub(crate) async fn show_clickable_checked(
+    app: AppHandle,
+    title: String,
+    body: String,
+    label: &'static str,
+    on_click: impl FnOnce(&AppHandle) + Send + 'static,
+) -> Result<(), String> {
+    let shown = show_notification(
+        app,
+        title,
+        body,
+        label,
+        open_button_label(None),
+        Some(DEFAULT_SOUND),
+        on_click,
+    );
+    shown.await.unwrap_or_else(|_| Err("notification thread ended".into()))
 }
 
 /// macOS's own notification sound: everything except run notifications.
@@ -99,7 +121,8 @@ fn show_notification(
     open_label: String,
     sound: Option<&'static str>,
     on_click: impl FnOnce(&AppHandle) + Send + 'static,
-) {
+) -> tokio::sync::oneshot::Receiver<Result<(), String>> {
+    let (shown_tx, shown_rx) = tokio::sync::oneshot::channel();
     // macOS needs a bundle identifier to own the notification via
     // NSUserNotificationCenter. Dev builds aren't bundled, so we borrow
     // Terminal's identity exactly like tauri-plugin-notification does.
@@ -156,6 +179,8 @@ fn show_notification(
 
         match notification.show() {
             Ok(handle) => {
+                // Nobody may wait for the answer (the unchecked callers).
+                let _ = shown_tx.send(Ok(()));
                 // Typed response, not `wait_for_action`: on Windows that one turns a
                 // body click into "__closed", so the click would never open anything.
                 let waited =
@@ -178,9 +203,11 @@ fn show_notification(
             }
             Err(err) => {
                 tracing::warn!("failed to show {label}: {err}");
+                let _ = shown_tx.send(Err(err.to_string()));
             }
         }
     });
+    shown_rx
 }
 
 /// The toast's AppUserModelID (`platform::toast_app_id`), worked out once.

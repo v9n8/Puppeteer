@@ -465,6 +465,7 @@ macro_rules! register_commands {
             show_schedule_failed_notification,
             commands::note_reminders::note_reminders_list,
             commands::note_reminders::note_reminder_fire,
+            commands::note_reminders::note_reminder_locked_fire,
             remote_set_config,
             remote_check_relay,
             remote_enable,

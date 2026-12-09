@@ -174,7 +174,20 @@ check(out['list-bad'].isError && out['list-bad'].text.includes('invalid_status')
 // AC-024: secret notes live in the Keychain vault; SQLite has no table for them and
 // the notes tools read nothing but SQLite.
 const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name);
-check(!tables.some((t) => /secret_note|vault/i.test(t)), 'SQLite has no secret notes table');
+// RV-24 keeps reminder bookkeeping for secret notes in two tables that hold only a sha256 key and
+// dates, never note content. Each is exempt from the name check only while its columns stay exactly these.
+const reminderTables = {
+  secret_note_reminder_marks: ['created_at', 'mark_key'],
+  secret_note_reminder_state: ['id', 'waiting_until'],
+};
+for (const [table, expected] of Object.entries(reminderTables)) {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name).sort();
+  check(same(columns, expected), `${table} has only its expected columns (no note content column)`);
+}
+check(
+  !tables.some((t) => !(t in reminderTables) && /secret_note|vault/i.test(t)),
+  'SQLite has no secret notes table',
+);
 const sources = ['lib/note-tools.mjs', 'lib/note-fields.mjs', 'lib/store.mjs'].map((f) => readFileSync(join(HERE, f), 'utf8'));
 check(
   sources.every((s) => !/child_process|keychain|secret_vault|security find/i.test(s.replace(/^\s*(\/\/|\*).*$/gm, ''))),

@@ -274,3 +274,54 @@ fn set_note_fields_is_open_to_a_controller_and_not_audited() {
     assert!(!is_local_only_command("set_note_fields"));
     assert!(!audited_command("set_note_fields"));
 }
+
+/// A temp-file WAL database (2 connections, 5 s busy timeout) and a second
+/// connection that holds its write lock, like `sidecar-mcp` mid-write.
+/// `runs::busy_db_tests` is private to `runs`, so the few lines are repeated here.
+async fn wal_db() -> (Db, sqlx::sqlite::SqliteConnectOptions, std::path::PathBuf) {
+    use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
+    let dir = std::env::temp_dir().join(format!("puppeteer-notes-tx-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let opts = SqliteConnectOptions::new()
+        .filename(dir.join("data.db"))
+        .create_if_missing(true)
+        .journal_mode(SqliteJournalMode::Wal);
+    let db = SqlitePoolOptions::new()
+        .max_connections(2)
+        .connect_with(opts.clone().busy_timeout(std::time::Duration::from_secs(5)))
+        .await
+        .unwrap();
+    sqlx::migrate!("./migrations").run(&db).await.unwrap();
+    (db, opts, dir)
+}
+
+#[tokio::test]
+async fn a_concurrent_write_is_not_undone() {
+    use sqlx::Connection;
+    let (db, opts, dir) = wal_db().await;
+    let id = add_note_inner(&db, "Ship", "", None, None).await.unwrap().id;
+
+    // The other writer has changed the priority but not committed yet.
+    let mut holder = sqlx::SqliteConnection::connect_with(&opts).await.unwrap();
+    sqlx::query("BEGIN IMMEDIATE").execute(&mut holder).await.unwrap();
+    sqlx::query("UPDATE notes SET priority = 1 WHERE id = ?").bind(&id).execute(&mut holder).await.unwrap();
+
+    let ours = {
+        let (db, id) = (db.clone(), id.clone());
+        tokio::spawn(async move { set_note_fields_inner(&db, &id, &patch(r#"{"status": "in_progress"}"#)).await })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    sqlx::query("COMMIT").execute(&mut holder).await.unwrap();
+    holder.close().await.unwrap();
+
+    let saved = tokio::time::timeout(std::time::Duration::from_secs(10), ours).await.expect("the save waits forever").unwrap().unwrap();
+    assert_eq!((saved.work.priority, saved.work.status.as_deref()), (Some(1), Some("in_progress")));
+    assert_eq!(stored(&db, &id).await.priority, Some(1), "the other write survives");
+
+    // A refused patch rolls back and leaves the lock free for the next write.
+    assert!(set_note_fields_inner(&db, &id, &patch(r#"{"priority": 9}"#)).await.is_err());
+    set_note_fields_inner(&db, &id, &patch(r#"{"status": "done"}"#)).await.unwrap();
+    assert_eq!(stored(&db, &id).await.priority, Some(1));
+    db.close().await;
+    let _ = std::fs::remove_dir_all(dir);
+}

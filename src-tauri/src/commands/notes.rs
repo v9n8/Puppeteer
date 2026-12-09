@@ -102,8 +102,8 @@ pub async fn list_notes_inner(
     Ok(rows.iter().map(row_to_note).collect())
 }
 
-/// One note by id.
-pub async fn get_note(db: &Db, id: &str) -> Result<Note, String> {
+/// One note by id (from the pool or inside a transaction).
+pub async fn get_note<'e, E: sqlx::SqliteExecutor<'e>>(db: E, id: &str) -> Result<Note, String> {
     let row = sqlx::query(&format!(
         "SELECT n.id, n.title, n.content, n.project_id, n.position, n.created_at, n.updated_at, \
          n.due_date, n.due_time, n.priority, n.status, {} FROM notes n WHERE n.id = ?",
@@ -224,8 +224,12 @@ pub async fn set_note_fields(db: State<'_, Db>, id: String, patch: NoteWorkPatch
     set_note_fields_inner(db.inner(), &id, &patch).await
 }
 
+/// Read, patch and write in one `BEGIN IMMEDIATE` transaction: a concurrent
+/// writer (`sidecar-mcp`) is waited for and merged on, never undone. An error
+/// drops the transaction, which rolls it back.
 pub async fn set_note_fields_inner(db: &Db, id: &str, patch: &NoteWorkPatch) -> Result<Note, String> {
-    let current = get_note(db, id).await?;
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
+    let current = get_note(&mut *tx, id).await?;
     if patch.is_empty() {
         return Ok(current);
     }
@@ -247,10 +251,12 @@ pub async fn set_note_fields_inner(db: &Db, id: &str, patch: &NoteWorkPatch) -> 
     .bind(&work.due_date)
     .bind(&work.due_time)
     .bind(id)
-    .execute(db)
+    .execute(&mut *tx)
     .await
     .map_err(|e| e.to_string())?;
-    get_note(db, id).await
+    let note = get_note(&mut *tx, id).await?;
+    tx.commit().await.map_err(|e| e.to_string())?;
+    Ok(note)
 }
 
 /// Link or unlink a note from a project. Pass `None` to clear the link. Session

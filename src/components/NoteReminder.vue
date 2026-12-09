@@ -11,10 +11,10 @@ import { ITEM_CHANGED } from '@/lib/itemWindow'
 import { SECRET_VAULT_EVENT } from '@/lib/secretVault'
 import { openNotes } from '@/lib/secretNotesWindow'
 import {
-  MAX_TIMER_MS, nextTimerDelay, parseLeadMinutes, planReminders, reminderNotification, type ReminderWords,
+  MAX_TIMER_MS, nextTimerDelay, parseLeadMinutes, planReminders, reminderText, type ReminderWords,
 } from '@/lib/noteReminders'
 import {
-  NOTE_REMINDER_CLICKED, noteReminderFire, noteRemindersList, type NoteReminderClicked,
+  NOTE_REMINDER_CLICKED, noteReminderFire, noteReminderLockedFire, noteRemindersList, type NoteReminderClicked,
 } from '@/lib/noteRemindersApi'
 
 /**
@@ -96,16 +96,25 @@ async function plan() {
   const now = new Date()
   const lead = parseLeadMinutes(appSettings.settings?.[LEAD_KEY])
   const due = planReminders(sources, lead, now, true)
-  // Without permission nothing is fired, so nothing is marked: a later grant still reminds.
-  // A grant made after mount (System Settings) is picked up here without a restart.
-  if (due.fireNow.length && !permissionGranted) permissionGranted = await permissionNow()
+  // Read before every batch: without permission nothing is fired, so nothing is marked, and a
+  // grant or revoke made after mount (System Settings) counts from the next pass, no restart.
+  permissionGranted = await permissionNow()
   if (permissionGranted) {
-    for (const s of due.fireNow) {
-      const { title, body } = reminderNotification(s, words(), now)
+    if (features.isOn('productivity.secret_vault')) {
       try {
-        await noteReminderFire(s, title, body)
+        await noteReminderLockedFire(t('noteReminders.secretNoteDue'), t('noteReminders.secretLockedBody'))
+      } catch (e) {
+        // `stale`: the vault was unlocked, nothing waits or it was already said this start.
+        if (String(e) !== 'stale') console.warn('[NoteReminder] locked reminder failed', e)
+      }
+    }
+    for (const s of due.fireNow) {
+      const { heading, deadline } = reminderText(s, words(), now)
+      try {
+        await noteReminderFire(s, heading, deadline)
       } catch (e) {
         // `stale`: the note changed since the list; the next pass sees it as it is now.
+        // `notify_failed`: not marked, so the next pass tries again.
         if (String(e) !== 'stale') console.warn('[NoteReminder] fire failed', e)
       }
     }

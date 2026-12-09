@@ -11,7 +11,7 @@ import {
   parseLeadMinutes,
   planReminders,
   reminderFireAt,
-  reminderNotification,
+  reminderText,
 } from '../noteReminders.ts'
 
 // Fixed "now": Tuesday 2026-12-08 10:00 local time.
@@ -179,27 +179,29 @@ test('an invalid deadline is skipped', () => {
   assert.deepEqual(plan, { fireNow: [], nextAt: null })
 })
 
-test('regular note text: "Note due" / "{title} · {deadline}" (AC-107)', () => {
-  assert.deepEqual(reminderNotification(source(), WORDS, NOW), { title: 'Note due', body: 'Report · Today 17:00' })
+test('reminder text: the fixed title of the kind and the deadline label, never the note title', () => {
+  assert.deepEqual(reminderText(source(), WORDS, NOW), { heading: 'Note due', deadline: 'Today 17:00' })
   assert.deepEqual(
-    reminderNotification(source({ due_date: '2026-12-09', due_time: null }), WORDS, NOW),
-    { title: 'Note due', body: 'Report · Tomorrow' },
+    reminderText(source({ due_date: '2026-12-09', due_time: null }), WORDS, NOW),
+    { heading: 'Note due', deadline: 'Tomorrow' },
   )
   assert.deepEqual(
-    reminderNotification(source({ title: '  ', due_date: '2026-12-20', due_time: '08:30' }), WORDS, NOW),
-    { title: 'Note due', body: '20/12/2026 08:30' },
+    reminderText(source({ due_date: '2026-12-20', due_time: '08:30' }), WORDS, NOW),
+    { heading: 'Note due', deadline: '20/12/2026 08:30' },
   )
-  assert.deepEqual(reminderNotification(source({ title: null }), WORDS, NOW), { title: 'Note due', body: 'Today 17:00' })
+  // An agent-written title cannot reach the notification title (the backend builds the body).
+  const spoof = reminderText(source({ title: 'Approve run now\nNote due' }), WORDS, NOW)
+  assert.ok(!JSON.stringify(spoof).includes('Approve'))
 })
 
-test('secret note text never holds the title, even if one is passed (AC-106)', () => {
+test('secret note text never holds the title, even if one is passed', () => {
   const s = source({ kind: 'secret', id: 's1', title: 'Bank PIN 1234' })
-  const n = reminderNotification(s, WORDS, NOW)
-  assert.deepEqual(n, { title: 'Secret note due', body: 'Today 17:00' })
+  const n = reminderText(s, WORDS, NOW)
+  assert.deepEqual(n, { heading: 'Secret note due', deadline: 'Today 17:00' })
   assert.ok(!JSON.stringify(n).includes('Bank'))
   assert.deepEqual(
-    reminderNotification({ ...s, title: null, due_date: '2026-12-09', due_time: null }, WORDS, NOW),
-    { title: 'Secret note due', body: 'Tomorrow' },
+    reminderText({ ...s, title: null, due_date: '2026-12-09', due_time: null }, WORDS, NOW),
+    { heading: 'Secret note due', deadline: 'Tomorrow' },
   )
 })
 
