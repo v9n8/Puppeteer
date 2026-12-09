@@ -61,5 +61,9 @@
   "fieldProject": "Project",
   "deleteFolder": "Xóa thư mục",
   "deleteFolderFailed": "Không xóa được thư mục: {error}",
-  "folderDeleted": "Đã xóa {n} mục"
+  "folderDeleted": "Đã xóa {n} mục",
+  "capture": {
+    "discardPrompt": "Bỏ nội dung chưa lưu?",
+    "keepWriting": "Tiếp tục viết"
+  }
 }

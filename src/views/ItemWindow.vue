@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // THE capture window — "New note" (opened via lib/itemWindow,
-// `?itemWindow=1&mode=create&…`): QuickCaptureForm; it stays open so several
-// thoughts can be captured in a row.
+// `?itemWindow=1&mode=create&…`): QuickCaptureForm. Cancel (or Esc) and a
+// successful save both close it and clear the draft; Cancel asks first when
+// there is text to lose.
 //
 // Reading and editing an existing note happen on the Notes screen
 // (lib/secretNotesWindow). This window saves straight to the shared SQLite DB
@@ -16,6 +17,7 @@ import { Button, ConfirmModal, ToastHost } from '@/components/ui'
 import WindowPinButton from '@/components/WindowPinButton.vue'
 import QuickCaptureForm from '@/components/QuickCaptureForm.vue'
 import { useQuickCapture } from '@/composables/useQuickCapture'
+import { useConfirm } from '@/composables/useConfirm'
 import { useFloatingWindow } from '@/composables/useFloatingWindow'
 import {
   ITEM_CHANGED,
@@ -30,7 +32,8 @@ import { useFeaturesStore } from '@/stores/features'
 
 const { t } = useI18n()
 // This is its own webview, so it gets its own copy of the capture state.
-const { openCapture, setContext, adoptDraft } = useQuickCapture()
+const { openCapture, setContext, adoptDraft, clearDraft } = useQuickCapture()
+const { confirm } = useConfirm()
 // Floats above other apps while focused; pin to keep it on top deliberately.
 const { pinned, togglePin } = useFloatingWindow()
 
@@ -63,8 +66,30 @@ watch(
 const features = useFeaturesStore()
 const allOff = computed(() => features.loaded && !features.allows('item.note'))
 
+// Long enough to read the "Note saved" toast before the window goes with it.
+const CLOSE_AFTER_SAVE_MS = 700
+
+function closeWindow() {
+  clearDraft()
+  getCurrentWindow().close().catch(() => { /* outside the Tauri shell */ })
+}
+
+async function cancel() {
+  if (formRef.value?.saving) return
+  if (formRef.value?.canSubmit) {
+    const discard = await confirm({
+      message: t('item.capture.discardPrompt'),
+      cancelLabel: t('item.capture.keepWriting'),
+      confirmLabel: t('item.confirm.discard'),
+    })
+    if (!discard) return
+  }
+  closeWindow()
+}
+
 function onSaved() {
-  emit(ITEM_CHANGED, { kind: 'note' })
+  // Close once the other windows have been told to refetch.
+  emit(ITEM_CHANGED, { kind: 'note' }).finally(() => window.setTimeout(closeWindow, CLOSE_AFTER_SAVE_MS))
 }
 
 onMounted(async () => {
@@ -121,12 +146,15 @@ onBeforeUnmount(() => {
         <WindowPinButton class="ml-auto" :pinned="pinned" @toggle="togglePin" />
       </div>
 
-      <QuickCaptureForm ref="formRef" @saved="onSaved" />
+      <QuickCaptureForm ref="formRef" @saved="onSaved" @dismiss="cancel" />
     </div>
 
-    <!-- Submit bar: the shortcut on the left, the capture form's submit on the right. -->
+    <!-- Submit bar: the shortcut on the left, Cancel and the capture form's submit on the right. -->
     <div class="flex shrink-0 items-center gap-2 border-t border-border bg-card px-3 py-2.5">
       <span class="mr-auto text-2xs text-muted-foreground">⌘/Ctrl + Enter</span>
+      <Button variant="outline" size="sm" :disabled="formRef?.saving" @click="cancel">
+        {{ t('common.cancel') }}
+      </Button>
       <Button
         variant="primary"
         size="sm"

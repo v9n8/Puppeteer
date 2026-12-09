@@ -45,8 +45,8 @@ test('notes off, vault on: Secret only, no switch', () => {
   assert.deepEqual(scopeOptions(VAULT_ONLY), [])
 })
 
-test('both on: the switch offers Regular, All, Secret in that order', () => {
-  assert.deepEqual(scopeOptions(BOTH), ['regular', 'all', 'secret'])
+test('both on: the switch offers All, Regular, Secret in that order', () => {
+  assert.deepEqual(scopeOptions(BOTH), ['all', 'regular', 'secret'])
   for (const scope of ['regular', 'all', 'secret']) assert.equal(allowedScope(scope, BOTH), scope)
 })
 

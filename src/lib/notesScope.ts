@@ -40,7 +40,7 @@ export function allowedScope(scope: NotesScope, on: NotesFeatures): NotesScope {
 
 /** The scopes the switch offers; none (no switch) when only one is possible. */
 export function scopeOptions(on: NotesFeatures): NotesScope[] {
-  return on.notesOn && on.vaultOn ? ['regular', 'all', 'secret'] : []
+  return on.notesOn && on.vaultOn ? ['all', 'regular', 'secret'] : []
 }
 
 function first(v: unknown): string | null {

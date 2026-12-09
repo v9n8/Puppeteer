@@ -3,13 +3,15 @@
 // same layout and controls:
 //
 //   title (click → edit) / updated · encrypted in the vault
-//   right [Project ▾] | 👁 Reveal / Hide · ⧉ Copy · ✎ Edit · ⋯ (Delete)
+//   right 👁 Reveal / Hide · ⧉ Copy · ✎ Edit · ⋯ (Delete)
 //
 // While editing (or writing a new note), the actions give way to Cancel · Save
 // (⌘/Ctrl+Enter / Esc do the same inside the fields).
 //
-// Under it, a saved note's work fields (status · priority · deadline): they come with
-// the note's metadata, so changing one needs neither Reveal nor edit mode.
+// Under it, a saved note's fields (project · status · priority · deadline, the
+// NoteFieldRow grid): they come with the note's metadata, so changing one needs
+// neither Reveal nor edit mode. A new note has no grid yet, so its [Project ▾]
+// stays in the header row.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Copy, Eye, EyeOff, MoreHorizontal, Pencil, Trash2 } from 'lucide-vue-next'
@@ -85,15 +87,17 @@ const metaTitle = computed(() => {
       </div>
 
       <div class="flex min-w-0 items-center gap-1.5">
-        <div class="w-[11rem] min-w-[5.5rem] shrink">
-          <ProjectSelect
-            :model-value="projectId"
-            variant="outline"
-            size="sm"
-            @update:model-value="emit('setProject', $event)"
-          />
-        </div>
-        <div class="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+        <template v-if="!note">
+          <div class="w-[11rem] min-w-[5.5rem] shrink">
+            <ProjectSelect
+              :model-value="projectId"
+              variant="outline"
+              size="sm"
+              @update:model-value="emit('setProject', $event)"
+            />
+          </div>
+          <div class="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+        </template>
 
         <template v-if="editing">
           <Button variant="outline" size="sm" class="shrink-0" @click="emit('cancelEdit')">
@@ -164,6 +168,16 @@ const metaTitle = computed(() => {
         </template>
       </div>
     </div>
-    <NoteFieldRow v-if="note" class="px-5 pb-3" :fields="fields" @patch="emit('setFields', $event)" />
+    <NoteFieldRow v-if="note" class="px-5 pb-3" :fields="fields" @patch="emit('setFields', $event)">
+      <template #project>
+        <label class="block text-2xs font-medium text-muted-foreground">{{ t('item.fieldProject') }}</label>
+        <ProjectSelect
+          :model-value="projectId"
+          variant="outline"
+          size="sm"
+          @update:model-value="emit('setProject', $event)"
+        />
+      </template>
+    </NoteFieldRow>
   </div>
 </template>

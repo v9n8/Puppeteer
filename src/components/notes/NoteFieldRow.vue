@@ -1,6 +1,8 @@
 <script setup lang="ts">
-// A note's work fields as one row of labelled controls: Status · Priority · Deadline.
-// Shared by regular notes (ItemFields) and secret notes (SecretNoteHeader). Every
+// A note's work fields as a 2-column grid of labelled controls: an optional Project
+// row (the `project` slot, full width), Status | Priority, then Deadline (full width).
+// Shared by regular notes (ItemFields), secret notes (SecretNoteHeader) and the new
+// note forms (QuickCaptureForm, NoteFieldsSection). Every
 // pick emits a patch of the keys that changed, so the host saves at once — there
 // is no edit mode. "None" on Status / Priority clears the field (null); the
 // deadline's × buttons clear the date (and with it the time) or the time alone.
@@ -34,7 +36,8 @@ const NONE = ''
 
 const statusOptions = computed(() => [
   { value: NONE, label: t('noteFields.statuses.none') },
-  ...NOTE_STATUSES.map((s) => ({ value: s, label: t(`noteFields.statuses.${s}`) })),
+  // A divider sets "None" apart from the task states under it.
+  ...NOTE_STATUSES.map((s, i) => ({ value: s, label: t(`noteFields.statuses.${s}`), separator: i === 0 })),
 ])
 
 const priorityOptions = computed(() => [
@@ -64,8 +67,11 @@ function setPriority(value: string) {
 </script>
 
 <template>
-  <div class="flex flex-wrap items-end gap-x-2.5 gap-y-2">
-    <div class="w-44 min-w-0 space-y-1">
+  <div class="grid max-w-md grid-cols-2 gap-x-2.5 gap-y-2">
+    <div v-if="$slots.project" class="col-span-2 min-w-0 space-y-1">
+      <slot name="project" />
+    </div>
+    <div class="min-w-0 space-y-1">
       <label class="block text-2xs font-medium text-muted-foreground">{{ t('noteFields.status') }}</label>
       <AppSelect
         :model-value="fields.status ?? NONE"
@@ -77,7 +83,7 @@ function setPriority(value: string) {
         @update:model-value="setStatus"
       />
     </div>
-    <div class="w-32 min-w-0 space-y-1">
+    <div class="min-w-0 space-y-1">
       <label class="block text-2xs font-medium text-muted-foreground">{{ t('noteFields.priority') }}</label>
       <AppSelect
         :model-value="fields.priority === null ? NONE : String(fields.priority)"
@@ -93,7 +99,7 @@ function setPriority(value: string) {
         </template>
       </AppSelect>
     </div>
-    <div class="min-w-0 space-y-1">
+    <div class="col-span-2 min-w-0 space-y-1">
       <label class="block text-2xs font-medium text-muted-foreground">{{ t('noteFields.deadline') }}</label>
       <DeadlineField
         :due-date="fields.due_date"

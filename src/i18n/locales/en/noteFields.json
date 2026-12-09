@@ -8,7 +8,7 @@
     "todo": "To do",
     "in_progress": "In progress",
     "done": "Done",
-    "none": "Note (not a task)"
+    "none": "None"
   },
   "priorities": {
     "p1": "1 · High",

@@ -5,8 +5,9 @@
 // The draft it edits lives in useQuickCapture, not here, so re-rendering
 // doesn't discard a half-written capture. Saving writes straight to the shared
 // SQLite DB via the store and emits `saved` so the host can announce the change
-// to the main window. The optional task fields go in a second write after the
-// note exists (add_note stays as it is).
+// to the main window. Project and the optional task fields sit in one inline
+// grid (NoteFieldRow); the task fields go in a second write after the note
+// exists (add_note stays as it is).
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Input, Textarea, AppSelect } from '@/components/ui'
@@ -15,8 +16,8 @@ import { useNotesStore } from '@/stores/notes'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuickCapture } from '@/composables/useQuickCapture'
 import { isImeKey } from '@/lib/imeKey'
-import { EMPTY_WORK, patchFor, type NoteWorkFields } from '@/lib/noteWork'
-import NoteFieldsSection from '@/components/notes/NoteFieldsSection.vue'
+import { EMPTY_WORK, patchFor, type NoteFieldsPatch, type NoteWorkFields } from '@/lib/noteWork'
+import NoteFieldRow from '@/components/notes/NoteFieldRow.vue'
 
 const props = withDefaults(defineProps<{ autofocus?: boolean }>(), { autofocus: true })
 
@@ -53,6 +54,10 @@ const effectiveRunId = computed(() =>
 )
 
 const canSubmit = computed(() => noteTitle.value.trim().length > 0 || noteContent.value.trim().length > 0)
+
+function applyFields(patch: NoteFieldsPatch) {
+  fields.value = { ...fields.value, ...patch }
+}
 
 function focusFirstField() {
   if (!props.autofocus) return
@@ -120,21 +125,23 @@ defineExpose({ submit, canSubmit, saving, focus: focusFirstField })
       :placeholder="t('item.notePlaceholder')"
     />
 
-    <!-- Project link (pre-selected from the capture context) -->
-    <div class="shrink-0 space-y-1">
-      <label class="block text-2xs font-medium text-muted-foreground">
-        {{ t('item.projectLabel') }}
-      </label>
-      <AppSelect
-        v-model="projectId"
-        :options="projectOptions"
-        :placeholder="t('item.noProject')"
-      />
-      <p v-if="effectiveRunId" class="text-2xs text-muted-foreground/80">
-        {{ t('item.runLinked') }}
-      </p>
-    </div>
-
-    <NoteFieldsSection v-model="fields" class="shrink-0" />
+    <NoteFieldRow :fields="fields" class="shrink-0" @patch="applyFields">
+      <!-- Project link (pre-selected from the capture context) -->
+      <template #project>
+        <label class="block text-2xs font-medium text-muted-foreground">
+          {{ t('item.projectLabel') }}
+        </label>
+        <AppSelect
+          v-model="projectId"
+          :options="projectOptions"
+          variant="outline"
+          size="sm"
+          :placeholder="t('item.noProject')"
+        />
+        <p v-if="effectiveRunId" class="text-2xs text-muted-foreground/80">
+          {{ t('item.runLinked') }}
+        </p>
+      </template>
+    </NoteFieldRow>
   </div>
 </template>

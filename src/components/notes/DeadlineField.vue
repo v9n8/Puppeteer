@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // A note's deadline: a date and an optional time. The time needs a date, so its field is
 // off without one, and clearing the date clears the time too (the backend rule,
-// src-tauri/src/note_work.rs). Every change emits both keys.
+// src-tauri/src/note_work.rs). Every change emits both keys. It fills its row: the
+// date stretches, the time keeps TimePicker's own 112 px.
 import { useI18n } from 'vue-i18n'
 import DatePicker from '@/components/ui/DatePicker.vue'
 import TimePicker from '@/components/ui/TimePicker.vue'
@@ -31,8 +32,9 @@ function setTime(value: string) {
 </script>
 
 <template>
-  <div class="inline-flex items-center gap-1.5">
+  <div class="flex w-full items-center gap-2">
     <DatePicker
+      class="min-w-0 flex-1"
       :model-value="dueDate ?? ''"
       :disabled="disabled"
       :placeholder="t('noteFields.date')"
@@ -40,6 +42,7 @@ function setTime(value: string) {
       @update:model-value="setDate"
     />
     <TimePicker
+      class="shrink-0"
       :model-value="dueTime ?? ''"
       :disabled="disabled || !dueDate"
       :aria-label="t('noteFields.time')"

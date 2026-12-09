@@ -61,5 +61,9 @@
   "fieldProject": "Project",
   "deleteFolder": "Delete folder",
   "deleteFolderFailed": "Could not delete the folder: {error}",
-  "folderDeleted": "Deleted {n} item | Deleted {n} items"
+  "folderDeleted": "Deleted {n} item | Deleted {n} items",
+  "capture": {
+    "discardPrompt": "Discard unsaved text?",
+    "keepWriting": "Keep writing"
+  }
 }
