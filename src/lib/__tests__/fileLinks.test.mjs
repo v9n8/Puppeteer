@@ -7,8 +7,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import MarkdownIt from 'markdown-it'
 import {
-  codePathCandidate, createPathChecker, findPlainPaths, hrefFileRef, linkTargetPath, matchProjectFile, parseLineRef,
-  splitLineRef,
+  codePathCandidate, createPathChecker, findPlainPaths, hrefFileRef, isAbsolute, linkTargetPath, matchProjectFile,
+  parseLineRef, splitLineRef,
 } from '../fileLinks.ts'
 
 const FILES = new Set(['src/a.ts', 'src/lib/b.ts', 'docs/README.md', 'README.md', 'x/dup.ts', 'y/dup.ts'])
@@ -122,7 +122,7 @@ test('findPlainPaths: the forms a sentence names a file in', () => {
 test('findPlainPaths: what must not read as a path', () => {
   for (const text of [
     'array.map(fn)', 'version 1.2.3', 'e.g. this', 'https://example.com/a/b.ts', 'http://x.io/README.md',
-    'www.example.com', 'foo.tsz', 'foo.ts-bar', '~/notes/a.md', 'C:/x/a.ts', 'just words',
+    'www.example.com', 'foo.tsz', 'foo.ts-bar', '~/notes/a.md', 'just words',
   ]) {
     assert.deepEqual(found(text), [], text)
   }
@@ -136,6 +136,53 @@ test('codePathCandidate: an inline-code path the project list may not know', () 
   for (const raw of ['', 'pnpm build:vite', 'array.map', 'v1.2.3', 'x'.repeat(198) + '.ts']) {
     assert.equal(codePathCandidate(raw), null, raw)
   }
+})
+
+test('isAbsolute: a POSIX path or a Windows drive path', () => {
+  for (const p of ['/a', 'C:\\a', 'c:/a']) assert.equal(isAbsolute(p), true, p)
+  for (const p of ['a/b', './a', '~/a', 'C:a', '\\\\server\\share\\a', '']) assert.equal(isAbsolute(p), false, p)
+})
+
+test('findPlainPaths: Windows absolute paths', () => {
+  assert.deepEqual(found('see C:\\repo\\src\\a.ts now'), [['C:\\repo\\src\\a.ts', 'C:\\repo\\src\\a.ts', null]])
+  assert.deepEqual(found('see C:/repo/src/a.ts now'), [['C:/repo/src/a.ts', 'C:/repo/src/a.ts', null]])
+  assert.deepEqual(found('c:\\x\\a.ts'), [['c:\\x\\a.ts', 'c:\\x\\a.ts', null]])
+  for (const suffix of [':12', ':12:5', ':12-20', '#L12']) {
+    assert.deepEqual(found(`at C:\\repo\\a.ts${suffix} ok`), [[`C:\\repo\\a.ts${suffix}`, 'C:\\repo\\a.ts', 12]], suffix)
+  }
+  for (const text of ['in C:\\a.ts.', '(C:\\a.ts)']) {
+    const [p] = findPlainPaths(text)
+    assert.equal(text.slice(p.start, p.end), 'C:\\a.ts', text)
+  }
+})
+
+test('findPlainPaths: Windows forms that must not link', () => {
+  for (const text of [
+    'https://x/C:/a.ts', 'file:///C:/a.ts', '\\\\server\\share\\a.ts', '\\\\?\\C:\\a.ts', 'C:a.ts',
+    'C:\\Program Files\\a.ts', 'xC:\\a.ts',
+  ]) {
+    assert.deepEqual(found(text), [], text)
+  }
+})
+
+test('matchProjectFile: a Windows root matches any case and either separator', () => {
+  const win = (raw, root = 'C:\\repo') => matchProjectFile(raw, FILES, root)
+  assert.equal(win('C:\\repo\\src\\a.ts'), 'src/a.ts')
+  assert.equal(win('c:/REPO/src\\a.ts:12'), 'src/a.ts')
+  assert.equal(win('C:\\repo\\src\\a.ts', 'C:/repo/'), 'src/a.ts')
+  assert.equal(win('C:\\other\\src\\a.ts'), null)
+  assert.equal(match('/users/me/proj/src/a.ts'), null) // a POSIX root stays case-sensitive
+})
+
+test('codePathCandidate: a Windows path in backticks', () => {
+  assert.equal(codePathCandidate('C:\\repo\\a.ts:12'), 'C:\\repo\\a.ts')
+})
+
+test('FileViewer does not prefix the project to a Windows absolute path', () => {
+  const src = readFileSync(new URL('../../components/FileViewer.vue', import.meta.url), 'utf8')
+  assert.match(src, /import \{[^}]*\bisAbsolute\b[^}]*\} from '@\/lib\/fileLinks'/)
+  assert.match(src, /const abs = isAbsolute\(path\) \?/)
+  assert.doesNotMatch(src, /path\.startsWith\('\/'\) \? path :/)
 })
 
 test('createPathChecker: one batched call per tick, cached, split at the cap', async () => {

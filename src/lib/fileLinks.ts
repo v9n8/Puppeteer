@@ -5,6 +5,13 @@
 // Trailing punctuation a path picks up from the sentence around it.
 export const TRAILING_PUNCT = /[)\].,:;'"`]+$/
 
+const WIN_ABS_RE = /^[a-z]:[\\/]/i
+
+/** An absolute path: POSIX `/…` or a Windows drive path `C:\…` / `C:/…` (not UNC, not drive-relative `C:a`). */
+export function isAbsolute(path: string): boolean {
+  return path.startsWith('/') || WIN_ABS_RE.test(path)
+}
+
 /** A path with the line it points at, when the reference named one. */
 export interface FileRef {
   path: string
@@ -32,8 +39,7 @@ export function matchProjectFile(raw: string, fileSet: Set<string>, root?: strin
   if (!raw || raw.length > 200 || /\s/.test(raw)) return null
   let token = splitLineRef(raw.trim().replace(TRAILING_PUNCT, '')).path
   if (token.startsWith('./')) token = token.slice(2)
-  const rootPrefix = root ? root.replace(/\/+$/, '') + '/' : null
-  if (rootPrefix && token.startsWith(rootPrefix)) token = token.slice(rootPrefix.length)
+  token = stripRoot(token, root)
   if (!token) return null
   if (fileSet.has(token)) return token
   // Basename / suffix match: unambiguous tail like `dir/file.ts`.
@@ -51,6 +57,18 @@ export function matchProjectFile(raw: string, fileSet: Set<string>, root?: strin
     if (hit) return hit
   }
   return null
+}
+
+// Under a Windows root the drive letter and folder names compare case-insensitively
+// and `\` equals `/`; a POSIX root stays exact. A token outside the root comes back as is.
+function stripRoot(token: string, root?: string | null): string {
+  if (!root) return token
+  const win = WIN_ABS_RE.test(root)
+  const norm = (s: string) => (win ? s.replace(/\\/g, '/') : s)
+  const prefix = norm(root).replace(/\/+$/, '') + '/'
+  const t = norm(token)
+  const hit = win ? t.toLowerCase().startsWith(prefix.toLowerCase()) : t.startsWith(prefix)
+  return hit ? t.slice(prefix.length) : token
 }
 
 /** Extract a target line number from a `#L42` / `#42` / `:42` / `:42:7` / `:42-50` reference. */
@@ -82,7 +100,7 @@ export function hrefFileRef(href: string): FileRef | null {
  * link path is returned as written.
  */
 export function linkTargetPath(fromFile: string, linkPath: string): string {
-  if (/^(\/|[a-z]:[\\/])/i.test(linkPath)) return linkPath
+  if (isAbsolute(linkPath)) return linkPath
   const parts = fromFile.split('/').slice(0, -1)
   for (const seg of linkPath.split('/')) {
     if (seg === '' || seg === '.') continue
@@ -114,15 +132,16 @@ const PATH_EXTENSIONS = new Set([
   'tf', 'hcl', 'gradle', 'cmake', 'mk', 'ipynb', 'wasm',
 ])
 
-// A URL is matched first only so its path part is skipped. A path: optional
-// `/`, `./` or `../` lead, `dir/` segments (a leading dot allowed: `.github/`),
-// a file name with an extension, then an optional line reference
+// A URL is matched first only so its path part is skipped. A path: either a
+// Windows drive lead (`C:\` or `C:/`) with `dir\` or `dir/` segments, or an
+// optional `/`, `./` or `../` lead with `dir/` segments (a leading dot allowed:
+// `.github/`); then a file name with an extension and an optional line reference
 // (`:12`, `:12:5`, `:12-20`, `#L12`, `#L12-L20`).
 const PLAIN_PATH_RE =
-  /([a-z][a-z0-9+.-]*:\/\/[^\s<>"'`]+)|((?:\/|(?:\.{1,2}\/)+)?(?:\.?[\w@+-][\w.@+-]*\/)*\.?[\w@+-][\w.@+-]*\.([a-z0-9]+)(?::\d+(?::\d+)?(?:-\d+)?|#L\d+(?:-L?\d+)?)?)/gi
+  /([a-z][a-z0-9+.-]*:\/\/[^\s<>"'`]+)|((?:[a-z]:[\\/](?:\.?[\w@+-][\w.@+-]*[\\/])*|(?:\/|(?:\.{1,2}\/)+)?(?:\.?[\w@+-][\w.@+-]*\/)*)\.?[\w@+-][\w.@+-]*\.([a-z0-9]+)(?::\d+(?::\d+)?(?:-\d+)?|#L\d+(?:-L?\d+)?)?)/gi
 
 // A path glued to these is part of something else: `~/x.ts` (no home
-// expansion), `C:/x.ts`, `host:/x.ts`, the tail of a longer token.
+// expansion), `C:a.ts`, `host:/x.ts`, `\\server\x.ts`, the tail of a longer token.
 const PATH_GLUE_BEFORE = /[\w.@/:~\\-]/
 const PATH_GLUE_AFTER = /[\w/@+\\-]/
 

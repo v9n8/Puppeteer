@@ -37,7 +37,7 @@ import { useProjectsStore } from '@/stores/projects'
 import { applyMermaidFence, vMermaid } from '@/lib/mermaid'
 import { dropRemoteMediaAttr, guardMarkdownImages } from '@/lib/markdownImages'
 import { vCopyCode } from '@/lib/copyCode'
-import { matchProjectFile, hrefFileRef, linkTargetPath, decorateFileLinks } from '@/lib/fileLinks'
+import { matchProjectFile, hrefFileRef, isAbsolute, linkTargetPath, decorateFileLinks } from '@/lib/fileLinks'
 import { loadFontPrefs } from '@/lib/appFonts'
 
 const props = withDefaults(defineProps<{
@@ -648,7 +648,7 @@ async function load() {
   const projPath = props.projectPath
   const path = props.path
   if (!projPath || !path) return
-  const abs = path.startsWith('/') ? path : `${projPath}/${path}`
+  const abs = isAbsolute(path) ? path : `${projPath}/${path}`
   curPath.value = path
   curLine.value = props.line ?? null
   absPath.value = abs
