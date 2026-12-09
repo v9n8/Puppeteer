@@ -66,6 +66,9 @@ const dropdownStyle = ref<Record<string, string>>({})
 
 // Keep in sync with the list's max-height below.
 const MAX_DROPDOWN_HEIGHT = 240
+// The menu grows to its longest label (never narrower than the trigger), up to this.
+const MAX_DROPDOWN_WIDTH = 320
+const VIEWPORT_MARGIN = 8
 
 function updatePosition() {
   const el = triggerRef.value
@@ -77,25 +80,21 @@ function updatePosition() {
   // above — so a composer pinned to the bottom of the screen isn't clipped.
   const openUp = spaceBelow < MAX_DROPDOWN_HEIGHT && spaceAbove > spaceBelow
   // The compact sizes are narrower than their option labels.
-  const minMenuWidth = props.size === 'xs' || props.size === 'chip' ? '12rem' : null
+  const minMenuWidth = props.size === 'xs' || props.size === 'chip' ? `max(${rect.width}px, 12rem)` : `${rect.width}px`
   const available = Math.max(120, (openUp ? spaceAbove : spaceBelow) - 8)
-  dropdownStyle.value = openUp
-    ? {
-        position: 'fixed',
-        bottom: `${window.innerHeight - rect.top + 4}px`,
-        left: `${rect.left}px`,
-        width: `${rect.width}px`,
-        ...(minMenuWidth ? { minWidth: minMenuWidth } : {}),
-        maxHeight: `${Math.min(MAX_DROPDOWN_HEIGHT, available)}px`,
-      }
-    : {
-        position: 'fixed',
-        top: `${rect.bottom + 4}px`,
-        left: `${rect.left}px`,
-        width: `${rect.width}px`,
-        ...(minMenuWidth ? { minWidth: minMenuWidth } : {}),
-        maxHeight: `${Math.min(MAX_DROPDOWN_HEIGHT, available)}px`,
-      }
+  // A menu wider than its trigger can pass the window's right edge: shift it left.
+  // Measured once rendered (`open` calls this again after the list mounts).
+  const menuWidth = listRef.value?.offsetWidth ?? 0
+  const left = Math.max(VIEWPORT_MARGIN, Math.min(rect.left, window.innerWidth - menuWidth - VIEWPORT_MARGIN))
+  dropdownStyle.value = {
+    position: 'fixed',
+    ...(openUp ? { bottom: `${window.innerHeight - rect.top + 4}px` } : { top: `${rect.bottom + 4}px` }),
+    left: `${left}px`,
+    width: 'max-content',
+    minWidth: minMenuWidth,
+    maxWidth: `${MAX_DROPDOWN_WIDTH}px`,
+    maxHeight: `${Math.min(MAX_DROPDOWN_HEIGHT, available)}px`,
+  }
 }
 
 const selectedOption = computed(() =>
@@ -116,7 +115,10 @@ function open() {
   highlightedIndex.value = props.options.findIndex(o => !o.header && o.value === props.modelValue)
   if (highlightedIndex.value < 0) highlightedIndex.value = props.options.findIndex(o => !o.header)
   updatePosition()
-  nextTick(() => scrollHighlightedIntoView())
+  nextTick(() => {
+    updatePosition()
+    scrollHighlightedIntoView()
+  })
 }
 
 function close() {
@@ -226,6 +228,7 @@ watch(isOpen, (val) => {
       :aria-haspopup="'listbox'"
       :aria-expanded="isOpen"
       :aria-label="ariaLabel ?? displayLabel"
+      :title="displayLabel"
       class="flex w-full items-center border transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
       :class="[
         selectSize[size],
@@ -321,7 +324,7 @@ watch(isOpen, (val) => {
                 >
                   <Star :class="size === 'md' ? 'h-3.5 w-3.5' : 'h-3 w-3'" fill="currentColor" />
                 </span>
-                <span class="truncate">{{ option.label }}</span>
+                <span class="min-w-0 break-words">{{ option.label }}</span>
               </span>
               <span v-if="option.description" class="truncate text-2xs leading-tight text-muted-foreground">
                 {{ option.description }}

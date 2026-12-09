@@ -315,9 +315,9 @@ onUnmounted(() => {
       <AppSelect v-model="projectId" :options="projectOptions" class="w-[150px]" :aria-label="t('storageCleanup.selection.filter.project')" />
       <AppSelect v-model="bucket" :options="bucketOptions" class="w-[170px]" :aria-label="t('storageCleanup.selection.filter.time')" />
       <template v-if="bucket === 'custom'">
-        <DatePicker v-model="customFrom" :relative="false" :placeholder="t('storageCleanup.selection.filter.from')" />
+        <DatePicker v-model="customFrom" :placeholder="t('storageCleanup.selection.filter.from')" />
         <span class="text-xs text-muted-foreground">–</span>
-        <DatePicker v-model="customTo" :relative="false" :placeholder="t('storageCleanup.selection.filter.to')" />
+        <DatePicker v-model="customTo" :placeholder="t('storageCleanup.selection.filter.to')" />
       </template>
     </div>
     <p v-if="orderError" class="text-xs text-destructive mt-3">{{ t('storageCleanup.selection.filter.orderError') }}</p>

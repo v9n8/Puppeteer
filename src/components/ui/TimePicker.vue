@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // On-brand time picker (hours + minutes only), the partner of DatePicker. v-model is a
-// local `HH:mm` string, '' = no time. The field takes typed `H:mm` / `HH:mm` on blur or
-// Enter (anything else reverts); the clock opens two scrolling columns, 00–23 and 00–59,
+// local `HH:mm` string, '' = no time. The field masks digits as they are typed (`2001` →
+// `20:01`) and commits on blur or Enter; an impossible time stays in the field with an
+// error and the value is kept. The clock opens two scrolling columns, 00–23 and 00–59,
 // whose pick is applied by OK and dropped by Esc or a click outside.
 import { computed, nextTick, ref, useAttrs, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -10,6 +11,7 @@ import { Clock, X } from 'lucide-vue-next'
 import { cn } from '@/lib/utils'
 import { useEscapeClose } from '@/composables/useEscapeClose'
 import { normalizeTime } from '@/lib/noteWork'
+import { backspaceMasked, commitTime, maskTime } from '@/lib/datePickerInput'
 import Button from './Button.vue'
 import { controlHeight, controlSize, fieldBase, type ControlSize } from './controlStyles'
 import * as s from './calendarStyles'
@@ -40,21 +42,33 @@ const two = (n: number) => String(n).padStart(2, '0')
 
 /** What the field shows while typing; committed on blur / Enter. */
 const draft = ref(props.modelValue)
-watch(() => props.modelValue, (v) => { draft.value = v })
+const invalid = ref(false)
+watch(() => props.modelValue, (v) => {
+  draft.value = v
+  invalid.value = false
+})
 
 const showClear = computed(() => props.clearable && !!props.modelValue && !props.disabled)
 
 function set(value: string) {
   draft.value = value
+  invalid.value = false
   if (value !== props.modelValue) emit('update:modelValue', value)
 }
 
 function commitDraft() {
-  const typed = draft.value.trim()
-  if (!typed && props.clearable) return set('')
-  const time = normalizeTime(typed)
-  if (time) set(time)
-  else draft.value = props.modelValue
+  const typed = commitTime(draft.value)
+  if (!typed.ok) invalid.value = true
+  else if (typed.value || props.clearable) set(typed.value)
+  else set(props.modelValue)
+}
+
+function onInput(e: Event) {
+  const el = e.target as HTMLInputElement
+  const masked = maskTime(el.value)
+  el.value = masked
+  draft.value = masked
+  invalid.value = false
 }
 
 // ── Popover: the two columns hold a pending pick until OK ────────────────
@@ -122,7 +136,13 @@ function onColumnKey(e: KeyboardEvent, column: 'h' | 'm') {
 }
 
 function onInputKey(e: KeyboardEvent) {
-  if (e.key === 'Enter') {
+  const el = e.target as HTMLInputElement
+  const caretAtEnd = el.selectionStart === el.value.length && el.selectionEnd === el.selectionStart
+  if (e.key === 'Backspace' && caretAtEnd && el.value.endsWith(':')) {
+    // The auto-inserted `:` goes with the digit before it.
+    e.preventDefault()
+    draft.value = backspaceMasked(el.value, ':')
+  } else if (e.key === 'Enter') {
     e.preventDefault()
     commitDraft()
   } else if (e.key === 'ArrowDown' && !open.value) {
@@ -132,7 +152,10 @@ function onInputKey(e: KeyboardEvent) {
 }
 
 const inputClass = computed(() =>
-  cn(fieldBase, controlSize[props.size], controlHeight[props.size], 'pl-8 tabular-nums', showClear.value && 'pr-7'),
+  cn(
+    fieldBase, controlSize[props.size], controlHeight[props.size], 'pl-8 tabular-nums', showClear.value && 'pr-7',
+    invalid.value && s.fieldError,
+  ),
 )
 const columnClass =
   'relative h-48 w-12 overflow-y-auto rounded-md p-0.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
@@ -144,41 +167,46 @@ const cellClass = (selected: boolean) => cn(
 
 <template>
   <PopoverRoot v-model:open="open">
-    <span :class="cn('relative inline-flex w-28', attrs.class as string | undefined)">
-      <PopoverTrigger as-child>
-        <button
-          type="button"
+    <span :class="cn('inline-flex w-28 flex-col gap-1', attrs.class as string | undefined)">
+      <span class="relative inline-flex w-full">
+        <PopoverTrigger as-child>
+          <button
+            type="button"
+            :disabled="disabled"
+            class="absolute left-1.5 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            :title="t('dateTimePicker.chooseTime')"
+            :aria-label="t('dateTimePicker.chooseTime')"
+          >
+            <Clock class="h-3.5 w-3.5" />
+          </button>
+        </PopoverTrigger>
+        <input
+          v-bind="{ ...attrs, class: undefined }"
+          :value="draft"
+          type="text"
+          inputmode="numeric"
+          autocomplete="off"
+          maxlength="5"
           :disabled="disabled"
-          class="absolute left-1.5 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-          :title="t('dateTimePicker.chooseTime')"
-          :aria-label="t('dateTimePicker.chooseTime')"
+          :placeholder="t('dateTimePicker.timePlaceholder')"
+          :aria-invalid="invalid || undefined"
+          :class="inputClass"
+          @input="onInput"
+          @blur="commitDraft"
+          @keydown="onInputKey"
+        />
+        <button
+          v-if="showClear"
+          type="button"
+          :class="s.clearButton"
+          :title="t('dateTimePicker.clear')"
+          :aria-label="t('dateTimePicker.clear')"
+          @click="set('')"
         >
-          <Clock class="h-3.5 w-3.5" />
+          <X class="h-3.5 w-3.5" />
         </button>
-      </PopoverTrigger>
-      <input
-        v-bind="{ ...attrs, class: undefined }"
-        v-model="draft"
-        type="text"
-        inputmode="numeric"
-        autocomplete="off"
-        maxlength="5"
-        :disabled="disabled"
-        :placeholder="t('dateTimePicker.timePlaceholder')"
-        :class="inputClass"
-        @blur="commitDraft"
-        @keydown="onInputKey"
-      />
-      <button
-        v-if="showClear"
-        type="button"
-        :class="s.clearButton"
-        :title="t('dateTimePicker.clear')"
-        :aria-label="t('dateTimePicker.clear')"
-        @click="set('')"
-      >
-        <X class="h-3.5 w-3.5" />
-      </button>
+      </span>
+      <span v-if="invalid" :class="s.fieldErrorText" role="alert">{{ t('dateTimePicker.timeInvalid') }}</span>
     </span>
     <PopoverPortal>
       <PopoverContent align="start" :side-offset="6" :class="s.popoverContent">

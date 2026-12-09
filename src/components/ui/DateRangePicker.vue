@@ -14,7 +14,9 @@ import type { DateValue } from '@internationalized/date'
 import { CalendarRange, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { cn } from '@/lib/utils'
 import { useEscapeClose } from '@/composables/useEscapeClose'
-import { dateToYmd, formatDateRange, intlLocale, todayDate, ymdToDate } from '@/lib/dateValue'
+import { useWeekStart } from '@/composables/useWeekStart'
+import { WEEKDAY_KEYS, radixWeekStartsOn, weekdayOrder } from '@/lib/calendarGrid'
+import { dateToYmd, formatDateRange, intlLocale, localeMondayIndex, todayDate, ymdToDate } from '@/lib/dateValue'
 import type { ControlSize } from './controlStyles'
 import * as s from './calendarStyles'
 
@@ -42,6 +44,13 @@ const { t, locale } = useI18n()
 const attrs = useAttrs()
 const open = ref(false)
 useEscapeClose(open)
+const weekStart = useWeekStart()
+
+// radix counts `weekStartsOn` from the locale's first weekday; our labels are per column.
+const radixWeekStart = computed(() => radixWeekStartsOn(weekStart.value, localeMondayIndex(locale.value)))
+const weekdayLabels = computed(() =>
+  weekdayOrder(weekStart.value).map((dow) => ({ dow, label: t(`dateTimePicker.weekdays.${WEEKDAY_KEYS[dow]}`) })),
+)
 
 const range = computed(() => ({ start: ymdToDate(props.from), end: ymdToDate(props.to) }))
 const minValue = computed(() => ymdToDate(props.min))
@@ -98,13 +107,13 @@ function onUpdate(v: Draft) {
     <PopoverPortal>
       <PopoverContent align="start" :side-offset="6" :class="s.popoverContent">
         <RangeCalendarRoot
-          v-slot="{ weekDays, grid }"
+          v-slot="{ grid }"
           :model-value="draft"
           :default-placeholder="firstMonth"
           :min-value="minValue"
           :max-value="maxValue"
           :locale="intlLocale(locale)"
-          :week-starts-on="1"
+          :week-starts-on="radixWeekStart"
           :number-of-months="2"
           weekday-format="short"
           fixed-weeks
@@ -119,7 +128,11 @@ function onUpdate(v: Draft) {
             <RangeCalendarGrid v-for="month in grid" :key="month.value.toString()" :class="s.calendarGrid">
               <RangeCalendarGridHead>
                 <RangeCalendarGridRow>
-                  <RangeCalendarHeadCell v-for="d in weekDays" :key="d" :class="s.calendarHeadCell">{{ d }}</RangeCalendarHeadCell>
+                  <RangeCalendarHeadCell
+                    v-for="d in weekdayLabels"
+                    :key="d.dow"
+                    :class="cn(s.calendarHeadCell, d.dow === 0 && s.sundayHeadCell)"
+                  >{{ d.label }}</RangeCalendarHeadCell>
                 </RangeCalendarGridRow>
               </RangeCalendarGridHead>
               <RangeCalendarGridBody>

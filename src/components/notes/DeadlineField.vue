@@ -32,7 +32,7 @@ function setTime(value: string) {
 </script>
 
 <template>
-  <div class="flex w-full items-center gap-2">
+  <div class="flex w-full items-start gap-2">
     <DatePicker
       class="min-w-0 flex-1"
       :model-value="dueDate ?? ''"

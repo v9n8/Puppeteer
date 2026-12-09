@@ -5,7 +5,7 @@ import { controlHeight, controlSize } from './controlStyles'
 
 /** Trigger button: same box as AppSelect's default variant. */
 export const pickerTrigger = (size: keyof typeof controlSize) => [
-  'inline-flex items-center gap-2 rounded-md border border-border bg-background text-foreground transition-colors cursor-pointer select-none',
+  'inline-flex items-center gap-2 rounded-md border border-input bg-card text-foreground transition-colors cursor-pointer select-none',
   'hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
   'disabled:opacity-50 disabled:cursor-not-allowed data-[state=open]:border-ring data-[state=open]:ring-1 data-[state=open]:ring-ring',
   controlSize[size],
@@ -27,8 +27,27 @@ export const calendarNav =
   'hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ' +
   'disabled:opacity-30 disabled:pointer-events-none'
 export const calendarGrid = 'w-full border-collapse select-none'
-export const calendarHeadCell = 'h-7 w-8 text-2xs font-medium uppercase text-muted-foreground'
+export const calendarHeadCell = 'h-7 w-8 whitespace-nowrap text-2xs font-medium text-muted-foreground'
 export const calendarCell = 'p-0 text-center'
+
+/** Head cell of Sunday, wherever the week start puts it. */
+export const sundayHeadCell = 'text-destructive/70'
+
+/** Typed field with an error (DatePicker, TimePicker). */
+export const fieldError = 'border-destructive focus:border-destructive focus:ring-destructive/15'
+export const fieldErrorText = 'text-2xs leading-tight text-destructive'
+
+/** Day of CalendarMonth (DatePicker's own grid, so plain flags instead of radix data-*). */
+export const monthDay = (d: { selected: boolean; today: boolean; inMonth: boolean }) => [
+  'inline-flex h-8 w-8 items-center justify-center rounded-md text-xs tabular-nums transition-colors cursor-pointer',
+  'focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:text-muted-foreground/30',
+  d.selected
+    ? 'bg-primary text-primary-foreground hover:bg-primary'
+    : [
+        'hover:bg-accent',
+        d.today ? 'font-semibold text-primary ring-1 ring-inset ring-primary' : d.inMonth ? 'text-foreground' : 'text-muted-foreground/45',
+      ],
+]
 
 const cellBase =
   'relative inline-flex h-8 w-8 items-center justify-center text-xs text-foreground transition-colors cursor-pointer ' +

@@ -1,20 +1,22 @@
 <script setup lang="ts">
-// On-brand single-date picker (replaces native <input type="date">, whose
-// popup ignores the app theme). v-model is a local `YYYY-MM-DD` string.
-import { computed, ref, useAttrs } from 'vue'
+// On-brand single-date field (replaces native <input type="date">, whose popup ignores
+// the app theme). v-model is a local `YYYY-MM-DD` string. The date is typed in the
+// language's format (vi DD/MM/YYYY, en YYYY-MM-DD) with a live mask, or picked in the
+// popover the field opens; a typed date is committed on Enter / blur.
+import { computed, ref, useAttrs, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import {
-  PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent,
-  CalendarRoot, CalendarHeader, CalendarHeading, CalendarPrev, CalendarNext,
-  CalendarGrid, CalendarGridHead, CalendarGridBody, CalendarGridRow,
-  CalendarHeadCell, CalendarCell, CalendarCellTrigger,
-} from 'radix-vue'
-import type { DateValue } from '@internationalized/date'
-import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-vue-next'
+import { PopoverRoot, PopoverAnchor, PopoverPortal, PopoverContent } from 'radix-vue'
+import { CalendarDays, X } from 'lucide-vue-next'
 import { cn } from '@/lib/utils'
 import { useEscapeClose } from '@/composables/useEscapeClose'
-import { dateToYmd, formatDate, intlLocale, todayDate, ymdToDate } from '@/lib/dateValue'
-import type { ControlSize } from './controlStyles'
+import { useWeekStart } from '@/composables/useWeekStart'
+import { WEEKDAY_KEYS, monthOf, todayYmd, weekdayOf, type YearMonth } from '@/lib/calendarGrid'
+import {
+  DATE_PATTERNS, backspaceMasked, dateFieldFormat, dateSeparator, formatDateInput, inYmdRange, maskDate,
+  parseDateInput,
+} from '@/lib/datePickerInput'
+import { controlHeight, controlSize, fieldBase, type ControlSize } from './controlStyles'
+import CalendarMonth from './CalendarMonth.vue'
 import * as s from './calendarStyles'
 
 defineOptions({ inheritAttrs: false })
@@ -26,16 +28,13 @@ const props = withDefaults(defineProps<{
   max?: string
   size?: ControlSize
   disabled?: boolean
-  /** Prefix "Today" / "Yesterday" to the label when applicable. */
-  relative?: boolean
-  /** Label while no date is picked (default "Pick a date"). */
+  /** Accessible name of the field (default "Pick a date"); the visible placeholder is the format. */
   placeholder?: string
-  /** Show a × that sets the value to `''` while a date is picked. */
+  /** Show a × that sets the value to `''` while a date is picked; an emptied field then clears too. */
   clearable?: boolean
 }>(), {
   size: 'sm',
   disabled: false,
-  relative: true,
   clearable: false,
 })
 
@@ -43,120 +42,202 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
 const { t, locale } = useI18n()
 const attrs = useAttrs()
+const weekStart = useWeekStart()
+
+const fmt = computed(() => dateFieldFormat(locale.value))
+const text = ref('')
+const invalid = ref(false)
+watch([() => props.modelValue, fmt], () => {
+  text.value = formatDateInput(props.modelValue, fmt.value)
+  invalid.value = false
+}, { immediate: true })
+
+/** The typed text as a date, while it is complete and real. */
+const typed = computed(() => parseDateInput(text.value, fmt.value))
+const weekdayHint = computed(() => {
+  const ymd = parseDateInput(props.modelValue, 'ymd')
+  return ymd ? t(`dateTimePicker.weekdays.${WEEKDAY_KEYS[weekdayOf(ymd)]}`) : ''
+})
+
+function set(ymd: string) {
+  invalid.value = false
+  text.value = formatDateInput(ymd, fmt.value)
+  if (ymd !== props.modelValue) emit('update:modelValue', ymd)
+}
+
+/** Invalid text stays in the field with the error; the stored value does not change. */
+function commitText() {
+  if (!text.value.trim()) return set(props.clearable ? '' : props.modelValue)
+  const ymd = typed.value
+  if (ymd && inYmdRange(ymd, props.min, props.max)) set(ymd)
+  else invalid.value = true
+}
+
+// ── Popover ──────────────────────────────────────────────────────────────
 const open = ref(false)
 useEscapeClose(open)
+const month = ref<YearMonth>(monthOf(todayYmd()))
+const field = ref<HTMLElement | null>(null)
+const input = ref<HTMLInputElement | null>(null)
+const panel = ref<HTMLElement | null>(null)
+const calendar = ref<InstanceType<typeof CalendarMonth> | null>(null)
 
-const value = computed(() => ymdToDate(props.modelValue))
-const minValue = computed(() => ymdToDate(props.min))
-const maxValue = computed(() => ymdToDate(props.max))
-
-const label = computed(() => {
-  const d = value.value
-  if (!d) return props.placeholder ?? t('common.date.pick')
-  const now = todayDate()
-  const sameYear = d.year === now.year
-  const text = formatDate(d, locale.value, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    ...(sameYear ? {} : { year: 'numeric' }),
-  })
-  if (!props.relative) return text
-  if (d.compare(now) === 0) return `${t('common.date.today')} · ${text}`
-  if (d.compare(now.subtract({ days: 1 })) === 0) return `${t('common.date.yesterday')} · ${text}`
-  return text
+watch(open, (isOpen) => {
+  if (isOpen) {
+    month.value = monthOf(typed.value || props.modelValue || todayYmd())
+    return
+  }
+  // Esc from the grid: give focus back to the field instead of <body>.
+  if (panel.value?.contains(document.activeElement)) focusField()
 })
 
-const todayDisabled = computed(() => {
-  const now = todayDate()
-  return (!!maxValue.value && now.compare(maxValue.value) > 0)
-    || (!!minValue.value && now.compare(minValue.value) < 0)
-})
+// Refocusing the field after a pick must not reopen the popover.
+let quietFocus = false
+function focusField() {
+  quietFocus = true
+  input.value?.focus()
+  quietFocus = false
+}
 
-function select(d: DateValue | undefined) {
-  // Clicking the selected day again yields undefined — keep the current value.
-  if (!d) return
-  emit('update:modelValue', dateToYmd(d))
+function openPopover() {
+  if (!props.disabled) open.value = true
+}
+
+function onFocus() {
+  if (!quietFocus) openPopover()
+}
+
+function onInput(e: Event) {
+  const el = e.target as HTMLInputElement
+  const masked = maskDate(el.value, fmt.value)
+  el.value = masked
+  text.value = masked
+  invalid.value = false
+  if (typed.value) month.value = monthOf(typed.value)
+}
+
+function onKeydown(e: KeyboardEvent) {
+  const el = e.target as HTMLInputElement
+  const sep = dateSeparator(fmt.value)
+  const caretAtEnd = el.selectionStart === el.value.length && el.selectionEnd === el.selectionStart
+  if (e.key === 'Backspace' && caretAtEnd && el.value.endsWith(sep)) {
+    e.preventDefault()
+    text.value = backspaceMasked(el.value, sep)
+  } else if (e.key === 'Enter') {
+    e.preventDefault()
+    commitText()
+    open.value = false
+  } else if (e.key === 'ArrowDown') {
+    e.preventDefault()
+    if (open.value) calendar.value?.focusGrid()
+    else openPopover()
+  }
+}
+
+/** Focus moving between the field and the popover is not "leaving". */
+function leaves(e: FocusEvent): boolean {
+  const to = e.relatedTarget as Node | null
+  return !to || !(field.value?.contains(to) || panel.value?.contains(to))
+}
+
+function onBlur(e: FocusEvent) {
+  if (!leaves(e)) return
+  commitText()
   open.value = false
 }
-function pickToday() {
-  select(todayDate())
+
+function onPanelFocusOut(e: FocusEvent) {
+  if (leaves(e)) commitText()
 }
-function clear() {
-  emit('update:modelValue', '')
+
+/** Clicks on the field itself are not "outside" the popover it anchors. */
+function onInteractOutside(e: Event) {
+  if (field.value?.contains(e.target as Node)) e.preventDefault()
 }
+
+function pick(ymd: string) {
+  set(ymd)
+  focusField()
+  open.value = false
+}
+
+const inputClass = computed(() => cn(
+  fieldBase, controlSize[props.size], controlHeight[props.size], 'pl-8 tabular-nums',
+  props.clearable ? 'pr-12' : 'pr-8',
+  invalid.value && s.fieldError,
+))
 </script>
 
 <template>
-  <PopoverRoot v-model:open="open">
-    <!-- The × is a sibling of the trigger (a button cannot hold a button), so a
-         clearable picker gets a wrapper; without `clearable` the markup is unchanged. -->
-    <span v-if="clearable" :class="cn('relative inline-flex', attrs.class as string | undefined)">
-      <PopoverTrigger as-child>
-        <button type="button" :disabled="disabled" :class="cn(s.pickerTrigger(size), 'w-full', modelValue && 'pr-7')">
-          <CalendarDays class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <span class="truncate">{{ label }}</span>
-        </button>
-      </PopoverTrigger>
-      <button
-        v-if="modelValue && !disabled"
-        type="button"
-        :class="s.clearButton"
-        :title="t('dateTimePicker.clear')"
-        :aria-label="t('dateTimePicker.clear')"
-        @click="clear"
-      >
-        <X class="h-3.5 w-3.5" />
-      </button>
-    </span>
-    <PopoverTrigger v-else as-child>
-      <button type="button" :disabled="disabled" :class="cn(s.pickerTrigger(size), attrs.class as string | undefined)">
-        <CalendarDays class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        <span class="truncate">{{ label }}</span>
-      </button>
-    </PopoverTrigger>
-    <PopoverPortal>
-      <PopoverContent align="start" :side-offset="6" :class="s.popoverContent">
-        <CalendarRoot
-          v-slot="{ weekDays, grid }"
-          :model-value="value"
-          :min-value="minValue"
-          :max-value="maxValue"
-          :locale="intlLocale(locale)"
-          :week-starts-on="1"
-          weekday-format="short"
-          fixed-weeks
-          @update:model-value="select"
-        >
-          <CalendarHeader :class="s.calendarHeader">
-            <CalendarPrev :class="s.calendarNav"><ChevronLeft class="h-4 w-4" /></CalendarPrev>
-            <CalendarHeading :class="s.calendarHeading" />
-            <CalendarNext :class="s.calendarNav"><ChevronRight class="h-4 w-4" /></CalendarNext>
-          </CalendarHeader>
-          <CalendarGrid v-for="month in grid" :key="month.value.toString()" :class="s.calendarGrid">
-            <CalendarGridHead>
-              <CalendarGridRow>
-                <CalendarHeadCell v-for="d in weekDays" :key="d" :class="s.calendarHeadCell">{{ d }}</CalendarHeadCell>
-              </CalendarGridRow>
-            </CalendarGridHead>
-            <CalendarGridBody>
-              <CalendarGridRow v-for="(week, i) in month.rows" :key="i">
-                <CalendarCell v-for="d in week" :key="d.toString()" :date="d" :class="s.calendarCell">
-                  <CalendarCellTrigger :day="d" :month="month.value" :class="s.dayCell" />
-                </CalendarCell>
-              </CalendarGridRow>
-            </CalendarGridBody>
-          </CalendarGrid>
-        </CalendarRoot>
-        <div class="mt-2 flex justify-end border-t border-border/60 pt-2">
+  <span :class="cn('inline-flex w-40 flex-col gap-1', attrs.class as string | undefined)">
+    <PopoverRoot v-model:open="open">
+      <PopoverAnchor as-child>
+        <span ref="field" class="relative inline-flex w-full">
+          <CalendarDays class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <input
+            ref="input"
+            v-bind="{ ...attrs, class: undefined }"
+            :value="text"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            :maxlength="DATE_PATTERNS[fmt].length"
+            :disabled="disabled"
+            :placeholder="DATE_PATTERNS[fmt]"
+            :aria-label="(attrs['aria-label'] as string | undefined) ?? placeholder ?? t('common.date.pick')"
+            :aria-invalid="invalid || undefined"
+            :aria-expanded="open"
+            aria-haspopup="dialog"
+            :class="inputClass"
+            @input="onInput"
+            @keydown="onKeydown"
+            @focus="onFocus"
+            @click="openPopover"
+            @blur="onBlur"
+          />
+          <span
+            v-if="weekdayHint"
+            :class="cn('pointer-events-none absolute top-1/2 -translate-y-1/2 text-2xs text-muted-foreground', clearable ? 'right-7' : 'right-2.5')"
+          >{{ weekdayHint }}</span>
           <button
+            v-if="clearable && modelValue && !disabled"
             type="button"
-            :disabled="todayDisabled"
-            class="rounded-md px-2 py-1 text-xs text-primary transition-colors cursor-pointer hover:bg-accent disabled:opacity-40 disabled:pointer-events-none"
-            @click="pickToday"
-          >{{ t('common.date.today') }}</button>
-        </div>
-      </PopoverContent>
-    </PopoverPortal>
-  </PopoverRoot>
+            :class="s.clearButton"
+            :title="t('dateTimePicker.clear')"
+            :aria-label="t('dateTimePicker.clear')"
+            @click="set('')"
+          >
+            <X class="h-3.5 w-3.5" />
+          </button>
+        </span>
+      </PopoverAnchor>
+      <PopoverPortal>
+        <PopoverContent
+          align="start"
+          :side-offset="6"
+          :class="cn(s.popoverContent, 'p-0')"
+          @open-auto-focus.prevent
+          @close-auto-focus.prevent
+          @interact-outside="onInteractOutside"
+        >
+          <!-- mousedown.prevent: clicking the calendar keeps focus (and the typed text) in the field. -->
+          <div ref="panel" class="p-3" @mousedown.prevent @focusout="onPanelFocusOut">
+            <CalendarMonth
+              ref="calendar"
+              v-model:month="month"
+              :selected="typed || modelValue"
+              :min="min"
+              :max="max"
+              :week-start="weekStart"
+              @pick="pick"
+              @today="pick(todayYmd())"
+            />
+          </div>
+        </PopoverContent>
+      </PopoverPortal>
+    </PopoverRoot>
+    <span v-if="invalid" :class="s.fieldErrorText" role="alert">
+      {{ t('dateTimePicker.dateInvalid', { format: DATE_PATTERNS[fmt] }) }}
+    </span>
+  </span>
 </template>

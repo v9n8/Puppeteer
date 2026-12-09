@@ -1,6 +1,6 @@
 // Bridge between the app's local `YYYY-MM-DD` strings and the
 // `@internationalized/date` values radix-vue's Calendar components expect.
-import { CalendarDate, DateFormatter, getLocalTimeZone, parseDate, today } from '@internationalized/date'
+import { CalendarDate, DateFormatter, getDayOfWeek, getLocalTimeZone, parseDate, today } from '@internationalized/date'
 
 /** Parse a `YYYY-MM-DD` string; returns undefined for empty / malformed input. */
 export function ymdToDate(ymd: string | null | undefined): CalendarDate | undefined {
@@ -24,6 +24,11 @@ export function todayDate(): CalendarDate {
 /** App locale (`en` | `vi`) → BCP 47 tag used by Intl + radix-vue. */
 export function intlLocale(locale: string): string {
   return locale === 'vi' ? 'vi-VN' : 'en-US'
+}
+
+/** Monday's index in the locale's week as `@internationalized/date` counts it (vi-VN 0, en-US 1). */
+export function localeMondayIndex(locale: string): number {
+  return getDayOfWeek(new CalendarDate(2026, 11, 30), intlLocale(locale))
 }
 
 export function formatDate(

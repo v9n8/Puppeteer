@@ -5,5 +5,20 @@
   "ok": "OK",
   "clear": "Clear",
   "hours": "Hours",
-  "minutes": "Minutes"
+  "minutes": "Minutes",
+  "weekdays": {
+    "mon": "Mo",
+    "tue": "Tu",
+    "wed": "We",
+    "thu": "Th",
+    "fri": "Fr",
+    "sat": "Sa",
+    "sun": "Su"
+  },
+  "prevYear": "Previous year",
+  "prevMonth": "Previous month",
+  "nextMonth": "Next month",
+  "nextYear": "Next year",
+  "dateInvalid": "Invalid date, use {format}",
+  "timeInvalid": "Invalid time (00:00–23:59)"
 }

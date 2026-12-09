@@ -5,5 +5,20 @@
   "ok": "OK",
   "clear": "Xoá",
   "hours": "Giờ",
-  "minutes": "Phút"
+  "minutes": "Phút",
+  "weekdays": {
+    "mon": "T2",
+    "tue": "T3",
+    "wed": "T4",
+    "thu": "T5",
+    "fri": "T6",
+    "sat": "T7",
+    "sun": "CN"
+  },
+  "prevYear": "Năm trước",
+  "prevMonth": "Tháng trước",
+  "nextMonth": "Tháng sau",
+  "nextYear": "Năm sau",
+  "dateInvalid": "Ngày không hợp lệ, cần dạng {format}",
+  "timeInvalid": "Giờ không hợp lệ (00:00–23:59)"
 }
