@@ -65,10 +65,10 @@ fn argv_items(argv: &[String]) -> Vec<String> {
     items
 }
 
-/// Printable, at most 120 chars (like the external-code hit list). Names come
-/// from the repo, so invisible and bidi format chars go too: they could make
+/// Printable, at most 120 chars; shared with the external-code hit list. Names
+/// come from the repo, so invisible and bidi format chars go too: they could make
 /// `hashicorp\u{200b}/aws` read as `hashicorp/aws` or reverse the line.
-fn clean(s: &str) -> String {
+pub(super) fn clean(s: &str) -> String {
     s.chars().filter(|c| !c.is_control() && !is_invisible(*c)).take(120).collect()
 }
 
@@ -82,7 +82,7 @@ fn is_invisible(c: char) -> bool {
 }
 
 /// `file:kind` → `kind in file`.
-fn file_kind(label: String) -> String {
+pub(super) fn file_kind(label: String) -> String {
     match label.rsplit_once(':') {
         Some((file, kind)) if !file.is_empty() => format!("{kind} in {file}"),
         _ => label,
@@ -154,6 +154,16 @@ mod tests {
             PolicyDecision::Ask { reason } => reason,
             other => panic!("not ask: {other:?}"),
         }
+    }
+
+    #[test]
+    fn external_code_hits_drop_invisible_and_bidi_chars() {
+        let hits = strings(&["main\u{200b}.tf:data.external", "a\u{202e}b.tf:local-exec\u{2066}", "\u{feff}m/c.tf\u{e0041}:data.http"]);
+        let r = reason(escalate_terraform_external_code(PolicyDecision::Allow, &argv(&["plan"]), true, &hits));
+        for want in ["data.external in main.tf", "local-exec in ab.tf", "data.http in m/c.tf"] {
+            assert!(r.contains(want), "{want} not in {r:?}");
+        }
+        assert!(!r.chars().any(is_invisible), "{r:?}");
     }
 
     #[test]

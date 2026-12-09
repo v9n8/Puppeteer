@@ -505,14 +505,8 @@ pub fn escalate_terraform_external_code(
     let detail: Vec<String> = hits
         .iter()
         .take(5)
-        .map(|h| {
-            // `file:kind` → `kind in file`; keep labels short and printable.
-            let h: String = h.chars().filter(|c| !c.is_control()).take(120).collect();
-            match h.rsplit_once(':') {
-                Some((file, kind)) if !file.is_empty() => format!("{kind} in {file}"),
-                _ => h,
-            }
-        })
+        // `file:kind` → `kind in file`; keep labels short and printable.
+        .map(|h| terraform_providers::file_kind(terraform_providers::clean(h)))
         .collect();
     let detail = if detail.is_empty() {
         String::new()
