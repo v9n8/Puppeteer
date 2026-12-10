@@ -37,6 +37,9 @@
 //   MOCK_MCP_STATUS (JSON list, any scenario): what `mcpServerStatus()` answers
 //                 (the MCP probe); `"fail"` makes it reject. With MOCK_OPTIONS_FILE the
 //                 options are written there when it is called.
+//   MOCK_SUPPORTED_MODELS (JSON list, any scenario): what `supportedModels()` answers
+//                 (the model list); `"fail"` makes it reject, `"hang"` never answer.
+//                 MOCK_OPTIONS_FILE as above.
 //   suggestion  — one turn; once the input ends, a `prompt_suggestion` follows its
 //                 result when `options.promptSuggestions` is on (like the CLI).
 //   elicitation — one turn: every ElicitationRequest in MOCK_ELICITATIONS (JSON
@@ -254,6 +257,14 @@ export function query({ prompt, options }) {
       if (process.env.MOCK_OPTIONS_FILE) writeFileSync(process.env.MOCK_OPTIONS_FILE, JSON.stringify({ ...options, abortController: undefined }))
       if (process.env.MOCK_MCP_STATUS === 'fail') throw new Error('mock status failed\nsecond line')
       return JSON.parse(process.env.MOCK_MCP_STATUS)
+    }
+  }
+  if (process.env.MOCK_SUPPORTED_MODELS) {
+    session.supportedModels = async () => {
+      if (process.env.MOCK_OPTIONS_FILE) writeFileSync(process.env.MOCK_OPTIONS_FILE, JSON.stringify({ ...options, abortController: undefined }))
+      if (process.env.MOCK_SUPPORTED_MODELS === 'fail') throw new Error('mock model list failed\nsecond line')
+      if (process.env.MOCK_SUPPORTED_MODELS === 'hang') return new Promise(() => {})
+      return JSON.parse(process.env.MOCK_SUPPORTED_MODELS)
     }
   }
   if (scenario === 'interrupt') session.interrupt = async () => interrupt()

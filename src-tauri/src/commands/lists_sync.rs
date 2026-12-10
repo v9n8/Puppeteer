@@ -57,6 +57,7 @@ mod tests {
             (include_str!("../mcp_discovery/connectors.rs"), &["set_mcp_connector_enabled"], mcp),
             (include_str!("response_styles.rs"), &["create_response_style", "update_response_style", "delete_response_style", "restore_builtin_styles"], styles),
             (include_str!("models.rs"), &["validate_claude_models", "refresh_codex_models"], catalog),
+            (include_str!("claude_model_list.rs"), &["discover_claude_models"], catalog),
         ];
         for (src, fns, emit) in files {
             let src = src.replace("\r\n", "\n");

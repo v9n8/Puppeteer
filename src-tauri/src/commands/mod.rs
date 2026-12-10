@@ -8,6 +8,7 @@ pub mod aws_accounts;
 pub mod aws_sso;
 pub mod azure_accounts;
 pub mod claude_accounts;
+pub mod claude_model_list;
 pub mod cli_login;
 pub mod clipboard;
 pub mod clipboard_image;

@@ -65,6 +65,7 @@ fn everything_else_is_available_over_ipc() {
     // Full control: credentials, the vault, backups and settings included.
     for name in [
         "list_runs",
+        "discover_claude_models",
         "list_server_projects",
         "start_run",
         "send_user_message",
@@ -474,6 +475,8 @@ fn unknown_and_future_keys_are_refused() {
     // a new member of an allowed key's family, and near-misses of an allowed key.
     for key in [
         crate::runs::warm_idle::SETTING,
+        "claude_models_cache_by_account",
+        "claude_models_active_account_key",
         "some_future_key",
         "palette.later",
         "keymap.later",

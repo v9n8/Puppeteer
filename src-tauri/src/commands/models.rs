@@ -1,21 +1,18 @@
-//! Model catalog support — the two engines need opposite treatment.
+//! Model catalog support — both engines' lists are DISCOVERED and cached.
 //!
-//! **Codex** publishes a real catalog through `codex debug models`, so its list
-//! is DISCOVERED and cached. A failed refresh never drops a good cache: the
-//! error lands on the account's entry while the last models and `refreshed_at`
-//! survive, and screens fall back to the curated table when a cache is empty.
+//! **Codex** publishes its catalog through `codex debug models`; **Claude**'s list is
+//! what the CLI's `/model` picker offers, read with the Agent SDK's `supportedModels()`
+//! (`claude_model_list.rs`, no prompt sent). Each result is normalized and persisted
+//! into the `settings` table keyed by account. A failed refresh never drops a good
+//! cache: the error lands on the account's entry while the last models and
+//! `refreshed_at` survive. The frontend merges the Claude ids with its curated table
+//! (`src/lib/engineOptions.ts`), which keeps the `[1m]` rows and context wording.
 //!
-//! **Claude** has no usable catalog endpoint. The Agent SDK's
-//! `supportedModels()` returns only the few rows the CLI picker advertises,
-//! which is a strict subset of the ids `--model` accepts — an older pinned
-//! version works fine yet never appears. So the Claude list is CURATED in the
-//! frontend (`src/lib/engineOptions.ts`) and this module instead offers
-//! VALIDATION: `validate_claude_models` runs a one-word turn per id and records
-//! which ones the account still serves.
+//! On top, `validate_claude_models` runs a one-word turn per Claude id (a billed
+//! turn each) and records which ones the account still serves.
 //!
-//! Neither path runs automatically — both are user-initiated from Settings, and
-//! the normalized result is persisted into the `settings` table keyed by account
-//! so every screen can read it back without spawning anything.
+//! Nothing here runs automatically — every action is user-initiated from Settings,
+//! so every screen reads the cached state back without spawning anything.
 
 use super::lists_sync::{emit_changed, ListKind};
 use crate::db::Db;
@@ -76,6 +73,9 @@ const CODEX_ACTIVE_KEY: &str = "codex_models_active_account_key";
 pub struct ModelCaches {
     pub codex: HashMap<String, ModelCacheEntry>,
     pub codex_active_key: String,
+    /// The Claude `supportedModels()` list per account (`discover_claude_models`).
+    pub claude: HashMap<String, ModelCacheEntry>,
+    pub claude_active_key: String,
     /// Last validation sweep per account — which pinned Claude ids still work.
     pub claude_validation: HashMap<String, ModelValidationReport>,
     pub claude_validation_active_key: String,
@@ -83,7 +83,7 @@ pub struct ModelCaches {
 
 // ── settings helpers ─────────────────────────────────────────────────────────
 
-async fn read_setting(db: &Db, key: &str) -> Option<String> {
+pub(super) async fn read_setting(db: &Db, key: &str) -> Option<String> {
     sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = ?")
         .bind(key)
         .fetch_optional(db)
@@ -104,7 +104,7 @@ async fn write_setting(db: &Db, key: &str, value: &str) -> Result<(), String> {
 
 /// Parse a stored `*_models_cache_by_account` JSON object into a key → entry map.
 /// Malformed / missing values decode to an empty map rather than erroring.
-fn parse_cache_map(raw: Option<&str>) -> HashMap<String, ModelCacheEntry> {
+pub(super) fn parse_cache_map(raw: Option<&str>) -> HashMap<String, ModelCacheEntry> {
     let Some(raw) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
         return HashMap::new();
     };
@@ -528,7 +528,7 @@ fn parse_json_loose(text: &str) -> Option<Value> {
 
 /// Apply a discovery result onto an existing (or fresh) cache entry, preserving
 /// the previous models/`refreshed_at` when the refresh failed or returned empty.
-fn merge_refresh(
+pub(super) fn merge_refresh(
     prev: Option<ModelCacheEntry>,
     account_key: &str,
     account_label: &str,
@@ -567,7 +567,7 @@ fn merge_refresh(
     entry
 }
 
-async fn persist_entry(
+pub(super) async fn persist_entry(
     db: &Db,
     cache_key: &str,
     active_key: &str,
@@ -629,7 +629,7 @@ pub async fn refresh_codex_models(
 /// Pick the cache entry a selector should use: the active account's, else the
 /// global `default` one, else whatever exists. Mirrors the frontend `pickEntry`
 /// so every surface resolves the same list.
-fn pick_entry<'a>(
+pub(super) fn pick_entry<'a>(
     map: &'a HashMap<String, ModelCacheEntry>,
     active_key: &str,
 ) -> Option<&'a ModelCacheEntry> {
@@ -644,8 +644,7 @@ fn pick_entry<'a>(
 /// Exists so non-Tauri callers — the Remote Control forwarder — can ship the
 /// same Codex models the desktop composer shows. An empty vector means nothing
 /// has been discovered yet, and the caller should fall back to the curated
-/// table. Claude has no counterpart: its list is curated in the frontend, so
-/// both surfaces already read it from their own bundle.
+/// table. The Claude twin is `claude_model_list::active_models`.
 pub async fn active_discovered_models(db: &Db) -> Vec<ModelOption> {
     let codex_map = parse_cache_map(read_setting(db, CODEX_CACHE_KEY).await.as_deref());
     let codex_key = read_setting(db, CODEX_ACTIVE_KEY)
@@ -657,8 +656,8 @@ pub async fn active_discovered_models(db: &Db) -> Vec<ModelOption> {
         .unwrap_or_default()
 }
 
-/// Read the persisted Codex cache and Claude validation report (neither triggers
-/// any process). Screens call this on load so the dropdowns can render the last
+/// Read the persisted Codex and Claude caches and the Claude validation report
+/// (none triggers any process). Screens call this on load so the dropdowns can render the last
 /// known state immediately.
 #[tauri::command]
 pub async fn get_model_caches(db: State<'_, Db>) -> Result<ModelCaches, String> {
@@ -666,6 +665,13 @@ pub async fn get_model_caches(db: State<'_, Db>) -> Result<ModelCaches, String> 
     Ok(ModelCaches {
         codex: parse_cache_map(read_setting(db, CODEX_CACHE_KEY).await.as_deref()),
         codex_active_key: read_setting(db, CODEX_ACTIVE_KEY)
+            .await
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| "default".to_string()),
+        claude: parse_cache_map(
+            read_setting(db, super::claude_model_list::CLAUDE_CACHE_KEY).await.as_deref(),
+        ),
+        claude_active_key: read_setting(db, super::claude_model_list::CLAUDE_ACTIVE_KEY)
             .await
             .filter(|v| !v.trim().is_empty())
             .unwrap_or_else(|| "default".to_string()),

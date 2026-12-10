@@ -170,6 +170,7 @@ jobs:
           run sidecar test-mocked.mjs
           run sidecar test-mcp-guard.mjs
           run sidecar test-mcp-probe.mjs
+          run sidecar test-model-list.mjs
           run sidecar test-large-result-hook.mjs
           run sidecar test-prompt-suggestions.mjs
           run sidecar test-elicitation.mjs
