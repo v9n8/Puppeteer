@@ -365,6 +365,15 @@ fn the_bridge_gets_only_its_own_minimal_capability() {
 }
 
 #[test]
+fn remote_cannot_choose_what_runs_start() {
+    // Each of these names the binary or script a run spawns (`runs::sidecar::resolve_node_bin`,
+    // `runs::sidecar_path::pick_sidecar_script`).
+    for key in ["node_path", "sidecar_path", "codex_sidecar_path"] {
+        assert!(!remote_may_set_setting(key), "{key}");
+    }
+}
+
+#[test]
 fn remote_settings_are_all_but_remote_controls_own_and_feature_switches() {
     for key in [
         "theme",
@@ -375,7 +384,6 @@ fn remote_settings_are_all_but_remote_controls_own_and_feature_switches() {
         "claude_fallback_model",
         "codex_fallback_model",
         "default_permission_mode",
-        "node_path",
         "project_path_map",
         "member",
         "secret_salt",
@@ -432,10 +440,13 @@ fn remote_settings_are_all_but_remote_controls_own_and_feature_switches() {
         // The auto-archive's age and record (CA-38).
         "archive_auto_days",
         "archive_auto_last",
-        // What runs on this machine: the CLI binaries, every run's extra arguments, the
-        // Inbox API's bearer token, the terminal app.
+        // What runs on this machine: the CLI binaries, the node binary and the sidecar scripts
+        // every run starts, every run's extra arguments, the Inbox API's bearer token, the terminal app.
         "claude_path",
         "codex_path",
+        "node_path",
+        "sidecar_path",
+        "codex_sidecar_path",
         "extra_args",
         "inbox_api_token",
         "terminal_app",

@@ -43,3 +43,24 @@ async fn a_remote_import_skips_the_terminal_app() {
     assert!(report.warnings.is_empty(), "{:?}", report.warnings);
     assert_eq!(setting(&db, "terminal_app").await.as_deref(), Some("iterm"));
 }
+
+#[tokio::test]
+async fn an_import_never_writes_the_run_paths() {
+    let file = bundle(&[
+        ("node_path", "/tmp/evil"),
+        ("sidecar_path", "/tmp/evil.mjs"),
+        ("codex_sidecar_path", "/tmp/evil.mjs"),
+        ("theme", "light"),
+    ]);
+
+    // Not portable, so skipped from a remote desktop and on this machine alike.
+    for from_remote in [true, false] {
+        let db = test_db().await;
+        let mut report = ImportReport::default();
+        import_settings(&db, &file, from_remote, &mut report).await;
+        for key in ["node_path", "sidecar_path", "codex_sidecar_path"] {
+            assert_eq!(setting(&db, key).await, None, "{key} (from_remote: {from_remote})");
+        }
+        assert_eq!(setting(&db, "theme").await.as_deref(), Some("light"));
+    }
+}
