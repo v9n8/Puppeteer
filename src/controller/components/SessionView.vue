@@ -54,7 +54,7 @@ const props = defineProps<{
   slashCommands: SlashCommand[]
   projectFiles: string[]
   /** Models the Host discovered from the account (composer model selector). */
-  discoveredModels: { codex: FetchedModel[] }
+  discoveredModels: { claude: FetchedModel[]; codex: FetchedModel[] }
   /** Models that are on per engine on the Host (composer model selector). */
   enabledModels: EnabledModels
   /** Managed Claude accounts a run may be switched to. */

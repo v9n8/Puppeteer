@@ -623,8 +623,7 @@ pub async fn send_engine_model_options(
 
     let payload = StreamPayload::EngineModelOptions {
         engines: engine_model_options(),
-        // Claude's list is curated in the frontend bundle; the (skipped) field stays for older controllers.
-        claude_models: Vec::new(),
+        claude_models: crate::commands::claude_model_list::active_models(db).await.into_iter().map(to_wire).collect(),
         codex_models: codex.into_iter().map(to_wire).collect(),
         claude_accounts,
         codex_accounts: super::run_account::codex_choices(db).await,

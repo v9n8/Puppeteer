@@ -193,7 +193,7 @@ export interface RunStoreState {
   /** Codex models the Host discovered, which replace the composer's curated
    * Codex table exactly as on the desktop. Claude needs no counterpart: its list
    * is curated in the shared bundle both surfaces import. */
-  discoveredModels: { codex: FetchedModel[] }
+  discoveredModels: { claude: FetchedModel[]; codex: FetchedModel[] }
   /** Project file paths for the active run (`@`-mention autocomplete): its
    * project's cached list (RT-22), the same array until that list changes. */
   projectFiles: string[]
@@ -240,7 +240,7 @@ export function createRunStore() {
     notice: null,
     slashCommands: [],
     engineModelOptions: [],
-    discoveredModels: { codex: [] },
+    discoveredModels: { claude: [], codex: [] },
     projectFiles: [],
     runMeta: { engine: '', model: '', permissionMode: '', claudeAccountId: '', codexAccountId: '' },
     claudeAccountChoices: [],
@@ -380,7 +380,7 @@ export function createRunStore() {
         break
       case 'engine_model_options':
         state.engineModelOptions = payload.engines
-        state.discoveredModels = { codex: payload.codex_models ?? [] }
+        state.discoveredModels = { claude: payload.claude_models ?? [], codex: payload.codex_models ?? [] }
         state.claudeAccountChoices = payload.claude_accounts ?? []
         state.codexAccountChoices = payload.codex_accounts ?? []
         state.enabledModels = payload.enabled_models ?? { ...ALL_MODELS_ON }
@@ -612,7 +612,7 @@ export function createRunStore() {
     state.notice = null
     state.slashCommands = []
     state.engineModelOptions = []
-    state.discoveredModels = { codex: [] }
+    state.discoveredModels = { claude: [], codex: [] }
     fileLists.clear()
     state.projectFiles = []
     state.runMeta = { engine: '', model: '', permissionMode: '', claudeAccountId: '', codexAccountId: '' }

@@ -54,7 +54,7 @@ const props = withDefaults(
     projectFiles?: string[]
     /** Models the Host discovered from the account (merged into the curated
      * model table, mirroring the desktop composer). */
-    discoveredModels?: { codex: FetchedModel[] }
+    discoveredModels?: { claude: FetchedModel[]; codex: FetchedModel[] }
     /** Models that are on per engine on the Host (null = all on). */
     enabledModels?: EnabledModels | null
     /** Managed Claude accounts a run may be switched to. */
@@ -86,7 +86,7 @@ const props = withDefaults(
   {
     slashCommands: () => [],
     projectFiles: () => [],
-    discoveredModels: () => ({ codex: [] }),
+    discoveredModels: () => ({ claude: [], codex: [] }),
     enabledModels: null,
     claudeAccounts: () => [],
     claudeAccountId: '',

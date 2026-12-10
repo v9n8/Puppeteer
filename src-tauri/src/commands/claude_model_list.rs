@@ -7,7 +7,7 @@
 //! list and records the error. The frontend merges the cached ids with its curated table.
 
 use super::lists_sync::{emit_changed, ListKind};
-use super::models::{merge_refresh, parse_cache_map, persist_entry, read_setting, ModelCacheEntry, ModelOption};
+use super::models::{merge_refresh, parse_cache_map, persist_entry, pick_entry, read_setting, ModelCacheEntry, ModelOption};
 use crate::db::Db;
 use crate::mcp_discovery::probe::ProbeSpawn;
 use crate::procs::HideConsole;
@@ -132,6 +132,15 @@ pub async fn discover_claude_models(app: AppHandle, db: State<'_, Db>) -> Result
     Ok(entry)
 }
 
+/// The cached Claude model list of the active account (else `default`, else any), with no scan
+/// triggered — for the Remote Control forwarder, so the controller offers what the desktop does.
+/// Empty when nothing was scanned: the controller then shows its curated table.
+pub async fn active_models(db: &Db) -> Vec<ModelOption> {
+    let map = parse_cache_map(read_setting(db, CLAUDE_CACHE_KEY).await.as_deref());
+    let key = read_setting(db, CLAUDE_ACTIVE_KEY).await.filter(|v| !v.trim().is_empty()).unwrap_or_else(|| "default".to_string());
+    pick_entry(&map, &key).map(|e| e.models.clone()).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -206,6 +215,20 @@ mod tests {
         assert_eq!(parse_model_list(&long).unwrap_err().len(), MESSAGE_CAP);
         let cut = "{\"type\":\"model\",\"value\":\"claude-opus-5\",\"resolved\":null,\"name\":\"Opus 5\"}\n";
         assert_eq!(parse_model_list(cut).unwrap_err(), "the model list ended without an answer");
+    }
+
+    #[tokio::test]
+    async fn the_forwarder_gets_the_active_accounts_list() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::query("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)").execute(&db).await.unwrap();
+        assert!(active_models(&db).await.is_empty());
+        let one = |id: &str| Ok(vec![ModelOption { value: id.to_string(), label: id.to_string(), description: None, effort_levels: Vec::new() }]);
+        let work = merge_refresh(None, "work", "Work", SOURCE, one("claude-opus-5"));
+        let home = merge_refresh(None, "home", "Home", SOURCE, one("claude-sonnet-5"));
+        persist_entry(&db, CLAUDE_CACHE_KEY, CLAUDE_ACTIVE_KEY, "work", &work).await.unwrap();
+        persist_entry(&db, CLAUDE_CACHE_KEY, CLAUDE_ACTIVE_KEY, "home", &home).await.unwrap();
+        // The last scanned account is the active one.
+        assert_eq!(ids(&active_models(&db).await), ["claude-sonnet-5"]);
     }
 
     #[test]
