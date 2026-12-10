@@ -10,6 +10,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 
 const here = dirname(fileURLToPath(import.meta.url))
+const isWin = process.platform === 'win32'
 
 function run(fixture, onReady) {
   return new Promise((resolve) => {
@@ -40,8 +41,16 @@ function run(fixture, onReady) {
   })
 }
 
-const crashed = await run('test-fixture-sigterm.mjs')
-const crashOk = crashed.closed?.code === null && crashed.closed?.signal === 'SIGTERM' && crashed.code !== 0
+// Windows has no POSIX signals: a process that SIGTERMs itself ends with an
+// exit code, so the crash-by-signal case cannot be shown there.
+let crashed = null
+let crashOk = true
+if (isWin) {
+  console.log('::notice::test-exit-signal: crash-by-signal case skipped on Windows (no POSIX signals)')
+} else {
+  crashed = await run('test-fixture-sigterm.mjs')
+  crashOk = crashed.closed?.code === null && crashed.closed?.signal === 'SIGTERM' && crashed.code !== 0
+}
 
 const normal = await run('test-fixture-app-server.mjs', (child) => child.stdin.end())
 const normalOk = normal.closed?.code === 0 && normal.closed?.signal === null && normal.code === 0

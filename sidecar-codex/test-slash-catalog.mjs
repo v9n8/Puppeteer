@@ -15,6 +15,7 @@ import { MAX_PROMPT_BYTES, expandPrompt, matchPromptCall, parsePromptFile, readC
 import { createSlashCatalog, pluginsTurnedOff } from './slash-catalog.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
+const isWin = process.platform === 'win32'
 
 const baseEnv = { ...process.env }
 for (const k of [
@@ -244,9 +245,14 @@ await check('Prompt dirs: FIFO or outside symlink, oversized file skipped by nam
   writeFileSync(outside, 'secret')
   symlinkSync(outside, join(pdir, 'out.md'))
   symlinkSync(join(pdir, 'ok.md'), join(pdir, 'alias.md'))
-  const fifo = join(d.work, 'pipe')
-  execFileSync('mkfifo', [fifo])
-  symlinkSync(fifo, join(pdir, 'pipe.md'))
+  // No FIFO (mkfifo) on Windows; the other files are still checked there.
+  if (isWin) {
+    console.log('::notice::test-slash-catalog: FIFO prompt file (pipe.md) case skipped on Windows (no mkfifo)')
+  } else {
+    const fifo = join(d.work, 'pipe')
+    execFileSync('mkfifo', [fifo])
+    symlinkSync(fifo, join(pdir, 'pipe.md'))
+  }
   const warned = []
   let timer
   const got = await Promise.race([
@@ -255,8 +261,9 @@ await check('Prompt dirs: FIFO or outside symlink, oversized file skipped by nam
   ])
   clearTimeout(timer)
   assert.deepEqual(got.map((p) => p.name).sort(), ['alias', 'ok'])
-  assert.equal(warned.length, 3)
-  for (const n of ['out.md', 'big.md', 'pipe.md']) assert.equal(warned.filter((t) => t.includes(n)).length, 1)
+  const skipped = isWin ? ['out.md', 'big.md'] : ['out.md', 'big.md', 'pipe.md']
+  assert.equal(warned.length, skipped.length)
+  for (const n of skipped) assert.equal(warned.filter((t) => t.includes(n)).length, 1)
   assert.ok(warned.every((t) => !t.includes('secret') && !t.includes('xxxx')))
 })
 

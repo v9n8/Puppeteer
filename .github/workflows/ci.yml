@@ -176,18 +176,13 @@ jobs:
           run sidecar test-task-output-tail.mjs
           run sidecar test-thinking.mjs
           run sidecar test-reconfigure.mjs
-          # Pure (no codex binary): how the sidecar starts an npm codex.cmd on Windows.
+          # Pure (no codex binary): how the sidecar picks the command that starts codex.
           run sidecar-codex test-codex-launch.mjs
-          # The Codex tests stand a .mjs fixture in for the codex binary, and Windows
-          # cannot start a script without a shell.
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            echo "::notice::sidecar-codex tests skipped on Windows"
-          else
-            for t in always-allow bg-terminals codex-entry compact-limit context-usage current-state deny effort exit-signal extra-roots fork framing-seed import-session items keychain-rules max-turns model-fallback mcp-approval-mode mcp-permission-key mcp-unmanaged \
-                     no-persist no-tools-fail-closed no-tools overload-retry plan-approval protocol-methods queue rewind rpc-timeout sandbox-policy slash slash-catalog steer stdin-eof-midturn style sub-agents turn-outcome turn-summary usage user-input verify-on-stop verify-round limit-reset utf8-framing deny-then-allow; do
-              run sidecar-codex "test-$t.mjs"
-            done
-          fi
+          # The fixtures are .mjs; codex-launch.mjs runs them with node on every OS.
+          for t in always-allow bg-terminals codex-entry compact-limit context-usage current-state deny effort exit-signal extra-roots fork framing-seed import-session items keychain-rules max-turns model-fallback mcp-approval-mode mcp-permission-key mcp-unmanaged \
+                   no-persist no-tools-fail-closed no-tools overload-retry plan-approval protocol-methods queue rewind rpc-timeout sandbox-policy slash slash-catalog steer stdin-eof-midturn style sub-agents turn-outcome turn-summary usage user-input verify-on-stop verify-round limit-reset utf8-framing deny-then-allow; do
+            run sidecar-codex "test-$t.mjs"
+          done
           for t in code-index context-budget dev-server-holders dev-servers feature-groups feature-live file-tree google-server item-links mcp-propose notes-fields projects rule-proposals schedules secure-delete session-history session-tools skill-proposals skill-scan skills slack-threads transcript wal; do
             run sidecar-mcp "test-$t.mjs"
           done
