@@ -1304,6 +1304,8 @@ function onServerMessage(msg) {
 
 // ── codex stdout framing (newline-delimited JSON) ─────────────────────────
 let rbuf = ''
+// Decode across chunks: a split UTF-8 char must not turn into U+FFFD.
+codex.stdout.setEncoding('utf8')
 codex.stdout.on('data', (chunk) => {
   rbuf += chunk.toString()
   let nl
@@ -1317,6 +1319,7 @@ codex.stdout.on('data', (chunk) => {
   }
 })
 let estderrBuf = ''
+codex.stderr.setEncoding('utf8')
 codex.stderr.on('data', (d) => {
   estderrBuf += d.toString()
   let nl
@@ -1777,6 +1780,7 @@ async function interruptAtLimit() {
 
 // ── stdin from the broker ─────────────────────────────────────────────────
 let sbuf = ''
+process.stdin.setEncoding('utf8')
 process.stdin.on('data', (chunk) => {
   sbuf += chunk.toString()
   let nl
