@@ -94,6 +94,7 @@ pub(crate) async fn record(db: &sqlx::SqlitePool, run_id: &str) {
 }
 
 /// [`record`] over the given transcript `dirs`.
+#[cfg(test)]
 pub(crate) async fn record_in(db: &sqlx::SqlitePool, run_id: &str, dirs: &[PathBuf]) {
     if let Some(run) = claude_run(db, run_id).await {
         save(db, run_id, &run, dirs).await;
