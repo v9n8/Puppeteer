@@ -7,6 +7,13 @@
 //! too: Puppeteer started from that shell (`pnpm dev` in a session) would
 //! otherwise inherit them and continue the parent's session on every new one.
 //! So each run / side-task spawn clears them and sets only its own resume.
+//!
+//! The same shell carries the parent run's own values ([`RUN_ENV`]), which the
+//! app sets only when they apply (a model only when one is chosen) and the
+//! sidecar falls back to: those go too, unless the spawn already set them.
+
+use std::collections::HashSet;
+use std::ffi::OsString;
 
 use tokio::process::Command;
 
@@ -21,9 +28,36 @@ pub const RESUME_ENV: [&str; 5] = [
     "PUPPETEER_ROLLBACK_TURNS",
 ];
 
-/// Clear any inherited resume env, then resume `session_id` when given. The
-/// fork / rewind values are set after this by the resume that wants them.
+/// A run's own values, as a session's sidecar has them in its env (seen in a
+/// session's shell). Set per spawn by the app, never meant to be inherited.
+pub const RUN_ENV: [&str; 16] = [
+    "PUPPETEER_MODEL",
+    "PUPPETEER_EFFORT",
+    "PUPPETEER_FALLBACK_MODEL",
+    "PUPPETEER_PERMISSION_MODE",
+    "PUPPETEER_ROUTING_CEILING",
+    "PUPPETEER_PARTIAL_MESSAGES",
+    "PUPPETEER_USAGE_CAPTURE_MODE",
+    "PUPPETEER_USAGE_POLL_MS",
+    "PUPPETEER_ADDITIONAL_DIRS",
+    "PUPPETEER_MCP_RESULTS_DIR",
+    "PUPPETEER_PROJECT_PATH",
+    "PUPPETEER_PROJECT_ID",
+    "PUPPETEER_RUN_ID",
+    "PUPPETEER_BROKER_SOCK",
+    "PUPPETEER_PROXY_URL",
+    "PUPPETEER_PROXY_TOKEN",
+];
+
+/// Clear any inherited resume env and run values, then resume `session_id`
+/// when given. A run value the spawn set before this call stays (a side task
+/// sets its permission mode first). The fork / rewind values are set after
+/// this by the resume that wants them.
 pub fn apply(cmd: &mut Command, session_id: Option<&str>) {
+    let set: HashSet<OsString> = cmd.as_std().get_envs().map(|(k, _)| k.to_os_string()).collect();
+    for name in RUN_ENV.into_iter().filter(|n| !set.contains(OsString::from(n).as_os_str())) {
+        cmd.env_remove(name);
+    }
     for name in RESUME_ENV {
         cmd.env_remove(name);
     }
@@ -53,6 +87,22 @@ mod tests {
         apply(&mut cmd, None);
         let envs = envs(&cmd);
         for name in RESUME_ENV {
+            assert_eq!(envs.get(OsStr::new(name)), Some(&None), "{name}");
+        }
+    }
+
+    /// A new session started with the default model gets no model at all,
+    /// not the parent run's; a value the spawn set first stays.
+    #[test]
+    fn fresh_spawn_drops_inherited_run_env() {
+        let mut cmd = Command::new("node");
+        cmd.env("PUPPETEER_PERMISSION_MODE", "plan");
+        apply(&mut cmd, None);
+        cmd.env("PUPPETEER_USAGE_POLL_MS", "60000");
+        let envs = envs(&cmd);
+        assert_eq!(envs.get(OsStr::new("PUPPETEER_PERMISSION_MODE")), Some(&Some(OsString::from("plan"))));
+        assert_eq!(envs.get(OsStr::new("PUPPETEER_USAGE_POLL_MS")), Some(&Some(OsString::from("60000"))));
+        for name in RUN_ENV.into_iter().filter(|n| !n.ends_with("_PERMISSION_MODE") && !n.ends_with("_USAGE_POLL_MS")) {
             assert_eq!(envs.get(OsStr::new(name)), Some(&None), "{name}");
         }
     }
