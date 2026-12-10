@@ -101,8 +101,9 @@ function runFull(name, env) {
       clearTimeout(timer)
       try { process.kill(-child.pid, 'SIGKILL') } catch {}
       groups.delete(child.pid)
-      // The temp folder differs per run; nothing else may.
-      resolve(readLines(log).map((l) => JSON.stringify(l).split(work).join('<work>')))
+      // The temp folder differs per run; nothing else may. Match it JSON-escaped:
+      // a Windows path's backslashes are doubled inside the stringified line.
+      resolve(readLines(log).map((l) => JSON.stringify(l).split(JSON.stringify(work).slice(1, -1)).join('<work>')))
     })
   })
 }
