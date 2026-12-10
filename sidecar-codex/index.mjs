@@ -1042,9 +1042,8 @@ function emitToolResult(id, content, isError) {
 function toolResultOf(item) {
   switch (item.type) {
     case 'commandExecution': {
-      const rejected =
-        item.status === 'declined' ||
-        declinedCommands.delete(cmdKey(item.command))
+      const wasDeclined = declinedCommands.delete(cmdKey(item.command))
+      const rejected = item.status === 'declined' || wasDeclined
       const isError = rejected || (item.exitCode != null && item.exitCode !== 0)
       const content = rejected
         ? 'Rejected by user — command was not run.'
