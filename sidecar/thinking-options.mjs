@@ -4,7 +4,7 @@
 //
 // The options are fixed before the CLI starts, so the SDK's per-model info is
 // not there yet; this table copies the CLI's own model support instead, like the
-// effort table in index.mjs. The models below have no adaptive thinking (it
+// effort table in effort-levels.mjs. The models below have no adaptive thinking (it
 // starts at Opus 4.6); every other model — newer ids, family aliases, the
 // engine default — gets it.
 const NO_ADAPTIVE_MODELS = [
@@ -12,7 +12,7 @@ const NO_ADAPTIVE_MODELS = [
   'claude-sonnet-4-0', 'claude-sonnet-4-5', 'claude-haiku-4-5',
 ]
 
-// `canonicalModel`: the bare model name (index.mjs `canonicalClaudeModel`).
+// `canonicalModel`: the bare model name (effort-levels.mjs `canonicalClaudeModel`).
 export function supportsAdaptiveThinking(canonicalModel) {
   const m = String(canonicalModel || '')
   return !m.startsWith('claude-3-') && !NO_ADAPTIVE_MODELS.includes(m)
@@ -23,7 +23,7 @@ export function supportsAdaptiveThinking(canonicalModel) {
 // without adaptive thinking gets no `thinking` key — the SDK only sends the
 // display choice together with a thinking type — and keeps its default. The CLI
 // switches to `fallbackModel` with the same options, so both models must take it.
-// `canonical`: model id → bare model name (index.mjs `canonicalClaudeModel`).
+// `canonical`: model id → bare model name (effort-levels.mjs `canonicalClaudeModel`).
 export function applyThinking(options, opts, canonical) {
   if (opts?.noTools === true) return
   options.settings = { ...(options.settings || {}), showThinkingSummaries: true }

@@ -98,6 +98,7 @@ pub mod unread;
 pub mod usage_cost;
 pub mod verify_on_stop;
 pub mod warm_idle;
+pub mod warm_reconfigure;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex};

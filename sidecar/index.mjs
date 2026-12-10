@@ -68,6 +68,8 @@ import { createTaskOutputTail } from './task-output-tail.mjs'
 import { additionalDirectoriesFrom } from './run-dirs.mjs'
 import { onElicitation } from './elicitation.mjs'
 import { applyThinking } from './thinking-options.mjs'
+import { canonicalClaudeModel, claudeEffortLevels } from './effort-levels.mjs'
+import { liveMode, liveModel, noteSession, reconfigure, switchEcho } from './reconfigure.mjs'
 import { CHECK_COMMANDS, VERIFY_REASON, WRITE_COMMANDS } from './verify-patterns.mjs'
 
 // --- Orphan guard ------------------------------------------------------------
@@ -472,32 +474,6 @@ function claudeMdOnly(options) {
   }
 }
 
-// Reasoning effort (UX-16). The options are fixed before the CLI starts, so the
-// SDK's per-model info (`supportedModels()`) is not there yet to check against.
-// This table copies the CLI's own checks instead (claude-agent-sdk 0.3.319): the
-// models below take no effort / no `xhigh` / no `max`; every other model —
-// newer ids, family aliases, the engine default — takes all five, and the CLI
-// still lowers a level its model cannot run. Same table as `claudeEffortLevels`
-// in src/lib/engineOptions.ts.
-const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
-const NO_EFFORT_MODELS = ['claude-opus-4-0', 'claude-opus-4-1', 'claude-sonnet-4-0', 'claude-sonnet-4-5', 'claude-haiku-4-5']
-const NO_XHIGH_MODELS = ['claude-opus-4-5', 'claude-opus-4-6', 'claude-sonnet-4-6']
-const NO_MAX_MODELS = ['claude-opus-4-5']
-// `us.anthropic.claude-sonnet-4-5-20250929-v1:0`, `claude-opus-4-6[1m]`,
-// `claude-sonnet-4-5@20250929` → the bare model name.
-function canonicalClaudeModel(model) {
-  let m = String(model || '').trim().toLowerCase()
-  const at = m.indexOf('claude-')
-  if (at > 0) m = m.slice(at)
-  return m.replace(/\[.*\]$/, '').replace(/[@:].*$/, '').replace(/-v\d+$/, '').replace(/-\d{8}$/, '')
-}
-function claudeEffortLevels(model) {
-  const m = canonicalClaudeModel(model)
-  if (m.startsWith('claude-3-') || NO_EFFORT_MODELS.includes(m)) return []
-  return EFFORT_LEVELS.filter((l) =>
-    !(l === 'xhigh' && NO_XHIGH_MODELS.includes(m)) && !(l === 'max' && NO_MAX_MODELS.includes(m)))
-}
-
 let currentQuery = null
 let started = false
 let usageCaptureInFlight = false
@@ -544,7 +520,7 @@ function startQuery(firstText, opts = {}, firstImages) {
   const canUseTool = async (toolName, input, options) => {
     if (isAutoAllowed(toolName)) return { behavior: 'allow', updatedInput: input }
     // A user's own ask rule (permissions.ask) still asks: a person chose to be asked.
-    if (permissionMode === 'auto' && !USER_INTERACTION_TOOLS.includes(toolName) && !options?.matchedAskRule) {
+    if (liveMode() === 'auto' && !USER_INTERACTION_TOOLS.includes(toolName) && !options?.matchedAskRule) {
       send({ type: '_puppeteer_log', level: 'info', text: `${toolName} was declined: Auto mode could not approve it on its own, and Auto mode does not ask.` })
       return { behavior: 'deny', message: AUTO_DECLINED_REASON }
     }
@@ -632,7 +608,7 @@ function startQuery(firstText, opts = {}, firstImages) {
   // A read chat: the next-prompt chip (UX-104).
   if (process.env.PUPPETEER_UNWATCHED !== '1' && opts.noTools !== true) options.promptSuggestions = true
   // Sub-agent ceiling (QO-06): no `Agent` call above the session's model family.
-  if (process.env.PUPPETEER_ROUTING_CEILING === '1' && opts.noTools !== true) options.hooks = withRoutingCeiling(options.hooks, options.model, send)
+  if (process.env.PUPPETEER_ROUTING_CEILING === '1' && opts.noTools !== true) options.hooks = withRoutingCeiling(options.hooks, liveModel, send)
   // Large MCP results (CA-37): preview + file, off unless the broker sets the limit.
   const largeMcp = opts.noTools !== true && largeMcpResultOptions(process.env)
   if (largeMcp) options.hooks = withLargeMcpResults(options.hooks, largeMcp)
@@ -687,8 +663,9 @@ function startQuery(firstText, opts = {}, firstImages) {
   options.systemPrompt = { type: 'preset', preset: 'claude_code', snapshot: true }
   if (appendSystemPrompt) options.systemPrompt.append = String(appendSystemPrompt)
   if (opts.noTools === true) applyNoTools(options)
-  else options.onElicitation = onElicitation(permissionMode, pendingPermissions, send)
+  else options.onElicitation = onElicitation(liveMode, pendingPermissions, send)
   applyThinking(options, opts, canonicalClaudeModel)
+  noteSession(options, effort)
   // 'warning' mode additionally polls /usage on an interval WHILE a run streams
   // (used when already near the plan limit). In every mode we still capture once
   // at `init` and once at `result` — piggybacking on this run's already-open
@@ -711,6 +688,7 @@ function startQuery(firstText, opts = {}, firstImages) {
         if (message && message.type === 'result' && message.subtype === 'error_max_turns' && options.maxTurns) {
           send({ type: '_puppeteer_limit_reached', kind: 'turns', limit: options.maxTurns })
         }
+        if (switchEcho(message)) continue
         // Emit raw stream-json so the Rust drain parses it like the CLI output.
         process.stdout.write(JSON.stringify(message) + '\n')
         mcpGuard?.(message)
@@ -941,6 +919,10 @@ rl.on('line', (raw) => {
       } else {
         send({ type: '_puppeteer_stderr', text: `stop_task ${cmd.taskId}: no session is running` })
       }
+      break
+    // Model / effort / mode of the live session, before its next message (TR-14).
+    case 'reconfigure':
+      reconfigure(cmd, currentQuery, send)
       break
     case 'end_input':
       if (inputQueue) inputQueue.close()

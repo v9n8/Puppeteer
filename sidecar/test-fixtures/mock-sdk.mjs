@@ -48,6 +48,11 @@
 //   validate    — a model check (`validate_model`): writes the options to
 //                 MOCK_OPTIONS_FILE (the check sends no init message to echo them
 //                 in), passes MOCK_STDERR to `options.stderr`, then succeeds.
+//   Any scenario: `setModel`, `applyFlagSettings` and `setPermissionMode` (the
+//                 live reconfigure) each write `{ "mock_call": name, "args": [...] }`
+//                 to stderr; MOCK_RECONFIGURE_FAIL=<name> makes that one reject.
+//                 MOCK_SETTER_LINES (JSON, setter name → messages; scenario `echo`):
+//                 what the CLI emits on its own once that setter resolved.
 
 import { writeFileSync } from 'node:fs'
 
@@ -86,6 +91,9 @@ export function query({ prompt, options }) {
   }
 
   const contextAnswers = []
+  // MOCK_SETTER_LINES waiting to be yielded, and the `echo` loop's wake-up.
+  const setterLines = []
+  let emitted = () => {}
   let interrupt
   const interrupted = new Promise((resolve) => { interrupt = resolve })
   let stopBash
@@ -201,10 +209,15 @@ export function query({ prompt, options }) {
       return
     }
     if (scenario === 'echo') {
-      for (let next = await input.next(); !next.done; next = await input.next()) {
-        yield { type: 'mock_echo', mock_input: next.value }
+      let next = input.next()
+      for (;;) {
+        const got = await Promise.race([next, new Promise((resolve) => { emitted = () => resolve(null) })])
+        while (setterLines.length) yield setterLines.shift()
+        if (got === null) continue
+        if (got.done) return
+        yield { type: 'mock_echo', mock_input: got.value }
+        next = input.next()
       }
-      return
     }
     if (scenario === 'context') {
       for (let turn = 0; ; turn++) {
@@ -227,6 +240,15 @@ export function query({ prompt, options }) {
   }
 
   const session = run()
+  const afterSetter = JSON.parse(process.env.MOCK_SETTER_LINES || '{}')
+  for (const name of ['setModel', 'applyFlagSettings', 'setPermissionMode']) {
+    session[name] = async (...args) => {
+      process.stderr.write(JSON.stringify({ mock_call: name, args }) + '\n')
+      if (process.env.MOCK_RECONFIGURE_FAIL === name) throw new Error(`mock ${name} failed`)
+      // Once the setter resolved and its caller went on (the reply is out).
+      if (afterSetter[name]) setTimeout(() => { setterLines.push(...afterSetter[name]); emitted() }, 20)
+    }
+  }
   if (process.env.MOCK_MCP_STATUS) {
     session.mcpServerStatus = async () => {
       if (process.env.MOCK_OPTIONS_FILE) writeFileSync(process.env.MOCK_OPTIONS_FILE, JSON.stringify({ ...options, abortController: undefined }))

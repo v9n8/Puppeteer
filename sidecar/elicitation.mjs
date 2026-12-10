@@ -128,7 +128,8 @@ const WITHDRAWN = Symbol('withdrawn')
 // a request, and its input-close sweep declines an open one, as for canUseTool.
 // `closed` says no answer can arrive any more; stdin ending is what makes the
 // sidecar's own flag true during a session (read here so index.mjs, over the
-// size cap, only needs the one wiring line).
+// size cap, only needs the one wiring line). `mode` may be a getter: a live
+// session can change its mode (reconfigure.mjs).
 export function onElicitation(mode, pending, send, closed = () => process.stdin.readableEnded) {
   return async (req, { signal } = {}) => {
     const server = req?.serverName || 'MCP server'
@@ -136,7 +137,7 @@ export function onElicitation(mode, pending, send, closed = () => process.stdin.
     const { questions, answerKeys } = isUrl ? { questions: [] } : elicitationQuestions(req)
     const isForm = questions.length > 0
     if (!isForm && !isUrl) {
-      const decided = confirmationForMode(mode)
+      const decided = confirmationForMode(typeof mode === 'function' ? mode() : mode)
       if (decided !== null) {
         send({ type: '_puppeteer_log', level: 'info', text: decided
           ? `${server} MCP request was accepted: Bypass permissions.`

@@ -36,11 +36,12 @@ export function clampModel(requested, sessionModel) {
 }
 
 // `hooks` plus the ceiling's `PreToolUse` hook on `Agent` (and `Task`, its older
-// name). `send` writes one control message to the broker.
+// name). `send` writes one control message to the broker. `sessionModel` may be
+// a getter: a live session can switch its model (reconfigure.mjs).
 export function withRoutingCeiling(hooks, sessionModel, send) {
   const clamp = async (input) => {
     const toolInput = input.tool_input ?? {}
-    const to = clampModel(toolInput.model, sessionModel)
+    const to = clampModel(toolInput.model, typeof sessionModel === 'function' ? sessionModel() : sessionModel)
     if (!to) return {}
     send({ type: '_puppeteer_routing_clamp', tool_use_id: input.tool_use_id, from: String(toolInput.model).trim(), to })
     return { hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { ...toolInput, model: to } } }

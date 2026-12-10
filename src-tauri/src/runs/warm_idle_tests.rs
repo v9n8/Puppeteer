@@ -141,9 +141,9 @@ fn compare_table() {
     let rows: [(WarmKey, &str); 9] = [
         (WarmKey { eligible: false, ..key() }, "not interactive"),
         (WarmKey { claude_account: Some("a2".into()), ..key() }, "account"),
-        (WarmKey { model: Some("sonnet".into()), ..key() }, "model"),
-        (WarmKey { effort: None, ..key() }, "effort"),
-        (WarmKey { sdk_mode: "acceptEdits".into(), ..key() }, "mode"),
+        (WarmKey { model: None, ..key() }, "model cleared"),
+        (WarmKey { effort: None, ..key() }, "effort cleared"),
+        (WarmKey { sdk_mode: "bypassPermissions".into(), ..key() }, "bypass"),
         (WarmKey { mcp: 9, ..key() }, "mcp"),
         (WarmKey { cwd: "/tmp/other".into(), ..key() }, "cwd"),
         (WarmKey { spawn_env: 9, ..key() }, "spawn env"),
@@ -152,6 +152,27 @@ fn compare_table() {
     for (new, why) in rows {
         assert_eq!(compare(&base, &new), Fit::Respawn(why));
     }
+    let bypass = WarmKey { sdk_mode: "bypassPermissions".into(), ..key() };
+    assert_eq!(compare(&bypass, &key()), Fit::Respawn("bypass"));
+    // Model, effort and mode switch in place: only what changed is sent.
+    let soft = |model: Option<&str>, effort: Option<&str>, mode: Option<&str>| {
+        let owned = |v: Option<&str>| v.map(str::to_string);
+        Fit::Reconfigure(Change { model: owned(model), effort: owned(effort), mode: owned(mode) })
+    };
+    let rows: [(WarmKey, Fit); 4] = [
+        (WarmKey { model: Some("sonnet".into()), ..key() }, soft(Some("sonnet"), None, None)),
+        (WarmKey { effort: Some("high".into()), ..key() }, soft(None, Some("high"), None)),
+        (WarmKey { sdk_mode: "plan".into(), ..key() }, soft(None, None, Some("plan"))),
+        (
+            WarmKey { model: Some("opus".into()), effort: Some("max".into()), sdk_mode: "acceptEdits".into(), ..key() },
+            soft(Some("opus"), Some("max"), Some("acceptEdits")),
+        ),
+    ];
+    for (new, fit) in rows {
+        assert_eq!(compare(&base, &new), fit);
+    }
+    let unset = WarmKey { model: None, effort: None, ..key() };
+    assert_eq!(compare(&unset, &key()), soft(Some("haiku"), Some("low"), None), "a pick on the CLI default");
 }
 
 #[test]
@@ -328,9 +349,9 @@ async fn every_trigger_closes_the_parked_process() {
         ("wi-lease-drop", None),
         ("wi-rewind", Some(key())),
         ("wi-k-account", Some(WarmKey { claude_account: Some("a2".into()), ..key() })),
-        ("wi-k-model", Some(WarmKey { model: Some("sonnet".into()), ..key() })),
-        ("wi-k-mode", Some(WarmKey { sdk_mode: "plan".into(), ..key() })),
-        ("wi-k-effort", Some(WarmKey { effort: Some("high".into()), ..key() })),
+        ("wi-k-model", Some(WarmKey { model: None, ..key() })),
+        ("wi-k-mode", Some(WarmKey { sdk_mode: "bypassPermissions".into(), ..key() })),
+        ("wi-k-effort", Some(WarmKey { effort: None, ..key() })),
         ("wi-k-mcp", Some(WarmKey { mcp: 7, ..key() })),
         ("wi-k-style", Some(WarmKey { reseed: true, ..key() })),
         ("wi-k-cwd", Some(WarmKey { cwd: "/elsewhere".into(), ..key() })),
@@ -361,10 +382,12 @@ async fn every_trigger_closes_the_parked_process() {
                 crate::commands::runs::trash_run_tree(&db, &registry, None, run_id, "2026-12-10T00:00:00Z").await.unwrap();
             }
             ("wi-engine", _) => {
-                engine_traffic(generation, "_puppeteer_task_output");
-                engine_traffic(generation, "_puppeteer_heartbeat");
+                engine_traffic(generation, &json!({ "type": "_puppeteer_task_output" }));
+                engine_traffic(generation, &json!({ "type": "_puppeteer_heartbeat" }));
                 assert!(is_parked(generation), "the sidecar's own lines are not engine traffic");
-                engine_traffic(generation, "system");
+                engine_traffic(generation, &json!({ "type": "system", "subtype": "status", "permissionMode": "plan" }));
+                assert!(is_parked(generation), "a status line is no turn");
+                engine_traffic(generation, &json!({ "type": "system" }));
             }
             ("wi-lease-drop", _) => drop(lease(&registry, run_id).await.expect("leased")),
             ("wi-rewind", Some(k)) => {
@@ -545,4 +568,124 @@ async fn quit_question_ignores_parked_runs() {
     assert_eq!(kept.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["wi-live"]);
     discard(&registry, "wi-quit-q").await;
     assert!(!is_parked(generation));
+}
+
+/// A parked process, leased, and offered `new`. `answer`: the sidecar's reply
+/// to the line it was sent, if one was sent. The adopt's outcome, the
+/// generation and the line the process read (None: nothing in 200 ms).
+async fn offered(registry: &RunRegistry, run_id: &str, new: WarmKey, answer: Option<Value>) -> (Option<u64>, u64, Option<String>, Echo) {
+    let (generation, mut echo, _) = parked(registry, run_id).await;
+    let lease = lease(registry, run_id).await.expect("leased");
+    let sidecar = async {
+        let line = tokio::time::timeout(Duration::from_millis(200), echo.next_line()).await.ok().and_then(|l| l.ok().flatten());
+        if let (Some(_), Some(answer)) = (&line, &answer) {
+            let kind = answer["type"].as_str().unwrap();
+            crate::runs::warm_reconfigure::on_reply(generation, kind, answer);
+        }
+        line
+    };
+    let (adopted, line) = tokio::join!(try_adopt(registry, lease, &new, true), sidecar);
+    (adopted, generation, line, echo)
+}
+
+/// A wake turn that starts while a switch waits for its answer: the process
+/// is not adopted, even though the switch was applied.
+#[tokio::test]
+async fn engine_traffic_during_a_switch_respawns() {
+    let _serial = serial().await;
+    let registry = crate::runs::new_registry();
+    let (generation, mut echo, _) = parked(&registry, "wi-wake").await;
+    let lease = lease(&registry, "wi-wake").await.expect("leased");
+    let sidecar = async {
+        let line = tokio::time::timeout(Duration::from_millis(200), echo.next_line()).await;
+        assert!(line.is_ok(), "the switch was asked for");
+        engine_traffic(generation, &json!({ "type": "assistant" }));
+        let applied = json!({ "type": crate::runs::warm_reconfigure::APPLIED });
+        crate::runs::warm_reconfigure::on_reply(generation, crate::runs::warm_reconfigure::APPLIED, &applied);
+    };
+    let new = WarmKey { model: Some("sonnet".into()), ..key() };
+    let (adopted, ()) = tokio::join!(try_adopt(&registry, lease, &new, true), sidecar);
+    assert_eq!(adopted, None);
+    assert!(exits(&mut echo).await, "closed");
+    assert!(registry.lock().await.is_empty());
+}
+
+fn parse(line: &str) -> Value {
+    serde_json::from_str(line).unwrap()
+}
+
+/// An applied switch: adopted with the new settings recorded, and the
+/// process told only what changed.
+#[tokio::test]
+async fn a_soft_change_is_applied_in_place() {
+    let _serial = serial().await;
+    let registry = crate::runs::new_registry();
+    let new = WarmKey { model: Some("sonnet".into()), sdk_mode: "plan".into(), ..key() };
+    let answer = json!({ "type": "_puppeteer_reconfigured", "model": "sonnet", "permissionMode": "plan" });
+    let (adopted, generation, line, mut echo) = offered(&registry, "wi-soft", new.clone(), Some(answer)).await;
+    assert_eq!(adopted, Some(generation));
+    let line = parse(&line.expect("a reconfigure line"));
+    assert_eq!(line, json!({ "type": "reconfigure", "model": "sonnet", "permissionMode": "plan" }));
+    assert_eq!(spawned_key(generation), Some(new), "the next park compares with what runs now");
+    assert_eq!(registry.lock().await.get("wi-soft").map(|h| h.generation), Some(generation));
+    assert!(still_runs(&mut echo).await);
+}
+
+/// The same settings: the prompt goes straight in, nothing else is written.
+#[tokio::test]
+async fn the_same_config_writes_no_reconfigure() {
+    let _serial = serial().await;
+    let registry = crate::runs::new_registry();
+    let (adopted, generation, line, _echo) = offered(&registry, "wi-same", key(), None).await;
+    assert_eq!(adopted, Some(generation));
+    assert_eq!(line, None);
+}
+
+/// A refusal (an effort the model does not take, thinking on or off, an SDK
+/// error): the process is closed and the resume spawns with the new settings.
+#[tokio::test]
+async fn a_refused_reconfigure_respawns() {
+    let _serial = serial().await;
+    let registry = crate::runs::new_registry();
+    let new = WarmKey { model: Some("claude-haiku-4-5".into()), effort: Some("high".into()), ..key() };
+    let answer = json!({ "type": "_puppeteer_reconfigure_refused", "reason": "effort high is not available on claude-haiku-4-5" });
+    let (adopted, generation, line, mut echo) = offered(&registry, "wi-refused", new, Some(answer)).await;
+    assert_eq!(adopted, None, "spawn fresh");
+    assert_eq!(parse(&line.unwrap())["effort"], "high");
+    assert!(!is_parked(generation));
+    assert!(exits(&mut echo).await, "closed");
+    assert!(registry.lock().await.is_empty());
+}
+
+/// No answer in time reads as refused; a late one finds nobody.
+#[tokio::test]
+async fn no_reply_in_time_respawns() {
+    let _serial = serial().await;
+    let registry = crate::runs::new_registry();
+    let new = WarmKey { sdk_mode: "acceptEdits".into(), ..key() };
+    let (adopted, generation, line, mut echo) = offered(&registry, "wi-silent", new, None).await;
+    assert_eq!(adopted, None);
+    assert!(line.is_some(), "the switch was asked for");
+    assert!(!crate::runs::warm_reconfigure::pending(generation));
+    crate::runs::warm_reconfigure::on_reply(generation, crate::runs::warm_reconfigure::APPLIED, &json!({}));
+    assert!(exits(&mut echo).await, "closed");
+    assert!(registry.lock().await.is_empty());
+}
+
+/// The mode sent is the resume's resolved mode, checked against the remote
+/// ceiling before the resume runs: a paired device's pick above it is refused
+/// there, never sent here.
+#[test]
+fn the_mode_sent_is_the_ceiling_checked_one() {
+    let resume = include_str!("../commands/runs/resume.rs");
+    assert!(resume.contains("sdk_mode: sdk_permission_mode(&permission_mode).to_string(),"));
+    let warm = &resume[resume.find("let warm_key = ").unwrap()..resume.find("if let Some(lease) = warm").unwrap()];
+    assert!(!warm.contains("permission_mode_override"), "{warm}");
+    let runs = include_str!("../commands/runs.rs");
+    let ceiling = runs.find("permission_ceiling::resume_mode(").expect("resume_run checks the ceiling");
+    assert!(runs[ceiling..].contains("resume_run_with("), "the checked mode is what the resume gets");
+    for mode in ["bypassPermissions", "dontAsk"] {
+        assert!(crate::remote::permission_ceiling::refused(mode), "{mode}");
+    }
+    assert!(!crate::remote::permission_ceiling::refused("plan"));
 }

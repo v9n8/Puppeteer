@@ -235,7 +235,7 @@ export type EffortLevel = (typeof EFFORT_LEVELS)[number]
 // Claude models without effort / without `xhigh` / without `max`, copied from
 // the checks of the CLI bundled with claude-agent-sdk 0.3.319. Any other model,
 // a family alias or the engine default takes all five. Same table as
-// `claudeEffortLevels` in sidecar/index.mjs, which applies it to the run.
+// `claudeEffortLevels` in sidecar/effort-levels.mjs, which the run applies.
 const CLAUDE_NO_EFFORT = ['claude-opus-4-0', 'claude-opus-4-1', 'claude-sonnet-4-0', 'claude-sonnet-4-5', 'claude-haiku-4-5']
 const CLAUDE_NO_XHIGH = ['claude-opus-4-5', 'claude-opus-4-6', 'claude-sonnet-4-6']
 const CLAUDE_NO_MAX = ['claude-opus-4-5']

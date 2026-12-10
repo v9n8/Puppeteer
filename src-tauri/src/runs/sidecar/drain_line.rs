@@ -258,6 +258,10 @@ pub(super) async fn on_line(
                             (Some(_), "_puppeteer_done") => {}
                             // The ceiling hook's report: for the routing recorder only.
                             (Some(_), "_puppeteer_routing_clamp") => {}
+                            // A warm process' answer to a model / effort / mode switch.
+                            (Some(v), crate::runs::warm_reconfigure::APPLIED | crate::runs::warm_reconfigure::REFUSED) => {
+                                crate::runs::warm_reconfigure::on_reply(generation, kind, v)
+                            }
                             // An MCP server Puppeteer does not manage was blocked.
                             (Some(v), "_puppeteer_mcp_blocked") => crate::runs::mcp_blocked::on_blocked(&app, &run_id, v),
                             (Some(v), "_puppeteer_mode_changed") => super::codex_plan_mode::on_mode_changed(&app, &run_id, v),
@@ -295,7 +299,7 @@ pub(super) async fn on_line(
                                 timing.on_event(now.into_std(), v);
                                 crate::runs::limit_detect::observe(run_id, engine, v);
                                 crate::runs::precompact::observe(run_id, engine, v);
-                                crate::runs::warm_idle::engine_traffic(generation, kind);
+                                crate::runs::warm_idle::engine_traffic(generation, v);
                                 // Track the active model from the init event so it
                                 // can be stamped onto the usage row at turn end.
                                 if v.get("type").and_then(|x| x.as_str()) == Some("system")

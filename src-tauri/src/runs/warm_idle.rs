@@ -30,6 +30,7 @@ use tokio::sync::Notify;
 
 use crate::runs::generation::RegistryGen;
 use crate::runs::stdin_writer::SidecarInput;
+use crate::runs::warm_reconfigure::Change;
 use crate::runs::{RunHandles, RunRegistry};
 
 /// How long a parked process waits for the session's next message.
@@ -78,24 +79,31 @@ pub struct WarmKey {
 }
 
 /// What the next resume does with a parked process.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fit {
     Reuse,
+    /// Switch model, effort or mode in place first (`warm_reconfigure`).
+    Reconfigure(Change),
     /// Close it and spawn a new one; the first field that differs.
     Respawn(&'static str),
 }
 
+const BYPASS: &str = "bypassPermissions";
+
+/// Model, effort and mode can change on the live process; a cleared model or
+/// effort (back to the CLI's default) and a bypassPermissions crossing (the
+/// sidecar wires its permission callback at spawn) cannot.
 pub fn compare(old: &WarmKey, new: &WarmKey) -> Fit {
     let differs = if !old.eligible || !new.eligible {
         Some("not interactive")
     } else if crate::runs::account_switch::needs_respawn(old.claude_account.as_deref(), new.claude_account.as_deref()) {
         Some("account")
-    } else if old.model != new.model {
-        Some("model")
-    } else if old.effort != new.effort {
-        Some("effort")
-    } else if old.sdk_mode != new.sdk_mode {
-        Some("mode")
+    } else if old.model.is_some() && new.model.is_none() {
+        Some("model cleared")
+    } else if old.effort.is_some() && new.effort.is_none() {
+        Some("effort cleared")
+    } else if (old.sdk_mode == BYPASS) != (new.sdk_mode == BYPASS) {
+        Some("bypass")
     } else if old.mcp != new.mcp {
         Some("mcp")
     } else if old.cwd != new.cwd {
@@ -107,7 +115,20 @@ pub fn compare(old: &WarmKey, new: &WarmKey) -> Fit {
     } else {
         None
     };
-    differs.map_or(Fit::Reuse, Fit::Respawn)
+    if let Some(why) = differs {
+        return Fit::Respawn(why);
+    }
+    let changed = |a: &Option<String>, b: &Option<String>| (a != b).then(|| b.clone()).flatten();
+    let change = Change {
+        model: changed(&old.model, &new.model),
+        effort: changed(&old.effort, &new.effort),
+        mode: (old.sdk_mode != new.sdk_mode).then(|| new.sdk_mode.clone()),
+    };
+    if change.is_empty() {
+        Fit::Reuse
+    } else {
+        Fit::Reconfigure(change)
+    }
 }
 
 fn hash_of(value: impl Hash) -> u64 {
@@ -288,12 +309,32 @@ pub async fn lease(registry: &RunRegistry, run_id: &str) -> Option<Lease> {
     }
 }
 
-/// Re-registers the leased process (same generation) when `key` fits and the
-/// resume continues the session as it is (`resumable`: no rewind, no fork).
-/// None: the process is closed (awaited, so its broker and ssh guards are gone
-/// before the resume wires new ones) and the resume spawns a new one.
+/// Re-registers the leased process (same generation) when `key` fits, after a
+/// model, effort or mode switch the process applied, and the resume continues
+/// the session as it is (`resumable`: no rewind, no fork). None: the process
+/// is closed (awaited, so its broker and ssh guards are gone before the resume
+/// wires new ones) and the resume spawns a new one.
 pub async fn try_adopt(registry: &RunRegistry, mut lease: Lease, key: &WarmKey, resumable: bool) -> Option<u64> {
-    let fit = if resumable { compare(&lease.key, key) } else { Fit::Respawn("rewind, fork or new session") };
+    let mut fit = if resumable { compare(&lease.key, key) } else { Fit::Respawn("rewind, fork or new session") };
+    if let Fit::Reconfigure(change) = &fit {
+        let input = lease.handles.as_ref().and_then(|h| h.stdin.as_ref());
+        let applied = match input {
+            Some(input) => crate::runs::warm_reconfigure::apply(input, lease.generation, change).await,
+            None => Err("no input".to_string()),
+        };
+        match applied {
+            Ok(()) => {
+                tracing::info!(event = "warm_reconfigured", run_id = %lease.run_id, change = ?change);
+                let spawned = &lease.key;
+                lease.key = WarmKey { model: key.model.clone(), effort: key.effort.clone(), sdk_mode: key.sdk_mode.clone(), ..spawned.clone() };
+                fit = Fit::Reuse;
+            }
+            Err(e) => {
+                tracing::info!(event = "warm_reconfigure_refused", run_id = %lease.run_id, reason = %e);
+                fit = Fit::Respawn("reconfigure refused");
+            }
+        }
+    }
     if fit == Fit::Reuse {
         let mut reg = registry.lock().await;
         let mut handles = lease.handles.take()?;
@@ -418,12 +459,16 @@ pub fn expire(generation: u64, token: u64) {
     discard_where(|p| p.generation == generation && p.token == token);
 }
 
-/// A line of `kind` reached the drain of `generation`. An engine message
-/// while parked (a wake turn, a new background task) means the session is not
-/// idle, and its run is done, so it closes. The sidecar's own `_puppeteer_*`
-/// lines (task output, usage, heartbeat) do not count.
-pub fn engine_traffic(generation: u64, kind: &str) {
-    if !kind.starts_with("_puppeteer_") {
+/// `line` reached the drain of `generation`. An engine message while parked
+/// (a wake turn, a new background task) means the session is not idle, and
+/// its run is done, so it closes. The sidecar's own `_puppeteer_*` lines (task
+/// output, usage, heartbeat) and a `status` line (a mode switch reports one)
+/// do not count; the sidecar keeps a model switch's own echo (`switchEcho`).
+/// A wake turn during a switch still counts, so that process is not adopted.
+pub fn engine_traffic(generation: u64, line: &Value) {
+    let kind = line.get("type").and_then(Value::as_str).unwrap_or_default();
+    let status = kind == "system" && line.get("subtype").and_then(Value::as_str) == Some("status");
+    if !kind.starts_with("_puppeteer_") && !status {
         discard_where(|p| p.generation == generation);
     }
 }
