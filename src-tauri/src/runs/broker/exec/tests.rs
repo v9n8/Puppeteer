@@ -493,6 +493,45 @@ async fn api_host_same_host_still_reads() {
     }
 }
 
+// An AWS read that prints a secret must reach the run's approver: a declining
+// approver denies it with the secret reason. Were it allowed, it would pass the
+// approver silently and only fail later at the (absent) account lookup.
+#[tokio::test]
+async fn aws_secret_reads_go_to_the_approver() {
+    let db = mem_db().await;
+    let handle = broker(db, Arc::new(DenyAllApprover), fake_tools(), None).await;
+    for argv in [
+        &["glue", "get-connection", "--name", "c"][..],
+        &["cognito-idp", "describe-user-pool-client", "--user-pool-id", "p", "--client-id", "c"],
+        &["ecs", "describe-task-definition", "--task-definition", "t"],
+        &["ec2", "describe-instance-attribute", "--instance-id", "i-1", "--attribute", "userData"],
+        &["lambda", "list-functions"],
+        &["--region", "eu-west-1", "amplify", "get-app", "--app-id", "a"],
+    ] {
+        let reply = ask(&handle, &exec_req("aws", argv)).await;
+        assert_eq!(reply.decision, "deny", "{argv:?}");
+        let reason = reply.reason.unwrap_or_default();
+        assert!(reason.starts_with("AWS command reveals a secret or credential"), "{argv:?}: {reason}");
+        assert!(reply.frames.is_empty(), "{argv:?}");
+    }
+}
+
+// Minting credentials is a policy Deny, so even a Bypass run gets none.
+#[tokio::test]
+async fn aws_assume_role_with_web_identity_is_denied_in_bypass() {
+    let db = mem_db().await;
+    let handle = broker(db, Arc::new(BypassApprover), fake_tools(), None).await;
+    for argv in [
+        &["sts", "assume-role-with-web-identity", "--role-arn", "a", "--role-session-name", "s", "--web-identity-token", "t"][..],
+        &["sts", "assume-role-with-saml", "--role-arn", "a", "--principal-arn", "p", "--saml-assertion", "x"],
+    ] {
+        let reply = ask(&handle, &exec_req("aws", argv)).await;
+        assert_eq!(reply.decision, "deny", "{argv:?}");
+        assert_eq!(reply.reason.as_deref(), Some("AWS credential minting is blocked"), "{argv:?}");
+        assert!(reply.frames.is_empty(), "{argv:?}");
+    }
+}
+
 #[tokio::test]
 async fn az_decision_line_names_azure_and_the_child_gets_the_account_dir() {
     let db = mem_db().await;

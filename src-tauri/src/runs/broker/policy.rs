@@ -11,6 +11,7 @@
 //!   4. Default   -> Ask    (any unknown / unlisted subcommand; NEVER silent-Allow)
 
 pub(crate) mod api_call;
+mod aws_secret;
 pub(crate) mod terraform_providers;
 
 /// Outcome of policy evaluation for a single `gh`/`glab`/`git` invocation.
@@ -320,7 +321,14 @@ fn evaluate_aws(argv: &[String]) -> PolicyDecision {
     }
     if matches!(
         (service, op),
-        ("sts", "get-session-token" | "assume-role" | "get-federation-token")
+        (
+            "sts",
+            "get-session-token"
+                | "assume-role"
+                | "assume-role-with-saml"
+                | "assume-role-with-web-identity"
+                | "get-federation-token"
+        )
             | ("sso", "get-role-credentials")
             | (
                 "cognito-identity",
@@ -336,44 +344,8 @@ fn evaluate_aws(argv: &[String]) -> PolicyDecision {
         return ask("unrecognized aws flag before the operation — needs confirmation");
     }
 
-    // `get-*` reads that print a secret value or a usable credential; checked
-    // before the `get-` prefix allow below.
-    let ssm_decrypt = service == "ssm"
-        && matches!(
-            op,
-            "get-parameter" | "get-parameters" | "get-parameters-by-path" | "get-parameter-history"
-        )
-        && argv.iter().any(|a| {
-            // `--cli-input-*` can set `WithDecryption` without the flag.
-            aws_flag_is(a, "--with-decryption")
-                || aws_flag_is(a, "--cli-input-json")
-                || aws_flag_is(a, "--cli-input-yaml")
-        });
-    // `get-api-keys --include-values` prints every key. `--include-value`
-    // (of `get-api-key`) is a prefix of it, so one check covers both.
-    let apigw_key_value = service == "apigateway"
-        && matches!(op, "get-api-key" | "get-api-keys")
-        && argv.iter().any(|a| {
-            aws_flag_is(a, "--include-values")
-                || aws_flag_is(a, "--cli-input-json")
-                || aws_flag_is(a, "--cli-input-yaml")
-        });
-    let secret_read = matches!(
-        (service, op),
-        ("secretsmanager", "get-secret-value")
-            | ("ecr" | "ecr-public", "get-login-password" | "get-authorization-token")
-            | ("eks", "get-token")
-            | ("codeartifact", "get-authorization-token")
-            | ("kms", "decrypt")
-            | ("redshift", "get-cluster-credentials" | "get-cluster-credentials-with-iam")
-            | ("redshift-serverless", "get-credentials")
-            | ("lightsail", "get-instance-access-details")
-            // The function's environment variables.
-            | ("lambda", "get-function" | "get-function-configuration")
-            // The Windows admin password; `--priv-launch-key` decrypts it.
-            | ("ec2", "get-password-data")
-    );
-    if ssm_decrypt || apigw_key_value || secret_read {
+    // Checked before the read-prefix allow below; the table is in `aws_secret`.
+    if aws_secret::reveals_secret(service, op, argv) {
         return ask("AWS command reveals a secret or credential — needs confirmation");
     }
 
@@ -959,7 +931,6 @@ mod tests {
             &["ssm", "get-parameter", "--name", "x", "--no-with-decryption"][..],
             &["ssm", "get-parameters-by-path", "--path", "/app"][..],
             &["secretsmanager", "list-secrets"][..],
-            &["lambda", "list-functions"][..],
             &["apigateway", "get-api-key", "--api-key", "k"][..],
             &["apigateway", "get-api-keys"][..],
             &["--region", "us-east-1", "ec2", "describe-instances"][..],
