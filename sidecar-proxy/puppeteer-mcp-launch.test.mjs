@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { buildRequest, exitCodeFor, parseArgs } from './puppeteer-mcp-launch.mjs'
-import { FRAME, encodeFrame } from './relay.mjs'
+import { FRAME, encodeFrame, encodeData } from './relay.mjs'
 
 const LAUNCHER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'puppeteer-mcp-launch.mjs')
 const SECRET = 'mcp-env-FIXTURE-au09-0123456789'
@@ -147,4 +147,33 @@ test('an unreachable broker fails closed', async () => {
   const r = await launch(['env', 's1'], brokerEnv(path.join(os.tmpdir(), 'puppeteer-no-such.sock')))
   assert.equal(r.code, 98)
   assert.equal(r.stdout, '')
+})
+
+test('20 MiB of server output reach a slow reader byte for byte before the exit', { timeout: 60_000 }, async () => {
+  const big = Buffer.alloc(20 * 2 ** 20, 0).map((_, i) => i % 251)
+  const b = await fakeBroker((_req, c) => {
+    c.write(JSON.stringify({ decision: 'allow' }) + '\n')
+    for (const f of encodeData(FRAME.STDOUT, big)) c.write(f)
+    c.end(encodeFrame(FRAME.EXIT, '{"code":7,"signal":null}'))
+  })
+  const child = spawn(process.execPath, [LAUNCHER, 'env', 's1'], {
+    env: { PATH: process.env.PATH, ...brokerEnv(b.sock) },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  child.stderr.resume()
+  // One chunk, then a 2 ms pause: the launcher still holds output when EXIT arrives.
+  const chunks = []
+  child.stdout.on('data', (d) => {
+    chunks.push(d)
+    child.stdout.pause()
+    setTimeout(() => child.stdout.resume(), 2)
+  })
+  const ended = new Promise((r) => child.stdout.on('end', r))
+  const code = await new Promise((r) => child.on('close', r))
+  await ended
+  await b.close()
+  const got = Buffer.concat(chunks)
+  assert.equal(code, 7)
+  assert.equal(got.length, big.length)
+  assert.ok(got.equals(big), 'payload differs')
 })

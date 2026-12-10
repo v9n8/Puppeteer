@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { pathWithoutDir, resolveReal, azureMfaRequired, gitAccountSelector, cloudAccountSelector, stripAwsProfileArgs, buildExecRequest, exitCodeFor, brokerUnreachableMessage, AZURE_MFA_HINT } from './shim.mjs'
-import { FRAME, encodeFrame } from './relay.mjs'
+import { FRAME, encodeFrame, encodeData } from './relay.mjs'
 
 test('pathWithoutDir removes only the given dir', () => {
   assert.equal(pathWithoutDir('/shim:/usr/bin:/shim/:/bin', '/shim', 'linux'), '/usr/bin:/bin')
@@ -298,6 +298,71 @@ test('shim: a broker the sandbox blocks → 98 with the sandbox hint, nothing re
     assert.equal(broker.seen.requests.length, 0)
   } finally {
     fs.chmodSync(dir, 0o700)
+    await broker.close()
+  }
+})
+
+/**
+ * Runs a shim and reads `which` ('stdout' | 'stderr') slowly, as Buffers: one
+ * chunk, then a 2 ms pause, so the shim still holds output when EXIT arrives.
+ * Resolves after both the stream's end and the child's close.
+ */
+async function runShimSlow(tool, argv, endpoint, which) {
+  const shim = path.join(path.dirname(fileURLToPath(import.meta.url)), tool)
+  const child = spawn(process.execPath, [shim, ...argv], {
+    env: { ...process.env, PUPPETEER_BROKER_SOCK: endpoint, PUPPETEER_PROJECT_ID: 'p1', PUPPETEER_RUN_ID: 'r1' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  const target = child[which]
+  ;(which === 'stdout' ? child.stderr : child.stdout).resume()
+  const chunks = []
+  target.on('data', (d) => {
+    chunks.push(d)
+    target.pause()
+    setTimeout(() => target.resume(), 2)
+  })
+  const ended = new Promise((r) => target.on('end', r))
+  const code = await new Promise((r) => child.on('close', r))
+  await ended
+  return { code, got: Buffer.concat(chunks) }
+}
+
+const BIG = Buffer.alloc(20 * 2 ** 20, 0).map((_, i) => i % 251)
+
+for (const [which, type] of [['stdout', FRAME.STDOUT], ['stderr', FRAME.STDERR]]) {
+  test(`shim end to end: 20 MiB on ${which} reach a slow reader byte for byte before the exit`, { timeout: 60_000 }, async () => {
+    const broker = await fakeBroker({ decision: 'allow' }, [
+      ...encodeData(type, BIG),
+      encodeFrame(FRAME.EXIT, JSON.stringify({ code: 7, signal: null })),
+    ])
+    try {
+      const r = await runShimSlow('gh', ['api', '--paginate', 'repos'], broker.endpoint, which)
+      assert.equal(r.code, 7)
+      assert.equal(r.got.length, BIG.length)
+      assert.ok(r.got.equals(BIG), 'payload differs')
+    } finally {
+      await broker.close()
+    }
+  })
+}
+
+test('shim end to end: the stdout reader going away ends the shim, no hang', { timeout: 60_000 }, async () => {
+  const broker = await fakeBroker({ decision: 'allow' }, [
+    ...encodeData(FRAME.STDOUT, BIG),
+    encodeFrame(FRAME.EXIT, JSON.stringify({ code: 7, signal: null })),
+  ])
+  try {
+    const shim = path.join(path.dirname(fileURLToPath(import.meta.url)), 'gh')
+    const child = spawn(process.execPath, [shim, 'api'], {
+      env: { ...process.env, PUPPETEER_BROKER_SOCK: broker.endpoint, PUPPETEER_PROJECT_ID: 'p1', PUPPETEER_RUN_ID: 'r1' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    child.stderr.resume()
+    child.stdout.once('data', () => child.stdout.destroy())
+    const code = await new Promise((r) => child.on('close', r))
+    // Node's unhandled EPIPE while relaying (today's behaviour, kept).
+    assert.equal(code, 1)
+  } finally {
     await broker.close()
   }
 })

@@ -23,6 +23,7 @@
 import { constants } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { exec } from './relay.mjs'
+import { exitAfterDrain } from './exit-after-drain.mjs'
 
 const EXIT_USAGE = 2
 const EXIT_NOT_CONFIGURED = 97
@@ -93,7 +94,7 @@ async function main() {
   }
   if (res.decision !== 'allow') process.stderr.write(`puppeteer-mcp-launch: denied: ${res.reason || 'no reason'}\n`)
   else if (res.failure) process.stderr.write(`puppeteer-mcp-launch: the server could not start (${res.failure})\n`)
-  process.exit(exitCodeFor(res))
+  exitAfterDrain(exitCodeFor(res))
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()

@@ -17,6 +17,7 @@
 import path from 'node:path'
 import fs from 'node:fs'
 import { exec } from './relay.mjs'
+import { exitAfterDrain } from './exit-after-drain.mjs'
 
 // Distinct exit codes so failures are debuggable without leaking anything.
 const EXIT_NOT_CONFIGURED = 97 // broker env missing
@@ -221,7 +222,7 @@ export async function run(tool) {
     process.stderr.write(brokerUnreachableMessage(tool, e))
     process.exit(EXIT_BROKER_UNREACHABLE)
   }
-  process.exit(exitCodeFor(tool, res, (msg) => process.stderr.write(msg), mfaRequired))
+  exitAfterDrain(exitCodeFor(tool, res, (msg) => process.stderr.write(msg), mfaRequired))
 }
 
 /**
