@@ -248,7 +248,7 @@ async fn gather_sees_a_trashed_project_and_a_limit_arm() {
 /// never in the (maybe wider) project or global default.
 #[test]
 fn a_resume_for_the_compact_uses_the_ran_mode() {
-    let src = include_str!("precompact.rs");
+    let src = include_str!("precompact.rs").replace("\r\n", "\n");
     let fire = &src[src.find("async fn fire(").unwrap()..];
     let fire = &fire[..fire.find("\n}\n").unwrap()];
     assert!(fire.contains("auto_send::ran_mode(") && fire.contains("auto_send::send(app, run_id, COMMAND, mode)"));
