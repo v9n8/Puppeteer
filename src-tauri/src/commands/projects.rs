@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 #[cfg(any(target_os = "linux", test))]
 mod linux_launch;
+mod open_target;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Project {
@@ -373,6 +374,7 @@ pub async fn open_in_folder(
 ) -> Result<(), String> {
     let policy = crate::remote::fs_policy::RemoteFs::for_caller(&webview, db.inner()).await?;
     let path = crate::remote::fs_policy::read(policy.as_ref(), Path::new(&path))?.to_string_lossy().into_owned();
+    open_target::ensure_openable_dir(Path::new(&path))?;
     open_in_folder_inner(path)
 }
 
@@ -418,6 +420,7 @@ pub async fn open_in_terminal(
 ) -> Result<(), String> {
     let policy = crate::remote::fs_policy::RemoteFs::for_caller(&webview, db.inner()).await?;
     let path = crate::remote::fs_policy::read(policy.as_ref(), Path::new(&path))?.to_string_lossy().into_owned();
+    open_target::ensure_openable_dir(Path::new(&path))?;
     open_in_terminal_inner(path, terminal_app)
 }
 
