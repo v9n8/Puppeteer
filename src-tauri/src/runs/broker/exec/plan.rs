@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::Creds;
+use crate::runs::broker::policy::api_call;
 use crate::runs::broker::token::{ResolvedAwsCredentials, ResolvedAzureAccount};
 use crate::procs::HideConsole;
 
@@ -207,10 +208,15 @@ pub fn remote_host(url: &str) -> Option<String> {
     (host.len() > 1 && !host.contains('/') && user_ok).then(|| host.to_lowercase())
 }
 
-/// The GitLab host a glab call targets: a URL given to `-R` / `--repo`, then
+/// The GitLab host a glab call targets: the host a `glab api` call names
+/// (`--hostname`, an absolute URL), then a URL given to `-R` / `--repo`, then
 /// the request's `GITLAB_HOST` / `GL_HOST` (read for the pick only; the child
 /// gets the token's host), then the cwd's `origin`. `None` when unknown.
 pub fn glab_target_host(argv: &[String], env: &HashMap<String, String>, origin: impl FnOnce() -> Option<String>) -> Option<String> {
+    // An unreadable named host (`Err`) falls through: the policy denies it.
+    if let Ok(Some(h)) = api_call::named_host(argv) {
+        return Some(h);
+    }
     for (i, a) in argv.iter().enumerate() {
         let v = if a == "-R" || a == "--repo" {
             argv.get(i + 1).map(String::as_str)
@@ -410,6 +416,34 @@ mod tests {
         assert_eq!(glab_target_host(&argv(&["mr", "list"]), &env("GL_HOST", "Y.io"), origin).as_deref(), Some("y.io"));
         assert_eq!(glab_target_host(&argv(&["mr", "list"]), &HashMap::new(), origin).as_deref(), Some("git.corp.io"));
         assert_eq!(glab_target_host(&argv(&["mr", "list"]), &HashMap::new(), || None), None);
+    }
+
+    #[test]
+    fn glab_target_host_takes_the_api_host() {
+        let argv = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let env = HashMap::from([("GITLAB_HOST".to_string(), "x.io".to_string())]);
+        let origin = || Some("git@git.corp.io:g/r.git".to_string());
+        assert_eq!(glab_target_host(&argv(&["api", "--hostname", "evil.tld", "projects"]), &env, origin).as_deref(), Some("evil.tld"));
+        assert_eq!(glab_target_host(&argv(&["api", "https://Evil.tld:8443/api/v4/projects"]), &env, origin).as_deref(), Some("evil.tld"));
+        assert_eq!(glab_target_host(&argv(&["api", "projects"]), &env, origin).as_deref(), Some("x.io"));
+        assert_eq!(glab_target_host(&argv(&["mr", "list", "--hostname", "evil.tld"]), &env, origin).as_deref(), Some("x.io"));
+    }
+
+    #[test]
+    fn glab_target_host_takes_a_leading_padded_or_header_host() {
+        let argv = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let env = HashMap::from([("GITLAB_HOST".to_string(), "x.io".to_string())]);
+        let origin = || Some("git@git.corp.io:g/r.git".to_string());
+        let mut got = Vec::new();
+        for parts in [
+            &["--hostname", "evil.tld", "api", "projects"][..],
+            &["--hostname=evil.tld", "api", "projects"],
+            &["api", " https://evil.tld/x"],
+            &["api", "-H", "Host: evil.tld", "projects"],
+        ] {
+            got.push(glab_target_host(&argv(parts), &env, origin));
+        }
+        assert_eq!(got, vec![Some("evil.tld".to_string()); 4]);
     }
 
     // The app asks git for the real origin with its own env: a run's

@@ -165,6 +165,9 @@ fn evaluate_gh_like(argv: &[String], is_glab: bool) -> PolicyDecision {
         return PolicyDecision::Allow;
     }
 
+    if let Some(reason) = api_call::host_deny(argv, is_glab) {
+        return deny(&reason);
+    }
     // A REST GET or a GraphQL query through `api` reads like `pr view` does.
     if group == "api" && api_call::is_read(argv) {
         return PolicyDecision::Allow;

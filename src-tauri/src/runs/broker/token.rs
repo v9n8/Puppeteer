@@ -1238,7 +1238,7 @@ fn normalize_host(raw: &str) -> Option<String> {
 /// only matches when it ends with `"." + account_host`, so `gitlab.com.evil.io`
 /// can never match `gitlab.com`, and `notgithub.com` can never match
 /// `github.com`. Fail-closed: any normalization failure yields `false`.
-fn host_matches(req: &str, account_host: &str) -> bool {
+pub(crate) fn host_matches(req: &str, account_host: &str) -> bool {
     let (Some(req), Some(acct)) = (normalize_host(req), normalize_host(account_host)) else {
         return false;
     };
