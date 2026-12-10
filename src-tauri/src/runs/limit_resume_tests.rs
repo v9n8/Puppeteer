@@ -333,11 +333,12 @@ async fn a_reset_is_auto_armed_once_and_a_far_one_is_not_believed() {
     assert_eq!(armed(&db, "l2-far").await, None);
 }
 
-/// The body of `fn <name>` in `src` (up to the next `\n}\n`).
-fn body<'a>(src: &'a str, name: &str) -> &'a str {
+/// The body of `fn <name>` in `src` (up to the next `\n}\n`). A Windows checkout has CRLF.
+fn body(src: &str, name: &str) -> String {
+    let src = src.replace("\r\n", "\n");
     let start = src.find(name).unwrap_or_else(|| panic!("{name}"));
     let rest = &src[start..];
-    &rest[..rest.find("\n}\n").unwrap()]
+    rest[..rest.find("\n}\n").unwrap()].to_string()
 }
 
 #[test]
