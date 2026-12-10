@@ -39,6 +39,9 @@ pub const IDLE: Duration = Duration::from_secs(120);
 const CLOSE_WAIT: Duration = if cfg!(test) { Duration::from_millis(300) } else { Duration::from_secs(5) };
 /// How long a lease waits for the park's `run:done` to go out.
 const ANNOUNCE_WAIT: Duration = if cfg!(test) { Duration::from_millis(300) } else { Duration::from_secs(2) };
+/// How long after a park a `rate_limit_event` still belongs to the parking
+/// turn (the prompt suggestion's request). A later one opens a wake turn.
+const RATE_LIMIT_GRACE: Duration = if cfg!(test) { Duration::from_millis(300) } else { Duration::from_secs(30) };
 
 /// Kill switch: "0" in the env or in the settings row turns parking off.
 pub const ENV: &str = "PUPPETEER_CLAUDE_KEEP_WARM";
@@ -196,6 +199,7 @@ struct Parked {
     token: u64,
     /// The park's `run:done` is out.
     announced: bool,
+    at: std::time::Instant,
 }
 
 #[derive(Default)]
@@ -252,7 +256,7 @@ pub async fn park(registry: &RunRegistry, run_id: &str, generation: u64, stdin: 
     let mut st = state();
     let key = st.spawned.get(&generation).cloned().unwrap_or_default();
     st.quiet.insert(generation);
-    let parked = Parked { generation, handles: Some(handles), key, token, announced: false };
+    let parked = Parked { generation, handles: Some(handles), key, token, announced: false, at: std::time::Instant::now() };
     let older = st.parked.insert((table, run_id.to_string()), parked);
     drop(st);
     drop(reg);
@@ -466,14 +470,17 @@ pub fn expire(generation: u64, token: u64) {
 /// its run is done, so it closes. The sidecar's own `_puppeteer_*` lines (task
 /// output, usage, heartbeat) and a `status` line (a mode switch reports one)
 /// do not count; the sidecar keeps a model switch's own echo (`switchEcho`).
-/// Nor do a `prompt_suggestion` or `rate_limit_event`: bookkeeping the SDK
-/// sends after the parking `result`, not a wake turn.
+/// Nor do a `prompt_suggestion`, a `commands_changed` (a skill or command file
+/// was edited) or a `rate_limit_event` within [`RATE_LIMIT_GRACE`] of the park:
+/// bookkeeping, not a wake turn. A later `rate_limit_event` is a request the
+/// session made by itself, so it counts: adopting would join that turn.
 /// A wake turn during a switch still counts, so that process is not adopted.
 pub fn engine_traffic(generation: u64, line: &Value) {
     let kind = line.get("type").and_then(Value::as_str).unwrap_or_default();
-    let status = kind == "system" && line.get("subtype").and_then(Value::as_str) == Some("status");
-    let bookkeeping = matches!(kind, "prompt_suggestion" | "rate_limit_event");
-    if !kind.starts_with("_puppeteer_") && !status && !bookkeeping {
+    let subtype = line.get("subtype").and_then(Value::as_str);
+    let system = kind == "system" && matches!(subtype, Some("status" | "commands_changed"));
+    let bookkeeping = kind == "prompt_suggestion" || (kind == "rate_limit_event" && within_grace(generation));
+    if !kind.starts_with("_puppeteer_") && !system && !bookkeeping {
         let mut st = state();
         if st.quiet.contains(&generation) {
             st.woken.insert(generation);
@@ -481,6 +488,11 @@ pub fn engine_traffic(generation: u64, line: &Value) {
         drop(st);
         discard_where(|p| p.generation == generation);
     }
+}
+
+/// No park of `generation` (closing, or not parked yet) counts as within.
+fn within_grace(generation: u64) -> bool {
+    state().parked.values().find(|p| p.generation == generation).is_none_or(|p| p.at.elapsed() < RATE_LIMIT_GRACE)
 }
 
 /// The process of `generation` is parked (or leased by a resume).
