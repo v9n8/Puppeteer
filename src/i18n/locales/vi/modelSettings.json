@@ -1,0 +1,23 @@
+{
+  "blocks": {
+    "off": {
+      "title": "Đang tắt",
+      "hint": "Tài khoản dùng được; không hiện trong chỗ chọn model cho tới khi bạn bật.",
+      "empty": "Không có model nào đang tắt."
+    },
+    "unusable": {
+      "title": "Không dùng được",
+      "hint": "Lần kiểm tra gần nhất thấy tài khoản không dùng được. Không hiện trong chỗ chọn model.",
+      "empty": "Không có model nào kiểm tra thất bại."
+    }
+  },
+  "scanningClaude": "Đang đọc danh sách model từ Claude CLI…",
+  "checking": "Đang kiểm tra {done}/{total} model · {account}…",
+  "checkedAt": "Kiểm tra lúc {when}",
+  "check": "Kiểm tra",
+  "checkTip": "Chạy thử một lượt ngắn trên {id} để biết tài khoản có dùng được không. Tốn một lượt hỏi thật.",
+  "checkEnabled": "Kiểm tra model đang bật",
+  "checkEnabledTip": "Chạy thử một lượt ngắn trên từng model đang bật ({count}) để biết tài khoản dùng được model nào. Mỗi model tốn một lượt hỏi thật.",
+  "checkFailed": "Không kiểm tra được: {error}",
+  "newOff": "Model mới quét được sẽ tắt cho tới khi bạn bật."
+}

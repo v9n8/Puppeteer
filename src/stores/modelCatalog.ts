@@ -5,7 +5,6 @@ import { invoke } from '@/lib/tauri'
 import { startListsSync } from '@/lib/listsSync'
 import { i18n } from '@/i18n'
 import {
-  CLAUDE_MODEL_IDS,
   MODEL_OPTIONS,
   claudeOptions as mergeClaude,
   codexOptions as mergeCodex,
@@ -171,22 +170,21 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
   }
 
   /**
-   * Check every pinned Claude id against the signed-in account and persist the
-   * verdicts. Each check is a real one-word turn — the only way to know whether
-   * `--model <id>` still works — so this is strictly user-initiated.
+   * Check the given Claude ids against the signed-in account; the verdicts are
+   * merged into the account's report (other ids keep theirs). Each check is a
+   * real one-word turn — the only way to know whether `--model <id>` still
+   * works — so this is strictly user-initiated.
    */
-  async function validateClaude() {
-    if (validating.value) return
+  async function validateClaude(models: string[]) {
+    if (validating.value || !models.length) return
     validating.value = true
     validationThrow.value = null
-    validationProgress.value = { done: 0, total: CLAUDE_MODEL_IDS.length, account_label: '' }
+    validationProgress.value = { done: 0, total: models.length, account_label: '' }
     const unlisten = await listen<ModelValidationProgress>('claude_models_validate_progress', (e) => {
       validationProgress.value = e.payload
     }).catch(() => null)
     try {
-      const report = await invoke<ModelValidationReport>('validate_claude_models', {
-        models: CLAUDE_MODEL_IDS,
-      })
+      const report = await invoke<ModelValidationReport>('validate_claude_models', { models })
       validationByAccount.value = {
         ...validationByAccount.value,
         [report.account_key]: report,

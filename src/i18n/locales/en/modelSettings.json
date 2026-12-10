@@ -1,0 +1,23 @@
+{
+  "blocks": {
+    "off": {
+      "title": "Turned off",
+      "hint": "The account can use them; not shown in model pickers until you turn them on.",
+      "empty": "No model is turned off."
+    },
+    "unusable": {
+      "title": "Not usable",
+      "hint": "The last check found the account cannot use them. Not shown in model pickers.",
+      "empty": "No model failed its last check."
+    }
+  },
+  "scanningClaude": "Reading the model list from the Claude CLI…",
+  "checking": "Checking {done}/{total} models · {account}…",
+  "checkedAt": "Checked {when}",
+  "check": "Check",
+  "checkTip": "Run one short turn on {id} to see whether the account can use it. Costs one real request.",
+  "checkEnabled": "Check enabled models",
+  "checkEnabledTip": "Run one short turn on each model that is on ({count}) to see which ones the account can use. Each costs one real request.",
+  "checkFailed": "Could not check: {error}",
+  "newOff": "Models a later scan finds stay off until you turn them on."
+}

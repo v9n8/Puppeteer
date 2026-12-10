@@ -147,12 +147,6 @@ export function modelOptionsFor(engine: string): SelectOption[] {
   return MODEL_OPTIONS[engine] ?? MODEL_OPTIONS.claude
 }
 
-/** All Claude model ids the Validate button checks — the pinned table minus the
- * "Default (from settings)" placeholder, which names no model. */
-export const CLAUDE_MODEL_IDS: string[] = MODEL_OPTIONS.claude
-  .map((o) => o.value)
-  .filter(Boolean)
-
 /**
  * Keep an already-saved model id selectable even when it is no longer in the
  * table — a family alias from an older build, or a version since dropped.

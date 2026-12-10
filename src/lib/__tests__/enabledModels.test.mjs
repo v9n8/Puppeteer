@@ -93,13 +93,16 @@ test('filterEnabledOptions: the stored id stays, marked turned off', () => {
 
 const IDS = ['a', 'b', 'c', 'd']
 
-test('modelBlocks: on and usable are available; off or unusable are not', () => {
-  const { available, unavailable } = modelBlocks(IDS, ['a', 'b', 'c'], { b: { ok: false, error: 'no 1M' }, c: { ok: true } })
+test('modelBlocks: on and usable are available, off and usable turned off, a failed check not usable', () => {
+  const { available, off, unusable } = modelBlocks(IDS, ['a', 'b', 'c'], { b: { ok: false, error: 'no 1M' }, c: { ok: true } })
+  // No verdict (a) counts as usable.
   assert.deepEqual(available.map((r) => r.id), ['a', 'c'])
-  assert.deepEqual(unavailable, [
-    { id: 'b', on: true, usable: false, reason: 'no 1M' },
-    { id: 'd', on: false, usable: true },
-  ])
+  assert.deepEqual(off, [{ id: 'd', on: false, usable: true }])
+  assert.deepEqual(unusable, [{ id: 'b', on: true, usable: false, reason: 'no 1M' }])
+  // A failed check is not usable whatever the switch; order is kept.
+  const offToo = modelBlocks(IDS, ['a'], { d: { ok: false }, b: { ok: false, error: 'x' } })
+  assert.deepEqual(offToo.unusable.map((r) => [r.id, r.on]), [['b', false], ['d', false]])
+  assert.deepEqual(offToo.off.map((r) => r.id), ['c'])
   // The tab count ("Claude 4/4"): null = all on.
   assert.equal(modelBlocks(IDS, null, {}).available.length, 4)
 })

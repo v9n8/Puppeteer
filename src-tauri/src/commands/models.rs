@@ -129,9 +129,9 @@ pub struct ModelValidation {
     pub error: Option<String>,
 }
 
-/// The persisted result of validating the pinned Claude model table against one
-/// account. Unlike the Codex cache this is not a catalog — the catalog is
-/// curated in the frontend — it only records which entries still work.
+/// The persisted result of checking Claude model ids against one account. Not a
+/// catalog (that is the `supportedModels()` cache): it only records which ids
+/// still work, per id, merged across checks.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ModelValidationReport {
     pub account_key: String,
@@ -272,11 +272,11 @@ async fn probe_claude_model(env: ProbeEnv, model: String) -> ModelValidation {
     verdict
 }
 
-/// Validate the given Claude model ids against the default account by running a
-/// one-word turn on each through the sidecar, then persist the report. Replaces
-/// the old `supportedModels()` refresh: that call only ever returned the handful
-/// of rows the CLI picker advertises, which is a strict subset of the ids
-/// `--model` accepts — so it could not answer "is THIS pinned id still served?".
+/// Check the given Claude model ids against the default account by running a
+/// one-word turn on each through the sidecar (a billed turn each), then merge the
+/// verdicts into the account's report: ids not checked this time keep theirs.
+/// Only this answers "is THIS id still served?" — the `supportedModels()` list
+/// says what the CLI offers, not what the account can run.
 #[tauri::command]
 pub async fn validate_claude_models(
     app: AppHandle,
@@ -360,17 +360,19 @@ pub async fn validate_claude_models(
         progress(results.len());
     }
 
-    let report = ModelValidationReport {
-        account_key: account_key.clone(),
-        account_label,
-        checked_at: now_iso(),
-        results,
-    };
-
     let mut map = parse_validation_map(
         read_setting(db.inner(), CLAUDE_VALIDATION_KEY)
             .await
             .as_deref(),
+    );
+    let report = merge_report(
+        map.remove(&account_key),
+        ModelValidationReport {
+            account_key: account_key.clone(),
+            account_label,
+            checked_at: now_iso(),
+            results,
+        },
     );
     map.insert(account_key.clone(), report.clone());
     let serialized = serde_json::to_string(&Map::from_iter(
@@ -383,6 +385,21 @@ pub async fn validate_claude_models(
     emit_changed(&app, ListKind::ModelCatalog);
 
     Ok(report)
+}
+
+/// Merge a check of some ids into the account's previous report: a re-checked id
+/// takes its new verdict in place, a new id is appended, every other id keeps its
+/// verdict. Account and `checked_at` come from the new check.
+fn merge_report(prev: Option<ModelValidationReport>, new: ModelValidationReport) -> ModelValidationReport {
+    let Some(prev) = prev else { return new };
+    let mut results = prev.results;
+    for verdict in new.results {
+        match results.iter_mut().find(|r| r.model == verdict.model) {
+            Some(slot) => *slot = verdict,
+            None => results.push(verdict),
+        }
+    }
+    ModelValidationReport { results, ..new }
 }
 
 /// Parse the stored validation blob into a key → report map. Malformed or
@@ -688,7 +705,34 @@ pub async fn get_model_caches(db: State<'_, Db>) -> Result<ModelCaches, String> 
 
 #[cfg(test)]
 mod tests {
-    use super::parse_codex_models;
+    use super::{merge_report, parse_codex_models, ModelValidation, ModelValidationReport};
+
+    fn report(checked_at: &str, results: &[(&str, bool)]) -> ModelValidationReport {
+        ModelValidationReport {
+            account_key: "acc".to_string(),
+            account_label: "Work".to_string(),
+            checked_at: checked_at.to_string(),
+            results: results
+                .iter()
+                .map(|(model, ok)| ModelValidation { model: model.to_string(), ok: *ok, error: (!ok).then(|| "nope".to_string()) })
+                .collect(),
+        }
+    }
+
+    fn verdicts(r: &ModelValidationReport) -> Vec<(&str, bool)> {
+        r.results.iter().map(|v| (v.model.as_str(), v.ok)).collect()
+    }
+
+    #[test]
+    fn a_check_of_some_ids_keeps_the_other_verdicts() {
+        let prev = report("t1", &[("a", true), ("b", false), ("c", true)]);
+        let merged = merge_report(Some(prev), report("t2", &[("b", true), ("d", false)]));
+        assert_eq!(verdicts(&merged), [("a", true), ("b", true), ("c", true), ("d", false)]);
+        assert_eq!(merged.checked_at, "t2");
+        assert!(merged.results[1].error.is_none());
+        // No previous report: the check as given.
+        assert_eq!(verdicts(&merge_report(None, report("t3", &[("x", false)]))), [("x", false)]);
+    }
 
     #[test]
     fn codex_models_carry_their_effort_levels() {

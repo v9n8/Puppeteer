@@ -127,8 +127,8 @@ export function isOnIn(list: string[] | null, id: string): boolean {
   return list === null || list.includes(id)
 }
 
-/** One model row of Settings › Model. `usable: false` = the last scan found the
- * account cannot use it (`reason` = the scan's error). */
+/** One model row of Settings › Model. `usable: false` = the last check found the
+ * account cannot use it (`reason` = the check's error). */
 export interface ModelRow {
   id: string
   on: boolean
@@ -142,25 +142,27 @@ export interface ModelVerdict {
 }
 
 /**
- * The "Available" / "Not available" blocks of an engine tab, from the SAVED
- * list (rows changed but not saved stay in their block). Available = on and not
- * found unusable by the last scan. Both keep `ids`' order.
+ * The "Available" / "Turned off" / "Not usable" blocks of an engine tab, from
+ * the SAVED list (rows changed but not saved stay in their block). Not usable =
+ * the last check failed, whatever the switch; of the rest, on = available and
+ * off = turned off. No verdict counts as usable. All keep `ids`' order.
  */
 export function modelBlocks(
   ids: string[],
   list: string[] | null,
   verdicts: Record<string, ModelVerdict>,
-): { available: ModelRow[]; unavailable: ModelRow[] } {
+): { available: ModelRow[]; off: ModelRow[]; unusable: ModelRow[] } {
   const available: ModelRow[] = []
-  const unavailable: ModelRow[] = []
+  const off: ModelRow[] = []
+  const unusable: ModelRow[] = []
   for (const id of ids) {
     const v = verdicts[id]
     const usable = !v || v.ok
     const row: ModelRow = { id, on: isOnIn(list, id), usable }
     if (!usable && v?.error) row.reason = v.error
-    ;(usable && row.on ? available : unavailable).push(row)
+    ;(!usable ? unusable : row.on ? available : off).push(row)
   }
-  return { available, unavailable }
+  return { available, off, unusable }
 }
 
 /**
@@ -173,10 +175,10 @@ export function projectModelRows(
   list: string[] | null,
   verdicts: Record<string, ModelVerdict>,
 ): { id: string; locked: boolean }[] {
-  const { available, unavailable } = modelBlocks(ids, list, verdicts)
+  const { available, off } = modelBlocks(ids, list, verdicts)
   return [
     ...available.map((r) => ({ id: r.id, locked: false })),
-    ...unavailable.filter((r) => r.usable && !r.on).map((r) => ({ id: r.id, locked: true })),
+    ...off.map((r) => ({ id: r.id, locked: true })),
   ]
 }
 
