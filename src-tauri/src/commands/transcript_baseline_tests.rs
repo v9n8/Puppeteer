@@ -246,3 +246,40 @@ async fn a_codex_run_is_left_as_it_was() {
     f.record().await;
     assert_eq!(f.baseline().await, (None, None));
 }
+
+#[tokio::test]
+async fn a_terminal_turn_written_while_held_is_mirrored_at_the_close() {
+    let f = Fixture::new("claude", false, false).await;
+    hold(&f.run_id, 4);
+    f.record().await;
+    // Within the park, `claude --resume` at a terminal adds a turn to the same file.
+    append(&f.transcript, &exchange(&f.cwd, "2026-12-10T09:00:00Z", "one more fix"));
+    append(&f.transcript, &exit_tail(&f.session_id));
+    assert!(matches!(f.sync().await, SyncOutcome::Skipped));
+    // The parked process closes. No later file event is needed for the rebuild.
+    release(&f.db, &f.run_id, 4).await;
+    assert!(!is_held(&f.run_id));
+    assert!(f.log_text().contains("one more fix"));
+    let at: String = sqlx::query_scalar("SELECT last_activity_at FROM runs WHERE id = ?")
+        .bind(&f.run_id)
+        .fetch_one(&f.db)
+        .await
+        .unwrap();
+    assert_eq!(at, "2026-12-10T09:00:00+00:00");
+    assert_eq!(f.baseline().await.1, Some(f.transcript_len()));
+    assert!(matches!(f.sync().await, SyncOutcome::Skipped));
+}
+
+#[tokio::test]
+async fn an_adopted_turn_that_does_not_park_again_is_the_apps_own() {
+    let f = Fixture::new("claude", false, false).await;
+    hold(&f.run_id, 5);
+    f.record().await;
+    // The parked process is adopted for the next turn, which then ends without a park.
+    sqlx::query("UPDATE runs SET status = 'running' WHERE id = ?").bind(&f.run_id).execute(&f.db).await.unwrap();
+    append(&f.transcript, &exchange(&f.cwd, "2026-12-10T08:41:00Z", "and the tests"));
+    append(&f.transcript, &exit_tail(&f.session_id));
+    assert!(release(&f.db, &f.run_id, 5).await.is_none());
+    assert_eq!(f.baseline().await.1, Some(f.transcript_len()));
+    assert_eq!(f.log_text(), APP_LOG);
+}

@@ -23,7 +23,9 @@ pub(super) async fn finish_drain(
     stop_reason: Option<String>,
 ) {
     // The process has exited, so its transcript tail is on disk: mirrored.
-    crate::commands::transcript_baseline::release(&db_pool, &run_id, generation).await;
+    if let Some(changed) = crate::commands::transcript_baseline::release(&db_pool, &run_id, generation).await {
+        let _ = app.emit("sessions:changed", &changed);
+    }
     // A parked process' end was written and announced at its park.
     if crate::runs::warm_idle::take_quiet(generation) {
         drop(stdout_reader);

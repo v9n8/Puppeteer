@@ -44,55 +44,103 @@ pub(crate) async fn gate() -> tokio::sync::MutexGuard<'static, ()> {
 }
 
 /// The drain of `generation` ended: record the baseline (the exit tail included), then
-/// let the sync see the run again.
-pub(crate) async fn release(db: &sqlx::SqlitePool, run_id: &str, generation: u64) {
-    let _gate = gate().await;
-    record(db, run_id).await;
-    held().remove(&(run_id.to_string(), generation));
+/// let the sync see the run again. A parked process' close is the exception when a
+/// terminal resumed the session meanwhile and added turns: the park's baseline stays and
+/// the log is rebuilt now, since no later file event may come. Returns the
+/// `sessions:changed` payload when it was.
+pub(crate) async fn release(db: &sqlx::SqlitePool, run_id: &str, generation: u64) -> Option<serde_json::Value> {
+    let terminal = {
+        let _gate = gate().await;
+        let parked = held().contains(&(run_id.to_string(), generation));
+        let run = claude_run(db, run_id).await;
+        // A running row is a turn of Puppeteer's own (an adopted process that did not
+        // park again): its entries are the app's.
+        let terminal = run.as_ref().filter(|run| parked && !run.running && entries_since_baseline(run_id, run));
+        match &run {
+            Some(run) if terminal.is_none() => {
+                let dirs = super::sessions::claude_sessions_dirs(db, &run.cwd).await;
+                save(db, run_id, run, &dirs).await;
+            }
+            _ => {}
+        }
+        held().remove(&(run_id.to_string(), generation));
+        terminal.cloned()
+    }?;
+    tracing::info!(event = "transcript_baseline_kept", run_id, reason = "entries added while held");
+    rebuild(db, &terminal).await
 }
 
 /// Store as mirrored the transcript the run's Claude CLI writes to: its path and size.
 pub(crate) async fn record(db: &sqlx::SqlitePool, run_id: &str) {
-    let cwd = sqlx::query_scalar::<_, String>(
-        "SELECT COALESCE(r.session_cwd, p.path) FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?",
-    )
-    .bind(run_id)
-    .fetch_optional(db)
-    .await;
-    let cwd = match cwd {
-        Ok(Some(cwd)) => cwd,
-        Ok(None) => return,
-        Err(e) => {
-            tracing::warn!(event = "transcript_baseline_failed", run_id, error = %e);
-            return;
-        }
-    };
-    let dirs = super::sessions::claude_sessions_dirs(db, &cwd).await;
-    record_in(db, run_id, &dirs).await;
+    let Some(run) = claude_run(db, run_id).await else { return };
+    let dirs = super::sessions::claude_sessions_dirs(db, &run.cwd).await;
+    save(db, run_id, &run, &dirs).await;
 }
 
 /// [`record`] over the given transcript `dirs`.
 pub(crate) async fn record_in(db: &sqlx::SqlitePool, run_id: &str, dirs: &[PathBuf]) {
-    let row = sqlx::query("SELECT session_id, engine, transcript_path FROM runs WHERE id = ?")
-        .bind(run_id)
-        .fetch_optional(db)
-        .await;
+    if let Some(run) = claude_run(db, run_id).await {
+        save(db, run_id, &run, dirs).await;
+    }
+}
+
+/// What a baseline needs of a Claude run with a session.
+#[derive(Clone)]
+struct ClaudeRun {
+    session_id: String,
+    running: bool,
+    tracked: Option<PathBuf>,
+    synced_size: Option<i64>,
+    cwd: String,
+    project_id: String,
+    project_name: String,
+    project_path: String,
+}
+
+/// `run_id` when it is a Claude run with a session; Codex runs are left as they were.
+async fn claude_run(db: &sqlx::SqlitePool, run_id: &str) -> Option<ClaudeRun> {
+    let row = sqlx::query(
+        "SELECT r.session_id, r.engine, r.status, r.transcript_path, r.transcript_synced_size, r.project_id, \
+                p.name AS project_name, p.path AS project_path, COALESCE(r.session_cwd, p.path) AS cwd \
+         FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?",
+    )
+    .bind(run_id)
+    .fetch_optional(db)
+    .await;
     let row = match row {
-        Ok(Some(row)) => row,
-        Ok(None) => return,
+        Ok(row) => row?,
         Err(e) => {
             tracing::warn!(event = "transcript_baseline_failed", run_id, error = %e);
+            return None;
+        }
+    };
+    if row.get::<String, _>("engine") != "claude" {
+        return None;
+    }
+    Some(ClaudeRun {
+        session_id: row.get::<Option<String>, _>("session_id")?,
+        running: row.get::<String, _>("status") == "running",
+        tracked: row.get::<Option<String>, _>("transcript_path").map(PathBuf::from),
+        synced_size: row.get("transcript_synced_size"),
+        cwd: row.get("cwd"),
+        project_id: row.get("project_id"),
+        project_name: row.get("project_name"),
+        project_path: row.get("project_path"),
+    })
+}
+
+async fn save(db: &sqlx::SqlitePool, run_id: &str, run: &ClaudeRun, dirs: &[PathBuf]) {
+    let Some(file) = written_copy(dirs, &run.session_id, run.tracked.clone()) else {
+        tracing::info!(event = "transcript_baseline_skipped", run_id, reason = "no transcript copy");
+        return;
+    };
+    let size = match std::fs::metadata(&file) {
+        Ok(m) => m.len() as i64,
+        Err(e) => {
+            tracing::warn!(event = "transcript_baseline_failed", run_id, path = %file.display(), error = %e);
             return;
         }
     };
-    let engine: String = row.get("engine");
-    let Some(session_id) = row.get::<Option<String>, _>("session_id") else { return };
-    if engine != "claude" {
-        return;
-    }
-    let tracked = row.get::<Option<String>, _>("transcript_path").map(PathBuf::from);
-    let Some(file) = written_copy(dirs, &session_id, tracked) else { return };
-    let Ok(size) = std::fs::metadata(&file).map(|m| m.len() as i64) else { return };
     let saved = sqlx::query("UPDATE runs SET transcript_path = ?, transcript_synced_size = ? WHERE id = ?")
         .bind(file.to_string_lossy().as_ref())
         .bind(size)
@@ -102,6 +150,52 @@ pub(crate) async fn record_in(db: &sqlx::SqlitePool, run_id: &str, dirs: &[PathB
     match saved {
         Ok(_) => tracing::info!(event = "transcript_baseline", run_id, size, path = %file.display()),
         Err(e) => tracing::warn!(event = "transcript_baseline_failed", run_id, error = %e),
+    }
+}
+
+/// Whether the tracked copy gained entries (lines with a `uuid`) past the recorded size.
+/// The CLI's exit tail (`last-prompt`, `ai-title`, …) carries none. Reads only those bytes.
+fn entries_since_baseline(run_id: &str, run: &ClaudeRun) -> bool {
+    let (Some(file), Some(size)) = (&run.tracked, run.synced_size) else { return false };
+    #[derive(serde::Deserialize)]
+    struct Entry {
+        uuid: Option<String>,
+    }
+    let read = || -> std::io::Result<bool> {
+        use std::io::{BufRead, Seek};
+        let mut f = std::fs::File::open(file)?;
+        f.seek(std::io::SeekFrom::Start(size.max(0) as u64))?;
+        for line in std::io::BufReader::new(f).split(b'\n') {
+            if serde_json::from_slice::<Entry>(&line?).is_ok_and(|e| e.uuid.is_some()) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    };
+    read().unwrap_or_else(|e| {
+        tracing::warn!(event = "transcript_baseline_failed", run_id, path = %file.display(), error = %e);
+        false
+    })
+}
+
+/// Mirror the turns a terminal added while the run was held, as the watcher would have.
+async fn rebuild(db: &sqlx::SqlitePool, run: &ClaudeRun) -> Option<serde_json::Value> {
+    if !crate::features::is_on(db, super::sessions::CLAUDE_MIRROR).await {
+        return None;
+    }
+    let (p, sid) = (&run.project_id, &run.session_id);
+    let synced =
+        super::sessions::upsert_claude_session(db, p, &run.project_name, &run.project_path, Some(&run.cwd), sid, None, false)
+            .await;
+    match synced {
+        Ok(super::sessions::SyncOutcome::Updated(id)) => {
+            Some(serde_json::json!({ "project_id": p, "session_id": sid, "run_id": id }))
+        }
+        Ok(_) => None,
+        Err(e) => {
+            tracing::warn!(event = "transcript_baseline_failed", session_id = %sid, error = %e);
+            None
+        }
     }
 }
 
