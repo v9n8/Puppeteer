@@ -203,6 +203,8 @@ struct State {
     parked: HashMap<(usize, String), Parked>,
     /// Generations whose drain ends without a word: the park said it all.
     quiet: HashSet<u64>,
+    /// Quiet generations that ran a turn by themselves while parked (a wake).
+    woken: HashSet<u64>,
     /// How each live process was spawned.
     spawned: HashMap<u64, WarmKey>,
     /// Adopted processes whose next prompt still owes its `<current_state>`
@@ -469,6 +471,11 @@ pub fn engine_traffic(generation: u64, line: &Value) {
     let kind = line.get("type").and_then(Value::as_str).unwrap_or_default();
     let status = kind == "system" && line.get("subtype").and_then(Value::as_str) == Some("status");
     if !kind.starts_with("_puppeteer_") && !status {
+        let mut st = state();
+        if st.quiet.contains(&generation) {
+            st.woken.insert(generation);
+        }
+        drop(st);
         discard_where(|p| p.generation == generation);
     }
 }
@@ -498,6 +505,19 @@ pub fn is_quiet(generation: u64) -> bool {
     state().quiet.contains(&generation)
 }
 
+/// The process of `generation` sat parked since its park: not adopted (an adopt
+/// ends the quiet) and no turn of its own (a wake, [`engine_traffic`]). The
+/// transcript lines it writes meanwhile are its exit tail only.
+pub fn idle_since_park(generation: u64) -> bool {
+    let st = state();
+    st.quiet.contains(&generation) && !st.woken.contains(&generation)
+}
+
+#[cfg(test)]
+pub(crate) fn quiet_for_test(generation: u64) {
+    state().quiet.insert(generation);
+}
+
 /// Some process of `run_id` is parked.
 pub fn is_parked_run(run_id: &str) -> bool {
     state().parked.keys().any(|(_, id)| id == run_id)
@@ -510,6 +530,7 @@ pub fn take_quiet(generation: u64) -> bool {
     let mut st = state();
     st.spawned.remove(&generation);
     st.turn_state_due.remove(&generation);
+    st.woken.remove(&generation);
     let quiet = st.quiet.remove(&generation);
     let slots: Vec<(usize, String)> =
         st.parked.iter().filter(|(_, p)| p.generation == generation).map(|(k, _)| k.clone()).collect();

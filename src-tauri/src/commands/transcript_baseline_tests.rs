@@ -32,6 +32,35 @@ const APP_LOG: &str = "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"conte
 {\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n\
 {\"type\":\"result\",\"subtype\":\"success\",\"total_cost_usd\":0.01}\n";
 
+/// Generations far from the registry's, as these tests set the app-wide warm state.
+const WARM: u64 = 1 << 60;
+
+/// When the fixture's run parked: its `finished_at`.
+fn park_time() -> DateTime<Utc> {
+    "2026-12-10T08:38:40Z".parse().unwrap()
+}
+
+/// Parked at [`park_time`] and left alone since (no adopt, no wake).
+fn park(f: &Fixture, generation: u64) {
+    hold_at(&f.run_id, generation, park_time());
+    crate::runs::warm_idle::quiet_for_test(generation);
+}
+
+/// The lines a Stop hook writes at the turn's end, which the CLI may flush after the park.
+fn stop_hook_lines(session_id: &str, at: &str) -> String {
+    [
+        serde_json::json!({"type": "attachment", "uuid": Uuid::new_v4().to_string(), "sessionId": session_id, "timestamp": at,
+            "attachment": {"type": "hook_success", "hookEvent": "Stop"}}),
+        serde_json::json!({"type": "system", "subtype": "stop_hook_summary", "uuid": Uuid::new_v4().to_string(),
+            "sessionId": session_id, "timestamp": at}),
+        // No readable time: not counted.
+        serde_json::json!({"type": "system", "uuid": Uuid::new_v4().to_string(), "sessionId": session_id}),
+    ]
+    .iter()
+    .map(|v| format!("{v}\n"))
+    .collect()
+}
+
 fn set_age(path: &Path, secs_ago: u64) {
     let t = std::time::SystemTime::now() - std::time::Duration::from_secs(secs_ago);
     fs::File::options().write(true).open(path).unwrap().set_modified(t).unwrap();
@@ -125,7 +154,7 @@ impl Fixture {
 
 impl Drop for Fixture {
     fn drop(&mut self) {
-        held().retain(|(id, _)| *id != self.run_id);
+        held().retain(|(id, _), _| *id != self.run_id);
         let _ = fs::remove_file(&self.log);
         let _ = fs::remove_dir_all(&self.root);
     }
@@ -250,14 +279,15 @@ async fn a_codex_run_is_left_as_it_was() {
 #[tokio::test]
 async fn a_terminal_turn_written_while_held_is_mirrored_at_the_close() {
     let f = Fixture::new("claude", false, false).await;
-    hold(&f.run_id, 4);
+    park(&f, WARM + 4);
     f.record().await;
     // Within the park, `claude --resume` at a terminal adds a turn to the same file.
     append(&f.transcript, &exchange(&f.cwd, "2026-12-10T09:00:00Z", "one more fix"));
     append(&f.transcript, &exit_tail(&f.session_id));
     assert!(matches!(f.sync().await, SyncOutcome::Skipped));
     // The parked process closes. No later file event is needed for the rebuild.
-    release(&f.db, &f.run_id, 4).await;
+    assert!(release(&f.db, &f.run_id, WARM + 4).await.is_some());
+    crate::runs::warm_idle::take_quiet(WARM + 4);
     assert!(!is_held(&f.run_id));
     assert!(f.log_text().contains("one more fix"));
     let at: String = sqlx::query_scalar("SELECT last_activity_at FROM runs WHERE id = ?")
@@ -282,4 +312,48 @@ async fn an_adopted_turn_that_does_not_park_again_is_the_apps_own() {
     assert!(release(&f.db, &f.run_id, 5).await.is_none());
     assert_eq!(f.baseline().await.1, Some(f.transcript_len()));
     assert_eq!(f.log_text(), APP_LOG);
+}
+
+#[tokio::test]
+async fn an_adopted_turn_killed_before_the_close_keeps_the_quote_cards() {
+    let f = Fixture::new("claude", false, false).await;
+    // Parked, then adopted: the hold stays, the process is no longer quiet.
+    hold(&f.run_id, 1 << 60);
+    f.record().await;
+    // The adopted turn writes, then is killed: the row reads cancelled before the close.
+    append(&f.transcript, &exchange(&f.cwd, "2099-01-01T00:00:00Z", "and the tests"));
+    sqlx::query("UPDATE runs SET status = 'cancelled' WHERE id = ?").bind(&f.run_id).execute(&f.db).await.unwrap();
+    append(&f.transcript, &exit_tail(&f.session_id));
+    assert!(release(&f.db, &f.run_id, 1 << 60).await.is_none());
+    assert_eq!(f.log_text(), APP_LOG);
+    assert_eq!(f.baseline().await.1, Some(f.transcript_len()));
+}
+
+#[tokio::test]
+async fn stop_hook_lines_flushed_after_the_park_keep_the_quote_cards() {
+    let f = Fixture::new("claude", false, false).await;
+    park(&f, WARM + 6);
+    f.record().await;
+    // Stamped within the flush margin of the park, then IDLE closes the process.
+    append(&f.transcript, &stop_hook_lines(&f.session_id, "2026-12-10T08:38:43Z"));
+    append(&f.transcript, &exit_tail(&f.session_id));
+    assert!(release(&f.db, &f.run_id, WARM + 6).await.is_none());
+    crate::runs::warm_idle::take_quiet(WARM + 6);
+    assert_eq!(f.log_text(), APP_LOG);
+    assert_eq!(f.baseline().await.1, Some(f.transcript_len()));
+}
+
+#[tokio::test]
+async fn a_wake_turn_while_parked_keeps_the_quote_cards() {
+    let f = Fixture::new("claude", false, false).await;
+    park(&f, WARM + 8);
+    f.record().await;
+    // The parked CLI runs a turn by itself: its output reaches the still-running drain.
+    crate::runs::warm_idle::engine_traffic(WARM + 8, &serde_json::json!({ "type": "assistant" }));
+    append(&f.transcript, &exchange(&f.cwd, "2026-12-10T09:00:00Z", "wake"));
+    append(&f.transcript, &exit_tail(&f.session_id));
+    assert!(release(&f.db, &f.run_id, WARM + 8).await.is_none());
+    crate::runs::warm_idle::take_quiet(WARM + 8);
+    assert_eq!(f.log_text(), APP_LOG);
+    assert_eq!(f.baseline().await.1, Some(f.transcript_len()));
 }

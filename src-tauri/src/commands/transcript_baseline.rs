@@ -13,28 +13,39 @@
 //! the sync also takes around reading the run, so no sync sees the run unheld with a
 //! baseline that misses the tail.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
+use chrono::{DateTime, Utc};
 use sqlx::Row;
 
-/// Runs whose warm process is parked or closing, by (run id, process generation).
-static HELD: LazyLock<Mutex<HashSet<(String, u64)>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+/// Runs whose warm process is parked or closing, by (run id, process generation), with
+/// the time of the park.
+static HELD: LazyLock<Mutex<HashMap<(String, u64), DateTime<Utc>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static GATE: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::Mutex::new(()));
 
-fn held() -> std::sync::MutexGuard<'static, HashSet<(String, u64)>> {
+/// How long after the park the CLI may still flush its turn's last lines (a Stop hook's
+/// `attachment` and `stop_hook_summary` carry a uuid): the same margin as the sync's
+/// "external work" test.
+const PARK_FLUSH: chrono::Duration = chrono::Duration::seconds(5);
+
+fn held() -> std::sync::MutexGuard<'static, HashMap<(String, u64), DateTime<Utc>>> {
     HELD.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// The sync leaves `run_id` alone until [`release`] for this `generation`.
 pub(crate) fn hold(run_id: &str, generation: u64) {
-    held().insert((run_id.to_string(), generation));
+    hold_at(run_id, generation, Utc::now());
+}
+
+fn hold_at(run_id: &str, generation: u64, parked_at: DateTime<Utc>) {
+    held().insert((run_id.to_string(), generation), parked_at);
 }
 
 /// A process of `run_id` is parked or closing.
 pub(crate) fn is_held(run_id: &str) -> bool {
-    held().iter().any(|(id, _)| id == run_id)
+    held().keys().any(|(id, _)| id == run_id)
 }
 
 /// Taken by the sync around reading a run and checking [`is_held`], and by [`release`]
@@ -46,16 +57,21 @@ pub(crate) async fn gate() -> tokio::sync::MutexGuard<'static, ()> {
 /// The drain of `generation` ended: record the baseline (the exit tail included), then
 /// let the sync see the run again. A parked process' close is the exception when a
 /// terminal resumed the session meanwhile and added turns: the park's baseline stays and
-/// the log is rebuilt now, since no later file event may come. Returns the
+/// the log is rebuilt now, since no later file event may come. Not after an adopt or a
+/// wake turn ([`crate::runs::warm_idle::idle_since_park`]). Returns the
 /// `sessions:changed` payload when it was.
 pub(crate) async fn release(db: &sqlx::SqlitePool, run_id: &str, generation: u64) -> Option<serde_json::Value> {
     let terminal = {
         let _gate = gate().await;
-        let parked = held().contains(&(run_id.to_string(), generation));
+        // Parked and left alone since: read from the warm state, not the row. An adopted
+        // turn killed before its close reads `cancelled`, and a wake turn while parked
+        // is the app's own too; their entries are the app's.
+        let parked_at = held()
+            .get(&(run_id.to_string(), generation))
+            .copied()
+            .filter(|_| crate::runs::warm_idle::idle_since_park(generation));
         let run = claude_run(db, run_id).await;
-        // A running row is a turn of Puppeteer's own (an adopted process that did not
-        // park again): its entries are the app's.
-        let terminal = run.as_ref().filter(|run| parked && !run.running && entries_since_baseline(run_id, run));
+        let terminal = run.as_ref().filter(|run| parked_at.is_some_and(|at| entries_since_baseline(run_id, run, at)));
         match &run {
             Some(run) if terminal.is_none() => {
                 let dirs = super::sessions::claude_sessions_dirs(db, &run.cwd).await;
@@ -88,7 +104,6 @@ pub(crate) async fn record_in(db: &sqlx::SqlitePool, run_id: &str, dirs: &[PathB
 #[derive(Clone)]
 struct ClaudeRun {
     session_id: String,
-    running: bool,
     tracked: Option<PathBuf>,
     synced_size: Option<i64>,
     cwd: String,
@@ -100,7 +115,7 @@ struct ClaudeRun {
 /// `run_id` when it is a Claude run with a session; Codex runs are left as they were.
 async fn claude_run(db: &sqlx::SqlitePool, run_id: &str) -> Option<ClaudeRun> {
     let row = sqlx::query(
-        "SELECT r.session_id, r.engine, r.status, r.transcript_path, r.transcript_synced_size, r.project_id, \
+        "SELECT r.session_id, r.engine, r.transcript_path, r.transcript_synced_size, r.project_id, \
                 p.name AS project_name, p.path AS project_path, COALESCE(r.session_cwd, p.path) AS cwd \
          FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?",
     )
@@ -119,7 +134,6 @@ async fn claude_run(db: &sqlx::SqlitePool, run_id: &str) -> Option<ClaudeRun> {
     }
     Some(ClaudeRun {
         session_id: row.get::<Option<String>, _>("session_id")?,
-        running: row.get::<String, _>("status") == "running",
         tracked: row.get::<Option<String>, _>("transcript_path").map(PathBuf::from),
         synced_size: row.get("transcript_synced_size"),
         cwd: row.get("cwd"),
@@ -153,20 +167,27 @@ async fn save(db: &sqlx::SqlitePool, run_id: &str, run: &ClaudeRun, dirs: &[Path
     }
 }
 
-/// Whether the tracked copy gained entries (lines with a `uuid`) past the recorded size.
-/// The CLI's exit tail (`last-prompt`, `ai-title`, …) carries none. Reads only those bytes.
-fn entries_since_baseline(run_id: &str, run: &ClaudeRun) -> bool {
+/// Whether the tracked copy gained entries (lines with a `uuid`) past the recorded size,
+/// stamped later than [`PARK_FLUSH`] after the park. The CLI's exit tail (`last-prompt`,
+/// `ai-title`, …) carries none; its turn's last lines are stamped before the park. An
+/// entry without a readable time is not counted. Reads only those bytes.
+fn entries_since_baseline(run_id: &str, run: &ClaudeRun, parked_at: DateTime<Utc>) -> bool {
     let (Some(file), Some(size)) = (&run.tracked, run.synced_size) else { return false };
     #[derive(serde::Deserialize)]
     struct Entry {
         uuid: Option<String>,
+        timestamp: Option<String>,
     }
+    let newer = |e: Entry| {
+        let at = e.timestamp.as_deref().and_then(|t| DateTime::parse_from_rfc3339(t).ok());
+        e.uuid.is_some() && at.is_some_and(|at| at > parked_at + PARK_FLUSH)
+    };
     let read = || -> std::io::Result<bool> {
         use std::io::{BufRead, Seek};
         let mut f = std::fs::File::open(file)?;
         f.seek(std::io::SeekFrom::Start(size.max(0) as u64))?;
         for line in std::io::BufReader::new(f).split(b'\n') {
-            if serde_json::from_slice::<Entry>(&line?).is_ok_and(|e| e.uuid.is_some()) {
+            if serde_json::from_slice::<Entry>(&line?).is_ok_and(newer) {
                 return Ok(true);
             }
         }
