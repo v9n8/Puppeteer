@@ -406,6 +406,32 @@ async fn every_trigger_closes_the_parked_process() {
     }
 }
 
+/// What the SDK sends after a `result` (a prompt suggestion, a rate-limit
+/// event), the sidecar's own lines and a `status` line neither close a parked
+/// process nor mark a wake; an engine message does both.
+#[tokio::test]
+async fn bookkeeping_lines_keep_the_process_parked() {
+    let _serial = serial().await;
+    let registry = crate::runs::new_registry();
+    let (generation, mut echo, _) = parked(&registry, "wi-bookkeeping").await;
+    for line in [
+        json!({ "type": "prompt_suggestion", "suggestion": "Run the tests", "uuid": "u1", "session_id": "s1" }),
+        json!({ "type": "rate_limit_event", "rate_limit_info": { "status": "allowed" }, "uuid": "u2", "session_id": "s1" }),
+        json!({ "type": "system", "subtype": "status", "permissionMode": "plan" }),
+        json!({ "type": "_puppeteer_heartbeat" }),
+    ] {
+        engine_traffic(generation, &line);
+        assert!(is_parked(generation), "{line}");
+        assert!(idle_since_park(generation), "{line} is no wake");
+    }
+    assert!(still_runs(&mut echo).await);
+    engine_traffic(generation, &json!({ "type": "assistant" }));
+    assert!(!is_parked(generation));
+    assert!(!idle_since_park(generation), "a wake turn");
+    assert!(exits(&mut echo).await);
+    take_quiet(generation);
+}
+
 #[tokio::test]
 async fn app_quit_kills_every_parked_process() {
     let _serial = serial().await;

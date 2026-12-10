@@ -466,11 +466,14 @@ pub fn expire(generation: u64, token: u64) {
 /// its run is done, so it closes. The sidecar's own `_puppeteer_*` lines (task
 /// output, usage, heartbeat) and a `status` line (a mode switch reports one)
 /// do not count; the sidecar keeps a model switch's own echo (`switchEcho`).
+/// Nor do a `prompt_suggestion` or `rate_limit_event`: bookkeeping the SDK
+/// sends after the parking `result`, not a wake turn.
 /// A wake turn during a switch still counts, so that process is not adopted.
 pub fn engine_traffic(generation: u64, line: &Value) {
     let kind = line.get("type").and_then(Value::as_str).unwrap_or_default();
     let status = kind == "system" && line.get("subtype").and_then(Value::as_str) == Some("status");
-    if !kind.starts_with("_puppeteer_") && !status {
+    let bookkeeping = matches!(kind, "prompt_suggestion" | "rate_limit_event");
+    if !kind.starts_with("_puppeteer_") && !status && !bookkeeping {
         let mut st = state();
         if st.quiet.contains(&generation) {
             st.woken.insert(generation);
