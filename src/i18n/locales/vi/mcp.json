@@ -82,6 +82,7 @@
     "authorizationPlaceholder": "Authorization",
     "testConnection": "Kiểm tra kết nối",
     "testing": "Đang kiểm tra…",
+    "testRemoteUnsaved": "Hãy lưu máy chủ này trước: từ remote desktop chỉ kiểm tra được máy chủ đã lưu trên máy host",
     "validation": {
       "nameRequired": "Tên là bắt buộc",
       "nameFormat": "Tên chỉ được chứa chữ cái, số, dấu gạch ngang và gạch dưới",

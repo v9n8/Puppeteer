@@ -43,6 +43,7 @@ import {
   type McpForm,
 } from '@/lib/mcpRows'
 import { isSlackServer } from '@/lib/configLock'
+import { isRemoteMode } from '@/lib/ipc/remote'
 import { useFeaturesStore } from '@/stores/features'
 
 const props = defineProps<{
@@ -131,6 +132,11 @@ function addHeaderRow() {
 
 // Tests the form as currently filled in — no save needed, new or existing.
 async function handleTest() {
+  // The host refuses a remote test of an unsaved server: say why without asking it.
+  if (isRemoteMode() && !props.server?.id) {
+    testResult.value = { ok: false, message: t('mcp.editor.testRemoteUnsaved') }
+    return
+  }
   const err = validateTarget(form.value) ?? validateHintedValues(form.value)
   if (err) {
     testResult.value = { ok: false, message: errorText(err) }

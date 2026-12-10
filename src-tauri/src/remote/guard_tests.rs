@@ -157,6 +157,7 @@ fn sensitive_commands_are_audited() {
         "aws_sso_login",
         "update_mcp_server",
         "export_mcp_server",
+        "test_mcp_connection",
         "update_vps_server",
         "export_settings_backup",
         "secret_note_reveal",

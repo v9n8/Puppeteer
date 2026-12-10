@@ -82,6 +82,7 @@
     "authorizationPlaceholder": "Authorization",
     "testConnection": "Test connection",
     "testing": "Testing…",
+    "testRemoteUnsaved": "Save this server first: a remote desktop can only test servers saved on the host machine",
     "validation": {
       "nameRequired": "Name is required",
       "nameFormat": "Name may only contain letters, numbers, hyphens, and underscores",

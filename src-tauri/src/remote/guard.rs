@@ -393,6 +393,8 @@ const AUDITED_COMMANDS: &[&str] = &[
     // Project files: creating one, deleting a file or folder (the file policy still bounds where).
     "create_file",
     "delete_entry",
+    // MCP: a remote test runs a saved server's command on this machine.
+    "test_mcp_connection",
 ];
 
 /// Vault commands too frequent or too bland to audit (status polls, the idle
