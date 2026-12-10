@@ -361,6 +361,7 @@ pub(crate) async fn start_run_inner(
         let mut cmd = Command::new(&node_bin);
         cmd.hide_console();
         cmd.current_dir(&cwd).arg(&sidecar_script);
+        crate::runs::resume_env::apply(&mut cmd, None);
         augment_command_path(&mut cmd);
         apply_mcp_tool_timeout(&mut cmd);
         // GĐ3: per-run credential broker + gh/glab shim. Prepends the shim dir to
@@ -588,6 +589,7 @@ pub(crate) async fn start_run_inner(
     let mut cmd = Command::new(&node_bin);
     cmd.hide_console();
     cmd.current_dir(&cwd).arg(&sidecar_script);
+    crate::runs::resume_env::apply(&mut cmd, None);
     augment_command_path(&mut cmd);
     apply_mcp_tool_timeout(&mut cmd);
     let (broker_run, ssh_access) = wire_broker(

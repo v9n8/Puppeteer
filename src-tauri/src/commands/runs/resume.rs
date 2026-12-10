@@ -403,9 +403,10 @@ pub(crate) async fn resume_run_with(
     let mut cmd = Command::new(&node_bin);
     cmd.hide_console();
     cmd.current_dir(&cwd).arg(&sidecar_script);
-    if let (true, Some(session_id)) = (resume_session, session_id.as_deref()) {
-        // The sidecar resumes this session/thread on its first prompt.
-        cmd.env("PUPPETEER_RESUME_SESSION", session_id);
+    // The sidecar resumes this session/thread on its first prompt; never one
+    // inherited from the app's own env.
+    crate::runs::resume_env::apply(&mut cmd, session_id.as_deref().filter(|_| resume_session));
+    if resume_session && session_id.is_some() {
         // A fork: the session is copied and the fork goes on in the copy.
         for (key, value) in fork_env.iter().flatten() {
             cmd.env(key, value);

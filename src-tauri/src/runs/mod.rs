@@ -63,6 +63,7 @@ pub mod queued_lost;
 pub mod queued_turn;
 pub mod quota_stop;
 pub mod quotes;
+pub mod resume_env;
 pub mod rewind;
 pub mod rewind_busy;
 pub mod routing;
