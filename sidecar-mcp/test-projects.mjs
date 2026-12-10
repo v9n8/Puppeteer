@@ -188,6 +188,32 @@ check(
 );
 check(out.again.includes('already the project "Back"'), 'projects_create: a restored project is a duplicate again');
 
+// Credential stores under HOME are refused: the list matches Rust's SECRET_HOME_DIRS, not a part of it.
+const fakeHome = join(tmp, 'home');
+const [sshDir, terraformDir, keyringsDir] = ['.ssh', '.terraform.d', '.local/share/keyrings'].map((d) => {
+  const dir = join(fakeHome, d, 'proj');
+  mkdirSync(dir, { recursive: true });
+  return dir;
+});
+out = await drive(
+  [
+    ['ssh', 'projects_create', { path: sshDir }],
+    ['terraform', 'projects_create', { path: terraformDir }],
+    ['keyrings', 'projects_create', { path: keyringsDir }],
+    ['repo-terraform', 'repos_add', { path: terraformDir, project: created }],
+  ],
+  { HOME: fakeHome, USERPROFILE: fakeHome },
+);
+check(out.ssh.includes('inside ~/.ssh — not allowed'), 'secret stores: ~/.ssh refused (fake HOME in effect)');
+check(out.terraform.includes('inside ~/.terraform.d — not allowed'), 'secret stores: projects_create refuses ~/.terraform.d');
+check(out['repo-terraform'].includes('inside ~/.terraform.d — not allowed'), 'secret stores: repos_add refuses ~/.terraform.d');
+check(out.keyrings.includes('inside ~/.local/share/keyrings — not allowed'), 'secret stores: projects_create refuses ~/.local/share/keyrings');
+check(
+  db.prepare("SELECT COUNT(*) AS n FROM projects WHERE path LIKE ? || '%'").get(fakeHome).n === 0 &&
+    db.prepare("SELECT COUNT(*) AS n FROM repos WHERE path LIKE ? || '%'").get(fakeHome).n === 0,
+  'secret stores: no project or repo row written',
+);
+
 db.close();
 rmSync(tmp, { recursive: true, force: true });
 if (failures.length) {

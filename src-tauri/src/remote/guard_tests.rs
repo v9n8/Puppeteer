@@ -889,15 +889,15 @@ fn a_remote_desktop_writes_under_no_puppeteer_root() {
     }
 }
 
-/// The projects store (JS) refuses a project inside a credential store: its list is a part of
-/// the Rust one and holds both home roots.
+/// The projects store (JS) refuses a project inside a credential store: its list is a copy of
+/// the Rust one (a store added here must be added there) and holds both home roots.
 #[test]
-fn projects_store_denies_both_home_roots() {
+fn projects_store_denies_the_same_stores() {
     let js = include_str!("../../../sidecar-mcp/lib/projects-store.mjs");
     let list = js.split("const SECRET_HOME_DIRS = [").nth(1).and_then(|r| r.split("];").next()).unwrap();
     let dirs: Vec<&str> =
         list.split(',').map(|d| d.trim().trim_matches('\'')).filter(|d| !d.is_empty()).collect();
-    assert!(dirs.iter().all(|d| SECRET_HOME_DIRS.contains(d)), "{dirs:?}");
+    assert_eq!(dirs, SECRET_HOME_DIRS);
     for root in [crate::data_root::RELEASE_ROOT, crate::data_root::DEBUG_ROOT] {
         assert!(dirs.contains(&root) && SECRET_HOME_DIRS.contains(&root), "{root}");
     }

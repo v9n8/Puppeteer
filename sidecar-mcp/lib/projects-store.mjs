@@ -10,11 +10,41 @@ import { homedir } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { db, tx, normIds, nowRfc3339, findProject } from './store.mjs';
 
-// Credential stores under HOME (src-tauri/src/remote/guard.rs SECRET_HOME_DIRS):
-// a registered project becomes a root the remote desktop may browse.
+// Credential stores under HOME: a registered project becomes a root the remote desktop may
+// browse. Copy of SECRET_HOME_DIRS in src-tauri/src/remote/guard.rs (the test
+// `projects_store_denies_the_same_stores` there keeps them equal).
 const SECRET_HOME_DIRS = [
-  '.puppeteer', '.puppeteer-dev', '.ssh', '.aws', '.azure', '.codex', '.gnupg', '.kube', '.docker',
-  '.password-store', '.config/gh', '.config/glab-cli', '.config/gcloud', 'Library/Keychains',
+  '.puppeteer',
+  '.puppeteer-dev',
+  '.ssh',
+  '.aws',
+  '.azure',
+  '.codex',
+  '.gnupg',
+  '.kube',
+  '.docker',
+  '.password-store',
+  '.terraform.d',
+  '.config/gh',
+  '.config/glab-cli',
+  '.config/gcloud',
+  'Library/Keychains',
+  'Library/Application Support/glab-cli',
+  '.local/share/keyrings',
+  '.gnome2/keyrings',
+  '.local/share/kwalletd',
+  'AppData/Roaming/Microsoft/Credentials',
+  'AppData/Local/Microsoft/Credentials',
+  'AppData/Roaming/Microsoft/Vault',
+  'AppData/Local/Microsoft/Vault',
+  'AppData/Roaming/Microsoft/Protect',
+  'AppData/Roaming/Microsoft/Crypto',
+  'AppData/Roaming/Microsoft/SystemCertificates',
+  'AppData/Roaming/GitHub CLI',
+  'AppData/Local/glab-cli',
+  'AppData/Roaming/gcloud',
+  'AppData/Roaming/gnupg',
+  'AppData/Local/gnupg',
 ];
 
 const inside = (child, parent) => {
