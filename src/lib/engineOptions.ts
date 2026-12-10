@@ -48,9 +48,10 @@ function defaultModelOption(): SelectOption {
 // which is precisely what this list exists to avoid. `[1m]` opts the run into
 // the 1M-context beta; the bare id runs at 200K.
 //
-// The CLI accepts far more ids than its own picker advertises, so this table
-// cannot be discovered — it is curated, and the Settings screen's Validate
-// button is how you confirm the account still serves each entry.
+// This curated table is the base of the Claude list: Settings › Model's scan adds
+// the pinned ids the account's CLI offers (`supportedModels()`, see
+// `claudeOptions`), while the `[1m]` rows and the context wording stay curated —
+// 1M availability cannot be discovered.
 export const MODEL_OPTIONS: Record<string, SelectOption[]> = {
   claude: [
     defaultModelOption(),
@@ -188,8 +189,8 @@ export function filterEnabledOptions<T extends SelectOption>(
   return out
 }
 
-/** A model discovered from the account (`codex debug models`). Claude's list is
- * curated, not discovered — see MODEL_OPTIONS above. */
+/** A model discovered from the account (`codex debug models`, or Claude's
+ * `supportedModels()` — then `label` is the CLI's display name). */
 export interface FetchedModel {
   value: string
   label: string
@@ -214,17 +215,55 @@ export function codexOptions(base: SelectOption[], fetched: FetchedModel[]): Sel
   ]
 }
 
-/** The effective model list for an engine. Codex is discovered from its CLI;
- * Claude is the curated pinned table. This is what both the desktop composer and
- * the remote controller render, so the two never disagree about what is offered. */
+const DATED_SUFFIX = /-\d{8}$/
+const ONE_M_SUFFIX = '[1m]'
+
+/**
+ * Claude options: the discovered pinned ids merged with the curated table. A
+ * dated id whose undated form is curated (`claude-haiku-4-5-20251001`) becomes
+ * that curated row. Discovered order first (the CLI's `/model` order); a curated
+ * row replaces the discovered one (keeps its description) and its curated `[1m]`
+ * row follows it; curated rows the CLI did not list go last, in curated order.
+ * No `[1m]` row is made up for a discovered model. Nothing discovered: `base`.
+ */
+export function claudeOptions(base: SelectOption[], fetched: FetchedModel[]): SelectOption[] {
+  if (!fetched.length) return base
+  const curated = new Map(base.filter((o) => o.value !== '').map((o) => [o.value, o]))
+  const out: SelectOption[] = base.filter((o) => o.value === '')
+  const seen = new Set<string>()
+  const add = (o: SelectOption) => {
+    if (seen.has(o.value)) return
+    seen.add(o.value)
+    out.push(o)
+  }
+  for (const m of fetched) {
+    const undated = m.value.replace(DATED_SUFFIX, '')
+    const id = undated !== m.value && curated.has(undated) ? undated : m.value
+    const own = curated.get(id)
+    if (!own) {
+      add(m.label && m.label !== id ? { value: id, label: id, description: m.label } : { value: id, label: id })
+      continue
+    }
+    add(own)
+    const oneM = curated.get(id + ONE_M_SUFFIX)
+    if (oneM) add(oneM)
+  }
+  for (const o of curated.values()) add(o)
+  return out
+}
+
+/** The effective model list for an engine: Codex's discovered list, or Claude's
+ * discovered ids merged with the curated table. This is what both the desktop
+ * composer and the remote controller render, so the two never disagree about
+ * what is offered. `claude` is optional: an older host sends none. */
 export function effectiveModelOptions(
   engine: string,
-  discovered: { codex: FetchedModel[] },
+  discovered: { claude?: FetchedModel[]; codex: FetchedModel[] },
 ): SelectOption[] {
   const base = modelOptionsFor(engine)
   if (engine === 'codex') return codexOptions(base, discovered.codex)
-  // Claude is the fallback engine, so anything unknown gets its table too.
-  return base
+  // Claude is the fallback engine, so anything unknown gets its list too.
+  return claudeOptions(base, discovered.claude ?? [])
 }
 
 /** Reasoning effort levels, lowest first (the Claude Agent SDK's `EffortLevel`).

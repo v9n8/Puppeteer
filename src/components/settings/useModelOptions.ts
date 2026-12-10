@@ -13,21 +13,22 @@ export function useModelOptions() {
   const modelCatalog = useModelCatalogStore()
   const { settings } = useSettingsForm()
 
-  // The pinned Claude and Codex tables, shared with the composer and the remote
+  // The Claude and Codex tables, shared with the composer and the remote
   // controller. Only the leading "Default" placeholder is translated.
   const withDefaultLabel = (opts: SelectOption[]) =>
     opts.map((o) => (o.value === '' ? { ...o, label: t('settings.ai.modelDefault') } : o))
-  const CLAUDE_MODEL_OPTIONS = withDefaultLabel(MODEL_OPTIONS.claude)
+  // Claude: the scanned models merged with the pinned table (reactive: a scan adds rows).
+  const claudeBase = () => withDefaultLabel(modelCatalog.claudeOptions(MODEL_OPTIONS.claude))
   const CODEX_MODEL_OPTIONS = withDefaultLabel(MODEL_OPTIONS.codex)
 
-  // Claude model choices = the pinned table, annotated with the last validation
+  // Claude model choices = the scanned + pinned list, annotated with the last validation
   // sweep, plus whatever is already saved (so an id dropped from the table — or a
   // family alias from an older build — is never silently rewritten), without the
   // models turned off in Settings › Model (the saved one stays, marked).
   function claudeOptionsFor(current: string) {
     return modelCatalog.enabledOnly(
       'claude',
-      modelCatalog.withValidation(withCurrentModel(CLAUDE_MODEL_OPTIONS, current)),
+      modelCatalog.withValidation(withCurrentModel(claudeBase(), current)),
       current,
     )
   }
@@ -49,7 +50,7 @@ export function useModelOptions() {
           [
             { value: '', label: t('settings.ai.fallbackOff') },
             { value: 'sonnet', label: 'sonnet', description: t('settings.ai.fallbackSonnetAlias') },
-            ...CLAUDE_MODEL_OPTIONS.filter((o) => o.value !== ''),
+            ...claudeBase().filter((o) => o.value !== ''),
           ],
           current,
         ),
@@ -66,7 +67,7 @@ export function useModelOptions() {
       modelCatalog.withValidation(
         withCurrentModel(
           subagentModelChoices(
-            CLAUDE_MODEL_OPTIONS,
+            claudeBase(),
             { value: '', label: t('settings.ai.sameAsSession') },
             { value: 'sonnet', label: 'sonnet', description: t('settings.ai.fallbackSonnetAlias') },
           ),

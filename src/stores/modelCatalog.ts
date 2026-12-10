@@ -7,6 +7,7 @@ import { i18n } from '@/i18n'
 import {
   CLAUDE_MODEL_IDS,
   MODEL_OPTIONS,
+  claudeOptions as mergeClaude,
   codexOptions as mergeCodex,
   filterEnabledOptions,
   type SelectOption,
@@ -21,14 +22,16 @@ import { useProjectsStore } from './projects'
  * discovered or probed on open, so launching the app / Run screen / composer
  * spawns no process.
  *
- * The two engines work differently on purpose:
+ * Both engines' lists are discovered by a manual scan and cached per account:
  *
- * - **Codex** has a real catalog (`codex debug models`), so its list is fetched
- *   and REPLACES the curated fallback (keeping only the leading "Default").
- * - **Claude** has no catalog worth reading — `supportedModels()` reports only
- *   the handful of rows the CLI picker shows, while `--model` accepts many more.
- *   Its list is therefore curated in `@/lib/engineOptions`, and what we persist
- *   here is a VALIDATION report: which pinned ids the account still serves.
+ * - **Codex** has a real catalog (`codex debug models`); the fetched list
+ *   REPLACES the curated fallback (keeping only the leading "Default").
+ * - **Claude**'s scan reads the rows the CLI's `/model` picker offers
+ *   (`supportedModels()`, no prompt sent); the pinned ids are MERGED with the
+ *   curated table of `@/lib/engineOptions`, which keeps the `[1m]` rows.
+ *
+ * Separately, a Claude VALIDATION report records which ids the account still
+ * serves — each check is a real one-word turn, run only on request.
  */
 export interface FetchedModel {
   value: string
@@ -72,6 +75,8 @@ export interface ModelValidationProgress {
 interface ModelCaches {
   codex: Record<string, ModelCacheEntry>
   codex_active_key: string
+  claude?: Record<string, ModelCacheEntry>
+  claude_active_key?: string
   claude_validation: Record<string, ModelValidationReport>
   claude_validation_active_key: string
 }
@@ -87,6 +92,11 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
   // Fatal (thrown) errors from the refresh command itself, distinct from a
   // discovery failure recorded on the cache entry.
   const codexThrow = ref<string | null>(null)
+
+  const claudeByAccount = ref<Record<string, ModelCacheEntry>>({})
+  const claudeActiveKey = ref('default')
+  const claudeLoading = ref(false)
+  const claudeThrow = ref<string | null>(null)
 
   const validationByAccount = ref<Record<string, ModelValidationReport>>({})
   const validationActiveKey = ref('default')
@@ -119,6 +129,12 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
   const codexRefreshedAt = computed(() => codexEntry.value?.refreshed_at ?? null)
   const codexAccountLabel = computed(() => codexEntry.value?.account_label ?? '')
 
+  const claudeEntry = computed(() => pickEntry(claudeByAccount.value, claudeActiveKey.value))
+  const claudeModels = computed<FetchedModel[]>(() => claudeEntry.value?.models ?? [])
+  const claudeError = computed(() => claudeThrow.value ?? claudeEntry.value?.error ?? null)
+  const claudeRefreshedAt = computed(() => claudeEntry.value?.refreshed_at ?? null)
+  const claudeAccountLabel = computed(() => claudeEntry.value?.account_label ?? '')
+
   const validation = computed(() =>
     pickEntry(validationByAccount.value, validationActiveKey.value),
   )
@@ -147,6 +163,8 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
     const caches = await invoke<ModelCaches>('get_model_caches')
     codexByAccount.value = caches.codex ?? {}
     codexActiveKey.value = caches.codex_active_key || 'default'
+    claudeByAccount.value = caches.claude ?? {}
+    claudeActiveKey.value = caches.claude_active_key || 'default'
     validationByAccount.value = caches.claude_validation ?? {}
     validationActiveKey.value = caches.claude_validation_active_key || 'default'
     loaded.value = true
@@ -201,6 +219,28 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
     }
   }
 
+  /** Read the Claude models the CLI offers (`supportedModels()`, no prompt sent) and persist. */
+  async function discoverClaude() {
+    if (claudeLoading.value) return
+    claudeLoading.value = true
+    claudeThrow.value = null
+    try {
+      const entry = await invoke<ModelCacheEntry>('discover_claude_models')
+      claudeByAccount.value = { ...claudeByAccount.value, [entry.account_key]: entry }
+      claudeActiveKey.value = entry.account_key
+      loaded.value = true
+    } catch (e) {
+      claudeThrow.value = String(e)
+    } finally {
+      claudeLoading.value = false
+    }
+  }
+
+  /** Delegates to the shared pure merge in `@/lib/engineOptions`. */
+  function claudeOptions(base: SelectOption[]): SelectOption[] {
+    return mergeClaude(base, claudeModels.value)
+  }
+
   /** Delegates to the shared pure merge in `@/lib/engineOptions`. */
   function codexOptions(base: SelectOption[]): SelectOption[] {
     return mergeCodex(base, codexModels.value)
@@ -233,10 +273,10 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
     return filterEnabledOptions(options, enabledFor(projectId), engine, current)
   }
 
-  /** A picker's group of `engine`: the pinned Claude table with the last sweep's
-   * marks, or the scanned Codex list, without the models that are off. */
+  /** A picker's group of `engine`: the Claude list (scanned + curated) with the
+   * last sweep's marks, or the scanned Codex list, without the models that are off. */
   function offered(engine: 'claude' | 'codex', current?: string | null, projectId?: string | null): SelectOption[] {
-    const base = engine === 'codex' ? codexOptions(MODEL_OPTIONS.codex) : withValidation(MODEL_OPTIONS.claude)
+    const base = engine === 'codex' ? codexOptions(MODEL_OPTIONS.codex) : withValidation(claudeOptions(MODEL_OPTIONS.claude))
     return enabledOnly(engine, base, current, projectId)
   }
 
@@ -245,6 +285,9 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
     codexByAccount,
     codexActiveKey,
     codexLoading,
+    claudeByAccount,
+    claudeActiveKey,
+    claudeLoading,
     validating,
     validationProgress,
     loaded,
@@ -254,6 +297,11 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
     codexError,
     codexRefreshedAt,
     codexAccountLabel,
+    claudeEntry,
+    claudeModels,
+    claudeError,
+    claudeRefreshedAt,
+    claudeAccountLabel,
     validation,
     validationByModel,
     validationCheckedAt,
@@ -266,6 +314,8 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
     ensureLoaded,
     validateClaude,
     refreshCodex,
+    discoverClaude,
+    claudeOptions,
     codexOptions,
     withValidation,
     enabledOnly,

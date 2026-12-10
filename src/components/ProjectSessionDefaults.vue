@@ -87,7 +87,7 @@ const claudeModelSelect = computed(() => {
     modelDefaultOption(),
     ...modelCatalog.enabledOnly(
       'claude',
-      modelCatalog.withValidation(withCurrentModel(MODEL_OPTIONS.claude.filter((o) => o.value), shown)),
+      modelCatalog.withValidation(withCurrentModel(modelCatalog.claudeOptions(MODEL_OPTIONS.claude).filter((o) => o.value), shown)),
       shown,
       props.project.id,
     ),

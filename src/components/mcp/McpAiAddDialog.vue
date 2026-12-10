@@ -74,7 +74,7 @@ const modelOptions = computed<SelectOption[]>(() => {
   const { engine, model } = target.value
   const base = engine === 'codex'
     ? modelCatalog.codexOptions(MODEL_OPTIONS.codex)
-    : modelCatalog.withValidation(MODEL_OPTIONS.claude)
+    : modelCatalog.withValidation(modelCatalog.claudeOptions(MODEL_OPTIONS.claude))
   return modelCatalog
     .enabledOnly(engine, withCurrentModel(base, model), model)
     .map((o) => (o.value ? o : { ...o, label: t('settings.ai.modelDefault') }))

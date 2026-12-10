@@ -56,7 +56,7 @@ const available = computed<Record<ModelEngine, { id: string; description?: strin
       .map((r) => ({ id: r.id, description: description.get(r.id), locked: r.locked }))
   }
   return {
-    claude: rows('claude', MODEL_OPTIONS.claude, modelCatalog.validationByModel),
+    claude: rows('claude', modelCatalog.claudeOptions(MODEL_OPTIONS.claude), modelCatalog.validationByModel),
     codex: rows('codex', modelCatalog.codexOptions(MODEL_OPTIONS.codex)),
   }
 })

@@ -20,7 +20,7 @@ import { useToast } from '@/composables/useToast'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { useProjectsStore } from '@/stores/projects'
-import { CLAUDE_MODEL_IDS, MODEL_OPTIONS, codexOptions } from '@/lib/engineOptions'
+import { CLAUDE_MODEL_IDS, MODEL_OPTIONS, claudeOptions, codexOptions } from '@/lib/engineOptions'
 import { draftOn, draftSummary, engineListToSave, modelBlocks, parseEnabledModels, type ModelRow } from '@/lib/enabledModels'
 import { modelDefaultsUsage, type DefaultChange, type ModelEngine } from '@/lib/modelDefaultsUsage'
 import { projectPageQuery, sectionFromQuery } from '@/lib/projectSections'
@@ -69,7 +69,7 @@ const models = computed<Record<ModelEngine, { id: string; description?: string }
   const rows = (opts: { value: string; description?: string }[]) =>
     opts.filter((o) => o.value).map((o) => ({ id: o.value, description: o.description }))
   return {
-    claude: rows(MODEL_OPTIONS.claude),
+    claude: rows(claudeOptions(MODEL_OPTIONS.claude, modelCatalog.claudeModels)),
     codex: rows(codexOptions(MODEL_OPTIONS.codex, modelCatalog.codexModels)),
   }
 })
