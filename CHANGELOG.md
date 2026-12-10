@@ -6,6 +6,62 @@ What changed in each Puppeteer release, newest first. Each line is in English, w
 
 Những gì thay đổi qua từng bản Puppeteer, bản mới nhất ở trên. Mỗi dòng có tiếng Anh, tiếng Việt ở ngay bên dưới.
 
+## 2.1.0 — 2026-12-10
+
+### New · Mới
+
+- Notes can be viewed as a list, a table or a Kanban board; drag a card to change its status.
+  - Ghi chú xem được dạng danh sách, bảng hoặc Kanban; kéo thẻ để đổi Trạng thái.
+- A Session stopped by the quota can continue when it resets, with a button or automatically (Settings › Limits).
+  - Session bị dừng vì quota có thể tiếp tục khi quota reset, bằng nút hoặc tự động (Settings › Giới hạn).
+- Large Claude Sessions suggest /compact once the cache expires, or compact just before it (Settings › New sessions).
+  - Session Claude lớn gợi ý /compact khi cache hết hạn, hoặc tự nén ngay trước đó (Settings › Session mới).
+- Bash commands show their output live while they run.
+  - Lệnh Bash hiện output trực tiếp trong lúc chạy.
+- Sub-agents show the Model and Effort they run on.
+  - Sub-agent hiện Model và Effort đang dùng.
+- Codex: Skills, plugins and custom Prompts in the slash palette, background terminals you can stop, and the sub-agent's name on permission requests.
+  - Codex: Skill, plugin và Prompt tùy chỉnh trong bảng lệnh slash, terminal nền dừng được, và tên sub-agent khi xin quyền.
+- Calendars can start the week on Sunday (Settings › General).
+  - Lịch có thể bắt đầu tuần từ Chủ Nhật (Settings › Chung).
+
+### Improved · Cải thiện
+
+- Notes are edited in a closable side panel where Markdown formats as you type.
+  - Ghi chú sửa trong panel bên đóng được, Markdown định dạng ngay khi gõ.
+- Claude Sessions answer the next message faster, and streaming uses less CPU.
+  - Session Claude trả lời tin nhắn tiếp theo nhanh hơn, và stream tốn ít CPU hơn.
+- Claude and Codex thinking shows a summary instead of an empty block.
+  - Thinking của Claude và Codex hiện bản tóm tắt thay vì khối trống.
+- Overloaded Codex turns retry, then fall back to another Model; failed Codex workers retry one tier up.
+  - Lượt Codex gặp quá tải được thử lại, rồi chuyển sang Model dự phòng; worker Codex lỗi được chạy lại ở mức cao hơn.
+- Settings changed from Remote Control or another window apply right away.
+  - Setting đổi từ Remote Control hoặc cửa sổ khác áp dụng ngay.
+
+### Changed · Thay đổi
+
+- A resumed agent asks before repeating actions that change things.
+  - Agent được tiếp tục sẽ hỏi trước khi lặp lại thao tác làm thay đổi dữ liệu.
+- Terraform asks before running unknown providers, and AWS commands can no longer switch profile on the command line.
+  - Terraform hỏi trước khi chạy provider lạ, và lệnh AWS không còn đổi được profile qua dòng lệnh.
+- MCP Session tools only see the current Project, and turning a feature off stops its MCP tools at once.
+  - Công cụ MCP về Session chỉ thấy Project hiện tại, và tắt một tính năng sẽ ngừng ngay công cụ MCP của nó.
+- Markdown previews drop embedded styles, and risky Slack downloads are revealed instead of opened.
+  - Bản xem trước Markdown bỏ style nhúng, và file Slack rủi ro được mở thư mục chứa thay vì chạy.
+- Importing a backup keeps newer local notes and asks before turning on opt-in features.
+  - Nhập backup giữ ghi chú mới hơn trên máy và hỏi trước khi bật tính năng tùy chọn.
+
+### Fixed · Đã sửa
+
+- Windows: no flashing console windows, a clear error when Git Bash is missing, and dev servers, npm-installed Codex, links without Developer Mode and C:\ paths all work.
+  - Windows: hết nháy cửa sổ console, báo rõ khi thiếu Git Bash, và dev server, Codex cài qua npm, liên kết khi không bật Developer Mode, đường dẫn C:\ đều chạy.
+- Typing in another app can no longer approve a permission window that pops up.
+  - Gõ phím ở app khác không còn vô tình duyệt cửa sổ xin quyền vừa bật lên.
+- Note reminders and quick captures are no longer lost.
+  - Nhắc hạn ghi chú và ghi nhanh không còn bị mất.
+- Fixed Steers sent at turn end, plan usage right after a reset, and a stale menu-bar count.
+  - Sửa Steer gửi lúc hết lượt, mức dùng gói ngay sau reset, và số đếm cũ trên menu bar.
+
 ## 2.0.0 — 2026-12-09
 
 ### New · Mới

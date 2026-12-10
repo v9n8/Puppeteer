@@ -1,5 +1,116 @@
 [
   {
+    "version": "2.1.0",
+    "date": "2026-12-10",
+    "items": [
+      {
+        "kind": "added",
+        "en": "Notes can be viewed as a list, a table or a Kanban board; drag a card to change its status.",
+        "vi": "Ghi chú xem được dạng danh sách, bảng hoặc Kanban; kéo thẻ để đổi Trạng thái."
+      },
+      {
+        "kind": "added",
+        "en": "A Session stopped by the quota can continue when it resets, with a button or automatically (Settings › Limits).",
+        "vi": "Session bị dừng vì quota có thể tiếp tục khi quota reset, bằng nút hoặc tự động (Settings › Giới hạn)."
+      },
+      {
+        "kind": "added",
+        "en": "Large Claude Sessions suggest /compact once the cache expires, or compact just before it (Settings › New sessions).",
+        "vi": "Session Claude lớn gợi ý /compact khi cache hết hạn, hoặc tự nén ngay trước đó (Settings › Session mới)."
+      },
+      {
+        "kind": "added",
+        "en": "Bash commands show their output live while they run.",
+        "vi": "Lệnh Bash hiện output trực tiếp trong lúc chạy."
+      },
+      {
+        "kind": "added",
+        "en": "Sub-agents show the Model and Effort they run on.",
+        "vi": "Sub-agent hiện Model và Effort đang dùng."
+      },
+      {
+        "kind": "added",
+        "en": "Codex: Skills, plugins and custom Prompts in the slash palette, background terminals you can stop, and the sub-agent's name on permission requests.",
+        "vi": "Codex: Skill, plugin và Prompt tùy chỉnh trong bảng lệnh slash, terminal nền dừng được, và tên sub-agent khi xin quyền."
+      },
+      {
+        "kind": "added",
+        "en": "Calendars can start the week on Sunday (Settings › General).",
+        "vi": "Lịch có thể bắt đầu tuần từ Chủ Nhật (Settings › Chung)."
+      },
+      {
+        "kind": "improved",
+        "en": "Notes are edited in a closable side panel where Markdown formats as you type.",
+        "vi": "Ghi chú sửa trong panel bên đóng được, Markdown định dạng ngay khi gõ."
+      },
+      {
+        "kind": "improved",
+        "en": "Claude Sessions answer the next message faster, and streaming uses less CPU.",
+        "vi": "Session Claude trả lời tin nhắn tiếp theo nhanh hơn, và stream tốn ít CPU hơn."
+      },
+      {
+        "kind": "improved",
+        "en": "Claude and Codex thinking shows a summary instead of an empty block.",
+        "vi": "Thinking của Claude và Codex hiện bản tóm tắt thay vì khối trống."
+      },
+      {
+        "kind": "improved",
+        "en": "Overloaded Codex turns retry, then fall back to another Model; failed Codex workers retry one tier up.",
+        "vi": "Lượt Codex gặp quá tải được thử lại, rồi chuyển sang Model dự phòng; worker Codex lỗi được chạy lại ở mức cao hơn."
+      },
+      {
+        "kind": "improved",
+        "en": "Settings changed from Remote Control or another window apply right away.",
+        "vi": "Setting đổi từ Remote Control hoặc cửa sổ khác áp dụng ngay."
+      },
+      {
+        "kind": "changed",
+        "en": "A resumed agent asks before repeating actions that change things.",
+        "vi": "Agent được tiếp tục sẽ hỏi trước khi lặp lại thao tác làm thay đổi dữ liệu."
+      },
+      {
+        "kind": "changed",
+        "en": "Terraform asks before running unknown providers, and AWS commands can no longer switch profile on the command line.",
+        "vi": "Terraform hỏi trước khi chạy provider lạ, và lệnh AWS không còn đổi được profile qua dòng lệnh."
+      },
+      {
+        "kind": "changed",
+        "en": "MCP Session tools only see the current Project, and turning a feature off stops its MCP tools at once.",
+        "vi": "Công cụ MCP về Session chỉ thấy Project hiện tại, và tắt một tính năng sẽ ngừng ngay công cụ MCP của nó."
+      },
+      {
+        "kind": "changed",
+        "en": "Markdown previews drop embedded styles, and risky Slack downloads are revealed instead of opened.",
+        "vi": "Bản xem trước Markdown bỏ style nhúng, và file Slack rủi ro được mở thư mục chứa thay vì chạy."
+      },
+      {
+        "kind": "changed",
+        "en": "Importing a backup keeps newer local notes and asks before turning on opt-in features.",
+        "vi": "Nhập backup giữ ghi chú mới hơn trên máy và hỏi trước khi bật tính năng tùy chọn."
+      },
+      {
+        "kind": "fixed",
+        "en": "Windows: no flashing console windows, a clear error when Git Bash is missing, and dev servers, npm-installed Codex, links without Developer Mode and C:\\ paths all work.",
+        "vi": "Windows: hết nháy cửa sổ console, báo rõ khi thiếu Git Bash, và dev server, Codex cài qua npm, liên kết khi không bật Developer Mode, đường dẫn C:\\ đều chạy."
+      },
+      {
+        "kind": "fixed",
+        "en": "Typing in another app can no longer approve a permission window that pops up.",
+        "vi": "Gõ phím ở app khác không còn vô tình duyệt cửa sổ xin quyền vừa bật lên."
+      },
+      {
+        "kind": "fixed",
+        "en": "Note reminders and quick captures are no longer lost.",
+        "vi": "Nhắc hạn ghi chú và ghi nhanh không còn bị mất."
+      },
+      {
+        "kind": "fixed",
+        "en": "Fixed Steers sent at turn end, plan usage right after a reset, and a stale menu-bar count.",
+        "vi": "Sửa Steer gửi lúc hết lượt, mức dùng gói ngay sau reset, và số đếm cũ trên menu bar."
+      }
+    ]
+  },
+  {
     "version": "2.0.0",
     "date": "2026-12-09",
     "items": [
