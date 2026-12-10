@@ -241,9 +241,9 @@ check('permissionWithdrawn', () => {
 check('optOut', () => {
   const init = logged.find((l) => l.method === 'initialize')
   const optOut = init.params.capabilities.optOutNotificationMethods
-  assert.ok(optOut.includes('item/commandExecution/outputDelta'))
   assert.ok(optOut.includes('item/reasoning/textDelta'))
-  for (const used of ['item/agentMessage/delta', 'item/reasoning/summaryTextDelta', 'item/started', 'item/completed', 'serverRequest/resolved', 'turn/plan/updated', 'thread/compacted', 'error']) {
+  assert.ok(optOut.includes('item/fileChange/outputDelta'))
+  for (const used of ['item/agentMessage/delta', 'item/commandExecution/outputDelta', 'item/reasoning/summaryTextDelta', 'item/started', 'item/completed', 'serverRequest/resolved', 'turn/plan/updated', 'thread/compacted', 'error']) {
     assert.ok(!optOut.includes(used), `${used} is opted out`)
   }
 })

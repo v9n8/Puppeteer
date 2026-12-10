@@ -206,12 +206,18 @@ function answerList(message, reply) {
 // The turn played last waits for a turn/interrupt.
 let held = false
 
+// An entry { wait: <ms> } pauses the script that long before the next entry.
 function playTurn(messages) {
   held = messages.some((m) => m.hold)
-  setTimeout(() => {
-    for (const m of messages) if (!m.hold) send({ jsonrpc: '2.0', ...m })
+  const rest = messages.filter((m) => !m.hold)
+  const step = (i) => {
+    for (; i < rest.length; i++) {
+      if (rest[i].wait) { setTimeout(() => step(i + 1), rest[i].wait); return }
+      send({ jsonrpc: '2.0', ...rest[i] })
+    }
     if (!held) send({ jsonrpc: '2.0', method: 'turn/completed', params: { threadId: 'fixture-thread', turn: { id: 'fixture-turn', status: 'completed' } } })
-  }, 30)
+  }
+  setTimeout(() => step(0), 30)
 }
 
 function handleItems(message) {

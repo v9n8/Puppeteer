@@ -180,7 +180,7 @@ jobs:
           run sidecar-codex test-codex-launch.mjs
           # The fixtures are .mjs; codex-launch.mjs runs them with node on every OS.
           for t in always-allow bg-terminals codex-entry compact-limit context-usage current-state deny effort exit-signal extra-roots fork framing-seed import-session items keychain-rules max-turns model-fallback mcp-approval-mode mcp-permission-key mcp-unmanaged \
-                   no-persist no-tools-fail-closed no-tools overload-retry plan-approval protocol-methods queue rewind rpc-timeout sandbox-policy slash slash-catalog steer stdin-eof-midturn style sub-agents turn-outcome turn-summary usage user-input verify-on-stop verify-round limit-reset utf8-framing deny-then-allow; do
+                   no-persist no-tools-fail-closed no-tools overload-retry plan-approval protocol-methods queue rewind rpc-timeout sandbox-policy slash slash-catalog steer stdin-eof-midturn style sub-agents turn-outcome turn-summary usage user-input verify-on-stop verify-round limit-reset utf8-framing deny-then-allow command-output; do
             run sidecar-codex "test-$t.mjs"
           done
           for t in code-index context-budget dev-server-holders dev-servers feature-groups feature-live file-tree google-server item-links mcp-propose notes-fields projects rule-proposals schedules secure-delete session-history session-tools skill-proposals skill-scan skills slack-threads transcript wal; do

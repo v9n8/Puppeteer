@@ -51,6 +51,7 @@ import { createBgTerminals } from './bg-terminals.mjs'
 import { codexCaps, rewindMethods, unknownMethod } from './codex-caps.mjs'
 import { codexLaunch } from './codex-launch.mjs'
 import { compactLimitArgs, rootsConfig, sandboxPolicyObject, writableRoots } from './codex-config.mjs'
+import { noteCommandOutput } from './command-output.mjs'
 import { buildMcpConfig } from './mcp-config.mjs'
 import { configuredMcpServers, disableServerArgs, mcpCallGuard, withMcpLockdown } from './mcp-guard.mjs'
 import { createModes } from './mode-switch.mjs'
@@ -1241,6 +1242,7 @@ function onServerMessage(msg) {
     // A notification naming another thread (a sub-agent's) is not streamed
     // into this one.
     const ownThread = !p.threadId || !threadId || p.threadId === threadId
+    noteCommandOutput(msg, ownThread, out)
     switch (msg.method) {
       case 'item/started':
         if (ownThread) emitItemStarted(p.item)
@@ -1431,10 +1433,9 @@ async function dropLastTurns(thread, numTurns) {
 
 // Notifications Puppeteer never shows, so the app-server does not send them at
 // all (exact names; one a codex does not know is ignored, checked on 0.133).
-// Command and patch output comes whole on item/completed, raw reasoning on the
+// Patch output comes whole on item/completed, raw reasoning on the
 // reasoning item (only its summary streams), the plan-mode text on its plan item.
 const OPT_OUT_NOTIFICATIONS = [
-  'item/commandExecution/outputDelta',
   'item/commandExecution/terminalInteraction',
   'item/fileChange/outputDelta',
   'item/fileChange/patchUpdated',
