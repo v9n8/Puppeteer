@@ -42,6 +42,7 @@ mod drain_line;
 mod drain_result;
 mod drain_tail;
 mod drain_tick;
+mod drain_warm;
 mod plan_usage;
 mod steer_hold;
 use drain_result::quota_stop_notice;
@@ -545,6 +546,7 @@ pub async fn drain_sidecar(
     let mut flush_tick = tokio::time::interval(std::time::Duration::from_millis(500));
     flush_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut deltas = delta_coalesce::DeltaStream::new(&app, &run_id);
+    let mut warm = drain_warm::Warm::new(&log_path);
     let mut routing = crate::runs::routing::record::Recorder::new(&db_pool, &run_id, &engine);
     let images_dir = super::image_assets::images_dir(&log_path, &run_id);
 
@@ -552,6 +554,7 @@ pub async fn drain_sidecar(
         tokio::select! {
             _ = flush_tick.tick() => { deltas.flush(); live.flush(&app, &run_id, &log_buf, &mut log_file, false).await }
             _ = super::deadline::sleep_until(deltas.deadline()) => deltas.flush(),
+            _ = super::deadline::sleep_until(warm.deadline) => drain_warm::on_idle(generation, &mut warm),
             // Watchdog: surface long waits (notices only), and detect the one
             // definitive hang the drain can see itself — the sidecar process has
             // exited (or its entry is gone) but stdout never reached EOF (an orphan
@@ -656,7 +659,7 @@ pub async fn drain_sidecar(
                             &l, &parsed, kind, now, &mut last_model, &mut cli_version, &mut results_in_process, &mut live_bg_tasks,
                             &mut user_turn_ended_once, &mut drain_close_deadline, &mut turn_active, &mut gate_marked, &mut timing,
                             &mut queued_starts, &mut bg_last, &mut live, &mut log_file, &mut session_tools, &mut exit_deadline,
-                            &mut closed_code, &mut closed_signal, &mut unresolved_error, &mut stop_reason, &mut steer_hold, &mut deltas,
+                            &mut closed_code, &mut closed_signal, &mut unresolved_error, &mut stop_reason, &mut steer_hold, &mut deltas, &mut warm,
                         )
                         .await;
                     }

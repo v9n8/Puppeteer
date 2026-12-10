@@ -1,5 +1,6 @@
 use super::*;
 use crate::procs::HideConsole;
+use tauri::Emitter;
 
 /// [`resume_run`] with control over whether the resume counts as user activity.
 /// The Conductor passes `stamp_activity = false` when it resumes a worker or
@@ -19,11 +20,13 @@ pub(crate) async fn resume_run_with(
 ) -> Result<(), String> {
     use sqlx::Row;
     let command_at = std::time::Instant::now();
+    // Before the claim, which would close it. Dropped on any error: closed.
+    let warm = crate::runs::warm_idle::lease(&registry, &run_id).await;
     let claim = crate::runs::claim::take(&registry, &run_id).await?;
 
     let row = sqlx::query(
         "SELECT r.engine, r.status, r.session_id, r.transcript_path, r.project_id, r.claude_account_id, r.codex_account_id,
-                r.worktree_path, r.session_cwd, r.style, r.model, r.effort, r.role, p.path as project_path
+                r.worktree_path, r.session_cwd, r.style, r.model, r.effort, r.role, r.unattended, p.path as project_path
          FROM runs r JOIN projects p ON p.id = r.project_id
          WHERE r.id = ?",
     )
@@ -46,6 +49,7 @@ pub(crate) async fn resume_run_with(
     let previous_model: Option<String> = row.get("model");
     let previous_effort: Option<String> = row.get("effort");
     let is_worker = row.get::<Option<String>, _>("role").as_deref() == Some("worker");
+    let unattended = row.get::<i64, _>("unattended") != 0;
 
     // Resume uses the run-level account, else (NULL = "Default" in the UI) the
     // project → default account — the same profile a fresh start would pick and
@@ -332,6 +336,70 @@ pub(crate) async fn resume_run_with(
     } else {
         resolve_sidecar(&app, &node_path, &sidecar_path)?
     };
+    // Claude's MCP map and append, read once: for the warm check and the spawn.
+    let claude_mcp = if engine == "claude" {
+        let (mcp, _skipped) = assemble_run_mcp(
+            &app,
+            db.inner(),
+            "claude",
+            &node_bin,
+            &project_id,
+            &project_path,
+            &run_id,
+            conductor_launch.is_some(),
+            &permission_mode,
+            claude_account.as_ref().map(|a| a.id.as_str()),
+        )
+        .await?;
+        Some(mcp)
+    } else {
+        None
+    };
+    let claude_env = if engine == "claude" {
+        crate::runs::claude_prompt::resume_env(
+            db.inner(),
+            &run_id,
+            &project_id,
+            resume_session,
+            framing.as_deref(),
+            previous_style.as_deref(),
+            style.as_ref(),
+        )
+        .await
+    } else {
+        Vec::new()
+    };
+    let warm_key = crate::runs::warm_idle::WarmKey {
+        // QĐ-11: a session a schedule or Remote Control started is not kept warm,
+        // whichever turn continues it.
+        eligible: crate::runs::precompact::is_interactive(is_worker.then_some("worker"), unattended),
+        claude_account: claude_account.as_ref().map(|a| a.id.clone()),
+        model: model.clone(),
+        effort: effort.clone(),
+        sdk_mode: sdk_permission_mode(&permission_mode).to_string(),
+        cwd: cwd.clone(),
+        mcp: claude_mcp.as_ref().map_or(0, crate::runs::warm_idle::hash_json),
+        spawn_env: 0,
+        reseed: claude_env.iter().any(|(k, _)| *k == crate::runs::claude_prompt::SEED_STYLE_ENV),
+    };
+    // The warm process of the session's last turn takes this resume when it
+    // was spawned the way this resume would spawn it (`warm_idle`). Decided
+    // before the broker is wired: its guards are per run id, so wiring new
+    // ones would cut the warm process off.
+    if let Some(lease) = warm {
+        let account = claude_account.as_ref().map(|a| a.id.as_str());
+        let spawn_env = warm_spawn_env(db.inner(), &project_id, account, claude_fallback_model.as_deref(), &claude_path).await;
+        let key = crate::runs::warm_idle::WarmKey { spawn_env, ..warm_key.clone() };
+        let resumable = resume_session && fork.is_none() && rewind.is_none();
+        if let Some(generation) = crate::runs::warm_idle::try_adopt(&registry, lease, &key, resumable).await {
+            tracing::info!(event = "warm_resume", run_id = %run_id, ms = command_at.elapsed().as_millis() as u64);
+            let _ = app.emit(
+                "run:activated",
+                serde_json::json!({ "run_id": run_id, "project_id": project_id, "generation": generation }),
+            );
+            return Ok(());
+        }
+    }
     let mut cmd = Command::new(&node_bin);
     cmd.hide_console();
     cmd.current_dir(&cwd).arg(&sidecar_script);
@@ -431,9 +499,7 @@ pub(crate) async fn resume_run_with(
             "PUPPETEER_PERMISSION_MODE",
             sdk_permission_mode(&permission_mode),
         );
-        if claude_path != "claude" && !claude_path.trim().is_empty() {
-            cmd.env("PUPPETEER_CLAUDE_PATH", &claude_path);
-        }
+        apply_claude_path(&mut cmd, &claude_path);
         cmd.env(
             "PUPPETEER_USAGE_CAPTURE_MODE",
             claude_usage_capture_mode(db.inner(), claude_account.as_ref().map(|a| a.id.as_str())).await,
@@ -458,19 +524,7 @@ pub(crate) async fn resume_run_with(
         // PUPPETEER_MCP_SERVERS as a fallback when the first prompt carries no options.
         // A resumed conductor keeps its `session_*` control tools: its session
         // (restored on startup for pre-restart sessions) is still registered.
-        let (mcp, _skipped) = assemble_run_mcp(
-            &app,
-            db.inner(),
-            "claude",
-            &node_bin,
-            &project_id,
-            &project_path,
-            &run_id,
-            conductor_launch.is_some(),
-            &permission_mode,
-            claude_account.as_ref().map(|a| a.id.as_str()),
-        )
-        .await?;
+        let mcp = claude_mcp.unwrap_or_default();
         mcp_server_count = server_count(&mcp);
         if !mcp.is_null() {
             cmd.env("PUPPETEER_MCP_SERVERS", mcp.to_string());
@@ -479,17 +533,7 @@ pub(crate) async fn resume_run_with(
         // append from env. It is the session's first-turn append, byte for byte,
         // so the system prompt is the same on every turn; a changed style is
         // seeded before the next message instead (runs::claude_prompt).
-        for (key, value) in crate::runs::claude_prompt::resume_env(
-            db.inner(),
-            &run_id,
-            &project_id,
-            resume_session,
-            framing.as_deref(),
-            previous_style.as_deref(),
-            style.as_ref(),
-        )
-        .await
-        {
+        for (key, value) in claude_env {
             cmd.env(key, value);
         }
         if conductor_launch.is_some() && sdk_permission_mode(&permission_mode) != "bypassPermissions" {
@@ -568,6 +612,9 @@ pub(crate) async fn resume_run_with(
     let generation = crate::runs::generation::next();
     if codex.is_some() {
         crate::runs::codex_turn_state::track(&run_id, generation, &cwd);
+    } else {
+        let spawn_env = crate::runs::warm_idle::spawn_env_of(&cmd);
+        crate::runs::warm_idle::record_spawn(generation, crate::runs::warm_idle::WarmKey { spawn_env, reseed: false, ..warm_key });
     }
     {
         let mut reg = registry.lock().await;
@@ -617,4 +664,27 @@ pub(crate) async fn resume_run_with(
     ));
 
     Ok(())
+}
+
+/// The spawn env this resume would give a Claude sidecar
+/// ([`warm_idle::SPAWN_ENV`](crate::runs::warm_idle::SPAWN_ENV)), read back
+/// from a command that is never spawned, through the spawn's own helpers.
+async fn warm_spawn_env(db: &Db, project_id: &str, account: Option<&str>, fallback: Option<&str>, claude_path: &str) -> u64 {
+    let mut probe = Command::new("warm-probe");
+    probe.hide_console();
+    apply_claude_path(&mut probe, claude_path);
+    apply_claude_fallback_model(&mut probe, fallback);
+    crate::runs::subagent_env::apply(db, project_id, &mut probe).await;
+    crate::runs::compact_window::apply(db, &mut probe).await;
+    probe.env("PUPPETEER_USAGE_CAPTURE_MODE", claude_usage_capture_mode(db, account).await);
+    // A process that may be adopted is no worker's and not unattended.
+    crate::runs::verify_on_stop::apply(db, &mut probe, false, false).await;
+    crate::runs::warm_idle::spawn_env_of(&probe)
+}
+
+/// The `claude_path` setting; the default name is left to the sidecar's PATH.
+fn apply_claude_path(cmd: &mut Command, claude_path: &str) {
+    if claude_path != "claude" && !claude_path.trim().is_empty() {
+        cmd.env("PUPPETEER_CLAUDE_PATH", claude_path);
+    }
 }

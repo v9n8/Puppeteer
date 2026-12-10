@@ -91,6 +91,7 @@ pub async fn stop_idle(
     engine: Engine,
     account: Option<&str>,
 ) -> SwitchOutcome {
+    super::warm_idle::discard_if_account(registry, run_id, account).await;
     stop_idle_scoped(db, registry, run_id, engine, account, None).await
 }
 

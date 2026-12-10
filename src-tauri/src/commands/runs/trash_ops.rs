@@ -201,6 +201,9 @@ pub(crate) async fn trash_run_tree(
     .execute(db)
     .await
     .map_err(|e| e.to_string())?;
+    for id in &ids {
+        crate::runs::warm_idle::discard(registry, id).await;
+    }
     if let Some(c) = conductor {
         for id in &ids {
             c.unregister_session(id);
@@ -330,6 +333,7 @@ async fn delete_single_run(
 ) -> Result<Vec<String>, String> {
     use sqlx::Row;
 
+    crate::runs::warm_idle::discard(registry, run_id).await;
     {
         let reg = registry.lock().await;
         if reg.contains_key(run_id) {

@@ -9,7 +9,8 @@
 //! spawn registers its run here ([`track`]) under its generation; a line for
 //! any other generation (a Claude spawn of the same run, an older Codex one)
 //! comes out exactly as before, without `state`. Kept beside the registry, not
-//! on `RunHandles`, so no constructor of it changes.
+//! on `RunHandles`, so no constructor of it changes. A Claude process adopted
+//! warm gets the block in its next prompt's text (`warm_idle::with_turn_state`).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -33,7 +34,8 @@ fn cwd_of(run_id: &str, generation: u64) -> Option<PathBuf> {
 /// The stdin line (newline included) that starts a turn of `run_id`'s spawn
 /// `generation`, with this moment's `state` when that spawn is a tracked Codex one.
 pub async fn prompt_line(run_id: &str, generation: u64, text: &str, images: Vec<serde_json::Value>) -> String {
-    let mut line = serde_json::json!({ "type": "prompt", "text": text, "images": images });
+    let stated = crate::runs::warm_idle::with_turn_state(generation, text).await;
+    let mut line = serde_json::json!({ "type": "prompt", "text": stated.as_deref().unwrap_or(text), "images": images });
     if let Some(cwd) = cwd_of(run_id, generation) {
         line["state"] = crate::runs::current_state::now(&cwd).await.into();
         // The run's selected permission mode: a chip change applies on this turn,

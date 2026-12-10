@@ -44,6 +44,7 @@ pub(super) async fn on_result(
     live: &mut crate::runs::live_records::LiveRecords,
     mut log_file: &mut crate::runs::log_flusher::LogFlusher,
     steer_hold: &mut Option<tokio::time::Instant>,
+    warm: &mut super::drain_warm::Warm,
 ) -> bool {
                                     crate::runs::precompact::on_turn_end(app, db_pool, run_id, engine, v).await;
                                     let usage_recorded = capture_usage(
@@ -122,7 +123,8 @@ pub(super) async fn on_result(
                                     if closing {
                                         let mut reg = registry.lock().await;
                                         if let Some(handles) = reg.own_mut(&run_id, generation) {
-                                            handles.stdin.take();
+                                            // Kept for a warm park when the turn qualifies (`drain_warm`).
+                                            warm.close_or_hold(handles.stdin.take(), engine, v, stopping, generation);
                                         }
                                     } else if !next_turn
                                         && !held

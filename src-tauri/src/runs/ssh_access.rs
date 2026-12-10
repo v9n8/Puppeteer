@@ -292,6 +292,12 @@ impl SshAccessGuard {
     pub fn notice(&self) -> Option<&str> {
         self.notice.as_deref()
     }
+
+    /// A guard of `dir` alone (no agent), for tests of its lifetime.
+    #[cfg(test)]
+    pub(crate) fn of_dir(dir: PathBuf) -> Self {
+        SshAccessGuard { agent_pid: None, dir, _proc: None, lease: None, notice: None }
+    }
 }
 
 impl Drop for SshAccessGuard {

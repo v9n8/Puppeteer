@@ -43,6 +43,7 @@ pub(super) async fn on_line(
     stop_reason: &mut Option<String>,
     steer_hold: &mut Option<tokio::time::Instant>,
     deltas: &mut delta_coalesce::DeltaStream,
+    warm: &mut super::drain_warm::Warm,
 ) {
                         // A held delta batch goes out before anything this line emits.
                         if !delta_coalesce::mergeable(parsed) {
@@ -294,6 +295,7 @@ pub(super) async fn on_line(
                                 timing.on_event(now.into_std(), v);
                                 crate::runs::limit_detect::observe(run_id, engine, v);
                                 crate::runs::precompact::observe(run_id, engine, v);
+                                crate::runs::warm_idle::engine_traffic(generation, kind);
                                 // Track the active model from the init event so it
                                 // can be stamped onto the usage row at turn end.
                                 if v.get("type").and_then(|x| x.as_str()) == Some("system")
@@ -424,7 +426,7 @@ pub(super) async fn on_line(
                                         &app, &run_id, &db_pool, &registry, generation, &log_buf, &remote_bus,
                                         &project_id, &project_name, &engine, &quota_account_id, &last_model, &cli_version,
                                         v, now, *live_bg_tasks, &mut results_in_process, *user_turn_ended_once,
-                                        &mut turn_active, &mut gate_marked, &mut timing, &mut queued_starts, &mut bg_last, &mut live, &mut log_file, steer_hold,
+                                        &mut turn_active, &mut gate_marked, &mut timing, &mut queued_starts, &mut bg_last, &mut live, &mut log_file, steer_hold, warm,
                                     )
                                     .await;
                                 }
@@ -444,6 +446,10 @@ pub(super) async fn on_line(
                                     if let Some(bus) = &remote_bus {
                                         bus.publish(crate::remote::RemoteRunEvent::ListsChanged);
                                     }
+                                }
+                                // After the `result` went out, so `run:done` never precedes it.
+                                if warm.park_pending() {
+                                    super::drain_warm::park(app, run_id, db_pool, registry, generation, log_buf, remote_bus, deltas, live, log_file, *unresolved_error, warm).await;
                                 }
                             }
                             // ---- non-JSON line (rare) ---------------------------

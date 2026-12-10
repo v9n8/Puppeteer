@@ -75,6 +75,8 @@ pub(crate) async fn take(registry: &RunRegistry, run_id: &str) -> Result<RunClai
         ended.await;
     };
     let key = (table_of(&reg), run_id.to_string());
+    // A rewind, fork or any other claimant: a warm process of the run closes.
+    super::warm_idle::discard_in(key.0, run_id);
     let mut claims = claims().lock().unwrap_or_else(|e| e.into_inner());
     if reg.contains_key(run_id) || claims.contains_key(&key) {
         return Err(ALREADY_ACTIVE.into());

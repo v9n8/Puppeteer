@@ -106,9 +106,13 @@ pub(crate) fn tail_running(reg: &Map, run_id: &str) -> bool {
     rows().drains.get(&key(super::claim::table_of(reg), run_id)).is_some_and(|g| g.values().any(|tail| *tail))
 }
 
-/// A drain of the run is still alive, in its Tail or before it.
+/// A drain of the run is still alive, in its Tail or before it. The drain of
+/// a parked process (`warm_idle::is_quiet`) does not count: it ends without a
+/// word, so it ends no turn.
 pub(crate) fn drain_alive(reg: &Map, run_id: &str) -> bool {
-    rows().drains.contains_key(&key(super::claim::table_of(reg), run_id))
+    let generations: Vec<u64> =
+        rows().drains.get(&key(super::claim::table_of(reg), run_id)).map(|g| g.keys().copied().collect()).unwrap_or_default();
+    generations.into_iter().any(|g| !super::warm_idle::is_quiet(g))
 }
 
 /// Returns once no drain of the run is in its Tail (its `run:done` is out).

@@ -440,6 +440,7 @@ pub(crate) async fn start_run_inner(
         // Build the first turn (queued below, once the run is registered).
         let mut first_line: Option<String> = None;
         let mut mcp_server_count = None;
+        let mut warm_mcp = 0;
         if input.is_some() {
             // GĐ6 (AC1): describe the project's pre-wired git account(s) to Claude
             // via an appended system prompt. `None` when nothing is linked → no
@@ -496,6 +497,7 @@ pub(crate) async fn start_run_inner(
             )
             .await?;
             mcp_server_count = Some(server_count(&mcp));
+            warm_mcp = crate::runs::warm_idle::hash_json(&mcp);
             if !mcp.is_null() {
                 options["mcpServers"] = mcp;
             }
@@ -509,6 +511,18 @@ pub(crate) async fn start_run_inner(
         }
 
         let generation = crate::runs::generation::next();
+        // How it was spawned, for a warm reuse at the next resume (`warm_idle`).
+        crate::runs::warm_idle::record_spawn(generation, crate::runs::warm_idle::WarmKey {
+            eligible: crate::runs::precompact::is_interactive(is_worker.then_some("worker"), payload.unattended),
+            claude_account: claude_account.as_ref().map(|a| a.id.clone()),
+            model: model.clone(),
+            effort: effort.clone(),
+            sdk_mode: sdk_permission_mode(&permission_mode).to_string(),
+            cwd: cwd.clone(),
+            mcp: warm_mcp,
+            spawn_env: crate::runs::warm_idle::spawn_env_of(&cmd),
+            reseed: false,
+        });
         {
             let mut reg = registry.lock().await;
             reg.register(

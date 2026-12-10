@@ -111,6 +111,9 @@ pub(super) async fn on_watchdog_tick(
                 apply_liveness(actions, &app, &log_buf, &remote_bus, &run_id).await;
 
                 if exit_deadline.is_none() && super::drain_watch::session_over(&mut *registry.lock().await, &run_id, generation) {
-                    *exit_deadline = Some(tokio::time::Instant::now() + SIDECAR_EXIT_GRACE);
+                    // A parked process has no entry, yet its session goes on (`warm_idle`).
+                    if !crate::runs::warm_idle::is_parked(generation) {
+                        *exit_deadline = Some(tokio::time::Instant::now() + SIDECAR_EXIT_GRACE);
+                    }
                 }
 }

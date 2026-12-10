@@ -52,6 +52,8 @@ pub(crate) async fn resync(db: &Db, registry: &RunRegistry, run_id: &str, stores
     if status == "running" || registry.lock().await.contains_key(run_id) {
         return Err("The session is running: re-sync it once the turn has finished".into());
     }
+    // A warm process holds the run's pre-resync state: the next turn spawns anew.
+    crate::runs::warm_idle::discard(registry, run_id).await;
     let session_id: String = row
         .get::<Option<String>, _>("session_id")
         .ok_or("This session has no engine transcript yet")?;

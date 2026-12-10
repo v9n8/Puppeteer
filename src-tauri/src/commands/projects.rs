@@ -1024,6 +1024,9 @@ pub(crate) async fn trash_project_inner(
         .execute(db)
         .await
         .map_err(|e| e.to_string())?;
+    for (run_id, _) in &runs {
+        crate::runs::warm_idle::discard(registry, run_id).await;
+    }
     Ok(runs.into_iter().map(|(run_id, _)| run_id).collect())
 }
 

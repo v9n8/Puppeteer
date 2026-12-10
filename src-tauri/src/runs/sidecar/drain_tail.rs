@@ -22,6 +22,13 @@ pub(super) async fn finish_drain(
     closed_signal: Option<String>,
     stop_reason: Option<String>,
 ) {
+    // A parked process' end was written and announced at its park.
+    if crate::runs::warm_idle::take_quiet(generation) {
+        drop(stdout_reader);
+        drop(stderr_reader);
+        crate::runs::permission::clear_pending(&run_id, generation);
+        return;
+    }
     // Drain any trailing stderr after stdout closed — bounded: a descendant may
     // hold stderr open long after the session ended. (Skipped when we already
     // stopped waiting on the pipes.)
@@ -94,30 +101,47 @@ pub(super) async fn finish_drain(
         // A newer session owns the run: it writes, announces and ends it.
         return;
     };
+    announce_end(&app, &db_pool, &run_id, generation, &remote_bus, end.status, stop_reason, Some(end)).await;
+}
+
+/// The run's end, told once: unread, Remote `Done`, `run:done`, the conductor,
+/// session search. By the exit's tail, or by a warm park (`drain_warm`) whose
+/// later exit tells nothing. `tail` is released right after `run:done`.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn announce_end(
+    app: &AppHandle,
+    db_pool: &sqlx::SqlitePool,
+    run_id: &String,
+    generation: u64,
+    remote_bus: &Option<crate::remote::RemoteBus>,
+    status: &'static str,
+    stop_reason: Option<String>,
+    tail: Option<super::drain_end::Settled>,
+) {
     super::unread::mark_finished_unread(&app, &db_pool, &run_id).await;
 
     // Read from the DB, not memory: a quota stop's registry entry may already
     // be gone (`stop_local_sidecar`), while its `end_reason` was written first.
     let (role, end_reason): (Option<String>, Option<String>) =
         sqlx::query_as("SELECT role, end_reason FROM runs WHERE id = ?")
-            .bind(&run_id)
-            .fetch_optional(&db_pool)
+            .bind(run_id)
+            .fetch_optional(db_pool)
             .await
             .map_err(|e| tracing::warn!(event = "run_done_meta_failed", run_id = %run_id, error = %e))
             .ok()
             .flatten()
             .unwrap_or_default();
-    crate::runs::limit_resume::on_run_end(&app, &db_pool, &run_id, end_reason.as_deref()).await;
+    crate::runs::limit_resume::on_run_end(app, db_pool, run_id, end_reason.as_deref()).await;
     crate::runs::precompact::forget_observed(&run_id);
-    if let Some(bus) = &remote_bus {
+    if let Some(bus) = remote_bus {
         bus.publish(crate::remote::RemoteRunEvent::Done {
             run_id: run_id.clone(),
-            status: end.status.to_string(),
+            status: status.to_string(),
             worker: role.as_deref() == Some("worker"),
             end_reason: end_reason.clone(),
         });
     }
-    let mut done = serde_json::json!({ "run_id": run_id, "status": end.status, "generation": generation });
+    let mut done = serde_json::json!({ "run_id": run_id, "status": status, "generation": generation });
     if let Some(reason) = stop_reason {
         done["reason"] = Value::String(reason);
     }
@@ -125,7 +149,10 @@ pub(super) async fn finish_drain(
         done["end_reason"] = Value::String(end_reason);
     }
     let _ = app.emit(&format!("run:done:{}", run_id), done);
-    drop(end);
+    drop(tail);
+    // A parked process may be taken from here: a resume waiting on it must
+    // not wait for the search re-index below.
+    crate::runs::warm_idle::announced(generation);
 
     // Close the conductor control loop: hand this finished run's id to the
     // conductor wake consumer (a channel send, never a direct resume). If the run
@@ -139,5 +166,33 @@ pub(super) async fn finish_drain(
     }
 
     // The turn's log is final: make it findable from other sessions.
-    crate::commands::session_search::refresh_run(&db_pool, &run_id).await;
+    crate::commands::session_search::refresh_run(db_pool, run_id).await;
+}
+
+#[cfg(test)]
+mod tests {
+    /// A lease takes the parked process once its `run:done` is out, not after
+    /// the conductor and the search re-index.
+    #[test]
+    fn a_park_is_announced_right_after_run_done() {
+        let src = include_str!("drain_tail.rs");
+        let body = &src[src.find("async fn announce_end(").unwrap()..src.find("#[cfg(test)]").unwrap()];
+        let done = body.find("app.emit(&format!(\"run:done:{}\", run_id), done)").unwrap();
+        let announced = body.find("warm_idle::announced(generation)").expect("announced");
+        assert!(done < announced && announced < body.find("notify_run_finished(").unwrap());
+        assert!(!include_str!("drain_warm.rs").contains("warm_idle::announced("), "announced once, in announce_end");
+    }
+
+    /// Lane B's end hooks run once per run end: inside `announce_end`, which
+    /// the exit and a warm park both call, never beside it.
+    #[test]
+    fn run_end_hooks_live_in_announce_end_only() {
+        let src = include_str!("drain_tail.rs");
+        let body = &src[..src.find("#[cfg(test)]").unwrap()];
+        let announce = body.find("async fn announce_end(").unwrap();
+        for hook in ["on_run_end(", "forget_observed("] {
+            assert_eq!(body.matches(hook).count(), 1, "{hook}");
+            assert!(body.find(hook).unwrap() > announce, "{hook}");
+        }
+    }
 }

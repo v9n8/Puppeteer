@@ -74,6 +74,15 @@ struct QuitRequest {
     entries: Vec<BgEntry>,
 }
 
+/// The entries that warrant a quit question: not app plumbing, and not a warm
+/// sidecar kept for a done session's next message (`runs::warm_idle`).
+pub(crate) fn user_work(entries: Vec<BgEntry>) -> Vec<BgEntry> {
+    entries
+        .into_iter()
+        .filter(|e| !e.infra && !e.run_id.as_deref().is_some_and(crate::runs::warm_idle::is_parked_run))
+        .collect()
+}
+
 /// Decide whether the app may exit now. `true`: cleanup is done, let the exit
 /// (or window close) proceed. `false`: the caller must prevent it; the main
 /// window was asked and will answer via [`resolve_quit`].
@@ -103,7 +112,7 @@ pub fn request_quit(app: &AppHandle) -> bool {
     });
     // Only user work warrants a question: live runs, and whatever runs (or a
     // previous session) left behind. App plumbing is always stopped silently.
-    let entries: Vec<BgEntry> = snap.entries.into_iter().filter(|e| !e.infra).collect();
+    let entries = user_work(snap.entries);
     let count = |state: ProcState| entries.iter().filter(|e| e.state == state).count();
     let counts = Counts {
         active: count(ProcState::Active).max(live_runs),
@@ -241,6 +250,7 @@ pub fn on_exit(app: &AppHandle) {
 /// `claude` / `codex` process lingers burning API tokens. Idempotent; also run
 /// on `RunEvent::Exit`.
 pub fn stop_app_sidecars(app: &AppHandle) {
+    crate::runs::warm_idle::discard_all();
     let registry = app.state::<RunRegistry>().inner().clone();
     tauri::async_runtime::block_on(async move {
         let mut reg = registry.lock().await;
