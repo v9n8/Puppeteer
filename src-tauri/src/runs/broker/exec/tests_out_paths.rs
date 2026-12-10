@@ -105,8 +105,11 @@ fn an_outfile_outside_the_run_asks_and_names_the_path() {
     // `..` out of the cwd, also through a dir that does not exist.
     let reason = asked(t.decide("aws", &t.root, &get_object("../other/x")));
     assert!(reason.contains(&s(&t.other.join("x"))), "{reason}");
+    // Unix cannot tell where `..` after the missing `new` leads, so it shows the raw argument;
+    // Windows folds `..` by name before any lookup, so it resolves and names the real path.
     let reason = asked(t.decide("aws", &t.root, &get_object("new/../../other/x")));
-    assert!(reason.contains("new/../../other/x"), "{reason}");
+    let shown = if cfg!(windows) { s(&t.other.join("x")) } else { "new/../../other/x".to_string() };
+    assert!(reason.contains(&shown), "{reason}");
 }
 
 #[test]
