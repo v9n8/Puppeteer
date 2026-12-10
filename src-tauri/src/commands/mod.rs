@@ -68,6 +68,7 @@ pub mod session_scope;
 pub mod session_search;
 pub mod session_titles;
 pub mod sessions;
+pub(crate) mod transcript_baseline;
 pub(crate) mod transcript_copies;
 pub(crate) mod transcript_lines;
 pub mod settings;

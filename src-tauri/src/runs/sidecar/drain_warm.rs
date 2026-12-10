@@ -56,6 +56,11 @@ pub(super) async fn park(
     if unresolved_error || !warm_idle::enabled(db_pool).await {
         return;
     }
+    // The sync leaves the run alone from before it reads `done` until the
+    // process' drain ends: the CLI's writes meanwhile are its own. Recorded now
+    // too, since an app quit kills a parked process without a drain end.
+    crate::commands::transcript_baseline::hold(run_id, generation);
+    crate::commands::transcript_baseline::record(db_pool, run_id).await;
     // What an exit persists before its final write.
     deltas.flush();
     live.flush(app, run_id, log_buf, log_file, true).await;
@@ -94,5 +99,17 @@ mod tests {
         let flush = park.find("deltas.flush()").expect("park flushes the deltas");
         let announce = park.find("announce_end(").expect("park announces");
         assert!(flush < announce);
+    }
+
+    /// The run is held, with its transcript size recorded, before it reads `done`.
+    #[test]
+    fn the_run_is_held_and_recorded_before_it_is_written_done() {
+        let src = include_str!("drain_warm.rs");
+        let body = &src[..src.find("#[cfg(test)]").unwrap()];
+        let park = &body[body.find("pub(super) async fn park(").unwrap()..];
+        let hold = park.find("transcript_baseline::hold(").expect("park holds the run");
+        let record = park.find("transcript_baseline::record(").expect("park records the baseline");
+        let written = park.find("final_write::first_try(").expect("park writes done");
+        assert!(hold < record && record < written);
     }
 }

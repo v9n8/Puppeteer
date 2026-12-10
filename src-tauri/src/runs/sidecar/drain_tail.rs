@@ -22,6 +22,8 @@ pub(super) async fn finish_drain(
     closed_signal: Option<String>,
     stop_reason: Option<String>,
 ) {
+    // The process has exited, so its transcript tail is on disk: mirrored.
+    crate::commands::transcript_baseline::release(&db_pool, &run_id, generation).await;
     // A parked process' end was written and announced at its park.
     if crate::runs::warm_idle::take_quiet(generation) {
         drop(stdout_reader);
@@ -194,5 +196,15 @@ mod tests {
             assert_eq!(body.matches(hook).count(), 1, "{hook}");
             assert!(body.find(hook).unwrap() > announce, "{hook}");
         }
+    }
+
+    /// Every drain end, a parked process' quiet one included, records the
+    /// transcript baseline and lifts the hold.
+    #[test]
+    fn every_drain_end_releases_the_transcript_baseline() {
+        let src = include_str!("drain_tail.rs");
+        let body = &src[src.find("pub(super) async fn finish_drain(").unwrap()..src.find("#[cfg(test)]").unwrap()];
+        let release = body.find("transcript_baseline::release(").expect("the drain end releases");
+        assert!(release < body.find("take_quiet(").unwrap());
     }
 }

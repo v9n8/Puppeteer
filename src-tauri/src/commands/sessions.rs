@@ -507,7 +507,8 @@ async fn upsert_session_run_once(
         return Ok(SyncOutcome::Skipped);
     }
 
-    // Existing run for this session?
+    // Existing run for this session? Read under the baseline gate (`transcript_baseline`).
+    let gate = super::transcript_baseline::gate().await;
     if let Some(row) =
         sqlx::query("SELECT id, status, transcript_path, transcript_synced_size, finished_at, title, title_auto FROM runs WHERE project_id = ? AND session_id = ?")
             .bind(project_id)
@@ -523,10 +524,12 @@ async fn upsert_session_run_once(
         let finished_at: Option<String> = row.get("finished_at");
         let title: Option<String> = row.get("title");
         let title_auto: i64 = row.get("title_auto");
-        // A live run streams its own updates; never touch its log from here.
-        if status == "running" {
+        // A live run streams its own updates; never touch its log from here. Nor
+        // while its warm process is parked or closing: its writes are its own.
+        if status == "running" || (!force && super::transcript_baseline::is_held(&id)) {
             return Ok(SyncOutcome::Skipped);
         }
+        drop(gate);
         let conv_path = runs_dir.join(format!("{}.log", id));
         let cur_size = file_size(file);
         let grew = force || match synced_size {
@@ -609,6 +612,7 @@ async fn upsert_session_run_once(
         crate::commands::session_search::refresh_run_later(db, &id);
         return Ok(SyncOutcome::Updated(id));
     }
+    drop(gate);
 
     // New session. Defer if a run is mid-flight here (its session_id may be
     // pending) so the watcher doesn't import a duplicate of a still-initializing
