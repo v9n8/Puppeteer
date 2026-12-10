@@ -81,9 +81,10 @@ fn a_profile_home_links_only_the_real_sso_cache() {
     fs::write(link.join("cache/refreshed.json"), "new").unwrap();
     assert_eq!(fs::read_to_string(real.join(".aws/sso/cache/refreshed.json")).unwrap(), "new");
     let env = env_map(&home);
-    assert_eq!(env["AWS_CONFIG_FILE"], path_str(&real.join(".aws/config")));
-    assert_eq!(env["AWS_SHARED_CREDENTIALS_FILE"], path_str(&real.join(".aws/credentials")));
-    assert_eq!(env["AWS_LOGIN_CACHE_DIRECTORY"], path_str(&real.join(".aws/login/cache")));
+    let real_aws = real.join(".aws");
+    assert_eq!(env["AWS_CONFIG_FILE"], path_str(&real_aws.join("config")));
+    assert_eq!(env["AWS_SHARED_CREDENTIALS_FILE"], path_str(&real_aws.join("credentials")));
+    assert_eq!(env["AWS_LOGIN_CACHE_DIRECTORY"], path_str(&real_aws.join("login").join("cache")));
     assert_eq!(env["HOME"], path_str(&home.dir));
 }
 
@@ -106,8 +107,8 @@ fn a_profile_keeps_the_apps_own_config_paths() {
     assert_eq!(env["AWS_LOGIN_CACHE_DIRECTORY"], "/custom/l");
     let empty: Vec<(String, String)> = set.iter().map(|(k, _)| (k.clone(), String::new())).collect();
     let env = env_map(&prepare_in(&parent, "aws-2", &profile(&real, &empty)).unwrap());
-    assert_eq!(env["AWS_CONFIG_FILE"], path_str(&real.join(".aws/config")), "empty = unset");
-    assert_eq!(env["AWS_LOGIN_CACHE_DIRECTORY"], path_str(&real.join(".aws/login/cache")));
+    assert_eq!(env["AWS_CONFIG_FILE"], path_str(&real.join(".aws").join("config")), "empty = unset");
+    assert_eq!(env["AWS_LOGIN_CACHE_DIRECTORY"], path_str(&real.join(".aws").join("login").join("cache")));
 }
 
 #[test]
@@ -267,7 +268,7 @@ fn the_apps_own_export_reads_the_real_config_and_links_sso() {
     .collect();
     let home = for_export_in(&root.path().join("aws-home"), &real, app_env).unwrap();
     let env = env_map(&home);
-    assert_eq!(env["AWS_CONFIG_FILE"], path_str(&real.join(".aws/config")), "an inherited override is ignored");
+    assert_eq!(env["AWS_CONFIG_FILE"], path_str(&real.join(".aws").join("config")), "an inherited override is ignored");
     assert_eq!(env["AWS_SHARED_CREDENTIALS_FILE"], path_str(&real.join(".aws").join("credentials")));
     assert_eq!(env["AWS_LOGIN_CACHE_DIRECTORY"], "/custom/l");
     assert_eq!(env["HOME"], path_str(&home.dir));
