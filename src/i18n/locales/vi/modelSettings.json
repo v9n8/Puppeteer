@@ -14,7 +14,6 @@
   "scanningClaude": "Đang đọc danh sách model từ Claude CLI…",
   "checking": "Đang kiểm tra {done}/{total} model · {account}…",
   "checkedAt": "Kiểm tra lúc {when}",
-  "check": "Kiểm tra",
   "checkTip": "Chạy thử một lượt ngắn trên {id} để biết tài khoản có dùng được không. Tốn một lượt hỏi thật.",
   "checkEnabled": "Kiểm tra model đang bật",
   "checkEnabledTip": "Chạy thử một lượt ngắn trên từng model đang bật ({count}) để biết tài khoản dùng được model nào. Mỗi model tốn một lượt hỏi thật.",

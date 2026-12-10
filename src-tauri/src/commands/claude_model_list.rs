@@ -33,8 +33,8 @@ struct ModelLine {
 }
 
 /// The models of the script's stdout, normalized: the `default` row is dropped, a row's id is the
-/// id it resolves to (else its value), anything not a pinned `claude-` id (a bare alias) is
-/// dropped, the first row of an id wins, CLI order kept. `Err` when the script reported an error
+/// id it resolves to (else its value), anything not a pinned `claude-` id (a bare alias) or
+/// carrying `[1m]` is dropped, the first row of an id wins, CLI order kept. `Err` when the script reported an error
 /// or never finished.
 pub fn parse_model_list(stdout: &str) -> Result<Vec<ModelOption>, String> {
     let mut models: Vec<ModelOption> = Vec::new();
@@ -48,7 +48,8 @@ pub fn parse_model_list(stdout: &str) -> Result<Vec<ModelOption>, String> {
                     continue;
                 }
                 let id = row.resolved.filter(|r| !r.trim().is_empty()).unwrap_or(raw).trim().to_string();
-                if !id.starts_with("claude-") || models.iter().any(|m| m.value == id) {
+                // 1M-context rows stay curated-only (their own wording, placed after the base row).
+                if !id.starts_with("claude-") || id.contains("[1m]") || models.iter().any(|m| m.value == id) {
                     continue;
                 }
                 let label = row.name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
@@ -129,6 +130,10 @@ pub async fn discover_claude_models(app: AppHandle, db: State<'_, Db>) -> Result
     let entry = merge_refresh(prev, &account_key, &account_label, SOURCE, outcome);
     persist_entry(db, CLAUDE_CACHE_KEY, CLAUDE_ACTIVE_KEY, &account_key, &entry).await?;
     emit_changed(&app, ListKind::ModelCatalog);
+    // A paired phone only re-reads the lists on this signal; a failed scan changed nothing.
+    if entry.error.is_none() {
+        crate::model_policy::notify_changed(&app);
+    }
     Ok(entry)
 }
 
@@ -206,6 +211,15 @@ mod tests {
         assert_eq!(ids(&models), ["claude-new-1"]);
         // No name: the id is the label.
         assert_eq!(models[0].label, "claude-new-1");
+    }
+
+    #[test]
+    fn one_m_context_ids_are_left_to_the_curated_table() {
+        let out = "{\"type\":\"model\",\"value\":\"opus[1m]\",\"resolved\":\"claude-opus-5-5[1m]\",\"name\":\"Opus 5.5 (1M)\"}\n\
+            {\"type\":\"model\",\"value\":\"claude-sonnet-6[1m]\",\"resolved\":null,\"name\":null}\n\
+            {\"type\":\"model\",\"value\":\"opus\",\"resolved\":\"claude-opus-5-5\",\"name\":\"Opus 5.5\"}\n\
+            {\"type\":\"done\",\"count\":3}\n";
+        assert_eq!(ids(&parse_model_list(out).unwrap()), ["claude-opus-5-5"]);
     }
 
     #[test]

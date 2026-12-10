@@ -190,9 +190,9 @@ export interface RunStoreState {
   slashCommands: SlashCommand[]
   /** Engine/model options the Host offers (composer footer selectors). */
   engineModelOptions: EngineModelOption[]
-  /** Codex models the Host discovered, which replace the composer's curated
-   * Codex table exactly as on the desktop. Claude needs no counterpart: its list
-   * is curated in the shared bundle both surfaces import. */
+  /** Models the Host discovered, as on the desktop: Codex's replace the
+   * composer's curated Codex table; Claude's are scanned and merged with the
+   * curated table (`claudeOptions`). */
   discoveredModels: { claude: FetchedModel[]; codex: FetchedModel[] }
   /** Project file paths for the active run (`@`-mention autocomplete): its
    * project's cached list (RT-22), the same array until that list changes. */

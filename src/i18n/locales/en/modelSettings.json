@@ -14,7 +14,6 @@
   "scanningClaude": "Reading the model list from the Claude CLI…",
   "checking": "Checking {done}/{total} models · {account}…",
   "checkedAt": "Checked {when}",
-  "check": "Check",
   "checkTip": "Run one short turn on {id} to see whether the account can use it. Costs one real request.",
   "checkEnabled": "Check enabled models",
   "checkEnabledTip": "Run one short turn on each model that is on ({count}) to see which ones the account can use. Each costs one real request.",

@@ -322,15 +322,7 @@ pub async fn validate_claude_models(
         config_dir,
     };
 
-    // Dedupe but keep the caller's order so the UI can zip the report back onto
-    // its own table without a lookup.
-    let mut wanted: Vec<String> = Vec::new();
-    for m in models {
-        let m = m.trim().to_string();
-        if !m.is_empty() && !wanted.contains(&m) {
-            wanted.push(m);
-        }
-    }
+    let wanted = wanted_ids(models);
 
     let mut results: Vec<ModelValidation> = Vec::with_capacity(wanted.len());
     let progress = |done: usize| {
@@ -387,11 +379,33 @@ pub async fn validate_claude_models(
     Ok(report)
 }
 
+/// The ids worth a probe turn: trimmed, deduped in the caller's order, and only
+/// `claude-` ids. The command is remote-allowed, so anything else (a bare alias,
+/// junk) is skipped rather than billed and kept as a permanent `ok:false` verdict.
+fn wanted_ids(models: Vec<String>) -> Vec<String> {
+    let mut wanted: Vec<String> = Vec::new();
+    for m in models {
+        let m = m.trim().to_string();
+        if m.starts_with("claude-") && !wanted.contains(&m) {
+            wanted.push(m);
+        }
+    }
+    wanted
+}
+
+/// Most verdicts one account's report keeps. The pickers offer about twenty
+/// Claude rows, so this leaves room for ids that dropped out of the list without
+/// letting the stored blob grow for good.
+const REPORT_CAP: usize = 64;
+
 /// Merge a check of some ids into the account's previous report: a re-checked id
 /// takes its new verdict in place, a new id is appended, every other id keeps its
-/// verdict. Account and `checked_at` come from the new check.
+/// verdict. Account and `checked_at` come from the new check. Over `REPORT_CAP`,
+/// the earliest kept verdicts not part of this check go first: they are the
+/// oldest, and this check's verdicts are what the user just paid for.
 fn merge_report(prev: Option<ModelValidationReport>, new: ModelValidationReport) -> ModelValidationReport {
     let Some(prev) = prev else { return new };
+    let fresh: Vec<String> = new.results.iter().map(|r| r.model.clone()).collect();
     let mut results = prev.results;
     for verdict in new.results {
         match results.iter_mut().find(|r| r.model == verdict.model) {
@@ -399,6 +413,12 @@ fn merge_report(prev: Option<ModelValidationReport>, new: ModelValidationReport)
             None => results.push(verdict),
         }
     }
+    let mut excess = results.len().saturating_sub(REPORT_CAP);
+    results.retain(|r| {
+        let drop = excess > 0 && !fresh.contains(&r.model);
+        excess -= usize::from(drop);
+        !drop
+    });
     ModelValidationReport { results, ..new }
 }
 
@@ -640,6 +660,10 @@ pub async fn refresh_codex_models(
     )
     .await?;
     emit_changed(&app, ListKind::ModelCatalog);
+    // A paired phone only re-reads the lists on this signal.
+    if entry.error.is_none() {
+        crate::model_policy::notify_changed(&app);
+    }
     Ok(entry)
 }
 
@@ -705,7 +729,7 @@ pub async fn get_model_caches(db: State<'_, Db>) -> Result<ModelCaches, String> 
 
 #[cfg(test)]
 mod tests {
-    use super::{merge_report, parse_codex_models, ModelValidation, ModelValidationReport};
+    use super::{merge_report, parse_codex_models, wanted_ids, ModelValidation, ModelValidationReport, REPORT_CAP};
 
     fn report(checked_at: &str, results: &[(&str, bool)]) -> ModelValidationReport {
         ModelValidationReport {
@@ -732,6 +756,25 @@ mod tests {
         assert!(merged.results[1].error.is_none());
         // No previous report: the check as given.
         assert_eq!(verdicts(&merge_report(None, report("t3", &[("x", false)]))), [("x", false)]);
+    }
+
+    #[test]
+    fn a_full_report_drops_its_oldest_other_verdicts_first() {
+        let old: Vec<String> = (0..REPORT_CAP).map(|i| format!("claude-old-{i}")).collect();
+        let prev = report("t1", &old.iter().map(|m| (m.as_str(), false)).collect::<Vec<_>>());
+        // Re-check the first id and add two new ones: three over the cap.
+        let merged = merge_report(Some(prev), report("t2", &[("claude-old-0", true), ("claude-new-a", true), ("claude-new-b", true)]));
+        assert_eq!(merged.results.len(), REPORT_CAP);
+        let ids: Vec<&str> = merged.results.iter().map(|v| v.model.as_str()).collect();
+        assert_eq!(&ids[..2], ["claude-old-0", "claude-old-3"]);
+        assert_eq!(&ids[REPORT_CAP - 2..], ["claude-new-a", "claude-new-b"]);
+        assert!(merged.results[0].ok);
+    }
+
+    #[test]
+    fn only_claude_ids_are_checked_once_each_in_order() {
+        let ids = ["claude-b", " claude-a ", "opus", "", "gpt-5.5", "claude-b", "claude-opus-5-5[1m]"];
+        assert_eq!(wanted_ids(ids.iter().map(|s| s.to_string()).collect()), ["claude-b", "claude-a", "claude-opus-5-5[1m]"]);
     }
 
     #[test]

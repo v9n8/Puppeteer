@@ -91,8 +91,8 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // One unified picker: Claude + Codex models in a single grouped list, so the
   // chosen model implies the engine and no separate engine selector is needed.
   // Option tables live in @/lib/engineOptions (shared with the remote controller):
-  // Claude's is curated + annotated with the last validation sweep; Codex's is
-  // whatever `codex debug models` last reported.
+  // Claude's is scanned + curated (`claudeOptions`), annotated with the last
+  // check; Codex's is whatever `codex debug models` last reported.
   //
   // What an empty (Default) pick resolves to: the run's last model (a resume keeps
   // it), else the project's default, else the global one; reactive.
