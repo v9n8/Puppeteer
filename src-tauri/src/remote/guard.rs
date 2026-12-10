@@ -2,10 +2,11 @@
 //! the work happens.
 //!
 //! Policy: a paired remote desktop controls EVERYTHING the person at the
-//! keyboard can (accounts, MCP servers, VPS, backups, settings, the secret
-//! notes vault, files under HOME) — except Remote Control's own configuration,
-//! so a Controller can neither lock the owner out nor erase its traces, and
-//! except on-disk credentials, which no remote file read ever returns.
+//! keyboard can (accounts, MCP servers, VPS, backups, the allowlisted
+//! settings, the secret notes vault, files under HOME) — except Remote
+//! Control's own configuration, so a Controller can neither lock the owner out
+//! nor erase its traces, and except on-disk credentials, which no remote file
+//! read ever returns.
 //!
 //! A remote desktop's `invoke`s run in the hidden `remote-bridge` webview
 //! ([`BRIDGE_LABEL`]), so the webview label is the one fact the backend can
@@ -17,9 +18,10 @@
 //!   [`is_local_only_command`] coming from the bridge, whatever route it took.
 //!   The relay handler checks the same names first (defence in depth), and
 //!   audits those plus the sensitive ones it lets through ([`audited_command`]).
-//! - [`remote_may_set_setting`]: `update_setting` from the bridge writes any
-//!   setting but Remote Control's own and the feature switches (Inbox API
-//!   included); a settings backup imported by the bridge skips the same keys.
+//! - [`remote_may_set_setting`]: `update_setting` from the bridge writes only
+//!   the keys in [`crate::remote::setting_policy::REMOTE_SETTABLE`]; every other
+//!   key, new ones included, is local-only; a settings backup imported by the
+//!   bridge skips the same keys.
 //! - [`SecretPaths`]: file reads from the bridge never return on-disk
 //!   credentials (Puppeteer's app data, `~/.ssh`, cloud CLI logins, a
 //!   project's dotenv files, …).
@@ -204,52 +206,11 @@ pub fn gated<R: Runtime>(handler: impl Fn(Invoke<R>) -> bool + Send + Sync + 'st
     }
 }
 
-/// Whether the bridge may write setting `key`: any but those deciding who can
-/// reach this machine or what runs on it — Remote Control's own (`remote_*`:
-/// relay URL, enabled, device id / alias, Web Push recipients and events) and
-/// every feature switch: `feature.*` (the seed flag included) and the legacy
-/// keys the registry reads (`inbox_api_enabled`, …), plus the `google` MCP
-/// switch, which gates that MCP together with `integrations.google`, and the
-/// switch that stops running sessions at the quota block tier (it kills
-/// sessions on this machine mid-turn) and whether a session continues by
-/// itself after the quota resets or compacts before its cache expires (each
-/// starts a turn nobody asked for), and the limits on unattended turns
-/// (`runs::unattended`): a session Remote Control starts is one, so a
-/// controller must not lift its own limits. The desktop notification switches
-/// (`desktop_notify`) too: a controller must not silence what this machine
-/// tells the person at it. Nor the routing policy update's own bookkeeping (or the auto-balancers'), nor
-/// reading Slack DM threads (`slack_threads::dm`), nor the storage cleanup's (and auto-archive's) age limit and record.
-/// Nor what this machine runs: the Claude / Codex CLI paths, the node binary and the sidecar
-/// scripts every run starts (`node_path`, `sidecar_path`, `codex_sidecar_path`), the extra
-/// arguments of every run, the Inbox API's bearer token and the terminal app.
+/// Whether the bridge may write setting `key`: only the allowlist in
+/// [`crate::remote::setting_policy`]; every other key, new ones included, is
+/// local-only.
 pub fn remote_may_set_setting(key: &str) -> bool {
-    !key.is_empty()
-        && !key.starts_with("remote_")
-        && !key.starts_with(crate::features::PREFIX)
-        && crate::features::owner(key).is_none()
-        && key != "mcp_builtin_google_enabled"
-        && key != crate::runs::quota_stop::SETTING
-        && key != crate::runs::limit_resume::SETTING
-        && key != crate::runs::precompact::SETTING
-        && key != crate::runs::unattended::MAX_TURNS_SETTING
-        && key != crate::runs::unattended::MAX_MINUTES_SETTING
-        && key != "desktop_notify"
-        && key != crate::commands::secret_vault::AUTO_LOCK_SETTING
-        && key != crate::slack_threads::dm::SETTING
-        && key != crate::storage_cleanup::DAYS_SETTING
-        && key != crate::storage_cleanup::LAST_SETTING
-        && key != crate::storage_cleanup::archive_auto::DAYS_SETTING
-        && key != crate::storage_cleanup::archive_auto::LAST_SETTING
-        && !crate::runs::routing::update::is_bookkeeping(key)
-        && !crate::commands::account_balance::is_bookkeeping(key)
-        && key != "claude_path"
-        && key != "codex_path"
-        && key != "node_path"
-        && key != "sidecar_path"
-        && key != "codex_sidecar_path"
-        && key != "extra_args"
-        && key != crate::inbox_api::TOKEN_SETTING_KEY
-        && key != "terminal_app"
+    crate::remote::setting_policy::may_set(key)
 }
 
 /// Commands that, run by a remote desktop, leave a trace in the Remote Control

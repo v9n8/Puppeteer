@@ -2087,7 +2087,7 @@ fn record_with_sync(
 }
 
 /// Write the portable settings of `bundle`. From a remote desktop, the keys it may not set
-/// (`remote::guard::remote_may_set_setting`: the feature switches) are skipped with a warning.
+/// (`remote::guard::remote_may_set_setting`: any key not allowlisted) are skipped with a warning.
 /// `extra_args` (passed to every run) and a `bypassPermissions` default are never imported: a
 /// backup from someone else must not widen what this machine's runs may do. Export keeps them.
 async fn import_settings(db: &Db, bundle: &Bundle, from_remote: bool, report: &mut ImportReport) {

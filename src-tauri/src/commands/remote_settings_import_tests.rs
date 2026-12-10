@@ -64,3 +64,40 @@ async fn an_import_never_writes_the_run_paths() {
         assert_eq!(setting(&db, "theme").await.as_deref(), Some("light"));
     }
 }
+
+#[tokio::test]
+async fn a_remote_import_writes_only_allowlisted_keys() {
+    // Every portable key, the two UI families' real rows and a row a later UI might add. "probe"
+    // is no seeded default, so every key reaches the guard.
+    let mut keys: Vec<&str> = crate::commands::settings::PORTABLE_SETTING_KEYS.to_vec();
+    keys.extend(["palette.config", "keymap.config", "palette.later"]);
+    let pairs: Vec<(&str, &str)> = keys.iter().map(|k| (*k, "probe")).collect();
+    let file = bundle(&pairs);
+    let may_set = crate::remote::guard::remote_may_set_setting;
+
+    let db = test_db().await;
+    let mut report = ImportReport::default();
+    import_settings(&db, &file, true, &mut report).await;
+    assert_eq!(setting(&db, "palette.later").await, None);
+    assert_eq!(setting(&db, "theme").await.as_deref(), Some("probe"));
+    for key in &keys {
+        let written = setting(&db, key).await.as_deref() == Some("probe");
+        assert_eq!(written, may_set(key) && *key != "extra_args", "{key}");
+    }
+    // The bundle is a BTreeMap, so the skipped keys come in sorted order.
+    let mut refused: Vec<&str> = keys.iter().copied().filter(|k| !may_set(k) && *k != "extra_args").collect();
+    refused.sort_unstable();
+    assert!(refused.contains(&"palette.later"));
+    let warning = format!("Settings only changeable on this machine were skipped: {}", refused.join(", "));
+    assert!(report.warnings.contains(&warning), "{:?}", report.warnings);
+
+    // On this machine the same file writes every key but the widening one.
+    let db = test_db().await;
+    let mut report = ImportReport::default();
+    import_settings(&db, &file, false, &mut report).await;
+    for key in &keys {
+        let written = setting(&db, key).await.as_deref() == Some("probe");
+        assert_eq!(written, *key != "extra_args", "{key}");
+    }
+    assert!(!report.warnings.iter().any(|w| w.contains("only changeable")), "{:?}", report.warnings);
+}

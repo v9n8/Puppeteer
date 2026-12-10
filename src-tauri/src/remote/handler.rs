@@ -1384,6 +1384,8 @@ mod tests {
         assert_eq!((action.as_str(), result), ("ipc:update_setting:claude_model", audit::RESULT_ACCEPTED));
         let (action, result, reason) = audit_of("update_setting", serde_json::json!({ "key": "extra_args", "value": "--x" })).unwrap();
         assert_eq!((action.as_str(), result, reason), ("ipc:update_setting:extra_args", audit::RESULT_REJECTED, Some("local_only")));
+        let (_, result, reason) = audit_of("update_setting", serde_json::json!({ "key": "claude_keep_warm" })).unwrap();
+        assert_eq!((result, reason), (audit::RESULT_REJECTED, Some("local_only")));
         let (action, result, reason) = audit_of("update_setting", serde_json::json!({ "key": "remote_relay_url", "value": "wss://evil" })).unwrap();
         assert_eq!((action.as_str(), result, reason), ("ipc:update_setting:remote_relay_url", audit::RESULT_REJECTED, Some("local_only")));
         let long = "k".repeat(500);

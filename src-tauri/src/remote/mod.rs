@@ -46,6 +46,7 @@ pub mod room_gate;
 pub mod room_session;
 pub mod run_account;
 pub mod session;
+pub mod setting_policy;
 pub mod transfer;
 pub mod upload;
 pub mod volumes;

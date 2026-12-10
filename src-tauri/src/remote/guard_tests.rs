@@ -375,7 +375,7 @@ fn remote_cannot_choose_what_runs_start() {
 }
 
 #[test]
-fn remote_settings_are_all_but_remote_controls_own_and_feature_switches() {
+fn remote_settings_are_the_allowlist_only() {
     for key in [
         "theme",
         "language",
@@ -385,14 +385,10 @@ fn remote_settings_are_all_but_remote_controls_own_and_feature_switches() {
         "claude_fallback_model",
         "codex_fallback_model",
         "default_permission_mode",
-        "project_path_map",
-        "member",
-        "secret_salt",
         "translate_engine",
         // Usage quota tiers: the warning one follows the block ones.
         "budget_5h_percent",
         "quota_warn_percent",
-        "featured",
         // Command palette layout: a UI preference, like the theme.
         "palette.config",
         // Menu shortcuts: a UI preference too; a system key written there never
@@ -409,6 +405,11 @@ fn remote_settings_are_all_but_remote_controls_own_and_feature_switches() {
         assert!(remote_may_set_setting(key), "{key}");
     }
     for key in [
+        // Not settings: refused like any key off the allowlist.
+        "project_path_map",
+        "member",
+        "secret_salt",
+        "featured",
         "remote_enabled",
         "remote_relay_url",
         "remote_device_id",
@@ -464,6 +465,23 @@ fn remote_settings_are_all_but_remote_controls_own_and_feature_switches() {
         for p in m.props {
             assert!(!remote_may_set_setting(&p.key(m)), "{}", p.key(m));
         }
+    }
+}
+
+#[test]
+fn unknown_and_future_keys_are_refused() {
+    // A key nobody put on the allowlist is local-only: a real backend key, a key added later,
+    // a new member of an allowed key's family, and near-misses of an allowed key.
+    for key in [
+        crate::runs::warm_idle::SETTING,
+        "some_future_key",
+        "palette.later",
+        "keymap.later",
+        "routing.something_new",
+        "THEME",
+        "theme ",
+    ] {
+        assert!(!remote_may_set_setting(key), "{key}");
     }
 }
 
