@@ -380,7 +380,9 @@ mod tests {
         std::fs::write(home.join(".terraformrc"), rc).unwrap();
         std::fs::write(home.join("terraform.rc"), rc).unwrap();
         let h = home.to_string_lossy().into_owned();
-        let env = vec![("HOME".to_string(), h.clone()), ("USERPROFILE".into(), h.clone()), ("APPDATA".into(), h.clone())];
+        let mut env = vec![("HOME".to_string(), h.clone()), ("USERPROFILE".into(), h.clone()), ("APPDATA".into(), h.clone())];
+        // Node does not start on Windows without SystemRoot; the app's scan env always carries it.
+        env.extend(std::env::var("SystemRoot").ok().map(|v| ("SystemRoot".to_string(), v)));
         let script = crate::runs::broker::exec::tests::shim_dir().join(SCRIPT);
         let argv = vec!["init".to_string()];
         let found = scan(&node, &script, &h, &argv, env, TIMEOUT).await;
