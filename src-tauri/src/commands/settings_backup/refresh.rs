@@ -189,13 +189,13 @@ mod tests {
 
     #[test]
     fn the_import_emits_after_the_feature_switches() {
-        let src = include_str!("gate.rs");
-        let body = crate::commands::accounts_sync::tests::fn_body(src, "apply");
+        let src = include_str!("gate.rs").replace("\r\n", "\n");
+        let body = crate::commands::accounts_sync::tests::fn_body(&src, "apply");
         let applied = body.find("apply_bundle(").expect("apply_bundle call");
         let emitted = body.find("refresh::emit(").expect("refresh::emit call");
         assert!(applied < emitted, "the refresh must follow the import, feature switches included");
-        let bundle = include_str!("../settings_backup.rs");
-        let apply_bundle = crate::commands::accounts_sync::tests::fn_body(bundle, "apply_bundle");
+        let bundle = include_str!("../settings_backup.rs").replace("\r\n", "\n");
+        let apply_bundle = crate::commands::accounts_sync::tests::fn_body(&bundle, "apply_bundle");
         assert!(apply_bundle.contains("features::apply::changed"));
     }
 }
