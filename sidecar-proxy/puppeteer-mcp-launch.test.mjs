@@ -83,6 +83,21 @@ test('the request names the server and never a command', () => {
   })
 })
 
+// F-03: the run's broker secret proves the request comes from that run.
+test('the request carries the run secret only when the env has one', () => {
+  const env = { PUPPETEER_PROJECT_ID: 'p1', PUPPETEER_RUN_ID: 'r1' }
+  assert.equal(buildRequest('s1', { ...env, PUPPETEER_BROKER_AUTH: 'sec-1' }, '/w').run_secret, 'sec-1')
+  assert.equal('run_secret' in buildRequest('s1', env, '/w'), false)
+})
+
+test('the launcher sends the run secret from its env to the broker', async () => {
+  const b = await fakeBroker((_req, c) => c.end(JSON.stringify({ decision: 'deny', reason: 'x' }) + '\n'))
+  await launch(['env', 's1'], { ...brokerEnv(b.sock), PUPPETEER_BROKER_AUTH: 'sec-1' })
+  await b.close()
+  assert.equal(b.requests.length, 1)
+  assert.equal(b.requests[0].run_secret, 'sec-1')
+})
+
 test('exitCodeFor: deny 99, spawn failure 95, the server code / signal', () => {
   assert.equal(exitCodeFor({ decision: 'deny', reason: 'x' }), 99)
   assert.equal(exitCodeFor({ decision: 'allow', failure: 'not_found' }), 95)

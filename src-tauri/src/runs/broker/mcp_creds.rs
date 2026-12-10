@@ -358,7 +358,7 @@ mod tests {
             .await
             .unwrap();
         let line = format!(
-            r#"{{"op":"exec","project_id":"p1","run_id":"r1","tool":"mcp","argv":["env"],"command":"env","server":"{id}","cwd":{},"env":{{"PUPPETEER_PROXY_TOKEN":"x","LD_PRELOAD":"/evil.so"}}}}"#,
+            r#"{{"op":"exec","project_id":"p1","run_id":"r1","tool":"mcp","argv":["env"],"command":"env","server":"{id}","cwd":{},"env":{{"PUPPETEER_PROXY_TOKEN":"x","PUPPETEER_BROKER_AUTH":"x","LD_PRELOAD":"/evil.so"}}}}"#,
             cwd()
         );
         let reply = exchange(connect(&handle.path).await, &line).await;
@@ -371,6 +371,7 @@ mod tests {
         let err = String::from_utf8_lossy(&err);
         assert!(err.contains("API_KEY=****\n") && err.contains("REGION=****\n"), "stderr redacted: {err}");
         assert!(!reply.env.contains_key("LD_PRELOAD") && !reply.env.contains_key("PUPPETEER_PROXY_TOKEN"));
+        assert!(!reply.env.contains_key("PUPPETEER_BROKER_AUTH"));
         assert_eq!(reply.exit(), Some(serde_json::json!({ "code": 0, "signal": null })));
         assert!(!String::from_utf8_lossy(&reply.raw).contains(SECRET));
         let _ = std::fs::remove_dir_all(dir);

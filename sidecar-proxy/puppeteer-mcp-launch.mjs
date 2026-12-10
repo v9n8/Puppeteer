@@ -55,7 +55,7 @@ export function parseArgs(argv) {
  * @param {string} cwd
  */
 export function buildRequest(server, env, cwd) {
-  return {
+  const req = {
     op: 'exec',
     project_id: env.PUPPETEER_PROJECT_ID,
     run_id: env.PUPPETEER_RUN_ID || null,
@@ -64,6 +64,9 @@ export function buildRequest(server, env, cwd) {
     server,
     cwd,
   }
+  // The run's broker secret (inherited from the engine's env); without it the broker denies.
+  if (env.PUPPETEER_BROKER_AUTH) req.run_secret = env.PUPPETEER_BROKER_AUTH
+  return req
 }
 
 /** The launcher's exit code for a relay result. Pure. */

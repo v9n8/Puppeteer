@@ -156,6 +156,9 @@ export function buildExecRequest(tool, rawArgv, env, cwd) {
     cwd,
     env: Object.fromEntries(Object.entries(env).filter(([, v]) => typeof v === 'string')),
   }
+  // Proves the request comes from that run: any process of the user can name
+  // a run id. Without it the broker denies.
+  if (env.PUPPETEER_BROKER_AUTH) req.run_secret = env.PUPPETEER_BROKER_AUTH
   if (tool === 'gh' || tool === 'glab') {
     // The command may pick one of the project's enabled accounts
     // (`PUPPETEER_GIT_ACCOUNT=work gh ...`); unset → the default account.

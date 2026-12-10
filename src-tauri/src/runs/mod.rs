@@ -239,6 +239,10 @@ pub struct BrokerRunCtx {
     /// SHA-256 of the run's git proxy credential (`broker::proxy::creds`); the
     /// credential itself is only in the run's env, and dies with this entry.
     pub proxy_digest: Option<[u8; 32]>,
+    /// SHA-256 of the run's broker secret (`broker::run_secret`), which every
+    /// socket / pipe request naming this run must carry; the secret itself is
+    /// only in the run's env, and dies with this entry.
+    pub run_secret_digest: Option<[u8; 32]>,
     /// The run's own folders (its cwd, then the extra folders it was given):
     /// a broker exec may write output files only under these.
     pub roots: Vec<std::path::PathBuf>,

@@ -2,7 +2,8 @@
 //! HTTP / SSE server with secret headers (or the conductor) is pointed at
 //! `<proxy>/mcp/<id>`, and the built-in Google server gets the proxy URL. The
 //! run's proxy credential is never in a config — configs end up on the engines'
-//! command lines — both engines read it from the run env by name.
+//! command lines — both engines read it from the run env by name. So does the
+//! MCP launcher with the run's broker secret (`runs::broker::run_secret`).
 
 use super::mcp::{McpLaunch, McpServer};
 use crate::runs::broker::proxy::wiring::{PROXY_TOKEN_ENV, PROXY_URL_ENV};
@@ -54,7 +55,27 @@ impl McpLaunch {
     /// from its own env.
     pub fn pass_proxy_token(&self, cfg: &mut serde_json::Value, engine: &str) {
         if self.proxy_url.is_some() && engine == "codex" {
-            cfg["env_vars"] = serde_json::json!([PROXY_TOKEN_ENV]);
+            forward_env_var(cfg, PROXY_TOKEN_ENV);
+        }
+    }
+
+    /// Hand the MCP launcher the run's broker secret by name only, the same
+    /// way: Claude's stdio servers inherit it, Codex forwards `env_vars`.
+    pub fn pass_broker_secret(&self, cfg: &mut serde_json::Value, engine: &str) {
+        if engine == "codex" {
+            forward_env_var(cfg, crate::runs::broker::run_secret::ENV);
+        }
+    }
+}
+
+/// Add `name` to the config's `env_vars`, keeping the names already there.
+fn forward_env_var(cfg: &mut serde_json::Value, name: &str) {
+    if !cfg["env_vars"].is_array() {
+        cfg["env_vars"] = serde_json::json!([]);
+    }
+    if let Some(names) = cfg["env_vars"].as_array_mut() {
+        if !names.iter().any(|n| n == name) {
+            names.push(name.into());
         }
     }
 }
@@ -126,5 +147,38 @@ mod tests {
         let mut none = serde_json::json!({});
         launch().pass_proxy_token(&mut none, "codex");
         assert!(launch().proxy_env().is_empty() && none.get("env_vars").is_none());
+    }
+
+    /// The MCP launcher gets the run's broker secret by name only, and a name
+    /// already forwarded is kept whatever the order.
+    #[test]
+    fn the_launcher_gets_the_broker_secret_by_name_only() {
+        let mut l = launch();
+        let mut claude = l.stdio_with_secret_env("srv-1");
+        l.pass_broker_secret(&mut claude, "claude");
+        assert!(claude.get("env_vars").is_none());
+        let mut codex = l.stdio_with_secret_env("srv-1");
+        l.pass_broker_secret(&mut codex, "codex");
+        assert_eq!(codex["env_vars"], serde_json::json!(["PUPPETEER_BROKER_AUTH"]));
+
+        l.proxy_url = Some("http://127.0.0.1:4242".into());
+        let (mut token_first, mut secret_first) = (serde_json::json!({}), serde_json::json!({}));
+        l.pass_proxy_token(&mut token_first, "codex");
+        l.pass_broker_secret(&mut token_first, "codex");
+        l.pass_broker_secret(&mut secret_first, "codex");
+        l.pass_proxy_token(&mut secret_first, "codex");
+        l.pass_proxy_token(&mut secret_first, "codex");
+        assert_eq!(token_first["env_vars"], serde_json::json!(["PUPPETEER_PROXY_TOKEN", "PUPPETEER_BROKER_AUTH"]));
+        assert_eq!(secret_first["env_vars"], serde_json::json!(["PUPPETEER_BROKER_AUTH", "PUPPETEER_PROXY_TOKEN"]));
+
+        // Configs reach command lines: only the launcher, the broker
+        // coordinates and (Codex) the forwarded name — no field for a value.
+        for (cfg, keys) in [(&claude, vec!["args", "command", "env", "type"]), (&codex, vec!["args", "command", "env", "env_vars", "type"])] {
+            let mut got: Vec<&str> = cfg.as_object().unwrap().keys().map(String::as_str).collect();
+            got.sort_unstable();
+            assert_eq!(got, keys);
+            let env: Vec<&String> = cfg["env"].as_object().unwrap().keys().collect();
+            assert_eq!(env, ["PUPPETEER_BROKER_SOCK", "PUPPETEER_PROJECT_ID", "PUPPETEER_RUN_ID"]);
+        }
     }
 }

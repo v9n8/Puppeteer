@@ -27,7 +27,7 @@ pub fn digest(credential: &str) -> [u8; 32] {
 }
 
 /// Equal in time that does not depend on where the bytes differ.
-fn ct_eq(a: &[u8; 32], b: &[u8; 32]) -> bool {
+pub(crate) fn ct_eq(a: &[u8; 32], b: &[u8; 32]) -> bool {
     a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 

@@ -290,6 +290,7 @@ mod tests {
             ("ld_preload", "x"),
             ("node_options", "x"),
             ("puppeteer_run_id", "x"),
+            ("puppeteer_broker_auth", "x"),
             ("git_config_count", "1"),
             ("no_color", "1"),
             ("Path", "C:\\evil"),
@@ -308,7 +309,7 @@ mod tests {
             injected: &[],
         });
         let upper: Vec<String> = env.iter().map(|(k, _)| k.to_uppercase()).collect();
-        for k in ["GH_CONFIG_DIR", "LD_PRELOAD", "NODE_OPTIONS", "PUPPETEER_RUN_ID", "GIT_CONFIG_COUNT"] {
+        for k in ["GH_CONFIG_DIR", "LD_PRELOAD", "NODE_OPTIONS", "PUPPETEER_RUN_ID", "PUPPETEER_BROKER_AUTH", "GIT_CONFIG_COUNT"] {
             assert!(!upper.contains(&k.to_string()), "{k}");
         }
         // One spelling each, with the pinned / app values.

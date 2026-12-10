@@ -287,6 +287,10 @@ impl ApproverResolver for ModalApproverResolver {
     fn run_project(&self, run_id: &str) -> Option<String> {
         self.runs.lock().ok()?.get(run_id)?.project_id.clone()
     }
+
+    fn run_secret_matches(&self, run_id: &str, presented: Option<&str>) -> bool {
+        super::run_secret::matches(&self.runs, run_id, presented)
+    }
 }
 
 #[cfg(test)]

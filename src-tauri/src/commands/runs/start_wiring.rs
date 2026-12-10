@@ -295,6 +295,7 @@ pub(super) async fn wire_broker(
     // deregisters on Drop when the run's `RunHandles` is dropped.
     let runs = app.state::<BrokerRuns>().inner().clone();
     let proxy = crate::runs::broker::proxy::creds::mint();
+    let run_secret_digest = crate::runs::broker::run_secret::wire(cmd);
     // Never inherited: the Codex sidecar makes these folders writable roots.
     cmd.env_remove(crate::data_root::run_env::ADDITIONAL_DIRS_ENV);
     let run_env = crate::data_root::run_env::run_env(db, run_id, project_path).await;
@@ -309,6 +310,7 @@ pub(super) async fn wire_broker(
             project_id: Some(project_id.to_string()),
             permission_mode: permission_mode.to_string(),
             proxy_digest: Some(proxy.digest),
+            run_secret_digest: Some(run_secret_digest),
             roots,
         },
     );

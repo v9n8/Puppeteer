@@ -21,7 +21,10 @@ pub mod mcp_creds;
 mod pipe;
 pub mod policy;
 pub mod proxy;
+pub mod run_secret;
 pub mod token;
+#[cfg(test)]
+mod tests_run_secret;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -50,6 +53,10 @@ pub struct BrokerRequest {
     /// a live run of `project_id` → every request is denied.
     #[serde(default)]
     pub run_id: Option<String>,
+    /// The broker secret of `run_id` (see `run_secret`); a wrong or missing one
+    /// is denied.
+    #[serde(default)]
+    pub run_secret: Option<run_secret::RunSecret>,
     /// gh / glab: the account the command picked (`PUPPETEER_GIT_ACCOUNT`) —
     /// label, username or id of one of the project's enabled accounts. Absent →
     /// the default account.
@@ -117,6 +124,12 @@ pub trait ApproverResolver: Send + Sync {
     /// not as claimed by the request. `None` (unknown / ended run) → deny.
     fn run_project(&self, _run_id: &str) -> Option<String> {
         None
+    }
+
+    /// Whether `presented` is live run `run_id`'s broker secret. Fail-closed:
+    /// a resolver that does not say denies everything.
+    fn run_secret_matches(&self, _run_id: &str, _presented: Option<&str>) -> bool {
+        false
     }
 }
 
@@ -448,21 +461,9 @@ async fn process_line(
         }
     };
 
-    // Only a live run is served, and only for the project it was started in:
-    // `project_id` and `run_id` are claims any same-user process can make by
-    // writing to the socket.
-    match req.run_id.as_deref().and_then(|r| resolver.run_project(r)) {
-        None => {
-            let reason = "no live run for this request";
-            audit::audit_request("?", &req.tool, &req.argv, "deny", Some(reason));
-            return BrokerResponse::deny(reason);
-        }
-        Some(p) if p != req.project_id => {
-            let reason = "run does not belong to this project";
-            audit::audit_request(req.run_id.as_deref().unwrap_or("?"), &req.tool, &req.argv, "deny", Some(reason));
-            return BrokerResponse::deny(reason);
-        }
-        Some(_) => {}
+    // Only a live run, with its own secret, for the project it was started in.
+    if let Err(denied) = run_secret::admit(&req, resolver) {
+        return denied;
     }
 
     // MCP servers and Google are not command invocations; they have their own
@@ -986,6 +987,7 @@ mod tests {
         fn run_project(&self, run_id: &str) -> Option<String> {
             (run_id == "r1").then(|| "p1".to_string())
         }
+        fn run_secret_matches(&self, _run_id: &str, _presented: Option<&str>) -> bool { true }
     }
 
     pub(super) async fn mem_db() -> Db {
@@ -1534,6 +1536,7 @@ mod tests {
         fn run_project(&self, run_id: &str) -> Option<String> {
             (run_id == "r1").then(|| self.0.to_string())
         }
+        fn run_secret_matches(&self, _run_id: &str, _presented: Option<&str>) -> bool { true }
     }
 
     // Any same-user process can reach the socket and claim a project, so an

@@ -426,7 +426,7 @@ async fn a_discarded_process_leaves_the_next_sidecars_guards() {
     let _serial = serial().await;
     let registry = crate::runs::new_registry();
     let runs = crate::runs::new_broker_runs();
-    let ctx = || BrokerRunCtx { cwd: None, project_id: None, permission_mode: "default".into(), proxy_digest: None, roots: Vec::new() };
+    let ctx = || BrokerRunCtx { cwd: None, project_id: None, permission_mode: "default".into(), proxy_digest: None, run_secret_digest: None, roots: Vec::new() };
     let ssh_dir = std::env::temp_dir().join(format!("puppeteer-wi-guards-{}", uuid::Uuid::new_v4()));
     let (generation, mut echo) = live(&registry, "wi-guards").await;
     let stdin = {

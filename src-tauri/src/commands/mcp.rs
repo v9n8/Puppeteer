@@ -1260,7 +1260,9 @@ pub async fn resolve_run_mcp_servers(
         match server.transport.as_str() {
             "stdio" => {
                 if !secret.env.is_empty() {
-                    map.insert(server.name.clone(), launch.stdio_with_secret_env(&server.id));
+                    let mut cfg = launch.stdio_with_secret_env(&server.id);
+                    launch.pass_broker_secret(&mut cfg, engine);
+                    map.insert(server.name.clone(), cfg);
                     continue;
                 }
                 let command = server.command.clone().unwrap_or_default();

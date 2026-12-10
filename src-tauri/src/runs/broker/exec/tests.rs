@@ -575,6 +575,7 @@ impl ApproverResolver for OneRun {
     fn run_project(&self, run_id: &str) -> Option<String> {
         (run_id == self.0).then(|| "p1".to_string())
     }
+    fn run_secret_matches(&self, _run_id: &str, _presented: Option<&str>) -> bool { true }
 }
 
 /// A broker whose `gh` leaves a background sleeper, prints `started` and waits.

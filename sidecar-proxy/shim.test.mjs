@@ -99,6 +99,14 @@ test('buildExecRequest: op exec, cwd, the caller env, selectors; no host claim',
   assert.equal(az.account, undefined)
 })
 
+// F-03: the run's broker secret proves the request comes from that run.
+test('buildExecRequest: carries the run secret only when the env has one', () => {
+  const env = { PUPPETEER_PROJECT_ID: 'p1', PUPPETEER_RUN_ID: 'r1', PUPPETEER_BROKER_AUTH: 'sec-1' }
+  assert.equal(buildExecRequest('gh', ['pr', 'list'], env, '/repo').req.run_secret, 'sec-1')
+  const none = buildExecRequest('gh', ['pr', 'list'], { PUPPETEER_PROJECT_ID: 'p1', PUPPETEER_RUN_ID: 'r1' }, '/repo').req
+  assert.equal('run_secret' in none, false)
+})
+
 // The broker must judge the very argv the real `aws` runs: a `--profile` value
 // left in the request reads as a positional (`ec2 <describe-instances>`), so a
 // read-only op name could stand in for the destructive one that actually runs.
