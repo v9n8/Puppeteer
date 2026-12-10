@@ -901,10 +901,15 @@ mod tests {
         let claude = project.join(".claude/rules/git.md");
         fs::create_dir_all(claude.parent().unwrap()).unwrap();
 
-        // Unedited copy from the copy era → becomes a link.
+        // Unedited copy from the copy era → becomes a link. On Windows a byte-identical copy reads
+        // as the current fallback copy, so it is kept as is.
         fs::write(&claude, content).unwrap();
         apply_rule_to_project(&db, "p1", "git", true).await.unwrap();
-        assert!(is_symlink(&claude));
+        if cfg!(windows) {
+            assert_eq!(fs::read_to_string(&claude).unwrap(), content);
+        } else {
+            assert!(is_symlink(&claude));
+        }
 
         // Edited copy → moved to the backups, then linked.
         fs::remove_file(&claude).unwrap();
