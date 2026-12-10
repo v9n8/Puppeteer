@@ -85,6 +85,9 @@ const blocks = computed(() => blocksOf(tab.value))
 const AVAILABLE_TEXT = { title: 'settings.model.available', hint: 'settings.model.availableHint', empty: 'settings.model.availableEmpty' }
 const blockText = (b: 'available' | 'off' | 'unusable', part: 'title' | 'hint' | 'empty') =>
   t(b === 'available' ? AVAILABLE_TEXT[part] : `modelSettings.blocks.${b}.${part}`)
+// Codex has no check, so its "Not usable" block could only ever be empty.
+const shownBlocks = computed(() =>
+  tab.value === 'claude' ? (['available', 'off', 'unusable'] as const) : (['available', 'off'] as const))
 const tabCount = (e: ModelEngine) => `${blocksOf(e).available.length}/${ids(e).length}`
 
 // ── Draft: the rows whose switch differs from the saved list, per engine ──
@@ -355,7 +358,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
         <!-- Available / Turned off / Not usable, from the saved list -->
         <section
-          v-for="b in (['available', 'off', 'unusable'] as const)"
+          v-for="b in shownBlocks"
           :key="b"
           class="space-y-1.5"
         >
