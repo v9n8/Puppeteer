@@ -302,6 +302,7 @@ export interface EngineModelOptionsKind extends PermissionDefaults {
   claude_accounts: ClaudeAccountChoice[]
   /** Codex twin of `claude_accounts` (empty from an older Host). */
   codex_accounts: ClaudeAccountChoice[]
+  shared_codex_login: boolean
   /** Models on per engine (V3-62) / project id (V3-64); absent = all on, or older Host. */
   enabled_models?: EnabledModels
   project_enabled_models?: Record<string, EnabledModels>
@@ -722,6 +723,7 @@ export function parseStreamPayload(json: unknown): StreamPayload | null {
         codex_models: models(o.codex_models),
         claude_accounts: parseAccountChoices(o.claude_accounts),
         codex_accounts: parseAccountChoices(o.codex_accounts),
+        shared_codex_login: o.shared_codex_login === true,
         ...parseModelLists(o),
         ...parsePermissionDefaults(o),
       }

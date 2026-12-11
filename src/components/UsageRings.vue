@@ -101,10 +101,9 @@ const rows = computed<UsageRow[]>(() => {
       },
     }
   })
-  return [...claudeRows, {
+  const cli: UsageRow = {
     key: 'codex',
-    // With Codex accounts, this ring is the shared `~/.codex` login's only.
-    label: codexAccounts.accounts.length > 0 ? t('settings.accounts.sharedCodex') : 'Codex',
+    label: t('settings.accounts.sharedCodex'),
     engine: 'Codex',
     windows: usageWindows(snapshots.value.codex, now.value),
     capturedAt: snapshots.value.codex?.captured_at ?? null,
@@ -115,7 +114,8 @@ const rows = computed<UsageRow[]>(() => {
       await budget.refreshCodexPlanUsage({ reason: 'manual', force: true })
       await loadSnapshot('codex')
     },
-  }, ...codexAccountRows]
+  }
+  return [...claudeRows, ...(codexAccounts.sharedLoginVisible ? [cli] : []), ...codexAccountRows]
 })
 
 const visibleRows = computed(() => visibleUsageRings(rows.value, props.currentKey))

@@ -46,7 +46,7 @@
     "modelSetting": "Model",
     "modelDefault": "Default (from settings)",
     "globalClaudeAccount": "Global (~/.claude)",
-    "sharedCodexAccount": "Shared (~/.codex)",
+    "sharedCodexAccount": "Codex CLI login (~/.codex)",
     "settingsLockedRunning": "Settings are locked while the run is executing"
   },
   "session": {

@@ -621,7 +621,7 @@ fn email_from_auth(home: &Path) -> Option<String> {
 // ---------------------------------------------------------------------------
 
 /// The account a Codex run should use. Priority:
-/// 1. the run's own account (resume);
+/// 1. the run's own account (an empty id explicitly selects the CLI login);
 /// 2. the project's account;
 /// 3. the default account;
 /// 4. `None`: the shared `~/.codex` login, as before Codex accounts existed.
@@ -641,6 +641,9 @@ pub(crate) async fn resolve_runtime_account_with(
     run_account_id: Option<&str>,
     global: Option<&Path>,
 ) -> Result<Option<CodexRuntimeAccount>, String> {
+    if run_account_id == Some("") {
+        return Ok(None);
+    }
     let run_account_id = run_account_id.map(str::trim).filter(|v| !v.is_empty());
     let project_account_id = match (run_account_id, project_id.map(str::trim).filter(|v| !v.is_empty())) {
         (None, Some(project_id)) => sqlx::query_scalar::<_, Option<String>>(

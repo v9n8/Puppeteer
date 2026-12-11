@@ -11,6 +11,13 @@ export function accountKey(kind: AccountKind, id: string): string {
 /** Row key of the shared `~/.codex` login. */
 export const SHARED_CODEX_KEY = 'codex:shared'
 
+export function showSharedCodexLogin(
+  accounts: readonly { is_default: boolean }[],
+  authFilePresent: boolean | null,
+): boolean {
+  return authFilePresent === true || !accounts.some((account) => account.is_default)
+}
+
 interface AccountLike {
   id: string
   label: string
@@ -43,7 +50,7 @@ export interface AccountRow {
   id: string | null
   label: string
   status: string | null
-  /** E-mail, else the sign-in method; the folder for the shared login. */
+  /** E-mail, else the sign-in method. */
   detail: string | null
   isDefault: boolean
   usage: AccountUsage | null
@@ -69,33 +76,34 @@ function row(kind: AccountKind, a: AccountLike, usage: AccountUsage | null): Acc
 }
 
 /**
- * Claude accounts, then Codex. Each kind has its own default. For Codex that is
- * the shared `~/.codex` login until an account is picked, so once a Codex
- * account exists that login gets a row of its own (first among Codex) to pick
- * it back. Every login has its own usage.
+ * Claude accounts, then Codex. The CLI login has a row when its auth file
+ * exists or when the app uses it as the default. Every login has its own usage.
  */
 export function accountRows(input: {
   claude: AccountLike[]
   claudeBudgets: Record<string, PlanVerdict | undefined>
   codex: AccountLike[]
   codexBudgets: Record<string, PlanVerdict | undefined>
+  sharedCodexAuthFile: boolean | null
   sharedCodexLabel: string
   sharedCodexUsage: PlanVerdict | null
 }): AccountRow[] {
   const rows = input.claude.map((a) => row('claude', a, usageOf(input.claudeBudgets[a.id])))
-  if (input.codex.length) {
+  if (showSharedCodexLogin(input.codex, input.sharedCodexAuthFile)) {
     rows.push({
       key: SHARED_CODEX_KEY,
       kind: 'codex',
       id: null,
       label: input.sharedCodexLabel,
-      status: null,
-      detail: '~/.codex',
+      status: input.sharedCodexAuthFile === null
+        ? null
+        : input.sharedCodexAuthFile ? 'auth_file_found' : 'auth_file_missing',
+      detail: null,
       isDefault: !input.codex.some((a) => a.is_default),
       usage: usageOf(input.sharedCodexUsage),
     })
-    rows.push(...input.codex.map((a) => row('codex', a, usageOf(input.codexBudgets[a.id]))))
   }
+  rows.push(...input.codex.map((a) => row('codex', a, usageOf(input.codexBudgets[a.id]))))
   return rows
 }
 

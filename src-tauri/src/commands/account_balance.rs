@@ -408,7 +408,8 @@ pub fn plan_usage_engine(is_codex: bool) -> BalanceEngine {
 /// link. A link to a deleted account is pinned too: it resolves to the shared
 /// login, not the default.
 async fn is_unpinned_codex_start(db: &Db, project_id: &str, run_account_id: Option<&str>) -> bool {
-    run_account_id.map(str::trim).filter(|v| !v.is_empty()).is_none()
+    run_account_id != Some("")
+        && run_account_id.map(str::trim).filter(|v| !v.is_empty()).is_none()
         && codex_accounts::project_account_id(db, project_id).await.is_none()
 }
 

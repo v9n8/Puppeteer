@@ -128,7 +128,8 @@ function useRunViewLifecycle(s: RunSession) {
     if (ghStore.accounts.length === 0) ghStore.fetch().catch(() => {})
     if (glStore.accounts.length === 0) glStore.fetch().catch(() => {})
     if (claudeStore.accounts.length === 0) claudeStore.fetch().catch(() => {})
-    if (codexStore.accounts.length === 0) codexStore.fetch().catch(() => {})
+    if (codexStore.accounts.length === 0) void codexStore.fetch()
+    else void codexStore.refreshSharedLogin()
     // Header chips: which VPS servers + AWS account this project is wired to.
     if (awsStore.accounts.length === 0) awsStore.fetch().catch(() => {})
     if (azureStore.accounts.length === 0) azureStore.fetch().catch(() => {})

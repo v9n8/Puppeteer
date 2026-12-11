@@ -427,22 +427,22 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     const id = selectedClaudeAccountId.value || effectiveProjectClaudeAccountId.value
     return claudeStore.accounts.find((acc) => acc.id === id)?.label ?? ''
   })
-  // Codex (UX-40): a run keeps the login it ran with, so there is no
-  // "Default" tier; '' is the shared `~/.codex` login.
-  const showCodexAccountSelect = computed(() =>
-    !!currentRun.value
-    && effectiveEngine.value === 'codex'
-    && (codexStore.accounts.length > 0 || !!currentRun.value.codex_account_id),
-  )
-  const activeCodexAccountLabel = computed(() => {
-    if (!showCodexAccountSelect.value) return ''
-    const id = currentRun.value?.codex_account_id
-    if (!id) return t('run.accountMenu.sharedCodexLogin')
-    return codexStore.accounts.find((acc) => acc.id === id)?.label ?? ''
+  const defaultCodexAccountId = computed(() => codexStore.accounts.find((a) => a.is_default)?.id ?? '')
+  const selectedCodexAccountId = computed(() => {
+    const run = currentRun.value
+    if (run?.status === 'fetched' && run.codex_account_id == null) {
+      return project.value?.codex_account_id || defaultCodexAccountId.value
+    }
+    return run?.codex_account_id ?? ''
   })
-  // The picked row of the Account tab, for either engine.
+  const activeCodexAccountLabel = computed(() => {
+    if (effectiveEngine.value !== 'codex') return ''
+    const id = selectedCodexAccountId.value
+    if (id) return codexStore.accounts.find((acc) => acc.id === id)?.label ?? ''
+    return codexStore.sharedLoginVisible ? t('run.accountMenu.sharedCodexLogin') : ''
+  })
   const selectedAccountId = computed(() =>
-    effectiveEngine.value === 'codex' ? currentRun.value?.codex_account_id || '' : selectedClaudeAccountId.value,
+    effectiveEngine.value === 'codex' ? selectedCodexAccountId.value : selectedClaudeAccountId.value,
   )
   // The account · model chip's label, on the composer and the status bar.
   const accountModelLabel = computed(() =>
@@ -456,11 +456,10 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   const accountChoices = computed(() => {
     type Choice = { value: string | null; label: string; usageKey: string | null }
     if (effectiveEngine.value === 'codex') {
-      if (!showCodexAccountSelect.value) {
-        return [{ value: null, label: t('run.accountMenu.sharedCodexLogin'), usageKey: 'codex' }] as Choice[]
-      }
-      const out: Choice[] = [{ value: '', label: t('run.accountMenu.sharedCodexLogin'), usageKey: 'codex' }]
-      const currentId = currentRun.value?.codex_account_id
+      const out: Choice[] = codexStore.sharedLoginVisible
+        ? [{ value: '', label: t('run.accountMenu.sharedCodexLogin'), usageKey: 'codex' }]
+        : []
+      const currentId = selectedCodexAccountId.value
       if (currentId && !codexStore.accounts.some((acc) => acc.id === currentId)) {
         out.push({ value: currentId, label: t('run.missingCodexAccount'), usageKey: null })
       }
@@ -492,7 +491,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     if (!run) return
     const next = value.trim() || null
     const codex = effectiveEngine.value === 'codex'
-    if (((codex ? run.codex_account_id : run.claude_account_id) ?? null) === next) return
+    if (codex ? selectedCodexAccountId.value === value : (run.claude_account_id ?? null) === next) return
     await switchRunAccount(run.id, codex ? 'codex' : 'claude', next ?? '')
   }
 
@@ -522,7 +521,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // shared login for Codex.
   function runUsageKey(engine: string): string {
     const run = currentRun.value
-    if (engine === 'codex') return run?.codex_account_id ? `codex:${run.codex_account_id}` : 'codex'
+    if (engine === 'codex') return selectedCodexAccountId.value ? `codex:${selectedCodexAccountId.value}` : 'codex'
     const id = run?.claude_account_id || effectiveProjectClaudeAccountId.value
     return id ? `claude:${id}` : 'claude'
   }
@@ -1213,7 +1212,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     creatingSession, handleNewSession, handoffTarget, handingOff, startingEngineSession,
     engineSwitchBusy, closeHandoffDialog, doHandoff, startNewEngineSession, followUpInput,
     sendingFollowUp, draftQuotes, removeDraftQuote, setDraftQuoteNote, selectedAccountId,
-    accountChoices, accountModelLabel, accountSelectDisabled, effectiveProjectClaudeAccountId,
+    accountChoices, accountModelLabel, accountSelectDisabled, effectiveProjectClaudeAccountId, defaultCodexAccountId,
     handleAccountChange, pendingImages, pendingFiles, isDraggingFile, addDroppedPaths, removePendingFile, onPickFiles, onComposerPaste,
     removePendingImage, chatEligible, chatPlaceholder, chatSendLabel, composerVisible,
     primaryDisabled, handlePrimaryAction, sendSlashCommand, autoResizeComposer,

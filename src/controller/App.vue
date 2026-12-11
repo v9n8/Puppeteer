@@ -57,6 +57,7 @@ import {
   listPendingCmd,
   hostHas,
   listProjectFilesCmd,
+  listEngineModelsCmd,
   listProjectsCmd,
   listRunsCmd,
   newSessionCmd,
@@ -975,6 +976,7 @@ function onRequestFiles(): void {
     :claude-account-choices="store.state.claudeAccountChoices"
     :claude-account-id="store.state.runMeta.claudeAccountId"
     :codex-account-choices="store.state.codexAccountChoices"
+    :shared-codex-login="store.state.sharedCodexLogin"
     :codex-account-id="store.state.runMeta.codexAccountId"
     :engine="engine"
     :model="model"
@@ -1005,6 +1007,7 @@ function onRequestFiles(): void {
     @update:permission-mode="onPermissionMode"
     @update:claude-account-id="onClaudeAccount"
     @update:codex-account-id="onCodexAccount"
+    @refresh-engine-options="conn?.sendCommand(listEngineModelsCmd())"
     @request-files="onRequestFiles"
   />
 </template>

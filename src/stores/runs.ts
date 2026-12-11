@@ -853,7 +853,7 @@ export const useRunsStore = defineStore('runs', () => {
   /** `null` = the shared `~/.codex` login. */
   async function setRunCodexAccount(run_id: string, account_id: string | null): Promise<'applied' | 'after_turn' | 'restarted'> {
     const outcome = await invoke<'applied' | 'after_turn' | 'restarted'>('set_run_codex_account', { runId: run_id, accountId: account_id })
-    const next = account_id?.trim() || null
+    const next = account_id?.trim() ?? ''
     const run = runs.value.find(r => r.id === run_id)
     if (run) run.codex_account_id = next
     const cached = runMeta.get(run_id)

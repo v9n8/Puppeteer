@@ -29,8 +29,8 @@ pub struct RunRecord {
     pub output_path: Option<String>,
     pub session_id: Option<String>,
     pub claude_account_id: Option<String>,
-    /// The Codex account the run ran with, or was switched to; `None` = the
-    /// shared `~/.codex` login (or, before its first start, follow the defaults).
+    /// The managed Codex account id. An empty string is an explicit CLI login.
+    /// None follows the defaults on first start or uses the CLI login on resume.
     #[serde(default)]
     pub codex_account_id: Option<String>,
     pub started_at: Option<String>,
@@ -779,7 +779,9 @@ pub async fn refetch_run(db: State<'_, Db>, run_id: String) -> Result<RunRecord,
     use sqlx::Row;
 
     let row = sqlx::query(
-        "SELECT id, project_id, repo_id, type, ref_number, status, engine, model, input_path, output_path, session_id, claude_account_id, codex_account_id, started_at, finished_at, created_at, last_activity_at, title, pinned, protected, archived_at FROM runs WHERE id = ?",
+        "SELECT id, project_id, repo_id, type, ref_number, status, engine, model, input_path, output_path, session_id, claude_account_id,
+                CASE WHEN codex_use_cli_login THEN '' ELSE codex_account_id END AS codex_account_id,
+                started_at, finished_at, created_at, last_activity_at, title, pinned, protected, archived_at FROM runs WHERE id = ?",
     )
     .bind(&run_id)
     .fetch_one(db.inner())
@@ -946,7 +948,9 @@ pub(crate) async fn list_runs_inner(db: &Db, project_id: &str) -> Result<Vec<Run
     // can never disagree. No row cap: the list pages itself (UX-62), and a cap
     // would hide a project's oldest sessions without a word.
     let rows = sqlx::query(
-        "SELECT id, project_id, repo_id, type, ref_number, status, engine, model, input_path, output_path, session_id, claude_account_id, codex_account_id, started_at, finished_at, created_at, title, pinned, protected, role, conductor_run_id, style, effort, forked_from_run_id, end_reason, flag_id, worktree_path, archived_at, unread_at,
+        "SELECT id, project_id, repo_id, type, ref_number, status, engine, model, input_path, output_path, session_id, claude_account_id,
+                CASE WHEN codex_use_cli_login THEN '' ELSE codex_account_id END AS codex_account_id,
+                started_at, finished_at, created_at, title, pinned, protected, role, conductor_run_id, style, effort, forked_from_run_id, end_reason, flag_id, worktree_path, archived_at, unread_at,
                 COALESCE(last_activity_at, finished_at, started_at, created_at) AS last_activity_at
          FROM runs WHERE project_id = ? AND deleted_at IS NULL
          ORDER BY pinned DESC, COALESCE(last_activity_at, finished_at, started_at, created_at) DESC"

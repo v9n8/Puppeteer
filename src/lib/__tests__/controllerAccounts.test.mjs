@@ -14,17 +14,27 @@ const codexAccounts = [
   { id: 'c2', label: 'Home', is_default: false, email: null },
 ]
 
-test('a Codex run offers the Host Codex accounts with the shared login as default', () => {
-  const p = accountPicker('codex', { choices: [{ id: 'k1', label: 'K', is_default: true }], id: 'k1' }, { choices: codexAccounts, id: '' }, labels)
+test('the Codex picker offers the CLI login with an auth file or when it is the default', () => {
+  const claude = { choices: [{ id: 'k1', label: 'K', is_default: true }], id: 'k1' }
+  const codex = { choices: codexAccounts, id: 'c1', sharedAuthFile: true }
+  const p = accountPicker('codex', claude, codex, labels)
   assert.equal(p.field, 'codex')
   assert.deepEqual(p.options, [
-    { value: '', label: 'Shared', isDefault: true },
-    { value: 'c1', label: 'Work · w@x.dev' },
+    { value: '', label: 'Shared' },
+    { value: 'c1', label: 'Work · w@x.dev', isDefault: true },
     { value: 'c2', label: 'Home' },
   ])
-  assert.equal(p.shownId, '')
-  assert.equal(p.pickedLabel, null)
-  assert.ok(!p.options.some((o) => o.value === 'k1'), 'no Claude id on a Codex run')
+  assert.equal(p.shownId, 'c1')
+  assert.equal(p.pickedLabel, 'Work')
+  const hidden = accountPicker('codex', claude, { ...codex, sharedAuthFile: false, id: '' }, labels)
+  assert.deepEqual(hidden.options.map((o) => o.value), ['c1', 'c2'])
+  assert.equal(hidden.shownId, '', 'a run on the CLI login does not show the managed account as selected')
+  const defaultsToCli = accountPicker('codex', claude, {
+    choices: codexAccounts.map((a) => ({ ...a, is_default: false })),
+    id: '',
+  }, labels)
+  assert.deepEqual(defaultsToCli.options[0], { value: '', label: 'Shared', isDefault: true })
+  assert.equal(defaultsToCli.pickedLabel, 'Shared')
 })
 
 test('a Codex pick shows, and one the Host no longer lists still renders', () => {
@@ -75,7 +85,9 @@ test('account rows keep only the four non-secret fields and drop malformed ones'
 })
 
 test('engine_model_options and run_meta carry the Codex account; an older Host leaves them empty', () => {
-  const opts = parseStreamPayload({ kind: 'engine_model_options', engines: [], codex_accounts: [{ id: 'c1', label: 'W', is_default: false }] })
+  const opts = parseStreamPayload({ kind: 'engine_model_options', engines: [], shared_codex_login: true, codex_accounts: [{ id: 'c1', label: 'W', is_default: false }] })
+  assert.equal(opts.shared_codex_login, true)
+  assert.equal(parseStreamPayload({ kind: 'engine_model_options', engines: [] }).shared_codex_login, false)
   assert.deepEqual(opts.codex_accounts, [{ id: 'c1', label: 'W', is_default: false, email: null }])
   assert.deepEqual(parseStreamPayload({ kind: 'engine_model_options', engines: [] }).codex_accounts, [])
   assert.equal(parseStreamPayload({ kind: 'run_meta', run_id: 'r', codex_account_id: '' }).codex_account_id, '')

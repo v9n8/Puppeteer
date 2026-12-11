@@ -370,6 +370,9 @@ pub enum StreamPayload {
         /// Codex twin of `claude_accounts`.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         codex_accounts: Vec<ClaudeAccountChoice>,
+        /// Whether the Host's global Codex home contains an auth file.
+        #[serde(default)]
+        shared_codex_login: bool,
         /// The models that are on per engine (Settings › Model, V3-62); left out
         /// while every model is on. An older controller ignores it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -918,6 +921,7 @@ mod tests {
             codex_models: Vec::new(),
             claude_accounts: Vec::new(),
             codex_accounts: Vec::new(),
+            shared_codex_login: false,
             enabled_models,
             project_enabled_models: Default::default(),
             default_permission_mode: None,
@@ -945,6 +949,7 @@ mod tests {
             codex_models: Vec::new(),
             claude_accounts: Vec::new(),
             codex_accounts: Vec::new(),
+            shared_codex_login: false,
             enabled_models: None,
             project_enabled_models,
             default_permission_mode: None,
@@ -968,6 +973,7 @@ mod tests {
             codex_models: Vec::new(),
             claude_accounts: Vec::new(),
             codex_accounts: Vec::new(),
+            shared_codex_login: false,
             enabled_models: None,
             project_enabled_models: Default::default(),
             default_permission_mode,

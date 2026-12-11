@@ -2,7 +2,8 @@ import { defineStore } from 'pinia'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
 import { startAccountsSync } from '@/lib/accountsSync'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { showSharedCodexLogin } from '@/lib/engineAccounts'
 import type { AccountBudget, BalanceRecommendation } from '@/stores/claudeAccounts'
 
 // Codex (ChatGPT) accounts, each signed in with `codex login` under its own
@@ -29,6 +30,8 @@ export interface CodexValidation {
 
 export const useCodexAccountsStore = defineStore('codexAccounts', () => {
   const accounts = ref<CodexAccount[]>([])
+  const sharedAuthFile = ref<boolean | null>(null)
+  const sharedLoginVisible = computed(() => showSharedCodexLogin(accounts.value, sharedAuthFile.value))
   // Latest auto-balance verdict (which account should be default + the spread).
   const balance = ref<BalanceRecommendation | null>(null)
   const loading = ref(false)
@@ -50,13 +53,22 @@ export const useCodexAccountsStore = defineStore('codexAccounts', () => {
     loading.value = true
     error.value = null
     try {
-      accounts.value = await invoke<CodexAccount[]>('list_codex_accounts')
+      const [list] = await Promise.all([invoke<CodexAccount[]>('list_codex_accounts'), refreshSharedLogin()])
+      accounts.value = list
       await Promise.all(accounts.value.map(a => fetchBudget(a.id)))
       await fetchBalance()
     } catch (e) {
       error.value = String(e)
     } finally {
       loading.value = false
+    }
+  }
+
+  async function refreshSharedLogin() {
+    try {
+      sharedAuthFile.value = await invoke<boolean>('has_shared_codex_login')
+    } catch {
+      // Older Hosts may not provide this status.
     }
   }
 
@@ -147,7 +159,7 @@ export const useCodexAccountsStore = defineStore('codexAccounts', () => {
   }
 
   return {
-    accounts, balance, loading, error, budgets, refreshingUsage, usageErrors,
+    accounts, balance, loading, error, budgets, refreshingUsage, usageErrors, sharedAuthFile, sharedLoginVisible, refreshSharedLogin,
     fetch, fetchBudget, fetchBalance, refreshUsage, probeAccountsUsageOnce, create, rename, remove, setDefault, login, cancelLogin, validate,
   }
 })

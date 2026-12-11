@@ -63,6 +63,7 @@ const props = defineProps<{
   claudeAccountId: string
   /** The same for Codex; `''` = the shared `~/.codex`. */
   codexAccountChoices: ClaudeAccountChoice[]
+  sharedCodexLogin: boolean
   codexAccountId: string
   engine: string
   model: string
@@ -110,6 +111,7 @@ const emit = defineEmits<{
   'update:permissionMode': [value: string]
   'update:claudeAccountId': [value: string]
   'update:codexAccountId': [value: string]
+  refreshEngineOptions: []
   requestFiles: []
 }>()
 
@@ -367,6 +369,7 @@ onUnmounted(() => {
       :claude-accounts="claudeAccountChoices"
       :claude-account-id="claudeAccountId"
       :codex-accounts="codexAccountChoices"
+      :shared-codex-login="sharedCodexLogin"
       :codex-account-id="codexAccountId"
       :engine="engine"
       :model="model"
@@ -385,6 +388,7 @@ onUnmounted(() => {
       @update:permission-mode="emit('update:permissionMode', $event)"
       @update:claude-account-id="emit('update:claudeAccountId', $event)"
       @update:codex-account-id="emit('update:codexAccountId', $event)"
+      @refresh-engine-options="emit('refreshEngineOptions')"
       @request-files="emit('requestFiles')"
     />
   </div>

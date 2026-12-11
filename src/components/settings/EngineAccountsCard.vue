@@ -6,6 +6,7 @@
 // SettingsView fetches both account stores before showing the sections.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useEventListener } from '@vueuse/core'
 import { backendErrorText } from '@/lib/backendError'
 import { ArrowRightLeft, LogIn, Pencil, Plus, Star, Trash2, UserCircle } from 'lucide-vue-next'
 import { Badge, Banner, Button, Card, InfoTip, Input, ToggleSwitch } from '@/components/ui'
@@ -31,6 +32,7 @@ const { settings, loading } = useSettingsForm()
 const claudeStore = useClaudeAccountsStore()
 const codexStore = useCodexAccountsStore()
 const login = useAccountLogin()
+useEventListener(window, 'focus', () => void codexStore.refreshSharedLogin())
 
 const addOpen = ref(false)
 
@@ -39,6 +41,7 @@ const rows = computed(() => accountRows({
   claudeBudgets: claudeStore.budgets,
   codex: codexStore.accounts,
   codexBudgets: codexStore.budgets,
+  sharedCodexAuthFile: codexStore.sharedAuthFile,
   sharedCodexLabel: t('settings.accounts.sharedCodex'),
   sharedCodexUsage: budget.codexStatus,
 }))
@@ -55,6 +58,7 @@ const validations = ref<Record<string, { logged_in: boolean; email: string | nul
 function statusTone(status: string | null): string {
   switch (status) {
     case 'ready': return 'text-success'
+    case 'auth_file_missing':
     case 'needs_login': return 'text-warning'
     case 'error': return 'text-destructive'
     default: return 'text-muted-foreground'

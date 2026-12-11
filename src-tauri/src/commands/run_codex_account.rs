@@ -41,8 +41,9 @@ pub async fn set_run_codex_account_inner(
             return Err("Only Codex runs can use Codex accounts".to_string());
         }
         run_codex_account(db, account_id.as_deref()).await?;
-        sqlx::query("UPDATE runs SET codex_account_id = ? WHERE id = ?")
+        sqlx::query("UPDATE runs SET codex_account_id = ?, codex_use_cli_login = ? WHERE id = ?")
             .bind(&account_id)
+            .bind(account_id.is_none())
             .bind(&run_id)
             .execute(db)
             .await
@@ -68,11 +69,14 @@ pub async fn set_run_codex_account_inner(
 
     let query = match &mirrored {
         Some(path) => sqlx::query(
-            "UPDATE runs SET codex_account_id = ?, transcript_path = ?, transcript_synced_size = NULL WHERE id = ?",
+            "UPDATE runs SET codex_account_id = ?, codex_use_cli_login = ?, transcript_path = ?, transcript_synced_size = NULL WHERE id = ?",
         )
         .bind(&account_id)
+        .bind(account_id.is_none())
         .bind(path.to_string_lossy().into_owned()),
-        None => sqlx::query("UPDATE runs SET codex_account_id = ? WHERE id = ?").bind(&account_id),
+        None => sqlx::query("UPDATE runs SET codex_account_id = ?, codex_use_cli_login = ? WHERE id = ?")
+            .bind(&account_id)
+            .bind(account_id.is_none()),
     };
     query.bind(&run_id).execute(db).await.map_err(|e| e.to_string())?;
 

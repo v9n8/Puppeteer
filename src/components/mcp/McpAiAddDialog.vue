@@ -5,6 +5,7 @@
 // from. Nothing is saved here — the user finishes and saves the draft in the pane.
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { Sparkles } from 'lucide-vue-next'
 import { AppSelect, Banner, Button, InfoTip, Modal, Spinner, Textarea } from '@/components/ui'
 import { useMcpServersStore, type McpSetupTarget, type PastedServer } from '@/stores/mcpServers'
@@ -56,7 +57,7 @@ watch(
     await Promise.all([
       appSettings.ensureLoaded(),
       claudeStore.accounts.length ? null : claudeStore.fetch(),
-      codexStore.accounts.length ? null : codexStore.fetch(),
+      codexStore.accounts.length ? codexStore.refreshSharedLogin() : codexStore.fetch(),
       modelCatalog.ensureLoaded(),
     ]).catch((e) => {
       error.value = String(e)
@@ -83,9 +84,10 @@ const modelOptions = computed<SelectOption[]>(() => {
 const accountOptions = computed<SelectOption[]>(() => {
   const codex = target.value.engine === 'codex'
   const accounts = codex ? codexStore.accounts : claudeStore.accounts
-  const own = accounts.some((a) => a.is_default)
-    ? []
-    : [{ value: '', label: codex ? t('settings.accounts.sharedCodex') : t('projectDetail.sessionDefaults.noAccount') }]
+  const showOwn = codex ? codexStore.sharedLoginVisible : !accounts.some((a) => a.is_default)
+  const own = showOwn
+    ? [{ value: '', label: codex ? t('settings.accounts.sharedCodex') : t('projectDetail.sessionDefaults.noAccount') }]
+    : []
   return [...own, ...accounts.map((a) => ({ value: a.id, label: a.label }))]
 })
 
@@ -101,7 +103,7 @@ async function read() {
     else if (drafts.servers.length === 1) pick(drafts.servers[0])
     else found.value = drafts.servers
   } catch (e) {
-    error.value = String(e)
+    error.value = backendErrorText(e, t)
   } finally {
     reading.value = false
   }

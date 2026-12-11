@@ -21,23 +21,25 @@ export interface AccountMenuRow extends AccountChoice {
 
 /**
  * `defaultId`: the account a run with no pick runs on (Claude: the Project's,
- * else the global default; Codex: '' = the shared login). `selectedId`: the
+ * else the global default; Codex: the app default). `selectedId`: the
  * run's own pick, '' when it has none. A run with no pick sits on the ★ row,
  * so clicking that row changes nothing; from another account it saves '' (the
- * run follows the default again, as the old "Default" row did).
+ * run follows the default again). Codex passes its resolved account, where
+ * an empty id explicitly picks the CLI login.
  */
 export function accountMenuRows(
   choices: readonly AccountChoice[],
   defaultId: string,
   selectedId: string,
   isExpired: (usageKey: string | null) => boolean = () => false,
+  followsDefault = true,
 ): AccountMenuRow[] {
-  const current = selectedId || defaultId
+  const current = followsDefault ? selectedId || defaultId : selectedId
   return choices.map((c) => {
     const isDefault = c.value !== null && c.value === defaultId
     const isCurrent = c.value === null || c.value === current
     const expired = isExpired(c.usageKey)
-    const pick = isCurrent || expired ? null : isDefault ? '' : c.value
+    const pick = isCurrent || expired ? null : followsDefault && isDefault ? '' : c.value
     return { ...c, isDefault, isCurrent, expired, pick }
   })
 }

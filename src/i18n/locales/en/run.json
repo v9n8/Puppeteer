@@ -244,7 +244,7 @@
     "chipTitle": "Account: {account} — click to switch account",
     "fiveHour": "5h",
     "week": "Week",
-    "sharedCodexLogin": "Shared Codex login"
+    "sharedCodexLogin": "Codex CLI login (~/.codex)"
   },
   "quotaNotice": {
     "title": "{account} is running out of plan",

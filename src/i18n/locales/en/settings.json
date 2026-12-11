@@ -277,6 +277,8 @@
     "status": {
       "unknown": "Unknown",
       "ready": "Ready",
+      "auth_file_found": "Sign-in file found",
+      "auth_file_missing": "Sign-in file missing",
       "needs_login": "Needs login",
       "error": "Error"
     },
@@ -299,8 +301,8 @@
     "securityNote": "Claude Code and Codex keep the login in the account's own profile; Puppeteer never stores the password or OAuth token. Adding or removing an account here never touches your global ~/.claude or ~/.codex login.",
     "typeClaude": "Claude",
     "typeCodex": "Codex",
-    "sharedCodex": "Shared Codex login",
-    "sharedCodexHint": "The login in ~/.codex, made with codex login in a terminal. Codex sessions use it while no Codex account is the default.",
+    "sharedCodex": "Codex CLI login (~/.codex)",
+    "sharedCodexHint": "Sign in from a terminal with codex login. Puppeteer uses the CLI login by default when no Codex account is starred.",
     "signInAgain": "Sign in again",
     "rename": {
       "title": "Rename account",

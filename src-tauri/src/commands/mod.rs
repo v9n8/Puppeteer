@@ -14,6 +14,7 @@ pub mod clipboard;
 pub mod clipboard_image;
 pub mod codex_accounts;
 pub mod codex_sessions;
+pub mod codex_shared_login;
 pub mod file_tree_watcher;
 pub mod file_viewer_watcher;
 pub mod files;

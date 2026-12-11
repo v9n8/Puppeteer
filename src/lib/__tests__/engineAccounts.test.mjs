@@ -16,7 +16,7 @@ const plan = (percent, extra = {}) => ({
   source: 'plan', percent, period: 'week', is_warning: false, is_over: false, ...extra,
 })
 const rowsOf = (input) => accountRows({
-  claude: [], claudeBudgets: {}, codex: [], codexBudgets: {}, sharedCodexLabel: 'Shared Codex login', sharedCodexUsage: null, ...input,
+  claude: [], claudeBudgets: {}, codex: [], codexBudgets: {}, sharedCodexLabel: 'Codex CLI login (~/.codex)', sharedCodexUsage: null, sharedCodexAuthFile: false, ...input,
 })
 
 test('Claude rows first, then Codex, each keyed by kind', () => {
@@ -25,18 +25,23 @@ test('Claude rows first, then Codex, each keyed by kind', () => {
   assert.deepEqual(rows.map((r) => r.kind), ['claude', 'codex', 'codex'])
 })
 
-test('no Codex account: no shared-login row either', () => {
-  const rows = rowsOf({ claude: [acc('a')], sharedCodexUsage: plan(40) })
-  assert.deepEqual(rows.map((r) => r.key), ['claude:a'])
+test('the CLI login remains visible as the default even without an auth file or managed accounts', () => {
+  for (const codex of [[], [acc('x')]]) {
+    const shared = rowsOf({ codex }).find((r) => r.key === SHARED_CODEX_KEY)
+    assert.equal(shared.isDefault, true)
+    assert.equal(shared.id, null)
+    assert.equal(shared.status, 'auth_file_missing')
+  }
 })
 
-test('the shared Codex login is the default until a Codex account is', () => {
-  let shared = rowsOf({ codex: [acc('x')] }).find((r) => r.key === SHARED_CODEX_KEY)
-  assert.equal(shared.isDefault, true)
-  assert.equal(shared.id, null)
-  assert.equal(shared.detail, '~/.codex')
-  shared = rowsOf({ codex: [acc('x', { is_default: true })] }).find((r) => r.key === SHARED_CODEX_KEY)
+test('a managed default hides the CLI login unless an auth file exists', () => {
+  const codex = [acc('x', { is_default: true })]
+  assert.deepEqual(rowsOf({ codex }).map((r) => r.key), ['codex:x'])
+  const [shared] = rowsOf({ codex, sharedCodexAuthFile: true })
+  assert.equal(shared.key, SHARED_CODEX_KEY)
   assert.equal(shared.isDefault, false)
+  assert.equal(shared.status, 'auth_file_found')
+  assert.equal(shared.detail, null)
 })
 
 test('usage only from a plan verdict, per login of either kind', () => {
@@ -57,7 +62,7 @@ test('usage only from a plan verdict, per login of either kind', () => {
 
 test('detail: the e-mail, else the sign-in method', () => {
   const rows = rowsOf({ claude: [acc('a', { email: 'a@example.com', auth_method: 'oauth' }), acc('b', { auth_method: 'oauth' })] })
-  assert.deepEqual(rows.map((r) => r.detail), ['a@example.com', 'oauth'])
+  assert.deepEqual(rows.filter((r) => r.kind === 'claude').map((r) => r.detail), ['a@example.com', 'oauth'])
 })
 
 test('browser sign-in: the page step is done once the link is known', () => {

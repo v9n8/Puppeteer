@@ -176,6 +176,7 @@ export function useComposerChips(core: RunSessionCore) {
   const accountMenuRoot = ref<HTMLElement | null>(null)
   function toggleAccountMenu() {
     accountMenuOpen.value = !accountMenuOpen.value
+    if (accountMenuOpen.value && effectiveEngine.value === 'codex') void codexStore.refreshSharedLogin()
   }
   function closeAccountMenu() {
     accountMenuOpen.value = false

@@ -29,16 +29,22 @@ pub async fn codex_choices(db: &Db) -> Vec<ClaudeAccountChoice> {
         .collect()
 }
 
-/// The run's Codex account for `run_meta`: NULL becomes `""` (the shared
-/// `~/.codex`, where such a run resumes); an unknown run is `None` (not reported).
+/// The run's account for `run_meta`. A new run follows project/app defaults
+/// until a login is picked. An empty string identifies the CLI login.
 pub async fn codex_id(db: &Db, run_id: &str) -> Option<String> {
-    sqlx::query_scalar::<_, Option<String>>("SELECT codex_account_id FROM runs WHERE id = ?")
-        .bind(run_id)
-        .fetch_optional(db)
-        .await
-        .ok()
-        .flatten()
-        .map(|id| id.unwrap_or_default())
+    sqlx::query_scalar(
+        "SELECT CASE WHEN r.codex_use_cli_login THEN ''
+                     WHEN r.codex_account_id IS NOT NULL THEN r.codex_account_id
+                     WHEN r.status = 'fetched' THEN COALESCE(p.codex_account_id,
+                         (SELECT id FROM codex_accounts WHERE is_default = 1 ORDER BY created_at LIMIT 1), '')
+                     ELSE '' END
+         FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?",
+    )
+    .bind(run_id)
+    .fetch_optional(db)
+    .await
+    .ok()
+    .flatten()
 }
 
 /// Why a `set_run_meta` account change was refused: the audit reason and the

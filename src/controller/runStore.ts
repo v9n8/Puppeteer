@@ -203,6 +203,7 @@ export interface RunStoreState {
   claudeAccountChoices: ClaudeAccountChoice[]
   /** The same for Codex. */
   codexAccountChoices: ClaudeAccountChoice[]
+  sharedCodexLogin: boolean
   /** Models that are on per engine (Settings › Model on the Host); all on by default. */
   enabledModels: EnabledModels
   /** Per project id, the project's own list (Project › Model, V3-64); a project left
@@ -245,6 +246,7 @@ export function createRunStore() {
     runMeta: { engine: '', model: '', permissionMode: '', claudeAccountId: '', codexAccountId: '' },
     claudeAccountChoices: [],
     codexAccountChoices: [],
+    sharedCodexLogin: false,
     enabledModels: { ...ALL_MODELS_ON },
     projectEnabledModels: {},
     defaultPermissionMode: '',
@@ -383,6 +385,7 @@ export function createRunStore() {
         state.discoveredModels = { claude: payload.claude_models ?? [], codex: payload.codex_models ?? [] }
         state.claudeAccountChoices = payload.claude_accounts ?? []
         state.codexAccountChoices = payload.codex_accounts ?? []
+        state.sharedCodexLogin = payload.shared_codex_login
         state.enabledModels = payload.enabled_models ?? { ...ALL_MODELS_ON }
         state.projectEnabledModels = payload.project_enabled_models ?? {}
         state.defaultPermissionMode = payload.default_permission_mode ?? ''
@@ -618,6 +621,7 @@ export function createRunStore() {
     state.runMeta = { engine: '', model: '', permissionMode: '', claudeAccountId: '', codexAccountId: '' }
     state.claudeAccountChoices = []
     state.codexAccountChoices = []
+    state.sharedCodexLogin = false
     state.enabledModels = { ...ALL_MODELS_ON }
     state.projectEnabledModels = {}
     state.defaultPermissionMode = ''

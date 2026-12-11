@@ -78,3 +78,16 @@ test('the switch toast follows what happened to the live process, for both engin
     }
   }
 })
+
+
+test('Codex can switch from the CLI login to a managed default without clearing the pick', () => {
+  const choices = [
+    { value: '', label: 'CLI', usageKey: 'codex' },
+    { value: 'work', label: 'Work', usageKey: 'codex:work' },
+  ]
+  const [cli, work] = accountMenuRows(choices, 'work', '', () => false, false)
+  assert.equal(cli.isCurrent, true)
+  assert.equal(work.isDefault, true)
+  assert.equal(work.pick, 'work')
+  assert.equal(accountMenuRows(choices, 'work', 'work', () => false, false)[0].pick, '')
+})
