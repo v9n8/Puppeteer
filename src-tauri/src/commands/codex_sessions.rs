@@ -26,6 +26,8 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use tauri::State;
 
+mod rollout_items;
+
 /// Feature switch for mirroring the Codex rollout store.
 pub(crate) const CODEX_MIRROR: &str = "sessions.mirror_codex";
 
@@ -282,8 +284,30 @@ fn map_function_call(name: &str, args: &Value) -> (String, Value) {
 /// from `response_item` `function_call`/`function_call_output`. Codex `reasoning`
 /// is encrypted (no plaintext) so it is omitted. Token usage is the last
 /// cumulative `token_count` (mapped like the live sidecar's `mapCodexUsage`).
+/// Newer CLIs write the conversation as `item_completed` items instead
+/// ([`rollout_items`]); a turn with the older text events keeps those, so a
+/// thread resumed across a CLI upgrade shows each turn once.
 pub(crate) fn parse_codex_rollout(file: &Path, project_path: &str) -> Option<ParsedTranscript> {
     let raw = fs::read_to_string(file).ok()?;
+    let records: Vec<Value> = raw
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect();
+    // Turns (counted by `task_started`) whose text is in the older events.
+    let mut legacy_turns = std::collections::HashSet::new();
+    let mut turn = 0usize;
+    for v in &records {
+        if rollout_items::is_turn_start(v) {
+            turn += 1;
+        } else if rollout_items::is_legacy_text(v) {
+            legacy_turns.insert(turn);
+        }
+    }
+    let mut turn = 0usize;
+    // `exec` wrappers left out: their outputs go too.
+    let mut hidden_calls = std::collections::HashSet::new();
 
     let mut log = String::new();
     let mut first_user: Option<String> = None;
@@ -296,15 +320,24 @@ pub(crate) fn parse_codex_rollout(file: &Path, project_path: &str) -> Option<Par
         log.push_str(&serde_json::to_string(&obj).unwrap_or_default());
         log.push('\n');
     };
+    // Drop a one-time <session-framing> seed Puppeteer prepended on resume — it
+    // is system framing, not the user's words.
+    let user_line = |text: &str| -> Option<(String, Value)> {
+        let text = crate::conductor::strip_session_framing(text).trim();
+        (!text.is_empty()).then(|| {
+            let line = serde_json::json!({
+                "type": "user",
+                "message": { "role": "user", "content": text },
+            });
+            (text.to_string(), line)
+        })
+    };
 
-    for line in raw.lines() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
+    for v in &records {
+        if rollout_items::is_turn_start(v) {
+            turn += 1;
         }
-        let Ok(v) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
+        let items_turn = !legacy_turns.contains(&turn);
         let payload = v.get("payload");
         // Capture cwd (project match) and a model id wherever they first appear.
         if let Some(p) = payload {
@@ -325,19 +358,25 @@ pub(crate) fn parse_codex_rollout(file: &Path, project_path: &str) -> Option<Par
                 let Some(p) = payload else { continue };
                 match p.get("type").and_then(|x| x.as_str()).unwrap_or("") {
                     "user_message" => {
-                        if let Some(text) = p.get("message").and_then(|x| x.as_str()) {
-                            // Drop a one-time <session-framing> seed Puppeteer prepended
-                            // on resume — it is system framing, not the user's words.
-                            let text = crate::conductor::strip_session_framing(text).trim();
-                            if !text.is_empty() {
-                                if first_user.is_none() {
-                                    first_user = Some(text.to_string());
+                        if let Some((text, line)) = p.get("message").and_then(|x| x.as_str()).and_then(user_line) {
+                            first_user.get_or_insert(text);
+                            push(line);
+                        }
+                    }
+                    "item_completed" if items_turn => {
+                        match p.get("item").and_then(rollout_items::translate) {
+                            Some(rollout_items::Item::User(text)) => {
+                                if let Some((text, line)) = user_line(&text) {
+                                    first_user.get_or_insert(text);
+                                    push(line);
                                 }
-                                push(serde_json::json!({
-                                    "type": "user",
-                                    "message": { "role": "user", "content": text },
-                                }));
                             }
+                            Some(rollout_items::Item::Agent(line)) => {
+                                turn_count += 1;
+                                push(line);
+                            }
+                            Some(rollout_items::Item::Lines(lines)) => lines.into_iter().for_each(&mut push),
+                            None => {}
                         }
                     }
                     "agent_message" => {
@@ -409,8 +448,23 @@ pub(crate) fn parse_codex_rollout(file: &Path, project_path: &str) -> Option<Par
                             ] },
                         }));
                     }
-                    // message (duplicates event_msg text) and reasoning (encrypted)
-                    // are intentionally skipped.
+                    "custom_tool_call" => {
+                        if rollout_items::is_shell_wrapper(p) {
+                            if let Some(id) = p.get("call_id").and_then(|x| x.as_str()) {
+                                hidden_calls.insert(id.to_string());
+                            }
+                        } else {
+                            push(rollout_items::custom_call_line(p));
+                        }
+                    }
+                    "custom_tool_call_output" => {
+                        let id = p.get("call_id").and_then(|x| x.as_str()).unwrap_or("");
+                        if !hidden_calls.contains(id) {
+                            push(rollout_items::custom_output_line(p));
+                        }
+                    }
+                    // message (duplicates the event_msg / item text) and reasoning
+                    // (encrypted; its summary comes with the item) are intentionally skipped.
                     _ => {}
                 }
             }
