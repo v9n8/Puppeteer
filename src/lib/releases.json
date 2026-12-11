@@ -1,5 +1,71 @@
 [
   {
+    "version": "2.2.0",
+    "date": "2026-12-11",
+    "items": [
+      {
+        "kind": "added",
+        "en": "Claude model pickers list the models your Claude CLI offers. Settings › Model reads that list without spending a request, and the phone's remote controller gets it too.",
+        "vi": "Chỗ chọn model Claude liệt kê đúng các model mà Claude CLI đưa ra. Settings › Model đọc danh sách này mà không tốn lượt hỏi, và controller từ xa trên điện thoại cũng nhận được."
+      },
+      {
+        "kind": "improved",
+        "en": "Checking whether an account can use a model is now its own action, per model or for every model that is on, and Settings › Model shows Turned off apart from Not usable.",
+        "vi": "Kiểm tra tài khoản có dùng được model hay không giờ là thao tác riêng, cho từng model hoặc mọi model đang bật, và Settings › Model tách Đang tắt khỏi Không dùng được."
+      },
+      {
+        "kind": "improved",
+        "en": "Codex commands show their output live in their card while they run.",
+        "vi": "Lệnh của Codex hiện output trực tiếp trong thẻ trong lúc chạy."
+      },
+      {
+        "kind": "improved",
+        "en": "Claude Sessions keep their process ready between messages more often, so the next message starts faster.",
+        "vi": "Session Claude giữ tiến trình sẵn sàng giữa các tin nhắn thường xuyên hơn, nên tin nhắn kế tiếp bắt đầu nhanh hơn."
+      },
+      {
+        "kind": "changed",
+        "en": "Agents must ask before AWS reads that print a secret, such as passwords, client secrets, environment variables or instance user data.",
+        "vi": "Agent phải hỏi trước khi đọc AWS có in ra secret, như mật khẩu, client secret, biến môi trường hay user data của instance."
+      },
+      {
+        "kind": "changed",
+        "en": "gh and glab api calls aimed at a host other than the account's are denied, so the account token stays on its own host.",
+        "vi": "Lệnh gh và glab api nhắm tới host khác host của tài khoản bị chặn, nên token tài khoản chỉ đi tới đúng host của nó."
+      },
+      {
+        "kind": "changed",
+        "en": "Remote Control can change only a fixed list of settings, never the node or sidecar paths, and can test only MCP servers saved on this machine, without seeing their output.",
+        "vi": "Remote Control chỉ đổi được một danh sách cài đặt cố định, không bao giờ đổi được đường dẫn node hay sidecar, và chỉ test được server MCP đã lưu trên máy này, không xem được output của chúng."
+      },
+      {
+        "kind": "changed",
+        "en": "Other programs on the same machine can no longer use a running Session's CLI accounts, and opening a Project folder never runs a file or app inside it.",
+        "vi": "Chương trình khác trên cùng máy không còn dùng được tài khoản CLI của Session đang chạy, và mở thư mục Project không bao giờ chạy file hay app bên trong."
+      },
+      {
+        "kind": "fixed",
+        "en": "Starting Puppeteer from a Session's terminal no longer makes New session resume that Session or reuse its Model, Effort or permission mode.",
+        "vi": "Mở Puppeteer từ terminal của một Session không còn làm Session mới tiếp tục Session đó hay dùng lại Model, Effort hoặc chế độ quyền của nó."
+      },
+      {
+        "kind": "fixed",
+        "en": "Turns added at a terminal while Puppeteer keeps a Session ready are no longer lost, and the Session's log keeps its Quote cards, Rewind markers and results.",
+        "vi": "Lượt thêm ở terminal trong lúc Puppeteer giữ Session sẵn sàng không còn bị mất, và log của Session giữ nguyên thẻ Quote, mốc Rewind và kết quả."
+      },
+      {
+        "kind": "fixed",
+        "en": "A Codex command you allow after declining it once is no longer shown as rejected.",
+        "vi": "Lệnh Codex bạn cho phép sau khi đã từ chối một lần không còn bị hiện là bị từ chối."
+      },
+      {
+        "kind": "fixed",
+        "en": "Codex text no longer shows broken characters in Vietnamese, CJK or emoji, and large output from gh, aws and other CLI tools is no longer cut off.",
+        "vi": "Chữ của Codex không còn lỗi ký tự với tiếng Việt, CJK hay emoji, và output lớn từ gh, aws cùng các tool CLI khác không còn bị cắt."
+      }
+    ]
+  },
+  {
     "version": "2.1.0",
     "date": "2026-12-10",
     "items": [

@@ -6,6 +6,44 @@ What changed in each Puppeteer release, newest first. Each line is in English, w
 
 Những gì thay đổi qua từng bản Puppeteer, bản mới nhất ở trên. Mỗi dòng có tiếng Anh, tiếng Việt ở ngay bên dưới.
 
+## 2.2.0 — 2026-12-11
+
+### New · Mới
+
+- Claude model pickers list the models your Claude CLI offers. Settings › Model reads that list without spending a request, and the phone's remote controller gets it too.
+  - Chỗ chọn model Claude liệt kê đúng các model mà Claude CLI đưa ra. Settings › Model đọc danh sách này mà không tốn lượt hỏi, và controller từ xa trên điện thoại cũng nhận được.
+
+### Improved · Cải thiện
+
+- Checking whether an account can use a model is now its own action, per model or for every model that is on, and Settings › Model shows Turned off apart from Not usable.
+  - Kiểm tra tài khoản có dùng được model hay không giờ là thao tác riêng, cho từng model hoặc mọi model đang bật, và Settings › Model tách Đang tắt khỏi Không dùng được.
+- Codex commands show their output live in their card while they run.
+  - Lệnh của Codex hiện output trực tiếp trong thẻ trong lúc chạy.
+- Claude Sessions keep their process ready between messages more often, so the next message starts faster.
+  - Session Claude giữ tiến trình sẵn sàng giữa các tin nhắn thường xuyên hơn, nên tin nhắn kế tiếp bắt đầu nhanh hơn.
+
+### Changed · Thay đổi
+
+- Agents must ask before AWS reads that print a secret, such as passwords, client secrets, environment variables or instance user data.
+  - Agent phải hỏi trước khi đọc AWS có in ra secret, như mật khẩu, client secret, biến môi trường hay user data của instance.
+- gh and glab api calls aimed at a host other than the account's are denied, so the account token stays on its own host.
+  - Lệnh gh và glab api nhắm tới host khác host của tài khoản bị chặn, nên token tài khoản chỉ đi tới đúng host của nó.
+- Remote Control can change only a fixed list of settings, never the node or sidecar paths, and can test only MCP servers saved on this machine, without seeing their output.
+  - Remote Control chỉ đổi được một danh sách cài đặt cố định, không bao giờ đổi được đường dẫn node hay sidecar, và chỉ test được server MCP đã lưu trên máy này, không xem được output của chúng.
+- Other programs on the same machine can no longer use a running Session's CLI accounts, and opening a Project folder never runs a file or app inside it.
+  - Chương trình khác trên cùng máy không còn dùng được tài khoản CLI của Session đang chạy, và mở thư mục Project không bao giờ chạy file hay app bên trong.
+
+### Fixed · Đã sửa
+
+- Starting Puppeteer from a Session's terminal no longer makes New session resume that Session or reuse its Model, Effort or permission mode.
+  - Mở Puppeteer từ terminal của một Session không còn làm Session mới tiếp tục Session đó hay dùng lại Model, Effort hoặc chế độ quyền của nó.
+- Turns added at a terminal while Puppeteer keeps a Session ready are no longer lost, and the Session's log keeps its Quote cards, Rewind markers and results.
+  - Lượt thêm ở terminal trong lúc Puppeteer giữ Session sẵn sàng không còn bị mất, và log của Session giữ nguyên thẻ Quote, mốc Rewind và kết quả.
+- A Codex command you allow after declining it once is no longer shown as rejected.
+  - Lệnh Codex bạn cho phép sau khi đã từ chối một lần không còn bị hiện là bị từ chối.
+- Codex text no longer shows broken characters in Vietnamese, CJK or emoji, and large output from gh, aws and other CLI tools is no longer cut off.
+  - Chữ của Codex không còn lỗi ký tự với tiếng Việt, CJK hay emoji, và output lớn từ gh, aws cùng các tool CLI khác không còn bị cắt.
+
 ## 2.1.0 — 2026-12-10
 
 ### New · Mới
