@@ -614,12 +614,18 @@ async fn upsert_session_run_once(
     }
     drop(gate);
 
-    // New session. Defer if a run is mid-flight here (its session_id may be
-    // pending) so the watcher doesn't import a duplicate of a still-initializing
-    // run.
+    // New session. Defer while a run of this engine is mid-flight here without
+    // its session_id yet (a new run or a fork before `system`/`init`), so the
+    // watcher doesn't import a duplicate of a still-initializing run. A run of
+    // the other engine, or one that already knows its session, cannot be this
+    // transcript: deferring on it held an external CLI session back for as long
+    // as that run worked.
     if defer_when_busy {
-        let running: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM runs WHERE project_id = ? AND status = 'running'")
+        let running: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM runs WHERE project_id = ? AND engine = ? AND status = 'running' AND session_id IS NULL",
+        )
             .bind(project_id)
+            .bind(engine)
             .fetch_one(db)
             .await
             .map_err(|e| e.to_string())?;
@@ -1059,3 +1065,7 @@ mod tests {
 #[cfg(test)]
 #[path = "sessions_activity_tests.rs"]
 mod activity_tests;
+
+#[cfg(test)]
+#[path = "sessions_defer_tests.rs"]
+mod defer_tests;
