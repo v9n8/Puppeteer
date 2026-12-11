@@ -21,7 +21,7 @@ pub(crate) async fn start_run_inner(
     // Load run + project info
     let run_row = sqlx::query(
         "SELECT r.id, r.project_id, r.type, r.ref_number, r.input_path, r.output_path, r.engine, r.status, r.claude_account_id,
-                r.codex_account_id, r.codex_use_cli_login, r.system_instruction, r.worktree_path, r.style, r.model, r.effort, r.role, p.path as project_path
+                r.codex_account_id, r.system_instruction, r.worktree_path, r.style, r.model, r.effort, r.role, p.path as project_path
          FROM runs r
          JOIN projects p ON p.id = r.project_id
          WHERE r.id = ?",
@@ -38,11 +38,7 @@ pub(crate) async fn start_run_inner(
     let status: String = run_row.get("status");
     let project_path: String = run_row.get("project_path");
     let existing_claude_account_id: Option<String> = run_row.get("claude_account_id");
-    let existing_codex_account_id: Option<String> = if run_row.get::<bool, _>("codex_use_cli_login") {
-        Some(String::new())
-    } else {
-        run_row.get("codex_account_id")
-    };
+    let existing_codex_account_id: Option<String> = run_row.get("codex_account_id");
     let stored_instruction: Option<String> = run_row.get("system_instruction");
     let existing_style: Option<String> = run_row.get("style");
     let existing_model: Option<String> = run_row.get("model");
@@ -163,8 +159,8 @@ pub(crate) async fn start_run_inner(
         crate::runs::account_snapshot::write(db, &payload.run_id, crate::runs::account_switch::Engine::Claude, &acct.id).await?;
     }
     // The Codex account, in the same order, snapshotted the same way. None =
-    // the shared `~/.codex` login, which the run then keeps on resume. An
-    // unpinned start lets the auto-balancer refresh the default first.
+    // no Codex account at all, so the global `~/.codex`. An unpinned start lets
+    // the auto-balancer refresh the default first.
     let codex_account = if engine == "claude" {
         None
     } else {

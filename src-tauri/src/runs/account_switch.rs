@@ -224,7 +224,7 @@ pub async fn stop_if_switched(db: &Db, registry: &RunRegistry, run_id: &str, gen
         }
         "codex" => {
             // The same resolution resume spawns with, so both agree.
-            let Ok(account) = crate::commands::runs::run_codex_account(db, codex_explicit.as_deref()).await else {
+            let Ok(account) = crate::commands::runs::run_codex_account(db, project_id.as_deref(), codex_explicit.as_deref()).await else {
                 return SwitchOutcome::Applied;
             };
             (Engine::Codex, account.map(|a| a.id))

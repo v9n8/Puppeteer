@@ -237,7 +237,7 @@ export const useMcpServersStore = defineStore('mcpServers', () => {
       text,
       engine: target.engine,
       model: target.model,
-      accountId: target.engine === 'codex' ? target.accountId : target.accountId || null,
+      accountId: target.accountId || null,
     })
   }
 

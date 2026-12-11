@@ -39,17 +39,17 @@ test('an expired login is locked: never a pick, even as the default', () => {
   assert.equal(rows[2].pick, null)
 })
 
-test('Codex: the shared login ("") is the default and the run with no pick sits on it', () => {
+test('Codex works like Claude: the run with no pick sits on the default account', () => {
   const codex = [
-    { value: '', label: 'Shared Codex login', usageKey: 'codex' },
     { value: 'x1', label: 'Team', usageKey: 'codex:x1' },
+    { value: 'x2', label: 'Home', usageKey: 'codex:x2' },
   ]
-  let rows = accountMenuRows(codex, '', '')
-  assert.deepEqual(marks(rows), [':✓★', 'x1:'])
-  assert.equal(rows[0].pick, null)
-  rows = accountMenuRows(codex, '', 'x1')
-  assert.deepEqual(marks(rows), [':★', 'x1:✓'])
-  assert.equal(rows[0].pick, '')
+  let rows = accountMenuRows(codex, 'x1', '')
+  assert.deepEqual(marks(rows), ['x1:✓★', 'x2:'])
+  assert.equal(rows[1].pick, 'x2')
+  rows = accountMenuRows(codex, 'x1', 'x2')
+  assert.deepEqual(marks(rows), ['x1:★', 'x2:✓'])
+  assert.equal(rows[0].pick, '', 'back to the default clears the pick')
 })
 
 test('the one login there is (value null) is current, not a default and not a choice', () => {
@@ -77,17 +77,4 @@ test('the switch toast follows what happened to the live process, for both engin
       assert.ok(vi[leaf], `vi ${key}`)
     }
   }
-})
-
-
-test('Codex can switch from the CLI login to a managed default without clearing the pick', () => {
-  const choices = [
-    { value: '', label: 'CLI', usageKey: 'codex' },
-    { value: 'work', label: 'Work', usageKey: 'codex:work' },
-  ]
-  const [cli, work] = accountMenuRows(choices, 'work', '', () => false, false)
-  assert.equal(cli.isCurrent, true)
-  assert.equal(work.isDefault, true)
-  assert.equal(work.pick, 'work')
-  assert.equal(accountMenuRows(choices, 'work', 'work', () => false, false)[0].pick, '')
 })

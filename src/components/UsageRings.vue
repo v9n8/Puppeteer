@@ -1,10 +1,9 @@
 <script setup lang="ts">
 // Plan usage on the session status bar (UX-23, replaces BudgetBadge): a usage
-// row per Claude account (or the single global Claude snapshot when no
-// accounts are set up), the shared Codex login and each Codex account (UX-41),
-// drawn as one block (UsageSummary, DS-1). An account's row shows even before
-// it has plan data (lib/usageRing visibleUsageRings); the global Claude and
-// shared Codex rows wait for theirs unless the Session runs on them. This
+// row per Claude account and per Codex account (UX-41), or each engine's single
+// global snapshot while it has no account, drawn as one block (UsageSummary,
+// DS-1). An account's row shows even before it has plan data (lib/usageRing
+// visibleUsageRings); the global rows wait for theirs unless the Session runs on them. This
 // component also keeps the numbers fresh and raises the quota warning toast
 // (UX-13), so both stop while the bar hides usage.
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -101,9 +100,11 @@ const rows = computed<UsageRow[]>(() => {
       },
     }
   })
-  const cli: UsageRow = {
+  // As for Claude: the global login's ring only while there is no account.
+  if (codexAccountRows.length) return [...claudeRows, ...codexAccountRows]
+  return [...claudeRows, {
     key: 'codex',
-    label: t('settings.accounts.sharedCodex'),
+    label: 'Codex',
     engine: 'Codex',
     windows: usageWindows(snapshots.value.codex, now.value),
     capturedAt: snapshots.value.codex?.captured_at ?? null,
@@ -114,8 +115,7 @@ const rows = computed<UsageRow[]>(() => {
       await budget.refreshCodexPlanUsage({ reason: 'manual', force: true })
       await loadSnapshot('codex')
     },
-  }
-  return [...claudeRows, ...(codexAccounts.sharedLoginVisible ? [cli] : []), ...codexAccountRows]
+  }]
 })
 
 const visibleRows = computed(() => visibleUsageRings(rows.value, props.currentKey))

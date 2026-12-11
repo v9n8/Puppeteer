@@ -81,13 +81,11 @@ impl BalanceEngine {
         }
     }
 
-    /// One transaction per engine, so there is never a second default row. The
-    /// balancer always names a managed account: it never hands the Codex
-    /// default back to the shared `~/.codex` login.
+    /// One transaction per engine, so there is never a second default row.
     async fn set_default(self, db: &Db, id: &str) -> Result<(), String> {
         match self {
             Self::Claude => claude_accounts::set_default_claude_account_inner(db, id).await,
-            Self::Codex => codex_accounts::set_default_account(db, Some(id)).await,
+            Self::Codex => codex_accounts::set_default_account(db, id).await,
         }
     }
 }
@@ -405,11 +403,10 @@ pub fn plan_usage_engine(is_codex: bool) -> BalanceEngine {
 
 /// A new Codex run follows the default only with no account of its own (a
 /// user pick, a fork copy, a conductor's, a rerun's snapshot) and no project
-/// link. A link to a deleted account is pinned too: it resolves to the shared
-/// login, not the default.
+/// link. A link to a deleted account is pinned too: it resolves to the global
+/// `~/.codex`, not the default.
 async fn is_unpinned_codex_start(db: &Db, project_id: &str, run_account_id: Option<&str>) -> bool {
-    run_account_id != Some("")
-        && run_account_id.map(str::trim).filter(|v| !v.is_empty()).is_none()
+    run_account_id.map(str::trim).filter(|v| !v.is_empty()).is_none()
         && codex_accounts::project_account_id(db, project_id).await.is_none()
 }
 
@@ -435,7 +432,7 @@ pub(crate) async fn refresh_before_codex_start(
     }
 }
 
-/// A new Codex run's account: run → project → default → shared login, with
+/// A new Codex run's account: run → project → default → global `~/.codex`, with
 /// the default refreshed first for an unpinned start.
 pub(crate) async fn codex_start_account(
     app: &AppHandle,

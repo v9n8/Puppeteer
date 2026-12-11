@@ -82,7 +82,6 @@ fn everything_else_is_available_over_ipc() {
         "login_claude_account",
         "submit_claude_login_code",
         "list_codex_accounts",
-        "has_shared_codex_login",
         "get_codex_balance",
         "login_codex_account",
         "delete_codex_account",

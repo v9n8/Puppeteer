@@ -226,6 +226,7 @@
   "runSettingsTitle": "Tùy chọn run — đang dùng {engine}",
   "runSettingsMenu": "Tùy chọn run",
   "globalClaudeAccount": "Global ~/.claude",
+  "globalCodexAccount": "Global ~/.codex",
   "missingClaudeAccount": "Tài khoản Claude đã bị xóa",
   "claudeAccountUpdated": "Đã đổi tài khoản Claude cho run này",
   "claudeAccountUpdatedNextTurn": "Đã đổi tài khoản Claude cho run này. Áp dụng từ lượt sau.",
@@ -243,8 +244,7 @@
     "expiredShort": "Hết hạn",
     "chipTitle": "Tài khoản: {account} — bấm để đổi tài khoản",
     "fiveHour": "5h",
-    "week": "Tuần",
-    "sharedCodexLogin": "Đăng nhập của Codex CLI (~/.codex)"
+    "week": "Tuần"
   },
   "quotaNotice": {
     "title": "{account} sắp hết gói",

@@ -31,12 +31,7 @@ export function useQuotaNotice(
   async function quotaFacts(engine: string): Promise<QuotaFacts | null> {
     if (!currentRun.value || currentRun.value.engine !== engine) return null
     const accounts: QuotaAccount[] = engine === 'codex'
-      ? [
-          ...(codexStore.sharedAuthFile
-            ? [{ value: '', label: t('run.accountMenu.sharedCodexLogin'), usageKey: 'codex' }]
-            : []),
-          ...codexStore.accounts.map((acc) => ({ value: acc.id, label: acc.label, usageKey: `codex:${acc.id}` })),
-        ]
+      ? codexStore.accounts.map((acc) => ({ value: acc.id, label: acc.label, usageKey: `codex:${acc.id}` }))
       : claudeStore.accounts.map((acc) => ({ value: acc.id, label: acc.label, usageKey: `claude:${acc.id}` }))
     const currentKey = runUsageKey(engine)
     await Promise.all([...new Set([currentKey, ...accounts.map((acc) => acc.usageKey)])].map(chips.loadUsage))
@@ -51,7 +46,7 @@ export function useQuotaNotice(
     )
     if (!parts) return null
     const account = accounts.find((acc) => acc.usageKey === currentKey)?.label
-      ?? (engine === 'codex' ? (codexStore.sharedLoginVisible ? t('run.accountMenu.sharedCodexLogin') : 'Codex') : t('run.globalClaudeAccount'))
+      ?? (engine === 'codex' ? t('run.globalCodexAccount') : t('run.globalClaudeAccount'))
     return { account, parts }
   }
 

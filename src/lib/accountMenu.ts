@@ -4,7 +4,7 @@
 
 /** One account the menu offers (useRunComposer `accountChoices`). */
 export interface AccountChoice {
-  /** The id to save; '' is the shared Codex login; null = the one login there is, not a choice. */
+  /** The id to save; null = the one login there is (no account set up), not a choice. */
   value: string | null
   label: string
   /** The usage row key (`claude:<id>`, `codex`, …), null when it has none. */
@@ -20,26 +20,24 @@ export interface AccountMenuRow extends AccountChoice {
 }
 
 /**
- * `defaultId`: the account a run with no pick runs on (Claude: the Project's,
- * else the global default; Codex: the app default). `selectedId`: the
+ * `defaultId`: the account a run with no pick runs on (the Project's, else the
+ * global default, for either engine). `selectedId`: the
  * run's own pick, '' when it has none. A run with no pick sits on the ★ row,
  * so clicking that row changes nothing; from another account it saves '' (the
- * run follows the default again). Codex passes its resolved account, where
- * an empty id explicitly picks the CLI login.
+ * run follows the default again, as the old "Default" row did).
  */
 export function accountMenuRows(
   choices: readonly AccountChoice[],
   defaultId: string,
   selectedId: string,
   isExpired: (usageKey: string | null) => boolean = () => false,
-  followsDefault = true,
 ): AccountMenuRow[] {
-  const current = followsDefault ? selectedId || defaultId : selectedId
+  const current = selectedId || defaultId
   return choices.map((c) => {
     const isDefault = c.value !== null && c.value === defaultId
     const isCurrent = c.value === null || c.value === current
     const expired = isExpired(c.usageKey)
-    const pick = isCurrent || expired ? null : followsDefault && isDefault ? '' : c.value
+    const pick = isCurrent || expired ? null : isDefault ? '' : c.value
     return { ...c, isDefault, isCurrent, expired, pick }
   })
 }

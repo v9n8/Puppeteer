@@ -15,18 +15,21 @@ import { useRunSession } from './useRunSession'
 const { t } = useI18n()
 const {
   features, contextTokens, currentStatus, connectionGroups,
-  currentRun, effectiveEngine, effectiveProjectClaudeAccountId, codexStore,
+  currentRun, effectiveEngine, effectiveProjectClaudeAccountId, effectiveProjectCodexAccountId,
 } = useRunSession()
 
 // The usage block leads with the account the account chip shows (DS-1).
 const usageCurrentKey = computed(() =>
-  currentUsageKey(currentRun.value, { engine: effectiveEngine.value, claudeAccountId: effectiveProjectClaudeAccountId.value }),
+  currentUsageKey(currentRun.value, {
+    engine: effectiveEngine.value,
+    claudeAccountId: effectiveProjectClaudeAccountId.value,
+    codexAccountId: effectiveProjectCodexAccountId.value,
+  }),
 )
-// ★: the Claude account a run with no pick gets, and the shared Codex login
-// once there are Codex accounts to pick instead.
+// ★: the account of each engine a run with no pick gets.
 const usageDefaultKeys = computed(() => [
   ...(effectiveProjectClaudeAccountId.value ? [`claude:${effectiveProjectClaudeAccountId.value}`] : []),
-  ...(codexStore.accounts.length > 0 ? ['codex'] : []),
+  ...(effectiveProjectCodexAccountId.value ? [`codex:${effectiveProjectCodexAccountId.value}`] : []),
 ])
 
 const started = computed(() => currentStatus.value !== 'fetched')

@@ -6,7 +6,6 @@
 // SettingsView fetches both account stores before showing the sections.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useEventListener } from '@vueuse/core'
 import { backendErrorText } from '@/lib/backendError'
 import { ArrowRightLeft, LogIn, Pencil, Plus, Star, Trash2, UserCircle } from 'lucide-vue-next'
 import { Badge, Banner, Button, Card, InfoTip, Input, ToggleSwitch } from '@/components/ui'
@@ -32,7 +31,6 @@ const { settings, loading } = useSettingsForm()
 const claudeStore = useClaudeAccountsStore()
 const codexStore = useCodexAccountsStore()
 const login = useAccountLogin()
-useEventListener(window, 'focus', () => void codexStore.refreshSharedLogin())
 
 const addOpen = ref(false)
 
@@ -41,9 +39,6 @@ const rows = computed(() => accountRows({
   claudeBudgets: claudeStore.budgets,
   codex: codexStore.accounts,
   codexBudgets: codexStore.budgets,
-  sharedCodexAuthFile: codexStore.sharedAuthFile,
-  sharedCodexLabel: t('settings.accounts.sharedCodex'),
-  sharedCodexUsage: budget.codexStatus,
 }))
 
 // The account whose label the rename dialog edits (V3-60).
@@ -58,7 +53,6 @@ const validations = ref<Record<string, { logged_in: boolean; email: string | nul
 function statusTone(status: string | null): string {
   switch (status) {
     case 'ready': return 'text-success'
-    case 'auth_file_missing':
     case 'needs_login': return 'text-warning'
     case 'error': return 'text-destructive'
     default: return 'text-muted-foreground'
@@ -75,7 +69,6 @@ function startEdit(row: AccountRow) {
 }
 
 async function saveEdit(row: AccountRow, label: string) {
-  if (!row.id) return
   renameBusy.value = true
   renameError.value = null
   try {
@@ -90,14 +83,12 @@ async function saveEdit(row: AccountRow, label: string) {
 }
 
 function signIn(row: AccountRow) {
-  if (!row.id) return
   errors.value[row.key] = ''
   delete validations.value[row.key]
   void login.start(row.kind, row.id)
 }
 
 async function validate(row: AccountRow) {
-  if (!row.id) return
   busy.value = row.key
   errors.value[row.key] = ''
   delete validations.value[row.key]
@@ -113,7 +104,7 @@ async function validate(row: AccountRow) {
 
 async function setDefault(row: AccountRow) {
   try {
-    if (row.kind === 'claude' && row.id) {
+    if (row.kind === 'claude') {
       await claudeStore.setDefault(row.id)
       // The desktop badge follows the default account — refresh it now.
       budget.refresh()
@@ -126,7 +117,6 @@ async function setDefault(row: AccountRow) {
 }
 
 async function remove(row: AccountRow) {
-  if (!row.id) return
   const claude = row.kind === 'claude'
   if (!(await confirm({
     title: claude ? t('settings.claude.deleteTitle') : t('settings.accounts.deleteCodexTitle'),
@@ -239,7 +229,6 @@ onMounted(() => {
                 {{ row.kind === 'claude' ? t('settings.accounts.typeClaude') : t('settings.accounts.typeCodex') }}
               </Badge>
               <span class="text-sm font-medium truncate" :title="row.label">{{ row.label }}</span>
-              <InfoTip v-if="!row.id" :text="t('settings.accounts.sharedCodexHint')" />
               <span
                 v-if="row.isDefault"
                 class="inline-flex shrink-0 items-center gap-0.5 text-2xs text-primary font-medium"
@@ -250,7 +239,7 @@ onMounted(() => {
             </div>
             <div class="text-2xs truncate" :class="statusTone(row.status)">
               <template v-if="row.status">{{ t(`settings.claude.status.${row.status}`) }}</template>
-              <span v-if="login.running(row.kind, row.id ?? '')" class="text-muted-foreground"> · {{ t('settings.claude.waitingLogin') }}</span>
+              <span v-if="login.running(row.kind, row.id)" class="text-muted-foreground"> · {{ t('settings.claude.waitingLogin') }}</span>
               <span v-if="row.detail" class="text-muted-foreground" :title="row.detail">{{ row.status ? ' · ' : '' }}{{ row.detail }}</span>
               <span
                 v-if="row.usage"
@@ -265,43 +254,41 @@ onMounted(() => {
             </div>
           </div>
           <div class="flex items-center gap-1 shrink-0">
-            <template v-if="row.id">
-              <Button
-                variant="outline"
-                size="xs"
-                :disabled="busy === row.key"
-                @click="validate(row)"
-              >
-                {{ busy === row.key ? '…' : t('settings.claude.validate') }}
-              </Button>
-              <Button
-                v-if="login.running(row.kind, row.id)"
-                variant="outline"
-                size="xs"
-                @click="login.cancel(row.kind, row.id)"
-              >
-                {{ t('common.cancel') }}
-              </Button>
-              <Button
-                v-else-if="row.status !== 'ready'"
-                variant="outline"
-                size="xs"
-                @click="signIn(row)"
-              >
-                <LogIn class="h-3 w-3" />
-                {{ t('settings.claude.login') }}
-              </Button>
-              <Button
-                v-else
-                variant="ghost"
-                size="icon-sm"
-                :title="t('settings.accounts.signInAgain')"
-                :aria-label="t('settings.accounts.signInAgain')"
-                @click="signIn(row)"
-              >
-                <LogIn class="h-3.5 w-3.5" />
-              </Button>
-            </template>
+            <Button
+              variant="outline"
+              size="xs"
+              :disabled="busy === row.key"
+              @click="validate(row)"
+            >
+              {{ busy === row.key ? '…' : t('settings.claude.validate') }}
+            </Button>
+            <Button
+              v-if="login.running(row.kind, row.id)"
+              variant="outline"
+              size="xs"
+              @click="login.cancel(row.kind, row.id)"
+            >
+              {{ t('common.cancel') }}
+            </Button>
+            <Button
+              v-else-if="row.status !== 'ready'"
+              variant="outline"
+              size="xs"
+              @click="signIn(row)"
+            >
+              <LogIn class="h-3 w-3" />
+              {{ t('settings.claude.login') }}
+            </Button>
+            <Button
+              v-else
+              variant="ghost"
+              size="icon-sm"
+              :title="t('settings.accounts.signInAgain')"
+              :aria-label="t('settings.accounts.signInAgain')"
+              @click="signIn(row)"
+            >
+              <LogIn class="h-3.5 w-3.5" />
+            </Button>
             <Button
               v-if="!row.isDefault"
               variant="ghost"
@@ -312,36 +299,34 @@ onMounted(() => {
             >
               <Star class="h-3.5 w-3.5" />
             </Button>
-            <template v-if="row.id">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                :title="t('common.edit')"
-                :aria-label="t('common.edit')"
-                @click="startEdit(row)"
-              >
-                <Pencil class="h-3.5 w-3.5" />
-              </Button>
-              <Button
-                variant="destructive-ghost"
-                size="icon-sm"
-                :title="t('common.delete')"
-                :aria-label="t('common.delete')"
-                @click="remove(row)"
-              >
-                <Trash2 class="h-3.5 w-3.5" />
-              </Button>
-            </template>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              :title="t('common.edit')"
+              :aria-label="t('common.edit')"
+              @click="startEdit(row)"
+            >
+              <Pencil class="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="destructive-ghost"
+              size="icon-sm"
+              :title="t('common.delete')"
+              :aria-label="t('common.delete')"
+              @click="remove(row)"
+            >
+              <Trash2 class="h-3.5 w-3.5" />
+            </Button>
           </div>
         </div>
 
         <AccountLoginProgress
-          v-if="row.id && login.runs[row.key] && login.runs[row.key].state !== 'cancelled'"
+          v-if="login.runs[row.key] && login.runs[row.key].state !== 'cancelled'"
           :kind="row.kind"
           :run="login.runs[row.key]"
-          @submit-code="login.submitCode(row.id!, $event)"
-          @use-device-code="login.start(row.kind, row.id!, true)"
-          @retry="login.start(row.kind, row.id!, login.runs[row.key].deviceAuth)"
+          @submit-code="login.submitCode(row.id, $event)"
+          @use-device-code="login.start(row.kind, row.id, true)"
+          @retry="login.start(row.kind, row.id, login.runs[row.key].deviceAuth)"
         />
         <Banner v-else-if="validations[row.key]?.logged_in" tone="success">
           <div class="font-medium text-success">{{ t('settings.claude.validReady') }}</div>

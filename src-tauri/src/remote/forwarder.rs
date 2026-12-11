@@ -627,7 +627,6 @@ pub async fn send_engine_model_options(
         codex_models: codex.into_iter().map(to_wire).collect(),
         claude_accounts,
         codex_accounts: super::run_account::codex_choices(db).await,
-        shared_codex_login: crate::commands::codex_shared_login::has_shared_codex_login(),
         enabled_models: crate::model_policy::wire(db).await,
         project_enabled_models: crate::model_policy::wire_projects(db).await,
         default_permission_mode: Some(default_mode),

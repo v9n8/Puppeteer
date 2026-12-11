@@ -26,13 +26,14 @@ pub async fn set_run_codex_account_inner(
         let v = v.trim().to_string();
         (!v.is_empty()).then_some(v)
     });
-    let row = sqlx::query("SELECT engine, status, session_id, transcript_path FROM runs WHERE id = ?")
+    let row = sqlx::query("SELECT engine, status, session_id, transcript_path, project_id FROM runs WHERE id = ?")
         .bind(&run_id)
         .fetch_one(db)
         .await
         .map_err(|e| e.to_string())?;
     let engine: String = row.get("engine");
     let status: String = row.get("status");
+    let project_id: String = row.get("project_id");
     if engine != "codex" {
         // A session that never started takes its engine from the model picked
         // for its first message (`start_run`), so a Codex pick made after
@@ -40,17 +41,18 @@ pub async fn set_run_codex_account_inner(
         if status != "fetched" {
             return Err("Only Codex runs can use Codex accounts".to_string());
         }
-        run_codex_account(db, account_id.as_deref()).await?;
-        sqlx::query("UPDATE runs SET codex_account_id = ?, codex_use_cli_login = ? WHERE id = ?")
+        run_codex_account(db, Some(&project_id), account_id.as_deref()).await?;
+        sqlx::query("UPDATE runs SET codex_account_id = ? WHERE id = ?")
             .bind(&account_id)
-            .bind(account_id.is_none())
             .bind(&run_id)
             .execute(db)
             .await
             .map_err(|e| e.to_string())?;
         return Ok(SwitchOutcome::Applied);
     }
-    let account = run_codex_account(db, account_id.as_deref()).await?;
+    // `None` = follow project → default: mirror into the home the next turn
+    // really uses, as for Claude.
+    let account = run_codex_account(db, Some(&project_id), account_id.as_deref()).await?;
 
     let session_id: Option<String> = row.get("session_id");
     let mirrored = match session_id.as_deref().filter(|_| status != "running") {
@@ -69,14 +71,11 @@ pub async fn set_run_codex_account_inner(
 
     let query = match &mirrored {
         Some(path) => sqlx::query(
-            "UPDATE runs SET codex_account_id = ?, codex_use_cli_login = ?, transcript_path = ?, transcript_synced_size = NULL WHERE id = ?",
+            "UPDATE runs SET codex_account_id = ?, transcript_path = ?, transcript_synced_size = NULL WHERE id = ?",
         )
         .bind(&account_id)
-        .bind(account_id.is_none())
         .bind(path.to_string_lossy().into_owned()),
-        None => sqlx::query("UPDATE runs SET codex_account_id = ?, codex_use_cli_login = ? WHERE id = ?")
-            .bind(&account_id)
-            .bind(account_id.is_none()),
+        None => sqlx::query("UPDATE runs SET codex_account_id = ? WHERE id = ?").bind(&account_id),
     };
     query.bind(&run_id).execute(db).await.map_err(|e| e.to_string())?;
 
@@ -188,7 +187,7 @@ mod tests {
         drain.await.unwrap();
 
         // The resume spawns with c2's home.
-        let account = run_codex_account(&db, row_account(&db).await.as_deref()).await.unwrap();
+        let account = run_codex_account(&db, Some("p1"), row_account(&db).await.as_deref()).await.unwrap();
         let mut cmd = Command::new("codex");
         crate::runs::sidecar::apply_codex_home(&mut cmd, account.as_ref().map(|a| a.home_dir.as_str()));
         let codex_home = cmd.as_std().get_envs().find(|(k, _)| *k == "CODEX_HOME").and_then(|(_, v)| v);

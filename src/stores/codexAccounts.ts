@@ -2,13 +2,12 @@ import { defineStore } from 'pinia'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
 import { startAccountsSync } from '@/lib/accountsSync'
-import { computed, ref } from 'vue'
-import { showSharedCodexLogin } from '@/lib/engineAccounts'
+import { ref } from 'vue'
 import type { AccountBudget, BalanceRecommendation } from '@/stores/claudeAccounts'
 
 // Codex (ChatGPT) accounts, each signed in with `codex login` under its own
-// CODEX_HOME. No account is the default until the user picks one: Codex runs
-// then use the shared `~/.codex` login.
+// CODEX_HOME. As for Claude, the first account added is the default; the global
+// `~/.codex` login is used only while there is no account.
 export interface CodexAccount {
   id: string
   label: string
@@ -30,8 +29,6 @@ export interface CodexValidation {
 
 export const useCodexAccountsStore = defineStore('codexAccounts', () => {
   const accounts = ref<CodexAccount[]>([])
-  const sharedAuthFile = ref<boolean | null>(null)
-  const sharedLoginVisible = computed(() => showSharedCodexLogin(accounts.value, sharedAuthFile.value))
   // Latest auto-balance verdict (which account should be default + the spread).
   const balance = ref<BalanceRecommendation | null>(null)
   const loading = ref(false)
@@ -53,22 +50,13 @@ export const useCodexAccountsStore = defineStore('codexAccounts', () => {
     loading.value = true
     error.value = null
     try {
-      const [list] = await Promise.all([invoke<CodexAccount[]>('list_codex_accounts'), refreshSharedLogin()])
-      accounts.value = list
+      accounts.value = await invoke<CodexAccount[]>('list_codex_accounts')
       await Promise.all(accounts.value.map(a => fetchBudget(a.id)))
       await fetchBalance()
     } catch (e) {
       error.value = String(e)
     } finally {
       loading.value = false
-    }
-  }
-
-  async function refreshSharedLogin() {
-    try {
-      sharedAuthFile.value = await invoke<boolean>('has_shared_codex_login')
-    } catch {
-      // Older Hosts may not provide this status.
     }
   }
 
@@ -107,7 +95,7 @@ export const useCodexAccountsStore = defineStore('codexAccounts', () => {
   }
 
   // Every account once per app session (the startup probe covers only the
-  // shared ~/.codex login), one at a time. See the Claude store.
+  // global ~/.codex login), one at a time. See the Claude store.
   let usageProbed = false
   async function probeAccountsUsageOnce(): Promise<void> {
     if (usageProbed) return
@@ -132,8 +120,7 @@ export const useCodexAccountsStore = defineStore('codexAccounts', () => {
     await fetch()
   }
 
-  /** `null` clears the default: Codex runs go back to the shared `~/.codex` login. */
-  async function setDefault(id: string | null): Promise<void> {
+  async function setDefault(id: string): Promise<void> {
     await invoke('set_default_codex_account', { id })
     await fetch()
   }
@@ -159,7 +146,7 @@ export const useCodexAccountsStore = defineStore('codexAccounts', () => {
   }
 
   return {
-    accounts, balance, loading, error, budgets, refreshingUsage, usageErrors, sharedAuthFile, sharedLoginVisible, refreshSharedLogin,
+    accounts, balance, loading, error, budgets, refreshingUsage, usageErrors,
     fetch, fetchBudget, fetchBalance, refreshUsage, probeAccountsUsageOnce, create, rename, remove, setDefault, login, cancelLogin, validate,
   }
 })

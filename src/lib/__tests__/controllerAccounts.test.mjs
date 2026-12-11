@@ -7,34 +7,23 @@ import { accountPicker, parseAccountChoices } from '../../controller/accounts.ts
 import { parseStreamPayload, setRunMetaCmd } from '../../controller/protocol.ts'
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
-const labels = { globalClaude: 'Global', sharedCodex: 'Shared' }
+const labels = { globalClaude: 'Global', globalCodex: 'Global Codex' }
 const none = { choices: [], id: '' }
 const codexAccounts = [
   { id: 'c1', label: 'Work', is_default: true, email: 'w@x.dev' },
   { id: 'c2', label: 'Home', is_default: false, email: null },
 ]
 
-test('the Codex picker offers the CLI login with an auth file or when it is the default', () => {
-  const claude = { choices: [{ id: 'k1', label: 'K', is_default: true }], id: 'k1' }
-  const codex = { choices: codexAccounts, id: 'c1', sharedAuthFile: true }
-  const p = accountPicker('codex', claude, codex, labels)
+test('a Codex run offers only the Host Codex accounts, the default starred, as for Claude', () => {
+  const p = accountPicker('codex', { choices: [{ id: 'k1', label: 'K', is_default: true }], id: 'k1' }, { choices: codexAccounts, id: '' }, labels)
   assert.equal(p.field, 'codex')
   assert.deepEqual(p.options, [
-    { value: '', label: 'Shared' },
     { value: 'c1', label: 'Work · w@x.dev', isDefault: true },
     { value: 'c2', label: 'Home' },
   ])
-  assert.equal(p.shownId, 'c1')
-  assert.equal(p.pickedLabel, 'Work')
-  const hidden = accountPicker('codex', claude, { ...codex, sharedAuthFile: false, id: '' }, labels)
-  assert.deepEqual(hidden.options.map((o) => o.value), ['c1', 'c2'])
-  assert.equal(hidden.shownId, '', 'a run on the CLI login does not show the managed account as selected')
-  const defaultsToCli = accountPicker('codex', claude, {
-    choices: codexAccounts.map((a) => ({ ...a, is_default: false })),
-    id: '',
-  }, labels)
-  assert.deepEqual(defaultsToCli.options[0], { value: '', label: 'Shared', isDefault: true })
-  assert.equal(defaultsToCli.pickedLabel, 'Shared')
+  assert.equal(p.shownId, 'c1', 'no pick shows the default')
+  assert.equal(p.pickedLabel, null)
+  assert.ok(!p.options.some((o) => o.value === 'k1'), 'no Claude id on a Codex run')
 })
 
 test('a Codex pick shows, and one the Host no longer lists still renders', () => {
@@ -85,16 +74,14 @@ test('account rows keep only the four non-secret fields and drop malformed ones'
 })
 
 test('engine_model_options and run_meta carry the Codex account; an older Host leaves them empty', () => {
-  const opts = parseStreamPayload({ kind: 'engine_model_options', engines: [], shared_codex_login: true, codex_accounts: [{ id: 'c1', label: 'W', is_default: false }] })
-  assert.equal(opts.shared_codex_login, true)
-  assert.equal(parseStreamPayload({ kind: 'engine_model_options', engines: [] }).shared_codex_login, false)
+  const opts = parseStreamPayload({ kind: 'engine_model_options', engines: [], codex_accounts: [{ id: 'c1', label: 'W', is_default: false }] })
   assert.deepEqual(opts.codex_accounts, [{ id: 'c1', label: 'W', is_default: false, email: null }])
   assert.deepEqual(parseStreamPayload({ kind: 'engine_model_options', engines: [] }).codex_accounts, [])
   assert.equal(parseStreamPayload({ kind: 'run_meta', run_id: 'r', codex_account_id: '' }).codex_account_id, '')
   assert.equal(parseStreamPayload({ kind: 'run_meta', run_id: 'r' }).codex_account_id, null)
 })
 
-test('set_run_meta sends the Codex account only when picked; "" is the shared login', () => {
+test('set_run_meta sends the Codex account only when picked; "" goes back to the default', () => {
   assert.equal(setRunMetaCmd('r', { codexAccountId: '' }).codex_account_id, '')
   assert.equal(setRunMetaCmd('r', { codexAccountId: 'c2' }).codex_account_id, 'c2')
   assert.ok(!('codex_account_id' in setRunMetaCmd('r', { claudeAccountId: 'k1' })))

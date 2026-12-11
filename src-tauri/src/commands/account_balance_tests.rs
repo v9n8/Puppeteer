@@ -372,10 +372,10 @@ async fn codex_quota_and_spent_defaults_move_inside_the_cooldown() {
 
 #[tokio::test]
 async fn codex_adopts_a_managed_default_and_counts_no_snapshot_as_zero() {
-    // AC-10: the shared login in use; AC-11: c2 never ran.
+    // AC-10: no default (an older install's ~/.codex login); AC-11: c2 never ran.
     let g = EngineGuard::default();
     let (db, root) = fixture("adopt").await;
-    codex_accounts::set_default_account(&db, None).await.unwrap();
+    sqlx::query("UPDATE codex_accounts SET is_default = 0").execute(&db).await.unwrap();
     codex_usage(&db, "c1", 40.0, 10.0).await;
     codex_usage(&db, "c2", 10.0, 10.0).await;
     assert_eq!(eval(&db, &g, BalanceEngine::Codex).await.as_deref(), Some("c2"));
@@ -547,7 +547,7 @@ async fn a_stopped_run_resumes_on_its_own_account() {
     let row: (Option<String>, String) =
         sqlx::query_as("SELECT codex_account_id, status FROM runs WHERE id = 'r1'").fetch_one(&db).await.unwrap();
     assert_eq!(row, (Some("c1".into()), "done".into()));
-    let resumed = crate::commands::runs::run_codex_account(&db, row.0.as_deref()).await.unwrap();
+    let resumed = crate::commands::runs::run_codex_account(&db, Some("p1"), row.0.as_deref()).await.unwrap();
     assert_eq!(resumed.map(|a| a.id).as_deref(), Some("c1"));
     assert!(!root.join("c2").join("sessions").exists(), "no rollout mirrored into c2");
     let _ = std::fs::remove_dir_all(root);

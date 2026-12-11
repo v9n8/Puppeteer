@@ -22,7 +22,7 @@ const {
   effortChipLabel, effortChipTitle, styleValue, styleOptions, styleChipLabel, styleChipTitle,
   accountMenuOpen, accountMenuRoot, toggleAccountMenu, closeAccountMenu, accountExpired,
   accountModelLabel, composerModelLabel, accountChoices, selectedAccountId, accountSelectDisabled, handleAccountChange,
-  effectiveProjectClaudeAccountId, defaultCodexAccountId, effectiveEngine, projectId, styleDialogOpen, pickStyle, onStyleSaved,
+  effectiveProjectClaudeAccountId, effectiveProjectCodexAccountId, effectiveEngine, projectId, styleDialogOpen, pickStyle, onStyleSaved,
 } = useRunSession()
 
 const engineName = computed(() => (effectiveEngine.value === 'codex' ? 'Codex' : 'Claude'))
@@ -33,14 +33,14 @@ const accountChipLabel = computed(() => {
 })
 const accountChipTitle = computed(() => t('run.accountMenu.chipTitle', { account: accountChipLabel.value }))
 
-// ★ marks the effective Claude default or the app's Codex default.
+// ★ = the account a run with no pick runs on: the Project's, else the global
+// default, for either engine.
 const accountRows = computed(() =>
   accountMenuRows(
     accountChoices.value,
-    effectiveEngine.value === 'codex' ? defaultCodexAccountId.value : effectiveProjectClaudeAccountId.value,
+    effectiveEngine.value === 'codex' ? effectiveProjectCodexAccountId.value : effectiveProjectClaudeAccountId.value,
     selectedAccountId.value,
     accountExpired,
-    effectiveEngine.value !== 'codex',
   ),
 )
 

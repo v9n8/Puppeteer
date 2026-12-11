@@ -3,8 +3,8 @@
 //! Each account is its own `CODEX_HOME` (`<app data>/codex-accounts/<id>`), which
 //! is also how Codex does multi-account: one login per home. The login is made by
 //! `codex login` run under that home; Puppeteer never writes `auth.json` itself,
-//! its shape is Codex's to own. The shared `~/.codex` login stays the default
-//! until the user marks an account as default.
+//! its shape is Codex's to own. As for Claude, the first account is the default;
+//! the global `~/.codex` login is used only while there is no account.
 
 use super::accounts_sync::{emit_changed, AccountKind};
 use super::cli_login;
@@ -175,8 +175,6 @@ pub async fn create_codex_account(
     created
 }
 
-/// A new account is never the default: `~/.codex` stays in use until the user
-/// picks one.
 async fn create_account(
     db: &Db,
     root: &Path,
@@ -186,9 +184,10 @@ async fn create_account(
     let label = clean_label(label)?;
     let id = Uuid::new_v4().to_string();
     let home = root.join(&id);
+    // The first account becomes the default, as for Claude.
     sqlx::query(
         "INSERT INTO codex_accounts (id, label, home_dir, status, is_default, created_at) \
-         VALUES (?, ?, ?, ?, 0, ?)",
+         VALUES (?, ?, ?, ?, NOT EXISTS (SELECT 1 FROM codex_accounts), ?)",
     )
     .bind(&id)
     .bind(&label)
@@ -236,10 +235,10 @@ pub async fn delete_codex_account(
     deleted
 }
 
-/// Projects and runs on the account fall back to the default (unset), and so
-/// does the default itself: no other account is promoted, `~/.codex` takes
-/// over. The home goes too, but only when it is a folder of `root`, so a
-/// tampered row can't point the delete anywhere else.
+/// Projects and runs on the account fall back to the default (unset); when it
+/// was the default, the oldest account left takes over, as for Claude. The home
+/// goes too, but only when it is a folder of `root`, so a tampered row can't
+/// point the delete anywhere else.
 async fn delete_account(db: &Db, root: &Path, id: &str) -> Result<(), String> {
     let home: Option<String> = sqlx::query_scalar("SELECT home_dir FROM codex_accounts WHERE id = ?")
         .bind(id)
@@ -258,6 +257,14 @@ async fn delete_account(db: &Db, root: &Path, id: &str) -> Result<(), String> {
             .await
             .map_err(|e| e.to_string())?;
     }
+    sqlx::query(
+        "UPDATE codex_accounts SET is_default = 1 \
+         WHERE id = (SELECT id FROM codex_accounts ORDER BY created_at LIMIT 1) \
+           AND NOT EXISTS (SELECT 1 FROM codex_accounts WHERE is_default = 1)",
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| e.to_string())?;
     tx.commit().await.map_err(|e| e.to_string())?;
 
     if let Some(home) = home.map(PathBuf::from) {
@@ -269,10 +276,9 @@ async fn delete_account(db: &Db, root: &Path, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// `id = None` (or blank) clears the default: Codex runs go back to `~/.codex`.
 #[tauri::command]
-pub async fn set_default_codex_account(app: AppHandle, db: State<'_, Db>, id: Option<String>) -> Result<(), String> {
-    set_default_account(db.inner(), id.as_deref()).await?;
+pub async fn set_default_codex_account(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
+    set_default_account(db.inner(), &id).await?;
     emit_changed(&app, AccountKind::Codex);
     Ok(())
 }
@@ -283,17 +289,15 @@ pub async fn get_codex_balance(db: State<'_, Db>) -> Result<super::account_balan
     super::account_balance::compute_recommendation(db.inner(), super::account_balance::BalanceEngine::Codex).await
 }
 
-pub(crate) async fn set_default_account(db: &Db, id: Option<&str>) -> Result<(), String> {
-    let id = id.map(str::trim).filter(|v| !v.is_empty());
-    if let Some(id) = id {
-        let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM codex_accounts WHERE id = ?")
-            .bind(id)
-            .fetch_one(db)
-            .await
-            .map_err(|e| e.to_string())?;
-        if exists == 0 {
-            return Err("Codex account not found".to_string());
-        }
+pub(crate) async fn set_default_account(db: &Db, id: &str) -> Result<(), String> {
+    let id = id.trim();
+    let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM codex_accounts WHERE id = ?")
+        .bind(id)
+        .fetch_one(db)
+        .await
+        .map_err(|e| e.to_string())?;
+    if exists == 0 {
+        return Err("Codex account not found".to_string());
     }
     let mut tx = db.begin().await.map_err(|e| e.to_string())?;
     sqlx::query("UPDATE codex_accounts SET is_default = (id IS ?)")
@@ -621,10 +625,10 @@ fn email_from_auth(home: &Path) -> Option<String> {
 // ---------------------------------------------------------------------------
 
 /// The account a Codex run should use. Priority:
-/// 1. the run's own account (an empty id explicitly selects the CLI login);
+/// 1. the run's own account (resume);
 /// 2. the project's account;
 /// 3. the default account;
-/// 4. `None`: the shared `~/.codex` login, as before Codex accounts existed.
+/// 4. `None`: no account at all, so the global `~/.codex` login.
 ///
 /// The home is prepared (shared entries re-linked) on the way.
 pub async fn resolve_runtime_account(
@@ -641,9 +645,6 @@ pub(crate) async fn resolve_runtime_account_with(
     run_account_id: Option<&str>,
     global: Option<&Path>,
 ) -> Result<Option<CodexRuntimeAccount>, String> {
-    if run_account_id == Some("") {
-        return Ok(None);
-    }
     let run_account_id = run_account_id.map(str::trim).filter(|v| !v.is_empty());
     let project_account_id = match (run_account_id, project_id.map(str::trim).filter(|v| !v.is_empty())) {
         (None, Some(project_id)) => sqlx::query_scalar::<_, Option<String>>(
@@ -686,7 +687,7 @@ pub(crate) async fn resolve_runtime_account_with(
     Ok(Some(CodexRuntimeAccount { id: account_id, home_dir }))
 }
 
-/// The default Codex account, `None` while the shared `~/.codex` login is it.
+/// The default Codex account, `None` while there is no Codex account.
 pub async fn default_account_id(db: &Db) -> Option<String> {
     sqlx::query_scalar::<_, String>(
         "SELECT id FROM codex_accounts WHERE is_default = 1 ORDER BY created_at LIMIT 1",
@@ -783,7 +784,7 @@ mod tests {
         let a = create_account(&db, &root, None, "  work ").await.unwrap();
         assert_eq!(a.label, "work");
         assert_eq!(a.status, STATUS_UNKNOWN);
-        assert!(!a.is_default, "~/.codex stays the default");
+        assert!(a.is_default, "the first account is the default");
         assert_eq!(Path::new(&a.home_dir), root.join(&a.id));
         assert!(root.join(&a.id).is_dir());
 
@@ -791,13 +792,13 @@ mod tests {
         assert!(create_account(&db, &root, None, " ").await.is_err());
 
         let b = create_account(&db, &root, None, "home").await.unwrap();
+        assert!(!b.is_default, "only the first account");
         set_project_account(&db, "p1", Some(&a.id)).await;
         sqlx::query("UPDATE runs SET codex_account_id = ? WHERE id = 'r1'")
             .bind(&a.id)
             .execute(&db)
             .await
             .unwrap();
-        set_default_account(&db, Some(&a.id)).await.unwrap();
 
         delete_account(&db, &root, &a.id).await.unwrap();
         assert!(!root.join(&a.id).exists());
@@ -806,7 +807,9 @@ mod tests {
         let left = list_accounts(&db).await.unwrap();
         assert_eq!(left.len(), 1);
         assert_eq!(left[0].id, b.id);
-        assert!(!left[0].is_default, "no other account is promoted");
+        assert!(left[0].is_default, "the account left takes over as default");
+        delete_account(&db, &root, &b.id).await.unwrap();
+        assert!(list_accounts(&db).await.unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -830,13 +833,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn one_default_at_most_and_none_clears_it() {
+    async fn one_default_at_most() {
         let db = db().await;
         let root = scratch("default");
         let a = create_account(&db, &root, None, "a").await.unwrap();
         let b = create_account(&db, &root, None, "b").await.unwrap();
-        set_default_account(&db, Some(&a.id)).await.unwrap();
-        set_default_account(&db, Some(&b.id)).await.unwrap();
+        set_default_account(&db, &a.id).await.unwrap();
+        set_default_account(&db, &b.id).await.unwrap();
         let defaults: Vec<String> = list_accounts(&db)
             .await
             .unwrap()
@@ -847,9 +850,9 @@ mod tests {
         assert_eq!(defaults, vec![b.id.clone()]);
         assert_eq!(list_accounts(&db).await.unwrap()[0].id, b.id, "default listed first");
 
-        assert!(set_default_account(&db, Some("missing")).await.is_err());
-        set_default_account(&db, None).await.unwrap();
-        assert!(list_accounts(&db).await.unwrap().iter().all(|x| !x.is_default));
+        assert!(set_default_account(&db, "missing").await.is_err());
+        let still: Vec<bool> = list_accounts(&db).await.unwrap().iter().map(|x| x.is_default).collect();
+        assert_eq!(still, vec![true, false], "a failed pick keeps the default");
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -923,13 +926,10 @@ mod tests {
         // No account at all: the shared ~/.codex login.
         assert_eq!(resolve(Some("p1"), None).await.unwrap(), None);
 
+        // The first account is the default.
         let def = create_account(&db, &root, None, "default").await.unwrap();
         let proj = create_account(&db, &root, None, "project").await.unwrap();
         let run = create_account(&db, &root, None, "run").await.unwrap();
-        // Accounts exist but none is default: still ~/.codex.
-        assert_eq!(resolve(Some("p1"), None).await.unwrap(), None);
-
-        set_default_account(&db, Some(&def.id)).await.unwrap();
         assert_eq!(resolve(Some("p1"), None).await.unwrap(), Some(def.id.clone()));
         assert_eq!(resolve(None, None).await.unwrap(), Some(def.id.clone()));
 
@@ -944,12 +944,8 @@ mod tests {
         // The run's account is gone: an error, not a silent switch to another login.
         assert!(resolve(Some("p1"), Some("gone".into())).await.is_err());
 
-        set_project_account(&db, "p1", None).await;
-        set_default_account(&db, None).await.unwrap();
-        assert_eq!(resolve(Some("p1"), None).await.unwrap(), None);
-
         // The home comes back if it was removed by hand.
-        set_default_account(&db, Some(&def.id)).await.unwrap();
+        set_project_account(&db, "p1", None).await;
         std::fs::remove_dir_all(&def.home_dir).unwrap();
         resolve(None, None).await.unwrap();
         assert!(Path::new(&def.home_dir).is_dir());

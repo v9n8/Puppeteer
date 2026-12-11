@@ -226,6 +226,7 @@
   "runSettingsTitle": "Run options — using {engine}",
   "runSettingsMenu": "Run options",
   "globalClaudeAccount": "Global ~/.claude",
+  "globalCodexAccount": "Global ~/.codex",
   "missingClaudeAccount": "Deleted Claude account",
   "claudeAccountUpdated": "Claude account changed for this run",
   "claudeAccountUpdatedNextTurn": "Claude account changed for this run. Applies from the next turn.",
@@ -243,8 +244,7 @@
     "expiredShort": "Expired",
     "chipTitle": "Account: {account} — click to switch account",
     "fiveHour": "5h",
-    "week": "Week",
-    "sharedCodexLogin": "Codex CLI login (~/.codex)"
+    "week": "Week"
   },
   "quotaNotice": {
     "title": "{account} is running out of plan",

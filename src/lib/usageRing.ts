@@ -249,12 +249,17 @@ export interface UsageRunAccounts {
 
 /**
  * The usage row of the account a Session runs `defaults.engine` on: the run's
- * own pick, else the Project's (or global default) Claude account
- * (`defaults.claudeAccountId`), the shared login for Codex. With no run, the
- * defaults.
+ * own pick, else the Project's (or global default) account of that engine
+ * (`defaults.claudeAccountId` / `defaults.codexAccountId`). With no account at
+ * all, the global login's row. With no run, the defaults.
  */
-export function currentUsageKey(run: UsageRunAccounts | null | undefined, defaults: { engine: string; claudeAccountId: string }): string {
-  if (defaults.engine === 'codex') return run?.codex_account_id ? `codex:${run.codex_account_id}` : 'codex'
-  const id = run?.claude_account_id || defaults.claudeAccountId
-  return id ? `claude:${id}` : 'claude'
+export function currentUsageKey(
+  run: UsageRunAccounts | null | undefined,
+  defaults: { engine: string; claudeAccountId: string; codexAccountId: string },
+): string {
+  const engine = defaults.engine === 'codex' ? 'codex' : 'claude'
+  const id = engine === 'codex'
+    ? run?.codex_account_id || defaults.codexAccountId
+    : run?.claude_account_id || defaults.claudeAccountId
+  return id ? `${engine}:${id}` : engine
 }

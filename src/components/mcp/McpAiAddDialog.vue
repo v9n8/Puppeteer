@@ -57,7 +57,7 @@ watch(
     await Promise.all([
       appSettings.ensureLoaded(),
       claudeStore.accounts.length ? null : claudeStore.fetch(),
-      codexStore.accounts.length ? codexStore.refreshSharedLogin() : codexStore.fetch(),
+      codexStore.accounts.length ? null : codexStore.fetch(),
       modelCatalog.ensureLoaded(),
     ]).catch((e) => {
       error.value = String(e)
@@ -84,10 +84,9 @@ const modelOptions = computed<SelectOption[]>(() => {
 const accountOptions = computed<SelectOption[]>(() => {
   const codex = target.value.engine === 'codex'
   const accounts = codex ? codexStore.accounts : claudeStore.accounts
-  const showOwn = codex ? codexStore.sharedLoginVisible : !accounts.some((a) => a.is_default)
-  const own = showOwn
-    ? [{ value: '', label: codex ? t('settings.accounts.sharedCodex') : t('projectDetail.sessionDefaults.noAccount') }]
-    : []
+  const own = accounts.some((a) => a.is_default)
+    ? []
+    : [{ value: '', label: codex ? t('run.globalCodexAccount') : t('projectDetail.sessionDefaults.noAccount') }]
   return [...own, ...accounts.map((a) => ({ value: a.id, label: a.label }))]
 })
 

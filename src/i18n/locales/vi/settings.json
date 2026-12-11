@@ -277,8 +277,6 @@
     "status": {
       "unknown": "Chưa rõ",
       "ready": "Sẵn sàng",
-      "auth_file_found": "Có tệp đăng nhập",
-      "auth_file_missing": "Chưa thấy tệp đăng nhập",
       "needs_login": "Cần đăng nhập",
       "error": "Lỗi"
     },
@@ -301,8 +299,6 @@
     "securityNote": "Claude Code và Codex tự giữ thông tin đăng nhập trong profile riêng của tài khoản; Puppeteer không lưu mật khẩu hay OAuth token. Thêm hoặc xoá tài khoản ở đây không ảnh hưởng tới login ~/.claude hay ~/.codex toàn cục.",
     "typeClaude": "Claude",
     "typeCodex": "Codex",
-    "sharedCodex": "Đăng nhập của Codex CLI (~/.codex)",
-    "sharedCodexHint": "Dùng codex login trong terminal để đăng nhập. Puppeteer dùng đăng nhập này theo mặc định khi chưa đánh sao tài khoản Codex nào.",
     "signInAgain": "Đăng nhập lại",
     "rename": {
       "title": "Đổi tên tài khoản",

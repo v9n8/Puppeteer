@@ -234,7 +234,6 @@ macro_rules! register_commands {
             set_project_claude_account,
             get_claude_balance,
             list_codex_accounts,
-            crate::commands::codex_shared_login::has_shared_codex_login,
             create_codex_account,
             rename_codex_account,
             delete_codex_account,

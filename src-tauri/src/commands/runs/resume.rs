@@ -63,11 +63,11 @@ pub(crate) async fn resume_run_with(
     } else {
         None
     };
-    // A Codex run resumes under the login it ran with (or was switched to):
-    // its account, else the shared `~/.codex`. The rollout is mirrored into
-    // that home below. Errors if the account was deleted.
+    // Codex resolves the same way (project → default when the run has no
+    // pick); the rollout is mirrored into that home below. Errors if the
+    // assigned account was deleted.
     let codex_account = if engine == "codex" {
-        run_codex_account(db.inner(), codex_account_id.as_deref()).await?
+        run_codex_account(db.inner(), Some(&project_id), codex_account_id.as_deref()).await?
     } else {
         None
     };

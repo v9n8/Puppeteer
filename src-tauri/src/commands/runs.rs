@@ -1305,19 +1305,17 @@ async fn effective_run_claude_account(
         .await
 }
 
-/// The Codex account a run resumes under: the one it ran with (or was
-/// switched to), else the shared `~/.codex` login. Unlike Claude, `NULL` never
-/// falls through to the project or default account: a session started before
-/// Codex accounts existed, or on the shared login, stays there until the user
-/// switches it.
+/// The Codex account a run executes under, as for Claude: its own pick, else
+/// project → default account. Only with no Codex account at all is it the
+/// global `~/.codex`. A run that ran there moves to the default account on its
+/// next turn; resume mirrors its rollout into that home first.
 pub(crate) async fn run_codex_account(
     db: &Db,
+    project_id: Option<&str>,
     run_account_id: Option<&str>,
 ) -> Result<Option<crate::commands::codex_accounts::CodexRuntimeAccount>, String> {
-    match run_account_id.map(str::trim).filter(|v| !v.is_empty()) {
-        Some(id) => crate::commands::codex_accounts::resolve_runtime_account(db, None, Some(id)).await,
-        None => Ok(None),
-    }
+    let explicit = run_account_id.map(str::trim).filter(|v| !v.is_empty());
+    crate::commands::codex_accounts::resolve_runtime_account(db, project_id, explicit).await
 }
 
 /// Ensure a resumed Codex thread's rollout is in the home it resumes under
@@ -2517,16 +2515,19 @@ mod codex_account_resume_tests {
     }
 
     #[tokio::test]
-    async fn a_run_without_an_account_resumes_on_the_shared_login() {
+    async fn a_run_without_an_account_follows_the_default() {
         let db = db().await;
+        // No Codex account at all: the global ~/.codex.
+        assert!(run_codex_account(&db, None, None).await.unwrap().is_none());
         let home = temp_dir("codex-default");
         add_account(&db, "def", &home, true).await;
-        // Not the default account: the session ran on ~/.codex, where its thread is.
-        assert!(run_codex_account(&db, None).await.unwrap().is_none());
-        assert!(run_codex_account(&db, Some("  ")).await.unwrap().is_none());
-        let acct = run_codex_account(&db, Some("def")).await.unwrap().unwrap();
+        for none in [None, Some("  ")] {
+            let acct = run_codex_account(&db, None, none).await.unwrap().unwrap();
+            assert_eq!(acct.id, "def");
+        }
+        let acct = run_codex_account(&db, None, Some("def")).await.unwrap().unwrap();
         assert_eq!(acct.home_dir, home.to_string_lossy());
-        assert!(run_codex_account(&db, Some("gone")).await.is_err());
+        assert!(run_codex_account(&db, None, Some("gone")).await.is_err());
         let _ = fs::remove_dir_all(home);
     }
 

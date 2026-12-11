@@ -55,9 +55,8 @@ pub struct McpSetupDrafts {
 }
 
 /// Drafts from pasted setup text or a README link: a known format first, the AI otherwise, on
-/// the engine / model / account picked in the dialog (empty model or absent account = that engine's
-/// default; an explicitly empty Codex account picks the CLI login). No server
-/// found is an empty list, not an error.
+/// the engine / model / account picked in the dialog (empty model or account = that engine's
+/// default). No server found is an empty list, not an error.
 #[tauri::command]
 pub async fn draft_mcp_servers(
     app: AppHandle,

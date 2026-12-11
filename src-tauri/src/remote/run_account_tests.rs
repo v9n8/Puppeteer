@@ -171,7 +171,7 @@ async fn a_new_run_keeps_an_account_of_the_engine_it_will_start_on() {
 }
 
 #[tokio::test]
-async fn an_empty_id_picks_the_shared_or_global_login() {
+async fn an_empty_id_clears_the_pick_for_both_engines() {
     let db = db().await;
     let registry = crate::runs::new_registry();
     sqlx::query("UPDATE runs SET codex_account_id = 'c2' WHERE id = 'r1'").execute(&db).await.unwrap();
@@ -200,18 +200,10 @@ async fn codex_choices_carry_no_secret_fields() {
 }
 
 #[tokio::test]
-async fn codex_id_tells_the_shared_login_from_not_reported() {
+async fn codex_id_tells_no_pick_from_not_reported() {
     let db = db().await;
-    assert_eq!(codex_id(&db, "r1").await.as_deref(), Some("c1"));
-    let registry = crate::runs::new_registry();
-    apply(&db, &registry, "r1", None, Some("")).await.unwrap();
-    let pick = codex_id(&db, "r1").await;
-    assert_eq!(pick.as_deref(), Some(""));
-    let account = crate::commands::codex_accounts::resolve_runtime_account_with(&db, Some("p1"), pick.as_deref(), None)
-        .await
-        .unwrap();
-    assert!(account.is_none(), "an explicit CLI pick bypasses both managed defaults");
-    apply(&db, &registry, "r1", None, Some("c2")).await.unwrap();
+    assert_eq!(codex_id(&db, "r1").await.as_deref(), Some(""));
+    sqlx::query("UPDATE runs SET codex_account_id = 'c2' WHERE id = 'r1'").execute(&db).await.unwrap();
     assert_eq!(codex_id(&db, "r1").await.as_deref(), Some("c2"));
     assert_eq!(codex_id(&db, "nope").await, None);
 }

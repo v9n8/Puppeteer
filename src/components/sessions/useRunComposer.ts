@@ -26,6 +26,7 @@ import type { TurnSide } from '@/lib/turnActions'
 import { resendEdit } from './useAutoSendEdit'
 import { canForkRun } from '@/lib/runFork'
 import { accountSwitchToastKey } from '@/lib/accountMenu'
+import { currentUsageKey } from '@/lib/usageRing'
 import {
   beginEdit, canEditResend, editDraftOf, endEdit, rewindStep, type EditSession, type SentMessage,
 } from '@/lib/editResend'
@@ -427,22 +428,23 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     const id = selectedClaudeAccountId.value || effectiveProjectClaudeAccountId.value
     return claudeStore.accounts.find((acc) => acc.id === id)?.label ?? ''
   })
-  const defaultCodexAccountId = computed(() => codexStore.accounts.find((a) => a.is_default)?.id ?? '')
-  const selectedCodexAccountId = computed(() => {
-    const run = currentRun.value
-    if (run?.status === 'fetched' && run.codex_account_id == null) {
-      return project.value?.codex_account_id || defaultCodexAccountId.value
-    }
-    return run?.codex_account_id ?? ''
-  })
+  // Codex works like Claude: no pick follows project → default account.
+  const effectiveProjectCodexAccountId = computed(() =>
+    project.value?.codex_account_id || codexStore.accounts.find((acc) => acc.is_default)?.id || '',
+  )
+  const showCodexAccountSelect = computed(() =>
+    !!currentRun.value
+    && effectiveEngine.value === 'codex'
+    && (codexStore.accounts.length > 0 || !!currentRun.value.codex_account_id),
+  )
   const activeCodexAccountLabel = computed(() => {
-    if (effectiveEngine.value !== 'codex') return ''
-    const id = selectedCodexAccountId.value
-    if (id) return codexStore.accounts.find((acc) => acc.id === id)?.label ?? ''
-    return codexStore.sharedLoginVisible ? t('run.accountMenu.sharedCodexLogin') : ''
+    if (!showCodexAccountSelect.value) return ''
+    const id = currentRun.value?.codex_account_id || effectiveProjectCodexAccountId.value
+    return codexStore.accounts.find((acc) => acc.id === id)?.label ?? ''
   })
+  // The picked row of the Account tab, for either engine.
   const selectedAccountId = computed(() =>
-    effectiveEngine.value === 'codex' ? selectedCodexAccountId.value : selectedClaudeAccountId.value,
+    effectiveEngine.value === 'codex' ? currentRun.value?.codex_account_id || '' : selectedClaudeAccountId.value,
   )
   // The account · model chip's label, on the composer and the status bar.
   const accountModelLabel = computed(() =>
@@ -456,10 +458,12 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   const accountChoices = computed(() => {
     type Choice = { value: string | null; label: string; usageKey: string | null }
     if (effectiveEngine.value === 'codex') {
-      const out: Choice[] = codexStore.sharedLoginVisible
-        ? [{ value: '', label: t('run.accountMenu.sharedCodexLogin'), usageKey: 'codex' }]
-        : []
-      const currentId = selectedCodexAccountId.value
+      if (!showCodexAccountSelect.value) {
+        return [{ value: null, label: t('run.globalCodexAccount'), usageKey: 'codex' }] as Choice[]
+      }
+      // No "Default" row: picking the ★ account clears the pick (lib/accountMenu).
+      const out: Choice[] = []
+      const currentId = currentRun.value?.codex_account_id
       if (currentId && !codexStore.accounts.some((acc) => acc.id === currentId)) {
         out.push({ value: currentId, label: t('run.missingCodexAccount'), usageKey: null })
       }
@@ -491,12 +495,12 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     if (!run) return
     const next = value.trim() || null
     const codex = effectiveEngine.value === 'codex'
-    if (codex ? selectedCodexAccountId.value === value : (run.claude_account_id ?? null) === next) return
+    if (((codex ? run.codex_account_id : run.claude_account_id) ?? null) === next) return
     await switchRunAccount(run.id, codex ? 'codex' : 'claude', next ?? '')
   }
 
-  // Put run `runId` on another `engine` account ('' = the Default tier for
-  // Claude, the shared login for Codex). False when it did not change.
+  // Put run `runId` on another `engine` account ('' = follow the default, for
+  // both engines). False when it did not change.
   async function switchRunAccount(runId: string, engine: string, value: string): Promise<boolean> {
     if (savingAccount.value) return false
     const codex = engine === 'codex'
@@ -517,13 +521,11 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
 
   // ── Quota reached: the notice text lives in useQuotaNotice (V3-36) ────────
   // The usage row of the account this session runs `engine` on, as the chip
-  // shows it: its own pick, else the project/global default for Claude, the
-  // shared login for Codex.
+  // shows it: its own pick, else the project/global default.
   function runUsageKey(engine: string): string {
-    const run = currentRun.value
-    if (engine === 'codex') return selectedCodexAccountId.value ? `codex:${selectedCodexAccountId.value}` : 'codex'
-    const id = run?.claude_account_id || effectiveProjectClaudeAccountId.value
-    return id ? `claude:${id}` : 'claude'
+    return currentUsageKey(currentRun.value, {
+      engine, claudeAccountId: effectiveProjectClaudeAccountId.value, codexAccountId: effectiveProjectCodexAccountId.value,
+    })
   }
   const { budgetOverMessage, showQuotaNotice } = useQuotaNotice(core, chips, runUsageKey)
 
@@ -1212,7 +1214,8 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     creatingSession, handleNewSession, handoffTarget, handingOff, startingEngineSession,
     engineSwitchBusy, closeHandoffDialog, doHandoff, startNewEngineSession, followUpInput,
     sendingFollowUp, draftQuotes, removeDraftQuote, setDraftQuoteNote, selectedAccountId,
-    accountChoices, accountModelLabel, accountSelectDisabled, effectiveProjectClaudeAccountId, defaultCodexAccountId,
+    accountChoices, accountModelLabel, accountSelectDisabled, effectiveProjectClaudeAccountId,
+    effectiveProjectCodexAccountId,
     handleAccountChange, pendingImages, pendingFiles, isDraggingFile, addDroppedPaths, removePendingFile, onPickFiles, onComposerPaste,
     removePendingImage, chatEligible, chatPlaceholder, chatSendLabel, composerVisible,
     primaryDisabled, handlePrimaryAction, sendSlashCommand, autoResizeComposer,

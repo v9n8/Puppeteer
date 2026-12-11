@@ -61,9 +61,8 @@ const props = withDefaults(
     claudeAccounts?: ClaudeAccountChoice[]
     /** The account the run currently executes with; `''` = global `~/.claude`. */
     claudeAccountId?: string
-    /** The same for Codex; `''` = the shared `~/.codex`. */
+    /** The same for Codex; `''` = no pick (the default). */
     codexAccounts?: ClaudeAccountChoice[]
-    sharedCodexLogin?: boolean
     codexAccountId?: string
     /** Engine selectors (empty = default). */
     engine?: string
@@ -92,7 +91,6 @@ const props = withDefaults(
     claudeAccounts: () => [],
     claudeAccountId: '',
     codexAccounts: () => [],
-    sharedCodexLogin: false,
     codexAccountId: '',
     engine: '',
     model: '',
@@ -115,7 +113,6 @@ const emit = defineEmits<{
   'update:permissionMode': [value: string]
   'update:claudeAccountId': [value: string]
   'update:codexAccountId': [value: string]
-  refreshEngineOptions: []
   /** Ask the parent to (re)fetch the project file list (opened a mention). */
   requestFiles: []
 }>()
@@ -162,11 +159,6 @@ const selectedEngine = computed(
 const settingsOpen = ref(false)
 const settingsRoot = ref<HTMLElement | null>(null)
 
-function toggleSettings() {
-  settingsOpen.value = !settingsOpen.value
-  if (settingsOpen.value && selectedEngine.value === 'codex') emit('refreshEngineOptions')
-}
-
 function onSettingsPointerDown(e: MouseEvent): void {
   if (!settingsOpen.value) return
   const target = e.target as HTMLElement | null
@@ -185,8 +177,8 @@ const accountSelect = computed(() =>
   accountPicker(
     selectedEngine.value,
     { choices: props.claudeAccounts, id: props.claudeAccountId },
-    { choices: props.codexAccounts, id: props.codexAccountId, sharedAuthFile: props.sharedCodexLogin },
-    { globalClaude: t('controller.composer.globalClaudeAccount'), sharedCodex: t('controller.composer.sharedCodexAccount') },
+    { choices: props.codexAccounts, id: props.codexAccountId },
+    { globalClaude: t('controller.composer.globalClaudeAccount'), globalCodex: t('controller.composer.globalCodexAccount') },
   ),
 )
 function onAccountSelect(v: string): void {
@@ -815,7 +807,7 @@ function onKeydown(e: KeyboardEvent): void {
                 :aria-label="t('controller.composer.runSettings')"
                 aria-haspopup="dialog"
                 :aria-expanded="settingsOpen"
-                @click.stop="toggleSettings"
+                @click.stop="settingsOpen = !settingsOpen"
               >
                 <Cpu class="h-3.5 w-3.5 shrink-0" />
                 <span class="text-2xs font-medium max-w-20 truncate">{{ settingsBadge }}</span>

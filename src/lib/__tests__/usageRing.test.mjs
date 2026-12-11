@@ -184,15 +184,16 @@ test('barRows: current first, hot accounts by %, the rest as listed, no numbers 
   assert.deepEqual(barRows([], th(), 'claude:a'), [])
 })
 
-test('currentUsageKey: the run pick, else the Project / global default, else the shared row', () => {
+test('currentUsageKey: the run pick, else the Project / global default, else the global login row', () => {
   const d = { engine: 'claude', claudeAccountId: 'p1' }
   assert.equal(currentUsageKey({ claude_account_id: 'a2' }, d), 'claude:a2')
   assert.equal(currentUsageKey({ claude_account_id: null }, d), 'claude:p1', 'no pick follows the Project')
   assert.equal(currentUsageKey(null, d), 'claude:p1', 'no run: the default')
-  assert.equal(currentUsageKey(null, { engine: 'claude', claudeAccountId: '' }), 'claude', 'no account set up')
-  assert.equal(currentUsageKey({ codex_account_id: 'x1' }, { engine: 'codex', claudeAccountId: 'p1' }), 'codex:x1')
-  assert.equal(currentUsageKey({ codex_account_id: null }, { engine: 'codex', claudeAccountId: 'p1' }), 'codex', 'shared Codex login')
-  assert.equal(currentUsageKey(null, { engine: 'codex', claudeAccountId: '' }), 'codex')
+  assert.equal(currentUsageKey(null, { engine: 'claude', claudeAccountId: '', codexAccountId: '' }), 'claude', 'no account set up')
+  const c = { engine: 'codex', claudeAccountId: 'p1', codexAccountId: 'x2' }
+  assert.equal(currentUsageKey({ codex_account_id: 'x1' }, c), 'codex:x1')
+  assert.equal(currentUsageKey({ codex_account_id: null }, c), 'codex:x2', 'no pick follows the default, as for Claude')
+  assert.equal(currentUsageKey(null, { ...c, codexAccountId: '' }), 'codex', 'no Codex account set up')
 })
 
 test('visibleUsageRings: keepKey keeps the Session account row without numbers', () => {

@@ -302,7 +302,6 @@ export interface EngineModelOptionsKind extends PermissionDefaults {
   claude_accounts: ClaudeAccountChoice[]
   /** Codex twin of `claude_accounts` (empty from an older Host). */
   codex_accounts: ClaudeAccountChoice[]
-  shared_codex_login: boolean
   /** Models on per engine (V3-62) / project id (V3-64); absent = all on, or older Host. */
   enabled_models?: EnabledModels
   project_enabled_models?: Record<string, EnabledModels>
@@ -332,7 +331,7 @@ export interface RunMetaKind {
   /** Which managed Claude account the run executes with. `''` is the global
    * `~/.claude`; `null` means the Host did not report it (so leave ours alone). */
   claude_account_id?: string | null
-  /** Codex twin of `claude_account_id` (`''` = the shared `~/.codex`). */
+  /** Codex twin of `claude_account_id` (`''` = no pick: the default). */
   codex_account_id?: string | null
 }
 
@@ -723,7 +722,6 @@ export function parseStreamPayload(json: unknown): StreamPayload | null {
         codex_models: models(o.codex_models),
         claude_accounts: parseAccountChoices(o.claude_accounts),
         codex_accounts: parseAccountChoices(o.codex_accounts),
-        shared_codex_login: o.shared_codex_login === true,
         ...parseModelLists(o),
         ...parsePermissionDefaults(o),
       }
@@ -1020,7 +1018,7 @@ export interface CmdPayload {
   /** `set_run_meta`: switch the run's managed Claude account. `''` selects the
    * global `~/.claude`; omitted leaves it untouched. */
   claude_account_id?: string
-  /** `set_run_meta`: Codex twin of `claude_account_id` (`''` = shared `~/.codex`). */
+  /** `set_run_meta`: Codex twin of `claude_account_id` (`''` = back to the default). */
   codex_account_id?: string
   /** Set on the first frame after a (re)join so the Host keys the OTP gate. */
   auth_mode?: AuthMode
@@ -1227,7 +1225,7 @@ export function setRunMetaCmd(
     permissionMode?: string
     /** Omit to leave the account alone; `''` selects the global `~/.claude`. */
     claudeAccountId?: string
-    /** Same, for Codex (`''` = shared `~/.codex`). */
+    /** Same, for Codex (`''` = back to the default). */
     codexAccountId?: string
   },
 ): CmdPayload {

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   accountKey, accountRows, claudeManualLogin, deviceLoginDetails, isCodexDeviceAuthRefusal, loginMessages, loginSteps,
-  offersAnotherMachine, SHARED_CODEX_KEY,
+  offersAnotherMachine,
 } from '../engineAccounts.ts'
 
 const acc = (id, extra = {}) => ({
@@ -16,32 +16,19 @@ const plan = (percent, extra = {}) => ({
   source: 'plan', percent, period: 'week', is_warning: false, is_over: false, ...extra,
 })
 const rowsOf = (input) => accountRows({
-  claude: [], claudeBudgets: {}, codex: [], codexBudgets: {}, sharedCodexLabel: 'Codex CLI login (~/.codex)', sharedCodexUsage: null, sharedCodexAuthFile: false, ...input,
+  claude: [], claudeBudgets: {}, codex: [], codexBudgets: {}, ...input,
 })
 
 test('Claude rows first, then Codex, each keyed by kind', () => {
   const rows = rowsOf({ claude: [acc('a')], codex: [acc('a')] })
-  assert.deepEqual(rows.map((r) => r.key), [accountKey('claude', 'a'), SHARED_CODEX_KEY, accountKey('codex', 'a')])
-  assert.deepEqual(rows.map((r) => r.kind), ['claude', 'codex', 'codex'])
+  assert.deepEqual(rows.map((r) => r.key), [accountKey('claude', 'a'), accountKey('codex', 'a')])
+  assert.deepEqual(rows.map((r) => r.kind), ['claude', 'codex'])
 })
 
-test('the CLI login remains visible as the default even without an auth file or managed accounts', () => {
-  for (const codex of [[], [acc('x')]]) {
-    const shared = rowsOf({ codex }).find((r) => r.key === SHARED_CODEX_KEY)
-    assert.equal(shared.isDefault, true)
-    assert.equal(shared.id, null)
-    assert.equal(shared.status, 'auth_file_missing')
-  }
-})
-
-test('a managed default hides the CLI login unless an auth file exists', () => {
-  const codex = [acc('x', { is_default: true })]
-  assert.deepEqual(rowsOf({ codex }).map((r) => r.key), ['codex:x'])
-  const [shared] = rowsOf({ codex, sharedCodexAuthFile: true })
-  assert.equal(shared.key, SHARED_CODEX_KEY)
-  assert.equal(shared.isDefault, false)
-  assert.equal(shared.status, 'auth_file_found')
-  assert.equal(shared.detail, null)
+test('only managed accounts are listed: no row for the global ~/.codex login', () => {
+  assert.deepEqual(rowsOf({ claude: [acc('a')] }).map((r) => r.key), ['claude:a'])
+  const rows = rowsOf({ codex: [acc('x', { is_default: true }), acc('y')] })
+  assert.deepEqual(rows.map((r) => [r.key, r.isDefault]), [['codex:x', true], ['codex:y', false]])
 })
 
 test('usage only from a plan verdict, per login of either kind', () => {
@@ -50,19 +37,17 @@ test('usage only from a plan verdict, per login of either kind', () => {
     claudeBudgets: { a: plan(72, { is_warning: true }), b: { ...plan(10), source: 'disabled' } },
     codex: [acc('x'), acc('y')],
     codexBudgets: { y: plan(91, { is_over: true }) },
-    sharedCodexUsage: plan(15, { period: '5h' }),
   })
   const by = Object.fromEntries(rows.map((r) => [r.key, r.usage]))
   assert.deepEqual(by['claude:a'], { percent: 72, period: 'week', warning: true, over: false })
   assert.equal(by['claude:b'], null)
-  assert.deepEqual(by[SHARED_CODEX_KEY], { percent: 15, period: '5h', warning: false, over: false })
   assert.equal(by['codex:x'], null)
   assert.deepEqual(by['codex:y'], { percent: 91, period: 'week', warning: false, over: true })
 })
 
 test('detail: the e-mail, else the sign-in method', () => {
   const rows = rowsOf({ claude: [acc('a', { email: 'a@example.com', auth_method: 'oauth' }), acc('b', { auth_method: 'oauth' })] })
-  assert.deepEqual(rows.filter((r) => r.kind === 'claude').map((r) => r.detail), ['a@example.com', 'oauth'])
+  assert.deepEqual(rows.map((r) => r.detail), ['a@example.com', 'oauth'])
 })
 
 test('browser sign-in: the page step is done once the link is known', () => {
