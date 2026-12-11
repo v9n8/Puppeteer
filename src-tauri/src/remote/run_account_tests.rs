@@ -127,8 +127,6 @@ async fn an_account_of_the_other_engine_is_refused_and_nothing_is_written() {
     let cases = [
         ("r1", None, Some("k1"), reject("codex_account_rejected", "Not a Codex account")),
         ("r2", Some("c2"), None, reject("claude_account_rejected", "Not a Claude account")),
-        ("r2", None, Some("c2"), reject("codex_account_rejected", "Only Codex runs can use Codex accounts")),
-        ("r1", Some("k1"), None, reject("claude_account_rejected", "Only Claude runs can use Claude accounts")),
         // Both ids: one side must fail, so neither may be written first.
         ("r2", Some("k1"), Some("c2"), reject("account_rejected", "One account per command")),
     ];
@@ -137,6 +135,39 @@ async fn an_account_of_the_other_engine_is_refused_and_nothing_is_written() {
         assert_eq!(column(&db, "codex_account_id", run).await, None);
         assert_eq!(column(&db, "claude_account_id", run).await, None);
     }
+}
+
+#[tokio::test]
+async fn a_started_run_refuses_an_account_of_the_other_engine() {
+    let db = db().await;
+    let registry = crate::runs::new_registry();
+    sqlx::query("UPDATE runs SET status = 'done'").execute(&db).await.unwrap();
+    let cases = [
+        ("r2", None, Some("c2"), reject("codex_account_rejected", "Only Codex runs can use Codex accounts")),
+        ("r1", Some("k1"), None, reject("claude_account_rejected", "Only Claude runs can use Claude accounts")),
+    ];
+    for (run, claude, codex, want) in cases {
+        assert_eq!(apply(&db, &registry, run, claude, codex).await, Err(want), "{run} {claude:?} {codex:?}");
+        assert_eq!(column(&db, "codex_account_id", run).await, None);
+        assert_eq!(column(&db, "claude_account_id", run).await, None);
+    }
+}
+
+/// A new session switched to the other engine's model has not started yet: its
+/// engine is set by the first message, which then starts on the account picked here.
+#[tokio::test]
+async fn a_new_run_keeps_an_account_of_the_engine_it_will_start_on() {
+    let db = db().await;
+    let registry = crate::runs::new_registry();
+    assert_eq!(apply(&db, &registry, "r2", None, Some("c2")).await, Ok(Some(SwitchOutcome::Applied)));
+    assert_eq!(column(&db, "codex_account_id", "r2").await.as_deref(), Some("c2"));
+    assert_eq!(apply(&db, &registry, "r1", Some("k1"), None).await, Ok(Some(SwitchOutcome::Applied)));
+    assert_eq!(column(&db, "claude_account_id", "r1").await.as_deref(), Some("k1"));
+    // The engine itself is left for the start to set.
+    assert_eq!(column(&db, "engine", "r2").await.as_deref(), Some("claude"));
+    // An unknown account is still refused.
+    assert!(apply(&db, &registry, "r2", None, Some("gone")).await.is_err());
+    assert_eq!(column(&db, "codex_account_id", "r2").await.as_deref(), Some("c2"));
 }
 
 #[tokio::test]

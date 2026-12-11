@@ -32,12 +32,25 @@ pub async fn set_run_codex_account_inner(
         .await
         .map_err(|e| e.to_string())?;
     let engine: String = row.get("engine");
+    let status: String = row.get("status");
     if engine != "codex" {
-        return Err("Only Codex runs can use Codex accounts".to_string());
+        // A session that never started takes its engine from the model picked
+        // for its first message (`start_run`), so a Codex pick made after
+        // switching to a Codex model is kept for that start. Nothing to mirror yet.
+        if status != "fetched" {
+            return Err("Only Codex runs can use Codex accounts".to_string());
+        }
+        run_codex_account(db, account_id.as_deref()).await?;
+        sqlx::query("UPDATE runs SET codex_account_id = ? WHERE id = ?")
+            .bind(&account_id)
+            .bind(&run_id)
+            .execute(db)
+            .await
+            .map_err(|e| e.to_string())?;
+        return Ok(SwitchOutcome::Applied);
     }
     let account = run_codex_account(db, account_id.as_deref()).await?;
 
-    let status: String = row.get("status");
     let session_id: Option<String> = row.get("session_id");
     let mirrored = match session_id.as_deref().filter(|_| status != "running") {
         Some(sid) => {
