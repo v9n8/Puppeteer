@@ -416,7 +416,7 @@ where
 /// A `codex` command run under the account's home, with the binary found by
 /// the shared Codex lookup (Codex.app's bundled CLI when none is on PATH).
 async fn codex_command(db: &Db, home: &str) -> Result<Command, String> {
-    let bin = crate::runs::codex_bin::resolve_codex_bin(&load_codex_path(db).await?)?;
+    let bin = crate::runs::codex_bin::resolve_codex(&load_codex_path(db).await?).await?.path;
     let mut cmd = Command::new(bin);
     // An npm install is a `#!/usr/bin/env node` script: it needs node on PATH.
     augment_command_path(&mut cmd);
@@ -494,6 +494,9 @@ pub async fn login_codex_account(
             }
         }
         let detail = detail.trim();
+        if let Some(error) = crate::runs::codex_bin::npm_install_error(detail) {
+            return Err(error);
+        }
         return Err(if detail.is_empty() {
             "Codex login failed.".to_string()
         } else {
@@ -543,6 +546,11 @@ pub async fn validate_codex_account_inner(db: &Db, id: &str) -> Result<CodexVali
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
+    if !output.status.success() {
+        if let Some(error) = crate::runs::codex_bin::npm_install_error(&text) {
+            return Err(error);
+        }
+    }
     let (logged_in, auth_method) = parse_login_status(output.status.success(), &text);
     let email = if logged_in { email_from_auth(home) } else { None };
     let status = if logged_in { STATUS_READY } else { STATUS_NEEDS_LOGIN }.to_string();

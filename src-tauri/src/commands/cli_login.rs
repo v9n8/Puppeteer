@@ -1,5 +1,5 @@
 //! What the Claude and Codex account sign-ins share: reading the CLI's output,
-//! finding the CLI, and starting / stopping it.
+//! and starting / stopping it.
 //!
 //! The output is read the same way on every OS (CRLF, `\r` redraws, CSI colours,
 //! OSC 8 links ended by BEL or ST), so the reading logic has no `cfg` and its
@@ -8,9 +8,6 @@
 
 use crate::procs::dev_servers::strip_ansi;
 use crate::procs::CliTree;
-use crate::runs::codex_bin::find_on_path_with;
-use std::ffi::OsStr;
-use std::path::{Path, PathBuf};
 
 /// One output line without colours, cursor moves or line-ending noise. The
 /// trailing `\r` goes first: `strip_ansi` keeps the text after the last `\r`,
@@ -151,20 +148,6 @@ pub(crate) fn failure_detail(stderr: &str, stdout: &str) -> String {
     if stderr.is_empty() { stdout.trim() } else { stderr }.to_string()
 }
 
-/// The program to start for a CLI setting. A path (absolute, or with a folder)
-/// is used as given; a bare name is looked up on `path_var` with `exts` (PATHEXT
-/// on Windows, so an npm `claude.cmd` and a native `claude.exe` are both found),
-/// absolute entries only. Not found → the bare name, so the spawn error says so.
-pub(crate) fn program_on_path(setting: &str, path_var: Option<&OsStr>, exts: &[String]) -> PathBuf {
-    let given = Path::new(setting);
-    if given.is_absolute() || given.components().count() > 1 {
-        return given.to_path_buf();
-    }
-    path_var
-        .and_then(|p| find_on_path_with(setting, p, exts))
-        .unwrap_or_else(|| given.to_path_buf())
-}
-
 /// Ends a sign-in CLI and its own helpers when the sign-in stops before the
 /// CLI exits (cancel, timeout, screen closed). On Windows `Child::kill` ends
 /// only the `cmd.exe` of a `.cmd` shim, not the `node` running the CLI, so the
@@ -196,7 +179,6 @@ impl Drop for TreeGuard {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runs::bin_locations::{path_exts, Os};
 
     // Shapes from the CLI 2.1.332 probe; query strings invented.
     const URL: &str = "https://claude.ai/oauth/authorize?code=true&client_id=x&state=y";
@@ -310,44 +292,6 @@ mod tests {
             p.line("Couldn't log in: AbCdEf0123456789xyz#StAtE0123456789abc\r"),
             text("Couldn't log in: [code hidden]")
         );
-    }
-
-    fn touch(dir: &Path, name: &str) -> PathBuf {
-        std::fs::create_dir_all(dir).unwrap();
-        let p = dir.join(name);
-        std::fs::write(&p, "#!/bin/sh\n").unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        p
-    }
-
-    #[test]
-    fn finds_the_cli_on_path() {
-        let root = std::env::temp_dir().join(format!("puppeteer_cli_login_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let (npm, both, unix) = (root.join("npm"), root.join("both"), root.join("unix"));
-        let cmd = touch(&npm, "claude.cmd");
-        touch(&both, "claude.cmd");
-        let exe = touch(&both, "claude.exe");
-        let plain = touch(&unix, "claude");
-        let win = path_exts(Os::Windows, None);
-        let path = |dirs: &[&Path]| std::env::join_paths(dirs).unwrap();
-
-        assert_eq!(program_on_path("claude", Some(&path(&[&npm])), &win), cmd);
-        assert_eq!(program_on_path("claude", Some(&path(&[&both])), &win), exe);
-        assert_eq!(program_on_path("claude", Some(&path(&[&unix])), &[String::new()]), plain);
-        // A relative entry would read the working folder: skipped.
-        assert_eq!(program_on_path("claude", Some(&path(&[Path::new("npm")])), &win), PathBuf::from("claude"));
-        assert_eq!(program_on_path("claude", None, &win), PathBuf::from("claude"));
-        assert_eq!(program_on_path("claude", Some(&path(&[&root])), &win), PathBuf::from("claude"));
-        // A path setting is used as given, found or not.
-        assert_eq!(program_on_path(cmd.to_str().unwrap(), Some(&path(&[&both])), &win), cmd);
-        assert_eq!(program_on_path("tools/claude", Some(&path(&[&unix])), &win), PathBuf::from("tools/claude"));
-
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

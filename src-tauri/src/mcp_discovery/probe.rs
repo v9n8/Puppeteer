@@ -100,7 +100,10 @@ pub async fn run_probe(spawn: &ProbeSpawn, config_dir: Option<&str>) -> Result<V
     cmd.hide_console();
     cmd.arg(&spawn.script).arg(&spawn.cwd).current_dir(&spawn.cwd);
     augment_command_path(&mut cmd);
-    if let Some(path) = &spawn.claude_path {
+    if let Some(path) = crate::runs::claude_bin::sdk_override(
+        spawn.claude_path.as_deref().unwrap_or_default(),
+        &spawn.cwd,
+    )? {
         cmd.env("PUPPETEER_CLAUDE_PATH", path);
     }
     crate::runs::host_session_env::scrub(&mut cmd);

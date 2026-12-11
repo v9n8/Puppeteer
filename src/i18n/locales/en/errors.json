@@ -6,5 +6,10 @@
   "gitlabAccountNotFound": "The linked GitLab account was not found.",
   "gitlabPatMissing": "The GitLab account has no access token. Enter it again in Settings.",
   "permissionModeNotAllowed": "Bypass and Don't ask can only be used at the host computer. Pick another permission mode.",
-  "gitBashMissing": "Claude needs Git Bash on Windows. Install Git for Windows (git-scm.com), or set CLAUDE_CODE_GIT_BASH_PATH to your bash.exe, then start again."
+  "gitBashMissing": "Claude needs Git Bash on Windows. Install Git for Windows (git-scm.com), or set CLAUDE_CODE_GIT_BASH_PATH to your bash.exe, then start again.",
+  "codexCliMissing": "Puppeteer couldn't find the Codex CLI on this computer (PATH and common install locations). Install it with npm i -g {'@'}openai/codex or install Codex.app on macOS. Then try again. No need to restart Puppeteer. For a custom install location, set Codex binary path in Settings → Engines & accounts.",
+  "codexCliOverrideMissing": "Puppeteer couldn't run the Codex CLI at the location configured for this computer. If Codex isn't installed yet, run npm i -g {'@'}openai/codex or install Codex.app on macOS. If you installed it in a custom location, update Codex binary path in Settings → Engines & accounts. Clear the field to search PATH and common install locations. Then try again without restarting Puppeteer.",
+  "codexNpmIncomplete": "The Codex CLI installed by npm on this computer is incomplete. Run npm install -g {'@'}openai/codex{'@'}latest in a terminal, then try again without restarting Puppeteer.",
+  "claudeCliMissing": "Puppeteer couldn't find the Claude Code CLI on this computer (PATH and ~/.local/bin). To install on macOS or Linux, run curl -fsSL https://claude.ai/install.sh {'|'} bash. On Windows, run winget install Anthropic.ClaudeCode. Then try again without restarting Puppeteer. For a custom install location, set Claude binary path in Settings → Engines & accounts.",
+  "claudeCliOverrideMissing": "Puppeteer couldn't run the Claude Code CLI at the location configured for this computer. If Claude Code isn't installed yet, follow https://code.claude.com/docs/en/setup. Update Claude binary path in Settings → Engines & accounts for a custom location, or clear it to use the default. Then try again without restarting Puppeteer."
 }

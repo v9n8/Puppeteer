@@ -194,9 +194,7 @@ async fn load_claude_path(db: &Db) -> Result<String, String> {
 /// `#!/usr/bin/env node` shebang, and no console window on Windows.
 async fn claude_command(db: &Db) -> Result<Command, String> {
     let setting = load_claude_path(db).await?;
-    let path = crate::runs::sidecar::augmented_path();
-    let exts = crate::runs::bin_locations::path_exts_here();
-    let mut cmd = Command::new(cli_login::program_on_path(&setting, path.as_deref(), &exts));
+    let mut cmd = Command::new(crate::runs::claude_bin::resolve_cli(&setting)?);
     augment_command_path(&mut cmd);
     crate::procs::HideConsole::hide_console(&mut cmd);
     Ok(cmd)

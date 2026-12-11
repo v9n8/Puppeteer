@@ -8,6 +8,7 @@
 import { onMounted, onUnmounted, reactive } from 'vue'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { useI18n } from 'vue-i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { useCodexAccountsStore } from '@/stores/codexAccounts'
 import { accountKey, isCodexDeviceAuthRefusal, type AccountKind } from '@/lib/engineAccounts'
@@ -68,7 +69,7 @@ export function useAccountLogin() {
           // say how, instead of the CLI's raw output.
           run.error = kind === 'codex' && deviceAuth && isCodexDeviceAuthRefusal(msg, !!run.code)
             ? t('accountLogin.deviceAuthOff')
-            : msg
+            : backendErrorText(e, t)
         }
         return false
       } finally {

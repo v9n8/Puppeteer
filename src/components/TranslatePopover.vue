@@ -13,6 +13,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
 import { useMarkdown } from '@/lib/markdown'
 import { errorText } from '@/lib/featureGate'
+import { backendErrorMessage, backendErrorText } from '@/lib/backendError'
 import AppSelect from '@/components/AppSelect.vue'
 
 const { t } = useI18n()
@@ -74,7 +75,7 @@ async function runTranslate() {
     })
     currentTurn = turn
   } catch (e) {
-    errorMsg.value = errorText(e, t)
+    errorMsg.value = backendErrorMessage(e, t) ?? errorText(e, t)
     phase.value = 'error'
   }
 }
@@ -93,7 +94,7 @@ function onDone(turn: number, text: string) {
 
 function onError(turn: number, error: string) {
   if (turn !== currentTurn) return
-  errorMsg.value = error
+  errorMsg.value = backendErrorText(error, t)
   phase.value = 'error'
 }
 

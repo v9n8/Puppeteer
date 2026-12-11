@@ -290,6 +290,12 @@ pub(crate) async fn resume_run_with(
         None
     };
 
+    let claude_bin = if engine == "claude" {
+        crate::runs::claude_bin::sdk_override(&claude_path, std::path::Path::new(&cwd))?
+    } else {
+        None
+    };
+
     // Mark running; finished_at cleared so the UI reflects the active state.
     // Resuming is the clearest signal of "I'm working on this one again", so it
     // also stamps last_activity_at and floats the session to the top of History.
@@ -388,7 +394,7 @@ pub(crate) async fn resume_run_with(
     // ones would cut the warm process off.
     if let Some(lease) = warm {
         let account = claude_account.as_ref().map(|a| a.id.as_str());
-        let spawn_env = warm_spawn_env(db.inner(), &project_id, account, claude_fallback_model.as_deref(), &claude_path).await;
+        let spawn_env = warm_spawn_env(db.inner(), &project_id, account, claude_fallback_model.as_deref(), claude_bin.as_deref()).await;
         let key = crate::runs::warm_idle::WarmKey { spawn_env, ..warm_key.clone() };
         let resumable = resume_session && fork.is_none() && rewind.is_none();
         if let Some(generation) = crate::runs::warm_idle::try_adopt(&registry, lease, &key, resumable).await {
@@ -500,7 +506,7 @@ pub(crate) async fn resume_run_with(
             "PUPPETEER_PERMISSION_MODE",
             sdk_permission_mode(&permission_mode),
         );
-        apply_claude_path(&mut cmd, &claude_path);
+        apply_claude_path(&mut cmd, claude_bin.as_deref());
         cmd.env(
             "PUPPETEER_USAGE_CAPTURE_MODE",
             claude_usage_capture_mode(db.inner(), claude_account.as_ref().map(|a| a.id.as_str())).await,
@@ -670,10 +676,10 @@ pub(crate) async fn resume_run_with(
 /// The spawn env this resume would give a Claude sidecar
 /// ([`warm_idle::SPAWN_ENV`](crate::runs::warm_idle::SPAWN_ENV)), read back
 /// from a command that is never spawned, through the spawn's own helpers.
-async fn warm_spawn_env(db: &Db, project_id: &str, account: Option<&str>, fallback: Option<&str>, claude_path: &str) -> u64 {
+async fn warm_spawn_env(db: &Db, project_id: &str, account: Option<&str>, fallback: Option<&str>, claude_bin: Option<&std::path::Path>) -> u64 {
     let mut probe = Command::new("warm-probe");
     probe.hide_console();
-    apply_claude_path(&mut probe, claude_path);
+    apply_claude_path(&mut probe, claude_bin);
     apply_claude_fallback_model(&mut probe, fallback);
     crate::runs::subagent_env::apply(db, project_id, &mut probe).await;
     crate::runs::compact_window::apply(db, &mut probe).await;
@@ -683,9 +689,9 @@ async fn warm_spawn_env(db: &Db, project_id: &str, account: Option<&str>, fallba
     crate::runs::warm_idle::spawn_env_of(&probe)
 }
 
-/// The `claude_path` setting; the default name is left to the sidecar's PATH.
-fn apply_claude_path(cmd: &mut Command, claude_path: &str) {
-    if claude_path != "claude" && !claude_path.trim().is_empty() {
-        cmd.env("PUPPETEER_CLAUDE_PATH", claude_path);
+// Apply the preflighted override consistently to both the warm key and process.
+fn apply_claude_path(cmd: &mut Command, claude_bin: Option<&std::path::Path>) {
+    if let Some(path) = claude_bin {
+        cmd.env("PUPPETEER_CLAUDE_PATH", path);
     }
 }

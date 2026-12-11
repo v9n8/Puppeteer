@@ -181,6 +181,12 @@ struct ProbeEnv {
 /// silently falls back to a default when the id is unrecognized. The sidecar
 /// resolves both cases and replies `_puppeteer_valid` / `_puppeteer_invalid`.
 async fn probe_claude_model(env: ProbeEnv, model: String) -> ModelValidation {
+    let fail = |model: String, msg: String| ModelValidation {
+        model,
+        ok: false,
+        error: Some(msg),
+    };
+
     let cwd = std::env::temp_dir();
     let mut cmd = tokio::process::Command::new(&env.node_bin);
     cmd.hide_console();
@@ -188,8 +194,10 @@ async fn probe_claude_model(env: ProbeEnv, model: String) -> ModelValidation {
     augment_command_path(&mut cmd);
     // Match a real run: only pin the binary when a custom path is configured,
     // otherwise let the SDK use its bundled CLI (see commands/runs.rs).
-    if env.claude_path != "claude" && !env.claude_path.trim().is_empty() {
-        cmd.env("PUPPETEER_CLAUDE_PATH", &env.claude_path);
+    match crate::runs::claude_bin::sdk_override(&env.claude_path, &cwd) {
+        Ok(Some(path)) => { cmd.env("PUPPETEER_CLAUDE_PATH", path); }
+        Ok(None) => {}
+        Err(e) => return fail(model, e),
     }
     crate::runs::host_session_env::scrub(&mut cmd);
     apply_claude_config_dir(&mut cmd, env.config_dir.as_deref());
@@ -200,12 +208,6 @@ async fn probe_claude_model(env: ProbeEnv, model: String) -> ModelValidation {
         .stderr(std::process::Stdio::null());
     crate::runs::sidecar::detach_sidecar_process_group(&mut cmd);
     cmd.kill_on_drop(true);
-
-    let fail = |model: String, msg: String| ModelValidation {
-        model,
-        ok: false,
-        error: Some(msg),
-    };
 
     let mut child = match cmd.spawn() {
         Ok(c) => c,
@@ -435,7 +437,7 @@ fn parse_validation_map(raw: Option<&str>) -> HashMap<String, ModelValidationRep
 
 /// Run `codex debug models` and normalize the raw catalog into model options.
 async fn discover_codex_models(codex_path: &str) -> Result<Vec<ModelOption>, String> {
-    let bin = crate::runs::codex_bin::resolve_codex_bin(codex_path)?;
+    let bin = crate::runs::codex_bin::resolve_codex(codex_path).await?.path;
     let codex_path = bin.display();
     let mut cmd = tokio::process::Command::new(&bin);
     cmd.hide_console();
@@ -464,6 +466,9 @@ async fn discover_codex_models(codex_path: &str) -> Result<Vec<ModelOption>, Str
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
+        if let Some(error) = crate::runs::codex_bin::npm_install_error(&stderr) {
+            return Err(error);
+        }
         let detail = stderr.trim();
         let detail = if detail.is_empty() {
             String::new()

@@ -315,6 +315,11 @@ pub(crate) async fn start_run_inner(
     } else {
         Some(crate::runs::codex_bin::resolve_codex(&codex_path).await?)
     };
+    let claude_bin = if engine == "claude" {
+        crate::runs::claude_bin::sdk_override(&claude_path, Path::new(&cwd))?
+    } else {
+        None
+    };
     let unattended = crate::runs::unattended::for_run(db, payload.unattended).await;
     let time_limit = unattended.and_then(|l| l.time_limit());
 
@@ -382,8 +387,8 @@ pub(crate) async fn start_run_inner(
         }
         // Honor a custom claude binary if the user configured one; default uses
         // the SDK's bundled CLI (both read the same Keychain login).
-        if claude_path != "claude" && !claude_path.trim().is_empty() {
-            cmd.env("PUPPETEER_CLAUDE_PATH", &claude_path);
+        if let Some(path) = &claude_bin {
+            cmd.env("PUPPETEER_CLAUDE_PATH", path);
         }
         crate::runs::git_bash::apply(&mut cmd, &git_bash);
         cmd.env(

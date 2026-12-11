@@ -6,6 +6,7 @@
 // SettingsView fetches both account stores before showing the sections.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { ArrowRightLeft, LogIn, Pencil, Plus, Star, Trash2, UserCircle } from 'lucide-vue-next'
 import { Badge, Banner, Button, Card, InfoTip, Input, ToggleSwitch } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
@@ -100,7 +101,7 @@ async function validate(row: AccountRow) {
   try {
     validations.value[row.key] = await storeOf(row.kind).validate(row.id)
   } catch (e) {
-    errors.value[row.key] = String(e)
+    errors.value[row.key] = backendErrorText(e, t)
   } finally {
     busy.value = null
   }
@@ -348,7 +349,12 @@ onMounted(() => {
           <span>{{ t('settings.claude.validNeedsLogin') }}</span>
         </Banner>
 
-        <p v-if="errors[row.key]" class="text-2xs text-destructive">{{ errors[row.key] }}</p>
+        <Banner v-if="errors[row.key]" tone="destructive" live>
+          {{ errors[row.key] }}
+          <template #actions>
+            <Button variant="outline" size="xs" @click="validate(row)">{{ t('common.retry') }}</Button>
+          </template>
+        </Banner>
       </div>
     </div>
 

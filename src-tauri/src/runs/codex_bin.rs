@@ -21,7 +21,9 @@ use std::time::{Duration, SystemTime};
 /// the run log. Only the numbers count: `0.133.0-alpha.1` meets it.
 const MIN_VERSION: (u64, u64, u64) = (0, 133, 0);
 const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
-const NOT_FOUND_HINT: &str = "Install Codex, or set the Codex binary path in Settings → Engines.";
+const NOT_INSTALLED: &str = "codex_cli_missing: Codex CLI was not found on PATH or in the usual install locations. Install it with npm i -g @openai/codex or install Codex.app on macOS. Then try again without restarting Puppeteer.";
+const BAD_OVERRIDE: &str = "codex_cli_override_missing: The configured Codex CLI could not be found or run. Check the Codex binary path in Settings → Engines & accounts, then try again.";
+const BROKEN_NPM: &str = "codex_npm_incomplete: The Codex npm installation is incomplete. Run npm install -g @openai/codex@latest, then try again without restarting Puppeteer.";
 
 /// A resolved Codex binary and the version it reported (None if `--version`
 /// failed or timed out).
@@ -76,15 +78,21 @@ impl CodexBin {
 /// Resolve the binary from the `codex_path` setting and read its version.
 pub async fn resolve_codex(setting: &str) -> Result<CodexBin, String> {
     let path = resolve_codex_bin(setting)?;
-    let entry = crate::runs::codex_shim::shim_entry(&path)?;
-    let version = codex_version(&path).await;
+    let entry = crate::runs::codex_shim::shim_entry(&path).map_err(|_| BROKEN_NPM.to_string())?;
+    // For npm, the launcher can stay unchanged while its platform package is
+    // reinstalled or removed. Probe it every time so Retry sees that repair.
+    let version = if entry.is_some() || is_npm_launcher(&path) {
+        probe_version(&path).await?
+    } else {
+        codex_version(&path).await?
+    };
     Ok(CodexBin { path, version, entry })
 }
 
 /// The binary the `codex_path` setting points to: a path as given; a bare name
 /// on the augmented PATH; for the default `codex`, then the usual install
 /// locations (npm's global bin is node's dir, already first on that PATH).
-pub fn resolve_codex_bin(setting: &str) -> Result<PathBuf, String> {
+fn resolve_codex_bin(setting: &str) -> Result<PathBuf, String> {
     resolve_in(setting, augmented_path().as_deref(), &install_locations())
 }
 
@@ -106,7 +114,7 @@ fn resolve_in(setting: &str, path_var: Option<&OsStr>, fallbacks: &[PathBuf]) ->
         return if is_executable(given) {
             Ok(given.to_path_buf())
         } else {
-            Err(format!("Codex binary not found at {name}. {NOT_FOUND_HINT}"))
+            Err(BAD_OVERRIDE.to_string())
         };
     }
     if let Some(found) = path_var.and_then(|p| find_on_path(name, p)) {
@@ -117,7 +125,7 @@ fn resolve_in(setting: &str, path_var: Option<&OsStr>, fallbacks: &[PathBuf]) ->
             return Ok(found.clone());
         }
     }
-    Err(format!("Codex CLI `{name}` not found on PATH or in the usual install locations. {NOT_FOUND_HINT}"))
+    Err(if name == "codex" { NOT_INSTALLED } else { BAD_OVERRIDE }.to_string())
 }
 
 /// Windows tries PATHEXT's extensions: npm installs `codex.cmd`, a native
@@ -134,7 +142,7 @@ pub(crate) fn find_on_path_with(name: &str, path_var: &OsStr, exts: &[String]) -
         .find_map(|dir| exts.iter().map(|ext| dir.join(format!("{name}{ext}"))).find(|p| is_executable(p)))
 }
 
-fn is_executable(path: &Path) -> bool {
+pub(crate) fn is_executable(path: &Path) -> bool {
     let Ok(meta) = std::fs::metadata(path) else {
         return false;
     };
@@ -149,38 +157,52 @@ fn is_executable(path: &Path) -> bool {
     }
 }
 
+fn is_npm_launcher(bin: &Path) -> bool {
+    bin.canonicalize().is_ok_and(|path| path.ends_with("@openai/codex/bin/codex.js"))
+}
+
+pub(crate) fn npm_install_error(output: &str) -> Option<String> {
+    output.lines().any(|line| line.trim_start().starts_with("Error: Missing optional dependency @openai/codex-"))
+        .then(|| BROKEN_NPM.to_string())
+}
+
 /// `<bin> --version`, read once per binary. Keyed by the file's mtime too, so
 /// an update in place (Codex.app updates itself) is read again.
-async fn codex_version(bin: &Path) -> Option<String> {
+async fn codex_version(bin: &Path) -> Result<Option<String>, String> {
     static CACHE: OnceLock<Mutex<HashMap<(PathBuf, Option<SystemTime>), Option<String>>>> = OnceLock::new();
     let key = (bin.to_path_buf(), std::fs::metadata(bin).and_then(|m| m.modified()).ok());
     let cache = CACHE.get_or_init(Default::default);
     if let Some(hit) = cache.lock().ok().and_then(|c| c.get(&key).cloned()) {
-        return hit;
+        return Ok(hit);
     }
-    let version = probe_version(bin).await;
+    let version = probe_version(bin).await?;
     if let Ok(mut c) = cache.lock() {
         c.insert(key, version.clone());
     }
-    version
+    Ok(version)
 }
 
-async fn probe_version(bin: &Path) -> Option<String> {
+async fn probe_version(bin: &Path) -> Result<Option<String>, String> {
     let mut cmd = tokio::process::Command::new(bin);
     cmd.hide_console();
     cmd.arg("--version")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
     // An npm install is a `#!/usr/bin/env node` script: it needs node on PATH.
     crate::runs::sidecar::augment_command_path(&mut cmd);
-    let out = tokio::time::timeout(VERSION_TIMEOUT, cmd.output()).await.ok()?.ok()?;
+    let Ok(Ok(out)) = tokio::time::timeout(VERSION_TIMEOUT, cmd.output()).await else {
+        return Ok(None);
+    };
     if !out.status.success() {
+        if let Some(error) = npm_install_error(&String::from_utf8_lossy(&out.stderr)) {
+            return Err(error);
+        }
         tracing::warn!(event = "codex_version_failed", bin = %bin.display(), status = %out.status);
-        return None;
+        return Ok(None);
     }
-    parse_codex_version(&String::from_utf8_lossy(&out.stdout))
+    Ok(parse_codex_version(&String::from_utf8_lossy(&out.stdout)))
 }
 
 /// `codex-cli 0.133.0-alpha.1` → `0.133.0-alpha.1`.
@@ -299,11 +321,11 @@ mod tests {
         let root = scratch("missing");
         let path = std::env::join_paths([root.clone()]).unwrap();
         let err = resolve_in("codex", Some(&path), &[root.join("Codex.app/codex")]).unwrap_err();
-        assert!(err.contains("Settings → Engines"), "{err}");
+        assert_eq!(err, NOT_INSTALLED);
 
         let gone = root.join("gone/codex");
         let err = resolve_in(gone.to_str().unwrap(), Some(&path), &[]).unwrap_err();
-        assert!(err.contains(gone.to_str().unwrap()) && err.contains("Settings → Engines"), "{err}");
+        assert_eq!(err, BAD_OVERRIDE);
 
         // A non-executable file is not a binary; another bare name never uses
         // the Codex install locations.
@@ -374,12 +396,28 @@ mod tests {
 
     #[cfg(unix)]
     #[tokio::test]
+    async fn incomplete_npm_install_can_be_retried_after_repair() {
+        let root = scratch("npm_repair");
+        let pkg = root.join("node_modules/@openai/codex/bin");
+        std::fs::create_dir_all(&pkg).unwrap();
+        let launcher = fake_bin(&pkg, "codex.js", "#!/bin/sh\nif [ ! -f \"$0.ready\" ]; then echo 'Error: Missing optional dependency @openai/codex-darwin-arm64' >&2; exit 1; fi\necho 'codex-cli 0.133.0'\n");
+        let setting = launcher.to_str().unwrap();
+        assert_eq!(resolve_codex(setting).await.unwrap_err(), BROKEN_NPM);
+        std::fs::write(pkg.join("codex.js.ready"), "").unwrap();
+        assert_eq!(resolve_codex(setting).await.unwrap().version.as_deref(), Some("0.133.0"));
+        std::fs::remove_file(pkg.join("codex.js.ready")).unwrap();
+        assert_eq!(resolve_codex(setting).await.unwrap_err(), BROKEN_NPM);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
     async fn version_is_read_from_the_binary() {
         let root = scratch("version");
         let bin = fake_bin(&root, "codex", "#!/bin/sh\necho 'codex-cli 0.133.0-alpha.1'\n");
-        assert_eq!(codex_version(&bin).await.as_deref(), Some("0.133.0-alpha.1"));
+        assert_eq!(codex_version(&bin).await.unwrap().as_deref(), Some("0.133.0-alpha.1"));
         let failing = fake_bin(&root, "broken", "#!/bin/sh\nexit 3\n");
-        assert_eq!(codex_version(&failing).await, None);
+        assert_eq!(codex_version(&failing).await.unwrap(), None);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -6,5 +6,10 @@
   "gitlabAccountNotFound": "Không tìm thấy GitLab account đã link.",
   "gitlabPatMissing": "GitLab account chưa có PAT. Hãy nhập lại token trong cài đặt.",
   "permissionModeNotAllowed": "Chỉ dùng được Bỏ qua quyền và Không hỏi ngay tại máy host. Hãy chọn chế độ quyền khác.",
-  "gitBashMissing": "Claude cần Git Bash trên Windows. Hãy cài Git for Windows (git-scm.com), hoặc đặt CLAUDE_CODE_GIT_BASH_PATH trỏ tới bash.exe, rồi chạy lại."
+  "gitBashMissing": "Claude cần Git Bash trên Windows. Hãy cài Git for Windows (git-scm.com), hoặc đặt CLAUDE_CODE_GIT_BASH_PATH trỏ tới bash.exe, rồi chạy lại.",
+  "codexCliMissing": "Puppeteer chưa tìm thấy Codex CLI trên máy này (đã dò PATH và các thư mục cài đặt thường dùng). Cài bằng npm i -g {'@'}openai/codex hoặc cài Codex.app trên macOS. Cài xong, chọn Thử lại. Bạn không cần khởi động lại Puppeteer. Nếu cài ở vị trí riêng, điền ô Đường dẫn binary Codex trong Cài đặt → Engine & tài khoản.",
+  "codexCliOverrideMissing": "Puppeteer không chạy được Codex CLI ở vị trí đã cấu hình trên máy này. Nếu chưa cài, chạy npm i -g {'@'}openai/codex hoặc cài Codex.app trên macOS. Nếu cài ở vị trí riêng, sửa ô Đường dẫn binary Codex trong Cài đặt → Engine & tài khoản. Xoá nội dung ô để dò lại PATH và các thư mục cài đặt thường dùng. Sau đó thử lại, không cần khởi động lại Puppeteer.",
+  "codexNpmIncomplete": "Bản Codex CLI cài qua npm trên máy này bị thiếu gói cần thiết. Chạy npm install -g {'@'}openai/codex{'@'}latest trong terminal, rồi chọn Thử lại. Bạn không cần khởi động lại Puppeteer.",
+  "claudeCliMissing": "Puppeteer chưa tìm thấy Claude Code CLI trên máy này (đã dò PATH và ~/.local/bin). Trên macOS hoặc Linux, chạy curl -fsSL https://claude.ai/install.sh {'|'} bash. Trên Windows, chạy winget install Anthropic.ClaudeCode. Cài xong, chọn Thử lại. Bạn không cần khởi động lại Puppeteer. Nếu cài ở vị trí riêng, điền ô Đường dẫn binary Claude trong Cài đặt → Engine & tài khoản.",
+  "claudeCliOverrideMissing": "Puppeteer không chạy được Claude Code CLI ở vị trí đã cấu hình trên máy này. Nếu chưa cài, làm theo hướng dẫn tại https://code.claude.com/docs/en/setup. Nếu cài ở vị trí riêng, sửa ô Đường dẫn binary Claude trong Cài đặt → Engine & tài khoản hoặc để trống ô để dùng mặc định. Sau đó thử lại, không cần khởi động lại Puppeteer."
 }

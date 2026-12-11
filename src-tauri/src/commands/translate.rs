@@ -557,8 +557,8 @@ async fn spawn_warm(
             cmd.env("PUPPETEER_CODEX_MODEL", s.model.trim());
         }
         apply_codex_home(&mut cmd, s.codex_home.as_deref());
-    } else if s.claude_path != "claude" && !s.claude_path.trim().is_empty() {
-        cmd.env("PUPPETEER_CLAUDE_PATH", &s.claude_path);
+    } else if let Some(path) = crate::runs::claude_bin::sdk_override(&s.claude_path, &cwd)? {
+        cmd.env("PUPPETEER_CLAUDE_PATH", path);
     }
     if !is_codex {
         crate::runs::host_session_env::scrub(&mut cmd);

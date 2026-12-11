@@ -20,6 +20,11 @@ export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
   gitlab_account_missing: { key: 'errors.gitlabAccountMissing' },
   gitlab_account_not_found: { key: 'errors.gitlabAccountNotFound' },
   gitlab_pat_missing: { key: 'errors.gitlabPatMissing' },
+  codex_cli_missing: { key: 'errors.codexCliMissing' },
+  codex_cli_override_missing: { key: 'errors.codexCliOverrideMissing' },
+  codex_npm_incomplete: { key: 'errors.codexNpmIncomplete' },
+  claude_cli_missing: { key: 'errors.claudeCliMissing' },
+  claude_cli_override_missing: { key: 'errors.claudeCliOverrideMissing' },
   git_bash_missing: { key: 'errors.gitBashMissing' },
   permission_mode_not_allowed: { key: 'errors.permissionModeNotAllowed' },
 }

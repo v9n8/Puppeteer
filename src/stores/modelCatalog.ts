@@ -1,3 +1,4 @@
+import { backendErrorText } from '@/lib/backendError'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { listen } from '@tauri-apps/api/event'
@@ -124,13 +125,17 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
 
   const codexEntry = computed(() => pickEntry(codexByAccount.value, codexActiveKey.value))
   const codexModels = computed<FetchedModel[]>(() => codexEntry.value?.models ?? [])
-  const codexError = computed(() => codexThrow.value ?? codexEntry.value?.error ?? null)
+  function localizedError(error: string | null): string | null {
+    return error === null ? null : backendErrorText(error, i18n.global.t)
+  }
+
+  const codexError = computed(() => localizedError(codexThrow.value ?? codexEntry.value?.error ?? null))
   const codexRefreshedAt = computed(() => codexEntry.value?.refreshed_at ?? null)
   const codexAccountLabel = computed(() => codexEntry.value?.account_label ?? '')
 
   const claudeEntry = computed(() => pickEntry(claudeByAccount.value, claudeActiveKey.value))
   const claudeModels = computed<FetchedModel[]>(() => claudeEntry.value?.models ?? [])
-  const claudeError = computed(() => claudeThrow.value ?? claudeEntry.value?.error ?? null)
+  const claudeError = computed(() => localizedError(claudeThrow.value ?? claudeEntry.value?.error ?? null))
   const claudeRefreshedAt = computed(() => claudeEntry.value?.refreshed_at ?? null)
   const claudeAccountLabel = computed(() => claudeEntry.value?.account_label ?? '')
 
@@ -139,7 +144,7 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
   )
   const validationCheckedAt = computed(() => validation.value?.checked_at ?? null)
   const validationAccountLabel = computed(() => validation.value?.account_label ?? '')
-  const validationError = computed(() => validationThrow.value)
+  const validationError = computed(() => localizedError(validationThrow.value))
 
   /** Verdict per model id, for O(1) lookup while rendering the selector. */
   const validationByModel = computed<Record<string, ModelValidation>>(() => {
@@ -258,7 +263,7 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
       return {
         ...o,
         description: i18n.global.t('misc.modelOptions.notAvailable', {
-          error: v.error ?? i18n.global.t('misc.modelOptions.checkFailed'),
+          error: localizedError(v.error ?? null) ?? i18n.global.t('misc.modelOptions.checkFailed'),
         }),
       }
     })
