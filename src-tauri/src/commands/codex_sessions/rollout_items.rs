@@ -8,6 +8,7 @@
 //! showing, and its `CommandExecution` item already carries it with its output.
 
 use serde_json::Value;
+use std::collections::HashSet;
 
 /// What an `item_completed` item adds to the transcript.
 pub(super) enum Item {
@@ -24,10 +25,28 @@ pub(super) fn is_turn_start(v: &Value) -> bool {
     event_type(v) == Some("task_started")
 }
 
-/// An `event_msg` `user_message` / `agent_message`: the turn's text is in the
-/// older vocabulary, so its items must not add it a second time.
-pub(super) fn is_legacy_text(v: &Value) -> bool {
-    matches!(event_type(v), Some("user_message" | "agent_message"))
+/// The turns (counted by [`is_turn_start`], from 0 before the first) whose text
+/// is in the older `event_msg` `user_message` / `agent_message` vocabulary, so
+/// their items must not add it a second time. Only the lines that can be one of
+/// those events are parsed: the rollout is read again line by line afterwards,
+/// and holding every record of a long one at once would be costly.
+pub(super) fn legacy_turns(raw: &str) -> HashSet<usize> {
+    let mut legacy = HashSet::new();
+    let mut turn = 0usize;
+    for line in raw.lines() {
+        if !["task_started", "user_message", "agent_message"].iter().any(|k| line.contains(k)) {
+            continue;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(line.trim()) else {
+            continue;
+        };
+        if is_turn_start(&v) {
+            turn += 1;
+        } else if matches!(event_type(&v), Some("user_message" | "agent_message")) {
+            legacy.insert(turn);
+        }
+    }
+    legacy
 }
 
 fn event_type(v: &Value) -> Option<&str> {
@@ -129,15 +148,18 @@ pub(super) fn is_shell_wrapper(call: &Value) -> bool {
 }
 
 /// A `custom_tool_call` that is not a shell wrapper (e.g. an `exec` script
-/// calling a web tool), with its freeform input.
+/// calling a web tool, or an older CLI's freeform `apply_patch`). Its freeform
+/// input goes in as `{input}`, the arguments of the same tool as a
+/// `function_call`, so both show the same card.
 pub(super) fn custom_call_line(call: &Value) -> Value {
     let name = call.get("name").and_then(|x| x.as_str()).unwrap_or("tool");
     let id = call.get("call_id").and_then(|x| x.as_str()).unwrap_or("");
-    let input = call.get("input").cloned().unwrap_or(Value::Null);
+    let args = serde_json::json!({ "input": call.get("input").cloned().unwrap_or(Value::Null) });
+    let (name, input) = super::map_function_call(name, &args);
     serde_json::json!({
         "type": "assistant",
         "message": { "role": "assistant", "content": [
-            { "type": "tool_use", "id": id, "name": name, "input": { "input": input } }
+            { "type": "tool_use", "id": id, "name": name, "input": input }
         ] },
     })
 }
@@ -261,5 +283,27 @@ mod tests {
         assert_eq!(p.log.matches("New turn").count(), 1);
         assert_eq!(p.turn_count, 2);
         assert_eq!(p.title, "Old turn");
+    }
+
+    #[test]
+    fn a_freeform_apply_patch_shows_as_an_edit() {
+        // Older CLIs: the patch as a `custom_tool_call`, in a turn with the older text events.
+        // A command output naming `task_started` does not start a turn.
+        let rollout = concat!(
+            r#"{"type":"session_meta","payload":{"cwd":"/proj","id":"thread-6"}}"#, "\n",
+            r#"{"type":"event_msg","payload":{"type":"user_message","message":"Edit a.ts"}}"#, "\n",
+            r#"{"type":"response_item","payload":{"type":"function_call_output","call_id":"c0","output":"grep task_started"}}"#, "\n",
+            r#"{"type":"response_item","payload":{"type":"custom_tool_call","name":"apply_patch","call_id":"c1","input":"*** Begin Patch\n*** Update File: a.ts\n-old\n+new\n*** End Patch"}}"#, "\n",
+            r#"{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"c1","output":"Success"}}"#, "\n",
+            r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"Text","text":"Edited."}]}}}"#, "\n",
+            r#"{"type":"event_msg","payload":{"type":"agent_message","message":"Edited."}}"#, "\n",
+        );
+        let f = temp_file("patch", rollout);
+        let p = parse_codex_rollout(&f, "/proj").expect("should parse");
+        let _ = std::fs::remove_file(&f);
+        let use_ = log_lines(&p.log).into_iter().find(|l| l["message"]["content"][0]["type"] == "tool_use").unwrap();
+        assert_eq!(use_["message"]["content"][0]["name"], "Edit");
+        assert!(use_["message"]["content"][0]["input"]["input"].as_str().unwrap().contains("*** Update File: a.ts"));
+        assert_eq!(p.log.matches("Edited.").count(), 1, "{}", p.log);
     }
 }

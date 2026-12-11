@@ -281,30 +281,16 @@ fn map_function_call(name: &str, args: &Value) -> (String, Value) {
 /// Translate a Codex rollout into a Puppeteer [`ParsedTranscript`].
 ///
 /// Text turns come from the clean `event_msg` user/agent messages; tool calls
-/// from `response_item` `function_call`/`function_call_output`. Codex `reasoning`
-/// is encrypted (no plaintext) so it is omitted. Token usage is the last
-/// cumulative `token_count` (mapped like the live sidecar's `mapCodexUsage`).
-/// Newer CLIs write the conversation as `item_completed` items instead
+/// from `response_item` `function_call`/`function_call_output`. The
+/// `response_item` `reasoning` is encrypted (no plaintext) so it is omitted.
+/// Token usage is the last cumulative `token_count` (mapped like the live
+/// sidecar's `mapCodexUsage`). Newer CLIs write the conversation as
+/// `item_completed` items instead, with any reasoning summary in plain text
 /// ([`rollout_items`]); a turn with the older text events keeps those, so a
 /// thread resumed across a CLI upgrade shows each turn once.
 pub(crate) fn parse_codex_rollout(file: &Path, project_path: &str) -> Option<ParsedTranscript> {
     let raw = fs::read_to_string(file).ok()?;
-    let records: Vec<Value> = raw
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .filter_map(|l| serde_json::from_str(l).ok())
-        .collect();
-    // Turns (counted by `task_started`) whose text is in the older events.
-    let mut legacy_turns = std::collections::HashSet::new();
-    let mut turn = 0usize;
-    for v in &records {
-        if rollout_items::is_turn_start(v) {
-            turn += 1;
-        } else if rollout_items::is_legacy_text(v) {
-            legacy_turns.insert(turn);
-        }
-    }
+    let legacy_turns = rollout_items::legacy_turns(&raw);
     let mut turn = 0usize;
     // `exec` wrappers left out: their outputs go too.
     let mut hidden_calls = std::collections::HashSet::new();
@@ -333,8 +319,15 @@ pub(crate) fn parse_codex_rollout(file: &Path, project_path: &str) -> Option<Par
         })
     };
 
-    for v in &records {
-        if rollout_items::is_turn_start(v) {
+    for line in raw.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if rollout_items::is_turn_start(&v) {
             turn += 1;
         }
         let items_turn = !legacy_turns.contains(&turn);
