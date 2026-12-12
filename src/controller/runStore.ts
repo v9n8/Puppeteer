@@ -49,6 +49,7 @@ import type {
   StreamPayload,
 } from './protocol'
 import { createPushedFileLists, fileListKey } from './projectFileLists'
+import { createRunMetas, emptyRunMeta, type RunMetaView } from './runMetas'
 
 /** The bound run's per-turn usage badge (tokens + cost), from a `result` event. */
 export interface UsageInfo {
@@ -198,7 +199,7 @@ export interface RunStoreState {
    * project's cached list (RT-22), the same array until that list changes. */
   projectFiles: string[]
   /** The bound run's live selection, mirrored from the Host (engine/model/mode). */
-  runMeta: { engine: string; model: string; permissionMode: string; claudeAccountId: string; codexAccountId: string }
+  runMeta: RunMetaView
   /** Managed Claude accounts the run may be switched to (run-settings menu). */
   claudeAccountChoices: ClaudeAccountChoice[]
   /** The same for Codex. */
@@ -242,7 +243,7 @@ export function createRunStore() {
     engineModelOptions: [],
     discoveredModels: { claude: [], codex: [] },
     projectFiles: [],
-    runMeta: { engine: '', model: '', permissionMode: '', claudeAccountId: '', codexAccountId: '' },
+    runMeta: emptyRunMeta(),
     claudeAccountChoices: [],
     codexAccountChoices: [],
     enabledModels: { ...ALL_MODELS_ON },
@@ -263,6 +264,7 @@ export function createRunStore() {
   // `@`-mention lists per project path (RT-22); `state.projectFiles` shows the
   // active run's one.
   const fileLists = createPushedFileLists()
+  const metas = createRunMetas()
   const NO_FILES: string[] = []
 
   function filesKey(runId: string): string {
@@ -391,19 +393,12 @@ export function createRunStore() {
       case 'project_file_list':
         if (fileLists.put(filesKey(payload.run_id), payload.files)) syncProjectFiles()
         break
-      case 'run_meta':
-        // Mirror the Host's live selection. Only overwrite a field the Host
-        // actually sent (null = "no opinion") so a partial push can't blank the
-        // others.
-        if (payload.engine != null) state.runMeta.engine = payload.engine
-        if (payload.model != null) state.runMeta.model = payload.model
-        if (payload.permission_mode != null) state.runMeta.permissionMode = payload.permission_mode
-        // '' is a real value here (the global ~/.claude), so only `null` — "not
-        // reported" — leaves the current selection alone.
-        if (payload.claude_account_id != null)
-          state.runMeta.claudeAccountId = payload.claude_account_id
-        if (payload.codex_account_id != null) state.runMeta.codexAccountId = payload.codex_account_id
+      case 'run_meta': {
+        // Mirror the Host's live selection of that run (runMetas.ts).
+        const merged = metas.put(payload)
+        if (payload.run_id === state.activeRunId) state.runMeta = { ...merged }
         break
+      }
       case 'plan_usage':
         // Mirror the desktop BudgetBadge (Claude + Codex). A provider may be null
         // or `source==='disabled'` when no plan snapshot exists yet.
@@ -537,6 +532,7 @@ export function createRunStore() {
    * run has not streamed anything yet, so history can be requested into it. */
   function setActiveRun(runId: string): void {
     ensureRun(runId)
+    if (state.activeRunId !== runId) state.runMeta = metas.of(runId)
     state.activeRunId = runId
     syncProjectFiles()
   }
@@ -544,6 +540,7 @@ export function createRunStore() {
   /** Return to the run browser (home). */
   function clearActiveRun(): void {
     state.activeRunId = null
+    state.runMeta = emptyRunMeta()
   }
 
   /** Optimistically echo the user's own turn into the timeline. The live SDK
@@ -615,7 +612,8 @@ export function createRunStore() {
     state.discoveredModels = { claude: [], codex: [] }
     fileLists.clear()
     state.projectFiles = []
-    state.runMeta = { engine: '', model: '', permissionMode: '', claudeAccountId: '', codexAccountId: '' }
+    metas.clear()
+    state.runMeta = emptyRunMeta()
     state.claudeAccountChoices = []
     state.codexAccountChoices = []
     state.enabledModels = { ...ALL_MODELS_ON }

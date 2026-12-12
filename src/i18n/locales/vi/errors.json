@@ -1,4 +1,5 @@
 {
+  "selectionChanged": "Lựa chọn của Session đã thay đổi. Kiểm tra tài khoản và Model rồi thử lại.",
   "sessionPromptRequired": "Hãy nhập nội dung công việc để bắt đầu session.",
   "workerNotStartable": "Không thể khởi chạy một worker như một session.",
   "runTypeNotStartable": "Loại run '{type}' không hỗ trợ khởi chạy session.",

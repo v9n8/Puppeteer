@@ -419,6 +419,10 @@ function startNewSession(projectId: string): void {
   browserProjectId.value = projectId
   draftProjectId.value = projectId
   running.value = false
+  // A new draft follows the Host's project defaults, never the last run's picks.
+  engine.value = ''
+  model.value = ''
+  permissionMode.value = ''
 }
 
 /** Open a run: tell the Host to stream it, then show it. */

@@ -290,16 +290,24 @@ export const useRunsStore = defineStore('runs', () => {
    * backend's freshly sorted order, e.g. when the History view (re)opens.
    */
   let fetchTicket = 0
+  const revisions = new Map<string, number>()
+  function nextRevision(project: string) {
+    const revision = (revisions.get(project) ?? 0) + 1
+    revisions.set(project, revision)
+    return revision
+  }
   async function fetchRuns(project_id: string, opts: { keepOrder?: boolean } = {}) {
     const keepOrder = (opts.keepOrder ?? true) && loadedProjectId.value === project_id
     const mine = ++fetchTicket
+    const revision = nextRevision(project_id)
     // A same-project refresh keeps the rows on screen, so skip the "Loading…"
     // swap that would blank the list on every background refetch.
     if (!keepOrder) loading.value = true
     try {
       const list = await invoke<RunRecord[]>('list_runs', { projectId: project_id })
+      if (mine !== fetchTicket || (revision !== revisions.get(project_id) && loadedProjectId.value === project_id)) return
       useUnreadRunsStore().syncFromList(list)
-      runs.value =keepOrder && loadedProjectId.value === project_id ? mergeKeepingOrder(list) : list
+      runs.value = keepOrder && loadedProjectId.value === project_id ? mergeKeepingOrder(list) : list
       loadedProjectId.value = project_id
       rememberRuns(runs.value)
     } catch (e) {
@@ -312,7 +320,7 @@ export const useRunsStore = defineStore('runs', () => {
       }
       throw e
     } finally {
-      loading.value = false
+      if (mine === fetchTicket) loading.value = false
     }
   }
 
@@ -341,7 +349,9 @@ export const useRunsStore = defineStore('runs', () => {
    * every spawn, which flickers badly when a conductor spawns a batch of workers.
    */
   async function refreshMeta(project_id: string) {
+    const revision = nextRevision(project_id)
     const list = await invoke<RunRecord[]>('list_runs', { projectId: project_id })
+    if (revision !== revisions.get(project_id)) return
     useUnreadRunsStore().syncFromList(list)
     rememberRuns(list)
     if (project_id === loadedProjectId.value) runs.value = mergeKeepingOrder(list)
@@ -387,11 +397,13 @@ export const useRunsStore = defineStore('runs', () => {
     override_budget?: boolean,
     effort_override?: string,
     style_override?: string,
+    expected_account_id?: string,
   ): Promise<void> {
     await invoke('start_run', {
       payload: {
         run_id,
         engine_override: engine_override ?? null,
+        expected_account_id: expected_account_id ?? null,
         permission_mode_override: permission_mode_override ?? null,
         prompt_override: prompt_override ?? null,
         model_override: model_override ?? null,
@@ -844,7 +856,10 @@ export const useRunsStore = defineStore('runs', () => {
     const outcome = await invoke<'applied' | 'after_turn' | 'restarted'>('set_run_claude_account', { runId: run_id, accountId: account_id })
     const next = account_id?.trim() || null
     const run = runs.value.find(r => r.id === run_id)
-    if (run) run.claude_account_id = next
+    if (run) {
+      nextRevision(run.project_id)
+      run.claude_account_id = next
+    }
     const cached = runMeta.get(run_id)
     if (cached) cached.claude_account_id = next
     return outcome
@@ -855,7 +870,10 @@ export const useRunsStore = defineStore('runs', () => {
     const outcome = await invoke<'applied' | 'after_turn' | 'restarted'>('set_run_codex_account', { runId: run_id, accountId: account_id })
     const next = account_id?.trim() || null
     const run = runs.value.find(r => r.id === run_id)
-    if (run) run.codex_account_id = next
+    if (run) {
+      nextRevision(run.project_id)
+      run.codex_account_id = next
+    }
     const cached = runMeta.get(run_id)
     if (cached) cached.codex_account_id = next
     return outcome

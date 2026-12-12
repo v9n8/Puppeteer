@@ -43,7 +43,7 @@ interface ParsedRef {
 export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor, log: RunLog) {
   const {
     t, router, runsStore, live, tabsStore, claudeStore, codexStore, uiLayout, confirm, prompt, toast, projectId,
-    isSessionWindow, activeRunId, engineOverride, loadedRunEngine, currentRunId, runLabel,
+    isSessionWindow, activeRunId, currentRunId, runLabel,
   } = core
   const {
     conductorIdsWithRunningWorker,
@@ -608,9 +608,6 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
   function clearActiveRunState() {
     if (currentRunId.value) live.discard(currentRunId.value)
     currentRunId.value = null
-    // A fresh run starts on the global default (empty = follow settings).
-    engineOverride.value = ''
-    loadedRunEngine.value = ''
     clearHistoryView()
     inputContent.value = ''
     inputContentRunId.value = null

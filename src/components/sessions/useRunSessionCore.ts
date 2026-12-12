@@ -32,6 +32,7 @@ import { useConfirm } from '@/composables/useConfirm'
 import { usePrompt } from '@/composables/usePrompt'
 import { useToast } from '@/composables/useToast'
 import { IS_AGENTS_WINDOW, IS_SESSION_WINDOW } from '@/lib/windowMode'
+import { sessionSelection, type SessionPick } from '@/lib/sessionSelection'
 import { composerDefaults } from '@/lib/composerChips'
 import { applyModeApplied, type ModeApplied } from '@/lib/appliedPermissionMode'
 import { useSessionRoot } from './useSessionRoot'
@@ -75,34 +76,29 @@ export function useRunSessionCore() {
 
   const activeRunId = computed(() => route.params.runId as string | undefined)
 
-  const engineOverride = ref('')
-  const modelOverride = ref('')
-  // Engine that produced the currently loaded conversation. The selector can
-  // temporarily hold a not-yet-started override, so keep the persisted run engine
-  // explicit for labels, resume, and handoff decisions.
-  const loadedRunEngine = ref<string>('')
-  // The project's defaults for new sessions over the global ones (UX-19).
+  const currentRunId = ref<string | null>(null)
+  const currentRun = computed(() => runsStore.runs.find(r => r.id === currentRunId.value && r.project_id === projectId.value))
   const sessionDefaults = computed(() =>
     composerDefaults({ settings: appSettings.settings, project: project.value?.session_defaults }),
   )
-  function resolveEngineChoice(value: string | null | undefined): string {
-    return value || sessionDefaults.value.engine
+  const accountDefaults = computed(() => ({
+    claude: project.value?.claude_account_id || claudeStore.accounts.find(a => a.is_default)?.id || null,
+    codex: project.value?.codex_account_id || codexStore.accounts.find(a => a.is_default)?.id || null,
+  }))
+  const selections = ref<Record<string, SessionPick>>({})
+  function selectModel(id: string, engine: string, model: string) {
+    if (engine) selections.value[id] = { engine, model }
+    else delete selections.value[id]
   }
-  function syncLoadedRunEngine(engine: string) {
-    engineOverride.value = engine
-    loadedRunEngine.value = engine
-  }
-  // Effective engine for the next start/handoff (selector value, else default).
-  const effectiveEngine = computed(() => resolveEngineChoice(engineOverride.value))
+  const selection = computed(() => {
+    const run = currentRun.value
+    if (!run || !project.value || !appSettings.settings || !modelCatalog.loaded || !claudeStore.loaded || !codexStore.loaded) return null
+    return sessionSelection(run, selections.value, sessionDefaults.value.engine, accountDefaults.value, modelCatalog)
+  })
+  const loadedRunEngine = computed(() => selection.value?.locked ? selection.value.engine : '')
+  const effectiveEngine = computed(() => selection.value?.engine ?? '')
+  const modelOverride = computed(() => selection.value?.model ?? '')
 
-  // ── Run selectors: the defaults, or a per-session pick ──────────────────────
-  // An empty selector value means "follow the defaults" (the project's, else the
-  // global setting; reactive), and any explicit pick applies to THIS run only.
-  // Per-run choices are persisted in the run's own meta (`set_run_meta` / the
-  // `run:meta:<id>` listener below), never project-wide, so one run's override
-  // never leaks into another session.
-
-  const currentRunId = ref<string | null>(null)
   // Mode picks per run, like the effort and style picks: a session without a
   // pick of its own shows and runs the defaults, not the last session's pick.
   const modePicks = ref<Record<string, string>>({})
@@ -119,48 +115,66 @@ export function useRunSessionCore() {
   // store (which fans them out to the controller); controller-originated edits are
   // applied back onto these selectors. `applyingRemoteMeta` guards the echo so an
   // applied value doesn't bounce straight back out.
+  // Only picks travel: a view's resolved defaults are never pushed, so another
+  // window or the controller cannot mistake them for a choice.
   let applyingRemoteMeta = false
-  let metaUnlisten: UnlistenFn | null = null
-  function pushRunMeta(): void {
-    if (applyingRemoteMeta) return
-    const id = currentRunId.value
-    if (!id) return
-    invoke('set_run_meta', {
-      runId: id,
-      engine: effectiveEngine.value || null,
-      model: modelOverride.value || null,
-      // A remote desktop's host refuses a refused mode whole; omit it so the rest lands.
-      permissionMode: (isRemoteMode() && isRemoteRefusedMode(permissionMode.value) ? '' : permissionMode.value) || null,
-    }).catch((e) => console.warn('[runMeta] set_run_meta failed', e))
+  const origin = crypto.randomUUID()
+  const listening = ref<string | null>(null)
+  type SharedMeta = { origin?: string; engine?: string | null; model?: string | null; permission_mode?: string | null }
+  let metaRevision = 0
+  function pushRunMeta(id: string, patch: { engine?: string; model?: string; permissionMode?: string }) {
+    metaRevision++
+    invoke('set_run_meta', { runId: id, origin, ...patch })
+      .catch((e) => console.warn('[runMeta] set_run_meta failed', e))
   }
-  watch([engineOverride, modelOverride, permissionMode], () => pushRunMeta())
+  watch(permissionMode, (mode) => {
+    const id = currentRunId.value
+    if (!id || listening.value !== id || applyingRemoteMeta || !mode) return
+    if (isRemoteMode() && isRemoteRefusedMode(mode)) return
+    pushRunMeta(id, { permissionMode: mode })
+  })
+  /** A pick the user made for run `id`: kept for it and shared with the other surfaces. */
+  function pickModel(id: string, engine: string, model: string) {
+    selectModel(id, engine, model)
+    pushRunMeta(id, { engine, model })
+  }
+  // Another surface's pick for run `id` (pushed, or stored before this view opened).
+  function adoptMeta(id: string, m: SharedMeta) {
+    if (m.engine && loadedRunEngine.value && m.engine !== loadedRunEngine.value) return
+    applyingRemoteMeta = true
+    if (m.engine) {
+      selectModel(id, m.engine, m.model || '')
+    }
+    if (typeof m.permission_mode === 'string') permissionMode.value = m.permission_mode
+    void nextTick(() => { applyingRemoteMeta = false })
+  }
   watch(
-    currentRunId,
-    async (id) => {
-      if (metaUnlisten) {
-        metaUnlisten()
-        metaUnlisten = null
-      }
+    [currentRunId, projectId],
+    async ([id], _, onCleanup) => {
+      listening.value = null
       if (!id) return
-      metaUnlisten = await listen<{
-        engine?: string | null
-        model?: string | null
-        permission_mode?: string | null
-      }>(`run:meta:${id}`, (e) => {
-        const m = e.payload
-        applyingRemoteMeta = true
-        if (m.engine) engineOverride.value = m.engine
-        if (typeof m.model === 'string') modelOverride.value = m.model
-        if (typeof m.permission_mode === 'string') permissionMode.value = m.permission_mode
-        void nextTick(() => {
-          applyingRemoteMeta = false
-        })
+      // The cleanup can run before `listen` resolves: then drop the late listener.
+      let stale = false
+      const registered: UnlistenFn[] = []
+      onCleanup(() => {
+        stale = true
+        registered.forEach(fn => fn())
       })
-      // Seed the store with the current selection so a controller pairing right now
-      // lands on the correct engine instead of a blank/default.
-      pushRunMeta()
+      const stop = await listen<SharedMeta>(`run:meta:${id}`, ({ payload: m }) => {
+        if (stale || m.origin === origin || currentRunId.value !== id) return
+        metaRevision++
+        adoptMeta(id, m)
+      })
+      if (stale) return stop()
+      registered.push(stop)
+      listening.value = id
+      // Picks made before this view opened (another window, the controller).
+      const revision = metaRevision
+      const stored = await invoke<SharedMeta>('set_run_meta', { runId: id, origin, engine: null, model: null, permissionMode: null })
+        .catch((e) => { console.warn('[runMeta] reading the run selection failed', e); return null })
+      if (stored && !stale && revision === metaRevision && currentRunId.value === id) adoptMeta(id, stored)
     },
-    { immediate: true },
+    { immediate: true, flush: 'sync' },
   )
 
   // The mode a live Codex session now runs in, for any run (lib/appliedPermissionMode).
@@ -170,16 +184,7 @@ export function useRunSessionCore() {
     modePicks.value = applyModeApplied(modePicks.value, e.payload)
   }).then((fn) => (unmounted ? fn() : (modeUnlisten = fn)))
 
-  const currentRun = computed(() => runsStore.runs.find(r => r.id === currentRunId.value))
-
   const currentIsSession = computed(() => currentRun.value?.run_type === 'session')
-
-  watch(
-    () => [currentRun.value?.id, currentRun.value?.engine] as const,
-    ([id, engine]) => {
-      if (id && id === currentRunId.value && engine) syncLoadedRunEngine(engine)
-    },
-  )
 
   // Live streaming state for the focused run is owned by the liveRuns store so it
   // survives navigation and lets multiple runs stream at once.
@@ -207,8 +212,6 @@ export function useRunSessionCore() {
   }
 
   onUnmounted(() => {
-    metaUnlisten?.()
-    metaUnlisten = null
     unmounted = true
     modeUnlisten?.()
   })
@@ -217,7 +220,7 @@ export function useRunSessionCore() {
     t, route, router, projectStore, runsStore, live, conductorStore, tabsStore, draftsStore, ghStore,
     glStore, serversStore, awsStore, azureStore, claudeStore, codexStore, appSettings, features,
     modelCatalog, uiLayout, confirm, prompt, toast, projectId, project, isSessionWindow, activeRunId,
-    engineOverride, modelOverride, loadedRunEngine, syncLoadedRunEngine, effectiveEngine, sessionDefaults,
+    accountDefaults, selection, selectModel, pickModel, modelOverride, loadedRunEngine, effectiveEngine, sessionDefaults,
     permissionMode, modePicks, currentRunId, currentRun, currentIsSession, session, liveEntries,
     liveOutputLines, liveHasStream, currentStatus, currentSessionId, runLabel, sessionRoot,
     sessionRootSettled,

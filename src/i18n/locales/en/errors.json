@@ -1,4 +1,5 @@
 {
+  "selectionChanged": "The session selection changed. Check the account and model, then try again.",
   "sessionPromptRequired": "Enter a message to start the session.",
   "workerNotStartable": "A worker cannot be started as a session.",
   "runTypeNotStartable": "Run type '{type}' cannot be started as a session.",

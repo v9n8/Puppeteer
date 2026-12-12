@@ -155,9 +155,6 @@ pub(crate) async fn start_run_inner(
     } else {
         None
     };
-    if let Some(acct) = &claude_account {
-        crate::runs::account_snapshot::write(db, &payload.run_id, crate::runs::account_switch::Engine::Claude, &acct.id).await?;
-    }
     // The Codex account, in the same order, snapshotted the same way. None =
     // no Codex account at all, so the global `~/.codex`. An unpinned start lets
     // the auto-balancer refresh the default first.
@@ -172,6 +169,11 @@ pub(crate) async fn start_run_inner(
         )
         .await?
     };
+    let resolved_account = claude_account.as_ref().map(|a| a.id.as_str()).or(codex_account.as_ref().map(|a| a.id.as_str()));
+    crate::runs::account_snapshot::check(payload.expected_account_id.as_deref(), resolved_account)?;
+    if let Some(acct) = &claude_account {
+        crate::runs::account_snapshot::write(db, &payload.run_id, crate::runs::account_switch::Engine::Claude, &acct.id).await?;
+    }
     if let Some(acct) = &codex_account {
         crate::runs::account_snapshot::write(db, &payload.run_id, crate::runs::account_switch::Engine::Codex, &acct.id).await?;
     }
@@ -182,10 +184,7 @@ pub(crate) async fn start_run_inner(
     crate::commands::stats::enforce_budget(
         db,
         &engine,
-        claude_account
-            .as_ref()
-            .map(|a| a.id.as_str())
-            .or(codex_account.as_ref().map(|a| a.id.as_str())),
+        resolved_account,
         payload.override_budget,
     )
     .await?;

@@ -381,6 +381,7 @@ fn firing_payload(run_id: &str, prompt: String, permission_mode: String) -> crat
     crate::commands::runs::StartRunPayload {
         run_id: run_id.to_string(),
         engine_override: None,
+        expected_account_id: None,
         permission_mode_override: Some(permission_mode),
         prompt_override: Some(prompt),
         model_override: None,

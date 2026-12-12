@@ -842,12 +842,7 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
     let effort = cmd.effort.clone().filter(|s| !s.trim().is_empty());
     let style = cmd.style.clone().filter(|s| !s.trim().is_empty());
 
-    // Continue-vs-fresh decision — mirrors the desktop `submitFollowUp`: an
-    // existing session that already captured a conversation (`session_id`) must be
-    // RESUMED (`claude|codex --resume`) and then fed the message. Starting it fresh
-    // spawns a NEW conversation that gets mirrored as a brand-new session on the
-    // desktop (the reported bug). Only a fetched issue/PR first run, or a brand-new
-    // session with no captured conversation yet, starts fresh.
+    // A captured conversation resumes even when its original run was an issue/PR.
     let meta =
         sqlx::query("SELECT status, type AS run_type, session_id, engine FROM runs WHERE id = ?")
             .bind(&run_id)
@@ -939,6 +934,7 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
     let payload = crate::commands::runs::StartRunPayload {
         run_id: run_id.clone(),
         engine_override: engine,
+        expected_account_id: None,
         permission_mode_override: launch_mode,
         prompt_override: inline_mentions(cmd.text.as_deref(), &cmd.mentions),
         model_override: model,

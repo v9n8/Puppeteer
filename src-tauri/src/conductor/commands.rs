@@ -249,6 +249,7 @@ pub async fn start_conductor(
     goal: Option<String>,
     max_workers: Option<u32>,
     engine_override: Option<String>,
+    expected_account_id: Option<String>,
     model_override: Option<String>,
     effort_override: Option<String>,
     style_override: Option<String>,
@@ -318,6 +319,7 @@ pub async fn start_conductor(
     let payload = StartRunPayload {
         run_id: run_id.clone(),
         engine_override,
+        expected_account_id,
         // None → start_run_inner falls back to the global default mode.
         permission_mode_override,
         prompt_override: if goal.is_empty() { None } else { Some(goal) },

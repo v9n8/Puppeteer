@@ -38,7 +38,8 @@ import type { ImageAttachment } from '@/lib/streamEvents'
 import {
   withCurrentModel, combinedModelOptions, engineForModel,
 } from '@/lib/engineOptions'
-import { composerModelChoices, inheritedModel } from '@/lib/composerChips'
+import { sameSelection, launchSelection } from '@/lib/sessionSelection'
+import { composerModelChoices } from '@/lib/composerChips'
 import { autoGrowHeight, clampDragHeight } from '@/lib/autoGrow'
 import type { RunSessionCore } from './useRunSessionCore'
 import type { RunConductor } from './useRunConductor'
@@ -56,7 +57,7 @@ import { clickLeavesRunSettings } from './useRunSettingsPanel'
 export function useRunComposer(core: RunSessionCore, conductor: RunConductor, log: RunLog, header: RunHeaderInfo) {
   const {
     t, runsStore, live, conductorStore, draftsStore, claudeStore, codexStore, modelCatalog, confirm,
-    toast, projectId, project, engineOverride, modelOverride, loadedRunEngine, syncLoadedRunEngine,
+    toast, projectId, project, accountDefaults, selection, modelOverride, loadedRunEngine, selectModel, pickModel,
     effectiveEngine, sessionDefaults, permissionMode, currentRunId, currentRun, currentIsSession, session,
     liveEntries, liveOutputLines, liveHasStream, currentStatus, currentSessionId, runLabel, uiLayout,
   } = core
@@ -78,7 +79,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
 
   const runSettingsOpen = ref(false)
   const runSettingsRoot = ref<HTMLElement | null>(null)
-  const engineBadgeLabel = computed(() => effectiveEngine.value === 'codex' ? 'Codex' : 'Claude')
+  const engineBadgeLabel = computed(() => !selection.value ? '…' : effectiveEngine.value === 'codex' ? 'Codex' : 'Claude')
   const runSettingsTitle = computed(() => t('run.runSettingsTitle', { engine: engineBadgeLabel.value }))
   function toggleRunSettingsMenu() {
     runSettingsOpen.value = !runSettingsOpen.value
@@ -89,15 +90,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   function onRunSettingsPointerDown(e: MouseEvent) {
     if (runSettingsOpen.value && clickLeavesRunSettings(e.target, runSettingsRoot.value)) closeRunSettingsMenu()
   }
-  // One unified picker: Claude + Codex models in a single grouped list, so the
-  // chosen model implies the engine and no separate engine selector is needed.
-  // Option tables live in @/lib/engineOptions (shared with the remote controller):
-  // Claude's is scanned + curated (`claudeOptions`), annotated with the last
-  // check; Codex's is whatever `codex debug models` last reported.
-  //
-  // What an empty (Default) pick resolves to: the run's last model (a resume keeps
-  // it), else the project's default, else the global one; reactive.
-  const defaultModel = computed(() => inheritedModel(currentRun.value, effectiveEngine.value, sessionDefaults.value))
+  const defaultModel = modelOverride
   const modelOptions = computed(() => {
     let claude = modelCatalog.offered('claude', modelOverride.value, projectId.value)
     let codex = modelCatalog.offered('codex', modelOverride.value, projectId.value)
@@ -135,8 +128,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       handoffTarget.value = resolvedNext
       return
     }
-    engineOverride.value = nextEngine
-    modelOverride.value = value
+    if (currentRunId.value) pickModel(currentRunId.value, nextEngine, value)
   }
 
   // Context-window meter state for the focused run. Prefer the live session; for
@@ -157,17 +149,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       modelOverride.value || defaultModel.value,
     ),
   )
-  // Model shown on the composer's run-settings badge: the live session's actual
-  // model when available, else the run's persisted model, else the pending pick
-  // or the resolved default. Empty only when nothing is known yet.
-  const composerModelLabel = computed(() =>
-    session.value?.model
-    || historyModel.value
-    || modelOverride.value
-    || currentRun.value?.model
-    || defaultModel.value
-    || '',
-  )
+  const composerModelLabel = modelOverride
   const contextRateLimit = computed(() => session.value?.rateLimit ?? null)
 
   function setLocalRunStatus(runId: string, status: RunRecord['status'], engine?: string) {
@@ -212,37 +194,43 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   async function handleStartRun() {
     if (!currentRunId.value) return
     const id = currentRunId.value
-    const engine = effectiveEngine.value
-
+    const choice = selection.value
+    if (!choice?.ready || savingAccount.value) return
+    const { engine } = choice
     const override = await preflightBudget(engine)
-    if (override === null) return // over budget and declined — start nothing
+    if (override === null || !sameSelection(choice, selection.value)) return
 
     // A never-started issue/PR run launches as a conductor on its default
     // issue/PR prompt (empty goal). A fresh session can't get here without a goal
     // — primaryDisabled blocks the empty Run.
     if (currentStatus.value === 'fetched') {
-      await launchConductor(id, '', [], override)
+      await launchConductor(id, '', [], override).catch(e => toast.error(String(e)))
       return
     }
 
     clearHistoryView()
     live.reset(id, projectId.value)
-    syncLoadedRunEngine(engine)
+    await live.startListening(id, choice.projectId)
+    if (!sameSelection(choice, selection.value)) {
+      live.discard(id)
+      return
+    }
     setLocalRunStatus(id, 'running', engine)
-    await live.startListening(id, projectId.value)
 
     try {
       const { effort, style } = chips.chipOverrides(engine)
+      const launch = launchSelection(choice)
       await runsStore.startRun(
         id,
-        engine,
+        launch.engineOverride,
         permissionMode.value || undefined,
         undefined,
-        modelOverride.value || undefined,
+        launch.modelOverride,
         undefined,
         override,
         effort,
         style,
+        launch.expectedAccountId,
       )
     } catch (e) {
       live.setStatus(id, 'failed')
@@ -258,8 +246,13 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     if (creatingSession.value) return
     creatingSession.value = true
     try {
-      const run = await runsStore.createSessionRun(projectId.value, engine)
-      await runsStore.fetchRuns(projectId.value)
+      const project = projectId.value
+      const source = currentRunId.value
+      const run = await runsStore.createSessionRun(project, engine)
+      if (engine) selectModel(run.id, engine, pendingEngineModel.value ?? '')
+      if (project !== projectId.value || source !== currentRunId.value) return
+      await runsStore.fetchRuns(project)
+      if (project !== projectId.value || source !== currentRunId.value) return
       await loadRunLog(run.id)
       focusComposer()
     } catch (e) {
@@ -273,7 +266,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // worker sidebar opens so the cap can be set); its first message becomes the
   // goal and launches it via conductorStore.start (see launchConductor).
   async function handleNewSession() {
-    await createSessionWithEngine(engineOverride.value || undefined)
+    await createSessionWithEngine()
   }
 
   // Launch a fetched run (fresh session, issue/PR or engine handoff) as a
@@ -288,25 +281,28 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     overrideBudget = false,
     engineChoice?: string,
   ) {
-    const engine = engineChoice || effectiveEngine.value
-    // Before the switch below: a handoff launches a new run with this session's picks.
+    if (engineChoice) {
+      selectModel(runId, engineChoice, pendingEngineModel.value ?? '')
+      if (currentRunId.value) chips.carryPicks(currentRunId.value, runId)
+      scrollMemory.flush()
+      currentRunId.value = runId
+    }
+    const choice = selection.value
+    if (!choice?.ready || choice.runId !== runId) throw new Error(t('errors.selectionChanged'))
+    const { engine, projectId: project } = choice
     const { effort, style } = chips.chipOverrides(engine)
-    if (currentRunId.value) chips.carryPicks(currentRunId.value, runId)
-    scrollMemory.flush()
-    currentRunId.value = runId
     clearHistoryView()
-    live.reset(runId, projectId.value)
-    if (goal) live.pushUser(runId, projectId.value, goal, images)
-    stickToBottom.value = true // re-pin: the user just sent a message
-    scrollMemory.forget(runId)
-    syncLoadedRunEngine(engine)
-    setLocalRunStatus(runId, 'running', engine)
-    await live.startListening(runId, projectId.value)
+    live.reset(runId, project)
     try {
+      await live.startListening(runId, project)
+      if (!sameSelection(choice, selection.value)) throw new Error(t('errors.selectionChanged'))
+      if (goal) live.pushUser(runId, project, goal, images)
+      stickToBottom.value = true
+      scrollMemory.forget(runId)
+      setLocalRunStatus(runId, 'running', engine)
       await conductorStore.start(runId, goal, {
         maxWorkers: conductorMaxWorkers.value,
-        engineOverride: engine,
-        modelOverride: modelOverride.value || undefined,
+        ...launchSelection(choice),
         effortOverride: effort,
         styleOverride: style,
         permissionModeOverride: chips.modeValue.value,
@@ -314,22 +310,19 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
         overrideBudget,
       })
     } catch (e) {
-      // The launch never happened, so the DB row is still 'fetched'. Re-sync the
-      // local status from the DB (not a guessed 'failed') so the next send takes
-      // the launch path again instead of trying to resume a run that never ran.
-      live.appendOutput(runId, `Error: ${String(e)}`)
-      try {
-        await runsStore.refreshMeta(projectId.value)
-      } catch { /* keep the local row; fall back to 'fetched' below */ }
-      const dbStatus = runsStore.runs.find((r) => r.id === runId)?.status ?? 'fetched'
-      live.setStatus(runId, dbStatus)
-      setLocalRunStatus(runId, dbStatus)
-      return
+      // Nothing launched under this selection. Re-read what the host now holds
+      // (status, accounts, models, project defaults) so the composer shows the
+      // tuple a retry would send; the caller reports the error.
+      live.discard(runId)
+      await Promise.allSettled([
+        runsStore.refreshMeta(project), claudeStore.fetch(), codexStore.fetch(),
+        modelCatalog.ensureLoaded(true), core.projectStore.fetchProjects(),
+      ])
+      setLocalRunStatus(runId, runsStore.runs.find((r) => r.id === runId)?.status ?? 'fetched')
+      throw e
     }
-    // start_conductor marked role='conductor' and derived the title from the goal.
-    // Refresh in place (no `loading` flash) so History shows both immediately.
-    await runsStore.refreshMeta(projectId.value)
-    void conductorStore.select(runId)
+    await runsStore.refreshMeta(project)
+    if (currentRunId.value === runId) void conductorStore.select(runId)
   }
 
   // ── Cross-engine handoff (Claude ↔ Codex) ────────────────────────────────
@@ -361,9 +354,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       // Rust summarizes the transcript first (up to 90 s), hence "Summarizing context…".
       const { run, context_path, summary_lines } = await runsStore.createHandoffRun(sourceId, targetEngine, transcript)
       await runsStore.fetchRuns(projectId.value) // surface the new run in the sidebar
-      syncLoadedRunEngine(targetEngine)
-      // Carry the model the user picked when they triggered the switch.
-      if (pendingEngineModel.value !== null) modelOverride.value = pendingEngineModel.value
+      if (sourceId !== currentRunId.value || run.project_id !== projectId.value) return
       const seed = summary_lines
         ? t('run.handoffSeedSummary', { engine: sourceEngine, path: context_path, lines: summary_lines })
         : t('run.handoffSeed', { engine: sourceEngine, path: context_path })
@@ -382,7 +373,6 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     startingEngineSession.value = true
     try {
       handoffTarget.value = null
-      if (pendingEngineModel.value !== null) modelOverride.value = pendingEngineModel.value
       await createSessionWithEngine(targetEngine)
     } finally {
       startingEngineSession.value = false
@@ -402,12 +392,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   const rewindingEdit = ref(false)
   const savingAccount = ref(false)
 
-  const defaultClaudeAccount = computed(() =>
-    claudeStore.accounts.find((acc) => acc.is_default) ?? null,
-  )
-  const effectiveProjectClaudeAccountId = computed(() =>
-    project.value?.claude_account_id || defaultClaudeAccount.value?.id || '',
-  )
+  const effectiveProjectClaudeAccountId = computed(() => accountDefaults.value.claude ?? '')
   const selectedClaudeAccountId = computed(() => {
     const run = currentRun.value
     if (!run) return ''
@@ -425,13 +410,11 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // no account to choose.
   const activeClaudeAccountLabel = computed(() => {
     if (!showClaudeAccountSelect.value) return ''
-    const id = selectedClaudeAccountId.value || effectiveProjectClaudeAccountId.value
+    const id = selection.value?.accountId
     return claudeStore.accounts.find((acc) => acc.id === id)?.label ?? ''
   })
   // Codex works like Claude: no pick follows project → default account.
-  const effectiveProjectCodexAccountId = computed(() =>
-    project.value?.codex_account_id || codexStore.accounts.find((acc) => acc.is_default)?.id || '',
-  )
+  const effectiveProjectCodexAccountId = computed(() => accountDefaults.value.codex ?? '')
   const showCodexAccountSelect = computed(() =>
     !!currentRun.value
     && effectiveEngine.value === 'codex'
@@ -439,7 +422,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   )
   const activeCodexAccountLabel = computed(() => {
     if (!showCodexAccountSelect.value) return ''
-    const id = currentRun.value?.codex_account_id || effectiveProjectCodexAccountId.value
+    const id = selection.value?.accountId
     return codexStore.accounts.find((acc) => acc.id === id)?.label ?? ''
   })
   // The picked row of the Account tab, for either engine.
@@ -710,7 +693,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     return ['done', 'cancelled', 'failed'].includes(currentStatus.value)
   })
 
-  const engineLabel = computed(() => loadedRunEngine.value || currentRun.value?.engine || effectiveEngine.value || t('run.engineFallback'))
+  const engineLabel = computed(() => effectiveEngine.value || t('run.engineFallback'))
 
   // A turn is in progress. A live session whose turn is over (background
   // tasks keep it up, BG-03) takes a message at once instead.
@@ -748,7 +731,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // "Run" (fetched record, or a finished run we can't resume) needs no input;
   // sending a follow-up / resuming does.
   const primaryDisabled = computed(() => {
-    if (sendingFollowUp.value || rewindingEdit.value) return true
+    if (!selection.value?.ready || savingAccount.value || sendingFollowUp.value || rewindingEdit.value) return true
     if (editingMessage.value) return !hasComposerInput()
     // A fresh session launches as a conductor, which needs a goal to start.
     if (currentStatus.value === 'fetched' && currentRun.value?.run_type === 'session') {
@@ -995,6 +978,10 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       steer,
     )
     const back = unsentSteer(result, steer, taken)
+    if (currentRunId.value !== id) {
+      if (result === 'failed' && taken) await returnMessage(id, taken, 'failed')
+      return
+    }
     if (result === 'sent') {
       // Quotes added while it was sending stay for the next message.
       const sentIds = new Set(quotes.map((q) => q.id))
@@ -1094,14 +1081,15 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     steer = false,
   ): Promise<'sent' | 'declined' | 'failed' | 'returned'> {
     const isFetched = currentStatus.value === 'fetched'
-    const runEngine =
-      (!isFetched && (loadedRunEngine.value || currentRun.value?.engine)) || effectiveEngine.value
+    const choice = selection.value
+    if (!choice?.ready || choice.runId !== id || savingAccount.value) return 'declined'
+    const runEngine = choice.engine
     sendingFollowUp.value = true
     try {
       // Always confirm the budget BEFORE echoing anything into the timeline. On
       // decline nothing is pushed and no "thinking" indicator appears.
       const override = await preflightBudget(runEngine)
-      if (override === null) return 'declined'
+      if (override === null || !sameSelection(choice, selection.value)) return 'declined'
       // Read now, not before the dialog: the turn may have ended while it was open.
       const running = isRunningNow(live.get(id)?.status, runsStore.runs, id)
 
@@ -1114,7 +1102,13 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       if (isFetched) {
         // First message of a fetched run (fresh session or issue/PR): it becomes
         // the conductor goal.
-        await launchConductor(id, prompt, images, override)
+        try {
+          await launchConductor(id, prompt, images, override)
+        } catch (e) {
+          // The draft keeps no echo of this message; the composer gets it back.
+          toast.error(String(e))
+          return 'failed'
+        }
         return 'sent'
       }
 
@@ -1140,11 +1134,14 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   }
 
   const { deliver } = useComposerDelivery({ live, runsStore, currentRunId, noteSentQuotes, loadQuotes, async resume(id, prompt, runEngine, override) {
+    const choice = selection.value
+    if (!choice?.ready || choice.runId !== id) throw new Error(t('errors.selectionChanged'))
+    await live.startListening(id, choice.projectId)
+    if (!sameSelection(choice, selection.value)) throw new Error(t('errors.selectionChanged'))
     live.setStatus(id, 'running')
     setLocalRunStatus(id, 'running')
-    await live.startListening(id, projectId.value)
     const { effort, style } = chips.chipOverrides(runEngine)
-    await runsStore.resumeRun(id, permissionMode.value || undefined, modelOverride.value || undefined, override, effort, resumeStyleFor(prompt, style))
+    await runsStore.resumeRun(id, permissionMode.value || undefined, choice.model, override, effort, resumeStyleFor(prompt, style))
   } })
 
   // ── Message queue (UX-25): useComposerQueue ───────────────────────────────

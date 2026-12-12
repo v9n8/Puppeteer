@@ -84,21 +84,45 @@ pub fn apply_run_meta(
     model: Option<String>,
     permission_mode: Option<String>,
 ) -> RunMeta {
-    let merged = store.merge(run_id, engine, model, permission_mode);
-    // Reflect on the desktop composer (the origin ignores its own echo).
-    let _ = app.emit(&format!("run:meta:{run_id}"), &merged);
-    // Reflect on the controller (no-op when no forwarder is subscribed).
-    bus.publish(RemoteRunEvent::Meta {
-        run_id: run_id.to_string(),
-        engine: merged.engine.clone(),
-        model: merged.model.clone(),
-        permission_mode: merged.permission_mode.clone(),
-    });
-    merged
+    store.apply_run_meta(app, bus, run_id, engine, model, permission_mode, None)
 }
 
-/// Desktop-side command: the composer pushes its current engine/model/permission
-/// selection here so the store stays authoritative and the controller mirrors it.
+#[derive(Clone, Serialize)]
+struct DesktopMeta<'a> {
+    #[serde(flatten)]
+    selection: &'a RunMeta,
+    origin: Option<String>,
+}
+
+impl RunMetaStore {
+    #[allow(clippy::too_many_arguments)]
+    fn apply_run_meta(
+        &self,
+        app: &AppHandle,
+        bus: &RemoteBus,
+        run_id: &str,
+        engine: Option<String>,
+        model: Option<String>,
+        permission_mode: Option<String>,
+        origin: Option<String>,
+    ) -> RunMeta {
+        let merged = self.merge(run_id, engine, model, permission_mode);
+        // Reflect on the desktop composer (the origin ignores its own echo).
+        let _ = app.emit(&format!("run:meta:{run_id}"), DesktopMeta { selection: &merged, origin });
+        // Reflect on the controller (no-op when no forwarder is subscribed).
+        bus.publish(RemoteRunEvent::Meta {
+            run_id: run_id.to_string(),
+            engine: merged.engine.clone(),
+            model: merged.model.clone(),
+            permission_mode: merged.permission_mode.clone(),
+        });
+        merged
+    }
+}
+
+/// Desktop-side command: the composer pushes a pick the user made (engine/model/
+/// permission) here so the store stays authoritative and the controller mirrors
+/// it; it returns the run's stored picks. With nothing to change it only reads.
 /// A remote desktop's refused mode is refused whole (`permission_ceiling`).
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
@@ -109,24 +133,29 @@ pub async fn set_run_meta(
     store: State<'_, RunMetaStore>,
     bus: State<'_, RemoteBus>,
     run_id: String,
+    origin: Option<String>,
     engine: Option<String>,
     model: Option<String>,
     permission_mode: Option<String>,
-) -> Result<(), String> {
+) -> Result<RunMeta, String> {
+    // A view opening the run reads the picks other surfaces made; nothing changes.
+    if engine.is_none() && model.is_none() && permission_mode.is_none() {
+        return Ok(store.get(&run_id).unwrap_or_default());
+    }
     use crate::remote::permission_ceiling as ceiling;
     if ceiling::meta_refused(crate::remote::guard::from_remote_bridge(&webview), permission_mode.as_deref()) {
         return Err(ceiling::refuse_meta(&app, db.inner(), &run_id, permission_mode.as_deref().unwrap_or_default()).await);
     }
-    apply_run_meta(
+    store.apply_run_meta(
         &app,
-        &store,
         &bus,
         &run_id,
         engine,
         model,
         permission_mode,
+        origin,
     );
-    Ok(())
+    Ok(store.get(&run_id).unwrap_or_default())
 }
 
 /// Fill a snapshot's blank engine / model from the run's own row: what the run

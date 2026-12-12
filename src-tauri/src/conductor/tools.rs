@@ -173,6 +173,7 @@ async fn session_spawn(
     let payload = StartRunPayload {
         run_id: worker_id.clone(),
         engine_override: Some(engine.clone()),
+        expected_account_id: None,
         permission_mode_override: Some(permission_mode),
         prompt_override: Some(prompt.clone()),
         model_override: model,

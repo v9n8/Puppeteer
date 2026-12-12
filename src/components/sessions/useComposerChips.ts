@@ -17,7 +17,7 @@ import {
 import { defaultEffortChoices } from '@/lib/sessionDefaults'
 import { shownStyles } from '@/lib/responseStyles'
 import {
-  composerStyleChoices, effectiveEffort, effortForLaunch, inheritedEffort, inheritedModel, inheritedStyle,
+  composerStyleChoices, effectiveEffort, effortForLaunch, inheritedEffort, inheritedStyle,
 } from '@/lib/composerChips'
 import { markDefault } from '@/lib/defaultMark'
 import { isRemoteMode } from '@/lib/ipc/remote'
@@ -30,20 +30,14 @@ const NEW_STYLE_ACTION = '__action:new-style'
 
 export function useComposerChips(core: RunSessionCore) {
   const {
-    t, modelCatalog, projectId, currentRunId, currentRun, currentStatus, loadedRunEngine,
+    t, modelCatalog, projectId, currentRunId, currentRun,
     effectiveEngine, sessionDefaults: defaults, modelOverride, permissionMode, modePicks, claudeStore, codexStore, appSettings,
   } = core
   const stylesStore = useResponseStylesStore()
 
-  // A session that has run continues on its own engine (as sendMessage does).
-  const chipEngine = computed(() =>
-    (currentStatus.value !== 'fetched' && (loadedRunEngine.value || currentRun.value?.engine)) || effectiveEngine.value,
-  )
-  // Levels the next turn's model takes: the model pick, else the model the run
-  // last ran with, else the default model (project, then global) — what a start
-  // or resume falls back to.
+  const chipEngine = effectiveEngine
   function effortLevels(engine: string) {
-    const model = modelOverride.value || inheritedModel(currentRun.value, engine, defaults.value)
+    const model = modelOverride.value
     return effortLevelsFor(engine, model, { codex: modelCatalog.codexModels })
   }
 

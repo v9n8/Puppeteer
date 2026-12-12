@@ -77,21 +77,30 @@ export const useClaudeAccountsStore = defineStore('claudeAccounts', () => {
   // One listener per window from the first load on: a change made in another
   // window (or by the remote) re-reads the list here (lib/accountsSync.ts).
   let syncing = false
+  // Session composers resolve the default account from this list, so a reply
+  // that a newer read overtook must not replace it, and "not read yet" must
+  // stay distinct from "no accounts".
+  const loaded = ref(false)
+  let generation = 0
   async function fetch() {
     if (!syncing) {
       syncing = true
       void startAccountsSync(listen, 'claude', fetch)
     }
+    const mine = ++generation
     loading.value = true
     error.value = null
     try {
-      accounts.value = await invoke<ClaudeAccount[]>('list_claude_accounts')
-      await Promise.all(accounts.value.map(a => fetchBudget(a.id)))
+      const list = await invoke<ClaudeAccount[]>('list_claude_accounts')
+      if (mine !== generation) return
+      accounts.value = list
+      loaded.value = true
+      await Promise.all(list.map(a => fetchBudget(a.id)))
       await fetchBalance()
     } catch (e) {
-      error.value = String(e)
+      if (mine === generation) error.value = String(e)
     } finally {
-      loading.value = false
+      if (mine === generation) loading.value = false
     }
   }
 
@@ -186,5 +195,5 @@ export const useClaudeAccountsStore = defineStore('claudeAccounts', () => {
     return result
   }
 
-  return { accounts, balance, loading, error, budgets, refreshingUsage, usageErrors, fetch, fetchBudget, fetchBalance, refreshUsage, probeOtherAccountsUsageOnce, create, rename, remove, setDefault, login, submitLoginCode, cancelLogin, validate }
+  return { accounts, loaded, balance, loading, error, budgets, refreshingUsage, usageErrors, fetch, fetchBudget, fetchBalance, refreshUsage, probeOtherAccountsUsageOnce, create, rename, remove, setDefault, login, submitLoginCode, cancelLogin, validate }
 })

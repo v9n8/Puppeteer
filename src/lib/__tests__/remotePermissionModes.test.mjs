@@ -95,9 +95,9 @@ test('a remote desktop window offers only the allowed modes and stops echoing a 
   const chips = read('src/components/sessions/useComposerChips.ts')
   assert.match(chips, /markDefault\(isRemoteMode\(\) \? remotePermissionModeOptions\(t\) : permissionModeOptions\(t\),/)
   const core = read('src/components/sessions/useRunSessionCore.ts')
-  assert.match(core, /permissionMode: \(isRemoteMode\(\) && isRemoteRefusedMode\(permissionMode\.value\) \? '' : permissionMode\.value\) \|\| null/)
+  assert.match(core, /if \(isRemoteMode\(\) && isRemoteRefusedMode\(mode\)\) return\s+pushRunMeta\(id, \{ permissionMode: mode \}\)/)
   // The host can answer a refusal: it is logged, not an unhandled rejection.
-  assert.match(core, /invoke\('set_run_meta', \{[\s\S]*?\}\)\.catch\(\(e\) => console\.warn\('\[runMeta\] set_run_meta failed', e\)\)/)
+  assert.match(core, /invoke\('set_run_meta', \{ runId: id, origin, \.\.\.patch \}\)\s*\.catch\(\(e\) => console\.warn\('\[runMeta\] set_run_meta failed', e\)\)/)
 })
 
 test('the refusal reads the same in every UI language', () => {

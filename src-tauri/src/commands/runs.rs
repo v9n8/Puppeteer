@@ -27,6 +27,8 @@ mod log_page;
 mod log_records;
 mod resume;
 mod send;
+mod start_payload;
+pub use start_payload::StartRunPayload;
 mod slash_refresh;
 mod start;
 mod start_wiring;
@@ -56,50 +58,6 @@ pub(crate) use trash_ops::{delete_run_inner, restore_run_inner, trash_all_runs_i
 pub struct ImageAttachment {
     pub media_type: String,
     pub data: String,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct StartRunPayload {
-    pub run_id: String,
-    pub engine_override: Option<String>,
-    /// Per-run override of permission mode. When None we fall back to the
-    /// project's default, else settings.default_permission_mode.
-    pub permission_mode_override: Option<String>,
-    /// Custom user prompt to use instead of the default analyze/review template.
-    /// The file reference is still appended automatically.
-    pub prompt_override: Option<String>,
-    /// Per-run model override. When None/empty we fall back to the run's own
-    /// model, else the project's, else the per-engine default model setting
-    /// (claude_model / codex_model); empty means engine default.
-    pub model_override: Option<String>,
-    /// Per-run reasoning effort. When None/empty we fall back to the run's own,
-    /// else the project's, else the `default_effort` setting; empty there means
-    /// the engine's default.
-    #[serde(default)]
-    pub effort_override: Option<String>,
-    /// Per-run response style (UX-17): a built-in key or a style id. When
-    /// None/empty the run keeps its own stored style, else the default style.
-    #[serde(default)]
-    pub style_override: Option<String>,
-    /// Images pasted into the composer for the first turn.
-    #[serde(default)]
-    pub images: Vec<ImageAttachment>,
-    /// Proceed even when the global token budget is exceeded (user confirmed).
-    #[serde(default)]
-    pub override_budget: bool,
-    /// Extra text appended to the system prompt, on top of any git-account
-    /// context. Used by the Conductor to inject role/orchestration framing.
-    #[serde(default)]
-    pub append_system_prompt: Option<String>,
-    /// When set, this run is a Conductor: inject the loopback `conductor` MCP
-    /// server (Streamable HTTP) carrying this bearer token so the run can drive
-    /// worker sessions via the `session_*` tools. `None` for ordinary runs.
-    #[serde(default)]
-    pub conductor_token: Option<String>,
-    /// Nobody watches this turn: a schedule fired it or Remote Control started
-    /// it. It gets the `runs::unattended` limits.
-    #[serde(default)]
-    pub unattended: bool,
 }
 
 /// JSON the sidecar consumes on its `prompt` line: a flat array of

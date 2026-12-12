@@ -86,6 +86,7 @@ export const useConductorStore = defineStore('conductor', () => {
       maxWorkers?: number
       engineOverride?: string
       modelOverride?: string
+      expectedAccountId?: string
       effortOverride?: string
       styleOverride?: string
       images?: ImageAttachment[]
@@ -98,6 +99,7 @@ export const useConductorStore = defineStore('conductor', () => {
       maxWorkers: opts.maxWorkers ?? null,
       engineOverride: opts.engineOverride ?? null,
       modelOverride: opts.modelOverride ?? null,
+      expectedAccountId: opts.expectedAccountId ?? null,
       effortOverride: opts.effortOverride ?? null,
       styleOverride: opts.styleOverride ?? null,
       permissionModeOverride: opts.permissionModeOverride,

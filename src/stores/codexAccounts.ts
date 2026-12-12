@@ -42,21 +42,28 @@ export const useCodexAccountsStore = defineStore('codexAccounts', () => {
   // One listener per window from the first load on: a change made in another
   // window (or by the remote) re-reads the list here (lib/accountsSync.ts).
   let syncing = false
+  // As in the Claude store: a stale reply never replaces a newer list.
+  const loaded = ref(false)
+  let generation = 0
   async function fetch() {
     if (!syncing) {
       syncing = true
       void startAccountsSync(listen, 'codex', fetch)
     }
+    const mine = ++generation
     loading.value = true
     error.value = null
     try {
-      accounts.value = await invoke<CodexAccount[]>('list_codex_accounts')
-      await Promise.all(accounts.value.map(a => fetchBudget(a.id)))
+      const list = await invoke<CodexAccount[]>('list_codex_accounts')
+      if (mine !== generation) return
+      accounts.value = list
+      loaded.value = true
+      await Promise.all(list.map(a => fetchBudget(a.id)))
       await fetchBalance()
     } catch (e) {
-      error.value = String(e)
+      if (mine === generation) error.value = String(e)
     } finally {
-      loading.value = false
+      if (mine === generation) loading.value = false
     }
   }
 
@@ -146,7 +153,7 @@ export const useCodexAccountsStore = defineStore('codexAccounts', () => {
   }
 
   return {
-    accounts, balance, loading, error, budgets, refreshingUsage, usageErrors,
+    accounts, loaded, balance, loading, error, budgets, refreshingUsage, usageErrors,
     fetch, fetchBudget, fetchBalance, refreshUsage, probeAccountsUsageOnce, create, rename, remove, setDefault, login, cancelLogin, validate,
   }
 })

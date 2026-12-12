@@ -14,6 +14,7 @@ interface CodedError {
 }
 
 export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
+  session_selection_changed: { key: 'errors.selectionChanged' },
   session_prompt_required: { key: 'errors.sessionPromptRequired' },
   worker_not_startable: { key: 'errors.workerNotStartable' },
   run_type_not_startable: { key: 'errors.runTypeNotStartable', param: 'type' },

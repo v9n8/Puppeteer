@@ -446,7 +446,8 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     // run); without this reservation both pass the guard above before either
     // reaches the final `unlisteners.set`, each registers a full listener set,
     // and every `run:event` is then processed twice → duplicated chat entries.
-    unlisteners.set(runId, [])
+    const reservation: UnlistenFn[] = []
+    unlisteners.set(runId, reservation)
     const runsStore = useRunsStore()
     const s = ensure(runId, projectId)
     const toolIndex = toolIndexes.get(runId)!
@@ -723,7 +724,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     // If stopListening ran while we were awaiting the listen() calls, its slot
     // was deleted — honor that and tear down what we just created rather than
     // resurrecting a stale listener set.
-    if (!unlisteners.has(runId)) {
+    if (unlisteners.get(runId) !== reservation) {
       fns.forEach((f) => f())
       return
     }
@@ -734,14 +735,14 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     // blocked on a request no window ever received.
     try {
       const pending = await runsStore.listPendingPermissions(runId)
-      if (unlisteners.has(runId)) pending.forEach(handlePermissionRequest)
+      if (unlisteners.get(runId) === fns) pending.forEach(handlePermissionRequest)
     } catch {
       /* run not live / backend unavailable — nothing to recover */
     }
     // Likewise the turn / background-task state told before (a reload mid-wait).
     try {
       const snap = await runsStore.getBackgroundTasks(runId)
-      if (unlisteners.has(runId) && snap) s.background = readSnapshot(snap)
+      if (unlisteners.get(runId) === fns && snap) s.background = readSnapshot(snap)
     } catch {
       /* run not live / backend unavailable — nothing to recover */
     }

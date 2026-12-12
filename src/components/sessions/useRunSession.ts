@@ -111,8 +111,7 @@ function useRunViewLifecycle(s: RunSession) {
     nextTick(autoResizeComposer)
     document.addEventListener('mousedown', onRunSettingsPointerDown)
     document.addEventListener('mousedown', onAccountMenuPointerDown)
-    // File → New Session (⌘N). Bound on top of the app-wide one (App.vue) while
-    // this screen is open, so the new session keeps the composer's engine choice.
+    // File → New Session (⌘N) follows the same defaults as the rail.
     unbindNewSessionMenu = registerMenuAction('file.newSession', () => {
       void handleNewSession()
     })
@@ -127,8 +126,9 @@ function useRunViewLifecycle(s: RunSession) {
     // GĐ6 (AC3): ensure account metadata is available for the header badge.
     if (ghStore.accounts.length === 0) ghStore.fetch().catch(() => {})
     if (glStore.accounts.length === 0) glStore.fetch().catch(() => {})
-    if (claudeStore.accounts.length === 0) claudeStore.fetch().catch(() => {})
-    if (codexStore.accounts.length === 0) codexStore.fetch().catch(() => {})
+    // The composer waits on both lists to resolve the session's account.
+    if (!claudeStore.loaded) claudeStore.fetch().catch(() => {})
+    if (!codexStore.loaded) codexStore.fetch().catch(() => {})
     // Header chips: which VPS servers + AWS account this project is wired to.
     if (awsStore.accounts.length === 0) awsStore.fetch().catch(() => {})
     if (azureStore.accounts.length === 0) azureStore.fetch().catch(() => {})

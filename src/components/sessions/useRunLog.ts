@@ -53,7 +53,7 @@ type SessionTurn = { label: string; offset: number }
 export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   const {
     t, route, router, runsStore, live, features, toast, confirm, projectId, activeRunId,
-    syncLoadedRunEngine, currentRunId, currentIsSession, liveEntries, liveOutputLines, liveHasStream,
+    currentRunId, currentIsSession, liveEntries, liveOutputLines, liveHasStream,
     currentStatus, isSessionWindow,
   } = core
 
@@ -1262,6 +1262,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
 
   // Clear the history (on-disk log) view; used when switching to live output.
   function clearHistoryView() {
+    historyLoading.value = false
     viewingLogRunId.value = null
     viewingLog.value = ''
     historyEntries.value = []
@@ -1283,15 +1284,16 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     historyAwayFromBottom.value = false
   }
 
+  let logGeneration = 0
   async function loadRunLog(runId: string, opts: { preferDisk?: boolean; force?: boolean } = {}) {
+    const mine = ++logGeneration
+    const project = projectId.value
+    const current = () => mine === logGeneration && currentRunId.value === runId && projectId.value === project
     // Save where the reader was in the outgoing run while its DOM is still up.
     if (currentRunId.value !== runId) scrollMemory.flush()
     currentRunId.value = runId
     // Reflect this run's metadata so the chat composer can decide eligibility.
     const meta = runsStore.runs.find(r => r.id === runId)
-    if (meta?.engine) {
-      syncLoadedRunEngine(meta.engine)
-    }
     // Kick off loading PR/Issue content in parallel so the Content tab is ready.
     // Standalone sessions have no input markdown — skip.
     if (meta?.run_type !== 'session') loadInputContent(runId).catch(() => {})
@@ -1309,6 +1311,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
       if (liveSession.status === 'running' && !live.isListening(runId)) {
         await live.startListening(runId, projectId.value)
       }
+      if (!current()) return
       if (liveSession.paging === null) void livePaging.joinLiveTail(runId)
       if (!opts.preferDisk && !(await scrollMemory.restore(runId)) && currentRunId.value === runId) {
         stickToBottom.value = true
@@ -1336,24 +1339,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     // reactive state below IF the log actually changed, so an unchanged refocus
     // causes zero re-render (no flash).
     if (!isFocusRefresh) {
-      historyEntries.value = []
-      historyHasStream.value = false
-      historyToolIndex.clear()
-      historyContextTokens.value = 0
-      historyContextStale.value = false
-      historyCacheTtlMs.value = null
-      historyModel.value = null
-      historyCursor.value = null
-      historyHasMore.value = false
-      historyBottomCursor.value = null
-      historyHasMoreBelow.value = false
-      historyFileSize.value = 0
-      firstLoadedSeq.value = 0
-      historyPreambleModel.value = null
-      historyRevision.value = null
-      historyToolEntries.value = []
-      historyAwayFromBottom.value = false
-      viewingLog.value = ''
+      clearHistoryView()
       historyLoading.value = true
     }
     viewingLogRunId.value = runId
@@ -1369,7 +1355,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
 
       const page = await runsStore.getRunLogPage(runId, undefined, HISTORY_PAGE_INITIAL)
       // The user may have switched runs while this was in flight.
-      if (viewingLogRunId.value !== runId) return
+      if (!current() || viewingLogRunId.value !== runId) return
       const seedModel = modelFromPreamble(page.preamble)
       const parsed = parseStreamLogWindow(page.records, { seedModel })
       if (parsed.entries.length > 0) {
@@ -1395,7 +1381,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
         void loadHistoryToolEntries(runId)
         const logSize = page.revision.size
         nextTick(async () => {
-          if (!historyEl.value) return
+          if (!current() || !historyEl.value) return
           if (isFocusRefresh && !wasNearBottom) {
             // Keep the user where they were reading — don't jump on refocus.
             historyEl.value.scrollTop = prevScrollTop
@@ -1413,7 +1399,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
         // this is a legacy/plain-markdown log — the only case that still needs the
         // whole file, so it's fetched here rather than on the hot path.
         const content = await runsStore.getRunLog(runId)
-        if (viewingLogRunId.value !== runId) return
+        if (!current() || viewingLogRunId.value !== runId) return
         if (content.trim()) {
           historyHasStream.value = false
           historyRevision.value = page.revision
@@ -1425,9 +1411,9 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
         }
       }
     } catch (e) {
-      viewingLog.value = String(e)
+      if (current()) viewingLog.value = String(e)
     } finally {
-      historyLoading.value = false
+      if (current()) historyLoading.value = false
     }
   }
 

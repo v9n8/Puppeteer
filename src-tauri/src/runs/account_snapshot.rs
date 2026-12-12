@@ -8,6 +8,15 @@
 use crate::db::Db;
 use crate::runs::account_switch::Engine;
 
+/// An auto-balance or a settings change during budget confirmation must
+/// send the composer back to the user before we snapshot a different login.
+pub(crate) fn check(expected: Option<&str>, resolved: Option<&str>) -> Result<(), String> {
+    if expected.is_some_and(|id| id != resolved.unwrap_or_default()) {
+        return Err("session_selection_changed: Review the selected account and model, then try again.".into());
+    }
+    Ok(())
+}
+
 /// Stores `account_id` as the run's account for `engine`.
 pub(crate) async fn write(db: &Db, run_id: &str, engine: Engine, account_id: &str) -> Result<(), String> {
     let sql = match engine {
@@ -22,6 +31,16 @@ pub(crate) async fn write(db: &Db, run_id: &str, engine: Engine, account_id: &st
 mod tests {
     use super::*;
     use crate::runs::{claim, new_registry, RunRegistry};
+
+    #[test]
+    fn native_and_omitted_are_distinct_when_the_runtime_default_changes() {
+        assert!(check(None, Some("any")).is_ok());
+        assert!(check(Some(""), None).is_ok());
+        assert!(check(Some(""), Some("auto")).is_err());
+        assert!(check(Some("shown"), Some("auto")).is_err());
+        assert!(check(Some("shown"), None).is_err());
+        assert!(check(Some("shown"), Some("shown")).is_ok());
+    }
 
     async fn db() -> Db {
         let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
@@ -49,6 +68,31 @@ mod tests {
         let _claim = claim::take(registry, "r1").await?;
         write(db, "r1", Engine::Claude, "acc-a").await?;
         Ok(())
+    }
+
+    #[tokio::test]
+    async fn each_first_turn_records_the_exact_dispatched_selection() {
+        let db = db().await;
+        // Execute the actual first-start statement without launching a CLI.
+        let src = include_str!("../commands/runs/start.rs");
+        let sql = &src[src.find("UPDATE runs SET status = 'running'").unwrap()..];
+        let sql = &sql[..sql.find('"').unwrap()];
+        for (id, engine, model, account) in [
+            ("sol", "codex", "gpt-6.2-sol", "cx-b"),
+            ("after-sol", "claude", "claude-opus-5-5[1m]", "acc-a"),
+            ("ordinary", "claude", "claude-opus-5-5", "acc-a"),
+            ("after-ordinary", "claude", "claude-opus-5-5[1m]", "acc-a"),
+        ] {
+            sqlx::query("INSERT INTO runs (id, project_id, type, status, created_at) VALUES (?, 'p1', 'session', 'fetched', 'c')")
+                .bind(id).execute(&db).await.unwrap();
+            let kind = if engine == "claude" { Engine::Claude } else { Engine::Codex };
+            write(&db, id, kind, account).await.unwrap();
+            sqlx::query(sql).bind(engine).bind(model).bind("").bind("").bind("t").bind("t").bind(id).execute(&db).await.unwrap();
+            let row: (String, String, String) = sqlx::query_as(
+                "SELECT engine, model, CASE engine WHEN 'claude' THEN claude_account_id ELSE codex_account_id END FROM runs WHERE id = ?"
+            ).bind(id).fetch_one(&db).await.unwrap();
+            assert_eq!(row, (engine.into(), model.into(), account.into()));
+        }
     }
 
     #[tokio::test]

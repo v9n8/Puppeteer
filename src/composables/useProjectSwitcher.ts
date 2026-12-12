@@ -67,7 +67,7 @@ export function useProjectSwitcher() {
 
   /**
    * "New session" of a switcher row. On that project's own screen, the screen
-   * starts it (New Session there keeps the composer's engine choice).
+   * starts it; either way it follows the project's defaults.
    */
   function newSession(projectId: string) {
     if (onRunRoute.value && currentProjectId.value === projectId) runMenuAction(NEW_SESSION_ACTION)

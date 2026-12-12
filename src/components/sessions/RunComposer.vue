@@ -421,7 +421,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
                 :aria-expanded="runSettingsOpen"
                 @click.stop="toggleRunSettingsMenu"
               >
-                <EngineMark :engine="effectiveEngine" class="h-3.5 w-3.5 shrink-0" />
+                <EngineMark :engine="effectiveEngine" v-if="effectiveEngine" class="h-3.5 w-3.5 shrink-0" />
                 <span v-if="!compactChips" class="text-xs shrink-0">{{ engineBadgeLabel }}</span>
                 <span
                   v-if="composerModelLabel && !compactChips"
