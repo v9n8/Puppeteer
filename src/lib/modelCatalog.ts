@@ -1,6 +1,6 @@
 // Which models a picker may offer, from the host's verified model catalog
 // (`get_model_caches`). A list belongs to one source: a managed account, or the
-// native CLI profile (key `default`) when a run would reach it. A source without
+// native Claude CLI profile (key `default`) when a run would reach it. A source without
 // a completed scan offers nothing: no curated table, no saved ID and no other
 // account's list stands in. Pure: the store wraps it and `node --test` loads it.
 import { discoveredOptions, type FetchedModel, type SelectOption } from './engineOptions.ts'
@@ -51,7 +51,7 @@ export interface CatalogState {
 /**
  * The cache key a picker reads. `accountId` undefined: the project's linked
  * account, else the app's active source. A string: exactly that account. `null`:
- * the native profile, only while a run would reach it (no project account and no
+ * the native Claude profile, only while a run would reach it (no project account and no
  * default managed account). `null` result: no source.
  */
 export function sourceKey(
@@ -60,10 +60,10 @@ export function sourceKey(
   projectAccount: string | null | undefined,
   accountId?: string | null,
 ): string | null {
-  if (typeof accountId === 'string') return accountId || null
   const active = state.activeKey[engine]
-  if (accountId === null) return !projectAccount && active === NATIVE_SOURCE ? NATIVE_SOURCE : null
-  return projectAccount || active || null
+  if (accountId === null) return engine === 'claude' && !projectAccount && active === NATIVE_SOURCE ? NATIVE_SOURCE : null
+  const key = accountId ?? (projectAccount || active)
+  return engine === 'codex' && key === NATIVE_SOURCE ? null : key || null
 }
 
 /** A source's completed scan without the models its own check found unusable. */

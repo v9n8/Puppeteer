@@ -396,14 +396,10 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       .join(' · '),
   )
   // The account menu's accounts (UR-55; ✓ / ★: lib/accountMenu). `value` null:
-  // the one login there is, shown but not a choice (Codex or Claude with no
-  // managed account). `usageKey` names the account's usage row.
+  // the native Claude login, shown but not a choice.
   const accountChoices = computed(() => {
     type Choice = { value: string | null; label: string; usageKey: string | null }
     if (effectiveEngine.value === 'codex') {
-      if (!showCodexAccountSelect.value) {
-        return [{ value: null, label: t('run.globalCodexAccount'), usageKey: 'codex' }] as Choice[]
-      }
       // No "Default" row: picking the ★ account clears the pick (lib/accountMenu).
       const out: Choice[] = []
       const currentId = currentRun.value?.codex_account_id

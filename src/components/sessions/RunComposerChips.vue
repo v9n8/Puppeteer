@@ -51,7 +51,7 @@ function pickAccount(value: string) {
 </script>
 
 <template>
-  <div ref="accountMenuRoot" class="relative inline-flex min-w-0" @keydown.esc.stop="closeAccountMenu">
+  <div v-if="accountRows.length" ref="accountMenuRoot" class="relative inline-flex min-w-0" @keydown.esc.stop="closeAccountMenu">
     <Button
       variant="outline"
       size="xs"

@@ -47,10 +47,20 @@ test('the applicable source: explicit account, project account, app source, nati
   assert.equal(sourceKey(s, 'claude', 'a2', 'a1'), 'a1')
   // Native is unreachable while a default managed account or a project account exists.
   assert.equal(sourceKey(s, 'claude', undefined, null), null)
-  assert.equal(sourceKey(s, 'codex', undefined, null), 'default')
   assert.equal(sourceKey(s, 'codex', 'x1', null), null)
+  assert.equal(sourceKey(state(), 'claude', undefined, null), 'default')
   // A second account never borrows the first one's list.
   assert.deepEqual(values(eligibleOptions(s, 'claude', 'a3', null)), [])
+})
+
+test('a cached global Codex scan cannot become a selectable model source', () => {
+  const s = state({}, { default: scanned('default', ['gpt-6.3-astra']), x1: scanned('x1', ['gpt-6.2-sol']) })
+  for (const account of [undefined, null, 'default']) {
+    const key = sourceKey(s, 'codex', undefined, account)
+    assert.equal(key, null)
+    assert.deepEqual(eligibleOptions(s, 'codex', key, null), [])
+  }
+  assert.equal(sourceKey(s, 'codex', 'x1'), 'x1')
 })
 
 test('defaults: first eligible choice in order, else first eligible, else null; a stale saved ID is skipped', () => {

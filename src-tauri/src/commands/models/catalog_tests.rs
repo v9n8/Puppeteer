@@ -85,10 +85,11 @@ async fn legacy_rows_are_never_offered_and_the_source_is_rescanned() {
     assert!(eligible(&db, "codex", None).await.is_empty());
     assert_eq!(default_model_id(&db, "codex", None, None).await.unwrap(), None);
 
+    add_account(&db, "codex", "x1", true).await;
     let jobs = reserve_with(&db, "codex", None).await;
     assert_eq!(jobs.len(), 1);
     complete(&db, &jobs[0].0, &jobs[0].1, found(&["gpt-6.2-sol", "gpt-6.3"], None)).await.unwrap();
-    assert_eq!(eligible(&db, "codex", None).await, ["gpt-6.2-sol", "gpt-6.3"]);
+    assert_eq!(eligible(&db, "codex", Some("x1")).await, ["gpt-6.2-sol", "gpt-6.3"]);
     // The saved ID the scan did not list is never kept merely because it was saved.
     assert_eq!(setting(&db, "codex_model").await.as_deref(), Some("gpt-6.2-sol"));
 }
@@ -144,17 +145,16 @@ async fn a_valid_explicit_model_survives_rescans_and_a_removed_one_is_replaced()
 #[tokio::test]
 async fn a_late_result_after_removal_or_same_id_re_add_is_dropped() {
     let db = memory_db().await;
-    // The native Codex login (no managed account): key `default`.
-    let first = reserve_with(&db, "codex", None).await;
-    invalidate(&db, "codex", "default").await.unwrap();
-    let again = reserve_with(&db, "codex", None).await;
+    let first = reserve_with(&db, "claude", None).await;
+    invalidate(&db, "claude", "default").await.unwrap();
+    let again = reserve_with(&db, "claude", None).await;
     assert_eq!(again.len(), 1, "re-adding the same source scans again");
     assert_ne!(again[0].1, first[0].1, "a re-add starts a new lifetime");
 
     complete(&db, &first[0].0, &first[0].1, found(&["stale"], None)).await.unwrap();
-    assert!(eligible(&db, "codex", None).await.is_empty(), "the stale result is not stored");
+    assert!(eligible(&db, "claude", None).await.is_empty(), "the stale result is not stored");
     complete(&db, &again[0].0, &again[0].1, found(&["fresh"], None)).await.unwrap();
-    assert_eq!(eligible(&db, "codex", None).await, ["fresh"]);
+    assert_eq!(eligible(&db, "claude", None).await, ["fresh"]);
 
     // Removing the last managed account mid-scan: nothing lands, nothing is offered.
     let db = memory_db().await;
@@ -165,6 +165,23 @@ async fn a_late_result_after_removal_or_same_id_re_add_is_dropped() {
     complete(&db, &jobs[0].0, &jobs[0].1, found(&["late"], None)).await.unwrap();
     assert!(snapshot(&db).await.unwrap().claude.values().all(|e| e.models.is_empty()));
     assert!(eligible(&db, "claude", Some("a1")).await.is_empty());
+}
+
+#[tokio::test]
+async fn removing_the_last_codex_account_does_not_activate_a_global_profile() {
+    let db = memory_db().await;
+    add_account(&db, "claude", "a1", true).await;
+    add_account(&db, "codex", "x1", true).await;
+    scanned(&db, "claude", &["claude-m1"], None).await;
+    scanned(&db, "codex", &["gpt-6.3-astra"], None).await;
+    set(&db, "default_engine", "codex").await;
+
+    sqlx::query("DELETE FROM codex_accounts").execute(&db).await.unwrap();
+    assert!(reserve_with(&db, "codex", None).await.is_empty());
+    assert!(snapshot(&db).await.unwrap().codex.is_empty());
+    assert!(eligible(&db, "codex", None).await.is_empty());
+    assert_eq!(repair_defaults(&db).await.unwrap(), ["default_engine"]);
+    assert_eq!(setting(&db, "default_engine").await.as_deref(), Some("claude"));
 }
 
 #[tokio::test]
@@ -233,6 +250,7 @@ async fn a_second_engine_keeps_a_valid_default_engine() {
     set(&db, "default_engine", "claude").await;
     add_account(&db, "claude", "a1", true).await;
     scanned(&db, "claude", &["c1"], None).await;
+    add_account(&db, "codex", "x1", true).await;
     scanned(&db, "codex", &["x1"], Some("x1")).await;
     assert_eq!(setting(&db, "default_engine").await.as_deref(), Some("claude"));
     assert_eq!(setting(&db, "codex_model").await.as_deref(), Some("x1"));

@@ -158,7 +158,7 @@ const accountSelect = computed(() =>
     selectedEngine.value,
     { choices: props.claudeAccounts, id: props.claudeAccountId },
     { choices: props.codexAccounts, id: props.codexAccountId },
-    { globalClaude: t('controller.composer.globalClaudeAccount'), globalCodex: t('controller.composer.globalCodexAccount') },
+    t('controller.composer.globalClaudeAccount'),
   ),
 )
 function onAccountSelect(v: string): void {

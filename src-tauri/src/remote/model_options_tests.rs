@@ -19,6 +19,7 @@ async fn the_frame_carries_verified_sources_defaults_and_project_overrides() {
     add_account(&db, "claude", "a1", true).await;
     add_account(&db, "claude", "a2", false).await;
     scanned(&db, "claude", &["claude-opus-5-5[1m]", "claude-opus-5-5"], Some("claude-opus-5-5")).await;
+    add_account(&db, "codex", "x1", true).await;
     scanned(&db, "codex", &["gpt-6.2-sol"], None).await;
     set(&db, "enabled_models", r#"{"claude":["claude-opus-5-5"],"codex":null}"#).await;
     sqlx::query(
@@ -35,7 +36,7 @@ async fn the_frame_carries_verified_sources_defaults_and_project_overrides() {
     // Rows before the enabled filter, which the controller applies per project.
     assert_eq!(frame.claude_models.len(), 2);
     let sources: Vec<_> = frame.model_sources.iter().map(|s| (s.engine.as_str(), s.account_id.as_deref())).collect();
-    assert_eq!(sources, [("claude", Some("a1")), ("claude", Some("a2")), ("codex", None)]);
+    assert_eq!(sources, [("claude", Some("a1")), ("claude", Some("a2")), ("codex", Some("x1"))]);
     assert_eq!(frame.model_sources[0].reported_default.as_deref(), Some("claude-opus-5-5"));
     assert_eq!(frame.project_defaults.keys().collect::<Vec<_>>(), ["p1"]);
     assert_eq!(frame.project_defaults["p1"].claude_account_id.as_deref(), Some("a1"));
@@ -56,7 +57,7 @@ async fn the_frame_carries_verified_sources_defaults_and_project_overrides() {
     };
     let json = serde_json::to_value(&payload).unwrap();
     assert_eq!(json["model_sources"][2], serde_json::json!({
-        "engine": "codex", "account_id": null, "models": [{ "value": "gpt-6.2-sol", "label": "gpt-6.2-sol" }],
+        "engine": "codex", "account_id": "x1", "models": [{ "value": "gpt-6.2-sol", "label": "gpt-6.2-sol" }],
         "default_model": "gpt-6.2-sol", "reported_default": null,
     }));
     assert_eq!(json["default_engine"], "claude");

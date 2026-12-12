@@ -116,18 +116,13 @@ async fn profiles(db: &Db, engine: &'static str) -> Result<(String, Vec<Source>)
             fingerprint,
         });
     }
-    if active == "default" {
-        // Native logins have no managed identity. Require fresh discovery after restart.
+    if engine == "claude" && active == "default" {
+        // Claude's native profile has no managed identity. Require fresh discovery after restart.
         sources.push(Source {
             engine,
             id: active.clone(),
             dir: None,
-            label: if engine == "codex" {
-                "Global Codex login"
-            } else {
-                "Global Claude profile"
-            }
-            .into(),
+            label: "Global Claude profile".into(),
             fingerprint: format!(
                 "{:x}",
                 Sha256::digest(format!("{}\0{engine}\0{path}", *PROCESS))

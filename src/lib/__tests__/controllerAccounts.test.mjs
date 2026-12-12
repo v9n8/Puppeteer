@@ -7,7 +7,7 @@ import { accountPicker, parseAccountChoices } from '../../controller/accounts.ts
 import { parseStreamPayload, setRunMetaCmd } from '../../controller/protocol.ts'
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
-const labels = { globalClaude: 'Global', globalCodex: 'Global Codex' }
+const globalClaude = 'Global'
 const none = { choices: [], id: '' }
 const codexAccounts = [
   { id: 'c1', label: 'Work', is_default: true, email: 'w@x.dev' },
@@ -15,7 +15,7 @@ const codexAccounts = [
 ]
 
 test('a Codex run offers only the Host Codex accounts, the default starred, as for Claude', () => {
-  const p = accountPicker('codex', { choices: [{ id: 'k1', label: 'K', is_default: true }], id: 'k1' }, { choices: codexAccounts, id: '' }, labels)
+  const p = accountPicker('codex', { choices: [{ id: 'k1', label: 'K', is_default: true }], id: 'k1' }, { choices: codexAccounts, id: '' }, globalClaude)
   assert.equal(p.field, 'codex')
   assert.deepEqual(p.options, [
     { value: 'c1', label: 'Work · w@x.dev', isDefault: true },
@@ -27,18 +27,18 @@ test('a Codex run offers only the Host Codex accounts, the default starred, as f
 })
 
 test('a Codex pick shows, and one the Host no longer lists still renders', () => {
-  const picked = accountPicker('codex', none, { choices: codexAccounts, id: 'c2' }, labels)
+  const picked = accountPicker('codex', none, { choices: codexAccounts, id: 'c2' }, globalClaude)
   assert.equal(picked.shownId, 'c2')
   assert.equal(picked.pickedLabel, 'Home')
-  const gone = accountPicker('codex', none, { choices: [], id: 'old' }, labels)
+  const gone = accountPicker('codex', none, { choices: [], id: 'old' }, globalClaude)
   assert.equal(gone.field, 'codex')
-  assert.deepEqual(gone.options.map((o) => o.value), ['', 'old'])
+  assert.deepEqual(gone.options.map((o) => o.value), ['old'])
   assert.equal(gone.shownId, 'old')
 })
 
 test('no accounts and no pick: no select, for either engine', () => {
-  assert.equal(accountPicker('codex', { choices: codexAccounts, id: '' }, none, labels).field, null)
-  assert.equal(accountPicker('claude', none, { choices: codexAccounts, id: '' }, labels).field, null)
+  assert.equal(accountPicker('codex', { choices: codexAccounts, id: '' }, none, globalClaude).field, null)
+  assert.equal(accountPicker('claude', none, { choices: codexAccounts, id: '' }, globalClaude).field, null)
 })
 
 test('Claude keeps its rules: default account starred, global row only without one', () => {
@@ -46,17 +46,17 @@ test('Claude keeps its rules: default account starred, global row only without o
     'claude',
     { choices: [{ id: 'k1', label: 'A', is_default: false }, { id: 'k2', label: 'B', is_default: true, email: 'b@x' }], id: '' },
     { choices: codexAccounts, id: 'c1' },
-    labels,
+    globalClaude,
   )
   assert.equal(withDefault.field, 'claude')
   assert.deepEqual(withDefault.options, [{ value: 'k1', label: 'A' }, { value: 'k2', label: 'B · b@x', isDefault: true }])
   assert.equal(withDefault.shownId, 'k2')
-  const noDefault = accountPicker('claude', { choices: [{ id: 'k1', label: 'A', is_default: false }], id: 'gone' }, none, labels)
+  const noDefault = accountPicker('claude', { choices: [{ id: 'k1', label: 'A', is_default: false }], id: 'gone' }, none, globalClaude)
   assert.deepEqual(noDefault.options.map((o) => o.value), ['', 'gone', 'k1'])
   assert.equal(noDefault.options[0].isDefault, true)
   assert.equal(noDefault.shownId, 'gone')
   // Any engine but Codex keys off Claude (the composer's fallback).
-  assert.equal(accountPicker('', { choices: [{ id: 'k1', label: 'A', is_default: false }], id: '' }, none, labels).field, 'claude')
+  assert.equal(accountPicker('', { choices: [{ id: 'k1', label: 'A', is_default: false }], id: '' }, none, globalClaude).field, 'claude')
 })
 
 test('account rows keep only the four non-secret fields and drop malformed ones', () => {

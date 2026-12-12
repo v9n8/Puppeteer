@@ -60,6 +60,19 @@ test('accounts offered are the ones that can run the model', () => {
   assert.deepEqual(accountsForModel('claude', opus, 'ca-2', catalog()).map((a) => a.id), ['ca-1', 'ca-2'])
 })
 
+test('a Codex source without an app account is not offered, even by an older host', () => {
+  const data = catalog({
+    sources: [source('claude', 'ca-1', [opus]), source('codex', null, [sol])],
+    accounts: { claude: [{ id: 'ca-1', is_default: true }], codex: [] },
+  })
+  const session = draft({ projectId: 'other' })
+  assert.deepEqual(resolveSelection(session, data), { engine: 'claude', model: opus, accountId: 'ca-1' })
+  assert.deepEqual(values(modelGroups(session, data, { claude: 'Claude', codex: 'Codex' })), [`claude:${opus}`])
+  const started = { ...session, lockedEngine: 'codex', engine: 'codex', model: sol }
+  assert.equal(resolveSelection(started, data).engine, 'codex')
+  assert.deepEqual(selectionProblem(started, data), { kind: 'unavailable', model: sol })
+})
+
 test('nothing eligible, or a model the account dropped, is a problem the composer shows', () => {
   // Zero eligible engines: no model to send, named by the engine the draft would use.
   assert.deepEqual(selectionProblem(draft(), catalog({ sources: [] })), { kind: 'noModel', engine: 'claude' })

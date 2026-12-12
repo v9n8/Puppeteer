@@ -55,6 +55,7 @@ export function accountOf(engine: PickerEngine, session: PickerSession, catalog:
 }
 
 function sourceOf(engine: PickerEngine, account: string | null, catalog: PickerCatalog): ModelSource | undefined {
+  if (engine === 'codex' && !account) return undefined
   return catalog.sources.find((s) => s.engine === engine && s.account_id === account)
 }
 

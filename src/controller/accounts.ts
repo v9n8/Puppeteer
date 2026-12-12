@@ -39,7 +39,7 @@ export function accountPicker(
   engine: string,
   claude: AccountSide,
   codex: AccountSide,
-  labels: { globalClaude: string; globalCodex: string },
+  globalClaude: string,
 ): AccountPicker {
   const field = engine === 'codex' ? 'codex' : 'claude'
   const side = field === 'codex' ? codex : claude
@@ -47,7 +47,7 @@ export function accountPicker(
   // Only worth showing when the Host manages some (or the run already points at one).
   if (side.choices.length === 0 && !side.id) return { field: null, options: [], shownId: '', pickedLabel }
 
-  // ★ The Host's default account of the engine, else its global login (desktop parity).
+  // ★ The Host's default account of the engine, else the native Claude login.
   const defaultId = side.choices.find((a) => a.is_default)?.id ?? ''
   const opts: { value: string; label: string }[] = side.choices.map((a) => ({
     value: a.id,
@@ -56,9 +56,8 @@ export function accountPicker(
   // An account the Host no longer lists (revoked/renamed) must still render, or
   // the selector would silently show someone else's account as selected.
   if (side.id && !opts.some((o) => o.value === side.id)) opts.unshift({ value: side.id, label: side.id })
-  // The login row ('') is listed only while it is the default.
-  if (!defaultId) {
-    opts.unshift({ value: '', label: field === 'codex' ? labels.globalCodex : labels.globalClaude })
+  if (field === 'claude' && !defaultId) {
+    opts.unshift({ value: '', label: globalClaude })
   }
   return { field, options: markDefault(opts, defaultId), shownId: side.id || defaultId, pickedLabel }
 }
