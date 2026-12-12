@@ -28,16 +28,27 @@ pub(crate) struct StartGuard {
     /// died, its drain ended the turn and a resume marked a newer one running
     /// (a later `started_at`): that turn is not this guard's to fail.
     armed_at: String,
+    /// A session draft's first start: a failure gives the draft back instead.
+    draft: Option<DraftSelection>,
     /// Released with a registered run (its entry refuses the next claim), or
     /// once the `failed` flip has landed: a retry right after the error must
     /// not read the half-failed `running` row and be refused.
     claim: Option<RunClaim>,
 }
 
-pub(crate) fn arm(app: &AppHandle, db: &Db, registry: &RunRegistry, run_id: &str, claim: RunClaim) -> StartGuard {
+#[derive(Default)]
+pub(crate) struct DraftSelection {
+    pub engine: Option<String>,
+    pub model: Option<String>,
+    pub claude_account_id: Option<String>,
+    pub codex_account_id: Option<String>,
+}
+
+/// `draft`: the first start of a session that never ran (see [`restore_draft`]).
+pub(crate) fn arm(app: &AppHandle, db: &Db, registry: &RunRegistry, run_id: &str, draft: Option<DraftSelection>, claim: RunClaim) -> StartGuard {
     let armed_at = chrono::Utc::now().to_rfc3339();
     let (app, db, registry, run_id) = (app.clone(), db.clone(), registry.clone(), run_id.to_string());
-    StartGuard { app, db, registry, run_id, armed_at, claim: Some(claim) }
+    StartGuard { app, db, registry, run_id, armed_at, draft, claim: Some(claim) }
 }
 
 impl Drop for StartGuard {
@@ -49,8 +60,13 @@ impl Drop for StartGuard {
         let (app, db, registry) = (self.app.clone(), self.db.clone(), self.registry.clone());
         let (run_id, armed_at) = (std::mem::take(&mut self.run_id), std::mem::take(&mut self.armed_at));
         let claim = self.claim.take();
+        let draft = self.draft.take();
         tauri::async_runtime::spawn(async move {
-            mark_start_failed(&app, &db, &registry, &run_id, &armed_at).await;
+            if let Some(draft) = draft {
+                restore_draft(&app, &db, &registry, &run_id, &armed_at, &draft).await;
+            } else {
+                mark_start_failed(&app, &db, &registry, &run_id, &armed_at).await;
+            }
             drop(claim);
         });
     }
@@ -79,6 +95,46 @@ pub(crate) async fn mark_start_failed(app: &AppHandle, db: &Db, registry: &RunRe
         });
     }
     let _ = app.emit(&format!("run:done:{run_id}"), serde_json::json!({ "run_id": run_id, "status": "failed" }));
+}
+
+/// A session draft whose first start failed before its sidecar registered is a
+/// draft again (`fetched`, no start time): nothing ran, so its engine, account
+/// and model stay open to change (`commands::runs::session_selection`). A run
+/// that ran before keeps its engine through a failed retry ([`mark_start_failed`]).
+async fn restore_draft(app: &AppHandle, db: &Db, registry: &RunRegistry, run_id: &str, armed_at: &str, draft: &DraftSelection) {
+    if left_to_its_drain(&*registry.lock().await, run_id, armed_at) || !unstart(db, run_id, armed_at, draft).await {
+        return;
+    }
+    tracing::warn!(event = "run_first_start_failed", run_id = %run_id);
+    if let Some(bus) = app.try_state::<crate::remote::RemoteBus>() {
+        bus.publish(crate::remote::RemoteRunEvent::Done {
+            run_id: run_id.to_string(),
+            status: "fetched".to_string(),
+            worker: false,
+            end_reason: None,
+        });
+    }
+    let _ = app.emit(&format!("run:done:{run_id}"), serde_json::json!({ "run_id": run_id, "status": "fetched" }));
+}
+
+/// `running` → `fetched` without the start time this start wrote; false when
+/// the row was left alone (a newer turn, or not running).
+async fn unstart(db: &Db, run_id: &str, armed_at: &str, draft: &DraftSelection) -> bool {
+    sqlx::query(
+        "UPDATE runs SET status = 'fetched', started_at = NULL, finished_at = NULL, engine = ?, model = ?, \
+         claude_account_id = ?, codex_account_id = ? WHERE id = ? AND status = 'running' \
+         AND (started_at IS NULL OR started_at <= ?)",
+    )
+    .bind(&draft.engine)
+    .bind(&draft.model)
+    .bind(&draft.claude_account_id)
+    .bind(&draft.codex_account_id)
+    .bind(run_id)
+    .bind(armed_at)
+    .execute(db)
+    .await
+    .map_err(|e| tracing::warn!(event = "run_draft_restore_failed", run_id = %run_id, error = %e))
+    .is_ok_and(|r| r.rows_affected() > 0)
 }
 
 /// The run's sidecar made it into the registry, so its drain ends the turn:
@@ -287,7 +343,7 @@ mod tests {
             rest[..rest.find(end).unwrap_or(rest.len())].to_string()
         };
         let cases = [
-            ("pub(crate) async fn start_run_inner(", "#[tauri::command]", "UPDATE runs SET status = 'running'"),
+            ("pub(crate) async fn start_run_inner(", "#[tauri::command]", "super::start_mark::mark_running("),
             ("pub(crate) async fn resume_run_with(", "\n}\n", "sqlx::query(&mark_running)"),
         ];
         for (head, end, update) in cases {
@@ -316,5 +372,26 @@ mod tests {
         let release = body.find("drop(claim);").expect("the release");
         assert!(flip < release, "released after the flip");
         assert!(body.contains("let claim = self.claim.take();"), "moved into the flip's task");
+    }
+
+    /// A draft's failed first start gives the draft back; a run that ran before
+    /// is left to the `failed` flip, and a newer turn is never touched.
+    #[tokio::test]
+    async fn a_drafts_failed_first_start_is_a_draft_again() {
+        let db = db_with_run("running").await;
+        let draft = DraftSelection { engine: Some("claude".into()), ..Default::default() };
+        sqlx::query("INSERT INTO codex_accounts (id, label, home_dir, created_at) VALUES ('cx-b', 'b', '/b', 'c')")
+            .execute(&db).await.unwrap();
+        sqlx::query("UPDATE runs SET started_at = ?, engine = 'codex', model = 'gpt-6.2-sol', codex_account_id = 'cx-b' WHERE id = 'r1'")
+            .bind(now()).execute(&db).await.unwrap();
+        let armed_at = now();
+        assert!(unstart(&db, "r1", &armed_at, &draft).await);
+        let row: (String, Option<String>, Option<String>, Option<String>, Option<String>) =
+            sqlx::query_as("SELECT status, engine, model, codex_account_id, started_at FROM runs WHERE id = 'r1'")
+                .fetch_one(&db).await.unwrap();
+        assert_eq!(row, ("fetched".into(), Some("claude".into()), None, None, None));
+        assert!(!unstart(&db, "r1", &armed_at, &draft).await, "not running any more");
+        sqlx::query("UPDATE runs SET started_at = '9999', status = 'running' WHERE id = 'r1'").execute(&db).await.unwrap();
+        assert!(!unstart(&db, "r1", &armed_at, &draft).await, "a newer turn");
     }
 }

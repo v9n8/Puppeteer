@@ -14,7 +14,6 @@ import TodoChecklistPicker from '@/components/TodoChecklistPicker.vue'
 import RunAttentionBanner from '@/components/RunAttentionBanner.vue'
 import { Button, InfoTip } from '@/components/ui'
 import { WIDE_CHIPS_FROM as WIDE_FALLBACK, hideOptionalChips } from '@/lib/composerChipLayout'
-import { shownModel } from '@/lib/composerChips'
 import { draftQuoteLink, type DraftQuoteLink } from '@/lib/quote'
 import ComposerQuoteBlock from './ComposerQuoteBlock.vue'
 import ComposerMentionOverlay from './ComposerMentionOverlay.vue'
@@ -31,9 +30,10 @@ import { enterUnlessIme, escUnlessIme } from '@/lib/imeKey'
 
 const { t } = useI18n()
 const {
-  features, projectId, modelOverride, session, currentStatus, runSettingsOpen,
+  features, projectId, session, currentStatus, runSettingsOpen,
   runSettingsRoot, engineBadgeLabel, effectiveEngine, toggleRunSettingsMenu,
-  closeRunSettingsMenu, modelOptions, defaultModel, onModelSelect, composerModelLabel, followUpInput,
+  closeRunSettingsMenu, modelOptions, selectedPick, onModelSelect, selectionHint, otherEngine, engineNames,
+  offerEngineSwitch, composerModelLabel, followUpInput,
   sendingFollowUp, pendingImages, pendingFiles, isDraggingFile,
   removePendingFile, onPickFiles, onComposerPaste, removePendingImage, chatEligible,
   chatPlaceholder, chatSendLabel, primaryDisabled, handlePrimaryAction,
@@ -457,7 +457,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
                           <span>{{ t('run.modelSetting') }}</span>
                         </div>
                         <AppSelect
-                          :model-value="shownModel(modelOverride, defaultModel, modelOptions)"
+                          :model-value="selectedPick"
                           @update:model-value="onModelSelect"
                           size="sm"
                           :options="modelOptions"
@@ -469,6 +469,15 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
                             <Sparkles class="h-3 w-3 text-muted-foreground shrink-0" />
                           </template>
                         </AppSelect>
+                        <p v-if="selectionHint" class="text-2xs text-warning" data-selection-hint>{{ selectionHint }}</p>
+                        <button
+                          v-if="otherEngine"
+                          type="button"
+                          class="text-2xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                          @click="offerEngineSwitch"
+                        >
+                          {{ t('run.switchEngineAction', { engine: engineNames[otherEngine] }) }}
+                        </button>
                       </div>
                       <div v-if="compactChips && effortLevelsNow.length" class="space-y-1.5">
                         <div class="flex items-center gap-1.5 text-2xs font-medium uppercase text-muted-foreground">

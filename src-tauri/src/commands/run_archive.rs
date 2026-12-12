@@ -324,7 +324,7 @@ mod tests {
         let body = &body[..body.find("\n}\n").unwrap()];
         let hook = "crate::commands::run_archive::unarchive_on_activity(db, &payload.run_id)";
         assert_eq!(body.matches(hook).count(), 1, "one unarchive hook in start_run_inner");
-        let running = body.find("UPDATE runs SET status = 'running'").expect("the mark-running update");
+        let running = body.find("super::start_mark::mark_running(").expect("the mark-running update");
         assert!(body.find(hook).unwrap() > running, "unarchive once the run is marked running");
     }
 

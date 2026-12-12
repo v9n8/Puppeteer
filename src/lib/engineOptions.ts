@@ -22,36 +22,6 @@ export interface CombinedOption extends SelectOption {
   header?: boolean
 }
 
-/** Only nonempty groups of concrete discovered models belong in the picker. */
-export function combinedModelOptions(args: {
-  claude: SelectOption[]
-  codex: SelectOption[]
-  defaultLabel?: string
-  claudeLabel: string
-  codexLabel: string
-}): CombinedOption[] {
-  const strip = (opts: SelectOption[]) => opts.filter((o) => o.value !== '')
-  const out: CombinedOption[] = []
-  const claude = strip(args.claude)
-  if (claude.length) {
-    out.push({ value: '__group:claude', label: args.claudeLabel, header: true })
-    for (const o of claude) out.push({ ...o, engine: 'claude' })
-  }
-  const codex = strip(args.codex)
-  if (codex.length) {
-    out.push({ value: '__group:codex', label: args.codexLabel, header: true })
-    for (const o of codex) out.push({ ...o, engine: 'codex' })
-  }
-  return out
-}
-
-/** Engine a picked model belongs to, looked up in a combined list. Empty value
- * (Default) returns '' — the caller then falls back to the global default. */
-export function engineForModel(model: string, opts: CombinedOption[]): string {
-  if (!model) return ''
-  return opts.find((o) => !o.header && o.value === model)?.engine || ''
-}
-
 // The modes a person can pick, in the order Claude's own Permissions menu lists them.
 export const PERMISSION_MODE_CHOICES = ['auto', 'default', 'acceptEdits', 'plan', 'bypassPermissions'] as const
 
@@ -80,13 +50,6 @@ export function resolvePermissionMode(
 ): string {
   if (runChoice && VALID_PERMISSION_MODES.includes(runChoice)) return runChoice
   return settingsDefault && VALID_PERMISSION_MODES.includes(settingsDefault) ? settingsDefault : 'default'
-}
-
-/** Transitional: callers still pass the saved value, which is never evidence of
- * discovery, so the options come back unchanged. Removed with its last caller. */
-export function withCurrentModel(options: SelectOption[], current: string | null | undefined): SelectOption[] {
-  void current
-  return options
 }
 
 /** `options` without the models `enabled` turns off for `engine`. A saved
@@ -123,13 +86,6 @@ export function discoveredOptions(rows: FetchedModel[]): SelectOption[] {
     result.push(description ? { value, label: value, description } : { value, label: value })
   }
   return result
-}
-
-export function effectiveModelOptions(
-  engine: string,
-  discovered: { claude?: FetchedModel[]; codex: FetchedModel[] },
-): SelectOption[] {
-  return discoveredOptions(engine === 'codex' ? discovered.codex : engine === 'claude' ? discovered.claude ?? [] : [])
 }
 
 /** Reasoning effort levels, lowest first (the Claude Agent SDK's `EffortLevel`).

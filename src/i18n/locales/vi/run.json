@@ -270,7 +270,7 @@
   "chipTitleDefault": "{name}: {value} (mặc định)",
   "modelSetting": "Model",
   "modelTitle": "Model cho run này (để trống = mặc định theo engine/cài đặt)",
-  "modelDefault": "Mặc định (theo cài đặt)",
+  "switchEngineAction": "Chuyển sang {engine}…",
   "mcpSetting": "MCP",
   "mcpEmpty": "Chưa có MCP server nào. Thêm ở màn MCP.",
   "mcpReset": "Đặt lại",

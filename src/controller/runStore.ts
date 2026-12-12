@@ -40,8 +40,6 @@ import type { PermissionRequest } from '@/components/PermissionPrompt.vue'
 import type {
   ClaudeAccountChoice,
   ClaudeAccountUsage,
-  EngineModelOption,
-  FetchedModel,
   PlanBudget,
   ProjectInfo,
   RunInfo,
@@ -50,6 +48,7 @@ import type {
 } from './protocol'
 import { createPushedFileLists, fileListKey } from './projectFileLists'
 import { createRunMetas, emptyRunMeta, type RunMetaView } from './runMetas'
+import type { ModelSource, ProjectDefaults } from './modelSources'
 
 /** The bound run's per-turn usage badge (tokens + cost), from a `result` event. */
 export interface UsageInfo {
@@ -189,17 +188,17 @@ export interface RunStoreState {
   notice: string | null
   /** Slash commands the Host advertises for the bound run (composer palette). */
   slashCommands: SlashCommand[]
-  /** Engine/model options the Host offers (composer footer selectors). */
-  engineModelOptions: EngineModelOption[]
-  /** Models the Host discovered, as on the desktop: Codex's replace the
-   * composer's curated Codex table; Claude's are scanned and merged with the
-   * curated table (`claudeOptions`). */
-  discoveredModels: { claude: FetchedModel[]; codex: FetchedModel[] }
   /** Project file paths for the active run (`@`-mention autocomplete): its
    * project's cached list (RT-22), the same array until that list changes. */
   projectFiles: string[]
   /** The bound run's live selection, mirrored from the Host (engine/model/mode). */
   runMeta: RunMetaView
+  /** The Host's verified catalog: eligible models per source, projects' saved
+   * overrides, the app's default engine (empty / '' from an older Host). */
+  /** null: an older Host that sends no catalog (nothing is checked then). */
+  modelSources: ModelSource[] | null
+  projectDefaults: Record<string, ProjectDefaults>
+  defaultEngine: string
   /** Managed Claude accounts the run may be switched to (run-settings menu). */
   claudeAccountChoices: ClaudeAccountChoice[]
   /** The same for Codex. */
@@ -240,10 +239,11 @@ export function createRunStore() {
     stuck: {},
     notice: null,
     slashCommands: [],
-    engineModelOptions: [],
-    discoveredModels: { claude: [], codex: [] },
     projectFiles: [],
     runMeta: emptyRunMeta(),
+    modelSources: null,
+    projectDefaults: {},
+    defaultEngine: '',
     claudeAccountChoices: [],
     codexAccountChoices: [],
     enabledModels: { ...ALL_MODELS_ON },
@@ -381,10 +381,11 @@ export function createRunStore() {
         state.slashCommands = payload.commands
         break
       case 'engine_model_options':
-        state.engineModelOptions = payload.engines
-        state.discoveredModels = { claude: payload.claude_models ?? [], codex: payload.codex_models ?? [] }
         state.claudeAccountChoices = payload.claude_accounts ?? []
         state.codexAccountChoices = payload.codex_accounts ?? []
+        state.modelSources = payload.model_sources ?? null
+        state.projectDefaults = payload.project_defaults ?? {}
+        state.defaultEngine = payload.default_engine ?? ''
         state.enabledModels = payload.enabled_models ?? { ...ALL_MODELS_ON }
         state.projectEnabledModels = payload.project_enabled_models ?? {}
         state.defaultPermissionMode = payload.default_permission_mode ?? ''
@@ -608,12 +609,13 @@ export function createRunStore() {
     syncGate.reset()
     state.notice = null
     state.slashCommands = []
-    state.engineModelOptions = []
-    state.discoveredModels = { claude: [], codex: [] }
     fileLists.clear()
     state.projectFiles = []
     metas.clear()
     state.runMeta = emptyRunMeta()
+    state.modelSources = null
+    state.projectDefaults = {}
+    state.defaultEngine = ''
     state.claudeAccountChoices = []
     state.codexAccountChoices = []
     state.enabledModels = { ...ALL_MODELS_ON }

@@ -1004,6 +1004,7 @@ export interface CmdPayload {
   /** Composer selectors (UI only — the Host forces `default` permission for exec). */
   engine?: string
   model?: string
+  expected_account_id?: string
   /** Reasoning effort for `start_run`; honored by the Host like `model`. */
   effort?: string
   /** Response style for `start_run` (built-in key or style id); honored like `effort`. */
@@ -1241,6 +1242,7 @@ export function setRunMetaCmd(
 
 /** One turn's worth of composer input. */
 export interface TurnInput {
+  expectedAccountId?: string
   text?: string
   engine?: string
   model?: string
@@ -1275,6 +1277,7 @@ export function newSessionCmd(projectId: string, input: TurnInput): CmdPayload {
 }
 
 function withTurn(cmd: CmdPayload, input: TurnInput): CmdPayload {
+  if (cmd.action === 'start_run' && input.expectedAccountId !== undefined) cmd.expected_account_id = input.expectedAccountId
   if (input.text) cmd.text = input.text
   if (input.engine) cmd.engine = input.engine
   if (input.model) cmd.model = input.model

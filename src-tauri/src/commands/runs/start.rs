@@ -16,7 +16,10 @@ pub(crate) async fn start_run_inner(
     let db = &db;
     let registry = &registry;
     let claim = crate::runs::claim::take(registry, &payload.run_id).await?;
-    super::skill_proposals::set(db, &payload).await?;
+    // Under the claim and before any write: a started session keeps its engine,
+    // and (below) its model is one its account discovered.
+    let selection = super::session_selection::load(db, &payload.run_id).await?;
+    super::session_selection::check_engine(&selection, payload.engine_override.as_deref())?;
 
     // Load run + project info
     let run_row = sqlx::query(
@@ -142,6 +145,15 @@ pub(crate) async fn start_run_inner(
         default_engine,
     );
 
+    // Refusals come first: the resolution below may create the profile directory
+    // and, for an unpinned Codex start, run the auto-balancer.
+    let pick = if engine == "codex" { existing_codex_account_id.as_deref() } else { existing_claude_account_id.as_deref() };
+    let mut session_model = match is_worker {
+        true => None,
+        false => Some(super::session_selection::checked_model(db, &engine, &project_id, pick,
+            payload.model_override.as_deref(), existing_model.as_deref()).await?),
+    };
+
     // Resolve the Claude account. A run-level selection wins, else project-linked
     // → default → global. Snapshot the resolved id on the run so resume uses the
     // same profile unless the user explicitly changes the run account later.
@@ -171,13 +183,11 @@ pub(crate) async fn start_run_inner(
     };
     let resolved_account = claude_account.as_ref().map(|a| a.id.as_str()).or(codex_account.as_ref().map(|a| a.id.as_str()));
     crate::runs::account_snapshot::check(payload.expected_account_id.as_deref(), resolved_account)?;
-    if let Some(acct) = &claude_account {
-        crate::runs::account_snapshot::write(db, &payload.run_id, crate::runs::account_switch::Engine::Claude, &acct.id).await?;
+    // The balancer may have moved an unpinned start: the model must be on that account too.
+    if let Some(model) = session_model.take() {
+        session_model = Some(super::session_selection::model(db, &engine, &project_id, resolved_account, Some(&model), None).await?);
     }
-    if let Some(acct) = &codex_account {
-        crate::runs::account_snapshot::write(db, &payload.run_id, crate::runs::account_switch::Engine::Codex, &acct.id).await?;
-    }
-
+    super::skill_proposals::set(db, &payload).await?;
     // Global budget guardrail: refuse to start a new run when over budget
     // (real plan utilization for this engine's resolved account, or the
     // self-imposed token fallback), unless the user explicitly overrode it.
@@ -241,7 +251,7 @@ pub(crate) async fn start_run_inner(
     } else {
         claude_model
     };
-    let model = resolve_model_for_engine(
+    let model = session_model.or_else(|| resolve_model_for_engine(
         &engine,
         payload.model_override.clone(),
         fallback_model(
@@ -250,7 +260,7 @@ pub(crate) async fn start_run_inner(
             project_defaults.model_for(&engine),
             engine_default_model,
         ),
-    );
+    ));
     crate::model_policy::ensure_allowed(db, &project_id, &engine, model.as_deref(), existing_model.as_deref(), payload.model_override.as_deref()).await?;
     let effort = resolve_effort(
         payload.effort_override,
@@ -326,22 +336,20 @@ pub(crate) async fn start_run_inner(
     // list and composer can show which model the session actually runs on
     // (NULL means the engine's own default was used).
     let started_at = chrono::Utc::now().to_rfc3339();
-    let marked = sqlx::query(
-        // A fresh start is a fresh Codex thread, re-seeded by its own thread/start
-        // developer instructions (the sidecar reports `_puppeteer_framing_seeded`).
-        "UPDATE runs SET status = 'running', end_reason = NULL, interrupted_pending = 0, engine = ?, model = ?, effort = ?, style = ?, started_at = ?, last_activity_at = ?, framing_seeded = 0 WHERE id = ? AND status != 'running'",
-    )
-    .bind(&engine)
-    .bind(&model)
-    .bind(&effort)
-    .bind(style.as_ref().map(|s| s.key.as_str()))
-    .bind(&started_at)
-    .bind(&started_at)
-    .bind(&payload.run_id)
-    .execute(db)
-    .await;
+    let draft = (is_session && !is_worker && !selection.started).then_some(
+        crate::runs::start_failed::DraftSelection {
+            engine: existing_engine,
+            model: existing_model,
+            claude_account_id: existing_claude_account_id,
+            codex_account_id: existing_codex_account_id,
+        },
+    );
+    let marked = super::start_mark::mark_running(
+        db, &payload.run_id, &engine, model.as_deref(), effort.as_deref(),
+        style.as_ref().map(|s| s.key.as_str()), &started_at, resolved_account,
+    ).await;
     crate::runs::claim::won(marked)?;
-    let _armed = crate::runs::start_failed::arm(&app, db, registry, &payload.run_id, claim);
+    let _armed = crate::runs::start_failed::arm(&app, db, registry, &payload.run_id, draft, claim);
     // Q5: a first message to an archived session (or any start) brings it back.
     crate::commands::run_archive::unarchive_on_activity(db, &payload.run_id).await;
 

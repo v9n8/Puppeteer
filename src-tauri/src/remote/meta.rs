@@ -146,6 +146,8 @@ pub async fn set_run_meta(
     if ceiling::meta_refused(crate::remote::guard::from_remote_bridge(&webview), permission_mode.as_deref()) {
         return Err(ceiling::refuse_meta(&app, db.inner(), &run_id, permission_mode.as_deref().unwrap_or_default()).await);
     }
+    // Nothing is stored or broadcast for a selection the run could not start with.
+    crate::commands::runs::session_selection::check_patch(db.inner(), &run_id, engine.as_deref(), model.as_deref()).await?;
     store.apply_run_meta(
         &app,
         &bus,

@@ -334,6 +334,17 @@ export const useRunsStore = defineStore('runs', () => {
     return top.some((r, i) => i > 0 && compareRuns(top[i - 1], r) > 0)
   })
 
+  /** After a failed start: the host settles the row (`failed`, or a never-started
+   * draft back to `fetched`) just after the error, so re-read until it left
+   * `running`, for at most about a second. */
+  async function refreshUntilSettled(project_id: string, run_id: string) {
+    for (let i = 0; i < 10; i++) {
+      await refreshMeta(project_id)
+      if (runs.value.find((r) => r.id === run_id)?.status !== 'running') return
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+  }
+
   /**
    * Refresh `runMeta` for a project. `list_runs` is the only endpoint that fills
    * `role` and `conductor_run_id`, so app-wide surfaces (the active-runs dock)
@@ -888,7 +899,7 @@ export const useRunsStore = defineStore('runs', () => {
     listSnapshots, previewRewind, rewindRun, listBookmarks, addBookmark, deleteBookmark, listRunQuotes, exportTranscript,
     listProjectFiles, readProjectFile, statPaths, writeProjectFile, listDir,
     createDir, createFile, renameEntry, deleteEntry, copyEntry, moveEntry, importExternalEntries,
-    createHandoffRun, createSessionRun, forkRun,
+    createHandoffRun, createSessionRun, forkRun, refreshUntilSettled,
     reconcileClaudeSessions, reconcileCodexSessions,
     deleteRun, deleteAllRuns, renameRun, setRunTitle, setRunClaudeAccount, setRunCodexAccount, setRunPinned, setRunFlag, setRunProtected, setRunArchived, markArchived, touchRun,
   }

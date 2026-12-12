@@ -361,7 +361,9 @@ test('UR-22: AppSelect stars isDefault rows; the project page and composer chips
   assert.equal((project.match(/projectDefaultSelect(<\w+>)?\(/g) ?? []).length, 6)
   const chips = read('../../components/sessions/useComposerChips.ts')
   assert.equal((chips.match(/markDefault(<\w+>)?\(/g) ?? []).length, 3)
-  assert.match(read('../../components/sessions/RunComposer.vue'), /:model-value="shownModel\(modelOverride, defaultModel, modelOptions\)"/)
+  // The session menu shows the concrete selection and stars what runs without a pick.
+  assert.match(read('../../components/sessions/RunComposer.vue'), /:model-value="selectedPick"/)
+  assert.match(read('../sessionSelection.ts'), /return markDefault\(out, inherited \?/)
   for (const lang of ['en', 'vi']) {
     assert.ok(json(`../../i18n/locales/${lang}/common.json`).default, lang)
     assert.equal(json(`../../i18n/locales/${lang}/projectDetail.json`).sessionDefaults.follow, undefined, lang)

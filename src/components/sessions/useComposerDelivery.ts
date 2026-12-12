@@ -118,7 +118,14 @@ export function useComposerDelivery(deps: ComposerDeliveryDeps) {
       sent.quoteSet = quoteSet
       deps.noteSentQuotes(id, quoteSet, quotes)
     }
-    if (!running) await deps.resume(id, prompt, msg.runEngine, override)
+    if (!running) {
+      // A refused resume (a model no longer offered, a changed selection) sent
+      // nothing: drop the echo, so the caller gives the message back.
+      await deps.resume(id, prompt, msg.runEngine, override).catch((e) => {
+        dropEcho(id, sent)
+        throw e
+      })
+    }
     const turn = await runsStore.sendUserMessage(
       id, prompt, images, override, quoteSet ? { set: quoteSet, items: quotes.map(quoteInput) } : undefined,
     )

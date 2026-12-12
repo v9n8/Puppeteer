@@ -65,6 +65,8 @@ pub async fn set_run_claude_account_inner(
     // `None` = the "Default" tier: mirror into the profile the next resume will
     // really use (project → default account), not the global `~/.claude`.
     let account = effective_run_claude_account(db, &project_id, account_id.as_deref()).await?;
+    // Before the transcript is copied or the row changes.
+    super::session_selection::check_account(db, &run_id, &engine, account.as_ref().map(|a| a.id.as_str())).await?;
 
     // The running turn is still writing its transcript under the old account,
     // so a copy now would miss its end. `resume_run` mirrors the transcript into

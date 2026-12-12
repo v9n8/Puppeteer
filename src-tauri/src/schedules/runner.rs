@@ -665,6 +665,27 @@ mod tests {
         assert!(tick(&db, t, &mut fail).await.unwrap().is_empty());
     }
 
+    /// A firing the session checks refuse (no model left for its account) is
+    /// recorded and announced like any failed start, never dropped silently.
+    #[tokio::test]
+    async fn a_start_refused_for_its_model_is_recorded_and_announced() {
+        let db = db().await;
+        switch(&db, true).await;
+        let id = due_schedule(&db, "2020-01-01T00:00:00Z").await;
+        let guard = db.clone();
+        let mut fire = move |f: Firing| {
+            let db = guard.clone();
+            async move {
+                crate::commands::runs::session_selection::checked_model(&db, "claude", &f.project_id, None, None, None).await
+            }
+        };
+        let r = tick(&db, now(), &mut fire).await.unwrap();
+        assert_eq!(r.failed.len(), 1);
+        assert!(r.failed[0].message.starts_with("session_no_model: No model is available for 'claude'"), "{}", r.failed[0].message);
+        let s = get(&db, &id).await.unwrap();
+        assert_eq!((s.last_status.as_deref(), s.last_message.as_deref()), (Some("error"), Some(r.failed[0].message.as_str())));
+    }
+
     #[tokio::test]
     async fn turning_the_switch_back_on_drops_what_came_due_meanwhile() {
         let db = db().await;

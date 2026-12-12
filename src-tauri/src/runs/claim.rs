@@ -276,7 +276,8 @@ mod tests {
     fn starts_and_resumes_claim_first() {
         let src = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/start_wiring.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs/log_page.rs"), include_str!("../commands/runs/log_records.rs"), include_str!("../commands/runs/trash_ops.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
         let cases = [
-            ("pub(crate) async fn start_run_inner(", "#[tauri::command]", "let claim = crate::runs::claim::take(registry, &payload.run_id).await?;", 1),
+            // The start's conditional mark lives in `start_mark::mark_running`.
+            ("pub(crate) async fn start_run_inner(", "#[tauri::command]", "let claim = crate::runs::claim::take(registry, &payload.run_id).await?;", 0),
             ("pub(crate) async fn resume_run_with(", "\n}\n", "let claim = crate::runs::claim::take(&registry, &run_id).await?;", 2),
         ];
         for (head, end, claim, marks) in cases {
@@ -293,6 +294,8 @@ mod tests {
             assert!(!body.contains("reg.insert("), "{head}: inserts go through register");
         }
         assert_eq!(src.matches("reg.register(").count(), 3, "every spawn site registers");
+        assert!(include_str!("../commands/runs/start_mark.rs").contains("WHERE id = ? AND status != 'running'\""), "the start's mark is conditional");
+        assert!(body_of(&src, "pub(crate) async fn start_run_inner(", "#[tauri::command]").contains("super::start_mark::mark_running("));
     }
 
     /// A resume holds the run: a rewind or fork of it is refused, and once the

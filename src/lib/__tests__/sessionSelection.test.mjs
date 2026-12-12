@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { launchSelection, sameSelection, sessionSelection } from '../sessionSelection.ts'
+import { accountsForModel, launchSelection, parsePick, pickValue, sameSelection, sessionModelGroups, sessionSelection } from '../sessionSelection.ts'
 
 const large = 'claude-opus-5-5[1m]'
 const small = 'claude-opus-5-5'
@@ -48,4 +48,70 @@ test('untouched drafts follow changed defaults and a late restore cannot dispatc
   const changed = sessionSelection({ ...draft, claude_account_id: 'other' }, {}, 'claude', accounts, catalog)
   assert.equal(sameSelection(prev, changed), false)
   assert.equal(sameSelection(prev, null), false)
+})
+
+// ── The session menu ─────────────────────────────────────────────────────────
+const labels = { claude: 'Claude', codex: 'Codex' }
+const menuCatalog = (lists) => ({
+  defaultModel: (engine, _p, account) => (lists[`${engine}:${account}`] ?? [])[0] ?? null,
+  offered: (engine, _c, _p, account) => (lists[`${engine}:${account}`] ?? []).map((value) => ({ value, label: value })),
+})
+const both = menuCatalog({ 'claude:project-claude': [large, small], 'codex:codex-login': [sol] })
+const selectable = (options) => options.filter((o) => !o.header).map((o) => o.value)
+
+test('menu values carry the engine and the full ID, suffixes kept', () => {
+  assert.equal(pickValue('claude', large), 'claude:claude-opus-5-5[1m]')
+  assert.deepEqual(parsePick('claude:claude-opus-5-5[1m]'), { engine: 'claude', model: large })
+  assert.deepEqual(parsePick('claude:us.anthropic.claude-x-v1:0'), { engine: 'claude', model: 'us.anthropic.claude-x-v1:0' })
+  assert.equal(parsePick('__group:claude'), null)
+  assert.equal(parsePick(''), null)
+})
+
+test('a draft lists every engine with eligible models; a started session only its own', () => {
+  const choice = sessionSelection(draft, {}, 'claude', accounts, both)
+  const menu = sessionModelGroups(choice, draft, accounts, both, labels, { engine: 'claude', model: large })
+  assert.deepEqual(selectable(menu), [`claude:${large}`, `claude:${small}`, `codex:${sol}`])
+  assert.deepEqual(menu.filter((o) => o.header).map((o) => o.label), ['Claude', 'Codex'])
+  assert.equal(menu.find((o) => o.isDefault)?.value, `claude:${large}`)
+  assert.ok(!menu.some((o) => o.value === '' || /default/i.test(o.label)), 'no Default row')
+  for (const [engine, model] of [['claude', large], ['codex', sol]]) {
+    const started = { ...draft, engine, model, started_at: 't' }
+    const locked = sessionSelection(started, {}, 'claude', accounts, both)
+    assert.equal(locked.engine, engine)
+    assert.deepEqual(new Set(sessionModelGroups(locked, started, accounts, both, labels, null).filter((o) => !o.header).map((o) => o.engine)), new Set([engine]))
+    // A pick of the other engine cannot move a started session.
+    assert.equal(sessionSelection(started, { draft: { engine: engine === 'claude' ? 'codex' : 'claude', model: 'x' } }, 'claude', accounts, both).engine, engine)
+  }
+})
+
+test('zero, one and two eligible engines', () => {
+  const none = menuCatalog({})
+  const empty = sessionSelection(draft, {}, 'claude', accounts, none)
+  assert.equal(empty.ready, false)
+  assert.equal(empty.model, '')
+  assert.deepEqual(sessionModelGroups(empty, draft, accounts, none, labels, null), [])
+  const codexOnly = menuCatalog({ 'codex:codex-login': [sol] })
+  const moved = sessionSelection(draft, {}, 'claude', accounts, codexOnly)
+  assert.deepEqual([moved.engine, moved.model, moved.ready], ['codex', sol, true])
+  assert.deepEqual(selectable(sessionModelGroups(moved, draft, accounts, codexOnly, labels, null)), [`codex:${sol}`])
+  assert.equal(selectable(sessionModelGroups(sessionSelection(draft, {}, 'claude', accounts, both), draft, accounts, both, labels, null)).length, 3)
+})
+
+test('same display name under two engines stays two distinct choices', () => {
+  const twin = {
+    defaultModel: () => 'shared',
+    offered: () => [{ value: 'shared', label: 'shared', description: 'Same name' }],
+  }
+  const menu = sessionModelGroups(sessionSelection(draft, {}, 'claude', accounts, twin), draft, accounts, twin, labels, null)
+  assert.deepEqual(selectable(menu), ['claude:shared', 'codex:shared'])
+  assert.deepEqual(parsePick(menu.at(-1).value), { engine: 'codex', model: 'shared' })
+})
+
+test('only accounts that can run the chosen model are offered', () => {
+  const lists = menuCatalog({ 'claude:project-claude': [large, small], 'claude:other': [small], 'claude:third': [large] })
+  const choice = sessionSelection(draft, {}, 'claude', accounts, lists)
+  const list = [{ id: 'project-claude' }, { id: 'other' }, { id: 'third' }]
+  assert.deepEqual(accountsForModel(list, choice, lists).map((a) => a.id), ['project-claude', 'third'])
+  const ordinary = sessionSelection(draft, { draft: { engine: 'claude', model: small } }, 'claude', accounts, lists)
+  assert.deepEqual(accountsForModel(list, ordinary, lists).map((a) => a.id), ['project-claude', 'other'])
 })

@@ -51,6 +51,15 @@ pub(crate) async fn resume_run_with(
     let is_worker = row.get::<Option<String>, _>("role").as_deref() == Some("worker");
     let unattended = row.get::<i64, _>("unattended") != 0;
 
+    // Before any write or profile directory: the session's model must be one
+    // its account discovered (the same account the resolution below picks).
+    let pick = if engine == "codex" { codex_account_id.as_deref() } else { claude_account_id.as_deref() };
+    let session_model = match is_worker || (engine != "claude" && engine != "codex") {
+        true => None,
+        false => Some(super::session_selection::checked_model(db.inner(), &engine, &project_id, pick,
+            model_override.as_deref(), previous_model.as_deref()).await?),
+    };
+
     // Resume uses the run-level account, else (NULL = "Default" in the UI) the
     // project → default account — the same profile a fresh start would pick and
     // the one the UI names. Only with no managed account at all does it stay on
@@ -164,7 +173,7 @@ pub(crate) async fn resume_run_with(
     } else {
         claude_model
     };
-    let model = resolve_model_for_engine(
+    let model = session_model.or_else(|| resolve_model_for_engine(
         &engine,
         model_override.clone(),
         fallback_model(
@@ -173,7 +182,7 @@ pub(crate) async fn resume_run_with(
             project_defaults.model_for(&engine),
             engine_default_model,
         ),
-    );
+    ));
     crate::model_policy::ensure_allowed(db.inner(), &project_id, &engine, model.as_deref(), previous_model.as_deref(), model_override.as_deref()).await?;
     let effort = resolve_effort(
         effort_override,
@@ -330,7 +339,7 @@ pub(crate) async fn resume_run_with(
         .execute(db.inner())
         .await;
     crate::runs::claim::won(marked)?;
-    let _armed = crate::runs::start_failed::arm(&app, &db, &registry, &run_id, claim);
+    let _armed = crate::runs::start_failed::arm(&app, &db, &registry, &run_id, None, claim);
     if stamp_activity {
         crate::commands::run_archive::unarchive_on_activity(db.inner(), &run_id).await;
     }

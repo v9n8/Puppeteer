@@ -1,12 +1,4 @@
-//! A start stores the account it resolved (Claude or Codex) on the run, so a
-//! resume uses the same profile. The write used to be discarded (`let _ =`):
-//! when it failed, the run started on one account while its row could still
-//! name another, and the next resume would follow the row. Now the error fails
-//! the start. The write comes before the `running` mark, so a failed one leaves
-//! the row as it was, and dropping the start's claim releases the run.
-
-use crate::db::Db;
-use crate::runs::account_switch::Engine;
+//! Verify the runtime account matches the account shown to the sender.
 
 /// An auto-balance or a settings change during budget confirmation must
 /// send the composer back to the user before we snapshot a different login.
@@ -17,19 +9,11 @@ pub(crate) fn check(expected: Option<&str>, resolved: Option<&str>) -> Result<()
     Ok(())
 }
 
-/// Stores `account_id` as the run's account for `engine`.
-pub(crate) async fn write(db: &Db, run_id: &str, engine: Engine, account_id: &str) -> Result<(), String> {
-    let sql = match engine {
-        Engine::Claude => "UPDATE runs SET claude_account_id = ? WHERE id = ?",
-        Engine::Codex => "UPDATE runs SET codex_account_id = ? WHERE id = ?",
-    };
-    sqlx::query(sql).bind(account_id).bind(run_id).execute(db).await.map_err(|e| e.to_string())?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::Db;
+    use crate::commands::runs::start_mark::mark_running;
     use crate::runs::{claim, new_registry, RunRegistry};
 
     #[test]
@@ -66,17 +50,14 @@ mod tests {
     /// What `start_run_inner` does up to the `running` mark: claim, then the snapshot.
     async fn start_until_marked(db: &Db, registry: &RunRegistry) -> Result<(), String> {
         let _claim = claim::take(registry, "r1").await?;
-        write(db, "r1", Engine::Claude, "acc-a").await?;
+        claim::won(mark_running(db, "r1", "claude", None, None, None, "t", Some("acc-a")).await)?;
         Ok(())
     }
 
     #[tokio::test]
     async fn each_first_turn_records_the_exact_dispatched_selection() {
         let db = db().await;
-        // Execute the actual first-start statement without launching a CLI.
-        let src = include_str!("../commands/runs/start.rs");
-        let sql = &src[src.find("UPDATE runs SET status = 'running'").unwrap()..];
-        let sql = &sql[..sql.find('"').unwrap()];
+        // The first start's own write, as start_run_inner calls it, without a CLI.
         for (id, engine, model, account) in [
             ("sol", "codex", "gpt-6.2-sol", "cx-b"),
             ("after-sol", "claude", "claude-opus-5-5[1m]", "acc-a"),
@@ -85,9 +66,8 @@ mod tests {
         ] {
             sqlx::query("INSERT INTO runs (id, project_id, type, status, created_at) VALUES (?, 'p1', 'session', 'fetched', 'c')")
                 .bind(id).execute(&db).await.unwrap();
-            let kind = if engine == "claude" { Engine::Claude } else { Engine::Codex };
-            write(&db, id, kind, account).await.unwrap();
-            sqlx::query(sql).bind(engine).bind(model).bind("").bind("").bind("t").bind("t").bind(id).execute(&db).await.unwrap();
+            let marked = mark_running(&db, id, engine, Some(model), None, None, "t", Some(account)).await;
+            crate::runs::claim::won(marked).unwrap();
             let row: (String, String, String) = sqlx::query_as(
                 "SELECT engine, model, CASE engine WHEN 'claude' THEN claude_account_id ELSE codex_account_id END FROM runs WHERE id = ?"
             ).bind(id).fetch_one(&db).await.unwrap();
@@ -95,12 +75,27 @@ mod tests {
         }
     }
 
+    /// A Controller's fresh start names the account it showed, so the Host
+    /// refuses an auto-balanced start on another one; an older one names none.
+    #[test]
+    fn a_remote_start_carries_the_account_the_controller_showed() {
+        use crate::remote::protocol::CmdPayload;
+        let cmd: CmdPayload = serde_json::from_value(serde_json::json!({ "action": "start_run", "expected_account_id": "cx-1" })).unwrap();
+        assert_eq!(cmd.expected_account_id.as_deref(), Some("cx-1"));
+        let old: CmdPayload = serde_json::from_value(serde_json::json!({ "action": "start_run" })).unwrap();
+        assert_eq!(old.expected_account_id, None);
+        let src = include_str!("../remote/handler.rs").replace("\r\n", "\n");
+        let launch = &src[src.find("// Fresh launch: fetched issue/PR first run, or a brand-new session.").unwrap()..];
+        assert!(launch[..launch.find("start_run_inner(").unwrap()].contains("expected_account_id: cmd.expected_account_id.clone(),"));
+    }
+
     #[tokio::test]
     async fn each_engine_writes_its_own_column() {
         let db = db().await;
-        write(&db, "r1", Engine::Claude, "acc-a").await.unwrap();
+        claim::won(mark_running(&db, "r1", "claude", None, None, None, "t", Some("acc-a")).await).unwrap();
         assert_eq!(accounts(&db).await, (Some("acc-a".into()), None));
-        write(&db, "r1", Engine::Codex, "cx-b").await.unwrap();
+        sqlx::query("UPDATE runs SET status = 'fetched' WHERE id = 'r1'").execute(&db).await.unwrap();
+        claim::won(mark_running(&db, "r1", "codex", None, None, None, "t", Some("cx-b")).await).unwrap();
         assert_eq!(accounts(&db).await, (Some("acc-a".into()), Some("cx-b".into())));
     }
 
@@ -121,24 +116,5 @@ mod tests {
         assert_eq!(status, "fetched", "never marked running, so nothing is left to fail");
         assert_eq!(accounts(&db).await, (None, None));
         assert!(claim::take(&registry, "r1").await.is_ok(), "a retry is not refused as already active");
-    }
-
-    // `start_run_inner` needs an AppHandle (no mock runtime here), so check in
-    // the source that both snapshots propagate and come before the `running` mark.
-    #[test]
-    fn the_start_propagates_both_snapshots_before_the_running_mark() {
-        let src = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/start_wiring.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
-        let start = &src[src.find("pub(crate) async fn start_run_inner(").unwrap()..];
-        let start = &start[..start.find("#[tauri::command]").unwrap()];
-        let marked = start.find("crate::runs::claim::won(marked)?;").unwrap();
-        for engine in ["Claude", "Codex"] {
-            let call = format!(
-                "crate::runs::account_snapshot::write(db, &payload.run_id, crate::runs::account_switch::Engine::{engine}, &acct.id).await?;"
-            );
-            let at = start.find(&call).unwrap_or_else(|| panic!("{engine} snapshot is not propagated"));
-            assert!(at < marked, "{engine} snapshot comes after the running mark");
-        }
-        assert!(!start.contains("let _ = sqlx::query(\"UPDATE runs SET claude_account_id"));
-        assert!(!start.contains("let _ = sqlx::query(\"UPDATE runs SET codex_account_id"));
     }
 }

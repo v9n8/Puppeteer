@@ -53,6 +53,8 @@ pub async fn set_run_codex_account_inner(
     // `None` = follow project → default: mirror into the home the next turn
     // really uses, as for Claude.
     let account = run_codex_account(db, Some(&project_id), account_id.as_deref()).await?;
+    // Before the rollout is copied or the row changes.
+    crate::commands::runs::session_selection::check_account(db, &run_id, &engine, account.as_ref().map(|a| a.id.as_str())).await?;
 
     let session_id: Option<String> = row.get("session_id");
     let mirrored = match session_id.as_deref().filter(|_| status != "running") {

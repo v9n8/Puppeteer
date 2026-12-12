@@ -70,6 +70,7 @@ import {
   type SessionLinkPayload,
 } from './protocol'
 import { intersectEnabled } from '@/lib/enabledModels'
+import { accountsForModel, modelGroups, resolveSelection, selectionProblem, type PickerEngine } from './sessionPicker'
 import { isRemoteRefusedMode } from '@/lib/remotePermissionModes'
 
 const { t } = useI18n()
@@ -227,9 +228,10 @@ function pushMeta(): void {
     }),
   )
 }
+// A model pick names its engine first, then the model: one push carries both,
+// so the Host never sees the new engine with the old model.
 function onEngine(v: string): void {
   engine.value = v
-  pushMeta()
 }
 function onModel(v: string): void {
   model.value = v
@@ -408,6 +410,42 @@ const sessionEnabledModels = computed(() => {
   const projectId = sessionProjectId.value
   return intersectEnabled(store.state.enabledModels, projectId ? store.state.projectEnabledModels[projectId] : null)
 })
+// The engine / model / account this session shows and sends (sessionPicker.ts).
+const pickerCatalog = computed(() => ({
+  sources: store.state.modelSources ?? [], projectDefaults: store.state.projectDefaults, defaultEngine: store.state.defaultEngine,
+  accounts: { claude: store.state.claudeAccountChoices, codex: store.state.codexAccountChoices }, enabled: sessionEnabledModels.value,
+}))
+const pickerSession = computed(() => {
+  const run = runId.value ? store.state.runList.find((r) => r.id === runId.value) : undefined
+  const locked = run && run.status !== 'fetched' ? run.engine : ''
+  return {
+    projectId: sessionProjectId.value ?? null,
+    lockedEngine: locked === 'claude' || locked === 'codex' ? (locked as PickerEngine) : null,
+    accountPicks: { claude: store.state.runMeta.claudeAccountId, codex: store.state.runMeta.codexAccountId },
+    engine: engine.value,
+    model: model.value,
+  }
+})
+const shownSelection = computed(() => resolveSelection(pickerSession.value, pickerCatalog.value))
+const shownEngine = computed(() => shownSelection.value?.engine ?? engine.value)
+const shownModel = computed(() => shownSelection.value?.model ?? model.value)
+// Why Send is off, as the desktop composer says it (an older Host: never).
+const selectionHint = computed(() => {
+  const problem = store.state.modelSources ? selectionProblem(pickerSession.value, pickerCatalog.value) : null
+  if (!problem) return ''
+  return problem.kind === 'noModel'
+    ? t('errors.sessionNoModel', { engine: problem.engine === 'codex' ? 'Codex' : 'Claude' })
+    : t('errors.sessionModelUnavailable', { model: problem.model })
+})
+const modelChoices = computed(() => modelGroups(pickerSession.value, pickerCatalog.value, { claude: 'Claude', codex: 'Codex' }))
+function accountChoices(kind: PickerEngine) {
+  const shown = shownSelection.value
+  const all = kind === 'codex' ? store.state.codexAccountChoices : store.state.claudeAccountChoices
+  return shown?.engine === kind ? accountsForModel(kind, shown.model, shown.accountId, pickerCatalog.value) : all
+}
+// A draft names the account it will use; a run shows its own pick.
+const shownAccountId = (kind: PickerEngine) =>
+  shownSelection.value?.engine === kind ? shownSelection.value.accountId ?? '' : pickerSession.value.accountPicks[kind]
 // The mode this session runs with without a pick: its project's, else the Host's
 // ('' = an older Host that does not say).
 const sessionDefaultPermissionMode = computed(() => {
@@ -720,6 +758,10 @@ function hostRejectedNotice(reason: string | null | undefined): string {
 }
 
 function onSend(turn: ComposerTurn): void {
+  if (selectionHint.value) {
+    store.state.notice = selectionHint.value
+    return
+  }
   const id = runId.value
   if (!id) {
     if (draftProjectId.value) sendNewSession(draftProjectId.value, turn)
@@ -729,8 +771,9 @@ function onSend(turn: ComposerTurn): void {
     id,
     {
       text: turn.text,
-      engine: engine.value,
-      model: model.value,
+      expectedAccountId: shownSelection.value ? shownSelection.value.accountId ?? '' : undefined,
+      engine: shownEngine.value,
+      model: shownModel.value,
       permissionMode: permissionMode.value,
       mentions: turn.mentions,
       attachments: turn.attachments,
@@ -766,8 +809,9 @@ function onSend(turn: ComposerTurn): void {
 function sendNewSession(projectId: string, turn: ComposerTurn): void {
   const cmd = newSessionCmd(projectId, {
     text: turn.text,
-    engine: engine.value,
-    model: model.value,
+    expectedAccountId: shownSelection.value ? shownSelection.value.accountId ?? '' : undefined,
+    engine: shownEngine.value,
+    model: shownModel.value,
     permissionMode: permissionMode.value,
     mentions: turn.mentions,
     attachments: turn.attachments,
@@ -974,14 +1018,14 @@ function onRequestFiles(): void {
     :render-text="renderText"
     :slash-commands="runView?.slashCommands ?? store.state.slashCommands"
     :project-files="store.state.projectFiles"
-    :discovered-models="store.state.discoveredModels"
-    :enabled-models="sessionEnabledModels"
-    :claude-account-choices="store.state.claudeAccountChoices"
-    :claude-account-id="store.state.runMeta.claudeAccountId"
-    :codex-account-choices="store.state.codexAccountChoices"
-    :codex-account-id="store.state.runMeta.codexAccountId"
-    :engine="engine"
-    :model="model"
+    :model-options="modelChoices"
+    :selection-hint="selectionHint"
+    :claude-account-choices="accountChoices('claude')"
+    :claude-account-id="shownAccountId('claude')"
+    :codex-account-choices="accountChoices('codex')"
+    :codex-account-id="shownAccountId('codex')"
+    :engine="shownEngine"
+    :model="shownModel"
     :permission-mode="permissionMode"
     :default-permission-mode="sessionDefaultPermissionMode"
     :sending="sending"

@@ -1,5 +1,9 @@
 {
   "selectionChanged": "Lựa chọn của Session đã thay đổi. Kiểm tra tài khoản và Model rồi thử lại.",
+  "sessionEngineLocked": "Session này chạy trên {engine}. Hãy tạo Session mới để dùng engine khác.",
+  "sessionModelUnavailable": "Model {model} không có cho tài khoản và Project này. Hãy chọn Model khác.",
+  "sessionNoModel": "Không có Model nào của {engine} cho tài khoản này. Hãy đăng nhập hoặc quét Model trong Cài đặt › Model.",
+  "sessionAccountLacksModel": "Tài khoản này không chạy được Model {model}. Hãy chọn Model mà tài khoản có trước.",
   "sessionPromptRequired": "Hãy nhập nội dung công việc để bắt đầu session.",
   "workerNotStartable": "Không thể khởi chạy một worker như một session.",
   "runTypeNotStartable": "Loại run '{type}' không hỗ trợ khởi chạy session.",

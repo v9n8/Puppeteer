@@ -265,9 +265,30 @@ pub fn report_lost(app: &tauri::AppHandle, conductor_run_id: &str, why: &str) {
         .show();
 }
 
+/// Tell the user a wake was refused by the session checks (its model left
+/// the account's list, or no model is left): a retry cannot help, so this is
+/// shown at once rather than after a second lost nudge.
+pub fn report_refused(app: &tauri::AppHandle, conductor_run_id: &str, why: &str) {
+    tracing::warn!(event = "conductor_wake_refused", run_id = %conductor_run_id, reason = %why);
+    use tauri_plugin_notification::NotificationExt;
+    let _ = app.notification().builder().title("Conductor could not resume").body(refused_text(conductor_run_id, why)).show();
+}
+
+fn refused_text(conductor_run_id: &str, why: &str) -> String {
+    let id: String = conductor_run_id.chars().take(8).collect();
+    let detail = why.split_once(": ").map_or(why, |(_, detail)| detail);
+    format!("Conductor {id} was not told that a worker finished: {detail}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refused_wake_names_the_reason_without_its_code() {
+        let text = refused_text("abcdef123456", "session_no_model: No model is available for 'claude' on this account.");
+        assert_eq!(text, "Conductor abcdef12 was not told that a worker finished: No model is available for 'claude' on this account.");
+    }
     use crate::conductor::worker_results::NUDGE_OPENING;
 
     fn wr(id: &str, at: &str) -> WorkerResult {

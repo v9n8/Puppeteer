@@ -29,9 +29,9 @@ import type { PasteSaveResult } from '../pasteFile'
 import type { PasteAsFileSetting } from '@/lib/pasteAsFile'
 import type { RateLimitWindows } from '@/stores/liveRuns'
 import type { ConnStatus } from '../connection'
-import type { EnabledModels } from '@/lib/enabledModels'
+import type { CombinedOption } from '@/lib/engineOptions'
 import type {
-  ClaudeAccountChoice, ClaudeAccountUsage, FetchedModel, PlanBudget, QuestionAnswers,
+  ClaudeAccountChoice, ClaudeAccountUsage, PlanBudget, QuestionAnswers,
   RemoteDecision, SlashCommand,
 } from '../protocol'
 
@@ -53,10 +53,10 @@ const props = defineProps<{
   renderText: (md: string) => string
   slashCommands: SlashCommand[]
   projectFiles: string[]
-  /** Models the Host discovered from the account (composer model selector). */
-  discoveredModels: { claude: FetchedModel[]; codex: FetchedModel[] }
-  /** Models that are on per engine on the Host (composer model selector). */
-  enabledModels: EnabledModels
+  /** The session's grouped model menu (controller/sessionPicker.ts). */
+  modelOptions: CombinedOption[]
+  /** Why the session cannot send as it is ('' = it can). */
+  selectionHint?: string
   /** Managed Claude accounts a run may be switched to. */
   claudeAccountChoices: ClaudeAccountChoice[]
   /** The account the run executes with; `''` = global `~/.claude`. */
@@ -362,8 +362,8 @@ onUnmounted(() => {
       ref="composerEl"
       :slash-commands="slashCommands"
       :project-files="projectFiles"
-      :discovered-models="discoveredModels"
-      :enabled-models="enabledModels"
+      :model-options="modelOptions"
+      :selection-hint="selectionHint"
       :claude-accounts="claudeAccountChoices"
       :claude-account-id="claudeAccountId"
       :codex-accounts="codexAccountChoices"

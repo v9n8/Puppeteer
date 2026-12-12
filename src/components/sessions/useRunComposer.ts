@@ -35,11 +35,7 @@ import { isRunningNow, unsentSteer } from '@/lib/steerReturn'
 import type { ChatDraft } from '@/stores/chatDrafts'
 import { FILE_MENTION_EVENT } from '@/lib/fileEvents'
 import type { ImageAttachment } from '@/lib/streamEvents'
-import {
-  withCurrentModel, combinedModelOptions, engineForModel,
-} from '@/lib/engineOptions'
 import { sameSelection, launchSelection } from '@/lib/sessionSelection'
-import { composerModelChoices } from '@/lib/composerChips'
 import { autoGrowHeight, clampDragHeight } from '@/lib/autoGrow'
 import type { RunSessionCore } from './useRunSessionCore'
 import type { RunConductor } from './useRunConductor'
@@ -53,12 +49,13 @@ import { useComposerSlash } from './useComposerSlash'
 import { useComposerQueue } from './useComposerQueue'
 import { useComposerDelivery, type OutgoingMessage } from './useComposerDelivery'
 import { clickLeavesRunSettings } from './useRunSettingsPanel'
+import { useSessionModelPicker } from './useSessionModelPicker'
 
 export function useRunComposer(core: RunSessionCore, conductor: RunConductor, log: RunLog, header: RunHeaderInfo) {
   const {
     t, runsStore, live, conductorStore, draftsStore, claudeStore, codexStore, modelCatalog, confirm,
-    toast, projectId, project, accountDefaults, selection, modelOverride, loadedRunEngine, selectModel, pickModel,
-    effectiveEngine, sessionDefaults, permissionMode, currentRunId, currentRun, currentIsSession, session,
+    toast, projectId, project, accountDefaults, selection, modelOverride, loadedRunEngine, selectModel,
+    effectiveEngine, permissionMode, currentRunId, currentRun, currentIsSession, session,
     liveEntries, liveOutputLines, liveHasStream, currentStatus, currentSessionId, runLabel, uiLayout,
   } = core
   const {
@@ -90,45 +87,12 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   function onRunSettingsPointerDown(e: MouseEvent) {
     if (runSettingsOpen.value && clickLeavesRunSettings(e.target, runSettingsRoot.value)) closeRunSettingsMenu()
   }
-  const defaultModel = modelOverride
-  const modelOptions = computed(() => {
-    let claude = modelCatalog.offered('claude', modelOverride.value, projectId.value)
-    let codex = modelCatalog.offered('codex', modelOverride.value, projectId.value)
-    // Keep an off-table saved pick selectable (a dropped/aliased id) by appending
-    // it to the group matching the loaded run's engine.
-    const cur = modelOverride.value
-    if (cur && !claude.some(o => o.value === cur) && !codex.some(o => o.value === cur)) {
-      const eng = loadedRunEngine.value || currentRun.value?.engine
-      if (eng === 'codex') codex = withCurrentModel(codex, cur)
-      else claude = withCurrentModel(claude, cur)
-    }
-    const def = sessionDefaults.value.engine === 'codex' ? sessionDefaults.value.models.codex : sessionDefaults.value.models.claude
-    return composerModelChoices(combinedModelOptions({
-      claude,
-      codex,
-      defaultLabel: t('run.modelDefault'),
-      claudeLabel: 'Claude',
-      codexLabel: 'Codex',
-    }), defaultModel.value, def)
-  })
-  // Picking a model drives the engine. Switching engine mid-conversation routes
-  // through the handoff flow (which remembers the model to apply after the switch).
-  const pendingEngineModel = ref<string | null>(null)
-  function onModelSelect(value: string) {
-    const nextEngine = engineForModel(value, modelOptions.value) // '' = Default → global
-    const currentEngine = loadedRunEngine.value || currentRun.value?.engine || effectiveEngine.value
-    const resolvedNext = nextEngine || sessionDefaults.value.engine
-    const hasConversation =
-      !!currentRunId.value &&
-      currentStatus.value !== 'fetched' &&
-      sourceText.value.trim().length > 0
-    if (hasConversation && resolvedNext !== currentEngine) {
-      pendingEngineModel.value = value
-      closeRunSettingsMenu()
-      handoffTarget.value = resolvedNext
-      return
-    }
-    if (currentRunId.value) pickModel(currentRunId.value, nextEngine, value)
+  const picker = useSessionModelPicker(core)
+  const { otherEngine } = picker
+  // A started session hands off to the other engine only on request (a new session).
+  function offerEngineSwitch() {
+    closeRunSettingsMenu()
+    handoffTarget.value = otherEngine.value || null
   }
 
   // Context-window meter state for the focused run. Prefer the live session; for
@@ -146,7 +110,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     // turn runs with, as the model menu shows.
     mergeContextModel(
       session.value?.model ?? historyModel.value ?? currentRun.value?.engine ?? null,
-      modelOverride.value || defaultModel.value,
+      modelOverride.value,
     ),
   )
   const composerModelLabel = modelOverride
@@ -249,7 +213,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       const project = projectId.value
       const source = currentRunId.value
       const run = await runsStore.createSessionRun(project, engine)
-      if (engine) selectModel(run.id, engine, pendingEngineModel.value ?? '')
+      if (engine) selectModel(run.id, engine, '')
       if (project !== projectId.value || source !== currentRunId.value) return
       await runsStore.fetchRuns(project)
       if (project !== projectId.value || source !== currentRunId.value) return
@@ -282,7 +246,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     engineChoice?: string,
   ) {
     if (engineChoice) {
-      selectModel(runId, engineChoice, pendingEngineModel.value ?? '')
+      selectModel(runId, engineChoice, '')
       if (currentRunId.value) chips.carryPicks(currentRunId.value, runId)
       scrollMemory.flush()
       currentRunId.value = runId
@@ -315,7 +279,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       // tuple a retry would send; the caller reports the error.
       live.discard(runId)
       await Promise.allSettled([
-        runsStore.refreshMeta(project), claudeStore.fetch(), codexStore.fetch(),
+        runsStore.refreshUntilSettled(project, runId), claudeStore.fetch(), codexStore.fetch(),
         modelCatalog.ensureLoaded(true), core.projectStore.fetchProjects(),
       ])
       setLocalRunStatus(runId, runsStore.runs.find((r) => r.id === runId)?.status ?? 'fetched')
@@ -331,10 +295,8 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   const startingEngineSession = ref(false)
   const engineSwitchBusy = computed(() => handingOff.value || startingEngineSession.value)
 
-  // Dismiss the handoff prompt without switching (also drops any pending model).
   function closeHandoffDialog() {
     handoffTarget.value = null
-    pendingEngineModel.value = null
   }
 
   async function doHandoff(targetEngine: string) {
@@ -364,7 +326,6 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     } finally {
       handingOff.value = false
       handoffTarget.value = null
-      pendingEngineModel.value = null
     }
   }
 
@@ -376,7 +337,6 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       await createSessionWithEngine(targetEngine)
     } finally {
       startingEngineSession.value = false
-      pendingEngineModel.value = null
     }
   }
 
@@ -450,7 +410,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       if (currentId && !codexStore.accounts.some((acc) => acc.id === currentId)) {
         out.push({ value: currentId, label: t('run.missingCodexAccount'), usageKey: null })
       }
-      for (const acc of codexStore.accounts) {
+      for (const acc of picker.usableAccounts(codexStore.accounts)) {
         out.push({ value: acc.id, label: acc.label, usageKey: `codex:${acc.id}` })
       }
       return out
@@ -464,7 +424,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     if (currentId && !claudeStore.accounts.some((acc) => acc.id === currentId)) {
       out.push({ value: currentId, label: t('run.missingClaudeAccount'), usageKey: null })
     }
-    for (const acc of claudeStore.accounts) {
+    for (const acc of picker.usableAccounts(claudeStore.accounts)) {
       out.push({ value: acc.id, label: acc.label, usageKey: `claude:${acc.id}` })
     }
     return out
@@ -1127,6 +1087,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       return await deliver(id, { prompt, images, quotes, override, steer, steerId: message.steerId, running, sent, runEngine })
     } catch (e) {
       live.appendOutput(id, t('run.sendFailed', { error: String(e) }))
+      toast.error(t('run.sendFailed', { error: String(e) }))
       return 'failed'
     } finally {
       sendingFollowUp.value = false
@@ -1138,10 +1099,17 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     if (!choice?.ready || choice.runId !== id) throw new Error(t('errors.selectionChanged'))
     await live.startListening(id, choice.projectId)
     if (!sameSelection(choice, selection.value)) throw new Error(t('errors.selectionChanged'))
+    const before = currentRun.value?.status ?? 'done'
     live.setStatus(id, 'running')
     setLocalRunStatus(id, 'running')
     const { effort, style } = chips.chipOverrides(runEngine)
+    // A refused resume started nothing: leave "Thinking…" at once.
     await runsStore.resumeRun(id, permissionMode.value || undefined, choice.model, override, effort, resumeStyleFor(prompt, style))
+      .catch((e) => {
+        live.setStatus(id, before)
+        setLocalRunStatus(id, before)
+        throw e
+      })
   } })
 
   // ── Message queue (UX-25): useComposerQueue ───────────────────────────────
@@ -1206,8 +1174,8 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
 
   return {
     runSettingsOpen, runSettingsRoot, engineBadgeLabel, effectiveEngine, runSettingsTitle,
-    toggleRunSettingsMenu, closeRunSettingsMenu, onRunSettingsPointerDown, modelOptions, defaultModel,
-    onModelSelect, contextTokens, contextStale, cacheTtlMs, contextModel, composerModelLabel, contextRateLimit,
+    toggleRunSettingsMenu, closeRunSettingsMenu, onRunSettingsPointerDown, ...picker, offerEngineSwitch,
+    contextTokens, contextStale, cacheTtlMs, contextModel, composerModelLabel, contextRateLimit,
     creatingSession, handleNewSession, handoffTarget, handingOff, startingEngineSession,
     engineSwitchBusy, closeHandoffDialog, doHandoff, startNewEngineSession, followUpInput,
     sendingFollowUp, draftQuotes, removeDraftQuote, setDraftQuoteNote, selectedAccountId,

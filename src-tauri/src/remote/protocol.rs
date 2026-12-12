@@ -783,6 +783,10 @@ pub struct CmdPayload {
     /// `set_run_meta`: Codex twin of `claude_account_id`.
     #[serde(default)]
     pub codex_account_id: Option<String>,
+    /// `start_run`: the account the Controller showed for a fresh start
+    /// (`""` = native). Absent: the Host decides, as for an older Controller.
+    #[serde(default)]
+    pub expected_account_id: Option<String>,
     /// A slash command name the Controller invoked (accepted+ignored in v1).
     #[serde(default)]
     #[allow(dead_code)]

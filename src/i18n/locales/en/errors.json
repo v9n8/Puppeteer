@@ -1,5 +1,9 @@
 {
   "selectionChanged": "The session selection changed. Check the account and model, then try again.",
+  "sessionEngineLocked": "This session runs on {engine}. Start a new session to use another engine.",
+  "sessionModelUnavailable": "Model {model} is not available for this account and project. Pick another model.",
+  "sessionNoModel": "No model is available for {engine} on this account. Sign in or scan models in Settings › Model.",
+  "sessionAccountLacksModel": "This account cannot run model {model}. Pick a model it offers first.",
   "sessionPromptRequired": "Enter a message to start the session.",
   "workerNotStartable": "A worker cannot be started as a session.",
   "runTypeNotStartable": "Run type '{type}' cannot be started as a session.",

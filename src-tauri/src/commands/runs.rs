@@ -27,10 +27,12 @@ mod log_page;
 mod log_records;
 mod resume;
 mod send;
-mod start_payload;
-pub use start_payload::StartRunPayload;
+pub(crate) mod session_selection;
 mod slash_refresh;
 mod start;
+pub(crate) mod start_mark;
+mod start_payload;
+pub use start_payload::StartRunPayload;
 mod start_wiring;
 mod trash_ops;
 use super::{run_keep, sessions, skill_proposals, transcript_lines};
@@ -1867,14 +1869,15 @@ mod claude_account_resume_tests {
             .unwrap();
         sqlx::query(
             "CREATE TABLE runs (id TEXT PRIMARY KEY, engine TEXT, status TEXT, session_id TEXT, transcript_path TEXT,
-                                project_id TEXT, claude_account_id TEXT, transcript_synced_size INTEGER)",
+                                project_id TEXT, claude_account_id TEXT, transcript_synced_size INTEGER,
+                                model TEXT, role TEXT, started_at TEXT)",
         )
         .execute(&db)
         .await
         .unwrap();
         let live = dir.join("live.jsonl");
         fs::write(&live, "turn 1\n").unwrap();
-        sqlx::query("INSERT INTO runs VALUES ('r1', 'claude', 'running', 's1', ?, 'p1', 'acc-default', 42)")
+        sqlx::query("INSERT INTO runs VALUES ('r1', 'claude', 'running', 's1', ?, 'p1', 'acc-default', 42, NULL, NULL, NULL)")
             .bind(live.to_str().unwrap())
             .execute(&db)
             .await

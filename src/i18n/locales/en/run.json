@@ -270,7 +270,7 @@
   "chipTitleDefault": "{name}: {value} (default)",
   "modelSetting": "Model",
   "modelTitle": "Model for this run (empty = engine/settings default)",
-  "modelDefault": "Default (from settings)",
+  "switchEngineAction": "Switch to {engine}…",
   "mcpSetting": "MCP",
   "mcpEmpty": "No MCP servers yet. Add them on the MCP screen.",
   "mcpReset": "Reset",

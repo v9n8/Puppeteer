@@ -19,13 +19,8 @@ import { Button, AppSelect } from '@/components/ui'
 import HeaderButton from './HeaderButton.vue'
 
 const { t } = useI18n()
-import {
-  effectiveModelOptions,
-  filterEnabledOptions,
-  combinedModelOptions,
-  engineForModel,
-  type FetchedModel,
-} from '@/lib/engineOptions'
+import type { CombinedOption } from '@/lib/engineOptions'
+import { parsePick, pickValue } from '@/lib/sessionSelection'
 import { remotePermissionChoices } from '@/lib/remotePermissionModes'
 import { isImeKey } from '@/lib/imeKey'
 import { keepIndexInList } from '@/lib/listCursor'
@@ -34,7 +29,6 @@ import { pasteFileName, type PasteAsFileSetting } from '@/lib/pasteAsFile'
 import { pasteChoice, pasteErrorKey, type PasteSaveResult } from '../pasteFile'
 import { accountPicker } from '../accounts'
 import type { ClaudeAccountChoice } from '../protocol'
-import type { EnabledModels } from '@/lib/enabledModels'
 import type { CmdAttachment, SlashCommand } from '../protocol'
 
 /** One outbound turn assembled by the composer. */
@@ -52,11 +46,10 @@ const props = withDefaults(
     slashCommands?: SlashCommand[]
     /** Project file paths for `@`-mention autocomplete. */
     projectFiles?: string[]
-    /** Models the Host discovered from the account (merged into the curated
-     * model table, mirroring the desktop composer). */
-    discoveredModels?: { claude: FetchedModel[]; codex: FetchedModel[] }
-    /** Models that are on per engine on the Host (null = all on). */
-    enabledModels?: EnabledModels | null
+    /** The session's grouped model menu, values `engine:model` (controller/sessionPicker.ts). */
+    modelOptions?: CombinedOption[]
+    /** Why the session cannot send as it is ('' = it can): no eligible model, or one gone. */
+    selectionHint?: string
     /** Managed Claude accounts a run may be switched to. */
     claudeAccounts?: ClaudeAccountChoice[]
     /** The account the run currently executes with; `''` = global `~/.claude`. */
@@ -86,8 +79,8 @@ const props = withDefaults(
   {
     slashCommands: () => [],
     projectFiles: () => [],
-    discoveredModels: () => ({ claude: [], codex: [] }),
-    enabledModels: null,
+    modelOptions: () => [],
+    selectionHint: '',
     claudeAccounts: () => [],
     claudeAccountId: '',
     codexAccounts: () => [],
@@ -125,20 +118,10 @@ const composerEl = ref<HTMLTextAreaElement | null>(null)
 const fileInputEl = ref<HTMLInputElement | null>(null)
 
 // ── unified model picker ───────────────────────────────────────────────────
-// One grouped list of Claude + Codex models (the engine is implied by the pick),
-// mirroring the desktop composer so the two never disagree. The leading Default
-// entry follows the Host's settings.
-// Models turned off on the Host (Settings › Model) are left out; the run's own
-// pick stays, marked "turned off".
-const modelOptions = computed(() =>
-  combinedModelOptions({
-    claude: filterEnabledOptions(effectiveModelOptions('claude', props.discoveredModels), props.enabledModels, 'claude', props.model),
-    codex: filterEnabledOptions(effectiveModelOptions('codex', props.discoveredModels), props.enabledModels, 'codex', props.model),
-    defaultLabel: t('controller.composer.modelDefault'),
-    claudeLabel: 'Claude',
-    codexLabel: 'Codex',
-  }),
-)
+// One grouped list of the models this session may use, built by the parent
+// from the Host's verified catalog: no Default row, the engine is implied by the
+// pick, and a started session lists only its own engine.
+const shownPick = computed(() => (props.engine === 'claude' || props.engine === 'codex') && props.model ? pickValue(props.engine, props.model) : '')
 // A run with no pick of its own reports an empty mode: the select shows the
 // default the Host resolves it to, marked ★. An older Host does not send that
 // default, so the Default row stays then. The Host refuses a turn from here in
@@ -147,11 +130,8 @@ const modelOptions = computed(() =>
 const permissionChoices = computed(() =>
   remotePermissionChoices(t, props.permissionMode, props.defaultPermissionMode, t('controller.composer.modelDefault')),
 )
-// Engine implied by the current pick; falls back to the run's engine (from Host
-// meta) when Default is selected, so Claude-only UI still keys off the right one.
-const selectedEngine = computed(
-  () => engineForModel(props.model, modelOptions.value) || props.engine || 'claude',
-)
+// The engine the parent resolved (the pick's, the run's, else the defaults').
+const selectedEngine = computed(() => props.engine || 'claude')
 
 // ── run-settings popover ──────────────────────────────────────────────────
 // One dropdown for engine / account / permission / model, mirroring the desktop
@@ -190,11 +170,12 @@ function onAccountSelect(v: string): void {
  * the setting most likely to surprise you mid-conversation. */
 const settingsBadge = computed(() => accountSelect.value.pickedLabel ?? selectedEngine.value)
 
-// Picking a model drives the engine too: Default (empty) follows the Host's
-// settings, a concrete pick sends its engine alongside.
+// Picking a model drives the engine too: its engine goes first, then the model.
 function onModelSelect(value: string): void {
-  emit('update:engine', engineForModel(value, modelOptions.value))
-  emit('update:model', value)
+  const pick = parsePick(value)
+  if (!pick) return
+  emit('update:engine', pick.engine)
+  emit('update:model', pick.model)
 }
 
 // ── attachments (base64 images) + file references ─────────────────────────
@@ -564,7 +545,7 @@ const sendLabel = computed(() => {
 
 const primaryDisabled = computed(() => {
   // A paste still being saved would miss this turn.
-  if (props.disabled || props.sending || pasteSaving.value > 0) return true
+  if (props.disabled || props.sending || pasteSaving.value > 0 || props.selectionHint) return true
   // A "Run" with no content still triggers the default prompt on the host.
   if (!props.running) return false
   return !hasContent.value
@@ -758,6 +739,7 @@ function onKeydown(e: KeyboardEvent): void {
         {{ t('controller.composer.pasteSaving') }}
       </p>
       <p v-if="pasteError" class="mb-2 text-2xs text-destructive" role="alert">{{ pasteError }}</p>
+      <p v-if="selectionHint" class="mb-2 text-2xs text-warning" role="status" data-selection-hint>{{ selectionHint }}</p>
 
       <input ref="fileInputEl" type="file" multiple class="hidden" @change="onPickFiles" />
 
@@ -827,7 +809,7 @@ function onKeydown(e: KeyboardEvent): void {
                     {{ t('controller.composer.modelSetting') }}
                   </p>
                   <AppSelect
-                    :model-value="model"
+                    :model-value="shownPick"
                     size="sm"
                     :options="modelOptions"
                     :disabled="running"

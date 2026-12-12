@@ -39,6 +39,9 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::Mutex as TokioMutex;
 
+#[path = "handler_selection.rs"]
+mod selection;
+
 /// Payload for the `run:permission_resolved:<run_id>` Tauri event (FIX-B). Lets
 /// the desktop UI drop a prompt from its queue when a remote Controller answered.
 #[derive(Debug, Clone, Serialize)]
@@ -873,6 +876,9 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
         && existing_session.is_some()
         && (run_engine == "claude" || run_engine == "codex");
     let Some(launch_mode) = ceiling::launch_mode(ctx, cmd, action, &run_id, is_running).await else { return };
+    if !selection::allowed(ctx, cmd, action, &run_id, engine.as_deref(), model.as_deref(), created).await {
+        return;
+    }
     publish_run_meta(ctx, &run_id, engine.clone(), model.clone(), crate::runs::codex_mode_origin::selection_after_launch(launch_mode.clone(), permission_mode));
 
     if resumable || is_running {
@@ -934,7 +940,7 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
     let payload = crate::commands::runs::StartRunPayload {
         run_id: run_id.clone(),
         engine_override: engine,
-        expected_account_id: None,
+        expected_account_id: cmd.expected_account_id.clone(),
         permission_mode_override: launch_mode,
         prompt_override: inline_mentions(cmd.text.as_deref(), &cmd.mentions),
         model_override: model,
@@ -1012,7 +1018,16 @@ async fn handle_set_run_meta(ctx: &HandlerCtx, cmd: &CmdPayload) {
         reject(ctx, action, None, RejectReason::Malformed).await;
         return;
     };
-    if !ceiling::meta_allowed(ctx, cmd, action, &run_id).await {
+    let (claude, codex) = (cmd.claude_account_id.as_deref(), cmd.codex_account_id.as_deref());
+    // Validate selector changes against the account already in use.
+    if (claude.is_some() || codex.is_some()) && (cmd.engine.is_some() || cmd.model.is_some()) {
+        reject(ctx, action, Some(&run_id), RejectReason::Malformed).await;
+        command_ack(ctx, cmd, false, Some(RejectReason::Malformed.as_str())).await;
+        return;
+    }
+    if !ceiling::meta_allowed(ctx, cmd, action, &run_id).await
+        || !selection::allowed(ctx, cmd, action, &run_id, cmd.engine.as_deref(), cmd.model.as_deref(), false).await
+    {
         return;
     }
     publish_run_meta(
@@ -1023,10 +1038,6 @@ async fn handle_set_run_meta(ctx: &HandlerCtx, cmd: &CmdPayload) {
         cmd.permission_mode.clone(),
     );
 
-    // Switching a managed account is NOT a composer selection: it goes through
-    // the desktop's own switch and can legitimately fail (wrong engine, unknown
-    // account).
-    let (claude, codex) = (cmd.claude_account_id.as_deref(), cmd.codex_account_id.as_deref());
     match super::run_account::apply(&ctx.db, &ctx.registry, &run_id, claude, codex).await {
         Err(r) => {
             audit::audit(&ctx.db, None, Some(&ctx.room_id), Some(&run_id), action, audit::RESULT_REJECTED, Some(r.reason))

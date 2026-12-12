@@ -78,6 +78,7 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/commands/github.rs',
     'src-tauri/src/remote/permission_ceiling.rs',
     'src-tauri/src/runs/account_snapshot.rs',
+    'src-tauri/src/commands/runs/session_selection.rs',
     'src-tauri/src/runs/git_bash.rs',
     'src-tauri/src/runs/codex_bin.rs',
     'src-tauri/src/runs/claude_bin.rs',

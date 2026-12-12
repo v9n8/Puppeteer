@@ -28,7 +28,7 @@ const quote = { id: 'q1', kind: 'text', excerpt: 'quoted line' }
 const prompt = '> quoted line\n\nfix the test\n\n@/repo/a.ts'
 
 /** A run `run-1` whose live status is `status`; `steer` is what the backend answers a steer. */
-function setup({ status = 'running', steer = 'steered', sendFails = false } = {}) {
+function setup({ status = 'running', steer = 'steered', sendFails = false, resumeFails = null } = {}) {
   const calls = []
   const doneCallbacks = new Set()
   const earlier = { kind: 'assistant', text: 'working on it' }
@@ -53,7 +53,10 @@ function setup({ status = 'running', steer = 'steered', sendFails = false } = {}
     },
     noteSentQuotes: (id, set) => calls.push(['noteSentQuotes', id, set]),
     loadQuotes: (id) => calls.push(['loadQuotes', id]),
-    resume: async (...a) => { calls.push(['resume', ...a]) },
+    resume: async (...a) => {
+      calls.push(['resume', ...a])
+      if (resumeFails) throw new Error(resumeFails)
+    },
   }
   const { deliver } = useComposerDelivery(deps)
   const go = (over = {}) => deliver('run-1', {
@@ -139,4 +142,11 @@ test('with Steer off a running session gets a follow-up, never a steer_run', asy
 test('a follow-up that fails after no_turn rejects, for the caller to report and keep the message', async () => {
   const { go } = setup({ steer: 'no_turn', sendFails: true })
   await assert.rejects(go(), /run not active/)
+})
+
+test('a refused resume sends nothing and drops the echo, so the message goes back', async () => {
+  const { go, calls, session, earlier } = setup({ status: 'done', resumeFails: 'Model claude-opus-5-5 is not available for this account and project. Pick another model.' })
+  await assert.rejects(go({ steer: false, running: false }), /not available for this account/)
+  assert.deepEqual(names(calls), ['noteSentQuotes', 'resume'])
+  assert.deepEqual(session.entries, [earlier])
 })
