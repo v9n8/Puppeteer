@@ -359,6 +359,8 @@
   "ai": {
     "sessionDefaults": "Defaults for new sessions",
     "sessionDefaultsHint": "What a new session starts with, unless it picks its own.",
+    "engineModelDefaults": "Engine and model defaults",
+    "otherSessionDefaults": "Other session defaults",
     "openSection": "Open {section}",
     "modelDefault": "Default (engine decides)",
     "followersBlocked": "{names} follow this default, but their own model list (Project › Model) turns it off. New sessions there will be refused until you change one of them.",

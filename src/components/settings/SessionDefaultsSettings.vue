@@ -8,7 +8,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowUpRight, Sparkles } from 'lucide-vue-next'
-import { AppSelect, Button, Card, InfoTip, Input, ToggleSwitch } from '@/components/ui'
+import { AppSelect, Button, Card, Input, ToggleSwitch } from '@/components/ui'
 import { EFFORT_LEVELS, effortLevelsFor, permissionModeOptions, type SelectOption } from '@/lib/engineOptions'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { remotePermissionModeOptions } from '@/lib/remotePermissionModes'
@@ -135,13 +135,12 @@ const styleOptions = computed(() => {
 
 <template>
   <div class="space-y-4">
-  <SettingsSectionHead :title="t('settings.sections.ai')" />
-  <Card body-class="p-4 space-y-4">
-    <template #header>
-      <Sparkles class="h-3.5 w-3.5 text-muted-foreground" />
-      <span class="text-xs font-semibold">{{ t('settings.ai.sessionDefaults') }}</span>
-      <InfoTip :text="t('settings.ai.sessionDefaultsHint')" />
-    </template>
+    <SettingsSectionHead :title="t('settings.sections.ai')" :intro="t('settings.ai.sessionDefaultsHint')" />
+    <Card body-class="p-4 space-y-4" role="region" aria-labelledby="engine-model-defaults-heading">
+      <template #header>
+        <Sparkles class="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+        <h4 id="engine-model-defaults-heading" class="text-xs font-semibold">{{ t('settings.ai.engineModelDefaults') }}</h4>
+      </template>
       <SettingsRow search-id="ai-defaultEngine" :label="t('settings.ai.defaultEngine')">
         <AppSelect
           size="sm"
@@ -175,6 +174,11 @@ const styleOptions = computed(() => {
       <SettingsRow search-id="ai-codexFallbackModel" :label="t('modelFallback.codexLabel')" :hint="t('modelFallback.codexHint')">
         <AppSelect size="sm" v-model="settings.codex_fallback_model" :options="codexFallbackOptions" />
       </SettingsRow>
+    </Card>
+    <Card body-class="p-4 space-y-4" role="region" aria-labelledby="other-session-defaults-heading">
+      <template #header>
+        <h4 id="other-session-defaults-heading" class="text-xs font-semibold">{{ t('settings.ai.otherSessionDefaults') }}</h4>
+      </template>
       <SettingsRow search-id="ai-defaultPermissionMode" :label="t('settings.ai.defaultPermissionMode')" :hint="t('settings.ai.permissionHint')">
         <AppSelect
           size="sm"
@@ -253,6 +257,6 @@ const styleOptions = computed(() => {
           />
         </div>
       </SettingsRow>
-  </Card>
+    </Card>
   </div>
 </template>

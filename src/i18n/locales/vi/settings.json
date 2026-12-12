@@ -359,6 +359,8 @@
   "ai": {
     "sessionDefaults": "Mặc định session mới",
     "sessionDefaultsHint": "Giá trị session mới dùng khi bắt đầu, trừ khi nó tự chọn giá trị riêng.",
+    "engineModelDefaults": "Engine và model mặc định",
+    "otherSessionDefaults": "Mặc định khác cho session",
     "openSection": "Mở {section}",
     "modelDefault": "Mặc định (engine tự chọn)",
     "followersBlocked": "{names} đang theo mặc định này, nhưng danh sách model riêng (Project › Model) của chúng đã tắt model đó. Session mới ở đó sẽ bị từ chối cho tới khi bạn đổi một trong hai.",
