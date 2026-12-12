@@ -6,7 +6,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertCircle } from 'lucide-vue-next'
 import { Badge } from '@/components/ui'
-import { isHooksOffNotice, pluginState, sourceHintKey, type ConfigItem } from '@/lib/libraryConfig'
+import { isHooksOffNotice, knowsInstall, pluginState, sourceHintKey, type ConfigItem } from '@/lib/libraryConfig'
 
 const props = defineProps<{
   item: ConfigItem
@@ -45,7 +45,7 @@ const description = computed(() => (isHooksOffNotice(props.item) ? t('library.co
       {{ t(`library.config.state.${state}`) }}
     </Badge>
     <Badge
-      v-if="item.plugin && !item.plugin.installed"
+      v-if="item.plugin && knowsInstall(item) && !item.plugin.installed"
       size="xs"
       tone="warning"
       class="shrink-0"
@@ -59,6 +59,6 @@ const description = computed(() => (isHooksOffNotice(props.item) ? t('library.co
     <Badge size="xs" class="shrink-0" :title="t(sourceHintKey(item))">
       {{ t(`library.config.source.${item.source}`) }}
     </Badge>
-    <Badge size="xs" class="shrink-0">{{ t('library.engine.claude') }}</Badge>
+    <Badge size="xs" class="shrink-0">{{ t(`library.engine.${item.engine ?? 'claude'}`) }}</Badge>
   </span>
 </template>

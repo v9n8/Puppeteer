@@ -9,7 +9,7 @@ import { Badge, Banner, Button, Card } from '@/components/ui'
 import LibraryKindTabs from '@/components/library/LibraryKindTabs.vue'
 import ProjectConflicts from '@/components/projects/ProjectConflicts.vue'
 import { invoke } from '@/lib/tauri'
-import { CMD_LIBRARY_SCAN, DISK_ITEM_KINDS, libraryQuery, type DiskItem, type LibraryItemKind } from '@/lib/libraryDisk'
+import { CMD_LIBRARY_SCAN, DISK_ITEM_KINDS, libraryQuery, type DiskItem, type LibraryEngine, type LibraryItemKind } from '@/lib/libraryDisk'
 import { kindCounts, pickTab, tabRows } from '@/lib/libraryTabs'
 import { useProjectsStore, type InstructionWarning, type Project } from '@/stores/projects'
 
@@ -46,9 +46,9 @@ async function loadFiles() {
   }
 }
 
-/** The Library screen on this project's tab, at one file when given. */
-function libraryLink(path: string | null = null) {
-  return { path: '/library', query: libraryQuery({ scope: 'project', projectId: projectId.value, path }) }
+/** The Library screen on this project's tab, at one file (in its engine's library) when given. */
+function libraryLink(path: string | null = null, engine: LibraryEngine = 'claude') {
+  return { path: '/library', query: libraryQuery({ scope: 'project', projectId: projectId.value, engine, path }) }
 }
 
 // How Claude/Codex will load this project's instruction files — warnings only, never auto-fixed.
@@ -140,7 +140,7 @@ watch(projectId, async () => {
           <RouterLink
             v-for="row in rows"
             :key="row.id"
-            :to="libraryLink(row.item.path)"
+            :to="libraryLink(row.item.path, row.item.engine)"
             class="block px-4 py-2 transition-colors hover:bg-accent/50"
             :title="t('projectDetail.openFileInLibrary', { name: row.item.name })"
           >

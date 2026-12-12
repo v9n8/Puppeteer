@@ -23,7 +23,7 @@ export type OnConflict = 'skip' | 'rename' | 'overwrite'
 
 /** Where an import goes: the Library's scope, or the MCP list. */
 export type ImportDest =
-  | { into: 'library'; scope: ImportScope; project_id: string | null }
+  | { into: 'library'; scope: ImportScope; project_id: string | null; engine: 'claude' | 'codex' }
   | { into: 'mcp' }
 
 /** Section order on screen. */
@@ -110,6 +110,12 @@ export function sourceKey(s: ImportSourceRef): string {
 
 export function sourceRef(s: ImportSource): ImportSourceRef {
   return { adapter: s.adapter, scope: s.scope, project_id: s.project_id }
+}
+
+/** i18n key of the dialog's hint: Codex's library takes skill folders only. */
+export function importHintKey(dest: ImportDest): string {
+  if (dest.into === 'mcp') return 'configImport.hintMcp'
+  return dest.engine === 'codex' ? 'configImport.hintLibraryCodex' : 'configImport.hintLibrary'
 }
 
 /** Whether `s` reads the place a Library import writes to: the pick offered first. */

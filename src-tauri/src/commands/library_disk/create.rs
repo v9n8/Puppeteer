@@ -3,16 +3,17 @@
 //!
 //! Each part of the folder is checked before anything is created in it (as `claude_folder`), so a
 //! `.claude` or `.agents` a cloned repo links out of the project gets nothing. An entry that
-//! exists is never overwritten.
+//! exists is never overwritten. A Codex agent starts as a TOML file Codex accepts.
 
-use super::{folder_allowed, item, open_folder, ItemKind, LibraryItem, LibraryScope, EXISTS, FOLDERS};
-use crate::commands::memory::{project_root, write_atomic};
+use super::{codex, folder_allowed, item, location, ItemKind, LibraryItem, LibraryScope, Located, Roots, EXISTS, FOLDERS};
+use location::reaches_foreign;
+use crate::commands::memory::write_atomic;
 use crate::db::Db;
 use crate::remote::guard::SecretPaths;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 
 /// An item's name is a single path part that no scan skips.
 fn valid_name(name: &str) -> bool {
@@ -30,7 +31,10 @@ fn kind_of(kind: &str) -> Result<ItemKind, String> {
 }
 
 /// The file a new item starts as: a frontmatter `crate::import::frontmatter` reads, and a hint.
-fn template(kind: ItemKind, name: &str) -> String {
+fn template(kind: ItemKind, engine: &str, name: &str) -> String {
+    if kind == ItemKind::Agent && engine == "codex" {
+        return codex::agent_template(name);
+    }
     let hint = match kind {
         ItemKind::Skill => "Describe what this skill does and when to use it.",
         ItemKind::Rule => "Write the rule the agent must follow.",
@@ -40,41 +44,54 @@ fn template(kind: ItemKind, name: &str) -> String {
     format!("---\nname: {name}\ndescription:\n---\n\n{hint}\n")
 }
 
-/// Make `rel` under `base` part by part, checking each part before going into it.
-fn ensure_folder(base: &Path, rel: &str, secret: &SecretPaths) -> Result<(), String> {
+/// Walk `rel` under `base` part by part, checking each part (out of the base and credential
+/// stores, out of another library: `foreign`, [`reaches_foreign`]) before going into it; with
+/// `create`, a missing part is made, else it is an error.
+pub(crate) fn walk_folder(base: &Path, rel: &str, secret: &SecretPaths, foreign: &[PathBuf], create: bool) -> Result<(), String> {
     let real_base = fs::canonicalize(base).map_err(|_| format!("Folder not found: {}", base.display()))?;
     let mut done = PathBuf::new();
     for part in Path::new(rel).components() {
         done.push(part);
         let at = base.join(&done);
         if fs::symlink_metadata(&at).is_err() {
+            if !create {
+                return Err(format!("Folder not found: {}", at.display()));
+            }
             fs::create_dir(&at).map_err(|e| format!("{}: {}", at.display(), e))?;
         }
         let real = fs::canonicalize(&at).map_err(|e| format!("{}: {}", at.display(), e))?;
         if !folder_allowed(&real, &real_base, &done, secret) {
             return Err(format!("{} leads outside {} — Puppeteer won't write there", at.display(), base.display()));
         }
+        if reaches_foreign(&[&real], foreign, &real_base.join(&done)) {
+            return Err(format!("{} leads into another engine's or project's library — Puppeteer won't write there", at.display()));
+        }
     }
     Ok(())
 }
 
-fn create_at(
+pub(super) fn create_at(
     base: &Path,
     scope: LibraryScope,
     kind: ItemKind,
     engine: &str,
     name: &str,
-    secret: &SecretPaths,
+    roots: &Roots,
 ) -> Result<LibraryItem, String> {
     if !valid_name(name) {
         return Err(format!("\"{name}\" is not a valid name"));
     }
     let folder = FOLDERS
         .iter()
-        .find(|f| f.kind == kind && f.engine == engine && f.in_scope(scope))
+        .find(|f| f.kind == kind && f.engine == engine)
         .ok_or_else(|| format!("No {engine} folder for {kind:?} here"))?;
-    ensure_folder(base, folder.rel, secret)?;
-    let (_, dir) = open_folder(base, folder, secret)?;
+    if kind == ItemKind::Command && engine == "codex" && !codex::prompt_name_ok(name) {
+        return Err(format!("\"{name}\" can't be typed after / in Codex: start with a letter or digit, then letters, digits, _ . : -"));
+    }
+    let (base, folder) = roots.folder(base, scope, folder);
+    roots.ensure_folder(base, scope, folder)?;
+    let loc = Located { folder, scope, base: base.to_path_buf(), name: name.to_string() };
+    let dir = roots.dir(&loc)?;
     let entry_name = folder.entry_name(name);
     let entry = dir.join(&entry_name);
     if fs::symlink_metadata(&entry).is_ok() {
@@ -84,8 +101,8 @@ fn create_at(
     if kind == ItemKind::Skill {
         fs::create_dir(&entry).map_err(|e| format!("{}: {}", entry.display(), e))?;
     }
-    write_atomic(&file, template(kind, name).as_bytes()).map_err(|e| format!("{}: {}", file.display(), e))?;
-    Ok(item(base, scope, folder, name, &HashSet::new(), secret))
+    write_atomic(&file, template(kind, engine, name).as_bytes()).map_err(|e| format!("{}: {}", file.display(), e))?;
+    Ok(item(base, scope, folder, name, &HashSet::new(), roots))
 }
 
 /// Local-only. `kind` is `skill` / `rule` / `command` / `agent`; `engine` is `claude` or `codex`.
@@ -100,20 +117,15 @@ pub async fn library_create(
     name: String,
 ) -> Result<LibraryItem, String> {
     let kind = kind_of(&kind)?;
-    let base = match scope {
-        LibraryScope::Global => app.path().home_dir().map_err(|e| e.to_string())?,
-        LibraryScope::Project => {
-            project_root(db.inner(), project_id.as_deref().ok_or("A project is required")?).await?
-        }
-    };
-    let secret = SecretPaths::for_app(&app);
-    super::blocking(move || create_at(&base, scope, kind, &engine, &name, &secret)).await
+    let engine = location::engine_name(&engine)?;
+    let (roots, base) = location::roots(&app, db.inner(), scope, project_id.as_deref()).await?;
+    super::blocking(move || create_at(&base, scope, kind, engine, &name, &roots)).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::library_disk::{parse, scan_at, Roots, APP_ID_PREFIX};
+    use crate::commands::library_disk::{parse, scan_at, APP_ID_PREFIX};
 
     struct Fixture {
         dir: PathBuf,
@@ -129,7 +141,7 @@ mod tests {
             let home = dir.join("home");
             let app_data = home.join("Library/Application Support").join(format!("{APP_ID_PREFIX}.test"));
             let secret = SecretPaths::new(Some(&home), Some(&app_data));
-            let roots = Roots { home, projects: vec![dir.join("proj")], secret };
+            let roots = Roots { codex: home.join(".codex"), home, projects: vec![dir.join("proj")], secret };
             Fixture { dir, roots }
         }
 
@@ -138,7 +150,7 @@ mod tests {
                 LibraryScope::Global => self.roots.home.clone(),
                 LibraryScope::Project => self.dir.join("proj"),
             };
-            create_at(&base, scope, kind, engine, name, &self.roots.secret)
+            create_at(&base, scope, kind, engine, name, &self.roots)
         }
     }
 
@@ -166,9 +178,13 @@ mod tests {
             // Resolves as an item of the project, so the editor can open it.
             assert!(parse(Path::new(&it.path), &f.roots).is_ok());
         }
+        fs::create_dir_all(&f.roots.codex).unwrap();
         let it = f.create(LibraryScope::Global, ItemKind::Command, "codex", "a").unwrap();
         assert!(f.roots.home.join(".codex/prompts/a.md").is_file());
         assert_eq!(it.name, "a");
+        let it = f.create(LibraryScope::Global, ItemKind::Agent, "codex", "a").unwrap();
+        assert_eq!(Path::new(&it.path), f.roots.codex.join("agents/a.toml"));
+        assert!(it.error.is_none(), "{:?}", it.error);
     }
 
     #[test]
@@ -176,7 +192,7 @@ mod tests {
         let f = Fixture::new();
         f.create(LibraryScope::Project, ItemKind::Skill, "claude", "tmp-skill").unwrap();
         f.create(LibraryScope::Project, ItemKind::Rule, "claude", "tmp-rule").unwrap();
-        let items = scan_at(&f.dir.join("proj"), LibraryScope::Project, &f.roots.secret);
+        let items = scan_at(&f.dir.join("proj"), LibraryScope::Project, None, &f.roots);
         let mut names: Vec<_> = items.iter().map(|i| i.name.as_str()).collect();
         names.sort();
         assert_eq!(names, ["tmp-rule", "tmp-skill"]);
@@ -207,11 +223,18 @@ mod tests {
     }
 
     #[test]
-    fn codex_command_has_no_project_folder() {
+    fn codex_project_has_prompts_and_toml_agents_but_no_markdown_rules() {
         let f = Fixture::new();
-        assert!(f.create(LibraryScope::Project, ItemKind::Command, "codex", "a").is_err());
+        let prompt = f.create(LibraryScope::Project, ItemKind::Command, "codex", "a").unwrap();
+        assert_eq!(Path::new(&prompt.path), f.dir.join("proj/.codex/prompts/a.md"));
+        let agent = f.create(LibraryScope::Project, ItemKind::Agent, "codex", "a").unwrap();
+        assert_eq!(Path::new(&agent.path), f.dir.join("proj/.codex/agents/a.toml"));
+        let fields = fs::read_to_string(agent.path).unwrap().parse::<toml::Table>().unwrap();
+        for field in ["name", "description", "developer_instructions"] {
+            assert!(!fields[field].as_str().unwrap().is_empty());
+        }
         assert!(f.create(LibraryScope::Project, ItemKind::Rule, "codex", "a").is_err());
-        assert!(!f.dir.join("proj/.codex").exists());
+        assert!(!f.dir.join("proj/.codex/rules").exists());
     }
 
     #[cfg(unix)]

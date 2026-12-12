@@ -17,6 +17,7 @@ import { errorText } from '@/lib/featureGate'
 import {
   CMD_IMPORT_CANDIDATES,
   CMD_LIST_IMPORT_SOURCES,
+  importHintKey,
   CMD_SCAN_IMPORT_SOURCE,
   CONFLICT_CHOICES,
   buildPicks,
@@ -108,7 +109,9 @@ async function loadSources() {
   loadingSources.value = true
   error.value = null
   try {
-    sources.value = await invoke<ImportSource[]>(CMD_LIST_IMPORT_SOURCES, { into: into.value })
+    // A Library import lists only what that engine's library takes.
+    const engine = props.dest.into === 'library' ? props.dest.engine : null
+    sources.value = await invoke<ImportSource[]>(CMD_LIST_IMPORT_SOURCES, { into: into.value, engine })
   } catch (e) {
     sources.value = []
     error.value = errorText(e, t)
@@ -257,7 +260,7 @@ function outcomeText(o: ImportOutcome): string {
     <template #header>
       <h3 class="text-sm font-semibold">{{ t('configImport.title') }}</h3>
       <span class="flex flex-1 items-center">
-        <InfoTip :text="into === 'mcp' ? t('configImport.hintMcp') : t('configImport.hintLibrary')" />
+        <InfoTip :text="t(importHintKey(dest))" />
       </span>
       <Button
         variant="ghost"

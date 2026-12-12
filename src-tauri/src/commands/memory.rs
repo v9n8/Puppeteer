@@ -52,6 +52,14 @@ pub struct MemoryFile {
     pub hash: Option<String>,
     /// `kind:name` of the blocks Rules / Skills keep in this file (`agents_block`).
     pub managed_blocks: Vec<String>,
+    /// This file is the other engine's file of the scope (a link to it, or both links to one
+    /// file): that one, its owner, is where it is edited. Its path.
+    pub alias_of: Option<String>,
+    /// The other engine's file of the scope is this very file, read as its own: its path.
+    pub shared_with: Option<String>,
+    /// This file is a link into another library (another registered project, the other
+    /// engine's folders): read-only here, edited there. Where it leads.
+    pub linked_into: Option<String>,
 }
 
 /// Where the target's file may lead.
@@ -163,6 +171,9 @@ fn read_at(loc: &Located) -> Result<MemoryFile, String> {
         size: bytes.as_ref().map_or(0, |b| b.len() as u64),
         hash: bytes.as_deref().map(hash),
         managed_blocks: agents_block::block_names(&content),
+        alias_of: None,
+        shared_with: None,
+        linked_into: None,
         content,
     })
 }
@@ -243,13 +254,81 @@ fn dirs(app: &tauri::AppHandle) -> Result<(PathBuf, PathBuf, Option<PathBuf>), S
     Ok((home, codex_home, crate::data_root::root_dir().ok()))
 }
 
-#[tauri::command]
-pub async fn memory_read(app: tauri::AppHandle, db: State<'_, Db>, target: MemoryTarget) -> Result<MemoryFile, String> {
-    let (home, codex_home, app_data) = dirs(&app)?;
-    let loc = resolve(db.inner(), &target, &home, &codex_home, app_data.as_deref()).await?;
-    read_at(&loc)
+/// The other engine's instruction file of the same scope.
+fn counterpart(target: &MemoryTarget) -> MemoryTarget {
+    match target {
+        MemoryTarget::User => MemoryTarget::CodexUser,
+        MemoryTarget::CodexUser => MemoryTarget::User,
+        MemoryTarget::ProjectClaude { project_id } => MemoryTarget::ProjectAgents { project_id: project_id.clone() },
+        MemoryTarget::ProjectAgents { project_id } => MemoryTarget::ProjectClaude { project_id: project_id.clone() },
+    }
 }
 
+/// When `loc` and `other` (the counterpart's file) are one physical file, it has one owner: the
+/// one that is not a link, else `AGENTS.md` (Codex's, `agents` true for `loc`). Returns
+/// (`alias_of`, `shared_with`) for `loc`. Nothing is created for the engine that has no file.
+fn sharing(loc: &Located, other: &Located, agents: bool) -> (Option<String>, Option<String>) {
+    if !loc.real.is_file() || loc.real != other.real {
+        return (None, None);
+    }
+    let owns = match (loc.link, other.link) {
+        (false, true) => true,
+        (true, false) => false,
+        _ => agents,
+    };
+    let other = other.shown.display().to_string();
+    if owns { (None, Some(other)) } else { (Some(other), None) }
+}
+
+/// How a target's file relates to the other libraries: the other engine's file of its scope
+/// ([`sharing`]) and any other library a link takes it into ([`linked_into`]).
+#[derive(Debug, Default, PartialEq)]
+struct Sharing {
+    alias_of: Option<String>,
+    shared_with: Option<String>,
+    linked_into: Option<String>,
+}
+
+/// Where `loc` really is, when it is a link into another library (`foreign`, canonical: another
+/// registered project, the other engine's folders). Leading to the same file as `other`, the
+/// other engine's file of the scope, is the alias rule's case, not this one.
+fn linked_into(loc: &Located, other: Option<&Located>, foreign: &[PathBuf]) -> Option<String> {
+    if !loc.link || other.is_some_and(|o| o.real == loc.real) {
+        return None;
+    }
+    // Where the link itself sits: a project registered around it is its own (a `~/.claude` in git).
+    let place = loc.shown.parent().and_then(|dir| fs::canonicalize(dir).ok()).zip(loc.shown.file_name()).map(|(dir, name)| dir.join(name));
+    let place = place.unwrap_or_else(|| loc.shown.clone());
+    crate::commands::library_disk::location::reaches_foreign(&[&loc.real], foreign, &place).then(|| loc.real.display().to_string())
+}
+
+/// The target's file, with how it relates to the other libraries ([`Sharing`]).
+async fn resolve_shared(app: &tauri::AppHandle, db: &Db, target: &MemoryTarget) -> Result<(Located, Sharing), String> {
+    use crate::commands::library_disk::{location, LibraryScope};
+    let (home, codex_home, app_data) = dirs(app)?;
+    let loc = resolve(db, target, &home, &codex_home, app_data.as_deref()).await?;
+    let other = resolve(db, &counterpart(target), &home, &codex_home, app_data.as_deref()).await.ok();
+    let agents = matches!(target, MemoryTarget::CodexUser | MemoryTarget::ProjectAgents { .. });
+    let (scope, root) = match target {
+        MemoryTarget::User | MemoryTarget::CodexUser => (LibraryScope::Global, home.clone()),
+        MemoryTarget::ProjectClaude { project_id } | MemoryTarget::ProjectAgents { project_id } => {
+            (LibraryScope::Project, project_root(db, project_id).await?)
+        }
+    };
+    let projects = location::live_projects(db).await?;
+    let foreign = location::foreign_roots(&home, &codex_home, &projects, &root, scope, if agents { "codex" } else { "claude" });
+    let (alias_of, shared_with) = other.as_ref().map_or((None, None), |o| sharing(&loc, o, agents));
+    let linked_into = linked_into(&loc, other.as_ref(), &foreign);
+    Ok((loc, Sharing { alias_of, shared_with, linked_into }))
+}
+
+#[tauri::command]
+pub async fn memory_read(app: tauri::AppHandle, db: State<'_, Db>, target: MemoryTarget) -> Result<MemoryFile, String> {
+    let (loc, Sharing { alias_of, shared_with, linked_into }) = resolve_shared(&app, db.inner(), &target).await?;
+    Ok(MemoryFile { alias_of, shared_with, linked_into, ..read_at(&loc)? })
+}
+
+/// Refused on an alias or a link into another library: such a file is edited where it belongs.
 #[tauri::command]
 pub async fn memory_write(
     app: tauri::AppHandle,
@@ -258,9 +337,20 @@ pub async fn memory_write(
     content: String,
     expected_hash: Option<String>,
 ) -> Result<MemoryFile, String> {
-    let (home, codex_home, app_data) = dirs(&app)?;
-    let loc = resolve(db.inner(), &target, &home, &codex_home, app_data.as_deref()).await?;
-    write_at(&loc, &content, expected_hash.as_deref())
+    let (loc, sharing) = resolve_shared(&app, db.inner(), &target).await?;
+    write_owned(&loc, sharing, &content, expected_hash.as_deref())
+}
+
+/// [`write_at`], refused on an alias (the shared file has one writable owner) or a link into
+/// another library.
+fn write_owned(loc: &Located, sharing: Sharing, content: &str, expected_hash: Option<&str>) -> Result<MemoryFile, String> {
+    if let Some(owner) = sharing.alias_of {
+        return Err(format!("{} is the same file as {owner}: edit it there", loc.shown.display()));
+    }
+    if let Some(target) = sharing.linked_into {
+        return Err(format!("{} links into another project's or engine's library ({target}): edit it there", loc.shown.display()));
+    }
+    Ok(MemoryFile { shared_with: sharing.shared_with, ..write_at(loc, content, expected_hash)? })
 }
 
 #[cfg(test)]
@@ -491,6 +581,112 @@ mod tests {
         assert!(!read_at(&loc).unwrap().exists);
         write_at(&loc, "# Me\n", None).unwrap();
         assert_eq!(fs::read_to_string(&file).unwrap(), "# Me\n");
+    }
+
+    /// Both engines' files of a project: independent, one `@`-importing the other, or one file.
+    #[cfg(unix)]
+    #[test]
+    fn a_shared_instruction_file_has_one_writable_owner() {
+        let root = tmp("shared");
+        let scope = Scope::Project { root: &root };
+        let (claude, agents) = (root.join("CLAUDE.md"), root.join("AGENTS.md"));
+        let at = |file: &Path| locate(file, &scope).unwrap();
+        // Only AGENTS.md exists: no counterpart is made up.
+        fs::write(&agents, "shared\n").unwrap();
+        assert_eq!(sharing(&at(&agents), &at(&claude), true), (None, None));
+        assert!(!claude.exists());
+        // CLAUDE.md imports AGENTS.md: two files, both editable.
+        fs::write(&claude, "@AGENTS.md\n").unwrap();
+        assert_eq!(sharing(&at(&claude), &at(&agents), false), (None, None));
+        // CLAUDE.md is a link to AGENTS.md: AGENTS.md owns it, the Claude row is an alias.
+        fs::remove_file(&claude).unwrap();
+        std::os::unix::fs::symlink("AGENTS.md", &claude).unwrap();
+        let shown = |f: &Path| Some(f.display().to_string());
+        let alias = sharing(&at(&claude), &at(&agents), false);
+        assert_eq!(alias, (shown(&agents), None));
+        assert_eq!(sharing(&at(&agents), &at(&claude), true), (None, shown(&claude)));
+        let refused = write_owned(&at(&claude), Sharing { alias_of: alias.0.clone(), ..Default::default() }, "edited\n", Some(&hash(b"shared\n"))).unwrap_err();
+        assert!(refused.contains("edit it there"), "{refused}");
+        assert_eq!(fs::read_to_string(&agents).unwrap(), "shared\n");
+        assert!(fs::symlink_metadata(&claude).unwrap().file_type().is_symlink());
+        // Saved through its owner, it reaches both engines.
+        let (alias_of, shared_with) = sharing(&at(&agents), &at(&claude), true);
+        let owner = Sharing { alias_of, shared_with, linked_into: linked_into(&at(&agents), Some(&at(&claude)), &[root.join("CLAUDE.md")]) };
+        let saved = write_owned(&at(&agents), owner, "edited\n", Some(&hash(b"shared\n"))).unwrap();
+        assert_eq!(saved.shared_with, shown(&claude));
+        assert_eq!(fs::read_to_string(&claude).unwrap(), "edited\n");
+        // The other way round, CLAUDE.md is the real file and owns it.
+        fs::remove_file(&claude).unwrap();
+        fs::rename(&agents, &claude).unwrap();
+        std::os::unix::fs::symlink("CLAUDE.md", &agents).unwrap();
+        assert_eq!(sharing(&at(&agents), &at(&claude), true), (shown(&claude), None));
+    }
+
+    /// A Memory file linked into another registered project or the other engine's folders is
+    /// read-only; the same scope's alias and a plain dotfiles link keep their rules.
+    #[cfg(unix)]
+    #[test]
+    fn a_memory_link_into_another_library_is_read_only() {
+        use crate::commands::library_disk::{location::foreign_roots, LibraryScope};
+        use std::os::unix::fs::symlink;
+        let base = tmp("elsewhere");
+        let (home, p1, p3) = (base.join("home"), base.join("p1"), base.join("home/dotfiles"));
+        let codex = home.join(".codex");
+        for d in [home.join(".claude"), codex.clone(), p1.join("sub"), p1.join(".codex/prompts"), p3.clone(), home.join("plain")] {
+            fs::create_dir_all(d).unwrap();
+        }
+        let projects = vec![p1.clone(), p1.join("sub"), p3.clone()];
+        let refused = |loc: &Located, other: Option<&Located>, foreign: &[PathBuf], target: &Path| {
+            let into = linked_into(loc, other, foreign);
+            assert_eq!(into.as_deref(), Some(target.display().to_string().as_str()));
+            let before = fs::read(target).unwrap();
+            let err = write_owned(loc, Sharing { linked_into: into, ..Default::default() }, "x\n", Some(&hash(&before))).unwrap_err();
+            assert!(err.contains("edit it there"), "{err}");
+            assert_eq!(fs::read(target).unwrap(), before);
+        };
+
+        // Global: ~/.claude/CLAUDE.md into a dotfiles repo registered as a project.
+        let home_scope = Scope::Home { home: &home, app_data: None };
+        let user_file = home.join(".claude/CLAUDE.md");
+        fs::write(p3.join("CLAUDE.md"), "dotfiles\n").unwrap();
+        symlink(p3.join("CLAUDE.md"), &user_file).unwrap();
+        let global = foreign_roots(&home, &codex, &projects, &home, LibraryScope::Global, "claude");
+        let other = locate(&codex.join("AGENTS.md"), &home_scope).unwrap();
+        refused(&locate(&user_file, &home_scope).unwrap(), Some(&other), &global, &p3.join("CLAUDE.md"));
+        // …while a dotfiles folder that is no project stays a writable link.
+        let plain = home.join("plain/CLAUDE.md");
+        fs::write(&plain, "t\n").unwrap();
+        fs::remove_file(&user_file).unwrap();
+        symlink(&plain, &user_file).unwrap();
+        assert_eq!(linked_into(&locate(&user_file, &home_scope).unwrap(), Some(&other), &global), None);
+
+        // Project: into a project registered inside it, or into its own Codex folder.
+        let project_scope = Scope::Project { root: &p1 };
+        let local = foreign_roots(&home, &codex, &projects, &p1, LibraryScope::Project, "claude");
+        let claude = p1.join("CLAUDE.md");
+        for target in [p1.join("sub/CLAUDE.md"), p1.join(".codex/prompts/x.md")] {
+            fs::write(&target, "elsewhere\n").unwrap();
+            let _ = fs::remove_file(&claude);
+            symlink(&target, &claude).unwrap();
+            let agents = locate(&p1.join("AGENTS.md"), &project_scope).unwrap();
+            refused(&locate(&claude, &project_scope).unwrap(), Some(&agents), &local, &target);
+        }
+        // CLAUDE.md linked to the project's own AGENTS.md stays the alias, not "elsewhere".
+        fs::write(p1.join("AGENTS.md"), "shared\n").unwrap();
+        fs::remove_file(&claude).unwrap();
+        symlink("AGENTS.md", &claude).unwrap();
+        let agents = locate(&p1.join("AGENTS.md"), &project_scope).unwrap();
+        assert_eq!(linked_into(&locate(&claude, &project_scope).unwrap(), Some(&agents), &local), None);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn each_target_has_a_counterpart_of_the_other_engine_in_its_scope() {
+        assert!(matches!(counterpart(&MemoryTarget::User), MemoryTarget::CodexUser));
+        assert!(matches!(counterpart(&MemoryTarget::CodexUser), MemoryTarget::User));
+        let p = counterpart(&project("p"));
+        assert!(matches!(p, MemoryTarget::ProjectAgents { ref project_id } if project_id == "p"));
+        assert!(matches!(counterpart(&p), MemoryTarget::ProjectClaude { .. }));
     }
 
     #[test]

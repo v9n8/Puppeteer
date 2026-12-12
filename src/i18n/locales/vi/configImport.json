@@ -2,6 +2,7 @@
   "title": "Nhập cấu hình từ công cụ AI khác",
   "refresh": "Làm mới",
   "hintLibrary": "Chép Rule và Skill từ công cụ AI khác thành file vào thư mục bên dưới. Không có Claude Code và Codex vì Library đã đọc thẳng file của chúng.",
+  "hintLibraryCodex": "Chép thư mục Skill từ công cụ AI khác vào thư mục skill của Codex bên dưới. Rule, command và agent của công cụ khác không có dạng Codex ở đây. Không có Claude Code và Codex vì Library đã đọc thẳng file của chúng.",
   "hintMcp": "Chép MCP server từ cấu hình của công cụ AI khác vào danh sách MCP server của Puppeteer.",
   "into": "Ghi vào",
   "noSourcesLibrary": "Không thấy công cụ AI khác nào có Rule hay Skill để nhập trong thư mục home hay trong Project nào.",

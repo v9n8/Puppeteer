@@ -1,10 +1,11 @@
 //! Library (D1): the skills, rules, commands and agents the CLIs read, taken straight from the
-//! disk. The file is the item: no table, no copy in Puppeteer's app data. Global is HOME's
-//! folders, Project is the project's (see [`FOLDERS`]). The old libraries are left untouched.
+//! disk. The file is the item: no table, no copy in Puppeteer's app data. A library is one engine
+//! in Global (HOME's folders, Codex's home for its prompts and agents) or in one project (see
+//! [`FOLDERS`], [`location`]). The old libraries are left untouched.
 //!
-//! The frontend passes back the `path` a scan returned. [`parse`] accepts only the shape of an
-//! item in one of [`FOLDERS`] under HOME or a live project (`<folder>/<name>/SKILL.md`,
-//! `<folder>/<name>.md`), never `..`. A link is followed only where it may lead: inside its
+//! The frontend passes back the selected library and the `path` its scan returned.
+//! [`Roots::parse_at`] accepts only the shape of an item in that library's folders
+//! (`<folder>/<name>/SKILL.md`, `<folder>/<name>.md`, a Codex agent's `.toml`), never `..`. A link is followed only where it may lead: inside its
 //! folder, into Puppeteer's own library (an item the app installed), or elsewhere in the same
 //! HOME / project but a credential store. A project link out of the project is refused, whatever
 //! a cloned repo planted.
@@ -27,9 +28,17 @@ use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use tauri::{AppHandle, Manager, State};
 
+pub mod codex;
 pub mod config;
 pub mod create;
+pub(crate) mod location;
 pub mod materialize;
+pub(crate) mod replace;
+#[cfg(test)]
+mod scoped_tests;
+use location::{roots, selected};
+#[cfg(test)]
+use location::parse;
 
 /// Error prefix of a write refused because the file changed on disk since it was read.
 pub const CONFLICT: &str = "library_conflict";
@@ -76,31 +85,26 @@ struct Folder {
     kind: ItemKind,
     engine: &'static str,
     rel: &'static str,
-    /// Also read in a project, not only in HOME.
-    project: bool,
 }
 
-/// The skill folders match `skills::SKILL_ENGINES`. Codex keeps custom prompts in HOME only;
-/// its project rules are blocks in `AGENTS.md`, not files.
+/// The skill folders match `skills::SKILL_ENGINES`. Codex has no rule files: its instructions
+/// are `AGENTS.md` (Memory). In Global its prompts and agents are in its home ([`location`]).
 const FOLDERS: &[Folder] = &[
-    Folder { kind: ItemKind::Skill, engine: "claude", rel: ".claude/skills", project: true },
-    Folder { kind: ItemKind::Skill, engine: "codex", rel: ".agents/skills", project: true },
-    Folder { kind: ItemKind::Rule, engine: "claude", rel: ".claude/rules", project: true },
-    Folder { kind: ItemKind::Command, engine: "claude", rel: ".claude/commands", project: true },
-    Folder { kind: ItemKind::Command, engine: "codex", rel: ".codex/prompts", project: false },
-    Folder { kind: ItemKind::Agent, engine: "claude", rel: ".claude/agents", project: true },
+    Folder { kind: ItemKind::Skill, engine: "claude", rel: ".claude/skills" },
+    Folder { kind: ItemKind::Skill, engine: "codex", rel: ".agents/skills" },
+    Folder { kind: ItemKind::Rule, engine: "claude", rel: ".claude/rules" },
+    Folder { kind: ItemKind::Command, engine: "claude", rel: ".claude/commands" },
+    Folder { kind: ItemKind::Command, engine: "codex", rel: ".codex/prompts" },
+    Folder { kind: ItemKind::Agent, engine: "claude", rel: ".claude/agents" },
+    Folder { kind: ItemKind::Agent, engine: "codex", rel: ".codex/agents" },
 ];
 
 impl Folder {
-    fn in_scope(&self, scope: LibraryScope) -> bool {
-        scope == LibraryScope::Global || self.project
-    }
-
     /// The entry of item `name` in the folder: a skill's folder, or the markdown file.
     fn entry_name(&self, name: &str) -> String {
         match self.kind {
             ItemKind::Skill => name.to_string(),
-            _ => format!("{name}.md"),
+            _ => format!("{name}{}", self.suffix()),
         }
     }
 
@@ -134,6 +138,8 @@ pub struct LibraryItem {
     pub link_target: Option<String>,
     /// Why it can't be opened here (a link out of the project, not UTF-8, too large).
     pub error: Option<String>,
+    /// Opens, but its engine would not load it as is (an invalid Codex agent).
+    pub warning: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -145,9 +151,10 @@ pub struct LibraryFile {
     pub hash: String,
 }
 
-/// Where items may be: HOME (Global) and every live project.
-struct Roots {
+/// Where items may be: HOME and Codex's home (Global), and every live project (canonical).
+pub(crate) struct Roots {
     home: PathBuf,
+    codex: PathBuf,
     projects: Vec<PathBuf>,
     secret: SecretPaths,
 }
@@ -159,33 +166,6 @@ struct Located {
     scope: LibraryScope,
     base: PathBuf,
     name: String,
-}
-
-/// The item `path` names, when it has the shape of one under HOME or a live project.
-fn parse(path: &Path, roots: &Roots) -> Result<Located, String> {
-    let refused = || format!("{} is not a skill, rule, command or agent Puppeteer may open", path.display());
-    if !path.is_absolute() || path.components().any(|c| matches!(c, Component::ParentDir | Component::CurDir)) {
-        return Err(refused());
-    }
-    let bases = std::iter::once((&roots.home, LibraryScope::Global))
-        .chain(roots.projects.iter().map(|p| (p, LibraryScope::Project)));
-    for (base, scope) in bases {
-        let Ok(rel) = path.strip_prefix(base) else { continue };
-        for folder in FOLDERS.iter().filter(|f| f.in_scope(scope)) {
-            let Ok(rest) = rel.strip_prefix(folder.rel) else { continue };
-            let parts: Vec<&OsStr> = rest.iter().collect();
-            let name = match (folder.kind, parts.as_slice()) {
-                (ItemKind::Skill, [name, file]) if *file == "SKILL.md" => name.to_str(),
-                (ItemKind::Skill, _) => None,
-                (_, [file]) => file.to_str().and_then(|f| f.strip_suffix(".md")),
-                _ => None,
-            };
-            if let Some(name) = name.filter(|n| !n.is_empty() && !n.starts_with('.')) {
-                return Ok(Located { folder, scope, base: base.clone(), name: name.to_string() });
-            }
-        }
-    }
-    Err(refused())
 }
 
 /// Whether `path` (canonical) is in a Puppeteer build's skill / rule / agent / command library
@@ -220,30 +200,23 @@ fn open_folder(base: &Path, folder: &Folder, secret: &SecretPaths) -> Result<(Pa
     }
 }
 
-/// The real `.claude/` folder of `kind` in HOME or a project, where an import from another tool
+/// The real folder of `engine`'s `kind` in HOME or a project, where an import from another tool
 /// writes (UX-56); with `create`, made when missing. Each part is checked before anything is
-/// created in it, so a `.claude` a cloned repo links elsewhere gets nothing.
-pub(crate) fn claude_folder(base: &Path, kind: ItemKind, secret: &SecretPaths, create: bool) -> Result<PathBuf, String> {
+/// created in it, so a `.claude` a cloned repo links elsewhere gets nothing. Codex takes only
+/// skill folders: the import's rules, commands and agents are Claude's formats.
+pub(crate) fn import_folder(
+    base: &Path,
+    engine: &str,
+    kind: ItemKind,
+    secret: &SecretPaths,
+    foreign: &[PathBuf],
+    create: bool,
+) -> Result<PathBuf, String> {
     let folder = FOLDERS
         .iter()
-        .find(|f| f.kind == kind && f.engine == "claude")
-        .ok_or_else(|| format!("No Claude folder for {kind:?}"))?;
-    let real_base = fs::canonicalize(base).map_err(|_| format!("Folder not found: {}", base.display()))?;
-    let mut rel = PathBuf::new();
-    for part in Path::new(folder.rel).components() {
-        rel.push(part);
-        let at = base.join(&rel);
-        if fs::symlink_metadata(&at).is_err() {
-            if !create {
-                return Err(format!("Folder not found: {}", at.display()));
-            }
-            fs::create_dir(&at).map_err(|e| format!("{}: {}", at.display(), e))?;
-        }
-        let real = fs::canonicalize(&at).map_err(|e| format!("{}: {}", at.display(), e))?;
-        if !folder_allowed(&real, &real_base, &rel, secret) {
-            return Err(format!("{} leads outside {} — Puppeteer won't write there", at.display(), base.display()));
-        }
-    }
+        .find(|f| f.kind == kind && f.engine == engine && (engine == "claude" || kind == ItemKind::Skill))
+        .ok_or_else(|| format!("No {engine} folder takes an imported {kind:?}"))?;
+    create::walk_folder(base, folder.rel, secret, foreign, create)?;
     open_folder(base, folder, secret).map(|(_, dir)| dir)
 }
 
@@ -304,7 +277,7 @@ fn item(
     folder: &'static Folder,
     name: &str,
     tracked: &HashSet<String>,
-    secret: &SecretPaths,
+    roots: &Roots,
 ) -> LibraryItem {
     let entry_name = folder.entry_name(name);
     let shown = base.join(folder.rel).join(&entry_name);
@@ -321,8 +294,10 @@ fn item(
         status: if tracked.contains(&entry_name) { ItemStatus::GitTracked } else { ItemStatus::File },
         link_target: None,
         error: None,
+        warning: None,
     };
-    match open_entry(base, folder, name, secret) {
+    let loc = Located { folder, scope, base: base.to_path_buf(), name: name.to_string() };
+    match roots.entry(&loc) {
         Ok(entry) => {
             if entry.link {
                 it.status =
@@ -332,8 +307,17 @@ fn item(
             it.mtime = mtime_ms(&entry.file);
             match read_text(&entry.file) {
                 Ok(content) => {
-                    it.description = crate::import::frontmatter(&content).description;
                     it.hash = Some(hash(content.as_bytes()));
+                    if folder.suffix() == ".toml" {
+                        // Codex knows the agent by its declared name.
+                        match codex::agent_fields(&content) {
+                            Ok((title, description)) => (it.name, it.description) = (title, description),
+                            // Still opened, edited and deleted: only a save of an invalid agent is refused.
+                            Err(e) => it.warning = Some(e),
+                        }
+                    } else {
+                        it.description = crate::import::frontmatter(&content).description;
+                    }
                 }
                 Err(e) => it.error = Some(e),
             }
@@ -348,11 +332,12 @@ fn item(
     it
 }
 
-/// Every item of `scope`'s folders under `base`, by folder then name.
-fn scan_at(base: &Path, scope: LibraryScope, secret: &SecretPaths) -> Vec<LibraryItem> {
+/// Every item of `engine`'s (all engines') folders in `scope` at `base`, by folder then name.
+fn scan_at(base: &Path, scope: LibraryScope, engine: Option<&str>, roots: &Roots) -> Vec<LibraryItem> {
     let mut out = Vec::new();
-    for folder in FOLDERS.iter().filter(|f| f.in_scope(scope)) {
-        let Ok((_, dir)) = open_folder(base, folder, secret) else { continue };
+    for folder in FOLDERS.iter().filter(|f| engine.is_none_or(|e| f.engine == e)) {
+        let (base, folder) = roots.folder(base, scope, folder);
+        let Ok((_, dir)) = open_folder(base, folder, &roots.secret) else { continue };
         let Ok(entries) = fs::read_dir(&dir) else { continue };
         let mut names: Vec<String> = entries
             .flatten()
@@ -363,7 +348,7 @@ fn scan_at(base: &Path, scope: LibraryScope, secret: &SecretPaths) -> Vec<Librar
                 }
                 match folder.kind {
                     ItemKind::Skill => Some(entry_name),
-                    _ => entry_name.strip_suffix(".md").filter(|n| !n.is_empty()).map(str::to_string),
+                    _ => entry_name.strip_suffix(folder.suffix()).filter(|n| !n.is_empty()).map(str::to_string),
                 }
             })
             .collect();
@@ -372,13 +357,13 @@ fn scan_at(base: &Path, scope: LibraryScope, secret: &SecretPaths) -> Vec<Librar
             LibraryScope::Project => tracked_names(base, folder.rel),
             LibraryScope::Global => HashSet::new(),
         };
-        out.extend(names.iter().map(|name| item(base, scope, folder, name, &tracked, secret)));
+        out.extend(names.iter().map(|name| item(base, scope, folder, name, &tracked, roots)));
     }
     out
 }
 
-fn read_at(loc: &Located, secret: &SecretPaths) -> Result<LibraryFile, String> {
-    let entry = open_entry(&loc.base, loc.folder, &loc.name, secret)?;
+fn read_at(loc: &Located, roots: &Roots) -> Result<LibraryFile, String> {
+    let entry = roots.entry(loc)?;
     let content = read_text(&entry.file)?;
     Ok(LibraryFile {
         path: loc.folder.file_of(&loc.base.join(loc.folder.rel).join(loc.folder.entry_name(&loc.name))).display().to_string(),
@@ -389,17 +374,15 @@ fn read_at(loc: &Located, secret: &SecretPaths) -> Result<LibraryFile, String> {
     })
 }
 
-fn write_at(loc: &Located, content: &str, expected_hash: &str, secret: &SecretPaths) -> Result<LibraryFile, String> {
-    if content.len() as u64 > MAX_BYTES {
-        return Err(format!("Content is too large ({} bytes, limit {MAX_BYTES})", content.len()));
-    }
-    let entry = open_entry(&loc.base, loc.folder, &loc.name, secret)?;
+fn write_at(loc: &Located, content: &str, expected_hash: &str, roots: &Roots) -> Result<LibraryFile, String> {
+    codex::check_content(loc.folder, content)?;
+    let entry = roots.entry(loc)?;
     let current = fs::read(&entry.file).map_err(|e| format!("{}: {}", entry.file.display(), e))?;
     if hash(&current) != expected_hash {
         return Err(format!("{CONFLICT}: {} changed on disk since it was opened", entry.file.display()));
     }
     write_atomic(&entry.file, content.as_bytes()).map_err(|e| format!("{}: {}", entry.file.display(), e))?;
-    read_at(loc, secret)
+    read_at(loc, roots)
 }
 
 /// Remove the link at `at`, never what it points at (a link to a folder is a directory entry on
@@ -414,113 +397,119 @@ pub(crate) fn os_trash(path: &Path) -> Result<(), String> {
     trash::delete(path).map_err(|e| format!("Delete failed: {e}"))
 }
 
-/// A link: removed. A file or a skill's folder: to the trash.
-fn delete_at(loc: &Located, secret: &SecretPaths, trash: Trash) -> Result<(), String> {
-    let entry = open_entry(&loc.base, loc.folder, &loc.name, secret)?;
-    if entry.link { remove_link(&entry.at) } else { trash(&entry.at) }
+/// A link: removed, wherever it leads. A file or a skill's folder: to the trash.
+fn delete_at(loc: &Located, roots: &Roots, trash: Trash) -> Result<(), String> {
+    let at = roots.dir(loc)?.join(loc.folder.entry_name(&loc.name));
+    if fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink()) {
+        return remove_link(&at);
+    }
+    trash(&roots.entry(loc)?.at)
 }
 
-/// Copy a project's item into HOME's folder of the same kind. A link is copied as what it points
-/// at, so Global gets its own file.
+/// Copy a project's item into the same engine's Global folder of its kind, as an independent
+/// entry: a link is copied as what it points at. A replaced entry survives a failed copy.
 fn duplicate_at(loc: &Located, roots: &Roots, overwrite: bool, trash: Trash) -> Result<LibraryItem, String> {
     if loc.scope != LibraryScope::Project {
         return Err("Only a project's item can be duplicated to Global".to_string());
     }
-    let source = open_entry(&loc.base, loc.folder, &loc.name, &roots.secret)?;
-    let home_dir = roots.home.join(loc.folder.rel);
-    fs::create_dir_all(&home_dir).map_err(|e| format!("{}: {}", home_dir.display(), e))?;
-    let (_, dir) = open_folder(&roots.home, loc.folder, &roots.secret)?;
-    let entry_name = loc.folder.entry_name(&loc.name);
+    let source = roots.entry(loc)?;
+    codex::check_content(loc.folder, &read_text(&source.file)?)?;
+    replace::check_tree(&source.real)?;
+    let (base, folder) = roots.folder(&roots.home, LibraryScope::Global, loc.folder);
+    roots.ensure_folder(base, LibraryScope::Global, folder)?;
+    let global = Located { folder, scope: LibraryScope::Global, base: base.to_path_buf(), name: loc.name.clone() };
+    let dir = roots.dir(&global)?;
+    let entry_name = folder.entry_name(&loc.name);
     let dest = dir.join(&entry_name);
-    let shown = home_dir.join(&entry_name);
-    if let Ok(meta) = fs::symlink_metadata(&dest) {
+    let shown = base.join(folder.rel).join(&entry_name);
+    let existing = fs::symlink_metadata(&dest).is_ok().then_some(dest.as_path());
+    if existing.is_some() {
         if fs::canonicalize(&dest).is_ok_and(|real| real == source.real) {
             return Err(format!("{} is already the global one", shown.display()));
         }
         if !overwrite {
             return Err(format!("{EXISTS}: {} already exists", shown.display()));
         }
-        if meta.file_type().is_symlink() {
-            remove_link(&dest)?;
-        } else {
-            trash(&dest)?;
-        }
     }
-    copy_recursive(&source.real, &dest)?;
-    Ok(item(&roots.home, LibraryScope::Global, loc.folder, &loc.name, &HashSet::new(), &roots.secret))
-}
-
-async fn roots(app: &AppHandle, db: &Db) -> Result<Roots, String> {
-    let home = app.path().home_dir().map_err(|e| e.to_string())?;
-    let projects = sqlx::query_scalar::<_, String>("SELECT path FROM projects WHERE deleted_at IS NULL")
-        .fetch_all(db)
-        .await
-        .map_err(|e| e.to_string())?;
-    Ok(Roots { home, projects: projects.into_iter().map(PathBuf::from).collect(), secret: SecretPaths::for_app(app) })
+    replace::install(&dest, existing, trash, |new| copy_recursive(&source.real, new))?;
+    Ok(item(base, LibraryScope::Global, folder, &loc.name, &HashSet::new(), roots))
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tokio::task::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
-/// Remote-callable, read-only: the items of HOME (`global`) or of a project.
+/// Remote-callable, read-only: the items of HOME (`global`) or of a project, of one engine (both
+/// when none: the composer's slash picker labels either engine's commands).
 #[tauri::command]
 pub async fn library_scan(
     app: AppHandle,
     db: State<'_, Db>,
     scope: LibraryScope,
     project_id: Option<String>,
+    engine: Option<String>,
 ) -> Result<Vec<LibraryItem>, String> {
-    let base = match scope {
-        LibraryScope::Global => app.path().home_dir().map_err(|e| e.to_string())?,
-        LibraryScope::Project => {
-            project_root(db.inner(), project_id.as_deref().ok_or("A project is required")?).await?
-        }
-    };
-    let secret = SecretPaths::for_app(&app);
-    blocking(move || {
-        if !base.is_dir() {
-            return Err(format!("Folder not found: {}", base.display()));
-        }
-        Ok(scan_at(&base, scope, &secret))
-    })
-    .await
+    let engine = engine.as_deref().map(location::engine_name).transpose()?;
+    let (roots, base) = roots(&app, db.inner(), scope, project_id.as_deref()).await?;
+    blocking(move || Ok(scan_at(&base, scope, engine, &roots))).await
 }
 
-/// Remote-callable, read-only.
+/// Remote-callable, read-only. This and the commands below take the selected library and a
+/// `path` its scan returned; a path of any other library is refused.
 #[tauri::command]
-pub async fn library_read(app: AppHandle, db: State<'_, Db>, path: String) -> Result<LibraryFile, String> {
-    let roots = roots(&app, db.inner()).await?;
-    blocking(move || read_at(&parse(Path::new(&path), &roots)?, &roots.secret)).await
+pub async fn library_read(
+    app: AppHandle,
+    db: State<'_, Db>,
+    scope: LibraryScope,
+    project_id: Option<String>,
+    engine: String,
+    path: String,
+) -> Result<LibraryFile, String> {
+    let (roots, loc) = selected(&app, db.inner(), scope, project_id.as_deref(), &engine, &path).await?;
+    blocking(move || read_at(&loc, &roots)).await
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn library_write(
     app: AppHandle,
     db: State<'_, Db>,
+    scope: LibraryScope,
+    project_id: Option<String>,
+    engine: String,
     path: String,
     content: String,
     expected_hash: String,
 ) -> Result<LibraryFile, String> {
-    let roots = roots(&app, db.inner()).await?;
-    blocking(move || write_at(&parse(Path::new(&path), &roots)?, &content, &expected_hash, &roots.secret)).await
+    let (roots, loc) = selected(&app, db.inner(), scope, project_id.as_deref(), &engine, &path).await?;
+    blocking(move || write_at(&loc, &content, &expected_hash, &roots)).await
 }
 
 #[tauri::command]
-pub async fn library_delete(app: AppHandle, db: State<'_, Db>, path: String) -> Result<(), String> {
-    let roots = roots(&app, db.inner()).await?;
-    blocking(move || delete_at(&parse(Path::new(&path), &roots)?, &roots.secret, &os_trash)).await
+pub async fn library_delete(
+    app: AppHandle,
+    db: State<'_, Db>,
+    scope: LibraryScope,
+    project_id: Option<String>,
+    engine: String,
+    path: String,
+) -> Result<(), String> {
+    let (roots, loc) = selected(&app, db.inner(), scope, project_id.as_deref(), &engine, &path).await?;
+    blocking(move || delete_at(&loc, &roots, &os_trash)).await
 }
 
 #[tauri::command]
 pub async fn library_duplicate_to_global(
     app: AppHandle,
     db: State<'_, Db>,
+    scope: LibraryScope,
+    project_id: Option<String>,
+    engine: String,
     path: String,
     overwrite: bool,
 ) -> Result<LibraryItem, String> {
-    let roots = roots(&app, db.inner()).await?;
-    blocking(move || duplicate_at(&parse(Path::new(&path), &roots)?, &roots, overwrite, &os_trash)).await
+    let (roots, loc) = selected(&app, db.inner(), scope, project_id.as_deref(), &engine, &path).await?;
+    blocking(move || duplicate_at(&loc, &roots, overwrite, &os_trash)).await
 }
 
 #[cfg(test)]
@@ -545,7 +534,7 @@ mod tests {
             let home = dir.join("home");
             let app_data = home.join("Library/Application Support").join(format!("{APP_ID_PREFIX}.test"));
             let secret = SecretPaths::new(Some(&home), Some(&app_data));
-            let roots = Roots { home, projects: vec![dir.join("proj")], secret };
+            let roots = Roots { codex: home.join(".codex"), home, projects: vec![dir.join("proj")], secret };
             Fixture { dir, roots }
         }
 
@@ -565,7 +554,7 @@ mod tests {
         }
 
         fn scan(&self, base: &str, scope: LibraryScope) -> Vec<LibraryItem> {
-            scan_at(&self.path(base), scope, &self.roots.secret)
+            scan_at(&self.path(base), scope, None, &self.roots)
         }
 
         /// Moves into `<dir>/trash/` instead of the OS trash.
@@ -631,11 +620,11 @@ mod tests {
     }
 
     #[test]
-    fn project_scan_marks_git_tracked_files_and_skips_home_only_folders() {
+    fn project_scan_marks_git_tracked_files_and_lists_codex_project_prompts() {
         let fx = Fixture::new("project");
         fx.write("proj/.claude/rules/team.md", "Team\n");
         fx.write("proj/.claude/agents/mine.md", "Mine\n");
-        fx.write("proj/.codex/prompts/plan.md", "Codex reads prompts from HOME only\n");
+        fx.write("proj/.codex/prompts/plan.md", "Puppeteer's Codex sidecar reads project prompts\n");
         let add = Command::new("git").arg("-C").arg(fx.path("proj")).args(["add", ".claude/rules/team.md"]).status();
         assert!(add.unwrap().success());
 
@@ -644,6 +633,7 @@ mod tests {
             summary(&items),
             vec![
                 (ItemKind::Rule, "claude", "team", ItemStatus::GitTracked, false),
+                (ItemKind::Command, "codex", "plan", ItemStatus::File, false),
                 (ItemKind::Agent, "claude", "mine", ItemStatus::File, false),
             ]
         );
@@ -654,18 +644,18 @@ mod tests {
         let fx = Fixture::new("write");
         let file = fx.write("proj/.claude/commands/fix.md", "v1\n");
         let loc = fx.locate("proj/.claude/commands/fix.md").unwrap();
-        let opened = read_at(&loc, &fx.roots.secret).unwrap();
+        let opened = read_at(&loc, &fx.roots).unwrap();
         assert_eq!((opened.content.as_str(), opened.size), ("v1\n", 3));
 
-        let saved = write_at(&loc, "v2\n", &opened.hash, &fx.roots.secret).unwrap();
+        let saved = write_at(&loc, "v2\n", &opened.hash, &fx.roots).unwrap();
         assert_eq!(fs::read_to_string(&file).unwrap(), "v2\n");
         // A save from the stale buffer: refused, the newer file kept.
-        let err = write_at(&loc, "stale\n", &opened.hash, &fx.roots.secret).unwrap_err();
+        let err = write_at(&loc, "stale\n", &opened.hash, &fx.roots).unwrap_err();
         assert!(err.starts_with(CONFLICT), "{err}");
         assert_eq!(fs::read_to_string(&file).unwrap(), "v2\n");
         // Changed outside the app.
         fs::write(&file, "theirs\n").unwrap();
-        assert!(write_at(&loc, "mine\n", &saved.hash, &fx.roots.secret).unwrap_err().starts_with(CONFLICT));
+        assert!(write_at(&loc, "mine\n", &saved.hash, &fx.roots).unwrap_err().starts_with(CONFLICT));
         assert_eq!(fs::read_to_string(&file).unwrap(), "theirs\n");
     }
 
@@ -677,8 +667,8 @@ mod tests {
         fx.write("proj/.claude/rules/big.md", &"x".repeat(MAX_BYTES as usize + 1));
         let items = fx.scan("proj", LibraryScope::Project);
         assert!(items.iter().all(|i| i.error.is_some() && i.hash.is_none()), "{items:?}");
-        assert!(read_at(&fx.locate("proj/.claude/rules/sjis.md").unwrap(), &fx.roots.secret).is_err());
-        assert!(read_at(&fx.locate("proj/.claude/rules/big.md").unwrap(), &fx.roots.secret).is_err());
+        assert!(read_at(&fx.locate("proj/.claude/rules/sjis.md").unwrap(), &fx.roots).is_err());
+        assert!(read_at(&fx.locate("proj/.claude/rules/big.md").unwrap(), &fx.roots).is_err());
     }
 
     #[test]
@@ -698,7 +688,8 @@ mod tests {
             "home/.claude/rules/sub/r.md",
             "home/.claude/rules/.hidden.md",
             "home/.claude/rules/../../.codex/auth.json",
-            "proj/.codex/prompts/plan.md",
+            "proj/.codex/prompts/plan.toml",
+            "proj/.codex/agents/a.md",
             "elsewhere/.claude/rules/r.md",
         ] {
             assert!(fx.locate(rel).is_err(), "{rel}");
@@ -718,7 +709,7 @@ mod tests {
         let fx = Fixture::new("codex");
         fx.write("home/.codex/prompts/plan.md", "Plan\n");
         let loc = fx.locate("home/.codex/prompts/plan.md").unwrap();
-        assert_eq!(read_at(&loc, &fx.roots.secret).unwrap().content, "Plan\n");
+        assert_eq!(read_at(&loc, &fx.roots).unwrap().content, "Plan\n");
     }
 
     #[test]
@@ -762,16 +753,16 @@ mod tests {
         fx.write("home/.claude/commands/fix.md", "Fix\n");
         let trash = fx.trash();
 
-        delete_at(&fx.locate("proj/.claude/skills/review/SKILL.md").unwrap(), &fx.roots.secret, &trash).unwrap();
+        delete_at(&fx.locate("proj/.claude/skills/review/SKILL.md").unwrap(), &fx.roots, &trash).unwrap();
         assert!(!fx.path("proj/.claude/skills/review").exists());
         assert!(fx.path("trash/review/notes.md").is_file(), "the whole skill folder");
 
-        delete_at(&fx.locate("home/.claude/commands/fix.md").unwrap(), &fx.roots.secret, &trash).unwrap();
+        delete_at(&fx.locate("home/.claude/commands/fix.md").unwrap(), &fx.roots, &trash).unwrap();
         assert!(!fx.path("home/.claude/commands/fix.md").exists());
         assert!(fx.path("trash/fix.md").is_file());
 
         // Already gone.
-        assert!(delete_at(&fx.locate("home/.claude/commands/fix.md").unwrap(), &fx.roots.secret, &trash).is_err());
+        assert!(delete_at(&fx.locate("home/.claude/commands/fix.md").unwrap(), &fx.roots, &trash).is_err());
     }
 
     #[test]
@@ -841,17 +832,17 @@ mod tests {
 
             for rel in ["proj/.claude/rules/leak.md", "home/.claude/rules/key.md"] {
                 let loc = fx.locate(rel).unwrap();
-                let err = read_at(&loc, &fx.roots.secret).unwrap_err();
+                let err = read_at(&loc, &fx.roots).unwrap_err();
                 assert!(err.contains("outside") && !err.contains("SECRET"), "{err}");
-                assert!(write_at(&loc, "x", &hash(b"SECRET"), &fx.roots.secret).is_err());
+                assert!(write_at(&loc, "x", &hash(b"SECRET"), &fx.roots).is_err());
             }
             assert_eq!(fs::read_to_string(fx.path("outside/leak.md")).unwrap(), "SECRET");
 
             // Editing through Puppeteer's link edits the library file (the UI warns about it).
             let pdf = fx.locate("proj/.claude/skills/pdf/SKILL.md").unwrap();
-            let opened = read_at(&pdf, &fx.roots.secret).unwrap();
+            let opened = read_at(&pdf, &fx.roots).unwrap();
             assert_eq!(opened.link_target.as_deref(), Some(lib.join("skills/pdf").display().to_string().as_str()));
-            write_at(&pdf, "edited\n", &opened.hash, &fx.roots.secret).unwrap();
+            write_at(&pdf, "edited\n", &opened.hash, &fx.roots).unwrap();
             assert_eq!(fs::read_to_string(lib.join("skills/pdf/SKILL.md")).unwrap(), "edited\n");
             assert!(fs::symlink_metadata(fx.path("proj/.claude/skills/pdf")).unwrap().file_type().is_symlink());
         }
@@ -876,7 +867,7 @@ mod tests {
                 let project = fx.scan("proj", LibraryScope::Project);
                 assert_eq!(summary(&project), vec![(ItemKind::Skill, "claude", "pdf", ItemStatus::PuppeteerLink, false)], "{root}");
                 let pdf = fx.locate("proj/.claude/skills/pdf/SKILL.md").unwrap();
-                assert_eq!(read_at(&pdf, &fx.roots.secret).unwrap().content, skill("Library"), "{root}");
+                assert_eq!(read_at(&pdf, &fx.roots).unwrap().content, skill("Library"), "{root}");
             }
         }
 
@@ -893,7 +884,7 @@ mod tests {
             let project = fx.scan("proj", LibraryScope::Project);
             assert_eq!(summary(&project), vec![(ItemKind::Skill, "claude", "pdf", ItemStatus::Symlink, true)]);
             let pdf = fx.locate("proj/.claude/skills/pdf/SKILL.md").unwrap();
-            let err = read_at(&pdf, &fx.roots.secret).unwrap_err();
+            let err = read_at(&pdf, &fx.roots).unwrap_err();
             assert!(err.contains("outside") && !err.contains("SECRET"), "{err}");
         }
 
@@ -904,15 +895,15 @@ mod tests {
             fs::create_dir_all(fx.path("proj/.claude")).unwrap();
             symlink(fx.path("outside/rules"), fx.path("proj/.claude/rules")).unwrap();
             assert!(fx.scan("proj", LibraryScope::Project).is_empty());
-            let err = read_at(&fx.locate("proj/.claude/rules/r.md").unwrap(), &fx.roots.secret).unwrap_err();
+            let err = read_at(&fx.locate("proj/.claude/rules/r.md").unwrap(), &fx.roots).unwrap_err();
             assert!(err.contains("outside"), "{err}");
 
-            // A folder linked inside the project (Codex reading Claude's skills) is followed.
+            // Codex's folder linked to Claude's: listed, but not opened as Codex's own.
             fx.write("proj/.claude/skills/review/SKILL.md", &skill("d"));
             fs::create_dir_all(fx.path("proj/.agents")).unwrap();
             symlink("../.claude/skills", fx.path("proj/.agents/skills")).unwrap();
-            let names: Vec<_> = fx.scan("proj", LibraryScope::Project).into_iter().map(|i| (i.engine, i.name)).collect();
-            assert_eq!(names, vec![("claude", "review".to_string()), ("codex", "review".to_string())]);
+            let names: Vec<_> = fx.scan("proj", LibraryScope::Project).into_iter().map(|i| (i.engine, i.error.is_some())).collect();
+            assert_eq!(names, vec![("claude", false), ("codex", true)]);
         }
 
         #[test]
@@ -927,8 +918,8 @@ mod tests {
             symlink(lib.join("agents/tester.md"), fx.path("proj/.claude/agents/tester.md")).unwrap();
             let trash = |p: &Path| -> Result<(), String> { panic!("a link went to the trash: {}", p.display()) };
 
-            delete_at(&fx.locate("proj/.claude/skills/pdf/SKILL.md").unwrap(), &fx.roots.secret, &trash).unwrap();
-            delete_at(&fx.locate("proj/.claude/agents/tester.md").unwrap(), &fx.roots.secret, &trash).unwrap();
+            delete_at(&fx.locate("proj/.claude/skills/pdf/SKILL.md").unwrap(), &fx.roots, &trash).unwrap();
+            delete_at(&fx.locate("proj/.claude/agents/tester.md").unwrap(), &fx.roots, &trash).unwrap();
             assert!(fs::symlink_metadata(fx.path("proj/.claude/skills/pdf")).is_err());
             assert!(fs::symlink_metadata(fx.path("proj/.claude/agents/tester.md")).is_err());
             assert!(lib.join("skills/pdf/SKILL.md").is_file());

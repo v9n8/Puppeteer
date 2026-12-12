@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  configRows, configScanErrorRows, isConfigKind, isHooksOffNotice, pluginPartGroups, pluginState, sourceHintKey,
+  configRows, configScanErrorRows, isConfigKind, isHooksOffNotice, knowsInstall, pluginPartGroups, pluginState, sourceHintKey,
 } from '../libraryConfig.ts'
 import { kindCounts, libraryKinds, pickTab } from '../libraryTabs.ts'
 
@@ -54,20 +54,21 @@ test('isConfigKind tells hooks and plugins from file kinds', () => {
   assert.equal(isConfigKind('memory'), false)
 })
 
-test('libraryKinds puts hooks and plugins after agents, Memory last on a project', () => {
-  assert.deepEqual(libraryKinds('global', false), ['skill', 'rule', 'command', 'agent', 'hook', 'plugin'])
-  assert.deepEqual(libraryKinds('project', false), ['skill', 'rule', 'command', 'agent', 'hook', 'plugin', 'memory'])
+test('libraryKinds puts hooks and plugins after the files, Memory last, in every library', () => {
+  assert.deepEqual(libraryKinds(false), ['skill', 'rule', 'command', 'agent', 'hook', 'plugin', 'memory'])
+  // Codex has no rule files: its instructions are its Memory file.
+  assert.deepEqual(libraryKinds(false, 'codex'), ['skill', 'command', 'agent', 'hook', 'plugin', 'memory'])
 })
 
 test('libraryKinds leaves hooks and plugins out in remote mode', () => {
-  assert.deepEqual(libraryKinds('global', true), ['skill', 'rule', 'command', 'agent'])
-  assert.deepEqual(libraryKinds('project', true), ['skill', 'rule', 'command', 'agent', 'memory'])
+  assert.deepEqual(libraryKinds(true), ['skill', 'rule', 'command', 'agent', 'memory'])
+  assert.deepEqual(libraryKinds(true, 'codex'), ['skill', 'command', 'agent', 'memory'])
 })
 
 test('config rows count and open their tab like files', () => {
   const rows = items.map((i) => ({ kind: i.kind, path: i.id }))
-  const kinds = libraryKinds('global', false)
-  assert.deepEqual(kindCounts(rows, kinds), { skill: 0, rule: 0, command: 0, agent: 0, hook: 2, plugin: 2 })
+  const kinds = libraryKinds(false)
+  assert.deepEqual(kindCounts(rows, kinds), { skill: 0, rule: 0, command: 0, agent: 0, hook: 2, plugin: 2, memory: 0 })
   assert.equal(pickTab(rows, kinds, 'plugin:evon@m', 'skill'), 'plugin')
   assert.equal(pickTab(rows, kinds, null, null), 'hook')
 })
@@ -88,6 +89,10 @@ test('sourceHintKey names the install list for a plugin no settings file sets', 
   assert.equal(sourceHintKey({ ...fromList, file: 'C:\\h\\.claude\\plugins\\installed_plugins.json' }), 'library.config.sourceHint.installed')
   assert.equal(sourceHintKey(plugin('evon', true)), 'library.config.sourceHint.user')
   assert.equal(sourceHintKey({ ...hook('Stop', 'x'), source: 'local' }), 'library.config.sourceHint.local')
+  // Codex's config rows name Codex's files.
+  assert.equal(sourceHintKey({ ...hook('Stop', 'x'), engine: 'codex', source: 'project' }), 'library.config.sourceHint.codex_project')
+  assert.equal(knowsInstall({ engine: 'codex' }), false)
+  assert.equal(knowsInstall({}), true)
   const listError = { ...fromList, plugin: null, error: 'not valid JSON' }
   assert.equal(sourceHintKey(listError), 'library.config.sourceHint.installed')
 })

@@ -1,8 +1,10 @@
 <script setup lang="ts">
 // "New" in the Library's list column (V3-50): pick a kind, name it, and the
-// backend writes a template file where the engine reads it (library_create).
-// Kinds with no folder in this scope are not offered. The host rescans and opens
-// the new item; local-only, so the host does not mount this in a remote window.
+// backend writes a template file where the selected library's engine reads it
+// (library_create). Kinds that engine has no file for are not offered. The host
+// rescans and opens the new item, unless it moved to another library meanwhile
+// (`created` carries the library it was made in); local-only, so the host does
+// not mount this in a remote window.
 import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Plus } from 'lucide-vue-next'
@@ -10,42 +12,40 @@ import { Button, DropdownItem, DropdownMenu, Input, Modal } from '@/components/u
 import { invoke } from '@/lib/tauri'
 import { enterUnlessIme } from '@/lib/imeKey'
 import {
-  CMD_LIBRARY_CREATE, createTargets, isLibraryExists, validItemName,
-  type CreateTarget, type DiskItem, type LibraryScope,
+  CMD_LIBRARY_CREATE, createTargets, isLibraryExists, locationArgs, validNewName,
+  type DiskItem, type DiskItemKind, type LibraryLocation,
 } from '@/lib/libraryDisk'
 
 const props = defineProps<{
-  scope: LibraryScope
-  projectId: string | null
-  /** "Global", or the project's name: the menu says where the item goes. */
+  location: LibraryLocation
+  /** The engine and "Global" or the project's name: the menu says where the item goes. */
   place: string
-  /** The project's default engine; Global starts on Claude. */
-  defaultEngine?: string | null
   disabled?: boolean
 }>()
-const emit = defineEmits<{ created: [item: DiskItem] }>()
+const emit = defineEmits<{ created: [item: DiskItem, at: LibraryLocation] }>()
 
 const { t } = useI18n()
 
-const targets = computed(() => createTargets(props.scope, props.defaultEngine))
+const targets = computed(() => createTargets(props.location.engine))
 
-const target = ref<CreateTarget | null>(null)
-const engine = ref<'claude' | 'codex'>('claude')
+const target = ref<DiskItemKind | null>(null)
 const name = ref('')
 const creating = ref(false)
 const serverError = ref<string | null>(null)
 const inputEl = ref<InstanceType<typeof Input> | null>(null)
 
-const kindLabel = computed(() => (target.value ? t(`library.kindOne.${target.value.kind}`) : ''))
+const kindLabel = computed(() => (target.value ? t(`library.kindOne.${target.value}`) : ''))
 // Shown only once something is typed, so an empty box is not an error yet.
+/** A Codex prompt is called as `/name`: a stricter name rule. */
+const codexPrompt = computed(() => props.location.engine === 'codex' && target.value === 'command')
+const nameOk = computed(() => !!target.value && validNewName(name.value, props.location.engine, target.value))
 const nameError = computed(() =>
-  name.value !== '' && !validItemName(name.value) ? t('library.newNameInvalid') : (serverError.value ?? ''),
+  name.value !== '' && !nameOk.value ? t(codexPrompt.value ? 'library.newNameCodexPrompt' : 'library.newNameInvalid') : (serverError.value ?? ''),
 )
-const canCreate = computed(() => validItemName(name.value) && !creating.value)
+const canCreate = computed(() => nameOk.value && !creating.value)
 
-async function pick(next: CreateTarget) {
+async function pick(next: DiskItemKind) {
   target.value = next
-  engine.value = next.engine
   name.value = ''
   serverError.value = null
   await nextTick()
@@ -61,19 +61,18 @@ async function create() {
   if (!picked || !canCreate.value) return
   creating.value = true
   serverError.value = null
+  const at = { ...props.location }
   try {
     const created = await invoke<DiskItem>(CMD_LIBRARY_CREATE, {
-      scope: props.scope,
-      projectId: props.projectId,
-      kind: picked.kind,
-      engine: engine.value,
+      ...locationArgs(at),
+      kind: picked,
       name: name.value.trim(),
     })
     target.value = null
-    emit('created', created)
+    emit('created', created, at)
   } catch (e) {
     serverError.value = isLibraryExists(e)
-      ? t('library.newExists', { kind: t(`library.kindOne.${picked.kind}`) })
+      ? t('library.newExists', { kind: t(`library.kindOne.${picked}`) })
       : String(e)
   } finally {
     creating.value = false
@@ -90,29 +89,14 @@ async function create() {
       </Button>
     </template>
     <p class="px-2.5 py-1.5 text-xs text-muted-foreground">{{ t('library.newIn', { place }) }}</p>
-    <DropdownItem v-for="item in targets" :key="item.kind" class="min-h-7" @click="pick(item)">
-      {{ t(`library.kindOne.${item.kind}`) }}
+    <DropdownItem v-for="item in targets" :key="item" class="min-h-7" @click="pick(item)">
+      {{ t(`library.kindOne.${item}`) }}
     </DropdownItem>
   </DropdownMenu>
 
   <Modal :open="!!target" :title="t('library.newTitle', { kind: kindLabel })" size="sm" @close="close">
     <div class="space-y-3 px-4 py-4" @keydown.esc.prevent="close">
-      <div v-if="target && target.engines.length > 1" class="space-y-1.5">
-        <span class="block text-xs font-medium text-muted-foreground">{{ t('library.newEngine') }}</span>
-        <div class="flex gap-2" role="radiogroup" :aria-label="t('library.newEngine')">
-          <Button
-            v-for="e in target.engines"
-            :key="e"
-            size="sm"
-            :variant="engine === e ? 'primary' : 'outline'"
-            role="radio"
-            :aria-checked="engine === e"
-            @click="engine = e"
-          >
-            {{ t(`library.engine.${e}`) }}
-          </Button>
-        </div>
-      </div>
+      <p class="text-xs text-muted-foreground" data-testid="library-new-place">{{ place }}</p>
       <div class="space-y-1.5">
         <label class="block text-xs font-medium text-muted-foreground" for="library-new-name">{{ t('library.newName') }}</label>
         <Input

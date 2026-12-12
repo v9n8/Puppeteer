@@ -1,7 +1,7 @@
 // Memory: the instruction files the CLIs read on their own. The global ones
 // (`~/.claude/CLAUDE.md`, Codex's `~/.codex/AGENTS.md`) are edited in
-// Settings › AI › Memory, a project's CLAUDE.md / AGENTS.md in Library › By
-// project (D12). Pure helpers of MemorySettings.vue and the Library; the paths
+// Settings › AI › Memory and in each engine's Global library, a project's
+// CLAUDE.md / AGENTS.md in its Claude / Codex library (D12). Pure helpers of MemorySettings.vue and the Library; the paths
 // are resolved by the backend (commands/memory.rs).
 
 export const CMD_MEMORY_READ = 'memory_read'
@@ -31,6 +31,12 @@ export interface MemoryFile {
   hash: string | null
   /** `kind:name` of the blocks Rules / Skills keep in this file. */
   managed_blocks: string[]
+  /** The other engine's file of this scope is this one's owner: edit it there (a save here is refused). */
+  alias_of?: string | null
+  /** The other engine reads this very file as its own: a change affects both. */
+  shared_with?: string | null
+  /** A link into another project's or engine's library: read-only here (a save is refused). */
+  linked_into?: string | null
 }
 
 /** Error prefix of a save refused because the file changed on disk. */

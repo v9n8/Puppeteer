@@ -2,10 +2,13 @@
 // Right pane of the Library (UX-54): one file on disk, as a Preview or in the
 // Editor. A save sends back the hash the file was read with, so a change made
 // elsewhere since (Claude Code, an editor, git) is never overwritten silently.
-// The host keys this pane by the item's path and asks `dirty` before leaving.
-// A project's memory file (`memory`, UX-55) goes through memory_* instead: it
+// The host keys this pane by the library and the item's path and asks `dirty`
+// before leaving; every read and save names that library (`location`).
+// A library's memory file (`memory`, UX-55) goes through memory_* instead: it
 // may not exist yet, so it opens as an empty editor and a save creates it; it
-// is neither deleted nor duplicated here.
+// is neither deleted nor duplicated here. When both engines' memory files are
+// one file, only its owner saves: the other row is read-only (`alias_of`).
+// A Codex agent is TOML: its preview shows the file as is.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { modKey } from '@/lib/platformLabels'
@@ -21,7 +24,7 @@ import { vCopyCode } from '@/lib/copyCode'
 import { useToast } from '@/composables/useToast'
 import { useIsDark } from '@/composables/useIsDark'
 import {
-  CMD_LIBRARY_READ, CMD_LIBRARY_WRITE, isLibraryConflict, type DiskFile, type DiskItem,
+  CMD_LIBRARY_READ, CMD_LIBRARY_WRITE, isLibraryConflict, locationArgs, tomlFence, type DiskFile, type DiskItem, type LibraryLocation,
 } from '@/lib/libraryDisk'
 import {
   CMD_MEMORY_READ, CMD_MEMORY_WRITE, isMemoryConflict, type MemoryFile, type MemoryTarget,
@@ -29,6 +32,8 @@ import {
 
 const props = defineProps<{
   item: DiskItem
+  /** The library the item was listed in. */
+  location: LibraryLocation
   /** Set for a memory row: the file it reads and writes through memory_*. */
   memory?: MemoryTarget | null
   /** Project tab only: Global has nowhere to duplicate to. */
@@ -59,7 +64,14 @@ const saving = ref(false)
 const conflict = ref(false)
 
 const dirty = computed(() => !!file.value && content.value !== file.value.content)
-const canSave = computed(() => dirty.value && !saving.value)
+/** Memory: the other engine's file is this one's owner. */
+const aliasOf = computed(() => (file.value && 'alias_of' in file.value ? (file.value.alias_of ?? null) : null))
+/** Memory: a link into another project's or engine's library, edited there. */
+const linkedInto = computed(() => (file.value && 'linked_into' in file.value ? (file.value.linked_into ?? null) : null))
+/** Memory read-only here: edited through its owner or its own library. */
+const readOnly = computed(() => !!aliasOf.value || !!linkedInto.value)
+const sharedWith = computed(() => (file.value && 'shared_with' in file.value ? (file.value.shared_with ?? null) : null))
+const canSave = computed(() => dirty.value && !saving.value && !readOnly.value)
 const unreadable = computed(() => props.item.error ?? loadError.value)
 const missing = computed(() => !!file.value && 'exists' in file.value && !file.value.exists)
 const managedBlocks = computed(() => (file.value && 'managed_blocks' in file.value ? file.value.managed_blocks : []))
@@ -89,12 +101,16 @@ function setMode(next: Mode) {
   }
 }
 
-const previewHtml = computed(() => (mode.value === 'preview' ? renderText(content.value) : ''))
+const isToml = computed(() => props.item.path.endsWith('.toml'))
+const previewHtml = computed(() => {
+  if (mode.value !== 'preview' && !readOnly.value) return ''
+  return renderText(isToml.value ? tomlFence(content.value) : content.value)
+})
 
 function readFile(): Promise<DiskFile | MemoryFile> {
   return props.memory
     ? invoke<MemoryFile>(CMD_MEMORY_READ, { target: props.memory })
-    : invoke<DiskFile>(CMD_LIBRARY_READ, { path: props.item.path })
+    : invoke<DiskFile>(CMD_LIBRARY_READ, { ...locationArgs(props.location), path: props.item.path })
 }
 
 async function load() {
@@ -135,7 +151,9 @@ async function write(expectedHash: string | null) {
   try {
     const saved = props.memory
       ? await invoke<MemoryFile>(CMD_MEMORY_WRITE, { target: props.memory, content: content.value, expectedHash })
-      : await invoke<DiskFile>(CMD_LIBRARY_WRITE, { path: props.item.path, content: content.value, expectedHash })
+      : await invoke<DiskFile>(CMD_LIBRARY_WRITE, {
+          ...locationArgs(props.location), path: props.item.path, content: content.value, expectedHash,
+        })
     file.value = saved
     content.value = saved.content
     conflict.value = false
@@ -266,7 +284,7 @@ defineExpose({ dirty })
         {{ t('library.unsaved') }}
       </span>
       <SegmentedControl
-        v-if="!unreadable"
+        v-if="!unreadable && !readOnly"
         :model-value="mode"
         :options="modeOptions"
         :stretch="false"
@@ -279,6 +297,18 @@ defineExpose({ dirty })
     <template v-else>
       <Banner v-if="item.status === 'puppeteer_link'" tone="warning" class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs">
         {{ t('library.puppeteerLinkWarning') }}
+      </Banner>
+      <Banner v-if="item.warning" tone="warning" class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs" data-testid="library-warning">
+        {{ t('library.itemWarning', { reason: item.warning }) }}
+      </Banner>
+      <Banner v-if="linkedInto" tone="warning" class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs" data-testid="library-linked-into">
+        {{ t('library.memoryLinkedInto', { path: linkedInto }) }}
+      </Banner>
+      <Banner v-else-if="aliasOf" tone="info" class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs" data-testid="library-alias">
+        {{ t('library.memoryAlias', { path: aliasOf }) }}
+      </Banner>
+      <Banner v-else-if="sharedWith" tone="warning" class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs" data-testid="library-shared">
+        {{ t('library.memoryShared', { path: sharedWith }) }}
       </Banner>
       <Banner v-if="missing" tone="info" class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs">
         {{ t('library.memoryMissing') }}
@@ -299,10 +329,10 @@ defineExpose({ dirty })
         {{ t('common.loading') }}
       </div>
       <template v-else-if="file">
-        <div v-show="mode === 'edit'" class="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div v-show="mode === 'edit' && !readOnly" class="flex min-h-0 flex-1 flex-col overflow-hidden">
           <SkillEditor v-model="content" :is-dark="isDark" class="flex-1" />
         </div>
-        <div v-if="mode === 'preview'" class="min-h-0 flex-1 overflow-auto p-5">
+        <div v-if="mode === 'preview' || readOnly" class="min-h-0 flex-1 overflow-auto p-5">
           <div v-mermaid v-copy-code class="markdown-output" v-html="previewHtml" />
         </div>
       </template>

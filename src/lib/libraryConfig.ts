@@ -1,5 +1,6 @@
-// Library (LH): the hooks and plugins Claude Code's settings files declare
-// (commands/library_disk/config.rs), shown read-only beside the files. Not
+// Library (LH): the hooks and plugins the engine's config files declare —
+// Claude Code's settings, Codex's hooks.json / config.toml
+// (commands/library_disk/config.rs) — shown read-only beside the files. Not
 // files: a row is one hook entry or one plugin, its `id` the Library's `path`.
 // The scan is local-only (a hook's command can carry a token), so the kinds
 // are left out in remote mode. Pure helpers of LibraryView.vue and
@@ -68,6 +69,13 @@ export interface ConfigItem {
   error: string | null
   hook: HookInfo | null
   plugin: PluginInfo | null
+  /** Stamped by the Library with the engine whose config was scanned (Claude when absent). */
+  engine?: 'claude' | 'codex'
+}
+
+/** Codex's plugin rows are declarations only: whether it is installed is not known. */
+export function knowsInstall(item: Pick<ConfigItem, 'engine'>): boolean {
+  return item.engine !== 'codex'
 }
 
 /** The row a file gets when it turns every hook off and lists none, told by its id. */
@@ -130,7 +138,8 @@ export function configScanErrorRows(error: string, name: string, source: ConfigS
  * i18n key of the source badge's hint: a Plugins row from the install list (a
  * plugin no settings file sets, or that list's error row) names that list.
  */
-export function sourceHintKey(item: Pick<ConfigItem, 'kind' | 'source' | 'file'>): string {
+export function sourceHintKey(item: Pick<ConfigItem, 'kind' | 'source' | 'file' | 'engine'>): string {
+  if (item.engine === 'codex') return `library.config.sourceHint.codex_${item.source}`
   if (item.kind === 'plugin' && /[\\/]installed_plugins\.json$/.test(item.file)) return 'library.config.sourceHint.installed'
   return `library.config.sourceHint.${item.source}`
 }

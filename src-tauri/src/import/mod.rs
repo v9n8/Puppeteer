@@ -218,7 +218,7 @@ pub fn adapter(id: &str) -> Result<&'static dyn Adapter, String> {
 /// Scan a source, keep the kinds `dest` takes, and flag names already there.
 pub async fn scan(db: &Db, adapter: &dyn Adapter, root: &Path, scope: Scope, ctx: &ScanContext, dest: Dest<'_>) -> ScanReport {
     let mut report = adapter.scan(root, scope, ctx);
-    report.candidates.retain(|c| dest.fills().takes(c.kind));
+    report.candidates.retain(|c| dest.fills().takes(c.kind) && !matches!(dest, Dest::Files(f) if !f.accepts(c)));
     for c in &mut report.candidates {
         c.exists = match dest {
             Dest::Files(files) => apply::file_taken(files, c.kind, &c.name),

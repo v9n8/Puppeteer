@@ -5,8 +5,7 @@
 
 use super::apply::{self, FileDest, Outcome, Pick};
 use super::*;
-use crate::commands::library_disk::{os_trash, LibraryScope};
-use crate::commands::memory::project_root;
+use crate::commands::library_disk::{location, os_trash, LibraryScope};
 use tauri::{AppHandle, Manager, State};
 
 /// A source as the webview names it: HOME (`global`) or a project by id.
@@ -18,8 +17,8 @@ pub struct SourceRef {
     pub project_id: Option<String>,
 }
 
-/// Where an import goes, as the webview names it: the Library's scope (HOME's or a project's
-/// `.claude/` folders), or the MCP list.
+/// Where an import goes, as the webview names it: one engine's Library (Claude when none) in a
+/// scope, or the MCP list.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "into", rename_all = "snake_case")]
 pub enum DestRef {
@@ -27,6 +26,8 @@ pub enum DestRef {
         scope: LibraryScope,
         #[serde(default)]
         project_id: Option<String>,
+        #[serde(default)]
+        engine: Option<String>,
     },
     Mcp,
 }
@@ -93,13 +94,17 @@ async fn root_of(app: &AppHandle, db: &Db, source: &SourceRef) -> Result<PathBuf
     }
 }
 
-/// The `.claude/` folders a Library import writes into: HOME's, or a live project's.
-async fn file_dest(app: &AppHandle, db: &Db, scope: LibraryScope, project_id: Option<&str>) -> Result<FileDest<'static>, String> {
-    let base = match scope {
-        LibraryScope::Global => app.path().home_dir().map_err(|e| e.to_string())?,
-        LibraryScope::Project => project_root(db, project_id.ok_or("A project is required")?).await?,
-    };
-    Ok(FileDest { base, secret: SecretPaths::for_app(app), trash: &os_trash })
+/// The engine a Library import writes for: Claude unless named.
+fn dest_engine(engine: Option<&str>) -> Result<&'static str, String> {
+    engine.map_or(Ok("claude"), location::engine_name)
+}
+
+/// The folders a Library import writes into: one engine's, in HOME or a live project.
+async fn file_dest(app: &AppHandle, db: &Db, scope: LibraryScope, project_id: Option<&str>, engine: Option<&str>) -> Result<FileDest<'static>, String> {
+    let engine = dest_engine(engine)?;
+    let (roots, base) = location::roots(app, db, scope, project_id).await?;
+    let foreign = roots.foreign(&base, scope, engine);
+    Ok(FileDest { base, engine, foreign, secret: SecretPaths::for_app(app), trash: &os_trash })
 }
 
 pub(crate) fn context() -> Result<ScanContext, String> {
@@ -116,11 +121,23 @@ fn offered(source: &SourceRef, dest: &DestRef) -> Result<&'static dyn Adapter, S
     }
 }
 
+/// `engine`: the Library a file import goes to (Claude when none); Codex's takes only skills.
 #[tauri::command]
-pub async fn list_import_sources(app: AppHandle, db: State<'_, Db>, into: ImportInto) -> Result<Vec<ImportSource>, String> {
+pub async fn list_import_sources(
+    app: AppHandle,
+    db: State<'_, Db>,
+    into: ImportInto,
+    engine: Option<String>,
+) -> Result<Vec<ImportSource>, String> {
     crate::features::require(db.inner(), FEATURE).await?;
+    let engine = dest_engine(engine.as_deref())?;
     let home = app.path().home_dir().ok();
-    Ok(detect_sources(home.as_deref(), &projects(db.inner()).await?, &context()?, into))
+    let mut sources = detect_sources(home.as_deref(), &projects(db.inner()).await?, &context()?, into);
+    if into == ImportInto::Library && engine == "codex" {
+        sources.iter_mut().for_each(|s| s.kinds.retain(|k| *k == ImportKind::Skill));
+        sources.retain(|s| !s.kinds.is_empty());
+    }
+    Ok(sources)
 }
 
 #[tauri::command]
@@ -130,8 +147,8 @@ pub async fn scan_import_source(app: AppHandle, db: State<'_, Db>, source: Sourc
     let root = root_of(&app, db.inner(), &source).await?;
     let ctx = context()?;
     let report = match &dest {
-        DestRef::Library { scope, project_id } => {
-            let files = file_dest(&app, db.inner(), *scope, project_id.as_deref()).await?;
+        DestRef::Library { scope, project_id, engine } => {
+            let files = file_dest(&app, db.inner(), *scope, project_id.as_deref(), engine.as_deref()).await?;
             scan(db.inner(), adapter, &root, source.scope, &ctx, Dest::Files(&files)).await
         }
         DestRef::Mcp => scan(db.inner(), adapter, &root, source.scope, &ctx, Dest::Mcp).await,
@@ -162,8 +179,8 @@ pub async fn import_candidates(
     let mut candidates = adapter.scan(&root, source.scope, &context()?).candidates;
     candidates.retain(|c| dest.fills().takes(c.kind));
     let outcomes = match &dest {
-        DestRef::Library { scope, project_id } => {
-            let files = file_dest(&app, db.inner(), *scope, project_id.as_deref()).await?;
+        DestRef::Library { scope, project_id, engine } => {
+            let files = file_dest(&app, db.inner(), *scope, project_id.as_deref(), engine.as_deref()).await?;
             apply::import_files(&files, &candidates, &picks)
         }
         DestRef::Mcp => {
@@ -236,7 +253,10 @@ mod tests {
         let src: SourceRef = serde_json::from_value(serde_json::json!({"adapter": "claude_code", "scope": "project", "project_id": "p1"})).unwrap();
         assert_eq!((src.scope, src.project_id.as_deref()), (Scope::Project, Some("p1")));
         let dest: DestRef = serde_json::from_value(serde_json::json!({"into": "library", "scope": "project", "project_id": "p1"})).unwrap();
-        assert!(matches!(dest, DestRef::Library { scope: LibraryScope::Project, project_id: Some(ref id) } if id == "p1"));
+        assert!(matches!(dest, DestRef::Library { scope: LibraryScope::Project, project_id: Some(ref id), engine: None } if id == "p1"));
+        let dest: DestRef = serde_json::from_value(serde_json::json!({"into": "library", "scope": "global", "engine": "codex"})).unwrap();
+        assert!(matches!(dest, DestRef::Library { engine: Some(ref e), .. } if e == "codex"));
+        assert!(dest_engine(Some("gemini")).is_err());
         let dest: DestRef = serde_json::from_value(serde_json::json!({"into": "mcp"})).unwrap();
         assert_eq!(dest.fills(), ImportInto::Mcp);
         let into: ImportInto = serde_json::from_value(serde_json::json!("library")).unwrap();

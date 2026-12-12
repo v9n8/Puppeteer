@@ -2,6 +2,7 @@
   "title": "Import from other AI tools",
   "refresh": "Refresh",
   "hintLibrary": "Copies rules and skills from another AI tool as files into the folder below. Claude Code and Codex aren't listed: the Library already reads their files.",
+  "hintLibraryCodex": "Copies skill folders from another AI tool into Codex's skills folder below. Rules, commands and agents of other tools have no Codex format here. Claude Code and Codex aren't listed: the Library already reads their files.",
   "hintMcp": "Copies MCP servers from another AI tool's config into Puppeteer's MCP servers.",
   "into": "Writes into",
   "noSourcesLibrary": "No other AI tool with rules or skills to import was found in your home folder or in any project.",

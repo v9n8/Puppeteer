@@ -152,6 +152,11 @@ onMounted(load)
         </Button>
       </div>
 
+      <!-- Both engines' files are one: only its owner saves it (same rule as the Library). -->
+      <Banner v-if="file.linked_into" tone="warning">{{ t('library.memoryLinkedInto', { path: file.linked_into }) }}</Banner>
+      <Banner v-else-if="file.alias_of" tone="info">{{ t('library.memoryAlias', { path: file.alias_of }) }}</Banner>
+      <Banner v-else-if="file.shared_with" tone="warning">{{ t('library.memoryShared', { path: file.shared_with }) }}</Banner>
+
       <Banner v-if="file.managed_blocks.length" tone="info">
         {{ t('memory.managedBlocks', { names: file.managed_blocks.join(', '), count: file.managed_blocks.length }, file.managed_blocks.length) }}
       </Banner>
@@ -169,7 +174,7 @@ onMounted(load)
       </div>
       <div class="flex items-center justify-end gap-2">
         <span v-if="dirty" class="text-2xs text-muted-foreground">{{ t('memory.unsaved') }}</span>
-        <Button size="sm" :disabled="saving || (file.exists && !dirty)" @click="save">
+        <Button size="sm" :disabled="saving || !!file.alias_of || !!file.linked_into || (file.exists && !dirty)" @click="save">
           {{ file.exists ? t('common.save') : t('memory.create') }}
         </Button>
       </div>

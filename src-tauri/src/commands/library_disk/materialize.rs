@@ -11,7 +11,7 @@
 //! user confirmed. It plans again and does only what is both confirmed and still to do, file by
 //! file, logged; the first failure stops it and what was done stays done. Both are local-only.
 
-use super::{in_puppeteer_library, open_entry, open_folder, remove_link, ItemKind, LibraryScope, FOLDERS};
+use super::{in_puppeteer_library, open_entry, open_folder, remove_link, Folder, ItemKind, LibraryScope, FOLDERS};
 use crate::commands::agents_block;
 use crate::commands::files::copy_recursive;
 use crate::commands::memory::write_atomic;
@@ -113,7 +113,9 @@ pub(crate) fn plan(places: &[Place], secret: &SecretPaths) -> Vec<PlannedPlace> 
 
 fn own_links(base: &Path, scope: LibraryScope, secret: &SecretPaths, seen: &mut HashSet<PathBuf>) -> Vec<PlannedLink> {
     let mut out = Vec::new();
-    for folder in FOLDERS.iter().filter(|f| f.in_scope(scope)) {
+    // The folders Puppeteer ever linked into its library: this maintenance keeps their old set.
+    let legacy = |f: &&Folder| f.rel != ".codex/agents" && (scope == LibraryScope::Global || f.rel != ".codex/prompts");
+    for folder in FOLDERS.iter().filter(legacy) {
         let Ok((_, dir)) = open_folder(base, folder, secret) else { continue };
         let Ok(entries) = fs::read_dir(&dir) else { continue };
         let mut names: Vec<(String, String)> = entries

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Right pane of the Library for a hook or a plugin (LH): what Claude Code's
-// settings files declare, read-only. No edit, delete or toggle: the files are
+// Right pane of the Library for a hook or a plugin (LH): what the engine's
+// config files declare (Claude Code's settings, Codex's config), read-only. No edit, delete or toggle: the files are
 // the user's and every session reads them, so the pane says where to change it
 // and shows the file (or the plugin's folder) in Finder.
 import { computed } from 'vue'
@@ -11,7 +11,7 @@ import { Badge, Banner, Button } from '@/components/ui'
 import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
 import { useToast } from '@/composables/useToast'
-import { isHooksOffNotice, pluginPartGroups, pluginState, sourceHintKey, type ConfigItem } from '@/lib/libraryConfig'
+import { isHooksOffNotice, knowsInstall, pluginPartGroups, pluginState, sourceHintKey, type ConfigItem } from '@/lib/libraryConfig'
 import { platformOf, revealLabelKey } from '@/lib/sessionPaths'
 
 const props = defineProps<{
@@ -57,7 +57,7 @@ function revealInstall() {
     </DetailHeader>
 
     <div class="flex shrink-0 items-center gap-1.5 border-b border-border/60 bg-muted/30 px-3 py-1.5">
-      <Badge size="xs" class="shrink-0">{{ t('library.engine.claude') }}</Badge>
+      <Badge size="xs" class="shrink-0">{{ t(`library.engine.${item.engine ?? 'claude'}`) }}</Badge>
       <Badge size="xs" class="shrink-0" :title="t(sourceHintKey(item))">
         {{ t(`library.config.source.${item.source}`) }}
       </Badge>
@@ -66,11 +66,11 @@ function revealInstall() {
         size="xs"
         :tone="state === 'on' ? 'success' : 'neutral'"
         class="shrink-0"
-        :title="t(`library.config.stateHint.${state}`)"
+        :title="t(knowsInstall(item) ? `library.config.stateHint.${state}` : 'library.config.declaredHint')"
       >
         {{ t(`library.config.state.${state}`) }}
       </Badge>
-      <Badge v-if="plugin && !plugin.installed" size="xs" tone="warning" class="shrink-0" :title="t('library.config.notInstalledHint')">
+      <Badge v-if="plugin && knowsInstall(item) && !plugin.installed" size="xs" tone="warning" class="shrink-0" :title="t('library.config.notInstalledHint')">
         {{ t('library.config.notInstalled') }}
       </Badge>
     </div>
@@ -78,7 +78,9 @@ function revealInstall() {
     <Banner v-if="item.error" tone="destructive" class="m-4">{{ item.error }}</Banner>
 
     <div class="min-h-0 flex-1 overflow-auto px-5">
-      <Banner tone="info" class="mt-4 text-xs">{{ t('library.config.readOnly') }}</Banner>
+      <Banner tone="info" class="mt-4 text-xs">
+        {{ t(item.engine === 'codex' ? 'library.config.readOnlyCodex' : 'library.config.readOnly') }}
+      </Banner>
 
       <template v-if="hook">
         <Banner v-if="hook.all_disabled" tone="warning" class="mt-3 text-xs">{{ t('library.config.allDisabled') }}</Banner>

@@ -6,7 +6,7 @@ import { DISK_ITEM_KINDS } from '../libraryDisk.ts'
 import { kindCounts, libraryKinds, pickTab, projectListCollapsed, tabRows } from '../libraryTabs.ts'
 
 /** A project's file kinds and Memory, as the Library lists them in remote mode. */
-const PROJECT_ITEM_KINDS = libraryKinds('project', true)
+const PROJECT_ITEM_KINDS = libraryKinds(true)
 
 const item = (kind, name, engine = 'claude', description = '') => ({
   kind, name, engine, description, path: `/h/${engine}/${kind}/${name}`, status: 'file',

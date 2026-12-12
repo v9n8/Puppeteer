@@ -1,11 +1,11 @@
 //! Copying picked candidates (UX-56): rules, skills, agents and commands become files in the
-//! `.claude/` folders of HOME or a project, MCP servers go into the MCP list through its own
-//! create path. A pick that fails is reported and the others still run.
+//! `.claude/` folders of HOME or a project (Codex's library takes skill folders only), MCP
+//! servers go into the MCP list through its own create path. A pick that fails is reported and
+//! the others still run; an overwrite keeps the old entry until the new one is in place.
 
 use super::{name_taken, with_frontmatter_name, Candidate, ImportKind, Payload};
-use crate::commands::library_disk::{claude_folder, remove_link, ItemKind, Trash};
+use crate::commands::library_disk::{import_folder, replace, ItemKind};
 use crate::commands::mcp::{self, McpServerExport};
-use crate::commands::memory::write_atomic;
 use crate::commands::skills;
 use crate::db::Db;
 use crate::remote::guard::SecretPaths;
@@ -59,9 +59,13 @@ pub struct Outcome {
     pub message: Option<String>,
 }
 
-/// The `.claude/` folders an import writes files into: HOME's (Global) or a project's.
+/// The library an import writes files into: one engine's, in HOME (Global) or a project.
 pub struct FileDest<'a> {
     pub base: PathBuf,
+    /// `claude` or `codex`.
+    pub engine: &'static str,
+    /// Where the destination folder must not lead: another engine's or project's library.
+    pub foreign: Vec<PathBuf>,
     pub secret: SecretPaths,
     /// Where an overwritten file or skill folder goes (the OS trash in the app). `Sync`: a scan
     /// holds it across awaits.
@@ -109,10 +113,23 @@ fn free_entry(dir: &Path, kind: ItemKind, base: &str) -> String {
     }
 }
 
+impl FileDest<'_> {
+    /// Whether this library takes the candidate: Codex only a skill folder.
+    pub(crate) fn accepts(&self, cand: &Candidate) -> bool {
+        self.engine == "claude" || matches!(cand.payload, Payload::SkillDir(_))
+    }
+
+    /// The real folder of `kind`, when it lies in this library.
+    fn folder(&self, kind: ItemKind, create: bool) -> Result<PathBuf, String> {
+        // Each part is checked before anything is made in it.
+        import_folder(&self.base, self.engine, kind, &self.secret, &self.foreign, create)
+    }
+}
+
 /// Whether `dest`'s folder for `kind` already has `name`. Nothing is created.
 pub(crate) fn file_taken(dest: &FileDest, kind: ImportKind, name: &str) -> bool {
     let Some(kind) = item_kind(kind) else { return false };
-    claude_folder(&dest.base, kind, &dest.secret, false).is_ok_and(|dir| taken(&dir, &entry_name(kind, name)).is_some())
+    dest.folder(kind, false).is_ok_and(|dir| taken(&dir, &entry_name(kind, name)).is_some())
 }
 
 /// The names every library accepts, as `import::library_name` makes them: a name becomes a path.
@@ -154,61 +171,69 @@ pub fn import_files(dest: &FileDest, candidates: &[Candidate], picks: &[Pick]) -
 
 fn import_file(dest: &FileDest, cand: &Candidate, pick: &Pick) -> Result<(Status, String), String> {
     let kind = item_kind(cand.kind).ok_or("an MCP server is imported into the MCP list, not as a file")?;
+    if !dest.accepts(cand) {
+        return Err(format!("the {} library takes only skill folders", dest.engine));
+    }
     let wanted = pick.name.clone().unwrap_or_else(|| cand.name.clone());
     if !valid_name(&wanted) {
         return Err(format!("\"{wanted}\" is not a valid name: use only letters, digits, - and _"));
     }
-    let dir = claude_folder(&dest.base, kind, &dest.secret, true)?;
+    let dir = dest.folder(kind, true)?;
+    let mut replaced = None;
     let name = match (taken(&dir, &entry_name(kind, &wanted)), pick.on_conflict) {
         (None, _) => wanted,
         (Some(_), OnConflict::Skip) => return Ok((Status::Skipped, wanted)),
         (Some(_), OnConflict::Rename) => free_entry(&dir, kind, &wanted),
         (Some(existing), OnConflict::Overwrite) => {
-            clear(&existing, cand, dest.trash)?;
+            not_the_source(&existing, cand)?;
+            replaced = Some(existing);
             wanted
         }
     };
     let at = dir.join(entry_name(kind, &name));
-    match &cand.payload {
-        Payload::Text(content) => {
-            // A renamed agent must not keep the name the tool knows the original by.
-            let content = if kind == ItemKind::Agent { with_frontmatter_name(content, &name) } else { content.clone() };
-            write_atomic(&at, content.as_bytes()).map_err(|e| format!("{}: {}", at.display(), e))?;
-        }
-        Payload::SkillDir(src) => write_skill(&dir, &at, &skill_files(src, &name)?)?,
+    // Read before anything moves: a source that can't be read leaves the destination alone.
+    let staged = match &cand.payload {
+        // A renamed agent must not keep the name the tool knows the original by.
+        Payload::Text(content) if kind == ItemKind::Agent => Staged::Text(with_frontmatter_name(content, &name)),
+        Payload::Text(content) => Staged::Text(content.clone()),
+        Payload::SkillDir(src) => Staged::Skill(skill_files(src, &name)?),
         Payload::Mcp(_) => return Err("candidate and payload do not match".to_string()),
-    }
+    };
+    replace::install(&at, replaced.as_deref(), dest.trash, |new| {
+        match &staged {
+            Staged::Text(text) => fs::write(new, text),
+            Staged::Skill(files) => write_skill(new, files),
+        }
+        .map_err(|e| format!("{}: {}", at.display(), e))
+    })?;
     Ok((Status::Imported, name))
 }
 
-/// Make room for an overwrite: a link is removed (never what it points at), anything else goes
-/// to the trash. Refused when it is, or holds, what is being imported: a tool's folder linked
-/// into `.claude/` is never touched.
-fn clear(existing: &Path, cand: &Candidate, trash: Trash) -> Result<(), String> {
+/// What an import writes, read from the source before the destination changes.
+enum Staged {
+    Text(String),
+    Skill(Vec<(PathBuf, Vec<u8>)>),
+}
+
+/// Refuse to overwrite what is, or holds, what is being imported: a tool's folder linked into
+/// the library is never touched.
+fn not_the_source(existing: &Path, cand: &Candidate) -> Result<(), String> {
     if let (Ok(real), Ok(source)) = (fs::canonicalize(existing), fs::canonicalize(&cand.origin)) {
         if source.starts_with(&real) {
             return Err(format!("{} is what is being imported, so it is not overwritten", existing.display()));
         }
     }
-    if fs::symlink_metadata(existing).is_ok_and(|m| m.file_type().is_symlink()) { remove_link(existing) } else { trash(existing) }
+    Ok(())
 }
 
-/// Write a skill's files as the folder `at`, through a hidden folder renamed into place, so a
-/// failure leaves no half skill (a scan skips dot entries).
-fn write_skill(dir: &Path, at: &Path, files: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
-    let tmp = dir.join(format!(".import-{}.tmp", uuid::Uuid::new_v4()));
-    let result = (|| {
-        for (rel, data) in files {
-            let path = tmp.join(rel);
-            fs::create_dir_all(path.parent().unwrap_or(&tmp))?;
-            fs::write(&path, data)?;
-        }
-        fs::rename(&tmp, at)
-    })();
-    if result.is_err() {
-        let _ = fs::remove_dir_all(&tmp);
+/// Write a skill's files as the folder `at` (a staging path [`replace::install`] moves in place).
+fn write_skill(at: &Path, files: &[(PathBuf, Vec<u8>)]) -> std::io::Result<()> {
+    for (rel, data) in files {
+        let path = at.join(rel);
+        fs::create_dir_all(path.parent().unwrap_or(at))?;
+        fs::write(&path, data)?;
     }
-    result.map_err(|e| format!("{}: {}", at.display(), e))
+    fs::create_dir_all(at)
 }
 
 /// Import each MCP pick from `candidates` (a fresh scan of the source) into the MCP list.
@@ -363,7 +388,7 @@ mod tests {
 
         fn files(&self) -> FileDest<'_> {
             let secret = SecretPaths::new(Some(&self.path("home")), Some(&self.ctx.library_root));
-            FileDest { base: self.dest.clone(), secret, trash: &*self.trash }
+            FileDest { base: self.dest.clone(), engine: "claude", foreign: Vec::new(), secret, trash: &*self.trash }
         }
 
         /// As `import_candidates` does for the Library: from the adapter's own scan.

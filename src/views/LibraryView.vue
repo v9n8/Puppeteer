@@ -1,19 +1,21 @@
 <script setup lang="ts">
 // Library (UX-54, D1/D8/D9): the skills, rules, commands and agents the CLIs
-// read, straight from the disk (commands/library_disk.rs) — Global is HOME's
-// folders, a project's tab its own. Replaces the Skills, Rules, Agents,
+// read, straight from the disk (commands/library_disk.rs) — one engine's
+// library (Claude or Codex) in Global or in one project, each listing and
+// changing only what that engine reads there. Replaces the Skills, Rules, Agents,
 // Commands and Import screens; listed, created from a template (V3-50), edited,
 // deleted, duplicated from a project to Global, or imported from another AI
 // tool as files into the tab's `.claude/` folders (UX-56), or the links
-// Puppeteer made into its old library turned into files (UX-58). A project's tab
-// also lists its Memory (CLAUDE.md / AGENTS.md, UX-55/D12), through memory_*
+// Puppeteer made into its old library turned into files (UX-58). Each library
+// also lists its Memory file (CLAUDE.md / AGENTS.md, UX-55/D12), through memory_*
 // because the file may not exist yet: opening it shows an empty editor, a save
-// creates it. Hooks and plugins (LH) are what Claude Code's settings files
+// creates it. Hooks and plugins (LH) are what the engine's config files
 // declare, listed beside the files and shown read-only (library_config_scan,
 // local-only, so not in remote mode); a row's `id` stands in for the path.
 //
 // The place lives in the URL query (lib/libraryDisk `libraryQuery`), so a link
-// can open a project's tab or one file.
+// can open a library or one file. A response for a library the screen has
+// since left (`locationKey`) is dropped.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -42,15 +44,15 @@ import { isRemoteMode } from '@/lib/ipc/remote'
 import { IMPORT_FEATURE, type ImportDest } from '@/lib/configImport'
 import { selectedProjectId } from '@/lib/projectList'
 import {
-  CMD_LIBRARY_DELETE, CMD_LIBRARY_DUPLICATE, CMD_LIBRARY_SCAN, deletesLink,
-  isLibraryExists, libraryPlace, libraryQuery, memoryItem, memoryKindOf,
-  type DiskItem, type DiskRow, type LibraryItemKind, type LibraryPlace, type LibraryScope,
+  CMD_LIBRARY_DELETE, CMD_LIBRARY_DUPLICATE, CMD_LIBRARY_SCAN, LIBRARY_ENGINES, deletesLink,
+  isLibraryExists, libraryPlace, libraryQuery, locationArgs, memoryItem, memoryKindFor, memoryKindOf,
+  type DiskItem, type DiskRow, type LibraryEngine, type LibraryItemKind, type LibraryLocation, type LibraryPlace, type LibraryScope,
 } from '@/lib/libraryDisk'
 import {
   CMD_LIBRARY_CONFIG_SCAN, configRows, configScanErrorRows, isConfigKind, type ConfigItem, type ConfigRow,
 } from '@/lib/libraryConfig'
 import { LIBRARY_NARROW_QUERY, kindCounts, libraryKinds, pickTab, projectListCollapsed, tabRows } from '@/lib/libraryTabs'
-import { CMD_MEMORY_READ, PROJECT_MEMORY_KINDS, type MemoryFile, type MemoryTarget } from '@/lib/memoryFiles'
+import { CMD_MEMORY_READ, memoryTarget, type MemoryFile, type MemoryTarget } from '@/lib/memoryFiles'
 
 defineOptions({ name: 'LibraryView' })
 
@@ -58,10 +60,13 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const projectsStore = useProjectsStore()
+/** A link naming only an item path needs the projects to tell whose item it is. */
+const projectsReady = projectsStore.fetchProjects()
 const { confirm } = useConfirm()
 const { toast } = useToast()
 
 const scope = ref<LibraryScope>('global')
+const engine = ref<LibraryEngine>('claude')
 /** The project tab's pick; kept while on Global so coming back returns to it. */
 const projectId = ref<string | null>(null)
 const selectedPath = ref<string | null>(null)
@@ -76,6 +81,15 @@ const scopeOptions = computed(() => [
   { value: 'global' as const, label: t('library.tabGlobal') },
   { value: 'project' as const, label: t('library.tabProject') },
 ])
+const engineOptions = computed(() => LIBRARY_ENGINES.map((e) => ({ value: e, label: t(`library.engine.${e}`) })))
+
+/** The library shown: what every command takes with a path. */
+const location = computed<LibraryLocation>(() => ({ scope: scope.value, engine: engine.value, projectId: activeProjectId.value }))
+/** Tells a response for the library on screen from one for a library left since. */
+function keyOf(loc: LibraryLocation): string {
+  return `${loc.engine}|${loc.scope}|${loc.projectId ?? ''}`
+}
+const locationKey = computed(() => keyOf(location.value))
 
 const LIBRARY_LIST_KEY = 'puppeteer.library.collapsed'
 const COLLAPSED_KEY = 'puppeteer.library.projectsCollapsed'
@@ -119,7 +133,7 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 const search = ref('')
 const remote = isRemoteMode()
-const kinds = computed(() => libraryKinds(scope.value, remote))
+const kinds = computed(() => libraryKinds(remote, engine.value))
 const kind = ref<LibraryItemKind>('skill')
 /** Every row's kind and id, files and config alike: what the counts and the tab pick go by. */
 const allEntries = computed(() => [...items.value, ...configItems.value.map((c) => ({ kind: c.kind, path: c.id }))])
@@ -129,10 +143,10 @@ const rows = computed<(DiskRow | ConfigRow)[]>(() =>
 )
 // The selected file's kind opens first, then the tab in use while it has items (lib/libraryTabs).
 watch([allEntries, selectedPath, kinds], () => {
+  // Rows cleared for a new library's scan: keep the tab until its rows arrive.
+  if (loading.value && allEntries.value.length === 0) return
   kind.value = pickTab(allEntries.value, kinds.value, selectedPath.value, kind.value)
 }, { immediate: true })
-/** Set by a link to Global's Memory tab (there is none): says where that memory lives. */
-const globalMemoryLink = ref(false)
 // None while the first scan runs, so the list shows its skeleton rather than an empty tab.
 const groups = computed(() =>
   (loading.value && allEntries.value.length === 0) || rows.value.length === 0
@@ -147,9 +161,7 @@ const tabEmpty = computed(() => {
 const selectedItem = computed(() => items.value.find((i) => i.path === selectedPath.value) ?? null)
 const selectedConfig = computed(() => configItems.value.find((c) => c.id === selectedPath.value) ?? null)
 const selectedMemory = computed<MemoryTarget | null>(() =>
-  selectedItem.value?.kind === 'memory' && activeProjectId.value
-    ? { kind: memoryKindOf(selectedItem.value), project_id: activeProjectId.value }
-    : null,
+  selectedItem.value?.kind === 'memory' ? memoryTarget(memoryKindOf(selectedItem.value), activeProjectId.value) : null,
 )
 const detailRef = ref<InstanceType<typeof LibraryEntryDetail> | null>(null)
 
@@ -166,18 +178,21 @@ async function scan() {
     return
   }
   loading.value = true
+  const loc = location.value
+  const args = locationArgs(loc)
   try {
     const [disk, memory, config] = await Promise.all([
-      invoke<DiskItem[]>(CMD_LIBRARY_SCAN, { scope: scope.value, projectId: pid }),
-      pid ? scanMemory(pid) : [],
+      invoke<DiskItem[]>(CMD_LIBRARY_SCAN, args),
+      scanMemory(loc),
       // Its failure shows in its own tabs and leaves the files listed.
       remote
         ? []
-        : invoke<ConfigItem[]>(CMD_LIBRARY_CONFIG_SCAN, { scope: scope.value, projectId: pid }).catch((e) =>
-            configScanErrorRows(String(e), t('library.config.scanFailed'), pid ? 'project' : 'user'),
+        : invoke<ConfigItem[]>(CMD_LIBRARY_CONFIG_SCAN, args).then(
+            (rows) => rows.map((c) => ({ ...c, engine: loc.engine })),
+            (e) => configScanErrorRows(String(e), t(loc.engine === 'codex' ? 'library.config.scanFailedCodex' : 'library.config.scanFailed'), pid ? 'project' : 'user'),
           ),
     ])
-    const list = [...disk, ...memory]
+    const list = [...disk, memory]
     if (seq !== scanSeq) return
     items.value = list
     configItems.value = config
@@ -195,39 +210,42 @@ async function scan() {
   }
 }
 
-/** The project's memory files, a row each, there or not (a failed read shows on its row). */
-function scanMemory(pid: string): Promise<DiskItem[]> {
-  const root = projectsStore.projects.find((p) => p.id === pid)?.path ?? ''
-  return Promise.all(
-    PROJECT_MEMORY_KINDS.map((kind) =>
-      invoke<MemoryFile>(CMD_MEMORY_READ, { target: { kind, project_id: pid } }).then(
-        (file) => memoryItem(kind, root, file),
-        (e) => memoryItem(kind, root, String(e)),
-      ),
-    ),
+/** The library's memory file, a row there or not (a failed read shows on its row). */
+function scanMemory(loc: LibraryLocation): Promise<DiskItem> {
+  const kind = memoryKindFor(loc.engine, loc.scope)
+  const root = projectsStore.projects.find((p) => p.id === loc.projectId)?.path ?? ''
+  const target = memoryTarget(kind, loc.projectId)
+  if (!target) return Promise.resolve(memoryItem(kind, root, t('library.noProjects')))
+  return invoke<MemoryFile>(CMD_MEMORY_READ, { target }).then(
+    (file) => memoryItem(kind, root, file),
+    (e) => memoryItem(kind, root, String(e)),
   )
 }
 
-watch([scope, activeProjectId], () => void scan())
+// Another library: its predecessor's rows go at once, so none can be opened under the new label.
+watch(locationKey, () => {
+  items.value = []
+  configItems.value = []
+  void scan()
+})
 
 async function refresh() {
   await Promise.all([scan(), scope.value === 'project' ? projectsStore.fetchProjects() : null])
 }
 
 onMounted(() => {
-  void projectsStore.fetchProjects()
   void scan()
 })
 
 // ── Place (URL query) ───────────────────────────────────────────────────────
 
 function current(): LibraryPlace {
-  return { scope: scope.value, projectId: activeProjectId.value, path: selectedPath.value }
+  return { ...location.value, path: selectedPath.value }
 }
 
 function setPlace(next: Partial<LibraryPlace>) {
-  globalMemoryLink.value = false
   if (next.scope !== undefined) scope.value = next.scope
+  if (next.engine !== undefined) engine.value = next.engine
   if (next.projectId !== undefined) projectId.value = next.projectId
   if (next.path !== undefined) selectedPath.value = next.path
   void router.replace({ query: libraryQuery(current()) })
@@ -252,6 +270,10 @@ function selectScope(next: LibraryScope) {
   if (next !== scope.value) void go({ scope: next, path: null })
 }
 
+function selectEngine(next: LibraryEngine) {
+  if (next !== engine.value) void go({ engine: next, path: null })
+}
+
 function selectProject(id: string) {
   if (id !== activeProjectId.value) void go({ projectId: id, path: null })
 }
@@ -260,27 +282,35 @@ function selectItem(path: string) {
   if (path !== selectedPath.value) void go({ path })
 }
 
+/** An item of another library than the link selects was dropped: the URL says so too. */
+function dropForeignPath(query: Record<string, unknown>, want: LibraryPlace) {
+  if (query.path && !want.path) void router.replace({ query: libraryQuery(current()) })
+}
+
 // A link (or Back) asks for another place: unsaved edits are confirmed, declining restores the URL.
 watch(
   () => route.query,
   async (query) => {
     if (route.path !== '/library') return
-    const want = libraryPlace(query)
+    if (typeof query.path === 'string' && query.path) await projectsReady
+    const want = libraryPlace(query, projectsStore.projects)
+    // A link to a library's Memory file (Settings › AI › Memory): its tab.
+    if (query.kind === 'memory') kind.value = 'memory'
     const same =
       want.scope === scope.value &&
+      want.engine === engine.value &&
       want.path === selectedPath.value &&
       (want.scope === 'global' || want.projectId === null || want.projectId === activeProjectId.value)
-    // Set before the `same` check: a fresh visit to the link is already "the same place".
-    globalMemoryLink.value = want.scope === 'global' && query.kind === 'memory'
-    if (same) return
+    if (same) return dropForeignPath(query, want)
     if (!(await confirmDiscard())) {
-      globalMemoryLink.value = false
       void router.replace({ query: libraryQuery(current()) })
       return
     }
     scope.value = want.scope
+    engine.value = want.engine
     if (want.projectId) projectId.value = want.projectId
     selectedPath.value = want.path
+    dropForeignPath(query, want)
   },
   { immediate: true },
 )
@@ -300,7 +330,14 @@ function onSaved(file: { path: string; hash: string | null }) {
   it.missing = false
 }
 
+/** Whether the screen still shows the library `key` named when an action started. */
+function stillAt(key: string): boolean {
+  return key === locationKey.value
+}
+
 async function remove(item: DiskItem) {
+  const key = locationKey.value
+  const args = locationArgs(location.value)
   const link = deletesLink(item)
   const message = link
     ? t('library.deleteLinkMessage', { path: item.entry, target: item.link_target ?? '' })
@@ -313,8 +350,9 @@ async function remove(item: DiskItem) {
   if (!ok) return
   deleting.value = true
   try {
-    await invoke(CMD_LIBRARY_DELETE, { path: item.path })
+    await invoke(CMD_LIBRARY_DELETE, { ...args, path: item.path })
     toast.success(link ? t('library.linkRemoved') : t('library.movedToTrash'))
+    if (!stillAt(key)) return
     // Its unsaved edits go with it: the delete was confirmed.
     setPlace({ path: null })
     await scan()
@@ -326,7 +364,8 @@ async function remove(item: DiskItem) {
 }
 
 async function duplicate(item: DiskItem) {
-  const run = (overwrite: boolean) => invoke<DiskItem>(CMD_LIBRARY_DUPLICATE, { path: item.path, overwrite })
+  const args = locationArgs(location.value)
+  const run = (overwrite: boolean) => invoke<DiskItem>(CMD_LIBRARY_DUPLICATE, { ...args, path: item.path, overwrite })
   duplicating.value = true
   try {
     let copy: DiskItem
@@ -355,11 +394,14 @@ async function duplicate(item: DiskItem) {
 // Writes a file every session reads: local-only.
 const canCreate = computed(() => !isRemoteMode() && (scope.value === 'global' || !!activeProjectId.value))
 const activeProject = computed(() => projectsStore.projects.find((p) => p.id === activeProjectId.value) ?? null)
-const newPlace = computed(() => (scope.value === 'global' ? t('library.tabGlobal') : (activeProject.value?.name ?? '')))
+/** "Global", or the selected project's name. */
+const placeLabel = computed(() => (scope.value === 'global' ? t('library.tabGlobal') : (activeProject.value?.name ?? '')))
+const newPlace = computed(() => t('library.context', { engine: t(`library.engine.${engine.value}`), place: placeLabel.value }))
 /** The item just created: its pane opens in the Editor. */
 const createdPath = ref<string | null>(null)
 
-async function onCreated(created: DiskItem) {
+async function onCreated(created: DiskItem, at: LibraryLocation) {
+  if (!stillAt(keyOf(at))) return
   await scan()
   createdPath.value = created.path
   await go({ path: created.path })
@@ -371,11 +413,14 @@ const features = useFeaturesStore()
 // Reads this machine's tool configs and writes files: local-only.
 const canImport = computed(() => !isRemoteMode() && features.isOn(IMPORT_FEATURE))
 const importOpen = ref(false)
-const importDest = computed<ImportDest>(() => ({ into: 'library', scope: scope.value, project_id: activeProjectId.value }))
+const importDest = computed<ImportDest>(() => ({
+  into: 'library', scope: scope.value, project_id: activeProjectId.value, engine: engine.value,
+}))
 const importDestLabel = computed(() => {
-  if (scope.value === 'global') return '~/.claude/'
-  const root = projectsStore.projects.find((p) => p.id === activeProjectId.value)?.path ?? ''
-  return `${root}/.claude/`
+  const root = scope.value === 'global' ? '~' : (activeProject.value?.path ?? '')
+  // Codex's library takes imported skill folders only.
+  const folder = engine.value === 'codex' ? '.agents/skills/' : '.claude/'
+  return `${t(`library.engine.${engine.value}`)} · ${placeLabel.value} · ${root}/${folder}`
 })
 
 // ── Links into the old library → files (UX-58) ─────────────────────────────
@@ -394,7 +439,15 @@ const emptyTitle = computed(() => {
   <div class="flex h-full flex-col overflow-hidden">
     <PageHeader :title="t('library.title')">
       <template #actions>
-        <SegmentedControl :model-value="scope" :options="scopeOptions" :stretch="false" @update:model-value="selectScope" />
+        <SegmentedControl
+          :model-value="engine"
+          :options="engineOptions"
+          :stretch="false"
+          :aria-label="t('library.engineSelect')"
+          data-testid="library-engine"
+          @update:model-value="selectEngine"
+        />
+        <SegmentedControl :model-value="scope" :options="scopeOptions" :stretch="false" data-testid="library-scope" @update:model-value="selectScope" />
         <Button
           v-if="canImport"
           variant="ghost"
@@ -444,6 +497,9 @@ const emptyTitle = computed(() => {
         :style="{ width: `${listPane.width.value}px` }"
       >
         <div v-if="scope === 'global' || activeProjectId" class="shrink-0 px-4">
+          <p class="truncate pt-2 text-xs text-muted-foreground" data-testid="library-context" :title="newPlace">
+            {{ newPlace }}
+          </p>
           <LibraryKindTabs v-model="kind" :kinds="kinds" :counts="counts" />
           <SkillProposals v-if="kind === 'skill' || kind === 'rule'" :kind="kind" @applied="refresh" />
         </div>
@@ -466,10 +522,8 @@ const emptyTitle = computed(() => {
         >
           <template #add>
             <LibraryNewMenu
-              :scope="scope"
-              :project-id="activeProjectId"
+              :location="location"
               :place="newPlace"
-              :default-engine="activeProject?.session_defaults?.engine"
               @created="onCreated"
             />
           </template>
@@ -485,6 +539,9 @@ const emptyTitle = computed(() => {
                   {{ row.item.name }}
                 </span>
                 <span v-if="row.item.error" class="shrink-0 text-destructive" :title="row.item.error">
+                  <AlertCircle class="h-3.5 w-3.5" />
+                </span>
+                <span v-else-if="row.item.warning" class="shrink-0 text-warning" :title="row.item.warning" data-testid="library-row-warning">
                   <AlertCircle class="h-3.5 w-3.5" />
                 </span>
               </span>
@@ -521,12 +578,13 @@ const emptyTitle = computed(() => {
         />
       </div>
 
-      <LibraryConfigDetail v-if="selectedConfig" :key="selectedConfig.id" :item="selectedConfig" />
+      <LibraryConfigDetail v-if="selectedConfig" :key="`${locationKey}|${selectedConfig.id}`" :item="selectedConfig" />
       <LibraryEntryDetail
         v-else-if="selectedItem"
         ref="detailRef"
-        :key="selectedItem.path"
+        :key="`${locationKey}|${selectedItem.path}`"
         :item="selectedItem"
+        :location="location"
         :memory="selectedMemory"
         :can-duplicate="scope === 'project'"
         :deleting="deleting"
@@ -536,11 +594,7 @@ const emptyTitle = computed(() => {
         @delete="selectedItem && remove(selectedItem)"
         @duplicate="selectedItem && duplicate(selectedItem)"
       />
-      <DetailEmpty
-        v-else
-        :icon="Library"
-        :text="globalMemoryLink ? t('library.globalNoMemory') : t('library.noSelection')"
-      />
+      <DetailEmpty v-else :icon="Library" :text="t('library.noSelection')" />
     </div>
 
     <ConfigImportDialog

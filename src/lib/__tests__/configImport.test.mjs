@@ -8,6 +8,7 @@ import {
   candidateSections,
   conflictOf,
   countOutcomes,
+  importHintKey,
   importReady,
   initialChoices,
   nameError,
@@ -188,4 +189,10 @@ test('countOutcomes reads the import result', () => {
     { id: 'e', kind: null, status: 'failed', name: null, message: 'not found in the source any more' },
   ]
   assert.deepEqual(countOutcomes(outcomes), { imported: 2, skipped: 1, failed: 2 })
+})
+
+test('importHintKey: Codex\'s library hint says skill folders only', () => {
+  assert.equal(importHintKey({ into: 'mcp' }), 'configImport.hintMcp')
+  assert.equal(importHintKey({ into: 'library', scope: 'global', project_id: null, engine: 'claude' }), 'configImport.hintLibrary')
+  assert.equal(importHintKey({ into: 'library', scope: 'project', project_id: 'p1', engine: 'codex' }), 'configImport.hintLibraryCodex')
 })

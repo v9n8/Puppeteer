@@ -11,7 +11,7 @@
 //! credential store, as the Library's folders ([`super::folder_allowed`]).
 
 use super::{folder_allowed, read_text, LibraryScope};
-use crate::commands::memory::{hash, project_root};
+use crate::commands::memory::hash;
 use crate::db::Db;
 use crate::remote::guard::{FileId, SecretPaths, SECRET_HOME_FILES, SECRET_HOME_FILE_PREFIXES};
 use serde::Serialize;
@@ -19,8 +19,9 @@ use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 
+mod codex;
 mod plugins;
 pub use plugins::PluginInfo;
 
@@ -330,23 +331,24 @@ pub(crate) fn scan_config_at(home: &Path, project: Option<&Path>, secret: &Secre
     out
 }
 
-/// Local-only: hook commands can carry tokens.
+/// Local-only: hook commands can carry tokens. `engine`: Claude Code's settings (when none) or
+/// Codex's config ([`codex`]).
 #[tauri::command]
 pub async fn library_config_scan(
     app: AppHandle,
     db: State<'_, Db>,
     scope: LibraryScope,
     project_id: Option<String>,
+    engine: Option<String>,
 ) -> Result<Vec<ConfigItem>, String> {
-    let home = app.path().home_dir().map_err(|e| e.to_string())?;
-    let project = match scope {
-        LibraryScope::Global => None,
-        LibraryScope::Project => {
-            Some(project_root(db.inner(), project_id.as_deref().ok_or("A project is required")?).await?)
-        }
-    };
-    let secret = SecretPaths::for_app(&app);
-    super::blocking(move || Ok(scan_config_at(&home, project.as_deref(), &secret))).await
+    let engine = engine.as_deref().map(super::location::engine_name).transpose()?;
+    let (roots, base) = super::location::roots(&app, db.inner(), scope, project_id.as_deref()).await?;
+    if engine == Some("codex") {
+        let base = if scope == LibraryScope::Global { roots.codex.clone() } else { base };
+        return super::blocking(move || Ok(codex::scan_codex_config_at(&base, scope, &roots.secret))).await;
+    }
+    let project = (scope == LibraryScope::Project).then_some(base);
+    super::blocking(move || Ok(scan_config_at(&roots.home, project.as_deref(), &roots.secret))).await
 }
 
 #[cfg(test)]
