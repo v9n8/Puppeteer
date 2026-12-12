@@ -65,13 +65,17 @@ test('the project page saves what a pick stores and passes each select\'s starre
   assert.match(src, /\(own\.value\[field\]\?\.trim\(\) \|\| null\) === next\) return/)
   for (const [field, starred] of [
     ['engine', 'global.engine'],
-    ['model_claude', 'global.models.claude'],
-    ['model_codex', 'global.models.codex'],
+    // A model's ★ is what the project inherits from its own source's eligible list.
+    ['model_claude', "inherited('claude')"],
+    ['model_codex', "inherited('codex')"],
     ['permission_mode', 'global.permissionMode'],
     ['effort', 'global.effort'],
     ['style', 'globalStyle'],
   ]) {
     assert.ok(src.includes(`save('${field}', $event, ${starred})`), field)
+  }
+  for (const engine of ['claude', 'codex']) {
+    assert.match(src, new RegExp(`projectDefaultSelect\\(options, keptModel\\(options, own\\.value\\.model_${engine}\\), inherited\\('${engine}'\\)\\)`), engine)
   }
   // No pick is saved before the global settings (and so the ★) are known.
   assert.match(src, /starred: string\) \{\n  if \(!appSettings\.settings\) return\n/)

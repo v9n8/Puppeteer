@@ -1,0 +1,67 @@
+use super::*;
+use crate::commands::models::fixtures::{add_account, memory_db, scanned, set};
+use crate::remote::protocol::StreamPayload;
+
+#[tokio::test]
+async fn legacy_rows_offer_the_controller_nothing() {
+    let db = memory_db().await;
+    set(&db, "codex_models_cache_by_account", r#"{"default":{"account_key":"default","account_label":"Global","source":"codex debug models","refreshed_at":"t","models":[{"value":"gpt-5.5","label":"gpt-5.5","description":null}],"error":null,"error_at":null}}"#).await;
+    let frame = catalog_frame(&db).await.unwrap();
+    assert!(frame.engines.is_empty());
+    assert!(frame.codex_models.is_empty());
+    assert!(frame.model_sources.is_empty());
+    assert_eq!(frame.default_engine.as_deref(), Some("claude"));
+}
+
+#[tokio::test]
+async fn the_frame_carries_verified_sources_defaults_and_project_overrides() {
+    let db = memory_db().await;
+    add_account(&db, "claude", "a1", true).await;
+    add_account(&db, "claude", "a2", false).await;
+    scanned(&db, "claude", &["claude-opus-5-5[1m]", "claude-opus-5-5"], Some("claude-opus-5-5")).await;
+    scanned(&db, "codex", &["gpt-6.2-sol"], None).await;
+    set(&db, "enabled_models", r#"{"claude":["claude-opus-5-5"],"codex":null}"#).await;
+    sqlx::query(
+        "INSERT INTO projects (id, name, path, created_at, default_engine_override, default_model_claude, claude_account_id) VALUES ('p1', 'p', '/p', 'c', 'claude', 'claude-opus-5-5', 'a1')",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p2', 'q', '/q', 'c')").execute(&db).await.unwrap();
+
+    let frame = catalog_frame(&db).await.unwrap();
+    let engines: Vec<_> = frame.engines.iter().map(|e| (e.id.as_str(), e.default_model.as_deref(), e.models.len())).collect();
+    assert_eq!(engines, [("claude", Some("claude-opus-5-5"), 1), ("codex", Some("gpt-6.2-sol"), 1)]);
+    // Rows before the enabled filter, which the controller applies per project.
+    assert_eq!(frame.claude_models.len(), 2);
+    let sources: Vec<_> = frame.model_sources.iter().map(|s| (s.engine.as_str(), s.account_id.as_deref())).collect();
+    assert_eq!(sources, [("claude", Some("a1")), ("claude", Some("a2")), ("codex", None)]);
+    assert_eq!(frame.model_sources[0].reported_default.as_deref(), Some("claude-opus-5-5"));
+    assert_eq!(frame.project_defaults.keys().collect::<Vec<_>>(), ["p1"]);
+    assert_eq!(frame.project_defaults["p1"].claude_account_id.as_deref(), Some("a1"));
+
+    let payload = StreamPayload::EngineModelOptions {
+        engines: frame.engines,
+        claude_models: frame.claude_models,
+        codex_models: frame.codex_models,
+        claude_accounts: Vec::new(),
+        codex_accounts: Vec::new(),
+        enabled_models: None,
+        project_enabled_models: Default::default(),
+        default_permission_mode: None,
+        project_permission_modes: Default::default(),
+        model_sources: frame.model_sources,
+        project_defaults: frame.project_defaults,
+        default_engine: frame.default_engine,
+    };
+    let json = serde_json::to_value(&payload).unwrap();
+    assert_eq!(json["model_sources"][2], serde_json::json!({
+        "engine": "codex", "account_id": null, "models": [{ "value": "gpt-6.2-sol", "label": "gpt-6.2-sol" }],
+        "default_model": "gpt-6.2-sol", "reported_default": null,
+    }));
+    assert_eq!(json["default_engine"], "claude");
+    assert_eq!(json["project_defaults"]["p1"]["model_claude"], "claude-opus-5-5");
+    // An older host's frame still reads, without the new fields.
+    let old: StreamPayload = serde_json::from_value(serde_json::json!({ "kind": "engine_model_options", "engines": [] })).unwrap();
+    assert!(matches!(old, StreamPayload::EngineModelOptions { ref model_sources, default_engine: None, .. } if model_sources.is_empty()));
+}

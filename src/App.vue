@@ -5,6 +5,7 @@ import { type UnlistenFn } from '@tauri-apps/api/event'
 import { useProjectsStore } from '@/stores/projects'
 import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useAppSettingsStore } from '@/stores/appSettings'
+import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
 import { useUILayoutStore } from '@/stores/uiLayout'
 import { useFeaturesStore } from '@/stores/features'
@@ -474,6 +475,8 @@ onMounted(async () => {
   projectsStore.fetchProjects()
   projectsStore.fetchConflicts()
   projectsStore.fetchRuleConflicts()
+  // Asks the host to scan each newly usable model source; account events and focus follow.
+  useModelCatalogStore().ensureLoaded().catch((e) => console.warn('[app] model catalog load failed', e))
   try {
     await appSettings.refresh()
     applyTheme(appSettings.settings?.theme ?? 'system')

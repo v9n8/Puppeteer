@@ -231,6 +231,7 @@ pub async fn delete_codex_account(
     let root = codex_accounts_root(&app)?;
     let deleted = delete_account(db.inner(), &root, &id).await;
     // Even on error: the row may be gone while its home could not be removed.
+    super::models::invalidate(db.inner(), "codex", &id).await?;
     emit_changed(&app, AccountKind::Codex);
     deleted
 }
@@ -419,13 +420,13 @@ where
 
 /// A `codex` command run under the account's home, with the binary found by
 /// the shared Codex lookup (Codex.app's bundled CLI when none is on PATH).
-async fn codex_command(db: &Db, home: &str) -> Result<Command, String> {
+async fn codex_command(db: &Db, home: Option<&str>) -> Result<Command, String> {
     let bin = crate::runs::codex_bin::resolve_codex(&load_codex_path(db).await?).await?.path;
     let mut cmd = Command::new(bin);
     // An npm install is a `#!/usr/bin/env node` script: it needs node on PATH.
     augment_command_path(&mut cmd);
     cmd.hide_console();
-    cmd.env("CODEX_HOME", home);
+    crate::runs::sidecar::apply_codex_home(&mut cmd, home);
     Ok(cmd)
 }
 
@@ -444,7 +445,7 @@ pub async fn login_codex_account(
 ) -> Result<CodexValidation, String> {
     let account = fetch_account(db.inner(), &id).await?;
     prepare_home(Path::new(&account.home_dir), global_codex_home().as_deref())?;
-    let mut cmd = codex_command(db.inner(), &account.home_dir).await?;
+    let mut cmd = codex_command(db.inner(), Some(&account.home_dir)).await?;
 
     let cancel = Arc::new(tokio::sync::Notify::new());
     {
@@ -508,6 +509,7 @@ pub async fn login_codex_account(
         });
     }
 
+    super::models::invalidate(db.inner(), "codex", &id).await?;
     let validation = validate_codex_account_inner(db.inner(), &id).await;
     emit_changed(&app, AccountKind::Codex);
     validation
@@ -524,15 +526,17 @@ pub async fn cancel_codex_account_login(id: String) -> Result<(), String> {
 /// Ask `codex login status` whether the account is signed in, and store the
 /// answer (the list shows the last one).
 #[tauri::command]
-pub async fn validate_codex_account(db: State<'_, Db>, id: String) -> Result<CodexValidation, String> {
-    validate_codex_account_inner(db.inner(), &id).await
+pub async fn validate_codex_account(app: AppHandle, db: State<'_, Db>, id: String) -> Result<CodexValidation, String> {
+    let validation = validate_codex_account_inner(db.inner(), &id).await?;
+    if !validation.logged_in {
+        super::models::invalidate(db.inner(), "codex", &id).await?;
+    }
+    emit_changed(&app, AccountKind::Codex);
+    Ok(validation)
 }
 
-pub async fn validate_codex_account_inner(db: &Db, id: &str) -> Result<CodexValidation, String> {
-    let account = fetch_account(db, id).await?;
-    let home = Path::new(&account.home_dir);
-    prepare_home(home, global_codex_home().as_deref())?;
-    let mut cmd = codex_command(db, &account.home_dir).await?;
+pub(super) async fn login_status(db: &Db, home: Option<&str>) -> Result<(bool, Option<String>), String> {
+    let mut cmd = codex_command(db, home).await?;
     cmd.arg("login")
         .arg("status")
         .stdin(Stdio::null())
@@ -555,7 +559,14 @@ pub async fn validate_codex_account_inner(db: &Db, id: &str) -> Result<CodexVali
             return Err(error);
         }
     }
-    let (logged_in, auth_method) = parse_login_status(output.status.success(), &text);
+    Ok(parse_login_status(output.status.success(), &text))
+}
+
+pub async fn validate_codex_account_inner(db: &Db, id: &str) -> Result<CodexValidation, String> {
+    let account = fetch_account(db, id).await?;
+    let home = Path::new(&account.home_dir);
+    prepare_home(home, global_codex_home().as_deref())?;
+    let (logged_in, auth_method) = login_status(db, Some(&account.home_dir)).await?;
     let email = if logged_in { email_from_auth(home) } else { None };
     let status = if logged_in { STATUS_READY } else { STATUS_NEEDS_LOGIN }.to_string();
 

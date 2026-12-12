@@ -1,0 +1,76 @@
+// The model catalog contract (lib/modelCatalog.ts): only verified scans of the
+// applicable source are offered, and defaults resolve from them.
+// Run: node --test src/lib/__tests__/modelCatalog.test.mjs
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { eligibleOptions, pickDefault, sourceKey, sourceStatus, unlistedValue, verifiedRows } from '../modelCatalog.ts'
+
+const rows = (...ids) => ids.map((value) => ({ value, label: value }))
+const scanned = (key, ids, extra = {}) => ({
+  account_key: key, account_label: key, source: 's', refreshed_at: '2026-12-12T00:00:00Z', models: rows(...ids), lifetime: `${key}-1`, ...extra,
+})
+const state = (claude = {}, codex = {}, activeKey = { claude: 'default', codex: 'default' }, validation = {}) => ({
+  byAccount: { claude, codex }, activeKey, validation,
+})
+const values = (opts) => opts.map((o) => o.value)
+
+test('no source, a pending scan or a legacy row offers nothing', () => {
+  assert.deepEqual(eligibleOptions(state(), 'claude', 'default', null), [])
+  const pending = state({ default: { ...scanned('default', ['claude-x']), refreshed_at: null, scanning: 'p' } })
+  assert.deepEqual(eligibleOptions(pending, 'claude', 'default', null), [])
+  assert.equal(sourceStatus(pending, 'claude', 'default', true), 'scanning')
+  assert.equal(sourceStatus(state(), 'claude', 'default', true), 'none')
+  assert.equal(sourceStatus(state(), 'claude', 'default', false), 'loading')
+})
+
+test('full IDs in engine order, disabled and failed-check models left out', () => {
+  const s = state({ a1: scanned('a1', ['claude-opus-5-5[1m]', 'claude-opus-5-5', 'claude-sonnet-5-5']) }, {}, { claude: 'a1', codex: 'default' }, {
+    a1: { account_key: 'a1', account_label: 'a1', checked_at: 't', results: [{ model: 'claude-sonnet-5-5', ok: false }] },
+  })
+  assert.deepEqual(values(verifiedRows(s, 'claude', 'a1')), ['claude-opus-5-5[1m]', 'claude-opus-5-5'])
+  assert.deepEqual(values(eligibleOptions(s, 'claude', 'a1', { claude: ['claude-opus-5-5[1m]'], codex: null })), ['claude-opus-5-5[1m]'])
+})
+
+test('a failed scan shows its error; a failure after a success keeps the list; empty is its own state', () => {
+  const failed = state({}, { default: { ...scanned('default', []), refreshed_at: null, error: 'not logged in' } })
+  assert.equal(sourceStatus(failed, 'codex', 'default', true), 'failed')
+  const kept = state({}, { default: { ...scanned('default', ['gpt-6.2-sol']), error: 'timed out' } })
+  assert.equal(sourceStatus(kept, 'codex', 'default', true), 'ready')
+  assert.deepEqual(values(eligibleOptions(kept, 'codex', 'default', null)), ['gpt-6.2-sol'])
+  assert.equal(sourceStatus(state({}, { default: scanned('default', []) }), 'codex', 'default', true), 'empty')
+})
+
+test('the applicable source: explicit account, project account, app source, native only when reachable', () => {
+  const s = state({ a1: scanned('a1', ['claude-a']), a2: scanned('a2', ['claude-b']) }, {}, { claude: 'a1', codex: 'default' })
+  assert.equal(sourceKey(s, 'claude', undefined), 'a1')
+  assert.equal(sourceKey(s, 'claude', 'a2'), 'a2')
+  assert.equal(sourceKey(s, 'claude', 'a2', 'a1'), 'a1')
+  // Native is unreachable while a default managed account or a project account exists.
+  assert.equal(sourceKey(s, 'claude', undefined, null), null)
+  assert.equal(sourceKey(s, 'codex', undefined, null), 'default')
+  assert.equal(sourceKey(s, 'codex', 'x1', null), null)
+  // A second account never borrows the first one's list.
+  assert.deepEqual(values(eligibleOptions(s, 'claude', 'a3', null)), [])
+})
+
+test('defaults: first eligible choice in order, else first eligible, else null; a stale saved ID is skipped', () => {
+  const ids = ['gpt-6.2-sol', 'gpt-6.3']
+  assert.equal(pickDefault(ids, [null, 'gpt-5.5', 'gpt-6.3']), 'gpt-6.3')
+  assert.equal(pickDefault(ids, ['gpt-6.3', 'gpt-6.2-sol']), 'gpt-6.3')
+  assert.equal(pickDefault(ids, ['gpt-5.5', null]), 'gpt-6.2-sol')
+  assert.equal(pickDefault([], ['gpt-5.5']), null)
+})
+
+test('a saved value outside the scanned list is named, not offered', () => {
+  const options = [{ value: '' }, { value: 'claude-opus-5-5' }]
+  assert.equal(unlistedValue('sonnet', options), 'sonnet')
+  assert.equal(unlistedValue(' claude-opus-5-5 ', options), null)
+  assert.equal(unlistedValue('', options), null)
+  assert.equal(unlistedValue(null, options), null)
+})
+
+test('a failed sign-in check keeps the verified list ready', () => {
+  const s = state({ a1: scanned('a1', ['claude-a'], { check_error: 'auth status timed out' }) }, {}, { claude: 'a1', codex: 'default' })
+  assert.equal(sourceStatus(s, 'claude', 'a1', true), 'ready')
+  assert.deepEqual(values(eligibleOptions(s, 'claude', 'a1', null)), ['claude-a'])
+})

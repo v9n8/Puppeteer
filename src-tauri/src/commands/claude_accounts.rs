@@ -333,6 +333,7 @@ pub async fn delete_claude_account(app: AppHandle, db: State<'_, Db>, id: String
                 .await;
         }
     }
+    super::models::invalidate(db.inner(), "claude", &id).await?;
     emit_changed(&app, AccountKind::Claude);
     Ok(())
 }
@@ -585,6 +586,7 @@ pub async fn login_claude_account(
         });
     }
 
+    super::models::invalidate(db.inner(), "claude", &id).await?;
     let validation = validate_claude_account_inner(db.inner(), &id).await;
     emit_changed(&app, AccountKind::Claude);
     validation
@@ -620,10 +622,44 @@ pub async fn cancel_claude_account_login(id: String) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn validate_claude_account(
+    app: AppHandle,
     db: State<'_, Db>,
     id: String,
 ) -> Result<ClaudeValidation, String> {
-    validate_claude_account_inner(db.inner(), &id).await
+    let validation = validate_claude_account_inner(db.inner(), &id).await?;
+    if !validation.logged_in {
+        super::models::invalidate(db.inner(), "claude", &id).await?;
+    }
+    emit_changed(&app, AccountKind::Claude);
+    Ok(validation)
+}
+
+pub(super) async fn auth_status(db: &Db, config_dir: Option<&str>) -> Result<(bool, bool, Value), String> {
+    let mut cmd = claude_command(db).await?;
+    cmd.arg("auth")
+        .arg("status")
+        .arg("--json")
+        .kill_on_drop(true)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    crate::runs::host_session_env::scrub(&mut cmd);
+    apply_claude_config_dir(&mut cmd, config_dir);
+
+    let output = tokio::time::timeout(Duration::from_secs(20), cmd.output())
+        .await
+        .map_err(|_| "Claude auth status timed out".to_string())?
+        .map_err(|e| format!("Failed to run Claude auth status: {e}"))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let parsed = serde_json::from_str::<Value>(&stdout)
+        .map_err(|_| "Claude auth status did not return JSON".to_string())?;
+    let logged_in = parsed
+        .get("loggedIn")
+        .or_else(|| parsed.get("logged_in"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    Ok((logged_in, output.status.success(), parsed))
 }
 
 pub async fn validate_claude_account_inner(
@@ -632,37 +668,7 @@ pub async fn validate_claude_account_inner(
 ) -> Result<ClaudeValidation, String> {
     let account = fetch_account(db, id).await?;
     std::fs::create_dir_all(&account.config_dir).map_err(|e| e.to_string())?;
-    let mut cmd = claude_command(db).await?;
-    cmd.arg("auth")
-        .arg("status")
-        .arg("--json")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    crate::runs::host_session_env::scrub(&mut cmd);
-    apply_claude_config_dir(&mut cmd, Some(&account.config_dir));
-
-    let output = tokio::time::timeout(Duration::from_secs(20), cmd.output())
-        .await
-        .map_err(|_| "Claude auth status timed out".to_string())?
-        .map_err(|e| format!("Failed to run Claude auth status: {e}"))?;
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let parsed = serde_json::from_str::<Value>(&stdout).map_err(|_| {
-        let detail = if stderr.trim().is_empty() {
-            stdout.trim().to_string()
-        } else {
-            stderr.trim().to_string()
-        };
-        format!("Claude auth status did not return JSON: {detail}")
-    })?;
-
-    let logged_in = parsed
-        .get("loggedIn")
-        .or_else(|| parsed.get("logged_in"))
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
+    let (logged_in, success, parsed) = auth_status(db, Some(&account.config_dir)).await?;
     let auth_method = parsed
         .get("authMethod")
         .or_else(|| parsed.get("auth_method"))
@@ -703,7 +709,7 @@ pub async fn validate_claude_account_inner(
     .await
     .map_err(|e| e.to_string())?;
 
-    if !output.status.success() && logged_in {
+    if !success && logged_in {
         sqlx::query("UPDATE claude_accounts SET status = ? WHERE id = ?")
             .bind(STATUS_ERROR)
             .bind(id)

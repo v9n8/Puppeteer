@@ -12,8 +12,7 @@ use crate::db::Db;
 use crate::remote::bus::{RemoteBus, RemoteRunEvent};
 use crate::remote::outbound::OutboundTx;
 use crate::remote::protocol::{
-    ClaudeAccountChoice, ClaudeAccountUsage, DiscoveredModel, EngineOption, FrameType,
-    ModelOption,
+    ClaudeAccountChoice, ClaudeAccountUsage, FrameType,
     OutputLine, ProjectInfo,
     RunInfo,
     SlashCommandInfo,
@@ -539,55 +538,8 @@ pub async fn send_slash_command_list(
     }
 }
 
-/// Static engine + model options mirroring the desktop's `MODEL_OPTIONS`.
-pub fn engine_model_options() -> Vec<EngineOption> {
-    let claude = EngineOption {
-        id: "claude".to_string(),
-        label: "Claude".to_string(),
-        default_model: None,
-        models: [
-            ("fable", "Fable 5 (1M)"),
-            ("opus", "Opus (200K)"),
-            ("opus[1m]", "Opus (1M)"),
-            ("sonnet", "Sonnet (200K)"),
-            ("sonnet[1m]", "Sonnet (1M)"),
-            ("haiku", "Haiku"),
-        ]
-        .into_iter()
-        .map(|(id, label)| ModelOption {
-            id: id.to_string(),
-            label: label.to_string(),
-        })
-        .collect(),
-    };
-    let codex = EngineOption {
-        id: "codex".to_string(),
-        label: "Codex".to_string(),
-        default_model: None,
-        models: [
-            ("gpt-5.5", "gpt-5.5"),
-            ("gpt-5.4", "gpt-5.4"),
-            ("gpt-5.3-codex", "gpt-5.3-codex"),
-            ("gpt-5.2-codex", "gpt-5.2-codex"),
-            ("gpt-5.1-codex-mini", "gpt-5.1-codex-mini"),
-        ]
-        .into_iter()
-        .map(|(id, label)| ModelOption {
-            id: id.to_string(),
-            label: label.to_string(),
-        })
-        .collect(),
-    };
-    vec![claude, codex]
-}
-
-/// Seal + send the engine/model options to the Controller.
-///
-/// Ships the models DISCOVERED from the account alongside the legacy curated
-/// table. The controller merges them with its own curated table using the same
-/// rules the desktop composer uses, so a model refreshed on the desktop shows up
-/// remotely without a controller redeploy — the curated table alone would leave
-/// the two selectors offering different lists.
+/// Seal + send the engine/model options to the Controller: only the host's
+/// verified catalog (`model_options`), so both surfaces offer the same models.
 pub async fn send_engine_model_options(
     db: &Db,
     session: &RoomSession,
@@ -595,12 +547,11 @@ pub async fn send_engine_model_options(
     out: &OutboundTx,
     seq: &SeqCounter,
 ) {
-    let codex = crate::commands::models::active_discovered_models(db).await;
-    let to_wire = |m: crate::commands::models::ModelOption| DiscoveredModel {
-        value: m.value,
-        label: m.label,
-        description: m.description,
-    };
+    // A read failure offers nothing rather than an unverified list.
+    let catalog = super::model_options::catalog_frame(db).await.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "model catalog unavailable for the controller");
+        Default::default()
+    });
     // The accounts a run may be switched to, mirroring the desktop run-settings
     // menu. Same ordering as the desktop list (default first, then by label).
     let rows = sqlx::query(
@@ -622,15 +573,18 @@ pub async fn send_engine_model_options(
     let (default_mode, project_modes) = crate::commands::session_defaults::wire_permission_modes(db).await;
 
     let payload = StreamPayload::EngineModelOptions {
-        engines: engine_model_options(),
-        claude_models: crate::commands::claude_model_list::active_models(db).await.into_iter().map(to_wire).collect(),
-        codex_models: codex.into_iter().map(to_wire).collect(),
+        engines: catalog.engines,
+        claude_models: catalog.claude_models,
+        codex_models: catalog.codex_models,
         claude_accounts,
         codex_accounts: super::run_account::codex_choices(db).await,
         enabled_models: crate::model_policy::wire(db).await,
         project_enabled_models: crate::model_policy::wire_projects(db).await,
         default_permission_mode: Some(default_mode),
         project_permission_modes: project_modes,
+        model_sources: catalog.model_sources,
+        project_defaults: catalog.project_defaults,
+        default_engine: catalog.default_engine,
     };
     if let Some(env) = seal_stream(session, room_id, &payload, seq.next()) {
         let _ = out.send(env);

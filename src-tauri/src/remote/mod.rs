@@ -34,6 +34,7 @@ pub mod login;
 pub mod login_flow;
 pub mod login_identity;
 pub mod meta;
+pub mod model_options;
 pub mod outbound;
 pub mod paste;
 pub mod permission_ceiling;

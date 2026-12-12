@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { defaultEffortChoices, defaultStyleChoices, inheritEffortChoices, subagentModelChoices } from '../sessionDefaults.ts'
-import { EFFORT_LEVELS, MODEL_OPTIONS, effortLevelsFor } from '../engineOptions.ts'
+import { EFFORT_LEVELS, effortLevelsFor } from '../engineOptions.ts'
 
 const values = (choices) => choices.map((c) => c.value)
 
@@ -51,14 +51,11 @@ test('style: a saved value that resolves to nothing stays listed as missing', ()
   assert.equal(defaultStyleChoices(mine, 'concise').length, 3)
 })
 
-test('sub-agent model: same as the session, the sonnet alias, then the Claude model list', () => {
+test('sub-agent model: same as session, then only discovered models', () => {
   const same = { value: '', label: 'Same as the session' }
-  const sonnet = { value: 'sonnet', label: 'sonnet' }
-  const choices = subagentModelChoices(MODEL_OPTIONS.claude, same, sonnet)
-  assert.deepEqual(values(choices), ['', 'sonnet', ...values(MODEL_OPTIONS.claude).filter((v) => v !== '')])
+  const choices = subagentModelChoices([{ value: '' }, { value: 'claude-new' }], same)
+  assert.deepEqual(values(choices), ['', 'claude-new'])
   assert.equal(choices[0], same)
-  // A list that already offers the alias does not show it twice.
-  assert.deepEqual(values(subagentModelChoices([{ value: '' }, { value: 'sonnet' }, { value: 'claude-x' }], same, sonnet)), ['', 'sonnet', 'claude-x'])
 })
 
 test('sub-agent and worker effort: inherit first, then the levels; a saved odd value stays', () => {

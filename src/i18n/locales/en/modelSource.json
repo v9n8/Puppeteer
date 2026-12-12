@@ -1,0 +1,14 @@
+{
+  "loading": "Loading the model list…",
+  "none": "No signed-in {engine} source. Sign in to its CLI or add an account.",
+  "openEngines": "Open Engines & accounts",
+  "scanning": "Scanning {engine} models…",
+  "failed": "The {engine} model scan failed: {error}",
+  "empty": "The {engine} scan found no models.",
+  "stale": "The last scan failed, so this is the earlier list. {error}",
+  "rescan": "Scan again",
+  "replaced": "{saved} is not available. New sessions use {model}.",
+  "noEngine": "No engine has a model to start with yet. Sign in to Claude or Codex, then let the scan finish.",
+  "unconfirmed": "Could not confirm the {engine} sign-in, so this is the last verified list. {error}",
+  "passedAsSaved": "{saved} is not in the scanned list. Runs still use it as saved; pick a listed model to change that."
+}

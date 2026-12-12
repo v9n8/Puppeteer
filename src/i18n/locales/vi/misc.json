@@ -66,12 +66,6 @@
     "countTitle": "{count} file bị thay đổi trong Session này",
     "button": "File đã đổi · {count}"
   },
-  "modelOptions": {
-    "defaultFromSettings": "Mặc định (theo cài đặt)",
-    "noLongerOffered": "Không còn được cung cấp",
-    "notAvailable": "⚠ Không khả dụng · {error}",
-    "checkFailed": "kiểm tra thất bại"
-  },
   "activeRuns": {
     "heading": "Run đang hoạt động",
     "review": "Duyệt",

@@ -22,13 +22,12 @@ import { useToast } from '@/composables/useToast'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { useProjectsStore } from '@/stores/projects'
-import { MODEL_OPTIONS, claudeOptions, codexOptions } from '@/lib/engineOptions'
+import { discoveredOptions } from '@/lib/engineOptions'
 import { draftOn, draftSummary, engineListToSave, isOnIn, modelBlocks, parseEnabledModels, type ModelRow } from '@/lib/enabledModels'
 import { modelDefaultsUsage, type DefaultChange, type ModelEngine } from '@/lib/modelDefaultsUsage'
 import { projectPageQuery, sectionFromQuery } from '@/lib/projectSections'
 import { SCREEN_OPEN_ROUTE, type ScreenOpenRoute } from '@/lib/detachedScreens'
 import type { SettingsSectionId } from '@/lib/settingsSections'
-import { useSettingsForm } from './useSettingsForm'
 import ModelSaveDialog from './ModelSaveDialog.vue'
 
 const props = defineProps<{
@@ -43,7 +42,6 @@ const { toast } = useToast()
 const appSettings = useAppSettingsStore()
 const modelCatalog = useModelCatalogStore()
 const projects = useProjectsStore()
-const form = useSettingsForm()
 
 const ENGINES: ModelEngine[] = ['claude', 'codex']
 const tab = ref<ModelEngine>('claude')
@@ -66,13 +64,15 @@ watch(() => props.active, (on) => {
   if (on) void load()
 }, { immediate: true })
 
-// ── Models of each engine, in display order (the order the list is saved in) ──
+// ── Models the active source of each engine discovered, in engine order (the
+// order the list is saved in). Turned-off and unusable ones stay listed here so
+// they can be turned back on; pickers elsewhere offer only the eligible ones. ──
 const models = computed<Record<ModelEngine, { id: string; description?: string }[]>>(() => {
   const rows = (opts: { value: string; description?: string }[]) =>
     opts.filter((o) => o.value).map((o) => ({ id: o.value, description: o.description }))
   return {
-    claude: rows(claudeOptions(MODEL_OPTIONS.claude, modelCatalog.claudeModels)),
-    codex: rows(codexOptions(MODEL_OPTIONS.codex, modelCatalog.codexModels)),
+    claude: rows(discoveredOptions(modelCatalog.claudeModels)),
+    codex: rows(discoveredOptions(modelCatalog.codexModels)),
   }
 })
 const ids = (e: ModelEngine) => models.value[e].map((m) => m.id)
@@ -130,7 +130,8 @@ function badgesOf(id: string): { key: string; label: string; title: string }[] {
 }
 
 // ── Scan (both engines: read the list, no prompt) ──
-const scanning = computed(() => (tab.value === 'claude' ? modelCatalog.claudeLoading : modelCatalog.codexLoading))
+const sourceStatus = computed(() => modelCatalog.status(tab.value))
+const scanning = computed(() => sourceStatus.value === 'scanning')
 const scannedAt = computed(() => (tab.value === 'claude' ? modelCatalog.claudeRefreshedAt : modelCatalog.codexRefreshedAt))
 // "account Work" for a Claude account; Codex has one shared login, named by the backend.
 const claudeAccount = (label: string) => (label ? t('settings.model.account', { name: label }) : '')
@@ -138,11 +139,8 @@ const account = computed(() =>
   tab.value === 'claude' ? claudeAccount(modelCatalog.claudeAccountLabel) : modelCatalog.codexAccountLabel,
 )
 const scanError = computed(() => (tab.value === 'claude' ? modelCatalog.claudeError : modelCatalog.codexError))
-// Never scanned, never checked and nothing saved: the empty state (every model is allowed, as before).
-const neverScanned = computed(() =>
-  !scannedAt.value && !scanning.value && !scanError.value && saved.value[tab.value] === null
-  && !(tab.value === 'claude' && (modelCatalog.validationCheckedAt || modelCatalog.validating)),
-)
+// No signed-in source: nothing can be scanned or offered until one exists.
+const neverScanned = computed(() => sourceStatus.value === 'none')
 const scanTip = computed(() => t(tab.value === 'claude' ? 'settings.model.scanTipClaude' : 'settings.model.scanTipCodex'))
 function scan() {
   if (tab.value === 'claude') void modelCatalog.discoverClaude()
@@ -204,7 +202,8 @@ async function confirmSave() {
     pending.value = null
     discard()
     // The save may have moved defaults: reload everything that shows them.
-    await Promise.all([appSettings.refresh(), form.load(), projects.fetchProjects()])
+    // The open form follows the shared store (settingsToFollow) without losing its unsaved fields.
+    await Promise.all([appSettings.refresh(), projects.fetchProjects()])
     void appSettings.notifyChanged(['enabled_models'])
     toast.success(t('settings.model.saved'))
   } catch (e) {

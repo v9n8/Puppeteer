@@ -57,17 +57,9 @@ export const INHERIT = 'inherit'
 /** Sub-agent effort levels (QO-02): the aim is to lower cost, so none above High. */
 export const SUBAGENT_EFFORT_LEVELS = ['low', 'medium', 'high'] as const
 
-/**
- * The sub-agent model select (QO-01): "same as the session" (''), the `sonnet`
- * alias (the pinned table has no current Sonnet; the alias follows it), then the
- * choices of the "Claude model" select without its "engine default" entry.
- */
-export function subagentModelChoices(
-  claudeChoices: readonly SelectOption[],
-  same: SelectOption,
-  sonnet: SelectOption,
-): SelectOption[] {
-  return [same, sonnet, ...claudeChoices.filter((o) => o.value !== '' && o.value !== sonnet.value)]
+/** Inherit the session model or choose an eligible concrete model. */
+export function subagentModelChoices(claudeChoices: readonly SelectOption[], same: SelectOption): SelectOption[] {
+  return [same, ...claudeChoices.filter((o) => o.value !== '')]
 }
 
 /**

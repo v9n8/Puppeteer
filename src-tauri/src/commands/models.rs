@@ -1,18 +1,13 @@
 //! Model catalog support — both engines' lists are DISCOVERED and cached.
 //!
-//! **Codex** publishes its catalog through `codex debug models`; **Claude**'s list is
-//! what the CLI's `/model` picker offers, read with the Agent SDK's `supportedModels()`
-//! (`claude_model_list.rs`, no prompt sent). Each result is normalized and persisted
-//! into the `settings` table keyed by account. A failed refresh never drops a good
-//! cache: the error lands on the account's entry while the last models and
-//! `refreshed_at` survive. The frontend merges the Claude ids with its curated table
-//! (`src/lib/engineOptions.ts`), which keeps the `[1m]` rows and context wording.
-//!
-//! On top, `validate_claude_models` runs a one-word turn per Claude id (a billed
-//! turn each) and records which ones the account still serves.
-//!
-//! Nothing here runs automatically — every action is user-initiated from Settings,
-//! so every screen reads the cached state back without spawning anything.
+//! An available profile is scanned once. Explicit refreshes use the same lifecycle.
+//! Only the separate, user-requested Claude validation runs billed turns.
+
+mod catalog;
+pub(crate) use catalog::{default_model_id, eligible_model_ids, reconcile_soon, replacement, snapshot};
+pub(super) use catalog::{invalidate, refresh, Discovery};
+#[cfg(test)]
+pub(crate) use catalog::tests as fixtures;
 
 use super::lists_sync::{emit_changed, ListKind};
 use crate::db::Db;
@@ -21,7 +16,7 @@ use crate::runs::sidecar::{
 };
 use crate::procs::HideConsole;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use sqlx::Row;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -43,8 +38,7 @@ pub struct ModelOption {
 
 /// One persisted cache entry, keyed by account/profile. Stored as JSON inside
 /// the `settings` table under the `*_models_cache_by_account` keys so the schema
-/// is already multi-account ready even though only the `default` key is used
-/// today.
+/// is unchanged. Legacy entries have no provenance and are never offered.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ModelCacheEntry {
     /// Account/profile key this cache belongs to ("default" when global).
@@ -61,11 +55,21 @@ pub struct ModelCacheEntry {
     pub error: Option<String>,
     /// ISO timestamp of the last failed refresh.
     pub error_at: Option<String>,
+    #[serde(default)]
+    pub lifetime: String,
+    #[serde(default)]
+    pub fingerprint: String,
+    pub reported_default: Option<String>,
+    pub scanning: Option<String>,
+    /// The last sign-in check failed without saying "signed out": the verified
+    /// list of this lifetime stays, shown with this warning.
+    #[serde(default)]
+    pub check_error: Option<String>,
 }
 
 /// Settings keys that hold the persisted caches.
 const CODEX_CACHE_KEY: &str = "codex_models_cache_by_account";
-const CODEX_ACTIVE_KEY: &str = "codex_models_active_account_key";
+
 
 /// The typed cache blob returned to the frontend so it can hydrate its store
 /// without triggering any discovery.
@@ -83,13 +87,12 @@ pub struct ModelCaches {
 
 // ── settings helpers ─────────────────────────────────────────────────────────
 
-pub(super) async fn read_setting(db: &Db, key: &str) -> Option<String> {
+async fn read_setting(db: &Db, key: &str) -> Result<Option<String>, String> {
     sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = ?")
         .bind(key)
         .fetch_optional(db)
         .await
-        .ok()
-        .flatten()
+        .map_err(|e| e.to_string())
 }
 
 async fn write_setting(db: &Db, key: &str, value: &str) -> Result<(), String> {
@@ -143,7 +146,7 @@ pub struct ModelValidationReport {
 
 /// Settings key holding the validation reports, keyed by account.
 const CLAUDE_VALIDATION_KEY: &str = "claude_model_validation_by_account";
-const CLAUDE_VALIDATION_ACTIVE_KEY: &str = "claude_model_validation_active_key";
+
 
 /// How many probes run at once. Each check is a real (tiny) billed turn, so keep
 /// the burst small — both to stay gentle on the rate limiter and because each
@@ -324,6 +327,7 @@ pub async fn validate_claude_models(
         config_dir,
     };
 
+    let lifetime = catalog::lifetime(db.inner(), "claude", &account_key).await?;
     let wanted = wanted_ids(models);
 
     let mut results: Vec<ModelValidation> = Vec::with_capacity(wanted.len());
@@ -354,9 +358,13 @@ pub async fn validate_claude_models(
         progress(results.len());
     }
 
+    let _guard = catalog::LOCK.lock().await;
+    if catalog::lifetime(db.inner(), "claude", &account_key).await? != lifetime {
+        return Err("Claude account changed during validation".into());
+    }
     let mut map = parse_validation_map(
         read_setting(db.inner(), CLAUDE_VALIDATION_KEY)
-            .await
+            .await?
             .as_deref(),
     );
     let report = merge_report(
@@ -369,14 +377,11 @@ pub async fn validate_claude_models(
         },
     );
     map.insert(account_key.clone(), report.clone());
-    let serialized = serde_json::to_string(&Map::from_iter(
-        map.into_iter()
-            .map(|(k, v)| (k, serde_json::to_value(v).unwrap_or(Value::Null))),
-    ))
-    .map_err(|e| e.to_string())?;
-    write_setting(db.inner(), CLAUDE_VALIDATION_KEY, &serialized).await?;
-    write_setting(db.inner(), CLAUDE_VALIDATION_ACTIVE_KEY, &account_key).await?;
+    catalog::write_map(db.inner(), CLAUDE_VALIDATION_KEY, &map).await?;
+    let repaired = catalog::repair_defaults(db.inner()).await?;
+    drop(_guard);
     emit_changed(&app, ListKind::ModelCatalog);
+    catalog::announce(&app, false, repaired);
 
     Ok(report)
 }
@@ -436,12 +441,13 @@ fn parse_validation_map(raw: Option<&str>) -> HashMap<String, ModelValidationRep
 // ── Codex discovery (`codex debug models` CLI) ────────────────────────────────
 
 /// Run `codex debug models` and normalize the raw catalog into model options.
-async fn discover_codex_models(codex_path: &str) -> Result<Vec<ModelOption>, String> {
+async fn discover_codex_models(codex_path: &str, home: Option<&str>) -> Result<Discovery, String> {
     let bin = crate::runs::codex_bin::resolve_codex(codex_path).await?.path;
     let codex_path = bin.display();
     let mut cmd = tokio::process::Command::new(&bin);
     cmd.hide_console();
     cmd.arg("debug").arg("models");
+    crate::runs::sidecar::apply_codex_home(&mut cmd, home);
     augment_command_path(&mut cmd);
     cmd.stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
@@ -490,7 +496,7 @@ async fn discover_codex_models(codex_path: &str) -> Result<Vec<ModelOption>, Str
 /// Rules (per the refresh plan): take `.models[]`, drop items without `.slug`,
 /// keep only `visibility == "list"` (items without a visibility field are kept),
 /// sort by ascending `priority`, and map slug/display_name/description.
-fn parse_codex_models(stdout: &str) -> Result<Vec<ModelOption>, String> {
+fn parse_codex_models(stdout: &str) -> Result<Discovery, String> {
     let v = parse_json_loose(stdout)
         .ok_or_else(|| "Could not parse JSON from `codex debug models`".to_string())?;
     let arr = v
@@ -498,6 +504,7 @@ fn parse_codex_models(stdout: &str) -> Result<Vec<ModelOption>, String> {
         .and_then(|m| m.as_array())
         .ok_or_else(|| "`codex debug models` output has no `.models` array".to_string())?;
 
+    let mut reported_default = v.get("default_model").and_then(Value::as_str).map(str::to_owned);
     let mut scored: Vec<(i64, usize, ModelOption)> = Vec::new();
     for (idx, m) in arr.iter().enumerate() {
         let slug = match m.get("slug").and_then(|x| x.as_str()) {
@@ -510,6 +517,13 @@ fn parse_codex_models(stdout: &str) -> Result<Vec<ModelOption>, String> {
             if vis != "list" {
                 continue;
             }
+        }
+        if slug == "default" || m.get("available") == Some(&Value::Bool(false))
+            || m.get("disabled") == Some(&Value::Bool(true)) {
+            continue;
+        }
+        if m.get("is_default").or_else(|| m.get("default")) == Some(&Value::Bool(true)) {
+            reported_default = Some(slug.to_owned());
         }
         let label = m
             .get("display_name")
@@ -548,7 +562,9 @@ fn parse_codex_models(stdout: &str) -> Result<Vec<ModelOption>, String> {
 
     // Stable sort by priority, then original order as a tiebreak.
     scored.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
-    Ok(scored.into_iter().map(|(_, _, m)| m).collect())
+    let mut seen = std::collections::HashSet::new();
+    let models = scored.into_iter().map(|(_, _, m)| m).filter(|m| seen.insert(m.value.clone())).collect();
+    Ok(Discovery { models, reported_default })
 }
 
 /// Parse JSON that may be surrounded by non-JSON log noise: try the whole trimmed
@@ -568,169 +584,39 @@ fn parse_json_loose(text: &str) -> Option<Value> {
 
 // ── refresh + persist ─────────────────────────────────────────────────────────
 
-/// Apply a discovery result onto an existing (or fresh) cache entry, preserving
-/// the previous models/`refreshed_at` when the refresh failed or returned empty.
-pub(super) fn merge_refresh(
-    prev: Option<ModelCacheEntry>,
-    account_key: &str,
-    account_label: &str,
-    source: &str,
-    outcome: Result<Vec<ModelOption>, String>,
-) -> ModelCacheEntry {
-    let mut entry = prev.unwrap_or(ModelCacheEntry {
-        account_key: account_key.to_string(),
-        account_label: account_label.to_string(),
-        source: source.to_string(),
-        refreshed_at: None,
-        models: Vec::new(),
-        error: None,
-        error_at: None,
-    });
-    entry.account_key = account_key.to_string();
-    entry.account_label = account_label.to_string();
-    entry.source = source.to_string();
-
-    match outcome {
-        Ok(models) if !models.is_empty() => {
-            entry.models = models;
-            entry.refreshed_at = Some(now_iso());
-            entry.error = None;
-            entry.error_at = None;
-        }
-        Ok(_) => {
-            entry.error = Some("No models were returned.".to_string());
-            entry.error_at = Some(now_iso());
-        }
-        Err(e) => {
-            entry.error = Some(e);
-            entry.error_at = Some(now_iso());
-        }
-    }
-    entry
-}
-
-pub(super) async fn persist_entry(
-    db: &Db,
-    cache_key: &str,
-    active_key: &str,
-    account_key: &str,
-    entry: &ModelCacheEntry,
-) -> Result<(), String> {
-    let mut map = parse_cache_map(read_setting(db, cache_key).await.as_deref());
-    map.insert(account_key.to_string(), entry.clone());
-    let serialized = serde_json::to_string(&Map::from_iter(
-        map.into_iter()
-            .map(|(k, v)| (k, serde_json::to_value(v).unwrap_or(Value::Null))),
-    ))
-    .map_err(|e| e.to_string())?;
-    write_setting(db, cache_key, &serialized).await?;
-    write_setting(db, active_key, account_key).await?;
-    Ok(())
-}
-
-/// Refresh the Codex model list via `codex debug models` and persist it under the
-/// `default` account key. Codex has no multi-account concept in Puppeteer yet, so the
-/// key is fixed for now but the schema is already account-scoped.
 #[tauri::command]
 pub async fn refresh_codex_models(
     app: AppHandle,
     db: State<'_, Db>,
+    account_id: Option<String>,
 ) -> Result<ModelCacheEntry, String> {
-    let codex_path = read_setting(db.inner(), "codex_path")
-        .await
-        .map(|v| v.trim().to_string())
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| "codex".to_string());
-
-    let account_key = "default".to_string();
-    let account_label = "Global Codex login".to_string();
-
-    let outcome = discover_codex_models(&codex_path).await;
-
-    let prev = parse_cache_map(read_setting(db.inner(), CODEX_CACHE_KEY).await.as_deref())
-        .remove(&account_key);
-    let entry = merge_refresh(
-        prev,
-        &account_key,
-        &account_label,
-        "codex debug models",
-        outcome,
-    );
-    persist_entry(
-        db.inner(),
-        CODEX_CACHE_KEY,
-        CODEX_ACTIVE_KEY,
-        &account_key,
-        &entry,
-    )
-    .await?;
+    let entry = refresh(&app, db.inner(), "codex", account_id.as_deref()).await?;
     emit_changed(&app, ListKind::ModelCatalog);
-    // A paired phone only re-reads the lists on this signal.
-    if entry.error.is_none() {
-        crate::model_policy::notify_changed(&app);
-    }
     Ok(entry)
 }
 
-/// Pick the cache entry a selector should use: the active account's, else the
-/// global `default` one, else whatever exists. Mirrors the frontend `pickEntry`
-/// so every surface resolves the same list.
-pub(super) fn pick_entry<'a>(
-    map: &'a HashMap<String, ModelCacheEntry>,
-    active_key: &str,
-) -> Option<&'a ModelCacheEntry> {
-    map.get(active_key)
-        .or_else(|| map.get("default"))
-        .or_else(|| map.values().next())
-}
-
-/// The discovered Codex model list for the currently active account, with no
-/// discovery triggered.
-///
-/// Exists so non-Tauri callers — the Remote Control forwarder — can ship the
-/// same Codex models the desktop composer shows. An empty vector means nothing
-/// has been discovered yet, and the caller should fall back to the curated
-/// table. The Claude twin is `claude_model_list::active_models`.
+/// The verified Codex list of the app's active source, for host-side routing.
 pub async fn active_discovered_models(db: &Db) -> Vec<ModelOption> {
-    let codex_map = parse_cache_map(read_setting(db, CODEX_CACHE_KEY).await.as_deref());
-    let codex_key = read_setting(db, CODEX_ACTIVE_KEY)
-        .await
-        .filter(|v| !v.trim().is_empty())
-        .unwrap_or_else(|| "default".to_string());
-    pick_entry(&codex_map, &codex_key)
-        .map(|e| e.models.clone())
-        .unwrap_or_default()
+    match snapshot(db).await {
+        Ok(caches) => caches.models("codex", &caches.codex_active_key),
+        Err(e) => {
+            tracing::warn!(error = %e, "could not load Codex models");
+            Vec::new()
+        }
+    }
 }
 
-/// Read the persisted Codex and Claude caches and the Claude validation report
-/// (none triggers any process). Screens call this on load so the dropdowns can render the last
-/// known state immediately.
+/// Each window reconciles on startup, account/path changes and focus. List-change
+/// notifications only read the snapshot, so an empty or failed scan never loops.
 #[tauri::command]
-pub async fn get_model_caches(db: State<'_, Db>) -> Result<ModelCaches, String> {
-    let db = db.inner();
-    Ok(ModelCaches {
-        codex: parse_cache_map(read_setting(db, CODEX_CACHE_KEY).await.as_deref()),
-        codex_active_key: read_setting(db, CODEX_ACTIVE_KEY)
-            .await
-            .filter(|v| !v.trim().is_empty())
-            .unwrap_or_else(|| "default".to_string()),
-        claude: parse_cache_map(
-            read_setting(db, super::claude_model_list::CLAUDE_CACHE_KEY).await.as_deref(),
-        ),
-        claude_active_key: read_setting(db, super::claude_model_list::CLAUDE_ACTIVE_KEY)
-            .await
-            .filter(|v| !v.trim().is_empty())
-            .unwrap_or_else(|| "default".to_string()),
-        claude_validation: parse_validation_map(
-            read_setting(db, CLAUDE_VALIDATION_KEY).await.as_deref(),
-        ),
-        claude_validation_active_key: read_setting(db, CLAUDE_VALIDATION_ACTIVE_KEY)
-            .await
-            .filter(|v| !v.trim().is_empty())
-            .unwrap_or_else(|| "default".to_string()),
-    })
+pub async fn get_model_caches(
+    app: AppHandle, db: State<'_, Db>, reconcile: Option<bool>,
+) -> Result<ModelCaches, String> {
+    if reconcile.unwrap_or(true) {
+        catalog::reconcile(&app, db.inner()).await?;
+    }
+    snapshot(db.inner()).await
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -789,7 +675,7 @@ mod tests {
              "supported_reasoning_levels":[{"effort":"low"},{"effort":"medium"},{"effort":"high"},{"effort":"xhigh"}]},
             {"slug":"older","visibility":"list","priority":2}
         ]}"#;
-        let models = parse_codex_models(out).unwrap();
+        let models = parse_codex_models(out).unwrap().models;
         assert_eq!(models[0].effort_levels, ["low", "medium", "high", "xhigh"]);
         // No levels in the catalog: none here, and none on the wire.
         assert!(models[1].effort_levels.is_empty());

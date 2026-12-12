@@ -18,10 +18,12 @@ import { DEFAULT_WORKER_CAP, MAX_WORKER_CAP, MIN_WORKER_CAP, defaultWorkerCap } 
 import { COMPACT_WINDOW_PRESETS, CUSTOM, compactWindowChoice, isCompactWindowSize } from '@/lib/compactWindow'
 import type { SettingsSectionId } from '@/lib/settingsSections'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
+import { unlistedValue } from '@/lib/modelCatalog'
 import { useResponseStylesStore } from '@/stores/responseStyles'
 import { useSettingsForm } from './useSettingsForm'
 import { useModelOptions } from './useModelOptions'
 import SettingsRow from './SettingsRow.vue'
+import ModelSourceHint from './ModelSourceHint.vue'
 import SettingsSectionHead from './SettingsSectionHead.vue'
 
 const emit = defineEmits<{ openSection: [id: SettingsSectionId] }>()
@@ -31,6 +33,8 @@ const { settings } = useSettingsForm()
 const modelCatalog = useModelCatalogStore()
 const styles = useResponseStylesStore()
 const { claudeModelOptions, claudeFallbackOptions, claudeSubagentOptions, codexModelOptions, codexFallbackOptions } = useModelOptions()
+// Only engines whose app source has an eligible model can be the default.
+const engineOptions = computed<SelectOption[]>(() => modelCatalog.availableEngines().map((e) => ({ value: e, label: e })))
 
 onMounted(() => {
   // The global styles; Settings › Response styles loads the same list.
@@ -142,20 +146,16 @@ const styleOptions = computed(() => {
         <h4 id="engine-model-defaults-heading" class="text-xs font-semibold">{{ t('settings.ai.engineModelDefaults') }}</h4>
       </template>
       <SettingsRow search-id="ai-defaultEngine" :label="t('settings.ai.defaultEngine')">
-        <AppSelect
-          size="sm"
-          v-model="settings.default_engine"
-          :options="[
-            { value: 'claude', label: 'claude' },
-            { value: 'codex', label: 'codex' },
-          ]"
-        />
+        <AppSelect size="sm" v-model="settings.default_engine" :options="engineOptions" />
+        <p v-if="modelCatalog.loaded && !engineOptions.length" class="mt-1 text-2xs text-muted-foreground">{{ t('modelSource.noEngine') }}</p>
       </SettingsRow>
       <SettingsRow search-id="ai-defaultClaudeModel" :label="t('settings.ai.defaultClaudeModel')">
         <AppSelect size="sm" v-model="settings.claude_model" :options="claudeModelOptions" />
+        <ModelSourceHint engine="claude" :current="settings.claude_model" />
       </SettingsRow>
       <SettingsRow search-id="ai-claudeFallbackModel" :label="t('settings.ai.claudeFallbackModel')" :hint="t('settings.ai.fallbackHint')">
-        <AppSelect size="sm" v-model="settings.claude_fallback_model" :options="claudeFallbackOptions" />
+        <AppSelect size="sm" v-model="settings.claude_fallback_model" :options="claudeFallbackOptions" :placeholder="unlistedValue(settings.claude_fallback_model, claudeFallbackOptions) ?? undefined" />
+        <ModelSourceHint engine="claude" :current="settings.claude_fallback_model" passed-as-saved />
       </SettingsRow>
       <SettingsRow search-id="ai-defaultCodexModel" :label="t('settings.ai.defaultCodexModel')" :hint="`${t('settings.ai.modelListsHint')} ${t('settings.sections.model')}.`">
         <div class="flex items-center gap-1">
@@ -170,9 +170,11 @@ const styleOptions = computed(() => {
             <ArrowUpRight class="h-3.5 w-3.5" />
           </Button>
         </div>
+        <ModelSourceHint engine="codex" :current="settings.codex_model" />
       </SettingsRow>
       <SettingsRow search-id="ai-codexFallbackModel" :label="t('modelFallback.codexLabel')" :hint="t('modelFallback.codexHint')">
-        <AppSelect size="sm" v-model="settings.codex_fallback_model" :options="codexFallbackOptions" />
+        <AppSelect size="sm" v-model="settings.codex_fallback_model" :options="codexFallbackOptions" :placeholder="unlistedValue(settings.codex_fallback_model, codexFallbackOptions) ?? undefined" />
+        <ModelSourceHint engine="codex" :current="settings.codex_fallback_model" passed-as-saved />
       </SettingsRow>
     </Card>
     <Card body-class="p-4 space-y-4" role="region" aria-labelledby="other-session-defaults-heading">
@@ -218,7 +220,8 @@ const styleOptions = computed(() => {
         <AppSelect size="sm" v-model="settings.worker_effort" :options="workerEffortOptions" />
       </SettingsRow>
       <SettingsRow search-id="ai-subagentModel" :label="t('settings.ai.subagentModel')" :hint="t('settings.ai.subagentModelHint')">
-        <AppSelect size="sm" v-model="settings.claude_subagent_model" :options="claudeSubagentOptions" />
+        <AppSelect size="sm" v-model="settings.claude_subagent_model" :options="claudeSubagentOptions" :placeholder="unlistedValue(settings.claude_subagent_model, claudeSubagentOptions) ?? undefined" />
+        <ModelSourceHint engine="claude" :current="settings.claude_subagent_model" passed-as-saved />
       </SettingsRow>
       <SettingsRow search-id="ai-subagentEffort" :label="t('settings.ai.subagentEffort')" :hint="t('settings.ai.subagentEffortHint')">
         <AppSelect size="sm" v-model="settings.claude_subagent_effort" :options="subagentEffortOptions" />

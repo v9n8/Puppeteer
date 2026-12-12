@@ -18,7 +18,7 @@ import { useToast } from '@/composables/useToast'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { useProjectsStore, type Project } from '@/stores/projects'
-import { MODEL_OPTIONS } from '@/lib/engineOptions'
+import { discoveredOptions } from '@/lib/engineOptions'
 import { composerDefaults, type ProjectSessionDefaults } from '@/lib/composerChips'
 import {
   ALL_MODELS_ON, draftOn, engineListToSave, firstEnabled, intersectEnabled, isModelOff, projectModelRows,
@@ -47,7 +47,7 @@ const ENGINE_LABEL: Record<ModelEngine, string> = { claude: 'Claude', codex: 'Co
 const SETTINGS_MODEL = '/settings/model'
 const tab = ref<ModelEngine>('claude')
 
-// ── Models of Settings › Model: the available ones, then those it turned off (locked) ──
+// ── Models of Settings › Model (the app source's scan): the available ones, then those it turned off (locked) ──
 const available = computed<Record<ModelEngine, { id: string; description?: string; locked: boolean }[]>>(() => {
   const rows = (engine: ModelEngine, opts: { value: string; description?: string }[], verdicts: Record<string, ModelVerdict> = {}) => {
     const all = opts.filter((o) => o.value)
@@ -56,8 +56,8 @@ const available = computed<Record<ModelEngine, { id: string; description?: strin
       .map((r) => ({ id: r.id, description: description.get(r.id), locked: r.locked }))
   }
   return {
-    claude: rows('claude', modelCatalog.claudeOptions(MODEL_OPTIONS.claude), modelCatalog.validationByModel),
-    codex: rows('codex', modelCatalog.codexOptions(MODEL_OPTIONS.codex)),
+    claude: rows('claude', discoveredOptions(modelCatalog.claudeModels), modelCatalog.validationByModel),
+    codex: rows('codex', discoveredOptions(modelCatalog.codexModels)),
   }
 })
 // The rows a project can switch: counts and the saved lists leave the locked ones out.

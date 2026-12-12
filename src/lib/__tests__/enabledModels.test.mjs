@@ -7,7 +7,7 @@ import {
   isModelOff, modelBlocks, projectModelRows, draftOn, engineListToSave, draftSummary,
   intersectEnabled, firstEnabled, parseProjectEnabledModels, parseModelLists,
 } from '../enabledModels.ts'
-import { filterEnabledOptions, MODEL_OPTIONS } from '../engineOptions.ts'
+import { filterEnabledOptions } from '../engineOptions.ts'
 
 test('unset, broken or null means every model is on', () => {
   for (const raw of [undefined, null, '', 'not json', '[]', '{}', '{"claude":null,"codex":null}', 42, ['x']]) {
@@ -47,6 +47,11 @@ test('the backend refusal codes are recognized with their model', () => {
 
 // Settings › Model (V3-63) ------------------------------------------------------
 
+const rows = (...ids) => ids.map((value) => ({ value, label: value }))
+const MODEL_OPTIONS = {
+  claude: rows('', 'claude-opus-4-8', 'claude-sonnet-4-6', 'claude-haiku-4-5'),
+  codex: rows('', 'gpt-5.5'),
+}
 const ON = { claude: ['claude-sonnet-4-6', 'claude-haiku-4-5'], codex: ['gpt-5.5'] }
 
 test('isModelOff: default, aliases and null lists are never off', () => {
@@ -81,13 +86,9 @@ test('filterEnabledOptions: an empty list leaves only Default', () => {
   )
 })
 
-test('filterEnabledOptions: the stored id stays, marked turned off', () => {
+test('filterEnabledOptions: a stored disabled id disappears', () => {
   const out = filterEnabledOptions(MODEL_OPTIONS.claude, ON, 'claude', 'claude-opus-4-8')
-  assert.deepEqual(out.map((o) => o.value), ['', 'claude-opus-4-8', 'claude-sonnet-4-6', 'claude-haiku-4-5'])
-  const kept = out.find((o) => o.value === 'claude-opus-4-8')
-  assert.equal(kept.label, 'claude-opus-4-8 · turned off')
-  assert.equal(kept.description, 'Opus 4.8 · 200K context')
-  // A stored id of the other engine is not added here.
+  assert.deepEqual(out.map((o) => o.value), ['', 'claude-sonnet-4-6', 'claude-haiku-4-5'])
   assert.equal(filterEnabledOptions(MODEL_OPTIONS.claude, ON, 'claude', 'gpt-5.4').length, 3)
 })
 

@@ -1,0 +1,14 @@
+{
+  "loading": "Đang tải danh sách model…",
+  "none": "Chưa có nguồn {engine} nào đã đăng nhập. Đăng nhập CLI của nó hoặc thêm một tài khoản.",
+  "openEngines": "Mở Engine & tài khoản",
+  "scanning": "Đang quét model {engine}…",
+  "failed": "Quét model {engine} bị lỗi: {error}",
+  "empty": "Lần quét {engine} không thấy model nào.",
+  "stale": "Lần quét gần nhất bị lỗi nên đây là danh sách cũ. {error}",
+  "rescan": "Quét lại",
+  "replaced": "{saved} không còn dùng được. Session mới dùng {model}.",
+  "noEngine": "Chưa engine nào có model để bắt đầu. Đăng nhập Claude hoặc Codex rồi chờ quét xong.",
+  "unconfirmed": "Không xác nhận được đăng nhập {engine} nên đây là danh sách đã kiểm tra gần nhất. {error}",
+  "passedAsSaved": "{saved} không có trong danh sách đã quét. Các lượt chạy vẫn dùng đúng giá trị đã lưu; chọn một model trong danh sách để đổi."
+}

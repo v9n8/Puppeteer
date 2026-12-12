@@ -203,9 +203,23 @@ pub async fn save(db: &Db, value: &str, dry_run: bool) -> Result<Vec<DefaultChan
         return Err(format!("{SETTING} must be a JSON object"));
     }
     let enabled = EnabledModels::parse(Some(value));
+    // Read before the transaction: the catalog reads through the pool.
+    let claude = crate::commands::models::replacement(db, "claude", &enabled).await?;
+    let codex = crate::commands::models::replacement(db, "codex", &enabled).await?;
     let mut tx = db.begin().await.map_err(|e| e.to_string())?;
     let slots = read_slots(&mut tx).await?;
-    let changes = reassign_defaults(&slots, &enabled);
+    let mut changes = reassign_defaults(&slots, &enabled);
+    // An app default moves to the engine's reported default before an arbitrary first ID.
+    for change in changes.iter_mut().filter(|c| c.project_id.is_none()) {
+        let better = match change.place.as_str() {
+            "claude_model" => &claude,
+            "codex_model" => &codex,
+            _ => continue,
+        };
+        if let Some(id) = better {
+            change.to = id.clone();
+        }
+    }
     if dry_run {
         return Ok(changes);
     }

@@ -465,6 +465,10 @@ pub async fn update_setting(
     if key == crate::model_policy::SETTING || key == "default_permission_mode" {
         crate::model_policy::notify_changed(&app);
     }
+    // Another executable is another source: its models need their own scan.
+    if key == "claude_path" || key == "codex_path" {
+        crate::commands::models::reconcile_soon(&app);
+    }
     Ok(())
 }
 

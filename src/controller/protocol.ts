@@ -16,6 +16,7 @@ import type { FetchedModel } from '@/lib/engineOptions'
 import { parseModelLists, type EnabledModels } from '../lib/enabledModels.ts'
 import { parsePermissionDefaults, type PermissionDefaults } from '../lib/permissionDefaults.ts'
 import { parseAccountChoices } from './accounts.ts'
+import { parseModelSources, type ModelSourceFields } from './modelSources.ts'
 
 /** Re-exported so controller modules import wire types from one place. */
 export type { FetchedModel }
@@ -288,14 +289,11 @@ export interface EngineModelOption {
   default_model?: string | null
 }
 /** The engine/model options the Host offers (composer footer selectors). */
-export interface EngineModelOptionsKind extends PermissionDefaults {
+export interface EngineModelOptionsKind extends PermissionDefaults, ModelSourceFields {
   kind: 'engine_model_options'
-  /** LEGACY: the Host's copy of the curated alias table. We render our own
-   * bundled copy instead, so this is parsed but unused. */
+  /** Engines whose app source has eligible models, with its default. */
   engines: EngineModelOption[]
-  /** Models the Host DISCOVERED from the account — the part we cannot know on
-   * our own. Merged with the bundled curated table exactly as the desktop
-   * composer merges them, so both selectors offer the same list. */
+  /** The app source's verified models (no curated fallback). */
   claude_models: FetchedModel[]
   codex_models: FetchedModel[]
   /** Managed Claude accounts a run may be switched to (desktop parity). */
@@ -724,6 +722,7 @@ export function parseStreamPayload(json: unknown): StreamPayload | null {
         codex_accounts: parseAccountChoices(o.codex_accounts),
         ...parseModelLists(o),
         ...parsePermissionDefaults(o),
+        ...parseModelSources(o),
       }
     }
     case 'project_file_list':

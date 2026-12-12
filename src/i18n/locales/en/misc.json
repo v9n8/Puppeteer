@@ -66,12 +66,6 @@
     "countTitle": "{count} files changed in this session",
     "button": "Files changed · {count}"
   },
-  "modelOptions": {
-    "defaultFromSettings": "Default (from settings)",
-    "noLongerOffered": "No longer offered",
-    "notAvailable": "⚠ Not available · {error}",
-    "checkFailed": "check failed"
-  },
   "activeRuns": {
     "heading": "Active runs",
     "review": "Review",

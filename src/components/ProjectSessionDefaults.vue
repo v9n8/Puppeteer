@@ -19,7 +19,7 @@ import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { useResponseStylesStore } from '@/stores/responseStyles'
 import {
-  EFFORT_LEVELS, MODEL_OPTIONS, effortLevelsFor, permissionModeOptions, withCurrentModel, type SelectOption,
+  EFFORT_LEVELS, effortLevelsFor, permissionModeOptions, type SelectOption,
 } from '@/lib/engineOptions'
 import { composerDefaults, composerStyleChoices, type ProjectSessionDefaults } from '@/lib/composerChips'
 import { defaultEffortChoices } from '@/lib/sessionDefaults'
@@ -31,6 +31,7 @@ import { backendErrorText } from '@/lib/backendError'
 import { PASTE_MAX_MAX_CHARS, parseMaxChars, pasteSetting, type PasteAsFileSetting } from '@/lib/pasteAsFile'
 import { IS_MAC } from '@/lib/appMenu'
 import { enterUnlessIme } from '@/lib/imeKey'
+import ModelSourceHint from './settings/ModelSourceHint.vue'
 
 const props = defineProps<{ project: Project }>()
 
@@ -73,37 +74,22 @@ async function save(field: Exclude<keyof ProjectSessionDefaults, 'enabled_models
 }
 
 // ── Engine and models ──
-const engineSelect = computed(() => projectDefaultSelect<SelectOption>([
-  { value: 'claude', label: 'Claude' },
-  { value: 'codex', label: 'Codex' },
-], own.value.engine, global.value.engine))
-// '' = the engine decides; listed only while it is the global value.
-const modelDefaultOption = (): SelectOption => ({ value: '', label: t('settings.ai.modelDefault') })
-// Models turned off in Settings › Model or in Project › Model are left out; the
-// model shown stays, marked.
+// Only engines and models the project's source discovered and its lists allow.
+// The ★ is what the project inherits; a saved override the scan no longer lists
+// shows the inherited model, with a hint naming both.
+const engineSelect = computed(() => projectDefaultSelect<SelectOption>(
+  modelCatalog.availableEngines(props.project.id).map((e) => ({ value: e, label: e === 'codex' ? 'Codex' : 'Claude' })),
+  own.value.engine, global.value.engine))
+const offeredModels = (engine: 'claude' | 'codex') => modelCatalog.offered(engine, null, props.project.id)
+const keptModel = (options: SelectOption[], saved: string | null | undefined) => (options.some((o) => o.value === saved) ? saved : null)
+const inherited = (engine: 'claude' | 'codex') => modelCatalog.inheritedModel(engine, props.project.id) ?? ''
 const claudeModelSelect = computed(() => {
-  const shown = own.value.model_claude || global.value.models.claude
-  return projectDefaultSelect([
-    modelDefaultOption(),
-    ...modelCatalog.enabledOnly(
-      'claude',
-      modelCatalog.withValidation(withCurrentModel(modelCatalog.claudeOptions(MODEL_OPTIONS.claude).filter((o) => o.value), shown)),
-      shown,
-      props.project.id,
-    ),
-  ], own.value.model_claude, global.value.models.claude)
+  const options = offeredModels('claude')
+  return projectDefaultSelect(options, keptModel(options, own.value.model_claude), inherited('claude'))
 })
 const codexModelSelect = computed(() => {
-  const shown = own.value.model_codex || global.value.models.codex
-  return projectDefaultSelect([
-    modelDefaultOption(),
-    ...modelCatalog.enabledOnly(
-      'codex',
-      withCurrentModel(modelCatalog.codexOptions(MODEL_OPTIONS.codex).filter((o) => o.value), shown),
-      shown,
-      props.project.id,
-    ),
-  ], own.value.model_codex, global.value.models.codex)
+  const options = offeredModels('codex')
+  return projectDefaultSelect(options, keptModel(options, own.value.model_codex), inherited('codex'))
 })
 
 // ── Permission mode ──
@@ -252,11 +238,13 @@ async function selectClaudeAccount(accountId: string) {
       </div>
       <div class="space-y-1.5">
         <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('settings.ai.defaultClaudeModel') }}</label>
-        <AppSelect size="sm" :model-value="claudeModelSelect.value" :options="claudeModelSelect.options" @update:model-value="save('model_claude', $event, global.models.claude)" />
+        <AppSelect size="sm" :model-value="claudeModelSelect.value" :options="claudeModelSelect.options" @update:model-value="save('model_claude', $event, inherited('claude'))" />
+        <ModelSourceHint engine="claude" :project-id="project.id" :current="own.model_claude" />
       </div>
       <div class="space-y-1.5">
         <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('settings.ai.defaultCodexModel') }}</label>
-        <AppSelect size="sm" :model-value="codexModelSelect.value" :options="codexModelSelect.options" @update:model-value="save('model_codex', $event, global.models.codex)" />
+        <AppSelect size="sm" :model-value="codexModelSelect.value" :options="codexModelSelect.options" @update:model-value="save('model_codex', $event, inherited('codex'))" />
+        <ModelSourceHint engine="codex" :project-id="project.id" :current="own.model_codex" />
       </div>
       <div class="space-y-1.5">
         <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">

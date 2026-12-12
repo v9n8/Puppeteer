@@ -348,19 +348,12 @@ pub enum StreamPayload {
     SlashCommandList { commands: Vec<SlashCommandInfo> },
     /// Engine + model options the Controller may offer in its selectors.
     EngineModelOptions {
-        /// LEGACY: the curated alias table, duplicated host-side. No shipped
-        /// controller renders it — both surfaces read the curated table from
-        /// their own bundle — so it is kept only so an older client parsing this
-        /// frame still finds the field it expects.
+        /// The engines whose app source has eligible models, with its default.
         engines: Vec<EngineOption>,
-        /// Models DISCOVERED from the account (Agent SDK `supportedModels()`),
-        /// which only the Host can know. The controller merges these with its
-        /// curated table exactly as the desktop composer does, so the two
-        /// selectors offer the same list.
+        /// The app source's verified Claude models (Agent SDK `supportedModels()`).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         claude_models: Vec<DiscoveredModel>,
-        /// Models discovered from `codex debug models`. Authoritative when
-        /// non-empty: it REPLACES the curated Codex list.
+        /// The app source's verified Codex models (`codex debug models`).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         codex_models: Vec<DiscoveredModel>,
         /// Managed Claude accounts the Controller may switch a run to, mirroring
@@ -388,6 +381,14 @@ pub enum StreamPayload {
         /// set one. It wins over `default_permission_mode` for the project's runs.
         #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
         project_permission_modes: std::collections::BTreeMap<String, String>,
+        /// Verified lists per usable source, project overrides and the app engine
+        /// (`remote::model_options`). An older controller ignores them.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        model_sources: Vec<super::model_options::ModelSourceWire>,
+        #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+        project_defaults: std::collections::BTreeMap<String, super::model_options::ProjectDefaultsWire>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        default_engine: Option<String>,
     },
     /// A bounded listing of files under the bound run's project path (for
     /// @mention completion in the controller composer).
@@ -922,6 +923,9 @@ mod tests {
             project_enabled_models: Default::default(),
             default_permission_mode: None,
             project_permission_modes: Default::default(),
+            model_sources: Vec::new(),
+            project_defaults: Default::default(),
+            default_engine: None,
         };
         let all_on = serde_json::to_value(frame(None)).unwrap();
         assert!(all_on.get("enabled_models").is_none(), "{all_on}");
@@ -949,6 +953,9 @@ mod tests {
             project_enabled_models,
             default_permission_mode: None,
             project_permission_modes: Default::default(),
+            model_sources: Vec::new(),
+            project_defaults: Default::default(),
+            default_engine: None,
         };
         let none = serde_json::to_value(frame(Default::default())).unwrap();
         assert!(none.get("project_enabled_models").is_none(), "{none}");
@@ -972,6 +979,9 @@ mod tests {
             project_enabled_models: Default::default(),
             default_permission_mode,
             project_permission_modes,
+            model_sources: Vec::new(),
+            project_defaults: Default::default(),
+            default_engine: None,
         };
         let none = serde_json::to_value(frame(None, Default::default())).unwrap();
         assert!(none.get("default_permission_mode").is_none(), "{none}");

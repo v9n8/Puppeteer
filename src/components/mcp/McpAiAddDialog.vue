@@ -13,7 +13,7 @@ import { useAppSettingsStore } from '@/stores/appSettings'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { useCodexAccountsStore } from '@/stores/codexAccounts'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
-import { MODEL_OPTIONS, withCurrentModel, type SelectOption } from '@/lib/engineOptions'
+import type { SelectOption } from '@/lib/engineOptions'
 import { composerDefaults } from '@/lib/composerChips'
 import { setupTargetFor, type SetupEngine } from '@/lib/mcpRows'
 
@@ -67,19 +67,16 @@ watch(
   { immediate: true },
 )
 
-const engineOptions: SelectOption[] = [
-  { value: 'claude', label: 'Claude' },
-  { value: 'codex', label: 'Codex' },
-]
-const modelOptions = computed<SelectOption[]>(() => {
-  const { engine, model } = target.value
-  const base = engine === 'codex'
-    ? modelCatalog.codexOptions(MODEL_OPTIONS.codex)
-    : modelCatalog.withValidation(modelCatalog.claudeOptions(MODEL_OPTIONS.claude))
-  return modelCatalog
-    .enabledOnly(engine, withCurrentModel(base, model), model)
-    .map((o) => (o.value ? o : { ...o, label: t('settings.ai.modelDefault') }))
-})
+// Only engines with an eligible model, and the models the picked account discovered.
+const engineOptions = computed<SelectOption[]>(() =>
+  modelCatalog.availableEngines().map((e) => ({ value: e, label: e === 'codex' ? 'Codex' : 'Claude' })))
+const modelOptions = computed<SelectOption[]>(() =>
+  modelCatalog.offered(target.value.engine, null, null, target.value.accountId || null))
+// A model the picked account does not offer moves to that account's default.
+watch(modelOptions, (options) => {
+  if (options.some((o) => o.value === target.value.model)) return
+  target.value.model = modelCatalog.defaultModel(target.value.engine, null, target.value.accountId || null) ?? ''
+}, { immediate: true })
 // Without a default account the engine's own login runs; it is offered as the empty choice.
 const accountOptions = computed<SelectOption[]>(() => {
   const codex = target.value.engine === 'codex'
