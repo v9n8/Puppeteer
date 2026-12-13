@@ -157,6 +157,8 @@ pub(crate) struct Roots {
     codex: PathBuf,
     shared_prompts: Option<PathBuf>,
     shared_config: Option<PathBuf>,
+    codex_host: Option<PathBuf>,
+    claude_global: Option<PathBuf>,
     projects: Vec<PathBuf>,
     secret: SecretPaths,
 }
@@ -352,7 +354,9 @@ fn scan_at(base: &Path, scope: LibraryScope, engine: Option<&str>, roots: &Roots
     for (base, folder) in roots.folders(base, scope).filter(|(_, f)| engine.is_none_or(|e| f.engine == e)) {
         let Ok((_, dir)) = open_folder(base, folder, &roots.secret) else { continue };
         if scope == LibraryScope::Global && folder.engine == "codex" && folder.kind == ItemKind::Skill {
-            out.extend(codex::skill_entries(&dir).iter().map(|name| item(base, scope, folder, name, &HashSet::new(), roots)));
+            out.extend(codex::skill_entries(&dir).iter()
+                .filter(|name| roots.visible_entry(base, scope, folder, name))
+                .map(|name| item(base, scope, folder, name, &HashSet::new(), roots)));
             continue;
         }
         let Ok(entries) = fs::read_dir(&dir) else { continue };
@@ -374,7 +378,8 @@ fn scan_at(base: &Path, scope: LibraryScope, engine: Option<&str>, roots: &Roots
             LibraryScope::Project => tracked_names(base, folder.rel),
             LibraryScope::Global => HashSet::new(),
         };
-        out.extend(names.iter().map(|name| item(base, scope, folder, name, &tracked, roots)));
+        out.extend(names.iter().filter(|name| roots.visible_entry(base, scope, folder, name))
+            .map(|name| item(base, scope, folder, name, &tracked, roots)));
     }
     if scope == LibraryScope::Global && engine.is_none_or(|e| e == "codex") {
         codex::mark_disabled_skills(&mut out, roots);
@@ -395,6 +400,9 @@ fn read_at(loc: &Located, roots: &Roots) -> Result<LibraryFile, String> {
 }
 
 fn write_at(loc: &Located, content: &str, expected_hash: &str, roots: &Roots) -> Result<LibraryFile, String> {
+    if loc.folder.engine == "codex" && loc.folder.kind == ItemKind::Rule {
+        return Err("Codex execution rules are read-only in the Library".into());
+    }
     codex::check_content(loc.folder, content)?;
     let entry = roots.entry(loc)?;
     let current = fs::read(&entry.file).map_err(|e| format!("{}: {}", entry.file.display(), e))?;
@@ -426,6 +434,9 @@ pub(crate) fn os_trash(path: &Path) -> Result<(), String> {
 
 /// A link: removed, wherever it leads. A file or a skill's folder: to the trash.
 fn delete_at(loc: &Located, roots: &Roots, trash: Trash) -> Result<(), String> {
+    if loc.folder.engine == "codex" && loc.folder.kind == ItemKind::Rule {
+        return Err("Codex execution rules are read-only in the Library".into());
+    }
     let at = roots.dir(loc)?.join(loc.folder.entry_name(&loc.name));
     if fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink()) {
         return remove_link(&at);
@@ -566,7 +577,7 @@ mod tests {
             let home = dir.join("home");
             let app_data = home.join("Library/Application Support").join(format!("{APP_ID_PREFIX}.test"));
             let secret = SecretPaths::new(Some(&home), Some(&app_data));
-            let roots = Roots { shared_prompts: None, shared_config: None, codex: home.join(".codex"), home, projects: vec![dir.join("proj")], secret };
+            let roots = Roots { shared_prompts: None, shared_config: None, codex_host: None, claude_global: None, codex: home.join(".codex"), home, projects: vec![dir.join("proj")], secret };
             Fixture { dir, roots }
         }
 

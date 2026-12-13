@@ -3,7 +3,7 @@
 // (which tab opens, what a search keeps, when the project column folds) are
 // tested without a component.
 import { haystack, matchesSearch } from './listGroups.ts'
-import { engineKinds, type DiskItem, type DiskRow, type LibraryEngine, type LibraryItemKind } from './libraryDisk.ts'
+import { engineKinds, type DiskItem, type DiskRow, type LibraryEngine, type LibraryItemKind, type LibraryScope } from './libraryDisk.ts'
 import { CONFIG_ITEM_KINDS } from './libraryConfig.ts'
 
 /** Window width under which the Library's project column folds and the tabs become a select. */
@@ -14,8 +14,8 @@ export const LIBRARY_NARROW_QUERY = '(max-width: 1099px)'
  * and plugins (left out in remote mode: their scan is local-only), then its
  * Memory file. Every library of an engine has the same kinds.
  */
-export function libraryKinds(remote: boolean, engine: LibraryEngine = 'claude'): LibraryItemKind[] {
-  return [...engineKinds(engine), ...(remote ? [] : CONFIG_ITEM_KINDS), 'memory']
+export function libraryKinds(remote: boolean, engine: LibraryEngine = 'claude', scope: LibraryScope = 'project'): LibraryItemKind[] {
+  return [...engineKinds(engine), ...(engine === 'codex' && scope === 'global' ? ['rule' as const] : []), ...(remote ? [] : CONFIG_ITEM_KINDS), 'memory']
 }
 
 /** Items per kind, every kind of `kinds` present (0 included); never changed by a search. */

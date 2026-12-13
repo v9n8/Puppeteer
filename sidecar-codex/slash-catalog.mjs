@@ -53,7 +53,7 @@ function parsePlugins(result) {
  * `pluginsOff`: the run turns plugins off, so none is listed (it could not run).
  * `timeoutMs` bounds each list call; `initWaitMs` how long start() holds init.
  */
-export function createSlashCatalog({ request, caps, cwd, codexHome, warn, emit, pluginsOff = false, timeoutMs = 10_000, initWaitMs = 2_000 }) {
+export function createSlashCatalog({ request, caps, cwd, codexHome, globalCodexHome, warn, emit, pluginsOff = false, timeoutMs = 10_000, initWaitMs = 2_000 }) {
   const cache = { skills: [], plugins: [], prompts: [] }
   // Methods this run does not call: off in caps, or refused as unknown once.
   const skipped = new Set()
@@ -84,7 +84,8 @@ export function createSlashCatalog({ request, caps, cwd, codexHome, warn, emit, 
   }
 
   const readPrompts = () => readPromptDirs([
-    { dir: join(codexHome, 'prompts'), source: 'prompt' },
+    ...(globalCodexHome ? [{ dir: join(globalCodexHome, 'prompts'), root: globalCodexHome, source: 'prompt' }] : []),
+    { dir: join(codexHome, 'prompts'), source: 'prompt', masksEarlier: !!globalCodexHome },
     { dir: join(cwd, '.codex', 'prompts'), root: cwd, source: 'prompt' },
   ], warn)
 
@@ -172,6 +173,7 @@ export function slashCatalogFor({ noTools, cwd, args, request, note, out, env = 
     caps: codexCaps(env.PUPPETEER_CODEX_VERSION),
     cwd,
     codexHome: env.CODEX_HOME || join(homedir(), '.codex'),
+    globalCodexHome: env.PUPPETEER_CODEX_GLOBAL_HOME,
     pluginsOff: pluginsTurnedOff(args),
     timeoutMs: 10_000 * scale,
     initWaitMs: 2_000 * scale,

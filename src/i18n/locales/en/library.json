@@ -116,6 +116,7 @@
   "diffDisk": "On disk",
   "diffBuffer": "Being edited",
   "config": {
+    "codexPluginInactive": "Puppeteer disables Codex plugins in chat to prevent unmanaged MCP servers from starting.",
     "source": {
       "user": "User",
       "project": "Project",

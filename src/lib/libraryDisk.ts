@@ -200,16 +200,17 @@ export interface PlaceProject {
  * folders and AGENTS.md, a Codex config row, else Claude's folders and
  * CLAUDE.md; null when the path doesn't tell.
  */
-export function pathEngine(path: string): LibraryEngine | null {
+export function pathEngine(path: string, inferGenericSkill = true): LibraryEngine | null {
   const p = path.replace(/\\/g, '/')
   if (p.startsWith('codex-')) return 'codex'
   if (!isAbsolute(p)) return 'claude'
   // Whole item shapes, Claude's and Codex's own folders first: a Claude skill named `prompts` or
   // a project folder named `agents` is no Codex-home item.
   if (/\/\.claude\/(skills\/[^/]+\/SKILL\.md|(rules|commands|agents)\/[^/]+\.md)$|\/CLAUDE\.md$/.test(p)) return 'claude'
-  if (/\/\.agents\/skills\/[^/]+\/SKILL\.md$|\/\.codex\/prompts\/[^/]+\.md$|\/\.codex\/agents\/[^/]+\.toml$|\/AGENTS\.md$/.test(p)) return 'codex'
+  if (/\/\.agents\/skills\/[^/]+\/SKILL\.md$|\/\.codex\/prompts\/[^/]+\.md$|\/\.codex\/agents\/[^/]+\.toml$|\/AGENTS(?:\.override)?\.md$/.test(p)) return 'codex'
   // A `CODEX_HOME` elsewhere: its prompts and TOML agents.
-  if (/\/skills\/[^/]+\/SKILL\.md$/.test(p)) return 'codex'
+  if (inferGenericSkill && /\/skills\/[^/]+\/SKILL\.md$/.test(p)) return 'codex'
+  if (/\/rules\/[^/]+\.rules$/.test(p)) return 'codex'
   if (/\/prompts\/[^/]+\.md$|\/agents\/[^/]+\.toml$/.test(p) && !/\/SKILL\.md$/.test(p)) return 'codex'
   return null
 }
@@ -241,7 +242,7 @@ export function libraryPlace(query: Record<string, unknown>, projects: readonly 
   let path = str(query.path)
   let projectId = str(query.project)
   const explicitEngine = query.engine === 'claude' || query.engine === 'codex' ? query.engine : null
-  const ownerEngine = path ? pathEngine(path) : null
+  const ownerEngine = path ? pathEngine(path, explicitEngine !== 'claude') : null
   const ownerProject = path && isAbsolute(path.replace(/\\/g, '/')) ? pathProject(path, projects) : null
   if (!projectId && query.scope !== 'global' && !explicitEngine && ownerProject) projectId = ownerProject
   // A project in the link means its tab, even without `scope`.

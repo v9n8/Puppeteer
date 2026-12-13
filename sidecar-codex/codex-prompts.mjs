@@ -132,8 +132,9 @@ export async function readCapped(handle, cap = MAX_PROMPT_BYTES) {
  */
 export async function readPromptDirs(dirs, warn) {
   const byName = new Map()
+  const seenDirs = new Set()
   const dirOf = new Map() // prompt name → the dir it was read from
-  for (const { dir, root, source } of dirs) {
+  for (const { dir, root, source, masksEarlier } of dirs) {
     let files, realDir
     try {
       files = await readdir(dir, { withFileTypes: true })
@@ -143,9 +144,13 @@ export async function readPromptDirs(dirs, warn) {
       if (e?.code !== 'ENOENT' && e?.code !== 'ENOTDIR') warn(`prompts in ${dir} not read: ${e.message}`)
       continue
     }
+    if (seenDirs.has(realDir)) continue
+    seenDirs.add(realDir)
     for (const f of files) {
-      if (!f.name.endsWith('.md') || f.isDirectory()) continue
+      if (!f.name.endsWith('.md')) continue
       const name = f.name.slice(0, -3)
+      if (masksEarlier) byName.delete(name)
+      if (f.isDirectory()) continue
       const file = join(dir, f.name)
       if (!NAME.test(name)) { warn(`prompt ${file} skipped: its name cannot be typed after /`); continue }
       try {

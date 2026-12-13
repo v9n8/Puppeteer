@@ -82,6 +82,9 @@ function revealInstall() {
         {{ t(item.engine === 'codex' ? 'library.config.readOnlyCodex' : 'library.config.readOnly') }}
       </Banner>
 
+      <Banner v-if="item.engine === 'codex' && plugin" tone="warning" class="mt-3 text-xs">
+        {{ t('library.config.codexPluginInactive') }}
+      </Banner>
       <template v-if="hook">
         <Banner v-if="hook.all_disabled" tone="warning" class="mt-3 text-xs">{{ t('library.config.allDisabled') }}</Banner>
         <template v-if="!notice">

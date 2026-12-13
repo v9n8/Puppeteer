@@ -94,6 +94,7 @@ const notable = computed(() => {
 function conflictOptions(id: string) {
   return CONFLICT_CHOICES[into.value]
     .filter((v) => v !== 'overwrite' || !codexGlobal.value || scan.value?.overwrite_tokens?.[id])
+    .filter((v) => v !== 'rename' || !codexGlobal.value || !candidates.value.some((candidate) => candidate.id === id && (candidate.kind === 'rule' || candidate.kind === 'hook')))
     .map((v) => ({ value: v, label: t(`configImport.conflict.${v}`) }))
 }
 
@@ -360,7 +361,7 @@ function outcomeText(o: ImportOutcome): string {
                   size="xs"
                   class="w-48"
                   :aria-label="t('configImport.name')"
-                  :disabled="!choices[c.id]?.picked"
+                  :disabled="!choices[c.id]?.picked || (codexGlobal && (c.kind === 'rule' || c.kind === 'hook'))"
                   @update:model-value="setChoice(c.id, { name: String($event ?? '').trim() })"
                 />
                 <template v-if="conflictOf(candidates, choices, c.id)">

@@ -15,7 +15,7 @@ export const CMD_SCAN_IMPORT_SOURCE = 'scan_import_source'
 /** `{ source, dest, picks }` → one outcome per pick. */
 export const CMD_IMPORT_CANDIDATES = 'import_candidates'
 
-export type ImportKind = 'mcp' | 'rule' | 'skill' | 'agent' | 'command'
+export type ImportKind = 'mcp' | 'rule' | 'skill' | 'agent' | 'command' | 'hook'
 export type ImportScope = 'global' | 'project'
 export type ImportInto = 'library' | 'mcp'
 /** `overwrite`: files only — the one there goes to the Trash (a link is removed). */
@@ -27,7 +27,7 @@ export type ImportDest =
   | { into: 'mcp' }
 
 /** Section order on screen. */
-export const KIND_ORDER: readonly ImportKind[] = ['mcp', 'rule', 'skill', 'agent', 'command']
+export const KIND_ORDER: readonly ImportKind[] = ['mcp', 'rule', 'skill', 'agent', 'command', 'hook']
 
 /** What a taken name can be met with, per destination: an MCP server is never replaced. */
 export const CONFLICT_CHOICES: Readonly<Record<ImportInto, readonly OnConflict[]>> = {

@@ -73,12 +73,10 @@ const accountOptions = computed(() => [
   ...codexAccounts.accounts.map((account) => ({ value: account.id, label: account.label })),
   { value: HOST_CODEX, label: t('library.codexHost') },
 ])
-const accountPick = computed(() => codexAccountId.value ??
-  (codexAccounts.loaded ? (codexAccounts.accounts.find((account) => account.is_default)?.id ?? HOST_CODEX) : null))
+const accountPick = computed(() => codexAccountId.value ?? HOST_CODEX)
 const scope = ref<LibraryScope>('global')
 const engine = ref<LibraryEngine>('claude')
 const isCodexGlobal = computed(() => scope.value === 'global' && engine.value === 'codex')
-const waitingForCodexAccount = computed(() => isCodexGlobal.value && !accountPick.value)
 watch(isCodexGlobal, (showing) => {
   if (showing && !codexAccounts.loaded && !codexAccounts.loading) void codexAccounts.fetch()
 })
@@ -151,7 +149,7 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 const search = ref('')
 const remote = isRemoteMode()
-const kinds = computed(() => libraryKinds(remote, engine.value))
+const kinds = computed(() => libraryKinds(remote, engine.value, scope.value))
 const kind = ref<LibraryItemKind>('skill')
 /** Every row's kind and id, files and config alike: what the counts and the tab pick go by. */
 const allEntries = computed(() => [...items.value, ...configItems.value.map((c) => ({ kind: c.kind, path: c.id }))])
@@ -187,12 +185,6 @@ let scanSeq = 0
 async function scan() {
   const seq = ++scanSeq
   const pid = activeProjectId.value
-  if (waitingForCodexAccount.value) {
-    items.value = []
-    configItems.value = []
-    loading.value = false
-    return
-  }
   if (scope.value === 'project' && !pid) {
     items.value = []
     configItems.value = []
@@ -257,7 +249,7 @@ async function refresh() {
   await Promise.all([
     scan(),
     scope.value === 'project' ? projectsStore.fetchProjects() : null,
-    waitingForCodexAccount.value ? codexAccounts.fetch() : null,
+    isCodexGlobal.value ? codexAccounts.fetch() : null,
   ])
 }
 
@@ -427,7 +419,7 @@ async function duplicate(item: DiskItem) {
 // ── New item (V3-50) ────────────────────────────────────────────────────────
 
 // Writes a file every session reads: local-only.
-const canCreate = computed(() => !isRemoteMode() && !waitingForCodexAccount.value && (scope.value === 'global' || !!activeProjectId.value))
+const canCreate = computed(() => !isRemoteMode() && (scope.value === 'global' || !!activeProjectId.value))
 const activeProject = computed(() => projectsStore.projects.find((p) => p.id === activeProjectId.value) ?? null)
 /** "Global", or the selected project's name. */
 const placeLabel = computed(() => (scope.value === 'global' ? t('library.tabGlobal') : (activeProject.value?.name ?? '')))
@@ -489,7 +481,7 @@ const emptyTitle = computed(() => {
         <SegmentedControl :model-value="scope" :options="scopeOptions" :stretch="false" data-testid="library-scope" @update:model-value="selectScope" />
         <AppSelect
           v-if="scope === 'global' && engine === 'codex'"
-          :model-value="accountPick ?? ''"
+          :model-value="accountPick"
           :options="accountOptions"
           :aria-label="t('library.codexAccount')"
           class="w-36"
@@ -499,7 +491,7 @@ const emptyTitle = computed(() => {
           v-if="canImport"
           variant="ghost"
           size="xs"
-          :disabled="waitingForCodexAccount || (scope === 'project' && !activeProjectId)"
+          :disabled="scope === 'project' && !activeProjectId"
           :title="t('configImport.title')"
           @click="importOpen = true"
         >
@@ -548,7 +540,7 @@ const emptyTitle = computed(() => {
             {{ newPlace }}
           </p>
           <LibraryKindTabs v-model="kind" :kinds="kinds" :counts="counts" />
-          <SkillProposals v-if="kind === 'skill' || kind === 'rule'" :kind="kind" @applied="refresh" />
+          <SkillProposals v-if="kind === 'skill' || (kind === 'rule' && engine === 'claude')" :kind="kind" @applied="refresh" />
         </div>
         <ListDetailSidebar
           v-model:search="search"
@@ -559,7 +551,7 @@ const emptyTitle = computed(() => {
           :collapse-key="LIBRARY_LIST_KEY"
           :search-placeholder="t('library.searchPlaceholder')"
           :loading="loading"
-          :error="error || (waitingForCodexAccount ? codexAccounts.error : null)"
+          :error="error || (isCodexGlobal ? codexAccounts.error : null)"
           :empty-store="!loading && !error && (allEntries.length === 0 || rows.length === 0)"
           :empty-title="emptyTitle"
           :empty-hint="allEntries.length === 0 && (activeProjectId || scope === 'global') ? t(remote ? 'library.emptyHintFiles' : 'library.emptyHint') : ''"

@@ -97,9 +97,9 @@ pub(crate) fn account_config_dir(id: &str) -> Result<PathBuf, String> {
 
 /// The config dir the CLI reads when no account is picked: `CLAUDE_CONFIG_DIR`
 /// as Puppeteer itself was started, else `~/.claude`.
-fn global_claude_dir() -> Option<PathBuf> {
+pub(crate) fn global_claude_dir() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("CLAUDE_CONFIG_DIR").filter(|d| !d.is_empty()) {
-        return Some(PathBuf::from(dir));
+        return std::path::absolute(dir).ok();
     }
     crate::home::home_dir().map(|h| h.join(".claude"))
 }

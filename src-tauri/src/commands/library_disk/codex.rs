@@ -3,7 +3,7 @@
 //! Codex sidecar still loads (sidecar-codex/codex-prompts.mjs `MAX_PROMPT_BYTES`).
 
 use super::{config, Folder, ItemKind, LibraryItem, Roots, MAX_BYTES};
-use std::{collections::HashSet, fs, path::Path};
+use std::{fs, path::Path};
 
 pub(crate) fn markdown(text: &str) -> Result<Option<(&str, &str)>, String> {
     let text = text.trim_start_matches('\u{feff}');
@@ -66,21 +66,22 @@ pub(super) fn mark_disabled_skills(items: &mut [LibraryItem], roots: &Roots) {
     let Ok(Some(text)) = config::codex::read_config(roots.config_home(), "config.toml", &roots.secret) else { return };
     let Ok(config) = text.parse::<toml::Table>() else { return };
     let Some(entries) = config.get("skills").and_then(|skills| skills.get("config")).and_then(toml::Value::as_array) else { return };
-    let disabled: HashSet<_> = entries.iter()
-        .filter(|entry| entry.get("enabled").and_then(toml::Value::as_bool) == Some(false))
-        .filter_map(|entry| {
-            let path = Path::new(entry.get("path")?.as_str()?);
-            if let Ok(rest) = path.strip_prefix("~") {
-                return fs::canonicalize(roots.home.join(rest)).ok();
+    for item in items.iter_mut().filter(|item| item.engine == "codex" && item.kind == ItemKind::Skill) {
+        let real = fs::canonicalize(&item.path).ok();
+        let enabled = entries.iter().filter_map(|entry| {
+            let enabled = entry.get("enabled")?.as_bool()?;
+            if let Some(name) = entry.get("name").and_then(toml::Value::as_str) {
+                return (name == item.name).then_some(enabled);
             }
-            path.is_absolute().then(|| fs::canonicalize(path).ok()).flatten()
-        })
-        .collect();
-    if !disabled.is_empty() {
-        for item in items.iter_mut().filter(|item| item.engine == "codex" && item.kind == ItemKind::Skill) {
-            if fs::canonicalize(&item.path).is_ok_and(|path| disabled.contains(&path)) {
-                item.warning = Some("Disabled in Codex config.toml".into());
-            }
+            let configured = Path::new(entry.get("path")?.as_str()?);
+            let path = match configured.strip_prefix("~") {
+                Ok(rest) => roots.home.join(rest),
+                Err(_) => configured.to_path_buf(),
+            };
+            (real.is_some() && path.is_absolute() && fs::canonicalize(path).ok() == real).then_some(enabled)
+        }).next_back();
+        if enabled == Some(false) {
+            item.warning = Some("Disabled in Codex config.toml".into());
         }
     }
 }

@@ -100,7 +100,7 @@ pub(in crate::commands::library_disk) fn scan_codex_config_with_home(base: &Path
         Err(e) => out.push(error_item(ConfigKind::Hook, source, &file, 0, e)),
     });
     let rel = format!("{dir}config.toml");
-    let file = base.join(&rel);
+    let file = config_home.join(&rel);
     tagged(&mut out, "toml", |out| {
         let parsed = read_config(config_home, &rel, secret).and_then(|text| {
             text.map(|text| {
@@ -121,7 +121,10 @@ pub(in crate::commands::library_disk) fn scan_codex_config_with_home(base: &Path
             }
         };
         if let Some(hooks) = table.get("hooks") {
-            match serde_json::to_value(hooks) {
+            match serde_json::to_value(hooks).map(|mut hooks| {
+                if let Some(table) = hooks.as_object_mut() { table.remove("state"); }
+                hooks
+            }) {
                 Ok(hooks) => listed_hooks(&hooks, false, source, &file, out),
                 Err(_) => out.push(error_item(ConfigKind::Hook, source, &file, 0, format!("\"hooks\" in {} can't be read", file.display()))),
             }

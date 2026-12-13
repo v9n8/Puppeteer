@@ -30,7 +30,7 @@ impl Fx {
         let home = dir.join("home");
         let app_data = home.join("Library/Application Support").join(format!("{APP_ID_PREFIX}.test"));
         let secret = SecretPaths::new(Some(&home), Some(&app_data));
-        let roots = Roots { shared_prompts: None, shared_config: None, home, codex: dir.join("codex-home"), projects: vec![dir.join("p1"), dir.join("p2")], secret };
+        let roots = Roots { shared_prompts: None, shared_config: None, codex_host: None, claude_global: None, home, codex: dir.join("codex-home"), projects: vec![dir.join("p1"), dir.join("p2")], secret };
         let fx = Fx { dir, roots };
         let skill = |who: &str| format!("---\nname: review\ndescription: {who}\n---\nBody\n");
         fx.write("home/.claude/skills/review/SKILL.md", &skill("global claude"));
@@ -585,7 +585,7 @@ async fn claude_global_copies_into_the_selected_codex_home_and_preserves_existin
         .bind(account_home.to_str().unwrap()).bind(fx.path("second-codex-home").to_str().unwrap()).execute(&db).await.unwrap();
     let chosen = crate::commands::codex_accounts::library_home(&db, "a").await.unwrap();
     assert_eq!(crate::commands::codex_accounts::resolve_runtime_account_with(&db, None, Some("a"), None).await.unwrap().unwrap().home_dir, chosen.to_str().unwrap());
-    let skill = "---\nname: ship\ndescription: Release helper\n---\nRead references/checks.md.\n";
+    let skill = "---\nname: ship\ndescription: Release helper\ndisable-model-invocation: true\n---\nRead references/checks.md.\n";
     fx.write("home/.claude/skills/ship/SKILL.md", skill);
     fx.write("home/.claude/skills/ship/references/checks.md", "companion\n");
     let script = fx.write("home/.claude/skills/ship/scripts/run.sh", "#!/bin/sh\nprintf fixture");
@@ -595,6 +595,8 @@ async fn claude_global_copies_into_the_selected_codex_home_and_preserves_existin
         fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
     }
     fx.write("home/.claude/skills/invalid/SKILL.md", "---\ndescription: Missing a name\n---\nBody.");
+    fx.write("home/.claude/agents/shipper.md", "---\nname: shipper\ndescription: Release reviewer\nmodel: inherit\neffort: low\n---\nReview the release.");
+    fx.write("home/.claude/settings.json", r#"{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo harmless","timeout":2}]}]}}"#);
     fx.write("home/.claude/commands/ship.md", "---\nargument-hint: '<branch>'\n---\nShip $0 ($ARGUMENTS[1]); raw: $ARGUMENTS\n");
     fx.write("home/.claude/commands/shell.md", "Run !`echo fixture`");
     fx.write("home/.claude/commands/init.md", "Reserved command");
@@ -607,13 +609,13 @@ async fn claude_global_copies_into_the_selected_codex_home_and_preserves_existin
         &fx.roots.home, &ScanContext { library_root: fx.path("legacy-library") }, &fx.roots.projects,
     );
     let report = source();
-    assert_eq!(report.problems.iter().filter_map(|p| p.item.as_deref()).collect::<Vec<_>>(), ["invalid", "agent", "init", "shell"]);
+    assert_eq!(report.problems.iter().filter_map(|p| p.item.as_deref()).collect::<Vec<_>>(), ["invalid", "agent", "init", "shell", "rev"]);
     assert!(report.candidates.iter().all(|c| c.name != "project-only"));
     let (roots, base) = location::roots_at(&db, fx.roots.home.clone(), chosen, fx.roots.secret.clone(), LibraryScope::Global, None).await.unwrap();
     let dest = FileDest { base, engine: "codex", foreign: vec![], secret: roots.secret.clone(), codex_global: Some(roots), trash: &fx.trash() };
     let picks = report.candidates.iter().map(|c| Pick { id: c.id.clone(), name: None, on_conflict: OnConflict::Skip }).collect::<Vec<_>>();
     let outcomes = import_files(&dest, &report.candidates, &picks);
-    assert_eq!(outcomes.iter().filter(|o| o.status == Status::Imported).count(), 2, "{outcomes:?}");
+    assert_eq!(outcomes.iter().filter(|o| o.status == Status::Imported).count(), 5, "{outcomes:?}");
     assert_eq!(fx.read("codex-home/skills/ship/references/checks.md"), "companion\n");
     #[cfg(unix)]
     {
@@ -622,13 +624,17 @@ async fn claude_global_copies_into_the_selected_codex_home_and_preserves_existin
         assert_eq!(mode & 0o777, 0o755);
     }
     assert!(fx.read("codex-home/prompts/ship.md").contains("argument-style: claude\n"));
+    assert!(fx.read("codex-home/skills/ship/agents/openai.yaml").contains("allow_implicit_invocation: false"));
+    assert!(fx.read("codex-home/agents/shipper.toml").contains("model_reasoning_effort = \"low\""));
+    assert!(fx.read("codex-home/AGENTS.md").contains("global claude"));
+    assert!(fx.read("codex-home/hooks.json").contains("echo harmless"));
     let rows = fx.scan("global", "codex");
     assert!(rows.iter().any(|r| r.name == "ship" && r.kind == ItemKind::Skill && r.path.contains("codex-home")));
     assert!(rows.iter().any(|r| r.name == "review" && r.kind == ItemKind::Skill && r.path.contains(".agents")));
     assert!(!rows.iter().any(|r| matches!(r.name.as_str(), "builtin" | "project-only")));
     let loc = fx.locate("global", "codex", "codex-home/skills/ship/SKILL.md").unwrap();
     let old = read_at(&loc, &fx.roots).unwrap();
-    let edited = skill.replace("Read references/checks.md.", "Codex edit");
+    let edited = old.content.replace("Read references/checks.md.", "Codex edit");
     write_at(&loc, &edited, &old.hash, &fx.roots).unwrap();
     assert!(import_files(&dest, &source().candidates, &picks).iter().all(|o| o.status == Status::Skipped));
     assert_eq!(fx.read("home/.claude/skills/ship/SKILL.md"), skill);

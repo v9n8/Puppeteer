@@ -69,7 +69,8 @@ const aliasOf = computed(() => (file.value && 'alias_of' in file.value ? (file.v
 /** Memory: a link into another project's or engine's library, edited there. */
 const linkedInto = computed(() => (file.value && 'linked_into' in file.value ? (file.value.linked_into ?? null) : null))
 /** Memory read-only here: edited through its owner or its own library. */
-const readOnly = computed(() => !!aliasOf.value || !!linkedInto.value)
+const executionRule = computed(() => props.item.engine === 'codex' && props.item.kind === 'rule')
+const readOnly = computed(() => !!aliasOf.value || !!linkedInto.value || executionRule.value)
 const sharedWith = computed(() => (file.value && 'shared_with' in file.value ? (file.value.shared_with ?? null) : null))
 const canSave = computed(() => dirty.value && !saving.value && !readOnly.value)
 const unreadable = computed(() => props.item.error ?? loadError.value)
@@ -245,7 +246,7 @@ defineExpose({ dirty })
           {{ t('library.duplicate') }}
         </Button>
         <Button
-          v-if="!memory"
+          v-if="!memory && !executionRule"
           variant="destructive-ghost"
           size="icon"
           :disabled="deleting || !!item.error"

@@ -233,6 +233,7 @@ async fn resolve(
     home: &Path,
     codex_home: &Path,
     app_data: Option<&Path>,
+    claude_override: Option<&Path>,
 ) -> Result<Located, String> {
     let root = match target {
         MemoryTarget::User | MemoryTarget::CodexUser | MemoryTarget::CodexAccountUser { .. } => None,
@@ -240,12 +241,25 @@ async fn resolve(
             Some(project_root(db, project_id).await?)
         }
     };
-    let file = target_file(target, home, codex_home, root.as_deref())?;
+    let file = match target {
+        MemoryTarget::User if claude_override.is_some() => claude_override.unwrap().join("CLAUDE.md"),
+        MemoryTarget::CodexUser | MemoryTarget::CodexAccountUser { .. } => codex_instruction_file(codex_home),
+        _ => target_file(target, home, codex_home, root.as_deref())?,
+    };
     let scope = match &root {
         Some(root) => Scope::Project { root },
         None => Scope::Home { home, app_data },
     };
     locate(&file, &scope)
+}
+
+fn codex_instruction_file(home: &Path) -> PathBuf {
+    let override_file = home.join("AGENTS.override.md");
+    if fs::metadata(&override_file).is_ok_and(|meta| meta.is_file() && meta.len() > 0) {
+        override_file
+    } else {
+        home.join("AGENTS.md")
+    }
 }
 
 /// HOME, Codex's global home (the one Codex accounts share their `AGENTS.md` from), app data.
@@ -310,12 +324,18 @@ async fn resolve_shared(app: &tauri::AppHandle, db: &Db, target: &MemoryTarget) 
     let codex_home = match target {
         MemoryTarget::CodexAccountUser { codex_account_id } => {
             let account = crate::commands::codex_accounts::library_home(db, codex_account_id).await?;
-            crate::commands::codex_accounts::shared_home_for(&account, &host_codex, "AGENTS.md").unwrap_or(account)
+            let override_file = codex_instruction_file(&account).ends_with("AGENTS.override.md");
+            let host_override = codex_instruction_file(&host_codex).ends_with("AGENTS.override.md");
+            let entry = if override_file || (host_override
+                && crate::commands::codex_accounts::inherits_instruction_override(&account, &host_codex)) { "AGENTS.override.md" } else { "AGENTS.md" };
+            let shared = crate::commands::codex_accounts::shared_home_for(&account, &host_codex, entry);
+            shared.unwrap_or(account)
         }
         _ => host_codex,
     };
-    let loc = resolve(db, target, &home, &codex_home, app_data.as_deref()).await?;
-    let other = resolve(db, &counterpart(target), &home, &codex_home, app_data.as_deref()).await.ok();
+    let claude = crate::commands::claude_accounts::global_claude_dir();
+    let loc = resolve(db, target, &home, &codex_home, app_data.as_deref(), claude.as_deref()).await?;
+    let other = resolve(db, &counterpart(target), &home, &codex_home, app_data.as_deref(), claude.as_deref()).await.ok();
     let agents = matches!(target, MemoryTarget::CodexUser | MemoryTarget::CodexAccountUser { .. } | MemoryTarget::ProjectAgents { .. });
     let (scope, root) = match target {
         MemoryTarget::User | MemoryTarget::CodexUser | MemoryTarget::CodexAccountUser { .. } => (LibraryScope::Global, home.clone()),
@@ -410,13 +430,13 @@ mod tests {
         let home = tmp("home");
         let codex = home.join(".codex");
 
-        let loc = resolve(&db, &project("a"), &home, &codex, None).await.unwrap();
+        let loc = resolve(&db, &project("a"), &home, &codex, None, None).await.unwrap();
         assert_eq!(loc.real, live.join("CLAUDE.md"));
-        assert!(resolve(&db, &project("b"), &home, &codex, None).await.is_err(), "trashed project");
-        assert!(resolve(&db, &project("nope"), &home, &codex, None).await.is_err());
-        let loc = resolve(&db, &MemoryTarget::User, &home, &codex, None).await.unwrap();
+        assert!(resolve(&db, &project("b"), &home, &codex, None, None).await.is_err(), "trashed project");
+        assert!(resolve(&db, &project("nope"), &home, &codex, None, None).await.is_err());
+        let loc = resolve(&db, &MemoryTarget::User, &home, &codex, None, None).await.unwrap();
         assert_eq!(loc.real, home.join(".claude/CLAUDE.md"));
-        let loc = resolve(&db, &MemoryTarget::CodexUser, &home, &codex, None).await.unwrap();
+        let loc = resolve(&db, &MemoryTarget::CodexUser, &home, &codex, None, None).await.unwrap();
         assert_eq!(loc.real, codex.join("AGENTS.md"));
     }
 

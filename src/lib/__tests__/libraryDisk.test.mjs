@@ -218,3 +218,9 @@ test('validNewName: a Codex prompt needs a name `/` can call', () => {
   assert.equal(validNewName('my skill', 'codex', 'skill'), true)
   assert.equal(validNewName('a/b', 'claude', 'skill'), false)
 })
+
+test('an explicit Claude library can open a skill under CLAUDE_CONFIG_DIR', () => {
+  const path = '/custom/claude-profile/skills/probe/SKILL.md'
+  assert.equal(libraryPlace({ scope: 'global', engine: 'claude', path }).path, path)
+  assert.equal(pathEngine('/custom/codex/AGENTS.override.md'), 'codex')
+})

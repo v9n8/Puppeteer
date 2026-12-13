@@ -114,6 +114,10 @@ pub(crate) fn context() -> Result<ScanContext, String> {
     Ok(ScanContext { library_root: crate::data_root::root_dir().map_err(|e| e.to_string())? })
 }
 
+fn claude_global_dir(home: &Path) -> PathBuf {
+    crate::commands::claude_accounts::global_claude_dir().unwrap_or_else(|| home.join(".claude"))
+}
+
 fn claude_global_route(source: &SourceRef, dest: &DestRef) -> bool {
     source.adapter == "claude_code" && source.scope == Scope::Global && source.project_id.is_none()
         && matches!(dest, DestRef::Library { scope: LibraryScope::Global, engine: Some(engine), .. } if engine == "codex")
@@ -146,9 +150,9 @@ pub async fn list_import_sources(
         sources.iter_mut().for_each(|s| s.kinds.retain(|k| *k == ImportKind::Skill));
         sources.retain(|s| !s.kinds.is_empty());
         if let Some(home) = home.filter(|_| scope == Some(LibraryScope::Global)) {
-            let root = home.display().to_string();
-            let kinds = claude_code::ClaudeCode.detect(&home, Scope::Global, &context()?).into_iter()
-                .filter(|kind| matches!(kind, ImportKind::Skill | ImportKind::Command)).collect::<Vec<_>>();
+            let claude = crate::commands::claude_accounts::global_claude_dir().unwrap_or_else(|| home.join(".claude"));
+            let root = claude.display().to_string();
+            let kinds = claude_global::detect(&claude, &context()?);
             if !kinds.is_empty() {
                 sources.insert(0, ImportSource { adapter: "claude_code", scope: Scope::Global, project_id: None, project_name: None, root, kinds });
             }
@@ -167,7 +171,7 @@ pub async fn scan_import_source(app: AppHandle, db: State<'_, Db>, source: Sourc
         DestRef::Library { scope, project_id, engine, codex_account_id } => {
             let files = file_dest(&app, db.inner(), *scope, project_id.as_deref(), engine.as_deref(), codex_account_id.as_deref()).await?;
             if claude_global_route(&source, &dest) {
-                let mut report = claude_global::scan(&root, &ctx, &location::live_projects(db.inner()).await?);
+                let mut report = claude_global::scan_dir(&claude_global_dir(&root), &ctx, &location::live_projects(db.inner()).await?);
                 mark_conflicts(db.inner(), &mut report, Dest::Files(&files)).await;
                 report
             } else {
@@ -202,7 +206,7 @@ pub async fn import_candidates(
     let root = root_of(&app, db.inner(), &source).await?;
     let ctx = context()?;
     let mut candidates = if claude_global_route(&source, &dest) {
-        claude_global::scan(&root, &ctx, &location::live_projects(db.inner()).await?).candidates
+        claude_global::scan_dir(&claude_global_dir(&root), &ctx, &location::live_projects(db.inner()).await?).candidates
     } else {
         adapter.scan(&root, source.scope, &ctx).candidates
     };

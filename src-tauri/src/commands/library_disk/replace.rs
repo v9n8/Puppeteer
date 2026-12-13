@@ -37,7 +37,10 @@ pub(crate) fn install(
             if fs::symlink_metadata(dest).is_ok() {
                 return Err(format!("{EXISTS}: {} already exists", dest.display()));
             }
-            return fs::rename(&new, dest).map_err(|e| format!("{}: {}", dest.display(), e));
+            // In the file case, install only if the destination is still free. A
+            // rename could silently overwrite a file created after the check.
+            let installed = if new.is_file() { fs::hard_link(&new, dest) } else { fs::rename(&new, dest) };
+            return installed.map_err(|e| format!("{}: {}", dest.display(), e));
         };
         let meta = fs::symlink_metadata(old).map_err(|e| format!("{}: {}", old.display(), e))?;
         let link = meta.file_type().is_symlink();

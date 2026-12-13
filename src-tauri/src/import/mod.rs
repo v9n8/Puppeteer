@@ -64,6 +64,7 @@ pub enum ImportKind {
     Skill,
     Agent,
     Command,
+    Hook,
 }
 
 impl ImportKind {
@@ -75,6 +76,7 @@ impl ImportKind {
             ImportKind::Skill => "skills",
             ImportKind::Agent => "agents",
             ImportKind::Command => "commands",
+            ImportKind::Hook => unreachable!("hooks are written directly to Codex Global"),
         }
     }
 }

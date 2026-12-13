@@ -8,7 +8,11 @@
 
 use super::accounts_sync::{emit_changed, AccountKind};
 use super::cli_login;
-use crate::commands::project_links::link_if_free;
+mod global;
+use global::prepare_home;
+pub(crate) use global::{apply_global_config, inherits_entry, inherits_instruction_override, shared_home_for};
+#[cfg(test)]
+use global::inherited_hook_state;
 use crate::db::Db;
 use crate::runs::sidecar::augment_command_path;
 use crate::procs::HideConsole;
@@ -26,12 +30,6 @@ use uuid::Uuid;
 const STATUS_UNKNOWN: &str = "unknown";
 const STATUS_READY: &str = "ready";
 const STATUS_NEEDS_LOGIN: &str = "needs_login";
-
-/// What an account's home shares with the global Codex home, so a session run
-/// under it gets the same instructions, config and prompts as one run under
-/// `~/.codex`. The login (`auth.json`), the sessions and the history stay per
-/// account.
-const SHARED_ENTRIES: &[&str] = &["AGENTS.md", "config.toml", "prompts"];
 
 #[derive(Debug, Serialize, Clone)]
 pub struct CodexAccount {
@@ -117,52 +115,12 @@ async fn load_codex_path(db: &Db) -> Result<String, String> {
         .unwrap_or_default())
 }
 
-/// Create `home` (owner-only: it will hold the login) and link the shared
-/// global entries into it. Runs on create, before a login and before every
-/// run, so an entry added to `~/.codex` later is picked up. A link that can't
-/// be made is logged and skipped: the account still works, just without it.
-fn prepare_home(home: &Path, global: Option<&Path>) -> Result<(), String> {
-    std::fs::create_dir_all(home).map_err(|e| format!("{}: {e}", home.display()))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(home, std::fs::Permissions::from_mode(0o700));
-    }
-    let Some(global) = global.filter(|g| *g != home) else {
-        return Ok(());
-    };
-    for name in SHARED_ENTRIES {
-        let target = global.join(name);
-        if !target.exists() {
-            continue;
-        }
-        if let Err(e) = link_if_free(home, &home.join(name), &target) {
-            tracing::warn!(event = "codex_account_link_failed", home = %home.display(), entry = name, error = %e);
-        }
-    }
-    Ok(())
-}
-
 /// Inspect the selected account without preparing its home or starting Codex.
 pub(crate) async fn library_home(db: &Db, id: &str) -> Result<PathBuf, String> {
     let home = sqlx::query_scalar::<_, String>("SELECT home_dir FROM codex_accounts WHERE id = ?")
         .bind(id).fetch_optional(db).await.map_err(|e| e.to_string())?;
     home.filter(|home| Path::new(home).is_absolute()).map(PathBuf::from)
         .ok_or_else(|| "Codex account home not found".to_string())
-}
-
-/// Resolve a shared entry inherited from the host by the selected Codex account.
-pub(crate) fn shared_home_for(home: &Path, host: &Path, entry: &str) -> Option<PathBuf> {
-    if home == host {
-        return None;
-    }
-    let target = std::fs::canonicalize(host.join(entry)).ok()?;
-    let local = home.join(entry);
-    match std::fs::symlink_metadata(&local) {
-        Ok(meta) if meta.is_symlink() && std::fs::canonicalize(&local).ok().as_ref() == Some(&target) => Some(host.to_path_buf()),
-        Err(e) if cfg!(unix) && e.kind() == std::io::ErrorKind::NotFound => Some(host.to_path_buf()),
-        _ => None,
-    }
 }
 
 fn global_codex_home() -> Option<PathBuf> {
@@ -921,6 +879,40 @@ mod tests {
         prepare_home(&home, Some(&global)).unwrap();
         assert_eq!(std::fs::read_link(home.join("config.toml")).unwrap(), global.join("config.toml"));
         assert_eq!(std::fs::read_link(home.join("AGENTS.md")).unwrap(), global.join("AGENTS.md"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn home_keeps_private_entries_and_translates_only_inherited_hook_trust() {
+        let root = scratch("global-workflows");
+        let host = std::fs::canonicalize(&root).unwrap().join("host");
+        let account = host.with_file_name("account");
+        for dir in [host.join("skills/shared"), host.join("skills/.system"), host.join("rules"),
+            account.join("skills/.system"), account.join("rules")] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        std::fs::write(host.join("rules/default.rules"), "# global").unwrap();
+        std::fs::write(host.join("rules/puppeteer-keychain.rules"), "# managed host").unwrap();
+        std::fs::write(account.join("rules/puppeteer-keychain.rules"), "# managed account").unwrap();
+        std::fs::write(host.join("hooks.json"), "{}").unwrap();
+        let path = |home: &Path, file: &str| format!("{}:session_start:0:0", home.join(file).display());
+        let trusted = format!("sha256:{}", "a".repeat(64));
+        std::fs::write(host.join("config.toml"), format!(
+            "[hooks.state.{:?}]\ntrusted_hash = {trusted:?}\n[hooks.state.{:?}]\ntrusted_hash = {trusted:?}\n",
+            path(&host, "hooks.json"), host.join("other/hooks.json").display().to_string() + ":session_start:0:0"
+        )).unwrap();
+        std::fs::write(account.join("config.toml"), "model = \"local-model\"").unwrap();
+        prepare_home(&account, Some(&host)).unwrap();
+        let state = inherited_hook_state(&account, &host).expect("shared hook approval");
+        let parsed: toml::Table = format!("state = {state}").parse().unwrap();
+        assert_eq!(parsed["state"].as_table().unwrap().len(), 1);
+        assert_eq!(parsed["state"][path(&account, "hooks.json")]["trusted_hash"].as_str(), Some(trusted.as_str()));
+        assert_eq!(std::fs::read_link(account.join("skills/shared")).unwrap(), host.join("skills/shared"));
+        assert_eq!(std::fs::read_link(account.join("rules/default.rules")).unwrap(), host.join("rules/default.rules"));
+        assert_eq!(std::fs::read_to_string(account.join("rules/puppeteer-keychain.rules")).unwrap(), "# managed account");
+        assert!(!account.join("skills/.system").is_symlink());
+        assert_eq!(std::fs::read_to_string(account.join("config.toml")).unwrap(), "model = \"local-model\"");
         let _ = std::fs::remove_dir_all(&root);
     }
 

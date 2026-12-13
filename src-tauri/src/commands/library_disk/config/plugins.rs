@@ -167,10 +167,9 @@ fn keys_of(file: Option<Map<String, Value>>, key: &str) -> Vec<String> {
     }
 }
 
-fn folder_of(home: &Path, install_path: &Path, secret: &SecretPaths) -> Result<Folder, String> {
-    let plugins = home.join(PLUGINS_REL);
+fn folder_of(plugins: &Path, install_path: &Path, secret: &SecretPaths) -> Result<Folder, String> {
     let refused = || format!("{} is outside {} — Puppeteer won't read it", install_path.display(), plugins.display());
-    let root = fs::canonicalize(&plugins).map_err(|_| format!("Folder not found: {}", plugins.display()))?;
+    let root = fs::canonicalize(plugins).map_err(|_| format!("Folder not found: {}", plugins.display()))?;
     let real = fs::canonicalize(install_path).map_err(|_| format!("Install folder not found: {}", install_path.display()))?;
     if !real.starts_with(&root) || secret.denies(&real) {
         return Err(refused());
@@ -203,15 +202,21 @@ fn folder_of(home: &Path, install_path: &Path, secret: &SecretPaths) -> Result<F
 /// is unknown.
 pub(super) fn plugins_of(
     home: &Path,
+    claude: Option<&Path>,
     global: bool,
     levels: &[Level],
     unread: &[Unread],
     secret: &SecretPaths,
     out: &mut Vec<ConfigItem>,
 ) {
-    let installed_file = home.join(INSTALLED_REL);
+    let (base, installed_rel, plugins_rel) = match claude {
+        Some(dir) => (dir, "plugins/installed_plugins.json", "plugins"),
+        None => (home, INSTALLED_REL, PLUGINS_REL),
+    };
+    let installed_file = base.join(installed_rel);
+    let plugins = base.join(plugins_rel);
     // Not a credential file: the Library's rule follows a dotfiles link to it already.
-    let installed = match read_json(home, INSTALLED_REL, Reach::Library, secret) {
+    let installed = match read_json(base, installed_rel, Reach::Library, secret) {
         Ok(Some(file)) => installs_of(&file),
         Ok(None) => BTreeMap::new(),
         Err(e) => {
@@ -259,7 +264,7 @@ pub(super) fn plugins_of(
         };
         let mut description = String::new();
         if let Some(path) = &info.install_path {
-            match folder_of(home, Path::new(path), secret) {
+            match folder_of(&plugins, Path::new(path), secret) {
                 Ok(folder) => {
                     description = folder.description.unwrap_or_default();
                     info.version = folder.version.or(info.version);

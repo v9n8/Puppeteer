@@ -11,6 +11,16 @@ pub(super) const CODEX_HOME_FOLDERS: &[Folder] = &[
     Folder { kind: ItemKind::Agent, engine: "codex", rel: "agents" },
 ];
 
+const CLAUDE_HOME_FOLDERS: &[Folder] = &[
+    Folder { kind: ItemKind::Skill, engine: "claude", rel: "skills" },
+    Folder { kind: ItemKind::Rule, engine: "claude", rel: "rules" },
+    Folder { kind: ItemKind::Command, engine: "claude", rel: "commands" },
+    Folder { kind: ItemKind::Agent, engine: "claude", rel: "agents" },
+];
+
+static CODEX_EXEC_RULES: Folder = Folder { kind: ItemKind::Rule, engine: "codex", rel: "rules" };
+static CODEX_INSTRUCTIONS: Folder = Folder { kind: ItemKind::Rule, engine: "codex", rel: "" };
+
 pub(super) static CODEX_HOME_SKILLS: Folder = Folder { kind: ItemKind::Skill, engine: "codex", rel: "skills" };
 
 pub(crate) fn engine_name(engine: &str) -> Result<&'static str, String> {
@@ -24,13 +34,24 @@ pub(crate) fn engine_name(engine: &str) -> Result<&'static str, String> {
 impl Folder {
     /// A Codex agent is a TOML file; every other file item is markdown.
     pub(super) fn suffix(&self) -> &'static str {
-        if self.kind == ItemKind::Agent && self.engine == "codex" { ".toml" } else { ".md" }
+        match (self.engine, self.kind, self.rel) {
+            ("codex", ItemKind::Agent, _) => ".toml",
+            ("codex", ItemKind::Rule, "rules") => ".rules",
+            _ => ".md",
+        }
     }
 }
 
 impl Roots {
     /// Where `folder` is read from in `scope`: under `base`, or under Codex's home.
     pub(super) fn folder<'a>(&'a self, base: &'a Path, scope: LibraryScope, folder: &'static Folder) -> (&'a Path, &'static Folder) {
+        if scope == LibraryScope::Global && folder.engine == "claude" {
+            if let Some(claude) = &self.claude_global {
+                if let Some(own) = CLAUDE_HOME_FOLDERS.iter().find(|f| f.kind == folder.kind) {
+                    return (claude, own);
+                }
+            }
+        }
         if scope == LibraryScope::Global && folder.engine == "codex" {
             if let Some(own) = CODEX_HOME_FOLDERS.iter().find(|f| f.kind == folder.kind) {
                 if folder.kind == ItemKind::Command {
@@ -46,8 +67,32 @@ impl Roots {
 
     pub(super) fn folders<'a>(&'a self, base: &'a Path, scope: LibraryScope) -> impl Iterator<Item = (&'a Path, &'static Folder)> + 'a {
         FOLDERS.iter().map(move |folder| self.folder(base, scope, folder)).chain(
-            (scope == LibraryScope::Global).then_some((self.codex.as_path(), &CODEX_HOME_SKILLS))
-        )
+            (scope == LibraryScope::Global).then_some([&CODEX_HOME_SKILLS, &CODEX_EXEC_RULES])
+                .into_iter().flatten().map(|folder| (self.codex.as_path(), folder))
+        ).chain(self.codex_host.iter().filter(move |_| scope == LibraryScope::Global).flat_map(|host| {
+            [Some(&CODEX_HOME_SKILLS), Some(&CODEX_EXEC_RULES), Some(&CODEX_HOME_FOLDERS[1]),
+                self.shared_prompts.is_none().then_some(&CODEX_HOME_FOLDERS[0])]
+                .into_iter().flatten().map(|folder| (host.as_path(), folder))
+        }))
+    }
+
+    pub(super) fn visible_entry(&self, base: &Path, scope: LibraryScope, folder: &Folder, name: &str) -> bool {
+        let Some(host) = self.codex_host.as_deref() else { return true };
+        if folder.engine != "codex" || scope != LibraryScope::Global || !matches!(folder.rel, "skills" | "agents" | "prompts" | "rules")
+            || (folder.rel == "prompts" && self.shared_prompts.is_some())
+        {
+            return true;
+        }
+        let entry = folder.entry_name(name);
+        let Some(top) = Path::new(&entry).iter().next() else { return false };
+        let inherited = crate::commands::codex_accounts::inherits_entry(&self.codex, host, folder.rel, top);
+        if base == host { inherited } else { !inherited }
+    }
+
+    pub(super) fn hooks_home(&self) -> &Path {
+        self.codex_host.as_ref().filter(|host|
+            crate::commands::codex_accounts::shared_home_for(&self.codex, host, "hooks.json").is_some()
+        ).map_or(&self.codex, PathBuf::as_path)
     }
 
     pub(super) fn config_home(&self) -> &Path {
@@ -60,6 +105,7 @@ impl Roots {
         {
             let Ok((_, dir)) = open_folder(base, folder, &self.secret) else { continue };
             for key in codex::skill_entries(&dir) {
+                if !self.visible_entry(base, LibraryScope::Global, folder, &key) { continue; }
                 let loc = Located { folder, scope: LibraryScope::Global, base: base.to_path_buf(), name: key };
                 let Ok(entry) = self.entry(&loc) else { continue };
                 if except == Some(entry.at.as_path()) {
@@ -75,16 +121,83 @@ impl Roots {
         false
     }
 
+    pub(crate) fn codex_file_conflict(&self, kind: ItemKind, name: &str, except: Option<&Path>) -> bool {
+        if !matches!(kind, ItemKind::Agent | ItemKind::Command) {
+            return false;
+        }
+        for (base, folder) in self.folders(&self.home, LibraryScope::Global)
+            .filter(|(_, folder)| folder.engine == "codex" && folder.kind == kind)
+        {
+            let Ok((_, dir)) = open_folder(base, folder, &self.secret) else { continue };
+            for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+                let filename = entry.file_name();
+                let Some(stem) = filename.to_str().and_then(|file| file.strip_suffix(folder.suffix())) else { continue };
+                if stem.starts_with('.') || !self.visible_entry(base, LibraryScope::Global, folder, stem)
+                    || except == Some(entry.path().as_path())
+                {
+                    continue;
+                }
+                if stem.eq_ignore_ascii_case(name) {
+                    return true;
+                }
+                if kind == ItemKind::Agent {
+                    let loc = Located { folder, scope: LibraryScope::Global, base: base.to_path_buf(), name: stem.into() };
+                    if self.entry(&loc).ok().and_then(|entry| read_text(&entry.file).ok())
+                        .and_then(|text| codex::agent_fields(&text).ok()).is_some_and(|(role, _)| role.eq_ignore_ascii_case(name))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
     pub(crate) fn prompt_destination(&self) -> PathBuf {
         self.shared_prompts.as_deref().unwrap_or(&self.codex).join("prompts")
+    }
+
+    pub(crate) fn codex_has_hooks(&self) -> bool {
+        fs::symlink_metadata(self.hooks_home().join("hooks.json")).is_ok()
+            || config::codex::read_config(self.config_home(), "config.toml", &self.secret)
+                .is_ok_and(|text| text.and_then(|text| text.parse::<toml::Table>().ok())
+                    .and_then(|table| table.get("hooks").cloned())
+                    .and_then(|hooks| hooks.as_table().map(|hooks| hooks.keys().any(|key| key != "state")))
+                    .unwrap_or(false))
+    }
+
+    pub(crate) fn codex_hook_destination(&self) -> Result<PathBuf, String> {
+        self.import_global_folder(ItemKind::Rule, true).map(|dir| dir.join("hooks.json"))
+    }
+
+    pub(crate) fn codex_has_instructions(&self) -> bool {
+        ["AGENTS.md", "AGENTS.override.md"].iter().any(|name| {
+            fs::symlink_metadata(self.codex.join(name)).is_ok()
+                || self.codex_host.as_ref().is_some_and(|home| home.join(name).is_file())
+        })
+    }
+
+    fn validate_import_home(&self, base: &Path) -> Result<(), String> {
+        let checked = base.ancestors().find_map(|ancestor| {
+            fs::canonicalize(ancestor).ok().and_then(|real| base.strip_prefix(ancestor).ok().map(|tail| real.join(tail)))
+        }).ok_or("Cannot resolve the Codex Global destination")?;
+        let claude = self.claude_global.clone().unwrap_or_else(|| self.home.join(".claude"));
+        if fs::canonicalize(claude).is_ok_and(|claude| checked.starts_with(claude))
+            || self.projects.iter().any(|project| checked.starts_with(project))
+        {
+            return Err("Codex Global resolves into Claude Global or a registered project".into());
+        }
+        Ok(())
     }
 
     pub(crate) fn import_global_folder(&self, kind: ItemKind, create: bool) -> Result<PathBuf, String> {
         let (base, folder) = match kind {
             ItemKind::Skill => (self.codex.as_path(), &CODEX_HOME_SKILLS),
             ItemKind::Command => (self.shared_prompts.as_deref().unwrap_or(&self.codex), &CODEX_HOME_FOLDERS[0]),
-            _ => return Err(format!("No Codex Global folder takes an imported {kind:?}")),
+            ItemKind::Agent => (self.codex.as_path(), &CODEX_HOME_FOLDERS[1]),
+            ItemKind::Rule => (self.codex.as_path(), &CODEX_INSTRUCTIONS),
         };
+        self.validate_import_home(base)?;
         if create {
             self.ensure_folder(base, LibraryScope::Global, folder)?;
         }
@@ -109,7 +222,7 @@ impl Roots {
                 (_, [file]) => file.to_str().and_then(|f| f.strip_suffix(folder.suffix())),
                 _ => None,
             };
-            if let Some(name) = name.filter(|n| !n.is_empty() && !n.starts_with('.')) {
+            if let Some(name) = name.filter(|n| !n.is_empty() && !n.starts_with('.') && self.visible_entry(base, scope, folder, n)) {
                 return Ok(Located { folder, scope, base: base.to_path_buf(), name: name.to_string() });
             }
         }
@@ -118,7 +231,13 @@ impl Roots {
 
     /// What an entry of `engine`'s library rooted at `root` must not lead into ([`foreign_roots`]).
     pub(crate) fn foreign(&self, root: &Path, scope: LibraryScope, engine: &str) -> Vec<PathBuf> {
-        foreign_roots(&self.home, &self.codex, &self.projects, root, scope, engine)
+        let mut foreign = foreign_roots(&self.home, &self.codex, &self.projects, root, scope, engine);
+        if engine == "codex" {
+            if let Some(claude) = self.claude_global.as_ref().and_then(|dir| fs::canonicalize(dir).ok()) {
+                foreign.push(claude);
+            }
+        }
+        foreign
     }
 
     /// Make the folder `rel` under `base` ([`create::ensure_folder`]). Codex's home itself is made
@@ -170,7 +289,7 @@ impl Roots {
         let real_base = fs::canonicalize(&loc.base).map_err(|e| e.to_string())?;
         let place = Self::place(loc, &real_base).join(loc.folder.entry_name(&loc.name));
         self.own(loc, &[&entry.real, &entry.file], &place)?;
-        if loc.base == self.codex || self.shared_prompts.as_ref() == Some(&loc.base) {
+        if loc.base == self.codex || self.codex_host.as_ref() == Some(&loc.base) || self.shared_prompts.as_ref() == Some(&loc.base) {
             let dir = self.dir(loc)?;
             if [&entry.real, &entry.file].iter().any(|p| !p.starts_with(&dir) && !in_puppeteer_library(p)) {
                 let shown = loc.base.join(loc.folder.rel).join(loc.folder.entry_name(&loc.name));
@@ -232,6 +351,8 @@ pub(crate) async fn roots(app: &AppHandle, db: &Db, scope: LibraryScope, project
     let (mut roots, base) = roots_at(db, home, codex, SecretPaths::for_app(app), scope, project_id).await?;
     roots.shared_prompts = crate::commands::codex_accounts::shared_home_for(&roots.codex, &host, "prompts");
     roots.shared_config = crate::commands::codex_accounts::shared_home_for(&roots.codex, &host, "config.toml");
+    roots.codex_host = (roots.codex != host).then_some(host);
+    roots.claude_global = crate::commands::claude_accounts::global_claude_dir().filter(|dir| *dir != roots.home.join(".claude"));
     Ok((roots, base))
 }
 
@@ -254,7 +375,7 @@ pub(super) async fn roots_at(
         return Err(format!("Folder not found: {}", base.display()));
     }
     let projects = live_projects(db).await?;
-    Ok((Roots { home, codex, projects, secret, shared_prompts: None, shared_config: None }, base))
+    Ok((Roots { home, codex, projects, secret, shared_prompts: None, shared_config: None, codex_host: None, claude_global: None }, base))
 }
 
 /// The roots, and the item `path` names in the selected library.

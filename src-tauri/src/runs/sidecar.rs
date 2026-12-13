@@ -82,6 +82,7 @@ pub fn apply_claude_config_dir(cmd: &mut tokio::process::Command, config_dir: Op
 pub fn apply_codex_home(cmd: &mut tokio::process::Command, home: Option<&str>) {
     if let Some(home) = home.map(str::trim).filter(|v| !v.is_empty()) {
         cmd.env("CODEX_HOME", home);
+        crate::commands::codex_accounts::apply_global_config(cmd, Path::new(home));
     }
 }
 

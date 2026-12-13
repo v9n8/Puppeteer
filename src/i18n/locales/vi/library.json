@@ -116,6 +116,7 @@
   "diffDisk": "Bản trên đĩa",
   "diffBuffer": "Bản đang sửa",
   "config": {
+    "codexPluginInactive": "Puppeteer tắt plugin Codex trong chat để máy chủ MCP ngoài cấu hình của ứng dụng không tự khởi động.",
     "source": {
       "user": "User",
       "project": "Project",

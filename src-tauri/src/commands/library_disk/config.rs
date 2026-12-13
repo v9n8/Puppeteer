@@ -91,6 +91,7 @@ struct SettingsFile {
 }
 
 const USER_FILES: &[SettingsFile] = &[SettingsFile { source: ConfigSource::User, rel: ".claude/settings.json" }];
+const CUSTOM_USER_FILES: &[SettingsFile] = &[SettingsFile { source: ConfigSource::User, rel: "settings.json" }];
 const PROJECT_FILES: &[SettingsFile] = &[
     SettingsFile { source: ConfigSource::Project, rel: ".claude/settings.json" },
     SettingsFile { source: ConfigSource::Local, rel: ".claude/settings.local.json" },
@@ -296,10 +297,16 @@ fn listed_hooks(hooks: &Value, all_disabled: bool, source: ConfigSource, file: &
 
 /// Every hook and plugin the settings files of HOME (`project` none) or of `project` declare;
 /// plugin details come from HOME's `.claude/plugins/` either way.
+#[cfg(test)]
 pub(crate) fn scan_config_at(home: &Path, project: Option<&Path>, secret: &SecretPaths) -> Vec<ConfigItem> {
-    let (base, files) = match project {
-        Some(p) => (p, PROJECT_FILES),
-        None => (home, USER_FILES),
+    scan_claude_config(home, None, project, secret)
+}
+
+fn scan_claude_config(home: &Path, claude: Option<&Path>, project: Option<&Path>, secret: &SecretPaths) -> Vec<ConfigItem> {
+    let (base, files) = match (project, claude) {
+        (Some(p), _) => (p, PROJECT_FILES),
+        (None, Some(dir)) => (dir, CUSTOM_USER_FILES),
+        (None, None) => (home, USER_FILES),
     };
     let mut out = Vec::new();
     let mut levels = Vec::new();
@@ -327,7 +334,7 @@ pub(crate) fn scan_config_at(home: &Path, project: Option<&Path>, secret: &Secre
             }
         }
     }
-    plugins::plugins_of(home, project.is_none(), &levels, &unread, secret, &mut out);
+    plugins::plugins_of(home, claude, project.is_none(), &levels, &unread, secret, &mut out);
     out
 }
 
@@ -347,11 +354,12 @@ pub async fn library_config_scan(
     if engine == Some("codex") {
         let base = if scope == LibraryScope::Global { roots.codex.clone() } else { base };
         return super::blocking(move || Ok(codex::scan_codex_config_with_home(
-            &base, scope, &roots.secret, if scope == LibraryScope::Global { roots.config_home() } else { &base },
+            if scope == LibraryScope::Global { roots.hooks_home() } else { &base },
+            scope, &roots.secret, if scope == LibraryScope::Global { roots.config_home() } else { &base },
         ))).await;
     }
     let project = (scope == LibraryScope::Project).then_some(base);
-    super::blocking(move || Ok(scan_config_at(&roots.home, project.as_deref(), &roots.secret))).await
+    super::blocking(move || Ok(scan_claude_config(&roots.home, roots.claude_global.as_deref(), project.as_deref(), &roots.secret))).await
 }
 
 #[cfg(test)]

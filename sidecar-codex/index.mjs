@@ -370,7 +370,9 @@ function ensureKeychainRules(env) {
 }
 ensureKeychainRules(mcpConfig.env || process.env)
 
-const launch = codexLaunch(CODEX_BIN, [...mcpConfig.args, ...compactLimitArgs(process.env, NO_TOOLS, note), 'app-server'])
+const hookState = !NO_TOOLS && process.env.PUPPETEER_CODEX_HOOK_STATE
+const hookArgs = hookState ? ['-c', `hooks.state=${hookState}`] : []
+const launch = codexLaunch(CODEX_BIN, [...mcpConfig.args, ...hookArgs, ...compactLimitArgs(process.env, NO_TOOLS, note), 'app-server'])
 const codex = spawn(launch.command, launch.args, { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'], env: mcpConfig.env, windowsHide: true })
 let rpcId = 1
 const pending = new Map() // request id → { resolve, reject, timer }

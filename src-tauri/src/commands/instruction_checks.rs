@@ -122,8 +122,8 @@ fn tracked_paths(project: &Path, candidates: &[String]) -> Vec<String> {
 }
 
 pub(crate) fn codex_home() -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os("CODEX_HOME") {
-        return Some(PathBuf::from(dir));
+    if let Some(dir) = std::env::var_os("CODEX_HOME").filter(|dir| !dir.is_empty()) {
+        return std::path::absolute(dir).ok();
     }
     crate::home::home_dir().map(|h| h.join(".codex"))
 }

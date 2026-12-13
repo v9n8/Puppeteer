@@ -101,6 +101,9 @@ pub(super) fn create_at(
     } else {
         roots.folder(base, scope, folder)
     };
+    if engine == "codex" && scope == LibraryScope::Global && roots.codex_file_conflict(kind, name, None) {
+        return Err(format!("{EXISTS}: Codex already has a user item named {name}"));
+    }
     roots.ensure_folder(base, scope, folder)?;
     let loc = Located { folder, scope, base: base.to_path_buf(), name: name.to_string() };
     let dir = roots.dir(&loc)?;
@@ -160,7 +163,7 @@ mod tests {
             let home = dir.join("home");
             let app_data = home.join("Library/Application Support").join(format!("{APP_ID_PREFIX}.test"));
             let secret = SecretPaths::new(Some(&home), Some(&app_data));
-            let roots = Roots { shared_prompts: None, shared_config: None, codex: home.join(".codex"), home, projects: vec![dir.join("proj")], secret };
+            let roots = Roots { shared_prompts: None, shared_config: None, codex_host: None, claude_global: None, codex: home.join(".codex"), home, projects: vec![dir.join("proj")], secret };
             Fixture { dir, roots }
         }
 
