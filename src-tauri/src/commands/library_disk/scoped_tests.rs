@@ -103,7 +103,8 @@ impl Fx {
             .flatten()
             .filter(|e| !e.path().starts_with(self.path("trash")) && !e.file_type().is_dir())
             .map(|e| {
-                let rel = e.path().strip_prefix(&self.dir).unwrap().display().to_string();
+                let rel = e.path().strip_prefix(&self.dir).unwrap().to_str().unwrap()
+                    .replace(std::path::MAIN_SEPARATOR, "/");
                 let bytes = match fs::read_link(e.path()) {
                     Ok(target) => format!("link:{}", target.display()).into_bytes(),
                     Err(_) => fs::read(e.path()).unwrap(),
@@ -159,10 +160,11 @@ fn each_library_lists_and_opens_only_its_own_items() {
         for it in &items {
             assert_eq!(it.engine, engine);
             assert!(it.error.is_none(), "{it:?}");
-            let rel = Path::new(&it.path).strip_prefix(&fx.dir).unwrap().display().to_string();
-            assert!(folders.iter().any(|f| rel.starts_with(f)), "{place} {engine}: {rel}");
-            let opened = read_at(&fx.locate(place, engine, &rel).unwrap(), &fx.roots).unwrap();
-            assert_eq!(opened.content, fx.read(&rel));
+            let rel = Path::new(&it.path).strip_prefix(&fx.dir).unwrap();
+            assert!(folders.iter().any(|f| rel.starts_with(f)), "{place} {engine}: {}", rel.display());
+            let rel = rel.to_str().unwrap();
+            let opened = read_at(&fx.locate(place, engine, rel).unwrap(), &fx.roots).unwrap();
+            assert_eq!(opened.content, fx.read(rel));
         }
     }
     // Both engines when none is named (the composer's slash picker).

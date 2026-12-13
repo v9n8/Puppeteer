@@ -85,8 +85,13 @@ pub(super) fn create_at(
         .iter()
         .find(|f| f.kind == kind && f.engine == engine)
         .ok_or_else(|| format!("No {engine} folder for {kind:?} here"))?;
-    if kind == ItemKind::Command && engine == "codex" && !codex::prompt_name_ok(name) {
-        return Err(format!("\"{name}\" can't be typed after / in Codex: start with a letter or digit, then letters, digits, _ . : -"));
+    if kind == ItemKind::Command && engine == "codex" {
+        if !codex::prompt_name_ok(name) {
+            return Err(format!("\"{name}\" can't be typed after / in Codex: start with a letter or digit, then letters, digits, _ . : -"));
+        }
+        if cfg!(windows) && name.contains(':') {
+            return Err(format!("\"{name}\" can't contain : in a Windows file name"));
+        }
     }
     let (base, folder) = if engine == "codex" && scope == LibraryScope::Global && kind == ItemKind::Skill {
         if roots.codex_skill_conflict(name, None) {

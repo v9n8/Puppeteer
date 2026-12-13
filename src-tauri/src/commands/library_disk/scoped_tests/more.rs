@@ -106,7 +106,14 @@ fn a_codex_prompt_gets_a_name_the_sidecar_can_call() {
         assert!(create::create_at(&base, LibraryScope::Project, ItemKind::Command, "codex", bad, &fx.roots).is_err(), "{bad}");
     }
     assert!(changed(&before, &fx.snapshot()).is_empty());
-    create::create_at(&base, LibraryScope::Project, ItemKind::Command, "codex", "v2.fix:all-now_x", &fx.roots).unwrap();
+    let colon = create::create_at(&base, LibraryScope::Project, ItemKind::Command, "codex", "v2.fix:all-now_x", &fx.roots);
+    if cfg!(windows) {
+        assert!(colon.unwrap_err().contains("Windows file name"));
+        assert!(changed(&before, &fx.snapshot()).is_empty());
+    } else {
+        colon.unwrap();
+    }
+    create::create_at(&base, LibraryScope::Project, ItemKind::Command, "codex", "v2.fix-all_now", &fx.roots).unwrap();
     // Claude commands and Codex skills keep the Library's own name rule.
     create::create_at(&base, LibraryScope::Project, ItemKind::Command, "claude", "my plan", &fx.roots).unwrap();
     create::create_at(&base, LibraryScope::Project, ItemKind::Skill, "codex", "my skill", &fx.roots).unwrap();

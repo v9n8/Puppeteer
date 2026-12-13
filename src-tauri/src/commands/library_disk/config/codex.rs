@@ -165,8 +165,8 @@ mod tests {
         // The same hook in both files: two rows, apart by file and id.
         let hooks: Vec<_> = rows.iter().filter(|r| r.kind == ConfigKind::Hook).collect();
         assert_eq!(hooks.len(), 2);
-        assert!(hooks[0].id.starts_with("codex-json:hook:project:PreToolUse:") && hooks[0].file.ends_with(".codex/hooks.json"));
-        assert!(hooks[1].id.starts_with("codex-toml:hook:project:PreToolUse:") && hooks[1].file.ends_with(".codex/config.toml"));
+        assert!(hooks[0].id.starts_with("codex-json:hook:project:PreToolUse:") && Path::new(&hooks[0].file).ends_with(".codex/hooks.json"));
+        assert!(hooks[1].id.starts_with("codex-toml:hook:project:PreToolUse:") && Path::new(&hooks[1].file).ends_with(".codex/config.toml"));
         assert!(hooks.iter().all(|h| h.hook.as_ref().is_some_and(|i| i.command == "./check.sh" && i.timeout == Some(5.0))));
         let plugins: Vec<_> = rows.iter().filter_map(|r| r.plugin.as_ref().map(|i| (i.key.as_str(), i.marketplace.as_deref(), i.enabled))).collect();
         assert_eq!(plugins, [("docs@market", Some("market"), Some(true)), ("off", None, Some(false))]);
