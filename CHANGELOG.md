@@ -6,6 +6,40 @@ What changed in each Puppeteer release, newest first. Each line is in English, w
 
 Những gì thay đổi qua từng bản Puppeteer, bản mới nhất ở trên. Mỗi dòng có tiếng Anh, tiếng Việt ở ngay bên dưới.
 
+## 2.3.0 — 2026-12-13
+
+### New · Mới
+
+- Library now has separate Claude and Codex views in both Global and Project. In the Codex view you can edit Skills, Prompts and Agents, and see which Hooks and plugins are configured.
+  - Library có màn hình riêng cho Claude và Codex ở cả Global và Project. Trong màn hình Codex, bạn có thể sửa Skill, Prompt và Agent, đồng thời xem Hook và plugin đã cấu hình.
+- Import compatible Claude Skills, Agents, Commands and Hooks into Codex from Library. Imported Commands run as `/name`, and the import skips existing names by default.
+  - Nhập Skill, Agent, Command và Hook tương thích từ Claude sang Codex trong Library. Bạn có thể chạy Command đã nhập bằng `/name`. Mặc định, Library bỏ qua mục trùng tên.
+
+### Improved · Cải thiện
+
+- Codex accounts added in Puppeteer can share global Skills, Prompts and settings while keeping their own entries.
+  - Các tài khoản Codex thêm trong Puppeteer có thể dùng chung Skill, Prompt và cài đặt Global, đồng thời giữ các mục riêng của từng tài khoản.
+- Model pickers show the verified list for the selected account, even when a sign-in check is temporarily unavailable. Settings also groups Engine and Model defaults separately from other Session defaults.
+  - Bộ chọn Model hiện danh sách đã xác nhận cho tài khoản đang chọn, kể cả khi tạm thời chưa kiểm tra được đăng nhập. Cài đặt cũng tách nhóm Engine và Model mặc định khỏi các mặc định khác của Session.
+- If Claude Code or Codex CLI is missing or installed incorrectly, Puppeteer explains what to fix. You can retry without restarting the app.
+  - Khi Claude Code hoặc Codex CLI chưa được cài hoặc có lỗi cài đặt, Puppeteer chỉ rõ cách xử lý. Bạn có thể thử lại ngay trong app.
+
+### Changed · Thay đổi
+
+- The Codex picker lists accounts added in Puppeteer. The first account you add becomes the default. If you remove it, the oldest remaining account takes its place.
+  - Bộ chọn Codex liệt kê các tài khoản đã thêm trong Puppeteer. Tài khoản đầu tiên bạn thêm sẽ là mặc định. Nếu bạn xóa tài khoản mặc định, tài khoản được thêm sớm nhất trong số còn lại sẽ thay thế.
+- You can change Engine until a Session starts successfully. After that, the Session keeps its Engine.
+  - Bạn có thể đổi Engine cho đến khi Session khởi động thành công. Sau đó, Session giữ Engine đã dùng.
+
+### Fixed · Đã sửa
+
+- New Sessions start with their Project defaults and keep any Model or account you pick before sending the first message.
+  - Session mới dùng mặc định của Project và giữ Model hoặc tài khoản bạn chọn trước khi gửi tin nhắn đầu tiên.
+- Sessions imported from recent Codex CLI versions show prompts, replies, reasoning summaries and commands again. File patches appear as Edit cards.
+  - Session nhập từ các bản Codex CLI gần đây hiển thị lại Prompt, câu trả lời, phần tóm tắt suy luận và lệnh đã chạy. Thay đổi file hiện trong thẻ Edit.
+- A Codex CLI Session can appear in Puppeteer while an unrelated Claude Session is still running in the same Project.
+  - Session Codex CLI có thể xuất hiện trong Puppeteer ngay khi một Session Claude khác vẫn đang chạy trong cùng Project.
+
 ## 2.2.0 — 2026-12-11
 
 ### New · Mới
