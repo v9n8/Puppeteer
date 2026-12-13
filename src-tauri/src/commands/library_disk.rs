@@ -155,6 +155,8 @@ pub struct LibraryFile {
 pub(crate) struct Roots {
     home: PathBuf,
     codex: PathBuf,
+    shared_prompts: Option<PathBuf>,
+    shared_config: Option<PathBuf>,
     projects: Vec<PathBuf>,
     secret: SecretPaths,
 }
@@ -315,8 +317,20 @@ fn item(
                             // Still opened, edited and deleted: only a save of an invalid agent is refused.
                             Err(e) => it.warning = Some(e),
                         }
+                    } else if folder.engine == "codex" && folder.kind == ItemKind::Skill && scope == LibraryScope::Global {
+                        match codex::skill_fields(&content) {
+                            Ok((name, description)) => (it.name, it.description) = (name, description),
+                            Err(reason) => it.warning = Some(reason),
+                        }
                     } else {
                         it.description = crate::import::frontmatter(&content).description;
+                        if folder.engine == "codex" && folder.kind == ItemKind::Command {
+                            it.warning = if codex::prompt_name_ok(name) {
+                                codex::check_content(folder, &content).err()
+                            } else {
+                                Some("This name cannot be called as a Puppeteer prompt".into())
+                            };
+                        }
                     }
                 }
                 Err(e) => it.error = Some(e),
@@ -335,9 +349,12 @@ fn item(
 /// Every item of `engine`'s (all engines') folders in `scope` at `base`, by folder then name.
 fn scan_at(base: &Path, scope: LibraryScope, engine: Option<&str>, roots: &Roots) -> Vec<LibraryItem> {
     let mut out = Vec::new();
-    for folder in FOLDERS.iter().filter(|f| engine.is_none_or(|e| f.engine == e)) {
-        let (base, folder) = roots.folder(base, scope, folder);
+    for (base, folder) in roots.folders(base, scope).filter(|(_, f)| engine.is_none_or(|e| f.engine == e)) {
         let Ok((_, dir)) = open_folder(base, folder, &roots.secret) else { continue };
+        if scope == LibraryScope::Global && folder.engine == "codex" && folder.kind == ItemKind::Skill {
+            out.extend(codex::skill_entries(&dir).iter().map(|name| item(base, scope, folder, name, &HashSet::new(), roots)));
+            continue;
+        }
         let Ok(entries) = fs::read_dir(&dir) else { continue };
         let mut names: Vec<String> = entries
             .flatten()
@@ -358,6 +375,9 @@ fn scan_at(base: &Path, scope: LibraryScope, engine: Option<&str>, roots: &Roots
             LibraryScope::Global => HashSet::new(),
         };
         out.extend(names.iter().map(|name| item(base, scope, folder, name, &tracked, roots)));
+    }
+    if scope == LibraryScope::Global && engine.is_none_or(|e| e == "codex") {
+        codex::mark_disabled_skills(&mut out, roots);
     }
     out
 }
@@ -380,6 +400,13 @@ fn write_at(loc: &Located, content: &str, expected_hash: &str, roots: &Roots) ->
     let current = fs::read(&entry.file).map_err(|e| format!("{}: {}", entry.file.display(), e))?;
     if hash(&current) != expected_hash {
         return Err(format!("{CONFLICT}: {} changed on disk since it was opened", entry.file.display()));
+    }
+    if loc.scope == LibraryScope::Global && loc.folder.engine == "codex" && loc.folder.kind == ItemKind::Skill {
+        let (name, _) = codex::skill_fields(content)?;
+        let previous = std::str::from_utf8(&current).ok().and_then(|text| codex::skill_fields(text).ok());
+        if previous.is_none_or(|(original, _)| original != name) && roots.codex_skill_conflict(&name, Some(&entry.at)) {
+            return Err(format!("{EXISTS}: Codex already has a user skill named {name}"));
+        }
     }
     write_atomic(&entry.file, content.as_bytes()).map_err(|e| format!("{}: {}", entry.file.display(), e))?;
     read_at(loc, roots)
@@ -448,9 +475,10 @@ pub async fn library_scan(
     scope: LibraryScope,
     project_id: Option<String>,
     engine: Option<String>,
+    codex_account_id: Option<String>,
 ) -> Result<Vec<LibraryItem>, String> {
     let engine = engine.as_deref().map(location::engine_name).transpose()?;
-    let (roots, base) = roots(&app, db.inner(), scope, project_id.as_deref()).await?;
+    let (roots, base) = roots(&app, db.inner(), scope, project_id.as_deref(), codex_account_id.as_deref()).await?;
     blocking(move || Ok(scan_at(&base, scope, engine, &roots))).await
 }
 
@@ -464,8 +492,9 @@ pub async fn library_read(
     project_id: Option<String>,
     engine: String,
     path: String,
+    codex_account_id: Option<String>,
 ) -> Result<LibraryFile, String> {
-    let (roots, loc) = selected(&app, db.inner(), scope, project_id.as_deref(), &engine, &path).await?;
+    let (roots, loc) = selected(&app, db.inner(), scope, project_id.as_deref(), &engine, &path, codex_account_id.as_deref()).await?;
     blocking(move || read_at(&loc, &roots)).await
 }
 
@@ -478,10 +507,11 @@ pub async fn library_write(
     project_id: Option<String>,
     engine: String,
     path: String,
+    codex_account_id: Option<String>,
     content: String,
     expected_hash: String,
 ) -> Result<LibraryFile, String> {
-    let (roots, loc) = selected(&app, db.inner(), scope, project_id.as_deref(), &engine, &path).await?;
+    let (roots, loc) = selected(&app, db.inner(), scope, project_id.as_deref(), &engine, &path, codex_account_id.as_deref()).await?;
     blocking(move || write_at(&loc, &content, &expected_hash, &roots)).await
 }
 
@@ -493,8 +523,9 @@ pub async fn library_delete(
     project_id: Option<String>,
     engine: String,
     path: String,
+    codex_account_id: Option<String>,
 ) -> Result<(), String> {
-    let (roots, loc) = selected(&app, db.inner(), scope, project_id.as_deref(), &engine, &path).await?;
+    let (roots, loc) = selected(&app, db.inner(), scope, project_id.as_deref(), &engine, &path, codex_account_id.as_deref()).await?;
     blocking(move || delete_at(&loc, &roots, &os_trash)).await
 }
 
@@ -506,9 +537,10 @@ pub async fn library_duplicate_to_global(
     project_id: Option<String>,
     engine: String,
     path: String,
+    codex_account_id: Option<String>,
     overwrite: bool,
 ) -> Result<LibraryItem, String> {
-    let (roots, loc) = selected(&app, db.inner(), scope, project_id.as_deref(), &engine, &path).await?;
+    let (roots, loc) = selected(&app, db.inner(), scope, project_id.as_deref(), &engine, &path, codex_account_id.as_deref()).await?;
     blocking(move || duplicate_at(&loc, &roots, overwrite, &os_trash)).await
 }
 
@@ -534,7 +566,7 @@ mod tests {
             let home = dir.join("home");
             let app_data = home.join("Library/Application Support").join(format!("{APP_ID_PREFIX}.test"));
             let secret = SecretPaths::new(Some(&home), Some(&app_data));
-            let roots = Roots { codex: home.join(".codex"), home, projects: vec![dir.join("proj")], secret };
+            let roots = Roots { shared_prompts: None, shared_config: None, codex: home.join(".codex"), home, projects: vec![dir.join("proj")], secret };
             Fixture { dir, roots }
         }
 
@@ -603,7 +635,7 @@ mod tests {
             summary(&items),
             vec![
                 (Skill, "claude", "review", File, false),
-                (Skill, "codex", "deploy", File, false),
+                (Skill, "codex", "x", File, false),
                 (Rule, "claude", "style", File, false),
                 (Command, "claude", "fix", File, false),
                 (Command, "codex", "plan", File, false),

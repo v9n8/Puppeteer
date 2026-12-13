@@ -22,6 +22,7 @@ pub mod claude_code;
 pub mod claude_desktop;
 pub mod codex;
 pub mod commands;
+pub(crate) mod claude_global;
 pub mod craft;
 pub mod cursor;
 pub mod gemini;
@@ -174,6 +175,10 @@ pub struct Problem {
 pub struct ScanReport {
     pub candidates: Vec<Candidate>,
     pub problems: Vec<Problem>,
+    #[serde(skip_serializing_if = "HashMap::is_empty")]
+    pub overwrite_tokens: HashMap<String, String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command_destination: Option<String>,
 }
 
 impl ScanReport {
@@ -219,13 +224,27 @@ pub fn adapter(id: &str) -> Result<&'static dyn Adapter, String> {
 pub async fn scan(db: &Db, adapter: &dyn Adapter, root: &Path, scope: Scope, ctx: &ScanContext, dest: Dest<'_>) -> ScanReport {
     let mut report = adapter.scan(root, scope, ctx);
     report.candidates.retain(|c| dest.fills().takes(c.kind) && !matches!(dest, Dest::Files(f) if !f.accepts(c)));
+    mark_conflicts(db, &mut report, dest).await;
+    report
+}
+
+async fn mark_conflicts(db: &Db, report: &mut ScanReport, dest: Dest<'_>) {
+    if let Dest::Files(files) = dest {
+        report.command_destination = files.codex_global.as_ref().map(|roots| roots.prompt_destination().display().to_string());
+    }
     for c in &mut report.candidates {
         c.exists = match dest {
-            Dest::Files(files) => apply::file_taken(files, c.kind, &c.name),
+            Dest::Files(files) => {
+                if let Some(token) = apply::overwrite_token(files, c.kind, &c.name) {
+                    report.overwrite_tokens.insert(c.id.clone(), token);
+                    true
+                } else {
+                    apply::file_taken(files, c.kind, &c.name)
+                }
+            }
             Dest::Mcp => name_taken(db, c.kind, &c.name).await.unwrap_or(false),
         };
     }
-    report
 }
 
 /// Case-insensitive like the file system (APFS) the library files live on.

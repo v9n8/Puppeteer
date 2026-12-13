@@ -15,7 +15,7 @@ use std::path::Path;
 
 /// The text of `rel` under `base`, `None` when there is no file. A link must stay in the base and
 /// out of a credential store, as the Library's folders.
-fn read_config(base: &Path, rel: &str, secret: &SecretPaths) -> Result<Option<String>, String> {
+pub(in crate::commands::library_disk) fn read_config(base: &Path, rel: &str, secret: &SecretPaths) -> Result<Option<String>, String> {
     let at = base.join(rel);
     if fs::symlink_metadata(&at).is_err() {
         return Ok(None);
@@ -67,7 +67,12 @@ fn plugin_row(key: &str, declared: &toml::Value, source: ConfigSource, file: &Pa
 
 /// Every hook and plugin declaration in Codex's config layer at `base` (Codex's home for Global,
 /// the project for a project).
+#[cfg(test)]
 pub(crate) fn scan_codex_config_at(base: &Path, scope: LibraryScope, secret: &SecretPaths) -> Vec<ConfigItem> {
+    scan_codex_config_with_home(base, scope, secret, base)
+}
+
+pub(in crate::commands::library_disk) fn scan_codex_config_with_home(base: &Path, scope: LibraryScope, secret: &SecretPaths, config_home: &Path) -> Vec<ConfigItem> {
     let (source, dir) = match scope {
         LibraryScope::Global => (ConfigSource::User, ""),
         LibraryScope::Project => (ConfigSource::Project, ".codex/"),
@@ -97,7 +102,7 @@ pub(crate) fn scan_codex_config_at(base: &Path, scope: LibraryScope, secret: &Se
     let rel = format!("{dir}config.toml");
     let file = base.join(&rel);
     tagged(&mut out, "toml", |out| {
-        let parsed = read_config(base, &rel, secret).and_then(|text| {
+        let parsed = read_config(config_home, &rel, secret).and_then(|text| {
             text.map(|text| {
                 text.parse::<toml::Table>().map_err(|e| {
                     let line = e.span().map_or(0, |s| text[..s.start.min(text.len())].matches('\n').count() + 1);

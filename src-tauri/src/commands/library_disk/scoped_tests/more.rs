@@ -63,6 +63,7 @@ async fn nothing_is_made_in_another_library_before_the_refusal() {
     let all = Windsurf.scan(&fx.path("src"), Scope::Project, &ctx).candidates;
     let trash = fx.trash();
     let dest = FileDest {
+        codex_global: None,
         foreign: fx.roots.foreign(&base, LibraryScope::Project, "codex"),
         base: base.clone(),
         engine: "codex",

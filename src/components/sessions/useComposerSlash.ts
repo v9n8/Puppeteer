@@ -3,13 +3,13 @@
 // Matching rules live in lib/slashPalette (shared with the Controller web);
 // the Global / plugin badges come from lib/slashScopes over `library_scan`.
 // Split out of useRunComposer.
-import { ref, computed, nextTick, shallowReactive, watch, type Ref } from 'vue'
+import { ref, computed, nextTick, shallowReactive, shallowRef, watch, type Ref } from 'vue'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { invoke } from '@/lib/tauri'
 import { CMD_LIBRARY_SCAN, type DiskItem } from '@/lib/libraryDisk'
 import { matchSlashCommands, pickSlashCommand, slashQueryAt } from '@/lib/slashPalette'
 import { slashRows as toSlashRows, slashScopeIndex } from '@/lib/slashScopes'
-import { CMD_REFRESH_CODEX_SLASH, metaSlashRows } from '@/lib/codexSlash'
+import { CMD_REFRESH_CODEX_SLASH, draftCodexSlashMeta, metaSlashRows } from '@/lib/codexSlash'
 import type { RunSessionCore } from './useRunSessionCore'
 
 // Project ids are UUIDs, so this key never clashes with one.
@@ -50,7 +50,7 @@ export interface ComposerSlashDeps {
 }
 
 export function useComposerSlash(core: RunSessionCore, deps: ComposerSlashDeps) {
-  const { t, live, session, project, effectiveEngine } = core
+  const { t, live, session, project, effectiveEngine, selection } = core
   const { composerEl, followUpInput, historyEntries } = deps
 
   // Claude advertises commands on system.init. Prefer the live session's list;
@@ -76,10 +76,30 @@ export function useComposerSlash(core: RunSessionCore, deps: ComposerSlashDeps) 
     }
     return undefined
   })
+  const draftMeta = shallowRef<ReturnType<typeof draftCodexSlashMeta> | undefined>()
+  const draftAccount = computed(() => {
+    const pick = selection.value
+    return pick?.engine === 'codex' && !pick.locked ? pick.accountId : null
+  })
   const slashOpen = ref(false)
+  watch([slashOpen, draftAccount], async ([open, id], _, onCleanup) => {
+    draftMeta.value = undefined
+    if (!open || !id) return
+    let stale = false
+    onCleanup(() => { stale = true })
+    try {
+      const global = await invoke<DiskItem[]>(CMD_LIBRARY_SCAN, { scope: 'global', engine: 'codex', codexAccountId: id })
+      if (!stale) draftMeta.value = draftCodexSlashMeta(global)
+    } catch (e) {
+      if (!stale) console.warn('[slash] Codex Global scan failed', e)
+    }
+  })
   const slashQuery = ref('')
   const slashIndex = ref(0)
-  const metaRows = computed(() => (slashMeta.value ? metaSlashRows(slashMeta.value, slashQuery.value) : null))
+  const metaRows = computed(() => {
+    const meta = slashMeta.value ?? (draftAccount.value ? (draftMeta.value ?? draftCodexSlashMeta([])) : undefined)
+    return meta ? metaSlashRows(meta, slashQuery.value) : null
+  })
   // One item per row, so the keyboard pick (slashItems[slashIndex]) stays on the highlighted row.
   const slashItems = computed(() => metaRows.value?.map((r) => r.name) ?? matchSlashCommands(slashCommands.value, slashQuery.value))
 

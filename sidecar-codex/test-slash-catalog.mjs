@@ -166,6 +166,14 @@ await check('Expansion table', () => {
   for (const t of ['hello', 'say /a', '/', '/ a', '']) assert.equal(matchPromptCall(t), null, t)
 })
 
+await check('Claude argument expansion preserves raw arguments, missing positions and escapes', () => {
+  assert.equal(expandPrompt('$0 / $ARGUMENTS[1] / $ARGUMENTS', "'two words' staging", 'claude'),
+    "two words / staging / 'two words' staging")
+  assert.equal(expandPrompt(String.raw`\$0 = $0, second = $1`, '"$ARGUMENTS"', 'claude'),
+    '$0 = $ARGUMENTS, second = $1')
+  assert.equal(expandPrompt('Missing $1', 'first', 'claude'), 'Missing $1\n\nARGUMENTS: first')
+})
+
 await check('Front matter: description and argument hint read, block stripped; unclosed is invalid', () => {
   const p = parsePromptFile('---\ndescription: "Fix a bug"\nargument-hint: [issue]\n---\nFix $1 now.\n')
   assert.deepEqual(p, { body: 'Fix $1 now.\n', description: 'Fix a bug', argumentHint: '[issue]' })
@@ -403,6 +411,28 @@ await check('A prompt is expanded before turn/start; skills, unknown names and t
   })
   assert.deepEqual(turnTexts(r), ['Do x then y.', '/unknown x', 'hello', '/tidy do it'])
   assert.equal(calls(r, 'thread/compact/start').length, 1)
+})
+
+await check('Claude arguments and a native skill both reach the first turns of a new session', async () => {
+  const dir = dirs('claude-global', {
+    userPrompts: { 'ship.md': '---\nargument-style: claude\n---\nShip $0 to $ARGUMENTS[1]; raw: $ARGUMENTS' },
+  })
+  const path = join(dir.home, 'skills', 'ship', 'SKILL.md')
+  const skills = { data: [{ skills: [
+    { name: 'ship', scope: 'user', enabled: true, path },
+    { name: 'disabled', scope: 'user', enabled: false },
+    { name: 'bundled', scope: 'system', enabled: true },
+  ] }] }
+  const options = { dir, env: { PUPPETEER_FIXTURE_LISTS: JSON.stringify({ 'skills/list': skills }) } }
+  const run1 = await run('claude-global', { ...options, prompts: ['/ship "release 42" production', '/skill:ship now'] })
+  assert.deepEqual(turnTexts(run1), ['Ship release 42 to production; raw: "release 42" production', '$ship now'])
+  assert.deepEqual(calls(run1, 'turn/start')[1].params.input[1], { type: 'skill', name: 'ship', path })
+  assert.ok(init(run1).slash_commands.includes('skill:ship'))
+  assert.ok(!init(run1).slash_commands.includes('disabled'))
+  assert.ok(meta(init(run1)).includes('bundled:builtin'))
+  writeFileSync(join(dir.home, 'prompts', 'ship.md'), '---\nargument-style: claude\n---\nEdited $0')
+  const run2 = await run('edited-claude-global', { ...options, prompts: ['/ship staging'] })
+  assert.deepEqual(turnTexts(run2).slice(-1), ['Edited staging'])
 })
 
 await check('Old codex (no list methods) and no prompt dirs: built-ins only, no error', async () => {

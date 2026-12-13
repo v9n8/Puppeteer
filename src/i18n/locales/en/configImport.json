@@ -1,4 +1,6 @@
 {
+  "commandDestination": "Commands go to",
+  "hintLibraryCodexGlobal": "Copies skills and compatible Claude Global commands. Run imported commands as /name in Puppeteer chat. Existing names are skipped by default. Accounts that inherit the host prompts folder share those commands.",
   "title": "Import from other AI tools",
   "refresh": "Refresh",
   "hintLibrary": "Copies rules and skills from another AI tool as files into the folder below. Claude Code and Codex aren't listed: the Library already reads their files.",

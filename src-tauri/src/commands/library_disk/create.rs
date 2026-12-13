@@ -88,7 +88,14 @@ pub(super) fn create_at(
     if kind == ItemKind::Command && engine == "codex" && !codex::prompt_name_ok(name) {
         return Err(format!("\"{name}\" can't be typed after / in Codex: start with a letter or digit, then letters, digits, _ . : -"));
     }
-    let (base, folder) = roots.folder(base, scope, folder);
+    let (base, folder) = if engine == "codex" && scope == LibraryScope::Global && kind == ItemKind::Skill {
+        if roots.codex_skill_conflict(name, None) {
+            return Err(format!("{EXISTS}: Codex already has a user skill named {name}"));
+        }
+        (roots.codex.as_path(), &location::CODEX_HOME_SKILLS)
+    } else {
+        roots.folder(base, scope, folder)
+    };
     roots.ensure_folder(base, scope, folder)?;
     let loc = Located { folder, scope, base: base.to_path_buf(), name: name.to_string() };
     let dir = roots.dir(&loc)?;
@@ -101,7 +108,13 @@ pub(super) fn create_at(
     if kind == ItemKind::Skill {
         fs::create_dir(&entry).map_err(|e| format!("{}: {}", entry.display(), e))?;
     }
-    write_atomic(&file, template(kind, engine, name).as_bytes()).map_err(|e| format!("{}: {}", file.display(), e))?;
+    let contents = if scope == LibraryScope::Global && kind == ItemKind::Skill && engine == "codex" {
+        let name = serde_json::to_string(name).map_err(|e| e.to_string())?;
+        format!("---\nname: {name}\ndescription: Describe what this skill does and when to use it.\n---\n")
+    } else {
+        template(kind, engine, name)
+    };
+    write_atomic(&file, contents.as_bytes()).map_err(|e| format!("{}: {}", file.display(), e))?;
     Ok(item(base, scope, folder, name, &HashSet::new(), roots))
 }
 
@@ -112,13 +125,14 @@ pub async fn library_create(
     db: State<'_, Db>,
     scope: LibraryScope,
     project_id: Option<String>,
+    codex_account_id: Option<String>,
     kind: String,
     engine: String,
     name: String,
 ) -> Result<LibraryItem, String> {
     let kind = kind_of(&kind)?;
     let engine = location::engine_name(&engine)?;
-    let (roots, base) = location::roots(&app, db.inner(), scope, project_id.as_deref()).await?;
+    let (roots, base) = location::roots(&app, db.inner(), scope, project_id.as_deref(), codex_account_id.as_deref()).await?;
     super::blocking(move || create_at(&base, scope, kind, engine, &name, &roots)).await
 }
 
@@ -141,7 +155,7 @@ mod tests {
             let home = dir.join("home");
             let app_data = home.join("Library/Application Support").join(format!("{APP_ID_PREFIX}.test"));
             let secret = SecretPaths::new(Some(&home), Some(&app_data));
-            let roots = Roots { codex: home.join(".codex"), home, projects: vec![dir.join("proj")], secret };
+            let roots = Roots { shared_prompts: None, shared_config: None, codex: home.join(".codex"), home, projects: vec![dir.join("proj")], secret };
             Fixture { dir, roots }
         }
 

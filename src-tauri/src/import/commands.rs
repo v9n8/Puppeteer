@@ -28,6 +28,8 @@ pub enum DestRef {
         project_id: Option<String>,
         #[serde(default)]
         engine: Option<String>,
+        #[serde(default)]
+        codex_account_id: Option<String>,
     },
     Mcp,
 }
@@ -100,34 +102,41 @@ fn dest_engine(engine: Option<&str>) -> Result<&'static str, String> {
 }
 
 /// The folders a Library import writes into: one engine's, in HOME or a live project.
-async fn file_dest(app: &AppHandle, db: &Db, scope: LibraryScope, project_id: Option<&str>, engine: Option<&str>) -> Result<FileDest<'static>, String> {
+async fn file_dest(app: &AppHandle, db: &Db, scope: LibraryScope, project_id: Option<&str>, engine: Option<&str>, account: Option<&str>) -> Result<FileDest<'static>, String> {
     let engine = dest_engine(engine)?;
-    let (roots, base) = location::roots(app, db, scope, project_id).await?;
+    let (roots, base) = location::roots(app, db, scope, project_id, account).await?;
     let foreign = roots.foreign(&base, scope, engine);
-    Ok(FileDest { base, engine, foreign, secret: SecretPaths::for_app(app), trash: &os_trash })
+    let codex_global = (scope == LibraryScope::Global && engine == "codex").then_some(roots);
+    Ok(FileDest { base, engine, foreign, codex_global, secret: SecretPaths::for_app(app), trash: &os_trash })
 }
 
 pub(crate) fn context() -> Result<ScanContext, String> {
     Ok(ScanContext { library_root: crate::data_root::root_dir().map_err(|e| e.to_string())? })
 }
 
+fn claude_global_route(source: &SourceRef, dest: &DestRef) -> bool {
+    source.adapter == "claude_code" && source.scope == Scope::Global && source.project_id.is_none()
+        && matches!(dest, DestRef::Library { scope: LibraryScope::Global, engine: Some(engine), .. } if engine == "codex")
+}
+
 /// The adapter `source` names, when it is offered for `dest`.
 fn offered(source: &SourceRef, dest: &DestRef) -> Result<&'static dyn Adapter, String> {
     let adapter = adapter(&source.adapter)?;
-    if dest.fills().offers(adapter.id()) {
+    if dest.fills().offers(adapter.id()) || claude_global_route(source, dest) {
         Ok(adapter)
     } else {
         Err(format!("'{}' is read directly by the Library, there is nothing to import", adapter.id()))
     }
 }
 
-/// `engine`: the Library a file import goes to (Claude when none); Codex's takes only skills.
+/// List portable sources for this destination.
 #[tauri::command]
 pub async fn list_import_sources(
     app: AppHandle,
     db: State<'_, Db>,
     into: ImportInto,
     engine: Option<String>,
+    scope: Option<LibraryScope>,
 ) -> Result<Vec<ImportSource>, String> {
     crate::features::require(db.inner(), FEATURE).await?;
     let engine = dest_engine(engine.as_deref())?;
@@ -136,6 +145,14 @@ pub async fn list_import_sources(
     if into == ImportInto::Library && engine == "codex" {
         sources.iter_mut().for_each(|s| s.kinds.retain(|k| *k == ImportKind::Skill));
         sources.retain(|s| !s.kinds.is_empty());
+        if let Some(home) = home.filter(|_| scope == Some(LibraryScope::Global)) {
+            let root = home.display().to_string();
+            let kinds = claude_code::ClaudeCode.detect(&home, Scope::Global, &context()?).into_iter()
+                .filter(|kind| matches!(kind, ImportKind::Skill | ImportKind::Command)).collect::<Vec<_>>();
+            if !kinds.is_empty() {
+                sources.insert(0, ImportSource { adapter: "claude_code", scope: Scope::Global, project_id: None, project_name: None, root, kinds });
+            }
+        }
     }
     Ok(sources)
 }
@@ -147,9 +164,15 @@ pub async fn scan_import_source(app: AppHandle, db: State<'_, Db>, source: Sourc
     let root = root_of(&app, db.inner(), &source).await?;
     let ctx = context()?;
     let report = match &dest {
-        DestRef::Library { scope, project_id, engine } => {
-            let files = file_dest(&app, db.inner(), *scope, project_id.as_deref(), engine.as_deref()).await?;
-            scan(db.inner(), adapter, &root, source.scope, &ctx, Dest::Files(&files)).await
+        DestRef::Library { scope, project_id, engine, codex_account_id } => {
+            let files = file_dest(&app, db.inner(), *scope, project_id.as_deref(), engine.as_deref(), codex_account_id.as_deref()).await?;
+            if claude_global_route(&source, &dest) {
+                let mut report = claude_global::scan(&root, &ctx, &location::live_projects(db.inner()).await?);
+                mark_conflicts(db.inner(), &mut report, Dest::Files(&files)).await;
+                report
+            } else {
+                scan(db.inner(), adapter, &root, source.scope, &ctx, Dest::Files(&files)).await
+            }
         }
         DestRef::Mcp => scan(db.inner(), adapter, &root, source.scope, &ctx, Dest::Mcp).await,
     };
@@ -172,16 +195,26 @@ pub async fn import_candidates(
     source: SourceRef,
     dest: DestRef,
     picks: Vec<Pick>,
+    overwrite_tokens: Option<HashMap<String, String>>,
 ) -> Result<Vec<Outcome>, String> {
     crate::features::require(db.inner(), FEATURE).await?;
     let adapter = offered(&source, &dest)?;
     let root = root_of(&app, db.inner(), &source).await?;
-    let mut candidates = adapter.scan(&root, source.scope, &context()?).candidates;
+    let ctx = context()?;
+    let mut candidates = if claude_global_route(&source, &dest) {
+        claude_global::scan(&root, &ctx, &location::live_projects(db.inner()).await?).candidates
+    } else {
+        adapter.scan(&root, source.scope, &ctx).candidates
+    };
     candidates.retain(|c| dest.fills().takes(c.kind));
     let outcomes = match &dest {
-        DestRef::Library { scope, project_id, engine } => {
-            let files = file_dest(&app, db.inner(), *scope, project_id.as_deref(), engine.as_deref()).await?;
-            apply::import_files(&files, &candidates, &picks)
+        DestRef::Library { scope, project_id, engine, codex_account_id } => {
+            let files = file_dest(&app, db.inner(), *scope, project_id.as_deref(), engine.as_deref(), codex_account_id.as_deref()).await?;
+            if let Some(tokens) = overwrite_tokens.as_ref() {
+                apply::import_files_with_approval(&files, &candidates, &picks, tokens)
+            } else {
+                apply::import_files(&files, &candidates, &picks)
+            }
         }
         DestRef::Mcp => {
             let store = |id: &str, env: &HashMap<String, String>, headers: &HashMap<String, String>| {
@@ -253,7 +286,7 @@ mod tests {
         let src: SourceRef = serde_json::from_value(serde_json::json!({"adapter": "claude_code", "scope": "project", "project_id": "p1"})).unwrap();
         assert_eq!((src.scope, src.project_id.as_deref()), (Scope::Project, Some("p1")));
         let dest: DestRef = serde_json::from_value(serde_json::json!({"into": "library", "scope": "project", "project_id": "p1"})).unwrap();
-        assert!(matches!(dest, DestRef::Library { scope: LibraryScope::Project, project_id: Some(ref id), engine: None } if id == "p1"));
+        assert!(matches!(dest, DestRef::Library { scope: LibraryScope::Project, project_id: Some(ref id), engine: None, .. } if id == "p1"));
         let dest: DestRef = serde_json::from_value(serde_json::json!({"into": "library", "scope": "global", "engine": "codex"})).unwrap();
         assert!(matches!(dest, DestRef::Library { engine: Some(ref e), .. } if e == "codex"));
         assert!(dest_engine(Some("gemini")).is_err());

@@ -6,10 +6,12 @@ use super::*;
 use crate::commands::instruction_checks::codex_home;
 
 /// Codex reads its user prompts and agents from its home (`CODEX_HOME`, else `~/.codex`).
-const CODEX_HOME_FOLDERS: &[Folder] = &[
+pub(super) const CODEX_HOME_FOLDERS: &[Folder] = &[
     Folder { kind: ItemKind::Command, engine: "codex", rel: "prompts" },
     Folder { kind: ItemKind::Agent, engine: "codex", rel: "agents" },
 ];
+
+pub(super) static CODEX_HOME_SKILLS: Folder = Folder { kind: ItemKind::Skill, engine: "codex", rel: "skills" };
 
 pub(crate) fn engine_name(engine: &str) -> Result<&'static str, String> {
     match engine {
@@ -31,10 +33,62 @@ impl Roots {
     pub(super) fn folder<'a>(&'a self, base: &'a Path, scope: LibraryScope, folder: &'static Folder) -> (&'a Path, &'static Folder) {
         if scope == LibraryScope::Global && folder.engine == "codex" {
             if let Some(own) = CODEX_HOME_FOLDERS.iter().find(|f| f.kind == folder.kind) {
+                if folder.kind == ItemKind::Command {
+                    if let Some(shared) = &self.shared_prompts {
+                        return (shared, own);
+                    }
+                }
                 return (&self.codex, own);
             }
         }
         (base, folder)
+    }
+
+    pub(super) fn folders<'a>(&'a self, base: &'a Path, scope: LibraryScope) -> impl Iterator<Item = (&'a Path, &'static Folder)> + 'a {
+        FOLDERS.iter().map(move |folder| self.folder(base, scope, folder)).chain(
+            (scope == LibraryScope::Global).then_some((self.codex.as_path(), &CODEX_HOME_SKILLS))
+        )
+    }
+
+    pub(super) fn config_home(&self) -> &Path {
+        self.shared_config.as_deref().unwrap_or(&self.codex)
+    }
+
+    pub(crate) fn codex_skill_conflict(&self, name: &str, except: Option<&Path>) -> bool {
+        for (base, folder) in self.folders(&self.home, LibraryScope::Global)
+            .filter(|(_, f)| f.engine == "codex" && f.kind == ItemKind::Skill)
+        {
+            let Ok((_, dir)) = open_folder(base, folder, &self.secret) else { continue };
+            for key in codex::skill_entries(&dir) {
+                let loc = Located { folder, scope: LibraryScope::Global, base: base.to_path_buf(), name: key };
+                let Ok(entry) = self.entry(&loc) else { continue };
+                if except == Some(entry.at.as_path()) {
+                    continue;
+                }
+                if read_text(&entry.file).ok().and_then(|text| codex::skill_fields(&text).ok())
+                    .is_some_and(|(n, _)| n.eq_ignore_ascii_case(name))
+                {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    pub(crate) fn prompt_destination(&self) -> PathBuf {
+        self.shared_prompts.as_deref().unwrap_or(&self.codex).join("prompts")
+    }
+
+    pub(crate) fn import_global_folder(&self, kind: ItemKind, create: bool) -> Result<PathBuf, String> {
+        let (base, folder) = match kind {
+            ItemKind::Skill => (self.codex.as_path(), &CODEX_HOME_SKILLS),
+            ItemKind::Command => (self.shared_prompts.as_deref().unwrap_or(&self.codex), &CODEX_HOME_FOLDERS[0]),
+            _ => return Err(format!("No Codex Global folder takes an imported {kind:?}")),
+        };
+        if create {
+            self.ensure_folder(base, LibraryScope::Global, folder)?;
+        }
+        self.dir(&Located { folder, scope: LibraryScope::Global, base: base.to_path_buf(), name: String::new() })
     }
 
     /// The item `path` names in `engine`'s `scope` library at `base`, checked for shape only.
@@ -43,12 +97,14 @@ impl Roots {
         if !path.is_absolute() || path.components().any(|c| matches!(c, Component::ParentDir | Component::CurDir)) {
             return Err(refused());
         }
-        for folder in FOLDERS.iter().filter(|f| f.engine == engine) {
-            let (base, folder) = self.folder(base, scope, folder);
+        for (base, folder) in self.folders(base, scope).filter(|(_, f)| f.engine == engine) {
             let Ok(rest) = path.strip_prefix(base.join(folder.rel)) else { continue };
             let parts: Vec<&OsStr> = rest.iter().collect();
             let name = match (folder.kind, parts.as_slice()) {
-                (ItemKind::Skill, [name, file]) if *file == "SKILL.md" => name.to_str(),
+                (ItemKind::Skill, [folders @ .., file]) if *file == "SKILL.md" && !folders.is_empty()
+                    && (folders.len() == 1 || (engine == "codex" && scope == LibraryScope::Global))
+                    && folders.iter().all(|part| !part.to_string_lossy().starts_with('.')) =>
+                    rest.parent().and_then(Path::to_str),
                 (ItemKind::Skill, _) => None,
                 (_, [file]) => file.to_str().and_then(|f| f.strip_suffix(folder.suffix())),
                 _ => None,
@@ -114,7 +170,7 @@ impl Roots {
         let real_base = fs::canonicalize(&loc.base).map_err(|e| e.to_string())?;
         let place = Self::place(loc, &real_base).join(loc.folder.entry_name(&loc.name));
         self.own(loc, &[&entry.real, &entry.file], &place)?;
-        if loc.base == self.codex {
+        if loc.base == self.codex || self.shared_prompts.as_ref() == Some(&loc.base) {
             let dir = self.dir(loc)?;
             if [&entry.real, &entry.file].iter().any(|p| !p.starts_with(&dir) && !in_puppeteer_library(p)) {
                 let shown = loc.base.join(loc.folder.rel).join(loc.folder.entry_name(&loc.name));
@@ -138,7 +194,7 @@ pub(crate) fn foreign_roots(home: &Path, codex: &Path, projects: &[PathBuf], roo
     }
     let mut out: Vec<PathBuf> = out.iter().filter_map(|p| fs::canonicalize(p).ok()).collect();
     if let Ok(root) = fs::canonicalize(root) {
-        out.extend(projects.iter().filter(|p| **p != root && p.starts_with(&root)).cloned());
+        out.extend(projects.iter().filter(|p| **p != root && (scope == LibraryScope::Global || p.starts_with(&root))).cloned());
     }
     out
 }
@@ -162,10 +218,21 @@ pub(crate) async fn live_projects(db: &Db) -> Result<Vec<PathBuf>, String> {
 }
 
 /// The roots of the selected scope, and its base: HOME, or the live project `project_id`.
-pub(crate) async fn roots(app: &AppHandle, db: &Db, scope: LibraryScope, project_id: Option<&str>) -> Result<(Roots, PathBuf), String> {
+pub(crate) async fn roots(app: &AppHandle, db: &Db, scope: LibraryScope, project_id: Option<&str>, codex_account_id: Option<&str>) -> Result<(Roots, PathBuf), String> {
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
-    let codex = codex_home().unwrap_or_else(|| home.join(".codex"));
-    roots_at(db, home, codex, SecretPaths::for_app(app), scope, project_id).await
+    let host = codex_home().unwrap_or_else(|| home.join(".codex"));
+    let codex = if let Some(id) = codex_account_id {
+        if scope != LibraryScope::Global {
+            return Err("A Codex account is only selectable in Global".to_string());
+        }
+        crate::commands::codex_accounts::library_home(db, id).await?
+    } else {
+        host.clone()
+    };
+    let (mut roots, base) = roots_at(db, home, codex, SecretPaths::for_app(app), scope, project_id).await?;
+    roots.shared_prompts = crate::commands::codex_accounts::shared_home_for(&roots.codex, &host, "prompts");
+    roots.shared_config = crate::commands::codex_accounts::shared_home_for(&roots.codex, &host, "config.toml");
+    Ok((roots, base))
 }
 
 /// [`roots`] with HOME, Codex's home and the credential stores given.
@@ -187,7 +254,7 @@ pub(super) async fn roots_at(
         return Err(format!("Folder not found: {}", base.display()));
     }
     let projects = live_projects(db).await?;
-    Ok((Roots { home, codex, projects, secret }, base))
+    Ok((Roots { home, codex, projects, secret, shared_prompts: None, shared_config: None }, base))
 }
 
 /// The roots, and the item `path` names in the selected library.
@@ -198,9 +265,10 @@ pub(super) async fn selected(
     project_id: Option<&str>,
     engine: &str,
     path: &str,
+    codex_account_id: Option<&str>,
 ) -> Result<(Roots, Located), String> {
     let engine = engine_name(engine)?;
-    let (roots, base) = roots(app, db, scope, project_id).await?;
+    let (roots, base) = roots(app, db, scope, project_id, codex_account_id).await?;
     let loc = roots.parse_at(&base, scope, engine, Path::new(path))?;
     Ok((roots, loc))
 }

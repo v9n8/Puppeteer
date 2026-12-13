@@ -3,7 +3,7 @@
 //! servers go into the MCP list through its own create path. A pick that fails is reported and
 //! the others still run; an overwrite keeps the old entry until the new one is in place.
 
-use super::{name_taken, with_frontmatter_name, Candidate, ImportKind, Payload};
+use super::{name_taken, read_text, with_frontmatter_name, Candidate, ImportKind, Payload, MAX_TEXT_BYTES};
 use crate::commands::library_disk::{import_folder, replace, ItemKind};
 use crate::commands::mcp::{self, McpServerExport};
 use crate::commands::skills;
@@ -64,6 +64,7 @@ pub struct FileDest<'a> {
     pub base: PathBuf,
     /// `claude` or `codex`.
     pub engine: &'static str,
+    pub codex_global: Option<crate::commands::library_disk::Roots>,
     /// Where the destination folder must not lead: another engine's or project's library.
     pub foreign: Vec<PathBuf>,
     pub secret: SecretPaths,
@@ -117,10 +118,14 @@ impl FileDest<'_> {
     /// Whether this library takes the candidate: Codex only a skill folder.
     pub(crate) fn accepts(&self, cand: &Candidate) -> bool {
         self.engine == "claude" || matches!(cand.payload, Payload::SkillDir(_))
+            || (self.codex_global.is_some() && cand.kind == ImportKind::Command)
     }
 
     /// The real folder of `kind`, when it lies in this library.
     fn folder(&self, kind: ItemKind, create: bool) -> Result<PathBuf, String> {
+        if let Some(roots) = &self.codex_global {
+            return roots.import_global_folder(kind, create);
+        }
         // Each part is checked before anything is made in it.
         import_folder(&self.base, self.engine, kind, &self.secret, &self.foreign, create)
     }
@@ -130,6 +135,42 @@ impl FileDest<'_> {
 pub(crate) fn file_taken(dest: &FileDest, kind: ImportKind, name: &str) -> bool {
     let Some(kind) = item_kind(kind) else { return false };
     dest.folder(kind, false).is_ok_and(|dir| taken(&dir, &entry_name(kind, name)).is_some())
+        || codex_skill_conflict(dest, kind, name, None)
+}
+
+fn codex_skill_conflict(dest: &FileDest, kind: ItemKind, name: &str, except: Option<&Path>) -> bool {
+    kind == ItemKind::Skill && dest.codex_global.as_ref().is_some_and(|roots| roots.codex_skill_conflict(name, except))
+}
+
+fn codex_global_name(dest: &FileDest, dir: &Path, kind: ItemKind, wanted: &str) -> String {
+    let available = |name: &str| !codex_skill_conflict(dest, kind, name, None) && taken(dir, &entry_name(kind, name)).is_none();
+    if available(wanted) {
+        return wanted.to_string();
+    }
+    (2..).map(|i| format!("{wanted}-{i}")).find(|name| available(name)).expect("a free import name")
+}
+
+/// Bind overwrite to the scanned path and metadata of its entire entry.
+pub(crate) fn overwrite_token(dest: &FileDest, kind: ImportKind, name: &str) -> Option<String> {
+    dest.codex_global.as_ref()?;
+    let kind = item_kind(kind)?;
+    let path = taken(&dest.folder(kind, false).ok()?, &entry_name(kind, name))?;
+    entry_token(&path)
+}
+
+fn entry_token(path: &Path) -> Option<String> {
+    use std::fmt::Write;
+    let mut data = String::new();
+    for entry in walkdir::WalkDir::new(path).sort_by_file_name().follow_root_links(false) {
+        let entry = entry.ok()?;
+        let metadata = fs::symlink_metadata(entry.path()).ok()?;
+        writeln!(data, "{:?}:{:?}:{}:{:?}", entry.path(), metadata.file_type(), metadata.len(), metadata.modified().ok()).ok()?;
+        if metadata.is_file() && (entry.path() == path || entry.file_name() == "SKILL.md") && metadata.len() <= MAX_TEXT_BYTES {
+            let content = read_text(entry.path(), MAX_TEXT_BYTES).ok()?;
+            data.push_str(&crate::commands::memory::hash(content.as_bytes()));
+        }
+    }
+    Some(crate::commands::memory::hash(data.as_bytes()))
 }
 
 /// The names every library accepts, as `import::library_name` makes them: a name becomes a path.
@@ -160,34 +201,53 @@ fn outcome(pick: &Pick, cand: &Candidate, result: Result<(Status, String), Strin
 
 /// Import each pick from `candidates` (a fresh scan of the source) as files of `dest`.
 pub fn import_files(dest: &FileDest, candidates: &[Candidate], picks: &[Pick]) -> Vec<Outcome> {
+    import_files_with_approval(dest, candidates, picks, &HashMap::new())
+}
+
+pub(crate) fn import_files_with_approval(
+    dest: &FileDest, candidates: &[Candidate], picks: &[Pick], overwrite_tokens: &HashMap<String, String>,
+) -> Vec<Outcome> {
     picks
         .iter()
         .map(|pick| match candidates.iter().find(|c| c.id == pick.id) {
-            Some(cand) => outcome(pick, cand, import_file(dest, cand, pick)),
+            Some(cand) => outcome(pick, cand, import_file(dest, cand, pick, overwrite_tokens.get(&pick.id).map(String::as_str))),
             None => not_found(pick),
         })
         .collect()
 }
 
-fn import_file(dest: &FileDest, cand: &Candidate, pick: &Pick) -> Result<(Status, String), String> {
+fn import_file(dest: &FileDest, cand: &Candidate, pick: &Pick, overwrite_token: Option<&str>) -> Result<(Status, String), String> {
     let kind = item_kind(cand.kind).ok_or("an MCP server is imported into the MCP list, not as a file")?;
     if !dest.accepts(cand) {
         return Err(format!("the {} library takes only skill folders", dest.engine));
     }
     let wanted = pick.name.clone().unwrap_or_else(|| cand.name.clone());
-    if !valid_name(&wanted) {
+    if !valid_name(&wanted) || (dest.codex_global.is_some() && kind == ItemKind::Command && !super::claude_global::prompt_name_ok(&wanted)) {
         return Err(format!("\"{wanted}\" is not a valid name: use only letters, digits, - and _"));
     }
     let dir = dest.folder(kind, true)?;
     let mut replaced = None;
-    let name = match (taken(&dir, &entry_name(kind, &wanted)), pick.on_conflict) {
-        (None, _) => wanted,
-        (Some(_), OnConflict::Skip) => return Ok((Status::Skipped, wanted)),
-        (Some(_), OnConflict::Rename) => free_entry(&dir, kind, &wanted),
-        (Some(existing), OnConflict::Overwrite) => {
-            not_the_source(&existing, cand)?;
-            replaced = Some(existing);
-            wanted
+    let existing = taken(&dir, &entry_name(kind, &wanted));
+    let name = if dest.codex_global.is_some() && pick.on_conflict == OnConflict::Rename {
+        codex_global_name(dest, &dir, kind, &wanted)
+    } else if codex_skill_conflict(dest, kind, &wanted, existing.as_deref()) {
+        if pick.on_conflict == OnConflict::Skip {
+            return Ok((Status::Skipped, wanted));
+        }
+        return Err("This skill name already exists in another Codex folder. Import under a different name.".into());
+    } else {
+        match (existing, pick.on_conflict) {
+            (None, _) => wanted,
+            (Some(_), OnConflict::Skip) => return Ok((Status::Skipped, wanted)),
+            (Some(_), OnConflict::Rename) => free_entry(&dir, kind, &wanted),
+            (Some(existing), OnConflict::Overwrite) => {
+                if dest.codex_global.is_some() && (wanted != cand.name || overwrite_token.is_none()) {
+                    return Err("Review the conflict before replacing this Codex item.".into());
+                }
+                not_the_source(&existing, cand)?;
+                replaced = Some(existing);
+                wanted
+            }
         }
     };
     let at = dir.join(entry_name(kind, &name));
@@ -196,7 +256,7 @@ fn import_file(dest: &FileDest, cand: &Candidate, pick: &Pick) -> Result<(Status
         // A renamed agent must not keep the name the tool knows the original by.
         Payload::Text(content) if kind == ItemKind::Agent => Staged::Text(with_frontmatter_name(content, &name)),
         Payload::Text(content) => Staged::Text(content.clone()),
-        Payload::SkillDir(src) => Staged::Skill(skill_files(src, &name)?),
+        Payload::SkillDir(src) => Staged::Skill(skill_files(src, &name, dest.codex_global.is_some())?),
         Payload::Mcp(_) => return Err("candidate and payload do not match".to_string()),
     };
     replace::install(&at, replaced.as_deref(), dest.trash, |new| {
@@ -204,7 +264,13 @@ fn import_file(dest: &FileDest, cand: &Candidate, pick: &Pick) -> Result<(Status
             Staged::Text(text) => fs::write(new, text),
             Staged::Skill(files) => write_skill(new, files),
         }
-        .map_err(|e| format!("{}: {}", at.display(), e))
+        .map_err(|e| format!("{}: {}", at.display(), e))?;
+        if let Some(old) = replaced.as_deref().filter(|_| dest.codex_global.is_some()) {
+            if entry_token(old).as_deref() != overwrite_token {
+                return Err("This Codex item changed after the preview. Refresh the import before replacing it.".into());
+            }
+        }
+        Ok(())
     })?;
     Ok((Status::Imported, name))
 }
@@ -212,7 +278,13 @@ fn import_file(dest: &FileDest, cand: &Candidate, pick: &Pick) -> Result<(Status
 /// What an import writes, read from the source before the destination changes.
 enum Staged {
     Text(String),
-    Skill(Vec<(PathBuf, Vec<u8>)>),
+    Skill(Vec<SkillFile>),
+}
+
+struct SkillFile {
+    relative: PathBuf,
+    bytes: Vec<u8>,
+    permissions: fs::Permissions,
 }
 
 /// Refuse to overwrite what is, or holds, what is being imported: a tool's folder linked into
@@ -227,11 +299,12 @@ fn not_the_source(existing: &Path, cand: &Candidate) -> Result<(), String> {
 }
 
 /// Write a skill's files as the folder `at` (a staging path [`replace::install`] moves in place).
-fn write_skill(at: &Path, files: &[(PathBuf, Vec<u8>)]) -> std::io::Result<()> {
-    for (rel, data) in files {
-        let path = at.join(rel);
+fn write_skill(at: &Path, files: &[SkillFile]) -> std::io::Result<()> {
+    for file in files {
+        let path = at.join(&file.relative);
         fs::create_dir_all(path.parent().unwrap_or(at))?;
-        fs::write(&path, data)?;
+        fs::write(&path, &file.bytes)?;
+        fs::set_permissions(&path, file.permissions.clone())?;
     }
     fs::create_dir_all(at)
 }
@@ -271,15 +344,30 @@ pub(crate) async fn import_server(db: &Db, cand: &Candidate, pick: &Pick, store_
 }
 
 /// The skill folder's files, with SKILL.md's `name:` set to `name`.
-fn skill_files(dir: &Path, name: &str) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
+fn skill_files(dir: &Path, name: &str, codex_global: bool) -> Result<Vec<SkillFile>, String> {
+    if codex_global {
+        replace::check_tree(dir)?;
+    }
     let mut files = skills::read_skill_tree(dir)?;
     if files.iter().map(|(_, data)| data.len()).sum::<usize>() > MAX_SKILL_BYTES {
         return Err(format!("skill folder larger than {MAX_SKILL_BYTES} bytes"));
     }
     let skill_md = files.iter_mut().find(|(p, _)| p == Path::new("SKILL.md")).ok_or("SKILL.md is missing")?;
     let text = String::from_utf8(std::mem::take(&mut skill_md.1)).map_err(|_| "SKILL.md is not UTF-8 text")?;
-    skill_md.1 = with_frontmatter_name(&text, name).into_bytes();
-    Ok(files)
+    skill_md.1 = if codex_global {
+        crate::commands::library_disk::codex::renamed_skill(&text, name)?
+    } else {
+        with_frontmatter_name(&text, name)
+    }.into_bytes();
+    files.into_iter().map(|(relative, bytes)| {
+        let permissions = fs::symlink_metadata(dir.join(&relative)).map_err(|e| e.to_string())?.permissions();
+        #[cfg(unix)]
+        let permissions = {
+            use std::os::unix::fs::PermissionsExt;
+            fs::Permissions::from_mode(permissions.mode() & 0o777)
+        };
+        Ok(SkillFile { relative, bytes, permissions })
+    }).collect()
 }
 
 /// `<base>-2`, `<base>-3`, … : the first name the library does not have.
@@ -388,7 +476,7 @@ mod tests {
 
         fn files(&self) -> FileDest<'_> {
             let secret = SecretPaths::new(Some(&self.path("home")), Some(&self.ctx.library_root));
-            FileDest { base: self.dest.clone(), engine: "claude", foreign: Vec::new(), secret, trash: &*self.trash }
+            FileDest { base: self.dest.clone(), engine: "claude", codex_global: None, foreign: Vec::new(), secret, trash: &*self.trash }
         }
 
         /// As `import_candidates` does for the Library: from the adapter's own scan.

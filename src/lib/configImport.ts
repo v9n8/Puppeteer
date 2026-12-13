@@ -23,7 +23,7 @@ export type OnConflict = 'skip' | 'rename' | 'overwrite'
 
 /** Where an import goes: the Library's scope, or the MCP list. */
 export type ImportDest =
-  | { into: 'library'; scope: ImportScope; project_id: string | null; engine: 'claude' | 'codex' }
+  | { into: 'library'; scope: ImportScope; project_id: string | null; engine: 'claude' | 'codex'; codex_account_id?: string | null }
   | { into: 'mcp' }
 
 /** Section order on screen. */
@@ -84,6 +84,8 @@ export interface ImportProblem {
 export interface ImportScan {
   candidates: ImportCandidate[]
   problems: ImportProblem[]
+  overwrite_tokens?: Record<string, string>
+  command_destination?: string
 }
 
 export interface ImportPick {
@@ -115,6 +117,7 @@ export function sourceRef(s: ImportSource): ImportSourceRef {
 /** i18n key of the dialog's hint: Codex's library takes skill folders only. */
 export function importHintKey(dest: ImportDest): string {
   if (dest.into === 'mcp') return 'configImport.hintMcp'
+  if (dest.engine === 'codex' && dest.scope === 'global') return 'configImport.hintLibraryCodexGlobal'
   return dest.engine === 'codex' ? 'configImport.hintLibraryCodex' : 'configImport.hintLibrary'
 }
 
@@ -142,15 +145,18 @@ export type ImportChoices = Record<string, ImportChoice>
  * Fresh choices for a scan: new items ticked, names already there left unticked
  * (ticking one imports it under a free name unless told otherwise).
  */
-export function initialChoices(candidates: readonly ImportCandidate[]): ImportChoices {
+export function initialChoices(candidates: readonly ImportCandidate[], preserveExisting = false): ImportChoices {
   const out: ImportChoices = {}
-  for (const c of candidates) out[c.id] = { picked: !c.exists, name: c.name, onConflict: 'rename' }
+  for (const c of candidates) out[c.id] = { picked: !c.exists, name: c.name, onConflict: preserveExisting || c.exists ? 'skip' : 'rename' }
   return out
 }
 
 export function withChoice(choices: ImportChoices, id: string, patch: Partial<ImportChoice>): ImportChoices {
   const current = choices[id]
-  return current ? { ...choices, [id]: { ...current, ...patch } } : choices
+  if (!current) return choices
+  const next = { ...current, ...patch }
+  if (patch.name !== undefined && patch.name !== current.name && next.onConflict === 'overwrite') next.onConflict = 'skip'
+  return { ...choices, [id]: next }
 }
 
 /** Tick or untick every id in `ids`. */

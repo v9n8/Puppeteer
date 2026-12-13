@@ -1,4 +1,6 @@
 {
+  "commandDestination": "Thư mục lưu command",
+  "hintLibraryCodexGlobal": "Chép skill và command tương thích từ Claude Global. Gọi command đã nhập bằng /tên trong chat Puppeteer. Mặc định bỏ qua tên đã có. Các tài khoản dùng chung thư mục prompt của máy sẽ thấy cùng nhóm command.",
   "title": "Nhập cấu hình từ công cụ AI khác",
   "refresh": "Làm mới",
   "hintLibrary": "Chép Rule và Skill từ công cụ AI khác thành file vào thư mục bên dưới. Không có Claude Code và Codex vì Library đã đọc thẳng file của chúng.",

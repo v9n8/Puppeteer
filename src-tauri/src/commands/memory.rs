@@ -35,6 +35,7 @@ pub enum MemoryTarget {
     User,
     /// Codex's global `AGENTS.md`, in its home (`$CODEX_HOME`, else `~/.codex`).
     CodexUser,
+    CodexAccountUser { codex_account_id: String },
     ProjectClaude { project_id: String },
     ProjectAgents { project_id: String },
 }
@@ -87,7 +88,7 @@ fn target_file(
 ) -> Result<PathBuf, String> {
     match (target, project_root) {
         (MemoryTarget::User, _) => Ok(home.join(".claude").join("CLAUDE.md")),
-        (MemoryTarget::CodexUser, _) => Ok(codex_home.join("AGENTS.md")),
+        (MemoryTarget::CodexUser | MemoryTarget::CodexAccountUser { .. }, _) => Ok(codex_home.join("AGENTS.md")),
         (MemoryTarget::ProjectClaude { .. }, Some(root)) => Ok(root.join("CLAUDE.md")),
         (MemoryTarget::ProjectAgents { .. }, Some(root)) => Ok(root.join("AGENTS.md")),
         _ => Err("Project not found".to_string()),
@@ -234,7 +235,7 @@ async fn resolve(
     app_data: Option<&Path>,
 ) -> Result<Located, String> {
     let root = match target {
-        MemoryTarget::User | MemoryTarget::CodexUser => None,
+        MemoryTarget::User | MemoryTarget::CodexUser | MemoryTarget::CodexAccountUser { .. } => None,
         MemoryTarget::ProjectClaude { project_id } | MemoryTarget::ProjectAgents { project_id } => {
             Some(project_root(db, project_id).await?)
         }
@@ -258,7 +259,7 @@ fn dirs(app: &tauri::AppHandle) -> Result<(PathBuf, PathBuf, Option<PathBuf>), S
 fn counterpart(target: &MemoryTarget) -> MemoryTarget {
     match target {
         MemoryTarget::User => MemoryTarget::CodexUser,
-        MemoryTarget::CodexUser => MemoryTarget::User,
+        MemoryTarget::CodexUser | MemoryTarget::CodexAccountUser { .. } => MemoryTarget::User,
         MemoryTarget::ProjectClaude { project_id } => MemoryTarget::ProjectAgents { project_id: project_id.clone() },
         MemoryTarget::ProjectAgents { project_id } => MemoryTarget::ProjectClaude { project_id: project_id.clone() },
     }
@@ -305,12 +306,19 @@ fn linked_into(loc: &Located, other: Option<&Located>, foreign: &[PathBuf]) -> O
 /// The target's file, with how it relates to the other libraries ([`Sharing`]).
 async fn resolve_shared(app: &tauri::AppHandle, db: &Db, target: &MemoryTarget) -> Result<(Located, Sharing), String> {
     use crate::commands::library_disk::{location, LibraryScope};
-    let (home, codex_home, app_data) = dirs(app)?;
+    let (home, host_codex, app_data) = dirs(app)?;
+    let codex_home = match target {
+        MemoryTarget::CodexAccountUser { codex_account_id } => {
+            let account = crate::commands::codex_accounts::library_home(db, codex_account_id).await?;
+            crate::commands::codex_accounts::shared_home_for(&account, &host_codex, "AGENTS.md").unwrap_or(account)
+        }
+        _ => host_codex,
+    };
     let loc = resolve(db, target, &home, &codex_home, app_data.as_deref()).await?;
     let other = resolve(db, &counterpart(target), &home, &codex_home, app_data.as_deref()).await.ok();
-    let agents = matches!(target, MemoryTarget::CodexUser | MemoryTarget::ProjectAgents { .. });
+    let agents = matches!(target, MemoryTarget::CodexUser | MemoryTarget::CodexAccountUser { .. } | MemoryTarget::ProjectAgents { .. });
     let (scope, root) = match target {
-        MemoryTarget::User | MemoryTarget::CodexUser => (LibraryScope::Global, home.clone()),
+        MemoryTarget::User | MemoryTarget::CodexUser | MemoryTarget::CodexAccountUser { .. } => (LibraryScope::Global, home.clone()),
         MemoryTarget::ProjectClaude { project_id } | MemoryTarget::ProjectAgents { project_id } => {
             (LibraryScope::Project, project_root(db, project_id).await?)
         }

@@ -1666,7 +1666,6 @@ function endTurn(p) {
 }
 
 function runPrompt(text, images, state, mode, started) {
-  text = slashes.expand(text)
   if (turnActive) waitingPrompts.push({ text, images, state, mode, started })
   else startTurn(text, images, state, false, mode, started)
 }
@@ -1704,15 +1703,19 @@ async function startTurn(text, images, state, again, mode, started) {
   if (!call) SEED_FRAMING = SEED_STYLE = null
   // This turn's <current_state> goes outermost, as on Claude (a slash call sends no text).
   const prefix = [!NO_TOOLS && state, seed, styleSeed].filter(Boolean).join('\n\n')
-  if (prefix) text = text ? `${prefix}\n\n${text}` : prefix
-  // The thread already holds the policy (see policyOnEveryTurn): a turn re-sends
-  // it only on a codex that needs it, or to switch `mode` (mode-switch.mjs).
-  const params = modelFallback.params({ threadId, input: userInput(text, images) })
-  if (EFFORT) params.effort = EFFORT
-  if (model) params.model = model
   // Surface a rejected turn/start (e.g. bad input shape) instead of hanging: the
   // turn outcome otherwise arrives only via the turn/completed notification.
-  const starting = (call ? sendSlash(call, { request, note, out, images }) : everyTurnPolicy(params).then(() => turnSummary.send(params, (p) => modes.turnStart(p, mode, { model: model || MODEL || modelName, effort: EFFORT || threadEffort })))).catch((e) => ({ error: { message: e.message } })) // timed out / app-server gone: a refused turn
+  const starting = (call ? sendSlash(call, { request, note, out, images }) : (async () => {
+    const resolved = NO_TOOLS ? { text } : await slashes.resolve(text)
+    const framed = [prefix, resolved.text].filter(Boolean).join('\n\n')
+    const input = userInput(framed, images)
+    if (resolved.skill) input.push(resolved.skill)
+    const params = modelFallback.params({ threadId, input })
+    if (EFFORT) params.effort = EFFORT
+    if (model) params.model = model
+    await everyTurnPolicy(params)
+    return turnSummary.send(params, (p) => modes.turnStart(p, mode, { model: model || MODEL || modelName, effort: EFFORT || threadEffort }))
+  })()).catch((e) => ({ error: { message: e.message } }))
   const thisTurn = starting.then((r) => r?.result?.turn?.id ?? null)
   currentTurn = thisTurn
   const res = await starting

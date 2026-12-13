@@ -143,6 +143,28 @@ fn prepare_home(home: &Path, global: Option<&Path>) -> Result<(), String> {
     Ok(())
 }
 
+/// Inspect the selected account without preparing its home or starting Codex.
+pub(crate) async fn library_home(db: &Db, id: &str) -> Result<PathBuf, String> {
+    let home = sqlx::query_scalar::<_, String>("SELECT home_dir FROM codex_accounts WHERE id = ?")
+        .bind(id).fetch_optional(db).await.map_err(|e| e.to_string())?;
+    home.filter(|home| Path::new(home).is_absolute()).map(PathBuf::from)
+        .ok_or_else(|| "Codex account home not found".to_string())
+}
+
+/// Resolve a shared entry inherited from the host by the selected Codex account.
+pub(crate) fn shared_home_for(home: &Path, host: &Path, entry: &str) -> Option<PathBuf> {
+    if home == host {
+        return None;
+    }
+    let target = std::fs::canonicalize(host.join(entry)).ok()?;
+    let local = home.join(entry);
+    match std::fs::symlink_metadata(&local) {
+        Ok(meta) if meta.is_symlink() && std::fs::canonicalize(&local).ok().as_ref() == Some(&target) => Some(host.to_path_buf()),
+        Err(e) if cfg!(unix) && e.kind() == std::io::ErrorKind::NotFound => Some(host.to_path_buf()),
+        _ => None,
+    }
+}
+
 fn global_codex_home() -> Option<PathBuf> {
     crate::commands::instruction_checks::codex_home()
 }

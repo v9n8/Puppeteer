@@ -70,11 +70,15 @@ export interface LibraryLocation {
   scope: LibraryScope
   engine: LibraryEngine
   projectId: string | null
+  codexAccountId?: string | null
 }
 
 /** The selected library as command arguments. */
-export function locationArgs(loc: LibraryLocation): { scope: LibraryScope; engine: LibraryEngine; projectId: string | null } {
-  return { scope: loc.scope, engine: loc.engine, projectId: loc.scope === 'project' ? loc.projectId : null }
+export function locationArgs(loc: LibraryLocation) {
+  return {
+    scope: loc.scope, engine: loc.engine, projectId: loc.scope === 'project' ? loc.projectId : null,
+    ...(loc.scope === 'global' && loc.engine === 'codex' && loc.codexAccountId && loc.codexAccountId !== 'host' ? { codexAccountId: loc.codexAccountId } : {}),
+  }
 }
 
 /** What `library_read` / `library_write` return. */
@@ -205,6 +209,7 @@ export function pathEngine(path: string): LibraryEngine | null {
   if (/\/\.claude\/(skills\/[^/]+\/SKILL\.md|(rules|commands|agents)\/[^/]+\.md)$|\/CLAUDE\.md$/.test(p)) return 'claude'
   if (/\/\.agents\/skills\/[^/]+\/SKILL\.md$|\/\.codex\/prompts\/[^/]+\.md$|\/\.codex\/agents\/[^/]+\.toml$|\/AGENTS\.md$/.test(p)) return 'codex'
   // A `CODEX_HOME` elsewhere: its prompts and TOML agents.
+  if (/\/skills\/[^/]+\/SKILL\.md$/.test(p)) return 'codex'
   if (/\/prompts\/[^/]+\.md$|\/agents\/[^/]+\.toml$/.test(p) && !/\/SKILL\.md$/.test(p)) return 'codex'
   return null
 }
@@ -246,12 +251,14 @@ export function libraryPlace(query: Record<string, unknown>, projects: readonly 
     (ownerEngine !== null && ownerEngine !== engine) ||
     (ownerProject !== null && (scope === 'global' || (projectId !== null && ownerProject !== projectId)))
   if (elsewhere) path = null
-  return { scope, projectId: scope === 'project' ? projectId : null, engine, path }
+  const account = scope === 'global' && engine === 'codex' ? str(query.account) : null
+  return { ...(account ? { codexAccountId: account } : {}), scope, projectId: scope === 'project' ? projectId : null, engine, path }
 }
 
 export function libraryQuery(place: LibraryPlace): Record<string, string> {
   const q: Record<string, string> = { scope: place.scope }
   if (place.scope === 'project' && place.projectId) q.project = place.projectId
+  if (place.scope === 'global' && place.engine === 'codex' && place.codexAccountId) q.account = place.codexAccountId
   q.engine = place.engine
   if (place.path) q.path = place.path
   return q

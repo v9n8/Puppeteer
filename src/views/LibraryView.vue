@@ -21,7 +21,7 @@ import { useMediaQuery } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { AlertCircle, Import, Library, Unlink, RefreshCw } from 'lucide-vue-next'
-import { Badge, Button, PageHeader, SegmentedControl } from '@/components/ui'
+import { AppSelect, Badge, Button, PageHeader, SegmentedControl } from '@/components/ui'
 import ListDetailSidebar from '@/components/listDetail/ListDetailSidebar.vue'
 import ListPaneResizer from '@/components/listDetail/ListPaneResizer.vue'
 import { useListPaneWidth } from '@/composables/useListPaneWidth'
@@ -38,6 +38,7 @@ import SkillProposals from '@/components/library/SkillProposals.vue'
 import { invoke } from '@/lib/tauri'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useCodexAccountsStore } from '@/stores/codexAccounts'
 import { useProjectsStore } from '@/stores/projects'
 import { useFeaturesStore } from '@/stores/features'
 import { isRemoteMode } from '@/lib/ipc/remote'
@@ -65,8 +66,22 @@ const projectsReady = projectsStore.fetchProjects()
 const { confirm } = useConfirm()
 const { toast } = useToast()
 
+const codexAccounts = useCodexAccountsStore()
+const HOST_CODEX = 'host'
+const codexAccountId = ref<string | null>(null)
+const accountOptions = computed(() => [
+  ...codexAccounts.accounts.map((account) => ({ value: account.id, label: account.label })),
+  { value: HOST_CODEX, label: t('library.codexHost') },
+])
+const accountPick = computed(() => codexAccountId.value ??
+  (codexAccounts.loaded ? (codexAccounts.accounts.find((account) => account.is_default)?.id ?? HOST_CODEX) : null))
 const scope = ref<LibraryScope>('global')
 const engine = ref<LibraryEngine>('claude')
+const isCodexGlobal = computed(() => scope.value === 'global' && engine.value === 'codex')
+const waitingForCodexAccount = computed(() => isCodexGlobal.value && !accountPick.value)
+watch(isCodexGlobal, (showing) => {
+  if (showing && !codexAccounts.loaded && !codexAccounts.loading) void codexAccounts.fetch()
+})
 /** The project tab's pick; kept while on Global so coming back returns to it. */
 const projectId = ref<string | null>(null)
 const selectedPath = ref<string | null>(null)
@@ -84,10 +99,13 @@ const scopeOptions = computed(() => [
 const engineOptions = computed(() => LIBRARY_ENGINES.map((e) => ({ value: e, label: t(`library.engine.${e}`) })))
 
 /** The library shown: what every command takes with a path. */
-const location = computed<LibraryLocation>(() => ({ scope: scope.value, engine: engine.value, projectId: activeProjectId.value }))
+const location = computed<LibraryLocation>(() => ({
+  scope: scope.value, engine: engine.value, projectId: activeProjectId.value,
+  codexAccountId: scope.value === 'global' && engine.value === 'codex' ? accountPick.value : null,
+}))
 /** Tells a response for the library on screen from one for a library left since. */
 function keyOf(loc: LibraryLocation): string {
-  return `${loc.engine}|${loc.scope}|${loc.projectId ?? ''}`
+  return `${loc.engine}|${loc.scope}|${loc.projectId ?? ''}|${loc.codexAccountId ?? ''}`
 }
 const locationKey = computed(() => keyOf(location.value))
 
@@ -161,7 +179,7 @@ const tabEmpty = computed(() => {
 const selectedItem = computed(() => items.value.find((i) => i.path === selectedPath.value) ?? null)
 const selectedConfig = computed(() => configItems.value.find((c) => c.id === selectedPath.value) ?? null)
 const selectedMemory = computed<MemoryTarget | null>(() =>
-  selectedItem.value?.kind === 'memory' ? memoryTarget(memoryKindOf(selectedItem.value), activeProjectId.value) : null,
+  selectedItem.value?.kind === 'memory' ? memoryTarget(memoryKindOf(selectedItem.value), activeProjectId.value, locationArgs(location.value).codexAccountId) : null,
 )
 const detailRef = ref<InstanceType<typeof LibraryEntryDetail> | null>(null)
 
@@ -169,6 +187,12 @@ let scanSeq = 0
 async function scan() {
   const seq = ++scanSeq
   const pid = activeProjectId.value
+  if (waitingForCodexAccount.value) {
+    items.value = []
+    configItems.value = []
+    loading.value = false
+    return
+  }
   if (scope.value === 'project' && !pid) {
     items.value = []
     configItems.value = []
@@ -214,7 +238,7 @@ async function scan() {
 function scanMemory(loc: LibraryLocation): Promise<DiskItem> {
   const kind = memoryKindFor(loc.engine, loc.scope)
   const root = projectsStore.projects.find((p) => p.id === loc.projectId)?.path ?? ''
-  const target = memoryTarget(kind, loc.projectId)
+  const target = memoryTarget(kind, loc.projectId, locationArgs(loc).codexAccountId)
   if (!target) return Promise.resolve(memoryItem(kind, root, t('library.noProjects')))
   return invoke<MemoryFile>(CMD_MEMORY_READ, { target }).then(
     (file) => memoryItem(kind, root, file),
@@ -230,7 +254,11 @@ watch(locationKey, () => {
 })
 
 async function refresh() {
-  await Promise.all([scan(), scope.value === 'project' ? projectsStore.fetchProjects() : null])
+  await Promise.all([
+    scan(),
+    scope.value === 'project' ? projectsStore.fetchProjects() : null,
+    waitingForCodexAccount.value ? codexAccounts.fetch() : null,
+  ])
 }
 
 onMounted(() => {
@@ -247,6 +275,7 @@ function setPlace(next: Partial<LibraryPlace>) {
   if (next.scope !== undefined) scope.value = next.scope
   if (next.engine !== undefined) engine.value = next.engine
   if (next.projectId !== undefined) projectId.value = next.projectId
+  if (next.codexAccountId !== undefined) codexAccountId.value = next.codexAccountId
   if (next.path !== undefined) selectedPath.value = next.path
   void router.replace({ query: libraryQuery(current()) })
 }
@@ -272,6 +301,10 @@ function selectScope(next: LibraryScope) {
 
 function selectEngine(next: LibraryEngine) {
   if (next !== engine.value) void go({ engine: next, path: null })
+}
+
+function selectCodexAccount(id: string) {
+  if (id !== accountPick.value) void go({ codexAccountId: id, path: null })
 }
 
 function selectProject(id: string) {
@@ -300,6 +333,7 @@ watch(
       want.scope === scope.value &&
       want.engine === engine.value &&
       want.path === selectedPath.value &&
+      (want.engine !== 'codex' || want.scope !== 'global' || (want.codexAccountId ?? null) === codexAccountId.value) &&
       (want.scope === 'global' || want.projectId === null || want.projectId === activeProjectId.value)
     if (same) return dropForeignPath(query, want)
     if (!(await confirmDiscard())) {
@@ -308,6 +342,7 @@ watch(
     }
     scope.value = want.scope
     engine.value = want.engine
+    if (want.engine === 'codex' && want.scope === 'global') codexAccountId.value = want.codexAccountId ?? null
     if (want.projectId) projectId.value = want.projectId
     selectedPath.value = want.path
     dropForeignPath(query, want)
@@ -392,7 +427,7 @@ async function duplicate(item: DiskItem) {
 // ── New item (V3-50) ────────────────────────────────────────────────────────
 
 // Writes a file every session reads: local-only.
-const canCreate = computed(() => !isRemoteMode() && (scope.value === 'global' || !!activeProjectId.value))
+const canCreate = computed(() => !isRemoteMode() && !waitingForCodexAccount.value && (scope.value === 'global' || !!activeProjectId.value))
 const activeProject = computed(() => projectsStore.projects.find((p) => p.id === activeProjectId.value) ?? null)
 /** "Global", or the selected project's name. */
 const placeLabel = computed(() => (scope.value === 'global' ? t('library.tabGlobal') : (activeProject.value?.name ?? '')))
@@ -415,10 +450,14 @@ const canImport = computed(() => !isRemoteMode() && features.isOn(IMPORT_FEATURE
 const importOpen = ref(false)
 const importDest = computed<ImportDest>(() => ({
   into: 'library', scope: scope.value, project_id: activeProjectId.value, engine: engine.value,
+  codex_account_id: scope.value === 'global' && engine.value === 'codex' && accountPick.value !== HOST_CODEX ? accountPick.value : null,
 }))
 const importDestLabel = computed(() => {
   const root = scope.value === 'global' ? '~' : (activeProject.value?.path ?? '')
-  // Codex's library takes imported skill folders only.
+  if (scope.value === 'global' && engine.value === 'codex') {
+    const label = accountOptions.value.find((account) => account.value === accountPick.value)?.label ?? accountPick.value ?? ''
+    return `${t('library.engine.codex')} · ${placeLabel.value} · ${label}`
+  }
   const folder = engine.value === 'codex' ? '.agents/skills/' : '.claude/'
   return `${t(`library.engine.${engine.value}`)} · ${placeLabel.value} · ${root}/${folder}`
 })
@@ -448,11 +487,19 @@ const emptyTitle = computed(() => {
           @update:model-value="selectEngine"
         />
         <SegmentedControl :model-value="scope" :options="scopeOptions" :stretch="false" data-testid="library-scope" @update:model-value="selectScope" />
+        <AppSelect
+          v-if="scope === 'global' && engine === 'codex'"
+          :model-value="accountPick ?? ''"
+          :options="accountOptions"
+          :aria-label="t('library.codexAccount')"
+          class="w-36"
+          @update:model-value="selectCodexAccount"
+        />
         <Button
           v-if="canImport"
           variant="ghost"
           size="xs"
-          :disabled="scope === 'project' && !activeProjectId"
+          :disabled="waitingForCodexAccount || (scope === 'project' && !activeProjectId)"
           :title="t('configImport.title')"
           @click="importOpen = true"
         >
@@ -512,7 +559,7 @@ const emptyTitle = computed(() => {
           :collapse-key="LIBRARY_LIST_KEY"
           :search-placeholder="t('library.searchPlaceholder')"
           :loading="loading"
-          :error="error"
+          :error="error || (waitingForCodexAccount ? codexAccounts.error : null)"
           :empty-store="!loading && !error && (allEntries.length === 0 || rows.length === 0)"
           :empty-title="emptyTitle"
           :empty-hint="allEntries.length === 0 && (activeProjectId || scope === 'global') ? t(remote ? 'library.emptyHintFiles' : 'library.emptyHint') : ''"

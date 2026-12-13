@@ -1,11 +1,6 @@
-// Codex custom prompts: `$CODEX_HOME/prompts/*.md` and `<cwd>/.codex/prompts/*.md`.
-// The Codex TUI expands `/name args` into the prompt's text itself; the
-// app-server does not, so the sidecar does it before turn/start.
-//
-// UNVERIFIED: no Codex doc or source for custom prompts is in the repo. The
-// front matter keys and EXPANSION_RULES below follow what the Codex TUI is known
-// to do; a run against a real codex must confirm them. Change the table, not
-// the code around it.
+// Puppeteer's Codex prompts live in `$CODEX_HOME/prompts` or `<cwd>/.codex/prompts`.
+// The sidecar expands `/name args` before turn/start; app-server receives the
+// resulting text. Imports may opt into Claude's argument syntax in front matter.
 import { constants } from 'node:fs'
 import { open, readdir, realpath, stat } from 'node:fs/promises'
 import { join, sep } from 'node:path'
@@ -36,8 +31,32 @@ export function splitArgs(rest) {
   return [...String(rest ?? '').matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2])
 }
 
-/** The text sent for `/name rest`. A body with no argument placeholder gets `rest` after a space. */
-export function expandPrompt(body, rest) {
+/** Claude uses shell-style quoting for indexed arguments, without shell expansion. */
+function splitClaudeArgs(rest) {
+  const tokens = /(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^\s'"\\])+/g
+  return [...rest.matchAll(tokens)].map(([token]) => token.replace(/"((?:\\.|[^"\\])*)"|'([^']*)'|\\(.)/g,
+    (_, double, single, escaped) => double !== undefined ? double.replace(/\\(["\\])/g, '$1') : (single ?? escaped)))
+}
+
+function expandClaudePrompt(body, rest) {
+  const args = splitClaudeArgs(rest)
+  // A single backslash escapes an argument placeholder. Argument text itself
+  // is inserted in this pass without being expanded again.
+  const placeholders = /((?<!\\)\\)?(\$ARGUMENTS\[(\d+)\]|\$ARGUMENTS(?![\w\[])|\$(\d+)\b)/g
+  let usedArgs = false
+  const text = body.replace(placeholders, (_, escape, token, bracketIndex, index) => {
+    if (escape) return token
+    const value = token === '$ARGUMENTS' ? rest : args[Number(bracketIndex ?? index)]
+    if (value === undefined) return token
+    usedArgs = true
+    return value
+  })
+  return !usedArgs && rest ? `${text.trimEnd()}\n\nARGUMENTS: ${rest}` : text
+}
+
+/** Expand a Puppeteer prompt using its argument syntax. */
+export function expandPrompt(body, rest, argumentStyle) {
+  if (argumentStyle === 'claude') return expandClaudePrompt(body, rest)
   const args = splitArgs(rest)
   let usedArgs = false
   const text = body.replace(PLACEHOLDER, (...groups) => {
@@ -66,6 +85,7 @@ export function parsePromptFile(text) {
     body: lines.slice(end + 1).join('\n'),
     description: fields.description || undefined,
     argumentHint: fields['argument-hint'] || undefined,
+    ...(fields['argument-style'] === 'claude' ? { argumentStyle: 'claude' } : {}),
   }
 }
 

@@ -53,6 +53,7 @@ const emit = defineEmits<{ 'update:open': [value: boolean]; imported: [] }>()
 
 const { t, te } = useI18n()
 const into = computed(() => props.dest.into)
+const codexGlobal = computed(() => props.dest.into === 'library' && props.dest.engine === 'codex' && props.dest.scope === 'global')
 
 const sources = shallowRef<ImportSource[]>([])
 const loadingSources = ref(false)
@@ -90,9 +91,11 @@ const notable = computed(() => {
   return last ? last.outcomes.filter((o) => o.status !== 'imported' || o.name !== last.wanted.get(o.id)) : []
 })
 
-const conflictOptions = computed(() =>
-  CONFLICT_CHOICES[into.value].map((v) => ({ value: v, label: t(`configImport.conflict.${v}`) })),
-)
+function conflictOptions(id: string) {
+  return CONFLICT_CHOICES[into.value]
+    .filter((v) => v !== 'overwrite' || !codexGlobal.value || scan.value?.overwrite_tokens?.[id])
+    .map((v) => ({ value: v, label: t(`configImport.conflict.${v}`) }))
+}
 
 function adapterLabel(id: string): string {
   const key = `configImport.adapter.${id}`
@@ -106,17 +109,21 @@ function conflictLabel(id: string): string {
 }
 
 async function loadSources() {
+  const mine = ++sourceSeq
   loadingSources.value = true
   error.value = null
   try {
     // A Library import lists only what that engine's library takes.
     const engine = props.dest.into === 'library' ? props.dest.engine : null
-    sources.value = await invoke<ImportSource[]>(CMD_LIST_IMPORT_SOURCES, { into: into.value, engine })
+    const items = await invoke<ImportSource[]>(CMD_LIST_IMPORT_SOURCES, { into: into.value, engine, scope: props.dest.into === 'library' ? props.dest.scope : null })
+    if (mine === sourceSeq) sources.value = items
   } catch (e) {
-    sources.value = []
-    error.value = errorText(e, t)
+    if (mine === sourceSeq) {
+      sources.value = []
+      error.value = errorText(e, t)
+    }
   } finally {
-    loadingSources.value = false
+    if (mine === sourceSeq) loadingSources.value = false
   }
 }
 
@@ -134,6 +141,7 @@ watch(sourceOptions, (opts) => {
 
 // Bumped by every scan, so a slower stale answer is dropped.
 let seq = 0
+let sourceSeq = 0
 
 async function runScan() {
   const source = selected.value
@@ -148,7 +156,7 @@ async function runScan() {
     const report = await invoke<ImportScan>(CMD_SCAN_IMPORT_SOURCE, { source: sourceRef(source), dest: props.dest })
     if (mine !== seq) return
     scan.value = report
-    choices.value = initialChoices(report.candidates)
+    choices.value = initialChoices(report.candidates, codexGlobal.value)
     error.value = null
   } catch (e) {
     if (mine !== seq) return
@@ -167,9 +175,13 @@ watch(selectedKey, () => {
 
 // Each opening starts over: the destination may have changed, and so may the disk.
 watch(
-  () => props.open,
-  (open) => {
+  () => [props.open, props.dest] as const,
+  ([open]) => {
+    ++seq
+    ++sourceSeq
+    scanning.value = false
     if (!open) return
+    sources.value = []
     adapter.value = ''
     selectedKey.value = ''
     scan.value = null
@@ -225,6 +237,7 @@ async function runImport() {
       source: sourceRef(source),
       dest: props.dest,
       picks,
+      overwriteTokens: scan.value?.overwrite_tokens,
     })
     lastImport.value = { outcomes, wanted }
     if (outcomes.some((o) => o.status === 'imported')) emit('imported')
@@ -280,6 +293,10 @@ function outcomeText(o: ImportOutcome): string {
         <span class="ml-1 font-mono">{{ destLabel }}</span>
       </p>
 
+      <p v-if="scan?.command_destination && candidates.some((candidate) => candidate.kind === 'command')" class="break-all text-xs">
+        <span class="text-muted-foreground">{{ t('configImport.commandDestination') }}</span>
+        <span class="ml-1 font-mono">{{ scan.command_destination }}</span>
+      </p>
       <Banner v-if="error" tone="destructive">{{ error }}</Banner>
 
       <p v-if="!loadingSources && !error && sources.length === 0" class="text-xs text-muted-foreground">
@@ -350,7 +367,7 @@ function outcomeText(o: ImportOutcome): string {
                   <Badge tone="warning" size="xs">{{ conflictLabel(c.id) }}</Badge>
                   <AppSelect
                     :model-value="choices[c.id]?.onConflict ?? 'rename'"
-                    :options="conflictOptions"
+                    :options="conflictOptions(c.id)"
                     size="xs"
                     class="w-52"
                     @update:model-value="setChoice(c.id, { onConflict: $event as OnConflict })"

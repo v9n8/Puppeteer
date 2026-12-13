@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
-import { metaSlashRows, parseSlashMeta, isSlashListEvent, slashCommandsFromEvent } from '../codexSlash.ts'
+import { draftCodexSlashMeta, metaSlashRows, parseSlashMeta, isSlashListEvent, slashCommandsFromEvent } from '../codexSlash.ts'
 
 // streamEvents.ts imports siblings without an extension (Vite style).
 register(
@@ -29,6 +29,17 @@ const meta = [
   { name: 'tidy', source: 'prompt', description: 'Prompt tidy' },
 ]
 const codexInit = { type: 'system', subtype: 'init', session_id: 't', slash_commands: meta.map((m) => m.name), slash_command_meta: meta }
+
+test('a new Codex composer uses the chosen Global files and disambiguates a skill from a prompt', () => {
+  const files = [
+    { kind: 'skill', name: 'ship' },
+    { kind: 'command', name: 'ship' },
+    { kind: 'skill', name: 'off', warning: 'disabled' },
+    { kind: 'command', name: 'init' },
+  ]
+  assert.deepEqual(draftCodexSlashMeta(files).map(({ name, source }) => `${name}:${source}`),
+    ['compact:builtin', 'review:builtin', 'skill:ship:global', 'ship:prompt'])
+})
 
 test('each source gets its mark; built-ins and project items none', () => {
   const rows = metaSlashRows(meta, '')

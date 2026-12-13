@@ -30,7 +30,7 @@ impl Fx {
         let home = dir.join("home");
         let app_data = home.join("Library/Application Support").join(format!("{APP_ID_PREFIX}.test"));
         let secret = SecretPaths::new(Some(&home), Some(&app_data));
-        let roots = Roots { home, codex: dir.join("codex-home"), projects: vec![dir.join("p1"), dir.join("p2")], secret };
+        let roots = Roots { shared_prompts: None, shared_config: None, home, codex: dir.join("codex-home"), projects: vec![dir.join("p1"), dir.join("p2")], secret };
         let fx = Fx { dir, roots };
         let skill = |who: &str| format!("---\nname: review\ndescription: {who}\n---\nBody\n");
         fx.write("home/.claude/skills/review/SKILL.md", &skill("global claude"));
@@ -204,7 +204,7 @@ fn create_and_edit_write_exactly_the_matrix_path() {
         ("global", "claude", ItemKind::Rule, "home/.claude/rules/fresh.md"),
         ("global", "claude", ItemKind::Command, "home/.claude/commands/fresh.md"),
         ("global", "claude", ItemKind::Agent, "home/.claude/agents/fresh.md"),
-        ("global", "codex", ItemKind::Skill, "home/.agents/skills/fresh/SKILL.md"),
+        ("global", "codex", ItemKind::Skill, "codex-home/skills/fresh/SKILL.md"),
         ("global", "codex", ItemKind::Command, "codex-home/prompts/fresh.md"),
         ("global", "codex", ItemKind::Agent, "codex-home/agents/fresh.toml"),
         ("p1", "claude", ItemKind::Skill, "p1/.claude/skills/fresh/SKILL.md"),
@@ -431,6 +431,7 @@ async fn codex_imports_take_skill_folders_only_and_keep_the_old_one_on_failure()
         Err("trash refused".to_string())
     }
     let codex = FileDest {
+        codex_global: None,
         base: fx.path("p1"),
         engine: "codex",
         foreign: fx.roots.foreign(&fx.path("p1"), LibraryScope::Project, "codex"),
@@ -534,6 +535,7 @@ async fn codex_global_import_skips_overwrites_and_refuses_a_linked_destination()
     let dest = |place: &str| {
         let (base, scope) = fx.at(place);
         FileDest {
+            codex_global: None,
             foreign: fx.roots.foreign(&base, scope, "codex"),
             base,
             engine: "codex",
@@ -571,3 +573,109 @@ async fn codex_global_import_skips_overwrites_and_refuses_a_linked_destination()
 }
 
 mod more;
+
+#[tokio::test]
+async fn claude_global_copies_into_the_selected_codex_home_and_preserves_existing_items() {
+    let fx = Fx::new();
+    let db = memory_db().await;
+    let account_home = fx.path("codex-home");
+    sqlx::query("INSERT INTO codex_accounts (id, label, home_dir, is_default, created_at) VALUES ('a', 'A', ?, 1, 'now'), ('b', 'B', ?, 0, 'now')")
+        .bind(account_home.to_str().unwrap()).bind(fx.path("second-codex-home").to_str().unwrap()).execute(&db).await.unwrap();
+    let chosen = crate::commands::codex_accounts::library_home(&db, "a").await.unwrap();
+    assert_eq!(crate::commands::codex_accounts::resolve_runtime_account_with(&db, None, Some("a"), None).await.unwrap().unwrap().home_dir, chosen.to_str().unwrap());
+    let skill = "---\nname: ship\ndescription: Release helper\n---\nRead references/checks.md.\n";
+    fx.write("home/.claude/skills/ship/SKILL.md", skill);
+    fx.write("home/.claude/skills/ship/references/checks.md", "companion\n");
+    let script = fx.write("home/.claude/skills/ship/scripts/run.sh", "#!/bin/sh\nprintf fixture");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    fx.write("home/.claude/skills/invalid/SKILL.md", "---\ndescription: Missing a name\n---\nBody.");
+    fx.write("home/.claude/commands/ship.md", "---\nargument-hint: '<branch>'\n---\nShip $0 ($ARGUMENTS[1]); raw: $ARGUMENTS\n");
+    fx.write("home/.claude/commands/shell.md", "Run !`echo fixture`");
+    fx.write("home/.claude/commands/init.md", "Reserved command");
+    fx.write("home/.claude/commands/agent.md", "---\ncontext: fork\n---\nRun in an agent.");
+    fx.write("p1/.claude/commands/project-only.md", "project command");
+    fx.write("p1/.claude/skills/project-only/SKILL.md", skill);
+    fx.write("codex-home/skills/.system/builtin/SKILL.md", skill);
+
+    let source = || crate::import::claude_global::scan(
+        &fx.roots.home, &ScanContext { library_root: fx.path("legacy-library") }, &fx.roots.projects,
+    );
+    let report = source();
+    assert_eq!(report.problems.iter().filter_map(|p| p.item.as_deref()).collect::<Vec<_>>(), ["invalid", "agent", "init", "shell"]);
+    assert!(report.candidates.iter().all(|c| c.name != "project-only"));
+    let (roots, base) = location::roots_at(&db, fx.roots.home.clone(), chosen, fx.roots.secret.clone(), LibraryScope::Global, None).await.unwrap();
+    let dest = FileDest { base, engine: "codex", foreign: vec![], secret: roots.secret.clone(), codex_global: Some(roots), trash: &fx.trash() };
+    let picks = report.candidates.iter().map(|c| Pick { id: c.id.clone(), name: None, on_conflict: OnConflict::Skip }).collect::<Vec<_>>();
+    let outcomes = import_files(&dest, &report.candidates, &picks);
+    assert_eq!(outcomes.iter().filter(|o| o.status == Status::Imported).count(), 2, "{outcomes:?}");
+    assert_eq!(fx.read("codex-home/skills/ship/references/checks.md"), "companion\n");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(fx.path("codex-home/skills/ship/scripts/run.sh")).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o755);
+    }
+    assert!(fx.read("codex-home/prompts/ship.md").contains("argument-style: claude\n"));
+    let rows = fx.scan("global", "codex");
+    assert!(rows.iter().any(|r| r.name == "ship" && r.kind == ItemKind::Skill && r.path.contains("codex-home")));
+    assert!(rows.iter().any(|r| r.name == "review" && r.kind == ItemKind::Skill && r.path.contains(".agents")));
+    assert!(!rows.iter().any(|r| matches!(r.name.as_str(), "builtin" | "project-only")));
+    let loc = fx.locate("global", "codex", "codex-home/skills/ship/SKILL.md").unwrap();
+    let old = read_at(&loc, &fx.roots).unwrap();
+    let edited = skill.replace("Read references/checks.md.", "Codex edit");
+    write_at(&loc, &edited, &old.hash, &fx.roots).unwrap();
+    assert!(import_files(&dest, &source().candidates, &picks).iter().all(|o| o.status == Status::Skipped));
+    assert_eq!(fx.read("home/.claude/skills/ship/SKILL.md"), skill);
+    assert_eq!(read_at(&loc, &fx.roots).unwrap().content, edited);
+    let second = crate::commands::codex_accounts::library_home(&db, "b").await.unwrap();
+    let (other, base) = location::roots_at(&db, fx.roots.home.clone(), second, fx.roots.secret.clone(), LibraryScope::Global, None).await.unwrap();
+    assert!(other.parse_at(&base, LibraryScope::Global, "codex", Path::new(&old.path)).is_err());
+}
+
+#[test]
+fn codex_global_marks_disabled_items_from_the_effective_config() {
+    let fx = Fx::new();
+    let file = fx.path("home/.agents/skills/review/SKILL.md");
+    fx.write("codex-home/config.toml", &format!("[[skills.config]]\npath = {:?}\nenabled = false\n", file));
+    let nested = fx.write("codex-home/skills/nested/outer/SKILL.md", "---\nname: declared\ndescription: Nested skill\n---\nDo work.");
+    let rows = fx.scan("global", "codex");
+    assert!(rows.iter().find(|item| item.path == file.to_str().unwrap()).unwrap().warning.is_some());
+    assert_eq!(rows.iter().find(|item| item.path == nested.to_str().unwrap()).unwrap().name, "declared");
+    let found = fx.locate("global", "codex", "codex-home/skills/nested/outer/SKILL.md").unwrap();
+    assert!(read_at(&found, &fx.roots).unwrap().content.ends_with("Do work."));
+    assert!(fx.roots.codex_skill_conflict("declared", None));
+    fx.write("codex-home/config.toml", "");
+    assert!(fx.scan("global", "codex").iter().find(|item| item.path == file.to_str().unwrap()).unwrap().warning.is_none());
+}
+
+#[tokio::test]
+async fn codex_import_overwrite_is_bound_to_the_previewed_file() {
+    use crate::import::apply::{import_files_with_approval, overwrite_token};
+    let fx = Fx::new();
+    let db = memory_db().await;
+    fx.write("home/.claude/commands/plan.md", "Claude plan $0");
+    let source = crate::import::claude_global::scan(&fx.roots.home, &ScanContext { library_root: fx.path("legacy") }, &[]);
+    let candidate = source.candidates.iter().find(|c| c.kind == ImportKind::Command && c.name == "plan").unwrap();
+    let (roots, base) = location::roots_at(&db, fx.roots.home.clone(), fx.roots.codex.clone(), fx.roots.secret.clone(), LibraryScope::Global, None).await.unwrap();
+    let dest = FileDest { base, engine: "codex", foreign: vec![], secret: roots.secret.clone(), codex_global: Some(roots), trash: &fx.trash() };
+    let token = overwrite_token(&dest, candidate.kind, &candidate.name).unwrap();
+    let approval = std::collections::HashMap::from([(candidate.id.clone(), token)]);
+    let replace = |name| Pick { id: candidate.id.clone(), name, on_conflict: OnConflict::Overwrite };
+    fx.write("codex-home/prompts/other.md", "Other Codex prompt");
+    let denied = import_files_with_approval(&dest, &source.candidates, &[replace(Some("other".into()))], &approval);
+    assert_eq!(denied[0].status, Status::Failed);
+    assert_eq!(fx.read("codex-home/prompts/other.md"), "Other Codex prompt");
+    fx.write("codex-home/prompts/plan.md", "Codex edited after scan");
+    let stale = import_files_with_approval(&dest, &source.candidates, &[replace(None)], &approval);
+    assert_eq!(stale[0].status, Status::Failed);
+    assert_eq!(fx.read("codex-home/prompts/plan.md"), "Codex edited after scan");
+    let fresh = [(candidate.id.clone(), overwrite_token(&dest, candidate.kind, &candidate.name).unwrap())].into();
+    let confirmed = import_files_with_approval(&dest, &source.candidates, &[replace(None)], &fresh);
+    assert_eq!(confirmed[0].status, Status::Imported, "{confirmed:?}");
+    assert!(fx.read("codex-home/prompts/plan.md").ends_with("Claude plan $0"));
+    assert_eq!(fx.read("home/.claude/commands/plan.md"), "Claude plan $0");
+}

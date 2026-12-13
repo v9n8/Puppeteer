@@ -3,6 +3,7 @@
 // when the list changes (a slow list, a refresh). Turned into palette rows
 // here; the Controller reads the same events for its list.
 import { matchSlashCommands } from './slashPalette.ts'
+import type { DiskItem } from './libraryDisk.ts'
 import type { SlashBadge, SlashRow } from './slashScopes.ts'
 
 export const CMD_REFRESH_CODEX_SLASH = 'refresh_codex_slash'
@@ -47,6 +48,20 @@ export function metaSlashRows(meta: readonly SlashMeta[], query: string): SlashR
     badge: BADGES[m.source],
     tip: [m.description ?? '', m.argumentHint ?? ''].filter(Boolean).join('\n'),
   })))
+}
+
+/** The managed account's Global files are available before its first app-server event. */
+export function draftCodexSlashMeta(items: readonly DiskItem[]): SlashMeta[] {
+  const reserved = new Set(['compact', 'review', 'clear', 'init'])
+  const meta: SlashMeta[] = ['compact', 'review'].map((name) => ({ name, source: 'builtin' }))
+  const callable = items.filter((item) => !item.error && !item.warning && /^[A-Za-z0-9][\w.:-]*$/.test(item.name))
+  const prompts = callable.filter((item) => item.kind === 'command' && !reserved.has(item.name) && !item.name.startsWith('skill:'))
+  const promptNames = new Set(prompts.map((item) => item.name))
+  for (const item of callable.filter((item) => item.kind === 'skill')) {
+    const name = reserved.has(item.name) || promptNames.has(item.name) ? `skill:${item.name}` : item.name
+    if (!meta.some((entry) => entry.name === name)) meta.push({ name, source: 'global', description: item.description })
+  }
+  return meta.concat(prompts.map((item) => ({ name: item.name, source: 'prompt', description: item.description })))
 }
 
 /**

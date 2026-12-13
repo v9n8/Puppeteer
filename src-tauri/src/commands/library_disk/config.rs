@@ -21,7 +21,7 @@ use std::fs;
 use std::path::Path;
 use tauri::{AppHandle, State};
 
-mod codex;
+pub(super) mod codex;
 mod plugins;
 pub use plugins::PluginInfo;
 
@@ -339,13 +339,16 @@ pub async fn library_config_scan(
     db: State<'_, Db>,
     scope: LibraryScope,
     project_id: Option<String>,
+    codex_account_id: Option<String>,
     engine: Option<String>,
 ) -> Result<Vec<ConfigItem>, String> {
     let engine = engine.as_deref().map(super::location::engine_name).transpose()?;
-    let (roots, base) = super::location::roots(&app, db.inner(), scope, project_id.as_deref()).await?;
+    let (roots, base) = super::location::roots(&app, db.inner(), scope, project_id.as_deref(), codex_account_id.as_deref()).await?;
     if engine == Some("codex") {
         let base = if scope == LibraryScope::Global { roots.codex.clone() } else { base };
-        return super::blocking(move || Ok(codex::scan_codex_config_at(&base, scope, &roots.secret))).await;
+        return super::blocking(move || Ok(codex::scan_codex_config_with_home(
+            &base, scope, &roots.secret, if scope == LibraryScope::Global { roots.config_home() } else { &base },
+        ))).await;
     }
     let project = (scope == LibraryScope::Project).then_some(base);
     super::blocking(move || Ok(scan_config_at(&roots.home, project.as_deref(), &roots.secret))).await

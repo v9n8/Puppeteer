@@ -1,4 +1,6 @@
 {
+  "codexAccount": "Codex account",
+  "codexHost": "Host Codex home",
   "title": "Library",
   "subtitle": "Skills · Rules · Commands · Agents",
   "import": "Import",

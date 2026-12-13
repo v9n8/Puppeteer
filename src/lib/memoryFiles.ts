@@ -17,7 +17,7 @@ export type ProjectMemoryKind = (typeof PROJECT_MEMORY_KINDS)[number]
 export type MemoryKind = GlobalMemoryKind | ProjectMemoryKind
 
 /** What `memory_read` / `memory_write` take: a kind, never a path. */
-export type MemoryTarget = { kind: GlobalMemoryKind } | { kind: ProjectMemoryKind; project_id: string }
+export type MemoryTarget = { kind: GlobalMemoryKind } | { kind: 'codex_account_user'; codex_account_id: string } | { kind: ProjectMemoryKind; project_id: string }
 
 /** What `memory_read` / `memory_write` return. */
 export interface MemoryFile {
@@ -43,7 +43,8 @@ export interface MemoryFile {
 export const MEMORY_CONFLICT = 'memory_conflict'
 
 /** The target to read, or null while a project kind has no project picked. */
-export function memoryTarget(kind: MemoryKind, projectId: string | null): MemoryTarget | null {
+export function memoryTarget(kind: MemoryKind, projectId: string | null, codexAccountId?: string | null): MemoryTarget | null {
+  if (kind === 'codex_user' && codexAccountId) return { kind: 'codex_account_user', codex_account_id: codexAccountId }
   if (kind === 'user' || kind === 'codex_user') return { kind }
   return projectId ? { kind, project_id: projectId } : null
 }

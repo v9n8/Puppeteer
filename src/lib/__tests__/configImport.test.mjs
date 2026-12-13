@@ -95,6 +95,17 @@ test('initialChoices ticks new items and leaves taken names unticked', () => {
   assert.equal(choices['rules:CLAUDE.md'].picked, false)
 })
 
+test('Codex Global defaults to skip and changing a name clears overwrite approval', () => {
+  const id = 'rules:CLAUDE.md'
+  const choices = initialChoices(candidates, true)
+  assert.equal(choices['skills:.claude/skills/pdf'].onConflict, 'skip')
+  const overwrite = withChoice(choices, id, { picked: true, onConflict: 'overwrite' })
+  const renamed = withChoice(overwrite, id, { name: 'other' })
+  assert.deepEqual(buildPicks(candidates.filter((c) => c.id === id), renamed), [
+    { id, name: 'other', on_conflict: 'skip' },
+  ])
+})
+
 test('withChoice and withAllPicked return new objects and ignore unknown ids', () => {
   const choices = initialChoices(candidates)
   const renamed = withChoice(choices, 'mcp:github', { name: 'gh' })
