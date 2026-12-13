@@ -139,7 +139,7 @@ fn command_lines(item: &Value) -> Vec<Value> {
 
 /// An `exec` script that runs shell commands: each one is shown from its own
 /// `CommandExecution` item, so the script and its output would only repeat it.
-pub(super) fn is_shell_wrapper(call: &Value) -> bool {
+fn is_shell_wrapper(call: &Value) -> bool {
     call.get("name").and_then(|x| x.as_str()) == Some("exec")
         && call
             .get("input")
@@ -151,33 +151,43 @@ pub(super) fn is_shell_wrapper(call: &Value) -> bool {
 /// calling a web tool, or an older CLI's freeform `apply_patch`). Its freeform
 /// input goes in as `{input}`, the arguments of the same tool as a
 /// `function_call`, so both show the same card.
-pub(super) fn custom_call_line(call: &Value) -> Value {
+pub(super) fn custom_call_line(call: &Value, hidden_calls: &mut HashSet<String>) -> Option<Value> {
+    let id = call.get("call_id").and_then(|x| x.as_str());
+    if is_shell_wrapper(call) {
+        if let Some(id) = id {
+            hidden_calls.insert(id.to_string());
+        }
+        return None;
+    }
     let name = call.get("name").and_then(|x| x.as_str()).unwrap_or("tool");
-    let id = call.get("call_id").and_then(|x| x.as_str()).unwrap_or("");
+    let id = id.unwrap_or("");
     let args = serde_json::json!({ "input": call.get("input").cloned().unwrap_or(Value::Null) });
     let (name, input) = super::map_function_call(name, &args);
-    serde_json::json!({
+    Some(serde_json::json!({
         "type": "assistant",
         "message": { "role": "assistant", "content": [
             { "type": "tool_use", "id": id, "name": name, "input": input }
         ] },
-    })
+    }))
 }
 
 /// The output of a `custom_tool_call`: a string, or `input_text` parts.
-pub(super) fn custom_output_line(out: &Value) -> Value {
+pub(super) fn custom_output_line(out: &Value, hidden_calls: &HashSet<String>) -> Option<Value> {
     let id = out.get("call_id").and_then(|x| x.as_str()).unwrap_or("");
+    if hidden_calls.contains(id) {
+        return None;
+    }
     let content = match out.get("output") {
         Some(Value::String(s)) => s.clone(),
         Some(parts) => texts(parts),
         None => String::new(),
     };
-    serde_json::json!({
+    Some(serde_json::json!({
         "type": "user",
         "message": { "role": "user", "content": [
             { "type": "tool_result", "tool_use_id": id, "content": content, "is_error": false }
         ] },
-    })
+    }))
 }
 
 /// The text parts of a content array (`{type: "text"|"Text"|"input_text", text}`), joined.

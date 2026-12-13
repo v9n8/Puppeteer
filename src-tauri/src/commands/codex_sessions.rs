@@ -442,18 +442,13 @@ pub(crate) fn parse_codex_rollout(file: &Path, project_path: &str) -> Option<Par
                         }));
                     }
                     "custom_tool_call" => {
-                        if rollout_items::is_shell_wrapper(p) {
-                            if let Some(id) = p.get("call_id").and_then(|x| x.as_str()) {
-                                hidden_calls.insert(id.to_string());
-                            }
-                        } else {
-                            push(rollout_items::custom_call_line(p));
+                        if let Some(line) = rollout_items::custom_call_line(p, &mut hidden_calls) {
+                            push(line);
                         }
                     }
                     "custom_tool_call_output" => {
-                        let id = p.get("call_id").and_then(|x| x.as_str()).unwrap_or("");
-                        if !hidden_calls.contains(id) {
-                            push(rollout_items::custom_output_line(p));
+                        if let Some(line) = rollout_items::custom_output_line(p, &hidden_calls) {
+                            push(line);
                         }
                     }
                     // message (duplicates the event_msg / item text) and reasoning
