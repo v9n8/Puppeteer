@@ -76,6 +76,21 @@ pub fn floor(list: &[Rung]) -> Option<(String, String)> {
     Some((head.slug.clone(), LEVELS[effort].to_string()))
 }
 
+/// The tier a tier below the floor is raised to (the list's head changed
+/// since it was set): the head at the [`floor`] effort, or at the lowest level
+/// the head lists at or above `effort` (its top level when it lists none that
+/// high) when that is higher, so a raise lowers the effort only as far as the
+/// head forces. `None` when there is no [`floor`].
+pub fn raise_to_floor(effort: &str, list: &[Rung]) -> Option<(String, String)> {
+    let (head, at_floor) = floor(list)?;
+    let levels = ranked(&list[0].efforts);
+    let kept = rank(effort).and_then(|r| levels.iter().copied().find(|l| *l >= r).or(levels.last().copied()));
+    Some(match kept {
+        Some(r) if Some(r) > rank(&at_floor) => (head, LEVELS[r].to_string()),
+        _ => (head, at_floor),
+    })
+}
+
 /// The tier one step above `model` at `effort`, or `None` at the top. An
 /// unset effort (the engine picked it) has no known tier, so it is not raised.
 pub fn next_up(model: Option<&str>, effort: Option<&str>, list: &[Rung]) -> Option<Step> {
@@ -210,6 +225,19 @@ mod tests {
         assert_eq!(floor(&[rung("head", &[])]), Some(("head".into(), "medium".into())), "levels not known");
         assert_eq!(floor(&[rung("head", &["low"])]), None);
         assert_eq!(floor(&[]), None);
+    }
+
+    #[test]
+    fn a_raise_to_the_floor_keeps_a_higher_effort_the_head_lists() {
+        let list = [rung("head", &ALL), rung("old", &ALL)];
+        assert_eq!(raise_to_floor("low", &list), Some(("head".into(), "medium".into())));
+        assert_eq!(raise_to_floor("medium", &list), Some(("head".into(), "medium".into())));
+        assert_eq!(raise_to_floor("xhigh", &list), Some(("head".into(), "xhigh".into())));
+        let list = [rung("head", &["medium", "high"]), rung("old", &ALL)];
+        assert_eq!(raise_to_floor("xhigh", &list), Some(("head".into(), "high".into())), "the head's top level");
+        assert_eq!(raise_to_floor("turbo", &list), Some(("head".into(), "medium".into())));
+        assert_eq!(raise_to_floor("high", &[rung("head", &[])]), Some(("head".into(), "medium".into())), "levels not known");
+        assert_eq!(raise_to_floor("high", &[]), None);
     }
 
     #[test]
