@@ -4,8 +4,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
+import { runInNewContext } from 'node:vm'
+import { composerStatus } from '../backgroundTasks.ts'
 import { codexUnsupportedSlash, resumeStyleFor, slashCommandAction, slashCommandMessage } from '../slashCommand.ts'
 import { composeWithQuotes } from '../quote.ts'
+import { sessionSelection } from '../sessionSelection.ts'
 
 test('slashCommandAction: a finished or idle session sends it now', () => {
   for (const status of ['completed', 'failed', 'cancelled', 'idle', 'interrupted']) {
@@ -39,6 +43,37 @@ test('sendSlashCommand leaves the draft alone and does not reuse the primary act
   assert.doesNotMatch(body, /draftQuotes\.value\s*=/)
   assert.doesNotMatch(body, /handlePrimaryAction|handleSendFollowUp|handleQueue\(|takePending/)
   assert.match(body, /slashCommandAction\(/)
+})
+
+test('the cache chip explains an unavailable saved model and sends after a new pick', () => {
+  const chip = readFileSync(new URL('../../components/sessions/CacheExpiryChip.vue', import.meta.url), 'utf8')
+  const composer = readFileSync(new URL('../../components/sessions/useRunComposer.ts', import.meta.url), 'utf8')
+  const click = chip.match(/^function compact\(\) \{[\s\S]*?^\}/m)[0]
+  const send = composer.match(/^  function sendSlashCommand\([\s\S]*?^  \}/m)[0]
+  const model = 'claude-opus-5-5'
+  const run = { id: 'run', project_id: 'project', status: 'done', engine: 'claude', model: `${model}[1m]`, session_id: 'session' }
+  const catalog = { defaultModel: () => model, offered: () => [{ value: model }] }
+  const resolve = picks => sessionSelection(run, picks, 'claude', { claude: 'account', codex: null }, catalog)
+  let selection = resolve({})
+  const unavailable = `Pick another model: ${run.model}`
+  const errors = [], sent = []
+  const compact = runInNewContext(`${stripTypeScriptTypes(send)}\n${click}\ncompact`, {
+    currentRunId: { value: run.id }, currentStatus: { value: run.status },
+    session: { value: undefined }, sendingFollowUp: { value: false }, editingMessage: { value: null },
+    composerStatus, slashCommandAction, slashCommandMessage,
+    picker: { selectionHint: { get value() { return selection.ready ? '' : unavailable } } },
+    toast: { error: message => errors.push(message) },
+    sendMessage: (id, take) => { if (selection.ready) sent.push([id, take()]) },
+  })
+
+  compact()
+  assert.deepEqual(errors, [unavailable])
+  assert.deepEqual(sent, [])
+
+  selection = resolve({ [run.id]: { engine: 'claude', model } })
+  compact()
+  assert.deepEqual(errors, [unavailable])
+  assert.deepEqual(sent, [[run.id, slashCommandMessage('/compact')]])
 })
 
 // FX-18: a changed style is seeded as text before the next message, and text

@@ -701,6 +701,12 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     const id = currentRunId.value
     if (!id || sendingFollowUp.value) return
     const action = slashCommandAction(composerStatus(currentStatus.value, session.value?.background), !!editingMessage.value)
+    if (action === 'blocked') return
+    const hint = picker.selectionHint.value
+    if (hint) {
+      toast.error(hint)
+      return
+    }
     if (action === 'send') void sendMessage(id, () => slashCommandMessage(cmd))
     else if (action === 'queue') queueStore.enqueue(id, { text: cmd, images: [], files: [], quotes: [] })
   }
