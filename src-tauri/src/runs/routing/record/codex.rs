@@ -23,6 +23,10 @@
 //! nothing asked for: its kind comes from the task name
 //! ([`threads::task_name_marker`]), and the task name in the description
 //! keeps different tasks apart.
+//!
+//! A spawn made by a sub-agent's own thread (QO-AC106) is not the main
+//! agent's: the sidecar marks its input `nested` and it is not recorded, so
+//! its result finds no row either.
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -40,10 +44,14 @@ pub(super) fn parse(v: &Value) -> Vec<Event> {
         .into_iter()
         .filter_map(|event| match event {
             Event::Spawn(mut spawn) if spawn.agent_type == SPAWN => {
+                let input = call_input(v, &spawn.tool_use_id);
+                if input.and_then(|input| input.get("nested")).and_then(Value::as_bool) == Some(true) {
+                    return None;
+                }
                 if let Some(key) = prompt_key(v, &spawn.tool_use_id) {
                     spawn.description = format!("{} · #{key}", spawn.description);
                 }
-                let task_name = call_input(v, &spawn.tool_use_id).and_then(|input| text(input, "agent_path"));
+                let task_name = input.and_then(|input| text(input, "agent_path"));
                 if let Some(marker) = task_name.as_deref().and_then(threads::task_name_marker) {
                     spawn.description = format!("{marker}{}", spawn.description);
                 }
@@ -394,6 +402,34 @@ mod tests {
         };
         feed(&mut recorder, &[spawn("a", "medium"), spawn("b", "high")]).await;
         assert_eq!(escalations(&db).await, [(1, "agent"), (0, "escalation")].map(|(e, d)| (e, d.to_string())));
+    }
+
+    /// QO-AC106: spawns the sidecar marked `nested` (made by a sub-agent's
+    /// thread, v1 or v2) make no row and their results change nothing; the
+    /// main agent's spawn in the same drain still makes its row.
+    #[tokio::test]
+    async fn a_nested_codex_spawn_is_not_the_main_agents() {
+        let db = codex_db().await;
+        let mut recorder = Recorder::new(&db, "r1", "codex");
+        let mut nested_v2 = v2_spawn("n2", "review_inner", "t8");
+        nested_v2[0]["message"]["content"][0]["input"]["nested"] = Value::Bool(true);
+        let mut lines = vec![
+            collab("n1", serde_json::json!({"subagent_type": "spawnAgent", "description": "[review] spawnAgent · gpt-5", "prompt": "[review] inner", "nested": true})),
+            done("n1", Some(serde_json::json!({"status": "completed", "resolvedModel": "gpt-5", "effort": "high", "thread": "t7"}))),
+            collab("k1", serde_json::json!({"subagent_type": "spawnAgent", "description": "[implement] spawnAgent · gpt-5", "prompt": "[implement] outer", "model": "gpt-5"})),
+            done("k1", Some(serde_json::json!({"status": "completed", "resolvedModel": "gpt-5", "effort": "medium", "thread": "t2"}))),
+        ];
+        lines.extend(nested_v2);
+        feed(&mut recorder, &lines).await;
+        recorder.close().await;
+        let rows: Vec<(String, String, Option<String>)> =
+            sqlx::query_as("SELECT tool_use_id, task_kind, status FROM routing_decisions").fetch_all(&db).await.unwrap();
+        assert_eq!(rows, [("k1".to_string(), "implement".to_string(), Some("completed".to_string()))]);
+        assert!(recorder.codex.row("t2").is_some());
+        assert_eq!((recorder.codex.row("t7"), recorder.codex.row("t8")), (None, None));
+        // `nested: false` (or anything but `true`) is the main agent's.
+        let own = collab("k2", serde_json::json!({"subagent_type": "spawnAgent", "description": "spawnAgent", "nested": false}));
+        assert_eq!(parse(&own).len(), 1);
     }
 
     /// A spawn's result is Codex accepting the thread: a `Verdict:` in it is

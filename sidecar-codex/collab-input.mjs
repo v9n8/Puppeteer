@@ -26,8 +26,22 @@ function collabDescription(item) {
   return [item.tool, item.model, who].filter(Boolean).join(' · ')
 }
 
+// A spawn made by a sub-agent's thread is not the main agent's: its card
+// stays, `nested` tells the recorder to skip it. The item is foreign when its
+// notification names another thread (as `ownThread` in index.mjs) or, for a
+// v1 collab call, when its `senderThreadId` is not the session's thread.
+export function markForeign(params, sessionThread) {
+  const item = params.item
+  const source = params.threadId ?? params.thread_id
+  const sender = item?.senderThreadId
+  const foreign = (source != null && source !== sessionThread) || (sender && sessionThread && sender !== sessionThread)
+  return item && foreign ? { ...item, nested: true } : item
+}
+
+const nestedOf = (item) => (item.nested ? { nested: true } : {})
+
 export function collabTaskInput(item) {
-  const input = { subagent_type: item.tool, description: collabDescription(item), prompt: item.prompt || undefined }
+  const input = { subagent_type: item.tool, description: collabDescription(item), prompt: item.prompt || undefined, ...nestedOf(item) }
   if (item.tool !== 'spawnAgent') return input
   const marker = promptMarker(item.prompt)
   if (marker) input.description = `${marker} ${input.description}`
@@ -48,7 +62,7 @@ export function collabToolUseResult(item) {
 export function activityTaskInput(item) {
   if (item.kind !== 'started') return null
   const description = ['spawnAgent', named(item.model), named(item.agentPath)].filter(Boolean).join(' · ')
-  return { subagent_type: 'spawnAgent', description, agent_path: named(item.agentPath), runtime: 'v2' }
+  return { subagent_type: 'spawnAgent', description, agent_path: named(item.agentPath), runtime: 'v2', ...nestedOf(item) }
 }
 
 export function activityToolUse(item) {

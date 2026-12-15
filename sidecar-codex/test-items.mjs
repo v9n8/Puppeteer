@@ -52,6 +52,11 @@ const script = [
   started(activity),
   completed(activity),
   completed({ ...activity, id: 'v2', kind: 'interacted', model: null, reasoningEffort: null }),
+  // Spawns made by the sub-agent's own thread (QO-AC106): a v1 call and a v2
+  // activity on its notification, a v1 call whose sender is not the session.
+  { method: 'item/completed', params: { threadId: 't2', turnId: 'other', item: { ...collab, id: 'k8', senderThreadId: 't2', receiverThreadIds: ['t4'], status: 'completed' } } },
+  { method: 'item/completed', params: { threadId: 't2', turnId: 'other', item: { ...activity, id: 'v8', agentThreadId: 't5' } } },
+  completed({ ...collab, id: 'k9', senderThreadId: 't2', receiverThreadIds: ['t6'], status: 'completed' }),
   // A web search names its query only once done.
   started({ id: 'w1', type: 'webSearch', query: '', action: null }),
   completed({ id: 'w1', type: 'webSearch', query: 'codex app-server', action: { type: 'search', query: 'codex app-server', queries: null } }),
@@ -170,6 +175,12 @@ check('order', () => assert.deepEqual(lines, [
   'result k1',
   'use Task v1',
   'result v1',
+  'use Task k8',
+  'result k8',
+  'use Task v8',
+  'result v8',
+  'use Task k9',
+  'result k9',
   'use WebSearch w1',
   'result w1',
   `use TodoWrite ${planId}`,
@@ -229,6 +240,11 @@ check('toolResults', () => {
   assert.equal(result('v1').content, '')
   assert.deepEqual(out.find((m) => m.type === 'user' && m.message.content[0]?.tool_use_id === 'v1').tool_use_result, { status: 'completed', resolvedModel: 'gpt-6', effort: 'medium', thread: 't3' })
   assert.equal(use('v2'), undefined)
+  // A sub-agent's spawn keeps its card, marked for the recorder to skip (QO-AC106).
+  assert.deepEqual(use('k8').input, { ...use('k1').input, description: 'spawnAgent · gpt-5 · t4', nested: true })
+  assert.equal(use('v8').input.nested, true)
+  assert.equal(use('k9').input.nested, true)
+  assert.equal('nested' in use('k1').input || 'nested' in use('v1').input, false)
   assert.equal(result('w1').content, 'Searched the web for "codex app-server"')
   assert.equal(result('d1').content, 'hit')
 })

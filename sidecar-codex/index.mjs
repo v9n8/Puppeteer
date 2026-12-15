@@ -61,7 +61,7 @@ import { codexErrorCode, createModelFallback } from './model-fallback.mjs'
 import { createPlanApproval } from './plan-approval.mjs'
 import { sendSlash, shownItem, slashCall } from './slash.mjs'
 import { createSubAgents } from './sub-agents.mjs'
-import { activityResult, activityToolUse, collabTaskInput, collabToolUseResult } from './collab-input.mjs'
+import { activityResult, activityToolUse, collabTaskInput, collabToolUseResult, markForeign } from './collab-input.mjs'
 import { createTurnSummary } from './turn-summary.mjs'
 import { slashCatalogFor } from './slash-catalog.mjs'
 import { isSideTask } from './side-task.mjs'
@@ -1228,7 +1228,7 @@ function onServerMessage(msg) {
         }
         verify.item(p.item)
         if (ownThread) plan.noteItem(p.item)
-        emitItem(shownItem(p.item))
+        emitItem(shownItem(markForeign(p, threadId)))
         break
       case 'item/agentMessage/delta':
         if (ownThread) streamDelta(p.itemId, 'text', p.delta)

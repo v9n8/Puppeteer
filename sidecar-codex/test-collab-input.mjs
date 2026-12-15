@@ -3,9 +3,10 @@
 // agent runs on; the prompt's leading `[kind]` / `[kind] rework:` marker is
 // copied to the description, no other prompt text. Other collab calls keep
 // today's input and carry no result for the recorder. QO-AC101: a v2 spawn
-// (`subAgentActivity`) goes out the same way. collab-input.mjs, pure.
+// (`subAgentActivity`) goes out the same way. QO-AC106: a spawn from another
+// thread is marked `nested`. collab-input.mjs, pure.
 import assert from 'node:assert/strict'
-import { activityResult, activityTaskInput, activityToolUse, activityToolUseResult, collabTaskInput, collabToolUseResult, promptMarker } from './collab-input.mjs'
+import { activityResult, activityTaskInput, activityToolUse, activityToolUseResult, collabTaskInput, collabToolUseResult, markForeign, promptMarker } from './collab-input.mjs'
 
 // What goes out on stdout: undefined fields are dropped.
 const wire = (value) => JSON.parse(JSON.stringify(value))
@@ -73,5 +74,30 @@ for (const kind of ['interacted', 'interrupted', 'completed']) {
   assert.equal(activityToolUse({ ...activity, kind }), null, kind)
   assert.equal(activityToolUseResult({ ...activity, kind }), null, kind)
 }
+
+// QO-AC106: a spawn made by a sub-agent's thread is marked `nested`, so its
+// card stays and the recorder skips it; the main agent's spawn is unchanged.
+const own = { threadId: 'T', item: spawn }
+assert.equal(markForeign(own, 'T'), spawn, 'own spawn: the same item')
+assert.equal(markForeign({ item: spawn }, 'T'), spawn, 'no thread named: own')
+assert.deepEqual(markForeign({ thread_id: 'T', item: spawn }, 'T'), spawn)
+// Sender is not the session's thread, on a notification naming the session.
+const sent = markForeign({ threadId: 'T', item: { ...spawn, senderThreadId: 't2' } }, 'T')
+assert.equal(sent.nested, true)
+assert.equal(collabTaskInput(sent).nested, true)
+// A notification of another thread (a v2 activity has no sender).
+const v2 = markForeign({ threadId: 't2', item: activity }, 'T')
+assert.equal(v2.nested, true)
+assert.deepEqual(wire(activityTaskInput(v2)), { ...wire(activityTaskInput(activity)), nested: true })
+assert.equal(markForeign({ thread_id: 't2', item: spawn }, 'T').nested, true)
+assert.equal(activity.nested, undefined, 'the item itself is not changed')
+// No session thread yet: a notification naming one is foreign, a sender alone says nothing.
+assert.equal(markForeign({ threadId: 't2', item: spawn }, null).nested, true)
+const senderOnly = { ...spawn, senderThreadId: 't2' }
+assert.equal(markForeign({ item: senderOnly }, null), senderOnly)
+assert.equal(markForeign({ threadId: 'T' }, 'T'), undefined, 'no item')
+// Own items carry no `nested` field on the wire.
+assert.equal('nested' in collabTaskInput(spawn), false)
+assert.equal('nested' in activityTaskInput(activity), false)
 
 console.log(JSON.stringify({ pass: true }))
