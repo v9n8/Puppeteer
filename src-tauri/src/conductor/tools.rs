@@ -574,9 +574,6 @@ async fn session_send(
     ensure_owned(state, conductor_run_id, &worker_id)?;
 
     let db = db(state);
-    if crate::runs::routing::worker::wants_rework(&args) {
-        crate::runs::routing::worker::reworked(&db, &worker_id).await;
-    }
     let reg = registry(state);
     super::defaults::ensure_not_retrying(&state.conductor, &worker_id)?;
     let status = worker_status(&db, &worker_id).await?;
@@ -624,6 +621,10 @@ async fn session_send(
         }
     }
 
+    // Only now: a send refused above (retrying, cap) must not open a round row.
+    if crate::runs::routing::worker::wants_rework(&args) {
+        crate::runs::routing::worker::reworked(&db, &worker_id).await;
+    }
     // AU-43: with the origin of the Conductor's turn.
     super::relay_origin::relayed(&db, conductor_run_id, &worker_id, crate::commands::runs::send_user_message_inner(
         &db,

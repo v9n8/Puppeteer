@@ -604,4 +604,20 @@ mod tests {
         let mark = send.find("crate::runs::routing::worker::reworked(&db, &worker_id).await;").unwrap();
         assert!(owned < wants && wants < mark);
     }
+
+    /// A rework send refused at the worker cap (or while the worker is being
+    /// retried) delivers nothing, so it must not leave an open round row: the
+    /// mark comes after every early return and just before the delivery.
+    #[test]
+    fn a_rework_send_refused_at_the_cap_opens_no_round() {
+        let tools = include_str!("../../conductor/tools.rs").replace("\r\n", "\n");
+        let send = section(&tools, "async fn session_send(", "async fn session_cancel(");
+        let wants = send.find("if crate::runs::routing::worker::wants_rework(&args) {").unwrap();
+        let retrying = send.rfind("ensure_not_retrying(&state.conductor, &worker_id)?;").unwrap();
+        let cap = send.find("return Err(cap_reached(max_workers));").unwrap();
+        let resume = send.find("resume_run_with(").unwrap();
+        let deliver = send.find("send_user_message_inner(").unwrap();
+        assert!(retrying < wants && cap < wants && resume < wants && wants < deliver);
+        assert_eq!(send.matches("wants_rework(").count(), 1);
+    }
 }
