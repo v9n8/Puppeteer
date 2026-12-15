@@ -74,6 +74,21 @@ pub async fn record(
     }
 }
 
+/// Write a Codex snapshot as the latest state of its `key` and, once written,
+/// sample it (source `codex`, no run id, fetched now). False when the write failed.
+pub async fn write_codex(db: &sqlx::SqlitePool, key: &str, snapshot: &Value) -> bool {
+    let written = sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)")
+        .bind(key)
+        .bind(snapshot.to_string())
+        .execute(db)
+        .await
+        .is_ok();
+    if written {
+        record(db, key, snapshot, "codex", None, Utc::now()).await;
+    }
+    written
+}
+
 /// Delete the samples fetched more than 45 days before `now`.
 pub async fn prune(db: &sqlx::SqlitePool, now: DateTime<Utc>) -> Result<u64, sqlx::Error> {
     let cutoff = (now - chrono::Duration::days(KEEP_DAYS)).to_rfc3339();

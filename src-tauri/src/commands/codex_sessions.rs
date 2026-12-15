@@ -751,16 +751,7 @@ pub(crate) async fn persist_codex_plan_usage(db_pool: &sqlx::SqlitePool, key: &s
     let Some(snapshot) = codex_rate_limits_to_snapshot(rl) else {
         return false;
     };
-    let written = sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)")
-        .bind(key)
-        .bind(snapshot.to_string())
-        .execute(db_pool)
-        .await
-        .is_ok();
-    if written {
-        crate::runs::plan_usage_samples::record(db_pool, key, &snapshot, "codex", None, chrono::Utc::now()).await;
-    }
-    written
+    crate::runs::plan_usage_samples::write_codex(db_pool, key, &snapshot).await
 }
 
 #[cfg(test)]
