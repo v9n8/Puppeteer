@@ -8,12 +8,15 @@
 //! reaches the main agent. The `tool_use` carries the input the agent asked
 //! for; a hook may have changed it since, so the model that really ran comes
 //! from the result's `resolvedModel`. The sidecar's ceiling hook says when it
-//! lowered one (`_puppeteer_routing_clamp`, stored as `clamp`).
+//! lowered one (`_puppeteer_routing_clamp`, stored as `clamp`). A check's
+//! `Verdict:` line and a `[kind] rework:` description are strong signals about
+//! earlier work ([`judge`]).
 
 use std::collections::HashMap;
 
 use serde_json::Value;
 
+use super::judge::{self, Verdict};
 use super::tier::{self, Effort, Model};
 use crate::db::Db;
 
@@ -42,15 +45,10 @@ impl Verification {
     }
 }
 
-/// Read the outcome from a worker's final reply: the LAST line that starts with
-/// `Verification:` (after leading spaces and markdown bold), then its first
-/// word, any case.
-pub fn parse_verification(text: &str) -> Verification {
-    let Some(rest) = text.lines().rev().find_map(|line| {
-        line.trim_start().trim_start_matches("**").strip_prefix("Verification:")
-    }) else {
-        return Verification::Missing;
-    };
+/// The first word, upper case, of the LAST line that starts with `label`
+/// (after leading spaces and markdown bold); `None` when no line does.
+pub(super) fn last_labelled_word(text: &str, label: &str) -> Option<String> {
+    let rest = text.lines().rev().find_map(|line| line.trim_start().trim_start_matches("**").strip_prefix(label))?;
     // `**Verification:** PASS` closes the bold after the colon.
     let word: String = rest
         .trim_start_matches("**")
@@ -58,7 +56,17 @@ pub fn parse_verification(text: &str) -> Verification {
         .chars()
         .take_while(|c| c.is_ascii_alphabetic())
         .collect();
-    match word.to_ascii_uppercase().as_str() {
+    Some(word.to_ascii_uppercase())
+}
+
+/// Read the outcome from a worker's final reply: the LAST line that starts with
+/// `Verification:` (after leading spaces and markdown bold), then its first
+/// word, any case.
+pub fn parse_verification(text: &str) -> Verification {
+    let Some(word) = last_labelled_word(text, "Verification:") else {
+        return Verification::Missing;
+    };
+    match word.as_str() {
         "PASS" => Verification::Pass,
         "FAIL" => Verification::Fail,
         "NONE" => Verification::None,
@@ -82,12 +90,14 @@ pub enum Event {
     Spawn(Spawn),
     /// The call's `tool_use_result`: `completed` closes it, `async_launched`
     /// (`status: None`) only names the model a background agent runs on.
+    /// `verdict`: the last `Verdict:` line of a completed call's reply.
     Result {
         tool_use_id: String,
         status: Option<String>,
         resolved_model: Option<String>,
         total_tokens: Option<i64>,
         duration_ms: Option<i64>,
+        verdict: Option<Verdict>,
     },
     /// The call's `tool_result` came back as an error.
     Failed { tool_use_id: String },
@@ -146,12 +156,14 @@ pub fn parse(v: &Value) -> Vec<Event> {
                 if !matches!(status.as_deref(), Some("completed" | "async_launched")) {
                     continue;
                 }
+                let completed = status.as_deref() == Some("completed");
                 events.push(Event::Result {
                     tool_use_id: id,
                     status: status.filter(|s| s == "completed"),
                     resolved_model: text(result, "resolvedModel"),
                     total_tokens: result.get("totalTokens").and_then(Value::as_i64),
                     duration_ms: result.get("totalDurationMs").and_then(Value::as_i64),
+                    verdict: if completed { judge::verdict_of(block) } else { None },
                 });
             }
             events
@@ -331,7 +343,7 @@ impl Recorder {
                     .execute(&self.db)
                     .await?;
             }
-            Event::Result { tool_use_id, status: Some(status), resolved_model, total_tokens, duration_ms } => {
+            Event::Result { tool_use_id, status: Some(status), resolved_model, total_tokens, duration_ms, verdict } => {
                 let Some(id) = self.take_open(&tool_use_id) else { return Ok(()) };
                 sqlx::query(
                     "UPDATE routing_decisions SET status = ?, resolved_model = COALESCE(?, resolved_model), \
@@ -343,9 +355,12 @@ impl Recorder {
                 .bind(total_tokens)
                 .bind(duration_ms)
                 .bind(&now)
-                .bind(id)
+                .bind(&id)
                 .execute(&self.db)
                 .await?;
+                if let Some(verdict) = verdict {
+                    judge::record_verdict(&self.db, &self.run_id, &id, verdict).await?;
+                }
             }
             Event::Failed { tool_use_id } => {
                 let Some(id) = self.take_open(&tool_use_id) else { return Ok(()) };
@@ -374,7 +389,8 @@ impl Recorder {
     }
 
     /// Insert the call's row. The same work asked again one tier up within the
-    /// drain is an escalation: the earlier call counts as failed (QO-FR33).
+    /// drain is an escalation: the earlier call counts as failed (QO-FR33). A
+    /// `[kind] rework:` call sends earlier work back (QO-FR08-05).
     async fn spawned(&mut self, spawn: Spawn, now: &str) -> Result<(), sqlx::Error> {
         if self.rows.contains_key(&spawn.tool_use_id) {
             return Ok(());
@@ -427,6 +443,9 @@ impl Recorder {
                 .bind(earlier)
                 .execute(&self.db)
                 .await?;
+        }
+        if judge::is_rework(&spawn.description) {
+            judge::mark_rework(&self.db, &self.run_id, tier::read_kind(&spawn.description), &id).await?;
         }
         self.work.insert(key, (id.clone(), tier));
         self.rows.insert(spawn.tool_use_id.clone(), id);

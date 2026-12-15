@@ -24,10 +24,16 @@ pub struct DecisionRow {
     pub total_tokens: Option<i64>,
     pub escalated: i64,
     pub policy_version: Option<i64>,
+    /// A later check's verdict on this work, `'pass'` | `'fail'`.
+    pub judged: Option<String>,
+    /// 1 once the work was sent back for a rework.
+    pub reworked: i64,
+    /// The user's rating, -1 | 1.
+    pub feedback: Option<i64>,
 }
 
 pub const ROW_COLUMNS: &str = "kind, decided_by, task_kind, requested_model, resolved_model, requested_effort, \
-     status, verification, total_tokens, escalated, policy_version";
+     status, verification, total_tokens, escalated, policy_version, judged, reworked, feedback";
 
 /// How a row counts. Only a strong signal counts (QO-FR08-02); `objective`
 /// says the success was confirmed by someone other than the work itself (a
@@ -39,13 +45,24 @@ pub enum Outcome {
     NotCounted,
 }
 
-/// QO-FR34, QO-FR08-02. Retried one tier up → failure. A worker: its own check
-/// passed → success (self-graded, not objective); it failed → failure; no check
-/// said, or the user stopped it → not counted. A sub-agent that only finished,
-/// failed or stopped says nothing about the quality of its work → not counted.
+/// QO-FR34, QO-FR08-02, in this order. The user's rating decides over
+/// everything (QO-FR08-07). Sent back for a rework, judged FAIL by a later
+/// check, or retried one tier up → failure; judged PASS → objective success. A
+/// worker: its own check passed → success (self-graded, not objective); it
+/// failed → failure; no check said, or the user stopped it → not counted. A
+/// sub-agent that only finished, failed or stopped says nothing about the
+/// quality of its work → not counted.
 pub fn outcome(row: &DecisionRow) -> Outcome {
-    if row.escalated != 0 {
+    match row.feedback {
+        Some(1) => return Outcome::Success { objective: true },
+        Some(-1) => return Outcome::Failure,
+        _ => {}
+    }
+    if row.reworked != 0 || row.judged.as_deref() == Some("fail") || row.escalated != 0 {
         return Outcome::Failure;
+    }
+    if row.judged.as_deref() == Some("pass") {
+        return Outcome::Success { objective: true };
     }
     if row.kind != "worker" || row.status.as_deref() == Some("stopped") {
         return Outcome::NotCounted;
@@ -233,6 +250,9 @@ pub(crate) mod tests {
             total_tokens: None,
             escalated: 0,
             policy_version: Some(1),
+            judged: None,
+            reworked: 0,
+            feedback: None,
         }
     }
 
@@ -260,6 +280,54 @@ pub(crate) mod tests {
         assert_eq!(outcome(&call(Some("stopped"))), Outcome::NotCounted);
         assert_eq!(outcome(&call(None)), Outcome::NotCounted, "still open");
         assert_eq!(outcome(&DecisionRow { escalated: 1, ..call(Some("completed")) }), Outcome::Failure, "retried one tier up");
+    }
+
+    /// QO-AC80 (precedence): the user's rating wins, then rework, a later
+    /// check's verdict and a retry, then a worker's own check.
+    #[test]
+    fn the_strongest_signal_on_a_row_decides() {
+        let objective = Outcome::Success { objective: true };
+        let worker = DecisionRow { verification: Some("pass".into()), ..row("worker", "implement", None, None) };
+        let call = row("subagent", "implement", None, None);
+        let judged = |verdict: &str| DecisionRow { judged: Some(verdict.into()), ..call.clone() };
+
+        assert_eq!(outcome(&judged("fail")), Outcome::Failure);
+        assert_eq!(outcome(&judged("pass")), objective, "a later check confirmed it");
+        assert_eq!(outcome(&DecisionRow { reworked: 1, ..call.clone() }), Outcome::Failure);
+
+        let disliked = |r: &DecisionRow| DecisionRow { feedback: Some(-1), ..r.clone() };
+        assert_eq!(outcome(&disliked(&judged("pass"))), Outcome::Failure, "beats a later check's PASS");
+        assert_eq!(outcome(&disliked(&worker)), Outcome::Failure, "beats the worker's own PASS");
+        let liked = |r: &DecisionRow| DecisionRow { feedback: Some(1), ..r.clone() };
+        assert_eq!(outcome(&liked(&DecisionRow { escalated: 1, ..call.clone() })), objective, "beats a retry");
+        assert_eq!(outcome(&liked(&judged("fail"))), objective);
+        assert_eq!(outcome(&liked(&call)), objective, "a sub-agent the user rated counts");
+
+        assert_eq!(outcome(&DecisionRow { reworked: 1, ..worker.clone() }), Outcome::Failure, "rework beats the own PASS");
+        assert_eq!(outcome(&DecisionRow { reworked: 1, ..judged("pass") }), Outcome::Failure, "rework beats a PASS");
+        assert_eq!(outcome(&DecisionRow { judged: Some("fail".into()), ..worker }), Outcome::Failure);
+    }
+
+    /// QO-AC76 end to end: five reworked turns on the current tier are five
+    /// failures, which step the kind up.
+    #[test]
+    fn reworked_turns_step_the_kind_up() {
+        use crate::runs::routing::policy::KindRule;
+        use crate::runs::routing::tier::Tier;
+        use crate::runs::routing::update::{recompute, stats};
+        let rows: Vec<DecisionRow> =
+            (0..5).map(|_| DecisionRow { reworked: 1, ..row("subagent", "implement", Some("opus"), Some("medium")) }).collect();
+        let s = stats(&rows);
+        let basis = s[&("implement".to_string(), Tier::new(Model::Opus, Effort::Medium))];
+        assert_eq!((basis.samples, basis.failures), (5, 5));
+        let table = [KindRule {
+            kind: "implement".into(),
+            tier: Some(Tier::new(Model::Opus, Effort::Medium)),
+            floor: Some(Tier::new(Model::Sonnet, Effort::Medium)),
+        }];
+        let moves = recompute(&table, &s);
+        assert_eq!(moves.apply.len(), 1);
+        assert_eq!(moves.apply[0].to, Some(Tier::new(Model::Opus, Effort::High)));
     }
 
     #[test]

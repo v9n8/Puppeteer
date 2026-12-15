@@ -718,4 +718,55 @@ mod tests {
         crate::slack_threads::dm::set_project(&db, "p1", true).await.unwrap();
         assert_eq!((dm("p1").await, dm("p2").await, dm("p3").await), (1, 0, 0));
     }
+
+    /// A database a user had right before `cut`: every migration below it applied.
+    async fn db_before(cut: &str) -> super::Db {
+        let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+        for entry in std::fs::read_dir(&all).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            if name.as_str() < cut {
+                std::fs::copy(all.join(&name), dir.join(&name)).unwrap();
+            }
+        }
+        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&pool).await.unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        pool
+    }
+
+    /// QO-08: routing rows recorded before 0055 keep their data and start with
+    /// no verdict, no rating and not reworked.
+    #[tokio::test]
+    async fn routing_rows_from_before_the_strong_signals_start_with_none() {
+        let db = db_before("0055").await;
+        sqlx::query(
+            "INSERT INTO routing_decisions (id, run_id, created_at, kind, decided_by, task_kind, requested_model, status, verification) \
+             VALUES ('d1', 'r1', 'c', 'worker', 'agent', 'implement', 'opus', 'completed', 'pass')",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+
+        let row: (String, Option<String>, Option<String>, Option<String>, i64, Option<i64>) = sqlx::query_as(
+            "SELECT task_kind, verification, verdict, judged, reworked, feedback FROM routing_decisions WHERE id = 'd1'",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(row, ("implement".into(), Some("pass".into()), None, None, 0, None));
+        let loaded: Vec<crate::runs::routing::report::DecisionRow> =
+            sqlx::query_as(&format!("SELECT {} FROM routing_decisions", crate::runs::routing::report::ROW_COLUMNS))
+                .fetch_all(&db)
+                .await
+                .unwrap();
+        assert_eq!(
+            crate::runs::routing::report::outcome(&loaded[0]),
+            crate::runs::routing::report::Outcome::Success { objective: false },
+            "it counts as it did before"
+        );
+    }
 }

@@ -16,6 +16,7 @@ pub mod commands;
 pub mod escalate;
 #[cfg(test)]
 mod escalate_codex_tests;
+pub mod judge;
 pub mod policy;
 pub mod record;
 pub mod report;
