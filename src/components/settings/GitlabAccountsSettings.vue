@@ -17,6 +17,7 @@ const { confirm } = useConfirm()
 const { toast } = useToast()
 
 const props = defineProps<{ accountId?: string | null }>()
+const emit = defineEmits<{ added: [id: string] }>()
 
 const glStore = useGitlabAccountsStore()
 const shown = computed(() => (props.accountId ? glStore.accounts.filter((a) => a.id === props.accountId) : []))
@@ -40,7 +41,7 @@ async function handleAddGitlabAccount() {
   glAdding.value = true
   glAddError.value = null
   try {
-    await glStore.create(
+    const account = await glStore.create(
       glNewLabel.value.trim(),
       glNewPat.value.trim(),
       glNewHost.value.trim(),
@@ -51,6 +52,7 @@ async function handleAddGitlabAccount() {
     glNewHost.value = ''
     glNewEmail.value = ''
     toast.success(t('settings.github.accountAdded'))
+    emit('added', account.id)
   } catch (e) {
     glAddError.value = String(e)
   } finally {

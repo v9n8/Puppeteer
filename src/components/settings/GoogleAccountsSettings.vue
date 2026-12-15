@@ -25,6 +25,7 @@ const { confirm } = useConfirm()
 const { toast } = useToast()
 
 const props = defineProps<{ accountId?: string | null }>()
+const emit = defineEmits<{ added: [id: string] }>()
 
 const googleStore = useGoogleAccountsStore()
 const shown = computed(() => (props.accountId ? googleStore.accounts.filter((a) => a.id === props.accountId) : []))
@@ -60,7 +61,7 @@ async function addGoogleAccount() {
   googleAdding.value = true
   const attempt = addOauth.newAttempt()
   try {
-    await invoke<GoogleAccount>('add_google_account', {
+    const account = await invoke<GoogleAccount>('add_google_account', {
       label,
       attempt,
       ...(needCreds ? { clientId: googleClientId.value.trim(), clientSecret: googleClientSecret.value.trim() } : {}),
@@ -70,6 +71,7 @@ async function addGoogleAccount() {
     showGoogleClientForm.value = false
     await loadGoogleStatus()
     toast.success(t('settings.google.accountAdded'))
+    emit('added', account.id)
   } catch (e) {
     if (!isGoogleOauthCancelled(e)) googleError.value = googleSignInErrorText(e, (k, p) => t(k, p))
   } finally {

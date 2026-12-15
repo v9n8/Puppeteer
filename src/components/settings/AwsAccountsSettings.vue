@@ -21,6 +21,7 @@ const { confirm } = useConfirm()
 const { toast } = useToast()
 
 const props = defineProps<{ accountId?: string | null }>()
+const emit = defineEmits<{ added: [id: string] }>()
 
 const awsStore = useAwsAccountsStore()
 const shown = computed(() => (props.accountId ? awsStore.accounts.filter((a) => a.id === props.accountId) : []))
@@ -76,8 +77,9 @@ async function handleQuickAddProfile(p: AwsProfileInfo) {
   awsAddError.value = null
   awsSsoLoginProfile.value = null
   try {
-    await awsStore.create({ label: p.name, region: p.region ?? undefined, profileName: p.name })
+    const account = await awsStore.create({ label: p.name, region: p.region ?? undefined, profileName: p.name })
     toast.success(t('settings.github.accountAdded'))
+    emit('added', account.id)
   } catch (e) {
     if (isSsoLoginRequired(e)) awsSsoLoginProfile.value = p.name
     else awsAddError.value = String(e)
@@ -93,8 +95,9 @@ async function handleQuickAddSsoLogin(p: AwsProfileInfo) {
   try {
     await awsStore.ssoLoginProfile(p.name)
     awsSsoLoginProfile.value = null
-    await awsStore.create({ label: p.name, region: p.region ?? undefined, profileName: p.name })
+    const account = await awsStore.create({ label: p.name, region: p.region ?? undefined, profileName: p.name })
     toast.success(t('settings.github.accountAdded'))
+    emit('added', account.id)
   } catch (e) {
     if (isSsoLoginRequired(e)) awsSsoLoginProfile.value = p.name
     else awsAddError.value = String(e)

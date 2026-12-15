@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import {
   CONNECTION_TYPES, CONNECTION_CONSUMERS, consumerLabelKey, isConnectionTypeId, connectionType,
   enabledConnectionTypes, buildConnectionRows, filterConnectionRows, countConnections, effectiveFilter, checkResult,
+  editorAfterAdd,
 } from '../connectionTypes.ts'
 
 const root = new URL('../../../', import.meta.url)
@@ -232,4 +233,51 @@ test('checkResult: sign-in markers, plain errors and warnings in a passing resul
   assert.deepEqual(checkResult(google, { ok: { email: 'a', scope: 's', missing_scopes: ['calendar'] } }),
     { outcome: 'needsLogin', messageKey: 'settings.connections.check.missingScopes' })
   assert.deepEqual(checkResult(google, { ok: { email: 'a', scope: 's', missing_scopes: [] } }), { outcome: 'ok' })
+})
+
+test('editorAfterAdd: switches to the new account only when the list already shows it', () => {
+  const rows = [
+    { type: 'github', id: 'g1', label: 'Work' },
+    { type: 'aws', id: 'a1', label: 'dev' },
+  ]
+  const addForm = { type: 'github', accountId: null }
+  assert.equal(editorAfterAdd(null, 'g1', rows), null)
+  assert.deepEqual(editorAfterAdd(addForm, 'g1', rows), { type: 'github', accountId: 'g1' })
+  // A failed refresh leaves the add form: switching would show a blank view the close watcher shuts.
+  assert.equal(editorAfterAdd(addForm, 'g2', rows), addForm)
+  const gitlabForm = { type: 'gitlab', accountId: null }
+  assert.equal(editorAfterAdd(gitlabForm, 'a1', rows), gitlabForm)
+  assert.deepEqual(editorAfterAdd({ type: 'aws', accountId: 'old' }, 'a1', rows), { type: 'aws', accountId: 'a1' })
+})
+
+test('every editor add path reports the new account, and the dialog opens it', () => {
+  const editors = [
+    ['src/components/settings/GithubAccountsSettings.vue', 'ghStore.create(', 1],
+    ['src/components/settings/GitlabAccountsSettings.vue', 'glStore.create(', 1],
+    ['src/components/settings/AwsAccountsSettings.vue', 'awsStore.create(', 2],
+    ['src/components/AzureAccountsSettings.vue', 'store.create(', 1],
+    ['src/components/settings/GoogleAccountsSettings.vue', "'add_google_account'", 1],
+  ]
+  for (const [path, addCall, count] of editors) {
+    const src = read(path)
+    assert.match(src, /defineEmits<\{ added: \[id: string\] \}>\(\)/, path)
+    const emits = src.split("emit('added', ").length - 1
+    assert.equal(emits, count, `${path}: one emit per add call`)
+    let from = 0
+    for (let i = 0; i < count; i++) {
+      const call = src.indexOf(addCall, from)
+      assert.ok(call >= 0, `${path}: add call #${i + 1}`)
+      const emit = src.indexOf("emit('added', ", call)
+      const nextCatch = src.indexOf('} catch', call)
+      assert.ok(emit > call && emit < nextCatch, `${path}: emit #${i + 1} inside the try, after the add`)
+      if (path.endsWith('GoogleAccountsSettings.vue')) {
+        const reload = src.indexOf('await loadGoogleStatus()', call)
+        assert.ok(reload > call && reload < emit, `${path}: emit after the store refresh`)
+      }
+      from = nextCatch
+    }
+  }
+  const dialog = read('src/components/settings/ConnectionsSettings.vue')
+  assert.match(dialog, /<component :is="EDITORS\[editor\.type\]"[^>]*@added="onAdded"/)
+  assert.match(dialog, /function onAdded\(id: string\) \{\s*editor\.value = editorAfterAdd\(editor\.value, id, rows\.value\)/)
 })

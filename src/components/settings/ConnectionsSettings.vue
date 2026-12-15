@@ -22,8 +22,8 @@ import { useProjectsStore } from '@/stores/projects'
 import { useToast } from '@/composables/useToast'
 import { nextRow, summarizeChecks } from '@/lib/validateAll'
 import {
-  buildConnectionRows, checkResult, connectionType, consumerLabelKey, effectiveFilter, filterConnectionRows,
-  type CheckResult, type ConnectionFilter, type ConnectionRow, type ConnectionTypeId,
+  buildConnectionRows, checkResult, connectionType, consumerLabelKey, editorAfterAdd, effectiveFilter, filterConnectionRows,
+  type CheckResult, type ConnectionEditor, type ConnectionFilter, type ConnectionRow, type ConnectionTypeId,
 } from '@/lib/connectionTypes'
 
 const filter = defineModel<ConnectionFilter>('filter', { default: 'all' })
@@ -36,7 +36,8 @@ const projectsStore = useProjectsStore()
 const { toast } = useToast()
 
 // Each type's editor: its add flow (no `accountId`) and one account's
-// validate / edit / delete / sign-in (with it).
+// validate / edit / delete / sign-in (with it). A successful add emits `added`
+// so the dialog opens the new account.
 const EDITORS: Record<ConnectionTypeId, Component> = {
   github: GithubAccountsSettings,
   gitlab: GitlabAccountsSettings,
@@ -123,7 +124,7 @@ function statusText(row: ConnectionRow): string {
 }
 
 // --- Editor dialog: one account, or a type's add flow ---
-const editor = ref<{ type: ConnectionTypeId; accountId: string | null } | null>(null)
+const editor = ref<ConnectionEditor | null>(null)
 const editorDef = computed(() => (editor.value ? connectionType(editor.value.type) : null))
 const editorRow = computed(() =>
   editor.value?.accountId ? rows.value.find((r) => r.type === editor.value!.type && r.id === editor.value!.accountId) : undefined,
@@ -139,6 +140,9 @@ function openAccount(row: ConnectionRow) {
 }
 function openAdd(type: ConnectionTypeId) {
   editor.value = { type, accountId: null }
+}
+function onAdded(id: string) {
+  editor.value = editorAfterAdd(editor.value, id, rows.value)
 }
 
 // Close once the account is deleted, or its type is switched off meanwhile.
@@ -263,7 +267,7 @@ watch([rows, types], () => {
           <span>{{ t('settings.connections.keychain') }}: {{ editorDef.secretKeys.map((k) => t(k)).join(', ') }}</span>
         </p>
       </div>
-      <component :is="EDITORS[editor.type]" :account-id="editor.accountId" />
+      <component :is="EDITORS[editor.type]" :account-id="editor.accountId" @added="onAdded" />
     </div>
   </Modal>
   </div>

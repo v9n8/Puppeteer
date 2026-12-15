@@ -17,6 +17,7 @@ const { confirm } = useConfirm()
 const { toast } = useToast()
 
 const props = defineProps<{ accountId?: string | null }>()
+const emit = defineEmits<{ added: [id: string] }>()
 
 const ghStore = useGithubAccountsStore()
 const shown = computed(() => (props.accountId ? ghStore.accounts.filter((a) => a.id === props.accountId) : []))
@@ -37,10 +38,11 @@ async function handleAddAccount() {
   adding.value = true
   addError.value = null
   try {
-    await ghStore.create(newLabel.value.trim(), newPat.value.trim())
+    const account = await ghStore.create(newLabel.value.trim(), newPat.value.trim())
     newLabel.value = ''
     newPat.value = ''
     toast.success(t('settings.github.accountAdded'))
+    emit('added', account.id)
   } catch (e) {
     addError.value = String(e)
   } finally {

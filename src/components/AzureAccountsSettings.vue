@@ -26,6 +26,7 @@ const { toast } = useToast()
 const store = useAzureAccountsStore()
 
 const props = defineProps<{ accountId?: string | null }>()
+const emit = defineEmits<{ added: [id: string] }>()
 const shown = computed(() => (props.accountId ? store.accounts.filter((a) => a.id === props.accountId) : []))
 
 // --- Account list ---
@@ -188,7 +189,7 @@ async function handleAdd() {
   adding.value = true
   addError.value = null
   try {
-    await store.create({
+    const account = await store.create({
       label,
       tenant: newTenant.value.trim() || undefined,
       subscription: newSubscription.value.trim() || undefined,
@@ -199,6 +200,7 @@ async function handleAdd() {
     newSubscription.value = ''
     newTags.value = ''
     toast.success(t('settings.azure.accountAdded'))
+    emit('added', account.id)
   } catch (e) {
     addError.value = isAzureLoginRequired(e) ? t('settings.azure.addLoginFailed') : String(e)
   } finally {

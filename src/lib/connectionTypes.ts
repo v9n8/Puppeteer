@@ -235,6 +235,19 @@ export function effectiveFilter(filter: ConnectionFilter, types: readonly Connec
   return filter === 'all' || types.some((t) => t.id === filter) ? filter : 'all'
 }
 
+export type ConnectionEditor = { type: ConnectionTypeId; accountId: string | null }
+
+/** After an add, open the new account — only once the list shows it, else the
+ *  dialog's "row gone → close" watcher would shut the view on the next change. */
+export function editorAfterAdd(
+  editor: ConnectionEditor | null,
+  id: string,
+  rows: readonly ConnectionRow[],
+): ConnectionEditor | null {
+  if (!editor || !rows.some((r) => r.type === editor.type && r.id === id)) return editor
+  return { type: editor.type, accountId: id }
+}
+
 export type CheckResult =
   | { outcome: 'ok' }
   | { outcome: 'warn' | 'needsLogin'; messageKey: string }
