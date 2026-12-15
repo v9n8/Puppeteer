@@ -15,8 +15,7 @@
 //!     `_puppeteer_turn_failed` (Codex) → a prompt never became a turn; like a
 //!         `result`, it starts the next follow-up waiting, or ends the session.
 //!     `_puppeteer_steered` → the engine took a steer; only now is it logged.
-//!     `_puppeteer_context_usage` → what the context window holds after a turn;
-//!         a `context_usage` line in the run log and tracing, not sent to the UI.
+//!     `_puppeteer_context_usage` → logged for both engines, streamed for Codex.
 //!
 //! Auth: the SDK uses its bundled CLI, which reads the same macOS Keychain login
 //! as `claude` — so runs bill against the user's subscription, no API key.
@@ -37,6 +36,7 @@ use tokio::process::{ChildStderr, ChildStdout};
 use tokio::sync::Mutex as TokioMutex;
 #[cfg(test)]
 mod codex_bg_tests;
+mod context_usage;
 mod delta_coalesce;
 mod drain_line;
 mod drain_result;
@@ -417,6 +417,8 @@ pub async fn drain_sidecar(
         }
     };
 
+    let context_account = context_usage::account(&registry, &run_id, generation, codex_account_id.as_deref()).await;
+
     // Which per-account snapshot key this run's live /usage writes to, so
     // parallel runs on different accounts never overwrite each other's badge.
     // The sidecar runs under one login for its whole life: a switch of account
@@ -656,7 +658,7 @@ pub async fn drain_sidecar(
 
                         drain_line::on_line(
                             &app, &run_id, &project_path, &db_pool, &registry, &session_id_arc, &log_buf, generation, &remote_bus,
-                            &project_id, &project_name, &engine, &codex_account_id, &quota_account_id, &plan_usage_key, &codex_plan_usage_key,
+                            &project_id, &project_name, &engine, context_account.as_deref(), &codex_account_id, &quota_account_id, &plan_usage_key, &codex_plan_usage_key,
                             &l, &parsed, kind, now, &mut last_model, &mut cli_version, &mut results_in_process, &mut live_bg_tasks,
                             &mut user_turn_ended_once, &mut drain_close_deadline, &mut turn_active, &mut gate_marked, &mut timing,
                             &mut queued_starts, &mut bg_last, &mut live, &mut log_file, &mut session_tools, &mut exit_deadline,
@@ -777,22 +779,6 @@ pub(crate) fn final_run_status(
     } else {
         "done"
     }
-}
-
-/// A sidecar's `_puppeteer_context_usage` as the run log's `context_usage`
-/// line: the same fields, tagged with the run's engine.
-fn context_usage_record(event: &Value, engine: &str) -> Value {
-    let mut record = serde_json::Map::new();
-    record.insert("type".into(), Value::from("context_usage"));
-    record.insert("engine".into(), Value::from(engine));
-    if let Some(fields) = event.as_object() {
-        for (key, value) in fields {
-            if key != "type" && key != "engine" {
-                record.insert(key.clone(), value.clone());
-            }
-        }
-    }
-    Value::Object(record)
 }
 
 /// Does this `_puppeteer_ready` declare the sidecar's liveness heartbeat?
@@ -1599,7 +1585,7 @@ mod turn_end_tests {
             "categories": { "mcp_tools": 9000, "mcp_tools_deferred": 20000 },
             "memoryFiles": { "count": 2, "tokens": 1500 },
         });
-        let record = context_usage_record(&event, "claude");
+        let record = context_usage::record(&event, "claude", None).unwrap();
         assert_eq!(
             record,
             serde_json::json!({
@@ -1612,11 +1598,6 @@ mod turn_end_tests {
         // One line that `grep '"type":"context_usage"'` finds.
         let line = record.to_string();
         assert!(line.contains(r#""type":"context_usage""#) && !line.contains('\n'), "{line}");
-        let codex = context_usage_record(
-            &serde_json::json!({ "type": "_puppeteer_context_usage", "engine": "x", "totalTokens": 1780, "maxTokens": null }),
-            "codex",
-        );
-        assert_eq!(codex, serde_json::json!({ "type": "context_usage", "engine": "codex", "totalTokens": 1780, "maxTokens": null }));
     }
 
     #[test]

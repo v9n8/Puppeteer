@@ -14,6 +14,7 @@ pub(super) async fn on_line(
     project_id: &String,
     project_name: &String,
     engine: &String,
+    context_account: Option<&str>,
     codex_account_id: &Option<String>,
     quota_account_id: &Option<String>,
     plan_usage_key: &String,
@@ -213,13 +214,11 @@ pub(super) async fn on_line(
                             (Some(_), "_puppeteer_framing_seeded") => {
                                 crate::conductor::commands::mark_framing_seeded(&db_pool, &run_id).await;
                             }
-                            // ---- control: context-window makeup (AC-08) --------
-                            // A measurement for later analysis, not shown: one
-                            // line in the run log and tracing, no UI or remote emit.
                             (Some(v), "_puppeteer_context_usage") => {
-                                let record = context_usage_record(v, &engine);
-                                tracing::info!(target: "puppeteer::context_usage", run_id = %run_id, usage = %record);
-                                append_log(&log_buf, &format!("{}\n", record)).await;
+                                context_usage::deliver(v, engine, context_account, run_id, log_buf, remote_bus.as_ref(), |record| {
+                                    super::live_records::emit_prompts(app, run_id);
+                                    deltas.emit(record, now);
+                                }).await;
                             }
                             // ---- control: the engine took (logged) or refused a
                             // steer; its sender waits on it (`steer_outcome`).

@@ -46,7 +46,7 @@ fn found(ids: &[&str], reported: Option<&str>) -> Result<Discovery, String> {
     Ok(Discovery {
         models: ids
             .iter()
-            .map(|id| ModelOption { value: id.to_string(), label: id.to_string(), description: None, effort_levels: vec![] })
+            .map(|id| ModelOption { value: id.to_string(), label: id.to_string(), description: None, effort_levels: vec![], context_window: None })
             .collect(),
         reported_default: reported.map(str::to_string),
     })
@@ -73,6 +73,59 @@ async fn entry(db: &Db, engine: &str, key: &str) -> ModelCacheEntry {
     let caches = snapshot(db).await.unwrap();
     let map = if engine == "codex" { caches.codex } else { caches.claude };
     map.get(key).cloned().expect("entry")
+}
+
+#[tokio::test]
+async fn codex_refresh_adds_the_window_to_the_same_verified_account_cache() {
+    let db = memory_db().await;
+    add_account(&db, "codex", "x1", true).await;
+    add_account(&db, "codex", "x2", false).await;
+    let key = "gpt-6.2-sol";
+    let scan = |window| {
+        parse_codex_models(&format!(r#"{{"models":[
+            {{"slug":"gpt-6.2-sol","context_window":{window},
+              "max_context_window":872000,"effective_context_window_percent":95}},
+            {{"slug":"gpt-6.2-astra","context_window":272000}}
+        ]}}"#))
+    };
+    scanned(&db, "codex", &[key], None).await;
+    rescan(&db, "codex", "x1", scan(475_000)).await;
+    rescan(&db, "codex", "x2", scan(300_000)).await;
+
+    let mut persisted: Value = serde_json::from_str(&setting(&db, CODEX_CACHE_KEY).await.unwrap()).unwrap();
+    let old_row = persisted["x1"]["models"][0].as_object_mut().unwrap();
+    assert_eq!(old_row.remove("context_window"), Some(serde_json::json!(475000)));
+    set(&db, CODEX_CACHE_KEY, &persisted.to_string()).await;
+
+    let old = entry(&db, "codex", "x1").await;
+    assert_eq!(old.models[0].context_window, None);
+    assert_eq!(default_model_id(&db, "codex", None, Some("x1")).await.unwrap().as_deref(), Some(key));
+
+    rescan(&db, "codex", "x1", scan(500_000)).await;
+
+    let caches = snapshot(&db).await.unwrap();
+    assert_eq!(caches.codex["x1"].lifetime, old.lifetime);
+    assert_eq!(caches.models("codex", "x1")[0].context_window, Some(500_000));
+    assert_eq!(caches.models("codex", "x1")[1].context_window, Some(272_000));
+    assert_eq!(caches.models("codex", "x2")[0].context_window, Some(300_000));
+}
+
+#[tokio::test]
+async fn codex_cache_ignores_invalid_windows_without_dropping_models() {
+    let db = memory_db().await;
+    add_account(&db, "codex", "x1", true).await;
+    let ids = ["zero", "negative", "fraction", "string", "overflow", "object", "null", "safe-max"];
+    scanned(&db, "codex", &ids, None).await;
+    let mut persisted: Value = serde_json::from_str(&setting(&db, CODEX_CACHE_KEY).await.unwrap()).unwrap();
+    let values = serde_json::json!([0, -1, 1.5, "500000", 9007199254740992_u64, {}, null, 9007199254740991_u64]);
+    for (model, value) in persisted["x1"]["models"].as_array_mut().unwrap().iter_mut().zip(values.as_array().unwrap()) {
+        model["context_window"] = value.clone();
+    }
+    set(&db, CODEX_CACHE_KEY, &persisted.to_string()).await;
+
+    assert_eq!(eligible(&db, "codex", Some("x1")).await, ids);
+    let windows: Vec<_> = entry(&db, "codex", "x1").await.models.into_iter().map(|m| m.context_window).collect();
+    assert_eq!(windows, [None, None, None, None, None, None, None, Some(9_007_199_254_740_991)]);
 }
 
 #[tokio::test]

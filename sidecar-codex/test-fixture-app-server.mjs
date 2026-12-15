@@ -80,7 +80,7 @@ let pacedTurn = null
 const replayUsage = () => send({
   jsonrpc: '2.0',
   method: 'thread/tokenUsage/updated',
-  params: { threadId: 'fixture-thread', turnId: 'old-turn', tokenUsage: { total: usageScript.replay, last: usageScript.replay, modelContextWindow: null } },
+  params: { threadId: 'fixture-thread', turnId: 'old-turn', tokenUsage: { total: usageScript.replay, last: usageScript.replay, modelContextWindow: usageScript.replayWindow ?? null } },
 })
 
 const sendItems = (script, turn) => {
@@ -89,8 +89,8 @@ const sendItems = (script, turn) => {
 
 function handleUsage(message) {
   if (message.id === undefined) return
-  if (message.method === 'thread/start' || message.method === 'thread/resume') {
-    send({ jsonrpc: '2.0', id: message.id, result: { thread: { id: 'fixture-thread' }, model: 'fixture' } })
+  if (message.method === 'thread/start' || message.method === 'thread/resume' || message.method === 'thread/fork') {
+    send({ jsonrpc: '2.0', id: message.id, result: { thread: { id: 'fixture-thread' }, model: usageScript.model === null ? undefined : usageScript.model || 'fixture' } })
     if (message.method === 'thread/resume' && usageScript.replay && !usageScript.replayLate) replayUsage()
   } else if (message.method === 'turn/start') {
     const n = usageTurn++
@@ -99,7 +99,8 @@ function handleUsage(message) {
       send({ jsonrpc: '2.0', id: message.id, error: { code: -32600, message: 'bad input' } })
       return
     }
-    const turn = { id: `turn-${n}` }
+    const turn = script.idless ? {} : { id: `turn-${n}` }
+    for (const msg of script.before || []) send({ jsonrpc: '2.0', ...msg })
     send({ jsonrpc: '2.0', id: message.id, result: { turn } })
     if (n === 0 && usageScript.replay && usageScript.replayLate) replayUsage()
     if (script.everyMs) {
@@ -123,10 +124,10 @@ function handleUsage(message) {
       }
       return
     }
-    // Later, like a real model request: never in the same read as the reply.
-    setTimeout(() => {
-      send({ jsonrpc: '2.0', method: 'turn/started', params: { threadId: 'fixture-thread', turn } })
+    const play = () => {
+      if (!script.skipStarted) send({ jsonrpc: '2.0', method: 'turn/started', params: { threadId: 'fixture-thread', turn } })
       sendItems(script, turn)
+      for (const msg of script.events || []) send({ jsonrpc: '2.0', ...msg })
       for (const tokenUsage of script.updates || []) {
         const params = { threadId: 'fixture-thread', tokenUsage }
         if (!script.noTurnId) params.turnId = turn.id
@@ -136,8 +137,11 @@ function handleUsage(message) {
         send({ jsonrpc: '2.0', method: 'error', params: { ...e, threadId: 'fixture-thread', turnId: turn.id } })
       }
       const done = { ...turn, status: script.status || 'completed', error: script.error ?? null }
-      send({ jsonrpc: '2.0', method: 'turn/completed', params: { threadId: 'fixture-thread', turn: done } })
-    }, 30)
+      if (!script.skipCompleted) send({ jsonrpc: '2.0', method: 'turn/completed', params: { threadId: 'fixture-thread', turn: done } })
+    }
+    if (script.immediate) play()
+    // Later, like a real model request: never in the same read as the reply.
+    else setTimeout(play, 30)
   } else if (message.method === 'turn/interrupt' && pacedTurn?.id === message.params?.turnId) {
     send({ jsonrpc: '2.0', id: message.id, result: {} })
     pacedTurn.finish('interrupted')

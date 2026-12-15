@@ -72,6 +72,12 @@ export interface FetchedModel {
   description?: string
   /** Reasoning effort levels the model takes, when its catalog says (Codex). */
   effort_levels?: string[]
+  /** The Codex catalog default context window. */
+  context_window?: number
+}
+
+export function isCatalogWindow(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 }
 
 /** Keep full IDs visible, including when two rows share a display name. */

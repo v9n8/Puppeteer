@@ -8,6 +8,7 @@
 import { computed, nextTick, ref, type Ref } from 'vue'
 import { modelFromPreamble, parseStreamLogWindow, type StreamEntry } from '@/lib/streamEvents'
 import { mergeTailWithLive, pagingFromHistory, prependPage, readLiveBackTo, type LivePaging } from '@/lib/livePaging'
+import { createCodexContext, mergeCodexHistory, runContextSelection, type CodexContext } from '@/lib/codexContext'
 import type { useLiveRunsStore, LiveSession } from '@/stores/liveRuns'
 import type { useRunsStore } from '@/stores/runs'
 
@@ -32,6 +33,7 @@ export interface LivePagingDeps {
     hasMore: Ref<boolean>
     hasMoreBelow: Ref<boolean>
     preambleModel: Ref<string | null>
+    codexContext: Ref<CodexContext>
     contextTokens: Ref<number>
     contextStale: Ref<boolean>
     cacheTtlMs: Ref<number | null>
@@ -100,15 +102,19 @@ export function useLivePaging(d: LivePagingDeps) {
       let seedModel: string | null = null
       let paging: LivePaging | null = null
       let merged: StreamEntry[] | null = null
+      let tailContext = createCodexContext()
       let tailTokens = 0
       let tailStale = false
       let tailTtl: number | null = null
+      const run = d.runsStore.runs.find(r => r.id === runId)
+      const contextSelection = runContextSelection(run)
       for (let i = 0; i < MAX_TAIL_PAGES; i++) {
         const page = await d.runsStore.getRunLogPage(runId, before, i === 0 ? d.pageInitial : d.pageStep)
         if (i === 0) seedModel = modelFromPreamble(page.preamble)
-        const parsed = parseStreamLogWindow(page.records, { seedModel })
+        const parsed = parseStreamLogWindow(page.records, { seedModel, contextSelection })
         const m = mergeTailWithLive(parsed.entries, s.entries)
         if (i === 0) {
+          tailContext = parsed.codexContext
           tailTokens = parsed.contextTokens
           tailStale = parsed.contextStale
           tailTtl = parsed.cacheTtlMs
@@ -125,7 +131,8 @@ export function useLivePaging(d: LivePagingDeps) {
         }
         before = page.cursor
       }
-      if (s.paging !== null) return
+      if (s.paging !== null || d.live.get(runId) !== s) return
+      s.codexContext = mergeCodexHistory(tailContext, s.codexContext)
       // Not placed within the read limit: keep the copy as it is, without a
       // "Show earlier" that could not line up.
       s.paging = paging ?? { cursor: 0, hasMore: false, seedModel }
@@ -220,6 +227,9 @@ export function useLivePaging(d: LivePagingDeps) {
    */
   function seedLiveFromHistory(runId: string, s: LiveSession) {
     const h = d.history
+    if (h.runId.value === runId && !h.hasMoreBelow.value) {
+      s.codexContext = mergeCodexHistory(h.codexContext.value, s.codexContext)
+    }
     if (s.entries.length === 0 && h.runId.value === runId && h.hasStream.value) {
       const paging = pagingFromHistory({
         cursor: h.cursor.value,

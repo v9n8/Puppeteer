@@ -47,7 +47,12 @@ pub struct CatalogFrame {
 }
 
 fn wire(m: models::ModelOption) -> DiscoveredModel {
-    DiscoveredModel { value: m.value, label: m.label, description: m.description }
+    DiscoveredModel {
+        value: m.value,
+        label: m.label,
+        description: m.description,
+        context_window: m.context_window,
+    }
 }
 
 /// Account keys of `engine` with a completed scan, active source first.

@@ -15,7 +15,7 @@ use crate::runs::sidecar::{
     apply_claude_config_dir, augment_command_path, detach_process_group, resolve_sidecar,
 };
 use crate::procs::HideConsole;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use sqlx::Row;
 use std::collections::HashMap;
@@ -34,6 +34,18 @@ pub struct ModelOption {
     /// written before this field read back empty too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effort_levels: Vec<String>,
+    /// The Codex catalog default, before a session reports its effective limit.
+    #[serde(default, deserialize_with = "deserialize_context_window", skip_serializing_if = "Option::is_none")]
+    pub context_window: Option<u64>,
+}
+
+fn catalog_context_window(value: &Value) -> Option<u64> {
+    // The value travels through JavaScript, which must be able to represent it exactly.
+    value.as_u64().filter(|n| (1..=9_007_199_254_740_991).contains(n))
+}
+
+pub(crate) fn deserialize_context_window<'de, D: Deserializer<'de>>(de: D) -> Result<Option<u64>, D::Error> {
+    Value::deserialize(de).map(|value| catalog_context_window(&value))
 }
 
 /// One persisted cache entry, keyed by account/profile. Stored as JSON inside
@@ -556,6 +568,7 @@ fn parse_codex_models(stdout: &str) -> Result<Discovery, String> {
                 label,
                 description,
                 effort_levels,
+                context_window: m.get("context_window").and_then(catalog_context_window),
             },
         ));
     }
@@ -666,6 +679,30 @@ mod tests {
     fn only_claude_ids_are_checked_once_each_in_order() {
         let ids = ["claude-b", " claude-a ", "opus", "", "gpt-5.5", "claude-b", "claude-opus-5-5[1m]"];
         assert_eq!(wanted_ids(ids.iter().map(|s| s.to_string()).collect()), ["claude-b", "claude-a", "claude-opus-5-5[1m]"]);
+    }
+
+    #[test]
+    fn codex_models_only_take_valid_catalog_context_windows() {
+        let out = r#"{"models":[
+            {"slug":"gpt-6.2-sol","context_window":500000,"max_context_window":872000,
+             "effective_context_window_percent":95},
+            {"slug":"gpt-6.2-astra","context_window":272000},
+            {"slug":"max-only","max_context_window":872000,"effective_context_window_percent":95},
+            {"slug":"fraction","context_window":1.5},
+            {"slug":"negative","context_window":-5},
+            {"slug":"zero","context_window":0},
+            {"slug":"string","context_window":"500000"},
+            {"slug":"overflow","context_window":9007199254740992},
+            {"slug":"object","context_window":{}}
+        ]}"#;
+        let models = parse_codex_models(out).unwrap().models;
+        assert_eq!(models.len(), 9);
+        assert_eq!(models[0].context_window, Some(500_000));
+        assert_eq!(models[1].context_window, Some(272_000));
+        for model in &models[2..] {
+            assert_eq!(model.context_window, None, "{}", model.value);
+            assert!(serde_json::to_value(model).unwrap().get("context_window").is_none());
+        }
     }
 
     #[test]

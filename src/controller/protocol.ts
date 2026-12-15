@@ -16,7 +16,7 @@ import type { FetchedModel } from '@/lib/engineOptions'
 import { parseModelLists, type EnabledModels } from '../lib/enabledModels.ts'
 import { parsePermissionDefaults, type PermissionDefaults } from '../lib/permissionDefaults.ts'
 import { parseAccountChoices } from './accounts.ts'
-import { parseModelSources, type ModelSourceFields } from './modelSources.ts'
+import { parseFetchedModels, parseModelSources, type ModelSourceFields } from './modelSources.ts'
 
 /** Re-exported so controller modules import wire types from one place. */
 export type { FetchedModel }
@@ -702,22 +702,11 @@ export function parseStreamPayload(json: unknown): StreamPayload | null {
         : null
     case 'engine_model_options': {
       if (!Array.isArray(o.engines)) return null
-      // Drop malformed entries rather than the whole list: one bad model must
-      // not cost the user every other model the Host discovered.
-      const models = (v: unknown): FetchedModel[] =>
-        (Array.isArray(v) ? v : [])
-          .filter((m): m is Record<string, unknown> => !!m && typeof m === 'object')
-          .filter((m) => typeof m.value === 'string' && typeof m.label === 'string')
-          .map((m) => ({
-            value: m.value as string,
-            label: m.label as string,
-            ...(typeof m.description === 'string' ? { description: m.description } : {}),
-          }))
       return {
         kind: 'engine_model_options',
         engines: (o.engines as unknown[]).filter(isEngineModelOption),
-        claude_models: models(o.claude_models),
-        codex_models: models(o.codex_models),
+        claude_models: parseFetchedModels(o.claude_models),
+        codex_models: parseFetchedModels(o.codex_models),
         claude_accounts: parseAccountChoices(o.claude_accounts),
         codex_accounts: parseAccountChoices(o.codex_accounts),
         ...parseModelLists(o),

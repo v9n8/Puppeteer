@@ -49,7 +49,7 @@ fn parse_model_list(stdout: &str) -> Result<Discovery, String> {
                     continue;
                 }
                 let label = row.name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
-                models.push(ModelOption { value: id, label, description: None, effort_levels: Vec::new() });
+                models.push(ModelOption { value: id, label, description: None, effort_levels: Vec::new(), context_window: None });
             }
             Some("done") => return Ok(Discovery { models, reported_default }),
             Some("error") => {

@@ -1,20 +1,17 @@
-// Codex context measurement (AC-08): each turn that made a model request is
-// preceded by one `_puppeteer_context_usage` — the turn's LAST request (input
-// incl. cached + output) against the model's window, never the thread's
-// running `total`. A window codex did not report is null, a window seen
-// earlier (the resume replay included) stays known, and a turn that made no
-// request (or never started) reports nothing.
+// Exercise the ordered context stream independently of cumulative turn usage.
+import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const fixture = join(here, 'test-fixture-app-server.mjs')
 
 // Each prompt in `prompts` is sent once the session is ready; resolves on exit.
-function runSidecar(name, script, { resume = false, prompts = 1 } = {}) {
+// `model` is the one every context record must carry.
+function runSidecar(name, script, { resume = false, fork = false, prompts = 1, slash = false, env = {}, model = script.model || 'fixture' } = {}) {
   const work = mkdtempSync(join(tmpdir(), `puppeteer-codex-context-${name}-`))
   const childEnv = { ...process.env }
   for (const k of ['PUPPETEER_RESUME_SESSION', 'PUPPETEER_ROLLBACK_TURNS', 'PUPPETEER_CODEX_KEEP_OPEN', 'PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS', 'PUPPETEER_CODEX_SEED_FRAMING', 'PUPPETEER_CODEX_MCP', 'PUPPETEER_FIXTURE_LOG']) delete childEnv[k]
@@ -26,8 +23,13 @@ function runSidecar(name, script, { resume = false, prompts = 1 } = {}) {
         ...childEnv,
         PUPPETEER_PERMISSION_MODE: 'default',
         PUPPETEER_CODEX_PATH: fixture,
-        PUPPETEER_FIXTURE_USAGE: JSON.stringify(script),
+        ...(slash ? {
+          PUPPETEER_FIXTURE_ITEMS: '[]',
+          PUPPETEER_FIXTURE_SLASH: JSON.stringify({ 'thread/compact/start': script }),
+        } : { PUPPETEER_FIXTURE_USAGE: JSON.stringify(script) }),
+        ...(fork ? { PUPPETEER_RESUME_SESSION: 'parent', PUPPETEER_FORK_SESSION: '1' } : {}),
         ...(resume ? { PUPPETEER_RESUME_SESSION: 'fixture-thread' } : {}),
+        ...env,
       },
     })
     const out = []
@@ -41,50 +43,187 @@ function runSidecar(name, script, { resume = false, prompts = 1 } = {}) {
         try { msg = JSON.parse(line) } catch { continue }
         out.push(msg)
         if (msg.type === '_puppeteer_ready') {
-          for (let i = 0; i < prompts; i++) child.stdin.write(JSON.stringify({ type: 'prompt', text: `p${i}` }) + '\n')
+          for (let i = 0; i < prompts; i++) child.stdin.write(JSON.stringify({ type: 'prompt', text: slash ? '/compact' : `p${i}` }) + '\n')
         }
       }
     })
     // A hang fails the test instead of blocking CI.
     const timer = setTimeout(() => { try { child.kill('SIGKILL') } catch {} }, 8000)
-    child.on('exit', (code) => {
+    child.on('close', (code) => {
       clearTimeout(timer)
-      // The messages that end each turn, in order: a context event, then its result.
-      const ends = out.filter((m) => m.type === 'result' || m.type === '_puppeteer_context_usage')
-      resolve({ code, ends: ends.map(({ type, ...rest }) => (type === 'result' ? 'result' : rest)) })
+      assert.equal(code, 0, name)
+      const init = out.find((m) => m.subtype === 'init')
+      assert.ok(init.contextStreamId)
+      const events = out.filter((m) => m.type === '_puppeteer_context_usage' || m.subtype === 'compact_boundary')
+      for (const [i, m] of events.entries()) {
+        assert.equal(m.seq, i + 1)
+        assert.equal(m.streamId ?? m.contextStreamId, init.contextStreamId)
+        assert.equal(m.threadId, 'fixture-thread')
+        if (m.phase) assert.equal(m.model, model)
+      }
+      resolve({
+        stream: init.contextStreamId,
+        init,
+        results: out.filter((m) => m.type === 'result'),
+        order: out.flatMap((m) => m.type === 'result' ? ['result'] : events.includes(m)
+          ? [[m.turnId, m.phase ?? m.subtype, m.totalTokens, m.maxTokens]] : []),
+      })
     })
   })
 }
 
-const bd = (input, cached, output) => ({ totalTokens: input + output, inputTokens: input, cachedInputTokens: cached, outputTokens: output, reasoningOutputTokens: 0 })
-const ctx = (totalTokens, maxTokens) => ({ model: 'fixture', totalTokens, maxTokens })
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
-
-// 1. Three requests in one turn: the context is the last one (1700 + 80), not
-//    the turn's sum nor the thread's total.
+const scope = (id) => [id, 'scope', null, null]
+const sample = (id, count, limit = null) => [id, 'sample', count, limit]
+const t = 'turn-0'
 const multi = await runSidecar('multi', { turns: [{ updates: [
-  { total: bd(1000, 800, 50), last: bd(1000, 800, 50), modelContextWindow: 258400 },
-  { total: bd(2700, 2300, 130), last: bd(1700, 1500, 80), modelContextWindow: 258400 },
+  { last: { inputTokens: 1000, cachedInputTokens: 800, outputTokens: 50, reasoningOutputTokens: 10 }, modelContextWindow: 258400 },
+  { last: { input_tokens: 1700, cached_input_tokens: 1500, output_tokens: 80, reasoning_output_tokens: 30 } },
 ] }] })
-const multiOk = multi.code === 0 && same(multi.ends, [ctx(1780, 258400), 'result'])
-
-// 2. Four prompts: a turn; a refused turn/start; a turn with no request; a
-//    turn whose updates carry no window (the one seen before stays).
-const seq = await runSidecar('sequence', { turns: [
-  { updates: [{ total: bd(1000, 0, 100), last: bd(1000, 0, 100), modelContextWindow: 272000 }] },
-  { fail: true },
-  { updates: [] },
-  { updates: [{ total: bd(3500, 900, 150), last: bd(2500, 900, 50) }] },
+assert.deepEqual(multi.order, [scope(t), sample(t, 1050, 258400), sample(t, 1780), 'result'])
+assert.equal(multi.init.model, 'fixture')
+assert.equal(multi.results[0].model, 'fixture')
+const sequence = await runSidecar('sequence', { turns: [
+  { updates: [{ last: { inputTokens: 1 } }] }, { fail: true }, {}, { noTurnId: true, updates: [{ output_tokens: 7 }] },
 ] }, { prompts: 4 })
-const sequenceOk = seq.code === 0 && same(seq.ends, [ctx(1100, 272000), 'result', 'result', ctx(2550, 272000), 'result'])
+assert.deepEqual(sequence.order, [scope(t), sample(t, 1), 'result', scope('turn-2'), 'result', scope('turn-3'), sample('turn-3', 7), 'result'])
+assert.notEqual(sequence.stream, multi.stream)
 
-// 3. A resumed thread: the replay names no window (null) and the turn's
-//    update none either → maxTokens null; the replayed total is not a context.
-const resumed = await runSidecar('resumed', { replay: bd(90000, 80000, 4000), turns: [
-  { updates: [{ total: bd(91000, 80800, 4050), last: bd(1000, 800, 50) }] },
-] }, { resume: true })
-const resumedOk = resumed.code === 0 && same(resumed.ends, [ctx(1050, null), 'result'])
+for (const [count, cumulative] of [[112660, 1281731], [92238, 861731]]) {
+  const sol = await runSidecar('sol', { model: 'gpt-6.2-sol', turns: [{ updates: [{
+    total: { inputTokens: cumulative - 31, cachedInputTokens: 100, outputTokens: 31 },
+    last: { totalTokens: count, inputTokens: 100, outputTokens: 31 }, modelContextWindow: 475000,
+  }] }] })
+  assert.deepEqual(sol.order, [scope(t), sample(t, count, 475000), 'result'])
+  assert.deepEqual(sol.results[0].usage, {
+    input_tokens: cumulative - 131, output_tokens: 31, cache_creation_input_tokens: 0, cache_read_input_tokens: 100,
+  })
+}
+const invalid = [null, '123', -1, 0, 1.5, Number.MAX_SAFE_INTEGER + 1, true]
+const partial = await runSidecar('partial', { turns: [{ updates: [
+  { total: { totalTokens: 1000 } }, { total_token_usage: { input_tokens: 1000 } },
+  { last: { inputTokens: -2, outputTokens: 10 } }, { last: { inputTokens: Number.MAX_SAFE_INTEGER, outputTokens: 1 } },
+  ...invalid.map((totalTokens) => ({ last: { totalTokens, inputTokens: 99 }, modelContextWindow: totalTokens })),
+  { last: { totalTokens: 0, inputTokens: 99 }, modelContextWindow: 10 },
+  { last_token_usage: { total_tokens: 13, input_tokens: 1 }, model_context_window: -1 },
+] }] })
+assert.deepEqual(partial.order, [scope(t), sample(t, null, 10), sample(t, 13), 'result'])
 
-const pass = !!(multiOk && sequenceOk && resumedOk)
-console.log(JSON.stringify({ multiOk, sequenceOk, resumedOk, ends: [multi.ends, seq.ends, resumed.ends], pass }))
-process.exit(pass ? 0 : 1)
+const threadId = 'fixture-thread'
+const event = (method, params) => ({ method, params: { threadId, turnId: t, ...params } })
+// The meter reads a snake-case envelope; turn accounting reads what it read before,
+// so the thread's total_token_usage never becomes this turn's usage.
+const snake = await runSidecar('snake', { turns: [{ events: [{ method: 'thread/tokenUsage/updated', params: {
+  thread_id: threadId, turn_id: t, token_usage: { total_token_usage: { input_tokens: 5000, output_tokens: 100 },
+    last_token_usage: { total_tokens: 700, input_tokens: 600, output_tokens: 100 }, model_context_window: 475000 } } }] }] })
+assert.deepEqual(snake.order, [scope(t), sample(t, 700, 475000), 'result'])
+assert.equal(snake.results[0].usage, undefined)
+const bogus = { last: { totalTokens: 999 }, modelContextWindow: 999 }
+const replay = await runSidecar('resume', {
+  replay: { inputTokens: 10000 }, replayWindow: 999, replayLate: true,
+  turns: [{
+    before: [
+      event('turn/started', { threadId: 'foreign', turn: { id: 'other' } }),
+      event('thread/tokenUsage/updated', { turnId: 'old', tokenUsage: bogus }),
+    ],
+    immediate: true, skipStarted: true, events: [
+      event('turn/started', { turn: { id: 'old' } }),
+      event('turn/completed', { threadId: 'foreign', turn: { id: t } }),
+      event('turn/completed', { turn: { id: 'old' } }),
+      event('thread/tokenUsage/updated', { turnId: 'old', tokenUsage: { modelContextWindow: 999 } }),
+      event('thread/tokenUsage/updated', { threadId: 'foreign', tokenUsage: bogus }),
+      event('thread/tokenUsage/updated', { model: 'other', tokenUsage: bogus }),
+      event('thread/tokenUsage/updated', { tokenUsage: { ...bogus, model: 'other' } }),
+      event('thread/tokenUsage/updated', { tokenUsage: { last: { totalTokens: 42 } } }),
+    ],
+  }, {
+    before: [event('turn/started', { turn: { id: t } }), event('turn/completed', { turn: { id: t } })],
+    updates: [{ last: { totalTokens: 43 } }],
+  }],
+}, { prompts: 2, resume: true })
+assert.deepEqual(replay.order, [scope(t), sample(t, 42), 'result', scope('turn-1'), sample('turn-1', 43), 'result'])
+const fork = await runSidecar('fork', { turns: [{ events: [
+  event('thread/tokenUsage/updated', { threadId: 'parent', tokenUsage: bogus }),
+] }] }, { fork: true })
+assert.deepEqual(fork.order, [scope(t), 'result'])
+
+const item = { type: 'contextCompaction', id: 'compact' }
+const boundary = [t, 'compact_boundary', undefined, undefined]
+const compact = await runSidecar('compact', { turns: [{ events: [
+  event('item/completed', { threadId: 'other', item }),
+  event('thread/compacted', { turnId: 'previous' }),
+  event('thread/tokenUsage/updated', { tokenUsage: { last: { totalTokens: 112660 }, modelContextWindow: 475000 } }),
+  event('item/started', { item }),
+  { method: 'thread/tokenUsage/updated', params: { thread_id: threadId, turn_id: t,
+    token_usage: { last_token_usage: { total_tokens: 25701, input_tokens: 0, output_tokens: 0 }, model_context_window: 475000 } } },
+  event('item/completed', { item }), event('thread/compacted'),
+  event('item/started', { item: { ...item, id: 'second' } }),
+  event('thread/tokenUsage/updated', { tokenUsage: { last: { totalTokens: 0 }, modelContextWindow: 475000 } }),
+] }] })
+assert.deepEqual(compact.order, [scope(t), sample(t, 112660, 475000), boundary, sample(t, 25701, 475000), boundary, sample(t, null, 475000), 'result'])
+const legacy = await runSidecar('legacy', { turns: [{ idless: true, skipStarted: true,
+  updates: [{ last: { totalTokens: 31 } }] }] })
+assert.deepEqual(legacy.order, [scope(null), sample(null, 31), 'result'])
+const slash = await runSidecar('slash', [
+  event('thread/compacted', { turnId: 'fixture-turn' }),
+  event('thread/tokenUsage/updated', { turnId: 'fixture-turn', tokenUsage: { last: { totalTokens: 25701 } } }),
+], { slash: true })
+assert.deepEqual(slash.order, [scope('fixture-turn'), ['fixture-turn', 'compact_boundary', undefined, undefined],
+  sample('fixture-turn', 25701), 'result'])
+// A /compact turn is never named to turn accounting (its reply is {} and no
+// turn/started comes), so its usage updates only move the baseline: no usage
+// on its result, and none of them counts toward PUPPETEER_MAX_TURNS.
+const rpcLog = join(mkdtempSync(join(tmpdir(), 'puppeteer-codex-context-log-')), 'rpc.jsonl')
+const compactItem = { type: 'contextCompaction', id: 'c', turnId: 'fixture-turn' }
+const slashUsage = await runSidecar('slash-usage', [
+  event('item/started', { turnId: 'fixture-turn', item: compactItem }),
+  event('thread/tokenUsage/updated', { turnId: 'fixture-turn', tokenUsage: {
+    total: { inputTokens: 5000, outputTokens: 100 }, last: { inputTokens: 400, outputTokens: 20 } } }),
+  { wait: 100 },
+  event('item/completed', { turnId: 'fixture-turn', item: compactItem }),
+], { slash: true, env: { PUPPETEER_MAX_TURNS: '1', PUPPETEER_FIXTURE_LOG: rpcLog } })
+assert.equal(slashUsage.results.length, 1)
+assert.equal(slashUsage.results[0].usage, undefined)
+assert.ok(!readFileSync(rpcLog, 'utf8').includes('"turn/interrupt"'))
+
+// An own-thread turn/completed ends the turn however far the meter got: after an
+// id-less update bound the /compact turn without its id, and before the
+// turn/start reply or any turn/started.
+const unnamed = await runSidecar('slash-unnamed', [
+  { method: 'thread/tokenUsage/updated', params: { threadId, tokenUsage: { last: { totalTokens: 31 } } } },
+], { slash: true })
+assert.deepEqual(unnamed.order, [scope(null), sample(null, 31), scope('fixture-turn'), 'result'])
+const early = await runSidecar('early-completion', { turns: [{
+  before: [event('turn/completed', { turn: { id: t } })], skipStarted: true, skipCompleted: true,
+  updates: [{ last: { totalTokens: 5 } }],
+}] })
+assert.deepEqual(early.order, ['result'])
+// A stale own-thread turn/started before the reply: the reply's turn is the one
+// measured and ended, and the stale turn's completion no longer ends it.
+const staleStart = await runSidecar('stale-start', { turns: [{
+  before: [event('turn/started', { turn: { id: 'old' } })],
+  events: [event('turn/completed', { turn: { id: 'old' } })],
+  updates: [{ last: { totalTokens: 44 } }],
+}] }, { resume: true })
+assert.deepEqual(staleStart.order, [scope('old'), scope(t), sample(t, 44), 'result'])
+// A /compact reply names no turn, so a stale thread/compacted can bind the meter;
+// the turn's own completion still ends it.
+const staleCompact = await runSidecar('slash-stale', [
+  event('thread/compacted', { turnId: 'old' }),
+  event('thread/compacted', { turnId: 'fixture-turn' }),
+], { slash: true })
+assert.equal(staleCompact.results.length, 1)
+
+// The model the turn ran on: the configured one when the thread reply names
+// none, and a plan turn's collaboration model over the thread's.
+const cfg = { PUPPETEER_CODEX_MODEL: 'cfg' }
+const unnamedModel = await runSidecar('no-thread-model', { model: null, turns: [{ updates: [{ last: { totalTokens: 9 } }] }] },
+  { env: cfg, model: 'cfg' })
+assert.deepEqual(unnamedModel.order, [scope(t), sample(t, 9), 'result'])
+assert.equal(unnamedModel.init.model, 'cfg')
+assert.equal(unnamedModel.results[0].model, 'cfg')
+const planModel = await runSidecar('plan-model', { turns: [{ updates: [{ last: { totalTokens: 9 } }] }] },
+  { env: { ...cfg, PUPPETEER_PERMISSION_MODE: 'plan' }, model: 'cfg' })
+assert.deepEqual(planModel.order, [scope(t), sample(t, 9), 'result'])
+assert.equal(planModel.init.model, 'fixture')
+assert.equal(planModel.results[0].model, 'cfg')
+console.log(JSON.stringify({ pass: true, compact: compact.order }))

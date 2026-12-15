@@ -1,3 +1,4 @@
+import { createCodexContext, foldCodexContext, isCodexContext, reconcileCodexContext, type CodexContext } from '@/lib/codexContext'
 import { defineStore } from 'pinia'
 import { reactive, computed } from 'vue'
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event'
@@ -70,6 +71,7 @@ export interface LiveSession {
   deniedTools: string[]
   /** Model id from `system.init` — used to resolve the context-window limit. */
   model: string | null
+  codexContext: CodexContext
   /** Estimated tokens occupying the context window after the latest turn. */
   contextTokens: number
   /** `contextTokens` predates the last `/compact` (RT-09, `ContextMeter`). */
@@ -309,6 +311,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
         allowedTools: [] as string[],
         deniedTools: [] as string[],
         model: null as string | null,
+        codexContext: createCodexContext(),
         contextTokens: 0,
         contextStale: false,
         sawAssistantUsage: false,
@@ -488,6 +491,11 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
       const batch = eventBuffer
       eventBuffer = []
       s.hasStreamEvents = true
+      const run = runsStore.runs.find(r => r.id === runId)
+      s.codexContext = reconcileCodexContext(s.codexContext, {
+        engine: run?.status !== 'fetched' ? run?.engine : s.codexContext.selection.engine,
+        accountId: run?.codex_account_id || undefined,
+      })
       for (const payload of batch) {
         applyPromptEcho({ entries: s.entries, toolIndex }, payload)
         s.liveStatus = nextLiveStatus(s.liveStatus, payload)
@@ -517,6 +525,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
         }
         // Capture real claude.ai rate-limit windows (Claude subscription only).
         captureRateLimit(s, p)
+        s.codexContext = foldCodexContext(s.codexContext, payload)
         // Track context-window occupancy from usage; marked stale on compaction.
         // Use the LATEST per-message `assistant` usage (the whole prior history
         // rides in as cache_read, so the newest message is the true current
@@ -525,7 +534,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
         // exactly what Claude's own context indicator reports. The `result`
         // event's usage is a cumulative per-turn sum that over-counts, so it is
         // only a fallback for engines that never emit per-message usage.
-        applyContextUsage(s, payload, Date.now())
+        if (!isCodexContext(s.codexContext)) applyContextUsage(s, payload, Date.now())
       }
       // sessionId/model come from a system entry; scan once per flush, not per
       // event (the earlier per-event O(n) scan grew costly on long sessions).

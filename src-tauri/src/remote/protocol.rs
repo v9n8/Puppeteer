@@ -562,6 +562,12 @@ pub struct DiscoveredModel {
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "crate::commands::models::deserialize_context_window",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub context_window: Option<u64>,
 }
 
 /// The `enabled_models` setting on the wire: per engine the ids that are on,

@@ -5,7 +5,7 @@
  * sends none, and then nothing is offered from them. Pure, so `node --test`
  * covers it.
  */
-import type { FetchedModel } from '../lib/engineOptions.ts'
+import { isCatalogWindow, type FetchedModel } from '../lib/engineOptions.ts'
 
 export interface ModelSource {
   engine: 'claude' | 'codex'
@@ -43,6 +43,7 @@ export function parseFetchedModels(v: unknown): FetchedModel[] {
       value: m.value as string,
       label: m.label as string,
       ...(typeof m.description === 'string' ? { description: m.description } : {}),
+      ...(isCatalogWindow(m.context_window) ? { context_window: m.context_window } : {}),
     }))
 }
 

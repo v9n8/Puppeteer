@@ -13,6 +13,12 @@
 import { reactive } from 'vue'
 import { i18n } from '@/i18n'
 import {
+  createCodexContext, foldCodexContext, isCodexContext, mergeCodexHistory, reconcileCodexContext,
+  resolveCodexReading, type CodexContext,
+} from '@/lib/codexContext'
+import { codexCatalogWindow } from '@/lib/codexCatalogWindow'
+import type { PickerSelection } from './sessionPicker'
+import {
   applyStreamEvent,
   extractContextTokens,
   extractTurnTotalTokens,
@@ -70,6 +76,7 @@ interface RunView {
   status: string | null
   /** Context-window occupancy (tokens), mirrors the desktop context chip (SessionContextChip). */
   contextTokens: number
+  codexContext: CodexContext
   /** Model id from `system.init` — resolves the context-window limit. */
   model: string | null
   /** True once a per-message `assistant` usage set contextTokens this turn. */
@@ -128,11 +135,16 @@ function foldMetrics(run: RunView, event: unknown): void {
     run.slashCommands = slashCommandsFromEvent(p) ?? run.slashCommands
     captureRateLimit(run, p)
   }
-  // Context-window occupancy: use the LATEST per-message assistant usage (the
+  run.codexContext = foldCodexContext(run.codexContext, event)
+  // Claude context-window occupancy (a Codex run reports through codexContext,
+  // so this stays 0): use the LATEST per-message assistant usage (the
   // newest message carries the full history as cache_read, so it is the true
   // current window size — mirrors Claude's own context indicator). Fall back to
   // the result cumulative total; reset on a compaction boundary.
-  if (isCompactBoundary(event)) {
+  if (isCodexContext(run.codexContext)) {
+    run.contextTokens = 0
+    run.sawAssistantUsage = false
+  } else if (isCompactBoundary(event)) {
     run.contextTokens = 0
     run.sawAssistantUsage = false
   } else {
@@ -300,6 +312,7 @@ export function createRunStore() {
         historyDone: false,
         status: null,
         contextTokens: 0,
+        codexContext: createCodexContext(),
         model: null,
         sawAssistantUsage: false,
         rateLimit: null,
@@ -397,6 +410,7 @@ export function createRunStore() {
       case 'run_meta': {
         // Mirror the Host's live selection of that run (runMetas.ts).
         const merged = metas.put(payload)
+        updateContextSelection(ensureRun(payload.run_id), merged)
         if (payload.run_id === state.activeRunId) state.runMeta = { ...merged }
         break
       }
@@ -411,7 +425,9 @@ export function createRunStore() {
       case 'run_list':
         state.runList = payload.runs
         for (const info of payload.runs) {
-          ensureRun(info.id).status = info.status
+          const run = ensureRun(info.id)
+          run.status = info.status
+          updateContextSelection(run, metas.of(info.id), info)
         }
         syncProjectFiles()
         break
@@ -460,6 +476,31 @@ export function createRunStore() {
     }
   }
 
+  function updateContextSelection(
+    run: RunView, meta: RunMetaView, row = state.runList.find(info => info.id === run.runId),
+  ): void {
+    const engine = row && row.status !== 'fetched' ? row.engine : meta.engine || row?.engine
+    const accountChoice = meta.codexAccountId || (row && state.projectDefaults[row.project_id]?.codex_account_id)
+      || state.codexAccountChoices.find(account => account.is_default)?.id
+    run.codexContext = reconcileCodexContext(run.codexContext, {
+      engine, model: meta.model || undefined, accountId: meta.codexAccountId || undefined, accountChoice,
+    })
+  }
+
+  function codexReadingFor(runId: string, selection: PickerSelection | null, engine: string, accountId: string) {
+    const run = state.runs[runId]
+    if (!run) return null
+    const stateForRun = reconcileCodexContext(run.codexContext, {
+      engine: run.status === 'fetched' ? engine || run.codexContext.selection.engine : run.codexContext.selection.engine
+        || (isCodexContext(run.codexContext) ? 'codex' : engine),
+      model: selection?.model || run.codexContext.selection.model,
+    })
+    if (!isCodexContext(stateForRun)) return null
+    const account = stateForRun.accountId === undefined ? selection?.accountId ?? accountId : stateForRun.accountId
+    const model = stateForRun.model ?? selection?.model ?? stateForRun.selection.model
+    return resolveCodexReading(stateForRun, { catalog: codexCatalogWindow(state.modelSources, account, model) })
+  }
+
   function applyHistory(runId: string, lines: string[], done: boolean): void {
     const run = ensureRun(runId)
     // A fresh history stream (first batch after a (re)connect) resets the run so
@@ -473,11 +514,14 @@ export function createRunStore() {
     run.historyBuffer.push(...lines)
     if (!done) return
     const buffered = run.historyBuffer
-    const parsed: StreamState | null = parseStreamLog(buffered.join('\n'))
+    const parsed: StreamState | null = parseStreamLog(buffered.join('\n'), {
+      contextSelection: run.codexContext.selection,
+    })
     if (parsed) {
       run.entries = parsed.entries
       run.toolIndex = parsed.toolIndex
-      // Context occupancy + model come folded from the parser.
+      run.codexContext = mergeCodexHistory(parsed.codexContext, run.codexContext)
+      // Claude context occupancy + model come folded from the parser.
       run.contextTokens = parsed.contextTokens
       run.model = parsed.model
       run.sawAssistantUsage = parsed.contextTokens > 0
@@ -638,5 +682,6 @@ export function createRunStore() {
     pendingElsewhere,
     clearNotice,
     reset,
+    codexReadingFor,
   }
 }

@@ -63,6 +63,7 @@ function runSidecar(name, script, { prompts = 1, env = {} } = {}) {
         code,
         out,
         starts,
+        context: out.filter((m) => m.type === '_puppeteer_context_usage'),
         results: out.filter((m) => m.type === 'result'),
         errors: out.filter((m) => m.type === '_puppeteer_error').map((m) => m.error),
         retried: out.filter((m) => m.type === '_puppeteer_log' && /^Retried on /.test(m.text)).map((m) => m.text),
@@ -104,6 +105,16 @@ checks.retryOnFallback = ok.starts.length === 7 && sameModel(ok, 6) && ok.starts
 checks.retryNoFailure = ok.results.length === 1 && ok.results[0].subtype === 'success' && ok.errors.length === 0 && brokerStatus(ok) === 'done'
 checks.retryModelAndUsage = ok.results[0]?.model === 'fb' && ok.results[0]?.usage?.input_tokens === 30 && ok.results[0]?.usage?.output_tokens === 5
 checks.retryLogLine = ok.retried.length === 1 && ok.retried[0] === 'Retried on fb'
+
+checks.retryScopes = ok.context.length === 14 && ok.context.every((m, i) =>
+  m.seq === i + 1 && m.turnId === `turn-${Math.floor(i / 2)}` && m.model === (i < 12 ? 'fixture' : 'fb') &&
+  m.phase === (i % 2 ? 'sample' : 'scope'))
+const verified = await runSidecar('verify', { turns: [...SIX, {
+  items: [{ type: 'fileChange', id: 'f', changes: [{ path: 'a.txt', kind: 'update', diff: '' }], status: 'completed' }],
+}, { updates: [{ last: { totalTokens: 23 } }] }, {}] }, { prompts: 2, env: { ...FB, PUPPETEER_VERIFY_ON_STOP: '1' } })
+checks.verifyScopes = JSON.stringify(verified.context.slice(12).map((m) => [m.phase, m.model, m.totalTokens])) ===
+  JSON.stringify([['scope', 'fb', null], ['scope', 'fb', null], ['sample', 'fb', 23], ['scope', 'fixture', null]]) &&
+  verified.results[0]?.model === 'fb' && verified.results[1]?.model === 'fixture'
 
 // Every other failure keeps today's path: one turn/start, reported as before.
 const other = {

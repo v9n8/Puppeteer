@@ -854,6 +854,8 @@ mod tests {
     use super::*;
     use std::io::Write;
 
+    include!("context_forward_tests.rs");
+
     fn test_session() -> RoomSession {
         RoomSession::test_pair().0
     }

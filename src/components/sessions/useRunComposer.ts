@@ -20,8 +20,7 @@ import { linkTargetRun, type LinkTarget } from '@/lib/sessionLinks'
 import {
   latestChecklist, mergeChecklistIntoDraft, parseChecklistBlock, type TodoItem,
 } from '@/lib/todoChecklist'
-import { mergeContextModel, meterReading } from '@/lib/contextLimits'
-import { pickCacheTtl } from '@/lib/cacheExpiry'
+import { useCodexContext } from './useCodexContext'
 import type { TurnSide } from '@/lib/turnActions'
 import { resendEdit } from './useAutoSendEdit'
 import { canForkRun } from '@/lib/runFork'
@@ -63,7 +62,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   } = conductor
   const {
     outputEl, historyEl, viewingLog, historyEntries, historyHasStream,
-    historyContextTokens, historyContextStale, historyCacheTtlMs, historyModel, isViewingHistory, sourceText, stickToBottom,
+    isViewingHistory, sourceText, stickToBottom,
     scrollOutputToBottom, scrollMemory, bookmarkState, toggleBookmark, snapshotTurns, rewindTarget,
     clearHistoryView, loadRunLog, loadQuotes, noteSentQuotes, forkRun, onRewound, promptNumber,
     seedLiveFromHistory, selectionQuote,
@@ -95,26 +94,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     handoffTarget.value = otherEngine.value || null
   }
 
-  // Context-window meter state for the focused run. Prefer the live session; for
-  // a past run with no live session, use the figures reconstructed from its log.
-  // A live 0 is "not measured yet", not an empty window (RT-09).
-  const contextReading = computed(() =>
-    meterReading(session.value, { tokens: historyContextTokens.value, stale: historyContextStale.value }))
-  const contextTokens = computed(() => contextReading.value.tokens)
-  const contextStale = computed(() => contextReading.value.stale)
-  const cacheTtlMs = computed(() => pickCacheTtl(session.value, historyCacheTtlMs.value)) // TR-07
-  const contextModel = computed(() =>
-    // `system.init` drops the `[1m]` suffix; re-attach it from the composer pick so
-    // 1M runs resolve to the 1M context limit rather than 200K. With no pick in
-    // this window (e.g. after a restart) the run's saved model is what the next
-    // turn runs with, as the model menu shows.
-    mergeContextModel(
-      session.value?.model ?? historyModel.value ?? currentRun.value?.engine ?? null,
-      modelOverride.value,
-    ),
-  )
-  const composerModelLabel = modelOverride
-  const contextRateLimit = computed(() => session.value?.rateLimit ?? null)
+  const context = useCodexContext(core, log)
 
   function setLocalRunStatus(runId: string, status: RunRecord['status'], engine?: string) {
     const run = runsStore.runs.find(r => r.id === runId)
@@ -391,7 +371,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   )
   // The account · model chip's label, on the composer and the status bar.
   const accountModelLabel = computed(() =>
-    [activeClaudeAccountLabel.value || activeCodexAccountLabel.value || engineBadgeLabel.value, composerModelLabel.value]
+    [activeClaudeAccountLabel.value || activeCodexAccountLabel.value || engineBadgeLabel.value, modelOverride.value]
       .filter(Boolean)
       .join(' · '),
   )
@@ -1171,7 +1151,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   return {
     runSettingsOpen, runSettingsRoot, engineBadgeLabel, effectiveEngine, runSettingsTitle,
     toggleRunSettingsMenu, closeRunSettingsMenu, onRunSettingsPointerDown, ...picker, offerEngineSwitch,
-    contextTokens, contextStale, cacheTtlMs, contextModel, composerModelLabel, contextRateLimit,
+    ...context,
     creatingSession, handleNewSession, handoffTarget, handingOff, startingEngineSession,
     engineSwitchBusy, closeHandoffDialog, doHandoff, startNewEngineSession, followUpInput,
     sendingFollowUp, draftQuotes, removeDraftQuote, setDraftQuoteNote, selectedAccountId,

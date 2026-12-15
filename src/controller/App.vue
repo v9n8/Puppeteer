@@ -670,7 +670,10 @@ watch(
 )
 const entries = computed(() => runView.value?.entries ?? [])
 // Usage / context metrics derived from the stream (desktop parity).
-const contextTokens = computed(() => runView.value?.contextTokens ?? 0)
+const codexReading = computed(() => runId.value
+  ? store.codexReadingFor(runId.value, shownSelection.value, shownEngine.value, shownAccountId('codex'))
+  : null)
+const contextTokens = computed(() => codexReading.value ? 0 : runView.value?.contextTokens ?? 0)
 // `system.init` drops the `[1m]` suffix; re-attach it from the mirrored composer
 // selection so 1M runs resolve to the 1M context limit rather than 200K.
 const contextModel = computed(() =>
@@ -1031,6 +1034,7 @@ function onRequestFiles(): void {
     :sending="sending"
     :context-tokens="contextTokens"
     :context-model="contextModel"
+    :codex-reading="codexReading"
     :rate-limit="rateLimit"
     :usage="usage"
     :claude-budget="claudeBudget"

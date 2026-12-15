@@ -16,6 +16,7 @@ import StreamLog from '@/components/StreamLog.vue'
 import PromptSuggestionChip from '@/components/sessions/PromptSuggestionChip.vue'
 import { shownSuggestion } from '@/lib/promptSuggestion'
 import type { StreamEntry } from '@/lib/streamEvents'
+import type { CodexReading } from '@/lib/codexContext'
 import type { PermissionRequest } from '@/components/PermissionPrompt.vue'
 import ConnectionBadge from './ConnectionBadge.vue'
 import ControllerHeader from './ControllerHeader.vue'
@@ -72,6 +73,7 @@ const props = defineProps<{
   sending: boolean
   /** Context-window occupancy (tokens) for the usage bar. */
   contextTokens: number
+  codexReading: CodexReading | null
   /** Model id from system.init (resolves the context limit). */
   contextModel: string | null
   /** claude.ai rate-limit windows, if reported. */
@@ -340,6 +342,7 @@ onUnmounted(() => {
     <!-- Usage / context status bar (mirrors the desktop context chip). -->
     <SessionUsageBar
       :tokens="contextTokens"
+      :codex-reading="codexReading"
       :model="contextModel"
       :engine="engine"
       :rate-limit="rateLimit"

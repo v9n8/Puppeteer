@@ -9,6 +9,7 @@
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { codexReadingLabels, type CodexReading } from '@/lib/codexContext'
 import { resolveContextLimit, formatTokensShort } from '@/lib/contextLimits'
 import type { RateLimitWindows } from '@/stores/liveRuns'
 import type { UsageInfo } from '../runStore'
@@ -16,6 +17,7 @@ import type { UsageInfo } from '../runStore'
 const props = defineProps<{
   /** Context-window occupancy in tokens (0 = nothing yet). */
   tokens: number
+  codexReading: CodexReading | null
   /** Model id from system.init (resolves the context limit). */
   model: string | null
   /** Engine id from the composer selection (`claude` | `codex`). */
@@ -58,7 +60,18 @@ const fiveHourText = computed(() => {
   return s
 })
 
-const show = computed(() => props.tokens > 0 || !!fiveHourText.value)
+const codexLabels = computed(() => props.codexReading ? codexReadingLabels(props.codexReading, t) : null)
+const codexTitle = computed(() => {
+  if (!props.codexReading || !codexLabels.value) return ''
+  const { stale, percent } = props.codexReading
+  return [
+    t(percent === null ? 'run.infoBar.context.partial' : 'run.infoBar.context.heading', codexLabels.value),
+    codexLabels.value.source,
+    stale ? t('run.infoBar.context.staleLine') : '',
+    percent === null ? '' : t('run.infoBar.context.phoneWarnLine', { pct: WARN_PERCENT }),
+  ].filter(Boolean).join(' · ')
+})
+const show = computed(() => !!props.codexReading || props.tokens > 0 || !!fiveHourText.value)
 </script>
 
 <template>
@@ -67,7 +80,24 @@ const show = computed(() => props.tokens > 0 || !!fiveHourText.value)
     class="flex items-center gap-2 px-3 py-1.5 text-2xs border-t border-border/60 bg-muted/20"
   >
     <!-- Context-window meter -->
-    <template v-if="tokens > 0">
+    <div v-if="codexReading && codexLabels" class="flex min-w-0 flex-wrap items-center gap-x-2" :title="codexTitle" :aria-label="codexTitle">
+      <span class="font-mono" :class="codexReading.stale ? 'text-muted-foreground' : {
+        'text-warning': codexReading.level === 'warn', 'text-destructive': codexReading.level === 'over',
+      }">{{ codexReading.stale ? '~' : '' }}{{ codexLabels.used }} / {{ codexLabels.limit }}</span>
+      <template v-if="codexReading.percent !== null">
+        <span class="relative h-1 w-12 shrink-0 rounded-full bg-muted overflow-hidden" :class="{ 'opacity-50': codexReading.stale }">
+          <span class="absolute inset-y-0 left-0 rounded-full" :class="{
+            'bg-destructive': codexReading.level === 'over', 'bg-warning': codexReading.level === 'warn', 'bg-info/70': codexReading.level === 'ok',
+          }" :style="{ width: codexReading.percent + '%' }" />
+        </span>
+        <span class="font-mono tabular-nums" :class="{
+          'text-warning': codexReading.level === 'warn', 'text-destructive': codexReading.level === 'over',
+        }">{{ codexReading.percent }}%</span>
+      </template>
+      <span v-if="codexLabels.source" class="text-muted-foreground">{{ codexLabels.source }}</span>
+      <span v-if="codexReading.stale" class="text-muted-foreground">{{ t('run.infoBar.context.staleLine') }}</span>
+    </div>
+    <template v-else-if="tokens > 0">
       <span class="font-mono shrink-0" :class="textClass">
         {{ formatTokensShort(tokens) }} / {{ formatTokensShort(limit) }}
       </span>

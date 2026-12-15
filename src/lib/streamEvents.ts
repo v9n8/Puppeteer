@@ -1,3 +1,4 @@
+import { createCodexContext, foldCodexContext, isCodexContext, type CodexContext } from './codexContext'
 import { STEP_MARK_TYPE, applyStepMark } from './stepMarks'
 import { TURN_CUT_TYPE, parseTurnCut, type TurnCut } from './turnCut'
 import { WORKER_RESULTS_TYPE, parseWorkerResults, attachCards, type WorkerResult } from './workerResults'
@@ -164,6 +165,7 @@ export type LiveStatus =
   | { kind: 'compacting' }
 
 export interface StreamState {
+  codexContext: CodexContext
   entries: StreamEntry[]
   toolIndex: Map<string, number>
   /** Context-window occupancy after the last turn (parsed from a saved log). */
@@ -177,7 +179,7 @@ export interface StreamState {
 }
 
 export function createStreamState(): StreamState {
-  return { entries: [], toolIndex: new Map(), contextTokens: 0, contextStale: false, cacheTtlMs: null, model: null }
+  return { codexContext: createCodexContext(), entries: [], toolIndex: new Map(), contextTokens: 0, contextStale: false, cacheTtlMs: null, model: null }
 }
 
 /**
@@ -451,7 +453,7 @@ export function applyStreamEvent(
   if (type === PROMPT_SUGGESTION_TYPE) applyPromptSuggestion(state.entries, e)
 }
 
-export function parseStreamLog(raw: string): StreamState | null {
+export function parseStreamLog(raw: string, opts?: LogWindowOptions): StreamState | null {
   const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0)
   if (lines.length === 0) return null
 
@@ -472,7 +474,7 @@ export function parseStreamLog(raw: string): StreamState | null {
     return null
   }
 
-  return parseStreamLogWindow(lines)
+  return parseStreamLogWindow(lines, opts)
 }
 
 // The lines the app itself writes into a run's stderr between two sessions
@@ -497,6 +499,11 @@ export function stderrEntry(text: string): StreamEntry {
   return { kind: 'log', level: WARN_MARK_RE.test(line) ? 'warn' : 'info', text, mark: true }
 }
 
+interface LogWindowOptions {
+  seedModel?: string | null
+  contextSelection?: Parameters<typeof createCodexContext>[0]
+}
+
 /**
  * Parse a set of log records into stream state.
  *
@@ -515,7 +522,7 @@ export function stderrEntry(text: string): StreamEntry {
  */
 export function parseStreamLogWindow(
   lines: string[],
-  opts?: { seedModel?: string | null },
+  opts?: LogWindowOptions,
 ): StreamState {
   const state = createStreamState()
   // Reconstruct context-window occupancy the same way the live store does:
@@ -524,6 +531,7 @@ export function parseStreamLogWindow(
   // only as a fallback for engines that never emit per-message usage. A
   // high-water max would stay pinned to an earlier spike after the window
   // shrinks. See `applyContextUsage`.
+  state.codexContext = createCodexContext(opts?.contextSelection)
   const meter: ContextMeter = { contextTokens: 0, contextStale: false, sawAssistantUsage: false, cacheTtlMs: null }
   for (const line of lines) {
     const logMatch = line.match(/^\[log:([a-z]+)\]\s?([\s\S]*)$/)
@@ -538,13 +546,16 @@ export function parseStreamLogWindow(
     try {
       const parsed = JSON.parse(line)
       applyStreamEvent(state, parsed)
-      applyContextUsage(meter, parsed)
+      state.codexContext = foldCodexContext(state.codexContext, parsed)
+      if (!isCodexContext(state.codexContext)) applyContextUsage(meter, parsed)
     } catch {
     }
   }
-  state.contextTokens = meter.contextTokens
-  state.contextStale = meter.contextStale
-  state.cacheTtlMs = meter.cacheTtlMs ?? null
+  if (!isCodexContext(state.codexContext)) {
+    state.contextTokens = meter.contextTokens
+    state.contextStale = meter.contextStale
+    state.cacheTtlMs = meter.cacheTtlMs ?? null
+  }
   // Latest model id seen on a system.init entry — feeds the context limit.
   for (let i = state.entries.length - 1; i >= 0; i--) {
     const e = state.entries[i]

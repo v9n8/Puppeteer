@@ -25,7 +25,7 @@
 //         {type:"_puppeteer_mode_changed",mode}    ← the permission mode in force (mode-switch.mjs)
 //         {type:"_puppeteer_steered",id?,text,images}  ← codex took a steer (turn/steer accepted)
 //         {type:"_puppeteer_steer_refused",id?}  ← it did not (besides the warn note)
-//         {type:"_puppeteer_context_usage",model,totalTokens,maxTokens}  ← before each result (AC-08)
+//         {type:"_puppeteer_context_usage",phase,...}  ← attempt scope or request sample
 //         {type:"_puppeteer_limit_reached",kind:"turns",limit}  ← PUPPETEER_MAX_TURNS ended the turn
 //           (AC-23); its result: subtype "error_max_turns", as Claude's
 //         {type:"_puppeteer_mcp_blocked",server,source,reason}  ← an MCP server not passed (mcp-guard.mjs)
@@ -50,6 +50,7 @@ import { dirname, join } from 'node:path'
 import { createBgTerminals } from './bg-terminals.mjs'
 import { codexCaps, rewindMethods, unknownMethod } from './codex-caps.mjs'
 import { codexLaunch } from './codex-launch.mjs'
+import { createContextUsage } from './context-usage.mjs'
 import { compactLimitArgs, rootsConfig, sandboxPolicyObject, writableRoots } from './codex-config.mjs'
 import { noteCommandOutput } from './command-output.mjs'
 import { buildMcpConfig } from './mcp-config.mjs'
@@ -402,7 +403,7 @@ function request(method, params) {
       pending.delete(id)
       reject(new Error(withStderrTail(`${method} timed out after ${ms / 1000}s`)))
     }, ms)
-    pending.set(id, { resolve, reject, timer })
+    pending.set(id, { resolve, reject, timer, started: context.start(method, params, modelName || MODEL) })
     codex.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n')
   })
 }
@@ -814,6 +815,7 @@ function userInputAnswers(answers, answerKeys) {
 let threadId = FORK ? null : RESUME_THREAD
 let modelName = null
 let threadEffort = null
+const context = createContextUsage(out)
 // Token usage. The codex app-server reports it on its own
 // `thread/tokenUsage/updated` notification (not on `turn/completed`), with two
 // breakdowns: `total` is the thread's running sum over every model request,
@@ -831,11 +833,6 @@ let turnBaseline = null
 let turnUsageId = null
 let turnEndTotal = null
 let turnLastSum = null
-// For the context measurement (AC-08): the model's window (any update, the
-// replay included, may carry it) and the turn's latest `last` — the request
-// that now holds the whole context.
-let contextWindow = null
-let turnLatestLast = null
 
 // A codex TokenUsageBreakdown as { input, cached, output }, or null when it has
 // no counts. Field names vary between codex versions (camelCase since the
@@ -882,8 +879,6 @@ function mapCodexUsage(b) {
 function noteTokenUsage(tu, updateTurnId) {
   const total = tokenBreakdown(tu?.total)
   const last = tokenBreakdown(tu?.last || (tu?.total ? null : tu))
-  const reportedWindow = tu?.modelContextWindow ?? tu?.model_context_window
-  if (typeof reportedWindow === 'number' && reportedWindow > 0) contextWindow = reportedWindow
   // Ours: a turn is in flight and the update names it, or names no turn (older
   // codex). One naming another turn, or coming before codex named ours (the
   // resume replay can land after turn/start went out), is history: it only
@@ -900,28 +895,12 @@ function noteTokenUsage(tu, updateTurnId) {
   // request, the total was this update's total minus that request.
   if (!turnEndTotal && !turnLastSum && !turnBaseline && total && last) turnBaseline = subTokens(total, last)
   if (total) latestTotal = turnEndTotal = total
-  if (last) {
-    turnLastSum = turnLastSum ? addTokens(turnLastSum, last) : last
-    turnLatestLast = last
-  }
+  if (last) turnLastSum = turnLastSum ? addTokens(turnLastSum, last) : last
   turnRequests++
   if (MAX_TURNS && turnRequests >= MAX_TURNS && !turnLimitHit) {
     turnLimitHit = true
     interruptAtLimit()
   }
-}
-
-// The same event the Claude sidecar sends after each turn, without the split
-// by category (codex reports none): the context is what the turn's last
-// request carried in and wrote (its input already counts the cached part).
-// `total` is the thread's sum over every request, not a window size.
-function emitContextUsage() {
-  if (!turnLatestLast) return
-  ctrl('_puppeteer_context_usage', {
-    model: modelName,
-    totalTokens: turnLatestLast.input + turnLatestLast.output,
-    maxTokens: contextWindow,
-  })
 }
 
 // The finished turn's usage: how much `total` grew over it. A codex that sends
@@ -1082,23 +1061,8 @@ function toolResultOf(item) {
   }
 }
 
-// A compaction ends the window it was measured on, like Claude's boundary.
-// Codex reports it twice (the contextCompaction item and the deprecated
-// thread/compacted), so one per turn goes out.
-let compactedTurn
-function emitCompactBoundary(turnId) {
-  const key = turnId ?? null
-  if (compactedTurn === key) return
-  compactedTurn = key
-  out({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto' } })
-}
-
 function emitItemStarted(item) {
   if (!item || typeof item !== 'object') return
-  if (item.type === 'contextCompaction') {
-    out({ type: 'system', subtype: 'status', status: 'compacting' })
-    return
-  }
   if (!EARLY_TOOL_ITEMS.has(item.type) || !item.id || startedTools.has(item.id)) return
   const use = toolUseOf(item)
   if (!use) return
@@ -1106,7 +1070,7 @@ function emitItemStarted(item) {
   emitToolUse(item.id, use)
 }
 
-function emitItem(item, turnId) {
+function emitItem(item) {
   if (!item || typeof item !== 'object') return
   switch (item.type) {
     case 'agentMessage': {
@@ -1134,9 +1098,6 @@ function emitItem(item, turnId) {
       if (text) out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'thinking', thinking: text }] } })
       return
     }
-    case 'contextCompaction':
-      emitCompactBoundary(turnId)
-      return
     // Not shown: userMessage and hookPrompt (the broker already logs the
     // user's entry), the review's start marker, image generation (no card for it yet).
     default: {
@@ -1230,7 +1191,7 @@ function onServerMessage(msg) {
   // response to one of our RPC requests
   if (msg.id != null && ('result' in msg || 'error' in msg)) {
     const waiter = pending.get(msg.id)
-    if (waiter) { pending.delete(msg.id); clearTimeout(waiter.timer); waiter.resolve(msg) }
+    if (waiter) { pending.delete(msg.id); clearTimeout(waiter.timer); waiter.started?.(msg); waiter.resolve(msg) }
     return
   }
 
@@ -1243,16 +1204,22 @@ function onServerMessage(msg) {
     subs.note(msg)
     // A notification naming another thread (a sub-agent's) is not streamed
     // into this one.
-    const ownThread = !p.threadId || !threadId || p.threadId === threadId
+    const source = p.threadId ?? p.thread_id
+    const ownThread = source == null || source === threadId
     noteCommandOutput(msg, ownThread, out)
     switch (msg.method) {
       case 'item/started':
-        if (ownThread) emitItemStarted(p.item)
+        if (ownThread && p.item?.type === 'contextCompaction') context.compact(p, true)
+        else if (ownThread) emitItemStarted(p.item)
         break
       case 'item/completed':
+        if (p.item?.type === 'contextCompaction') {
+          if (ownThread) context.compact(p)
+          break
+        }
         verify.item(p.item)
         if (ownThread) plan.noteItem(p.item)
-        emitItem(shownItem(p.item), p.turnId)
+        emitItem(shownItem(p.item))
         break
       case 'item/agentMessage/delta':
         if (ownThread) streamDelta(p.itemId, 'text', p.delta)
@@ -1265,17 +1232,19 @@ function onServerMessage(msg) {
         break
       // Deprecated twin of the contextCompaction item.
       case 'thread/compacted':
-        if (ownThread) emitCompactBoundary(p.turnId)
+        if (ownThread) context.compact(p)
         break
       case 'serverRequest/resolved':
         withdrawWaiter(p.requestId)
         break
       case 'turn/started':
         if (turnActive && p.turn?.id) turnUsageId = p.turn.id
+        if (ownThread) context.started(p)
         break
       // Usage arrives on its own notification (since the app-server v2 protocol);
       // the turn's share of it is worked out at turn/completed.
       case 'thread/tokenUsage/updated':
+        if (ownThread) context.sample(p, p.tokenUsage ?? p.token_usage ?? p)
         noteTokenUsage(p.tokenUsage || p, p.turnId)
         break
       // Live plan rate-limit updates (5h + weekly windows). Forwarded so the
@@ -1283,7 +1252,9 @@ function onServerMessage(msg) {
       case 'account/rateLimits/updated':
         emitCodexRateLimits(p)
         break
-      case 'turn/completed': ownThread && modelFallback.retry(p) || terminals.atTurnEnd(() => endTurn(p)); break
+      case 'turn/completed':
+        if (ownThread && context.complete(p) && !modelFallback.retry(p)) terminals.atTurnEnd(() => endTurn(p))
+        break
       case 'error': {
         const text = p.error ? describeTurnError(p.error) : (typeof p === 'string' ? p : JSON.stringify(p))
         // willRetry: codex reconnects on its own ("Reconnecting... 2/5") and the
@@ -1572,7 +1543,7 @@ async function bringUp() {
 
   // system.init lets the broker capture session_id (= threadId) for resume.
   await slashes.start()
-  out({ type: 'system', subtype: 'init', session_id: threadId, model: modelName, cwd: CWD, tools: NO_TOOLS ? [] : ['Bash', 'Edit'], ...slashes.commands() })
+  out({ type: 'system', subtype: 'init', session_id: threadId, model: modelName || MODEL, contextStreamId: context.streamId, cwd: CWD, tools: NO_TOOLS ? [] : ['Bash', 'Edit'], ...slashes.commands() })
   ctrl('_puppeteer_ready', { threadId, capabilities: { heartbeat_ms: HEARTBEAT_MS } })
 
   // Snapshot plan usage right away (cheap, no turn) so the badge is fresh from
@@ -1649,12 +1620,11 @@ function endTurn(p) {
   // protocol: it was carried on the turn/completed params themselves.
   const usage = turnUsage() || mapCodexUsage(tokenBreakdown(p))
   if (usage) result.usage = usage
-  emitContextUsage()
-  turnBaseline = turnUsageId = turnEndTotal = turnLastSum = turnLatestLast = null
+  turnBaseline = turnUsageId = turnEndTotal = turnLastSum = null
   streamedItems.clear()
   startedTools.clear()
   if (verify.hold(result, turnLimitHit)) return
-  if (modelName) result.model = modelFallback.used || modelName
+  if (context.model) result.model = context.model
   if (turnStartedAt != null) result.duration_ms = Date.now() - turnStartedAt
   plan.beforeResult(result, modes.current === 'plan' && KEEP_OPEN && !NO_TOOLS && !inputClosed && !waitingPrompts.length)
   out(result)
@@ -1697,7 +1667,7 @@ async function startTurn(text, images, state, again, mode, started) {
   if (verify.begin(call, again) && !modelFallback.retried) { turnRequests = 0; turnStartedAt = Date.now() }
   turnLimitHit = false
   turnBaseline = latestTotal
-  turnUsageId = turnEndTotal = turnLastSum = turnLatestLast = null
+  turnUsageId = turnEndTotal = turnLastSum = null
   // Prepend the one-time framing seed to the first turn of a resumed thread.
   // Claimed up front so a second turn queued meanwhile can't seed it twice.
   const seed = call ? null : SEED_FRAMING
@@ -1724,6 +1694,7 @@ async function startTurn(text, images, state, again, mode, started) {
   // The reply names the turn too (for a codex that sends no turn/started),
   // unless the turn is already over by now.
   if (currentTurn === thisTurn && !turnUsageId) turnUsageId = res?.result?.turn?.id ?? null
+  if (res?.error || res?.notice) context.cancel()
   if (again && res?.error) return verify.refused(res.error), endTurn({})
   if (res?.error || res?.notice) {
     turnActive = false

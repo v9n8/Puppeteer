@@ -52,7 +52,9 @@ const script = [
   note('turn/plan/updated', { explanation: null, plan: [{ step: 'Read the code', status: 'completed' }, { step: 'Write the test', status: 'inProgress' }, { step: 'Ship', status: 'pending' }] }),
   completed({ id: 'p1', type: 'plan', text: '# Plan\n1. Do it' }),
   // A compaction, reported by both its item and the deprecated notification.
+  note('thread/tokenUsage/updated', { tokenUsage: { last: { totalTokens: 112660 } } }),
   started({ id: 'x1', type: 'contextCompaction' }),
+  note('thread/tokenUsage/updated', { tokenUsage: { last: { totalTokens: 0 } } }),
   completed({ id: 'x1', type: 'contextCompaction' }),
   note('thread/compacted', {}),
   completed({ id: 'i1', type: 'imageView', path: '/tmp/shot.png' }),
@@ -140,6 +142,10 @@ const checks = {}
 function check(name, fn) {
   try { fn(); checks[name] = true } catch (e) { checks[name] = false; console.error(`${name}: ${e.message}`) }
 }
+
+check('contextOrder', () => assert.deepEqual(out.filter((m) => m.streamId || m.subtype === 'compact_boundary')
+  .map((m) => [m.seq, m.phase ?? m.subtype, m.totalTokens]),
+  [[1, 'scope', null], [2, 'sample', 112660], [3, 'compact_boundary', undefined]]))
 
 check('order', () => assert.deepEqual(lines, [
   'start thinking',

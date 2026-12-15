@@ -14,7 +14,7 @@ import { useRunSession } from './useRunSession'
 
 const { t } = useI18n()
 const {
-  features, contextTokens, currentStatus, connectionGroups,
+  features, contextTokens, codexReading, currentStatus, connectionGroups,
   currentRun, effectiveEngine, effectiveProjectClaudeAccountId, effectiveProjectCodexAccountId,
 } = useRunSession()
 
@@ -50,9 +50,9 @@ const hasMenus = computed(
       <UsageRings v-if="features.isOn('usage.context_meter')" :current-key="usageCurrentKey" :default-keys="usageDefaultKeys" />
     </div>
 
+    <SessionContextChip v-if="started || codexReading" />
     <template v-if="started">
-      <SessionContextChip />
-      <span v-if="contextTokens > 0 && hasMenus" class="h-3 w-px shrink-0 bg-border" />
+      <span v-if="(contextTokens > 0 || codexReading) && hasMenus" class="h-3 w-px shrink-0 bg-border" />
       <SessionConnectionsMenu />
       <SessionLinksMenu />
     </template>

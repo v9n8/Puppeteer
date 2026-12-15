@@ -180,6 +180,7 @@ mod tests {
             label: value.into(),
             description: None,
             effort_levels: levels.iter().map(|e| e.to_string()).collect(),
+            context_window: None,
         };
         let rungs = Rung::from_options(&[option("gpt-a", &["low", "high"]), option(" ", &["low"]), option("gpt-b", &[])]);
         assert_eq!(rungs, vec![rung("gpt-a", &["low", "high"]), rung("gpt-b", &[])]);

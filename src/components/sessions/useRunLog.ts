@@ -28,6 +28,7 @@ import type { RunSessionCore } from './useRunSessionCore'
 import { useLivePaging } from './useLivePaging'
 import { useHistoryPageBack } from './useHistoryPageBack'
 import { pageBackTo } from '@/lib/livePaging'
+import { useCodexHistory } from './useCodexHistory'
 
 /** Composer members the log reads before the composer exists. createRunSession
  * fills them in right after; they are only called once setup has finished. */
@@ -108,6 +109,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   const historyLoading = ref(false)
   const historyToolIndex = new Map<string, number>()
   // Context-window state reconstructed from a persisted log (history view).
+  const codex = useCodexHistory()
   const historyContextTokens = ref(0)
   const historyContextStale = ref(false) // RT-09: figure predates a /compact
   const historyCacheTtlMs = ref<number | null>(null) // TR-07
@@ -372,7 +374,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   // jumps above it, which page back so the newest records stay loaded.
   const history = { runId: viewingLogRunId, hasStream: historyHasStream, entries: historyEntries, cursor: historyCursor,
     hasMore: historyHasMore, hasMoreBelow: historyHasMoreBelow, preambleModel: historyPreambleModel,
-    contextTokens: historyContextTokens, contextStale: historyContextStale, cacheTtlMs: historyCacheTtlMs,
+    codexContext: codex.state, contextTokens: historyContextTokens, contextStale: historyContextStale, cacheTtlMs: historyCacheTtlMs,
     loadingMore: historyLoadingMore, firstSeq: firstLoadedSeq, el: historyEl }
   const pageBack = useHistoryPageBack(runsStore, history, jumpToHistoryOffset)
   // RT-07: the live pane pages in the log's older part when its copy lacks it.
@@ -1270,6 +1272,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     historyEntries.value = []
     historyHasStream.value = false
     historyToolIndex.clear()
+    codex.reset()
     historyContextTokens.value = 0
     historyContextStale.value = false
     historyCacheTtlMs.value = null
@@ -1359,8 +1362,8 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
       // The user may have switched runs while this was in flight.
       if (!current() || viewingLogRunId.value !== runId) return
       const seedModel = modelFromPreamble(page.preamble)
-      const parsed = parseStreamLogWindow(page.records, { seedModel })
-      if (parsed.entries.length > 0) {
+      const parsed = parseStreamLogWindow(page.records, { seedModel, contextSelection: codex.selection(meta) })
+      if (codex.reload(parsed, live.get(runId)) || parsed.entries.length > 0) {
         historyToolIndex.clear()
         historyEntries.value = parsed.entries
         for (const [k, v] of parsed.toolIndex) historyToolIndex.set(k, v)
@@ -1444,7 +1447,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
 
   return {
     openSession, popoutSession, outputEl, historyEl, sessionListEl, viewingLogRunId, viewingLog,
-    historyEntries, historyHasStream, historyLoading, historyContextTokens, historyContextStale, historyCacheTtlMs, historyModel,
+    historyCodexContext: codex.state, historyEntries, historyHasStream, historyLoading, historyContextTokens, historyContextStale, historyCacheTtlMs, historyModel,
     HISTORY_PAGE_STEP, historyHasMore, historyLoadingMore, historyHasMoreBelow, showEarlierHistory,
     showLaterHistory, inputContent, inputContentRunId, inputContentError, inputContentLoading,
     renderText, loadMarkdown, isViewingHistory, mentionedFileEntries, hasLiveOutput,
