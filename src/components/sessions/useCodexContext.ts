@@ -51,7 +51,7 @@ export function useCodexContext(core: ContextCore, log: ContextLog) {
     })
   })
 
-  const measured = computed(() => contextState.value && measuredAfterCompact(contextState.value.claude))
+  const measured = computed(() => contextState.value && measuredAfterCompact(contextState.value.claude, session.value?.model ?? null))
   const claudeReading = computed(() => codexReading.value ? { tokens: 0, stale: false }
     : measured.value ? { tokens: measured.value, stale: false }
     : meterReading(session.value, { tokens: log.historyContextTokens.value, stale: log.historyContextStale.value }))

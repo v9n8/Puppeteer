@@ -46,26 +46,42 @@ export function foldClaudeWindow(state: ClaudeWindow, record: Record<string, unk
   if (record.type === 'result') return state.compacted?.ended === false ? { ...state, compacted: { ended: true, tokens: null, model: null } } : state
   // A main-thread reply measures the window itself, on the run's current model.
   if (extractContextTokens(record) !== null) {
-    const reply = id((record.message as Record<string, unknown>).model) ?? state.reply
+    const model = id((record.message as Record<string, unknown>).model)
+    // A `<synthetic>` reply (an API error the CLI writes) names no real model:
+    // it does not move the window or end a measurement.
+    if (model?.startsWith('<')) return state
+    const reply = model ?? state.reply
     return reply === state.reply && !state.compacted ? state : { ...state, reply, compacted: null }
   }
   if (record.type !== 'context_usage' || record.engine !== 'claude') return state
   const model = id(record.model)
+  const limit = count(record.maxTokens)
   const scope = state.model ?? state.reply
   // A record for another model arrived late, after the run moved on: it is not this window.
-  if (!model || (scope !== null && scope !== model)) return state
-  const limit = count(record.maxTokens)
-  const window = limit === null || (state.window?.model === model && state.window.limit === limit)
-    ? state.window : { model, limit }
+  // The host streams no record without a usable window, so the log's copy measures nothing either.
+  if (!model || limit === null || (scope !== null && scope !== model)) return state
+  const window = state.window?.model === model && state.window.limit === limit ? state.window : { model, limit }
   const tokens = state.compacted?.ended ? count(record.totalTokens) : null
   const compacted = tokens === null || (tokens === state.compacted?.tokens && model === state.compacted.model)
     ? state.compacted : { ended: true, tokens, model }
   return window === state.window && compacted === state.compacted ? state : { ...state, window, compacted }
 }
 
-/** What the engine measured after a /compact, before the next reply: it wins over the meter's figure. */
-export function measuredAfterCompact(state: ClaudeWindow): number | null {
-  return state.compacted?.tokens ?? null
+/**
+ * Which model's window applies. Without an init in view, the model the live stream
+ * reported, else the newest reply's model: a late record for the previous model is not it.
+ */
+function windowModel(state: ClaudeWindow, reported?: string | null): string | null {
+  return state.model ?? reported ?? state.reply ?? state.window?.model ?? null
+}
+
+/**
+ * What the engine measured after a /compact, before the next reply: it wins over the
+ * meter's figure, but only on the model whose window applies, like the limit.
+ */
+export function measuredAfterCompact(state: ClaudeWindow, reported?: string | null): number | null {
+  const compacted = state.compacted
+  return compacted?.tokens && compacted.model === windowModel(state, reported) ? compacted.tokens : null
 }
 
 /**
@@ -100,9 +116,7 @@ export function resolveClaudeLimit(
 ): ClaudeLimit {
   const override = count(Number(options.override))
   if (override !== null) return { limit: override, source: 'override' }
-  // Without an init in view, the model the live stream reported scopes the window,
-  // else the newest reply's model: a late record for the previous model is not it.
-  const model = state.model ?? options.reported ?? state.reply ?? state.window?.model
+  const model = windowModel(state, options.reported)
   if (state.window && state.window.model === model) return { limit: state.window.limit, source: 'session' }
   return { limit: resolveContextLimit(options.model, null), source: 'estimate' }
 }

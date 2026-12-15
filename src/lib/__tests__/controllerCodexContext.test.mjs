@@ -315,3 +315,21 @@ test('a live init for another model while history loads drops the log\'s measure
   same.apply(history('c1', log))
   assert.equal(claudeShown(same).tokens, C.MEASURED)
 })
+
+test('a tail that starts at /compact keeps its measurement until a live init for another model resets it', () => {
+  const store = claudeStore()
+  store.apply(history('c1', [C.compact(C.POST_COMPACT), C.compactResult(), C.record(C.C4, { totalTokens: C.MEASURED })]))
+  assert.equal(claudeShown(store).tokens, C.MEASURED)
+  store.apply(stream('c1', C.init('sess-1', C.OPUS)))
+  assert.deepEqual(claudeShown(store), { tokens: 0, limit: 200_000, source: 'estimate' })
+})
+
+test('a reconnect tail without an init does not show another model\'s measurement on the run the phone knew', () => {
+  const store = claudeStore()
+  store.apply(history('c1', [C.init('sess-1', C.OPUS), C.usage('m-o', 30_000, C.OPUS), C.result()]))
+  store.apply(stream('c1', C.init('sess-1', C.OPUS)))
+  // The reconnect tail starts after the Opus init; its record names Sonnet.
+  store.apply(history('c1', [C.compact(C.POST_COMPACT), C.compactResult(), C.record(C.C4, { totalTokens: C.MEASURED })]))
+  assert.equal(store.state.runs.c1.model, null)
+  assert.equal(claudeShown(store).tokens, C.POST_COMPACT)
+})

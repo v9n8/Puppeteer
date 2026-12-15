@@ -25,6 +25,11 @@ const claudeRun = () => createCodexContext({ engine: 'claude' })
 const live = (events, start = claudeRun()) => events.reduce(foldCodexContext, start)
 const replay = (events, contextSelection) => parseStreamLogWindow(E.toNdjson(events), { contextSelection })
 const t = (key) => `<${key}>`
+/** A `<synthetic>` reply (an API error the CLI writes): it names no real model, whatever its usage. */
+const synthetic = (tokens = 0) => ({
+  type: 'assistant', parent_tool_use_id: null,
+  message: { id: 'm-x', model: '<synthetic>', content: [], usage: { input_tokens: tokens, output_tokens: 0 } },
+})
 /** What the meter shows for a state, with the composer pick merged into the model like the app does. */
 function shown(state, { tokens, pick = null, override } = {}) {
   const model = mergeContextModel(state.claude.model, pick)
@@ -224,10 +229,9 @@ test('replaying Claude, then Codex, then Claude drops the Claude window like liv
 test('a tail without an init is scoped by the newest main-thread reply', () => {
   // The tail starts after a Sonnet init: a late Opus record, then Sonnet replies.
   const sonnetTurn = [E.record(E.C2), E.usage('m-s', E.C4.tokens, E.SONNET), E.result()]
-  // Neither a subagent on Opus nor a synthetic reply without usage names the run's model.
+  // Neither a subagent on Opus nor a synthetic reply names the run's model, even one carrying usage.
   const subagent = { ...E.usage('m-sub', 5000), parent_tool_use_id: 'tool-1' }
-  const synthetic = { type: 'assistant', parent_tool_use_id: null, message: { id: 'm-x', model: '<synthetic>', content: [], usage: { input_tokens: 0, output_tokens: 0 } } }
-  for (const events of [sonnetTurn, [...sonnetTurn, subagent, synthetic]]) {
+  for (const events of [sonnetTurn, [...sonnetTurn, subagent, synthetic(), synthetic(5000)]]) {
     for (const state of [live(events), replay(events).codexContext]) {
       assert.deepEqual(resolveClaudeLimit(state.claude, { model: E.OPUS, reported: null }), { limit: 200000, source: 'estimate' })
       assert.equal(state.claude.reply, E.SONNET)
@@ -263,6 +267,10 @@ test('a record measured after /compact gives a fresh reading until the next repl
   // The next reply measures again: today's computation.
   const next = replay([...measured, E.init('sess-1'), E.usage('m3', 30000)])
   assert.deepEqual([next.contextTokens, next.contextStale, next.codexContext.claude.compacted], [30000, false, null])
+  // A synthetic reply names no real model: the measurement stays.
+  for (const state of [live([...measured, synthetic(5000)]), replay([...measured, synthetic(5000)]).codexContext]) {
+    assert.equal(measuredAfterCompact(state.claude), E.MEASURED)
+  }
   // A second /compact starts over: stale until its own record.
   const again = replay([...measured, E.compact(20000)])
   assert.deepEqual([again.contextTokens, again.contextStale], [20000, true])
@@ -270,17 +278,21 @@ test('a record measured after /compact gives a fresh reading until the next repl
   // The live form carries the total too.
   const streamed = live([...compacted, E.live(E.C2, { totalTokens: E.MEASURED })])
   assert.equal(streamed.claude.compacted.tokens, E.MEASURED)
-  // Stays stale: a record before the compacting turn's result, one for another model, or an unusable total.
+  // Stays stale: a record before the compacting turn's result, one for another model, or an unusable total or window.
   const boundary = [...E.measuredTurn('sess-1', E.C2), E.compact(E.POST_COMPACT)]
   const stale = {
     'before the result': [...boundary, E.record(E.C2, { totalTokens: E.MEASURED }), E.compactResult()],
     'another model': [...boundary, E.compactResult(), E.record(E.C4, { totalTokens: E.MEASURED })],
     'unusable totalTokens': [...boundary, E.compactResult(), E.record(E.C2, { totalTokens: 1.5 }), E.record(E.C2, { totalTokens: null })],
+    // The host streams no record without a usable window, so the log's copy does not measure either.
+    'unusable maxTokens': [...boundary, E.compactResult(), E.record(E.C2, { totalTokens: E.MEASURED, maxTokens: null }),
+      E.record(E.C2, { totalTokens: E.MEASURED, maxTokens: 0 })],
     'live form without a total': [...boundary, E.compactResult(), E.live(E.C2, { totalTokens: null })],
   }
   for (const [name, events] of Object.entries(stale)) {
     const p = replay(events)
     assert.deepEqual([p.contextTokens, p.contextStale], [E.POST_COMPACT, true], name)
+    assert.equal(measuredAfterCompact(p.codexContext.claude), null, name)
     assert.equal(live(events).claude.compacted.tokens, null, name)
   }
   // A fork starts its own run, a Codex phase ends the Claude one: the measurement does not carry over.

@@ -131,12 +131,13 @@ function captureRateLimit(run: RunView, p: Record<string, unknown> | null): void
  * already in `run.entries`. */
 function foldMetrics(run: RunView, event: unknown): void {
   const p = event && typeof event === 'object' ? (event as Record<string, unknown>) : null
+  // Before this event's init moves `run.model`: what was shown until now.
+  const measuredBefore = measuredAfterCompact(run.codexContext.claude, run.model)
   if (p) {
     if (p.type === 'system' && p.subtype === 'init' && typeof p.model === 'string') run.model = p.model
     run.slashCommands = slashCommandsFromEvent(p) ?? run.slashCommands
     captureRateLimit(run, p)
   }
-  const measuredBefore = measuredAfterCompact(run.codexContext.claude)
   run.codexContext = foldCodexContext(run.codexContext, event)
   // Claude context-window occupancy (a Codex run reports through codexContext,
   // so this stays 0): use the LATEST per-message assistant usage (the
@@ -160,7 +161,7 @@ function foldMetrics(run: RunView, event: unknown): void {
     }
     // Measured by the engine after a /compact, before the next reply: ends the reset sooner.
     // Dropped without a reply (another model's init): back to the reset.
-    const measured = measuredAfterCompact(run.codexContext.claude)
+    const measured = measuredAfterCompact(run.codexContext.claude, run.model)
     if (measured) run.contextTokens = measured
     else if (measuredBefore && ctx === null) run.contextTokens = 0
   }
@@ -538,10 +539,12 @@ export function createRunStore() {
       run.codexContext = mergeCodexHistory(parsed.codexContext, run.codexContext)
       // Claude context occupancy + model come folded from the parser.
       run.contextTokens = parsed.contextTokens
+      // A reconnect tail may start after the run's init: the model the phone knew still scopes the measurement.
+      const known = run.model
       run.model = parsed.model
       run.sawAssistantUsage = parsed.contextTokens > 0
       // The log's post-compact measurement, unless the live state moved to another model.
-      const measured = measuredAfterCompact(run.codexContext.claude)
+      const measured = measuredAfterCompact(run.codexContext.claude, parsed.model ?? known)
       if (measured) run.contextTokens = measured
       // Usage badge = the last result entry in history.
       const lastResult = [...parsed.entries].reverse().find((e) => e.kind === 'result')

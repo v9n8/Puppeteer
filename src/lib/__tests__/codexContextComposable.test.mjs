@@ -205,3 +205,23 @@ test('a reopened Claude run shows the measurement after /compact until a live in
   live.model = C.SONNET
   assert.deepEqual([f.meter.contextTokens.value, f.meter.contextStale.value], [C.POST_COMPACT, true])
 })
+
+test('a tail that starts at /compact shows its measurement only on the model the live session reports', () => {
+  // The paged tail holds no init and no reply; its record names Sonnet.
+  const tail = [C.compact(C.POST_COMPACT), C.compactResult(), C.record(C.C4, { totalTokens: C.MEASURED })]
+  const parsed = parseStreamLogWindow(tail.map((e) => JSON.stringify(e)), { contextSelection: { engine: 'claude' } })
+  // The live session names Opus from an init entry its context state did not fold (paged in).
+  const live = reactive({ codexContext: createCodexContext({ engine: 'claude' }), contextTokens: 0, contextStale: false, model: C.OPUS })
+  const f = fixture({ run: { engine: 'claude', model: C.OPUS }, pick: { engine: 'claude', model: 'opus', accountId: null }, live })
+  f.log.viewingLogRunId.value = 'r1'
+  f.core.codexHistory.state.value = parsed.codexContext
+  f.log.historyContextTokens.value = parsed.contextTokens
+  f.log.historyContextStale.value = parsed.contextStale
+  assert.deepEqual([f.meter.contextTokens.value, f.meter.contextStale.value], [C.POST_COMPACT, true])
+  assert.deepEqual([f.meter.claudeLimit.value.limit, f.meter.claudeLimit.value.source], [200_000, 'estimate'])
+  // With no conflicting model the tail keeps its measurement.
+  live.model = C.SONNET
+  assert.deepEqual([f.meter.contextTokens.value, f.meter.contextStale.value], [C.MEASURED, false])
+  live.model = null
+  assert.deepEqual([f.meter.contextTokens.value, f.meter.contextStale.value], [C.MEASURED, false])
+})
