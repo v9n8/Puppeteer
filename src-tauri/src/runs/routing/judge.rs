@@ -1,11 +1,12 @@
 //! QO-08: strong signals about delegated work that a later call gives, read by
 //! the recorder from the stream it already gets (no model call).
 //!
-//! - A check's verdict (QO-FR08-04): the policy asks a check sub-agent to end
-//!   with `Verdict: PASS` or `Verdict: FAIL`. The verdict judges the sub-agent
-//!   `implement` work of the same run made since the previous check that gave
-//!   one. Only a foreground call's reply is read; a background one's comes in
-//!   a notification with no text.
+//! - A check's verdict (QO-FR08-04): the policy asks a check sub-agent
+//!   (`review`, `test`) to end with `Verdict: PASS` or `Verdict: FAIL`. The
+//!   verdict judges the sub-agent `implement` work of the same run made since
+//!   the check verdict before that work ([`record_verdict`]). Only a foreground
+//!   call's reply is read; a background one's comes in a notification with no
+//!   text.
 //! - A rework (QO-FR08-05): a description starting `[kind] rework:` sends the
 //!   nearest earlier sub-agent work of that kind in the run back.
 //!
@@ -69,27 +70,38 @@ pub fn is_rework(description: &str) -> bool {
     after.get(..6).is_some_and(|word| word.eq_ignore_ascii_case("rework")) && after[6..].trim_start().starts_with(':')
 }
 
-/// Store the check row's own verdict and judge the `implement` sub-agent rows
-/// of its run made after the previous verdict-bearing row and before it.
+/// Store a check row's own verdict and judge the `implement` sub-agent rows of
+/// its run that the check looked at. Only a check (`review`, `test`) gives a
+/// verdict (QO-FR08-04): another kind's `Verdict:` line is ignored.
+///
+/// The window starts after the last verdict made before the last `implement`
+/// row ahead of the check, so checks with no new `implement` work between them
+/// (two started together, either one finishing first) judge the same rows. A
+/// FAIL stays: a later PASS on the same rows never turns it into a success.
 pub async fn record_verdict(db: &Db, run_id: &str, row_id: &str, verdict: Verdict) -> Result<(), sqlx::Error> {
+    let stored = sqlx::query("UPDATE routing_decisions SET verdict = ? WHERE id = ? AND task_kind IN ('review', 'test')")
+        .bind(verdict.as_str())
+        .bind(row_id)
+        .execute(db)
+        .await?;
+    if stored.rows_affected() == 0 {
+        return Ok(());
+    }
     sqlx::query(
-        "UPDATE routing_decisions SET judged = ?1 \
+        "UPDATE routing_decisions SET judged = CASE WHEN judged = 'fail' THEN 'fail' ELSE ?1 END \
          WHERE run_id = ?2 AND kind = 'subagent' AND task_kind = 'implement' \
            AND rowid < (SELECT rowid FROM routing_decisions WHERE id = ?3) \
            AND rowid > (SELECT COALESCE(MAX(rowid), 0) FROM routing_decisions \
-                        WHERE run_id = ?2 AND verdict IS NOT NULL \
-                          AND rowid < (SELECT rowid FROM routing_decisions WHERE id = ?3))",
+                        WHERE run_id = ?2 AND verdict IS NOT NULL AND task_kind IN ('review', 'test') \
+                          AND rowid < (SELECT MAX(rowid) FROM routing_decisions \
+                                       WHERE run_id = ?2 AND kind = 'subagent' AND task_kind = 'implement' \
+                                         AND rowid < (SELECT rowid FROM routing_decisions WHERE id = ?3)))",
     )
     .bind(verdict.as_str())
     .bind(run_id)
     .bind(row_id)
     .execute(db)
     .await?;
-    sqlx::query("UPDATE routing_decisions SET verdict = ? WHERE id = ?")
-        .bind(verdict.as_str())
-        .bind(row_id)
-        .execute(db)
-        .await?;
     Ok(())
 }
 
@@ -270,6 +282,47 @@ mod tests {
         let rows = load(&db).await;
         assert_eq!(rows[4].2.as_deref(), Some("fail"), "E");
         assert_eq!(rows[2].2.as_deref(), Some("pass"), "C keeps the earlier verdict");
+    }
+
+    /// Two checks started together after the same work: the FAIL wins in
+    /// either finish order.
+    #[tokio::test]
+    async fn parallel_checks_keep_a_fail_in_either_order() {
+        for (first, second) in [(("t", "Verdict: FAIL"), ("r", "Verdict: PASS")), (("r", "Verdict: PASS"), ("t", "Verdict: FAIL"))] {
+            let db = recorder_db().await;
+            let mut recorder = Recorder::new(&db, "r1", "claude");
+            feed(&mut recorder, &[call("a", "[implement] A"), done("a", "done"), call("r", "[review] R"), call("t", "[test] T")]).await;
+            feed(&mut recorder, &[done(first.0, first.1), done(second.0, second.1)]).await;
+            let rows = load(&db).await;
+            assert_eq!(judged_of(&rows)[0], ("[implement] A", Some("fail")), "{first:?} then {second:?}");
+            assert_eq!(rows[0].4, Outcome::Failure);
+            assert_eq!((rows[1].1.as_deref(), rows[2].1.as_deref()), (Some("pass"), Some("fail")), "each check keeps its own verdict");
+        }
+        // Two PASSes confirm the work; a later check after new work judges only that work.
+        let db = recorder_db().await;
+        let mut recorder = Recorder::new(&db, "r1", "claude");
+        feed(&mut recorder, &[call("a", "[implement] A"), call("r", "[review] R"), call("t", "[test] T"), done("t", "Verdict: PASS"), done("r", "Verdict: PASS")]).await;
+        feed(&mut recorder, &[call("b", "[implement] B"), call("s", "[review] S"), done("s", "Verdict: FAIL")]).await;
+        let rows = load(&db).await;
+        assert_eq!(judged_of(&rows)[0], ("[implement] A", Some("pass")));
+        assert_eq!(judged_of(&rows)[3], ("[implement] B", Some("fail")));
+    }
+
+    /// QO-FR08-04: only a check gives a verdict. An `implement` (or `docs`)
+    /// reply that ends with `Verdict: PASS` judges nothing and does not close
+    /// the window of the next real check.
+    #[tokio::test]
+    async fn a_verdict_from_a_non_check_is_ignored() {
+        let db = recorder_db().await;
+        let mut recorder = Recorder::new(&db, "r1", "claude");
+        feed(&mut recorder, &[call("a", "[implement] A"), done("a", "done"), call("b", "[implement] B"), done("b", "Copied.\nVerdict: PASS")]).await;
+        feed(&mut recorder, &[call("d", "[docs] D"), done("d", "Verdict: PASS")]).await;
+        let rows = load(&db).await;
+        assert!(rows.iter().all(|r| r.1.is_none() && r.2.is_none()), "{rows:?}");
+        assert_eq!(rows[0].4, Outcome::NotCounted);
+        feed(&mut recorder, &[call("r", "[review] R"), done("r", "Verdict: FAIL")]).await;
+        let rows = load(&db).await;
+        assert_eq!(judged_of(&rows)[..2], [("[implement] A", Some("fail")), ("[implement] B", Some("fail"))]);
     }
 
     /// QO-AC78: `[kind] rework:` sends back the nearest earlier work of that
