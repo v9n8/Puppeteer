@@ -1,6 +1,6 @@
 // The desktop Codex context meter composable (useCodexContext): catalog default
 // for the run's own account before a start, override and warning settings, a
-// deliberate pick on a reopened run, and Claude's meter left as it was. Runs the
+// deliberate pick on a reopened run, and Claude's engine-reported window. Runs the
 // real composable over Vue refs; the stores are plain fixtures.
 // Run: node --test src/lib/__tests__/codexContextComposable.test.mjs
 import { test } from 'node:test'
@@ -21,6 +21,7 @@ const { computed, reactive, ref, shallowRef } = await import('vue')
 const { useCodexContext } = await import('../../components/sessions/useCodexContext.ts')
 const { createCodexContext, foldCodexContext } = await import('../codexContext.ts')
 const { parseStreamLogWindow } = await import('../streamEvents.ts')
+const C = await import('./codexContextRuntime/claudeEvents.mjs')
 
 const sol = 'gpt-6.2-sol'
 const astra = 'gpt-6.2-astra'
@@ -134,4 +135,38 @@ test('a Claude run keeps the existing meter and has no Codex reading', () => {
   const f = fixture({ run: { engine: 'claude', model: 'claude-x' }, pick: { engine: 'claude', model: 'claude-x', accountId: null }, live })
   assert.equal(f.meter.codexReading.value, null)
   assert.deepEqual([f.meter.contextTokens.value, f.meter.contextStale.value, f.meter.cacheTtlMs.value], [1200, true, 300_000])
+})
+
+test('a Claude run applies a valid override and clearing restores the session window', () => {
+  let state = createCodexContext({ engine: 'claude' })
+  for (const e of C.measuredTurn('sess-1', C.C2, C.live)) state = foldCodexContext(state, e)
+  const live = reactive({ codexContext: state, contextTokens: C.C2.tokens, contextStale: false, model: C.OPUS })
+  const f = fixture({ run: { engine: 'claude', model: C.OPUS }, pick: { engine: 'claude', model: 'opus', accountId: null }, live })
+  const shown = () => [f.meter.claudeLimit.value.limit, f.meter.claudeLimit.value.source]
+  assert.equal(f.meter.codexReading.value, null)
+  assert.deepEqual(shown(), [400_000, 'session'])
+  f.core.appSettings.settings.context_limit_override = '300000'
+  assert.deepEqual(shown(), [300_000, 'override'])
+  for (const ignored of ['', '0', '-5', '1.5', 'abc']) {
+    f.core.appSettings.settings.context_limit_override = ignored
+    assert.deepEqual(shown(), [400_000, 'session'], JSON.stringify(ignored))
+  }
+  // Before a record, or after the run's model changed, the [1m] pick drives the labelled estimate.
+  f.selection.value = { ...f.selection.value, model: 'opus[1m]' }
+  live.codexContext = foldCodexContext(live.codexContext, C.init('sess-1', C.SONNET))
+  live.model = C.SONNET
+  assert.deepEqual(shown(), [1_000_000, 'estimate'])
+  assert.deepEqual(f.calls, [])
+})
+
+test('a reopened Claude tail without an init keeps its window when the preamble names the starting model', () => {
+  // The run started on Sonnet (the log preamble), moved to Opus, and its tail lost the Opus init.
+  const f = fixture({ run: { engine: 'claude', model: C.SONNET }, pick: { engine: 'claude', model: 'opus', accountId: null } })
+  f.log.viewingLogRunId.value = 'r1'
+  const tail = [C.usage('m-o', C.C3.tokens), C.result(), C.record(C.C3)]
+  const parsed = parseStreamLogWindow(tail.map((e) => JSON.stringify(e)), { seedModel: C.SONNET, contextSelection: { engine: 'claude' } })
+  f.log.historyModel.value = parsed.model
+  f.log.historyCodexContext.value = parsed.codexContext
+  assert.equal(parsed.model, C.SONNET)
+  assert.deepEqual([f.meter.claudeLimit.value.limit, f.meter.claudeLimit.value.source], [1_000_000, 'session'])
 })

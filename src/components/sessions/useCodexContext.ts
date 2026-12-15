@@ -2,6 +2,7 @@ import { computed, watch } from 'vue'
 import { mergeContextModel, meterReading } from '@/lib/contextLimits'
 import { pickCacheTtl } from '@/lib/cacheExpiry'
 import { codexCatalogWindow } from '@/lib/codexCatalogWindow'
+import { EMPTY_CLAUDE_WINDOW, resolveClaudeLimit } from '@/lib/claudeContext'
 import {
   createCodexContext, isCodexContext, mergeCodexHistory, reconcileCodexContext, resolveCodexReading,
 } from '@/lib/codexContext'
@@ -29,13 +30,17 @@ export function useCodexContext(core: ContextCore, log: ContextLog) {
     if (hasHistory) log.historyCodexContext.value = reconcileCodexContext(log.historyCodexContext.value, choice)
   }, { immediate: true, flush: 'sync' })
 
-  const codexReading = computed(() => {
+  // One merged state for both engines: Codex reads its reading, Claude its reported window.
+  const contextState = computed(() => {
     if (!currentRunId.value) return null
     const history = historyForRun.value ? log.historyCodexContext.value : createCodexContext()
     const live = session.value?.codexContext
     const folded = live ? mergeCodexHistory(history, live) : history
-    const state = reconcileCodexContext(folded, metadata.value)
-    if (!isCodexContext(state)) return null
+    return reconcileCodexContext(folded, metadata.value)
+  })
+  const codexReading = computed(() => {
+    const state = contextState.value
+    if (!state || !isCodexContext(state)) return null
     const account = state.accountId !== undefined ? state.accountId : selection.value?.accountId
       ?? (currentRun.value?.codex_account_id || accountDefaults.value.codex)
     const model = state.model ?? metadata.value.model
@@ -52,8 +57,14 @@ export function useCodexContext(core: ContextCore, log: ContextLog) {
     session.value?.model ?? log.historyModel.value ?? currentRun.value?.engine ?? null,
     modelOverride.value,
   ))
+  const claudeLimit = computed(() => codexReading.value ? null : resolveClaudeLimit(
+    contextState.value?.claude ?? EMPTY_CLAUDE_WINDOW,
+    // Not the log preamble's model: that is the run's first model, not its latest.
+    { model: contextModel.value, reported: session.value?.model ?? null, override: appSettings.settings?.context_limit_override },
+  ))
   return {
     codexReading,
+    claudeLimit,
     contextTokens: computed(() => claudeReading.value.tokens),
     contextStale: computed(() => claudeReading.value.stale),
     contextModel,

@@ -15,7 +15,7 @@
 //!     `_puppeteer_turn_failed` (Codex) → a prompt never became a turn; like a
 //!         `result`, it starts the next follow-up waiting, or ends the session.
 //!     `_puppeteer_steered` → the engine took a steer; only now is it logged.
-//!     `_puppeteer_context_usage` → logged for both engines, streamed for Codex.
+//!     `_puppeteer_context_usage` → logged for both engines, streamed if usable.
 //!
 //! Auth: the SDK uses its bundled CLI, which reads the same macOS Keychain login
 //! as `claude` — so runs bill against the user's subscription, no API key.

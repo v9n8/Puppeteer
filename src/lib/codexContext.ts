@@ -1,3 +1,4 @@
+import { EMPTY_CLAUDE_WINDOW, foldClaudeWindow, mergeClaudeWindow, type ClaudeWindow } from './claudeContext'
 import { formatTokensShort } from './contextLimits'
 import { contextLevel, type ContextLevel } from './sessionInfoBar'
 
@@ -9,6 +10,7 @@ interface ContextSelection {
   model?: string | null
 }
 
+/** Also carries the window a Claude run reported. */
 export interface CodexContext {
   selection: ContextSelection
   engine: 'codex' | null
@@ -28,6 +30,7 @@ export interface CodexContext {
   legacyInit: boolean
   /** An init has no account tag. Its first scope confirms a retained reading. */
   accountPending: boolean
+  claude: ClaudeWindow
 }
 
 export function createCodexContext(selection: ContextSelection = {}): CodexContext {
@@ -35,6 +38,7 @@ export function createCodexContext(selection: ContextSelection = {}): CodexConte
     selection, engine: null, accountId: undefined, threadId: null, model: null,
     streamId: null, turnId: null, seq: 0, retired: [],
     tokens: null, limit: null, compacted: false, awaitingScope: false, legacyInit: false, accountPending: false,
+    claude: EMPTY_CLAUDE_WINDOW,
   }
 }
 
@@ -47,12 +51,15 @@ function clearReading(state: CodexContext): CodexContext {
   return { ...state, tokens: null, limit: null, compacted: false }
 }
 
-export function reconcileCodexContext(state: CodexContext, update: ContextSelection): CodexContext {
-  const selection = { ...state.selection, ...update }
-  const prev = state.selection
+export function reconcileCodexContext(current: CodexContext, update: ContextSelection): CodexContext {
+  const selection = { ...current.selection, ...update }
+  const prev = current.selection
   if (selection.engine === prev.engine && selection.accountId === prev.accountId
-    && selection.accountChoice === prev.accountChoice && selection.threadId === prev.threadId && selection.model === prev.model) return state
-  const changed = (prev.engine && selection.engine && prev.engine !== selection.engine)
+    && selection.accountChoice === prev.accountChoice && selection.threadId === prev.threadId && selection.model === prev.model) return current
+  const switched = prev.engine && selection.engine && prev.engine !== selection.engine
+  // A Claude window never survives an engine switch.
+  const state = switched && current.claude !== EMPTY_CLAUDE_WINDOW ? { ...current, claude: EMPTY_CLAUDE_WINDOW } : current
+  const changed = switched
     || (selection.engine && selection.engine !== 'codex' && state.engine === 'codex')
     || (selection.accountId !== undefined && ((prev.accountId !== undefined && selection.accountId !== prev.accountId)
       || (state.accountId !== undefined && selection.accountId !== state.accountId)))
@@ -150,10 +157,13 @@ function foldCompact(state: CodexContext, record: Record<string, unknown>): Code
   return { ...state, engine: 'codex', streamId, threadId, turnId, seq, compacted: true }
 }
 
-export function foldCodexContext(state: CodexContext, event: unknown): CodexContext {
-  if (!event || typeof event !== 'object' || Array.isArray(event)) return state
+export function foldCodexContext(current: CodexContext, event: unknown): CodexContext {
+  if (!event || typeof event !== 'object' || Array.isArray(event)) return current
   const record = event as Record<string, unknown>
   const taggedEngine = engineOf(record.engine)
+  const foldsClaude = current.selection.engine === 'claude' || (!current.selection.engine && !isCodexContext(current))
+  const claude = foldsClaude ? foldClaudeWindow(current.claude, record) : current.claude
+  const state = claude === current.claude ? current : { ...current, claude }
   if (state.selection.engine === 'claude' || taggedEngine === 'claude') return state
   if (record.type === '_puppeteer_fork') {
     return {
@@ -174,6 +184,12 @@ export function foldCodexContext(state: CodexContext, event: unknown): CodexCont
 /** Combine a tail with the run's live state even when chat entries did not overlap. */
 export function mergeCodexHistory(history: CodexContext, live: CodexContext): CodexContext {
   const past = reconcileCodexContext(history, live.selection)
+  const merged = mergeReading(past, live)
+  const claude = mergeClaudeWindow(past.claude, live.claude)
+  return merged.claude === claude ? merged : { ...merged, claude }
+}
+
+function mergeReading(past: CodexContext, live: CodexContext): CodexContext {
   if (live.awaitingScope || live.selection.engine === 'claude') return live
   if (!live.threadId && live.engine === null) return past
   if (live.streamId && past.retired.includes(live.streamId)) return past

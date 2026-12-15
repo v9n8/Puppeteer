@@ -424,6 +424,7 @@
       "unknownLimit": "Unknown limit",
       "catalog": "Catalog default",
       "override": "Manual override",
+      "estimated": "Estimated from model name",
       "phoneWarnLine": "Warns from {pct}%.",
       "staleLine": "Re-measuring after /compact: this is an estimate until the next reply.",
       "warnLine": "Warns from {pct}% (Settings › Limits).",

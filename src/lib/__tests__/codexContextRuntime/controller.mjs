@@ -28,12 +28,12 @@ export function modelOptionsFrame() {
   }
 }
 
-export const runInfo = (id, status = 'done') => ({
+export const runInfo = (id, status = 'done', engine = 'codex') => ({
   id, project_id: PROJECT, project_name: 'Fixture project', title: `Fixture ${id}`, type: 'session', status,
-  engine: 'codex', created_at: '2026-12-15T00:00:00Z',
+  engine, created_at: '2026-12-15T00:00:00Z',
 })
-export const runMeta = (id, model, account) => ({
-  kind: 'run_meta', run_id: id, engine: 'codex', model, permission_mode: '', claude_account_id: null,
+export const runMeta = (id, model, account, engine = 'codex') => ({
+  kind: 'run_meta', run_id: id, engine, model, permission_mode: '', claude_account_id: null,
   codex_account_id: account,
 })
 /** A run's log replayed as history, split in two batches like a long log. */

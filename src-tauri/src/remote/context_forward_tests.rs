@@ -11,6 +11,11 @@ mod context {
         })
     }
 
+    fn claude_live() -> Value {
+        json!({"type":"context_usage", "engine":"claude", "model":"claude-opus-5-5",
+            "maxTokens":400000})
+    }
+
     async fn check_stream(multi: bool) {
         let (host, ctrl) = RoomSession::test_pair();
         let bus = RemoteBus::new();
@@ -46,12 +51,15 @@ mod context {
                     break;
                 }
             }
-            publish(if multi { "r_closed" } else { "r_open" }, sample(2, 999));
+            let forbidden = if multi { "r_closed" } else { "r_open" };
+            publish(forbidden, claude_live());
+            publish(forbidden, sample(2, 999));
             let done = json!({"type":"result","subtype":"success"});
-            for event in [sample(2, 112660), sample(3, 92238), done.clone()] {
+            let stream = [claude_live(), sample(2, 112660), sample(3, 92238), done];
+            for event in stream.clone() {
                 publish(allowed, event);
             }
-            for event in [sample(2, 112660), sample(3, 92238), done] {
+            for event in stream {
                 assert_eq!(open(rx.recv().await.unwrap()), expected(event));
             }
         })
@@ -76,7 +84,12 @@ mod context {
         let (host, ctrl) = RoomSession::test_pair();
         let (tx, mut rx) = crate::remote::outbound::channel();
         let path = temp_log("context");
+        let claude = json!({"type":"context_usage", "engine":"claude",
+            "model":"claude-opus-5-5", "totalTokens":142230, "maxTokens":400000,
+            "categories":{"autocompact_buffer":33000}, "mcpToolCount":0, "mcpTools":[],
+            "memoryFiles":{"count":0, "tokens":0}});
         let lines = [
+            claude.to_string(),
             sample(2, 112660).to_string(),
             sample(3, 92238).to_string(),
             json!({"type":"result","usage":{"input_tokens":861731}}).to_string(),

@@ -424,6 +424,7 @@
       "unknownLimit": "Chưa rõ giới hạn",
       "catalog": "Mặc định từ danh mục",
       "override": "Giới hạn đặt tay",
+      "estimated": "Ước tính theo tên Model",
       "phoneWarnLine": "Cảnh báo từ {pct}%.",
       "staleLine": "Đang đo lại sau /compact: số này là ước tính cho tới lượt trả lời kế tiếp.",
       "warnLine": "Cảnh báo từ {pct}% (Cài đặt › Giới hạn).",

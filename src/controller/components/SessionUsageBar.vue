@@ -10,6 +10,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { codexReadingLabels, type CodexReading } from '@/lib/codexContext'
+import { claudeSourceLabel, type ClaudeLimit } from '@/lib/claudeContext'
 import { resolveContextLimit, formatTokensShort } from '@/lib/contextLimits'
 import type { RateLimitWindows } from '@/stores/liveRuns'
 import type { UsageInfo } from '../runStore'
@@ -18,6 +19,8 @@ const props = defineProps<{
   /** Context-window occupancy in tokens (0 = nothing yet). */
   tokens: number
   codexReading: CodexReading | null
+  /** Claude's limit: the window its engine reported, else the model-name estimate. */
+  claudeLimit?: ClaudeLimit | null
   /** Model id from system.init (resolves the context limit). */
   model: string | null
   /** Engine id from the composer selection (`claude` | `codex`). */
@@ -31,7 +34,8 @@ const props = defineProps<{
 const { t } = useI18n()
 const WARN_PERCENT = 80
 
-const limit = computed(() => resolveContextLimit(props.model, null))
+const limit = computed(() => props.claudeLimit?.limit ?? resolveContextLimit(props.model, null))
+const claudeSource = computed(() => props.claudeLimit ? claudeSourceLabel(props.claudeLimit, t) : '')
 const ratio = computed(() => (limit.value > 0 ? props.tokens / limit.value : 0))
 const percent = computed(() => Math.min(100, Math.round(ratio.value * 100)))
 const isWarn = computed(() => percent.value >= WARN_PERCENT)
@@ -109,6 +113,7 @@ const show = computed(() => !!props.codexReading || props.tokens > 0 || !!fiveHo
         />
       </div>
       <span class="font-mono shrink-0 tabular-nums" :class="textClass">{{ percent }}%</span>
+      <span v-if="claudeSource" class="shrink-0 text-muted-foreground">{{ claudeSource }}</span>
     </template>
 
     <!-- claude.ai 5-hour window -->

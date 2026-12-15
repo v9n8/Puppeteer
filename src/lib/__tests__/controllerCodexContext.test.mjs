@@ -1,7 +1,7 @@
 // Remote controller: the Codex context meter folds only run-scoped stream and
 // history frames, keeps each run's account, survives history before run_meta and
 // a reconnect, and keeps the phone's own policy (no override, warns from 80%).
-// Claude runs keep their existing meter.
+// Claude runs take the window their engine reports (no override either).
 // Run: node --test src/lib/__tests__/controllerCodexContext.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -21,6 +21,7 @@ register('data:text/javascript,' + encodeURIComponent(`
 `))
 const { createRunStore } = await import('../../controller/runStore.ts')
 const { parseStreamPayload } = await import('../../controller/protocol.ts')
+const C = await import('./codexContextRuntime/claudeEvents.mjs')
 
 const sol = 'gpt-6.2-sol'
 const astra = 'gpt-6.2-astra'
@@ -180,4 +181,80 @@ test('a Claude run keeps the existing meter', () => {
   assert.ok(store.state.runs.c1.contextTokens > 0)
   store.apply(stream('c1', { type: 'system', subtype: 'compact_boundary' }))
   assert.equal(store.state.runs.c1.contextTokens, 0)
+})
+
+function claudeStore(runId = 'c1') {
+  const store = createRunStore()
+  store.apply(frame({ kind: 'run_list', runs: [runRow(runId, 'claude', 'running')] }))
+  store.apply(meta(runId, { engine: 'claude', model: 'opus', permission_mode: '' }))
+  return store
+}
+const claudeShown = (store, runId = 'c1') => {
+  const run = store.state.runs[runId]
+  const { limit, source } = store.claudeLimitFor(runId, run.model)
+  return { tokens: run.contextTokens, limit, source }
+}
+
+test('a Claude run takes the reported window live and from history', () => {
+  const store = claudeStore()
+  const turn = C.measuredTurn('sess-1', C.C2, C.live)
+  for (const e of turn.slice(0, 3)) store.apply(stream('c1', e))
+  assert.deepEqual(claudeShown(store), { tokens: C.C2.tokens, limit: 200_000, source: 'estimate' })
+  store.apply(stream('c1', turn[3]))
+  assert.deepEqual(claudeShown(store), { tokens: C.C2.tokens, limit: 400_000, source: 'session' })
+  assert.equal(store.codexReadingFor('c1', null, 'claude', ''), null)
+  // The finished run's log, reopened: the full record line replays to the same window.
+  const reopened = claudeStore('c2')
+  reopened.apply(history('c2', C.measuredTurn('sess-2', C.C2)))
+  assert.deepEqual(claudeShown(reopened, 'c2'), { tokens: C.C2.tokens, limit: 400_000, source: 'session' })
+  // A model change live drops it until the new model reports.
+  store.apply(stream('c1', C.init('sess-1', C.SONNET)))
+  assert.deepEqual([claudeShown(store).limit, claudeShown(store).source], [200_000, 'estimate'])
+  store.apply(stream('c1', C.live(C.C2)))
+  assert.equal(claudeShown(store).source, 'estimate', 'a late record for the old model')
+  store.apply(stream('c1', C.live(C.C4)))
+  assert.deepEqual([claudeShown(store).limit, claudeShown(store).source], [200_000, 'session'])
+})
+
+test('the phone ignores the override for Claude', () => {
+  const store = claudeStore()
+  for (const e of C.measuredTurn('sess-1', C.C2, C.live)) store.apply(stream('c1', e))
+  // The store has no override input: the reported window always applies on the phone.
+  assert.equal(store.claudeLimitFor.length, 2)
+  assert.deepEqual(claudeShown(store), { tokens: C.C2.tokens, limit: 400_000, source: 'session' })
+  assert.equal(store.claudeLimitFor('missing', C.OPUS), null)
+})
+
+test('Claude compact resets occupancy and keeps the limit', () => {
+  const store = claudeStore()
+  for (const e of C.measuredTurn('sess-1', C.C2, C.live)) store.apply(stream('c1', e))
+  store.apply(stream('c1', C.compact(C.POST_COMPACT)))
+  assert.deepEqual(claudeShown(store), { tokens: 0, limit: 400_000, source: 'session' })
+  store.apply(stream('c1', C.usage('m-next', 30_000)))
+  assert.deepEqual(claudeShown(store), { tokens: 30_000, limit: 400_000, source: 'session' })
+})
+
+test('reopening a Claude run takes the window from the log, not the one kept from before', () => {
+  const store = claudeStore()
+  // Opened on Opus with C2, then closed: no live events reach the phone meanwhile.
+  store.apply(history('c1', C.measuredTurn('sess-1', C.C2)))
+  assert.deepEqual(claudeShown(store), { tokens: C.C2.tokens, limit: 400_000, source: 'session' })
+  // Reopened after the run moved to Sonnet and reported its own window.
+  const moved = [...C.measuredTurn('sess-1', C.C2), C.init('sess-1', C.SONNET), C.usage('m-s', C.C4.tokens, C.SONNET), C.result(), C.record(C.C4)]
+  store.apply(history('c1', moved))
+  assert.deepEqual(claudeShown(store), { tokens: C.C4.tokens, limit: 200_000, source: 'session' })
+  // Same model, another window in the log (1M): the log wins too.
+  store.apply(history('c1', [...C.measuredTurn('sess-1', C.C2), C.init('sess-1'), C.record(C.C3)]))
+  assert.deepEqual(claudeShown(store), { tokens: C.C2.tokens, limit: 1_000_000, source: 'session' })
+})
+
+test('a late record folded while history loads does not beat the log model', () => {
+  const store = claudeStore()
+  store.apply(history('c1', C.measuredTurn('sess-1', C.C2)))
+  // Reopen: the first batch arrives, then a late Opus record, then the rest ending on Sonnet.
+  const log = [...C.measuredTurn('sess-1', C.C2), C.init('sess-1', C.SONNET), C.usage('m-s', C.C4.tokens, C.SONNET)]
+  store.apply(history('c1', log.slice(0, 2), false))
+  store.apply(stream('c1', C.live(C.C2)))
+  store.apply(history('c1', log.slice(2)))
+  assert.deepEqual(claudeShown(store), { tokens: C.C4.tokens, limit: 200_000, source: 'estimate' })
 })

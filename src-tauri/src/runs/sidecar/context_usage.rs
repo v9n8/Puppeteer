@@ -1,4 +1,4 @@
-//! Codex measurements use the transcript route without becoming raw SDK events.
+//! Context measurements use the transcript route without becoming raw SDK events.
 use super::*;
 use crate::remote::{RemoteBus, RemoteRunEvent};
 use serde_json::json;
@@ -61,6 +61,20 @@ pub(super) fn record(event: &Value, engine: &str, account: Option<&str>) -> Opti
     }))
 }
 
+/// What desktop and Remote Control receive live. The log keeps the full record; a Claude
+/// record is streamed only when it names its model and window, the two fields the meter
+/// reads, so MCP tool and memory names stay in the log.
+fn live(record: &Value, engine: &str) -> Option<Value> {
+    match engine {
+        "codex" => Some(record.clone()),
+        "claude" => Some(json!({
+            "type": "context_usage", "engine": engine,
+            "model": id(&record["model"])?, "maxTokens": positive(&record["maxTokens"])?,
+        })),
+        _ => None,
+    }
+}
+
 pub(super) async fn deliver(
     event: &Value,
     engine: &str,
@@ -76,15 +90,16 @@ pub(super) async fn deliver(
     };
     tracing::info!(target: "puppeteer::context_usage", %run_id, usage = %record);
     append_log(log, &format!("{record}\n")).await;
-    if engine == "codex" {
-        if let Some(bus) = bus {
-            bus.publish(RemoteRunEvent::Event {
-                run_id: run_id.to_owned(),
-                event: record.clone(),
-            });
-        }
-        desktop(&record);
+    let Some(live) = live(&record, engine) else {
+        return;
+    };
+    if let Some(bus) = bus {
+        bus.publish(RemoteRunEvent::Event {
+            run_id: run_id.to_owned(),
+            event: live.clone(),
+        });
     }
+    desktop(&live);
 }
 
 #[cfg(test)]
@@ -167,6 +182,77 @@ mod tests {
         );
     }
 
+    fn claude(model: Value, limit: Value) -> Value {
+        json!({
+            "type": "_puppeteer_context_usage", "model": model, "totalTokens": 142230,
+            "maxTokens": limit, "categories": {"autocompact_buffer": 33000},
+            "mcpToolCount": 1, "mcpTools": [{"name": "synthetic_tool"}],
+            "memoryFiles": {"count": 0, "tokens": 0},
+        })
+    }
+
+    #[tokio::test]
+    async fn claude_window_reaches_log_desktop_and_bus_once() {
+        let bus = RemoteBus::new();
+        let mut rx = bus.subscribe();
+        let log = Arc::new(TokioMutex::new(LogBuf::new()));
+        let mut desktop = Vec::new();
+        let event = claude(json!("claude-opus-5-5"), json!(400000));
+        deliver(&event, "claude", None, "r", &log, Some(&bus), |v| {
+            desktop.push(v.clone())
+        })
+        .await;
+        // The log line stays the full tagged record; the reserved buffer is not subtracted.
+        let full = record(&event, "claude", None).unwrap();
+        assert_eq!(full["mcpTools"], json!([{"name": "synthetic_tool"}]));
+        assert_eq!(log.lock().await.pending(), format!("{full}\n"));
+        let expected = json!({"type":"context_usage","engine":"claude",
+            "model":"claude-opus-5-5","maxTokens":400000});
+        assert_eq!(desktop, [expected.clone()]);
+        let RemoteRunEvent::Event { run_id, event } = rx.try_recv().unwrap() else {
+            panic!("expected transcript")
+        };
+        assert_eq!((run_id.as_str(), event), ("r", expected));
+        assert!(rx.is_empty());
+    }
+
+    #[tokio::test]
+    async fn claude_records_without_a_usable_window_stay_log_only() {
+        let bus = RemoteBus::new();
+        let mut rx = bus.subscribe();
+        let log = Arc::new(TokioMutex::new(LogBuf::new()));
+        let opus = json!("claude-opus-5-5");
+        let mut events: Vec<Value> = [
+            json!(null),
+            json!(0),
+            json!(-1),
+            json!(1.5),
+            json!("400000"),
+            json!(9007199254740992_u64),
+        ]
+        .into_iter()
+        .map(|limit| claude(opus.clone(), limit))
+        .collect();
+        let mut missing = claude(opus, json!(1));
+        missing.as_object_mut().unwrap().remove("maxTokens");
+        events.push(missing);
+        events.push(claude(json!(" "), json!(400000)));
+        let mut unnamed = claude(json!(null), json!(400000));
+        unnamed.as_object_mut().unwrap().remove("model");
+        events.push(unnamed);
+        let mut expected = String::new();
+        for event in &events {
+            deliver(event, "claude", None, "r", &log, Some(&bus), |_| {
+                panic!("log only")
+            })
+            .await;
+            expected.push_str(&format!("{}\n", record(event, "claude", None).unwrap()));
+        }
+        assert!(rx.is_empty());
+        assert_eq!(log.lock().await.pending(), expected);
+        assert!(rx.try_recv().is_err());
+    }
+
     #[test]
     fn partial_samples_and_empty_scopes_keep_explicit_nulls() {
         let normalize = |event: &Value| record(event, "codex", None);
@@ -245,5 +331,52 @@ mod tests {
         assert_eq!(rows[0], rows[1]);
         assert_eq!(rows[2], rows[3]);
         assert_eq!(json!(guard().await.unwrap()), json!(before));
+    }
+
+    #[tokio::test]
+    async fn claude_measurement_is_not_turn_usage() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        let measurement = record(
+            &claude(json!("claude-opus-5-5"), json!(400000)),
+            "claude",
+            None,
+        )
+        .unwrap();
+        let result = json!({"type":"result","usage":{"input_tokens":142099,
+            "output_tokens":31,"cache_read_input_tokens":100}});
+        let insert = |run: &'static str, value: Value| {
+            let db = db.clone();
+            async move {
+                insert_usage_from_result(
+                    &db,
+                    run,
+                    "p",
+                    "project",
+                    "claude",
+                    Some("claude-opus-5-5"),
+                    &value,
+                    "c",
+                )
+                .await
+            }
+        };
+        assert!(!insert("with", measurement).await);
+        for run in ["with", "without"] {
+            assert!(insert(run, result.clone()).await);
+        }
+        let rows = sqlx::query_as::<_, (String, i64, f64)>(
+            "SELECT run_id, total_tokens, cost_usd FROM run_usage ORDER BY run_id",
+        )
+        .fetch_all(&db)
+        .await
+        .unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!((rows[0].1, rows[0].2), (rows[1].1, rows[1].2));
+        assert_eq!(rows[0].1, 142230);
     }
 }

@@ -679,6 +679,8 @@ const contextTokens = computed(() => codexReading.value ? 0 : runView.value?.con
 const contextModel = computed(() =>
   mergeContextModel(runView.value?.model ?? null, store.state.runMeta.model),
 )
+const claudeLimit = computed(() => runId.value && !codexReading.value
+  ? store.claudeLimitFor(runId.value, contextModel.value) : null)
 const rateLimit = computed(() => runView.value?.rateLimit ?? null)
 const usage = computed(() => runView.value?.usage ?? null)
 // Subscription plan-usage badges (Claude + Codex), pushed by the Host.
@@ -1035,6 +1037,7 @@ function onRequestFiles(): void {
     :context-tokens="contextTokens"
     :context-model="contextModel"
     :codex-reading="codexReading"
+    :claude-limit="claudeLimit"
     :rate-limit="rateLimit"
     :usage="usage"
     :claude-budget="claudeBudget"

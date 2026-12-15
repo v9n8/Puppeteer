@@ -17,6 +17,7 @@ import {
   resolveCodexReading, type CodexContext,
 } from '@/lib/codexContext'
 import { codexCatalogWindow } from '@/lib/codexCatalogWindow'
+import { EMPTY_CLAUDE_WINDOW, resolveClaudeLimit } from '@/lib/claudeContext'
 import type { PickerSelection } from './sessionPicker'
 import {
   applyStreamEvent,
@@ -501,6 +502,12 @@ export function createRunStore() {
     return resolveCodexReading(stateForRun, { catalog: codexCatalogWindow(state.modelSources, account, model) })
   }
 
+  /** The phone applies no override: the window the engine reported, else the model-name estimate. */
+  function claudeLimitFor(runId: string, contextModel: string | null) {
+    const run = state.runs[runId]
+    return run ? resolveClaudeLimit(run.codexContext.claude, { model: contextModel, reported: run.model }) : null
+  }
+
   function applyHistory(runId: string, lines: string[], done: boolean): void {
     const run = ensureRun(runId)
     // A fresh history stream (first batch after a (re)connect) resets the run so
@@ -510,6 +517,8 @@ export function createRunStore() {
       run.toolIndex = new Map()
       run.historyBuffer = []
       run.historyDone = false
+      // The phone saw nothing while the run was closed: the log decides the Claude window.
+      run.codexContext = { ...run.codexContext, claude: EMPTY_CLAUDE_WINDOW }
     }
     run.historyBuffer.push(...lines)
     if (!done) return
@@ -683,5 +692,6 @@ export function createRunStore() {
     clearNotice,
     reset,
     codexReadingFor,
+    claudeLimitFor,
   }
 }

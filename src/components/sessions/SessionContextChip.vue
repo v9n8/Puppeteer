@@ -6,11 +6,14 @@
 // After /compact, until a reply measures again, the figure is dimmed with a
 // "~" and the popover says it is re-measuring (RT-09).
 // Codex keeps the number when narrow: with an unknown operand there is no bar.
+// Claude divides by the window its engine reported; before one, by the model-name
+// estimate, which says so.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { FoldVertical } from 'lucide-vue-next'
 import { DropdownMenu, DropdownItem } from '@/components/ui'
-import { formatTokensShort, resolveContextLimit } from '@/lib/contextLimits'
+import { formatTokensShort } from '@/lib/contextLimits'
+import { claudeSourceLabel } from '@/lib/claudeContext'
 import { codexReadingLabels } from '@/lib/codexContext'
 import { contextLevel } from '@/lib/sessionInfoBar'
 import { useAppSettingsStore } from '@/stores/appSettings'
@@ -20,7 +23,7 @@ import { useRunSession } from './useRunSession'
 const { t } = useI18n()
 const appSettings = useAppSettingsStore()
 const {
-  contextTokens, contextStale, contextModel, codexReading, currentStatus,
+  contextTokens, contextStale, claudeLimit, codexReading, currentStatus,
   sendSlashCommand, sendingFollowUp, editingMessage,
 } = useRunSession()
 
@@ -28,10 +31,7 @@ const warnPercent = computed(() => {
   const v = Number(appSettings.settings?.context_warn_percent)
   return Number.isFinite(v) && v > 0 ? v : 80
 })
-const limit = computed(() => {
-  const override = Number(appSettings.settings?.context_limit_override)
-  return resolveContextLimit(contextModel.value, Number.isFinite(override) ? override : null)
-})
+const limit = computed(() => claudeLimit.value?.limit ?? 0)
 const rawPercent = computed(() => (limit.value > 0 ? (contextTokens.value / limit.value) * 100 : 0))
 const percent = computed(() => codexReading.value
   ? codexReading.value.percent : Math.min(100, Math.round(rawPercent.value)))
@@ -46,14 +46,17 @@ const textClass = computed(() =>
   level.value === 'over' ? 'text-destructive' : level.value === 'warn' ? 'text-warning' : '',
 )
 const labels = computed(() => codexReading.value ? codexReadingLabels(codexReading.value, t) : ({
-  source: '',
+  source: claudeLimit.value ? claudeSourceLabel(claudeLimit.value, t) : '',
   used: formatTokensShort(contextTokens.value),
   limit: formatTokensShort(limit.value),
   pct: percent.value,
 }))
 const heading = computed(() => t(percent.value === null ? 'run.infoBar.context.partial' : 'run.infoBar.context.heading', labels.value))
 const title = computed(() => {
-  if (!codexReading.value) return t(stale.value ? 'run.infoBar.context.titleStale' : 'run.infoBar.context.title', labels.value)
+  if (!codexReading.value) {
+    const title = t(stale.value ? 'run.infoBar.context.titleStale' : 'run.infoBar.context.title', labels.value)
+    return [title, labels.value.source].filter(Boolean).join(' · ')
+  }
   return [heading.value, labels.value.source, stale.value ? t('run.infoBar.context.staleLine') : ''].filter(Boolean).join(' · ')
 })
 </script>
