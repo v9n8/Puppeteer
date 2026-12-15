@@ -9,7 +9,7 @@
 // engine refused comes back as 'returned', for the caller to give it back.
 import type { Ref } from 'vue'
 import { quoteInput, type DraftQuote } from '@/lib/quote'
-import type { SteerOutcome } from '@/lib/steerReturn'
+import type { SteerAck } from '@/lib/steerReturn'
 import type { ImageAttachment, StreamEntry } from '@/lib/streamEvents'
 
 /** How long a session the backend reports ended may take to tell this window it is done. */
@@ -24,7 +24,10 @@ export interface ComposerDeliveryDeps {
   }
   currentRunId: Ref<string | null>
   runsStore: {
-    steerRun(runId: string, content: string, images?: ImageAttachment[], override?: boolean, steerId?: string): Promise<SteerOutcome>
+    steerRun(
+      runId: string, content: string, images?: ImageAttachment[], override?: boolean, steerId?: string,
+      quotes?: { set: string; items: ReturnType<typeof quoteInput>[] },
+    ): Promise<SteerAck>
     sendUserMessage(
       runId: string, content: string, images?: ImageAttachment[], override?: boolean,
       quotes?: { set: string; items: ReturnType<typeof quoteInput>[] },
@@ -94,29 +97,56 @@ export function useComposerDelivery(deps: ComposerDeliveryDeps) {
   async function deliver(id: string, msg: Delivery): Promise<'sent' | 'returned'> {
     const { prompt, images, quotes, override, sent } = msg
     let running = msg.running
-    if (msg.steer && running) {
-      // No turn of its own, so no snapshot and no "Rewind to here".
-      const outcome = await runsStore.steerRun(id, prompt, images, override, msg.steerId)
-      if (outcome === 'steered') return 'sent'
-      // Never replayed as a turn of its own behind the user's back.
-      if (outcome === 'refused') {
-        dropEcho(id, sent)
-        return 'returned'
-      }
-      if (outcome === 'ended') {
-        await untilNotRunning(id, ENDED_WAIT_MS)
-        // A resume takes this composer's picks, which belong to the run now on screen.
-        if (deps.currentRunId.value !== id) {
-          dropEcho(id, sent)
-          return 'returned'
-        }
-        running = false
-      }
-    }
+    // One set per message, minted before it goes out: its cards show at once, a
+    // steer carries it to the backend, and a follow-up after a declined steer
+    // persists it (a declined steer saved nothing under it).
     const quoteSet = quotes.length ? crypto.randomUUID() : null
+    const items = quoteSet ? { set: quoteSet, items: quotes.map(quoteInput) } : undefined
     if (quoteSet && sent.kind === 'user') {
       sent.quoteSet = quoteSet
       deps.noteSentQuotes(id, quoteSet, quotes)
+    }
+    // Nothing was logged for a message that comes back: its echo and cards go.
+    const giveBack = () => {
+      dropEcho(id, sent)
+      if (quoteSet) void deps.loadQuotes(id)
+      return 'returned' as const
+    }
+    if (msg.steer && running) {
+      if (sent.kind === 'user' && msg.steerId) sent.steerId = msg.steerId
+      // No turn of its own, so no snapshot and no "Rewind to here".
+      const ack = await runsStore.steerRun(id, prompt, images, override, msg.steerId, items)
+      if (ack.outcome === 'steered') {
+        if (sent.kind === 'user') {
+          if (ack.steerId) sent.steerId = ack.steerId
+          // The set its log record names; none when the quotes were not saved:
+          // the text with its blockquote stays readable. Once the record's echo
+          // merged, it is the truth (it drops the set itself when it names none).
+          if (ack.quoteSet) sent.quoteSet = ack.quoteSet
+          else if (sent.echoPending) delete sent.quoteSet
+        }
+        if (quoteSet) void deps.loadQuotes(id)
+        return 'sent'
+      }
+      // Never replayed as a turn of its own behind the user's back.
+      if (ack.outcome === 'refused') {
+        // The record of a steer accepted at the timeout may have merged already:
+        // the engine took it, so it is delivered and its entry stays. Giving the
+        // draft back would requeue it after the late-steer event withdrew its copy.
+        if (sent.kind === 'user' && !sent.echoPending) {
+          if (quoteSet) void deps.loadQuotes(id)
+          return 'sent'
+        }
+        return giveBack()
+      }
+      if (ack.outcome === 'ended') {
+        await untilNotRunning(id, ENDED_WAIT_MS)
+        // A resume takes this composer's picks, which belong to the run now on screen.
+        if (deps.currentRunId.value !== id) return giveBack()
+        running = false
+      }
+      // It goes on as a follow-up, which is matched by its text, not a steer id.
+      if (sent.kind === 'user') delete sent.steerId
     }
     if (!running) {
       // A refused resume (a model no longer offered, a changed selection) sent
@@ -126,9 +156,7 @@ export function useComposerDelivery(deps: ComposerDeliveryDeps) {
         throw e
       })
     }
-    const turn = await runsStore.sendUserMessage(
-      id, prompt, images, override, quoteSet ? { set: quoteSet, items: quotes.map(quoteInput) } : undefined,
-    )
+    const turn = await runsStore.sendUserMessage(id, prompt, images, override, items)
     if (running) live.noteTurnSent(id)
     // The snapshot turn it was logged under: "Rewind to here" finds it by this.
     if (turn !== null && sent.kind === 'user') sent.turn = turn

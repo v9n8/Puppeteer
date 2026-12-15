@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  composerEmptyBesides, isRunningNow, parseSteerOutcome, returnedDraft, returnPlace, unsentSteer,
+  composerEmptyBesides, isRunningNow, parseSteerAck, parseSteerOutcome, returnedDraft, returnPlace, unsentSteer,
 } from '../steerReturn.ts'
 
 test('parseSteerOutcome accepts the four answers of steer_run', () => {
@@ -13,6 +13,22 @@ test('parseSteerOutcome accepts the four answers of steer_run', () => {
 
 test('parseSteerOutcome throws on anything else, so the send reads as failed', () => {
   for (const v of [undefined, null, '', 'taken', 1, {}]) assert.throws(() => parseSteerOutcome(v), /steer outcome/)
+})
+
+test('parseSteerAck reads the object answer: outcome, the steer id and the quote set its record names', () => {
+  assert.deepEqual(parseSteerAck({ outcome: 'steered', steer_id: 's-1', quote_set: 'set-1' }), { outcome: 'steered', steerId: 's-1', quoteSet: 'set-1' })
+  assert.deepEqual(parseSteerAck({ outcome: 'refused', steer_id: 's-2', quote_set: null }), { outcome: 'refused', steerId: 's-2', quoteSet: null })
+  assert.deepEqual(parseSteerAck({ outcome: 'no_turn' }), { outcome: 'no_turn', steerId: undefined, quoteSet: null })
+  assert.equal(parseSteerAck({ outcome: 'steered', steer_id: '', quote_set: '' }).steerId, undefined)
+  assert.equal(parseSteerAck({ outcome: 'steered', steer_id: '', quote_set: '' }).quoteSet, null)
+})
+
+test('parseSteerAck still takes the bare outcome string of an older backend: no set', () => {
+  for (const v of ['steered', 'no_turn', 'ended', 'refused']) assert.deepEqual(parseSteerAck(v), { outcome: v, steerId: undefined, quoteSet: null })
+})
+
+test('parseSteerAck throws on a malformed answer, so the send reads as failed', () => {
+  for (const v of [undefined, null, '', 'taken', 1, {}, { outcome: 'taken' }, { steer_id: 's' }, []]) assert.throws(() => parseSteerAck(v), /steer outcome/)
 })
 
 test('returnPlace: the composer only for a composer message, this run on screen, nothing new typed', () => {

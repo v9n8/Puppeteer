@@ -16,6 +16,7 @@ use serde_json::Value;
 use tokio::sync::{oneshot, Mutex};
 
 use crate::runs::generation::RegistryGen;
+use crate::runs::steer_quotes::{self, Logged};
 use crate::runs::{LogBuf, RunRegistry, TurnGate};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +45,7 @@ pub fn expect(gate: &mut TurnGate, id: &str) -> oneshot::Receiver<SteerVerdict> 
 pub async fn forget(registry: &RunRegistry, run_id: &str, id: &str) {
     if let Some(handle) = registry.lock().await.get_mut(run_id) {
         handle.turn_gate.steer_waiters.remove(id);
+        crate::runs::steer_quotes::forget(&mut handle.turn_gate, id);
     }
 }
 
@@ -84,9 +86,11 @@ async fn wait_for(rx: &mut oneshot::Receiver<SteerVerdict>, limit: Duration) -> 
 
 /// A sidecar's verdict line, from the drain of run generation `generation`. A
 /// taken steer is logged now, not when sent, so a refused one never reads as
-/// delivered. Its waiter, if any, is told; else the steer no one waits for
-/// is settled (`steer_unwaited`). Returns the id of a timed-out steer the
-/// engine took after all, for the drain to report as delivered late.
+/// delivered; its quotes are saved first and named on the record
+/// (`steer_quotes`), and a repeated report for its id logs nothing. Its
+/// waiter, if any, is told; else the steer no one waits for is settled
+/// (`steer_unwaited`). Returns the id of a timed-out steer the engine took
+/// after all, for the drain to report as delivered late.
 pub async fn on_report(
     registry: &RunRegistry,
     run_id: &str,
@@ -95,12 +99,23 @@ pub async fn on_report(
     taken: bool,
     report: &Value,
 ) -> Option<String> {
-    if taken {
-        log_buf.lock().await.push_str(&crate::commands::runs::steered_log_line(report));
-    }
-    let id = report.get("id").and_then(|i| i.as_str())?;
+    let id = report.get("id").and_then(|i| i.as_str());
+    let named = if taken {
+        match steer_quotes::log_taken(registry, run_id, generation, log_buf, id, report).await {
+            Logged::Repeat => return None,
+            Logged::Line(set) => set,
+        }
+    } else {
+        None
+    };
+    let id = id?;
     let mut reg = registry.lock().await;
     let gate = &mut reg.own_mut(run_id, generation)?.turn_gate;
+    if taken {
+        steer_quotes::note_named(gate, id, named);
+    } else {
+        steer_quotes::forget(gate, id);
+    }
     match gate.steer_waiters.remove(id) {
         Some(tx) => {
             let _ = tx.send(if taken { SteerVerdict::Taken } else { SteerVerdict::Refused });

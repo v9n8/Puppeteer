@@ -83,6 +83,7 @@ pub mod standing_prompt;
 pub mod start_failed;
 pub mod stdin_writer;
 pub mod steer_outcome;
+pub mod steer_quotes;
 pub mod steer_turns;
 pub mod steer_unwaited;
 pub mod step_marks;
@@ -193,6 +194,8 @@ pub struct TurnGate {
     pub steer_waiters: steer_outcome::SteerWaiters,
     /// Steers no one waits for any more: timed out, or the unattended wrap-up (`steer_unwaited`).
     pub steer_unwaited: steer_unwaited::SteerUnwaited,
+    /// Quotes of steers held until their verdict, and the steers logged as taken (`steer_quotes`).
+    pub steer_quotes: steer_quotes::SteerQuotes,
     /// Claude steers taken and not yet run, and the `result` held open for
     /// one (`steer_turns`).
     pub steer_turns: steer_turns::SteerTurns,

@@ -65,6 +65,8 @@ export type StreamEntry =
       turn?: number
       quoteSet?: string
       steer?: boolean
+      /** The steer's id as its log record names it (`steer_id`); the sending window sets it on its own echo (lib/promptEcho). */
+      steerId?: string
       /** Pushed by this window when it sent the prompt; its echo (`lib/promptEcho`) is still due. */
       echoPending?: boolean
     }

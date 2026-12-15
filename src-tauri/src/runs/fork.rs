@@ -61,7 +61,7 @@ struct ForkCut {
     /// Highest snapshot turn among the kept prompts.
     last_turn: Option<i64>,
     start: ForkStart,
-    /// Quote sets (`runs::quotes`) of the kept prompts.
+    /// Quote sets (`runs::quotes`) of the kept prompts and steers.
     quote_sets: Vec<String>,
 }
 
@@ -103,6 +103,8 @@ fn analyze(log: impl BufRead, engine: &str, session: Option<&str>, through: Opti
                 last_turn = Some(last_turn.map_or(t, |l| l.max(t)));
             }
             quote_sets.extend(super::quotes::set_of(&v).map(str::to_string));
+        } else if let Some(set) = super::quotes::set_of(&v) {
+            quote_sets.push(set.to_string());
         } else if let Some(s) = init_session(&v) {
             if s.as_deref() != session {
                 other_session = true;

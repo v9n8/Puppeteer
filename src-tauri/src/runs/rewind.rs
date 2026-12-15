@@ -586,6 +586,40 @@ mod tests {
         assert_eq!(left, ["set-1", "set-1"]);
     }
 
+    // A steer's quote set goes with the turn it joined: dropped with a cut
+    // turn, kept before the cut. The steers add no turn to drop.
+    #[tokio::test]
+    async fn the_quotes_of_steers_follow_the_turn_they_joined() {
+        let steer = |text: &str, set: &str| {
+            json!({ "type": "user", "message": { "role": "user", "content": text }, "steer": true, "steer_id": set, "quote_set": set })
+        };
+        let two = prompt("two", Some(2));
+        let text = log(&[
+            init("th"),
+            prompt("one", Some(1)),
+            steer("a", "set-a"),
+            json!({ "type": "result" }),
+            two.clone(),
+            steer("b", "set-b"),
+            json!({ "type": "result" }),
+            prompt("three", Some(3)),
+            steer("c", "set-c"),
+        ]);
+        let c = cut(&text, "codex", Some("th"), 2).unwrap();
+        assert!(text[c.offset as usize..].starts_with(&two.to_string()));
+        assert_eq!(c.quote_sets, ["set-b", "set-c"]);
+        assert_eq!(c.conversation.as_ref().unwrap().drop_turns, 2);
+
+        let db = crate::runs::bookmarks::tests::db_with_run("r1").await;
+        let q = crate::runs::quotes::QuoteInput { kind: "text".into(), excerpt: "x".into(), ..Default::default() };
+        for set in ["set-a", "set-b", "set-c"] {
+            crate::runs::quotes::save(&db, "r1", set, vec![q.clone()]).await.unwrap();
+        }
+        assert_eq!(crate::runs::quotes::drop_sets(&db, "r1", &c.quote_sets).await.unwrap(), 2);
+        let left: Vec<String> = crate::runs::quotes::of_run(&db, "r1").await.unwrap().into_iter().map(|q| q.quote_set).collect();
+        assert_eq!(left, ["set-a"]);
+    }
+
     #[test]
     fn a_cut_is_pending_until_the_engine_starts_again() {
         let path = std::env::temp_dir().join(format!("puppeteer-rewind-{}.log", uuid::Uuid::new_v4()));

@@ -1,5 +1,6 @@
 use super::*;
 use crate::runs::steer_outcome::{self, SteerVerdict};
+use crate::runs::steer_quotes;
 
 #[derive(Debug, Deserialize)]
 pub struct SendUserMessagePayload {
@@ -199,6 +200,9 @@ const STEER_REFUSED: &str = "run does not accept steering";
 /// only the window that sent it learns whether it landed. `steer_id` (a UUID
 /// the window chose, else one is made) names it in a `run:steer_late` event
 /// when the engine takes it after the answer gave up (`runs::steer_unwaited`).
+///
+/// Its quotes stay in the host: held until the verdict and saved when the
+/// engine takes it, before its log record names them (`runs::steer_quotes`).
 #[tauri::command]
 pub async fn steer_run(
     webview: tauri::Webview,
@@ -206,7 +210,7 @@ pub async fn steer_run(
     registry: State<'_, RunRegistry>,
     payload: SendUserMessagePayload,
     steer_id: Option<String>,
-) -> Result<SteerOutcome, String> {
+) -> Result<SteerAck, String> {
     crate::conductor::relay_origin::steered(&webview, db.inner(), &payload.run_id).await;
     steer_run_as(db.inner(), registry.inner(), payload, steer_id.as_deref()).await
 }
@@ -225,9 +229,21 @@ pub enum SteerOutcome {
     Refused,
 }
 
+/// What [`steer_run`] answers: the verdict, and what the steer's log record names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SteerAck {
+    pub outcome: SteerOutcome,
+    /// The id the steer went out under: the sender's when it was a UUID not
+    /// already in use, else a new one.
+    pub steer_id: String,
+    /// The quote set the steer's log record names. Some only for `steered`
+    /// whose quotes were saved; None otherwise (no quotes, storage failed, not taken).
+    pub quote_set: Option<String>,
+}
+
 #[cfg(test)]
 pub(crate) async fn steer_run_inner(db: &Db, registry: &RunRegistry, payload: SendUserMessagePayload) -> Result<SteerOutcome, String> {
-    steer_run_as(db, registry, payload, None).await
+    steer_run_as(db, registry, payload, None).await.map(|a| a.outcome)
 }
 
 /// [`steer_run_inner`] under the id `steer_id`, when it is a UUID.
@@ -236,7 +252,7 @@ pub(crate) async fn steer_run_as(
     registry: &RunRegistry,
     payload: SendUserMessagePayload,
     steer_id: Option<&str>,
-) -> Result<SteerOutcome, String> {
+) -> Result<SteerAck, String> {
     crate::features::require(db, STEER_FEATURE).await?;
     // It extends a turn that consumes tokens: same guardrail as a follow-up.
     let (engine, account_id) = run_engine_account(db, &payload.run_id).await?;
@@ -248,27 +264,34 @@ pub(crate) async fn steer_run_as(
     }
     crate::runs::auto_send::cancel_pending(db, &payload.run_id).await;
     let mut id = steer_id.and_then(|s| uuid::Uuid::parse_str(s).ok()).unwrap_or_else(uuid::Uuid::new_v4).to_string();
+    let ack = |outcome: SteerOutcome, id: &str| SteerAck { outcome, steer_id: id.to_string(), quote_set: None };
+    let quotes = steer_quotes::candidate(db, &payload.run_id, payload.quote_set.as_deref(), payload.quotes).await;
     let (verdict, generation) = {
         let mut reg = registry.lock().await;
-        let Some(handle) = reg.get_mut(&payload.run_id) else { return Ok(SteerOutcome::Ended) };
+        let Some(handle) = reg.get_mut(&payload.run_id) else { return Ok(ack(SteerOutcome::Ended, &id)) };
         // Claude would run a steer that lands after the interrupt as a new turn.
         if handle.turn_gate.stopping {
             return Err(STOPPING_REFUSED.to_string());
         }
         if handle.stdin.is_none() {
-            return Ok(SteerOutcome::Ended);
+            return Ok(ack(SteerOutcome::Ended, &id));
         }
         // Nothing to join: Claude would start a turn the log never shows as a
         // prompt, Codex would refuse it.
         if !handle.turn_gate.busy {
-            return Ok(SteerOutcome::NoTurn);
+            return Ok(ack(SteerOutcome::NoTurn, &id));
         }
         // An id already waiting keeps its waiter: the repeat gets a fresh one,
-        // so the first sender still hears its own verdict.
-        if handle.turn_gate.steer_waiters.contains_key(&id) {
+        // so the first sender still hears its own verdict. One already logged
+        // as taken would read as that steer's repeat.
+        if handle.turn_gate.steer_waiters.contains_key(&id) || steer_quotes::id_in_use(&handle.turn_gate, &id) {
             id = uuid::Uuid::new_v4().to_string();
         }
-        (steer_outcome::expect(&mut handle.turn_gate, &id), handle.generation)
+        let verdict = steer_outcome::expect(&mut handle.turn_gate, &id);
+        if let Some(quotes) = quotes {
+            steer_quotes::register(&mut handle.turn_gate, &id, quotes, db);
+        }
+        (verdict, handle.generation)
     };
     let send_line = format!(
         "{}\n",
@@ -281,7 +304,7 @@ pub(crate) async fn steer_run_as(
         // The session ended between the check and the write (its entry gone,
         // its input closed, or the sidecar exited before `drain_end` ran).
         let ended = e == "run not active" || e == STEER_REFUSED || crate::runs::stdin_writer::is_closed_input(&e);
-        return if ended { Ok(SteerOutcome::Ended) } else { Err(e) };
+        return if ended { Ok(ack(SteerOutcome::Ended, &id)) } else { Err(e) };
     }
     let _ = sqlx::query("UPDATE runs SET last_activity_at = ? WHERE id = ?")
         .bind(chrono::Utc::now().to_rfc3339())
@@ -289,8 +312,11 @@ pub(crate) async fn steer_run_as(
         .execute(db)
         .await;
     Ok(match steer_outcome::wait(registry, &payload.run_id, generation, &id, verdict).await {
-        SteerVerdict::Taken => SteerOutcome::Steered,
-        SteerVerdict::Refused => SteerOutcome::Refused,
+        SteerVerdict::Taken => SteerAck {
+            quote_set: steer_quotes::named(registry, &payload.run_id, generation, &id).await,
+            ..ack(SteerOutcome::Steered, &id)
+        },
+        SteerVerdict::Refused => ack(SteerOutcome::Refused, &id),
     })
 }
 

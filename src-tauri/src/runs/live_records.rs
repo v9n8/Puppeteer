@@ -32,7 +32,7 @@ pub fn push_prompt(run_id: &str, log_line: &str) {
 }
 
 /// The queued prompt lines of `run_id`, in the order they were sent; each once.
-fn take_prompts(run_id: &str) -> Vec<serde_json::Value> {
+pub(crate) fn take_prompts(run_id: &str) -> Vec<serde_json::Value> {
     PROMPTS.lock().unwrap_or_else(|e| e.into_inner()).remove(run_id).unwrap_or_default()
 }
 

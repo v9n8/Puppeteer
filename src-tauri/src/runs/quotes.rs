@@ -176,10 +176,16 @@ fn normalize(q: QuoteInput) -> Option<QuoteInput> {
     }
 }
 
+/// The quotes as they would be stored ([`normalize`], at most [`MAX_QUOTES`]).
+/// Validating them again changes nothing.
+pub(crate) fn kept(quotes: Vec<QuoteInput>) -> Vec<QuoteInput> {
+    quotes.into_iter().filter_map(normalize).take(MAX_QUOTES).collect()
+}
+
 /// Save the quotes of the prompt whose log record carries `quote_set`.
 /// Returns how many were kept. Unknown run: nothing saved.
 pub async fn save(db: &Db, run_id: &str, quote_set: &str, quotes: Vec<QuoteInput>) -> Result<usize, String> {
-    let kept: Vec<QuoteInput> = quotes.into_iter().filter_map(normalize).take(MAX_QUOTES).collect();
+    let kept = kept(quotes);
     if kept.is_empty() {
         return Ok(0);
     }

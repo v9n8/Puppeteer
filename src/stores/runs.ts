@@ -10,7 +10,7 @@ import { i18n } from '@/i18n'
 import { modelBlockedError } from '@/lib/enabledModels'
 import { backendErrorMessage } from '@/lib/backendError'
 import { applyRunTitle } from '@/lib/runTitle'
-import { parseSteerOutcome, type SteerOutcome } from '@/lib/steerReturn'
+import { parseSteerAck, type SteerAck } from '@/lib/steerReturn'
 import { applyArchived, type ArchiveOutcome } from '@/lib/runArchive'
 import { keptByClearAll } from '@/lib/runKeep'
 import { compareRuns, mergeKeepingOrder as mergeRunsKeepingOrder, touchRunOrder } from '@/lib/runOrder'
@@ -494,7 +494,7 @@ export const useRunsStore = defineStore('runs', () => {
 
   /**
    * Steer (D4-06): add instructions to the turn in flight; starts no turn.
-   * Resolves once the engine answered on it: whether it landed, or why not.
+   * Resolves once the engine answered on it: whether it landed (and the quote set its record names), or why not.
    */
   async function steerRun(
     run_id: string,
@@ -502,14 +502,19 @@ export const useRunsStore = defineStore('runs', () => {
     images?: ImageAttachment[],
     override_budget?: boolean,
     steerId?: string,
-  ): Promise<SteerOutcome> {
-    const outcome = parseSteerOutcome(await invoke<unknown>('steer_run', {
-      payload: { run_id, content, images: images ?? [], override_budget: override_budget ?? false },
+    quotes?: { set: string; items: QuoteInput[] },
+  ): Promise<SteerAck> {
+    const ack = parseSteerAck(await invoke<unknown>('steer_run', {
+      payload: {
+        run_id, content, images: images ?? [], override_budget: override_budget ?? false,
+        // Kept in the host and saved when the engine takes the steer, as `sendUserMessage` does.
+        quotes: quotes?.items ?? [], quote_set: quotes?.set ?? null,
+      },
       // Names it in a late `run:steer_late` event, so its held copy is withdrawn.
       steerId: steerId ?? null,
     }))
     touchRun(run_id)
-    return outcome
+    return ack
   }
 
   async function listSnapshots(run_id: string): Promise<RunSnapshot[]> {

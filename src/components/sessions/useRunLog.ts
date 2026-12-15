@@ -15,6 +15,7 @@ import { useScrollMemory } from '@/composables/useScrollMemory'
 import { bookmarkKey, placeBookmarks, type RunBookmark } from '@/lib/bookmarks'
 import { pendingRunQuotes, quoteSetViews, type DraftQuote, type RunQuote } from '@/lib/quote'
 import { useQuoteSources } from './useQuoteSources'
+import { useQuoteSetRefresh } from './useQuoteSetRefresh'
 import type { TurnSide } from '@/lib/turnActions'
 import { openSessionWindow } from '@/lib/sessionWindow'
 import { showsLiveSession } from '@/lib/liveLogStale'
@@ -951,6 +952,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     },
     { immediate: true },
   )
+  useQuoteSetRefresh(liveEntries, quoteSets, currentRunId, loadQuotes)
   // A turn's end flushes its messages to the log: what a card points at is there now.
   onUnmounted(live.onAnyDone((runId) => {
     if (runId === currentRunId.value) void loadQuotes(runId)

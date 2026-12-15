@@ -20,6 +20,26 @@ export function parseSteerOutcome(v: unknown): SteerOutcome {
   throw new Error(`unexpected steer outcome: ${JSON.stringify(v)}`)
 }
 
+/** What `steer_run` answers: the verdict, the id the steer went out under and the quote set its log record names. */
+export interface SteerAck {
+  outcome: SteerOutcome
+  /** The id the steer went out under; absent from an older backend (a bare string answer). */
+  steerId?: string
+  /** The quote set its log record names; null when none was saved. */
+  quoteSet: string | null
+}
+
+const nonEmpty = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined)
+
+/** `{ outcome, steer_id?, quote_set? }`, or the bare outcome string of an older backend (no set). Anything else throws. */
+export function parseSteerAck(v: unknown): SteerAck {
+  if (v && typeof v === 'object' && !Array.isArray(v)) {
+    const o = v as Record<string, unknown>
+    return { outcome: parseSteerOutcome(o.outcome), steerId: nonEmpty(o.steer_id), quoteSet: nonEmpty(o.quote_set) ?? null }
+  }
+  return { outcome: parseSteerOutcome(v), steerId: undefined, quoteSet: null }
+}
+
 /**
  * Where a message that was not sent goes back. Typed in the composer: back
  * into it while this run is on screen and nothing new was typed, else the

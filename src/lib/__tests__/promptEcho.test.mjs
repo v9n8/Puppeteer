@@ -16,7 +16,7 @@ register(
       }`),
 )
 const { applyPromptEcho } = await import('../promptEcho.ts')
-const { createStreamState } = await import('../streamEvents.ts')
+const { createStreamState, applyStreamEvent } = await import('../streamEvents.ts')
 
 const prompt = (content, turn) => ({ type: 'user', message: { role: 'user', content }, ...(turn !== undefined ? { turn } : {}) })
 const state = (entries = []) => ({ ...createStreamState(), entries })
@@ -73,4 +73,73 @@ test('any other event goes through applyStreamEvent untouched', () => {
   applyPromptEcho(s, { type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'hello' }] } })
   assert.equal(s.entries.length, 2)
   assert.equal(s.entries[0].echoPending, true)
+})
+
+// An accepted steer's log record is forwarded live and names its steer id and quote set.
+const steerRec = (content, steerId, quoteSet) => ({
+  type: 'user', message: { role: 'user', content }, steer: true,
+  ...(steerId ? { steer_id: steerId } : {}), ...(quoteSet ? { quote_set: quoteSet } : {}),
+})
+
+test('a steer echo merges into the entry with its steer id and brings the canonical quote set', () => {
+  const mine = sent('> q\n\nreply', { steerId: 's1', quoteSet: 'mine' })
+  const s = state([mine])
+  applyPromptEcho(s, steerRec('> q\n\nreply', 's1', 'canon'))
+  assert.equal(s.entries.length, 1)
+  assert.equal(s.entries[0].quoteSet, 'canon')
+  assert.equal(s.entries[0].steer, true)
+  assert.equal(s.entries[0].turn, undefined)
+  assert.equal(s.entries[0].echoPending, undefined)
+})
+
+test('two pending steers with identical text: each echo merges into its own entry by steer id', () => {
+  const s = state([sent('ok', { steerId: 'a', quoteSet: 'x' }), sent('ok', { steerId: 'b', quoteSet: 'y' })])
+  applyPromptEcho(s, steerRec('ok', 'b', 'y2'))
+  applyPromptEcho(s, steerRec('ok', 'a', 'x2'))
+  assert.equal(s.entries.length, 2)
+  assert.deepEqual(s.entries.map((e) => [e.steerId, e.quoteSet, e.echoPending]), [['a', 'x2', undefined], ['b', 'y2', undefined]])
+})
+
+test('an echo whose steer id no pending entry has is a new entry with its set (late ACK, other window)', () => {
+  const s = state([sent('ok', { steerId: 'a' })])
+  applyPromptEcho(s, steerRec('ok', 'z', 'late-set'))
+  assert.equal(s.entries.length, 2)
+  assert.deepEqual(s.entries[1], { kind: 'user', text: 'ok', quoteSet: 'late-set', steer: true, steerId: 'z' })
+  assert.equal(s.entries[0].echoPending, true)
+})
+
+test('a steer echo without a quote set removes the set the entry showed, so the text stays readable', () => {
+  const s = state([sent('> q\n\nreply', { steerId: 's1', quoteSet: 'mine' })])
+  applyPromptEcho(s, steerRec('> q\n\nreply', 's1'))
+  assert.equal(s.entries[0].quoteSet, undefined)
+  assert.equal(s.entries[0].steer, true)
+})
+
+test('a prompt echo without a steer id never claims an entry that carries one', () => {
+  const s = state([sent('ok', { steerId: 'a' })])
+  applyPromptEcho(s, prompt('ok', 3))
+  assert.equal(s.entries.length, 2)
+  assert.equal(s.entries[0].echoPending, true)
+})
+
+test('a steer echo with no steer id still merges by content (older backend) and keeps its set', () => {
+  const s = state([sent('ok', { quoteSet: 'mine' })])
+  applyPromptEcho(s, steerRec('ok'))
+  assert.equal(s.entries.length, 1)
+  assert.equal(s.entries[0].steer, true)
+})
+
+test('a prompt echo with a quote set hands it to the entry that was sent without one', () => {
+  const s = state([sent('ok')])
+  applyPromptEcho(s, { ...prompt('ok', 2), quote_set: 'qs' })
+  assert.equal(s.entries[0].quoteSet, 'qs')
+})
+
+test('reopening: a logged steer record yields steer, steer id and quote set, no turn', () => {
+  const s = state()
+  applyStreamEvent(s, steerRec('> q\n\nreply', 's1', 'set-1'))
+  assert.deepEqual(s.entries, [{ kind: 'user', text: '> q\n\nreply', quoteSet: 'set-1', steer: true, steerId: 's1' }])
+  const old = state()
+  applyStreamEvent(old, steerRec('> q\n\nreply'))
+  assert.deepEqual(old.entries, [{ kind: 'user', text: '> q\n\nreply', steer: true }])
 })

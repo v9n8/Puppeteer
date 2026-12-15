@@ -2,7 +2,10 @@
 // (`runs::live_records::push_prompt`) to each window following the run, so a
 // prompt sent from one window shows in the others. The window that sent it
 // already shows it (`liveRuns.pushUser`, marked `echoPending`): there the echo
-// only hands its Rewind turn to that entry and adds nothing.
+// only hands its Rewind turn to that entry and adds nothing. An accepted steer
+// is echoed too: by its `steer_id`, with the quote set its record
+// names; a steer whose echo finds no entry (its sender stopped waiting, or
+// another window) shows as a new one.
 
 import { applyStreamEvent, createStreamState, type StreamEntry, type StreamState } from './streamEvents'
 
@@ -18,13 +21,20 @@ function echoEntry(evt: unknown): UserEntry | null {
 }
 
 /**
- * The oldest entry this window pushed itself that `echo` repeats: same text
- * (trimmed, as the backend logs it), no other turn already given. -1 if none.
+ * The oldest entry this window pushed itself that `echo` repeats. A steer echo
+ * names its `steerId`: only the entry sent under that id. Otherwise: same text
+ * (trimmed, as the backend logs it), no other turn already given, and not an
+ * entry sent as a steer. -1 if none.
  */
 export function findEchoedEntry(entries: StreamEntry[], echo: UserEntry): number {
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i]
     if (e.kind !== 'user' || !e.echoPending) continue
+    if (echo.steerId) {
+      if (e.steerId === echo.steerId) return i
+      continue
+    }
+    if (e.steerId) continue
     if (e.text.trim() !== echo.text.trim()) continue
     if (e.turn !== undefined && echo.turn !== undefined && e.turn !== echo.turn) continue
     if ((e.images?.length ?? 0) !== (echo.images?.length ?? 0)) continue
@@ -35,7 +45,7 @@ export function findEchoedEntry(entries: StreamEntry[], echo: UserEntry): number
 
 /**
  * Apply a live `run:event` payload: a prompt this window already shows is
- * dropped (its entry takes the echo's turn); everything else goes to
+ * dropped (its entry takes the echo's turn and quote set); everything else goes to
  * `applyStreamEvent` as before.
  */
 export function applyPromptEcho(state: Pick<StreamState, 'entries' | 'toolIndex'>, evt: unknown): void {
@@ -48,6 +58,10 @@ export function applyPromptEcho(state: Pick<StreamState, 'entries' | 'toolIndex'
     if (mine.turn === undefined && echo.turn !== undefined) mine.turn = echo.turn
     // The steer flag places it once the engine took it (lib/streamSteer).
     if (echo.steer) mine.steer = true
+    // The record's set is the one rows were saved under; a steer record without one
+    // saved none, so its text with the blockquote stays readable, as after a reload.
+    if (echo.quoteSet) mine.quoteSet = echo.quoteSet
+    else if (echo.steer) delete mine.quoteSet
     return
   }
   applyStreamEvent(state, evt)

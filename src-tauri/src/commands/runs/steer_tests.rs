@@ -5,6 +5,7 @@
 use super::*;
 use crate::runs::bg_tasks::stop_tests::insert_live;
 use crate::runs::stand_in::Echo;
+use crate::runs::steer_quotes::tests::{mixed_quotes, records};
 use crate::runs::stdin_writer::queued_tests::{dead, log_of, message, run_db, running};
 use std::time::Duration;
 use tokio::task::JoinHandle;
@@ -37,6 +38,11 @@ async fn report(registry: &RunRegistry, generation: u64, taken: bool, sent: &ser
     steer_outcome::on_report(registry, "r1", generation, &log_buf(registry).await, taken, &line).await;
 }
 
+/// The log record of the taken steer `sent` (it names its id).
+fn steer_record(text: &str, sent: &serde_json::Value) -> String {
+    crate::runs::steer_quotes::steered_record(&serde_json::json!({ "id": sent["id"], "text": text }), None)
+}
+
 async fn outcome(task: JoinHandle<Result<SteerOutcome, String>>) -> Result<SteerOutcome, String> {
     tokio::time::timeout(Duration::from_secs(5), task).await.expect("the steer got its verdict").unwrap()
 }
@@ -56,7 +62,7 @@ async fn a_steer_reaches_the_engine_but_is_not_logged_until_it_takes_it() {
 
     report(&registry, 0, true, &sent).await;
     assert_eq!(outcome(task).await, Ok(SteerOutcome::Steered));
-    assert_eq!(log_of(&registry, "r1").await, steer_log_line("use tabs", &[]));
+    assert_eq!(log_of(&registry, "r1").await, steer_record("use tabs", &sent));
 }
 
 #[tokio::test]
@@ -80,7 +86,7 @@ async fn each_steer_gets_its_own_verdict() {
     report(&registry, 0, true, &sent[0]).await;
     report(&registry, 0, false, &sent[1]).await;
     assert_eq!((outcome(first).await, outcome(second).await), (Ok(SteerOutcome::Steered), Ok(SteerOutcome::Refused)));
-    assert_eq!(log_of(&registry, "r1").await, steer_log_line("first", &[]));
+    assert_eq!(log_of(&registry, "r1").await, steer_record("first", &sent[0]));
 }
 
 #[tokio::test]
@@ -156,7 +162,7 @@ async fn a_steer_id_from_the_window_is_used() {
     let chosen = uuid::Uuid::new_v4().to_string();
     for (given, kept) in [(Some(chosen.as_str()), true), (Some("not-a-uuid"), false), (None, false)] {
         let (db2, registry2, given_owned) = (db.clone(), registry.clone(), given.map(str::to_string));
-        let task = tokio::spawn(async move { steer_run_as(&db2, &registry2, message("r1", "use tabs"), given_owned.as_deref()).await });
+        let task = tokio::spawn(async move { steer_run_as(&db2, &registry2, message("r1", "use tabs"), given_owned.as_deref()).await.map(|a| a.outcome) });
         let sent = next_line(&mut out).await.unwrap();
         let id = sent["id"].as_str().unwrap();
         assert!(uuid::Uuid::parse_str(id).is_ok(), "{given:?}");
@@ -174,7 +180,7 @@ async fn a_steer_id_given_twice_keeps_the_first_waiter() {
     let chosen = uuid::Uuid::new_v4().to_string();
     let spawn = |text: &'static str| {
         let (db, registry, chosen) = (db.clone(), registry.clone(), chosen.clone());
-        tokio::spawn(async move { steer_run_as(&db, &registry, message("r1", text), Some(chosen.as_str())).await })
+        tokio::spawn(async move { steer_run_as(&db, &registry, message("r1", text), Some(chosen.as_str())).await.map(|a| a.outcome) })
     };
     let first = spawn("use tabs");
     let sent1 = next_line(&mut out).await.unwrap();
@@ -188,4 +194,37 @@ async fn a_steer_id_given_twice_keeps_the_first_waiter() {
     report(&registry, 0, false, &sent2).await;
     assert_eq!(outcome(first).await, Ok(SteerOutcome::Steered));
     assert_eq!(outcome(second).await, Ok(SteerOutcome::Refused));
+}
+
+// A steer that carries quotes keeps them like a normal send: rows saved and
+// named on its log record, which still has no `turn`.
+#[tokio::test]
+async fn a_taken_steer_keeps_its_quotes() {
+    let (db, registry, mut out) = live(true).await;
+    let set = uuid::Uuid::new_v4().to_string();
+    let payload = SendUserMessagePayload { quotes: mixed_quotes("r1"), quote_set: Some(set.clone()), ..message("r1", "> alpha\n\nuse tabs") };
+    let (db2, registry2) = (db.clone(), registry.clone());
+    let task = tokio::spawn(async move { steer_run_inner(&db2, &registry2, payload).await });
+    let sent = next_line(&mut out).await.expect("the steer reached the engine");
+    assert_eq!(sent["text"].as_str(), Some("> alpha\n\nuse tabs"));
+    assert!(sent.get("quotes").is_none() && sent.get("quote_set").is_none(), "quotes stay in the host");
+    report(&registry, 0, true, &sent).await;
+    assert_eq!(outcome(task).await, Ok(SteerOutcome::Steered));
+
+    let rows = crate::runs::quotes::of_run(&db, "r1").await.unwrap();
+    let shape: Vec<_> = rows.iter().map(|q| (q.quote_set.as_str(), q.kind.as_str(), q.excerpt.as_str(), q.note.as_str())).collect();
+    assert_eq!(shape, [
+        (set.as_str(), "entry", "alpha", "first"),
+        (set.as_str(), "prompt", "beta", ""),
+        (set.as_str(), "file", "gamma", "third"),
+        (set.as_str(), "text", "delta", "fourth"),
+    ]);
+    assert_eq!((rows[0].source_entry_id.as_deref(), rows[1].prompt_offset, rows[2].path.as_deref()), (Some("msg-1"), Some(42), Some("src/main.rs")));
+    let logged = records(&log_of(&registry, "r1").await);
+    assert_eq!(logged.len(), 1);
+    assert_eq!(logged[0]["quote_set"].as_str(), Some(set.as_str()));
+    assert_eq!(logged[0]["steer_id"], sent["id"]);
+    assert_eq!(logged[0]["steer"], true);
+    assert!(logged[0].get("turn").is_none());
+    assert!(next_line(&mut out).await.is_none(), "written once");
 }
