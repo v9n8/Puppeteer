@@ -267,6 +267,9 @@ impl Recorder {
                 tracing::warn!(event = "routing_record_failed", run_id = %self.run_id, error = %e);
             }
         }
+        if self.engine == "claude" {
+            super::subagent_cost::on_line(&self.db, &self.run_id, v, &self.rows);
+        }
     }
 
     /// The drain ended: a call still open never reported back (the user

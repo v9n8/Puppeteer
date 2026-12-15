@@ -24,6 +24,7 @@ pub mod judge;
 pub mod policy;
 pub mod record;
 pub mod report;
+pub mod subagent_cost;
 pub mod tier;
 pub mod update;
 pub mod worker;

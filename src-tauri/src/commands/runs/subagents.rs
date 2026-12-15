@@ -220,15 +220,21 @@ pub async fn get_run_subagent_records(db: State<'_, Db>, run_id: String) -> Resu
     Ok(SubagentRecords { records: subagent_records(read_lines(&path)?) })
 }
 
+/// The transcript file of one sub-agent of a run. Also read by the routing
+/// cost (`runs::routing::subagent_cost`), which lives outside this module.
+pub(crate) async fn run_subagent_transcript(db: &Db, run_id: &str, task_id: &str) -> Result<PathBuf, String> {
+    let row = fetch_run_log_row(db, run_id).await?;
+    let transcript = resolve_transcript(&row).ok_or("this run has no transcript")?;
+    subagent_transcript_path(&transcript, task_id)
+}
+
 #[tauri::command]
 pub async fn get_subagent_transcript(
     db: State<'_, Db>,
     run_id: String,
     task_id: String,
 ) -> Result<SubagentRecords, String> {
-    let row = fetch_run_log_row(db.inner(), &run_id).await?;
-    let transcript = resolve_transcript(&row).ok_or("this run has no transcript")?;
-    let path = subagent_transcript_path(&transcript, &task_id)?;
+    let path = run_subagent_transcript(db.inner(), &run_id, &task_id).await?;
     Ok(SubagentRecords { records: transcript_records(read_lines(&path)?) })
 }
 
