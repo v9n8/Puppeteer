@@ -52,7 +52,7 @@ const rows = computed(() => (report.value?.groups ?? []).map((g) => ({ key: `${g
 const adoption = computed(() => (report.value ? adoptionRates(report.value.adoption) : null))
 // Effort levels read as the effort pickers do; anything else ("—", an id) as stored.
 const effortLabel = (e: string) => (te(`settings.ai.effort.${e}`) ? t(`settings.ai.effort.${e}`) : e)
-const COLUMNS = ['kind', 'model', 'effort', 'runs', 'success', 'avgTokens', 'retried', 'byAgent'] as const
+const COLUMNS = ['kind', 'model', 'effort', 'runs', 'strong', 'success', 'avgTokens', 'retried', 'byAgent'] as const
 </script>
 
 <template>
@@ -99,6 +99,7 @@ const COLUMNS = ['kind', 'model', 'effort', 'runs', 'success', 'avgTokens', 'ret
               <td class="py-1 font-mono">{{ r.model }}</td>
               <td class="py-1">{{ effortLabel(r.effort) }}</td>
               <td class="py-1 text-right tabular-nums">{{ r.runs }}</td>
+              <td class="py-1 text-right tabular-nums">{{ r.strong }}</td>
               <td class="py-1 text-right tabular-nums">{{ r.success }}</td>
               <td class="py-1 text-right tabular-nums">{{ r.avgTokens }}</td>
               <td class="py-1 text-right tabular-nums">{{ r.retried }}</td>

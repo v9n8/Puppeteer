@@ -11,7 +11,7 @@
   },
   "report": {
     "title": "Báo cáo định tuyến",
-    "hint": "Việc đã giao theo loại việc và bậc. Thành công tính trên các lượt có kết quả rõ: worker kiểm đạt, hoặc sub-agent chạy xong và không bị chạy lại.",
+    "hint": "Việc đã giao theo loại việc và bậc. Tín hiệu mạnh đếm các lượt có kết quả rõ: kiểm của chính worker, kết luận của một bước kiểm sau đó, việc bị giao làm lại, lượt bị chạy lại ở bậc cao hơn, hoặc 👍 / 👎 của bạn. Thành công chỉ tính trên các lượt này; sub-agent chỉ chạy xong thì không được tính.",
     "days": "{n} ngày",
     "empty": "Chưa có việc giao nào được ghi trong khoảng này.",
     "adoption": "Lần gọi Agent ở session có chính sách: {calls}. Có model: {model} · có effort: {effort} · có cả hai: {both}.",
@@ -20,6 +20,7 @@
       "model": "Model",
       "effort": "Effort",
       "runs": "Số lần",
+      "strong": "Tín hiệu mạnh",
       "success": "Thành công",
       "avgTokens": "Token TB",
       "retried": "Chạy lại",
@@ -29,11 +30,13 @@
   "update": {
     "now": "Cập nhật ngay",
     "unchanged": "Chính sách định tuyến giữ nguyên: kết quả chưa cần thay đổi.",
-    "proposed": "Có thay đổi. Tự cập nhật đang tắt nên thay đổi được ghi thành đề xuất."
+    "proposed": "Có thay đổi. Tự cập nhật đang tắt nên thay đổi được ghi thành đề xuất.",
+    "unproven": "Có thể hạ bậc nhưng chưa áp dụng: chưa có kết quả nào ở bậc thấp hơn được một bước kiểm sau đó hoặc bạn xác nhận."
   },
   "proposal": {
     "title": "Đề xuất thay đổi cho v{n}",
-    "hint": "Tự cập nhật đang tắt. Bật \"Tự cập nhật chính sách\" rồi bấm Cập nhật ngay để áp dụng các thay đổi kiểu này."
+    "hint": "Tự cập nhật đang tắt. Bật \"Tự cập nhật chính sách\" rồi bấm Cập nhật ngay để áp dụng các thay đổi kiểu này.",
+    "unprovenHint": "Chưa tự áp dụng: chưa có kết quả nào ở bậc thấp hơn được một bước kiểm sau đó hoặc bạn xác nhận, nên app không tự hạ bậc."
   },
   "versions": {
     "title": "Các phiên bản chính sách",

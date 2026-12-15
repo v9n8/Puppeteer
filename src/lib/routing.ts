@@ -21,7 +21,7 @@ export interface RoutingGroup {
   /** Empty = not set. */
   effort: string
   runs: number
-  /** Runs with a success or a failure: the base of the success rate. */
+  /** Runs with a strong signal, a success or a failure: the base of the success rate. */
   counted: number
   successes: number
   avg_tokens: number | null
@@ -60,6 +60,7 @@ export interface RoutingReportCells {
   model: string
   effort: string
   runs: string
+  strong: string
   success: string
   avgTokens: string
   retried: string
@@ -67,9 +68,9 @@ export interface RoutingReportCells {
 }
 
 /**
- * One report line as the table shows it. The success rate is over the runs that
- * count (a stopped run or a worker that named no check does not); the retry and
- * the agent's-choice rates are over every run.
+ * One report line as the table shows it. The success rate is over the runs with
+ * a strong signal (a sub-agent that only finished, a stopped run or a worker that
+ * named no check has none); the retry and the agent's-choice rates are over every run.
  */
 export function routingReportCells(g: RoutingGroup): RoutingReportCells {
   return {
@@ -77,6 +78,7 @@ export function routingReportCells(g: RoutingGroup): RoutingReportCells {
     model: g.model || '—',
     effort: g.effort || '—',
     runs: String(g.runs),
+    strong: String(g.counted),
     success: percent(g.successes, g.counted),
     avgTokens: g.avg_tokens == null ? '—' : formatTokensShort(g.avg_tokens),
     retried: percent(g.retried, g.runs),
@@ -105,6 +107,8 @@ export interface RoutingBasis {
   samples: number
   successes: number
   failures: number
+  /** Successes confirmed by a later check or by the user, not self-graded. */
+  objective_successes: number
 }
 
 /** One task kind's move; `basis` is null for a version made by going back. */
@@ -125,11 +129,15 @@ export interface RoutingPolicyVersion {
   text: string
 }
 
-/** Changes a recompute found while automatic updates were off. */
+/**
+ * Changes a recompute found while automatic updates were off, or (`unproven`)
+ * step downs it did not apply because no objective result backs them.
+ */
 export interface RoutingProposal {
   based_on: number
   created_at: string
   changes: RoutingChange[]
+  unproven: boolean
 }
 
 export interface RoutingPolicies {
@@ -148,7 +156,7 @@ export interface RoutingNotice {
 export type RoutingRecomputed =
   | { result: 'skipped' | 'unchanged' }
   | { result: 'created'; version: number; changes: RoutingChange[] }
-  | { result: 'proposed'; changes: RoutingChange[] }
+  | { result: 'proposed'; changes: RoutingChange[]; unproven: boolean }
 
 /** Emitted by the backend when a recompute made a new version. */
 export const ROUTING_UPDATED_EVENT = 'routing:policy_updated'
@@ -166,6 +174,18 @@ export function changeText(c: RoutingChange): string {
 /** The `{summary}` of the update toast: every move, `; ` between. */
 export function noticeSummary(changes: RoutingChange[]): string {
   return changes.map(changeText).join('; ')
+}
+
+/** i18n key of the toast after "Update now"; null when the app-wide notice tells (a new version). */
+export function recomputedToastKey(done: RoutingRecomputed): string | null {
+  if (done.result === 'unchanged') return 'routing.update.unchanged'
+  if (done.result === 'proposed') return done.unproven ? 'routing.update.unproven' : 'routing.update.proposed'
+  return null
+}
+
+/** i18n key of the hint under a proposal: why it was not applied. */
+export function proposalHintKey(p: RoutingProposal): string {
+  return p.unproven ? 'routing.proposal.unprovenHint' : 'routing.proposal.hint'
 }
 
 /** i18n key of a version's source; null for one this build does not know (shown as stored). */

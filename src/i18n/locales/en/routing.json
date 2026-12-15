@@ -11,7 +11,7 @@
   },
   "report": {
     "title": "Routing report",
-    "hint": "Delegated work per task kind and tier. Success counts finished runs with a clear result: a worker's check passed, or a sub-agent completed and was not retried.",
+    "hint": "Delegated work per task kind and tier. Strong signal counts the runs with a clear result: a worker's own check, a later check's verdict, work sent back for a rework, a retry one tier up, or your 👍 / 👎. Success is over those runs only; a sub-agent that just finished is not counted.",
     "days": "{n} days",
     "empty": "No delegated work recorded in this period.",
     "adoption": "Agent calls in sessions with a policy: {calls}. With a model: {model} · with an effort: {effort} · with both: {both}.",
@@ -20,6 +20,7 @@
       "model": "Model",
       "effort": "Effort",
       "runs": "Runs",
+      "strong": "Strong signal",
       "success": "Success",
       "avgTokens": "Avg tokens",
       "retried": "Retried",
@@ -29,11 +30,13 @@
   "update": {
     "now": "Update now",
     "unchanged": "The routing policy stays as it is: the results do not call for a change.",
-    "proposed": "Changes found. Automatic updates are off, so they are listed as a proposal."
+    "proposed": "Changes found. Automatic updates are off, so they are listed as a proposal.",
+    "unproven": "A step down was found but not applied: no result on the lower tier was confirmed by a later check or by you."
   },
   "proposal": {
     "title": "Proposed changes to v{n}",
-    "hint": "Automatic updates are off. Turn on \"Update the policy automatically\" and press Update now to apply changes like these."
+    "hint": "Automatic updates are off. Turn on \"Update the policy automatically\" and press Update now to apply changes like these.",
+    "unprovenHint": "Not applied automatically: no result on the lower tier was confirmed by a later check or by you, so the app does not step down on its own."
   },
   "versions": {
     "title": "Policy versions",

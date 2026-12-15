@@ -3,8 +3,11 @@
 //! one step on the 9-tier ladder (`haiku/low` < … < `opus/high`), down when the
 //! tier below did well enough and is not below the kind's floor, up when the
 //! current tier failed too often (both → up: errors fall on the side of
-//! quality). A changed table becomes a new version for new sessions (switch
-//! [`AUTO_SETTING`] on) or a proposal shown in Settings › Routing (off).
+//! quality). Only results with a strong signal count (QO-FR08-02). A changed
+//! table becomes a new version for new sessions (switch [`AUTO_SETTING`] on)
+//! or a proposal shown in Settings › Routing (off). A step down that no
+//! objective success on the tier below backs (only self-graded checks) is never
+//! applied on its own: it stays a proposal even with the switch on (QO-FR08-03).
 //!
 //! When: a background task checks 60 s after startup, then every 6 hours, and
 //! recomputes only when the last time was ≥ 24 h ago and ≥ 20 counted results
@@ -73,12 +76,16 @@ pub fn step_up(t: Tier) -> Option<Tier> {
     at_rung(rung(t) + 1)
 }
 
-/// Counted results of one task kind on one tier.
+/// Counted results (with a strong signal) of one task kind on one tier.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Basis {
     pub samples: u32,
     pub successes: u32,
     pub failures: u32,
+    /// Successes someone other than the work itself confirmed. Absent in the
+    /// changes of versions made before it existed.
+    #[serde(default)]
+    pub objective_successes: u32,
 }
 
 pub type Stats = HashMap<(String, Tier), Basis>;
@@ -92,15 +99,16 @@ pub fn stats(rows: &[DecisionRow]) -> Stats {
             continue;
         }
         let Some((model, effort)) = report::row_tier(row) else { continue };
-        let ok = match report::outcome(row) {
-            Outcome::Success => true,
-            Outcome::Failure => false,
+        let (ok, objective) = match report::outcome(row) {
+            Outcome::Success { objective } => (true, objective),
+            Outcome::Failure => (false, false),
             Outcome::NotCounted => continue,
         };
         let basis = out.entry((row.task_kind.clone(), Tier::new(model, effort))).or_default();
         basis.samples += 1;
         basis.successes += u32::from(ok);
         basis.failures += u32::from(!ok);
+        basis.objective_successes += u32::from(objective);
     }
     out
 }
@@ -118,31 +126,48 @@ fn at_or_above(t: Tier, floor: Option<Tier>) -> bool {
     floor.is_none_or(|f| rung(t) >= rung(f))
 }
 
-/// Pure (QO-FR45, QO-AC57 … QO-AC61): the moves of a recompute. A kind with no
-/// tier (`other`) never moves; one without enough data stays.
-pub fn recompute(table: &[KindRule], stats: &Stats) -> Vec<Change> {
+/// The moves of a recompute: the ones that may become a version, and the
+/// step downs no objective success backs, which may only be proposed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Moves {
+    pub apply: Vec<Change>,
+    pub propose: Vec<Change>,
+}
+
+impl Moves {
+    pub fn is_empty(&self) -> bool {
+        self.apply.is_empty() && self.propose.is_empty()
+    }
+}
+
+/// Pure (QO-FR45, QO-AC57 … QO-AC61, QO-AC81): the moves of a recompute. A
+/// kind with no tier (`other`) never moves; one without enough data stays. A
+/// step down whose tier below has no objective success goes to `propose`.
+pub fn recompute(table: &[KindRule], stats: &Stats) -> Moves {
     let basis = |kind: &str, tier: Tier| stats.get(&(kind.to_string(), tier)).copied().unwrap_or_default();
-    let mut changes = Vec::new();
+    let mut moves = Moves::default();
     for rule in table {
         let Some(current) = rule.tier else { continue };
+        let change = |to: Tier, basis: Basis| Change { kind: rule.kind.clone(), from: Some(current), to: Some(to), basis: Some(basis) };
         let here = basis(&rule.kind, current);
         let up = (here.samples >= UP_MIN_SAMPLES && here.failures * 100 >= UP_MIN_FAILURE_PCT * here.samples)
             .then(|| step_up(current))
             .flatten();
-        let change = if let Some(to) = up {
-            Some((to, here))
-        } else {
-            step_down(current).filter(|t| at_or_above(*t, rule.floor)).and_then(|to| {
-                let below = basis(&rule.kind, to);
-                (below.samples >= DOWN_MIN_SAMPLES && below.successes * 100 >= DOWN_MIN_SUCCESS_PCT * below.samples)
-                    .then_some((to, below))
-            })
-        };
-        if let Some((to, basis)) = change {
-            changes.push(Change { kind: rule.kind.clone(), from: Some(current), to: Some(to), basis: Some(basis) });
+        if let Some(to) = up {
+            moves.apply.push(change(to, here));
+            continue;
+        }
+        let down = step_down(current).filter(|t| at_or_above(*t, rule.floor)).and_then(|to| {
+            let below = basis(&rule.kind, to);
+            (below.samples >= DOWN_MIN_SAMPLES && below.successes * 100 >= DOWN_MIN_SUCCESS_PCT * below.samples)
+                .then_some((to, below))
+        });
+        if let Some((to, below)) = down {
+            let proven = below.objective_successes > 0;
+            (if proven { &mut moves.apply } else { &mut moves.propose }).push(change(to, below));
         }
     }
-    changes
+    moves
 }
 
 /// The table with `changes` applied.
@@ -174,12 +199,16 @@ pub fn should_recompute(last: Option<DateTime<Utc>>, new_results: usize, now: Da
         || (last.is_none_or(|l| now - l >= chrono::Duration::hours(MIN_HOURS_BETWEEN)) && new_results >= MIN_NEW_RESULTS)
 }
 
-/// Changes found while [`AUTO_SETTING`] was off, against version `based_on`.
+/// Changes found while [`AUTO_SETTING`] was off, against version `based_on`;
+/// or, with `unproven`, step downs not applied with it on because no objective
+/// success backs them (QO-FR08-03).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Proposal {
     pub based_on: i64,
     pub created_at: String,
     pub changes: Vec<Change>,
+    #[serde(default)]
+    pub unproven: bool,
 }
 
 /// What a recompute did.
@@ -189,8 +218,11 @@ pub enum Recomputed {
     /// A gate was not met; nothing was read.
     Skipped,
     Unchanged,
+    /// A version was made; an unproven step down found with it is stored as
+    /// the proposal.
     Created { version: i64, changes: Vec<Change> },
-    Proposed { changes: Vec<Change> },
+    /// `unproven`: automatic updates are on, but no move could be applied.
+    Proposed { changes: Vec<Change>, unproven: bool },
 }
 
 // One recompute or revert at a time (the scheduler and a button can meet).
@@ -218,6 +250,10 @@ async fn finished_since(db: &Db, since: &str) -> Result<Vec<DecisionRow>, String
     .fetch_all(db)
     .await
     .map_err(|e| e.to_string())
+}
+
+async fn store_proposal(db: &Db, proposal: &Proposal) -> Result<(), String> {
+    set(db, PROPOSAL_SETTING, &serde_json::to_string(proposal).map_err(|e| e.to_string())?).await
 }
 
 fn parse_table(json: &str) -> Result<Vec<KindRule>, String> {
@@ -268,22 +304,33 @@ pub async fn run(db: &Db, forced: bool, now: DateTime<Utc>) -> Result<Recomputed
     }
     let (version, table) = current_table(db).await?;
     let window = finished_since(db, &(now - chrono::Duration::days(WINDOW_DAYS)).to_rfc3339()).await?;
-    let changes = recompute(&table, &stats(&window));
+    let moves = recompute(&table, &stats(&window));
     set(db, LAST_SETTING, &now.to_rfc3339()).await?;
-    if changes.is_empty() {
+    if moves.is_empty() {
         // An older proposal no longer holds either.
         unset(db, PROPOSAL_SETTING).await?;
         return Ok(Recomputed::Unchanged);
     }
+    let Moves { apply: applicable, propose: unproven } = moves;
+    let created_at = now.to_rfc3339();
     if setting(db, AUTO_SETTING).await.as_deref().map(str::trim) == Some("false") {
-        let proposal = Proposal { based_on: version, created_at: now.to_rfc3339(), changes: changes.clone() };
-        set(db, PROPOSAL_SETTING, &serde_json::to_string(&proposal).map_err(|e| e.to_string())?).await?;
-        return Ok(Recomputed::Proposed { changes });
+        let changes: Vec<Change> = applicable.into_iter().chain(unproven).collect();
+        store_proposal(db, &Proposal { based_on: version, created_at, changes: changes.clone(), unproven: false }).await?;
+        return Ok(Recomputed::Proposed { changes, unproven: false });
     }
-    let created = create_version(db, "auto", &apply(&table, &changes), &changes).await?;
+    if applicable.is_empty() {
+        store_proposal(db, &Proposal { based_on: version, created_at, changes: unproven.clone(), unproven: true }).await?;
+        return Ok(Recomputed::Proposed { changes: unproven, unproven: true });
+    }
+    let created = create_version(db, "auto", &apply(&table, &applicable), &applicable).await?;
     set(db, NOTICE_SETTING, &created.to_string()).await?;
-    unset(db, PROPOSAL_SETTING).await?;
-    Ok(Recomputed::Created { version: created, changes })
+    if unproven.is_empty() {
+        unset(db, PROPOSAL_SETTING).await?;
+    } else {
+        // One move per kind: the unproven ones still start from the new version's tiers.
+        store_proposal(db, &Proposal { based_on: created, created_at, changes: unproven, unproven: true }).await?;
+    }
+    Ok(Recomputed::Created { version: created, changes: applicable })
 }
 
 /// "Go back to this version" (QO-FR50, QO-AC65): a new version with the
@@ -400,11 +447,14 @@ mod tests {
         KindRule { kind: kind.into(), tier: Some(tier), floor: Some(floor) }
     }
 
+    /// Every success confirmed by someone else (objective), so only the
+    /// thresholds decide; QO-AC81 covers the self-graded case.
     fn stats_of(entries: &[(&str, Tier, u32, u32)]) -> Stats {
         entries
             .iter()
             .map(|(kind, tier, successes, failures)| {
-                ((kind.to_string(), *tier), Basis { samples: successes + failures, successes: *successes, failures: *failures })
+                let basis = Basis { samples: successes + failures, successes: *successes, failures: *failures, objective_successes: *successes };
+                ((kind.to_string(), *tier), basis)
             })
             .collect()
     }
@@ -422,14 +472,14 @@ mod tests {
     #[test]
     fn a_kind_steps_down_on_twenty_good_results_below() {
         let table = [rule("test", Tier::new(Sonnet, Medium), Tier::new(Sonnet, Low))];
-        let changes = recompute(&table, &stats_of(&[("test", Tier::new(Sonnet, Low), 19, 1)]));
+        let changes = recompute(&table, &stats_of(&[("test", Tier::new(Sonnet, Low), 19, 1)])).apply;
         assert_eq!(
             changes,
             vec![Change {
                 kind: "test".into(),
                 from: Some(Tier::new(Sonnet, Medium)),
                 to: Some(Tier::new(Sonnet, Low)),
-                basis: Some(Basis { samples: 20, successes: 19, failures: 1 }),
+                basis: Some(Basis { samples: 20, successes: 19, failures: 1, objective_successes: 19 }),
             }]
         );
         assert_eq!(apply(&table, &changes)[0].tier, Some(Tier::new(Sonnet, Low)));
@@ -454,21 +504,21 @@ mod tests {
     #[test]
     fn a_kind_steps_up_once_on_too_many_failures() {
         let table = [rule("review", Tier::new(Sonnet, Medium), Tier::new(Sonnet, Medium))];
-        let changes = recompute(&table, &stats_of(&[("review", Tier::new(Sonnet, Medium), 3, 2)]));
+        let changes = recompute(&table, &stats_of(&[("review", Tier::new(Sonnet, Medium), 3, 2)])).apply;
         assert_eq!(changes.len(), 1);
         assert_eq!(changes[0].to, Some(Tier::new(Sonnet, High)), "exactly one step");
-        assert_eq!(changes[0].basis, Some(Basis { samples: 5, successes: 3, failures: 2 }));
+        assert_eq!(changes[0].basis, Some(Basis { samples: 5, successes: 3, failures: 2, objective_successes: 3 }));
         // 4 samples: not enough; 1 in 5 failed: under 30%.
         assert!(recompute(&table, &stats_of(&[("review", Tier::new(Sonnet, Medium), 2, 2)])).is_empty());
         assert!(recompute(&table, &stats_of(&[("review", Tier::new(Sonnet, Medium), 4, 1)])).is_empty());
 
         let docs = [rule("docs", Tier::new(Sonnet, Medium), Tier::new(Sonnet, Low))];
         let both = stats_of(&[("docs", Tier::new(Sonnet, Medium), 3, 3), ("docs", Tier::new(Sonnet, Low), 20, 0)]);
-        assert_eq!(recompute(&docs, &both)[0].to, Some(Tier::new(Sonnet, High)));
+        assert_eq!(recompute(&docs, &both).apply[0].to, Some(Tier::new(Sonnet, High)));
         // At the top there is nowhere up; the good tier below still counts.
         let top = [rule("plan", Tier::new(Opus, High), Tier::new(Sonnet, Medium))];
         let stats = stats_of(&[("plan", Tier::new(Opus, High), 0, 5), ("plan", Tier::new(Opus, Medium), 20, 0)]);
-        assert_eq!(recompute(&top, &stats)[0].to, Some(Tier::new(Opus, Medium)));
+        assert_eq!(recompute(&top, &stats).apply[0].to, Some(Tier::new(Opus, Medium)));
     }
 
     /// QO-AC61 (pure part): no data, no move; `other` never moves.
@@ -480,20 +530,94 @@ mod tests {
         assert!(diff(&table, &table).is_empty());
     }
 
+    /// Only strong results on a known tier; a worker's own check is not objective.
     #[test]
     fn stats_count_only_results_on_a_known_tier() {
-        let done = |kind: &str, status: &str| report::DecisionRow { status: Some(status.into()), ..row("subagent", kind, Some("sonnet"), Some("low")) };
+        let checked = |kind: &str, verification: &str| DecisionRow {
+            verification: Some(verification.into()),
+            ..row("worker", kind, Some("sonnet"), Some("low"))
+        };
         let rows = vec![
-            done("search", "completed"),
-            done("search", "failed"),
-            done("search", "stopped"),
-            done("other", "completed"),
-            row("subagent", "search", None, Some("low")),
-            row("subagent", "search", Some("sonnet"), Some("max")),
+            checked("search", "pass"),
+            checked("search", "fail"),
+            checked("search", "none"),
+            DecisionRow { status: Some("stopped".into()), ..checked("search", "pass") },
+            row("subagent", "search", Some("sonnet"), Some("low")),
+            DecisionRow { status: Some("failed".into()), ..row("subagent", "search", Some("sonnet"), Some("low")) },
+            checked("other", "pass"),
+            DecisionRow { requested_model: None, ..checked("search", "pass") },
+            DecisionRow { requested_effort: Some("max".into()), ..checked("search", "fail") },
         ];
         let s = stats(&rows);
         assert_eq!(s.len(), 1);
-        assert_eq!(s[&("search".to_string(), Tier::new(Sonnet, Low))], Basis { samples: 2, successes: 1, failures: 1 });
+        assert_eq!(
+            s[&("search".to_string(), Tier::new(Sonnet, Low))],
+            Basis { samples: 2, successes: 1, failures: 1, objective_successes: 0 }
+        );
+    }
+
+    /// QO-AC75: sub-agents that only completed carry no strong signal, so
+    /// nothing is counted and nothing moves.
+    #[test]
+    fn sub_agents_that_only_completed_move_nothing() {
+        let rows: Vec<DecisionRow> = (0..30).map(|_| row("subagent", "implement", Some("opus"), Some("low"))).collect();
+        let s = stats(&rows);
+        assert!(s.is_empty(), "no turn counted");
+        let table = [rule("implement", Tier::new(Opus, Medium), Tier::new(Sonnet, Medium))];
+        assert_eq!(recompute(&table, &s), Moves::default());
+    }
+
+    /// QO-AC76: five results on the current tier, all failed, step the kind up once.
+    #[test]
+    fn five_failures_on_the_current_tier_step_up() {
+        let table = [rule("implement", Tier::new(Opus, Medium), Tier::new(Sonnet, Medium))];
+        let here = Basis { samples: 5, successes: 0, failures: 5, objective_successes: 0 };
+        let moves = recompute(&table, &[(("implement".to_string(), Tier::new(Opus, Medium)), here)].into_iter().collect());
+        assert_eq!(
+            moves,
+            Moves {
+                apply: vec![Change {
+                    kind: "implement".into(),
+                    from: Some(Tier::new(Opus, Medium)),
+                    to: Some(Tier::new(Opus, High)),
+                    basis: Some(here),
+                }],
+                propose: vec![],
+            }
+        );
+        // The strong failure recorded today: the work was retried one tier up.
+        let retried: Vec<DecisionRow> =
+            (0..5).map(|_| DecisionRow { escalated: 1, ..row("subagent", "implement", Some("opus"), Some("medium")) }).collect();
+        assert_eq!(recompute(&table, &stats(&retried)), moves);
+    }
+
+    /// QO-AC81: self-graded checks alone never step a kind down on their own;
+    /// the move is only proposed. One objective success on the tier below
+    /// lets it apply.
+    #[test]
+    fn self_graded_checks_only_propose_a_step_down() {
+        let table = [rule("review", Tier::new(Opus, Medium), Tier::new(Sonnet, Medium))];
+        let passed: Vec<DecisionRow> = (0..20)
+            .map(|_| DecisionRow { verification: Some("pass".into()), ..row("worker", "review", Some("opus"), Some("low")) })
+            .collect();
+        let s = stats(&passed);
+        let below = Basis { samples: 20, successes: 20, failures: 0, objective_successes: 0 };
+        assert_eq!(s[&("review".to_string(), Tier::new(Opus, Low))], below);
+        let moves = recompute(&table, &s);
+        assert!(moves.apply.is_empty(), "no automatic step down");
+        assert_eq!(
+            moves.propose,
+            vec![Change {
+                kind: "review".into(),
+                from: Some(Tier::new(Opus, Medium)),
+                to: Some(Tier::new(Opus, Low)),
+                basis: Some(below),
+            }]
+        );
+
+        let proven = Basis { objective_successes: 1, ..below };
+        let moves = recompute(&table, &[(("review".to_string(), Tier::new(Opus, Low)), proven)].into_iter().collect());
+        assert_eq!((moves.apply.len(), moves.propose.len()), (1, 0));
     }
 
     /// QO-AC62.
@@ -516,27 +640,30 @@ mod tests {
         db
     }
 
-    /// `n` results of `kind` on `sonnet/low` finished at `at`, `ok` of them good.
-    async fn results_at(db: &Db, kind: &str, n: usize, ok: usize, at: DateTime<Utc>) {
+    /// `n` workers of `kind` on `tier` finished at `at`, the first `ok` with a
+    /// passed check, the rest failed (strong, self-graded results).
+    async fn results_at(db: &Db, kind: &str, tier: Tier, n: usize, ok: usize, at: DateTime<Utc>) {
         let at = at.to_rfc3339();
         for i in 0..n {
             sqlx::query(
-                "INSERT INTO routing_decisions (id, created_at, finished_at, kind, decided_by, task_kind, requested_model, requested_effort, status) \
-                 VALUES (?, ?, ?, 'subagent', 'agent', ?, 'sonnet', 'low', ?)",
+                "INSERT INTO routing_decisions (id, created_at, finished_at, kind, decided_by, task_kind, requested_model, requested_effort, status, verification) \
+                 VALUES (?, ?, ?, 'worker', 'agent', ?, ?, ?, 'completed', ?)",
             )
             .bind(uuid::Uuid::new_v4().to_string())
             .bind(&at)
             .bind(&at)
             .bind(kind)
-            .bind(if i < ok { "completed" } else { "failed" })
+            .bind(tier.model.as_str())
+            .bind(tier.effort.as_str())
+            .bind(if i < ok { "pass" } else { "fail" })
             .execute(db)
             .await
             .unwrap();
         }
     }
 
-    async fn results(db: &Db, kind: &str, n: usize, ok: usize) {
-        results_at(db, kind, n, ok, Utc::now() - chrono::Duration::hours(1)).await;
+    async fn results(db: &Db, kind: &str, tier: Tier, n: usize, ok: usize) {
+        results_at(db, kind, tier, n, ok, Utc::now() - chrono::Duration::hours(1)).await;
     }
 
     async fn versions(db: &Db) -> Vec<(i64, String)> {
@@ -549,25 +676,27 @@ mod tests {
     async fn an_automatic_update_makes_a_version_and_one_notice() {
         let db = db().await;
         let now = Utc::now();
-        results(&db, "test", 10, 10).await;
+        // `test` is on sonnet/medium.
+        let here = Tier::new(Sonnet, Medium);
+        results(&db, "test", here, 10, 10).await;
         assert_eq!(run(&db, false, now).await.unwrap(), Recomputed::Skipped, "under 20 new results");
         assert_eq!(setting(&db, LAST_SETTING).await, None);
-        // `test` is on sonnet/medium; 10 good results on sonnet/low are not enough to move it.
+        // 10 passed checks call for no move.
         assert_eq!(run(&db, true, now).await.unwrap(), Recomputed::Unchanged);
         assert_eq!(versions(&db).await.len(), 1);
         assert!(setting(&db, LAST_SETTING).await.is_some());
 
-        // 20 more since then, 19 good: sonnet/low now has 30 results, 29 good.
-        results_at(&db, "test", 20, 19, now + chrono::Duration::hours(1)).await;
+        // 20 more since then, 10 failed: sonnet/medium now has 30 results, 10 failed (33%).
+        results_at(&db, "test", here, 20, 10, now + chrono::Duration::hours(1)).await;
         assert_eq!(run(&db, false, now + chrono::Duration::hours(10)).await.unwrap(), Recomputed::Skipped, "10 hours after the last time");
         let Recomputed::Created { version, changes } = run(&db, false, now + chrono::Duration::hours(25)).await.unwrap() else {
             panic!("expected a new version");
         };
         assert_eq!(version, 2);
-        assert_eq!(changes[0].to, Some(Tier::new(Sonnet, Low)));
+        assert_eq!(changes[0].to, Some(Tier::new(Sonnet, High)));
         assert_eq!(versions(&db).await, vec![(1, "default".into()), (2, "auto".into())]);
         let text = policy::text_of(&db, 2).await.unwrap();
-        assert!(text.starts_with("<routing-policy version=\"2\">") && text.contains("- test: sonnet / low\n"));
+        assert!(text.starts_with("<routing-policy version=\"2\">") && text.contains("- test: sonnet / high\n"));
         assert_eq!(policy::current(&db).await.map(|(v, _)| v), Some(2), "new sessions bind to it");
 
         let notice = take_notice(&db).await.unwrap().unwrap();
@@ -580,15 +709,15 @@ mod tests {
     async fn with_automatic_updates_off_the_change_is_a_proposal() {
         let db = db().await;
         set(&db, AUTO_SETTING, "false").await.unwrap();
-        results(&db, "docs", 20, 20).await;
-        let Recomputed::Proposed { changes } = run(&db, false, Utc::now()).await.unwrap() else {
+        results(&db, "docs", Tier::new(Sonnet, Medium), 20, 0).await;
+        let Recomputed::Proposed { changes, unproven: false } = run(&db, false, Utc::now()).await.unwrap() else {
             panic!("expected a proposal");
         };
-        assert_eq!(changes[0].kind, "docs");
+        assert_eq!((changes[0].kind.as_str(), changes[0].to), ("docs", Some(Tier::new(Sonnet, High))));
         assert_eq!(versions(&db).await.len(), 1, "no new version");
         assert_eq!(take_notice(&db).await.unwrap(), None);
         let listed = list(&db).await.unwrap();
-        assert_eq!(listed.proposal.map(|p| (p.based_on, p.changes)), Some((1, changes)));
+        assert_eq!(listed.proposal.map(|p| (p.based_on, p.changes, p.unproven)), Some((1, changes, false)));
         assert_eq!(listed.versions.len(), 1);
     }
 
@@ -596,9 +725,9 @@ mod tests {
     #[tokio::test]
     async fn going_back_copies_the_table_and_switches_automatic_updates_off() {
         let db = db().await;
-        results(&db, "test", 20, 20).await;
+        results(&db, "test", Tier::new(Sonnet, Medium), 20, 0).await;
         let Recomputed::Created { version: v2, .. } = run(&db, true, Utc::now()).await.unwrap() else { panic!() };
-        results(&db, "docs", 20, 20).await;
+        results(&db, "docs", Tier::new(Sonnet, Medium), 20, 0).await;
         let Recomputed::Created { version: v3, .. } = run(&db, true, Utc::now()).await.unwrap() else { panic!() };
         assert_eq!((v2, v3), (2, 3));
         set(&db, PROPOSAL_SETTING, "{}").await.unwrap();
@@ -624,6 +753,42 @@ mod tests {
         assert_eq!(listed.versions[0].changes.iter().map(|c| c.kind.as_str()).collect::<Vec<_>>(), vec!["docs"]);
         assert!(listed.versions[0].changes[0].basis.is_none());
         assert!(revert(&db, 99).await.is_err());
+    }
+
+    /// QO-AC81 with automatic updates on: an unproven step down is stored as
+    /// a proposal, not a version; a step up found with it still makes one.
+    #[tokio::test]
+    async fn an_unproven_step_down_is_only_proposed() {
+        let db = db().await;
+        // `review` is on opus/medium (floor sonnet/medium); its workers on opus/low only graded themselves.
+        results(&db, "review", Tier::new(Opus, Low), 20, 20).await;
+        let Recomputed::Proposed { changes, unproven: true } = run(&db, false, Utc::now()).await.unwrap() else {
+            panic!("expected an unproven proposal");
+        };
+        assert_eq!((changes[0].kind.as_str(), changes[0].to), ("review", Some(Tier::new(Opus, Low))));
+        assert_eq!(versions(&db).await.len(), 1, "no new version");
+        assert_eq!(take_notice(&db).await.unwrap(), None);
+        let proposal = list(&db).await.unwrap().proposal.unwrap();
+        assert_eq!((proposal.based_on, proposal.changes, proposal.unproven), (1, changes, true));
+
+        results(&db, "docs", Tier::new(Sonnet, Medium), 5, 0).await;
+        let Recomputed::Created { version, changes } = run(&db, true, Utc::now()).await.unwrap() else {
+            panic!("expected a new version");
+        };
+        assert_eq!(changes.iter().map(|c| c.kind.as_str()).collect::<Vec<_>>(), vec!["docs"]);
+        assert!(!policy::text_of(&db, version).await.unwrap().contains("- review: opus / low"));
+        let proposal = list(&db).await.unwrap().proposal.unwrap();
+        assert_eq!((proposal.based_on, proposal.unproven), (version, true), "still proposed, against the new version");
+        assert_eq!(proposal.changes.iter().map(|c| c.kind.as_str()).collect::<Vec<_>>(), vec!["review"]);
+    }
+
+    /// Versions made before `objective_successes` existed still read.
+    #[test]
+    fn an_older_basis_reads_with_no_objective_success() {
+        let basis: Basis = serde_json::from_str(r#"{"samples":20,"successes":19,"failures":1}"#).unwrap();
+        assert_eq!(basis, Basis { samples: 20, successes: 19, failures: 1, objective_successes: 0 });
+        let proposal: Proposal = serde_json::from_str(r#"{"based_on":1,"created_at":"x","changes":[]}"#).unwrap();
+        assert!(!proposal.unproven);
     }
 
     #[test]

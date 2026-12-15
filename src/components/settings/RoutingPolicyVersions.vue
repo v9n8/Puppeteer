@@ -13,7 +13,7 @@ import { errorText } from '@/lib/featureGate'
 import { useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
 import {
-  changeText, sourceLabelKey,
+  changeText, proposalHintKey, recomputedToastKey, sourceLabelKey,
   type RoutingChange, type RoutingPolicies, type RoutingPolicyVersion, type RoutingRecomputed,
 } from '@/lib/routing'
 
@@ -42,8 +42,8 @@ async function updateNow() {
   try {
     const done = await invoke<RoutingRecomputed>('recompute_routing_policy')
     // A new version is announced by the app-wide notice (useRoutingNotice).
-    if (done.result === 'unchanged') toast.info(t('routing.update.unchanged'))
-    else if (done.result === 'proposed') toast.info(t('routing.update.proposed'))
+    const key = recomputedToastKey(done)
+    if (key) toast.info(t(key))
     await load()
   } catch (e) {
     toast.error(errorText(e, t))
@@ -103,7 +103,7 @@ function basisText(c: RoutingChange): string {
           <span v-if="c.basis" class="text-muted-foreground"> · {{ basisText(c) }}</span>
         </li>
       </ul>
-      <p class="text-2xs text-muted-foreground leading-relaxed">{{ t('routing.proposal.hint') }}</p>
+      <p class="text-2xs text-muted-foreground leading-relaxed">{{ t(proposalHintKey(policies.proposal)) }}</p>
     </div>
 
     <ul v-if="policies" class="divide-y divide-border/40">

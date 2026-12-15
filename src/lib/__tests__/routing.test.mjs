@@ -35,11 +35,18 @@ test('QO-AC49: a report line shows runs, success, average tokens, retries and th
     model: 'sonnet',
     effort: 'medium',
     runs: '5',
+    strong: '4',
     success: '50%',
     avgTokens: '1.5k',
     retried: '20%',
     byAgent: '60%',
   })
+})
+
+test('QO-FR08-02: the strong-signal column is the base of the success rate', () => {
+  const cells = routingReportCells(group({ runs: 30, counted: 0, successes: 0 }))
+  assert.equal(cells.strong, '0', 'sub-agents that only finished')
+  assert.equal(cells.success, '—')
 })
 
 test('parts that are not known show a dash', () => {
@@ -78,7 +85,8 @@ test('a switch is on unless it says false', () => {
   assert.equal(switchOn(' false '), false)
 })
 
-const { changeText, isNewNotice, noticeSummary, sourceLabelKey, tierText } = await import('../routing.ts')
+const { changeText, isNewNotice, noticeSummary, proposalHintKey, recomputedToastKey, sourceLabelKey, tierText } =
+  await import('../routing.ts')
 
 const change = (kind, from, to, basis = null) => ({ kind, from, to, basis })
 const tier = (model, effort) => ({ model, effort })
@@ -110,4 +118,15 @@ test('version sources have labels; an unknown one is shown as stored', () => {
   assert.equal(sourceLabelKey('auto'), 'routing.versions.sources.auto')
   assert.equal(sourceLabelKey('revert'), 'routing.versions.sources.revert')
   assert.equal(sourceLabelKey('manual'), null)
+})
+
+test('QO-AC81: an unproven step down says why it was not applied', () => {
+  assert.equal(recomputedToastKey({ result: 'proposed', changes: [], unproven: true }), 'routing.update.unproven')
+  assert.equal(recomputedToastKey({ result: 'proposed', changes: [], unproven: false }), 'routing.update.proposed')
+  assert.equal(recomputedToastKey({ result: 'unchanged' }), 'routing.update.unchanged')
+  assert.equal(recomputedToastKey({ result: 'skipped' }), null)
+  assert.equal(recomputedToastKey({ result: 'created', version: 2, changes: [] }), null, 'the app-wide notice tells')
+  const proposal = (unproven) => ({ based_on: 1, created_at: '', changes: [], unproven })
+  assert.equal(proposalHintKey(proposal(true)), 'routing.proposal.unprovenHint')
+  assert.equal(proposalHintKey(proposal(false)), 'routing.proposal.hint')
 })

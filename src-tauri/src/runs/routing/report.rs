@@ -29,35 +29,30 @@ pub struct DecisionRow {
 pub const ROW_COLUMNS: &str = "kind, decided_by, task_kind, requested_model, resolved_model, requested_effort, \
      status, verification, total_tokens, escalated, policy_version";
 
+/// How a row counts. Only a strong signal counts (QO-FR08-02); `objective`
+/// says the success was confirmed by someone other than the work itself (a
+/// worker grading its own check is not), which a step down needs (QO-FR08-03).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
-    Success,
+    Success { objective: bool },
     Failure,
     NotCounted,
 }
 
-/// QO-FR34. A worker: its check passed → success; it failed, or the work was
-/// retried one tier up → failure; no check said, or the user stopped it → not
-/// counted. A sub-agent: retried or failed → failure; completed → success;
-/// stopped or still open → not counted.
+/// QO-FR34, QO-FR08-02. Retried one tier up → failure. A worker: its own check
+/// passed → success (self-graded, not objective); it failed → failure; no check
+/// said, or the user stopped it → not counted. A sub-agent that only finished,
+/// failed or stopped says nothing about the quality of its work → not counted.
 pub fn outcome(row: &DecisionRow) -> Outcome {
     if row.escalated != 0 {
         return Outcome::Failure;
     }
-    let status = row.status.as_deref();
-    if row.kind == "worker" {
-        if status == Some("stopped") {
-            return Outcome::NotCounted;
-        }
-        return match row.verification.as_deref() {
-            Some("pass") => Outcome::Success,
-            Some("fail") => Outcome::Failure,
-            _ => Outcome::NotCounted,
-        };
+    if row.kind != "worker" || row.status.as_deref() == Some("stopped") {
+        return Outcome::NotCounted;
     }
-    match status {
-        Some("completed") => Outcome::Success,
-        Some("failed") => Outcome::Failure,
+    match row.verification.as_deref() {
+        Some("pass") => Outcome::Success { objective: false },
+        Some("fail") => Outcome::Failure,
         _ => Outcome::NotCounted,
     }
 }
@@ -94,7 +89,8 @@ pub struct Group {
     /// `""` = not set.
     pub effort: String,
     pub runs: u32,
-    /// Runs with a success or a failure (the base of the success rate).
+    /// Runs with a strong signal, a success or a failure (the base of the
+    /// success rate; the "Strong signal" column).
     pub counted: u32,
     pub successes: u32,
     /// Mean of the runs that recorded tokens; `None` when none did.
@@ -160,7 +156,7 @@ pub fn build(rows: &[DecisionRow], days: u32) -> Report {
         let group = &mut groups[at];
         group.runs += 1;
         match outcome(row) {
-            Outcome::Success => {
+            Outcome::Success { .. } => {
                 group.counted += 1;
                 group.successes += 1;
             }
@@ -240,6 +236,7 @@ pub(crate) mod tests {
         }
     }
 
+    /// QO-FR08-02: only a strong signal counts.
     #[test]
     fn success_and_failure_follow_the_kind_of_work() {
         let worker = |verification: Option<&str>, status: &str| DecisionRow {
@@ -247,9 +244,10 @@ pub(crate) mod tests {
             status: Some(status.into()),
             ..row("worker", "test", None, None)
         };
-        assert_eq!(outcome(&worker(Some("pass"), "completed")), Outcome::Success);
+        let self_graded = Outcome::Success { objective: false };
+        assert_eq!(outcome(&worker(Some("pass"), "completed")), self_graded, "a worker's own check is not objective");
         assert_eq!(outcome(&worker(Some("fail"), "completed")), Outcome::Failure);
-        assert_eq!(outcome(&worker(Some("pass"), "failed")), Outcome::Success, "the check decides, not the turn");
+        assert_eq!(outcome(&worker(Some("pass"), "failed")), self_graded, "the check decides, not the turn");
         for none in [Some("none"), Some("missing"), None] {
             assert_eq!(outcome(&worker(none, "completed")), Outcome::NotCounted);
         }
@@ -257,11 +255,11 @@ pub(crate) mod tests {
         assert_eq!(outcome(&DecisionRow { escalated: 1, ..worker(Some("fail"), "completed") }), Outcome::Failure);
 
         let call = |status: Option<&str>| DecisionRow { status: status.map(Into::into), ..row("subagent", "search", None, None) };
-        assert_eq!(outcome(&call(Some("completed"))), Outcome::Success);
-        assert_eq!(outcome(&call(Some("failed"))), Outcome::Failure);
+        assert_eq!(outcome(&call(Some("completed"))), Outcome::NotCounted, "only finished: a weak signal");
+        assert_eq!(outcome(&call(Some("failed"))), Outcome::NotCounted, "a tool error says nothing about the work");
         assert_eq!(outcome(&call(Some("stopped"))), Outcome::NotCounted);
         assert_eq!(outcome(&call(None)), Outcome::NotCounted, "still open");
-        assert_eq!(outcome(&DecisionRow { escalated: 1, ..call(Some("completed")) }), Outcome::Failure);
+        assert_eq!(outcome(&DecisionRow { escalated: 1, ..call(Some("completed")) }), Outcome::Failure, "retried one tier up");
     }
 
     #[test]
@@ -279,11 +277,13 @@ pub(crate) mod tests {
     }
 
     /// QO-AC49: runs, success, average tokens, retries and the agent's choices
-    /// per task kind × tier, from sample decisions.
+    /// per task kind × tier, from sample decisions; only strong signals are
+    /// counted (QO-FR08-02).
     #[test]
     fn the_report_groups_by_kind_and_tier() {
         let mut rows = Vec::new();
         // test on sonnet / medium: 3 completed (one retried), 1 failed, 1 stopped; tokens on 2.
+        // Only the retried one has a strong signal (a failure).
         for (status, escalated, tokens, by) in [
             ("completed", 0, Some(1000), "agent"),
             ("completed", 0, Some(2001), "agent"),
@@ -333,14 +333,15 @@ pub(crate) mod tests {
                 model: "sonnet".into(),
                 effort: "medium".into(),
                 runs: 5,
-                counted: 4,
-                successes: 2,
+                counted: 1,
+                successes: 0,
                 avg_tokens: Some(1501),
                 retried: 1,
                 by_agent: 3,
             }
         );
         assert_eq!((report.groups[1].counted, report.groups[1].successes), (1, 1));
+        assert_eq!((report.groups[0].runs, report.groups[0].counted), (1, 0), "a sub-agent that only completed");
         assert_eq!(report.groups[3].by_agent, 0, "a retry is not the agent's own choice");
         assert_eq!(report.groups[4].avg_tokens, None);
     }
