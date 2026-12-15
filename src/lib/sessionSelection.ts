@@ -92,8 +92,9 @@ export function parsePick(value: string): { engine: AccountKind; model: string }
 /**
  * The session menu: one group per engine this session may use, each with the
  * models its account for this session discovered. A started session lists only
- * its own engine; an engine with nothing eligible has no group. ★ marks what the
- * session runs without a pick.
+ * its own engine; an engine with nothing eligible has no group. ★ marks, in each
+ * group, what that engine runs without a pick (its default for this project and
+ * account), whatever the selected model or the default launch engine.
  */
 export function sessionModelGroups(
   selection: SessionSelection,
@@ -101,17 +102,18 @@ export function sessionModelGroups(
   accounts: Record<AccountKind, string | null>,
   catalog: SessionCatalog,
   labels: Record<AccountKind, string>,
-  inherited: { engine: AccountKind; model: string } | null,
 ): (CombinedOption & { isDefault?: boolean })[] {
   const engines: AccountKind[] = selection.locked ? [selection.engine] : ['claude', 'codex']
-  const out: CombinedOption[] = []
+  const out: (CombinedOption & { isDefault?: boolean })[] = []
   for (const kind of engines) {
-    const options = catalog.offered(kind, null, run.project_id, accountFor(run, accounts, kind))
+    const accountId = accountFor(run, accounts, kind)
+    const options = catalog.offered(kind, null, run.project_id, accountId)
     if (!options.length) continue
+    const fallback = catalog.defaultModel(kind, run.project_id, accountId)
     out.push({ value: `__group:${kind}`, label: labels[kind], header: true })
-    for (const o of options) out.push({ ...o, value: pickValue(kind, o.value), engine: kind })
+    out.push(...markDefault(options.map((o) => ({ ...o, value: pickValue(kind, o.value), engine: kind })), fallback ? pickValue(kind, fallback) : ''))
   }
-  return markDefault(out, inherited ? pickValue(inherited.engine, inherited.model) : '')
+  return out
 }
 
 /** Whether account `accountId` of the session's engine can run its exact model (its current account always can). */

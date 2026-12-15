@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { markDefault, projectDefaultSelect } from '../defaultMark.ts'
 import { composerModelChoices, shownModel } from '../composerChips.ts'
 import { FOLLOW_HOST, overrideForPick } from '../controllerAppearance.ts'
+import { sessionModelGroups } from '../sessionSelection.ts'
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const json = (p) => JSON.parse(read(p))
@@ -363,7 +364,15 @@ test('UR-22: AppSelect stars isDefault rows; the project page and composer chips
   assert.equal((chips.match(/markDefault(<\w+>)?\(/g) ?? []).length, 3)
   // The session menu shows the concrete selection and stars what runs without a pick.
   assert.match(read('../../components/sessions/RunComposer.vue'), /:model-value="selectedPick"/)
-  assert.match(read('../sessionSelection.ts'), /return markDefault\(out, inherited \?/)
+  const lists = { claude: ['c-default', 'c-other'], codex: ['x-default', 'x-picked'] }
+  const catalog = {
+    defaultModel: (engine) => lists[engine][0],
+    offered: (engine) => lists[engine].map((value) => ({ value, label: value })),
+  }
+  const run = { id: 'r', project_id: 'p', engine: 'claude' }
+  const choice = { runId: 'r', projectId: 'p', engine: 'codex', accountId: null, model: 'x-picked', locked: false, ready: true }
+  const menu = sessionModelGroups(choice, run, { claude: null, codex: null }, catalog, { claude: 'Claude', codex: 'Codex' })
+  assert.deepEqual(menu.filter((o) => o.isDefault).map((o) => o.value), ['claude:c-default', 'codex:x-default'])
   for (const lang of ['en', 'vi']) {
     assert.ok(json(`../../i18n/locales/${lang}/common.json`).default, lang)
     assert.equal(json(`../../i18n/locales/${lang}/projectDetail.json`).sessionDefaults.follow, undefined, lang)

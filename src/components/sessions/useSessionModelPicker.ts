@@ -10,16 +10,13 @@ import type { RunSessionCore } from './useRunSessionCore'
 const ENGINE_LABELS: Record<AccountKind, string> = { claude: 'Claude', codex: 'Codex' }
 
 export function useSessionModelPicker(core: RunSessionCore) {
-  const { t, modelCatalog, selection, currentRun, accountDefaults, sessionDefaults, pickModel } = core
+  const { t, modelCatalog, selection, currentRun, accountDefaults, pickModel } = core
 
   const modelOptions = computed(() => {
     const choice = selection.value
     const run = currentRun.value
-    if (!choice || !run) return []
-    // ★: what this session runs on without a pick of its own.
-    const engine: AccountKind = sessionDefaults.value.engine === 'codex' ? 'codex' : 'claude'
-    const model = modelCatalog.defaultModel(engine, run.project_id, accountFor(run, accountDefaults.value, engine))
-    return sessionModelGroups(choice, run, accountDefaults.value, modelCatalog, ENGINE_LABELS, model ? { engine, model } : null)
+    // ★ per engine group: lib/sessionSelection sessionModelGroups.
+    return choice && run ? sessionModelGroups(choice, run, accountDefaults.value, modelCatalog, ENGINE_LABELS) : []
   })
   const selectedPick = computed(() => (selection.value?.model ? pickValue(selection.value.engine, selection.value.model) : ''))
 
