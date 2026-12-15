@@ -65,6 +65,7 @@ function runSidecar(name, script, { resume = false, fork = false, prompts = 1, s
         stream: init.contextStreamId,
         init,
         results: out.filter((m) => m.type === 'result'),
+        errors: out.filter((m) => m.type === '_puppeteer_error' || m.type === '_puppeteer_turn_failed').map((m) => m.error ?? m.type),
         order: out.flatMap((m) => m.type === 'result' ? ['result'] : events.includes(m)
           ? [[m.turnId, m.phase ?? m.subtype, m.totalTokens, m.maxTokens]] : []),
       })
@@ -163,6 +164,13 @@ assert.deepEqual(compact.order, [scope(t), sample(t, 112660, 475000), boundary, 
 const legacy = await runSidecar('legacy', { turns: [{ idless: true, skipStarted: true,
   updates: [{ last: { totalTokens: 31 } }] }] })
 assert.deepEqual(legacy.order, [scope(null), sample(null, 31), 'result'])
+// A codex whose reply names no turn: only its own completion confirms a stale
+// compaction bound before the reply. Unlike /compact, a turn/start did not
+// compact the thread, so a completion naming another turn releases no boundary.
+const legacyStale = await runSidecar('legacy-stale-compaction', { turns: [{ idless: true, skipCompleted: true,
+  before: [event('turn/started', { turn: { id: 'old' } }), event('item/started', { turnId: 'old', item })],
+  events: [event('turn/completed', { turn: { id: t } })] }] })
+assert.deepEqual(legacyStale.order, [scope('old'), 'result'])
 const slash = await runSidecar('slash', [
   event('thread/compacted', { turnId: 'fixture-turn' }),
   event('thread/tokenUsage/updated', { turnId: 'fixture-turn', tokenUsage: { last: { totalTokens: 25701 } } }),
@@ -254,11 +262,26 @@ const heldEnd = await runSidecar('held-completion', { turns: [{
   updates: [{ last: { totalTokens: 44 } }],
 }] }, { resume: true })
 assert.deepEqual(heldEnd.order, [scope('old'), scope(t), 'result'])
-// A refused start tells nothing: the held completion ends the attempt.
-const heldRefused = await runSidecar('held-completion-refused', { turns: [{
-  fail: true, before: [event('turn/started', { turn: { id: t } }), event('turn/completed', { turn: { id: 'old' } })],
-}] })
-assert.deepEqual(heldRefused.order, [scope(t), 'result'])
+// A refused start tells nothing: the held completion ends the attempt. That
+// turn still reports the refusal (no second terminal event), and a resumed
+// thread's seed goes on the next turn that starts after it. Without the list
+// that is p2 (p1 started at the result, before the refusal); codex 0.154 lists
+// background terminals, which delays the result, so p1 starts after it.
+for (const env of [{}, { PUPPETEER_CODEX_VERSION: '0.154.0' }]) {
+  const held = [event('turn/started', { turn: { id: t } }), event('turn/completed', { turn: { id: 'old' } })]
+  const heldRefused = await runSidecar('held-completion-refused', { turns: [{ fail: true, before: held }] }, { env })
+  assert.deepEqual(heldRefused.order, [scope(t), 'result'])
+  assert.deepEqual(heldRefused.errors, ['turn/start failed: bad input'])
+  const seedLog = join(mkdtempSync(join(tmpdir(), 'puppeteer-codex-context-log-')), 'rpc.jsonl')
+  const heldSeed = await runSidecar('held-completion-refused-seed', { turns: [{ fail: true, before: held }] },
+    { resume: true, prompts: 3, env: { ...env, PUPPETEER_CODEX_SEED_FRAMING: 'SEED', PUPPETEER_FIXTURE_LOG: seedLog } })
+  assert.equal(heldSeed.results.length, 3)
+  assert.deepEqual(heldSeed.errors, ['turn/start failed: bad input'])
+  const turnTexts = readFileSync(seedLog, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+    .filter((r) => r.method === 'turn/start').map((r) => r.params.input[0].text)
+  const seeded = env.PUPPETEER_CODEX_VERSION ? 1 : 2
+  assert.deepEqual(turnTexts, ['p0', 'p1', 'p2'].map((p, i) => i === 0 || i === seeded ? `SEED\n\n${p}` : p))
+}
 const staleEnd = await runSidecar('stale-completion', { turns: [{
   immediate: true, before: [event('turn/started', { turn: { id: 'old' } }), event('turn/completed', { turn: { id: 'old' } })],
   updates: [{ last: { totalTokens: 44 } }],

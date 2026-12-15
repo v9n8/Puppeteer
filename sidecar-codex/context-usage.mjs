@@ -29,7 +29,7 @@ export function createContextUsage(out) {
   let currentReply = null
   let accepted = false
   let threadId, turnId, model, own
-  let compact, held, waiting, early, deferred, naming
+  let compact, held, waiting, early, deferred, naming, compactCall
   const retired = new Set()
 
   // A turn bound from turn/started or thread/compacted before a reply named it
@@ -90,9 +90,11 @@ export function createContextUsage(out) {
     const id = turnOf(p)
     const mine = matches(p, true)
     // A /compact attempt compacted the thread even if its completion names
-    // another turn: an unfinished compaction still gets its boundary.
-    if ((mine || own === null) && compact && !compact.done) boundary()
-    settle(mine && own === null, own === null)
+    // another turn: an unfinished compaction still gets its boundary. Any
+    // other attempt whose reply named no turn may have bound a stale one.
+    const kept = own === null && compactCall
+    if ((mine || kept) && compact && !compact.done) boundary()
+    settle(mine && own === null, kept)
     if (turnId) retired.add(turnId)
     if (id != null) retired.add(id)
     currentReply = null
@@ -112,6 +114,7 @@ export function createContextUsage(out) {
       waiting = []
       deferred = []
       naming = method === 'turn/start'
+      compactCall = method === 'thread/compact/start'
       threadId = params.threadId
       model = text(params.model) || text(params.collaborationMode?.settings?.model) || text(initialized)
       // Returns the params of a held turn/completed that the reply shows ended

@@ -57,6 +57,7 @@ import { noteCommandOutput } from './command-output.mjs'
 import { buildMcpConfig } from './mcp-config.mjs'
 import { configuredMcpServers, disableServerArgs, mcpCallGuard, withMcpLockdown } from './mcp-guard.mjs'
 import { createModes } from './mode-switch.mjs'
+import { elicitationContentFromAnswers, elicitationQuestions, mcpDisplayName, mcpPermissionToolName, mcpServerDisplayName, mcpToolUseId, mcpTranscriptInput, pickString } from './mcp-elicitation.mjs'
 import { codexErrorCode, createModelFallback } from './model-fallback.mjs'
 import { createPlanApproval } from './plan-approval.mjs'
 import { sendSlash, shownItem, slashCall } from './slash.mjs'
@@ -536,139 +537,6 @@ function withdrawWaiter(rpcReqId) {
       text: `Permission request for ${w.toolName} was withdrawn.`,
     })
     return
-  }
-}
-
-function enumOptions(schema) {
-  if (Array.isArray(schema?.enum)) {
-    return schema.enum.map((v) => ({ label: String(v), description: '' }))
-  }
-  if (Array.isArray(schema?.oneOf)) {
-    return schema.oneOf.map((opt) => ({
-      label: String(opt?.const ?? opt?.title ?? ''),
-      description: String(opt?.description ?? opt?.title ?? ''),
-    })).filter((opt) => opt.label)
-  }
-  return []
-}
-
-function elicitationQuestions(params) {
-  const schema = params?.requestedSchema
-  const props = schema?.properties && typeof schema.properties === 'object' ? schema.properties : {}
-  const required = new Set(Array.isArray(schema?.required) ? schema.required : [])
-  const questions = []
-  const answerKeys = {}
-
-  for (const [key, prop] of Object.entries(props)) {
-    if (!prop || typeof prop !== 'object') continue
-    const title = String(prop.title || key)
-    let question = title
-    if (answerKeys[question]) question = `${title} (${key})`
-    const options = enumOptions(prop)
-    if (prop.type === 'boolean' && !options.length) {
-      options.push(
-        { label: 'true', description: 'Yes' },
-        { label: 'false', description: 'No' },
-      )
-    }
-    questions.push({
-      header: `${params?.serverName || 'MCP'}${required.has(key) ? ' · required' : ''}`,
-      question,
-      multiSelect: prop.type === 'array',
-      options,
-    })
-    answerKeys[question] = { key, type: prop.type }
-  }
-  return { questions, answerKeys }
-}
-
-function coerceElicitationAnswer(value, type) {
-  if (type === 'boolean') return String(value).trim().toLowerCase() === 'true'
-  if (type === 'number' || type === 'integer') {
-    const n = Number(value)
-    return Number.isFinite(n) ? n : value
-  }
-  if (type === 'array') {
-    return String(value).split(',').map((v) => v.trim()).filter(Boolean)
-  }
-  return value
-}
-
-function elicitationContentFromAnswers(answers, answerKeys) {
-  const content = {}
-  for (const [question, value] of Object.entries(answers || {})) {
-    const meta = answerKeys?.[question]
-    if (!meta) continue
-    content[meta.key] = coerceElicitationAnswer(value, meta.type)
-  }
-  return content
-}
-
-function pickString(obj, keys) {
-  for (const key of keys) {
-    const value = obj?.[key]
-    if (typeof value === 'string' && value.trim()) return value.trim()
-  }
-  return ''
-}
-
-function mcpToolUseId(rpcReqId) {
-  return `mcp_${String(rpcReqId).replace(/[^A-Za-z0-9_-]/g, '_')}`
-}
-
-function mcpDisplayName(params, fallback) {
-  return pickString(params, ['displayName', 'toolDisplayName', 'toolTitle', 'title', 'toolName', 'name']) || fallback
-}
-
-function mcpToolKeyPart(value, fallback) {
-  const clean = String(value ?? '')
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 80)
-  return clean || fallback
-}
-
-// Stable key for Puppeteer's "allow always" / "deny always" store. Codex's
-// `mcpServer/elicitation/request` carries only `serverName` — there is no
-// `toolName` in the app-server v2 protocol — so the finest grain we can offer
-// is PER SERVER (`mcp__pms`). Returning a bare `MCP` here is what used to make
-// the prompt unrememberable, so every MCP request asked again forever.
-// `toolName` is still honored when a future codex build starts sending it.
-function mcpPermissionToolName(params, server) {
-  const serverKey = mcpToolKeyPart(server, '')
-  if (!serverKey) return 'MCP'
-  const tool = pickString(params, ['toolName', 'name'])
-  if (!tool) return `mcp__${serverKey}`
-  return `mcp__${serverKey}__${mcpToolKeyPart(tool, 'request')}`
-}
-
-function mcpServerDisplayName(params, server) {
-  return pickString(params, ['serverDisplayName', 'serverTitle']) || server
-}
-
-function mcpTranscriptInput(params, server, questions = []) {
-  const schema = params?.requestedSchema
-  const fields = schema?.properties && typeof schema.properties === 'object'
-    ? Object.keys(schema.properties)
-    : []
-  return {
-    serverName: server,
-    mode: params?.mode,
-    message: params?.message,
-    url: params?.url,
-    toolName: pickString(params, ['toolName', 'name']) || undefined,
-    ...(fields.length ? { fields } : {}),
-    ...(questions.length
-      ? {
-          questions: questions.map((q) => ({
-            header: q.header,
-            question: q.question,
-            options: q.options.map((o) => o.label),
-          })),
-        }
-      : {}),
   }
 }
 
@@ -1198,7 +1066,7 @@ function onServerMessage(msg) {
     if (waiter) { pending.delete(msg.id); clearTimeout(waiter.timer); waiter.resolve(msg) }
     // A held completion ends the turn at its reply.
     const p = waiter?.started?.(msg)
-    if (p && !modelFallback.retry(p)) terminals.atTurnEnd(() => endTurn(p))
+    if (p && !modelFallback.retry(p)) turnEnded(p)
     return
   }
 
@@ -1261,7 +1129,7 @@ function onServerMessage(msg) {
         emitCodexRateLimits(p)
         break
       case 'turn/completed':
-        if (ownThread && context.complete(p) && !modelFallback.retry(p)) terminals.atTurnEnd(() => endTurn(p))
+        if (ownThread && context.complete(p) && !modelFallback.retry(p)) turnEnded(p)
         break
       case 'error': {
         const text = p.error ? describeTurnError(p.error) : (typeof p === 'string' ? p : JSON.stringify(p))
@@ -1648,6 +1516,13 @@ function endTurn(p) {
   else if (!KEEP_OPEN || inputClosed) shutdown(0)
 }
 
+// The turn is over now, even while its result waits for the background
+// terminal list: a refused start, a steer or a Stop meanwhile finds no turn.
+function turnEnded(p) {
+  currentTurn = null
+  terminals.atTurnEnd(() => endTurn(p))
+}
+
 function runPrompt(text, images, state, mode, started) {
   if (turnActive) waitingPrompts.push({ text, images, state, mode, started })
   else startTurn(text, images, state, false, mode, started)
@@ -1703,17 +1578,22 @@ async function startTurn(text, images, state, again, mode, started) {
   currentTurn = thisTurn
   const res = await starting
   // The reply names the turn too (for a codex that sends no turn/started),
-  // unless the turn is over: a refusal then has nothing to end.
+  // unless the turn is over.
   if (currentTurn === thisTurn && !turnUsageId) turnUsageId = res?.result?.turn?.id ?? null
-  if (res?.error && currentTurn !== thisTurn) return
-  if (res?.error || res?.notice) context.cancel()
-  if (again && res?.error) return verify.refused(res.error), endTurn({})
-  if (res?.error || res?.notice) {
-    turnActive = false
+  if (again && res?.error) verify.refused(res.error)
+  else if (res?.error || res?.notice) {
     if (res.error) ctrl('_puppeteer_error', { error: `${call?.method || 'turn/start'} failed: ${res.error.message || JSON.stringify(res.error)}` })
-    ctrl('_puppeteer_turn_failed')
     if (seed) SEED_FRAMING = seed // not delivered — retry on the next turn
     if (styleSeed) SEED_STYLE = styleSeed
+  }
+  // A completion before this reply ended the turn, or a retry took it over:
+  // the refusal is reported above, and has nothing left to end.
+  if (res?.error && currentTurn !== thisTurn) return
+  if (res?.error || res?.notice) context.cancel()
+  if (again && res?.error) return endTurn({})
+  if (res?.error || res?.notice) {
+    turnActive = false
+    ctrl('_puppeteer_turn_failed')
     if (waitingPrompts.length) startNextWaiting()
     else if (inputClosed) shutdown(res.error ? 1 : 0)
   } else {
@@ -1744,12 +1624,14 @@ async function steerTurn(text, images, id) {
 }
 
 // Interrupt: `turn/interrupt` is a request naming the turn in flight (codex
-// only logs an unknown notification). No turn running: nothing to stop. The
-// turn then ends on its own turn/completed (status interrupted); a refusal or
-// a timeout is only logged, it never ends the session.
+// only logs an unknown notification). No turn running: nothing to stop, but
+// one whose result is still pending gets no verify round. The turn then ends
+// on its own turn/completed (status interrupted); a refusal or a timeout is
+// only logged, it never ends the session.
 async function interruptTurn() {
   if (modelFallback.cancel()) return terminals.atTurnEnd(() => endTurn({ turn: { status: 'interrupted' } }))
-  const turn = currentTurn, turnId = (await turn) ?? turnUsageId
+  const turn = currentTurn, turnId = turn && ((await turn) ?? turnUsageId)
+  if (!turn && turnActive) verify.stop()
   if (!threadId || !turnId || currentTurn !== turn) return
   try {
     rpcResult(await request('turn/interrupt', { threadId, turnId }), 'turn/interrupt')

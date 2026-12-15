@@ -239,5 +239,28 @@ const check = (name, ok, detail) => { if (!ok) failures.push(`${name}: ${JSON.st
     r.warns.length === 1 && r.errors.length === 0 && r.failed.length === 0 && r.code === 0, { results: r.results, warns: r.warns, errors: r.errors, failed: r.failed.length })
 }
 
+// A refused verify round whose held completion already ended the turn: the
+// warning still goes out, and no second result. Codex 0.154 lists background
+// terminals, which delays that result past the refusal.
+for (const version of [null, '0.154.0']) {
+  const held = [{ method: 'turn/started', params: { threadId: T, turn: { id: 'turn-1' } } },
+    { method: 'turn/completed', params: { threadId: T, turn: { id: 'old', status: 'completed' } } }]
+  const r = await run(`refused-held-${version ?? 'default'}`, { env: { ...ON, ...(version && { PUPPETEER_CODEX_VERSION: version }) },
+    script: { turns: [{ items: [file()], updates: [usage(100, 10, 100, 10)] }, { fail: true, before: held }] } })
+  check(`refused round after a held completion (codex ${version ?? 'default'}) → one result, a warning, no failure`, r.results.length === 1 &&
+    r.results[0].subtype === 'success' && r.dones.length === 1 && r.warns.filter((w) => /Could not ask Codex/.test(w)).length === 1 &&
+    r.errors.length === 0 && r.failed.length === 0 && r.code === 0, { results: r.results.length, warns: r.warns, errors: r.errors, failed: r.failed.length })
+}
+
+// Codex 0.154: the turn's result waits for the background-terminal list. A
+// Stop in that wait finds no turn to interrupt; it still means no verify round.
+{
+  const r = await run('stop-in-list-wait', { env: { ...ON, PUPPETEER_CODEX_VERSION: '0.154.0', PUPPETEER_FIXTURE_LIST_MS: '400' },
+    interruptAfterMs: 150, script: { turns: [{ items: [file()], updates: [usage(100, 10, 100, 10)] }, {}] } })
+  check('Stop while the result waits for the list → no round, the turn ends stopped', r.turnStarts.length === 1 &&
+    r.results.length === 1 && r.results[0].subtype === 'interrupted' && !r.infos.some(isVerifyLine) && r.dones.length === 1 &&
+    r.errors.length === 0 && r.interrupts.length === 0 && r.code === 0, { texts: r.texts, results: r.results, infos: r.infos })
+}
+
 console.log(JSON.stringify({ failures, pass: failures.length === 0 }))
 process.exit(failures.length ? 1 : 0)

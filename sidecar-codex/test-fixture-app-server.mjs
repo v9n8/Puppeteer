@@ -72,7 +72,8 @@ function send(message) {
 // default completed, and `error`) (test-verify-on-stop.mjs).
 // A turn with `everyMs` sends its updates that far apart instead, round and
 // round up to `maxUpdates` (default 40), and a turn/interrupt ends it
-// `interrupted` (test-max-turns.mjs).
+// `interrupted` (test-max-turns.mjs). PUPPETEER_FIXTURE_LIST_MS delays the
+// background-terminal list reply (test-verify-on-stop.mjs).
 const usageScript = process.env.PUPPETEER_FIXTURE_USAGE ? JSON.parse(process.env.PUPPETEER_FIXTURE_USAGE) : null
 let usageTurn = 0
 // The paced turn in flight: its id and timer.
@@ -142,6 +143,8 @@ function handleUsage(message) {
     if (script.immediate) play()
     // Later, like a real model request: never in the same read as the reply.
     else setTimeout(play, 30)
+  } else if (message.method === 'thread/backgroundTerminals/list' && process.env.PUPPETEER_FIXTURE_LIST_MS) {
+    setTimeout(() => send({ jsonrpc: '2.0', id: message.id, result: {} }), Number(process.env.PUPPETEER_FIXTURE_LIST_MS))
   } else if (message.method === 'turn/interrupt' && pacedTurn?.id === message.params?.turnId) {
     send({ jsonrpc: '2.0', id: message.id, result: {} })
     pacedTurn.finish('interrupted')

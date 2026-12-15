@@ -83,6 +83,8 @@ export function verifyRound(env, noTools, note, start) {
   let turn = { edited: false, checked: false, slash: false }
   // The first round's result while the verify round runs.
   let held = null
+  // Stop pressed after the user turn completed, while its result waited.
+  let stopped = false
   return {
     // A turn starts. A user turn (`again` false; `call`: its slash call, if any)
     // starts clean and returns true: the caller resets the request budget and
@@ -91,6 +93,7 @@ export function verifyRound(env, noTools, note, start) {
       if (again) return false
       turn = { edited: false, checked: false, slash: !!call }
       held = null
+      stopped = false
       return true
     },
     // An item finished, on this thread or a sub-agent's (same workspace). The
@@ -114,11 +117,16 @@ export function verifyRound(env, noTools, note, start) {
         return false
       }
       if (!enabled || turn.slash || limitHit || result.subtype !== 'success' || !turn.edited || turn.checked) return false
+      // Stopped before the round could start: none, and the turn reads as stopped.
+      if (stopped) return Object.assign(result, { subtype: 'interrupted', is_error: false }), false
       held = result
       note("Codex changed files and ran no check: asked it once to run the project's checks before it finishes.")
       start(VERIFY_REASON)
       return true
     },
+    // The user turn is over, its result still pending (index.mjs turnEnded):
+    // a Stop now means no verify round after it.
+    stop() { stopped = true },
     // The verify round's turn/start was refused or timed out: the caller ends
     // the turn as the first round left it.
     refused(error) {

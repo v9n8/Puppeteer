@@ -28,9 +28,9 @@
 //   (accept) and Auto (decline), like the Codex sidecar; a form or url always asks.
 //
 // The schema → questions and answers → content mapping is copied from
-// sidecar-codex/index.mjs (elicitationQuestions and friends), which cannot be
-// imported without running that sidecar. Answers are never logged: a form may
-// carry personal data.
+// sidecar-codex/mcp-elicitation.mjs (elicitationQuestions and friends): each
+// sidecar ships as its own directory, so one cannot import the other. Answers
+// are never logged: a form may carry personal data.
 
 import { randomUUID } from 'node:crypto'
 

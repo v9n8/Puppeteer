@@ -99,6 +99,17 @@ const ok = (usage) => ({ type: 'result', subtype: 'success', usage })
   expect('refused round keeps first usage', empty.usage, u(7, 3))
   v.refused(new Error('x'))
 }
+{ // Stop while the result waited: no round, the turn reads as stopped; the next user turn asks again.
+  const { v, starts } = harness()
+  v.begin(null, false)
+  v.item(file('completed'))
+  v.stop()
+  const stopped = ok()
+  expect('stopped: no round', [v.hold(stopped, false), starts.length, stopped.subtype, stopped.is_error], [false, 0, 'interrupted', false])
+  v.begin(null, false)
+  v.item(file('completed'))
+  expect('next turn after a stop gets its round', [v.hold(ok(), false), starts.length], [true, 1])
+}
 const noRound = (name, setup, result = ok(), limitHit = false, env, noTools) => {
   const { v, starts } = harness(env, noTools)
   setup(v)
