@@ -29,34 +29,57 @@ export function createContextUsage(out) {
   let currentReply = null
   let accepted = false
   let threadId, turnId, model, own
-  let compact, held
+  let compact, held, waiting, early
   const retired = new Set()
 
+  // A turn bound from turn/started or thread/compacted before a reply named it
+  // may be another turn's: its readings and boundaries wait until the reply, or
+  // the turn's own completion, confirms it. Its scope is harmless either way.
+  function send(record) {
+    const release = () => out({ ...record, seq: ++seq })
+    release.boundary = record.subtype === 'compact_boundary'
+    if (record.phase !== 'scope' && turnId != null && turnId !== own) waiting.push(release)
+    else release()
+  }
+
+  // A /compact attempt (its {} reply names no turn) did compact the thread
+  // whichever turn it bound, so its boundaries outlive a mismatch: only its
+  // readings are dropped.
+  function settle(confirmed, boundaries = false) {
+    const records = waiting
+    waiting = []
+    for (const release of records) if (confirmed || (boundaries && release.boundary)) release()
+  }
+
   function emit(phase, totalTokens = null, maxTokens = null) {
-    out({ type: '_puppeteer_context_usage', threadId, model, streamId, seq: ++seq, turnId, phase, totalTokens, maxTokens })
+    send({ type: '_puppeteer_context_usage', threadId, model, streamId, seq: null, turnId, phase, totalTokens, maxTokens })
   }
 
   // A turn bound without an id (an id-less update first) takes the id codex names later.
-  function bind(id) {
+  function bind(id, compacting = false) {
     if (turnId !== undefined && (turnId !== null || id == null)) return id == null || turnId === id
     if (id != null && !text(id)) return false
     turnId = text(id)
     emit('scope')
+    // A reading named this turn before anything bound it. A compaction's
+    // reading counts after its boundary.
+    if (early?.[0] === turnId) compacting ? held.push(early[1]) : emit('sample', ...early[1])
+    early = null
     return true
   }
 
-  function matches(p, canBind = false) {
+  function matches(p, canBind = false, compacting = false) {
     if (!currentReply || !accepted) return false
     const id = turnOf(p)
     // /compact may reply with {} and send no turn/started. A named usage
     // notification alone cannot identify a new turn (it could be replay).
     if (turnId == null && id != null && (!canBind || retired.has(id))) return false
-    return bind(id)
+    return bind(id, compacting)
   }
 
   function boundary() {
-    out({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto' },
-      contextStreamId: streamId, seq: ++seq, threadId, turnId })
+    send({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto' },
+      contextStreamId: streamId, seq: null, threadId, turnId })
     for (const [count, limit] of held) emit('sample', count, limit)
     held = []
     compact.done = true
@@ -70,21 +93,33 @@ export function createContextUsage(out) {
       if (!['turn/start', 'thread/compact/start', 'review/start'].includes(method)) return
       accepted = false
       turnId = own = undefined
-      compact = null
+      compact = early = null
       held = []
+      waiting = []
       threadId = params.threadId
       model = text(params.model) || text(params.collaborationMode?.settings?.model) || text(initialized)
       const reply = (msg) => {
-        if (currentReply !== reply || msg.error) return
+        if (msg.error) return
+        const id = turnOf(msg.result ?? {})
+        // A reply after its attempt ended (a completion came first) names a
+        // turn that is over: its own completion must not end another.
+        if (currentReply !== reply) {
+          if (id) retired.add(id)
+          return
+        }
         accepted = true
-        own = turnOf(msg.result ?? {})
+        own = id
+        if (!own) return
         // The reply names the attempt's own turn: a turn/started that bound
-        // another id before it was stale.
-        if (own && turnId && turnId !== own) {
+        // another id before it was stale, and so was all it measured.
+        if (turnId && turnId !== own) {
           retired.add(turnId)
           turnId = undefined
+          compact = null
+          held = []
         }
-        if (own) bind(own)
+        settle(turnId === own)
+        bind(own)
       }
       currentReply = reply
       return reply
@@ -96,15 +131,21 @@ export function createContextUsage(out) {
       if (id) bind(id)
     },
     sample(p, usage) {
-      if ([p.model, usage?.model].some((m) => m != null && m !== model) || !matches(p)) return
-      const count = requestTokens(usage)
-      const limit = positive(usage?.modelContextWindow ?? usage?.model_context_window)
-      if (count === null && limit === null) return
-      if (compact && !compact.done) held.push([count, limit])
-      else emit('sample', count, limit)
+      if ([p.model, usage?.model].some((m) => m != null && m !== model)) return
+      const reading = [requestTokens(usage), positive(usage?.modelContextWindow ?? usage?.model_context_window)]
+      const id = turnOf(p)
+      if (!matches(p)) {
+        // A /compact that replies {} may report its reading before
+        // thread/compacted names the turn. Keep the last one for that turn.
+        if (currentReply && accepted && turnId === undefined && id != null && reading.some((n) => n !== null)) early = [id, reading]
+        return
+      }
+      if (reading.every((n) => n === null)) return
+      if (compact && !compact.done) held.push(reading)
+      else emit('sample', ...reading)
     },
     compact(p, starting = false) {
-      if ((p.model != null && p.model !== model) || !matches(p, true)) return
+      if ((p.model != null && p.model !== model) || !matches(p, true, true)) return
       const id = p.item?.id
       if (!compact || (id && id !== compact.id && (starting || compact.id))) compact = { id }
       if (compact.done) return
@@ -114,15 +155,21 @@ export function createContextUsage(out) {
     // Whether an own-thread turn/completed ends the turn in flight: any but a
     // late one, naming a turn that is over or another than the start reply named.
     // Until the reply names one, only a retired id is refused: a stale start may
-    // have bound the meter, and its binding never holds the turn open.
+    // have bound the meter, and its binding never holds the turn open. Ending on
+    // a completion naming another id treats that binding as stale: what it
+    // measured is dropped, and its id retired so it cannot end a turn twice.
+    // Only an attempt whose reply named no turn is confirmed by its completion:
+    // a turn/start one waits for its reply, even if the bound turn ends first.
     complete(p) {
       const id = turnOf(p)
       const current = !!currentReply && (turnId === id || own === id)
       if (id != null && !current && (retired.has(id) || own)) return false
-      if (matches(p, true)) {
-        if (compact && !compact.done) boundary()
-        if (turnId) retired.add(turnId)
-      }
+      const mine = matches(p, true)
+      // A /compact attempt compacted the thread even if its completion names
+      // another turn: an unfinished compaction still gets its boundary.
+      if ((mine || own === null) && compact && !compact.done) boundary()
+      settle(mine && own === null, own === null)
+      if (turnId) retired.add(turnId)
       if (id != null) retired.add(id)
       currentReply = null
       return true

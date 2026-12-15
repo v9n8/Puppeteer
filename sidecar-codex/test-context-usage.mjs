@@ -212,6 +212,81 @@ const staleCompact = await runSidecar('slash-stale', [
   event('thread/compacted', { turnId: 'fixture-turn' }),
 ], { slash: true })
 assert.equal(staleCompact.results.length, 1)
+// Until the reply or the turn's own completion confirms a turn bound before it,
+// that turn's readings wait: a stale turn's never show, an own turn's do.
+const staleUsage = await runSidecar('stale-start-usage', { turns: [{
+  before: [event('turn/started', { turn: { id: 'old' } }),
+    event('thread/tokenUsage/updated', { turnId: 'old', tokenUsage: { last: { totalTokens: 777 } } })],
+  updates: [{ last: { totalTokens: 44 } }],
+}] }, { resume: true })
+assert.deepEqual(staleUsage.order, [scope('old'), scope(t), sample(t, 44), 'result'])
+const ownEarly = await runSidecar('own-start-usage', { turns: [{
+  before: [event('turn/started', { turn: { id: t } }), event('thread/tokenUsage/updated', { tokenUsage: { last: { totalTokens: 33 } } })],
+  updates: [{ last: { totalTokens: 44 } }],
+}] })
+assert.deepEqual(ownEarly.order, [scope(t), sample(t, 33), sample(t, 44), 'result'])
+// The /compact turn's own completion names another turn than the stale
+// thread/compacted bound, so that binding's readings are dropped. The thread
+// did compact, so its boundary stays: the meter re-measures, never shows 99999.
+const staleCompactUsage = await runSidecar('slash-stale-usage', [
+  event('thread/compacted', { turnId: 'old' }),
+  event('thread/tokenUsage/updated', { turnId: 'old', tokenUsage: { last: { totalTokens: 99999 } } }),
+  event('thread/compacted', { turnId: 'fixture-turn' }),
+  event('thread/tokenUsage/updated', { turnId: 'fixture-turn', tokenUsage: { last: { totalTokens: 25701 } } }),
+], { slash: true })
+assert.deepEqual(staleCompactUsage.order, [scope('old'), ['old', 'compact_boundary', undefined, undefined],
+  'result'])
+// Before the reply, a completion naming another turn than turn/started bound
+// still ends the turn (it may be ours, the bound one stale), but only once.
+const foreignEnd = await runSidecar('foreign-completion', { turns: [{
+  immediate: true, before: [event('turn/started', { turn: { id: t } }), event('turn/completed', { turn: { id: 'old' } })],
+  updates: [{ last: { totalTokens: 44 } }],
+}] })
+assert.deepEqual(foreignEnd.order, [scope(t), 'result'])
+const staleEnd = await runSidecar('stale-completion', { turns: [{
+  immediate: true, before: [event('turn/started', { turn: { id: 'old' } }), event('turn/completed', { turn: { id: 'old' } })],
+  updates: [{ last: { totalTokens: 44 } }],
+}] }, { resume: true })
+assert.deepEqual(staleEnd.order, [scope('old'), 'result'])
+// Only the reply confirms a turn/start binding, not the bound turn's own
+// completion: a stale turn that ends before the reply leaves no reading.
+const staleEndUsage = await runSidecar('stale-completion-usage', { turns: [{
+  immediate: true, before: [event('turn/started', { turn: { id: 'old' } }),
+    event('thread/tokenUsage/updated', { turnId: 'old', tokenUsage: { last: { totalTokens: 777 } } }),
+    event('turn/completed', { turn: { id: 'old' } })],
+  updates: [{ last: { totalTokens: 44 } }],
+}] }, { resume: true })
+assert.deepEqual(staleEndUsage.order, [scope('old'), 'result'])
+const slashForeignEnd = await runSidecar('slash-foreign-completion', [
+  event('thread/compacted', { turnId: 'fixture-turn' }),
+  event('turn/completed', { turn: { id: 'old' } }),
+], { slash: true })
+assert.deepEqual(slashForeignEnd.order, [scope('fixture-turn'), ['fixture-turn', 'compact_boundary', undefined, undefined],
+  'result'])
+// A /compact compaction seen only as item/started still gets its boundary when
+// a completion naming another turn ends the attempt. A turn/start attempt's
+// stale compaction before the reply gets none.
+const itemForeignEnd = await runSidecar('slash-item-foreign-completion', [
+  event('item/started', { turnId: 'fixture-turn', item: { type: 'contextCompaction', id: 'c' } }),
+  event('turn/completed', { turn: { id: 'old' } }),
+], { slash: true })
+assert.deepEqual(itemForeignEnd.order, [scope('fixture-turn'), ['fixture-turn', 'compact_boundary', undefined, undefined],
+  'result'])
+const staleItemEnd = await runSidecar('stale-item-completion', { turns: [{
+  immediate: true, skipCompleted: true, before: [event('turn/started', { turn: { id: 'old' } }),
+    event('item/started', { turnId: 'old', item: { type: 'contextCompaction', id: 'c' } }),
+    event('turn/completed', { turn: { id: t } })],
+  updates: [{ last: { totalTokens: 44 } }],
+}] }, { resume: true })
+assert.deepEqual(staleItemEnd.order, [scope('old'), 'result'])
+// A /compact reading that comes before thread/compacted names its turn still
+// counts, after the boundary.
+const usageFirst = await runSidecar('slash-usage-first', [
+  event('thread/tokenUsage/updated', { turnId: 'fixture-turn', tokenUsage: { last: { totalTokens: 25701 } } }),
+  event('thread/compacted', { turnId: 'fixture-turn' }),
+], { slash: true })
+assert.deepEqual(usageFirst.order, [scope('fixture-turn'), ['fixture-turn', 'compact_boundary', undefined, undefined],
+  sample('fixture-turn', 25701), 'result'])
 
 // The model the turn ran on: the configured one when the thread reply names
 // none, and a plan turn's collaboration model over the thread's.
