@@ -173,7 +173,8 @@
     "accountRemoved": "Account removed",
     "forgetTitle": "Forget saved credentials?",
     "forgetMessage": "This removes the stored Client ID/Secret and ALL connected accounts. You will need to paste the credentials again next time.",
-    "credsRemoved": "Saved Google credentials removed"
+    "credsRemoved": "Saved Google credentials removed",
+    "invalidClient": "{reason}. The Client Secret does not belong to this Client ID. Fix it with \"Change credentials\", then sign in again."
   },
   "github": {
     "title": "GitHub Accounts",

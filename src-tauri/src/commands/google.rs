@@ -30,6 +30,8 @@ use uuid::Uuid;
 
 use super::accounts_sync::{emit_changed, AccountKind};
 use super::google_oauth;
+#[path = "google_token_error.rs"]
+mod token_error;
 use crate::db::Db;
 use crate::secrets;
 
@@ -319,7 +321,7 @@ async fn run_oauth(
 
     // Exchange the code for tokens.
     let client = reqwest::Client::new();
-    let token: TokenResponse = client
+    let resp = client
         .post(TOKEN_ENDPOINT)
         // Bounded like the redirect wait above: the login never hangs for good.
         .timeout(std::time::Duration::from_secs(30))
@@ -333,9 +335,14 @@ async fn run_oauth(
         ])
         .send()
         .await
-        .map_err(|e| format!("Token exchange request failed: {e}"))?
-        .error_for_status()
-        .map_err(|e| format!("Token exchange rejected: {e}"))?
+        .map_err(|e| format!("Token exchange request failed: {e}"))?;
+    if !resp.status().is_success() {
+        // Google's reason is in the body; an unreadable body leaves the status line.
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        return Err(token_error::token_exchange_error(status, &body));
+    }
+    let token: TokenResponse = resp
         .json()
         .await
         .map_err(|e| format!("Failed to parse token response: {e}"))?;

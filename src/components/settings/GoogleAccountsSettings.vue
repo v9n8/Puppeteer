@@ -16,7 +16,7 @@ import { useToast } from '@/composables/useToast'
 import { useGoogleAccountsStore } from '@/stores/googleAccounts'
 import type { GoogleAccount } from '@/stores/googleCalendar'
 import { enterUnlessIme } from '@/lib/imeKey'
-import { googleRowLocked, isGoogleOauthCancelled } from '@/lib/googleOauth'
+import { googleRowLocked, googleSignInErrorText, isGoogleOauthCancelled } from '@/lib/googleOauth'
 import GoogleOauthPanel from './GoogleOauthPanel.vue'
 import { useGoogleOauth } from './useGoogleOauth'
 
@@ -71,7 +71,7 @@ async function addGoogleAccount() {
     await loadGoogleStatus()
     toast.success(t('settings.google.accountAdded'))
   } catch (e) {
-    if (!isGoogleOauthCancelled(e)) googleError.value = String(e)
+    if (!isGoogleOauthCancelled(e)) googleError.value = googleSignInErrorText(e, (k, p) => t(k, p))
   } finally {
     addOauth.end(attempt)
     googleAdding.value = false
@@ -157,7 +157,7 @@ async function handleGoogleReauth(id: string) {
     // Re-validate straight away so a successful login turns the row green.
     await handleValidateGoogle(id)
   } catch (e) {
-    if (!isGoogleOauthCancelled(e)) googleAccountError.value[id] = String(e)
+    if (!isGoogleOauthCancelled(e)) googleAccountError.value[id] = googleSignInErrorText(e, (k, p) => t(k, p))
   } finally {
     reauthOauth.end(attempt)
     if (googleBusyAccount.value === id) googleBusyAccount.value = null

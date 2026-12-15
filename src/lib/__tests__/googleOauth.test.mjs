@@ -2,9 +2,10 @@
 // Run: node --test src/lib/__tests__/googleOauth.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
-  canSubmitPaste, GOOGLE_OAUTH_CANCELLED, googleOauthErrorKey, googleRowLocked, isCurrentAttempt,
-  isGoogleOauthCancelled,
+  canSubmitPaste, GOOGLE_OAUTH_CANCELLED, GOOGLE_OAUTH_INVALID_CLIENT, googleOauthErrorKey, googleRowLocked,
+  googleSignInErrorText, isCurrentAttempt, isGoogleOauthCancelled,
 } from '../googleOauth.ts'
 
 test('each backend sentinel maps to its message key', () => {
@@ -47,4 +48,38 @@ test('a waiting re-auth locks Login and Validate on every row', () => {
   assert.equal(googleRowLocked('A', 'B', false), false)
   assert.equal(googleRowLocked('A', 'B', true), true)
   assert.equal(googleRowLocked(null, 'C', true), true)
+})
+
+test('a refused Client ID / Secret pair becomes its hint with Google\'s reason', () => {
+  const t = (key, params) => `${key}|${params.reason}`
+  const sentinel = `${GOOGLE_OAUTH_INVALID_CLIENT}: Google rejected the sign-in (invalid_client): Unauthorized`
+  const hint = 'settings.google.invalidClient|Google rejected the sign-in (invalid_client): Unauthorized'
+  assert.equal(googleSignInErrorText(sentinel, t), hint)
+  assert.equal(googleSignInErrorText(new Error(sentinel), t), hint)
+  assert.equal(
+    googleSignInErrorText('Google rejected the sign-in (invalid_grant): Bad Request', t),
+    'Google rejected the sign-in (invalid_grant): Bad Request',
+  )
+  assert.equal(googleSignInErrorText(undefined, t), 'undefined')
+  assert.equal(
+    googleSignInErrorText(`${GOOGLE_OAUTH_INVALID_CLIENT}: Google rejected the sign-in (invalid_client): The OAuth client was not found.`, t),
+    'settings.google.invalidClient|Google rejected the sign-in (invalid_client): The OAuth client was not found',
+  )
+})
+
+const repoFile = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8')
+
+test('the sign-in error path is wired from the token exchange to both catch sites', () => {
+  const googleRs = repoFile('src-tauri/src/commands/google.rs')
+  assert.ok(googleRs.includes('token_exchange_error('))
+  assert.ok(!googleRs.includes('Token exchange rejected'))
+  const rustConst = repoFile('src-tauri/src/commands/google_token_error.rs')
+    .match(/const GOOGLE_OAUTH_INVALID_CLIENT: &str = "([^"]+)";/)
+  assert.equal(rustConst?.[1], GOOGLE_OAUTH_INVALID_CLIENT)
+  const vue = repoFile('src/components/settings/GoogleAccountsSettings.vue')
+  assert.ok((vue.match(/googleSignInErrorText\(/g) ?? []).length >= 2)
+  for (const lang of ['en', 'vi']) {
+    const hint = JSON.parse(repoFile(`src/i18n/locales/${lang}/settings.json`)).google.invalidClient
+    assert.ok(hint?.includes('{reason}'), lang)
+  }
 })

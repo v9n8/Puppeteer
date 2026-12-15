@@ -173,7 +173,8 @@
     "accountRemoved": "Đã gỡ tài khoản",
     "forgetTitle": "Xóa thông tin xác thực đã lưu?",
     "forgetMessage": "Thao tác này xóa Client ID/Secret đã lưu và TẤT CẢ tài khoản đã kết nối. Lần sau bạn sẽ cần dán lại thông tin xác thực.",
-    "credsRemoved": "Đã xóa thông tin xác thực Google đã lưu"
+    "credsRemoved": "Đã xóa thông tin xác thực Google đã lưu",
+    "invalidClient": "{reason}. Client Secret không thuộc về Client ID này. Sửa bằng \"Đổi thông tin xác thực\" rồi đăng nhập lại."
   },
   "github": {
     "title": "Tài khoản GitHub",
