@@ -170,3 +170,94 @@ test('QO-FR08-09: a Codex move reads with its engine, after the Claude part when
   )
   assert.equal(changeText({ ...change('test', opus, opus), codex: null }), 'test: opus/medium → opus/medium', 'no Codex move')
 })
+
+const {
+  costCell, costStepParams, groupCostOf, heldReasonKey, referenceAccount, routingCostCells, unitOptions, usdText, windowK,
+} = await import('../routing.ts')
+
+const groupCost = (over = {}) => ({
+  engine: 'claude',
+  task_kind: 'test',
+  model: 'sonnet',
+  effort: 'medium',
+  chains: 10,
+  resolved: 9,
+  accepted: 8,
+  cost_usd: 4.52,
+  cost_per_accepted: 0.566,
+  rounds_per_accepted: 1.25,
+  coverage_pct: 92,
+  ...over,
+})
+const win = (window, dollars_per_point, cycles = 4, uncertain = false) => ({ window, dollars_per_point, cycles, uncertain })
+const account = (over = {}) => ({ engine: 'claude', account_id: 'a1', label: 'Work', is_default: true, windows: [], ...over })
+
+test('QO-AC98: a report line finds its cost by engine, kind, model and effort', () => {
+  const costs = [groupCost({ effort: 'high' }), groupCost(), groupCost({ engine: 'codex' })]
+  assert.equal(groupCostOf(costs, group()), costs[1])
+  assert.equal(groupCostOf(costs, group({ model: 'opus' })), null, 'no cost line: none recorded')
+  assert.equal(groupCostOf(undefined, group()), null, 'costs not loaded')
+})
+
+test('QO-AC98: cost per accepted reads in ce$ or as a % of a calibrated window', () => {
+  assert.equal(costCell(0.566, 'usd', null), '$0.57')
+  assert.equal(costCell(0.004, 'usd', null), '<$0.01')
+  assert.equal(costCell(0, 'usd', null), '$0.00')
+  assert.equal(costCell(null, 'usd', null), '—', 'nothing accepted')
+  assert.equal(costCell(0.6, 'five_hour', 0.75), '0.8 %', '$0.60 at $0.75 per point')
+  assert.equal(costCell(0.6, 'seven_day', null), '—', 'not calibrated')
+  assert.equal(costCell(null, 'five_hour', 0.75), '—')
+})
+
+test('QO-AC98: rounds and resolved chains with their coverage', () => {
+  assert.deepEqual(routingCostCells(groupCost(), 'usd', null), { cpa: '$0.57', rounds: '1.3', resolved: '9/10 · 92%' })
+  assert.deepEqual(
+    routingCostCells(groupCost({ cost_per_accepted: null, rounds_per_accepted: null, accepted: 0 }), 'usd', null),
+    { cpa: '—', rounds: '—', resolved: '9/10 · 92%' },
+  )
+  assert.deepEqual(routingCostCells(null, 'usd', null), { cpa: '—', rounds: '—', resolved: '—' })
+})
+
+test('QO-AC98: the % options are disabled while no reference account is calibrated', () => {
+  const disabled = (cal) => Object.fromEntries(unitOptions(cal).map((o) => [o.value, o.disabled]))
+  assert.deepEqual(disabled([]), { usd: false, five_hour: true, seven_day: true })
+  assert.deepEqual(disabled(undefined), { usd: false, five_hour: true, seven_day: true })
+  assert.deepEqual(
+    disabled([account({ windows: [win('five_hour', null, 2), win('seven_day', 1.9)] })]),
+    { usd: false, five_hour: true, seven_day: false },
+  )
+  assert.deepEqual(
+    disabled([
+      account({ is_default: true, windows: [win('five_hour', null, 1)] }),
+      account({ account_id: 'a2', is_default: false, windows: [win('five_hour', 0.4)] }),
+    ]),
+    { usd: false, five_hour: true, seven_day: true },
+    'only the reference (default) account counts',
+  )
+})
+
+test('the reference account is the default one, else the legacy login', () => {
+  const legacy = account({ account_id: null, is_default: false, label: 'Login' })
+  const other = account({ account_id: 'a2', is_default: false })
+  const def = account({ account_id: 'a3' })
+  assert.equal(referenceAccount([legacy, other, def], 'claude'), def)
+  assert.equal(referenceAccount([other, legacy], 'claude'), legacy)
+  assert.equal(referenceAccount([other], 'claude'), null)
+  assert.equal(referenceAccount([def], 'codex'), null, 'another engine')
+  assert.equal(windowK(account({ windows: [win('five_hour', 0.4)] }), 'five_hour'), 0.4)
+  assert.equal(windowK(account({ windows: [win('five_hour', 0)] }), 'five_hour'), null)
+  assert.equal(windowK(null, 'five_hour'), null)
+})
+
+test('QO-AC98: a held step down names its reason; a step that passed shows both costs', () => {
+  const held = (reason) => ({ ...change('test', tier('sonnet', 'medium'), tier('sonnet', 'low')), held: reason })
+  assert.equal(heldReasonKey(held('cost_not_lower')), 'routing.cost.held.cost_not_lower')
+  assert.equal(heldReasonKey(held('cost_data_missing')), 'routing.cost.held.cost_data_missing')
+  assert.equal(heldReasonKey(held('title')), null, 'not a reason key')
+  assert.equal(heldReasonKey(held(null)), null)
+  assert.equal(heldReasonKey(change('test', null, null)), null)
+  const cost = { from_cpa_micros: 600_000, to_cpa_micros: 566_000, from_chains: 10, to_chains: 10, from_coverage_pct: 100, to_coverage_pct: 95 }
+  assert.deepEqual(costStepParams(cost), { from: '$0.60', to: '$0.57' })
+  assert.deepEqual(costStepParams({ ...cost, from_cpa_micros: null }), { from: '—', to: '$0.57' })
+  assert.equal(usdText(undefined), '—')
+})

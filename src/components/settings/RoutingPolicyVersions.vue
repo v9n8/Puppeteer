@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // Settings → "Routing" → policy versions (QO-FR46 … QO-FR50): "Update now", the
 // proposal a recompute left while automatic updates are off, and the version
-// log — each version's moves with the counts behind them, its full text, and
-// "Go back to this version" (asks first; switches automatic updates off).
+// log — each version's moves with the counts and costs behind them, its full
+// text, and "Go back to this version" (asks first; switches automatic updates
+// off). Step downs the cost test held back are listed with the proposal.
 import { formatDateTime } from '@/lib/dateFormat'
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -13,7 +14,7 @@ import { errorText } from '@/lib/featureGate'
 import { useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
 import {
-  changeText, proposalHintKey, recomputedToastKey, sourceLabelKey,
+  changeText, costStepParams, heldReasonKey, proposalHintKey, recomputedToastKey, sourceLabelKey,
   type RoutingChange, type RoutingPolicies, type RoutingPolicyVersion, type RoutingRecomputed,
 } from '@/lib/routing'
 
@@ -79,7 +80,15 @@ function sourceLabel(source: string): string {
 }
 
 function basisText(c: RoutingChange): string {
-  return c.basis ? t('routing.versions.basis', { ...c.basis }) : ''
+  const parts: string[] = []
+  if (c.basis) parts.push(t('routing.versions.basis', { ...c.basis }))
+  if (c.cost) parts.push(t('routing.cost.step', costStepParams(c.cost)))
+  return parts.join(' · ')
+}
+
+function heldText(c: RoutingChange): string {
+  const key = heldReasonKey(c)
+  return key ? t(key) : (c.held ?? '')
 }
 </script>
 
@@ -95,15 +104,29 @@ function basisText(c: RoutingChange): string {
       </Button>
     </template>
 
-    <div v-if="policies?.proposal?.changes.length" class="space-y-1.5 rounded-lg border border-warning/40 bg-warning/5 p-3">
-      <p class="text-xs font-medium">{{ t('routing.proposal.title', { n: policies.proposal.based_on }) }}</p>
-      <ul class="space-y-0.5 text-2xs">
-        <li v-for="c in policies.proposal.changes" :key="c.kind">
-          <span class="font-mono">{{ changeText(c) }}</span>
-          <span v-if="c.basis" class="text-muted-foreground"> · {{ basisText(c) }}</span>
-        </li>
-      </ul>
-      <p class="text-2xs text-muted-foreground leading-relaxed">{{ t(proposalHintKey(policies.proposal)) }}</p>
+    <div
+      v-if="policies?.proposal && (policies.proposal.changes.length || policies.proposal.held?.length)"
+      class="space-y-1.5 rounded-lg border border-warning/40 bg-warning/5 p-3"
+    >
+      <template v-if="policies.proposal.changes.length">
+        <p class="text-xs font-medium">{{ t('routing.proposal.title', { n: policies.proposal.based_on }) }}</p>
+        <ul class="space-y-0.5 text-2xs">
+          <li v-for="c in policies.proposal.changes" :key="c.kind">
+            <span class="font-mono">{{ changeText(c) }}</span>
+            <span v-if="c.basis || c.cost" class="text-muted-foreground"> · {{ basisText(c) }}</span>
+          </li>
+        </ul>
+        <p class="text-2xs text-muted-foreground leading-relaxed">{{ t(proposalHintKey(policies.proposal)) }}</p>
+      </template>
+      <template v-if="policies.proposal.held?.length">
+        <p class="text-xs font-medium">{{ t('routing.cost.held.title') }}</p>
+        <ul class="space-y-0.5 text-2xs">
+          <li v-for="c in policies.proposal.held" :key="c.kind">
+            <span class="font-mono">{{ changeText(c) }}</span>
+            <span class="text-muted-foreground"> · {{ heldText(c) }}</span>
+          </li>
+        </ul>
+      </template>
     </div>
 
     <ul v-if="policies" class="divide-y divide-border/40">
@@ -123,7 +146,7 @@ function basisText(c: RoutingChange): string {
         <ul v-if="v.changes.length" class="space-y-0.5 text-2xs">
           <li v-for="c in v.changes" :key="c.kind">
             <span class="font-mono">{{ changeText(c) }}</span>
-            <span v-if="c.basis" class="text-muted-foreground"> · {{ basisText(c) }}</span>
+            <span v-if="c.basis || c.cost" class="text-muted-foreground"> · {{ basisText(c) }}</span>
           </li>
         </ul>
         <p v-else class="text-2xs text-muted-foreground">{{ t('routing.versions.noChanges') }}</p>

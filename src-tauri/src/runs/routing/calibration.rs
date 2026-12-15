@@ -9,9 +9,6 @@
 //! A cycle counts when the window moved ≥ 5 points (whole-percent rounding
 //! stays under ±20 %) and cost something; `k` is the median of the last 10.
 
-// Read by the cost report command, which comes with QO-T35.
-#![allow(dead_code)]
-
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};

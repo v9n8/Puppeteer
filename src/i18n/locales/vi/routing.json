@@ -28,6 +28,38 @@
       "byAgent": "Agent tự chọn"
     }
   },
+  "cost": {
+    "columns": {
+      "cpa": "Chi phí / kết quả nhận",
+      "rounds": "Số vòng / kết quả nhận",
+      "resolved": "Đã ngã ngũ"
+    },
+    "unit": {
+      "label": "Đơn vị chi phí",
+      "usd": "Quy ra $",
+      "fiveHour": "% của 5 giờ",
+      "week": "% của tuần"
+    },
+    "notCalibrated": "Chưa hiệu chuẩn: tài khoản tham chiếu cần 3 chu kỳ cửa sổ gói, mỗi chu kỳ tăng ít nhất 5 điểm.",
+    "estimateHint": "Chi phí / kết quả nhận là số đô quy theo giá niêm yết của việc đã giao, chia cho số kết quả được nhận, tính cả các vòng làm lại và lượt kiểm lại của chúng. Số vòng / kết quả nhận: 1.0 nghĩa là đúng ngay lần đầu. Đã ngã ngũ: số chuỗi kết thúc là nhận hoặc hỏng trên tổng số chuỗi, kèm tỉ lệ chi phí đo được. % cửa sổ gói là ước tính (số đô ÷ số đô cho 1 % đã hiệu chuẩn), đọc trên tài khoản tham chiếu: {accounts}.",
+    "noReference": "chưa có tài khoản nào được hiệu chuẩn",
+    "calibration": {
+      "title": "Hiệu chuẩn cửa sổ gói",
+      "hint": "Bao nhiêu đô (giá niêm yết) công việc làm cửa sổ gói của mỗi tài khoản tăng 1 %, đo từ lịch sử cửa sổ trong 45 ngày gần nhất. Một chu kỳ được tính khi cửa sổ tăng ít nhất 5 điểm; con số là trung vị của 10 chu kỳ gần nhất.",
+      "line": "1 % của 5 giờ ≈ {fiveHour} · 1 % của tuần ≈ {week}",
+      "cycles": "Số chu kỳ: {fiveHour} / {week}",
+      "uncertain": "Chưa chắc",
+      "outside": "Dùng ngoài Puppeteer trên cùng đăng nhập (CLI trong terminal, claude.ai, Codex IDE) cũng làm cửa sổ tăng, nên con số cao hơn mức app thật sự dùng.",
+      "empty": "Chưa tài khoản nào có lịch sử cửa sổ gói.",
+      "sharedLogin": "Đăng nhập chung"
+    },
+    "held": {
+      "title": "Bị giữ lại vì phép thử chi phí",
+      "cost_not_lower": "bậc thấp hơn không rẻ hơn trên mỗi kết quả được nhận",
+      "cost_data_missing": "chưa đủ dữ liệu chi phí (cả hai bậc cần 10 chuỗi đã ngã ngũ, 90 % chi phí đo được)"
+    },
+    "step": "chi phí mỗi kết quả nhận {from} → {to}"
+  },
   "update": {
     "now": "Cập nhật ngay",
     "unchanged": "Chính sách định tuyến giữ nguyên: kết quả chưa cần thay đổi.",

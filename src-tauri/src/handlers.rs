@@ -382,6 +382,7 @@ macro_rules! register_commands {
             runs::routing::commands::take_routing_notice,
             runs::routing::commands::get_routing_feedback,
             runs::routing::commands::set_routing_feedback,
+            runs::routing::commands::get_routing_costs,
             translate_text,
             cancel_translate,
             prewarm_translate,

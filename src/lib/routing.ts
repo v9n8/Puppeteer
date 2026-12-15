@@ -132,6 +132,10 @@ export interface RoutingChange {
   floor?: RoutingTier | null
   /** The kind's Codex tier moved. */
   codex?: RoutingCodexMove | null
+  /** Both tiers' cost per accepted result, on a Claude step down that passed the cost test. */
+  cost?: RoutingCostCompare | null
+  /** Why a step down was held back: `cost_not_lower` | `cost_data_missing`. */
+  held?: string | null
 }
 
 export interface RoutingPolicyVersion {
@@ -153,6 +157,8 @@ export interface RoutingProposal {
   created_at: string
   changes: RoutingChange[]
   unproven: boolean
+  /** Step downs the cost test held back, each with its `held` reason. */
+  held?: RoutingChange[]
 }
 
 export interface RoutingPolicies {
@@ -232,4 +238,137 @@ export function sourceLabelKey(source: string): string | null {
  */
 export function isNewNotice(notice: RoutingNotice | null | undefined, lastShown: number): notice is RoutingNotice {
   return !!notice && Number.isFinite(notice.version) && notice.version > lastShown
+}
+
+// ---- Cost per accepted result (QO-T35; src-tauri/src/runs/routing/cost.rs, calibration.rs) ----
+
+/** A report line's cost, keyed like `RoutingGroup`. Chains are a first pass and its rework rounds. */
+export interface RoutingGroupCost {
+  engine: string
+  task_kind: string
+  model: string
+  effort: string
+  chains: number
+  /** Chains that ended accepted or failed; unresolved ones are left out of cost and count. */
+  resolved: number
+  accepted: number
+  /** List-price USD equivalent (`ce$`) of the resolved chains. */
+  cost_usd: number
+  /** Null while nothing was accepted. */
+  cost_per_accepted: number | null
+  rounds_per_accepted: number | null
+  /** Share of the chains' rows whose cost was measured, 0–100. */
+  coverage_pct: number
+}
+
+/** One plan window of an account: dollars per 1 % of the window; null = not calibrated. */
+export interface RoutingWindowK {
+  /** `five_hour` | `seven_day` | `seven_day_opus` | `seven_day_sonnet`. */
+  window: string
+  dollars_per_point: number | null
+  cycles: number
+  /** The cycles disagree by more than 2×: likely use outside the app on the same login. */
+  uncertain: boolean
+}
+
+export interface RoutingAccountK {
+  engine: string
+  /** Null = the engine's shared / legacy login. */
+  account_id: string | null
+  label: string
+  is_default: boolean
+  windows: RoutingWindowK[]
+}
+
+export interface RoutingCosts {
+  groups: RoutingGroupCost[]
+  calibration: RoutingAccountK[]
+}
+
+/** Both tiers of a step down that passed the cost test; USD in millionths. */
+export interface RoutingCostCompare {
+  from_cpa_micros: number | null
+  to_cpa_micros: number | null
+  from_chains: number
+  to_chains: number
+  from_coverage_pct: number
+  to_coverage_pct: number
+}
+
+/** The unit of the "Cost / accepted" column: list-price USD, or % of a plan window. */
+export const ROUTING_COST_UNITS = ['usd', 'five_hour', 'seven_day'] as const
+export type RoutingCostUnit = (typeof ROUTING_COST_UNITS)[number]
+
+/** The cost line of a report line; null when none was recorded. */
+export function groupCostOf(costs: RoutingGroupCost[] | undefined, g: RoutingGroup): RoutingGroupCost | null {
+  return (
+    costs?.find((c) => c.engine === g.engine && c.task_kind === g.task_kind && c.model === g.model && c.effort === g.effort) ??
+    null
+  )
+}
+
+/** The account a % is read on: the engine's default account, else its shared / legacy login. */
+export function referenceAccount(calibration: RoutingAccountK[] | undefined, engine: string): RoutingAccountK | null {
+  const own = (calibration ?? []).filter((a) => a.engine === engine)
+  return own.find((a) => a.is_default) ?? own.find((a) => a.account_id == null) ?? null
+}
+
+/** Dollars per 1 % of a window on an account; null when not calibrated. */
+export function windowK(account: RoutingAccountK | null, window: string): number | null {
+  const k = account?.windows.find((w) => w.window === window)?.dollars_per_point
+  return k != null && k > 0 ? k : null
+}
+
+/** `$0.57` (`<$0.01` below a cent); `—` when not known. */
+export function usdText(usd: number | null | undefined): string {
+  if (usd == null || !Number.isFinite(usd)) return '—'
+  if (usd > 0 && usd < 0.01) return '<$0.01'
+  return `$${usd.toFixed(2)}`
+}
+
+/**
+ * A cost per accepted result in the chosen unit: `$0.57`, or `0.8 %` of a window
+ * (the dollars over the window's dollars per point `k`, an estimate); `—` when
+ * the cost or `k` is missing.
+ */
+export function costCell(cpa: number | null | undefined, unit: RoutingCostUnit, k: number | null): string {
+  if (unit === 'usd') return usdText(cpa)
+  if (cpa == null || !Number.isFinite(cpa) || k == null || k <= 0) return '—'
+  return `${(cpa / k).toFixed(1)} %`
+}
+
+/** The unit options; a % option is disabled while no engine's reference account has `k` for it. */
+export function unitOptions(calibration: RoutingAccountK[] | undefined): { value: RoutingCostUnit; disabled: boolean }[] {
+  const engines = [...new Set((calibration ?? []).map((a) => a.engine))]
+  return ROUTING_COST_UNITS.map((value) => ({
+    value,
+    disabled: value !== 'usd' && !engines.some((e) => windowK(referenceAccount(calibration, e), value) != null),
+  }))
+}
+
+/** The three cost cells of a report line, in the column order of the section. */
+export function routingCostCells(
+  c: RoutingGroupCost | null,
+  unit: RoutingCostUnit,
+  k: number | null,
+): { cpa: string; rounds: string; resolved: string } {
+  if (!c) return { cpa: '—', rounds: '—', resolved: '—' }
+  return {
+    cpa: costCell(c.cost_per_accepted, unit, k),
+    rounds: c.rounds_per_accepted == null ? '—' : c.rounds_per_accepted.toFixed(1),
+    resolved: `${c.resolved}/${c.chains} · ${c.coverage_pct}%`,
+  }
+}
+
+const HELD_REASONS = ['cost_not_lower', 'cost_data_missing']
+
+/** i18n key of why a step down was held back; null when not held (or a reason this build does not know). */
+export function heldReasonKey(c: RoutingChange): string | null {
+  return c.held && HELD_REASONS.includes(c.held) ? `routing.cost.held.${c.held}` : null
+}
+
+/** `{ from: '$0.60', to: '$0.57' }` of a step's cost test. */
+export function costStepParams(cost: RoutingCostCompare): { from: string; to: string } {
+  const usd = (micros: number | null) => usdText(micros == null ? null : micros / 1_000_000)
+  return { from: usd(cost.from_cpa_micros), to: usd(cost.to_cpa_micros) }
 }

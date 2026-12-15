@@ -172,7 +172,6 @@ pub fn tier_costs(rows: &[CostRow]) -> TierCosts {
 
 /// Per report line (engine, task kind, [`report::model_label`], effort), the
 /// key of `report::Group`.
-#[allow(dead_code)] // read by the cost report command (QO-T35)
 pub fn group_costs(rows: &[CostRow]) -> HashMap<(String, String, String, String), TierCost> {
     totals(rows, &chains(rows), |r| {
         let effort = r.row.requested_effort.as_deref().map(str::trim).unwrap_or_default().to_string();

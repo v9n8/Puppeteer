@@ -1,8 +1,10 @@
 <script setup lang="ts">
 // Settings → "Routing" (QO-06): the three routing switches (`routing.*` keys of
 // the settings form) and the routing report of the last 7 / 30 days
-// (`get_routing_report`, src-tauri/src/runs/routing/report.rs), then the policy
-// versions (RoutingPolicyVersions).
+// (`get_routing_report`, src-tauri/src/runs/routing/report.rs) with each line's
+// cost per accepted result (`get_routing_costs`, routing/cost.rs), the plan
+// window calibration (RoutingCostCalibration), then the policy versions
+// (RoutingPolicyVersions).
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Route, ChartBar } from 'lucide-vue-next'
@@ -10,12 +12,13 @@ import { Card, InfoTip, SegmentedControl, ToggleSwitch, type SegmentedOption } f
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
 import {
-  ROUTING_PERIODS, adoptionRates, routingReportCells, switchOn,
-  type RoutingPeriod, type RoutingReport, type RoutingSwitch,
+  ROUTING_PERIODS, adoptionRates, groupCostOf, referenceAccount, routingCostCells, routingReportCells, switchOn, unitOptions,
+  windowK, type RoutingCostUnit, type RoutingCosts, type RoutingPeriod, type RoutingReport, type RoutingSwitch,
 } from '@/lib/routing'
 import { useSettingsForm } from './useSettingsForm'
 import SettingsRow from './SettingsRow.vue'
 import RoutingPolicyVersions from './RoutingPolicyVersions.vue'
+import RoutingCostCalibration from './RoutingCostCalibration.vue'
 
 const { t, te } = useI18n()
 const { settings, load: reloadSettings } = useSettingsForm()
@@ -36,6 +39,9 @@ const periodOptions = computed<SegmentedOption<RoutingPeriod>[]>(() =>
 )
 const report = ref<RoutingReport | null>(null)
 const loadError = ref('')
+const costs = ref<RoutingCosts | null>(null)
+// Kept apart from loadError: the report still shows when only its costs fail.
+const costError = ref('')
 
 async function loadReport() {
   try {
@@ -45,14 +51,58 @@ async function loadReport() {
     loadError.value = errorText(e, t)
   }
 }
-onMounted(loadReport)
-watch(period, loadReport)
+async function loadCosts() {
+  try {
+    costs.value = await invoke<RoutingCosts>('get_routing_costs', { days: period.value })
+    costError.value = ''
+  } catch (e) {
+    costError.value = errorText(e, t)
+  }
+}
+function loadAll() {
+  void loadReport()
+  void loadCosts()
+}
+onMounted(loadAll)
+watch(period, loadAll)
 
-const rows = computed(() => (report.value?.groups ?? []).map((g) => ({ key: `${g.engine}|${g.task_kind}|${g.model}|${g.effort}`, ...routingReportCells(g) })))
+// The cost unit is a view choice only: no setting key.
+const unit = ref<RoutingCostUnit>('usd')
+const UNIT_LABELS: Record<RoutingCostUnit, string> = { usd: 'routing.cost.unit.usd', five_hour: 'routing.cost.unit.fiveHour', seven_day: 'routing.cost.unit.week' }
+const unitChoices = computed(() => unitOptions(costs.value?.calibration))
+const unitOpts = computed<SegmentedOption<RoutingCostUnit>[]>(() =>
+  unitChoices.value.map((o) => ({
+    value: o.value,
+    label: t(UNIT_LABELS[o.value]),
+    disabled: o.disabled,
+    title: o.disabled ? t('routing.cost.notCalibrated') : undefined,
+  })),
+)
+// A % chosen before a reload that lost its calibration falls back to dollars.
+const shownUnit = computed<RoutingCostUnit>(() => (unitChoices.value.find((o) => o.value === unit.value)?.disabled ? 'usd' : unit.value))
+const kOf = (engine: string) => (shownUnit.value === 'usd' ? null : windowK(referenceAccount(costs.value?.calibration, engine), shownUnit.value))
+const referenceNames = computed(() => {
+  const cal = costs.value?.calibration ?? []
+  const names = [...new Set(cal.map((a) => a.engine))]
+    .map((e) => referenceAccount(cal, e))
+    .filter((a) => a != null)
+    .map((a) => `${a.engine}: ${a.label || t('routing.cost.calibration.sharedLogin')}`)
+  return names.length ? names.join(' · ') : t('routing.cost.noReference')
+})
+
+const rows = computed(() =>
+  (report.value?.groups ?? []).map((g) => ({
+    key: `${g.engine}|${g.task_kind}|${g.model}|${g.effort}`,
+    ...routingReportCells(g),
+    ...routingCostCells(groupCostOf(costs.value?.groups, g), shownUnit.value, kOf(g.engine)),
+  })),
+)
 const adoption = computed(() => (report.value ? adoptionRates(report.value.adoption) : null))
 // Effort levels read as the effort pickers do; anything else ("—", an id) as stored.
 const effortLabel = (e: string) => (te(`settings.ai.effort.${e}`) ? t(`settings.ai.effort.${e}`) : e)
-const COLUMNS = ['engine', 'kind', 'model', 'effort', 'runs', 'strong', 'success', 'avgTokens', 'retried', 'byAgent'] as const
+const COLUMNS = ['engine', 'kind', 'model', 'effort', 'runs', 'strong', 'success', 'avgTokens', 'cpa', 'rounds', 'resolved', 'retried', 'byAgent'] as const
+const COST_COLUMNS: readonly string[] = ['cpa', 'rounds', 'resolved']
+const columnLabel = (c: string) => t(COST_COLUMNS.includes(c) ? `routing.cost.columns.${c}` : `routing.report.columns.${c}`)
 // The columns that hold words, not counts.
 const TEXT_COLUMNS = 4
 </script>
@@ -78,8 +128,14 @@ const TEXT_COLUMNS = 4
         <span class="text-xs font-semibold">{{ t('routing.report.title') }}</span>
         <InfoTip :text="t('routing.report.hint')" />
       </template>
-      <div data-settings-id="routing-report" class="w-48">
-        <SegmentedControl v-model="period" :options="periodOptions" radio :aria-label="t('routing.report.title')" />
+      <div class="flex flex-wrap items-center gap-3">
+        <div data-settings-id="routing-report" class="w-48">
+          <SegmentedControl v-model="period" :options="periodOptions" radio :aria-label="t('routing.report.title')" />
+        </div>
+        <div class="flex items-center gap-1.5">
+          <SegmentedControl v-model="unit" :options="unitOpts" :stretch="false" radio :aria-label="t('routing.cost.unit.label')" />
+          <InfoTip :text="t('routing.cost.estimateHint', { accounts: referenceNames })" />
+        </div>
       </div>
       <p v-if="loadError" class="text-2xs text-destructive">{{ loadError }}</p>
       <p v-else-if="report && !rows.length" class="text-2xs text-muted-foreground">{{ t('routing.report.empty') }}</p>
@@ -92,7 +148,7 @@ const TEXT_COLUMNS = 4
                 :key="c"
                 class="pb-1 font-medium"
                 :class="i < TEXT_COLUMNS ? 'text-left' : 'text-right'"
-              >{{ t(`routing.report.columns.${c}`) }}</th>
+              >{{ columnLabel(c) }}</th>
             </tr>
           </thead>
           <tbody>
@@ -105,16 +161,22 @@ const TEXT_COLUMNS = 4
               <td class="py-1 text-right tabular-nums">{{ r.strong }}</td>
               <td class="py-1 text-right tabular-nums">{{ r.success }}</td>
               <td class="py-1 text-right tabular-nums">{{ r.avgTokens }}</td>
+              <td class="py-1 text-right tabular-nums">{{ r.cpa }}</td>
+              <td class="py-1 text-right tabular-nums">{{ r.rounds }}</td>
+              <td class="py-1 text-right tabular-nums whitespace-nowrap">{{ r.resolved }}</td>
               <td class="py-1 text-right tabular-nums">{{ r.retried }}</td>
               <td class="py-1 text-right tabular-nums">{{ r.byAgent }}</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <p v-if="costError" class="text-2xs text-destructive">{{ costError }}</p>
       <p v-if="report && adoption" class="text-2xs text-muted-foreground leading-relaxed">
         {{ t('routing.report.adoption', { calls: report.adoption.calls, model: adoption.model, effort: adoption.effort, both: adoption.both }) }}
       </p>
     </Card>
+
+    <RoutingCostCalibration :calibration="costs?.calibration ?? []" />
 
     <!-- Going back switched automatic updates off in the backend: read the form again. -->
     <RoutingPolicyVersions @reverted="reloadSettings" />
