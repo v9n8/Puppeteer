@@ -83,9 +83,11 @@ pub fn wants_rework(args: &Value) -> bool {
     args.get("rework").and_then(Value::as_bool) == Some(true)
 }
 
-/// The conductor sent the worker back (QO-FR08-06): its latest closed turn
-/// was not acceptable, so that row counts as a failure. An open row is still
-/// being worked on and is left alone; no closed row → nothing to mark.
+/// The conductor sent the worker back (QO-FR08-06): its latest closed row
+/// (its spawn or an escalation retry; a `session_send` turn adds no row, so
+/// follow-up turns share it) was not acceptable, so it counts as a failure. An
+/// open row is still being worked on and is left alone; no closed row →
+/// nothing to mark.
 pub async fn reworked(db: &Db, worker_run_id: &str) {
     let result = sqlx::query(
         "UPDATE routing_decisions SET reworked = 1 WHERE id = ( \

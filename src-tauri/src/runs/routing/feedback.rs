@@ -3,9 +3,10 @@
 //! and decides its outcome over every other signal (`report::outcome`).
 //!
 //! A card names its work by what the screen knows: a sub-agent by its `Agent`
-//! call's `tool_use_id`, a worker by its run id. A worker has a row per turn
-//! it was sent; its card rates the latest one that ended. Only an ended row
-//! can be rated: an open one is still being worked on.
+//! call's `tool_use_id`, a worker by its run id. A worker's rows are its
+//! `session_spawn` and each escalation retry, not one per turn it was sent:
+//! its card rates the latest one that ended, which later follow-up turns
+//! share. Only an ended row can be rated: an open one is still being worked on.
 
 use serde::Serialize;
 
@@ -23,7 +24,7 @@ pub struct Rating {
 }
 
 /// The ended rows of a run that a card can rate: every sub-agent call, and
-/// each worker's latest ended turn.
+/// each worker's latest ended row (its spawn or an escalation retry).
 pub async fn of_run(db: &Db, run_id: &str) -> Result<Vec<Rating>, String> {
     sqlx::query_as(
         "SELECT CASE d.kind WHEN 'worker' THEN d.worker_run_id ELSE d.tool_use_id END AS target, \
@@ -45,7 +46,7 @@ pub async fn of_run(db: &Db, run_id: &str) -> Result<Vec<Rating>, String> {
 
 /// Rate one ended piece of work of the run: `1` good, `-1` not acceptable,
 /// `0` removes the rating. Exactly one of `tool_use_id` (a sub-agent) and
-/// `worker_run_id` (a worker's latest ended turn) names it.
+/// `worker_run_id` (a worker's latest ended row) names it.
 pub async fn set(db: &Db, run_id: &str, tool_use_id: Option<&str>, worker_run_id: Option<&str>, value: i64) -> Result<(), String> {
     let feedback = match value {
         -1 | 1 => Some(value),
