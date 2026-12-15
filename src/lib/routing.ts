@@ -132,7 +132,7 @@ export interface RoutingChange {
   floor?: RoutingTier | null
   /** The kind's Codex tier moved. */
   codex?: RoutingCodexMove | null
-  /** Both tiers' cost per accepted result, on a Claude step down that passed the cost test. */
+  /** Both tiers' cost per accepted result, on every Claude step down the cost test judged (passed or held). */
   cost?: RoutingCostCompare | null
   /** Why a step down was held back: `cost_not_lower` | `cost_data_missing`. */
   held?: string | null

@@ -174,9 +174,8 @@ fn effort_of(effort: Option<&str>) -> Option<Effort> {
 /// Write the retry's row (same work, `decided_by = 'escalation'`, open,
 /// `rework_of` the failed one) and mark the failed one. The model and effort
 /// are the run's own after the resume; `model` is the alias asked for, when
-/// the family went up. Written
-/// before the retry's message goes out, so its turn's verification lands on
-/// the new row.
+/// the family went up. Written before the retry's message goes out, so its
+/// turn's verification lands on the new row.
 pub async fn record_retry(db: &Db, failed_row_id: &str, model: Option<&str>) -> Result<String, String> {
     let id = uuid::Uuid::new_v4().to_string();
     let mut tx = db.begin().await.map_err(|e| e.to_string())?;
