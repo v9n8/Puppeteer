@@ -182,7 +182,8 @@ pub(super) fn query_param(query: &str, key: &str) -> Option<String> {
 /// Minimal HTML shown in the browser after the redirect lands.
 fn done_page(ok: bool) -> String {
     let (title, body) = if ok {
-        ("Connected", "Google account connected. You can close this tab and return to Puppeteer.")
+        // Written when the redirect lands, before the token exchange: it can still fail.
+        ("Sign-in received", "Return to Puppeteer to finish connecting. You can close this tab.")
     } else {
         ("Failed", "Authorization failed or was cancelled. You can close this tab.")
     };
@@ -850,5 +851,17 @@ mod tests {
         assert!(google_label_taken(&pool, "Work").await.unwrap());
         assert!(!google_label_taken(&pool, "work").await.unwrap());
         assert!(!google_label_taken(&pool, "Personal").await.unwrap());
+    }
+
+    #[test]
+    fn success_page_does_not_claim_the_account_is_connected() {
+        let page = done_page(true);
+        assert!(page.contains("<title>Sign-in received</title>"));
+        assert!(page.contains("Return to Puppeteer to finish connecting. You can close this tab."));
+        assert!(!page.contains("Connected") && !page.contains("connected"));
+        // The failure page keeps its copy.
+        let failed = done_page(false);
+        assert!(failed.contains("<title>Failed</title>"));
+        assert!(failed.contains("Authorization failed or was cancelled. You can close this tab."));
     }
 }
