@@ -8,6 +8,8 @@
 //! or a proposal shown in Settings › Routing (off). A step down that no
 //! objective success on the tier below backs (only self-graded checks) is never
 //! applied on its own: it stays a proposal even with the switch on (QO-FR08-03).
+//! A Claude step down must also cost less per accepted result ([`cost::gate`],
+//! QO-FR08-16); one that does not, or lacks the data, is held and only shown.
 //!
 //! Codex tiers (model slug, effort) are counted apart, by engine, and move on
 //! the live Codex list, up only ([`codex`]).
@@ -23,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
 
 use super::codex_ladder::Rung;
+use super::cost::{self, CostCompare};
 use super::policy::{self, CodexTier, KindRule};
 use super::report::{self, DecisionRow, Outcome, TierKey};
 use super::tier::{Effort, Model, Tier};
@@ -141,6 +144,12 @@ pub struct Change {
     pub floor: Option<Tier>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub codex: Option<CodexMove>,
+    /// A Claude step down's cost figures ([`cost::gate`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<CostCompare>,
+    /// Why the move was held: `cost_not_lower` | `cost_data_missing`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<String>,
 }
 
 /// Enough counted results on a tier, and too many of them failed: a step up.
@@ -152,12 +161,14 @@ pub(super) fn at_or_above(t: Tier, floor: Option<Tier>) -> bool {
     floor.is_none_or(|f| rung(t) >= rung(f))
 }
 
-/// The moves of a recompute: the ones that may become a version, and the
-/// step downs no objective success backs, which may only be proposed.
+/// The moves of a recompute: the ones that may become a version, the step
+/// downs no objective success backs, which may only be proposed, and the step
+/// downs the cost test held, which are only shown.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Moves {
     pub apply: Vec<Change>,
     pub propose: Vec<Change>,
+    pub held: Vec<Change>,
 }
 
 impl Moves {
@@ -182,6 +193,8 @@ pub fn recompute(table: &[KindRule], stats: &Stats) -> Moves {
             basis: Some(basis),
             floor: None,
             codex: None,
+            cost: None,
+            held: None,
         };
         let here = basis(&rule.kind, current);
         let up = fails_too_often(here).then(|| step_up(current)).flatten();
@@ -237,6 +250,8 @@ pub fn diff(from: &[KindRule], to: &[KindRule]) -> Vec<Change> {
                 basis: None,
                 floor: (floor != rule.floor).then_some(rule.floor).flatten(),
                 codex,
+                cost: None,
+                held: None,
             })
         })
         .collect()
@@ -260,6 +275,9 @@ pub struct Proposal {
     pub changes: Vec<Change>,
     #[serde(default)]
     pub unproven: bool,
+    /// Step downs the cost test held (shown, never applied).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<Change>,
 }
 
 /// What a recompute did.
@@ -372,30 +390,38 @@ pub async fn run(db: &Db, forced: bool, now: DateTime<Utc>) -> Result<Recomputed
     let stats = stats(&window);
     let mut moves = recompute(&table, &stats);
     moves.apply.extend(codex::recompute(&table, &stats, &codex_list(db, &table).await));
+    let since = (now - chrono::Duration::days(WINDOW_DAYS)).to_rfc3339();
+    cost::gate(&mut moves, &cost::tier_costs(&cost::load(db, &since).await?));
     set(db, LAST_SETTING, &now.to_rfc3339()).await?;
+    let created_at = now.to_rfc3339();
     if moves.is_empty() {
-        // An older proposal no longer holds either.
-        unset(db, PROPOSAL_SETTING).await?;
+        // An older proposal no longer holds either; held moves are kept to be shown.
+        if moves.held.is_empty() {
+            unset(db, PROPOSAL_SETTING).await?;
+        } else {
+            let held = moves.held;
+            store_proposal(db, &Proposal { based_on: version, created_at, changes: vec![], unproven: false, held }).await?;
+        }
         return Ok(Recomputed::Unchanged);
     }
-    let Moves { apply: applicable, propose: unproven } = moves;
-    let created_at = now.to_rfc3339();
+    let Moves { apply: applicable, propose: unproven, held } = moves;
     if setting(db, AUTO_SETTING).await.as_deref().map(str::trim) == Some("false") {
         let changes: Vec<Change> = applicable.into_iter().chain(unproven).collect();
-        store_proposal(db, &Proposal { based_on: version, created_at, changes: changes.clone(), unproven: false }).await?;
+        store_proposal(db, &Proposal { based_on: version, created_at, changes: changes.clone(), unproven: false, held }).await?;
         return Ok(Recomputed::Proposed { changes, unproven: false });
     }
     if applicable.is_empty() {
-        store_proposal(db, &Proposal { based_on: version, created_at, changes: unproven.clone(), unproven: true }).await?;
+        store_proposal(db, &Proposal { based_on: version, created_at, changes: unproven.clone(), unproven: true, held }).await?;
         return Ok(Recomputed::Proposed { changes: unproven, unproven: true });
     }
     let created = create_version(db, "auto", &apply(&table, &applicable), &applicable).await?;
     set(db, NOTICE_SETTING, &created.to_string()).await?;
-    if unproven.is_empty() {
+    if unproven.is_empty() && held.is_empty() {
         unset(db, PROPOSAL_SETTING).await?;
     } else {
         // One move per kind: the unproven ones still start from the new version's tiers.
-        store_proposal(db, &Proposal { based_on: created, created_at, changes: unproven, unproven: true }).await?;
+        let unproven_any = !unproven.is_empty();
+        store_proposal(db, &Proposal { based_on: created, created_at, changes: unproven, unproven: unproven_any, held }).await?;
     }
     Ok(Recomputed::Created { version: created, changes: applicable })
 }
@@ -549,6 +575,8 @@ mod tests {
                 basis: Some(Basis { samples: 20, successes: 19, failures: 1, objective_successes: 19 }),
                 floor: None,
                 codex: None,
+                cost: None,
+                held: None,
             }]
         );
         assert_eq!(apply(&table, &changes)[0].tier, Some(Tier::new(Sonnet, Low)));
@@ -652,8 +680,11 @@ mod tests {
                     basis: Some(here),
                     floor: None,
                     codex: None,
+                    cost: None,
+                    held: None,
                 }],
                 propose: vec![],
+                held: vec![],
             }
         );
         // The strong failure recorded today: the work was retried one tier up.
@@ -685,6 +716,8 @@ mod tests {
                 basis: Some(below),
                 floor: None,
                 codex: None,
+                cost: None,
+                held: None,
             }]
         );
 
@@ -835,6 +868,12 @@ mod tests {
         let db = db().await;
         // `review` is on opus/medium (floor sonnet/medium); its workers on opus/low only graded themselves.
         results(&db, "review", Tier::new(Opus, Low), 20, 20).await;
+        // Measured costs that pass the cost test: $0.10 per result on opus/low, $1 on opus/medium.
+        results(&db, "review", Tier::new(Opus, Medium), 10, 10).await;
+        sqlx::query("UPDATE routing_decisions SET cost_source = 'ledger', cost_usd = CASE requested_effort WHEN 'low' THEN 0.1 ELSE 1.0 END")
+            .execute(&db)
+            .await
+            .unwrap();
         let Recomputed::Proposed { changes, unproven: true } = run(&db, false, Utc::now()).await.unwrap() else {
             panic!("expected an unproven proposal");
         };

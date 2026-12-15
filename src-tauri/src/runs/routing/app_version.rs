@@ -46,7 +46,7 @@ pub fn with_app_floor(table: &[KindRule]) -> (Vec<KindRule>, Vec<Change>) {
             }
             let next = KindRule { tier: raise(rule.tier), floor: raise(rule.floor).or(Some(floor)), ..rule.clone() };
             if next != *rule {
-                changes.push(Change { kind: rule.kind.clone(), from: rule.tier, to: next.tier, basis: None, floor: next.floor, codex: None });
+                changes.push(Change { kind: rule.kind.clone(), from: rule.tier, to: next.tier, basis: None, floor: next.floor, codex: None, cost: None, held: None });
             }
             next
         })
@@ -69,7 +69,7 @@ pub fn with_codex_floor(table: &[KindRule], list: &[Rung]) -> (Vec<KindRule>, Ve
                 return rule.clone();
             }
             let codex = Some(CodexMove { from: None, to: Some(seed.clone()) });
-            changes.push(Change { kind: rule.kind.clone(), from: None, to: None, basis: None, floor: None, codex });
+            changes.push(Change { kind: rule.kind.clone(), from: None, to: None, basis: None, floor: None, codex, cost: None, held: None });
             KindRule { codex: Some(seed.clone()), ..rule.clone() }
         })
         .collect();
@@ -171,7 +171,7 @@ mod tests {
         let tier = Some(Tier::new(Opus, Medium));
         assert_eq!(
             notice.changes,
-            FLOOR_KINDS.map(|kind| Change { kind: kind.into(), from: tier, to: tier, basis: None, floor, codex: None }).to_vec()
+            FLOOR_KINDS.map(|kind| Change { kind: kind.into(), from: tier, to: tier, basis: None, floor, codex: None, cost: None, held: None }).to_vec()
         );
 
         // A second startup.

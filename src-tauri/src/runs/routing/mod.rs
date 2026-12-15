@@ -12,8 +12,10 @@
 //! levels, task kinds).
 
 pub mod app_version;
+pub mod calibration;
 pub mod codex_ladder;
 pub mod commands;
+pub mod cost;
 pub mod escalate;
 #[cfg(test)]
 mod escalate_codex_tests;

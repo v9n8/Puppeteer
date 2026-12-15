@@ -29,6 +29,8 @@ pub fn recompute(table: &[KindRule], stats: &Stats, list: &[Rung]) -> Vec<Change
                 basis,
                 floor: None,
                 codex: Some(CodexMove { from: Some(current.clone()), to: Some(to) }),
+                cost: None,
+                held: None,
             };
             // The section is seeded once, so a later change of the list's head
             // leaves the tier below the floor, where a step up rarely reaches
@@ -94,6 +96,8 @@ mod tests {
                 basis: Some(Basis { samples: 5, successes: 0, failures: 5, objective_successes: 0 }),
                 floor: None,
                 codex: Some(CodexMove { from: Some(tier("head", "medium")), to: Some(tier("head", "high")) }),
+                cost: None,
+                held: None,
             }]
         );
         let next = apply(&table, &changes);
@@ -130,6 +134,8 @@ mod tests {
                     basis: None,
                     floor: None,
                     codex: Some(CodexMove { from: Some(tier("head", "medium")), to: Some(tier("new-head", "medium")) }),
+                    cost: None,
+                    held: None,
                 }]
             );
         }
@@ -152,6 +158,8 @@ mod tests {
             basis: None,
             floor: None,
             codex: Some(CodexMove { from: None, to: Some(tier("head", "medium")) }),
+            cost: None,
+            held: None,
         }]);
         let back = diff(&app, &v1);
         let implement = back.iter().find(|c| c.kind == "implement").unwrap();
