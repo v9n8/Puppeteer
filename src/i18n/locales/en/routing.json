@@ -53,7 +53,8 @@
     "sources": {
       "default": "Built-in",
       "auto": "Automatic",
-      "revert": "Reverted"
+      "revert": "Reverted",
+      "app": "Set by the app"
     }
   },
   "notice": {

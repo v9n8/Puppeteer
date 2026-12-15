@@ -113,16 +113,20 @@ pub fn stats(rows: &[DecisionRow]) -> Stats {
     out
 }
 
-/// One task kind's move, with the counts it rests on (`None` for a revert).
+/// One task kind's move, with the counts it rests on (`None` for a revert or
+/// the app version). `floor`: the kind's new floor, when the move set one
+/// (the app version; none for a recompute or a revert).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Change {
     pub kind: String,
     pub from: Option<Tier>,
     pub to: Option<Tier>,
     pub basis: Option<Basis>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub floor: Option<Tier>,
 }
 
-fn at_or_above(t: Tier, floor: Option<Tier>) -> bool {
+pub(super) fn at_or_above(t: Tier, floor: Option<Tier>) -> bool {
     floor.is_none_or(|f| rung(t) >= rung(f))
 }
 
@@ -148,7 +152,7 @@ pub fn recompute(table: &[KindRule], stats: &Stats) -> Moves {
     let mut moves = Moves::default();
     for rule in table {
         let Some(current) = rule.tier else { continue };
-        let change = |to: Tier, basis: Basis| Change { kind: rule.kind.clone(), from: Some(current), to: Some(to), basis: Some(basis) };
+        let change = |to: Tier, basis: Basis| Change { kind: rule.kind.clone(), from: Some(current), to: Some(to), basis: Some(basis), floor: None };
         let here = basis(&rule.kind, current);
         let up = (here.samples >= UP_MIN_SAMPLES && here.failures * 100 >= UP_MIN_FAILURE_PCT * here.samples)
             .then(|| step_up(current))
@@ -186,7 +190,7 @@ pub fn diff(from: &[KindRule], to: &[KindRule]) -> Vec<Change> {
     to.iter()
         .filter_map(|rule| {
             let before = from.iter().find(|r| r.kind == rule.kind).and_then(|r| r.tier);
-            (before != rule.tier).then(|| Change { kind: rule.kind.clone(), from: before, to: rule.tier, basis: None })
+            (before != rule.tier).then(|| Change { kind: rule.kind.clone(), from: before, to: rule.tier, basis: None, floor: None })
         })
         .collect()
 }
@@ -226,7 +230,7 @@ pub enum Recomputed {
 }
 
 // One recompute or revert at a time (the scheduler and a button can meet).
-static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub(super) static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn setting(db: &Db, key: &str) -> Option<String> {
     sqlx::query_scalar("SELECT value FROM settings WHERE key = ?").bind(key).fetch_optional(db).await.ok().flatten()
@@ -260,7 +264,7 @@ fn parse_table(json: &str) -> Result<Vec<KindRule>, String> {
     serde_json::from_str(json).map_err(|e| format!("routing policy table: {e}"))
 }
 
-async fn current_table(db: &Db) -> Result<(i64, Vec<KindRule>), String> {
+pub(super) async fn current_table(db: &Db) -> Result<(i64, Vec<KindRule>), String> {
     policy::ensure_seeded(db).await?;
     let (version, json): (i64, String) =
         sqlx::query_as("SELECT version, table_json FROM routing_policies ORDER BY version DESC LIMIT 1")
@@ -271,7 +275,7 @@ async fn current_table(db: &Db) -> Result<(i64, Vec<KindRule>), String> {
 }
 
 /// Write the next version: its text built from `table`, stored whole.
-async fn create_version(db: &Db, source: &str, table: &[KindRule], changes: &[Change]) -> Result<i64, String> {
+pub(super) async fn create_version(db: &Db, source: &str, table: &[KindRule], changes: &[Change]) -> Result<i64, String> {
     let mut tx = db.begin().await.map_err(|e| e.to_string())?;
     let version: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(version), 0) + 1 FROM routing_policies")
         .fetch_one(&mut *tx)
@@ -480,6 +484,7 @@ mod tests {
                 from: Some(Tier::new(Sonnet, Medium)),
                 to: Some(Tier::new(Sonnet, Low)),
                 basis: Some(Basis { samples: 20, successes: 19, failures: 1, objective_successes: 19 }),
+                floor: None,
             }]
         );
         assert_eq!(apply(&table, &changes)[0].tier, Some(Tier::new(Sonnet, Low)));
@@ -581,6 +586,7 @@ mod tests {
                     from: Some(Tier::new(Opus, Medium)),
                     to: Some(Tier::new(Opus, High)),
                     basis: Some(here),
+                    floor: None,
                 }],
                 propose: vec![],
             }
@@ -612,6 +618,7 @@ mod tests {
                 from: Some(Tier::new(Opus, Medium)),
                 to: Some(Tier::new(Opus, Low)),
                 basis: Some(below),
+                floor: None,
             }]
         );
 

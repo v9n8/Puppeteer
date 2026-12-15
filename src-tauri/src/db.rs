@@ -66,6 +66,10 @@ pub async fn init_db(db_path: &Path) -> Result<Db> {
     if let Err(e) = crate::runs::routing::policy::ensure_seeded(&pool).await {
         eprintln!("[db] routing policy seed failed: {e}");
     }
+    // After the seed: the app version is built from the current table.
+    if let Err(e) = crate::runs::routing::app_version::ensure_app_version(&pool).await {
+        eprintln!("[db] routing app version failed: {e}");
+    }
     Ok(pool)
 }
 
@@ -557,6 +561,23 @@ mod tests {
         let seeded: Vec<(i64, String)> =
             sqlx::query_as("SELECT version, source FROM routing_policies").fetch_all(&db).await.unwrap();
         assert_eq!(seeded, vec![(1, "default".into())]);
+    }
+
+    /// QO-AC74 through the real startup: the first one seeds version 1 and
+    /// makes the app version on it; the second adds nothing.
+    #[tokio::test]
+    async fn startup_makes_the_app_routing_version_once() {
+        let dir = std::env::temp_dir().join(format!("puppeteer-app-version-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("data.db");
+        for _ in 0..2 {
+            let db = super::init_db(&path).await.unwrap();
+            let versions: Vec<(i64, String)> =
+                sqlx::query_as("SELECT version, source FROM routing_policies ORDER BY version").fetch_all(&db).await.unwrap();
+            assert_eq!(versions, vec![(1, "default".into()), (2, "app".into())]);
+            db.close().await;
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// HD-10: phones subscribed before 0022 get `stuck` switched on, once, and

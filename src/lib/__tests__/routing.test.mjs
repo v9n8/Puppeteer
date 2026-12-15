@@ -105,6 +105,16 @@ test('a kind with no tier reads as a dash', () => {
   assert.equal(changeText(change('other', null, tier('haiku', 'low'))), 'other: — → haiku/low')
 })
 
+test('QO-AC74: a new floor reads as the kind at or above it', () => {
+  const opus = tier('opus', 'medium')
+  assert.equal(changeText({ ...change('implement', opus, opus), floor: opus }), 'implement ≥ opus/medium')
+  assert.equal(
+    changeText({ ...change('implement', tier('sonnet', 'low'), opus), floor: opus }),
+    'implement: sonnet/low → opus/medium, ≥ opus/medium',
+  )
+  assert.equal(changeText({ ...change('test', opus, opus), floor: null }), 'test: opus/medium → opus/medium', 'no floor: the move only')
+})
+
 test('a notice is shown once, even when the start-up read and the event race', () => {
   const notice = { version: 3, changes: [] }
   assert.equal(isNewNotice(notice, 0), true)
@@ -117,6 +127,7 @@ test('version sources have labels; an unknown one is shown as stored', () => {
   assert.equal(sourceLabelKey('default'), 'routing.versions.sources.default')
   assert.equal(sourceLabelKey('auto'), 'routing.versions.sources.auto')
   assert.equal(sourceLabelKey('revert'), 'routing.versions.sources.revert')
+  assert.equal(sourceLabelKey('app'), 'routing.versions.sources.app')
   assert.equal(sourceLabelKey('manual'), null)
 })
 

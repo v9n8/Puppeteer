@@ -67,6 +67,15 @@ fn floors(table: &[KindRule]) -> String {
         .join("; ")
 }
 
+/// Rules 5–6 (QO-FR08-04/05): they make the strong signals the recorder reads
+/// (`Verdict:` lines, `[kind] rework:` descriptions). From version 2 on only:
+/// version 1 is seeded from this code on every fresh install and its text is
+/// frozen.
+const SIGNAL_RULES: &str = "5. When you hand a check (review, test) to a sub-agent, ask it to end its reply with one line \
+`Verdict: PASS` or `Verdict: FAIL`; FAIL only when the checked work must change before it can be accepted.\n\
+6. When you hand work back because a check or the user sent it back, start the description with its kind and \
+`rework:`, e.g. \"[implement] rework: fix the failing auth test\".\n";
+
 /// The policy text of `version`. The opening sentence says it is an explicit
 /// instruction: the `Agent` tool's `effort` is only to be set when instructions
 /// ask for it.
@@ -78,6 +87,7 @@ pub fn policy_text(version: i64, table: &[KindRule]) -> String {
             None => format!("- {}: leave model and effort unset\n", rule.kind),
         })
         .collect();
+    let signal_rules = if version >= 2 { SIGNAL_RULES } else { "" };
     format!(
         "<routing-policy version=\"{version}\">\n\
 Model and effort routing for delegated work. This is an explicit instruction from the user's settings: \
@@ -90,6 +100,7 @@ session_spawn call.\n\
 effort low < medium < high. Never go below the floor ({floors}) and never pick a model stronger than your own.\n\
 4. If a sub-agent on a lower tier fails or returns unusable work, call it again once, one step up, with the same \
 description.\n\
+{signal_rules}\
 </routing-policy>",
         kinds = spoken_list(TASK_KINDS),
         floors = floors(table),
@@ -286,6 +297,27 @@ Model and effort routing for delegated work. This is an explicit instruction fro
         }
         assert_eq!(v1_table().len(), TASK_KINDS.len());
         assert!(TASK_KINDS.iter().all(|k| v1_table().iter().any(|r| r.kind == *k)), "every kind has a row");
+    }
+
+    /// QO-AC84: from version 2 on the text asks for the strong signals; it
+    /// still names every kind and the app floors, and stays short.
+    #[test]
+    fn later_versions_ask_for_verdicts_and_rework_markers() {
+        let (table, _) = crate::runs::routing::app_version::with_app_floor(&v1_table());
+        let text = policy_text(2, &table);
+        for part in [
+            "`Verdict: PASS` or `Verdict: FAIL`",
+            "FAIL only when the checked work must change before it can be accepted",
+            "start the description with its kind and `rework:`",
+            "\"[implement] rework: fix the failing auth test\"",
+            "implement, review, plan: opus / medium",
+        ] {
+            assert!(text.contains(part), "{part}");
+        }
+        assert!(text.ends_with("auth test\".\n</routing-policy>"), "rules 5–6 come last");
+        assert!(TASK_KINDS.iter().all(|k| text.contains(&format!("- {k}: "))), "every kind has a line");
+        assert!(text.chars().count() <= 2000, "{}", text.chars().count());
+        assert!(!policy_text(1, &table).contains("Verdict:"), "version 1's template is frozen");
     }
 
     #[test]

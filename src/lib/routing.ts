@@ -111,18 +111,20 @@ export interface RoutingBasis {
   objective_successes: number
 }
 
-/** One task kind's move; `basis` is null for a version made by going back. */
+/** One task kind's move; `basis` is null for a version made by going back or by the app. */
 export interface RoutingChange {
   kind: string
   from: RoutingTier | null
   to: RoutingTier | null
   basis: RoutingBasis | null
+  /** The kind's new floor, when the move set one (the app version). */
+  floor?: RoutingTier | null
 }
 
 export interface RoutingPolicyVersion {
   version: number
   created_at: string
-  /** `default` | `auto` | `revert`. */
+  /** `default` | `auto` | `revert` | `app`. */
   source: string
   changes: RoutingChange[]
   /** The full policy text new sessions of this version read. */
@@ -166,9 +168,15 @@ export function tierText(tier: RoutingTier | null): string {
   return tier ? `${tier.model}/${tier.effort}` : '—'
 }
 
-/** `test: sonnet/medium → sonnet/low`. */
+/**
+ * `test: sonnet/medium → sonnet/low`; a new floor reads `implement ≥ opus/medium`,
+ * after the move when the tier moved too.
+ */
 export function changeText(c: RoutingChange): string {
-  return `${c.kind}: ${tierText(c.from)} → ${tierText(c.to)}`
+  const move = `${c.kind}: ${tierText(c.from)} → ${tierText(c.to)}`
+  if (!c.floor) return move
+  const floor = `≥ ${tierText(c.floor)}`
+  return tierText(c.from) === tierText(c.to) ? `${c.kind} ${floor}` : `${move}, ${floor}`
 }
 
 /** The `{summary}` of the update toast: every move, `; ` between. */
@@ -190,7 +198,7 @@ export function proposalHintKey(p: RoutingProposal): string {
 
 /** i18n key of a version's source; null for one this build does not know (shown as stored). */
 export function sourceLabelKey(source: string): string | null {
-  return source === 'default' || source === 'auto' || source === 'revert' ? `routing.versions.sources.${source}` : null
+  return ['default', 'auto', 'revert', 'app'].includes(source) ? `routing.versions.sources.${source}` : null
 }
 
 /**

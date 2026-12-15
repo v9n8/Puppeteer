@@ -53,7 +53,8 @@
     "sources": {
       "default": "Có sẵn",
       "auto": "Tự động",
-      "revert": "Quay lại"
+      "revert": "Quay lại",
+      "app": "Do app đặt"
     }
   },
   "notice": {
