@@ -1,9 +1,9 @@
 //! Layer 3a for conductor workers: one `routing_decisions` row (kind
-//! `worker`) per `session_spawn`, under the conductor's run. The worker's turn
-//! result gives its verification ([`super::record::parse_verification`]); the
-//! row closes when the worker's run finishes, with the tokens and cost
-//! `run_usage` recorded for it since the row was made and the account it ran
-//! on.
+//! `worker`) per `session_spawn` and per rework round, under the
+//! conductor's run. The worker's turn result gives its verification
+//! ([`super::record::parse_verification`]); the row closes when the worker's
+//! run finishes, with the tokens and cost `run_usage` recorded for it since
+//! the row was made and the account it ran on.
 
 use serde_json::Value;
 
@@ -85,23 +85,46 @@ pub fn wants_rework(args: &Value) -> bool {
 }
 
 /// The conductor sent the worker back (QO-FR08-06): its latest closed row
-/// (its spawn or an escalation retry; a `session_send` turn adds no row, so
-/// follow-up turns share it) was not acceptable, so it counts as a failure. An
-/// open row is still being worked on and is left alone; no closed row →
-/// nothing to mark.
+/// (its spawn, an escalation retry or an earlier round) was not acceptable,
+/// so it counts as a failure, and a rework send opens a round row linked to
+/// it by `rework_of`, which the round's turns and finish then fill. An open
+/// row is still being worked on: it is left alone and no round is added, so a
+/// repeat send adds none. No closed row → nothing to mark.
 pub async fn reworked(db: &Db, worker_run_id: &str) {
-    let result = sqlx::query(
-        "UPDATE routing_decisions SET reworked = 1 WHERE id = ( \
-             SELECT id FROM routing_decisions \
-             WHERE kind = 'worker' AND worker_run_id = ? AND status IS NOT NULL \
-             ORDER BY rowid DESC LIMIT 1)",
-    )
-    .bind(worker_run_id)
-    .execute(db)
-    .await;
-    if let Err(e) = result {
+    if let Err(e) = open_round(db, worker_run_id).await {
         tracing::warn!(event = "routing_record_failed", run_id = %worker_run_id, error = %e);
     }
+}
+
+/// One transaction, so a round row never exists without its marked row. The
+/// round keeps the work's labels and who decided its tier (like
+/// `escalate::record_retry`); the model and effort are the run's own now.
+async fn open_round(db: &Db, worker_run_id: &str) -> Result<(), sqlx::Error> {
+    let mut tx = db.begin().await?;
+    let marked: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM routing_decisions WHERE kind = 'worker' AND worker_run_id = ? AND status IS NOT NULL \
+         ORDER BY rowid DESC LIMIT 1",
+    )
+    .bind(worker_run_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(marked) = marked else { return Ok(()) };
+    sqlx::query("UPDATE routing_decisions SET reworked = 1 WHERE id = ?").bind(&marked).execute(&mut *tx).await?;
+    sqlx::query(
+        "INSERT INTO routing_decisions (id, run_id, project_id, created_at, kind, decided_by, agent_type, task_kind, \
+         requested_model, resolved_model, requested_effort, effort_source, policy_version, worker_run_id, rework_of) \
+         SELECT ?, d.run_id, d.project_id, ?, 'worker', d.decided_by, d.agent_type, d.task_kind, d.requested_model, \
+                NULLIF(w.model, ''), NULLIF(w.effort, ''), d.effort_source, d.policy_version, d.worker_run_id, d.id \
+         FROM routing_decisions d LEFT JOIN runs w ON w.id = d.worker_run_id \
+         WHERE d.id = ? AND NOT EXISTS (SELECT 1 FROM routing_decisions o \
+             WHERE o.kind = 'worker' AND o.worker_run_id = d.worker_run_id AND o.status IS NULL)",
+    )
+    .bind(uuid::Uuid::new_v4().to_string())
+    .bind(chrono::Utc::now().to_rfc3339())
+    .bind(&marked)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await
 }
 
 /// A run finished: close its open worker row, if it is a worker. The status
@@ -463,11 +486,13 @@ mod tests {
         assert_eq!(outcomes(&db).await, vec![(0, Outcome::Success { objective: false })]);
 
         send(&db, "w", serde_json::json!({"worker_id": "w", "text": "fix it", "rework": true})).await;
-        assert_eq!(outcomes(&db).await, vec![(1, Outcome::Failure)]);
+        // The round's own row is open: not counted until it closes.
+        assert_eq!(outcomes(&db).await, vec![(1, Outcome::Failure), (0, Outcome::NotCounted)]);
     }
 
     /// Only the worker's latest closed row is marked, not an older one nor
-    /// another worker's; an unknown worker marks nothing and does not fail.
+    /// another worker's (the last row is the round it opens); an unknown worker
+    /// marks nothing and does not fail.
     #[tokio::test]
     async fn a_rework_marks_only_that_workers_latest_closed_row() {
         let db = db().await;
@@ -486,7 +511,68 @@ mod tests {
         reworked(&db, "w").await;
         reworked(&db, "gone").await;
         let marks: Vec<i64> = outcomes(&db).await.into_iter().map(|(reworked, _)| reworked).collect();
-        assert_eq!(marks, vec![0, 1, 0]);
+        assert_eq!(marks, vec![0, 1, 0, 0]);
+    }
+
+    /// (id, rework_of, reworked) of the rows, in insertion order.
+    async fn links(db: &Db) -> Vec<(String, Option<String>, i64)> {
+        sqlx::query_as("SELECT id, rework_of, reworked FROM routing_decisions ORDER BY rowid").fetch_all(db).await.unwrap()
+    }
+
+    /// QO-AC93: a rework send opens the round's own row, linked to the row it
+    /// redoes; a repeat send while that round is open adds none; the round's
+    /// turn and finish land on it, and the next rework links to it.
+    #[tokio::test]
+    async fn a_rework_send_opens_a_round_row_linked_to_the_reworked_one() {
+        let db = db().await;
+        let args = serde_json::json!({"prompt": "p", "model": "sonnet", "task_kind": "implement"});
+        spawned(&db, "c", "w", &args, EffortSource::Param).await;
+        set_status(&db, "done").await;
+        finished(&db, "w").await;
+        // The worker's run changed tier since its spawn: the round takes it.
+        sqlx::query("UPDATE runs SET model = 'opus', effort = 'high', status = 'running' WHERE id = 'w'")
+            .execute(&db)
+            .await
+            .unwrap();
+        let rework = serde_json::json!({"worker_id": "w", "text": "fix it", "rework": true});
+        send(&db, "w", rework.clone()).await;
+        send(&db, "w", rework.clone()).await;
+        let got = rows(&db).await;
+        assert_eq!(got.len(), 2);
+        assert_eq!(
+            got[1],
+            Row {
+                run_id: Some("c".into()),
+                decided_by: "agent".into(),
+                agent_type: Some("worker".into()),
+                task_kind: "implement".into(),
+                requested_model: Some("sonnet".into()),
+                resolved_model: Some("opus".into()),
+                requested_effort: Some("high".into()),
+                effort_source: "param".into(),
+                policy_version: Some(2),
+                description: None,
+                status: None,
+                verification: None,
+                total_tokens: None,
+                duration_ms: None,
+            }
+        );
+        let first = links(&db).await;
+        assert_eq!((&first[0].1, first[0].2), (&None, 1));
+        assert_eq!((first[1].1.as_deref(), first[1].2), (Some(first[0].0.as_str()), 0));
+
+        verified(&db, "w", Verification::Pass).await;
+        set_status(&db, "done").await;
+        finished(&db, "w").await;
+        let round = &rows(&db).await[1];
+        assert_eq!((round.status.as_deref(), round.verification.as_deref()), (Some("completed"), Some("pass")));
+
+        send(&db, "w", rework).await;
+        let next = links(&db).await;
+        assert_eq!(next.len(), 3);
+        assert_eq!(next.iter().map(|l| l.2).collect::<Vec<_>>(), vec![1, 1, 0]);
+        assert_eq!(next[2].1.as_deref(), Some(next[1].0.as_str()));
     }
 
     fn section<'a>(src: &'a str, from: &str, to: &str) -> &'a str {
