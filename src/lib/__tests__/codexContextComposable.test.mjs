@@ -171,3 +171,37 @@ test('a reopened Claude tail without an init keeps its window when the preamble 
   assert.equal(parsed.model, C.SONNET)
   assert.deepEqual([f.meter.claudeLimit.value.limit, f.meter.claudeLimit.value.source], [1_000_000, 'session'])
 })
+
+test('a Claude live copy seeded from a compacted tail reads the record fresh and scopes by the newest reply', () => {
+  // The copy holds the tail's state (as live paging merges it) and the meter's stale post_tokens figure.
+  const tail = [C.record(C.C2), C.usage('m-s', C.C4.tokens, C.SONNET), C.result(), C.compact(C.POST_COMPACT), C.compactResult(),
+    C.record(C.C4, { totalTokens: C.MEASURED })]
+  const state = parseStreamLogWindow(tail.map((e) => JSON.stringify(e)), { contextSelection: { engine: 'claude' } }).codexContext
+  const live = reactive({ codexContext: state, contextTokens: C.POST_COMPACT, contextStale: true, model: null })
+  const f = fixture({ run: { engine: 'claude', model: C.OPUS }, pick: { engine: 'claude', model: 'opus', accountId: null }, live })
+  assert.deepEqual([f.meter.contextTokens.value, f.meter.contextStale.value], [C.MEASURED, false])
+  assert.deepEqual([f.meter.claudeLimit.value.limit, f.meter.claudeLimit.value.source], [200_000, 'session'])
+  // The next reply measures again.
+  live.codexContext = foldCodexContext(live.codexContext, C.usage('m-n', 30_000, C.SONNET))
+  Object.assign(live, { contextTokens: 30_000, contextStale: false })
+  assert.deepEqual([f.meter.contextTokens.value, f.meter.contextStale.value], [30_000, false])
+  // Without the Sonnet record, the late Opus window does not apply to the Sonnet run.
+  const early = parseStreamLogWindow(tail.slice(0, 3).map((e) => JSON.stringify(e)), { contextSelection: { engine: 'claude' } }).codexContext
+  live.codexContext = early
+  assert.deepEqual([f.meter.claudeLimit.value.limit, f.meter.claudeLimit.value.source], [200_000, 'estimate'])
+})
+
+test('a reopened Claude run shows the measurement after /compact until a live init names another model', () => {
+  const live = reactive({ codexContext: createCodexContext({ engine: 'claude' }), contextTokens: 0, contextStale: false, model: null })
+  const f = fixture({ run: { engine: 'claude', model: C.OPUS }, pick: { engine: 'claude', model: 'opus', accountId: null }, live })
+  const log = [...C.measuredTurn('sess-1', C.C2), C.compact(C.POST_COMPACT), C.compactResult(), C.record(C.C2, { totalTokens: C.MEASURED })]
+  const parsed = parseStreamLogWindow(log.map((e) => JSON.stringify(e)), { contextSelection: { engine: 'claude' } })
+  f.log.viewingLogRunId.value = 'r1'
+  f.core.codexHistory.state.value = parsed.codexContext
+  f.log.historyContextTokens.value = parsed.contextTokens
+  f.log.historyContextStale.value = parsed.contextStale
+  assert.deepEqual([f.meter.contextTokens.value, f.meter.contextStale.value], [C.MEASURED, false])
+  live.codexContext = foldCodexContext(live.codexContext, C.init('sess-1', C.SONNET))
+  live.model = C.SONNET
+  assert.deepEqual([f.meter.contextTokens.value, f.meter.contextStale.value], [C.POST_COMPACT, true])
+})

@@ -258,3 +258,60 @@ test('a late record folded while history loads does not beat the log model', () 
   store.apply(history('c1', log.slice(2)))
   assert.deepEqual(claudeShown(store), { tokens: C.C4.tokens, limit: 200_000, source: 'estimate' })
 })
+
+test('a Claude run reads the record measured after /compact, from history and live', () => {
+  const compacted = [...C.measuredTurn('sess-1', C.C2), C.compact(C.POST_COMPACT), C.compactResult()]
+  const measured = C.record(C.C2, { totalTokens: C.MEASURED })
+  // Reopened: the log line carries totalTokens.
+  const store = claudeStore()
+  store.apply(history('c1', [...compacted, measured]))
+  assert.deepEqual(claudeShown(store), { tokens: C.MEASURED, limit: 400_000, source: 'session' })
+  store.apply(stream('c1', C.usage('m-next', 30_000)))
+  assert.deepEqual(claudeShown(store), { tokens: 30_000, limit: 400_000, source: 'session' })
+  // Live: the streamed record ends the reset at once; one without a usable total does not.
+  const phone = claudeStore()
+  for (const e of [...C.measuredTurn('sess-1', C.C2, C.live), C.compact(C.POST_COMPACT), C.compactResult(), C.live(C.C2, { totalTokens: null })]) {
+    phone.apply(stream('c1', e))
+  }
+  assert.deepEqual(claudeShown(phone), { tokens: 0, limit: 400_000, source: 'session' })
+  phone.apply(stream('c1', C.live(C.C2, { totalTokens: C.MEASURED })))
+  assert.deepEqual(claudeShown(phone), { tokens: C.MEASURED, limit: 400_000, source: 'session' })
+  phone.apply(stream('c1', C.usage('m-next', 30_000)))
+  assert.equal(claudeShown(phone).tokens, 30_000)
+  // A record before the compacting turn's result may be a late one from before it.
+  const early = claudeStore()
+  for (const e of [...C.measuredTurn('sess-1', C.C2, C.live), C.compact(C.POST_COMPACT), measured]) early.apply(stream('c1', e))
+  assert.equal(claudeShown(early).tokens, 0)
+})
+
+test('a reopened Claude tail without an init is scoped by its newest reply', () => {
+  const store = claudeStore()
+  store.apply(history('c1', [C.record(C.C2), C.usage('m-s', C.C4.tokens, C.SONNET), C.result()]))
+  assert.equal(store.state.runs.c1.model, null)
+  assert.deepEqual(claudeShown(store), { tokens: C.C4.tokens, limit: 200_000, source: 'estimate' })
+})
+
+test('the measured reading after /compact ends at another model\'s init and the reset returns', () => {
+  const store = claudeStore()
+  for (const e of [...C.measuredTurn('sess-1', C.C2, C.live), C.compact(C.POST_COMPACT), C.compactResult(), C.live(C.C2, { totalTokens: C.MEASURED })]) {
+    store.apply(stream('c1', e))
+  }
+  assert.equal(claudeShown(store).tokens, C.MEASURED)
+  store.apply(stream('c1', C.init('sess-1', C.SONNET)))
+  assert.deepEqual(claudeShown(store), { tokens: 0, limit: 200_000, source: 'estimate' })
+  store.apply(stream('c1', C.usage('m-s', 30_000, C.SONNET)))
+  assert.equal(claudeShown(store).tokens, 30_000)
+})
+
+test('a live init for another model while history loads drops the log\'s measurement after /compact', () => {
+  const log = [...C.measuredTurn('sess-1', C.C2), C.compact(C.POST_COMPACT), C.compactResult(), C.record(C.C2, { totalTokens: C.MEASURED })]
+  const store = claudeStore()
+  store.apply(history('c1', log.slice(0, 2), false))
+  store.apply(stream('c1', C.init('sess-1', C.SONNET)))
+  store.apply(history('c1', log.slice(2)))
+  assert.equal(claudeShown(store).tokens, C.POST_COMPACT)
+  // Without the switch the log's measurement shows.
+  const same = claudeStore()
+  same.apply(history('c1', log))
+  assert.equal(claudeShown(same).tokens, C.MEASURED)
+})

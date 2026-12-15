@@ -2,7 +2,7 @@ import { computed, watch } from 'vue'
 import { mergeContextModel, meterReading } from '@/lib/contextLimits'
 import { pickCacheTtl } from '@/lib/cacheExpiry'
 import { codexCatalogWindow } from '@/lib/codexCatalogWindow'
-import { EMPTY_CLAUDE_WINDOW, resolveClaudeLimit } from '@/lib/claudeContext'
+import { EMPTY_CLAUDE_WINDOW, measuredAfterCompact, resolveClaudeLimit } from '@/lib/claudeContext'
 import {
   createCodexContext, isCodexContext, mergeCodexHistory, reconcileCodexContext, resolveCodexReading,
 } from '@/lib/codexContext'
@@ -51,7 +51,9 @@ export function useCodexContext(core: ContextCore, log: ContextLog) {
     })
   })
 
+  const measured = computed(() => contextState.value && measuredAfterCompact(contextState.value.claude))
   const claudeReading = computed(() => codexReading.value ? { tokens: 0, stale: false }
+    : measured.value ? { tokens: measured.value, stale: false }
     : meterReading(session.value, { tokens: log.historyContextTokens.value, stale: log.historyContextStale.value }))
   const contextModel = computed(() => mergeContextModel(
     session.value?.model ?? log.historyModel.value ?? currentRun.value?.engine ?? null,

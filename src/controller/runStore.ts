@@ -17,7 +17,7 @@ import {
   resolveCodexReading, type CodexContext,
 } from '@/lib/codexContext'
 import { codexCatalogWindow } from '@/lib/codexCatalogWindow'
-import { EMPTY_CLAUDE_WINDOW, resolveClaudeLimit } from '@/lib/claudeContext'
+import { EMPTY_CLAUDE_WINDOW, measuredAfterCompact, resolveClaudeLimit } from '@/lib/claudeContext'
 import type { PickerSelection } from './sessionPicker'
 import {
   applyStreamEvent,
@@ -136,6 +136,7 @@ function foldMetrics(run: RunView, event: unknown): void {
     run.slashCommands = slashCommandsFromEvent(p) ?? run.slashCommands
     captureRateLimit(run, p)
   }
+  const measuredBefore = measuredAfterCompact(run.codexContext.claude)
   run.codexContext = foldCodexContext(run.codexContext, event)
   // Claude context-window occupancy (a Codex run reports through codexContext,
   // so this stays 0): use the LATEST per-message assistant usage (the
@@ -157,6 +158,11 @@ function foldMetrics(run: RunView, event: unknown): void {
       const total = extractTurnTotalTokens(event)
       if (total !== null) run.contextTokens = total
     }
+    // Measured by the engine after a /compact, before the next reply: ends the reset sooner.
+    // Dropped without a reply (another model's init): back to the reset.
+    const measured = measuredAfterCompact(run.codexContext.claude)
+    if (measured) run.contextTokens = measured
+    else if (measuredBefore && ctx === null) run.contextTokens = 0
   }
   // Usage badge from the just-folded `result` entry.
   const last = run.entries[run.entries.length - 1]
@@ -534,6 +540,9 @@ export function createRunStore() {
       run.contextTokens = parsed.contextTokens
       run.model = parsed.model
       run.sawAssistantUsage = parsed.contextTokens > 0
+      // The log's post-compact measurement, unless the live state moved to another model.
+      const measured = measuredAfterCompact(run.codexContext.claude)
+      if (measured) run.contextTokens = measured
       // Usage badge = the last result entry in history.
       const lastResult = [...parsed.entries].reverse().find((e) => e.kind === 'result')
       if (lastResult && lastResult.kind === 'result') {

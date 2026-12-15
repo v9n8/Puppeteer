@@ -35,12 +35,17 @@ export const record = ({ model, limit }, data = {}) => ({
   categories: { system_prompt: 9000, messages: 108000, autocompact_buffer: 33000 },
   mcpToolCount: 0, mcpTools: [], memoryFiles: { count: 0, tokens: 0 }, ...data,
 })
-/** What the host streams live for a Claude record that names its window. */
-export const live = ({ model, limit }) => ({ type: 'context_usage', engine: 'claude', model, maxTokens: limit })
+/** What the host streams live for a Claude record that names its window (total null when unusable). */
+export const live = ({ model, limit }, data = {}) =>
+  ({ type: 'context_usage', engine: 'claude', model, maxTokens: limit, totalTokens: 150000, ...data })
 export const compact = (post) => ({
   type: 'system', subtype: 'compact_boundary',
   compact_metadata: { trigger: 'manual', pre_tokens: 142230, ...(post ? { post_tokens: post } : {}) },
 })
+/** The /compact turn's own result: it reports no usage, so no fallback figure. */
+export const compactResult = () => ({ ...result(), usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } })
+/** The record measured after the compaction (a sanitized figure near the next reply's usage). */
+export const MEASURED = 88000
 export const fork = (parentSession) => ({ type: '_puppeteer_fork', session_id: parentSession, transcript_path: null })
 
 /** One measured Claude turn: init, the reply's usage, the result, then the window record. */

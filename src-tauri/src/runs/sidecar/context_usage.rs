@@ -62,14 +62,16 @@ pub(super) fn record(event: &Value, engine: &str, account: Option<&str>) -> Opti
 }
 
 /// What desktop and Remote Control receive live. The log keeps the full record; a Claude
-/// record is streamed only when it names its model and window, the two fields the meter
-/// reads, so MCP tool and memory names stay in the log.
+/// record is streamed only when it names its model and window, so MCP tool and memory
+/// names stay in the log. Its total (null when unusable) gives the meter a fresh figure
+/// after `/compact`, before the next reply.
 fn live(record: &Value, engine: &str) -> Option<Value> {
     match engine {
         "codex" => Some(record.clone()),
         "claude" => Some(json!({
             "type": "context_usage", "engine": engine,
             "model": id(&record["model"])?, "maxTokens": positive(&record["maxTokens"])?,
+            "totalTokens": positive(&record["totalTokens"]),
         })),
         _ => None,
     }
@@ -198,21 +200,30 @@ mod tests {
         let log = Arc::new(TokioMutex::new(LogBuf::new()));
         let mut desktop = Vec::new();
         let event = claude(json!("claude-opus-5-5"), json!(400000));
-        deliver(&event, "claude", None, "r", &log, Some(&bus), |v| {
-            desktop.push(v.clone())
-        })
-        .await;
+        // An unusable total still streams the window, with a null total.
+        let mut fractional = event.clone();
+        fractional["totalTokens"] = json!(1.5);
+        for event in [&event, &fractional] {
+            deliver(event, "claude", None, "r", &log, Some(&bus), |v| {
+                desktop.push(v.clone())
+            })
+            .await;
+        }
         // The log line stays the full tagged record; the reserved buffer is not subtracted.
         let full = record(&event, "claude", None).unwrap();
         assert_eq!(full["mcpTools"], json!([{"name": "synthetic_tool"}]));
-        assert_eq!(log.lock().await.pending(), format!("{full}\n"));
-        let expected = json!({"type":"context_usage","engine":"claude",
-            "model":"claude-opus-5-5","maxTokens":400000});
-        assert_eq!(desktop, [expected.clone()]);
-        let RemoteRunEvent::Event { run_id, event } = rx.try_recv().unwrap() else {
-            panic!("expected transcript")
-        };
-        assert_eq!((run_id.as_str(), event), ("r", expected));
+        let second = record(&fractional, "claude", None).unwrap();
+        assert_eq!(log.lock().await.pending(), format!("{full}\n{second}\n"));
+        let live = |total: Value| json!({"type":"context_usage","engine":"claude",
+            "model":"claude-opus-5-5","maxTokens":400000,"totalTokens":total});
+        let expected = [live(json!(142230)), live(json!(null))];
+        assert_eq!(desktop, expected);
+        for want in expected {
+            let RemoteRunEvent::Event { run_id, event } = rx.try_recv().unwrap() else {
+                panic!("expected transcript")
+            };
+            assert_eq!((run_id.as_str(), event), ("r", want));
+        }
         assert!(rx.is_empty());
     }
 

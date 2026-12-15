@@ -1,5 +1,6 @@
 import { EMPTY_CLAUDE_WINDOW, foldClaudeWindow, mergeClaudeWindow, type ClaudeWindow } from './claudeContext'
 import { formatTokensShort } from './contextLimits'
+import { count, id } from './contextValues'
 import { contextLevel, type ContextLevel } from './sessionInfoBar'
 
 interface ContextSelection {
@@ -42,9 +43,6 @@ export function createCodexContext(selection: ContextSelection = {}): CodexConte
   }
 }
 
-const id = (value: unknown) => typeof value === 'string' && value.trim().length > 0 ? value : null
-const count = (value: unknown) =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
 const engineOf = (value: unknown) => value === 'codex' || value === 'claude' ? value : null
 
 function clearReading(state: CodexContext): CodexContext {

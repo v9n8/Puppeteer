@@ -15,7 +15,8 @@ register('data:text/javascript,' + encodeURIComponent(`
 `))
 const { createCodexContext, foldCodexContext, mergeCodexHistory, reconcileCodexContext, isCodexContext } =
   await import('../codexContext.ts')
-const { EMPTY_CLAUDE_WINDOW, mergeClaudeWindow, resolveClaudeLimit, claudeSourceLabel } = await import('../claudeContext.ts')
+const { EMPTY_CLAUDE_WINDOW, mergeClaudeWindow, measuredAfterCompact, resolveClaudeLimit, claudeSourceLabel } =
+  await import('../claudeContext.ts')
 const { parseStreamLogWindow } = await import('../streamEvents.ts')
 const { mergeContextModel } = await import('../contextLimits.ts')
 const E = await import('./codexContextRuntime/claudeEvents.mjs')
@@ -132,15 +133,16 @@ test('fork marker and another run start on the estimate', () => {
 })
 
 test('mergeClaudeWindow prefers newer live evidence', () => {
-  const opus = { model: E.OPUS, window: { model: E.OPUS, limit: 400000 } }
-  const wide = { model: E.OPUS, window: { model: E.OPUS, limit: 1000000 } }
-  const sonnet = { model: E.SONNET, window: null }
+  const of = (fields) => ({ ...EMPTY_CLAUDE_WINDOW, ...fields })
+  const opus = of({ model: E.OPUS, window: { model: E.OPUS, limit: 400000 } })
+  const wide = of({ model: E.OPUS, window: { model: E.OPUS, limit: 1000000 } })
+  const sonnet = of({ model: E.SONNET, window: null })
   assert.equal(mergeClaudeWindow(opus, wide), wide)
   assert.equal(mergeClaudeWindow(opus, sonnet), sonnet, 'the model changed live')
   assert.equal(mergeClaudeWindow(opus, EMPTY_CLAUDE_WINDOW), opus, 'a tail window survives a quiet live state')
-  assert.equal(mergeClaudeWindow(opus, { model: E.OPUS, window: null }), opus)
-  assert.deepEqual(mergeClaudeWindow({ model: null, window: opus.window }, { model: E.OPUS, window: null }),
-    { model: E.OPUS, window: opus.window })
+  assert.equal(mergeClaudeWindow(opus, of({ model: E.OPUS, window: null })), opus)
+  assert.deepEqual(mergeClaudeWindow(of({ model: null, window: opus.window }), of({ model: E.OPUS, window: null })),
+    of({ model: E.OPUS, window: opus.window }))
   assert.equal(mergeClaudeWindow(sonnet, EMPTY_CLAUDE_WINDOW), sonnet)
   assert.equal(mergeClaudeWindow(EMPTY_CLAUDE_WINDOW, sonnet), sonnet)
   // Through the RT-36 merge, on its Claude early return too.
@@ -176,7 +178,7 @@ test('override policy', () => {
 test('compact keeps the window', () => {
   const before = live(E.measuredTurn('sess-1', E.C2))
   for (const boundary of [E.compact(), E.compact(E.POST_COMPACT)]) {
-    assert.equal(foldCodexContext(before, boundary), before)
+    assert.equal(foldCodexContext(before, boundary).claude.window, before.claude.window)
   }
   const parsed = replay([...E.measuredTurn('sess-1', E.C2), E.compact(E.POST_COMPACT)])
   assert.deepEqual([parsed.contextTokens, parsed.contextStale], [E.POST_COMPACT, true])
@@ -202,12 +204,12 @@ test('a state without an init does not adopt a late record over the log model', 
   const tail = replay([E.record(E.C2), E.usage('m-s', E.C4.tokens, E.SONNET), E.result(), E.record(E.C4)])
   assert.deepEqual(resolveClaudeLimit(tail.codexContext.claude, { model: E.SONNET, reported: E.SONNET }),
     { limit: 200000, source: 'session' })
-  // Only the late record in the tail: a model the live stream reported keeps it from applying.
+  // Only the late record in the tail: the newer Sonnet reply keeps it from applying, with or without a live model.
   const early = replay([E.record(E.C2), E.usage('m-s', E.C4.tokens, E.SONNET)])
   assert.deepEqual(resolveClaudeLimit(early.codexContext.claude, { model: E.SONNET, reported: E.SONNET }),
     { limit: 200000, source: 'estimate' })
   assert.deepEqual(resolveClaudeLimit(early.codexContext.claude, { model: E.OPUS, reported: null }),
-    { limit: 400000, source: 'session' })
+    { limit: 200000, source: 'estimate' })
 })
 
 test('replaying Claude, then Codex, then Claude drops the Claude window like live does', () => {
@@ -217,4 +219,96 @@ test('replaying Claude, then Codex, then Claude drops the Claude window like liv
     assert.equal(replay(events, selection).codexContext.claude.window, null, JSON.stringify(selection))
   }
   assert.equal(live(events).claude.window, null)
+})
+
+test('a tail without an init is scoped by the newest main-thread reply', () => {
+  // The tail starts after a Sonnet init: a late Opus record, then Sonnet replies.
+  const sonnetTurn = [E.record(E.C2), E.usage('m-s', E.C4.tokens, E.SONNET), E.result()]
+  // Neither a subagent on Opus nor a synthetic reply without usage names the run's model.
+  const subagent = { ...E.usage('m-sub', 5000), parent_tool_use_id: 'tool-1' }
+  const synthetic = { type: 'assistant', parent_tool_use_id: null, message: { id: 'm-x', model: '<synthetic>', content: [], usage: { input_tokens: 0, output_tokens: 0 } } }
+  for (const events of [sonnetTurn, [...sonnetTurn, subagent, synthetic]]) {
+    for (const state of [live(events), replay(events).codexContext]) {
+      assert.deepEqual(resolveClaudeLimit(state.claude, { model: E.OPUS, reported: null }), { limit: 200000, source: 'estimate' })
+      assert.equal(state.claude.reply, E.SONNET)
+      // A later late Opus record is not Sonnet's window either; Sonnet's own record is.
+      const later = foldCodexContext(state, E.record(E.C2))
+      assert.equal(later.claude.window, state.claude.window)
+      assert.deepEqual(resolveClaudeLimit(foldCodexContext(later, E.record(E.C4)).claude, { model: E.SONNET, reported: null }),
+        { limit: 200000, source: 'session' })
+    }
+  }
+  // A live init still decides: it outranks the tail's reply.
+  const state = live(sonnetTurn)
+  assert.deepEqual(resolveClaudeLimit(state.claude, { model: E.OPUS, reported: E.OPUS }), { limit: 400000, source: 'session' })
+  // The live reply is newer than the tail's when merged.
+  const merged = mergeCodexHistory(replay(sonnetTurn).codexContext, live([E.usage('m-o', 1000)]))
+  assert.equal(merged.claude.reply, E.OPUS)
+  assert.deepEqual(resolveClaudeLimit(merged.claude, { model: E.OPUS }), { limit: 400000, source: 'session' })
+})
+
+test('a record measured after /compact gives a fresh reading until the next reply', () => {
+  const compacted = [...E.measuredTurn('sess-1', E.C2), E.init('sess-1'), E.compact(E.POST_COMPACT), E.compactResult()]
+  const measured = [...compacted, E.record(E.C2, { totalTokens: E.MEASURED })]
+  // The parser keeps the meter's figure; the readers put the measurement over it.
+  const parsed = replay(measured)
+  assert.deepEqual([parsed.contextTokens, parsed.contextStale], [E.POST_COMPACT, true])
+  assert.equal(measuredAfterCompact(parsed.codexContext.claude), E.MEASURED)
+  for (const state of [live(measured), parsed.codexContext]) {
+    assert.equal(state.claude.compacted.tokens, E.MEASURED)
+    assert.equal(shown(state).limit, 400000)
+  }
+  assert.deepEqual(shown(parsed.codexContext, { tokens: E.MEASURED }),
+    { limit: 400000, source: 'session', label: '', raw: '22.0', pct: 22 })
+  // The next reply measures again: today's computation.
+  const next = replay([...measured, E.init('sess-1'), E.usage('m3', 30000)])
+  assert.deepEqual([next.contextTokens, next.contextStale, next.codexContext.claude.compacted], [30000, false, null])
+  // A second /compact starts over: stale until its own record.
+  const again = replay([...measured, E.compact(20000)])
+  assert.deepEqual([again.contextTokens, again.contextStale], [20000, true])
+
+  // The live form carries the total too.
+  const streamed = live([...compacted, E.live(E.C2, { totalTokens: E.MEASURED })])
+  assert.equal(streamed.claude.compacted.tokens, E.MEASURED)
+  // Stays stale: a record before the compacting turn's result, one for another model, or an unusable total.
+  const boundary = [...E.measuredTurn('sess-1', E.C2), E.compact(E.POST_COMPACT)]
+  const stale = {
+    'before the result': [...boundary, E.record(E.C2, { totalTokens: E.MEASURED }), E.compactResult()],
+    'another model': [...boundary, E.compactResult(), E.record(E.C4, { totalTokens: E.MEASURED })],
+    'unusable totalTokens': [...boundary, E.compactResult(), E.record(E.C2, { totalTokens: 1.5 }), E.record(E.C2, { totalTokens: null })],
+    'live form without a total': [...boundary, E.compactResult(), E.live(E.C2, { totalTokens: null })],
+  }
+  for (const [name, events] of Object.entries(stale)) {
+    const p = replay(events)
+    assert.deepEqual([p.contextTokens, p.contextStale], [E.POST_COMPACT, true], name)
+    assert.equal(live(events).claude.compacted.tokens, null, name)
+  }
+  // A fork starts its own run, a Codex phase ends the Claude one: the measurement does not carry over.
+  assert.equal(live([...measured, E.fork('sess-1')]).claude.compacted, null)
+  const codexInit = { type: 'system', subtype: 'init', session_id: 'th-x', model: 'gpt-6.2-sol', contextStreamId: 'cs-x' }
+  for (const state of [live([...measured, codexInit]), replay([...measured, codexInit]).codexContext]) {
+    assert.equal(state.claude.compacted, null)
+  }
+})
+
+test('a measurement after /compact stops at another model\'s init', () => {
+  const measured = [...E.measuredTurn('sess-1', E.C2), E.compact(E.POST_COMPACT), E.compactResult(), E.record(E.C2, { totalTokens: E.MEASURED })]
+  const switched = [...measured, E.init('sess-1', E.SONNET)]
+  for (const state of [live(switched), replay(switched).codexContext]) assert.equal(state.claude.compacted, null)
+  const parsed = replay(switched)
+  assert.deepEqual([parsed.contextTokens, parsed.contextStale], [E.POST_COMPACT, true])
+  // The same model's next init keeps it, also in a tail that starts at the boundary (no init before it).
+  const tail = [E.compact(E.POST_COMPACT), E.compactResult(), E.record(E.C2, { totalTokens: E.MEASURED }), E.init('sess-1')]
+  for (const events of [[...measured, E.init('sess-1')], tail]) {
+    assert.equal(measuredAfterCompact(replay(events).codexContext.claude), E.MEASURED)
+  }
+})
+
+test('a tail\'s measurement after /compact does not survive a live init for another model', () => {
+  const tail = replay([...E.measuredTurn('sess-1', E.C2), E.compact(E.POST_COMPACT), E.compactResult(),
+    E.record(E.C2, { totalTokens: E.MEASURED })]).codexContext
+  assert.equal(measuredAfterCompact(mergeCodexHistory(tail, live([E.init('sess-1', E.SONNET)])).claude), null)
+  // The same model live keeps it.
+  assert.equal(measuredAfterCompact(mergeCodexHistory(tail, live([E.init('sess-1')])).claude), E.MEASURED)
+  assert.equal(measuredAfterCompact(mergeClaudeWindow(tail.claude, EMPTY_CLAUDE_WINDOW)), E.MEASURED)
 })

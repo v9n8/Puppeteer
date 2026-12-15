@@ -258,6 +258,47 @@ test('D Claude settings (VI): override set/clear/invalid, warn 30/36, full windo
   }
 })
 
+// After /compact the record measured after the compacting turn carries its total, in the
+// run log and in the allowlisted form the host streams live.
+const compacted = (session) => [...E.measuredTurn(session, E.C2), E.compact(E.POST_COMPACT), E.compactResult()]
+const measuredAfterCompact = (session) => [...compacted(session), E.record(E.C2, { totalTokens: E.MEASURED })]
+// A tail that starts after a Sonnet init: a late Opus record, then Sonnet's reply.
+const sonnetTail = [E.record(E.C2), E.usage('m-s', E.C4.tokens, E.SONNET), E.result()]
+
+test('D Claude after /compact: live and reopened log read the measured record; a tail without an init', T, async () => {
+  const logs = { 'run-cl-done': measuredAfterCompact('sess-d'), 'run-cl-tail': sonnetTail }
+  const runs = [
+    claudeRun('run-cl-1', { status: 'running', session_id: 'sess-1' }),
+    claudeRun('run-cl-done', { session_id: 'sess-d' }),
+    claudeRun('run-cl-tail', { session_id: 'sess-t', model: E.SONNET }),
+  ]
+  const backend = createBackend({ runs, logs, settings: { default_engine: 'claude' } })
+  const d = await mountDesktop(desktop, { backend, runId: 'run-cl-1' })
+  try {
+    await d.live.startListening('run-cl-1', PROJECT)
+    await emitAll(d, 'run-cl-1', [...E.measuredTurn('sess-1', E.C2, E.live), E.compact(E.POST_COMPACT), E.compactResult()])
+    assert.equal(chip(d).text, '~25.7k/400k')
+    await emitAll(d, 'run-cl-1', [E.live(E.C2, { totalTokens: E.MEASURED })])
+    assert.deepEqual(chip(d), { text: '88k/400k', title: title('88k', '400k', 22), fill: '22%', level: 'ok', dimmed: false })
+    assert.doesNotMatch(await menuText(d), /Re-measuring/)
+    // The next reply takes over.
+    await emitAll(d, 'run-cl-1', [E.usage('m3', 30000)])
+    assert.deepEqual(chip(d), { text: '30k/400k', title: title('30k', '400k', 8), fill: '8%', level: 'ok', dimmed: false })
+
+    await d.session.loadRunLog('run-cl-done')
+    await settle()
+    assert.deepEqual(chip(d), { text: '88k/400k', title: title('88k', '400k', 22), fill: '22%', level: 'ok', dimmed: false })
+    assert.doesNotMatch(await menuText(d), /Re-measuring/)
+    // No init in the tail and no live init: the Sonnet reply names the model, so the late Opus window does not apply.
+    await d.session.loadRunLog('run-cl-tail')
+    await settle()
+    assert.equal(chip(d).title, title('142.2k', '200k', 71, ESTIMATE))
+    noErrors(d)
+  } finally {
+    await d.unmount()
+  }
+})
+
 /** A fixture Host for the Controller: the frames a real Host sends on (re)attach. */
 function controllerHost(runs, history = {}) {
   return {
@@ -342,5 +383,41 @@ test('P Claude: model change, late record, compact reset, desktop override ignor
     assert.deepEqual(p.errors, [])
   } finally {
     await p.unmount()
+  }
+})
+
+test('P Claude after /compact: live and history read the measured record; a tail without an init', T, async () => {
+  const runs = [['run-cl-1', 'running', E.OPUS]]
+  const p = await C.mountController(controller, { runId: 'run-cl-1', host: controllerHost(runs) })
+  try {
+    await p.deliver(...stream('run-cl-1', [...E.measuredTurn('sess-1', E.C2, E.live), E.compact(E.POST_COMPACT), E.compactResult()]))
+    assert.equal(bar(p), null)
+    await p.deliver(...stream('run-cl-1', [E.live(E.C2, { totalTokens: E.MEASURED })]))
+    assert.deepEqual(bar(p), { text: '88k / 400k22%', warn: false })
+    await p.deliver(...stream('run-cl-1', [E.usage('m3', 30000)]))
+    assert.deepEqual(bar(p), { text: '30k / 400k8%', warn: false })
+    // Measured again after a second /compact, then the run moves to Sonnet: back to the reset.
+    await p.deliver(...stream('run-cl-1', [E.compact(E.POST_COMPACT), E.compactResult(), E.live(E.C2, { totalTokens: E.MEASURED })]))
+    assert.equal(bar(p).text, '88k / 400k22%')
+    await p.deliver(...stream('run-cl-1', [E.init('sess-1', E.SONNET)]))
+    assert.equal(bar(p), null)
+    assert.deepEqual(p.errors, [])
+  } finally {
+    await p.unmount()
+  }
+  const cases = [
+    [measuredAfterCompact('sess-h'), E.OPUS, '88k / 400k22%'],
+    [compacted('sess-h'), E.OPUS, '25.7k / 400k6%'],
+    [sonnetTail, E.SONNET, `142.2k / 200k71%${ESTIMATE}`],
+  ]
+  for (const [history, model, expected] of cases) {
+    const runId = 'run-cl-h'
+    const q = await C.mountController(controller, { runId, host: controllerHost([[runId, 'done', model]], { [runId]: history }) })
+    try {
+      assert.equal(bar(q).text, expected)
+      assert.deepEqual(q.errors, [])
+    } finally {
+      await q.unmount()
+    }
   }
 })

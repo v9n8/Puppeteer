@@ -13,7 +13,7 @@ mod context {
 
     fn claude_live() -> Value {
         json!({"type":"context_usage", "engine":"claude", "model":"claude-opus-5-5",
-            "maxTokens":400000})
+            "maxTokens":400000, "totalTokens":88000})
     }
 
     async fn check_stream(multi: bool) {
