@@ -1,8 +1,9 @@
 //! Layer 3a for conductor workers: one `routing_decisions` row (kind
 //! `worker`) per `session_spawn`, under the conductor's run. The worker's turn
 //! result gives its verification ([`super::record::parse_verification`]); the
-//! row closes when the worker's run finishes, with the tokens `run_usage`
-//! recorded for it since the row was made.
+//! row closes when the worker's run finishes, with the tokens and cost
+//! `run_usage` recorded for it since the row was made and the account it ran
+//! on.
 
 use serde_json::Value;
 
@@ -104,8 +105,10 @@ pub async fn reworked(db: &Db, worker_run_id: &str) {
 }
 
 /// A run finished: close its open worker row, if it is a worker. The status
-/// follows the run's (`cancelled` → `stopped`); tokens and time are the
-/// worker's `run_usage` since the row was made; no verification read →
+/// follows the run's (`cancelled` → `stopped`); tokens, time and cost are the
+/// worker's `run_usage` since the row was made (no priced row → no cost and no
+/// `cost_source`); the account is the run's Codex account, or the Claude
+/// account of its latest usage row in that span; no verification read →
 /// `missing` (a Codex reply, a turn that errored).
 pub async fn finished(db: &Db, run_id: &str) {
     let result = sqlx::query(
@@ -116,6 +119,15 @@ pub async fn finished(db: &Db, run_id: &str) {
                 WHERE u.run_id = ?1 AND u.created_at >= routing_decisions.created_at), \
             duration_ms = (SELECT SUM(u.duration_ms) FROM run_usage u \
                 WHERE u.run_id = ?1 AND u.created_at >= routing_decisions.created_at), \
+            cost_usd = (SELECT SUM(u.cost_usd) FROM run_usage u \
+                WHERE u.run_id = ?1 AND u.created_at >= routing_decisions.created_at), \
+            cost_source = CASE WHEN (SELECT SUM(u.cost_usd) FROM run_usage u \
+                WHERE u.run_id = ?1 AND u.created_at >= routing_decisions.created_at) IS NOT NULL THEN 'ledger' END, \
+            account_id = CASE (SELECT engine FROM runs WHERE id = ?1) \
+                WHEN 'codex' THEN (SELECT codex_account_id FROM runs WHERE id = ?1) \
+                ELSE (SELECT u.claude_account_id FROM run_usage u \
+                    WHERE u.run_id = ?1 AND u.created_at >= routing_decisions.created_at \
+                    ORDER BY u.created_at DESC LIMIT 1) END, \
             verification = COALESCE(verification, 'missing'), \
             finished_at = ?2 \
          WHERE kind = 'worker' AND worker_run_id = ?1 AND status IS NULL",
@@ -270,6 +282,101 @@ mod tests {
         assert_eq!(rows(&db).await[0].status.as_deref(), Some("completed"));
         // Not a worker's row: untouched.
         finished(&db, "c").await;
+    }
+
+    async fn priced(db: &Db, run_id: &str, engine: &str, cost: f64, account: Option<&str>, at: &str) {
+        sqlx::query(
+            "INSERT INTO run_usage (id, run_id, engine, total_tokens, cost_usd, claude_account_id, created_at) VALUES (?, ?, ?, 10, ?, ?, ?)",
+        )
+        .bind(uuid::Uuid::new_v4().to_string())
+        .bind(run_id)
+        .bind(engine)
+        .bind(cost)
+        .bind(account)
+        .bind(at)
+        .execute(db)
+        .await
+        .unwrap();
+    }
+
+    /// (cost_usd, cost_source, account_id) of the rows, in insertion order.
+    async fn costs(db: &Db) -> Vec<(Option<f64>, Option<String>, Option<String>)> {
+        sqlx::query_as("SELECT cost_usd, cost_source, account_id FROM routing_decisions ORDER BY rowid").fetch_all(db).await.unwrap()
+    }
+
+    /// QO-AC88: the row's cost is the ledger of its own span, and its account
+    /// the Claude account of that span (Codex: the run's account).
+    #[tokio::test]
+    async fn a_closed_worker_row_carries_its_cost_and_account() {
+        let db = db().await;
+        priced(&db, "w", "claude", 9.0, Some("a0"), "2000-01-01T00:00:00+00:00").await;
+        spawned(&db, "c", "w", &serde_json::json!({"prompt": "p"}), EffortSource::Unknown).await;
+        priced(&db, "w", "claude", 0.25, None, "2999-01-01T00:00:00+00:00").await;
+        priced(&db, "w", "claude", 0.5, Some("a1"), "2999-01-01T00:00:01+00:00").await;
+        set_status(&db, "done").await;
+        finished(&db, "w").await;
+        assert_eq!(costs(&db).await, vec![(Some(0.75), Some("ledger".into()), Some("a1".into()))]);
+    }
+
+    #[tokio::test]
+    async fn a_codex_worker_row_takes_the_runs_account() {
+        let db = db().await;
+        sqlx::query("INSERT INTO codex_accounts (id, label, home_dir, created_at) VALUES ('c1', 'c', '/c', 'c')")
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO runs (id, project_id, type, engine, role, conductor_run_id, codex_account_id, status, created_at) \
+             VALUES ('x', 'p1', 'session', 'codex', 'worker', 'c', 'c1', 'done', 'c')",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        spawned(&db, "c", "x", &serde_json::json!({"prompt": "p"}), EffortSource::Unknown).await;
+        priced(&db, "x", "codex", 1.5, None, "2999-01-01T00:00:00+00:00").await;
+        finished(&db, "x").await;
+        // A worker with no priced usage: no cost and no source.
+        spawned(&db, "c", "w", &serde_json::json!({"prompt": "p"}), EffortSource::Unknown).await;
+        usage(&db, "w", 100, 1, "2999-01-01T00:00:00+00:00").await;
+        set_status(&db, "done").await;
+        finished(&db, "w").await;
+        assert_eq!(costs(&db).await, vec![(Some(1.5), Some("ledger".into()), Some("c1".into())), (None, None, None)]);
+    }
+
+    /// Routing rows recorded before 0058 keep their data and read no cost, no
+    /// account and no links.
+    #[tokio::test]
+    async fn routing_rows_from_before_the_cost_columns_start_with_none() {
+        use std::path::Path;
+        let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+        for entry in std::fs::read_dir(&all).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            if name.as_str() < "0058" {
+                std::fs::copy(all.join(&name), dir.join(&name)).unwrap();
+            }
+        }
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&db).await.unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        sqlx::query(
+            "INSERT INTO routing_decisions (id, run_id, created_at, kind, decided_by, task_kind, status, total_tokens) \
+             VALUES ('d1', 'r1', 'c', 'worker', 'agent', 'implement', 'completed', 42)",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+
+        let row: (Option<i64>, Option<f64>, Option<String>, Option<String>, Option<String>, Option<String>) = sqlx::query_as(
+            "SELECT total_tokens, cost_usd, cost_source, account_id, rework_of, judged_by FROM routing_decisions WHERE id = 'd1'",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(row, (Some(42), None, None, None, None, None));
     }
 
     #[tokio::test]

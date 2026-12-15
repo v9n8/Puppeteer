@@ -398,8 +398,9 @@ impl Recorder {
     }
 
     /// Insert the call's row. The same work asked again one tier up within the
-    /// drain is an escalation: the earlier call counts as failed (QO-FR33). A
-    /// `[kind] rework:` call sends earlier work back (QO-FR08-05).
+    /// drain is an escalation: the earlier call counts as failed (QO-FR33) and
+    /// the new row is `rework_of` it. A `[kind] rework:` call sends earlier
+    /// work back (QO-FR08-05).
     async fn spawned(&mut self, spawn: Spawn, now: &str) -> Result<(), sqlx::Error> {
         if self.rows.contains_key(&spawn.tool_use_id) {
             return Ok(());
@@ -428,8 +429,8 @@ impl Recorder {
         let id = uuid::Uuid::new_v4().to_string();
         sqlx::query(
             "INSERT INTO routing_decisions (id, run_id, project_id, created_at, kind, decided_by, agent_type, task_kind, \
-             requested_model, requested_effort, effort_source, policy_version, description, tool_use_id, clamp) \
-             VALUES (?, ?, ?, ?, 'subagent', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             requested_model, requested_effort, effort_source, policy_version, description, tool_use_id, clamp, rework_of) \
+             VALUES (?, ?, ?, ?, 'subagent', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&id)
         .bind(&self.run_id)
@@ -445,6 +446,7 @@ impl Recorder {
         .bind(spawn.description.chars().take(DESCRIPTION_CHARS).collect::<String>())
         .bind(&spawn.tool_use_id)
         .bind(self.clamps.remove(&spawn.tool_use_id))
+        .bind(&escalated_from)
         .execute(&self.db)
         .await?;
         if let Some(earlier) = escalated_from {

@@ -171,9 +171,10 @@ fn effort_of(effort: Option<&str>) -> Option<Effort> {
     effort.and_then(Effort::parse)
 }
 
-/// Write the retry's row (same work, `decided_by = 'escalation'`, open) and
-/// mark the failed one. The model and effort are the run's own after the
-/// resume; `model` is the alias asked for, when the family went up. Written
+/// Write the retry's row (same work, `decided_by = 'escalation'`, open,
+/// `rework_of` the failed one) and mark the failed one. The model and effort
+/// are the run's own after the resume; `model` is the alias asked for, when
+/// the family went up. Written
 /// before the retry's message goes out, so its turn's verification lands on
 /// the new row.
 pub async fn record_retry(db: &Db, failed_row_id: &str, model: Option<&str>) -> Result<String, String> {
@@ -181,9 +182,9 @@ pub async fn record_retry(db: &Db, failed_row_id: &str, model: Option<&str>) -> 
     let mut tx = db.begin().await.map_err(|e| e.to_string())?;
     sqlx::query(
         "INSERT INTO routing_decisions (id, run_id, project_id, created_at, kind, decided_by, agent_type, task_kind, \
-         requested_model, resolved_model, requested_effort, effort_source, policy_version, worker_run_id) \
+         requested_model, resolved_model, requested_effort, effort_source, policy_version, worker_run_id, rework_of) \
          SELECT ?, d.run_id, d.project_id, ?, 'worker', 'escalation', d.agent_type, d.task_kind, ?, \
-                NULLIF(w.model, ''), NULLIF(w.effort, ''), d.effort_source, d.policy_version, d.worker_run_id \
+                NULLIF(w.model, ''), NULLIF(w.effort, ''), d.effort_source, d.policy_version, d.worker_run_id, d.id \
          FROM routing_decisions d LEFT JOIN runs w ON w.id = d.worker_run_id WHERE d.id = ?",
     )
     .bind(&id)
@@ -487,7 +488,11 @@ mod tests {
 
         // The resume set the run's model; then the retry's row is written.
         sqlx::query("UPDATE runs SET model = 'opus', status = 'running' WHERE id = 'w'").execute(&db).await.unwrap();
-        record_retry(&db, &closed.row_id, Some("opus")).await.unwrap();
+        let retry_id = record_retry(&db, &closed.row_id, Some("opus")).await.unwrap();
+        // QO-AC90: the retry links to the row that failed.
+        let rework_of: Option<String> =
+            sqlx::query_scalar("SELECT rework_of FROM routing_decisions WHERE id = ?").bind(&retry_id).fetch_one(&db).await.unwrap();
+        assert_eq!(rework_of.as_deref(), Some(closed.row_id.as_str()));
         let rows: Vec<(String, String, Option<String>, Option<String>, Option<String>, i64, Option<String>)> = sqlx::query_as(
             "SELECT decided_by, task_kind, requested_model, resolved_model, requested_effort, escalated, status FROM routing_decisions ORDER BY rowid",
         )

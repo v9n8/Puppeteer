@@ -77,7 +77,8 @@ pub fn is_rework(description: &str) -> bool {
 /// The window starts after the last verdict made before the last `implement`
 /// row ahead of the check, so checks with no new `implement` work between them
 /// (two started together, either one finishing first) judge the same rows. A
-/// FAIL stays: a later PASS on the same rows never turns it into a success.
+/// FAIL stays: a later PASS on the same rows never turns it into a success, and
+/// `judged_by` keeps the check that failed them.
 pub async fn record_verdict(db: &Db, run_id: &str, row_id: &str, verdict: Verdict) -> Result<(), sqlx::Error> {
     let stored = sqlx::query("UPDATE routing_decisions SET verdict = ? WHERE id = ? AND task_kind IN ('review', 'test')")
         .bind(verdict.as_str())
@@ -88,7 +89,8 @@ pub async fn record_verdict(db: &Db, run_id: &str, row_id: &str, verdict: Verdic
         return Ok(());
     }
     sqlx::query(
-        "UPDATE routing_decisions SET judged = CASE WHEN judged = 'fail' THEN 'fail' ELSE ?1 END \
+        "UPDATE routing_decisions SET judged = CASE WHEN judged = 'fail' THEN 'fail' ELSE ?1 END, \
+             judged_by = CASE WHEN judged = 'fail' THEN judged_by ELSE ?3 END \
          WHERE run_id = ?2 AND kind = 'subagent' AND task_kind = 'implement' \
            AND rowid < (SELECT rowid FROM routing_decisions WHERE id = ?3) \
            AND rowid > (SELECT COALESCE(MAX(rowid), 0) FROM routing_decisions \
@@ -106,20 +108,26 @@ pub async fn record_verdict(db: &Db, run_id: &str, row_id: &str, verdict: Verdic
 }
 
 /// The nearest earlier sub-agent row of `task_kind` in the run, before the
-/// rework call's own row, was sent back.
+/// rework call's own row, was sent back; the rework's row links to it.
 pub async fn mark_rework(db: &Db, run_id: &str, task_kind: &str, new_row_id: &str) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "UPDATE routing_decisions SET reworked = 1 WHERE id = ( \
-             SELECT id FROM routing_decisions \
-             WHERE run_id = ?1 AND kind = 'subagent' AND task_kind = ?2 \
-               AND rowid < (SELECT rowid FROM routing_decisions WHERE id = ?3) \
-             ORDER BY rowid DESC LIMIT 1)",
+    let target: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM routing_decisions \
+         WHERE run_id = ?1 AND kind = 'subagent' AND task_kind = ?2 \
+           AND rowid < (SELECT rowid FROM routing_decisions WHERE id = ?3) \
+         ORDER BY rowid DESC LIMIT 1",
     )
     .bind(run_id)
     .bind(task_kind)
     .bind(new_row_id)
-    .execute(db)
+    .fetch_optional(db)
     .await?;
+    let Some(target) = target else { return Ok(()) };
+    sqlx::query("UPDATE routing_decisions SET reworked = 1 WHERE id = ?").bind(&target).execute(db).await?;
+    sqlx::query("UPDATE routing_decisions SET rework_of = ? WHERE id = ?")
+        .bind(&target)
+        .bind(new_row_id)
+        .execute(db)
+        .await?;
     Ok(())
 }
 
@@ -345,5 +353,54 @@ mod tests {
         let reworked: Vec<(String, i64)> = load(&db).await.into_iter().map(|r| (r.0, r.3)).collect();
         let want = [("[review] X", 0), ("[review] Y", 1), ("[implement] I", 0), ("[review] rework: check again", 0)];
         assert_eq!(reworked, want.map(|(d, r)| (d.to_string(), r)));
+    }
+
+    /// (id, rework_of, judged_by) in insertion order.
+    async fn links(db: &Db) -> Vec<(String, Option<String>, Option<String>)> {
+        sqlx::query_as("SELECT id, rework_of, judged_by FROM routing_decisions ORDER BY rowid").fetch_all(db).await.unwrap()
+    }
+
+    /// QO-AC89: a rework's row links to the work it redoes; the judged work
+    /// keeps the id of the check that failed it, also after a later PASS.
+    #[tokio::test]
+    async fn a_rework_and_a_verdict_link_their_rows() {
+        let db = recorder_db().await;
+        let mut recorder = Recorder::new(&db, "r1", "claude");
+        feed(&mut recorder, &[call("a", "[implement] A"), done("a", "done"), call("a2", "[implement] rework: fix x")]).await;
+        let rows = links(&db).await;
+        assert_eq!((rows[0].1.as_deref(), rows[1].1.as_deref()), (None, Some(rows[0].0.as_str())));
+        // No earlier work of that kind: nothing to link.
+        recorder.observe(Some(&call("d", "[docs] rework: typo"))).await;
+        assert_eq!(links(&db).await[2].1, None);
+
+        let db = recorder_db().await;
+        let mut recorder = Recorder::new(&db, "r1", "claude");
+        feed(&mut recorder, &[call("a", "[implement] A"), done("a", "done"), call("r", "[review] R"), call("t", "[test] T")]).await;
+        feed(&mut recorder, &[done("r", "Verdict: FAIL"), done("t", "Verdict: PASS")]).await;
+        let rows = links(&db).await;
+        assert_eq!(rows[0].2.as_deref(), Some(rows[1].0.as_str()), "the FAIL's check");
+        assert_eq!((rows[1].2.as_deref(), rows[2].2.as_deref()), (None, None), "a check is not judged");
+        // A PASS alone names its own check.
+        let db = recorder_db().await;
+        let mut recorder = Recorder::new(&db, "r1", "claude");
+        feed(&mut recorder, &[call("a", "[implement] A"), call("t", "[test] T"), done("t", "Verdict: PASS")]).await;
+        let rows = links(&db).await;
+        assert_eq!(rows[0].2.as_deref(), Some(rows[1].0.as_str()));
+    }
+
+    /// QO-AC90: the same work asked again one tier up links to the call it
+    /// escalates; a plain first call links to nothing.
+    #[tokio::test]
+    async fn an_escalated_sub_agent_links_to_the_earlier_call() {
+        let db = recorder_db().await;
+        let mut recorder = Recorder::new(&db, "r1", "claude");
+        let call = |id: &str, model: &str| {
+            json!({"type": "assistant", "parent_tool_use_id": null, "message": {"role": "assistant", "content": [
+                {"type": "tool_use", "id": id, "name": "Agent", "input": {"description": "[review] check auth", "model": model, "effort": "medium"}}
+            ]}})
+        };
+        feed(&mut recorder, &[call("a", "sonnet"), call("b", "opus")]).await;
+        let rows = links(&db).await;
+        assert_eq!((rows[0].1.as_deref(), rows[1].1.as_deref()), (None, Some(rows[0].0.as_str())));
     }
 }
