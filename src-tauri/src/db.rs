@@ -70,6 +70,9 @@ pub async fn init_db(db_path: &Path) -> Result<Db> {
     if let Err(e) = crate::runs::routing::app_version::ensure_app_version(&pool).await {
         eprintln!("[db] routing app version failed: {e}");
     }
+    if let Err(e) = crate::runs::plan_usage_samples::prune(&pool, chrono::Utc::now()).await {
+        eprintln!("[db] plan usage sample prune failed: {e}");
+    }
     Ok(pool)
 }
 

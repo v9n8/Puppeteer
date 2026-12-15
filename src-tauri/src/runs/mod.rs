@@ -56,6 +56,7 @@ pub mod noise_events;
 pub mod permission;
 pub mod plan_usage_live;
 pub mod plan_usage_order;
+pub mod plan_usage_samples;
 pub mod precompact;
 pub mod pricing;
 pub mod process_tree;

@@ -149,6 +149,11 @@ pub async fn write(
         five_hour = ?five_hour_percent(&snapshot),
         written,
     );
+    if written {
+        // A run source's id is its run; a probe's is the probed account.
+        let run_id = origin.id.filter(|_| origin.source.starts_with("run"));
+        crate::runs::plan_usage_samples::record(db, key, &snapshot, origin.source, run_id, origin.fetched_at).await;
+    }
     written
 }
 
