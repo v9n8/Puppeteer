@@ -380,6 +380,8 @@ macro_rules! register_commands {
             runs::routing::commands::revert_routing_policy,
             runs::routing::commands::list_routing_policies,
             runs::routing::commands::take_routing_notice,
+            runs::routing::commands::get_routing_feedback,
+            runs::routing::commands::set_routing_feedback,
             translate_text,
             cancel_translate,
             prewarm_translate,

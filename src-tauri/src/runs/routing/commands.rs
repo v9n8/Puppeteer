@@ -1,9 +1,10 @@
-//! Tauri commands of Settings › Routing. "Update now" and "Go back to this
-//! version" are audited when a Remote Control controller runs them
-//! (`remote::guard`); the reads are not.
+//! Tauri commands of Settings › Routing, and the 👍 / 👎 of the result cards.
+//! "Update now", "Go back to this version" and a rating are audited when a
+//! Remote Control controller runs them (`remote::guard`); the reads are not.
 
 use tauri::State;
 
+use super::feedback::{self, Rating};
 use super::report::{self, Report};
 use super::update::{self, Notice, Policies, Recomputed};
 use crate::db::Db;
@@ -36,4 +37,22 @@ pub async fn list_routing_policies(db: State<'_, Db>) -> Result<Policies, String
 #[tauri::command]
 pub async fn take_routing_notice(db: State<'_, Db>) -> Result<Option<Notice>, String> {
     update::take_notice(db.inner()).await
+}
+
+/// The ratings a run's result cards show: its ended sub-agents and workers.
+#[tauri::command]
+pub async fn get_routing_feedback(db: State<'_, Db>, run_id: String) -> Result<Vec<Rating>, String> {
+    feedback::of_run(db.inner(), &run_id).await
+}
+
+/// 👍 (`1`) / 👎 (`-1`) on one sub-agent or worker of the run; `0` removes it.
+#[tauri::command]
+pub async fn set_routing_feedback(
+    db: State<'_, Db>,
+    run_id: String,
+    tool_use_id: Option<String>,
+    worker_run_id: Option<String>,
+    value: i64,
+) -> Result<(), String> {
+    feedback::set(db.inner(), &run_id, tool_use_id.as_deref(), worker_run_id.as_deref(), value).await
 }

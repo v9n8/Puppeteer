@@ -1,0 +1,6 @@
+{
+  "label": "Rate this result for routing",
+  "good": "Good result: count it as accepted",
+  "bad": "Not acceptable: count it as failed",
+  "clear": "Click again to remove your rating"
+}

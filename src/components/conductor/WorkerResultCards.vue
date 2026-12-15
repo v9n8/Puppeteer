@@ -16,6 +16,7 @@ import { cardStatus, shortWorkerId, workerResultLine, workerRetriedLine, type Wo
 import { useRunsStore } from '@/stores/runs'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { useRunSessionOptional } from '@/components/sessions/useRunSession'
+import RoutingRating from '@/components/sessions/RoutingRating.vue'
 import WorkerDiffDialog from './WorkerDiffDialog.vue'
 import { useWorkerMerge } from './useWorkerMerge'
 
@@ -167,6 +168,13 @@ const diffMergeOff = computed(() => cards.value.find((c) => c.w.id === diffWorke
             {{ t('conductor.merge.merge') }}
           </Button>
         </span>
+        <!-- The worker's row sits under the conductor's run, the one on screen. -->
+        <RoutingRating
+          v-if="session.currentRunId.value"
+          class="ml-auto"
+          :run-id="session.currentRunId.value"
+          :worker-run-id="c.w.id"
+        />
       </div>
     </div>
     <div v-if="nudge" class="text-xs text-foreground/55">

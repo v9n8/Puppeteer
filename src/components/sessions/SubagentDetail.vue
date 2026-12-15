@@ -20,6 +20,7 @@ import { isActive, type SubagentRow } from '@/lib/subagentList'
 import { tierLabel } from '@/lib/subagentModel'
 import { transcriptAnswer, transcriptSteps } from '@/lib/subagentDisk'
 import { IS_AGENTS_WINDOW } from '@/lib/windowMode'
+import RoutingRating from './RoutingRating.vue'
 import SubagentGroup from './SubagentGroup.vue'
 import SubagentStateIcon from './SubagentStateIcon.vue'
 import { useRunSession } from './useRunSession'
@@ -28,7 +29,7 @@ import { useSubagentTranscript } from './useSubagentTranscript'
 const props = defineProps<{ row: SubagentRow }>()
 defineEmits<{ back: [] }>()
 const { t } = useI18n()
-const { subagentEntries, subagentChildren, subagentEntryOf, renderText, jumpToAgentCard, fileMatcher, openFile } = useRunSession()
+const { subagentEntries, subagentChildren, subagentEntryOf, renderText, jumpToAgentCard, fileMatcher, openFile, currentRunId } = useRunSession()
 
 const entry = computed(() => subagentEntryOf(props.row))
 const loaded = computed(() => (props.row.card !== undefined ? subagentChildren.value.get(props.row.card) : undefined))
@@ -52,6 +53,8 @@ const result = computed(() => {
   const content = report.value || transcriptAnswer(transcript.entries.value)
   return content ? { content, is_error: props.row.state === 'error' } : undefined
 })
+// Only an Agent call is recorded for routing; a `task:` row has no call id to rate.
+const rateable = computed(() => ended.value && !props.row.key.startsWith('task:') && !!currentRunId.value)
 const promptOpen = ref(false)
 
 // Same icons as the Agent card's steps (StreamLog maps lib/toolStyle's names the same way).
@@ -149,7 +152,10 @@ function onResultClick(e: MouseEvent) {
       default-open
     />
     <div v-if="result" class="border-t border-border px-3 py-2">
-      <div class="mb-1 text-2xs uppercase tracking-wider text-foreground/40">{{ result.is_error ? t('streamLog.error') : t('streamLog.result') }}</div>
+      <div class="mb-1 flex items-center gap-2">
+        <span class="text-2xs uppercase tracking-wider text-foreground/40">{{ result.is_error ? t('streamLog.error') : t('streamLog.result') }}</span>
+        <RoutingRating v-if="rateable" :key="row.key" class="ml-auto" :run-id="currentRunId!" :tool-use-id="row.key" />
+      </div>
       <div
         v-if="!result.is_error"
         class="markdown-output text-xs leading-relaxed text-foreground"

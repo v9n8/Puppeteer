@@ -330,6 +330,8 @@ const AUDITED_COMMANDS: &[&str] = &[
     // Routing policy (QO-06): "Update now" and "Go back to this version" change what new sessions read.
     "recompute_routing_policy",
     "revert_routing_policy",
+    // The user's rating of a result card (QO-08): the next recompute counts it over every other signal.
+    "set_routing_feedback",
     // MCP: dropping a server, and which servers (built-in ones too) a project's sessions get.
     "delete_mcp_server",
     "set_project_mcp_servers",
