@@ -574,6 +574,9 @@ async fn session_send(
     ensure_owned(state, conductor_run_id, &worker_id)?;
 
     let db = db(state);
+    if crate::runs::routing::worker::wants_rework(&args) {
+        crate::runs::routing::worker::reworked(&db, &worker_id).await;
+    }
     let reg = registry(state);
     super::defaults::ensure_not_retrying(&state.conductor, &worker_id)?;
     let status = worker_status(&db, &worker_id).await?;

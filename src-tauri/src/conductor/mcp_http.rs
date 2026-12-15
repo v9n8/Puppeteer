@@ -492,7 +492,8 @@ pub(crate) fn tool_specs() -> Value {
                 "type": "object",
                 "properties": {
                     "worker_id": { "type": "string" },
-                    "text": { "type": "string" }
+                    "text": { "type": "string" },
+                    "rework": { "type": "boolean", "description": "true when you send the worker back because its last result was not acceptable (failed check, wrong output). Leave unset for a new, unrelated request." }
                 },
                 "required": ["worker_id", "text"]
             }
@@ -563,6 +564,17 @@ mod tests {
             json!(["search", "plan", "implement", "review", "test", "docs", "other"])
         );
         assert_eq!(spawn["inputSchema"]["required"], json!(["prompt"]));
+    }
+
+    /// QO-AC84: the conductor learns when to flag a rework from the tool itself.
+    #[test]
+    fn send_takes_an_optional_rework_flag() {
+        let specs = tool_specs();
+        let send = specs.as_array().unwrap().iter().find(|t| t["name"] == "session_send").unwrap();
+        let rework = &send["inputSchema"]["properties"]["rework"];
+        assert_eq!(rework["type"], "boolean");
+        assert!(rework["description"].as_str().unwrap().contains("not acceptable"));
+        assert_eq!(send["inputSchema"]["required"], json!(["worker_id", "text"]));
     }
 
     #[test]
