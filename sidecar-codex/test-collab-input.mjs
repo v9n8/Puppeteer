@@ -2,9 +2,10 @@
 // model / effort the main agent asked for and whose result names what the new
 // agent runs on; the prompt's leading `[kind]` / `[kind] rework:` marker is
 // copied to the description, no other prompt text. Other collab calls keep
-// today's input and carry no result for the recorder. collab-input.mjs, pure.
+// today's input and carry no result for the recorder. QO-AC101: a v2 spawn
+// (`subAgentActivity`) goes out the same way. collab-input.mjs, pure.
 import assert from 'node:assert/strict'
-import { collabTaskInput, collabToolUseResult, promptMarker } from './collab-input.mjs'
+import { activityResult, activityTaskInput, activityToolUse, activityToolUseResult, collabTaskInput, collabToolUseResult, promptMarker } from './collab-input.mjs'
 
 // What goes out on stdout: undefined fields are dropped.
 const wire = (value) => JSON.parse(JSON.stringify(value))
@@ -48,9 +49,29 @@ assert.deepEqual(wire(collabTaskInput({ ...wait, tool: 'sendInput', prompt: '[re
 assert.equal(collabToolUseResult(wait), null)
 assert.equal(collabToolUseResult({ ...wait, tool: 'sendInput' }), null)
 
-// A finished spawn: the model and effort the new agent runs on.
+// A finished spawn: the model and effort the new agent runs on, and its thread.
 assert.deepEqual(wire(collabToolUseResult({ ...spawn, status: 'completed', model: 'gpt-5-codex', reasoningEffort: 'medium', receiverThreadIds: ['t2'] })),
-  { status: 'completed', resolvedModel: 'gpt-5-codex', effort: 'medium' })
+  { status: 'completed', resolvedModel: 'gpt-5-codex', effort: 'medium', thread: 't2' })
 assert.deepEqual(wire(collabToolUseResult({ ...spawn, status: 'failed', model: '', reasoningEffort: null })), { status: 'failed' })
+
+// QO-AC101: a multi-agent v2 spawn (`subAgentActivity`, kind `started`) is a
+// spawn card naming its task, with what the new agent runs on and its thread;
+// nothing the main agent asked for (v2 does not say).
+const activity = { id: 'call_7', type: 'subAgentActivity', kind: 'started', agentThreadId: 't9', agentPath: 'review_auth', model: 'gpt-6', reasoningEffort: 'high' }
+assert.deepEqual(wire(activityTaskInput(activity)),
+  { subagent_type: 'spawnAgent', description: 'spawnAgent · gpt-6 · review_auth', agent_path: 'review_auth', runtime: 'v2' })
+assert.deepEqual(wire(activityToolUse(activity)), { name: 'Task', input: wire(activityTaskInput(activity)) })
+assert.deepEqual(wire(activityToolUseResult(activity)), { status: 'completed', resolvedModel: 'gpt-6', effort: 'high', thread: 't9' })
+assert.deepEqual(wire(activityResult(activity)), { content: '', isError: false, useResult: wire(activityToolUseResult(activity)) })
+// An older record names no model / effort.
+assert.deepEqual(wire(activityTaskInput({ ...activity, model: null, reasoningEffort: null })),
+  { subagent_type: 'spawnAgent', description: 'spawnAgent · review_auth', agent_path: 'review_auth', runtime: 'v2' })
+assert.deepEqual(wire(activityToolUseResult({ ...activity, model: null, reasoningEffort: null })), { status: 'completed', thread: 't9' })
+// The other kinds talk to an agent already running: no card, no result.
+for (const kind of ['interacted', 'interrupted', 'completed']) {
+  assert.equal(activityTaskInput({ ...activity, kind }), null, kind)
+  assert.equal(activityToolUse({ ...activity, kind }), null, kind)
+  assert.equal(activityToolUseResult({ ...activity, kind }), null, kind)
+}
 
 console.log(JSON.stringify({ pass: true }))

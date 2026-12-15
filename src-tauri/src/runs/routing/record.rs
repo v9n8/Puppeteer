@@ -234,6 +234,8 @@ pub struct Recorder {
     clamps: HashMap<String, String>,
     /// This worker's last turn ended `Verification: FAIL`.
     failed: bool,
+    /// Codex: which row each sub-agent thread works for.
+    codex: codex::threads::Threads,
 }
 
 impl Recorder {
@@ -248,6 +250,7 @@ impl Recorder {
             work: HashMap::new(),
             clamps: HashMap::new(),
             failed: false,
+            codex: codex::threads::Threads::default(),
         }
     }
 

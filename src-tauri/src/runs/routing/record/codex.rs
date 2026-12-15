@@ -17,11 +17,19 @@
 //! description gets a short hash of its prompt ([`prompt_key`]): different
 //! work never pairs, the same prompt one tier up still does, and no prompt
 //! text is stored.
+//!
+//! A multi-agent v2 spawn (`subAgentActivity`, QO-AC101) comes as the same
+//! `spawnAgent` with its task name (`agent_path`) instead of a prompt and
+//! nothing asked for: its kind comes from the task name
+//! ([`threads::task_name_marker`]), and the task name in the description
+//! keeps different tasks apart.
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use super::{blocks, parse as parse_claude, text, Event, Recorder};
+
+pub(super) mod threads;
 
 /// The collab tool that starts a sub-agent.
 const SPAWN: &str = "spawnAgent";
@@ -35,6 +43,10 @@ pub(super) fn parse(v: &Value) -> Vec<Event> {
                 if let Some(key) = prompt_key(v, &spawn.tool_use_id) {
                     spawn.description = format!("{} · #{key}", spawn.description);
                 }
+                let task_name = call_input(v, &spawn.tool_use_id).and_then(|input| text(input, "agent_path"));
+                if let Some(marker) = task_name.as_deref().and_then(threads::task_name_marker) {
+                    spawn.description = format!("{marker}{}", spawn.description);
+                }
                 Some(Event::Spawn(spawn))
             }
             Event::Result { tool_use_id, status, resolved_model, total_tokens, duration_ms, .. } => {
@@ -46,26 +58,27 @@ pub(super) fn parse(v: &Value) -> Vec<Event> {
         .collect()
 }
 
+/// The input of the call `tool_use_id` in this message.
+fn call_input<'a>(v: &'a Value, tool_use_id: &str) -> Option<&'a Value> {
+    blocks(v, "tool_use").find(|b| text(b, "id").as_deref() == Some(tool_use_id))?.get("input")
+}
+
 /// The first 8 hex digits of the SHA-256 of a call's prompt, when it has one.
 fn prompt_key(v: &Value, tool_use_id: &str) -> Option<String> {
-    let call = blocks(v, "tool_use").find(|b| text(b, "id").as_deref() == Some(tool_use_id))?;
-    let prompt = text(call.get("input")?, "prompt")?;
+    let prompt = text(call_input(v, tool_use_id)?, "prompt")?;
     Some(hex::encode(&Sha256::digest(prompt.as_bytes())[..4]))
 }
 
-/// The call and the effort its agent runs on, from a call's result.
-fn ran_effort(v: &Value) -> Option<(String, String)> {
-    let effort = text(v.get("tool_use_result")?, "effort")?;
-    let tool_use_id = blocks(v, "tool_result").find_map(|block| text(block, "tool_use_id"))?;
-    Some((tool_use_id, effort))
-}
-
 impl Recorder {
-    /// [`parse`], after giving a spawn that named no effort the one its agent
-    /// runs on: the tier a row is counted at needs one.
+    /// [`parse`], after noting a recorded spawn's thread and giving a spawn
+    /// that named no effort the one its agent runs on: the tier a row is
+    /// counted at needs one.
     pub(super) async fn codex_events(&mut self, v: &Value) -> Vec<Event> {
-        if let Some((tool_use_id, effort)) = ran_effort(v) {
-            if let Some(id) = self.rows.get(&tool_use_id) {
+        let result = v.get("tool_use_result").filter(|result| result.is_object());
+        let tool_use_id = result.and_then(|_| blocks(v, "tool_result").find_map(|block| text(block, "tool_use_id")));
+        if let Some(id) = tool_use_id.and_then(|tool_use_id| self.rows.get(&tool_use_id)) {
+            self.codex.note_spawn(v, id);
+            if let Some(effort) = result.and_then(|result| text(result, "effort")) {
                 let _ = sqlx::query("UPDATE routing_decisions SET requested_effort = ? WHERE id = ? AND requested_effort IS NULL")
                     .bind(effort)
                     .bind(id)
@@ -227,6 +240,82 @@ mod tests {
         let mut recorder = Recorder::new(&db, "r1", "codex");
         feed(&mut recorder, &[collab("k1", serde_json::json!({"subagent_type": "spawnAgent", "description": "[implement] rework: spawnAgent · gpt-5", "model": "gpt-5"}))]).await;
         assert_eq!(rows(&db).await[0].task_kind, "implement");
+    }
+
+    /// The sidecar's `Task` + result for a v2 `subAgentActivity` (kind
+    /// `started`): the task name, what the agent runs on, its thread.
+    fn v2_spawn(id: &str, task_name: &str, thread: &str) -> [Value; 2] {
+        [
+            collab(id, serde_json::json!({"subagent_type": "spawnAgent", "description": format!("spawnAgent · gpt-6 · {task_name}"), "agent_path": task_name, "runtime": "v2"})),
+            done(id, Some(serde_json::json!({"status": "completed", "resolvedModel": "gpt-6", "effort": "high", "thread": thread}))),
+        ]
+    }
+
+    /// QO-AC101: a v2 spawn makes one sub-agent row with the model / effort
+    /// it runs on, decided by the default (nothing was asked for), its kind
+    /// from the task name; its thread belongs to that row.
+    #[tokio::test]
+    async fn a_codex_v2_spawn_is_recorded_with_what_it_runs_on() {
+        let db = codex_db().await;
+        let mut recorder = Recorder::new(&db, "r1", "codex");
+        feed(&mut recorder, &v2_spawn("call_1", "review_auth", "t9")).await;
+        assert_eq!(rows(&db).await, vec![Row {
+            kind: "subagent".into(),
+            decided_by: "default".into(),
+            agent_type: Some("spawnAgent".into()),
+            task_kind: "review".into(),
+            requested_model: None,
+            resolved_model: Some("gpt-6".into()),
+            requested_effort: Some("high".into()),
+            effort_source: "unknown".into(),
+            description: Some("[review] spawnAgent · gpt-6 · review_auth".into()),
+            status: Some("completed".into()),
+        }]);
+        let id: String = sqlx::query_scalar("SELECT id FROM routing_decisions").fetch_one(&db).await.unwrap();
+        assert_eq!(recorder.codex.row("t9"), Some(id.as_str()));
+        // A task name with no known kind: `other`, no marker.
+        feed(&mut recorder, &v2_spawn("call_2", "look_around", "t10")).await;
+        assert_eq!(rows(&db).await[1].task_kind, "other");
+        assert_eq!(rows(&db).await[1].description.as_deref(), Some("spawnAgent · gpt-6 · look_around"));
+    }
+
+    /// A v1 spawn's result names its thread too.
+    #[tokio::test]
+    async fn a_codex_v1_spawn_result_names_its_thread() {
+        let db = codex_db().await;
+        let mut recorder = Recorder::new(&db, "r1", "codex");
+        feed(&mut recorder, &[
+            collab("k1", serde_json::json!({"subagent_type": "spawnAgent", "description": "[plan] spawnAgent"})),
+            done("k1", Some(serde_json::json!({"status": "completed", "thread": "t2"}))),
+            // A result for a call never recorded notes nothing.
+            done("k9", Some(serde_json::json!({"status": "completed", "thread": "t3"}))),
+        ])
+        .await;
+        let id: String = sqlx::query_scalar("SELECT id FROM routing_decisions").fetch_one(&db).await.unwrap();
+        assert_eq!(recorder.codex.row("t2"), Some(id.as_str()));
+        assert_eq!(recorder.codex.row("t3"), None);
+    }
+
+    /// QO-AC101: a `<kind>_rework_` task name sends back the nearest earlier
+    /// row of the same kind, as a `[kind] rework:` description does.
+    #[tokio::test]
+    async fn a_v2_rework_task_name_sends_back_the_earlier_same_kind_spawn() {
+        let db = codex_db().await;
+        let mut recorder = Recorder::new(&db, "r1", "codex");
+        let lines: Vec<Value> = [
+            v2_spawn("a", "implement_login", "t1"),
+            v2_spawn("b", "review_login", "t2"),
+            v2_spawn("c", "implement_rework_login", "t3"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        feed(&mut recorder, &lines).await;
+        let reworked: Vec<(String, String, i64)> = sqlx::query_as("SELECT tool_use_id, task_kind, reworked FROM routing_decisions ORDER BY rowid")
+            .fetch_all(&db)
+            .await
+            .unwrap();
+        assert_eq!(reworked, [("a", "implement", 1), ("b", "review", 0), ("c", "implement", 0)].map(|(id, k, r)| (id.to_string(), k.to_string(), r)));
     }
 
     /// QO-AC78 for Codex: a `[kind] rework:` spawn sends back the nearest

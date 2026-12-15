@@ -143,7 +143,9 @@ pub struct Group {
 }
 
 /// QO-NFR13: the `Agent` calls of sessions that had a policy, and how many
-/// named a model, an effort, both.
+/// named a model, an effort, both. Claude rows only (QO-FR08-20): a Codex v2
+/// spawn never says what was asked for, and a v1 spawn may show Codex's
+/// `medium` default as asked.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Adoption {
     pub calls: u32,
@@ -228,7 +230,7 @@ pub fn build(rows: &[DecisionRow], days: u32) -> Report {
             tokens[at].0 += t as u64;
             tokens[at].1 += 1;
         }
-        if row.kind == "subagent" && row.policy_version.is_some_and(|v| v > 0) {
+        if row.kind == "subagent" && row.engine == "claude" && row.policy_version.is_some_and(|v| v > 0) {
             let has_model = non_empty(row.requested_model.as_deref()).is_some();
             let has_effort = non_empty(row.requested_effort.as_deref()).is_some();
             adoption.calls += 1;
@@ -509,6 +511,21 @@ pub(crate) mod tests {
         ];
         assert_eq!(build(&rows, 30).adoption, Adoption { calls: 4, with_model: 2, with_effort: 2, with_both: 1 });
         assert_eq!(build(&[], 30), Report { days: 30, ..Report::default() });
+    }
+
+    /// QO-AC102: Codex sub-agent rows of a session with a policy are not
+    /// counted, whatever they carry.
+    #[test]
+    fn adoption_counts_claude_rows_only() {
+        let codex = |model: Option<&str>, effort: Option<&str>| DecisionRow { engine: "codex".into(), ..row("subagent", "review", model, effort) };
+        let rows = vec![
+            row("subagent", "search", Some("sonnet"), Some("low")),
+            row("subagent", "search", None, None),
+            codex(Some("gpt-5"), Some("medium")),
+            codex(None, Some("high")),
+            codex(None, None),
+        ];
+        assert_eq!(build(&rows, 30).adoption, Adoption { calls: 2, with_model: 1, with_effort: 1, with_both: 1 });
     }
 
     #[tokio::test]

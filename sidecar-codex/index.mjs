@@ -61,7 +61,7 @@ import { codexErrorCode, createModelFallback } from './model-fallback.mjs'
 import { createPlanApproval } from './plan-approval.mjs'
 import { sendSlash, shownItem, slashCall } from './slash.mjs'
 import { createSubAgents } from './sub-agents.mjs'
-import { collabTaskInput, collabToolUseResult } from './collab-input.mjs'
+import { activityResult, activityToolUse, collabTaskInput, collabToolUseResult } from './collab-input.mjs'
 import { createTurnSummary } from './turn-summary.mjs'
 import { slashCatalogFor } from './slash-catalog.mjs'
 import { isSideTask } from './side-task.mjs'
@@ -996,6 +996,9 @@ function toolUseOf(item) {
     // A sub-agent call (spawn, send input, wait…): the frontend's agent card.
     case 'collabAgentToolCall':
       return { name: 'Task', input: collabTaskInput(item) }
+    // A v2 spawn: one card, on completion.
+    case 'subAgentActivity':
+      return activityToolUse(item)
     case 'dynamicToolCall':
       return { name: item.namespace ? `${item.namespace}__${item.tool}` : String(item.tool ?? 'tool'), input: item.arguments ?? {} }
     case 'webSearch':
@@ -1041,6 +1044,8 @@ function toolResultOf(item) {
         .map(([thread, st]) => `${thread}: ${st?.status ?? 'unknown'}${st?.message ? ` — ${st.message}` : ''}`)
       return { content: states.join('\n'), isError: item.status === 'failed', useResult: collabToolUseResult(item) }
     }
+    case 'subAgentActivity':
+      return activityResult(item)
     case 'dynamicToolCall': {
       const content = (item.contentItems ?? []).map((c) => (c?.type === 'inputText' ? c.text : '[image]')).join('\n')
       return { content, isError: item.success === false || item.status === 'failed' }

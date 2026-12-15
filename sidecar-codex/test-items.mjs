@@ -24,6 +24,7 @@ const completed = (item) => note('item/completed', { item })
 
 const command = { id: 'c1', type: 'commandExecution', command: 'ls', commandActions: [{ type: 'listFiles', name: 'ls' }], status: 'inProgress', aggregatedOutput: null, exitCode: null }
 const mcpCall = { id: 'm1', type: 'mcpToolCall', server: 'puppeteer', tool: 'session_spawn', status: 'inProgress', arguments: { title: 'worker' }, result: null, error: null }
+const activity = { id: 'v1', type: 'subAgentActivity', kind: 'started', agentThreadId: 't3', agentPath: 'implement_rework_login', model: 'gpt-6', reasoningEffort: 'medium' }
 const collab = { id: 'k1', type: 'collabAgentToolCall', tool: 'spawnAgent', status: 'inProgress', senderThreadId: T, receiverThreadIds: ['t2'], prompt: 'Check the tests', model: 'gpt-5', reasoningEffort: null, agentsStates: {} }
 
 const script = [
@@ -46,6 +47,11 @@ const script = [
   // A sub-agent.
   started(collab),
   completed({ ...collab, status: 'completed', agentsStates: { t2: { status: 'completed', message: 'All green' } } }),
+  // A multi-agent v2 spawn: started and completed back to back; an
+  // interaction with it makes no card.
+  started(activity),
+  completed(activity),
+  completed({ ...activity, id: 'v2', kind: 'interacted', model: null, reasoningEffort: null }),
   // A web search names its query only once done.
   started({ id: 'w1', type: 'webSearch', query: '', action: null }),
   completed({ id: 'w1', type: 'webSearch', query: 'codex app-server', action: { type: 'search', query: 'codex app-server', queries: null } }),
@@ -162,6 +168,8 @@ check('order', () => assert.deepEqual(lines, [
   'result m2 error',
   'use Task k1',
   'result k1',
+  'use Task v1',
+  'result v1',
   'use WebSearch w1',
   'result w1',
   `use TodoWrite ${planId}`,
@@ -215,7 +223,12 @@ check('toolResults', () => {
   assert.equal(result('m2').content, 'boom')
   assert.equal(result('k1').content, 't2: completed — All green')
   // A spawn's result says what the new agent runs on, for the routing recorder.
-  assert.deepEqual(out.find((m) => m.type === 'user' && m.message.content[0]?.tool_use_id === 'k1').tool_use_result, { status: 'completed', resolvedModel: 'gpt-5' })
+  assert.deepEqual(out.find((m) => m.type === 'user' && m.message.content[0]?.tool_use_id === 'k1').tool_use_result, { status: 'completed', resolvedModel: 'gpt-5', thread: 't2' })
+  // A v2 spawn's card names its task; its result what it runs on (QO-AC101).
+  assert.deepEqual(use('v1').input, { subagent_type: 'spawnAgent', description: 'spawnAgent · gpt-6 · implement_rework_login', agent_path: 'implement_rework_login', runtime: 'v2' })
+  assert.equal(result('v1').content, '')
+  assert.deepEqual(out.find((m) => m.type === 'user' && m.message.content[0]?.tool_use_id === 'v1').tool_use_result, { status: 'completed', resolvedModel: 'gpt-6', effort: 'medium', thread: 't3' })
+  assert.equal(use('v2'), undefined)
   assert.equal(result('w1').content, 'Searched the web for "codex app-server"')
   assert.equal(result('d1').content, 'hit')
 })
