@@ -10,12 +10,12 @@ import type { RunSessionCore } from './useRunSessionCore'
 import type { RunLog } from './useRunLog'
 
 type ContextCore = Pick<RunSessionCore, 'currentRun' | 'currentRunId' | 'session' | 'selection'
-  | 'modelOverride' | 'accountDefaults' | 'appSettings' | 'modelCatalog'>
+  | 'modelOverride' | 'accountDefaults' | 'appSettings' | 'modelCatalog' | 'codexHistory'>
 type ContextLog = Pick<RunLog, 'historyContextTokens' | 'historyContextStale' | 'historyModel'
-  | 'historyCacheTtlMs' | 'historyCodexContext' | 'viewingLogRunId'>
+  | 'historyCacheTtlMs' | 'viewingLogRunId'>
 
 export function useCodexContext(core: ContextCore, log: ContextLog) {
-  const { currentRun, currentRunId, session, selection, modelOverride, accountDefaults, appSettings, modelCatalog } = core
+  const { currentRun, currentRunId, session, selection, modelOverride, accountDefaults, appSettings, modelCatalog, codexHistory } = core
   const historyForRun = computed(() => !!currentRunId.value && log.viewingLogRunId.value === currentRunId.value)
   const metadata = computed(() => ({
     engine: selection.value?.engine || currentRun.value?.engine,
@@ -25,15 +25,15 @@ export function useCodexContext(core: ContextCore, log: ContextLog) {
     model: selection.value?.model || currentRun.value?.model || undefined,
   }))
   // A newly loaded tail is reconciled too, so a later pick compares with what was shown.
-  watch([metadata, session, historyForRun, log.historyCodexContext], ([choice, live, hasHistory]) => {
+  watch([metadata, session, historyForRun, codexHistory.state], ([choice, live, hasHistory]) => {
     if (live) live.codexContext = reconcileCodexContext(live.codexContext, choice)
-    if (hasHistory) log.historyCodexContext.value = reconcileCodexContext(log.historyCodexContext.value, choice)
+    if (hasHistory) codexHistory.state.value = reconcileCodexContext(codexHistory.state.value, choice)
   }, { immediate: true, flush: 'sync' })
 
   // One merged state for both engines: Codex reads its reading, Claude its reported window.
   const contextState = computed(() => {
     if (!currentRunId.value) return null
-    const history = historyForRun.value ? log.historyCodexContext.value : createCodexContext()
+    const history = historyForRun.value ? codexHistory.state.value : createCodexContext()
     const live = session.value?.codexContext
     const folded = live ? mergeCodexHistory(history, live) : history
     return reconcileCodexContext(folded, metadata.value)

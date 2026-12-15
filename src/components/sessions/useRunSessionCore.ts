@@ -37,6 +37,7 @@ import { composerDefaults } from '@/lib/composerChips'
 import { applyModeApplied, type ModeApplied } from '@/lib/appliedPermissionMode'
 import { useSessionRoot } from './useSessionRoot'
 import { useSeenWhileViewing } from './useSeenWhileViewing'
+import { useCodexHistory } from './useCodexHistory'
 
 export function useRunSessionCore() {
   const { t } = useI18n()
@@ -202,6 +203,8 @@ export function useRunSessionCore() {
   // Settled once the worktree was probed: only then are tabs rewritten under it.
   const { root: sessionRoot, settled: sessionRootSettled } =
     useSessionRoot(currentRun, computed(() => project.value?.path), currentStatus)
+  // The history pane's Codex context: the log loads it, the context meter reads it.
+  const codexHistory = useCodexHistory()
 
   // Sidebar/label text for a run: its title when set (sessions, or a PR inbox
   // review titled with its author); otherwise issue/PR show "#N".
@@ -223,7 +226,7 @@ export function useRunSessionCore() {
     accountDefaults, selection, selectModel, pickModel, modelOverride, loadedRunEngine, effectiveEngine, sessionDefaults,
     permissionMode, modePicks, currentRunId, currentRun, currentIsSession, session, liveEntries,
     liveOutputLines, liveHasStream, currentStatus, currentSessionId, runLabel, sessionRoot,
-    sessionRootSettled,
+    sessionRootSettled, codexHistory,
   }
 }
 

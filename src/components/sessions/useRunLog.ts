@@ -28,7 +28,6 @@ import type { RunSessionCore } from './useRunSessionCore'
 import { useLivePaging } from './useLivePaging'
 import { useHistoryPageBack } from './useHistoryPageBack'
 import { pageBackTo } from '@/lib/livePaging'
-import { useCodexHistory } from './useCodexHistory'
 
 /** Composer members the log reads before the composer exists. createRunSession
  * fills them in right after; they are only called once setup has finished. */
@@ -56,7 +55,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   const {
     t, route, router, runsStore, live, features, toast, confirm, projectId, activeRunId,
     currentRunId, currentIsSession, liveEntries, liveOutputLines, liveHasStream,
-    currentStatus, isSessionWindow,
+    currentStatus, isSessionWindow, codexHistory: codex,
   } = core
 
   // Open a worker session (from the conductor sidebar) IN-PLACE, replacing the main
@@ -109,7 +108,6 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   const historyLoading = ref(false)
   const historyToolIndex = new Map<string, number>()
   // Context-window state reconstructed from a persisted log (history view).
-  const codex = useCodexHistory()
   const historyContextTokens = ref(0)
   const historyContextStale = ref(false) // RT-09: figure predates a /compact
   const historyCacheTtlMs = ref<number | null>(null) // TR-07
@@ -1362,7 +1360,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
       // The user may have switched runs while this was in flight.
       if (!current() || viewingLogRunId.value !== runId) return
       const seedModel = modelFromPreamble(page.preamble)
-      const parsed = parseStreamLogWindow(page.records, { seedModel, contextSelection: codex.selection(meta) })
+      const parsed = codex.parse(page.records, seedModel, meta)
       if (codex.reload(parsed, live.get(runId)) || parsed.entries.length > 0) {
         historyToolIndex.clear()
         historyEntries.value = parsed.entries
@@ -1447,7 +1445,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
 
   return {
     openSession, popoutSession, outputEl, historyEl, sessionListEl, viewingLogRunId, viewingLog,
-    historyCodexContext: codex.state, historyEntries, historyHasStream, historyLoading, historyContextTokens, historyContextStale, historyCacheTtlMs, historyModel,
+    historyEntries, historyHasStream, historyLoading, historyContextTokens, historyContextStale, historyCacheTtlMs, historyModel,
     HISTORY_PAGE_STEP, historyHasMore, historyLoadingMore, historyHasMoreBelow, showEarlierHistory,
     showLaterHistory, inputContent, inputContentRunId, inputContentError, inputContentLoading,
     renderText, loadMarkdown, isViewingHistory, mentionedFileEntries, hasLiveOutput,

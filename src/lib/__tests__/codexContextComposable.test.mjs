@@ -64,17 +64,18 @@ function fixture({ run = {}, pick = {}, settings = {}, live } = {}) {
         return target[key]
       },
     }),
+    codexHistory: { state: shallowRef(createCodexContext()) },
   }
   const log = {
     historyContextTokens: ref(0), historyContextStale: ref(false), historyModel: ref(null), historyCacheTtlMs: ref(null),
-    historyCodexContext: shallowRef(createCodexContext()), viewingLogRunId: ref(null),
+    viewingLogRunId: ref(null),
   }
   return { meter: useCodexContext(core, log), core, log, runRow, selection, session, calls }
 }
 
 function openHistory(f, events) {
   f.log.viewingLogRunId.value = 'r1'
-  f.log.historyCodexContext.value = parseStreamLogWindow(events.map((e) => JSON.stringify(e)), {
+  f.core.codexHistory.state.value = parseStreamLogWindow(events.map((e) => JSON.stringify(e)), {
     contextSelection: { engine: 'codex', accountId: f.runRow.value.codex_account_id || undefined },
   }).codexContext
 }
@@ -166,7 +167,7 @@ test('a reopened Claude tail without an init keeps its window when the preamble 
   const tail = [C.usage('m-o', C.C3.tokens), C.result(), C.record(C.C3)]
   const parsed = parseStreamLogWindow(tail.map((e) => JSON.stringify(e)), { seedModel: C.SONNET, contextSelection: { engine: 'claude' } })
   f.log.historyModel.value = parsed.model
-  f.log.historyCodexContext.value = parsed.codexContext
+  f.core.codexHistory.state.value = parsed.codexContext
   assert.equal(parsed.model, C.SONNET)
   assert.deepEqual([f.meter.claudeLimit.value.limit, f.meter.claudeLimit.value.source], [1_000_000, 'session'])
 })

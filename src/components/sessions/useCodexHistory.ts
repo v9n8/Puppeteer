@@ -1,8 +1,10 @@
-// The Codex context-window state of the history pane, kept beside useRunLog so
-// the log loader only needs a few call sites. Rules: lib/codexContext.
+// The Codex context-window state of the history pane. The session core owns it
+// so the log loader writes it and the context meter reads it without either one
+// handing it to the other. Rules: lib/codexContext.
 
 import { shallowRef } from 'vue'
 import { createCodexContext, reloadCodexHistory, runContextSelection, type CodexContext } from '@/lib/codexContext'
+import { parseStreamLogWindow } from '@/lib/streamEvents'
 
 type HasCodexContext = { codexContext: CodexContext }
 
@@ -10,11 +12,14 @@ export function useCodexHistory() {
   const state = shallowRef(createCodexContext())
   return {
     state,
-    selection: runContextSelection,
     reset() {
       state.value = createCodexContext()
     },
-    /** Takes a log window read from disk; true when it carries Codex context itself. */
+    /** Parses a log window read from disk under its run's context selection. */
+    parse(records: string[], seedModel: string | null, run?: Parameters<typeof runContextSelection>[0]) {
+      return parseStreamLogWindow(records, { seedModel, contextSelection: runContextSelection(run) })
+    },
+    /** Takes a parsed log window; true when it carries Codex context itself. */
     reload({ codexContext: page }: HasCodexContext, live?: HasCodexContext): boolean {
       state.value = reloadCodexHistory(page, state.value, live?.codexContext)
       return !!page.engine || page.awaitingScope
