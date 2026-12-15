@@ -78,7 +78,9 @@ interface RunView {
   /** Context-window occupancy (tokens), mirrors the desktop context chip (SessionContextChip). */
   contextTokens: number
   codexContext: CodexContext
-  /** Model id from `system.init` — resolves the context-window limit. */
+  /** Model id from `system.init`. From a reconnect until its tail is folded, and after a tail
+   * with neither an init nor a reply, the Claude init model known before it — resolves the
+   * context-window limit. */
   model: string | null
   /** True once a per-message `assistant` usage set contextTokens this turn. */
   sawAssistantUsage: boolean
@@ -525,6 +527,11 @@ export function createRunStore() {
       run.historyBuffer = []
       run.historyDone = false
       // The phone saw nothing while the run was closed: the log decides the Claude window.
+      // Until it is folded, the window's model is the init model the phone knew; none after
+      // a Codex phase, an engine switch or a fork, which leave no Claude window (a Codex init's
+      // model is not it). A reply's model is not kept: a newer live reply must replace it.
+      const before = run.codexContext.claude
+      run.model = before === EMPTY_CLAUDE_WINDOW ? null : before.model ?? run.model
       run.codexContext = { ...run.codexContext, claude: EMPTY_CLAUDE_WINDOW }
     }
     run.historyBuffer.push(...lines)
@@ -539,12 +546,14 @@ export function createRunStore() {
       run.codexContext = mergeCodexHistory(parsed.codexContext, run.codexContext)
       // Claude context occupancy + model come folded from the parser.
       run.contextTokens = parsed.contextTokens
-      // A reconnect tail may start after the run's init: the model the phone knew still scopes the measurement.
-      const known = run.model
-      run.model = parsed.model
+      // A Claude init seen live during the load is newer than the tail's own. A reply
+      // stays in the window state, where a newer live reply replaces it; the stored model
+      // would outrank that reply. Neither: the model the phone knew (set at the reset).
+      const claude = run.codexContext.claude
+      run.model = claude.model ?? parsed.model ?? (claude.reply ? null : run.model)
       run.sawAssistantUsage = parsed.contextTokens > 0
       // The log's post-compact measurement, unless the live state moved to another model.
-      const measured = measuredAfterCompact(run.codexContext.claude, parsed.model ?? known)
+      const measured = measuredAfterCompact(claude, run.model)
       if (measured) run.contextTokens = measured
       // Usage badge = the last result entry in history.
       const lastResult = [...parsed.entries].reverse().find((e) => e.kind === 'result')

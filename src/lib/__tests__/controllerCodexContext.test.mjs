@@ -324,12 +324,82 @@ test('a tail that starts at /compact keeps its measurement until a live init for
   assert.deepEqual(claudeShown(store), { tokens: 0, limit: 200_000, source: 'estimate' })
 })
 
-test('a reconnect tail without an init does not show another model\'s measurement on the run the phone knew', () => {
+test('a reconnect tail without an init keeps the model the phone knew for the window', () => {
   const store = claudeStore()
   store.apply(history('c1', [C.init('sess-1', C.OPUS), C.usage('m-o', 30_000, C.OPUS), C.result()]))
   store.apply(stream('c1', C.init('sess-1', C.OPUS)))
-  // The reconnect tail starts after the Opus init; its record names Sonnet.
-  store.apply(history('c1', [C.compact(C.POST_COMPACT), C.compactResult(), C.record(C.C4, { totalTokens: C.MEASURED })]))
+  // The reconnect tail starts after the Opus init; its record names Sonnet. It comes in two batches.
+  store.apply(history('c1', [C.compact(C.POST_COMPACT)], false))
+  store.apply(history('c1', [C.compactResult(), C.record(C.C4, { totalTokens: C.MEASURED })]))
+  assert.equal(store.state.runs.c1.model, C.OPUS)
+  assert.deepEqual(claudeShown(store), { tokens: C.POST_COMPACT, limit: 200_000, source: 'estimate' })
+  // A live init for the same model keeps the log's figure: the Sonnet measurement was never shown.
+  store.apply(stream('c1', C.init('sess-1', C.OPUS)))
+  assert.deepEqual(claudeShown(store), { tokens: C.POST_COMPACT, limit: 200_000, source: 'estimate' })
+  store.apply(stream('c1', C.usage('m-o2', 31_000, C.OPUS)))
+  assert.equal(claudeShown(store).tokens, 31_000)
+})
+
+test('a reconnect tail\'s newest reply names the model over the one the phone knew', () => {
+  const store = claudeStore()
+  store.apply(history('c1', [C.init('sess-1', C.OPUS), C.usage('m-o', 30_000, C.OPUS), C.result()]))
+  store.apply(stream('c1', C.init('sess-1', C.OPUS)))
+  // The run moved to Sonnet while the phone was away; the tail starts after that init.
+  const tail = [C.usage('m-s', 40_000, C.SONNET), C.result(), C.compact(C.POST_COMPACT), C.compactResult(), C.record(C.C4, { totalTokens: C.MEASURED })]
+  store.apply(history('c1', tail))
   assert.equal(store.state.runs.c1.model, null)
-  assert.equal(claudeShown(store).tokens, C.POST_COMPACT)
+  assert.deepEqual(claudeShown(store), { tokens: C.MEASURED, limit: 200_000, source: 'session' })
+})
+
+test('a newer live reply moves the window off a reconnect tail\'s reply model', () => {
+  const store = claudeStore()
+  store.apply(history('c1', [C.init('sess-1', C.OPUS), C.usage('m-o', 30_000, C.OPUS), C.result()]))
+  store.apply(stream('c1', C.init('sess-1', C.OPUS)))
+  store.apply(history('c1', [C.usage('m-s', 40_000, C.SONNET), C.result(), C.record(C.C4)]))
+  assert.deepEqual(claudeShown(store), { tokens: 40_000, limit: 200_000, source: 'session' })
+  // An Opus reply without an init: Sonnet's window is not shown as measured for it.
+  store.apply(stream('c1', C.usage('m-o2', 50_000, C.OPUS)))
+  assert.deepEqual(claudeShown(store), { tokens: 50_000, limit: 200_000, source: 'estimate' })
+})
+
+test('a second reconnect does not keep the first tail\'s reply model over a newer live reply', () => {
+  const store = claudeStore()
+  store.apply(history('c1', [C.init('sess-1', C.OPUS), C.usage('m-o', 30_000, C.OPUS), C.result()]))
+  store.apply(stream('c1', C.init('sess-1', C.OPUS)))
+  store.apply(history('c1', [C.usage('m-s', 40_000, C.SONNET), C.result(), C.record(C.C4)]))
+  // The second tail holds neither an init nor a reply.
+  store.apply(history('c1', [C.record(C.C4)]))
+  assert.equal(store.state.runs.c1.model, null)
+  store.apply(stream('c1', C.usage('m-o2', 50_000, C.OPUS)))
+  assert.deepEqual(claudeShown(store), { tokens: 50_000, limit: 200_000, source: 'estimate' })
+})
+
+test('a live init while the reconnect tail loads names the model over the tail\'s own', () => {
+  const store = claudeStore()
+  store.apply(history('c1', [C.init('sess-1', C.OPUS), C.usage('m-o', 30_000, C.OPUS), C.result()]))
+  // Over the tail's reply.
+  store.apply(history('c1', [C.usage('m-s', 40_000, C.SONNET)], false))
+  store.apply(stream('c1', C.init('sess-1', C.OPUS)))
+  store.apply(history('c1', [C.result()]))
+  assert.equal(store.state.runs.c1.model, C.OPUS)
+  // Over the tail's init.
+  store.apply(history('c1', [C.init('sess-1', C.OPUS), C.usage('m-o', 30_000, C.OPUS)], false))
+  store.apply(stream('c1', C.init('sess-1', C.SONNET)))
+  store.apply(history('c1', [C.result()]))
+  assert.equal(store.state.runs.c1.model, C.SONNET)
+})
+
+test('a reconnect tail after a switch from Codex keeps no Codex model for the Claude window', () => {
+  const store = createRunStore()
+  store.apply(frame({ kind: 'run_list', runs: [runRow('c1', 'codex', 'running')] }))
+  // A Codex model whose name estimate (272k) differs from Claude's.
+  const codex = 'gpt-5.5-codex'
+  store.apply(meta('c1', { engine: 'codex', model: codex, permission_mode: '' }))
+  store.apply(history('c1', [init('s1', 'th1', codex), result(5)]))
+  store.apply(stream('c1', init('s1', 'th1', codex)))
+  store.apply(frame({ kind: 'run_list', runs: [runRow('c1', 'claude', 'running')] }))
+  store.apply(meta('c1', { engine: 'claude', model: 'opus', permission_mode: '' }))
+  store.apply(history('c1', [C.compact(C.POST_COMPACT), C.compactResult()]))
+  assert.equal(store.state.runs.c1.model, null)
+  assert.deepEqual(claudeShown(store), { tokens: C.POST_COMPACT, limit: 200_000, source: 'estimate' })
 })
