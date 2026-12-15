@@ -1191,7 +1191,10 @@ function onServerMessage(msg) {
   // response to one of our RPC requests
   if (msg.id != null && ('result' in msg || 'error' in msg)) {
     const waiter = pending.get(msg.id)
-    if (waiter) { pending.delete(msg.id); clearTimeout(waiter.timer); waiter.started?.(msg); waiter.resolve(msg) }
+    if (waiter) { pending.delete(msg.id); clearTimeout(waiter.timer); waiter.resolve(msg) }
+    // A held completion ends the turn at its reply.
+    const p = waiter?.started?.(msg)
+    if (p && !modelFallback.retry(p)) terminals.atTurnEnd(() => endTurn(p))
     return
   }
 
@@ -1692,8 +1695,9 @@ async function startTurn(text, images, state, again, mode, started) {
   currentTurn = thisTurn
   const res = await starting
   // The reply names the turn too (for a codex that sends no turn/started),
-  // unless the turn is already over by now.
+  // unless the turn is over: a refusal then has nothing to end.
   if (currentTurn === thisTurn && !turnUsageId) turnUsageId = res?.result?.turn?.id ?? null
+  if (res?.error && currentTurn !== thisTurn) return
   if (res?.error || res?.notice) context.cancel()
   if (again && res?.error) return verify.refused(res.error), endTurn({})
   if (res?.error || res?.notice) {
@@ -1737,8 +1741,8 @@ async function steerTurn(text, images, id) {
 // a timeout is only logged, it never ends the session.
 async function interruptTurn() {
   if (modelFallback.cancel()) return terminals.atTurnEnd(() => endTurn({ turn: { status: 'interrupted' } }))
-  const turnId = (await currentTurn) ?? turnUsageId
-  if (!threadId || !turnId) return
+  const turn = currentTurn, turnId = (await turn) ?? turnUsageId
+  if (!threadId || !turnId || currentTurn !== turn) return
   try {
     rpcResult(await request('turn/interrupt', { threadId, turnId }), 'turn/interrupt')
   } catch (e) {

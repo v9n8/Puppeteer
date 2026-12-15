@@ -95,12 +95,12 @@ function handleUsage(message) {
   } else if (message.method === 'turn/start') {
     const n = usageTurn++
     const script = usageScript.turns[n] || {}
+    for (const msg of script.before || []) send({ jsonrpc: '2.0', ...msg })
     if (script.fail) {
       send({ jsonrpc: '2.0', id: message.id, error: { code: -32600, message: 'bad input' } })
       return
     }
     const turn = script.idless ? {} : { id: `turn-${n}` }
-    for (const msg of script.before || []) send({ jsonrpc: '2.0', ...msg })
     send({ jsonrpc: '2.0', id: message.id, result: { turn } })
     if (n === 0 && usageScript.replay && usageScript.replayLate) replayUsage()
     if (script.everyMs) {

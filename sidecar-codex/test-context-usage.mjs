@@ -237,12 +237,28 @@ const staleCompactUsage = await runSidecar('slash-stale-usage', [
 assert.deepEqual(staleCompactUsage.order, [scope('old'), ['old', 'compact_boundary', undefined, undefined],
   'result'])
 // Before the reply, a completion naming another turn than turn/started bound
-// still ends the turn (it may be ours, the bound one stale), but only once.
+// may be ours (the bound turn stale) or a stale one: it waits for the reply.
+// The reply names the bound turn: the completion was stale, the turn goes on.
 const foreignEnd = await runSidecar('foreign-completion', { turns: [{
-  immediate: true, before: [event('turn/started', { turn: { id: t } }), event('turn/completed', { turn: { id: 'old' } })],
+  immediate: true, before: [event('turn/started', { turn: { id: t } }),
+    event('thread/tokenUsage/updated', { tokenUsage: { last: { totalTokens: 33 } } }),
+    event('turn/completed', { turn: { id: 'old' } })],
   updates: [{ last: { totalTokens: 44 } }],
 }] })
-assert.deepEqual(foreignEnd.order, [scope(t), 'result'])
+assert.deepEqual(foreignEnd.order, [scope(t), sample(t, 33), sample(t, 44), 'result'])
+// The reply names the completed turn: the binding was stale, the turn is over.
+const heldEnd = await runSidecar('held-completion', { turns: [{
+  immediate: true, skipCompleted: true, before: [event('turn/started', { turn: { id: 'old' } }),
+    event('thread/tokenUsage/updated', { turnId: 'old', tokenUsage: { last: { totalTokens: 777 } } }),
+    event('turn/completed', { turn: { id: t } })],
+  updates: [{ last: { totalTokens: 44 } }],
+}] }, { resume: true })
+assert.deepEqual(heldEnd.order, [scope('old'), scope(t), 'result'])
+// A refused start tells nothing: the held completion ends the attempt.
+const heldRefused = await runSidecar('held-completion-refused', { turns: [{
+  fail: true, before: [event('turn/started', { turn: { id: t } }), event('turn/completed', { turn: { id: 'old' } })],
+}] })
+assert.deepEqual(heldRefused.order, [scope(t), 'result'])
 const staleEnd = await runSidecar('stale-completion', { turns: [{
   immediate: true, before: [event('turn/started', { turn: { id: 'old' } }), event('turn/completed', { turn: { id: 'old' } })],
   updates: [{ last: { totalTokens: 44 } }],
@@ -278,7 +294,7 @@ const staleItemEnd = await runSidecar('stale-item-completion', { turns: [{
     event('turn/completed', { turn: { id: t } })],
   updates: [{ last: { totalTokens: 44 } }],
 }] }, { resume: true })
-assert.deepEqual(staleItemEnd.order, [scope('old'), 'result'])
+assert.deepEqual(staleItemEnd.order, [scope('old'), scope(t), 'result'])
 // A /compact reading that comes before thread/compacted names its turn still
 // counts, after the boundary.
 const usageFirst = await runSidecar('slash-usage-first', [

@@ -29,7 +29,7 @@ export function createContextUsage(out) {
   let currentReply = null
   let accepted = false
   let threadId, turnId, model, own
-  let compact, held, waiting, early
+  let compact, held, waiting, early, deferred, naming
   const retired = new Set()
 
   // A turn bound from turn/started or thread/compacted before a reply named it
@@ -85,6 +85,20 @@ export function createContextUsage(out) {
     compact.done = true
   }
 
+  // A turn/completed that ends the attempt; returns its params.
+  function end(p) {
+    const id = turnOf(p)
+    const mine = matches(p, true)
+    // A /compact attempt compacted the thread even if its completion names
+    // another turn: an unfinished compaction still gets its boundary.
+    if ((mine || own === null) && compact && !compact.done) boundary()
+    settle(mine && own === null, own === null)
+    if (turnId) retired.add(turnId)
+    if (id != null) retired.add(id)
+    currentReply = null
+    return p
+  }
+
   return {
     streamId,
     get model() { return model },
@@ -96,15 +110,26 @@ export function createContextUsage(out) {
       compact = early = null
       held = []
       waiting = []
+      deferred = []
+      naming = method === 'turn/start'
       threadId = params.threadId
       model = text(params.model) || text(params.collaborationMode?.settings?.model) || text(initialized)
+      // Returns the params of a held turn/completed that the reply shows ended
+      // the attempt: the caller ends the turn with them.
       const reply = (msg) => {
-        if (msg.error) return
-        const id = turnOf(msg.result ?? {})
+        const id = msg.error ? null : turnOf(msg.result ?? {})
         // A reply after its attempt ended (a completion came first) names a
         // turn that is over: its own completion must not end another.
         if (currentReply !== reply) {
           if (id) retired.add(id)
+          return
+        }
+        // A refused start, or one whose reply names no turn, cannot tell which
+        // turn a held completion was: it ends the attempt, as unheld it would have.
+        if (!id && deferred.length) return end(deferred[0])
+        if (msg.error) {
+          // No reply is left to tell a later completion by: it ends the turn.
+          naming = false
           return
         }
         accepted = true
@@ -120,6 +145,9 @@ export function createContextUsage(out) {
         }
         settle(turnId === own)
         bind(own)
+        const ended = deferred.find((p) => turnOf(p) === own)
+        deferred = []
+        if (ended) return end(ended)
       }
       currentReply = reply
       return reply
@@ -160,18 +188,18 @@ export function createContextUsage(out) {
     // measured is dropped, and its id retired so it cannot end a turn twice.
     // Only an attempt whose reply named no turn is confirmed by its completion:
     // a turn/start one waits for its reply, even if the bound turn ends first.
+    // Before a turn/start reply, a completion naming another turn than the bound
+    // one is either the attempt's own (the binding stale) or a stale one: it is
+    // held, and the reply decides (see start).
     complete(p) {
       const id = turnOf(p)
       const current = !!currentReply && (turnId === id || own === id)
       if (id != null && !current && (retired.has(id) || own)) return false
-      const mine = matches(p, true)
-      // A /compact attempt compacted the thread even if its completion names
-      // another turn: an unfinished compaction still gets its boundary.
-      if ((mine || own === null) && compact && !compact.done) boundary()
-      settle(mine && own === null, own === null)
-      if (turnId) retired.add(turnId)
-      if (id != null) retired.add(id)
-      currentReply = null
+      if (naming && own === undefined && currentReply && id != null && turnId != null && !current) {
+        deferred.push(p)
+        return false
+      }
+      end(p)
       return true
     },
     cancel() { currentReply = null },
