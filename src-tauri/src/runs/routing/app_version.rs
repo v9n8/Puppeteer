@@ -6,10 +6,15 @@
 //! "Once" = a `source = 'app'` row exists, not "the table still has the old
 //! floors": the content rule would undo a later "Go back to this version" at
 //! every startup.
+//!
+//! The Codex section (QO-FR08-09) arrives the same way, once = no version's
+//! table has one yet. It needs the live Codex list (its floor is the head of
+//! it), so with no list it waits for a later startup.
 
-use super::policy::KindRule;
+use super::codex_ladder::{self, Rung};
+use super::policy::{CodexTier, KindRule};
 use super::tier::{Effort, Model, Tier};
-use super::update::{self, Change};
+use super::update::{self, Change, CodexMove};
 use crate::db::Db;
 
 /// The kinds whose work must not drop below Opus (QO-FR08-01). Accepted cost:
@@ -33,9 +38,9 @@ pub fn with_app_floor(table: &[KindRule]) -> (Vec<KindRule>, Vec<Change>) {
             if !FLOOR_KINDS.contains(&rule.kind.as_str()) {
                 return rule.clone();
             }
-            let next = KindRule { kind: rule.kind.clone(), tier: raise(rule.tier), floor: raise(rule.floor).or(Some(floor)) };
+            let next = KindRule { tier: raise(rule.tier), floor: raise(rule.floor).or(Some(floor)), ..rule.clone() };
             if next != *rule {
-                changes.push(Change { kind: rule.kind.clone(), from: rule.tier, to: next.tier, basis: None, floor: next.floor });
+                changes.push(Change { kind: rule.kind.clone(), from: rule.tier, to: next.tier, basis: None, floor: next.floor, codex: None });
             }
             next
         })
@@ -43,20 +48,61 @@ pub fn with_app_floor(table: &[KindRule]) -> (Vec<KindRule>, Vec<Change>) {
     (table, changes)
 }
 
-/// Make the app version when none exists yet; returns the version made. The
-/// user hears of it like an automatic update (the pending notice).
+/// Pure: `table` with a Codex tier at the Codex floor on the [`FLOOR_KINDS`]
+/// that have none (the only kinds with a Codex tier: from the floor it can
+/// only go up), and one change per kind seeded. Nothing when `list` gives no
+/// floor.
+pub fn with_codex_floor(table: &[KindRule], list: &[Rung]) -> (Vec<KindRule>, Vec<Change>) {
+    let Some((model, effort)) = codex_ladder::floor(list) else { return (table.to_vec(), Vec::new()) };
+    let seed = CodexTier { model, effort };
+    let mut changes = Vec::new();
+    let table = table
+        .iter()
+        .map(|rule| {
+            if !FLOOR_KINDS.contains(&rule.kind.as_str()) || rule.codex.is_some() {
+                return rule.clone();
+            }
+            let codex = Some(CodexMove { from: None, to: Some(seed.clone()) });
+            changes.push(Change { kind: rule.kind.clone(), from: None, to: None, basis: None, floor: None, codex });
+            KindRule { codex: Some(seed.clone()), ..rule.clone() }
+        })
+        .collect();
+    (table, changes)
+}
+
+async fn exists(db: &Db, query: &str) -> Result<bool, String> {
+    sqlx::query_scalar(query).fetch_one(db).await.map_err(|e| e.to_string())
+}
+
+/// Make the app version when none exists yet, or a Codex section when no
+/// version has one and the live Codex list is known; returns the version made.
+/// The user hears of it like an automatic update (the pending notice).
 pub async fn ensure_app_version(db: &Db) -> Result<Option<i64>, String> {
+    let list = Rung::from_options(&crate::commands::models::active_discovered_models(db).await);
+    ensure_with(db, &list).await
+}
+
+async fn ensure_with(db: &Db, list: &[Rung]) -> Result<Option<i64>, String> {
     let _one_at_a_time = update::LOCK.lock().await;
-    let made: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM routing_policies WHERE source = 'app')")
-        .fetch_one(db)
-        .await
-        .map_err(|e| e.to_string())?;
-    if made {
+    let floors_made = exists(db, "SELECT EXISTS (SELECT 1 FROM routing_policies WHERE source = 'app')").await?;
+    // `codex` is written only for a kind that has a Codex tier.
+    let codex_made = exists(db, r#"SELECT EXISTS (SELECT 1 FROM routing_policies WHERE table_json LIKE '%"codex":%')"#).await?;
+    if floors_made && codex_made {
         return Ok(None);
     }
     let (_, current) = update::current_table(db).await?;
-    let (table, changes) = with_app_floor(&current);
-    // Made even with no floor to move: the version brings rules 5–6.
+    let (table, mut changes) = if floors_made { (current, Vec::new()) } else { with_app_floor(&current) };
+    let (table, seeded) = if codex_made { (table, Vec::new()) } else { with_codex_floor(&table, list) };
+    if floors_made && seeded.is_empty() {
+        return Ok(None);
+    }
+    for seed in seeded {
+        match changes.iter_mut().find(|c| c.kind == seed.kind) {
+            Some(change) => change.codex = seed.codex,
+            None => changes.push(seed),
+        }
+    }
+    // The first one is made even with no floor to move: it brings rules 5–6.
     let version = update::create_version(db, "app", &table, &changes).await?;
     crate::commands::settings::set_setting(db, update::NOTICE_SETTING, &version.to_string()).await?;
     Ok(Some(version))
@@ -116,7 +162,7 @@ mod tests {
         let tier = Some(Tier::new(Opus, Medium));
         assert_eq!(
             notice.changes,
-            FLOOR_KINDS.map(|kind| Change { kind: kind.into(), from: tier, to: tier, basis: None, floor }).to_vec()
+            FLOOR_KINDS.map(|kind| Change { kind: kind.into(), from: tier, to: tier, basis: None, floor, codex: None }).to_vec()
         );
 
         // A second startup.
@@ -149,6 +195,71 @@ mod tests {
         update::revert(&db, 1).await.unwrap();
         assert_eq!(ensure_app_version(&db).await.unwrap(), None, "the user went back: no new app version");
         assert_eq!(versions(&db).await.last(), Some(&(4, "revert".to_string())));
+    }
+
+    fn list() -> Vec<Rung> {
+        let all = ["low", "medium", "high", "xhigh"].map(String::from).to_vec();
+        vec![Rung { slug: "gpt-head".into(), efforts: all.clone() }, Rung { slug: "gpt-mini".into(), efforts: all }]
+    }
+
+    fn codex_of(table: &[KindRule]) -> Vec<(&str, Option<&CodexTier>)> {
+        table.iter().map(|r| (r.kind.as_str(), r.codex.as_ref())).collect()
+    }
+
+    /// QO-FR08-09: on a first startup with the Codex list known, the one app
+    /// version also seeds `implement` / `review` / `plan` at the Codex floor
+    /// (the head at `medium`), with its Codex text; nothing more after.
+    #[tokio::test]
+    async fn the_app_version_seeds_the_codex_floor_once() {
+        let db = db().await;
+        assert_eq!(ensure_with(&db, &list()).await.unwrap(), Some(2));
+        let v2 = table_of(&db, 2).await;
+        let head = CodexTier { model: "gpt-head".into(), effort: "medium".into() };
+        for kind in FLOOR_KINDS {
+            assert_eq!(rule(&v2, kind).codex.as_ref(), Some(&head), "{kind}");
+            assert_eq!(rule(&v2, kind).floor, Some(Tier::new(Opus, Medium)), "{kind}");
+        }
+        assert!(codex_of(&v2).iter().filter(|(k, _)| !FLOOR_KINDS.contains(k)).all(|(_, c)| c.is_none()));
+        let codex_text = policy::codex_text_of(&db, 2).await.unwrap();
+        assert!(codex_text.contains("- implement: gpt-head / medium
+"), "{codex_text}");
+        assert!(policy::text_of(&db, 2).await.unwrap().contains("7. For a Codex worker"));
+        let notice = update::take_notice(&db).await.unwrap().unwrap();
+        let implement = notice.changes.iter().find(|c| c.kind == "implement").unwrap();
+        assert_eq!((implement.floor, implement.codex.clone()), (
+            Some(Tier::new(Opus, Medium)),
+            Some(CodexMove { from: None, to: Some(head) })
+        ));
+        assert_eq!(notice.changes.len(), 3, "one change per kind");
+        assert_eq!(ensure_with(&db, &list()).await.unwrap(), None);
+        assert_eq!(versions(&db).await.len(), 2);
+    }
+
+    /// With no Codex list the floors come first; the Codex section waits for a
+    /// startup that knows the list, then comes once; a revert to a version
+    /// without it is kept.
+    #[tokio::test]
+    async fn the_codex_section_waits_for_the_list_and_comes_once() {
+        let db = db().await;
+        assert_eq!(ensure_with(&db, &[]).await.unwrap(), Some(2));
+        assert!(codex_of(&table_of(&db, 2).await).iter().all(|(_, c)| c.is_none()));
+        assert_eq!(policy::codex_text_of(&db, 2).await, None);
+        assert_eq!(ensure_with(&db, &[]).await.unwrap(), None, "still no list: retried later");
+        update::take_notice(&db).await.unwrap();
+
+        assert_eq!(ensure_with(&db, &list()).await.unwrap(), Some(3));
+        assert_eq!(versions(&db).await.last(), Some(&(3, "app".to_string())));
+        let (v2, v3) = (table_of(&db, 2).await, table_of(&db, 3).await);
+        for kind in FLOOR_KINDS {
+            assert_eq!(rule(&v3, kind).floor, rule(&v2, kind).floor, "{kind}: floors kept");
+            assert!(rule(&v3, kind).codex.is_some(), "{kind}");
+        }
+        let changes = update::take_notice(&db).await.unwrap().unwrap().changes;
+        assert!(changes.iter().all(|c| c.codex.is_some() && c.from.is_none() && c.floor.is_none()), "only the Codex section");
+
+        update::revert(&db, 2).await.unwrap();
+        assert_eq!(ensure_with(&db, &list()).await.unwrap(), None, "the user went back: no new Codex section");
+        assert_eq!(versions(&db).await.len(), 4);
     }
 
     #[test]

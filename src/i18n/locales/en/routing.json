@@ -3,7 +3,7 @@
   "hint": "How sessions pick a model and effort for the work they hand to sub-agents and workers. New sessions read a short routing policy; the app records each choice and how it ended.",
   "switches": {
     "policy": "Use the routing policy in new sessions",
-    "policyHint": "New Claude sessions get the current policy in their system prompt and set a model and effort for each task kind. Sessions already open keep what they started with.",
+    "policyHint": "New Claude sessions get the current policy in their system prompt, and new Codex sessions in their instructions once the policy has a Codex section; they set a model and effort for each task kind. Sessions already open keep what they started with.",
     "escalation": "Retry a failed worker once on a stronger model",
     "escalationHint": "When a worker ends with a failed check, the app runs it once more one tier up before waking its session. Never more than once per task.",
     "autoUpdate": "Update the policy automatically",
@@ -16,6 +16,7 @@
     "empty": "No delegated work recorded in this period.",
     "adoption": "Agent calls in sessions with a policy: {calls}. With a model: {model} · with an effort: {effort} · with both: {both}.",
     "columns": {
+      "engine": "Engine",
       "kind": "Task kind",
       "model": "Model",
       "effort": "Effort",

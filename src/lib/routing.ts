@@ -13,8 +13,10 @@ export type RoutingSwitch = (typeof ROUTING_SWITCHES)[number]
 export const ROUTING_PERIODS = [7, 30] as const
 export type RoutingPeriod = (typeof ROUTING_PERIODS)[number]
 
-/** One line of the report: a task kind on one tier. */
+/** One line of the report: a task kind on one tier of one engine. */
 export interface RoutingGroup {
+  /** `claude` | `codex`; Claude's lines come first. */
+  engine: string
   task_kind: string
   /** Model family (or id); empty = not known. */
   model: string
@@ -56,6 +58,7 @@ export function percent(part: number, whole: number): string {
 
 /** The cells of one table line, in the column order of the section. */
 export interface RoutingReportCells {
+  engine: string
   kind: string
   model: string
   effort: string
@@ -74,6 +77,7 @@ export interface RoutingReportCells {
  */
 export function routingReportCells(g: RoutingGroup): RoutingReportCells {
   return {
+    engine: g.engine,
     kind: g.task_kind,
     model: g.model || '—',
     effort: g.effort || '—',
@@ -111,14 +115,23 @@ export interface RoutingBasis {
   objective_successes: number
 }
 
+/** A move of a kind's Codex tier (model slug, effort); null = none. */
+export interface RoutingCodexMove {
+  from: RoutingTier | null
+  to: RoutingTier | null
+}
+
 /** One task kind's move; `basis` is null for a version made by going back or by the app. */
 export interface RoutingChange {
   kind: string
+  /** The Claude tier; both null when only the Codex tier moved. */
   from: RoutingTier | null
   to: RoutingTier | null
   basis: RoutingBasis | null
-  /** The kind's new floor, when the move set one (the app version). */
+  /** The kind's new floor, when the move set one (the app version, going back). */
   floor?: RoutingTier | null
+  /** The kind's Codex tier moved. */
+  codex?: RoutingCodexMove | null
 }
 
 export interface RoutingPolicyVersion {
@@ -168,15 +181,26 @@ export function tierText(tier: RoutingTier | null): string {
   return tier ? `${tier.model}/${tier.effort}` : '—'
 }
 
-/**
- * `test: sonnet/medium → sonnet/low`; a new floor reads `implement ≥ opus/medium`,
- * after the move when the tier moved too.
- */
-export function changeText(c: RoutingChange): string {
+/** The Claude part of a move; null when only the Codex tier moved. */
+function claudeChangeText(c: RoutingChange): string | null {
+  const moved = tierText(c.from) !== tierText(c.to)
+  if (c.codex && !moved && !c.floor) return null
   const move = `${c.kind}: ${tierText(c.from)} → ${tierText(c.to)}`
   if (!c.floor) return move
   const floor = `≥ ${tierText(c.floor)}`
-  return tierText(c.from) === tierText(c.to) ? `${c.kind} ${floor}` : `${move}, ${floor}`
+  return moved ? `${move}, ${floor}` : `${c.kind} ${floor}`
+}
+
+/**
+ * `test: sonnet/medium → sonnet/low`; a new floor reads `implement ≥ opus/medium`,
+ * after the move when the tier moved too; a Codex move reads
+ * `implement (codex): gpt-5/medium → gpt-5/high`, after the Claude part when both moved.
+ */
+export function changeText(c: RoutingChange): string {
+  const claude = claudeChangeText(c)
+  if (!c.codex) return claude ?? ''
+  const codex = `${tierText(c.codex.from)} → ${tierText(c.codex.to)}`
+  return claude ? `${claude}, codex ${codex}` : `${c.kind} (codex): ${codex}`
 }
 
 /** The `{summary}` of the update toast: every move, `; ` between. */

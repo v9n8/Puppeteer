@@ -6,7 +6,8 @@
 
 use serde::Serialize;
 
-use super::tier::{Effort, Model};
+use super::codex_ladder;
+use super::tier::{Effort, Model, Tier};
 use crate::conductor::defaults::TASK_KINDS;
 use crate::db::Db;
 
@@ -30,10 +31,17 @@ pub struct DecisionRow {
     pub reworked: i64,
     /// The user's rating, -1 | 1.
     pub feedback: Option<i64>,
+    /// The engine the work ran on, `claude` | `codex` (see [`ROW_COLUMNS`]).
+    pub engine: String,
 }
 
+/// `engine` is not stored on the row: a worker row's `run_id` is its conductor,
+/// which may run on the other engine, so a worker takes its own run's engine
+/// and anything else its run's. A run no longer there counts as Claude.
 pub const ROW_COLUMNS: &str = "kind, decided_by, task_kind, requested_model, resolved_model, requested_effort, \
-     status, verification, total_tokens, escalated, policy_version, judged, reworked, feedback";
+     status, verification, total_tokens, escalated, policy_version, judged, reworked, feedback, \
+     COALESCE((SELECT runs.engine FROM runs WHERE runs.id = CASE WHEN routing_decisions.kind = 'worker' \
+     THEN routing_decisions.worker_run_id ELSE routing_decisions.run_id END), 'claude') AS engine";
 
 /// How a row counts. Only a strong signal counts (QO-FR08-02); `objective`
 /// says the success was confirmed by someone other than the work itself (a
@@ -89,17 +97,33 @@ pub fn model_label(row: &DecisionRow) -> String {
     }
 }
 
-/// The row's tier on the routing ladder, when both its model family and a
-/// routed effort are known.
-pub fn row_tier(row: &DecisionRow) -> Option<(Model, Effort)> {
-    let model = Model::family(&model_label(row))?;
-    let effort = Effort::parse(non_empty(row.requested_effort.as_deref())?)?;
-    Some((model, effort))
+/// A tier on one engine's ladder: a Claude family and effort, or a Codex model
+/// slug and an effort of [`codex_ladder::LEVELS`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum TierKey {
+    Claude(Tier),
+    Codex { model: String, effort: String },
 }
 
-/// One line of the report: a task kind on one tier.
+/// The row's tier on its engine's ladder, when both parts are known. Claude:
+/// the model family and a routed effort. Codex: the model that ran (else the
+/// one asked for) as stored, and an effort a Codex run takes.
+pub fn row_tier(row: &DecisionRow) -> Option<TierKey> {
+    let effort = non_empty(row.requested_effort.as_deref())?;
+    if row.engine == "codex" {
+        let model = non_empty(row.resolved_model.as_deref()).or(non_empty(row.requested_model.as_deref()))?;
+        let effort = codex_ladder::LEVELS.iter().find(|l| **l == effort)?;
+        return Some(TierKey::Codex { model: model.to_string(), effort: effort.to_string() });
+    }
+    let model = Model::family(&model_label(row))?;
+    Some(TierKey::Claude(Tier::new(model, Effort::parse(effort)?)))
+}
+
+/// One line of the report: a task kind on one tier of one engine.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Group {
+    /// `claude` | `codex`.
+    pub engine: String,
     pub task_kind: String,
     /// Model family (or id); `""` = not known.
     pub model: String,
@@ -135,6 +159,15 @@ pub struct Report {
     pub adoption: Adoption,
 }
 
+/// Claude first, then Codex, then any other engine by name.
+fn engine_rank(engine: &str) -> u8 {
+    match engine {
+        "claude" => 0,
+        "codex" => 1,
+        _ => 2,
+    }
+}
+
 fn kind_rank(kind: &str) -> usize {
     TASK_KINDS.iter().position(|k| *k == kind).unwrap_or(TASK_KINDS.len())
 }
@@ -153,8 +186,9 @@ fn effort_rank(effort: &str) -> u8 {
     Effort::parse(effort).map_or(if effort.is_empty() { 4 } else { 3 }, |e| e as u8)
 }
 
-/// Pure: the report of `rows` (already cut to the period). Groups go in the
-/// task kinds' order, then the tier from cheapest; unknown parts last.
+/// Pure: the report of `rows` (already cut to the period). Groups go by
+/// engine (Claude first), then in the task kinds' order, then the tier from
+/// cheapest; unknown parts last.
 pub fn build(rows: &[DecisionRow], days: u32) -> Report {
     let mut groups: Vec<Group> = Vec::new();
     let mut tokens: Vec<(u64, u64)> = Vec::new();
@@ -162,10 +196,14 @@ pub fn build(rows: &[DecisionRow], days: u32) -> Report {
     for row in rows {
         let model = model_label(row);
         let effort = non_empty(row.requested_effort.as_deref()).unwrap_or_default().to_string();
-        let at = match groups.iter().position(|g| g.task_kind == row.task_kind && g.model == model && g.effort == effort) {
+        let at = match groups
+            .iter()
+            .position(|g| g.engine == row.engine && g.task_kind == row.task_kind && g.model == model && g.effort == effort)
+        {
             Some(i) => i,
             None => {
-                groups.push(Group { task_kind: row.task_kind.clone(), model, effort, ..Group::default() });
+                let engine = row.engine.clone();
+                groups.push(Group { engine, task_kind: row.task_kind.clone(), model, effort, ..Group::default() });
                 tokens.push((0, 0));
                 groups.len() - 1
             }
@@ -203,14 +241,15 @@ pub fn build(rows: &[DecisionRow], days: u32) -> Report {
         group.avg_tokens = (n > 0).then(|| (sum + n / 2) / n);
     }
     groups.sort_by(|a, b| {
-        (kind_rank(&a.task_kind), &a.task_kind, model_rank(&a.model), &a.model, effort_rank(&a.effort), &a.effort).cmp(&(
+        let engine = (engine_rank(&a.engine), &a.engine).cmp(&(engine_rank(&b.engine), &b.engine));
+        engine.then((kind_rank(&a.task_kind), &a.task_kind, model_rank(&a.model), &a.model, effort_rank(&a.effort), &a.effort).cmp(&(
             kind_rank(&b.task_kind),
             &b.task_kind,
             model_rank(&b.model),
             &b.model,
             effort_rank(&b.effort),
             &b.effort,
-        ))
+        )))
     });
     Report { days, groups, adoption }
 }
@@ -253,6 +292,16 @@ pub(crate) mod tests {
             judged: None,
             reworked: 0,
             feedback: None,
+            engine: "claude".into(),
+        }
+    }
+
+    /// A Codex worker's row: the slug that ran and its effort.
+    pub(crate) fn codex_row(task_kind: &str, model: &str, effort: &str) -> DecisionRow {
+        DecisionRow {
+            engine: "codex".into(),
+            resolved_model: Some(model.into()),
+            ..row("worker", task_kind, None, Some(effort))
         }
     }
 
@@ -318,12 +367,13 @@ pub(crate) mod tests {
         let rows: Vec<DecisionRow> =
             (0..5).map(|_| DecisionRow { reworked: 1, ..row("subagent", "implement", Some("opus"), Some("medium")) }).collect();
         let s = stats(&rows);
-        let basis = s[&("implement".to_string(), Tier::new(Model::Opus, Effort::Medium))];
+        let basis = s[&("implement".to_string(), TierKey::Claude(Tier::new(Model::Opus, Effort::Medium)))];
         assert_eq!((basis.samples, basis.failures), (5, 5));
         let table = [KindRule {
             kind: "implement".into(),
             tier: Some(Tier::new(Model::Opus, Effort::Medium)),
             floor: Some(Tier::new(Model::Sonnet, Effort::Medium)),
+            codex: None,
         }];
         let moves = recompute(&table, &s);
         assert_eq!(moves.apply.len(), 1);
@@ -336,12 +386,42 @@ pub(crate) mod tests {
         assert_eq!(model_label(&r), "sonnet");
         r.resolved_model = Some("claude-haiku-5-5".into());
         assert_eq!(model_label(&r), "haiku", "the model that ran wins");
-        assert_eq!(row_tier(&r), Some((Model::Haiku, Effort::Low)));
-        let codex = DecisionRow { resolved_model: Some("gpt-5-codex".into()), ..row("worker", "implement", None, None) };
+        assert_eq!(row_tier(&r), Some(TierKey::Claude(Tier::new(Model::Haiku, Effort::Low))));
+        // QO-08: a Codex row is no longer dropped; it is on the Codex ladder.
+        let codex = codex_row("implement", "gpt-5-codex", "xhigh");
         assert_eq!(model_label(&codex), "gpt-5-codex");
-        assert_eq!(row_tier(&codex), None);
+        assert_eq!(row_tier(&codex), Some(TierKey::Codex { model: "gpt-5-codex".into(), effort: "xhigh".into() }));
+        let asked = DecisionRow { resolved_model: None, requested_model: Some("gpt-5".into()), ..codex.clone() };
+        assert_eq!(row_tier(&asked), Some(TierKey::Codex { model: "gpt-5".into(), effort: "xhigh".into() }), "the model asked for");
+        assert_eq!(row_tier(&DecisionRow { resolved_model: None, ..codex.clone() }), None, "the engine picked the model");
+        assert_eq!(row_tier(&codex_row("implement", "gpt-5", "minimal")), None, "an effort a Codex run does not take");
+        let on_claude = DecisionRow { engine: "claude".into(), ..codex };
+        assert_eq!(row_tier(&on_claude), None, "a Codex slug is no Claude family");
         assert_eq!(model_label(&row("subagent", "other", None, None)), "");
         assert_eq!(row_tier(&row("subagent", "docs", Some("opus"), Some("max"))), None, "an effort off the ladder");
+    }
+
+    /// QO-AC83: a Codex worker on `gpt-x / high` with a strong result counts
+    /// on its own engine's tier and has its own line in the report.
+    #[test]
+    fn a_codex_worker_counts_on_its_own_tier() {
+        use crate::runs::routing::update::stats;
+        let rows = vec![
+            DecisionRow { reworked: 1, ..codex_row("implement", "gpt-x", "high") },
+            DecisionRow { feedback: Some(1), ..codex_row("implement", "gpt-x", "high") },
+            codex_row("implement", "gpt-x", "high"),
+            DecisionRow { reworked: 1, ..row("subagent", "implement", Some("opus"), Some("high")) },
+        ];
+        let s = stats(&rows);
+        let key = ("implement".to_string(), TierKey::Codex { model: "gpt-x".into(), effort: "high".into() });
+        assert_eq!((s[&key].samples, s[&key].successes, s[&key].failures, s[&key].objective_successes), (2, 1, 1, 1));
+        assert_eq!(s[&("implement".to_string(), TierKey::Claude(Tier::new(Model::Opus, Effort::High)))].failures, 1);
+
+        let report = build(&rows, 7);
+        let keys: Vec<(&str, &str, &str)> =
+            report.groups.iter().map(|g| (g.engine.as_str(), g.model.as_str(), g.effort.as_str())).collect();
+        assert_eq!(keys, vec![("claude", "opus", "high"), ("codex", "gpt-x", "high")], "Claude first");
+        assert_eq!((report.groups[1].runs, report.groups[1].counted, report.groups[1].successes), (3, 2, 1));
     }
 
     /// QO-AC49: runs, success, average tokens, retries and the agent's choices
@@ -397,6 +477,7 @@ pub(crate) mod tests {
         assert_eq!(
             *test,
             Group {
+                engine: "claude".into(),
                 task_kind: "test".into(),
                 model: "sonnet".into(),
                 effort: "medium".into(),
@@ -448,5 +529,46 @@ pub(crate) mod tests {
         assert_eq!(load(&db, 7).await.unwrap().groups[0].runs, 1);
         assert_eq!(load(&db, 30).await.unwrap().groups[0].runs, 2);
         assert!(load(&db, 365).await.is_err());
+    }
+
+    /// QO-08: a worker row's engine is its own run's, not its conductor's; any
+    /// other row's is its run's; a run no longer there counts as Claude.
+    #[tokio::test]
+    async fn a_row_takes_the_engine_of_the_run_that_did_the_work() {
+        let db = crate::commands::response_styles::tests::test_db().await;
+        for (id, engine) in [("conductor", "claude"), ("cx-worker", "codex"), ("cx-session", "codex")] {
+            sqlx::query("INSERT INTO runs (id, project_id, type, engine, created_at) VALUES (?, 'p1', 'session', ?, 'c')")
+                .bind(id)
+                .bind(engine)
+                .execute(&db)
+                .await
+                .unwrap();
+        }
+        for (id, kind, run_id, worker) in [
+            ("a", "worker", "conductor", Some("cx-worker")),
+            ("b", "subagent", "conductor", None),
+            ("c", "subagent", "cx-session", None),
+            ("d", "subagent", "gone", None),
+        ] {
+            sqlx::query(
+                "INSERT INTO routing_decisions (id, run_id, created_at, kind, decided_by, task_kind, worker_run_id) \
+                 VALUES (?, ?, 'c', ?, 'agent', 'implement', ?)",
+            )
+            .bind(id)
+            .bind(run_id)
+            .bind(kind)
+            .bind(worker)
+            .execute(&db)
+            .await
+            .unwrap();
+        }
+        let engines: Vec<String> = sqlx::query_as::<_, DecisionRow>(&format!("SELECT {ROW_COLUMNS} FROM routing_decisions ORDER BY id"))
+            .fetch_all(&db)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|r| r.engine)
+            .collect();
+        assert_eq!(engines, vec!["codex", "claude", "codex", "claude"]);
     }
 }

@@ -3,7 +3,7 @@
   "hint": "Cách session chọn model và effort cho việc giao cho sub-agent và worker. Session mới đọc một chính sách định tuyến ngắn; app ghi lại mỗi lựa chọn và kết quả của nó.",
   "switches": {
     "policy": "Dùng chính sách định tuyến cho session mới",
-    "policyHint": "Session Claude mới nhận chính sách hiện hành trong system prompt và đặt model, effort theo loại việc. Session đang mở giữ chính sách lúc bắt đầu.",
+    "policyHint": "Session Claude mới nhận chính sách hiện hành trong system prompt, session Codex mới nhận trong chỉ dẫn của nó khi chính sách đã có phần Codex; rồi đặt model, effort theo loại việc. Session đang mở giữ chính sách lúc bắt đầu.",
     "escalation": "Tự chạy lại worker hỏng một lần trên model mạnh hơn",
     "escalationHint": "Khi worker kết thúc với kiểm hỏng, app chạy lại nó một lần ở bậc cao hơn rồi mới đánh thức session. Mỗi việc tối đa một lần.",
     "autoUpdate": "Tự cập nhật chính sách",
@@ -16,6 +16,7 @@
     "empty": "Chưa có việc giao nào được ghi trong khoảng này.",
     "adoption": "Lần gọi Agent ở session có chính sách: {calls}. Có model: {model} · có effort: {effort} · có cả hai: {both}.",
     "columns": {
+      "engine": "Engine",
       "kind": "Loại việc",
       "model": "Model",
       "effort": "Effort",

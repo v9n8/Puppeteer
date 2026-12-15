@@ -1,0 +1,78 @@
+//! The policy text a Codex session gets (QO-FR08-09). The QO-T26 spike found
+//! that Codex's `spawn_agent` takes `model` and `reasoning_effort` (CLI
+//! 0.177.1, multi-agent v1 and v2), so a version with a Codex section stores a
+//! second text, built here when the version is made and read back as stored.
+//!
+//! Codex's own tool text tells the model not to set `model` unless the user
+//! asks, so the opening sentence says the user's settings ask for it.
+
+use super::KindRule;
+use crate::conductor::defaults::TASK_KINDS;
+
+/// The Codex text of `version`; `None` when no kind has a Codex tier (the
+/// Codex sessions of that version get no policy).
+pub fn codex_policy_text(version: i64, table: &[KindRule]) -> Option<String> {
+    let tiers: String = table.iter().filter_map(|r| r.codex.as_ref().map(|c| format!("- {}: {c}\n", r.kind))).collect();
+    if tiers.is_empty() {
+        return None;
+    }
+    let unset: Vec<&str> = table.iter().filter(|r| r.codex.is_none()).map(|r| r.kind.as_str()).collect();
+    let unset = if unset.is_empty() { String::new() } else { format!("- {}: leave both unset\n", unset.join(", ")) };
+    Some(format!(
+        "<routing-policy version=\"{version}\" engine=\"codex\">\n\
+Model and effort routing for delegated work. This is an explicit instruction from the user's settings: the user asks \
+you to set `model` and `reasoning_effort` on spawn_agent calls as listed below.\n\
+1. Pick one task kind: {kinds}. Start the spawn_agent message with it in brackets, e.g. \"[review] check auth diff\".\n\
+2. Set `model` and `reasoning_effort` for that kind:\n\
+{tiers}\
+{unset}\
+3. A clearly hard task may use a higher reasoning effort; never a lower one than listed.\n\
+4. On session_spawn, set `task_kind` to the kind; for a Codex worker (engine codex) also set `model` and `effort` \
+as in rule 2.\n\
+5. When you hand work back because a check or the user sent it back, start the message with its kind and \
+`rework:`, e.g. \"[implement] rework: fix the failing auth test\".\n\
+</routing-policy>",
+        kinds = super::spoken_list(TASK_KINDS),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runs::routing::policy::{v1_table, CodexTier};
+
+    fn with_codex(slug: &str) -> Vec<KindRule> {
+        let mut table = v1_table();
+        for rule in table.iter_mut().filter(|r| ["implement", "review", "plan"].contains(&r.kind.as_str())) {
+            rule.codex = Some(CodexTier { model: slug.into(), effort: "medium".into() });
+        }
+        table
+    }
+
+    /// The Codex text names the Codex tiers as an explicit instruction, keeps
+    /// the `[kind]` and `rework:` markers the recorder reads, and stays short.
+    #[test]
+    fn the_codex_text_lists_the_codex_tiers_and_the_markers() {
+        let text = codex_policy_text(3, &with_codex("gpt-x")).unwrap();
+        assert!(text.starts_with("<routing-policy version=\"3\" engine=\"codex\">\n"), "{text}");
+        for part in [
+            "explicit instruction from the user's settings",
+            "set `model` and `reasoning_effort` on spawn_agent calls",
+            "- implement: gpt-x / medium\n- review: gpt-x / medium\n- plan: gpt-x / medium\n",
+            "- search, docs, test, other: leave both unset\n",
+            "never a lower one than listed",
+            "\"[review] check auth diff\"",
+            "`rework:`",
+        ] {
+            assert!(text.contains(part), "{part}\n{text}");
+        }
+        assert!(!text.contains("opus"), "no Claude tier: {text}");
+        assert!(text.chars().count() <= 2000, "{}", text.chars().count());
+        assert_eq!(codex_policy_text(3, &with_codex("gpt-x")), Some(text), "same table, same bytes");
+    }
+
+    #[test]
+    fn a_table_with_no_codex_section_has_no_codex_text() {
+        assert_eq!(codex_policy_text(2, &v1_table()), None);
+    }
+}

@@ -48,11 +48,13 @@ async function loadReport() {
 onMounted(loadReport)
 watch(period, loadReport)
 
-const rows = computed(() => (report.value?.groups ?? []).map((g) => ({ key: `${g.task_kind}|${g.model}|${g.effort}`, ...routingReportCells(g) })))
+const rows = computed(() => (report.value?.groups ?? []).map((g) => ({ key: `${g.engine}|${g.task_kind}|${g.model}|${g.effort}`, ...routingReportCells(g) })))
 const adoption = computed(() => (report.value ? adoptionRates(report.value.adoption) : null))
 // Effort levels read as the effort pickers do; anything else ("—", an id) as stored.
 const effortLabel = (e: string) => (te(`settings.ai.effort.${e}`) ? t(`settings.ai.effort.${e}`) : e)
-const COLUMNS = ['kind', 'model', 'effort', 'runs', 'strong', 'success', 'avgTokens', 'retried', 'byAgent'] as const
+const COLUMNS = ['engine', 'kind', 'model', 'effort', 'runs', 'strong', 'success', 'avgTokens', 'retried', 'byAgent'] as const
+// The columns that hold words, not counts.
+const TEXT_COLUMNS = 4
 </script>
 
 <template>
@@ -89,12 +91,13 @@ const COLUMNS = ['kind', 'model', 'effort', 'runs', 'strong', 'success', 'avgTok
                 v-for="(c, i) in COLUMNS"
                 :key="c"
                 class="pb-1 font-medium"
-                :class="i < 3 ? 'text-left' : 'text-right'"
+                :class="i < TEXT_COLUMNS ? 'text-left' : 'text-right'"
               >{{ t(`routing.report.columns.${c}`) }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="r in rows" :key="r.key" class="border-t border-border/40">
+              <td class="py-1 font-mono">{{ r.engine }}</td>
               <td class="py-1 font-mono">{{ r.kind }}</td>
               <td class="py-1 font-mono">{{ r.model }}</td>
               <td class="py-1">{{ effortLabel(r.effort) }}</td>

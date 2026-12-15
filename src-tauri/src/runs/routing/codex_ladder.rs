@@ -1,4 +1,5 @@
-//! The tier ladder of a Codex worker, for [`super::escalate`]. Pure: the
+//! The tier ladder of a Codex worker, for [`super::escalate`] and the policy
+//! update's Codex tiers (QO-FR08-09). Pure: the
 //! caller hands in the live Codex model list (`active_discovered_models`, a
 //! settings read), so nothing here spawns a process or invents a model.
 //!
@@ -41,6 +42,8 @@ pub struct Step {
 pub const LEVELS: [&str; 4] = ["low", "medium", "high", "xhigh"];
 /// A model whose levels no one knows steps through these only.
 const UNKNOWN_MODEL_LEVELS: [&str; 3] = ["low", "medium", "high"];
+/// The lowest effort of the Codex floor (QO-FR08-09, Q3).
+const FLOOR_EFFORT: &str = "medium";
 
 fn rank(level: &str) -> Option<usize> {
     LEVELS.iter().position(|l| *l == level.trim())
@@ -52,6 +55,25 @@ fn ranked(levels: &[String]) -> Vec<usize> {
     out.sort_unstable();
     out.dedup();
     out
+}
+
+/// The Codex floor of `implement` / `review` / `plan` (QO-FR08-09, Q3): the
+/// head of the live list (Codex's default / recommended model) at
+/// [`FLOOR_EFFORT`] or above. An empty list has no floor to meet.
+pub fn is_at_or_above_floor(slug: &str, effort: &str, list: &[Rung]) -> bool {
+    let at_least = rank(FLOOR_EFFORT).unwrap_or(0);
+    list.first().is_some_and(|head| head.slug == slug.trim()) && rank(effort).is_some_and(|r| r >= at_least)
+}
+
+/// The lowest tier at the floor: the head of the list and its lowest listed
+/// level at or above [`FLOOR_EFFORT`] (the floor effort itself when its levels
+/// are not known). `None`: no list, or a head that lists no such level.
+pub fn floor(list: &[Rung]) -> Option<(String, String)> {
+    let head = list.first()?;
+    let at_least = rank(FLOOR_EFFORT)?;
+    let levels = ranked(&head.efforts);
+    let effort = if levels.is_empty() { Some(at_least) } else { levels.into_iter().find(|r| *r >= at_least) }?;
+    Some((head.slug.clone(), LEVELS[effort].to_string()))
 }
 
 /// The tier one step above `model` at `effort`, or `None` at the top. An
@@ -171,6 +193,23 @@ mod tests {
         assert_eq!(next_up(Some("w"), Some("minimal"), &list), None, "not a level a run takes");
         let runnable: Vec<&str> = crate::commands::runs::EFFORT_LEVELS.iter().copied().filter(|e| *e != "max").collect();
         assert_eq!(LEVELS.to_vec(), runnable);
+    }
+
+    /// QO-FR08-09: the floor is the head of the list at `medium` or above.
+    #[test]
+    fn the_codex_floor_is_the_head_of_the_list_at_medium() {
+        let list = [rung("head", &ALL), rung("w", &ALL)];
+        assert!(is_at_or_above_floor("head", "medium", &list));
+        assert!(is_at_or_above_floor("head", "xhigh", &list));
+        assert!(!is_at_or_above_floor("head", "low", &list));
+        assert!(!is_at_or_above_floor("w", "xhigh", &list), "not the head");
+        assert!(!is_at_or_above_floor("head", "max", &list), "not a level a run takes");
+        assert!(!is_at_or_above_floor("head", "medium", &[]));
+        assert_eq!(floor(&list), Some(("head".into(), "medium".into())));
+        assert_eq!(floor(&[rung("head", &["low", "high", "xhigh"])]), Some(("head".into(), "high".into())), "its lowest level above");
+        assert_eq!(floor(&[rung("head", &[])]), Some(("head".into(), "medium".into())), "levels not known");
+        assert_eq!(floor(&[rung("head", &["low"])]), None);
+        assert_eq!(floor(&[]), None);
     }
 
     #[test]

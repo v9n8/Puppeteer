@@ -6,7 +6,8 @@
 //!
 //! The text is English and deterministic: same version and table, same bytes.
 //! It names no session model (the ceiling is a rule in words), so a version has
-//! one text for every session.
+//! one text for every Claude session. A version whose table has a Codex section
+//! also has a Codex text ([`codex`]), which Codex sessions get instead.
 
 use serde::{Deserialize, Serialize};
 
@@ -14,13 +15,35 @@ use super::tier::{Effort, Model, Tier};
 use crate::conductor::defaults::TASK_KINDS;
 use crate::db::Db;
 
+mod codex;
+pub use codex::codex_policy_text;
+
+/// A tier on the Codex ladder: a live model slug and an effort of
+/// [`super::codex_ladder::LEVELS`]. Its floor is a code rule, not stored
+/// ([`super::codex_ladder::is_at_or_above_floor`]).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct CodexTier {
+    pub model: String,
+    pub effort: String,
+}
+
+impl std::fmt::Display for CodexTier {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} / {}", self.model, self.effort)
+    }
+}
+
 /// One task kind's row. `tier: None` = the agent leaves `model` and `effort`
-/// unset (the app's fallbacks apply); `floor: None` = no floor.
+/// unset (the app's fallbacks apply); `floor: None` = no floor. `codex`: the
+/// kind's Codex tier (QO-FR08-09); only `implement` / `review` / `plan` get
+/// one, absent in tables made before it existed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KindRule {
     pub kind: String,
     pub tier: Option<Tier>,
     pub floor: Option<Tier>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex: Option<CodexTier>,
 }
 
 /// Version 1, shipped with the app (QO-FR27): conservative, so writing,
@@ -28,7 +51,7 @@ pub struct KindRule {
 pub fn v1_table() -> Vec<KindRule> {
     use Effort::*;
     use Model::*;
-    let rule = |kind: &str, tier: Option<Tier>, floor: Option<Tier>| KindRule { kind: kind.to_string(), tier, floor };
+    let rule = |kind: &str, tier: Option<Tier>, floor: Option<Tier>| KindRule { kind: kind.to_string(), tier, floor, codex: None };
     vec![
         rule("search", Some(Tier::new(Sonnet, Low)), Some(Tier::new(Haiku, Low))),
         rule("docs", Some(Tier::new(Sonnet, Medium)), Some(Tier::new(Sonnet, Low))),
@@ -76,6 +99,19 @@ const SIGNAL_RULES: &str = "5. When you hand a check (review, test) to a sub-age
 6. When you hand work back because a check or the user sent it back, start the description with its kind and \
 `rework:`, e.g. \"[implement] rework: fix the failing auth test\".\n";
 
+/// Rule 7, for a table with a Codex section: a Codex worker's model and effort
+/// come from the Codex tiers, not from the Claude ones. Empty otherwise.
+fn codex_worker_rule(table: &[KindRule]) -> String {
+    let tiers: String = table.iter().filter_map(|r| r.codex.as_ref().map(|c| format!("- {}: {c}\n", r.kind))).collect();
+    if tiers.is_empty() {
+        return String::new();
+    }
+    format!(
+        "7. For a Codex worker (session_spawn with engine codex), set model and effort from this list instead; \
+leave them unset for other kinds:\n{tiers}"
+    )
+}
+
 /// The policy text of `version`. The opening sentence says it is an explicit
 /// instruction: the `Agent` tool's `effort` is only to be set when instructions
 /// ask for it.
@@ -101,9 +137,11 @@ effort low < medium < high. Never go below the floor ({floors}) and never pick a
 4. If a sub-agent on a lower tier fails or returns unusable work, call it again once, one step up, with the same \
 description.\n\
 {signal_rules}\
+{codex_rule}\
 </routing-policy>",
         kinds = spoken_list(TASK_KINDS),
         floors = floors(table),
+        codex_rule = codex_worker_rule(table),
     )
 }
 
@@ -155,6 +193,17 @@ pub async fn text_of(db: &Db, version: i64) -> Option<String> {
         .flatten()
 }
 
+/// The stored Codex text of `version`; none for a version with no Codex section.
+pub async fn codex_text_of(db: &Db, version: i64) -> Option<String> {
+    sqlx::query_scalar::<_, Option<String>>("SELECT codex_text FROM routing_policies WHERE version = ?")
+        .bind(version)
+        .fetch_optional(db)
+        .await
+        .ok()
+        .flatten()
+        .flatten()
+}
+
 /// Setting: whether a new session gets the policy. Unset = on; `"false"` = off.
 /// Portable, and a Remote Control controller may set it (audited with
 /// `update_setting`): it changes cost, it is no safety limit.
@@ -170,10 +219,12 @@ pub(crate) async fn enabled(db: &Db) -> bool {
     value.as_deref().map(str::trim) != Some("false")
 }
 
-/// The stored text of a bound version: `N > 0` → its text; `0` (none on
-/// purpose) or `NULL` (never bound) → nothing.
-async fn text_for_version(db: &Db, version: Option<i64>) -> Option<String> {
+/// The stored text of a bound version for `engine`: `N > 0` → its text (a
+/// Codex run: its Codex text); `0` (none on purpose) or `NULL` (never bound)
+/// → nothing.
+async fn text_for_version(db: &Db, version: Option<i64>, engine: &str) -> Option<String> {
     match version {
+        Some(v) if v > 0 && engine == "codex" => codex_text_of(db, v).await,
         Some(v) if v > 0 => text_of(db, v).await,
         _ => None,
     }
@@ -182,9 +233,10 @@ async fn text_for_version(db: &Db, version: Option<i64>) -> Option<String> {
 /// Bind a run to a policy version at its start and return the text to append.
 /// Bound once: a run that already has a conversation (`session_id`) or a
 /// version keeps what it has, so its system prompt never moves (AC-06).
-/// - Codex: `0` (no `Agent` tool with a model to set).
 /// - Worker: its conductor's version (`0` when the conductor has none).
 /// - Top-level: the current version while [`ENABLED_SETTING`] is on, else `0`.
+/// - Codex: the same version only when it has a Codex text (its `spawn_agent`
+///   takes a model and an effort, QO-T26 spike), else `0`; another engine: `0`.
 pub async fn bind_for_start(db: &Db, run_id: &str, engine: &str, is_worker: bool) -> Option<String> {
     let (session_id, bound, conductor): (Option<String>, Option<i64>, Option<String>) =
         sqlx::query_as("SELECT session_id, routing_policy_version, conductor_run_id FROM runs WHERE id = ?")
@@ -194,11 +246,9 @@ pub async fn bind_for_start(db: &Db, run_id: &str, engine: &str, is_worker: bool
             .ok()
             .flatten()?;
     if session_id.is_some() || bound.is_some() {
-        return text_for_version(db, bound).await;
+        return text_for_version(db, bound, engine).await;
     }
-    let version = if engine != "claude" {
-        0
-    } else if is_worker {
+    let version = if is_worker {
         let conductor_version: Option<i64> = sqlx::query_scalar("SELECT routing_policy_version FROM runs WHERE id = ?")
             .bind(conductor.as_deref())
             .fetch_optional(db)
@@ -212,6 +262,11 @@ pub async fn bind_for_start(db: &Db, run_id: &str, engine: &str, is_worker: bool
     } else {
         0
     };
+    let version = match engine {
+        "claude" => version,
+        "codex" if version > 0 && codex_text_of(db, version).await.is_some() => version,
+        _ => 0,
+    };
     if let Err(e) = sqlx::query("UPDATE runs SET routing_policy_version = ? WHERE id = ?")
         .bind(version)
         .bind(run_id)
@@ -220,20 +275,20 @@ pub async fn bind_for_start(db: &Db, run_id: &str, engine: &str, is_worker: bool
     {
         tracing::warn!(event = "routing_policy_bind_failed", run_id = %run_id, error = %e);
     }
-    text_for_version(db, Some(version)).await
+    text_for_version(db, Some(version), engine).await
 }
 
 /// The text a resume appends: the bound version's, as stored; nothing for a
 /// run bound to none or from before routing.
 pub async fn text_for_resume(db: &Db, run_id: &str) -> Option<String> {
-    let bound: Option<i64> = sqlx::query_scalar("SELECT routing_policy_version FROM runs WHERE id = ?")
-        .bind(run_id)
-        .fetch_optional(db)
-        .await
-        .ok()
-        .flatten()
-        .flatten();
-    text_for_version(db, bound).await
+    let (bound, engine): (Option<i64>, Option<String>) =
+        sqlx::query_as("SELECT routing_policy_version, engine FROM runs WHERE id = ?")
+            .bind(run_id)
+            .fetch_optional(db)
+            .await
+            .ok()
+            .flatten()?;
+    text_for_version(db, bound, engine.as_deref().unwrap_or("claude")).await
 }
 
 /// A run's framing with the policy last: role instruction → conductor framing
@@ -318,6 +373,33 @@ Model and effort routing for delegated work. This is an explicit instruction fro
         assert!(TASK_KINDS.iter().all(|k| text.contains(&format!("- {k}: "))), "every kind has a line");
         assert!(text.chars().count() <= 2000, "{}", text.chars().count());
         assert!(!policy_text(1, &table).contains("Verdict:"), "version 1's template is frozen");
+        assert!(!text.contains("7. "), "no Codex section: no rule 7");
+    }
+
+    /// QO-FR08-09: with a Codex section, rule 7 tells the conductor the Codex
+    /// tiers of its Codex workers; the text stays short.
+    #[test]
+    fn a_codex_section_adds_rule_seven() {
+        let (mut table, _) = crate::runs::routing::app_version::with_app_floor(&v1_table());
+        for rule in table.iter_mut().filter(|r| ["implement", "review", "plan"].contains(&r.kind.as_str())) {
+            rule.codex = Some(CodexTier { model: "gpt-5.6-sol".into(), effort: "medium".into() });
+        }
+        let text = policy_text(3, &table);
+        assert!(
+            text.ends_with(
+                "7. For a Codex worker (session_spawn with engine codex), set model and effort from this list instead; \
+leave them unset for other kinds:\n- implement: gpt-5.6-sol / medium\n- review: gpt-5.6-sol / medium\n\
+- plan: gpt-5.6-sol / medium\n</routing-policy>"
+            ),
+            "{text}"
+        );
+        assert!(text.contains("- implement: opus / medium\n"), "the Claude tiers stay");
+        assert!(text.chars().count() <= 2000, "{}", text.chars().count());
+        // Stored and read back with the section; a table without one writes no `codex` key.
+        let json = serde_json::to_string(&table).unwrap();
+        assert!(json.contains(r#""codex":{"model":"gpt-5.6-sol","effort":"medium"}"#), "{json}");
+        assert_eq!(serde_json::from_str::<Vec<KindRule>>(&json).unwrap(), table);
+        assert!(!serde_json::to_string(&v1_table()).unwrap().contains("codex"));
     }
 
     #[test]
@@ -379,6 +461,16 @@ Model and effort routing for delegated work. This is an explicit instruction fro
         sqlx::query("INSERT INTO routing_policies (version, created_at, source, table_json, text) VALUES (?, 'c', 'auto', '[]', ?)")
             .bind(version)
             .bind(text)
+            .execute(db)
+            .await
+            .unwrap();
+    }
+
+    async fn add_codex_version(db: &Db, version: i64, text: &str, codex_text: &str) {
+        add_version(db, version, text).await;
+        sqlx::query("UPDATE routing_policies SET codex_text = ? WHERE version = ?")
+            .bind(codex_text)
+            .bind(version)
             .execute(db)
             .await
             .unwrap();
@@ -455,6 +547,41 @@ Model and effort routing for delegated work. This is an explicit instruction fro
         run(&db, "cx", "codex", Some("conductor"), None).await;
         assert_eq!(bind_for_start(&db, "cx", "codex", false).await, None);
         assert_eq!(bound(&db, "cx").await, Some(0));
+    }
+
+    /// QO-T27, spike proven: a Codex session is bound to the current version
+    /// when it has a Codex text, gets that text, and keeps it on a resume; a
+    /// Codex worker takes its conductor's version on the same condition.
+    #[tokio::test]
+    async fn a_codex_session_gets_the_codex_text_of_a_version_with_one() {
+        let db = policy_db().await;
+        run(&db, "cx1", "codex", Some("conductor"), None).await;
+        assert_eq!(bind_for_start(&db, "cx1", "codex", false).await, None, "v1 has no Codex section");
+        assert_eq!(bound(&db, "cx1").await, Some(0));
+
+        add_codex_version(&db, 2, "CLAUDE V2", "CODEX V2").await;
+        run(&db, "cx2", "codex", Some("conductor"), None).await;
+        assert_eq!(bind_for_start(&db, "cx2", "codex", false).await.as_deref(), Some("CODEX V2"));
+        assert_eq!(bound(&db, "cx2").await, Some(2));
+        add_codex_version(&db, 3, "CLAUDE V3", "CODEX V3").await;
+        assert_eq!(text_for_resume(&db, "cx2").await.as_deref(), Some("CODEX V2"), "the bound version, Codex text");
+        // A Claude session of the same version still gets the Claude text.
+        run(&db, "c", "claude", Some("conductor"), None).await;
+        assert_eq!(bind_for_start(&db, "c", "claude", false).await.as_deref(), Some("CLAUDE V3"));
+        assert_eq!(text_for_resume(&db, "c").await.as_deref(), Some("CLAUDE V3"));
+
+        // Workers: a Codex worker of a Claude conductor gets the Codex text, a
+        // Claude worker of a Codex conductor the Claude text, of their conductor's version.
+        run(&db, "w-cx", "codex", Some("worker"), Some("c")).await;
+        assert_eq!(bind_for_start(&db, "w-cx", "codex", true).await.as_deref(), Some("CODEX V3"));
+        run(&db, "w-cl", "claude", Some("worker"), Some("cx2")).await;
+        assert_eq!(bind_for_start(&db, "w-cl", "claude", true).await.as_deref(), Some("CLAUDE V2"));
+
+        // The switch off: none, as for Claude.
+        crate::commands::settings::set_setting(&db, ENABLED_SETTING, "false").await.unwrap();
+        run(&db, "cx3", "codex", Some("conductor"), None).await;
+        assert_eq!(bind_for_start(&db, "cx3", "codex", false).await, None);
+        assert_eq!(bound(&db, "cx3").await, Some(0));
     }
 
     #[tokio::test]

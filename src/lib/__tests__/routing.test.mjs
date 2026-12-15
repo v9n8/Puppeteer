@@ -17,6 +17,7 @@ register(
 const { adoptionRates, percent, routingReportCells, switchOn } = await import('../routing.ts')
 
 const group = (over = {}) => ({
+  engine: 'claude',
   task_kind: 'test',
   model: 'sonnet',
   effort: 'medium',
@@ -31,6 +32,7 @@ const group = (over = {}) => ({
 
 test('QO-AC49: a report line shows runs, success, average tokens, retries and the agent share', () => {
   assert.deepEqual(routingReportCells(group()), {
+    engine: 'claude',
     kind: 'test',
     model: 'sonnet',
     effort: 'medium',
@@ -41,6 +43,13 @@ test('QO-AC49: a report line shows runs, success, average tokens, retries and th
     retried: '20%',
     byAgent: '60%',
   })
+})
+
+test('QO-AC83: a Codex line shows its engine and the slug as stored', () => {
+  const cells = routingReportCells(group({ engine: 'codex', model: 'gpt-5.6-sol', effort: 'xhigh' }))
+  assert.equal(cells.engine, 'codex')
+  assert.equal(cells.model, 'gpt-5.6-sol')
+  assert.equal(cells.effort, 'xhigh')
 })
 
 test('QO-FR08-02: the strong-signal column is the base of the success rate', () => {
@@ -140,4 +149,24 @@ test('QO-AC81: an unproven step down says why it was not applied', () => {
   const proposal = (unproven) => ({ based_on: 1, created_at: '', changes: [], unproven })
   assert.equal(proposalHintKey(proposal(true)), 'routing.proposal.unprovenHint')
   assert.equal(proposalHintKey(proposal(false)), 'routing.proposal.hint')
+})
+
+test('QO-FR08-09: a Codex move reads with its engine, after the Claude part when both moved', () => {
+  const codex = (from, to) => ({ from, to })
+  assert.equal(
+    changeText({ ...change('implement', null, null), codex: codex(tier('gpt-5', 'medium'), tier('gpt-5', 'high')) }),
+    'implement (codex): gpt-5/medium → gpt-5/high',
+  )
+  const opus = tier('opus', 'medium')
+  assert.equal(
+    changeText({ ...change('implement', opus, opus), floor: opus, codex: codex(null, tier('gpt-5', 'medium')) }),
+    'implement ≥ opus/medium, codex — → gpt-5/medium',
+    'the app version: floor and Codex seed',
+  )
+  assert.equal(
+    changeText({ ...change('plan', opus, opus), floor: tier('sonnet', 'medium'), codex: codex(tier('gpt-5', 'medium'), null) }),
+    'plan ≥ sonnet/medium, codex gpt-5/medium → —',
+    'going back to a version without a Codex section',
+  )
+  assert.equal(changeText({ ...change('test', opus, opus), codex: null }), 'test: opus/medium → opus/medium', 'no Codex move')
 })

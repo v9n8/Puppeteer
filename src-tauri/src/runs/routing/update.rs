@@ -9,6 +9,9 @@
 //! objective success on the tier below backs (only self-graded checks) is never
 //! applied on its own: it stays a proposal even with the switch on (QO-FR08-03).
 //!
+//! Codex tiers (model slug, effort) are counted apart, by engine, and move on
+//! the live Codex list, up only ([`codex`]).
+//!
 //! When: a background task checks 60 s after startup, then every 6 hours, and
 //! recomputes only when the last time was ≥ 24 h ago and ≥ 20 counted results
 //! came in since ([`should_recompute`]); "Update now" skips both gates.
@@ -19,10 +22,13 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
 
-use super::policy::{self, KindRule};
-use super::report::{self, DecisionRow, Outcome};
+use super::codex_ladder::Rung;
+use super::policy::{self, CodexTier, KindRule};
+use super::report::{self, DecisionRow, Outcome, TierKey};
 use super::tier::{Effort, Model, Tier};
 use crate::db::Db;
+
+mod codex;
 
 /// Setting: whether a changed table becomes a version at once. Unset = on;
 /// `"false"` = off (a proposal instead). Portable; Remote may set it.
@@ -88,23 +94,24 @@ pub struct Basis {
     pub objective_successes: u32,
 }
 
-pub type Stats = HashMap<(String, Tier), Basis>;
+/// Keyed by task kind and a tier of one engine (QO-FR08-09).
+pub type Stats = HashMap<(String, TierKey), Basis>;
 
-/// Pure: the counted results per (task kind, tier). Rows of `other`, of no
-/// known tier or not counted (QO-FR34) are left out.
+/// Pure: the counted results per (task kind, engine tier). Rows of `other`,
+/// of no known tier or not counted (QO-FR34) are left out.
 pub fn stats(rows: &[DecisionRow]) -> Stats {
     let mut out = Stats::new();
     for row in rows {
         if row.task_kind == super::tier::OTHER {
             continue;
         }
-        let Some((model, effort)) = report::row_tier(row) else { continue };
+        let Some(tier) = report::row_tier(row) else { continue };
         let (ok, objective) = match report::outcome(row) {
             Outcome::Success { objective } => (true, objective),
             Outcome::Failure => (false, false),
             Outcome::NotCounted => continue,
         };
-        let basis = out.entry((row.task_kind.clone(), Tier::new(model, effort))).or_default();
+        let basis = out.entry((row.task_kind.clone(), tier)).or_default();
         basis.samples += 1;
         basis.successes += u32::from(ok);
         basis.failures += u32::from(!ok);
@@ -113,9 +120,17 @@ pub fn stats(rows: &[DecisionRow]) -> Stats {
     out
 }
 
+/// A move of a kind's Codex tier; `None` = no Codex tier.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CodexMove {
+    pub from: Option<CodexTier>,
+    pub to: Option<CodexTier>,
+}
+
 /// One task kind's move, with the counts it rests on (`None` for a revert or
 /// the app version). `floor`: the kind's new floor, when the move set one
-/// (the app version; none for a recompute or a revert).
+/// (the app version or a revert). `codex`: the kind's Codex tier moved; then
+/// `from` / `to` stay the Claude tier (both `None` when only Codex moved).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Change {
     pub kind: String,
@@ -124,6 +139,13 @@ pub struct Change {
     pub basis: Option<Basis>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub floor: Option<Tier>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex: Option<CodexMove>,
+}
+
+/// Enough counted results on a tier, and too many of them failed: a step up.
+fn fails_too_often(here: Basis) -> bool {
+    here.samples >= UP_MIN_SAMPLES && here.failures * 100 >= UP_MIN_FAILURE_PCT * here.samples
 }
 
 pub(super) fn at_or_above(t: Tier, floor: Option<Tier>) -> bool {
@@ -147,16 +169,22 @@ impl Moves {
 /// Pure (QO-FR45, QO-AC57 … QO-AC61, QO-AC81): the moves of a recompute. A
 /// kind with no tier (`other`) never moves; one without enough data stays. A
 /// step down whose tier below has no objective success goes to `propose`.
+/// Codex tiers are left to [`codex::recompute`].
 pub fn recompute(table: &[KindRule], stats: &Stats) -> Moves {
-    let basis = |kind: &str, tier: Tier| stats.get(&(kind.to_string(), tier)).copied().unwrap_or_default();
+    let basis = |kind: &str, tier: Tier| stats.get(&(kind.to_string(), TierKey::Claude(tier))).copied().unwrap_or_default();
     let mut moves = Moves::default();
     for rule in table {
         let Some(current) = rule.tier else { continue };
-        let change = |to: Tier, basis: Basis| Change { kind: rule.kind.clone(), from: Some(current), to: Some(to), basis: Some(basis), floor: None };
+        let change = |to: Tier, basis: Basis| Change {
+            kind: rule.kind.clone(),
+            from: Some(current),
+            to: Some(to),
+            basis: Some(basis),
+            floor: None,
+            codex: None,
+        };
         let here = basis(&rule.kind, current);
-        let up = (here.samples >= UP_MIN_SAMPLES && here.failures * 100 >= UP_MIN_FAILURE_PCT * here.samples)
-            .then(|| step_up(current))
-            .flatten();
+        let up = fails_too_often(here).then(|| step_up(current)).flatten();
         if let Some(to) = up {
             moves.apply.push(change(to, here));
             continue;
@@ -174,23 +202,42 @@ pub fn recompute(table: &[KindRule], stats: &Stats) -> Moves {
     moves
 }
 
-/// The table with `changes` applied.
+/// The table with `changes` applied: a kind may have a Claude and a Codex
+/// move; a Codex move leaves the Claude tier as it is.
 pub fn apply(table: &[KindRule], changes: &[Change]) -> Vec<KindRule> {
     table
         .iter()
-        .map(|rule| match changes.iter().find(|c| c.kind == rule.kind) {
-            Some(change) => KindRule { tier: change.to, ..rule.clone() },
-            None => rule.clone(),
+        .map(|rule| {
+            let mut next = rule.clone();
+            for change in changes.iter().filter(|c| c.kind == rule.kind) {
+                match &change.codex {
+                    Some(m) => next.codex = m.to.clone(),
+                    None => next.tier = change.to,
+                }
+            }
+            next
         })
         .collect()
 }
 
-/// The kinds whose tier differs from `from` to `to` (a revert's log).
+/// The kinds whose tier, floor or Codex tier differs from `from` to `to` (a
+/// revert's log).
 pub fn diff(from: &[KindRule], to: &[KindRule]) -> Vec<Change> {
     to.iter()
         .filter_map(|rule| {
-            let before = from.iter().find(|r| r.kind == rule.kind).and_then(|r| r.tier);
-            (before != rule.tier).then(|| Change { kind: rule.kind.clone(), from: before, to: rule.tier, basis: None, floor: None })
+            let before = from.iter().find(|r| r.kind == rule.kind);
+            let tier = before.and_then(|r| r.tier);
+            let floor = before.and_then(|r| r.floor);
+            let codex = before.and_then(|r| r.codex.clone());
+            let codex = (codex != rule.codex).then(|| CodexMove { from: codex, to: rule.codex.clone() });
+            (tier != rule.tier || floor != rule.floor || codex.is_some()).then(|| Change {
+                kind: rule.kind.clone(),
+                from: tier,
+                to: rule.tier,
+                basis: None,
+                floor: (floor != rule.floor).then_some(rule.floor).flatten(),
+                codex,
+            })
         })
         .collect()
 }
@@ -274,25 +321,39 @@ pub(super) async fn current_table(db: &Db) -> Result<(i64, Vec<KindRule>), Strin
     Ok((version, parse_table(&json)?))
 }
 
-/// Write the next version: its text built from `table`, stored whole.
+/// Write the next version: its texts (Claude, and Codex when the table has a
+/// Codex section) built from `table`, stored whole.
 pub(super) async fn create_version(db: &Db, source: &str, table: &[KindRule], changes: &[Change]) -> Result<i64, String> {
     let mut tx = db.begin().await.map_err(|e| e.to_string())?;
     let version: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(version), 0) + 1 FROM routing_policies")
         .fetch_one(&mut *tx)
         .await
         .map_err(|e| e.to_string())?;
-    sqlx::query("INSERT INTO routing_policies (version, created_at, source, table_json, text, changes_json) VALUES (?, ?, ?, ?, ?, ?)")
-        .bind(version)
-        .bind(Utc::now().to_rfc3339())
-        .bind(source)
-        .bind(serde_json::to_string(table).map_err(|e| e.to_string())?)
-        .bind(policy::policy_text(version, table))
-        .bind(serde_json::to_string(changes).map_err(|e| e.to_string())?)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
+    sqlx::query(
+        "INSERT INTO routing_policies (version, created_at, source, table_json, text, changes_json, codex_text) \
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(version)
+    .bind(Utc::now().to_rfc3339())
+    .bind(source)
+    .bind(serde_json::to_string(table).map_err(|e| e.to_string())?)
+    .bind(policy::policy_text(version, table))
+    .bind(serde_json::to_string(changes).map_err(|e| e.to_string())?)
+    .bind(policy::codex_policy_text(version, table))
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| e.to_string())?;
     tx.commit().await.map_err(|e| e.to_string())?;
     Ok(version)
+}
+
+/// The live Codex list, read only when the table has a Codex section (a
+/// settings read; no discovery process).
+async fn codex_list(db: &Db, table: &[KindRule]) -> Vec<Rung> {
+    if table.iter().all(|r| r.codex.is_none()) {
+        return Vec::new();
+    }
+    Rung::from_options(&crate::commands::models::active_discovered_models(db).await)
 }
 
 /// Recompute the table at `now`, behind the gates unless `forced`, and act on
@@ -308,7 +369,9 @@ pub async fn run(db: &Db, forced: bool, now: DateTime<Utc>) -> Result<Recomputed
     }
     let (version, table) = current_table(db).await?;
     let window = finished_since(db, &(now - chrono::Duration::days(WINDOW_DAYS)).to_rfc3339()).await?;
-    let moves = recompute(&table, &stats(&window));
+    let stats = stats(&window);
+    let mut moves = recompute(&table, &stats);
+    moves.apply.extend(codex::recompute(&table, &stats, &codex_list(db, &table).await));
     set(db, LAST_SETTING, &now.to_rfc3339()).await?;
     if moves.is_empty() {
         // An older proposal no longer holds either.
@@ -448,7 +511,7 @@ mod tests {
     use Model::*;
 
     fn rule(kind: &str, tier: Tier, floor: Tier) -> KindRule {
-        KindRule { kind: kind.into(), tier: Some(tier), floor: Some(floor) }
+        KindRule { kind: kind.into(), tier: Some(tier), floor: Some(floor), codex: None }
     }
 
     /// Every success confirmed by someone else (objective), so only the
@@ -458,7 +521,7 @@ mod tests {
             .iter()
             .map(|(kind, tier, successes, failures)| {
                 let basis = Basis { samples: successes + failures, successes: *successes, failures: *failures, objective_successes: *successes };
-                ((kind.to_string(), *tier), basis)
+                ((kind.to_string(), TierKey::Claude(*tier)), basis)
             })
             .collect()
     }
@@ -485,6 +548,7 @@ mod tests {
                 to: Some(Tier::new(Sonnet, Low)),
                 basis: Some(Basis { samples: 20, successes: 19, failures: 1, objective_successes: 19 }),
                 floor: None,
+                codex: None,
             }]
         );
         assert_eq!(apply(&table, &changes)[0].tier, Some(Tier::new(Sonnet, Low)));
@@ -556,7 +620,7 @@ mod tests {
         let s = stats(&rows);
         assert_eq!(s.len(), 1);
         assert_eq!(
-            s[&("search".to_string(), Tier::new(Sonnet, Low))],
+            s[&("search".to_string(), TierKey::Claude(Tier::new(Sonnet, Low)))],
             Basis { samples: 2, successes: 1, failures: 1, objective_successes: 0 }
         );
     }
@@ -577,7 +641,7 @@ mod tests {
     fn five_failures_on_the_current_tier_step_up() {
         let table = [rule("implement", Tier::new(Opus, Medium), Tier::new(Sonnet, Medium))];
         let here = Basis { samples: 5, successes: 0, failures: 5, objective_successes: 0 };
-        let moves = recompute(&table, &[(("implement".to_string(), Tier::new(Opus, Medium)), here)].into_iter().collect());
+        let moves = recompute(&table, &[(("implement".to_string(), TierKey::Claude(Tier::new(Opus, Medium))), here)].into_iter().collect());
         assert_eq!(
             moves,
             Moves {
@@ -587,6 +651,7 @@ mod tests {
                     to: Some(Tier::new(Opus, High)),
                     basis: Some(here),
                     floor: None,
+                    codex: None,
                 }],
                 propose: vec![],
             }
@@ -608,7 +673,7 @@ mod tests {
             .collect();
         let s = stats(&passed);
         let below = Basis { samples: 20, successes: 20, failures: 0, objective_successes: 0 };
-        assert_eq!(s[&("review".to_string(), Tier::new(Opus, Low))], below);
+        assert_eq!(s[&("review".to_string(), TierKey::Claude(Tier::new(Opus, Low)))], below);
         let moves = recompute(&table, &s);
         assert!(moves.apply.is_empty(), "no automatic step down");
         assert_eq!(
@@ -619,11 +684,12 @@ mod tests {
                 to: Some(Tier::new(Opus, Low)),
                 basis: Some(below),
                 floor: None,
+                codex: None,
             }]
         );
 
         let proven = Basis { objective_successes: 1, ..below };
-        let moves = recompute(&table, &[(("review".to_string(), Tier::new(Opus, Low)), proven)].into_iter().collect());
+        let moves = recompute(&table, &[(("review".to_string(), TierKey::Claude(Tier::new(Opus, Low))), proven)].into_iter().collect());
         assert_eq!((moves.apply.len(), moves.propose.len()), (1, 0));
     }
 
