@@ -5,11 +5,14 @@
 //! are not recorded. A spawn's input names the model / effort the agent asked
 //! for; its result (`tool_use_result`) the ones the new agent runs on.
 //!
-//! The Codex `result` carries no reply text, so a Codex turn's end says
-//! nothing here (no `TurnEnded`). A spawn's `completed` is Codex accepting
-//! the new thread, not the end of its work, so its result has no `Verdict:`
-//! to read. A `[kind] rework:` description sends earlier work back as for
-//! Claude ([`super::judge`] via `spawned`).
+//! A Codex `result` carries the last reply of the session's own thread
+//! (`sidecar-codex/turn-reply.mjs`), so a Codex worker's `Verification:` is
+//! read at `TurnEnded` as Claude's (QO-AC103). A spawn's `completed` is Codex
+//! accepting the new thread, not the end of its work, so its result has no
+//! `Verdict:` to read; a check's verdict comes with the v1 `wait` that brings
+//! its final message back ([`threads::Threads::verdicts`], QO-AC104; v2 has
+//! no such result). A `[kind] rework:` description sends earlier work back as
+//! for Claude ([`super::judge`] via `spawned`).
 //!
 //! The description is the sidecar's own `[kind] spawnAgent · <model>`, the
 //! same for two different tasks of one kind and model, so the escalation
@@ -61,6 +64,7 @@ pub(super) fn parse(v: &Value) -> Vec<Event> {
                 Some(Event::Result { tool_use_id, status, resolved_model, total_tokens, duration_ms, verdict: None })
             }
             Event::Failed { tool_use_id } => Some(Event::Failed { tool_use_id }),
+            Event::TurnEnded { text } => Some(Event::TurnEnded { text }),
             _ => None,
         })
         .collect()
@@ -78,9 +82,9 @@ fn prompt_key(v: &Value, tool_use_id: &str) -> Option<String> {
 }
 
 impl Recorder {
-    /// [`parse`], after noting a recorded spawn's thread and giving a spawn
-    /// that named no effort the one its agent runs on: the tier a row is
-    /// counted at needs one.
+    /// [`parse`], after noting a recorded spawn's thread, giving a spawn
+    /// that named no effort the one its agent runs on (the tier a row is
+    /// counted at needs one) and storing the verdicts a `wait` brings.
     pub(super) async fn codex_events(&mut self, v: &Value) -> Vec<Event> {
         let result = v.get("tool_use_result").filter(|result| result.is_object());
         let tool_use_id = result.and_then(|_| blocks(v, "tool_result").find_map(|block| text(block, "tool_use_id")));
@@ -94,6 +98,11 @@ impl Recorder {
                     .await
                     .map_err(|e| tracing::warn!(event = "routing_record_failed", run_id = %self.run_id, error = %e));
             }
+        }
+        for (row, verdict) in self.codex.verdicts(v) {
+            let _ = crate::runs::routing::judge::record_verdict(&self.db, &self.run_id, &row, verdict)
+                .await
+                .map_err(|e| tracing::warn!(event = "routing_record_failed", run_id = %self.run_id, error = %e));
         }
         parse(v)
     }
@@ -440,5 +449,49 @@ mod tests {
         result["message"]["content"][0]["content"] = Value::String("t2: completed — done\nVerdict: FAIL".into());
         assert!(matches!(parse_claude(&result)[..], [Event::Result { verdict: Some(_), .. }]), "Claude's reading would take it");
         assert!(matches!(parse(&result)[..], [Event::Result { verdict: None, .. }]));
+    }
+
+    /// QO-AC103: a Codex worker's `result` now carries its reply; a last
+    /// `Verification: FAIL` is kept on its open worker row and holds the
+    /// worker for the retry, as for Claude.
+    #[tokio::test]
+    async fn a_codex_workers_failed_verification_is_read() {
+        let db = codex_db().await;
+        sqlx::query("UPDATE runs SET role = 'worker' WHERE id = 'r1'").execute(&db).await.unwrap();
+        let args = serde_json::json!({"task_kind": "implement"});
+        crate::runs::routing::worker::spawned(&db, "c", "r1", &args, crate::conductor::defaults::EffortSource::Unknown).await;
+        let mut recorder = Recorder::new(&db, "r1", "codex");
+        let result = |text: &str| serde_json::json!({"type": "result", "subtype": "success", "num_turns": 1, "result": text});
+        recorder.observe(Some(&result("Changed a.ts.\nVerification: FAIL — 2 tests red"))).await;
+        let verification: Option<String> =
+            sqlx::query_scalar("SELECT verification FROM routing_decisions WHERE kind = 'worker'").fetch_one(&db).await.unwrap();
+        assert_eq!(verification.as_deref(), Some("fail"));
+        assert!(recorder.failed);
+        // A result with no reply (none kept by the sidecar): missing, no hold.
+        recorder.observe(Some(&serde_json::json!({"type": "result", "subtype": "success"}))).await;
+        assert!(!recorder.failed);
+    }
+
+    /// QO-AC104: a v1 `wait` that brings a `[review]` sub-agent's final
+    /// message back with `Verdict: FAIL` stores that verdict on its row and
+    /// judges the earlier `[implement]` row failed.
+    #[tokio::test]
+    async fn a_wait_verdict_judges_the_checked_work() {
+        let db = codex_db().await;
+        let mut recorder = Recorder::new(&db, "r1", "codex");
+        let spawn = |id: &str, kind: &str| collab(id, serde_json::json!({"subagent_type": "spawnAgent", "description": format!("[{kind}] spawnAgent · gpt-5"), "prompt": format!("[{kind}] {id}")}));
+        feed(&mut recorder, &[
+            spawn("a", "implement"),
+            done("a", Some(serde_json::json!({"status": "completed", "thread": "t1"}))),
+            spawn("b", "review"),
+            done("b", Some(serde_json::json!({"status": "completed", "thread": "t2"}))),
+            collab("w", serde_json::json!({"subagent_type": "wait", "description": "wait · t2"})),
+            done("w", Some(serde_json::json!({"agents": {"t2": {"status": "completed", "verdict_line": "Verdict: FAIL — auth test red"}}}))),
+        ])
+        .await;
+        let rows: Vec<(String, Option<String>, Option<String>)> =
+            sqlx::query_as("SELECT task_kind, verdict, judged FROM routing_decisions ORDER BY rowid").fetch_all(&db).await.unwrap();
+        assert_eq!(rows, [("implement", None, Some("fail")), ("review", Some("fail"), None)]
+            .map(|(k, v, j)| (k.to_string(), v.map(str::to_string), j.map(str::to_string))));
     }
 }

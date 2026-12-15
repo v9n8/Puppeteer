@@ -61,7 +61,8 @@ import { codexErrorCode, createModelFallback } from './model-fallback.mjs'
 import { createPlanApproval } from './plan-approval.mjs'
 import { sendSlash, shownItem, slashCall } from './slash.mjs'
 import { createSubAgents } from './sub-agents.mjs'
-import { activityResult, activityToolUse, collabTaskInput, collabToolUseResult, markForeign } from './collab-input.mjs'
+import { activityResult, activityToolUse, collabResult, collabTaskInput, markForeign } from './collab-input.mjs'
+import { createTurnReply } from './turn-reply.mjs'
 import { createTurnSummary } from './turn-summary.mjs'
 import { slashCatalogFor } from './slash-catalog.mjs'
 import { isSideTask } from './side-task.mjs'
@@ -229,6 +230,7 @@ const CWD = safeCwd()
 function note(text, level = 'info') { ctrl('_puppeteer_log', { level, text }) }
 const modelFallback = createModelFallback(process.env, NO_TOOLS, note, (e) => ctrl('_puppeteer_error', { error: describeTurnError(e) }), { restart: (a) => startTurn(...a), idle: () => { currentTurn = null } })
 const verify = verifyRound(process.env, NO_TOOLS, note, (text) => startTurn(text, null, null, true))
+const turnReply = createTurnReply()
 const turnSummary = createTurnSummary({ noTools: NO_TOOLS, cwd: CWD, request, note, refused: refusedParams })
 
 // Forward a codex RateLimitSnapshot to the broker as the same `_puppeteer_usage`
@@ -1039,11 +1041,8 @@ function toolResultOf(item) {
       if (item.error) return { content: String(item.error.message ?? 'MCP tool call failed'), isError: true }
       // MCP content blocks, as Claude's tool_result carries them.
       return { content: item.result?.content ?? '', isError: item.status === 'failed' }
-    case 'collabAgentToolCall': {
-      const states = Object.entries(item.agentsStates ?? {})
-        .map(([thread, st]) => `${thread}: ${st?.status ?? 'unknown'}${st?.message ? ` — ${st.message}` : ''}`)
-      return { content: states.join('\n'), isError: item.status === 'failed', useResult: collabToolUseResult(item) }
-    }
+    case 'collabAgentToolCall':
+      return collabResult(item)
     case 'subAgentActivity':
       return activityResult(item)
     case 'dynamicToolCall': {
@@ -1228,7 +1227,7 @@ function onServerMessage(msg) {
         }
         verify.item(p.item)
         if (ownThread) plan.noteItem(p.item)
-        emitItem(shownItem(markForeign(p, threadId)))
+        emitItem(turnReply.note(shownItem(markForeign(p, threadId)), ownThread))
         break
       case 'item/agentMessage/delta':
         if (ownThread) streamDelta(p.itemId, 'text', p.delta)
@@ -1635,6 +1634,7 @@ function endTurn(p) {
   streamedItems.clear()
   startedTools.clear()
   if (verify.hold(result, turnLimitHit)) return
+  turnReply.into(result)
   if (context.model) result.model = context.model
   if (turnStartedAt != null) result.duration_ms = Date.now() - turnStartedAt
   plan.beforeResult(result, modes.current === 'plan' && KEEP_OPEN && !NO_TOOLS && !inputClosed && !waitingPrompts.length)

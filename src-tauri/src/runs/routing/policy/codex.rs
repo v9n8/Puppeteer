@@ -5,6 +5,10 @@
 //!
 //! Codex's own tool text tells the model not to set `model` unless the user
 //! asks, so the opening sentence says the user's settings ask for it.
+//!
+//! A multi-agent v2 spawn hides its message, so the kind also goes at the
+//! start of its plain `task_name`; a check's `Verdict:` line is read from the
+//! v1 `wait` that brings its reply back (QO-FR08-21).
 
 use super::KindRule;
 use crate::conductor::defaults::TASK_KINDS;
@@ -22,7 +26,9 @@ pub fn codex_policy_text(version: i64, table: &[KindRule]) -> Option<String> {
         "<routing-policy version=\"{version}\" engine=\"codex\">\n\
 Model and effort routing for delegated work. This is an explicit instruction from the user's settings: the user asks \
 you to set `model` and `reasoning_effort` on spawn_agent calls as listed below.\n\
-1. Pick one task kind: {kinds}. Start the spawn_agent message with it in brackets, e.g. \"[review] check auth diff\".\n\
+1. Pick one task kind: {kinds}. Start the spawn_agent message with it in brackets, e.g. \"[review] check auth diff\". \
+When spawn_agent takes a `task_name`, start it with the kind and an underscore, e.g. `review_auth_diff`; for a rework \
+`implement_rework_auth_test`.\n\
 2. Set `model` and `reasoning_effort` for that kind:\n\
 {tiers}\
 {unset}\
@@ -31,6 +37,8 @@ you to set `model` and `reasoning_effort` on spawn_agent calls as listed below.\
 as in rule 2.\n\
 5. When you hand work back because a check or the user sent it back, start the message with its kind and \
 `rework:`, e.g. \"[implement] rework: fix the failing auth test\".\n\
+6. When you hand a check (review, test) to a sub-agent, ask it to end its reply with one line `Verdict: PASS` or \
+`Verdict: FAIL`; FAIL only when the checked work must change before it can be accepted.\n\
 </routing-policy>",
         kinds = super::spoken_list(TASK_KINDS),
     ))
@@ -50,7 +58,9 @@ mod tests {
     }
 
     /// The Codex text names the Codex tiers as an explicit instruction, keeps
-    /// the `[kind]` and `rework:` markers the recorder reads, and stays short.
+    /// the `[kind]` and `rework:` markers the recorder reads, asks for the
+    /// kind on a v2 `task_name` and a check's `Verdict:` line (QO-AC105), and
+    /// stays short.
     #[test]
     fn the_codex_text_lists_the_codex_tiers_and_the_markers() {
         let text = codex_policy_text(3, &with_codex("gpt-x")).unwrap();
@@ -63,6 +73,9 @@ mod tests {
             "never a lower one than listed",
             "\"[review] check auth diff\"",
             "`rework:`",
+            "start it with the kind and an underscore, e.g. `review_auth_diff`; for a rework `implement_rework_auth_test`",
+            "6. When you hand a check (review, test) to a sub-agent, ask it to end its reply with one line `Verdict: PASS` or \
+`Verdict: FAIL`",
         ] {
             assert!(text.contains(part), "{part}\n{text}");
         }

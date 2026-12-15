@@ -49,10 +49,27 @@ export function collabTaskInput(item) {
 }
 
 // A finished spawn: its status, the model / effort the new agent runs on and
-// its thread. Other collab calls only talk to an agent already running: null.
+// its thread. Other collab calls only talk to an agent already running: a
+// `wait` (v1) carries a finished agent's final message, so the last line of it
+// naming `Verdict:` goes to the recorder (a check's verdict), per thread; no
+// other message text. None: null.
 export function collabToolUseResult(item) {
-  if (item.tool !== 'spawnAgent') return null
-  return { status: item.status, resolvedModel: named(item.model), effort: named(item.reasoningEffort), thread: item.receiverThreadIds?.[0] }
+  if (item.tool === 'spawnAgent') {
+    return { status: item.status, resolvedModel: named(item.model), effort: named(item.reasoningEffort), thread: item.receiverThreadIds?.[0] }
+  }
+  const agents = {}
+  for (const [thread, state] of Object.entries(item.agentsStates ?? {})) {
+    const line = String(state?.message ?? '').split('\n').findLast((l) => l.includes('Verdict:'))
+    if (line) agents[thread] = { status: state.status, verdict_line: line.trim() }
+  }
+  return Object.keys(agents).length ? { agents } : null
+}
+
+// The card's result: each agent's status and message, as Codex reports them.
+export function collabResult(item) {
+  const states = Object.entries(item.agentsStates ?? {})
+    .map(([thread, st]) => `${thread}: ${st?.status ?? 'unknown'}${st?.message ? ` — ${st.message}` : ''}`)
+  return { content: states.join('\n'), isError: item.status === 'failed', useResult: collabToolUseResult(item) }
 }
 
 // Multi-agent v2 reports a spawn as a `subAgentActivity` item of kind

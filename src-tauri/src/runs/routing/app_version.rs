@@ -10,6 +10,12 @@
 //! The Codex section (QO-FR08-09) arrives the same way, once = no version's
 //! table has one yet. It needs the live Codex list (its floor is the head of
 //! it), so with no list it waits for a later startup.
+//!
+//! The Codex text's `task_name` and `Verdict:` rules (QO-FR08-21) arrive the
+//! same way too: a version with the current table and no change, once = some
+//! version's Codex text names `task_name`. A table with no Codex section has
+//! no Codex text, so it waits for one; a version made later from this code
+//! already has the rules.
 
 use super::codex_ladder::{self, Rung};
 use super::policy::{CodexTier, KindRule};
@@ -74,8 +80,9 @@ async fn exists(db: &Db, query: &str) -> Result<bool, String> {
     sqlx::query_scalar(query).fetch_one(db).await.map_err(|e| e.to_string())
 }
 
-/// Make the app version when none exists yet, or a Codex section when no
-/// version has one and the live Codex list is known; returns the version made.
+/// Make the app version when none exists yet, a Codex section when no
+/// version has one and the live Codex list is known, or the Codex text's
+/// newer rules when no version has them; returns the version made.
 /// The user hears of it like an automatic update (the pending notice).
 pub async fn ensure_app_version(db: &Db) -> Result<Option<i64>, String> {
     let list = Rung::from_options(&crate::commands::models::active_discovered_models(db).await);
@@ -87,13 +94,15 @@ async fn ensure_with(db: &Db, list: &[Rung]) -> Result<Option<i64>, String> {
     let floors_made = exists(db, "SELECT EXISTS (SELECT 1 FROM routing_policies WHERE source = 'app')").await?;
     // `codex` is written only for a kind that has a Codex tier.
     let codex_made = exists(db, r#"SELECT EXISTS (SELECT 1 FROM routing_policies WHERE table_json LIKE '%"codex":%')"#).await?;
-    if floors_made && codex_made {
+    let codex_rules_made = exists(db, "SELECT EXISTS (SELECT 1 FROM routing_policies WHERE codex_text LIKE '%task_name%')").await?;
+    if floors_made && codex_made && codex_rules_made {
         return Ok(None);
     }
     let (_, current) = update::current_table(db).await?;
     let (table, mut changes) = if floors_made { (current, Vec::new()) } else { with_app_floor(&current) };
     let (table, seeded) = if codex_made { (table, Vec::new()) } else { with_codex_floor(&table, list) };
-    if floors_made && seeded.is_empty() {
+    let codex_rules_due = !codex_rules_made && table.iter().any(|rule| rule.codex.is_some());
+    if floors_made && seeded.is_empty() && !codex_rules_due {
         return Ok(None);
     }
     for seed in seeded {
@@ -259,6 +268,38 @@ mod tests {
 
         update::revert(&db, 2).await.unwrap();
         assert_eq!(ensure_with(&db, &list()).await.unwrap(), None, "the user went back: no new Codex section");
+        assert_eq!(versions(&db).await.len(), 4);
+    }
+
+    /// QO-AC105: an install whose Codex text predates the `task_name` and
+    /// `Verdict:` rules gets them in one `app` version of the same table, with
+    /// no change; not again on the next startup, and a later version with an
+    /// older text (a revert made by an older build) is kept.
+    #[tokio::test]
+    async fn the_codex_rules_reach_an_older_codex_text_once() {
+        let db = db().await;
+        let (floors, _) = with_app_floor(&v1_table());
+        let (table, _) = with_codex_floor(&floors, &list());
+        let old_text = |version: i64, source: &'static str| {
+            sqlx::query("INSERT INTO routing_policies (version, created_at, source, table_json, text, codex_text) VALUES (?, 'c', ?, ?, 'V', 'OLD CODEX')")
+                .bind(version)
+                .bind(source)
+                .bind(serde_json::to_string(&table).unwrap())
+                .execute(&db)
+        };
+        old_text(2, "app").await.unwrap();
+        assert_eq!(ensure_with(&db, &list()).await.unwrap(), Some(3));
+        assert_eq!(versions(&db).await.last(), Some(&(3, "app".to_string())));
+        assert_eq!(table_of(&db, 3).await, table, "same table");
+        let codex_text = policy::codex_text_of(&db, 3).await.unwrap();
+        assert!(codex_text.contains("`review_auth_diff`") && codex_text.contains("`Verdict: PASS`"), "{codex_text}");
+        assert_eq!(update::take_notice(&db).await.unwrap().unwrap().changes, Vec::<Change>::new());
+
+        // A second startup.
+        assert_eq!(ensure_with(&db, &list()).await.unwrap(), None);
+        // A newer version with the old text (an older build's revert): kept.
+        old_text(4, "revert").await.unwrap();
+        assert_eq!(ensure_with(&db, &list()).await.unwrap(), None, "the user went back: no new version");
         assert_eq!(versions(&db).await.len(), 4);
     }
 

@@ -6,6 +6,10 @@
 //! A multi-agent v2 spawn carries no prompt (v2 encrypts it), so no `[kind]`
 //! marker; its required, plain task name is where the policy asks the agent
 //! to put the kind ([`task_name_marker`]).
+//!
+//! A v1 `wait` brings a finished agent's final message back; the sidecar
+//! passes only its last `Verdict:` line, per thread (`tool_use_result.agents`),
+//! read here as a check's reply is for Claude ([`Threads::verdicts`]).
 
 use std::collections::HashMap;
 
@@ -13,6 +17,7 @@ use serde_json::Value;
 
 use super::super::text;
 use crate::conductor::defaults::TASK_KINDS;
+use crate::runs::routing::judge::{self, Verdict};
 
 /// thread id → row id, for every spawn this drain recorded.
 #[derive(Debug, Default)]
@@ -26,6 +31,22 @@ impl Threads {
         if let Some(thread) = v.get("tool_use_result").and_then(|result| text(result, "thread")) {
             self.rows.insert(thread, row_id.to_string());
         }
+    }
+
+    /// The verdicts a collab result brings: (row, verdict) of each agent that
+    /// finished with a `Verdict:` line and runs the work of a row this drain
+    /// recorded. An agent still running, or ended another way, said nothing
+    /// final.
+    pub(in crate::runs::routing::record) fn verdicts(&self, v: &Value) -> Vec<(String, Verdict)> {
+        let Some(agents) = v.pointer("/tool_use_result/agents").and_then(Value::as_object) else { return Vec::new() };
+        agents
+            .iter()
+            .filter(|(_, agent)| text(agent, "status").as_deref() == Some("completed"))
+            .filter_map(|(thread, agent)| {
+                let verdict = judge::parse_verdict(&text(agent, "verdict_line")?)?;
+                Some((self.rows.get(thread)?.clone(), verdict))
+            })
+            .collect()
     }
 
     /// The row of the agent running in `thread`.
@@ -78,5 +99,26 @@ mod tests {
         threads.note_spawn(&serde_json::json!({"tool_use_result": {"thread": "  "}}), "row-3");
         assert_eq!(threads.row("t9"), Some("row-1"));
         assert_eq!(threads.rows.len(), 1);
+    }
+
+    /// QO-AC104: a finished agent's `Verdict:` line judges its row; one still
+    /// running, with no line or a line with no verdict, or on a thread this
+    /// drain did not record, gives none.
+    #[test]
+    fn a_wait_result_gives_the_verdicts_of_recorded_agents() {
+        let mut threads = Threads::default();
+        for (thread, row) in [("t1", "row-1"), ("t2", "row-2"), ("t3", "row-3"), ("t4", "row-4")] {
+            threads.rows.insert(thread.into(), row.into());
+        }
+        let wait = serde_json::json!({"tool_use_result": {"agents": {
+            "t1": {"status": "completed", "verdict_line": "**Verdict:** FAIL — auth test red"},
+            "t2": {"status": "running", "verdict_line": "Verdict: PASS"},
+            "t3": {"status": "completed", "verdict_line": "Verdict: NONE"},
+            "t4": {"status": "completed"},
+            "t9": {"status": "completed", "verdict_line": "Verdict: PASS"}
+        }}});
+        assert_eq!(threads.verdicts(&wait), vec![("row-1".to_string(), Verdict::Fail)]);
+        assert!(threads.verdicts(&serde_json::json!({"tool_use_result": {"status": "completed"}})).is_empty());
+        assert!(threads.verdicts(&serde_json::json!({"type": "user"})).is_empty());
     }
 }

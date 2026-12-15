@@ -83,6 +83,8 @@ const script = [
   { method: 'item/agentMessage/delta', params: { threadId: 't2', turnId: 'other', itemId: 'a9', delta: 'nope' } },
   completed({ id: 'a1', type: 'agentMessage', text: 'Hello', phase: null, memoryCitation: null }),
   completed({ id: 'a2', type: 'agentMessage', text: 'Done.', phase: 'final_answer', memoryCitation: null }),
+  // A sub-agent's message after the answer is shown, but is not the turn's reply.
+  { method: 'item/completed', params: { threadId: 't2', turnId: 'other', item: { id: 'a9', type: 'agentMessage', text: 'Verification: FAIL', phase: 'final_answer' } } },
   // Never shown.
   completed({ id: 'u1', type: 'userMessage', content: [] }),
   completed({ id: 'g1', type: 'imageGeneration', status: 'completed', revisedPrompt: null, result: '' }),
@@ -201,6 +203,7 @@ check('order', () => assert.deepEqual(lines, [
   'delta text_delta "lo"',
   'text "Hello"',
   'text "Done."',
+  'text "Verification: FAIL"',
   'result',
 ]))
 
@@ -284,6 +287,9 @@ check('optOut', () => {
     assert.ok(!optOut.includes(used), `${used} is opted out`)
   }
 })
+
+// QO-AC103: the turn's `result` carries its own thread's last reply, as Claude's SDK does.
+check('turnReply', () => assert.equal(out.find((m) => m.type === 'result').result, 'Done.'))
 
 check('noErrors', () => assert.deepEqual(out.filter((m) => m.type === '_puppeteer_error'), []))
 
