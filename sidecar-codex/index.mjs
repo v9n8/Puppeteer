@@ -51,6 +51,8 @@ import { createBgTerminals } from './bg-terminals.mjs'
 import { codexCaps, rewindMethods, unknownMethod } from './codex-caps.mjs'
 import { codexLaunch } from './codex-launch.mjs'
 import { createContextUsage } from './context-usage.mjs'
+import { addTokens, mapCodexUsage, subTokens, tokenBreakdown } from './token-usage.mjs'
+import { createAgentUsage } from './agent-usage.mjs'
 import { githubBrokerConfig } from './github-broker-config.mjs'
 import { compactLimitArgs, rootsConfig, sandboxPolicyObject, writableRoots } from './codex-config.mjs'
 import { noteCommandOutput } from './command-output.mjs'
@@ -691,6 +693,7 @@ let threadId = FORK ? null : RESUME_THREAD
 let modelName = null
 let threadEffort = null
 const context = createContextUsage(out)
+const agentUsage = createAgentUsage(ctrl)
 // Token usage. The codex app-server reports it on its own
 // `thread/tokenUsage/updated` notification (not on `turn/completed`), with two
 // breakdowns: `total` is the thread's running sum over every model request,
@@ -708,48 +711,6 @@ let turnBaseline = null
 let turnUsageId = null
 let turnEndTotal = null
 let turnLastSum = null
-
-// A codex TokenUsageBreakdown as { input, cached, output }, or null when it has
-// no counts. Field names vary between codex versions (camelCase since the
-// app-server v2 protocol, snake_case before), so probe both.
-function tokenBreakdown(raw) {
-  if (!raw || typeof raw !== 'object') return null
-  const u = raw.usage || raw.token_usage || raw.total_token_usage || raw
-  let found = false
-  const num = (...keys) => {
-    for (const k of keys) if (typeof u[k] === 'number') { found = true; return u[k] }
-    return 0
-  }
-  const b = {
-    input: num('inputTokens', 'input_tokens'),
-    cached: num('cachedInputTokens', 'cached_input_tokens', 'cache_read_input_tokens'),
-    output: num('outputTokens', 'output_tokens'),
-  }
-  return found ? b : null
-}
-const addTokens = (a, b) => ({ input: a.input + b.input, cached: a.cached + b.cached, output: a.output + b.output })
-const subTokens = (a, b) => ({
-  input: Math.max(a.input - b.input, 0),
-  cached: Math.max(a.cached - b.cached, 0),
-  output: Math.max(a.output - b.output, 0),
-})
-
-// Map a breakdown onto the Claude `usage` shape that the Rust drain reads.
-// codex's `inputTokens` INCLUDES the cached portion; Claude keeps non-cached
-// input and cache_read apart, so subtract. `reasoningOutputTokens` is a part of
-// `outputTokens` already (codex's own blended total doesn't add it), so it is
-// not added again. Returns null when nothing usable.
-function mapCodexUsage(b) {
-  if (!b) return null
-  const usage = {
-    input_tokens: Math.max(b.input - b.cached, 0),
-    output_tokens: b.output,
-    cache_creation_input_tokens: 0,
-    cache_read_input_tokens: b.cached,
-  }
-  if (!usage.input_tokens && !usage.output_tokens && !usage.cache_read_input_tokens) return null
-  return usage
-}
 
 function noteTokenUsage(tu, updateTurnId) {
   const total = tokenBreakdown(tu?.total)
@@ -1114,13 +1075,16 @@ function onServerMessage(msg) {
         withdrawWaiter(p.requestId)
         break
       case 'turn/started':
+        if (!ownThread) break
         if (turnActive && p.turn?.id) turnUsageId = p.turn.id
-        if (ownThread) context.started(p)
+        context.started(p)
         break
       // Usage arrives on its own notification (since the app-server v2 protocol);
-      // the turn's share of it is worked out at turn/completed.
+      // the turn's share of it is worked out at turn/completed. A sub-agent's
+      // (another thread's) is its own and never moves this turn's.
       case 'thread/tokenUsage/updated':
-        if (ownThread) context.sample(p, p.tokenUsage ?? p.token_usage ?? p)
+        if (!ownThread) { agentUsage.note(source, p.tokenUsage || p); break }
+        context.sample(p, p.tokenUsage ?? p.token_usage ?? p)
         noteTokenUsage(p.tokenUsage || p, p.turnId)
         break
       // Live plan rate-limit updates (5h + weekly windows). Forwarded so the
@@ -1129,7 +1093,8 @@ function onServerMessage(msg) {
         emitCodexRateLimits(p)
         break
       case 'turn/completed':
-        if (ownThread && context.complete(p) && !modelFallback.retry(p)) turnEnded(p)
+        if (!ownThread) agentUsage.flush(source)
+        else if (context.complete(p) && !modelFallback.retry(p)) turnEnded(p)
         break
       case 'error': {
         const text = p.error ? describeTurnError(p.error) : (typeof p === 'string' ? p : JSON.stringify(p))

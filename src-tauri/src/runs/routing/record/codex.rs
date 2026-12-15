@@ -30,6 +30,9 @@
 //! A spawn made by a sub-agent's own thread (QO-AC106) is not the main
 //! agent's: the sidecar marks its input `nested` and it is not recorded, so
 //! its result finds no row either.
+//!
+//! A `_puppeteer_agent_usage` line prices the row of the sub-agent thread it
+//! names (QO-AC100, [`threads::Threads::price_usage`]).
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -84,8 +87,15 @@ fn prompt_key(v: &Value, tool_use_id: &str) -> Option<String> {
 impl Recorder {
     /// [`parse`], after noting a recorded spawn's thread, giving a spawn
     /// that named no effort the one its agent runs on (the tier a row is
-    /// counted at needs one) and storing the verdicts a `wait` brings.
+    /// counted at needs one) and storing the verdicts a `wait` brings. A
+    /// sub-agent's usage line only prices its row.
     pub(super) async fn codex_events(&mut self, v: &Value) -> Vec<Event> {
+        if text(v, "type").as_deref() == Some(threads::AGENT_USAGE) {
+            if let Err(e) = self.codex.price_usage(&self.db, &self.run_id, v).await {
+                tracing::warn!(event = "routing_record_failed", run_id = %self.run_id, error = %e);
+            }
+            return Vec::new();
+        }
         let result = v.get("tool_use_result").filter(|result| result.is_object());
         let tool_use_id = result.and_then(|_| blocks(v, "tool_result").find_map(|block| text(block, "tool_use_id")));
         if let Some(id) = tool_use_id.and_then(|tool_use_id| self.rows.get(&tool_use_id)) {

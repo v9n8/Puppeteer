@@ -260,6 +260,8 @@ pub(super) async fn on_line(
                             (Some(_), "_puppeteer_done") => {}
                             // The ceiling hook's report: for the routing recorder only.
                             (Some(_), "_puppeteer_routing_clamp") => {}
+                            // A Codex sub-agent thread's token usage: for the routing recorder only.
+                            (Some(_), "_puppeteer_agent_usage") => {}
                             // A warm process' answer to a model / effort / mode switch.
                             (Some(v), crate::runs::warm_reconfigure::APPLIED | crate::runs::warm_reconfigure::REFUSED) => {
                                 crate::runs::warm_reconfigure::on_reply(generation, kind, v)
