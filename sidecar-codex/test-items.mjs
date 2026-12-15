@@ -57,6 +57,9 @@ const script = [
   { method: 'item/completed', params: { threadId: 't2', turnId: 'other', item: { ...collab, id: 'k8', senderThreadId: 't2', receiverThreadIds: ['t4'], status: 'completed' } } },
   { method: 'item/completed', params: { threadId: 't2', turnId: 'other', item: { ...activity, id: 'v8', agentThreadId: 't5' } } },
   completed({ ...collab, id: 'k9', senderThreadId: 't2', receiverThreadIds: ['t6'], status: 'completed' }),
+  // The same from its start: the card goes out at item/started.
+  started({ ...collab, id: 'k7', senderThreadId: 't2', receiverThreadIds: ['t7'] }),
+  completed({ ...collab, id: 'k7', senderThreadId: 't2', receiverThreadIds: ['t7'], status: 'completed' }),
   // A web search names its query only once done.
   started({ id: 'w1', type: 'webSearch', query: '', action: null }),
   completed({ id: 'w1', type: 'webSearch', query: 'codex app-server', action: { type: 'search', query: 'codex app-server', queries: null } }),
@@ -183,6 +186,8 @@ check('order', () => assert.deepEqual(lines, [
   'result v8',
   'use Task k9',
   'result k9',
+  'use Task k7',
+  'result k7',
   'use WebSearch w1',
   'result w1',
   `use TodoWrite ${planId}`,
@@ -247,6 +252,7 @@ check('toolResults', () => {
   assert.deepEqual(use('k8').input, { ...use('k1').input, description: 'spawnAgent · gpt-5 · t4', nested: true })
   assert.equal(use('v8').input.nested, true)
   assert.equal(use('k9').input.nested, true)
+  assert.equal(use('k7').input.nested, true)
   assert.equal('nested' in use('k1').input || 'nested' in use('v1').input, false)
   assert.equal(result('w1').content, 'Searched the web for "codex app-server"')
   assert.equal(result('d1').content, 'hit')

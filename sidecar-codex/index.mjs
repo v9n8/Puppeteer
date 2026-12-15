@@ -1047,7 +1047,7 @@ function onServerMessage(msg) {
     switch (msg.method) {
       case 'item/started':
         if (ownThread && p.item?.type === 'contextCompaction') context.compact(p, true)
-        else if (ownThread) emitItemStarted(p.item)
+        else if (ownThread) emitItemStarted(markForeign(p, threadId))
         break
       case 'item/completed':
         if (p.item?.type === 'contextCompaction') {
