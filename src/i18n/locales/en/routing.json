@@ -92,6 +92,7 @@
   },
   "notice": {
     "updated": "Routing policy updated to v{n}: {summary}",
+    "updatedText": "Routing policy updated to v{n} (agent instructions refreshed)",
     "open": "Open Routing"
   }
 }

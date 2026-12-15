@@ -214,6 +214,14 @@ export function noticeSummary(changes: RoutingChange[]): string {
   return changes.map(changeText).join('; ')
 }
 
+/**
+ * i18n key of the notice toast: a version with no tier move (the app refreshed
+ * the agent instructions only) has no summary to show after the colon.
+ */
+export function noticeToastKey(notice: RoutingNotice): string {
+  return notice.changes.length ? 'routing.notice.updated' : 'routing.notice.updatedText'
+}
+
 /** i18n key of the toast after "Update now"; null when the app-wide notice tells (a new version). */
 export function recomputedToastKey(done: RoutingRecomputed): string | null {
   if (done.result === 'unchanged') return 'routing.update.unchanged'

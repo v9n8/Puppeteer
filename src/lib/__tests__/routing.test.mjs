@@ -94,7 +94,7 @@ test('a switch is on unless it says false', () => {
   assert.equal(switchOn(' false '), false)
 })
 
-const { changeText, isNewNotice, noticeSummary, proposalHintKey, recomputedToastKey, sourceLabelKey, tierText } =
+const { changeText, isNewNotice, noticeSummary, noticeToastKey, proposalHintKey, recomputedToastKey, sourceLabelKey, tierText } =
   await import('../routing.ts')
 
 const change = (kind, from, to, basis = null) => ({ kind, from, to, basis })
@@ -130,6 +130,11 @@ test('a notice is shown once, even when the start-up read and the event race', (
   assert.equal(isNewNotice(notice, 3), false, 'already shown')
   assert.equal(isNewNotice(null, 0), false, 'take_routing_notice gave nothing: it was taken before')
   assert.equal(isNewNotice(undefined, 0), false)
+})
+
+test('a version with no tier move (instructions only) has a toast without a summary', () => {
+  assert.equal(noticeToastKey({ version: 4, changes: [] }), 'routing.notice.updatedText')
+  assert.equal(noticeToastKey({ version: 4, changes: [change('test', tier('sonnet', 'medium'), tier('sonnet', 'low'))] }), 'routing.notice.updated')
 })
 
 test('version sources have labels; an unknown one is shown as stored', () => {

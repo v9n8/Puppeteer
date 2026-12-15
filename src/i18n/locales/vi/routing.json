@@ -92,6 +92,7 @@
   },
   "notice": {
     "updated": "Chính sách định tuyến đã lên v{n}: {summary}",
+    "updatedText": "Chính sách định tuyến đã lên v{n} (đã làm mới hướng dẫn cho agent)",
     "open": "Mở Định tuyến"
   }
 }

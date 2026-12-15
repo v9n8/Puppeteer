@@ -9,7 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
 import { useToast } from '@/composables/useToast'
-import { ROUTING_UPDATED_EVENT, isNewNotice, noticeSummary, type RoutingNotice } from '@/lib/routing'
+import { ROUTING_UPDATED_EVENT, isNewNotice, noticeSummary, noticeToastKey, type RoutingNotice } from '@/lib/routing'
 import { settingsLocation } from '@/lib/settingsSections'
 
 /** Long enough to read a few moves. */
@@ -33,7 +33,7 @@ export function useRoutingNotice(): () => Promise<void> {
     }
     if (!isNewNotice(notice, lastShown)) return
     lastShown = notice.version
-    toast.info(t('routing.notice.updated', { n: notice.version, summary: noticeSummary(notice.changes) }), NOTICE_MS, {
+    toast.info(t(noticeToastKey(notice), { n: notice.version, summary: noticeSummary(notice.changes) }), NOTICE_MS, {
       label: t('routing.notice.open'),
       run: () => void router.push(settingsLocation({ section: 'routing' })).catch(() => {}),
     })
