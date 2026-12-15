@@ -76,6 +76,7 @@ export function buildMcpConfig() {
   delete env.PUPPETEER_CODEX_SEED_FRAMING
   delete env.PUPPETEER_CODEX_INSTRUCTIONS
   delete env.PUPPETEER_CODEX_SEED_STYLE
+  delete env.PUPPETEER_CODEX_GH_MCP
   if (!raw) return { args: [], env }
   let servers
   try {
@@ -130,4 +131,22 @@ export function buildMcpConfig() {
     }
   }
   return { args, env }
+}
+
+export function addGithubMcp(config, github, used) {
+  const args = [...config.args, ...(github?.args ?? [])]
+  const server = github?.server
+  if (!server) return { args, env: config.env }
+
+  // A user server with the same name may have incompatible transport settings.
+  let name = 'puppeteer_github'
+  for (let suffix = 2; used.has(name); suffix++) name = `puppeteer_github_${suffix}`
+  const prefix = `mcp_servers.${name}`
+  args.push(
+    '-c', `${prefix}.command=${tomlString(server.command)}`,
+    '-c', `${prefix}.args=${tomlStringArray(server.args)}`,
+    '-c', `${prefix}.env_vars=${tomlStringArray(server.env_vars)}`,
+  )
+  if (MCP_TOOL_TIMEOUT_SEC) args.push('-c', `${prefix}.tool_timeout_sec=${MCP_TOOL_TIMEOUT_SEC}`)
+  return { args, env: { ...config.env, PUPPETEER_CODEX_GH_MCP: name } }
 }

@@ -222,7 +222,7 @@ export async function run(tool) {
       },
     })
   } catch (e) {
-    process.stderr.write(brokerUnreachableMessage(tool, e))
+    process.stderr.write(brokerUnreachableMessage(tool, e, process.env.PUPPETEER_CODEX_GH_MCP))
     process.exit(EXIT_BROKER_UNREACHABLE)
   }
   exitAfterDrain(exitCodeFor(tool, res, (msg) => process.stderr.write(msg), mfaRequired))
@@ -234,10 +234,14 @@ export async function run(tool) {
  * generic line would leave unexplained. Pure.
  * @param {string} tool
  * @param {unknown} err
+ * @param {string} [githubMcp]
  */
-export function brokerUnreachableMessage(tool, err) {
+export function brokerUnreachableMessage(tool, err, githubMcp) {
   const code = /** @type {{code?: unknown}|undefined} */ (err)?.code
   if (code === 'EPERM' || code === 'EACCES') {
+    if (tool === 'gh' && githubMcp) {
+      return `puppeteer: gh — the command sandbox blocks the broker socket. Use the Puppeteer GitHub tool (${githubMcp} / gh) for this command.\n`
+    }
     return (
       `puppeteer: ${tool} — the command sandbox blocks the Puppeteer credential broker (fail-closed). ` +
       'In Codex, allow network access for this project (sandbox_workspace_write.network_access) or use Bypass.\n'

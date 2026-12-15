@@ -19,6 +19,7 @@
 
 import { spawnSync } from 'node:child_process'
 import { codexLaunch } from './codex-launch.mjs'
+import { addGithubMcp } from './mcp-config.mjs'
 
 // The MCP servers codex's own config defines for `cwd`, as `{ name, type }`
 // (`type`: the transport codex reports, `stdio` | `streamable_http`, or null).
@@ -89,11 +90,12 @@ export function forwardedServerNames(args) {
 // add a server that `codex mcp list` does not name at start.
 const LOCKDOWN_FEATURES = ['apps', 'plugins', 'remote_plugin', 'skill_mcp_dependency_install', 'tool_suggest']
 
-// `config` (`buildMcpConfig()`'s `{ args, env }`) locked down for a normal run,
-// with `allowed` = the forwarded server names. Throws when codex's list fails.
-export function withMcpLockdown(config, codexBin, cwd) {
+// Lock down the config for a normal run. Throws when codex's list fails.
+export function withMcpLockdown(baseConfig, codexBin, cwd, github) {
+  const configured = configuredMcpServers(codexBin, cwd, baseConfig.env)
+  const used = new Set([...forwardedServerNames(baseConfig.args), ...configured.map(s => s.name)])
+  const config = addGithubMcp(baseConfig, github, used)
   const allowed = forwardedServerNames(config.args)
-  const configured = configuredMcpServers(codexBin, cwd, config.env)
   return {
     ...config,
     args: [

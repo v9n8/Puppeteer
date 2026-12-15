@@ -158,6 +158,7 @@ test('brokerUnreachableMessage: a sandbox-blocked socket says so, anything else 
       'puppeteer: gh — the command sandbox blocks the Puppeteer credential broker (fail-closed). ' +
         'In Codex, allow network access for this project (sandbox_workspace_write.network_access) or use Bypass.\n',
     )
+    assert.match(brokerUnreachableMessage('gh', { code }, 'puppeteer_github_2'), /Use the Puppeteer GitHub tool \(puppeteer_github_2 \/ gh\)/)
   }
   for (const err of [{ code: 'ENOENT' }, { code: 'ECONNREFUSED' }, new Error('broker closed connection'), undefined]) {
     assert.equal(brokerUnreachableMessage('aws', err), 'puppeteer: broker unreachable — aws denied (fail-closed)\n')

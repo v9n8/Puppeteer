@@ -51,6 +51,7 @@ import { createBgTerminals } from './bg-terminals.mjs'
 import { codexCaps, rewindMethods, unknownMethod } from './codex-caps.mjs'
 import { codexLaunch } from './codex-launch.mjs'
 import { createContextUsage } from './context-usage.mjs'
+import { githubBrokerConfig } from './github-broker-config.mjs'
 import { compactLimitArgs, rootsConfig, sandboxPolicyObject, writableRoots } from './codex-config.mjs'
 import { noteCommandOutput } from './command-output.mjs'
 import { buildMcpConfig } from './mcp-config.mjs'
@@ -304,7 +305,8 @@ function noToolsEnv() {
 // gets only those (mcp-guard.mjs).
 let mcpConfig
 try {
-  mcpConfig = NO_TOOLS ? { args: noToolsArgs(), env: noToolsEnv() } : withMcpLockdown(buildMcpConfig(), CODEX_BIN, CWD)
+  mcpConfig = NO_TOOLS ? { args: noToolsArgs(), env: noToolsEnv() } : withMcpLockdown(
+    buildMcpConfig(), CODEX_BIN, CWD, githubBrokerConfig(process.env, CWD))
 } catch (e) {
   // Never start a session whose own codex servers we could not turn off: report
   // and stop. Written synchronously so the error is not lost on exit.
