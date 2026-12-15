@@ -402,6 +402,21 @@ pub async fn list_google_accounts(db: State<'_, Db>) -> Result<Vec<GoogleAccount
     Ok(rows.iter().map(row_to_account).collect())
 }
 
+/// Whether a Google account already uses `label`. Exact match, like the
+/// column's UNIQUE constraint (the caller passes the trimmed label).
+async fn google_label_taken(db: &Db, label: &str) -> Result<bool, String> {
+    sqlx::query_scalar::<_, i64>("SELECT 1 FROM google_accounts WHERE label = ?")
+        .bind(label)
+        .fetch_optional(db)
+        .await
+        .map(|row| row.is_some())
+        .map_err(|e| e.to_string())
+}
+
+fn label_taken_msg(label: &str) -> String {
+    format!("An account labelled '{label}' already exists.")
+}
+
 /// Add a Google account. Reuses the saved OAuth client when `client_id`/
 /// `client_secret` are omitted (so extra accounts need no re-entry). The first
 /// account added becomes the default.
@@ -418,6 +433,11 @@ pub async fn add_google_account(
     let label = label.trim().to_string();
     if label.is_empty() {
         return Err("A label is required.".into());
+    }
+    // Refuse a taken label now, not after a full sign-in. The UNIQUE mapping at
+    // insert below still covers a race.
+    if google_label_taken(db.inner(), &label).await? {
+        return Err(label_taken_msg(&label));
     }
 
     // Resolve client creds: saved unless a fresh pair is entered.
@@ -466,7 +486,7 @@ pub async fn add_google_account(
     .await
     .map_err(|e| {
         if e.to_string().contains("UNIQUE") {
-            format!("An account labelled '{label}' already exists.")
+            label_taken_msg(&label)
         } else {
             e.to_string()
         }
@@ -809,5 +829,26 @@ mod tests {
         let _deny = send(port, "/?error=access_denied&state=s1").await;
         let got = tokio::time::timeout(Duration::from_secs(5), wait).await.unwrap().unwrap();
         assert_eq!(got.unwrap_err(), "Authorization denied: access_denied");
+    }
+
+    #[tokio::test]
+    async fn label_taken_matches_sqlite_unique_semantics() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::query("CREATE TABLE google_accounts (id TEXT PRIMARY KEY, label TEXT NOT NULL UNIQUE)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO google_accounts (id, label) VALUES ('a1', 'Work')")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        assert!(google_label_taken(&pool, "Work").await.unwrap());
+        assert!(!google_label_taken(&pool, "work").await.unwrap());
+        assert!(!google_label_taken(&pool, "Personal").await.unwrap());
     }
 }
