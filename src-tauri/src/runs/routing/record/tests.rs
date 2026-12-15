@@ -284,11 +284,16 @@ async fn no_prompt_is_stored() {
     assert_eq!(rows(&db).await[0].description.as_deref().map(|d| d.chars().count()), Some(80));
 }
 
+/// A nested call is never recorded. Codex drains are recorded since QO-AC82,
+/// but only their `Task` / `spawnAgent` calls (`record/codex.rs`): a Claude
+/// `Agent` call, which a Codex stream never has, records nothing there.
 #[tokio::test]
-async fn codex_and_nested_calls_are_not_recorded() {
+async fn nested_calls_and_claude_calls_in_a_codex_drain_are_not_recorded() {
     let db = recorder_db().await;
     let mut codex = Recorder::new(&db, "r1", "codex");
     feed(&mut codex, RUN5).await;
+    let mut other = Recorder::new(&db, "r1", "other");
+    feed(&mut other, RUN5).await;
     let mut nested = Recorder::new(&db, "r1", "claude");
     let mut call = agent_call("n", serde_json::json!({"description": "inner"}));
     call["parent_tool_use_id"] = Value::String("toolu_parent".into());

@@ -10,7 +10,8 @@
 //! from the result's `resolvedModel`. The sidecar's ceiling hook says when it
 //! lowered one (`_puppeteer_routing_clamp`, stored as `clamp`). A check's
 //! `Verdict:` line and a `[kind] rework:` description are strong signals about
-//! earlier work ([`judge`]).
+//! earlier work ([`judge`]). A Codex drain records its main agent's
+//! `spawnAgent` calls (`record/codex.rs`).
 
 use std::collections::HashMap;
 
@@ -220,7 +221,7 @@ struct RunMeta {
 pub struct Recorder {
     db: Db,
     run_id: String,
-    claude: bool,
+    engine: String,
     meta: Option<RunMeta>,
     /// tool_use_id → row id, for every call recorded by this drain.
     rows: HashMap<String, String>,
@@ -240,7 +241,7 @@ impl Recorder {
         Recorder {
             db: db.clone(),
             run_id: run_id.to_string(),
-            claude: engine == "claude",
+            engine: engine.to_string(),
             meta: None,
             rows: HashMap::new(),
             open: Vec::new(),
@@ -252,8 +253,13 @@ impl Recorder {
 
     /// Take one stream message (`None`: not JSON).
     pub async fn observe(&mut self, message: Option<&Value>) {
-        let Some(v) = message.filter(|_| self.claude) else { return };
-        for event in parse(v) {
+        let Some(v) = message else { return };
+        let events = match self.engine.as_str() {
+            "claude" => parse(v),
+            "codex" => self.codex_events(v).await,
+            _ => return,
+        };
+        for event in events {
             if let Err(e) = self.apply(event).await {
                 tracing::warn!(event = "routing_record_failed", run_id = %self.run_id, error = %e);
             }
@@ -296,8 +302,11 @@ impl Recorder {
                     .flatten()
                     .unwrap_or_default();
             let env_effort = match &project_id {
-                Some(project_id) => crate::runs::subagent_env::load(&self.db, project_id).await.effort.is_some(),
-                None => false,
+                // Settings › Sub-agent effort reaches Claude Code only (`runs::subagent_env`).
+                Some(project_id) if self.engine == "claude" => {
+                    crate::runs::subagent_env::load(&self.db, project_id).await.effort.is_some()
+                }
+                _ => false,
             };
             let is_worker = role.as_deref() == Some("worker");
             self.meta = Some(RunMeta { project_id, policy_version, env_effort, is_worker });
@@ -453,6 +462,8 @@ impl Recorder {
         Ok(())
     }
 }
+
+mod codex;
 
 #[cfg(test)]
 mod tests;

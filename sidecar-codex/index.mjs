@@ -61,6 +61,7 @@ import { codexErrorCode, createModelFallback } from './model-fallback.mjs'
 import { createPlanApproval } from './plan-approval.mjs'
 import { sendSlash, shownItem, slashCall } from './slash.mjs'
 import { createSubAgents } from './sub-agents.mjs'
+import { collabTaskInput, collabToolUseResult } from './collab-input.mjs'
 import { createTurnSummary } from './turn-summary.mjs'
 import { slashCatalogFor } from './slash-catalog.mjs'
 import { isSideTask } from './side-task.mjs'
@@ -977,11 +978,6 @@ const startedTools = new Set() // item ids whose tool_use already went out
 // its checks on Puppeteer's own tools (`mcp__puppeteer__…`) apply to Codex too.
 const mcpNamePart = (s) => String(s ?? '').replace(/[^A-Za-z0-9_-]/g, '_')
 
-function collabDescription(item) {
-  const who = (item.receiverThreadIds ?? []).join(', ')
-  return [item.tool, item.model, who].filter(Boolean).join(' · ')
-}
-
 function webSearchQuery(item) {
   const a = item.action
   return item.query || a?.query || (a?.queries ?? []).join(' · ') || a?.url || ''
@@ -999,7 +995,7 @@ function toolUseOf(item) {
       return { name: `mcp__${mcpNamePart(item.server)}__${mcpNamePart(item.tool)}`, input: item.arguments ?? {} }
     // A sub-agent call (spawn, send input, wait…): the frontend's agent card.
     case 'collabAgentToolCall':
-      return { name: 'Task', input: { subagent_type: item.tool, description: collabDescription(item), prompt: item.prompt || undefined } }
+      return { name: 'Task', input: collabTaskInput(item) }
     case 'dynamicToolCall':
       return { name: item.namespace ? `${item.namespace}__${item.tool}` : String(item.tool ?? 'tool'), input: item.arguments ?? {} }
     case 'webSearch':
@@ -1019,8 +1015,8 @@ function emitToolUse(id, use) {
   out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id, name: use.name, input: use.input }] } })
 }
 
-function emitToolResult(id, content, isError) {
-  out({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content, is_error: isError }] } })
+function emitToolResult(id, content, isError, useResult) {
+  out({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content, is_error: isError }] }, ...(useResult && { tool_use_result: useResult }) })
 }
 
 // The finished tool item's result as { content, isError }, or null when it has
@@ -1043,7 +1039,7 @@ function toolResultOf(item) {
     case 'collabAgentToolCall': {
       const states = Object.entries(item.agentsStates ?? {})
         .map(([thread, st]) => `${thread}: ${st?.status ?? 'unknown'}${st?.message ? ` — ${st.message}` : ''}`)
-      return { content: states.join('\n'), isError: item.status === 'failed' }
+      return { content: states.join('\n'), isError: item.status === 'failed', useResult: collabToolUseResult(item) }
     }
     case 'dynamicToolCall': {
       const content = (item.contentItems ?? []).map((c) => (c?.type === 'inputText' ? c.text : '[image]')).join('\n')
@@ -1109,7 +1105,7 @@ function emitItem(item) {
       if (!use) return
       if (!startedTools.delete(item.id)) emitToolUse(item.id, use)
       const result = toolResultOf(item)
-      if (result) emitToolResult(item.id, result.content, result.isError)
+      if (result) emitToolResult(item.id, result.content, result.isError, result.useResult)
     }
   }
 }

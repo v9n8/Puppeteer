@@ -198,7 +198,7 @@ const result = (id) => out.find((m) => m.type === 'user' && m.message.content[0]
 check('toolInputs', () => {
   assert.deepEqual(use('c1').input, { command: 'ls', description: 'ls' })
   assert.deepEqual(use('m1').input, { title: 'worker' })
-  assert.deepEqual(use('k1').input, { subagent_type: 'spawnAgent', description: 'spawnAgent · gpt-5 · t2', prompt: 'Check the tests' })
+  assert.deepEqual(use('k1').input, { subagent_type: 'spawnAgent', description: 'spawnAgent · gpt-5 · t2', prompt: 'Check the tests', model: 'gpt-5' })
   assert.deepEqual(use('w1').input, { query: 'codex app-server' })
   assert.deepEqual(use(planId).input, { todos: [
     { content: 'Read the code', status: 'completed', activeForm: 'Read the code' },
@@ -214,6 +214,8 @@ check('toolResults', () => {
   assert.deepEqual(result('m1').content, [{ type: 'text', text: 'spawned' }])
   assert.equal(result('m2').content, 'boom')
   assert.equal(result('k1').content, 't2: completed — All green')
+  // A spawn's result says what the new agent runs on, for the routing recorder.
+  assert.deepEqual(out.find((m) => m.type === 'user' && m.message.content[0]?.tool_use_id === 'k1').tool_use_result, { status: 'completed', resolvedModel: 'gpt-5' })
   assert.equal(result('w1').content, 'Searched the web for "codex app-server"')
   assert.equal(result('d1').content, 'hit')
 })
