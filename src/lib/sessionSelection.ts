@@ -3,6 +3,7 @@
 import type { AccountKind } from './engineAccounts'
 import type { CombinedOption, SelectOption } from './engineOptions'
 import { markDefault } from './defaultMark.ts'
+import type { SourceStatus } from './modelCatalog'
 import type { RunRecord } from '@/stores/runs'
 
 export interface SessionPick {
@@ -113,12 +114,27 @@ export function sessionModelGroups(
   return markDefault(out, inherited ? pickValue(inherited.engine, inherited.model) : '')
 }
 
-/** The accounts of the session's engine that can run its model (the current one stays listed). */
-export function accountsForModel<T extends { id: string }>(
-  list: readonly T[],
+/** Whether account `accountId` of the session's engine can run its exact model (its current account always can). */
+export function accountRunsModel(selection: SessionSelection, catalog: SessionCatalog, accountId: string): boolean {
+  return accountId === selection.accountId
+    || catalog.offered(selection.engine, null, selection.projectId, accountId).some((o) => o.value === selection.model)
+}
+
+/** Why an account cannot run the session's model: none chosen, its model list not known yet, or its list lacks the model. */
+export type AccountLock = 'noModel' | 'unknown' | 'model'
+
+/**
+ * Why account `accountId` cannot run the session's exact model; null = it can.
+ * Only a finished scan (`status` 'ready' or 'empty', in memory) is evidence that
+ * it lacks the model; loading, scanning, failed or never scanned is not known yet.
+ */
+export function accountLock(
   selection: SessionSelection,
-  catalog: SessionCatalog,
-): T[] {
-  return list.filter((a) => a.id === selection.accountId
-    || catalog.offered(selection.engine, null, selection.projectId, a.id).some((o) => o.value === selection.model))
+  catalog: SessionCatalog & { status(engine: AccountKind, projectId: string, accountId: string | null): SourceStatus },
+  accountId: string,
+): AccountLock | null {
+  if (accountRunsModel(selection, catalog, accountId)) return null
+  if (!selection.model) return 'noModel'
+  const status = catalog.status(selection.engine, selection.projectId, accountId)
+  return status === 'ready' || status === 'empty' ? 'model' : 'unknown'
 }

@@ -242,6 +242,9 @@
     "manage": "Quản lý tài khoản",
     "expired": "Đăng nhập đã hết hạn — đăng nhập lại ở Cài đặt › Engine & tài khoản",
     "expiredShort": "Hết hạn",
+    "modelUnavailable": "Tài khoản này không dùng được Model {model} trong Project này.",
+    "noModel": "Chưa dùng được khi chưa chọn Model.",
+    "modelsUnknown": "Chưa biết các Model của tài khoản này.",
     "chipTitle": "Tài khoản: {account} — bấm để đổi tài khoản",
     "fiveHour": "5h",
     "week": "Tuần"

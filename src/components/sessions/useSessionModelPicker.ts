@@ -1,10 +1,10 @@
-// The run-settings model menu and account filter of a session, built from the
-// session's own selection (lib/sessionSelection): only engines with eligible
-// models of this session's account, only the recorded engine once it started,
-// and only accounts that can run the chosen model. Split out of useRunComposer.
+// The run-settings model menu of a session and which accounts can run its model,
+// built from the session's own selection (lib/sessionSelection): only engines
+// with eligible models of this session's account, only the recorded engine once
+// it started. Split out of useRunComposer.
 import { computed } from 'vue'
 import type { AccountKind } from '@/lib/engineAccounts'
-import { accountFor, accountsForModel, parsePick, pickValue, sessionModelGroups } from '@/lib/sessionSelection'
+import { accountFor, accountLock, parsePick, pickValue, sessionModelGroups, type AccountLock } from '@/lib/sessionSelection'
 import type { RunSessionCore } from './useRunSessionCore'
 
 const ENGINE_LABELS: Record<AccountKind, string> = { claude: 'Claude', codex: 'Codex' }
@@ -52,9 +52,10 @@ export function useSessionModelPicker(core: RunSessionCore) {
     return modelCatalog.offered(other, null, run.project_id, accountFor(run, accountDefaults.value, other)).length ? other : ''
   })
 
-  function usableAccounts<T extends { id: string }>(list: T[]): T[] {
-    return selection.value ? accountsForModel(list, selection.value, modelCatalog) : list
+  // Why an account of the session's engine cannot run its model; null = it can (or nothing is selected yet).
+  function lockOf(accountId: string): AccountLock | null {
+    return selection.value ? accountLock(selection.value, modelCatalog, accountId) : null
   }
 
-  return { modelOptions, selectedPick, onModelSelect, selectionHint, otherEngine, engineNames: ENGINE_LABELS, usableAccounts }
+  return { modelOptions, selectedPick, onModelSelect, selectionHint, otherEngine, engineNames: ENGINE_LABELS, lockOf }
 }

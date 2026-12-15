@@ -242,6 +242,9 @@
     "manage": "Manage accounts",
     "expired": "Sign-in expired — sign in again in Settings › Engines & accounts",
     "expiredShort": "Expired",
+    "modelUnavailable": "Model {model} is unavailable for this account in this project.",
+    "noModel": "Unavailable until a model is selected.",
+    "modelsUnknown": "This account's models are not known yet.",
     "chipTitle": "Account: {account} — click to switch account",
     "fiveHour": "5h",
     "week": "Week"

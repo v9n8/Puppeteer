@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { accountsForModel, launchSelection, parsePick, pickValue, sameSelection, sessionModelGroups, sessionSelection } from '../sessionSelection.ts'
+import { launchSelection, parsePick, pickValue, sameSelection, sessionModelGroups, sessionSelection } from '../sessionSelection.ts'
 
 const large = 'claude-opus-5-5[1m]'
 const small = 'claude-opus-5-5'
@@ -105,13 +105,4 @@ test('same display name under two engines stays two distinct choices', () => {
   const menu = sessionModelGroups(sessionSelection(draft, {}, 'claude', accounts, twin), draft, accounts, twin, labels, null)
   assert.deepEqual(selectable(menu), ['claude:shared', 'codex:shared'])
   assert.deepEqual(parsePick(menu.at(-1).value), { engine: 'codex', model: 'shared' })
-})
-
-test('only accounts that can run the chosen model are offered', () => {
-  const lists = menuCatalog({ 'claude:project-claude': [large, small], 'claude:other': [small], 'claude:third': [large] })
-  const choice = sessionSelection(draft, {}, 'claude', accounts, lists)
-  const list = [{ id: 'project-claude' }, { id: 'other' }, { id: 'third' }]
-  assert.deepEqual(accountsForModel(list, choice, lists).map((a) => a.id), ['project-claude', 'third'])
-  const ordinary = sessionSelection(draft, { draft: { engine: 'claude', model: small } }, 'claude', accounts, lists)
-  assert.deepEqual(accountsForModel(list, ordinary, lists).map((a) => a.id), ['project-claude', 'other'])
 })

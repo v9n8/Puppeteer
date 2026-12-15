@@ -24,7 +24,7 @@ import { useCodexContext } from './useCodexContext'
 import type { TurnSide } from '@/lib/turnActions'
 import { resendEdit } from './useAutoSendEdit'
 import { canForkRun } from '@/lib/runFork'
-import { accountSwitchToastKey } from '@/lib/accountMenu'
+import { accountSwitchToastKey, engineAccountChoices, type AccountChoice } from '@/lib/accountMenu'
 import { currentUsageKey } from '@/lib/usageRing'
 import {
   beginEdit, canEditResend, editDraftOf, endEdit, rewindStep, type EditSession, type SentMessage,
@@ -375,35 +375,15 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       .filter(Boolean)
       .join(' · '),
   )
-  // The account menu's accounts (UR-55; ✓ / ★: lib/accountMenu). `value` null:
-  // the native Claude login, shown but not a choice.
-  const accountChoices = computed(() => {
-    type Choice = { value: string | null; label: string; usageKey: string | null }
-    if (effectiveEngine.value === 'codex') {
-      // No "Default" row: picking the ★ account clears the pick (lib/accountMenu).
-      const out: Choice[] = []
-      const currentId = currentRun.value?.codex_account_id
-      if (currentId && !codexStore.accounts.some((acc) => acc.id === currentId)) {
-        out.push({ value: currentId, label: t('run.missingCodexAccount'), usageKey: null })
-      }
-      for (const acc of picker.usableAccounts(codexStore.accounts)) {
-        out.push({ value: acc.id, label: acc.label, usageKey: `codex:${acc.id}` })
-      }
-      return out
-    }
-    if (!showClaudeAccountSelect.value) {
-      return [{ value: null, label: t('run.globalClaudeAccount'), usageKey: 'claude' }] as Choice[]
-    }
-    // No "Default" row: picking the ★ account clears the pick (lib/accountMenu).
-    const out: Choice[] = []
-    const currentId = currentRun.value?.claude_account_id
-    if (currentId && !claudeStore.accounts.some((acc) => acc.id === currentId)) {
-      out.push({ value: currentId, label: t('run.missingClaudeAccount'), usageKey: null })
-    }
-    for (const acc of picker.usableAccounts(claudeStore.accounts)) {
-      out.push({ value: acc.id, label: acc.label, usageKey: `claude:${acc.id}` })
-    }
-    return out
+  // The account menu's accounts (UR-55; ✓ / ★ / locked rows: lib/accountMenu).
+  // `value` null: the native Claude login, shown but not a choice.
+  const accountChoices = computed<AccountChoice[]>(() => {
+    const codex = effectiveEngine.value === 'codex'
+    if (!codex && !showClaudeAccountSelect.value) return [{ value: null, label: t('run.globalClaudeAccount'), usageKey: 'claude' }]
+    const run = currentRun.value
+    return engineAccountChoices(codex ? 'codex' : 'claude', (codex ? codexStore : claudeStore).accounts,
+      (codex ? run?.codex_account_id : run?.claude_account_id) ?? null,
+      t(codex ? 'run.missingCodexAccount' : 'run.missingClaudeAccount'), picker.lockOf)
   })
   // Allowed while a turn runs: the switch is stored and the next turn resumes
   // under the new account (set_run_*_account copies nothing mid-turn).

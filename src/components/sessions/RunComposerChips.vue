@@ -4,14 +4,15 @@
 // mode, effort (only when the next turn's engine + model take one) and response
 // style. Effort and style fold into Run options when `compact` (V3-34). State
 // and defaults: useComposerChips; the menu's accounts: useRunComposer, its
-// ✓ / ★: lib/accountMenu.
-import { computed } from 'vue'
+// ✓ / ★ and the locked rows (expired, or cannot run the session's model):
+// lib/accountMenu.
+import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, ChevronDown, Gauge, Lock, MessageSquareText, Star, UserCircle } from 'lucide-vue-next'
 import AppSelect from '@/components/AppSelect.vue'
 import { Button, DropdownLabel } from '@/components/ui'
 import ResponseStyleModal from '@/components/settings/ResponseStyleModal.vue'
-import { accountMenuRows } from '@/lib/accountMenu'
+import { accountMenuRows, accountReasonId } from '@/lib/accountMenu'
 import { useRunSession } from './useRunSession'
 
 const props = defineProps<{ compact?: boolean }>()
@@ -23,6 +24,7 @@ const {
   accountMenuOpen, accountMenuRoot, toggleAccountMenu, closeAccountMenu, accountExpired,
   accountModelLabel, composerModelLabel, accountChoices, selectedAccountId, accountSelectDisabled, handleAccountChange,
   effectiveProjectClaudeAccountId, effectiveProjectCodexAccountId, effectiveEngine, projectId, styleDialogOpen, pickStyle, onStyleSaved,
+  modelOverride,
 } = useRunSession()
 
 const engineName = computed(() => (effectiveEngine.value === 'codex' ? 'Codex' : 'Claude'))
@@ -43,6 +45,10 @@ const accountRows = computed(() =>
     accountExpired,
   ),
 )
+
+// A locked row's reason (lib/accountMenu `reasonKey`) is its accessible description.
+const menuId = useId()
+const reasonIdOf = (i: number) => accountReasonId(menuId, i)
 
 function pickAccount(value: string) {
   closeAccountMenu()
@@ -85,21 +91,22 @@ function pickAccount(value: string) {
       >
         <DropdownLabel class="px-2 pb-1 pt-1">{{ t('run.accountMenu.heading', { engine: engineName }) }}</DropdownLabel>
         <ul class="max-h-72 overflow-y-auto">
-          <li v-for="a in accountRows" :key="a.value ?? a.label">
+          <li v-for="(a, i) in accountRows" :key="a.value ?? a.label">
             <component
               :is="a.value === null ? 'div' : 'button'"
               :type="a.value === null ? undefined : 'button'"
               class="flex h-8 w-full items-center gap-2 rounded px-2 text-left"
               :class="a.value === null
                 ? ''
-                : a.expired
+                : a.expired || a.unavailable
                   ? 'cursor-not-allowed opacity-60'
                   : 'cursor-pointer hover:bg-muted disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent'"
               :title="a.expired ? t('run.accountMenu.expired') : a.label"
               :disabled="a.value === null ? undefined : accountSelectDisabled"
               :aria-current="a.isCurrent ? 'true' : undefined"
-              :aria-disabled="a.expired ? 'true' : undefined"
-              @click="a.pick !== null ? pickAccount(a.pick) : !a.expired && closeAccountMenu()"
+              :aria-disabled="a.expired || a.unavailable ? 'true' : undefined"
+              :aria-describedby="a.reasonKey ? reasonIdOf(i) : undefined"
+              @click="a.pick !== null ? pickAccount(a.pick) : !a.expired && !a.unavailable && closeAccountMenu()"
             >
               <Lock v-if="a.expired" class="h-3 w-3 shrink-0 text-warning" />
               <Check
@@ -123,6 +130,8 @@ function pickAccount(value: string) {
               <span class="flex-1" />
               <span v-if="a.expired" class="shrink-0 text-2xs text-warning">{{ t('run.accountMenu.expiredShort') }}</span>
             </component>
+            <!-- Visible text, not a hover title: narrow menus and keyboard users read it too. -->
+            <p v-if="a.reasonKey" :id="reasonIdOf(i)" class="pb-1 pl-7 pr-2 text-muted-foreground">{{ t(a.reasonKey, { model: modelOverride }) }}</p>
           </li>
         </ul>
       </div>
