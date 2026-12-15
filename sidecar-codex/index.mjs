@@ -64,6 +64,7 @@ import { createSubAgents } from './sub-agents.mjs'
 import { createTurnSummary } from './turn-summary.mjs'
 import { slashCatalogFor } from './slash-catalog.mjs'
 import { isSideTask } from './side-task.mjs'
+import { threadTitle } from './thread-title.mjs'
 import { limitFields } from './limit-reset.mjs'
 import { verifyRound } from './verify-round.mjs'
 
@@ -178,6 +179,7 @@ const MAX_TURNS = Math.max(0, Number.parseInt(process.env.PUPPETEER_MAX_TURNS, 1
 
 function out(obj) { process.stdout.write(JSON.stringify(obj) + '\n') }
 function ctrl(type, extra = {}) { out({ type, ...extra }) }
+const title = threadTitle(ctrl)
 
 // --- Global safety net -------------------------------------------------------
 // Surface EVERY failure to the user as a friendly `_puppeteer_error` (which the
@@ -1207,6 +1209,7 @@ function onServerMessage(msg) {
     if (waiter) { notificationWaiters.delete(msg.method); waiter() }
     guardMcp(msg.method, p)
     subs.note(msg)
+    title.note(msg)
     // A notification naming another thread (a sub-agent's) is not streamed
     // into this one.
     const source = p.threadId ?? p.thread_id
@@ -1498,6 +1501,7 @@ async function bringUp() {
   // An imported thread is resumed like any other: this run's policy, model and
   // framing go on it.
   const resumeFrom = RESUME_THREAD || imported
+  let result
   if (resumeFrom) {
     const method = FORK ? 'thread/fork' : 'thread/resume'
     // The policy goes on the resume itself, so a thread first created under a
@@ -1513,7 +1517,7 @@ async function bringUp() {
       policyOnEveryTurn = true
       response = await request(method, { threadId: resumeFrom })
     }
-    const result = rpcResult(response, method)
+    result = rpcResult(response, method)
     threadId = result?.thread?.id || (FORK ? null : resumeFrom)
     // A fork must never go on in the source thread.
     if (FORK && threadId === RESUME_THREAD) throw new Error('Codex returned the source thread for thread/fork')
@@ -1534,7 +1538,7 @@ async function bringUp() {
     if (developerInstructions) startParams.developerInstructions = developerInstructions
     // A side task is never resumed: no rollout on disk for each translation.
     if (isSideTask(process.env)) startParams.ephemeral = true
-    const result = rpcResult(await request('thread/start', startParams), 'thread/start')
+    result = rpcResult(await request('thread/start', startParams), 'thread/start')
     threadId = result?.thread?.id || null
     modelName = result?.model || null
     threadEffort = result?.reasoningEffort ?? null
@@ -1549,6 +1553,7 @@ async function bringUp() {
   // system.init lets the broker capture session_id (= threadId) for resume.
   await slashes.start()
   out({ type: 'system', subtype: 'init', session_id: threadId, model: modelName || MODEL, contextStreamId: context.streamId, cwd: CWD, tools: NO_TOOLS ? [] : ['Bash', 'Edit'], ...slashes.commands() })
+  title.ready(threadId, result?.thread?.name)
   ctrl('_puppeteer_ready', { threadId, capabilities: { heartbeat_ms: HEARTBEAT_MS } })
 
   // Snapshot plan usage right away (cheap, no turn) so the badge is fresh from

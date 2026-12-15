@@ -53,6 +53,9 @@ pub(super) async fn on_line(
                         match (parsed.as_ref(), kind) {
                             // ---- control: sidecar heartbeat (liveness only) -----
                             (Some(_), "_puppeteer_heartbeat") => {}
+                            (Some(v), "_puppeteer_thread_title") => {
+                                crate::runs::auto_title::on_codex_title(app, db_pool, run_id, v).await;
+                            }
                             // ---- control: permission request withdrawn ----------
                             // The sidecar settled a request itself (the CLI cancelled
                             // the tool, or its input channel closed so no answer could

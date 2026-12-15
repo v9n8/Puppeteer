@@ -45,6 +45,12 @@ const send = (m) => process.stdout.write(JSON.stringify(m) + '\n')
 const head = process.env.PUPPETEER_FIXTURE_CODEX === 'head'
 const historyMode = process.env.PUPPETEER_FIXTURE_HISTORY_MODE || 'paginated'
 const importMode = process.env.PUPPETEER_FIXTURE_IMPORT || 'ok'
+const title = process.env.PUPPETEER_FIXTURE_THREAD_TITLE
+const titleUpdate = process.env.PUPPETEER_FIXTURE_THREAD_TITLE_UPDATE
+const threadName = title === undefined ? {} : { name: title }
+const notifyTitle = (threadId, threadName) => send({
+  jsonrpc: '2.0', method: 'thread/name/updated', params: { threadId, threadName },
+})
 const bgMode = process.env.PUPPETEER_FIXTURE_BG_TERMINALS || ''
 let bgTerminals = bgMode.startsWith('[') ? JSON.parse(bgMode) : []
 let bgListsLeft = Number(process.env.PUPPETEER_FIXTURE_BG_LISTS_LEFT) || Infinity
@@ -88,7 +94,8 @@ process.stdin.on('data', (chunk) => {
       if (m.method.endsWith('/list') && --bgListsLeft < 0) bgTerminals = []
       send({ jsonrpc: '2.0', id: m.id, result: m.method.endsWith('/list') ? { data: bgTerminals } : {} })
     } else if (m.method === 'thread/start') {
-      send({ jsonrpc: '2.0', id: m.id, result: { thread: { id: 'fixture-thread' }, model: 'fixture', reasoningEffort: process.env.PUPPETEER_FIXTURE_THREAD_EFFORT || null } })
+      if (titleUpdate) notifyTitle('fixture-thread', titleUpdate)
+      send({ jsonrpc: '2.0', id: m.id, result: { thread: { id: 'fixture-thread', ...threadName, preview: 'Prompt preview' }, model: 'fixture', reasoningEffort: process.env.PUPPETEER_FIXTURE_THREAD_EFFORT || null } })
     } else if (m.method === 'config/read') {
       if (process.env.PUPPETEER_FIXTURE_CONFIG_SILENT) continue
       send(process.env.PUPPETEER_FIXTURE_CONFIG_FAIL
@@ -114,8 +121,14 @@ process.stdin.on('data', (chunk) => {
       const mode = head && historyMode !== 'none' ? { historyMode } : {}
       // A fork is a new thread — unless PUPPETEER_FIXTURE_FORK_SAME_ID (a broken server).
       const id = m.method === 'thread/fork' && !process.env.PUPPETEER_FIXTURE_FORK_SAME_ID ? `fork-of-${m.params.threadId}` : m.params.threadId
-      send({ jsonrpc: '2.0', id: m.id, result: { thread: { id, ...mode, ...turns }, model: 'fixture', reasoningEffort: process.env.PUPPETEER_FIXTURE_THREAD_EFFORT || null } })
+      send({ jsonrpc: '2.0', id: m.id, result: { thread: { id, ...mode, ...turns, ...threadName }, model: 'fixture', reasoningEffort: process.env.PUPPETEER_FIXTURE_THREAD_EFFORT || null } })
     } else if (m.method === 'turn/start') {
+      if (titleUpdate) {
+        notifyTitle('other-thread', 'Other thread name')
+        notifyTitle(undefined, 'Update with no thread id')
+        notifyTitle(m.params.threadId, ' ')
+        notifyTitle(m.params.threadId, titleUpdate)
+      }
       // PUPPETEER_FIXTURE_FAIL_FIRST_TURN: refuse the first turn/start.
       if (process.env.PUPPETEER_FIXTURE_FAIL_FIRST_TURN && !refusedTurn) {
         refusedTurn = true

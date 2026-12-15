@@ -60,7 +60,9 @@ pub(super) async fn on_result(
                                             serde_json::json!({ "run_id": run_id }),
                                         );
                                     }
-                                    crate::runs::auto_title::refresh_later(&app, &db_pool, &run_id);
+                                    if engine == "claude" {
+                                        crate::runs::auto_title::refresh_claude_later(app, db_pool, run_id);
+                                    }
                                     // …but ONLY when this result truly ends the
                                     // session's work. Two cases must NOT close it,
                                     // or the permission channel dies mid-turn and

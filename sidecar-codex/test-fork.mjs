@@ -6,6 +6,7 @@
 // like codex-cli 0.133 (thread/rollback) and one like openai/codex@d15bf1d
 // (thread/revert only, PUPPETEER_FIXTURE_CODEX=head).
 import { spawn } from 'node:child_process'
+import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
@@ -22,7 +23,7 @@ function runSidecar(name, env) {
     'PUPPETEER_RESUME_SESSION', 'PUPPETEER_ROLLBACK_TURNS', 'PUPPETEER_FORK_SESSION', 'PUPPETEER_FORK_KEEP_TURNS',
     'PUPPETEER_FIXTURE_TURNS', 'PUPPETEER_FIXTURE_FORK_SAME_ID', 'PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS',
     'PUPPETEER_CODEX_SEED_FRAMING', 'PUPPETEER_CODEX_MCP', 'PUPPETEER_CODEX_VERSION', 'PUPPETEER_FIXTURE_CODEX',
-    'PUPPETEER_FIXTURE_HISTORY_MODE',
+    'PUPPETEER_FIXTURE_HISTORY_MODE', 'PUPPETEER_FIXTURE_THREAD_TITLE', 'PUPPETEER_FIXTURE_THREAD_TITLE_UPDATE',
   ]) delete childEnv[k]
   return new Promise((resolve) => {
     const child = spawn('node', [join(here, 'index.mjs')], {
@@ -31,6 +32,7 @@ function runSidecar(name, env) {
       env: { ...childEnv, PUPPETEER_PERMISSION_MODE: 'default', PUPPETEER_CODEX_PATH: fixture, PUPPETEER_FRAMING_RPC_OUT: rpcOut, ...env },
     })
     let init = null
+    const titles = []
     let buf = ''
     child.stdout.on('data', (d) => {
       buf += d
@@ -40,6 +42,7 @@ function runSidecar(name, env) {
         try {
           const m = JSON.parse(line)
           if (m.type === 'system' && m.subtype === 'init' && !init) init = m
+          if (m.type === '_puppeteer_thread_title') titles.push([init?.session_id, m.threadId, m.title])
         } catch {}
       }
     })
@@ -49,13 +52,13 @@ function runSidecar(name, env) {
       const rpc = existsSync(rpcOut)
         ? readFileSync(rpcOut, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l))
         : []
-      resolve({ methods: rpc.map((r) => r.method).filter((m) => m !== 'config/read'), rpc, init })
+      resolve({ methods: rpc.map((r) => r.method).filter((m) => m !== 'config/read'), rpc, init, titles })
     }, 1500)
   })
 }
 
 // Keep 2 of the 5 turns the copy holds: roll the copy back 3, then go on in it.
-const a = await runSidecar('keep', { PUPPETEER_RESUME_SESSION: 'thr-src', PUPPETEER_FORK_SESSION: '1', PUPPETEER_FORK_KEEP_TURNS: '2', PUPPETEER_FIXTURE_TURNS: '5' })
+const a = await runSidecar('keep', { PUPPETEER_RESUME_SESSION: 'thr-src', PUPPETEER_FORK_SESSION: '1', PUPPETEER_FORK_KEEP_TURNS: '2', PUPPETEER_FIXTURE_TURNS: '5', PUPPETEER_FIXTURE_THREAD_TITLE: 'Fork title' })
 const rollback = a.rpc.find((r) => r.method === 'thread/rollback')
 const turn = a.rpc.find((r) => r.method === 'turn/start')
 const keepOk = a.methods.join(',') === 'thread/fork,thread/rollback,turn/start' &&
@@ -72,9 +75,9 @@ const c = await runSidecar('same-id', { PUPPETEER_RESUME_SESSION: 'thr-src', PUP
 const refusedOk = c.methods.join(',') === 'thread/fork' && c.init === null
 
 // Without a thread to resume there is nothing to fork; a plain resume does not fork.
-const d = await runSidecar('no-resume', { PUPPETEER_FORK_SESSION: '1', PUPPETEER_FORK_KEEP_TURNS: '1' })
+const d = await runSidecar('no-resume', { PUPPETEER_FORK_SESSION: '1', PUPPETEER_FORK_KEEP_TURNS: '1', PUPPETEER_FIXTURE_THREAD_TITLE: 'Stale title', PUPPETEER_FIXTURE_THREAD_TITLE_UPDATE: 'Updated title' })
 const freshOk = d.methods.join(',') === 'thread/start,turn/start'
-const e = await runSidecar('plain', { PUPPETEER_RESUME_SESSION: 'thr-src', PUPPETEER_FORK_KEEP_TURNS: '1', PUPPETEER_FIXTURE_TURNS: '3' })
+const e = await runSidecar('plain', { PUPPETEER_RESUME_SESSION: 'thr-src', PUPPETEER_FORK_KEEP_TURNS: '1', PUPPETEER_FIXTURE_TURNS: '3', PUPPETEER_FIXTURE_THREAD_TITLE: 'Resumed title', PUPPETEER_FIXTURE_THREAD_TITLE_UPDATE: 'Live title' })
 const plainOk = e.methods.join(',') === 'thread/resume,turn/start'
 
 // HEAD: the copy is reverted before its first dropped turn (the 3rd), then goes on.
@@ -85,6 +88,12 @@ const headOk = h.methods.join(',') === 'thread/fork,thread/revert,turn/start' &&
   h.rpc.find((r) => r.method === 'turn/start').params.threadId === 'fork-of-thr-src' && h.init?.session_id === 'fork-of-thr-src'
 const hw = await runSidecar('head-whole', { PUPPETEER_FIXTURE_CODEX: 'head', PUPPETEER_RESUME_SESSION: 'thr-src', PUPPETEER_FORK_SESSION: '1', PUPPETEER_FORK_KEEP_TURNS: '5', PUPPETEER_FIXTURE_TURNS: '5' })
 const headWholeOk = hw.methods.join(',') === 'thread/fork,turn/start'
+
+assert.deepEqual(a.titles, [['fork-of-thr-src', 'fork-of-thr-src', 'Fork title']])
+assert.deepEqual(b.titles, [])
+assert.deepEqual(c.titles, [])
+assert.deepEqual(d.titles, [['fixture-thread', 'fixture-thread', 'Updated title'], ['fixture-thread', 'fixture-thread', 'Updated title']])
+assert.deepEqual(e.titles, [['thr-src', 'thr-src', 'Resumed title'], ['thr-src', 'thr-src', 'Live title']])
 
 const pass = !!(keepOk && wholeOk && refusedOk && freshOk && plainOk && headOk && headWholeOk)
 console.log(JSON.stringify({ keepOk, wholeOk, refusedOk, freshOk, plainOk, headOk, headWholeOk, methods: [a.methods, b.methods, c.methods, d.methods, e.methods, h.methods], pass }))
