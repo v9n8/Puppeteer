@@ -407,7 +407,10 @@ await check('A prompt is expanded before turn/start; skills, unknown names and t
   const r = await run('expand', {
     dir,
     env: { PUPPETEER_FIXTURE_LISTS: JSON.stringify({ 'skills/list': skillsReply }) },
-    prompts: ['/a x y', '/unknown x', 'hello', '/tidy do it', '/compact'],
+    // /compact first: its reply names no turn and the items fixture reuses one
+    // turn id, so after another turn its completion names a retired turn, never
+    // ends, and stdin stays open (no group kill on Windows to end the run).
+    prompts: ['/compact', '/a x y', '/unknown x', 'hello', '/tidy do it'],
   })
   assert.deepEqual(turnTexts(r), ['Do x then y.', '/unknown x', 'hello', '/tidy do it'])
   assert.equal(calls(r, 'thread/compact/start').length, 1)
