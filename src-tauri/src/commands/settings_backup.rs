@@ -879,6 +879,9 @@ async fn free_id(db: &Db, table: &str, hint: &str) -> String {
 }
 
 async fn id_by(db: &Db, table: &str, column: &str, value: &str) -> Result<Option<String>, String> {
+    if table == "azure_accounts" && column == "label" {
+        return super::azure_accounts::azure_id_by_label(db, value).await;
+    }
     sqlx::query_scalar::<_, String>(&format!(
         "SELECT id FROM {table} WHERE {column} = ? LIMIT 1"
     ))
@@ -2648,7 +2651,8 @@ async fn import_aws(db: &Db, entry: &AwsEntry) -> Result<Upsert, String> {
 }
 
 async fn import_azure(_app: &AppHandle, db: &Db, entry: &AzureEntry) -> Result<Upsert, String> {
-    match id_by(db, "azure_accounts", "label", &entry.label).await? {
+    let label = super::azure_accounts::backup_label(&entry.label)?;
+    match id_by(db, "azure_accounts", "label", label).await? {
         Some(id) => {
             let changed = sqlx::query(
                 "UPDATE azure_accounts SET tenant = ?, tags = ? WHERE id = ? AND (tenant IS NOT ? OR tags IS NOT ?)",
@@ -2683,7 +2687,7 @@ async fn import_azure(_app: &AppHandle, db: &Db, entry: &AzureEntry) -> Result<U
                  VALUES (?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(&id)
-            .bind(&entry.label)
+            .bind(label)
             .bind(&entry.tenant)
             .bind(&entry.subscription_id)
             .bind(&entry.subscription_name)

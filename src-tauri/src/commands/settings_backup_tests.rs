@@ -901,3 +901,36 @@ async fn remote_import_keeps_projects_within_fs_policy() {
     assert_eq!(count("SELECT COUNT(*) FROM projects").await, 2);
     let _ = std::fs::remove_dir_all(&base);
 }
+
+/// Backup import matches Azure labels like CN-07 (ASCII case-insensitive, exact case first) and
+/// leaves every other provider's exact-match lookup alone.
+#[tokio::test]
+async fn id_by_folds_case_for_azure_labels_only() {
+    let db = test_db().await;
+    for (id, label) in [("az1", "Prod"), ("az2", "Dev"), ("az3", "dev")] {
+        sqlx::query("INSERT INTO azure_accounts (id, label, created_at) VALUES (?, ?, 'now')")
+            .bind(id)
+            .bind(label)
+            .execute(&db)
+            .await
+            .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO aws_accounts (id, label, auth_method, region, created_at) \
+         VALUES ('aw1', 'main', 'profile', 'us-east-1', 'now')",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let azure = |l: &'static str| {
+        let db = db.clone();
+        async move { id_by(&db, "azure_accounts", "label", l).await.unwrap() }
+    };
+    assert_eq!(azure("prod").await.as_deref(), Some("az1"));
+    assert_eq!(azure(" PROD ").await.as_deref(), Some("az1"));
+    assert_eq!(azure("dev").await.as_deref(), Some("az3"));
+    assert_eq!(azure("Dev").await.as_deref(), Some("az2"));
+    assert_eq!(azure("none").await, None);
+    assert_eq!(id_by(&db, "aws_accounts", "label", "main").await.unwrap().as_deref(), Some("aw1"));
+    assert_eq!(id_by(&db, "aws_accounts", "label", "MAIN").await.unwrap(), None);
+}

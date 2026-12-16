@@ -475,13 +475,35 @@ pub async fn list_azure_accounts(
 /// the account being edited.
 async fn azure_label_taken(db: &Db, label: &str, except_id: Option<&str>) -> Result<bool, String> {
     sqlx::query_scalar::<_, i64>(
-        "SELECT 1 FROM azure_accounts WHERE label = ? COLLATE NOCASE AND id IS NOT ? LIMIT 1",
+        "SELECT 1 FROM azure_accounts WHERE TRIM(label) = ? COLLATE NOCASE AND id IS NOT ? LIMIT 1",
     )
     .bind(label)
     .bind(except_id)
     .fetch_optional(db)
     .await
     .map(|row| row.is_some())
+    .map_err(|e| e.to_string())
+}
+
+/// A backup entry's Azure label as stored: trimmed, and never empty (create/update refuse that too).
+pub(crate) fn backup_label(raw: &str) -> Result<&str, String> {
+    let label = raw.trim();
+    if label.is_empty() {
+        return Err("empty label".to_string());
+    }
+    Ok(label)
+}
+
+/// Id of the Azure account labelled `label`, matched like `azure_label_taken`:
+/// trimmed, ASCII case-insensitive. Old case-twins resolve to the exact-case one.
+pub(crate) async fn azure_id_by_label(db: &Db, label: &str) -> Result<Option<String>, String> {
+    sqlx::query_scalar::<_, String>(
+        "SELECT id FROM azure_accounts WHERE TRIM(label) = ?1 COLLATE NOCASE \
+         ORDER BY label = ?1 DESC, id LIMIT 1",
+    )
+    .bind(label.trim())
+    .fetch_optional(db)
+    .await
     .map_err(|e| e.to_string())
 }
 
@@ -809,12 +831,65 @@ mod tests {
             assert!(azure_label_taken(&pool, taken, None).await.unwrap());
         }
         assert!(!azure_label_taken(&pool, "Dev", None).await.unwrap());
+        sqlx::query("INSERT INTO azure_accounts (id, label) VALUES ('a9', ' Lab ')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(azure_label_taken(&pool, "lab", None).await.unwrap());
         assert!(!azure_label_taken(&pool, "prod", Some("a1")).await.unwrap());
         assert!(azure_label_taken(&pool, "prod", Some("a2")).await.unwrap());
         assert_eq!(
             azure_label_taken_msg("prod"),
             "An Azure account labelled 'prod' already exists."
         );
+    }
+
+    #[tokio::test]
+    async fn azure_id_by_label_trims_folds_case_and_prefers_exact() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::query("CREATE TABLE azure_accounts (id TEXT PRIMARY KEY, label TEXT NOT NULL)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        for (id, label) in [("a1", "Prod"), ("a2", "prod"), ("a3", "Dev"), ("a4", " Stage ")] {
+            sqlx::query("INSERT INTO azure_accounts (id, label) VALUES (?, ?)")
+                .bind(id)
+                .bind(label)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let find = |l: &'static str| {
+            let pool = pool.clone();
+            async move { azure_id_by_label(&pool, l).await.unwrap() }
+        };
+        assert_eq!(find("prod").await.as_deref(), Some("a2"));
+        assert_eq!(find("Prod").await.as_deref(), Some("a1"));
+        assert_eq!(find(" PROD ").await.as_deref(), Some("a1"));
+        assert_eq!(find(" dev").await.as_deref(), Some("a3"));
+        assert_eq!(find("stage").await.as_deref(), Some("a4"));
+        assert_eq!(find("Staging").await, None);
+    }
+
+    #[test]
+    fn backup_import_stores_a_cleaned_label() {
+        let src = include_str!("settings_backup.rs");
+        let import = &src[src.find("async fn import_azure(").unwrap()..];
+        let import = &import[..import.find("async fn import_google(").unwrap()];
+        assert!(import.contains("backup_label(&entry.label)?"));
+        assert!(import.contains(".bind(label)"));
+        assert!(!import.contains(".bind(&entry.label)"));
+    }
+
+    #[test]
+    fn backup_label_trims_and_refuses_empty() {
+        assert_eq!(backup_label("  Dev ").as_deref(), Ok("Dev"));
+        assert!(backup_label("   ").is_err());
+        assert!(backup_label("").is_err());
     }
 
     #[test]
