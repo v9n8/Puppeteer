@@ -24,6 +24,8 @@ pub mod proxy;
 pub mod run_secret;
 pub mod token;
 #[cfg(test)]
+mod tests_cloud_pick;
+#[cfg(test)]
 mod tests_run_secret;
 
 use std::path::PathBuf;

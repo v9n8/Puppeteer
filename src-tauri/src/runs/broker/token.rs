@@ -676,10 +676,11 @@ pub const AWS_ACCOUNT_ENV: &str = "PUPPETEER_AWS_ACCOUNT";
 pub const AZURE_ACCOUNT_ENV: &str = "PUPPETEER_AZURE_ACCOUNT";
 
 /// Index of the account one call uses: the one `selector` names (`id` exact,
-/// else any of `names` case-insensitively), else `default`, else the first.
+/// else the label `names()[0]`, else any other of `names`; case-insensitive),
+/// else `default`, else the first.
 /// `Err(selector)` when the selector names no account. `Ok(None)` only when
 /// there is no account at all.
-fn pick_cloud_index<'a, T>(
+pub(super) fn pick_cloud_index<'a, T>(
     accounts: &'a [T],
     id: impl Fn(&'a T) -> &'a str,
     names: impl Fn(&'a T) -> Vec<&'a str>,
@@ -690,6 +691,11 @@ fn pick_cloud_index<'a, T>(
         return accounts
             .iter()
             .position(|a| id(a) == want)
+            .or_else(|| {
+                accounts
+                    .iter()
+                    .position(|a| names(a).first().is_some_and(|n| n.trim().eq_ignore_ascii_case(want)))
+            })
             .or_else(|| {
                 accounts
                     .iter()
