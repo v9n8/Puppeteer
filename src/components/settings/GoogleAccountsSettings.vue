@@ -81,26 +81,29 @@ async function addGoogleAccount() {
 }
 async function removeGoogleAccount(acc: GoogleAccount) {
   if (!(await confirm({ title: t('settings.google.removeTitle', { label: acc.label }), message: t('settings.google.removeMessage') }))) return
+  googleAccountError.value[acc.id] = ''
   try {
     await invoke('delete_google_account', { id: acc.id })
     await loadGoogleStatus()
     toast.success(t('settings.google.accountRemoved'))
-  } catch (e) { googleError.value = String(e) }
+  } catch (e) { googleAccountError.value[acc.id] = String(e) }
 }
 async function saveGoogleRename(acc: GoogleAccount) {
   const label = googleEditLabel.value.trim()
+  googleAccountError.value[acc.id] = ''
   if (!label || label === acc.label) { googleEditing.value = null; return }
   try {
     await invoke('rename_google_account', { id: acc.id, label })
     googleEditing.value = null
     await loadGoogleStatus()
-  } catch (e) { googleError.value = String(e) }
+  } catch (e) { googleAccountError.value[acc.id] = String(e) }
 }
 async function makeGoogleDefault(acc: GoogleAccount) {
+  googleAccountError.value[acc.id] = ''
   try {
     await invoke('set_default_google_account', { id: acc.id })
     await loadGoogleStatus()
-  } catch (e) { googleError.value = String(e) }
+  } catch (e) { googleAccountError.value[acc.id] = String(e) }
 }
 async function forgetGoogleClient() {
   if (!(await confirm({ title: t('settings.google.forgetTitle'), message: t('settings.google.forgetMessage') }))) return
@@ -139,7 +142,7 @@ async function handleValidateGoogle(id: string) {
     if (String(e).includes(GOOGLE_LOGIN_REQUIRED)) {
       googleLoginNeeded.value[id] = true
     } else {
-      googleAccountError.value[id] = String(e)
+      googleAccountError.value[id] = googleSignInErrorText(e, (k, p) => t(k, p))
     }
   } finally {
     // Another row's sign-in may have taken the busy slot meanwhile; leave it.
@@ -254,15 +257,15 @@ onMounted(loadGoogleStatus)
             <span>{{ googleBusyAccount === acc.id ? t('settings.google.loggingIn') : t('settings.google.loginExpired') }}</span>
           </Banner>
           <GoogleOauthPanel v-if="googleBusyAccount === acc.id && reauthOauth.state.attempt" :oauth="reauthOauth" />
-          <p v-if="googleAccountError[acc.id]" class="text-2xs text-destructive">{{ googleAccountError[acc.id] }}</p>
         </template>
         <template v-else>
           <div class="flex items-center gap-2">
             <Input v-model="googleEditLabel" size="sm" class="flex-1" @keydown.enter="enterUnlessIme($event, () => saveGoogleRename(acc))" />
             <Button size="sm" @click="saveGoogleRename(acc)">{{ t('common.save') }}</Button>
-            <Button size="sm" variant="ghost" @click="googleEditing = null">{{ t('common.cancel') }}</Button>
+            <Button size="sm" variant="ghost" @click="googleEditing = null; googleAccountError[acc.id] = ''">{{ t('common.cancel') }}</Button>
           </div>
         </template>
+        <p v-if="googleAccountError[acc.id]" class="text-2xs text-destructive">{{ googleAccountError[acc.id] }}</p>
       </div>
     </div>
 
