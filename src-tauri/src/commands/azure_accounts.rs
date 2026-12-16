@@ -469,6 +469,26 @@ pub async fn list_azure_accounts(
         .collect())
 }
 
+/// Whether another Azure account already uses `label`. Runs select accounts by
+/// label with ASCII case-insensitive matching (`pick_azure_account`), so the
+/// check folds case the same way (SQLite NOCASE is ASCII-only). `except_id` is
+/// the account being edited.
+async fn azure_label_taken(db: &Db, label: &str, except_id: Option<&str>) -> Result<bool, String> {
+    sqlx::query_scalar::<_, i64>(
+        "SELECT 1 FROM azure_accounts WHERE label = ? COLLATE NOCASE AND id IS NOT ? LIMIT 1",
+    )
+    .bind(label)
+    .bind(except_id)
+    .fetch_optional(db)
+    .await
+    .map(|row| row.is_some())
+    .map_err(|e| e.to_string())
+}
+
+fn azure_label_taken_msg(label: &str) -> String {
+    format!("An Azure account labelled '{label}' already exists.")
+}
+
 #[tauri::command]
 pub async fn create_azure_account(
     app: AppHandle,
@@ -477,6 +497,9 @@ pub async fn create_azure_account(
 ) -> Result<AzureAccount, String> {
     crate::features::require(db.inner(), FEATURE).await?;
     let label = clean_required(&payload.label, "label")?;
+    if azure_label_taken(db.inner(), &label, None).await? {
+        return Err(azure_label_taken_msg(&label));
+    }
     let tenant = clean_optional(payload.tenant);
     let subscription = clean_optional(payload.subscription);
     let tags = clean_optional(payload.tags);
@@ -532,6 +555,13 @@ pub async fn update_azure_account(
     crate::features::require(db.inner(), FEATURE).await?;
     let current = fetch_account(db.inner(), &payload.id).await?;
     let label = clean_required(&payload.label, "label")?;
+    // Only a changed label is checked, so tags / subscription edits keep working
+    // on accounts that already share a label.
+    if label != current.label
+        && azure_label_taken(db.inner(), &label, Some(&payload.id)).await?
+    {
+        return Err(azure_label_taken_msg(&label));
+    }
     let tags = clean_optional(payload.tags);
 
     // The subscription may be given as an id or a name; only re-pin when it
@@ -757,6 +787,52 @@ mod tests {
         let _held = a.lock().await;
         assert!(a2.try_lock().is_err(), "same id must contend");
         assert!(b.try_lock().is_ok(), "other ids are independent");
+    }
+
+    #[tokio::test]
+    async fn azure_label_taken_ignores_case_and_the_edited_account() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::query("CREATE TABLE azure_accounts (id TEXT PRIMARY KEY, label TEXT NOT NULL)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO azure_accounts (id, label) VALUES ('a1', 'Prod')")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        for taken in ["Prod", "prod", "PROD"] {
+            assert!(azure_label_taken(&pool, taken, None).await.unwrap());
+        }
+        assert!(!azure_label_taken(&pool, "Dev", None).await.unwrap());
+        assert!(!azure_label_taken(&pool, "prod", Some("a1")).await.unwrap());
+        assert!(azure_label_taken(&pool, "prod", Some("a2")).await.unwrap());
+        assert_eq!(
+            azure_label_taken_msg("prod"),
+            "An Azure account labelled 'prod' already exists."
+        );
+    }
+
+    #[test]
+    fn label_check_runs_before_login_and_account_set() {
+        let src = include_str!("azure_accounts.rs");
+        let body = |name: &str| {
+            let start = src.find(name).expect("command present");
+            let rest = &src[start..];
+            &rest[..rest.find("#[tauri::command]").unwrap_or(rest.len())]
+        };
+        let create = body("pub async fn create_azure_account(");
+        let check = create.find("azure_label_taken(").expect("create checks the label");
+        assert!(check < create.find("INSERT INTO azure_accounts").unwrap());
+        assert!(check < create.find("az_login(").unwrap());
+        let update = body("pub async fn update_azure_account(");
+        let check = update.find("azure_label_taken(").expect("update checks the label");
+        assert!(check < update.find("az_account_set(").unwrap());
+        assert!(update.contains("label != current.label"));
     }
 
     #[test]
