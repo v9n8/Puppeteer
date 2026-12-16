@@ -543,13 +543,14 @@ pub async fn validate_google_account(
         .map_err(|e| format!("Token refresh request failed: {e}"))?;
 
     if !resp.status().is_success() {
+        let status = resp.status();
         // A revoked/expired refresh_token comes back as 400 invalid_grant; treat
         // that as "needs login" rather than a generic failure.
         let body = resp.text().await.unwrap_or_default();
         if body.contains("invalid_grant") {
             return Err(GOOGLE_LOGIN_REQUIRED.to_string());
         }
-        return Err(format!("Google rejected the token refresh: {body}"));
+        return Err(token_error::token_refresh_error(status, &body));
     }
 
     let token: TokenResponse = resp

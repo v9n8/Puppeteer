@@ -65,6 +65,11 @@ test('a refused Client ID / Secret pair becomes its hint with Google\'s reason',
     googleSignInErrorText(`${GOOGLE_OAUTH_INVALID_CLIENT}: Google rejected the sign-in (invalid_client): The OAuth client was not found.`, t),
     'settings.google.invalidClient|Google rejected the sign-in (invalid_client): The OAuth client was not found',
   )
+  // Validate (token refresh) reuses the same sentinel, so it gets the same hint.
+  assert.equal(
+    googleSignInErrorText(`${GOOGLE_OAUTH_INVALID_CLIENT}: Google rejected the token refresh (invalid_client): Unauthorized`, t),
+    'settings.google.invalidClient|Google rejected the token refresh (invalid_client): Unauthorized',
+  )
 })
 
 const repoFile = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8')
@@ -73,6 +78,8 @@ test('the sign-in error path is wired from the token exchange to both catch site
   const googleRs = repoFile('src-tauri/src/commands/google.rs')
   assert.ok(googleRs.includes('token_exchange_error('))
   assert.ok(!googleRs.includes('Token exchange rejected'))
+  assert.ok(googleRs.includes('token_refresh_error('))
+  assert.ok(!googleRs.includes('Google rejected the token refresh: {body}'))
   const rustConst = repoFile('src-tauri/src/commands/google_token_error.rs')
     .match(/const GOOGLE_OAUTH_INVALID_CLIENT: &str = "([^"]+)";/)
   assert.equal(rustConst?.[1], GOOGLE_OAUTH_INVALID_CLIENT)
