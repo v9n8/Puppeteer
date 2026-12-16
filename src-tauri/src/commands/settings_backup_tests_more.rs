@@ -135,6 +135,7 @@ fn feature_switches_are_portable_but_not_the_seed_flag() {
         crate::inbox_api::TOKEN_SETTING_KEY,
         "remote_enabled",
         "whats_new_seen_version",
+        crate::commands::updates::SKIPPED_SETTING,
         // Dropped in V3-03: an old backup that carries it is skipped.
         "animated_background",
     ] {

@@ -48,7 +48,12 @@ fn only_remote_control_config_and_plumbing_are_local_only() {
         "import_candidates",
         "set_schedule_enabled",
         "run_schedule_now",
-        "install_update",
+        "check_update",
+        "get_update_state",
+        "start_update",
+        "install_staged_update",
+        "restart_after_update",
+        "skip_update_version",
         "purge_run",
         "purge_project",
         "clean_storage_selection",
@@ -119,7 +124,6 @@ fn everything_else_is_available_over_ipc() {
         "list_schedules",
         "save_schedule",
         "delete_schedule",
-        "check_update",
         "add_run_bookmark",
         "list_run_quotes",
         "export_run_transcript",
@@ -273,6 +277,26 @@ fn local_only_and_audited_commands_are_registered() {
             "{name} is not in generate_handler!"
         );
     }
+}
+
+#[test]
+fn update_commands_are_local_only() {
+    // They change this machine's app or its settings; a check can drop a staged package.
+    for name in [
+        "check_update",
+        "get_update_state",
+        "start_update",
+        "install_staged_update",
+        "restart_after_update",
+        "skip_update_version",
+    ] {
+        assert!(is_local_only_command(name), "{name}");
+        assert!(refuses_invoke(BRIDGE_LABEL, name), "{name}");
+        assert!(!refuses_invoke("main", name), "{name}");
+    }
+    // Removed: its one-step download and install skipped the quit question.
+    assert!(!is_local_only_command("install_update"));
+    assert!(!include_str!("../handlers.rs").contains("install_update"));
 }
 
 #[test]

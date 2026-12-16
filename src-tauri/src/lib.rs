@@ -69,6 +69,8 @@ pub fn run() {
         .manage(commands::app_menu::AppMenuState::default())
         .manage(runs::handoff::HandoffState::default())
         .manage(commands::mcp_setup::McpSetupState::default())
+        // Update state for every window; Windows stages the verified package instead of installing.
+        .manage(commands::updates::AppUpdateFlow::new(cfg!(windows)))
         .setup(|app| {
             use tauri::Manager;
             let app_started = std::time::SystemTime::now();

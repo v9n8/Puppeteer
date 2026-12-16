@@ -120,8 +120,15 @@ const LOCAL_ONLY_COMMANDS: &[&str] = &[
     "set_schedule_enabled",
     // "Run now" opens an unattended session on this machine, the same.
     "run_schedule_now",
-    // Auto-update: replaces this machine's app with a downloaded build.
-    "install_update",
+    // Auto-update: downloads, installs and restarts into a new build of this machine's app, or
+    // skips one. The check and its state too: a check can drop a staged package, and no remote
+    // window shows the update UI.
+    "check_update",
+    "get_update_state",
+    "start_update",
+    "install_staged_update",
+    "restart_after_update",
+    "skip_update_version",
     // Launch at login: an item in this machine's OS login items.
     "autostart_set",
     // Purge: deletes a session / project in the Trash for good (logs,

@@ -81,6 +81,7 @@ fn local_only_keys_stay_refused() {
         crate::runs::routing::update::NOTICE_SETTING,
         "claude_auto_balance_last_swap_at",
         "codex_auto_balance_last_swap_at",
+        crate::commands::updates::SKIPPED_SETTING,
         "",
     ] {
         assert!(!may_set(key), "{key}");

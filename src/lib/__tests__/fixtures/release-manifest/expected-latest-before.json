@@ -1,0 +1,38 @@
+{
+  "version": "2.3.0",
+  "pub_date": "2026-12-13T10:00:00Z",
+  "platforms": {
+    "darwin-aarch64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IG1hYw==UlVUZmFrZS1zaWctbWFj",
+      "url": "https://github.com/owner/puppeteer/releases/download/v2.3.0/Puppeteer.app.tar.gz"
+    },
+    "darwin-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IG1hYw==UlVUZmFrZS1zaWctbWFj",
+      "url": "https://github.com/owner/puppeteer/releases/download/v2.3.0/Puppeteer.app.tar.gz"
+    },
+    "linux-x86_64": {
+      "signature": "sig-linux-appimage",
+      "url": "https://github.com/owner/puppeteer/releases/download/v2.3.0/Puppeteer_2.3.0_amd64.AppImage"
+    },
+    "linux-x86_64-appimage": {
+      "signature": "sig-linux-appimage",
+      "url": "https://github.com/owner/puppeteer/releases/download/v2.3.0/Puppeteer_2.3.0_amd64.AppImage"
+    },
+    "linux-x86_64-deb": {
+      "signature": "sig-linux-deb",
+      "url": "https://github.com/owner/puppeteer/releases/download/v2.3.0/Puppeteer_2.3.0_amd64.deb"
+    },
+    "windows-x86_64": {
+      "signature": "sig-windows-nsis",
+      "url": "https://github.com/owner/puppeteer/releases/download/v2.3.0/Puppeteer_2.3.0_x64-setup.exe"
+    },
+    "windows-x86_64-nsis": {
+      "signature": "sig-windows-nsis",
+      "url": "https://github.com/owner/puppeteer/releases/download/v2.3.0/Puppeteer_2.3.0_x64-setup.exe"
+    },
+    "windows-x86_64-msi": {
+      "signature": "sig-windows-msi",
+      "url": "https://github.com/owner/puppeteer/releases/download/v2.3.0/Puppeteer_2.3.0_x64_en-US.msi"
+    }
+  }
+}

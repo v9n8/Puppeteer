@@ -28,12 +28,17 @@ const QUIT_GRACE: Duration = Duration::from_millis(1500);
 /// dialog) the question is asked again instead.
 const PENDING_TTL: Duration = Duration::from_secs(60);
 
+#[path = "quit_handover.rs"]
+pub mod handover;
+
 #[derive(Default)]
 pub struct QuitState {
     /// When the main window was asked, if it has not answered yet.
     pending: Mutex<Option<Instant>>,
     /// Cleanup done; the next exit request goes through.
     confirmed: AtomicBool,
+    /// Runs instead of the exit once the quit is confirmed ([`handover`]).
+    handover: handover::Slot<handover::Handover>,
 }
 
 impl QuitState {
@@ -87,6 +92,13 @@ pub(crate) fn user_work(entries: Vec<BgEntry>) -> Vec<BgEntry> {
 /// (or window close) proceed. `false`: the caller must prevent it; the main
 /// window was asked and will answer via [`resolve_quit`].
 pub fn request_quit(app: &AppHandle) -> bool {
+    // An ordinary quit never turns into an update's restart or installer run.
+    app.state::<QuitState>().handover.clear();
+    ask(app)
+}
+
+/// [`request_quit`] keeping a stored handover.
+fn ask(app: &AppHandle) -> bool {
     let qs = app.state::<QuitState>();
     if qs.confirmed.load(Ordering::SeqCst) {
         return true;
@@ -158,6 +170,7 @@ pub async fn resolve_quit(
     let qs = app.state::<QuitState>();
     if action == "cancel" {
         qs.set_pending(false);
+        qs.handover.clear();
         return Ok(());
     }
     let parsed =
@@ -174,6 +187,9 @@ pub async fn resolve_quit(
     tokio::task::spawn_blocking(move || finish(&app2, parsed))
         .await
         .map_err(|e| e.to_string())?;
+    if handover::run_stored(&app).await {
+        return Ok(());
+    }
     for (label, win) in app.webview_windows() {
         if label != "main" {
             let _ = win.close();

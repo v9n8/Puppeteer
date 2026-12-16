@@ -16,7 +16,7 @@ import InterruptedRunsBanner from '@/components/InterruptedRunsBanner.vue'
 import PermissionWindowManager from '@/components/PermissionWindowManager.vue'
 import CalendarReminder from '@/components/CalendarReminder.vue'
 import NoteReminder from '@/components/NoteReminder.vue'
-import UpdateNotifier from '@/components/UpdateNotifier.vue'
+import UpdateDialog from '@/components/UpdateDialog.vue'
 import WhatsNewToast from '@/components/WhatsNewToast.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
 import { useProjectSwitcher } from '@/composables/useProjectSwitcher'
@@ -548,10 +548,10 @@ onMounted(async () => {
     <!-- Headless: note deadline reminders; here only, so a detached Notes window never doubles one. -->
     <NoteReminder v-if="features.isOn('productivity.notes') && features.isOn('productivity.note_reminders') && !isRemoteMode()" />
 
-    <!-- Offers a newer release of THIS app; a remote-desktop window drives
-         another machine, which cannot be updated from here (install_update is
-         local-only). -->
-    <UpdateNotifier v-if="features.isOn('app.auto_update') && !isRemoteMode()" />
+    <!-- Offers a newer release of THIS app, in the main window only; a
+         remote-desktop window drives another machine, which cannot be updated
+         from here (the update commands are local-only). -->
+    <UpdateDialog v-if="features.isOn('app.auto_update') && !isRemoteMode()" />
 
     <!-- Notes of THIS app's new version, once; a remote-desktop window runs
          another machine's version. -->

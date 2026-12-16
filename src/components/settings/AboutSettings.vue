@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // Settings › System › About: the app card (logo, name, version), the Updates
-// card (a manual check beside the one at launch; shares its state with the corner
-// toast through composables/useUpdateCheck) and What's new (the bundled release
-// notes, lib/whatsNew, one block per release). `?release=<version>` opens that release and
-// scrolls to it (the launch toast's "See what's new").
+// card (a manual check beside the one at launch; shows the backend's update
+// state, the same as the update dialog, through composables/useUpdateCheck, with
+// the button of that state) and What's new (the bundled release notes,
+// lib/whatsNew, one block per release). `?release=<version>` opens that release
+// and scrolls to it (the launch toast's "See what's new").
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getVersion } from '@tauri-apps/api/app'
@@ -25,7 +26,7 @@ const { toast } = useToast()
 const REPO_URL = 'https://github.com/v9n8/Puppeteer'
 const props = defineProps<{ release?: string }>()
 const features = useFeaturesStore()
-const { state, lastCheckedAt, installing, check, install } = useUpdateCheck()
+const { state, lastCheckedAt, checking, checkError, working, init, check, start, installStaged, restart, retry } = useUpdateCheck()
 
 // Read from Tauri so it always matches the packaged build (tauri.conf.json).
 const appVersion = ref('')
@@ -39,15 +40,57 @@ onMounted(async () => {
 
 // The remote-desktop window shows the other machine; it cannot update from here.
 const showUpdates = !isRemoteMode()
+// This window's copy of the backend state: the card shows what the main window found, too.
+if (showUpdates) void init()
 
 const line = computed(() =>
   updateLine(
-    { ...state.value, enabled: features.isOn('app.auto_update'), installing: installing.value, lastCheckedAt: lastCheckedAt.value },
+    {
+      state: state.value,
+      enabled: features.isOn('app.auto_update'),
+      checking: checking.value,
+      checkError: checkError.value,
+      working: working.value,
+      lastCheckedAt: lastCheckedAt.value,
+    },
     t,
     // With the date: the last check is at launch, which can be days ago.
     formatDateTimeFull,
   ),
 )
+
+const actionLabel = computed(() => {
+  switch (line.value.action) {
+    case 'update':
+      return line.value.actionBusy ? t('update.installing') : t('update.install')
+    case 'install_reopen':
+      return t('update.installReopen')
+    case 'restart':
+      return t('update.restart')
+    case 'retry':
+      return t('common.retry')
+    default:
+      return ''
+  }
+})
+
+function runAction() {
+  const s = state.value
+  switch (line.value.action) {
+    case 'update':
+      if (s.phase === 'available') void start(s.version)
+      break
+    case 'install_reopen':
+      void installStaged()
+      break
+    case 'restart':
+      void restart()
+      break
+    case 'retry':
+      void retry()
+      break
+  }
+}
 
 // The same `app.auto_update` switch as Settings › Features (one state, the store's tree).
 const switching = ref(false)
@@ -115,18 +158,18 @@ function summary(r: Release): string {
         <Button
           variant="outline"
           size="xs"
-          :disabled="line.check !== 'check' || line.install === 'installing'"
+          :disabled="line.check !== 'check' || line.actionBusy"
           @click="check()"
         >
           <RefreshCw class="h-3 w-3" :class="line.check === 'checking' && 'animate-spin'" />
           {{ line.check === 'checking' ? t('about.checking') : t('about.check') }}
         </Button>
       </div>
-      <!-- What the last check found, with Update beside a new version. -->
+      <!-- What the update state says, with the button of that state beside it. -->
       <div v-if="line.text" class="flex items-center gap-3">
         <p class="min-w-0 flex-1 text-xs text-muted-foreground" role="status">{{ line.text }}</p>
-        <Button v-if="line.install !== 'none'" size="xs" :disabled="line.install === 'installing'" @click="install()">
-          {{ line.install === 'installing' ? t('update.installing') : t('update.install') }}
+        <Button v-if="line.action !== 'none'" size="xs" :disabled="line.actionBusy" @click="runAction">
+          {{ actionLabel }}
         </Button>
       </div>
       <div class="flex items-center gap-1.5">

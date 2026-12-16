@@ -3,10 +3,46 @@
   "install": "Cập nhật",
   "installing": "Đang cập nhật…",
   "later": "Để sau",
-  "confirmTitle": "Cập nhật lên Puppeteer {version}?",
-  "confirmMessage": "Bản cập nhật sẽ được tải và cài ngay bây giờ. Bản mới chạy từ lần mở Puppeteer tiếp theo; các Session đang chạy vẫn tiếp tục cho tới lúc đó.",
-  "installed": "Đã cài Puppeteer {version}. Thoát và mở lại Puppeteer để dùng bản mới.",
   "failed": "Không cập nhật được: {error}",
+  "updateNow": "Cập nhật luôn",
+  "remindLater": "Nhắc lại sau",
+  "skip": "Bỏ qua phiên bản này",
+  "installReopen": "Cài đặt và mở lại",
+  "restartNow": "Khởi động lại ngay",
+  "restart": "Khởi động lại",
+  "dialog": {
+    "offerTitle": "Đã có Puppeteer {version}",
+    "errorTitle": "Cập nhật không thành công",
+    "current": "Bạn đang dùng Puppeteer {version}.",
+    "notesLabel": "Ghi chú phát hành",
+    "noNotes": "Chưa có ghi chú của bản phát hành này ở đây.",
+    "releasePage": "Mở trang phát hành",
+    "downloadedHint": "Trình cài đặt chưa chạy. Cài đặt và mở lại sẽ đóng Puppeteer, chạy trình cài đặt rồi mở bản mới.",
+    "installedHint": "Khởi động lại Puppeteer để dùng bản mới. Các Session đang chạy được xử lý giống như khi bạn thoát Puppeteer."
+  },
+  "phase": {
+    "downloading": "Đang tải Puppeteer {version}…",
+    "downloadingPct": "Đang tải Puppeteer {version}… {percent}%",
+    "installing": "Đang cài Puppeteer {version}…",
+    "downloaded": "Đã tải Puppeteer {version}",
+    "installed": "Đã cài Puppeteer {version}",
+    "error": {
+      "download": "Không tải được bản cập nhật: {message}",
+      "signature": "Bản cập nhật không qua được bước kiểm tra chữ ký nên chưa được cài: {message}",
+      "install": "Không cài được bản cập nhật: {message}",
+      "installer_launch": "Không chạy được trình cài đặt: {message}. Puppeteer vẫn đang mở; các Session đã dừng để cập nhật sẽ không tự chạy lại."
+    }
+  },
+  "errorCode": {
+    "update_in_progress": "Một bước cập nhật khác đang chạy",
+    "update_bad_version": "Phiên bản được đề xuất không hợp lệ. Hãy kiểm tra cập nhật lại",
+    "update_not_staged": "Bản cập nhật đã tải không còn nữa. Hãy kiểm tra cập nhật rồi tải lại",
+    "update_not_installed": "Chưa có bản cập nhật nào đã cài để khởi động lại. Hãy kiểm tra cập nhật lại"
+  },
+  "startNotice": {
+    "upToDate": "Puppeteer {version} không còn được phát hành. Bạn đang dùng bản mới nhất.",
+    "unsupported": "Puppeteer {version} không còn được phát hành. Bản này không tự cập nhật được."
+  },
   "card": {
     "disabled": "Đã tắt ở Cài đặt › Tính năng",
     "unsupported": "Bản này không tự cập nhật được",

@@ -3,10 +3,46 @@
   "install": "Update",
   "installing": "Updating…",
   "later": "Later",
-  "confirmTitle": "Update to Puppeteer {version}?",
-  "confirmMessage": "The update is downloaded and installed now. It takes effect the next time you open Puppeteer; running sessions keep going until then.",
-  "installed": "Puppeteer {version} is installed. Quit and reopen Puppeteer to use it.",
   "failed": "Could not update: {error}",
+  "updateNow": "Update now",
+  "remindLater": "Remind me later",
+  "skip": "Skip this version",
+  "installReopen": "Install and reopen",
+  "restartNow": "Restart now",
+  "restart": "Restart",
+  "dialog": {
+    "offerTitle": "Puppeteer {version} is available",
+    "errorTitle": "Update failed",
+    "current": "You have Puppeteer {version}.",
+    "notesLabel": "Release notes",
+    "noNotes": "The notes of this release are not available here.",
+    "releasePage": "Open the release page",
+    "downloadedHint": "The installer has not run yet. Install and reopen closes Puppeteer, runs the installer, then opens the new version.",
+    "installedHint": "Restart Puppeteer to use the new version. Running Sessions are handled the same way as when you quit Puppeteer."
+  },
+  "phase": {
+    "downloading": "Downloading Puppeteer {version}…",
+    "downloadingPct": "Downloading Puppeteer {version}… {percent}%",
+    "installing": "Installing Puppeteer {version}…",
+    "downloaded": "Downloaded Puppeteer {version}",
+    "installed": "Installed Puppeteer {version}",
+    "error": {
+      "download": "Couldn't download the update: {message}",
+      "signature": "The update failed its signature check and was not installed: {message}",
+      "install": "Couldn't install the update: {message}",
+      "installer_launch": "Couldn't start the installer: {message}. Puppeteer is still open; Sessions stopped for the update stay stopped."
+    }
+  },
+  "errorCode": {
+    "update_in_progress": "Another update step is already running",
+    "update_bad_version": "The offered version is not valid. Check for updates again",
+    "update_not_staged": "The downloaded update is no longer available. Check for updates and download it again",
+    "update_not_installed": "There is no installed update to restart into. Check for updates again"
+  },
+  "startNotice": {
+    "upToDate": "Puppeteer {version} is no longer offered. You're on the latest version.",
+    "unsupported": "Puppeteer {version} is no longer offered. This build can't update itself."
+  },
   "card": {
     "disabled": "Turned off in Settings › Features",
     "unsupported": "This build can't update itself",
