@@ -6,6 +6,50 @@ What changed in each Puppeteer release, newest first. Each line is in English, w
 
 Những gì thay đổi qua từng bản Puppeteer, bản mới nhất ở trên. Mỗi dòng có tiếng Anh, tiếng Việt ở ngay bên dưới.
 
+## 2.4.0 — 2026-12-16
+
+### New · Mới
+
+- When a new version is ready, one dialog offers Update now, Remind me later or Skip this version, with the notes of that version. On Windows the update waits until you choose Install and reopen; on macOS and Linux you choose when to restart.
+  - Khi có phiên bản mới, một hộp thoại cho bạn chọn Cập nhật luôn, Nhắc lại sau hoặc Bỏ qua phiên bản này, kèm ghi chú của phiên bản đó. Trên Windows, bản cập nhật chờ đến khi bạn chọn Cài đặt và mở lại; trên macOS và Linux, bạn chọn lúc khởi động lại.
+- Settings › Routing shows the cost per accepted result for each kind of work and tier, including rework rounds, so you can see which Model is really cheaper.
+  - Cài đặt › Định tuyến model hiện chi phí trên mỗi kết quả được chấp nhận theo loại việc và tầng, tính cả các vòng làm lại, để bạn thấy Model nào thực sự rẻ hơn.
+- Rate a sub-agent or worker result with thumbs up or down. Routing trusts your rating above every other signal.
+  - Bạn có thể đánh giá kết quả của sub-agent hoặc worker bằng nút thích / không thích. Định tuyến model coi đánh giá của bạn là tín hiệu quan trọng nhất.
+- Routing also learns from Codex workers and sub-agents and keeps its own Codex tiers.
+  - Định tuyến model cũng học từ worker và sub-agent chạy Codex, với các tầng riêng cho Codex.
+- Codex Sessions can use GitHub through Puppeteer's credentials even when the Codex sandbox blocks network access.
+  - Session Codex có thể dùng GitHub qua thông tin đăng nhập của Puppeteer, kể cả khi sandbox của Codex chặn mạng.
+
+### Improved · Cải thiện
+
+- The Context meter shows how full the window really is: Codex no longer jumps to 100% on long turns, and Claude uses the window size it reports, also after compaction.
+  - Thanh Context hiện đúng mức đã dùng: Codex không còn nhảy lên 100% ở lượt dài, còn Claude dùng kích thước cửa sổ do chính nó báo, kể cả sau khi nén.
+- The account menu lists every account of the Session's Engine and explains why an account cannot run the chosen Model. Each Engine group in the Model menu stars its own default.
+  - Menu tài khoản liệt kê mọi tài khoản của Engine trong Session và giải thích vì sao một tài khoản không chạy được Model đã chọn. Mỗi nhóm Engine trong menu Model đánh dấu sao Model mặc định của riêng nhóm đó.
+- Adding a Google account is clearer: a duplicate label is refused before the browser opens, Google's reason is shown when sign-in or Validate fails, errors appear on the account row, and the new account opens in Connections.
+  - Thêm tài khoản Google rõ ràng hơn: nhãn trùng bị từ chối trước khi mở trình duyệt, lý do của Google được hiện khi đăng nhập hoặc Validate lỗi, lỗi hiện ngay trên dòng tài khoản, và tài khoản mới được mở trong Kết nối.
+- Codex Sessions take their title from the name Codex gives the thread.
+  - Session Codex lấy tiêu đề theo tên mà Codex đặt cho thread.
+
+### Changed · Thay đổi
+
+- Closing the main window now hides it instead of quitting, so running work keeps going. Quit from the app or tray menu. On Windows and Linux, the title-bar close and Alt+F4 quit the app, and Ctrl+W closes the focused window.
+  - Đóng cửa sổ chính giờ chỉ ẩn cửa sổ, không thoát app, nên việc đang chạy vẫn tiếp tục. Muốn thoát, dùng menu của app hoặc khay hệ thống. Trên Windows và Linux, nút đóng trên thanh tiêu đề và Alt+F4 thoát app, còn Ctrl+W đóng cửa sổ đang chọn.
+- Routing keeps writing, review and planning work at Opus medium or above, and moves a Claude tier down only on checked, reworked or rated results that also show a lower cost.
+  - Định tuyến model giữ việc viết code, review và lập kế hoạch ở mức Opus medium trở lên, và chỉ hạ tầng Claude khi có kết quả đã được kiểm tra, làm lại hoặc đánh giá, đồng thời cho thấy chi phí thấp hơn.
+
+### Fixed · Đã sửa
+
+- Unsaved edits in Settings and Secret notes are asked about before a window closes or the app quits.
+  - Thay đổi chưa lưu trong Cài đặt và Secret notes được hỏi trước khi đóng cửa sổ hoặc thoát app.
+- A Steer keeps the source links of its Quotes.
+  - Steer giữ liên kết tới nguồn của các Quote.
+- A slash command waits for a new Model pick when the saved Model is no longer offered, instead of failing later.
+  - Command dạng `/` chờ bạn chọn Model mới khi Model đã lưu không còn được cung cấp, thay vì lỗi giữa chừng.
+- Azure account labels that differ only in letter case are refused, also when importing a backup. The Claude window keeps its Model after a Remote Control reconnect.
+  - Nhãn tài khoản Azure chỉ khác chữ hoa / chữ thường bị từ chối, kể cả khi nhập bản sao lưu. Cửa sổ Claude giữ Model sau khi Remote Control kết nối lại.
+
 ## 2.3.0 — 2026-12-13
 
 ### New · Mới
