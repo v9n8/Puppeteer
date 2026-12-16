@@ -610,7 +610,7 @@ async function backToList() {
   setSelection(null)
 }
 
-defineExpose({ mayDiscard: confirmDiscard })
+defineExpose({ mayDiscard: confirmDiscard, hasUnsaved: () => !!detailRef.value?.dirty })
 
 function onSaved(id: string) {
   if (id !== selectedId.value) setSelection(id)

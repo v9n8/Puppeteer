@@ -2,6 +2,7 @@
 // finds the window to open on. The pure rules are in ./windowsOverlay.ts.
 import { emit } from '@tauri-apps/api/event'
 import { WebviewWindow, getAllWebviewWindows } from '@tauri-apps/api/webviewWindow'
+import { closeAppWindow } from '@/lib/windowClose'
 import { useOpenWindowsStore } from '@/stores/openWindows'
 import { WINDOWS_OVERLAY_OPEN, WINDOW_MERGE_REQUEST, hasOwnOverlay, type WindowTargeted } from '@/lib/windowsOverlay'
 
@@ -19,9 +20,9 @@ export async function raiseWindow(label: string): Promise<boolean> {
   }
 }
 
-/** Close like the OS close button: a window with unsaved changes still asks first. */
+/** Close as the app does (`close_window`): a window with unsaved changes still asks first. */
 export async function closeWindow(label: string): Promise<void> {
-  await (await WebviewWindow.getByLabel(label))?.close()
+  await closeAppWindow(label)
 }
 
 export async function minimizeWindow(label: string): Promise<void> {

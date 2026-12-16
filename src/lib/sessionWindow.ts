@@ -14,10 +14,11 @@
 // The run itself lives in the backend registry keyed by run_id, not in any
 // webview, so closing this window merely detaches its listeners: the sidecar
 // keeps streaming and the main window (or another popout) stays in sync via the
-// per-run events. Closing the MAIN window still tears every popout down and kills
-// the sidecars (see src-tauri/src/lib.rs).
+// per-run events. Quitting the app (`lifecycle::request_app_quit`) tears every
+// popout down and stops the sidecars.
 import { emit } from '@tauri-apps/api/event'
-import { WebviewWindow, getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
+import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
+import { closeThisWindow } from '@/lib/windowClose'
 import { trackWindowForTray } from '@/lib/tray'
 import { centerOnCurrentMonitor } from '@/lib/windowCascade'
 import { popoutLabel, popoutUrl } from '@/lib/popout'
@@ -136,7 +137,7 @@ async function openRunWindow(
  */
 export async function dockSessionToMain(runId: string, projectId: string): Promise<void> {
   await emit<WindowOpenRun>(WINDOW_OPEN_RUN, { projectId, runId, preferMain: true })
-  await getCurrentWebviewWindow().close()
+  await closeThisWindow()
 }
 
 /** Emitted when an agents window moves back (UX-121): the screen that shows `runId` opens its panel. */
@@ -152,5 +153,5 @@ export interface AgentsWindowDocked {
 export async function dockAgentsToMain(runId: string, projectId: string): Promise<void> {
   await emit<WindowOpenRun>(WINDOW_OPEN_RUN, { projectId, runId, preferMain: true })
   await emit<AgentsWindowDocked>(AGENTS_WINDOW_DOCKED, { runId })
-  await getCurrentWebviewWindow().close()
+  await closeThisWindow()
 }

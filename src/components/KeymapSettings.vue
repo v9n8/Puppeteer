@@ -20,6 +20,7 @@ import {
   resetBinding,
   serializeKeymap,
   setBinding,
+  systemKeyHints,
   type Keymap,
 } from '@/lib/keymap'
 import { useAppSettingsStore } from '@/stores/appSettings'
@@ -38,7 +39,7 @@ const resolved = computed(() => effectiveKeymap())
 const labelOf = computed(() => new Map(actions.value.map((a) => [a.id, a.label])))
 
 const keys = (accel: string) => formatAccelerator(accel, IS_MAC)
-const systemKeys = { quit: keys('CmdOrCtrl+Q'), close: keys('CmdOrCtrl+W'), minimize: keys('CmdOrCtrl+M') }
+const systemKeys = systemKeyHints(IS_MAC)
 const isChanged = (id: string) => Object.prototype.hasOwnProperty.call(changes.value, id)
 
 const recording = ref<string | null>(null)

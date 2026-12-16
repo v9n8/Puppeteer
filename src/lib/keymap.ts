@@ -196,6 +196,18 @@ export function formatAccelerator(accel: string, isMac: boolean): string {
 }
 
 /**
+ * The system keys the keymap help names. Off macOS the app's quit is not a
+ * Ctrl+Q (it has none): the system key that ends it is Alt+F4.
+ */
+export function systemKeyHints(isMac: boolean): { quit: string; close: string; minimize: string } {
+  return {
+    quit: formatAccelerator(isMac ? 'CmdOrCtrl+Q' : 'Alt+F4', isMac),
+    close: formatAccelerator('CmdOrCtrl+W', isMac),
+    minimize: formatAccelerator('CmdOrCtrl+M', isMac),
+  }
+}
+
+/**
  * Parse the `keymap.config` setting. Never throws: a missing or malformed value
  * is no change at all, and an entry that isn't a valid accelerator is dropped.
  */

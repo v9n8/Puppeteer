@@ -13,6 +13,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import { installCloseGuard } from '@/lib/windowClose'
 import { ConfirmModal, ToastHost } from '@/components/ui'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import NotesWorkspace from '@/components/notes/NotesWorkspace.vue'
@@ -60,9 +61,6 @@ watch(
 )
 
 const unlisten: UnlistenFn[] = []
-/** The close was confirmed: let the next close request through. */
-let closing = false
-
 /** This window closes on the move, so an unsaved edit is asked about first. */
 async function confirmMerge(): Promise<boolean> {
   return (await workspace.value?.confirmLeave()) ?? true
@@ -75,13 +73,11 @@ onMounted(async () => {
       await listen<NotesSelect>(SECRET_NOTES_WINDOW_SELECT, (e) => {
         if (e.payload) void workspace.value?.applySelect(e.payload)
       }),
-      // Closing with an unsaved edit asks first.
-      await getCurrentWindow().onCloseRequested(async (e) => {
-        if (closing || !workspace.value?.hasUnsaved()) return
-        e.preventDefault()
-        if (!(await workspace.value.confirmLeave())) return
-        closing = true
-        await getCurrentWindow().destroy()
+      // Closing or quitting the app with an unsaved edit asks first.
+      await installCloseGuard(async (raise) => {
+        if (!workspace.value?.hasUnsaved()) return true
+        await raise()
+        return workspace.value.confirmLeave()
       }),
     )
   } catch {

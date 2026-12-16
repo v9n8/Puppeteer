@@ -593,6 +593,9 @@ macro_rules! register_commands {
             procs::dev_servers::devserver_stop,
             procs::dev_servers::devserver_logs,
             procs::quit::resolve_quit,
+            lifecycle::commands::close_window,
+            lifecycle::commands::set_close_guard,
+            lifecycle::commands::resolve_leave_check,
         ]))
     }};
 }

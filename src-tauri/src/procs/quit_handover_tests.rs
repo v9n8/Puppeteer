@@ -55,6 +55,7 @@ fn without_a_question_the_handover_runs_after_the_cleanup() {
             true
         },
         |h| push(&log, h),
+        || panic!("the handover runs instead of the exit"),
     );
     assert!(ran);
     assert_eq!(steps(&log), ["cleanup", "restart"]);
@@ -71,7 +72,7 @@ fn a_question_waits_for_its_answer() {
         push(&log, "asked");
         false
     };
-    assert!(!request(&slot, false, "install", asked, |h| push(&log, h)));
+    assert!(!request(&slot, false, "install", asked, |h| push(&log, h), || unreachable!()));
     assert_eq!(steps(&log), ["asked"]);
 
     // Cancel.
@@ -79,7 +80,7 @@ fn a_question_waits_for_its_answer() {
     assert_eq!(slot.take(), None);
 
     // Asked again, then accepted: the answer takes it once.
-    assert!(!request(&slot, false, "install", || false, |h| push(&log, h)));
+    assert!(!request(&slot, false, "install", || false, |h| push(&log, h), || unreachable!()));
     assert_eq!(slot.take(), Some("install"));
     assert_eq!(slot.take(), None);
     assert_eq!(steps(&log), ["asked"], "only the answer runs it");
@@ -101,6 +102,7 @@ fn an_open_question_never_force_quits() {
             true
         },
         |_| panic!("must not run before the answer"),
+        || panic!("must not exit before the answer"),
     );
     assert!(!ran);
     assert_eq!(checked.load(Ordering::SeqCst), 0);
@@ -142,7 +144,7 @@ fn a_lost_question_drops_its_handover_so_the_next_request_asks_again() {
     assert!(!request(&qs.handover, false, handover(&drops), || {
         asked_at(&qs, std::time::Duration::ZERO);
         false
-    }, |_| panic!("must wait for the answer")));
+    }, |_| panic!("must wait for the answer"), || unreachable!()));
     assert_eq!(drops.load(Ordering::SeqCst), 1, "the unasked one was replaced");
     assert!(take_stale(&qs).is_none(), "an open question keeps its handover");
 
@@ -162,7 +164,7 @@ fn a_lost_question_drops_its_handover_so_the_next_request_asks_again() {
     assert!(!request(&qs.handover, qs.is_pending(), handover(&drops), || {
         asked.fetch_add(1, Ordering::SeqCst);
         false
-    }, |_| panic!("must wait for the answer")));
+    }, |_| panic!("must wait for the answer"), || unreachable!()));
     assert_eq!(asked.load(Ordering::SeqCst), 1);
 }
 
@@ -171,8 +173,55 @@ fn a_lost_question_drops_its_handover_so_the_next_request_asks_again() {
 #[test]
 fn a_request_waiting_on_an_open_question_counts_as_asked() {
     let slot = Slot::default();
-    assert!(!request(&slot, true, "second", || unreachable!(), |_| unreachable!()));
+    assert!(!request(&slot, true, "second", || unreachable!(), |_| unreachable!(), || unreachable!()));
     assert_eq!(slot.take_asked(), Some("second"));
+}
+
+/// "Restart to update" asked, then the user picks tray Quit / Cmd+Q / a native close, which
+/// only raises the open question: the handover is dropped, so answering "Stop all" quits
+/// instead of restarting or running an installer. The repeat is no consent: the question
+/// stays open and nothing is confirmed.
+#[test]
+fn a_plain_quit_while_asked_drops_the_handover() {
+    let qs = QuitState::default();
+    let drops = Arc::new(AtomicUsize::new(0));
+    assert!(!request(&qs.handover, false, handover(&drops), || {
+        asked_at(&qs, std::time::Duration::ZERO);
+        false
+    }, |_| panic!("must wait for the answer"), || unreachable!()));
+
+    drop_stored(&qs);
+
+    assert_eq!(drops.load(Ordering::SeqCst), 1, "dropped without running");
+    assert!(qs.is_pending(), "the question stays open");
+    assert!(!qs.confirmed.load(Ordering::SeqCst), "no force-quit");
+    assert!(qs.handover.take().is_none(), "the answer finds no handover to run");
+}
+
+/// "Restart to update" with nothing to ask: while its quit check still runs (not confirmed),
+/// the user presses Cmd+Q / tray Quit / a native close, which drops the handover. The check
+/// then confirms: with the cleanup done and nothing to run, it exits instead of leaving the
+/// app stopped but alive (every later quit would return at "confirmed").
+#[test]
+fn a_handover_dropped_during_the_quit_check_still_exits() {
+    let qs = QuitState::default();
+    let drops = Arc::new(AtomicUsize::new(0));
+    let log = Log::default();
+    let done = request(
+        &qs.handover,
+        false,
+        handover(&drops),
+        || {
+            drop_stored(&qs);
+            qs.confirmed.store(true, Ordering::SeqCst);
+            true
+        },
+        |_| panic!("the dropped handover never runs"),
+        || push(&log, "exit"),
+    );
+    assert!(done);
+    assert_eq!(drops.load(Ordering::SeqCst), 1);
+    assert_eq!(steps(&log), ["exit"]);
 }
 
 #[test]

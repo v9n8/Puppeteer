@@ -6,6 +6,7 @@ import { i18n, setLocale } from './i18n'
 import './assets/main.css'
 import App from './App.vue'
 import { installHomeEndKeys } from './lib/homeEndKeys'
+import { installCloseWindowKey } from './lib/windowClose'
 import { installFontPrefs } from './lib/appFonts'
 import { isRemoteMode } from './lib/ipc/remote'
 import { installQuoteAppend } from './lib/quoteAppend'
@@ -14,6 +15,8 @@ import { installAnimationSync } from './lib/animationSync'
 import { installLiveLogStaleWatch } from './lib/liveLogStale'
 
 installHomeEndKeys()
+// Top level, so the remote-desktop login screen (no App.vue) closes on Ctrl+W too.
+installCloseWindowKey()
 installFontPrefs()
 // Loading spinners / pulses of every Session and window turn on one beat.
 installAnimationSync()

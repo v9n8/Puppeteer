@@ -54,8 +54,8 @@ const MENU_ON_LEFT_CLICK: bool = !cfg!(windows);
 
 /// Stable id so `set_tray_menu` can find the tray built at startup.
 pub const TRAY_ID: &str = "puppeteer-tray";
-/// Reserved menu id: quit the whole app (mirrors closing the main window).
-const QUIT_ID: &str = "tray:quit";
+/// Reserved menu id: quit the whole app (`lifecycle::request_app_quit`).
+const QUIT_ID: &str = crate::lifecycle::intent::TRAY_QUIT_ID;
 /// Prefix for "focus this window" ids; the suffix is the window label.
 ///
 /// Tauri delivers EVERY menu click — app menu AND tray — to one shared global
@@ -207,20 +207,16 @@ fn build_menu<R: Runtime>(
     menu.item(&quit).build().map_err(|e| e.to_string())
 }
 
-/// Route a tray-menu click. `tray:quit` closes the main window (which runs the
-/// normal sidecar-cleanup + exit path, see `lib.rs`); `tray:win:<label>` brings
+/// Route a tray-menu click. `tray:quit` starts the app quit flow (asks first
+/// when work is still running, see `lifecycle`); `tray:win:<label>` brings
 /// that window to the front; `tray:run:<runId>` is handed to the main window,
 /// which focuses the run's pop-out or navigates itself to the run;
 /// `tray:menu:<id>` runs app-menu action `<id>` in the main window, without
 /// raising it (the actions open their own window).
-fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: tauri::menu::MenuEvent) {
+fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
     let id = event.id().0.as_str();
     if id == QUIT_ID {
-        if let Some(win) = app.get_webview_window("main") {
-            let _ = win.close();
-        } else {
-            app.exit(0);
-        }
+        crate::lifecycle::request_app_quit(app);
         return;
     }
     if id == PROCS_ID {
@@ -291,7 +287,7 @@ pub fn cached_windows<R: Runtime>(app: &AppHandle<R>) -> Vec<TrayItem> {
 
 /// Create the tray icon once, at startup. The initial menu only carries Quit; the
 /// frontend fills in the window list via `set_tray_menu` as soon as it mounts.
-pub fn init<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+pub fn init(app: &AppHandle) -> Result<(), String> {
     let state = TrayState::default();
     let menu = {
         let quit_label = state.quit_label.lock().map_err(|e| e.to_string())?;

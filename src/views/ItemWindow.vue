@@ -12,6 +12,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import { closeThisWindow } from '@/lib/windowClose'
 import { StickyNote } from 'lucide-vue-next'
 import { Button, ConfirmModal, ToastHost } from '@/components/ui'
 import WindowPinButton from '@/components/WindowPinButton.vue'
@@ -85,7 +86,7 @@ function closeWindow() {
   // Cancel during the wait after a save closes now: the timer must not close (and clear) again.
   window.clearTimeout(closeTimer)
   clearDraft()
-  getCurrentWindow().close().catch((e) => {
+  closeThisWindow().catch((e) => {
     // Still open (outside the Tauri shell): give the form back instead of leaving it inert,
     // and take prefills again.
     closingForGood = false

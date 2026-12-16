@@ -7,7 +7,7 @@ import { emit, emitTo, listen, type UnlistenFn } from '@tauri-real/event'
 import type { InvokeArgs } from '@tauri-real/core'
 import type { EventCallback } from '@tauri-real/event'
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
-import { getCurrentWindow } from '@tauri-apps/api/window'
+import { closeThisWindow } from '@/lib/windowClose'
 import { ref, watch } from 'vue'
 import type { AuthState, ConnStatus } from '@/controller/connection'
 import { IpcCore } from './ipcCore'
@@ -124,7 +124,7 @@ export function startMuxClient(label: string): RemoteIpcClient {
   let closed = false
   const unlisteners: UnlistenFn[] = []
   const retry = setInterval(() => peer.retryHello(), HELLO_RETRY_MS)
-  const closeSelf = (): void => void getCurrentWindow().close().catch(() => {})
+  const closeSelf = (): void => void closeThisWindow().catch(() => {})
 
   void (async () => {
     // Listen before saying hello, or the welcome could slip past.

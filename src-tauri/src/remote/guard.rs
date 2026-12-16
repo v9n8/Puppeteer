@@ -57,7 +57,8 @@ pub const DENIED: &str = "remote_denied_local_only";
 /// schedule on (it starts runs while nobody is at this machine),
 /// installing an app update, launching the app at login, purging the Trash, resetting the usage stats
 /// (it deletes every run), copying this machine's webview storage of tool
-/// permissions into the DB, plus the plumbing of the
+/// permissions into the DB, closing this machine's windows or quitting the
+/// app, plus the plumbing of the
 /// CONTROLLING side.
 /// Everything else — credentials included — is the paired device's to manage,
 /// like the person at the keyboard ([`audited_command`] keeps a trace of the
@@ -182,6 +183,9 @@ const LOCAL_ONLY_COMMANDS: &[&str] = &[
     "cancel_google_oauth",
     // Note deadline reminders: this machine's notifications and the marks of what it showed.
     "note_reminders_list", "note_reminder_fire", "note_reminder_locked_fire",
+    // This machine's window lifecycle: closing its windows and quitting the app
+    // (answering the quit question ends the app).
+    "close_window", "set_close_guard", "resolve_leave_check", "resolve_quit",
 ];
 
 /// Whether `name` is refused to a Controller (see [`LOCAL_ONLY_COMMANDS`]).

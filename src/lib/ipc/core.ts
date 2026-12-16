@@ -19,11 +19,15 @@ export * from '@tauri-real/core'
 
 /**
  * App commands that act on the machine the user is SITTING at, not on the
- * controlled one: notifications belong on A's screen.
+ * controlled one: notifications belong on A's screen, and the window close /
+ * leave-check commands (lib/windowClose) act on a window of this machine.
  */
 const SEAT_LOCAL_COMMANDS = new Set([
   'show_permission_notification',
   'show_run_finished_notification',
+  'close_window',
+  'set_close_guard',
+  'resolve_leave_check',
 ])
 /**
  * App commands a remote window must not run at all (they resolve `undefined`):

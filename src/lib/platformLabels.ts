@@ -12,6 +12,11 @@ export function revealTreeKey(os: DesktopOs): string {
   return REVEAL_KEY[os]
 }
 
+/** `menu.*` key of the item that ends the app: Windows calls it Exit. */
+export function quitMenuKey(os: DesktopOs): string {
+  return os === 'windows' ? 'menu.exit' : 'menu.quit'
+}
+
 /**
  * Fills `{mod}` in shortcut hints: `{mod}S` reads ⌘S on macOS, Ctrl+S elsewhere.
  * The "+" is part of the value because ⌘ takes none.

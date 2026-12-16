@@ -1,12 +1,16 @@
 //! Quitting with work still running.
 //!
-//! Every quit path (Cmd+Q, closing the main window, tray Quit) goes through
-//! [`request_quit`]. With nothing but app plumbing running it quits at once.
-//! Otherwise, depending on the `quit_background_policy` setting, it stops
-//! everything, keeps the leftovers, or asks the main window
+//! Every user quit (Cmd+Q, menu and tray Quit, a native close on Windows /
+//! Linux) goes through `lifecycle::request_app_quit`, which ends in
+//! [`request_quit`]; an update's restart or installer goes through
+//! [`handover::request_handover`]. Both end in the same check: with nothing
+//! but app plumbing running it quits at once. Otherwise, depending on the
+//! `quit_background_policy` setting, it stops everything, keeps the
+//! leftovers, or asks the main window
 //! (`app:quit-requested`), which answers through [`resolve_quit`]. Asking again
-//! while the question is open force-quits, so a hung webview can never trap
-//! the user.
+//! while the question is open only waits for that answer: one input can be
+//! delivered twice, and the repeat must not count as consent to stop work. A
+//! hung webview is left through macOS Dock Quit ([`on_exit`]) or the OS.
 
 use super::commands::{snapshot, BgEntry};
 use super::{ps, terminate_blocking, Counts, ProcState, ProcTracker};
@@ -24,9 +28,9 @@ pub const POLICY_KEY: &str = "quit_background_policy";
 /// Grace between SIGTERM and SIGKILL when quitting (the app is waiting).
 const QUIT_GRACE: Duration = Duration::from_millis(1500);
 /// How long an unanswered question counts as open. A quit request inside this
-/// window force-quits; after it (e.g. the webview reloaded and lost the
-/// dialog) the question is asked again instead.
-const PENDING_TTL: Duration = Duration::from_secs(60);
+/// window waits for the answer; after it (e.g. the webview reloaded and lost
+/// the dialog) the question is asked again.
+pub(crate) const PENDING_TTL: Duration = Duration::from_secs(60);
 
 #[path = "quit_handover.rs"]
 pub mod handover;
@@ -52,6 +56,37 @@ impl QuitState {
     fn set_pending(&self, on: bool) {
         *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = on.then(Instant::now);
     }
+}
+
+/// What a quit request may do, given the quit state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Gate {
+    /// Cleanup is done: let the exit through.
+    Proceed,
+    /// The main window was asked and has not answered: wait for it.
+    Waiting,
+    /// Look at the running work and the policy.
+    Evaluate,
+}
+
+fn gate(confirmed: bool, pending: bool) -> Gate {
+    if confirmed {
+        Gate::Proceed
+    } else if pending {
+        Gate::Waiting
+    } else {
+        Gate::Evaluate
+    }
+}
+
+/// Whether the main window's quit question is open.
+pub fn is_pending(app: &AppHandle) -> bool {
+    app.state::<QuitState>().is_pending()
+}
+
+/// Whether the quit is confirmed (cleanup done, the exit under way).
+pub fn is_confirmed(app: &AppHandle) -> bool {
+    app.state::<QuitState>().confirmed.load(Ordering::SeqCst)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,8 +124,8 @@ pub(crate) fn user_work(entries: Vec<BgEntry>) -> Vec<BgEntry> {
 }
 
 /// Decide whether the app may exit now. `true`: cleanup is done, let the exit
-/// (or window close) proceed. `false`: the caller must prevent it; the main
-/// window was asked and will answer via [`resolve_quit`].
+/// proceed. `false`: the caller must prevent it; the main window was asked (now
+/// or by an earlier request) and will answer via [`resolve_quit`].
 pub fn request_quit(app: &AppHandle) -> bool {
     // An ordinary quit never turns into an update's restart or installer run.
     app.state::<QuitState>().handover.clear();
@@ -100,13 +135,10 @@ pub fn request_quit(app: &AppHandle) -> bool {
 /// [`request_quit`] keeping a stored handover.
 fn ask(app: &AppHandle) -> bool {
     let qs = app.state::<QuitState>();
-    if qs.confirmed.load(Ordering::SeqCst) {
-        return true;
-    }
-    if qs.is_pending() {
-        // Second quit while the question is open: stop everything and go.
-        finish(app, QuitAction::StopAll);
-        return true;
+    match gate(qs.confirmed.load(Ordering::SeqCst), qs.is_pending()) {
+        Gate::Proceed => return true,
+        Gate::Waiting => return false,
+        Gate::Evaluate => {}
     }
     let tracker = app.state::<ProcTracker>().inner().clone();
     let db = app.state::<Db>().inner().clone();
@@ -190,13 +222,21 @@ pub async fn resolve_quit(
     if handover::run_stored(&app).await {
         return Ok(());
     }
+    exit_confirmed(&app);
+    Ok(())
+}
+
+/// Exit after a confirmed quit. The other windows are destroyed, not closed:
+/// `destroy()` raises no `CloseRequested`, so neither a window's unsaved-edit
+/// guard nor the Windows / Linux "native close quits" rule can loop back into
+/// the quit. The exit request then passes because the quit is confirmed.
+pub fn exit_confirmed(app: &AppHandle) {
     for (label, win) in app.webview_windows() {
         if label != "main" {
-            let _ = win.close();
+            let _ = win.destroy();
         }
     }
     app.exit(0);
-    Ok(())
 }
 
 /// Run the cleanup for `action` (once) and mark the quit confirmed.
@@ -302,4 +342,26 @@ pub fn stop_app_sidecars(app: &AppHandle) {
             mcp_setup.shutdown().await;
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_confirmed_quit_proceeds() {
+        assert_eq!(gate(true, false), Gate::Proceed);
+        assert_eq!(gate(true, true), Gate::Proceed);
+    }
+
+    #[test]
+    fn a_pending_question_never_proceeds() {
+        // A repeat of the same input while main is asking must not act as consent.
+        assert_eq!(gate(false, true), Gate::Waiting);
+    }
+
+    #[test]
+    fn nothing_open_evaluates_the_work() {
+        assert_eq!(gate(false, false), Gate::Evaluate);
+    }
 }

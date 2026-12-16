@@ -2,7 +2,7 @@
 // Run: node --test src/lib/__tests__/platformLabels.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { revealTreeKey, modKey } from '../platformLabels.ts'
+import { revealTreeKey, modKey, quitMenuKey } from '../platformLabels.ts'
 import { desktopOs } from '../terminalApps.ts'
 
 test('revealTreeKey: one tree key per OS', () => {
@@ -37,4 +37,10 @@ test('modKey() defaults to the OS of navigator.userAgent', () => {
     if (saved) Object.defineProperty(globalThis, 'navigator', saved)
     else delete globalThis.navigator
   }
+})
+
+test('quitMenuKey: Exit on Windows, Quit on macOS and Linux', () => {
+  assert.equal(quitMenuKey('windows'), 'menu.exit')
+  assert.equal(quitMenuKey('macos'), 'menu.quit')
+  assert.equal(quitMenuKey('linux'), 'menu.quit')
 })

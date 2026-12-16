@@ -67,25 +67,37 @@ impl<H> Slot<H> {
 /// The protocol, over the quit question's answers. A question already open keeps the new
 /// handover for its answer and never force-quits (a second click cannot skip consent).
 /// Otherwise `ask` runs the quit check: `true` means the cleanup is done, so the handover
-/// runs now; `false` means the question is open and its answer decides.
-fn request<H>(slot: &Slot<H>, pending: bool, h: H, ask: impl FnOnce() -> bool, run: impl FnOnce(H)) -> bool {
+/// runs now; `false` means the question is open and its answer decides. An ordinary quit that
+/// came in while the check was still running (not yet confirmed) dropped the handover; the
+/// cleanup is done, so `exit` quits instead (that quit may still wait on a leave check, and
+/// nothing else would exit a confirmed quit).
+fn request<H>(
+    slot: &Slot<H>,
+    pending: bool,
+    h: H,
+    ask: impl FnOnce() -> bool,
+    run: impl FnOnce(H),
+    exit: impl FnOnce(),
+) -> bool {
     slot.store(h);
     if pending || !ask() {
         slot.mark_asked();
         return false;
     }
-    if let Some(h) = slot.take() {
-        run(h);
+    match slot.take() {
+        Some(h) => run(h),
+        None => exit(),
     }
     true
 }
 
-/// Quit with the usual question and cleanup, then run `h` instead of exiting. `true`: it ran.
-/// `false`: the main window asks; accepting runs it, cancelling drops it. Blocking (the quit
-/// check reads the DB with `block_on`): call it from `spawn_blocking`.
+/// Quit with the usual question and cleanup, then run `h` instead of exiting. `true`: the
+/// cleanup is done and `h` ran (or the app exits, see [`request`]). `false`: the main window
+/// asks; accepting runs it, cancelling drops it. Blocking (the quit check reads the DB with
+/// `block_on`): call it from `spawn_blocking`.
 pub fn request_handover(app: &AppHandle, h: Handover) -> bool {
     let qs = app.state::<QuitState>();
-    request(&qs.handover, qs.is_pending(), h, || super::ask(app), |h| h(app))
+    request(&qs.handover, qs.is_pending(), h, || super::ask(app), |h| h(app), || super::exit_confirmed(app))
 }
 
 /// Drop a stored handover whose question was lost: asked, no longer pending (the webview
@@ -102,6 +114,18 @@ fn take_stale(qs: &QuitState) -> Option<Handover> {
         return None;
     }
     qs.handover.take_asked()
+}
+
+/// An ordinary quit request (menu / tray Quit, a native close) drops a stored handover, also
+/// when it only raises the open question: the answer then quits instead of handing over. The
+/// question stays open and nothing is confirmed, so a repeat never counts as consent. Call it
+/// only while the quit is not confirmed: a confirmed handover is already under way.
+pub fn drop_for_quit(app: &AppHandle) {
+    drop_stored(&app.state::<QuitState>());
+}
+
+fn drop_stored(qs: &QuitState) {
+    qs.handover.clear();
 }
 
 /// After an accepted question's cleanup: run the stored handover, if any. `true` when one

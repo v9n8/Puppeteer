@@ -27,16 +27,12 @@ use tauri::menu::{
 };
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-use super::app_menu_scope::MAIN_LABEL;
+use super::app_menu_scope::{MenuOs, MAIN_LABEL};
 use super::tray::{self, TrayItem};
+use crate::lifecycle::intent::{self, ClickIntent, RoleItem, APP_QUIT_ID, CLOSE_WINDOW_ID};
 
 /// Event carrying a clicked item's id to the main window's webview.
 pub const MENU_ACTION_EVENT: &str = "menu://action";
-/// Id of the Quit item. The OS-provided Quit sends `terminate:` straight to
-/// NSApp, which exits without a prevent-able `ExitRequested`, so Quit is a
-/// normal item that closes the main window instead: the same path as tray Quit,
-/// which asks first when work is still running (see `procs::quit`).
-const QUIT_ITEM_ID: &str = "app:quit";
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -128,26 +124,36 @@ fn build_submenu<R: Runtime>(
     items: &[ItemSpec],
     windows: &[TrayItem],
 ) -> Result<Submenu<R>, String> {
+    let os = MenuOs::current();
     let mut submenu = SubmenuBuilder::new(app, label);
     for item in items {
         submenu = match item {
             ItemSpec::Separator => submenu.separator(),
-            ItemSpec::Predefined { role, label } if role == "quit" => {
-                let label = label.as_deref().unwrap_or("Quit Puppeteer");
-                let builder = MenuItemBuilder::with_id(QUIT_ITEM_ID, label);
-                // Like the OS-provided item: ⌘Q on macOS, no shortcut elsewhere
-                // (Ctrl+Q is not a platform convention there).
-                #[cfg(target_os = "macos")]
-                let builder = builder.accelerator("Cmd+Q");
-                let built = builder.build(app).map_err(|e| e.to_string())?;
-                submenu.item(&built)
-            }
-            ItemSpec::Predefined { role, label } => {
-                match predefined(app, role, label.as_deref()).map_err(|e| e.to_string())? {
-                    Some(p) => submenu.item(&p),
-                    None => submenu,
+            // Quit, and Close Window off macOS, are app items routed through
+            // `lifecycle` (see `intent::menu_role`).
+            ItemSpec::Predefined { role, label } => match intent::menu_role(role, os) {
+                RoleItem::Quit { accelerator } => {
+                    let label = label.as_deref().unwrap_or("Quit Puppeteer");
+                    let mut builder = MenuItemBuilder::with_id(APP_QUIT_ID, label);
+                    if let Some(acc) = accelerator {
+                        builder = builder.accelerator(acc);
+                    }
+                    submenu.item(&builder.build(app).map_err(|e| e.to_string())?)
                 }
-            }
+                RoleItem::CloseWindow => {
+                    let label = label.as_deref().unwrap_or("Close Window");
+                    let built = MenuItemBuilder::with_id(CLOSE_WINDOW_ID, label)
+                        .build(app)
+                        .map_err(|e| e.to_string())?;
+                    submenu.item(&built)
+                }
+                RoleItem::Native => {
+                    match predefined(app, role, label.as_deref()).map_err(|e| e.to_string())? {
+                        Some(p) => submenu.item(&p),
+                        None => submenu,
+                    }
+                }
+            },
             ItemSpec::Item {
                 id,
                 label,
@@ -224,7 +230,11 @@ pub fn set_app_menu<R: Runtime>(app: AppHandle<R>, spec: MenuSpec) -> Result<(),
 /// On macOS the menu bar is app-global, so an item can be clicked while a
 /// pop-out (permission / calendar) holds focus — hence focusing main
 /// first: a "Go → Notes" that navigated an invisible window would look broken.
-pub fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: tauri::menu::MenuEvent) {
+///
+/// Quit starts the app quit flow, which asks first when work is still running
+/// (`lifecycle::request_app_quit`). Close Window (Windows / Linux; the menu sits
+/// on main there) hides main.
+pub fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
     let id = event.id().0.clone();
     // Tauri routes tray-menu clicks through this same global listener. Tray ids are
     // namespaced `tray:` and handled in `tray::on_menu_event`; ignore them here so a
@@ -233,14 +243,18 @@ pub fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: tauri::menu::MenuEve
     if id.starts_with("tray:") {
         return;
     }
-    if id == QUIT_ITEM_ID {
-        match app.get_webview_window(MAIN_LABEL) {
-            Some(win) => {
-                let _ = win.close();
-            }
-            None => app.exit(0),
+    match intent::click_intent(&id) {
+        ClickIntent::Quit => {
+            crate::lifecycle::request_app_quit(app);
+            return;
         }
-        return;
+        ClickIntent::HideMain => {
+            if let Err(e) = crate::lifecycle::hide_main(app) {
+                tracing::warn!(event = "hide_main_failed", error = %e);
+            }
+            return;
+        }
+        ClickIntent::Other => {}
     }
     if let Some(win) = app.get_webview_window(MAIN_LABEL) {
         let _ = win.set_focus();

@@ -77,8 +77,7 @@ const groups = computed(() => groupCards(filterCards(store.cards, query.value), 
 const flat = computed(() => flattenGroups(groups.value))
 const menuCard = computed(() => (menu.value ? store.cards.find((c) => c.label === menu.value!.label) : undefined))
 
-const keysClose = computed(() => formatAccelerator('CmdOrCtrl+W', IS_MAC))
-const closeTip = computed(() => t('windows.closeWindowTip', { keys: keysClose.value }))
+const closeTip = computed(() => t('windows.closeWindowTip', { keys: 'Delete' }))
 const keysMarkAll = computed(() => formatAccelerator('CmdOrCtrl+A', IS_MAC))
 const canMergeAny = computed(() => store.cards.some((c) => c.canMerge))
 const mergeableMarks = computed(() => store.cards.filter((c) => c.canMerge && marks.value.has(c.label)).length)
@@ -370,7 +369,7 @@ function onKeydown(e: KeyboardEvent) {
     void activate(selected.value)
     return
   }
-  if (isCloseCardKey(e, IS_MAC, typingInFilter) && selected.value) {
+  if (isCloseCardKey(e, typingInFilter) && selected.value) {
     e.preventDefault()
     void closeCard(selected.value)
     return
@@ -561,7 +560,7 @@ onBeforeUnmount(() => {
             <span><kbd>Space</kbd> {{ t('windows.foot.mark') }}</span>
             <span><kbd>{{ keysMarkAll }}</kbd> {{ t('windows.foot.markAll') }}</span>
             <span>{{ t('windows.foot.box') }}</span>
-            <span v-if="selectedCanClose"><kbd>{{ keysClose }}</kbd> / <kbd>Delete</kbd> {{ t('windows.foot.close') }}</span>
+            <span v-if="selectedCanClose"><kbd>Delete</kbd> {{ t('windows.foot.close') }}</span>
             <span>{{ t('windows.foot.type') }}</span>
             <span><kbd>Esc</kbd> {{ t('windows.foot.exit') }}</span>
           </div>
@@ -600,7 +599,7 @@ onBeforeUnmount(() => {
         <DropdownItem variant="destructive" @click="closeCard(menu!.label)">
           <X class="h-4 w-4" aria-hidden="true" />
           <span class="flex-1">{{ t('windows.closeWindow') }}</span>
-          <span class="text-xs">{{ keysClose }}</span>
+          <span class="text-xs">Delete</span>
         </DropdownItem>
       </template>
     </ContextMenu>

@@ -12,6 +12,7 @@ import {
   acceleratorProblem,
   formatAccelerator,
   keymapConflict,
+  systemKeyHints,
   matchesAccelerator,
   normalizeAccelerator,
   parseKeymap,
@@ -202,4 +203,9 @@ test('DEFAULT_KEYMAP: Open windows is ⌘⇧E, usable, no other default shares i
   assert.ok(!others.includes(accel))
   const removed = setBinding({}, OPEN_WINDOWS_ACTION, '')
   assert.equal(resolveKeymap([OPEN_WINDOWS_ACTION], removed, true).get(OPEN_WINDOWS_ACTION), undefined)
+})
+
+test('systemKeyHints: ⌘ keys on macOS, Alt+F4 / Ctrl keys elsewhere (no Ctrl+Q)', () => {
+  assert.deepEqual(systemKeyHints(true), { quit: '⌘Q', close: '⌘W', minimize: '⌘M' })
+  assert.deepEqual(systemKeyHints(false), { quit: 'Alt+F4', close: 'Ctrl+W', minimize: 'Ctrl+M' })
 })

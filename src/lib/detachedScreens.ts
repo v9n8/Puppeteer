@@ -4,7 +4,7 @@
 // "Move back to main window" (MergeBackButton) switch the home.
 import type { RouteLocationNormalized, Router } from 'vue-router'
 import { emit } from '@tauri-apps/api/event'
-import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
+import { closeThisWindow } from '@/lib/windowClose'
 import { getOpenMode, setOpenMode, type DetachableScreen } from '@/lib/windowPlacement'
 
 /**
@@ -72,5 +72,5 @@ export async function detachScreen(target: ScreenTarget, router: Router): Promis
 export async function mergeScreen(target: Pick<ScreenTarget, 'screen' | 'path'>): Promise<void> {
   setOpenMode(target.screen, 'main')
   await emit<ScreenOpenRoute>(SCREEN_OPEN_ROUTE, { path: target.path })
-  await getCurrentWebviewWindow().close()
+  await closeThisWindow()
 }

@@ -73,7 +73,7 @@ async function mayDiscard(): Promise<boolean> {
 }
 
 // Settings asks before leaving the section, the screen or its window over unsaved edits.
-defineExpose({ mayDiscard })
+defineExpose({ mayDiscard, hasUnsaved: () => dirty.value })
 
 async function selectKind(next: GlobalMemoryKind) {
   if (next === kind.value || !(await mayDiscard())) return

@@ -16,6 +16,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { installCloseGuard } from '@/lib/windowClose'
 import { ConfirmModal, PromptModal, ToastHost } from '@/components/ui'
 import { refreshTray } from '@/lib/tray'
 import { SETTINGS_WINDOW_OPEN_SECTION, SETTINGS_WINDOW_READY } from '@/lib/settingsWindow'
@@ -55,11 +56,13 @@ onMounted(async () => {
         void view.value?.openPlace(settingsPlaceFromRoute({ section: p.section }, { tab: p.devicesTab ?? p.shortcutsTab, type: p.connectionsFilter, release: p.release }))
       }),
     )
-    // Closing with unsaved Memory edits asks first (the red button, ⌘W). Unless
-    // prevented here, the window is destroyed after this handler.
+    // Closing (⌘W / Ctrl+W, the red button) or quitting the app with unsaved
+    // Memory or MCP server edits asks first; Rust asks, and the window goes only on a yes.
     unlisten.push(
-      await getCurrentWindow().onCloseRequested(async (e) => {
-        if (view.value && !(await view.value.mayLeave())) e.preventDefault()
+      await installCloseGuard(async (raise) => {
+        if (!view.value?.hasUnsaved()) return true
+        await raise()
+        return view.value.mayLeave()
       }),
     )
     await emit(SETTINGS_WINDOW_READY)

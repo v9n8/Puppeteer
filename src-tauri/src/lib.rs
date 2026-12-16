@@ -14,6 +14,7 @@ mod home;
 mod import;
 mod inbox_api;
 mod item_links;
+mod lifecycle;
 mod mcp_discovery;
 mod model_policy;
 mod note_work;
@@ -67,6 +68,7 @@ pub fn run() {
         // its labels follow the app language; this only routes clicks back.
         .on_menu_event(commands::app_menu::on_menu_event)
         .manage(commands::app_menu::AppMenuState::default())
+        .manage(lifecycle::LifecycleState::default())
         .manage(runs::handoff::HandoffState::default())
         .manage(commands::mcp_setup::McpSetupState::default())
         // Update state for every window; Windows stages the verified package instead of installing.
@@ -385,31 +387,21 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app_handle, event| {
             match event {
-                // Closing the MAIN window quits the whole app. On macOS this would
-                // otherwise leave the process alive because pop-outs (quick-create /
-                // file viewer / calendar) keep running — so the hidden sidecars never get killed.
-                // Ask first when work is still running (see `procs::quit`), then
-                // close every auxiliary window and exit.
+                // Any window: close one window (main is only hidden), or on
+                // Windows / Linux a native × / Alt+F4 starts the app quit. See
+                // `lifecycle`.
                 tauri::RunEvent::WindowEvent {
                     label,
                     event: tauri::WindowEvent::CloseRequested { api, .. },
                     ..
-                } if label == "main" => {
-                    use tauri::Manager;
-                    if !procs::quit::request_quit(app_handle) {
+                } => {
+                    if lifecycle::on_close_requested(app_handle, &label) {
                         api.prevent_close();
-                        return;
                     }
-                    for (lbl, win) in app_handle.webview_windows() {
-                        if lbl != "main" {
-                            let _ = win.close();
-                        }
-                    }
-                    app_handle.exit(0);
                 }
                 // `app.exit()` and the last window closing: same question and
-                // cleanup. (Cmd+Q is a custom menu item that closes the main
-                // window, see `app_menu::QUIT_ITEM_ID`.)
+                // cleanup. (Quit itself goes through `lifecycle::request_app_quit`,
+                // which exits only once the quit is confirmed.)
                 tauri::RunEvent::ExitRequested { api, .. }
                     if !procs::quit::request_quit(app_handle) =>
                 {
@@ -424,6 +416,12 @@ pub fn run() {
                     commands::permission_focus::forget(&label);
                     // A window closed with its file tree open: release its watches.
                     tauri::Manager::state::<FileTreeWatchers>(app_handle).forget_window(&label);
+                    lifecycle::on_destroyed(app_handle, &label);
+                }
+                // Dock click: bring a hidden main window back.
+                #[cfg(target_os = "macos")]
+                tauri::RunEvent::Reopen { has_visible_windows, .. } => {
+                    lifecycle::on_reopen(app_handle, has_visible_windows);
                 }
                 tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Focused(true), .. } => {
                     commands::permission_focus::on_window_focused(&label);

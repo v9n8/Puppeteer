@@ -22,6 +22,7 @@ import { i18n } from './i18n'
 import { installRemoteIpc, startRemoteIpc } from './lib/ipc/remote'
 import { startMuxClient, startMuxHost } from './lib/ipc/muxTransport'
 import { broadcastResync, installResyncReload } from './lib/ipc/resync'
+import { closeAppWindow } from './lib/windowClose'
 import { REMOTE_OWNER_LABEL, isRemoteLabel } from './lib/ipc/windows'
 import { installRemoteDiagnostics } from './lib/ipc/diagnostics'
 import { loadRemoteDesktopSession, saveRemoteDesktopSession } from './lib/remoteDesktopSession'
@@ -31,7 +32,7 @@ import RemoteDesktopLogin from './components/remote/RemoteDesktopLogin.vue'
 async function closeRemotePopouts(): Promise<void> {
   const wins = await getAllWebviewWindows().catch(() => [])
   for (const w of wins) {
-    if (isRemoteLabel(w.label) && w.label !== REMOTE_OWNER_LABEL) await w.close().catch(() => {})
+    if (isRemoteLabel(w.label) && w.label !== REMOTE_OWNER_LABEL) await closeAppWindow(w.label).catch(() => {})
   }
 }
 

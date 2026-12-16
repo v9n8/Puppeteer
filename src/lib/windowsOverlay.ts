@@ -132,17 +132,14 @@ export async function runMergeBack(): Promise<boolean> {
 
 interface CloseKeyEvent {
   key: string
-  code: string
-  metaKey: boolean
-  ctrlKey: boolean
-  shiftKey: boolean
-  altKey: boolean
 }
 
-/** Delete / ⌘W (Ctrl+W) closes the selected card; Delete is a text key while the filter has text in it. */
-export function isCloseCardKey(ev: CloseKeyEvent, isMac: boolean, typingInFilter: boolean): boolean {
-  if (ev.key === 'Delete') return !typingInFilter
-  return (isMac ? ev.metaKey : ev.ctrlKey) && !ev.shiftKey && !ev.altKey && ev.code === 'KeyW'
+/**
+ * Delete closes the selected card; it is a text key while the filter has text in it.
+ * ⌘W / Ctrl+W is the platform's "close this window" and does not pick a card.
+ */
+export function isCloseCardKey(ev: CloseKeyEvent, typingInFilter: boolean): boolean {
+  return ev.key === 'Delete' && !typingInFilter
 }
 
 /** One card per private window, in label order. */

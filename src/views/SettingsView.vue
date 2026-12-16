@@ -171,6 +171,10 @@ async function mayLeave(): Promise<boolean> {
   if (memory.value && !(await memory.value.mayDiscard())) return false
   return mcp.value ? mcp.value.mayDiscard() : true
 }
+/** Whether `mayLeave` would ask (the window raises itself first only then). */
+function hasUnsaved(): boolean {
+  return !!memory.value?.hasUnsaved() || !!mcp.value?.hasUnsaved()
+}
 if (!props.windowed) {
   onBeforeRouteUpdate((to, from) => (to.params.section === from.params.section ? true : mayLeave()))
   onBeforeRouteLeave(() => mayLeave())
@@ -186,7 +190,7 @@ async function openPlace(next: SettingsPlace, replace = false): Promise<void> {
   const loc = settingsLocation(next)
   await (replace ? router.replace(loc) : router.push(loc)).catch(() => {})
 }
-defineExpose({ openPlace, mayLeave })
+defineExpose({ openPlace, mayLeave, hasUnsaved })
 
 /** A search result: open its section (and tab), then scroll to and light the row. */
 async function openSearchResult(entry: SearchEntry): Promise<void> {

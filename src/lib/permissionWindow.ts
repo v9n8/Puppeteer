@@ -12,6 +12,7 @@
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { invoke as localInvoke } from '@tauri-real/core'
 import { invoke } from '@/lib/tauri'
+import { closeAppWindow } from '@/lib/windowClose'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { trackWindowForTray } from '@/lib/tray'
 import { dockRightOnCurrentMonitor } from '@/lib/windowCascade'
@@ -112,7 +113,7 @@ export async function closePermissionWindow(runId: string, answered = false): Pr
     // Before the close: closing while Puppeteer is still the active app lets macOS
     // bring another Puppeteer window to the front.
     await releaseFocus(focusInvoke(), existing.label, answered)
-    await existing.close()
+    await closeAppWindow(existing.label)
   } catch {
     /* already gone */
   }

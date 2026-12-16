@@ -6,7 +6,7 @@ import type { Repo } from '@/stores/projects'
 import { engineAccountLabel } from '@/lib/runAccountLabel'
 import { runActivityAt, type RunRecord } from '@/stores/runs'
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
-import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
+import { closeThisWindow } from '@/lib/windowClose'
 import { GitPullRequest, Bug, Loader2, CircleDashed, Hourglass } from 'lucide-vue-next'
 import { onClickOutside } from '@vueuse/core'
 import {
@@ -642,7 +642,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
       toast.success(t('run.runDeleted'))
       // A session's own window has nothing else to show: close it.
       if (isSessionWindow && activeRunId.value === runId) {
-        await getCurrentWebviewWindow().close()
+        await closeThisWindow()
         return
       }
       if (activeRunId.value === runId) {

@@ -20,6 +20,7 @@
   "hideOthers": "Hide Others",
   "showAll": "Show All",
   "quit": "Quit Puppeteer",
+  "exit": "Exit",
   "closeWindow": "Close Window",
   "undo": "Undo",
   "redo": "Redo",

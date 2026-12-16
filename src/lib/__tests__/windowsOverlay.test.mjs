@@ -90,14 +90,14 @@ test('registerMergeBack: an old unregister does not drop a newer registration', 
   offNew()
 })
 
-test('isCloseCardKey: Delete is a text key while the filter has text', () => {
+test('isCloseCardKey: Delete only, and a text key while the filter has text', () => {
   const ev = (o) => ({ key: '', code: '', metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...o })
-  assert.equal(isCloseCardKey(ev({ key: 'Delete' }), false, true), false)
-  assert.equal(isCloseCardKey(ev({ key: 'Delete' }), false, false), true)
-  assert.equal(isCloseCardKey(ev({ key: 'w', code: 'KeyW', ctrlKey: true }), false, true), true)
-  assert.equal(isCloseCardKey(ev({ key: 'w', code: 'KeyW', metaKey: true }), true, false), true)
-  assert.equal(isCloseCardKey(ev({ key: 'w', code: 'KeyW', ctrlKey: true }), true, false), false)
-  assert.equal(isCloseCardKey(ev({ key: 'w', code: 'KeyW', metaKey: true, shiftKey: true }), true, false), false)
+  assert.equal(isCloseCardKey(ev({ key: 'Delete' }), true), false)
+  assert.equal(isCloseCardKey(ev({ key: 'Delete' }), false), true)
+  // ⌘W / Ctrl+W closes the focused window, not the selected card.
+  assert.equal(isCloseCardKey(ev({ key: 'w', code: 'KeyW', ctrlKey: true }), false), false)
+  assert.equal(isCloseCardKey(ev({ key: 'w', code: 'KeyW', metaKey: true }), false), false)
+  assert.equal(isCloseCardKey(ev({ key: 'w', code: 'KeyW', ctrlKey: true }), true), false)
 })
 
 test('cardsFrom: drops the main window and builds the second lines', () => {

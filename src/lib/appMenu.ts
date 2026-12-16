@@ -8,6 +8,8 @@ import { useFeaturesStore } from '@/stores/features'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { PALETTE_FEATURE } from '@/lib/commandPalette'
 import { groupMenuActions, type MenuActionGroup } from '@/lib/menuGroups'
+import { quitMenuKey } from '@/lib/platformLabels'
+import { desktopOs } from '@/lib/terminalApps'
 import type { SidebarMode } from '@/lib/sidebarMode'
 import {
   NEW_SESSION_ACTION, OPEN_WINDOWS_ACTION, PALETTE_ACTION, PREVIOUS_PROJECT_ACTION, parseKeymap, resolveKeymap, type Keymap,
@@ -38,6 +40,8 @@ import {
 const MENU_ACTION_EVENT = 'menu://action'
 
 export const IS_MAC = /mac/i.test(navigator.userAgent)
+// Windows names the app-ending item Exit (macOS / Linux: Quit).
+const quitKey = quitMenuKey(desktopOs(navigator.userAgent))
 
 interface ActionItem {
   kind: 'item'
@@ -132,7 +136,7 @@ function buildSpec(state: MenuState): MenuSpec {
         os('hideOthers', 'menu.hideOthers'),
         os('showAll', 'menu.showAll'),
         SEPARATOR,
-        os('quit', 'menu.quit'),
+        os('quit', quitKey),
       ],
     })
   }
@@ -157,7 +161,7 @@ function buildSpec(state: MenuState): MenuSpec {
       SEPARATOR,
       ...(IS_MAC
         ? [os('closeWindow', 'menu.closeWindow')]
-        : [settings, SEPARATOR, os('closeWindow', 'menu.closeWindow'), os('quit', 'menu.quit')]),
+        : [settings, SEPARATOR, os('closeWindow', 'menu.closeWindow'), os('quit', quitKey)]),
     ],
   })
 

@@ -312,6 +312,16 @@ fn google_oauth_paste_and_cancel_are_local_only() {
 }
 
 #[test]
+fn window_lifecycle_commands_are_local_only() {
+    // Closing this machine's windows and quitting the app stay with the person at it.
+    for name in ["close_window", "set_close_guard", "resolve_leave_check", "resolve_quit"] {
+        assert!(is_local_only_command(name), "{name}");
+        assert!(refuses_invoke(BRIDGE_LABEL, name), "{name}");
+        assert!(!refuses_invoke("main", name), "{name}");
+    }
+}
+
+#[test]
 fn open_slack_file_is_local_only() {
     // It launches an app on this machine on a file someone sent over Slack.
     assert!(is_local_only_command("open_slack_file"));

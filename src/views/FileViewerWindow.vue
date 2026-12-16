@@ -21,6 +21,7 @@ import { treePathIn } from '@/lib/sessionPaths'
 import { pickQuoteRun, type QuoteSource } from '@/lib/quote'
 import { sendQuote } from '@/lib/quoteAppend'
 import { invoke } from '@/lib/tauri'
+import { closeThisWindow } from '@/lib/windowClose'
 import { useFloatingWindow } from '@/composables/useFloatingWindow'
 import { useToast } from '@/composables/useToast'
 import { useProjectsStore } from '@/stores/projects'
@@ -160,7 +161,7 @@ function onRenamed(next: string) {
 
 // Deleted (here or anywhere else): there is nothing left to show.
 function closeWindow() {
-  getCurrentWindow().close().catch(() => { /* already closing */ })
+  closeThisWindow().catch(() => { /* already closing */ })
 }
 
 // Back to main window: the session that opened the file shows it as a tab
