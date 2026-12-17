@@ -1,5 +1,16 @@
 [
   {
+    "version": "2.4.1",
+    "date": "2026-12-17",
+    "items": [
+      {
+        "kind": "fixed",
+        "en": "In a new Session, typing `/` lists the Skills and Commands on disk right away, including ones added since the last Session started.",
+        "vi": "Ở Session mới, gõ `/` là thấy ngay Skill và Command có trên máy, kể cả những cái mới thêm từ lần Session trước khởi động."
+      }
+    ]
+  },
+  {
     "version": "2.4.0",
     "date": "2026-12-16",
     "items": [

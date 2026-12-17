@@ -6,6 +6,13 @@ What changed in each Puppeteer release, newest first. Each line is in English, w
 
 Những gì thay đổi qua từng bản Puppeteer, bản mới nhất ở trên. Mỗi dòng có tiếng Anh, tiếng Việt ở ngay bên dưới.
 
+## 2.4.1 — 2026-12-17
+
+### Fixed · Đã sửa
+
+- In a new Session, typing `/` lists the Skills and Commands on disk right away, including ones added since the last Session started.
+  - Ở Session mới, gõ `/` là thấy ngay Skill và Command có trên máy, kể cả những cái mới thêm từ lần Session trước khởi động.
+
 ## 2.4.0 — 2026-12-16
 
 ### New · Mới
