@@ -2,6 +2,7 @@
 // Global (~/.claude, usable in every project), the project's own copy, or a
 // plugin. Built from the `library_scan` results of both scopes; a plugin's
 // skills are not on that disk, so an unscanned `plugin:name` is told by its colon.
+// The same scans top up a new session's list (mergeDiskSlashNames) until its CLI sends one.
 import type { DiskItem } from './libraryDisk.ts'
 
 export interface SlashScopeEntry {
@@ -22,6 +23,30 @@ export interface SlashRow {
 /** Only skills and commands are typed after `/`; rules and agents never are. */
 function isSlashItem(item: DiskItem, engine: 'claude' | 'codex'): boolean {
   return item.engine === engine && (item.kind === 'skill' || item.kind === 'command')
+}
+
+/**
+ * A session without a CLI list yet: the cached names first, in their order, then every
+ * skill / command of the engine on disk (Global and project) not already listed, sorted by name.
+ * No engine picked yet → the cache as is: unlike a badge, a wrong-engine list item would be typed.
+ */
+export function mergeDiskSlashNames(
+  cached: readonly string[],
+  globalItems: readonly DiskItem[],
+  projectItems: readonly DiskItem[],
+  engine: string,
+): string[] {
+  if (engine !== 'claude' && engine !== 'codex') return [...cached]
+  const seen = new Set(cached)
+  const extras: string[] = []
+  for (const item of [...globalItems, ...projectItems]) {
+    if (!isSlashItem(item, engine) || seen.has(item.name)) continue
+    seen.add(item.name)
+    extras.push(item.name)
+  }
+  // Code-unit order, not localeCompare, so the list is the same on every machine.
+  extras.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  return [...cached, ...extras]
 }
 
 /** The project copy wins a name clash, as the CLI loads it over the Global one. */

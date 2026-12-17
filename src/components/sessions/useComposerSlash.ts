@@ -8,7 +8,7 @@ import type { StreamEntry } from '@/lib/streamEvents'
 import { invoke } from '@/lib/tauri'
 import { CMD_LIBRARY_SCAN, type DiskItem } from '@/lib/libraryDisk'
 import { matchSlashCommands, pickSlashCommand, slashQueryAt } from '@/lib/slashPalette'
-import { slashRows as toSlashRows, slashScopeIndex } from '@/lib/slashScopes'
+import { mergeDiskSlashNames, slashRows as toSlashRows, slashScopeIndex } from '@/lib/slashScopes'
 import { CMD_REFRESH_CODEX_SLASH, draftCodexSlashMeta, metaSlashRows } from '@/lib/codexSlash'
 import type { RunSessionCore } from './useRunSessionCore'
 
@@ -20,7 +20,8 @@ const scanCache = shallowReactive(new Map<string, DiskItem[]>())
 // One scan at a time across composers; an open during a scan is skipped, the next open refreshes.
 let scanInFlight = false
 
-// Disk changes (a skill added or renamed) show up the next time the palette opens.
+// Disk changes (a skill added or renamed) show up the next time the palette opens,
+// and when a session without a CLI list mounts (its list is topped up from the scan).
 // A failed scan keeps the last good result; the palette works without badges.
 async function refreshSlashScope(projectId: string | undefined): Promise<void> {
   if (scanInFlight) return
@@ -56,17 +57,23 @@ export function useComposerSlash(core: RunSessionCore, deps: ComposerSlashDeps) 
   // Claude advertises commands on system.init. Prefer the live session's list;
   // when viewing a finished run from disk the live session is gone, so fall back
   // to the commands captured in the history.
-  const slashCommands = computed(() => {
+  const cliSlashCommands = computed((): string[] | null => {
     const liveCmds = session.value?.slashCommands
     if (liveCmds && liveCmds.length) return liveCmds
     for (let i = historyEntries.value.length - 1; i >= 0; i--) {
       const e = historyEntries.value[i]
       if (e.kind === 'system' && e.slashCommands?.length) return e.slashCommands
     }
-    // Brand-new session (no init event yet): fall back to the last commands this
-    // engine advertised in any prior session.
-    return live.cachedSlashCommands(effectiveEngine.value)
+    return null
   })
+  // Brand-new session (no init event yet): the last commands this engine advertised
+  // in any prior session, topped up with the skills and commands now on disk.
+  const slashCommands = computed(() => cliSlashCommands.value ?? mergeDiskSlashNames(
+    live.cachedSlashCommands(effectiveEngine.value),
+    scanCache.get(GLOBAL_KEY) ?? [],
+    project.value ? scanCache.get(project.value.id) ?? [] : [],
+    effectiveEngine.value,
+  ))
   // Codex: the sources of the list (skills, plugins, prompts), from the same place as slashCommands.
   const slashMeta = computed(() => {
     if (session.value?.slashCommands.length) return session.value.slashMeta
@@ -147,6 +154,11 @@ export function useComposerSlash(core: RunSessionCore, deps: ComposerSlashDeps) 
       invoke(CMD_REFRESH_CODEX_SLASH, { runId: s.runId }).catch((e) => console.warn('[slash] codex refresh failed', s.runId, e))
     }
   })
+  // A new session has no CLI list: scan the disk on mount so the first `/` already offers
+  // skills and commands added since the cached list was taken.
+  watch([() => project.value?.id, () => cliSlashCommands.value === null], ([id, noCli]) => {
+    if (noCli) void refreshSlashScope(id)
+  }, { immediate: true })
   const slashScope = computed(() => slashScopeIndex(
     scanCache.get(GLOBAL_KEY) ?? [],
     project.value ? scanCache.get(project.value.id) ?? [] : [],

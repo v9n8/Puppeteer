@@ -3,7 +3,7 @@
 // Run: node --test src/lib/__tests__/slashScopes.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { slashScopeIndex, slashBadge, slashNameTip, slashRows } from '../slashScopes.ts'
+import { slashScopeIndex, slashBadge, slashNameTip, slashRows, mergeDiskSlashNames } from '../slashScopes.ts'
 
 const item = (scope, kind, engine, name, description = '') => ({
   kind, engine, scope, name, description, path: '', entry: '', mtime: null, hash: null, status: 'file', link_target: null, error: null,
@@ -107,4 +107,60 @@ test('rows keep the matched order and carry badge and tip', () => {
     { name: 'x:y', badge: 'plugin', tip: '' },
     { name: 'compact', badge: null, tip: '' },
   ])
+})
+
+test('merge: cached names first in order, disk extras after, sorted, no duplicate', () => {
+  assert.deepEqual(
+    mergeDiskSlashNames(['compact', 'g-unit-testing'], [g('skill', 'claude', 'g-us'), g('skill', 'claude', 'g-unit-testing')], [], 'claude'),
+    ['compact', 'g-unit-testing', 'g-us'],
+  )
+  assert.deepEqual(
+    mergeDiskSlashNames(['compact'], [g('skill', 'claude', 'z'), g('command', 'claude', 'a')], [p('skill', 'claude', 'm')], 'claude'),
+    ['compact', 'a', 'm', 'z'],
+  )
+})
+
+test('merge: project skills and commands join; agents and rules do not', () => {
+  const names = mergeDiskSlashNames(
+    [],
+    [],
+    [p('command', 'claude', 'us'), p('skill', 'claude', 'api'), p('agent', 'claude', 'reviewer'), p('rule', 'claude', 'style')],
+    'claude',
+  )
+  assert.deepEqual(names, ['api', 'us'])
+})
+
+test("merge: only the session engine's items join", () => {
+  const global = [g('skill', 'claude', 'c-skill'), g('skill', 'codex', 'x-skill')]
+  const project = [p('command', 'claude', 'c-cmd'), p('command', 'codex', 'x-cmd')]
+  assert.deepEqual(mergeDiskSlashNames([], global, project, 'claude'), ['c-cmd', 'c-skill'])
+  assert.deepEqual(mergeDiskSlashNames([], global, project, 'codex'), ['x-cmd', 'x-skill'])
+})
+
+test('merge: a name in Global and project, or skill and command, is listed once', () => {
+  const names = mergeDiskSlashNames(
+    [],
+    [g('skill', 'claude', 'ba')],
+    [p('skill', 'claude', 'ba'), p('skill', 'claude', 'rel'), p('command', 'claude', 'rel')],
+    'claude',
+  )
+  assert.deepEqual(names, ['ba', 'rel'])
+})
+
+test('merge: an empty cache still lists the disk skill', () => {
+  assert.deepEqual(mergeDiskSlashNames([], [g('skill', 'claude', 'g-us')], [], 'claude'), ['g-us'])
+})
+
+test('merge: no engine picked keeps the cache as is', () => {
+  assert.deepEqual(mergeDiskSlashNames([], [g('skill', 'claude', 'g-us')], [p('command', 'codex', 'x')], ''), [])
+  assert.deepEqual(mergeDiskSlashNames(['compact'], [g('skill', 'claude', 'g-us')], [], ''), ['compact'])
+})
+
+test('merge: no disk items returns the cache unchanged and does not mutate it', () => {
+  const cached = Object.freeze(['review', 'compact'])
+  const names = mergeDiskSlashNames(cached, [], [], 'claude')
+  assert.deepEqual(names, ['review', 'compact'])
+  assert.notEqual(names, cached)
+  assert.deepEqual(mergeDiskSlashNames(cached, [g('skill', 'claude', 'a')], [], 'claude'), ['review', 'compact', 'a'])
+  assert.deepEqual(cached, ['review', 'compact'])
 })
