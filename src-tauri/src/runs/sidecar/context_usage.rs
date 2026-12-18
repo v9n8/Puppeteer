@@ -77,6 +77,16 @@ fn live(record: &Value, engine: &str) -> Option<Value> {
     }
 }
 
+/// App-wide event that also carries a Claude record. A warm park ends the run (and drops the
+/// desktop's per-run listeners) before Claude measures its window, so the per-run copy can
+/// reach nobody. Tauri-only: Remote Control still gets the one `RemoteBus` publish.
+pub(super) const APP_WIDE: &str = "run:context";
+
+/// The `APP_WIDE` payload for a streamed record; Codex measures in-turn, so it gets none.
+pub(super) fn app_wide(engine: &str, run_id: &str, live: &Value) -> Option<Value> {
+    (engine == "claude").then(|| json!({ "run_id": run_id, "event": live }))
+}
+
 pub(super) async fn deliver(
     event: &Value,
     engine: &str,
@@ -182,6 +192,17 @@ mod tests {
             log.lock().await.pending(),
             format!("{expected}\n{tagged}\n")
         );
+    }
+
+    #[test]
+    fn only_claude_records_go_app_wide() {
+        let live = json!({"type":"context_usage","engine":"claude","model":"claude-opus-5-5",
+            "maxTokens":400000,"totalTokens":142230});
+        assert_eq!(
+            app_wide("claude", "r", &live),
+            Some(json!({"run_id": "r", "event": live}))
+        );
+        assert_eq!(app_wide("codex", "r", &live), None);
     }
 
     fn claude(model: Value, limit: Value) -> Value {

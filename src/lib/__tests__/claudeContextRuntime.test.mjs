@@ -258,6 +258,92 @@ test('D Claude settings (VI): override set/clear/invalid, warn 30/36, full windo
   }
 })
 
+// A warm park announces the end right after `result`, before the record arrives: the
+// host then sends it on the per-run channel (no listener left) and app-wide on `run:context`.
+function lateRecord(d, runId, event) {
+  d.emitRunEvent(runId, event)
+  d.tauri.emit('run:context', { run_id: runId, event })
+  return settle()
+}
+const contextOf = (d, runId) => JSON.stringify(d.live.sessions.get(runId)?.codexContext ?? null)
+
+test('D Claude late record after a warm park: reload, next turn, model switch, other runs', T, async () => {
+  const runs = [
+    claudeRun('run-cl-1', { status: 'running', session_id: 'sess-1' }),
+    claudeRun('run-cl-b', { status: 'running', session_id: 'sess-b' }),
+  ]
+  // The log tail a forced reload reads before the record was appended.
+  const logs = { 'run-cl-1': [E.init('sess-1'), E.usage('m2', E.C2.tokens), E.result()] }
+  const backend = createBackend({ runs, logs, settings: { default_engine: 'claude' } })
+  const d = await mountDesktop(desktop, { backend, runId: 'run-cl-1' })
+  try {
+    await d.live.startListening('run-cl-1', PROJECT)
+    await d.live.startListening('run-cl-b', PROJECT)
+    await emitAll(d, 'run-cl-b', [E.init('sess-b'), E.usage('m-b', E.C4.tokens)])
+    await emitAll(d, 'run-cl-1', [E.init('sess-1'), E.usage('m2', E.C2.tokens), E.result()])
+    assert.equal(chip(d).title, title('142.2k', '200k', 71, ESTIMATE))
+    d.tauri.emit('run:done:run-cl-1', { run_id: 'run-cl-1', status: 'done' })
+    await settle()
+    assert.equal(d.live.isListening('run-cl-1'), false)
+    const s = d.live.sessions.get('run-cl-1')
+    const before = { entries: s.entries.length, status: s.status, endReason: s.endReason }
+    const other = contextOf(d, 'run-cl-b')
+
+    await lateRecord(d, 'run-cl-1', E.live(E.C2))
+    assert.deepEqual(chip(d), { text: '142.2k/400k', title: title('142.2k', '400k', 36), fill: '36%', level: 'ok', dimmed: false })
+    assert.equal(d.session.claudeLimit.value.source, 'session')
+    assert.deepEqual({ entries: s.entries.length, status: s.status, endReason: s.endReason }, before)
+    assert.equal(contextOf(d, 'run-cl-b'), other)
+    // A run with no live state gets none from a stray record.
+    d.tauri.emit('run:context', { run_id: 'run-ghost', event: E.live(E.C2) })
+    await settle()
+    assert.equal(d.live.sessions.has('run-ghost'), false)
+
+    // A forced reload reads a tail without the record: the live window still wins.
+    await d.session.loadRunLog('run-cl-1', { force: true })
+    await settle()
+    assert.equal(chip(d).title, title('142.2k', '400k', 36))
+
+    // The next turn on the same model keeps the window; a switch to Sonnet drops it.
+    await d.live.activate('run-cl-1', PROJECT)
+    await emitAll(d, 'run-cl-1', [E.init('sess-1'), E.usage('m3', 30000)])
+    assert.equal(chip(d).title, title('30k', '400k', 8))
+    await emitAll(d, 'run-cl-1', [E.init('sess-1', E.SONNET)])
+    assert.equal(chip(d).title, title('30k', '200k', 15, ESTIMATE))
+    d.tauri.emit('run:done:run-cl-1', { run_id: 'run-cl-1', status: 'done' })
+    await settle()
+    // A late Opus record after the switch changes nothing.
+    await lateRecord(d, 'run-cl-1', E.live(E.C2))
+    assert.equal(chip(d).title, title('30k', '200k', 15, ESTIMATE))
+    noErrors(d)
+  } finally {
+    await d.unmount()
+  }
+})
+
+test('D Claude record before the end (no park): applied once through the run channel', T, async () => {
+  const backend = createBackend({ runs: [claudeRun('run-cl-1', { status: 'running', session_id: 'sess-1' })], settings: { default_engine: 'claude' } })
+  const d = await mountDesktop(desktop, { backend, runId: 'run-cl-1' })
+  try {
+    await d.live.startListening('run-cl-1', PROJECT)
+    await emitAll(d, 'run-cl-1', [E.init('sess-1'), E.usage('m2', E.C2.tokens), E.result(), E.compact(E.POST_COMPACT), E.compactResult()])
+    assert.equal(chip(d).text, '~25.7k/200k')
+    const ctx = () => contextOf(d, 'run-cl-1')
+    const ignoredAppWide = ctx()
+    // While the run listens, the app-wide copy is skipped; the buffered run event folds it.
+    d.tauri.emit('run:context', { run_id: 'run-cl-1', event: E.live(E.C2) })
+    await settle()
+    assert.equal(ctx(), ignoredAppWide)
+    await lateRecord(d, 'run-cl-1', E.live(E.C2, { totalTokens: E.MEASURED }))
+    d.tauri.emit('run:done:run-cl-1', { run_id: 'run-cl-1', status: 'done' })
+    await settle()
+    assert.deepEqual(chip(d), { text: '88k/400k', title: title('88k', '400k', 22), fill: '22%', level: 'ok', dimmed: false })
+    noErrors(d)
+  } finally {
+    await d.unmount()
+  }
+})
+
 // After /compact the record measured after the compacting turn carries its total, in the
 // run log and in the allowlisted form the host streams live.
 const compacted = (session) => [...E.measuredTurn(session, E.C2), E.compact(E.POST_COMPACT), E.compactResult()]

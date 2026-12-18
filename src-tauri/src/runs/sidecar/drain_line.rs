@@ -221,6 +221,7 @@ pub(super) async fn on_line(
                                 context_usage::deliver(v, engine, context_account, run_id, log_buf, remote_bus.as_ref(), |record| {
                                     super::live_records::emit_prompts(app, run_id);
                                     deltas.emit(record, now);
+                                    if let Some(p) = context_usage::app_wide(engine, run_id, record) { let _ = app.emit(context_usage::APP_WIDE, p); }
                                 }).await;
                             }
                             // ---- control: the engine took (logged) or refused a
