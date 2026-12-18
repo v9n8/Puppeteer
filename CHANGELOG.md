@@ -6,6 +6,18 @@ What changed in each Puppeteer release, newest first. Each line is in English, w
 
 Những gì thay đổi qua từng bản Puppeteer, bản mới nhất ở trên. Mỗi dòng có tiếng Anh, tiếng Việt ở ngay bên dưới.
 
+## 2.5.1 — 2026-12-18
+
+### Improved · Cải thiện
+
+- While an update downloads, the dialog title stays still and the percent shows above the progress bar.
+  - Khi đang tải bản cập nhật, tiêu đề hộp thoại không còn nhảy số liên tục; phần trăm hiện ngay trên thanh tiến trình.
+
+### Fixed · Đã sửa
+
+- The chips under the composer stay fully shown whenever the toolbar row has room, instead of folding on narrow panes while a Session runs and staying folded afterwards.
+  - Các chip dưới ô soạn luôn hiện đầy đủ khi thanh công cụ còn chỗ, không còn bị thu gọn trên khung hẹp lúc Session đang chạy rồi kẹt ở trạng thái thu gọn.
+
 ## 2.5.0 — 2026-12-18
 
 ### New · Mới
