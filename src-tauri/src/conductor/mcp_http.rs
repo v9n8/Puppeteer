@@ -451,7 +451,7 @@ pub(crate) fn tool_specs() -> Value {
         },
         {
             "name": "session_poll",
-            "description": "Instant status of the given workers (or all yours if omitted).",
+            "description": "Instant status of the given workers (or all yours if omitted). Ids may be 8+ char prefixes.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -461,7 +461,7 @@ pub(crate) fn tool_specs() -> Value {
         },
         {
             "name": "session_wait",
-            "description": "Block until one of the given workers that is running now finishes its turn (return_on \"any\", the default) or all of them are idle (\"all\"), or timeout_ms elapses. A worker already idle when you call is listed in `done` but does not end the wait; with none running the call returns at once. `done` lists every given worker idle at return, `pending` those still running. Streams progress while it waits (kept alive, not aborted) and always returns real data. The result's `waited_human` (e.g. \"1m 3s\") and `waited_ms` are how long THIS call actually blocked — quote `waited_human` verbatim as the wait time. NEVER report timeout_ms (the ceiling you asked for); doing so is what turns a 1-minute wait into a false \"10 minutes\". `timed_out: true` means the ceiling passed before that happened: the workers are still running. `reports` carries the framed reports of the workers that finished during this call (not of those already idle before it): do not session_read them again, except to read on where a report says it was cut. Prefer ending your turn while workers run (the auto-resume wakes you within seconds of one finishing); use this only when a worker is about to finish, with a short timeout_ms (at most 120000).",
+            "description": "Block until one of the given workers that is running now finishes its turn (return_on \"any\", the default) or all of them are idle (\"all\"), or timeout_ms elapses. A worker already idle when you call is listed in `done` but does not end the wait; with none running the call returns at once. `done` lists every given worker idle at return, `pending` those still running. Streams progress while it waits (kept alive, not aborted) and always returns real data. The result's `waited_human` (e.g. \"1m 3s\") and `waited_ms` are how long THIS call actually blocked — quote `waited_human` verbatim as the wait time. NEVER report timeout_ms (the ceiling you asked for); doing so is what turns a 1-minute wait into a false \"10 minutes\". `timed_out: true` means the ceiling passed before that happened: the workers are still running. `reports` carries the framed reports of the workers that finished during this call (not of those already idle before it): do not session_read them again, except to read on where a report says it was cut. Prefer ending your turn while workers run (the auto-resume wakes you within seconds of one finishing); use this only when a worker is about to finish, with a short timeout_ms (at most 120000). Ids may be 8+ char prefixes.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -474,7 +474,7 @@ pub(crate) fn tool_specs() -> Value {
         },
         {
             "name": "session_read",
-            "description": "Read a worker's latest assistant reply (its result for the last turn). A long reply comes in pages: on `truncated: true`, call again with `offset` = `next_offset`.",
+            "description": "Read a worker's latest assistant reply (its result for the last turn). A long reply comes in pages: on `truncated: true`, call again with `offset` = `next_offset`. worker_id may be an 8+ char prefix.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -487,7 +487,7 @@ pub(crate) fn tool_specs() -> Value {
         },
         {
             "name": "session_send",
-            "description": "Give a worker a follow-up turn with new instructions.",
+            "description": "Give a worker a follow-up turn with new instructions. worker_id may be an 8+ char prefix.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -500,7 +500,7 @@ pub(crate) fn tool_specs() -> Value {
         },
         {
             "name": "session_cancel",
-            "description": "Cancel a worker's currently running turn.",
+            "description": "Cancel a worker's currently running turn. worker_id may be an 8+ char prefix.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "worker_id": { "type": "string" } },

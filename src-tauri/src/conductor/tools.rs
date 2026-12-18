@@ -491,7 +491,7 @@ async fn session_read(
 ) -> Result<Value, String> {
     let worker_id = arg_str(&args, "worker_id")
         .ok_or_else(|| "`worker_id` is required".to_string())?;
-    ensure_owned(state, conductor_run_id, &worker_id)?;
+    let worker_id = super::worker_ref::resolve_owned(&state.conductor, conductor_run_id, &worker_id)?;
 
     let db = db(state);
     let row = sqlx::query(
@@ -571,7 +571,7 @@ async fn session_send(
     let worker_id = arg_str(&args, "worker_id")
         .ok_or_else(|| "`worker_id` is required".to_string())?;
     let text = arg_str(&args, "text").ok_or_else(|| "`text` is required".to_string())?;
-    ensure_owned(state, conductor_run_id, &worker_id)?;
+    let worker_id = super::worker_ref::resolve_owned(&state.conductor, conductor_run_id, &worker_id)?;
 
     let db = db(state);
     let reg = registry(state);
@@ -652,7 +652,7 @@ async fn session_cancel(
 ) -> Result<Value, String> {
     let worker_id = arg_str(&args, "worker_id")
         .ok_or_else(|| "`worker_id` is required".to_string())?;
-    ensure_owned(state, conductor_run_id, &worker_id)?;
+    let worker_id = super::worker_ref::resolve_owned(&state.conductor, conductor_run_id, &worker_id)?;
 
     let db = db(state);
     crate::commands::runs::cancel_run_inner(&registry(state), &db, &worker_id, false).await?;
@@ -670,32 +670,13 @@ async fn requested_ids(
     args: &Value,
 ) -> Result<Vec<String>, String> {
     if let Some(arr) = args.get("worker_ids").and_then(|v| v.as_array()) {
-        let mut ids = Vec::new();
-        for v in arr {
-            if let Some(s) = v.as_str() {
-                ensure_owned(state, conductor_run_id, s)?;
-                ids.push(s.to_string());
-            }
-        }
-        Ok(ids)
+        super::worker_ref::resolve_owned_ids(&state.conductor, conductor_run_id, arr)
     } else {
         Ok(state
             .conductor
             .session(conductor_run_id)
             .map(|s| s.worker_ids)
             .unwrap_or_default())
-    }
-}
-
-fn ensure_owned(
-    state: &HttpState,
-    conductor_run_id: &str,
-    worker_id: &str,
-) -> Result<(), String> {
-    if state.conductor.owns_worker(conductor_run_id, worker_id) {
-        Ok(())
-    } else {
-        Err(format!("worker {} is not owned by this session", worker_id))
     }
 }
 

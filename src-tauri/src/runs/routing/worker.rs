@@ -599,7 +599,7 @@ mod tests {
     fn session_send_marks_a_rework() {
         let tools = include_str!("../../conductor/tools.rs").replace("\r\n", "\n");
         let send = section(&tools, "async fn session_send(", "async fn session_cancel(");
-        let owned = send.find("ensure_owned(state, conductor_run_id, &worker_id)?;").unwrap();
+        let owned = send.find("let worker_id = super::worker_ref::resolve_owned(&state.conductor, conductor_run_id, &worker_id)?;").unwrap();
         let wants = send.find("if crate::runs::routing::worker::wants_rework(&args) {").unwrap();
         let mark = send.find("crate::runs::routing::worker::reworked(&db, &worker_id).await;").unwrap();
         assert!(owned < wants && wants < mark);
