@@ -25,6 +25,7 @@
 
 pub mod flow;
 pub mod notes;
+pub mod relaunch;
 
 use crate::db::Db;
 use crate::features;
@@ -307,9 +308,10 @@ pub async fn install_staged_update(
     Ok(flow.state())
 }
 
-/// macOS / Linux: quit (question, cleanup), then start the installed version.
-/// `request_restart`, not `restart`: it goes through `RunEvent::Exit`, so the plugins and
-/// `on_exit` clean up before the new process starts.
+/// macOS / Linux: quit (question, cleanup), then start the installed version
+/// ([`relaunch::restart`]): macOS through LaunchServices once this process ended, so the new
+/// window comes to the front; Linux through `request_restart`. Both exit through
+/// `RunEvent::Exit`, so the plugins and `on_exit` clean up before the new process starts.
 #[tauri::command]
 pub async fn restart_after_update(
     app: AppHandle,
@@ -317,7 +319,7 @@ pub async fn restart_after_update(
     flow: State<'_, AppUpdateFlow>,
 ) -> Result<UpdateState, String> {
     ensure_installed(db.inner(), this_build_can_update(&app), flow.inner()).await?;
-    hand_over(&app, Box::new(|app: &AppHandle| app.request_restart())).await?;
+    hand_over(&app, Box::new(|app: &AppHandle| relaunch::restart(app))).await?;
     Ok(flow.state())
 }
 
