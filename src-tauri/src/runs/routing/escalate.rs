@@ -566,7 +566,7 @@ mod tests {
             finished,
             &[
                 "if cst.session(run_id).is_some() {",
-                // A live worker's turn end (BG-04) never comes here: `on_worker_turn_ended`.
+                // A live worker's turn end (BG-04) never comes here: `idle_wake::on_turn_ended`.
                 "if crate::runs::routing::escalate::on_worker_finished(app, run_id).await {\n        return;\n    }",
             ],
         );

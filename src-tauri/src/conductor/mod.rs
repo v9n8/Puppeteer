@@ -18,6 +18,7 @@ mod card_log;
 mod framing;
 pub(crate) mod guide;
 pub(crate) mod idle;
+mod idle_wake;
 pub mod launch_mode;
 pub mod mcp_http;
 pub(crate) mod nudge_delivery;
@@ -229,17 +230,20 @@ struct Inner {
 
 /// What the wake channel carries. `Exited`: a run's sidecar is gone.
 /// `TurnEnded`: a worker's turn ended while background tasks keep its sidecar
-/// up (BG-04). `ConductorTurnEnded`: a conductor's turn ended, its sidecar
-/// alive and nothing queued started (CO-25): a nudge still waiting for its
-/// turn is not lost then. Told apart by the drain, not guessed later from the
-/// registry: the run may be resumed, or gone, before the consumer reads the
-/// event. `TurnStarted`: the turn a conductor's nudge opened began (CO-11,
-/// CO-15); queued ahead of that turn's end, so it is read first.
+/// up (BG-04): its card is drawn, no wake (`idle_wake`). `IdleDue`: that idle
+/// worker's safety delay ran out (`idle_wake`). `ConductorTurnEnded`: a
+/// conductor's turn ended, its sidecar alive and nothing queued started
+/// (CO-25): a nudge still waiting for its turn is not lost then. Told apart by
+/// the drain, not guessed later from the registry: the run may be resumed, or
+/// gone, before the consumer reads the event. `TurnStarted`: the turn a
+/// conductor's nudge opened began (CO-11, CO-15); queued ahead of that turn's
+/// end, so it is read first.
 pub enum WakeEvent {
     Exited(String),
     TurnEnded(String),
     ConductorTurnEnded(String),
     TurnStarted(String),
+    IdleDue(String),
 }
 
 /// Managed Tauri state: the conductor registry + the MCP server's bound port.
@@ -603,6 +607,7 @@ impl ConductorState {
         nudge_reports::forget_read(run_id);
         turn_key::forget(run_id);
         refused_spawn::forget(run_id);
+        idle_wake::forget(run_id);
     }
 
     /// Look up the current bearer token for a conductor (needed to re-inject the

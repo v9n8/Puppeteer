@@ -247,7 +247,7 @@ pub async fn skip_if_read(db: &Db, registry: &RunRegistry, conductor_run_id: &st
 /// pairs a card record with the nudge next to it otherwise. A live conductor
 /// gets it like a nudge's; one whose sidecar is gone (the usual case, the
 /// skip follows its turn's end) in its log file: true then.
-async fn draw_read(db: &Db, registry: &RunRegistry, conductor_run_id: &str, results: &[WorkerResult]) -> bool {
+pub(super) async fn draw_read(db: &Db, registry: &RunRegistry, conductor_run_id: &str, results: &[WorkerResult]) -> bool {
     let mut fresh = super::nudge_delivery::uncarded(conductor_run_id, results);
     if fresh.is_empty() {
         return false;

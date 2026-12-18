@@ -1,8 +1,9 @@
 //! A worker whose turn is over while its process lives on (BG-04): background
 //! tasks (a backgrounded Bash, a background subagent) keep its sidecar up, so
 //! its row stays `running`. For the conductor that worker is idle: its tools
-//! say so (listing the tasks), and the auto-resume wakes the conductor at the
-//! turn's end instead of at the process exit. The live session decides
+//! say so (listing the tasks), and the turn's end draws its card at once
+//! instead of at the process exit; the conductor hears of it with its next
+//! wake, or after a safety delay (`idle_wake`). The live session decides
 //! (`runs::bg_tasks::snapshot`); the DB status alone cannot tell.
 
 use std::collections::HashMap;
@@ -37,8 +38,8 @@ pub async fn idle_turns(registry: &RunRegistry) -> HashMap<String, String> {
 /// wake channel.
 #[derive(Debug, PartialEq, Eq)]
 pub enum TurnEnd {
-    /// A tracked worker's turn is over, its sidecar up: its conductor is
-    /// woken now, not at the exit.
+    /// A tracked worker's turn is over, its sidecar up: its card is drawn
+    /// now, not at the exit (`idle_wake`).
     WorkerIdle,
     /// A conductor's turn ended with its sidecar alive (CO-25): a wake a
     /// worker deferred meanwhile goes to it.
@@ -151,19 +152,11 @@ mod tests {
         assert!(idle_turns(&registry).await.is_empty());
     }
 
-    /// The wake path: a worker's turn end travels as its own event, wakes the
-    /// conductor only while the worker is still idle, and never runs the
-    /// exit-time routing close or FAIL retry; the drain sends it only when the
-    /// turn really ended and nothing queued started, after flushing the log.
+    /// A worker's turn end is sent only when the turn really ended and
+    /// nothing queued started, after flushing the log. What the event does
+    /// then (a card, no wake): `idle_wake::tests`.
     #[test]
-    fn a_live_worker_wakes_its_conductor_at_its_turn_end() {
-        let wake = include_str!("wake.rs");
-        let turn = &wake[wake.find("pub async fn on_worker_turn_ended(").unwrap()..wake.find("async fn wake_conductor_for_worker(").unwrap()];
-        assert!(turn.find("super::idle::idle_turn(&registry_from(app), run_id)").unwrap() < turn.find("wake_conductor_for_worker(").unwrap());
-        assert!(!turn.contains("escalate::"));
-        // That the wake reports idle workers: `wake::tests::a_wake_names_unread_workers_without_reporting_them`.
-        let consumer = include_str!("mcp_http.rs");
-        assert!(consumer.contains("WakeEvent::TurnEnded(run_id) => super::wake::on_worker_turn_ended(&app, &run_id).await"));
+    fn a_worker_turn_end_is_sent_after_its_log_is_flushed() {
         let drain = concat!(include_str!("../runs/sidecar.rs"), include_str!("../runs/sidecar/drain_tick.rs"), include_str!("../runs/sidecar/drain_line.rs"), include_str!("../runs/sidecar/drain_result.rs"), include_str!("../runs/sidecar/drain_tail.rs"));
         let gate = drain.find("if end == idle::TurnEnd::WorkerIdle {").unwrap();
         let flush = drain[gate..].find("live.flush(&app, &run_id, &log_buf, &mut log_file, false).await;").unwrap();

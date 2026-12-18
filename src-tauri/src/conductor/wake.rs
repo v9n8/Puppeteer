@@ -102,20 +102,6 @@ pub async fn on_turn_started(app: &tauri::AppHandle, run_id: &str) {
     crate::conductor::worker_results::confirm(&db_from(app), run_id).await;
 }
 
-/// A worker's turn ended while background tasks keep its sidecar up (BG-04):
-/// wake its conductor now. Its routing row and a FAIL retry wait for the exit
-/// (`on_run_finished`). Nothing when it is no longer idle: a new turn began
-/// (its end comes back here) or it exited (its `Exited` follows).
-pub async fn on_worker_turn_ended(app: &tauri::AppHandle, run_id: &str) {
-    let Some(cst) = app.try_state::<crate::conductor::ConductorState>() else {
-        return;
-    };
-    if super::idle::idle_turn(&registry_from(app), run_id).await.is_none() {
-        return;
-    }
-    wake_conductor_for_worker(app, cst.inner(), run_id).await;
-}
-
 /// If `worker_run_id` is a worker of a live (tracked) conductor, wake that
 /// conductor. No-op when the run isn't a worker or its conductor is a
 /// finished/forgotten session.
@@ -124,38 +110,34 @@ async fn wake_conductor_for_worker(
     cst: &crate::conductor::ConductorState,
     worker_run_id: &str,
 ) {
-    let db = db_from(app);
-
-    // DB is the source of truth for the role + conductor link.
-    let row = match sqlx::query("SELECT role, conductor_run_id FROM runs WHERE id = ?")
-        .bind(worker_run_id)
-        .fetch_optional(&db)
-        .await
-    {
-        Ok(Some(r)) => r,
-        _ => return,
+    let Some(conductor_run_id) = tracked_conductor(&db_from(app), cst, worker_run_id).await else {
+        return;
     };
+    wake_conductor(app, cst, &conductor_run_id).await;
+}
+
+/// The conductor of `worker_run_id`, when the run is a worker and that
+/// conductor is still tracked in memory: it has a live token, so a resumed run
+/// keeps its `session_*` tools. A finished/forgotten conductor is left alone.
+pub(super) async fn tracked_conductor(db: &Db, cst: &ConductorState, worker_run_id: &str) -> Option<String> {
+    // DB is the source of truth for the role + conductor link.
+    let row = sqlx::query("SELECT role, conductor_run_id FROM runs WHERE id = ?")
+        .bind(worker_run_id)
+        .fetch_optional(db)
+        .await
+        .ok()
+        .flatten()?;
     let role: Option<String> = row.get("role");
     if role.as_deref() != Some("worker") {
-        return;
+        return None;
     }
-    let Some(conductor_run_id) = row.get::<Option<String>, _>("conductor_run_id") else {
-        return;
-    };
-
-    // Only wake a conductor we still track in memory — it has a live token so the
-    // resumed run keeps its `session_*` tools. A finished/forgotten conductor is
-    // left alone.
-    if cst.session(&conductor_run_id).is_none() {
-        return;
-    }
-
-    wake_conductor(app, cst, &conductor_run_id).await;
+    let conductor_run_id: String = row.get::<Option<String>, _>("conductor_run_id")?;
+    cst.session(&conductor_run_id).is_some().then_some(conductor_run_id)
 }
 
 /// What a wake does, settled before any resume or send.
 #[derive(Debug)]
-enum Prepared {
+pub(super) enum Prepared {
     /// Nothing now: the server is down, the conductor is mid-turn (deferred),
     /// its row cannot be read, or another wake holds the slot.
     Nothing,
@@ -165,15 +147,15 @@ enum Prepared {
 }
 
 #[derive(Debug)]
-struct Nudge {
-    alive: bool,
-    results: Vec<crate::conductor::worker_results::WorkerResult>,
-    text: String,
+pub(super) struct Nudge {
+    pub(super) alive: bool,
+    pub(super) results: Vec<crate::conductor::worker_results::WorkerResult>,
+    pub(super) text: String,
 }
 
 /// Everything [`wake_conductor`] decides before it resumes or sends: it needs
 /// no running app, so it is what the tests drive.
-async fn prepare(db: &Db, registry: &RunRegistry, cst: &ConductorState, conductor_run_id: &str) -> Prepared {
+pub(super) async fn prepare(db: &Db, registry: &RunRegistry, cst: &ConductorState, conductor_run_id: &str) -> Prepared {
     // Server down (the switch went off and nothing was left running): a resume
     // would be a plain run that cannot follow the nudge.
     if cst.port() == 0 {
@@ -212,7 +194,7 @@ async fn prepare(db: &Db, registry: &RunRegistry, cst: &ConductorState, conducto
 ///   • sidecar exited → resume the conductor, then send the nudge.
 /// A burst of workers finishing produces one nudge naming (and carrying the
 /// reports of) every worker that finished since the last one.
-async fn wake_conductor(
+pub(super) async fn wake_conductor(
     app: &tauri::AppHandle,
     cst: &crate::conductor::ConductorState,
     conductor_run_id: &str,
@@ -297,7 +279,7 @@ async fn lost_twice(db: &Db, conductor_run_id: &str) -> bool {
 /// Cards went into the log file of a conductor no longer live. Its open
 /// session stopped listening at `run:done`, so it is told to re-read the log,
 /// the way an outside change to a session is (`runs::session_watcher`).
-fn cards_written(app: &tauri::AppHandle, cst: &ConductorState, conductor_run_id: &str) {
+pub(super) fn cards_written(app: &tauri::AppHandle, cst: &ConductorState, conductor_run_id: &str) {
     use tauri::Emitter;
     let Some(project_id) = cst.session(conductor_run_id).map(|s| s.project_id) else { return };
     let _ = app.emit("sessions:changed", serde_json::json!({ "project_id": project_id, "run_id": conductor_run_id }));
@@ -313,11 +295,11 @@ pub(super) fn wake_permission_mode(cst: &ConductorState, conductor_run_id: &str)
         .ok_or_else(|| "its permission mode is unknown; resume it by hand".to_string())
 }
 
-fn db_from(app: &tauri::AppHandle) -> Db {
+pub(super) fn db_from(app: &tauri::AppHandle) -> Db {
     app.state::<Db>().inner().clone()
 }
 
-fn registry_from(app: &tauri::AppHandle) -> RunRegistry {
+pub(super) fn registry_from(app: &tauri::AppHandle) -> RunRegistry {
     app.state::<RunRegistry>().inner().clone()
 }
 
