@@ -64,6 +64,7 @@ watch(slashIndex, async (i) => {
 const composerRoot = ref<HTMLElement | null>(null)
 const paneWidth = ref(COMPACT_CHIPS_BELOW)
 let paneObserver: ResizeObserver | null = null
+let measureFrame = 0
 const toolbarRow = ref<HTMLElement | null>(null)
 const toolbarStart = ref<HTMLElement | null>(null)
 const toolbarEnd = ref<HTMLElement | null>(null)
@@ -92,9 +93,11 @@ function measureToolbar() {
     foldSaving = null
     return
   }
-  // A folded group squeezed by the row (it is min-w-0) is narrower than its
-  // content: that width says nothing about the chips, keep the estimate.
-  if (!startFull.value || startNow + rowGap.value + endNow.value > rowWidth.value + 0.5) return
+  // A folded group squeezed by the row (it is min-w-0, the end group does not
+  // shrink) is narrower than its content and fills the row exactly: that width
+  // says nothing about the chips, keep the estimate. An exact fit is skipped
+  // too, which only keeps the estimate. The 0.5 absorbs sub-pixel widths.
+  if (!startFull.value || startNow + rowGap.value + endNow.value >= rowWidth.value - 0.5) return
   if (foldSaving === null) foldSaving = startFull.value - startNow
   startFull.value = startNow + foldSaving
 }
@@ -105,14 +108,24 @@ onMounted(() => {
   if (!el || typeof ResizeObserver === 'undefined') return
   paneWidth.value = el.clientWidth
   // A chip label loading, a run action shown or hidden, or the pane resizing
-  // resizes one of these, and the row is measured again.
+  // resizes one of these, and the row is measured again. On the next frame, not
+  // inside the callback: a fold flip resizes the start group, and doing that in
+  // the callback logs "ResizeObserver loop completed with undelivered
+  // notifications" (see StreamLog).
   paneObserver = new ResizeObserver(() => {
-    paneWidth.value = el.clientWidth
-    measureToolbar()
+    if (measureFrame) return
+    measureFrame = requestAnimationFrame(() => {
+      measureFrame = 0
+      paneWidth.value = el.clientWidth
+      measureToolbar()
+    })
   })
   for (const target of [el, toolbarStart.value, toolbarEnd.value]) if (target) paneObserver.observe(target)
 })
-onBeforeUnmount(() => paneObserver?.disconnect())
+onBeforeUnmount(() => {
+  paneObserver?.disconnect()
+  cancelAnimationFrame(measureFrame)
+})
 const { panel: runSettingsPanel, pos: runSettingsPos } = useRunSettingsPanel(runSettingsRoot)
 const runSettingsTitle = computed(() =>
   t('run.runSettingsTitle', { engine: [engineBadgeLabel.value, composerModelLabel.value].filter(Boolean).join(' · ') }),
