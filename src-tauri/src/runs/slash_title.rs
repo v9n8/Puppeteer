@@ -3,12 +3,15 @@
 //! The Claude CLI writes no `ai-title` to a session whose first message is a
 //! slash command (`/g-dev #1787`), so `runs::auto_title` never replaces the
 //! provisional title and the list shows the bare command. After a turn ends,
-//! the side-task engine (`translate.rs`: tool-less, `haiku` by default) names
-//! the session once from the start of its conversation. Like an `ai-title`,
-//! the name only replaces a provisional title, so a user's rename wins.
+//! a tool-less side-task session (`translate.rs`) names the session once from
+//! the start of its conversation. It runs on the session's own model and
+//! Claude account, which the session's start already checked against the
+//! model lists (Settings › AI › Model, the project's), so the naming needs no
+//! model of its own. Like an `ai-title`, the name only replaces a provisional
+//! title, so a user's rename wins.
 
 use crate::commands::sessions::{claude_sessions_dirs, pick_claude_transcript, truncate};
-use crate::commands::translate::{self, TranslateState, TurnEvent};
+use crate::commands::translate::{self, SideTaskTarget, TranslateState, TurnEvent};
 use crate::db::Db;
 use serde_json::Value;
 use std::collections::HashSet;
@@ -75,16 +78,44 @@ impl SlashTitleState {
 /// provisional `/command args`. `None` when nothing was renamed.
 pub async fn name_after_turn(app: &AppHandle, db: &Db, run_id: &str) -> Option<String> {
     let state = app.try_state::<SlashTitleState>()?.inner().clone();
-    let (title, file) = provisional(db, run_id).await?;
-    let ask = |prompt: String| ask_engine(app, db, &state.engine, prompt);
-    name_with(db, &state.tried, run_id, &title, file, ask).await
+    let run = provisional(db, run_id).await?;
+    // Resolved only once the naming will run, so a failure takes the
+    // once-per-run warn path of `name_with`.
+    let (project_id, model, run_account) = (&run.project_id, &run.model, run.account_id.as_deref());
+    let engine = &state.engine;
+    let ask = |prompt: String| async move {
+        let account = naming_account(db, project_id, run_account).await?;
+        let target = SideTaskTarget { engine: "claude", model, account_id: account.as_deref() };
+        ask_engine(app, db, engine, prompt, target).await
+    };
+    name_with(db, &state.tried, run_id, &run.title, run.transcript, ask).await
 }
 
-/// The provisional title and transcript of a Claude session still titled by
-/// the app with a slash command.
-async fn provisional(db: &Db, run_id: &str) -> Option<(String, PathBuf)> {
-    let (title, session_id, tracked, cwd): (String, String, Option<String>, String) = sqlx::query_as(
-        "SELECT r.title, r.session_id, r.transcript_path, COALESCE(r.session_cwd, p.path)
+/// The Claude account the session runs under, picked as a resume picks it:
+/// its own, else its project's, else the default.
+async fn naming_account(db: &Db, project_id: &str, run_account: Option<&str>) -> Result<Option<String>, String> {
+    Ok(crate::commands::claude_accounts::resolve_runtime_account(db, Some(project_id), run_account)
+        .await?
+        .map(|a| a.id))
+}
+
+/// A Claude session still titled by the app with a slash command: what the
+/// naming reads, and the model (empty: the CLI's default) and account it
+/// runs on.
+#[derive(Debug, PartialEq)]
+struct Provisional {
+    title: String,
+    transcript: PathBuf,
+    project_id: String,
+    model: String,
+    account_id: Option<String>,
+}
+
+async fn provisional(db: &Db, run_id: &str) -> Option<Provisional> {
+    type Row = (String, String, Option<String>, String, String, String, Option<String>);
+    let (title, session_id, tracked, cwd, project_id, model, account_id): Row = sqlx::query_as(
+        "SELECT r.title, r.session_id, r.transcript_path, COALESCE(r.session_cwd, p.path),
+                r.project_id, COALESCE(r.model, ''), r.claude_account_id
          FROM runs r JOIN projects p ON p.id = r.project_id
          WHERE r.id = ? AND r.engine = 'claude' AND r.type = 'session'
            AND r.title_auto = 1 AND r.session_id IS NOT NULL AND r.title LIKE '/%'",
@@ -94,8 +125,8 @@ async fn provisional(db: &Db, run_id: &str) -> Option<(String, PathBuf)> {
     .await
     .ok()??;
     let dirs = claude_sessions_dirs(db, &cwd).await;
-    let file = pick_claude_transcript(&dirs, &session_id, tracked.as_deref().map(Path::new), None)?;
-    Some((title, file))
+    let transcript = pick_claude_transcript(&dirs, &session_id, tracked.as_deref().map(Path::new), None)?;
+    Some(Provisional { title, transcript, project_id, model, account_id })
 }
 
 /// [`name_after_turn`] with the engine call passed in, so it can be tested.
@@ -131,8 +162,14 @@ where
 }
 
 /// One turn on the naming engine; `Err` on a failure or after [`NAME_TIMEOUT`].
-async fn ask_engine(app: &AppHandle, db: &Db, engine: &TranslateState, prompt: String) -> Result<String, String> {
-    let (turn, rx) = translate::submit_prompt(app, db, engine, prompt, true).await?;
+async fn ask_engine(
+    app: &AppHandle,
+    db: &Db,
+    engine: &TranslateState,
+    prompt: String,
+    target: SideTaskTarget<'_>,
+) -> Result<String, String> {
+    let (turn, rx) = translate::submit_prompt_on(app, db, engine, prompt, target).await?;
     let mut rx = rx.ok_or("no result channel")?;
     let wait = async {
         loop {
@@ -263,6 +300,17 @@ mod tests {
         .unwrap();
     }
 
+    async fn account(db: &Db, id: &str) {
+        let dir = std::env::temp_dir().join(format!("puppeteer-slash-title-{}", uuid::Uuid::new_v4()));
+        sqlx::query("INSERT INTO claude_accounts (id, label, config_dir, created_at) VALUES (?, ?, ?, 'c')")
+            .bind(id)
+            .bind(id)
+            .bind(dir.to_string_lossy().to_string())
+            .execute(db)
+            .await
+            .unwrap();
+    }
+
     async fn title_of(db: &Db, id: &str) -> (String, i64) {
         sqlx::query_as("SELECT title, title_auto FROM runs WHERE id = ?").bind(id).fetch_one(db).await.unwrap()
     }
@@ -388,14 +436,40 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_transcript_is_found_only_for_a_provisional_slash_title() {
+    async fn the_naming_reads_the_sessions_own_model_and_account() {
         let db = db().await;
         let file = temp_file(&session());
         run(&db, "slash", "/g-dev #1787", 1, &file).await;
         run(&db, "prompt", "Fix the login bug", 1, &file).await;
         run(&db, "mine", "/g-dev #2", 0, &file).await;
-        assert_eq!(provisional(&db, "slash").await, Some(("/g-dev #1787".to_string(), file.clone())));
+        let naming = |model: &str, account_id: Option<&str>| Provisional {
+            title: "/g-dev #1787".into(),
+            transcript: file.clone(),
+            project_id: "p1".into(),
+            model: model.into(),
+            account_id: account_id.map(String::from),
+        };
+        // No model saved on the run: the CLI's default.
+        assert_eq!(provisional(&db, "slash").await, Some(naming("", None)));
+        account(&db, "a1").await;
+        sqlx::query("UPDATE runs SET model = 'claude-sonnet-5-5', claude_account_id = 'a1' WHERE id = 'slash'")
+            .execute(&db)
+            .await
+            .unwrap();
+        assert_eq!(provisional(&db, "slash").await, Some(naming("claude-sonnet-5-5", Some("a1"))));
         assert_eq!(provisional(&db, "prompt").await, None);
         assert_eq!(provisional(&db, "mine").await, None);
+    }
+
+    #[tokio::test]
+    async fn the_naming_account_follows_the_run_then_the_project() {
+        let db = db().await;
+        // No managed account: the CLI's own profile.
+        assert_eq!(naming_account(&db, "p1", None).await, Ok(None));
+        account(&db, "a1").await;
+        account(&db, "a2").await;
+        sqlx::query("UPDATE projects SET claude_account_id = 'a2' WHERE id = 'p1'").execute(&db).await.unwrap();
+        assert_eq!(naming_account(&db, "p1", None).await, Ok(Some("a2".into())));
+        assert_eq!(naming_account(&db, "p1", Some("a1")).await, Ok(Some("a1".into())));
     }
 }
