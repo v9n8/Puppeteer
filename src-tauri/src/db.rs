@@ -299,7 +299,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn run_snapshots_start_empty_and_go_with_their_run() {
+    async fn run_turns_start_empty_and_go_with_their_run() {
         let db = db_at_0001().await;
         for sql in [
             "INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'a', '/a', 'c')",
@@ -312,20 +312,62 @@ mod tests {
             let db = db.clone();
             async move { sqlx::query_scalar::<_, i64>(sql).fetch_one(&db).await.unwrap() }
         };
-        assert_eq!(count("SELECT COUNT(*) FROM run_snapshots").await, 0, "old turns have no snapshot");
+        assert_eq!(count("SELECT COUNT(*) FROM run_turns").await, 0, "old turns have no row");
 
-        sqlx::query(
-            "INSERT INTO run_snapshots (run_id, turn, created_at, workspace, status) VALUES
-                ('r1', 1, 't', '/a', 'skipped'), ('r2', 1, 't', '/a', 'skipped')",
+        sqlx::query("INSERT INTO run_turns (run_id, turn, created_at, status) VALUES ('r1', 1, 't', 'turn'), ('r2', 1, 't', 'turn')")
+            .execute(&db)
+            .await
+            .unwrap();
+        // Removing a run, or its project, drops its turn rows.
+        sqlx::query("DELETE FROM runs WHERE id = 'r1'").execute(&db).await.unwrap();
+        assert_eq!(count("SELECT COUNT(*) FROM run_turns WHERE run_id = 'r1'").await, 0);
+        sqlx::query("DELETE FROM projects WHERE id = 'p1'").execute(&db).await.unwrap();
+        assert_eq!(count("SELECT COUNT(*) FROM run_turns").await, 0);
+    }
+
+    /// Snapshot rows from before 0059 move to `run_turns` with their turn and
+    /// status; the file columns, index and trigger go, and numbering and the
+    /// clean-up on run delete keep working.
+    #[tokio::test]
+    async fn run_turns_keep_the_snapshot_rows_without_their_file_columns() {
+        let db = db_before("0059").await;
+        for sql in [
+            "INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'a', '/a', 'c')",
+            "INSERT INTO runs (id, project_id, type, created_at) VALUES ('r1', 'p1', 'session', 'c'), ('r2', 'p1', 'session', 'c')",
+            "INSERT INTO run_snapshots (run_id, turn, created_at, workspace, status, reason, manifest_sha, file_count, total_bytes) VALUES
+                ('r1', 1, 't1', '/a', 'ok', NULL, 'm1', 3, 30), ('r1', 2, 't2', '/a', 'skipped', 'too_large', NULL, 0, 0),
+                ('r1', 3, 't3', '/a', 'pruned', NULL, NULL, 0, 0), ('r2', 1, 't4', '/a', 'ok', NULL, 'm2', 1, 1)",
+        ] {
+            sqlx::query(sql).execute(&db).await.unwrap();
+        }
+
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+
+        let rows: Vec<(String, i64, String, String)> =
+            sqlx::query_as("SELECT run_id, turn, created_at, status FROM run_turns ORDER BY run_id, turn")
+                .fetch_all(&db)
+                .await
+                .unwrap();
+        let row = |r: &str, t: i64, c: &str, s: &str| (r.to_string(), t, c.to_string(), s.to_string());
+        let want = vec![row("r1", 1, "t1", "ok"), row("r1", 2, "t2", "skipped"), row("r1", 3, "t3", "pruned"), row("r2", 1, "t4", "ok")];
+        assert_eq!(rows, want);
+        let columns: Vec<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info('run_turns') ORDER BY cid")
+            .fetch_all(&db)
+            .await
+            .unwrap();
+        assert_eq!(columns, ["id", "run_id", "turn", "created_at", "status"]);
+        let left: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('run_snapshots', 'idx_run_snapshots_manifest', 'trg_runs_snapshots_delete')",
         )
-        .execute(&db)
+        .fetch_one(&db)
         .await
         .unwrap();
-        // Removing a run, or its project, drops its snapshot rows.
+        assert_eq!(left, 0, "the snapshot table, its index and its trigger are gone");
+
+        assert_eq!(crate::runs::turns::record(&db, "r1").await, Ok(4), "numbering goes on after the old rows");
         sqlx::query("DELETE FROM runs WHERE id = 'r1'").execute(&db).await.unwrap();
-        assert_eq!(count("SELECT COUNT(*) FROM run_snapshots WHERE run_id = 'r1'").await, 0);
-        sqlx::query("DELETE FROM projects WHERE id = 'p1'").execute(&db).await.unwrap();
-        assert_eq!(count("SELECT COUNT(*) FROM run_snapshots").await, 0);
+        let kept: Vec<String> = sqlx::query_scalar("SELECT DISTINCT run_id FROM run_turns").fetch_all(&db).await.unwrap();
+        assert_eq!(kept, ["r2"], "removing a run drops its turns");
     }
 
     #[tokio::test]

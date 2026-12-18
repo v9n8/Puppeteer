@@ -1,6 +1,6 @@
 //! `preview` / `rewind` against a DB, a run log and a workspace: a rewind cuts
-//! the conversation and never touches a workspace file, whatever the turn's
-//! snapshot row says.
+//! the conversation and never touches a workspace file, whatever status the
+//! turn's ledger row has.
 
 use std::path::{Path, PathBuf};
 
@@ -49,23 +49,18 @@ impl Fixture {
         out
     }
 
-    async fn snapshot_row(&self, run: &str, turn: i64, status: &str, manifest: Option<&str>) {
-        sqlx::query(
-            "INSERT INTO run_snapshots (run_id, turn, created_at, workspace, status, manifest_sha, file_count, total_bytes)
-             VALUES (?, ?, 'c', ?, ?, ?, 1, 1)",
-        )
-        .bind(run)
-        .bind(turn)
-        .bind(self.ws().to_str().unwrap())
-        .bind(status)
-        .bind(manifest)
-        .execute(&self.db)
-        .await
-        .unwrap();
+    async fn turn_row(&self, run: &str, turn: i64, status: &str) {
+        sqlx::query("INSERT INTO run_turns (run_id, turn, created_at, status) VALUES (?, ?, 'c', ?)")
+            .bind(run)
+            .bind(turn)
+            .bind(status)
+            .execute(&self.db)
+            .await
+            .unwrap();
     }
 
-    async fn snapshot_rows(&self) -> Vec<(String, i64, String, Option<String>)> {
-        sqlx::query_as("SELECT run_id, turn, status, manifest_sha FROM run_snapshots ORDER BY run_id, turn")
+    async fn turn_rows(&self) -> Vec<(String, i64, String)> {
+        sqlx::query_as("SELECT run_id, turn, status FROM run_turns ORDER BY run_id, turn")
             .fetch_all(&self.db)
             .await
             .unwrap()
@@ -145,17 +140,17 @@ fn assert_cut_at_turn_2(f: &Fixture) -> super::EngineCut {
 
 async fn rewind_engine(engine: &str) -> super::EngineCut {
     let f = fixture(engine, "s1", &two_turns()).await;
-    f.snapshot_row("r1", 1, "ok", Some("m-one")).await;
-    f.snapshot_row("r1", 2, "ok", Some("m-gone")).await;
+    f.turn_row("r1", 1, "ok").await;
+    f.turn_row("r1", 2, "ok").await;
     work_after_the_snapshot(f.ws());
-    let (before, rows) = (f.tree(), f.snapshot_rows().await);
+    let (before, rows) = (f.tree(), f.turn_rows().await);
     let p = preview(&f.db, &f.registry, "r1", 2).await.unwrap();
     assert!(p.conversation);
     let outcome = rewind(&f.db, &f.registry, "r1", 2, &p.fingerprint).await.unwrap();
     assert!(matches!(outcome, RewindOutcome { conversation: true }));
     assert_eq!(f.tree(), before, "no workspace file written, created or deleted");
     assert_eq!(std::fs::read(f.ws().join("a.txt")).unwrap(), b"v2");
-    assert_eq!(f.snapshot_rows().await, rows);
+    assert_eq!(f.turn_rows().await, rows);
     assert_cut_at_turn_2(&f)
 }
 
@@ -177,7 +172,7 @@ async fn a_turn_whose_snapshot_is_pruned_skipped_or_missing_still_rewinds() {
     for row in [Some("pruned"), Some("skipped"), None] {
         let f = fixture("claude", "s1", &two_turns()).await;
         if let Some(status) = row {
-            f.snapshot_row("r1", 2, status, None).await;
+            f.turn_row("r1", 2, status).await;
         }
         let before = f.tree();
         let p = preview(&f.db, &f.registry, "r1", 2).await.unwrap_or_else(|e| panic!("{row:?}: {e}"));
@@ -195,7 +190,7 @@ async fn a_rewind_the_conversation_cannot_follow_is_refused_and_changes_nothing(
     let cases = [("shell", "s1", two_turns(), 2, "engine"), ("claude", "s2", changed, 1, "session_changed"), ("claude", "s1", two_turns(), 9, "not_in_log")];
     for (engine, session, text, turn, reason) in cases {
         let f = fixture(engine, session, &text).await;
-        f.snapshot_row("r1", turn, "ok", Some("m")).await;
+        f.turn_row("r1", turn, "ok").await;
         work_after_the_snapshot(f.ws());
         let before = f.tree();
         let p = preview(&f.db, &f.registry, "r1", turn).await.unwrap();
@@ -215,8 +210,8 @@ async fn another_session_running_in_the_folder_does_not_block() {
         .execute(&f.db)
         .await
         .unwrap();
-    f.snapshot_row("r1", 2, "ok", Some("m")).await;
-    f.snapshot_row("b", 1, "ok", Some("m")).await;
+    f.turn_row("r1", 2, "ok").await;
+    f.turn_row("b", 1, "ok").await;
     f.registry = running("b").await;
     let p = preview(&f.db, &f.registry, "r1", 2).await.unwrap();
     rewind(&f.db, &f.registry, "r1", 2, &p.fingerprint).await.unwrap();

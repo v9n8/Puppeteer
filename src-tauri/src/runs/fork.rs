@@ -444,7 +444,7 @@ pub(crate) async fn fork(db: &Db, registry: &RunRegistry, run_id: &str, at_offse
     })
 }
 
-/// The fork's row, its MCP overrides, and the snapshots, bookmarks and quotes
+/// The fork's row, its MCP overrides, and the turns, bookmarks and quotes
 /// of the kept turns (the log is copied byte for byte, so offsets, turns and
 /// quote sets still match; the fork's next turn is numbered after the kept ones).
 #[allow(clippy::too_many_arguments)]
@@ -504,9 +504,8 @@ async fn save(
     .map_err(|e| e.to_string())?;
     if let Some(turn) = last_turn {
         sqlx::query(
-            "INSERT INTO run_snapshots (run_id, turn, created_at, workspace, status, reason, manifest_sha, file_count, total_bytes)
-             SELECT ?, turn, created_at, workspace, status, reason, manifest_sha, file_count, total_bytes
-             FROM run_snapshots WHERE run_id = ? AND turn <= ?",
+            "INSERT INTO run_turns (run_id, turn, created_at, status)
+             SELECT ?, turn, created_at, status FROM run_turns WHERE run_id = ? AND turn <= ?",
         )
         .bind(id)
         .bind(from)
@@ -516,8 +515,7 @@ async fn save(
         .map_err(|e| e.to_string())?;
         // Whatever the source kept, the fork's next turn must come after the kept ones.
         sqlx::query(
-            "INSERT OR IGNORE INTO run_snapshots (run_id, turn, created_at, workspace, status)
-             VALUES (?, ?, ?, '', 'pruned')",
+            "INSERT OR IGNORE INTO run_turns (run_id, turn, created_at, status) VALUES (?, ?, ?, 'pruned')",
         )
         .bind(id)
         .bind(turn)
@@ -829,8 +827,7 @@ mod tests {
         for sql in [
             "INSERT INTO run_mcp_overrides (run_id, server_key, enabled, updated_at) VALUES
                 ('src', 'builtin:google', 0, 'c'), ('src', 'server:m1', 1, 'c')",
-            "INSERT INTO run_snapshots (run_id, turn, created_at, workspace, status, manifest_sha, file_count, total_bytes) VALUES
-                ('src', 1, 'c', '/w', 'ok', 'm1', 1, 1), ('src', 2, 'c', '/w', 'ok', 'm2', 1, 1), ('src', 3, 'c', '/w', 'ok', 'm3', 1, 1)",
+            "INSERT INTO run_turns (run_id, turn, created_at, status) VALUES ('src', 1, 'c', 'ok'), ('src', 2, 'c', 'ok'), ('src', 3, 'c', 'ok')",
         ] {
             sqlx::query(sql).execute(&db).await.unwrap();
         }
@@ -889,7 +886,7 @@ mod tests {
         assert_eq!(out.run.effort.as_deref(), Some("xhigh"));
         assert!(forked_at.is_some());
 
-        // MCP overrides, the kept turns' snapshots and bookmarks go with it.
+        // MCP overrides, the kept turns and bookmarks go with it.
         let overrides: Vec<(String, i64)> =
             sqlx::query_as("SELECT server_key, enabled FROM run_mcp_overrides WHERE run_id = ? ORDER BY server_key")
                 .bind(&id)
@@ -897,7 +894,7 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(overrides, vec![("builtin:google".into(), 0), ("server:m1".into(), 1)]);
-        let turns: Vec<i64> = sqlx::query_scalar("SELECT turn FROM run_snapshots WHERE run_id = ? ORDER BY turn")
+        let turns: Vec<i64> = sqlx::query_scalar("SELECT turn FROM run_turns WHERE run_id = ? ORDER BY turn")
             .bind(&id)
             .fetch_all(&f.db)
             .await
@@ -992,7 +989,7 @@ mod tests {
         let whole = fork(&f.db, &f.registry, "src", None).await.unwrap();
         let copied = std::fs::read_to_string(log_path(f.dir.to_str().unwrap(), &whole.run.id)).unwrap();
         assert!(copied.starts_with(&text));
-        let turns: i64 = sqlx::query_scalar("SELECT MAX(turn) FROM run_snapshots WHERE run_id = ?")
+        let turns: i64 = sqlx::query_scalar("SELECT MAX(turn) FROM run_turns WHERE run_id = ?")
             .bind(&whole.run.id)
             .fetch_one(&f.db)
             .await
