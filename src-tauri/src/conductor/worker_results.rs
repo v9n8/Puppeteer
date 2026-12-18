@@ -66,7 +66,7 @@ pub async fn collect(db: &Db, conductor_run_id: &str, idle: &HashMap<String, Str
             .unwrap_or_default(),
     };
     let rows = sqlx::query(
-        "SELECT r.id, COALESCE(r.title, '') AS title, r.status, r.finished_at,
+        "SELECT r.id, COALESCE(r.title, '') AS title, r.status, r.started_at, r.finished_at,
                 (SELECT u.duration_ms FROM run_usage u WHERE u.run_id = r.id ORDER BY u.created_at DESC LIMIT 1) AS duration_ms,
                 (SELECT u.total_tokens FROM run_usage u WHERE u.run_id = r.id ORDER BY u.created_at DESC LIMIT 1) AS total_tokens
          FROM runs r
@@ -86,6 +86,9 @@ pub async fn collect(db: &Db, conductor_run_id: &str, idle: &HashMap<String, Str
     let mut results = Vec::with_capacity(rows.len());
     for r in &rows {
         let id: String = r.get("id");
+        if super::refused_spawn::is_refused(&id, r.get("started_at")) {
+            continue;
+        }
         let retried = crate::runs::routing::escalate::retried(db, &id).await;
         results.push(WorkerResult {
             id,

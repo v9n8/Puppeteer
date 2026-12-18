@@ -22,6 +22,7 @@ pub mod launch_mode;
 pub mod mcp_http;
 pub(crate) mod nudge_delivery;
 mod nudge_reports;
+mod refused_spawn;
 pub(crate) mod relay_origin;
 pub mod tools;
 pub(crate) mod turn_key;
@@ -601,6 +602,7 @@ impl ConductorState {
         card_log::forget(run_id);
         nudge_reports::forget_read(run_id);
         turn_key::forget(run_id);
+        refused_spawn::forget(run_id);
     }
 
     /// Look up the current bearer token for a conductor (needed to re-inject the

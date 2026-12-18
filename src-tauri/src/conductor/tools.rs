@@ -188,6 +188,7 @@ async fn session_spawn(
     };
 
     if let Err(e) = start_run_inner(state.app.clone(), db.clone(), registry(state), payload).await {
+        super::refused_spawn::refused(&worker_id);
         super::worker_cleanup::release_failed_worker(&db, &super::worktree::root(), &worker_id, worktree.as_deref()).await;
         return Err(e);
     }
