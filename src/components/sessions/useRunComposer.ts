@@ -27,9 +27,9 @@ import { canForkRun } from '@/lib/runFork'
 import { accountSwitchToastKey, engineAccountChoices, type AccountChoice } from '@/lib/accountMenu'
 import { currentUsageKey } from '@/lib/usageRing'
 import {
-  beginEdit, canEditResend, editDraftOf, endEdit, rewindStep, type EditSession, type SentMessage,
+  beginEdit, canEditResend, canRewind, editDraftOf, editResendRefusal, endEdit, rewindErrorMessage,
+  type EditSession, type SentMessage,
 } from '@/lib/editResend'
-import { editResendRefusal, rewindErrorMessage } from '@/lib/rewindBusy'
 import { isRunningNow, unsentSteer } from '@/lib/steerReturn'
 import type { ChatDraft } from '@/stores/chatDrafts'
 import { FILE_MENTION_EVENT } from '@/lib/fileEvents'
@@ -63,7 +63,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   const {
     outputEl, historyEl, viewingLog, historyEntries, historyHasStream,
     isViewingHistory, sourceText, stickToBottom,
-    scrollOutputToBottom, scrollMemory, bookmarkState, toggleBookmark, snapshotTurns, rewindTarget,
+    scrollOutputToBottom, scrollMemory, bookmarkState, toggleBookmark, rewindTarget,
     clearHistoryView, loadRunLog, loadQuotes, noteSentQuotes, forkRun, onRewound, promptNumber,
     seedLiveFromHistory, selectionQuote,
   } = log
@@ -523,13 +523,13 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       context: captureContext(),
       noteTitle: currentRun.value?.title ?? project.value?.name ?? '',
     }),
-    // "Rewind to here" under a turn: only for a stopped session, to a turn whose
-    // snapshot is still kept. The dialog confirms before anything changes.
+    // "Rewind to here" under a turn: only for a stopped session the engine can
+    // take back. The dialog confirms before anything changes.
     rewind: () => {
       const run = currentRun.value
-      if (!run || currentStatus.value === 'running' || sendingFollowUp.value) return null
+      if (!run || !canRewind(run, { running: currentStatus.value === 'running', sending: sendingFollowUp.value })) return null
       return {
-        available: (turn: number) => snapshotTurns.value.has(turn),
+        available: () => true,
         start: (turn: number) => {
           rewindTarget.value = { runId: run.id, turn }
         },
@@ -541,7 +541,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       const busy = { running: currentStatus.value === 'running', sending: sendingFollowUp.value || rewindingEdit.value }
       if (!run || !canEditResend(run, busy)) return null
       return {
-        available: (turn: number) => snapshotTurns.value.has(turn),
+        available: () => true,
         start: (turn: number, promptAt: number, sent: SentMessage, opts?: { autoSend?: boolean }) => {
           startEditResend(run.id, turn, promptAt, sent)
           if (opts?.autoSend) void resendEdit(editingMessage, sendEditResend, cancelEditResend)
@@ -918,9 +918,8 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
 
   // ── Edit and resend (UX-30) ───────────────────────────────────────────────
   // The message goes into the composer; the draft waits in the store. Send
-  // rewinds to just before it (asking first when files would be restored), then
-  // sends the edit. A failed or declined rewind sends nothing and keeps the
-  // edit; Cancel puts the old draft back.
+  // rewinds to just before it, then sends the edit. A refused or failed rewind
+  // sends nothing and keeps the edit; Cancel puts the old draft back.
   function startEditResend(runId: string, turn: number, promptAt: number, sent: SentMessage) {
     if (currentRunId.value !== runId || sendingFollowUp.value || rewindingEdit.value) return
     if (!editingMessage.value) draftsStore.set(runId, composerDraft())
@@ -948,14 +947,9 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
         toast.error(refused)
         return false
       }
-      if (rewindStep(preview) === 'confirm') {
-        return await new Promise<boolean>((settle) => {
-          rewindTarget.value = { runId, turn, editResend: true, settle }
-        })
-      }
       const outcome = await runsStore.rewindRun(runId, turn, preview.fingerprint)
       let rewound = false
-      await onRewound(outcome, { runId, turn, editResend: true, settle: (ok) => { rewound = ok } })
+      await onRewound(outcome, { runId, turn, settle: (ok) => { rewound = ok } })
       return rewound
     } catch (e) {
       toast.error(rewindErrorMessage(e, t))

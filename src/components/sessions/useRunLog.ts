@@ -42,9 +42,7 @@ export interface RunLogLate {
 export interface RewindTarget {
   runId: string
   turn: number
-  /** The rewind of an edited message's Send (UX-30): the dialog says it sends next. */
-  editResend?: boolean
-  /** Told how it ended: true = the conversation went back and the log reloaded; false = closed, or files only. */
+  /** Told how it ended: true = the conversation went back and the log reloaded; false = closed. */
   settle?: (rewound: boolean) => void
 }
 
@@ -53,7 +51,7 @@ type SessionTurn = { label: string; offset: number }
 
 export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   const {
-    t, route, router, runsStore, live, features, toast, confirm, projectId, activeRunId,
+    t, route, router, runsStore, live, toast, confirm, projectId, activeRunId,
     currentRunId, currentIsSession, liveEntries, liveOutputLines, liveHasStream,
     currentStatus, isSessionWindow, codexHistory: codex,
   } = core
@@ -964,32 +962,8 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   })
 
   // ── Rewind (sessions.rewind) ─────────────────────────────────────────────────
-  // Turns of the shown run whose workspace snapshot can still be restored.
-  const snapshotTurns = shallowRef<Set<number>>(new Set())
-  // `editResend`: the rewind of an edited message's Send (UX-30), told how it
-  // ended through `settle` (true = rewound, the log on screen reloaded).
+  // Told how it ended through `settle` (true = rewound, the log on screen reloaded).
   const rewindTarget = ref<RewindTarget | null>(null)
-
-  async function loadSnapshots(runId: string | null) {
-    if (!runId || !features.isOn('sessions.rewind')) {
-      snapshotTurns.value = new Set()
-      return
-    }
-    try {
-      const rows = await runsStore.listSnapshots(runId)
-      if (currentRunId.value === runId) snapshotTurns.value = new Set(rows.filter((r) => r.status === 'ok').map((r) => r.turn))
-    } catch {
-      if (currentRunId.value === runId) snapshotTurns.value = new Set()
-    }
-  }
-
-  // A turn's snapshot appears as it starts; reload when the run stops too, so the
-  // last prompt's row is there by the time the rewind items show.
-  watch(
-    [currentRunId, currentStatus, () => features.isOn('sessions.rewind')],
-    ([id]) => void loadSnapshots(id),
-    { immediate: true },
-  )
 
   /** The Rewind dialog closed without rewinding. */
   function closeRewind() {
@@ -1013,21 +987,16 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   }
 
   async function applyRewound(target: RewindTarget, outcome: RewindOutcome) {
-    const { restored, deleted, failed } = outcome.files
-    toast.success(t(outcome.conversation ? 'run.rewind.done' : 'run.rewind.doneFilesOnly', { restored, deleted }))
-    if (failed.length) toast.error(t('run.rewind.failed', { files: failed.join(', ') }))
-    if (currentRunId.value !== target.runId) return
+    toast.success(t('run.rewind.done'))
+    if (currentRunId.value !== target.runId || !outcome.conversation) return
     // The log was cut: drop the in-memory session and show the log from disk.
-    if (outcome.conversation) {
-      live.discard(target.runId)
-      await loadRunLog(target.runId, { force: true })
-      void loadSessionTurns(target.runId)
-      // The cut dropped the bookmarks after it, and the messages some quotes point at.
-      // Quotes are awaited: an edit's resend adds its own right after.
-      void loadBookmarks(target.runId)
-      await loadQuotes(target.runId)
-    }
-    void loadSnapshots(target.runId)
+    live.discard(target.runId)
+    await loadRunLog(target.runId, { force: true })
+    void loadSessionTurns(target.runId)
+    // The cut dropped the bookmarks after it, and the messages some quotes point at.
+    // Quotes are awaited: an edit's resend adds its own right after.
+    void loadBookmarks(target.runId)
+    await loadQuotes(target.runId)
   }
 
   // ── Fork (UX-28) ─────────────────────────────────────────────────────────────
@@ -1455,7 +1424,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     showTurnNav, activeTurnSeq, onTurnMenuToggle, turnPositionTracked, currentTurnSeq,
     turnAwayFromTop, scrollToFirstTurn, jumpToSessionTurn, prevTurn, nextTurn, onTurnNavKey,
     onOutputPointerDown, onWindowPointerUp, historyAwayFromBottom, scrollHistoryToLatest,
-    onHistoryScroll, bookmarks, placedBookmarks, bookmarkState, toggleBookmark, snapshotTurns,
+    onHistoryScroll, bookmarks, placedBookmarks, bookmarkState, toggleBookmark,
     rewindTarget, onRewound, closeRewind, promptNumber, forking, forkRun, runFind, findOpen, logHits,
     logHitsTruncated, logSearching,
     logSearchActive, jumpToLogHit, openRouteSearchHit, loadInputContent, clearHistoryView,

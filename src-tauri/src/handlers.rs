@@ -533,7 +533,6 @@ macro_rules! register_commands {
             schedules::commands::delete_schedule,
             schedules::commands::set_schedule_enabled,
             schedules::commands::run_schedule_now,
-            runs::rewind::list_snapshots,
             commands::window_snapshot::snapshot_windows,
             commands::permission_focus::permission_focus_capture,
             commands::permission_focus::permission_focus_release,

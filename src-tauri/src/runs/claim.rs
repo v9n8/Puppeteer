@@ -317,12 +317,12 @@ mod tests {
         assert!(take(&registry, "c-rw").await.is_ok(), "both released the run");
     }
 
-    /// The claim covers the whole rewrite: the restore and log cut of a
-    /// rewind, the log copy and row save of a fork.
+    /// The claim covers the whole rewrite: the log read and cut of a rewind,
+    /// the log copy and row save of a fork.
     #[test]
     fn rewind_and_fork_hold_the_claim_throughout() {
         let cases = [
-            (include_str!("rewind.rs"), "pub(crate) async fn rewind(", ["snapshots::restore(", "cut_log("]),
+            (include_str!("rewind.rs"), "pub(crate) async fn rewind(", ["log_cut(", "cut_log("]),
             (include_str!("fork.rs"), "pub(crate) async fn fork(", ["write_log(", "save("]),
         ];
         for (src, head, rewrites) in cases {

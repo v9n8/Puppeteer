@@ -13,21 +13,28 @@ interface EditableRun {
   conductor_run_id?: string | null
 }
 
+type Translate = (key: string, params?: Record<string, unknown>) => string
+
 /**
- * Whether a session offers "Edit and resend" now. It rewinds the conversation,
- * so only where Rewind takes the conversation back: a stopped Claude / Codex
- * session that has run. Not a Conductor worker, whose conductor drives it.
- * The message itself also needs a snapshot to rewind to (the turn row checks).
+ * Whether a session offers "Rewind to here" now: only where Rewind takes the
+ * conversation back, a stopped Claude / Codex session that has run. Any
+ * message carrying a turn can be rewound to (the turn row checks).
  */
-export function canEditResend(run: EditableRun | null | undefined, busy: { running: boolean; sending: boolean }): boolean {
+export function canRewind(run: EditableRun | null | undefined, busy: { running: boolean; sending: boolean }): boolean {
   if (!run || busy.running || busy.sending) return false
   return (
     (run.engine === 'claude' || run.engine === 'codex') &&
     run.status !== 'running' &&
-    run.status !== 'fetched' &&
-    run.role !== 'worker' &&
-    !run.conductor_run_id
+    run.status !== 'fetched'
   )
+}
+
+/**
+ * Whether a session offers "Edit and resend" now. It rewinds the conversation,
+ * so only where [`canRewind`]; not a Conductor worker, whose conductor drives it.
+ */
+export function canEditResend(run: EditableRun | null | undefined, busy: { running: boolean; sending: boolean }): boolean {
+  return canRewind(run, busy) && run?.role !== 'worker' && !run?.conductor_run_id
 }
 
 interface ImageLike {
@@ -56,7 +63,7 @@ export function editDraftOf(
 /** The message being edited, and the draft set aside for it. */
 export interface EditSession<D> {
   runId: string
-  /** Snapshot turn of the message: the rewind goes back to just before it. */
+  /** Turn the message's prompt line carries: the rewind goes back to just before it. */
   turn: number
   /** Its place among the session's messages (1-based); null when unknown. */
   number: number | null
@@ -89,37 +96,33 @@ export function endEdit<D>(session: EditSession<D>): D {
  * - 'refuse': the conversation cannot go back (engine, a newer session, the
  *   message not in the log). Resending would only add a message after the old
  *   one, so nothing is rewound or sent.
- * - 'busy': another session runs in the same folder: the rewind would be
- *   refused, so nothing is rewound or sent until it stops.
- * - 'confirm': files would be restored: the Rewind dialog lists them first,
- *   as "Rewind to here" does.
- * - 'rewind': no file is touched: rewind straight away.
+ * - 'rewind': rewind straight away (files are never touched).
  */
-export function rewindStep(preview: {
-  conversation: boolean
-  files: { changes: readonly unknown[]; kept: readonly unknown[] }
-  busy_runs?: readonly unknown[]
-}): 'refuse' | 'busy' | 'confirm' | 'rewind' {
-  if (!preview.conversation) return 'refuse'
-  if (preview.busy_runs?.length) return 'busy'
-  return preview.files.changes.length > 0 || preview.files.kept.length > 0 ? 'confirm' : 'rewind'
+export function rewindStep(preview: { conversation: boolean }): 'refuse' | 'rewind' {
+  return preview.conversation ? 'rewind' : 'refuse'
 }
 
 /** Refusals of `preview_rewind` / `rewind_run` with a message of their own (`run.rewind.errors.*`). */
-export const REWIND_ERRORS = [
-  'run_active',
-  'folder_busy',
-  'files_changed',
-  'snapshot_damaged',
-  'snapshot_missing',
-  'snapshot_unavailable',
-  'snapshot_not_found',
-  'workspace_missing',
-  'too_many_files',
-] as const
+export const REWIND_ERRORS = ['run_active', 'log_changed', 'cannot_rewind'] as const
 
 /** The message key of a rewind refusal; null for any other error (shown as is). */
 export function rewindErrorKey(error: unknown): string | null {
   const code = String(error).split(':')[0]
   return (REWIND_ERRORS as readonly string[]).includes(code) ? `run.rewind.errors.${code}` : null
+}
+
+/** Any rewind refusal as text: its own message when known, else as it came. */
+export function rewindErrorMessage(error: unknown, t: Translate): string {
+  const key = rewindErrorKey(error)
+  return key ? t(key) : String(error)
+}
+
+/** Why an edited message's Send cannot rewind (the toast), or null when it can. */
+export function editResendRefusal(
+  preview: { conversation: boolean; conversation_reason: string | null },
+  t: Translate,
+): string | null {
+  if (rewindStep(preview) === 'rewind') return null
+  const reason = t(`run.rewind.reason.${preview.conversation_reason ?? 'engine'}`)
+  return t('run.editResend.cannotRewind', { reason })
 }

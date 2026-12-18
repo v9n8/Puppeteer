@@ -4,7 +4,6 @@ import { ref, reactive, computed } from 'vue'
 import type { ImageAttachment } from '@/lib/streamEvents'
 import type { BookmarkSide, RunBookmark } from '@/lib/bookmarks'
 import type { QuoteInput, RunQuote } from '@/lib/quote'
-import type { BusyRun } from '@/lib/rewindBusy'
 import type { PermissionRequest } from '@/components/PermissionPrompt.vue'
 import { i18n } from '@/i18n'
 import { modelBlockedError } from '@/lib/enabledModels'
@@ -76,39 +75,17 @@ export function sameRunLogRevision(
   )
 }
 
-/** A turn's workspace snapshot (Rewind), from `list_snapshots`. */
-export interface RunSnapshot {
-  turn: number
-  created_at: string
-  /** 'ok' (restorable) | 'skipped' | 'pruned'. */
-  status: string
-  reason: string | null
-  file_count: number
-  total_bytes: number
-}
-
-export interface RewindFileChange {
-  path: string
-  change: 'restore' | 'create' | 'delete'
-  /** Written after the session stopped: not the agent's doing. */
-  outside: boolean
-}
-
-/** What `rewind_run` would do, from `preview_rewind`. */
+/** What `rewind_run` would do, from `preview_rewind`: files are never touched. */
 export interface RewindPreview {
   turn: number
-  created_at: string | null
-  files: { changes: RewindFileChange[]; kept: string[]; fingerprint: string }
-  /** The conversation goes back too (else only the files). */
+  /** The conversation can go back (else the rewind is refused, and why). */
   conversation: boolean
   conversation_reason: 'engine' | 'session_changed' | 'not_in_log' | null
   fingerprint: string
-  /** Sessions running in the same folder: `rewind_run` refuses while any is. */
-  busy_runs: BusyRun[]
 }
 
 export interface RewindOutcome {
-  files: { restored: number; deleted: number; failed: string[] }
+  /** Always true: a rewind the conversation cannot follow is refused. */
   conversation: boolean
 }
 
@@ -517,10 +494,6 @@ export const useRunsStore = defineStore('runs', () => {
     return ack
   }
 
-  async function listSnapshots(run_id: string): Promise<RunSnapshot[]> {
-    return invoke<RunSnapshot[]>('list_snapshots', { runId: run_id })
-  }
-
   async function previewRewind(run_id: string, turn: number): Promise<RewindPreview> {
     return invoke<RewindPreview>('preview_rewind', { runId: run_id, turn })
   }
@@ -901,7 +874,7 @@ export const useRunsStore = defineStore('runs', () => {
     startRun, rerunRun, refetchRun, cancelRun, resumeRun,
     getRunLog, getRunLogRevision, getRunLogPage, getRunLogForward, getRunLogPath, getRunToolRecords, getRunSubagentRecords, getSubagentTranscript, getRunEditRecords, getRunUserRecords, searchRunLog, readRunInput,
     respondPermission, listPendingPermissions, listLiveRuns, getBackgroundTasks, stopBackgroundTask, sendUserMessage, steerRun, endRunInput,
-    listSnapshots, previewRewind, rewindRun, listBookmarks, addBookmark, deleteBookmark, listRunQuotes, exportTranscript,
+    previewRewind, rewindRun, listBookmarks, addBookmark, deleteBookmark, listRunQuotes, exportTranscript,
     listProjectFiles, readProjectFile, statPaths, writeProjectFile, listDir,
     createDir, createFile, renameEntry, deleteEntry, copyEntry, moveEntry, importExternalEntries,
     createHandoffRun, createSessionRun, forkRun, refreshUntilSettled,

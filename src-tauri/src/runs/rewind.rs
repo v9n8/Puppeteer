@@ -1,8 +1,8 @@
-//! Rewind (`sessions.rewind`): take a stopped session back to just before one
-//! of its prompts — the workspace files from that turn's snapshot
-//! ([`super::snapshots`]), and the conversation when the engine can follow.
+//! Rewind (`sessions.rewind`): take a stopped session's conversation back to
+//! just before one of its prompts. It never creates, writes or deletes a
+//! workspace file: only the run log (and the rows that point into it) change.
 //!
-//! Each prompt Puppeteer writes into the run log carries the snapshot `turn`
+//! Each prompt Puppeteer writes into the run log carries the `turn`
 //! it was taken under, so a turn is found by its own log line, never by
 //! counting. Taking the conversation back means cutting the log at that line
 //! and telling the engine, at its next resume, where to pick up:
@@ -19,19 +19,17 @@
 //! only then is it consumed, so a resume that fails keeps it. A cut before the
 //! session's first kept prompt starts a new session instead. When the log
 //! holds turns of another engine session after the cut (the transcript was
-//! lost and a new session started), the conversation cannot follow: only the
-//! files are restored and the log is left as it is.
+//! lost and a new session started), or the engine cannot be told, the
+//! conversation cannot follow: the rewind is refused and nothing changes.
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::State;
 
-use super::rewind_busy::{self, BusyRun};
-use super::snapshots::{self, FEATURE};
+use super::snapshots::FEATURE;
 use super::RunRegistry;
 use crate::db::Db;
 
@@ -224,15 +222,13 @@ struct RunFacts {
     engine: String,
     session_id: Option<String>,
     log: PathBuf,
-    /// When the run last stopped: files written after it were not its doing.
-    stopped: Option<SystemTime>,
 }
 
 async fn run_facts(db: &Db, registry: &RunRegistry, run_id: &str) -> Result<RunFacts, String> {
     crate::features::require(db, FEATURE).await?;
-    let (engine, status, session_id, finished_at, project): (String, String, Option<String>, Option<String>, String) =
+    let (engine, status, session_id, project): (String, String, Option<String>, String) =
         sqlx::query_as(
-            "SELECT r.engine, r.status, r.session_id, r.finished_at, p.path
+            "SELECT r.engine, r.status, r.session_id, p.path
              FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?",
         )
         .bind(run_id)
@@ -242,12 +238,8 @@ async fn run_facts(db: &Db, registry: &RunRegistry, run_id: &str) -> Result<RunF
     if status == "running" || registry.lock().await.contains_key(run_id) {
         return Err("run_active".into());
     }
-    let stopped = finished_at
-        .as_deref()
-        .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
-        .map(SystemTime::from);
     let log = crate::data_root::get().run_log(&project, run_id);
-    Ok(RunFacts { engine, session_id, log, stopped })
+    Ok(RunFacts { engine, session_id, log })
 }
 
 async fn log_cut(facts: &RunFacts, turn: i64) -> Result<Option<LogCut>, String> {
@@ -274,35 +266,37 @@ fn conversation_of(cut: &Option<LogCut>) -> (bool, Option<&'static str>) {
     }
 }
 
-fn fingerprint(files: &str, conversation: bool, cut: &Option<LogCut>) -> String {
+/// What the user confirmed: the whole analysed cut (where the engine resumes,
+/// or why it cannot) and where the log is cut. A prompt appended since raises
+/// `drop_turns`, a new session start turns it into `session_changed`.
+fn fingerprint(cut: &Option<LogCut>) -> String {
     use sha2::Digest;
-    let offset = cut.as_ref().map_or(-1, |c| c.offset as i64);
-    hex::encode(sha2::Sha256::digest(format!("{files}\n{conversation}\n{offset}")))
+    let (conversation, offset) = match cut {
+        Some(c) => (
+            match &c.conversation {
+                Ok(e) => serde_json::to_string(e).unwrap_or_default(),
+                Err(why) => why.to_string(),
+            },
+            c.offset as i64,
+        ),
+        None => ("not_in_log".into(), -1),
+    };
+    hex::encode(sha2::Sha256::digest(format!("{conversation}\n{offset}")))
 }
 
 #[derive(Debug, Serialize)]
 pub struct RewindPreview {
     pub turn: i64,
-    pub created_at: Option<String>,
-    pub files: snapshots::RestorePlan,
     pub conversation: bool,
     pub conversation_reason: Option<&'static str>,
-    /// Hand back to [`rewind_run`]: it refuses when anything changed since.
+    /// Hand back to [`rewind_run`]: it refuses when the log changed since.
     pub fingerprint: String,
-    /// Sessions running in the same folder: [`rewind_run`] refuses while any is.
-    pub busy_runs: Vec<BusyRun>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct RewindOutcome {
-    pub files: snapshots::Restored,
+    /// Always true: a rewind the conversation cannot follow is refused.
     pub conversation: bool,
-}
-
-#[tauri::command]
-pub async fn list_snapshots(db: State<'_, Db>, run_id: String) -> Result<Vec<snapshots::SnapshotInfo>, String> {
-    crate::features::require(db.inner(), FEATURE).await?;
-    snapshots::of_run(db.inner(), &run_id).await
 }
 
 #[tauri::command]
@@ -312,26 +306,19 @@ pub async fn preview_rewind(
     run_id: String,
     turn: i64,
 ) -> Result<RewindPreview, String> {
-    let (db, registry) = (db.inner(), registry.inner());
-    let facts = run_facts(db, registry, &run_id).await?;
-    let files = snapshots::preview(db, &run_id, turn, facts.stopped).await?;
-    let cut = log_cut(&facts, turn).await?;
-    let (conversation, conversation_reason) = conversation_of(&cut);
-    let created_at = snapshots::of_run(db, &run_id).await?.into_iter().find(|s| s.turn == turn).map(|s| s.created_at);
-    let busy_runs = rewind_busy::busy_runs(db, registry, &run_id, turn).await?;
-    Ok(RewindPreview {
-        turn,
-        created_at,
-        fingerprint: fingerprint(&files.fingerprint, conversation, &cut),
-        files,
-        conversation,
-        conversation_reason,
-        busy_runs,
-    })
+    preview(db.inner(), registry.inner(), &run_id, turn).await
 }
 
-/// Rewind as previewed: restore the files, then (when the engine can follow)
-/// cut the log and leave the engine its cut for the next resume.
+/// [`preview_rewind`] over concrete refs. Reads the run log only.
+pub(crate) async fn preview(db: &Db, registry: &RunRegistry, run_id: &str, turn: i64) -> Result<RewindPreview, String> {
+    let facts = run_facts(db, registry, run_id).await?;
+    let cut = log_cut(&facts, turn).await?;
+    let (conversation, conversation_reason) = conversation_of(&cut);
+    Ok(RewindPreview { turn, conversation, conversation_reason, fingerprint: fingerprint(&cut) })
+}
+
+/// Rewind as previewed: cut the log and leave the engine its cut for the next
+/// resume. Refused when the conversation cannot go back.
 #[tauri::command]
 pub async fn rewind_run(
     db: State<'_, Db>,
@@ -344,8 +331,7 @@ pub async fn rewind_run(
 }
 
 /// [`rewind_run`] over concrete refs. The run stays claimed (`claim`) until the
-/// restore and the log cut are done: a resume can neither start on the files
-/// being rewritten nor read a half-cut log.
+/// log is read and cut: a resume cannot read a half-cut log.
 pub(crate) async fn rewind(
     db: &Db,
     registry: &RunRegistry,
@@ -355,39 +341,31 @@ pub(crate) async fn rewind(
 ) -> Result<RewindOutcome, String> {
     let _claim = super::claim::take(registry, run_id).await.map_err(|_| "run_active")?;
     let facts = run_facts(db, registry, run_id).await?;
-    // Another session running in the same folder would race the restore.
-    let busy = rewind_busy::busy_runs(db, registry, run_id, turn).await?;
-    if !busy.is_empty() {
-        return Err(rewind_busy::folder_busy_error(&busy));
-    }
     let cut = log_cut(&facts, turn).await?;
-    let (conversation, _) = conversation_of(&cut);
-    // The file part of the fingerprint is checked again by the restore itself,
-    // under the snapshot lock.
-    let files_now = snapshots::preview(db, run_id, turn, facts.stopped).await?;
-    if self::fingerprint(&files_now.fingerprint, conversation, &cut) != fingerprint {
-        return Err("files_changed".into());
+    if self::fingerprint(&cut) != fingerprint {
+        return Err("log_changed".into());
     }
-    let files = snapshots::restore(db, run_id, turn, facts.stopped, &files_now.fingerprint).await?;
+    let (_, why) = conversation_of(&cut);
+    let Some(LogCut { offset, conversation: Ok(engine_cut), quote_sets }) = cut else {
+        return Err(format!("cannot_rewind: {}", why.unwrap_or("not_in_log")));
+    };
     // The user undid turns: nothing may continue them by itself.
     crate::runs::auto_send::cancel_pending(db, run_id).await;
-    if let Some(LogCut { offset, conversation: Ok(engine_cut), quote_sets }) = &cut {
-        let (path, offset, engine_cut) = (facts.log.clone(), *offset, engine_cut.clone());
-        tokio::task::spawn_blocking(move || cut_log(&path, offset, &engine_cut, turn))
-            .await
-            .map_err(|e| e.to_string())??;
-        crate::commands::session_search::refresh_run_later(db, run_id);
-        // The cut is done: a failure here only leaves bookmarks the viewer no longer finds.
-        if let Err(e) = super::bookmarks::drop_from(db, run_id, offset).await {
-            tracing::warn!(event = "run_bookmarks_drop_failed", run_id = %run_id, error = %e);
-        }
-        // Likewise the quotes of the prompts cut away (an edited resend sends its own).
-        if let Err(e) = super::quotes::drop_sets(db, run_id, quote_sets).await {
-            tracing::warn!(event = "run_quotes_drop_failed", run_id = %run_id, error = %e);
-        }
+    let path = facts.log.clone();
+    tokio::task::spawn_blocking(move || cut_log(&path, offset, &engine_cut, turn))
+        .await
+        .map_err(|e| e.to_string())??;
+    crate::commands::session_search::refresh_run_later(db, run_id);
+    // The cut is done: a failure here only leaves bookmarks the viewer no longer finds.
+    if let Err(e) = super::bookmarks::drop_from(db, run_id, offset).await {
+        tracing::warn!(event = "run_bookmarks_drop_failed", run_id = %run_id, error = %e);
     }
-    tracing::info!(event = "run_rewound", run_id = %run_id, turn, conversation, restored = files.restored, deleted = files.deleted);
-    Ok(RewindOutcome { files, conversation })
+    // Likewise the quotes of the prompts cut away (an edited resend sends its own).
+    if let Err(e) = super::quotes::drop_sets(db, run_id, &quote_sets).await {
+        tracing::warn!(event = "run_quotes_drop_failed", run_id = %run_id, error = %e);
+    }
+    tracing::info!(event = "run_rewound", run_id = %run_id, turn, conversation = true);
+    Ok(RewindOutcome { conversation: true })
 }
 
 #[cfg(test)]
@@ -512,7 +490,7 @@ mod tests {
     }
 
     #[test]
-    fn another_session_after_the_cut_means_files_only_and_an_unknown_engine_too() {
+    fn another_session_after_the_cut_means_no_conversation_rewind_and_an_unknown_engine_too() {
         let text = log(&[
             prompt("one", Some(1)),
             init("old"),
@@ -652,7 +630,7 @@ mod tests {
         let (target, log) = (dir.join("notes.txt"), dir.join("r1.log"));
         std::fs::write(&target, claude_log()).unwrap();
         std::os::unix::fs::symlink(&target, &log).unwrap();
-        let facts = RunFacts { engine: "claude".into(), session_id: Some("s1".into()), log: log.clone(), stopped: None };
+        let facts = RunFacts { engine: "claude".into(), session_id: Some("s1".into()), log: log.clone() };
         assert!(log_cut(&facts, 2).await.is_err());
         let c = cut(&claude_log(), "claude", Some("s1"), 2).unwrap();
         assert!(cut_log(&log, c.offset, &c.conversation.unwrap(), 2).is_err());
@@ -660,3 +638,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+#[cfg(test)]
+#[path = "rewind_flow_tests.rs"]
+mod flow_tests;

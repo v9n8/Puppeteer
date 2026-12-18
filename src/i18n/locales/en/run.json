@@ -171,44 +171,21 @@
   },
   "rewind": {
     "title": "Rewind to here",
-    "loading": "Checking what would change…",
-    "filesAt": "Files go back to how they were at {when}.",
-    "conversation": "The conversation goes back too: the messages after this point are removed, and the agent will not remember them.",
-    "filesOnly": "Only the files go back. The conversation stays as it is, and the agent still remembers the later messages. {reason}",
+    "loading": "Reading the session log…",
+    "conversation": "The conversation goes back to just before this message: the messages after it are removed, and the agent will not remember them.",
+    "filesKept": "Files are not changed: your code and every other file stay as they are now.",
+    "cannot": "The conversation cannot go back to this message. {reason}",
     "reason": {
       "engine": "This engine cannot take a conversation back.",
       "session_changed": "A new agent session was started after this point, so the conversation cannot go back that far.",
       "not_in_log": "This message was not found in the session log."
     },
-    "changes": "{n} file will be overwritten or deleted: | {n} files will be overwritten or deleted:",
-    "outsideNote": "Marked files changed after the session stopped (edited outside it). Those edits will be lost.",
-    "outside": "changed after the session stopped",
-    "change": {
-      "restore": "overwrite",
-      "create": "recreate",
-      "delete": "delete"
-    },
-    "noChanges": "No file differs from that point.",
-    "kept": "Left as they are (too large to have been saved): {files}",
     "confirm": "Rewind",
-    "done": "Rewound: {restored} files restored, {deleted} deleted.",
-    "doneFilesOnly": "Files rewound ({restored} restored, {deleted} deleted). The conversation was kept.",
-    "failed": "Could not restore: {files}",
-    "busyWhy": "Rewind overwrites files in this folder. If that session edits files at the same time, the two would overwrite each other.",
-    "recheck": "Check again",
-    "busySession": "Session {id}",
-    "busyMore": "and {n} more",
-    "busyUnnamed": "Another session is running in this folder. Stop it first.",
+    "done": "Rewound: the conversation went back to just before that message. Files were not changed.",
     "errors": {
       "run_active": "Stop the session before rewinding.",
-      "folder_busy": "Another session is running in this folder: {sessions}. Stop it, then try again.",
-      "files_changed": "Files changed while this dialog was open. Check the list again.",
-      "snapshot_damaged": "The saved copy of this point is damaged. Nothing was changed.",
-      "snapshot_missing": "The saved copy of this point is gone.",
-      "snapshot_unavailable": "The saved copy of this point was cleaned up.",
-      "snapshot_not_found": "There is no saved copy of this point.",
-      "workspace_missing": "The session's folder no longer exists.",
-      "too_many_files": "The folder has too many files to compare."
+      "log_changed": "The session log changed while this dialog was open. Check it again.",
+      "cannot_rewind": "The conversation can no longer go back to this message. Nothing was changed."
     }
   },
   "editResend": {
@@ -217,9 +194,6 @@
     "bannerRewound": "Rewound to just before the message. Send sends your edit.",
     "send": "Rewind & send",
     "sendRewound": "Send",
-    "confirmTitle": "Rewind and send the edited message",
-    "confirmNote": "The session goes back to just before the message you edited, then your edit is sent in its place.",
-    "confirm": "Rewind & send",
     "cannotRewind": "Cannot edit and resend: the conversation cannot go back to this message. {reason} Nothing was sent."
   },
   "resizeComposer": "Drag to resize the composer · double-click to fit its text again",

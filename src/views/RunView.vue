@@ -102,7 +102,6 @@ const hasChangedTab = computed(() => !!currentRunId.value && sessionTabs.stateFo
     <RewindDialog
       :run-id="rewindTarget?.runId ?? null"
       :turn="rewindTarget?.turn ?? null"
-      :edit-resend="!!rewindTarget?.editResend"
       @close="closeRewind"
       @done="(outcome) => onRewound(outcome)"
     />

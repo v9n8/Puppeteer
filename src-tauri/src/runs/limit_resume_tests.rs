@@ -361,9 +361,9 @@ fn every_send_path_and_the_archive_cancel_the_arm() {
     assert!(arm_cmd.contains("arm(db.inner(), &run_id, at, checked.as_deref())"));
     let archive = include_str!("../commands/run_archive.rs");
     assert!(body(archive, "pub(crate) async fn archive_tree(").contains(HOOK));
-    // A rewind (after the restore) and a fork of the run are the user acting on it too.
+    // A rewind (once its checks passed) and a fork of the run are the user acting on it too.
     let rewind = body(include_str!("rewind.rs"), "pub(crate) async fn rewind(");
-    assert!(rewind.find("snapshots::restore(").unwrap() < rewind.find(HOOK).unwrap());
+    assert!(rewind.find("\"log_changed\"").unwrap() < rewind.find(HOOK).unwrap());
     assert!(body(include_str!("fork.rs"), "pub(crate) async fn fork(").contains(HOOK));
 }
 

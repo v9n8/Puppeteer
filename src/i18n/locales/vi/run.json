@@ -171,44 +171,21 @@
   },
   "rewind": {
     "title": "Rewind về đây",
-    "loading": "Đang kiểm tra những gì sẽ thay đổi…",
-    "filesAt": "File sẽ quay về như lúc {when}.",
-    "conversation": "Hội thoại cũng quay về: các tin nhắn sau điểm này bị xoá, và agent sẽ không nhớ chúng.",
-    "filesOnly": "Chỉ file quay về. Hội thoại giữ nguyên, agent vẫn nhớ các tin nhắn sau đó. {reason}",
+    "loading": "Đang đọc log của Session…",
+    "conversation": "Hội thoại quay về ngay trước tin nhắn này: các tin nhắn sau đó bị xoá, và agent sẽ không nhớ chúng.",
+    "filesKept": "File không bị thay đổi: code và mọi file khác giữ nguyên như hiện tại.",
+    "cannot": "Hội thoại không quay về tin nhắn này được. {reason}",
     "reason": {
       "engine": "Engine này không quay lại hội thoại được.",
       "session_changed": "Sau điểm này đã mở một Session agent mới, nên hội thoại không quay về xa như vậy được.",
       "not_in_log": "Không tìm thấy tin nhắn này trong log của Session."
     },
-    "changes": "{n} file sẽ bị ghi đè hoặc xoá:",
-    "outsideNote": "File được đánh dấu đã đổi sau khi Session dừng (sửa bên ngoài Session). Những thay đổi đó sẽ mất.",
-    "outside": "đổi sau khi Session dừng",
-    "change": {
-      "restore": "ghi đè",
-      "create": "tạo lại",
-      "delete": "xoá"
-    },
-    "noChanges": "Không có file nào khác với lúc đó.",
-    "kept": "Giữ nguyên (quá lớn nên không được lưu): {files}",
     "confirm": "Rewind",
-    "done": "Đã Rewind: khôi phục {restored} file, xoá {deleted} file.",
-    "doneFilesOnly": "Đã Rewind file (khôi phục {restored}, xoá {deleted}). Hội thoại giữ nguyên.",
-    "failed": "Không khôi phục được: {files}",
-    "busyWhy": "Rewind ghi đè file trong thư mục. Nếu Session kia đang sửa file cùng lúc, hai bên sẽ ghi đè lên nhau.",
-    "recheck": "Kiểm tra lại",
-    "busySession": "Session {id}",
-    "busyMore": "và {n} Session khác",
-    "busyUnnamed": "Một Session khác đang chạy trong thư mục này. Hãy dừng nó trước.",
+    "done": "Đã Rewind: hội thoại đã quay về ngay trước tin nhắn đó. File không bị thay đổi.",
     "errors": {
       "run_active": "Hãy dừng Session trước khi Rewind.",
-      "folder_busy": "Session khác đang chạy trong thư mục này: {sessions}. Hãy dừng nó rồi thử lại.",
-      "files_changed": "File đã đổi trong lúc hộp thoại đang mở. Hãy xem lại danh sách.",
-      "snapshot_damaged": "Bản lưu của điểm này bị hỏng. Chưa có gì bị thay đổi.",
-      "snapshot_missing": "Bản lưu của điểm này không còn.",
-      "snapshot_unavailable": "Bản lưu của điểm này đã bị dọn.",
-      "snapshot_not_found": "Không có bản lưu cho điểm này.",
-      "workspace_missing": "Thư mục của Session không còn tồn tại.",
-      "too_many_files": "Thư mục có quá nhiều file để so sánh."
+      "log_changed": "Log của Session đã đổi trong lúc hộp thoại đang mở. Hãy xem lại.",
+      "cannot_rewind": "Hội thoại không còn quay về tin nhắn này được. Chưa có gì bị thay đổi."
     }
   },
   "editResend": {
@@ -217,9 +194,6 @@
     "bannerRewound": "Đã Rewind về ngay trước tin nhắn. Bấm Gửi để gửi bản đã sửa.",
     "send": "Rewind và gửi",
     "sendRewound": "Gửi",
-    "confirmTitle": "Rewind và gửi tin đã sửa",
-    "confirmNote": "Session quay về ngay trước tin nhắn bạn sửa, rồi bản đã sửa được gửi thay cho tin đó.",
-    "confirm": "Rewind và gửi",
     "cannotRewind": "Không sửa và gửi lại được: hội thoại không quay về tin nhắn này được. {reason} Chưa gửi gì."
   },
   "resizeComposer": "Kéo để đổi chiều cao ô soạn thảo · bấm đúp để về theo nội dung",

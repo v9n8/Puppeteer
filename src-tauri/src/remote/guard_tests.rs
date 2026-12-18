@@ -237,7 +237,6 @@ fn sensitive_commands_are_audited() {
         "search_sessions",
         "conductor_worker_diff",
         "list_schedules",
-        "list_snapshots",
         "preview_rewind",
         "list_run_bookmarks",
         "add_run_bookmark",

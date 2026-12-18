@@ -35,9 +35,9 @@ export interface TurnFooter {
   /** There is text to copy / quote / show (an answer may be tool calls only). */
   hasText: boolean
   /**
-   * Where "Rewind to here" goes: the snapshot taken before this question, or
-   * for an answer the one before the next question (the state the answer left).
-   * Null when that prompt carries no snapshot turn or is not loaded, and for
+   * Where "Rewind to here" goes: the turn of this question's prompt line, or
+   * for an answer the one of the next question (the state the answer left).
+   * Null when that prompt carries no `turn` or is not loaded, and for
    * an engine turn that another one of the same question follows.
    */
   rewindTurn: number | null
@@ -168,7 +168,7 @@ export interface TurnActionContext {
   hasQuoteTarget: boolean
   /** The surface files notes (it declares a capture). */
   canSaveNote: boolean
-  /** The surface can rewind to this row's turn now (a snapshot, session stopped). */
+  /** The surface can rewind to this row's turn now (a turn to go back to, session stopped). */
   canRewind?: boolean
   /** The surface can fork its session now (a stopped Claude / Codex session). */
   canFork?: boolean

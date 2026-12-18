@@ -296,7 +296,7 @@ const AUDITED_COMMANDS: &[&str] = &[
     // Schedules: what a schedule runs, and in which mode (a remote save switches it off).
     "save_schedule",
     "delete_schedule",
-    // Rewind: overwrites and deletes workspace files, cuts the session's log.
+    // Rewind: cuts the session's log (the conversation goes back; files are untouched).
     "rewind_run",
     // Re-sync: rebuilds the session's log from its transcript (app-only lines go).
     "resync_run",

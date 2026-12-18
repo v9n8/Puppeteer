@@ -3,7 +3,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  REWIND_ERRORS, beginEdit, canEditResend, editDraftOf, endEdit, rewindErrorKey, rewindStep,
+  REWIND_ERRORS, beginEdit, canEditResend, canRewind, editDraftOf, editResendRefusal, endEdit, rewindErrorKey,
+  rewindErrorMessage, rewindStep,
 } from '../editResend.ts'
 import { composeWithQuotes, pendingRunQuotes, quoteSetViews } from '../quote.ts'
 
@@ -83,27 +84,45 @@ test('beginEdit / endEdit: the draft set aside comes back, nothing lost', () => 
   assert.equal(endEdit(beginEdit(second, { runId: 'r2', turn: 1, number: null }, other)), other)
 })
 
-test('rewindStep: refuse when the conversation cannot go back, confirm when files would be restored', () => {
-  const files = (changes = [], kept = []) => ({ changes, kept, fingerprint: 'f' })
-  assert.equal(rewindStep({ conversation: true, files: files() }), 'rewind')
-  assert.equal(rewindStep({ conversation: true, files: files([{ path: 'a', change: 'restore', outside: false }]) }), 'confirm')
-  assert.equal(rewindStep({ conversation: true, files: files([], ['big.bin']) }), 'confirm')
-  assert.equal(rewindStep({ conversation: false, files: files() }), 'refuse')
-  assert.equal(rewindStep({ conversation: false, files: files([{ path: 'a' }]) }), 'refuse')
-})
-
-test('rewindStep: busy while another session runs in the folder, unless the conversation cannot go back anyway', () => {
-  const files = (changes = []) => ({ changes, kept: [], fingerprint: 'f' })
+test('rewindStep: refuse when the conversation cannot go back, else rewind — files and other sessions play no part', () => {
+  assert.equal(rewindStep({ conversation: true }), 'rewind')
+  assert.equal(rewindStep({ conversation: false }), 'refuse')
   const busy_runs = [{ id: 'b', title: 'B', project_id: 'p1' }]
-  assert.equal(rewindStep({ conversation: true, files: files(), busy_runs }), 'busy')
-  assert.equal(rewindStep({ conversation: true, files: files([{ path: 'a' }]), busy_runs }), 'busy')
-  assert.equal(rewindStep({ conversation: false, files: files(), busy_runs }), 'refuse')
-  assert.equal(rewindStep({ conversation: true, files: files(), busy_runs: [] }), 'rewind')
-  assert.equal(rewindStep({ conversation: true, files: files([{ path: 'a' }]), busy_runs: [] }), 'confirm')
+  assert.equal(rewindStep({ conversation: true, files: { changes: [{ path: 'a' }], kept: ['b'] }, busy_runs }), 'rewind')
 })
 
-test('rewindErrorKey: known refusals get their message, anything else is shown as is', () => {
+test('canRewind: a stopped Claude / Codex session, whatever its snapshots; not while running or sending, nor for another engine', () => {
+  for (const engine of ['claude', 'codex']) {
+    for (const status of ['done', 'stopped', 'failed']) assert.equal(canRewind(run({ engine, status }), idle), true, `${engine} ${status}`)
+  }
+  assert.equal(canRewind(run({ status: 'running' }), idle), false)
+  assert.equal(canRewind(run({ status: 'fetched' }), idle), false)
+  assert.equal(canRewind(run({ engine: 'shell' }), idle), false)
+  assert.equal(canRewind(null, idle), false)
+  assert.equal(canRewind(run(), { running: true, sending: false }), false)
+  assert.equal(canRewind(run(), { running: false, sending: true }), false)
+  // A Conductor worker can be rewound; only Edit and resend leaves it to its conductor.
+  assert.equal(canRewind(run({ role: 'worker', conductor_run_id: 'c1' }), idle), true)
+  assert.equal(canEditResend(run({ role: 'worker', conductor_run_id: 'c1' }), idle), false)
+})
+
+const t = (key, params) => (params ? `${key}${JSON.stringify(params)}` : key)
+
+test('editResendRefusal: only a conversation that cannot go back refuses', () => {
+  assert.equal(
+    editResendRefusal({ conversation: false, conversation_reason: 'session_changed' }, t),
+    'run.editResend.cannotRewind{"reason":"run.rewind.reason.session_changed"}',
+  )
+  const busy_runs = [{ id: 'b', title: 'B', project_id: 'p1' }]
+  assert.equal(editResendRefusal({ conversation: true, conversation_reason: null, busy_runs, files: { changes: [{ path: 'a' }] } }, t), null)
+})
+
+test('rewindErrorKey / rewindErrorMessage: run_active, log_changed and cannot_rewind have messages; the old snapshot and folder refusals are gone', () => {
+  assert.deepEqual([...REWIND_ERRORS], ['run_active', 'log_changed', 'cannot_rewind'])
   for (const code of REWIND_ERRORS) assert.equal(rewindErrorKey(code), `run.rewind.errors.${code}`)
-  assert.equal(rewindErrorKey('snapshot_damaged: blob abc'), 'run.rewind.errors.snapshot_damaged')
+  assert.equal(rewindErrorKey('cannot_rewind: engine'), 'run.rewind.errors.cannot_rewind')
+  for (const old of ['folder_busy: []', 'files_changed', 'snapshot_damaged: blob abc']) assert.equal(rewindErrorKey(old), null, old)
   assert.equal(rewindErrorKey(new Error('boom')), null)
+  assert.equal(rewindErrorMessage('log_changed', t), 'run.rewind.errors.log_changed')
+  assert.equal(rewindErrorMessage('boom', t), 'boom')
 })
