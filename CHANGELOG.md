@@ -6,6 +6,20 @@ What changed in each Puppeteer release, newest first. Each line is in English, w
 
 Những gì thay đổi qua từng bản Puppeteer, bản mới nhất ở trên. Mỗi dòng có tiếng Anh, tiếng Việt ở ngay bên dưới.
 
+## 2.5.0 — 2026-12-18
+
+### New · Mới
+
+- A Session that starts with a slash Command now gets a short name written by AI after its first turn, instead of keeping the command as its title. It runs on the Session's own Model and account, and a name you set yourself always wins.
+  - Session mở đầu bằng slash Command giờ được AI đặt một cái tên ngắn sau lượt đầu, thay vì giữ nguyên câu lệnh làm tiêu đề. Việc đặt tên chạy trên chính Model và tài khoản của Session, và tên bạn tự đặt luôn được giữ.
+
+### Fixed · Đã sửa
+
+- The Context meter of a Claude Session shows the real window size as soon as a turn ends, without reloading.
+  - Thanh Context của Session Claude hiện đúng kích thước cửa sổ ngay khi lượt kết thúc, không cần tải lại.
+- On macOS, the app reopened after an update comes to the front instead of opening behind other windows.
+  - Trên macOS, app mở lại sau khi cập nhật hiện lên trên cùng, không còn nằm khuất sau cửa sổ khác.
+
 ## 2.4.1 — 2026-12-17
 
 ### Fixed · Đã sửa
