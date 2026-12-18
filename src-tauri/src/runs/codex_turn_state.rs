@@ -136,6 +136,6 @@ mod tests {
         let line = "crate::runs::codex_turn_state::prompt_line(run_id, generation, &prompt.text, images_payload(&prompt.images)).await";
         assert!(hand_over.contains(line), "hand_over does not build its line here");
         assert!(!hand_over.contains("\"type\": \"prompt\""), "hand_over builds its own line again");
-        assert!(hand_over.find("before_turn(").unwrap() < hand_over.find(line).unwrap(), "state taken before the snapshot");
+        assert!(hand_over.find("before_turn(").unwrap() < hand_over.find(line).unwrap(), "state taken before the turn number");
     }
 }

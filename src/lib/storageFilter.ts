@@ -90,7 +90,6 @@ export const ROW_PATHS: Record<string, string> = {
   claude_unlinked: '~/.claude/projects · <app data>/claude-accounts/*/projects',
   codex_unlinked: '~/.codex/sessions · <Codex account>/sessions',
   orphan_attachments: '<app data>/pastes · <project>/.puppeteer/runs',
-  orphan_snapshots: '<app data>/snapshots',
   puppeteer_task_orphans: '<project>/.puppeteer/tasks',
   sidecar_junk: '~/.claude/projects/<temp dir>',
   deleted_accounts: '<app data>/claude-accounts',

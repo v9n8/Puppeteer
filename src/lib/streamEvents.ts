@@ -54,7 +54,7 @@ export type StreamEntry =
   | { kind: 'text'; text: string; streaming?: boolean; mid?: string; block?: number; sub?: boolean; parent?: string; phase?: string }
   | { kind: 'thinking'; text: string; streaming?: boolean; sub?: boolean; parent?: string }
   /**
-   * `turn`: the Rewind snapshot taken before this prompt (Puppeteer's log only).
+   * `turn`: the Rewind turn recorded before this prompt (Puppeteer's log only).
    * `quoteSet`: names the structured quotes the prompt carried (`runs::quotes`).
    * `steer`: sent while the agent ran (`runs::steer_run`); no turn of its own (lib/streamSteer).
    */

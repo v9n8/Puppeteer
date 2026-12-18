@@ -53,7 +53,7 @@
       "mirror_claude": "Mirror Session của Claude CLI",
       "mirror_codex": "Mirror Session của Codex CLI",
       "cross_session_search": "Tìm xuyên các Session",
-      "rewind": "Rewind: chụp file trước mỗi lượt",
+      "rewind": "Rewind: đưa Session về một tin nhắn trước (không đổi file)",
       "steer": "Steer: chen chỉ dẫn vào lượt đang chạy",
       "board": "Board: Session xếp cột theo flag, kéo thẻ để đổi flag",
       "ai_title": "Đặt tên bằng AI cho Session mở đầu bằng slash Command"

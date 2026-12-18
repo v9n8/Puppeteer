@@ -114,7 +114,7 @@ export function useComposerDelivery(deps: ComposerDeliveryDeps) {
     }
     if (msg.steer && running) {
       if (sent.kind === 'user' && msg.steerId) sent.steerId = msg.steerId
-      // No turn of its own, so no snapshot and no "Rewind to here".
+      // No turn of its own, so no turn number and no "Rewind to here".
       const ack = await runsStore.steerRun(id, prompt, images, override, msg.steerId, items)
       if (ack.outcome === 'steered') {
         if (sent.kind === 'user') {
@@ -158,7 +158,7 @@ export function useComposerDelivery(deps: ComposerDeliveryDeps) {
     }
     const turn = await runsStore.sendUserMessage(id, prompt, images, override, items)
     if (running) live.noteTurnSent(id)
-    // The snapshot turn it was logged under: "Rewind to here" finds it by this.
+    // The turn it was logged under: "Rewind to here" finds it by this.
     if (turn !== null && sent.kind === 'user') sent.turn = turn
     if (quoteSet) void deps.loadQuotes(id)
     return 'sent'

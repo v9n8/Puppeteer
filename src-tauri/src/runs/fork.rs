@@ -58,7 +58,7 @@ pub struct ForkStart {
 struct ForkCut {
     /// Bytes of the source log the fork keeps; None = all of it.
     len: Option<u64>,
-    /// Highest snapshot turn among the kept prompts.
+    /// Highest Rewind turn among the kept prompts.
     last_turn: Option<i64>,
     start: ForkStart,
     /// Quote sets (`runs::quotes`) of the kept prompts and steers.
@@ -903,6 +903,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(turns, vec![1, 2]);
+        assert_eq!(crate::runs::turns::record(&f.db, &id).await, Ok(3), "the fork numbers on from its last kept turn");
         let marks: Vec<(i64, String)> = sqlx::query_as("SELECT log_offset, side FROM run_bookmarks WHERE run_id = ?")
             .bind(&id)
             .fetch_all(&f.db)
@@ -997,6 +998,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(turns, 3);
+        assert_eq!(crate::runs::turns::record(&f.db, &whole.run.id).await, Ok(4));
 
         let a1 = offset_of(&text, &assistant("a1", "s1"));
         assert_eq!(fork(&f.db, &f.registry, "src", Some(a1)).await.unwrap_err(), "fork_point_unknown");

@@ -1,8 +1,8 @@
 //! Storage cleanup: files the app (or a CLI it started) left behind and nothing
 //! uses any more, removed after N days. Each kind is cleaned by the code that
-//! owns it (a Trash run by the purge flow, a worktree by `conductor::worktree`,
-//! snapshots by their own sweep); only orphans that nothing owns are deleted
-//! directly, and always through `fs_safe`.
+//! owns it (a Trash run by the purge flow, a worktree by `conductor::worktree`);
+//! only orphans that nothing owns are deleted directly, and always through
+//! `fs_safe`.
 //!
 //! N and the last cleanup's record are per machine: local-only for Remote
 //! Control (`remote::guard`) and left out of a settings backup.
@@ -17,7 +17,6 @@ mod logs;
 mod pastes;
 pub mod runner;
 mod sidecar_junk;
-mod snapshots;
 pub mod stats;
 mod tasks;
 mod trash;
@@ -64,23 +63,6 @@ pub async fn days(db: &Db) -> Result<u32, String> {
     Ok(parse_days(value.as_deref()))
 }
 
-/// Age limit of the Rewind snapshots: N, or with auto-clean off the 30 days
-/// they always had.
-pub fn snapshot_days_for(days: u32) -> i64 {
-    i64::from(if days == 0 { DEFAULT_DAYS } else { days })
-}
-
-/// [`snapshot_days_for`] the N stored on this machine. With the auto-clean
-/// switch off it is 30, as with N = 0: Settings then says auto-clean is off,
-/// so the hourly snapshot sweep must not follow N either. An unreadable N
-/// (logged by [`days`]) counts as off too, like an unreadable switch.
-pub async fn snapshot_max_age_days(db: &Db) -> i64 {
-    if !crate::features::is_on(db, FEATURE).await {
-        return snapshot_days_for(0);
-    }
-    snapshot_days_for(self::days(db).await.unwrap_or(0))
-}
-
 /// Category ids shared with the Storage table (`commands::storage`).
 pub const CAT_APP_LOGS: &str = "app_logs";
 pub const CAT_PASTES: &str = "pastes";
@@ -89,7 +71,6 @@ pub const CAT_DELETED_ACCOUNTS: &str = "deleted_accounts";
 pub const CAT_SIDECAR_JUNK: &str = "sidecar_junk";
 pub const CAT_TRASH: &str = "trash";
 pub const CAT_WORKTREES: &str = "worktrees";
-pub const CAT_SNAPSHOTS: &str = "snapshots";
 
 /// Held while a cleanup deletes: an automatic and a manual one never overlap.
 pub static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -150,11 +131,6 @@ pub enum Target {
     /// A finished worker's worktree, through `conductor::worktree::remove`
     /// once its worker and work are checked again (`worktrees::remove`).
     Worktree { root: PathBuf, path: PathBuf, worker_id: String, project: PathBuf },
-    /// The snapshot store, through its own sweep with this age limit.
-    Snapshots { store: PathBuf, max_age_days: i64 },
-    /// Snapshot blobs no `ok` snapshot needs, by sha, through
-    /// `runs::snapshots::unused`, which checks them again.
-    UnusedBlobs { store: PathBuf, shas: Vec<String> },
 }
 
 impl Target {
@@ -163,7 +139,6 @@ impl Target {
             Target::Path { path, .. } | Target::AccountDir { path, .. } | Target::Worktree { path, .. } => {
                 path.display().to_string()
             }
-            Target::Snapshots { store, .. } | Target::UnusedBlobs { store, .. } => store.display().to_string(),
             Target::Run(id) => format!("run {id}"),
             Target::Project(id) => format!("project {id}"),
         }
@@ -256,7 +231,6 @@ pub async fn plan(ctx: &Ctx) -> Plan {
     take(&mut categories, CAT_SIDECAR_JUNK, sidecar_junk::plan(ctx).await);
     take(&mut categories, CAT_TRASH, trash::plan(ctx).await);
     take(&mut categories, CAT_WORKTREES, worktrees::plan(ctx).await);
-    take(&mut categories, CAT_SNAPSHOTS, snapshots::plan(ctx).await);
     Plan { categories }
 }
 
@@ -307,12 +281,6 @@ async fn apply_category(ctx: &Ctx, category: Category) -> CategoryOutcome {
         });
     for item in owned {
         let removed = match &item.target {
-            Target::Snapshots { store, max_age_days } => {
-                crate::runs::snapshots::sweep_with_max_age(&ctx.db, store, *max_age_days).await.map(|_| ())
-            }
-            Target::UnusedBlobs { store, shas } => crate::runs::snapshots::unused::remove(&ctx.db, store, shas.clone())
-                .await
-                .and_then(|r| if r.errors > 0 { Err(format!("{} blob(s) could not be removed", r.errors)) } else { Ok(()) }),
             Target::Worktree { .. } => match worktrees::remove(ctx, &item.target).await {
                 Ok(false) => {
                     done.kept += 1;
@@ -405,7 +373,7 @@ pub(crate) mod tests {
         let ctx = Ctx { home: None, temp: app_data.join("no-tmp"), ..Ctx::new(db.clone(), app_data.clone(), 30, crate::runs::new_registry(), None) };
         let planned = plan(&ctx).await;
         let summary: Vec<_> = planned.categories.iter().map(|c| (c.id, c.summary().items)).collect();
-        assert_eq!(summary, [(CAT_APP_LOGS, 1), (CAT_PASTES, 1), (CAT_TASK_ORPHANS, 1), (CAT_DELETED_ACCOUNTS, 0), (CAT_SIDECAR_JUNK, 0), (CAT_TRASH, 0), (CAT_WORKTREES, 0), (CAT_SNAPSHOTS, 0)]);
+        assert_eq!(summary, [(CAT_APP_LOGS, 1), (CAT_PASTES, 1), (CAT_TASK_ORPHANS, 1), (CAT_DELETED_ACCOUNTS, 0), (CAT_SIDECAR_JUNK, 0), (CAT_TRASH, 0), (CAT_WORKTREES, 0)]);
         let outcome = apply(&ctx, planned).await;
         assert_eq!((outcome.files, outcome.errors), (3, 0));
         assert!(!app_data.join("logs/puppeteer.log.2020-01-01").exists());
@@ -474,19 +442,6 @@ pub(crate) mod tests {
         crate::commands::settings::set_setting(&db, DAYS_SETTING, "0").await.unwrap();
         db.close().await;
         assert!(days(&db).await.is_err());
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[tokio::test]
-    async fn snapshots_keep_their_30_days_while_the_switch_is_off() {
-        let dir = temp_dir("snapshot-age");
-        let db = test_db(&dir).await;
-        crate::commands::settings::set_setting(&db, DAYS_SETTING, "7").await.unwrap();
-        assert_eq!(snapshot_max_age_days(&db).await, 7);
-        let (module, prop) = crate::features::entry(FEATURE).unwrap();
-        crate::commands::settings::set_setting(&db, &prop.unwrap().key(module), "false").await.unwrap();
-        assert_eq!(snapshot_max_age_days(&db).await, 30);
-        db.close().await;
         let _ = std::fs::remove_dir_all(&dir);
     }
 

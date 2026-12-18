@@ -93,7 +93,7 @@ fn log_user_content(text: &str, images: &[ImageAttachment]) -> serde_json::Value
 
 /// The persisted log's record of a prompt Puppeteer handed the engine: the
 /// stream-json user message the history view renders (the engines do not echo
-/// it), with the Rewind snapshot `turn` taken just before it, if any.
+/// it), with the Rewind `turn` recorded just before it, if any.
 fn prompt_log_line(text: &str, images: &[ImageAttachment], turn: Option<i64>) -> String {
     quoted_prompt_log_line(text, images, turn, None)
 }

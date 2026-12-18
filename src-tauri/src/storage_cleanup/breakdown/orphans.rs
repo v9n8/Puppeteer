@@ -3,8 +3,7 @@
 //! the filter in place of "older than N days".
 
 use super::filter::{Scope, Window};
-use super::snapshots::SnapshotUse;
-use super::{Row, ROW_ORPHAN_ATTACHMENTS, ROW_ORPHAN_SNAPSHOTS};
+use super::{Row, ROW_ORPHAN_ATTACHMENTS};
 use crate::storage_cleanup::fs_safe::{newest_mtime, size_of};
 use crate::storage_cleanup::{accounts, logs, pastes, sidecar_junk, tasks, trash, Category, Ctx, Item};
 use std::collections::{BTreeSet, HashSet};
@@ -59,49 +58,6 @@ pub(super) async fn attachments(ctx: &Ctx, window: Window, fresh: SystemTime) ->
     .await
     .map_err(|e| e.to_string())?;
     Ok([pasted, folders])
-}
-
-/// Snapshot blobs no `ok` snapshot needs, written within the window.
-pub(super) fn unused_snapshots_row(snapshots: &SnapshotUse, window: Window, fresh: SystemTime) -> Row {
-    let mut row = Row::new(ROW_ORPHAN_SNAPSHOTS);
-    let (blobs, recent) = unused_snapshots(snapshots, window, fresh);
-    for _ in 0..recent {
-        row.keep(KEPT_RECENT);
-    }
-    for (_, len) in blobs {
-        row.add((len, 1));
-    }
-    row
-}
-
-/// What [`unused_snapshots_row`] sizes, (path, bytes), and how many blobs it
-/// keeps because they were written at or after `fresh`.
-pub(super) fn unused_snapshots(snapshots: &SnapshotUse, window: Window, fresh: SystemTime) -> (Vec<(PathBuf, u64)>, u64) {
-    let (mut blobs, mut recent) = (Vec::new(), 0);
-    for (path, len) in snapshots.unused() {
-        let Some(changed) = std::fs::metadata(path).and_then(|m| m.modified()).ok().filter(|t| window.contains_time(*t)) else { continue };
-        // A capture writes its blobs before its snapshot row.
-        if changed >= fresh {
-            recent += 1;
-        } else {
-            blobs.push((path.to_path_buf(), len));
-        }
-    }
-    (blobs, recent)
-}
-
-/// [`unused_snapshots`] read from the database and the store: what the
-/// Storage tab's row and the manual cleanup take.
-pub(in crate::storage_cleanup) async fn unused_snapshot_blobs(ctx: &Ctx, window: Window, fresh: SystemTime) -> Result<(Vec<(PathBuf, u64)>, u64), String> {
-    let manifests: Vec<(String, String)> =
-        sqlx::query_as("SELECT run_id, manifest_sha FROM run_snapshots WHERE status = 'ok' AND manifest_sha IS NOT NULL")
-            .fetch_all(&ctx.db)
-            .await
-            .map_err(|e| e.to_string())?;
-    let store = ctx.app_data.join("snapshots");
-    tokio::task::spawn_blocking(move || unused_snapshots(&SnapshotUse::read(&store, manifests), window, fresh))
-        .await
-        .map_err(|e| e.to_string())
 }
 
 pub(super) async fn tasks_row(ctx: &Ctx, scope: &Scope) -> Result<Row, String> {

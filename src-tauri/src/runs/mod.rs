@@ -53,6 +53,7 @@ pub mod mcp_blocked;
 pub mod mcp_result_limit;
 pub mod model_usage;
 pub mod noise_events;
+pub mod old_snapshot_store;
 pub mod permission;
 pub mod plan_usage_live;
 pub mod plan_usage_order;
@@ -77,7 +78,6 @@ pub mod slash_title;
 #[cfg(test)]
 pub(crate) mod stand_in;
 pub mod slow_ops;
-pub mod snapshots;
 pub mod ssh_access;
 pub mod stale_running;
 pub mod standing_prompt;
@@ -97,6 +97,7 @@ pub mod turn_cut;
 pub mod turn_refused;
 pub mod turn_sender;
 pub mod turn_timing;
+pub mod turns;
 pub mod unattended;
 pub mod unread;
 pub mod usage_cost;
@@ -167,7 +168,7 @@ pub struct RunHandles {
 /// D4-15: a follow-up sent while a turn runs waits here instead of going to
 /// the sidecar at once (where Claude could fold it into the running turn and
 /// Codex would start a second turn over it). It is handed over when that
-/// turn's `result` comes back, its Rewind snapshot taken right then, so it
+/// turn's `result` comes back, its Rewind turn recorded right then, so it
 /// runs as a turn of its own and its `turn` matches what Rewind cuts.
 #[derive(Default)]
 pub struct TurnGate {

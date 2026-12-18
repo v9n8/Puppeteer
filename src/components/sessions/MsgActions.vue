@@ -38,7 +38,7 @@ export interface MsgActionsState {
 const props = defineProps<{
   side: TurnSide
   hasText: boolean
-  /** The snapshot turn "Rewind to here" goes back to; null = none. */
+  /** The turn "Rewind to here" goes back to; null = none. */
   rewindTurn: number | null
   /** Entry index of the prompt this row's turn starts with; -1 = before the loaded window. */
   promptAt: number

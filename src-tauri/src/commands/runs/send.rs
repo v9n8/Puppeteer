@@ -148,9 +148,8 @@ pub(crate) async fn send_user_message_inner(
 pub(crate) const FOLLOW_UP_REFUSED: &str = "run does not accept follow-up input";
 
 /// Hand the sidecar a prompt that starts a turn now. Every later turn, a
-/// resumed run's first included: the workspace is captured for Rewind first,
-/// before the agent can touch it, and the returned turn is the one the
-/// prompt's log line carries.
+/// resumed run's first included: it gets its turn number for Rewind first,
+/// and the returned turn is the one the prompt's log line carries.
 pub(crate) async fn send_prompt(
     db: &sqlx::SqlitePool,
     registry: &RunRegistry,
@@ -164,7 +163,7 @@ pub(crate) async fn send_prompt(
         let handle = reg.get(run_id).ok_or_else(|| "run not active".to_string())?;
         (handle.log_buf.clone(), handle.generation)
     };
-    let turn = crate::runs::snapshots::before_turn(db, run_id).await;
+    let turn = crate::runs::turns::before_turn(db, run_id).await;
     let send_line = crate::runs::codex_turn_state::prompt_line(run_id, generation, text, images_payload(images)).await;
     // For the persisted log we record the equivalent stream-json user message so
     // the history view renders it (parseStreamLog only understands stream-json).
@@ -193,7 +192,7 @@ const STEER_REFUSED: &str = "run does not accept steering";
 /// for it (`runs::steer_turns`), Codex refuses it with a
 /// warning in the log (`Refused`), and the sender gets the message back.
 ///
-/// Not a turn for Rewind: no snapshot is taken and the log line carries no
+/// Not a turn for Rewind: no turn number is taken and the log line carries no
 /// `turn` ([`steer_log_line`]), so "Rewind to here" is never offered on it.
 ///
 /// Returns once the engine answered on this steer (`runs::steer_outcome`), so

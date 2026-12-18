@@ -3,13 +3,12 @@
 //! moves its sessions to the Trash, so the row sizes what a purge of those
 //! sessions removes (`runs::delete_single_run`): the run log and `<id>/`
 //! folder, the pastes folder, the engine transcripts in every store, the task
-//! file no other run uses, and the Rewind snapshot blobs only they need.
+//! file no other run uses.
 //! A session "Clear all sessions" keeps (`run_keep`) is counted as kept,
 //! with its reason, and left out of the size; so is every session of a tree
 //! that stays ([`pick`]).
 
 use super::filter::Scope;
-use super::snapshots::SnapshotUse;
 use super::unlinked::Rollouts;
 use super::Row;
 use crate::commands::run_keep::keep_reason_sql;
@@ -99,7 +98,6 @@ pub(super) struct Stores<'a> {
     /// Claude `projects/` folders: `~/.claude`'s and every account's.
     pub claude: &'a [PathBuf],
     pub rollouts: Option<&'a Rollouts>,
-    pub snapshots: Option<&'a SnapshotUse>,
 }
 
 /// Last activity of the run aliased `alias`, with the fallbacks the History list uses.
@@ -176,13 +174,6 @@ pub(super) fn row(id: &'static str, engine: &str, sessions: &Sessions, scope: &S
     }
     for path in &paths {
         row.add(size_of(path));
-    }
-    if let Some(snapshots) = stores.snapshots {
-        let share = snapshots.share(|run| going.contains(run));
-        // Freed at the next snapshot sweep, and a blob shared with the other
-        // engine's sessions is in neither row.
-        row.estimated = share.1 > 0;
-        row.add(share);
     }
     row
 }

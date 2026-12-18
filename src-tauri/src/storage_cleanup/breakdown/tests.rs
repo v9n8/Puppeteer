@@ -1,4 +1,3 @@
-use super::snapshots::tests::{manifest, put};
 use super::unlinked::tests::rollout;
 use super::*;
 use crate::commands::sessions::encode_project_dir;
@@ -61,7 +60,6 @@ impl Machine {
         sql(&db, "INSERT INTO runs (id, project_id, type, created_at, status, engine, session_id, input_path, last_activity_at) VALUES ('r1', 'p1', 'session', 'c', 'done', 'claude', 's1', ?, ?)", &[s(&task), old.clone()]).await;
         sql(&db, "INSERT INTO runs (id, project_id, type, created_at, status, engine, session_id, last_activity_at) VALUES ('r2', 'p1', 'session', 'c', 'done', 'codex', ?, ?)", &[T1.to_string(), old.clone()]).await;
         sql(&db, "INSERT INTO runs (id, project_id, type, created_at, status, engine, deleted_at) VALUES ('r3', 'p1', 'session', 'c', 'done', 'claude', ?)", &[old.clone()]).await;
-        sql(&db, "INSERT INTO run_snapshots (run_id, turn, created_at, workspace, status, manifest_sha) VALUES ('r1', 1, ?, '/p', 'ok', 'aa01')", &[old.clone()]).await;
 
         let slug = home.join(".claude/projects").join(encode_project_dir(&s(&proj)));
         let cwd_line = serde_json::json!({ "cwd": s(&proj) }).to_string();
@@ -70,7 +68,6 @@ impl Machine {
             write(&path);
         }
         write(&account.join("projects").join(encode_project_dir(&s(&proj))).join("s1.jsonl"));
-        manifest(&data.join("snapshots"), "aa01", &["c001"]);
         // Codex session r2: its thread and a child, in the account's store.
         let codex_store = codex_home.join("sessions");
         rollout(&codex_store, T1, None, &s(&proj));
@@ -78,13 +75,12 @@ impl Machine {
         write(&proj.join(".puppeteer/runs/r2.log"));
         // In the Trash.
         write(&proj.join(".puppeteer/runs/r3.log"));
-        // Not linked: a transcript, rollouts in both stores, attachments, a blob, …
+        // Not linked: a transcript, rollouts in both stores, attachments, …
         write_text(&slug.join("u1.jsonl"), &cwd_line);
         rollout(&home.join(".codex/sessions"), T3, None, &s(&proj));
         rollout(&codex_store, T4, None, &s(&proj));
         write(&data.join("pastes/gone/p.txt"));
         write(&proj.join(".puppeteer/runs/gone-run/x.txt"));
-        put(&data.join("snapshots"), "dd01", b"lost");
         write(&proj.join(".puppeteer/tasks/t/issue-2/issue.md"));
         write(&home.join(".claude/projects").join(&temp_slugs(&temp)[0]).join("j.jsonl"));
         write(&data.join("claude-accounts/gone/.claude.json"));
@@ -94,7 +90,7 @@ impl Machine {
         write(&account.join(".claude.json"));
         write(&codex_home.join("auth.json"));
         write(&data.join("worktrees/w1/a.txt"));
-        for path in [&proj, &home, &data.join("pastes"), &data.join("snapshots/blobs"), &data.join("claude-accounts/gone"), &codex_home] {
+        for path in [&proj, &home, &data.join("pastes"), &data.join("claude-accounts/gone"), &codex_home] {
             age(path);
         }
         backdate(&data.join("logs/puppeteer.log.2020-01-01"), days_ago(40));
@@ -134,17 +130,16 @@ async fn each_row_counts_its_own_data_once() {
     let machine = Machine::new().await;
     let table = machine.table(StorageFilter::default()).await;
     let groups: Vec<_> = table.groups.iter().map(|g| (g.id, g.rows.len())).collect();
-    assert_eq!(groups, [(GROUP_SESSIONS, 2), (GROUP_NOT_LINKED, 9), (GROUP_SHOWN_ONLY, 4)]);
+    assert_eq!(groups, [(GROUP_SESSIONS, 2), (GROUP_NOT_LINKED, 8), (GROUP_SHOWN_ONLY, 4)]);
     assert_eq!(
         files(&table),
         [
-            // Log, image, paste, two transcripts and the subagent folder, task file; manifest + content blob.
-            (ROW_CLAUDE_SESSIONS, 9),
+            // Log, image, paste, two transcripts and the subagent folder, task file.
+            (ROW_CLAUDE_SESSIONS, 7),
             (ROW_CODEX_SESSIONS, 3),
             (ROW_CLAUDE_UNLINKED, 1),
             (ROW_CODEX_UNLINKED, 2),
             (ROW_ORPHAN_ATTACHMENTS, 2),
-            (ROW_ORPHAN_SNAPSHOTS, 1),
             (CAT_TASK_ORPHANS, 1),
             (CAT_SIDECAR_JUNK, 1),
             (CAT_DELETED_ACCOUNTS, 1),
@@ -156,8 +151,8 @@ async fn each_row_counts_its_own_data_once() {
         ]
     );
     assert!(row(&table, ROW_DATABASE).file_count >= 1);
-    assert!(row(&table, ROW_CLAUDE_SESSIONS).estimated && row(&table, CAT_TRASH).estimated);
-    assert!(!row(&table, ROW_CODEX_SESSIONS).estimated, "no snapshot share");
+    assert!(row(&table, CAT_TRASH).estimated);
+    assert!(!row(&table, ROW_CLAUDE_SESSIONS).estimated && !row(&table, ROW_CODEX_SESSIONS).estimated);
     let rows = || table.groups.iter().flat_map(|g| g.rows.iter());
     assert_eq!(table.total_files, rows().map(|r| r.file_count).sum::<u64>());
     assert_eq!(table.total_bytes, rows().map(|r| r.size_bytes).sum::<u64>());
@@ -185,7 +180,7 @@ async fn a_kept_session_is_counted_with_its_reason_and_left_out_of_the_size() {
     }
     let table = machine.table(project("p1")).await;
     let claude = row(&table, ROW_CLAUDE_SESSIONS);
-    assert_eq!((claude.file_count, claude.kept_items), (9, 5), "only r1's files are sized");
+    assert_eq!((claude.file_count, claude.kept_items), (7, 5), "only r1's files are sized");
     assert_eq!(claude.kept_reason.as_deref(), Some("archived,pinned,protected,running,tree"));
     let codex = row(&table, ROW_CODEX_SESSIONS);
     assert_eq!((codex.file_count, codex.kept_items, codex.kept_reason.as_deref()), (3, 1, Some("pinned")));
@@ -198,11 +193,11 @@ async fn a_kept_session_is_counted_with_its_reason_and_left_out_of_the_size() {
 async fn a_project_filter_disables_the_rows_with_no_project() {
     let machine = Machine::new().await;
     let table = machine.table(project("p1")).await;
-    for id in [ROW_ORPHAN_ATTACHMENTS, ROW_ORPHAN_SNAPSHOTS, CAT_SIDECAR_JUNK, CAT_DELETED_ACCOUNTS, CAT_APP_LOGS, ROW_DATABASE, ROW_ACCOUNT_OTHER, ROW_CODEX_ACCOUNTS, CAT_WORKTREES] {
+    for id in [ROW_ORPHAN_ATTACHMENTS, CAT_SIDECAR_JUNK, CAT_DELETED_ACCOUNTS, CAT_APP_LOGS, ROW_DATABASE, ROW_ACCOUNT_OTHER, ROW_CODEX_ACCOUNTS, CAT_WORKTREES] {
         let r = row(&table, id);
         assert_eq!((r.enabled, r.disabled_reason, r.file_count), (false, Some(NO_PROJECT), 0), "{id}");
     }
-    for (id, files) in [(ROW_CLAUDE_SESSIONS, 9), (ROW_CODEX_SESSIONS, 3), (ROW_CLAUDE_UNLINKED, 1), (ROW_CODEX_UNLINKED, 2), (CAT_TASK_ORPHANS, 1), (CAT_TRASH, 1)] {
+    for (id, files) in [(ROW_CLAUDE_SESSIONS, 7), (ROW_CODEX_SESSIONS, 3), (ROW_CLAUDE_UNLINKED, 1), (ROW_CODEX_UNLINKED, 2), (CAT_TASK_ORPHANS, 1), (CAT_TRASH, 1)] {
         assert_eq!((row(&table, id).enabled, row(&table, id).file_count), (true, files), "{id} of p1");
     }
     let other = machine.table(project("p2")).await;
@@ -218,7 +213,7 @@ async fn a_project_filter_disables_the_rows_with_no_project() {
 async fn an_engine_filter_disables_the_rows_with_no_engine_and_empties_the_other_engine() {
     let machine = Machine::new().await;
     let table = machine.table(engine(ENGINE_CODEX)).await;
-    for id in [ROW_ORPHAN_ATTACHMENTS, ROW_ORPHAN_SNAPSHOTS, CAT_TASK_ORPHANS, CAT_APP_LOGS, ROW_DATABASE, CAT_WORKTREES] {
+    for id in [ROW_ORPHAN_ATTACHMENTS, CAT_TASK_ORPHANS, CAT_APP_LOGS, ROW_DATABASE, CAT_WORKTREES] {
         assert_eq!((row(&table, id).enabled, row(&table, id).disabled_reason), (false, Some(NO_ENGINE)), "{id}");
     }
     for id in [ROW_CLAUDE_SESSIONS, ROW_CLAUDE_UNLINKED, CAT_SIDECAR_JUNK, CAT_DELETED_ACCOUNTS, ROW_ACCOUNT_OTHER, CAT_TRASH] {
@@ -239,7 +234,7 @@ async fn a_window_takes_only_what_was_last_active_inside_it() {
     let bound = |days| Some(ago(days));
     let over_30 = machine.table(StorageFilter { to: bound(30), ..Default::default() }).await;
     let between = machine.table(StorageFilter { from: bound(30), to: bound(15), ..Default::default() }).await;
-    for id in [ROW_CLAUDE_SESSIONS, ROW_CODEX_SESSIONS, ROW_CLAUDE_UNLINKED, ROW_CODEX_UNLINKED, ROW_ORPHAN_ATTACHMENTS, ROW_ORPHAN_SNAPSHOTS, CAT_TASK_ORPHANS, CAT_SIDECAR_JUNK, CAT_DELETED_ACCOUNTS, CAT_APP_LOGS, CAT_TRASH] {
+    for id in [ROW_CLAUDE_SESSIONS, ROW_CODEX_SESSIONS, ROW_CLAUDE_UNLINKED, ROW_CODEX_UNLINKED, ROW_ORPHAN_ATTACHMENTS, CAT_TASK_ORPHANS, CAT_SIDECAR_JUNK, CAT_DELETED_ACCOUNTS, CAT_APP_LOGS, CAT_TRASH] {
         assert!(row(&over_30, id).file_count > 0, "{id} over 30 days");
         assert_eq!(row(&between, id).file_count, 0, "{id} 15–30 days");
     }

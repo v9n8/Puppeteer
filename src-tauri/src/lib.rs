@@ -140,9 +140,8 @@ pub fn run() {
             if swept > 0 {
                 tracing::info!(event = "worker_worktrees_swept", count = swept);
             }
-            // Rewind snapshots: drop expired ones and blobs nothing points at.
-            runs::snapshots::set_root(app_data_dir.join("snapshots"));
-            runs::snapshots::sweep_in_background(db.clone());
+            // Rewind no longer keeps file snapshots: drop the old store once.
+            runs::old_snapshot_store::remove_in_background(app_data_dir.clone());
             // One-time, off the startup path: re-derive the usage ledger from
             // run logs (reads every log, so it can take a while).
             {

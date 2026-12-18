@@ -578,9 +578,9 @@ pub(crate) async fn start_run_inner(
             generation,
         ));
         // Registered and drained: now hand the first turn to the writer, once
-        // the workspace is captured for Rewind. The log records the prompt (the
-        // SDK doesn't echo it) under the turn it was captured as.
-        let turn = crate::runs::snapshots::before_turn(db, &payload.run_id).await;
+        // the turn number for Rewind is recorded. The log records the prompt (the
+        // SDK doesn't echo it) under that turn.
+        let turn = crate::runs::turns::before_turn(db, &payload.run_id).await;
         log_buf.lock().await.push_str(&prompt_log_line(&prompt, &payload.images, turn));
         if first_line.is_some() {
             mark_prompt_sent(registry, &payload.run_id).await;
@@ -698,8 +698,8 @@ pub(crate) async fn start_run_inner(
     }
 
     // Registered and drained (below): the first turn goes to the writer once
-    // the workspace is captured for Rewind. The log records the prompt (the
-    // sidecar doesn't echo it) under the turn it was captured as.
+    // the turn number for Rewind is recorded. The log records the prompt (the
+    // sidecar doesn't echo it) under that turn.
     let record_first_prompt = |turn: Option<i64>| {
         let mut buf = prompt_log_line(&prompt, &payload.images, turn);
         buf.push_str(&codex.log_lines());
@@ -767,7 +767,7 @@ pub(crate) async fn start_run_inner(
         time_limit,
         generation,
     ));
-    let turn = crate::runs::snapshots::before_turn(db, &payload.run_id).await;
+    let turn = crate::runs::turns::before_turn(db, &payload.run_id).await;
     log_buf.lock().await.push_str(&record_first_prompt(turn));
     if first_line.is_some() {
         mark_prompt_sent(registry, &payload.run_id).await;

@@ -22,7 +22,7 @@ fn t(s: &str) -> DateTime<Utc> {
 }
 
 /// A conductor and its worker `worker`, both running, in a project of their
-/// own folder (`send_prompt` takes a Rewind snapshot of it).
+/// own folder.
 async fn fixture(conductor: &str, worker: &str, engine: &str) -> (Db, std::path::PathBuf) {
     let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
     sqlx::migrate!("./migrations").run(&db).await.unwrap();

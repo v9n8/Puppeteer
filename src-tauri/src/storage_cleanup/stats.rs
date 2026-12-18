@@ -203,7 +203,6 @@ fn rows(inputs: &Inputs) -> Vec<StorageCategory> {
         row("app_logs", "App logs", "Puppeteer's own log, one file per day. Days older than the auto-clean age are removed; today's file never is.", "<app data>/logs", size_of(&data.join("logs")), false),
         row("pastes", "Pastes saved as files", "Long pastes kept as files for a session. They go with their session; only those whose session is gone are cleaned.", "<app data>/pastes", size_of(&data.join("pastes")), false),
         row("worktrees", "Worker worktrees", "Copies of a project a Conductor worker ran in. Cleaned only when the worker finished long ago and everything it did is committed and merged.", "<app data>/worktrees", size_of(&data.join("worktrees")), false),
-        row("snapshots", "Rewind snapshots", "File snapshots taken before each turn, for Rewind. Older than the auto-clean age (30 days when it is off), they are dropped.", "<app data>/snapshots", size_of(&data.join("snapshots")), false),
         row("trash", "Sessions in the Trash", "Logs and transcripts of sessions and projects in the Trash (already counted above). Purged once they have been in the Trash longer than the auto-clean age.", "Trash", trash, true),
         row("deleted_accounts", "Deleted Claude accounts", "Folders of Claude accounts that were removed. Cleaned unless a session's transcript is still inside.", "<app data>/claude-accounts", deleted, false),
         row("sidecar_junk", "Model check / translate transcripts", "Transcripts the model check and translation left in the temp folder's project (already counted in Claude CLI sessions). Never resumed.", "~/.claude/projects/<temp folder>", junk, true),
@@ -244,7 +243,7 @@ mod tests {
         let temp = base.join("tmp");
         std::fs::create_dir_all(&temp).unwrap();
         let home = base.join("home");
-        for rel in ["logs/puppeteer.log.2026-11-01", "pastes/r1/p.txt", "worktrees/w1/a.txt", "snapshots/blobs/aa/aa1", "codex-accounts/c1/auth.json", "data.db", "data.db-wal"] {
+        for rel in ["logs/puppeteer.log.2026-11-01", "pastes/r1/p.txt", "worktrees/w1/a.txt", "codex-accounts/c1/auth.json", "data.db", "data.db-wal"] {
             write(&data.join(rel));
         }
         write(&data.join("claude-accounts/live/projects/p/s.jsonl"));
@@ -265,7 +264,7 @@ mod tests {
             freeable: Some(4096),
         };
         let rows = rows(&inputs);
-        for (id, files) in [("app_logs", 1), ("pastes", 1), ("worktrees", 1), ("snapshots", 1), ("codex_accounts", 1), ("database", 2), ("deleted_accounts", 2), ("account_other", 2), ("sidecar_junk", 1), ("trash", 1)] {
+        for (id, files) in [("app_logs", 1), ("pastes", 1), ("worktrees", 1), ("codex_accounts", 1), ("database", 2), ("deleted_accounts", 2), ("account_other", 2), ("sidecar_junk", 1), ("trash", 1)] {
             assert_eq!(get(&rows, id).file_count, files, "{id}");
         }
         assert!(get(&rows, "trash").subset && get(&rows, "sidecar_junk").subset);

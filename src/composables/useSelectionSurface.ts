@@ -25,7 +25,7 @@ export interface QuoteTarget {
 
 /** Taking the session shown on a surface back to one of its turns (Rewind). */
 export interface TurnRewind {
-  /** Turn `turn`'s snapshot can be restored now. */
+  /** "Rewind to here" is offered for `turn` now. */
   available: (turn: number) => boolean
   /** Ask (confirm first) to rewind to just before `turn`. */
   start: (turn: number) => void

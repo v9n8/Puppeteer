@@ -4,7 +4,7 @@
 //! reading its process' last lines never sends the next session's prompt.
 //!
 //! The drain only takes the follow-up (one registry lock); a task delivers it
-//! (snapshot, write, log; the line from `codex_turn_state::prompt_line`, as in
+//! (turn number, write, log; the line from `codex_turn_state::prompt_line`, as in
 //! `send_prompt`). The drain must keep reading stdout meanwhile: a
 //! sidecar blocked on a full stdout pipe stops reading its stdin, so a drain
 //! waiting for the write's ack would wait on the sidecar waiting on it.
@@ -32,7 +32,7 @@ impl QueuedStarts {
     /// started): take the next follow-up waiting for it, if any, and hand it
     /// to a task. True when one was taken, in which case the session must stay
     /// open for it (otherwise the run has no turn in flight any more). Never
-    /// waits for the snapshot or the write.
+    /// waits for the turn number or the write.
     pub(crate) async fn start_queued_turn(
         &mut self,
         db: &sqlx::SqlitePool,
@@ -130,8 +130,8 @@ async fn hand_over(
     if registry.lock().await.own(run_id, generation).is_none() {
         return Err(NOT_ACTIVE.into());
     }
-    // Before the write: the workspace is captured before the agent can touch it.
-    let turn = crate::runs::snapshots::before_turn(db, run_id).await;
+    // Before the write: the turn number the prompt's log line carries.
+    let turn = crate::runs::turns::before_turn(db, run_id).await;
     // Codex: this moment's `<current_state>`; before the turn's mark (git may take a while).
     // Built as a queued start: no refused mode while a paired device's message may be the one waiting.
     let line = crate::runs::codex_mode_origin::queued(async {
@@ -141,7 +141,7 @@ async fn hand_over(
     let (input, log_buf) = {
         let mut reg = registry.lock().await;
         let handle = reg.own_mut(run_id, generation).ok_or(NOT_ACTIVE)?;
-        // A Stop came during the snapshot: settled like a refused prompt
+        // A Stop came while the turn number was recorded: settled like a refused prompt
         // (`turn_refused`), so the Stop ends the session and nothing goes out.
         if handle.turn_gate.stopping {
             handle.turn_gate.stop_turn_ended();

@@ -205,7 +205,7 @@ fn the_drain_holds_a_closing_result_for_a_claude_steer() {
     // The hold's timer settles it, in the drain's own loop.
     assert!(drain.contains("_ = super::deadline::sleep_until(steer_hold) => steer_hold::on_expired(&mut steer_hold, "));
     assert!(drain.contains("crate::runs::steer_turns::release(registry, run_id, generation, turn_active).await"));
-    // No Rewind snapshot for the steer's turn: the hold never takes one.
+    // No Rewind turn number for the steer's turn: the hold never takes one.
     let hold = concat!(include_str!("steer_turns.rs"), include_str!("sidecar/steer_hold.rs"));
     assert!(!hold.contains("before_turn("));
 }

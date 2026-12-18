@@ -16,10 +16,6 @@
       "label": "Worktree của worker",
       "description": "Bản sao Project mà một worker của Conductor đã chạy trong đó. Chỉ xoá khi worker đã xong từ lâu và mọi thay đổi đã commit và merge."
     },
-    "snapshots": {
-      "label": "Snapshot của Rewind",
-      "description": "Ảnh chụp file trước mỗi lượt, dùng cho Rewind. Bị bỏ sau số ngày tự dọn (30 ngày khi tắt tự dọn)."
-    },
     "trash": {
       "label": "Trong Thùng rác",
       "description": "Log và transcript của Session và Project trong Thùng rác (đã tính ở các dòng trên). Bị xoá hẳn khi nằm trong Thùng rác lâu hơn số ngày tự dọn."
@@ -48,7 +44,7 @@
   "dialog": {
     "title": "Dọn dung lượng",
     "intro": "Những thứ không còn gì dùng tới, bất kể cũ hay mới. Chưa xoá gì cho tới khi bạn xác nhận.",
-    "keepNote": "Luôn giữ lại: log hôm nay, file vừa thay đổi trong 1 giờ qua, worktree còn việc dở, và snapshot Rewind của các Session còn trong History. Toàn bộ Thùng rác sẽ bị xoá hẳn.",
+    "keepNote": "Luôn giữ lại: log hôm nay, file vừa thay đổi trong 1 giờ qua và worktree còn việc dở. Toàn bộ Thùng rác sẽ bị xoá hẳn.",
     "kind": "Loại",
     "files": "File",
     "size": "Kích thước",
@@ -77,7 +73,7 @@
   "settings": {
     "title": "Dung lượng",
     "days": "Dọn file cũ hơn (ngày)",
-    "daysHint": "Log cũ, đoạn dán, worktree đã xong, snapshot của Rewind, tài khoản đã xoá, transcript kiểm tra model và Thùng rác được tự dọn mỗi ngày một lần. 0 là tắt tự dọn (khi đó snapshot giữ 30 ngày). Session trong History không bao giờ bị dọn. Chỉ áp dụng cho máy này.",
+    "daysHint": "Log cũ, đoạn dán, worktree đã xong, tài khoản đã xoá, transcript kiểm tra model và Thùng rác được tự dọn mỗi ngày một lần. 0 là tắt tự dọn. Session trong History không bao giờ bị dọn. Chỉ áp dụng cho máy này.",
     "range": "0 = tắt, hoặc 7–3650 ngày. Mặc định 30.",
     "invalid": "Dùng 0 (tắt) hoặc một số từ 7 đến 3650. Giá trị khác sẽ dùng mặc định 30 ngày.",
     "off": "Tự dọn đang tắt (đặt 0 ở đây, hoặc tắt trong Tính năng). Nút Dọn ngay ở trang Thống kê vẫn dùng được.",
@@ -128,11 +124,11 @@
     "row": {
       "claude_sessions": {
         "label": "Session Claude",
-        "description": "Session Claude trong History: transcript và thư mục của nó, log chạy, tệp đính kèm, file task và phần snapshot Rewind của chúng."
+        "description": "Session Claude trong History: transcript và thư mục của nó, log chạy, tệp đính kèm, file task."
       },
       "codex_sessions": {
         "label": "Session Codex",
-        "description": "Session Codex trong History: rollout, log chạy, tệp đính kèm, file task và phần snapshot Rewind của chúng."
+        "description": "Session Codex trong History: rollout, log chạy, tệp đính kèm, file task."
       },
       "claude_unlinked": {
         "label": "Transcript Claude CLI không có trong History",
@@ -145,10 +141,6 @@
       "orphan_attachments": {
         "label": "Tệp đính kèm của Session đã xoá",
         "description": "Đoạn dán, ảnh dán và ảnh của tool mà Session không còn nữa."
-      },
-      "orphan_snapshots": {
-        "label": "Dữ liệu snapshot Rewind không dùng",
-        "description": "Dữ liệu snapshot không snapshot nào còn trỏ tới. Rewind vẫn hoạt động cho mọi Session."
       },
       "puppeteer_task_orphans": {
         "label": "File Issue và PR mồ côi",
@@ -248,7 +240,7 @@
     "cleanNowHint": "Xoá mọi thứ không còn gì dùng tới, bất kể cũ hay mới: không giới hạn theo bộ lọc ở trên.",
     "freed": "Giải phóng",
     "modified": "Thay đổi lần cuối",
-    "outside": "Dọn ngay còn dọn ngoài bảng này: Thùng rác, snapshot, log, đoạn dán… — {size}"
+    "outside": "Dọn ngay còn dọn ngoài bảng này: Thùng rác, log, đoạn dán… — {size}"
   },
   "dataRootNotice": {
     "legacyBeside": "Vẫn còn một thư mục dữ liệu Puppeteer cũ ở {legacy}. Puppeteer tiếp tục dùng {home}; không có gì bị di chuyển hay xoá."

@@ -124,8 +124,8 @@ export function turnFooters(entries: readonly EntryLike[], running: boolean): Ma
   const footers = new Map<number, TurnFooter>()
   const turns = engineTurns(entries, running)
   let next = 0
-  // The last answer row since the latest prompt: the next prompt's snapshot is
-  // the state it left (an engine turn with no row, e.g. a lone resume marker,
+  // The last answer row since the latest prompt: rewinding to the next prompt's
+  // turn keeps the conversation up to this answer (an engine turn with no row, e.g. a lone resume marker,
   // may sit in between).
   let lastAnswer: TurnFooter | null = null
   // Rows in entry order: a question as its prompt comes, an answer as its engine turn ends.

@@ -11,7 +11,6 @@ const CLEANABLE: &[&str] = &[
     ROW_CLAUDE_UNLINKED,
     ROW_CODEX_UNLINKED,
     ROW_ORPHAN_ATTACHMENTS,
-    ROW_ORPHAN_SNAPSHOTS,
     CAT_TASK_ORPHANS,
     CAT_SIDECAR_JUNK,
     CAT_DELETED_ACCOUNTS,
@@ -77,7 +76,6 @@ async fn every_cleanable_row_goes_the_way_its_owner_removes_it() {
     for kept in [proj.join(".puppeteer/runs/r1.log"), data.join("pastes/r1/p.txt"), slug.join("s1.jsonl"), proj.join(".puppeteer/tasks/t/issue-1/issue.md")] {
         assert!(kept.exists(), "{}", kept.display());
     }
-    assert!(data.join("snapshots/blobs/aa/aa01").exists() && data.join("snapshots/blobs/c0/c001").exists(), "r1's snapshot is still restorable");
     let rollouts: Vec<String> = walkdir::WalkDir::new(codex_home.join("sessions"))
         .into_iter()
         .flatten()
@@ -90,7 +88,6 @@ async fn every_cleanable_row_goes_the_way_its_owner_removes_it() {
         slug.join("u1.jsonl"),
         data.join("pastes/gone"),
         proj.join(".puppeteer/runs/gone-run"),
-        data.join("snapshots/blobs/dd/dd01"),
         proj.join(".puppeteer/tasks/t/issue-2/issue.md"),
         data.join("claude-accounts/gone"),
         data.join("logs/puppeteer.log.2020-01-01"),

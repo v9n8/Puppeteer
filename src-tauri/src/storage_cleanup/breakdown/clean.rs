@@ -3,7 +3,7 @@
 //! frontend showed are never trusted), checks each item again just before it
 //! goes, and removes each kind the way its owner does: sessions go to the
 //! Trash (`trash_run_tree`), Trash entries are purged (`trash::purge`), files
-//! go through `fs_safe`, snapshot blobs through the snapshot store.
+//! go through `fs_safe`.
 //!
 //! Local-only for Remote Control (`remote::guard`); one cleanup at a time
 //! ([`LOCK`], shared with the auto-clean).
@@ -12,7 +12,7 @@ use super::filter::{Scope, StorageFilter};
 use super::sessions::{self, active_at_sql, in_row, KEPT_TREE};
 use super::unlinked::{self, claude_linked, Found, Links, Owner, Rollouts, KEPT_RECENT};
 use super::{need, orphans, Need, Spec, ENGINE_CLAUDE, ENGINE_CODEX, FRESH, GROUP_SHOWN_ONLY, SPECS};
-use super::{ROW_CLAUDE_SESSIONS, ROW_CLAUDE_UNLINKED, ROW_CODEX_SESSIONS, ROW_CODEX_UNLINKED, ROW_ORPHAN_ATTACHMENTS, ROW_ORPHAN_SNAPSHOTS};
+use super::{ROW_CLAUDE_SESSIONS, ROW_CLAUDE_UNLINKED, ROW_CODEX_SESSIONS, ROW_CODEX_UNLINKED, ROW_ORPHAN_ATTACHMENTS};
 use crate::commands::run_keep::keep_reason_sql;
 use crate::db::Db;
 use crate::storage_cleanup::commands::{context, LastCleanup, BUSY, CLEANED_EVENT};
@@ -37,7 +37,7 @@ pub const UNKNOWN_ROW: &str = "unknown_row";
 pub const NOT_CLEANABLE: &str = "not_cleanable";
 /// `row_disabled:<row id>:<no_project | no_engine>`: the filter disables it.
 pub const ROW_DISABLED: &str = "row_disabled";
-/// Kept at delete time: a run, a snapshot or a task uses it now.
+/// Kept at delete time: a run or a task uses it now.
 pub const KEPT_IN_USE: &str = "in_use";
 /// Kept at delete time: a session of the tree is running.
 const KEPT_RUNNING: &str = "running";
@@ -173,8 +173,6 @@ enum Work {
     Files { items: Vec<Item>, check: Check },
     /// Unlinked transcripts; their links are checked again before they go.
     Unlinked { found: Vec<Found>, rollouts: Option<Rollouts> },
-    /// Snapshot blobs by sha, removed by the snapshot store.
-    Blobs(Vec<String>),
 }
 
 /// What a file's owner is checked for again just before it goes.
@@ -236,12 +234,6 @@ async fn plan(ctx: &Ctx, scope: &Scope, id: &'static str) -> Result<Plan, String
             pasted.items.extend(folders.items);
             pasted.kept_items += folders.kept_items;
             files(pasted, KEPT_RECENT, Check::NoRun)
-        }
-        ROW_ORPHAN_SNAPSHOTS => {
-            let (blobs, recent) = orphans::unused_snapshot_blobs(ctx, window, fresh).await?;
-            let shas = blobs.iter().filter_map(|(path, _)| path.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
-            let kept = if recent > 0 { vec![(KEPT_RECENT.to_string(), recent)] } else { Vec::new() };
-            Plan { id, work: Work::Blobs(shas), kept }
         }
         CAT_TASK_ORPHANS => files(tasks::plan_with(ctx, window, scope.project_id.as_deref()).await?, "", Check::NoTaskUser),
         CAT_SIDECAR_JUNK => files(sidecar_junk::plan_with(ctx, window).await?, "", Check::Nothing),
@@ -368,22 +360,6 @@ async fn act(ctx: &Ctx, scope: &Scope, planned: Plan, tally: &mut Tally) {
                 }
             }
             remove(id, items, |_| false, tally).await;
-        }
-        Work::Blobs(shas) => {
-            if shas.is_empty() {
-                return;
-            }
-            let count = shas.len() as u64;
-            match crate::runs::snapshots::unused::remove(&ctx.db, &ctx.app_data.join("snapshots"), shas).await {
-                Ok(done) => {
-                    tally.keep(id, KEPT_IN_USE, done.needed);
-                    tally.removed(id, done.files, done.bytes, done.errors);
-                }
-                Err(error) => {
-                    tracing::warn!(event = "storage_cleanup_item_failed", category = id, error = %error);
-                    tally.fail(id, count);
-                }
-            }
         }
     }
 }

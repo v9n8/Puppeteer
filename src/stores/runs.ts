@@ -457,7 +457,7 @@ export const useRunsStore = defineStore('runs', () => {
     override_budget?: boolean,
     quotes?: { set: string; items: QuoteInput[] },
   ): Promise<number | null> {
-    // The Rewind snapshot turn the prompt was logged under, if one was taken.
+    // The Rewind turn the prompt was logged under, if one was recorded.
     const turn = await invoke<number | null>('send_user_message', {
       payload: {
         run_id, content, images: images ?? [], override_budget: override_budget ?? false,

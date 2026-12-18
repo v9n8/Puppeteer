@@ -16,10 +16,6 @@
       "label": "Worker worktrees",
       "description": "Copies of a Project a Conductor worker ran in. Removed only when the worker finished long ago and everything it did is committed and merged."
     },
-    "snapshots": {
-      "label": "Rewind snapshots",
-      "description": "File snapshots taken before each turn, for Rewind. Dropped after the auto-clean age (30 days when it is off)."
-    },
     "trash": {
       "label": "In the Trash",
       "description": "Logs and transcripts of Sessions and Projects in the Trash (already counted above). Purged after they have been in the Trash longer than the auto-clean age."
@@ -48,7 +44,7 @@
   "dialog": {
     "title": "Clean up storage",
     "intro": "Things nothing uses any more, whatever their age. Nothing is deleted until you confirm.",
-    "keepNote": "Always kept: today's log, files changed in the last hour, worktrees with unfinished work, and the Rewind snapshots of Sessions in History. The whole Trash is purged.",
+    "keepNote": "Always kept: today's log, files changed in the last hour and worktrees with unfinished work. The whole Trash is purged.",
     "kind": "Kind",
     "files": "Files",
     "size": "Size",
@@ -77,7 +73,7 @@
   "settings": {
     "title": "Storage",
     "days": "Clean up files older than (days)",
-    "daysHint": "Old logs, pastes, finished worktrees, Rewind snapshots, deleted accounts, model-check transcripts and the Trash are cleaned automatically once a day. 0 turns auto-clean off (snapshots then keep 30 days). Sessions in History are never cleaned. Applies to this machine only.",
+    "daysHint": "Old logs, pastes, finished worktrees, deleted accounts, model-check transcripts and the Trash are cleaned automatically once a day. 0 turns auto-clean off. Sessions in History are never cleaned. Applies to this machine only.",
     "range": "0 = off, or 7–3650 days. Default 30.",
     "invalid": "Use 0 (off) or a number from 7 to 3650. Any other value uses the default, 30 days.",
     "off": "Auto-clean is off (0 here, or switched off in Features). Clean now on the Stats page still works.",
@@ -128,11 +124,11 @@
     "row": {
       "claude_sessions": {
         "label": "Claude Sessions",
-        "description": "Claude Sessions in History: transcript and its folder, run log, attachments, task files and their share of Rewind snapshots."
+        "description": "Claude Sessions in History: transcript and its folder, run log, attachments, task files."
       },
       "codex_sessions": {
         "label": "Codex Sessions",
-        "description": "Codex Sessions in History: rollout, run log, attachments, task files and their share of Rewind snapshots."
+        "description": "Codex Sessions in History: rollout, run log, attachments, task files."
       },
       "claude_unlinked": {
         "label": "Claude CLI transcripts not in History",
@@ -145,10 +141,6 @@
       "orphan_attachments": {
         "label": "Attachments of deleted Sessions",
         "description": "Pasted text, pasted images and tool images whose Session no longer exists."
-      },
-      "orphan_snapshots": {
-        "label": "Unused Rewind snapshot data",
-        "description": "Snapshot data no remaining snapshot points at. Rewind keeps working for every Session."
       },
       "puppeteer_task_orphans": {
         "label": "Orphaned issue and PR files",
@@ -248,7 +240,7 @@
     "cleanNowHint": "Removes everything nothing uses any more, at any age: not limited by the filters above.",
     "freed": "Freed",
     "modified": "Last modified",
-    "outside": "Clean now also takes, outside this card: Trash, snapshots, logs, pastes… — {size}"
+    "outside": "Clean now also takes, outside this card: Trash, logs, pastes… — {size}"
   },
   "dataRootNotice": {
     "legacyBeside": "An older Puppeteer data folder still exists at {legacy}. Puppeteer keeps using {home}; nothing was moved or deleted."

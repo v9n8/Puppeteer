@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::State;
 
-use super::snapshots::FEATURE;
+use super::turns::FEATURE;
 use super::RunRegistry;
 use crate::db::Db;
 

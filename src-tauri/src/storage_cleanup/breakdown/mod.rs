@@ -15,10 +15,7 @@ mod clean;
 mod filter;
 mod orphans;
 mod sessions;
-mod snapshots;
 mod unlinked;
-
-pub(super) use orphans::unused_snapshot_blobs;
 
 pub use clean::clean_storage_selection;
 pub use filter::{Scope, StorageFilter, Window, ENGINE_CLAUDE, ENGINE_CODEX};
@@ -50,8 +47,6 @@ pub const ROW_CLAUDE_UNLINKED: &str = "claude_unlinked";
 pub const ROW_CODEX_UNLINKED: &str = "codex_unlinked";
 /// `<app data>/pastes/<id>/` and run folders `<runs folder>/<id>/` with no run.
 pub const ROW_ORPHAN_ATTACHMENTS: &str = "orphan_attachments";
-/// Rewind snapshot blobs no `ok` snapshot needs.
-pub const ROW_ORPHAN_SNAPSHOTS: &str = "orphan_snapshots";
 pub const ROW_DATABASE: &str = "database";
 /// Managed Claude accounts without their transcripts.
 pub const ROW_ACCOUNT_OTHER: &str = "account_other";
@@ -165,7 +160,6 @@ const SPECS: &[Spec] = &[
     spec(ROW_CLAUDE_UNLINKED, GROUP_NOT_LINKED, true, Engine::Of(ENGINE_CLAUDE)),
     spec(ROW_CODEX_UNLINKED, GROUP_NOT_LINKED, true, Engine::Of(ENGINE_CODEX)),
     spec(ROW_ORPHAN_ATTACHMENTS, GROUP_NOT_LINKED, false, Engine::None),
-    spec(ROW_ORPHAN_SNAPSHOTS, GROUP_NOT_LINKED, false, Engine::None),
     spec(CAT_TASK_ORPHANS, GROUP_NOT_LINKED, true, Engine::None),
     spec(CAT_SIDECAR_JUNK, GROUP_NOT_LINKED, false, Engine::Of(ENGINE_CLAUDE)),
     spec(CAT_DELETED_ACCOUNTS, GROUP_NOT_LINKED, false, Engine::Of(ENGINE_CLAUDE)),
@@ -217,15 +211,6 @@ pub async fn breakdown(ctx: &Ctx, scope: &Scope) -> Result<StorageBreakdown, Str
     let owner = if unlinked_rows { unlinked::Owner::load(&ctx.db, scope.project_id.as_deref()).await? } else { None };
     let accounts = claude_accounts(&ctx.db).await?;
     let codex_homes = crate::commands::codex_accounts::account_homes(&ctx.db).await;
-    let snapshot_rows = scan(ROW_CLAUDE_SESSIONS) || scan(ROW_CODEX_SESSIONS) || scan(ROW_ORPHAN_SNAPSHOTS);
-    let manifests: Vec<(String, String)> = if snapshot_rows {
-        sqlx::query_as("SELECT run_id, manifest_sha FROM run_snapshots WHERE status = 'ok' AND manifest_sha IS NOT NULL")
-            .fetch_all(&ctx.db)
-            .await
-            .map_err(|e| e.to_string())?
-    } else {
-        Vec::new()
-    };
 
     let mut rows: HashMap<&'static str, Row> = HashMap::new();
     let (app_data, home, temp, scope_copy) = (ctx.app_data.clone(), ctx.home.clone(), ctx.temp.clone(), scope.clone());
@@ -236,9 +221,8 @@ pub async fn breakdown(ctx: &Ctx, scope: &Scope) -> Result<StorageBreakdown, Str
         let claude = claude_stores(home.as_ref(), &accounts);
         let codex = codex_roots(home.as_ref(), &codex_homes);
         let rollouts = (scan(ROW_CODEX_SESSIONS) || scan(ROW_CODEX_UNLINKED)).then(|| unlinked::Rollouts::read(&codex));
-        let snapshots = snapshot_rows.then(|| snapshots::SnapshotUse::read(&app_data.join("snapshots"), manifests));
         if let Some(sessions) = &sessions {
-            let stores = sessions::Stores { app_data: &app_data, claude: &claude, rollouts: rollouts.as_ref(), snapshots: snapshots.as_ref() };
+            let stores = sessions::Stores { app_data: &app_data, claude: &claude, rollouts: rollouts.as_ref() };
             for (id, engine) in [(ROW_CLAUDE_SESSIONS, ENGINE_CLAUDE), (ROW_CODEX_SESSIONS, ENGINE_CODEX)] {
                 if scan(id) {
                     out.push(sessions::row(id, engine, sessions, scope, &stores));
@@ -250,9 +234,6 @@ pub async fn breakdown(ctx: &Ctx, scope: &Scope) -> Result<StorageBreakdown, Str
         }
         if let Some(rollouts) = rollouts.as_ref().filter(|_| scan(ROW_CODEX_UNLINKED)) {
             out.push(unlinked::codex_row(rollouts, &links, scope, owner.as_ref(), fresh));
-        }
-        if let Some(snapshots) = snapshots.as_ref().filter(|_| scan(ROW_ORPHAN_SNAPSHOTS)) {
-            out.push(orphans::unused_snapshots_row(snapshots, scope.window, fresh));
         }
         if scan(ROW_DATABASE) {
             out.push(sized(ROW_DATABASE, database_size(&app_data)));

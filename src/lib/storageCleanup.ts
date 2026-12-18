@@ -51,7 +51,6 @@ export interface Compacted {
 export const CLEANUP_ORDER = [
   'trash',
   'worktrees',
-  'snapshots',
   'deleted_accounts',
   'sidecar_junk',
   'puppeteer_task_orphans',
