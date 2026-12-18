@@ -33,6 +33,7 @@ pub mod library_feature_sync;
 pub mod library_items;
 pub(crate) mod link_fallback;
 pub mod lists_sync;
+pub(crate) mod log_carry;
 pub mod mcp;
 pub mod mcp_effective;
 pub mod mcp_packages;

@@ -409,7 +409,7 @@ async fn parse_off_runtime(
 async fn write_log(runs_dir: &Path, log_path: &Path, log: &str, engine: &str) -> Result<(), String> {
     tokio::fs::create_dir_all(runs_dir).await.map_err(|e| e.to_string())?;
     let split = crate::runs::image_assets::split_rebuilt_log(engine, log_path, log).await;
-    tokio::fs::write(log_path, split.as_deref().unwrap_or(log)).await.map_err(|e| e.to_string())
+    super::log_carry::write_atomic(log_path, split.as_deref().unwrap_or(log)).await.map_err(|e| e.to_string())
 }
 
 /// Mirror a single session transcript into Puppeteer. Engine-agnostic core shared by
@@ -575,7 +575,9 @@ async fn upsert_session_run_once(
         let Some(parsed) = parse_off_runtime(parse, file, cwd).await else {
             return Ok(SyncOutcome::Skipped);
         };
-        write_log(&runs_dir, &conv_path, &parsed.log, engine).await?;
+        // The transcript lacks the app's result cards: keep the old log's (CF-01).
+        let carried = super::log_carry::with_cards(&conv_path, &id, &parsed.log).await;
+        write_log(&runs_dir, &conv_path, carried.as_deref().unwrap_or(&parsed.log), engine).await?;
         // Re-tally usage from the now-larger transcript so stats track the turns
         // added outside Puppeteer. created_at = the last message's time.
         let created_at = activity_at(&parsed, file);

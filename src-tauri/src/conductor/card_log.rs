@@ -122,4 +122,73 @@ mod tests {
         assert!(!settle_exit(&db, "c-late-card").await, "settled once");
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// A rebuild from the transcript keeps the cards (CF-01), so the exit
+    /// finds them all in the file and adds none.
+    #[tokio::test]
+    async fn a_rebuilt_log_keeps_its_cards_so_the_exit_adds_none() {
+        use serde_json::json;
+        /// Removes the test's files even when an assert fails.
+        struct Cleanup(Vec<std::path::PathBuf>);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                for p in &self.0 {
+                    let _ = std::fs::remove_file(p);
+                    let _ = std::fs::remove_dir_all(p);
+                }
+            }
+        }
+        let dir = std::env::temp_dir().join(format!("puppeteer-card-rebuild-{}", uuid::Uuid::new_v4()));
+        let mut cleanup = Cleanup(vec![dir.clone()]);
+        let cwd = dir.join("proj").to_string_lossy().to_string();
+        std::fs::create_dir_all(&cwd).unwrap();
+        let nudge = |n: u8| format!("[session] A worker you spawned has finished its turn. #{n}");
+        let user = |t: &str| json!({"type": "user", "cwd": cwd, "message": {"role": "user", "content": t}}).to_string();
+        let reply = |t: &str| {
+            json!({"type": "assistant", "cwd": cwd, "message": {"role": "assistant", "content": [{"type": "text", "text": t}]}})
+                .to_string()
+        };
+        let transcript = dir.join("s1.jsonl");
+        let turns = [user(&nudge(1)), reply("one"), user(&nudge(2)), reply("two")];
+        std::fs::write(&transcript, turns.map(|l| l + "\n").concat()).unwrap();
+
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p', 'proj', ?, '2026-01-01')")
+            .bind(&cwd)
+            .execute(&db)
+            .await
+            .unwrap();
+        let run = format!("c-rebuilt-{}", uuid::Uuid::new_v4());
+        sqlx::query("INSERT INTO runs (id, project_id, type, engine, status, session_id, transcript_synced_size, created_at) VALUES (?, 'p', 'session', 'claude', 'done', 's1', 1, '2026-01-01')")
+            .bind(&run)
+            .execute(&db)
+            .await
+            .unwrap();
+        let cards = [
+            "{\"type\":\"_puppeteer_worker_results\",\"workers\":[{\"id\":\"w-a\"}]}\n",
+            "{\"type\":\"_puppeteer_worker_results\",\"workers\":[{\"id\":\"w-b\"}],\"nudge\":false}\n",
+        ];
+        let runs_dir = crate::data_root::get().runs_dir(&cwd);
+        std::fs::create_dir_all(&runs_dir).unwrap();
+        let log = runs_dir.join(format!("{run}.log"));
+        cleanup.0.push(log.clone());
+        let old = format!("{}\n{}{}\n{}\n{}", user(&nudge(1)), cards[0], reply("one"), user(&nudge(2)), cards[1]);
+        std::fs::write(&log, old).unwrap();
+        for card in cards {
+            noted(&run, card.to_string());
+        }
+
+        let synced = crate::commands::sessions::upsert_session_run_core(
+            &db, "p", "proj", &cwd, &cwd, "s1", "claude", &transcript,
+            crate::commands::sessions::parse_transcript, false, false,
+        )
+        .await
+        .unwrap();
+        assert!(matches!(synced, crate::commands::sessions::SyncOutcome::Updated(_)));
+        let rebuilt = std::fs::read_to_string(&log).unwrap();
+        assert!(!settle_exit(&db, &run).await, "every card is already in the file");
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), rebuilt);
+        assert_eq!((rebuilt.matches("w-a").count(), rebuilt.matches("w-b").count()), (1, 1), "{rebuilt}");
+    }
 }
