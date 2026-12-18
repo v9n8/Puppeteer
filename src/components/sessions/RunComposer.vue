@@ -13,7 +13,7 @@ import CapturePicker from '@/components/CapturePicker.vue'
 import TodoChecklistPicker from '@/components/TodoChecklistPicker.vue'
 import RunAttentionBanner from '@/components/RunAttentionBanner.vue'
 import { Button, InfoTip } from '@/components/ui'
-import { WIDE_CHIPS_FROM as WIDE_FALLBACK, hideOptionalChips } from '@/lib/composerChipLayout'
+import { COMPACT_CHIPS_BELOW, hideOptionalChips } from '@/lib/composerChipLayout'
 import { draftQuoteLink, type DraftQuoteLink } from '@/lib/quote'
 import ComposerQuoteBlock from './ComposerQuoteBlock.vue'
 import ComposerMentionOverlay from './ComposerMentionOverlay.vue'
@@ -57,33 +57,55 @@ watch(slashIndex, async (i) => {
 })
 
 // Effort and Response style fold into Run options when the Session pane is
-// narrow (V3-34). The composer spans the pane, so its own width is the pane's,
-// whatever the sidebar or a split view takes.
+// narrow (V3-34) or the full toolbar row does not fit (lib/composerChipLayout).
+// The composer spans the pane, so its own width is the pane's, whatever the
+// sidebar or a split view takes. Before the first measurement assume the floor
+// is met, so the first layout is the full one and gets measured.
 const composerRoot = ref<HTMLElement | null>(null)
-const paneWidth = ref(WIDE_FALLBACK)
+const paneWidth = ref(COMPACT_CHIPS_BELOW)
 let paneObserver: ResizeObserver | null = null
-// The pane width the full toolbar needed when it last overflowed; below it the
-// chips stay folded. Measured because a checklist, a long account name or the
-// Vietnamese labels need more than the fixed widths allow, and the chips then
-// squeezed into each other (seen with the agents panel open).
 const toolbarRow = ref<HTMLElement | null>(null)
 const toolbarStart = ref<HTMLElement | null>(null)
 const toolbarEnd = ref<HTMLElement | null>(null)
-const fullChipsNeed = ref(0)
+const rowWidth = ref(0)
+const rowGap = ref(0)
+const endNow = ref(0)
+// The start group's full width. Read directly while it is laid out full; while
+// folded it is the folded width plus what folding saved (sampled on the first
+// folded layout after a full one), so a chip that comes or goes while folded
+// (cache expiry hides when a turn starts) still moves the estimate.
+const startFull = ref(0)
+let foldSaving: number | null = null
 function measureToolbar() {
   const row = toolbarRow.value
-  if (!row || compactChips.value) return
-  const over = row.scrollWidth - row.clientWidth
-  if (over > 0) fullChipsNeed.value = paneWidth.value + over
+  const start = toolbarStart.value
+  const end = toolbarEnd.value
+  if (!row || !start || !end) return
+  const style = getComputedStyle(row)
+  rowWidth.value = row.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0)
+  rowGap.value = parseFloat(style.columnGap) || 0
+  endNow.value = end.getBoundingClientRect().width
+  const startNow = start.getBoundingClientRect().width
+  // The DOM attribute, not the computed: it says which layout was really drawn.
+  if (start.dataset.compact === undefined) {
+    startFull.value = startNow
+    foldSaving = null
+    return
+  }
+  // A folded group squeezed by the row (it is min-w-0) is narrower than its
+  // content: that width says nothing about the chips, keep the estimate.
+  if (!startFull.value || startNow + rowGap.value + endNow.value > rowWidth.value + 0.5) return
+  if (foldSaving === null) foldSaving = startFull.value - startNow
+  startFull.value = startNow + foldSaving
 }
 // Another session has other chips: measure again.
-watch(currentRunId, () => { fullChipsNeed.value = 0 })
+watch(currentRunId, () => { startFull.value = 0; foldSaving = null })
 onMounted(() => {
   const el = composerRoot.value
   if (!el || typeof ResizeObserver === 'undefined') return
   paneWidth.value = el.clientWidth
-  // In the full layout neither toolbar group shrinks, so a chip growing (its
-  // label loaded, a run action shown) resizes a group and re-runs the check.
+  // A chip label loading, a run action shown or hidden, or the pane resizing
+  // resizes one of these, and the row is measured again.
   paneObserver = new ResizeObserver(() => {
     paneWidth.value = el.clientWidth
     measureToolbar()
@@ -95,12 +117,13 @@ const { panel: runSettingsPanel, pos: runSettingsPos } = useRunSettingsPanel(run
 const runSettingsTitle = computed(() =>
   t('run.runSettingsTitle', { engine: [engineBadgeLabel.value, composerModelLabel.value].filter(Boolean).join(' · ') }),
 )
-const compactChips = computed(() =>
-  hideOptionalChips(paneWidth.value, {
-    hasRunActions: currentStatus.value === 'running' || !!editingMessage.value,
-    fullNeeds: fullChipsNeed.value,
-  }),
-)
+const compactChips = computed(() => hideOptionalChips({
+  paneWidth: paneWidth.value,
+  rowWidth: rowWidth.value,
+  startFull: startFull.value,
+  endNow: endNow.value,
+  gap: rowGap.value,
+}))
 
 // A pasted or restored `@path` needs the project file list to show as a chip;
 // the call returns at once when the list is already loaded.
@@ -381,7 +404,12 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
 
         <!-- Footer toolbar: attachments/actions plus compact run settings menu -->
         <div ref="toolbarRow" class="flex items-center gap-1.5 border-t border-border px-2 py-1.5">
-          <div ref="toolbarStart" class="flex items-center gap-1.5" :class="compactChips ? 'min-w-0' : 'shrink-0'">
+          <div
+            ref="toolbarStart"
+            class="flex items-center gap-1.5"
+            :class="compactChips ? 'min-w-0' : 'shrink-0'"
+            :data-compact="compactChips || undefined"
+          >
             <Button
               variant="ghost"
               size="icon"
