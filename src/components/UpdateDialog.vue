@@ -55,6 +55,8 @@ const percent = computed(() => {
 const title = computed(() => {
   if (offer.value) return t('update.dialog.offerTitle', { version: offer.value.version })
   if (mode.value === 'error') return t('update.dialog.errorTitle')
+  // The percent is shown on the progress bar, so the title stays still while it rises.
+  if (state.value.phase === 'downloading') return t('update.phase.downloading', { version: state.value.version })
   return phaseText(state.value, t) ?? ''
 })
 // The line under the title: what the next step does, never more than the state proves.
@@ -208,6 +210,7 @@ onBeforeUnmount(() => {
 
       <!-- Download and install under way. -->
       <div v-if="mode === 'downloading' || mode === 'installing'" class="space-y-2" role="status">
+        <p v-if="percent !== null" class="text-right text-sm tabular-nums text-muted-foreground">{{ percent }}%</p>
         <div
           v-if="percent !== null"
           class="h-1.5 w-full overflow-hidden rounded-full bg-muted"
