@@ -74,6 +74,7 @@ pub mod session_watcher;
 pub mod shell_env;
 pub mod sidecar;
 pub mod sidecar_path;
+pub mod slash_title;
 #[cfg(test)]
 pub(crate) mod stand_in;
 pub mod slow_ops;

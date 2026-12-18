@@ -84,6 +84,8 @@ pub static MODULES: &[Module] = &[
             on("steer"),
             // Flag board (V3-22): the Board screen and its sidebar entry.
             on("board"),
+            // Name a slash-command session with the side-task engine (`runs::slash_title`).
+            on("ai_title"),
         ],
     },
     Module {

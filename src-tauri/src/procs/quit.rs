@@ -332,6 +332,9 @@ pub fn stop_app_sidecars(app: &AppHandle) {
     let mcp_setup = app
         .try_state::<crate::commands::mcp_setup::McpSetupState>()
         .map(|s| s.inner().clone());
+    let slash_title = app
+        .try_state::<crate::runs::slash_title::SlashTitleState>()
+        .map(|s| s.inner().clone());
     tauri::async_runtime::block_on(async move {
         translate.shutdown().await;
         slack.0.shutdown().await;
@@ -340,6 +343,9 @@ pub fn stop_app_sidecars(app: &AppHandle) {
         }
         if let Some(mcp_setup) = mcp_setup {
             mcp_setup.shutdown().await;
+        }
+        if let Some(slash_title) = slash_title {
+            slash_title.shutdown().await;
         }
     });
 }

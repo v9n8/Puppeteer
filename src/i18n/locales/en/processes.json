@@ -19,6 +19,7 @@
     "slack_translate": "Slack translate",
     "handoff_summary": "Handoff summary",
     "mcp_setup": "Add MCP with AI",
+    "session_title": "Session naming",
     "probe": "Model probe",
     "mcp_test": "MCP test",
     "ssh_agent": "ssh-agent",

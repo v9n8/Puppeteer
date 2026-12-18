@@ -55,7 +55,8 @@
       "cross_session_search": "Search across sessions",
       "rewind": "Rewind: snapshot files before each turn",
       "steer": "Steer: send instructions into the running turn",
-      "board": "Board: Sessions in columns by flag, drag a card to change its flag"
+      "board": "Board: Sessions in columns by flag, drag a card to change its flag",
+      "ai_title": "Name a Session started by a slash command with AI"
     },
     "text_tools": {
       "find_in_page": "Find in page",

@@ -53,6 +53,8 @@ pub enum ProcKind {
     HandoffSummary,
     /// One-shot "Add with AI" engine of the MCP screen (`commands::mcp_setup`).
     McpSetup,
+    /// One-shot naming engine of slash-command sessions (`runs::slash_title`).
+    SessionTitle,
     Probe,
     McpTest,
     SshAgent,

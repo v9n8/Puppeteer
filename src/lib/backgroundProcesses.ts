@@ -11,6 +11,7 @@ export type ProcKind =
   | 'slack_translate'
   | 'handoff_summary'
   | 'mcp_setup'
+  | 'session_title'
   | 'probe'
   | 'mcp_test'
   | 'ssh_agent'

@@ -255,6 +255,7 @@ mod tests {
             "sessions.rewind",
             "sessions.steer",
             "sessions.board",
+            "sessions.ai_title",
             "library.agents",
             "library.commands",
             "library.import_external",

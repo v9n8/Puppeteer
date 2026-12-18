@@ -55,7 +55,8 @@
       "cross_session_search": "Tìm xuyên các Session",
       "rewind": "Rewind: chụp file trước mỗi lượt",
       "steer": "Steer: chen chỉ dẫn vào lượt đang chạy",
-      "board": "Board: Session xếp cột theo flag, kéo thẻ để đổi flag"
+      "board": "Board: Session xếp cột theo flag, kéo thẻ để đổi flag",
+      "ai_title": "Đặt tên bằng AI cho Session mở đầu bằng slash Command"
     },
     "text_tools": {
       "find_in_page": "Tìm trong trang",

@@ -20,11 +20,16 @@ fn emit(app: &AppHandle, run_id: &str, title: &str) {
 }
 
 /// After a Claude turn, look for the title written to its transcript without
-/// blocking the sidecar read loop.
+/// blocking the sidecar read loop. A session started by a slash command gets
+/// none from the CLI, so the app names it (`runs::slash_title`).
 pub fn refresh_claude_later(app: &AppHandle, db: &Db, run_id: &str) {
     let (app, db, run_id) = (app.clone(), db.clone(), run_id.to_string());
     tauri::async_runtime::spawn(async move {
-        if let Some(title) = retitle(&db, &run_id).await {
+        let title = match retitle(&db, &run_id).await {
+            Some(title) => Some(title),
+            None => crate::runs::slash_title::name_after_turn(&app, &db, &run_id).await,
+        };
+        if let Some(title) = title {
             emit(&app, &run_id, &title);
         }
     });

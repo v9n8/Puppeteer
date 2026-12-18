@@ -70,6 +70,7 @@ pub fn run() {
         .manage(commands::app_menu::AppMenuState::default())
         .manage(lifecycle::LifecycleState::default())
         .manage(runs::handoff::HandoffState::default())
+        .manage(runs::slash_title::SlashTitleState::default())
         .manage(commands::mcp_setup::McpSetupState::default())
         // Update state for every window; Windows stages the verified package instead of installing.
         .manage(commands::updates::AppUpdateFlow::new(cfg!(windows)))
