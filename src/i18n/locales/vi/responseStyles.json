@@ -1,6 +1,6 @@
 {
   "title": "Phong cách trả lời",
-  "hint": "Phong cách là một đoạn ngắn được thêm vào system prompt của session, để câu trả lời theo một giọng văn hoặc cách trình bày. Mỗi session chọn phong cách riêng; session được resume vẫn giữ phong cách đó.",
+  "hint": "Phong cách là một đoạn ngắn được thêm vào system prompt của session, để câu trả lời theo một giọng văn hoặc cách trình bày. Mỗi session chọn phong cách riêng; session được tiếp tục vẫn giữ phong cách đó.",
   "builtin": {
     "concise": { "name": "Ngắn gọn", "description": "Trả lời trước, chỉ giữ chi tiết cần thiết, không lan man." },
     "explain_junior": { "name": "Giải thích cho junior", "description": "Từ dễ hiểu, giải nghĩa thuật ngữ, có ví dụ cụ thể." },
@@ -25,8 +25,8 @@
   "bodyCount": "{n} / {max}",
   "saved": "Đã lưu phong cách",
   "deleteTitle": "Xóa phong cách này?",
-  "deleteMessage": "Các session đang dùng nó sẽ quay về phong cách mặc định ở lần resume tiếp theo. Nếu nó đang là mặc định cho session mới thì mặc định chuyển về Không dùng.",
-  "deleteSampleMessage": "Các session đang dùng nó sẽ quay về phong cách mặc định ở lần resume tiếp theo. Nếu nó đang là mặc định cho session mới thì mặc định chuyển về Không dùng. Bấm Khôi phục phong cách mẫu để thêm lại.",
+  "deleteMessage": "Các session đang dùng nó sẽ quay về phong cách mặc định ở lần tiếp tục tiếp theo. Nếu nó đang là mặc định cho session mới thì mặc định chuyển về Không dùng.",
+  "deleteSampleMessage": "Các session đang dùng nó sẽ quay về phong cách mặc định ở lần tiếp tục tiếp theo. Nếu nó đang là mặc định cho session mới thì mặc định chuyển về Không dùng. Bấm Khôi phục phong cách mẫu để thêm lại.",
   "errors": {
     "nameRequired": "Hãy nhập tên.",
     "nameTooLong": "Tên quá dài (tối đa 80 ký tự).",

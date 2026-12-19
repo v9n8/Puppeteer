@@ -6,7 +6,7 @@
       "active": "Tích hợp sẵn · hoạt động",
       "disabled": "Tích hợp sẵn · đã tắt",
       "description": "Dữ liệu của chính Puppeteer, dưới dạng các tool {tools}: ghi chú, Session cũ (tìm và đọc), Project và repo, cây thư mục và git của Project, Slack thread app đã lưu, thư viện Skills và Rules, VPS và tài khoản cloud được quản lý, dev server, code index, đề xuất lịch chạy và đề xuất MCP server.",
-      "purpose": "Cho AI dùng những gì bạn lưu trong Puppeteer mà không phải dán vào prompt: nhớ lại một Session trước, ghi note, tra một rule, chạy lệnh trên server được quản lý.",
+      "purpose": "Cho AI dùng những gì bạn lưu trong Puppeteer mà không phải dán vào prompt: nhớ lại một Session trước, ghi chú, tra một rule, chạy lệnh trên server được quản lý.",
       "settings": "Cài đặt Google",
       "needsClient": "Tích hợp sẵn · cần OAuth client",
       "noAccount": "Tích hợp sẵn · chưa có tài khoản",
@@ -109,7 +109,7 @@
     "source": "Nguồn",
     "sourceBuiltin": "Do app tự thêm sẵn — không phải server bạn tạo, cũng không đồng bộ từ Claude Code hay Codex.",
     "purpose": "Mục đích",
-    "tools": "Tools",
+    "tools": "Tool",
     "builtinHint": "Được chèn khi khởi chạy run, không lưu như một server — có thể tắt nhưng không xoá được.",
     "perProjectHint": "Tắt riêng cho từng Project trong tab MCP của Project đó. Khi tắt ở đây thì mọi Project đều tắt. Có hiệu lực từ run kế tiếp.",
     "command": "Lệnh",
@@ -230,16 +230,16 @@
       "unknown": "không rõ"
     },
     "conflict": {
-      "C1": "Cùng login với global",
-      "C2": "Cùng login với tài khoản khác",
+      "C1": "Cùng đăng nhập với global",
+      "C2": "Cùng đăng nhập với tài khoản khác",
       "C3": "Trùng tên",
-      "C4": "Không rõ login"
+      "C4": "Không rõ đăng nhập"
     },
     "conflictTitle": {
-      "C1": "Profile này và {others} là cùng một login claude.ai. Mỗi bên giữ connector và công tắc riêng; không gộp gì cả.",
-      "C2": "Tài khoản này và {others} là cùng một login claude.ai. Mỗi bên giữ connector và công tắc riêng; không gộp gì cả.",
+      "C1": "Profile này và {others} là cùng một đăng nhập claude.ai. Mỗi bên giữ connector và công tắc riêng; không gộp gì cả.",
+      "C2": "Tài khoản này và {others} là cùng một đăng nhập claude.ai. Mỗi bên giữ connector và công tắc riêng; không gộp gì cả.",
       "C3": "Đã có MCP server khác tên {key}: các run sẽ bỏ connector này ra. Hãy đổi tên một trong hai.",
-      "C4": "Không đọc được login claude.ai của profile này, nên không kiểm tra được login trùng."
+      "C4": "Không đọc được đăng nhập claude.ai của profile này, nên không kiểm tra được đăng nhập trùng."
     }
   },
   "tabs": {

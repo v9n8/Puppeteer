@@ -6,8 +6,8 @@
   "time": "Giờ",
   "statuses": {
     "todo": "To do",
-    "in_progress": "In progress",
-    "done": "Done",
+    "in_progress": "Đang làm",
+    "done": "Xong",
     "none": "Không"
   },
   "priorities": {

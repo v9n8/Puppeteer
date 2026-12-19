@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { findBannedTerms } from '../../../scripts/i18n-glossary.mjs'
+import { findBannedTerms, findEnglishWords } from '../../../scripts/i18n-glossary.mjs'
 
 const GLOSSARY = {
   terms: [
@@ -86,5 +86,47 @@ test('the shipped glossary lists every N4 term and only well-formed entries', ()
   }
   assert.deepEqual(findBannedTerms('phiên bản mới của dự án', glossary, 'x.y'), [
     { word: 'dự án', term: 'Project' },
+  ])
+  for (const e of glossary.english) assert.ok(e.word && e.use, `english entry needs word, use: ${JSON.stringify(e)}`)
+  assert.deepEqual(findEnglishWords('History ({n})', glossary, 'run.archive.tabHistory'), [
+    { word: 'History', use: 'Lịch sử' },
+  ])
+})
+
+const ENGLISH = {
+  english: [
+    { word: 'History', use: 'Lịch sử' },
+    { word: 'Copy', use: 'Sao chép' },
+    { word: 'Login', use: 'Đăng nhập' },
+    { word: 'Calendar', use: 'Lịch', ignore: ['Google Calendar'] },
+  ],
+  allow: [{ key: 'settings.azure.intro', phrase: 'az login', reason: 'CLI command' }],
+}
+
+const findEn = (message, key = 'run.title') => findEnglishWords(message, ENGLISH, key)
+
+test('reports an English UI word with the Vietnamese to use, any case', () => {
+  assert.deepEqual(findEn('History ({n})'), [{ word: 'History', use: 'Lịch sử' }])
+  assert.deepEqual(findEn('Đã copy'), [{ word: 'copy', use: 'Sao chép' }])
+  assert.deepEqual(findEn('Lịch sử ({n}) · Sao chép'), [])
+})
+
+test('skips code, placeholders and words glued to paths, flags or scopes', () => {
+  assert.deepEqual(findEn('Chạy `copy` rồi mở {history}'), [])
+  assert.deepEqual(findEn('Cần quyền channels:history và ~/.copy/x, cờ --login'), [])
+  assert.deepEqual(findEn('Copylink và historyX'), [])
+})
+
+test('an ignore phrase keeps a product name as it is', () => {
+  assert.deepEqual(findEn('Mở trong Google Calendar'), [])
+  assert.deepEqual(findEn('Mở Calendar'), [{ word: 'Calendar', use: 'Lịch' }])
+})
+
+test('an allow entry exempts its phrase only in its own key', () => {
+  const message = 'Chạy az login, rồi Login lại'
+  assert.deepEqual(findEn(message, 'settings.azure.intro'), [{ word: 'Login', use: 'Đăng nhập' }])
+  assert.deepEqual(findEn(message, 'settings.aws.intro'), [
+    { word: 'login', use: 'Đăng nhập' },
+    { word: 'Login', use: 'Đăng nhập' },
   ])
 })

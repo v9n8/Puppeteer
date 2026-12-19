@@ -106,7 +106,7 @@
     "started": "Đã khởi động \"{name}\"",
     "failed": "Dev server: {error}",
     "log": "Xem log",
-    "logEmpty": "(chưa có output)",
+    "logEmpty": "(chưa có kết quả)",
     "logTruncated": "Chỉ hiện phần cuối của log."
   },
   "running": {

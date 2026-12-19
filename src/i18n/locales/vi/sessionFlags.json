@@ -27,7 +27,7 @@
   },
   "settings": {
     "title": "Flag chung",
-    "description": "Nhãn màu bạn tự đặt để đánh dấu Session (mỗi Session một flag), hiện trên dòng History và dùng để lọc.",
+    "description": "Nhãn màu bạn tự đặt để đánh dấu Session (mỗi Session một flag), hiện trên dòng Lịch sử và dùng để lọc.",
     "note": "Project nào cũng dùng được các flag này. Flag riêng của Project và flag chung mà Project ẩn nằm ở {link}.",
     "projectLink": "Project › Flag",
     "add": "Thêm flag",

@@ -63,7 +63,7 @@
       "selection": {
         "quote": "Quote đoạn đã chọn vào ô chat",
         "translate": "Dịch đoạn đã chọn",
-        "copy_md": "Copy đoạn chọn dạng Markdown",
+        "copy_md": "Sao chép đoạn chọn dạng Markdown",
         "save_note": "Lưu đoạn chọn thành ghi chú"
       }
     },

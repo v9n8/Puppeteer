@@ -279,7 +279,7 @@ test('purpose: none for a call Puppeteer cannot name', () => {
 })
 
 test('headline: Puppeteer label first, then the agent purpose, then the action', () => {
-  assert.deepEqual(headline('vi', 'Chuyển item sang Done', 'gh', ...PROJECT_ITEM), { text: 'Sửa item trên Project', source: 'label' })
+  assert.deepEqual(headline('vi', 'Chuyển item sang Done', 'gh', ...PROJECT_ITEM), { text: 'Sửa mục trên Project', source: 'label' })
   assert.deepEqual(headline('vi', 'Đổi tên repo\nrồi báo lại', 'gh', 'api', '-X', 'PATCH', 'repos/o/r'), { text: 'Đổi tên repo', source: 'purpose' })
   assert.deepEqual(headline('vi', '  ', 'gh', 'api', '-X', 'PATCH', 'repos/o/r'), { text: 'Ghi qua GitHub API', source: 'action' })
   assert.deepEqual(headline('en', null, 'gh', 'pr', 'comment', '5'), { text: 'Comment on PR #5', source: 'label' })

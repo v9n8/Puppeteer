@@ -2,7 +2,7 @@
   "kept": "Giữ lại {n}",
   "about": "khoảng {size}",
   "cleanNow": "Dọn ngay",
-  "compact": "Thu gọn database",
+  "compact": "Thu gọn cơ sở dữ liệu",
   "category": {
     "app_logs": {
       "label": "Log của app",
@@ -37,8 +37,8 @@
       "description": "Thư mục các tài khoản Codex được quản lý. Chỉ để xem."
     },
     "database": {
-      "label": "Database",
-      "description": "Database của Puppeteer. Thu gọn để lấy lại chỗ của các dòng đã xoá."
+      "label": "Cơ sở dữ liệu",
+      "description": "Cơ sở dữ liệu của Puppeteer. Thu gọn để lấy lại chỗ của các dòng đã xoá."
     }
   },
   "dialog": {
@@ -62,8 +62,8 @@
   "failed": "Dọn thất bại: {error}",
   "previewFailed": "Không tìm được file cũ: {error}",
   "compactConfirm": {
-    "title": "Thu gọn database",
-    "message": "Ghi lại database để lấy lại chỗ của các dòng đã xoá? Việc này có thể mất vài giây và cần chỗ trống trên ổ cỡ bằng database.",
+    "title": "Thu gọn cơ sở dữ liệu",
+    "message": "Ghi lại cơ sở dữ liệu để lấy lại chỗ của các dòng đã xoá? Việc này có thể mất vài giây và cần chỗ trống trên ổ cỡ bằng cơ sở dữ liệu.",
     "confirm": "Thu gọn"
   },
   "compactDone": "Đã thu gọn database: {before} → {after}.",
@@ -73,7 +73,7 @@
   "settings": {
     "title": "Dung lượng",
     "days": "Dọn file cũ hơn (ngày)",
-    "daysHint": "Log cũ, đoạn dán, worktree đã xong, tài khoản đã xoá, transcript kiểm tra model và Thùng rác được tự dọn mỗi ngày một lần. 0 là tắt tự dọn. Session trong History không bao giờ bị dọn. Chỉ áp dụng cho máy này.",
+    "daysHint": "Log cũ, đoạn dán, worktree đã xong, tài khoản đã xoá, transcript kiểm tra model và Thùng rác được tự dọn mỗi ngày một lần. 0 là tắt tự dọn. Session trong Lịch sử không bao giờ bị dọn. Chỉ áp dụng cho máy này.",
     "range": "0 = tắt, hoặc 7–3650 ngày. Mặc định 30.",
     "invalid": "Dùng 0 (tắt) hoặc một số từ 7 đến 3650. Giá trị khác sẽ dùng mặc định 30 ngày.",
     "off": "Tự dọn đang tắt (đặt 0 ở đây, hoặc tắt trong Tính năng). Nút Dọn ngay ở trang Thống kê vẫn dùng được.",
@@ -87,7 +87,7 @@
     },
     "openStats": "Xem cái gì đang chiếm chỗ ở trang Thống kê",
     "archiveDays": "Lưu trữ Session không hoạt động quá (ngày)",
-    "archiveDaysHint": "Mỗi ngày một lần, Session đã xong mà không có hoạt động quá số ngày này được chuyển vào mục Đã lưu trữ của History. Session đã ghim, đã khoá hoặc đang chạy được giữ nguyên; conductor đi cùng các worker của nó. Session bị giữ lại hôm đó sẽ không tự được lưu trữ về sau: hãy lưu trữ thủ công. Không xoá gì: có thể bỏ lưu trữ bất cứ lúc nào, và gửi tin mới sẽ đưa Session trở lại. Session bạn tự bỏ lưu trữ sẽ ở lại History cho tới khi được dùng lại. Chỉ áp dụng cho máy này.",
+    "archiveDaysHint": "Mỗi ngày một lần, Session đã xong mà không có hoạt động quá số ngày này được chuyển vào mục Đã lưu trữ của Lịch sử. Session đã ghim, đã khoá hoặc đang chạy được giữ nguyên; conductor đi cùng các worker của nó. Session bị giữ lại hôm đó sẽ không tự được lưu trữ về sau: hãy lưu trữ thủ công. Không xoá gì: có thể bỏ lưu trữ bất cứ lúc nào, và gửi tin mới sẽ đưa Session trở lại. Session bạn tự bỏ lưu trữ sẽ ở lại Lịch sử cho tới khi được dùng lại. Chỉ áp dụng cho máy này.",
     "archiveRange": "0 = tắt (mặc định), hoặc 7–3650 ngày.",
     "archiveInvalid": "Dùng 0 (tắt) hoặc một số từ 7 đến 3650. Giá trị khác sẽ giữ tự lưu trữ ở trạng thái tắt."
   },
@@ -114,7 +114,7 @@
     "group": {
       "sessions": {
         "label": "Session",
-        "description": "Các Session trong History khớp bộ lọc, cùng mọi thứ chúng sở hữu. Dọn sẽ chuyển chúng vào Thùng rác."
+        "description": "Các Session trong Lịch sử khớp bộ lọc, cùng mọi thứ chúng sở hữu. Dọn sẽ chuyển chúng vào Thùng rác."
       },
       "not_linked": {
         "label": "Không gắn với Session",
@@ -131,11 +131,11 @@
         "description": "Session Codex trong History: rollout, log chạy, tệp đính kèm, file task."
       },
       "claude_unlinked": {
-        "label": "Transcript Claude CLI không có trong History",
+        "label": "Transcript Claude CLI không có trong Lịch sử",
         "description": "Transcript Claude CLI không Session nào trỏ tới, trong ~/.claude và mọi tài khoản được quản lý."
       },
       "codex_unlinked": {
-        "label": "Rollout Codex CLI không có trong History",
+        "label": "Rollout Codex CLI không có trong Lịch sử",
         "description": "Rollout Codex không Session nào trỏ tới, trong ~/.codex và mọi tài khoản Codex."
       },
       "orphan_attachments": {
@@ -163,8 +163,8 @@
         "description": "Session trong Thùng rác, tính tuổi từ lúc bị chuyển vào. Dọn sẽ xoá hẳn chúng."
       },
       "database": {
-        "label": "Database",
-        "description": "Database của Puppeteer. Thu gọn để lấy lại chỗ của các dòng đã xoá."
+        "label": "Cơ sở dữ liệu",
+        "description": "Cơ sở dữ liệu của Puppeteer. Thu gọn để lấy lại chỗ của các dòng đã xoá."
       },
       "account_other": {
         "label": "Cài đặt và cache của tài khoản Claude",
@@ -236,7 +236,7 @@
   },
   "viewOnly": {
     "title": "Chỉ xem — không theo bộ lọc",
-    "note": "Dữ liệu tab này không dọn, đo trên toàn ổ đĩa, không theo bộ lọc. Thu gọn database lấy lại chỗ của các dòng đã xoá. Dọn ngay xoá mọi thứ không còn gì dùng tới, bất kể cũ hay mới và không theo bộ lọc (tự dọn ở Cài đặt › Dung lượng vẫn theo số ngày).",
+    "note": "Dữ liệu tab này không dọn, đo trên toàn ổ đĩa, không theo bộ lọc. Thu gọn cơ sở dữ liệu lấy lại chỗ của các dòng đã xoá. Dọn ngay xoá mọi thứ không còn gì dùng tới, bất kể cũ hay mới và không theo bộ lọc (tự dọn ở Cài đặt › Dung lượng vẫn theo số ngày).",
     "cleanNowHint": "Xoá mọi thứ không còn gì dùng tới, bất kể cũ hay mới: không giới hạn theo bộ lọc ở trên.",
     "freed": "Giải phóng",
     "modified": "Thay đổi lần cuối",

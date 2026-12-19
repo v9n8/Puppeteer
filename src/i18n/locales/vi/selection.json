@@ -10,7 +10,7 @@
   },
   "translate": "Dịch",
   "translateTitle": "Dịch đoạn đã chọn",
-  "copyMd": "Copy MD",
+  "copyMd": "Sao chép MD",
   "copyMdTitle": "Sao chép đoạn đã chọn dưới dạng Markdown",
   "copyMdDone": "Đã sao chép dạng Markdown",
   "copyMdFailed": "Không sao chép được: {error}",

@@ -58,3 +58,35 @@ export function findBannedTerms(message, glossary, key) {
   }
   return hits
 }
+
+// An English word glued to these is code, not prose: a path (`~/.claude`), a CLI
+// flag (`-json`), a scope (`channels:history`) or a placeholder (`{note}`).
+const EN_EDGE = `(?:${WORD_CHAR}|[-:./\`{}@~\\\\])`
+
+/**
+ * The English UI words in one vi message that must be translated, as
+ * `{ word, use }` where `use` is the Vietnamese to write instead. Words inside
+ * `code` or {placeholders} never count; an entry's `ignore` phrases and the
+ * message's `allow` phrases mask their span first, longest first.
+ */
+export function findEnglishWords(message, glossary, key) {
+  let text = message.normalize('NFC').replace(/`[^`]*`|\{[^}]*\}/g, (span) => MASK.repeat(span.length))
+  const list = []
+  for (const { word, use, ignore = [] } of glossary.english ?? []) {
+    list.push({ phrase: word, use })
+    for (const phrase of ignore) list.push({ phrase, use: null })
+  }
+  for (const entry of glossary.allow ?? []) {
+    if (entry.key === key) list.push({ phrase: entry.phrase, use: null })
+  }
+  list.sort((a, b) => b.phrase.length - a.phrase.length || (a.use ? 1 : 0) - (b.use ? 1 : 0))
+  const hits = []
+  for (const { phrase, use } of list) {
+    const pattern = new RegExp(`(?<!${EN_EDGE})${escapeRegExp(phrase)}(?!${EN_EDGE})`, 'giu')
+    text = text.replace(pattern, (match) => {
+      if (use) hits.push({ word: match, use })
+      return MASK.repeat(match.length)
+    })
+  }
+  return hits
+}

@@ -256,7 +256,7 @@ test('D sources (VI): override, invalid values, accounts, exact model, partial o
     // A valid override beats session and catalog, and says so (VI copy).
     await setSetting('context_limit_override', '600000')
     assert.deepEqual(chip(d), { text: '112.7k/600k', title: 'Context 112.7k / 600k · 19% · Giới hạn đặt tay', fill: '19%', level: 'ok', dimmed: false })
-    assert.match(await menuText(d), /^Context 112\.7k \/ 600k · 19%Giới hạn đặt tayCảnh báo từ 80% \(Cài đặt › Giới hạn\)\.Compact context$/)
+    assert.match(await menuText(d), /^Context 112\.7k \/ 600k · 19%Giới hạn đặt tayCảnh báo từ 80% \(Cài đặt › Giới hạn\)\.Nén Context$/)
     // Clear and unsupported override values restore the session limit.
     for (const value of ['', '0', '-5', '1.5', 'abc', 'Infinity']) {
       await setSetting('context_limit_override', value)

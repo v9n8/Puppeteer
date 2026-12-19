@@ -37,7 +37,7 @@
     "saveChangesShortcut": "Lưu thay đổi ({key})"
   },
   "tree": {
-    "explorer": "Explorer",
+    "explorer": "Cây thư mục",
     "newFile": "Tệp mới",
     "newFolder": "Thư mục mới",
     "collapseAll": "Thu gọn tất cả",
@@ -78,7 +78,7 @@
     "copyContent": "Chép nội dung",
     "openInDefaultApp": "Mở bằng ứng dụng mặc định",
     "toastContentCopied": "Đã chép nội dung",
-    "revealInExplorer": "Hiện trong Explorer",
+    "revealInExplorer": "Hiện trong File Explorer",
     "revealInFolder": "Mở thư mục chứa"
   },
   "compare": {

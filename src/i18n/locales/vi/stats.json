@@ -31,7 +31,7 @@
   "plan": {
     "claudeTitle": "Sử dụng gói (thuê bao Claude)",
     "claudeDescPrefix": "Mức sử dụng",
-    "claudeDescSuffix": "và thời điểm reset của tài khoản, đọc trực tiếp từ dữ liệu",
+    "claudeDescSuffix": "và thời điểm làm mới của tài khoản, đọc trực tiếp từ dữ liệu",
     "claudeDescEnd": "của Claude trong lúc chạy.",
     "codexTitle": "Sử dụng gói (thuê bao Codex)",
     "codexDescPrefix": "Mức sử dụng rate-limit",
@@ -46,12 +46,12 @@
     "windowSevenDayOpus": "Tuần này (Opus)",
     "windowSevenDaySonnet": "Tuần này (Sonnet)",
     "windowCodexWeek": "Tuần này",
-    "resetsSoon": "sắp reset",
-    "resetsInDaysHours": "reset sau {days}d {hours}h",
-    "resetsInDays": "reset sau {days}d",
-    "resetsInHoursMinutes": "reset sau {hours}h {minutes}m",
-    "resetsInHours": "reset sau {hours}h",
-    "resetsInMinutes": "reset sau {minutes}m",
+    "resetsSoon": "sắp làm mới",
+    "resetsInDaysHours": "làm mới sau {days}d {hours}h",
+    "resetsInDays": "làm mới sau {days}d",
+    "resetsInHoursMinutes": "làm mới sau {hours}h {minutes}m",
+    "resetsInHours": "làm mới sau {hours}h",
+    "resetsInMinutes": "làm mới sau {minutes}m",
     "emptyAccount": "Chưa ghi nhận mức sử dụng gói cho tài khoản này — hãy chạy một tác vụ Claude bằng tài khoản này."
   },
   "empty": {

@@ -3,12 +3,12 @@
     "unchangedLines": "⋯ {count} dòng không đổi"
   },
   "budget": {
-    "resetsSoon": "sắp reset",
+    "resetsSoon": "sắp làm mới",
     "agoMins": "{minutes}p trước",
     "agoHoursMins": "{hours}g {minutes}p trước",
     "agoHours": "{hours}g trước",
     "agoDays": "{days}n trước",
-    "refreshFailedReason": "refresh thất bại: {error}",
+    "refreshFailedReason": "làm mới thất bại: {error}",
     "refreshUsage": "Làm mới mức dùng plan {label}",
     "refreshUsageTitle": "Làm mới mức dùng plan {label} ngay",
     "window5h": "cửa sổ 5h",
@@ -21,7 +21,7 @@
       "seven_day_opus": "Tuần (Opus)",
       "seven_day_sonnet": "Tuần (Sonnet)"
     },
-    "windowReset": "đã reset; cập nhật ở lần chạy tới",
+    "windowReset": "đã làm mới; cập nhật ở lần chạy tới",
     "updated": "Cập nhật {ago}",
     "usage": {
       "title": "Mức dùng plan",
@@ -59,7 +59,7 @@
     "retry": "Thử lại",
     "failed": "Không dịch được: {error}",
     "empty": "Chưa có bản dịch.",
-    "copied": "Đã copy",
+    "copied": "Đã sao chép",
     "copy": "Sao chép bản dịch"
   },
   "mentionedFiles": {

@@ -218,7 +218,7 @@ test('D Claude settings (VI): override set/clear/invalid, warn 30/36, full windo
     await settle()
   }
   const vi = (used, limit, pct, source) =>
-    [`Context ${used} / ${limit} (${pct}%) — bấm để compact`, source].filter(Boolean).join(' · ')
+    [`Context ${used} / ${limit} (${pct}%) — bấm để nén`, source].filter(Boolean).join(' · ')
   try {
     assert.equal(chip(d).title, vi('142.2k', '400k', 36))
     await setSetting('context_limit_override', '300000')

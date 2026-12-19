@@ -5,7 +5,7 @@
   "choose": "Chọn",
   "dismiss": "Bỏ qua",
   "workers": "{n} worker | {n} worker",
-  "mode": "sẽ tiếp tục ở mode {mode}",
+  "mode": "sẽ tiếp tục ở chế độ {mode}",
   "resumeFailed": "Không tiếp tục được",
   "failed": "Có lỗi: {error}",
   "pick": {
