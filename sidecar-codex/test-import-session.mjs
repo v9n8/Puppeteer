@@ -26,7 +26,9 @@ function runSidecar(name, env) {
     'PUPPETEER_FIXTURE_CODEX', 'PUPPETEER_FIXTURE_IMPORT', 'PUPPETEER_CODEX_IMPORT_SESSION', 'PUPPETEER_CODEX_NO_TOOLS',
   ]) delete childEnv[k]
   const importEnv = env.noImport ? {} : { PUPPETEER_CODEX_IMPORT_SESSION: session }
+  const waitMs = env.waitMs ?? 1500
   delete env.noImport
+  delete env.waitMs
   return new Promise((resolve) => {
     const child = spawn('node', [join(here, 'index.mjs')], {
       cwd: work,
@@ -58,7 +60,7 @@ function runSidecar(name, env) {
         ? readFileSync(rpcOut, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l))
         : []
       resolve({ methods: rpc.map((r) => r.method).filter((m) => m !== 'config/read'), rpc, init, logs, session })
-    }, 1500)
+    }, waitMs)
   })
 }
 
@@ -84,7 +86,9 @@ const c = await runSidecar('none', { PUPPETEER_FIXTURE_IMPORT: 'none' })
 const noRecordOk = c.methods.join(',') === 'externalAgentConfig/import,thread/start,turn/start' && warned(c)
 const d = await runSidecar('unknown', { PUPPETEER_FIXTURE_IMPORT: 'unknown' })
 const unknownOk = d.methods.join(',') === 'externalAgentConfig/import,thread/start,turn/start' && warned(d)
-const e = await runSidecar('silent', { PUPPETEER_FIXTURE_IMPORT: 'silent', PUPPETEER_CODEX_RPC_TIMEOUT_SCALE: '0.002' })
+// Scaled to 0.01, not lower: initialize shrinks with it, and below ~300 ms a
+// slow Windows runner times it out before the import is even sent.
+const e = await runSidecar('silent', { PUPPETEER_FIXTURE_IMPORT: 'silent', PUPPETEER_CODEX_RPC_TIMEOUT_SCALE: '0.01', waitMs: 4000 })
 const silentOk = e.methods.join(',') === 'externalAgentConfig/import,thread/start,turn/start' && warned(e)
 
 // Without the env, on a resume, or in a side task: no import.
