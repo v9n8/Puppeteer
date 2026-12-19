@@ -1,5 +1,6 @@
 // Unit tests for the unread views of UX-107: the number on each project tab,
-// History's "Unread" filter, the palette's "next unread session", marking by hand.
+// the tint of an unread History row (UX-170), the palette's "next unread
+// session", marking by hand.
 // The rule itself (what counts as unread) is lib/unseenRuns, tested in
 // unseenRuns.test.mjs.
 // Run: node --test src/lib/__tests__/unreadViews.test.mjs
@@ -9,7 +10,7 @@ import { readFileSync } from 'node:fs'
 
 const SRC = new URL('../../', import.meta.url).pathname
 const read = (file) => readFileSync(SRC + file, 'utf8')
-const { filterUnseen, nextUnseenRunId, unseenCountsByProject, unseenRunIds } = await import(SRC + 'lib/unseenRuns.ts')
+const { nextUnseenRunId, unseenCountsByProject, unseenRunIds } = await import(SRC + 'lib/unseenRuns.ts')
 
 const live = (runId, o = {}) => ({ runId, status: 'done', permissionQueue: [], ...o })
 const sessions = (...list) => new Map(list.map((s) => [s.runId, s]))
@@ -53,20 +54,11 @@ test('two sessions read at the same instant come in a fixed order', () => {
   assert.equal(nextUnseenRunId(['b', 'a'], unreadAt), 'a')
 })
 
-test('the Unread filter keeps unread rows, and the row open now', () => {
-  const runs = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
-  assert.deepEqual(filterUnseen(runs, new Set(['c']), null).map((r) => r.id), ['c'])
-  assert.deepEqual(filterUnseen(runs, new Set(['c']), 'a').map((r) => r.id), ['a', 'c'], 'reading it must not pull its row away')
-  assert.deepEqual(filterUnseen(runs, new Set(), null), [])
-})
-
-test('the backend lists unread runs of every project, and marks a whole project read', () => {
+test('the backend lists unread runs of every project', () => {
   const lib = read('../src-tauri/src/handlers.rs')
   assert.match(lib, /runs::unread::list_unread_runs,/)
-  assert.match(lib, /runs::unread::mark_project_runs_read,/)
   const store = read('stores/unreadRuns.ts')
   assert.match(store, /invoke<UnreadRun\[\]>\('list_unread_runs'\)/)
-  assert.match(store, /invoke\('mark_project_runs_read', \{ projectId \}\)/)
   assert.match(store, /listen\('trash:changed'/, 'a trashed or restored run drops out or comes back')
 })
 
@@ -81,23 +73,14 @@ test('the tab, the Dock badge and History read unread runs of projects not loade
   assert.match(read('components/ui/CountPill.vue'), /'border-info bg-info text-info-foreground': tone === 'info'/)
 })
 
-test('History has an Unread filter after the flag filter, and "Mark all as read"', () => {
+test('UX-170: History has no Unread filter; an unread row is tinted instead', () => {
   const rail = read('components/sessions/RunSessionRail.vue')
-  assert.match(rail, /<HistoryArchiveFilter \/>\s*<HistoryUnreadFilter \/>/)
-  const list = read('components/sessions/useRunHistoryList.ts')
-  assert.match(list, /useRunUnreadFilter\(projectId, flagFilteredRuns, currentRunId\)/)
-  assert.match(list, /resetOn: \[sessionSearch, flagFilter, archiveView, unreadOnly, projectId\]/)
-  const filter = read('components/sessions/useRunUnreadFilter.ts')
-  assert.match(filter, /filterUnseen\(runs\.value, unseenIds\.value, currentRunId\.value\)/)
-  const button = read('components/sessions/HistoryUnreadFilter.vue')
-  assert.match(button, /:aria-pressed="unreadOnly"/)
-  assert.match(button, /v-if="unreadOnly && unreadTotal > 0"/)
-  assert.match(button, /@click="markAllRead"/)
-  assert.match(button, /<Mail class="h-3\.5 w-3\.5" aria-hidden="true" \/>/)
-  assert.doesNotMatch(button, /\{\{\s*unreadTotal\s*\}\}/)
-  // The header shows a History icon, not the word.
-  assert.match(rail, /<History class="h-3\.5 w-3\.5" aria-hidden="true" \/>/)
-  assert.doesNotMatch(rail, /\{\{ t\('run\.history'\) \}\}/)
+  assert.doesNotMatch(rail, /HistoryUnreadFilter|unreadOnly|markAllRead/)
+  assert.doesNotMatch(read('components/sessions/useRunHistoryList.ts'), /useRunUnreadFilter|unreadOnly|markAllRead/)
+  assert.doesNotMatch(read('stores/unreadRuns.ts'), /markProjectRead/)
+  // The tint takes the unread dot's colour, and gives way to the open, menu'd or picked row.
+  assert.match(rail, /'bg-info\/10': unseenIds\.has\(run\.id\) && currentRunId !== run\.id && contextMenu\?\.runId !== run\.id && !isSelected\(run\.id\)/)
+  assert.match(read('components/sessions/HistoryUnseenDot.vue'), /bg-info/)
 })
 
 test('a row menu and the bulk bar mark sessions read or unread', () => {
@@ -133,7 +116,8 @@ test('every new label has an English and a Vietnamese text', () => {
   const json = (lang, ns) => JSON.parse(readFileSync(`${SRC}i18n/locales/${lang}/${ns}.json`, 'utf8'))
   for (const lang of ['en', 'vi']) {
     const run = json(lang, 'run').unread
-    for (const k of ['filter', 'markRead', 'markUnread', 'markAllRead', 'empty', 'bulkReadN', 'bulkUnreadN']) assert.ok(run?.[k], `${lang} run.unread.${k}`)
+    for (const k of ['markRead', 'markUnread', 'bulkReadN', 'bulkUnreadN']) assert.ok(run?.[k], `${lang} run.unread.${k}`)
+    for (const k of ['filter', 'markAllRead', 'empty']) assert.equal(run?.[k], undefined, `${lang} run.unread.${k}`)
     assert.ok(json(lang, 'misc').tabs.unread, `${lang} misc.tabs.unread`)
     assert.ok(json(lang, 'palette').nextUnread, `${lang} palette.nextUnread`)
     assert.ok(json(lang, 'palette').noUnread, `${lang} palette.noUnread`)

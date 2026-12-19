@@ -103,11 +103,6 @@ export const useUnreadRunsStore = defineStore('unreadRuns', () => {
     await invoke('set_run_unread', { runId, unread })
   }
 
-  /** "Mark all as read": every unread run of one project. */
-  async function markProjectRead(projectId: string) {
-    await invoke('mark_project_runs_read', { projectId })
-  }
-
   function isHeld(runId: string): boolean {
     return held.has(runId)
   }
@@ -128,5 +123,5 @@ export const useUnreadRunsStore = defineStore('unreadRuns', () => {
   listen('trash:changed', () => { void loadAll() }).catch(() => {})
   void loadAll()
 
-  return { unreadAt, info, isUnread, syncFromList, loadAll, markRead, setUnread, markProjectRead, isHeld, release }
+  return { unreadAt, info, isUnread, syncFromList, loadAll, markRead, setUnread, isHeld, release }
 })

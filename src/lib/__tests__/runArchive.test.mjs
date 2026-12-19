@@ -2,7 +2,7 @@
 // Run: node --test src/lib/__tests__/runArchive.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyArchived, archivedCount, filterByArchive, isArchived } from '../runArchive.ts'
+import { applyArchived, archiveSideCounts, fallbackArchiveView, filterByArchive, isArchived } from '../runArchive.ts'
 
 const runs = [
   { id: 'a' },
@@ -20,9 +20,17 @@ test('the archived view lists only archived sessions, in the given order', () =>
   assert.deepEqual(filterByArchive(runs, 'archived').map((r) => r.id), ['b', 'cond', 'w'])
 })
 
-test('the archived count leaves workers out, like the History rows', () => {
-  assert.equal(archivedCount(runs), 2)
-  assert.equal(archivedCount([]), 0)
+test('the count of each side leaves workers out, like the History rows', () => {
+  assert.deepEqual(archiveSideCounts(runs), { live: 2, archived: 2 })
+  assert.deepEqual(archiveSideCounts([]), { live: 0, archived: 0 })
+})
+
+test('a tab that lost its last session gives way to the other one, if it has some', () => {
+  assert.equal(fallbackArchiveView('archived', { live: 3, archived: 0 }), 'live')
+  assert.equal(fallbackArchiveView('live', { live: 0, archived: 2 }), 'archived')
+  assert.equal(fallbackArchiveView('archived', { live: 3, archived: 1 }), 'archived')
+  // Nothing on either side (a new project, or the list still loading): stay put.
+  assert.equal(fallbackArchiveView('archived', { live: 0, archived: 0 }), 'archived')
 })
 
 test('isArchived reads a missing or null stamp as not archived', () => {

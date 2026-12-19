@@ -6,13 +6,12 @@ import { useI18n } from 'vue-i18n'
 import { runActivityAt } from '@/stores/runs'
 import {
   Clock, MessageSquare, X, ShieldQuestion, MessageCircleQuestion, Pin,
-  Shield, Pencil, Check, FolderTree, MoreHorizontal, Search, Network, Plus, ArrowUpDown,
-  ChevronLeft, ChevronRight, History, RefreshCw,
+  Shield, Pencil, Check, FolderTree, MoreHorizontal, Search, Network, Plus,
+  ChevronLeft, ChevronRight, RefreshCw,
 } from 'lucide-vue-next'
 import RunActionItems from '@/components/RunActionItems.vue'
 import HistoryFlagFilter from '@/components/sessions/HistoryFlagFilter.vue'
-import HistoryArchiveFilter from '@/components/sessions/HistoryArchiveFilter.vue'
-import HistoryUnreadFilter from '@/components/sessions/HistoryUnreadFilter.vue'
+import HistoryViewTabs from '@/components/sessions/HistoryViewTabs.vue'
 import HistoryUnseenDot from '@/components/sessions/HistoryUnseenDot.vue'
 import { useUnseenRunIds } from '@/composables/useUnseenRuns'
 import MultiSelectBar from '@/components/sessions/MultiSelectBar.vue'
@@ -31,13 +30,13 @@ const {
   leftTab, runIsRunning,
   runIcon, runStatusTitle, runWorkerCount, runRefIcon, runRelativeTime,
   runDenseTooltip, runIconColorClass, runAccountLabel, runModelLabel, runStarted,
-  runTimestamp, runTimestampFull, sessionSearch, archiveView, unreadOnly, runFlag, filteredRuns, displayRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
+  runTimestamp, runTimestampFull, sessionSearch, runFlag, filteredRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
   actionsMenuRunId, contextMenu, contextMenuRun, openRowMenu, closeRowMenu, renamingRunId, renameDraft,
   setRenameInputRef, cancelRename, commitRename, runActionProps, runActionHandlers,
   creatingSession, handleNewSession, openFile, sessionRoot,
   selectedCount, isSelected, onRowClick,
 } = session
-const { syncingSessions, canSyncSessions, syncSessions } = useSessionSync(session)
+const { syncingSessions, canSyncSessions, syncTitle, syncSessions } = useSessionSync(session)
 const unseenIds = useUnseenRunIds()
 
 // The tree lists the Project: a click shows that file, even for a worker whose
@@ -81,8 +80,10 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
 
     <!-- Compact top toolbar: one New session button (every session is a
          conductor) and Sync, which mirrors in sessions started outside the
-         app when the automatic mirror missed them. Row density is set in
-         Settings › General. -->
+         app when the automatic mirror missed them and re-sorts History by
+         last activity. It turns primary while a background refresh has left
+         the order stale, and is there for the re-sort alone with both
+         mirrors off. Row density is set in Settings › General. -->
     <div v-show="leftTab === 'session'" class="p-3 border-b border-border">
       <div class="relative flex items-center gap-1.5">
         <Button class="flex-1" :disabled="creatingSession" @click="handleNewSession">
@@ -90,13 +91,14 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
           {{ creatingSession ? t('run.creating') : t('run.newSession') }}
         </Button>
         <Button
-          v-if="canSyncSessions"
+          v-if="canSyncSessions || runsStore.orderStale"
           variant="outline"
           size="icon"
-          class="h-8 w-8 rounded-sm font-normal text-muted-foreground"
+          class="h-8 w-8 rounded-sm font-normal"
+          :class="runsStore.orderStale ? 'text-primary' : 'text-muted-foreground'"
           :disabled="syncingSessions"
-          :title="t('run.syncSessionsTitle')"
-          :aria-label="t('run.syncSessionsTitle')"
+          :title="syncTitle"
+          :aria-label="syncTitle"
           @click="syncSessions"
         >
           <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': syncingSessions }" />
@@ -105,9 +107,10 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
     </div>
 
     <!-- Run history -->
-    <!-- The header (search + title/count + flag filter) is pinned: only the
-         rows below it scroll, so the filter and the bulk action stay
-         reachable no matter how far down the list the user is. -->
+    <!-- The header (search + History/Archive tabs + flag filter) is pinned:
+         only the rows below it scroll, so the filter and the bulk action stay
+         reachable no matter how far down the list the user is. The flag
+         filter sits at the right end, shared by both tabs. -->
     <div v-show="leftTab === 'session'" class="flex-1 min-h-0 flex flex-col" data-run-history>
       <div class="shrink-0 border-b border-border">
         <div v-if="runsStore.runs.length > 0" class="px-2 pt-2.5">
@@ -131,29 +134,11 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
             </Button>
           </div>
         </div>
-        <div class="flex h-10 items-center justify-between gap-2 px-3 pt-2 pb-1 text-muted-foreground">
-          <p
-            class="inline-flex shrink-0 items-center gap-1 text-2xs text-muted-foreground"
-            :title="t('run.history')"
-            :aria-label="t('run.history')"
-          >
-            <History class="h-3.5 w-3.5" aria-hidden="true" />
-            <span v-if="displayRuns.length" class="font-mono">{{ displayRuns.length }}</span>
-          </p>
-          <HistoryFlagFilter />
-          <HistoryArchiveFilter />
-          <HistoryUnreadFilter />
-          <Button
-            v-if="runsStore.orderStale"
-            variant="ghost"
-            size="icon-xs"
-            class="ml-auto shrink-0 text-primary/80 hover:text-primary"
-            :title="t('run.resortSessionsTitle')"
-            :aria-label="t('run.resortSessionsTitle')"
-            @click="runsStore.sortRuns()"
-          >
-            <ArrowUpDown class="h-3.5 w-3.5" />
-          </Button>
+        <div class="flex h-10 items-center gap-2 px-3 pt-2 pb-1 text-muted-foreground">
+          <HistoryViewTabs />
+          <div class="ml-auto flex min-w-0 justify-end">
+            <HistoryFlagFilter />
+          </div>
         </div>
         <!-- Rows picked with ⌘/Ctrl- or Shift-click (CA-25): act on all of them. -->
         <MultiSelectBar v-if="selectedCount > 0" />
@@ -164,7 +149,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
           {{ t('run.noSessionsYet') }}
         </div>
         <div v-else-if="filteredRuns.length === 0" class="px-4 py-6 text-center text-xs text-muted-foreground">
-          {{ archiveView === 'archived' && !sessionSearch ? t('run.archive.empty') : unreadOnly ? t('run.unread.empty') : t('run.noMatchingSessions') }}
+          {{ t('run.noMatchingSessions') }}
         </div>
         <div
           v-else
@@ -182,13 +167,16 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
           <!-- Row layout follows uiLayout.listDensity:
                comfortable = title line + badges/timestamp block,
                compact     = title line (+ relative time) + "account · model",
-               dense       = one line; the rest lives in the row tooltip. -->
+               dense       = one line; the rest lives in the row tooltip.
+               An unread row is tinted in the unread dot's colour; the open,
+               menu'd or picked row keeps its own background. -->
           <button
             class="flex w-full gap-2 text-left px-2 py-1.5 cursor-pointer rounded-sm transition-colors group-hover:bg-accent group-focus-within:bg-accent focus:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
             :class="[
               historyDensity === 'dense' ? 'items-center' : 'items-start',
               { 'bg-accent': currentRunId === run.id || contextMenu?.runId === run.id },
               { 'select-none bg-primary/10 ring-1 ring-inset ring-primary/40': isSelected(run.id) },
+              { 'bg-info/10': unseenIds.has(run.id) && currentRunId !== run.id && contextMenu?.runId !== run.id && !isSelected(run.id) },
             ]"
             :title="historyDensity === 'dense' ? runDenseTooltip(run) : undefined"
             :aria-pressed="selectedCount > 0 ? isSelected(run.id) : undefined"

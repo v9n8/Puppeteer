@@ -1,10 +1,10 @@
-// History's archive side (CA-08): the list leaves archived sessions out, and the
-// "Archived (n)" button turns it into the list of those only. Part of
-// useRunHistoryList: it gets the runs that passed the search and hands back those
-// of the chosen view, before the flag filter.
-import { computed, reactive, type ComputedRef } from 'vue'
+// History's archive side (CA-08, UX-170): the History and Archive tabs. Part of
+// useRunHistoryList: it gets the runs that passed the search and the flag filter
+// (shared by both tabs) and hands back those of the chosen tab. A tab shows only
+// while the project has sessions on its side, whatever the filters keep.
+import { computed, reactive, watch, type ComputedRef } from 'vue'
 import type { RunRecord } from '@/stores/runs'
-import { archivedCount, filterByArchive, type ArchiveView } from '@/lib/runArchive'
+import { archiveSideCounts, fallbackArchiveView, filterByArchive, type ArchiveView } from '@/lib/runArchive'
 import { listenRunUnarchived } from '@/composables/useRunArchiveAction'
 
 /** The view of each project, kept while the app is open, like the flag filter. */
@@ -12,7 +12,8 @@ const viewByProject = reactive(new Map<string, ArchiveView>())
 
 export function useRunArchiveFilter(
   projectId: ComputedRef<string>,
-  searchedRuns: ComputedRef<RunRecord[]>,
+  filteredRuns: ComputedRef<RunRecord[]>,
+  projectRuns: ComputedRef<RunRecord[]>,
 ) {
   // A message sent to an archived session brings it back here too (the main
   // window also listens without a session screen; once per window either way).
@@ -22,8 +23,18 @@ export function useRunArchiveFilter(
     get: () => viewByProject.get(projectId.value) ?? 'live',
     set: (value) => { viewByProject.set(projectId.value, value) },
   })
-  const archivedTotal = computed(() => archivedCount(searchedRuns.value))
-  const archiveFilteredRuns = computed(() => filterByArchive(searchedRuns.value, archiveView.value))
+  /** Sessions on each side before any filter: a tab with none is hidden. */
+  const archiveSides = computed(() => archiveSideCounts(projectRuns.value))
+  /** The number on each tab: what that tab lists under the search and the flag filter. */
+  const archiveTabCounts = computed(() => archiveSideCounts(filteredRuns.value))
+  const archiveFilteredRuns = computed(() => filterByArchive(filteredRuns.value, archiveView.value))
 
-  return { archiveView, archivedTotal, archiveFilteredRuns }
+  // The tab in view lost its last session: move to the other one rather than
+  // leave the user on a hidden, empty tab.
+  watch([archiveView, archiveSides], ([view, sides]) => {
+    const next = fallbackArchiveView(view, sides)
+    if (next !== view) archiveView.value = next
+  }, { immediate: true })
+
+  return { archiveView, archiveSides, archiveTabCounts, archiveFilteredRuns }
 }

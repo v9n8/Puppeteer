@@ -96,18 +96,6 @@ export function nextUnseenRunId(
 }
 
 /**
- * History's "Unread" filter (UX-107): the unseen rows, and the one open now,
- * so reading it does not pull its row out from under the user.
- */
-export function filterUnseen<T extends { id: string }>(
-  runs: readonly T[],
-  ids: { has(id: string): boolean },
-  openRunId: string | null,
-): T[] {
-  return runs.filter((r) => ids.has(r.id) || r.id === openRunId)
-}
-
-/**
  * The run the user is looking at in this window: the one open here, while the
  * window is shown and has the focus. A run open in a hidden window, or behind
  * another app, is not being read.

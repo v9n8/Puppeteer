@@ -11,10 +11,22 @@ test('UX-133: the rail shows Sync beside New session, not the Fetch issue/PR pop
   const rail = read('../../components/sessions/RunSessionRail.vue')
   assert.doesNotMatch(rail, /fetchTriggerEl|fetchPanelEl|fetchOpen|run\.fetchIssuePr|handleFetch/)
   const toolbar = rail.slice(rail.indexOf('t(\'run.newSession\')'), rail.indexOf('<!-- Run history -->'))
-  assert.match(toolbar, /v-if="canSyncSessions"/)
+  assert.match(toolbar, /v-if="canSyncSessions \|\| runsStore\.orderStale"/)
   assert.match(toolbar, /@click="syncSessions"/)
   assert.match(toolbar, /:disabled="syncingSessions"/)
-  assert.match(toolbar, /:aria-label="t\('run\.syncSessionsTitle'\)"/)
+  assert.match(toolbar, /:aria-label="syncTitle"/)
+})
+
+test('UX-170: Sync also re-sorts History, and stands alone for the re-sort with both mirrors off', () => {
+  const rail = read('../../components/sessions/RunSessionRail.vue')
+  const toolbar = rail.slice(rail.indexOf('t(\'run.newSession\')'), rail.indexOf('<!-- Run history -->'))
+  // Primary while a background refresh left the order stale: the cue the old re-sort icon gave.
+  assert.match(toolbar, /:class="runsStore\.orderStale \? 'text-primary' : 'text-muted-foreground'"/)
+  const src = read('../../components/sessions/useSessionSync.ts')
+  assert.match(src, /if \(!canSyncSessions\.value\) \{\s*s\.runsStore\.sortRuns\(\)\s*return\s*\}/)
+  assert.match(src, /\} finally \{\s*s\.runsStore\.sortRuns\(\)/)
+  assert.match(src, /canSyncSessions\.value \? s\.t\('run\.syncSessionsTitle'\) : s\.t\('run\.resortSessionsTitle'\)/)
+  for (const lang of ['en', 'vi']) assert.ok(json(`../../i18n/locales/${lang}/run.json`).resortSessionsTitle, lang)
 })
 
 test('UX-133: Sync reconciles both engines, reports errors and is hidden with both mirrors off', () => {
