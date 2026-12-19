@@ -6,6 +6,27 @@ What changed in each Puppeteer release, newest first. Each line is in English, w
 
 Những gì thay đổi qua từng bản Puppeteer, bản mới nhất ở trên. Mỗi dòng có tiếng Anh, tiếng Việt ở ngay bên dưới.
 
+## 2.6.0 — 2026-12-19
+
+### Improved · Cải thiện
+
+- A Conductor is no longer woken each time an idle worker ends its turn: the worker's card shows right away and the report waits for the Conductor's next turn.
+  - Conductor không còn bị đánh thức mỗi lần một worker đang rảnh kết thúc lượt: thẻ của worker hiện ngay, còn phần báo cáo chờ lượt kế tiếp của Conductor.
+- A Conductor can refer to a worker by the first 8 characters of its id, and gets a hint when the id is wrong instead of a plain refusal.
+  - Conductor có thể gọi một worker bằng 8 ký tự đầu của id, và nhận gợi ý khi gõ sai id thay vì chỉ bị từ chối.
+
+### Changed · Thay đổi
+
+- Rewind now only takes the conversation back and never changes files in your folder. Turns no longer copy changed files in the background, and the old snapshot folder is removed once to free disk space.
+  - Rewind giờ chỉ đưa cuộc trò chuyện quay về, không bao giờ sửa file trong thư mục của bạn. Mỗi lượt không còn ngầm sao chép các file đã đổi, và thư mục snapshot cũ được xoá một lần để giải phóng ổ đĩa.
+
+### Fixed · Đã sửa
+
+- A Conductor's result cards stay in the Session after its log is re-synced, instead of disappearing for good.
+  - Thẻ kết quả của Conductor vẫn còn trong Session sau khi log được đồng bộ lại, không còn biến mất vĩnh viễn.
+- A worker whose start was refused is no longer reported again with an empty card on every later wake.
+  - Worker bị từ chối khởi động không còn bị báo lại kèm thẻ rỗng ở mỗi lần Conductor thức dậy sau đó.
+
 ## 2.5.1 — 2026-12-18
 
 ### Improved · Cải thiện
