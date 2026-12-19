@@ -6,6 +6,20 @@ What changed in each Puppeteer release, newest first. Each line is in English, w
 
 Những gì thay đổi qua từng bản Puppeteer, bản mới nhất ở trên. Mỗi dòng có tiếng Anh, tiếng Việt ở ngay bên dưới.
 
+## 2.6.1 — 2026-12-20
+
+### Improved · Cải thiện
+
+- History and Archived Sessions are now two tabs, with the flag filter fixed at the right. The filter applies to both tabs, and each tab counts only the Sessions it lists.
+  - Lịch sử và Session đã lưu trữ giờ là hai tab, bộ lọc flag nằm cố định ở bên phải. Bộ lọc áp dụng cho cả hai tab, và mỗi tab chỉ đếm những Session nó đang hiện.
+- The Vietnamese interface no longer shows English words left untranslated across many screens.
+  - Giao diện tiếng Việt đã dịch nốt các từ tiếng Anh còn sót ở nhiều màn hình.
+
+### Changed · Thay đổi
+
+- The Unread filter and "Mark all as read" are gone; unread Sessions are tinted in the list instead. The re-sort button is gone too: Sync now also re-sorts History by last activity.
+  - Bộ lọc Chưa đọc và nút "Đánh dấu tất cả đã đọc" đã được bỏ; Session chưa đọc giờ được tô màu ngay trong danh sách. Nút sắp xếp lại cũng bỏ: nút Đồng bộ giờ sắp xếp lại luôn Lịch sử theo hoạt động gần nhất.
+
 ## 2.6.0 — 2026-12-19
 
 ### Improved · Cải thiện
