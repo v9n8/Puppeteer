@@ -10,6 +10,7 @@
 // back when the message is sent.
 import type { ChatDraft, DraftImage } from '@/stores/chatDrafts'
 import { sanitizeDraftQuotes } from './quote.ts'
+import { sanitizePicks, type QueuedPicks } from './queuedPicks.ts'
 
 /**
  * A pasted image of a queued message: a file under the app's paste folder, or
@@ -28,6 +29,11 @@ export interface QueuedMessage {
    * (`withdrawLateSteer`). An edit makes it the user's own message, so it goes.
    */
   steerId?: string
+  /**
+   * The composer's picks when it was queued (UX-172): it goes out with them on
+   * every path. None on items queued before them: those wait for the composer.
+   */
+  picks?: QueuedPicks
 }
 
 /**
@@ -62,10 +68,12 @@ function copyDraft(d: QueuedDraft): QueuedDraft {
   return { text: d.text, images: [...d.images], files: [...d.files], ...(quotes ? { quotes } : {}) }
 }
 
+const picksOf = (picks: QueuedPicks | null | undefined) => (picks ? { picks } : {})
+
 /** Add a draft at the end. An empty draft is not a message, so it is ignored. */
-export function enqueue(q: MessageQueue, id: string, draft: QueuedDraft): MessageQueue {
+export function enqueue(q: MessageQueue, id: string, draft: QueuedDraft, picks?: QueuedPicks | null): MessageQueue {
   if (draftIsEmpty(draft)) return q
-  return { ...q, items: [...q.items, { id, draft: copyDraft(draft) }] }
+  return { ...q, items: [...q.items, { id, draft: copyDraft(draft), ...picksOf(picks) }] }
 }
 
 /** Change a queued message's text. One left with nothing to send is dropped. */
@@ -77,7 +85,7 @@ export function editQueued(q: MessageQueue, id: string, text: string): MessageQu
       continue
     }
     const draft = { ...copyDraft(item.draft), text }
-    if (!draftIsEmpty(draft)) items.push({ id, draft })
+    if (!draftIsEmpty(draft)) items.push({ id, draft, ...picksOf(item.picks) })
   }
   return afterRemoval(q, items)
 }
@@ -114,7 +122,7 @@ export function withdrawLateSteer(q: MessageQueue, steerId: string): { queue: Me
 
 /** `item` holding a copy of steer `steerId` (none: not a steer's copy any more). */
 export function withSteerId(item: QueuedMessage, steerId: string | undefined): QueuedMessage {
-  return steerId ? { id: item.id, draft: item.draft, steerId } : { id: item.id, draft: item.draft }
+  return { id: item.id, draft: item.draft, ...(steerId ? { steerId } : {}), ...picksOf(item.picks) }
 }
 
 /**
@@ -171,9 +179,10 @@ export function onTurnEnd(q: MessageQueue, end: TurnEnd): { queue: MessageQueue;
 
 /**
  * A turn of the run ended, heard app-wide whether or not the run is on screen.
- * Nothing is sent here: a send needs the composer showing the run (its model
- * and permission picks). A successful end marks the queue due; a failed or
- * cancelled one holds it, as `onTurnEnd` would.
+ * Nothing is sent here: a successful end marks the queue due, and the composer
+ * showing the run, else the main window in the background
+ * (`takeBackgroundDue`), sends from that mark once. A failed or cancelled end
+ * holds the queue, as `onTurnEnd` would.
  */
 export function markTurnEnd(q: MessageQueue, status: string): MessageQueue {
   if (!q.items.length || q.hold === 'steer') return q
@@ -191,6 +200,40 @@ export function isDueToSend(q: MessageQueue, busy: boolean): boolean {
 export function sendDue(q: MessageQueue, overBudget: boolean): { queue: MessageQueue; send: QueuedMessage | null } {
   if (!q.due) return { queue: q, send: null }
   return onTurnEnd(q, { status: 'done', overBudget })
+}
+
+/**
+ * Whether the head can go out on `runEngine`: `legacy`, it has no stored picks
+ * (only the composer sends it, with its own); `engine`, it was queued for
+ * another engine (a handoff since), so it must not go out by itself.
+ */
+export function headPicksCheck(q: MessageQueue, runEngine: string): 'legacy' | 'engine' | 'ok' {
+  const picks = q.items[0]?.picks
+  if (!picks) return 'legacy'
+  return picks.engine === runEngine ? 'ok' : 'engine'
+}
+
+/** Hold every message for `hold`; a due mark goes with it. */
+export function holdQueue(q: MessageQueue, hold: QueueHold): MessageQueue {
+  return { items: q.items, hold }
+}
+
+/**
+ * The main window sends a due queue whose run no composer shows (UX-172). A
+ * legacy head waits for the composer, its mark kept; another engine holds the
+ * queue `failed`; a blocked budget holds it `budget`. Else the head is taken,
+ * once: the mark is spent, so the composer's `sendDue` gets nothing after it.
+ */
+export function takeBackgroundDue(
+  q: MessageQueue,
+  end: { runEngine: string; overBudget: boolean },
+): { queue: MessageQueue; send: QueuedMessage | null; outcome: 'none' | 'legacy' | 'engine' | 'budget' | 'send' } {
+  if (!isDueToSend(q, false)) return { queue: q, send: null, outcome: 'none' }
+  const check = headPicksCheck(q, end.runEngine)
+  if (check === 'legacy') return { queue: q, send: null, outcome: 'legacy' }
+  if (check === 'engine') return { queue: holdQueue(q, 'failed'), send: null, outcome: 'engine' }
+  const { queue, send } = sendDue(q, end.overBudget)
+  return { queue, send, outcome: send ? 'send' : 'budget' }
 }
 
 /**
@@ -280,6 +323,34 @@ export async function loadQueuedImages(
   return { images: out, missing }
 }
 
+/** A queued item as it goes out, never sent before (no steer id). */
+export interface QueuedOutgoing {
+  text: string
+  images: DraftImage[]
+  filePaths: string[]
+  quotes: NonNullable<QueuedDraft['quotes']>
+}
+
+/**
+ * The message to send, its saved images read back with `read`. An image whose
+ * file is gone is left out (`missing`); null when nothing is left. The caller
+ * tells about the missing ones once it knows whether the message went.
+ */
+export async function queuedOutgoing(
+  item: QueuedMessage,
+  read: (path: string) => Promise<string>,
+): Promise<{ message: QueuedOutgoing | null; missing: number }> {
+  const loaded = await loadQueuedImages(item.draft.images, read)
+  const message = {
+    text: item.draft.text.trim(),
+    images: loaded.images,
+    filePaths: item.draft.files.map((f) => f.path),
+    quotes: item.draft.quotes ?? [],
+  }
+  const empty = !message.text && !message.images.length && !message.filePaths.length && !message.quotes.length
+  return { message: empty ? null : message, missing: loaded.missing }
+}
+
 /** Read a persisted queue back. Null when nothing usable is left. */
 export function sanitizeQueue(raw: unknown): MessageQueue | null {
   if (!raw || typeof raw !== 'object') return null
@@ -291,7 +362,8 @@ export function sanitizeQueue(raw: unknown): MessageQueue | null {
       if (items.some((i) => i.id === it.id)) continue
       const draft = sanitizeDraft(it.draft)
       if (!draft) continue
-      items.push(typeof it.steerId === 'string' && it.steerId ? { id: it.id, draft, steerId: it.steerId } : { id: it.id, draft })
+      const steerId = typeof it.steerId === 'string' && it.steerId ? { steerId: it.steerId } : {}
+      items.push({ id: it.id, draft, ...steerId, ...picksOf(sanitizePicks(it.picks)) })
     }
   }
   if (!items.length) return null

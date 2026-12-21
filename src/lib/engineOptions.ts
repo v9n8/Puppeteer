@@ -38,6 +38,10 @@ export function permissionModeOptions(t: (key: string) => string): SelectOption[
 // Permission modes the backend accepts (mirrors is_valid_permission_mode).
 const VALID_PERMISSION_MODES = ['default', 'acceptEdits', 'bypassPermissions', 'plan', 'auto', 'dontAsk']
 
+export function isPermissionMode(value: unknown): value is string {
+  return typeof value === 'string' && VALID_PERMISSION_MODES.includes(value)
+}
+
 /**
  * Effective permission mode for a launch, resolved exactly like start_run does
  * for a plain run: the per-run pick, else the global settings default, else

@@ -2,10 +2,12 @@ import { defineStore } from 'pinia'
 import { reactive } from 'vue'
 import {
   dropDue, editQueued, emptyQueue, enqueue as enqueueMessage, markTurnEnd as markTurnEndOf, onTurnEnd, removeQueued,
-  requeue as requeueMessage, sendDue, setQueuedImages, takeQueued, withdrawLateSteer, type MessageQueue, type QueueHold,
+  requeue as requeueMessage, sendDue, setQueuedImages, takeBackgroundDue as takeBackgroundDueOf, takeQueued,
+  withdrawLateSteer, type MessageQueue, type QueueHold,
   type QueuedDraft, type QueuedImage, type QueuedMessage, type TurnEnd,
 } from '@/lib/messageQueue'
 import { createQueueStorage, type QueueBackend } from '@/lib/messageQueueStorage'
+import type { QueuedPicks } from '@/lib/queuedPicks'
 
 /**
  * Messages queued while a turn runs (UX-25), keyed by SESSION (run id) like
@@ -83,8 +85,9 @@ export const useMessageQueueStore = defineStore('messageQueue', () => {
     return queues[runId] ?? emptyQueue()
   }
 
-  function enqueue(runId: string, draft: QueuedDraft) {
-    if (runId) write(runId, enqueueMessage(fresh(runId), newId(), draft))
+  /** `picks`: the composer's, to send it with (UX-172); none makes a legacy item. */
+  function enqueue(runId: string, draft: QueuedDraft, picks?: QueuedPicks | null) {
+    if (runId) write(runId, enqueueMessage(fresh(runId), newId(), draft, picks))
   }
 
   function edit(runId: string, id: string, text: string) {
@@ -139,6 +142,18 @@ export const useMessageQueueStore = defineStore('messageQueue', () => {
   }
 
   /**
+   * No composer shows the run: the main window's take of the message a turn
+   * end left due, in the same one step as `takeDue`, so only one of them gets
+   * it (UX-172). `outcome` says why nothing was taken.
+   */
+  function takeBackgroundDue(runId: string, end: { runEngine: string; overBudget: boolean }) {
+    const q = fresh(runId)
+    const taken = takeBackgroundDueOf(q, end)
+    if (taken.queue !== q) write(runId, taken.queue)
+    return { send: taken.send, outcome: taken.outcome }
+  }
+
+  /**
    * A new launch of the app (not a reload): drop every due mark, so a session
    * restored on screen at launch sends nothing by itself. The main window calls
    * this in setup, before any composer reads the marks.
@@ -157,6 +172,7 @@ export const useMessageQueueStore = defineStore('messageQueue', () => {
   }
 
   return {
-    queues, get, enqueue, edit, remove, take, requeue, setImages, turnEnded, markTurnEnd, takeDue, clearDueMarks, withdrawSteer,
+    queues, get, enqueue, edit, remove, take, requeue, setImages, turnEnded, markTurnEnd, takeDue, takeBackgroundDue,
+    clearDueMarks, withdrawSteer,
   }
 })

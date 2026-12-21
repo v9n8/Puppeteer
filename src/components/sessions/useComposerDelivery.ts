@@ -11,6 +11,7 @@ import type { Ref } from 'vue'
 import { quoteInput, type DraftQuote } from '@/lib/quote'
 import type { SteerAck } from '@/lib/steerReturn'
 import type { ImageAttachment, StreamEntry } from '@/lib/streamEvents'
+import type { QueuedPicks } from '@/lib/queuedPicks'
 
 /** How long a session the backend reports ended may take to tell this window it is done. */
 const ENDED_WAIT_MS = 10_000
@@ -35,8 +36,8 @@ export interface ComposerDeliveryDeps {
   }
   noteSentQuotes(runId: string, quoteSet: string, quotes: readonly DraftQuote[]): void
   loadQuotes(runId: string): unknown
-  /** Bring the ended session back with this composer's picks, ready for the follow-up. */
-  resume(runId: string, prompt: string, runEngine: string, override: boolean): Promise<void>
+  /** Bring the ended session back, ready for the follow-up: with `picks` when given, else this composer's. */
+  resume(runId: string, prompt: string, runEngine: string, override: boolean, picks?: QueuedPicks): Promise<void>
 }
 
 /** One message on its way out, whether typed in the composer or taken from the queue. */
@@ -64,6 +65,8 @@ export interface Delivery {
   /** The message's echo in the live timeline. */
   sent: StreamEntry
   runEngine: string
+  /** A queued message's stored picks (UX-172): its resume uses them, not the composer's. */
+  picks?: QueuedPicks
 }
 
 export function useComposerDelivery(deps: ComposerDeliveryDeps) {
@@ -151,7 +154,7 @@ export function useComposerDelivery(deps: ComposerDeliveryDeps) {
     if (!running) {
       // A refused resume (a model no longer offered, a changed selection) sent
       // nothing: drop the echo, so the caller gives the message back.
-      await deps.resume(id, prompt, msg.runEngine, override).catch((e) => {
+      await deps.resume(id, prompt, msg.runEngine, override, msg.picks).catch((e) => {
         dropEcho(id, sent)
         throw e
       })

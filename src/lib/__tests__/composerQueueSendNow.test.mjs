@@ -60,7 +60,7 @@ const settle = () => new Promise((r) => setTimeout(r, 50))
 
 let n = 0
 /** The composer queue of run-1 with one queued message; `busy` = a turn is running. */
-async function setup({ busy = true, steerOn = true } = {}) {
+async function setup({ busy = true, steerOn = true, picks = null } = {}) {
   stored.clear()
   setActivePinia(createPinia())
   const files = new Map() // saved image path → base64
@@ -89,8 +89,9 @@ async function setup({ busy = true, steerOn = true } = {}) {
     mentionOpen: ref(false), slashOpen: ref(false), followUpInput: ref('fix the test'),
     pendingImages: ref([{ ...png, url: 'blob:x' }]), pendingFiles: ref([{ name: 'a.ts', path: '/repo/a.ts' }]),
     draftQuotes: ref([quote]),
-    sendMessage: async (id, take, steer = false) => { sent.push({ id, steer, message: take() }); return 'sent' },
+    sendMessage: async (id, take, steer = false, sentWith) => { sent.push({ id, steer, message: take(), picks: sentWith }); return 'sent' },
     budgetIsOver: async () => false, showQuotaNotice: async () => false, focusComposer: () => {},
+    queuePicks: () => picks,
   }
   const q = useComposerQueue(core, deps)
   q.handleQueue()
@@ -114,6 +115,16 @@ test('Send now while a turn runs steers it, with its quote, image and file', asy
   assert.deepEqual(message.images, [png])
   assert.deepEqual(message.filePaths, ['/repo/a.ts'])
   assert.deepEqual(q.queuedMessages.value, [])
+})
+
+test('Send now goes with the stored picks; queued for another engine, with the composer\'s (UX-172)', async () => {
+  const same = { engine: 'claude', permissionMode: 'plan' }
+  const kept = await setup({ busy: false, picks: same })
+  await sendNow(kept.q)
+  assert.deepEqual(kept.sent.map((s) => s.picks), [same])
+  const other = await setup({ busy: false, picks: { engine: 'codex', permissionMode: 'plan' } })
+  await sendNow(other.q)
+  assert.deepEqual(other.sent.map((s) => s.picks), [undefined])
 })
 
 test('Send now with Steer off waits for the turn as before', async () => {

@@ -34,6 +34,7 @@ import {
 } from '@/lib/sessionLinks'
 import { useChatDraftsStore } from '@/stores/chatDrafts'
 import { useMessageQueueStore } from '@/stores/messageQueue'
+import { useQueueAutoSend } from '@/composables/useQueueAutoSend'
 import { useToast } from '@/composables/useToast'
 import { useTabDiscard } from '@/composables/useTabDiscard'
 import { runsLeftByRoute } from '@/lib/tabDiscard'
@@ -73,6 +74,7 @@ export function useMainWindowEvents() {
   // screen sends nothing by itself. A reload keeps them. In setup, so it runs
   // before any composer's due watcher.
   if (IS_MAIN_APP_WINDOW && isNewAppLaunch()) queueStore.clearDueMarks()
+  const autoSend = useQueueAutoSend()
   // Created up front: it adds the docked file's tab itself (stores/sessionTabs).
   useSessionTabsStore()
   const { toast } = useToast()
@@ -271,10 +273,13 @@ export function useMainWindowEvents() {
 
   async function listenMainWindowEvents() {
     // A turn that ends marks its run's queued messages: due, or held when it
-    // failed. Here, the one window that hears every run's end, so a turn that
-    // ends while its session is not on screen is still sent when the user comes
-    // back to it (useComposerQueue sends; this never does).
-    unsubscribeQueueTurnEnd = live.onAnyDone((runId, _projectId, status) => queueStore.markTurnEnd(runId, status))
+    // failed. Here, the one window that hears every run's end. The composer
+    // showing the run sends a due message; when none does, this window sends it
+    // in the background (UX-172, useQueueAutoSend).
+    unsubscribeQueueTurnEnd = live.onAnyDone((runId, projectId, status) => {
+      queueStore.markTurnEnd(runId, status)
+      if (IS_MAIN_APP_WINDOW) void autoSend.turnEnded(runId, projectId, status)
+    })
     // Attach per-run listeners for any run the backend reports as active — even
     // ones this window never opened (started/resumed from a remote Controller, or
     // still live after a restart). This is what lets a remotely-driven run's

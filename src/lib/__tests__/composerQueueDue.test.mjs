@@ -62,33 +62,36 @@ let n = 0
  * `queued`. `stored` is left as is when `keepStorage` (a reload: the queue was
  * written before this window started); `newLaunch` is an app restart instead.
  */
-async function setup({ shown = 'run-1', queued = ['first', 'second'], owner = 'main', budgetOver = false, keepStorage = false, newLaunch = false, engine = 'claude' } = {}) {
+async function setup({ shown = 'run-1', queued = ['first', 'second'], owner = 'main', budgetOver = false, keepStorage = false, newLaunch = false, engine = 'claude', picks = null, nowPicks = null } = {}) {
   if (!keepStorage) stored.clear()
   globalThis.__owner = owner
   setActivePinia(createPinia())
   const store = useMessageQueueStore()
   // The main window's setup, before any composer mounts (useMainWindowEvents).
   if (newLaunch) store.clearDueMarks()
-  for (const text of queued) store.enqueue('run-1', { text, images: [], files: [] })
+  for (const text of queued) store.enqueue('run-1', { text, images: [], files: [] }, picks)
   const { useComposerQueue } = await import(`${f(composerFile)}?${n++}`)
   const sent = []
+  const sentPicks = []
   const toasts = []
+  const errors = []
   let done = () => {}
   const busy = ref(false)
   const currentRunId = ref(shown)
   const core = {
     t: (k) => k,
-    toast: { error: () => {}, info: (text) => { toasts.push(text) } },
+    toast: { error: (text) => { errors.push(text) }, info: (text) => { toasts.push(text) } },
     live: { onAnyDone: (cb) => { done = cb; return () => {} } },
     currentRunId, currentRun: ref({ engine }), loadedRunEngine: ref(''),
-    effectiveEngine: ref(engine), session: ref(null),
+    effectiveEngine: ref(engine), session: ref(null), runLabel: () => 'Session one',
   }
   const deps = {
     turnBusy: computed(() => busy.value), sendingFollowUp: ref(false), editingMessage: computed(() => null),
     mentionOpen: ref(false), slashOpen: ref(false), followUpInput: ref(''), pendingImages: ref([]),
     pendingFiles: ref([]), draftQuotes: ref([]),
-    sendMessage: async (id, take) => { sent.push([id, take().text]); return 'sent' },
+    sendMessage: async (id, take, _steer, sentWith) => { sent.push([id, take().text]); sentPicks.push(sentWith); return 'sent' },
     budgetIsOver: async () => budgetOver, showQuotaNotice: async () => false, focusComposer: () => {},
+    queuePicks: () => nowPicks,
   }
   const q = useComposerQueue(core, deps)
   // The run's turn ends: every window hears `run:done`, the main window marks the queue.
@@ -98,7 +101,7 @@ async function setup({ shown = 'run-1', queued = ['first', 'second'], owner = 'm
     await settle()
   }
   await settle()
-  return { q, store, sent, busy, currentRunId, turnEnd, deps, toasts }
+  return { q, store, sent, sentPicks, busy, currentRunId, turnEnd, deps, toasts, errors }
 }
 
 // Codex has no /init or /clear: a queued one would reach its model as text.
@@ -206,13 +209,61 @@ test('after an app restart the restored session sends nothing by itself and keep
   assert.equal(restored.store.get('run-1').items.length, 2)
 })
 
+// UX-172: a queued message keeps the composer's picks of the moment it was queued.
+const claudePicks = { engine: 'claude', permissionMode: 'plan', model: 'opus', effort: 'high' }
+
+test('Queue stores the picks of that moment with the message', async () => {
+  const { q, store, deps } = await setup({ queued: [], nowPicks: claudePicks })
+  deps.followUpInput.value = 'later'
+  q.handleQueue()
+  await settle()
+  assert.deepEqual(store.get('run-1').items.map((i) => i.picks), [claudePicks])
+})
+
+test('a turn end sends the head with its stored picks, not the composer\'s current ones', async () => {
+  const { sent, sentPicks, turnEnd } = await setup({ picks: claudePicks, nowPicks: { engine: 'claude', permissionMode: 'bypassPermissions' } })
+  await turnEnd()
+  assert.deepEqual(sent, [['run-1', 'first']])
+  assert.deepEqual(sentPicks, [claudePicks])
+})
+
+test('a message queued before picks were stored goes with the composer\'s picks (none passed)', async () => {
+  const { sent, sentPicks, turnEnd } = await setup()
+  await turnEnd()
+  assert.deepEqual(sent, [['run-1', 'first']])
+  assert.deepEqual(sentPicks, [undefined])
+})
+
+test('a head queued for another engine is not sent: the queue is held failed, with a toast', async () => {
+  const { q, store, sent, turnEnd, errors } = await setup({ picks: { engine: 'codex', permissionMode: 'default' } })
+  await turnEnd()
+  assert.deepEqual(sent, [])
+  assert.equal(store.get('run-1').hold, 'failed')
+  assert.deepEqual(store.get('run-1').items.map((i) => i.draft.text), ['first', 'second'])
+  assert.deepEqual(errors, ['run.queueEngineChanged'])
+  assert.equal(q.queueNotice.value, 'run.queueHeldFailed')
+})
+
+test('over budget and queued for another engine: the engine is told first, as in the background', async () => {
+  for (const shown of ['run-1', 'run-2']) {
+    const { q, store, sent, currentRunId, turnEnd, errors } = await setup({ shown, budgetOver: true, picks: { engine: 'codex', permissionMode: 'default' } })
+    await turnEnd()
+    currentRunId.value = 'run-1'
+    await settle()
+    assert.deepEqual(sent, [], shown)
+    assert.equal(store.get('run-1').hold, 'failed', shown)
+    assert.deepEqual(errors, ['run.queueEngineChanged'], shown)
+    assert.equal(q.queueNotice.value, 'run.queueHeldFailed', shown)
+  }
+})
+
 // Wiring (the repo has no store-mount tests): static checks on the sources.
 const src = (p) => fs.readFileSync(path.join(root, p), 'utf8')
 
 test('the main window marks the queue of every run whose turn ends', () => {
   const body = src('src/composables/useMainWindowEvents.ts').match(/async function listenMainWindowEvents\(\) \{[\s\S]*?\n {2}\}\n/)
   assert.ok(body, 'listenMainWindowEvents not found')
-  assert.match(body[0], /live\.onAnyDone\(\(runId, _projectId, status\) => queueStore\.markTurnEnd\(runId, status\)\)/)
+  assert.match(body[0], /live\.onAnyDone\(\(runId, projectId, status\) => \{\n\s*queueStore\.markTurnEnd\(runId, status\)\n\s*if \(IS_MAIN_APP_WINDOW\) void autoSend\.turnEnded\(runId, projectId, status\)/)
 })
 
 test('the main window drops the due marks once per app launch, in setup, before any composer mounts', () => {

@@ -4,13 +4,13 @@
 // cancel / engine handoff. Part of the RunView split (see useRunSession.ts).
 import { ref, computed, onBeforeUnmount, onUnmounted, watch, nextTick } from 'vue'
 import type { RunRecord } from '@/stores/runs'
-import { invoke } from '@/lib/tauri'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
 import { transcriptMarkdownSources } from '@/lib/selectionSurface'
-import {
-  composeWithQuotes, fileQuote, type DraftQuote, type QuoteSource,
-} from '@/lib/quote'
+import { fileQuote, type DraftQuote, type QuoteSource } from '@/lib/quote'
+import { outgoingPrompt } from '@/lib/outgoingPrompt'
+import { runBudgetIsOver } from '@/lib/runBudget'
+import { resumeArgsOf, type QueuedPicks } from '@/lib/queuedPicks'
 import type { PromptAnchor, QuoteAnchor } from '@/lib/quoteAnchor'
 import { appendQuoteToDraft, registerQuoteComposer } from '@/lib/quoteAppend'
 import { composerStatus, turnBusy as isTurnBusy } from '@/lib/backgroundTasks'
@@ -104,19 +104,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     }
   }
 
-  // Whether the run-blocking guardrail for `engine` refuses a new turn right now.
-  async function budgetIsOver(engine: string): Promise<boolean> {
-    try {
-      const status = await invoke<{ is_over: boolean }>('get_run_budget', {
-        engine,
-        runId: currentRunId.value,
-        projectId: projectId.value,
-      })
-      return status.is_over
-    } catch {
-      return false // can't determine the verdict → don't block the user
-    }
-  }
+  const budgetIsOver = (engine: string) => runBudgetIsOver(engine, currentRunId.value, projectId.value)
 
   // Preflight the run-blocking guardrail for `engine` BEFORE the UI echoes the
   // user's message or flips a run into "running". Returns the override flag to
@@ -431,7 +419,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // ── Pasted / attached images and dragged-in files: useComposerAttachments ──
   const {
     pendingImages, pendingFiles, isDraggingFile, pushPendingImage, addDroppedPaths, pasteAsFile, addPendingFile,
-    removePendingFile, onPickFiles, takePendingFilePaths, composePrompt, onComposerPaste, removePendingImage,
+    removePendingFile, onPickFiles, takePendingFilePaths, onComposerPaste, removePendingImage,
     takePendingImages,
   } = useComposerAttachments(core)
 
@@ -990,11 +978,13 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // a follow-up (resuming a finished run), or a steer. `take` hands over the
   // message only once the budget is confirmed, so on a decline it stays where
   // it was. 'failed' means it may already be echoed in the timeline;
-  // 'returned', a steer that was not sent, its echo gone.
+  // 'returned', a steer that was not sent, its echo gone. `picks`: a queued
+  // message's own, for its resume (UX-172).
   async function sendMessage(
     id: string,
     take: () => OutgoingMessage,
     steer = false,
+    picks?: QueuedPicks,
   ): Promise<'sent' | 'declined' | 'failed' | 'returned'> {
     const isFetched = currentStatus.value === 'fetched'
     const choice = selection.value
@@ -1009,11 +999,10 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       // Read now, not before the dialog: the turn may have ended while it was open.
       const running = isRunningNow(live.get(id)?.status, runsStore.runs, id)
 
-      const message = take(), { text, images, filePaths, quotes } = message
+      const message = take(), { images, quotes } = message
       if (steer) message.steerId = crypto.randomUUID() // a held copy's name (`withdrawLateSteer`)
-      // The quotes go to the model as blockquotes ahead of the text, as they did
-      // when they were `> ` text in the draft.
-      const prompt = composePrompt(composeWithQuotes(quotes, text), filePaths)
+      // Quotes go ahead of the text as blockquotes, as `> ` text in the draft did.
+      const prompt = outgoingPrompt(message, t('run.attachFileLabel'))
 
       if (isFetched) {
         // First message of a fetched run (fresh session or issue/PR): it becomes
@@ -1040,7 +1029,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       stickToBottom.value = true // re-pin: the user just sent a message
       scrollMemory.forget(id)
       scrollOutputToBottom()
-      return await deliver(id, { prompt, images, quotes, override, steer, steerId: message.steerId, running, sent, runEngine })
+      return await deliver(id, { prompt, images, quotes, override, steer, steerId: message.steerId, running, sent, runEngine, picks })
     } catch (e) {
       live.appendOutput(id, t('run.sendFailed', { error: String(e) }))
       toast.error(t('run.sendFailed', { error: String(e) }))
@@ -1050,7 +1039,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     }
   }
 
-  const { deliver } = useComposerDelivery({ live, runsStore, currentRunId, noteSentQuotes, loadQuotes, async resume(id, prompt, runEngine, override) {
+  const { deliver } = useComposerDelivery({ live, runsStore, currentRunId, noteSentQuotes, loadQuotes, async resume(id, prompt, runEngine, override, picks) {
     const choice = selection.value
     if (!choice?.ready || choice.runId !== id) throw new Error(t('errors.selectionChanged'))
     await live.startListening(id, choice.projectId)
@@ -1059,8 +1048,11 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     live.setStatus(id, 'running')
     setLocalRunStatus(id, 'running')
     const { effort, style } = chips.chipOverrides(runEngine)
+    const a = picks
+      ? resumeArgsOf(picks, prompt)
+      : { permissionMode: permissionMode.value || undefined, model: choice.model, effort, style: resumeStyleFor(prompt, style) }
     // A refused resume started nothing: leave "Thinking…" at once.
-    await runsStore.resumeRun(id, permissionMode.value || undefined, choice.model, override, effort, resumeStyleFor(prompt, style))
+    await runsStore.resumeRun(id, a.permissionMode, a.model, override, a.effort, a.style)
       .catch((e) => {
         live.setStatus(id, before)
         setLocalRunStatus(id, before)
@@ -1074,7 +1066,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     queuedEditText, startQueuedEdit, saveQueuedEdit, cancelQueuedEdit, refusedSlash, returnMessage,
   } = useComposerQueue(core, {
     turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
-    draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft,
+    draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft, queuePicks: chips.picksNow,
   })
 
   // Permission / question prompts are not handled in this composer: the global

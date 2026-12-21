@@ -64,7 +64,7 @@ const message = () => ({ text: 'use tabs', images: [png], filePaths: ['/repo/src
 
 let n = 0
 /** The composer of run-1 (Steer on, a turn running); `answer` is what each send returns. */
-async function setup({ answer = 'returned', draft = '' } = {}) {
+async function setup({ answer = 'returned', draft = '', picks = null } = {}) {
   stored.clear()
   setActivePinia(createPinia())
   const files = new Map() // saved image path → base64
@@ -98,6 +98,7 @@ async function setup({ answer = 'returned', draft = '' } = {}) {
     pendingImages: ref([]), pendingFiles: ref([]), draftQuotes: ref([quote]),
     sendMessage: async (id, take, steer = false) => { sent.push({ id, steer, message: take() }); return answer },
     budgetIsOver: async () => false, showQuotaNotice: async () => false, focusComposer: () => {},
+    queuePicks: () => picks,
     applyComposerDraft: (d) => { applied.push(d) },
   }
   const q = useComposerQueue(core, deps)
@@ -165,6 +166,17 @@ test('from the composer with a new draft typed meanwhile: the draft stays, the m
   assert.equal(older.draft.text, 'use tabs')
   assert.equal(s.queue().hold, 'steer')
   assert.deepEqual(s.toasts, ['run.steerReturnedQueue'])
+})
+
+test('a returned steer that becomes a chip keeps the picks of that moment; a chip keeps its own (UX-172)', async () => {
+  const picks = { engine: 'codex', permissionMode: 'plan' }
+  const s = await setup({ draft: 'a new thought', picks })
+  await s.q.returnMessage('run-1', message(), 'steer')
+  assert.deepEqual(s.queue().items[0].picks, picks)
+  const own = { engine: 'codex', permissionMode: 'default' }
+  const item = { ...s.queue().items[0], picks: own }
+  await s.q.returnMessage('run-1', message(), 'steer', item)
+  assert.deepEqual(s.queue().items[0].picks, own)
 })
 
 test('switched to another session meanwhile: the first chip of the original session', async () => {

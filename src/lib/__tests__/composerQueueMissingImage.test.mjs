@@ -96,6 +96,7 @@ async function setup({ onRead = () => {} } = {}) {
     pendingFiles: ref([]), draftQuotes: ref([]),
     sendMessage: async (_id, take) => { sent.push(take()); return 'sent' },
     budgetIsOver: async () => false, showQuotaNotice: async () => false, focusComposer: () => {},
+    queuePicks: () => null,
   }
   const q = useComposerQueue(core, deps)
   const queue = async (text, images = []) => {

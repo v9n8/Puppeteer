@@ -7,9 +7,10 @@ import { invoke } from '@/lib/tauri'
 import type { DraftQuote } from '@/lib/quote'
 import { composerWindowLabel } from '@/lib/quoteAppend'
 import {
-  emptyQueue, isDueToSend, loadQueuedImages, queuedPreview, saveQueuedImages, withSteerId, type QueuedDraft,
+  emptyQueue, headPicksCheck, isDueToSend, queuedOutgoing, queuedPreview, saveQueuedImages, withSteerId, type QueuedDraft,
   type QueuedImage, type QueuedMessage,
 } from '@/lib/messageQueue'
+import type { QueuedPicks } from '@/lib/queuedPicks'
 import { composerEmptyBesides, returnedDraft, returnPlace } from '@/lib/steerReturn'
 import { turnJustEnded } from '@/lib/backgroundTasks'
 import { codexUnsupportedSlash } from '@/lib/slashCommand'
@@ -36,19 +37,23 @@ export interface ComposerQueueDeps {
   pendingImages: Attachments['pendingImages']
   pendingFiles: Attachments['pendingFiles']
   draftQuotes: Ref<DraftQuote[]>
-  sendMessage: (id: string, take: () => OutgoingMessage, steer?: boolean) => Promise<'sent' | 'declined' | 'failed' | 'returned'>
+  sendMessage: (
+    id: string, take: () => OutgoingMessage, steer?: boolean, picks?: QueuedPicks,
+  ) => Promise<'sent' | 'declined' | 'failed' | 'returned'>
   budgetIsOver: (engine: string) => Promise<boolean>
   showQuotaNotice: (engine: string, runId?: string, info?: LimitResumeInfo | null) => Promise<boolean>
   focusComposer: () => void
+  /** The composer's picks for a message queued on `runId` now (UX-172); null when not known. */
+  queuePicks: (runId: string) => QueuedPicks | null
   /** Put a draft into the composer without saving it as the session's draft. */
   applyComposerDraft: (draft: ChatDraft) => void
 }
 
 export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) {
-  const { t, toast, live, features, currentRunId, currentRun, loadedRunEngine, effectiveEngine, session } = core
+  const { t, toast, live, features, currentRunId, currentRun, loadedRunEngine, effectiveEngine, session, runLabel } = core
   const {
     turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
-    draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft,
+    draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft, queuePicks,
   } = deps
 
   // ── Message queue (UX-25) ─────────────────────────────────────────────────
@@ -58,13 +63,15 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
   // turn, or a blocked budget, keeps them all. Rules: lib/messageQueue; storage:
   // stores/messageQueue.
   //
-  // Only the window that takes this run's quotes sends from its queue (the
-  // session pop-out when open, else the main window), and only while it shows
-  // the run, because the send uses this composer's model / permission picks.
-  // So a turn end only marks the queue (the main window hears every run's
-  // `run:done`, useMainWindowEvents): due, or held. This composer sends a due
-  // queue's first message once it shows the run, at once or when the user
-  // comes back to it. A remote controller doesn't see or drain this queue.
+  // Each message keeps the composer's picks from the moment it was queued
+  // (model, permission mode, effort, style) and goes out with them (UX-172).
+  // A turn end only marks the queue (the main window hears every run's
+  // `run:done`, useMainWindowEvents): due, or held. Only the window that takes
+  // this run's quotes (the session pop-out when open, else the main window)
+  // sends a due queue's first message, once it shows the run; when no composer
+  // shows it, the main window sends it in the background (useQueueAutoSend).
+  // A message queued before picks were stored waits for this composer and goes
+  // with its picks. A remote controller doesn't see or drain this queue.
   const queueStore = useMessageQueueStore()
   const runQueue = computed(() => (currentRunId.value ? queueStore.get(currentRunId.value) : emptyQueue()))
   const queuedMessages = computed(() =>
@@ -110,7 +117,9 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     if (!draft.text.trim() && !draft.images.length && !draft.files.length && !draft.quotes.length) return
     if (refusedSlash(draft.text)) return
     // One at a time, so a message without images can't overtake one still saving.
-    parking = parking.then(() => park(id, draft)).catch((e) => { toast.error(String(e)) })
+    // Its picks are read now: they may change while its images save.
+    const picks = queuePicks(id)
+    parking = parking.then(() => park(id, draft, picks)).catch((e) => { toast.error(String(e)) })
     followUpInput.value = ''
     pendingImages.value = []
     pendingFiles.value = []
@@ -120,8 +129,8 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
   // Queue a draft once its pasted images are saved to files under the run's
   // paste folder: the queue in localStorage keeps their paths, not the base64.
   let parking = Promise.resolve()
-  async function park(runId: string, draft: QueuedDraft) {
-    queueStore.enqueue(runId, { ...draft, images: await savedImages(runId, draft.images) })
+  async function park(runId: string, draft: QueuedDraft, picks: QueuedPicks | null) {
+    queueStore.enqueue(runId, { ...draft, images: await savedImages(runId, draft.images) }, picks)
   }
 
   async function savedImages(runId: string, images: QueuedImage[]): Promise<QueuedImage[]> {
@@ -153,7 +162,9 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     }
     // Its quote cards leave the composer with it.
     if (!item && sameRunOnScreen) draftQuotes.value = draftQuotes.value.filter((q) => !sentQuoteIds.has(q.id))
-    const back = withSteerId(item ?? { id: crypto.randomUUID(), draft: returnedDraft(message) }, message.steerId)
+    const picks = item ? null : queuePicks(runId)
+    const fresh = { id: crypto.randomUUID(), draft: returnedDraft(message), ...(picks ? { picks } : {}) }
+    const back = withSteerId(item ?? fresh, message.steerId)
     // First and held at once, its images still inline: saving them takes an
     // IPC, and a turn end meanwhile would send an older chip ahead of it.
     queueStore.requeue(runId, back, hold)
@@ -161,20 +172,10 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     if (!item && back.draft.images.length) queueStore.setImages(runId, back.id, await savedImages(runId, back.draft.images))
   }
 
-  // The message to send, its saved images read back from their files. An image
-  // whose file is gone is left out; null when nothing is left. The toast waits
-  // for the send (tellMissing): an item put back in the queue would tell twice.
-  async function outgoingOf(item: QueuedMessage): Promise<{ message: OutgoingMessage | null; missing: number }> {
-    const loaded = await loadQueuedImages(item.draft.images, async (path) =>
-      (await invoke<{ data: string }>('read_file_base64', { path })).data)
-    const message = {
-      text: item.draft.text.trim(),
-      images: loaded.images,
-      filePaths: item.draft.files.map((f) => f.path),
-      quotes: item.draft.quotes ?? [],
-    }
-    const empty = !message.text && !message.images.length && !message.filePaths.length && !message.quotes.length
-    return { message: empty ? null : message, missing: loaded.missing }
+  // The message to send, its saved images read back from their files. The toast
+  // waits for the send (tellMissing): an item put back in the queue would tell twice.
+  function outgoingOf(item: QueuedMessage): Promise<{ message: OutgoingMessage | null; missing: number }> {
+    return queuedOutgoing(item, async (path) => (await invoke<{ data: string }>('read_file_base64', { path })).data)
   }
 
   function tellMissing(missing: number, dropped: boolean) {
@@ -194,11 +195,19 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     await parking // a message queued just before the turn ended may still be saving its images
     if (!queueStore.get(runId).items.length || !(await ownsQueue(runId))) return
     const engine = loadedRunEngine.value || currentRun.value?.engine || effectiveEngine.value
-    const overBudget = status === 'done' && (await budgetIsOver(engine))
+    // A head queued for another engine is held for that, not the budget: same order as the background send.
+    const engineChanged = headPicksCheck(queueStore.get(runId), engine) === 'engine'
+    const overBudget = status === 'done' && !engineChanged && (await budgetIsOver(engine))
     if (currentRunId.value !== runId) return // switched away meanwhile: the chips wait
     if (editingQueuedId.value) saveQueuedEdit() // send what the chip shows, not the old text
     const item = due ? queueStore.takeDue(runId, overBudget) : queueStore.turnEnded(runId, { status, overBudget })
     if (!item) return
+    // Queued for another engine (a handoff since): never sent by itself.
+    if (item.picks && item.picks.engine !== engine) {
+      queueStore.requeue(runId, item, 'failed')
+      toast.error(t('run.queueEngineChanged', { session: currentRun.value ? runLabel(currentRun.value) : '' }))
+      return
+    }
     // Another send (typed, remote, a conductor wake) already started the next
     // turn: this one waits for that turn to end.
     if (sendingFollowUp.value || turnBusy.value) {
@@ -216,7 +225,7 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
       tellMissing(missing, true)
       return drainQueue(runId, status)
     }
-    const result = await sendMessage(runId, () => message)
+    const result = await sendMessage(runId, () => message, false, item.picks)
     if (result === 'sent') tellMissing(missing, false)
     else if (result === 'declined') queueStore.requeue(runId, item, 'budget')
     else if (result === 'failed') queueStore.requeue(runId, item, 'failed')
@@ -268,7 +277,9 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     }
     if (!message) return tellMissing(missing, true)
     const steer = turnBusy.value && features.isOn('sessions.steer')
-    const result = await sendMessage(runId, () => message, steer)
+    // By hand: queued for another engine (a handoff since), it goes with this composer's picks.
+    const engine = loadedRunEngine.value || currentRun.value?.engine || effectiveEngine.value
+    const result = await sendMessage(runId, () => message, steer, item.picks?.engine === engine ? item.picks : undefined)
     if (result === 'sent') tellMissing(missing, false)
     else if (result === 'declined') queueStore.requeue(runId, item, 'budget')
     else if (result === 'failed') queueStore.requeue(runId, item, 'failed')

@@ -118,16 +118,6 @@ export function useComposerAttachments(core: RunSessionCore) {
     return paths
   }
 
-  // Append dropped file references to the outgoing prompt as absolute paths so the
-  // agent can Read/Edit them. Literal backticked paths (not `@mentions`) — the
-  // sidecar stream mode doesn't expand `@`, and both engines accept absolute paths.
-  function composePrompt(text: string, paths: string[]): string {
-    if (!paths.length) return text
-    const list = paths.map((p) => `- \`${p}\``).join('\n')
-    const block = `${t('run.attachFileLabel')}\n${list}`
-    return text ? `${text}\n\n${block}` : block
-  }
-
   // Capture images pasted into the textarea (Cmd+V from a screenshot, etc.).
   function onComposerPaste(e: ClipboardEvent) {
     const items = e.clipboardData?.items
@@ -171,7 +161,7 @@ export function useComposerAttachments(core: RunSessionCore) {
 
   return {
     pendingImages, pendingFiles, isDraggingFile, pushPendingImage, addDroppedPaths, pasteAsFile, addPendingFile,
-    removePendingFile, onPickFiles, takePendingFilePaths, composePrompt, onComposerPaste, removePendingImage,
+    removePendingFile, onPickFiles, takePendingFilePaths, onComposerPaste, removePendingImage,
     takePendingImages,
   }
 }

@@ -76,8 +76,10 @@ test('sanitizeQueue: takes the file form and the older base64 form', () => {
 test('the composer saves images before queuing and reads them back to send', () => {
   const src = readFileSync(new URL('../../components/sessions/useComposerQueue.ts', import.meta.url), 'utf8')
   assert.match(src, /saveQueuedImages\(images,[\s\S]{0,120}'save_pasted_image'/)
-  assert.match(src, /queueStore\.enqueue\(runId, \{ \.\.\.draft, images: await savedImages\(runId, draft\.images\) \}\)/)
-  assert.match(src, /loadQueuedImages\(item\.draft\.images,[\s\S]{0,120}'read_file_base64'/)
+  assert.match(src, /queueStore\.enqueue\(runId, \{ \.\.\.draft, images: await savedImages\(runId, draft\.images\) \}, picks\)/)
+  assert.match(src, /queuedOutgoing\(item,[\s\S]{0,120}'read_file_base64'/)
+  const lib = readFileSync(new URL('../messageQueue.ts', import.meta.url), 'utf8')
+  assert.match(lib, /export async function queuedOutgoing\([\s\S]*?loadQueuedImages\(item\.draft\.images, read\)/)
   assert.doesNotMatch(src, /queueStore\.enqueue\(id, draft\)/, 'no raw base64 draft goes to the queue')
 })
 

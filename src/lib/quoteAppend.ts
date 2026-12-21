@@ -47,6 +47,11 @@ export function registerQuoteComposer(composer: QuoteComposer): () => void {
   }
 }
 
+/** A composer of this webview shows `runId`: it sends that run's due queue itself (UX-172). */
+export function composerShowsRun(runId: string): boolean {
+  return [...composers].some((c) => c.runId() === runId)
+}
+
 /** Add a file window's quote to a run's stored draft (no composer is showing it), as a card. */
 export function appendQuoteToDraft(runId: string, text: string, source: QuoteSource, note?: string) {
   if (!text.trim()) return

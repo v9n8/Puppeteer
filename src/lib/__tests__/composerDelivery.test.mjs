@@ -188,7 +188,7 @@ test('the session ended: waits for its run:done, then resumes and sends the foll
   assert.equal(await pending, 'sent')
   assert.equal(doneCallbacks.size, 0)
   assert.deepEqual(names(calls), ['noteSentQuotes', 'steer_run', 'resume', 'send_user_message', 'loadQuotes'])
-  assert.deepEqual(calls.find((c) => c[0] === 'resume'), ['resume', 'run-1', prompt, 'codex', true])
+  assert.deepEqual(calls.find((c) => c[0] === 'resume'), ['resume', 'run-1', prompt, 'codex', true, undefined])
 })
 
 test('the session ended and this window already heard it: resumes at once', async () => {
@@ -201,6 +201,13 @@ test('no longer running once the budget was confirmed: no steer_run, a resume an
   const { go, calls } = setup()
   assert.equal(await go({ running: false }), 'sent')
   assert.deepEqual(names(calls), ['noteSentQuotes', 'resume', 'send_user_message', 'loadQuotes'])
+})
+
+test('a queued message resumes with its stored picks (UX-172)', async () => {
+  const { go, calls } = setup()
+  const picks = { engine: 'codex', permissionMode: 'plan', model: 'gpt-5' }
+  assert.equal(await go({ running: false, steer: false, picks }), 'sent')
+  assert.deepEqual(calls.find((c) => c[0] === 'resume'), ['resume', 'run-1', prompt, 'codex', true, picks])
 })
 
 test('with Steer off a running session gets a follow-up, never a steer_run', async () => {

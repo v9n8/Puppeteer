@@ -20,6 +20,7 @@ import {
   composerStyleChoices, effectiveEffort, effortForLaunch, inheritedEffort, inheritedStyle,
 } from '@/lib/composerChips'
 import { markDefault } from '@/lib/defaultMark'
+import { sanitizePicks, type QueuedPicks } from '@/lib/queuedPicks'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { remotePermissionModeOptions } from '@/lib/remotePermissionModes'
 import { useResponseStylesStore } from '@/stores/responseStyles'
@@ -30,7 +31,7 @@ const NEW_STYLE_ACTION = '__action:new-style'
 
 export function useComposerChips(core: RunSessionCore) {
   const {
-    t, modelCatalog, projectId, currentRunId, currentRun,
+    t, modelCatalog, projectId, currentRunId, currentRun, selection,
     effectiveEngine, sessionDefaults: defaults, modelOverride, permissionMode, modePicks, claudeStore, codexStore, appSettings,
   } = core
   const stylesStore = useResponseStylesStore()
@@ -88,6 +89,17 @@ export function useComposerChips(core: RunSessionCore) {
     const full = modeOptions.value.find((o) => o.value === modeValue.value)?.label ?? modeChipLabel.value
     return chipTitle(t('run.chipMode'), full, !permissionMode.value)
   })
+
+  // What a message queued now on `runId` goes out with later (UX-172), on screen
+  // or not: the mode as the chip shows it, never empty, so its resume can't fall
+  // back to a looser default. Null (a legacy item) while the selection isn't ready.
+  function picksNow(runId: string): QueuedPicks | null {
+    const choice = selection.value
+    if (!choice?.ready || choice.runId !== runId) return null
+    return sanitizePicks({
+      engine: choice.engine, permissionMode: modeValue.value, model: choice.model, ...chipOverrides(choice.engine),
+    })
+  }
 
   // ── Effort ──
   const effortLevelsNow = computed(() => effortLevels(chipEngine.value))
@@ -210,7 +222,7 @@ export function useComposerChips(core: RunSessionCore) {
   }))
 
   return {
-    chipOverrides, carryPicks,
+    chipOverrides, carryPicks, picksNow,
     accountMenuOpen, accountMenuRoot, toggleAccountMenu, closeAccountMenu, onAccountMenuPointerDown,
     accountExpired, usageSnapshots, usageThresholds, loadUsage,
     modeValue, modeOptions, modeChipLabel, modeChipIcon, modeChipTitle,

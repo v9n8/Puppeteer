@@ -306,6 +306,8 @@
   "queueImageNotSaved": "Không lưu được ảnh ra file. Tin trong Queue vẫn giữ ảnh, nhưng tải lại app có thể làm mất ảnh.",
   "queueImageMissing": "Ảnh của tin trong Queue không còn nữa, nên tin được gửi không kèm ảnh đó.",
   "queueImageOnlyDropped": "Tin trong Queue chỉ có ảnh, mà ảnh đó không còn nữa, nên tin đã bị bỏ khỏi Queue.",
+  "queueAutoSendFailed": "Tin trong Queue của “{session}” chưa gửi được: {error}. Tin vẫn chờ trong Queue.",
+  "queueEngineChanged": "“{session}” giờ chạy trên engine khác, nên tin trong Queue chưa được gửi. Bấm gửi khi bạn sẵn sàng.",
   "draftImagesNotSaved": "Ảnh dán trong bản nháp quá lớn để giữ lại sau khi tải lại. Phần chữ vẫn được giữ.",
   "quotes": {
     "notePlaceholder": "Thêm ghi chú cho Quote này (không bắt buộc)",

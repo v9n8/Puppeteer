@@ -88,7 +88,9 @@ test('resumeStyleFor: a slash command sends no style pick; any other message doe
 
 test('the composer resumes with resumeStyleFor', () => {
   const src = readFileSync(new URL('../../components/sessions/useRunComposer.ts', import.meta.url), 'utf8')
-  assert.match(src, /runsStore\.resumeRun\([^)]*resumeStyleFor\(prompt, style\)\)/)
+  // Its own picks (UX-172): resumeArgsOf, which applies resumeStyleFor to a queued message's style.
+  assert.match(src, /: \{ permissionMode: permissionMode\.value \|\| undefined, model: choice\.model, effort, style: resumeStyleFor\(prompt, style\) \}/)
+  assert.match(src, /runsStore\.resumeRun\(id, a\.permissionMode, a\.model, override, a\.effort, a\.style\)/)
 })
 
 // Codex has app-server calls for /compact and /review only. /init and /clear
