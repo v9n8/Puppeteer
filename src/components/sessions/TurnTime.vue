@@ -30,6 +30,5 @@ const hover = computed(() => {
     v-if="label"
     class="px-1 text-xs text-muted-foreground tabular-nums whitespace-nowrap"
     :title="hover"
-    :aria-label="hover"
   >{{ label.text }}</span>
 </template>

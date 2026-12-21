@@ -368,3 +368,25 @@ test('footerMemoKey: changes when a time lands on the row', () => {
   assert.notEqual(footerMemoKey(turnFooters(entries, false).get(0)), q)
   assert.equal(footerMemoKey(undefined), '')
 })
+
+test('turnFooters: while running, the open turn’s question shows its time alone', () => {
+  const entries = [{ kind: 'user', text: 'q1', at: 1 }, text('a1'), { kind: 'user', text: 'q2', at: 2 }, text('partial')]
+  const f = turnFooters(entries, true)
+  assert.deepEqual([...f.keys()], [0, 1, 2])
+  assert.ok(!('timeOnly' in f.get(0)))
+  assert.deepEqual(f.get(2), { side: 'question', from: 2, to: 2, promptAt: 2, hasText: true, rewindTurn: null, sentAt: 2, timeOnly: true })
+})
+
+test('turnFooters: while running, a question without a time still gets no row', () => {
+  const f = turnFooters([{ kind: 'user', text: 'q', at: 1 }, text('a'), result(''), user('q2'), text('partial')], true)
+  assert.deepEqual([...f.keys()], [0, 2])
+})
+
+test('footerMemoKey: the question row redraws with its buttons once the turn ends', () => {
+  const entries = [{ kind: 'user', text: 'q', at: 5 }, text('partial')]
+  const running = turnFooters(entries, true).get(0)
+  const done = turnFooters(entries, false).get(0)
+  assert.equal(running.timeOnly, true)
+  assert.ok(!('timeOnly' in done))
+  assert.notEqual(footerMemoKey(running), footerMemoKey(done))
+})

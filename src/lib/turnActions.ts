@@ -50,6 +50,8 @@ export interface TurnFooter {
   durationMs?: number
   /** When an answer finished (epoch ms), from its end mark (lib/turnEndMarks). */
   endedAt?: number
+  /** The running turn's question: its time shows, its buttons do not yet. */
+  timeOnly?: true
 }
 
 interface EntryLike {
@@ -131,8 +133,8 @@ export function answerAnchorAt(entries: readonly EntryLike[], from: number, to: 
  * Entries before the first `user` entry are the tail of a turn whose prompt is
  * outside the loaded window, so they get answer rows too. An answer with
  * neither text nor a tool call of the main agent has no row. While `running`,
- * the open engine turn is still being written: it gets no row, and neither
- * does its question.
+ * the open engine turn is still being written: it gets no row, and its
+ * question keeps only its time (`timeOnly`), or no row without one.
  */
 export function turnFooters(entries: readonly EntryLike[], running: boolean): Map<number, TurnFooter> {
   const footers = new Map<number, TurnFooter>()
@@ -156,7 +158,9 @@ export function turnFooters(entries: readonly EntryLike[], running: boolean): Ma
     if (turn?.to !== i) continue
     next++
     if (turn.running) {
-      footers.delete(turn.promptAt)
+      const q = footers.get(turn.promptAt)
+      if (q?.side === 'question' && q.sentAt !== undefined) footers.set(turn.promptAt, { ...q, timeOnly: true })
+      else footers.delete(turn.promptAt)
       continue
     }
     let hasContent = false
@@ -194,7 +198,7 @@ function answerTimes(entries: readonly EntryLike[], from: number, to: number): P
  */
 export function footerMemoKey(f: TurnFooter | undefined): string {
   if (!f) return ''
-  return `${f.side}:${f.from}:${f.to}:${f.hasText ? 1 : 0}:${f.rewindTurn ?? ''}:${f.sentAt ?? ''}:${f.durationMs ?? ''}:${f.endedAt ?? ''}`
+  return `${f.side}:${f.from}:${f.to}:${f.hasText ? 1 : 0}:${f.rewindTurn ?? ''}:${f.sentAt ?? ''}:${f.durationMs ?? ''}:${f.endedAt ?? ''}:${f.timeOnly ? 1 : 0}`
 }
 
 /** Entry index of the prompt a row's turn starts with; -1 when it is before the loaded window. */
