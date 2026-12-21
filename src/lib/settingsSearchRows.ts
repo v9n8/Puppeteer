@@ -82,6 +82,7 @@ export const SETTINGS_SEARCH_ROWS: Record<SettingsSectionId, SearchRow[]> = {
   translate: [
     { id: 'translate-engine', labelKey: 'settings.translate.engine', keywordsKey: kw('translate') },
     { id: 'translate-model', labelKey: 'settings.translate.model', keywordsKey: kw('translate') },
+    { id: 'translate-codexModel', labelKey: 'settings.translate.codexModel', keywordsKey: kw('translate') },
     { id: 'translate-targetLanguage', labelKey: 'settings.translate.targetLanguage', keywordsKey: kw('translate') },
     { id: 'translate-style', labelKey: 'settings.translate.style', keywordsKey: kw('translate') },
   ],

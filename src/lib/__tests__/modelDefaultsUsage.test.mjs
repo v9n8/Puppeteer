@@ -11,7 +11,6 @@ test('each default names its model under its engine', () => {
       codex_model: 'gpt-5.5',
       claude_fallback_model: 'sonnet, claude-haiku-4-5',
       codex_fallback_model: 'gpt-5.1-codex-mini',
-      translate_engine: '',
       translate_model: 'claude-haiku-4-5',
     },
     [
@@ -30,13 +29,16 @@ test('each default names its model under its engine', () => {
   assert.deepEqual(usage.codex['gpt-5.1-codex-mini'], [{ place: 'fallback' }])
 })
 
-test('blank values name no model; translate follows its engine', () => {
+test('blank values name no model; each engine has its own translate model', () => {
   const usage = modelDefaultsUsage(
-    { claude_model: '', codex_model: ' ', translate_engine: 'codex', translate_model: 'gpt-5.4' },
+    { claude_model: '', codex_model: ' ', translate_model: '', translate_codex_model: 'gpt-5.4' },
     [],
   )
   assert.deepEqual(usage.claude, {})
   assert.deepEqual(usage.codex, { 'gpt-5.4': [{ place: 'translate' }] })
+  const both = modelDefaultsUsage({ translate_model: 'haiku', translate_codex_model: 'gpt-5.4' }, [])
+  assert.deepEqual(both.claude, { haiku: [{ place: 'translate' }] })
+  assert.deepEqual(both.codex, { 'gpt-5.4': [{ place: 'translate' }] })
   assert.deepEqual(modelDefaultsUsage(null, []), { claude: {}, codex: {} })
 })
 
@@ -47,5 +49,6 @@ test('defaultChangePlace maps the backend place to the screen that edits it', ()
   assert.deepEqual(c('claude_fallback_model'), { place: 'fallback', section: 'ai' })
   assert.deepEqual(c('codex_fallback_model'), { place: 'fallback', section: 'ai' })
   assert.deepEqual(c('translate_model'), { place: 'translate', section: 'translate' })
+  assert.deepEqual(c('translate_codex_model'), { place: 'translate', section: 'translate' })
   assert.deepEqual(c('project.default_model_claude'), { place: 'project' })
 })

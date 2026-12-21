@@ -130,10 +130,11 @@ function onSelectionEnd(point: { x: number; y: number } | null) {
     rect: { left: rect.left, top: rect.top, bottom: rect.bottom },
     point,
     quoteTarget: surface.quoteTarget?.() ?? null,
+    runId: surface.runId?.() ?? null,
   }
   // Warm the translation sidecar now, while the user reaches for the button, so
   // the first translation isn't paying Node/SDK cold-start.
-  if (canTranslate(features.tree, surface.allow, excludedWindow)) void invoke('prewarm_translate', { source: 'selection' }).catch(() => {})
+  if (canTranslate(features.tree, surface.allow, excludedWindow)) void invoke('prewarm_translate', { runId: bar.value.runId, source: 'selection' }).catch(() => {})
 }
 
 // Left button only: a right-click's mouseup comes after its contextmenu and
@@ -183,7 +184,7 @@ async function run(action: SelectionAction) {
       }
       break
     case 'translate':
-      translation.value = { surface: b.surface, text: b.text, ...at }
+      translation.value = { surface: b.surface, text: b.text, runId: b.runId, ...at }
       break
     case 'copyMd': {
       try {
@@ -276,6 +277,7 @@ onUnmounted(() => {
   <TranslatePopover
     v-if="openTranslation"
     :text="openTranslation.text"
+    :run-id="openTranslation.runId"
     :x="openTranslation.x"
     :y="openTranslation.y"
     :initial-lang="defaultTranslateLang"

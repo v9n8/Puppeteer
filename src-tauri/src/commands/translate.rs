@@ -24,8 +24,11 @@
 //! on here — so Codex keeps its previous one-shot semantics but still streams.
 //!
 //! Engine/model/style come from the user's settings (`translate_engine`,
-//! `translate_model`, `translate_style`, `translate_target_lang`); the caller may
-//! override the target language per call (the popover's quick toggle).
+//! `translate_model` / `translate_codex_model`, `translate_style`,
+//! `translate_target_lang`); the caller may
+//! override the target language per call (the popover's quick toggle). A
+//! selection in a session runs on that session's engine and account (`target`);
+//! a quota-blocked turn moves to the other engine once (`fallback`).
 //!
 //! Auth is inherited exactly like a normal run: the SDK/CLI reads the same
 //! Keychain / ChatGPT login, so translations bill against the subscription with
@@ -38,7 +41,6 @@ use crate::runs::sidecar::{
 };
 use crate::procs::HideConsole;
 use serde_json::Value;
-use sqlx::Row;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -49,6 +51,12 @@ use tokio::process::ChildStdin;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::sync::oneshot;
 use tokio::sync::Mutex as TokioMutex;
+
+#[path = "translate_fallback.rs"]
+mod fallback;
+#[path = "translate_target.rs"]
+mod target;
+use target::{load_settings, signature, TranslateSettings};
 
 /// Cap on how much text we translate in one call — keeps the turn snappy and
 /// avoids handing the model a whole transcript by accident.
@@ -127,6 +135,12 @@ struct TurnRouting {
     /// Turns whose caller wants the raw `result` message (its usage / cost);
     /// sent just before the turn's terminal event.
     result_sinks: HashMap<u64, oneshot::Sender<Value>>,
+    /// "claude" | "codex": how `fallback::observe` reads quota events.
+    engine: &'static str,
+    /// Quota facts of the front turn.
+    quota: crate::runs::limit_detect::Observed,
+    /// Turns whose quota block goes to their fallback (`fallback::start`).
+    quota_hooks: HashMap<u64, fallback::QuotaHook>,
 }
 
 /// A resident translation sidecar plus everything needed to route turns to it.
@@ -376,80 +390,6 @@ impl TranslateState {
     }
 }
 
-/// Settings needed to spawn / drive the translation sidecar.
-struct TranslateSettings {
-    node_path: String,
-    sidecar_path: String,
-    codex_sidecar_path: String,
-    claude_path: String,
-    codex_path: String,
-    engine: String,
-    model: String,
-    style: String,
-    default_target: String,
-    /// Config dir of the default Claude account (None = global profile).
-    claude_config_dir: Option<String>,
-    /// `CODEX_HOME` of a picked Codex account (None = the shared `~/.codex` login).
-    codex_home: Option<String>,
-    /// An empty Claude model is the CLI's own default rather than [`DEFAULT_CLAUDE_MODEL`].
-    cli_default_model: bool,
-}
-
-async fn load_settings(db: &Db) -> Result<TranslateSettings, String> {
-    let rows = sqlx::query("SELECT key, value FROM settings")
-        .fetch_all(db)
-        .await
-        .map_err(|e| e.to_string())?;
-    let mut s = TranslateSettings {
-        node_path: "node".to_string(),
-        sidecar_path: String::new(),
-        codex_sidecar_path: String::new(),
-        claude_path: String::new(),
-        codex_path: String::new(),
-        engine: "claude".to_string(),
-        model: String::new(),
-        style: "natural".to_string(),
-        default_target: "vi".to_string(),
-        claude_config_dir: None,
-        codex_home: None,
-        cli_default_model: false,
-    };
-    for row in &rows {
-        let key: String = row.get("key");
-        let value: String = row.get("value");
-        match key.as_str() {
-            "node_path" => s.node_path = value,
-            "sidecar_path" => s.sidecar_path = value,
-            "codex_sidecar_path" => s.codex_sidecar_path = value,
-            "claude_path" => s.claude_path = value,
-            "codex_path" => s.codex_path = value,
-            "translate_engine" if !value.trim().is_empty() => s.engine = value,
-            "translate_model" => s.model = value,
-            "translate_style" if !value.trim().is_empty() => s.style = value,
-            "translate_target_lang" if !value.trim().is_empty() => s.default_target = value,
-            _ => {}
-        }
-    }
-    s.claude_config_dir = crate::commands::claude_accounts::default_runtime_account(db)
-        .await?
-        .map(|a| a.config_dir);
-    Ok(s)
-}
-
-/// Fingerprint of the settings that pin a warm session — a change respawns it.
-fn signature(s: &TranslateSettings) -> String {
-    format!(
-        "{}|{}|{}|{}|{}|{}|{}",
-        s.engine.trim().to_lowercase(),
-        s.model.trim(),
-        s.claude_path.trim(),
-        s.codex_path.trim(),
-        s.claude_config_dir.as_deref().unwrap_or(""),
-        s.codex_home.as_deref().unwrap_or(""),
-        s.cli_default_model
-    )
-}
-
 /// Map a language code/name to a human-readable target name for the prompt.
 pub fn target_language_name(code: &str) -> String {
     match code.trim().to_lowercase().as_str() {
@@ -582,7 +522,8 @@ async fn spawn_warm(
     let stdout = child.stdout.take().ok_or("no stdout")?;
     let stdin = child.stdin.take().ok_or("no stdin")?;
 
-    let routing = Arc::new(TokioMutex::new(TurnRouting::default()));
+    let engine = if is_codex { "codex" } else { "claude" };
+    let routing = Arc::new(TokioMutex::new(TurnRouting { engine, ..Default::default() }));
     let alive = Arc::new(AtomicBool::new(true));
 
     tokio::spawn(drain_sidecar(
@@ -747,27 +688,19 @@ fn route_message(r: &mut TurnRouting, v: &Value) -> (Vec<(u64, TurnEvent)>, bool
                 .to_string();
             r.error = Some(msg);
         }
-        // Turn finished → resolve the front turn.
+        Some("rate_limit_event") => fallback::observe(r, v),
+        // Turn finished → resolve the front turn (a quota block goes to its fallback).
         Some("result") => {
+            fallback::observe(r, v);
             if let Some((turn, tx)) = r.queue.pop_front() {
                 if let Some(sink) = r.result_sinks.remove(&turn) {
                     let _ = sink.send(v.clone());
                 }
-                let ev = if let Some(err) = r.error.take() {
-                    TurnEvent::Error(err)
-                } else {
-                    let text = r.final_text.trim().to_string();
-                    if text.is_empty() {
-                        TurnEvent::Error(ERR_EMPTY_RESULT.to_string())
-                    } else {
-                        TurnEvent::Done(text)
-                    }
-                };
-                send_to(tx.as_ref(), &ev);
-                out.push((turn, ev));
+                out.extend(fallback::turn_end(r, turn, tx).map(|ev| (turn, ev)));
             }
             r.final_text.clear();
             r.error = None;
+            r.quota = Default::default();
         }
         // Session torn down (Codex single turn, or claude session death).
         Some("_puppeteer_done") | Some("_puppeteer_closed") => return (out, true),
@@ -780,6 +713,7 @@ fn route_message(r: &mut TurnRouting, v: &Value) -> (Vec<(u64, TurnEvent)>, bool
 fn fail_pending(r: &mut TurnRouting) -> Vec<(u64, TurnEvent)> {
     let pending: Vec<_> = r.queue.drain(..).collect();
     r.result_sinks.clear();
+    r.quota_hooks.clear();
     let err = r
         .error
         .take()
@@ -802,10 +736,11 @@ pub async fn prewarm_translate(
     app: AppHandle,
     db: State<'_, Db>,
     state: State<'_, TranslateState>,
+    run_id: Option<String>,
     source: Option<String>,
 ) -> Result<(), String> {
     require_source(&db, source.as_deref()).await?;
-    let settings = load_settings(&db).await?;
+    let settings = fallback::pick_for_prewarm(&db, target::for_run(&db, run_id.as_deref()).await?).await;
     let sig = signature(&settings);
     let is_codex = settings.engine.trim().eq_ignore_ascii_case("codex");
 
@@ -843,11 +778,13 @@ pub async fn translate_text(
     state: State<'_, TranslateState>,
     text: String,
     target_lang: Option<String>,
+    run_id: Option<String>,
     source: Option<String>,
 ) -> Result<u64, String> {
     require_source(&db, source.as_deref()).await?;
     let text: String = text.trim().chars().take(MAX_INPUT_CHARS).collect();
-    let (turn_id, _, _) = submit(&app, &db, &state, text, target_lang, false).await?;
+    let settings = target::for_run(&db, run_id.as_deref()).await?;
+    let (turn_id, _, _) = submit_on(&app, &db, &state, text, target_lang, false, settings).await?;
     Ok(turn_id)
 }
 
@@ -865,19 +802,30 @@ pub async fn submit(
     target_lang: Option<String>,
     want_events: bool,
 ) -> Result<(u64, Option<UnboundedReceiver<TurnEvent>>, String), String> {
+    submit_on(app, db, state, text, target_lang, want_events, load_settings(db).await?).await
+}
+
+/// [`submit`] on `settings` (a session's engine and account).
+async fn submit_on(
+    app: &AppHandle,
+    db: &Db,
+    state: &TranslateState,
+    text: String,
+    target_lang: Option<String>,
+    want_events: bool,
+    settings: TranslateSettings,
+) -> Result<(u64, Option<UnboundedReceiver<TurnEvent>>, String), String> {
     let source = text.trim();
     if source.is_empty() {
         return Err(ERR_NOTHING_TO_TRANSLATE.to_string());
     }
-
-    let settings = load_settings(db).await?;
     let target = target_lang
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| settings.default_target.clone());
     let target_name = target_language_name(&target);
     let prompt = build_prompt(source, &target_name, &settings.style);
-    let (turn_id, rx) = submit_with(app, state, &settings, prompt, want_events, None).await?;
+    let (turn_id, rx) = submit_with(app, db, state, settings, prompt, want_events, None).await?;
     Ok((turn_id, rx, target))
 }
 
@@ -894,8 +842,7 @@ pub async fn submit_prompt(
     if prompt.trim().is_empty() {
         return Err(ERR_NOTHING_TO_TRANSLATE.to_string());
     }
-    let settings = load_settings(db).await?;
-    submit_with(app, state, &settings, prompt, want_events, None).await
+    submit_with(app, db, state, load_settings(db).await?, prompt, want_events, None).await
 }
 
 /// The engine, model and account a caller picks for its side task (MCP "Add with AI"), in place
@@ -919,41 +866,49 @@ pub async fn submit_prompt_on(
         return Err(ERR_NOTHING_TO_TRANSLATE.to_string());
     }
     let mut settings = load_settings(db).await?;
-    settings.engine = target.engine.trim().to_ascii_lowercase();
+    target::apply_engine(db, &mut settings, Some(target.engine), target.account_id, None).await?;
     settings.model = target.model.trim().to_string();
     settings.cli_default_model = true;
-    match settings.engine.as_str() {
-        "claude" => {
-            settings.claude_config_dir =
-                crate::commands::claude_accounts::resolve_runtime_account(db, None, target.account_id)
-                    .await?
-                    .map(|a| a.config_dir);
-        }
-        "codex" => {
-            settings.codex_home =
-                crate::commands::codex_accounts::resolve_runtime_account(db, None, target.account_id)
-                    .await?
-                    .map(|a| a.home_dir);
-        }
-        other => return Err(format!("Unknown engine: {other}")),
-    }
-    submit_with(app, state, &settings, prompt, true, None).await
+    submit_with(app, db, state, settings, prompt, true, None).await
 }
 
-/// Shared body of `submit` and the `submit_prompt*` family: ensure a
-/// warm sidecar, enqueue the turn and write the prompt.
+/// Shared body of `submit` and the `submit_prompt*` family: a turn id and
+/// channel, then the turn with its quota fallback (`fallback::start`).
 async fn submit_with(
     app: &AppHandle,
+    db: &Db,
     state: &TranslateState,
-    settings: &TranslateSettings,
+    settings: TranslateSettings,
     prompt: String,
     want_events: bool,
     result_sink: Option<oneshot::Sender<Value>>,
 ) -> Result<(u64, Option<UnboundedReceiver<TurnEvent>>), String> {
+    let turn_id = state.turn_seq.fetch_add(1, Ordering::SeqCst) + 1;
+    let (tx, rx) = if want_events {
+        let (tx, rx) = unbounded_channel();
+        (Some(tx), Some(rx))
+    } else {
+        (None, None)
+    };
+    let live = fallback::Live { app: app.clone(), state: state.clone() };
+    fallback::start(live, db, settings, prompt, turn_id, tx, result_sink).await?;
+    Ok((turn_id, rx))
+}
+
+/// Ensure a warm sidecar for `settings`, enqueue `turn_id` and write the prompt.
+#[allow(clippy::too_many_arguments)]
+async fn write_turn(
+    app: &AppHandle,
+    state: &TranslateState,
+    settings: &TranslateSettings,
+    prompt: &str,
+    turn_id: u64,
+    tx: Option<UnboundedSender<TurnEvent>>,
+    result_sink: Option<oneshot::Sender<Value>>,
+    hook: fallback::QuotaHook,
+) -> Result<(), String> {
     let sig = signature(settings);
     let is_codex = settings.engine.trim().eq_ignore_ascii_case("codex");
-
-    let turn_id = state.turn_seq.fetch_add(1, Ordering::SeqCst) + 1;
 
     let mut guard = state.inner.lock().await;
 
@@ -987,15 +942,10 @@ async fn submit_with(
     // caller (e.g. a calendar batch) sharing this warm sidecar.
 
     // Enqueue BEFORE writing so the drain routes this turn's output correctly.
-    let (tx, rx) = if want_events {
-        let (tx, rx) = unbounded_channel();
-        (Some(tx), Some(rx))
-    } else {
-        (None, None)
-    };
     {
         let mut r = w.routing.lock().await;
         r.queue.push_back((turn_id, tx));
+        r.quota_hooks.insert(turn_id, hook);
         if let Some(sink) = result_sink {
             r.result_sinks.insert(turn_id, sink);
         }
@@ -1021,6 +971,7 @@ async fn submit_with(
             let mut r = w.routing.lock().await;
             r.queue.pop_back();
             r.result_sinks.remove(&turn_id);
+            r.quota_hooks.remove(&turn_id);
         }
         w.alive.store(false, Ordering::SeqCst);
         return Err(format!("{ERR_SEND_PREFIX}{e}"));
@@ -1029,8 +980,7 @@ async fn submit_with(
     w.started = true;
     w.turns += 1;
     w.last_used = Instant::now();
-
-    Ok((turn_id, rx))
+    Ok(())
 }
 
 /// Called when the popover closes. The warm sidecar is intentionally kept hot
@@ -1043,6 +993,10 @@ async fn submit_with(
 pub async fn cancel_translate(_state: State<'_, TranslateState>) -> Result<(), String> {
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "translate_quota_tests.rs"]
+mod quota_tests;
 
 #[cfg(test)]
 mod tests {

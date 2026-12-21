@@ -481,6 +481,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   const selectionSurface = useSelectionSurface({
     el: [outputEl, historyEl],
     allow: { quote: true, translate: true, copyMd: true, saveNote: true },
+    runId: () => currentRunId.value,
     markdownSource: () => {
       if (isViewingHistory.value) {
         return historyHasStream.value ? transcriptMarkdownSources(historyEntries.value) : [viewingLog.value]

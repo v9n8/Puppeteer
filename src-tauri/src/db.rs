@@ -98,6 +98,10 @@ pub(crate) async fn reconcile_interrupted_runs(pool: &Db) -> Result<()> {
 }
 
 #[cfg(test)]
+#[path = "db_translate_codex_model_tests.rs"]
+mod translate_codex_model_tests;
+
+#[cfg(test)]
 #[path = "db_wal_tests.rs"]
 mod wal_tests;
 

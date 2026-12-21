@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// Settings → "Translation": engine, model, target language and style used to
-// translate highlighted text (`translate_*` keys).
-import { computed, watch } from 'vue'
+// Settings → "Translation": engine, per-engine models, target language and style
+// used to translate highlighted text and other content (`translate_*` keys).
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Languages } from 'lucide-vue-next'
 import { AppSelect, Card, InfoTip } from '@/components/ui'
@@ -10,24 +10,10 @@ import { useModelOptions } from './useModelOptions'
 import SettingsRow from './SettingsRow.vue'
 
 const { t } = useI18n()
-const { settings, isUnsaved } = useSettingsForm()
-// Translation model choices follow the chosen translation engine, reusing the
-// same option tables (with cached models merged in, models turned off left out)
-// as the default-model selects.
-const { translateModelOptions } = useModelOptions()
-
-// Reset the translation model when the user switches to an engine that doesn't
-// offer it. An engine taken from a save made elsewhere (Remote Control) is not an
-// edit here: resetting would save '' over the model that save set or kept.
-watch(
-  () => settings.value.translate_engine,
-  () => {
-    if (!isUnsaved('translate_engine')) return
-    if (!translateModelOptions.value.some((o) => o.value === settings.value.translate_model)) {
-      settings.value.translate_model = ''
-    }
-  },
-)
+const { settings } = useSettingsForm()
+// One translation model per engine: a session translates on its own engine, so
+// both choices are kept whatever the translate engine is.
+const { translateClaudeModelOptions, translateCodexModelOptions } = useModelOptions()
 
 const TRANSLATE_TARGET_OPTIONS = [
   { value: 'vi', label: 'Tiếng Việt' },
@@ -53,7 +39,7 @@ const TRANSLATE_STYLE_OPTIONS = computed(() => [
       <InfoTip :text="t('settings.translate.hint')" />
     </template>
 
-      <SettingsRow search-id="translate-engine" :label="t('settings.translate.engine')">
+      <SettingsRow search-id="translate-engine" :label="t('settings.translate.engine')" :hint="t('settings.translate.engineHint')">
         <AppSelect
           size="sm"
           v-model="settings.translate_engine"
@@ -64,7 +50,10 @@ const TRANSLATE_STYLE_OPTIONS = computed(() => [
         />
       </SettingsRow>
       <SettingsRow search-id="translate-model" :label="t('settings.translate.model')" :hint="t('settings.translate.modelHint')">
-        <AppSelect size="sm" v-model="settings.translate_model" :options="translateModelOptions" />
+        <AppSelect size="sm" v-model="settings.translate_model" :options="translateClaudeModelOptions" />
+      </SettingsRow>
+      <SettingsRow search-id="translate-codexModel" :label="t('settings.translate.codexModel')" :hint="t('settings.translate.codexModelHint')">
+        <AppSelect size="sm" v-model="settings.translate_codex_model" :options="translateCodexModelOptions" />
       </SettingsRow>
       <SettingsRow search-id="translate-targetLanguage" :label="t('settings.translate.targetLanguage')">
         <AppSelect size="sm" v-model="settings.translate_target_lang" :options="TRANSLATE_TARGET_OPTIONS" />

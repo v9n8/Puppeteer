@@ -79,6 +79,8 @@ export interface SelectionSurface {
   fork?: () => TurnFork | null
   /** Bookmark in the turn rows of a log shown here; null = not now. */
   bookmarks?: () => TurnBookmarks | null
+  /** The run whose engine and account translate a selection here; null = the translate settings. */
+  runId?: () => string | null
 }
 
 /** A selection the bar is shown for. */
@@ -91,12 +93,15 @@ export interface SelectionBar {
   /** Where the selection was right-clicked: the bar sits there, not under `rect`. */
   point: { x: number; y: number } | null
   quoteTarget: QuoteTarget | null
+  /** Taken when the bar was shown, so the prewarm and the translation name the same run. */
+  runId: string | null
 }
 
 /** A translation popover opened from the bar. */
 export interface SelectionTranslation {
   surface: SelectionSurface
   text: string
+  runId: string | null
   x: number
   y: number
 }

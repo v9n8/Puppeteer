@@ -132,7 +132,7 @@ async fn engine_account(db: &Db, run_id: &str) -> Option<(String, Option<String>
     Some((engine, account))
 }
 
-fn window_of(status: &crate::commands::stats::BudgetStatus) -> Window {
+pub(crate) fn window_of(status: &crate::commands::stats::BudgetStatus) -> Window {
     Window {
         full: !status.rolled_over && (status.percent >= 100 || status.status.as_deref() == Some("blocked")),
         is_over: status.is_over,

@@ -67,6 +67,7 @@ export interface AppSettings {
   codex_auto_balance_swap_threshold_pct: string
   translate_engine: string
   translate_model: string
+  translate_codex_model: string
   translate_target_lang: string
   translate_style: string
   quit_background_policy: string
@@ -143,6 +144,7 @@ export function createSettingsForm(): SettingsForm {
     codex_auto_balance_swap_threshold_pct: '10',
     translate_engine: 'claude',
     translate_model: '',
+    translate_codex_model: '',
     translate_target_lang: 'vi',
     translate_style: 'natural',
     quit_background_policy: 'ask',

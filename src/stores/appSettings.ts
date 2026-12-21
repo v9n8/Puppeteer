@@ -64,6 +64,7 @@ export interface AppSettings {
   codex_auto_balance_swap_threshold_pct: string
   translate_engine: string
   translate_model: string
+  translate_codex_model: string
   translate_target_lang: string
   translate_style: string
   mcp_builtin_puppeteer_enabled: string

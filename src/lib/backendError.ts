@@ -32,6 +32,10 @@ export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
   claude_cli_override_missing: { key: 'errors.claudeCliOverrideMissing' },
   git_bash_missing: { key: 'errors.gitBashMissing' },
   permission_mode_not_allowed: { key: 'errors.permissionModeNotAllowed' },
+  translate_quota_exhausted: { key: 'errors.translateQuotaExhausted', param: 'time' },
+  translate_quota_exhausted_no_reset: { key: 'errors.translateQuotaExhaustedNoReset' },
+  translate_quota_blocked: { key: 'errors.translateQuotaBlocked', param: 'time' },
+  translate_quota_blocked_no_reset: { key: 'errors.translateQuotaBlockedNoReset' },
 }
 
 /** The UI-language message of a coded backend error, or `null` for any other error. */

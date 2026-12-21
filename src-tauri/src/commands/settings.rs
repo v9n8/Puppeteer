@@ -109,10 +109,13 @@ pub struct AppSettings {
     pub codex_auto_balance_min_swap_minutes: String,
     /// Codex: the swap threshold, in points of load. Default "10".
     pub codex_auto_balance_swap_threshold_pct: String,
-    /// Engine used by the "translate selection" feature ("claude" | "codex").
+    /// Engine of translations outside a session ("claude" | "codex"); a
+    /// session translates on its own engine.
     pub translate_engine: String,
-    /// Model used for translations ("" = a fast default, e.g. haiku for Claude).
+    /// Claude model used for translations ("" = a fast default, haiku).
     pub translate_model: String,
+    /// Codex model used for translations ("" = the Codex default).
+    pub translate_codex_model: String,
     /// Default target language for translations (code or name, e.g. "vi").
     pub translate_target_lang: String,
     /// Translation style: "natural" | "literal" | "technical" | "formal" | "casual".
@@ -212,6 +215,7 @@ pub const PORTABLE_SETTING_KEYS: &[&str] = &[
     "codex_auto_balance_swap_threshold_pct",
     "translate_engine",
     "translate_model",
+    "translate_codex_model",
     "translate_target_lang",
     "translate_style",
     "mcp_builtin_puppeteer_enabled",
@@ -295,6 +299,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
         codex_auto_balance_swap_threshold_pct: "10".to_string(),
         translate_engine: "claude".to_string(),
         translate_model: "".to_string(),
+        translate_codex_model: "".to_string(),
         translate_target_lang: "vi".to_string(),
         translate_style: "natural".to_string(),
         mcp_builtin_puppeteer_enabled: "true".to_string(),
@@ -361,6 +366,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
             "codex_auto_balance_swap_threshold_pct" => settings.codex_auto_balance_swap_threshold_pct = value,
             "translate_engine" => settings.translate_engine = value,
             "translate_model" => settings.translate_model = value,
+            "translate_codex_model" => settings.translate_codex_model = value,
             "translate_target_lang" => settings.translate_target_lang = value,
             "translate_style" => settings.translate_style = value,
             "mcp_builtin_puppeteer_enabled" => settings.mcp_builtin_puppeteer_enabled = value,

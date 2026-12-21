@@ -42,6 +42,7 @@ fn the_allowlist_is_remote_settable() {
         "codex_auto_balance_swap_threshold_pct",
         "translate_engine",
         "translate_model",
+        "translate_codex_model",
         "translate_target_lang",
         "translate_style",
         "quit_background_policy",

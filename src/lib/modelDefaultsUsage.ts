@@ -20,19 +20,14 @@ export interface UsageSettings {
   codex_model?: string
   claude_fallback_model?: string
   codex_fallback_model?: string
-  translate_engine?: string
   translate_model?: string
+  translate_codex_model?: string
 }
 
 export interface UsageProject {
   id: string
   name: string
   session_defaults?: { model_claude?: string | null; model_codex?: string | null } | null
-}
-
-/** The engine a side task runs on when its setting is blank (as `save.rs::side_engine`). */
-function sideEngine(engine: string | undefined): ModelEngine {
-  return engine?.trim().toLowerCase() === 'codex' ? 'codex' : 'claude'
 }
 
 /** Model id → the places that use it, per engine. Blank values (the engine picks) name no model. */
@@ -52,7 +47,8 @@ export function modelDefaultsUsage(
   add('codex', s.codex_model, { place: 'sessionDefault' })
   for (const id of (s.claude_fallback_model ?? '').split(',')) add('claude', id, { place: 'fallback' })
   add('codex', s.codex_fallback_model, { place: 'fallback' })
-  add(sideEngine(s.translate_engine), s.translate_model, { place: 'translate' })
+  add('claude', s.translate_model, { place: 'translate' })
+  add('codex', s.translate_codex_model, { place: 'translate' })
   for (const p of projects) {
     const use = { place: 'project' as const, projectId: p.id, projectName: p.name }
     add('claude', p.session_defaults?.model_claude, use)
@@ -82,6 +78,7 @@ export function defaultChangePlace(change: DefaultChange): { place: ModelUsePlac
     case 'codex_fallback_model':
       return { place: 'fallback', section: 'ai' }
     case 'translate_model':
+    case 'translate_codex_model':
       return { place: 'translate', section: 'translate' }
     default:
       return { place: 'project' }

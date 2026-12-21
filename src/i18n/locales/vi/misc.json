@@ -58,6 +58,7 @@
     "translating": "Đang dịch…",
     "retry": "Thử lại",
     "failed": "Không dịch được: {error}",
+    "fallbackNote": "Đã dịch bằng {used} — {blocked} đã hết quota",
     "empty": "Chưa có bản dịch.",
     "copied": "Đã sao chép",
     "copy": "Sao chép bản dịch"

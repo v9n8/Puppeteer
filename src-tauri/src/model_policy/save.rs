@@ -28,8 +28,9 @@ pub struct DefaultSlots {
     pub codex_model: String,
     /// `None` while unset ([`DEFAULT_CLAUDE_FALLBACK_MODEL`] applies); `""` = off.
     pub claude_fallback_model: Option<String>,
-    pub translate_engine: String,
+    /// Translation model of each engine (`translate_model` is Claude's).
     pub translate_model: String,
+    pub translate_codex_model: String,
     /// Projects not in the Trash.
     pub projects: Vec<ProjectModels>,
 }
@@ -53,14 +54,6 @@ impl DefaultChange {
     }
 }
 
-/// The engine a side task runs on: its own setting, else Claude.
-fn side_engine(own: &str) -> String {
-    match own.trim() {
-        "" => "claude".to_string(),
-        engine => engine.to_ascii_lowercase(),
-    }
-}
-
 /// What `value` becomes on `engine`: `None` when it stays (empty, an alias, an
 /// id that is on), else the first id still on, or `""` (the engine picks).
 fn moved(engine: &str, value: &str, enabled: &EnabledModels) -> Option<String> {
@@ -81,11 +74,11 @@ fn moved_fallback(value: &str, enabled: &EnabledModels) -> Option<String> {
 /// The defaults `enabled` moves, in a stable order (global ones, then projects).
 pub fn reassign_defaults(current: &DefaultSlots, enabled: &EnabledModels) -> Vec<DefaultChange> {
     let mut out = Vec::new();
-    let translate_engine = side_engine(&current.translate_engine);
     for (place, engine, value) in [
         ("claude_model", "claude", &current.claude_model),
         ("codex_model", "codex", &current.codex_model),
-        ("translate_model", translate_engine.as_str(), &current.translate_model),
+        ("translate_model", "claude", &current.translate_model),
+        ("translate_codex_model", "codex", &current.translate_codex_model),
     ] {
         if let Some(to) = moved(engine, value, enabled) {
             out.push(DefaultChange::setting(place, value, to));
@@ -121,7 +114,7 @@ pub fn reassign_defaults(current: &DefaultSlots, enabled: &EnabledModels) -> Vec
 async fn read_slots(conn: &mut SqliteConnection) -> Result<DefaultSlots, String> {
     let rows = sqlx::query(
         "SELECT key, value FROM settings WHERE key IN \
-         ('claude_model', 'codex_model', 'claude_fallback_model', 'translate_engine', 'translate_model')",
+         ('claude_model', 'codex_model', 'claude_fallback_model', 'translate_model', 'translate_codex_model')",
     )
     .fetch_all(&mut *conn)
     .await
@@ -133,8 +126,8 @@ async fn read_slots(conn: &mut SqliteConnection) -> Result<DefaultSlots, String>
             "claude_model" => slots.claude_model = value,
             "codex_model" => slots.codex_model = value,
             "claude_fallback_model" => slots.claude_fallback_model = Some(value),
-            "translate_engine" => slots.translate_engine = value,
             "translate_model" => slots.translate_model = value,
+            "translate_codex_model" => slots.translate_codex_model = value,
             _ => {}
         }
     }
@@ -272,8 +265,8 @@ mod tests {
         let slots = DefaultSlots {
             claude_model: "claude-opus-4-8".into(),
             codex_model: "gpt-5.4".into(),
-            translate_engine: "claude".into(),
             translate_model: "claude-opus-4-8".into(),
+            translate_codex_model: "gpt-5.4".into(),
             ..Default::default()
         };
         assert_eq!(
@@ -282,19 +275,24 @@ mod tests {
                 change("claude_model", "claude-opus-4-8", "claude-sonnet-4-6"),
                 change("codex_model", "gpt-5.4", "gpt-5.5"),
                 change("translate_model", "claude-opus-4-8", "claude-sonnet-4-6"),
+                change("translate_codex_model", "gpt-5.4", "gpt-5.5"),
             ]
         );
     }
 
     #[test]
-    fn side_tasks_follow_their_own_engine() {
+    fn each_translate_model_follows_its_own_engine() {
+        // A Codex model off moves the Codex translate model only.
         let slots = DefaultSlots {
-            translate_engine: "codex".into(),
-            translate_model: "gpt-5.4".into(),
+            translate_model: "claude-haiku-4-5".into(),
+            translate_codex_model: "gpt-5.4".into(),
             ..Default::default()
         };
-        let e = enabled(r#"{"claude":[],"codex":["gpt-5.5"]}"#);
-        assert_eq!(reassign_defaults(&slots, &e), vec![change("translate_model", "gpt-5.4", "gpt-5.5")]);
+        let e = enabled(r#"{"claude":null,"codex":["gpt-5.5"]}"#);
+        assert_eq!(reassign_defaults(&slots, &e), vec![change("translate_codex_model", "gpt-5.4", "gpt-5.5")]);
+        // A Claude model off moves the Claude one, whatever the translate engine.
+        let e = enabled(r#"{"claude":[],"codex":null}"#);
+        assert_eq!(reassign_defaults(&slots, &e), vec![change("translate_model", "claude-haiku-4-5", "")]);
     }
 
     #[test]

@@ -82,6 +82,7 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/runs/git_bash.rs',
     'src-tauri/src/runs/codex_bin.rs',
     'src-tauri/src/runs/claude_bin.rs',
+    'src-tauri/src/commands/translate_fallback.rs',
   ].map(read).join('\n')
   for (const code of Object.keys(BACKEND_ERRORS)) {
     assert.ok(rust.includes(`"${code}: `), code)
@@ -114,4 +115,29 @@ test('the stores show these errors through the map', () => {
   const conductor = read('src/stores/conductor.ts')
   const start = conductor.slice(conductor.indexOf("invoke<ConductorStarted>('start_conductor'"))
   assert.match(start.slice(0, 900), /throw backendErrorMessage\(e, i18n\.global\.t\) \?\? e/)
+})
+
+test('both engines out of quota gives its message with the reset time, in both languages', () => {
+  assert.equal(
+    backendErrorMessage("translate_quota_exhausted: Claude and Codex are both out of quota. Try again after '14:30'.", t),
+    'errors.translateQuotaExhausted {"time":"14:30"}',
+  )
+  assert.equal(
+    backendErrorMessage('translate_quota_exhausted_no_reset: Claude and Codex are both out of quota.', t),
+    'errors.translateQuotaExhaustedNoReset',
+  )
+  assert.equal(
+    backendErrorMessage("translate_quota_blocked: Claude is out of quota and Codex could not start. Try again after '09:05'.", t),
+    'errors.translateQuotaBlocked {"time":"09:05"}',
+  )
+  assert.equal(
+    backendErrorMessage('translate_quota_blocked_no_reset: Codex is out of quota and Claude could not start.', t),
+    'errors.translateQuotaBlockedNoReset',
+  )
+  for (const lang of ['en', 'vi']) {
+    assert.match(messages(lang).translateQuotaBlocked, /\{time\}/, lang)
+    assert.ok(messages(lang).translateQuotaBlockedNoReset, lang)
+    assert.match(messages(lang).translateQuotaExhausted, /\{time\}/, lang)
+    assert.ok(messages(lang).translateQuotaExhaustedNoReset, lang)
+  }
 })

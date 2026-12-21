@@ -58,6 +58,7 @@
     "translating": "Translating…",
     "retry": "Retry",
     "failed": "Couldn't translate: {error}",
+    "fallbackNote": "Translated with {used} — {blocked} is out of quota",
     "empty": "No translation yet.",
     "copied": "Copied",
     "copy": "Copy translation"

@@ -16,5 +16,9 @@
   "codexCliOverrideMissing": "Puppeteer không chạy được Codex CLI ở vị trí đã cấu hình trên máy này. Nếu chưa cài, chạy npm i -g {'@'}openai/codex hoặc cài Codex.app trên macOS. Nếu cài ở vị trí riêng, sửa ô Đường dẫn binary Codex trong Cài đặt → Engine & tài khoản. Xoá nội dung ô để dò lại PATH và các thư mục cài đặt thường dùng. Sau đó thử lại, không cần khởi động lại Puppeteer.",
   "codexNpmIncomplete": "Bản Codex CLI cài qua npm trên máy này bị thiếu gói cần thiết. Chạy npm install -g {'@'}openai/codex{'@'}latest trong terminal, rồi chọn Thử lại. Bạn không cần khởi động lại Puppeteer.",
   "claudeCliMissing": "Puppeteer chưa tìm thấy Claude Code CLI trên máy này (đã dò PATH và ~/.local/bin). Trên macOS hoặc Linux, chạy curl -fsSL https://claude.ai/install.sh {'|'} bash. Trên Windows, chạy winget install Anthropic.ClaudeCode. Cài xong, chọn Thử lại. Bạn không cần khởi động lại Puppeteer. Nếu cài ở vị trí riêng, điền ô Đường dẫn binary Claude trong Cài đặt → Engine & tài khoản.",
-  "claudeCliOverrideMissing": "Puppeteer không chạy được Claude Code CLI ở vị trí đã cấu hình trên máy này. Nếu chưa cài, làm theo hướng dẫn tại https://code.claude.com/docs/en/setup. Nếu cài ở vị trí riêng, sửa ô Đường dẫn binary Claude trong Cài đặt → Engine & tài khoản hoặc để trống ô để dùng mặc định. Sau đó thử lại, không cần khởi động lại Puppeteer."
+  "claudeCliOverrideMissing": "Puppeteer không chạy được Claude Code CLI ở vị trí đã cấu hình trên máy này. Nếu chưa cài, làm theo hướng dẫn tại https://code.claude.com/docs/en/setup. Nếu cài ở vị trí riêng, sửa ô Đường dẫn binary Claude trong Cài đặt → Engine & tài khoản hoặc để trống ô để dùng mặc định. Sau đó thử lại, không cần khởi động lại Puppeteer.",
+  "translateQuotaExhausted": "Claude và Codex đều đã hết quota. Thử lại sau {time}.",
+  "translateQuotaExhaustedNoReset": "Claude và Codex đều đã hết quota.",
+  "translateQuotaBlocked": "Engine dịch đã hết quota và engine còn lại không khởi động được. Thử lại sau {time}.",
+  "translateQuotaBlockedNoReset": "Engine dịch đã hết quota và engine còn lại không khởi động được."
 }

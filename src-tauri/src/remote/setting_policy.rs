@@ -62,6 +62,7 @@ pub const REMOTE_SETTABLE: &[&str] = &[
     // Translation.
     "translate_engine",
     "translate_model",
+    "translate_codex_model",
     "translate_target_lang",
     "translate_style",
     // What quitting does with running sessions, and the note reminder lead.

@@ -107,11 +107,9 @@ test('the Settings form skips a store read started before its own read or save a
   assert.match(follow, /appSettings\.settingsRead <= readFence\) return/)
 })
 
-test('a followed translate engine does not reset the translate model', () => {
-  // Only a user switch resets it: a reset after a followed engine would save '' over the controller's model.
+test('switching the translate engine never resets a translate model', () => {
+  // Each engine keeps its own translate model, so nothing may save '' over a followed one.
   const vue = source('../../components/settings/TranslateSettings.vue')
-  const watcher = vue.match(/watch\(\s*\(\) => settings\.value\.translate_engine,([\s\S]*?)\n\)/)
-  assert.ok(watcher, 'translate engine watcher not found')
-  const guard = watcher[1].indexOf("if (!isUnsaved('translate_engine')) return")
-  assert.ok(guard >= 0 && guard < watcher[1].indexOf("settings.value.translate_model = ''"))
+  assert.doesNotMatch(vue, /translate_(codex_)?model = ''/)
+  assert.match(vue, /v-model="settings\.translate_codex_model"/)
 })
