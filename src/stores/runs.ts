@@ -178,6 +178,9 @@ export interface RunRecord {
   /** When the run's turn ended unread (`runs.unread_at`, UX-106); null = read. Only `list_runs`
    * fills it, and stores/unreadRuns keeps the live copy: read that, not this. */
   unread_at?: string | null
+  /** Synced in from outside the app (`runs.mirrored`, UX-174): the Claude / Codex CLI or app.
+   * Marks origin, so it stays after the session is continued here. Only `list_runs` fills it. */
+  mirrored?: boolean
 }
 
 export interface ProjectEntry {

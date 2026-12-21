@@ -28,7 +28,7 @@ const session = useRunSession()
 const {
   runsStore, project, currentRunId, runLabel, sessionListEl, historyDensity,
   leftTab, runIsRunning,
-  runIcon, runStatusTitle, runWorkerCount, runRefIcon, runRelativeTime,
+  runIcon, runStatusTitle, runWorkerCount, runRefIcon, runRefTitle, runRelativeTime,
   runDenseTooltip, runIconColorClass, runAccountLabel, runModelLabel, runStarted,
   runTimestamp, runTimestampFull, sessionSearch, runFlag, filteredRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
   actionsMenuRunId, contextMenu, contextMenuRun, openRowMenu, closeRowMenu, renamingRunId, renameDraft,
@@ -221,10 +221,24 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
                   :title="t('run.protectedByConductor')"
                 />
               </span>
-              <!-- Issue / PR identity (the title already reads "Issue #N"). -->
+              <!-- Issue / PR identity (the title already reads "Issue #N"), or a session
+                   synced in from outside the app (tooltip only for that one, on a span:
+                   WKWebView may show no tooltip from a title attribute on an <svg>). -->
+              <span
+                v-if="runRefTitle(run)"
+                class="inline-flex shrink-0"
+                role="img"
+                :title="runRefTitle(run)"
+                :aria-label="runRefTitle(run)"
+              >
+                <component
+                  :is="runRefIcon(run)"
+                  class="h-3 w-3 text-muted-foreground"
+                />
+              </span>
               <component
                 :is="runRefIcon(run)"
-                v-if="runRefIcon(run)"
+                v-else-if="runRefIcon(run)"
                 class="h-3 w-3 shrink-0 text-muted-foreground"
               />
               <span

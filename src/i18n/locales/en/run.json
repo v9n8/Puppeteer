@@ -82,6 +82,7 @@
   "pinned": "Pinned",
   "protected": "Protected",
   "protectedByConductor": "Protected by its session",
+  "mirrored": "Synced from the Claude / Codex CLI or app",
   "lastActivity": "Last activity",
   "waitingForAnswer": "Waiting for your answer",
   "waitingForPermission": "Waiting for your permission",

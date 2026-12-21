@@ -130,6 +130,10 @@ mod run_codex_ran_mode_tests;
 mod run_limit_resume_tests;
 
 #[cfg(test)]
+#[path = "db_run_mirrored_tests.rs"]
+mod run_mirrored_tests;
+
+#[cfg(test)]
 mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
     use sqlx::Row;

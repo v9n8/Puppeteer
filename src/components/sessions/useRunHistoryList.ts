@@ -7,7 +7,7 @@ import { engineAccountLabel } from '@/lib/runAccountLabel'
 import { runActivityAt, type RunRecord } from '@/stores/runs'
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 import { closeThisWindow } from '@/lib/windowClose'
-import { GitPullRequest, Bug, Loader2, CircleDashed, Hourglass } from 'lucide-vue-next'
+import { GitPullRequest, Bug, Import, Loader2, CircleDashed, Hourglass } from 'lucide-vue-next'
 import { onClickOutside } from '@vueuse/core'
 import {
   formatRunTimestamp, formatRunTimestampFull, relativeAge, runStatusColorClass, runStatusIcon, shortModelId,
@@ -15,6 +15,7 @@ import {
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { pageOfIndex, pageSlice } from '@/lib/listPaging'
 import { runStatusKey } from '@/lib/interruptedRuns'
+import { runRefKind } from '@/lib/runRefKind'
 import { waitsOnBackground } from '@/lib/backgroundTasks'
 import { useRunFlagFilter } from './useRunFlagFilter'
 import { useRunArchiveFilter } from './useRunArchiveFilter'
@@ -128,10 +129,15 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
   }
 
   // Issue/PR rows keep their identity as a small Bug / PR glyph before the title
-  // (whose label already reads "Issue #N" / "PR #N"); fresh sessions have none.
+  // (whose label already reads "Issue #N" / "PR #N"); a session synced in from
+  // outside the app gets Import, which needs a tooltip since its title says nothing.
+  const refIcons = { issue: Bug, pr: GitPullRequest, mirrored: Import }
   function runRefIcon(run: RunRecord) {
-    if (run.run_type === 'session') return null
-    return run.run_type === 'analyze_issue' ? Bug : GitPullRequest
+    const kind = runRefKind(run)
+    return kind ? refIcons[kind] : null
+  }
+  function runRefTitle(run: RunRecord): string | undefined {
+    return runRefKind(run) === 'mirrored' ? t('run.mirrored') : undefined
   }
 
   // Compact model id for dense rows: drop a leading "claude-" (the account badge
@@ -721,7 +727,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
   return {
     repos, refInput, detectedRef, fetching, fetchOpen, fetchPanelEl, fetchTriggerEl, historyDensity,
     leftTab, fetchError, needsLinkedIssue, linkedIssueInput, runIsRunning,
-    runIcon, runStatusTitle, runWorkerCount, runRefIcon, runRelativeTime,
+    runIcon, runStatusTitle, runWorkerCount, runRefIcon, runRefTitle, runRelativeTime,
     runDenseTooltip, runIconColorClass, runAccountLabel, runModelLabel, runStarted,
     runTimestamp, runTimestampFull, sessionSearch, archiveView, archiveSides, archiveTabCounts, toggleArchive, projectFlags, flagFilter, flagCounts, flagOptions, runFlag, filteredRuns, displayRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
     runGithubUrl, handleFetch, handleSubmitLinkedIssue, actionsMenuRunId, contextMenu, contextMenuRun, openRowMenu, closeRowMenu, renamingRunId,

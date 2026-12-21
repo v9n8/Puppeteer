@@ -82,6 +82,7 @@
   "pinned": "Đã ghim",
   "protected": "Đã bảo vệ",
   "protectedByConductor": "Được bảo vệ theo Session",
+  "mirrored": "Đồng bộ từ CLI hoặc app Claude / Codex",
   "lastActivity": "Hoạt động gần nhất",
   "waitingForAnswer": "Đang chờ bạn trả lời",
   "waitingForPermission": "Đang chờ bạn cấp quyền",

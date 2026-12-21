@@ -655,8 +655,8 @@ async fn upsert_session_run_once(
     // (rows_affected == 0) and we treat it as a no-op — the winner already
     // imported the session.
     let res = sqlx::query(
-        "INSERT OR IGNORE INTO runs (id, project_id, type, status, engine, session_id, output_path, transcript_path, transcript_synced_size, started_at, finished_at, created_at, last_activity_at, title, title_auto, session_cwd)
-         VALUES (?, ?, 'session', 'done', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT OR IGNORE INTO runs (id, project_id, type, status, engine, session_id, output_path, transcript_path, transcript_synced_size, started_at, finished_at, created_at, last_activity_at, title, title_auto, session_cwd, mirrored)
+         VALUES (?, ?, 'session', 'done', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)",
     )
     .bind(&new_id)
     .bind(project_id)
@@ -1071,3 +1071,7 @@ mod activity_tests;
 #[cfg(test)]
 #[path = "sessions_defer_tests.rs"]
 mod defer_tests;
+
+#[cfg(test)]
+#[path = "sessions_mirrored_tests.rs"]
+mod mirrored_tests;
