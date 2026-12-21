@@ -1,5 +1,5 @@
 //! Links an account home keeps or drops when global Codex entries go away.
-// Symlink semantics are Unix-only here; Windows uses the copy fallback.
+// Unix-only: the tests build links with `std::os::unix::fs::symlink`.
 #![cfg(unix)]
 use super::*;
 use std::fs;
@@ -105,23 +105,31 @@ fn home_drops_stale_top_level_shared_links() {
     let root = scratch("top");
     let global = root.join("global");
     let home = root.join("acct");
+    let own = root.join("acct_own");
+    let files = ["AGENTS.md", "AGENTS.override.md", "config.toml", "hooks.json"];
     fs::create_dir_all(global.join("prompts")).unwrap();
-    fs::write(global.join("AGENTS.md"), "agents").unwrap();
-    fs::write(global.join("config.toml"), "global config").unwrap();
-    fs::create_dir_all(&home).unwrap();
-    fs::write(home.join("config.toml"), "mine").unwrap();
+    for file in files {
+        fs::write(global.join(file), file).unwrap();
+    }
+    fs::create_dir_all(&own).unwrap();
+    fs::write(own.join("config.toml"), "mine").unwrap();
     prepare_home(&home, Some(&global)).unwrap();
-    assert_eq!(fs::read_link(home.join("prompts")).unwrap(), global.join("prompts"));
-    assert_eq!(fs::read_link(home.join("AGENTS.md")).unwrap(), global.join("AGENTS.md"));
+    prepare_home(&own, Some(&global)).unwrap();
+    for name in files.iter().chain(&["prompts"]) {
+        assert_eq!(fs::read_link(home.join(name)).unwrap(), global.join(name), "{name}");
+    }
 
     fs::remove_dir_all(global.join("prompts")).unwrap();
-    fs::remove_file(global.join("AGENTS.md")).unwrap();
+    for file in files {
+        fs::remove_file(global.join(file)).unwrap();
+    }
     prepare_home(&home, Some(&global)).unwrap();
+    prepare_home(&own, Some(&global)).unwrap();
 
-    assert!(gone(&home.join("prompts")));
-    assert!(gone(&home.join("AGENTS.md")));
-    assert_eq!(fs::read_to_string(home.join("config.toml")).unwrap(), "mine");
-    assert_eq!(fs::read_to_string(global.join("config.toml")).unwrap(), "global config");
+    for name in files.iter().chain(&["prompts"]) {
+        assert!(gone(&home.join(name)), "{name}");
+    }
+    assert_eq!(fs::read_to_string(own.join("config.toml")).unwrap(), "mine");
     let _ = fs::remove_dir_all(&root);
 }
 

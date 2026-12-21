@@ -1,5 +1,5 @@
 //! Workflow configuration shared with isolated Codex logins.
-use crate::commands::project_links::link_if_free;
+use crate::commands::project_links::{link_if_free, remove_link};
 use std::path::{Path, PathBuf};
 
 /// What an account's home shares with the global Codex home, so a session run
@@ -80,7 +80,7 @@ fn is_stale_link(link: &Path, expected: &Path) -> bool {
 
 fn remove_if_stale(link: &Path, expected: &Path) {
     if is_stale_link(link, expected) {
-        if let Err(e) = std::fs::remove_file(link) {
+        if let Err(e) = remove_link(link) {
             tracing::warn!(event = "codex_account_unlink_failed", link = %link.display(), error = %e);
         }
     }
