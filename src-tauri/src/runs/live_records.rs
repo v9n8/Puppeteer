@@ -6,7 +6,7 @@
 //! `run:event:<id>` when it flushes (`LiveRecords::flush`), the way it emits
 //! step marks, so the session shows them without reloading its log.
 //!
-//! A prompt the user sent (`send_prompt`) goes the same way, through a queue
+//! A prompt the user sent (`send_prompt`, or a run's first one) goes the same way, through a queue
 //! of its own rather than a scan of the buffer: its log line is a plain
 //! stream-json `user` message, like the engine's own. Every window that
 //! follows the run gets it on `run:event:<id>`; the window that sent it

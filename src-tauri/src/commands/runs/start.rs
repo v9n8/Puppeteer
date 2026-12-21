@@ -581,7 +581,10 @@ pub(crate) async fn start_run_inner(
         // the turn number for Rewind is recorded. The log records the prompt (the
         // SDK doesn't echo it) under that turn.
         let turn = crate::runs::turns::before_turn(db, &payload.run_id).await;
-        log_buf.lock().await.push_str(&prompt_log_line(&prompt, &payload.images, turn));
+        let prompt_line = prompt_log_line(&prompt, &payload.images, turn);
+        log_buf.lock().await.push_str(&prompt_line);
+        // Like a follow-up (`send_prompt`): the echo hands the window's entry its time and turn.
+        crate::runs::live_records::push_prompt(&payload.run_id, &prompt_line);
         if first_line.is_some() {
             mark_prompt_sent(registry, &payload.run_id).await;
         }
@@ -700,8 +703,8 @@ pub(crate) async fn start_run_inner(
     // Registered and drained (below): the first turn goes to the writer once
     // the turn number for Rewind is recorded. The log records the prompt (the
     // sidecar doesn't echo it) under that turn.
-    let record_first_prompt = |turn: Option<i64>| {
-        let mut buf = prompt_log_line(&prompt, &payload.images, turn);
+    let record_first_prompt = |prompt_line: &str| {
+        let mut buf = prompt_line.to_string();
         buf.push_str(&codex.log_lines());
 
         // Codex app-server does not support legacy SSE. When such servers are dropped,
@@ -768,7 +771,10 @@ pub(crate) async fn start_run_inner(
         generation,
     ));
     let turn = crate::runs::turns::before_turn(db, &payload.run_id).await;
-    log_buf.lock().await.push_str(&record_first_prompt(turn));
+    let prompt_line = prompt_log_line(&prompt, &payload.images, turn);
+    log_buf.lock().await.push_str(&record_first_prompt(&prompt_line));
+    // Like a follow-up (`send_prompt`): the echo hands the window's entry its time and turn.
+    crate::runs::live_records::push_prompt(&payload.run_id, &prompt_line);
     if first_line.is_some() {
         mark_prompt_sent(registry, &payload.run_id).await;
     }
