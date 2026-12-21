@@ -70,10 +70,44 @@ fn link_shared_folders(home: &Path, global: &Path) {
     }
 }
 
+/// A link Puppeteer made (its stored target is exactly `expected`) whose target is gone.
+/// Only NotFound counts: any other error doesn't prove the entry was deleted.
+fn is_stale_link(link: &Path, expected: &Path) -> bool {
+    std::fs::symlink_metadata(link).is_ok_and(|meta| meta.is_symlink())
+        && std::fs::read_link(link).is_ok_and(|target| target == expected)
+        && std::fs::symlink_metadata(expected).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+}
+
+fn remove_if_stale(link: &Path, expected: &Path) {
+    if is_stale_link(link, expected) {
+        if let Err(e) = std::fs::remove_file(link) {
+            tracing::warn!(event = "codex_account_unlink_failed", link = %link.display(), error = %e);
+        }
+    }
+}
+
+/// Drop the links to global entries deleted since they were linked. Real
+/// files, user links and a shared folder the user linked whole are left alone.
+fn unlink_stale_entries(home: &Path, global: &Path) {
+    for name in SHARED_ENTRIES {
+        remove_if_stale(&home.join(name), &global.join(name));
+    }
+    for (folder, _) in SHARED_FOLDERS {
+        let dir = home.join(folder);
+        if !std::fs::symlink_metadata(&dir).is_ok_and(|meta| meta.is_dir()) {
+            continue;
+        }
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            remove_if_stale(&entry.path(), &global.join(folder).join(entry.file_name()));
+        }
+    }
+}
+
 /// Create `home` (owner-only: it will hold the login) and link the shared
 /// global entries into it. Runs on create, before a login and before every
-/// run, so an entry added to `~/.codex` later is picked up. A link that can't
-/// be made is logged and skipped: the account still works, just without it.
+/// run, so an entry added to `~/.codex` later is picked up and a link whose
+/// global entry was deleted is removed. A link that can't be made is logged
+/// and skipped: the account still works, just without it.
 pub(super) fn prepare_home(home: &Path, global: Option<&Path>) -> Result<(), String> {
     std::fs::create_dir_all(home).map_err(|e| format!("{}: {e}", home.display()))?;
     #[cfg(unix)]
@@ -84,6 +118,8 @@ pub(super) fn prepare_home(home: &Path, global: Option<&Path>) -> Result<(), Str
     let Some(global) = global.filter(|g| *g != home) else {
         return Ok(());
     };
+    // Before linking, so an entry re-created under the same name is linked again.
+    unlink_stale_entries(home, global);
     for name in SHARED_ENTRIES {
         let target = global.join(name);
         if (*name == "AGENTS.override.md" && !inherits_instruction_override(home, global))
@@ -167,3 +203,7 @@ pub(crate) fn apply_global_config(cmd: &mut tokio::process::Command, home: &Path
     }
     cmd.env("PUPPETEER_CODEX_GLOBAL_HOME", global);
 }
+
+#[cfg(test)]
+#[path = "global_tests.rs"]
+mod tests;
