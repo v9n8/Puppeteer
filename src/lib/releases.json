@@ -1,5 +1,41 @@
 [
   {
+    "version": "2.7.0",
+    "date": "2026-12-21",
+    "items": [
+      {
+        "kind": "added",
+        "en": "Each prompt in the chat now shows when it was sent and how long the answer took, both live and in History. Hover to see the full date and time.",
+        "vi": "Mỗi Prompt trong khung chat giờ hiện giờ gửi và thời gian trả lời, cả khi đang chạy lẫn trong Lịch sử. Rê chuột để xem đầy đủ ngày giờ."
+      },
+      {
+        "kind": "added",
+        "en": "Sessions synced from the Claude / Codex CLI or app now have a mark before their title in History.",
+        "vi": "Session đồng bộ từ CLI hoặc app Claude / Codex giờ có biểu tượng trước tên trong Lịch sử."
+      },
+      {
+        "kind": "improved",
+        "en": "Messages in a Session's Queue are now sent as soon as the turn ends, even when that Session isn't open on screen.",
+        "vi": "Tin nhắn trong Queue của một Session giờ được gửi ngay khi lượt kết thúc, kể cả khi Session đó không mở trên màn hình."
+      },
+      {
+        "kind": "improved",
+        "en": "Translating a selection inside a Session now uses that Session's engine and account.",
+        "vi": "Dịch đoạn chọn trong một Session giờ dùng đúng Engine và tài khoản của Session đó."
+      },
+      {
+        "kind": "fixed",
+        "en": "A translation no longer shows the engine's quota-limit message as its result; it retries on the other engine instead.",
+        "vi": "Bản dịch không còn hiện thông báo hết quota của Engine như kết quả dịch; nó tự thử lại bằng Engine còn lại."
+      },
+      {
+        "kind": "fixed",
+        "en": "Skills, agents and rules deleted from the shared Codex folder no longer linger in each Codex account.",
+        "vi": "Skill, Agent và Rule đã xoá khỏi thư mục Codex chung không còn sót lại trong từng tài khoản Codex."
+      }
+    ]
+  },
+  {
     "version": "2.6.1",
     "date": "2026-12-20",
     "items": [

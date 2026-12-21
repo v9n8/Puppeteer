@@ -6,6 +6,29 @@ What changed in each Puppeteer release, newest first. Each line is in English, w
 
 Những gì thay đổi qua từng bản Puppeteer, bản mới nhất ở trên. Mỗi dòng có tiếng Anh, tiếng Việt ở ngay bên dưới.
 
+## 2.7.0 — 2026-12-21
+
+### New · Mới
+
+- Each prompt in the chat now shows when it was sent and how long the answer took, both live and in History. Hover to see the full date and time.
+  - Mỗi Prompt trong khung chat giờ hiện giờ gửi và thời gian trả lời, cả khi đang chạy lẫn trong Lịch sử. Rê chuột để xem đầy đủ ngày giờ.
+- Sessions synced from the Claude / Codex CLI or app now have a mark before their title in History.
+  - Session đồng bộ từ CLI hoặc app Claude / Codex giờ có biểu tượng trước tên trong Lịch sử.
+
+### Improved · Cải thiện
+
+- Messages in a Session's Queue are now sent as soon as the turn ends, even when that Session isn't open on screen.
+  - Tin nhắn trong Queue của một Session giờ được gửi ngay khi lượt kết thúc, kể cả khi Session đó không mở trên màn hình.
+- Translating a selection inside a Session now uses that Session's engine and account.
+  - Dịch đoạn chọn trong một Session giờ dùng đúng Engine và tài khoản của Session đó.
+
+### Fixed · Đã sửa
+
+- A translation no longer shows the engine's quota-limit message as its result; it retries on the other engine instead.
+  - Bản dịch không còn hiện thông báo hết quota của Engine như kết quả dịch; nó tự thử lại bằng Engine còn lại.
+- Skills, agents and rules deleted from the shared Codex folder no longer linger in each Codex account.
+  - Skill, Agent và Rule đã xoá khỏi thư mục Codex chung không còn sót lại trong từng tài khoản Codex.
+
 ## 2.6.1 — 2026-12-20
 
 ### Improved · Cải thiện
