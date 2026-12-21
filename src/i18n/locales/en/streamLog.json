@@ -109,7 +109,9 @@
     "questionTitle": "Question",
     "answerTitle": "Answer",
     "turnTitle": "Whole turn",
-    "fork": "Fork from here"
+    "fork": "Fork from here",
+    "sentAt": "Sent {time}",
+    "finishedAt": "Finished {time}"
   },
   "runningFor": "running · {time}",
   "modelFallback": "This turn ran on {fallback} because {model} was unavailable",

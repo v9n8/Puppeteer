@@ -2,7 +2,7 @@
 // (`runs::live_records::push_prompt`) to each window following the run, so a
 // prompt sent from one window shows in the others. The window that sent it
 // already shows it (`liveRuns.pushUser`, marked `echoPending`): there the echo
-// only hands its Rewind turn to that entry and adds nothing. An accepted steer
+// only hands its Rewind turn and its time to that entry and adds nothing. An accepted steer
 // is echoed too: by its `steer_id`, with the quote set its record
 // names; a steer whose echo finds no entry (its sender stopped waiting, or
 // another window) shows as a new one.
@@ -56,6 +56,7 @@ export function applyPromptEcho(state: Pick<StreamState, 'entries' | 'toolIndex'
     const mine = state.entries[at] as UserEntry
     delete mine.echoPending
     if (mine.turn === undefined && echo.turn !== undefined) mine.turn = echo.turn
+    if (mine.at === undefined && echo.at !== undefined) mine.at = echo.at
     // The steer flag places it once the engine took it (lib/streamSteer).
     if (echo.steer) mine.steer = true
     // The record's set is the one rows were saved under; a steer record without one

@@ -190,6 +190,24 @@ pub(super) fn custom_output_line(out: &Value, hidden_calls: &HashSet<String>) ->
     }))
 }
 
+/// A mirrored user `line` with its prompt time (`at`, see `runs::turn_marks`):
+/// the rollout `record`'s own `timestamp`, when it has a readable one.
+pub(super) fn with_at(mut line: Value, record: &Value) -> Value {
+    if let Some(at) = crate::runs::turn_marks::timestamp_ms(record) {
+        line["at"] = Value::from(at);
+    }
+    line
+}
+
+/// The answer's end mark for a `task_complete` `record`: its `duration_ms`,
+/// finished at the record's `timestamp`. `None` without either: no time is
+/// guessed (an interrupted turn has no `task_complete` at all).
+pub(super) fn turn_end_line(record: &Value) -> Option<Value> {
+    let duration = record.get("payload")?.get("duration_ms")?.as_i64()?;
+    let at = crate::runs::turn_marks::timestamp_ms(record)?;
+    Some(crate::runs::turn_marks::turn_end(at, Some(duration)))
+}
+
 /// The text parts of a content array (`{type: "text"|"Text"|"input_text", text}`), joined.
 fn texts(content: &Value) -> String {
     content
@@ -315,5 +333,40 @@ mod tests {
         assert_eq!(use_["message"]["content"][0]["name"], "Edit");
         assert!(use_["message"]["content"][0]["input"]["input"].as_str().unwrap().contains("*** Update File: a.ts"));
         assert_eq!(p.log.matches("Edited.").count(), 1, "{}", p.log);
+    }
+
+    #[test]
+    fn prompts_carry_their_time_and_a_completed_task_ends_the_answer() {
+        let rollout = concat!(
+            r#"{"timestamp":"2026-12-21T07:30:00.000Z","type":"session_meta","payload":{"cwd":"/proj","id":"thread-7"}}"#, "\n",
+            r#"{"timestamp":"2026-12-21T07:32:00.000Z","type":"event_msg","payload":{"type":"task_started"}}"#, "\n",
+            r#"{"timestamp":"2026-12-21T07:32:00.000Z","type":"event_msg","payload":{"type":"user_message","message":"Old style"}}"#, "\n",
+            r#"{"timestamp":"2026-12-21T07:32:30.000Z","type":"event_msg","payload":{"type":"agent_message","message":"Ok."}}"#, "\n",
+            r#"{"timestamp":"2026-12-21T07:34:41.000Z","type":"event_msg","payload":{"type":"task_complete","duration_ms":161000,"completed_at":1797838481}}"#, "\n",
+            r#"{"timestamp":"2026-12-21T07:35:00.000Z","type":"event_msg","payload":{"type":"task_started"}}"#, "\n",
+            r#"{"timestamp":"2026-12-21T07:35:00.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"Item style"}]}}}"#, "\n",
+            r#"{"timestamp":"2026-12-21T07:35:05.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"Text","text":"Done."}]}}}"#, "\n",
+            r#"{"timestamp":"2026-12-21T07:35:06.000Z","type":"event_msg","payload":{"type":"turn_aborted","reason":"interrupted"}}"#, "\n",
+        );
+        let f = temp_file("times", rollout);
+        let p = parse_codex_rollout(&f, "/proj").expect("should parse");
+        let _ = std::fs::remove_file(&f);
+        let lines = log_lines(&p.log);
+        assert_eq!(lines.len(), 5, "{}", p.log);
+        assert_eq!(lines[0]["at"], 1_797_838_320_000_i64);
+        assert!(lines[1].get("at").is_none(), "only prompts carry a time");
+        assert_eq!(lines[2], serde_json::json!({ "type": "_puppeteer_turn_end", "at": 1_797_838_481_000_i64, "duration_ms": 161_000 }));
+        assert_eq!(lines[3]["at"], 1_797_838_500_000_i64);
+        // The interrupted turn has no `task_complete`: no end mark.
+        assert_eq!(lines[4]["type"], "assistant");
+    }
+
+    #[test]
+    fn a_task_complete_without_a_duration_or_time_logs_no_mark() {
+        use super::turn_end_line;
+        let no_duration = serde_json::json!({ "timestamp": "2026-12-21T07:34:41.000Z", "type": "event_msg", "payload": { "type": "task_complete" } });
+        let no_time = serde_json::json!({ "type": "event_msg", "payload": { "type": "task_complete", "duration_ms": 5 } });
+        assert_eq!(turn_end_line(&no_duration), None);
+        assert_eq!(turn_end_line(&no_time), None);
     }
 }

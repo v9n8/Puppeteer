@@ -14,6 +14,8 @@
 
 use serde_json::{json, Map, Value};
 
+use crate::runs::turn_marks;
+
 const SKILL_BODY_PREFIX: &str = "Base directory for this skill:";
 const COMPACT_COMMAND: &str = "<command-name>/compact</command-name>";
 
@@ -106,6 +108,14 @@ pub(crate) fn shown_command_text(text: &str) -> String {
     parts.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n")
 }
 
+/// The prompt time (`at`, see `runs::turn_marks`) of a mirrored user line: when
+/// the transcript says it was written.
+fn stamp_prompt_time(out: &mut Value, v: &Value) {
+    if let Some(at) = turn_marks::timestamp_ms(v) {
+        out["at"] = json!(at);
+    }
+}
+
 /// The mirrored stream-json log being built.
 #[derive(Default)]
 pub(crate) struct MirrorLog {
@@ -134,11 +144,16 @@ impl MirrorLog {
             let args = if kind == "user" { text.and_then(compact_args) } else { None };
             self.plain_compact = args.map(|a| (self.log.len(), a.to_string()));
         }
-        self.write(&Value::Object(out));
+        let mut out = Value::Object(out);
+        if kind == "user" {
+            stamp_prompt_time(&mut out, v);
+        }
+        self.write(&out);
     }
 
-    /// Log a command wrapper or output as the user line the renderer expects.
-    pub(crate) fn push_command(&mut self, text: &str) {
+    /// Log a command wrapper or output (from the transcript line `v`) as the
+    /// user line the renderer expects.
+    pub(crate) fn push_command(&mut self, text: &str, v: &Value) {
         if text.contains(COMPACT_COMMAND) {
             let args = wrapper_args(text);
             if let Some((start, _)) = self.plain_compact.take_if(|(_, plain)| *plain == args) {
@@ -146,7 +161,21 @@ impl MirrorLog {
                 self.log.replace_range(start..end, "");
             }
         }
-        self.write(&json!({ "type": "user", "message": { "role": "user", "content": text } }));
+        let mut out = json!({ "type": "user", "message": { "role": "user", "content": text } });
+        stamp_prompt_time(&mut out, v);
+        self.write(&out);
+    }
+
+    /// Log a main-thread `system/turn_duration` line as the answer's end mark
+    /// (`runs::turn_marks`): a mirrored log has no `result`, so the mark
+    /// carries the transcript's own duration. A line without an integer
+    /// duration or a readable `timestamp` logs nothing: no time is guessed.
+    pub(crate) fn push_turn_end(&mut self, v: &Value) {
+        if v.get("subtype").and_then(Value::as_str) != Some("turn_duration") || v.get("isSidechain").and_then(Value::as_bool) == Some(true) {
+            return;
+        }
+        let (Some(duration), Some(at)) = (v.get("durationMs").and_then(Value::as_i64), turn_marks::timestamp_ms(v)) else { return };
+        self.write(&turn_marks::turn_end(at, Some(duration)));
     }
 
     fn write(&mut self, v: &Value) {
@@ -352,5 +381,46 @@ mod tests {
         assert_eq!(shown_command_text(with_output), "/cost\nTotal cost: $0.12");
         assert_eq!(shown_command_text("<local-command-stdout></local-command-stdout>"), "");
         assert_eq!(shown_command_text("<local-command-caveat>Caveat.</local-command-caveat>"), "");
+    }
+
+    /// `record` (one log line) written at `timestamp`.
+    fn at(record: String, timestamp: &str) -> String {
+        let mut v: Value = serde_json::from_str(record.trim_end()).unwrap();
+        v["timestamp"] = json!(timestamp);
+        line(v)
+    }
+
+    fn turn_duration(ms: Value, timestamp: &str, sidechain: bool) -> String {
+        line(json!({"type": "system", "subtype": "turn_duration", "durationMs": ms, "timestamp": timestamp, "isSidechain": sidechain, "isMeta": false, "cwd": "/proj"}))
+    }
+
+    #[test]
+    fn a_mirrored_prompt_carries_its_time_and_a_turn_duration_ends_the_answer() {
+        let transcript = at(user(json!("Hello")), "2026-12-21T07:32:00.000Z")
+            + &at(reply("Hi"), "2026-12-21T07:34:40.000Z")
+            + &turn_duration(json!(161_000), "2026-12-21T07:34:41.000Z", false)
+            + &at(user(json!("<command-name>/model</command-name>\n<command-args></command-args>")), "2026-12-21T07:35:00.000Z");
+        let (lines, _) = mirror(&transcript);
+        assert_eq!(lines.len(), 4, "{lines:#?}");
+        assert_eq!(lines[0]["at"], json!(1_797_838_320_000_i64));
+        assert!(lines[1].get("at").is_none(), "only prompts carry a time");
+        assert_eq!(lines[2], json!({"type": "_puppeteer_turn_end", "at": 1_797_838_481_000_i64, "duration_ms": 161_000}));
+        assert_eq!(lines[3]["at"], json!(1_797_838_500_000_i64), "a command wrapper is a prompt too");
+    }
+
+    #[test]
+    fn no_time_is_guessed_for_a_mirrored_turn() {
+        let transcript = user(json!("Hello"))
+            + &at(reply("Hi"), "2026-12-21T07:34:40.000Z")
+            + &turn_duration(json!(5_000), "2026-12-21T07:34:41.000Z", true)
+            + &turn_duration(json!("5s"), "2026-12-21T07:34:41.000Z", false)
+            + &turn_duration(json!(5_000), "later", false)
+            + &at(user(json!("Again")), "2026-12-21T07:36:00.000Z")
+            + &reply("Done");
+        let (lines, _) = mirror(&transcript);
+        assert_eq!(lines.len(), 4, "{lines:#?}");
+        assert!(lines[0].get("at").is_none(), "a line without `timestamp` has no time");
+        assert!(lines.iter().all(|l| l["type"] != "_puppeteer_turn_end"), "no usable turn_duration, no end mark");
+        assert_eq!(lines[2]["at"], json!(1_797_838_560_000_i64));
     }
 }

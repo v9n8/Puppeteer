@@ -37,6 +37,17 @@ test('the sending window keeps its own entry and takes the turn from the echo', 
   assert.equal(s.entries[0].echoPending, undefined)
 })
 
+test('the sending window takes the prompt time from the echo; another window gets it on the new entry', () => {
+  const mine = sent('next step')
+  const s = state([mine])
+  applyPromptEcho(s, { ...prompt('next step', 4), at: 1_797_838_320_000 })
+  assert.equal(s.entries.length, 1)
+  assert.equal(s.entries[0].at, 1_797_838_320_000)
+  const other = state([])
+  applyPromptEcho(other, { ...prompt('next step', 4), at: 1_797_838_320_000 })
+  assert.equal(other.entries[0].at, 1_797_838_320_000)
+})
+
 test('two identical prompts in a row: each echo claims one entry, in order', () => {
   const s = state([sent('ok'), { kind: 'text', text: 'a' }, sent('ok')])
   applyPromptEcho(s, prompt('ok', 1))

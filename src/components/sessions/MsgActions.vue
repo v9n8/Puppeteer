@@ -10,7 +10,8 @@ import {
   Bookmark, BookmarkCheck, Check, Copy, GitFork, History, Layers, Maximize2, MoreHorizontal, Pencil, Quote, RotateCcw, StickyNote,
 } from 'lucide-vue-next'
 import { Button, DropdownItem, DropdownMenu, DropdownSeparator } from '@/components/ui'
-import { turnActions, type TurnAction, type TurnSide } from '@/lib/turnActions'
+import { turnActions, type TurnAction, type TurnFooter, type TurnSide } from '@/lib/turnActions'
+import TurnTime from './TurnTime.vue'
 
 /**
  * State every row of one log reads. Passed as one object of stable identity:
@@ -48,6 +49,8 @@ const props = defineProps<{
    * there); resolves true when Copy actually wrote the clipboard.
    */
   run: (action: TurnAction, from: DOMRect) => Promise<boolean>
+  /** The question's time, or the answer's length and finish time (TurnTime). */
+  times?: Pick<TurnFooter, 'sentAt' | 'durationMs' | 'endedAt'>
 }>()
 
 const { t } = useI18n()
@@ -64,6 +67,10 @@ const buttons = computed(() =>
     canEditResend: props.side === 'question' && props.rewindTurn !== null && props.state.canEditResend(props.rewindTurn),
     bookmarked: bookmarked.value,
   }),
+)
+
+const hasTime = computed(() =>
+  props.side === 'question' ? props.times?.sentAt !== undefined : props.times?.durationMs !== undefined,
 )
 
 // The tick replaces the copy icon only once the clipboard write succeeded.
@@ -97,7 +104,9 @@ function title(action: TurnAction): string {
 </script>
 
 <template>
-  <div v-if="buttons.primary.length || buttons.overflow.length" class="flex items-center gap-0.5">
+  <div v-if="buttons.primary.length || buttons.overflow.length || hasTime" class="flex items-center gap-0.5">
+    <!-- The question's row is right-aligned: its time leads; the answer's follows the buttons. -->
+    <TurnTime v-if="times && side === 'question'" :side="side" :times="times" />
     <Button
       v-for="action in buttons.primary"
       :key="action"
@@ -132,5 +141,6 @@ function title(action: TurnAction): string {
         </DropdownItem>
       </template>
     </DropdownMenu>
+    <TurnTime v-if="times && side === 'answer'" :side="side" :times="times" />
   </div>
 </template>

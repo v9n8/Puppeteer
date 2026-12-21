@@ -134,7 +134,7 @@ pub(crate) fn parse_transcript(file: &Path, project_path: &str) -> Option<Parsed
                     match super::transcript_lines::classify_user(&v, text.as_deref()) {
                         UserLine::Prompt => {}
                         UserLine::Command(cmd) => {
-                            push_command(&mut log, &mut first_message, &cmd);
+                            push_command(&mut log, &mut first_message, &cmd, &v);
                             continue;
                         }
                         UserLine::SkillBody | UserLine::ShellInput => {
@@ -166,8 +166,9 @@ pub(crate) fn parse_transcript(file: &Path, project_path: &str) -> Option<Parsed
             }
             "system" => {
                 if let Some(cmd) = super::transcript_lines::local_command(&v) {
-                    push_command(&mut log, &mut first_message, &cmd);
+                    push_command(&mut log, &mut first_message, &cmd, &v);
                 }
+                log.push_turn_end(&v);
             }
             _ => {}
         }
@@ -200,11 +201,11 @@ pub(crate) fn parse_transcript(file: &Path, project_path: &str) -> Option<Parsed
 /// Log a slash command line. One with arguments is a first message like a typed
 /// prompt, since it shows as the prompt `/name args`; `/clear` and argument-less
 /// local commands (`/usage`, `/compact`) say nothing about the session.
-fn push_command(log: &mut MirrorLog, first_message: &mut Option<String>, cmd: &str) {
+fn push_command(log: &mut MirrorLog, first_message: &mut Option<String>, cmd: &str, v: &Value) {
     if first_message.is_none() {
         *first_message = super::session_titles::slash_command_title(cmd);
     }
-    log.push_command(cmd);
+    log.push_command(cmd, v);
 }
 
 /// Title of an imported session with no message to name it after.

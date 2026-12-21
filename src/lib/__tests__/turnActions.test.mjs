@@ -2,7 +2,7 @@
 // Run: node --test src/lib/__tests__/turnActions.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { TURN_ACTION_FEATURES, answerAnchorAt, turnActionText, turnActions, turnAnswerText, turnFooters, turnPromptAt } from '../turnActions.ts'
+import { TURN_ACTION_FEATURES, answerAnchorAt, footerMemoKey, turnActionText, turnActions, turnAnswerText, turnFooters, turnPromptAt } from '../turnActions.ts'
 
 const user = (text) => ({ kind: 'user', text })
 const text = (t) => ({ kind: 'text', text: t })
@@ -310,4 +310,61 @@ test('turnPromptAt: a row’s turn starts at its question, or before the window 
     [1, 1],
     [2, 1],
   ])
+})
+
+const times = (entries, running = false) =>
+  [...turnFooters(entries, running)].map(([at, f]) => [at, f.side, f.sentAt, f.durationMs, f.endedAt])
+
+test('turnFooters: the question carries its prompt time, the answer the result length and its end mark', () => {
+  const entries = [
+    { kind: 'user', text: 'q', at: 1000 },
+    text('a'),
+    { kind: 'result', text: '', is_error: false, duration_ms: 161_000, turnEndAt: 162_000 },
+  ]
+  assert.deepEqual(times(entries), [
+    [0, 'question', 1000, undefined, undefined],
+    [2, 'answer', undefined, 161_000, 162_000],
+  ])
+})
+
+test('turnFooters: an old log has no times, only the result length', () => {
+  const f = turnFooters([user('q'), text('a'), { kind: 'result', text: '', is_error: false, duration_ms: 5 }], false)
+  assert.ok(!('sentAt' in f.get(0)))
+  assert.deepEqual([f.get(2).durationMs, 'endedAt' in f.get(2)], [5, false])
+  const none = turnFooters([user('q'), text('a')], false)
+  assert.ok(!('durationMs' in none.get(1)) && !('endedAt' in none.get(1)))
+})
+
+test('turnFooters: a mirrored answer takes the length its end mark carries', () => {
+  const entries = [{ kind: 'user', text: 'q', at: 1 }, text('a'), { kind: 'text', text: 'b', turnEndAt: 9, turnDurationMs: 8 }]
+  assert.deepEqual(times(entries), [
+    [0, 'question', 1, undefined, undefined],
+    [2, 'answer', undefined, 8, 9],
+  ])
+})
+
+test('turnFooters: two engine turns of one prompt each show their own length', () => {
+  const entries = [
+    user('q'),
+    text('a1'),
+    { kind: 'result', text: '', is_error: false, duration_ms: 100, turnEndAt: 1100 },
+    text('a2'),
+    { kind: 'result', text: '', is_error: false, duration_ms: 200, turnEndAt: 2200 },
+  ]
+  assert.deepEqual(times(entries), [
+    [0, 'question', undefined, undefined, undefined],
+    [2, 'answer', undefined, 100, 1100],
+    [4, 'answer', undefined, 200, 2200],
+  ])
+})
+
+test('footerMemoKey: changes when a time lands on the row', () => {
+  const entries = [user('q'), text('a'), result('')]
+  const before = footerMemoKey(turnFooters(entries, false).get(2))
+  entries[2] = { ...entries[2], turnEndAt: 7 }
+  assert.notEqual(footerMemoKey(turnFooters(entries, false).get(2)), before)
+  const q = footerMemoKey(turnFooters(entries, false).get(0))
+  entries[0] = { ...entries[0], at: 3 }
+  assert.notEqual(footerMemoKey(turnFooters(entries, false).get(0)), q)
+  assert.equal(footerMemoKey(undefined), '')
 })

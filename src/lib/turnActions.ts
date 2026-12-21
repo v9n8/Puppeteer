@@ -41,6 +41,15 @@ export interface TurnFooter {
    * an engine turn that another one of the same question follows.
    */
   rewindTurn: number | null
+  /** A question's prompt time (epoch ms); absent in a log written before prompts carried one. */
+  sentAt?: number
+  /**
+   * An answer's length: the `result`'s `duration_ms`, else the one a mirrored
+   * log's end mark carries. Never worked out from two times.
+   */
+  durationMs?: number
+  /** When an answer finished (epoch ms), from its end mark (lib/turnEndMarks). */
+  endedAt?: number
 }
 
 interface EntryLike {
@@ -52,6 +61,11 @@ interface EntryLike {
   sub?: boolean
   /** The engine's id of the message a text came from (see lib/streamEvents `StreamEntry`). */
   mid?: string
+  /** A prompt's time (a turn-cut mark's `at` is a string); a result's length; an answer's end mark (see lib/streamEvents `StreamEntry`). */
+  at?: unknown
+  duration_ms?: number
+  turnEndAt?: number
+  turnDurationMs?: number
 }
 
 /** Entries folded into a turn's block (lib/turnActivity `memberOf`): not part of the answer. */
@@ -134,7 +148,9 @@ export function turnFooters(entries: readonly EntryLike[], running: boolean): Ma
     if (e.kind === 'user') {
       if (lastAnswer) lastAnswer.rewindTurn = turnOf(e)
       lastAnswer = null
-      footers.set(i, { side: 'question', from: i, to: i, promptAt: i, hasText: !!e.text?.trim(), rewindTurn: turnOf(e) })
+      const question: TurnFooter = { side: 'question', from: i, to: i, promptAt: i, hasText: !!e.text?.trim(), rewindTurn: turnOf(e) }
+      if (typeof e.at === 'number') question.sentAt = e.at
+      footers.set(i, question)
     }
     const turn = turns[next]
     if (turn?.to !== i) continue
@@ -150,11 +166,35 @@ export function turnFooters(entries: readonly EntryLike[], running: boolean): Ma
       else if (entries[k].kind === 'tool' && !entries[k].sub) hasContent = true
     }
     if (hasContent) {
-      lastAnswer = { side: 'answer', from: turn.from, to: i, promptAt: turn.promptAt, hasText, rewindTurn: null }
+      lastAnswer = { side: 'answer', from: turn.from, to: i, promptAt: turn.promptAt, hasText, rewindTurn: null, ...answerTimes(entries, turn.from, i) }
       footers.set(i, lastAnswer)
     }
   }
   return footers
+}
+
+/** The answer's length and finish time in `[from, to]`: only the keys that are known. */
+function answerTimes(entries: readonly EntryLike[], from: number, to: number): Pick<TurnFooter, 'durationMs' | 'endedAt'> {
+  let resultMs: number | undefined
+  let markMs: number | undefined
+  let endedAt: number | undefined
+  for (let k = from; k <= to; k++) {
+    const e = entries[k]
+    if (e.kind === 'result' && typeof e.duration_ms === 'number') resultMs = e.duration_ms
+    if (typeof e.turnDurationMs === 'number') markMs = e.turnDurationMs
+    if (typeof e.turnEndAt === 'number') endedAt = e.turnEndAt
+  }
+  const durationMs = resultMs ?? markMs
+  return { ...(durationMs !== undefined ? { durationMs } : {}), ...(endedAt !== undefined ? { endedAt } : {}) }
+}
+
+/**
+ * The v-memo key of a row: where it is, what it shows and its times, so a
+ * time that lands later (an end mark, a prompt echo) redraws it.
+ */
+export function footerMemoKey(f: TurnFooter | undefined): string {
+  if (!f) return ''
+  return `${f.side}:${f.from}:${f.to}:${f.hasText ? 1 : 0}:${f.rewindTurn ?? ''}:${f.sentAt ?? ''}:${f.durationMs ?? ''}:${f.endedAt ?? ''}`
 }
 
 /** Entry index of the prompt a row's turn starts with; -1 when it is before the loaded window. */

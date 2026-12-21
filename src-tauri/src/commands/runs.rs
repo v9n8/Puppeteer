@@ -102,7 +102,7 @@ fn prompt_log_line(text: &str, images: &[ImageAttachment], turn: Option<i64>) ->
 /// names them (`quote_set`, see `runs::quotes`) so the history view shows them
 /// as cards on the message.
 pub(crate) fn quoted_prompt_log_line(text: &str, images: &[ImageAttachment], turn: Option<i64>, quote_set: Option<&str>) -> String {
-    let mut line = serde_json::json!({ "type": "user", "message": { "role": "user", "content": log_user_content(text, images) } });
+    let mut line = serde_json::json!({ "type": "user", "message": { "role": "user", "content": log_user_content(text, images) }, "at": crate::runs::turn_marks::now_ms() });
     if let Some(turn) = turn {
         line["turn"] = serde_json::Value::from(turn);
     }
@@ -116,7 +116,7 @@ pub(crate) fn quoted_prompt_log_line(text: &str, images: &[ImageAttachment], tur
 /// prompt, but marked `steer` and never given a `turn` — it is no turn of its
 /// own, so Rewind must neither cut there nor count it (`runs::rewind`).
 fn steer_log_line(text: &str, images: &[ImageAttachment]) -> String {
-    let line = serde_json::json!({ "type": "user", "message": { "role": "user", "content": log_user_content(text, images) }, "steer": true });
+    let line = serde_json::json!({ "type": "user", "message": { "role": "user", "content": log_user_content(text, images) }, "steer": true, "at": crate::runs::turn_marks::now_ms() });
     format!("{line}\n")
 }
 
@@ -1938,7 +1938,7 @@ mod prompt_log_tests {
     #[test]
     fn a_prompt_line_carries_its_rewind_turn_when_one_was_taken() {
         let tagged: serde_json::Value = serde_json::from_str(&prompt_log_line("hi", &[], Some(3))).unwrap();
-        assert_eq!(tagged, serde_json::json!({ "type": "user", "message": { "role": "user", "content": "hi" }, "turn": 3 }));
+        assert_eq!(tagged, serde_json::json!({ "type": "user", "message": { "role": "user", "content": "hi" }, "turn": 3, "at": crate::runs::turn_marks::TEST_NOW_MS }));
         let plain = prompt_log_line("hi", &[], None);
         assert!(plain.ends_with('\n') && !plain.contains("turn"));
     }
@@ -1948,7 +1948,7 @@ mod prompt_log_tests {
         let line = steer_log_line("use tabs", &[]);
         assert!(line.ends_with('\n'));
         let v: serde_json::Value = serde_json::from_str(&line).unwrap();
-        assert_eq!(v, serde_json::json!({ "type": "user", "message": { "role": "user", "content": "use tabs" }, "steer": true }));
+        assert_eq!(v, serde_json::json!({ "type": "user", "message": { "role": "user", "content": "use tabs" }, "steer": true, "at": crate::runs::turn_marks::TEST_NOW_MS }));
     }
 
     #[test]

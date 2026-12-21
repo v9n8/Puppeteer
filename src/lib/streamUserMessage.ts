@@ -76,6 +76,7 @@ function finalizeUserEntry(
   quoteSet?: string,
   steer?: boolean,
   steerId?: string,
+  at?: number,
 ): void {
   const { items, rest } = parseIdeContext(text)
   const merged = [...items]
@@ -97,6 +98,7 @@ function finalizeUserEntry(
       ...(quoteSet ? { quoteSet } : {}),
       ...(steer ? { steer } : {}),
       ...(steerId ? { steerId } : {}),
+      ...(at !== undefined ? { at } : {}),
     })
   } else if (merged.length) {
     state.entries.push({ kind: 'ide-context', items: merged })
@@ -310,6 +312,7 @@ export function applyUserEvent(state: Pick<StreamState, 'entries' | 'toolIndex'>
   const quoteSet = typeof e.quote_set === 'string' && e.quote_set ? e.quote_set : undefined
   const steer = e.steer === true
   const steerId = typeof e.steer_id === 'string' && e.steer_id ? e.steer_id : undefined
+  const at = typeof e.at === 'number' && Number.isFinite(e.at) ? e.at : undefined
   // A message to a subagent: its prompt is the Agent tool's input, not a turn
   // the user typed, so only its tool results and injections are kept.
   const subUser = e.parent_tool_use_id != null
@@ -337,14 +340,14 @@ export function applyUserEvent(state: Pick<StreamState, 'entries' | 'toolIndex'>
       return
     }
     if (subUser) return
-    const prompt = (t: string) => finalizeUserEntry(state, t, undefined, turn, quoteSet, steer, steerId)
+    const prompt = (t: string) => finalizeUserEntry(state, t, undefined, turn, quoteSet, steer, steerId, at)
     const rest =
       handleCommandMessage(state, text, prompt) ?? (SHELL_START_RE.test(text) ? handleShellMessage(state, text) : null)
     if (rest !== null) {
-      if (rest) finalizeUserEntry(state, rest, undefined, turn, quoteSet, steer, steerId)
+      if (rest) finalizeUserEntry(state, rest, undefined, turn, quoteSet, steer, steerId, at)
       return
     }
-    finalizeUserEntry(state, text, undefined, turn, quoteSet, steer, steerId)
+    finalizeUserEntry(state, text, undefined, turn, quoteSet, steer, steerId, at)
     return
   }
   const content = (rawContent ?? []) as unknown[]
@@ -389,12 +392,12 @@ export function applyUserEvent(state: Pick<StreamState, 'entries' | 'toolIndex'>
   if (subUser) return
   if (userText) {
     // The images go with the command's prompt (`splice` empties the list), not into a bubble of their own.
-    const prompt = (t: string) => finalizeUserEntry(state, t, userImages.splice(0), turn, quoteSet, steer, steerId)
+    const prompt = (t: string) => finalizeUserEntry(state, t, userImages.splice(0), turn, quoteSet, steer, steerId, at)
     const rest =
       handleCommandMessage(state, userText, prompt) ?? (shellBlock ? handleShellMessage(state, userText) : null)
     if (rest !== null) userText = rest
   }
   if (userText || userImages.length) {
-    finalizeUserEntry(state, userText, userImages, turn, quoteSet, steer, steerId)
+    finalizeUserEntry(state, userText, userImages, turn, quoteSet, steer, steerId, at)
   }
 }

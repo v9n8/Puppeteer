@@ -109,7 +109,9 @@
     "questionTitle": "Câu hỏi",
     "answerTitle": "Câu trả lời",
     "turnTitle": "Cả lượt",
-    "fork": "Fork từ đây"
+    "fork": "Fork từ đây",
+    "sentAt": "Gửi lúc {time}",
+    "finishedAt": "Xong lúc {time}"
   },
   "runningFor": "đang chạy · {time}",
   "modelFallback": "Lượt này chạy bằng {fallback} vì {model} tạm không dùng được",

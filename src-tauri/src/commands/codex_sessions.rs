@@ -353,7 +353,7 @@ pub(crate) fn parse_codex_rollout(file: &Path, project_path: &str) -> Option<Par
                     "user_message" => {
                         if let Some((text, line)) = p.get("message").and_then(|x| x.as_str()).and_then(user_line) {
                             first_user.get_or_insert(text);
-                            push(line);
+                            push(rollout_items::with_at(line, &v));
                         }
                     }
                     "item_completed" if items_turn => {
@@ -361,7 +361,7 @@ pub(crate) fn parse_codex_rollout(file: &Path, project_path: &str) -> Option<Par
                             Some(rollout_items::Item::User(text)) => {
                                 if let Some((text, line)) = user_line(&text) {
                                     first_user.get_or_insert(text);
-                                    push(line);
+                                    push(rollout_items::with_at(line, &v));
                                 }
                             }
                             Some(rollout_items::Item::Agent(line)) => {
@@ -372,6 +372,7 @@ pub(crate) fn parse_codex_rollout(file: &Path, project_path: &str) -> Option<Par
                             None => {}
                         }
                     }
+                    "task_complete" => rollout_items::turn_end_line(&v).into_iter().for_each(&mut push),
                     "agent_message" => {
                         if let Some(text) = p.get("message").and_then(|x| x.as_str()) {
                             let text = text.trim();

@@ -430,6 +430,13 @@ pub(super) async fn on_line(
                                 // input stream close, the query finish, and the
                                 // process exit so `run:done` can fire. Follow-ups
                                 // continue via resume_run.
+                                // The answer's finish time (`runs::turn_marks`), logged
+                                // before `on_result` may start a queued prompt.
+                                let end_mark = (v.get("type").and_then(|x| x.as_str()) == Some("result"))
+                                    .then(|| crate::runs::turn_marks::turn_end(crate::runs::turn_marks::now_ms(), None));
+                                if let Some(end_mark) = &end_mark {
+                                    append_log(&log_buf, &format!("{}\n", end_mark)).await;
+                                }
                                 if v.get("type").and_then(|x| x.as_str()) == Some("result") {
                                     *user_turn_ended_once = drain_result::on_result(
                                         &app, &run_id, &db_pool, &registry, generation, &log_buf, &remote_bus,
@@ -447,6 +454,9 @@ pub(super) async fn on_line(
                                 }
                                 super::live_records::emit_prompts(&app, &run_id);
                                 deltas.emit(v, now);
+                                if let Some(m) = &end_mark {
+                                    deltas.emit(m, now);
+                                }
                                 if let Some(m) = super::step_marks::step_mark(v, chrono::Utc::now().timestamp_millis()) {
                                     append_log(&log_buf, &format!("{}\n", m)).await;
                                     let _ = app.emit(&format!("run:event:{}", run_id), m);

@@ -1,5 +1,6 @@
 import { createCodexContext, foldCodexContext, isCodexContext, type CodexContext } from './codexContext'
 import { STEP_MARK_TYPE, applyStepMark } from './stepMarks'
+import { TURN_END_TYPE, applyTurnEnd } from './turnEndMarks'
 import { TURN_CUT_TYPE, parseTurnCut, type TurnCut } from './turnCut'
 import { WORKER_RESULTS_TYPE, parseWorkerResults, attachCards, type WorkerResult } from './workerResults'
 import type { ModelUsageMap } from './modelUsage'
@@ -22,7 +23,12 @@ export { applyContextUsage, extractContextTokens, extractTurnTotalTokens, isComp
 export type { ContextMeter } from './contextMeter'
 export { entriesToPlainText } from './entriesPlainText'
 
-export type StreamEntry =
+/**
+ * Every entry may end an answer: `turnEndAt` (epoch ms) is when it finished and
+ * `turnDurationMs` how long it took when no `result` says so (a mirrored log),
+ * both from a `_puppeteer_turn_end` record (lib/turnEndMarks).
+ */
+export type StreamEntry = (
   | {
       kind: 'system'
       model?: string
@@ -70,6 +76,8 @@ export type StreamEntry =
       steerId?: string
       /** Pushed by this window when it sent the prompt; its echo (`lib/promptEcho`) is still due. */
       echoPending?: boolean
+      /** Epoch ms the prompt was handed to the engine (or, mirrored, written to the transcript). */
+      at?: number
     }
   | { kind: 'ide-context'; items: IdeContextItem[] }
   /**
@@ -134,6 +142,7 @@ export type StreamEntry =
    * overloaded or unavailable. The next turn tries `model` again.
    */
   | { kind: 'model-fallback'; model: string; fallback: string }
+) & { turnEndAt?: number; turnDurationMs?: number }
 
 /** Progress of a task (subagent, background shell…) as of its latest `task_*` event. */
 export interface TaskProgress {
@@ -323,6 +332,11 @@ export function applyStreamEvent(
 
   if (type === STEP_MARK_TYPE) {
     applyStepMark(state, e)
+    return
+  }
+
+  if (type === TURN_END_TYPE) {
+    applyTurnEnd(state, e)
     return
   }
 

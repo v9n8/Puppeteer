@@ -35,7 +35,7 @@ import { isTodoTool, todoItems, todoStats } from '@/lib/todoWriteCard'
 import { CollapsibleMessage } from '@/components/ui'
 import { pickSurface } from '@/lib/selectionSurface'
 import { selectionHost, selectionQuoteNote, selectionSurfaces, surfaceEls } from '@/composables/useSelectionSurface'
-import { answerAnchorAt, turnActionText, turnFooters, turnPromptAt, type TurnAction, type TurnFooter } from '@/lib/turnActions'
+import { answerAnchorAt, footerMemoKey, turnActionText, turnFooters, turnPromptAt, type TurnAction, type TurnFooter } from '@/lib/turnActions'
 import {
   activityMatches, activityOpen, formatActivityDuration, subagentFindHits, turnActivity, type TurnActivity, type TurnActivityMap,
 } from '@/lib/turnActivity'
@@ -827,8 +827,7 @@ const footers = computed(() =>
 
 // v-memo dependency: the row under entry `i` and what it shows.
 function footerKey(i: number): string {
-  const f = footers.value.get(i)
-  return f ? `${f.side}:${f.from}:${f.to}:${f.hasText ? 1 : 0}:${f.rewindTurn ?? ''}` : ''
+  return footerMemoKey(footers.value.get(i))
 }
 
 const msgActionsState: MsgActionsState = {
@@ -1720,6 +1719,7 @@ function toolResult(e: StreamEntry): unknown {
           :has-text="footers.get(i)!.hasText"
           :rewind-turn="footers.get(i)!.rewindTurn"
           :prompt-at="turnPromptAt(footers.get(i)!)"
+          :times="footers.get(i)!"
           :state="msgActionsState"
           :run="(action, from) => runTurnAction(i, action, from)"
         />
@@ -1734,6 +1734,7 @@ function toolResult(e: StreamEntry): unknown {
           :has-text="footers.get(i)!.hasText"
           :rewind-turn="footers.get(i)!.rewindTurn"
           :prompt-at="turnPromptAt(footers.get(i)!)"
+          :times="footers.get(i)!"
           :state="msgActionsState"
           :run="(action, from) => runTurnAction(i, action, from)"
         />
