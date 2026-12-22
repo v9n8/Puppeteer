@@ -97,7 +97,9 @@
     "integrations": {
       "google": "Google account (Drive, Gmail, Calendar)",
       "slack": "Slack",
-      "inbox_api": "Inbox API (Chrome extension)"
+      "inbox_api": "Inbox API (Chrome extension)",
+      "discord": "Discord",
+      "telegram": "Telegram"
     },
     "infra_access": {
       "vps": "VPS / SSH servers",

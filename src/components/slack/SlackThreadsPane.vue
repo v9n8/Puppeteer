@@ -58,6 +58,8 @@ import {
   type WindowOpenRun,
 } from '@/lib/sessionLinks'
 import { useProjectsStore } from '@/stores/projects'
+import { useFeaturesStore } from '@/stores/features'
+import { effectiveSourceFilter, enabledThreadSources, filterThreadsBySource, type SourceFilter } from '@/lib/threadSources'
 import {
   SLACK_THREADS_CHANGED,
   SLACK_THREADS_PROGRESS,
@@ -103,6 +105,9 @@ const search = ref('')
 const projectFilter = ref<string>(initialProject ?? '')
 /** '' = all, else only threads linked / not linked to a session. */
 const linkFilter = ref<'' | 'linked' | 'unlinked'>('')
+const sourceFilter = ref<SourceFilter>('all')
+const features = useFeaturesStore()
+const sources = computed(() => enabledThreadSources(features.tree))
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 watch(search, (q) => {
@@ -111,7 +116,7 @@ watch(search, (q) => {
 })
 
 const visibleThreads = computed(() =>
-  store.threads.filter((th) => {
+  filterThreadsBySource(store.threads, effectiveSourceFilter(sourceFilter.value, sources.value)).filter((th) => {
     if (linkFilter.value === 'linked' && th.linkedRunCount === 0) return false
     if (linkFilter.value === 'unlinked' && th.linkedRunCount > 0) return false
     if (projectFilter.value === NO_PROJECT) return !th.projectId
@@ -470,6 +475,8 @@ onBeforeUnmount(() => {
         v-model:search="search"
         v-model:project="projectFilter"
         v-model:link="linkFilter"
+        v-model:source="sourceFilter"
+        :sources="sources"
         :threads="visibleThreads"
         :empty-store="emptyStore"
         :selected-id="store.selectedId"

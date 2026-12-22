@@ -2,9 +2,10 @@ import {
   Cpu, Palette, Sparkles, Plug, Gauge, Radio,
   Inbox, ToggleRight, Keyboard, Languages, Brain, Flag, Info, Boxes, Server, Route, HardDrive,
 } from 'lucide-vue-next'
-import { MessageSquareText, StickyNote } from 'lucide-vue-next'
-import { filterByFeature, type FeatureTree } from './featureGate.ts'
+import { MessageSquareText, MessagesSquare, StickyNote } from 'lucide-vue-next'
+import { CHANNELS_FEATURE, filterByFeature, type FeatureTree } from './featureGate.ts'
 import { isConnectionTypeId, type ConnectionTypeId } from './connectionTypes.ts'
+import { isChannelTypeId, type ChannelTypeId } from './channelTypes.ts'
 
 /** Headings of the Settings nav, in display order. */
 export const SETTINGS_GROUPS = [
@@ -45,6 +46,8 @@ export const SETTINGS_SECTIONS = [
   // GitHub, GitLab, AWS, Azure and Google accounts (lib/connectionTypes); each type
   // is gated inside the screen, and `?section=github` etc. open it filtered.
   { id: 'connections', group: 'connections', labelKey: 'settings.sections.connections', icon: Plug },
+  // Where the Threads screen reads from (lib/channelTypes); `?type=slack` opens it filtered.
+  { id: 'channels', group: 'connections', labelKey: 'channels.section', icon: MessagesSquare, feature: CHANNELS_FEATURE },
   // MCP servers, defined once for the app (V3-51); per Project they are switched in Project > Connections.
   { id: 'mcp', group: 'connections', labelKey: 'settings.sections.mcp', icon: Server },
   { id: 'inbox', group: 'connections', labelKey: 'settings.sections.inbox', icon: Inbox },
@@ -88,6 +91,10 @@ export interface SettingsPlace {
   devicesTab?: 'remote' | 'backup'
   shortcutsTab?: 'palette' | 'keymap'
   connectionsFilter?: ConnectionTypeId
+  channelsFilter?: ChannelTypeId
+  /** MCP: the server to select (`?id=`), or the add form (`?new=1`). */
+  mcpServerId?: string
+  mcpNew?: boolean
   /** About: the release (`?release=`) to open and scroll to. */
   release?: string
 }
@@ -133,6 +140,9 @@ export function settingsLocation(place: SettingsPlace, extra: Record<string, str
   if (place.devicesTab) query.tab = place.devicesTab
   if (place.shortcutsTab) query.tab = place.shortcutsTab
   if (place.connectionsFilter) query.type = place.connectionsFilter
+  if (place.channelsFilter) query.type = place.channelsFilter
+  if (place.mcpServerId) query.id = place.mcpServerId
+  else if (place.mcpNew) query.new = '1'
   if (place.release) query.release = place.release
   return { path: `/settings/${place.section}`, query }
 }
@@ -171,13 +181,16 @@ export function settingsRedirect(query: Record<string, unknown>): SettingsLocati
 /**
  * The place `/settings/:section` shows. An old id in the path resolves like a
  * deep link; an unknown one shows General. `?tab=` / `?type=` pick the Devices or
- * Shortcuts tab, or the Connections filter.
+ * Shortcuts tab, or the Connections / Channels filter; `?id=` / `?new=1` the MCP selection.
  */
 export function settingsPlaceFromRoute(params: Record<string, unknown>, query: Record<string, unknown>): SettingsPlace {
   const place: SettingsPlace = { ...(resolveSettingsPlace(params.section) ?? { section: 'general' }) }
   if (place.section === 'devices' && (query.tab === 'remote' || query.tab === 'backup')) place.devicesTab = query.tab
   if (place.section === 'shortcuts' && (query.tab === 'palette' || query.tab === 'keymap')) place.shortcutsTab = query.tab
   if (place.section === 'connections' && isConnectionTypeId(query.type)) place.connectionsFilter = query.type
+  if (place.section === 'channels' && isChannelTypeId(query.type)) place.channelsFilter = query.type
+  if (place.section === 'mcp' && typeof query.id === 'string' && query.id) place.mcpServerId = query.id
+  else if (place.section === 'mcp' && query.new === '1') place.mcpNew = true
   if (place.section === 'about' && typeof query.release === 'string' && query.release) place.release = query.release
   return place
 }

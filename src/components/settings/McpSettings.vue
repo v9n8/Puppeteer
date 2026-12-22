@@ -93,6 +93,8 @@ import {
 const props = defineProps<{
   /** In the Settings window: no URL to keep the selection in. */
   windowed?: boolean
+  /** Windowed only: the server (or the add form) a link asked for, in place of `?id=` / `?new=1`. */
+  selection?: { id: string | null; isNew: boolean } | null
 }>()
 const emit = defineEmits<{
   /** A built-in row's "settings" button: the section (`google`) the host opens. */
@@ -368,6 +370,23 @@ watch(
     }
     if (incoming.isNew) draftKey.value++
     tab.value = incoming.isNew ? 'managed' : askedTab ?? tab.value
+    selectedId.value = incoming.id
+    isNew.value = incoming.isNew
+    if (!incoming.isNew) draftSeed.value = null
+  },
+  { immediate: true },
+)
+
+// The Settings window has no URL: a link's selection (Channels › "Open MCP server") comes as a prop.
+watch(
+  () => props.selection,
+  async (sel) => {
+    if (!props.windowed || !sel || (!sel.id && !sel.isNew)) return
+    const incoming = { id: sel.isNew ? null : sel.id, isNew: sel.isNew }
+    if (queryToString(incoming) === queryToString({ id: selectedId.value, isNew: isNew.value })) return
+    if (!(await confirmDiscard())) return
+    if (incoming.isNew) draftKey.value++
+    if (incoming.isNew) tab.value = 'managed'
     selectedId.value = incoming.id
     isNew.value = incoming.isNew
     if (!incoming.isNew) draftSeed.value = null

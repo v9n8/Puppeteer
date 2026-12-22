@@ -10,6 +10,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { PageHeader } from '@/components/ui'
 import DetachButton from '@/components/app/DetachButton.vue'
 import SlackThreadsPane from '@/components/slack/SlackThreadsPane.vue'
+import ThreadsNoSource from '@/components/slack/ThreadsNoSource.vue'
+import { useFeaturesStore } from '@/stores/features'
+import { enabledThreadSources } from '@/lib/threadSources'
 import { openSlackThreadsWindow, slackTarget } from '@/lib/slackWindow'
 import { pageCount } from '@/lib/pageCount'
 import { useSlackThreadsStore } from '@/stores/slackThreads'
@@ -21,6 +24,9 @@ const route = useRoute()
 const router = useRouter()
 
 const initial = parseSlackQuery(route.query)
+// The screen is there while any chat source is on; the reader only once one is registered.
+const features = useFeaturesStore()
+const hasSource = computed(() => enabledThreadSources(features.tree).length > 0)
 const pane = ref<InstanceType<typeof SlackThreadsPane> | null>(null)
 const selectedId = ref<string | null>(initial.id)
 
@@ -65,6 +71,7 @@ const detachTarget = computed(() => ({
       </template>
     </PageHeader>
     <SlackThreadsPane
+      v-if="hasSource"
       ref="pane"
       class="min-h-0 flex-1"
       :id="initial.id"
@@ -73,5 +80,6 @@ const detachTarget = computed(() => ({
       @selected="onSelected"
       @open-route="router.push($event).catch(() => {})"
     />
+    <ThreadsNoSource v-else-if="features.loaded" class="min-h-0 flex-1" />
   </div>
 </template>

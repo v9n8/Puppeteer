@@ -33,7 +33,7 @@ const prop = (id, effective) => ({
 const treeAll = (on) => [
   { module: 'app', enabled: true, locked: false, props: [prop('app.command_palette', on)] },
   { module: 'infra_access', enabled: on, locked: false, props: [prop('infra_access.aws', on), prop('infra_access.azure', on)] },
-  { module: 'integrations', enabled: on, locked: false, props: [prop('integrations.google', on)] },
+  { module: 'integrations', enabled: on, locked: false, props: [prop('integrations.google', on), prop('integrations.slack', on)] },
   { module: 'productivity', enabled: on, locked: false, props: [prop('productivity.notes', on)] },
 ]
 const find = (q, tree = treeAll(true)) => searchSettings(index, q, tree)

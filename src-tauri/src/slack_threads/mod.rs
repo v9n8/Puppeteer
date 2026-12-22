@@ -21,6 +21,7 @@
 //! Inbox API route refuse; turning it back on resumes the queue.
 
 pub mod api;
+pub mod channel_info;
 pub mod dm;
 pub mod dm_scopes;
 pub mod file_safety;

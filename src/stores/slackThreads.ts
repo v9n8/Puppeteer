@@ -16,6 +16,8 @@ export type SlackDownloadStatus = 'done' | 'pending' | 'error' | 'too_large' | '
 
 export interface SlackThreadSummary {
   id: string
+  /** Chat source (lib/threadSources); absent until threads carry it: Slack. */
+  source?: string | null
   title: string
   titleCustom: boolean
   projectId: string | null

@@ -1,0 +1,24 @@
+{
+  "section": "Kênh trao đổi",
+  "intro": "Nơi Puppeteer đọc thread từ Slack, Discord, Telegram.",
+  "add": "Thêm kênh",
+  "empty": "Chưa có kênh nào. Thêm một MCP server Slack để đọc thread.",
+  "loading": "Đang tải danh sách kênh…",
+  "loadFailed": "Không tải được danh sách kênh: {error}",
+  "noSource": "Chưa bật loại kênh nào. Bật Slack trong Cài đặt › Tính năng.",
+  "types": {
+    "slack": "Slack"
+  },
+  "slack": {
+    "source": "Token lấy từ MCP server \"{name}\"",
+    "projects": "Bật cho: {list}",
+    "allProjects": "Mọi project",
+    "noProject": "Chưa bật cho project nào",
+    "unknownTeam": "Chưa rõ workspace",
+    "off": "Đang tắt",
+    "noToken": "Không có token",
+    "openMcp": "Mở MCP server",
+    "addHelp": "Thêm một MCP server có env SLACK_MCP_XOXP_TOKEN; Puppeteer đọc thread bằng token đó.",
+    "addMcp": "Thêm MCP server"
+  }
+}

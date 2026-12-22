@@ -9,6 +9,7 @@ use crate::slack_threads::run_links::{self, LinkRunResult, SlackThreadRunLink};
 use crate::slack_threads::store::{
     self, AddSlackThreadResult, SlackThreadSummary, SlackThreadView,
 };
+use crate::slack_threads::channel_info::{self, SlackChannelCheck, SlackChannelSource};
 use crate::slack_threads::dm_scopes::{self, DmScopeResult};
 use crate::slack_threads::token::{self, SlackTokenStatus};
 use crate::slack_threads::translate::build_reply_prompt;
@@ -242,6 +243,34 @@ pub async fn check_slack_dm_scopes(state: State<'_, SlackThreadsState>) -> CmdRe
     dm_scopes::check_all(&ctx.db, &ctx.lookup, &ctx.http, &ctx.token_http, &ctx.auth_cache, dm_scopes::CHECK_TIMEOUT)
         .await
         .map_err(|e| err(store::internal(e)))
+}
+
+/// Settings › Channels: every MCP server that declares the Slack token key, with its
+/// projects and the cached workspace name. No network call, never a token.
+/// Remote: not exposed.
+#[tauri::command]
+pub async fn list_slack_channel_sources(
+    state: State<'_, SlackThreadsState>,
+) -> CmdResult<Vec<SlackChannelSource>> {
+    require(&state).await?;
+    let ctx = state.ctx();
+    channel_info::list(&ctx.db, &ctx.lookup, &ctx.auth_cache)
+        .await
+        .map_err(err)
+}
+
+/// Settings › Channels Validate: `auth.test` for MCP server `id`'s token only, at most
+/// `dm_scopes::CHECK_TIMEOUT`. Never returns a token. Remote: not exposed.
+#[tauri::command]
+pub async fn validate_slack_channel_source(
+    state: State<'_, SlackThreadsState>,
+    id: String,
+) -> CmdResult<SlackChannelCheck> {
+    require(&state).await?;
+    let ctx = state.ctx();
+    channel_info::validate(&ctx.db, &ctx.lookup, &ctx.http, &ctx.token_http, &ctx.auth_cache, &id, dm_scopes::CHECK_TIMEOUT)
+        .await
+        .map_err(err)
 }
 
 /// Link a thread to a session (idempotent). A thread without a project takes

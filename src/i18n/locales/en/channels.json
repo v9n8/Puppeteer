@@ -1,0 +1,24 @@
+{
+  "section": "Channels",
+  "intro": "Where Puppeteer reads threads from Slack, Discord and Telegram.",
+  "add": "Add channel",
+  "empty": "No channels yet. Add a Slack MCP server to read threads.",
+  "loading": "Loading channels…",
+  "loadFailed": "Could not load the channels: {error}",
+  "noSource": "No channel type is on. Turn on Slack in Settings › Features.",
+  "types": {
+    "slack": "Slack"
+  },
+  "slack": {
+    "source": "Token from MCP server \"{name}\"",
+    "projects": "Enabled for: {list}",
+    "allProjects": "All projects",
+    "noProject": "Not enabled for any project",
+    "unknownTeam": "Workspace unknown",
+    "off": "Off",
+    "noToken": "No token",
+    "openMcp": "Open MCP server",
+    "addHelp": "Add an MCP server whose env has SLACK_MCP_XOXP_TOKEN; Puppeteer reads threads with that token.",
+    "addMcp": "Add MCP server"
+  }
+}

@@ -123,6 +123,8 @@ fn feature_switches_are_portable_but_not_the_seed_flag() {
         "unattended_max_minutes",
         "feature.remote",
         "feature.text_tools.selection.translate",
+        "feature.integrations.discord",
+        "feature.integrations.telegram",
         "inbox_api_enabled",
         "mcp_builtin_google_enabled",
     ] {

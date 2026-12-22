@@ -68,15 +68,22 @@ async fn slack_servers(db: &Db, project: Option<&str>) -> Result<Vec<(String, St
     .await?;
     Ok(rows
         .into_iter()
-        .filter(|(id, _, keys)| {
-            on.contains(id)
-                && keys
-                    .as_deref()
-                    .and_then(|k| serde_json::from_str::<Vec<String>>(k).ok())
-                    .is_some_and(|k| k.iter().any(|x| x == TOKEN_ENV_KEY))
-        })
+        .filter(|(id, _, keys)| on.contains(id) && declares_token(keys.as_deref()))
         .map(|(id, name, _)| (id, name))
         .collect())
+}
+
+/// Whether an MCP server's `env_keys` (JSON array) declares [`TOKEN_ENV_KEY`].
+pub(super) fn declares_token(env_keys: Option<&str>) -> bool {
+    env_keys
+        .and_then(|k| serde_json::from_str::<Vec<String>>(k).ok())
+        .is_some_and(|k| k.iter().any(|x| x == TOKEN_ENV_KEY))
+}
+
+/// The server's token as a source when the stored value looks like a Slack token.
+pub(super) fn usable_source(server_id: String, server_name: String, raw: Option<String>) -> Option<TokenSource> {
+    let token = raw?.trim().to_string();
+    looks_like_token(&token).then_some(TokenSource { server_id, server_name, token })
 }
 
 /// Whether a Slack MCP server is on for `project_id` (no Keychain read).
@@ -100,12 +107,8 @@ pub async fn sources(
         candidates
             .into_iter()
             .filter_map(|(id, name)| {
-                let token = lookup(&id)?.trim().to_string();
-                looks_like_token(&token).then_some(TokenSource {
-                    server_id: id,
-                    server_name: name,
-                    token,
-                })
+                let raw = lookup(&id);
+                usable_source(id, name, raw)
             })
             .collect::<Vec<_>>()
     })
@@ -179,7 +182,7 @@ pub async fn token_status(db: &Db, lookup: &SecretLookup) -> Result<SlackTokenSt
 pub struct AuthCache(Arc<Mutex<HashMap<String, (Instant, AuthInfo)>>>);
 
 impl AuthCache {
-    fn get(&self, key: &str) -> Option<AuthInfo> {
+    pub(super) fn get(&self, key: &str) -> Option<AuthInfo> {
         let g = self.0.lock().ok()?;
         g.get(key)
             .filter(|(at, _)| at.elapsed() < AUTH_CACHE_TTL)
@@ -190,6 +193,13 @@ impl AuthCache {
     pub fn clear(&self) {
         if let Ok(mut g) = self.0.lock() {
             g.clear();
+        }
+    }
+
+    /// Forget a token's answer (Slack refused it: its workspace is no longer known).
+    pub(super) fn remove(&self, key: &str) {
+        if let Ok(mut g) = self.0.lock() {
+            g.remove(key);
         }
     }
 

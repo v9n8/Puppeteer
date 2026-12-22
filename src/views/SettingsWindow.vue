@@ -53,7 +53,13 @@ onMounted(async () => {
       await listen<Partial<SettingsPlace>>(SETTINGS_WINDOW_OPEN_SECTION, (e) => {
         // Re-checked: the payload crossed a window boundary.
         const p = e.payload ?? {}
-        void view.value?.openPlace(settingsPlaceFromRoute({ section: p.section }, { tab: p.devicesTab ?? p.shortcutsTab, type: p.connectionsFilter, release: p.release }))
+        void view.value?.openPlace(settingsPlaceFromRoute({ section: p.section }, {
+          tab: p.devicesTab ?? p.shortcutsTab,
+          type: p.connectionsFilter ?? p.channelsFilter,
+          release: p.release,
+          id: p.mcpServerId,
+          new: p.mcpNew ? '1' : undefined,
+        }))
       }),
     )
     // Closing (⌘W / Ctrl+W, the red button) or quitting the app with unsaved

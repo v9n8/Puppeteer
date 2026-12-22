@@ -164,6 +164,9 @@ pub static MODULES: &[Module] = &[
             off("slack"),
             // One source of truth for the listener: the switch it already reads.
             Prop { legacy_key: Some(crate::inbox_api::ENABLED_SETTING_KEY), ..off("inbox_api") },
+            // Chat sources of the Threads screen (DV-92..94 add the code behind them).
+            opt_in("discord"),
+            opt_in("telegram"),
         ],
     },
     Module {

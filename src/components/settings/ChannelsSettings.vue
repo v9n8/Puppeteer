@@ -1,0 +1,233 @@
+<script setup lang="ts">
+// Settings → Connections → Channels: every source of every enabled channel type
+// (lib/channelTypes) in one list, filtered by type. A row's Validate runs the
+// type's validate command; clicking the row opens the type's own modal, and
+// "Add channel" its add flow. Slack's sources are MCP servers, so both modals
+// hand over to Settings › MCP (`open-place`). `filter` is v-model so
+// `?type=slack` deep links land on that type.
+import { formatDateTime } from '@/lib/dateFormat'
+import { computed, ref, watch, type Component } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { AlertTriangle, CheckCircle2, MessagesSquare, Plus } from 'lucide-vue-next'
+import { invoke } from '@/lib/tauri'
+import SettingsSectionHead from './SettingsSectionHead.vue'
+import { Button, Card, DropdownItem, DropdownMenu, Modal, SegmentedControl, Spinner, type SegmentedOption } from '@/components/ui'
+import SlackChannelEditor from '@/components/settings/channels/SlackChannelEditor.vue'
+import SlackChannelAdd from '@/components/settings/channels/SlackChannelAdd.vue'
+import { useFeaturesStore } from '@/stores/features'
+import { errorCode } from '@/stores/slackThreads'
+import { useSlackText } from '@/components/slack/useSlackText'
+import type { SettingsPlace } from '@/lib/settingsSections'
+import {
+  buildChannelRows, channelListState, channelType, effectiveChannelFilter, enabledChannelTypes, filterChannelRows, projectsLine, showsTypeFilter,
+  type ChannelFilter, type ChannelRow, type ChannelSourceLike, type ChannelSources, type ChannelTypeId,
+} from '@/lib/channelTypes'
+
+const filter = defineModel<ChannelFilter>('filter', { default: 'all' })
+const emit = defineEmits<{
+  /** "Open MCP server" / "Add MCP server": the Settings place the host opens. */
+  'open-place': [place: SettingsPlace]
+}>()
+
+const { t } = useI18n()
+const { errorText } = useSlackText()
+const features = useFeaturesStore()
+
+// Each type's modals: one source (`source`), and the add flow. Both may emit `open-place`.
+const EDITORS: Record<ChannelTypeId, { edit: Component; add: Component }> = {
+  slack: { edit: SlackChannelEditor, add: SlackChannelAdd },
+}
+
+const types = computed(() => enabledChannelTypes(features.tree))
+const sources = ref<ChannelSources>({})
+// Per type: its list answered at least once / its last list failed (the text shown).
+const loaded = ref<Partial<Record<ChannelTypeId, boolean>>>({})
+const failed = ref<Partial<Record<ChannelTypeId, string>>>({})
+
+async function fetchType(id: ChannelTypeId) {
+  try {
+    sources.value = { ...sources.value, [id]: await invoke<ChannelSourceLike[]>(channelType(id).listCommand) }
+    delete failed.value[id]
+  } catch (e) {
+    const { code, detail } = errorCode(e)
+    failed.value[id] = t('channels.loadFailed', { error: errorText(code, detail) })
+  } finally {
+    loaded.value[id] = true
+  }
+}
+
+// No enabled type, no call: the commands of a type that is off refuse anyway. Keyed on
+// the ids, so an unrelated feature switch does not list again.
+watch(() => types.value.map((d) => d.id).join('|'), () => {
+  for (const def of types.value) void fetchType(def.id as ChannelTypeId)
+}, { immediate: true })
+
+const rows = computed(() => buildChannelRows(types.value, sources.value))
+const activeFilter = computed(() => effectiveChannelFilter(filter.value, types.value))
+const visibleRows = computed(() => filterChannelRows(rows.value, activeFilter.value))
+const listState = computed(() => channelListState(types.value, loaded.value, failed.value, visibleRows.value.length))
+const failures = computed(() => types.value.map((d) => failed.value[d.id as ChannelTypeId]).filter((x): x is string => !!x))
+const filterOptions = computed<SegmentedOption<ChannelFilter>[]>(() => [
+  { value: 'all', label: t('settings.connections.all') },
+  ...types.value.map((def) => ({ value: def.id as ChannelTypeId, label: t(def.labelKey), icon: def.icon })),
+])
+
+// --- Validate from the row; each row keeps its own result ---
+type Check = { outcome: 'ok'; team: string; at: Date } | { outcome: 'error'; text: string }
+const rowKey = (r: { type: string; id: string }) => `${r.type}:${r.id}`
+const checks = ref<Record<string, Check>>({})
+const checking = ref<Record<string, boolean>>({})
+
+async function validate(row: ChannelRow) {
+  const key = rowKey(row)
+  if (checking.value[key] || row.status !== 'ready') return
+  checking.value[key] = true
+  delete checks.value[key]
+  try {
+    const r = await invoke<{ team: string }>(channelType(row.type).validateCommand, { id: row.id })
+    checks.value[key] = { outcome: 'ok', team: r.team, at: new Date() }
+  } catch (e) {
+    const { code, detail } = errorCode(e)
+    checks.value[key] = { outcome: 'error', text: code === 'server_off' ? t('channels.slack.off') : errorText(code, detail) }
+  } finally {
+    checking.value[key] = false
+  }
+  // The check refreshed the workspace name the list reads.
+  await fetchType(row.type)
+}
+
+function checkLine(row: ChannelRow): { outcome: Check['outcome']; text: string } | null {
+  const c = checks.value[rowKey(row)]
+  if (!c) return null
+  if (c.outcome === 'error') return { outcome: 'error', text: c.text }
+  const at = t('settings.connections.status.validatedAt', { time: formatDateTime(c.at) })
+  return { outcome: 'ok', text: c.team ? `${at} · ${c.team}` : at }
+}
+
+function statusText(row: ChannelRow): string {
+  if (row.status === 'off') return t('channels.slack.off')
+  if (row.status === 'noToken') return t('channels.slack.noToken')
+  return t('settings.connections.status.unvalidated')
+}
+
+function projectsText(row: ChannelRow): string {
+  const line = projectsLine(row)
+  return 'list' in line ? t(line.key, { list: line.list }) : t(line.key)
+}
+
+// --- Modals: one source, or a type's add flow ---
+const editor = ref<{ type: ChannelTypeId; id: string | null } | null>(null)
+const editorSource = computed(() =>
+  editor.value?.id ? sources.value[editor.value.type]?.find((s) => s.serverId === editor.value!.id) ?? null : null,
+)
+const editorTitle = computed(() => {
+  if (!editor.value) return ''
+  const type = t(channelType(editor.value.type).labelKey)
+  return editorSource.value ? `${type} · ${editorSource.value.serverName}` : `${t('channels.add')} · ${type}`
+})
+
+// Close once the source is gone, or its type is switched off meanwhile.
+watch([rows, types], () => {
+  const e = editor.value
+  if (!e) return
+  if (!types.value.some((def) => def.id === e.type)) editor.value = null
+  else if (e.id && !editorSource.value) editor.value = null
+})
+
+function openPlace(place: SettingsPlace) {
+  editor.value = null
+  emit('open-place', place)
+}
+</script>
+
+<template>
+  <div class="space-y-4">
+    <SettingsSectionHead :title="t('channels.section')" :intro="t('channels.intro')" />
+    <Card body-class="p-4 space-y-4" data-settings-id="channels-list">
+      <template #header>
+        <MessagesSquare class="h-3.5 w-3.5 text-muted-foreground" />
+        <span class="text-xs font-semibold">{{ t('channels.section') }}</span>
+        <DropdownMenu v-if="types.length" align="right" class="ml-auto">
+          <template #trigger>
+            <Button size="xs">
+              <Plus class="h-3 w-3" />
+              {{ t('channels.add') }}
+            </Button>
+          </template>
+          <DropdownItem v-for="def in types" :key="def.id" @click="editor = { type: def.id as ChannelTypeId, id: null }">
+            <component :is="def.icon" class="h-3.5 w-3.5 text-muted-foreground" />
+            {{ t(def.labelKey) }}
+          </DropdownItem>
+        </DropdownMenu>
+      </template>
+
+      <p v-if="listState === 'noSource'" class="text-2xs text-muted-foreground">{{ t('channels.noSource') }}</p>
+      <template v-else>
+        <p v-for="msg in failures" :key="msg" class="text-2xs text-destructive">{{ msg }}</p>
+        <SegmentedControl v-if="showsTypeFilter(types)" :model-value="activeFilter" :options="filterOptions" @update:model-value="filter = $event" />
+
+        <div v-if="listState === 'rows'" class="space-y-2">
+          <div
+            v-for="row in visibleRows"
+            :key="rowKey(row)"
+            role="button"
+            tabindex="0"
+            class="border border-border rounded-md p-3 flex items-center gap-3 cursor-pointer hover:bg-accent/40 transition-colors"
+            @click="editor = { type: row.type, id: row.id }"
+            @keydown.enter.self="editor = { type: row.type, id: row.id }"
+          >
+            <component :is="channelType(row.type).icon" class="h-4 w-4 shrink-0 text-muted-foreground" />
+            <div class="min-w-0 flex-1">
+              <div class="text-sm font-medium truncate">{{ row.label }}</div>
+              <div class="text-2xs text-muted-foreground truncate">
+                <span>{{ row.team ?? t('channels.slack.unknownTeam') }}</span>
+                <span> · {{ projectsText(row) }}</span>
+              </div>
+              <div
+                v-if="checkLine(row)"
+                class="text-2xs truncate flex items-center gap-1"
+                :class="checkLine(row)!.outcome === 'ok' ? 'text-success' : 'text-destructive'"
+                :title="checkLine(row)!.text"
+              >
+                <CheckCircle2 v-if="checkLine(row)!.outcome === 'ok'" class="h-3 w-3 shrink-0" />
+                <AlertTriangle v-else class="h-3 w-3 shrink-0" />
+                <span class="truncate">{{ checkLine(row)!.text }}</span>
+              </div>
+              <div
+                v-else
+                class="text-2xs truncate"
+                :class="row.status === 'ready' ? 'text-muted-foreground' : 'text-warning'"
+              >{{ statusText(row) }}</div>
+            </div>
+            <Button
+              variant="outline"
+              size="xs"
+              class="shrink-0"
+              :disabled="row.status !== 'ready' || checking[rowKey(row)]"
+              @click.stop="validate(row)"
+            >
+              {{ checking[rowKey(row)] ? '…' : t('settings.connections.validate') }}
+            </Button>
+          </div>
+        </div>
+        <p v-else-if="listState === 'loading'" class="flex items-center gap-1.5 text-2xs text-muted-foreground">
+          <Spinner size="xs" />
+          {{ t('channels.loading') }}
+        </p>
+        <p v-else-if="listState === 'empty'" class="text-2xs text-muted-foreground">{{ t('channels.empty') }}</p>
+      </template>
+    </Card>
+
+    <Modal :open="!!editor" :title="editorTitle" scroll-body @close="editor = null">
+      <div v-if="editor" class="p-4 space-y-3">
+        <component
+          :is="EDITORS[editor.type].edit"
+          v-if="editor.id && editorSource"
+          :source="editorSource"
+          @open-place="openPlace"
+        />
+        <component :is="EDITORS[editor.type].add" v-else-if="!editor.id" @open-place="openPlace" />
+      </div>
+    </Modal>
+  </div>
+</template>

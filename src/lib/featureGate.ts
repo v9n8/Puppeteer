@@ -49,6 +49,12 @@ export type FeatureTree = ModuleState[]
 export const NOTES_SCREEN_FEATURE = 'productivity.notes|productivity.secret_vault'
 
 /**
+ * Settings → Channels and the Threads screen: there while any chat source is on.
+ * Every entry point to the screen uses this one id so they cannot drift (DV-90).
+ */
+export const CHANNELS_FEATURE = ['integrations.slack', 'integrations.discord', 'integrations.telegram'].join('|')
+
+/**
  * Whether a module (`productivity`) or prop (`productivity.notes`) is on.
  * A prop inside a module that is off is already off in the tree; a prop with a
  * missing dependency stays on (degraded). An id the tree does not know is off.
@@ -100,7 +106,7 @@ export const MENU_ACTION_FEATURES: Readonly<Record<string, string>> = {
   'file.newNote': 'productivity.notes',
   'window.noteList': 'productivity.notes',
   'window.secretNotes': 'productivity.secret_vault',
-  'window.slackThreads': 'integrations.slack',
+  'window.slackThreads': CHANNELS_FEATURE,
   'view.commandPalette': 'app.command_palette',
 }
 
@@ -130,7 +136,7 @@ const POPOUT_FEATURES: readonly (readonly [string, string])[] = [
   ['calendarWindow', 'productivity.calendar'],
   // THE Notes window: regular notes, the vault, or both.
   ['secretNotesWindow', NOTES_SCREEN_FEATURE],
-  ['slackWindow', 'integrations.slack'],
+  ['slackWindow', CHANNELS_FEATURE],
   ['statsWindow', 'usage.stats'],
 ]
 

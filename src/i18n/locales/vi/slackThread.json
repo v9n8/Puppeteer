@@ -1,9 +1,13 @@
 {
   "window": {
-    "title": "Thread Slack",
-    "titleWith": "Slack: {name}"
+    "title": "Threads",
+    "titleWith": "Threads: {name}"
   },
-  "nav": "Slack",
+  "nav": "Threads",
+  "sourceFilter": {
+    "all": "Tất cả nguồn",
+    "label": "Lọc theo nguồn"
+  },
   "untitled": "Thread Slack",
   "sidebar": {
     "search": "Tìm thread…",

@@ -169,6 +169,8 @@ mod tests {
             crate::schedules::FEATURE,
             "orchestration.dev_servers",
             "library.skills_global",
+            "integrations.discord",
+            "integrations.telegram",
         ] {
             let (m, p) = crate::features::entry(id).unwrap();
             assert!(p.unwrap().opt_in, "{id}");

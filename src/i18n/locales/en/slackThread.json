@@ -1,9 +1,13 @@
 {
   "window": {
-    "title": "Slack threads",
-    "titleWith": "Slack: {name}"
+    "title": "Threads",
+    "titleWith": "Threads: {name}"
   },
-  "nav": "Slack",
+  "nav": "Threads",
+  "sourceFilter": {
+    "all": "All sources",
+    "label": "Filter by source"
+  },
   "untitled": "Slack thread",
   "sidebar": {
     "search": "Search threads…",

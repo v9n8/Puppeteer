@@ -27,6 +27,8 @@ import { AppSelect, Banner, Button, Input, SegmentedControl } from '@/components
 import { relativeAge } from '@/lib/itemText'
 import { formatFullDate, groupThreads } from '@/lib/slackThreadUtils'
 import type { SlackThreadProgress, SlackThreadSummary } from '@/stores/slackThreads'
+import type { ThreadSource } from '@/lib/channelTypes'
+import { showsSourceFilter, sourceIcon, threadSourceOf, type SourceFilter } from '@/lib/threadSources'
 import SlackStatusIcon from './SlackStatusIcon.vue'
 import { listPaneClass, listPaneHeadClass } from '@/components/listDetail/rowStyles'
 
@@ -46,12 +48,15 @@ const props = defineProps<{
   hidePin?: boolean
   /** A full reload is in flight. */
   reloading: boolean
+  /** Chat sources that are on (lib/threadSources): the source filter's options. */
+  sources: ThreadSource[]
 }>()
 
 const search = defineModel<string>('search', { required: true })
 const projectFilter = defineModel<string>('project', { required: true })
 /** '' = all, else only threads linked / not linked to a session. */
 const linkFilter = defineModel<'' | 'linked' | 'unlinked'>('link', { required: true })
+const sourceFilter = defineModel<SourceFilter>('source', { required: true })
 
 const LINK_FILTERS = [
   { value: '', label: 'slackThread.sidebar.linkAll' },
@@ -69,6 +74,10 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const linkFilterOptions = computed(() => LINK_FILTERS.map((f) => ({ value: f.value, label: t(f.label) })))
+const sourceFilterOptions = computed(() => [
+  { value: 'all' as SourceFilter, label: t('slackThread.sourceFilter.all') },
+  ...props.sources.map((s) => ({ value: s as SourceFilter, label: t(`channels.types.${s}`) })),
+])
 
 const COLLAPSED_KEY = 'slackThreads.collapsed'
 
@@ -169,6 +178,12 @@ function rowAgeTitle(th: SlackThreadSummary): string {
         :options="linkFilterOptions"
         :aria-label="t('slackThread.sidebar.linkFilter')"
       />
+      <SegmentedControl
+        v-if="showsSourceFilter(sources)"
+        v-model="sourceFilter"
+        :options="sourceFilterOptions"
+        :aria-label="t('slackThread.sourceFilter.label')"
+      />
     </div>
 
     <!-- Tree -->
@@ -239,6 +254,7 @@ function rowAgeTitle(th: SlackThreadSummary): string {
                   :title="th.preview || th.title"
                   @click="emit('select', th.id)"
                 >
+                  <component :is="sourceIcon(threadSourceOf(th))" class="h-3 w-3 shrink-0 text-muted-foreground" />
                   <span
                     class="min-w-0 flex-1 truncate text-sm"
                     :class="th.newCount > 0 ? 'font-semibold text-foreground' : ''"

@@ -109,10 +109,10 @@ macro_rules! register_commands {
         use crate::commands::inbox_api::{get_inbox_api_info, regenerate_inbox_api_token, set_inbox_api_enabled};
         use crate::commands::slack_threads::{
             add_slack_thread, check_slack_dm_scopes, delete_slack_threads, get_slack_thread,
-            get_slack_token_status, link_slack_thread_run, list_run_slack_threads, list_slack_thread_runs,
-            list_slack_threads, mark_slack_thread_seen, open_slack_file, post_slack_thread_reply, refresh_slack_thread,
+            get_slack_token_status, link_slack_thread_run, list_run_slack_threads, list_slack_channel_sources,
+            list_slack_thread_runs, list_slack_threads, mark_slack_thread_seen, open_slack_file, post_slack_thread_reply, refresh_slack_thread,
             rename_slack_thread, reorder_slack_threads, retranslate_slack_thread, set_slack_thread_project,
-            translate_slack_reply, unlink_slack_thread_run,
+            translate_slack_reply, unlink_slack_thread_run, validate_slack_channel_source,
         };
         use crate::commands::item_links::{link_item_run, list_item_runs, list_run_items, unlink_item_run};
         use crate::commands::notes::{
@@ -454,6 +454,8 @@ macro_rules! register_commands {
             delete_slack_threads,
             get_slack_token_status,
             check_slack_dm_scopes,
+            list_slack_channel_sources,
+            validate_slack_channel_source,
             link_slack_thread_run,
             unlink_slack_thread_run,
             list_slack_thread_runs,

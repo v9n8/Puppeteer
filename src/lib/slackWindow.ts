@@ -12,6 +12,7 @@ import { getOpenMode } from '@/lib/windowPlacement'
 import { SLACK_PATH, slackPath } from '@/lib/screenRoutes'
 import { awaitWindowCreated } from '@/lib/windowCreateGuard'
 import { useFeaturesStore } from '@/stores/features'
+import { CHANNELS_FEATURE } from '@/lib/featureGate'
 
 /** Window label; src-tauri/capabilities/default.json grants it the app permissions. */
 export const SLACK_WINDOW_LABEL = 'slack-threads'
@@ -91,7 +92,7 @@ export async function openSlackWindow(
 ): Promise<WebviewWindow | null> {
   if (getOpenMode('slack') === 'window') return openSlackThreadsWindow(opts)
   // Off: nothing opens, whichever entry asked.
-  if (!(await useFeaturesStore().isOnAfterLoad('integrations.slack'))) return null
+  if (!(await useFeaturesStore().isOnAfterLoad(CHANNELS_FEATURE))) return null
   await emit<ScreenOpenRoute>(SCREEN_OPEN_ROUTE, { path: slackPath({ projectId: opts.projectId, id: opts.id, add: opts.add }) })
   return null
 }
@@ -101,7 +102,7 @@ export async function openSlackThreadsWindow(
   opts: OpenSlackWindowOptions = {},
 ): Promise<WebviewWindow | null> {
   // Off: no window, whichever entry asked.
-  if (!(await useFeaturesStore().isOnAfterLoad('integrations.slack'))) return null
+  if (!(await useFeaturesStore().isOnAfterLoad(CHANNELS_FEATURE))) return null
   const projectId = opts.projectId ?? null
 
   const existing = await WebviewWindow.getByLabel(SLACK_WINDOW_LABEL)
@@ -125,7 +126,7 @@ export async function openSlackThreadsWindow(
 
   const win = new WebviewWindow(SLACK_WINDOW_LABEL, {
     url: `index.html?${params.toString()}`,
-    title: 'Slack threads — Puppeteer',
+    title: 'Threads — Puppeteer',
     minWidth: 820,
     minHeight: 520,
     // Where it was last left; the first time 1100 × 760 centred on the user's monitor.

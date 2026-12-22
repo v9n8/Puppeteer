@@ -18,6 +18,7 @@ import InboxApiSettings from '@/components/InboxApiSettings.vue'
 import FeaturesSettings from '@/components/FeaturesSettings.vue'
 import GeneralSettings from '@/components/settings/GeneralSettings.vue'
 import ConnectionsSettings from '@/components/settings/ConnectionsSettings.vue'
+import ChannelsSettings from '@/components/settings/ChannelsSettings.vue'
 import EnginesSettings from '@/components/settings/EnginesSettings.vue'
 import SessionDefaultsSettings from '@/components/settings/SessionDefaultsSettings.vue'
 import TranslateSettings from '@/components/settings/TranslateSettings.vue'
@@ -50,6 +51,7 @@ import { openSettingsWindow } from '@/lib/settingsWindow'
 import { errorText } from '@/lib/featureGate'
 import type { ScreenTarget } from '@/lib/detachedScreens'
 import type { ConnectionFilter } from '@/lib/connectionTypes'
+import type { ChannelFilter } from '@/lib/channelTypes'
 import type { SearchEntry } from '@/lib/settingsSearch'
 import { useBudgetStore } from '@/stores/budget'
 
@@ -83,13 +85,20 @@ const activeSection = computed<SettingsSectionId>(() => place.value.section)
 const devicesTab = ref<DevicesTab>('remote')
 const shortcutsTab = ref<ShortcutsTab>('keymap')
 const connectionsFilter = ref<ConnectionFilter>('all')
+const channelsFilter = ref<ChannelFilter>('all')
 // The Limits tab is not in the URL: the search sets it before it opens the section.
 const limitsTab = ref<LimitsTab>('context')
 watch(place, (p) => {
   if (p.devicesTab) devicesTab.value = p.devicesTab
   if (p.shortcutsTab) shortcutsTab.value = p.shortcutsTab
   if (p.connectionsFilter) connectionsFilter.value = p.connectionsFilter
+  // An unknown or missing `?type=` lands on All (AC-019), not on the last filter.
+  if (p.section === 'channels') channelsFilter.value = p.channelsFilter ?? 'all'
 }, { immediate: true })
+// The window's MCP selection (the route carries `?id=` / `?new=1` in the main window).
+const mcpSelection = computed(() =>
+  place.value.mcpServerId || place.value.mcpNew ? { id: place.value.mcpServerId ?? null, isNew: !!place.value.mcpNew } : null,
+)
 
 /** Where the user is now, tab and filter included: what the other window opens on. */
 const currentPlace = computed<SettingsPlace>(() => {
@@ -97,6 +106,7 @@ const currentPlace = computed<SettingsPlace>(() => {
   if (p.section === 'devices') p.devicesTab = devicesTab.value
   if (p.section === 'shortcuts') p.shortcutsTab = shortcutsTab.value
   if (p.section === 'connections' && connectionsFilter.value !== 'all') p.connectionsFilter = connectionsFilter.value
+  if (p.section === 'channels' && channelsFilter.value !== 'all') p.channelsFilter = channelsFilter.value
   return p
 })
 
@@ -298,6 +308,7 @@ const mergePath = computed(() => settingsHref(settingsLocation(currentPlace.valu
 
         <GeneralSettings v-show="activeSection === 'general'" />
         <ConnectionsSettings v-show="activeSection === 'connections'" :active="activeSection === 'connections'" v-model:filter="connectionsFilter" />
+        <ChannelsSettings v-if="activeSection === 'channels'" v-model:filter="channelsFilter" @open-place="openPlace($event)" />
         <EnginesSettings v-show="activeSection === 'engines'" @open-section="openPlace({ section: $event })" />
         <SessionDefaultsSettings v-show="activeSection === 'ai'" @open-section="openPlace({ section: $event })" />
         <ResponseStylesSettings v-if="activeSection === 'styles'" />
@@ -329,6 +340,7 @@ const mergePath = computed(() => settingsHref(settingsLocation(currentPlace.valu
             <McpSettings
               ref="mcp"
               :windowed="windowed"
+              :selection="windowed ? mcpSelection : null"
               @open-section="openPlace(resolveSettingsPlace($event) ?? { section: 'general' })"
             />
           </div>

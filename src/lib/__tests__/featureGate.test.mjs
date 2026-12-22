@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
+  CHANNELS_FEATURE,
   CONFIRM_ON,
   ENTRY_FEATURES,
   FALLBACK_PATH,
@@ -193,13 +194,36 @@ test('menuActionFeature: Go items follow their route, others the table', () => {
   assert.equal(menuActionFeature('go./projects', navRoutes), undefined)
   assert.equal(menuActionFeature('file.newNote', navRoutes), 'productivity.notes')
   assert.equal(menuActionFeature('window.secretNotes', navRoutes), 'productivity.secret_vault')
-  assert.equal(menuActionFeature('window.slackThreads', navRoutes), 'integrations.slack')
+  assert.equal(menuActionFeature('window.slackThreads', navRoutes), CHANNELS_FEATURE)
   assert.equal(menuActionFeature('file.newSession', navRoutes), undefined)
   assert.equal(menuActionFeature('view.toggleSidebar', navRoutes), undefined)
   // With the tree above: notes on, Slack off (unknown to it).
   assert.equal(allowsFeature(tree, menuActionFeature('window.noteList', navRoutes)), true)
   assert.equal(allowsFeature(tree, menuActionFeature('window.slackThreads', navRoutes)), false)
   assert.equal(allowsFeature(tree, menuActionFeature('help.reload', navRoutes)), true)
+})
+
+test('Threads: every entry point is on while any chat source is, off when all three are', () => {
+  assert.deepEqual(CHANNELS_FEATURE.split('|'), ['integrations.slack', 'integrations.discord', 'integrations.telegram'])
+  const chats = (slack, discord, telegram) => [{
+    module: 'integrations',
+    enabled: true,
+    locked: false,
+    props: [prop('integrations.slack', slack), prop('integrations.discord', discord), prop('integrations.telegram', telegram)],
+  }]
+  const routes = [{ path: '/slack', feature: CHANNELS_FEATURE }]
+  for (const [t, on] of [[chats(true, false, false), true], [chats(false, false, true), true], [chats(false, true, false), true], [chats(false, false, false), false]]) {
+    assert.equal(allowsFeature(t, menuActionFeature('window.slackThreads', navRoutes)), on)
+    assert.equal(allowsFeature(t, popoutFeature('?slackWindow=1')), on)
+    assert.equal(allowsFeature(t, routeFeature('/slack', routes)), on)
+    assert.equal(fallbackPath('/slack', routes, t), on ? null : FALLBACK_PATH)
+  }
+  // The real route and the window opener use the same shared id.
+  assert.match(read('../navigation.ts'), /path: '\/slack',[^}]*feature: CHANNELS_FEATURE/)
+  assert.equal((read('../slackWindow.ts').match(/isOnAfterLoad\(CHANNELS_FEATURE\)/g) ?? []).length, 2)
+  // Slack-only actions stay on Slack.
+  assert.deepEqual(ENTRY_FEATURES['run.linkedSlack'], ['integrations.slack'])
+  assert.deepEqual(ENTRY_FEATURES['capture.slack'], ['integrations.slack'])
 })
 
 test('trayQuickActions: none to send before the tree loads, so the tray keeps its own', () => {
@@ -219,7 +243,7 @@ test('popoutFeature reads the window flag; the Notes window needs notes or the v
   assert.equal(popoutFeature('?prInboxWindow=1'), 'code_hosting.pr_inbox')
   assert.equal(popoutFeature('?calendarWindow=1'), 'productivity.calendar')
   assert.equal(popoutFeature('?secretNotesWindow=1&id=x'), NOTES_SCREEN_FEATURE)
-  assert.equal(popoutFeature('?slackWindow=1'), 'integrations.slack')
+  assert.equal(popoutFeature('?slackWindow=1'), CHANNELS_FEATURE)
   assert.equal(popoutFeature('?statsWindow=1'), 'usage.stats')
   // Ungated windows, the main window, and the old Notes window's flag (NT-06).
   for (const search of ['', '?fileWindow=1', '?permissionWindow=1', '?itemWindow=1', '?statsWindow=0', '?itemListWindow=1']) {
@@ -258,6 +282,7 @@ test('gated ids exist in the backend registry', () => {
       .map((flag) => popoutFeature(`?${flag}=1`)),
     ...Object.values(ENTRY_FEATURES).flat(),
     NOTES_SCREEN_FEATURE,
+    CHANNELS_FEATURE,
   ])
   for (const [file, pattern] of [
     ['../navigation.ts', /feature: '([\w.]+)'/g],

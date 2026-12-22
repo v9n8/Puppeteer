@@ -11,6 +11,9 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { ConfirmModal, ToastHost } from '@/components/ui'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import SlackThreadsPane from '@/components/slack/SlackThreadsPane.vue'
+import ThreadsNoSource from '@/components/slack/ThreadsNoSource.vue'
+import { useFeaturesStore } from '@/stores/features'
+import { enabledThreadSources } from '@/lib/threadSources'
 import { refreshTray } from '@/lib/tray'
 import { SLACK_WINDOW_OPEN_ROUTE, type SlackWindowOpenRoute } from '@/lib/slackWindow'
 import { slackPath } from '@/lib/screenRoutes'
@@ -22,6 +25,9 @@ const initialId = params.get('id') || null
 const initialProject = params.get('projectId') || null
 
 const pane = ref<InstanceType<typeof SlackThreadsPane> | null>(null)
+// The window is there while any chat source is on; the reader only once one is registered.
+const features = useFeaturesStore()
+const hasSource = computed(() => enabledThreadSources(features.tree).length > 0)
 const selectedId = ref<string | null>(initialId)
 /** Where "Move back to main window" lands: the thread being read. */
 const mergePath = computed(() => slackPath({ id: selectedId.value }))
@@ -63,6 +69,7 @@ function openRoute(path: string) {
       <MergeBackButton screen="slack" :path="mergePath" />
     </header>
     <SlackThreadsPane
+      v-if="hasSource"
       ref="pane"
       standalone
       class="min-h-0 flex-1"
@@ -72,6 +79,7 @@ function openRoute(path: string) {
       @selected="onSelected"
       @open-route="openRoute"
     />
+    <ThreadsNoSource v-else-if="features.loaded" class="min-h-0 flex-1" />
     <!-- The pop-out doesn't mount the main app's dialog/toast hosts. -->
     <ConfirmModal />
     <ToastHost />

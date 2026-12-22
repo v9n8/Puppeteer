@@ -112,6 +112,9 @@ export const SETTINGS_SEARCH_ROWS: Record<SettingsSectionId, SearchRow[]> = {
     { id: 'connections-list', labelKey: 'settings.connections.title', keywordsKey: kw('connections') },
     { id: 'connections-validateAll', labelKey: 'settings.connections.validateAll', keywordsKey: kw('connections') },
   ],
+  channels: [
+    { id: 'channels-list', labelKey: 'channels.section' },
+  ],
   mcp: [
     { id: 'mcp-servers', labelKey: 'settings.search.rows.mcpServers', keywordsKey: kw('mcp') },
   ],

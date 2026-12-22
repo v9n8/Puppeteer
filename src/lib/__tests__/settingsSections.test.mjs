@@ -15,7 +15,7 @@ const prop = (id, effective) => ({
 const treeAll = (on) => [
   { module: 'app', enabled: true, locked: false, props: [prop('app.command_palette', on)] },
   { module: 'infra_access', enabled: on, locked: false, props: [prop('infra_access.aws', on), prop('infra_access.azure', on)] },
-  { module: 'integrations', enabled: on, locked: false, props: [prop('integrations.google', on)] },
+  { module: 'integrations', enabled: on, locked: false, props: [prop('integrations.google', on), prop('integrations.slack', on)] },
   { module: 'productivity', enabled: on, locked: false, props: [prop('productivity.notes', on)] },
 ]
 const shape = (nav) => nav.map((g) => [g.id, g.sections.map((s) => s.id)])
@@ -30,7 +30,7 @@ test('settingsNav: all features on → four groups in order, every section liste
   assert.deepEqual(shape(settingsNav(SETTINGS_SECTIONS, treeAll(true))), [
     ['general', ['general', 'flags', 'features', 'shortcuts', 'notes']],
     ['ai', ['engines', 'model', 'ai', 'styles', 'translate', 'memory', 'limits', 'routing']],
-    ['connections', ['connections', 'mcp', 'inbox']],
+    ['connections', ['connections', 'channels', 'mcp', 'inbox']],
     ['system', ['devices', 'storage', 'about']],
   ])
 })
@@ -175,12 +175,47 @@ test('isSettingsSectionId and settingsCrumbKeys', () => {
   )
 })
 
-test('mcp: a section of the connections group, between Connections and Inbox API', () => {
+test('mcp: a section of the connections group, between Channels and Inbox API', () => {
   const ids = SETTINGS_SECTIONS.filter((s) => s.group === 'connections').map((s) => s.id)
-  assert.deepEqual(ids, ['connections', 'mcp', 'inbox'])
+  assert.deepEqual(ids, ['connections', 'channels', 'mcp', 'inbox'])
   assert.deepEqual(resolveSettingsPlace('mcp'), { section: 'mcp' })
   assert.deepEqual(settingsRedirect({ section: 'mcp' }), { path: '/settings/mcp', query: {} })
-  assert.deepEqual(settingsPlaceFromRoute({ section: 'mcp' }, { id: 'x' }), { section: 'mcp' })
+  // The selection rides along, so the Settings window can open on it too.
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'mcp' }, { id: 'x' }), { section: 'mcp', mcpServerId: 'x' })
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'mcp' }, { new: '1' }), { section: 'mcp', mcpNew: true })
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'mcp' }, { id: '', new: '0' }), { section: 'mcp' })
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'general' }, { id: 'x', new: '1' }), { section: 'general' })
+})
+
+test('channels: shown while any chat source is on, hidden when all three are off', () => {
+  const integrations = (slack, discord, telegram) => [{
+    module: 'integrations',
+    enabled: true,
+    locked: false,
+    props: [prop('integrations.slack', slack), prop('integrations.discord', discord), prop('integrations.telegram', telegram)],
+  }]
+  const connections = (tree) => settingsNav(SETTINGS_SECTIONS, tree).find((g) => g.id === 'connections').sections.map((s) => s.id)
+  assert.deepEqual(connections(integrations(true, false, false)), ['connections', 'channels', 'mcp', 'inbox'])
+  assert.deepEqual(connections(integrations(false, false, true)), ['connections', 'channels', 'mcp', 'inbox'])
+  assert.deepEqual(connections(integrations(false, true, false)), ['connections', 'channels', 'mcp', 'inbox'])
+  assert.deepEqual(connections(integrations(false, false, false)), ['connections', 'mcp', 'inbox'])
+})
+
+test('channels: ?type= picks a registered type, the old ?section= link redirects with it', () => {
+  assert.deepEqual(settingsRedirect({ section: 'channels', type: 'slack' }), { path: '/settings/channels', query: { type: 'slack' } })
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'channels' }, { type: 'slack' }), { section: 'channels', channelsFilter: 'slack' })
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'channels' }, { type: 'bogus' }), { section: 'channels' })
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'connections' }, { type: 'slack' }), { section: 'connections' })
+  assert.deepEqual(settingsLocation({ section: 'channels', channelsFilter: 'slack' }), { path: '/settings/channels', query: { type: 'slack' } })
+})
+
+test('mcp: a selection from Channels is the same route as an old MCP link, both ways', () => {
+  assert.deepEqual(settingsLocation({ section: 'mcp', mcpServerId: 'x' }), mcpLegacyLocation({}, 'x'))
+  assert.deepEqual(settingsLocation({ section: 'mcp', mcpNew: true }), mcpLegacyLocation({ new: '1' }))
+  for (const p of [{ section: 'mcp', mcpServerId: 'x' }, { section: 'mcp', mcpNew: true }]) {
+    const loc = settingsLocation(p)
+    assert.deepEqual(settingsPlaceFromRoute({ section: 'mcp' }, loc.query), p)
+  }
 })
 
 test('mcpLegacyLocation: /mcp, /mcp/new and /mcp/<id>/edit land on Settings › MCP', () => {
