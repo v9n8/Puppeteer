@@ -3,7 +3,7 @@
 // tests), with PUPPETEER_FIXTURE_USAGE for test-usage.mjs,
 // test-turn-outcome.mjs, test-max-turns.mjs, test-verify-on-stop.mjs,
 // test-compact-limit.mjs and test-extra-roots.mjs, with PUPPETEER_FIXTURE_RPC for
-// test-rpc-timeout.mjs, with PUPPETEER_FIXTURE_ITEMS for test-items.mjs (plus
+// test-rpc-timeout.mjs, with PUPPETEER_FIXTURE_ITEMS (or _ITEMS_FILE) for test-items.mjs (plus
 // PUPPETEER_FIXTURE_SLASH, _UNKNOWN and _REFUSE for test-slash.mjs, _LISTS for
 // test-slash-catalog.mjs), and
 // with PUPPETEER_FIXTURE_USER_INPUT for test-user-input.mjs. With no mode,
@@ -205,7 +205,10 @@ function handleRpc(message) {
 // each gets its 0.154 reply, then its messages the same way.
 // PUPPETEER_FIXTURE_UNKNOWN is a comma list of methods refused as unknown (-32601),
 // PUPPETEER_FIXTURE_REFUSE one of methods refused for their params (-32600).
-const itemsScript = process.env.PUPPETEER_FIXTURE_ITEMS ? JSON.parse(process.env.PUPPETEER_FIXTURE_ITEMS) : null
+// PUPPETEER_FIXTURE_ITEMS_FILE names a file holding the same JSON, for a script
+// too big for the environment (Windows caps it at 32 767 chars; test-exit-drain.mjs).
+const itemsJson = process.env.PUPPETEER_FIXTURE_ITEMS_FILE ? readFileSync(process.env.PUPPETEER_FIXTURE_ITEMS_FILE, 'utf8') : process.env.PUPPETEER_FIXTURE_ITEMS
+const itemsScript = itemsJson ? JSON.parse(itemsJson) : null
 const slashScript = process.env.PUPPETEER_FIXTURE_SLASH ? JSON.parse(process.env.PUPPETEER_FIXTURE_SLASH) : {}
 const unknownMethods = (process.env.PUPPETEER_FIXTURE_UNKNOWN || '').split(',').filter(Boolean)
 const refusedMethods = (process.env.PUPPETEER_FIXTURE_REFUSE || '').split(',').filter(Boolean)

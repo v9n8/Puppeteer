@@ -56,6 +56,7 @@ import { createAgentUsage } from './agent-usage.mjs'
 import { githubBrokerConfig } from './github-broker-config.mjs'
 import { compactLimitArgs, rootsConfig, sandboxPolicyObject, writableRoots } from './codex-config.mjs'
 import { noteCommandOutput } from './command-output.mjs'
+import { capFileChange, capText, createStdoutFlow } from './stdout-flow.mjs'
 import { buildMcpConfig } from './mcp-config.mjs'
 import { configuredMcpServers, disableServerArgs, mcpCallGuard, withMcpLockdown } from './mcp-guard.mjs'
 import { createModes } from './mode-switch.mjs'
@@ -184,8 +185,7 @@ const IMPORT_SESSION = RESUME_THREAD || NO_TOOLS ? null : (process.env.PUPPETEER
 // model request) and the turn is interrupted once it has made that many.
 const MAX_TURNS = Math.max(0, Number.parseInt(process.env.PUPPETEER_MAX_TURNS, 10) || 0)
 
-function out(obj) { process.stdout.write(JSON.stringify(obj) + '\n') }
-function ctrl(type, extra = {}) { out({ type, ...extra }) }
+const { out, ctrl, ...flow } = createStdoutFlow()
 const title = threadTitle(ctrl)
 
 // --- Global safety net -------------------------------------------------------
@@ -197,8 +197,8 @@ function reportFatal(err, context) {
   const msg = String(err?.stack || err?.message || err)
   try { ctrl('_puppeteer_error', { error: context ? `${context}: ${msg}` : msg }) } catch {}
 }
-process.on('uncaughtException', (err) => { reportFatal(err, 'Uncaught exception'); setTimeout(() => process.exit(1), 50) })
-process.on('unhandledRejection', (err) => { reportFatal(err, 'Unhandled rejection'); setTimeout(() => process.exit(1), 50) })
+process.on('uncaughtException', (err) => { reportFatal(err, 'Uncaught exception'); flow.exit(1) })
+process.on('unhandledRejection', (err) => { reportFatal(err, 'Unhandled rejection'); flow.exit(1) })
 
 // Liveness heartbeat ({type:"_puppeteer_heartbeat"} every 30s, declared in
 // `_puppeteer_ready.capabilities`), independent of any
@@ -824,7 +824,7 @@ function toolUseOf(item) {
       return { name: 'Bash', input: { command: item.command, description: (item.commandActions?.[0]?.name) || undefined } }
     // Map to an Edit-like tool_use so the frontend diff view can render it.
     case 'fileChange':
-      return { name: 'Edit', input: item }
+      return { name: 'Edit', input: capFileChange(item) }
     case 'mcpToolCall':
       return { name: `mcp__${mcpNamePart(item.server)}__${mcpNamePart(item.tool)}`, input: item.arguments ?? {} }
     // A sub-agent call (spawn, send input, wait…): the frontend's agent card.
@@ -866,7 +866,7 @@ function toolResultOf(item) {
       const isError = rejected || (item.exitCode != null && item.exitCode !== 0)
       const content = rejected
         ? 'Rejected by user — command was not run.'
-        : (item.aggregatedOutput != null ? String(item.aggregatedOutput) : '')
+        : (item.aggregatedOutput != null ? capText(String(item.aggregatedOutput)) : '')
       return { content, isError }
     }
     case 'mcpToolCall':
@@ -1123,7 +1123,7 @@ function onServerMessage(msg) {
 // ── codex stdout framing (newline-delimited JSON) ─────────────────────────
 let rbuf = ''
 // Decode across chunks: a split UTF-8 char must not turn into U+FFFD.
-codex.stdout.setEncoding('utf8')
+flow.setSource(codex.stdout).setEncoding('utf8')
 codex.stdout.on('data', (chunk) => {
   rbuf += chunk.toString()
   let nl
@@ -1162,9 +1162,9 @@ codex.on('exit', (code, signal) => {
     if (estderrBuf.trim()) { classifyStderrLine(estderrBuf); estderrBuf = '' }
     failPending(new Error(withStderrTail(`app-server exited (${signal ? `signal ${signal}` : `code ${code}`})`)))
   }
-  setImmediate(() => {
+  flow.afterSource(() => {
     ctrl('_puppeteer_closed', closed)
-    process.exit(exitCode)
+    flow.exit(exitCode, 1)
   })
 })
 
@@ -1686,7 +1686,7 @@ function shutdown(code) {
   terminals.close()
   if (estderrBuf.trim()) { classifyStderrLine(estderrBuf); estderrBuf = '' }
   try { codex.kill() } catch {}
-  setTimeout(() => process.exit(code), 50)
+  setTimeout(flow.exit, 50, code)
 }
 
 if (process.env.PUPPETEER_CODEX_USAGE_PROBE === '1') {
