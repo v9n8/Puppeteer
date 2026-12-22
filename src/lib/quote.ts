@@ -128,8 +128,13 @@ export interface QuoteAnchorRef {
   end: number
 }
 
+/** A note that is missing, empty or whitespace only: a quote needs a real one (UX-176). */
+export function isBlankNote(note?: string | null): boolean {
+  return !note?.trim()
+}
+
 // A blank note is no note: the card's note field stays empty.
-const noteField = (note: string | undefined) => (note?.trim() ? { note } : {})
+const noteField = (note: string | undefined) => (isBlankNote(note) ? {} : { note })
 
 /** A new quote for the draft: anchored to a message of `runId`, or plain; `note` typed in the Quote popover. */
 export function entryOrTextQuote(

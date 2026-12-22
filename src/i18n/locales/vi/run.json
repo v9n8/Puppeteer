@@ -311,8 +311,11 @@
   "queueEngineChanged": "“{session}” giờ chạy trên engine khác, nên tin trong Queue chưa được gửi. Bấm gửi khi bạn sẵn sàng.",
   "draftImagesNotSaved": "Ảnh dán trong bản nháp quá lớn để giữ lại sau khi tải lại. Phần chữ vẫn được giữ.",
   "quotes": {
-    "notePlaceholder": "Thêm ghi chú cho Quote này (không bắt buộc)",
+    "notePlaceholder": "Thêm ghi chú cho Quote này",
     "remove": "Gỡ Quote",
+    "clearNoteTitle": "Xoá hết nội dung sẽ gỡ Quote này?",
+    "clearNoteMessage": "Quote cần có ghi chú. Giữ ghi chú cũ, hoặc gỡ Quote này.",
+    "keepNote": "Giữ ghi chú cũ",
     "count": "{n} Quote",
     "withNotes": "· {n} có ghi chú",
     "removeAll": "Gỡ tất cả",

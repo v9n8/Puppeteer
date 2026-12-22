@@ -12,7 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { ChevronDown, ChevronRight, CornerDownRight, History, Pencil, Quote, Unlink, X } from 'lucide-vue-next'
 import { useConfirm } from '@/composables/useConfirm'
 import { isImeKey } from '@/lib/imeKey'
-import type { DraftQuote, DraftQuoteLink } from '@/lib/quote'
+import { isBlankNote, type DraftQuote, type DraftQuoteLink } from '@/lib/quote'
 import { clampQuoteListHeight, defaultQuoteListHeight, stepQuoteListHeight, type QuoteListBox } from '@/lib/quoteBlockHeight'
 import QuoteExcerpt from '../QuoteExcerpt.vue'
 
@@ -205,7 +205,27 @@ function saveEdit() {
   editingId.value = null
   stopObservingNote()
   const current = props.quotes.find((q) => q.id === id)
-  if (current && (current.note ?? '') !== editText.value) emit('setNote', id, editText.value)
+  if (!current) return
+  // A quote needs a note (UX-176): clearing it asks first. A note that was
+  // already blank (an old draft) left blank is no change, so nothing to ask.
+  if (isBlankNote(editText.value)) {
+    if (!isBlankNote(current.note)) void confirmClearNote(id)
+    return
+  }
+  if ((current.note ?? '') !== editText.value) emit('setNote', id, editText.value)
+}
+// Asked after the editor has closed, so the blur the dialog causes is a no-op.
+// Cancel (focused, also Esc) keeps the old note; the user already answered, so
+// Remove does not ask again as the row's own Remove button does.
+async function confirmClearNote(id: string) {
+  if (!(await confirm({
+    title: t('run.quotes.clearNoteTitle'),
+    message: t('run.quotes.clearNoteMessage'),
+    cancelLabel: t('run.quotes.keepNote'),
+    confirmLabel: t('run.quotes.remove'),
+    focusCancel: true,
+  }))) return
+  emit('remove', id)
 }
 function cancelEdit() {
   editingId.value = null
@@ -325,8 +345,8 @@ const btn = 'flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center ro
             <button
               type="button"
               :class="btn"
-              :title="q.note ? t('run.quotes.editNote') : t('run.quotes.addNote')"
-              :aria-label="q.note ? t('run.quotes.editNote') : t('run.quotes.addNote')"
+              :title="isBlankNote(q.note) ? t('run.quotes.addNote') : t('run.quotes.editNote')"
+              :aria-label="isBlankNote(q.note) ? t('run.quotes.addNote') : t('run.quotes.editNote')"
               :disabled="sending"
               @click="startEdit(q)"
             >

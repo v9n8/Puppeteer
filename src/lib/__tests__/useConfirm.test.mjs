@@ -22,3 +22,15 @@ test('explicit labels are kept', () => {
   respond(null)
   return pending
 })
+
+test('focusCancel is kept when asked for and off again on the next plain confirm', async () => {
+  const { state, confirm, respond } = useConfirm()
+  const first = confirm({ message: 'x', focusCancel: true })
+  assert.equal(state.focusCancel, true)
+  respond(null)
+  await first
+  const second = confirm('y')
+  assert.equal(state.focusCancel, false)
+  respond(null)
+  return second
+})

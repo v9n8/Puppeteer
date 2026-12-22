@@ -311,8 +311,11 @@
   "queueEngineChanged": "“{session}” now runs on another engine, so its queued messages were not sent. Send them when you're ready.",
   "draftImagesNotSaved": "The draft's pasted images are too large to keep after a reload. The text is still kept.",
   "quotes": {
-    "notePlaceholder": "Add a note on this quote (optional)",
+    "notePlaceholder": "Add a note on this quote",
     "remove": "Remove quote",
+    "clearNoteTitle": "Clearing the note removes this quote?",
+    "clearNoteMessage": "A quote needs a note. Keep the old note, or remove the quote.",
+    "keepNote": "Keep old note",
     "count": "{n} quote | {n} quotes",
     "withNotes": "· {n} with notes",
     "removeAll": "Remove all",

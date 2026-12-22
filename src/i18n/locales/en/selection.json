@@ -3,8 +3,12 @@
   "quoteShort": "Quote",
   "quoteTitle": "Quote the selection into {target}",
   "quoteNote": {
-    "notePlaceholder": "Add a note (optional)",
-    "notePlaceholderKeys": "Add a note (optional)\n↵ save\n⇧↵ new line",
+    "notePlaceholder": "Add a note",
+    "notePlaceholderKeys": "Add a note\n↵ save\n⇧↵ new line",
+    "blankTitle": "This quote has no note",
+    "blankMessage": "A quote needs a note: write what you want to ask or say about it.",
+    "keepTyping": "Keep typing",
+    "discard": "Discard quote",
     "move": "Drag to move",
     "resize": "Drag to resize"
   },

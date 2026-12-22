@@ -3,8 +3,12 @@
   "quoteShort": "Quote",
   "quoteTitle": "Quote đoạn đã chọn vào {target}",
   "quoteNote": {
-    "notePlaceholder": "Thêm ghi chú (không bắt buộc)",
-    "notePlaceholderKeys": "Thêm ghi chú (không bắt buộc)\n↵ lưu\n⇧↵ xuống dòng",
+    "notePlaceholder": "Thêm ghi chú",
+    "notePlaceholderKeys": "Thêm ghi chú\n↵ lưu\n⇧↵ xuống dòng",
+    "blankTitle": "Quote chưa có nội dung",
+    "blankMessage": "Quote cần có ghi chú: viết điều bạn muốn hỏi hoặc nói về đoạn trích này.",
+    "keepTyping": "Nhập tiếp",
+    "discard": "Bỏ Quote",
     "move": "Kéo để di chuyển",
     "resize": "Kéo để đổi kích thước"
   },

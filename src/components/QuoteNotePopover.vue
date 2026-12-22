@@ -6,13 +6,15 @@
 // (useDragPosition). Each opening starts next to where Quote was clicked: where
 // it was dragged last time is not remembered (as in AWOG). Laid out as the v3
 // popovers are (36px header, 12px body, 28px buttons); the excerpt is in the one
-// Quote style at the conversation's 14px (DS-3).
+// Quote style at the conversation's 14px (DS-3). A blank note asks first (UX-176).
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Quote } from 'lucide-vue-next'
 import { Button, Textarea } from '@/components/ui'
+import { useConfirm } from '@/composables/useConfirm'
 import { useDragPosition } from '@/composables/useDragPosition'
 import { isImeKey } from '@/lib/imeKey'
+import { isBlankNote } from '@/lib/quote'
 import { toolbarPosition } from '@/lib/selectionSurface'
 import QuoteExcerpt from './QuoteExcerpt.vue'
 
@@ -27,6 +29,7 @@ const props = defineProps<{
 const emit = defineEmits<{ save: [note: string]; close: [] }>()
 
 const { t } = useI18n()
+const { confirm } = useConfirm()
 
 const WIDTH = 320
 const rootEl = ref<HTMLElement | null>(null)
@@ -34,6 +37,10 @@ const noteField = ref<InstanceType<typeof Textarea> | null>(null)
 const note = ref('')
 // Hidden until measured and placed, so it never flashes at the top-left corner.
 const placed = ref(false)
+// The blank-note confirm is open. The confirm sits below this popover's z-[70]
+// (modalStack), so the popover and its click-catcher hide until it is answered;
+// staying mounted keeps the excerpt, the note, the place and the size.
+const asking = ref(false)
 const { pos, size, startMove, startResize } = useDragPosition(rootEl, { minWidth: 240, maxWidth: 560, minHeight: 160 })
 
 const heading = computed(() => t('selection.quote', { target: props.target }))
@@ -45,8 +52,27 @@ const style = computed(() => ({
   visibility: placed.value ? undefined : ('hidden' as const),
 }))
 
-function save() {
-  emit('save', note.value)
+function focusNote() {
+  ;(noteField.value?.$el as HTMLTextAreaElement | undefined)?.focus({ preventScroll: true })
+}
+
+// A quote needs a note. On a blank one, Cancel (focused, also Esc and a click
+// outside) goes back to typing; only the explicit Discard drops the quote.
+async function save() {
+  if (asking.value) return
+  if (!isBlankNote(note.value)) return emit('save', note.value)
+  asking.value = true
+  const discard = await confirm({
+    title: t('selection.quoteNote.blankTitle'),
+    message: t('selection.quoteNote.blankMessage'),
+    cancelLabel: t('selection.quoteNote.keepTyping'),
+    confirmLabel: t('selection.quoteNote.discard'),
+    focusCancel: true,
+  })
+  asking.value = false
+  if (discard) return emit('close')
+  await nextTick()
+  focusNote()
 }
 
 // Enter or ⌘Enter saves, Shift+Enter is a new line. Not while an IME is
@@ -58,8 +84,9 @@ function onNoteKeydown(e: KeyboardEvent) {
 }
 
 // Capture phase: Esc closes this popover, not the dialog it may sit over (MessageFullscreen).
+// While the blank-note confirm is open, Esc is the confirm's.
 function onKeydown(e: KeyboardEvent) {
-  if (e.key !== 'Escape' || isImeKey(e)) return
+  if (asking.value || e.key !== 'Escape' || isImeKey(e)) return
   e.preventDefault()
   e.stopPropagation()
   emit('close')
@@ -76,7 +103,7 @@ onMounted(async () => {
     { width: window.innerWidth, height: window.innerHeight },
   )
   placed.value = true
-  ;(noteField.value?.$el as HTMLTextAreaElement | undefined)?.focus({ preventScroll: true })
+  focusNote()
 })
 onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
 </script>
@@ -84,8 +111,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
 <template>
   <Teleport to="body">
     <!-- Takes the clicks outside: they do not close the popover, so a half-typed note is never lost (D7). -->
-    <div class="fixed inset-0 z-[70]" @mousedown.prevent />
+    <div v-show="!asking" class="fixed inset-0 z-[70]" @mousedown.prevent />
     <div
+      v-show="!asking"
       ref="rootEl"
       role="dialog"
       aria-modal="true"
