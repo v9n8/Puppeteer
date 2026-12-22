@@ -6,7 +6,7 @@
 //! single BOUND run's events are forwarded (single-session redesign); events for
 //! other runs are dropped. Replay reads the persisted `.puppeteer/runs/<run_id>.log` and
 //! sends it in bounded batches before live stream continues (FR-005/AC-07),
-//! capped at [`REPLAY_MAX_LINES`].
+//! capped by lines and bytes, inline images replaced ([`replay_slim`]).
 
 use crate::db::Db;
 use crate::remote::bus::{RemoteBus, RemoteRunEvent};
@@ -18,6 +18,7 @@ use crate::remote::protocol::{
     SlashCommandInfo,
     StreamPayload,
 };
+use crate::remote::replay_slim;
 use crate::remote::{outbound::OutFrame, room_session::RoomSession};
 use sqlx::Row;
 use std::collections::HashMap;
@@ -28,16 +29,6 @@ use std::time::Duration;
 
 /// Cap on how many project files a `list_project_files` push returns.
 const PROJECT_FILES_MAX: usize = 500;
-
-/// Cap on how many log lines a single replay returns, to protect the link
-/// (BR-006). Newer-than-cap logs are truncated from the FRONT (oldest dropped)
-/// so the Controller still lands on the most recent context.
-pub const REPLAY_MAX_LINES: usize = 2000;
-/// Bytes read from the end of a log for a replay: a log of a few huge lines
-/// must not be read whole either.
-const REPLAY_MAX_BYTES: u64 = 4 * 1024 * 1024;
-/// Lines per replay batch envelope.
-const REPLAY_BATCH: usize = 200;
 
 /// Monotonic per-room sequence for `seq` on outbound data frames (SRS §5.1).
 #[derive(Default)]
@@ -786,25 +777,9 @@ pub fn run_log_path(project_path: &str, run_id: &str) -> PathBuf {
     crate::data_root::get().run_log(project_path, run_id)
 }
 
-/// The last lines of the log (BR-006: at most [`REPLAY_MAX_LINES`]), from its
-/// last [`REPLAY_MAX_BYTES`] only. No log → none.
-fn log_tail(path: &std::path::Path) -> Vec<String> {
-    use std::io::{Read, Seek, SeekFrom};
-    let Ok(mut f) = std::fs::File::open(path) else { return Vec::new() };
-    let start = f.metadata().map_or(0, |m| m.len().saturating_sub(REPLAY_MAX_BYTES));
-    let mut bytes = Vec::new();
-    if f.seek(SeekFrom::Start(start)).and_then(|_| f.take(REPLAY_MAX_BYTES).read_to_end(&mut bytes)).is_err() {
-        return Vec::new();
-    }
-    let text = String::from_utf8_lossy(&bytes);
-    // Read from the middle of a line: drop that partial first line.
-    let skip = usize::from(start > 0);
-    let lines: Vec<&str> = text.lines().skip(skip).collect();
-    lines[lines.len().saturating_sub(REPLAY_MAX_LINES)..].iter().map(|l| l.to_string()).collect()
-}
-
 /// Send the persisted log for `run_id` back to the Controller in batches
-/// (FR-005/AC-07). Returns the number of lines sent. The final batch carries
+/// (FR-005/AC-07), slimmed to a byte budget ([`replay_slim`]). Returns the
+/// number of lines sent. The final batch carries
 /// `done = true`; live stream then continues without overlap because the
 /// Controller only started receiving live events after it joined.
 pub async fn replay_history(
@@ -816,10 +791,11 @@ pub async fn replay_history(
     seq: &SeqCounter,
 ) -> usize {
     let path = log_path.to_path_buf();
-    let lines = tokio::task::spawn_blocking(move || log_tail(&path)).await.unwrap_or_default();
-    let total = lines.len();
+    // Parsing every line is CPU work: keep it off the async runtime.
+    let (total, batches) =
+        tokio::task::spawn_blocking(move || replay_slim::replay_batches(&path)).await.unwrap_or_default();
 
-    let mut chunks = lines.chunks(REPLAY_BATCH).peekable();
+    let mut chunks = batches.into_iter().peekable();
     if chunks.peek().is_none() {
         // No history — still signal completion so the Controller stops waiting.
         let payload = StreamPayload::History {
@@ -837,7 +813,7 @@ pub async fn replay_history(
         let done = chunks.peek().is_none();
         let payload = StreamPayload::History {
             run_id: run_id.to_string(),
-            lines: chunk.to_vec(),
+            lines: chunk,
             done,
         };
         if let Some(env) = seal_stream(session, room_id, &payload, seq.next()) {
@@ -852,6 +828,7 @@ pub async fn replay_history(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::remote::replay_slim::{REPLAY_MAX_LINES, REPLAY_READ_BYTES};
     use std::io::Write;
 
     include!("context_forward_tests.rs");
@@ -1087,7 +1064,7 @@ mod tests {
         // Few lines, many bytes: the line cap alone would still read it whole.
         let path = temp_log("replay-huge");
         let mut f = std::fs::File::create(&path).unwrap();
-        f.write_all(&vec![b'x'; 2 * REPLAY_MAX_BYTES as usize]).unwrap();
+        f.write_all(&vec![b'x'; 2 * REPLAY_READ_BYTES as usize]).unwrap();
         f.write_all(b"\nline-a\nline-b\n").unwrap();
         drop(f);
 
