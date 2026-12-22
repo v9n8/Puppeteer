@@ -97,6 +97,8 @@ export interface AppSettings {
   'pr_inbox.rereview_prompt': string
   /** The user's own reading-guide prompt ('' = the default prompt; lib/prInboxGuide.ts). */
   'pr_inbox.guide_prompt': string
+  /** 'true': set Done on runs whose GitHub PR ended (default 'false'); read with `parseAutoDone` (lib/autoDone.ts). */
+  'pr_inbox.auto_done': string
 }
 
 export const useAppSettingsStore = defineStore('appSettings', () => {

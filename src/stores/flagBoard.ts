@@ -8,11 +8,15 @@ import { useRunsStore, type RunRecord } from '@/stores/runs'
 import { RUN_ARCHIVED_EVENT, RUN_UNARCHIVED_EVENT, filterByArchive } from '@/lib/runArchive'
 import { EVT_TRASH_CHANGED } from '@/lib/trash'
 import { useSnoozedRunsStore } from '@/stores/snoozedRuns'
+import { AUTO_DONE_EVENT } from '@/lib/autoDone'
 
 /** A Session as the board lists it: its record, plus its Project's name and its workers. */
 export interface BoardRun extends RunRecord {
   project_name: string
   worker_count: number
+  /** Its GitHub PR when known (a review run's comes from its repo instead). */
+  pr_number: number | null
+  pr_url: string | null
 }
 
 interface BoardData {
@@ -28,7 +32,7 @@ const EVT_FLAGS_CHANGED = 'session-flags:changed'
  * its id) or of all of them (`scope` = null), loaded by `list_board_runs`. While the
  * screen is open (`start` … `stop`) a change of the flag definitions, a session
  * archived or brought back elsewhere (the auto-archive, a message, an agent's tool), a move
- * to / out of the Trash, or the window getting focus back reloads it. A flag set from another
+ * to / out of the Trash, runs auto-set Done after a PR Inbox check, or the window getting focus back reloads it. A flag set from another
  * window or a phone emits no event (`set_run_flag` on purpose), so focus is what catches it.
  * Dropping a card is `set_run_flag`; the card moves at once and goes back if that fails.
  */
@@ -82,7 +86,7 @@ export const useFlagBoardStore = defineStore('flagBoard', () => {
     started = true
     window.addEventListener('focus', reloadIfOpen)
     const offs = await Promise.all(
-      [EVT_FLAGS_CHANGED, RUN_ARCHIVED_EVENT, RUN_UNARCHIVED_EVENT, EVT_TRASH_CHANGED].map((evt) => listen(evt, reloadIfOpen)),
+      [EVT_FLAGS_CHANGED, RUN_ARCHIVED_EVENT, RUN_UNARCHIVED_EVENT, EVT_TRASH_CHANGED, AUTO_DONE_EVENT].map((evt) => listen(evt, reloadIfOpen)),
     ).catch(() => []) // no event bus (backend gone): the buttons still reload by hand
     const off = () => offs.forEach((f) => f())
     if (started) unlisten = off

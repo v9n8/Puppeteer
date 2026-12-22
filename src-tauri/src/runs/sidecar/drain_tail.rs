@@ -136,6 +136,7 @@ pub(super) async fn announce_end(
             .flatten()
             .unwrap_or_default();
     crate::runs::limit_resume::on_run_end(app, db_pool, run_id, end_reason.as_deref()).await;
+    crate::pr_inbox::auto_done::note_turn_end(db_pool, run_id);
     crate::runs::precompact::forget_observed(&run_id);
     if let Some(bus) = remote_bus {
         bus.publish(crate::remote::RemoteRunEvent::Done {

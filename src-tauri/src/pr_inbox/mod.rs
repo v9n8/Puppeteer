@@ -19,11 +19,13 @@
 //! notification can skip it (`stats`).
 //!
 //! Every round also refreshes the user's own open PRs, with their own cache,
-//! event and notification (`my_prs`).
+//! event and notification (`my_prs`). After each poller round, runs whose PR
+//! ended can be set Done (`auto_done`, opt-in).
 //!
 //! Not exposed to the phone controller: no action in `remote/handler.rs`
-//! reaches these commands, and no remote path writes either setting key.
+//! reaches these commands, and no remote path writes any of their setting keys.
 
+pub(crate) mod auto_done;
 mod fetch;
 pub(crate) mod for_project;
 pub mod guide;
@@ -94,6 +96,7 @@ pub struct PrInboxState {
     wake: tokio::sync::Notify,
     etags: fetch::EtagStore,
     mine: my_prs::MyPrsState,
+    auto_done: auto_done::AutoDoneState,
 }
 
 impl PrInboxState {

@@ -142,6 +142,10 @@ mod run_mirrored_tests;
 mod thread_source_tests;
 
 #[cfg(test)]
+#[path = "db_run_pr_link_tests.rs"]
+mod run_pr_link_tests;
+
+#[cfg(test)]
 mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
     use sqlx::Row;

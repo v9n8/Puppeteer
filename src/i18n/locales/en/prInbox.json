@@ -122,6 +122,12 @@
     "started": "Writing a reading guide for {repo}#{number}",
     "failed": "Couldn't start the reading guide: {error}"
   },
+  "autoDone": {
+    "label": "Auto-set Done when the PR is merged",
+    "hint": "After each background check, sessions whose PR was merged (and reviews whose PR was merged or closed) move to Done, unless you changed their flag after the PR opened. GitHub only; GitLab is not supported yet.",
+    "applied": "Set Done on {n} session (PR merged) | Set Done on {n} sessions (PR merged)",
+    "undoFailed": "Couldn't restore the flag of {n} session. | Couldn't restore the flags of {n} sessions."
+  },
   "guidePrompt": {
     "title": "Reading guide prompt",
     "edit": "Edit prompt",

@@ -189,11 +189,13 @@ test('listSpan: a box wholly above or below the list covers none of it', () => {
 
 // CR R-4: an open board drops a card archived elsewhere (the auto-archive, an agent's
 // session_archive) and brings back one a message unarchived, without a manual reload.
-// A session restored from (or moved to) the Trash follows too.
-test('the open board reloads after an archive or Trash change made elsewhere', () => {
+// A session restored from (or moved to) the Trash follows too, and so do runs the
+// PR Inbox auto-set Done (TU-12).
+test('the open board reloads after an archive, Trash or auto-Done change made elsewhere', () => {
   const store = readFileSync(new URL('../../stores/flagBoard.ts', import.meta.url), 'utf8')
   assert.match(store, /import \{ EVT_TRASH_CHANGED \} from '@\/lib\/trash'/)
-  assert.match(store, /\[EVT_FLAGS_CHANGED, RUN_ARCHIVED_EVENT, RUN_UNARCHIVED_EVENT, EVT_TRASH_CHANGED\]\.map\(\(evt\) => listen\(evt, reloadIfOpen\)\)/)
+  assert.match(store, /import \{ AUTO_DONE_EVENT \} from '@\/lib\/autoDone'/)
+  assert.match(store, /\[EVT_FLAGS_CHANGED, RUN_ARCHIVED_EVENT, RUN_UNARCHIVED_EVENT, EVT_TRASH_CHANGED, AUTO_DONE_EVENT\]\.map\(\(evt\) => listen\(evt, reloadIfOpen\)\)/)
   assert.match(store, /function reloadIfOpen\(\) \{\n\s+if \(started\) void reload\(\)/)
   const live = readFileSync(new URL('../../stores/liveRuns.ts', import.meta.url), 'utf8')
   assert.match(live, /runsStore\.refreshMeta\(s\.projectId\)[^\n]*\n\s+useFlagBoardStore\(\)\.reloadIfOpen\(\)/)

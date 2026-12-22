@@ -14,7 +14,7 @@ mod checks;
 mod commit;
 mod pr;
 mod push;
-mod remote;
+pub(crate) mod remote;
 #[cfg(test)]
 mod tests;
 
@@ -163,13 +163,13 @@ fn upstream_of(top: &Path) -> Option<String> {
     Some(out.trim().to_string()).filter(|s| !s.is_empty())
 }
 
-fn remote_names(top: &Path) -> Result<Vec<String>, String> {
+pub(crate) fn remote_names(top: &Path) -> Result<Vec<String>, String> {
     Ok(gitx::run(top, None, ["remote"])?.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
 }
 
 /// The one push URL of `name` (git's rewrites applied). Several push URLs
 /// would push to all of them: refused.
-fn push_url(top: &Path, name: &str) -> Result<String, String> {
+pub(crate) fn push_url(top: &Path, name: &str) -> Result<String, String> {
     if name.is_empty() || name.starts_with('-') {
         return Err(format!("Not a remote: {name}"));
     }
@@ -538,5 +538,10 @@ pub async fn git_ship_create_pr(
     })
     .await?;
     let acct = chosen_account(db.inner(), &project, Provider::Github, &account_id).await?;
-    Ok(pr::create(&acct.id, &repo.owner, &repo.repo, &branch, &base, title.trim(), &body).await)
+    let created = pr::create(&acct.id, &repo.owner, &repo.repo, &branch, &base, title.trim(), &body).await;
+    if let PrResult::Created { url, number } = &created {
+        let full = format!("{}/{}", repo.owner, repo.repo);
+        crate::pr_inbox::auto_done::link_created_pr(db.inner(), &run_id, &full, *number, url, &branch).await;
+    }
+    Ok(created)
 }

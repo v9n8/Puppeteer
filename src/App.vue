@@ -34,6 +34,7 @@ import { useToast } from '@/composables/useToast'
 import { useRouteCaptureContext } from '@/composables/useRouteCaptureContext'
 import { useMainWindowEvents } from '@/composables/useMainWindowEvents'
 import { useRoutingNotice } from '@/composables/useRoutingNotice'
+import { useAutoDoneToast } from '@/composables/useAutoDoneToast'
 import { useDataRootNotice } from '@/composables/useDataRootNotice'
 import { useVaultOpenGuard } from '@/composables/useVaultOpenGuard'
 import { useFindShortcut } from '@/composables/usePageFind'
@@ -180,6 +181,7 @@ if (!isPopoutWindow) {
 // new session (attached in onMounted, main window only).
 const { listenMainWindowEvents } = useMainWindowEvents()
 const startRoutingNotice = useRoutingNotice()
+const startAutoDoneToast = useAutoDoneToast()
 const startDataRootNotice = useDataRootNotice()
 
 // The page on screen whose feature was just switched off (Settings, another
@@ -468,6 +470,8 @@ onMounted(async () => {
   await listenMainWindowEvents()
   // An automatic routing policy version made while the app was closed or starting.
   void startRoutingNotice()
+  // Runs auto-set Done after a PR Inbox check (one toast with Undo).
+  void startAutoDoneToast()
   // An older data folder still beside the home root (shown once).
   void startDataRootNotice()
 

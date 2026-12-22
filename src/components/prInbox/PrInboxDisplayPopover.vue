@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // "Display" toolbar button + popover for the PR inbox: group-by, density,
-// the background check period, the re-review and reading-guide prompts,
+// the background check period, auto-set Done, the re-review and reading-guide prompts,
 // hide-bots and the bot-accounts dialog. Mirrors CalendarView's display-options
 // popover — same trigger state, panel, uppercase section labels, segmented
 // control and full-row `role="switch"` toggle — so view settings look the same
@@ -22,8 +22,9 @@ import { POLL_MINUTES_SETTING, POLL_MINUTE_OPTIONS, parsePollMinutes, type PollM
 import {
   REREVIEW_PROMPT_MODE_SETTING, REREVIEW_PROMPT_MODES, parseRereviewMode, type RereviewPromptMode,
 } from '@/lib/prInboxRereview'
+import { AUTO_DONE_SETTING, parseAutoDone } from '@/lib/autoDone'
 import { Button, DropdownLabel, SegmentedControl } from '@/components/ui'
-import { Check, Eye, EyeOff, KeyRound, SlidersHorizontal, ChevronRight, Pencil } from 'lucide-vue-next'
+import { Check, CircleCheck, Eye, EyeOff, KeyRound, SlidersHorizontal, ChevronRight, Pencil } from 'lucide-vue-next'
 
 const emit = defineEmits<{ 'manage-bots': []; 'edit-rereview-prompt': []; 'edit-guide-prompt': [] }>()
 
@@ -71,7 +72,10 @@ const pollMinutes = computed(() => parsePollMinutes(appSettings.settings?.[POLL_
 const pollLabel = (m: PollMinutes) => (m === 0 ? t('prInbox.poll.off') : t('prInbox.poll.minutes', { n: m }))
 
 // An app setting shared by every window: shown at once, reloaded if the write fails.
-async function saveSetting(key: typeof POLL_MINUTES_SETTING | typeof REREVIEW_PROMPT_MODE_SETTING, value: string) {
+async function saveSetting(
+  key: typeof POLL_MINUTES_SETTING | typeof REREVIEW_PROMPT_MODE_SETTING | typeof AUTO_DONE_SETTING,
+  value: string,
+) {
   if (appSettings.settings) appSettings.settings[key] = value
   try {
     await invoke('update_setting', { key, value })
@@ -85,6 +89,14 @@ async function saveSetting(key: typeof POLL_MINUTES_SETTING | typeof REREVIEW_PR
 async function setPollMinutes(m: PollMinutes) {
   if (m === pollMinutes.value) return
   await saveSetting(POLL_MINUTES_SETTING, String(m))
+}
+
+// Auto-set Done when the PR is merged (off by default): the backend does it
+// after each background check, so it also needs a check period.
+const autoDone = computed(() => parseAutoDone(appSettings.settings?.[AUTO_DONE_SETTING]))
+
+async function toggleAutoDone() {
+  await saveSetting(AUTO_DONE_SETTING, autoDone.value ? 'false' : 'true')
 }
 
 // Re-review prompt: the default one, or the user's own (edited in a dialog —
@@ -182,6 +194,32 @@ function manageBots() {
             <Check v-if="pollMinutes === m" class="h-4 w-4 shrink-0 text-primary" />
           </button>
         </div>
+      </div>
+
+      <!-- Auto-set Done (GitHub only, with the background check) -->
+      <div class="mb-3">
+        <button
+          type="button"
+          role="switch"
+          :aria-checked="autoDone"
+          class="flex w-full items-start gap-2 rounded-md px-1 py-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          @click="toggleAutoDone"
+        >
+          <CircleCheck class="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+          <span class="min-w-0 flex-1">
+            <span class="block text-sm text-foreground">{{ t('prInbox.autoDone.label') }}</span>
+            <span class="block text-2xs text-muted-foreground">{{ t('prInbox.autoDone.hint') }}</span>
+          </span>
+          <span
+            class="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
+            :class="autoDone ? 'bg-primary' : 'bg-muted'"
+          >
+            <span
+              class="inline-block h-4 w-4 rounded-full bg-white shadow transition-transform"
+              :class="autoDone ? 'translate-x-4' : 'translate-x-0.5'"
+            />
+          </span>
+        </button>
       </div>
 
       <!-- Density -->

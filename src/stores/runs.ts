@@ -824,6 +824,11 @@ export const useRunsStore = defineStore('runs', () => {
   /** Flag a session (`null`: no flag). No event follows: this window updates its own records, like a pin. */
   async function setRunFlag(run_id: string, flagId: string | null): Promise<void> {
     await invoke('set_run_flag', { runId: run_id, flagId })
+    noteRunFlag(run_id, flagId)
+  }
+
+  /** A flag the backend already stored (this window's own, or auto-Done's). */
+  function noteRunFlag(run_id: string, flagId: string | null) {
     const run = runs.value.find(r => r.id === run_id)
     if (run) run.flag_id = flagId
     const cached = runMeta.get(run_id)
@@ -892,6 +897,6 @@ export const useRunsStore = defineStore('runs', () => {
     createDir, createFile, renameEntry, deleteEntry, copyEntry, moveEntry, importExternalEntries,
     createHandoffRun, createSessionRun, forkRun, refreshUntilSettled,
     reconcileClaudeSessions, reconcileCodexSessions,
-    deleteRun, renameRun, setRunTitle, setRunClaudeAccount, setRunCodexAccount, setRunPinned, setRunFlag, setRunProtected, setRunArchived, markArchived, touchRun,
+    deleteRun, renameRun, setRunTitle, setRunClaudeAccount, setRunCodexAccount, setRunPinned, setRunFlag, noteRunFlag, setRunProtected, setRunArchived, markArchived, touchRun,
   }
 })

@@ -69,3 +69,14 @@ async fn pr_inbox_guide_prompt_is_default_until_set_and_portable() {
     assert_eq!(read_settings(&db).await.unwrap().pr_inbox_guide_prompt, "Guide me");
     assert!(is_portable_setting(GUIDE_PROMPT_KEY));
 }
+
+/// Auto-Done is off until switched on, and follows a backup (TU-12).
+#[tokio::test]
+async fn pr_inbox_auto_done_is_off_until_set_and_portable() {
+    use crate::pr_inbox::auto_done::AUTO_DONE_KEY;
+    let db = db().await;
+    assert_eq!(read_settings(&db).await.unwrap().pr_inbox_auto_done, "false");
+    set_setting(&db, AUTO_DONE_KEY, "true").await.unwrap();
+    assert_eq!(read_settings(&db).await.unwrap().pr_inbox_auto_done, "true");
+    assert!(is_portable_setting(AUTO_DONE_KEY));
+}

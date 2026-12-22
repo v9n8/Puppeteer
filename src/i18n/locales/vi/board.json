@@ -41,7 +41,8 @@
     "updated": "Cập nhật {age} trước",
     "waiting": "Đang chờ bạn cấp quyền",
     "open": "Mở Session này",
-    "busy": "Đang gắn flag…"
+    "busy": "Đang gắn flag…",
+    "openPr": "Mở PR trên GitHub"
   },
   "banner": {
     "noFlags": "Chưa Session nào trong {project} có flag. Kéo thẻ sang một cột, hoặc chuột phải › Gắn flag.",

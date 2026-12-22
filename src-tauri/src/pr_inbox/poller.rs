@@ -89,6 +89,7 @@ pub fn start(app: AppHandle, db: Db) {
                 if let Err(error) = round.await {
                     tracing::warn!(event = "pr_inbox_poll_failed", %error);
                 }
+                super::auto_done::after_round(&events.app, db, &state.auto_done).await;
             })
             .await;
         }

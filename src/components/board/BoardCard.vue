@@ -5,7 +5,8 @@
 // can mark it, so it travels with the other marked cards.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Clock, Network, Pin } from 'lucide-vue-next'
+import { openUrl } from '@tauri-apps/plugin-opener'
+import { Clock, GitPullRequest, Network, Pin } from 'lucide-vue-next'
 import { Spinner } from '@/components/ui'
 import { relativeAge } from '@/lib/runDisplay'
 import { runActivityAt } from '@/stores/runs'
@@ -49,6 +50,10 @@ const DOT: Record<CardStatus, string> = {
   draft: 'bg-muted-foreground/50',
 }
 const age = computed(() => relativeAge(runActivityAt(props.run), t('run.relNow')))
+
+function openPr() {
+  if (props.run.pr_url) openUrl(props.run.pr_url).catch((e) => console.warn('[board] open PR failed', e))
+}
 
 function onContextMenu(ev: MouseEvent) {
   ev.preventDefault()
@@ -103,6 +108,19 @@ function onKeydown(ev: KeyboardEvent) {
         <Clock class="h-3 w-3" />{{ age }}
       </span>
       <SnoozeDueMark :run-id="run.id" />
+      <!-- Mouse-only shortcut inside the card's button (no nested control): keyboard and
+           screen-reader users open the PR from the card menu's "Open on GitHub". The press
+           is stopped so a click opens the PR, not the Session or a drag. -->
+      <span
+        v-if="run.pr_url"
+        aria-hidden="true"
+        class="flex items-center gap-1 rounded hover:text-foreground hover:underline"
+        :title="t('board.card.openPr')"
+        @click.stop="openPr"
+        @pointerdown.stop
+      >
+        <GitPullRequest class="h-3 w-3" />{{ run.pr_number != null ? `#${run.pr_number}` : 'PR' }}
+      </span>
       <span v-if="run.worker_count > 0" class="flex items-center gap-1" :title="t('board.card.workers', { n: run.worker_count })">
         <Network class="h-3 w-3" />{{ t('board.card.workers', { n: run.worker_count }) }}
       </span>

@@ -97,6 +97,9 @@
     { "key": "mcp.list.builtin.googlePurpose", "phrase": "Calendar", "reason": "Google product name in a list of Google services" },
     { "key": "permission.broadScopeWarning", "phrase": "Calendar", "reason": "Google product name in a list of Google services" },
     { "key": "settings.connections.consumers.googleMcp", "phrase": "Calendar", "reason": "Google product name in a list of Google services" },
-    { "key": "settings.google.credsWarning", "phrase": "Calendar API", "reason": "Google product name in a list of Google services" }
+    { "key": "settings.google.credsWarning", "phrase": "Calendar API", "reason": "Google product name in a list of Google services" },
+    { "key": "prInbox.autoDone.label", "phrase": "Done", "reason": "the Done flag's own name: default flags show as stored, in English, in every UI language" },
+    { "key": "prInbox.autoDone.hint", "phrase": "Done", "reason": "the Done flag's own name: default flags show as stored, in English, in every UI language" },
+    { "key": "prInbox.autoDone.applied", "phrase": "Done", "reason": "the Done flag's own name: default flags show as stored, in English, in every UI language" }
   ]
 }

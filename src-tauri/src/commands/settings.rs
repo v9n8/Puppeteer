@@ -178,6 +178,9 @@ pub struct AppSettings {
     /// (`pr_inbox::guide::guide_prompt`).
     #[serde(rename = "pr_inbox.guide_prompt")]
     pub pr_inbox_guide_prompt: String,
+    /// "true": set Done on runs whose GitHub PR ended (`pr_inbox::auto_done`); default "false".
+    #[serde(rename = "pr_inbox.auto_done")]
+    pub pr_inbox_auto_done: String,
 }
 
 /// [`AppSettings::claude_fallback_model`] while the key is unset.
@@ -254,6 +257,8 @@ pub const PORTABLE_SETTING_KEYS: &[&str] = &[
     crate::pr_inbox::rereview::REREVIEW_PROMPT_KEY,
     // PR Inbox reading-guide prompt (TU-13).
     crate::pr_inbox::guide::GUIDE_PROMPT_KEY,
+    // PR Inbox auto-Done switch (TU-12); the runs' PR links are machine state and stay.
+    crate::pr_inbox::auto_done::AUTO_DONE_KEY,
     // GitHub Mentions mutes (DV-64); its run links and opened marks are machine state and stay.
     crate::github_mentions::MUTED_KEY,
 ];
@@ -345,6 +350,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
         pr_inbox_rereview_prompt_mode: "default".to_string(),
         pr_inbox_rereview_prompt: String::new(),
         pr_inbox_guide_prompt: String::new(),
+        pr_inbox_auto_done: "false".to_string(),
     };
 
     for row in rows {
@@ -417,6 +423,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
             crate::pr_inbox::rereview::REREVIEW_PROMPT_MODE_KEY => settings.pr_inbox_rereview_prompt_mode = value,
             crate::pr_inbox::rereview::REREVIEW_PROMPT_KEY => settings.pr_inbox_rereview_prompt = value,
             crate::pr_inbox::guide::GUIDE_PROMPT_KEY => settings.pr_inbox_guide_prompt = value,
+            crate::pr_inbox::auto_done::AUTO_DONE_KEY => settings.pr_inbox_auto_done = value,
             _ => {}
         }
     }

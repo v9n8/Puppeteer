@@ -41,7 +41,8 @@
     "updated": "Updated {age} ago",
     "waiting": "Waiting for you to grant permission",
     "open": "Open this Session",
-    "busy": "Setting the flag…"
+    "busy": "Setting the flag…",
+    "openPr": "Open the PR on GitHub"
   },
   "banner": {
     "noFlags": "No Session in {project} has a flag yet. Drag a card to a column, or right-click › Set flag.",

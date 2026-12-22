@@ -59,7 +59,8 @@ export function useBoardRunActions(onChanged: () => void) {
   }
 
   function githubUrl(run: BoardRun): string | null {
-    if (run.run_type === 'session' || run.ref_number == null) return null
+    if (run.run_type === 'session') return run.pr_url ?? null
+    if (run.ref_number == null) return null
     const repo = repos.get(run.project_id)?.find((r) => r.id === run.repo_id)
     if (!repo?.github_owner || !repo?.github_repo) return null
     return `https://github.com/${repo.github_owner}/${repo.github_repo}/${run.run_type === 'analyze_issue' ? 'issues' : 'pull'}/${run.ref_number}`

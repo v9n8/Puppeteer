@@ -16,13 +16,16 @@ use crate::db::Db;
 pub const BOARD_FEATURE: &str = "sessions.board";
 
 /// A session as `list_runs` gives it (the card's menu needs the whole record),
-/// with the name of its project and the number of its workers.
+/// with the name of its project, the number of its workers and its GitHub PR
+/// when known (`pr_inbox::auto_done`).
 #[derive(Debug, Clone, Serialize)]
 pub struct BoardRun {
     #[serde(flatten)]
     pub run: RunRecord,
     pub project_name: String,
     pub worker_count: i64,
+    pub pr_number: Option<i64>,
+    pub pr_url: Option<String>,
 }
 
 /// A shared flag one project hides (its sessions cannot be dropped on that column).
@@ -58,11 +61,17 @@ pub async fn board_runs(db: &Db, project_id: Option<&str>) -> Result<Vec<BoardRu
         for conductor in all.iter().filter_map(|r| r.conductor_run_id.as_deref()) {
             *workers.entry(conductor.to_string()).or_default() += 1;
         }
+        let linked: Vec<(String, Option<i64>, String)> =
+            sqlx::query_as("SELECT id, pr_number, pr_url FROM runs WHERE project_id = ? AND pr_url IS NOT NULL")
+                .bind(&id)
+                .fetch_all(db)
+                .await
+                .map_err(|e| e.to_string())?;
+        let prs: HashMap<String, (Option<i64>, String)> = linked.into_iter().map(|(run, n, url)| (run, (n, url))).collect();
         let top = all.into_iter().filter(|r| r.conductor_run_id.is_none() && r.role.as_deref() != Some("worker"));
-        out.extend(top.map(|run| BoardRun {
-            worker_count: workers.get(&run.id).copied().unwrap_or(0),
-            project_name: name.clone(),
-            run,
+        out.extend(top.map(|run| {
+            let (pr_number, pr_url) = prs.get(&run.id).cloned().map_or((None, None), |(n, url)| (n, Some(url)));
+            BoardRun { worker_count: workers.get(&run.id).copied().unwrap_or(0), project_name: name.clone(), pr_number, pr_url, run }
         }));
     }
     // Pinned first, then the latest activity: the History order, over every project.
@@ -144,6 +153,21 @@ mod tests {
 
         let one = board(&db, Some("p2")).await.unwrap();
         assert!(one.hidden.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_session_with_a_known_pr_carries_its_link() {
+        let db = test_db().await;
+        add_run(&db, "a", "p1", None).await;
+        add_run(&db, "b", "p1", None).await;
+        sqlx::query("UPDATE runs SET pr_number = 7, pr_url = 'https://github.com/o/r/pull/7' WHERE id = 'a'")
+            .execute(&db)
+            .await
+            .unwrap();
+        let data = board(&db, Some("p1")).await.unwrap();
+        let of = |id: &str| data.runs.iter().find(|r| r.run.id == id).map(|r| (r.pr_number, r.pr_url.clone())).unwrap();
+        assert_eq!(of("a"), (Some(7), Some("https://github.com/o/r/pull/7".to_string())));
+        assert_eq!(of("b"), (None, None));
     }
 
     #[tokio::test]
