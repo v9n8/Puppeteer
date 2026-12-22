@@ -1,6 +1,7 @@
 {
   "diff": {
-    "unchangedLines": "⋯ {count} dòng không đổi"
+    "unchangedLines": "⋯ {count} dòng không đổi",
+    "commentTip": "Bình luận dòng này: thêm Quote vào ô chat"
   },
   "budget": {
     "resetsSoon": "sắp làm mới",

@@ -758,7 +758,7 @@ function bubbleOf(e: Extract<StreamEntry, { kind: 'user' }>) {
 function openQuote(card: QuoteCard) {
   if (!card.jumpable) return
   const q = card.quote
-  if (q.kind === 'file' && q.path) emit('open-file', q.path, q.line_start)
+  if (q.kind === 'file' && q.path) emit('open-file', q.path, q.side === 'old' ? null : q.line_start)
   else emit('quote-jump', q)
 }
 

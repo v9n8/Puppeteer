@@ -4,8 +4,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   appendQuote, composeWithQuotes, draftFromSentPrompt, draftQuoteLink, draftQuoteOf, entryOrTextQuote, fileQuote,
-  pendingRunQuotes, pickQuoteRun, promptQuote, quoteInput, quoteSetViews, sanitizeDraftQuotes, sentBubbleView,
-  serializeQuotes, stripQuotePrefix,
+  pendingRunQuotes, pickQuoteRun, promptQuote, quoteInput, quoteSetViews, quoteSourceLabel, sanitizeDraftQuotes,
+  sentBubbleView, serializeQuotes, stripQuotePrefix,
 } from '../quote.ts'
 
 test('appendQuote: into an empty draft, leaving a blank line to type below', () => {
@@ -307,4 +307,56 @@ test('sanitizeDraftQuotes: a prompt quote survives a reload, a broken one is dro
     { ...promptQ, start: 4, end: 4 },
     { ...promptQ, run_id: '' },
   ]), [])
+})
+
+// ── Diff quotes: the old side (TU-02) ───────────────────────────────────────
+
+const oldQ = fileQuote('q9', '-gone\n-also', { path: 'src/a.ts', lines: { start: 12, end: 14 }, side: 'old' })
+
+test('quoteSourceLabel: the old side reads "(before)"; no side is unchanged', () => {
+  assert.equal(quoteSourceLabel({ path: 'a.ts', lines: { start: 12, end: 14 }, side: 'old' }), 'a.ts:12-14 (before)')
+  assert.equal(quoteSourceLabel({ path: 'a.ts', lines: { start: 3, end: 3 }, side: 'old' }), 'a.ts:3 (before)')
+  assert.equal(quoteSourceLabel({ path: 'a.ts', side: 'old' }), 'a.ts (before)')
+  assert.equal(quoteSourceLabel({ path: 'a.ts', lines: { start: 3, end: 5 } }), 'a.ts:3-5')
+})
+
+test('serializeQuotes: an old-side quote carries "(before)" in its source line', () => {
+  assert.equal(serializeQuotes([oldQ]), '> `src/a.ts:12-14 (before)`\n> -gone\n> -also\n\n')
+  assert.equal(serializeQuotes([fileQ]), '> `src/a.ts:3-5`\n> let a = 1\n\n')
+})
+
+test('composeWithQuotes: two diff quotes on two files go out in order', () => {
+  const b = fileQuote('q8', '+x', { path: 'src/b.ts', lines: { start: 1, end: 1 } }, 'why?')
+  assert.equal(composeWithQuotes([oldQ, b], 'ok'),
+    '> `src/a.ts:12-14 (before)`\n> -gone\n> -also\n\n> `src/b.ts:1`\n> +x\n\nwhy?\n\nok')
+})
+
+test('quoteInput → draftQuoteOf keeps the old side', () => {
+  const input = quoteInput(oldQ)
+  assert.equal(input.side, 'old')
+  assert.equal(quoteInput(fileQ).side, undefined)
+  const sent = pendingRunQuotes('r1', 's1', [oldQ])[0]
+  assert.equal(sent.side, 'old')
+  assert.deepEqual(draftQuoteOf(sent, 'n1'), { ...oldQ, id: 'n1' })
+})
+
+test('quoteSetViews + sentBubbleView: an old-side quote keeps its card', () => {
+  const rows = [row({ id: 'o', kind: 'file', source_entry_id: null, path: 'src/a.ts', line_start: 12, line_end: 14, excerpt: '-gone\n-also', side: 'old' })]
+  const set = quoteSetViews(rows).get('s1')
+  const view = sentBubbleView(`${serializeQuotes([oldQ])}please`, set)
+  assert.equal(view.cards.length, 1)
+  assert.equal(view.text, 'please')
+})
+
+test('sanitizeDraftQuotes: keeps side "old", drops anything else', () => {
+  const [a, b] = sanitizeDraftQuotes([
+    { id: 'a', kind: 'file', excerpt: '-x', path: 'p', side: 'old' },
+    { id: 'b', kind: 'file', excerpt: '+x', path: 'p', side: 'bogus' },
+  ])
+  assert.equal(a.side, 'old')
+  assert.equal('side' in b, false)
+})
+
+test('draftQuoteLink: an old-side quote opens the file at the top', () => {
+  assert.deepEqual(draftQuoteLink(oldQ, () => false, false), { to: 'file', path: 'src/a.ts', line: null })
 })

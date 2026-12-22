@@ -14,12 +14,18 @@
 export interface QuoteSource {
   path: string
   lines?: { start: number; end: number }
+  /** Taken from the removed lines of a diff, numbered in the old file (TU-02). */
+  side?: 'old'
 }
 
-function sourceLabel(source: QuoteSource): string {
+/**
+ * The source line of a file quote, as the model, the chip and the sent card all
+ * read it. `(before)` is part of the prompt, so it is not translated.
+ */
+export function quoteSourceLabel(source: QuoteSource): string {
   const l = source.lines
-  if (!l) return source.path
-  return l.end > l.start ? `${source.path}:${l.start}-${l.end}` : `${source.path}:${l.start}`
+  const at = !l ? source.path : l.end > l.start ? `${source.path}:${l.start}-${l.end}` : `${source.path}:${l.start}`
+  return source.side === 'old' ? `${at} (before)` : at
 }
 
 /**
@@ -32,7 +38,7 @@ export function appendQuote(draftText: string, quote: string, source?: QuoteSour
   // Leading/trailing blank lines would quote as empty `>` lines.
   const body = quote.replace(/\r\n?/g, '\n').replace(/^\s*\n|\s+$/g, '')
   if (!body.trim()) return draftText
-  const lines = source ? [`\`${sourceLabel(source)}\``, ...body.split('\n')] : body.split('\n')
+  const lines = source ? [`\`${quoteSourceLabel(source)}\``, ...body.split('\n')] : body.split('\n')
   const block = lines.map((l) => (l.trim() ? `> ${l}` : '>')).join('\n')
   const head = draftText.replace(/\s+$/, '')
   return head ? `${head}\n\n${block}\n\n` : `${block}\n\n`
@@ -111,6 +117,7 @@ export interface FileQuote extends QuoteBase {
   kind: 'file'
   path: string
   lines?: { start: number; end: number }
+  side?: 'old'
 }
 
 /** Nothing to go back to: a question bubble, a message without an id. */
@@ -170,12 +177,13 @@ export function promptQuote(
 
 export function fileQuote(id: string, excerpt: string, source: QuoteSource, note?: string): FileQuote {
   return {
-    id, kind: 'file', excerpt, path: source.path, ...(source.lines ? { lines: { ...source.lines } } : {}), ...noteField(note),
+    id, kind: 'file', excerpt, path: source.path, ...(source.lines ? { lines: { ...source.lines } } : {}),
+    ...(source.side === 'old' ? { side: 'old' as const } : {}), ...noteField(note),
   }
 }
 
 /** The fields the blockquote is written from. */
-type SerializableQuote = Pick<DraftQuote, 'excerpt' | 'note'> & { path?: string; lines?: QuoteSource['lines'] }
+type SerializableQuote = Pick<DraftQuote, 'excerpt' | 'note'> & { path?: string; lines?: QuoteSource['lines']; side?: 'old' }
 
 /**
  * The quotes as they go to the model: one blockquote each (a file quote's
@@ -186,7 +194,8 @@ type SerializableQuote = Pick<DraftQuote, 'excerpt' | 'note'> & { path?: string;
 export function serializeQuotes(quotes: readonly SerializableQuote[]): string {
   let out = ''
   for (const q of quotes) {
-    const next = appendQuote(out, q.excerpt, q.path ? { path: q.path, ...(q.lines ? { lines: q.lines } : {}) } : undefined)
+    const source = q.path ? { path: q.path, ...(q.lines ? { lines: q.lines } : {}), ...(q.side ? { side: q.side } : {}) } : undefined
+    const next = appendQuote(out, q.excerpt, source)
     if (next === out) continue
     out = next
     const note = q.note?.trim()
@@ -228,6 +237,8 @@ export interface RunQuote {
   path: string | null
   line_start: number | null
   line_end: number | null
+  /** A file quote from the removed lines of a diff (TU-02); null otherwise. */
+  side: 'old' | null
   /** A prompt quote's anchor: the byte offset of the quoted prompt's record (UX-145). */
   prompt_offset: number | null
   excerpt: string
@@ -250,6 +261,7 @@ export interface QuoteInput {
   path?: string
   line_start?: number
   line_end?: number
+  side?: 'old'
   prompt_offset?: number
   excerpt: string
   note: string
@@ -272,7 +284,7 @@ export function quoteInput(q: DraftQuote): QuoteInput {
   if (q.kind === 'file') {
     return {
       kind: 'file', path: q.path, ...(q.lines ? { line_start: q.lines.start, line_end: q.lines.end } : {}),
-      excerpt: q.excerpt, note,
+      ...(q.side ? { side: q.side } : {}), excerpt: q.excerpt, note,
     }
   }
   return { kind: 'text', excerpt: q.excerpt, note }
@@ -295,7 +307,8 @@ export function draftQuoteOf(q: RunQuote, id: string): DraftQuote {
   }
   if (q.kind === 'file' && q.path) {
     const lines = q.line_start != null ? { start: q.line_start, end: q.line_end ?? q.line_start } : undefined
-    return { ...base, kind: 'file', path: q.path, ...(lines ? { lines } : {}) }
+    // The side is part of the rebuilt prefix: without it the sent cards would not match the prompt.
+    return { ...base, kind: 'file', path: q.path, ...(lines ? { lines } : {}), ...(q.side === 'old' ? { side: 'old' as const } : {}) }
   }
   return { ...base, kind: 'text' }
 }
@@ -432,7 +445,7 @@ export function sanitizeDraftQuotes(raw: unknown): DraftQuote[] {
     } else if (q.kind === 'file' && typeof q.path === 'string' && q.path) {
       const l = q.lines as Record<string, unknown> | undefined
       const lines = l && int(l.start) && int(l.end) ? { start: l.start, end: l.end } : undefined
-      out.push({ ...base, kind: 'file', path: q.path, ...(lines ? { lines } : {}) })
+      out.push({ ...base, kind: 'file', path: q.path, ...(lines ? { lines } : {}), ...(q.side === 'old' ? { side: 'old' as const } : {}) })
     } else if (q.kind === 'text') {
       out.push({ ...base, kind: 'text' })
     }
@@ -453,7 +466,7 @@ export function pendingRunQuotes(runId: string, quoteSet: string, quotes: readon
       id: q.id, run_id: runId, quote_set: quoteSet, position, kind: i.kind,
       source_run_id: i.source_run_id ?? null, source_entry_id: i.source_entry_id ?? null,
       block_index: i.block_index ?? null, start_offset: i.start_offset ?? null, end_offset: i.end_offset ?? null,
-      path: i.path ?? null, line_start: i.line_start ?? null, line_end: i.line_end ?? null,
+      path: i.path ?? null, line_start: i.line_start ?? null, line_end: i.line_end ?? null, side: i.side ?? null,
       prompt_offset: i.prompt_offset ?? null, excerpt: i.excerpt, note: i.note, created_at: '',
       source_offset: i.kind === 'prompt' ? i.prompt_offset ?? null : null, pending: i.kind === 'entry',
     }
@@ -477,7 +490,8 @@ export function draftQuoteLink(
   onScreen: (entryId: string) => boolean,
   moreLoadable: boolean,
 ): DraftQuoteLink {
-  if (q.kind === 'file') return { to: 'file', path: q.path, line: q.lines?.start ?? null }
+  // Old-side numbers are not lines of the file as it is now: open it at the top.
+  if (q.kind === 'file') return { to: 'file', path: q.path, line: q.side === 'old' ? null : q.lines?.start ?? null }
   if (q.kind === 'text') return { to: 'none', reason: null }
   // Loaded on the jump when not on screen, like a prompt picked in the navigator.
   if (q.kind === 'prompt') return { to: 'message', quote: pendingRunQuotes(q.run_id, '', [q])[0] }

@@ -12,6 +12,7 @@ import DiffView from '@/components/DiffView.vue'
 import { AppSelect, Button } from '@/components/ui'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { useChangedFiles } from './useChangedFiles'
+import { useDiffComments } from './useDiffComments'
 import { useGitDiff, type ChangedSource } from './useGitDiff'
 import GitDiffPane from './GitDiffPane.vue'
 import { useRunSession } from './useRunSession'
@@ -20,6 +21,9 @@ const { t } = useI18n()
 const { currentRunId, sessionRoot } = useRunSession()
 const tabsStore = useSessionTabsStore()
 const { files, loading, error, reload } = useChangedFiles()
+const diffEl = ref<HTMLElement | null>(null)
+// An Edit's line numbers count from its snippet, not the file: quotes drop them.
+const { commentOnLine } = useDiffComments({ el: diffEl, realLines: false })
 
 const runId = computed(() => currentRunId.value ?? '')
 const git = useGitDiff(runId)
@@ -170,7 +174,7 @@ function openFile(path: string) {
       </ul>
 
       <!-- Diff of the selected file: one block per edit -->
-      <section v-if="selected" class="min-w-0 flex-1 overflow-y-auto">
+      <section v-if="selected" ref="diffEl" class="min-w-0 flex-1 overflow-y-auto">
         <div class="sticky top-0 z-10 flex items-center gap-2 border-b border-border bg-card px-3 py-1.5">
           <span class="min-w-0 flex-1 truncate font-mono text-xs text-foreground" :title="selected.path">{{ relPath(selected.path) }}</span>
           <span class="shrink-0 font-mono text-2xs">
@@ -191,7 +195,15 @@ function openFile(path: string) {
             <p v-if="edit.tooLarge" class="rounded-md border border-border px-3 py-2 text-xs text-muted-foreground">
               {{ t('run.changedFiles.tooLarge') }}
             </p>
-            <DiffView v-for="(part, pi) in edit.parts" :key="pi" :before="part.before" :after="part.after" />
+            <DiffView
+              v-for="(part, pi) in edit.parts"
+              :key="pi"
+              :before="part.before"
+              :after="part.after"
+              :path="relPath(selected.path)"
+              commentable
+              @comment="commentOnLine"
+            />
           </div>
         </div>
       </section>

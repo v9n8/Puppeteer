@@ -12,7 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { ChevronDown, ChevronRight, CornerDownRight, History, Pencil, Quote, Unlink, X } from 'lucide-vue-next'
 import { useConfirm } from '@/composables/useConfirm'
 import { isImeKey } from '@/lib/imeKey'
-import { isBlankNote, type DraftQuote, type DraftQuoteLink } from '@/lib/quote'
+import { isBlankNote, quoteSourceLabel, type DraftQuote, type DraftQuoteLink } from '@/lib/quote'
 import { clampQuoteListHeight, defaultQuoteListHeight, stepQuoteListHeight, type QuoteListBox } from '@/lib/quoteBlockHeight'
 import QuoteExcerpt from '../QuoteExcerpt.vue'
 
@@ -53,10 +53,7 @@ const listHeight = computed(() =>
 )
 
 function fileLabel(q: DraftQuote): string {
-  if (q.kind !== 'file') return ''
-  const l = q.lines
-  if (!l) return q.path
-  return l.end > l.start ? `${q.path}:${l.start}-${l.end}` : `${q.path}:${l.start}`
+  return q.kind === 'file' ? quoteSourceLabel(q) : ''
 }
 
 // A row that leads somewhere is a button, like the cards on a sent message; its

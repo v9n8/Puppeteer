@@ -43,3 +43,11 @@ test('identical text has no change rows', () => {
   const rows = split('a\nb', 'a\nb')
   assert.ok(rows.every((r) => r.type === 'fold' || (r.left.type === 'ctx' && r.right.type === 'ctx')))
 })
+
+test('cells carry their source row and both line numbers (TU-02 line anchors)', () => {
+  const rows = split('a\nb', 'a\nc')
+  const ctx = rows[0]
+  assert.deepEqual([ctx.left.row, ctx.right.row, ctx.left.oldNo, ctx.left.newNo], [0, 0, 1, 1])
+  const change = rows[1]
+  assert.deepEqual([change.left.row, change.left.oldNo, change.right.row, change.right.newNo], [1, 2, 2, 2])
+})

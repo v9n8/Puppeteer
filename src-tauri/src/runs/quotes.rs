@@ -48,6 +48,9 @@ pub struct QuoteInput {
     pub line_end: Option<i64>,
     #[serde(default)]
     pub prompt_offset: Option<i64>,
+    /// A file quote taken from the removed lines of a diff: "old". None otherwise.
+    #[serde(default)]
+    pub side: Option<String>,
     pub excerpt: String,
     #[serde(default)]
     pub note: String,
@@ -72,6 +75,8 @@ pub struct RunQuote {
     pub excerpt: String,
     pub note: String,
     pub created_at: String,
+    /// "old" for a file quote of a diff's removed lines; the prompt names it "(before)".
+    pub side: Option<String>,
     /// Byte offset of the quoted message's record in the run log now (a
     /// forward-read cursor); None when it is no longer there. Not stored.
     #[sqlx(skip)]
@@ -89,7 +94,7 @@ const NOTE_MAX_CHARS: usize = 20_000;
 const ID_MAX_CHARS: usize = 200;
 
 const COLUMNS: &str = "id, run_id, quote_set, position, kind, source_run_id, source_entry_id, block_index, \
-     start_offset, end_offset, path, line_start, line_end, prompt_offset, excerpt, note, created_at";
+     start_offset, end_offset, path, line_start, line_end, prompt_offset, excerpt, note, created_at, side";
 
 fn clip(s: &str, max: usize) -> String {
     s.chars().take(max).collect()
@@ -167,6 +172,8 @@ fn normalize(q: QuoteInput) -> Option<QuoteInput> {
                 path: Some(path),
                 line_start,
                 line_end,
+                // Only "old" means anything: the new side is a plain file quote.
+                side: q.side.filter(|s| s == "old"),
                 excerpt,
                 note,
                 ..Default::default()
@@ -195,7 +202,7 @@ pub async fn save(db: &Db, run_id: &str, quote_set: &str, quotes: Vec<QuoteInput
     for (position, q) in kept.into_iter().enumerate() {
         let res = sqlx::query(&format!(
             "INSERT INTO run_quotes ({COLUMNS})
-             SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM runs WHERE id = ?"
+             SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM runs WHERE id = ?"
         ))
         .bind(uuid::Uuid::new_v4().to_string())
         .bind(quote_set)
@@ -213,6 +220,7 @@ pub async fn save(db: &Db, run_id: &str, quote_set: &str, quotes: Vec<QuoteInput
         .bind(&q.excerpt)
         .bind(&q.note)
         .bind(&now)
+        .bind(&q.side)
         .bind(run_id)
         .execute(&mut *tx)
         .await
@@ -284,7 +292,7 @@ pub async fn copy_sets(
             _ => q.source_run_id,
         };
         copied += sqlx::query(&format!(
-            "INSERT INTO run_quotes ({COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            "INSERT INTO run_quotes ({COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         ))
         .bind(uuid::Uuid::new_v4().to_string())
         .bind(to)
@@ -303,6 +311,7 @@ pub async fn copy_sets(
         .bind(&q.excerpt)
         .bind(&q.note)
         .bind(&q.created_at)
+        .bind(&q.side)
         .execute(&mut *conn)
         .await
         .map_err(|e| e.to_string())?
@@ -491,6 +500,36 @@ mod tests {
             (Some("msg_1"), Some(0), Some(4), Some(9)),
         );
         assert_eq!((all[1].path.as_deref(), all[1].line_start, all[1].line_end), (Some("src/a.ts"), Some(3), Some(5)));
+    }
+
+    #[tokio::test]
+    async fn a_diff_quote_keeps_its_old_side() {
+        let db = db_with_run("r1").await;
+        let file = |side: Option<&str>| QuoteInput {
+            kind: "file".into(),
+            path: Some("src/a.ts".into()),
+            line_start: Some(12),
+            line_end: Some(14),
+            side: side.map(String::from),
+            excerpt: "-gone".into(),
+            ..Default::default()
+        };
+        let entry_with_side = QuoteInput { side: Some("old".into()), ..entry("msg_1", 0, 3, "abc") };
+        let quotes = vec![file(Some("old")), file(None), file(Some("new")), entry_with_side];
+        assert_eq!(save(&db, "r1", "s", quotes).await.unwrap(), 4);
+        let sides: Vec<_> = of_run(&db, "r1").await.unwrap().into_iter().map(|q| q.side).collect();
+        assert_eq!(sides, [Some("old".to_string()), None, None, None]);
+
+        sqlx::query("INSERT INTO runs (id, project_id, type, created_at, session_id) VALUES ('r2', 'p1', 'session', 'c', 's-2')")
+            .execute(&db)
+            .await
+            .unwrap();
+        {
+            let mut conn = db.acquire().await.unwrap();
+            assert_eq!(copy_sets(&mut conn, "r1", "r2", &["s".to_string()]).await.unwrap(), 4);
+        }
+        let copied: Vec<_> = of_run(&db, "r2").await.unwrap().into_iter().map(|q| q.side).collect();
+        assert_eq!(copied, [Some("old".to_string()), None, None, None]);
     }
 
     #[tokio::test]

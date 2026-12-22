@@ -12,6 +12,7 @@ import { AppSelect, Banner, Button, Input } from '@/components/ui'
 import { compactSpan } from '@/lib/runDisplay'
 import { filterFiles, findHits, statusKey, stepHit, type GitChangedFile } from '@/lib/gitPatch'
 import PatchView from './PatchView.vue'
+import { useDiffComments } from './useDiffComments'
 import type { GitDiffState } from './useGitDiff'
 
 const props = defineProps<{ git: GitDiffState }>()
@@ -23,6 +24,8 @@ const hitIndex = ref(-1)
 const selectedPath = ref<string | null>(null)
 const listEl = ref<HTMLElement | null>(null)
 const patchEl = ref<HTMLElement | null>(null)
+// Git line numbers are lines of the real files, so quotes keep them.
+const { commentOnLine } = useDiffComments({ el: patchEl, realLines: true })
 
 const files = computed<GitChangedFile[]>(() => props.git.diff?.files ?? [])
 const hits = computed(() => findHits(files.value, props.git.parsed, query.value))
@@ -202,7 +205,7 @@ const currentInSelected = computed(() => (current.value && current.value.path ==
           </span>
         </div>
         <div class="p-3">
-          <PatchView v-if="selectedPatch" :file="selectedPatch" :current="currentInSelected" />
+          <PatchView v-if="selectedPatch" :file="selectedPatch" :current="currentInSelected" commentable @comment="commentOnLine" />
           <p v-else class="rounded-md border border-border px-3 py-2 text-xs text-muted-foreground">
             {{ t(git.diff?.truncated ? 'run.changedFiles.truncatedFile' : 'run.changedFiles.noTextChange') }}
           </p>

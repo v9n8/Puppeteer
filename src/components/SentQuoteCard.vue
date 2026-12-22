@@ -10,7 +10,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowUpRight, ChevronDown, CornerDownRight, FileSymlink, FileText, Unlink } from 'lucide-vue-next'
-import type { QuoteCard } from '@/lib/quote'
+import { quoteSourceLabel, type QuoteCard } from '@/lib/quote'
 import QuoteExcerpt from './QuoteExcerpt.vue'
 
 const props = defineProps<{ card: QuoteCard; index: number }>()
@@ -24,8 +24,8 @@ const title = computed(() => (isFile.value ? t('streamLog.quotes.openFile') : t(
 const sourceLabel = computed(() => {
   const q = props.card.quote
   if (q.kind !== 'file' || !q.path) return ''
-  if (q.line_start == null) return q.path
-  return q.line_end != null && q.line_end > q.line_start ? `${q.path}:${q.line_start}-${q.line_end}` : `${q.path}:${q.line_start}`
+  const lines = q.line_start == null ? undefined : { start: q.line_start, end: q.line_end ?? q.line_start }
+  return quoteSourceLabel({ path: q.path, ...(lines ? { lines } : {}), ...(q.side === 'old' ? { side: 'old' as const } : {}) })
 })
 
 const expanded = ref(false)

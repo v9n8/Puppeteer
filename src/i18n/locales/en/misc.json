@@ -1,6 +1,7 @@
 {
   "diff": {
-    "unchangedLines": "⋯ {count} unchanged lines"
+    "unchangedLines": "⋯ {count} unchanged lines",
+    "commentTip": "Comment on this line: adds a quote to the composer"
   },
   "budget": {
     "resetsSoon": "resets soon",
