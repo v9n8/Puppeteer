@@ -4,7 +4,8 @@
     "connectionLost": "Could not send — connection lost before the host confirmed.",
     "hostRejected": "Host rejected the command.",
     "hostRejectedReason": "Host rejected the command: {reason}",
-    "permissionModeRefused": "Bypass and Don't ask can only be used at the host computer. Pick another permission mode."
+    "permissionModeRefused": "Bypass and Don't ask can only be used at the host computer. Pick another permission mode.",
+    "inFlight": "The previous message is still being sent. Wait a moment, then try again."
   },
   "planBar": {
     "noPlanData": "no plan data",
@@ -22,6 +23,7 @@
     "pasteTimeout": "The host did not confirm saving the paste as a file, so it went into the message.",
     "pasteNotSent": "Not connected, so the paste went into the message instead of a file.",
     "pasteFailed": "Could not save the paste as a file ({reason}), so it went into the message.",
+    "pasteInFlight": "The same paste is still being saved on the host, so it went into the message. Wait a moment, then try again.",
     "sending": "Sending…",
     "send": "Send",
     "resume": "Resume",

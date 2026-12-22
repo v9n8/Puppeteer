@@ -35,8 +35,9 @@ export function pasteChoice(p: PasteInput): 'file' | 'text' {
   return shouldPasteAsFile(p.text, p.setting) ? 'file' : 'text'
 }
 
-export function savePastedTextCmd(runId: string, text: string): CmdPayload {
-  return { kind: 'cmd', action: 'save_pasted_text', run_id: runId, text }
+export function savePastedTextCmd(runId: string, text: string, clientMsgId?: string): CmdPayload {
+  const cmd: CmdPayload = { kind: 'cmd', action: 'save_pasted_text', run_id: runId, text }
+  return clientMsgId ? { ...cmd, client_msg_id: clientMsgId } : cmd
 }
 
 export type PasteSaveResult = { ok: true; path: string } | { ok: false; reason: string }
@@ -66,7 +67,7 @@ export function requestPasteFile(
   send: PasteSend,
   runId: string,
   text: string,
-  opts: { timeoutMs?: number; timers?: PasteTimers } = {},
+  opts: { clientMsgId?: string; timeoutMs?: number; timers?: PasteTimers } = {},
 ): Promise<PasteSaveResult> {
   const timers = opts.timers ?? realTimers
   return new Promise((resolve) => {
@@ -78,7 +79,7 @@ export function requestPasteFile(
       if (handle !== null) timers.clear(handle)
       resolve(r)
     }
-    const sent = send(savePastedTextCmd(runId, text), (accepted, reason, _run, _item, path) => {
+    const sent = send(savePastedTextCmd(runId, text, opts.clientMsgId), (accepted, reason, _run, _item, path) => {
       if (accepted && path) finish({ ok: true, path })
       else finish({ ok: false, reason: accepted ? 'no_path' : reason || 'rejected' })
     })
@@ -91,10 +92,14 @@ export function requestPasteFile(
 }
 
 /** The i18n key (under `controller.composer`) for a failed save. */
-export function pasteErrorKey(reason: string): 'pasteTooLarge' | 'pasteTimeout' | 'pasteNotSent' | 'pasteFailed' {
+export function pasteErrorKey(
+  reason: string,
+): 'pasteTooLarge' | 'pasteTimeout' | 'pasteNotSent' | 'pasteInFlight' | 'pasteFailed' {
   switch (reason) {
     case 'too_large':
       return 'pasteTooLarge'
+    case 'in_flight':
+      return 'pasteInFlight'
     case 'timeout':
     case 'host_ack_timeout':
       return 'pasteTimeout'

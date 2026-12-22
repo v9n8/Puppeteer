@@ -31,6 +31,7 @@ pub mod login_flow;
 pub mod login_identity;
 pub mod meta;
 pub mod model_options;
+pub mod msg_claims;
 pub mod outbound;
 pub mod paste;
 pub mod permission_ceiling;
@@ -247,6 +248,7 @@ impl RemoteState {
                 kick_signal: self.kick_signal.clone(),
                 subscriptions: self.subscriptions.clone(),
                 focus_run_id: self.focus_run_id.clone(),
+                msg_claims: Default::default(),
             };
             let config = agent::AgentConfig {
                 relay_url,

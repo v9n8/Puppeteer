@@ -137,6 +137,8 @@ pub struct AgentDeps {
     pub subscriptions: crate::remote::RunSubscriptions,
     /// The run the Controller is currently viewing.
     pub focus_run_id: crate::remote::FocusRun,
+    /// Delivered `client_msg_id`s; outlive every reconnect.
+    pub msg_claims: crate::remote::msg_claims::SharedClaims,
 }
 
 /// Run the agent until `stop` fires. Reconnect loop with capped backoff.
@@ -1198,6 +1200,7 @@ async fn try_authenticate_first_frame(
         data,
         push,
         push_session_tag: crate::remote::push::session_tag(&session_secret),
+        msg_claims: deps.msg_claims.clone(),
     });
     *room_ctx = Some(ctx.clone());
 

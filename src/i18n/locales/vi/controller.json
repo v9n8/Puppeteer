@@ -4,7 +4,8 @@
     "connectionLost": "Chưa gửi được — mất kết nối trước khi host xác nhận.",
     "hostRejected": "Host từ chối lệnh.",
     "hostRejectedReason": "Host từ chối lệnh: {reason}",
-    "permissionModeRefused": "Chỉ dùng được Bỏ qua quyền và Không hỏi ngay tại máy host. Hãy chọn chế độ quyền khác."
+    "permissionModeRefused": "Chỉ dùng được Bỏ qua quyền và Không hỏi ngay tại máy host. Hãy chọn chế độ quyền khác.",
+    "inFlight": "Tin trước vẫn đang được gửi. Đợi một chút rồi thử lại."
   },
   "planBar": {
     "noPlanData": "chưa có dữ liệu gói",
@@ -22,6 +23,7 @@
     "pasteTimeout": "Host không xác nhận đã lưu đoạn dán thành file nên đoạn dán đã được đưa vào tin nhắn.",
     "pasteNotSent": "Chưa kết nối nên đoạn dán đã được đưa vào tin nhắn thay vì thành file.",
     "pasteFailed": "Không lưu được đoạn dán thành file ({reason}) nên đã đưa vào tin nhắn.",
+    "pasteInFlight": "Đoạn dán này vẫn đang được lưu trên host nên đã được đưa vào tin nhắn. Đợi một chút rồi thử lại.",
     "sending": "Đang gửi…",
     "send": "Gửi",
     "resume": "Tiếp tục",

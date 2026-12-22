@@ -28,6 +28,9 @@ test('pasteChoice: follows the project threshold', () => {
 
 test('savePastedTextCmd: the wire shape the Host reads', () => {
   assert.deepEqual(savePastedTextCmd('r1', 'hi'), { kind: 'cmd', action: 'save_pasted_text', run_id: 'r1', text: 'hi' })
+  assert.deepEqual(savePastedTextCmd('r1', 'hi', 'm1'), {
+    kind: 'cmd', action: 'save_pasted_text', run_id: 'r1', text: 'hi', client_msg_id: 'm1',
+  })
 })
 
 function fakeTimers() {
@@ -93,4 +96,18 @@ test('pasteErrorKey: too_large and timeouts have their own message', () => {
   assert.equal(pasteErrorKey('connection_lost'), 'pasteNotSent')
   assert.equal(pasteErrorKey('not_sent'), 'pasteNotSent')
   assert.equal(pasteErrorKey('wrong_run'), 'pasteFailed')
+})
+
+test('pasteErrorKey: the same paste still being saved has its own message', () => {
+  assert.equal(pasteErrorKey('in_flight'), 'pasteInFlight')
+})
+
+test('requestPasteFile: the draft id goes out on the command', async () => {
+  let sentCmd = null
+  await requestPasteFile((cmd, onAck) => {
+    sentCmd = cmd
+    onAck(true, 'duplicate_request', null, null, '/data/pastes/r1/paste-1.txt')
+    return true
+  }, 'r1', long, { clientMsgId: 'm1', timers: fakeTimers().timers })
+  assert.equal(sentCmd.client_msg_id, 'm1')
 })

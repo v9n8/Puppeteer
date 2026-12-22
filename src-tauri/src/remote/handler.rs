@@ -102,6 +102,8 @@ pub struct HandlerCtx {
     /// Tags the push subscriptions this session makes, so ending or kicking
     /// it drops them ([`crate::remote::push::session_tag`]).
     pub push_session_tag: String,
+    /// Delivered `client_msg_id`s, agent-wide ([`super::msg_claims`]).
+    pub msg_claims: super::msg_claims::SharedClaims,
 }
 
 impl HandlerCtx {
@@ -583,6 +585,7 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
     use tauri::Manager;
     let action = "start_run";
     if attachments::rejected(ctx, cmd, action).await { return; }
+    let Some(claim) = super::msg_claims::claim(ctx, cmd, action).await else { return };
 
     // Resolve the run to start. Two shapes: an existing run_id, or a
     // project_id+text (create a session run first, mirroring the local UI). Only
@@ -715,6 +718,7 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
         };
         match crate::runs::codex_mode_origin::from_remote(&run_id, crate::commands::runs::send_user_message_inner(&ctx.db, &ctx.registry, payload, true)).await {
             Ok(_) => {
+                claim.deliver(None);
                 accept(ctx, action, Some(&run_id), None).await;
                 command_ack(ctx, cmd, true, None).await;
             }
@@ -754,6 +758,7 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
     .await
     {
         Ok(()) => {
+            claim.deliver(created.then(|| run_id.clone()));
             accept(ctx, action, Some(&run_id), None).await;
             command_ack_for(ctx, cmd, true, None, created.then(|| run_id.clone())).await;
         }
@@ -866,6 +871,7 @@ async fn handle_cancel_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
 async fn handle_send_chat(ctx: &HandlerCtx, cmd: &CmdPayload) {
     let action = "send_chat_message";
     if attachments::rejected(ctx, cmd, action).await { return; }
+    let Some(claim) = super::msg_claims::claim(ctx, cmd, action).await else { return };
     let Some(run_id) = cmd.run_id.clone() else {
         reject(ctx, action, None, RejectReason::Malformed).await;
         return;
@@ -887,6 +893,7 @@ async fn handle_send_chat(ctx: &HandlerCtx, cmd: &CmdPayload) {
     };
     match crate::runs::codex_mode_origin::from_remote(&run_id, crate::commands::runs::send_user_message_inner(&ctx.db, &ctx.registry, payload, true)).await {
         Ok(_) => {
+            claim.deliver(None);
             accept(ctx, action, Some(&run_id), None).await;
             command_ack(ctx, cmd, true, None).await;
         }

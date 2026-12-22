@@ -942,6 +942,8 @@ export interface CmdPayload {
     | 'push_test'
   /** Per-send correlation id used for Host delivery acknowledgement. */
   command_id?: string
+  /** A turn / paste draft's id: the Host applies a re-send once (clientMsgId.ts). */
+  client_msg_id?: string
   run_id?: string
   request_id?: string
   decision?: RemoteDecision

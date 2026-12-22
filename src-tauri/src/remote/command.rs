@@ -230,6 +230,9 @@ pub enum RejectReason {
     /// A launch or selection in a mode a paired device may not use
     /// ([`crate::remote::permission_ceiling`]).
     PermissionModeNotAllowed,
+    /// The same `client_msg_id` is still being delivered; retry later
+    /// ([`crate::remote::msg_claims`]).
+    InFlight,
 }
 
 impl RejectReason {
@@ -247,6 +250,7 @@ impl RejectReason {
             RejectReason::RememberNotAllowed => "remember_not_allowed",
             RejectReason::TooLarge => "too_large",
             RejectReason::PermissionModeNotAllowed => "permission_mode_not_allowed",
+            RejectReason::InFlight => "in_flight",
         }
     }
 }

@@ -78,10 +78,12 @@ fn ack(cmd: &CmdPayload, result: &Result<String, RejectReason>) -> Option<Stream
 
 /// Handle `save_pasted_text`.
 pub(super) async fn handle(ctx: &HandlerCtx, cmd: &CmdPayload) {
+    let Some(claim) = super::msg_claims::claim(ctx, cmd, ACTION).await else { return };
     let run_id = cmd.run_id.as_deref();
     let result = save_for(&ctx.db, None, run_id, cmd.text.as_deref()).await;
     match &result {
-        Ok(_) => {
+        Ok(path) => {
+            claim.deliver(Some(path.clone()));
             let size = format!("bytes={}", cmd.text.as_deref().map_or(0, str::len));
             accept(ctx, ACTION, run_id, Some(&size)).await;
         }

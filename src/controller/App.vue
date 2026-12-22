@@ -49,6 +49,7 @@ import { ControllerConnection, type AuthState, type ConnStatus, type SecretSourc
 import { HANDSHAKE_ALTERED_ERROR } from './gateRefusal'
 import { createRunStore } from './runStore'
 import { requestPasteFile, type PasteSaveResult } from './pasteFile'
+import { DUPLICATE_REASON, IN_FLIGHT_REASON, createDraftIds, onDuplicateTurn, tagTurn } from './clientMsgId'
 import { readMarkCmd } from './readMark'
 import * as tokenStore from './sessionTokenStore'
 import type { LoginGrant } from './login'
@@ -745,11 +746,24 @@ function warnNotSent(): void {
 /** The notice for a turn the Host did not accept. */
 function hostRejectedNotice(reason: string | null | undefined): string {
   if (reason === 'connection_lost' || reason === 'disconnected') return t('controller.app.connectionLost')
+  if (reason === IN_FLIGHT_REASON) return t('controller.app.inFlight')
   return reason === 'permission_mode_not_allowed'
     ? t('controller.app.permissionModeRefused')
     : reason
       ? t('controller.app.hostRejectedReason', { reason })
       : t('controller.app.hostRejected')
+}
+
+// One id per draft (per run / new-session target), so a re-send after a lost
+// ack is applied once by the Host.
+const turnIds = createDraftIds()
+const pasteIds = createDraftIds()
+
+/** Like the echo of an accepted turn: the run is busy until its status says otherwise. */
+function markRunRunning(id: string): void {
+  running.value = true
+  const run = store.state.runs[id]
+  if (run) run.status = 'running'
 }
 
 function onSend(turn: ComposerTurn): void {
@@ -775,13 +789,20 @@ function onSend(turn: ComposerTurn): void {
     },
     running.value,
   )
+  const target = `run:${id}`
+  const fp = tagTurn(turnIds, target, cmd, turn)
   const sent = conn.value?.sendCommand(cmd, (accepted, reason) => {
     sending.value = false
     if (!accepted) {
       store.state.notice = hostRejectedNotice(reason)
       return
     }
+    turnIds.done(target, fp)
     turn.accept()
+    if (reason === DUPLICATE_REASON) {
+      onDuplicateTurn(id, runId.value, { openRun: (r) => conn.value?.openRun(r), markRunning: markRunRunning })
+      return
+    }
     // Echo only after the Host confirms it accepted the command. This prevents
     // a reconnect race from showing (then losing) a turn the Host never saw.
     store.pushUser(
@@ -811,13 +832,22 @@ function sendNewSession(projectId: string, turn: ComposerTurn): void {
     mentions: turn.mentions,
     attachments: turn.attachments,
   })
+  const target = `project:${projectId}`
+  const fp = tagTurn(turnIds, target, cmd, turn)
   const sent = conn.value?.sendCommand(cmd, (accepted, reason, newRunId) => {
     sending.value = false
     if (!accepted || !newRunId) {
       store.state.notice = hostRejectedNotice(reason)
       return
     }
+    turnIds.done(target, fp)
     turn.accept()
+    if (reason === DUPLICATE_REASON) {
+      // The run already exists: open it (its replay holds the first turn).
+      if (draftProjectId.value === projectId) openRun(newRunId)
+      refreshRuns()
+      return
+    }
     // The user may have backed out while the Host was starting it.
     if (draftProjectId.value === projectId) {
       draftProjectId.value = null
@@ -867,7 +897,10 @@ const sessionPasteSetting = computed(
   () => store.state.projectList.find((p) => p.id === sessionProjectId.value)?.paste_as_file ?? null,
 )
 async function savePaste(id: string, text: string): Promise<PasteSaveResult> {
-  const r = await requestPasteFile((cmd, onAck) => conn.value?.sendCommand(cmd, onAck) ?? false, id, text)
+  const r = await requestPasteFile((cmd, onAck) => conn.value?.sendCommand(cmd, onAck) ?? false, id, text, {
+    clientMsgId: pasteIds.idFor(id, text),
+  })
+  if (r.ok) pasteIds.done(id, text)
   return r.ok && runId.value !== id ? { ok: false, reason: 'wrong_run' } : r
 }
 
