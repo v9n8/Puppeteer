@@ -665,7 +665,7 @@ const codexReading = computed(() => runId.value
   : null)
 const contextTokens = computed(() => codexReading.value ? 0 : runView.value?.contextTokens ?? 0)
 // `system.init` drops the `[1m]` suffix; re-attach it from the mirrored composer
-// selection so 1M runs resolve to the 1M context limit rather than 200K.
+// selection so 1M runs resolve to the 1M context limit rather than the model's default.
 const contextModel = computed(() =>
   mergeContextModel(runView.value?.model ?? null, store.state.runMeta.model),
 )

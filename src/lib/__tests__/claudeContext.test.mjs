@@ -69,6 +69,11 @@ test('session outranks the [1m] name rule', () => {
   assert.equal(shown(live(E.measuredTurn('sess-1', E.C3)), { pick: 'opus' }).limit, 1000000)
 })
 
+test('a pick alias before the first init gives the alias estimate, as the Controller bar asks', () => {
+  assert.deepEqual(resolveClaudeLimit(EMPTY_CLAUDE_WINDOW, { model: mergeContextModel(null, 'opus') }),
+    { limit: 400000, source: 'estimate' })
+})
+
 test('no record gives the name-rule estimate', () => {
   const events = [E.init('sess-1'), E.usage('m1', E.C2.tokens), E.result()]
   for (const state of [live(events), replay(events).codexContext]) {

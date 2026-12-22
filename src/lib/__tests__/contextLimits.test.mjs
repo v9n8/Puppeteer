@@ -23,7 +23,9 @@ test('round millions and small counts', () => {
 // A CLI-synced log carries no reported window: the name rule must not say 200k for a
 // claude-opus-5-5 run the CLI auto-compacted at 374k.
 test('Opus / Sonnet 5+ estimate 400k, older Claude 200k, [1m] 1M', () => {
-  for (const m of ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-opus-6-0', 'us.anthropic.claude-opus-5-5-v1:0']) assert.equal(resolveContextLimit(m), 400_000, m)
+  for (const m of ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-opus-6-0', 'us.anthropic.claude-opus-5-5-v1:0']) {
+    assert.equal(resolveContextLimit(m), 400_000, m)
+  }
   for (const m of [
     'claude-sonnet-4-6', 'claude-opus-4-8', 'claude-haiku-4-5', 'claude-haiku-5-5',
     // Old-style ids end in a date, not a major version.
@@ -32,4 +34,11 @@ test('Opus / Sonnet 5+ estimate 400k, older Claude 200k, [1m] 1M', () => {
   ]) assert.equal(resolveContextLimit(m), 200_000, m)
   assert.equal(resolveContextLimit('claude-opus-5-5[1m]'), 1_000_000)
   assert.equal(resolveContextLimit('claude-opus-5-5', 300_000), 300_000)
+})
+
+// Before the first init the Controller bar only has the composer pick, which may be a CLI alias.
+test('CLI aliases for an Opus / Sonnet 5 estimate 400k; haiku and [1m] keep theirs', () => {
+  for (const m of ['opus', 'Sonnet', 'opusplan', 'default', 'best', ' opus ']) assert.equal(resolveContextLimit(m), 400_000, m)
+  assert.equal(resolveContextLimit('haiku'), 200_000)
+  for (const m of ['opus[1m]', 'sonnet[1m]', 'fable']) assert.equal(resolveContextLimit(m), 1_000_000, m)
 })

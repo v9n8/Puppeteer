@@ -12,7 +12,9 @@ const DEFAULT_LIMIT = 200_000
  * Resolve the context-window limit for a model id.
  *
  * @param model   The model id as seen on the `system.init` event (e.g.
- *                `claude-opus-4-8`, `claude-opus-4-8[1m]`, `gpt-5-codex`).
+ *                `claude-opus-4-8`, `claude-opus-4-8[1m]`, `gpt-5-codex`), or
+ *                before the first init the composer pick, which may be a CLI
+ *                alias (`opus`, `default`).
  * @param override Optional user override from settings (0/undefined = ignore).
  */
 export function resolveContextLimit(
@@ -20,7 +22,8 @@ export function resolveContextLimit(
   override?: number | null,
 ): number {
   if (override && override > 0) return override
-  const m = (model ?? '').toLowerCase()
+  // A pick typed into settings is not trimmed.
+  const m = (model ?? '').trim().toLowerCase()
   if (!m) return DEFAULT_LIMIT
   // 1M-context variants are tagged `[1m]` in the model id.
   if (m.includes('[1m]') || m.includes('1m]')) return 1_000_000
@@ -30,6 +33,9 @@ export function resolveContextLimit(
   // Capped at two digits so a date suffix (`claude-3-7-sonnet-20250219`) is not read as a major.
   const claude = /(?:opus|sonnet)-(\d{1,2})(?!\d)/.exec(m)
   if (claude && Number(claude[1]) >= 5) return 400_000
+  // A CLI alias picked before the first init: each names an Opus / Sonnet 5 today
+  // (`default` and `best` the account's default model, `opusplan` Opus or Sonnet).
+  if (/^(?:opus|sonnet|opusplan|default|best)$/.test(m)) return 400_000
   // Claude family.
   if (m.includes('opus') || m.includes('sonnet') || m.includes('haiku') || m.includes('claude')) {
     return 200_000
@@ -46,7 +52,7 @@ export function resolveContextLimit(
  *
  * The Claude CLI/SDK reports the canonical model id (e.g. `claude-opus-4-8`) on
  * `system.init` and drops the `[1m]` context-beta suffix — so a run launched with
- * `opus[1m]` looks identical to a 200K `opus` run in the stream. The composer
+ * `opus[1m]` looks identical to a 400K `opus` run in the stream. The composer
  * selection is the only place that still carries `[1m]`, so re-attach it here.
  *
  * @param reported Model id from `system.init` (what actually ran).
