@@ -66,7 +66,9 @@ pub(crate) fn read(run_id: &str) -> Result<ReadGuard, &'static str> {
     })
 }
 
-/// Cut `run_id`'s log once no reader holds it; None while one does.
+/// Cut `run_id`'s log once no reader holds it; None while one does. Tests only:
+/// Rewind waits for readers with `cut`.
+#[cfg(test)]
 pub(crate) fn try_cut(run_id: &str) -> Option<CutGuard> {
     with(run_id, |u| {
         if u.readers > 0 {
