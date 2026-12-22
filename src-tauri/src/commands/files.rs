@@ -16,6 +16,8 @@ pub(crate) mod worktrees;
 pub(crate) mod encoding;
 #[path = "files_range.rs"]
 pub(crate) mod range;
+#[path = "files_quicklook.rs"]
+pub(crate) mod quicklook;
 use worktrees::WorkTrees;
 
 /// Hard ceiling so huge repos can't flood the IPC channel or the picker.

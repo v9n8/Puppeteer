@@ -13,6 +13,9 @@ import { fileURLToPath } from 'node:url'
 import { installGlobals, dispatch, findAll, nodeOps, textOf } from '../codexContextRuntime/dom.mjs'
 
 installGlobals()
+// Every mount sets it (its own or this one), so a test that throws before
+// `unmount()` cannot leave another OS to the next tests.
+const DEFAULT_UA = navigator.userAgent
 const { createRenderer, defineComponent, h, ref } = await import('vue')
 const { createPinia } = await import('pinia')
 const { createMemoryHistory, createRouter } = await import('vue-router')
@@ -101,6 +104,7 @@ before(async () => {
   await Promise.all(Object.values(RENDERERS).map((r) => r.component.__asyncLoader()))
 }, T)
 after(async () => {
+  navigator.userAgent = DEFAULT_UA
   await vite?.close()
 })
 }
@@ -125,7 +129,11 @@ function backend(files, overrides = {}) {
   }
 }
 
-export async function mount(initial, { files = {}, overrides = {}, locale = 'en', outlineOpen = false } = {}) {
+/**
+ * `features`: more modules for the feature tree (`m.features` is the store);
+ * `userAgent`: the webview's for this mount (the viewer reads the OS from it).
+ */
+export async function mount(initial, { files = {}, overrides = {}, locale = 'en', outlineOpen = false, features = [], userAgent } = {}) {
   globalThis.__fakePdf = { pages: 2, fail: null, renders: [], textLayers: 0, loads: globalThis.__fakePdf?.loads ?? 0, destroyed: 0 }
   fetched.length = 0
   scrolled.length = 0
@@ -134,6 +142,7 @@ export async function mount(initial, { files = {}, overrides = {}, locale = 'en'
   const tauri = installTauri(backend(files, overrides))
   window.__TAURI_INTERNALS__.convertFileSrc = (p, protocol = 'asset') => `http://${protocol}.localhost/${encodeURIComponent(p)}`
   setLocale(locale)
+  navigator.userAgent = userAgent ?? DEFAULT_UA
   const props = ref({ projectPath: PROJECT, line: null, ...initial })
   const emitted = []
   const viewer = ref(null)
@@ -156,14 +165,15 @@ export async function mount(initial, { files = {}, overrides = {}, locale = 'en'
   const pinia = createPinia()
   app.use(pinia).use(router).use(i18n)
   // In-page find is a feature switch; the viewer shows its button only when on.
-  useFeaturesStore(pinia).tree = [{ module: 'text_tools', enabled: true, props: [{ id: 'text_tools.find_in_page', effective: true }] }]
+  const featureStore = useFeaturesStore(pinia)
+  featureStore.tree = [{ module: 'text_tools', enabled: true, props: [{ id: 'text_tools.find_in_page', effective: true }] }, ...features]
   useUILayoutStore(pinia).fileOutlineOpen = outlineOpen
   const root = viewerNodeOps.createElement('div')
   app.mount(root)
   await settle(12)
   const all = (pred) => findAll(root, pred)
   const m = {
-    root, tauri, emitted, errors, props, viewer,
+    root, tauri, emitted, errors, props, viewer, features: featureStore,
     all,
     one: (pred) => all(pred)[0] ?? null,
     byTag: (tag) => all((n) => n.tagName === tag.toUpperCase()),
@@ -193,6 +203,7 @@ export async function mount(initial, { files = {}, overrides = {}, locale = 'en'
     },
     unmount() {
       app.unmount()
+      navigator.userAgent = DEFAULT_UA
       assert.deepEqual(errors.map((e) => `${e.info}: ${e.err}`), [], 'no Vue error while the viewer was open')
     },
   }

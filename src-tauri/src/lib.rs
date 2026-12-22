@@ -128,6 +128,8 @@ pub fn run() {
             tauri::async_runtime::spawn_blocking(|| {
                 runs::shell_env::probe_shell_env();
             });
+            // Quick Look images earlier runs cached, trimmed to the cap.
+            tauri::async_runtime::spawn_blocking(commands::files::quicklook::prune_at_startup);
 
             let db_path = app_data_dir.join("data.db");
             let db = tauri::async_runtime::block_on(db::init_db(&db_path))

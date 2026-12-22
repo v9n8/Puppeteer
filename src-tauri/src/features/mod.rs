@@ -191,6 +191,14 @@ pub static MODULES: &[Module] = &[
         props: &[on("stats"), on("context_meter"), on("budget_guard")],
     },
     Module {
+        // The viewer itself is core; its props are what runs beside it.
+        id: "files",
+        default: true,
+        locked: true,
+        // Quick Look runs the system `qlmanage` (macOS only).
+        props: &[on("quicklook")],
+    },
+    Module {
         id: "app",
         default: true,
         locked: false,
@@ -470,6 +478,8 @@ mod tests {
         assert!(prop(&tree, "app.whats_new").effective);
         assert!(prop(&tree, "app.command_palette").effective);
         assert!(prop(&tree, "sessions.steer").effective);
+        assert!(prop(&tree, "files.quicklook").effective);
+        assert!(prop(&tree, "files.quicklook").default);
         assert!(tree.iter().flat_map(|m| &m.props).all(|p| p.stored.is_none()));
     }
 
@@ -787,6 +797,7 @@ mod tests {
             crate::remote::PUSH_FEATURE,
             crate::schedules::FEATURE,
             crate::commands::updates::FEATURE,
+            crate::commands::files::quicklook::FEATURE,
         ] {
             let (m, p) = entry(id).unwrap_or_else(|| panic!("{id} is not in the registry"));
             let key = p.unwrap().key(m);

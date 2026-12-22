@@ -22,4 +22,5 @@ export const RENDERERS: Record<RendererId, RendererEntry> = {
   fallback: { component: defineAsyncComponent(() => import('./renderers/FallbackRenderer.vue')), needsContent: false },
   'too-large': { component: defineAsyncComponent(() => import('./renderers/TooLargeRenderer.vue')), needsContent: false },
   'large-text': { component: defineAsyncComponent(() => import('./renderers/LargeTextRenderer.vue')), needsContent: false },
+  quicklook: { component: defineAsyncComponent(() => import('./renderers/QuickLookRenderer.vue')), needsContent: false },
 }

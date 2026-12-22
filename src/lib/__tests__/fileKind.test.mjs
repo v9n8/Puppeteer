@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   classify, textFlavor, opensInPreview, primaryRenderer, rendererFor, nextRenderer, resolveRenderer, RENDERER_IDS, LARGE_TEXT_MAX_BYTES,
+  QUICKLOOK_EXT, QUICKLOOK_FEATURE, quickLookOn, quickLookPx,
 } from '../fileKind.ts'
 
 const IMAGE = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif', 'apng']
@@ -57,7 +58,7 @@ test('primaryRenderer: one renderer per kind', () => {
 })
 
 const GIB = 2 ** 30
-const state = (over) => ({ kind: 'text', path: 'a.ts', mode: 'code', truncated: false, size: 10, editing: false, ...over })
+const state = (over) => ({ kind: 'text', path: 'a.ts', mode: 'code', truncated: false, size: 10, editing: false, quickLook: false, ...over })
 
 test('rendererFor: the viewer\'s branch order', () => {
   const cases = [
@@ -98,9 +99,9 @@ test('nextRenderer: rendered views fall back to the source, everything else to t
   assert.deepEqual(chain, {
     code: 'fallback', markdown: 'code', html: 'code', csv: 'code',
     image: 'fallback', video: 'fallback', audio: 'fallback', pdf: 'fallback',
-    fallback: null, 'too-large': 'fallback', 'large-text': 'too-large',
+    fallback: null, 'too-large': 'fallback', 'large-text': 'too-large', quicklook: 'fallback',
   })
-  assert.deepEqual([...RENDERER_IDS].sort(), ['audio', 'code', 'csv', 'fallback', 'html', 'image', 'large-text', 'markdown', 'pdf', 'too-large', 'video'])
+  assert.deepEqual([...RENDERER_IDS].sort(), ['audio', 'code', 'csv', 'fallback', 'html', 'image', 'large-text', 'markdown', 'pdf', 'quicklook', 'too-large', 'video'])
   assert.equal(LARGE_TEXT_MAX_BYTES, GIB)
 })
 
@@ -111,4 +112,45 @@ test('resolveRenderer: walks the chain past failed ids; null when nothing is lef
   assert.equal(resolveRenderer('markdown', new Set(['markdown', 'code', 'fallback'])), null)
   assert.equal(resolveRenderer('pdf', new Set(['pdf'])), 'fallback')
   assert.equal(resolveRenderer('code', new Set(['markdown'])), 'code', 'an unrelated failure does not move it')
+})
+
+// Quick Look (macOS qlmanage): office, iWork and image formats the viewer cannot draw.
+const QUICKLOOK = ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'rtf', 'pages', 'numbers', 'key', 'heic', 'tiff', 'tif', 'psd', 'ai', 'sketch']
+
+test('QUICKLOOK_EXT: the Quick Look list, all of them "other" files', () => {
+  assert.deepEqual(QUICKLOOK_EXT, QUICKLOOK)
+  for (const ext of QUICKLOOK) assert.equal(classify(`dir/f.${ext}`), 'other', ext)
+  assert.equal(QUICKLOOK_FEATURE, 'files.quicklook')
+})
+
+test('rendererFor: Quick Look files on macOS with the switch on', () => {
+  for (const ext of QUICKLOOK) {
+    assert.equal(rendererFor(state({ kind: 'other', path: `d/f.${ext}`, quickLook: true })), 'quicklook', ext)
+    assert.equal(rendererFor(state({ kind: 'other', path: `d/F.${ext.toUpperCase()}`, quickLook: true })), 'quicklook', `${ext} upper case`)
+    assert.equal(rendererFor(state({ kind: 'other', path: `d/f.${ext}`, quickLook: false })), 'fallback', `${ext} off`)
+  }
+})
+
+test('rendererFor: archives and binaries stay on the fallback screen', () => {
+  for (const ext of ['zip', 'tar', 'gz', '7z', 'exe', 'dmg', 'bin', 'dll', 'jar', 'ttf', 'woff2', 'fig', 'xcf', 'raw']) {
+    assert.equal(rendererFor(state({ kind: 'other', path: `a.${ext}`, quickLook: true })), 'fallback', ext)
+  }
+  // Only `other` files: text, images and PDFs keep their own renderers.
+  assert.equal(rendererFor(state({ path: 'a.ts', quickLook: true })), 'code')
+  assert.equal(rendererFor(state({ kind: 'image', path: 'a.png', quickLook: true })), 'image')
+  assert.equal(rendererFor(state({ kind: 'pdf', path: 'a.pdf', quickLook: true })), 'pdf')
+})
+
+test('quickLookOn: macOS only, switch on only', () => {
+  const cases = [['macos', true, true], ['macos', false, false], ['windows', true, false], ['windows', false, false], ['linux', true, false], ['linux', false, false]]
+  for (const [os, on, want] of cases) assert.equal(quickLookOn(os, on), want, `${os} ${on}`)
+})
+
+test('quickLookPx: three buckets', () => {
+  assert.equal(quickLookPx(0, 1), 512)
+  assert.equal(quickLookPx(512, 1), 512)
+  assert.equal(quickLookPx(513, 1), 1024)
+  assert.equal(quickLookPx(800, 2), 2048)
+  assert.equal(quickLookPx(1024, 1), 1024)
+  assert.equal(quickLookPx(3000, 2), 2048)
 })

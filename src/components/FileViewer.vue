@@ -30,9 +30,13 @@ import { useFileCompare } from '@/composables/useFileCompare'
 import { useSaveShortcut } from '@/composables/useSaveShortcut'
 import { useRunsStore } from '@/stores/runs'
 import { useProjectsStore } from '@/stores/projects'
+import { useFeaturesStore } from '@/stores/features'
 import { isAbsolute } from '@/lib/fileLinks'
 import { loadFontPrefs } from '@/lib/appFonts'
-import { classify, opensInPreview, primaryRenderer, rendererFor, textFlavor, LARGE_TEXT_MAX_BYTES, type FileKind } from '@/lib/fileKind'
+import {
+  classify, opensInPreview, primaryRenderer, quickLookOn, rendererFor, textFlavor, LARGE_TEXT_MAX_BYTES, QUICKLOOK_FEATURE, type FileKind,
+} from '@/lib/fileKind'
+import { desktopOs } from '@/lib/terminalApps'
 import { rememberEncoding, rememberedEncoding } from '@/lib/viewerEncoding'
 import { provideFileViewer } from '@/components/fileViewer/context'
 import { useLargeFind } from '@/components/fileViewer/useLargeFind'
@@ -68,6 +72,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const runsStore = useRunsStore()
 const projectsStore = useProjectsStore()
+const features = useFeaturesStore()
 
 // ── Viewer state ──────────────────────────────────────────────────────────
 const curPath = ref('')
@@ -323,8 +328,11 @@ const largeFind = useLargeFind(find, {
   active: computed(() => isLarge.value && !htmlPreview.value),
 })
 
+// Office / iWork files open in Quick Look on macOS while its switch is on.
+const quickLook = computed(() => quickLookOn(desktopOs(navigator.userAgent), features.isOn(QUICKLOOK_FEATURE)))
 const rendererId = computed(() => rendererFor({
   kind: kind.value, path: curPath.value, mode: mode.value, truncated: truncated.value, size: size.value, editing: editing.value,
+  quickLook: quickLook.value,
 }))
 
 provideFileViewer({

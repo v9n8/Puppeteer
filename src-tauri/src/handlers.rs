@@ -393,6 +393,7 @@ macro_rules! register_commands {
             commands::files::range::file_index_lines,
             commands::files::range::file_read_lines,
             commands::files::range::file_search,
+            commands::files::quicklook::quicklook_preview,
             stat_paths,
             write_project_file,
             read_file_base64,

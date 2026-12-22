@@ -23,7 +23,7 @@ after(async () => {
 
 test('every renderer id has an entry, and nothing else does', () => {
   assert.deepEqual(Object.keys(RENDERERS).sort(), [...kinds.RENDERER_IDS].sort())
-  assert.equal(Object.keys(RENDERERS).length, 11)
+  assert.equal(Object.keys(RENDERERS).length, 12)
 })
 
 test('each entry is a lazy component whose chunk loads a component', T, async () => {

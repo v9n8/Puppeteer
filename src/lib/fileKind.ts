@@ -20,6 +20,27 @@ function extOf(path: string): string {
   return base.includes('.') ? base.slice(base.lastIndexOf('.') + 1) : ''
 }
 
+/**
+ * `other` files macOS Quick Look renders (`qlmanage -t`): same list and order as
+ * QUICKLOOK_EXT in src-tauri/src/commands/files_quicklook.rs.
+ */
+export const QUICKLOOK_EXT = [
+  'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'rtf', 'pages', 'numbers', 'key', 'heic',
+  'tiff', 'tif', 'psd', 'ai', 'sketch',
+]
+export const QUICKLOOK_FEATURE = 'files.quicklook'
+
+/** Quick Look previews exist on macOS only, and only with the switch on. */
+export function quickLookOn(os: string, switchOn: boolean): boolean {
+  return os === 'macos' && switchOn
+}
+
+/** Image size asked of Quick Look: a few fixed sizes, so the cache is hit more. */
+export function quickLookPx(cssWidth: number, dpr: number): number {
+  const want = cssWidth * dpr
+  return [512, 1024, 2048].find((px) => px >= want) ?? 2048
+}
+
 export function classify(path: string): FileKind {
   const ext = extOf(path)
   if (IMAGE_EXT.includes(ext)) return 'image'
@@ -45,7 +66,7 @@ export function opensInPreview(path: string): boolean {
   return textFlavor(path) !== null
 }
 
-export const RENDERER_IDS = ['code', 'markdown', 'html', 'csv', 'image', 'video', 'audio', 'pdf', 'fallback', 'too-large', 'large-text'] as const
+export const RENDERER_IDS = ['code', 'markdown', 'html', 'csv', 'image', 'video', 'audio', 'pdf', 'fallback', 'too-large', 'large-text', 'quicklook'] as const
 export type RendererId = (typeof RENDERER_IDS)[number]
 
 /** The renderer a kind is read for: decides whether the viewer reads the text. */
@@ -67,9 +88,12 @@ export interface ViewState {
   /** The whole file's size in bytes (from the text read). */
   size: number
   editing: boolean
+  /** Quick Look is available (macOS, switch on): `quickLookOn`. */
+  quickLook: boolean
 }
 
 export function rendererFor(s: ViewState): RendererId {
+  if (s.kind === 'other' && s.quickLook && QUICKLOOK_EXT.includes(extOf(s.path))) return 'quicklook'
   if (s.kind !== 'text') return primaryRenderer(s.kind)
   const flavor = textFlavor(s.path)
   const preview = s.mode === 'preview'
@@ -95,6 +119,7 @@ const NEXT: Record<RendererId, RendererId | null> = {
   pdf: 'fallback',
   'too-large': 'fallback',
   'large-text': 'too-large',
+  quicklook: 'fallback',
   fallback: null,
 }
 

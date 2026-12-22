@@ -23,6 +23,8 @@
     "previewNotAvailableHint": "Không thể hiển thị loại tệp này ở đây. Hãy mở bằng ứng dụng gốc của nó.",
     "tooLarge": "Tệp quá lớn để xem trước",
     "tooLargeHint": "Tệp này lớn hơn 1 GB. Hãy mở bằng trình soạn thảo ngoài để xem toàn bộ nội dung.",
+    "quicklookLoading": "Đang tạo bản xem trước…",
+    "quicklookFailed": "Quick Look không xem trước được tệp này.",
     "openInVscode": "Mở bằng VS Code",
     "pdfPreview": "Xem trước PDF",
     "loadingPdf": "Đang tải PDF…",

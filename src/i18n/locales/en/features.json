@@ -42,6 +42,7 @@
     "infra_access": "Infrastructure access",
     "remote": "Remote control",
     "usage": "Usage & cost",
+    "files": "File viewer",
     "app": "App"
   },
   "prop": {
@@ -116,6 +117,9 @@
       "stats": "Stats",
       "context_meter": "Context meter",
       "budget_guard": "Budget guardrail"
+    },
+    "files": {
+      "quicklook": "Quick Look preview (Office, Keynote, Pages…) — macOS only"
     },
     "app": {
       "auto_update": "Check for updates and install them when you agree",
