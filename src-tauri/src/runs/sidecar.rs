@@ -115,7 +115,7 @@ pub fn sdk_permission_mode(mode: &str) -> &'static str {
 /// Resolve the Node binary and the sidecar entry script.
 ///
 /// Resolution order for the script: explicit `sidecar_override` setting →
-/// `PUPPETEER_SIDECAR_PATH` env → (debug builds only) repo
+/// `PUPPETEER_SIDECAR_PATH` env (debug only) → (debug only) repo
 /// `<crate>/../sidecar/index.mjs` when `node_modules/` is beside it → bundled
 /// `<resource_dir>/sidecar/index.mjs` → `<crate>/../sidecar/index.mjs`.
 /// See `sidecar_path` for why debug builds skip the bundled copy.
@@ -129,12 +129,12 @@ pub fn resolve_sidecar(
 
 /// Best-effort path to the built-in `puppeteer` MCP server script
 /// (`sidecar-mcp/index.mjs`). Mirrors `resolve_sidecar_script` resolution
-/// (`PUPPETEER_MCP_SIDECAR_PATH` env → bundled resource → dev fallback) but never
+/// (`PUPPETEER_MCP_SIDECAR_PATH` env, debug only → bundled resource → dev fallback) but never
 /// errors: the caller skips injecting the built-in server when the file is
 /// absent, so a missing script degrades gracefully instead of failing a run.
 pub fn resolve_mcp_sidecar_script(app: &AppHandle) -> PathBuf {
-    if let Ok(p) = std::env::var("PUPPETEER_MCP_SIDECAR_PATH") {
-        return PathBuf::from(p);
+    if let Some(p) = super::sidecar_path::dev_env_path("PUPPETEER_MCP_SIDECAR_PATH") {
+        return p;
     }
     let bundled = app
         .path()
@@ -152,12 +152,12 @@ pub fn resolve_mcp_sidecar_script(app: &AppHandle) -> PathBuf {
 
 /// Best-effort path to a sibling built-in MCP server script inside the bundled
 /// `sidecar-mcp/` directory (e.g. `google.mjs`). Same resolution as
-/// [`resolve_mcp_sidecar_script`] (`PUPPETEER_MCP_SIDECAR_DIR` env → bundled resource
+/// [`resolve_mcp_sidecar_script`] (`PUPPETEER_MCP_SIDECAR_DIR` env, debug only → bundled resource
 /// → dev fallback); never errors — callers skip injection when the file is
 /// absent.
 pub fn resolve_mcp_script(app: &AppHandle, filename: &str) -> PathBuf {
-    if let Ok(dir) = std::env::var("PUPPETEER_MCP_SIDECAR_DIR") {
-        return PathBuf::from(dir).join(filename);
+    if let Some(dir) = super::sidecar_path::dev_env_path("PUPPETEER_MCP_SIDECAR_DIR") {
+        return dir.join(filename);
     }
     let bundled = app
         .path()
@@ -216,7 +216,7 @@ fn resolve_sidecar_script(
         .filter(|p| p.exists());
     let script = super::sidecar_path::pick_sidecar_script(
         sidecar_override,
-        std::env::var(env_var).ok().map(PathBuf::from),
+        super::sidecar_path::dev_env_path(env_var),
         bundled,
         &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join(rel_dir),
         cfg!(debug_assertions),
@@ -225,7 +225,7 @@ fn resolve_sidecar_script(
     if !script.exists() {
         return Err(format!(
             "{label} sidecar not found at {}. Ensure the {rel_dir}/ directory is \
-             present, or set the matching path setting / {env_var} env.",
+             present, or set the matching path setting.",
             script.display()
         ));
     }

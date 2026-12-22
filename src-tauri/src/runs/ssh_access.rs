@@ -507,11 +507,11 @@ async fn add_key(app: &AppHandle, _db: &Db, sock_path: &std::path::Path, server_
 }
 
 /// Resolve the puppeteer-askpass helper next to the sidecar shims. Mirrors
-/// `resolve_shim_dir` resolution order: PUPPETEER_SHIM_DIR → bundled resource dir →
+/// `resolve_shim_dir` resolution order: PUPPETEER_SHIM_DIR (debug only) → bundled resource dir →
 /// dev fallback.
 fn resolve_askpass(app: &AppHandle) -> Option<PathBuf> {
-    if let Ok(p) = std::env::var("PUPPETEER_SHIM_DIR") {
-        let cand = PathBuf::from(p).join(agent_core::askpass_name(cfg!(windows)));
+    if let Some(p) = super::sidecar_path::dev_env_path("PUPPETEER_SHIM_DIR") {
+        let cand = p.join(agent_core::askpass_name(cfg!(windows)));
         if cand.exists() {
             return Some(cand);
         }

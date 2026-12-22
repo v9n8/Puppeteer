@@ -122,11 +122,10 @@ pub(crate) fn is_valid_permission_mode(mode: &str) -> bool {
 }
 
 /// Resolve the `sidecar-proxy/` directory holding brokered tool shims. Mirrors
-/// `resolve_sidecar_script`: explicit `PUPPETEER_SHIM_DIR` env → bundled
+/// `resolve_sidecar_script`: `PUPPETEER_SHIM_DIR` env (debug only) → bundled
 /// `<resource_dir>/sidecar-proxy` → dev fallback `<crate>/../sidecar-proxy`.
 pub(crate) fn resolve_shim_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    if let Ok(p) = std::env::var("PUPPETEER_SHIM_DIR") {
-        let p = PathBuf::from(p);
+    if let Some(p) = crate::runs::sidecar_path::dev_env_path("PUPPETEER_SHIM_DIR") {
         if p.exists() {
             return Ok(p);
         }

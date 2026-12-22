@@ -39,6 +39,7 @@ use std::sync::Arc;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     webkit_env::apply();
+    runs::sidecar_path::drop_inherited_env();
     let builder = tauri::Builder::default()
         // MUST be the first plugin: a second launch of the same build hands its
         // args to the running instance and exits, instead of starting a rival
