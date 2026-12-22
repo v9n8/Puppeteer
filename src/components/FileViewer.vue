@@ -32,8 +32,11 @@ import { useRunsStore } from '@/stores/runs'
 import { useProjectsStore } from '@/stores/projects'
 import { isAbsolute } from '@/lib/fileLinks'
 import { loadFontPrefs } from '@/lib/appFonts'
-import { classify, opensInPreview, primaryRenderer, rendererFor, textFlavor, type FileKind } from '@/lib/fileKind'
+import { classify, opensInPreview, primaryRenderer, rendererFor, textFlavor, LARGE_TEXT_MAX_BYTES, type FileKind } from '@/lib/fileKind'
+import { rememberEncoding, rememberedEncoding } from '@/lib/viewerEncoding'
 import { provideFileViewer } from '@/components/fileViewer/context'
+import { useLargeFind } from '@/components/fileViewer/useLargeFind'
+import EncodingMenu from '@/components/fileViewer/EncodingMenu.vue'
 import { useZoomPan, ZOOM_MIN, ZOOM_MAX } from '@/components/fileViewer/useZoomPan'
 import { RENDERERS } from '@/components/fileViewer/registry'
 import RendererHost from '@/components/fileViewer/RendererHost.vue'
@@ -75,7 +78,13 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 const reloading = ref(false)
 const kind = ref<FileKind>('text')
-const { changedOnDisk, clearDiskChange } = useDiskChange(() => (classify(props.path) === 'text' ? props : null), { content, truncated, loading, reloading, error })
+// Whole file size, and the encoding picker: the user's choice (null = detected), what is shown, what detection picked.
+const size = ref(0)
+const encodingChoice = ref<string | null>(null)
+const encodingInUse = ref('')
+const encodingDetected = ref('')
+// Past the 2 MiB read but paged from disk (large-text renderer): read-only, Tail instead of the disk watch.
+const isLarge = computed(() => truncated.value && size.value <= LARGE_TEXT_MAX_BYTES)
 const assetUrl = ref('')
 const absPath = ref('')
 // The code renderer's rows root: Quote reads the selected lines from it.
@@ -96,6 +105,14 @@ const previewable = computed(() => textFlavor(curPath.value) !== null)
 const mode = ref<'code' | 'preview'>('code')
 // The HTML preview is an iframe: out of reach of font size, search and selection.
 const htmlPreview = computed(() => isHtml.value && mode.value === 'preview')
+// Below htmlPreview: the watch is immediate and its getter reads it. It waits for
+// the path's first read (`readPath`): only then is the size known, so a large file
+// (Tail polls it instead) never starts the watch.
+const readPath = ref('')
+const { changedOnDisk, clearDiskChange } = useDiskChange(
+  () => (classify(props.path) === 'text' && readPath.value === props.path && !(isLarge.value && !htmlPreview.value) ? props : null),
+  { content, truncated, loading, reloading, error, encoding: encodingChoice },
+)
 
 // ── Inline editing (text / markdown only) ───────────────────────────────────
 // Only plain-text/markdown files that loaded fully (not truncated, no error)
@@ -199,6 +216,11 @@ async function load() {
   error.value = null
   content.value = ''
   truncated.value = false
+  size.value = 0
+  readPath.value = ''
+  encodingInUse.value = ''
+  encodingDetected.value = ''
+  encodingChoice.value = rememberedEncoding(encodingKey())
   assetUrl.value = ''
   resetZoom()
   editing.value = false
@@ -219,12 +241,12 @@ async function load() {
 
   loading.value = true
   try {
-    const res = await runsStore.readProjectFile(projPath, path)
+    const res = await runsStore.readProjectFile(projPath, path, encodingChoice.value)
     curPath.value = res.path
-    truncated.value = res.truncated
-    // Never render a partial view for oversized files — the "too large" notice
-    // plus an external-editor button replaces the misleadingly incomplete text.
-    content.value = res.truncated ? '' : res.content
+    // Never render a partial view for oversized files — the large-text view
+    // (or the "too large" notice) replaces the misleadingly incomplete text.
+    showRead(res)
+    readPath.value = path
     clearDiskChange()
   } catch (e) {
     error.value = String(e)
@@ -232,6 +254,26 @@ async function load() {
     loading.value = false
   }
   if (!error.value && curLine.value) scrollLine.value = curLine.value
+}
+
+function showRead(res: Awaited<ReturnType<typeof runsStore.readProjectFile>>) {
+  truncated.value = res.truncated
+  size.value = res.size ?? 0
+  encodingInUse.value = res.encoding ?? ''
+  encodingDetected.value = res.detected ?? res.encoding ?? ''
+  content.value = res.truncated ? '' : res.content
+}
+
+/** The picker's choice is remembered per file for the session. */
+function encodingKey(): string {
+  return `${props.projectPath}\n${props.path}`
+}
+
+function chooseEncoding(name: string | null) {
+  rememberEncoding(encodingKey(), name)
+  encodingChoice.value = name
+  // The large-text renderer re-indexes on its own when the choice changes.
+  if (!isLarge.value) void reload()
 }
 
 function onOpenInApp() {
@@ -263,10 +305,9 @@ async function reload() {
   // Re-point the iframe at a fresh URL so the preview picks up the new content.
   if (isHtml.value) assetUrl.value = pageUrl(absPath.value)
   try {
-    const res = await runsStore.readProjectFile(projPath, path)
+    const res = await runsStore.readProjectFile(projPath, path, encodingChoice.value)
     curPath.value = res.path
-    truncated.value = res.truncated
-    content.value = res.truncated ? '' : res.content
+    showRead(res)
     clearDiskChange()
   } catch (e) {
     error.value = String(e)
@@ -275,8 +316,15 @@ async function reload() {
   }
 }
 
+// ⌘F in a large file searches the backend (only the rows in view are in the DOM).
+const find = usePageFind(viewerBodyEl)
+const largeFind = useLargeFind(find, {
+  projectPath: computed(() => props.projectPath), path: curPath, encoding: encodingChoice,
+  active: computed(() => isLarge.value && !htmlPreview.value),
+})
+
 const rendererId = computed(() => rendererFor({
-  kind: kind.value, path: curPath.value, mode: mode.value, truncated: truncated.value, editing: editing.value,
+  kind: kind.value, path: curPath.value, mode: mode.value, truncated: truncated.value, size: size.value, editing: editing.value,
 }))
 
 provideFileViewer({
@@ -285,6 +333,7 @@ provideFileViewer({
   curPath, absPath, assetUrl, content, curLine, mode, fontSize, loadSeq, projectFileSet, viewerBodyEl,
   zoom: zoomPan,
   editing, editContent, saveError, codeEl, scrollLine,
+  size, encodingChoice, encodingInUse, encodingDetected, largeFind,
   openFile: (path, line) => emit('open-file', path, line),
   openUrl: (url) => emit('open-url', url),
   openInApp: onOpenInApp,
@@ -348,8 +397,8 @@ function selectedLines(): QuoteSource['lines'] {
 watch(() => [props.projectPath, props.path], () => selectionSurface.dismiss())
 
 // ── In-page search (Cmd/Ctrl+F) ─────────────────────────────────────────────
-// Full-document find across the rendered body (markdown preview or raw source).
-const find = usePageFind(viewerBodyEl)
+// Full-document find across the rendered body (markdown preview or raw source);
+// `find` is created above, next to the large-file find that shares its state.
 const { enabled: searchEnabled, open: searchOpen, openFind: openSearch, closeFind: closeSearch } = find
 
 // Content or view mode changed while search is open — recompute against the new
@@ -392,7 +441,12 @@ watch(() => [props.projectPath, props.path, props.line], () => {
 })
 
 const fc = useFileCompare(computed(() => props.projectPath), curPath, editing, () => props.path, loading)
-const canSearch = computed(() => !!content.value && !htmlPreview.value && searchEnabled.value)
+const canSearch = computed(() => (!!content.value || isLarge.value) && !htmlPreview.value && searchEnabled.value)
+const findNote = computed(() => {
+  if (!isLarge.value) return undefined
+  if (largeFind.error.value) return largeFind.error.value
+  return largeFind.capped.value ? t('files.viewer.searchCapped', { n: largeFind.count.value }) : undefined
+})
 const { shortcutLabel } = useSaveShortcut(editing, saveEdit, viewerBodyEl)
 
 defineExpose({ onRevealInFolder, onOpenInApp })
@@ -415,7 +469,7 @@ defineExpose({ onRevealInFolder, onOpenInApp })
         ]"
       />
       <!-- Font size controls -->
-      <div v-if="content && !htmlPreview" class="flex items-center rounded-md border border-border overflow-hidden shrink-0">
+      <div v-if="(content || isLarge) && !htmlPreview" class="flex items-center rounded-md border border-border overflow-hidden shrink-0">
         <button
           class="flex items-center justify-center h-7 w-7 text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default"
           :title="t('files.viewer.smallerFont')"
@@ -488,8 +542,16 @@ defineExpose({ onRevealInFolder, onOpenInApp })
       >
         <Search class="h-3.5 w-3.5" />
       </Button>
-      <!-- Reload the file's latest content from disk -->
-      <ViewerReloadButton v-if="kind === 'text'" :changed="changedOnDisk" :dirty="dirty" :reloading="reloading" @reload="reload" />
+      <!-- Encoding picker: Auto (detected) or a chosen one, for the raw text and large files -->
+      <EncodingMenu
+        v-if="kind === 'text' && !loading && !error && !editing && !htmlPreview && (content || isLarge)"
+        :in-use="encodingInUse"
+        :detected="encodingDetected"
+        :choice="encodingChoice"
+        @choose="chooseEncoding"
+      />
+      <!-- Reload the file's latest content from disk (a large file follows it with Tail instead) -->
+      <ViewerReloadButton v-if="kind === 'text' && !isLarge" :changed="changedOnDisk" :dirty="dirty" :reloading="reloading" @reload="reload" />
       <!-- Edit toggle (text / markdown files only) -->
       <Button
         v-if="editable && !editing"
@@ -533,9 +595,12 @@ defineExpose({ onRevealInFolder, onOpenInApp })
 
     <!-- Zero-height anchor right under the toolbar, so the floating bars never cover it when it wraps -->
     <div v-if="searchOpen || (fc.pickerOpen.value && fc.kind.value)" class="relative z-20 h-0 shrink-0">
+      <!-- Keyed: FindBar reads the find's refs once, at setup -->
       <FindBar
         v-if="searchOpen"
-        :find="find"
+        :key="isLarge ? 'large' : 'page'"
+        :find="isLarge ? largeFind : find"
+        :note="findNote"
         :placeholder="t('files.viewer.searchPlaceholder')"
         class="absolute top-2 right-4"
       />

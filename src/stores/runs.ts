@@ -198,6 +198,11 @@ export interface FileContent {
   path: string
   content: string
   truncated: boolean
+  /** Encoding used / detected (WHATWG names), whole file size in bytes. */
+  encoding?: string
+  bom?: boolean
+  detected?: string
+  size?: number
 }
 
 export interface DirEntry {
@@ -683,8 +688,9 @@ export const useRunsStore = defineStore('runs', () => {
     return invoke<ProjectEntry[]>('list_project_files', { projectPath: project_path })
   }
 
-  async function readProjectFile(project_path: string, file_path: string): Promise<FileContent> {
-    return invoke<FileContent>('read_project_file', { projectPath: project_path, filePath: file_path })
+  // `encoding`: the picker's choice; left out for detection.
+  async function readProjectFile(project_path: string, file_path: string, encoding?: string | null): Promise<FileContent> {
+    return invoke<FileContent>('read_project_file', { projectPath: project_path, filePath: file_path, ...(encoding ? { encoding } : {}) })
   }
 
   // Which of `paths` (absolute, or relative to the project) name a file the

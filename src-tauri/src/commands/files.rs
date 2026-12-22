@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 pub(crate) mod worktrees;
 #[path = "files_encoding.rs"]
 pub(crate) mod encoding;
+#[path = "files_range.rs"]
+pub(crate) mod range;
 use worktrees::WorkTrees;
 
 /// Hard ceiling so huge repos can't flood the IPC channel or the picker.
@@ -55,6 +57,10 @@ pub struct FileContent {
     pub encoding: String,
     /// True when the file starts with a byte-order mark (left out of `content`).
     pub bom: bool,
+    /// What detection picked (the picker's "Auto"); differs when one was chosen.
+    pub detected: String,
+    /// Whole file length: a cut file up to 1 GiB opens in the large-text view.
+    pub size: u64,
 }
 
 /// Read a file referenced by the AI (tool call or prose mention) so the UI can
@@ -66,8 +72,9 @@ pub struct FileContent {
 pub async fn read_project_file(
     project_path: String,
     file_path: String,
+    encoding: Option<String>,
 ) -> Result<FileContent, String> {
-    tokio::task::spawn_blocking(move || read_within(&project_path, &file_path))
+    tokio::task::spawn_blocking(move || read_as(&project_path, &file_path, encoding.as_deref()))
         .await
         .map_err(|e| format!("join error: {e}"))?
 }
@@ -188,7 +195,14 @@ pub(crate) fn resolve_readable(root: &Path, file_path: &str, trees: &WorkTrees) 
     Ok(canonical)
 }
 
+#[cfg(test)]
 fn read_within(project_path: &str, file_path: &str) -> Result<FileContent, String> {
+    read_as(project_path, file_path, None)
+}
+
+/// `encoding`: the picker's choice (WHATWG label); `None` detects it.
+fn read_as(project_path: &str, file_path: &str, encoding: Option<&str>) -> Result<FileContent, String> {
+    let forced = encoding::choosable(encoding)?;
     let root = Path::new(project_path)
         .canonicalize()
         .map_err(|e| format!("invalid project path: {e}"))?;
@@ -197,7 +211,7 @@ fn read_within(project_path: &str, file_path: &str) -> Result<FileContent, Strin
         return Err(format!("{file_path} is a directory, not a file"));
     }
 
-    let text = encoding::read_preview(&canonical, file_path, MAX_FILE_BYTES)?;
+    let text = encoding::read_preview(&canonical, file_path, MAX_FILE_BYTES, forced)?;
 
     // Display path relative to the root when possible, else the original input.
     let rel = canonical
@@ -205,8 +219,8 @@ fn read_within(project_path: &str, file_path: &str) -> Result<FileContent, Strin
         .map(|p| p.to_string_lossy().replace('\\', "/"))
         .unwrap_or_else(|_| file_path.to_string());
 
-    let encoding::Preview { content, truncated, encoding: enc, bom } = text;
-    Ok(FileContent { path: rel, content, truncated, encoding: enc.to_string(), bom })
+    let encoding::Preview { content, truncated, encoding: enc, detected, bom, size } = text;
+    Ok(FileContent { path: rel, content, truncated, encoding: enc.to_string(), bom, detected: detected.to_string(), size })
 }
 
 /// Overwrite a project text file with new contents from the in-app editor.

@@ -16,6 +16,8 @@ export interface DiskChangeView {
   loading: Ref<boolean>
   reloading: Ref<boolean>
   error: Ref<string | null>
+  /** The encoding the viewer chose: the re-read uses it, so a choice never reads as a change. */
+  encoding?: Ref<string | null>
 }
 
 /** `file()` returns null when nothing should be watched (no file, or not a text file). */
@@ -64,7 +66,7 @@ export function useDiskChange(file: () => { projectPath: string; path: string } 
     const f = file()
     if (!f || view.loading.value || view.reloading.value || view.error.value) return
     const seq = checkSeq
-    const read = await runsStore.readProjectFile(f.projectPath, f.path).catch(() => null)
+    const read = await runsStore.readProjectFile(f.projectPath, f.path, view.encoding?.value).catch(() => null)
     if (disposed || seq !== checkSeq || view.loading.value || view.reloading.value) return
     const shown = { content: view.content.value, truncated: view.truncated.value }
     changedOnDisk.value = nextChangedFlag(changedOnDisk.value, shown, read, trigger)

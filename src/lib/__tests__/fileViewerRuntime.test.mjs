@@ -393,7 +393,8 @@ test('error: a binary read error shows the message and the same two buttons', T,
 })
 
 test('too large: no partial text; Open in VS Code and Reveal; an HTML preview still shows its iframe', T, async () => {
-  const m = await mount({ path: 'logs/big.log' }, { files: { 'logs/big.log': { content: 'partial', truncated: true } } })
+  // Past 1 GiB: a smaller cut file opens in the large-text view (fileViewerLargeRuntime.test.mjs).
+  const m = await mount({ path: 'logs/big.log' }, { files: { 'logs/big.log': { content: 'partial', truncated: true, size: 2 ** 31 } } })
   assert.equal(m.rows().length, 0)
   assert.match(m.text(), new RegExp(`${L.tooLarge}`))
   assert.ok(!m.text().includes('partial'))
@@ -403,7 +404,7 @@ test('too large: no partial text; Open in VS Code and Reveal; an HTML preview st
   assert.deepEqual(m.calls('open_in_vscode').map((c) => c.args), [{ path: `${PROJECT}/logs/big.log`, file: null }])
   assert.equal(m.calls('plugin:opener|reveal_item_in_dir').length, 1)
   m.unmount()
-  const html = await mount({ path: 'big.html' }, { files: { 'big.html': { content: '<p>', truncated: true } } })
+  const html = await mount({ path: 'big.html' }, { files: { 'big.html': { content: '<p>', truncated: true, size: 2 ** 31 } } })
   assert.equal(html.byTag('iframe').length, 1)
   await html.click(html.button(L.raw))
   assert.match(html.text(), new RegExp(L.tooLarge))

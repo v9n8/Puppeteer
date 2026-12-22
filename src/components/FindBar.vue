@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The floating ⌘F bar for a usePageFind area: query, match case, `n/N`,
 // previous / next, close. Enter / Shift+Enter step, Esc closes. The host places
-// it (and shows it only while `find.open`).
+// it (and shows it only while `find.open`). `note`: one muted line under the
+// bar (the large-file find's "first N matches" notice).
 import { useI18n } from 'vue-i18n'
 import { CaseSensitive, ChevronDown, ChevronUp, Search, X } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
@@ -11,6 +12,7 @@ import type { PageFind } from '@/composables/usePageFind'
 const props = defineProps<{
   find: PageFind
   placeholder?: string
+  note?: string
 }>()
 
 const { t } = useI18n()
@@ -21,7 +23,7 @@ const { query, caseSensitive, count, current, inputEl } = props.find
 
 <template>
   <div
-    class="flex items-center gap-1 rounded-md border border-border bg-card px-1.5 py-1 shadow-lg shadow-black/30"
+    class="flex flex-wrap items-center gap-1 rounded-md border border-border bg-card px-1.5 py-1 shadow-lg shadow-black/30"
   >
     <Search class="h-3.5 w-3.5 text-foreground/40 shrink-0" />
     <input
@@ -81,6 +83,7 @@ const { query, caseSensitive, count, current, inputEl } = props.find
     >
       <X class="h-3.5 w-3.5" />
     </Button>
+    <p v-if="note" class="basis-full px-1 text-2xs text-muted-foreground">{{ note }}</p>
   </div>
 </template>
 

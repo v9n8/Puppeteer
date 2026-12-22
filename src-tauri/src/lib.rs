@@ -264,6 +264,7 @@ pub fn run() {
             mcp_discovery::commands::start(app.handle());
             app.manage(FileTreeWatchers::default());
             app.manage(commands::file_viewer_watcher::FileViewerWatchers::default());
+            app.manage(commands::files::range::LargeTextCache::default());
             // One warm translation sidecar, shared by the UI and the Inbox API.
             let translate_state = TranslateState::default();
             app.manage(translate_state.clone());

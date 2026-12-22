@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  classify, textFlavor, opensInPreview, primaryRenderer, rendererFor, nextRenderer, resolveRenderer, RENDERER_IDS,
+  classify, textFlavor, opensInPreview, primaryRenderer, rendererFor, nextRenderer, resolveRenderer, RENDERER_IDS, LARGE_TEXT_MAX_BYTES,
 } from '../fileKind.ts'
 
 const IMAGE = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif', 'apng']
@@ -56,7 +56,8 @@ test('primaryRenderer: one renderer per kind', () => {
   )
 })
 
-const state = (over) => ({ kind: 'text', path: 'a.ts', mode: 'code', truncated: false, editing: false, ...over })
+const GIB = 2 ** 30
+const state = (over) => ({ kind: 'text', path: 'a.ts', mode: 'code', truncated: false, size: 10, editing: false, ...over })
 
 test('rendererFor: the viewer\'s branch order', () => {
   const cases = [
@@ -70,9 +71,15 @@ test('rendererFor: the viewer\'s branch order', () => {
     [{ path: 'a.html', mode: 'preview' }, 'html'],
     // An HTML preview renders the file from disk, so it shows even when the text was too large.
     [{ path: 'a.html', mode: 'preview', truncated: true }, 'html'],
-    [{ path: 'a.html', mode: 'code', truncated: true }, 'too-large'],
-    [{ path: 'a.ts', truncated: true }, 'too-large'],
-    [{ path: 'a.md', mode: 'preview', truncated: true }, 'too-large'],
+    [{ path: 'a.html', mode: 'preview', truncated: true, size: 3 * 1024 * 1024 }, 'html'],
+    // Past the 2 MiB read: paged (large text) up to 1 GiB, the "too large" screen past it.
+    [{ path: 'a.html', mode: 'code', truncated: true, size: GIB + 1 }, 'too-large'],
+    [{ path: 'a.ts', truncated: true, size: GIB + 1 }, 'too-large'],
+    [{ path: 'a.md', mode: 'preview', truncated: true, size: GIB + 1 }, 'too-large'],
+    [{ path: 'a.log', truncated: true, size: 3 * 1024 * 1024 }, 'large-text'],
+    [{ path: 'a.log', truncated: true, size: GIB }, 'large-text'],
+    [{ path: 'a.md', mode: 'preview', truncated: true, size: 300 * 1024 * 1024 }, 'large-text'],
+    [{ path: 'a.html', mode: 'code', truncated: true, size: 5 * 1024 * 1024 }, 'large-text'],
     [{ path: 'a.md', editing: true }, 'code'],
     [{ path: 'a.csv', mode: 'preview', editing: true }, 'code'],
     [{ path: 'a.csv', mode: 'preview' }, 'csv'],
@@ -91,9 +98,10 @@ test('nextRenderer: rendered views fall back to the source, everything else to t
   assert.deepEqual(chain, {
     code: 'fallback', markdown: 'code', html: 'code', csv: 'code',
     image: 'fallback', video: 'fallback', audio: 'fallback', pdf: 'fallback',
-    fallback: null, 'too-large': 'fallback',
+    fallback: null, 'too-large': 'fallback', 'large-text': 'too-large',
   })
-  assert.deepEqual([...RENDERER_IDS].sort(), ['audio', 'code', 'csv', 'fallback', 'html', 'image', 'markdown', 'pdf', 'too-large', 'video'])
+  assert.deepEqual([...RENDERER_IDS].sort(), ['audio', 'code', 'csv', 'fallback', 'html', 'image', 'large-text', 'markdown', 'pdf', 'too-large', 'video'])
+  assert.equal(LARGE_TEXT_MAX_BYTES, GIB)
 })
 
 test('resolveRenderer: walks the chain past failed ids; null when nothing is left', () => {

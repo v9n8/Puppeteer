@@ -3,6 +3,7 @@
 // it owns through this context, so adding a renderer never widens the shell.
 import { inject, provide, type InjectionKey, type Ref } from 'vue'
 import type { ZoomPan } from './useZoomPan'
+import type { LargeFind } from './useLargeFind'
 
 export interface FileViewerContext {
   projectPath: Readonly<Ref<string>>
@@ -30,6 +31,15 @@ export interface FileViewerContext {
   codeEl: Ref<HTMLElement | null>
   /** A line to scroll to once the rows are shown; the code renderer clears it. */
   scrollLine: Ref<number | null>
+  /** The whole file's size in bytes. */
+  size: Readonly<Ref<number>>
+  /** The picker's encoding for this file; null = detected. */
+  encodingChoice: Readonly<Ref<string | null>>
+  /** Encoding the text is shown in / detection's pick; the large-text renderer sets them from its index. */
+  encodingInUse: Ref<string>
+  encodingDetected: Ref<string>
+  /** Find in a large file (backend search); the large-text renderer scrolls to its target. */
+  largeFind: LargeFind
   openFile: (path: string, line: number | null) => void
   openUrl: (url: string) => void
   openInApp: () => void

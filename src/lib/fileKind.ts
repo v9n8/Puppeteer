@@ -45,7 +45,7 @@ export function opensInPreview(path: string): boolean {
   return textFlavor(path) !== null
 }
 
-export const RENDERER_IDS = ['code', 'markdown', 'html', 'csv', 'image', 'video', 'audio', 'pdf', 'fallback', 'too-large'] as const
+export const RENDERER_IDS = ['code', 'markdown', 'html', 'csv', 'image', 'video', 'audio', 'pdf', 'fallback', 'too-large', 'large-text'] as const
 export type RendererId = (typeof RENDERER_IDS)[number]
 
 /** The renderer a kind is read for: decides whether the viewer reads the text. */
@@ -55,12 +55,17 @@ export function primaryRenderer(kind: FileKind): RendererId {
   return kind
 }
 
+/** Text files up to this size open in the large-text view; larger ones show the "too large" screen. */
+export const LARGE_TEXT_MAX_BYTES = 2 ** 30
+
 export interface ViewState {
   kind: FileKind
   /** The path the backend resolved: its flavor decides the rendered view. */
   path: string
   mode: 'code' | 'preview'
   truncated: boolean
+  /** The whole file's size in bytes (from the text read). */
+  size: number
   editing: boolean
 }
 
@@ -70,7 +75,8 @@ export function rendererFor(s: ViewState): RendererId {
   const preview = s.mode === 'preview'
   // The HTML preview renders the file from disk, so it shows even when the text was too large.
   if (flavor === 'html' && preview) return 'html'
-  if (s.truncated) return 'too-large'
+  // Past the 2 MiB read: paged from disk up to 1 GiB.
+  if (s.truncated) return s.size <= LARGE_TEXT_MAX_BYTES ? 'large-text' : 'too-large'
   // The editor is a textarea over the raw source, inside the code renderer.
   if (s.editing) return 'code'
   if (flavor === 'csv' && preview) return 'csv'
@@ -88,6 +94,7 @@ const NEXT: Record<RendererId, RendererId | null> = {
   audio: 'fallback',
   pdf: 'fallback',
   'too-large': 'fallback',
+  'large-text': 'too-large',
   fallback: null,
 }
 

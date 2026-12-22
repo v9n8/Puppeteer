@@ -22,7 +22,7 @@
     "previewNotAvailable": "Preview not available",
     "previewNotAvailableHint": "This file type can't be shown here. Open it in its native app instead.",
     "tooLarge": "File too large to preview",
-    "tooLargeHint": "This file is larger than 2 MB. Open it in an external editor to view the full contents.",
+    "tooLargeHint": "This file is larger than 1 GB. Open it in an external editor to view the full contents.",
     "openInVscode": "Open in VS Code",
     "pdfPreview": "PDF preview",
     "loadingPdf": "Loading PDF…",
@@ -34,7 +34,15 @@
     "unpin": "Unpin (float only while focused)",
     "dockBackTip": "Back to main window: show this file as a tab of its Session",
     "dockFailed": "Could not move this file back to the main window",
-    "saveChangesShortcut": "Save changes ({key})"
+    "saveChangesShortcut": "Save changes ({key})",
+    "tail": "Follow end",
+    "largeInfo": "{lines} lines · {size} · read-only",
+    "encoding": "Encoding",
+    "encodingAuto": "Auto ({name})",
+    "lineCut": "Line too long, cut",
+    "searchCapped": "Showing the first {n} matches",
+    "tailError": "Can't read the file, retrying",
+    "readError": "Can't read these lines"
   },
   "tree": {
     "explorer": "Explorer",

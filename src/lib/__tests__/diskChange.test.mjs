@@ -129,18 +129,18 @@ beforeEach(() => {
       return () => { unlistened++; handlers.delete(name) }
     },
     runs: {
-      readProjectFile: (projectPath, filePath) => {
+      readProjectFile: (projectPath, filePath, encoding) => {
         const d = deferred()
-        reads.push({ args: [projectPath, filePath], resolve: d.resolve })
+        reads.push({ args: encoding === undefined ? [projectPath, filePath] : [projectPath, filePath, encoding], resolve: d.resolve })
         return d.promise.then((r) => (r instanceof Error ? Promise.reject(r) : r))
       },
     },
   }
 })
 
-function mount(initial = { projectPath: '/p', path: 'a.md' }) {
+function mount(initial = { projectPath: '/p', path: 'a.md' }, extra = {}) {
   const file = ref(initial)
-  const view = { content: ref('a'), truncated: ref(false), loading: ref(false), reloading: ref(false), error: ref(null) }
+  const view = { content: ref('a'), truncated: ref(false), loading: ref(false), reloading: ref(false), error: ref(null), ...extra }
   const scope = effectScope()
   const api = scope.run(() => useDiskChange(() => file.value, view))
   return { file, view, scope, api }
@@ -168,6 +168,19 @@ test('a change event for the open file re-reads it and flags different text', as
   reads[0].resolve({ content: 'b', truncated: false })
   await flush()
   assert.equal(api.changedOnDisk.value, true)
+})
+
+test('the re-read uses the chosen encoding', async () => {
+  const encoding = ref('Shift_JIS')
+  const { api } = mount(undefined, { encoding })
+  await flush()
+  changed('/canon/a.md')
+  encoding.value = null
+  focus()
+  assert.deepEqual(reads.map((r) => r.args), [['/p', 'a.md', 'Shift_JIS'], ['/p', 'a.md', null]])
+  reads[0].resolve({ content: 'a', truncated: false })
+  await flush()
+  assert.equal(api.changedOnDisk.value, false)
 })
 
 test('a change event for another file does not read anything', async () => {

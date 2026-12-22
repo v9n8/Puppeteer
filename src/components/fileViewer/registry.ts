@@ -21,4 +21,5 @@ export const RENDERERS: Record<RendererId, RendererEntry> = {
   pdf: { component: defineAsyncComponent(() => import('./renderers/PdfRenderer.vue')), needsContent: false },
   fallback: { component: defineAsyncComponent(() => import('./renderers/FallbackRenderer.vue')), needsContent: false },
   'too-large': { component: defineAsyncComponent(() => import('./renderers/TooLargeRenderer.vue')), needsContent: false },
+  'large-text': { component: defineAsyncComponent(() => import('./renderers/LargeTextRenderer.vue')), needsContent: false },
 }
