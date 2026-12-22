@@ -129,7 +129,7 @@ async function remove(row: AccountRow) {
     login.clear(row.kind, row.id)
     toast.success(t('settings.github.accountDeleted'))
   } catch (e) {
-    toast.error(String(e))
+    toast.error(backendErrorText(e, t))
   }
 }
 

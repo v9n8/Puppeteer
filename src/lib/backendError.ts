@@ -28,6 +28,7 @@ export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
   codex_cli_missing: { key: 'errors.codexCliMissing' },
   codex_cli_override_missing: { key: 'errors.codexCliOverrideMissing' },
   codex_npm_incomplete: { key: 'errors.codexNpmIncomplete' },
+  codex_account_in_use: { key: 'errors.codexAccountInUse' },
   claude_cli_missing: { key: 'errors.claudeCliMissing' },
   claude_cli_override_missing: { key: 'errors.claudeCliOverrideMissing' },
   git_bash_missing: { key: 'errors.gitBashMissing' },

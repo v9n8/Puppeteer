@@ -22,6 +22,14 @@ test('a coded error gives its message key', () => {
   )
 })
 
+test('a Codex account in use gives its message key, in both languages', () => {
+  assert.equal(
+    backendErrorText('codex_account_in_use: A running session uses this Codex account. Stop it, then delete the account.', t),
+    'errors.codexAccountInUse',
+  )
+  for (const lang of ['en', 'vi']) assert.ok(messages(lang).codexAccountInUse, lang)
+})
+
 test('a missing Git Bash gives its message key, in both languages', () => {
   assert.equal(
     backendErrorMessage('git_bash_missing: Git Bash was not found. Install Git for Windows or set CLAUDE_CODE_GIT_BASH_PATH.', t),
@@ -81,6 +89,7 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/commands/runs/session_selection.rs',
     'src-tauri/src/runs/git_bash.rs',
     'src-tauri/src/runs/codex_bin.rs',
+    'src-tauri/src/commands/codex_accounts/delete.rs',
     'src-tauri/src/runs/claude_bin.rs',
     'src-tauri/src/commands/translate_fallback.rs',
   ].map(read).join('\n')

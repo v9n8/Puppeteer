@@ -44,7 +44,7 @@ pub enum Engine {
 
 impl Engine {
     /// The account the live process was spawned on.
-    fn spawned_with(self, handles: &RunHandles) -> Option<&str> {
+    pub(crate) fn spawned_with(self, handles: &RunHandles) -> Option<&str> {
         match self {
             Engine::Claude => handles.claude_account_id.as_deref(),
             Engine::Codex => handles.codex_account_id.as_deref(),

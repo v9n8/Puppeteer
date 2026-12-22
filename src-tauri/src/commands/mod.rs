@@ -1,4 +1,5 @@
 pub mod account_balance;
+pub(crate) mod account_delete;
 pub mod accounts_sync;
 pub mod agents_block;
 pub mod app_menu;

@@ -1,0 +1,135 @@
+//! Deleting a Codex account. A live run on it refuses the delete; a signed-in
+//! account is signed out first (`codex logout`), so its login does not outlive
+//! it. The home is moved aside before the row goes and removed after, so a
+//! crash leaves either the whole account or an id-named `.trash-<id>` folder,
+//! never a row without its home or an anonymous home without a row.
+
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::Duration;
+
+use super::{codex_command, delete_account_row, login_session};
+use crate::commands::account_delete::{ensure_not_running, retry_io, FS_GAP, FS_TRIES};
+use crate::commands::cli_login::TreeGuard;
+use crate::db::Db;
+use crate::runs::account_switch::Engine;
+use crate::runs::RunRegistry;
+
+const ACCOUNT_IN_USE: &str =
+    "codex_account_in_use: A running session uses this Codex account. Stop it, then delete the account.";
+
+/// `codex logout` only removes the stored login; past this the delete goes on.
+const LOGOUT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The body of `delete_codex_account`. The run check comes first, so a refused
+/// delete changes nothing, not even a login in flight.
+pub(super) async fn delete_inner(db: &Db, registry: &RunRegistry, root: &Path, id: &str) -> Result<(), String> {
+    ensure_not_running(registry, Engine::Codex, id, ACCOUNT_IN_USE).await?;
+    if let Some(session) = login_session(id) {
+        session.notify_one();
+    }
+    remove_account(db, root, id, LOGOUT_TIMEOUT).await
+}
+
+/// What deleting the account does to its home.
+#[derive(Debug, PartialEq)]
+struct Plan {
+    /// Run `codex logout` under the home first.
+    logout: bool,
+    /// Move the home here before the row goes.
+    trash: Option<PathBuf>,
+}
+
+/// Only a home that is a folder of `root` is touched, so a tampered row can't
+/// point the delete (or a logout) anywhere else.
+fn plan(root: &Path, home: &Path, id: &str, has_auth: bool) -> Plan {
+    let managed = home.parent() == Some(root);
+    Plan {
+        logout: managed && has_auth,
+        trash: managed.then(|| root.join(format!(".trash-{id}"))),
+    }
+}
+
+/// Sign out, move the home aside, delete the row, then remove the home. When
+/// the row can't go, the home is moved back and the account stays whole.
+async fn remove_account(db: &Db, root: &Path, id: &str, logout_timeout: Duration) -> Result<(), String> {
+    let home: Option<String> = sqlx::query_scalar("SELECT home_dir FROM codex_accounts WHERE id = ?")
+        .bind(id)
+        .fetch_optional(db)
+        .await
+        .map_err(|e| e.to_string())?;
+    let Some(home) = home.map(PathBuf::from) else {
+        return delete_account_row(db, id).await;
+    };
+    let plan = plan(root, &home, id, home.join("auth.json").is_file());
+    if plan.logout {
+        logout_best_effort(db, &home, id, logout_timeout).await;
+    }
+    let trash = match plan.trash {
+        Some(trash) if home.is_dir() => {
+            // Not followed: the shared entries are links, so `~/.codex` is untouched.
+            retry_io(FS_TRIES, FS_GAP, || std::fs::rename(&home, &trash))
+                .await
+                .map_err(|e| format!("{}: {e}", home.display()))?;
+            Some(trash)
+        }
+        _ => None,
+    };
+    if let Err(e) = delete_account_row(db, id).await {
+        if let Some(trash) = &trash {
+            if let Err(restore) = retry_io(FS_TRIES, FS_GAP, || std::fs::rename(trash, &home)).await {
+                tracing::warn!(event = "codex_account_restore_failed", account = %id, error = %restore);
+            }
+        }
+        return Err(e);
+    }
+    if let Some(trash) = trash {
+        // The account is gone already; what is left keeps its id in the name.
+        if let Err(e) = retry_io(FS_TRIES, FS_GAP, || std::fs::remove_dir_all(&trash)).await {
+            tracing::warn!(event = "codex_account_trash_failed", account = %id, error = %e);
+        }
+    }
+    Ok(())
+}
+
+/// `codex logout` under the account's home. Never fails the delete: a missing
+/// CLI, an error or a hang is only logged, without the CLI's output (it could
+/// quote the login).
+async fn logout_best_effort(db: &Db, home: &Path, id: &str, timeout: Duration) {
+    let mut cmd = match codex_command(db, Some(&home.to_string_lossy())).await {
+        Ok(cmd) => cmd,
+        Err(e) => {
+            tracing::warn!(event = "codex_account_logout_failed", account = %id, error = %e);
+            return;
+        }
+    };
+    cmd.arg("logout")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    let mut child = match cmd.spawn() {
+        Ok(child) => child,
+        Err(e) => {
+            tracing::warn!(event = "codex_account_logout_failed", account = %id, error = %e);
+            return;
+        }
+    };
+    // On Windows a timed-out `codex.cmd` leaves node holding files in the home:
+    // the guard ends that tree so the move of the home can go through.
+    let mut tree = TreeGuard::adopt(child.id());
+    match tokio::time::timeout(timeout, child.wait()).await {
+        Ok(Ok(status)) => {
+            tree.exited();
+            if !status.success() {
+                tracing::warn!(event = "codex_account_logout_failed", account = %id, status = %status);
+            }
+        }
+        Ok(Err(e)) => tracing::warn!(event = "codex_account_logout_failed", account = %id, error = %e),
+        Err(_) => tracing::warn!(event = "codex_account_logout_failed", account = %id, error = "timed out"),
+    }
+}
+
+#[cfg(test)]
+#[path = "delete_tests.rs"]
+mod tests;

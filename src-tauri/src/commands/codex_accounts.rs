@@ -8,6 +8,7 @@
 
 use super::accounts_sync::{emit_changed, AccountKind};
 use super::cli_login;
+mod delete;
 mod global;
 use global::prepare_home;
 pub(crate) use global::{apply_global_config, inherits_entry, inherits_instruction_override, shared_home_for};
@@ -15,6 +16,7 @@ pub(crate) use global::{apply_global_config, inherits_entry, inherits_instructio
 use global::inherited_hook_state;
 use crate::db::Db;
 use crate::runs::sidecar::augment_command_path;
+use crate::runs::RunRegistry;
 use crate::procs::HideConsole;
 use serde::Serialize;
 use sqlx::Row;
@@ -203,29 +205,22 @@ pub async fn rename_codex_account(
 pub async fn delete_codex_account(
     app: AppHandle,
     db: State<'_, Db>,
+    registry: State<'_, RunRegistry>,
     id: String,
 ) -> Result<(), String> {
-    if let Some(session) = login_session(&id) {
-        session.notify_one();
-    }
     let root = codex_accounts_root(&app)?;
-    let deleted = delete_account(db.inner(), &root, &id).await;
-    // Even on error: the row may be gone while its home could not be removed.
+    // A failed delete (refused while in use included) leaves the account as it
+    // was, so its cached models stay and there is no change to announce.
+    delete::delete_inner(db.inner(), registry.inner(), &root, &id).await?;
     super::models::invalidate(db.inner(), "codex", &id).await?;
     emit_changed(&app, AccountKind::Codex);
-    deleted
+    Ok(())
 }
 
 /// Projects and runs on the account fall back to the default (unset); when it
-/// was the default, the oldest account left takes over, as for Claude. The home
-/// goes too, but only when it is a folder of `root`, so a tampered row can't
-/// point the delete anywhere else.
-async fn delete_account(db: &Db, root: &Path, id: &str) -> Result<(), String> {
-    let home: Option<String> = sqlx::query_scalar("SELECT home_dir FROM codex_accounts WHERE id = ?")
-        .bind(id)
-        .fetch_optional(db)
-        .await
-        .map_err(|e| e.to_string())?;
+/// was the default, the oldest account left takes over, as for Claude. The
+/// home is `delete`'s to handle.
+async fn delete_account_row(db: &Db, id: &str) -> Result<(), String> {
     let mut tx = db.begin().await.map_err(|e| e.to_string())?;
     for sql in [
         "UPDATE projects SET codex_account_id = NULL WHERE codex_account_id = ?",
@@ -246,15 +241,7 @@ async fn delete_account(db: &Db, root: &Path, id: &str) -> Result<(), String> {
     .execute(&mut *tx)
     .await
     .map_err(|e| e.to_string())?;
-    tx.commit().await.map_err(|e| e.to_string())?;
-
-    if let Some(home) = home.map(PathBuf::from) {
-        if home.parent() == Some(root) && home.is_dir() {
-            // Not followed: the shared entries are links, so `~/.codex` is untouched.
-            std::fs::remove_dir_all(&home).map_err(|e| format!("{}: {e}", home.display()))?;
-        }
-    }
-    Ok(())
+    tx.commit().await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -760,69 +747,6 @@ mod tests {
         dir
     }
 
-    async fn account_of(db: &Db, table: &str, id: &str) -> Option<String> {
-        sqlx::query_scalar::<_, Option<String>>(&format!("SELECT codex_account_id FROM {table} WHERE id = ?"))
-            .bind(id)
-            .fetch_one(db)
-            .await
-            .unwrap()
-    }
-
-    #[tokio::test]
-    async fn create_rename_and_delete() {
-        let db = db().await;
-        let root = scratch("crud");
-        let a = create_account(&db, &root, None, "  work ").await.unwrap();
-        assert_eq!(a.label, "work");
-        assert_eq!(a.status, STATUS_UNKNOWN);
-        assert!(a.is_default, "the first account is the default");
-        assert_eq!(Path::new(&a.home_dir), root.join(&a.id));
-        assert!(root.join(&a.id).is_dir());
-
-        assert!(create_account(&db, &root, None, "work").await.unwrap_err().contains("already exists"));
-        assert!(create_account(&db, &root, None, " ").await.is_err());
-
-        let b = create_account(&db, &root, None, "home").await.unwrap();
-        assert!(!b.is_default, "only the first account");
-        set_project_account(&db, "p1", Some(&a.id)).await;
-        sqlx::query("UPDATE runs SET codex_account_id = ? WHERE id = 'r1'")
-            .bind(&a.id)
-            .execute(&db)
-            .await
-            .unwrap();
-
-        delete_account(&db, &root, &a.id).await.unwrap();
-        assert!(!root.join(&a.id).exists());
-        assert_eq!(account_of(&db, "projects", "p1").await, None);
-        assert_eq!(account_of(&db, "runs", "r1").await, None);
-        let left = list_accounts(&db).await.unwrap();
-        assert_eq!(left.len(), 1);
-        assert_eq!(left[0].id, b.id);
-        assert!(left[0].is_default, "the account left takes over as default");
-        delete_account(&db, &root, &b.id).await.unwrap();
-        assert!(list_accounts(&db).await.unwrap().is_empty());
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[tokio::test]
-    async fn delete_never_removes_a_folder_outside_the_root() {
-        let db = db().await;
-        let root = scratch("outside");
-        let elsewhere = scratch("outside_other");
-        sqlx::query(
-            "INSERT INTO codex_accounts (id, label, home_dir, created_at) VALUES ('x', 'x', ?, 'c')",
-        )
-        .bind(elsewhere.to_string_lossy().as_ref())
-        .execute(&db)
-        .await
-        .unwrap();
-        delete_account(&db, &root, "x").await.unwrap();
-        assert!(elsewhere.is_dir());
-        assert!(list_accounts(&db).await.unwrap().is_empty());
-        let _ = std::fs::remove_dir_all(&root);
-        let _ = std::fs::remove_dir_all(&elsewhere);
-    }
-
     #[tokio::test]
     async fn one_default_at_most() {
         let db = db().await;
@@ -913,26 +837,6 @@ mod tests {
         assert_eq!(std::fs::read_to_string(account.join("rules/puppeteer-keychain.rules")).unwrap(), "# managed account");
         assert!(!account.join("skills/.system").is_symlink());
         assert_eq!(std::fs::read_to_string(account.join("config.toml")).unwrap(), "model = \"local-model\"");
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn deleting_an_account_leaves_the_global_home_alone() {
-        let db = db().await;
-        let root = scratch("delete_links");
-        let global = root.join("global");
-        std::fs::create_dir_all(global.join("prompts")).unwrap();
-        std::fs::write(global.join("prompts/p.md"), "p").unwrap();
-        std::fs::write(global.join("AGENTS.md"), "a").unwrap();
-        let accounts = root.join("accounts");
-        let a = create_account(&db, &accounts, Some(&global), "a").await.unwrap();
-        assert!(std::fs::read_link(Path::new(&a.home_dir).join("prompts")).is_ok());
-
-        delete_account(&db, &accounts, &a.id).await.unwrap();
-        assert!(!Path::new(&a.home_dir).exists());
-        assert_eq!(std::fs::read_to_string(global.join("prompts/p.md")).unwrap(), "p");
-        assert_eq!(std::fs::read_to_string(global.join("AGENTS.md")).unwrap(), "a");
         let _ = std::fs::remove_dir_all(&root);
     }
 
