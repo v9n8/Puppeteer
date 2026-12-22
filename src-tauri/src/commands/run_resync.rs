@@ -93,6 +93,10 @@ pub(crate) async fn resync(db: &Db, registry: &RunRegistry, run_id: &str, stores
     .await?;
     match outcome {
         SyncOutcome::Updated(id) if id == run_id => {
+            // The rebuilt log has no context reading: the rollout's last one goes back in.
+            if codex {
+                crate::commands::codex_rollout_reading::ensure(db, run_id).await;
+            }
             tracing::info!(event = "run_resynced", run_id, transcript = %file.display());
             Ok(ResyncOutcome { transcript_path: file.to_string_lossy().into_owned() })
         }

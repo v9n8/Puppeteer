@@ -14,6 +14,7 @@ pub mod cli_login;
 pub mod clipboard;
 pub mod clipboard_image;
 pub mod codex_accounts;
+pub(crate) mod codex_rollout_reading;
 pub mod codex_sessions;
 pub mod file_tree_watcher;
 pub mod file_viewer_watcher;

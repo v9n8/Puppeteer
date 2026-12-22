@@ -21,6 +21,9 @@ pub const SLOW_ACQUIRE: Duration = Duration::from_secs(5);
 /// runner makes its first tick (20 s) and the storage
 /// cleanup starts (120 s). The usage rebuild reads every run log once.
 pub const USAGE_REBUILD_DELAY: Duration = Duration::from_secs(30);
+/// Synced Codex sessions get their rollout's context reading (one filtered read per
+/// rollout), between the usage rebuild and the search catch-up.
+pub const CODEX_READING_BACKFILL_DELAY: Duration = Duration::from_secs(40);
 /// The search index catch-up writes one transaction per changed run; a search
 /// in the first minute only misses what changed while the app was closed.
 pub const SEARCH_CATCH_UP_DELAY: Duration = Duration::from_secs(60);

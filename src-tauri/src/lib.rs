@@ -163,6 +163,21 @@ pub fn run() {
                     commands::session_search::catch_up(&db).await;
                 });
             }
+            // Codex sessions synced before the log carried the rollout's context reading.
+            {
+                let db = db.clone();
+                let app_handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    use tauri::Emitter;
+                    tokio::time::sleep(db_slow::CODEX_READING_BACKFILL_DELAY).await;
+                    let registry = app_handle.state::<RunRegistry>().inner().clone();
+                    for (project_id, run_id) in commands::codex_rollout_reading::backfill(&db, &registry).await {
+                        // A view open on the run reloads its log (the watcher's event).
+                        let changed = serde_json::json!({ "project_id": project_id, "run_id": run_id });
+                        let _ = app_handle.emit("sessions:changed", &changed);
+                    }
+                });
+            }
             // Claude accounts made before UX-32 get the global config linked in.
             {
                 let db = db.clone();

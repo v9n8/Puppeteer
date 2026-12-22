@@ -497,7 +497,7 @@ pub(crate) async fn upsert_codex_session_file(
         Some(cwd) => cwd.to_string(),
         None => super::session_scope::stored_cwd(db, project_id, session_id).await?.unwrap_or_else(|| project_path.to_string()),
     };
-    upsert_session_run_core(
+    let outcome = upsert_session_run_core(
         db,
         project_id,
         project_name,
@@ -510,7 +510,8 @@ pub(crate) async fn upsert_codex_session_file(
         defer_when_busy,
         false,
     )
-    .await
+    .await;
+    super::codex_rollout_reading::after_sync(db, outcome).await
 }
 
 /// Reconcile every Codex rollout whose `cwd` matches a project into Puppeteer runs.
