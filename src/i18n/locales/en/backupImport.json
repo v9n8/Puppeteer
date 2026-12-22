@@ -12,5 +12,46 @@
     "foreignPath": "Path from another computer",
     "unavailable": "Could not compare with this computer: {error}"
   },
-  "skipped": "Skipped {n} items you unticked"
+  "skipped": "Skipped {n} items you unticked",
+  "aws": {
+    "title": "AWS profiles",
+    "help": "Only adds missing SSO profile definitions to the end of ~/.aws/config. No keys, existing profiles untouched.",
+    "state": {
+      "willAdd": "Will add",
+      "exists": "Already there",
+      "conflict": "Conflict: same name, different settings",
+      "refused": "Not added"
+    },
+    "reason": {
+      "default": "The default profile is never written",
+      "authInDefault": "[DEFAULT] or [default] holds credentials, so nothing is added",
+      "badName": "Name has characters ~/.aws/config cannot take",
+      "badValue": "Holds a setting or value that is not allowed",
+      "sessionInUse": "Its sso-session {session} is used by another profile here",
+      "missingSession": "Its sso-session {session} is in neither the backup nor ~/.aws/config",
+      "duplicate": "Listed twice in the backup",
+      "sessionDiffers": "sso-session {session} differs here",
+      "other": "Not added"
+    },
+    "apply": "Add to ~/.aws/config",
+    "applying": "Adding…",
+    "added": "Added {n} profile | Added {n} profiles",
+    "nothingAdded": "Nothing was added",
+    "backupAt": "Saved the old file as {path}",
+    "login": "Sign in",
+    "loginFailed": "Sign-in failed: {error}",
+    "errors": {
+      "file_in_use": "Another program has ~/.aws/config open. Close it and try again.",
+      "no_permission": "No permission to write ~/.aws/config",
+      "disk_full": "The disk is full",
+      "changed": "~/.aws/config kept changing; nothing was written",
+      "not_utf8": "~/.aws/config is not UTF-8 text; nothing was written",
+      "dangling_link": "~/.aws/config is a link to a missing file",
+      "no_home": "Could not find your home folder, so there is no ~/.aws/config",
+      "read_not_utf8": "~/.aws/config is not UTF-8 text, so it cannot be compared",
+      "read_no_permission": "No permission to read ~/.aws/config",
+      "read_other": "Could not read ~/.aws/config: {detail}",
+      "other": "Could not write ~/.aws/config: {detail}"
+    }
+  }
 }

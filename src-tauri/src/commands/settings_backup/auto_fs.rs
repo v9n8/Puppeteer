@@ -82,7 +82,7 @@ impl Io {
     }
 
     /// `op`, tried again after each gap while the error says another program holds the file.
-    fn retry<T>(&self, mut op: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    pub fn retry<T>(&self, mut op: impl FnMut() -> io::Result<T>) -> io::Result<T> {
         let mut gaps = self.gaps_ms.iter();
         loop {
             match op() {
@@ -95,12 +95,12 @@ impl Io {
         }
     }
 
-    fn problem(&self, e: &io::Error, what: &str) -> Problem {
+    pub fn problem(&self, e: &io::Error, what: &str) -> Problem {
         Problem::new(classify(e.kind(), e.raw_os_error(), self.os).code, format!("{what}: {e}"))
     }
 
     /// Delete `path`; one already gone counts as deleted.
-    fn remove(&self, path: &Path) -> io::Result<()> {
+    pub fn remove(&self, path: &Path) -> io::Result<()> {
         self.retry(|| match self.fs.remove_file(path) {
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
             done => done,

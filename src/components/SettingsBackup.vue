@@ -13,6 +13,7 @@ import BackupContents from '@/components/BackupContents.vue'
 import BackupImportReport from '@/components/BackupImportReport.vue'
 import BackupImportItems from '@/components/settings/BackupImportItems.vue'
 import AutoBackupSettings from '@/components/settings/AutoBackupSettings.vue'
+import AwsProfileImport from '@/components/settings/AwsProfileImport.vue'
 import { useToast } from '@/composables/useToast'
 import { invoke } from '@/lib/tauri'
 import {
@@ -215,6 +216,7 @@ function cancelImport() {
         <p v-else-if="importInfo.itemsError" class="text-2xs text-muted-foreground">
           {{ t('backupImport.items.unavailable', { error: importInfo.itemsError }) }}
         </p>
+        <AwsProfileImport v-if="importPath" :path="importPath" />
 
         <SettingsRow v-if="importInfo.hasSecrets" :label="t('settings.backup.import.password')" :hint="t('settings.backup.import.passwordHint')">
           <Input

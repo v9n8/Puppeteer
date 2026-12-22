@@ -171,6 +171,8 @@ macro_rules! register_commands {
             crate::commands::settings_backup::auto::set_auto_backup_password,
             crate::commands::settings_backup::auto::clear_auto_backup_password,
             crate::commands::settings_backup::auto::run_auto_backup_now,
+            crate::commands::settings_backup::aws_profiles::aws_profiles_preview,
+            crate::commands::settings_backup::aws_profiles::aws_profiles_apply,
             get_applied_rules,
             apply_rule,
             remove_rule_from_project,

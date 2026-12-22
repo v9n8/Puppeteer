@@ -54,6 +54,7 @@ use notes_backup::{import_note, NoteEntry};
 mod notes_backup;
 mod accounts;
 pub(crate) mod auto;
+pub(crate) mod aws_profiles;
 mod gate;
 mod items;
 #[path = "session_defaults_backup.rs"]
@@ -129,6 +130,8 @@ struct Bundle {
     gitlab_accounts: Vec<GitlabEntry>,
     #[serde(default)]
     aws_accounts: Vec<AwsEntry>,
+    #[serde(default)]
+    aws_profiles: Vec<aws_profiles::AwsProfileDef>,
     #[serde(default)]
     azure_accounts: Vec<AzureEntry>,
     #[serde(default)]
@@ -1118,7 +1121,7 @@ async fn collect(
         });
     }
 
-    let aws_accounts = sqlx::query(
+    let aws_accounts: Vec<AwsEntry> = sqlx::query(
         "SELECT id, label, auth_method, account_id, arn, region, profile_name, tags FROM aws_accounts ORDER BY label",
     )
     .fetch_all(db)
@@ -1246,6 +1249,7 @@ async fn collect(
         vps_servers: vps_entries,
         github_accounts,
         gitlab_accounts,
+        aws_profiles: aws_profiles::defs(&aws_accounts),
         aws_accounts,
         azure_accounts,
         google_accounts,

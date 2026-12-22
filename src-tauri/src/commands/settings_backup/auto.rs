@@ -17,9 +17,9 @@ use std::time::Duration;
 use tauri::{AppHandle, State};
 
 #[path = "auto_plan.rs"]
-mod auto_plan;
+pub(super) mod auto_plan;
 #[path = "auto_fs.rs"]
-mod auto_fs;
+pub(super) mod auto_fs;
 #[cfg(test)]
 #[path = "auto_tests.rs"]
 mod tests;

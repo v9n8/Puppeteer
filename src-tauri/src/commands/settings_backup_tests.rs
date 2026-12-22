@@ -542,6 +542,7 @@ async fn slack_threads_round_trip_and_merge_by_key() {
         github_accounts: vec![],
         gitlab_accounts: vec![],
         aws_accounts: vec![],
+        aws_profiles: vec![],
         azure_accounts: vec![],
         google_accounts: vec![],
         claude_accounts: vec![],

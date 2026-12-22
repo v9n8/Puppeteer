@@ -6,6 +6,7 @@ pub mod app_menu;
 pub mod app_menu_scope;
 pub mod autostart;
 pub mod aws_accounts;
+pub mod aws_profile_import;
 pub mod aws_sso;
 pub mod azure_accounts;
 pub mod claude_accounts;

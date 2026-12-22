@@ -12,5 +12,46 @@
     "foreignPath": "Path của máy khác",
     "unavailable": "Không so được với máy này: {error}"
   },
-  "skipped": "Đã bỏ qua {n} mục bạn bỏ chọn"
+  "skipped": "Đã bỏ qua {n} mục bạn bỏ chọn",
+  "aws": {
+    "title": "Profile AWS",
+    "help": "Chỉ thêm định nghĩa profile SSO còn thiếu vào cuối ~/.aws/config. Không có key, không sửa profile đang có.",
+    "state": {
+      "willAdd": "Sẽ thêm",
+      "exists": "Đã có",
+      "conflict": "Xung đột: cùng tên, khác cấu hình",
+      "refused": "Không thêm"
+    },
+    "reason": {
+      "default": "Không ghi profile default",
+      "authInDefault": "[DEFAULT] hoặc [default] đang có khoá xác thực, nên không thêm gì",
+      "badName": "Tên có ký tự không dùng được trong ~/.aws/config",
+      "badValue": "Có cấu hình hoặc giá trị không được phép",
+      "sessionInUse": "sso-session {session} đang được profile khác ở máy này dùng",
+      "missingSession": "sso-session {session} không có trong bản sao lưu lẫn ~/.aws/config",
+      "duplicate": "Bị lặp trong bản sao lưu",
+      "sessionDiffers": "sso-session {session} ở máy này khác",
+      "other": "Không thêm"
+    },
+    "apply": "Thêm vào ~/.aws/config",
+    "applying": "Đang thêm…",
+    "added": "Đã thêm {n} profile",
+    "nothingAdded": "Không thêm gì",
+    "backupAt": "Đã lưu bản cũ ở {path}",
+    "login": "Đăng nhập",
+    "loginFailed": "Đăng nhập lỗi: {error}",
+    "errors": {
+      "file_in_use": "Chương trình khác đang mở ~/.aws/config. Đóng nó rồi thử lại.",
+      "no_permission": "Không có quyền ghi ~/.aws/config",
+      "disk_full": "Ổ đĩa đầy",
+      "changed": "~/.aws/config liên tục thay đổi, chưa ghi gì",
+      "not_utf8": "~/.aws/config không phải văn bản UTF-8, chưa ghi gì",
+      "dangling_link": "~/.aws/config là link tới file không còn",
+      "no_home": "Không tìm thấy thư mục home nên không có ~/.aws/config",
+      "read_not_utf8": "~/.aws/config không phải văn bản UTF-8 nên không so sánh được",
+      "read_no_permission": "Không có quyền đọc ~/.aws/config",
+      "read_other": "Không đọc được ~/.aws/config: {detail}",
+      "other": "Không ghi được ~/.aws/config: {detail}"
+    }
+  }
 }
