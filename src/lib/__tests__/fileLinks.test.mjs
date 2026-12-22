@@ -242,7 +242,9 @@ test('clearing the path answers re-links the finalized log entries', () => {
   assert.match(src, /fileListVersion = computed\(\(\) => projectFilesStore\.version\([^)]*\) \+ pathAnswersCleared\.value\)/)
   assert.match(src, /watch\(sessionRoot, forgetPathAnswers\)/)
   const log = readFileSync(new URL('../../components/StreamLog.vue', import.meta.url), 'utf8')
-  assert.match(log, /v-memo="\[[^"]*\bfileListVersion\b/)
+  // The entry memo (lib/streamEntryMemo) keys on it; streamEntryMemo.test.mjs checks the hit / miss.
+  assert.match(log, /v-memo="streamEntryMemo\.entryMemo\(memoView, entry, i\)"/)
+  assert.match(log, /fileListVersion: props\.fileListVersion/)
 })
 
 test('findPlainPaths: a long run of path segments stays fast (bounded repeat)', () => {

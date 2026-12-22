@@ -35,12 +35,15 @@ import { isTodoTool, todoItems, todoStats } from '@/lib/todoWriteCard'
 import { CollapsibleMessage } from '@/components/ui'
 import { pickSurface } from '@/lib/selectionSurface'
 import { selectionHost, selectionQuoteNote, selectionSurfaces, surfaceEls } from '@/composables/useSelectionSurface'
-import { answerAnchorAt, footerMemoKey, turnActionText, turnFooters, turnPromptAt, type TurnAction, type TurnFooter } from '@/lib/turnActions'
+import { answerAnchorAt, turnActionText, turnFooters, turnPromptAt, type TurnAction, type TurnFooter } from '@/lib/turnActions'
 import {
   activityMatches, activityOpen, formatActivityDuration, subagentFindHits, turnActivity, type TurnActivity, type TurnActivityMap,
 } from '@/lib/turnActivity'
 import { isAgentToolName as isAgentTool, latestSubagentTool, subagentGroups } from '@/lib/subagentGroups'
 import { agentTierLabel } from '@/lib/subagentModel'
+// A namespace the script uses too: vue-tsc 2.2 skips v-memo on a <template v-for>,
+// so a name used only there reads as unused (TS6133).
+import * as streamEntryMemo from '@/lib/streamEntryMemo'
 import { thinkingFindHits } from '@/lib/thinkingFold'
 import { applyStepsCommand } from '@/lib/stepsCommand'
 import { hasThinkingText } from '@/lib/turnModel'
@@ -50,7 +53,7 @@ import { QUOTE_BLOCK_ATTR, QUOTE_PROMPT_ATTR, QUOTE_SRC_ATTR, type QuoteAnchor }
 import { codePathCandidate, findPlainPaths, hrefFileRef, linkPlainPaths, parseLineRef, splitLineRef, type PathChecker } from '@/lib/fileLinks'
 import FileLinkMenu from './FileLinkMenu.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const props = defineProps<{
   entries: StreamEntry[]
@@ -100,7 +103,8 @@ const emit = defineEmits<{
 const expandedCompacts = ref(new Set<number>())
 function toggleCompact(i: number) {
   const next = new Set(expandedCompacts.value)
-  next.has(i) ? next.delete(i) : next.add(i)
+  if (next.has(i)) next.delete(i)
+  else next.add(i)
   expandedCompacts.value = next
 }
 
@@ -825,11 +829,6 @@ const footers = computed(() =>
   turnActionsOn.value ? turnFooters(props.entries, !!props.running) : new Map<number, TurnFooter>(),
 )
 
-// v-memo dependency: the row under entry `i` and what it shows.
-function footerKey(i: number): string {
-  return footerMemoKey(footers.value.get(i))
-}
-
 const msgActionsState: MsgActionsState = {
   isOn: (id) => selectionHost.value?.isOn(id) ?? false,
   quoteLabel: computed(() => quoteTarget.value?.label ?? null),
@@ -1023,38 +1022,32 @@ function jumpToCard(card: number) {
   void nextTick(() => rootEl.value?.querySelector(`[data-agent-card="${card}"]`)?.scrollIntoView({ block: 'start' }))
 }
 
-function isFolded(i: number): boolean {
-  if (subagents.value.grouped.has(i)) return true
-  const bi = activity.value.memberOf.get(i)
-  return bi !== undefined && !blockOpen.value[bi]
-}
-
-// How a shown entry sits in its block: on the rail, or on its last stretch
-// (no rail tail below it). '' = not in a block. Also a v-memo dependency.
-function stepClass(i: number): '' | 'turn-step' | 'turn-step turn-step-last' {
-  const bi = activity.value.memberOf.get(i)
-  if (bi === undefined) return ''
-  const m = activity.value.blocks[bi].members
-  return m[m.length - 1] === i ? 'turn-step turn-step-last' : 'turn-step'
-}
-
-// A tool result attaches to its entry AFTER the tool call is first rendered
-// (same object, mutated in place). v-memo compares by reference, so we surface
-// it as an explicit memo dependency — this is the one in-place mutation an
-// otherwise-finalized entry undergoes.
-function toolResult(e: StreamEntry): unknown {
-  return e.kind === 'tool' ? e.result : undefined
-}
+// What the entries read, for their v-memo (lib/streamEntryMemo). Read during
+// render, so a change to any of it re-runs the render and the memo check.
+const memoView = computed<streamEntryMemo.EntryMemoView>(() => ({
+  entries: props.entries, running: !!props.running, locale: locale.value,
+  activity: activity.value, blockOpen: blockOpen.value, subagents: subagents.value,
+  subagentFind: subagentFind.value, thinkingHits: thinkingHits.value, footers: footers.value,
+  expanded: expanded.value, copiedCmd: copiedCmd.value, expandedCompacts: expandedCompacts.value,
+  expandedMessages: expandedMessageIndices.value, streamingTextIndex: streamingTextIndex.value,
+  shownLength: shownLength.value, stepsSeq: props.stepsCommand?.seq,
+  thinkingOpened: (e) => thinkingOpened.value.has(toRaw(e)), quoteSets: props.quoteSets,
+  fileListVersion: props.fileListVersion, promptPathsVersion: promptPathsVersion.value,
+  renderText: props.renderText, renderSample: props.renderText('x'), fileMatcher: props.fileMatcher, pathChecker: props.pathChecker,
+  runId: props.runId, canOpenSubagent: !!props.openSubagent,
+}))
+const isFolded = (i: number) => streamEntryMemo.entryFolded(memoView.value, i)
+const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, i)
 </script>
 
 <template>
   <div ref="rootEl" class="space-y-3" @contextmenu="onLinkContextMenu">
-    <template v-for="(entry, i) in entries" :key="i">
-      <!-- v-memo: freeze a finalized entry so a streamed update to the LAST
-           entry (or a tool result attaching, a toggle, a copy flash) never
-           re-renders the whole history. Deps list every reactive value this
-           entry's markup reads: the entry itself, its late-attached result,
-           and the per-index toggle/flash/collapse state. -->
+    <!-- v-memo on the v-for itself: one memo per entry, so a streamed chunk
+         re-renders only the entries whose deps changed. Deps live in
+         lib/streamEntryMemo: a value this markup reads must be added there.
+         The rule below misses that Vue compiles v-memo on a v-for template. -->
+    <!-- eslint-disable-next-line vue/no-useless-template-attributes -->
+    <template v-for="(entry, i) in entries" :key="i" v-memo="streamEntryMemo.entryMemo(memoView, entry, i)">
       <!-- `stream-entry` opts the entry into `content-visibility: auto` so WebKit
            skips layout+paint while it is off-screen, keeping the reflow cost of
            each streamed chunk proportional to what's on screen. It takes effect
@@ -1087,7 +1080,6 @@ function toolResult(e: StreamEntry): unknown {
         v-entry-size
         :data-user-turn="entry.kind === 'user' ? i : undefined"
         :class="{ 'stream-entry': running && i !== entries.length - 1, 'turn-step-wrap': stepClass(i) === 'turn-step' }"
-        v-memo="[entry, toolResult(entry), expanded[i], expandedCompacts.has(i), copiedCmd[i], expandedMessageIndices.has(i), running && i === entries.length - 1, i === streamingTextIndex ? shownLength : -1, footerKey(i), stepClass(i), quoteSetOf(entry), fileListVersion, entry.kind === 'user' ? promptPathsVersion : 0, subagents.childrenOf.get(i)?.length, subagentFind.get(i)?.join(), thinkingHits.has(i)]"
       >
       <div :class="[stepClass(i), activity.blocks[activity.memberOf.get(i)!]?.narration.includes(i) && '*:opacity-75']">
       <!-- System init banner -->
@@ -1724,7 +1716,7 @@ function toolResult(e: StreamEntry): unknown {
           :run="(action, from) => runTurnAction(i, action, from)"
         />
       </div>
-      </div><!-- /v-memo per-entry wrapper -->
+      </div><!-- /entry body -->
       </template>
       <!-- A turn ending on a tool call ends inside its block: keep its row of
            buttons in view while the block is folded. -->

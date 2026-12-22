@@ -202,7 +202,8 @@ test('UR-16: a thinking block shows its first line until opened, stays open whil
   const log = read('../../components/StreamLog.vue')
   assert.match(log, /<ThinkingBlock v-else-if="entry\.kind === 'thinking'" [^>]*:find-hit="thinkingHits\.has\(i\)"/)
   // The memoised entry re-renders when a search hits its thinking.
-  assert.match(log, /v-memo="\[entry, .*, thinkingHits\.has\(i\)\]"/)
+  assert.match(log, /v-memo="streamEntryMemo\.entryMemo\(memoView, entry, i\)"/)
+  assert.match(log, /thinkingHits: thinkingHits\.value/)
 })
 
 test('UR-16: long text in the log wraps instead of scrolling the conversation sideways', () => {
