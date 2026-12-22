@@ -47,7 +47,12 @@ fn row_to_account(row: &sqlx::sqlite::SqliteRow) -> GithubAccount {
 
 /// Validate a raw PAT against the GitHub API, returning the login + token scopes.
 async fn validate_token(pat: &str) -> Result<PatValidation, String> {
-    let client = reqwest::Client::new();
+    // Bounded so a stalled connection fails the check instead of hanging it.
+    let client = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
     let resp = client
         .get("https://api.github.com/user")
         .header("Authorization", format!("Bearer {}", pat))

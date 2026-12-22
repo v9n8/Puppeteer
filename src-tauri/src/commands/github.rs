@@ -9,7 +9,7 @@ use std::path::Path;
 use tauri::State;
 use uuid::Uuid;
 
-/// [`list_review_requested_prs`] is refused while it is off (`features::require`).
+/// The PR inbox command is refused while it is off (`features::require`).
 pub const PR_INBOX_FEATURE: &str = "code_hosting.pr_inbox";
 
 #[derive(Debug, Serialize, Clone)]
@@ -1207,17 +1207,16 @@ async fn fetch_requested_reviewers(
 /// List every open PR where the signed-in user is a requested reviewer, gathered
 /// across all validated GitHub accounts and mapped to puppeteer projects when the
 /// repo is already tracked. Read-only; a failing account is skipped, not fatal.
-#[tauri::command]
-pub async fn list_review_requested_prs(db: State<'_, Db>) -> Result<PrInboxResult, String> {
+/// Called by `commands::github_inbox::list_review_requested_prs` under a deadline.
+pub(crate) async fn fetch_review_requested_prs(db: &Db) -> Result<PrInboxResult, String> {
     use sqlx::Row;
-    crate::features::require(db.inner(), PR_INBOX_FEATURE).await?;
 
     // Accounts that have been validated (username present). A PAT is required to
     // build a client, so skip any account missing one.
     let account_rows = sqlx::query(
         "SELECT id, label, username FROM github_accounts WHERE username IS NOT NULL AND username != '' ORDER BY created_at ASC",
     )
-    .fetch_all(db.inner())
+    .fetch_all(db)
     .await
     .map_err(|e| e.to_string())?;
 
@@ -1344,7 +1343,7 @@ pub async fn list_review_requested_prs(db: State<'_, Db>) -> Result<PrInboxResul
             )
             .bind(&owner)
             .bind(&repo)
-            .fetch_optional(db.inner())
+            .fetch_optional(db)
             .await
             .map_err(|e| e.to_string())?;
 
@@ -1370,7 +1369,7 @@ pub async fn list_review_requested_prs(db: State<'_, Db>) -> Result<PrInboxResul
                     )
                     .bind(pid)
                     .bind(number as i64)
-                    .fetch_optional(db.inner())
+                    .fetch_optional(db)
                     .await
                     .map_err(|e| e.to_string())?;
                     match run_row {
