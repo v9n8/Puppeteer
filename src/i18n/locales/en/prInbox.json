@@ -98,5 +98,11 @@
   "reviewersTitle": "Also requested: {list}",
   "window": {
     "title": "PR Inbox"
-  }
+  },
+  "poll": {
+    "label": "Check automatically",
+    "off": "Off",
+    "minutes": "Every {n} min"
+  },
+  "updatedAgo": "Updated {time}"
 }

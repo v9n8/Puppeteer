@@ -98,5 +98,11 @@
   "reviewersTitle": "Cũng được mời: {list}",
   "window": {
     "title": "PR Inbox"
-  }
+  },
+  "poll": {
+    "label": "Tự kiểm tra",
+    "off": "Tắt",
+    "minutes": "Mỗi {n} phút"
+  },
+  "updatedAgo": "Cập nhật {time}"
 }

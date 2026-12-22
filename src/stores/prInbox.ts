@@ -1,6 +1,9 @@
 import { defineStore } from 'pinia'
+import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
 import { ref } from 'vue'
+import { PR_INBOX_UPDATED_EVENT } from '@/lib/prInboxWindow'
+import { useFeaturesStore } from '@/stores/features'
 import { PR_GROUP_BY_OPTIONS, type PrGroupBy } from '@/lib/prInboxGrouping'
 import { normalizeLogin, sanitizeBotLogins, sanitizeFilters, emptyFilters, type PrFilters } from '@/lib/prInboxFilters'
 
@@ -63,6 +66,15 @@ export interface PrInboxAccountError {
 export interface PrInboxResult {
   items: PrInboxItem[]
   errors: PrInboxAccountError[]
+  /** Accounts whose search answered this round. */
+  fetched_accounts: string[]
+}
+
+/** The backend's last round (`get_cached_pr_inbox`, `refresh_pr_inbox`, the
+ * `pr-inbox://updated` event) — mirrors the Rust `CachedPrInbox`. */
+export interface CachedPrInbox extends PrInboxResult {
+  /** RFC 3339 (UTC) time the round finished. */
+  fetched_at: string
 }
 
 /** Stable key for a PR across accounts (owner/repo#number). */
@@ -154,6 +166,7 @@ export const usePrInboxStore = defineStore('prInbox', () => {
   // it did load, but warns that some accounts failed so a missing PR doesn't
   // read as "no PRs".
   const warnings = ref<PrInboxAccountError[]>([])
+  // `fetched_at` of the round shown (the backend's cache); null before the first.
   const lastRefreshedAt = ref<string | null>(null)
   // Epoch ms of the last refresh ATTEMPT (success or not) — what throttles
   // automatic refreshes, so a failing one (rate limit, network, bad PAT)
@@ -171,20 +184,58 @@ export const usePrInboxStore = defineStore('prInbox', () => {
   // Extra logins the user treats as bots, on top of GitHub's own bot flag.
   const botLogins = ref<string[]>(sanitizeBotLogins(readJson(BOT_LOGINS_KEY)))
 
+  /** Show a round; an older one arriving late (event vs command answer) is ignored. */
+  function apply(inbox: CachedPrInbox) {
+    if (lastRefreshedAt.value && inbox.fetched_at < lastRefreshedAt.value) return
+    items.value = inbox.items
+    warnings.value = inbox.errors
+    lastRefreshedAt.value = inbox.fetched_at
+  }
+
+  /** Ask the backend for a round (or join the one running); every window gets it
+   * through `pr-inbox://updated`, this one through the answer too. */
   async function refresh() {
     loading.value = true
     lastAttemptAt.value = Date.now()
     error.value = null
     try {
-      const result = await invoke<PrInboxResult>('list_review_requested_prs')
-      items.value = result.items
-      warnings.value = result.errors
-      lastRefreshedAt.value = new Date().toISOString()
+      apply(await invoke<CachedPrInbox>('refresh_pr_inbox'))
     } catch (e) {
       error.value = String(e)
     } finally {
       loading.value = false
     }
+  }
+
+  // The hide-bots switch and the bot list live in localStorage, shared by the
+  // windows: another window's change arrives as a `storage` event, so the main
+  // window's badge follows a choice made in the PR Inbox window.
+  function onStorage(change: StorageEvent) {
+    if (change.key === HIDE_BOTS_KEY) hideBots.value = loadHideBots()
+    else if (change.key === BOT_LOGINS_KEY) botLogins.value = sanitizeBotLogins(readJson(BOT_LOGINS_KEY))
+  }
+
+  let syncing: Promise<void> | null = null
+  /** Once per window: follow the backend's rounds and the other windows' bot
+   * settings, then show the cached round if there is one (no GitHub call). */
+  function startSync(): Promise<void> {
+    syncing ??= (async () => {
+      window.addEventListener('storage', onStorage)
+      try {
+        await listen<CachedPrInbox>(PR_INBOX_UPDATED_EVENT, (ev) => apply(ev.payload))
+      } catch {
+        /* outside the Tauri shell */
+      }
+      if (!(await useFeaturesStore().isOnAfterLoad('code_hosting.pr_inbox'))) return
+      try {
+        const cached = await invoke<CachedPrInbox | null>('get_cached_pr_inbox')
+        if (cached) apply(cached)
+      } catch (err) {
+        // The screen's own refresh shows errors; the badge just stays empty.
+        console.warn('[prInbox] cannot read the cached inbox', err)
+      }
+    })()
+    return syncing
   }
 
   function setReviewing(key: string, on: boolean) {
@@ -262,7 +313,7 @@ export const usePrInboxStore = defineStore('prInbox', () => {
   return {
     items, loading, error, warnings, lastRefreshedAt, lastAttemptAt, reviewingKeys,
     groupBy, hideBots, collapsedGroups, filters, density, botLogins,
-    refresh, setReviewing, linkRun, setGroupBy, setHideBots, setGroupCollapsed,
+    refresh, startSync, setReviewing, linkRun, setGroupBy, setHideBots, setGroupCollapsed,
     setFilters, clearFilters, setDensity, setBotLogins, addBotLogin, removeBotLogin,
   }
 })

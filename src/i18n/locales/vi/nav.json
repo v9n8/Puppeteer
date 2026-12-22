@@ -33,7 +33,8 @@
   "rail": {
     "conflicts": "{n} xung đột | {n} xung đột",
     "runs": "Run đang hoạt động · {n}",
-    "runsWaiting": "Run đang hoạt động · {n}, {waiting} chờ bạn"
+    "runsWaiting": "Run đang hoạt động · {n}, {waiting} chờ bạn",
+    "prInbox": "{n} PR chờ bạn review | {n} PR chờ bạn review"
   },
   "running": "Đang chạy"
 }

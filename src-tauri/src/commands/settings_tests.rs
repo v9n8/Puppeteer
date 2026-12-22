@@ -27,3 +27,18 @@ async fn week_start_reads_the_stored_value() {
 fn week_start_is_portable() {
     assert!(is_portable_setting("week_start"));
 }
+
+#[tokio::test]
+async fn pr_inbox_poll_minutes_is_five_until_it_is_set() {
+    let db = db().await;
+    assert_eq!(read_settings(&db).await.unwrap().pr_inbox_poll_minutes, "5");
+    set_setting(&db, crate::pr_inbox::POLL_MINUTES_KEY, "0").await.unwrap();
+    assert_eq!(read_settings(&db).await.unwrap().pr_inbox_poll_minutes, "0");
+}
+
+/// The poll period follows a backup; the seen set is this machine's state.
+#[test]
+fn pr_inbox_poll_minutes_is_portable_but_not_the_seen_set() {
+    assert!(is_portable_setting(crate::pr_inbox::POLL_MINUTES_KEY));
+    assert!(!is_portable_setting(crate::pr_inbox::SEEN_KEY));
+}

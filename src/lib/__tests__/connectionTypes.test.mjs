@@ -50,7 +50,7 @@ const EVIDENCE = {
     azure: [['src-tauri/src/runs/broker/token.rs', 'FROM azure_accounts']],
   },
   prInbox: {
-    github: [['src-tauri/src/commands/github.rs', 'FROM github_accounts WHERE username IS NOT NULL'], ['src/views/PrInboxView.vue', 'useGithubAccountsStore']],
+    github: [['src-tauri/src/pr_inbox/fetch.rs', 'FROM github_accounts WHERE username IS NOT NULL'], ['src/views/PrInboxView.vue', 'useGithubAccountsStore']],
   },
   issueLinks: {
     github: [['src-tauri/src/commands/github.rs', 'SELECT 1 FROM github_accounts WHERE id']],

@@ -37,6 +37,16 @@ export interface PrInboxWindowOpenRoute {
   path: string
 }
 
+/**
+ * Broadcast by the backend (src-tauri/src/pr_inbox) to every window after each
+ * inbox round, with the `CachedPrInbox` (stores/prInbox): each window shows it
+ * without calling GitHub itself.
+ */
+export const PR_INBOX_UPDATED_EVENT = 'pr-inbox://updated'
+
+/** Emitted by the backend when the user clicks a new-PR notification: the main window opens the PR Inbox. */
+export const PR_INBOX_NOTIFICATION_CLICKED = 'pr-inbox-notification-clicked'
+
 // In-flight creation guard: two quick clicks / a
 // click plus the Go menu item would otherwise both pass the getByLabel() null
 // check before either window exists, and create 'pr-inbox' twice.

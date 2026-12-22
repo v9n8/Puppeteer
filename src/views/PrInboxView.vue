@@ -56,6 +56,7 @@ import { SCREEN_SELECTION } from '@/lib/selectionScreens'
 import { WINDOW_OPEN_RUN, type WindowOpenRun } from '@/lib/sessionLinks'
 import { PR_INBOX_PATH, PR_INBOX_WINDOW_OPEN_ROUTE, prInboxTarget, type PrInboxWindowOpenRoute } from '@/lib/prInboxWindow'
 import { visibleInterval } from '@/lib/visibleInterval'
+import { updatedAgo } from '@/lib/prInboxPoll'
 import {
   GitPullRequest, RefreshCw, Sparkles, User, Bot, ChevronRight, Folder, BookMarked,
   CircleDashed, EyeOff, KeyRound, ExternalLink, SearchX, X, Pin, PinOff,
@@ -90,13 +91,22 @@ const { confirm } = useConfirm()
 const now = ref(Date.now())
 let stopClock: (() => void) | null = null
 
-onMounted(() => {
-  if (store.items.length === 0) store.refresh()
+onMounted(async () => {
   // The configured account list decides whether cards show the "review as"
   // account chip. This window has its own Pinia, so Settings edits made in the
   // main window only arrive on a re-fetch (see the focus resync below).
   if (githubAccounts.accounts.length === 0) githubAccounts.fetch()
   stopClock = visibleInterval(() => { now.value = Date.now() }, 60_000)
+  // The backend's cached round shows at once; GitHub is asked only when there is none yet.
+  await store.startSync()
+  if (!store.lastRefreshedAt) store.refresh()
+})
+
+// "Updated 3 min ago" next to the title, on the shared clock.
+const updatedLabel = computed(() => {
+  if (!store.lastRefreshedAt) return null
+  const ago = updatedAgo(store.lastRefreshedAt, now.value)
+  return t('prInbox.updatedAgo', { time: t(ago.key, ago.params) })
 })
 onBeforeUnmount(() => {
   stopClock?.()
@@ -438,6 +448,9 @@ async function reviewAll(group: PrGroup) {
         : null"
       :count-title="grouped.visibleCount < store.items.length ? t('prInbox.visibleOfTotal', { visible: grouped.visibleCount, total: store.items.length }) : undefined"
     >
+      <template v-if="updatedLabel" #meta>
+        <span class="truncate text-xs text-muted-foreground">{{ updatedLabel }}</span>
+      </template>
       <template #actions>
         <!-- Standalone window: pin on top (same control as the Slack window) -->
         <Button

@@ -12,7 +12,9 @@ import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
 import { EVT_TRASH_CHANGED } from '@/lib/trash'
 import { EVT_RUN_TITLE, type RunTitleEvent } from '@/lib/runTitle'
-import { PR_INBOX_WINDOW_OPEN_ROUTE, type PrInboxWindowOpenRoute } from '@/lib/prInboxWindow'
+import {
+  PR_INBOX_NOTIFICATION_CLICKED, PR_INBOX_PATH, PR_INBOX_WINDOW_OPEN_ROUTE, type PrInboxWindowOpenRoute,
+} from '@/lib/prInboxWindow'
 import { CALENDAR_WINDOW_OPEN_ROUTE, type CalendarWindowOpenRoute } from '@/lib/calendarWindow'
 import { SCREEN_OPEN_ROUTE, type ScreenOpenRoute } from '@/lib/detachedScreens'
 import {
@@ -100,6 +102,7 @@ export function useMainWindowEvents() {
 
   // Listener for the PR Inbox window asking to navigate (e.g. "Add to puppeteer").
   let unlistenPrInboxRoute: UnlistenFn | null = null
+  let unlistenPrInboxClick: UnlistenFn | null = null
   let unlistenCalendarRoute: UnlistenFn | null = null
   // Listener for a detachable screen's own window asking for its screen here ("Move back to main window").
   let unlistenScreenRoute: UnlistenFn | null = null
@@ -251,6 +254,8 @@ export function useMainWindowEvents() {
     unlistenSlackRoute = null
     unlistenPrInboxRoute?.()
     unlistenPrInboxRoute = null
+    unlistenPrInboxClick?.()
+    unlistenPrInboxClick = null
     unlistenCalendarRoute?.()
     unlistenCalendarRoute = null
     unlistenScreenRoute?.()
@@ -386,6 +391,11 @@ export function useMainWindowEvents() {
     try {
       unlistenPrInboxRoute = await listen<PrInboxWindowOpenRoute>(PR_INBOX_WINDOW_OPEN_ROUTE, (e) => {
         void openRouteFromWindow(e.payload?.path)
+      })
+      // A new-PR notification was clicked (the backend raised this window): open
+      // the PR Inbox, in its own window when the user keeps it there (route guard).
+      unlistenPrInboxClick = await listen(PR_INBOX_NOTIFICATION_CLICKED, () => {
+        void openRouteFromWindow(PR_INBOX_PATH)
       })
     } catch {
       // Ignore (e.g. running outside the Tauri shell during dev in a browser).

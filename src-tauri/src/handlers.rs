@@ -43,7 +43,6 @@ macro_rules! register_commands {
             read_file_base64, read_project_file, rename_entry, stat_paths, write_project_file,
         };
         use crate::commands::github::{fetch_issue, fetch_pr, list_runs, refetch_run};
-        use crate::commands::github_inbox::list_review_requested_prs;
         use crate::commands::github_accounts::{
             create_github_account, delete_github_account, list_github_accounts, set_project_github_account,
             get_run_github_accounts, update_github_account, validate_github_account,
@@ -310,7 +309,8 @@ macro_rules! register_commands {
             fetch_issue,
             fetch_pr,
             refetch_run,
-            list_review_requested_prs,
+            pr_inbox::get_cached_pr_inbox,
+            pr_inbox::refresh_pr_inbox,
             list_runs,
             start_run,
             cancel_run,

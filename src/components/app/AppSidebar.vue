@@ -11,6 +11,7 @@ import { PanelLeft, Trash2 } from 'lucide-vue-next'
 import { useProjectsStore } from '@/stores/projects'
 import { useFeaturesStore } from '@/stores/features'
 import { useUILayoutStore } from '@/stores/uiLayout'
+import { usePrInboxStore } from '@/stores/prInbox'
 import ActiveRunsDock from '@/components/ActiveRunsDock.vue'
 import BackgroundProcessesDock from '@/components/processes/BackgroundProcessesDock.vue'
 import RemoteIndicator from '@/components/RemoteIndicator.vue'
@@ -21,6 +22,8 @@ import type { NavBadge } from '@/components/app/SidebarBadge.vue'
 import { NAV_ROUTES, type NavRoute } from '@/lib/navigation'
 import type { SidebarMode } from '@/lib/sidebarMode'
 import { navActive, sidebarGroups, type SidebarSource } from '@/lib/sidebarNav'
+import { prInboxBadgeCount } from '@/lib/prInboxFilters'
+import { PR_INBOX_PATH } from '@/lib/prInboxWindow'
 import { useOpenModes } from '@/composables/useOpenModes'
 
 const props = defineProps<{
@@ -33,6 +36,7 @@ const router = useRouter()
 const projectsStore = useProjectsStore()
 const features = useFeaturesStore()
 const uiLayout = useUILayoutStore()
+const prInbox = usePrInboxStore()
 const { t } = useI18n()
 const { isInOwnWindow } = useOpenModes()
 
@@ -46,6 +50,10 @@ onMounted(async () => {
     // Ignore (e.g. running outside the Tauri shell during dev in a browser).
   }
 })
+
+// The "PR Reviews" badge follows the backend's inbox rounds even while the
+// screen was never opened (the store reads the cache, then the broadcasts).
+onMounted(() => { void prInbox.startSync() })
 
 interface Entry extends SidebarSource {
   label: string
@@ -85,6 +93,10 @@ function badgeFor(id: string): NavBadge | null {
   if (id === '/projects') {
     return { count: projectsStore.conflicts.length + projectsStore.ruleConflicts.length, tone: 'warning' }
   }
+  // Hidden with the nav item itself while the PR Inbox switch is off (sidebarGroups).
+  if (id === PR_INBOX_PATH) {
+    return { count: prInboxBadgeCount(prInbox.items, prInbox.hideBots, prInbox.botLogins), tone: 'default' }
+  }
   return null
 }
 
@@ -92,7 +104,8 @@ function badgeFor(id: string): NavBadge | null {
 function badgeTip(id: string): string | undefined {
   const b = badgeFor(id)
   if (!b || b.count <= 0) return undefined
-  return t('nav.rail.conflicts', { n: b.count }, b.count)
+  const key = id === PR_INBOX_PATH ? 'nav.rail.prInbox' : 'nav.rail.conflicts'
+  return t(key, { n: b.count }, b.count)
 }
 </script>
 

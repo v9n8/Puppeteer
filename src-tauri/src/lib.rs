@@ -18,6 +18,7 @@ mod lifecycle;
 mod mcp_discovery;
 mod model_policy;
 mod note_work;
+mod pr_inbox;
 mod procs;
 mod remote;
 mod runs;
@@ -287,6 +288,9 @@ pub fn run() {
             // Scheduled prompts (schedules::runner): a 30 s tick while the app runs;
             // it fires nothing while `orchestration.schedules` is off.
             schedules::runner::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
+            // PR Inbox: the cache every window reads, and its poller (first round after 10 s).
+            app.manage(pr_inbox::PrInboxState::default());
+            pr_inbox::poller::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
             // TR-06: continue a session when its quota resets (armed runs only).
             runs::limit_resume::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
 

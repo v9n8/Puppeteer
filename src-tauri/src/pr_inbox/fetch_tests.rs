@@ -1,0 +1,414 @@
+use super::*;
+use axum::http::{HeaderMap as AxumHeaders, StatusCode};
+use axum::response::IntoResponse;
+use axum::routing::{get, post};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+#[test]
+fn is_bot_author_detects_bot_type_and_login_suffix() {
+    assert!(is_bot_author("Bot", "dependabot[bot]"));
+    assert!(is_bot_author("Bot", "some-app"));
+    assert!(is_bot_author("bot", "x"));
+    assert!(is_bot_author("User", "renovate[bot]"));
+    assert!(is_bot_author("User", "Renovate[BOT]"));
+    assert!(!is_bot_author("User", "octocat"));
+    assert!(!is_bot_author("User", "robot"));
+    assert!(!is_bot_author("Organization", "bot-lovers"));
+}
+
+fn user_json(login: &str, user_type: &str) -> serde_json::Value {
+    serde_json::json!({
+        "login": login, "id": 1, "node_id": "n",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1",
+        "gravatar_id": "", "url": "https://api.github.com/users/x",
+        "html_url": "https://github.com/x", "followers_url": "https://api.github.com/x",
+        "following_url": "https://api.github.com/x", "gists_url": "https://api.github.com/x",
+        "starred_url": "https://api.github.com/x", "subscriptions_url": "https://api.github.com/x",
+        "organizations_url": "https://api.github.com/x", "repos_url": "https://api.github.com/x",
+        "events_url": "https://api.github.com/x", "received_events_url": "https://api.github.com/x",
+        "type": user_type, "site_admin": false
+    })
+}
+
+/// A `/search/issues` hit for PR `owner/repo#number`.
+fn issue_json(owner: &str, repo: &str, number: u64, login: &str, user_type: &str) -> serde_json::Value {
+    serde_json::json!({
+        "id": number, "node_id": "n", "url": format!("https://api.github.com/repos/{owner}/{repo}/issues/{number}"),
+        "repository_url": format!("https://api.github.com/repos/{owner}/{repo}"),
+        "labels_url": "https://api.github.com/x", "comments_url": "https://api.github.com/x",
+        "events_url": "https://api.github.com/x", "html_url": format!("https://github.com/{owner}/{repo}/pull/{number}"),
+        "number": number, "state": "open", "title": format!("PR {number}"), "body": null,
+        "user": user_json(login, user_type), "labels": [], "assignees": [], "author_association": "NONE",
+        "locked": false, "comments": 0,
+        "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-02T00:00:00Z",
+        "draft": false
+    })
+}
+
+#[test]
+fn search_pr_item_reads_draft_next_to_issue() {
+    let mut item = issue_json("a", "b", 1, "dependabot[bot]", "Bot");
+    item["draft"] = serde_json::json!(true);
+    let parsed: SearchPrItem = serde_json::from_value(item.clone()).unwrap();
+    assert!(parsed.draft);
+    assert_eq!(parsed.issue.user.r#type, "Bot");
+
+    // Older responses / plain issues omit `draft` — default to false.
+    item.as_object_mut().unwrap().remove("draft");
+    let parsed: SearchPrItem = serde_json::from_value(item).unwrap();
+    assert!(!parsed.draft);
+    let hit = parsed.into_hit().unwrap();
+    assert_eq!((hit.owner.as_str(), hit.repo.as_str(), hit.number), ("a", "b", 1));
+    assert!(hit.author_is_bot);
+}
+
+#[test]
+fn parse_review_requests_page_maps_users_and_teams() {
+    let resp = serde_json::json!({ "data": { "search": {
+        "pageInfo": { "hasNextPage": true, "endCursor": "Y3Vyc29y" },
+        "nodes": [
+            { "number": 7, "repository": { "nameWithOwner": "Acme/Web" },
+              "reviewRequests": { "nodes": [
+                  { "requestedReviewer": { "__typename": "User", "login": "Me", "avatarUrl": "https://a/me" } },
+                  { "requestedReviewer": { "__typename": "User", "login": "bob", "avatarUrl": "https://a/bob" } },
+                  { "requestedReviewer": { "__typename": "Team", "slug": "core", "combinedSlug": "acme/core", "avatarUrl": null } },
+                  { "requestedReviewer": { "__typename": "EnterpriseTeam", "slug": "sec", "combinedSlug": "ent/sec" } },
+                  { "requestedReviewer": { "__typename": "Team", "slug": "legacy" } },
+                  { "requestedReviewer": null }
+              ] } },
+            // Non-PR hits come back as empty objects — skipped.
+            {}
+        ]
+    } } });
+    let own: HashSet<String> = ["me".to_string()].into_iter().collect();
+    let (map, cursor) = parse_review_requests_page(&resp, &own).unwrap();
+    assert_eq!(cursor.as_deref(), Some("Y3Vyc29y"));
+    assert_eq!(map.len(), 1);
+    let reviewers = &map[&pr_map_key("acme", "web", 7)];
+    let names: Vec<(&str, &str)> = reviewers.iter().map(|r| (r.login_or_slug.as_str(), r.kind.as_str())).collect();
+    assert_eq!(names, vec![("bob", "user"), ("acme/core", "team"), ("ent/sec", "team"), ("legacy", "team")]);
+    assert_eq!(reviewers[0].avatar_url.as_deref(), Some("https://a/bob"));
+    assert_eq!(reviewers[1].avatar_url, None);
+}
+
+#[test]
+fn parse_review_requests_page_last_page_and_errors() {
+    let own = HashSet::new();
+    let last = serde_json::json!({ "data": { "search": {
+        "pageInfo": { "hasNextPage": false, "endCursor": "Zm9v" }, "nodes": []
+    } } });
+    let (map, cursor) = parse_review_requests_page(&last, &own).unwrap();
+    assert!(map.is_empty());
+    assert_eq!(cursor, None);
+
+    let failed = serde_json::json!({ "data": null, "errors": [{ "message": "rate limited" }] });
+    assert_eq!(parse_review_requests_page(&failed, &own).unwrap_err(), "rate limited");
+}
+
+#[test]
+fn search_route_form_encodes_the_query() {
+    assert_eq!(
+        search_route(),
+        "/search/issues?q=is%3Aopen+is%3Apr+user-review-requested%3A%40me+archived%3Afalse&per_page=100"
+    );
+}
+
+// --- Parallel accounts and merge ------------------------------------------
+
+#[tokio::test]
+async fn at_most_four_accounts_in_flight_results_in_input_order() {
+    let in_flight = AtomicUsize::new(0);
+    let peak = AtomicUsize::new(0);
+    let (in_flight, peak) = (&in_flight, &peak);
+    let accounts: Vec<(usize, u64)> = [30, 10, 50, 20, 40, 5].into_iter().enumerate().collect();
+    let got = fetch_accounts(accounts, move |(i, ms)| async move {
+        let now = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+        peak.fetch_max(now, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(ms)).await;
+        in_flight.fetch_sub(1, Ordering::SeqCst);
+        i
+    })
+    .await;
+    assert_eq!(got, vec![0, 1, 2, 3, 4, 5]);
+    assert_eq!(peak.load(Ordering::SeqCst), MAX_IN_FLIGHT);
+}
+
+fn hit(number: u64, updated_at: &str) -> SearchHit {
+    SearchHit {
+        owner: "o".into(),
+        repo: "r".into(),
+        number,
+        title: format!("PR {number}"),
+        html_url: String::new(),
+        author_login: "alice".into(),
+        author_avatar_url: None,
+        author_is_bot: false,
+        draft: false,
+        labels: Vec::new(),
+        updated_at: updated_at.into(),
+    }
+}
+
+fn reviewer(login: &str) -> PrRequestedReviewer {
+    PrRequestedReviewer { login_or_slug: login.into(), kind: "user".into(), avatar_url: None }
+}
+
+fn outcome(id: &str) -> AccountOutcome {
+    match id {
+        "A" => AccountOutcome::Fetched {
+            id: "A".into(),
+            label: "Work".into(),
+            hits: vec![hit(1, "2026-01-01"), hit(2, "2026-01-03")],
+            reviewers: HashMap::from([(pr_map_key("o", "r", 1), vec![reviewer("bob")])]),
+        },
+        "B" => AccountOutcome::Fetched {
+            id: "B".into(),
+            label: "Home".into(),
+            hits: vec![hit(1, "2026-01-01"), hit(3, "2026-01-02")],
+            reviewers: HashMap::from([(pr_map_key("o", "r", 1), vec![reviewer("carol")])]),
+        },
+        "C" => AccountOutcome::Failed(PrInboxAccountError {
+            account_id: "C".into(),
+            account_label: "Old".into(),
+            message: "offline".into(),
+        }),
+        _ => AccountOutcome::Skipped,
+    }
+}
+
+/// B answers first; the PR both were asked about still belongs to A.
+#[tokio::test]
+async fn merge_keeps_account_order_whoever_finishes_first() {
+    let accounts = vec![("A", 40u64), ("B", 0), ("C", 0), ("D", 0)];
+    let outcomes = fetch_accounts(accounts, |(id, ms)| async move {
+        tokio::time::sleep(Duration::from_millis(ms)).await;
+        outcome(id)
+    })
+    .await;
+    let r = merge(outcomes);
+    let numbers: Vec<u64> = r.items.iter().map(|i| i.number).collect();
+    assert_eq!(numbers, vec![2, 3, 1], "newest update first");
+    let shared = &r.items[2];
+    assert_eq!(shared.account_id, "A");
+    let accounts: Vec<&str> = shared.reviewer_accounts.iter().map(|a| a.account_id.as_str()).collect();
+    assert_eq!(accounts, vec!["A", "B"]);
+    assert_eq!(shared.requested_reviewers, vec![reviewer("bob")]);
+    assert_eq!(r.fetched_accounts, vec!["A", "B"]);
+    assert_eq!(r.errors.len(), 1);
+    assert_eq!(r.errors[0].account_id, "C");
+    assert!(r.items.iter().all(|i| !i.mapped && i.existing_run_id.is_none()));
+}
+
+// --- Fake GitHub ------------------------------------------------------------
+
+/// Serves `router` on a fresh loopback port and returns its origin.
+async fn serve(router: axum::Router) -> String {
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        axum::serve(listener, router).await.unwrap();
+    });
+    format!("http://127.0.0.1:{port}")
+}
+
+fn client(origin: &str) -> Octocrab {
+    Octocrab::builder().base_uri(origin).unwrap().personal_token("ghp_test".to_string()).build().unwrap()
+}
+
+fn account() -> Account {
+    Account { id: "A".into(), label: "Work".into(), username: "me".into() }
+}
+
+fn search_body(numbers: &[u64]) -> serde_json::Value {
+    let items: Vec<serde_json::Value> = numbers.iter().map(|n| issue_json("acme", "web", *n, "alice", "User")).collect();
+    serde_json::json!({ "total_count": items.len(), "incomplete_results": false, "items": items })
+}
+
+fn no_reviewers() -> axum::Json<serde_json::Value> {
+    axum::Json(serde_json::json!({ "data": { "search": { "pageInfo": { "hasNextPage": false }, "nodes": [] } } }))
+}
+
+fn server_error() -> axum::response::Response {
+    (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(serde_json::json!({ "message": "boom" }))).into_response()
+}
+
+async fn round(origin: &str, etags: &EtagStore) -> AccountOutcome {
+    fetch_with_client(&client(origin), &account(), &HashSet::new(), etags).await
+}
+
+fn hit_numbers(outcome: &AccountOutcome) -> Vec<u64> {
+    match outcome {
+        AccountOutcome::Fetched { hits, .. } => hits.iter().map(|h| h.number).collect(),
+        other => panic!("not fetched: {other:?}"),
+    }
+}
+
+/// The search answers only once the GraphQL request has arrived (or after 2 s):
+/// it sees it only when both run at the same time.
+#[tokio::test]
+async fn search_and_reviewers_run_at_the_same_time() {
+    let graphql_arrived = Arc::new(tokio::sync::Notify::new());
+    let overlapped = Arc::new(AtomicBool::new(false));
+    let (arrived, seen) = (graphql_arrived.clone(), overlapped.clone());
+    let router = axum::Router::new()
+        .route(
+            "/search/issues",
+            get(move || {
+                let (arrived, seen) = (arrived.clone(), seen.clone());
+                async move {
+                    let met = tokio::time::timeout(Duration::from_secs(2), arrived.notified()).await.is_ok();
+                    seen.store(met, Ordering::SeqCst);
+                    axum::Json(search_body(&[7]))
+                }
+            }),
+        )
+        .route(
+            "/graphql",
+            post(move || {
+                let arrived = graphql_arrived.clone();
+                async move {
+                    arrived.notify_one();
+                    no_reviewers()
+                }
+            }),
+        );
+    let origin = serve(router).await;
+    let outcome = round(&origin, &EtagStore::default()).await;
+    assert!(overlapped.load(Ordering::SeqCst), "GraphQL did not start before the search answered");
+    assert_eq!(hit_numbers(&outcome), vec![7]);
+}
+
+/// Search answers 500 `failures` times, then 200; returns (origin, calls).
+async fn flaky_search(failures: usize) -> (String, Arc<AtomicUsize>) {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = calls.clone();
+    let router = axum::Router::new()
+        .route(
+            "/search/issues",
+            get(move || {
+                let counted = counted.clone();
+                async move {
+                    if counted.fetch_add(1, Ordering::SeqCst) < failures {
+                        server_error()
+                    } else {
+                        axum::Json(search_body(&[3])).into_response()
+                    }
+                }
+            }),
+        )
+        .route("/graphql", post(|| async { no_reviewers() }));
+    (serve(router).await, calls)
+}
+
+#[tokio::test]
+async fn a_search_failing_twice_is_retried_to_success() {
+    let (origin, calls) = flaky_search(2).await;
+    let outcome = round(&origin, &EtagStore::default()).await;
+    assert_eq!(hit_numbers(&outcome), vec![3]);
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
+}
+
+#[tokio::test]
+async fn a_search_failing_three_times_reports_the_account() {
+    let (origin, calls) = flaky_search(usize::MAX).await;
+    let outcome = round(&origin, &EtagStore::default()).await;
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
+    let r = merge(vec![outcome]);
+    assert!(r.items.is_empty());
+    assert!(r.fetched_accounts.is_empty());
+    assert_eq!(r.errors.len(), 1);
+    assert_eq!((r.errors[0].account_id.as_str(), r.errors[0].account_label.as_str()), ("A", "Work"));
+    assert!(!r.errors[0].message.is_empty());
+}
+
+/// Records the `If-None-Match` of every first-page search call.
+type Seen = Arc<std::sync::Mutex<Vec<Option<String>>>>;
+
+fn if_none_match(headers: &AxumHeaders) -> Option<String> {
+    headers.get("if-none-match").and_then(|v| v.to_str().ok()).map(str::to_string)
+}
+
+#[test]
+fn the_etag_store_forgets_removed_accounts() {
+    let etags = EtagStore::default();
+    for id in ["A", "Gone"] {
+        let v = Validated { etag: Some("\"e\"".into()), last_modified: None, hits: vec![] };
+        etags.set((id.into(), search_route()), Some(v));
+    }
+    etags.keep_accounts(&HashSet::from(["A"]));
+    assert!(etags.get(&("A".into(), search_route())).is_some());
+    assert!(etags.get(&("Gone".into(), search_route())).is_none());
+}
+
+#[tokio::test]
+async fn a_304_keeps_the_accounts_previous_list() {
+    let sent: Seen = Arc::default();
+    let log = sent.clone();
+    let router = axum::Router::new()
+        .route(
+            "/search/issues",
+            get(move |headers: AxumHeaders| {
+                let log = log.clone();
+                async move {
+                    let validator = if_none_match(&headers);
+                    log.lock().unwrap().push(validator.clone());
+                    if validator.as_deref() == Some("\"e1\"") {
+                        return StatusCode::NOT_MODIFIED.into_response();
+                    }
+                    ([("etag", "\"e1\"")], axum::Json(search_body(&[5, 6]))).into_response()
+                }
+            }),
+        )
+        .route("/graphql", post(|| async { no_reviewers() }));
+    let origin = serve(router).await;
+    // A fresh store is a restart: the first round sends no validator.
+    let etags = EtagStore::default();
+    assert_eq!(hit_numbers(&round(&origin, &etags).await), vec![5, 6]);
+    let second = round(&origin, &etags).await;
+    assert_eq!(*sent.lock().unwrap(), vec![None, Some("\"e1\"".to_string())]);
+    assert_eq!(hit_numbers(&second), vec![5, 6]);
+    let r = merge(vec![second]);
+    assert!(r.errors.is_empty());
+    assert_eq!(r.fetched_accounts, vec!["A"]);
+}
+
+#[tokio::test]
+async fn a_failed_later_page_fails_the_account_and_clears_its_validator() {
+    let sent: Seen = Arc::default();
+    let log = sent.clone();
+    let origin_cell: Arc<std::sync::OnceLock<String>> = Arc::default();
+    let next = origin_cell.clone();
+    let router = axum::Router::new()
+        .route(
+            "/search/issues",
+            get(move |headers: AxumHeaders, axum::extract::RawQuery(query): axum::extract::RawQuery| {
+                let (log, next) = (log.clone(), next.clone());
+                async move {
+                    if query.as_deref().is_some_and(|q| q.contains("page=2")) {
+                        return server_error();
+                    }
+                    log.lock().unwrap().push(if_none_match(&headers));
+                    let link = format!("<{}/search/issues?page=2>; rel=\"next\"", next.get().unwrap());
+                    ([("etag", "\"e1\"".to_string()), ("link", link)], axum::Json(search_body(&[5]))).into_response()
+                }
+            }),
+        )
+        .route("/graphql", post(|| async { no_reviewers() }));
+    let origin = serve(router).await;
+    origin_cell.set(origin.clone()).unwrap();
+    // A validator from an earlier round (the server ignores it here).
+    let etags = EtagStore::default();
+    let old = Validated { etag: Some("\"old\"".into()), last_modified: None, hits: vec![] };
+    etags.set(("A".into(), search_route()), Some(old));
+    // The account fails: a warning, not an empty inbox, and the seen set keeps its PRs.
+    let r = merge(vec![round(&origin, &etags).await]);
+    assert!(r.items.is_empty());
+    assert!(r.fetched_accounts.is_empty());
+    assert_eq!(r.errors.len(), 1);
+    assert_eq!(r.errors[0].account_id, "A");
+    // The next round asks without a validator, so a 304 cannot pin a partial list.
+    round(&origin, &etags).await;
+    assert_eq!(*sent.lock().unwrap(), vec![Some("\"old\"".to_string()), None]);
+}

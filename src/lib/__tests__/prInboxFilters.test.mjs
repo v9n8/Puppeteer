@@ -16,6 +16,7 @@ import {
   hasActiveFilters,
   isStale,
   makeBotPredicate,
+  prInboxBadgeCount,
   matchesSearch,
   reviewStatusOf,
   sanitizeBotLogins,
@@ -90,6 +91,22 @@ test('makeBotPredicate = backend flag OR custom list (case-insensitive)', () => 
   assert.equal(isBot(pr({ author_login: 'ci-service' })), true)
   assert.equal(isBot(pr({ author_login: ' CI-SERVICE ' })), true)
   assert.equal(isBot(pr({ author_login: 'alice' })), false)
+})
+
+test('prInboxBadgeCount drops bots only while they are hidden', () => {
+  const items = [
+    pr(),
+    pr({ author_is_bot: true, author_login: 'dependabot[bot]' }),
+    pr({ author_login: 'CI-Service' }),
+    pr({ author_login: 'bob' }),
+  ]
+  assert.equal(prInboxBadgeCount(items, false, ['ci-service']), 4)
+  assert.equal(prInboxBadgeCount(items, true, []), 3)
+  // Custom bot logins compare case-insensitively.
+  assert.equal(prInboxBadgeCount(items, true, [' ci-service ']), 2)
+  // Nothing waiting (or only hidden bots): 0, so no badge.
+  assert.equal(prInboxBadgeCount([], true, []), 0)
+  assert.equal(prInboxBadgeCount([items[1]], true, []), 0)
 })
 
 test('buildFilterOptions counts per dimension; unmapped project last', () => {

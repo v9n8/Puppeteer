@@ -87,6 +87,8 @@ export interface AppSettings {
   archive_auto_days: string
   /** Minutes a timed note deadline is reminded before it (default '15'); read with `parseLeadMinutes` (lib/noteReminders.ts). */
   'notes.reminder_lead_minutes': string
+  /** PR Inbox background check period in minutes ('0' = off, default '5'); read with `parsePollMinutes` (lib/prInboxPoll.ts). */
+  'pr_inbox.poll_minutes': string
 }
 
 export const useAppSettingsStore = defineStore('appSettings', () => {

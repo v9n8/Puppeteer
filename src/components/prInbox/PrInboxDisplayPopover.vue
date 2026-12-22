@@ -1,18 +1,23 @@
 <script setup lang="ts">
 // "Display" toolbar button + popover for the PR inbox: group-by, density,
-// hide-bots and the bot-accounts dialog. Mirrors CalendarView's display-options
+// the background check period, hide-bots and the bot-accounts dialog. Mirrors CalendarView's display-options
 // popover — same trigger state, panel, uppercase section labels, segmented
 // control and full-row `role="switch"` toggle — so view settings look the same
-// on every screen. Group-by is a radio list rather than an AppSelect: the
-// select's teleported menu sits outside the panel, so picking an option would
-// count as an outside click and close the popover.
-import { computed, ref } from 'vue'
+// on every screen. Group-by and the check period are radio lists rather than
+// AppSelects: the select's teleported menu sits outside the panel, so picking
+// an option would count as an outside click and close the popover.
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onClickOutside } from '@vueuse/core'
 import { useEscapeClose } from '@/composables/useEscapeClose'
 import { usePopoverFocus } from '@/composables/usePopoverFocus'
 import { usePrInboxStore, type PrInboxDensity } from '@/stores/prInbox'
-import { PR_GROUP_BY_OPTIONS, type PrGroupBy } from '@/lib/prInboxGrouping'
+import { useAppSettingsStore } from '@/stores/appSettings'
+import { useToast } from '@/composables/useToast'
+import { invoke } from '@/lib/tauri'
+import { errorText } from '@/lib/featureGate'
+import { PR_GROUP_BY_OPTIONS } from '@/lib/prInboxGrouping'
+import { POLL_MINUTES_SETTING, POLL_MINUTE_OPTIONS, parsePollMinutes, type PollMinutes } from '@/lib/prInboxPoll'
 import { Button, DropdownLabel, SegmentedControl } from '@/components/ui'
 import { Check, EyeOff, KeyRound, SlidersHorizontal, ChevronRight } from 'lucide-vue-next'
 
@@ -20,30 +25,59 @@ const emit = defineEmits<{ 'manage-bots': [] }>()
 
 const { t } = useI18n()
 const store = usePrInboxStore()
+const appSettings = useAppSettingsStore()
+const { toast } = useToast()
 
 const open = ref(false)
 const wrap = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 const radiogroup = ref<HTMLElement | null>(null)
+const pollGroup = ref<HTMLElement | null>(null)
 onClickOutside(wrap, () => { open.value = false })
 useEscapeClose(open)
 usePopoverFocus(open, wrap, panel)
 
-// Group-by radio group: roving tabindex (only the checked radio is tabbable);
-// arrow keys move the selection and focus, wrapping around, like native radios.
-function onRadioKey(e: KeyboardEvent, current: PrGroupBy) {
+// Radio groups: roving tabindex (only the checked radio is tabbable); arrow
+// keys move the selection and focus, wrapping around, like native radios.
+function onRadioKey<T>(
+  e: KeyboardEvent,
+  options: readonly T[],
+  current: T,
+  select: (value: T) => unknown,
+  group: HTMLElement | null,
+) {
   const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1
     : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1
       : 0
-  const n = PR_GROUP_BY_OPTIONS.length
+  const n = options.length
   let next: number
-  if (step !== 0) next = (PR_GROUP_BY_OPTIONS.indexOf(current) + step + n) % n
+  if (step !== 0) next = (options.indexOf(current) + step + n) % n
   else if (e.key === 'Home') next = 0
   else if (e.key === 'End') next = n - 1
   else return
   e.preventDefault()
-  store.setGroupBy(PR_GROUP_BY_OPTIONS[next])
-  radiogroup.value?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus()
+  select(options[next])
+  group?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus()
+}
+
+// "Check automatically": the backend poller's period, an app setting shared by
+// every window (the poller wakes up on a change).
+watch(open, (isOpen) => { if (isOpen) void appSettings.ensureLoaded().catch(() => {}) })
+const pollMinutes = computed(() => parsePollMinutes(appSettings.settings?.[POLL_MINUTES_SETTING]))
+const pollLabel = (m: PollMinutes) => (m === 0 ? t('prInbox.poll.off') : t('prInbox.poll.minutes', { n: m }))
+
+async function setPollMinutes(m: PollMinutes) {
+  if (m === pollMinutes.value) return
+  const value = String(m)
+  // Shown at once; reloaded if the write fails.
+  if (appSettings.settings) appSettings.settings[POLL_MINUTES_SETTING] = value
+  try {
+    await invoke('update_setting', { key: POLL_MINUTES_SETTING, value })
+    void appSettings.notifyChanged([POLL_MINUTES_SETTING])
+  } catch (e) {
+    await appSettings.refresh().catch(() => {})
+    toast.error(errorText(e, t))
+  }
 }
 
 const DENSITIES: readonly PrInboxDensity[] = ['comfortable', 'compact']
@@ -91,10 +125,32 @@ function manageBots() {
             class="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs cursor-pointer transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             :class="store.groupBy === g ? 'text-foreground font-medium' : 'text-muted-foreground'"
             @click="store.setGroupBy(g)"
-            @keydown="onRadioKey($event, g)"
+            @keydown="onRadioKey($event, PR_GROUP_BY_OPTIONS, g, store.setGroupBy, radiogroup)"
           >
             <span class="min-w-0 flex-1 truncate">{{ t(`prInbox.groupBy.${g}`) }}</span>
             <Check v-if="store.groupBy === g" class="h-4 w-4 shrink-0 text-primary" />
+          </button>
+        </div>
+      </div>
+
+      <!-- Check automatically (background poll period) -->
+      <div class="mb-3">
+        <DropdownLabel class="mb-1.5">{{ t('prInbox.poll.label') }}</DropdownLabel>
+        <div ref="pollGroup" role="radiogroup" :aria-label="t('prInbox.poll.label')">
+          <button
+            v-for="m in POLL_MINUTE_OPTIONS"
+            :key="m"
+            type="button"
+            role="radio"
+            :aria-checked="pollMinutes === m"
+            :tabindex="pollMinutes === m ? 0 : -1"
+            class="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs cursor-pointer transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            :class="pollMinutes === m ? 'text-foreground font-medium' : 'text-muted-foreground'"
+            @click="setPollMinutes(m)"
+            @keydown="onRadioKey($event, POLL_MINUTE_OPTIONS, m, setPollMinutes, pollGroup)"
+          >
+            <span class="min-w-0 flex-1 truncate">{{ pollLabel(m) }}</span>
+            <Check v-if="pollMinutes === m" class="h-4 w-4 shrink-0 text-primary" />
           </button>
         </div>
       </div>

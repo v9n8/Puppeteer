@@ -100,6 +100,18 @@ export function makeBotPredicate(customBotLogins: readonly string[]): (item: PrI
   return item => item.author_is_bot || custom.has(normalizeLogin(item.author_login))
 }
 
+/** The sidebar badge of "PR Reviews": every PR waiting, minus the bot PRs while
+ * the inbox hides them (custom bot logins included). 0 = no badge. */
+export function prInboxBadgeCount(
+  items: readonly PrInboxItem[],
+  hideBots: boolean,
+  customBotLogins: readonly string[],
+): number {
+  if (!hideBots) return items.length
+  const isBot = makeBotPredicate(customBotLogins)
+  return items.filter(i => !isBot(i)).length
+}
+
 // ---------------------------------------------------------------------------
 // Filter options
 // ---------------------------------------------------------------------------

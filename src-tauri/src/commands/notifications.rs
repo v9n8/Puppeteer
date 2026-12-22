@@ -77,12 +77,25 @@ pub(crate) async fn show_clickable_checked(
     label: &'static str,
     on_click: impl FnOnce(&AppHandle) + Send + 'static,
 ) -> Result<(), String> {
+    show_clickable_checked_labeled(app, title, body, label, None, on_click).await
+}
+
+/// [`show_clickable_checked`] with the macOS "Open" button translated by the
+/// caller (`None` or blank = "Open").
+pub(crate) async fn show_clickable_checked_labeled(
+    app: AppHandle,
+    title: String,
+    body: String,
+    label: &'static str,
+    open_label: Option<String>,
+    on_click: impl FnOnce(&AppHandle) + Send + 'static,
+) -> Result<(), String> {
     let shown = show_notification(
         app,
         title,
         body,
         label,
-        open_button_label(None),
+        open_button_label(open_label),
         Some(DEFAULT_SOUND),
         on_click,
     );

@@ -159,6 +159,10 @@ pub struct AppSettings {
     /// "1440"; anything else reads as 15 (`parseLeadMinutes`, src/lib/noteReminders.ts).
     #[serde(rename = "notes.reminder_lead_minutes")]
     pub notes_reminder_lead_minutes: String,
+    /// PR Inbox poll period in minutes: "0" (off) | "2" | "5" | "15" | "30"; anything else
+    /// reads as 5 (`pr_inbox::poller::poll_period`, `parsePollMinutes` in src/lib/prInboxPoll.ts).
+    #[serde(rename = "pr_inbox.poll_minutes")]
+    pub pr_inbox_poll_minutes: String,
 }
 
 /// [`AppSettings::claude_fallback_model`] while the key is unset.
@@ -228,6 +232,8 @@ pub const PORTABLE_SETTING_KEYS: &[&str] = &[
     "slack_dm_read",
     // Note deadline reminders (NT-07b).
     crate::commands::note_reminders::LEAD_SETTING,
+    // PR Inbox poll period (DV-60); its seen set (`pr_inbox.seen`) is machine state and stays.
+    crate::pr_inbox::POLL_MINUTES_KEY,
 ];
 
 /// Key prefixes whose every row travels in a settings backup, for UI preferences stored as a
@@ -312,6 +318,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
         storage_cleanup_days: crate::storage_cleanup::DEFAULT_DAYS.to_string(),
         archive_auto_days: "0".to_string(),
         notes_reminder_lead_minutes: "15".to_string(),
+        pr_inbox_poll_minutes: "5".to_string(),
     };
 
     for row in rows {
@@ -379,6 +386,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
             crate::storage_cleanup::DAYS_SETTING => settings.storage_cleanup_days = value,
             crate::storage_cleanup::archive_auto::DAYS_SETTING => settings.archive_auto_days = value,
             crate::commands::note_reminders::LEAD_SETTING => settings.notes_reminder_lead_minutes = value,
+            crate::pr_inbox::POLL_MINUTES_KEY => settings.pr_inbox_poll_minutes = value,
             _ => {}
         }
     }
@@ -418,6 +426,7 @@ pub async fn update_setting(
     }
     set_setting(db.inner(), &key, &value).await?;
     crate::runs::precompact::on_setting_changed(&key, &value);
+    crate::pr_inbox::on_setting_changed(&app, &key);
     // A paired phone gets the models and the default permission mode again (UR-40).
     if key == crate::model_policy::SETTING || key == "default_permission_mode" {
         crate::model_policy::notify_changed(&app);
