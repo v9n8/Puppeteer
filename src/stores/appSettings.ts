@@ -77,6 +77,8 @@ export interface AppSettings {
   palette_config: string
   /** Menu shortcuts the user changed, as JSON (the `keymap.config` row); parse with `parseKeymap`. */
   keymap_config: string
+  /** Cmd/Ctrl+Enter sends, then opens the next unread session ('false' = off); see lib/composerKeys.ts. */
+  keymap_send_and_next: string
   /** Desktop notification switches as JSON ('' = all on); parse with `parseDesktopNotify` (lib/desktopNotify.ts). */
   desktop_notify: string
   /** Models that are on per engine, as JSON (V3-62); parse with `parseEnabledModels` (lib/enabledModels.ts). */

@@ -601,5 +601,10 @@
   "slashScopeGlobal": "Global (~/.claude) — dùng được ở mọi project",
   "slashScopePlugin": "Plugin — dùng được ở mọi project",
   "slashScopePrompt": "Prompt tùy chỉnh (~/.codex/prompts hoặc .codex/prompts)",
-  "slashAlsoGlobal": "Cũng có bản Global (~/.claude)"
+  "slashAlsoGlobal": "Cũng có bản Global (~/.claude)",
+  "sendNext": {
+    "switched": "Đã gửi · chuyển sang «{title}»",
+    "back": "Quay lại",
+    "hint": "{keys} gửi rồi mở Session chưa đọc kế tiếp"
+  }
 }

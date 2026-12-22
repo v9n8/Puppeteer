@@ -107,9 +107,11 @@ test('a session marked unread while open stays unread until it is opened again',
 test('the palette opens the next unread session, or says there is none', () => {
   const pal = read('composables/usePaletteItems.ts')
   assert.match(pal, /id: 'session\.nextUnread'/)
-  assert.match(pal, /nextUnseenRunId\(unseenIds\.value, unread\.unreadAt, openRunId\(\)\)/)
   assert.match(pal, /toast\.info\(t\('palette\.noUnread'\)\)/)
-  assert.match(pal, /openSession\(id, projectId\)/)
+  assert.match(pal, /openSession\(next\.id, next\.projectId\)/)
+  // The lookup is shared with the composer's Cmd/Ctrl+Enter (composables/useNextUnread.ts).
+  const next = read('composables/useNextUnread.ts')
+  assert.match(next, /nextUnseenRunId\(unseenIds\.value, unread\.unreadAt, openRunId\(\)\)/)
 })
 
 test('every new label has an English and a Vietnamese text', () => {

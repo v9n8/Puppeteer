@@ -15,5 +15,7 @@
     "taken": "{keys} đang là phím tắt của “{action}”. Hãy đổi hoặc bỏ phím đó trước."
   },
   "resetAllTitle": "Đặt lại tất cả phím tắt?",
-  "resetAllAsk": "Mọi phím tắt bạn đã đổi sẽ về mặc định."
+  "resetAllAsk": "Mọi phím tắt bạn đã đổi sẽ về mặc định.",
+  "sendAndNext": "{keys} gửi rồi mở Session chưa đọc kế tiếp",
+  "sendAndNextHelp": "Tắt: {keys} chỉ gửi như Enter. Session ở cửa sổ riêng chỉ gửi."
 }

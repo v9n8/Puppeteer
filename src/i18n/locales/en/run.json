@@ -601,5 +601,10 @@
   "slashScopeGlobal": "Global (~/.claude) — available in every project",
   "slashScopePlugin": "Plugin — available in every project",
   "slashScopePrompt": "Custom prompt (~/.codex/prompts or .codex/prompts)",
-  "slashAlsoGlobal": "Also in Global (~/.claude)"
+  "slashAlsoGlobal": "Also in Global (~/.claude)",
+  "sendNext": {
+    "switched": "Sent · switched to «{title}»",
+    "back": "Back",
+    "hint": "{keys} sends and opens the next unread Session"
+  }
 }

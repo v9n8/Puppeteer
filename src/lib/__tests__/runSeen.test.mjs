@@ -23,7 +23,7 @@ test('a mark by hand holds in every window that gets it (FX-19)', () => {
 test('focusing a run already in its pop-out marks it seen in this window', () => {
   const sites = [
     'composables/useMainWindowEvents.ts',
-    'composables/usePaletteItems.ts',
+    'composables/useNextUnread.ts',
     'components/running/BackgroundProcessesTab.vue',
   ]
   for (const file of sites) {

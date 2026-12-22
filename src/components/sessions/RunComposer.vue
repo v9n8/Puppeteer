@@ -27,6 +27,8 @@ import RunMcpSection from './RunMcpSection.vue'
 import RunMcpBlockedNotice from './RunMcpBlockedNotice.vue'
 import EngineMark from './EngineMark.vue'
 import { enterUnlessIme, escUnlessIme } from '@/lib/imeKey'
+import { IS_MAC } from '@/lib/appMenu'
+import { formatAccelerator } from '@/lib/keymap'
 
 const { t } = useI18n()
 const {
@@ -40,13 +42,16 @@ const {
   startComposerDrag, resetComposerHeight, composerEl, mentionOpen, mentionIndex, slashOpen,
   slashIndex, slashItems, slashRows, selectSlash, onComposerInput, mentionItems, selectMention, mentionChipResolve, ensureProjectFiles,
   insertCaptureRef, composerChecklist, applyChecklist, linkPicked,
-  onComposerKeydown, handleSendFollowUp, handleCancel, stopping, turnBusy, queuedMessages, queueNotice, handleQueue,
+  onComposerKeydown, sendAndNext, handleSendFollowUp, handleCancel, stopping, turnBusy, queuedMessages, queueNotice, handleQueue,
   sendQueuedNow, removeQueuedMessage, editingQueuedId, queuedEditText, startQueuedEdit, saveQueuedEdit,
   cancelQueuedEdit, currentRunId, draftQuotes, removeDraftQuote, setDraftQuoteNote,
   shownHasMessage, isViewingHistory, historyHasMore, historyHasMoreBelow, jumpToQuote, openFile,
   editingMessage, rewindingEdit, cancelEditResend,
   effortPick, effortValue, effortLevelsNow, effortOptions, pickStyle, styleValue, styleOptions,
 } = useRunSession()
+
+// Cmd/Ctrl+Enter sends, then opens the next unread session (off in a pop-out).
+const sendNextKeys = formatAccelerator('CmdOrCtrl+Enter', IS_MAC)
 
 // The palette shows about nine of up to ~100 rows: keep the keyboard row in
 // view, also when ↑ wraps from the first row to the last.
@@ -564,6 +569,16 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
           </div>
 
           <div ref="toolbarEnd" class="ml-auto flex items-center gap-1.5 shrink-0">
+            <!-- Only the keys, to keep the toolbar narrow; the hover text says what they do. -->
+            <span
+              v-if="sendAndNext"
+              data-send-next-hint
+              class="shrink-0 font-mono text-2xs text-muted-foreground"
+              :title="t('run.sendNext.hint', { keys: sendNextKeys })"
+            >
+              <span aria-hidden="true">{{ sendNextKeys }}</span>
+              <span class="sr-only">{{ t('run.sendNext.hint', { keys: sendNextKeys }) }}</span>
+            </span>
             <Button
               v-if="currentStatus === 'running'"
               variant="outline"

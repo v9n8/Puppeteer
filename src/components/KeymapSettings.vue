@@ -6,10 +6,11 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Keyboard, RotateCcw, X } from 'lucide-vue-next'
-import { Button, Card, InfoTip } from '@/components/ui'
+import { Button, Card, InfoTip, ToggleSwitch } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { IS_MAC, effectiveKeymap, menuActionGroups, menuActions, suspendAccelerators } from '@/lib/appMenu'
 import { errorText } from '@/lib/featureGate'
+import { SEND_AND_NEXT_SETTING_KEY, sendAndNextOn } from '@/lib/composerKeys'
 import {
   KEYMAP_SETTING_KEY,
   acceleratorFromEvent,
@@ -41,6 +42,21 @@ const labelOf = computed(() => new Map(actions.value.map((a) => [a.id, a.label])
 const keys = (accel: string) => formatAccelerator(accel, IS_MAC)
 const systemKeys = systemKeyHints(IS_MAC)
 const isChanged = (id: string) => Object.prototype.hasOwnProperty.call(changes.value, id)
+
+// Cmd/Ctrl+Enter in the composer: send, then open the next unread session.
+const sendKeys = keys('CmdOrCtrl+Enter')
+const sendAndNext = computed(() => sendAndNextOn(appSettings.settings?.keymap_send_and_next))
+
+async function toggleSendAndNext() {
+  const value = sendAndNext.value ? 'false' : 'true'
+  if (appSettings.settings) appSettings.settings.keymap_send_and_next = value
+  try {
+    await invoke('update_setting', { key: SEND_AND_NEXT_SETTING_KEY, value })
+  } catch (e) {
+    await appSettings.refresh().catch(() => {})
+    toast.error(errorText(e, t))
+  }
+}
 
 const recording = ref<string | null>(null)
 const problem = ref<{ id: string; text: string } | null>(null)
@@ -143,6 +159,16 @@ onBeforeUnmount(stopRecording)
         {{ t('keymap.resetAll') }}
       </Button>
     </template>
+
+    <div class="flex items-center gap-2 rounded-lg border border-border/60 px-3 py-1.5" data-send-next-setting>
+      <span class="min-w-0 flex-1 text-sm text-foreground">{{ t('keymap.sendAndNext', { keys: sendKeys }) }}</span>
+      <InfoTip :text="t('keymap.sendAndNextHelp', { keys: sendKeys })" />
+      <ToggleSwitch
+        :checked="sendAndNext"
+        :label="t('keymap.sendAndNext', { keys: sendKeys })"
+        @toggle="toggleSendAndNext"
+      />
+    </div>
 
     <section v-for="group in groups" :key="group.menu" class="space-y-1.5">
       <h3 class="text-xs font-semibold text-foreground">{{ group.menu }}</h3>

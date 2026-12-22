@@ -15,7 +15,6 @@ import type { PromptAnchor, QuoteAnchor } from '@/lib/quoteAnchor'
 import { appendQuoteToDraft, registerQuoteComposer } from '@/lib/quoteAppend'
 import { composerStatus, turnBusy as isTurnBusy } from '@/lib/backgroundTasks'
 import { resumeStyleFor, slashCommandAction, slashCommandMessage } from '@/lib/slashCommand'
-import { isImeKey } from '@/lib/imeKey'
 import { linkTargetRun, type LinkTarget } from '@/lib/sessionLinks'
 import {
   latestChecklist, mergeChecklistIntoDraft, parseChecklistBlock, type TodoItem,
@@ -46,6 +45,7 @@ import { useComposerAttachments } from './useComposerAttachments'
 import { useComposerMention } from './useComposerMention'
 import { useComposerSlash } from './useComposerSlash'
 import { useComposerQueue } from './useComposerQueue'
+import { useComposerKeys } from './useComposerKeys'
 import { useComposerDelivery, type OutgoingMessage } from './useComposerDelivery'
 import { clickLeavesRunSettings } from './useRunSettingsPanel'
 import { useSessionModelPicker } from './useSessionModelPicker'
@@ -808,62 +808,6 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     )
   }
 
-  function onComposerKeydown(e: KeyboardEvent) {
-    if (isImeKey(e)) return // let the input method confirm its text
-    if (pasteAsFile.onShortcut(e)) return
-    if (slashOpen.value && slashItems.value.length) {
-      if (e.key === 'ArrowDown') {
-        e.preventDefault()
-        slashIndex.value = (slashIndex.value + 1) % slashItems.value.length
-        return
-      }
-      if (e.key === 'ArrowUp') {
-        e.preventDefault()
-        slashIndex.value = (slashIndex.value - 1 + slashItems.value.length) % slashItems.value.length
-        return
-      }
-      if (e.key === 'Enter' || e.key === 'Tab') {
-        e.preventDefault()
-        selectSlash(slashItems.value[slashIndex.value])
-        return
-      }
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        slashOpen.value = false
-        return
-      }
-    }
-    if (mentionOpen.value && mentionItems.value.length) {
-      if (e.key === 'ArrowDown') {
-        e.preventDefault()
-        mentionIndex.value = (mentionIndex.value + 1) % mentionItems.value.length
-        return
-      }
-      if (e.key === 'ArrowUp') {
-        e.preventDefault()
-        mentionIndex.value = (mentionIndex.value - 1 + mentionItems.value.length) % mentionItems.value.length
-        return
-      }
-      if (e.key === 'Enter' || e.key === 'Tab') {
-        e.preventDefault()
-        selectMention(mentionItems.value[mentionIndex.value])
-        return
-      }
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        mentionOpen.value = false
-        return
-      }
-    }
-    // Enter (no Shift) sends, or queues while a turn runs; Shift+Enter inserts a newline.
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault()
-      if (e.repeat) return // a held Enter sends once
-      if (turnBusy.value && !editingMessage.value) handleQueue()
-      else handleSendFollowUp()
-    }
-  }
-
   // `steer`: add the message to the turn in flight (sessions.steer) instead of
   // sending a follow-up. A turn that ended meanwhile gets a plain follow-up.
   async function handleSendFollowUp(steer = false) {
@@ -897,6 +841,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       // Quotes added while it was sending stay for the next message.
       const sentIds = new Set(quotes.map((q) => q.id))
       draftQuotes.value = draftQuotes.value.filter((q) => !sentIds.has(q.id))
+      return true
     } else if (back) {
       await returnMessage(id, back.message, back.hold)
     } else if (result === 'failed' && !followUpInput.value) {
@@ -1070,6 +1015,12 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft, queuePicks: chips.picksNow,
   })
 
+  // ── Keys (menus, Enter / Cmd+Enter send): useComposerKeys ─────────────────
+  const { onComposerKeydown, sendAndNext } = useComposerKeys(core, {
+    pasteAsFile, slashOpen, slashItems, slashIndex, selectSlash, mentionOpen, mentionItems, mentionIndex,
+    selectMention, turnBusy, editingMessage, handleQueue, handleSendFollowUp,
+  })
+
   // Permission / question prompts are not handled in this composer: the global
   // PermissionWindowManager opens one standalone window per run that is asking (this
   // run, a popped-out session, or a background run) and owns the resolve logic. The
@@ -1136,7 +1087,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     startComposerDrag, resetComposerHeight, composerEl, mentionOpen, mentionIndex,
     onComposerInput, ensureProjectFiles, fileMatcher, mentionChipResolve, fileExists, pathChecker, fileListVersion, openFile, mentionItems,
     selectMention, insertCaptureRef, composerChecklist,
-    applyChecklist, linkPicked, onComposerKeydown, handleSendFollowUp, setupMentionBridge,
+    applyChecklist, linkPicked, onComposerKeydown, sendAndNext, handleSendFollowUp, setupMentionBridge,
     handleCancel, stopping, selectionSurface, turnBusy, queuedMessages, queueNotice, handleQueue, sendQueuedNow,
     removeQueuedMessage, editingQueuedId, queuedEditText, startQueuedEdit, saveQueuedEdit,
     cancelQueuedEdit, editingMessage, rewindingEdit, cancelEditResend,

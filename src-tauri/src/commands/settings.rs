@@ -141,6 +141,10 @@ pub struct AppSettings {
     /// `keymap.config` row as JSON ("" = defaults). The UI owns the shape and the
     /// checks (`src/lib/keymap.ts`); the backend only round-trips the string.
     pub keymap_config: String,
+    /// `keymap.send_and_next` row: "false" turns off Cmd/Ctrl+Enter = send, then open
+    /// the next unread session (anything else = on). Parsed in the UI
+    /// (`src/lib/composerKeys.ts`); the backend only round-trips the string.
+    pub keymap_send_and_next: String,
     /// Desktop OS notification switches per kind, stored under the `desktop_notify` row as JSON
     /// (`{"needs_you":true,"done":true,…}`; "" or a missing field = on). The UI owns the shape
     /// (`src/lib/desktopNotify.ts`); the backend only round-trips the string.
@@ -323,6 +327,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
         whats_new_seen_version: String::new(),
         palette_config: String::new(),
         keymap_config: String::new(),
+        keymap_send_and_next: "true".to_string(),
         desktop_notify: String::new(),
         enabled_models: String::new(),
         storage_cleanup_days: crate::storage_cleanup::DEFAULT_DAYS.to_string(),
@@ -393,6 +398,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
             "whats_new_seen_version" => settings.whats_new_seen_version = value,
             "palette.config" => settings.palette_config = value,
             "keymap.config" => settings.keymap_config = value,
+            "keymap.send_and_next" => settings.keymap_send_and_next = value,
             "desktop_notify" => settings.desktop_notify = value,
             "enabled_models" => settings.enabled_models = value,
             crate::storage_cleanup::DAYS_SETTING => settings.storage_cleanup_days = value,

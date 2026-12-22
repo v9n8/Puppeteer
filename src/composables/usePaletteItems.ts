@@ -14,14 +14,10 @@ import { MENU_ACTION_FEATURES } from '@/lib/featureGate'
 import { isMenuActionBound, runMenuAction } from '@/lib/appMenu'
 import { OPEN_WINDOWS_ACTION } from '@/lib/keymap'
 import { SETTINGS_SECTIONS, groupLabelKey } from '@/lib/settingsSections'
-import { focusSessionWindow } from '@/lib/sessionWindow'
-import { nextUnseenRunId } from '@/lib/unseenRuns'
 import type { PaletteItem } from '@/lib/commandPalette'
 import { useProjectsStore } from '@/stores/projects'
 import { runActivityAt, useRunsStore } from '@/stores/runs'
-import { useLiveRunsStore } from '@/stores/liveRuns'
-import { useUnreadRunsStore } from '@/stores/unreadRuns'
-import { useUnseenRunIds } from '@/composables/useUnseenRuns'
+import { useNextUnread } from '@/composables/useNextUnread'
 import { useToast } from '@/composables/useToast'
 
 export interface PaletteCommand extends PaletteItem {
@@ -47,35 +43,18 @@ export function usePaletteItems() {
   const router = useRouter()
   const projects = useProjectsStore()
   const runs = useRunsStore()
-  const live = useLiveRunsStore()
-  const unread = useUnreadRunsStore()
-  const unseenIds = useUnseenRunIds()
   const { toast } = useToast()
-
-  async function openSession(runId: string, projectId: string) {
-    if (await focusSessionWindow(runId)) {
-      live.markSeen(runId)
-      return
-    }
-    router.push({ name: 'project-run-detail', params: { projectId, runId } }).catch(() => {})
-  }
-
-  /** The run open in this window now, if any: "next" passes over it. */
-  function openRunId(): string | null {
-    const id = router.currentRoute.value.params.runId
-    return typeof id === 'string' ? id : null
-  }
+  const { openSession, nextUnread } = useNextUnread()
 
   // UX-107: the session unread the longest, in any project; opening it reads it,
   // so the next call goes on to the one after.
   function openNextUnread() {
-    const id = nextUnseenRunId(unseenIds.value, unread.unreadAt, openRunId())
-    const projectId = id ? runs.runMeta.get(id)?.project_id ?? unread.info.get(id)?.project_id : undefined
-    if (!id || !projectId) {
+    const next = nextUnread()
+    if (!next) {
       toast.info(t('palette.noUnread'))
       return
     }
-    void openSession(id, projectId)
+    void openSession(next.id, next.projectId)
   }
 
   const items = computed<PaletteCommand[]>(() => {

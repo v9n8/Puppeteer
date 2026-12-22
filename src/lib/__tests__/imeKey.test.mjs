@@ -28,7 +28,7 @@ function handlerBody(file, name) {
 }
 
 for (const [file, name] of [
-  ['components/sessions/useRunComposer.ts', 'onComposerKeydown'],
+  ['components/sessions/useComposerKeys.ts', 'onComposerKeydown'],
   ['controller/components/SessionComposer.vue', 'onKeydown'],
   ['components/settings/SettingsSearch.vue', 'onKeydown'],
   ['views/SessionSearchView.vue', 'onResultKey'],
@@ -45,7 +45,7 @@ for (const [file, name] of [
 
 // A held Enter repeats keydown (CA-R15): the composers must send once.
 for (const [file, name, action] of [
-  ['components/sessions/useRunComposer.ts', 'onComposerKeydown', 'handleSendFollowUp()'],
+  ['components/sessions/useComposerKeys.ts', 'onComposerKeydown', 'handleSendFollowUp()'],
   ['controller/components/SessionComposer.vue', 'onKeydown', 'submit()'],
 ]) {
   test(`${name} in ${file} ignores a repeated Enter before sending`, () => {

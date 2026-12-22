@@ -124,6 +124,7 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     pendingImages.value = []
     pendingFiles.value = []
     draftQuotes.value = []
+    return true
   }
 
   // Queue a draft once its pasted images are saved to files under the run's
