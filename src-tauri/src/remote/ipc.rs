@@ -430,6 +430,62 @@ async fn audit_lifecycle(app: &AppHandle, room_id: &str, action: &str) {
     crate::remote::audit::audit(&db, None, Some(room_id), None, action, crate::remote::audit::RESULT_ACCEPTED, None).await;
 }
 
+/// Gate refusal reason for an `ipc` Controller while Remote Desktop is off; the
+/// controlling window shows it on its banner (`HOST_DESKTOP_OFF_ERROR` in
+/// `src/controller/gateRefusal.ts`).
+pub const REFUSED_DESKTOP_OFF: &str = "remote_desktop_off";
+
+/// Whether the gate frame (the first command) advertises [`FEATURE_IPC`].
+pub(crate) fn wants_ipc(first_frame: &[u8]) -> bool {
+    serde_json::from_slice::<crate::remote::protocol::CmdPayload>(first_frame)
+        .ok()
+        .and_then(|c| c.client_features)
+        .is_some_and(|f| f.iter().any(|x| x == FEATURE_IPC))
+}
+
+/// The refusal for an `ipc` Controller when this machine has Remote Desktop off.
+pub(crate) fn attach_refused(wants_ipc: bool, tree: &[crate::features::ModuleState]) -> Option<&'static str> {
+    (wants_ipc && !crate::features::effective(tree, crate::remote::DESKTOP_FEATURE)).then_some(REFUSED_DESKTOP_OFF)
+}
+
+/// Refuses a desktop Controller before it gets any token: one sealed
+/// `auth_result { ok: false }`, one audit row, and the handshake answer
+/// forgotten so later frames of that room go nowhere. Returns whether it
+/// refused; a phone (no `ipc`) is never refused here.
+pub(crate) async fn refuse_attach(
+    db: &crate::db::Db,
+    bound: &tokio::sync::Mutex<Option<crate::remote::session::BoundSession>>,
+    out: &OutboundTx,
+    seq: &SeqCounter,
+    session: &RoomSession,
+    room_id: &str,
+    first_frame: &[u8],
+) -> bool {
+    if !wants_ipc(first_frame) {
+        return false;
+    }
+    // A failed read counts as off, as in the per-command check.
+    let tree = crate::features::commands::load(db).await.unwrap_or_default();
+    let Some(reason) = attach_refused(true, &tree) else { return false };
+    let run_id = {
+        let mut bound = bound.lock().await;
+        let Some(b) = bound.as_mut() else { return false };
+        b.controller_pub = None;
+        b.run_id.clone()
+    };
+    let payload = StreamPayload::AuthResult { ok: false, run_id: run_id.clone(), reason: Some(reason.to_string()) };
+    if let Some(frame) = seal_stream(session, room_id, &payload, seq.next()) {
+        let _ = out.send(frame);
+    }
+    crate::remote::audit::audit(
+        db, None, Some(room_id), Some(&run_id),
+        "remote_desktop_attach", crate::remote::audit::RESULT_REJECTED, Some("feature_off"),
+    )
+    .await;
+    tracing::info!(event = "remote_desktop_attach_refused", room_id = %room_id);
+    true
+}
+
 // ---- Tauri commands (called by the bridge page only) ----
 
 /// The bridge page is up; `requests` is where it takes them. Only the bridge
@@ -484,6 +540,99 @@ mod tests {
             got.push((env.seq.unwrap(), serde_json::from_slice(&plain).unwrap()));
         }
         got
+    }
+
+    fn gate_frame(features: serde_json::Value) -> Vec<u8> {
+        serde_json::to_vec(&serde_json::json!({ "action": "get_status", "client_features": features })).unwrap()
+    }
+
+    #[test]
+    fn wants_ipc_reads_the_gate_frame_features() {
+        assert!(wants_ipc(&gate_frame(serde_json::json!(["output_batch", FEATURE_IPC]))));
+        assert!(!wants_ipc(&gate_frame(serde_json::json!(["output_batch"]))));
+        assert!(!wants_ipc(&gate_frame(serde_json::Value::Null)));
+        assert!(!wants_ipc(b"not json"));
+    }
+
+    fn tree(pairs: &[(&str, &str)]) -> Vec<crate::features::ModuleState> {
+        crate::features::resolve(&pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect())
+    }
+
+    #[test]
+    fn only_an_ipc_controller_meets_remote_desktop_off() {
+        let on = tree(&[("feature.remote", "true"), ("feature.remote.remote_desktop", "true")]);
+        for off in [
+            tree(&[("feature.remote", "true"), ("feature.remote.remote_desktop", "false")]),
+            tree(&[("feature.remote", "false"), ("feature.remote.remote_desktop", "true")]),
+            tree(&[("feature.remote", "true")]),
+            tree(&[]),
+        ] {
+            assert_eq!(attach_refused(true, &off), Some(REFUSED_DESKTOP_OFF));
+            assert_eq!(attach_refused(false, &off), None);
+        }
+        assert_eq!(attach_refused(true, &on), None);
+        assert_eq!(attach_refused(false, &on), None);
+    }
+
+    async fn gate_db(desktop: &str) -> crate::db::Db {
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        for (k, v) in [("feature.remote", "true"), ("feature.remote.remote_desktop", desktop)] {
+            crate::commands::settings::set_setting(&db, k, v).await.unwrap();
+        }
+        db
+    }
+
+    fn answered() -> tokio::sync::Mutex<Option<crate::remote::session::BoundSession>> {
+        let mut b = crate::remote::session::generate("r_1").unwrap();
+        b.controller_pub = Some(vec![7u8; 32]);
+        tokio::sync::Mutex::new(Some(b))
+    }
+
+    #[tokio::test]
+    async fn remote_desktop_off_refuses_an_ipc_controller_before_any_token() {
+        let db = gate_db("false").await;
+        let bound = answered();
+        let (host, ctrl) = RoomSession::test_pair();
+        let (out, mut rx) = channel();
+        let frame = gate_frame(serde_json::json!([FEATURE_IPC]));
+        assert!(refuse_attach(&db, &bound, &out, &SeqCounter::default(), &host, "rm_1", &frame).await);
+
+        let got = drain(&mut rx, &ctrl);
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].1["kind"], "auth_result");
+        assert_eq!(got[0].1["ok"], false);
+        assert_eq!(got[0].1["reason"], REFUSED_DESKTOP_OFF);
+        assert_eq!(got[0].1["run_id"], "r_1");
+        assert!(bound.lock().await.as_ref().unwrap().controller_pub.is_none());
+        let audit = crate::remote::audit::list_audit(&db, 10).await.unwrap();
+        assert_eq!(audit.len(), 1);
+        assert_eq!(
+            (audit[0].action.as_str(), audit[0].result.as_str(), audit[0].reason.as_deref()),
+            ("remote_desktop_attach", crate::remote::audit::RESULT_REJECTED, Some("feature_off"))
+        );
+    }
+
+    #[tokio::test]
+    async fn remote_desktop_on_or_a_phone_passes_the_gate() {
+        for (desktop, features) in [
+            ("true", serde_json::json!([FEATURE_IPC])),
+            ("false", serde_json::json!(["output_batch", "multi_run"])),
+        ] {
+            let db = gate_db(desktop).await;
+            let bound = answered();
+            let (host, _) = RoomSession::test_pair();
+            let (out, mut rx) = channel();
+            let frame = gate_frame(features);
+            assert!(!refuse_attach(&db, &bound, &out, &SeqCounter::default(), &host, "rm_1", &frame).await);
+            assert!(rx.try_recv().is_err(), "{desktop}");
+            assert!(bound.lock().await.as_ref().unwrap().controller_pub.is_some());
+            assert!(crate::remote::audit::list_audit(&db, 10).await.unwrap().is_empty());
+        }
     }
 
     fn invoke(hub: &IpcHub, id: &str) {

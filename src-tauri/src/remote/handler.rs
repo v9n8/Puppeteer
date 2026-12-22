@@ -1525,14 +1525,14 @@ mod tests {
             assert_eq!(ipc_switched_off(&list, &tree), Some("remote.remote_desktop"));
             assert_eq!(ipc_switched_off(&listen, &tree), Some("remote.remote_desktop"));
         }
-        let on = switches(&[("feature.remote", "true")]);
+        let on = switches(&[("feature.remote", "true"), ("feature.remote.remote_desktop", "true")]);
         assert_eq!(ipc_switched_off(&list, &on), None);
         assert_eq!(ipc_switched_off(&listen, &on), None);
     }
 
     #[test]
     fn file_transfer_off_refuses_only_the_copy_commands() {
-        let tree = switches(&[("feature.remote", "true"), ("feature.remote.file_transfer", "false")]);
+        let tree = switches(&[("feature.remote", "true"), ("feature.remote.remote_desktop", "true"), ("feature.remote.file_transfer", "false")]);
         for name in TRANSFER_COMMANDS {
             assert_eq!(ipc_switched_off(&invoke_cmd(name, serde_json::json!({ "path": "/x" })), &tree), Some("remote.file_transfer"), "{name}");
         }
@@ -1547,7 +1547,7 @@ mod tests {
         ] {
             assert_eq!(ipc_switched_off(&invoke_cmd(name, args), &tree), None, "{name}");
         }
-        let on = switches(&[("feature.remote", "true")]);
+        let on = switches(&[("feature.remote", "true"), ("feature.remote.remote_desktop", "true"), ("feature.remote.file_transfer", "true")]);
         assert_eq!(ipc_switched_off(&into_folder, &on), None);
     }
 

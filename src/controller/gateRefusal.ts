@@ -18,3 +18,6 @@ export const HANDSHAKE_ALTERED_ERROR = 'e2e:handshake_altered'
 export function gateRefusalError(v2: boolean, reason?: string | null): string {
   return v2 ? reason || 'Authentication failed — please try again.' : HANDSHAKE_ALTERED_ERROR
 }
+
+/** The Host has Remote Desktop off; the desktop remote window says so on its banner. */
+export const HOST_DESKTOP_OFF_ERROR = 'remote_desktop_off'

@@ -146,6 +146,7 @@
       "error": "Lỗi kết nối",
       "authFailed": "Đã bị đăng xuất",
       "superseded": "Thiết bị khác đã giành quyền điều khiển",
+      "hostOff": "Máy kia đã tắt Remote Desktop. Bật lại trong Cài đặt › Tính năng của máy đó.",
       "reconnect": "Kết nối lại",
       "signInAgain": "Đăng nhập lại",
       "signOut": "Đăng xuất",

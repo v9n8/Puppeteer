@@ -210,6 +210,7 @@ export const ENTRY_FEATURES = {
   'capture.slack': ['integrations.slack'],
   'capture.note': ['productivity.notes'],
   'note.makeSecret': ['productivity.secret_vault'],
+  'remote.controlOther': ['remote.remote_desktop'],
 } as const satisfies Record<string, readonly string[]>
 
 export type GatedEntry = keyof typeof ENTRY_FEATURES

@@ -176,7 +176,7 @@ pub static MODULES: &[Module] = &[
         id: "remote",
         default: false,
         locked: false,
-        props: &[off("remote_control"), on("web_push"), on("remote_desktop"), on("file_transfer")],
+        props: &[off("remote_control"), on("web_push"), off("remote_desktop"), off("file_transfer")],
     },
     Module {
         id: "usage",
@@ -453,6 +453,13 @@ mod tests {
         assert!(!module(&tree, "remote").enabled);
         assert!(!prop(&tree, "remote.web_push").effective, "on in a module that is off");
         assert!(prop(&tree, "remote.web_push").default);
+        // Remote Desktop runs every command of this machine for the other window: closed until chosen.
+        for id in ["remote.remote_desktop", "remote.file_transfer"] {
+            assert!(!prop(&tree, id).default, "{id}");
+            let on = resolve(&rows(&[("feature.remote", "true")]));
+            assert!(!prop(&on, id).effective, "{id}");
+            assert!(prop(&on, "remote.web_push").effective);
+        }
         assert!(prop(&tree, "productivity.notes").effective);
         assert!(prop(&tree, "productivity.note_reminders").effective);
         assert_eq!(entry("productivity.note_reminders").unwrap().1.unwrap().depends_on, ["productivity.notes"]);
@@ -686,7 +693,7 @@ mod tests {
         let after = resolve(&HashMap::new());
         assert_eq!(
             turned_off(&before, &after),
-            ["remote", "productivity.calendar", "remote.web_push", "remote.remote_desktop", "remote.file_transfer"]
+            ["remote", "productivity.calendar", "remote.web_push"]
         );
         assert!(turned_off(&after, &before).is_empty());
     }

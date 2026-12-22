@@ -1033,6 +1033,10 @@ async fn try_authenticate_first_frame(
         );
         return false;
     };
+    // Remote Desktop off here: refuse a desktop Controller before any token.
+    if crate::remote::ipc::refuse_attach(&deps.db, &deps.bound, out_tx, seq, &session, &room_id, &plaintext).await {
+        return true;
+    }
 
     // Authenticated. Mark the bound session, mint a token.
     let idle_expires = now_unix() + IDLE_TTL_SECS;

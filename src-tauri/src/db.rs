@@ -52,6 +52,8 @@ pub async fn init_db(db_path: &Path) -> Result<Db> {
     // Before the startup code reads settings: the Inbox API listener must
     // already see a fresh install's switch off.
     crate::features::seed::seed(&pool).await?;
+    // Before the remote agent starts: its gate reads the Remote Desktop switch.
+    crate::features::seed::turn_remote_desktop_off_once(&pool).await?;
     // Before the reconcile turns those `running` rows into `cancelled`.
     crate::runs::turn_cut::mark_app_closed(&pool).await;
     reconcile_interrupted_runs(&pool).await?;

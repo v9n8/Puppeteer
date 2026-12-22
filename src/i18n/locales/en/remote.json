@@ -146,6 +146,7 @@
       "error": "Connection error",
       "authFailed": "Signed out",
       "superseded": "Taken over by another device",
+      "hostOff": "The other machine has Remote Desktop turned off. Turn it on in that machine's Settings › Features.",
       "reconnect": "Reconnect",
       "signInAgain": "Sign in again",
       "signOut": "Sign out",

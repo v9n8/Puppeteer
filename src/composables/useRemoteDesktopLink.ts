@@ -20,7 +20,7 @@ import { REMOTE_OWNER_LABEL } from '@/lib/ipc/windows'
 import { clearRemoteDesktopSession, loadRemoteDesktopSession } from '@/lib/remoteDesktopSession'
 import { openFileTransfer } from '@/lib/fileTransferWindow'
 import { DESKTOP_LINK_DOT_CLASS, desktopLinkTone } from '@/lib/remoteIndicator'
-import { HANDSHAKE_ALTERED_ERROR } from '@/controller/gateRefusal'
+import { HANDSHAKE_ALTERED_ERROR, HOST_DESKTOP_OFF_ERROR } from '@/controller/gateRefusal'
 
 const STUCK_MS = 60_000
 
@@ -57,9 +57,11 @@ export function useRemoteDesktopLink() {
   })
 
   const label = computed(() => device || t('remote.desktop.banner.unnamed'))
+  const hostOff = computed(() => client?.state.lastError.value === HOST_DESKTOP_OFF_ERROR)
 
   const stateText = computed(() => {
     if (client?.state.lastError.value === HANDSHAKE_ALTERED_ERROR) return t('controller.session.handshakeAltered')
+    if (hostOff.value) return t('remote.desktop.banner.hostOff')
     if (superseded.value) return t('remote.desktop.banner.superseded')
     if (auth.value === 'failed') return t('remote.desktop.banner.authFailed')
     if (connected.value) return t('remote.desktop.banner.connected')
@@ -78,8 +80,8 @@ export function useRemoteDesktopLink() {
   const dotClass = computed(() => DESKTOP_LINK_DOT_CLASS[tone.value])
 
   const canReconnect = computed(() => status.value === 'error' || status.value === 'disconnected')
-  // A takeover is not a sign-in problem: the token still works.
-  const needsSignIn = computed(() => tone.value === 'failed' || (stuck.value && !superseded.value))
+  // A takeover or a host with Remote Desktop off is not a sign-in problem: the token still works.
+  const needsSignIn = computed(() => !hostOff.value && (tone.value === 'failed' || (stuck.value && !superseded.value)))
 
   function reconnect(): void {
     // A fresh boot re-runs startRemoteIpc with the stored token (after a

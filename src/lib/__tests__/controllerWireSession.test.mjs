@@ -9,7 +9,7 @@ import sodium from 'libsodium-wrappers'
 import { Session, deriveEffectivePsk, generateKeypair, ready } from '../../remote/e2e/index.ts'
 import { SessionV2 } from '../../remote/e2e/v2.ts'
 import { deriveWireSession, offerRoomNonce } from '../../controller/wireSession.ts'
-import { HANDSHAKE_ALTERED_ERROR, gateRefusalError } from '../../controller/gateRefusal.ts'
+import { HANDSHAKE_ALTERED_ERROR, HOST_DESKTOP_OFF_ERROR, gateRefusalError } from '../../controller/gateRefusal.ts'
 import { parseStreamPayload, toHex } from '../../controller/protocol.ts'
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
@@ -156,4 +156,19 @@ test('both surfaces map the tamper sentinel to the translated label (en + vi)', 
     assert.doesNotMatch(text, /outdated|lỗi thời/i)
   }
   assert.doesNotMatch(read('../../controller/gateRefusal.ts'), /^import /m, 'no imports: keeps libsodium out of the main bundle')
+})
+
+test('a host with Remote Desktop off: its refusal reaches the desktop banner, without "Sign in again"', () => {
+  assert.equal(HOST_DESKTOP_OFF_ERROR, 'remote_desktop_off')
+  assert.equal(gateRefusalError(true, HOST_DESKTOP_OFF_ERROR), HOST_DESKTOP_OFF_ERROR)
+  assert.match(read('../../../src-tauri/src/remote/ipc.rs'), /REFUSED_DESKTOP_OFF: &str = "remote_desktop_off"/)
+  const desk = read('../../composables/useRemoteDesktopLink.ts')
+  assert.match(desk, /lastError\.value === HOST_DESKTOP_OFF_ERROR\)/)
+  assert.match(desk, /if \(hostOff\.value\) return t\('remote\.desktop\.banner\.hostOff'\)/)
+  // A token that still works must not be cleared by "Sign in again".
+  assert.match(desk, /needsSignIn = computed\(\(\) => !hostOff\.value && /)
+  for (const lang of ['en', 'vi']) {
+    const remote = JSON.parse(read(`../../i18n/locales/${lang}/remote.json`))
+    assert.ok(remote.desktop.banner.hostOff, `${lang} has the banner text`)
+  }
 })

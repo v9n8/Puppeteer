@@ -11,6 +11,7 @@ import SettingsRow from '@/components/settings/SettingsRow.vue'
 import { useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
 import { useRemoteControlStore } from '@/stores/remoteControl'
+import { useFeaturesStore } from '@/stores/features'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { errorText } from '@/lib/featureGate'
 import { openRemoteDesktopWindow } from '@/lib/remoteDesktopWindow'
@@ -18,6 +19,7 @@ import RemotePushSettings from './RemotePushSettings.vue'
 import { Radio, Wifi, WifiOff, ShieldCheck, RefreshCw, Trash2, MonitorSmartphone } from 'lucide-vue-next'
 
 const store = useRemoteControlStore()
+const features = useFeaturesStore()
 const { t } = useI18n()
 const { toast } = useToast()
 const { confirm } = useConfirm()
@@ -186,7 +188,7 @@ function resultTone(r: string): 'success' | 'error' | 'neutral' {
         </div>
 
         <!-- Remote desktop: drive another Puppeteer from this one. -->
-        <div v-if="!remoteMode" class="border-t border-border/50 pt-3">
+        <div v-if="!remoteMode && features.allows('remote.controlOther')" class="border-t border-border/50 pt-3">
           <SettingsRow :label="t('remote.settings.controlOther')" :hint="t('remote.settings.controlOtherHint')">
             <div class="flex min-[901px]:justify-end">
               <Button variant="outline" @click="openRemoteDesktop">
