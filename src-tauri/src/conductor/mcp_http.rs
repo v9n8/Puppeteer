@@ -15,8 +15,9 @@ use axum::{
 };
 use serde_json::{json, Value};
 use std::convert::Infallible;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tauri::{AppHandle, Manager};
+use tokio::time::Instant;
 
 use super::{commands, tools, ConductorState, FEATURE};
 use crate::db::Db;
@@ -324,6 +325,7 @@ async fn session_wait_stream(
         started: Instant,
         deadline: Instant,
         done: bool,
+        status: std::sync::Arc<tokio::sync::Notify>,
     }
 
     let started = Instant::now();
@@ -338,41 +340,40 @@ async fn session_wait_stream(
         started,
         deadline: started + Duration::from_millis(timeout_ms),
         done: false,
+        status: state.conductor.status_notify(),
     };
 
     let stream = futures_util::stream::unfold(init, |mut st| async move {
         if st.done {
             return None;
         }
-        let tick_start = Instant::now();
-        loop {
-            let (done, pending) = match tools::wait_snapshot(&st.state, &st.ids).await {
-                Ok(snap) => snap,
-                Err(msg) => {
-                    st.done = true;
-                    let payload =
-                        json!({ "jsonrpc": "2.0", "id": st.id, "result": tool_result_err(&msg) });
-                    let ev = Event::default().data(payload.to_string());
-                    return Some((Ok::<_, Infallible>(ev), st));
-                }
-            };
-            let now = Instant::now();
+        let heartbeat = Some(Duration::from_millis(PROGRESS_INTERVAL_MS));
+        let step = super::wait::next_step(&st.status, &mut st.watch, st.deadline, heartbeat, || {
+            tools::wait_snapshot(&st.state, &st.ids)
+        })
+        .await;
+        match step {
+            Err(msg) => {
+                st.done = true;
+                let payload = json!({ "jsonrpc": "2.0", "id": st.id, "result": tool_result_err(&msg) });
+                let ev = Event::default().data(payload.to_string());
+                Some((Ok::<_, Infallible>(ev), st))
+            }
             // Terminal: `return_on` satisfied, or the wait ceiling reached.
-            if let Some(end) = st.watch.check(&pending, now >= st.deadline) {
+            Ok(super::wait::Step::End(end, done, pending)) => {
                 st.done = true;
                 let waited_ms = st.started.elapsed().as_millis() as u64;
                 let timed_out = end == super::wait::End::TimedOut;
                 let finished = st.watch.finished(&pending);
                 let result = tools::build_wait_result(done, pending, waited_ms, timed_out);
                 let result = super::wait::with_reports(result, &st.state, &st.conductor_run_id, &finished).await;
-                let payload =
-                    json!({ "jsonrpc": "2.0", "id": st.id, "result": tool_result_ok(result) });
+                let payload = json!({ "jsonrpc": "2.0", "id": st.id, "result": tool_result_ok(result) });
                 let ev = Event::default().data(payload.to_string());
-                return Some((Ok(ev), st));
+                Some((Ok(ev), st))
             }
             // Time to heartbeat: emit a progress notification and yield so the
             // client keeps the call alive.
-            if now.duration_since(tick_start) >= Duration::from_millis(PROGRESS_INTERVAL_MS) {
+            Ok(super::wait::Step::Heartbeat(pending)) => {
                 let waited_ms = st.started.elapsed().as_millis() as u64;
                 let mut progress = json!({
                     "progress": waited_ms,
@@ -392,9 +393,8 @@ async fn session_wait_stream(
                     "params": progress,
                 });
                 let ev = Event::default().data(payload.to_string());
-                return Some((Ok(ev), st));
+                Some((Ok(ev), st))
             }
-            tokio::time::sleep(Duration::from_millis(tools::POLL_INTERVAL_MS)).await;
         }
     });
 

@@ -7,6 +7,14 @@
 //! to read its result and hand out the next piece of work.
 
 use serde_json::Value;
+use std::future::Future;
+use std::time::Duration;
+use tokio::sync::Notify;
+use tokio::time::Instant;
+
+/// Longest a wait sleeps without a status signal: catches a worker that stopped
+/// without one (a row marked cancelled while nothing ran, a stale row repaired).
+pub(crate) const SAFETY_POLL: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ReturnOn {
@@ -91,6 +99,61 @@ impl Watch {
             .filter(|id| !pending.contains(id))
             .cloned()
             .collect()
+    }
+}
+
+/// What one [`next_step`] ended with.
+pub(crate) enum Step<D> {
+    /// The wait is over, on this snapshot (`done`, `pending`).
+    End(End, D, Vec<String>),
+    /// Time for a progress heartbeat; workers in `pending` still run.
+    Heartbeat(Vec<String>),
+}
+
+/// How long to sleep before the next snapshot: until the deadline, the
+/// heartbeat or the safety poll, whichever comes first.
+fn next_nap(now: Instant, deadline: Instant, beat_at: Option<Instant>) -> Duration {
+    let mut until = deadline.min(now + SAFETY_POLL);
+    if let Some(beat_at) = beat_at {
+        until = until.min(beat_at);
+    }
+    until.saturating_duration_since(now)
+}
+
+/// One step of a wait: snapshots until the wait ends or, with `heartbeat`, a
+/// heartbeat is due that long after the step began. Between snapshots it
+/// sleeps on the status signal (`ConductorState::status_notify`), so a worker
+/// that ends is seen at once rather than at a fixed poll.
+pub(crate) async fn next_step<D, F, Fut>(
+    notify: &Notify,
+    watch: &mut Watch,
+    deadline: Instant,
+    heartbeat: Option<Duration>,
+    mut snapshot: F,
+) -> Result<Step<D>, String>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<(D, Vec<String>), String>>,
+{
+    let beat_at = heartbeat.map(|h| Instant::now() + h);
+    loop {
+        // Registered before the read: a signal fired while the snapshot runs
+        // still ends the sleep below (`notify_waiters` stores no permit).
+        let notified = notify.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        let (done, pending) = snapshot().await?;
+        let now = Instant::now();
+        if let Some(end) = watch.check(&pending, now >= deadline) {
+            return Ok(Step::End(end, done, pending));
+        }
+        if beat_at.is_some_and(|t| now >= t) {
+            return Ok(Step::Heartbeat(pending));
+        }
+        tokio::select! {
+            _ = notified => {}
+            _ = tokio::time::sleep(next_nap(now, deadline, beat_at)) => {}
+        }
     }
 }
 
@@ -182,6 +245,121 @@ mod tests {
         let mut all = Watch::new(ReturnOn::All);
         all.check(&ids(&["a", "b"]), false);
         assert_eq!(all.finished(&[]), ids(&["a", "b"]));
+    }
+
+    /// A fake worker set for [`next_step`]: `running` until flipped.
+    #[derive(Clone)]
+    struct Fake {
+        running: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        notify: std::sync::Arc<Notify>,
+    }
+
+    impl Fake {
+        fn new() -> Self {
+            Self {
+                running: std::sync::Arc::new(true.into()),
+                notify: std::sync::Arc::new(Notify::new()),
+            }
+        }
+
+        fn finish(&self) {
+            self.running.store(false, std::sync::atomic::Ordering::SeqCst);
+        }
+
+        async fn snapshot(&self) -> Result<((), Vec<String>), String> {
+            let running = self.running.load(std::sync::atomic::Ordering::SeqCst);
+            Ok(((), if running { ids(&["a"]) } else { vec![] }))
+        }
+
+        /// Runs one step against `deadline_in` / `heartbeat`, and says how
+        /// it ended and when (paused clock, from the call).
+        async fn step(&self, deadline_in: Duration, heartbeat: Option<Duration>) -> (&'static str, Duration) {
+            let t0 = Instant::now();
+            let mut watch = Watch::new(ReturnOn::Any);
+            let step = next_step(&self.notify, &mut watch, t0 + deadline_in, heartbeat, || self.snapshot())
+                .await
+                .unwrap();
+            let kind = match step {
+                Step::End(End::Settled, ..) => "settled",
+                Step::End(End::TimedOut, ..) => "timed_out",
+                Step::Heartbeat(_) => "heartbeat",
+            };
+            (kind, t0.elapsed())
+        }
+    }
+
+    const LONG: Duration = Duration::from_secs(600);
+
+    #[tokio::test(start_paused = true)]
+    async fn a_signal_ends_the_wait_at_once_not_at_the_safety_poll() {
+        let fake = Fake::new();
+        let f = fake.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            f.finish();
+            f.notify.notify_waiters();
+        });
+        assert_eq!(fake.step(LONG, None).await, ("settled", Duration::from_secs(1)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_signal_fired_during_the_snapshot_is_not_lost() {
+        // The worker ends right after the first read saw it running.
+        let fake = &Fake::new();
+        let reads = &std::sync::atomic::AtomicUsize::new(0);
+        let t0 = Instant::now();
+        let mut watch = Watch::new(ReturnOn::Any);
+        let step = next_step(&fake.notify, &mut watch, t0 + LONG, None, || async move {
+            let snap = fake.snapshot().await;
+            if reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                fake.finish();
+                fake.notify.notify_waiters();
+            }
+            snap
+        })
+        .await
+        .unwrap();
+        assert!(matches!(step, Step::End(End::Settled, ..)));
+        assert_eq!(t0.elapsed(), Duration::ZERO);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn without_a_signal_the_safety_poll_sees_the_change() {
+        let fake = Fake::new();
+        let f = fake.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            f.finish();
+        });
+        assert_eq!(fake.step(LONG, None).await, ("settled", SAFETY_POLL));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_deadline_before_the_safety_poll_times_out_on_time() {
+        let fake = Fake::new();
+        assert_eq!(fake.step(Duration::from_secs(2), None).await, ("timed_out", Duration::from_secs(2)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_heartbeat_keeps_its_rhythm_after_a_signal_that_settles_nothing() {
+        let fake = Fake::new();
+        let f = fake.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            f.notify.notify_waiters();
+        });
+        let beat = Duration::from_secs(15);
+        assert_eq!(fake.step(LONG, Some(beat)).await, ("heartbeat", beat));
+    }
+
+    #[test]
+    fn the_nap_is_the_nearest_of_deadline_heartbeat_and_safety_poll() {
+        let now = Instant::now();
+        let s = Duration::from_secs;
+        assert_eq!(next_nap(now, now + s(600), None), SAFETY_POLL);
+        assert_eq!(next_nap(now, now + s(2), None), s(2));
+        assert_eq!(next_nap(now, now + s(600), Some(now + s(1))), s(1));
+        assert_eq!(next_nap(now, now - s(1), None), Duration::ZERO, "a past deadline does not underflow");
     }
 
     #[test]

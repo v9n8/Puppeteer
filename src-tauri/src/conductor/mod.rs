@@ -258,6 +258,9 @@ pub struct ConductorState {
     start_lock: Arc<tokio::sync::Mutex<()>>,
     /// The loopback MCP server task while it is up (`mcp_http::follow`).
     server: Arc<tokio::sync::Mutex<Option<tokio::task::JoinHandle<()>>>>,
+    /// Fired when a worker may have stopped running, so `session_wait` reads
+    /// its snapshot again at once instead of at its next safety poll.
+    status_changed: Arc<tokio::sync::Notify>,
 }
 
 impl Default for ConductorState {
@@ -282,6 +285,7 @@ impl ConductorState {
             })),
             start_lock: Arc::new(tokio::sync::Mutex::new(())),
             server: Arc::new(tokio::sync::Mutex::new(None)),
+            status_changed: Arc::new(tokio::sync::Notify::new()),
         }
     }
 
@@ -428,6 +432,18 @@ impl ConductorState {
         if let Ok(mut g) = self.inner.lock() {
             g.retrying.remove(worker_id);
         }
+        self.signal_status_change();
+    }
+
+    /// What `session_wait` sleeps on (`wait::next_step`).
+    pub(crate) fn status_notify(&self) -> Arc<tokio::sync::Notify> {
+        self.status_changed.clone()
+    }
+
+    /// Wake every `session_wait` to read its workers again. Stores no permit:
+    /// a waiter registers before it reads, so it cannot miss one.
+    pub fn signal_status_change(&self) {
+        self.status_changed.notify_waiters();
     }
 
     /// Install the finished-run channel sender (called once when the MCP server's
@@ -442,6 +458,8 @@ impl ConductorState {
     /// is installed. Never blocks and never calls `resume_run` itself — that keeps
     /// the sidecar drain's future free of a cyclic dependency on itself.
     pub fn notify_run_finished(&self, run_id: String) {
+        // Whether or not a consumer is installed: waiters read the DB, not it.
+        self.signal_status_change();
         // No consumer settles this exit, so its Stop note goes with it: left
         // behind, it would make a later exit of the run pass for a Stop (CO-25).
         if !self.send_wake(WakeEvent::Exited(run_id.clone())) {
@@ -451,6 +469,7 @@ impl ConductorState {
 
     /// A tracked worker's turn ended while its process lives on (BG-04).
     pub fn notify_worker_turn_ended(&self, run_id: String) {
+        self.signal_status_change();
         self.send_wake(WakeEvent::TurnEnded(run_id));
     }
 
@@ -709,6 +728,35 @@ mod tests {
         let cst = ConductorState::new();
         cst.register_session(conductor, "project", 4);
         cst
+    }
+
+    /// Runs `fire` with an enabled waiter and says whether it woke.
+    fn wakes_a_waiter(cst: &ConductorState, fire: impl FnOnce(&ConductorState)) -> bool {
+        use futures_util::FutureExt;
+        let notify = cst.status_notify();
+        let notified = notify.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        fire(cst);
+        notified.now_or_never().is_some()
+    }
+
+    #[test]
+    fn a_worker_status_change_wakes_waiters_without_a_wake_consumer() {
+        let cst = state_with("c1");
+        assert!(!wakes_a_waiter(&cst, |_| {}), "no signal, no wake");
+        assert!(wakes_a_waiter(&cst, |c| c.notify_run_finished("w1".into())));
+        assert!(wakes_a_waiter(&cst, |c| c.notify_worker_turn_ended("w1".into())));
+        assert!(wakes_a_waiter(&cst, |c| c.release_retry("w1")));
+    }
+
+    #[test]
+    fn a_worker_status_change_wakes_waiters_with_a_wake_consumer() {
+        let cst = state_with("c1");
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        cst.set_wake_sender(tx);
+        assert!(wakes_a_waiter(&cst, |c| c.notify_run_finished("w1".into())));
+        assert!(wakes_a_waiter(&cst, |c| c.notify_worker_turn_ended("w1".into())));
     }
 
     #[test]

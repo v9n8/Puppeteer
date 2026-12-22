@@ -5,8 +5,9 @@
 
 use serde_json::{json, Value};
 use sqlx::Row;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tauri::{Emitter, Manager};
+use tokio::time::Instant;
 
 use super::framing;
 use super::mcp_http::HttpState;
@@ -17,7 +18,6 @@ use crate::runs::RunRegistry;
 
 const DEFAULT_WAIT_MS: u64 = 120_000;
 const MAX_WAIT_MS: u64 = 600_000;
-pub(crate) const POLL_INTERVAL_MS: u64 = 400;
 /// How long a permission request must stay unanswered before a worker is
 /// reported as `awaiting_permission`.
 const AWAITING_PERMISSION_MIN_MS: u64 = 10_000;
@@ -483,16 +483,15 @@ async fn session_wait(
     let started = Instant::now();
     let deadline = started + Duration::from_millis(timeout_ms);
 
-    loop {
-        let (done, pending) = wait_snapshot(state, &ids).await?;
-        if let Some(end) = watch.check(&pending, Instant::now() >= deadline) {
-            let waited_ms = started.elapsed().as_millis() as u64;
-            let timed_out = end == super::wait::End::TimedOut;
-            let result = build_wait_result(done, pending.clone(), waited_ms, timed_out);
-            return Ok(super::wait::with_reports(result, state, conductor_run_id, &watch.finished(&pending)).await);
-        }
-        tokio::time::sleep(Duration::from_millis(POLL_INTERVAL_MS)).await;
-    }
+    let notify = state.conductor.status_notify();
+    let step = super::wait::next_step(&notify, &mut watch, deadline, None, || wait_snapshot(state, &ids)).await?;
+    let super::wait::Step::End(end, done, pending) = step else {
+        return Err("session_wait stopped for a heartbeat it did not ask for".to_string());
+    };
+    let waited_ms = started.elapsed().as_millis() as u64;
+    let timed_out = end == super::wait::End::TimedOut;
+    let result = build_wait_result(done, pending.clone(), waited_ms, timed_out);
+    Ok(super::wait::with_reports(result, state, conductor_run_id, &watch.finished(&pending)).await)
 }
 
 async fn session_read(

@@ -89,6 +89,10 @@ pub(crate) async fn mark_start_failed(app: &AppHandle, db: &Db, registry: &RunRe
         return;
     };
     tracing::warn!(event = "run_start_failed", run_id = %run_id, status);
+    // No drain ran, so no exit signal: a `session_wait` on this worker hears it here.
+    if let Some(cst) = app.try_state::<crate::conductor::ConductorState>() {
+        cst.signal_status_change();
+    }
     crate::runs::unread::mark_finished_unread(app, db, run_id).await;
     if let Some(bus) = app.try_state::<crate::remote::RemoteBus>() {
         bus.publish(crate::remote::RemoteRunEvent::Done {
@@ -280,6 +284,21 @@ mod tests {
         busy.release().await;
         let role = tokio::time::timeout(std::time::Duration::from_secs(5), failing).await.expect("flipped").unwrap();
         assert_eq!(role, Some((Some("worker".to_string()), None)));
+    }
+
+    /// No drain ran, so nothing else tells a `session_wait` on this worker
+    /// that it stopped: the flip wakes it, or it would sit out its 5 s safety
+    /// poll. `mark_start_failed` needs an AppHandle, so its body is checked.
+    #[test]
+    fn a_failed_start_wakes_a_session_wait_after_its_flip() {
+        let src = include_str!("start_failed.rs").replace("\r\n", "\n");
+        let body = &src[src.find("pub(crate) async fn mark_start_failed(").unwrap()..];
+        let body = &body[..body.find("\n}\n").unwrap()];
+        // Only the call: the destructure of its result changes with what the flip returns.
+        let write = body.find("flip(db, run_id, armed_at, status).await").expect("the write");
+        let signal = body.find("cst.signal_status_change();").expect("the signal");
+        assert!(write < signal, "signalled after the row is no longer running");
+        assert!(body.contains("app.try_state::<crate::conductor::ConductorState>()"));
     }
 
     /// Without the lock across the write, a drain that removed its entry but
