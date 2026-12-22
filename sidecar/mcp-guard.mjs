@@ -26,6 +26,12 @@
 // started a server that was not passed — e.g. a managed policy one; its tools
 // stay denied).
 // `server` is untrusted text from the config that declared it.
+//
+// A claude.ai connector the user set to `read` access gets one more check on
+// top (connector-access.mjs): its run entry's access key is stripped here, and
+// its tools run only when the session marks them read-only.
+
+import { applyConnectorAccess, takeConnectorAccess } from './connector-access.mjs'
 
 const PASSED_SOURCES = new Set(['dynamic', 'sdk'])
 
@@ -86,8 +92,10 @@ export function mcpCallVerdict(toolName, provenance, allowed) {
 
 // Locks `options` down and returns `onMessage(message)`, which reports the
 // servers a `system/init` lists beyond the passed ones. `send` writes one
-// control message to the broker.
-export function applyMcpLockdown(options, send) {
+// control message to the broker; `getQuery()` returns the session's query.
+export function applyMcpLockdown(options, send, getQuery) {
+  const { servers, readServers } = takeConnectorAccess(options.mcpServers)
+  if (servers) options.mcpServers = servers
   options.strictMcpConfig = true
   const allowed = new Set(Object.keys(options.mcpServers ?? {}))
   const report = ({ server, source }, reason) => {
@@ -120,6 +128,8 @@ export function applyMcpLockdown(options, send) {
       return { behavior: 'deny', message: denyReason(verdict) }
     }
   }
+
+  applyConnectorAccess(options, readServers, getQuery)
 
   // A server is reported once per session, however many inits list it.
   const seen = new Set()

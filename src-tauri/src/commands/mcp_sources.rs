@@ -8,13 +8,16 @@
 //! never an env / header value.
 //!
 //! The backup carries the columns in their own section, matched by server name
-//! like the servers themselves (`mcp::import_backup_mcp`). `claude_connectors`
+//! like the servers themselves (`mcp::import_backup_mcp`), with a connector's
+//! access level (`full` / `read`, `mcp_discovery::connectors`). `claude_connectors`
 //! is not backed up: each profile is probed again.
 
 use serde::{Deserialize, Serialize};
 
 use crate::commands::settings_backup::ImportReport;
 use crate::db::Db;
+use crate::mcp_discovery::connectors::{ACCESS_FULL, ACCESS_READ};
+use crate::mcp_discovery::state::CLAUDEAI_KIND;
 
 /// The source columns of one `mcp_servers` row.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +33,10 @@ pub struct McpSource {
     /// `claudeai` rows only: a `claude_accounts.id`, or `global`.
     #[serde(default)]
     pub connector_account: Option<String>,
+    /// `claudeai` rows only: `full` or `read`. Absent (an older backup) or another value keeps the
+    /// local level on restore.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connector_access: Option<String>,
 }
 
 /// A server's source in a settings backup, keyed by the server's name.
@@ -41,16 +48,18 @@ pub struct McpSourceEntry {
     pub source: McpSource,
 }
 
-type SourceRow = (Option<String>, Option<String>, Option<String>, Option<String>, Option<String>);
+type SourceRow = (Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>);
 
-fn from_row((kind, reference, name, fingerprint, connector_account): SourceRow) -> Option<McpSource> {
-    Some(McpSource { kind: kind?, reference, name, fingerprint, connector_account })
+fn from_row((kind, reference, name, fingerprint, connector_account, access): SourceRow) -> Option<McpSource> {
+    let kind = kind?;
+    let connector_access = access.filter(|_| kind == CLAUDEAI_KIND);
+    Some(McpSource { kind, reference, name, fingerprint, connector_account, connector_access })
 }
 
 /// The source of server `server_id`; `None` when it was created in Puppeteer (or does not exist).
 pub async fn source_of(db: &Db, server_id: &str) -> Result<Option<McpSource>, String> {
     let row: Option<SourceRow> = sqlx::query_as(
-        "SELECT source_kind, source_ref, source_name, source_fingerprint, connector_account \
+        "SELECT source_kind, source_ref, source_name, source_fingerprint, connector_account, connector_access \
          FROM mcp_servers WHERE id = ?",
     )
     .bind(server_id)
@@ -61,19 +70,25 @@ pub async fn source_of(db: &Db, server_id: &str) -> Result<Option<McpSource>, St
 }
 
 /// Set (or with `None` clear) the source of server `server_id`. Returns whether a row was updated.
+/// A connector's access level is written only when the source names a valid one; else it is kept.
 pub async fn set_source(db: &Db, server_id: &str, source: Option<&McpSource>) -> Result<bool, String> {
     let blank = McpSource::default();
     let s = source.unwrap_or(&blank);
     let kind = source.map(|s| s.kind.as_str());
+    let access = s
+        .connector_access
+        .as_deref()
+        .filter(|a| s.kind == CLAUDEAI_KIND && (*a == ACCESS_FULL || *a == ACCESS_READ));
     let done = sqlx::query(
         "UPDATE mcp_servers SET source_kind = ?, source_ref = ?, source_name = ?, \
-         source_fingerprint = ?, connector_account = ? WHERE id = ?",
+         source_fingerprint = ?, connector_account = ?, connector_access = COALESCE(?, connector_access) WHERE id = ?",
     )
     .bind(kind)
     .bind(&s.reference)
     .bind(&s.name)
     .bind(&s.fingerprint)
     .bind(&s.connector_account)
+    .bind(access)
     .bind(server_id)
     .execute(db)
     .await
@@ -83,18 +98,18 @@ pub async fn set_source(db: &Db, server_id: &str, source: Option<&McpSource>) ->
 
 /// Every server with a source, for a settings backup.
 pub async fn collect(db: &Db) -> Result<Vec<McpSourceEntry>, String> {
-    let rows: Vec<(String, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>)> =
-        sqlx::query_as(
-            "SELECT name, source_kind, source_ref, source_name, source_fingerprint, connector_account \
-             FROM mcp_servers WHERE source_kind IS NOT NULL ORDER BY name",
-        )
-        .fetch_all(db)
-        .await
-        .map_err(|e| e.to_string())?;
+    type Row = (String, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>);
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT name, source_kind, source_ref, source_name, source_fingerprint, connector_account, connector_access \
+         FROM mcp_servers WHERE source_kind IS NOT NULL ORDER BY name",
+    )
+    .fetch_all(db)
+    .await
+    .map_err(|e| e.to_string())?;
     Ok(rows
         .into_iter()
-        .filter_map(|(server, kind, reference, name, fingerprint, account)| {
-            Some(McpSourceEntry { server, source: from_row((kind, reference, name, fingerprint, account))? })
+        .filter_map(|(server, kind, reference, name, fingerprint, account, access)| {
+            Some(McpSourceEntry { server, source: from_row((kind, reference, name, fingerprint, account, access))? })
         })
         .collect())
 }
@@ -152,6 +167,7 @@ mod tests {
             name: Some("github".into()),
             fingerprint: Some("ab12".into()),
             connector_account: None,
+            connector_access: None,
         }
     }
 
@@ -162,6 +178,7 @@ mod tests {
             name: Some("claude.ai Slack".into()),
             fingerprint: None,
             connector_account: Some("acc-1".into()),
+            connector_access: Some("full".into()),
         }
     }
 
@@ -214,6 +231,7 @@ mod tests {
                 enabled: false,
                 created_at: "c".into(),
                 proposal: Default::default(),
+                connector_access: None,
             };
             import_backup_mcp(&target, &server.id, &server, None).await.unwrap();
         }
@@ -222,6 +240,62 @@ mod tests {
         assert!(report.warnings.is_empty(), "{:?}", report.warnings);
         assert_eq!(source_of(&target, "backup-github").await.unwrap(), Some(file_source()));
         assert_eq!(source_of(&target, "backup-claude_ai_Slack-work").await.unwrap(), Some(connector_source()));
+    }
+
+    async fn access_of(db: &Db, id: &str) -> String {
+        sqlx::query_scalar("SELECT connector_access FROM mcp_servers WHERE id = ?").bind(id).fetch_one(db).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn backup_round_trip_keeps_read_access() {
+        let source = test_db().await;
+        add_server(&source, "m2", "claude_ai_Slack-work", "claudeai").await;
+        add_server(&source, "m1", "github", "stdio").await;
+        set_source(&source, "m1", Some(&file_source())).await.unwrap();
+        let read = McpSource { connector_access: Some("read".into()), ..connector_source() };
+        set_source(&source, "m2", Some(&read)).await.unwrap();
+        assert_eq!(access_of(&source, "m2").await, "read");
+
+        let json = serde_json::to_string(&collect(&source).await.unwrap()).unwrap();
+        assert!(json.contains(r#""connectorAccess":"read""#), "{json}");
+        assert_eq!(json.matches("connectorAccess").count(), 1, "only a connector carries it: {json}");
+        let back: Vec<McpSourceEntry> = serde_json::from_str(&json).unwrap();
+
+        // The target has both servers already (restored before their sources).
+        let target = test_db().await;
+        add_server(&target, "t2", "claude_ai_Slack-work", "claudeai").await;
+        add_server(&target, "t1", "github", "stdio").await;
+        assert_eq!(access_of(&target, "t2").await, "full");
+        let mut report = ImportReport::default();
+        import(&target, &back, &mut report).await;
+        assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+        assert_eq!(access_of(&target, "t2").await, "read");
+        assert_eq!(source_of(&target, "t2").await.unwrap(), Some(read));
+        assert_eq!(access_of(&target, "t1").await, "full");
+        assert_eq!(source_of(&target, "t1").await.unwrap(), Some(file_source()));
+    }
+
+    #[tokio::test]
+    async fn an_older_backup_keeps_the_local_access() {
+        let db = test_db().await;
+        add_server(&db, "m2", "claude_ai_Slack-work", "claudeai").await;
+        set_source(&db, "m2", Some(&McpSource { connector_access: Some("read".into()), ..connector_source() })).await.unwrap();
+        // An older backup has no field; a bad value, or one on a server that is not a connector, is ignored.
+        let older: Vec<McpSourceEntry> =
+            serde_json::from_str(r#"[{"server":"claude_ai_Slack-work","kind":"claudeai","connectorAccount":"acc-1"}]"#).unwrap();
+        let bad = vec![McpSourceEntry {
+            server: "claude_ai_Slack-work".into(),
+            source: McpSource { connector_access: Some("write".into()), ..connector_source() },
+        }];
+        for entries in [older, bad] {
+            let mut report = ImportReport::default();
+            import(&db, &entries, &mut report).await;
+            assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+            assert_eq!(access_of(&db, "m2").await, "read");
+        }
+        add_server(&db, "m1", "github", "stdio").await;
+        set_source(&db, "m1", Some(&McpSource { connector_access: Some("read".into()), ..file_source() })).await.unwrap();
+        assert_eq!(access_of(&db, "m1").await, "full");
     }
 
     #[tokio::test]

@@ -8,6 +8,11 @@
 //! another profile is left out silently; one that cannot be passed is skipped with a note: a
 //! Codex run, a run key another managed server already has (C3), no probe entry (FR-5: a failed
 //! probe leaves none). The app-wide / project / session switches are those of any server.
+//!
+//! Each connector row also has an access level (`mcp_servers.connector_access`): `full`, or `read`
+//! (only the tools the connector marks read-only). A row imported from now on starts `read`; rows
+//! from before keep `full`. The run entry of a row not `full` carries [`RUN_ACCESS_KEY`], which the
+//! Claude sidecar strips and enforces (`sidecar/connector-access.mjs`).
 
 use super::claude_sources::GLOBAL_PROFILE;
 use super::probe::connector_key;
@@ -16,6 +21,13 @@ use crate::commands::mcp::McpServer;
 use crate::commands::mcp_sources::source_of;
 use crate::db::Db;
 use tauri::{AppHandle, State};
+
+pub const ACCESS_FULL: &str = "full";
+pub const ACCESS_READ: &str = "read";
+/// The level a connector row gets on import.
+pub const NEW_CONNECTOR_ACCESS: &str = ACCESS_READ;
+/// The run-entry key the Claude sidecar reads and strips (sidecar/connector-access.mjs).
+pub const RUN_ACCESS_KEY: &str = "puppeteer_access";
 
 /// The Claude profile whose connectors a run on `engine` takes: its account (`claude_account`,
 /// `None` = global); `None` for Codex, which takes none.
@@ -67,7 +79,14 @@ pub async fn run_entry(db: &Db, profile: Option<&str>, server: &McpServer) -> Ru
             .fetch_optional(db)
             .await;
     match cached {
-        Ok(Some((id, url))) => RunEntry::Include(key, serde_json::json!({ "type": "claudeai-proxy", "url": url, "id": id })),
+        Ok(Some((id, url))) => {
+            let mut entry = serde_json::json!({ "type": "claudeai-proxy", "url": url, "id": id });
+            // Fail closed: a level that is not `full` (none read, or unknown) is `read`.
+            if server.connector_access.as_deref() != Some(ACCESS_FULL) {
+                entry[RUN_ACCESS_KEY] = ACCESS_READ.into();
+            }
+            RunEntry::Include(key, entry)
+        }
         Ok(None) => RunEntry::Skip("the profile's last probe did not report this connector".to_string()),
         Err(e) => RunEntry::Skip(format!("its connector could not be read: {e}")),
     }
@@ -164,6 +183,36 @@ pub async fn set_mcp_connector_enabled(
     Ok(())
 }
 
+/// Set a connector row's access level (`full` / `read`); takes effect at the next sidecar spawn.
+pub async fn set_connector_access(db: &Db, server_id: &str, access: &str) -> Result<(), String> {
+    if access != ACCESS_FULL && access != ACCESS_READ {
+        return Err(format!("unknown connector access: {access}"));
+    }
+    let done = sqlx::query("UPDATE mcp_servers SET connector_access = ? WHERE id = ? AND transport = ?")
+        .bind(access)
+        .bind(server_id)
+        .bind(CLAUDEAI_KIND)
+        .execute(db)
+        .await
+        .map_err(|e| e.to_string())?;
+    if done.rows_affected() == 0 {
+        return Err(format!("not a claude.ai connector: {server_id}"));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_mcp_connector_access(
+    app: AppHandle,
+    db: State<'_, Db>,
+    server_id: String,
+    access: String,
+) -> Result<(), String> {
+    set_connector_access(db.inner(), &server_id, &access).await?;
+    crate::commands::lists_sync::mcp_changed(&app);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::import_sync::import_rows;
@@ -245,7 +294,10 @@ mod tests {
     async fn a_run_gets_its_profiles_connector_under_the_run_key_only() {
         let (db, ..) = setup().await;
         let (map, skipped) = run_map(&db, "r1", "claude", Some("acc-a")).await;
-        assert_eq!(map, serde_json::json!({ "claude_ai_Slack": { "type": "claudeai-proxy", "url": "https://mcp/ca", "id": "ca" } }));
+        assert_eq!(
+            map,
+            serde_json::json!({ "claude_ai_Slack": { "type": "claudeai-proxy", "url": "https://mcp/ca", "id": "ca", "puppeteer_access": "read" } })
+        );
         assert!(skipped.is_empty(), "other profiles' rows are left out silently: {skipped:?}");
         let (map, _) = run_map(&db, "rb", "claude", Some("acc-b")).await;
         assert_eq!(map["claude_ai_Slack"]["id"], "cb");
@@ -288,12 +340,95 @@ mod tests {
             enabled: true,
             created_at: "c".into(),
             proposal: Default::default(),
+            connector_access: None,
         };
         assert_eq!(
             run_entry(&db, Some("acc-a"), &server).await,
             RunEntry::Skip("the profile's last probe did not report this connector".into())
         );
         assert_eq!(run_entry(&db, Some("acc-b"), &server).await, RunEntry::OtherProfile);
+    }
+
+    async fn access_of(db: &Db, id: &str) -> String {
+        sqlx::query_scalar("SELECT connector_access FROM mcp_servers WHERE id = ?").bind(id).fetch_one(db).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn connector_access_defaults_to_full_for_existing_rows() {
+        let (db, ..) = setup().await;
+        // A row written without the column, as every row before the migration.
+        sqlx::query("INSERT INTO mcp_servers (id, name, transport, enabled, created_at) VALUES ('old', 'claude_ai_Old', 'claudeai', 1, 'c')")
+            .execute(&db)
+            .await
+            .unwrap();
+        assert_eq!(access_of(&db, "old").await, "full");
+    }
+
+    #[tokio::test]
+    async fn a_newly_imported_connector_is_read() {
+        let (db, a, b, g) = setup().await;
+        for id in [a, b, g] {
+            assert_eq!(access_of(&db, &id).await, "read");
+        }
+    }
+
+    #[tokio::test]
+    async fn set_access_refuses_a_row_that_is_not_a_connector() {
+        let (db, a, ..) = setup().await;
+        sqlx::query("INSERT INTO mcp_servers (id, name, transport, command, enabled, created_at) VALUES ('u1', 'u', 'stdio', 'x', 1, 'c')")
+            .execute(&db)
+            .await
+            .unwrap();
+        let err = set_connector_access(&db, "u1", "read").await.unwrap_err();
+        assert!(err.contains("not a claude.ai connector"), "{err}");
+        assert_eq!(access_of(&db, "u1").await, "full");
+        assert!(set_connector_access(&db, "missing", "full").await.is_err());
+        set_connector_access(&db, &a, "full").await.unwrap();
+        assert_eq!(access_of(&db, &a).await, "full");
+    }
+
+    #[tokio::test]
+    async fn set_access_refuses_an_unknown_level() {
+        let (db, a, ..) = setup().await;
+        for level in ["", "none", "READ", "write"] {
+            let err = set_connector_access(&db, &a, level).await.unwrap_err();
+            assert!(err.contains("unknown connector access"), "{err}");
+            assert_eq!(access_of(&db, &a).await, "read", "{level}");
+        }
+        // The column refuses it too.
+        assert!(sqlx::query("UPDATE mcp_servers SET connector_access = 'none' WHERE id = ?").bind(&a).execute(&db).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_read_connector_entry_carries_the_access_key_and_full_does_not() {
+        let (db, a, ..) = setup().await;
+        let (map, _) = run_map(&db, "r1", "claude", Some("acc-a")).await;
+        assert_eq!(map["claude_ai_Slack"][RUN_ACCESS_KEY], "read");
+        set_connector_access(&db, &a, ACCESS_FULL).await.unwrap();
+        let (map, _) = run_map(&db, "r1", "claude", Some("acc-a")).await;
+        assert_eq!(map, serde_json::json!({ "claude_ai_Slack": { "type": "claudeai-proxy", "url": "https://mcp/ca", "id": "ca" } }));
+        // A row read without its level (none, or one this build does not know) is `read`.
+        let mut server = sqlx::query(&format!("SELECT {} FROM mcp_servers WHERE id = ?", crate::commands::mcp::SELECT_COLS))
+            .bind(&a)
+            .fetch_one(&db)
+            .await
+            .map(|row| crate::commands::mcp::row_to_server(&row))
+            .unwrap();
+        assert_eq!(server.connector_access.as_deref(), Some("full"));
+        for level in [None, Some("other")] {
+            server.connector_access = level.map(String::from);
+            let RunEntry::Include(_, entry) = run_entry(&db, Some("acc-a"), &server).await else { panic!("not included") };
+            assert_eq!(entry[RUN_ACCESS_KEY], "read", "{level:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_codex_run_gets_no_connector_even_at_read() {
+        let (db, ..) = setup().await;
+        let (map, skipped) = run_map(&db, "rc", "codex", None).await;
+        assert!(map.is_null());
+        assert_eq!(skipped.len(), 3);
+        assert!(!map.to_string().contains(RUN_ACCESS_KEY));
     }
 
     /// FR-12 on connector rows: off at any level → not in the run; a child cannot be switched on

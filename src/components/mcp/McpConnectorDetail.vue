@@ -1,17 +1,19 @@
 <script setup lang="ts">
 // Right pane of the MCP servers screen for a managed claude.ai connector: it has
 // no command / url, so nothing to edit, test, export or duplicate — only its
-// app-wide switch (`set_mcp_connector_enabled`; the form's save refuses it) and
-// Delete. Which Claude profile it belongs to and its run key come from the
-// discovery row that points at it.
+// app-wide switch (`set_mcp_connector_enabled`; the form's save refuses it), its
+// access level (`set_mcp_connector_access`: read only / full) and Delete.
+// Which Claude profile it belongs to and its run key come from the discovery
+// row that points at it.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Trash2 } from 'lucide-vue-next'
-import { Button, InfoTip, ToggleSwitch } from '@/components/ui'
+import { Button, InfoTip, SegmentedControl, ToggleSwitch, type SegmentedOption } from '@/components/ui'
 import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
 import { useToast } from '@/composables/useToast'
 import { errorText } from '@/lib/featureGate'
+import { connectorAccessOf, type ConnectorAccess } from '@/lib/mcpDiscovery'
 import { useMcpDiscoveryStore } from '@/stores/mcpDiscovery'
 import type { McpServer } from '@/stores/mcpServers'
 
@@ -31,6 +33,20 @@ async function toggle() {
   try {
     await discovery.setConnectorEnabled(props.server.id, on)
     toast.success(on ? t('mcp.list.toast.enabled') : t('mcp.list.toast.disabled'))
+  } catch (e) {
+    toast.error(errorText(e, t))
+  }
+}
+
+const accessOptions = computed<SegmentedOption<ConnectorAccess>[]>(() => [
+  { value: 'read', label: t('mcp.connector.access.read'), disabled: toggling.value },
+  { value: 'full', label: t('mcp.connector.access.full'), disabled: toggling.value },
+])
+
+async function setAccess(access: ConnectorAccess) {
+  if (access === connectorAccessOf(props.server)) return
+  try {
+    await discovery.setConnectorAccess(props.server.id, access)
   } catch (e) {
     toast.error(errorText(e, t))
   }
@@ -63,6 +79,20 @@ async function toggle() {
               :disabled="toggling"
               :label="server.enabled ? t('mcp.list.disable') : t('mcp.list.enable')"
               @toggle="toggle"
+            />
+          </div>
+          <div class="mt-3 flex items-center gap-3">
+            <div class="flex min-w-0 flex-1 items-center gap-1.5">
+              <span class="text-xs font-medium">{{ t('mcp.connector.access.label') }}</span>
+              <InfoTip :text="t('mcp.connector.access.hint')" />
+            </div>
+            <SegmentedControl
+              radio
+              :stretch="false"
+              :aria-label="t('mcp.connector.access.label')"
+              :model-value="connectorAccessOf(server)"
+              :options="accessOptions"
+              @update:model-value="setAccess"
             />
           </div>
         </DetailSection>

@@ -7,7 +7,7 @@
 //! The text never changes between turns: it rides the recorded append that
 //! every resume sends again byte for byte, so it stays in the prompt cache.
 //! Sessions recorded before it keep their old append. Side tasks with no tools
-//! never get it (`applyNoTools` in `sidecar/index.mjs` replaces the prompt).
+//! never get it (`applyNoTools` in `sidecar/main.mjs` replaces the prompt).
 //! Codex gets them too, as developer instructions (`runs::prompt_blocks`).
 //!
 //! Written in our own words after AWOG (`sidecar/src/runtime/prompts.ts`) and

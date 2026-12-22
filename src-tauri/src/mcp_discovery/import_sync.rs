@@ -79,6 +79,7 @@ async fn import_found(db: &Db, found: &Found, store_secrets: SecretSink<'_>) -> 
         name: Some(row.name.clone()),
         fingerprint: row.fingerprint.clone(),
         connector_account: None,
+        connector_access: None,
     };
     if let Err(e) = set_source(db, &id, Some(&source)).await {
         // A copy that forgot its source would show as a second, unmanaged-looking server.
@@ -139,7 +140,8 @@ async fn import_connector(db: &Db, profile: &str, name: &str) -> Result<(Status,
     let server = free_server_name(db, &format!("{}-{}", connector_key(name), profile_slug(db, profile).await?)).await?;
     sqlx::query(
         "INSERT INTO mcp_servers (id, name, description, transport, args, env_keys, header_keys, enabled, created_at, \
-         source_kind, source_ref, source_name, connector_account) VALUES (?, ?, ?, ?, '[]', '[]', '[]', 1, ?, ?, ?, ?, ?)",
+         source_kind, source_ref, source_name, connector_account, connector_access) \
+         VALUES (?, ?, ?, ?, '[]', '[]', '[]', 1, ?, ?, ?, ?, ?, ?)",
     )
     .bind(uuid::Uuid::new_v4().to_string())
     .bind(&server)
@@ -150,6 +152,7 @@ async fn import_connector(db: &Db, profile: &str, name: &str) -> Result<(Status,
     .bind(profile)
     .bind(name)
     .bind(profile)
+    .bind(super::connectors::NEW_CONNECTOR_ACCESS)
     .execute(db)
     .await
     .map_err(|e| e.to_string())?;

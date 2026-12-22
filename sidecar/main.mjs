@@ -635,7 +635,7 @@ function startQuery(firstText, opts = {}, firstImages) {
     } catch { /* ignore malformed env; run without MCP rather than crash */ }
   }
   // Only the servers above load or answer (a side task has its own lockdown).
-  const mcpGuard = opts.noTools === true ? null : applyMcpLockdown(options, send)
+  const mcpGuard = opts.noTools === true ? null : applyMcpLockdown(options, send, () => currentQuery)
   const taskTail = opts.noTools === true ? null : createTaskOutputTail({ send, cwd: options.cwd || process.cwd() })
   const resume = opts.resume || process.env.PUPPETEER_RESUME_SESSION
   if (resume) options.resume = resume

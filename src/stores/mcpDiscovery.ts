@@ -6,6 +6,7 @@ import {
   DISCOVERY_CHANGED_EVENT,
   DISCOVERY_COMMANDS,
   viewKey,
+  type ConnectorAccess,
   type DiscoveryImportOutcome,
   type DiscoveryView,
 } from '@/lib/mcpDiscovery'
@@ -137,6 +138,14 @@ export const useMcpDiscoveryStore = defineStore('mcpDiscovery', () => {
     })
   }
 
+  /** Access level of a claude.ai connector; a run started afterwards gets it. */
+  function setConnectorAccess(serverId: string, access: ConnectorAccess): Promise<void> {
+    return withBusy([serverId], async () => {
+      await invoke(DISCOVERY_COMMANDS.setConnectorAccess, { serverId, access })
+      await useMcpServersStore().fetchServers()
+    })
+  }
+
   return {
     views,
     loading,
@@ -150,5 +159,6 @@ export const useMcpDiscoveryStore = defineStore('mcpDiscovery', () => {
     importRows,
     sync,
     setConnectorEnabled,
+    setConnectorAccess,
   }
 })

@@ -170,7 +170,13 @@
     "tools": "Tool trong run",
     "engineStatus": "Lần kiểm tra gần nhất",
     "notFound": "Lần kiểm tra connector gần nhất của profile không thấy nó: các run sẽ bỏ nó ra cho tới khi thấy lại.",
-    "enabledHint": "Tắt ở đây thì mọi run đều không có nó. Bật: vẫn cần bật cho Project và Session. Chỉ run dùng đúng profile Claude của nó mới nhận nó; run Codex thì không bao giờ."
+    "enabledHint": "Tắt ở đây thì mọi run đều không có nó. Bật: vẫn cần bật cho Project và Session. Chỉ run dùng đúng profile Claude của nó mới nhận nó; run Codex thì không bao giờ.",
+    "access": {
+      "label": "Quyền",
+      "read": "Chỉ đọc",
+      "full": "Toàn quyền",
+      "hint": "Chỉ đọc: Session chỉ dùng được tool mà connector tự khai là chỉ đọc. Tool không khai rõ sẽ bị chặn."
+    }
   },
   "discovery": {
     "globalTitle": "Kết nối từ global",

@@ -1,7 +1,7 @@
 //! The env that tells a sidecar which session to go on in.
 //!
 //! Both sidecars fall back to [`RESUME_SESSION_ENV`] from their own env when a
-//! prompt names no session (`sidecar/index.mjs` `startQuery`, `sidecar-codex`
+//! prompt names no session (`sidecar/main.mjs` `startQuery`, `sidecar-codex`
 //! `RESUME_THREAD`), and the fork / rewind values below only apply on top of
 //! it. A session's sidecar keeps these in its env, so its CLI's shell has them
 //! too: Puppeteer started from that shell (`pnpm dev` in a session) would

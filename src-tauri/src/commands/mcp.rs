@@ -43,6 +43,8 @@ pub struct McpServer {
     pub created_at: String,
     #[serde(flatten, default)]
     pub proposal: crate::commands::mcp_proposed::Proposal,
+    #[serde(default)]
+    pub connector_access: Option<String>,
 }
 
 /// Server + per-project enabled flag (for the project detail assignment UI).
@@ -219,11 +221,12 @@ pub(crate) fn row_to_server(row: &sqlx::sqlite::SqliteRow) -> McpServer {
         enabled: row.get::<i64, _>("enabled") != 0,
         created_at: row.get("created_at"),
         proposal: crate::commands::mcp_proposed::proposal_of(row),
+        connector_access: row.get("connector_access"),
     }
 }
 
 pub(crate) const SELECT_COLS: &str =
-    "id, name, description, transport, command, args, url, env_keys, header_keys, enabled, created_at, \
+    "id, name, description, transport, command, args, url, env_keys, header_keys, enabled, created_at, connector_access, \
      proposed, proposed_run_id, proposed_at, \
      (SELECT title FROM runs WHERE runs.id = mcp_servers.proposed_run_id) AS proposed_run_title";
 

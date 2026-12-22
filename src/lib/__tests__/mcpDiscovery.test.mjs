@@ -3,7 +3,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  DISCOVERY_COMMANDS,
   blockedCountOf,
+  connectorAccessOf,
   conflictTone,
   isBlockedRow,
   isConnectorServer,
@@ -157,4 +159,12 @@ test('connector servers, view keys and import counts', () => {
     outcomeCounts([{ status: 'imported' }, { status: 'imported' }, { status: 'skipped' }, { status: 'failed' }]),
     { imported: 2, skipped: 1, failed: 1 },
   )
+})
+
+test('connectorAccessOf: null / missing → full; read → read', () => {
+  assert.equal(connectorAccessOf({ connector_access: 'read' }), 'read')
+  assert.equal(connectorAccessOf({ connector_access: 'full' }), 'full')
+  assert.equal(connectorAccessOf({ connector_access: null }), 'full')
+  assert.equal(connectorAccessOf({}), 'full')
+  assert.equal(DISCOVERY_COMMANDS.setConnectorAccess, 'set_mcp_connector_access')
 })

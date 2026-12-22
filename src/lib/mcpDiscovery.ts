@@ -13,6 +13,7 @@ export const DISCOVERY_COMMANDS = {
   importRows: 'import_discovered_mcp',
   sync: 'sync_discovered_mcp',
   setConnectorEnabled: 'set_mcp_connector_enabled',
+  setConnectorAccess: 'set_mcp_connector_access',
 } as const
 
 /** Emitted after a scan, an import / sync, and when the engine probes start or end: `{ probing }`. */
@@ -235,6 +236,14 @@ export function projectSections(view: Pick<DiscoveryView, 'project' | 'global' |
 /** Whether a server of the MCP list is a claude.ai connector (switched by `set_mcp_connector_enabled`). */
 export function isConnectorServer(server: { transport: string }): boolean {
   return server.transport === CONNECTOR_TRANSPORT
+}
+
+/** Access level of a claude.ai connector: `read` runs only the tools the connector marks read-only. */
+export type ConnectorAccess = 'full' | 'read'
+
+/** A connector's level as the app stores it; a row without one is `full`, like the DB default. */
+export function connectorAccessOf(server: { connector_access?: string | null }): ConnectorAccess {
+  return server.connector_access === 'read' ? 'read' : 'full'
 }
 
 /** Cache key of a view: '' for Settings, else the project id. */

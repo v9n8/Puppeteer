@@ -441,6 +441,7 @@ fn mcp_server(command: &str, args: &[&str]) -> McpServer {
         enabled: true,
         created_at: String::new(),
         proposal: Default::default(),
+        connector_access: None,
     }
 }
 

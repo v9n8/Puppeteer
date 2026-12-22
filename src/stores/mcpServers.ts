@@ -3,7 +3,7 @@ import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
 import { startListsSync } from '@/lib/listsSync'
 import { ref } from 'vue'
-import { isConnectorServer } from '@/lib/mcpDiscovery'
+import { isConnectorServer, type ConnectorAccess } from '@/lib/mcpDiscovery'
 
 export type McpTransport = 'stdio' | 'http' | 'sse'
 /** `claudeai`: a managed claude.ai connector — no command / url, its description is the
@@ -29,6 +29,8 @@ export interface McpServer {
   proposed_run_id: string | null
   proposed_run_title: string | null
   proposed_at: string | null
+  /** A claude.ai connector's access level (`full` / `read`); `full` on every other server. */
+  connector_access?: ConnectorAccess | null
 }
 
 /** A server the MCP form edits, tests and exports: every one but a claude.ai connector. */

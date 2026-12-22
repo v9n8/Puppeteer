@@ -189,6 +189,7 @@ jobs:
           run() { echo "::group::$1/$2"; (cd "$1" && node "$2"); echo "::endgroup::"; }
           run sidecar test-mocked.mjs
           run sidecar test-mcp-guard.mjs
+          run sidecar test-connector-access.mjs
           run sidecar test-mcp-probe.mjs
           run sidecar test-model-list.mjs
           run sidecar test-large-result-hook.mjs

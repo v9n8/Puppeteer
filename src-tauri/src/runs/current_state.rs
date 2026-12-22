@@ -10,7 +10,7 @@
 //!
 //! Every Claude turn with tools, started or resumed, gets [`ENV`] set here; the
 //! sidecar puts it before the first message unless that is a slash command or a
-//! tool-less side task (`startQuery` in `sidecar/index.mjs`). Follow-ups, steers
+//! tool-less side task (`startQuery` in `sidecar/main.mjs`). Follow-ups, steers
 //! and queued messages belong to the turn in flight and get none. Side tasks
 //! (`commands::translate`) spawn on their own and never get it. A transcript
 //! read back drops it (`conductor::strip_session_framing`).

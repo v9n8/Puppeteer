@@ -170,7 +170,13 @@
     "tools": "Tools in runs",
     "engineStatus": "Last check",
     "notFound": "Its profile's last connector check did not report it: runs leave it out until it is found again.",
-    "enabledHint": "Off here keeps it out of every run. On: it still needs to be on for the Project and the Session. Only runs of its own Claude profile get it; Codex runs never do."
+    "enabledHint": "Off here keeps it out of every run. On: it still needs to be on for the Project and the Session. Only runs of its own Claude profile get it; Codex runs never do.",
+    "access": {
+      "label": "Access",
+      "read": "Read only",
+      "full": "Full access",
+      "hint": "Read only: sessions can use only the tools the connector marks as read-only. Tools that don't say so are blocked."
+    }
   },
   "discovery": {
     "globalTitle": "Global connections",
