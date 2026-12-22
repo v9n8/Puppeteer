@@ -315,12 +315,24 @@ pub async fn lease(registry: &RunRegistry, run_id: &str) -> Option<Lease> {
     }
 }
 
+/// What [`try_adopt`] did with the leased process.
+#[derive(Debug, PartialEq)]
+pub enum Adopt {
+    /// Re-registered under its generation: it takes the resume's turn.
+    Adopted(u64),
+    /// Closed: the resume spawns a new process.
+    Respawn,
+    /// Closed: a Stop reached the resume (`launch_cancel`), nothing runs.
+    Cancelled,
+}
+
 /// Re-registers the leased process (same generation) when `key` fits, after a
 /// model, effort or mode switch the process applied, and the resume continues
-/// the session as it is (`resumable`: no rewind, no fork). None: the process
-/// is closed (awaited, so its broker and ssh guards are gone before the resume
-/// wires new ones) and the resume spawns a new one.
-pub async fn try_adopt(registry: &RunRegistry, mut lease: Lease, key: &WarmKey, resumable: bool) -> Option<u64> {
+/// the session as it is (`resumable`: no rewind, no fork). Otherwise the
+/// process is closed (awaited, so its broker and ssh guards are gone before the
+/// resume wires new ones): [`Adopt::Respawn`], or [`Adopt::Cancelled`] when a
+/// Stop flagged the resume, decided under the registry lock like a spawn's insert.
+pub async fn try_adopt(registry: &RunRegistry, mut lease: Lease, key: &WarmKey, resumable: bool) -> Adopt {
     let mut fit = if resumable { compare(&lease.key, key) } else { Fit::Respawn("rewind, fork or new session") };
     if let Fit::Reconfigure(change) = &fit {
         let input = lease.handles.as_ref().and_then(|h| h.stdin.as_ref());
@@ -341,15 +353,17 @@ pub async fn try_adopt(registry: &RunRegistry, mut lease: Lease, key: &WarmKey, 
             }
         }
     }
+    let mut stopped = false;
     if fit == Fit::Reuse {
         let mut reg = registry.lock().await;
-        let mut handles = lease.handles.take()?;
+        let Some(mut handles) = lease.handles.take() else { return Adopt::Respawn };
+        stopped = super::claim::cancelled_in(&reg, &lease.run_id);
         let alive = matches!(handles.child.try_wait(), Ok(None));
         let mut st = state();
         let slot = (lease.table, lease.run_id.clone());
         let ours = st.parked.get(&slot).is_some_and(|p| p.generation == lease.generation && p.handles.is_none())
             && st.quiet.contains(&lease.generation);
-        if alive && ours && !reg.contains_key(&lease.run_id) {
+        if alive && ours && !stopped && !reg.contains_key(&lease.run_id) {
             st.parked.remove(&slot);
             st.quiet.remove(&lease.generation);
             st.spawned.insert(lease.generation, lease.key.clone());
@@ -360,7 +374,7 @@ pub async fn try_adopt(registry: &RunRegistry, mut lease: Lease, key: &WarmKey, 
             crate::runs::broker::approver::run_memory::forget(&lease.run_id);
             reg.insert(lease.run_id.clone(), handles);
             tracing::info!(event = "warm_adopted", run_id = %lease.run_id, generation = lease.generation);
-            return Some(lease.generation);
+            return Adopt::Adopted(lease.generation);
         }
         lease.handles = Some(handles);
     }
@@ -370,7 +384,12 @@ pub async fn try_adopt(registry: &RunRegistry, mut lease: Lease, key: &WarmKey, 
     if let Some(handles) = handles {
         close(handles).await;
     }
-    None
+    // Not reused for another reason: a fresh spawn would only be killed at its insert.
+    if stopped || super::claim::cancelled_in(&*registry.lock().await, &lease.run_id) {
+        Adopt::Cancelled
+    } else {
+        Adopt::Respawn
+    }
 }
 
 fn forget_slot(table: usize, run_id: &str, generation: u64) {

@@ -344,6 +344,10 @@ pub(crate) async fn start_run_inner(
             codex_account_id: existing_codex_account_id,
         },
     );
+    // Stopped before the mark: the Stop's `cancelled` stands, nothing spawns.
+    if claim.cancelled() {
+        return Ok(());
+    }
     let marked = super::start_mark::mark_running(
         db, &payload.run_id, &engine, model.as_deref(), effort.as_deref(),
         style.as_ref().map(|s| s.key.as_str()), &started_at, resolved_account,
@@ -536,29 +540,26 @@ pub(crate) async fn start_run_inner(
             spawn_env: crate::runs::warm_idle::spawn_env_of(&cmd),
             reseed: false,
         });
-        {
-            let mut reg = registry.lock().await;
-            reg.register(
-                payload.run_id.clone(),
-                RunHandles {
-                    proc: crate::procs::track(
-                        crate::procs::ProcSpec::new(crate::procs::ProcKind::Run, "Session")
-                            .run(&payload.run_id, &project_id),
-                        child.id(),
-                    ),
-                    pgid: child.id(),
-                    child,
-                    stdin: input.clone(),
-                    session_id: session_id.clone(),
-                    log_buf: log_buf.clone(),
-                    broker_run: Some(broker_run),
-                    ssh_access,
-                    claude_account_id: claude_account.as_ref().map(|a| a.id.clone()),
-                    codex_account_id: None,
-                    turn_gate: TurnGate { busy: first_line.is_some(), ..Default::default() },
-                    generation,
-                },
-            )?;
+        let handles = RunHandles {
+            proc: crate::procs::track(
+                crate::procs::ProcSpec::new(crate::procs::ProcKind::Run, "Session")
+                    .run(&payload.run_id, &project_id),
+                child.id(),
+            ),
+            pgid: child.id(),
+            child,
+            stdin: input.clone(),
+            session_id: session_id.clone(),
+            log_buf: log_buf.clone(),
+            broker_run: Some(broker_run),
+            ssh_access,
+            claude_account_id: claude_account.as_ref().map(|a| a.id.clone()),
+            codex_account_id: None,
+            turn_gate: TurnGate { busy: first_line.is_some(), ..Default::default() },
+            generation,
+        };
+        if !crate::runs::launch_cancel::register(registry, db, &payload.run_id, handles).await? {
+            return Ok(());
         }
 
         tokio::spawn(drain_sidecar(
@@ -729,29 +730,26 @@ pub(crate) async fn start_run_inner(
 
     let generation = crate::runs::generation::next();
     crate::runs::codex_turn_state::track(&payload.run_id, generation, &cwd);
-    {
-        let mut reg = registry.lock().await;
-        reg.register(
-            payload.run_id.clone(),
-            RunHandles {
-                proc: crate::procs::track(
-                    crate::procs::ProcSpec::new(crate::procs::ProcKind::Run, "Session")
-                        .run(&payload.run_id, &project_id),
-                    child.id(),
-                ),
-                pgid: child.id(),
-                child,
-                stdin: input.clone(),
-                session_id: session_id.clone(),
-                log_buf: log_buf.clone(),
-                broker_run: Some(broker_run),
-                ssh_access,
-                claude_account_id: claude_account.as_ref().map(|a| a.id.clone()),
-                codex_account_id: codex_account.as_ref().map(|a| a.id.clone()),
-                turn_gate: TurnGate { busy: first_line.is_some(), ..Default::default() },
-                generation,
-            },
-        )?;
+    let handles = RunHandles {
+        proc: crate::procs::track(
+            crate::procs::ProcSpec::new(crate::procs::ProcKind::Run, "Session")
+                .run(&payload.run_id, &project_id),
+            child.id(),
+        ),
+        pgid: child.id(),
+        child,
+        stdin: input.clone(),
+        session_id: session_id.clone(),
+        log_buf: log_buf.clone(),
+        broker_run: Some(broker_run),
+        ssh_access,
+        claude_account_id: claude_account.as_ref().map(|a| a.id.clone()),
+        codex_account_id: codex_account.as_ref().map(|a| a.id.clone()),
+        turn_gate: TurnGate { busy: first_line.is_some(), ..Default::default() },
+        generation,
+    };
+    if !crate::runs::launch_cancel::register(registry, db, &payload.run_id, handles).await? {
+        return Ok(());
     }
 
     tokio::spawn(drain_sidecar(

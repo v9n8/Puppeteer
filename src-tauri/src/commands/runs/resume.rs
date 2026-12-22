@@ -1,5 +1,6 @@
 use super::*;
 use crate::procs::HideConsole;
+use crate::runs::warm_idle::Adopt;
 use tauri::Emitter;
 
 /// [`resume_run`] with control over whether the resume counts as user activity.
@@ -329,6 +330,10 @@ pub(crate) async fn resume_run_with(
              transcript_path = NULL, transcript_synced_size = NULL, framing_seeded = 0 WHERE id = ? AND status != 'running'"
         )
     };
+    // Stopped before the mark: the Stop's `cancelled` stands, nothing spawns.
+    if claim.cancelled() {
+        return Ok(());
+    }
     let marked = sqlx::query(&mark_running)
         .bind(&model)
         .bind(&effort)
@@ -406,13 +411,17 @@ pub(crate) async fn resume_run_with(
         let spawn_env = warm_spawn_env(db.inner(), &project_id, account, claude_fallback_model.as_deref(), claude_bin.as_deref()).await;
         let key = crate::runs::warm_idle::WarmKey { spawn_env, ..warm_key.clone() };
         let resumable = resume_session && fork.is_none() && rewind.is_none();
-        if let Some(generation) = crate::runs::warm_idle::try_adopt(&registry, lease, &key, resumable).await {
-            tracing::info!(event = "warm_resume", run_id = %run_id, ms = command_at.elapsed().as_millis() as u64);
-            let _ = app.emit(
-                "run:activated",
-                serde_json::json!({ "run_id": run_id, "project_id": project_id, "generation": generation }),
-            );
-            return Ok(());
+        match crate::runs::warm_idle::try_adopt(&registry, lease, &key, resumable).await {
+            Adopt::Adopted(generation) => {
+                tracing::info!(event = "warm_resume", run_id = %run_id, ms = command_at.elapsed().as_millis() as u64);
+                let _ = app.emit(
+                    "run:activated",
+                    serde_json::json!({ "run_id": run_id, "project_id": project_id, "generation": generation }),
+                );
+                return Ok(());
+            }
+            Adopt::Cancelled => return crate::runs::launch_cancel::settle(db.inner(), &run_id).await,
+            Adopt::Respawn => {}
         }
     }
     let mut cmd = Command::new(&node_bin);
@@ -632,30 +641,27 @@ pub(crate) async fn resume_run_with(
         let spawn_env = crate::runs::warm_idle::spawn_env_of(&cmd);
         crate::runs::warm_idle::record_spawn(generation, crate::runs::warm_idle::WarmKey { spawn_env, reseed: false, ..warm_key });
     }
-    {
-        let mut reg = registry.lock().await;
-        reg.register(
-            run_id.clone(),
-            RunHandles {
-                proc: crate::procs::track(
-                    crate::procs::ProcSpec::new(crate::procs::ProcKind::Run, "Session")
-                        .run(&run_id, &project_id),
-                    child.id(),
-                ),
-                pgid: child.id(),
-                child,
-                stdin: stdin_handle
-                    .map(|w| SidecarInput::spawn(w, input_stall_hook(&app, &run_id))),
-                session_id: session_id_state.clone(),
-                log_buf: log_buf.clone(),
-                broker_run,
-                ssh_access,
-                claude_account_id: claude_account.as_ref().map(|a| a.id.clone()),
-                codex_account_id: codex_account.as_ref().map(|a| a.id.clone()),
-                turn_gate: TurnGate::default(),
-                generation,
-            },
-        )?;
+    let handles = RunHandles {
+        proc: crate::procs::track(
+            crate::procs::ProcSpec::new(crate::procs::ProcKind::Run, "Session")
+                .run(&run_id, &project_id),
+            child.id(),
+        ),
+        pgid: child.id(),
+        child,
+        stdin: stdin_handle
+            .map(|w| SidecarInput::spawn(w, input_stall_hook(&app, &run_id))),
+        session_id: session_id_state.clone(),
+        log_buf: log_buf.clone(),
+        broker_run,
+        ssh_access,
+        claude_account_id: claude_account.as_ref().map(|a| a.id.clone()),
+        codex_account_id: codex_account.as_ref().map(|a| a.id.clone()),
+        turn_gate: TurnGate::default(),
+        generation,
+    };
+    if !crate::runs::launch_cancel::register(&registry, db.inner(), &run_id, handles).await? {
+        return Ok(());
     }
 
     let db_pool = db.inner().clone();

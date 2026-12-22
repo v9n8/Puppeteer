@@ -4,7 +4,8 @@
 //! left to finish it: the composer stayed locked until the next launch's
 //! `reconcile_interrupted_runs`. [`arm`] guards that window.
 //!
-//! The run ends `failed` with no `end_reason` (the UI already reads that pair).
+//! The run ends `failed` with no `end_reason` (the UI already reads that pair),
+//! or `cancelled` when a Stop reached the launch first (`launch_cancel`).
 //! The guard also holds the run's claim (`claim`) until the row is settled.
 
 use std::collections::HashMap;
@@ -59,42 +60,45 @@ impl Drop for StartGuard {
         }
         let (app, db, registry) = (self.app.clone(), self.db.clone(), self.registry.clone());
         let (run_id, armed_at) = (std::mem::take(&mut self.run_id), std::mem::take(&mut self.armed_at));
+        // A Stop reached this launch: its row ends as the Stop said, not failed.
+        let status = if self.claim.as_ref().is_some_and(RunClaim::cancelled) { "cancelled" } else { "failed" };
         let claim = self.claim.take();
         let draft = self.draft.take();
         tauri::async_runtime::spawn(async move {
-            if let Some(draft) = draft {
+            if let Some(draft) = draft.filter(|_| status == "failed") {
                 restore_draft(&app, &db, &registry, &run_id, &armed_at, &draft).await;
             } else {
-                mark_start_failed(&app, &db, &registry, &run_id, &armed_at).await;
+                mark_start_failed(&app, &db, &registry, &run_id, &armed_at, status).await;
             }
             drop(claim);
         });
     }
 }
 
-/// Marks a run that never reached the registry `failed` and tells the UI the
-/// way a finished turn does (`run:done`). A registered run is left to its drain.
-pub(crate) async fn mark_start_failed(app: &AppHandle, db: &Db, registry: &RunRegistry, run_id: &str, armed_at: &str) {
+/// Marks a run that never reached the registry `status` (`failed`, or
+/// `cancelled` for a stopped launch) and tells the UI the way a finished turn
+/// does (`run:done`). A registered run is left to its drain.
+pub(crate) async fn mark_start_failed(app: &AppHandle, db: &Db, registry: &RunRegistry, run_id: &str, armed_at: &str, status: &'static str) {
     // No registry lock across the write: this start's claim, released only
     // after this returns (`StartGuard::drop`), keeps a resume sent right after
     // the error (and its `run:activated`) after this `run:done`.
     if left_to_its_drain(&*registry.lock().await, run_id, armed_at) {
         return;
     }
-    let Some(role) = flip(db, run_id, armed_at).await else {
+    let Some(role) = flip(db, run_id, armed_at, status).await else {
         return;
     };
-    tracing::warn!(event = "run_start_failed", run_id = %run_id);
+    tracing::warn!(event = "run_start_failed", run_id = %run_id, status);
     crate::runs::unread::mark_finished_unread(app, db, run_id).await;
     if let Some(bus) = app.try_state::<crate::remote::RemoteBus>() {
         bus.publish(crate::remote::RemoteRunEvent::Done {
             run_id: run_id.to_string(),
-            status: "failed".to_string(),
+            status: status.to_string(),
             worker: role.as_deref() == Some("worker"),
             end_reason: None,
         });
     }
-    let _ = app.emit(&format!("run:done:{run_id}"), serde_json::json!({ "run_id": run_id, "status": "failed" }));
+    let _ = app.emit(&format!("run:done:{run_id}"), serde_json::json!({ "run_id": run_id, "status": status }));
 }
 
 /// A session draft whose first start failed before its sidecar registered is a
@@ -147,14 +151,15 @@ fn left_to_its_drain(reg: &HashMap<String, RunHandles>, run_id: &str, armed_at: 
         || finishing::pending(reg, run_id).is_some_and(|(_, w)| w.guard_at.as_str() > armed_at)
 }
 
-/// `running` → `failed` for a run whose turn started by `armed_at` (both
+/// `running` → `status` for a run whose turn started by `armed_at` (both
 /// RFC 3339 UTC from chrono, so they compare as text). Returns the run's
 /// role when the row changed, None when it was left alone.
-async fn flip(db: &Db, run_id: &str, armed_at: &str) -> Option<Option<String>> {
+async fn flip(db: &Db, run_id: &str, armed_at: &str, status: &str) -> Option<Option<String>> {
     sqlx::query_scalar(
-        "UPDATE runs SET status = 'failed', finished_at = ? WHERE id = ? AND status = 'running' \
+        "UPDATE runs SET status = ?, finished_at = ? WHERE id = ? AND status = 'running' \
          AND (started_at IS NULL OR started_at <= ?) RETURNING role",
     )
+    .bind(status)
     .bind(chrono::Utc::now().to_rfc3339())
     .bind(run_id)
     .bind(armed_at)
@@ -198,7 +203,7 @@ mod tests {
     #[tokio::test]
     async fn a_running_run_never_registered_fails() {
         let db = db_with_run("running").await;
-        let role = flip(&db, "r1", &now()).await;
+        let role = flip(&db, "r1", &now(), "failed").await;
         assert_eq!(role, Some(Some("worker".to_string())));
         let (status, finished_at, end_reason) = status_of(&db).await;
         assert_eq!(status, "failed");
@@ -214,7 +219,7 @@ mod tests {
     async fn a_turn_started_by_the_guarded_start_fails() {
         let db = db_with_run("running").await;
         sqlx::query("UPDATE runs SET started_at = ? WHERE id = 'r1'").bind(now()).execute(&db).await.unwrap();
-        assert!(flip(&db, "r1", &now()).await.is_some());
+        assert!(flip(&db, "r1", &now(), "failed").await.is_some());
         assert_eq!(status_of(&db).await.0, "failed");
     }
 
@@ -226,7 +231,7 @@ mod tests {
         let armed_at = now();
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         sqlx::query("UPDATE runs SET started_at = ? WHERE id = 'r1'").bind(now()).execute(&db).await.unwrap();
-        assert_eq!(flip(&db, "r1", &armed_at).await, None);
+        assert_eq!(flip(&db, "r1", &armed_at, "failed").await, None);
         assert_eq!(status_of(&db).await.0, "running");
     }
 
@@ -234,7 +239,7 @@ mod tests {
     async fn a_run_not_running_is_left_alone() {
         for status in ["done", "failed", "cancelled", "fetched"] {
             let db = db_with_run(status).await;
-            assert_eq!(flip(&db, "r1", &now()).await, None);
+            assert_eq!(flip(&db, "r1", &now(), "failed").await, None);
             assert_eq!(status_of(&db).await.0, status);
         }
     }
@@ -248,7 +253,7 @@ mod tests {
         let body = &src[src.find("pub(crate) async fn mark_start_failed(").unwrap()..];
         let body = &body[..body.find("\n}\n").unwrap()];
         let check = body.find("if left_to_its_drain(&*registry.lock().await, run_id, armed_at) {").expect("the check");
-        let write = body.find("let Some(role) = flip(db, run_id, armed_at).await else {").expect("the write");
+        let write = body.find("let Some(role) = flip(db, run_id, armed_at, status).await else {").expect("the write");
         assert!(check < write);
         assert_eq!(body.matches("registry.lock()").count(), 1, "no guard kept across the write");
         assert!(!body.contains("drop(reg)"));
@@ -266,7 +271,7 @@ mod tests {
                 if left_to_its_drain(&*registry.lock().await, "r1", &armed_at) {
                     return None;
                 }
-                flip(&db, "r1", &armed_at).await
+                flip(&db, "r1", &armed_at, "failed").await
             }
         });
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
@@ -350,7 +355,7 @@ mod tests {
             let body = section(head, end);
             let at = body.find(update).unwrap_or_else(|| panic!("{head}: missing {update}"));
             let after_update = at + body[at..].find("?;").expect("the UPDATE's own `?`") + 2;
-            let insert = body.find("reg.register(").unwrap_or_else(|| panic!("{head}: missing registry insert"));
+            let insert = body.find("crate::runs::launch_cancel::register(").unwrap_or_else(|| panic!("{head}: missing registry insert"));
             assert!(after_update < insert, "{head}: UPDATE must come before the registry insert");
             let rest = body[after_update..].trim_start();
             assert!(
@@ -368,10 +373,26 @@ mod tests {
         let src = include_str!("start_failed.rs").replace("\r\n", "\n");
         let body = &src[src.find("impl Drop for StartGuard").unwrap()..];
         let body = &body[..body.find("\n}\n").unwrap()];
-        let flip = body.find("mark_start_failed(&app, &db, &registry, &run_id, &armed_at).await;").expect("the flip");
+        let flip = body.find("mark_start_failed(&app, &db, &registry, &run_id, &armed_at, status).await;").expect("the flip");
         let release = body.find("drop(claim);").expect("the release");
         assert!(flip < release, "released after the flip");
-        assert!(body.contains("let claim = self.claim.take();"), "moved into the flip's task");
+        let take = body.find("let claim = self.claim.take();").expect("moved into the flip's task");
+        let stopped = body.find("self.claim.as_ref().is_some_and(RunClaim::cancelled)").expect("a stopped launch is read");
+        assert!(stopped < take, "read while the guard still holds the claim");
+    }
+
+    /// A launch a Stop reached, which then failed on its own: the row ends
+    /// `cancelled`, as the Stop said; a row already `cancelled` is left alone.
+    #[tokio::test]
+    async fn a_stopped_launch_ends_cancelled_not_failed() {
+        let db = db_with_run("running").await;
+        assert_eq!(flip(&db, "r1", &now(), "cancelled").await, Some(Some("worker".to_string())));
+        let (status, finished_at, _) = status_of(&db).await;
+        assert_eq!(status, "cancelled");
+        assert!(finished_at.is_some());
+        assert_eq!(flip(&db, "r1", &now(), "cancelled").await, None, "the launch already wrote it");
+        assert_eq!(flip(&db, "r1", &now(), "failed").await, None);
+        assert_eq!(status_of(&db).await.0, "cancelled");
     }
 
     /// A draft's failed first start gives the draft back; a run that ran before

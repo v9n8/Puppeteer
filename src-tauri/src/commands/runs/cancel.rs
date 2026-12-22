@@ -59,6 +59,10 @@ pub(crate) async fn graceful_stop(registry: &RunRegistry, run_id: &str, grace: s
 pub(crate) async fn begin_stop(registry: &RunRegistry, run_id: &str) -> StopStart {
     let mut reg = registry.lock().await;
     let Some(handles) = reg.get_mut(run_id) else {
+        // A launch between its claim and its registry insert would otherwise
+        // start the run this Stop just cancelled; it checks the flag under
+        // this same lock (`launch_cancel::register`).
+        crate::runs::claim::cancel_launch(&reg, run_id);
         return StopStart::Done(StopOutcome::NotLive);
     };
     let generation = handles.generation;

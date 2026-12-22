@@ -252,7 +252,7 @@ async fn a_parked_run_is_resumed_in_place_and_takes_the_prompt() {
     let reason = "unknown or unlisted aws command — needs confirmation";
     let shape = run_memory::key_for("aws", &["ec2".to_string(), "describe-instances".to_string()], reason).unwrap();
     run_memory::remember("wi-adopt", shape.clone());
-    assert_eq!(try_adopt(&registry, lease, &key(), true).await, Some(generation));
+    assert_eq!(try_adopt(&registry, lease, &key(), true).await, Adopt::Adopted(generation));
     assert!(!run_memory::contains("wi-adopt", &shape), "turn two asks as a new process would");
     drop(claim);
     assert_eq!(row(&db, "wi-adopt").await, ("running".into(), None));
@@ -395,11 +395,11 @@ async fn every_trigger_closes_the_parked_process() {
             ("wi-lease-drop", _) => drop(lease(&registry, run_id).await.expect("leased")),
             ("wi-rewind", Some(k)) => {
                 let lease = lease(&registry, run_id).await.expect("leased");
-                assert_eq!(try_adopt(&registry, lease, &k, false).await, None);
+                assert_eq!(try_adopt(&registry, lease, &k, false).await, Adopt::Respawn);
             }
             (_, Some(k)) => {
                 let lease = lease(&registry, run_id).await.expect("leased");
-                assert_eq!(try_adopt(&registry, lease, &k, true).await, None, "{run_id}");
+                assert_eq!(try_adopt(&registry, lease, &k, true).await, Adopt::Respawn, "{run_id}");
             }
             _ => unreachable!(),
         }
@@ -576,7 +576,7 @@ async fn quit_question_ignores_parked_runs() {
 /// A parked process, leased, and offered `new`. `answer`: the sidecar's reply
 /// to the line it was sent, if one was sent. The adopt's outcome, the
 /// generation and the line the process read (None: nothing in 200 ms).
-async fn offered(registry: &RunRegistry, run_id: &str, new: WarmKey, answer: Option<Value>) -> (Option<u64>, u64, Option<String>, Echo) {
+async fn offered(registry: &RunRegistry, run_id: &str, new: WarmKey, answer: Option<Value>) -> (Adopt, u64, Option<String>, Echo) {
     let (generation, mut echo, _) = parked(registry, run_id).await;
     let lease = lease(registry, run_id).await.expect("leased");
     let sidecar = async {
@@ -608,9 +608,58 @@ async fn engine_traffic_during_a_switch_respawns() {
     };
     let new = WarmKey { model: Some("sonnet".into()), ..key() };
     let (adopted, ()) = tokio::join!(try_adopt(&registry, lease, &new, true), sidecar);
-    assert_eq!(adopted, None);
+    assert_eq!(adopted, Adopt::Respawn);
     assert!(exits(&mut echo).await, "closed");
     assert!(registry.lock().await.is_empty());
+}
+
+/// A Stop that reaches a resume holding a warm lease, after its mark and
+/// before the adopt: the warm process takes no turn, closes, and the row stays
+/// `cancelled`. Once that claim is gone the next resume starts clean.
+#[tokio::test]
+async fn a_stop_during_a_warm_adopt_takes_no_turn() {
+    let _serial = serial().await;
+    let registry = crate::runs::new_registry();
+    let db = run_db("wi-stop").await;
+    let (generation, mut echo, _) = parked(&registry, "wi-stop").await;
+    let lease = lease(&registry, "wi-stop").await.expect("leased");
+    let claim = crate::runs::claim::take(&registry, "wi-stop").await.expect("claimed");
+    sqlx::query("UPDATE runs SET status = 'done' WHERE id = 'wi-stop'").execute(&db).await.unwrap();
+    let marked = sqlx::query("UPDATE runs SET started_at = ?, status = 'running' WHERE id = ? AND status != 'running'")
+        .bind(chrono::Utc::now().to_rfc3339())
+        .bind("wi-stop")
+        .execute(&db)
+        .await;
+    crate::runs::claim::won(marked).unwrap();
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    crate::commands::runs::cancel_run_inner(&registry, &db, "wi-stop", true).await.unwrap();
+    assert_eq!(try_adopt(&registry, lease, &key(), true).await, Adopt::Cancelled);
+    crate::runs::launch_cancel::settle(&db, "wi-stop").await.unwrap();
+    assert!(registry.lock().await.is_empty(), "nothing registered");
+    assert!(!is_parked(generation));
+    assert!(exits(&mut echo).await, "the warm process closed");
+    assert_eq!(row(&db, "wi-stop").await.0, "cancelled");
+    drop(claim);
+    let next = crate::runs::claim::take(&registry, "wi-stop").await.expect("claimable again");
+    assert!(!next.cancelled());
+}
+
+/// A stopped resume that cannot reuse the warm process (here a rewind) closes
+/// it and ends there, rather than spawning a fresh one only to kill it.
+#[tokio::test]
+async fn a_stopped_resume_that_cannot_adopt_spawns_nothing() {
+    use crate::commands::runs::{begin_stop, StopOutcome, StopStart};
+    let _serial = serial().await;
+    let registry = crate::runs::new_registry();
+    let (generation, mut echo, _) = parked(&registry, "wi-stop-rewind").await;
+    let lease = lease(&registry, "wi-stop-rewind").await.expect("leased");
+    let claim = crate::runs::claim::take(&registry, "wi-stop-rewind").await.expect("claimed");
+    assert!(matches!(begin_stop(&registry, "wi-stop-rewind").await, StopStart::Done(StopOutcome::NotLive)));
+    assert!(claim.cancelled());
+    assert_eq!(try_adopt(&registry, lease, &key(), false).await, Adopt::Cancelled);
+    assert!(registry.lock().await.is_empty(), "nothing registered");
+    assert!(!is_parked(generation));
+    assert!(exits(&mut echo).await, "the warm process closed");
 }
 
 fn parse(line: &str) -> Value {
@@ -626,7 +675,7 @@ async fn a_soft_change_is_applied_in_place() {
     let new = WarmKey { model: Some("sonnet".into()), sdk_mode: "plan".into(), ..key() };
     let answer = json!({ "type": "_puppeteer_reconfigured", "model": "sonnet", "permissionMode": "plan" });
     let (adopted, generation, line, mut echo) = offered(&registry, "wi-soft", new.clone(), Some(answer)).await;
-    assert_eq!(adopted, Some(generation));
+    assert_eq!(adopted, Adopt::Adopted(generation));
     let line = parse(&line.expect("a reconfigure line"));
     assert_eq!(line, json!({ "type": "reconfigure", "model": "sonnet", "permissionMode": "plan" }));
     assert_eq!(spawned_key(generation), Some(new), "the next park compares with what runs now");
@@ -640,7 +689,7 @@ async fn the_same_config_writes_no_reconfigure() {
     let _serial = serial().await;
     let registry = crate::runs::new_registry();
     let (adopted, generation, line, _echo) = offered(&registry, "wi-same", key(), None).await;
-    assert_eq!(adopted, Some(generation));
+    assert_eq!(adopted, Adopt::Adopted(generation));
     assert_eq!(line, None);
 }
 
@@ -653,7 +702,7 @@ async fn a_refused_reconfigure_respawns() {
     let new = WarmKey { model: Some("claude-haiku-4-5".into()), effort: Some("high".into()), ..key() };
     let answer = json!({ "type": "_puppeteer_reconfigure_refused", "reason": "effort high is not available on claude-haiku-4-5" });
     let (adopted, generation, line, mut echo) = offered(&registry, "wi-refused", new, Some(answer)).await;
-    assert_eq!(adopted, None, "spawn fresh");
+    assert_eq!(adopted, Adopt::Respawn, "spawn fresh");
     assert_eq!(parse(&line.unwrap())["effort"], "high");
     assert!(!is_parked(generation));
     assert!(exits(&mut echo).await, "closed");
@@ -667,7 +716,7 @@ async fn no_reply_in_time_respawns() {
     let registry = crate::runs::new_registry();
     let new = WarmKey { sdk_mode: "acceptEdits".into(), ..key() };
     let (adopted, generation, line, mut echo) = offered(&registry, "wi-silent", new, None).await;
-    assert_eq!(adopted, None);
+    assert_eq!(adopted, Adopt::Respawn);
     assert!(line.is_some(), "the switch was asked for");
     assert!(!crate::runs::warm_reconfigure::pending(generation));
     crate::runs::warm_reconfigure::on_reply(generation, crate::runs::warm_reconfigure::APPLIED, &json!({}));

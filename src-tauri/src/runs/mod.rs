@@ -43,6 +43,7 @@ pub mod image_assets;
 pub mod interrupted;
 pub mod keep_awake;
 pub mod language_prompt;
+pub(crate) mod launch_cancel;
 pub mod limit_detect;
 pub mod limit_resume;
 pub mod live_records;

@@ -32,6 +32,9 @@ struct Taken {
     at: String,
     /// The generation the next sidecar spawn would get when it was taken.
     next_generation: u64,
+    /// A Stop found no registry entry while this claim was held: the launch
+    /// holding it must not start the run (`launch_cancel`).
+    cancelled: bool,
 }
 
 fn claims() -> &'static StdMutex<HashMap<Key, Taken>> {
@@ -48,6 +51,14 @@ pub(crate) struct RunClaim {
     table: usize,
     run_id: String,
     _registry: RunRegistry,
+}
+
+impl RunClaim {
+    /// A Stop reached this launch before its registry insert ([`cancel_launch`]).
+    pub(crate) fn cancelled(&self) -> bool {
+        let claims = claims().lock().unwrap_or_else(|e| e.into_inner());
+        claims.get(&(self.table, self.run_id.clone())).is_some_and(|t| t.cancelled)
+    }
 }
 
 impl Drop for RunClaim {
@@ -81,7 +92,7 @@ pub(crate) async fn take(registry: &RunRegistry, run_id: &str) -> Result<RunClai
     if reg.contains_key(run_id) || claims.contains_key(&key) {
         return Err(ALREADY_ACTIVE.into());
     }
-    let taken = Taken { at: chrono::Utc::now().to_rfc3339(), next_generation: super::generation::peek() };
+    let taken = Taken { at: chrono::Utc::now().to_rfc3339(), next_generation: super::generation::peek(), cancelled: false };
     claims.insert(key.clone(), taken);
     Ok(RunClaim { table: key.0, run_id: key.1, _registry: registry.clone() })
 }
@@ -93,6 +104,23 @@ pub(crate) fn taken_after(reg: &Map, run_id: &str, generation: u64) -> Option<St
     let claims = claims().lock().unwrap_or_else(|e| e.into_inner());
     let taken = claims.get(&(table_of(reg), run_id.to_string()))?;
     (taken.next_generation > generation).then(|| taken.at.clone())
+}
+
+/// A Stop found no live entry for `run_id`: flags the launch holding its claim,
+/// if any (false: none). Called under the registry lock, which the launch's
+/// insert decides under too, so the Stop either finds the entry or the flag
+/// is set before the insert. Dies with the claim: a later launch starts clean.
+pub(crate) fn cancel_launch(reg: &Map, run_id: &str) -> bool {
+    let mut claims = claims().lock().unwrap_or_else(|e| e.into_inner());
+    let Some(taken) = claims.get_mut(&(table_of(reg), run_id.to_string())) else { return false };
+    taken.cancelled = true;
+    true
+}
+
+/// Under the registry lock: the launch holding `run_id`'s claim was stopped.
+pub(crate) fn cancelled_in(reg: &Map, run_id: &str) -> bool {
+    let claims = claims().lock().unwrap_or_else(|e| e.into_inner());
+    claims.get(&(table_of(reg), run_id.to_string())).is_some_and(|t| t.cancelled)
 }
 
 /// The `running` mark of a start or resume (`… AND status != 'running'`):
@@ -262,6 +290,25 @@ mod tests {
         assert_eq!(taken_after(&*registry.lock().await, "c-gen", spawned), None);
     }
 
+    /// A Stop that finds no entry flags the launch holding the claim; the
+    /// flag dies with that claim, so the next launch starts clean.
+    #[tokio::test]
+    async fn a_stop_reaches_a_launch_in_flight() {
+        use crate::commands::runs::{begin_stop, StopOutcome, StopStart};
+        let registry = new_registry();
+        assert!(!cancel_launch(&*registry.lock().await, "c-stop"), "nothing to flag");
+        let launch = take(&registry, "c-stop").await.unwrap();
+        assert!(!launch.cancelled());
+        assert!(matches!(begin_stop(&registry, "c-stop").await, StopStart::Done(StopOutcome::NotLive)));
+        assert!(launch.cancelled());
+        assert!(cancelled_in(&*registry.lock().await, "c-stop"));
+        assert!(!cancelled_in(&*new_registry().lock().await, "c-stop"), "another registry is not affected");
+        drop(launch);
+        let next = take(&registry, "c-stop").await.unwrap();
+        assert!(!next.cancelled(), "a new claim carries no old Stop");
+        assert!(!cancelled_in(&*registry.lock().await, "c-stop"));
+    }
+
     fn body_of(src: &str, head: &str, end: &str) -> String {
         let from = src.find(head).unwrap_or_else(|| panic!("missing {head}"));
         let rest = &src[from..];
@@ -284,7 +331,7 @@ mod tests {
             let body = body_of(&src, head, end);
             assert_eq!(body.matches("crate::runs::claim::take(").count(), 1, "{head}");
             let at = body.find(claim).unwrap_or_else(|| panic!("{head}: missing {claim}"));
-            for later in ["sqlx::query", "crate::runs::claim::won(marked)?;", ".spawn()", "reg.register("] {
+            for later in ["sqlx::query", "crate::runs::claim::won(marked)?;", ".spawn()", "crate::runs::launch_cancel::register("] {
                 let first = body.find(later).unwrap_or_else(|| panic!("{head}: missing {later}"));
                 assert!(at < first, "{head}: the claim comes before {later}");
             }
@@ -293,7 +340,8 @@ mod tests {
             assert!(body.contains("crate::runs::start_failed::arm(") && body.contains(", claim);"), "{head}: the guard holds the claim");
             assert!(!body.contains("reg.insert("), "{head}: inserts go through register");
         }
-        assert_eq!(src.matches("reg.register(").count(), 3, "every spawn site registers");
+        assert_eq!(src.matches("crate::runs::launch_cancel::register(").count(), 3, "every spawn site registers");
+        assert_eq!(src.matches("reg.register(").count(), 0, "only through launch_cancel, which honours a Stop");
         assert!(include_str!("../commands/runs/start_mark.rs").contains("WHERE id = ? AND status != 'running'\""), "the start's mark is conditional");
         assert!(body_of(&src, "pub(crate) async fn start_run_inner(", "#[tauri::command]").contains("super::start_mark::mark_running("));
     }
