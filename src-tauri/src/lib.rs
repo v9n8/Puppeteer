@@ -426,6 +426,11 @@ pub fn run() {
                 }
                 tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Focused(true), .. } => {
                     commands::permission_focus::on_window_focused(&label);
+                    // Back in the app, where the same state is shown: withdraw the
+                    // notifications still waiting for a click (each polls on this thread).
+                    if label == "main" {
+                        commands::notifications::withdraw_all(app_handle);
+                    }
                 }
                 tauri::RunEvent::Exit => {
                     procs::quit::on_exit(app_handle);

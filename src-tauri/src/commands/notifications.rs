@@ -11,6 +11,9 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 mod platform;
+mod waiting;
+
+pub(crate) use waiting::withdraw_all;
 
 /// Event emitted when the user clicks a permission or run-finished notification. The payload
 /// tells the frontend which run to open. Serialized camelCase for JS.
@@ -181,6 +184,7 @@ fn show_notification(
             Ok(handle) => {
                 // Nobody may wait for the answer (the unchecked callers).
                 let _ = shown_tx.send(Ok(()));
+                let waiting_id = waiting::register(&app, &title, &body);
                 // Typed response, not `wait_for_action`: on Windows that one turns a
                 // body click into "__closed", so the click would never open anything.
                 let waited =
@@ -197,6 +201,7 @@ fn show_notification(
                             on_click(&app);
                         }
                     });
+                waiting::unregister(waiting_id);
                 if let Err(err) = waited {
                     tracing::warn!("failed to wait for {label}: {err}");
                 }

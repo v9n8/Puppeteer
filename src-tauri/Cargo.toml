@@ -88,7 +88,8 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "WKWebView", "WKSnapshotConfiguration", "block2"] }
 block2 = "0.6"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
+# Notifications: withdraw the oldest ones still waiting for a click (no Cargo.lock change).
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSArray", "NSUserNotification"] }
 # Secret notes: lock the vault while the screen is locked.
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGSession"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFDictionary", "CFString"] }
