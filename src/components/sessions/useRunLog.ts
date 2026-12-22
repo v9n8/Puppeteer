@@ -29,6 +29,7 @@ import { useLivePaging } from './useLivePaging'
 import { useHistoryPageBack } from './useHistoryPageBack'
 import { pageBackTo } from '@/lib/livePaging'
 import { createScrollFollow } from '@/lib/followScroll'
+import { anchoredScrollTop, captureAnchor, type ScrollAnchor } from '@/lib/scrollAnchor'
 
 /** Composer members the log reads before the composer exists. createRunSession
  * fills them in right after; they are only called once setup has finished. */
@@ -47,7 +48,6 @@ export interface RewindTarget {
   settle?: (rewound: boolean) => void
 }
 
-type ScrollAnchor = { bottom: true } | { el: Element; offset: number } | null
 type SessionTurn = { label: string; offset: number }
 
 export function useRunLog(core: RunSessionCore, late: RunLogLate) {
@@ -390,38 +390,8 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     if (el && el.scrollTop < HISTORY_SCROLL_MARGIN && livePaging.liveHasMore.value) void livePaging.showEarlierLive()
   }
 
-  // --- Scroll anchoring across layout resizes ---------------------------------
-  // When the question panel opens/closes (or the split is dragged), the output
-  // column changes width, text re-wraps and the total scrollHeight changes. A
-  // pixel-based scrollTop then points at different content, so the reader jumps.
-  // We fix this by anchoring on an *element* near the top of the viewport and
-  // restoring scrollTop after the reflow so that element stays put.
-  let scrollAnchor: ScrollAnchor = null
-
-  // The scrollable output may wrap its content in a single container (StreamLog's
-  // `.space-y-3` root, or the legacy markdown div). Descend through single-child
-  // wrappers to reach the actual list of block entries we can anchor on.
-  function outputBlocks(root: HTMLElement): Element[] {
-    let node: Element = root
-    while (node.children.length === 1) node = node.children[0]
-    return Array.from(node.children)
-  }
-
-  function captureScrollAnchor() {
-    const el = outputEl.value
-    if (!el) return
-    // If pinned to the bottom, keep it pinned — no element anchor needed.
-    if (stickToBottom.value) { scrollAnchor = { bottom: true }; return }
-    const top = el.getBoundingClientRect().top
-    for (const node of outputBlocks(el)) {
-      const r = node.getBoundingClientRect()
-      if (r.height > 0 && r.bottom >= top) {
-        scrollAnchor = { el: node, offset: r.top - top }
-        return
-      }
-    }
-    scrollAnchor = null
-  }
+  // --- Scroll anchoring across layout resizes (lib/scrollAnchor) ------------
+  let scrollAnchor: ScrollAnchor | null = null
 
   // Everything a scroll has to recompute reads layout: `scrollHeight` for the
   // bottom pin, entry rects for the anchor. A trackpad emits several scroll events
@@ -438,18 +408,15 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
       if (outputEl.value && !pointerDownInOutput.value) {
         stickToBottom.value = follow.next(stickToBottom.value, outputEl.value)
       }
-      captureScrollAnchor()
+      if (outputEl.value) scrollAnchor = captureAnchor(outputEl.value, stickToBottom.value)
     })
   }
 
   function restoreScrollAnchor() {
     const el = outputEl.value
-    const a = scrollAnchor
-    if (!el || !a) return
-    if ('bottom' in a) return follow.scrollTo(el, el.scrollHeight)
-    const top = el.getBoundingClientRect().top
-    const delta = (a.el.getBoundingClientRect().top - top) - a.offset
-    if (delta) follow.scrollTo(el, el.scrollTop + delta)
+    if (!el || !scrollAnchor) return
+    const top = anchoredScrollTop(el, scrollAnchor)
+    if (top !== null) follow.scrollTo(el, top)
   }
 
   // Attach a ResizeObserver to the output element whenever it mounts, so any
