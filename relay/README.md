@@ -156,7 +156,10 @@ Files in `deploy/`:
 - `relay.env.example` — copy to `/etc/puppeteer-relay.env`, set `RELAY_HOST_TOKEN`,
   `chmod 0640`. **Never commit the real file.**
 - `nginx-relay.conf.example` — WSS reverse proxy with `Upgrade`/`Connection`
-  headers and long read timeout (INT-002).
+  headers and long read timeout (INT-002), plus a `location /` block that serves
+  the web controller's static files with `Content-Security-Policy` (same as the
+  `<meta>` in `controller.html`, plus `frame-ancestors 'none'`),
+  `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`.
 
 ```bash
 # On the VPS:
@@ -165,6 +168,7 @@ sudo install -m 0755 puppeteer-relay /usr/local/bin/puppeteer-relay
 sudo install -m 0640 -o puppeteerrelay -g puppeteerrelay relay.env /etc/puppeteer-relay.env  # edit token first
 sudo cp deploy/relay.service /etc/systemd/system/puppeteer-relay.service
 sudo systemctl daemon-reload && sudo systemctl enable --now puppeteer-relay
+sudo mkdir -p /var/www/puppeteer-controller && sudo cp -r dist/. /var/www/puppeteer-controller/   # dist/ from pnpm build:vite
 # then wire the nginx subdomain (see nginx-relay.conf.example) and reload nginx
 ```
 

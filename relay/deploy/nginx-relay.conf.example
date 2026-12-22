@@ -27,6 +27,18 @@ server {
     # Reject plaintext: no ws:// to the Internet (CON-03).
     # (Redirect :80 -> :443 in a separate server block.)
 
+    # Web controller (static files from `pnpm build:vite`'s dist/). The CSP here must
+    # equal the <meta> in controller.html, plus frame-ancestors, which a <meta> cannot
+    # set. Headers live in this location only: add_header here replaces inherited ones,
+    # and the /ws upgrade needs none.
+    location / {
+        root /var/www/puppeteer-controller;
+        try_files $uri =404;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' wss: https: ws://localhost:* ws://127.0.0.1:*; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy no-referrer always;
+    }
+
     location /ws {
         proxy_pass http://127.0.0.1:8787;
 
