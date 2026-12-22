@@ -78,7 +78,7 @@ function git(args, cwd) {
 
 const isCommit = (rev, cwd) => rev && git(['cat-file', '-e', `${rev}^{commit}`], cwd) !== null
 
-function findBase(root) {
+export function findBase(root) {
   const head = git(['rev-parse', 'HEAD'], root)?.trim()
   if (!head) return null
   let base = isCommit(process.env.BASE_SHA, root) ? process.env.BASE_SHA : null
@@ -94,8 +94,11 @@ function findBase(root) {
   return base
 }
 
-/** `[{ path, oldPath }]` for files added, modified or renamed since base, plus untracked ones. */
-function changedFiles(root, base) {
+/**
+ * `[{ path, oldPath }]` for files added, modified or renamed since base, plus
+ * untracked ones, kept by `keep` (this gate's scope unless a caller passes its own).
+ */
+export function changedFiles(root, base, keep = inScope) {
   const out = git(['diff', '-z', '--name-status', '-M', '--diff-filter=AMR', base], root) ?? ''
   const parts = out.split('\0').filter(Boolean)
   const files = []
@@ -111,7 +114,7 @@ function changedFiles(root, base) {
   }
   const untracked = git(['ls-files', '-z', '--others', '--exclude-standard'], root) ?? ''
   for (const path of untracked.split('\0').filter(Boolean)) files.push({ path, oldPath: null })
-  return files.filter((f) => inScope(f.path))
+  return files.filter((f) => keep(f.path))
 }
 
 function sizeAt(root, base, path) {

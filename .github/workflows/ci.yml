@@ -125,6 +125,21 @@ jobs:
       - name: Build frontend
         run: pnpm build:vite
 
+      # Changed files only: the repo as a whole still has older eslint errors.
+      # History is fetched here, not at checkout, so the size gate in build:vite
+      # keeps its shallow skip (the detect job judges size against the full range).
+      # Only events with a base, as for the size gate in detect.
+      - name: Lint changed files
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+            git fetch --no-tags --quiet --unshallow origin
+          fi
+          node scripts/lint-changed.mjs
+
       - name: Run frontend unit tests
         run: node --test src/lib/__tests__/*.test.mjs
 

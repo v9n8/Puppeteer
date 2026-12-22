@@ -16,6 +16,8 @@
     "tauri": "tauri",
     "typecheck": "vue-tsc --noEmit",
     "lint": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs,.ts,.tsx,.cts,.mts --fix",
+    "lint:check": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs,.ts,.tsx,.cts,.mts",
+    "lint:changed": "node scripts/lint-changed.mjs",
     "format": "prettier --write src/"
   },
   "dependencies": {
