@@ -49,6 +49,8 @@ use std::path::{Component, Path, PathBuf};
 use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
 use notes_backup::{import_note, NoteEntry};
+use home_remap::{is_foreign, remap_home};
+use crate::runs::bin_locations::current_os;
 
 #[path = "settings_backup_notes.rs"]
 mod notes_backup;
@@ -56,6 +58,7 @@ mod accounts;
 pub(crate) mod auto;
 pub(crate) mod aws_profiles;
 mod gate;
+mod home_remap;
 mod items;
 #[path = "session_defaults_backup.rs"]
 mod sd_backup;
@@ -74,6 +77,9 @@ mod tests;
 #[cfg(test)]
 #[path = "settings_backup_tests_more.rs"]
 mod tests_more;
+#[cfg(test)]
+#[path = "settings_backup/home_remap_import_tests.rs"]
+mod home_remap_import_tests;
 
 const FORMAT: &str = "puppeteer-settings-backup";
 const VERSION: u32 = 1;
@@ -1265,7 +1271,7 @@ async fn collect(
         session_flags: crate::commands::session_flags_backup::collect(db).await?,
         worktree_scripts: ws::collect(db).await?,
         archived_runs: crate::commands::run_archive_backup::collect(db).await?,
-        home_dir: crate::home::home_dir().map(|h| h.to_string_lossy().into_owned()),
+        home_dir: items::local_home(),
         secrets: None,
     };
     Ok((bundle, secret))
@@ -1808,7 +1814,7 @@ async fn apply_bundle(
     create_missing_dirs: bool,
     mut report: ImportReport,
 ) -> ImportReport {
-    remap_bundle_paths(&mut bundle, crate::home::home_dir().map(|h| h.to_string_lossy().into_owned()).as_deref());
+    remap_bundle_paths(&mut bundle, items::local_home().as_deref());
 
     let features_before = crate::features::commands::load(db).await;
     import_settings(db, &bundle, &mut report).await;
@@ -2004,22 +2010,6 @@ async fn apply_bundle(
     report
 }
 
-/// `path` moved from the exporting machine's home to this one's (`/Users/a/x` → `/Users/b/x`).
-fn remap_home(path: &str, from: Option<&str>, to: Option<&str>) -> String {
-    let (Some(from), Some(to)) = (from, to) else {
-        return path.to_string();
-    };
-    let from = from.trim_end_matches('/');
-    let to = to.trim_end_matches('/');
-    if from.is_empty() || to.is_empty() || from == to {
-        return path.to_string();
-    }
-    match path.strip_prefix(from) {
-        Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("{to}{rest}"),
-        _ => path.to_string(),
-    }
-}
-
 /// Rewrite every project path of the bundle for this machine's home directory.
 fn remap_bundle_paths(bundle: &mut Bundle, local_home: Option<&str>) {
     let from = bundle.home_dir.clone();
@@ -2041,7 +2031,8 @@ fn remap_bundle_paths(bundle: &mut Bundle, local_home: Option<&str>) {
                 .slack_threads
                 .iter_mut()
                 .filter_map(|t| t.project.as_mut()),
-        );
+        )
+        .chain(bundle.worktree_scripts.scripts.iter_mut().map(|s| &mut s.project));
     for project in refs {
         remap(&mut project.path);
     }
@@ -3145,6 +3136,10 @@ async fn import_project(
             .map_err(err)?,
         None => entry.path.clone(),
     };
+    // A folder of another OS can't be created here (`D:\x` would land in the cwd).
+    if local.is_none() && is_foreign(&path, current_os()) {
+        return Err(format!("path {path} is from another OS; project skipped"));
+    }
     if !Path::new(&path).is_dir() {
         if !create_missing_dirs {
             if local.is_none() {

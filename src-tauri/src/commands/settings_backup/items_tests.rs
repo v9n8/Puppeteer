@@ -66,7 +66,7 @@ fn edit(mut v: Value, f: impl FnOnce(&mut Value)) -> Value {
 }
 
 fn preview(incoming: Value, local: Value) -> Vec<ItemPreview> {
-    build(&bundle(incoming), &bundle(local), &Unexported::default(), &[], Some(HERE), false)
+    build(&bundle(incoming), &bundle(local), &Unexported::default(), &[], Some(HERE), Os::Mac)
 }
 
 fn state_of(items: &[ItemPreview], key: &str) -> ItemState {
@@ -111,24 +111,6 @@ fn classify_note_keeps_newer_local() {
     assert_eq!(classify_note(Some((&mine, new)), &theirs, old), ItemState::KeepLocal);
     assert_eq!(classify_note(Some((&mine, new)), &theirs, new), ItemState::KeepLocal);
     assert_eq!(classify_note(Some((&mine, old)), &theirs, new), ItemState::Overwrite);
-}
-
-#[test]
-fn foreign_path_on_each_os() {
-    // (path, foreign on macOS / Linux, foreign on Windows)
-    let cases = [
-        (r"C:\Users\a\p", true, false),
-        ("/Users/a/p", false, true),
-        (r"C:\Users\b/p", true, true),
-        (r"\\server\share\p", true, false),
-        ("/", false, true),
-        ("c:/work", true, false),
-        ("relative/p", false, false),
-    ];
-    for (path, on_unix, on_windows) in cases {
-        assert_eq!(is_foreign_path(path, false), on_unix, "{path} on macOS / Linux");
-        assert_eq!(is_foreign_path(path, true), on_windows, "{path} on Windows");
-    }
 }
 
 // ---- Preview -----------------------------------------------------------------
@@ -190,20 +172,21 @@ fn remapped_project_is_not_new() {
 
 #[test]
 fn windows_bundle_on_mac_flags_foreign_paths() {
+    // Outside the Windows home: kept as written, and flagged.
     let incoming = edit(sample(r"C:\Users\a", "X"), |v| {
-        v["projects"][0]["path"] = json!(r"C:\Users\a\app");
-        v["projects"][0]["repos"][0]["path"] = json!(r"C:\Users\a\app");
+        v["projects"][0]["path"] = json!(r"D:\work\app");
+        v["projects"][0]["repos"][0]["path"] = json!(r"D:\work\app");
     });
-    let items = build(&bundle(incoming.clone()), &bundle(sample(HERE, "L")), &Unexported::default(), &[], Some(HERE), false);
+    let items = build(&bundle(incoming.clone()), &bundle(sample(HERE, "L")), &Unexported::default(), &[], Some(HERE), Os::Mac);
     let project = items.iter().find(|i| i.section == "projects").unwrap();
     assert!(project.foreign_path);
-    assert_eq!(project.key, r"projects:C:\Users\a\app");
+    assert_eq!(project.key, r"projects:D:\work\app");
     // The path finds nothing here, but `import_project` falls back to the name: this machine's
     // "app" is the one the import updates.
     assert_eq!(project.state, ItemState::Overwrite);
     assert!(items.iter().filter(|i| i.section != "projects").all(|i| !i.foreign_path));
     let local = edit(sample(HERE, "L"), |v| v["projects"] = json!([]));
-    let items = build(&bundle(incoming.clone()), &bundle(local), &Unexported::default(), &[], Some(HERE), false);
+    let items = build(&bundle(incoming.clone()), &bundle(local), &Unexported::default(), &[], Some(HERE), Os::Mac);
     let project = items.iter().find(|i| i.section == "projects").unwrap();
     assert_eq!((project.state, project.foreign_path), (ItemState::New, true));
 
@@ -212,6 +195,16 @@ fn windows_bundle_on_mac_flags_foreign_paths() {
     let skipped = skip(&mut b, &mut SecretPayload::default(), &[], Some(HERE));
     assert_eq!(skipped.count, 0);
     assert_eq!(serde_json::to_value(&b).unwrap(), serde_json::to_value(bundle(incoming)).unwrap());
+
+    // Under the Windows home: moved to this machine's home, so found by path and not foreign.
+    let incoming = edit(sample(r"C:\Users\a", "X"), |v| {
+        v["projects"][0]["path"] = json!(r"C:\Users\a\app");
+        v["projects"][0]["repos"][0]["path"] = json!(r"C:\Users\a\app");
+    });
+    let items = build(&bundle(incoming), &bundle(sample(HERE, "L")), &Unexported::default(), &[], Some(HERE), Os::Mac);
+    let project = items.iter().find(|i| i.section == "projects").unwrap();
+    assert_eq!(project.key, "projects:/Users/b/app");
+    assert_eq!((project.state, project.foreign_path), (ItemState::Identical, false));
 }
 
 #[test]
@@ -250,7 +243,7 @@ fn trashed_project_counts_as_existing() {
         trashed: vec![ProjectRef { name: "app".into(), path: format!("{HERE}/app") }],
         ..Default::default()
     };
-    let items = build(&bundle(sample(HERE, "X")), &bundle(local), &unexported, &[], Some(HERE), false);
+    let items = build(&bundle(sample(HERE, "X")), &bundle(local), &unexported, &[], Some(HERE), Os::Mac);
     assert_eq!(state_of(&items, "projects:/Users/b/app"), ItemState::Overwrite);
 }
 
@@ -259,7 +252,7 @@ fn pending_mcp_proposal_counts_as_existing() {
     // Export leaves an unreviewed proposal out, but the import updates (and approves) it by name.
     let local = edit(sample(HERE, "L"), |v| v["mcp_servers"] = json!([]));
     let unexported = Unexported { pending_mcp: vec!["fs".into()], ..Default::default() };
-    let items = build(&bundle(sample(HERE, "X")), &bundle(local), &unexported, &[], Some(HERE), false);
+    let items = build(&bundle(sample(HERE, "X")), &bundle(local), &unexported, &[], Some(HERE), Os::Mac);
     assert_eq!(state_of(&items, "mcpServers:fs"), ItemState::Overwrite);
 }
 
@@ -304,7 +297,7 @@ fn gated_and_widening_settings_are_not_items() {
         });
     });
     let gated = vec!["feature.orchestration.schedules".to_string()];
-    let items = build(&bundle(incoming), &bundle(empty()), &Unexported::default(), &gated, Some(HERE), false);
+    let items = build(&bundle(incoming), &bundle(empty()), &Unexported::default(), &gated, Some(HERE), Os::Mac);
     let got: Vec<&str> = items.iter().map(|i| i.key.as_str()).collect();
     assert_eq!(got, ["settings:default_engine"]);
 }
@@ -364,7 +357,7 @@ fn preview_of_5mb_bundle_is_fast() {
     assert!(serde_json::to_vec(&incoming).unwrap().len() > 4_500_000);
     let (incoming, local) = (bundle(incoming), bundle(local));
     let started = std::time::Instant::now();
-    let items = build(&incoming, &local, &Unexported::default(), &[], Some(HERE), false);
+    let items = build(&incoming, &local, &Unexported::default(), &[], Some(HERE), Os::Mac);
     let took = started.elapsed();
     assert!(items.len() > 6_000);
     assert!(items.iter().all(|i| i.state == ItemState::Identical));
@@ -478,7 +471,7 @@ fn skipped_codex_account_not_in_labels() {
 #[test]
 fn skip_keys_equal_preview_keys() {
     let incoming = sample("/Users/a", "X");
-    let items = build(&bundle(incoming.clone()), &bundle(empty()), &Unexported::default(), &[], Some(HERE), false);
+    let items = build(&bundle(incoming.clone()), &bundle(empty()), &Unexported::default(), &[], Some(HERE), Os::Mac);
     assert_eq!(items.len(), 19);
     for item in items {
         let mut b = bundle(incoming.clone());
@@ -488,6 +481,23 @@ fn skip_keys_equal_preview_keys() {
         assert_eq!(total(&b), before - 1, "{}", item.key);
         assert!(entries(&b, Some(HERE)).iter().all(|e| item_key(e.section, &e.id) != item.key));
     }
+}
+
+#[test]
+fn skip_keys_equal_preview_keys_under_a_git_bash_home() {
+    // Windows started from Git Bash: HOME `/c/Users/b`, which `local_home()` drops for both sides.
+    let home = native_home(Some("/c/Users/b"), Os::Windows);
+    let incoming = edit(sample(r"C:\Users\a", "X"), |v| {
+        v["projects"][0]["path"] = json!(r"C:\Users\a\app");
+        v["projects"][0]["repos"][0]["path"] = json!(r"C:\Users\a\app");
+    });
+    let items = build(&bundle(incoming.clone()), &bundle(empty()), &Unexported::default(), &[], home, Os::Windows);
+    let project = items.iter().find(|i| i.section == "projects").unwrap();
+    assert_eq!((project.key.as_str(), project.foreign_path), (r"projects:C:\Users\a\app", false));
+    let mut b = bundle(incoming);
+    let skipped = skip(&mut b, &mut SecretPayload::default(), &[project.key.clone()], home);
+    assert_eq!(skipped.count, 1);
+    assert!(b.projects.is_empty());
 }
 
 #[test]

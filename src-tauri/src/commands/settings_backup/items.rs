@@ -10,9 +10,11 @@
 //! the project path that is the key). The local side is a fresh `collect` without secrets.
 
 use super::gate::{self, Preview};
+use super::home_remap::{is_foreign, native_home};
 use super::notes_backup::is_newer;
 use super::{collect, read_bundle, remap_home, Bundle, ProjectRef, SecretPayload};
 use crate::db::Db;
+use crate::runs::bin_locations::{current_os, Os};
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -118,15 +120,11 @@ pub(super) fn classify_note(
     }
 }
 
-/// Whether `path` is shaped for another OS than this one (`here_windows`): on Windows a
-/// `/`-rooted or `/`+`\` mixed path, elsewhere a `\` or a drive letter. The OS is a parameter so
-/// every branch is tested on any machine.
-pub(super) fn is_foreign_path(path: &str, here_windows: bool) -> bool {
-    if here_windows {
-        return path.starts_with('/') || (path.contains('/') && path.contains('\\'));
-    }
-    let b = path.as_bytes();
-    path.contains('\\') || (b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':')
+/// This machine's home, `None` when not written the way this OS writes paths (Git Bash `HOME`
+/// `/c/Users/b`). The one read for export, import, preview and `skip`, so both sides key alike.
+pub(super) fn local_home() -> Option<String> {
+    let home = crate::home::home_dir().map(|h| h.to_string_lossy().into_owned());
+    native_home(home.as_deref(), current_os()).map(str::to_string)
 }
 
 /// The one place an item key is formed: `<section>:<id>`.
@@ -369,7 +367,7 @@ pub(super) fn build(
     unexported: &Unexported,
     exclude_settings: &[String],
     local_home: Option<&str>,
-    here_windows: bool,
+    os: Os,
 ) -> Vec<ItemPreview> {
     let locals = entries(local, local_home);
     let mut index: HashMap<String, Local> = HashMap::new();
@@ -408,7 +406,7 @@ pub(super) fn build(
             ItemPreview {
                 section: e.section,
                 key: item_key(e.section, &e.id),
-                foreign_path: e.path.as_deref().is_some_and(|p| is_foreign_path(p, here_windows)),
+                foreign_path: e.path.as_deref().is_some_and(|p| is_foreign(p, os)),
                 label: e.label,
                 state,
                 has_secret: e.has_secret,
@@ -580,7 +578,5 @@ async fn compare(app: &AppHandle, db: &Db, bundle: &Bundle, gated: &[String]) ->
         .await
         .map_err(err)?;
     let unexported = Unexported { trashed, pending_mcp };
-    let home = crate::home::home_dir().map(|h| h.to_string_lossy().into_owned());
-    let here_windows = std::env::consts::OS == "windows";
-    Ok(build(bundle, &local, &unexported, gated, home.as_deref(), here_windows))
+    Ok(build(bundle, &local, &unexported, gated, local_home().as_deref(), current_os()))
 }

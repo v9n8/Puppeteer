@@ -111,8 +111,7 @@ pub(super) async fn apply(
     skip_items: Option<Vec<String>>,
 ) -> Result<Report, String> {
     // First, so an unticked entry reaches neither the import nor the sign-in list.
-    let home = crate::home::home_dir().map(|h| h.to_string_lossy().into_owned());
-    let skipped = items::skip(&mut bundle, &mut secret, skip_items.as_deref().unwrap_or(&[]), home.as_deref());
+    let skipped = items::skip(&mut bundle, &mut secret, skip_items.as_deref().unwrap_or(&[]), items::local_home().as_deref());
     report.warnings.extend(skipped.warnings);
     let ticked = enable_features.unwrap_or_default();
     let skipped_features = hold_back(db, &mut bundle.settings, &ticked).await;
