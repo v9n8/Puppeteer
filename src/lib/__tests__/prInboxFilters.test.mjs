@@ -162,6 +162,18 @@ test('prInboxBadgeCount drops bots only while they are hidden', () => {
   assert.equal(prInboxBadgeCount([items[1]], true, []), 0)
 })
 
+test('prInboxBadgeCount never counts PRs reviewed with another own account', () => {
+  const items = [
+    pr(),
+    pr({ reviewed_elsewhere_by: 'Home' }),
+    pr({ author_is_bot: true, reviewed_elsewhere_by: 'Home' }),
+    pr({ reviewed_elsewhere_by: null }),
+  ]
+  assert.equal(prInboxBadgeCount(items, false, []), 2)
+  assert.equal(prInboxBadgeCount(items, true, []), 2)
+  assert.equal(prInboxBadgeCount([items[1]], false, []), 0)
+})
+
 test('buildFilterOptions counts per dimension; unmapped project last', () => {
   const items = [
     pr({ author_login: 'Bob', updated_at: '2026-10-02T00:00:00+00:00' }),

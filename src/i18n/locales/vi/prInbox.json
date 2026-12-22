@@ -115,5 +115,23 @@
     "custom": "Prompt của tôi",
     "edit": "Sửa prompt",
     "hint": "Để trống thì dùng prompt mặc định."
+  },
+  "size": "+{add} −{del} · {count} file",
+  "ci": {
+    "success": "CI đạt",
+    "failure": "CI lỗi",
+    "pending": "CI đang chạy"
+  },
+  "decision": {
+    "approved": "Đã approve",
+    "changesRequested": "Cần sửa",
+    "reviewRequired": "Chờ review"
+  },
+  "requestedAgo": "Được nhờ {time}",
+  "reviewedElsewhere": {
+    "badge": "Đã review bằng {account}",
+    "summary": "{count} PR đã review bằng tài khoản khác",
+    "toggle": "Hiện PR đã review bằng tài khoản khác",
+    "show": "Hiện"
   }
 }

@@ -3,6 +3,7 @@
 //! reviewers lookup at the same time. [`merge`] then folds the outcomes in
 //! account order, so the result never depends on which account answered first.
 
+use super::stats::{self, PrStats};
 use super::{link, rereview};
 use super::types::{PrInboxAccountError, PrInboxItem, PrInboxResult, PrInboxReviewerAccount, PrRequestedReviewer};
 use crate::db::Db;
@@ -73,6 +74,7 @@ pub(super) struct PrGraphInfo {
     pub reviewers: Vec<PrRequestedReviewer>,
     /// `headRefOid`: the commit the PR's head points at.
     pub head_sha: Option<String>,
+    pub stats: PrStats,
 }
 
 /// Validators GitHub sent with the first search page, and the list they stand for.
@@ -228,7 +230,8 @@ pub(super) fn parse_review_requests_page(
             .and_then(|s| s.as_str())
             .filter(|s| !s.is_empty())
             .map(str::to_string);
-        map.insert(pr_map_key(owner, repo, number), PrGraphInfo { reviewers, head_sha });
+        let stats = stats::parse(node, exclude_logins);
+        map.insert(pr_map_key(owner, repo, number), PrGraphInfo { reviewers, head_sha, stats });
     }
     let has_next = search.pointer("/pageInfo/hasNextPage").and_then(|b| b.as_bool()) == Some(true);
     let cursor = search
@@ -239,7 +242,12 @@ pub(super) fn parse_review_requests_page(
     Ok((map, cursor))
 }
 
-/// Pending reviewers and head commit for every PR matched by `query`, via GraphQL search — one
+/// One search page of PRs with their pending reviewers, head commit and the
+/// [`PrStats`] fields. Connections multiply GitHub's node count (500,000 per
+/// call): 100 + 100 × (20 + 1 + 20 + 20) = 6,200 — `fetch_tests` guards it.
+pub(super) const GQL: &str = "query($q:String!,$cursor:String){ search(type:ISSUE, query:$q, first:100, after:$cursor){ pageInfo{ hasNextPage endCursor } nodes{ ... on PullRequest{ number headRefOid additions deletions changedFiles reviewDecision commits(last:1){ nodes{ commit{ statusCheckRollup{ state } } } } timelineItems(last:20, itemTypes:[REVIEW_REQUESTED_EVENT]){ nodes{ ... on ReviewRequestedEvent{ createdAt requestedReviewer{ ... on User{ login } } } } } latestReviews(first:20){ nodes{ state submittedAt author{ login } } } repository{ nameWithOwner } reviewRequests(first:20){ nodes{ requestedReviewer{ __typename ... on User{ login avatarUrl } ... on Bot{ login avatarUrl } ... on Mannequin{ login avatarUrl } ... on Team{ slug combinedSlug avatarUrl } ... on EnterpriseTeam{ slug combinedSlug } } } } } } } }";
+
+/// Pending reviewers, head commit and stats for every PR matched by `query`, via GraphQL search — one
 /// call per 100 PRs (capped at 5 pages), not one per PR. Best-effort: on any
 /// failure the pages fetched so far are kept and the rest is skipped.
 /// `POST /graphql` has no conditional requests, so this always asks again.
@@ -248,7 +256,6 @@ async fn fetch_requested_reviewers(
     query: &str,
     exclude_logins: &HashSet<String>,
 ) -> HashMap<String, PrGraphInfo> {
-    const GQL: &str = "query($q:String!,$cursor:String){ search(type:ISSUE, query:$q, first:100, after:$cursor){ pageInfo{ hasNextPage endCursor } nodes{ ... on PullRequest{ number headRefOid repository{ nameWithOwner } reviewRequests(first:20){ nodes{ requestedReviewer{ __typename ... on User{ login avatarUrl } ... on Bot{ login avatarUrl } ... on Mannequin{ login avatarUrl } ... on Team{ slug combinedSlug avatarUrl } ... on EnterpriseTeam{ slug combinedSlug } } } } } } } }";
     let mut map = HashMap::new();
     let mut cursor: Option<String> = None;
     for _ in 0..5 {
@@ -482,6 +489,7 @@ pub(super) fn merge(outcomes: Vec<AccountOutcome>) -> PrInboxResult {
                 head_sha: None,
                 reviewed_head_sha: None,
                 needs_rereview: false,
+                stats: PrStats::default(),
             });
         }
     }
@@ -489,6 +497,7 @@ pub(super) fn merge(outcomes: Vec<AccountOutcome>) -> PrInboxResult {
         if let Some(info) = graph_by_pr.remove(&pr_map_key(&item.owner, &item.repo, item.number)) {
             item.requested_reviewers = info.reviewers;
             item.head_sha = info.head_sha;
+            item.stats = info.stats;
         }
     }
     // Most recently updated first.
@@ -515,9 +524,12 @@ pub(super) async fn fetch_inbox(db: &Db, etags: &EtagStore) -> Result<PrInboxRes
     etags.keep_accounts(&accounts.iter().map(|a| a.id.as_str()).collect());
     // The user's own logins — excluded from `requested_reviewers`.
     let own_logins: HashSet<String> = accounts.iter().map(|a| a.username.to_lowercase()).collect();
+    let labels: HashMap<String, String> =
+        accounts.iter().map(|a| (a.username.to_lowercase(), a.label.clone())).collect();
     let own = &own_logins;
     let outcomes = fetch_accounts(accounts, |account| fetch_one(account, own, etags)).await;
     let mut result = merge(outcomes);
+    stats::label_reviewed_elsewhere(&mut result.items, &labels);
     let task_files = link::link(db, &mut result.items).await?;
     rereview::flag_new_commits(&mut result.items, task_files).await;
     Ok(result)

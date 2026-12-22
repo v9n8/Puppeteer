@@ -23,7 +23,7 @@ import {
   REREVIEW_PROMPT_MODE_SETTING, REREVIEW_PROMPT_MODES, parseRereviewMode, type RereviewPromptMode,
 } from '@/lib/prInboxRereview'
 import { Button, DropdownLabel, SegmentedControl } from '@/components/ui'
-import { Check, EyeOff, KeyRound, SlidersHorizontal, ChevronRight, Pencil } from 'lucide-vue-next'
+import { Check, Eye, EyeOff, KeyRound, SlidersHorizontal, ChevronRight, Pencil } from 'lucide-vue-next'
 
 const emit = defineEmits<{ 'manage-bots': []; 'edit-rereview-prompt': [] }>()
 
@@ -243,6 +243,29 @@ function manageBots() {
           <span class="min-w-0 flex-1 text-sm text-foreground truncate">{{ t('prInbox.botAccounts.button') }}</span>
           <span v-if="store.botLogins.length > 0" class="text-2xs text-muted-foreground tabular-nums">{{ store.botLogins.length }}</span>
           <ChevronRight class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+        </button>
+      </div>
+
+      <!-- PRs already reviewed with another own account (hidden by default) -->
+      <div class="pt-3 border-t border-border/60">
+        <button
+          type="button"
+          role="switch"
+          :aria-checked="store.showReviewedElsewhere"
+          class="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          @click="store.setShowReviewedElsewhere(!store.showReviewedElsewhere)"
+        >
+          <Eye class="h-4 w-4 shrink-0 text-muted-foreground" />
+          <span class="min-w-0 flex-1 text-sm text-foreground">{{ t('prInbox.reviewedElsewhere.toggle') }}</span>
+          <span
+            class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
+            :class="store.showReviewedElsewhere ? 'bg-primary' : 'bg-muted'"
+          >
+            <span
+              class="inline-block h-4 w-4 rounded-full bg-white shadow transition-transform"
+              :class="store.showReviewedElsewhere ? 'translate-x-4' : 'translate-x-0.5'"
+            />
+          </span>
         </button>
       </div>
     </div>

@@ -29,6 +29,7 @@ import {
   isGroupCollapsedByDefault,
   type PrGroup,
 } from '@/lib/prInboxGrouping'
+import { splitReviewedElsewhere } from '@/lib/prInboxStats'
 import {
   ambiguousRepoNames,
   applyFilters,
@@ -167,15 +168,18 @@ const statusOf = (item: PrInboxItem) => reviewStatusOf(item, runStatus(item))
 // Not persisted: a search is a one-off lookup, not a reading preference.
 const search = ref('')
 
+// PRs already reviewed with another own account leave the list before
+// filtering (a summary row below brings them back).
+const elsewhere = computed(() => splitReviewedElsewhere(store.items, store.showReviewedElsewhere))
 // Filter options come from what the user can see — hidden bots don't add
 // options or inflate counts.
 const filterOptions = computed(() => buildFilterOptions(
-  store.hideBots ? store.items.filter(i => !isBot.value(i)) : store.items,
+  store.hideBots ? elsewhere.value.visible.filter(i => !isBot.value(i)) : elsewhere.value.visible,
   statusOf,
 ))
 const activeFilters = computed(() => effectiveFilters(store.filters, filterOptions.value))
 const filtering = computed(() => hasActiveFilters(activeFilters.value) || search.value.trim() !== '')
-const filtered = computed(() => applyFilters(store.items, activeFilters.value, search.value, statusOf))
+const filtered = computed(() => applyFilters(elsewhere.value.visible, activeFilters.value, search.value, statusOf))
 const grouped = computed(() => groupPrInbox(filtered.value, {
   groupBy: store.groupBy,
   hideBots: store.hideBots,
@@ -604,8 +608,9 @@ async function reviewAll(group: PrGroup) {
       </EmptyState>
 
       <!-- PR list, grouped per the toolbar. `none` mode is one headerless
-           group. When every PR is a hidden bot PR there are no groups, only
-           the summary row below — not the "no PRs" empty state. -->
+           group. When every PR is hidden (bot, or reviewed with another
+           account) there are no groups, only the summary rows below — not
+           the "no PRs" empty state. -->
       <!-- `@container/list`: group headers and PrInboxCard size themselves
            against the list width (36rem / 44rem / 52rem steps). -->
       <div v-else-if="store.items.length > 0" class="@container/list flex flex-col gap-5">
@@ -751,6 +756,21 @@ async function reviewAll(group: PrGroup) {
             @click="store.setHideBots(false)"
           >
             {{ t('prInbox.showBots') }}
+          </button>
+        </div>
+        <div
+          v-if="elsewhere.hiddenCount > 0"
+          class="flex items-center gap-2 rounded-lg border border-dashed border-border/60 px-3 py-2 text-2xs text-muted-foreground"
+        >
+          <EyeOff class="h-3.5 w-3.5 shrink-0" />
+          <span>{{ t('prInbox.reviewedElsewhere.summary', elsewhere.hiddenCount) }}</span>
+          <span class="text-muted-foreground/50">·</span>
+          <button
+            type="button"
+            class="font-medium text-primary hover:underline cursor-pointer"
+            @click="store.setShowReviewedElsewhere(true)"
+          >
+            {{ t('prInbox.reviewedElsewhere.show') }}
           </button>
         </div>
       </div>

@@ -115,5 +115,23 @@
     "custom": "My prompt",
     "edit": "Edit prompt",
     "hint": "Leave empty to use the default prompt."
+  },
+  "size": "+{add} −{del} · {count} file | +{add} −{del} · {count} files",
+  "ci": {
+    "success": "CI passed",
+    "failure": "CI failed",
+    "pending": "CI running"
+  },
+  "decision": {
+    "approved": "Approved",
+    "changesRequested": "Changes requested",
+    "reviewRequired": "Review required"
+  },
+  "requestedAgo": "Requested {time}",
+  "reviewedElsewhere": {
+    "badge": "Reviewed as {account}",
+    "summary": "{count} PR already reviewed with another account | {count} PRs already reviewed with another account",
+    "toggle": "Show PRs reviewed with another account",
+    "show": "Show"
   }
 }

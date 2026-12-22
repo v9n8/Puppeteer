@@ -112,6 +112,120 @@ fn parse_review_requests_page_last_page_and_errors() {
 }
 
 #[test]
+fn parse_review_requests_page_fills_the_stats() {
+    let resp = serde_json::json!({ "data": { "search": {
+        "pageInfo": { "hasNextPage": false, "endCursor": null },
+        "nodes": [{
+            "number": 7, "headRefOid": "abc", "repository": { "nameWithOwner": "o/r" },
+            "additions": 120, "deletions": 30, "changedFiles": 4, "reviewDecision": "APPROVED",
+            "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "SUCCESS" } } }] },
+            "timelineItems": { "nodes": [
+                { "createdAt": "2026-01-01T00:00:00Z", "requestedReviewer": { "login": "B" } }
+            ] },
+            "latestReviews": { "nodes": [
+                { "state": "APPROVED", "submittedAt": "2026-01-02T00:00:00Z", "author": { "login": "A" } }
+            ] },
+            "reviewRequests": { "nodes": [{ "requestedReviewer": { "__typename": "User", "login": "B" } }] }
+        }]
+    } } });
+    let own: HashSet<String> = ["a".to_string(), "b".to_string()].into_iter().collect();
+    let (map, _) = parse_review_requests_page(&resp, &own).unwrap();
+    let info = &map[&pr_map_key("o", "r", 7)];
+    assert!(info.reviewers.is_empty(), "own logins are still dropped from the reviewers");
+    assert_eq!(
+        info.stats,
+        PrStats {
+            additions: Some(120),
+            deletions: Some(30),
+            changed_files: Some(4),
+            review_decision: Some("APPROVED".into()),
+            ci_state: Some("SUCCESS".into()),
+            review_requested_at: Some("2026-01-01T00:00:00Z".into()),
+            reviewed_elsewhere_by: Some("A".into()),
+        }
+    );
+}
+
+/// A token that cannot read checks: GitHub answers the search with the field
+/// nulled plus `errors`. The page still parses.
+#[test]
+fn a_partial_graphql_answer_still_parses_with_the_field_empty() {
+    let resp = serde_json::json!({
+        "data": { "search": {
+            "pageInfo": { "hasNextPage": false },
+            "nodes": [{
+                "number": 3, "headRefOid": "def", "repository": { "nameWithOwner": "o/r" },
+                "additions": 1, "deletions": 2, "changedFiles": 3,
+                "commits": { "nodes": [{ "commit": { "statusCheckRollup": null } }] },
+                "reviewRequests": { "nodes": [{ "requestedReviewer": { "__typename": "User", "login": "bob" } }] }
+            }]
+        } },
+        "errors": [{ "message": "Resource not accessible by personal access token", "path": ["search"] }]
+    });
+    let (map, cursor) = parse_review_requests_page(&resp, &HashSet::new()).unwrap();
+    assert_eq!(cursor, None);
+    let info = &map[&pr_map_key("o", "r", 3)];
+    assert_eq!(info.head_sha.as_deref(), Some("def"));
+    assert_eq!(info.reviewers, vec![reviewer("bob")]);
+    assert_eq!((info.stats.additions, info.stats.changed_files), (Some(1), Some(3)));
+    assert_eq!((info.stats.ci_state.as_deref(), info.stats.review_decision.as_deref()), (None, None));
+}
+
+/// The item JSON stays flat: no nested `stats` object for the FE to unwrap.
+#[test]
+fn stats_serialize_flat_on_the_item() {
+    let mut item = crate::pr_inbox::seen::tests::pr("o", "r", 1, &["A"]);
+    item.stats.ci_state = Some("PENDING".into());
+    let json = serde_json::to_value(&item).unwrap();
+    assert!(json.get("stats").is_none());
+    assert_eq!(json["ci_state"], "PENDING");
+    for key in ["additions", "deletions", "changed_files", "review_decision", "review_requested_at", "reviewed_elsewhere_by"] {
+        assert!(json[key].is_null(), "{key}");
+    }
+}
+
+/// GitHub's node count for a GraphQL query: every `first:N` / `last:N`
+/// connection adds N times the sizes of the connections it sits in.
+fn graphql_node_count(query: &str) -> u64 {
+    let mut scale: Vec<u64> = vec![1];
+    let mut next: Option<u64> = None;
+    let mut total = 0;
+    for (i, c) in query.char_indices() {
+        match c {
+            '{' => {
+                let outer = *scale.last().unwrap();
+                scale.push(outer * next.take().unwrap_or(1));
+            }
+            '}' => {
+                scale.pop();
+            }
+            ':' if query[..i].ends_with("first") || query[..i].ends_with("last") => {
+                let size: u64 = query[i + 1..].chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap();
+                total += scale.last().unwrap() * size;
+                next = Some(size);
+            }
+            _ => {}
+        }
+    }
+    total
+}
+
+/// GitHub refuses a call over 500,000 nodes; the inbox query must stay one
+/// call of 100 PRs per page well under it.
+#[test]
+fn the_inbox_query_stays_within_the_graphql_node_limit() {
+    const NODE_LIMIT: u64 = 500_000;
+    assert!(GQL.contains("search(type:ISSUE, query:$q, first:100,"), "page size stays 100");
+    assert_eq!(graphql_node_count(GQL), 6_200);
+    assert!(graphql_node_count(GQL) <= NODE_LIMIT);
+    // The guard counts nesting: a connection inside a connection multiplies.
+    let nested = "{ search(first:100){ nodes{ ... on PullRequest{ commits(first:100){ nodes{ commit{ \
+                  files(first:100){ nodes{ path } } } } } } } } }";
+    assert_eq!(graphql_node_count(nested), 100 + 10_000 + 1_000_000);
+    assert!(graphql_node_count(nested) > NODE_LIMIT);
+}
+
+#[test]
 fn search_route_form_encodes_the_query() {
     assert_eq!(
         search_route(),
@@ -160,7 +274,8 @@ fn reviewer(login: &str) -> PrRequestedReviewer {
 }
 
 fn graph(login: &str, head_sha: &str) -> HashMap<String, PrGraphInfo> {
-    let info = PrGraphInfo { reviewers: vec![reviewer(login)], head_sha: Some(head_sha.into()) };
+    let stats = PrStats { additions: Some(login.len() as u64), ..Default::default() };
+    let info = PrGraphInfo { reviewers: vec![reviewer(login)], head_sha: Some(head_sha.into()), stats };
     HashMap::from([(pr_map_key("o", "r", 1), info)])
 }
 
@@ -205,6 +320,7 @@ async fn merge_keeps_account_order_whoever_finishes_first() {
     assert_eq!(accounts, vec!["A", "B"]);
     assert_eq!(shared.requested_reviewers, vec![reviewer("bob")]);
     assert_eq!(shared.head_sha.as_deref(), Some("sha-a"), "the first account's GraphQL answer wins");
+    assert_eq!(shared.stats.additions, Some(3), "stats come with it (bob, not carol)");
     assert_eq!(r.items[0].head_sha, None, "no GraphQL answer for #2");
     assert_eq!(r.fetched_accounts, vec!["A", "B"]);
     assert_eq!(r.errors.len(), 1);

@@ -33,7 +33,8 @@ fn key(item: &PrInboxItem) -> String {
 /// The PRs of `result` not in `prev`, and what to remember next. A PR is new
 /// when no account listed it last time and one of its reviewer accounts is
 /// known, so the first round — of the app, or of an account just added — stays
-/// quiet.
+/// quiet. A PR another own account already reviewed is recorded but never new,
+/// so a round whose GraphQL lookup drops that mark later does not notify either.
 pub(super) fn diff_seen(prev: Option<Seen>, result: &PrInboxResult) -> (Vec<PrInboxItem>, Seen) {
     let new = match &prev {
         Some(seen) => result
@@ -44,6 +45,7 @@ pub(super) fn diff_seen(prev: Option<Seen>, result: &PrInboxResult) -> (Vec<PrIn
                 !seen.accounts.values().any(|prs| prs.contains(&k))
             })
             .filter(|i| i.reviewer_accounts.iter().any(|a| seen.accounts.contains_key(&a.account_id)))
+            .filter(|i| i.stats.reviewed_elsewhere_by.is_none())
             .cloned()
             .collect(),
         None => Vec::new(),
@@ -118,6 +120,7 @@ pub(super) mod tests {
             head_sha: None,
             reviewed_head_sha: None,
             needs_rereview: false,
+            stats: Default::default(),
         }
     }
 
@@ -246,6 +249,26 @@ pub(super) mod tests {
             }
             state = next;
         }
+    }
+
+    fn reviewed_elsewhere(number: u64) -> PrInboxItem {
+        let mut item = pr("o", "r", number, &["B"]);
+        item.stats.reviewed_elsewhere_by = Some("Work".into());
+        item
+    }
+
+    /// Already reviewed with another own account: recorded, not reported; a
+    /// plain new PR of the same round still is.
+    #[test]
+    fn a_pr_reviewed_with_another_account_is_recorded_but_not_new() {
+        let prev = seen(&[("B", &["o/r#1"])]);
+        let r = round(vec![pr("o", "r", 1, &["B"]), reviewed_elsewhere(2), pr("o", "r", 3, &["B"])], &["B"], &[]);
+        let (new, next) = diff_seen(Some(prev), &r);
+        assert_eq!(numbers(&new), vec![3]);
+        assert_eq!(next, seen(&[("B", &["o/r#1", "o/r#2", "o/r#3"])]));
+        // Re-requested later (mark gone): it was seen, so still no notification.
+        let (new, _) = diff_seen(Some(next), &round(vec![pr("o", "r", 2, &["B"])], &["B"], &[]));
+        assert!(new.is_empty());
     }
 
     /// Removed (or PAT-less) accounts drop out of the set.

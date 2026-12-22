@@ -13,6 +13,10 @@
 //! A reviewed PR whose head moved since its review is flagged for a re-review
 //! (`rereview`).
 //!
+//! Each PR also carries its size, CI state and review decision, and a PR
+//! another own account already reviewed is marked so the UI, badge and
+//! notification can skip it (`stats`).
+//!
 //! Not exposed to the phone controller: no action in `remote/handler.rs`
 //! reaches these commands, and no remote path writes either setting key.
 
@@ -22,6 +26,7 @@ mod notify;
 pub mod poller;
 pub mod rereview;
 mod seen;
+mod stats;
 mod types;
 
 #[cfg(test)]

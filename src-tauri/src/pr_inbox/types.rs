@@ -1,6 +1,7 @@
 //! What one inbox round returns to the UI. JSON stays snake_case; the FE mirrors
 //! these in `src/stores/prInbox.ts`.
 
+use super::stats::PrStats;
 use serde::Serialize;
 
 /// A pull request awaiting the current user's review, aggregated across every
@@ -48,6 +49,10 @@ pub struct PrInboxItem {
     pub reviewed_head_sha: Option<String>,
     /// The PR moved since its review (`rereview::needs_rereview`).
     pub needs_rereview: bool,
+    /// Size, CI, review decision and reviewed-elsewhere. Best-effort: every
+    /// field None when the GraphQL lookup failed.
+    #[serde(flatten)]
+    pub stats: PrStats,
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq)]

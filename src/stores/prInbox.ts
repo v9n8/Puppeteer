@@ -41,6 +41,18 @@ export interface PrInboxItem {
   reviewed_head_sha: string | null
   /** The PR got new commits since its review → "Re-review". */
   needs_rereview: boolean
+  // GitHub facts of the PR (Rust `PrStats`); each null when unknown.
+  additions: number | null
+  deletions: number | null
+  changed_files: number | null
+  /** `APPROVED` / `CHANGES_REQUESTED` / `REVIEW_REQUIRED`. */
+  review_decision: string | null
+  /** Head commit's checks: `SUCCESS` / `FAILURE` / `ERROR` / `PENDING` / `EXPECTED`. */
+  ci_state: string | null
+  /** Latest time one of the user's accounts was asked to review. */
+  review_requested_at: string | null
+  /** Label of another own account that already reviewed the PR → hidden by default. */
+  reviewed_elsewhere_by: string | null
 }
 
 /** Mirrors the Rust `PrInboxReviewerAccount`. */
@@ -95,6 +107,7 @@ const COLLAPSED_KEY = 'puppeteer.prInbox.collapsedGroups'
 const FILTERS_KEY = 'puppeteer.prInbox.filters'
 const DENSITY_KEY = 'puppeteer.prInbox.density'
 const BOT_LOGINS_KEY = 'puppeteer.prInbox.botLogins'
+const SHOW_REVIEWED_ELSEWHERE_KEY = 'puppeteer.prInbox.showReviewedElsewhere'
 
 /** Read + JSON-parse a stored value, or undefined when missing/corrupt. */
 function readJson(key: string): unknown {
@@ -144,6 +157,14 @@ function loadHideBots(): boolean {
   return true
 }
 
+function loadShowReviewedElsewhere(): boolean {
+  try {
+    return localStorage.getItem(SHOW_REVIEWED_ELSEWHERE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
 /** Explicit per-group collapsed overrides (group key → collapsed). Groups not
  * listed fall back to their default (see `isGroupCollapsedByDefault`). */
 function loadCollapsed(): Record<string, boolean> {
@@ -182,6 +203,7 @@ export const usePrInboxStore = defineStore('prInbox', () => {
   const reviewingKeys = ref<Set<string>>(new Set())
   const groupBy = ref<PrGroupBy>(loadGroupBy())
   const hideBots = ref(loadHideBots())
+  const showReviewedElsewhere = ref(loadShowReviewedElsewhere())
   const collapsedGroups = ref<Record<string, boolean>>(loadCollapsed())
   // Values are validated on load; ones no longer present in the inbox are
   // ignored at filter time (prInboxFilters.effectiveFilters), not deleted.
@@ -219,6 +241,7 @@ export const usePrInboxStore = defineStore('prInbox', () => {
   function onStorage(change: StorageEvent) {
     if (change.key === HIDE_BOTS_KEY) hideBots.value = loadHideBots()
     else if (change.key === BOT_LOGINS_KEY) botLogins.value = sanitizeBotLogins(readJson(BOT_LOGINS_KEY))
+    else if (change.key === SHOW_REVIEWED_ELSEWHERE_KEY) showReviewedElsewhere.value = loadShowReviewedElsewhere()
   }
 
   let syncing: Promise<void> | null = null
@@ -301,6 +324,11 @@ export const usePrInboxStore = defineStore('prInbox', () => {
     }
   }
 
+  function setShowReviewedElsewhere(value: boolean) {
+    showReviewedElsewhere.value = value
+    writeStorage(SHOW_REVIEWED_ELSEWHERE_KEY, value ? '1' : '0')
+  }
+
   function setGroupCollapsed(key: string, collapsed: boolean) {
     collapsedGroups.value = { ...collapsedGroups.value, [key]: collapsed }
     try {
@@ -340,8 +368,9 @@ export const usePrInboxStore = defineStore('prInbox', () => {
 
   return {
     items, loading, error, warnings, lastRefreshedAt, lastAttemptAt, reviewingKeys,
-    groupBy, hideBots, collapsedGroups, filters, density, botLogins,
-    refresh, startSync, setReviewing, linkRun, loadRereviewPrompt, restoreReviewedHead, markRereviewStarted, setGroupBy, setHideBots, setGroupCollapsed,
+    groupBy, hideBots, showReviewedElsewhere, collapsedGroups, filters, density, botLogins,
+    refresh, startSync, setReviewing, linkRun, loadRereviewPrompt, restoreReviewedHead, markRereviewStarted, setGroupBy, setHideBots,
+    setShowReviewedElsewhere, setGroupCollapsed,
     setFilters, clearFilters, setDensity, setBotLogins, addBotLogin, removeBotLogin,
   }
 })

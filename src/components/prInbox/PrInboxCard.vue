@@ -12,7 +12,8 @@
 // meta row sheds, in order: other reviewers (< 52rem) → labels (< 44rem) →
 // time (< 38rem; a stale time is never hidden) → author (< 36rem). Title and
 // the action button always stay (the button goes icon-only, title + aria-label
-// kept).
+// kept). GitHub facts: CI dot and decision always; size (< 44rem) and
+// "Requested" (< 52rem) shed, and compact shows neither.
 import { formatDate } from '@/lib/dateFormat'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -22,6 +23,7 @@ import type { PrGroupBy } from '@/lib/prInboxGrouping'
 import {
   canRereview, isStale, reviewerAccountsOf, reviewStatusOf, showsRereview, STALE_AFTER_DAYS,
 } from '@/lib/prInboxFilters'
+import { ciLabelKey, ciTone, decisionLabelKey, decisionTone, prSize, type CiTone } from '@/lib/prInboxStats'
 import { runStatusDotClass } from '@/lib/runDisplay'
 import { Button, Card, Badge } from '@/components/ui'
 import PrAvatar from './PrAvatar.vue'
@@ -99,6 +101,20 @@ const accountTitle = computed(() => {
   return others.length === 0
     ? t('prInbox.reviewAs', { account: primary.account_label })
     : t('prInbox.reviewAsMulti', { account: primary.account_label, others: others.map(a => a.account_label).join(', ') })
+})
+
+const size = computed(() => prSize(props.item))
+const sizeText = computed(() => (size.value ? t('prInbox.size', { ...size.value }, size.value.count) : ''))
+const CI_DOT: Record<CiTone, string> = { success: 'bg-success', danger: 'bg-destructive', pending: 'bg-warning' }
+const ciDot = computed(() => {
+  const tone = ciTone(props.item.ci_state)
+  const key = ciLabelKey(props.item.ci_state)
+  return tone && key ? { cls: CI_DOT[tone], label: t(key) } : null
+})
+const decision = computed(() => {
+  const key = decisionLabelKey(props.item.review_decision)
+  const tone = decisionTone(props.item.review_decision)
+  return key && tone ? { label: t(key), tone } : null
 })
 
 // The action button carries the review state (no separate status pill):
@@ -184,6 +200,9 @@ function relativeTime(iso: string): string {
         <ExternalLink class="h-3 w-3 shrink-0 text-muted-foreground/50 opacity-0 group-hover:opacity-100 transition-opacity" />
         <Badge v-if="item.draft" tone="neutral" size="xs" class="shrink-0">{{ t('prInbox.draft') }}</Badge>
         <Badge v-if="newCommits" tone="warning" size="xs" class="shrink-0">{{ t('prInbox.status.needs_rereview') }}</Badge>
+        <Badge v-if="item.reviewed_elsewhere_by" tone="neutral" size="xs" class="shrink-0">
+          {{ t('prInbox.reviewedElsewhere.badge', { account: item.reviewed_elsewhere_by }) }}
+        </Badge>
       </div>
 
       <!-- Meta: at most repo#num · project (narrow) · author · time · labels · reviewers -->
@@ -193,6 +212,19 @@ function relativeTime(iso: string): string {
       >
         <span class="min-w-0 font-mono truncate" :title="fullRef">
           <template v-if="showRepoName">{{ repoText }} </template><span class="text-muted-foreground/70">#{{ item.number }}</span>
+        </span>
+        <span
+          v-if="ciDot"
+          role="img"
+          class="h-2 w-2 shrink-0 rounded-full"
+          :class="ciDot.cls"
+          :title="ciDot.label"
+          :aria-label="ciDot.label"
+        />
+        <span v-if="!compact && size" class="hidden @[44rem]/list:inline shrink-0 font-mono">{{ sizeText }}</span>
+        <Badge v-if="decision" :tone="decision.tone" size="xs" class="shrink-0">{{ decision.label }}</Badge>
+        <span v-if="!compact && item.review_requested_at" class="hidden @[52rem]/list:inline shrink-0">
+          {{ t('prInbox.requestedAgo', { time: relativeTime(item.review_requested_at) }) }}
         </span>
         <!-- Project moves here from the right side on narrow containers -->
         <Badge

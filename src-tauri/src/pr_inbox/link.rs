@@ -154,6 +154,7 @@ mod tests {
             head_sha: None,
             reviewed_head_sha: None,
             needs_rereview: false,
+            stats: Default::default(),
         }
     }
 
