@@ -550,14 +550,17 @@ pub(crate) enum Recheck {
 async fn still_removable(db: &Db, worktree: &Path, recheck: Recheck) -> bool {
     let owned_sql = match recheck {
         Recheck::Owner => return true,
-        Recheck::Orphan => {
-            "SELECT COUNT(*) FROM runs WHERE worktree_path = ? AND (status != 'cancelled' OR interrupted_pending = 1)"
-        }
+        // The sweep's own keep rule (`worktree::KEEPS_WORKTREE`).
+        Recheck::Orphan => format!(
+            "SELECT COUNT(*) FROM runs WHERE worktree_path = ? AND {}",
+            super::worktree::KEEPS_WORKTREE
+        ),
         Recheck::Idle => {
             "SELECT COUNT(*) FROM runs WHERE worktree_path = ? AND (status = 'running' OR interrupted_pending = 1)"
+                .to_string()
         }
     };
-    let owners = sqlx::query_scalar::<_, i64>(owned_sql)
+    let owners = sqlx::query_scalar::<_, i64>(&owned_sql)
         .bind(worktree.to_string_lossy().to_string())
         .fetch_one(db)
         .await;

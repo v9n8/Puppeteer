@@ -136,6 +136,8 @@ test('the card and the dialog call the two worker commands kept for them, throug
   const composable = read('../../components/conductor/useWorkerMerge.ts')
   assert.match(composable, /invoke<WorkerDiff>\('conductor_worker_diff', \{ workerId \}\)/)
   assert.match(composable, /invoke<MergeOutcome>\('conductor_worker_merge', \{ workerId \}\)/)
+  // The Compare screen's pick merges through the same confirm, with its own command.
+  assert.match(composable, /invoke<MergeOutcome>\(CMD_PICK_COMPARE, \{ runId: workerId \}\)/)
   // Merging always goes through the confirm dialog first.
   assert.match(composable, /if \(!\(await confirm\(\{[\s\S]*?\}\)\)\) return/)
   const card = read('../../components/conductor/WorkerResultCardsDesktop.vue')

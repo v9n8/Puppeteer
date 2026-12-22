@@ -200,6 +200,7 @@ fn every_launch_site_is_reviewed() {
         ("commands/runs.rs", 2, "start_run / resume_run: local only, no paired device reaches them"),
         ("remote/handler.rs", 2, "phone / web Controller: pin_for_controller / launch_mode"),
         ("conductor/commands.rs", 1, "start_conductor: local only"),
+        ("conductor/compare_commands.rs", 1, "compare group members: local only, the project's default mode"),
         ("runs/interrupted.rs", 1, "the cut-off runs banner's resume: local only"),
         ("conductor/tools.rs", 2, "workers: capped at their conductor's own mode; a remote turn: relay_origin"),
         ("conductor/wake.rs", 1, "wake: the mode the conductor launched with"),

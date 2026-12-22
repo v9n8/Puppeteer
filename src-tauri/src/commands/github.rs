@@ -23,7 +23,8 @@ pub struct RunRecord {
     pub status: String,
     pub engine: String,
     /// Model the run executes with, resolved at start/resume; `None` until it
-    /// has started, or when the engine used its own default.
+    /// has started (a compare member keeps its picked model from creation), or
+    /// when the engine used its own default.
     #[serde(default)]
     pub model: Option<String>,
     pub input_path: Option<String>,
@@ -93,6 +94,10 @@ pub struct RunRecord {
     pub unread_at: Option<String>,
     /// `runs.mirrored` (UX-174): synced in from outside the app.
     pub mirrored: bool,
+    /// `runs.compare_group_id` (TU-04): the compare group this session was
+    /// started in; None for any other run. Only `list_runs` fills it.
+    #[serde(default)]
+    pub compare_group_id: Option<String>,
 }
 
 /// Repo identity loaded from the `repos` row, used to branch fetch by provider
@@ -389,7 +394,7 @@ pub async fn fetch_issue(
         effort: None,
         forked_from_run_id: None,
         end_reason: None,
-        flag_id: None, worktree_path: None, archived_at: None, unread_at: None, mirrored: false,
+        flag_id: None, worktree_path: None, archived_at: None, unread_at: None, mirrored: false, compare_group_id: None,
     })
 }
 
@@ -742,7 +747,7 @@ pub async fn fetch_pr(
         effort: None,
         forked_from_run_id: None,
         end_reason: None,
-        flag_id: None, worktree_path: None, archived_at: None, unread_at: None, mirrored: false,
+        flag_id: None, worktree_path: None, archived_at: None, unread_at: None, mirrored: false, compare_group_id: None,
     })
 }
 
@@ -893,7 +898,7 @@ pub async fn refetch_run(db: State<'_, Db>, run_id: String) -> Result<RunRecord,
         effort: None,
         forked_from_run_id: None,
         end_reason: None,
-        flag_id: None, worktree_path: None, archived_at: row.get("archived_at"), unread_at: None, mirrored: false,
+        flag_id: None, worktree_path: None, archived_at: row.get("archived_at"), unread_at: None, mirrored: false, compare_group_id: None,
     })
 }
 
@@ -923,7 +928,7 @@ pub(crate) async fn list_runs_inner(db: &Db, project_id: &str) -> Result<Vec<Run
     // can never disagree. No row cap: the list pages itself (UX-62), and a cap
     // would hide a project's oldest sessions without a word.
     let rows = sqlx::query(
-        "SELECT id, project_id, repo_id, type, ref_number, status, engine, model, input_path, output_path, session_id, claude_account_id, codex_account_id, started_at, finished_at, created_at, title, pinned, protected, role, conductor_run_id, style, effort, forked_from_run_id, end_reason, flag_id, worktree_path, archived_at, unread_at, mirrored,
+        "SELECT id, project_id, repo_id, type, ref_number, status, engine, model, input_path, output_path, session_id, claude_account_id, codex_account_id, started_at, finished_at, created_at, title, pinned, protected, role, conductor_run_id, style, effort, forked_from_run_id, end_reason, flag_id, worktree_path, archived_at, unread_at, mirrored, compare_group_id,
                 COALESCE(last_activity_at, finished_at, started_at, created_at) AS last_activity_at
          FROM runs WHERE project_id = ? AND deleted_at IS NULL AND side_of_run_id IS NULL
          ORDER BY pinned DESC, COALESCE(last_activity_at, finished_at, started_at, created_at) DESC"
@@ -965,6 +970,7 @@ pub(crate) async fn list_runs_inner(db: &Db, project_id: &str) -> Result<Vec<Run
         archived_at: row.get("archived_at"),
         unread_at: row.get("unread_at"),
         mirrored: row.get::<i64, _>("mirrored") != 0,
+        compare_group_id: row.get("compare_group_id"),
     }).collect())
 }
 

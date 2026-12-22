@@ -223,7 +223,7 @@ pub(crate) async fn fork_at(
             forked_from_run_id: Some(run_id.to_string()),
             end_reason: None,
             flag_id: None,
-            worktree_path: None, archived_at: None, unread_at: None, mirrored: false,
+            worktree_path: None, archived_at: None, unread_at: None, mirrored: false, compare_group_id: None,
         },
         conversation,
     })

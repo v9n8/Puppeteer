@@ -2,22 +2,31 @@
 // What a worker's branch would bring into the project (CA-47): its branch and
 // base, the changed files with +/−, and the patch tinted by line. The patch is
 // plain text on purpose (no side-by-side view); a cut patch says so. "Merge" in
-// the footer asks first, then merges into the project's current branch.
+// the footer asks first, then merges into the project's current branch. The
+// Compare screen reuses it with its own merge command and label ("Pick this one").
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Banner, Button, Modal, Spinner } from '@/components/ui'
 import { errorText } from '@/lib/featureGate'
 import { shortWorkerId } from '@/lib/workerResults'
 import { diffFileStat, diffWarning, patchChunks, type PatchLineKind, type WorkerDiff } from '@/lib/workerMerge'
-import { useWorkerMerge } from './useWorkerMerge'
+import { useWorkerMerge, type MergeCommand, type MergeConfirmText } from './useWorkerMerge'
 
 const props = defineProps<{
   open: boolean
   workerId: string
   /** Why "Merge" is off (worker running, in the Trash…); undefined when it is on. */
   mergeOffReason?: string
+  /** The merge command; the worker merge when unset. */
+  mergeCommand?: MergeCommand
+  /** The merge button's label; "Merge" when unset. */
+  mergeLabel?: string
+  /** The dialog title; "Changes of worker …" when unset. */
+  title?: string
+  /** The merge confirm's wording for this diff; the worker merge's when unset. */
+  mergeConfirm?: (diff: WorkerDiff) => MergeConfirmText
 }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; merged: [] }>()
 
 const { t } = useI18n()
 const { busyId, loadDiff, confirmAndMerge } = useWorkerMerge()
@@ -63,7 +72,10 @@ const CHUNK_CLASS: Record<PatchLineKind, string> = {
 async function merge() {
   if (!diff.value) return
   // Merged: the branch now brings nothing, which the reloaded diff shows.
-  if (await confirmAndMerge(props.workerId, diff.value)) await load()
+  if (await confirmAndMerge(props.workerId, diff.value, props.mergeCommand, props.mergeConfirm?.(diff.value))) {
+    emit('merged')
+    await load()
+  }
 }
 </script>
 
@@ -72,7 +84,7 @@ async function merge() {
     :open="open"
     size="2xl"
     scroll-body
-    :title="t('conductor.merge.dialogTitle', { id: shortWorkerId(workerId) })"
+    :title="title ?? t('conductor.merge.dialogTitle', { id: shortWorkerId(workerId) })"
     @close="emit('close')"
   >
     <div class="flex flex-col gap-3 px-4 py-3 text-[13px]">
@@ -113,7 +125,7 @@ async function merge() {
       <span v-if="diff && diff.files.length > 0" class="inline-flex" :title="mergeOffReason">
         <Button :disabled="!!mergeOffReason || merging" @click="merge">
           <Spinner v-if="merging" />
-          {{ t('conductor.merge.merge') }}
+          {{ mergeLabel ?? t('conductor.merge.merge') }}
         </Button>
       </span>
     </template>

@@ -2,13 +2,26 @@
 // two backend commands, the confirm dialog before a merge, and the toast after.
 // The backend refuses a merge while the worker runs, on a detached or
 // mid-merge project, or with uncommitted tracked changes; its message is shown.
+// The Compare screen merges its pick the same way, through `pick_compare_member`,
+// which also archives the other members of the group.
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
+import { CMD_PICK_COMPARE } from '@/lib/compareGroup'
 import { mergeConfirmMessage, mergeOutcomeMessage, type MergeOutcome, type WorkerDiff } from '@/lib/workerMerge'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+
+/** The command that merges: a worker's branch, or a compare member's pick. */
+export type MergeCommand = 'conductor_worker_merge' | typeof CMD_PICK_COMPARE
+
+/** The confirm's own wording (a compare pick); the worker merge's when unset. */
+export interface MergeConfirmText {
+  title: string
+  message: string
+  confirmLabel: string
+}
 
 export function useWorkerMerge() {
   const { t } = useI18n()
@@ -22,20 +35,27 @@ export function useWorkerMerge() {
   }
 
   /** Ask, then merge `diff`'s branch. True when it merged. */
-  async function confirmAndMerge(workerId: string, diff: WorkerDiff): Promise<boolean> {
+  async function confirmAndMerge(
+    workerId: string,
+    diff: WorkerDiff,
+    command: MergeCommand = 'conductor_worker_merge',
+    confirmText?: MergeConfirmText,
+  ): Promise<boolean> {
     if (diff.files.length === 0) {
       toast.info(t('conductor.merge.noChanges'))
       return false
     }
     if (!(await confirm({
-      title: t('conductor.merge.confirmTitle'),
-      message: mergeConfirmMessage(diff, t),
-      confirmLabel: t('conductor.merge.merge'),
+      title: confirmText?.title ?? t('conductor.merge.confirmTitle'),
+      message: confirmText?.message ?? mergeConfirmMessage(diff, t),
+      confirmLabel: confirmText?.confirmLabel ?? t('conductor.merge.merge'),
       variant: 'primary',
     }))) return false
     busyId.value = workerId
     try {
-      const outcome = await invoke<MergeOutcome>('conductor_worker_merge', { workerId })
+      const outcome = command === CMD_PICK_COMPARE
+        ? await invoke<MergeOutcome>(CMD_PICK_COMPARE, { runId: workerId })
+        : await invoke<MergeOutcome>('conductor_worker_merge', { workerId })
       const msg = mergeOutcomeMessage(outcome, t)
       // A conflict lists files to fix by hand, so it stays up longer.
       if (msg.variant === 'success') toast.success(msg.text, 5000)

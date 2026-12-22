@@ -1,14 +1,15 @@
 <script setup lang="ts">
 // The Conversation's tools, at the right end of the tab bar (UR-07): the fork
-// source link, Zen mode, show / fold the steps, the issue / PR Content column
+// source link, the Compare screen of a compare member, Zen mode, show / fold the steps, the issue / PR Content column
 // and the changed-files count. Icon-only with a tooltip, so the bar stays one 36px row.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronsDownUp, ChevronsUpDown, FileText, Focus, GitFork } from 'lucide-vue-next'
+import { ChevronsDownUp, ChevronsUpDown, FileText, Focus, GitCompareArrows, GitFork } from 'lucide-vue-next'
 import MentionedFiles from '@/components/MentionedFiles.vue'
 import { forkSource } from '@/lib/runFork'
 import { IS_MAC, effectiveKeymap } from '@/lib/appMenu'
 import { ZEN_ACTION, formatAccelerator } from '@/lib/keymap'
+import { useCompareDialog } from '@/components/compare/useCompareDialog'
 import { useRunSession } from './useRunSession'
 
 const { t } = useI18n()
@@ -16,6 +17,7 @@ const {
   currentRun, runsStore, runLabel, loadRunLog, isSessionWindow, uiLayout, liveHasStream, historyHasStream,
   isViewingHistory, canToggleContent, contentVisible, showContent, mentionedFileEntries,
 } = useRunSession()
+const { openCompare } = useCompareDialog()
 
 // A fork names the session it came from, and opens it (not from a pop-out,
 // which stays on its one session).
@@ -50,6 +52,16 @@ function openForkSource() {
       @click="openForkSource"
     >
       <GitFork class="h-4 w-4" aria-hidden="true" />
+    </button>
+    <button
+      v-if="currentRun?.compare_group_id"
+      type="button"
+      class="tool-btn"
+      :title="t('compare.screen.open')"
+      :aria-label="t('compare.screen.open')"
+      @click="openCompare(currentRun?.compare_group_id)"
+    >
+      <GitCompareArrows class="h-4 w-4" aria-hidden="true" />
     </button>
     <!-- Zen mode (useZenMode): hides tool calls, thinking and narration. -->
     <button

@@ -13,6 +13,8 @@
 //! that conductor touch workers it spawned. The listener binds to loopback only.
 
 pub mod commands;
+pub(crate) mod compare;
+pub mod compare_commands;
 pub mod defaults;
 mod card_log;
 mod framing;
