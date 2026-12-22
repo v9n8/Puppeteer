@@ -115,7 +115,7 @@ try {
       .map(arg => arg.slice(prefix.length).split(/=(.*)/s, 2))
       .map(([key, value]) => [key, JSON.parse(value)]))
     const replies = await callMcp(config, runEnv)
-    assert.deepEqual(replies.get(1).tools.map(tool => tool.name), ['gh'])
+    assert.deepEqual(replies.get(1).tools.map(tool => tool.name), ['gh', 'git'])
     assert.equal(replies.get(2).content[0].text.trim(), project)
     assert.equal(replies.get(3).isError, true)
     assert.match(replies.get(3).content[0].text, /denied by fixture policy/)

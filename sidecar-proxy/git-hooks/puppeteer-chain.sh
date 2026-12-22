@@ -7,7 +7,8 @@
 #      AI_WORDS); a refusal stops here with its exit code;
 #   2. runs the hook git would have run without Puppeteer (the repo's
 #      `core.hooksPath`, else `<common git dir>/hooks`) with the same args and
-#      stdin, keeping its exit code. No such hook: exit 0.
+#      stdin, keeping its exit code. No such hook: exit 0. Skipped when
+#      PUPPETEER_GIT_HOOKS_OWN_ONLY is set.
 # Hooks git fires often (reference-transaction, post-index-change) only take
 # step 2: sh plus one `git`, never `node`.
 # Not a hook name, so git never runs this file itself. Plain POSIX sh: Git for
@@ -60,6 +61,11 @@ if [ -n "$check" ]; then
     node "$here/../puppeteer-git-hook.mjs" "$name" "$@" || exit $?
   fi
 fi
+
+# Set by the GitHub MCP git tool (sidecar-codex/github-broker-git.mjs), which
+# runs git outside Codex's sandbox: there only the check above may run, never a
+# hook from the working tree the sandboxed agent can write.
+[ -n "$PUPPETEER_GIT_HOOKS_OWN_ONLY" ] && exit 0
 
 # The repo's hook dir as git sees it without the run's GIT_CONFIG_* entries
 # (`~` expanded; a relative core.hooksPath comes back relative to this cwd,

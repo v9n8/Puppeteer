@@ -11,9 +11,10 @@
 // node script on every OS. The CLI cases drive the REAL `codex app-server`
 // (PUPPETEER_CODEX_PATH, else `codex` on PATH; none, or Windows → `skipped`)
 // with those args, the real sidecar-mcp server on a throwaway DB, the real
-// github-broker-mcp.mjs + gh shim against a fake broker socket, and a user
-// server. The model is the local fake Responses API; CODEX_HOME / HOME are a
-// throwaway folder under the OS temp dir. No login, no network.
+// github-broker-mcp.mjs + gh shim against a fake broker socket (its git tool
+// against a fake git proxy, with the run's git env), and a user server. The
+// model is the local fake Responses API; CODEX_HOME / HOME are a throwaway
+// folder under the OS temp dir. No login, no network.
 //
 // Run: node test-mcp-tool-approvals.mjs   (from the sidecar-codex/ dir)
 
@@ -32,6 +33,7 @@ import { brokerEnv, githubBrokerConfig } from './github-broker-config.mjs'
 import { addGithubMcp, buildMcpConfig } from './mcp-config.mjs'
 import { githubApprovalArgs, isBuiltinPuppeteer, loadReadTools, readToolApprovalArgs } from './mcp-tool-approvals.mjs'
 import { policyFor } from './mode-switch.mjs'
+import { localGit, runGitEnv, seedRepos, startGitProxy } from './test-fixture-git-proxy.mjs'
 import { startResponsesApi } from './test-fixture-responses-api.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -40,6 +42,7 @@ const PUPPETEER_MCP = join(here, '..', 'sidecar-mcp', 'index.mjs')
 const MIGRATIONS = join(here, '..', 'src-tauri', 'migrations')
 const SHIM_DIR = join(here, '..', 'sidecar-proxy')
 const SECRET = 'fake-run-secret-cx'
+const PROXY_TOKEN = 'fake-proxy-cred-cx'
 const approve = (server, tool) => `mcp_servers.${server}.tools.${tool}.approval_mode="approve"`
 
 // The built-in server's config as with_builtin_puppeteer (src-tauri/src/commands/mcp.rs) builds it.
@@ -178,11 +181,14 @@ async function fakeBroker(world) {
 // are the production args: built-in `puppeteer`, `puppeteer_github`, user `u`.
 // `s.turn(text)` returns `{ output, requests }`: what the model was told and the
 // requests Codex sent this client during the turn (each answered `decline`).
-async function session(cli, api, mode, fn) {
+// With `git`, the cwd is a repo whose origin a fake git proxy serves, and the
+// run env carries the run's git config, as wire_broker sets it.
+async function session(cli, api, mode, fn, { git = false } = {}) {
   const world = makeWorld('pp-mcp-appr-')
   worlds.push(world.root)
   let child
   let broker
+  let proxy
   try {
     const env = sealedEnv(world)
     writeFileSync(join(world.config, 'config.toml'), `[projects.${toml(realpathSync(world.cwd))}]\ntrust_level = "trusted"\n`)
@@ -193,6 +199,12 @@ async function session(cli, api, mode, fn) {
     db.close()
     broker = await fakeBroker(world)
     const runEnv = { PUPPETEER_BROKER_SOCK: broker.endpoint, PUPPETEER_PROJECT_ID: 'proj-1', PUPPETEER_RUN_ID: 'run-1', PUPPETEER_BROKER_AUTH: SECRET }
+    let prHead
+    if (git) {
+      prHead = seedRepos(join(world.root, 'srv'), world.cwd, world.home)
+      proxy = await startGitProxy({ root: join(world.root, 'srv'), token: PROXY_TOKEN })
+      Object.assign(runEnv, runGitEnv(proxy.base, PROXY_TOKEN))
+    }
     const servers = {
       puppeteer: builtinCfg(dbPath, world.cwd),
       u: { type: 'stdio', command: process.execPath, args: [MCP_SERVER, world.mcp, 'u', 'ping'] },
@@ -200,7 +212,7 @@ async function session(cli, api, mode, fn) {
     const github = githubBrokerConfig({ ...runEnv, PATH: [SHIM_DIR, env.PATH].join(delimiter) }, world.cwd)
     if (!github.server) throw new Inconclusive('githubBrokerConfig added no GitHub server')
     const { args } = addGithubMcp(mcpArgs(servers), github, new Set(Object.keys(servers)))
-    assert.ok(!args.some((a) => a.includes(SECRET)), 'a codex arg carries the broker secret')
+    assert.ok(!args.some((a) => a.includes(SECRET) || a.includes(PROXY_TOKEN)), 'a codex arg carries a run secret')
     const provider = [
       'model_provider="fake"', 'model="gpt-fake"', 'model_providers.fake.name="fake"',
       `model_providers.fake.base_url=${toml(api.baseUrl)}`, 'model_providers.fake.env_key="PUPPETEER_FAKE_KEY"',
@@ -243,7 +255,7 @@ async function session(cli, api, mode, fn) {
     const thread = await rpc('thread/start', { cwd: world.cwd, approvalPolicy: policy.approvalPolicy, sandbox: policy.sandbox })
     await sleep(1500)
     const s = {
-      world, broker, db: () => new DatabaseSync(dbPath, { readOnly: true }),
+      world, broker, proxy, prHead, db: () => new DatabaseSync(dbPath, { readOnly: true }),
       async turn(text) {
         const before = requests.length
         const r = await rpc('turn/start', { threadId: thread.thread.id, input: [{ type: 'text', text, text_elements: [] }] })
@@ -265,6 +277,7 @@ async function session(cli, api, mode, fn) {
       await new Promise((r) => { if (child.exitCode !== null || child.signalCode !== null) r(); else { child.once('exit', r); setTimeout(() => { child.kill('SIGKILL'); r() }, 3000) } })
     }
     await broker?.close()
+    await proxy?.close()
     removeWorld(world)
   }
 }
@@ -279,7 +292,7 @@ async function run(s, mode, text) {
 }
 
 const cliCases = (cli, api) => ({
-  async 'Auto: gh through puppeteer_github reaches the broker; read tools run; write and user tools are refused without a prompt'() {
+  async 'Auto: gh through puppeteer_github reaches the broker; read tools and git fetch run; write and user tools are refused without a prompt'() {
     const from = api.requests.length
     await session(cli, api, 'auto', async (s) => {
       const gh = await run(s, 'auto', 'CALL puppeteer_github/gh {"argv":["pr","view","1"]}')
@@ -301,7 +314,14 @@ const cliCases = (cli, api) => ({
       assert.match(user.output, REFUSED)
       assert.deepEqual(user.requests, [])
       assert.deepEqual(readCalls(s.world.mcp), [])
-    })
+      // git that needs the network: outside the sandbox, with the env Codex forwards by name.
+      const fetched = await run(s, 'auto', 'CALL puppeteer_github/git {"argv":["fetch","origin","pull/7/head:refs/remotes/origin/pr/7"]}')
+      assert.doesNotMatch(fetched.output, /requires approval/)
+      assert.match(fetched.output, /https:\/\/example\.test\/o\/r/)
+      assert.deepEqual(fetched.requests, [])
+      assert.equal(localGit(s.world.cwd, s.world.home, 'rev-parse', 'refs/remotes/origin/pr/7'), s.prHead)
+      assert.ok(s.proxy.seen.some((q) => q.endsWith('git-upload-pack auth=puppeteer')), s.proxy.seen.join('\n'))
+    }, { git: true })
     // The server's note on write tools reaches the model, so it can tell the user what to do.
     const turns = api.requests.slice(from).filter((q) => q.path.endsWith('/responses'))
     assert.ok(turns.length > 0 && turns.every((q) => q.found.includes(CODEX_WRITE_NOTE)), JSON.stringify(turns.map((q) => q.found.length)))
@@ -365,8 +385,9 @@ if (found.skip) {
   try {
     code = Math.max(code, await runCases({
       ...cliCases(found, api),
-      'the broker secret reached no model request, the real ~/.codex is unchanged, no temp world is left'() {
+      'no run secret reached a model request, the real ~/.codex is unchanged, no temp world is left'() {
         assert.ok(!JSON.stringify(api.requests).includes(SECRET))
+        assert.ok(!JSON.stringify(api.requests).includes(PROXY_TOKEN))
         assert.deepEqual(realCodexSnapshot(), before)
         assert.deepEqual(worlds.filter((w) => existsSync(w)), [])
       },

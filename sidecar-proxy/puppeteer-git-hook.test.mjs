@@ -253,6 +253,30 @@ for (const variant of ['plain path', 'path with a space']) {
   })
 }
 
+test("PUPPETEER_GIT_HOOKS_OWN_ONLY keeps the AI-trace check and skips the repo's hooks", (t) => {
+  const root = tempRoot(t)
+  const dir = repo(root)
+  const off = gitEnv(root, null)
+  const own = gitEnv(root, HOOKS, { PUPPETEER_GIT_HOOKS_OWN_ONLY: '1' })
+  const bare = path.join(root, 'remote.git')
+  ok(root, ['init', '-q', '--bare', bare], off)
+  ok(dir, ['remote', 'add', 'origin', bare], off)
+  ok(dir, ['commit', '-q', '--allow-empty', '-m', 'Add traced', '-m', TRAILER], off)
+  const marker = path.join(root, 'repo-hook-ran')
+  for (const name of ['pre-push', 'reference-transaction']) {
+    writeHook(path.join(dir, '.git', 'hooks', name), `echo ${name} >> '${marker.replaceAll('\\', '/')}'`)
+  }
+  const r = git(dir, ['push', '-q', 'origin', 'main'], own)
+  assert.notEqual(r.code, 0)
+  assert.match(r.err, /push refused — 1 commit\(s\) not on any remote yet carry AI traces/)
+  ok(dir, ['reset', '-q', '--hard', 'HEAD~1'], own)
+  ok(dir, ['push', '-q', 'origin', 'main'], own)
+  assert.ok(!fs.existsSync(marker), fs.existsSync(marker) ? fs.readFileSync(marker, 'utf8') : '')
+  // Control: the same hooks without the flag chain to the repo's.
+  ok(dir, ['commit', '-q', '--allow-empty', '-m', 'Add clean'], gitEnv(root, HOOKS))
+  assert.ok(fs.existsSync(marker), 'the repo hook did not run without the flag')
+})
+
 /**
  * git with a deadline: a hook that re-runs itself forever is killed with its
  * whole process group (it re-execs, so killing git alone would leave it looping).
