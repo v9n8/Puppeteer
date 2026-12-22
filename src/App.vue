@@ -24,6 +24,7 @@ import { ConfirmModal, PromptModal, ToastHost } from '@/components/ui'
 import ImageCompareHost from '@/components/ImageCompareHost.vue'
 import SelectionToolbar from '@/components/SelectionToolbar.vue'
 import AppPopoutHost from '@/components/app/AppPopoutHost.vue'
+import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import AppTitlebar from '@/components/app/AppTitlebar.vue'
 import AgentStatusStrip from '@/components/app/AgentStatusStrip.vue'
 import AppSidebar from '@/components/app/AppSidebar.vue'
@@ -514,11 +515,15 @@ onMounted(async () => {
              tear the whole cache down on every navigation — the opposite of the
              point. `routeKey` keeps its existing contract either way (see above):
              run routes get `run-<projectId>` so RunView still remounts per
-             project, other routes get a stable per-view key. -->
+             project, other routes get a stable per-view key.
+             The error boundary sits OUTSIDE KeepAlive: between KeepAlive and the
+             view it would become the cached child and caching would stop. -->
         <RouterView v-slot="{ Component }">
-          <KeepAlive :include="CACHED_VIEWS" :max="8">
-            <component :is="Component" :key="routeKey" />
-          </KeepAlive>
+          <ErrorBoundary name="main" :reset-key="route.fullPath">
+            <KeepAlive :include="CACHED_VIEWS" :max="8">
+              <component :is="Component" :key="routeKey" />
+            </KeepAlive>
+          </ErrorBoundary>
         </RouterView>
       </div>
     </main>

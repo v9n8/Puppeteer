@@ -558,6 +558,7 @@ macro_rules! register_commands {
             lifecycle::commands::close_window,
             lifecycle::commands::set_close_guard,
             lifecycle::commands::resolve_leave_check,
+            commands::ui_errors::log_ui_error,
         ])
     }};
 }

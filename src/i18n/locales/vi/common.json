@@ -43,5 +43,10 @@
     "draft": "Nháp",
     "appClosed": "Bị ngắt khi app tắt",
     "quotaStopped": "Bị dừng vì quota"
+  },
+  "errorBoundary": {
+    "title": "Phần này gặp lỗi",
+    "body": "Phần còn lại của app vẫn dùng được. Lỗi đã được ghi vào log.",
+    "retry": "Thử lại"
   }
 }

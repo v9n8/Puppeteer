@@ -16,6 +16,7 @@ import TurnStatusBar from '@/components/sessions/TurnStatusBar.vue'
 import RunWorkerSidebar from '@/components/sessions/RunWorkerSidebar.vue'
 import RunEngineSwitchDialog from '@/components/sessions/RunEngineSwitchDialog.vue'
 import RunStatusBar from '@/components/sessions/RunStatusBar.vue'
+import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { computed } from 'vue'
 import { createRunSession } from '@/components/sessions/useRunSession'
 import { effectiveLayout, fileAreaTab, SPLIT_MIN_WINDOW } from '@/lib/sessionTabs'
@@ -77,10 +78,18 @@ const hasChangedTab = computed(() => !!currentRunId.value && sessionTabs.stateFo
         >
           <template #tabbar><SessionTabBar v-if="currentRunId" :group="isSplit ? 'left' : 'all'" /></template>
           <template #rtabbar><SessionTabBar v-if="currentRunId && isSplit" group="right" /></template>
-          <template #log><RunLogPane /></template>
+          <!-- Error boundaries (per pane): a render error in the conversation or the
+               Changed files tab shows a card there only; the tab bars, composer and
+               info bar stay usable. File tabs have one each (FileTabView). -->
+          <template #log>
+            <ErrorBoundary name="log" :reset-key="currentRunId ?? ''"><RunLogPane /></ErrorBoundary>
+          </template>
           <template #file>
             <FileTabView v-if="currentRunId" v-show="showingFile" :active-id="activeTab" />
-            <ChangedFilesTab v-if="hasChangedTab" v-show="showingChanged" />
+            <!-- A wrapper for v-show: the boundary renders a fragment, which v-show cannot hide. -->
+            <div v-if="hasChangedTab" v-show="showingChanged" class="flex min-h-0 flex-1 flex-col">
+              <ErrorBoundary name="changed" :reset-key="currentRunId ?? ''"><ChangedFilesTab /></ErrorBoundary>
+            </div>
           </template>
           <!-- Turn status bar (V3-17): what the last turn is doing; opens its steps and todo. -->
           <template #status><TurnStatusBar v-if="composerVisible" /></template>

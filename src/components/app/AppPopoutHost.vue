@@ -4,7 +4,7 @@
 // Calendar, Settings, Stats) and the session pop-out. App.vue
 // renders this instead of the main window's chrome.
 import { computed } from 'vue'
-import { RouterView } from 'vue-router'
+import { RouterView, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { PowerOff } from 'lucide-vue-next'
 import { useFeaturesStore } from '@/stores/features'
@@ -12,6 +12,7 @@ import FileViewerWindow from '@/views/FileViewerWindow.vue'
 import PermissionWindow from '@/views/PermissionWindow.vue'
 import { ConfirmModal, PromptModal, ToastHost } from '@/components/ui'
 import ImageCompareHost from '@/components/ImageCompareHost.vue'
+import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import WindowsOverlay from '@/components/windows/WindowsOverlay.vue'
 import ItemWindow from '@/views/ItemWindow.vue'
 import SecretNotesWindow from '@/views/SecretNotesWindow.vue'
@@ -41,6 +42,7 @@ const gatedPopout = popoutFeature(window.location.search)
 const features = useFeaturesStore()
 const gatedPopoutOn = computed(() => !!gatedPopout && features.loaded && features.isOn(gatedPopout))
 const { t } = useI18n()
+const route = useRoute()
 </script>
 
 <template>
@@ -59,32 +61,34 @@ const { t } = useI18n()
     </div>
   </div>
 
+  <!-- Each pop-out view sits in an error boundary: a render error shows a card
+       instead of a blank window. -->
   <!-- Pop-out file viewer window: bare layout, no app chrome. -->
-  <FileViewerWindow v-else-if="isFileWindow" />
+  <ErrorBoundary v-else-if="isFileWindow" name="popout"><FileViewerWindow /></ErrorBoundary>
 
   <!-- Pop-out permission prompt window: bare layout, mirrors the main window. -->
-  <PermissionWindow v-else-if="isPermissionWindow" />
+  <ErrorBoundary v-else-if="isPermissionWindow" name="popout"><PermissionWindow /></ErrorBoundary>
 
   <!-- THE new-note window: the capture window notes are written in. -->
-  <ItemWindow v-else-if="isItemWindow" />
+  <ErrorBoundary v-else-if="isItemWindow" name="popout"><ItemWindow /></ErrorBoundary>
 
   <!-- THE Notes window: regular notes and the password-sealed vault (local only). -->
-  <SecretNotesWindow v-else-if="isSecretNotesWindow" />
+  <ErrorBoundary v-else-if="isSecretNotesWindow" name="popout"><SecretNotesWindow /></ErrorBoundary>
 
   <!-- THE Slack threads window: Slack-like reader of the fetched + translated threads. -->
-  <SlackThreadsWindow v-else-if="isSlackWindow" />
+  <ErrorBoundary v-else-if="isSlackWindow" name="popout"><SlackThreadsWindow /></ErrorBoundary>
 
   <!-- THE PR Inbox window: the PR Inbox screen on its own OS window. -->
-  <PrInboxWindow v-else-if="isPrInboxWindow" />
+  <ErrorBoundary v-else-if="isPrInboxWindow" name="popout"><PrInboxWindow /></ErrorBoundary>
 
   <!-- THE Calendar window: the Calendar screen on its own OS window. -->
-  <CalendarWindow v-else-if="isCalendarWindow" />
+  <ErrorBoundary v-else-if="isCalendarWindow" name="popout"><CalendarWindow /></ErrorBoundary>
 
   <!-- THE Settings window: the Settings screen on its own OS window (when the user moved it there). -->
-  <SettingsWindow v-else-if="isSettingsWindow" />
+  <ErrorBoundary v-else-if="isSettingsWindow" name="popout"><SettingsWindow /></ErrorBoundary>
 
   <!-- THE Stats window: the Stats screen on its own OS window (when the user moved it there). -->
-  <StatsWindow v-else-if="isStatsWindow" />
+  <ErrorBoundary v-else-if="isStatsWindow" name="popout"><StatsWindow /></ErrorBoundary>
 
   <!-- Session pop-out: one run in its own OS window. Reuses the full RunView via
        the router, but with no sidebar / nav / docks / app-wide notifiers — just
@@ -95,7 +99,9 @@ const { t } = useI18n()
   >
     <main class="flex-1 min-w-0 flex flex-col overflow-hidden">
       <div class="flex-1 min-w-0 overflow-auto">
-        <RouterView />
+        <ErrorBoundary name="popout" :reset-key="route.fullPath">
+          <RouterView />
+        </ErrorBoundary>
       </div>
     </main>
     <!-- Overlay hosts the run screen relies on; NOT PermissionNotifier /

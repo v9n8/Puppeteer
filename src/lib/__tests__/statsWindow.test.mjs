@@ -36,7 +36,7 @@ test('UX-98: the pop-out host renders the Stats window with its dialog and toast
   assert.match(read('lib/windowMode.ts'), /\|\|\s*IS_STATS_WINDOW\b/)
   const host = read('components/app/AppPopoutHost.vue')
   assert.match(host, /IS_STATS_WINDOW as isStatsWindow/)
-  assert.match(template(host), /<StatsWindow v-else-if="isStatsWindow" \/>/)
+  assert.match(template(host), /<ErrorBoundary v-else-if="isStatsWindow" name="popout"><StatsWindow \/><\/ErrorBoundary>/)
   const win = template(read('views/StatsWindow.vue'))
   assert.match(win, /<StatsView windowed /)
   assert.match(win, /<ConfirmModal \/>/)

@@ -43,5 +43,10 @@
     "draft": "Draft",
     "appClosed": "Interrupted when the app closed",
     "quotaStopped": "Stopped: quota limit"
+  },
+  "errorBoundary": {
+    "title": "This part ran into an error",
+    "body": "The rest of the app still works. The error was written to the log.",
+    "retry": "Try again"
   }
 }

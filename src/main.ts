@@ -1,5 +1,6 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { VueQueryPlugin } from '@tanstack/vue-query'
 import router from './router'
 import { i18n, setLocale } from './i18n'
@@ -12,6 +13,7 @@ import { installQuoteAppend } from './lib/quoteAppend'
 import { installAppearanceSync } from './lib/appearanceSync'
 import { installAnimationSync } from './lib/animationSync'
 import { installLiveLogStaleWatch } from './lib/liveLogStale'
+import { installGlobalErrorLogging } from './lib/globalErrors'
 
 installHomeEndKeys()
 installCloseWindowKey()
@@ -19,12 +21,23 @@ installFontPrefs()
 // Loading spinners / pulses of every Session and window turn on one beat.
 installAnimationSync()
 
+function currentWindowLabel(): string {
+  try {
+    return getCurrentWebviewWindow().label
+  } catch {
+    // Running outside the Tauri shell (no window metadata).
+    return 'unknown'
+  }
+}
+
 function mountApp() {
   const app = createApp(App)
   app.use(createPinia())
   app.use(router)
   app.use(i18n)
   app.use(VueQueryPlugin)
+  // Before mount: an error while the first screen renders must be logged too.
+  installGlobalErrorLogging(app, router, currentWindowLabel())
   app.mount('#app')
   // A quote from a file window may target a run no screen shows: it then goes
   // to the stored draft, so this can't wait for RunView to mount.

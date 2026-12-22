@@ -9,6 +9,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { SquareArrowOutUpRight } from 'lucide-vue-next'
 import FileViewer from '@/components/FileViewer.vue'
+import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { Button } from '@/components/ui'
 import { FILE_DELETED_EVENT, FILE_MOVED_EVENT } from '@/lib/fileEvents'
 import { openFileWindow } from '@/lib/fileWindow'
@@ -117,32 +118,41 @@ async function detach(tab: FileTab) {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-card">
-    <FileViewer
+    <!-- One error boundary per tab (each stays mounted, hidden): a tab that fails
+         to render shows its card only while selected. The div carries v-show,
+         which the boundary's fragment cannot. -->
+    <div
       v-for="tab in mounted"
       v-show="activeId === tab.id"
       :key="`${runId}|${tab.id}`"
-      class="flex-1"
-      :project-path="sessionRoot"
-      :path="tab.path"
-      :line="tab.line"
-      :can-compare="true"
-      :quote-target="quoteTarget"
-      @open-file="onOpenFile"
-      @open-url="onOpenUrl"
-      @dirty="setTabDirty(runId, tab.id, $event)"
+      class="flex min-h-0 flex-1 flex-col"
     >
-      <template #actions>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          class="shrink-0"
-          :title="t('run.sessionTabs.detachTip')"
-          :aria-label="t('run.sessionTabs.detachTip')"
-          @click="detach(tab)"
+      <ErrorBoundary name="file" :reset-key="tab.path">
+        <FileViewer
+          class="flex-1"
+          :project-path="sessionRoot"
+          :path="tab.path"
+          :line="tab.line"
+          :can-compare="true"
+          :quote-target="quoteTarget"
+          @open-file="onOpenFile"
+          @open-url="onOpenUrl"
+          @dirty="setTabDirty(runId, tab.id, $event)"
         >
-          <SquareArrowOutUpRight class="h-4 w-4" aria-hidden="true" />
-        </Button>
-      </template>
-    </FileViewer>
+          <template #actions>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              class="shrink-0"
+              :title="t('run.sessionTabs.detachTip')"
+              :aria-label="t('run.sessionTabs.detachTip')"
+              @click="detach(tab)"
+            >
+              <SquareArrowOutUpRight class="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </template>
+        </FileViewer>
+      </ErrorBoundary>
+    </div>
   </div>
 </template>
