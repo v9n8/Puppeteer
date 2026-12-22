@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import sodium from 'libsodium-wrappers'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import {
   deriveSession,
   generateKeypair,
@@ -24,11 +24,11 @@ test('the login offer message and signature match the Rust vector', async () => 
   const msg = loginOfferMessage(v.login_code, unhex(v.host_eph_pub_hex), unhex(v.salt_hex))
   assert.equal(hex(msg), v.offer_message_hex)
   assert.equal(hex(loginOfferMessage(v.login_code, unhex(v.host_eph_pub_hex))), v.offer_message_no_salt_hex)
-  const kp = sodium.crypto_sign_seed_keypair(unhex(v.seed_hex))
-  assert.equal(hex(kp.publicKey), v.identity_public_hex)
-  assert.equal(hostFingerprint(kp.publicKey), v.identity_fingerprint_hex)
-  assert.equal(hex(sodium.crypto_sign_detached(msg, kp.privateKey)), v.offer_sig_hex, 'Ed25519 is deterministic')
-  assert.equal(verifyDetached(unhex(v.offer_sig_hex), msg, kp.publicKey), true)
+  const pub = ed25519.getPublicKey(unhex(v.seed_hex))
+  assert.equal(hex(pub), v.identity_public_hex)
+  assert.equal(hostFingerprint(pub), v.identity_fingerprint_hex)
+  assert.equal(hex(ed25519.sign(msg, unhex(v.seed_hex))), v.offer_sig_hex, 'Ed25519 is deterministic')
+  assert.equal(verifyDetached(unhex(v.offer_sig_hex), msg, pub), true)
 })
 
 test('verifyDetached refuses another message, key or a malformed signature', async () => {
@@ -38,7 +38,7 @@ test('verifyDetached refuses another message, key or a malformed signature', asy
   const attacker = generateKeypair()
   const forged = loginOfferMessage(v.login_code, attacker.publicKey, unhex(v.salt_hex))
   assert.equal(verifyDetached(sig, forged, pub), false, 'the genuine signature does not cover a swapped eph key')
-  assert.equal(verifyDetached(sig, unhex(v.offer_message_hex), sodium.crypto_sign_seed_keypair(new Uint8Array(32).fill(7)).publicKey), false)
+  assert.equal(verifyDetached(sig, unhex(v.offer_message_hex), ed25519.getPublicKey(new Uint8Array(32).fill(7))), false)
   assert.equal(verifyDetached(sig.subarray(0, 63), unhex(v.offer_message_hex), pub), false)
   assert.equal(verifyDetached(sig, unhex(v.offer_message_hex), pub.subarray(0, 31)), false)
 })

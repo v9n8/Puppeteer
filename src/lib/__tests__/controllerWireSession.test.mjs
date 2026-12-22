@@ -5,7 +5,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import sodium from 'libsodium-wrappers'
 import { Session, deriveEffectivePsk, generateKeypair, ready } from '../../remote/e2e/index.ts'
 import { SessionV2 } from '../../remote/e2e/v2.ts'
 import { deriveWireSession, offerRoomNonce } from '../../controller/wireSession.ts'
@@ -17,12 +16,12 @@ const vector = JSON.parse(read('../../../remote-e2e/vectors/v2_session.json'))
 const locale = (lang) => JSON.parse(read(`../../i18n/locales/${lang}/controller.json`))
 const enc = (s) => new TextEncoder().encode(s)
 const dec = (b) => new TextDecoder().decode(b)
-const versionByte = (cipher) => sodium.from_base64(cipher, sodium.base64_variants.ORIGINAL)[0]
+const versionByte = (cipher) => Buffer.from(cipher, 'base64')[0]
 const LINK = 'cd'.repeat(32)
 
 /** A Host (static key pair) and a Controller (fresh key pair), as in one room. */
 function room() {
-  return { host: generateKeypair(), ctl: generateKeypair(), nonce: sodium.randombytes_buf(32) }
+  return { host: generateKeypair(), ctl: generateKeypair(), nonce: crypto.getRandomValues(new Uint8Array(32)) }
 }
 
 function offer(host, nonce) {
@@ -102,13 +101,13 @@ test('a new room restarts at counter 0 and the previous room\'s frames are rejec
   const oldOut = h1.seal(enc('out'))
   // Reconnect: same Host key pair, fresh Controller key pair and fresh nonce.
   const ctl2 = generateKeypair()
-  const n2 = sodium.randombytes_buf(32)
+  const n2 = crypto.getRandomValues(new Uint8Array(32))
   const c2 = deriveWireSession(r1.host.publicKey, psk, ctl2, n2)
   const h2 = SessionV2.derive('host', psk, r1.host, ctl2.publicKey, n2)
   assert.throws(() => h2.open(oldCmd))
   assert.throws(() => c2.open(oldOut))
   const first = c2.seal(enc('first'))
-  const raw = sodium.from_base64(first, sodium.base64_variants.ORIGINAL)
+  const raw = Uint8Array.from(Buffer.from(first, 'base64'))
   assert.equal(new DataView(raw.buffer, raw.byteOffset).getBigUint64(2, false), 0n)
   assert.equal(dec(h2.open(first)), 'first')
 })

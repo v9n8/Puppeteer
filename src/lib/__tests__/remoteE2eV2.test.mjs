@@ -1,11 +1,10 @@
 // E2E framing v2 (directional keys, authenticated counter, per-room nonce). The
 // vector file is generated once in Rust (remote-e2e/examples/gen_v2_vectors.rs)
-// and checked by remote-e2e/tests/v2_session_it.rs; here libsodium must agree.
+// and checked by remote-e2e/tests/v2_session_it.rs; here the TS impl must agree.
 // Run: node --test src/lib/__tests__/remoteE2eV2.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import sodium from 'libsodium-wrappers'
 import { Session, deriveEffectivePsk, generateKeypair, keypairFromBytes, ready } from '../../remote/e2e/index.ts'
 import { SessionV2 } from '../../remote/e2e/v2.ts'
 
@@ -15,8 +14,8 @@ const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join(''
 const unhex = (s) => Uint8Array.from(s.match(/../g), (h) => parseInt(h, 16))
 const enc = (s) => new TextEncoder().encode(s)
 const dec = (b) => new TextDecoder().decode(b)
-const b64 = (u) => sodium.to_base64(u, sodium.base64_variants.ORIGINAL)
-const unb64 = (s) => sodium.from_base64(s, sodium.base64_variants.ORIGINAL)
+const b64 = (u) => Buffer.from(u).toString('base64')
+const unb64 = (s) => Uint8Array.from(Buffer.from(s, 'base64'))
 
 function vectorSessions(nonceHex = v.room_nonce_hex) {
   const host = keypairFromBytes(unhex(v.host_pk_hex), unhex(v.host_sk_hex))

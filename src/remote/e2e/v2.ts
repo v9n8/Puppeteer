@@ -10,7 +10,7 @@
  *   - receiver: accepts only a counter above the highest accepted one (gaps allowed).
  * The counter is a `bigint`, so no precision is lost past 2^53.
  */
-import sodium from 'libsodium-wrappers'
+import { aeadOpen, aeadSeal, fromBase64, generichash, randomBytes, scalarmult, toBase64 } from './primitives.ts'
 import { E2eError, KEY_LEN, NONCE_LEN, PUB_LEN, TAG_LEN, assertLen, concat, textBytes, type Keypair } from './index.ts'
 
 /** Wire format version of a v2 frame (first byte). */
@@ -61,17 +61,13 @@ export class SessionV2 implements WireSession {
     if (psk.length === 0) throw new E2eError('psk must not be empty')
     assertLen(theirPublic, PUB_LEN, 'peer public key')
     assertLen(roomNonce, ROOM_NONCE_LEN, 'room nonce')
-    let dh: Uint8Array
-    try {
-      dh = sodium.crypto_scalarmult(myKeypair.secretKey, theirPublic)
-    } catch {
-      throw new E2eError('x25519 shared secret is degenerate')
-    }
+    const dh = scalarmult(myKeypair.secretKey, theirPublic)
+    if (!dh) throw new E2eError('x25519 shared secret is degenerate')
     const [hostPub, controllerPub] = role === 'host' ? [myKeypair.publicKey, theirPublic] : [theirPublic, myKeypair.publicKey]
     const material = concat([textBytes(CONTEXT_V2), new Uint8Array([E2E_VERSION_V2]), hostPub, controllerPub, roomNonce, dh])
-    const root = sodium.crypto_generichash(KEY_LEN, material, psk)
-    const h2c = sodium.crypto_generichash(KEY_LEN, textBytes(LABEL_H2C), root)
-    const c2h = sodium.crypto_generichash(KEY_LEN, textBytes(LABEL_C2H), root)
+    const root = generichash(KEY_LEN, material, psk)
+    const h2c = generichash(KEY_LEN, textBytes(LABEL_H2C), root)
+    const c2h = generichash(KEY_LEN, textBytes(LABEL_C2H), root)
     return role === 'host' ? new SessionV2(h2c, c2h, DIR_H2C) : new SessionV2(c2h, h2c, DIR_C2H)
   }
 
@@ -96,7 +92,7 @@ export class SessionV2 implements WireSession {
    * @throws {E2eError} once every counter has been used.
    */
   seal(plaintext: Uint8Array): string {
-    return this.sealWithNonce(plaintext, sodium.randombytes_buf(NONCE_LEN))
+    return this.sealWithNonce(plaintext, randomBytes(NONCE_LEN))
   }
 
   /**
@@ -111,8 +107,8 @@ export class SessionV2 implements WireSession {
     header[1] = this.sendDir
     new DataView(header.buffer).setBigUint64(2, this.sendNext, false)
     this.sendNext += 1n
-    const aeadCt = sodium.crypto_aead_xchacha20poly1305_ietf_encrypt(plaintext, header, null, nonce, this.sendKey)
-    return sodium.to_base64(concat([header, nonce, aeadCt]), sodium.base64_variants.ORIGINAL)
+    const aeadCt = aeadSeal(this.sendKey, nonce, header, plaintext)
+    return toBase64(concat([header, nonce, aeadCt]))
   }
 
   /**
@@ -123,7 +119,7 @@ export class SessionV2 implements WireSession {
   open(cipherB64: string): Uint8Array {
     let frame: Uint8Array
     try {
-      frame = sodium.from_base64(cipherB64, sodium.base64_variants.ORIGINAL)
+      frame = fromBase64(cipherB64)
     } catch {
       throw new E2eError('cipher is not valid base64')
     }
@@ -134,18 +130,13 @@ export class SessionV2 implements WireSession {
     const counter = new DataView(frame.buffer, frame.byteOffset, frame.byteLength).getBigUint64(2, false)
     if (counter === COUNTER_MAX) throw new E2eError('malformed cipher frame')
     if (counter < this.recvNext) throw new E2eError('replayed or reordered frame')
-    let plaintext: Uint8Array
-    try {
-      plaintext = sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(
-        null,
-        frame.subarray(HEADER_LEN + NONCE_LEN),
-        frame.subarray(0, HEADER_LEN),
-        frame.subarray(HEADER_LEN, HEADER_LEN + NONCE_LEN),
-        this.recvKey,
-      )
-    } catch {
-      throw new E2eError('aead authentication failed')
-    }
+    const plaintext = aeadOpen(
+      this.recvKey,
+      frame.subarray(HEADER_LEN, HEADER_LEN + NONCE_LEN),
+      frame.subarray(0, HEADER_LEN),
+      frame.subarray(HEADER_LEN + NONCE_LEN),
+    )
+    if (!plaintext) throw new E2eError('aead authentication failed')
     this.recvNext = counter + 1n
     return plaintext
   }

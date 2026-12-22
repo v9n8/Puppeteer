@@ -3,7 +3,7 @@
 // Run: node --test src/lib/__tests__/controllerLoginPin.test.mjs
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import sodium from 'libsodium-wrappers'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { deriveEffectivePsk, deriveSession, generateKeypair, hostFingerprint, loginOfferMessage, ready } from '../../remote/e2e/index.ts'
 import { LOGIN_LINK_SECRET, stretchPassword } from '../remoteLogin.ts'
 import { checkLoginOffer } from '../../controller/loginOffer.ts'
@@ -29,18 +29,19 @@ const SALT = Uint8Array.from({ length: 16 }, (_, i) => i)
 
 /** A Host with login identity `seed`: makes signed offers. */
 function host(seed = 1) {
-  const id = sodium.crypto_sign_seed_keypair(new Uint8Array(32).fill(seed))
-  const pin = { login_code: CODE, public: hex(id.publicKey), fingerprint: hostFingerprint(id.publicKey) }
+  const idSeed = new Uint8Array(32).fill(seed)
+  const idPub = ed25519.getPublicKey(idSeed)
+  const pin = { login_code: CODE, public: hex(idPub), fingerprint: hostFingerprint(idPub) }
   const offer = (eph = generateKeypair(), { salt = SALT, code = CODE, signed = true } = {}) => {
     const o = { kind: 'hs_offer', host_pub: hex(eph.publicKey), host_fingerprint: hostFingerprint(eph.publicKey) }
     if (salt) o.login_salt = hex(salt)
     if (signed) {
-      const sig = sodium.crypto_sign_detached(loginOfferMessage(code, eph.publicKey, salt ?? undefined), id.privateKey)
+      const sig = ed25519.sign(loginOfferMessage(code, eph.publicKey, salt ?? undefined), idSeed)
       o.login_identity = { public: pin.public, fingerprint: pin.fingerprint, sig: hex(sig) }
     }
     return { o, eph }
   }
-  return { id, pin, offer }
+  return { pin, offer }
 }
 
 test('without a pin a signed offer passes and reports its identity', async () => {

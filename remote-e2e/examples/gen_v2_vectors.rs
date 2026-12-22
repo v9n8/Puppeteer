@@ -2,7 +2,7 @@
 //!
 //! Run: `cargo run --example gen_v2_vectors > vectors/v2_session.json`
 //! Checked by `tests/v2_session_it.rs` (Rust) and
-//! `src/lib/__tests__/remoteE2eV2.test.mjs` (TS, libsodium). The keys, psk and
+//! `src/lib/__tests__/remoteE2eV2.test.mjs` (TS, @noble impl). The keys, psk and
 //! nonces here are FIXED TEST DATA — never production secrets.
 
 use base64::engine::general_purpose::STANDARD as B64;

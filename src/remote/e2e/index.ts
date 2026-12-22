@@ -6,13 +6,14 @@
  * same test vector yields the same `cipher` bytes.
  *
  * Spec: `docs/remote-e2e-spec.md` (SEC-006 / CON-04 / AC-19). We NEVER
- * implement crypto primitives by hand — everything routes through
- * `libsodium-wrappers`.
+ * implement crypto primitives by hand — everything routes through the audited
+ * `@noble/*` packages via `./primitives.ts`, pinned to the previous libsodium
+ * impl by `remote-e2e/vectors/libsodium_compat*.json`.
  *
  * Frame layout of the decoded `cipher` (spec §4):
  *   version(1B) | nonce(24B) | aead_ct    (version byte bound as AEAD AD)
  */
-import sodium from 'libsodium-wrappers'
+import { aeadOpen, aeadSeal, fromBase64, generichash, randomBytes, scalarmult, scalarmultBase, toBase64, toHex, verifyEd25519Detached } from './primitives.ts'
 
 /** Wire format version — first byte of every frame (spec §2). */
 export const E2E_VERSION = 0x01
@@ -34,10 +35,11 @@ export const TAG_LEN = 16
 /** X25519 public/secret key length. */
 export const PUB_LEN = 32
 
-/** Ensures libsodium's WASM/asm runtime is initialized before any call. */
-export async function ready(): Promise<void> {
-  await sodium.ready
-}
+/**
+ * Kept for callers that await it: the previous libsodium impl had a WASM
+ * runtime to initialize; the pure-JS primitives need none.
+ */
+export async function ready(): Promise<void> {}
 
 /** An ephemeral X25519 keypair for one remote session. */
 export interface Keypair {
@@ -59,8 +61,9 @@ export class E2eError extends Error {
  * Generates a fresh ephemeral keypair. Call {@link ready} first.
  */
 export function generateKeypair(): Keypair {
-  const kp = sodium.crypto_box_keypair()
-  return { publicKey: kp.publicKey, secretKey: kp.privateKey }
+  // As libsodium `crypto_box_keypair`: 32 random bytes, clamped inside the ladder.
+  const secretKey = randomBytes(PUB_LEN)
+  return { publicKey: scalarmultBase(secretKey), secretKey }
 }
 
 /**
@@ -107,10 +110,8 @@ export class Session {
     assertLen(theirPublic, PUB_LEN, 'peer public key')
 
     // dh = X25519(my_secret, their_public)
-    let dh: Uint8Array
-    try {
-      dh = sodium.crypto_scalarmult(myKeypair.secretKey, theirPublic)
-    } catch {
+    const dh = scalarmult(myKeypair.secretKey, theirPublic)
+    if (!dh) {
       throw new E2eError('x25519 shared secret is degenerate')
     }
 
@@ -121,7 +122,7 @@ export class Session {
     const material = concat([textBytes(CONTEXT), lo, hi, dh])
 
     // K = BLAKE2b(key = psk, input = material)
-    const key = sodium.crypto_generichash(KEY_LEN, material, psk)
+    const key = generichash(KEY_LEN, material, psk)
     return new Session(key)
   }
 
@@ -132,7 +133,7 @@ export class Session {
 
   /** Seals `plaintext` into a base64 `cipher` with a fresh random nonce. */
   seal(plaintext: Uint8Array): string {
-    const nonce = sodium.randombytes_buf(NONCE_LEN)
+    const nonce = randomBytes(NONCE_LEN)
     return this.sealWithNonce(plaintext, nonce)
   }
 
@@ -143,15 +144,9 @@ export class Session {
   sealWithNonce(plaintext: Uint8Array, nonce: Uint8Array): string {
     assertLen(nonce, NONCE_LEN, 'nonce')
     const ad = new Uint8Array([E2E_VERSION])
-    const aeadCt = sodium.crypto_aead_xchacha20poly1305_ietf_encrypt(
-      plaintext,
-      ad,
-      null,
-      nonce,
-      this.key,
-    )
+    const aeadCt = aeadSeal(this.key, nonce, ad, plaintext)
     const frame = concat([new Uint8Array([E2E_VERSION]), nonce, aeadCt])
-    return sodium.to_base64(frame, sodium.base64_variants.ORIGINAL)
+    return toBase64(frame)
   }
 
   /**
@@ -162,7 +157,7 @@ export class Session {
   open(cipherB64: string): Uint8Array {
     let frame: Uint8Array
     try {
-      frame = sodium.from_base64(cipherB64, sodium.base64_variants.ORIGINAL)
+      frame = fromBase64(cipherB64)
     } catch {
       throw new E2eError('cipher is not valid base64')
     }
@@ -176,17 +171,11 @@ export class Session {
     const nonce = frame.subarray(1, 1 + NONCE_LEN)
     const aeadCt = frame.subarray(1 + NONCE_LEN)
     const ad = new Uint8Array([E2E_VERSION])
-    try {
-      return sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(
-        null,
-        aeadCt,
-        ad,
-        nonce,
-        this.key,
-      )
-    } catch {
+    const plaintext = aeadOpen(this.key, nonce, ad, aeadCt)
+    if (!plaintext) {
       throw new E2eError('aead authentication failed')
     }
+    return plaintext
   }
 }
 
@@ -210,8 +199,8 @@ export function deriveSession(
 export function hostFingerprint(hostPublic: Uint8Array): string {
   assertLen(hostPublic, PUB_LEN, 'host public key')
   const input = concat([textBytes(FP_CONTEXT), hostPublic])
-  const out = sodium.crypto_generichash(32, input, null)
-  return sodium.to_hex(out)
+  const out = generichash(32, input, null)
+  return toHex(out)
 }
 
 /**
@@ -233,7 +222,7 @@ export function deriveEffectivePsk(
   secret2: string,
 ): Uint8Array {
   const input = concat([textBytes(OTP_KDF_CONTEXT), textBytes(secret2)])
-  return sodium.crypto_generichash(KEY_LEN, input, textBytes(linkSecretHex))
+  return generichash(KEY_LEN, input, textBytes(linkSecretHex))
 }
 
 /**
@@ -242,11 +231,7 @@ export function deriveEffectivePsk(
  */
 export function verifyDetached(sig: Uint8Array, msg: Uint8Array, publicKey: Uint8Array): boolean {
   if (sig.length !== 64 || publicKey.length !== PUB_LEN) return false
-  try {
-    return sodium.crypto_sign_verify_detached(sig, msg, publicKey)
-  } catch {
-    return false
-  }
+  return verifyEd25519Detached(sig, msg, publicKey)
 }
 
 /**
