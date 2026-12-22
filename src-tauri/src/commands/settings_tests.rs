@@ -42,3 +42,18 @@ fn pr_inbox_poll_minutes_is_portable_but_not_the_seen_set() {
     assert!(is_portable_setting(crate::pr_inbox::POLL_MINUTES_KEY));
     assert!(!is_portable_setting(crate::pr_inbox::SEEN_KEY));
 }
+
+/// The re-review prompt choice and text follow a backup (DV-61).
+#[tokio::test]
+async fn pr_inbox_rereview_prompt_is_default_until_set_and_portable() {
+    use crate::pr_inbox::rereview::{REREVIEW_PROMPT_KEY, REREVIEW_PROMPT_MODE_KEY};
+    let db = db().await;
+    let settings = read_settings(&db).await.unwrap();
+    assert_eq!((settings.pr_inbox_rereview_prompt_mode.as_str(), settings.pr_inbox_rereview_prompt.as_str()), ("default", ""));
+    set_setting(&db, REREVIEW_PROMPT_MODE_KEY, "custom").await.unwrap();
+    set_setting(&db, REREVIEW_PROMPT_KEY, "Again").await.unwrap();
+    let settings = read_settings(&db).await.unwrap();
+    assert_eq!((settings.pr_inbox_rereview_prompt_mode.as_str(), settings.pr_inbox_rereview_prompt.as_str()), ("custom", "Again"));
+    assert!(is_portable_setting(REREVIEW_PROMPT_MODE_KEY));
+    assert!(is_portable_setting(REREVIEW_PROMPT_KEY));
+}

@@ -21,6 +21,7 @@ import PrInboxFiltersPopover, { type PrFilterDimension } from '@/components/prIn
 import PrInboxDisplayPopover from '@/components/prInbox/PrInboxDisplayPopover.vue'
 import PrInboxSearchBar from '@/components/prInbox/PrInboxSearchBar.vue'
 import PrInboxBotAccountsModal from '@/components/prInbox/PrInboxBotAccountsModal.vue'
+import PrInboxRereviewPromptModal from '@/components/prInbox/PrInboxRereviewPromptModal.vue'
 import DetachButton from '@/components/app/DetachButton.vue'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import {
@@ -50,6 +51,7 @@ import { useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
 import { useFloatingWindow } from '@/composables/useFloatingWindow'
 import { useRunStatusEvents } from '@/composables/useRunStatusEvents'
+import { usePrInboxRereview } from '@/composables/usePrInboxRereview'
 import { usePrInboxSearchShortcut } from '@/composables/usePrInboxSearchShortcut'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
 import { SCREEN_SELECTION } from '@/lib/selectionScreens'
@@ -309,6 +311,13 @@ function openRun(item: PrInboxItem) {
   router.push(`/projects/${item.project_id}/run/${item.existing_run_id}`)
 }
 
+// "Re-review" (new commits since the review): continue the same session.
+const { rereview } = usePrInboxRereview(runStatus, (id) => {
+  if (windowRuns) windowRuns.noteRunning(id)
+  else live.setStatus(id, 'running')
+})
+const rereviewPromptOpen = ref(false)
+
 // "Add to puppeteer": the project screen lives in the main window.
 function openProjects() {
   if (props.standalone) {
@@ -492,7 +501,7 @@ async function reviewAll(group: PrGroup) {
           @search="searchBar?.submit()"
           @clear="clearAllFilters"
         />
-        <PrInboxDisplayPopover @manage-bots="botAccountsOpen = true" />
+        <PrInboxDisplayPopover @manage-bots="botAccountsOpen = true" @edit-rereview-prompt="rereviewPromptOpen = true" />
       </template>
     </PrInboxSearchBar>
 
@@ -721,6 +730,7 @@ async function reviewAll(group: PrGroup) {
               :index="i"
               @review="handleReview"
               @open-run="openRun"
+              @rereview="rereview"
               @add-to-puppeteer="openProjects"
               @menu="openMenu"
             />
@@ -770,5 +780,6 @@ async function reviewAll(group: PrGroup) {
     </ContextMenu>
 
     <PrInboxBotAccountsModal :open="botAccountsOpen" @close="botAccountsOpen = false" />
+    <PrInboxRereviewPromptModal :open="rereviewPromptOpen" @close="rereviewPromptOpen = false" />
   </div>
 </template>

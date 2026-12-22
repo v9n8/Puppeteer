@@ -35,6 +35,12 @@ export interface PrInboxItem {
   /** Other pending reviewers (users / teams), excluding the user's accounts.
    * Best-effort — empty when the backend's GraphQL lookup failed. */
   requested_reviewers: PrRequestedReviewer[]
+  /** GitHub's head commit this round; null when the GraphQL lookup failed. */
+  head_sha: string | null
+  /** `head_sha` in the linked review run's task file; null when unknown. */
+  reviewed_head_sha: string | null
+  /** The PR got new commits since its review → "Re-review". */
+  needs_rereview: boolean
 }
 
 /** Mirrors the Rust `PrInboxReviewerAccount`. */
@@ -255,6 +261,28 @@ export const usePrInboxStore = defineStore('prInbox', () => {
     }
   }
 
+  /** The prompt the next re-review sends (the user's own, or the default). */
+  function loadRereviewPrompt(): Promise<string> {
+    return invoke<string>('get_pr_inbox_rereview_prompt')
+  }
+
+  /** A re-review failed after re-fetching the task file: put the reviewed
+   * `head_sha` back so the PR stays flagged. */
+  function restoreReviewedHead(runId: string, headSha: string): Promise<void> {
+    return invoke<void>('restore_pr_task_head_sha', { runId, headSha })
+  }
+
+  /** A re-review just resumed the PR's run: show it as reviewing the new head
+   * until the next round reads the re-fetched task file. */
+  function markRereviewStarted(key: string) {
+    const item = items.value.find(i => prKey(i) === key)
+    if (item) {
+      item.existing_run_status = 'running'
+      item.needs_rereview = false
+      item.reviewed_head_sha = item.head_sha
+    }
+  }
+
   function setGroupBy(value: PrGroupBy) {
     groupBy.value = value
     try {
@@ -313,7 +341,7 @@ export const usePrInboxStore = defineStore('prInbox', () => {
   return {
     items, loading, error, warnings, lastRefreshedAt, lastAttemptAt, reviewingKeys,
     groupBy, hideBots, collapsedGroups, filters, density, botLogins,
-    refresh, startSync, setReviewing, linkRun, setGroupBy, setHideBots, setGroupCollapsed,
+    refresh, startSync, setReviewing, linkRun, loadRereviewPrompt, restoreReviewedHead, markRereviewStarted, setGroupBy, setHideBots, setGroupCollapsed,
     setFilters, clearFilters, setDensity, setBotLogins, addBotLogin, removeBotLogin,
   }
 })

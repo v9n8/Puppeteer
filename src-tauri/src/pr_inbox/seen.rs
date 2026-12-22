@@ -115,6 +115,9 @@ pub(super) mod tests {
                 .map(|a| PrInboxReviewerAccount { account_id: (*a).into(), account_label: (*a).into() })
                 .collect(),
             requested_reviewers: Vec::new(),
+            head_sha: None,
+            reviewed_head_sha: None,
+            needs_rereview: false,
         }
     }
 

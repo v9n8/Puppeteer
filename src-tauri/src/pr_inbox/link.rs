@@ -1,11 +1,13 @@
 //! Map inbox PRs to puppeteer projects and their latest review run with two
 //! queries per round (every tracked repo, then the review runs of the matched
-//! repos), joined in memory — not two queries per PR.
+//! repos), joined in memory — not two queries per PR. Also hands back the task
+//! files of the linked runs, for the re-review flag (`rereview`).
 
 use super::types::PrInboxItem;
 use crate::db::Db;
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
+use std::path::PathBuf;
 
 /// A tracked repo with a GitHub remote, in a live project.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -25,6 +27,8 @@ pub(super) struct RunRow {
     pub project_id: String,
     pub repo_id: String,
     pub ref_number: Option<i64>,
+    /// The run's task file (`head_sha` in its frontmatter).
+    pub input_path: Option<String>,
 }
 
 async fn load_repos(db: &Db) -> Result<Vec<RepoRow>, String> {
@@ -44,7 +48,7 @@ async fn load_repos(db: &Db) -> Result<Vec<RepoRow>, String> {
 async fn load_review_runs(db: &Db, repo_ids: Vec<String>) -> Result<Vec<RunRow>, String> {
     let placeholders = vec!["?"; repo_ids.len()].join(", ");
     let sql = format!(
-        "SELECT id, status, project_id, repo_id, ref_number FROM runs
+        "SELECT id, status, project_id, repo_id, ref_number, input_path FROM runs
          WHERE type = 'review_pr' AND deleted_at IS NULL AND repo_id IN ({placeholders})
          ORDER BY created_at DESC"
     );
@@ -55,14 +59,18 @@ async fn load_review_runs(db: &Db, repo_ids: Vec<String>) -> Result<Vec<RunRow>,
     query.fetch_all(db).await.map_err(|e| e.to_string())
 }
 
-/// Fill the mapping and run fields of `items` from the database.
-pub(super) async fn link(db: &Db, items: &mut [PrInboxItem]) -> Result<(), String> {
+/// Task file of a linked run, by item index.
+pub(super) type TaskFiles = Vec<(usize, PathBuf)>;
+
+/// Fill the mapping and run fields of `items` from the database; returns the
+/// task files of the linked runs.
+pub(super) async fn link(db: &Db, items: &mut [PrInboxItem]) -> Result<TaskFiles, String> {
     link_with(items, || load_repos(db), |ids| load_review_runs(db, ids)).await
 }
 
 /// [`link`] over any two lookups. Each is `FnOnce`: at most one query of each
 /// kind per round, whatever the number of PRs.
-pub(super) async fn link_with<R, RFut, U, UFut>(items: &mut [PrInboxItem], repos: R, runs: U) -> Result<(), String>
+pub(super) async fn link_with<R, RFut, U, UFut>(items: &mut [PrInboxItem], repos: R, runs: U) -> Result<TaskFiles, String>
 where
     R: FnOnce() -> RFut,
     RFut: Future<Output = Result<Vec<RepoRow>, String>>,
@@ -70,7 +78,7 @@ where
     UFut: Future<Output = Result<Vec<RunRow>, String>>,
 {
     if items.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     // lower(owner)/lower(repo) -> the first row: one project per repo.
     let mut by_name: HashMap<(String, String), RepoRow> = HashMap::new();
@@ -90,24 +98,28 @@ where
         }
     }
     if matched.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     // (project, repo, PR number) -> the newest run: PR numbers are only unique
     // within a repo, so a project tracking several repos matches on the repo too.
-    let mut latest: HashMap<(String, String, i64), (String, String)> = HashMap::new();
+    let mut latest: HashMap<(String, String, i64), RunRow> = HashMap::new();
     for run in runs(matched.into_iter().collect()).await? {
         let Some(number) = run.ref_number else { continue };
-        latest.entry((run.project_id, run.repo_id, number)).or_insert((run.id, run.status));
+        latest.entry((run.project_id.clone(), run.repo_id.clone(), number)).or_insert(run);
     }
-    for item in items.iter_mut() {
+    let mut task_files = Vec::new();
+    for (index, item) in items.iter_mut().enumerate() {
         let (Some(project_id), Some(repo_id)) = (&item.project_id, &item.repo_id) else { continue };
         let key = (project_id.clone(), repo_id.clone(), item.number as i64);
-        if let Some((id, status)) = latest.get(&key) {
-            item.existing_run_id = Some(id.clone());
-            item.existing_run_status = Some(status.clone());
+        if let Some(run) = latest.get(&key) {
+            item.existing_run_id = Some(run.id.clone());
+            item.existing_run_status = Some(run.status.clone());
+            if let Some(path) = run.input_path.as_deref().filter(|p| !p.is_empty()) {
+                task_files.push((index, PathBuf::from(path)));
+            }
         }
     }
-    Ok(())
+    Ok(task_files)
 }
 
 #[cfg(test)]
@@ -139,6 +151,9 @@ mod tests {
             existing_run_status: None,
             reviewer_accounts: vec![PrInboxReviewerAccount { account_id: "a".into(), account_label: "a".into() }],
             requested_reviewers: Vec::new(),
+            head_sha: None,
+            reviewed_head_sha: None,
+            needs_rereview: false,
         }
     }
 
@@ -252,6 +267,25 @@ mod tests {
         let mut items = vec![item("o", "fe", 44)];
         link(&db, &mut items).await.unwrap();
         assert_eq!(items[0].existing_run_status.as_deref(), Some("fetched"));
+    }
+
+    /// The newest run's task file comes back with its item's index; a run without one adds nothing.
+    #[tokio::test]
+    async fn hands_back_the_task_file_of_the_newest_run() {
+        let db = review_db(&[]).await;
+        sqlx::query(
+            "INSERT INTO runs (id, project_id, repo_id, type, ref_number, status, input_path, created_at) VALUES \
+             ('old', 'p', 'fe', 'review_pr', 44, 'done', 'old.md', '2026-01-01'), \
+             ('new', 'p', 'fe', 'review_pr', 44, 'done', 'new.md', '2026-01-02'), \
+             ('bare', 'p', 'be', 'review_pr', 44, 'done', NULL, '2026-01-01')",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let mut items = vec![item("o", "be", 44), item("o", "fe", 44)];
+        let files = link(&db, &mut items).await.unwrap();
+        assert_eq!(files, vec![(1, PathBuf::from("new.md"))]);
+        assert_eq!(items[0].existing_run_id.as_deref(), Some("bare"));
     }
 
     #[tokio::test]

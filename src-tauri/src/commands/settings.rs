@@ -163,6 +163,13 @@ pub struct AppSettings {
     /// reads as 5 (`pr_inbox::poller::poll_period`, `parsePollMinutes` in src/lib/prInboxPoll.ts).
     #[serde(rename = "pr_inbox.poll_minutes")]
     pub pr_inbox_poll_minutes: String,
+    /// Which prompt a PR Inbox re-review sends: "default" | "custom" (anything else reads
+    /// as default); see `pr_inbox::rereview::rereview_prompt`.
+    #[serde(rename = "pr_inbox.rereview_prompt_mode")]
+    pub pr_inbox_rereview_prompt_mode: String,
+    /// The user's own re-review prompt; blank = the default prompt.
+    #[serde(rename = "pr_inbox.rereview_prompt")]
+    pub pr_inbox_rereview_prompt: String,
 }
 
 /// [`AppSettings::claude_fallback_model`] while the key is unset.
@@ -234,6 +241,9 @@ pub const PORTABLE_SETTING_KEYS: &[&str] = &[
     crate::commands::note_reminders::LEAD_SETTING,
     // PR Inbox poll period (DV-60); its seen set (`pr_inbox.seen`) is machine state and stays.
     crate::pr_inbox::POLL_MINUTES_KEY,
+    // PR Inbox re-review prompt choice and text (DV-61).
+    crate::pr_inbox::rereview::REREVIEW_PROMPT_MODE_KEY,
+    crate::pr_inbox::rereview::REREVIEW_PROMPT_KEY,
 ];
 
 /// Key prefixes whose every row travels in a settings backup, for UI preferences stored as a
@@ -319,6 +329,8 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
         archive_auto_days: "0".to_string(),
         notes_reminder_lead_minutes: "15".to_string(),
         pr_inbox_poll_minutes: "5".to_string(),
+        pr_inbox_rereview_prompt_mode: "default".to_string(),
+        pr_inbox_rereview_prompt: String::new(),
     };
 
     for row in rows {
@@ -387,6 +399,8 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
             crate::storage_cleanup::archive_auto::DAYS_SETTING => settings.archive_auto_days = value,
             crate::commands::note_reminders::LEAD_SETTING => settings.notes_reminder_lead_minutes = value,
             crate::pr_inbox::POLL_MINUTES_KEY => settings.pr_inbox_poll_minutes = value,
+            crate::pr_inbox::rereview::REREVIEW_PROMPT_MODE_KEY => settings.pr_inbox_rereview_prompt_mode = value,
+            crate::pr_inbox::rereview::REREVIEW_PROMPT_KEY => settings.pr_inbox_rereview_prompt = value,
             _ => {}
         }
     }

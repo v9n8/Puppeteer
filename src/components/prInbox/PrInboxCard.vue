@@ -19,12 +19,14 @@ import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import type { PrInboxItem } from '@/stores/prInbox'
 import type { PrGroupBy } from '@/lib/prInboxGrouping'
-import { isStale, reviewerAccountsOf, STALE_AFTER_DAYS } from '@/lib/prInboxFilters'
+import {
+  canRereview, isStale, reviewerAccountsOf, reviewStatusOf, showsRereview, STALE_AFTER_DAYS,
+} from '@/lib/prInboxFilters'
 import { runStatusDotClass } from '@/lib/runDisplay'
 import { Button, Card, Badge } from '@/components/ui'
 import PrAvatar from './PrAvatar.vue'
 import {
-  RefreshCw, Sparkles, FolderPlus, ExternalLink, User, Users, Eye, Bot, MoreHorizontal, Tag,
+  RefreshCw, Sparkles, FolderPlus, ExternalLink, User, Users, Eye, Bot, MoreHorizontal, Tag, RotateCcw,
 } from 'lucide-vue-next'
 
 const props = withDefaults(defineProps<{
@@ -54,6 +56,8 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   review: [item: PrInboxItem]
   'open-run': [item: PrInboxItem]
+  /** Continue the linked review session on the PR's new commits. */
+  rereview: [item: PrInboxItem]
   /** "Add to puppeteer" on an unmapped PR — the host decides how to navigate
    * (router in the main window, a request to it from the PR Inbox window). */
   'add-to-puppeteer': []
@@ -111,6 +115,12 @@ const statusText = computed(() => {
 const runLabel = computed(() => (running.value ? t('prInbox.reviewingShort') : t('prInbox.viewReview')))
 const runTitle = computed(() => (statusText.value ? `${runLabel.value} · ${statusText.value}` : runLabel.value))
 const reviewLabel = computed(() => (props.reviewing ? t('prInbox.opening') : t('prInbox.aiReview')))
+// New commits since the review: a label (hidden while the run streams) and a
+// Re-review button, kept visible but disabled while the run streams. A run
+// never started (`fetched`) reads "Not reviewed": no button there.
+const newCommits = computed(() => reviewStatusOf(props.item, props.runStatus) === 'needs_rereview')
+const showRereview = computed(() => showsRereview(props.item, props.runStatus))
+const rereviewEnabled = computed(() => canRereview(props.item, props.runStatus, props.reviewing))
 // Action labels show from this container width up; below it, icon-only.
 const actionLabelClass = computed(() => (compact.value ? 'hidden @[44rem]/list:inline' : 'hidden @[36rem]/list:inline'))
 
@@ -173,6 +183,7 @@ function relativeTime(iso: string): string {
         </button>
         <ExternalLink class="h-3 w-3 shrink-0 text-muted-foreground/50 opacity-0 group-hover:opacity-100 transition-opacity" />
         <Badge v-if="item.draft" tone="neutral" size="xs" class="shrink-0">{{ t('prInbox.draft') }}</Badge>
+        <Badge v-if="newCommits" tone="warning" size="xs" class="shrink-0">{{ t('prInbox.status.needs_rereview') }}</Badge>
       </div>
 
       <!-- Meta: at most repo#num · project (narrow) · author · time · labels · reviewers -->
@@ -276,6 +287,18 @@ function relativeTime(iso: string): string {
           </span>
           <span v-if="accounts.length > 1" class="text-2xs">+{{ accounts.length - 1 }}</span>
         </span>
+        <Button
+          v-if="showRereview"
+          variant="outline"
+          :size="compact ? 'xs' : 'sm'"
+          :disabled="!rereviewEnabled"
+          :title="t('prInbox.rereview')"
+          :aria-label="t('prInbox.rereview')"
+          @click="emit('rereview', item)"
+        >
+          <RotateCcw class="h-3.5 w-3.5" />
+          <span :class="actionLabelClass">{{ t('prInbox.rereview') }}</span>
+        </Button>
         <!-- Linked review session → open it; button shows its state -->
         <Button
           v-if="item.existing_run_id"

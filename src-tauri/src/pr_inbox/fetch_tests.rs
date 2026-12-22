@@ -69,7 +69,7 @@ fn parse_review_requests_page_maps_users_and_teams() {
     let resp = serde_json::json!({ "data": { "search": {
         "pageInfo": { "hasNextPage": true, "endCursor": "Y3Vyc29y" },
         "nodes": [
-            { "number": 7, "repository": { "nameWithOwner": "Acme/Web" },
+            { "number": 7, "headRefOid": "abc123", "repository": { "nameWithOwner": "Acme/Web" },
               "reviewRequests": { "nodes": [
                   { "requestedReviewer": { "__typename": "User", "login": "Me", "avatarUrl": "https://a/me" } },
                   { "requestedReviewer": { "__typename": "User", "login": "bob", "avatarUrl": "https://a/bob" } },
@@ -78,6 +78,8 @@ fn parse_review_requests_page_maps_users_and_teams() {
                   { "requestedReviewer": { "__typename": "Team", "slug": "legacy" } },
                   { "requestedReviewer": null }
               ] } },
+            // No `headRefOid` (an older shape): head unknown.
+            { "number": 8, "repository": { "nameWithOwner": "Acme/Web" }, "reviewRequests": { "nodes": [] } },
             // Non-PR hits come back as empty objects — skipped.
             {}
         ]
@@ -85,8 +87,10 @@ fn parse_review_requests_page_maps_users_and_teams() {
     let own: HashSet<String> = ["me".to_string()].into_iter().collect();
     let (map, cursor) = parse_review_requests_page(&resp, &own).unwrap();
     assert_eq!(cursor.as_deref(), Some("Y3Vyc29y"));
-    assert_eq!(map.len(), 1);
-    let reviewers = &map[&pr_map_key("acme", "web", 7)];
+    assert_eq!(map.len(), 2);
+    assert_eq!(map[&pr_map_key("acme", "web", 7)].head_sha.as_deref(), Some("abc123"));
+    assert_eq!(map[&pr_map_key("acme", "web", 8)].head_sha, None);
+    let reviewers = &map[&pr_map_key("acme", "web", 7)].reviewers;
     let names: Vec<(&str, &str)> = reviewers.iter().map(|r| (r.login_or_slug.as_str(), r.kind.as_str())).collect();
     assert_eq!(names, vec![("bob", "user"), ("acme/core", "team"), ("ent/sec", "team"), ("legacy", "team")]);
     assert_eq!(reviewers[0].avatar_url.as_deref(), Some("https://a/bob"));
@@ -155,19 +159,24 @@ fn reviewer(login: &str) -> PrRequestedReviewer {
     PrRequestedReviewer { login_or_slug: login.into(), kind: "user".into(), avatar_url: None }
 }
 
+fn graph(login: &str, head_sha: &str) -> HashMap<String, PrGraphInfo> {
+    let info = PrGraphInfo { reviewers: vec![reviewer(login)], head_sha: Some(head_sha.into()) };
+    HashMap::from([(pr_map_key("o", "r", 1), info)])
+}
+
 fn outcome(id: &str) -> AccountOutcome {
     match id {
         "A" => AccountOutcome::Fetched {
             id: "A".into(),
             label: "Work".into(),
             hits: vec![hit(1, "2026-01-01"), hit(2, "2026-01-03")],
-            reviewers: HashMap::from([(pr_map_key("o", "r", 1), vec![reviewer("bob")])]),
+            graph: graph("bob", "sha-a"),
         },
         "B" => AccountOutcome::Fetched {
             id: "B".into(),
             label: "Home".into(),
             hits: vec![hit(1, "2026-01-01"), hit(3, "2026-01-02")],
-            reviewers: HashMap::from([(pr_map_key("o", "r", 1), vec![reviewer("carol")])]),
+            graph: graph("carol", "sha-b"),
         },
         "C" => AccountOutcome::Failed(PrInboxAccountError {
             account_id: "C".into(),
@@ -195,6 +204,8 @@ async fn merge_keeps_account_order_whoever_finishes_first() {
     let accounts: Vec<&str> = shared.reviewer_accounts.iter().map(|a| a.account_id.as_str()).collect();
     assert_eq!(accounts, vec!["A", "B"]);
     assert_eq!(shared.requested_reviewers, vec![reviewer("bob")]);
+    assert_eq!(shared.head_sha.as_deref(), Some("sha-a"), "the first account's GraphQL answer wins");
+    assert_eq!(r.items[0].head_sha, None, "no GraphQL answer for #2");
     assert_eq!(r.fetched_accounts, vec!["A", "B"]);
     assert_eq!(r.errors.len(), 1);
     assert_eq!(r.errors[0].account_id, "C");

@@ -89,6 +89,10 @@ export interface AppSettings {
   'notes.reminder_lead_minutes': string
   /** PR Inbox background check period in minutes ('0' = off, default '5'); read with `parsePollMinutes` (lib/prInboxPoll.ts). */
   'pr_inbox.poll_minutes': string
+  /** PR Inbox re-review prompt: 'default' | 'custom' (default 'default'); read with `parseRereviewMode` (lib/prInboxRereview.ts). */
+  'pr_inbox.rereview_prompt_mode': string
+  /** The user's own re-review prompt ('' = the default prompt). */
+  'pr_inbox.rereview_prompt': string
 }
 
 export const useAppSettingsStore = defineStore('appSettings', () => {

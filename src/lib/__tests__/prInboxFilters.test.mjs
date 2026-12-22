@@ -8,7 +8,9 @@ import {
   applyFilters,
   buildFilterOptions,
   bulkReviewCandidates,
+  canRereview,
   canStartReview,
+  showsRereview,
   effectiveAccountCount,
   makeAccountTone,
   effectiveFilters,
@@ -50,6 +52,9 @@ function pr(extra = {}) {
     existing_run_status: null,
     reviewer_accounts: [{ account_id: 'acc1', account_label: 'Work' }],
     requested_reviewers: [],
+    head_sha: null,
+    reviewed_head_sha: null,
+    needs_rereview: false,
     ...extra,
   }
 }
@@ -64,6 +69,54 @@ test('reviewStatusOf covers the four states', () => {
   // Fetched but never started (e.g. the start failed): nothing was reviewed yet.
   assert.equal(reviewStatusOf(pr({ existing_run_id: 'r' }), 'fetched'), 'not_reviewed')
   assert.equal(reviewStatusOf(pr({ existing_run_id: 'r' }), 'done'), 'reviewed')
+})
+
+test('a reviewed PR with new commits reads needs_rereview, unless running or never started', () => {
+  const moved = pr({ existing_run_id: 'r', needs_rereview: true })
+  assert.equal(reviewStatusOf(moved, 'done'), 'needs_rereview')
+  assert.equal(reviewStatusOf(moved, 'failed'), 'needs_rereview')
+  assert.equal(reviewStatusOf(moved, 'running'), 'running')
+  assert.equal(reviewStatusOf(moved, 'fetched'), 'not_reviewed')
+  // No commit since the review: still "Reviewed".
+  assert.equal(reviewStatusOf(pr({ existing_run_id: 'r', needs_rereview: false }), 'done'), 'reviewed')
+  // An item from an older backend has no flag at all.
+  const old = pr({ existing_run_id: 'r' })
+  delete old.needs_rereview
+  assert.equal(reviewStatusOf(old, 'done'), 'reviewed')
+})
+
+test('the status filter offers and keeps only the PRs with new commits', () => {
+  const moved = pr({ existing_run_id: 'r1', existing_run_status: 'done', needs_rereview: true })
+  const reviewed = pr({ existing_run_id: 'r2', existing_run_status: 'done' })
+  const fresh = pr()
+  const items = [fresh, moved, reviewed]
+  const options = buildFilterOptions(items, statusOf)
+  assert.deepEqual(options.statuses.map(o => o.value), ['not_reviewed', 'needs_rereview', 'reviewed'])
+  const filters = { ...emptyFilters(), statuses: ['needs_rereview'] }
+  assert.deepEqual(applyFilters(items, filters, '', statusOf), [moved])
+  assert.deepEqual(sanitizeFilters({ statuses: ['needs_rereview', 'bogus'] }).statuses, ['needs_rereview'])
+})
+
+test('canRereview needs a linked, idle, started run', () => {
+  const moved = pr({ existing_run_id: 'r', needs_rereview: true })
+  assert.equal(canRereview(moved, 'done', false), true)
+  assert.equal(canRereview(moved, 'failed', false), true)
+  assert.equal(canRereview(moved, 'running', false), false)
+  assert.equal(canRereview(moved, 'fetched', false), false)
+  assert.equal(canRereview(moved, 'done', true), false)
+  assert.equal(canRereview(pr({ ...unmapped, existing_run_id: 'r', needs_rereview: true }), 'done', false), false)
+  assert.equal(canRereview(pr({ needs_rereview: true }), null, false), false)
+  assert.equal(canRereview(undefined, 'done', false), false)
+})
+
+test('the Re-review button shows for new commits and, disabled, while running; never for a fetched run', () => {
+  const moved = pr({ existing_run_id: 'r', needs_rereview: true })
+  assert.equal(showsRereview(moved, 'done'), true)
+  assert.equal(showsRereview(moved, 'running'), true)
+  assert.equal(canRereview(moved, 'running', false), false)
+  assert.equal(showsRereview(moved, 'fetched'), false)
+  assert.equal(showsRereview(pr({ existing_run_id: 'r' }), 'done'), false)
+  assert.equal(showsRereview(pr({ needs_rereview: true }), null), false)
 })
 
 test('sanitizeFilters drops malformed shapes and unknown statuses', () => {

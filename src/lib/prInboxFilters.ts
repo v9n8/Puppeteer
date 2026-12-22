@@ -9,11 +9,15 @@ import { AVATAR_TONES, avatarTone } from './slackThreadUtils.ts'
  * - `unmapped`:     repo isn't tracked in puppeteer (no Review action)
  * - `not_reviewed`: mapped, no review run yet, or the linked run was fetched
  *                   but never started
+ * - `needs_rereview`: reviewed, but the PR got new commits since (the
+ *                   backend's `needs_rereview` flag)
  * - `running`:      the linked review run is streaming
  * - `reviewed`:     the linked review run was started and isn't running now
  */
-export type PrReviewStatus = 'not_reviewed' | 'running' | 'reviewed' | 'unmapped'
-export const PR_REVIEW_STATUSES: readonly PrReviewStatus[] = ['not_reviewed', 'running', 'reviewed', 'unmapped']
+export type PrReviewStatus = 'not_reviewed' | 'needs_rereview' | 'running' | 'reviewed' | 'unmapped'
+export const PR_REVIEW_STATUSES: readonly PrReviewStatus[] = [
+  'not_reviewed', 'needs_rereview', 'running', 'reviewed', 'unmapped',
+]
 
 /** Filter value standing for "Not in puppeteer" in the project filter. */
 export const UNMAPPED_PROJECT_VALUE = '__unmapped__'
@@ -45,6 +49,8 @@ export function reviewStatusOf(item: PrInboxItem, runStatus: string | null): PrR
   if (runStatus === 'running') return 'running'
   // Fetched but never started (e.g. the start failed): nothing was reviewed yet.
   if (runStatus === 'fetched') return 'not_reviewed'
+  // `=== true`: an item from an older backend has no flag.
+  if (item.needs_rereview === true) return 'needs_rereview'
   return 'reviewed'
 }
 
@@ -360,4 +366,30 @@ export function bulkReviewCandidates(
     return true
   })
   return { items: eligible.slice(0, cap), total: eligible.length }
+}
+
+// ---------------------------------------------------------------------------
+// Re-review
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether "Re-review" may resume the PR's linked review run now: mapped, a
+ * linked run that was started (not `fetched`) and isn't running, and no
+ * review or re-review of this PR in progress.
+ */
+export function canRereview(item: PrInboxItem | undefined, runStatus: string | null, reviewing: boolean): boolean {
+  if (!item || reviewing) return false
+  if (!item.mapped || !item.project_id || !item.repo_id || !item.existing_run_id) return false
+  return runStatus !== 'running' && runStatus !== 'fetched'
+}
+
+/**
+ * Whether the card shows "Re-review": the PR is flagged and reads "New
+ * commits", or its run streams (shown disabled). A run never started
+ * (`fetched`) reads "Not reviewed", so a disabled button there would say nothing.
+ */
+export function showsRereview(item: PrInboxItem, runStatus: string | null): boolean {
+  if (item.needs_rereview !== true) return false
+  const status = reviewStatusOf(item, runStatus)
+  return status === 'needs_rereview' || status === 'running'
 }

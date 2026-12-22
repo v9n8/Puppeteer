@@ -10,6 +10,9 @@
 //! `notify`). Rounds the user or a window starts only update the seen set: the
 //! list is on their screen.
 //!
+//! A reviewed PR whose head moved since its review is flagged for a re-review
+//! (`rereview`).
+//!
 //! Not exposed to the phone controller: no action in `remote/handler.rs`
 //! reaches these commands, and no remote path writes either setting key.
 
@@ -17,6 +20,7 @@ mod fetch;
 mod link;
 mod notify;
 pub mod poller;
+pub mod rereview;
 mod seen;
 mod types;
 

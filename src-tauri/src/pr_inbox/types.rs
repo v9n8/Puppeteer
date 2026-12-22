@@ -40,6 +40,14 @@ pub struct PrInboxItem {
     /// Other pending reviewers (users and teams), excluding the user's own
     /// accounts. Best-effort: empty when the GraphQL lookup failed.
     pub requested_reviewers: Vec<PrRequestedReviewer>,
+    /// GitHub's `headRefOid` this round. Best-effort: None when the GraphQL
+    /// lookup failed.
+    pub head_sha: Option<String>,
+    /// `head_sha` in the linked review run's task file: None without a run, or
+    /// when the file is gone or older than the key.
+    pub reviewed_head_sha: Option<String>,
+    /// The PR moved since its review (`rereview::needs_rereview`).
+    pub needs_rereview: bool,
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq)]

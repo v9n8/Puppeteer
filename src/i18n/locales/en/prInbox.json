@@ -52,6 +52,7 @@
   },
   "status": {
     "not_reviewed": "Not reviewed",
+    "needs_rereview": "New commits",
     "running": "Reviewing",
     "reviewed": "Reviewed",
     "unmapped": "Not in puppeteer"
@@ -104,5 +105,15 @@
     "off": "Off",
     "minutes": "Every {n} min"
   },
-  "updatedAgo": "Updated {time}"
+  "updatedAgo": "Updated {time}",
+  "rereview": "Re-review",
+  "rereviewStarted": "Re-reviewing {repo}#{number}",
+  "rereviewFailed": "Couldn't re-review: {error}",
+  "rereviewPrompt": {
+    "title": "Re-review prompt",
+    "default": "Default",
+    "custom": "My prompt",
+    "edit": "Edit prompt",
+    "hint": "Leave empty to use the default prompt."
+  }
 }

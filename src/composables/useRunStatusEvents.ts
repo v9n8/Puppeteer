@@ -77,12 +77,16 @@ export function useRunStatusEvents(tracked: () => TrackedRun[]) {
     { immediate: true },
   )
 
+  // Only runs this view tracks; `watched` then subscribes to its run:done.
+  function noteRunning(runId: string) {
+    if (trackedById.value.has(runId)) heard.set(runId, 'running')
+  }
+
   onMounted(async () => {
     try {
       unlistenActivated = await listen<{ run_id: string }>('run:activated', (e) => {
         const id = e.payload?.run_id
-        // Only runs this view tracks; `watched` then subscribes to its run:done.
-        if (id && trackedById.value.has(id)) heard.set(id, 'running')
+        if (id) noteRunning(id)
       })
       if (disposed) unlistenActivated()
     } catch {
@@ -99,5 +103,7 @@ export function useRunStatusEvents(tracked: () => TrackedRun[]) {
 
   return {
     status: (runId: string): string | undefined => heard.get(runId),
+    /** The caller resumed a tracked run itself: running now, before `run:activated` arrives. */
+    noteRunning,
   }
 }

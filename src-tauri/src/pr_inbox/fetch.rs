@@ -3,7 +3,7 @@
 //! reviewers lookup at the same time. [`merge`] then folds the outcomes in
 //! account order, so the result never depends on which account answered first.
 
-use super::link;
+use super::{link, rereview};
 use super::types::{PrInboxAccountError, PrInboxItem, PrInboxResult, PrInboxReviewerAccount, PrRequestedReviewer};
 use crate::db::Db;
 use crate::{github, secrets};
@@ -61,9 +61,18 @@ pub(super) enum AccountOutcome {
         id: String,
         label: String,
         hits: Vec<SearchHit>,
-        /// `pr_map_key` -> other pending reviewers (best-effort).
-        reviewers: HashMap<String, Vec<PrRequestedReviewer>>,
+        /// `pr_map_key` -> what GraphQL said about the PR (best-effort).
+        graph: HashMap<String, PrGraphInfo>,
     },
+}
+
+/// What the GraphQL search adds to a search hit.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct PrGraphInfo {
+    /// Other pending reviewers.
+    pub reviewers: Vec<PrRequestedReviewer>,
+    /// `headRefOid`: the commit the PR's head points at.
+    pub head_sha: Option<String>,
 }
 
 /// Validators GitHub sent with the first search page, and the list they stand for.
@@ -162,14 +171,14 @@ pub(super) fn pr_map_key(owner: &str, repo: &str, number: u64) -> String {
 }
 
 /// Parse one page of the review-requests GraphQL search (see
-/// `fetch_requested_reviewers`) into `pr_map_key -> reviewers`, plus the cursor
+/// `fetch_requested_reviewers`) into `pr_map_key -> info`, plus the cursor
 /// of the next page (None when this was the last one). Reviewers whose login
 /// is in `exclude_logins` (lowercased — the user's own accounts) are dropped.
 /// Returns Err when the response carries no search data (GraphQL errors).
 pub(super) fn parse_review_requests_page(
     resp: &serde_json::Value,
     exclude_logins: &HashSet<String>,
-) -> Result<(HashMap<String, Vec<PrRequestedReviewer>>, Option<String>), String> {
+) -> Result<(HashMap<String, PrGraphInfo>, Option<String>), String> {
     let Some(search) = resp.pointer("/data/search").filter(|v| v.is_object()) else {
         let msg = resp
             .pointer("/errors/0/message")
@@ -214,7 +223,12 @@ pub(super) fn parse_review_requests_page(
                 reviewers.push(reviewer);
             }
         }
-        map.insert(pr_map_key(owner, repo, number), reviewers);
+        let head_sha = node
+            .get("headRefOid")
+            .and_then(|s| s.as_str())
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        map.insert(pr_map_key(owner, repo, number), PrGraphInfo { reviewers, head_sha });
     }
     let has_next = search.pointer("/pageInfo/hasNextPage").and_then(|b| b.as_bool()) == Some(true);
     let cursor = search
@@ -225,7 +239,7 @@ pub(super) fn parse_review_requests_page(
     Ok((map, cursor))
 }
 
-/// Pending reviewers for every PR matched by `query`, via GraphQL search — one
+/// Pending reviewers and head commit for every PR matched by `query`, via GraphQL search — one
 /// call per 100 PRs (capped at 5 pages), not one per PR. Best-effort: on any
 /// failure the pages fetched so far are kept and the rest is skipped.
 /// `POST /graphql` has no conditional requests, so this always asks again.
@@ -233,8 +247,8 @@ async fn fetch_requested_reviewers(
     client: &Octocrab,
     query: &str,
     exclude_logins: &HashSet<String>,
-) -> HashMap<String, Vec<PrRequestedReviewer>> {
-    const GQL: &str = "query($q:String!,$cursor:String){ search(type:ISSUE, query:$q, first:100, after:$cursor){ pageInfo{ hasNextPage endCursor } nodes{ ... on PullRequest{ number repository{ nameWithOwner } reviewRequests(first:20){ nodes{ requestedReviewer{ __typename ... on User{ login avatarUrl } ... on Bot{ login avatarUrl } ... on Mannequin{ login avatarUrl } ... on Team{ slug combinedSlug avatarUrl } ... on EnterpriseTeam{ slug combinedSlug } } } } } } } }";
+) -> HashMap<String, PrGraphInfo> {
+    const GQL: &str = "query($q:String!,$cursor:String){ search(type:ISSUE, query:$q, first:100, after:$cursor){ pageInfo{ hasNextPage endCursor } nodes{ ... on PullRequest{ number headRefOid repository{ nameWithOwner } reviewRequests(first:20){ nodes{ requestedReviewer{ __typename ... on User{ login avatarUrl } ... on Bot{ login avatarUrl } ... on Mannequin{ login avatarUrl } ... on Team{ slug combinedSlug avatarUrl } ... on EnterpriseTeam{ slug combinedSlug } } } } } } } }";
     let mut map = HashMap::new();
     let mut cursor: Option<String> = None;
     for _ in 0..5 {
@@ -357,8 +371,8 @@ pub(super) async fn fetch_with_client(
     own_logins: &HashSet<String>,
     etags: &EtagStore,
 ) -> AccountOutcome {
-    // Non-fatal: a failed lookup only leaves `requested_reviewers` empty.
-    let (search, reviewers) = tokio::join!(
+    // Non-fatal: a failed lookup only leaves `requested_reviewers` empty and `head_sha` unknown.
+    let (search, graph) = tokio::join!(
         search_with_retry(client, &account.id, etags),
         fetch_requested_reviewers(client, QUERY, own_logins),
     );
@@ -367,7 +381,7 @@ pub(super) async fn fetch_with_client(
             id: account.id.clone(),
             label: account.label.clone(),
             hits,
-            reviewers,
+            graph,
         },
         // Give up on this account but keep the others; record why so the UI
         // can warn instead of silently dropping this account's PRs.
@@ -410,22 +424,22 @@ where
 pub(super) fn merge(outcomes: Vec<AccountOutcome>) -> PrInboxResult {
     // key -> items index.
     let mut seen: HashMap<(String, String, u64), usize> = HashMap::new();
-    let mut reviewers_by_pr: HashMap<String, Vec<PrRequestedReviewer>> = HashMap::new();
+    let mut graph_by_pr: HashMap<String, PrGraphInfo> = HashMap::new();
     let mut items: Vec<PrInboxItem> = Vec::new();
     let mut errors = Vec::new();
     let mut fetched_accounts = Vec::new();
     for outcome in outcomes {
-        let (account_id, account_label, hits, reviewers) = match outcome {
+        let (account_id, account_label, hits, graph) = match outcome {
             AccountOutcome::Skipped => continue,
             AccountOutcome::Failed(e) => {
                 errors.push(e);
                 continue;
             }
-            AccountOutcome::Fetched { id, label, hits, reviewers } => (id, label, hits, reviewers),
+            AccountOutcome::Fetched { id, label, hits, graph } => (id, label, hits, graph),
         };
         fetched_accounts.push(account_id.clone());
-        for (key, list) in reviewers {
-            reviewers_by_pr.entry(key).or_insert(list);
+        for (key, info) in graph {
+            graph_by_pr.entry(key).or_insert(info);
         }
         for hit in hits {
             let key = (hit.owner.clone(), hit.repo.clone(), hit.number);
@@ -465,12 +479,16 @@ pub(super) fn merge(outcomes: Vec<AccountOutcome>) -> PrInboxResult {
                     account_label: account_label.clone(),
                 }],
                 requested_reviewers: Vec::new(),
+                head_sha: None,
+                reviewed_head_sha: None,
+                needs_rereview: false,
             });
         }
     }
     for item in &mut items {
-        if let Some(reviewers) = reviewers_by_pr.remove(&pr_map_key(&item.owner, &item.repo, item.number)) {
-            item.requested_reviewers = reviewers;
+        if let Some(info) = graph_by_pr.remove(&pr_map_key(&item.owner, &item.repo, item.number)) {
+            item.requested_reviewers = info.reviewers;
+            item.head_sha = info.head_sha;
         }
     }
     // Most recently updated first.
@@ -500,7 +518,8 @@ pub(super) async fn fetch_inbox(db: &Db, etags: &EtagStore) -> Result<PrInboxRes
     let own = &own_logins;
     let outcomes = fetch_accounts(accounts, |account| fetch_one(account, own, etags)).await;
     let mut result = merge(outcomes);
-    link::link(db, &mut result.items).await?;
+    let task_files = link::link(db, &mut result.items).await?;
+    rereview::flag_new_commits(&mut result.items, task_files).await;
     Ok(result)
 }
 

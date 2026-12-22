@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // "Display" toolbar button + popover for the PR inbox: group-by, density,
-// the background check period, hide-bots and the bot-accounts dialog. Mirrors CalendarView's display-options
+// the background check period, the re-review prompt, hide-bots and the
+// bot-accounts dialog. Mirrors CalendarView's display-options
 // popover — same trigger state, panel, uppercase section labels, segmented
 // control and full-row `role="switch"` toggle — so view settings look the same
 // on every screen. Group-by and the check period are radio lists rather than
@@ -18,10 +19,13 @@ import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
 import { PR_GROUP_BY_OPTIONS } from '@/lib/prInboxGrouping'
 import { POLL_MINUTES_SETTING, POLL_MINUTE_OPTIONS, parsePollMinutes, type PollMinutes } from '@/lib/prInboxPoll'
+import {
+  REREVIEW_PROMPT_MODE_SETTING, REREVIEW_PROMPT_MODES, parseRereviewMode, type RereviewPromptMode,
+} from '@/lib/prInboxRereview'
 import { Button, DropdownLabel, SegmentedControl } from '@/components/ui'
-import { Check, EyeOff, KeyRound, SlidersHorizontal, ChevronRight } from 'lucide-vue-next'
+import { Check, EyeOff, KeyRound, SlidersHorizontal, ChevronRight, Pencil } from 'lucide-vue-next'
 
-const emit = defineEmits<{ 'manage-bots': [] }>()
+const emit = defineEmits<{ 'manage-bots': []; 'edit-rereview-prompt': [] }>()
 
 const { t } = useI18n()
 const store = usePrInboxStore()
@@ -66,18 +70,38 @@ watch(open, (isOpen) => { if (isOpen) void appSettings.ensureLoaded().catch(() =
 const pollMinutes = computed(() => parsePollMinutes(appSettings.settings?.[POLL_MINUTES_SETTING]))
 const pollLabel = (m: PollMinutes) => (m === 0 ? t('prInbox.poll.off') : t('prInbox.poll.minutes', { n: m }))
 
-async function setPollMinutes(m: PollMinutes) {
-  if (m === pollMinutes.value) return
-  const value = String(m)
-  // Shown at once; reloaded if the write fails.
-  if (appSettings.settings) appSettings.settings[POLL_MINUTES_SETTING] = value
+// An app setting shared by every window: shown at once, reloaded if the write fails.
+async function saveSetting(key: typeof POLL_MINUTES_SETTING | typeof REREVIEW_PROMPT_MODE_SETTING, value: string) {
+  if (appSettings.settings) appSettings.settings[key] = value
   try {
-    await invoke('update_setting', { key: POLL_MINUTES_SETTING, value })
-    void appSettings.notifyChanged([POLL_MINUTES_SETTING])
+    await invoke('update_setting', { key, value })
+    void appSettings.notifyChanged([key])
   } catch (e) {
     await appSettings.refresh().catch(() => {})
     toast.error(errorText(e, t))
   }
+}
+
+async function setPollMinutes(m: PollMinutes) {
+  if (m === pollMinutes.value) return
+  await saveSetting(POLL_MINUTES_SETTING, String(m))
+}
+
+// Re-review prompt: the default one, or the user's own (edited in a dialog —
+// the popover is too narrow for a multi-line prompt, and closes on outside click).
+const rereviewMode = computed(() => parseRereviewMode(appSettings.settings?.[REREVIEW_PROMPT_MODE_SETTING]))
+const rereviewModeOptions = computed(() =>
+  REREVIEW_PROMPT_MODES.map(m => ({ value: m, label: t(`prInbox.rereviewPrompt.${m}`) })),
+)
+
+async function setRereviewMode(m: RereviewPromptMode) {
+  if (m === rereviewMode.value) return
+  await saveSetting(REREVIEW_PROMPT_MODE_SETTING, m)
+}
+
+function editRereviewPrompt() {
+  open.value = false
+  emit('edit-rereview-prompt')
 }
 
 const DENSITIES: readonly PrInboxDensity[] = ['comfortable', 'compact']
@@ -164,6 +188,27 @@ function manageBots() {
           :aria-label="t('prInbox.density.label')"
           @update:model-value="store.setDensity"
         />
+      </div>
+
+      <!-- Re-review prompt -->
+      <div class="mb-3">
+        <DropdownLabel class="mb-1.5">{{ t('prInbox.rereviewPrompt.title') }}</DropdownLabel>
+        <SegmentedControl
+          :model-value="rereviewMode"
+          :options="rereviewModeOptions"
+          :aria-label="t('prInbox.rereviewPrompt.title')"
+          @update:model-value="setRereviewMode"
+        />
+        <button
+          v-if="rereviewMode === 'custom'"
+          type="button"
+          class="mt-1 flex w-full items-center gap-2 rounded-md px-1 py-1 text-left cursor-pointer hover:bg-accent/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          @click="editRereviewPrompt"
+        >
+          <Pencil class="h-4 w-4 shrink-0 text-muted-foreground" />
+          <span class="min-w-0 flex-1 text-sm text-foreground truncate">{{ t('prInbox.rereviewPrompt.edit') }}</span>
+          <ChevronRight class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+        </button>
       </div>
 
       <!-- Bots -->

@@ -52,6 +52,7 @@
   },
   "status": {
     "not_reviewed": "Chưa review",
+    "needs_rereview": "Có commit mới",
     "running": "Đang review",
     "reviewed": "Đã review",
     "unmapped": "Chưa có trong puppeteer"
@@ -104,5 +105,15 @@
     "off": "Tắt",
     "minutes": "Mỗi {n} phút"
   },
-  "updatedAgo": "Cập nhật {time}"
+  "updatedAgo": "Cập nhật {time}",
+  "rereview": "Review lại",
+  "rereviewStarted": "Đang review lại {repo}#{number}",
+  "rereviewFailed": "Không review lại được: {error}",
+  "rereviewPrompt": {
+    "title": "Prompt khi review lại",
+    "default": "Mặc định",
+    "custom": "Prompt của tôi",
+    "edit": "Sửa prompt",
+    "hint": "Để trống thì dùng prompt mặc định."
+  }
 }

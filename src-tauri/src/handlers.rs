@@ -311,6 +311,8 @@ macro_rules! register_commands {
             refetch_run,
             pr_inbox::get_cached_pr_inbox,
             pr_inbox::refresh_pr_inbox,
+            pr_inbox::rereview::get_pr_inbox_rereview_prompt,
+            pr_inbox::rereview::restore_pr_task_head_sha,
             list_runs,
             start_run,
             cancel_run,
