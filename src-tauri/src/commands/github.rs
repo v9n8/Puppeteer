@@ -1019,7 +1019,7 @@ pub struct PrInboxItem {
     pub project_id: Option<String>,
     pub repo_id: Option<String>,
     pub project_name: Option<String>,
-    /// Most recent existing `review_pr` run for this PR in the mapped project
+    /// Most recent existing `review_pr` run for this PR in the mapped repo
     /// (if any) — lets the UI link to it and avoid spawning a duplicate session.
     pub existing_run_id: Option<String>,
     pub existing_run_status: Option<String>,
@@ -1357,31 +1357,15 @@ pub(crate) async fn fetch_review_requested_prs(db: &Db) -> Result<PrInboxResult,
                 None => (false, None, None, None),
             };
 
-            // Link the latest existing review run for this PR (same project +
-            // ref_number) so the UI can resume it instead of duplicating.
-            let (existing_run_id, existing_run_status) = match &project_id {
-                Some(pid) => {
-                    let run_row = sqlx::query(
-                        "SELECT id, status FROM runs
-                         WHERE project_id = ? AND type = 'review_pr' AND ref_number = ?
-                           AND deleted_at IS NULL
-                         ORDER BY created_at DESC LIMIT 1",
-                    )
-                    .bind(pid)
-                    .bind(number as i64)
-                    .fetch_optional(db)
-                    .await
-                    .map_err(|e| e.to_string())?;
-                    match run_row {
-                        Some(r) => (
-                            Some(r.get::<String, _>("id")),
-                            Some(r.get::<String, _>("status")),
-                        ),
-                        None => (None, None),
-                    }
+            // Link the latest existing review run for this PR in this repo so the
+            // UI can resume it instead of duplicating.
+            let existing = match (&project_id, &repo_id) {
+                (Some(pid), Some(rid)) => {
+                    super::github_inbox::latest_review_run(db, pid, rid, number as i64).await?
                 }
-                None => (None, None),
+                _ => None,
             };
+            let (existing_run_id, existing_run_status) = existing.unzip();
 
             items.push(PrInboxItem {
                 account_id: account_id.clone(),
