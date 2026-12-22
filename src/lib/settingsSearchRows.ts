@@ -127,6 +127,7 @@ export const SETTINGS_SEARCH_ROWS: Record<SettingsSectionId, SearchRow[]> = {
     { id: 'devices-deviceName', labelKey: 'remote.settings.deviceName' },
     { id: 'devices-masterPassword', labelKey: 'remote.settings.masterPassword' },
     { id: 'devices-legacyLoginSalt', labelKey: 'remote.settings.legacySalt' },
+    { id: 'devices-remoteKeepAwake', labelKey: 'remote.settings.keepAwake', tab: 'remote' },
     { id: 'devices-checkRelay', labelKey: 'remote.settings.checkRelay', keywordsKey: kw('relay') },
     { id: 'devices-backup', labelKey: 'settings.backup.title', tab: 'backup', keywordsKey: kw('backup') },
   ],

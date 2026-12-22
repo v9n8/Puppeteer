@@ -7,6 +7,7 @@ import { formatDateTime } from '@/lib/dateFormat'
 import { onMounted, onUnmounted, ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button, Card, Badge, InfoTip, ToggleSwitch, Spinner } from '@/components/ui'
+import SettingsRow from '@/components/settings/SettingsRow.vue'
 import { useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
 import { useRemoteControlStore } from '@/stores/remoteControl'
@@ -22,6 +23,7 @@ const { confirm } = useConfirm()
 const clearingAudit = ref(false)
 
 const togglingEnabled = ref(false)
+const savingKeepAwake = ref(false)
 
 let stopPoll: (() => void) | null = null
 
@@ -30,6 +32,7 @@ const enabled = computed(() => status.value?.enabled ?? false)
 const running = computed(() => status.value?.running ?? false)
 const connected = computed(() => status.value?.connected ?? false)
 const reconnecting = computed(() => status.value?.reconnecting ?? false)
+const keepAwake = computed(() => status.value?.keep_awake ?? false)
 // Can't start the agent without a relay to dial — allow turning OFF anytime, but
 // only allow turning ON once a Relay URL has been saved.
 const canToggle = computed(() => enabled.value || !!status.value?.relay_url?.trim())
@@ -84,6 +87,18 @@ async function toggleEnabled() {
     toast.error(errorText(e, t))
   } finally {
     togglingEnabled.value = false
+  }
+}
+
+async function toggleKeepAwake() {
+  if (savingKeepAwake.value) return
+  savingKeepAwake.value = true
+  try {
+    await store.setKeepAwake(!keepAwake.value)
+  } catch (e) {
+    toast.error(errorText(e, t))
+  } finally {
+    savingKeepAwake.value = false
   }
 }
 
@@ -172,6 +187,20 @@ function resultTone(r: string): 'success' | 'error' | 'neutral' {
             @toggle="toggleEnabled"
           />
         </div>
+
+        <!-- Idle sleep drops the relay socket, so the phone loses the Host. -->
+        <SettingsRow search-id="devices-remoteKeepAwake" :label="t('remote.settings.keepAwake')" :hint="t('remote.settings.keepAwakeHint')">
+          <div class="flex min-[901px]:justify-end">
+            <ToggleSwitch
+              size="md"
+              :checked="keepAwake"
+              :disabled="!status || savingKeepAwake"
+              :loading="savingKeepAwake"
+              :label="t('remote.settings.keepAwake')"
+              @toggle="toggleKeepAwake"
+            />
+          </div>
+        </SettingsRow>
       </div>
     </Card>
 

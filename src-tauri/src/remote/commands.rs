@@ -42,6 +42,9 @@ pub struct RemoteStatus {
     /// Whether the relay refused this Host's login listen because another
     /// device on the relay holds the login code (`relay_proof`).
     pub login_slot_taken: bool,
+    /// Whether the computer is kept from idle-sleeping while the agent runs
+    /// (`remote::KEY_KEEP_AWAKE`, off unless `"true"`). Set with `update_setting`.
+    pub keep_awake: bool,
     /// The Host device id (generated once), when known.
     pub device_id: Option<String>,
     /// This device's alias (selects its password-login code), when set.
@@ -404,6 +407,7 @@ pub async fn remote_status(
         has_login_salt: remote::login::stored_salt(db.inner()).await.is_some(),
         login_legacy_salt: remote::login::legacy_salt_accepted(db.inner()).await,
         login_slot_taken: remote::relay_proof::LOGIN_SLOT_TAKEN.load(std::sync::atomic::Ordering::SeqCst),
+        keep_awake: remote::keep_awake_on(db.inner()).await,
         device_id,
         device_alias,
         bound_run_id,

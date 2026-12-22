@@ -7,6 +7,8 @@
     "off": "Off",
     "intro": "Control this host from a remote device through your self-hosted relay. The relay only ever sees end-to-end encrypted traffic.",
     "enable": "Enable Remote Control",
+    "keepAwake": "Keep the computer awake while Remote Control is on",
+    "keepAwakeHint": "The computer won't sleep when idle, so your phone stays connected. The display can still turn off; closing the lid still sleeps.",
     "state": {
       "connected": "Connected to a controller device.",
       "running": "Running — waiting for a device to connect.",

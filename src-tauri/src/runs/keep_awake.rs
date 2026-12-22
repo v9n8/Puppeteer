@@ -1,10 +1,12 @@
-//! Keeps the computer from idle-sleeping while a session runs (CO-16).
+//! Keeps the computer from idle-sleeping while a session runs (CO-16), or
+//! while Remote Control runs with its own switch on (DV-34).
 //!
 //! In conductor run `af5876ed` the machine idle-slept twice mid-run: a worker
 //! stood still for 533 s and 898 s and a `git merge` took 14 minutes, about 38
 //! minutes lost in all. While at least one run is live, the app holds idle
 //! sleep off; it lets go once none is. Only idle sleep is held off: closing the
-//! lid still sleeps the machine.
+//! lid still sleeps the machine. The same hold serves Remote Control: idle
+//! sleep drops the relay socket and the phone loses the Host.
 //!
 //! - macOS: `/usr/bin/caffeinate -i -w <app pid>`, with an empty environment:
 //!   it ends on its own if the app dies, and it is handed none of the app's
@@ -30,15 +32,16 @@ use crate::procs::HideConsole;
 #[cfg(windows)]
 mod win;
 
-/// Switch of the keep-awake hold.
+/// Switch of the keep-awake hold for runs.
 pub const FEATURE: &str = "app.keep_awake";
 
-/// How often the live run count is looked at.
+/// How often the live run count and the Remote Control hold are looked at.
 const TICK: Duration = Duration::from_secs(15);
 
-/// Whether the hold should be on now.
-pub fn should_hold(feature_on: bool, live_runs: usize) -> bool {
-    feature_on && live_runs > 0
+/// Whether the hold should be on now. `remote_hold` (Remote Control's own
+/// switch, its agent running) does not depend on `feature_on`.
+pub fn should_hold(feature_on: bool, live_runs: usize, remote_hold: bool) -> bool {
+    (feature_on && live_runs > 0) || remote_hold
 }
 
 /// How an OS holds idle sleep off.
@@ -81,7 +84,7 @@ fn caffeinate(pid: u32) -> HoldSpec {
 }
 
 fn systemd_inhibit(program: PathBuf, path_env: OsString) -> HoldSpec {
-    let args = ["--what=idle:sleep", "--who=Puppeteer", "--why=A Puppeteer session is running", "--mode=block", "cat"];
+    let args = ["--what=idle:sleep", "--who=Puppeteer", "--why=Puppeteer is running a session or Remote Control", "--mode=block", "cat"];
     HoldSpec {
         program,
         args: args.map(String::from).to_vec(),
@@ -185,13 +188,22 @@ fn run<B: Backend + Send + Sync + 'static>(app: tauri::AppHandle, db: crate::db:
         let mut keeper = Keeper::new(backend);
         loop {
             let live = live_runs(&app).await;
-            let want = should_hold(crate::features::is_on(&db, FEATURE).await, live);
+            let remote = remote_hold(&app, &db).await;
+            let want = should_hold(crate::features::is_on(&db, FEATURE).await, live, remote);
             if let Some(w) = keeper.tick(want).await {
                 tracing::warn!(event = w.event, error = %w.reason);
             }
             tokio::time::sleep(TICK).await;
         }
     });
+}
+
+async fn remote_hold(app: &tauri::AppHandle, db: &crate::db::Db) -> bool {
+    use tauri::Manager;
+    match app.try_state::<crate::remote::RemoteState>() {
+        Some(state) => state.keeps_awake(db).await,
+        None => false,
+    }
 }
 
 async fn live_runs(app: &tauri::AppHandle) -> usize {
@@ -208,10 +220,19 @@ mod tests {
 
     #[test]
     fn the_hold_is_on_only_while_a_run_is_live_and_the_switch_is_on() {
-        assert!(should_hold(true, 1));
-        assert!(should_hold(true, 3));
-        assert!(!should_hold(true, 0));
-        assert!(!should_hold(false, 2));
+        assert!(should_hold(true, 1, false));
+        assert!(should_hold(true, 3, false));
+        assert!(should_hold(true, 2, false));
+        assert!(!should_hold(true, 0, false));
+        assert!(!should_hold(false, 2, false));
+        assert!(!should_hold(false, 3, false));
+    }
+
+    #[test]
+    fn remote_control_holds_with_or_without_runs_and_the_run_switch() {
+        assert!(should_hold(true, 0, true));
+        assert!(should_hold(false, 0, true));
+        assert!(should_hold(false, 2, true));
     }
 
     #[test]
@@ -249,7 +270,7 @@ mod tests {
     #[test]
     fn the_linux_command_inhibits_idle_and_sleep_around_cat_with_only_path() {
         let spec = systemd_inhibit("/usr/bin/systemd-inhibit".into(), "/usr/bin:/bin".into());
-        let args = ["--what=idle:sleep", "--who=Puppeteer", "--why=A Puppeteer session is running", "--mode=block", "cat"];
+        let args = ["--what=idle:sleep", "--who=Puppeteer", "--why=Puppeteer is running a session or Remote Control", "--mode=block", "cat"];
         assert_eq!(spec.program, PathBuf::from("/usr/bin/systemd-inhibit"));
         assert_eq!(spec.args, args);
         assert_eq!(spec.path_env, Some("/usr/bin:/bin".into()));

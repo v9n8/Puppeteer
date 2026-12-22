@@ -78,6 +78,14 @@ pub const KEY_DEVICE_ID: &str = "remote_device_id";
 /// Optional short name of this device; selects its password-login code so
 /// several Puppeteer hosts can share one relay (see `login::login_code`).
 pub const KEY_DEVICE_ALIAS: &str = "remote_device_alias";
+/// `"true"`: keep the computer from idle-sleeping while the agent runs (DV-34,
+/// off by default). Per machine like every `remote_*` key: not in a backup.
+pub const KEY_KEEP_AWAKE: &str = "remote_keep_awake";
+
+/// Whether the keep-awake switch is on (no row means off).
+pub async fn keep_awake_on(db: &Db) -> bool {
+    get_setting(db, KEY_KEEP_AWAKE).await.as_deref() == Some("true")
+}
 
 /// The Host sends its relay auth token on this socket, so it must be TLS.
 /// Plain `ws://` is kept for a relay on this machine (dev, tests).
@@ -163,6 +171,12 @@ impl RemoteState {
     /// Whether the agent task is currently running (not the socket state).
     pub async fn is_running(&self) -> bool {
         self.agent.lock().await.is_some()
+    }
+
+    /// Whether the computer should be kept awake for Remote Control: the switch
+    /// is on and the agent runs (`runs::keep_awake` reads it every tick).
+    pub async fn keeps_awake(&self, db: &Db) -> bool {
+        keep_awake_on(db).await && self.is_running().await
     }
 
     /// Turn Remote Control on (`remote_enable`): persist `remote_enabled` and
@@ -468,6 +482,28 @@ mod tests {
         assert!(!state.bound.lock().await.as_ref().unwrap().authenticated, "the agent's teardown ran");
         assert!(!state.connected.load(SeqCst));
         assert!(!state.reconnecting.load(SeqCst));
+    }
+
+    #[tokio::test]
+    async fn the_keep_awake_switch_is_off_by_default_and_holds_only_while_the_agent_runs() {
+        let db = crate::slack_threads::tests::memory_db().await;
+        let state = RemoteState::new();
+        assert!(!keep_awake_on(&db).await, "no row means off");
+        set_setting(&db, KEY_KEEP_AWAKE, "true").await.unwrap();
+        assert!(keep_awake_on(&db).await);
+        assert!(!state.keeps_awake(&db).await, "the switch alone does not hold while the agent is off");
+
+        let (stop, _stop_rx) = tokio::sync::watch::channel(false);
+        let handle = tokio::spawn(async {});
+        *state.agent.lock().await = Some(AgentControl { stop, handle });
+        assert!(state.keeps_awake(&db).await);
+        set_setting(&db, KEY_KEEP_AWAKE, "false").await.unwrap();
+        assert!(!state.keeps_awake(&db).await, "turning the switch off lets go");
+    }
+
+    #[test]
+    fn the_keep_awake_switch_stays_on_this_machine() {
+        assert!(!crate::commands::settings::is_portable_setting(KEY_KEEP_AWAKE));
     }
 
     #[test]

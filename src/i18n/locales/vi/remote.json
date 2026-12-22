@@ -7,6 +7,8 @@
     "off": "Tắt",
     "intro": "Điều khiển host này từ thiết bị từ xa thông qua relay tự vận hành của bạn. Relay chỉ nhìn thấy lưu lượng đã mã hóa đầu cuối.",
     "enable": "Bật Remote Control",
+    "keepAwake": "Giữ máy thức khi Remote Control bật",
+    "keepAwakeHint": "Máy không tự ngủ khi rảnh, để điện thoại không mất kết nối. Màn hình vẫn tắt được; gập máy thì máy vẫn ngủ.",
     "state": {
       "connected": "Đã kết nối tới thiết bị điều khiển.",
       "running": "Đang chạy — chờ thiết bị kết nối.",

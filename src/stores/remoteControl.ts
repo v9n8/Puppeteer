@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { invoke } from '@/lib/tauri'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { LEGACY_SALT_SETTING } from '@/lib/remoteLegacySalt'
+import { KEEP_AWAKE_SETTING } from '@/lib/remoteKeepAwake'
 import { visibleInterval } from '@/lib/visibleInterval'
 
 /**
@@ -36,6 +37,8 @@ export interface RemoteStatus {
   /** Whether the relay refused this Host's login listen: another device on the
    * relay holds the same login code (set a different device name). */
   login_slot_taken: boolean
+  /** Whether the computer is kept from idle-sleeping while the agent runs (off by default). */
+  keep_awake: boolean
   device_id: string | null
   /** This device's name; selects its password-login code. */
   device_alias: string | null
@@ -195,6 +198,12 @@ export const useRemoteControlStore = defineStore('remoteControl', () => {
     await refreshStatus()
   }
 
+  /** Keep the computer awake while the agent runs (or stop), then refresh `keep_awake`. */
+  async function setKeepAwake(on: boolean): Promise<void> {
+    await invoke('update_setting', { key: KEEP_AWAKE_SETTING, value: String(on) })
+    await refreshStatus()
+  }
+
   /** Name this device (empty clears it), then refresh `device_alias`. */
   async function setDeviceAlias(alias: string): Promise<void> {
     await invoke('remote_set_device_alias', { alias })
@@ -266,6 +275,7 @@ export const useRemoteControlStore = defineStore('remoteControl', () => {
     setMasterPassword,
     setDeviceAlias,
     setLegacyLoginSalt,
+    setKeepAwake,
     watchStatus,
   }
 })
