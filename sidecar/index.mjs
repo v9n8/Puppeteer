@@ -68,6 +68,7 @@ import { createTaskOutputTail } from './task-output-tail.mjs'
 import { additionalDirectoriesFrom } from './run-dirs.mjs'
 import { onElicitation } from './elicitation.mjs'
 import { applyThinking } from './thinking-options.mjs'
+import { exitDrained } from './fatal-exit.mjs'
 import { applyRunSettings, applySettingsDelivery } from './run-settings.mjs'
 import { canonicalClaudeModel, claudeEffortLevels } from './effort-levels.mjs'
 import { liveMode, liveModel, noteSession, reconfigure, switchEcho } from './reconfigure.mjs'
@@ -138,8 +139,8 @@ function reportFatal(err, context) {
   const msg = String(err && err.stack ? err.stack : err)
   try { send({ type: '_puppeteer_error', error: context ? `${context}: ${msg}` : msg }) } catch {}
 }
-process.on('uncaughtException', (err) => { reportFatal(err, 'Uncaught exception'); setTimeout(() => process.exit(1), 50) })
-process.on('unhandledRejection', (err) => { reportFatal(err, 'Unhandled rejection'); setTimeout(() => process.exit(1), 50) })
+process.on('uncaughtException', (err) => { reportFatal(err, 'Uncaught exception'); exitDrained(1) })
+process.on('unhandledRejection', (err) => { reportFatal(err, 'Unhandled rejection'); exitDrained(1) })
 
 // Liveness heartbeat. Driven by a plain timer — independent of the model or any
 // tool — so the broker can tell a quiet-but-working session (heartbeats keep
@@ -733,12 +734,12 @@ function startQuery(firstText, opts = {}, firstImages) {
 // this process, and a follow-up prompt pushed into the dead queue would vanish
 // silently. Stop reading stdin so Node exits once stdout drains; the broker sees
 // EOF and finishes the run (a follow-up then resumes in a fresh sidecar). The
-// unref'd timer only fires if some stray handle still holds the loop open.
+// unref'd timer only fires if a stray handle or unread output holds the loop.
 function exitAfterSession(code = 0) {
   process.exitCode = code
   rl.close()
   process.stdin.destroy()
-  setTimeout(() => process.exit(code), 2000).unref()
+  setTimeout(exitDrained, 2000, code).unref()
 }
 
 function startUsageProbe(opts = {}) {
@@ -949,7 +950,7 @@ rl.on('line', (raw) => {
       }
       break
     case 'abort':
-      process.exit(0)
+      exitDrained(0)
       break
     default:
       break

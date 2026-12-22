@@ -196,6 +196,7 @@ jobs:
           # fake API: no login, no network (prints `skipped` without a CLI).
           run sidecar test-guard-cli.mjs
           run sidecar test-reconfigure.mjs
+          run sidecar test-fatal-exit.mjs
           # Pure (no codex binary): how the sidecar picks the command that starts codex.
           run sidecar-codex test-codex-launch.mjs
           # The Codex MCP guard against a real codex: CI installs none, so only its
