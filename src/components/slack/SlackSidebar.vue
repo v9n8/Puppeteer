@@ -80,8 +80,9 @@ const linkFilterOptions = computed(() => LINK_FILTERS.map((f) => ({ value: f.val
 const ADD_LABELS: Record<AddAction, string> = {
   slackLink: 'slackThread.add.title',
   telegramImport: 'slackThread.telegram.import',
+  telegramBot: 'slackThread.telegram.fromBot',
 }
-const ADD_SOURCES: Record<AddAction, ThreadSource> = { slackLink: 'slack', telegramImport: 'telegram' }
+const ADD_SOURCES: Record<AddAction, ThreadSource> = { slackLink: 'slack', telegramImport: 'telegram', telegramBot: 'telegram' }
 const sourceFilterOptions = computed(() => [
   { value: 'all' as SourceFilter, label: t('slackThread.sourceFilter.all') },
   ...props.sources.map((s) => ({ value: s as SourceFilter, label: t(`channels.types.${s}`) })),

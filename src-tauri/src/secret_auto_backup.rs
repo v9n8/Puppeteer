@@ -6,7 +6,7 @@
 use super::{loaded_strict, persist, CACHE, STORE_NAME};
 
 /// `e` as the UI shows it: always starting with the store's name (it differs per OS).
-fn named(e: impl std::fmt::Display) -> String {
+pub(super) fn named(e: impl std::fmt::Display) -> String {
     let text = e.to_string();
     if text.starts_with(STORE_NAME) {
         text

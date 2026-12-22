@@ -131,6 +131,13 @@ check(
 );
 check(/\[th-sl\][^\n]*· source: slack/.test(text(list)) && /\[th-tg\][^\n]*· source: telegram/.test(text(list)), 'list: each line carries its source');
 check(text(read).includes('- source: telegram') && text(read).includes('hello from telegram'), 'read: metadata carries the source');
+// Bot-fed threads (DV-93) add no tool: agents read them, nothing sends to a chat.
+const THREAD_TOOLS = ['slack_threads_delete', 'slack_threads_list', 'slack_threads_read', 'slack_threads_rename', 'slack_threads_search', 'slack_threads_set_project'];
+const threadTools = [...tools.values()].filter((t) => t.name.startsWith('slack_threads_'));
+check(threadTools.map((t) => t.name).sort().join() === THREAD_TOOLS.join(), 'tools: exactly the six known thread tools');
+// As an action only: "reply count" / "last reply time" describe data.
+const SENDS = /\b(send|sends|post|posts|reply|replies) (to|a|an|the|in|into|on|messages?)\b/i;
+check(!threadTools.some((t) => /(^|_)(send|post|reply)(_|$)/.test(t.name) || SENDS.test(t.description)), 'tools: no thread tool sends, posts or replies');
 
 // Slack and Discord off at start: only Telegram rows exist for the tools.
 let out = await rpc('slack,discord_threads', [

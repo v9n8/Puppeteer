@@ -81,8 +81,8 @@ test('both Threads hosts render the reader only while a source is on', () => {
 
 test('add actions follow the enabled sources', () => {
   assert.deepEqual(addActions(enabledThreadSources(tree({ slack: true }))), ['slackLink'])
-  assert.deepEqual(addActions(enabledThreadSources(tree({ telegram: true }))), ['telegramImport'])
-  assert.deepEqual(addActions(enabledThreadSources(tree({ slack: true, telegram: true }))), ['slackLink', 'telegramImport'])
+  assert.deepEqual(addActions(enabledThreadSources(tree({ telegram: true }))), ['telegramImport', 'telegramBot'])
+  assert.deepEqual(addActions(enabledThreadSources(tree({ slack: true, telegram: true }))), ['slackLink', 'telegramImport', 'telegramBot'])
   assert.deepEqual(addActions([]), [])
   const sidebar = read('src/components/slack/SlackSidebar.vue')
   assert.ok(sidebar.includes("emit('add', action)"), 'each Add entry names its action')

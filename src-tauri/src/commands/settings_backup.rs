@@ -30,7 +30,7 @@ use crate::commands::mcp::McpServer;
 use crate::commands::projects::{check_appearance, PROJECT_COLORS, PROJECT_ICONS};
 use crate::commands::settings::is_portable_setting;
 use crate::commands::settings_backup_threads::ThreadOrigin;
-use crate::commands::{mcp, rules, skills, vps_servers, worktree_scripts_backup as ws};
+use crate::commands::{channels_backup as cb, mcp, rules, skills, vps_servers, worktree_scripts_backup as ws};
 use crate::db::Db;
 use crate::secrets::{self, GoogleClientCreds, McpSecrets};
 use crate::slack_threads::{store as slack_store, SlackThreadsState};
@@ -166,6 +166,8 @@ struct Bundle {
     worktree_scripts: ws::WorktreeScriptsBackup,
     #[serde(default)]
     archived_runs: Vec<crate::commands::run_archive_backup::ArchivedRunEntry>,
+    #[serde(default)]
+    bots: cb::Backup,
     /// `$HOME` of the exporting machine: project paths under it are moved under this machine's.
     #[serde(default)]
     home_dir: Option<String>,
@@ -676,6 +678,8 @@ struct SecretPayload {
     /// password, so it needs that password too once imported.
     #[serde(default)]
     secret_vault: Option<crate::secret_vault::VaultData>,
+    #[serde(default)]
+    bots: cb::Tokens,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -1271,6 +1275,7 @@ async fn collect(
         session_flags: crate::commands::session_flags_backup::collect(db).await?,
         worktree_scripts: ws::collect(db).await?,
         archived_runs: crate::commands::run_archive_backup::collect(db).await?,
+        bots: cb::collect(db, with_secrets, &mut secret.bots).await?,
         home_dir: items::local_home(),
         secrets: None,
     };
@@ -1955,6 +1960,7 @@ async fn apply_bundle(
     crate::commands::session_flags_backup::import(db, &bundle.session_flags, &mut report).await;
     ws::import(db, &bundle.worktree_scripts, &mut report).await;
     crate::commands::run_archive_backup::import(db, &bundle.archived_runs, &mut report).await;
+    cb::import(db, &bundle.bots, &secret.bots, &mut report).await;
     for entry in &bundle.response_styles {
         let result = import_response_style(db, entry).await;
         report.record("responseStyles", &entry.name, result);

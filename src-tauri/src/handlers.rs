@@ -121,6 +121,10 @@ macro_rules! register_commands {
         use crate::commands::telegram_import::{
             list_telegram_import_chats, telegram_export_import, telegram_export_inspect,
         };
+        use crate::commands::telegram_bots::{
+            add_telegram_bot, add_telegram_bot_thread, list_telegram_bot_chats, list_telegram_bots,
+            list_telegram_recent_chains, remove_telegram_bot, set_telegram_chat_state, validate_telegram_bot,
+        };
         use crate::commands::item_links::{link_item_run, list_item_runs, list_run_items, unlink_item_run};
         use crate::commands::notes::{
             add_note, delete_note, delete_notes, list_notes, reorder_notes, set_note_fields, set_note_project,
@@ -504,6 +508,14 @@ macro_rules! register_commands {
             telegram_export_inspect,
             telegram_export_import,
             list_telegram_import_chats,
+            list_telegram_bots,
+            add_telegram_bot,
+            validate_telegram_bot,
+            remove_telegram_bot,
+            list_telegram_bot_chats,
+            set_telegram_chat_state,
+            list_telegram_recent_chains,
+            add_telegram_bot_thread,
             link_item_run,
             unlink_item_run,
             list_item_runs,

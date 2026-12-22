@@ -39,6 +39,7 @@ import SlackSidebar from '@/components/slack/SlackSidebar.vue'
 import SlackThreadPane from '@/components/slack/SlackThreadPane.vue'
 import SlackAddDialog from '@/components/slack/SlackAddDialog.vue'
 import TelegramImportPanel from '@/components/slack/TelegramImportPanel.vue'
+import TelegramBotThreadAdd from '@/components/slack/TelegramBotThreadAdd.vue'
 import { useSlackText } from '@/components/slack/useSlackText'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
@@ -387,9 +388,15 @@ function openTelegram(chatKey: string | null = null) {
   tgOpen.value = true
 }
 
+// Add from a Telegram bot's buffer (a link or a recent chain).
+const tgBotOpen = ref(false)
+
 function onAdd(action: AddAction) {
   if (action === 'telegramImport') openTelegram()
-  else openAdd()
+  else if (action === 'telegramBot') {
+    addProjectId.value = projectFilter.value && projectFilter.value !== NO_PROJECT ? projectFilter.value : null
+    tgBotOpen.value = true
+  } else openAdd()
 }
 
 async function onImported(results: AddSlackThreadResult[]) {
@@ -400,6 +407,7 @@ async function onImported(results: AddSlackThreadResult[]) {
 
 async function onAdded(res: AddSlackThreadResult) {
   addOpen.value = false
+  tgBotOpen.value = false
   if (res.status === 'existing') toast.info(t('slackThread.add.existing'))
   else toast.success(t('slackThread.add.added'))
   await onShown(res.id)
@@ -605,6 +613,9 @@ onBeforeUnmount(() => {
     />
     <Modal :open="tgOpen" :title="t('slackThread.telegram.import')" size="md" @close="tgOpen = false">
       <TelegramImportPanel v-if="tgOpen" :project-id="addProjectId" :preselect="tgChat" @done="onImported" />
+    </Modal>
+    <Modal :open="tgBotOpen" :title="t('slackThread.telegram.fromBot')" size="md" @close="tgBotOpen = false">
+      <TelegramBotThreadAdd v-if="tgBotOpen" :project-id="addProjectId" @added="onAdded" />
     </Modal>
   </div>
 </template>

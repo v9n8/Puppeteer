@@ -430,11 +430,12 @@ pub(in crate::slack_threads) async fn import_planned(
     Ok(out)
 }
 
-/// Imported chats: Telegram threads grouped by chat, newest import first.
+/// Imported chats: Telegram threads grouped by chat, newest import first. A
+/// thread a bot feeds (`thread_url` set) is listed under its bot instead.
 pub async fn list_chats(db: &Db) -> Result<Vec<TelegramImportChat>, CodedError> {
     let rows: Vec<(Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT channel_id, workspace, fetched_at FROM slack_threads \
-         WHERE source = 'telegram' ORDER BY updated_at ASC",
+         WHERE source = 'telegram' AND thread_url IS NULL ORDER BY updated_at ASC",
     )
     .fetch_all(db)
     .await

@@ -9,7 +9,8 @@
   "types": {
     "slack": "Slack",
     "telegramImport": "Telegram (nhập file)",
-    "telegram": "Telegram"
+    "telegram": "Telegram",
+    "telegramBot": "Telegram Bot"
   },
   "slack": {
     "source": "Token lấy từ MCP server \"{name}\"",
@@ -29,5 +30,24 @@
     "noThreads": "Chat này không còn thread nào.",
     "importHelp": "Thread Telegram lấy từ bản export JSON của Telegram Desktop. Nhập bản export mới hơn của chat này để cập nhật."
   },
-  "translateDefault": "{source}: dịch thread mới của nguồn này"
+  "translateDefault": "{source}: dịch thread mới của nguồn này",
+  "telegramBot": {
+    "tokenLabel": "Bot token (từ BotFather)",
+    "add": "Thêm bot",
+    "privacyHint": "Bot chỉ thấy tin từ lúc được add vào group. Để bot đọc mọi tin: BotFather › /setprivacy › Disable, hoặc cho bot làm admin.",
+    "pending": "Chờ duyệt",
+    "watch": "Theo dõi",
+    "unwatch": "Bỏ theo dõi",
+    "ignore": "Bỏ qua",
+    "counts": "{watched} đang theo dõi · {pending} chờ duyệt",
+    "lastReceived": "Tin cuối: {time}",
+    "noMessageYet": "Chưa có tin",
+    "noChats": "Chưa có chat. Hãy add bot vào group rồi gửi một tin ở đó.",
+    "left": "Bot không còn trong chat này.",
+    "gapWarning": "App đã tắt quá 24 giờ: có thể thiếu tin trong khoảng đó.",
+    "noToken": "Chưa có token",
+    "remove": "Xoá bot",
+    "removeConfirm": "Xoá {'@'}{name}? Puppeteer ngừng nhận tin của bot và xoá token. Các thread đã thêm vẫn giữ lại.",
+    "pendingFull": "Đã có 100 group chờ duyệt: group mới chưa hiện cho tới khi bạn theo dõi hoặc bỏ qua bớt."
+  }
 }

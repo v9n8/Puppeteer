@@ -620,7 +620,8 @@
       "archivedSessions": "Session đã lưu trữ",
       "slackThreads": "Slack thread",
       "projects": "Project",
-      "worktreeScripts": "Script worktree"
+      "worktreeScripts": "Script worktree",
+      "channelBots": "Bot kênh chat"
     }
   },
   "connections": {

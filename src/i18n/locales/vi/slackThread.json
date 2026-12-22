@@ -77,7 +77,15 @@
     "telegram_read_failed": "Không đọc được file.",
     "telegram_file_changed": "File đã thay đổi từ lúc mở. Hãy chọn lại.",
     "reimport_required": "Nhập lại file để cập nhật.",
-    "unknown": "Lỗi: {detail}"
+    "unknown": "Lỗi: {detail}",
+    "telegram_bot_conflict": "Bot đang được dùng ở nơi khác (webhook hoặc app khác).",
+    "telegram_invalid_token": "Bot token không hợp lệ hoặc đã bị thu hồi. Hãy dán token mới từ BotFather.",
+    "telegram_network": "Lỗi mạng khi gọi Telegram. Kiểm tra kết nối rồi thử lại.",
+    "secret_store_unavailable": "{detail} tạm thời không dùng được nên chưa đọc hoặc lưu được bot token.",
+    "telegram_invalid_link": "Link không hợp lệ. Cần dạng https://t.me/c/<chat>/<message> hoặc https://t.me/<group>/<message>.",
+    "telegram_chat_not_watched": "Chưa có bot nào theo dõi chat này. Hãy add bot vào chat rồi bấm Theo dõi trong Cài đặt › Kênh trao đổi.",
+    "telegram_message_not_found": "Bot chưa nhận tin này (gửi trước lúc theo dõi chat, hoặc cũ hơn 30 ngày).",
+    "telegram_no_token": "Bot này chưa có token. Hãy thêm lại bot bằng token từ BotFather (Thêm kênh › Telegram Bot): các group đang theo dõi vẫn được giữ."
   },
   "warnings": {
     "files_scope": "Token thiếu quyền files:read nên không tải được tệp; bấm vào tệp để mở trên Slack.",
@@ -85,7 +93,8 @@
     "users_scope": "Token thiếu quyền users:read nên một số tên người dùng hiển thị dạng mã.",
     "channel_name_unavailable": "Token thiếu quyền channels:read / groups:read nên không lấy được tên kênh.",
     "translate_partial": "Một số tin nhắn chưa dịch được — đang hiển thị bản gốc.",
-    "truncated": "Thread quá dài: chỉ lấy 1000 tin nhắn đầu tiên."
+    "truncated": "Thread quá dài: chỉ lấy 1000 tin nhắn đầu tiên.",
+    "telegram_not_watched": "Không còn bot theo dõi chat này nên thread không cập nhật nữa."
   },
   "header": {
     "showOriginal": "Xem bản gốc",
@@ -196,6 +205,9 @@
     "noChains": "Chat này không có chuỗi trả lời.",
     "noChats": "File này không có chat nào có tin nhắn.",
     "reading": "Đang đọc file…",
-    "imported": "Đã nhập {n} thread"
+    "imported": "Đã nhập {n} thread",
+    "fromBot": "Thêm từ Telegram bot",
+    "recentChains": "Chuỗi trả lời gần đây",
+    "linkHint": "Dán link tin nhắn Telegram (t.me/…) của chat mà bot đang theo dõi."
   }
 }

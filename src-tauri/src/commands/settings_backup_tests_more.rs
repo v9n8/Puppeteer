@@ -900,3 +900,17 @@ async fn telegram_threads_round_trip_and_accept_reimport() {
     assert_eq!(rows, 1);
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn bot_tokens_travel_only_in_the_sealed_part() {
+    let mut payload = SecretPayload::default();
+    payload.bots.telegram_bots.insert("123456".into(), "123456:TEST-token-one".into());
+    let sealed = seal(&payload, "password1").unwrap();
+    assert!(!serde_json::to_string(&sealed).unwrap().contains("TEST-token-one"));
+    let opened = open_sealed(&sealed, "password1").unwrap();
+    assert_eq!(opened.bots.telegram_bots["123456"], "123456:TEST-token-one");
+    // An older backup without the field reads as no bots.
+    let bundle = settings_bundle(BTreeMap::new());
+    assert!(bundle.bots.telegram_bots.is_empty());
+    assert!(serde_json::to_value(&bundle).unwrap()["bots"]["telegramBots"].is_array());
+}

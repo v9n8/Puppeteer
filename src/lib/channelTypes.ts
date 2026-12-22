@@ -64,6 +64,17 @@ export const CHANNEL_TYPES = [
     validateCommand: '',
     consumers: ['threads'],
   },
+  {
+    id: 'telegramBot',
+    labelKey: 'channels.types.telegramBot',
+    icon: Send,
+    source: 'telegram',
+    feature: 'integrations.telegram',
+    kind: 'service',
+    listCommand: 'list_telegram_bots',
+    validateCommand: 'validate_telegram_bot',
+    consumers: ['threads'],
+  },
 ] as const satisfies readonly ChannelType[]
 
 export type ChannelTypeId = (typeof CHANNEL_TYPES)[number]['id']
@@ -101,16 +112,41 @@ export interface ImportChatLike {
   lastImportAt: string | null
 }
 
-/** Sources of each type, as their list commands return them. */
-export type ChannelSources = Partial<Record<ChannelTypeId, readonly (ChannelSourceLike | ImportChatLike)[]>>
+/** A bot as `list_telegram_bots` returns it (no token, ever). */
+export interface BotSourceLike {
+  id: string
+  username: string
+  hasToken: boolean
+  /** The OS store could not be read: not "no token", and Validate stays available. */
+  tokenUnreadable: boolean
+  /** The store's name on this OS: the `{detail}` of store errors. */
+  storeName: string
+  stopped: boolean
+  watched: number
+  pending: number
+  /** The pending-chat cap is reached: new groups are not listed until some are watched or ignored. */
+  pendingFull: boolean
+  lastUpdateAt: string | null
+  lastError: string | null
+}
 
-function isImportChat(src: ChannelSourceLike | ImportChatLike): src is ImportChatLike {
+export type AnySource = ChannelSourceLike | ImportChatLike | BotSourceLike
+
+/** Sources of each type, as their list commands return them. */
+export type ChannelSources = Partial<Record<ChannelTypeId, readonly AnySource[]>>
+
+function isImportChat(src: AnySource): src is ImportChatLike {
   return 'key' in src
 }
 
+function isBot(src: AnySource): src is BotSourceLike {
+  return 'username' in src
+}
+
 /** The id of a source in its type's list (a row's `id`). */
-export function sourceKey(src: ChannelSourceLike | ImportChatLike): string {
-  return isImportChat(src) ? src.key : src.serverId
+export function sourceKey(src: AnySource): string {
+  if (isImportChat(src)) return src.key
+  return isBot(src) ? src.id : src.serverId
 }
 
 /**
@@ -131,6 +167,8 @@ export interface ChannelRow {
   /** Import types: threads imported from the chat and when it was last imported. */
   threadCount?: number
   lastImportAt?: string | null
+  /** Bot types: chats watched / waiting, the last message received, the last poll error code. */
+  bot?: Pick<BotSourceLike, 'watched' | 'pending' | 'pendingFull' | 'lastUpdateAt' | 'lastError' | 'tokenUnreadable' | 'storeName'>
 }
 
 function status(s: ChannelSourceLike): ChannelStatus {
@@ -146,6 +184,16 @@ export function buildChannelRows(types: readonly ChannelType[], sources: Channel
       return {
         type, id: src.key, label: src.name, team: null, projects: [], allProjects: false, status: 'ready',
         threadCount: src.threadCount, lastImportAt: src.lastImportAt,
+      }
+    }
+    if (isBot(src)) {
+      return {
+        type, id: src.id, label: `@${src.username}`, team: null, projects: [], allProjects: false,
+        status: src.hasToken || src.tokenUnreadable ? 'ready' : 'noToken',
+        bot: {
+          watched: src.watched, pending: src.pending, pendingFull: src.pendingFull, lastUpdateAt: src.lastUpdateAt,
+          lastError: src.lastError, tokenUnreadable: src.tokenUnreadable, storeName: src.storeName,
+        },
       }
     }
     return {

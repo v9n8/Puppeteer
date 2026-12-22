@@ -13,7 +13,22 @@
 //! - `markdown`: message parts → escaped mrkdwn (pure)
 //! - `import`: inspect / import / Channels list
 //! - `source`: the job's Telegram arm, refresh and restart rules
+//!
+//! A bot the user adds (Bot API, read only) feeds threads live instead:
+//! - `bot_api`: the client (`getMe`, `getUpdates` only); `bot_tokens`: the token store
+//! - `bot_poll`: one long-poll loop per bot while the app runs and the prop is on
+//! - `bot_message`, `bot_store`: updates → the chats and the 30-day buffer
+//! - `bot_threads`: buffer → threads (add by link / pick, refresh); `bot_link`: `t.me` links
+//! - `bots`: add / validate / remove / watch, behind the commands
 
+pub mod bot_api;
+pub mod bot_link;
+pub mod bot_message;
+pub mod bot_poll;
+pub mod bot_store;
+pub mod bot_threads;
+pub mod bot_tokens;
+pub mod bots;
 pub mod export;
 pub mod import;
 pub mod markdown;
@@ -29,6 +44,18 @@ pub const TELEGRAM_READ_FAILED: &str = "telegram_read_failed";
 pub const TELEGRAM_FILE_CHANGED: &str = "telegram_file_changed";
 /// A Telegram thread is updated by importing the file again.
 pub const REIMPORT_REQUIRED: &str = "reimport_required";
+
+pub const TELEGRAM_INVALID_TOKEN: &str = "telegram_invalid_token";
+pub const TELEGRAM_NETWORK: &str = "telegram_network";
+pub const TELEGRAM_BOT_CONFLICT: &str = "telegram_bot_conflict";
+pub const TELEGRAM_INVALID_LINK: &str = "telegram_invalid_link";
+pub const TELEGRAM_CHAT_NOT_WATCHED: &str = "telegram_chat_not_watched";
+pub const TELEGRAM_MESSAGE_NOT_FOUND: &str = "telegram_message_not_found";
+/// Warning of a bot-fed thread whose chat no bot watches any more.
+pub const TELEGRAM_NOT_WATCHED: &str = "telegram_not_watched";
+/// The OS secret store refused a token write (detail: the store's name).
+pub const SECRET_STORE_UNAVAILABLE: &str = "secret_store_unavailable";
+pub const NO_TOKEN: &str = "telegram_no_token";
 
 /// Channel key of a chat (`tg:<peer>`) or of one of its forum topics.
 pub fn channel_key(peer: &str, topic: Option<i64>) -> String {
@@ -47,3 +74,7 @@ pub fn chat_key(channel_id: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) mod bot_tests;
+#[cfg(test)]
+mod bot_unit_tests;

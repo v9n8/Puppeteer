@@ -77,7 +77,15 @@
     "telegram_read_failed": "Could not read the file.",
     "telegram_file_changed": "The file changed since it was opened. Choose it again.",
     "reimport_required": "Import the file again to update.",
-    "unknown": "Error: {detail}"
+    "unknown": "Error: {detail}",
+    "telegram_bot_conflict": "The bot is in use elsewhere (a webhook or another app).",
+    "telegram_invalid_token": "The bot token is invalid or was revoked. Paste a new token from BotFather.",
+    "telegram_network": "Network error while calling Telegram. Check the connection and try again.",
+    "secret_store_unavailable": "{detail} is not available right now, so the bot token could not be read or saved.",
+    "telegram_invalid_link": "Invalid link. Expected https://t.me/c/<chat>/<message> or https://t.me/<group>/<message>.",
+    "telegram_chat_not_watched": "No bot is watching this chat. Add a bot to it and click Watch in Settings › Channels.",
+    "telegram_message_not_found": "The bot has not received this message (sent before the chat was watched, or older than 30 days).",
+    "telegram_no_token": "No token is stored for this bot. Add the bot again with its BotFather token (Add channel › Telegram Bot): its watched groups are kept."
   },
   "warnings": {
     "files_scope": "The token lacks files:read, so files were not downloaded; click a file to open it in Slack.",
@@ -85,7 +93,8 @@
     "users_scope": "The token lacks users:read, so some user names show as ids.",
     "channel_name_unavailable": "The token lacks channels:read / groups:read, so the channel name is unavailable.",
     "translate_partial": "Some messages could not be translated — showing the original.",
-    "truncated": "Thread too long: only the first 1000 messages were fetched."
+    "truncated": "Thread too long: only the first 1000 messages were fetched.",
+    "telegram_not_watched": "No bot is watching this chat, so the thread no longer updates."
   },
   "header": {
     "showOriginal": "Show original",
@@ -196,6 +205,9 @@
     "noChains": "No reply chains in this chat.",
     "noChats": "No chat with messages in this file.",
     "reading": "Reading the file…",
-    "imported": "Imported {n} thread | Imported {n} threads"
+    "imported": "Imported {n} thread | Imported {n} threads",
+    "fromBot": "Add from a Telegram bot",
+    "recentChains": "Recent reply chains",
+    "linkHint": "Paste a Telegram message link (t.me/…) from a chat the bot watches."
   }
 }

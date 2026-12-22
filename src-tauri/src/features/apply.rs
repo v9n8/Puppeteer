@@ -26,6 +26,7 @@ const HOOKS: &[Hook] = &[
     crate::remote::on_features_changed,
     crate::conductor::on_features_changed,
     crate::slack_threads::on_features_changed,
+    crate::slack_threads::telegram::bot_poll::on_features_changed,
     crate::commands::secret_vault::on_features_changed,
     crate::schedules::runner::on_features_changed,
     crate::commands::library_feature_sync::on_features_changed,

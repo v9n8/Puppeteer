@@ -9,7 +9,8 @@
   "types": {
     "slack": "Slack",
     "telegramImport": "Telegram (import)",
-    "telegram": "Telegram"
+    "telegram": "Telegram",
+    "telegramBot": "Telegram Bot"
   },
   "slack": {
     "source": "Token from MCP server \"{name}\"",
@@ -29,5 +30,24 @@
     "noThreads": "No thread of this chat is left.",
     "importHelp": "Telegram threads come from a JSON export of Telegram Desktop. Import the newer export of this chat to update them."
   },
-  "translateDefault": "{source}: translate new threads from this source"
+  "translateDefault": "{source}: translate new threads from this source",
+  "telegramBot": {
+    "tokenLabel": "Bot token (from BotFather)",
+    "add": "Add bot",
+    "privacyHint": "The bot only sees messages sent after it joined. To let it read every message: BotFather › /setprivacy › Disable, or make the bot an admin.",
+    "pending": "Waiting for approval",
+    "watch": "Watch",
+    "unwatch": "Stop watching",
+    "ignore": "Ignore",
+    "counts": "{watched} watched · {pending} waiting",
+    "lastReceived": "Last message: {time}",
+    "noMessageYet": "No message yet",
+    "noChats": "No chats yet. Add the bot to a group, then send a message there.",
+    "left": "The bot is no longer in this chat.",
+    "gapWarning": "The app was off for more than 24 hours: messages from that time may be missing.",
+    "noToken": "No token",
+    "remove": "Remove bot",
+    "removeConfirm": "Remove {'@'}{name}? Puppeteer stops receiving its messages and deletes its token. Threads already added stay.",
+    "pendingFull": "100 groups are waiting: new groups are not listed until you watch or ignore some."
+  }
 }

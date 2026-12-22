@@ -36,19 +36,41 @@ fn reimport_required() -> CodedError {
     CodedError::new(REIMPORT_REQUIRED, "import the Telegram export again to update this thread")
 }
 
-/// The thread the import handed over for this job; `None` when there is none
-/// but the newest import is stored (nothing new: translate only).
+/// The thread the import handed over for this job, else (a bot-fed row) the
+/// bot's buffer; `None` when there is none but the newest import is stored, or
+/// no bot watches a bot-fed row's chat any more (nothing new: translate only).
 pub(in crate::slack_threads) async fn fetch(
-    job: &Job<'_>,
+    job: &mut Job<'_>,
 ) -> Result<Option<(FetchedThread, Box<dyn LateSteps>)>, Fail> {
-    if let Some(fetched) = job.ctx.imports.take(&job.id) {
+    type Row = (Option<String>, Option<String>, Option<String>, bool);
+    let (bot_url, channel_id, thread_ts, stored): Row =
+        sqlx::query_as(&format!("SELECT thread_url, channel_id, thread_ts, {STORED} FROM slack_threads WHERE id = ?"))
+            .bind(&job.id)
+            .fetch_optional(job.db())
+            .await?
+            .ok_or(Fail::Deleted)?;
+    if let Some(mut fetched) = job.ctx.imports.take(&job.id) {
+        // A file imported into a bot-fed thread keeps it bot-fed.
+        if let Some(url) = bot_url {
+            fetched.link.canonical_url = url;
+            fetched.link.host = "t.me".into();
+        }
         return Ok(Some((fetched, Box::new(ImportSteps))));
     }
-    let stored: bool = sqlx::query_scalar(&format!("SELECT {STORED} FROM slack_threads WHERE id = ?"))
-        .bind(&job.id)
-        .fetch_optional(job.db())
-        .await?
-        .ok_or(Fail::Deleted)?;
+    if bot_url.is_some() {
+        let key = channel_id.as_deref().zip(thread_ts.as_deref());
+        let found = match key {
+            Some((ch, ts)) => super::bot_threads::from_buffer(job.db(), &job.id, ch, ts).await?,
+            None => None,
+        };
+        return match found {
+            Some(fetched) => Ok(Some((fetched, Box::new(ImportSteps)))),
+            None => {
+                job.warn(super::TELEGRAM_NOT_WATCHED);
+                Ok(None)
+            }
+        };
+    }
     if stored {
         Ok(None)
     } else {
@@ -57,9 +79,11 @@ pub(in crate::slack_threads) async fn fetch(
 }
 
 /// A refresh of a thread with nothing to fetch asks for the file again (no
-/// status change, nothing queued).
+/// status change, nothing queued); a bot-fed one (`thread_url` set) reads the
+/// bot's buffer.
 pub fn refresh_gate(summary: &SlackThreadSummary) -> Result<(), CodedError> {
     match summary.source.as_str() {
+        "telegram" if summary.thread_url.is_some() => Ok(()),
         "telegram" => Err(reimport_required()),
         _ => Ok(()),
     }

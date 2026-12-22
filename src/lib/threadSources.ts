@@ -36,12 +36,12 @@ export function sourceIcon(source: ThreadSource): (typeof CHANNEL_TYPES)[number]
   return CHANNEL_TYPES.find((t) => t.source === source)?.icon ?? null
 }
 
-/** What the Threads screen's Add offers: a Slack link, a Telegram export, by enabled source. */
-export type AddAction = 'slackLink' | 'telegramImport'
+/** What the Threads screen's Add offers: a Slack link, a Telegram export or bot, by enabled source. */
+export type AddAction = 'slackLink' | 'telegramImport' | 'telegramBot'
 
 export function addActions(sources: readonly ThreadSource[]): AddAction[] {
   const out: AddAction[] = []
   if (sources.includes('slack')) out.push('slackLink')
-  if (sources.includes('telegram')) out.push('telegramImport')
+  if (sources.includes('telegram')) out.push('telegramImport', 'telegramBot')
   return out
 }

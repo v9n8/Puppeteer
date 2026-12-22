@@ -608,6 +608,8 @@ mod source_gates;
 mod partial_fetch;
 mod optional_translate;
 mod telegram_import;
+mod telegram_bot;
+mod telegram_bot_more;
 
 #[path = "../dm_tests.rs"]
 mod dm_tests;

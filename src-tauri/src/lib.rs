@@ -281,6 +281,9 @@ pub fn run() {
                 slack_translate,
             );
             app.manage(slack_state.clone());
+            // Telegram bots: one long-poll loop per bot while integrations.telegram is on.
+            app.manage(slack_threads::telegram::bot_poll::TelegramBotsState::for_app());
+            slack_threads::telegram::bot_poll::start(app.handle().clone());
             {
                 let slack_state = slack_state.clone();
                 tauri::async_runtime::spawn({

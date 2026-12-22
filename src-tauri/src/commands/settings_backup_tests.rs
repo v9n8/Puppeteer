@@ -557,6 +557,7 @@ async fn slack_threads_round_trip_and_merge_by_key() {
         session_flags: Default::default(),
         worktree_scripts: Default::default(),
         archived_runs: vec![],
+        bots: Default::default(),
         home_dir: None,
         secrets: None,
     };
