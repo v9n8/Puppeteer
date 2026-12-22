@@ -8,13 +8,13 @@
 //! ([`LOCK`], shared with the auto-clean and the Storage tab).
 
 use super::clean::{tree, Member};
-use super::session_list::{Query, SessionListFilter};
+use super::session_list::{kept_reason, workers, Query, SessionListFilter};
 use super::sessions;
 use crate::db::Db;
 use crate::storage_cleanup::commands::{context, BUSY};
 use crate::storage_cleanup::{Ctx, DEFAULT_DAYS, LOCK};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use tauri::{AppHandle, State};
 use tokio::sync::Mutex;
 
@@ -22,10 +22,12 @@ use tokio::sync::Mutex;
 pub const NO_SESSIONS: &str = "no_sessions";
 
 /// What to move: the picked ids, or every session matching the filter now.
+/// Both carry the filter the list was read with: a conductor goes only when
+/// every worker it takes along matches it.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "mode", rename_all = "snake_case")]
 pub enum SessionTarget {
-    Ids { ids: Vec<String> },
+    Ids { ids: Vec<String>, filter: SessionListFilter },
     Filter { filter: SessionListFilter },
 }
 
@@ -33,7 +35,10 @@ pub enum SessionTarget {
 pub struct SessionTrashOutcome {
     /// Runs moved to the Trash, workers taken along included.
     pub moved: u64,
-    /// Picked runs the keep rule holds now.
+    /// Picked runs the check at the move holds: the keep rule, or a worker
+    /// outside the filter. Picked means selectable when picked, in both modes:
+    /// by ids, when the list was read; by filter, when the action runs, so a
+    /// match already kept then is not picked and not counted here.
     pub kept: u64,
     /// Picked runs that could not move (active, or no longer in History).
     pub failed: u64,
@@ -56,18 +61,29 @@ pub async fn trash_storage_sessions(app: AppHandle, db: State<'_, Db>, target: S
 }
 
 pub(super) async fn trash(lock: &Mutex<()>, ctx: &Ctx, target: &SessionTarget) -> Result<SessionTrashOutcome, String> {
-    let picked = match target {
-        SessionTarget::Ids { ids } if ids.is_empty() => return Err(NO_SESSIONS.into()),
-        SessionTarget::Ids { ids } => Picked::Ids(ids),
-        SessionTarget::Filter { filter } => Picked::Matching(Query::parse(filter)?),
+    let (picked, filter) = match target {
+        SessionTarget::Ids { ids, .. } if ids.is_empty() => return Err(NO_SESSIONS.into()),
+        SessionTarget::Ids { ids, filter } => (Some(ids), filter),
+        SessionTarget::Filter { filter } => (None, filter),
     };
+    let query = Query::parse(filter)?;
     let Ok(_held) = lock.try_lock() else {
         return Err(BUSY.into());
     };
+    let loaded = sessions::load(&ctx.db).await?;
+    let workers = workers(&loaded);
     let ids: Vec<String> = match picked {
-        Picked::Ids(ids) => ids.to_vec(),
-        Picked::Matching(query) => sessions::load(&ctx.db).await?.runs.into_iter().filter(|r| query.matches(r)).map(|r| r.id).collect(),
+        // Once each: an id sent twice is one pick.
+        Some(ids) => {
+            let mut seen = HashSet::new();
+            ids.iter().filter(|id| seen.insert(id.as_str())).cloned().collect()
+        }
+        // Only the matches the list would offer now (see `kept`).
+        None => loaded.runs.iter().filter(|r| query.matches(r) && kept_reason(r, &query, &workers).is_none()).map(|r| r.id.clone()).collect(),
     };
+    let shown: HashMap<&str, bool> = loaded.runs.iter().map(|r| (r.id.as_str(), query.matches(r))).collect();
+    // A run `load` did not see (started since) is outside the filter.
+    let in_filter = |id: &str| shown.get(id).copied().unwrap_or(false);
     let now = chrono::Utc::now().to_rfc3339();
     let mut outcome = SessionTrashOutcome::default();
     let mut moved: HashSet<String> = HashSet::new();
@@ -76,7 +92,7 @@ pub(super) async fn trash(lock: &Mutex<()>, ctx: &Ctx, target: &SessionTarget) -
         if moved.contains(id) {
             continue;
         }
-        match check(ctx, id).await {
+        match check(ctx, id, &in_filter).await {
             Check::Goes => {}
             Check::Kept => {
                 outcome.kept += 1;
@@ -107,22 +123,18 @@ pub(super) async fn trash(lock: &Mutex<()>, ctx: &Ctx, target: &SessionTarget) -
     Ok(outcome)
 }
 
-enum Picked<'a> {
-    Ids(&'a [String]),
-    /// Every session matching the filter when the action runs.
-    Matching(Query),
-}
-
 enum Check {
     Goes,
-    /// A member of the tree is running, pinned, protected or archived now.
+    /// A member of the tree is running, pinned, protected or archived now,
+    /// or a worker it would take along is outside the filter.
     Kept,
     /// Not in History any more, or its project is in the Trash.
     Gone(String),
 }
 
-/// The keep rule for `id` and every run `trash_run_tree(id)` would move, as it is now.
-async fn check(ctx: &Ctx, id: &str) -> Check {
+/// The keep rule for `id` and every run `trash_run_tree(id)` would move, as it
+/// is now; `in_filter` says whether a worker is one the list shows.
+async fn check(ctx: &Ctx, id: &str, in_filter: &impl Fn(&str) -> bool) -> Check {
     let members: Vec<Member> = match tree(&ctx.db, id).await {
         Ok(members) => members,
         Err(error) => return Check::Gone(error),
@@ -133,7 +145,7 @@ async fn check(ctx: &Ctx, id: &str) -> Check {
     if members.iter().any(|m| m.project_trashed) {
         return Check::Gone("its project is in the Trash".into());
     }
-    if members.iter().any(|m| m.kept_reason.is_some()) {
+    if members.iter().any(|m| m.kept_reason.is_some() || (m.id != id && !in_filter(&m.id))) {
         return Check::Kept;
     }
     Check::Goes

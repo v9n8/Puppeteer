@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   DEFAULT_SORT, PAGE_SIZE, SORTS, emptySelection, hasMirrored, listKey, pageCount, pageSelectState, selectAll,
-  selectableOnPage, selectionCount, sessionFilter, sortOf, toggleRow, togglePage, trashTarget,
+  canMove, selectableOnPage, selectionCount, sessionFilter, sortOf, toggleRow, togglePage, trashTarget,
 } from '../sessionList.ts'
 
 const row = (id, extra = {}) => ({
@@ -73,12 +73,26 @@ test('"all matching the filter" counts N − K from the backend, on every page',
   assert.equal(selectionCount(sel, null), 0, 'no page read yet')
 })
 
-test('trashTarget: the picked ids, or the filter resolved by the backend', () => {
+test('trashTarget: the picked ids, or the filter resolved by the backend; both carry the filter', () => {
   const filter = { engine: null, project_id: 'p1', from: null, to: null, run_type: null, search: null }
   assert.equal(trashTarget(emptySelection(), filter), null)
   const sel = togglePage(rows, emptySelection())
-  assert.deepEqual(trashTarget(sel, filter), { mode: 'ids', ids: ['a', 'c'] })
+  // The backend keeps a picked conductor whose workers this filter does not show.
+  assert.deepEqual(trashTarget(sel, filter), { mode: 'ids', ids: ['a', 'c'], filter })
   assert.deepEqual(trashTarget(selectAll(), filter), { mode: 'filter', filter })
+})
+
+test('canMove: not while the search box holds a search the list has not read yet', () => {
+  const ready = { picked: 3, loading: false, acting: false, listed: true, search: 'foo', searched: 'foo' }
+  assert.equal(canMove(ready), true)
+  assert.equal(canMove({ ...ready, search: 'foo ', searched: 'foo' }), true, 'trimmed, as the filter is')
+  // "Every match" typed over: the old filter would go while the box shows "foob".
+  assert.equal(canMove({ ...ready, search: 'foob' }), false)
+  assert.equal(canMove({ ...ready, search: '', searched: 'foo' }), false, 'cleared, not read yet')
+  assert.equal(canMove({ ...ready, loading: true }), false)
+  assert.equal(canMove({ ...ready, acting: true }), false)
+  assert.equal(canMove({ ...ready, listed: false }), false)
+  assert.equal(canMove({ ...ready, picked: 0 }), false)
 })
 
 test('hasMirrored: a picked mirrored row, or a mirrored match in "all" mode', () => {

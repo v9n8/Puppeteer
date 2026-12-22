@@ -3,7 +3,8 @@
 // would remove, filtered, sorted and paged by the backend. Pick rows (or every
 // match of the filter) and move them to the Trash; the backend checks the keep
 // rule again when they go, so a Session pinned or started meanwhile stays.
-// A project's "Manage sessions…" opens it with `projectId` set.
+// A project's "Manage sessions…" opens it with `projectId` set, and a new
+// `openKey` (lib/statsTab `sessionsOpenKey`) on each request.
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronLeft, ChevronRight, ListX, RefreshCw, Trash2 } from 'lucide-vue-next'
@@ -14,7 +15,7 @@ import { formatSize } from '@/lib/ipc/nativeCore'
 import { formatRunTimestamp } from '@/lib/runDisplay'
 import { BUCKET_SECTION_STARTS, TIME_BUCKETS, bucketWindow, keptReasons, type TimeBucket } from '@/lib/storageFilter'
 import {
-  DEFAULT_SORT, PAGE_SIZE, SORTS, emptySelection, hasMirrored, isPicked, listKey, pageCount, pageSelectState, selectAll,
+  DEFAULT_SORT, PAGE_SIZE, SORTS, canMove, emptySelection, hasMirrored, isPicked, listKey, pageCount, pageSelectState, selectAll,
   selectableOnPage, selectionCount, sessionFilter, sortOf, toggleRow, togglePage, trashTarget,
   type Selection, type SessionControls, type SessionListFilter, type SessionPage, type SessionRow, type SortId,
 } from '@/lib/sessionList'
@@ -25,7 +26,7 @@ import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 
-const props = defineProps<{ projectId?: string | null }>()
+const props = defineProps<{ projectId?: string | null; openKey?: string | null }>()
 
 const { t } = useI18n()
 const { confirm } = useConfirm()
@@ -92,6 +93,10 @@ const pageState = computed(() => pageSelectState(rows.value, selection.value))
 const pageHasSelectable = computed(() => selectableOnPage(rows.value).length > 0)
 const picked = computed(() => selectionCount(selection.value, result.value))
 const allMode = computed(() => selection.value.mode === 'all')
+const movable = computed(() => canMove({
+  picked: picked.value, loading: loading.value, acting: acting.value, listed: !!shown.value,
+  search: search.value, searched: searched.value,
+}))
 
 async function load() {
   if (!local) return
@@ -123,7 +128,8 @@ async function load() {
   }
 }
 
-watch(() => props.projectId, (id) => { if (id) projectId.value = id })
+// Every request, the same project again too: the filter may have been changed by hand since.
+watch(() => props.openKey, () => { if (props.projectId) projectId.value = props.projectId })
 watch(search, (text) => {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(() => { searched.value = text }, 300)
@@ -160,7 +166,7 @@ function reasonText(reason: string | null): string {
 async function moveToTrash() {
   const page = result.value
   const filter = shown.value
-  if (!page || !filter || loading.value || acting.value) return
+  if (!page || !filter || !movable.value) return
   const sel = selection.value
   const target = trashTarget(sel, filter)
   if (!target) return
@@ -173,7 +179,8 @@ async function moveToTrash() {
     confirmLabel: t('stats.sessions.confirm.confirm'),
     variant: 'destructive',
   })
-  if (!ok) return
+  // The list changed behind the dialog: what was confirmed is not on screen any more.
+  if (!ok || selection.value !== sel || shown.value !== filter) return
   acting.value = true
   try {
     const outcome = await trashStorageSessions(target)
@@ -235,7 +242,7 @@ onUnmounted(() => {
           <InfoTip :text="t('stats.sessions.note')" />
         </h2>
         <div class="flex items-center gap-1">
-          <Button variant="outline" size="sm" :disabled="!picked || loading || acting || !shown" @click="moveToTrash">
+          <Button variant="outline" size="sm" :disabled="!movable" @click="moveToTrash">
             <Spinner v-if="acting" size="sm" />
             <Trash2 v-else class="h-3.5 w-3.5" />
             {{ acting ? t('stats.sessions.moving') : t('stats.sessions.moveToTrash') }}

@@ -35,7 +35,7 @@ pub(super) struct SessionRun {
     transcript_path: Option<String>,
     session_cwd: Option<String>,
     input_path: Option<String>,
-    conductor_run_id: Option<String>,
+    pub(super) conductor_run_id: Option<String>,
     /// Last activity, with the fallbacks the History list uses.
     pub(super) active_at: Option<String>,
     pub(super) kept_reason: Option<String>,

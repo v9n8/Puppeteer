@@ -26,7 +26,7 @@ import SessionsTab from '@/components/stats/SessionsTab.vue'
 import DetachButton from '@/components/app/DetachButton.vue'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import { STATS_PATH, STATS_WINDOW_OPEN_TAB, openStatsWindow, statsTarget } from '@/lib/statsWindow'
-import { statsOpenFromPayload, statsProjectFromQuery, statsTabFromQuery, statsTabPath, statsTabQuery, type StatsTab } from '@/lib/statsTab'
+import { sessionsOpenKey, statsOpenFromPayload, statsProjectFromQuery, statsTabFromQuery, statsTabPath, statsTabQuery, type StatsTab } from '@/lib/statsTab'
 import {
   Coins, DollarSign, Play, Repeat, RefreshCw, Trash2, Info, AlertTriangle, Gauge, Star,
 } from 'lucide-vue-next'
@@ -76,7 +76,10 @@ const tab = computed<StatsTab>(() => (props.windowed ? windowTab.value : statsTa
 const windowProject = ref<string | null>(
   props.windowed ? statsProjectFromQuery(new URLSearchParams(window.location.search).get('project')) : null,
 )
+// Counts the window's requests, so the same project asked again is a new one (sessionsOpenKey).
+const windowOpens = ref(0)
 const sessionsProject = computed(() => (props.windowed ? windowProject.value : statsProjectFromQuery(route.query.project)))
+const sessionsOpen = computed(() => sessionsOpenKey(sessionsProject.value, props.windowed ? windowOpens.value : route.query.open))
 const tabs = computed(() => [
   { id: 'usage' as const, label: t('stats.tabs.usage') },
   { id: 'storage' as const, label: t('stats.tabs.storage') },
@@ -183,7 +186,9 @@ onMounted(async () => {
       const open = statsOpenFromPayload(e.payload)
       if (!open) return
       windowTab.value = open.tab
-      if (open.tab === 'sessions') windowProject.value = open.project
+      if (open.tab !== 'sessions') return
+      windowProject.value = open.project
+      windowOpens.value++
     })
   }
   if (projectsStore.projects.length === 0) await projectsStore.fetchProjects()
@@ -503,7 +508,7 @@ async function doReset() {
       <!-- Storage and Sessions keep their scan across tab switches; each mounts on first visit, so Usage never waits for it. -->
       <KeepAlive>
         <StorageTab v-if="tab === 'storage'" />
-        <SessionsTab v-else-if="tab === 'sessions'" :project-id="sessionsProject" />
+        <SessionsTab v-else-if="tab === 'sessions'" :project-id="sessionsProject" :open-key="sessionsOpen" />
       </KeepAlive>
 
       <template v-if="tab === 'usage'">

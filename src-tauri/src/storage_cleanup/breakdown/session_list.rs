@@ -110,6 +110,29 @@ impl Query {
     }
 }
 
+/// The live workers of each conductor: what `trash_run_tree` takes along with it.
+pub(super) fn workers(sessions: &Sessions) -> HashMap<&str, Vec<&SessionRun>> {
+    let mut by_conductor: HashMap<&str, Vec<&SessionRun>> = HashMap::new();
+    for run in &sessions.runs {
+        if let Some(conductor) = run.conductor_run_id.as_deref().filter(|c| *c != run.id) {
+            by_conductor.entry(conductor).or_default().push(run);
+        }
+    }
+    by_conductor
+}
+
+/// Why `run` cannot be picked: the bulk keep rule (`run_keep`), or `tree` when
+/// moving it would take a worker the filter does not show. The Storage tab
+/// keeps such a tree the same way (`clean::trash_tree`), so neither place
+/// moves a session the user did not see.
+pub(super) fn kept_reason(run: &SessionRun, query: &Query, workers: &HashMap<&str, Vec<&SessionRun>>) -> Option<String> {
+    if run.kept_reason.is_some() {
+        return run.kept_reason.clone();
+    }
+    let outside = workers.get(run.id.as_str()).is_some_and(|ws| ws.iter().any(|w| !query.matches(w)));
+    outside.then(|| sessions::KEPT_TREE.to_string())
+}
+
 /// One page of the sessions matching `filter`. Local-only for Remote Control.
 #[tauri::command]
 pub async fn list_storage_sessions(
@@ -137,15 +160,18 @@ pub(super) async fn list(ctx: &Ctx, filter: &SessionListFilter, sort: SessionSor
     tokio::task::spawn_blocking(move || {
         let types: Vec<String> = loaded.runs.iter().map(|r| r.kind.clone()).collect::<BTreeSet<_>>().into_iter().collect();
         let matched: Vec<&SessionRun> = loaded.runs.iter().filter(|r| query.matches(r)).collect();
-        let selectable = matched.iter().filter(|r| r.kept_reason.is_none());
+        let workers = workers(&loaded);
+        let reasons: HashMap<&str, Option<String>> = matched.iter().map(|r| (r.id.as_str(), kept_reason(r, &query, &workers))).collect();
+        let selectable = matched.iter().filter(|r| reasons[r.id.as_str()].is_none());
         let (selectable_total, mirrored_selectable) = (selectable.clone().count() as u64, selectable.filter(|r| r.mirrored).count() as u64);
+        let to_row = |run: &SessionRun| row_of(run, reasons[run.id.as_str()].clone());
         let claude = claude_stores(home.as_ref(), &accounts);
         let sizer = Sizer { sessions: &loaded, app_data: &app_data, claude: &claude, codex: codex_roots(home.as_ref(), &codex_homes), rollouts: None };
         let (rows, page) = match sort.key {
             // Every match is sized before the cut: the largest may be on any page.
             SortKey::Size => {
                 let mut sizer = sizer;
-                let mut rows: Vec<SessionRow> = matched.iter().map(|r| row_of(r, 0)).collect();
+                let mut rows: Vec<SessionRow> = matched.iter().map(|r| to_row(r)).collect();
                 sizer.size(&matched, &mut rows);
                 sort_rows(&mut rows, sort);
                 let (page, range) = cut_page(rows.len(), page, page_size);
@@ -153,7 +179,7 @@ pub(super) async fn list(ctx: &Ctx, filter: &SessionListFilter, sort: SessionSor
             }
             // Only the page is sized.
             SortKey::Activity => {
-                let mut rows: Vec<SessionRow> = matched.iter().map(|r| row_of(r, 0)).collect();
+                let mut rows: Vec<SessionRow> = matched.iter().map(|r| to_row(r)).collect();
                 sort_rows(&mut rows, sort);
                 let (page, range) = cut_page(rows.len(), page, page_size);
                 let mut rows: Vec<SessionRow> = rows.drain(range).collect();
@@ -193,7 +219,8 @@ impl Sizer<'_> {
     }
 }
 
-fn row_of(run: &SessionRun, size_bytes: u64) -> SessionRow {
+/// The row of `run`, sized later.
+fn row_of(run: &SessionRun, kept_reason: Option<String>) -> SessionRow {
     SessionRow {
         id: run.id.clone(),
         title: run.title.clone(),
@@ -202,8 +229,8 @@ fn row_of(run: &SessionRun, size_bytes: u64) -> SessionRow {
         engine: run.engine.clone(),
         run_type: run.kind.clone(),
         active_at: run.active_at.clone(),
-        size_bytes,
-        kept_reason: run.kept_reason.clone(),
+        size_bytes: 0,
+        kept_reason,
         mirrored: run.mirrored,
     }
 }

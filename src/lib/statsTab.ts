@@ -27,9 +27,23 @@ export function statsProjectFromQuery(value: unknown): string | null {
   return typeof value === 'string' && value !== '' ? value : null
 }
 
-/** The Sessions tab filtered to `projectId` (a project's "Manage sessions…"). */
-export function statsSessionsPath(projectId: string): string {
-  return `/stats?tab=sessions&project=${encodeURIComponent(projectId)}`
+/**
+ * The Sessions tab filtered to `projectId` (a project's "Manage sessions…").
+ * `open` makes each link a new URL: the same project asked again after the
+ * filter was changed by hand is a navigation, so the filter is set again.
+ */
+export function statsSessionsPath(projectId: string, open: string = Date.now().toString(36)): string {
+  return `/stats?tab=sessions&project=${encodeURIComponent(projectId)}&open=${encodeURIComponent(open)}`
+}
+
+/**
+ * One "Manage sessions…" request: `project` asked by request `open` (the link's
+ * `?open=`, or the Stats window's count of requests). A new request for the
+ * same project is a new key, so the Sessions tab re-applies the filter. Null
+ * when no project is asked.
+ */
+export function sessionsOpenKey(project: string | null, open: unknown): string | null {
+  return project ? JSON.stringify([project, String(open ?? '')]) : null
 }
 
 /** What an open Stats window is told to show. */

@@ -54,7 +54,8 @@ export interface SessionPage {
   types: string[]
 }
 
-export type SessionTarget = { mode: 'ids'; ids: string[] } | { mode: 'filter'; filter: SessionListFilter }
+/** Both carry the filter the rows were read with: the backend keeps a conductor whose workers it does not match. */
+export type SessionTarget = { mode: 'ids'; ids: string[]; filter: SessionListFilter } | { mode: 'filter'; filter: SessionListFilter }
 
 export interface SessionTrashOutcome {
   moved: number
@@ -154,7 +155,27 @@ export function selectionCount(sel: Selection, page: Pick<SessionPage, 'selectab
 /** What "Move to Trash" sends; null with nothing picked. */
 export function trashTarget(sel: Selection, filter: SessionListFilter): SessionTarget | null {
   if (sel.mode === 'all') return { mode: 'filter', filter }
-  return sel.ids.size ? { mode: 'ids', ids: [...sel.ids.keys()] } : null
+  return sel.ids.size ? { mode: 'ids', ids: [...sel.ids.keys()], filter } : null
+}
+
+/** What "Move to Trash" waits on. `search` is the box, `searched` the search the list was asked for. */
+export interface MoveState {
+  picked: number
+  loading: boolean
+  acting: boolean
+  /** Rows on screen, with the filter they were read with. */
+  listed: boolean
+  search: string
+  searched: string
+}
+
+/**
+ * Whether "Move to Trash" may act: something picked, and the rows on screen are
+ * the filter's now. A search still in its debounce is a filter not read yet:
+ * "every match" would send the old one while the box shows the new one.
+ */
+export function canMove(s: MoveState): boolean {
+  return s.picked > 0 && !s.loading && !s.acting && s.listed && s.search.trim() === s.searched.trim()
 }
 
 /** Whether the confirm warns that purged sessions leave the CLI's resume list. */

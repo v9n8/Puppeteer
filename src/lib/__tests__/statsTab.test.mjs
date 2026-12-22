@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  statsOpenFromPayload, statsProjectFromQuery, statsSessionsPath, statsTabFromQuery, statsTabPath, statsTabQuery,
+  sessionsOpenKey, statsOpenFromPayload, statsProjectFromQuery, statsSessionsPath, statsTabFromQuery, statsTabPath, statsTabQuery,
 } from '../statsTab.ts'
 
 test('statsTabFromQuery: only a known tab name counts', () => {
@@ -36,14 +36,29 @@ test('the tab labels exist in en and vi', () => {
 })
 
 test('a project link opens the Sessions tab filtered to that project', () => {
-  const path = statsSessionsPath('p 1/ä')
-  assert.equal(path, '/stats?tab=sessions&project=p%201%2F%C3%A4')
+  const path = statsSessionsPath('p 1/ä', 'n1')
+  assert.equal(path, '/stats?tab=sessions&project=p%201%2F%C3%A4&open=n1')
   const query = new URLSearchParams(path.split('?')[1])
   assert.equal(statsTabFromQuery(query.get('tab')), 'sessions')
   assert.equal(statsProjectFromQuery(query.get('project')), 'p 1/ä')
   assert.equal(statsProjectFromQuery(''), null)
   assert.equal(statsProjectFromQuery(undefined), null)
   assert.equal(statsProjectFromQuery(['p1']), null)
+})
+
+test('the same project asked again is a new request, so the tab sets its filter again', () => {
+  // Main window: a link equal to the current URL would not navigate at all.
+  const first = statsSessionsPath('p1')
+  const again = statsSessionsPath('p1', 'other')
+  assert.notEqual(first, again)
+  const open = (path) => new URLSearchParams(path.split('?')[1]).get('open')
+  assert.ok(open(first))
+  assert.notEqual(sessionsOpenKey('p1', open(first)), sessionsOpenKey('p1', open(again)))
+  // Stats window: the count of requests it was sent.
+  assert.notEqual(sessionsOpenKey('p1', 1), sessionsOpenKey('p1', 2))
+  assert.notEqual(sessionsOpenKey('p1', 1), sessionsOpenKey('p2', 1))
+  assert.equal(sessionsOpenKey('p1', 1), sessionsOpenKey('p1', 1))
+  assert.equal(sessionsOpenKey(null, 3), null, 'no project asked: the tab keeps its own')
 })
 
 test('an open Stats window reads the tab and project it is sent', () => {

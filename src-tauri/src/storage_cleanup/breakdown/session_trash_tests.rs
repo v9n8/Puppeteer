@@ -15,8 +15,13 @@ async fn insert(machine: &Machine, rows: &[(&str, &str)]) {
     }
 }
 
+/// Picked ids, with the list read under no filter.
 fn ids(list: &[&str]) -> SessionTarget {
-    SessionTarget::Ids { ids: list.iter().map(|s| s.to_string()).collect() }
+    SessionTarget::Ids { ids: list.iter().map(|s| s.to_string()).collect(), filter: SessionListFilter::default() }
+}
+
+fn claude_only() -> SessionListFilter {
+    SessionListFilter { storage: StorageFilter { engine: Some("claude".into()), ..Default::default() }, ..Default::default() }
 }
 
 async fn go(machine: &Machine, target: SessionTarget) -> SessionTrashOutcome {
@@ -70,16 +75,16 @@ async fn a_session_kept_after_the_list_was_read_stays() {
     machine.close().await;
 }
 
-/// "Every match" is the filter's matches when the action runs, kept ones held.
+/// "Every match" is the filter's matches when the action runs. A match kept
+/// then was never selectable, so it is not picked and not counted as kept.
 #[tokio::test]
 async fn a_filter_is_resolved_when_the_action_runs() {
     let machine = Machine::new().await;
-    let claude = SessionListFilter { storage: StorageFilter { engine: Some("claude".into()), ..Default::default() }, ..Default::default() };
     // Added after the list was read.
     insert(&machine, &[("late", ""), ("pin", "")]).await;
     sql(&machine.ctx.db, "UPDATE runs SET pinned = 1 WHERE id = 'pin'", &[]).await;
-    let outcome = go(&machine, SessionTarget::Filter { filter: claude }).await;
-    assert_eq!(counts(&outcome), (2, 1, 0));
+    let outcome = go(&machine, SessionTarget::Filter { filter: claude_only() }).await;
+    assert_eq!(counts(&outcome), (2, 0, 0), "the pinned match is not one the user could pick");
     assert_eq!(trashed(&machine).await, ["late", "r1", "r3"], "r2 is a Codex session");
     machine.close().await;
 }
@@ -112,6 +117,59 @@ async fn an_active_session_fails_and_the_others_still_move() {
     machine.close().await;
 }
 
+/// The confirm counts the selectable matches; the result adds up to the same.
+#[tokio::test]
+async fn every_match_moves_as_many_as_the_list_offered() {
+    let machine = Machine::new().await;
+    insert(&machine, &[("pin", ""), ("arch", ""), ("free", "")]).await;
+    sql(&machine.ctx.db, "UPDATE runs SET pinned = 1 WHERE id = 'pin'", &[]).await;
+    sql(&machine.ctx.db, "UPDATE runs SET archived_at = 'c' WHERE id = 'arch'", &[]).await;
+    let sort = SessionSort { key: SortKey::Activity, desc: true };
+    let listed = list(&machine.ctx, &claude_only(), sort, 1, 50).await.unwrap();
+    let outcome = go(&machine, SessionTarget::Filter { filter: claude_only() }).await;
+    assert_eq!(listed.selectable_total, 2, "r1 and free");
+    assert_eq!(counts(&outcome), (2, 0, 0));
+    assert_eq!(outcome.moved + outcome.kept + outcome.failed, listed.selectable_total);
+    machine.close().await;
+}
+
+/// A conductor whose worker the filter does not show stays, in both modes,
+/// as the Storage tab keeps such a tree; the list shows it as kept (`tree`).
+#[tokio::test]
+async fn a_conductor_with_a_worker_outside_the_filter_stays() {
+    let machine = Machine::new().await;
+    insert(&machine, &[("c", ""), ("cw", "c"), ("cx", "c")]).await;
+    sql(&machine.ctx.db, "UPDATE runs SET engine = 'codex' WHERE id = 'cx'", &[]).await;
+    let sort = SessionSort { key: SortKey::Activity, desc: true };
+    let listed = list(&machine.ctx, &claude_only(), sort, 1, 50).await.unwrap();
+    let reason = |id: &str| listed.rows.iter().find(|r| r.id == id).unwrap().kept_reason.clone();
+    assert_eq!((reason("c").as_deref(), reason("cw")), (Some("tree"), None));
+    assert_eq!(listed.selectable_total, 2, "r1 and cw");
+
+    let by_ids = SessionTarget::Ids { ids: vec!["c".into()], filter: claude_only() };
+    assert_eq!(counts(&go(&machine, by_ids).await), (0, 1, 0), "picked by id, its Codex worker still holds it");
+    let outcome = go(&machine, SessionTarget::Filter { filter: claude_only() }).await;
+    assert_eq!(counts(&outcome), (2, 0, 0));
+    assert_eq!(trashed(&machine).await, ["cw", "r1", "r3"], "c and its Codex worker stay");
+
+    // With every engine shown, the whole tree goes.
+    let outcome = go(&machine, ids(&["c"])).await;
+    assert_eq!(counts(&outcome), (2, 0, 0));
+    assert_eq!(trashed(&machine).await, ["c", "cw", "cx", "r1", "r3"]);
+    machine.close().await;
+}
+
+/// An id sent twice is one pick, whatever happens to it.
+#[tokio::test]
+async fn an_id_sent_twice_counts_once() {
+    let machine = Machine::new().await;
+    insert(&machine, &[("pin", "")]).await;
+    sql(&machine.ctx.db, "UPDATE runs SET pinned = 1 WHERE id = 'pin'", &[]).await;
+    let outcome = go(&machine, ids(&["r1", "r1", "pin", "pin", "nope", "nope"])).await;
+    assert_eq!(counts(&outcome), (1, 1, 1));
+    machine.close().await;
+}
+
 #[tokio::test]
 async fn a_session_no_longer_in_history_fails() {
     let machine = Machine::new().await;
@@ -139,8 +197,10 @@ async fn nothing_picked_or_a_cleanup_running_is_refused() {
 
 #[test]
 fn the_frontend_target_shapes_parse() {
-    let by_ids: SessionTarget = serde_json::from_str(r#"{"mode":"ids","ids":["a"]}"#).unwrap();
-    assert!(matches!(by_ids, SessionTarget::Ids { ids } if ids == ["a"]));
+    let by_ids: SessionTarget = serde_json::from_str(r#"{"mode":"ids","ids":["a"],"filter":{"engine":"claude"}}"#).unwrap();
+    assert!(matches!(&by_ids, SessionTarget::Ids { ids, filter } if ids == &["a"] && filter.storage.engine.as_deref() == Some("claude")));
+    // Ids alone are refused: the server needs the filter to keep unseen workers.
+    assert!(serde_json::from_str::<SessionTarget>(r#"{"mode":"ids","ids":["a"]}"#).is_err());
     let json = r#"{"mode":"filter","filter":{"engine":"codex","project_id":"p1","from":null,"to":null,"run_type":"session","search":"x"}}"#;
     let SessionTarget::Filter { filter } = serde_json::from_str(json).unwrap() else { panic!("a filter") };
     assert_eq!((filter.storage.engine.as_deref(), filter.storage.project_id.as_deref()), (Some("codex"), Some("p1")));
