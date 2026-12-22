@@ -14,8 +14,12 @@ run-name: Release ${{ github.ref_name }}
 # Signing: with the Apple secrets set (listed in the bundle job's "Check
 # signing secrets" step), the bundle job signs the app with the hardened
 # runtime, notarizes and staples both the .app and the .dmg, and fails unless
-# Gatekeeper accepts them. With none set it still ships an unsigned build.
-# Windows follows the same rule with WINDOWS_CERTIFICATE (a base64 .pfx) and
+# Gatekeeper accepts them. Without them, MACOS_CERTIFICATE (a base64 .p12 from
+# scripts/macos-signing-cert.sh) and MACOS_CERTIFICATE_PASSWORD sign the app
+# with that self-signed certificate, not notarized: Gatekeeper still blocks
+# the first open, but macOS keeps the permissions users grant (Full Disk
+# Access, network volumes) across updates. With neither set it ships an
+# unsigned build. Windows follows the same rule with WINDOWS_CERTIFICATE (a base64 .pfx) and
 # WINDOWS_CERTIFICATE_PASSWORD for Authenticode.
 #
 # Auto-update: with the TAURI_SIGNING_PRIVATE_KEY secret set (and its public
@@ -252,18 +256,84 @@ jobs:
           if (( ${#missing[@]} == 0 )); then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           elif (( ${#missing[@]} == ${#names[@]} )); then
-            echo "::warning::No Apple signing secrets are set, so this release is not signed or notarized and Gatekeeper will block it on first open."
+            echo "::warning::No Apple signing secrets are set, so this release is not signed with a Developer ID or notarized and Gatekeeper will block it on first open."
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           else
             echo "::error::Apple signing secrets are only partly set; missing: ${missing[*]}"
             exit 1
           fi
 
+      # An unsigned (ad-hoc) app is known to macOS by its binary's hash, so
+      # every update is a new app and loses the permissions users granted. A
+      # self-signed certificate pins the identity to the certificate instead.
+      - name: Check self-signing secrets
+        id: selfsign
+        if: steps.signing.outputs.enabled != 'true'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$MACOS_CERTIFICATE" && -n "$MACOS_CERTIFICATE_PASSWORD" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          elif [[ -z "$MACOS_CERTIFICATE" && -z "$MACOS_CERTIFICATE_PASSWORD" ]]; then
+            echo "::warning::No MACOS_CERTIFICATE is set either, so this release is unsigned and loses the macOS permissions users granted on every update."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Set both MACOS_CERTIFICATE and MACOS_CERTIFICATE_PASSWORD, or neither"
+            exit 1
+          fi
+
       # Separate from the signed step: Tauri treats an empty APPLE_CERTIFICATE
       # as set and would fail importing it.
       - name: Bundle app (unsigned)
-        if: steps.signing.outputs.enabled != 'true'
+        if: steps.signing.outputs.enabled != 'true' && steps.selfsign.outputs.enabled != 'true'
         run: pnpm tauri bundle --target universal-apple-darwin --bundles app,dmg --ci
+
+      # The certificate goes into a keychain of our own on the search list, and
+      # Tauri only codesigns with APPLE_SIGNING_IDENTITY, the CN that
+      # scripts/macos-signing-cert.sh writes (not APPLE_CERTIFICATE: Tauri's
+      # import looks the identity up by Apple-issued names). No hardened
+      # runtime: it matters only for notarization, and the unsigned build never
+      # had it.
+      - name: Bundle and self-sign app
+        if: steps.selfsign.outputs.enabled == 'true'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: Puppeteer Self-Signed
+        run: |
+          set -euo pipefail
+          kc="$RUNNER_TEMP/signing.keychain-db"
+          kc_pass=$(openssl rand -hex 16)
+          p12="$RUNNER_TEMP/signing.p12"
+          base64 --decode <<<"$MACOS_CERTIFICATE" >"$p12"
+          security create-keychain -p "$kc_pass" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$kc_pass" "$kc"
+          security import "$p12" -k "$kc" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign >/dev/null
+          rm -f "$p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kc_pass" "$kc" >/dev/null
+          existing=()
+          while IFS= read -r line; do
+            line=${line//\"/}
+            existing+=("${line//[[:space:]]/}")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$kc" "${existing[@]}"
+          pnpm tauri bundle --target universal-apple-darwin --bundles app,dmg --ci \
+            --config '{"bundle":{"macOS":{"hardenedRuntime":false}}}'
+
+      # Fails the release unless the app (the one in the .dmg and in the update
+      # archive) carries the certificate and a designated requirement pinned to
+      # it, which is what macOS matches granted permissions against.
+      - name: Verify self-signature
+        if: steps.selfsign.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          app=src-tauri/target/universal-apple-darwin/release/bundle/macos/Puppeteer.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign --display --verbose=2 "$app" 2>&1 | grep -Fx 'Authority=Puppeteer Self-Signed'
+          codesign --display --requirements - "$app" 2>&1 | grep -F 'certificate leaf = H"'
 
       # Tauri imports the certificate into a temporary keychain, signs the app
       # with the hardened runtime and src-tauri/Entitlements.plist, notarizes

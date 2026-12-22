@@ -52,7 +52,7 @@ Tag sai dạng (ví dụ `v0.2`, `0.2.0`) không kích hoạt workflow.
 |---|---|---|
 | `validate` | ubuntu | Kiểm tra tag, 4 chỗ version và entry đầu của "Có gì mới", kiểm tra cặp khoá auto-update |
 | `build` | macOS × 2 | Build binary `aarch64` và `x86_64` song song |
-| `bundle` | macOS | Ghép 2 binary thành bản universal (`lipo`), đóng gói `.app` + `.dmg`, ký và notarize nếu có secret Apple |
+| `bundle` | macOS | Ghép 2 binary thành bản universal (`lipo`), đóng gói `.app` + `.dmg`, ký và notarize nếu có secret Apple, hoặc tự ký nếu có `MACOS_CERTIFICATE` |
 | `bundle-windows-linux` | Windows, Ubuntu 22.04 | Build và đóng gói bản Windows (`-setup.exe`, `.msi`) và Linux (`.AppImage`, `.deb`) |
 | `publish` | ubuntu | Viết `latest.json` (nếu bật auto-update) rồi tạo GitHub Release |
 
@@ -122,7 +122,25 @@ Muốn ký, đặt **đủ** bộ secret (Settings → Secrets and variables →
 | OS | Secret |
 |---|---|
 | macOS (ký + notarize) | `APPLE_CERTIFICATE` (file .p12, base64), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_PASSWORD` (app-specific password), `APPLE_TEAM_ID` |
+| macOS (tự ký, không cần tài khoản Apple) | `MACOS_CERTIFICATE` (file .p12, base64), `MACOS_CERTIFICATE_PASSWORD`. Chỉ dùng khi không có bộ Apple ở trên |
 | Windows (Authenticode) | `WINDOWS_CERTIFICATE` (file .pfx, base64), `WINDOWS_CERTIFICATE_PASSWORD` |
+
+### macOS tự ký
+
+Bản chưa ký bị macOS nhận diện bằng mã băm của file chạy. Mỗi bản cập nhật có mã băm mới, nên macOS coi đó là app khác và **mất các quyền người dùng đã cấp** (Full Disk Access, ổ mạng…). Ký bằng một chứng chỉ tự tạo thì macOS nhận diện app theo chứng chỉ, nên quyền giữ được qua các lần cập nhật. Bản này không notarize, nên Gatekeeper vẫn chặn lần mở đầu như bản chưa ký.
+
+Tạo chứng chỉ (làm một lần, trên máy Mac):
+
+```bash
+./scripts/macos-signing-cert.sh ~/.puppeteer-signing
+gh secret set MACOS_CERTIFICATE < ~/.puppeteer-signing/puppeteer-signing.p12.base64
+gh secret set MACOS_CERTIFICATE_PASSWORD < ~/.puppeteer-signing/puppeteer-signing.password
+```
+
+- Giữ thư mục đó cẩn thận. Đổi chứng chỉ thì macOS lại coi là app mới, và người dùng phải cấp lại quyền một lần.
+- Tên chứng chỉ `Puppeteer Self-Signed` được ghi cứng ở cả script lẫn bước `Bundle and self-sign app` của `release.yml`. Đổi tên thì phải sửa cả hai.
+- Bản tự ký đầu tiên vẫn là app mới với macOS: sau khi cập nhật lên bản đó, cấp lại quyền một lần (xoá các dòng Puppeteer cũ trong Full Disk Access rồi thêm lại). Từ bản sau quyền được giữ.
+- Bước `Verify self-signature` làm release thất bại nếu app không mang chứng chỉ này.
 
 ## Khi release lỗi
 
