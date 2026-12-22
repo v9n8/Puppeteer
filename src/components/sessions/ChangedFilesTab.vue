@@ -3,13 +3,17 @@
 // Session changed (edited or created, with +added / −removed over the whole
 // Session), on the right the diff of the selected file, one block per edit. The
 // numbers come from the whole log, not only the part the conversation loaded.
+// The source picker switches to what git sees instead (uncommitted, branch vs
+// base, one commit): GitDiffPane. It always opens on the Session's own turns.
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertTriangle, FileDiff, RefreshCw, SquareArrowOutUpRight } from 'lucide-vue-next'
 import DiffView from '@/components/DiffView.vue'
-import { Button } from '@/components/ui'
+import { AppSelect, Button } from '@/components/ui'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { useChangedFiles } from './useChangedFiles'
+import { useGitDiff, type ChangedSource } from './useGitDiff'
+import GitDiffPane from './GitDiffPane.vue'
 import { useRunSession } from './useRunSession'
 
 const { t } = useI18n()
@@ -18,6 +22,35 @@ const tabsStore = useSessionTabsStore()
 const { files, loading, error, reload } = useChangedFiles()
 
 const runId = computed(() => currentRunId.value ?? '')
+const git = useGitDiff(runId)
+const isGit = computed(() => git.source !== 'session')
+
+const SOURCES: ChangedSource[] = ['session', 'uncommitted', 'branch', 'commit']
+const SOURCE_KEYS: Record<ChangedSource, string> = {
+  session: 'run.changedFiles.sourceSession',
+  uncommitted: 'run.changedFiles.sourceUncommitted',
+  branch: 'run.changedFiles.sourceBranch',
+  commit: 'run.changedFiles.sourceCommit',
+}
+// Outside git (or without git) only the Session's own turns are offered.
+const sourceOptions = computed(() => SOURCES
+  .filter((s) => s === 'session' || git.info)
+  .map((s) => ({
+    value: s,
+    label: t(SOURCE_KEYS[s]),
+    tooltip: (s === 'branch' || s === 'commit') && git.info?.has_head === false ? t('run.changedFiles.noHead') : undefined,
+  })))
+const sourceValue = computed({
+  get: () => git.source,
+  set: (v: string) => {
+    const next = SOURCES.find((s) => s === v)
+    if (next) git.source = next
+  },
+})
+const busy = computed(() => (isGit.value ? git.loading : loading.value))
+function reloadSource() {
+  void (isGit.value ? git.reload() : reload())
+}
 
 /** Relative when the file is inside the Session root (the Session may report absolute paths). */
 function relPath(path: string): string {
@@ -54,24 +87,42 @@ function openFile(path: string) {
   <div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-card">
     <div class="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3">
       <FileDiff class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span class="truncate text-sm font-medium text-foreground">{{ t('run.changedFiles.title', { n: files.length }) }}</span>
+      <span v-if="isGit" class="truncate text-sm font-medium text-foreground">{{ t('run.changedFiles.gitTitle', { n: git.diff?.files.length ?? 0 }) }}</span>
+      <span v-else class="truncate text-sm font-medium text-foreground">{{ t('run.changedFiles.title', { n: files.length }) }}</span>
       <span
+        v-if="!isGit"
         class="truncate text-xs text-muted-foreground max-[901px]:hidden"
         :title="t('run.changedFiles.subtitleTip')"
       >{{ t('run.changedFiles.subtitle') }}</span>
+      <AppSelect
+        v-model="sourceValue"
+        :options="sourceOptions"
+        :aria-label="t('run.changedFiles.source')"
+        size="xs"
+        class="ml-auto w-36 shrink-0"
+      />
       <Button
         variant="ghost"
         size="icon-sm"
-        class="ml-auto shrink-0"
-        :disabled="loading"
+        class="shrink-0"
+        :disabled="busy"
         :title="t('run.changedFiles.reload')"
         :aria-label="t('run.changedFiles.reload')"
-        @click="reload"
+        @click="reloadSource"
       >
-        <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" aria-hidden="true" />
+        <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': busy }" aria-hidden="true" />
       </Button>
     </div>
 
+    <div v-if="git.infoError" role="alert" class="flex shrink-0 items-center gap-2 border-b border-border bg-destructive/10 px-3 py-2 text-xs text-destructive">
+      <AlertTriangle class="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span class="min-w-0 flex-1 truncate" :title="git.infoError">{{ t('run.changedFiles.gitInfoError') }} {{ git.infoError }}</span>
+      <Button variant="ghost" size="sm" class="shrink-0" @click="git.reload">{{ t('run.changedFiles.retry') }}</Button>
+    </div>
+
+    <GitDiffPane v-if="isGit" :git="git" />
+
+    <template v-else>
     <div v-if="error" role="alert" class="flex shrink-0 items-center gap-2 border-b border-border bg-destructive/10 px-3 py-2 text-xs text-destructive">
       <AlertTriangle class="h-4 w-4 shrink-0" aria-hidden="true" />
       <span class="min-w-0 flex-1 truncate" :title="error">{{ t('run.changedFiles.error') }}</span>
@@ -145,5 +196,6 @@ function openFile(path: string) {
         </div>
       </section>
     </div>
+    </template>
   </div>
 </template>

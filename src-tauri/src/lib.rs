@@ -9,6 +9,7 @@ mod db_slow;
 mod features;
 mod github;
 mod gitlab;
+mod gitx;
 mod handlers;
 mod home;
 mod import;
