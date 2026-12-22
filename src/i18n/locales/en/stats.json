@@ -2,7 +2,8 @@
   "title": "Usage Stats",
   "tabs": {
     "usage": "Usage",
-    "storage": "Storage"
+    "storage": "Storage",
+    "sessions": "Sessions"
   },
   "backfill": "Backfill from logs",
   "backfillTitle": "Rebuild usage records from existing run logs",
@@ -103,6 +104,54 @@
     "category": "Category",
     "files": "Files",
     "size": "Size"
+  },
+  "sessions": {
+    "filter": {
+      "type": "Type",
+      "typeAll": "All types",
+      "search": "Search titles",
+      "sort": "Sort"
+    },
+    "sort": {
+      "size_desc": "Largest first",
+      "size_asc": "Smallest first",
+      "activity_desc": "Newest first",
+      "activity_asc": "Oldest first"
+    },
+    "col": {
+      "title": "Session",
+      "project": "Project",
+      "engine": "Engine",
+      "type": "Type",
+      "activity": "Last activity",
+      "size": "Size",
+      "kept": "Kept"
+    },
+    "title": "Sessions in History",
+    "note": "Each Session's size is what purging it removes: its log and run folder, pasted files, the engine transcripts in every account and a task file no other Session uses. Running, pinned, protected and archived Sessions, and the rest of their tree, cannot be picked.",
+    "selectPage": "Select this page",
+    "selectRow": "Select {title}",
+    "selectAllMatching": "Select all {n} matching the filter",
+    "allMatching": "All {n} Sessions matching the filter are selected.",
+    "selected": "{n} selected",
+    "clearSelection": "Clear selection",
+    "moveToTrash": "Move to Trash",
+    "moving": "Moving…",
+    "loading": "Sizing Sessions…",
+    "confirm": {
+      "title": "Move {n} Session to the Trash? | Move {n} Sessions to the Trash?",
+      "message": "They stay in the Trash until you purge them there, or until the auto-clean purges them after the set number of days. You can restore them from the Trash until then.",
+      "mirrored": "Some of them are synced from the CLI. Once purged from the Trash, they also disappear from claude --resume and the CLI's resume list.",
+      "confirm": "Move to Trash"
+    },
+    "done": "{moved} moved, {kept} kept, {failed} failed.",
+    "moveFailed": "Could not move the Sessions to the Trash: {error}",
+    "empty": "No Session matches the filter.",
+    "loadFailed": "Could not read the Sessions: {error}",
+    "page": "Page {page} of {pages} · {total} Sessions",
+    "prev": "Previous",
+    "next": "Next",
+    "localOnly": "This tab works only on the machine itself."
   },
   "resetModal": {
     "title": "Reset usage statistics",

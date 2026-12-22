@@ -381,19 +381,31 @@ test('UR-22: AppSelect stars isDefault rows; the project page and composer chips
   }
 })
 
-test('UR-01: "Clear all" leaves History and lives in the Project overview, which forgets the deleted tabs', () => {
+test('UR-01: "Clear all" leaves History; the Project overview and its tab menu link to Stats › Sessions instead', () => {
   const rail = read('../../components/sessions/RunSessionRail.vue')
   assert.doesNotMatch(rail, /handleClearAllRuns|clearingAll|run\.clearAll/)
   assert.doesNotMatch(read('../../components/sessions/useRunHistoryList.ts'), /handleClearAllRuns|clearingAll/)
+  // SC-25: the bulk "clear every session" button is gone; the Sessions tab sizes and trashes picked ones.
   const overview = read('../../components/projects/ProjectOverview.vue')
-  assert.match(overview, /runsStore\.fetchRuns\(project\.id\)/)
-  assert.match(overview, /runsStore\.deleteAllRuns\(project\.id\)/)
-  assert.match(overview, /sessionTabs\.forget\(/)
-  assert.match(overview, /@click="clearSessions"/)
+  assert.doesNotMatch(overview, /clearSessions|clearingSessions|deleteAllRuns/)
+  assert.match(overview, /router\.push\(statsSessionsPath\(props\.project\.id\)\)/)
+  assert.match(overview, /@click="manageSessions"/)
+  assert.match(overview, /v-if="features\.isOn\('usage\.stats'\)"/)
+  const runs = read('../../stores/runs.ts')
+  assert.doesNotMatch(runs, /deleteAllRuns|trash_all_runs|keptByClearAll/)
+  const tabs = read('../../components/WorkspaceTabs.vue')
+  assert.match(tabs, /function manageSessions\(projectId: string\) \{\s*router\.push\(statsSessionsPath\(projectId\)\)/)
+  assert.match(tabs, /@click="manageSessions\(menu\.projectId\)"/)
+  assert.match(tabs, /t\('misc\.tabs\.manageSessions'\)/)
   for (const lang of ['en', 'vi']) {
     const run = json(`../../i18n/locales/${lang}/run.json`)
-    for (const k of ['clearAll', 'clearAllRunsTitle', 'clearing']) assert.equal(run[k], undefined, `${lang} run.${k}`)
-    assert.ok(json(`../../i18n/locales/${lang}/projects.json`).overview.clearSessions, lang)
+    for (const k of ['clearAll', 'clearAllRunsTitle', 'clearing', 'deleteAllRunsTitle', 'deleteAllRunsMessage', 'deleteAll', 'allRunsDeleted']) {
+      assert.equal(run[k], undefined, `${lang} run.${k}`)
+    }
+    const overviewKeys = json(`../../i18n/locales/${lang}/projects.json`).overview
+    for (const k of ['clearSessions', 'clearSessionsTitle', 'clearSessionsHint']) assert.equal(overviewKeys[k], undefined, `${lang} projects.overview.${k}`)
+    for (const k of ['manageSessions', 'manageSessionsTitle', 'manageSessionsHint']) assert.ok(overviewKeys[k], `${lang} projects.overview.${k}`)
+    assert.ok(json(`../../i18n/locales/${lang}/misc.json`).tabs.manageSessions, `${lang} misc.tabs.manageSessions`)
   }
 })
 

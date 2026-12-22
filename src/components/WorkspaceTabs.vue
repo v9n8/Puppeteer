@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { Ban, Check, ChevronDown, FolderOpen, Plus, Settings, X } from 'lucide-vue-next'
+import { Ban, BarChart3, Check, ChevronDown, FolderOpen, Plus, Settings, X } from 'lucide-vue-next'
 import { Button, ContextMenu, CountPill, DropdownItem, DropdownMenu, DropdownSeparator } from '@/components/ui'
 import ColorSwatchGrid from '@/components/ColorSwatchGrid.vue'
 import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
@@ -20,6 +20,8 @@ import {
 } from '@/lib/projectAppearance'
 import { tabsToClose, type TabCloseScope } from '@/lib/projectSwitcher'
 import { projectPageQuery } from '@/lib/projectSections'
+import { statsSessionsPath } from '@/lib/statsTab'
+import { useFeaturesStore } from '@/stores/features'
 import { IS_MAC, effectiveKeymap } from '@/lib/appMenu'
 import { NEW_SESSION_ACTION, formatAccelerator } from '@/lib/keymap'
 
@@ -31,7 +33,7 @@ import { NEW_SESSION_ACTION, formatAccelerator } from '@/lib/keymap'
  *
  * The only place that opens a project's sessions (D3), so its right-click menu
  * (UX-51) carries what you'd do to a project from here: new session, close
- * tabs, view it, recolour it, reveal it in Finder.
+ * tabs, view it, manage its sessions in Stats, recolour it, reveal it in Finder.
  */
 
 const { t } = useI18n()
@@ -41,6 +43,7 @@ const { toast } = useToast()
 const tabsStore = useWorkspaceTabsStore()
 const live = useLiveRunsStore()
 const projectsStore = useProjectsStore()
+const features = useFeaturesStore()
 const runsStore = useRunsStore()
 const { newSession } = useProjectSwitcher()
 const { confirmDiscardRuns } = useTabDiscard()
@@ -192,6 +195,11 @@ function openMenu(projectId: string, e: MouseEvent) {
 // Opens the Projects screen on this project (its Overview tab, where the settings live).
 function viewProject(projectId: string) {
   router.push({ path: '/projects', query: projectPageQuery(projectId) }).catch(() => {})
+}
+
+// Opens Stats › Sessions filtered to this project: each Session's size, pick, move to the Trash.
+function manageSessions(projectId: string) {
+  router.push(statsSessionsPath(projectId)).catch(() => {})
 }
 
 async function setColor(color: ProjectColor | null) {
@@ -389,6 +397,10 @@ async function jumpTo(projectId: string) {
         <DropdownItem :disabled="!menuProject" @click="viewProject(menu.projectId)">
           <Settings class="h-3.5 w-3.5 shrink-0" />
           {{ t('misc.tabs.viewProject') }}
+        </DropdownItem>
+        <DropdownItem v-if="features.isOn('usage.stats')" :disabled="!menuProject" @click="manageSessions(menu.projectId)">
+          <BarChart3 class="h-3.5 w-3.5 shrink-0" />
+          {{ t('misc.tabs.manageSessions') }}
         </DropdownItem>
         <template v-if="menuProject">
           <DropdownSeparator />

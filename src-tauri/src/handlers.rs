@@ -86,7 +86,7 @@ macro_rules! register_commands {
         use crate::commands::runs::{
             cancel_run, create_handoff_run, create_session_run, end_run_input, purge_run, refresh_codex_slash, restore_run,
             get_run_log, get_run_log_forward, get_run_log_page, get_run_log_path, get_run_log_revision, get_run_tool_records, get_run_user_records, list_live_runs, list_pending_permissions, read_run_input, rename_run, rerun_run, respond_permission,
-            resume_run, search_run_log, send_user_message, set_run_claude_account, set_run_codex_account, set_run_pinned, set_run_protected, start_run, trash_all_runs, trash_run,
+            resume_run, search_run_log, send_user_message, set_run_claude_account, set_run_codex_account, set_run_pinned, set_run_protected, start_run, trash_run,
             steer_run,
         };
         use crate::commands::sessions::reconcile_claude_sessions;
@@ -101,7 +101,7 @@ macro_rules! register_commands {
         };
         use crate::commands::storage::{get_storage_stats, take_data_root_notice};
         use crate::storage_cleanup::commands::{preview_storage_cleanup, run_storage_cleanup};
-        use crate::storage_cleanup::breakdown::{clean_storage_selection, get_storage_breakdown};
+        use crate::storage_cleanup::breakdown::{clean_storage_selection, get_storage_breakdown, list_storage_sessions, trash_storage_sessions};
         use crate::storage_cleanup::compact::compact_database;
         use crate::commands::trash::list_trash;
         use crate::commands::instruction_checks::get_instruction_warnings;
@@ -343,7 +343,6 @@ macro_rules! register_commands {
             read_run_input,
             resume_run,
             trash_run,
-            trash_all_runs,
             restore_run,
             purge_run,
             list_trash,
@@ -411,6 +410,8 @@ macro_rules! register_commands {
             preview_storage_cleanup,
             run_storage_cleanup,
             clean_storage_selection,
+            list_storage_sessions,
+            trash_storage_sessions,
             compact_database,
             list_notes,
             add_note,

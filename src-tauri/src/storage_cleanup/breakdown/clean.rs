@@ -446,17 +446,17 @@ async fn trash_tree(ctx: &Ctx, scope: &Scope, id: &'static str, engine: &str, ro
     }
 }
 
-struct Member {
-    id: String,
+pub(super) struct Member {
+    pub(super) id: String,
     engine: String,
     project_id: String,
-    project_trashed: bool,
+    pub(super) project_trashed: bool,
     active_at: Option<String>,
-    kept_reason: Option<String>,
+    pub(super) kept_reason: Option<String>,
 }
 
 /// The runs `trash_run_tree(root)` would move, as they are now.
-async fn tree(db: &Db, root: &str) -> Result<Vec<Member>, String> {
+pub(super) async fn tree(db: &Db, root: &str) -> Result<Vec<Member>, String> {
     let sql = format!(
         "SELECT r.id, r.engine, r.project_id, p.deleted_at IS NOT NULL, {}, {} \
          FROM runs r JOIN projects p ON p.id = r.project_id \

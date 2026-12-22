@@ -4,9 +4,10 @@
 // the repos, and removal. Nothing here opens a session (D3).
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import {
-  AlertTriangle, Cloud, CloudCog, ExternalLink, Github, Gitlab, GitBranch, HardDrive, Plus, Trash2,
+  AlertTriangle, BarChart3, Cloud, CloudCog, ExternalLink, Github, Gitlab, GitBranch, HardDrive, Plus, Trash2,
 } from 'lucide-vue-next'
 import { Badge, Button, InfoTip, Input } from '@/components/ui'
 import ColorSwatchGrid from '@/components/ColorSwatchGrid.vue'
@@ -32,17 +33,19 @@ import { engineAccountLabel } from '@/lib/runAccountLabel'
 import { useGithubAccountsStore } from '@/stores/githubAccounts'
 import { useGitlabAccountsStore } from '@/stores/gitlabAccounts'
 import { useLiveRunsStore } from '@/stores/liveRuns'
-import { useRunsStore } from '@/stores/runs'
-import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { useServersStore, type ProjectServer } from '@/stores/servers'
 import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
 import { enterUnlessIme } from '@/lib/imeKey'
 import { liveRunIdsOfProject } from '@/lib/unseenRuns'
+import { statsSessionsPath } from '@/lib/statsTab'
+import { useFeaturesStore } from '@/stores/features'
 
 const props = defineProps<{ project: Project }>()
 const emit = defineEmits<{ open: [section: ProjectSectionId] }>()
 
 const { t } = useI18n()
+const router = useRouter()
+const features = useFeaturesStore()
 const { confirm } = useConfirm()
 const { toast } = useToast()
 const store = useProjectsStore()
@@ -55,8 +58,6 @@ const awsStore = useAwsAccountsStore()
 const azureStore = useAzureAccountsStore()
 const serversStore = useServersStore()
 const live = useLiveRunsStore()
-const runsStore = useRunsStore()
-const sessionTabs = useSessionTabsStore()
 const tabsStore = useWorkspaceTabsStore()
 
 appSettings.ensureLoaded().catch(() => {})
@@ -287,33 +288,9 @@ function handleOpenRepo(repo: Repo) {
   openUrl(url).catch(() => { /* opener unavailable */ })
 }
 
-const clearingSessions = ref(false)
-
-async function clearSessions() {
-  const project = props.project
-  if (!(await confirm({
-    title: t('run.deleteAllRunsTitle'),
-    message: t('run.deleteAllRunsMessage'),
-    confirmLabel: t('run.deleteAll'),
-  }))) return
-  clearingSessions.value = true
-  try {
-    // The runs store may hold another project's list; load this one so the
-    // ids to forget and the local mirror of the delete are this project's.
-    await runsStore.fetchRuns(project.id)
-    const before = runsStore.runs.map((r) => r.id)
-    await runsStore.deleteAllRuns(project.id)
-    const kept = new Set(runsStore.runs.map((r) => r.id))
-    const trashed = before.filter((id) => !kept.has(id))
-    sessionTabs.forget(trashed)
-    // A trashed run has no History row left: its unseen finish must leave the Dock badge.
-    for (const id of trashed) live.discard(id)
-    toast.success(t('run.allRunsDeleted'))
-  } catch (e) {
-    toast.error(String(e))
-  } finally {
-    clearingSessions.value = false
-  }
+// Stats › Sessions, filtered to this project: size each Session, pick, move to the Trash.
+function manageSessions() {
+  router.push(statsSessionsPath(props.project.id)).catch(() => {})
 }
 
 async function remove() {
@@ -522,11 +499,16 @@ async function remove() {
       <p v-else class="text-2xs text-muted-foreground">{{ t('projects.overview.noConnections') }}</p>
     </DetailSection>
 
-    <DetailSection :title="t('projects.overview.clearSessionsTitle')" :hint="t('projects.overview.clearSessionsHint')" hint-visible>
+    <DetailSection
+      v-if="features.isOn('usage.stats')"
+      :title="t('projects.overview.manageSessionsTitle')"
+      :hint="t('projects.overview.manageSessionsHint')"
+      hint-visible
+    >
       <div>
-        <Button variant="outline" size="xs" :disabled="clearingSessions" @click="clearSessions">
-          <Trash2 class="h-3 w-3" />
-          {{ t('projects.overview.clearSessions') }}
+        <Button variant="outline" size="xs" @click="manageSessions">
+          <BarChart3 class="h-3 w-3" />
+          {{ t('projects.overview.manageSessions') }}
         </Button>
       </div>
     </DetailSection>

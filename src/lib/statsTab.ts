@@ -1,21 +1,47 @@
-// The two tabs of the Stats screen (views/StatsView.vue): Usage, the default,
-// and Storage. The tab rides in `?tab=` of `/stats` in the main window and of
-// the Stats window's URL (lib/statsWindow), so links (Settings → Storage
+// The tabs of the Stats screen (views/StatsView.vue): Usage, the default,
+// Storage and Sessions. The tab rides in `?tab=` of `/stats` in the main window
+// and of the Stats window's URL (lib/statsWindow), so links (Settings → Storage
 // "Open Stats") can open Storage and the tab survives a move between windows.
+// The Sessions tab also takes `?project=`: a project's "Manage sessions…" link
+// opens it filtered to that project.
 
-export type StatsTab = 'usage' | 'storage'
+export type StatsTab = 'usage' | 'storage' | 'sessions'
 
 /** The tab a `?tab=` value asks for; null when it names none (the caller keeps its own). */
 export function statsTabFromQuery(value: unknown): StatsTab | null {
-  return value === 'usage' || value === 'storage' ? value : null
+  return value === 'usage' || value === 'storage' || value === 'sessions' ? value : null
 }
 
 /** The query that keeps a tab: Usage, the default, needs none. */
 export function statsTabQuery(tab: StatsTab): Record<string, string> {
-  return tab === 'storage' ? { tab: 'storage' } : {}
+  return tab === 'usage' ? {} : { tab }
 }
 
 /** The `/stats` path (`path`, lib/statsWindow's STATS_PATH) that opens on `tab`. */
 export function statsTabPath(path: string, tab: StatsTab): string {
-  return tab === 'storage' ? `${path}?tab=storage` : path
+  return tab === 'usage' ? path : `${path}?tab=${tab}`
+}
+
+/** The project a `?project=` value asks the Sessions tab for; null when none. */
+export function statsProjectFromQuery(value: unknown): string | null {
+  return typeof value === 'string' && value !== '' ? value : null
+}
+
+/** The Sessions tab filtered to `projectId` (a project's "Manage sessions…"). */
+export function statsSessionsPath(projectId: string): string {
+  return `/stats?tab=sessions&project=${encodeURIComponent(projectId)}`
+}
+
+/** What an open Stats window is told to show. */
+export interface StatsOpen {
+  tab: StatsTab
+  project: string | null
+}
+
+/** The STATS_WINDOW_OPEN_TAB payload, read defensively; null when it names no tab. */
+export function statsOpenFromPayload(payload: unknown): StatsOpen | null {
+  if (typeof payload !== 'object' || payload === null) return null
+  const { tab, project } = payload as Record<string, unknown>
+  const known = statsTabFromQuery(tab)
+  return known ? { tab: known, project: statsProjectFromQuery(project) } : null
 }

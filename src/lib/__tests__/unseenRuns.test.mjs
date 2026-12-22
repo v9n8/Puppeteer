@@ -163,9 +163,9 @@ test('a trashed project drops its live sessions, and only those', () => {
   assert.deepEqual(liveRunIdsOfProject(list, 'p3'), [])
 })
 
-test('"Clear all" and "Move project to Trash" discard the trashed runs\' live sessions', () => {
+test('Stats › Sessions "Move to Trash" and "Move project to Trash" discard the trashed runs\' live sessions', () => {
+  assert.match(read('components/stats/SessionsTab.vue'), /for \(const id of outcome\.moved_ids\) live\.discard\(id\)/)
   const overview = read('components/projects/ProjectOverview.vue')
-  assert.match(overview, /for \(const id of trashed\) live\.discard\(id\)/)
   assert.match(
     overview,
     /await store\.removeProject\(project\.id\)\s*for \(const id of liveRunIdsOfProject\(live\.sessions\.values\(\), project\.id\)\) live\.discard\(id\)/,

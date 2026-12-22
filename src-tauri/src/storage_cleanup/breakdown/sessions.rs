@@ -4,7 +4,7 @@
 //! sessions removes (`runs::delete_single_run`): the run log and `<id>/`
 //! folder, the pastes folder, the engine transcripts in every store, the task
 //! file no other run uses.
-//! A session "Clear all sessions" keeps (`run_keep`) is counted as kept,
+//! A session the bulk keep rule holds (`run_keep`) is counted as kept,
 //! with its reason, and left out of the size; so is every session of a tree
 //! that stays ([`pick`]).
 
@@ -21,9 +21,15 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 pub(super) struct SessionRun {
-    id: String,
-    project_id: String,
-    engine: String,
+    pub(super) id: String,
+    pub(super) project_id: String,
+    pub(super) project_name: String,
+    pub(super) engine: String,
+    /// `runs.type`: `session`, `review_pr`, …
+    pub(super) kind: String,
+    pub(super) title: Option<String>,
+    /// Synced from a CLI: a purge also takes it off the CLI's resume list.
+    pub(super) mirrored: bool,
     project_path: String,
     session_id: Option<String>,
     transcript_path: Option<String>,
@@ -31,15 +37,15 @@ pub(super) struct SessionRun {
     input_path: Option<String>,
     conductor_run_id: Option<String>,
     /// Last activity, with the fallbacks the History list uses.
-    active_at: Option<String>,
-    kept_reason: Option<String>,
+    pub(super) active_at: Option<String>,
+    pub(super) kept_reason: Option<String>,
     /// A fork not started yet copies this session's transcript at its first
     /// resume, so a purge leaves the transcript.
     fork_waiting: bool,
 }
 
 pub(super) struct Sessions {
-    runs: Vec<SessionRun>,
+    pub(super) runs: Vec<SessionRun>,
     /// Task file → every run (trashed ones too) using it as input or output.
     task_users: HashMap<String, Vec<String>>,
     /// Every Codex thread a run holds: a delete leaves their rollouts.
@@ -50,11 +56,12 @@ pub(super) async fn load(db: &Db) -> Result<Sessions, String> {
     let sql = format!(
         "SELECT r.id, r.project_id, r.engine, p.path, r.session_id, r.transcript_path, r.session_cwd, r.input_path, \
                 {}, {}, \
-                EXISTS(SELECT 1 FROM runs f WHERE f.forked_from_run_id = r.id AND f.session_id IS NULL), r.conductor_run_id \
+                EXISTS(SELECT 1 FROM runs f WHERE f.forked_from_run_id = r.id AND f.session_id IS NULL), r.conductor_run_id, \
+                p.name, r.type, r.title, r.mirrored \
          FROM runs r JOIN projects p ON p.id = r.project_id \
          WHERE r.deleted_at IS NULL AND p.deleted_at IS NULL",
         active_at_sql("r"),
-        // The rule "Clear all sessions" follows: a cleaned row keeps the same sessions.
+        // The bulk keep rule: a cleaned row and the Sessions tab keep the same sessions.
         keep_reason_sql("r")
     );
     let rows = sqlx::query(&sql).fetch_all(db).await.map_err(|e| e.to_string())?;
@@ -75,6 +82,10 @@ pub(super) async fn load(db: &Db) -> Result<Sessions, String> {
             kept_reason: get(9)?,
             fork_waiting: row.try_get::<i64, _>(10).map_err(|e| e.to_string())? != 0,
             conductor_run_id: get(11)?,
+            project_name: row.try_get(12).map_err(|e| e.to_string())?,
+            kind: row.try_get(13).map_err(|e| e.to_string())?,
+            title: get(14)?,
+            mirrored: row.try_get::<i64, _>(15).map_err(|e| e.to_string())? != 0,
         });
     }
     let refs: Vec<(String, String, Option<String>, Option<String>, Option<String>)> =
@@ -160,22 +171,30 @@ pub(super) fn row(id: &'static str, engine: &str, sessions: &Sessions, scope: &S
     }
     let mut paths: BTreeSet<PathBuf> = BTreeSet::new();
     for run in sessions.runs.iter().filter(|r| going.contains(r.id.as_str())) {
-        paths.extend(run_files(&run.project_path, &run.id, None));
-        paths.insert(stores.app_data.join("pastes").join(&run.id));
-        if !run.fork_waiting {
-            paths.extend(transcripts(run, sessions, stores));
-        }
-        // A task file goes when no run outside this set still uses it.
-        if let Some(input) = &run.input_path {
-            if sessions.task_users.get(input).is_some_and(|users| users.iter().all(|u| going.contains(u.as_str()))) {
-                paths.insert(PathBuf::from(input));
-            }
-        }
+        paths.extend(purge_paths(run, sessions, stores, |u| going.contains(u)));
     }
     for path in &paths {
         row.add(size_of(path));
     }
     row
+}
+
+/// What a purge of `run` removes, when the runs `goes` says yes to go with it:
+/// its log and `<id>/` folder, pastes, transcripts, and the task file no run
+/// staying still uses.
+pub(super) fn purge_paths(run: &SessionRun, sessions: &Sessions, stores: &Stores, goes: impl Fn(&str) -> bool) -> BTreeSet<PathBuf> {
+    let mut paths: BTreeSet<PathBuf> = run_files(&run.project_path, &run.id, None).into_iter().collect();
+    paths.insert(stores.app_data.join("pastes").join(&run.id));
+    if !run.fork_waiting {
+        paths.extend(transcripts(run, sessions, stores));
+    }
+    // A task file goes when no run outside this set still uses it.
+    if let Some(input) = &run.input_path {
+        if sessions.task_users.get(input).is_some_and(|users| users.iter().all(|u| goes(u))) {
+            paths.insert(PathBuf::from(input));
+        }
+    }
+    paths
 }
 
 /// Every engine transcript of `run`'s session, as a delete finds them.

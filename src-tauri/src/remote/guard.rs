@@ -139,6 +139,9 @@ const LOCAL_ONLY_COMMANDS: &[&str] = &[
     // Storage cleanup: deletes old files, worktrees and Trash entries for good.
     "run_storage_cleanup",
     "clean_storage_selection",
+    // The Sessions tab: walks every transcript store, and moves the picked sessions to the Trash.
+    "list_storage_sessions",
+    "trash_storage_sessions",
     // The one-time notice of an older data folder: meant for the person at this machine.
     "take_data_root_notice",
     // Compact: rewrites this machine's whole database (VACUUM).
@@ -307,7 +310,6 @@ const AUDITED_COMMANDS: &[&str] = &[
     "devserver_stop",
     // Trash: sessions and projects moved to or out of it (a purge is local only).
     "trash_run",
-    "trash_all_runs",
     "restore_run",
     "trash_project",
     "restore_project",

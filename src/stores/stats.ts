@@ -1,6 +1,7 @@
 import { invoke } from '@/lib/tauri'
 import type { CleanupOutcome, CleanupPreview, Compacted } from '@/lib/storageCleanup'
 import type { SelectionOutcome, StorageBreakdown, StorageFilter, StorageLocations } from '@/lib/storageFilter'
+import type { SessionListFilter, SessionPage, SessionSort, SessionTarget, SessionTrashOutcome } from '@/lib/sessionList'
 
 export interface StatsFilter {
   from?: string | null
@@ -127,6 +128,16 @@ export function getStorageBreakdown(filter: StorageFilter): Promise<StorageBreak
 /** Local-only. Rejects with `busy`, `no_rows`, `unknown_row:<id>`, `not_cleanable:<id>`, `row_disabled:<id>:<why>`. */
 export function cleanStorageSelection(filter: StorageFilter, rowIds: string[]): Promise<SelectionOutcome> {
   return invoke<SelectionOutcome>('clean_storage_selection', { filter, rowIds })
+}
+
+/** Local-only. One page of the Sessions tab; rejects with `page_size` or a bad filter. */
+export function listStorageSessions(filter: SessionListFilter, sort: SessionSort, page: number, pageSize: number): Promise<SessionPage> {
+  return invoke<SessionPage>('list_storage_sessions', { filter, sort, page, pageSize })
+}
+
+/** Local-only. Moves sessions to the Trash; rejects with `busy`, `no_sessions` or a bad filter. */
+export function trashStorageSessions(target: SessionTarget): Promise<SessionTrashOutcome> {
+  return invoke<SessionTrashOutcome>('trash_storage_sessions', { target })
 }
 
 /** Local-only. Rejects with `runs_active`, `db_busy`, `busy` or SQLite's message. */

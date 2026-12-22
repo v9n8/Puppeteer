@@ -37,7 +37,7 @@ mod start_payload;
 pub use start_payload::StartRunPayload;
 mod start_wiring;
 mod trash_ops;
-use super::{run_keep, sessions, skill_proposals, transcript_lines};
+use super::{sessions, skill_proposals, transcript_lines};
 pub use account::{set_run_claude_account, set_run_claude_account_inner, set_run_codex_account};
 pub use cancel::*;
 pub use log_page::{get_run_log, get_run_log_forward, get_run_log_page, get_run_log_path, get_run_log_revision, LogSource, RunLogRevision};
@@ -50,7 +50,7 @@ pub use slash_refresh::refresh_codex_slash;
 pub(crate) use start::start_run_inner;
 pub(crate) use start_wiring::{engine_of_model, fallback_effort, is_valid_permission_mode, resolve_effort, resolve_permission_mode, resolve_shim_dir, wire_tool_broker, EFFORT_LEVELS};
 use start_wiring::{assemble_run_mcp, fallback_model, resolve_engine, resolve_model_for_engine, wire_broker};
-pub use trash_ops::{purge_run, restore_run, trash_all_runs, trash_run};
+pub use trash_ops::{purge_run, restore_run, trash_run};
 pub(crate) use trash_ops::{delete_run_tree, is_plain_session_id, notify_trash_changed, prune_run_audit, purge_project_runs, purge_run_tree, run_in_trash, trash_run_tree, DeleteOutcome};
 #[cfg(test)]
 pub(crate) use trash_ops::{delete_run_inner, restore_run_inner, trash_all_runs_inner};

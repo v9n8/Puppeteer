@@ -11,7 +11,6 @@ import { backendErrorMessage } from '@/lib/backendError'
 import { applyRunTitle } from '@/lib/runTitle'
 import { parseSteerAck, type SteerAck } from '@/lib/steerReturn'
 import { applyArchived, type ArchiveOutcome } from '@/lib/runArchive'
-import { keptByClearAll } from '@/lib/runKeep'
 import { compareRuns, mergeKeepingOrder as mergeRunsKeepingOrder, touchRunOrder } from '@/lib/runOrder'
 import { useUnreadRunsStore } from './unreadRuns'
 
@@ -769,13 +768,6 @@ export const useRunsStore = defineStore('runs', () => {
     for (const id of trashed) runMeta.delete(id)
   }
 
-  /** "Clear all": moves every run to the Trash but whole trees with a running / pinned / protected / archived member. */
-  async function deleteAllRuns(project_id: string): Promise<number> {
-    const count = await invoke<number>('trash_all_runs', { projectId: project_id })
-    runs.value = keptByClearAll(runs.value)
-    return count
-  }
-
   // Keep the local list ordered the same way the backend does: pinned runs
   // first, then by last activity descending. Called after pin toggles and after
   // `touchRun` so the row jumps without a round-trip refetch.
@@ -882,6 +874,6 @@ export const useRunsStore = defineStore('runs', () => {
     createDir, createFile, renameEntry, deleteEntry, copyEntry, moveEntry, importExternalEntries,
     createHandoffRun, createSessionRun, forkRun, refreshUntilSettled,
     reconcileClaudeSessions, reconcileCodexSessions,
-    deleteRun, deleteAllRuns, renameRun, setRunTitle, setRunClaudeAccount, setRunCodexAccount, setRunPinned, setRunFlag, setRunProtected, setRunArchived, markArchived, touchRun,
+    deleteRun, renameRun, setRunTitle, setRunClaudeAccount, setRunCodexAccount, setRunPinned, setRunFlag, setRunProtected, setRunArchived, markArchived, touchRun,
   }
 })

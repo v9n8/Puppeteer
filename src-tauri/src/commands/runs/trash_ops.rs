@@ -613,32 +613,10 @@ pub async fn purge_run(
     Ok(outcome.leftover_files)
 }
 
-/// "Clear all": move every run of a project to the Trash, under one shared
-/// `deleted_at`. Returns the number trashed. Running, pinned, protected and
-/// archived runs are kept with their whole tree (`run_keep`); each can still be
-/// trashed on its own via `trash_run`.
-#[tauri::command]
-pub async fn trash_all_runs(
-    app: AppHandle,
-    db: State<'_, Db>,
-    registry: State<'_, RunRegistry>,
-    project_id: String,
-) -> Result<u32, String> {
-    let conductor = app.try_state::<crate::conductor::ConductorState>();
-    let trashed = trash_all_runs_inner(
-        db.inner(),
-        registry.inner(),
-        conductor.as_ref().map(|c| c.inner()),
-        &project_id,
-    )
-    .await?;
-    if trashed > 0 {
-        notify_trash_changed(&app);
-    }
-    Ok(trashed)
-}
-
-/// [`trash_all_runs`] over concrete refs.
+/// Move every run of a project to the Trash, under one shared `deleted_at`,
+/// keeping running, pinned, protected and archived runs with their whole tree
+/// (`run_keep`). The bulk keep rule's tests run through it.
+#[cfg(test)]
 pub(crate) async fn trash_all_runs_inner(
     db: &sqlx::SqlitePool,
     registry: &RunRegistry,
@@ -647,7 +625,7 @@ pub(crate) async fn trash_all_runs_inner(
 ) -> Result<u32, String> {
     let ids: Vec<String> = sqlx::query_scalar(&format!(
         "SELECT id FROM runs r WHERE r.project_id = ? AND r.deleted_at IS NULL AND {} IS NULL",
-        super::run_keep::keep_reason_sql("r")
+        crate::commands::run_keep::keep_reason_sql("r")
     ))
     .bind(project_id)
     .fetch_all(db)

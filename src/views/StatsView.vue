@@ -22,10 +22,11 @@ import {
 import { Doughnut } from 'vue-chartjs'
 import KeyboardChart from '@/components/stats/KeyboardChart.vue'
 import StorageTab from '@/components/stats/StorageTab.vue'
+import SessionsTab from '@/components/stats/SessionsTab.vue'
 import DetachButton from '@/components/app/DetachButton.vue'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import { STATS_PATH, STATS_WINDOW_OPEN_TAB, openStatsWindow, statsTarget } from '@/lib/statsWindow'
-import { statsTabFromQuery, statsTabPath, statsTabQuery, type StatsTab } from '@/lib/statsTab'
+import { statsOpenFromPayload, statsProjectFromQuery, statsTabFromQuery, statsTabPath, statsTabQuery, type StatsTab } from '@/lib/statsTab'
 import {
   Coins, DollarSign, Play, Repeat, RefreshCw, Trash2, Info, AlertTriangle, Gauge, Star,
 } from 'lucide-vue-next'
@@ -62,7 +63,7 @@ const { t } = useI18n()
 const projectsStore = useProjectsStore()
 const accountsStore = useClaudeAccountsStore()
 
-// ── tabs: Usage (below) and Storage (StorageTab, its own data) ──────────────────
+// ── tabs: Usage (below), Storage and Sessions (StorageTab, SessionsTab, their own data) ──
 // The tab lives in `?tab=` (lib/statsTab). The Stats window has no route of the
 // app: it reads its first tab from its own URL, and later ones from openStatsWindow.
 const route = useRoute()
@@ -71,9 +72,15 @@ const windowTab = ref<StatsTab>(
   statsTabFromQuery(props.windowed ? new URLSearchParams(window.location.search).get('tab') : null) ?? 'usage',
 )
 const tab = computed<StatsTab>(() => (props.windowed ? windowTab.value : statsTabFromQuery(route.query.tab) ?? 'usage'))
+// The Sessions tab's project filter, from a project's "Manage sessions…" link.
+const windowProject = ref<string | null>(
+  props.windowed ? statsProjectFromQuery(new URLSearchParams(window.location.search).get('project')) : null,
+)
+const sessionsProject = computed(() => (props.windowed ? windowProject.value : statsProjectFromQuery(route.query.project)))
 const tabs = computed(() => [
   { id: 'usage' as const, label: t('stats.tabs.usage') },
   { id: 'storage' as const, label: t('stats.tabs.storage') },
+  { id: 'sessions' as const, label: t('stats.tabs.sessions') },
 ])
 function selectTab(id: StatsTab) {
   if (props.windowed) windowTab.value = id
@@ -172,8 +179,11 @@ watch(currentFilter, load, { deep: true })
 
 onMounted(async () => {
   if (props.windowed) {
-    unlistenTab = await listen<StatsTab>(STATS_WINDOW_OPEN_TAB, (e) => {
-      windowTab.value = statsTabFromQuery(e.payload) ?? windowTab.value
+    unlistenTab = await listen<unknown>(STATS_WINDOW_OPEN_TAB, (e) => {
+      const open = statsOpenFromPayload(e.payload)
+      if (!open) return
+      windowTab.value = open.tab
+      if (open.tab === 'sessions') windowProject.value = open.project
     })
   }
   if (projectsStore.projects.length === 0) await projectsStore.fetchProjects()
@@ -490,9 +500,10 @@ async function doReset() {
 
     <!-- Body -->
     <div class="flex-1 overflow-auto p-6 space-y-5">
-      <!-- Storage keeps its scan across tab switches; it mounts on first visit, so Usage never waits for it. -->
+      <!-- Storage and Sessions keep their scan across tab switches; each mounts on first visit, so Usage never waits for it. -->
       <KeepAlive>
         <StorageTab v-if="tab === 'storage'" />
+        <SessionsTab v-else-if="tab === 'sessions'" :project-id="sessionsProject" />
       </KeepAlive>
 
       <template v-if="tab === 'usage'">

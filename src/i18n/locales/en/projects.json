@@ -52,9 +52,9 @@
     "codexAccount": "Codex account",
     "noRepos": "No repositories linked",
     "noConnections": "No accounts or servers linked",
-    "clearSessions": "Delete all sessions",
-    "clearSessionsTitle": "Delete all sessions of this project",
-    "clearSessionsHint": "Moves every session of this project to the Trash. Running, pinned, protected and archived sessions are skipped, together with their whole conductor/worker tree.",
+    "manageSessions": "Manage sessions…",
+    "manageSessionsTitle": "Sessions",
+    "manageSessionsHint": "See each Session's size in Stats, and move the ones you pick to the Trash.",
     "removeHint": "Moves the project and its sessions to the Trash. Files on disk stay."
   },
   "addIntro": "No project is open. A session runs in a project's folder, so add a project first.",

@@ -7,7 +7,7 @@ import PrInboxView from '../views/PrInboxView.vue'
 import { prInboxTarget } from '../lib/prInboxWindow'
 import { calendarTarget } from '../lib/calendarWindow'
 import { STATS_PATH, openStatsWindow, statsTarget } from '../lib/statsWindow'
-import { statsTabFromQuery } from '../lib/statsTab'
+import { statsProjectFromQuery, statsTabFromQuery } from '../lib/statsTab'
 import { notesTarget, openNotesWindow } from '../lib/secretNotesWindow'
 import { slackTarget, openSlackThreadsWindow } from '../lib/slackWindow'
 import { NOTES_PATH, SLACK_PATH, parseSlackQuery } from '../lib/screenRoutes'
@@ -154,14 +154,15 @@ const router = createRouter({
       redirect: (to) => ({ path: '/projects', query: projectPageQuery(String(to.params.projectId), to.query.section) }),
     },
     // Stats too: a screen of the main window or of its own window (lib/statsWindow);
-    // `?tab=` (e.g. the Storage settings link) reaches the window as well.
+    // `?tab=` (e.g. the Storage settings link) and the Sessions tab's `?project=` reach the window as well.
     {
       path: STATS_PATH,
       name: 'stats',
       component: StatsView,
       beforeEnter: (to, from) => {
         const tab = statsTabFromQuery(to.query.tab)
-        return screenGuard({ ...statsTarget, openWindow: () => openStatsWindow(tab) })(to, from)
+        const project = statsProjectFromQuery(to.query.project)
+        return screenGuard({ ...statsTarget, openWindow: () => openStatsWindow(tab, project) })(to, from)
       },
     },
     { path: '/calendar', name: 'calendar', component: CalendarView, beforeEnter: screenGuard(calendarTarget) },

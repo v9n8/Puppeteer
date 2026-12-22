@@ -2,7 +2,8 @@
   "title": "Thống kê sử dụng",
   "tabs": {
     "usage": "Sử dụng",
-    "storage": "Dung lượng"
+    "storage": "Dung lượng",
+    "sessions": "Session"
   },
   "backfill": "Nạp lại từ log",
   "backfillTitle": "Dựng lại bản ghi sử dụng từ log run hiện có",
@@ -103,6 +104,54 @@
     "category": "Nhóm",
     "files": "File",
     "size": "Kích thước"
+  },
+  "sessions": {
+    "filter": {
+      "type": "Loại",
+      "typeAll": "Mọi loại",
+      "search": "Tìm theo tiêu đề",
+      "sort": "Sắp xếp"
+    },
+    "sort": {
+      "size_desc": "Lớn nhất trước",
+      "size_asc": "Nhỏ nhất trước",
+      "activity_desc": "Mới nhất trước",
+      "activity_asc": "Cũ nhất trước"
+    },
+    "col": {
+      "title": "Session",
+      "project": "Project",
+      "engine": "Engine",
+      "type": "Loại",
+      "activity": "Hoạt động cuối",
+      "size": "Dung lượng",
+      "kept": "Giữ lại"
+    },
+    "title": "Session trong Lịch sử",
+    "note": "Dung lượng của mỗi Session là phần bị xoá khi xoá hẳn nó: log và thư mục run, file đã dán, transcript của engine ở mọi tài khoản và file task không Session nào khác dùng. Session đang chạy, đã ghim, đã khoá hoặc đã lưu trữ, cùng các Session cùng cây với nó, không chọn được.",
+    "selectPage": "Chọn cả trang này",
+    "selectRow": "Chọn {title}",
+    "selectAllMatching": "Chọn cả {n} Session khớp bộ lọc",
+    "allMatching": "Đã chọn cả {n} Session khớp bộ lọc.",
+    "selected": "Đã chọn {n}",
+    "clearSelection": "Bỏ chọn",
+    "moveToTrash": "Chuyển vào Thùng rác",
+    "moving": "Đang chuyển…",
+    "loading": "Đang tính dung lượng Session…",
+    "confirm": {
+      "title": "Chuyển {n} Session vào Thùng rác?",
+      "message": "Chúng nằm trong Thùng rác cho tới khi bạn xoá hẳn ở đó, hoặc tới khi tự dọn xoá hẳn sau số ngày đã đặt. Trước lúc đó bạn vẫn khôi phục được từ Thùng rác.",
+      "mirrored": "Một số Session được đồng bộ từ CLI. Khi đã xoá hẳn khỏi Thùng rác, chúng cũng biến mất khỏi claude --resume và danh sách tiếp tục của CLI.",
+      "confirm": "Chuyển vào Thùng rác"
+    },
+    "done": "Đã chuyển {moved}, giữ lại {kept}, lỗi {failed}.",
+    "moveFailed": "Không chuyển được Session vào Thùng rác: {error}",
+    "empty": "Không có Session nào khớp bộ lọc.",
+    "loadFailed": "Không đọc được danh sách Session: {error}",
+    "page": "Trang {page}/{pages} · {total} Session",
+    "prev": "Trước",
+    "next": "Sau",
+    "localOnly": "Tab này chỉ dùng được trên chính máy này."
   },
   "resetModal": {
     "title": "Đặt lại thống kê sử dụng",

@@ -14,10 +14,14 @@
 mod clean;
 mod filter;
 mod orphans;
+mod session_list;
+mod session_trash;
 mod sessions;
 mod unlinked;
 
 pub use clean::clean_storage_selection;
+pub use session_list::list_storage_sessions;
+pub use session_trash::trash_storage_sessions;
 pub use filter::{Scope, StorageFilter, Window, ENGINE_CLAUDE, ENGINE_CODEX};
 
 use super::stats::{account_sizes, codex_accounts_size, database_size};

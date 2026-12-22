@@ -10,7 +10,7 @@ import { placementOptions, trackWindowBounds } from '@/lib/windowBounds'
 import { popoutLabel, popoutUrl } from '@/lib/popout'
 import { awaitWindowCreated } from '@/lib/windowCreateGuard'
 import { useFeaturesStore } from '@/stores/features'
-import { statsTabQuery, type StatsTab } from '@/lib/statsTab'
+import { statsTabQuery, type StatsOpen, type StatsTab } from '@/lib/statsTab'
 
 /** Window label; src-tauri/capabilities/default.json grants it the app permissions. */
 export const STATS_WINDOW_LABEL = 'stats'
@@ -18,7 +18,7 @@ export const STATS_WINDOW_LABEL = 'stats'
 /** The screen's route in the main window. */
 export const STATS_PATH = '/stats'
 
-/** Sent to an open Stats window: show this tab (a StatsTab). */
+/** Sent to an open Stats window: show this tab, and for Sessions this project (a StatsOpen). */
 export const STATS_WINDOW_OPEN_TAB = 'stats-window:open-tab'
 
 /**
@@ -46,32 +46,35 @@ async function focusWindow(win: WebviewWindow) {
   }
 }
 
-/** `tab`: the tab to show; null keeps the one an open window shows (Usage in a new one). */
-export async function openStatsWindow(tab: StatsTab | null = null): Promise<WebviewWindow | null> {
+/**
+ * `tab`: the tab to show; null keeps the one an open window shows (Usage in a new one).
+ * `project`: the Sessions tab's project filter, with `tab` only.
+ */
+export async function openStatsWindow(tab: StatsTab | null = null, project: string | null = null): Promise<WebviewWindow | null> {
   // Off: no window, whichever entry asked.
   if (!(await useFeaturesStore().isOnAfterLoad('usage.stats'))) return null
   // A creation started by another caller: wait for it, then just focus.
   if (creating) {
     const win = await creating
-    await showTab(tab)
+    await showTab(tab, project)
     await focusWindow(win)
     return win
   }
   const existing = await WebviewWindow.getByLabel(popoutLabel(STATS_WINDOW_LABEL))
   if (existing) {
-    await showTab(tab)
+    await showTab(tab, project)
     await focusWindow(existing)
     return existing
   }
   // Re-check: another caller may have started creating while we awaited.
   if (creating) {
     const win = await creating
-    await showTab(tab)
+    await showTab(tab, project)
     await focusWindow(win)
     return win
   }
 
-  creating = createStatsWindow(tab)
+  creating = createStatsWindow(tab, project)
   try {
     return await creating
   } finally {
@@ -79,13 +82,17 @@ export async function openStatsWindow(tab: StatsTab | null = null): Promise<Webv
   }
 }
 
-async function showTab(tab: StatsTab | null) {
-  if (tab) await emit<StatsTab>(STATS_WINDOW_OPEN_TAB, tab).catch(() => {})
+async function showTab(tab: StatsTab | null, project: string | null) {
+  if (tab) await emit<StatsOpen>(STATS_WINDOW_OPEN_TAB, { tab, project }).catch(() => {})
 }
 
-async function createStatsWindow(tab: StatsTab | null): Promise<WebviewWindow> {
+async function createStatsWindow(tab: StatsTab | null, project: string | null): Promise<WebviewWindow> {
   // A new window reads its first tab from its URL: it listens for nothing yet.
-  const query = new URLSearchParams({ statsWindow: '1', ...(tab ? statsTabQuery(tab) : {}) })
+  const query = new URLSearchParams({
+    statsWindow: '1',
+    ...(tab ? statsTabQuery(tab) : {}),
+    ...(tab && project ? { project } : {}),
+  })
   const win = new WebviewWindow(popoutLabel(STATS_WINDOW_LABEL), {
     url: popoutUrl(`index.html?${query.toString()}`),
     title: 'Stats — Puppeteer',
