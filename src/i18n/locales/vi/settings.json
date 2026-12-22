@@ -458,7 +458,7 @@
     "warnAt": "Cảnh báo tại (%)",
     "limitOverride": "Ghi đè giới hạn (token)",
     "limitOverridePlaceholder": "tự động theo model",
-    "limitOverrideHint": "Để trống ô ghi đè để tự động lấy từ model (Claude 200k / 1M, Codex 272k).",
+    "limitOverrideHint": "Để trống ô ghi đè để tự động lấy từ model (Claude 200k / 400k / 1M, Codex 272k).",
     "quotaTitle": "Quota",
     "quotaHint": "Theo các cửa sổ thật trong gói đăng ký của từng engine (lấy từ /usage): cửa sổ 5h trượt và cửa sổ tuần (làm mới theo tài khoản). Khi không có dữ liệu gói (ví dụ Session dùng API key), các ngưỡng này không có tác dụng.",
     "quotaWarnAt": "Cảnh báo tại (%)",

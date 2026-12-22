@@ -148,9 +148,9 @@ test('D Claude history and fallback: reopen C2, log without window, [1m] pick, C
 
     // No usable window in the log: the name rule, labelled as an estimate.
     assert.deepEqual(await view('run-cl-none'), {
-      text: '142.2k/200k', title: title('142.2k', '200k', 71, ESTIMATE), fill: '71%', level: 'ok', dimmed: false,
+      text: '142.2k/400k', title: title('142.2k', '400k', 36, ESTIMATE), fill: '36%', level: 'ok', dimmed: false,
     })
-    assert.match(await menuText(d), /^Context 142\.2k \/ 200k · 71%Estimated from model nameWarns from 80%/)
+    assert.match(await menuText(d), /^Context 142\.2k \/ 400k · 36%Estimated from model nameWarns from 80%/)
 
     // A [1m] pick: the estimate follows it before a record, the reported window wins after one.
     d.session.selectModel('run-cl-1m-none', 'claude', 'opus[1m]')
@@ -189,11 +189,11 @@ test('D Claude model change, late record, fork and another run', T, async () => 
     await emitAll(d, 'run-cl-1', [E.usage('m-s', E.C4.tokens, E.SONNET), E.result(), E.live(E.C4), E.live(E.C2)])
     assert.deepEqual(chip(d), { text: '142.2k/200k', title: title('142.2k', '200k', 71), fill: '71%', level: 'ok', dimmed: false })
 
-    // A fork log copies the parent's measured prefix; another run has its own log. Neither inherits 400k.
+    // A fork log copies the parent's measured prefix; another run has its own log. Neither inherits its window: both show the estimate.
     for (const runId of ['run-cl-fork', 'run-cl-b']) {
       await d.session.loadRunLog(runId)
       await settle()
-      assert.equal(chip(d).title, title('142.2k', '200k', 71, ESTIMATE), runId)
+      assert.equal(chip(d).title, title('142.2k', '400k', 36, ESTIMATE), runId)
     }
     noErrors(d)
   } finally {
@@ -250,7 +250,7 @@ test('D Claude settings (VI): override set/clear/invalid, warn 30/36, full windo
     // The estimate label in VI.
     await d.session.loadRunLog('run-cl-none')
     await settle()
-    assert.equal(chip(d).title, vi('142.2k', '200k', 71, ESTIMATE_VI))
+    assert.equal(chip(d).title, vi('142.2k', '400k', 36, ESTIMATE_VI))
     noErrors(d)
   } finally {
     await d.unmount()
@@ -281,7 +281,7 @@ test('D Claude late record after a warm park: reload, next turn, model switch, o
     await d.live.startListening('run-cl-b', PROJECT)
     await emitAll(d, 'run-cl-b', [E.init('sess-b'), E.usage('m-b', E.C4.tokens)])
     await emitAll(d, 'run-cl-1', [E.init('sess-1'), E.usage('m2', E.C2.tokens), E.result()])
-    assert.equal(chip(d).title, title('142.2k', '200k', 71, ESTIMATE))
+    assert.equal(chip(d).title, title('142.2k', '400k', 36, ESTIMATE))
     d.tauri.emit('run:done:run-cl-1', { run_id: 'run-cl-1', status: 'done' })
     await settle()
     assert.equal(d.live.isListening('run-cl-1'), false)
@@ -327,7 +327,8 @@ test('D Claude record before the end (no park): applied once through the run cha
   try {
     await d.live.startListening('run-cl-1', PROJECT)
     await emitAll(d, 'run-cl-1', [E.init('sess-1'), E.usage('m2', E.C2.tokens), E.result(), E.compact(E.POST_COMPACT), E.compactResult()])
-    assert.equal(chip(d).text, '~25.7k/200k')
+    assert.equal(chip(d).text, '~25.7k/400k')
+    assert.match(chip(d).title, new RegExp(ESTIMATE))
     const ctx = () => contextOf(d, 'run-cl-1')
     const ignoredAppWide = ctx()
     // While the run listens, the app-wide copy is skipped; the buffered run event folds it.
@@ -364,6 +365,7 @@ test('D Claude after /compact: live and reopened log read the measured record; a
     await d.live.startListening('run-cl-1', PROJECT)
     await emitAll(d, 'run-cl-1', [...E.measuredTurn('sess-1', E.C2, E.live), E.compact(E.POST_COMPACT), E.compactResult()])
     assert.equal(chip(d).text, '~25.7k/400k')
+    assert.doesNotMatch(chip(d).title, new RegExp(ESTIMATE))
     await emitAll(d, 'run-cl-1', [E.live(E.C2, { totalTokens: E.MEASURED })])
     assert.deepEqual(chip(d), { text: '88k/400k', title: title('88k', '400k', 22), fill: '22%', level: 'ok', dimmed: false })
     assert.doesNotMatch(await menuText(d), /Re-measuring/)
@@ -413,7 +415,7 @@ test('P Claude: frames → SessionUsageBar live, history, fallback and VI', T, a
   try {
     // Before the first record: the name rule, labelled.
     await p.deliver(...stream('run-cl-1', [E.init('sess-1'), E.usage('m1', E.C1.tokens), E.result()]))
-    assert.deepEqual(bar(p), { text: `115.5k / 200k58%${ESTIMATE}`, warn: false })
+    assert.deepEqual(bar(p), { text: `115.5k / 400k29%${ESTIMATE}`, warn: false })
     await p.deliver(...stream('run-cl-1', [E.live(E.C1)]))
     assert.deepEqual(bar(p), { text: '115.5k / 400k29%', warn: false })
     await p.deliver(...stream('run-cl-1', [E.usage('m2', E.C2.tokens), E.result(), E.live(E.C2)]))
@@ -429,9 +431,9 @@ test('P Claude: frames → SessionUsageBar live, history, fallback and VI', T, a
     [E.measuredTurn('sess-h', E.C1), 'en', '115.5k / 400k29%'],
     [E.measuredTurn('sess-h', E.C3), 'en', '142.2k / 1M14%'],
     [E.measuredTurn('sess-h', E.C4), 'en', '142.2k / 200k71%'],
-    [[E.init('sess-h'), E.usage('m-h', E.C2.tokens), E.result()], 'en', `142.2k / 200k71%${ESTIMATE}`],
+    [[E.init('sess-h'), E.usage('m-h', E.C2.tokens), E.result()], 'en', `142.2k / 400k36%${ESTIMATE}`],
     [E.measuredTurn('sess-h', E.C2), 'vi', '142.2k / 400k36%'],
-    [[E.init('sess-h'), E.usage('m-h', E.C2.tokens), E.result()], 'vi', `142.2k / 200k71%${ESTIMATE_VI}`],
+    [[E.init('sess-h'), E.usage('m-h', E.C2.tokens), E.result()], 'vi', `142.2k / 400k36%${ESTIMATE_VI}`],
   ]
   for (const [history, locale, expected] of cases) {
     const runId = 'run-cl-h'

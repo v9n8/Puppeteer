@@ -199,7 +199,7 @@ test('a Claude run takes the reported window live and from history', () => {
   const store = claudeStore()
   const turn = C.measuredTurn('sess-1', C.C2, C.live)
   for (const e of turn.slice(0, 3)) store.apply(stream('c1', e))
-  assert.deepEqual(claudeShown(store), { tokens: C.C2.tokens, limit: 200_000, source: 'estimate' })
+  assert.deepEqual(claudeShown(store), { tokens: C.C2.tokens, limit: 400_000, source: 'estimate' })
   store.apply(stream('c1', turn[3]))
   assert.deepEqual(claudeShown(store), { tokens: C.C2.tokens, limit: 400_000, source: 'session' })
   assert.equal(store.codexReadingFor('c1', null, 'claude', ''), null)
@@ -321,7 +321,7 @@ test('a tail that starts at /compact keeps its measurement until a live init for
   store.apply(history('c1', [C.compact(C.POST_COMPACT), C.compactResult(), C.record(C.C4, { totalTokens: C.MEASURED })]))
   assert.equal(claudeShown(store).tokens, C.MEASURED)
   store.apply(stream('c1', C.init('sess-1', C.OPUS)))
-  assert.deepEqual(claudeShown(store), { tokens: 0, limit: 200_000, source: 'estimate' })
+  assert.deepEqual(claudeShown(store), { tokens: 0, limit: 400_000, source: 'estimate' })
 })
 
 test('a reconnect tail without an init keeps the model the phone knew for the window', () => {
@@ -332,10 +332,10 @@ test('a reconnect tail without an init keeps the model the phone knew for the wi
   store.apply(history('c1', [C.compact(C.POST_COMPACT)], false))
   store.apply(history('c1', [C.compactResult(), C.record(C.C4, { totalTokens: C.MEASURED })]))
   assert.equal(store.state.runs.c1.model, C.OPUS)
-  assert.deepEqual(claudeShown(store), { tokens: C.POST_COMPACT, limit: 200_000, source: 'estimate' })
+  assert.deepEqual(claudeShown(store), { tokens: C.POST_COMPACT, limit: 400_000, source: 'estimate' })
   // A live init for the same model keeps the log's figure: the Sonnet measurement was never shown.
   store.apply(stream('c1', C.init('sess-1', C.OPUS)))
-  assert.deepEqual(claudeShown(store), { tokens: C.POST_COMPACT, limit: 200_000, source: 'estimate' })
+  assert.deepEqual(claudeShown(store), { tokens: C.POST_COMPACT, limit: 400_000, source: 'estimate' })
   store.apply(stream('c1', C.usage('m-o2', 31_000, C.OPUS)))
   assert.equal(claudeShown(store).tokens, 31_000)
 })

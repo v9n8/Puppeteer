@@ -458,7 +458,7 @@
     "warnAt": "Warn at (%)",
     "limitOverride": "Limit override (tokens)",
     "limitOverridePlaceholder": "auto from model",
-    "limitOverrideHint": "Leave the override empty to auto-resolve from the model (Claude 200k / 1M, Codex 272k).",
+    "limitOverrideHint": "Leave the override empty to auto-resolve from the model (Claude 200k / 400k / 1M, Codex 272k).",
     "quotaTitle": "Quota",
     "quotaHint": "Follows each engine's real subscription plan windows (from /usage): a rolling 5h window and a weekly window (resets per account). With no plan data (e.g. API-key sessions) these settings do nothing.",
     "quotaWarnAt": "Warn at (%)",

@@ -26,6 +26,10 @@ export function resolveContextLimit(
   if (m.includes('[1m]') || m.includes('1m]')) return 1_000_000
   // Fable / Mythos ship a 1M context window by default (max == default).
   if (m.includes('fable') || m.includes('mythos')) return 1_000_000
+  // Opus / Sonnet 5+ report a 400k window when not on 1M (a CLI log carries no report).
+  // Capped at two digits so a date suffix (`claude-3-7-sonnet-20250219`) is not read as a major.
+  const claude = /(?:opus|sonnet)-(\d{1,2})(?!\d)/.exec(m)
+  if (claude && Number(claude[1]) >= 5) return 400_000
   // Claude family.
   if (m.includes('opus') || m.includes('sonnet') || m.includes('haiku') || m.includes('claude')) {
     return 200_000

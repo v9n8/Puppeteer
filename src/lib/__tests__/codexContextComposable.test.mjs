@@ -218,7 +218,7 @@ test('a tail that starts at /compact shows its measurement only on the model the
   f.log.historyContextTokens.value = parsed.contextTokens
   f.log.historyContextStale.value = parsed.contextStale
   assert.deepEqual([f.meter.contextTokens.value, f.meter.contextStale.value], [C.POST_COMPACT, true])
-  assert.deepEqual([f.meter.claudeLimit.value.limit, f.meter.claudeLimit.value.source], [200_000, 'estimate'])
+  assert.deepEqual([f.meter.claudeLimit.value.limit, f.meter.claudeLimit.value.source], [400_000, 'estimate'])
   // With no conflicting model the tail keeps its measurement.
   live.model = C.SONNET
   assert.deepEqual([f.meter.contextTokens.value, f.meter.contextStale.value], [C.MEASURED, false])

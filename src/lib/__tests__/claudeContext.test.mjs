@@ -58,7 +58,7 @@ test('engine windows replace the name rule (C1–C4)', () => {
 
 test('the reserved autocompact buffer is not subtracted from the window', () => {
   const state = live(E.measuredTurn('sess-1', E.C2))
-  assert.equal(shown(state).limit, 400000)
+  assert.deepEqual([shown(state).limit, shown(state).source], [400000, 'session'])
 })
 
 test('session outranks the [1m] name rule', () => {
@@ -73,7 +73,7 @@ test('no record gives the name-rule estimate', () => {
   const events = [E.init('sess-1'), E.usage('m1', E.C2.tokens), E.result()]
   for (const state of [live(events), replay(events).codexContext]) {
     assert.deepEqual(shown(state, { tokens: E.C2.tokens }),
-      { limit: 200000, source: 'estimate', label: '<run.infoBar.context.estimated>', raw: '71.1', pct: 71 })
+      { limit: 400000, source: 'estimate', label: '<run.infoBar.context.estimated>', raw: '35.6', pct: 36 })
     // With a [1m] pick before the first record.
     assert.deepEqual(shown(state, { tokens: E.C2.tokens, pick: 'opus[1m]' }),
       { limit: 1000000, source: 'estimate', label: '<run.infoBar.context.estimated>', raw: '14.2', pct: 14 })
@@ -130,7 +130,7 @@ test('fork marker and another run start on the estimate', () => {
     assert.equal(shown(state).source, 'estimate')
   }
   const child = replay([...parent, E.fork('sess-1'), E.init('sess-2'), E.usage('m3', 1000)]).codexContext
-  assert.deepEqual([shown(child).limit, shown(child).source], [200000, 'estimate'])
+  assert.deepEqual([shown(child).limit, shown(child).source], [400000, 'estimate'])
   // Another run's fresh state never sees run A's window.
   const runA = live(parent)
   assert.equal(mergeCodexHistory(createCodexContext(), claudeRun()).claude.window, null)
@@ -153,7 +153,8 @@ test('mergeClaudeWindow prefers newer live evidence', () => {
   // Through the RT-36 merge, on its Claude early return too.
   const history = replay(E.measuredTurn('sess-1', E.C2), { engine: 'claude' }).codexContext
   const quiet = live([E.init('sess-1')])
-  assert.equal(shown(mergeCodexHistory(history, quiet)).limit, 400000)
+  const merged = shown(mergeCodexHistory(history, quiet))
+  assert.deepEqual([merged.limit, merged.source], [400000, 'session'])
   assert.equal(shown(mergeCodexHistory(history, live([E.init('sess-1', E.SONNET)]))).source, 'estimate')
 })
 
@@ -214,7 +215,7 @@ test('a state without an init does not adopt a late record over the log model', 
   assert.deepEqual(resolveClaudeLimit(early.codexContext.claude, { model: E.SONNET, reported: E.SONNET }),
     { limit: 200000, source: 'estimate' })
   assert.deepEqual(resolveClaudeLimit(early.codexContext.claude, { model: E.OPUS, reported: null }),
-    { limit: 200000, source: 'estimate' })
+    { limit: 400000, source: 'estimate' })
 })
 
 test('replaying Claude, then Codex, then Claude drops the Claude window like live does', () => {
@@ -233,7 +234,7 @@ test('a tail without an init is scoped by the newest main-thread reply', () => {
   const subagent = { ...E.usage('m-sub', 5000), parent_tool_use_id: 'tool-1' }
   for (const events of [sonnetTurn, [...sonnetTurn, subagent, synthetic(), synthetic(5000)]]) {
     for (const state of [live(events), replay(events).codexContext]) {
-      assert.deepEqual(resolveClaudeLimit(state.claude, { model: E.OPUS, reported: null }), { limit: 200000, source: 'estimate' })
+      assert.deepEqual(resolveClaudeLimit(state.claude, { model: E.OPUS, reported: null }), { limit: 400000, source: 'estimate' })
       assert.equal(state.claude.reply, E.SONNET)
       // A later late Opus record is not Sonnet's window either; Sonnet's own record is.
       const later = foldCodexContext(state, E.record(E.C2))
@@ -260,7 +261,7 @@ test('a record measured after /compact gives a fresh reading until the next repl
   assert.equal(measuredAfterCompact(parsed.codexContext.claude), E.MEASURED)
   for (const state of [live(measured), parsed.codexContext]) {
     assert.equal(state.claude.compacted.tokens, E.MEASURED)
-    assert.equal(shown(state).limit, 400000)
+    assert.deepEqual([shown(state).limit, shown(state).source], [400000, 'session'])
   }
   assert.deepEqual(shown(parsed.codexContext, { tokens: E.MEASURED }),
     { limit: 400000, source: 'session', label: '', raw: '22.0', pct: 22 })
