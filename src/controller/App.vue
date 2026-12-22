@@ -60,6 +60,7 @@ import {
   listProjectsCmd,
   listRunsCmd,
   newSessionCmd,
+  requestHistoryCmd,
   parseSessionLink,
   respondPermissionCmd,
   sendTurnCmd,
@@ -72,6 +73,7 @@ import {
 import { intersectEnabled } from '@/lib/enabledModels'
 import { accountsForModel, modelGroups, resolveSelection, selectionProblem, type PickerEngine } from './sessionPicker'
 import { isRemoteRefusedMode } from '@/lib/remotePermissionModes'
+import { gapBackfillRun, planReauth } from '@/lib/controllerResync'
 
 const { t } = useI18n()
 const { renderText, loadMarkdown } = useMarkdown()
@@ -632,40 +634,28 @@ function openInbox(): void {
   syncInbox()
 }
 
-// Land on the link's run when the session first authenticates — the Host has
-// already subscribed us to it, so this only decides what the UI shows.
-//
-// On a RE-authentication (reconnect) the Host resets its subscriptions to the
-// link's run, so a user who had navigated elsewhere must re-open that run or
-// their screen would silently stop streaming — and let go of the link's run,
-// or the Host would count its turns as watched (FX-21).
+// Every accepted gate (first pairing AND each reconnect: `auth` stays
+// 'authenticated' across a re-dial) resets the Host's subscriptions to the link's
+// run. Re-open the run on screen, let go of the link's run (FX-21), and re-pull
+// what may have changed while the socket was down.
 watch(
-  () => auth.value,
-  (v) => {
-    if (v !== 'authenticated' || !link.value) return
-    const active = store.state.activeRunId
-    if (!active) {
-      if (landOnLinkRun) store.setActiveRun(link.value.run_id)
-      else conn.value?.closeRun(link.value.run_id)
-      landOnLinkRun = false
-    } else if (active !== link.value.run_id) {
-      conn.value?.openRun(active)
-      conn.value?.closeRun(link.value.run_id)
-    }
-  },
-)
-
-// Each time the session becomes usable (first pairing AND every reconnect —
-// `auth` stays `authenticated` across a re-dial, `status` does not): prompts
-// that fired while the socket was down never arrived, and ones this device
-// holds may have been answered at the desktop meanwhile.
-watch(
-  () => status.value === 'connected' && auth.value === 'authenticated',
-  (ready) => {
-    if (!ready) return
+  () => [conn.value, conn.value?.state.authEpoch.value ?? 0] as const,
+  ([c, epoch]) => {
+    if (!c || !epoch || !link.value) return
+    const plan = planReauth({ activeRunId: store.state.activeRunId, linkRunId: link.value.run_id, landOnLinkRun })
+    landOnLinkRun = false
+    if (plan.show) store.setActiveRun(plan.show)
+    if (plan.reopen) c.openRun(plan.reopen)
+    if (plan.release) c.closeRun(plan.release)
     syncInbox()
     if (hasData.value) data.reload()
     if (hasPush.value) void push.refresh()
+  },
+)
+watch(
+  () => conn.value?.state.streamGaps.value ?? 0,
+  (gaps) => {
+    if (gaps && link.value) conn.value?.sendCommand(requestHistoryCmd(gapBackfillRun(store.state.activeRunId, link.value.run_id)))
   },
 )
 const entries = computed(() => runView.value?.entries ?? [])

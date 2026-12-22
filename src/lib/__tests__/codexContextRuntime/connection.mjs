@@ -22,7 +22,8 @@ export class ControllerConnection {
     this.closed = false
     this.state = {
       status: ref('idle'), roomId: ref(null), hostFingerprint: ref(null), lastError: ref(null), live: ref(false),
-      decodeErrors: ref(0), auth: ref(null), superseded: ref(false), hostFeatures: ref(null),
+      decodeErrors: ref(0), auth: ref(null), superseded: ref(false), hostFeatures: ref(null), authEpoch: ref(0),
+      streamGaps: ref(0),
     }
     connections.push(this)
   }
@@ -50,7 +51,12 @@ export class ControllerConnection {
     this.state.auth.value = 'authenticated'
     this.state.hostFeatures.value = []
     this.opts.onToken?.('token-fx')
+    if (!this.opts.ipc) this.state.authEpoch.value += 1
     host.current?.onConnect?.(this)
+  }
+  /** The Host reported a gap in the live stream (after the real class's throttle). */
+  gap() {
+    this.state.streamGaps.value += 1
   }
   /** The socket dropped (reconnect window open). */
   drop() {

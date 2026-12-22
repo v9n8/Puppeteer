@@ -176,6 +176,10 @@ export interface ControllerState {
   /** What the Host advertised on the last session token; null until then, and
    * empty from an older Host (see `hostHas`). */
   hostFeatures: Ref<string[] | null>
+  /** +1 on every accepted gate of a phone (first pairing and each reconnect). */
+  authEpoch: Ref<number>
+  /** +1 per throttled `stream_gap` notice: the UI re-pulls the run on screen. */
+  streamGaps: Ref<number>
 }
 
 /**
@@ -291,6 +295,8 @@ export class ControllerConnection {
       auth: ref<AuthState | null>(null),
       superseded: ref<boolean>(false),
       hostFeatures: ref<string[] | null>(null),
+      authEpoch: ref<number>(0),
+      streamGaps: ref<number>(0),
     }
   }
 
@@ -932,9 +938,11 @@ export class ControllerConnection {
     // action and we simply render an ungrouped list.
     this.sendCommand(listRunsCmd())
     this.sendCommand(listProjectsCmd())
+    this.state.authEpoch.value += 1
   }
 
-  /** Re-pull the run log after the Host reported a gap in the live stream.
+  /** Ask the UI to re-pull the log of the run on screen (only it knows which)
+   * after the Host reported a gap in the live stream.
    *
    * Throttled: a congested Host can report several gaps in a row, and one
    * replay already covers all of them. */
@@ -942,7 +950,7 @@ export class ControllerConnection {
     const now = Date.now()
     if (now - this.lastGapBackfillAt < GAP_BACKFILL_THROTTLE_MS) return
     this.lastGapBackfillAt = now
-    this.sendCommand(requestHistoryCmd(this.link.run_id))
+    this.state.streamGaps.value += 1
   }
 
   /** An authentic `auth_result{ok:false}`. On v1 it can only mean a stripped
