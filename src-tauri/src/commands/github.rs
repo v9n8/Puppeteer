@@ -1,3 +1,4 @@
+use crate::commands::github_pr_files;
 use crate::db::Db;
 use crate::github;
 use crate::gitlab;
@@ -469,7 +470,7 @@ async fn build_pr_markdown(
 
     // Build markdown
     let mut md = format!(
-        "---\npr: {}\nlinked_issue: {}\nlinked_issue_file: {}\ntitle: {}\nauthor: {}\nbase: {}\nhead: {}\nhead_sha: {}\ncreated: {}\nfetched_at: {}\n---\n\n# {}\n\n{}\n\n",
+        "---\npr: {}\nlinked_issue: {}\nlinked_issue_file: {}\ntitle: {}\nauthor: {}\nbase: {}\nhead: {}\nhead_sha: {}\ncreated: {}\nfetched_at: {}\nchanged_files: {}\n---\n\n# {}\n\n{}\n\n",
         pr_number,
         linked_issue_number.map(|n| n.to_string()).unwrap_or_else(|| "none".to_string()),
         linked_file.as_deref().unwrap_or("none"),
@@ -480,40 +481,14 @@ async fn build_pr_markdown(
         pr.head.sha,
         pr.created_at.map(|d| d.to_string()).unwrap_or_default(),
         chrono::Utc::now().to_rfc3339(),
+        github_pr_files::changed_files_value(pr.changed_files),
         pr.title.as_deref().unwrap_or(""),
         pr.body.as_deref().unwrap_or(""),
     );
 
-    // Fetch files changed
-    match client
-        .pulls(owner, repo)
-        .list_files(pr_number)
-        .await
-    {
-        Ok(files) => {
-            md.push_str("## Files Changed\n\n");
-            for file in &files.items {
-                md.push_str(&format!(
-                    "- `{}` (+{} -{}) [{:?}]\n",
-                    file.filename,
-                    file.additions,
-                    file.deletions,
-                    file.status,
-                ));
-            }
-            md.push('\n');
-
-            md.push_str("## Diffs\n\n");
-            for file in &files.items {
-                if let Some(patch) = &file.patch {
-                    md.push_str(&format!("### `{}`\n\n```diff\n{}\n```\n\n", file.filename, patch));
-                }
-            }
-        }
-        Err(e) => {
-            md.push_str(&format!("## Files Changed\n\n(Error fetching files: {})\n\n", e));
-        }
-    }
+    // Fetch files changed — every page (GitHub caps at 3000); gaps are flagged in the output.
+    let (files, files_error) = github_pr_files::fetch_pr_files(client, owner, repo, pr_number).await;
+    md.push_str(&github_pr_files::render_files_sections(&files, pr.changed_files, files_error.as_deref()));
 
     // Fetch issue (general / conversation) comments — paginated.
     match client
