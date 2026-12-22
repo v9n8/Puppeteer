@@ -46,8 +46,11 @@ export interface QueueAutoSendDeps {
   sessionName(runId: string, projectId: string): string
   toastError(text: string): void
   t(key: string, params?: Record<string, unknown>): string
-  /** Blocks the prompt gets after the text (the PRs it names), as the composer adds them. */
-  referenceBlocks?(projectId: string, text: string): string[]
+  /**
+   * Blocks the prompt gets after the text (the PRs and sessions it names), as the
+   * composer adds them; `runId` is the session sending, which it never references.
+   */
+  referenceBlocks?(projectId: string, text: string, runId: string): string[]
 }
 
 export function createQueueAutoSend(deps: QueueAutoSendDeps) {
@@ -97,7 +100,7 @@ export function createQueueAutoSend(deps: QueueAutoSendDeps) {
       queue.markTurnEnd(runId, 'done')
       return
     }
-    const prompt = outgoingPrompt(message, t('run.attachFileLabel'), deps.referenceBlocks?.(projectId, message.text))
+    const prompt = outgoingPrompt(message, t('run.attachFileLabel'), deps.referenceBlocks?.(projectId, message.text, runId))
     try {
       await deps.send(runId, projectId, { message, prompt, engine, picks })
     } catch (e) {

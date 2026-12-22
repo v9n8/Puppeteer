@@ -10,6 +10,7 @@ import { createQueueAutoSend } from '@/lib/queueAutoSend'
 import { resumeArgsOf } from '@/lib/queuedPicks'
 import { runBudgetIsOver } from '@/lib/runBudget'
 import { prReferenceBlocks, usableCachedPrs } from '@/lib/prMentions'
+import { projectSessions, sessionReferenceBlocks } from '@/lib/sessionMentions'
 import { isRunningNow } from '@/lib/steerReturn'
 import { runDisplayName } from '@/lib/tray'
 import type { StreamEntry } from '@/lib/streamEvents'
@@ -98,8 +99,11 @@ export function useQueueAutoSend() {
     sessionName: (runId, projectId) => runDisplayName(runId, projectId).name,
     toastError: (text) => toast.error(text),
     t: (key, params) => (params ? t(key, params) : t(key)),
-    referenceBlocks: (projectId, text) => prReferenceBlocks(
-      text, usableCachedPrs(features.isOn('code_hosting.pr_inbox'), prInbox.items, myPrs.items), projectStore.projects.find((p) => p.id === projectId),
-    ),
+    referenceBlocks: (projectId, text, runId) => [
+      ...prReferenceBlocks(
+        text, usableCachedPrs(features.isOn('code_hosting.pr_inbox'), prInbox.items, myPrs.items), projectStore.projects.find((p) => p.id === projectId),
+      ),
+      ...sessionReferenceBlocks(text, projectSessions(runsStore.runMeta.values(), projectId, runId)),
+    ],
   })
 }

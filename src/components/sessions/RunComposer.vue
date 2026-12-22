@@ -54,6 +54,8 @@ const {
 // `#` PR mentions: the popup's state, the chips, and the rows the draft's references get.
 const { popup: mentionPopup, isPrRef, isForeignPr, refRows, openPrInbox } = mentionRefs
 const draftRefRows = computed(() => refRows(followUpInput.value))
+// The `@` popup's "Sessions" header goes above its first session row.
+const firstSessionRow = computed(() => mentionItems.value.findIndex((item) => item.kind === 'session'))
 
 // Cmd/Ctrl+Enter sends, then opens the next unread session (off in a pop-out).
 const sendNextKeys = formatAccelerator('CmdOrCtrl+Enter', IS_MAC)
@@ -233,16 +235,27 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
         <ul v-else class="py-1 text-xs">
           <!-- Skills / MCP servers come first; a mention is only text for the agent -->
           <li
-            v-if="mentionItems[0].kind !== 'file' && mentionItems[0].kind !== 'pr'"
+            v-if="mentionItems[0].kind === 'skill' || mentionItems[0].kind === 'mcp'"
             role="presentation"
             class="px-3 pb-1 pt-0.5 font-sans text-2xs text-muted-foreground"
             @mousedown.prevent
           >
             {{ t('run.mentionSourceHint') }}
           </li>
-          <li
+          <template
             v-for="(item, i) in mentionItems"
-            :key="item.kind === 'file' ? 'file:' + item.path : item.kind === 'pr' ? 'pr:' + item.pr.html_url : item.kind + ':' + item.name"
+            :key="item.kind === 'file' ? 'file:' + item.path : item.kind === 'pr' ? 'pr:' + item.pr.html_url
+              : item.kind === 'session' ? 'session:' + item.session.id : item.kind + ':' + item.name"
+          >
+          <li
+            v-if="i === firstSessionRow"
+            role="presentation"
+            class="px-3 pb-1 pt-1.5 font-sans text-2xs text-muted-foreground"
+            @mousedown.prevent
+          >
+            {{ t('run.sessionMention.group') }}
+          </li>
+          <li
             class="flex items-center gap-2 px-3 py-1.5 cursor-pointer font-mono"
             :class="i === mentionIndex ? 'bg-primary/15 text-foreground' : 'text-foreground/80 hover:bg-muted'"
             @mousedown.prevent="selectMention(item)"
@@ -264,6 +277,14 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
                 :aria-label="t('run.prMention.foreignAccount', { account: item.pr.account_label })"
               />
             </template>
+            <template v-else-if="item.kind === 'session'">
+              <MessageSquareText class="h-3.5 w-3.5 shrink-0 opacity-60" />
+              <span class="truncate font-sans">{{ item.session.title || t('palette.untitledSession') }}</span>
+              <span class="ml-auto shrink-0 text-muted-foreground">{{ item.session.short }}</span>
+              <span v-if="item.session.archived" class="shrink-0 font-sans text-2xs text-muted-foreground">
+                {{ t('run.sessionMention.archived') }}
+              </span>
+            </template>
             <template v-else>
               <component :is="item.kind === 'skill' ? BookOpen : Server" class="h-3.5 w-3.5 shrink-0 opacity-60" />
               <span class="truncate">{{ item.name }}</span>
@@ -272,6 +293,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
               </span>
             </template>
           </li>
+          </template>
         </ul>
       </div>
 

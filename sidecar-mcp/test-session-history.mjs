@@ -53,6 +53,14 @@ addRun('theirs', 'p2', 'Theirs');
 // A side chat of `mine` (TU-09): hidden until it is kept as a session.
 addRun('aside', 'p1', 'Aside');
 db.exec("UPDATE runs SET side_of_run_id = 'mine' WHERE id = 'aside'");
+// A long session for `tail` / `from_turn`: 40 turns of ~300 chars, far over a 500-char page.
+writeFileSync(
+  join(appData, 'long.jsonl'),
+  Array.from({ length: 40 }, (_, i) => `${JSON.stringify({ type: 'user', message: { role: 'user', content: `turn-${i} ${'z'.repeat(300)}` } })}\n`).join(''),
+);
+db.prepare(
+  "INSERT INTO runs (id, project_id, type, title, created_at, status, transcript_path) VALUES ('long', 'p1', 'session', 'Long', ?, 'done', ?)",
+).run(T0, join(appData, 'long.jsonl'));
 
 // ---- Drive the server -------------------------------------------------------------
 
@@ -122,6 +130,27 @@ check(ok(out.own) && text(out.own).startsWith('# Mine') && text(out.own).include
 check(text(out.other) === 'No session theirs in this project.', 'session_read: another project reads as missing');
 check(text(out.trash) === 'No session trashed in this project.', 'session_read: a trashed session reads as missing');
 check(text(out.unknown) === 'No session nope in this project.', 'session_read: unknown id, same message');
+
+// Paging: the newest turns first, then the page the result names; out of range is a note.
+out = await drive([
+  call('tail', 'session_read', { run_id: 'long', tail: true, max_chars: 500 }),
+  call('older', 'session_read', { run_id: 'long', tail: true, from_turn: 39, max_chars: 500 }),
+  call('head', 'session_read', { run_id: 'long', from_turn: 0, max_chars: 500 }),
+  call('past', 'session_read', { run_id: 'long', from_turn: 99 }),
+  call('tail-other', 'session_read', { run_id: 'theirs', tail: true }),
+  call('tail-trash', 'session_read', { run_id: 'trashed', from_turn: 0 }),
+  call('tail-unknown', 'session_read', { run_id: 'nope', tail: true, from_turn: 1 }),
+]);
+check(ok(out.tail) && text(out.tail).startsWith('# Long') && /turn-39 /.test(text(out.tail)) && !/turn-0 /.test(text(out.tail)), 'session_read tail: newest turn, not the oldest');
+check(/continue with tail: true, from_turn: 39/.test(text(out.tail)), 'session_read tail: names the earlier page');
+check(ok(out.older) && /turn-38 /.test(text(out.older)) && !/turn-39 /.test(text(out.older)), 'session_read tail + from_turn: the page before');
+check(ok(out.head) && /turn-0 /.test(text(out.head)) && /continue with from_turn: 1/.test(text(out.head)), 'session_read from_turn: head page and its next call');
+check(ok(out.past) && /No turns from turn 99 \(transcript has 40 turns\)/.test(text(out.past)), 'session_read: out of range is an empty page, not an error');
+check(text(out['tail-other']) === 'No session theirs in this project.', 'session_read paging: another project reads as missing');
+check(text(out['tail-trash']) === 'No session trashed in this project.', 'session_read paging: a trashed session reads as missing');
+check(text(out['tail-unknown']) === 'No session nope in this project.', 'session_read paging: unknown id, same message');
+const readTool = (await drive([['list', 'tools/list']])).list?.result?.tools?.find((t) => t.name === 'session_read');
+check(readTool && 'tail' in readTool.inputSchema.properties && 'from_turn' in readTool.inputSchema.properties, 'session_read: schema offers tail and from_turn');
 
 // No current project: every tool fails closed.
 out = await drive(

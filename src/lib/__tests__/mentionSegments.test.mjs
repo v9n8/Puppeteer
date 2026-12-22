@@ -110,3 +110,13 @@ test('file mentions and PR tokens mix, and the pieces join back to the input', (
   assert.deepEqual(prChips(text), ['@src/a.ts', 'Acme/Web#3', 'o/r#12'])
   assert.equal(joined(prSplit(text)), text)
 })
+
+// `@session:<short id>` reaches the resolver without its `@`, like a file path.
+test('a session token the resolver knows is a chip, sentence punctuation outside', () => {
+  const sessionResolve = (raw) => resolve(raw) ?? (raw === 'session:abcd1234' ? raw : null)
+  assert.deepEqual(splitMentions('read @session:abcd1234. and @session:nope0000', sessionResolve), [
+    { text: 'read ', mention: false },
+    { text: '@session:abcd1234', mention: true },
+    { text: '. and @session:nope0000', mention: false },
+  ])
+})

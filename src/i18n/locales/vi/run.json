@@ -607,6 +607,11 @@
     "openInbox": "Mở Duyệt PR",
     "foreignAccount": "Thấy qua tài khoản GitHub \"{account}\", không thuộc các tài khoản của project này: gh trong session này có thể không đọc được PR"
   },
+  "sessionMention": {
+    "group": "Session",
+    "archived": "Đã lưu trữ",
+    "blocked": "Agent không đọc được session này: bật \"{feature}\" trong Cài đặt › {section}"
+  },
   "slashScopeGlobal": "Global (~/.claude) — dùng được ở mọi project",
   "slashScopePlugin": "Plugin — dùng được ở mọi project",
   "slashScopePrompt": "Prompt tùy chỉnh (~/.codex/prompts hoặc .codex/prompts)",

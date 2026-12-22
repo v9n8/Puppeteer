@@ -25,7 +25,7 @@
 
 import * as store from './lib/store.mjs';
 import * as projectsStore from './lib/projects-store.mjs';
-import { readRunTranscript, renderTranscript, findSnippet } from './lib/transcript.mjs';
+import { readRunTranscript, findSnippet } from './lib/transcript.mjs';
 import { fileTree, gitStatus, gitDiff } from './lib/project.mjs';
 import { runOnServer } from './lib/ssh.mjs';
 import { noteTools } from './lib/note-tools.mjs';
@@ -33,6 +33,7 @@ import { slackThreadTools } from './lib/slack-thread-tools.mjs';
 import { githubInboxTools } from './lib/github-inbox-tools.mjs';
 import { scheduleTools } from './lib/schedule-tools.mjs';
 import { sessionTools } from './lib/session-tools.mjs';
+import { sessionReadTool } from './lib/session-read.mjs';
 import { mcpProposeTools } from './lib/mcp-propose.mjs';
 import { devServerTools } from './lib/dev-servers.mjs';
 import { codeIndexTools } from './lib/code-index.mjs';
@@ -283,26 +284,8 @@ const tools = {
     },
   },
 
-  session_read: {
-    description:
-      'Read the transcript of one past run/session by run id, rendered as markdown. Use to recall what was discussed or decided in an earlier session.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        run_id: { type: 'string' },
-        max_chars: { type: 'integer', minimum: 500, maximum: 40000, description: 'truncation cap (default 8000)' },
-      },
-      required: ['run_id'],
-    },
-    handler: (a) => {
-      const run = store.getRun(a.run_id);
-      if (!run) return `No session ${a.run_id} in this project.`;
-      const t = readRunTranscript(run, run.project_path);
-      if (!t) return `No transcript available for run ${a.run_id}.`;
-      const head = `# ${titleOf(run)}\n_${run.engine}/${run.status} · ${run.created_at} · ${run.project_name}_\n\n`;
-      return head + renderTranscript(t.messages, Math.max(500, Math.min(40000, Number(a.max_chars) || 8000)));
-    },
-  },
+  // Paged by turn, current project only (lib/session-read.mjs).
+  ...sessionReadTool(titleOf),
 
   // ---- Phase 2: Project context --------------------------------------------
 

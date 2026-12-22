@@ -242,15 +242,28 @@ test('background: reference blocks go after the text and before the files, as th
   stored.clear()
   const asked = []
   const { store, sends, turnEnd } = background({
-    referenceBlocks: (projectId, text) => { asked.push([projectId, text]); return ['Referenced pull requests:\n- PR o/r#1'] },
+    referenceBlocks: (projectId, text, runId) => { asked.push([projectId, text, runId]); return ['Referenced pull requests:\n- PR o/r#1'] },
   })
   store.remove('run-1', store.get('run-1').items[0].id)
   store.enqueue('run-1', draft('see o/r#1', { files: [{ name: 'a.ts', path: '/r/a.ts' }] }), picks)
   store.remove('run-1', store.get('run-1').items[0].id)
   store.markTurnEnd('run-1', 'done')
   await turnEnd()
-  assert.deepEqual(asked, [['p1', 'see o/r#1']])
+  assert.deepEqual(asked, [['p1', 'see o/r#1', 'run-1']])
   assert.equal(sends[0].prompt, 'see o/r#1\n\nReferenced pull requests:\n- PR o/r#1\n\nrun.attachFileLabel\n- `/r/a.ts`')
+})
+
+test('background: the run id reaches the blocks, so a session block leaves the run itself out', async () => {
+  stored.clear()
+  const { store, sends, turnEnd } = background({
+    referenceBlocks: (projectId, text, runId) => (runId === 'run-1' ? ['Referenced sessions — x:\n- «Other» (run id run-2)'] : []),
+  })
+  store.remove('run-1', store.get('run-1').items[0].id)
+  store.enqueue('run-1', draft('see @session:run-2'), picks)
+  store.remove('run-1', store.get('run-1').items[0].id)
+  store.markTurnEnd('run-1', 'done')
+  await turnEnd()
+  assert.equal(sends[0].prompt, 'see @session:run-2\n\nReferenced sessions — x:\n- «Other» (run id run-2)')
 })
 
 test('background: no reference blocks (none named, or no dep) leave the prompt as it was', async () => {
