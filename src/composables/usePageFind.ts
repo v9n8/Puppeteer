@@ -12,7 +12,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { IS_MAC } from '@/lib/appMenu'
-import { FIND_IN_PAGE_FEATURE, findMatches, isFindShortcut, pickFindArea, stepMatch } from '@/lib/pageFind'
+import { FIND_IN_PAGE_FEATURE, findMatches, hiddenByStyle, isFindShortcut, pickFindArea, stepMatch } from '@/lib/pageFind'
 import { isSelectionExcludedWindow } from '@/lib/selectionSurface'
 import { useFeaturesStore } from '@/stores/features'
 
@@ -40,12 +40,18 @@ export interface PageFind {
   refresh: () => void
   /** `refresh`, with the current match the first one at or after `from` (a jump's landing). */
   refreshFrom: (from: Node) => void
+  /** `refresh` keeping the current match where it is and the scroll where it is (content changed around it). */
+  refreshKeep: () => void
 }
 
 function collectTextNodes(root: HTMLElement): Text[] {
   const nodes: Text[] = []
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
     acceptNode(node) {
+      // A hidden element's whole subtree is left out; other elements are walked through.
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        return hiddenByStyle(node as HTMLElement) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP
+      }
       if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT
       if (node.parentElement?.closest('.search-skip')) return NodeFilter.FILTER_REJECT
       return NodeFilter.FILTER_ACCEPT
@@ -106,7 +112,9 @@ export function usePageFind(root: Ref<HTMLElement | null>): PageFind {
     range?.startContainer.parentElement?.scrollIntoView({ block: 'center', inline: 'nearest' })
   }
 
-  function runSearch(from?: Node) {
+  // `keep`: the current match's start before a re-render; it stays current when
+  // still there (else the next one after it), and the log is not scrolled.
+  function runSearch(from?: Node, keep?: { node: Node; offset: number }) {
     ranges = []
     const el = root.value
     if (!query.value || !el) {
@@ -126,12 +134,13 @@ export function usePageFind(root: Ref<HTMLElement | null>): PageFind {
       ranges.push(range)
     }
     count.value = ranges.length
-    const at = from
-      ? ranges.findIndex((r) => from.compareDocumentPosition(r.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING)
-      : 0
+    const follows = (n: Node, r: Range) => !!(n.compareDocumentPosition(r.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING)
+    let at = 0
+    if (keep) at = ranges.findIndex((r) => (r.startContainer === keep.node && r.startOffset >= keep.offset) || follows(keep.node, r))
+    else if (from) at = ranges.findIndex((r) => follows(from, r))
     current.value = ranges.length ? Math.max(at, 0) + 1 : 0
     paintHighlights()
-    scrollToMatch()
+    if (!keep) scrollToMatch()
   }
 
   function step(delta: number) {
@@ -165,6 +174,13 @@ export function usePageFind(root: Ref<HTMLElement | null>): PageFind {
     if (open.value) nextTick(() => runSearch(from))
   }
 
+  function refreshKeep() {
+    if (!open.value) return
+    const cur = ranges[current.value - 1]
+    const keep = cur?.startContainer.isConnected ? { node: cur.startContainer, offset: cur.startOffset } : undefined
+    nextTick(() => runSearch(undefined, keep))
+  }
+
   // Debounced re-search as the user types.
   let timer: ReturnType<typeof setTimeout> | null = null
   watch(query, () => {
@@ -175,7 +191,7 @@ export function usePageFind(root: Ref<HTMLElement | null>): PageFind {
   watch(enabled, (on) => { if (!on) closeFind() })
 
   const find: PageFind = {
-    enabled, open, query, caseSensitive, count, current, inputEl, openFind, closeFind, step, refresh, refreshFrom,
+    enabled, open, query, caseSensitive, count, current, inputEl, openFind, closeFind, step, refresh, refreshFrom, refreshKeep,
   }
   const area: FindArea = { root, find }
   findAreas.push(area)

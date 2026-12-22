@@ -342,6 +342,15 @@ test('a new renderer, file matcher, path checker, run or open handler re-renders
   }
 })
 
+test('Zen hiding or showing entries re-renders only those entries, Claude and Codex', () => {
+  for (const state of [claudeRun(), codexRun()]) {
+    const v = viewOf(state.entries, { zenHidden: new Set([2, 3]) })
+    const before = memos(v)
+    assert.deepEqual(missed(before, { ...v, zenHidden: new Set([3, 4]) }), [2, 4])
+    assert.deepEqual(missed(before, { ...v, zenHidden: undefined }), [2, 3])
+  }
+})
+
 test('a new entries array re-renders only the entries that read other entries', () => {
   const E = claudeRun().entries
   const v = viewOf(E)

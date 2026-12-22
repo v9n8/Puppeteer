@@ -2,7 +2,7 @@
 // Run: node --test src/lib/__tests__/menuGroups.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { groupMenuActions } from '../menuGroups.ts'
+import { groupMenuActions, keymapActionIds } from '../menuGroups.ts'
 
 const item = (id, label = id) => ({ kind: 'item', id, label })
 const SEP = { kind: 'separator' }
@@ -41,4 +41,13 @@ test('extra actions join their menu, or a new group at the end', () => {
 test('no menus, no groups; without the macOS app menu File comes first', () => {
   assert.deepEqual(groupMenuActions([]), [])
   assert.equal(groupMenuActions(spec)[0].menu, 'File')
+})
+
+test('keymapActionIds: menu items then key-only actions, each id once', () => {
+  const keyOnly = [{ menu: 'Window', item: item('window.openWindows') }, { menu: 'View', item: item('view.toggleZen') }]
+  assert.deepEqual(
+    keymapActionIds([item('file.new'), item('view.toggleZen'), item('go./settings')], keyOnly),
+    ['file.new', 'view.toggleZen', 'go./settings', 'window.openWindows'],
+  )
+  assert.deepEqual(keymapActionIds([], keyOnly), ['window.openWindows', 'view.toggleZen'])
 })

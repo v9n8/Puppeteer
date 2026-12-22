@@ -121,6 +121,21 @@ function loadFileOutlineOpen(): boolean {
   }
 }
 
+/**
+ * Zen mode of the run log (lib/zenEntries): hides tool calls and thinking. In
+ * sessionStorage, which each webview has its own of: a reload keeps it, a new
+ * window (pop-out) starts with it off.
+ */
+const ZEN_KEY = 'puppeteer.zen'
+
+function loadZen(): boolean {
+  try {
+    return sessionStorage.getItem(ZEN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
 function loadSidebarPrefs(): SidebarPrefs {
   try {
     const prefs = parseSidebarPrefs(
@@ -284,6 +299,18 @@ export const useUILayoutStore = defineStore('uiLayout', () => {
     stepsCommand.value = { open, seq: stepsCommand.value.seq + 1 }
   }
 
+  const zen = ref(loadZen())
+
+  function toggleZen() {
+    zen.value = !zen.value
+    try {
+      if (zen.value) sessionStorage.setItem(ZEN_KEY, '1')
+      else sessionStorage.removeItem(ZEN_KEY)
+    } catch {
+      /* storage unavailable — the in-memory flag still works for this window */
+    }
+  }
+
   const fileOutlineOpen = ref(loadFileOutlineOpen())
 
   function setFileOutlineOpen(open: boolean) {
@@ -337,6 +364,8 @@ export const useUILayoutStore = defineStore('uiLayout', () => {
     setTimelineHeight,
     stepsCommand,
     applyStepsToAll,
+    zen,
+    toggleZen,
     composerHeight,
     setComposerHeight,
     fileOutlineOpen,

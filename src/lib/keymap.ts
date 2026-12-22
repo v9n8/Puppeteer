@@ -29,6 +29,12 @@ export const PREVIOUS_PROJECT_ACTION = 'file.previousProject'
 /** Menu action opening the "Open windows" overlay on the window in front. */
 export const OPEN_WINDOWS_ACTION = 'window.openWindows'
 
+/**
+ * Key-only action toggling Zen mode in the focused run log (components/sessions/useZenMode).
+ * No menu item: menu clicks reach the main window only, so a pop-out would toggle the wrong log.
+ */
+export const ZEN_ACTION = 'view.toggleZen'
+
 /** Shortcuts before any change. Every other action starts with none. */
 export const DEFAULT_KEYMAP: Readonly<Record<string, string>> = {
   'go./settings': 'CmdOrCtrl+,',
@@ -40,6 +46,7 @@ export const DEFAULT_KEYMAP: Readonly<Record<string, string>> = {
   // Search sessions. Shift keeps it apart from ⌘F (find in page).
   'go./search': 'CmdOrCtrl+Shift+F',
   [OPEN_WINDOWS_ACTION]: 'CmdOrCtrl+Shift+E',
+  [ZEN_ACTION]: 'CmdOrCtrl+Shift+H',
 }
 
 /** Action id → accelerator (`""`: no shortcut), only where it differs from the default. */

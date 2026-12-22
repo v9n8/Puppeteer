@@ -50,3 +50,14 @@ export function groupMenuActions(
     .map((g) => ({ menu: g.menu, actions: g.actions.filter((a) => !seen.has(a.id) && seen.add(a.id)) }))
     .filter((g) => g.actions.length > 0)
 }
+
+/**
+ * The action ids the keymap resolves: the menu's items, then the actions with
+ * a shortcut but no menu item (`keyOnly`), each id once.
+ */
+export function keymapActionIds(
+  menuItems: readonly MenuAction[],
+  keyOnly: readonly { item: MenuAction }[],
+): string[] {
+  return [...new Set([...menuItems.map((a) => a.id), ...keyOnly.map((k) => k.item.id)])]
+}

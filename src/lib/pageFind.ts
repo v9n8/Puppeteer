@@ -10,6 +10,15 @@ export const FIND_IN_PAGE_FEATURE = 'text_tools.find_in_page'
 /** Stop collecting past this many matches: painting more stalls the page. */
 export const MAX_MATCHES = 5000
 
+/**
+ * Whether an element is hidden by an inline `display: none` (Vue's `v-show`, as
+ * Zen mode hides run log entries), so find skips its text: the count and the
+ * steps then cover only what the reader sees. Inline style only, so no layout.
+ */
+export function hiddenByStyle(el: { style?: { display?: string } }): boolean {
+  return el.style?.display === 'none'
+}
+
 /** A match: `texts[chunk].slice(start, end)`. */
 export interface FindMatch {
   chunk: number

@@ -151,5 +151,20 @@
     "agent": "· conductor dừng lúc {time}",
     "app_closed": "· app tắt lúc {time}",
     "appClosedHint": "Thời điểm phát hiện khi mở lại app: {time}"
+  },
+  "zen": {
+    "on": "Chế độ Zen: ẩn tool call",
+    "off": "Hiện tool call",
+    "hiddenMatches": "{n} bước đang ẩn có kết quả",
+    "showAll": "Hiện tất cả"
+  },
+  "announce": {
+    "started": "Bắt đầu chạy",
+    "permission": "Đang chờ bạn duyệt quyền",
+    "question": "Đang chờ bạn trả lời",
+    "finished": "Đã chạy xong",
+    "failed": "Chạy lỗi",
+    "stopped": "Đã dừng",
+    "queued": "Đã xếp tin nhắn vào Queue"
   }
 }

@@ -11,7 +11,7 @@ import { toolFileTargets } from './toolFiles.ts'
 import { engineTurns, hasThinkingText, isMainStep, type EngineTurn } from './turnModel.ts'
 import { subagentGroups } from './subagentGroups.ts'
 
-interface EntryLike {
+export interface EntryLike {
   kind: string
   id?: string
   text?: string
@@ -277,7 +277,7 @@ const HEADER_INPUT_KEYS = [
 // The tools StreamLog shows as a diff card, open by default.
 const DIFF_CARD_TOOLS = new Set(['edit', 'multiedit', 'write'])
 
-function visibleText(e: EntryLike): string {
+export function visibleText(e: EntryLike): string {
   if (e.kind === 'tool') {
     const parts = [e.name ?? '']
     const input = e.input

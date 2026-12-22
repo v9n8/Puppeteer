@@ -151,5 +151,20 @@
     "agent": "· the conductor stopped it at {time}",
     "app_closed": "· the app was closed at {time}",
     "appClosedHint": "Time the app noticed on reopening: {time}"
+  },
+  "zen": {
+    "on": "Zen mode: hide tool calls",
+    "off": "Show tool calls",
+    "hiddenMatches": "{n} hidden step matches | {n} hidden steps match",
+    "showAll": "Show all"
+  },
+  "announce": {
+    "started": "Run started",
+    "permission": "Waiting for your approval",
+    "question": "Waiting for your answer",
+    "finished": "Run finished",
+    "failed": "Run failed",
+    "stopped": "Run stopped",
+    "queued": "Message queued"
   }
 }

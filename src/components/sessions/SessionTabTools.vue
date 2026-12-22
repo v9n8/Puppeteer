@@ -1,12 +1,14 @@
 <script setup lang="ts">
 // The Conversation's tools, at the right end of the tab bar (UR-07): the fork
-// source link, show / fold the steps, the issue / PR Content column and the
-// changed-files count. Icon-only with a tooltip, so the bar stays one 36px row.
+// source link, Zen mode, show / fold the steps, the issue / PR Content column
+// and the changed-files count. Icon-only with a tooltip, so the bar stays one 36px row.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronsDownUp, ChevronsUpDown, FileText, GitFork } from 'lucide-vue-next'
+import { ChevronsDownUp, ChevronsUpDown, FileText, Focus, GitFork } from 'lucide-vue-next'
 import MentionedFiles from '@/components/MentionedFiles.vue'
 import { forkSource } from '@/lib/runFork'
+import { IS_MAC, effectiveKeymap } from '@/lib/appMenu'
+import { ZEN_ACTION, formatAccelerator } from '@/lib/keymap'
 import { useRunSession } from './useRunSession'
 
 const { t } = useI18n()
@@ -25,6 +27,11 @@ const forkTip = computed(() => {
   return `${t('run.fork.from', { title: runLabel(forkSourceRun.value) })}. ${t('run.fork.fromTitle')}`
 })
 const hasSteps = computed(() => (isViewingHistory.value ? historyHasStream.value : liveHasStream.value))
+const zenTip = computed(() => {
+  const accel = effectiveKeymap().get(ZEN_ACTION)
+  const label = uiLayout.zen ? t('streamLog.zen.off') : t('streamLog.zen.on')
+  return accel ? `${label} (${formatAccelerator(accel, IS_MAC)})` : label
+})
 
 function openForkSource() {
   if (forkLinkable.value && forkSourceRun.value) void loadRunLog(forkSourceRun.value.id)
@@ -44,11 +51,23 @@ function openForkSource() {
     >
       <GitFork class="h-4 w-4" aria-hidden="true" />
     </button>
-    <!-- Open every step block and thinking entry, or fold them all — only the
-         ones shown at the click; later turns start folded. Alternates with the
-         last click. -->
+    <!-- Zen mode (useZenMode): hides tool calls, thinking and narration. -->
     <button
       v-if="hasSteps"
+      type="button"
+      :class="['tool-btn', { 'is-on': uiLayout.zen }]"
+      :title="zenTip"
+      :aria-label="t('streamLog.zen.on')"
+      :aria-pressed="uiLayout.zen"
+      @click="uiLayout.toggleZen()"
+    >
+      <Focus class="h-4 w-4" aria-hidden="true" />
+    </button>
+    <!-- Open every step block and thinking entry, or fold them all — only the
+         ones shown at the click; later turns start folded. Alternates with the
+         last click. Zen folds nothing, so it has no use then. -->
+    <button
+      v-if="hasSteps && !uiLayout.zen"
       type="button"
       class="tool-btn"
       :title="uiLayout.stepsCommand.open ? t('streamLog.activity.collapseAll') : t('streamLog.activity.expandAll')"

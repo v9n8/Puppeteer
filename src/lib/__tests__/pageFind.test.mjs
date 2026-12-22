@@ -6,6 +6,7 @@ import {
   FIND_IN_PAGE_FEATURE,
   MAX_MATCHES,
   findMatches,
+  hiddenByStyle,
   isFindShortcut,
   pickFindArea,
   stepMatch,
@@ -189,4 +190,11 @@ test('pickFindArea: an overlay with no area blocks the page behind it', () => {
 test('pickFindArea: the Secret vault window never gets ⌘F', () => {
   assert.equal(pickFindArea([run], rootOf, ctx({ excludedWindow: true, hints: [runText] })), null)
   assert.equal(pickFindArea([run, viewer], rootOf, ctx({ excludedWindow: true })), null)
+})
+
+test('hiddenByStyle: an element hidden by v-show (inline display:none) is left out of find', () => {
+  assert.equal(hiddenByStyle({ style: { display: 'none' } }), true)
+  assert.equal(hiddenByStyle({ style: { display: '' } }), false)
+  assert.equal(hiddenByStyle({ style: { display: 'block' } }), false)
+  assert.equal(hiddenByStyle({}), false)
 })

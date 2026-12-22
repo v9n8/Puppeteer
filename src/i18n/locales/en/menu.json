@@ -39,5 +39,6 @@
   "openLogs": "Open Logs Folder",
   "developer": "Developer",
   "zoom": "Zoom",
-  "commandPalette": "Command Palette…"
+  "commandPalette": "Command Palette…",
+  "zenMode": "Toggle Zen Mode"
 }

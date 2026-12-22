@@ -83,6 +83,7 @@ const props = defineProps<{
   /** The ⌘F query while the bar is open, so a folded block holding a match opens. */
   findQuery?: string
   findCaseSensitive?: boolean
+  zenHidden?: ReadonlySet<number>
   /** Structured quotes of the prompts here, by `quoteSet` (UX-29): cards on the bubble. */
   quoteSets?: ReadonlyMap<string, QuoteSetView>
   /** A quote's source being jumped to: its message (id) opens if folded. `seq` re-triggers. */
@@ -1034,7 +1035,7 @@ const memoView = computed<streamEntryMemo.EntryMemoView>(() => ({
   thinkingOpened: (e) => thinkingOpened.value.has(toRaw(e)), quoteSets: props.quoteSets,
   fileListVersion: props.fileListVersion, promptPathsVersion: promptPathsVersion.value,
   renderText: props.renderText, renderSample: props.renderText('x'), fileMatcher: props.fileMatcher, pathChecker: props.pathChecker,
-  runId: props.runId, canOpenSubagent: !!props.openSubagent,
+  runId: props.runId, canOpenSubagent: !!props.openSubagent, zenHidden: props.zenHidden,
 }))
 const isFolded = (i: number) => streamEntryMemo.entryFolded(memoView.value, i)
 const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, i)
@@ -1077,7 +1078,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
       <SubagentLateMark v-if="subagents.lateAt.has(i)" :entries="entries" :card="subagents.lateAt.get(i)!" :children="subagents.childrenOf.get(subagents.lateAt.get(i)!)!" @jump="jumpToCard(subagents.lateAt.get(i)!)" :can-open="!!openSubagent" @open="openSubagent?.($event)" />
       <template v-if="!isFolded(i) && (entry.kind !== 'thinking' || hasThinkingText(entry))">
       <div
-        v-entry-size
+        v-entry-size v-show="!zenHidden?.has(i)" :data-entry="i"
         :data-user-turn="entry.kind === 'user' ? i : undefined"
         :class="{ 'stream-entry': running && i !== entries.length - 1, 'turn-step-wrap': stepClass(i) === 'turn-step' }"
       >

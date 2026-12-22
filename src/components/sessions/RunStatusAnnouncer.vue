@@ -1,0 +1,47 @@
+<script setup lang="ts">
+// A visually hidden live region telling screen readers how the run on screen
+// changes: started, waiting for approval or an answer, finished, failed,
+// stopped, message queued (lib/runAnnounce). Never streamed text.
+//
+// Only the focused, visible window speaks, so the main window and a pop-out on
+// the same run do not read every line twice.
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { announceFor, createAnnounceGate, runPhase, type AnnounceSnapshot } from '@/lib/runAnnounce'
+import { useMessageQueueStore } from '@/stores/messageQueue'
+import { useRunSession } from './useRunSession'
+
+const { t } = useI18n()
+const { currentRunId, currentStatus, session } = useRunSession()
+const queue = useMessageQueueStore()
+
+const snapshot = computed<AnnounceSnapshot>(() => {
+  const runId = currentRunId.value
+  return {
+    runId,
+    phase: runPhase({ runStatus: currentStatus.value, pendingTool: session.value?.permissionQueue[0]?.tool_name ?? null }),
+    queued: runId ? queue.get(runId).items.length : 0,
+  }
+})
+
+const message = ref('')
+const pass = createAnnounceGate()
+let frame = 0
+
+watch(snapshot, (next, prev) => {
+  const kind = announceFor(prev ?? null, next)
+  if (!kind || document.visibilityState !== 'visible' || !document.hasFocus()) return
+  if (!pass(kind, Date.now())) return
+  // Cleared first and set on the next frame, so the same line said again is re-read.
+  message.value = ''
+  cancelAnimationFrame(frame)
+  frame = requestAnimationFrame(() => {
+    message.value = t(`streamLog.announce.${kind}`)
+  })
+})
+onBeforeUnmount(() => cancelAnimationFrame(frame))
+</script>
+
+<template>
+  <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ message }}</div>
+</template>

@@ -22,6 +22,8 @@ import { vCopyCode } from '@/lib/copyCode'
 import { hrefFileRef, parseLineRef, decorateFileLinks } from '@/lib/fileLinks'
 import { turnAtOffset } from '@/lib/turnPosition'
 import { useRunSession } from './useRunSession'
+import { useZenMode } from './useZenMode'
+import RunStatusAnnouncer from './RunStatusAnnouncer.vue'
 import { useUILayoutStore } from '@/stores/uiLayout'
 
 const { t } = useI18n()
@@ -46,6 +48,7 @@ const logHitTurns = computed(() => {
   return logHits.value.map((hit) => turnAtOffset(offsets, hit.offset))
 })
 const uiLayout = useUILayoutStore()
+const { historyZenHidden, liveZenHidden, zenFindCount } = useZenMode()
 // A log from before the marks existed: its last turn's cut comes from the run's own record.
 const historyFallbackCut = computed(() =>
   historyHasMoreBelow.value ? null : fallbackLastTurnCut(historyEntries.value, currentRun.value),
@@ -206,6 +209,17 @@ function onOpenUrl(url: string) {
            pane with older records not loaded). -->
       <div v-if="findOpen" class="absolute top-2 right-4 z-20 flex w-fit max-w-[calc(100%-2rem)] flex-col gap-2">
         <FindBar :find="runFind" />
+        <!-- Zen mode shows the hidden steps holding the query; say so, so a match is never silently missing. -->
+        <div
+          v-if="zenFindCount"
+          role="status"
+          class="flex items-center gap-2 self-end rounded-md border border-border bg-card px-2.5 py-1.5 text-2xs text-foreground/70 shadow-lg shadow-black/30"
+        >
+          <span>{{ t('streamLog.zen.hiddenMatches', { n: zenFindCount }, zenFindCount) }}</span>
+          <button type="button" class="font-medium text-primary hover:underline cursor-pointer" @click="uiLayout.toggleZen()">
+            {{ t('streamLog.zen.showAll') }}
+          </button>
+        </div>
         <div v-if="logSearchActive" class="w-0 min-w-full rounded-md border border-border bg-card text-xs shadow-lg shadow-black/30">
           <div
             v-if="logSearching || !logHits.length"
@@ -270,7 +284,8 @@ function onOpenUrl(url: string) {
             :file-list-version="fileListVersion"
             :path-checker="pathChecker"
             :project-path="project?.path"
-            group-steps
+            :group-steps="!uiLayout.zen"
+            :zen-hidden="historyZenHidden"
             :steps-command="uiLayout.stepsCommand"
             :find-query="findOpen ? runFind.query.value : ''"
             :find-case-sensitive="runFind.caseSensitive.value"
@@ -347,7 +362,8 @@ function onOpenUrl(url: string) {
           :file-list-version="fileListVersion"
           :path-checker="pathChecker"
           :project-path="project?.path"
-          group-steps
+          :group-steps="!uiLayout.zen"
+          :zen-hidden="liveZenHidden"
           :steps-command="uiLayout.stepsCommand"
           :find-query="findOpen ? runFind.query.value : ''"
           :find-case-sensitive="runFind.caseSensitive.value"
@@ -400,6 +416,8 @@ function onOpenUrl(url: string) {
       <!-- The pending permission request / question, answerable without leaving
            the conversation (the permission window stays open too). -->
       <InlinePermissionBlock v-if="currentRunId" :run-id="currentRunId" />
+      <!-- Run state changes for screen readers (never streamed text). -->
+      <RunStatusAnnouncer v-if="currentRunId" />
 
       <!-- Floating column at the bottom right (after AWOG's SessionTranscript):
            Top, the prompt navigator — previous prompt · n/N (opens the prompt

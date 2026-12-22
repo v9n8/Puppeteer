@@ -8,6 +8,7 @@ import {
   OPEN_WINDOWS_ACTION,
   PALETTE_ACTION,
   PREVIOUS_PROJECT_ACTION,
+  ZEN_ACTION,
   acceleratorFromEvent,
   acceleratorProblem,
   formatAccelerator,
@@ -208,4 +209,13 @@ test('DEFAULT_KEYMAP: Open windows is ⌘⇧E, usable, no other default shares i
 test('systemKeyHints: ⌘ keys on macOS, Alt+F4 / Ctrl keys elsewhere (no Ctrl+Q)', () => {
   assert.deepEqual(systemKeyHints(true), { quit: '⌘Q', close: '⌘W', minimize: '⌘M' })
   assert.deepEqual(systemKeyHints(false), { quit: 'Alt+F4', close: 'Ctrl+W', minimize: 'Ctrl+M' })
+})
+
+test('Zen mode: ⌘⇧H / Ctrl+Shift+H by default, usable on every OS', () => {
+  assert.equal(ZEN_ACTION, 'view.toggleZen')
+  assert.equal(DEFAULT_KEYMAP[ZEN_ACTION], 'CmdOrCtrl+Shift+H')
+  assert.equal(acceleratorProblem(DEFAULT_KEYMAP[ZEN_ACTION], true), null)
+  assert.equal(acceleratorProblem(DEFAULT_KEYMAP[ZEN_ACTION], false), null)
+  assert.equal(formatAccelerator(DEFAULT_KEYMAP[ZEN_ACTION], true), '⇧⌘H')
+  assert.equal(formatAccelerator(DEFAULT_KEYMAP[ZEN_ACTION], false), 'Ctrl+Shift+H')
 })

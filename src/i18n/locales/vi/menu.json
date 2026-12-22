@@ -39,5 +39,6 @@
   "openLogs": "Mở thư mục log",
   "developer": "Nhà phát triển",
   "zoom": "Phóng to",
-  "commandPalette": "Bảng lệnh nhanh…"
+  "commandPalette": "Bảng lệnh nhanh…",
+  "zenMode": "Bật/tắt chế độ Zen"
 }

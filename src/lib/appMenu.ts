@@ -7,12 +7,12 @@ import { allowsFeature, filterByFeature, menuActionFeature, startsGroup } from '
 import { useFeaturesStore } from '@/stores/features'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { PALETTE_FEATURE } from '@/lib/commandPalette'
-import { groupMenuActions, type MenuActionGroup } from '@/lib/menuGroups'
+import { groupMenuActions, keymapActionIds, type MenuActionGroup } from '@/lib/menuGroups'
 import { quitMenuKey } from '@/lib/platformLabels'
 import { desktopOs } from '@/lib/terminalApps'
 import type { SidebarMode } from '@/lib/sidebarMode'
 import {
-  NEW_SESSION_ACTION, OPEN_WINDOWS_ACTION, PALETTE_ACTION, PREVIOUS_PROJECT_ACTION, parseKeymap, resolveKeymap, type Keymap,
+  NEW_SESSION_ACTION, OPEN_WINDOWS_ACTION, PALETTE_ACTION, PREVIOUS_PROJECT_ACTION, ZEN_ACTION, parseKeymap, resolveKeymap, type Keymap,
 } from '@/lib/keymap'
 
 /**
@@ -263,9 +263,13 @@ let nativeMenu = false
 let acceleratorsSuspended = false
 
 // Actions with a shortcut (Settings lists them, the keymap resolves them) but no
-// menu item on this platform: the windows without a menu bar match the key themselves.
-function keyOnlyActions(): ActionItem[] {
-  return IS_MAC ? [] : [{ kind: 'item', id: OPEN_WINDOWS_ACTION, label: t('windows.openWindows') }]
+// menu item on this platform, each with the menu Settings lists it under: the
+// windows without a menu bar match the key themselves. Zen has no menu item on
+// any platform (lib/keymap ZEN_ACTION).
+function keyOnlyActions(): { menu: string; item: ActionItem }[] {
+  const zen: { menu: string; item: ActionItem } = { menu: t('menu.view'), item: { kind: 'item', id: ZEN_ACTION, label: t('menu.zenMode') } }
+  if (IS_MAC) return [zen]
+  return [{ menu: t('menu.window'), item: { kind: 'item', id: OPEN_WINDOWS_ACTION, label: t('windows.openWindows') } }, zen]
 }
 
 /**
@@ -275,14 +279,14 @@ function keyOnlyActions(): ActionItem[] {
  */
 export function menuActions(): { id: string; label: string }[] {
   const seen = new Set<string>()
-  return [...actionItems(buildSpec(lastState).submenus.flatMap((s) => s.items)), ...keyOnlyActions()]
+  return [...actionItems(buildSpec(lastState).submenus.flatMap((s) => s.items)), ...keyOnlyActions().map((k) => k.item)]
     .filter((item) => !seen.has(item.id) && seen.add(item.id))
     .map(({ id, label }) => ({ id, label }))
 }
 
 /** `menuActions()` by top-level menu (File, Edit, …), in menu order. Reactive. */
 export function menuActionGroups(): MenuActionGroup[] {
-  const extra = keyOnlyActions().map(({ id, label }) => ({ menu: t('menu.window'), action: { id, label } }))
+  const extra = keyOnlyActions().map(({ menu, item: { id, label } }) => ({ menu, action: { id, label } }))
   return groupMenuActions(buildSpec(lastState).submenus, extra)
 }
 
@@ -316,11 +320,7 @@ export async function applyAppMenu(state: MenuState): Promise<void> {
   lastState = state
   const spec = buildSpec(state)
   const items = actionItems(spec.submenus.flatMap((s) => s.items))
-  lastKeymap = resolveKeymap(
-    [...new Set([...items, ...keyOnlyActions()].map((item) => item.id))],
-    keymapChanges(),
-    IS_MAC,
-  )
+  lastKeymap = resolveKeymap(keymapActionIds(items, keyOnlyActions()), keymapChanges(), IS_MAC)
   if (!acceleratorsSuspended) {
     for (const item of items) item.accelerator = lastKeymap.get(item.id)
   }

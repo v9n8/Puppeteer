@@ -40,6 +40,8 @@ export interface EntryMemoView {
   pathChecker: unknown
   runId: string | null | undefined
   canOpenSubagent: boolean
+  /** Entries Zen mode hides (lib/zenEntries); StreamLog `v-show`s them out. */
+  zenHidden: ReadonlySet<number> | undefined
 }
 
 /** A sub-agent's entry (shown in its Agent card) or a step of a closed block: not rendered in the list. */
@@ -113,6 +115,7 @@ export function entryMemo(v: EntryMemoView, entry: StreamEntry, i: number): unkn
     v.pathChecker,
     v.runId,
     v.canOpenSubagent,
+    v.zenHidden?.has(i) ?? false,
     readsOthers ? v.entries : null,
   ]
 }
