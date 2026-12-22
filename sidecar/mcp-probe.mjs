@@ -37,6 +37,7 @@ import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { applySettingsDelivery } from './run-settings.mjs'
 
 const SETTLE_MS = Number(process.env.PUPPETEER_MCP_PROBE_SETTLE_MS ?? 12_000)
 const TIMEOUT_MS = Number(process.env.PUPPETEER_MCP_PROBE_TIMEOUT_MS ?? 45_000)
@@ -92,6 +93,8 @@ export function probeOptions(cwd, env) {
   const enabledPlugins = enabledPluginsOf(env)
   if (enabledPlugins) options.settings = { enabledPlugins }
   if (env.PUPPETEER_CLAUDE_PATH) options.pathToClaudeCodeExecutable = env.PUPPETEER_CLAUDE_PATH
+  // Over stdin, like a run's settings: the plugin list stays off the command line.
+  applySettingsDelivery(options, env)
   return options
 }
 

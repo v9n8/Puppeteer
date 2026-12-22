@@ -85,7 +85,9 @@ test('a custom CLI path reaches the SDK like in a run', async () => {
   try {
     const { code } = await runProbe({ MOCK_MCP_STATUS: '[]', MOCK_OPTIONS_FILE: optionsFile, PUPPETEER_CLAUDE_PATH: '/opt/claude' }, [dir])
     assert.equal(code, 0)
-    assert.equal(JSON.parse(readFileSync(optionsFile, 'utf8')).pathToClaudeCodeExecutable, '/opt/claude')
+    const options = JSON.parse(readFileSync(optionsFile, 'utf8'))
+    assert.equal(options.pathToClaudeCodeExecutable, '/opt/claude')
+    assert.equal(options.settingsDelivery, undefined) // no settings to deliver
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -101,13 +103,19 @@ test('the profile\'s enabled plugins come back as flag settings, nothing else of
       env: { TOKEN: 'SECRET-ENV' },
       hooks: { PreToolUse: [] },
     }))
-    const { code } = await runProbe({ MOCK_MCP_STATUS: '[]', MOCK_OPTIONS_FILE: optionsFile, CLAUDE_CONFIG_DIR: configDir }, [cwd])
+    const { code } = await runProbe({ MOCK_MCP_STATUS: '[]', MOCK_OPTIONS_FILE: optionsFile, CLAUDE_CONFIG_DIR: configDir, PUPPETEER_CLAUDE_PATH: '' }, [cwd])
     assert.equal(code, 0)
     const options = JSON.parse(readFileSync(optionsFile, 'utf8'))
     assert.deepEqual(options.settingSources, [])
     assert.deepEqual(options.settings, { enabledPlugins: { 'lint@market': true, 'off@market': false } })
+    // Off the command line with the bundled CLI; inline when a custom CLI's version cannot be read.
+    assert.equal(options.settingsDelivery, 'initialize')
+    const missingCli = probeOptions(cwd, { CLAUDE_CONFIG_DIR: configDir, PUPPETEER_CLAUDE_PATH: join(configDir, 'no-such-claude') })
+    assert.deepEqual(missingCli.settings, { enabledPlugins: { 'lint@market': true, 'off@market': false } })
+    assert.equal(missingCli.settingsDelivery, 'argv')
     // No settings file, a bad one, or no usable key: no flag settings at all.
     assert.equal(probeOptions(cwd, { CLAUDE_CONFIG_DIR: join(configDir, 'missing') }).settings, undefined)
+    assert.equal('settingsDelivery' in probeOptions(cwd, { CLAUDE_CONFIG_DIR: join(configDir, 'missing') }), false)
     writeFileSync(join(configDir, 'settings.json'), '{ bad json')
     assert.equal(probeOptions(cwd, { CLAUDE_CONFIG_DIR: configDir }).settings, undefined)
     writeFileSync(join(configDir, 'settings.json'), JSON.stringify({ enabledPlugins: ['x'] }))

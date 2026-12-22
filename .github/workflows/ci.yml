@@ -176,6 +176,7 @@ jobs:
           run sidecar test-elicitation.mjs
           run sidecar test-task-output-tail.mjs
           run sidecar test-thinking.mjs
+          run sidecar test-run-settings.mjs
           run sidecar test-reconfigure.mjs
           # Pure (no codex binary): how the sidecar picks the command that starts codex.
           run sidecar-codex test-codex-launch.mjs

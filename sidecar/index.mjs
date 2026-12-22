@@ -68,6 +68,7 @@ import { createTaskOutputTail } from './task-output-tail.mjs'
 import { additionalDirectoriesFrom } from './run-dirs.mjs'
 import { onElicitation } from './elicitation.mjs'
 import { applyThinking } from './thinking-options.mjs'
+import { applyRunSettings, applySettingsDelivery } from './run-settings.mjs'
 import { canonicalClaudeModel, claudeEffortLevels } from './effort-levels.mjs'
 import { liveMode, liveModel, noteSession, reconfigure, switchEcho } from './reconfigure.mjs'
 import { CHECK_COMMANDS, VERIFY_REASON, WRITE_COMMANDS } from './verify-patterns.mjs'
@@ -470,6 +471,7 @@ function puppeteerManagesAgentsMd(cwd) {
 }
 function claudeMdOnly(options) {
   options.settings = {
+    ...options.settings,
     pluginConfigs: { 'agents-md@builtin': { options: { instructionFiles: 'claude-md' } } },
   }
 }
@@ -665,6 +667,8 @@ function startQuery(firstText, opts = {}, firstImages) {
   if (opts.noTools === true) applyNoTools(options)
   else options.onElicitation = onElicitation(liveMode, pendingPermissions, send)
   applyThinking(options, opts, canonicalClaudeModel)
+  applyRunSettings(options, opts)
+  applySettingsDelivery(options, process.env)
   noteSession(options, effort)
   // 'warning' mode additionally polls /usage on an interval WHILE a run streams
   // (used when already near the plan limit). In every mode we still capture once
