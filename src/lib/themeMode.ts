@@ -1,5 +1,4 @@
-// Light / dark / system resolved onto <html>. Shared by App.vue and the
-// remote-desktop login window (which mounts without App.vue).
+// Light / dark / system resolved onto <html> (App.vue).
 
 /** The part of <html> the mode lives on (a fake one in tests). */
 export interface ThemeModeRoot {

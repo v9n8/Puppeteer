@@ -1,6 +1,5 @@
 import { computed, watch } from 'vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import { desktopOs } from '@/lib/terminalApps'
 import { badgeMode, overlayBadgeText } from '@/lib/unseenBadge'
 import { renderOverlayBadgePng } from '@/lib/overlayBadgeIcon'
@@ -12,11 +11,9 @@ const WARN_INTERVAL_MS = 60_000
 /**
  * Main window only: the app icon shows the count of finished Sessions the user has not
  * read yet (CA-40, UX-106) — a number on the macOS Dock and on the Linux launcher (where
- * it supports one), an overlay icon on the Windows taskbar button; none clears it. A
- * remote-desktop window lists another machine's Sessions, so it leaves this icon alone.
+ * it supports one), an overlay icon on the Windows taskbar button; none clears it.
  */
 export function useUnseenBadge(): void {
-  if (isRemoteMode()) return
   const mode = badgeMode(desktopOs(navigator.userAgent))
   const unseen = useUnseenRunIds()
   const count = computed(() => unseen.value.size)

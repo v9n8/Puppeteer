@@ -39,7 +39,7 @@ test('a worktree root is used before the probe answers, but settled only after',
 test('the worktree is readable only when the probe found its .git file', () => {
   assert.equal(WORKTREE_PROBE, '.git')
   assert.equal(worktreeReadable([true]), true)
-  // Gone, or refused to this caller (a remote desktop and the app's data folder).
+  // Gone, or refused to this caller.
   assert.equal(worktreeReadable([false]), false)
   // The call failed (the root no longer resolves).
   assert.equal(worktreeReadable(null), false)

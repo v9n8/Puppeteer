@@ -4,8 +4,7 @@
 // each becomes a copy of its own, and Puppeteer's blocks in a project's
 // AGENTS.md lose their markers (their text stays). The apply takes back the
 // paths listed here, so a link that shows up later is not touched; it stops at
-// the first failure and what it did stays done. Local-only: the Library hides
-// the button on a remote desktop.
+// the first failure and what it did stays done.
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RefreshCw } from 'lucide-vue-next'

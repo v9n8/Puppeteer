@@ -2,7 +2,7 @@
 // user answers in it after coming from another app, the backend gives focus back to
 // that app before the window closes, so no Puppeteer window jumps to the front.
 // Kept free of Vue/Tauri imports so node --test can load it; the caller injects
-// the invoke (the real local one in remote mode: the commands act on this machine).
+// the invoke.
 
 export type FocusInvoke = <T>(cmd: string, args: Record<string, unknown>) => Promise<T>
 

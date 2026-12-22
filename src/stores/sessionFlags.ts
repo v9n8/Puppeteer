@@ -7,7 +7,7 @@ import type { SessionFlag, SessionFlagList } from '@/lib/sessionFlags'
 import { clearGoneFlags } from '@/lib/flagFilter'
 import { useRunsStore } from '@/stores/runs'
 
-/** Emitted by the backend when a flag definition changed (any window, a remote desktop too). */
+/** Emitted by the backend when a flag definition changed (any window). */
 const EVT_CHANGED = 'session-flags:changed'
 
 /** The `byScope` key of the shared list (`list_session_flags` with no project). */

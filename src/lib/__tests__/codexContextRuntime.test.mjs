@@ -10,15 +10,13 @@
 //
 // Mocked boundaries (and nothing else):
 // - Tauri native bridge: `window.__TAURI_INTERNALS__` (command execution and the
-//   event bus). `@tauri-apps/api/core|event`, the app's IPC shim (src/lib/ipc/
-//   core.ts, event.ts) and every store call above it are real. Commands are
+//   event bus). `@tauri-apps/api/core|event` and every store call above it are
+//   real. Commands are
 //   answered by a fixture backend (./codexContextRuntime/backend.mjs) with
 //   synthetic rows; `settings:changed` is emitted the way the host does.
 // - Relay transport: `src/controller/connection.ts` (WebSocket + E2E) is replaced
 //   by ./codexContextRuntime/connection.mjs. Frames still go through the real
-//   `parseStreamPayload`, into the real Controller run store or the real
-//   remote-desktop client (`startRemoteIpc` → `IpcCore` linkUp/listen/
-//   handleEvent/invoke/handleResult).
+//   `parseStreamPayload`, into the real Controller run store.
 // - Clock and layout: animation frames are queued and flushed by the test; the
 //   element tree has no layout (menus open at 0,0), `getSelection` and
 //   `getComputedStyle` are inert, storage is in memory.
@@ -40,7 +38,6 @@ installGlobals()
 const { startVite } = await import('./codexContextRuntime/vite.mjs')
 const { loadDesktop, mountDesktop, settle } = await import('./codexContextRuntime/desktop.mjs')
 const { createBackend, codexRun, MODEL_WORK } = await import('./codexContextRuntime/backend.mjs')
-const { startRemoteDesktop } = await import('./codexContextRuntime/remote.mjs')
 const C = await import('./codexContextRuntime/controller.mjs')
 const E = await import('./codexContextRuntime/events.mjs')
 
@@ -48,12 +45,11 @@ const FIXTURE_CONNECTION = fileURLToPath(new URL('./codexContextRuntime/connecti
 const REAL_CONNECTION = fileURLToPath(new URL('../../controller/connection.ts', import.meta.url))
 const T = { timeout: 120_000 }
 
-let vite, desktop, controller, fixture
+let vite, desktop, controller
 before(async () => {
   vite = await startVite({ [REAL_CONNECTION]: FIXTURE_CONNECTION })
   desktop = await loadDesktop(vite)
   controller = await C.loadController(vite, FIXTURE_CONNECTION)
-  fixture = controller.fixture
 }, T)
 after(async () => {
   await vite?.close()
@@ -304,58 +300,6 @@ test('D sources (VI): override, invalid values, accounts, exact model, partial o
   } finally {
     await d.unmount()
     desktop.setLocale('en')
-  }
-})
-
-test('D remote desktop: IpcCore delivery, IPC history reopen and remote settings changes', T, async () => {
-  const backend = createBackend({
-    runs: [solRun('run-fx-1', { status: 'running', session_id: 'thr-1' }), solRun('run-fx-2', { session_id: 'thr-2' })],
-    logs: { 'run-fx-2': E.measuredTurn(ctxB, E.FIXTURE_B) },
-  })
-  const remote = await startRemoteDesktop(vite, fixture, backend)
-  const d = await mountDesktop(desktop, { backend: null, tauri: remote.local, runId: 'run-fx-1' })
-  try {
-    await d.live.startListening('run-fx-1', E.PROJECT)
-    await settle()
-    assert.ok(remote.subscribed.has('run:event:run-fx-1'), 'subscribed over IPC')
-    for (const event of E.measuredTurn(ctxA, E.FIXTURE_A)) assert.equal(remote.emit('run:event:run-fx-1', event), true)
-    await settle()
-    // Remote desktop: live fixture A over IpcCore.
-    assert.deepEqual(chip(d), { text: '112.7k/475k', title: 'Context 112.7k / 475k · 24%', fill: '24%', level: 'ok', dimmed: false })
-    assert.equal(raw(d), E.FIXTURE_A.raw)
-
-    const startup = remote.ipcCalls.length
-    await menuText(d)
-    await d.session.loadRunLog('run-fx-2')
-    await settle()
-    // Remote desktop: reopened fixture B, from the controlled machine's log over IPC.
-    assert.deepEqual(chip(d), { text: '92.2k/475k', title: 'Context 92.2k / 475k · 19%', fill: '19%', level: 'ok', dimmed: false })
-    assert.equal(raw(d), E.FIXTURE_B.raw)
-    await d.session.loadRunLog('run-fx-1')
-    await settle()
-    assert.equal(chip(d).text, '112.7k/475k')
-    // No model or catalog call over IPC either.
-    assert.deepEqual(modelWork(remote.ipcCalls.slice(startup)), [])
-
-    // The remote window changes the two allowlisted settings through the IPC shim.
-    const { invoke } = await vite.load('src/lib/ipc/core.ts')
-    await invoke('update_setting', { key: 'context_limit_override', value: '600000' })
-    await settle()
-    assert.deepEqual(chip(d), { text: '112.7k/600k', title: 'Context 112.7k / 600k · 19% · Manual override', fill: '19%', level: 'ok', dimmed: false })
-    await invoke('update_setting', { key: 'context_warn_percent', value: '15' })
-    await settle()
-    assert.equal(chip(d).level, 'warn')
-    assert.match(await menuText(d), /Warns from 15% \(Settings › Limits\)/)
-    await invoke('update_setting', { key: 'context_limit_override', value: '' })
-    await settle()
-    assert.deepEqual(chip(d), { text: '112.7k/475k', title: 'Context 112.7k / 475k · 24%', fill: '24%', level: 'warn', dimmed: false })
-    assert.equal(backend.state.settings.context_warn_percent, '15')
-    // Every app command went to the controlled machine; locally only window/event plumbing.
-    assert.deepEqual(remote.local.calls.filter((c) => !c.cmd.startsWith('plugin:')), [])
-    noErrors(d)
-  } finally {
-    await d.unmount()
-    remote.close()
   }
 })
 

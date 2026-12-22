@@ -10,8 +10,7 @@ import { useI18n } from 'vue-i18n'
 import { ChevronLeft, ChevronRight, ListX, RefreshCw, Trash2 } from 'lucide-vue-next'
 import { AppSelect, Badge, Button, Card, Checkbox, DatePicker, EmptyState, InfoTip, Input, Spinner } from '@/components/ui'
 import { errorText } from '@/lib/featureGate'
-import { isRemoteMode } from '@/lib/ipc/remote'
-import { formatSize } from '@/lib/ipc/nativeCore'
+import { formatSize } from '@/lib/formatSize'
 import { formatRunTimestamp } from '@/lib/runDisplay'
 import { BUCKET_SECTION_STARTS, TIME_BUCKETS, bucketWindow, keptReasons, type TimeBucket } from '@/lib/storageFilter'
 import {
@@ -34,9 +33,6 @@ const { toast } = useToast()
 const projectsStore = useProjectsStore()
 const sessionTabs = useSessionTabsStore()
 const live = useLiveRunsStore()
-
-// Both commands are local-only: a remote desktop gets a notice instead.
-const local = !isRemoteMode()
 
 const engine = ref('') // '' = all
 const projectId = ref(props.projectId ?? '')
@@ -99,7 +95,6 @@ const movable = computed(() => canMove({
 }))
 
 async function load() {
-  if (!local) return
   const filter = sessionFilter(controls.value, new Date())
   if (!filter) {
     ticket++ // a read still running answers a filter that is gone
@@ -212,136 +207,130 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <Card v-if="!local" body-class="p-4">
-    <p class="text-xs text-muted-foreground">{{ t('stats.sessions.localOnly') }}</p>
+  <Card body-class="p-4">
+    <!-- items-start: a date's error line under its field must not shift the other controls. -->
+    <div class="flex flex-wrap items-start gap-2">
+      <AppSelect v-model="engine" :options="engineOptions" class="w-[130px]" :aria-label="t('storageCleanup.selection.filter.engine')" />
+      <AppSelect v-model="projectId" :options="projectOptions" class="w-[150px]" :aria-label="t('storageCleanup.selection.filter.project')" />
+      <AppSelect v-model="runType" :options="typeOptions" class="w-[130px]" :aria-label="t('stats.sessions.filter.type')" />
+      <AppSelect v-model="bucket" :options="bucketOptions" class="w-[170px]" :aria-label="t('storageCleanup.selection.filter.time')" />
+      <template v-if="bucket === 'custom'">
+        <DatePicker v-model="customFrom" :placeholder="t('storageCleanup.selection.filter.from')" />
+        <span class="text-xs leading-8 text-muted-foreground">–</span>
+        <DatePicker v-model="customTo" :placeholder="t('storageCleanup.selection.filter.to')" />
+      </template>
+      <Input v-model="search" class="w-[200px]" :placeholder="t('stats.sessions.filter.search')" :aria-label="t('stats.sessions.filter.search')" />
+      <AppSelect v-model="sort" :options="sortOptions" class="w-[150px]" :aria-label="t('stats.sessions.filter.sort')" />
+    </div>
+    <p v-if="orderError" class="text-xs text-destructive mt-3">{{ t('storageCleanup.selection.filter.orderError') }}</p>
   </Card>
 
-  <template v-else>
-    <Card body-class="p-4">
-      <!-- items-start: a date's error line under its field must not shift the other controls. -->
-      <div class="flex flex-wrap items-start gap-2">
-        <AppSelect v-model="engine" :options="engineOptions" class="w-[130px]" :aria-label="t('storageCleanup.selection.filter.engine')" />
-        <AppSelect v-model="projectId" :options="projectOptions" class="w-[150px]" :aria-label="t('storageCleanup.selection.filter.project')" />
-        <AppSelect v-model="runType" :options="typeOptions" class="w-[130px]" :aria-label="t('stats.sessions.filter.type')" />
-        <AppSelect v-model="bucket" :options="bucketOptions" class="w-[170px]" :aria-label="t('storageCleanup.selection.filter.time')" />
-        <template v-if="bucket === 'custom'">
-          <DatePicker v-model="customFrom" :placeholder="t('storageCleanup.selection.filter.from')" />
-          <span class="text-xs leading-8 text-muted-foreground">–</span>
-          <DatePicker v-model="customTo" :placeholder="t('storageCleanup.selection.filter.to')" />
-        </template>
-        <Input v-model="search" class="w-[200px]" :placeholder="t('stats.sessions.filter.search')" :aria-label="t('stats.sessions.filter.search')" />
-        <AppSelect v-model="sort" :options="sortOptions" class="w-[150px]" :aria-label="t('stats.sessions.filter.sort')" />
-      </div>
-      <p v-if="orderError" class="text-xs text-destructive mt-3">{{ t('storageCleanup.selection.filter.orderError') }}</p>
-    </Card>
-
-    <Card body-class="p-4">
-      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <h2 class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          {{ t('stats.sessions.title') }}
-          <InfoTip :text="t('stats.sessions.note')" />
-        </h2>
-        <div class="flex items-center gap-1">
-          <Button variant="outline" size="sm" :disabled="!movable" @click="moveToTrash">
-            <Spinner v-if="acting" size="sm" />
-            <Trash2 v-else class="h-3.5 w-3.5" />
-            {{ acting ? t('stats.sessions.moving') : t('stats.sessions.moveToTrash') }}
-          </Button>
-          <Button variant="ghost" size="sm" :disabled="loading" @click="load">
-            <Spinner v-if="loading" size="sm" />
-            <RefreshCw v-else class="h-3.5 w-3.5" />
-            {{ t('stats.storage.rescan') }}
-          </Button>
-        </div>
-      </div>
-
-      <!-- Selection bar: count, "every match of the filter", clear. -->
-      <div v-if="result && (picked || result.selectable_total)" class="flex flex-wrap items-center gap-3 mb-3 text-xs">
-        <span v-if="allMode" class="text-foreground">{{ t('stats.sessions.allMatching', { n: picked }) }}</span>
-        <span v-else-if="picked" class="text-foreground">{{ t('stats.sessions.selected', { n: picked }) }}</span>
-        <Button
-          v-if="!allMode && result.selectable_total > picked"
-          variant="ghost"
-          size="xs"
-          :disabled="loading || acting"
-          @click="selection = selectAll()"
-        >
-          {{ t('stats.sessions.selectAllMatching', { n: result.selectable_total }) }}
+  <Card body-class="p-4">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <h2 class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+        {{ t('stats.sessions.title') }}
+        <InfoTip :text="t('stats.sessions.note')" />
+      </h2>
+      <div class="flex items-center gap-1">
+        <Button variant="outline" size="sm" :disabled="!movable" @click="moveToTrash">
+          <Spinner v-if="acting" size="sm" />
+          <Trash2 v-else class="h-3.5 w-3.5" />
+          {{ acting ? t('stats.sessions.moving') : t('stats.sessions.moveToTrash') }}
         </Button>
-        <Button v-if="picked" variant="ghost" size="xs" :disabled="acting" @click="selection = emptySelection()">
-          {{ t('stats.sessions.clearSelection') }}
+        <Button variant="ghost" size="sm" :disabled="loading" @click="load">
+          <Spinner v-if="loading" size="sm" />
+          <RefreshCw v-else class="h-3.5 w-3.5" />
+          {{ t('stats.storage.rescan') }}
         </Button>
       </div>
+    </div>
 
-      <div v-if="loadError" class="flex items-center gap-2 mb-3">
-        <p class="text-xs text-destructive">{{ loadError }}</p>
-        <Button variant="outline" size="xs" @click="load">{{ t('common.retry') }}</Button>
+    <!-- Selection bar: count, "every match of the filter", clear. -->
+    <div v-if="result && (picked || result.selectable_total)" class="flex flex-wrap items-center gap-3 mb-3 text-xs">
+      <span v-if="allMode" class="text-foreground">{{ t('stats.sessions.allMatching', { n: picked }) }}</span>
+      <span v-else-if="picked" class="text-foreground">{{ t('stats.sessions.selected', { n: picked }) }}</span>
+      <Button
+        v-if="!allMode && result.selectable_total > picked"
+        variant="ghost"
+        size="xs"
+        :disabled="loading || acting"
+        @click="selection = selectAll()"
+      >
+        {{ t('stats.sessions.selectAllMatching', { n: result.selectable_total }) }}
+      </Button>
+      <Button v-if="picked" variant="ghost" size="xs" :disabled="acting" @click="selection = emptySelection()">
+        {{ t('stats.sessions.clearSelection') }}
+      </Button>
+    </div>
+
+    <div v-if="loadError" class="flex items-center gap-2 mb-3">
+      <p class="text-xs text-destructive">{{ loadError }}</p>
+      <Button variant="outline" size="xs" @click="load">{{ t('common.retry') }}</Button>
+    </div>
+
+    <div v-if="!result && loading" class="flex items-center gap-2 text-xs text-muted-foreground py-4">
+      <Spinner size="sm" />
+      {{ t('stats.sessions.loading') }}
+    </div>
+
+    <EmptyState v-else-if="result && !result.total" :icon="ListX" :hint="t('stats.sessions.empty')" />
+
+    <template v-else-if="result">
+      <table class="w-full text-xs" :class="loading && 'opacity-60'">
+        <thead>
+          <tr class="text-muted-foreground/70 text-left">
+            <th class="font-normal pb-2 w-6">
+              <Checkbox
+                :model-value="pageState === 'all'"
+                :indeterminate="pageState === 'some'"
+                :disabled="allMode || !pageHasSelectable || loading || acting"
+                :label="t('stats.sessions.selectPage')"
+                @update:model-value="selection = togglePage(rows, selection)"
+              />
+            </th>
+            <th class="font-normal pb-2">{{ t('stats.sessions.col.title') }}</th>
+            <th class="font-normal pb-2">{{ t('stats.sessions.col.project') }}</th>
+            <th class="font-normal pb-2">{{ t('stats.sessions.col.engine') }}</th>
+            <th class="font-normal pb-2">{{ t('stats.sessions.col.type') }}</th>
+            <th class="font-normal pb-2">{{ t('stats.sessions.col.activity') }}</th>
+            <th class="font-normal pb-2 text-right">{{ t('stats.sessions.col.size') }}</th>
+            <th class="font-normal pb-2 pl-3">{{ t('stats.sessions.col.kept') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="r in rows" :key="r.id" class="border-t border-border/40" :class="r.kept_reason && 'text-muted-foreground'">
+            <td class="py-1.5">
+              <Checkbox
+                :model-value="isPicked(r, selection)"
+                :disabled="!!r.kept_reason || allMode || acting"
+                :label="t('stats.sessions.selectRow', { title: rowTitle(r) })"
+                @update:model-value="setRow(r, $event)"
+              />
+            </td>
+            <td class="py-1.5 pr-2 max-w-[18rem] truncate" :title="rowTitle(r)">{{ rowTitle(r) }}</td>
+            <td class="py-1.5 pr-2 max-w-[10rem] truncate" :title="r.project_name">{{ r.project_name }}</td>
+            <td class="py-1.5 pr-2">{{ r.engine }}</td>
+            <td class="py-1.5 pr-2">{{ r.run_type }}</td>
+            <td class="py-1.5 pr-2 whitespace-nowrap tabular-nums">{{ r.active_at ? formatRunTimestamp(r.active_at) : '—' }}</td>
+            <td class="py-1.5 text-right whitespace-nowrap tabular-nums">{{ formatSize(r.size_bytes) }}</td>
+            <td class="py-1.5 pl-3">
+              <Badge v-if="r.kept_reason" tone="neutral">{{ reasonText(r.kept_reason) }}</Badge>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="flex items-center justify-end gap-2 mt-3 text-xs text-muted-foreground">
+        <span class="tabular-nums">{{ t('stats.sessions.page', { page: result.page, pages, total: result.total }) }}</span>
+        <Button variant="ghost" size="xs" :disabled="loading || result.page <= 1" :aria-label="t('stats.sessions.prev')" @click="goPage(result.page - 1)">
+          <ChevronLeft class="h-3.5 w-3.5" />
+          {{ t('stats.sessions.prev') }}
+        </Button>
+        <Button variant="ghost" size="xs" :disabled="loading || result.page >= pages" :aria-label="t('stats.sessions.next')" @click="goPage(result.page + 1)">
+          {{ t('stats.sessions.next') }}
+          <ChevronRight class="h-3.5 w-3.5" />
+        </Button>
       </div>
-
-      <div v-if="!result && loading" class="flex items-center gap-2 text-xs text-muted-foreground py-4">
-        <Spinner size="sm" />
-        {{ t('stats.sessions.loading') }}
-      </div>
-
-      <EmptyState v-else-if="result && !result.total" :icon="ListX" :hint="t('stats.sessions.empty')" />
-
-      <template v-else-if="result">
-        <table class="w-full text-xs" :class="loading && 'opacity-60'">
-          <thead>
-            <tr class="text-muted-foreground/70 text-left">
-              <th class="font-normal pb-2 w-6">
-                <Checkbox
-                  :model-value="pageState === 'all'"
-                  :indeterminate="pageState === 'some'"
-                  :disabled="allMode || !pageHasSelectable || loading || acting"
-                  :label="t('stats.sessions.selectPage')"
-                  @update:model-value="selection = togglePage(rows, selection)"
-                />
-              </th>
-              <th class="font-normal pb-2">{{ t('stats.sessions.col.title') }}</th>
-              <th class="font-normal pb-2">{{ t('stats.sessions.col.project') }}</th>
-              <th class="font-normal pb-2">{{ t('stats.sessions.col.engine') }}</th>
-              <th class="font-normal pb-2">{{ t('stats.sessions.col.type') }}</th>
-              <th class="font-normal pb-2">{{ t('stats.sessions.col.activity') }}</th>
-              <th class="font-normal pb-2 text-right">{{ t('stats.sessions.col.size') }}</th>
-              <th class="font-normal pb-2 pl-3">{{ t('stats.sessions.col.kept') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="r in rows" :key="r.id" class="border-t border-border/40" :class="r.kept_reason && 'text-muted-foreground'">
-              <td class="py-1.5">
-                <Checkbox
-                  :model-value="isPicked(r, selection)"
-                  :disabled="!!r.kept_reason || allMode || acting"
-                  :label="t('stats.sessions.selectRow', { title: rowTitle(r) })"
-                  @update:model-value="setRow(r, $event)"
-                />
-              </td>
-              <td class="py-1.5 pr-2 max-w-[18rem] truncate" :title="rowTitle(r)">{{ rowTitle(r) }}</td>
-              <td class="py-1.5 pr-2 max-w-[10rem] truncate" :title="r.project_name">{{ r.project_name }}</td>
-              <td class="py-1.5 pr-2">{{ r.engine }}</td>
-              <td class="py-1.5 pr-2">{{ r.run_type }}</td>
-              <td class="py-1.5 pr-2 whitespace-nowrap tabular-nums">{{ r.active_at ? formatRunTimestamp(r.active_at) : '—' }}</td>
-              <td class="py-1.5 text-right whitespace-nowrap tabular-nums">{{ formatSize(r.size_bytes) }}</td>
-              <td class="py-1.5 pl-3">
-                <Badge v-if="r.kept_reason" tone="neutral">{{ reasonText(r.kept_reason) }}</Badge>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-
-        <div class="flex items-center justify-end gap-2 mt-3 text-xs text-muted-foreground">
-          <span class="tabular-nums">{{ t('stats.sessions.page', { page: result.page, pages, total: result.total }) }}</span>
-          <Button variant="ghost" size="xs" :disabled="loading || result.page <= 1" :aria-label="t('stats.sessions.prev')" @click="goPage(result.page - 1)">
-            <ChevronLeft class="h-3.5 w-3.5" />
-            {{ t('stats.sessions.prev') }}
-          </Button>
-          <Button variant="ghost" size="xs" :disabled="loading || result.page >= pages" :aria-label="t('stats.sessions.next')" @click="goPage(result.page + 1)">
-            {{ t('stats.sessions.next') }}
-            <ChevronRight class="h-3.5 w-3.5" />
-          </Button>
-        </div>
-      </template>
-    </Card>
-  </template>
+    </template>
+  </Card>
 </template>

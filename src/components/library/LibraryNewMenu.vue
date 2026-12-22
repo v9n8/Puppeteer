@@ -3,8 +3,7 @@
 // backend writes a template file where the selected library's engine reads it
 // (library_create). Kinds that engine has no file for are not offered. The host
 // rescans and opens the new item, unless it moved to another library meanwhile
-// (`created` carries the library it was made in); local-only, so the host does
-// not mount this in a remote window.
+// (`created` carries the library it was made in).
 import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Plus } from 'lucide-vue-next'

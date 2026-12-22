@@ -53,7 +53,6 @@ import { useMcpDiscoveryStore } from '@/stores/mcpDiscovery'
 import { useProjectsStore } from '@/stores/projects'
 import { errorText } from '@/lib/featureGate'
 import { settingsLocation } from '@/lib/settingsSections'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import { IMPORT_FEATURE } from '@/lib/configImport'
 import {
   FOUND_PREFIX,
@@ -138,8 +137,8 @@ watch(() => features.tree, () => {
   if (appSettings.loaded) appSettings.refresh().catch(() => {})
 })
 
-// Import from other AI tools (UX-56): reads this machine's tool configs, so local-only.
-const canImportTools = computed(() => !isRemoteMode() && features.isOn(IMPORT_FEATURE))
+// Import from other AI tools (UX-56): reads this machine's tool configs.
+const canImportTools = computed(() => features.isOn(IMPORT_FEATURE))
 const importToolsOpen = ref(false)
 
 // The Google-backed built-in is injected at run launch only when an OAuth client
@@ -233,12 +232,11 @@ function typeLabel(type: string): string {
 
 const catalog = computed(() => availableCatalog(MCP_CATALOG, store.items))
 
-// Servers found outside Puppeteer (Suggestions › Found on this machine) are local-only, like the import.
-const canDiscover = !isRemoteMode()
+// Servers found outside Puppeteer (Suggestions › Found on this machine).
 const discovery = useMcpDiscoveryStore()
-const discoveryView = computed(() => (canDiscover ? discovery.viewOf(null) : null))
+const discoveryView = computed(() => discovery.viewOf(null))
 /** The found rows are known (or failed to load): a `found:` selection can be judged. */
-const foundSettled = computed(() => !canDiscover || !!discoveryView.value || !!discovery.errors[''])
+const foundSettled = computed(() => !!discoveryView.value || !!discovery.errors[''])
 /** Global rows, then every project's own (Settings' view lists both). */
 const found = computed(() => (discoveryView.value ? [...discoveryView.value.global, ...discoveryView.value.project] : []))
 /** Managed copies whose source changed since the import. */
@@ -450,19 +448,19 @@ watch(
 function refresh() {
   void store.fetchServers()
   void loadGoogleStatus()
-  if (canDiscover && tab.value === 'suggested') void discovery.reload(null)
+  if (tab.value === 'suggested') void discovery.reload(null)
 }
 
 onMounted(() => {
   store.fetchServers()
   appSettings.ensureLoaded()
   loadGoogleStatus()
-  if (canDiscover) void discovery.watch(null)
+  void discovery.watch(null)
   // Names the "Found in <project>" folders (the Settings window has not loaded them).
-  if (canDiscover && projects.projects.length === 0) void projects.fetchProjects()
+  if (projects.projects.length === 0) void projects.fetchProjects()
 })
 onUnmounted(() => {
-  if (canDiscover) discovery.unwatch(null)
+  discovery.unwatch(null)
 })
 
 // ── Actions ─────────────────────────────────────────────────────────────────
@@ -597,7 +595,6 @@ async function handleToggleBuiltin(b: Builtin) {
     await appSettings.refresh()
     toast.success(b.enabled ? t('mcp.list.toast.disabled') : t('mcp.list.toast.enabled'))
   } catch (e) {
-    // Local-only: a remote desktop gets `remote_denied_local_only`.
     toast.error(errorText(e, t))
   } finally {
     togglingId.value = null
@@ -803,7 +800,7 @@ function dotClass(row: McpRow): string {
         @settings="openSettings(selectedRow)"
         @toggle="selectedBuiltin && handleToggleBuiltin(selectedBuiltin)"
       />
-      <McpSuggestionsOverview v-else-if="tab === 'suggested'" :can-discover="canDiscover" />
+      <McpSuggestionsOverview v-else-if="tab === 'suggested'" />
       <DetailEmpty
         v-else
         :icon="Server"

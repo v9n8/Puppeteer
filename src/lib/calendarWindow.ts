@@ -10,7 +10,6 @@ import { useGoogleCalendarStore } from '@/stores/googleCalendar'
 import { trackWindowForTray } from '@/lib/tray'
 import { placementOptions, trackWindowBounds } from '@/lib/windowBounds'
 import type { CalEvent } from '@/stores/googleCalendar'
-import { popoutLabel, popoutUrl } from '@/lib/popout'
 import { useFeaturesStore } from '@/stores/features'
 import { awaitWindowCreated } from '@/lib/windowCreateGuard'
 
@@ -95,7 +94,7 @@ export async function openCalendarWindow(
     await focusWindow(win)
     return win
   }
-  const existing = await WebviewWindow.getByLabel(popoutLabel(CALENDAR_WINDOW_LABEL))
+  const existing = await WebviewWindow.getByLabel(CALENDAR_WINDOW_LABEL)
   if (existing) {
     await focusWindow(existing)
     if (opts.event) await emit(CALENDAR_WINDOW_OPEN_EVENT, opts.event).catch(() => {})
@@ -129,8 +128,8 @@ async function createCalendarWindow(): Promise<WebviewWindow> {
     if (ev) void emit(CALENDAR_WINDOW_OPEN_EVENT, ev).catch(() => {})
   })
 
-  const win = new WebviewWindow(popoutLabel(CALENDAR_WINDOW_LABEL), {
-    url: popoutUrl('index.html?calendarWindow=1'),
+  const win = new WebviewWindow(CALENDAR_WINDOW_LABEL, {
+    url: 'index.html?calendarWindow=1',
     title: 'Calendar — Puppeteer',
     minWidth: 760,
     minHeight: 520,

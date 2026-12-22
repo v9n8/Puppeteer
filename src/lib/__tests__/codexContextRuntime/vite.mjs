@@ -60,10 +60,6 @@ export async function startVite(replace = {}) {
     // the inspector, which a Node fixture does not need).
     resolve: {
       alias: [
-        { find: /^@tauri-apps\/api\/core$/, replacement: `${ROOT}src/lib/ipc/core.ts` },
-        { find: /^@tauri-apps\/api\/event$/, replacement: `${ROOT}src/lib/ipc/event.ts` },
-        { find: /^@tauri-real\/core$/, replacement: `${ROOT}node_modules/@tauri-apps/api/core.js` },
-        { find: /^@tauri-real\/event$/, replacement: `${ROOT}node_modules/@tauri-apps/api/event.js` },
         { find: '@', replacement: `${ROOT}src` },
       ],
     },

@@ -109,12 +109,10 @@ test('Tauri keeps its CSP handling on', () => {
 // an inline <style> / <script>; a nonce makes browsers ignore 'unsafe-inline',
 // which the app's `style=` attributes and Mermaid's SVG styles rely on.
 test('the pages Tauri serves hold no inline script or style', () => {
-  for (const page of ['index.html', 'bridge.html']) {
-    const html = read(page)
-    assert.ok(!/<style\b/i.test(html), `${page} has <style>`)
-    for (const tag of html.match(/<script\b[^>]*>/gi) ?? []) {
-      assert.ok(/\ssrc=/.test(tag), `${page} has inline ${tag}`)
-    }
+  const html = read('index.html')
+  assert.ok(!/<style\b/i.test(html), 'index.html has <style>')
+  for (const tag of html.match(/<script\b[^>]*>/gi) ?? []) {
+    assert.ok(/\ssrc=/.test(tag), `index.html has inline ${tag}`)
   }
 })
 

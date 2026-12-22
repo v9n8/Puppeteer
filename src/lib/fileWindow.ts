@@ -10,7 +10,6 @@ import { emit } from '@tauri-apps/api/event'
 import { trackWindowForTray } from '@/lib/tray'
 import { loadWindowMeta, recordWindow } from '@/lib/windowRegistry'
 import { nextCascadePosition } from '@/lib/windowCascade'
-import { popoutLabel, popoutUrl } from '@/lib/popout'
 import { fileWindowQuery } from '@/lib/fileWindowCore'
 import { composerWindowLabel } from '@/lib/quoteAppend'
 import { useProjectsStore } from '@/stores/projects'
@@ -49,7 +48,7 @@ export async function dockFileWindow(dock: Omit<FileWindowDock, 'writer'>): Prom
 function hashLabel(s: string): string {
   let h = 5381
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0
-  return popoutLabel(`fileviewer-${h.toString(36)}`)
+  return `fileviewer-${h.toString(36)}`
 }
 
 function basename(path: string): string {
@@ -95,7 +94,7 @@ export async function openFileWindow(
 
   const query = fileWindowQuery({ projectPath, root: readRoot, path, line: line ?? null, originRunId: originRunId ?? null })
   const win = new WebviewWindow(label, {
-    url: popoutUrl(`index.html?${query}`),
+    url: `index.html?${query}`,
     title: basename(path),
     width: 900,
     height: 820,

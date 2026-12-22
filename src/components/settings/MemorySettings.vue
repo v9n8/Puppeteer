@@ -14,7 +14,7 @@ import { invoke } from '@/lib/tauri'
 import { useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
 import { useIsDark } from '@/composables/useIsDark'
-import { formatSize } from '@/lib/ipc/nativeCore'
+import { formatSize } from '@/lib/formatSize'
 import {
   CMD_MEMORY_READ, CMD_MEMORY_WRITE, GLOBAL_MEMORY_KINDS, type GlobalMemoryKind, type MemoryFile,
   estimateTokens, isMemoryConflict, utf8Bytes,

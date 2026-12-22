@@ -8,7 +8,5 @@
   "windows": "Windows",
   "runningSessions": "Running Sessions ({count})",
   "noRunningSessions": "No running sessions",
-  "backgroundProcesses": "Background Processes ({count})",
-  "remoteDesktopWindow": "Remote Puppeteer",
-  "remoteWindow": "{name} (remote)"
+  "backgroundProcesses": "Background Processes ({count})"
 }

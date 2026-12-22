@@ -4,17 +4,15 @@
 // whose tooltip gives the reason (a prop missing a dependency says what it
 // lacks), and "Restore defaults" first lists what it would turn off
 // (a `reset_features` dry run). A switch listed in `CONFIRM_ON` asks before it
-// goes on. The switches are local-only, so a remote-desktop window shows them
-// read-only.
+// goes on.
 import { computed, ref, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, Lock, PowerOff, RotateCcw, ToggleRight, TriangleAlert } from 'lucide-vue-next'
 import SettingsSectionHead from '@/components/settings/SettingsSectionHead.vue'
-import { Badge, Banner, Button, Card, InfoTip, Spinner, ToggleSwitch } from '@/components/ui'
+import { Badge, Button, Card, InfoTip, Spinner, ToggleSwitch } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { invoke } from '@/lib/tauri'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import {
   CMD_RESET_FEATURES,
   CMD_SET_FEATURE,
@@ -31,8 +29,7 @@ const { confirm } = useConfirm()
 const { toast } = useToast()
 const features = useFeaturesStore()
 
-const readOnly = isRemoteMode()
-const rows = computed(() => featureRows(features.tree, readOnly))
+const rows = computed(() => featureRows(features.tree))
 const expanded = ref(new Set<string>())
 /** Id being written, or `reset`. */
 const busy = ref<string | null>(null)
@@ -60,8 +57,7 @@ function reasonText(p: PropRow): string {
 }
 
 function showError(e: unknown) {
-  const msg = String(e)
-  toast.error(msg.includes('remote_denied_local_only') ? t('features.settings.remoteReadOnly') : msg)
+  toast.error(String(e))
 }
 
 async function setFeature(id: string, enabled: boolean) {
@@ -112,7 +108,6 @@ async function resetDefaults() {
       <ToggleRight class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('features.settings.title') }}</span>
       <Button
-        v-if="!readOnly"
         variant="outline"
         size="xs"
         class="ml-auto"
@@ -124,8 +119,6 @@ async function resetDefaults() {
         {{ t('features.settings.reset') }}
       </Button>
     </template>
-
-    <Banner v-if="readOnly" tone="info">{{ t('features.settings.remoteReadOnly') }}</Banner>
 
     <div v-if="!features.loaded" class="h-24 animate-pulse rounded-md border border-border bg-card" />
 

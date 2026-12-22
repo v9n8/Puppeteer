@@ -14,7 +14,6 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { emit, listen } from '@tauri-apps/api/event'
 import { trackWindowForTray } from '@/lib/tray'
 import { nextCascadePosition } from '@/lib/windowCascade'
-import { popoutLabel, popoutUrl } from '@/lib/popout'
 import { needsFreshWindow, prefillAckWaiter, waitUntilGone, type PrefillAnswer } from '@/lib/itemPrefillAck'
 
 /** What the item link commands (`link_item_run` …) and ITEM_CHANGED name. */
@@ -144,7 +143,7 @@ async function openOrCreate(context: ItemContext, prefill?: ItemPrefill): Promis
     runId: context.runId ?? null,
   }
 
-  const label = popoutLabel(CREATE_WINDOW_LABEL)
+  const label = CREATE_WINDOW_LABEL
   const existing = await WebviewWindow.getByLabel(label)
   if (existing) {
     // Already listening, so no ready handshake is needed.
@@ -172,7 +171,7 @@ async function openOrCreate(context: ItemContext, prefill?: ItemPrefill): Promis
   const awaitReady = hasPrefill(prefill) ? await waitForReady() : null
 
   const win = new WebviewWindow(label, {
-    url: popoutUrl(`index.html?${params.toString()}`),
+    url: `index.html?${params.toString()}`,
     title: 'New — Puppeteer',
     width: 420,
     height: 600,

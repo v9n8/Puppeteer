@@ -53,8 +53,8 @@ export function useDiskChange(file: () => { projectPath: string; path: string } 
         if (gen === generation) watchedPath = path
         else void invoke('stop_file_viewer_watch', { path }).catch(() => {})
       } catch {
-        // Refused (a remote window: the watcher is local-only) or the file is
-        // gone. Nothing to show for it: the focus re-check still runs.
+        // The file is gone or cannot be watched. Nothing to show for it: the
+        // focus re-check still runs.
       }
     },
     { immediate: true },

@@ -13,7 +13,6 @@
 import { WebviewWindow, getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { emit, listen } from '@tauri-apps/api/event'
 import { fileQuote, type QuoteSource } from '@/lib/quote'
-import { popoutLabel } from '@/lib/popout'
 import { sessionWindowLabel } from '@/lib/sessionWindow'
 import { useChatDraftsStore } from '@/stores/chatDrafts'
 
@@ -66,7 +65,7 @@ export function appendQuoteToDraft(runId: string, text: string, source: QuoteSou
  */
 export async function composerWindowLabel(runId: string): Promise<string> {
   const session = sessionWindowLabel(runId)
-  return (await WebviewWindow.getByLabel(session)) ? session : popoutLabel('main')
+  return (await WebviewWindow.getByLabel(session)) ? session : 'main'
 }
 
 export async function sendQuote(runId: string, text: string, source: QuoteSource, note?: string, focus = false): Promise<void> {

@@ -2,9 +2,7 @@
 // Each window applies them from the settings row only when it loads (App.vue),
 // so with Settings in its own window the main window and the other pop-outs
 // would keep the old look until reopened. Settings (GeneralSettings) broadcasts
-// the change; every window listens (installed in main.ts). In a remote-desktop
-// window the event shim (lib/ipc/event.ts) keeps the message among the remote
-// windows, so another machine's look never leaks into this machine's windows.
+// the change; every window listens (installed in main.ts).
 import { emit, listen } from '@tauri-apps/api/event'
 import { normalizeColorTheme } from './colorThemes.ts'
 import { resolveDark } from './themeMode.ts'

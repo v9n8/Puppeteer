@@ -79,10 +79,8 @@ test('the pnpm store path of @tauri-apps is caught', () => {
   for (const id of ids) assert.equal(checkControllerBundle(leakBundle(id)).violations.length, 1, id)
 })
 
-test('src/lib/tauri.ts and src/lib/ipc/* are caught', () => {
-  for (const id of [`${POSIX}/src/lib/tauri.ts`, `${POSIX}/src/lib/ipc/core.ts`, `${POSIX}/src/lib/ipc/event.ts`]) {
-    assert.equal(checkControllerBundle(leakBundle(id)).violations.length, 1, id)
-  }
+test('src/lib/tauri.ts is caught', () => {
+  assert.equal(checkControllerBundle(leakBundle(`${POSIX}/src/lib/tauri.ts`)).violations.length, 1)
 })
 
 test('look-alike paths are not caught', () => {
@@ -95,8 +93,7 @@ test('Windows ids (backslash or forward slash, any drive case) are caught like P
   const ids = [
     `${WIN}\\node_modules\\.pnpm\\@tauri-apps+api@2.5.0\\node_modules\\@tauri-apps\\api\\core.js`,
     `${WIN}\\node_modules\\.pnpm\\@tauri-apps+api@2.5.0\\core.js`,
-    'C:/repo/src/lib/ipc/core.ts',
-    `${WIN}\\src\\lib\\ipc\\core.ts`,
+    'C:/repo/src/lib/tauri.ts',
     `${WIN}\\src\\lib\\tauri.ts`,
   ]
   for (const id of ids) {
@@ -108,7 +105,7 @@ test('Windows ids (backslash or forward slash, any drive case) are caught like P
 
 test('a virtual module id (\\0 prefix) is normalised before matching', () => {
   assert.equal(normalizeModuleId('\0C:\\repo\\src\\lib\\tauri.ts?commonjs-proxy'), 'c:/repo/src/lib/tauri.ts?commonjs-proxy')
-  assert.equal(checkControllerBundle(leakBundle('\0/repo/src/lib/ipc/core.ts?x')).violations.length, 1)
+  assert.equal(checkControllerBundle(leakBundle('\0/repo/src/lib/tauri.ts?x')).violations.length, 1)
 })
 
 test('a missing controller entry is reported', () => {
@@ -132,10 +129,10 @@ test('warn mode reports violations through warn, never error, and still prints t
   const plugin = controllerBundleGuard()
   assert.equal(plugin.apply, 'build')
   plugin.configResolved({ root: POSIX })
-  plugin.generateBundle.call(ctx, {}, leakBundle(`${POSIX}/src/lib/ipc/core.ts`))
+  plugin.generateBundle.call(ctx, {}, leakBundle(`${POSIX}/src/lib/tauri.ts`))
   assert.equal(ctx.calls.error.length, 0)
   assert.equal(ctx.calls.warn.length, 1)
-  assert.match(ctx.calls.warn[0], /lazy\.js: src\/lib\/ipc\/core\.ts/)
+  assert.match(ctx.calls.warn[0], /lazy\.js: src\/lib\/tauri\.ts/)
   assert.equal(ctx.calls.info.length, 1)
   assert.match(ctx.calls.info[0], /phone initial JS 0\.1 KiB \(gzip /)
 })
@@ -158,16 +155,16 @@ test('a clean bundle prints only the size line', () => {
 
 test('warning lines strip the project root even when it contains a src folder', () => {
   const cases = [
-    { root: '/home/me/src/puppeteer', id: '/home/me/src/puppeteer/src/lib/ipc/core.ts' },
-    { root: 'C:\\Users\\me\\src\\puppeteer', id: 'C:\\Users\\me\\src\\puppeteer\\src\\lib\\ipc\\core.ts' },
-    { root: 'C:/Users/me/src/puppeteer/', id: 'c:\\Users\\me\\src\\puppeteer\\src\\lib\\ipc\\core.ts' },
+    { root: '/home/me/src/puppeteer', id: '/home/me/src/puppeteer/src/lib/tauri.ts' },
+    { root: 'C:\\Users\\me\\src\\puppeteer', id: 'C:\\Users\\me\\src\\puppeteer\\src\\lib\\tauri.ts' },
+    { root: 'C:/Users/me/src/puppeteer/', id: 'c:\\Users\\me\\src\\puppeteer\\src\\lib\\tauri.ts' },
   ]
   for (const { root, id } of cases) {
     const ctx = fakeContext()
     const plugin = controllerBundleGuard()
     plugin.configResolved({ root })
     plugin.generateBundle.call(ctx, {}, leakBundle(id, root))
-    assert.match(ctx.calls.warn[0], /\n {2}lazy\.js: src\/lib\/ipc\/core\.ts \(/, root)
+    assert.match(ctx.calls.warn[0], /\n {2}lazy\.js: src\/lib\/tauri\.ts \(/, root)
   }
 })
 

@@ -101,7 +101,7 @@ export function stepIndex(index: number, delta: 1 | -1, count: number): number {
  * Whether `add_project` brought a project back from the Trash rather than
  * creating it: a new row is stamped "now" and has no sessions, a restored one
  * keeps its sessions and its original creation time. `startedAt` is when the
- * add began (ms); a minute of slack absorbs clock skew with a remote desktop.
+ * add began (ms); a minute of slack absorbs clock skew.
  */
 export function wasRestored(project: { created_at: string; run_count: number }, startedAt: number): boolean {
   if (project.run_count > 0) return true

@@ -20,7 +20,6 @@ import UpdateDialog from '@/components/UpdateDialog.vue'
 import WhatsNewToast from '@/components/WhatsNewToast.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
 import { useProjectSwitcher } from '@/composables/useProjectSwitcher'
-import RemoteDesktopAlert from '@/components/remote/RemoteDesktopAlert.vue'
 import { ConfirmModal, PromptModal, ToastHost } from '@/components/ui'
 import ImageCompareHost from '@/components/ImageCompareHost.vue'
 import SelectionToolbar from '@/components/SelectionToolbar.vue'
@@ -49,8 +48,6 @@ import {
 } from '@/lib/keymap'
 import { openPath, openUrl } from '@tauri-apps/plugin-opener'
 import { invoke } from '@tauri-apps/api/core'
-import { isRemoteMode } from '@/lib/ipc/remote'
-import { remoteFs } from '@/lib/ipc/native'
 import { NAV_ROUTES } from '@/lib/navigation'
 import { fallbackPath } from '@/lib/featureGate'
 import {
@@ -181,7 +178,7 @@ const startRoutingNotice = useRoutingNotice()
 const startDataRootNotice = useDataRootNotice()
 
 // The page on screen whose feature was just switched off (Settings, another
-// window, a remote desktop) moves away, as the router guard would on entry.
+// window) moves away, as the router guard would on entry.
 watch(
   () => features.tree,
   (tree) => {
@@ -327,9 +324,8 @@ function bindGlobalMenuActions() {
     registerMenuAction('help.openLogs', async () => {
       try {
         // Same folder lib.rs points the tracing file appender at (the data
-        // root's, so the backend names it). A remote window shows the
-        // controlled machine's (its paths are that machine's).
-        const dir = isRemoteMode() ? await remoteFs.logDir() : await invoke<string>('remote_fs_log_dir')
+        // root's, so the backend names it).
+        const dir = await invoke<string>('remote_fs_log_dir')
         await openPath(dir)
       } catch (e) {
         toast.error(String(e))
@@ -533,9 +529,8 @@ onMounted(async () => {
     <PermissionNotifier />
 
     <!-- Sessions cut off when the app last closed: resume / choose / dismiss.
-         Only a click resumes one. A remote-desktop window drives another
-         machine, whose own window shows them. -->
-    <InterruptedRunsBanner v-if="!isRemoteMode()" />
+         Only a click resumes one. -->
+    <InterruptedRunsBanner />
 
     <!-- Headless: opens one standalone permission window per run that is asking
          (viewed, popped-out, or background) and owns the resolve logic. -->
@@ -546,16 +541,13 @@ onMounted(async () => {
          Unmounted (timers cleared) while the Calendar or Google is off. -->
     <CalendarReminder v-if="features.isOn('productivity.calendar') && features.isOn('integrations.google')" />
     <!-- Headless: note deadline reminders; here only, so a detached Notes window never doubles one. -->
-    <NoteReminder v-if="features.isOn('productivity.notes') && features.isOn('productivity.note_reminders') && !isRemoteMode()" />
+    <NoteReminder v-if="features.isOn('productivity.notes') && features.isOn('productivity.note_reminders')" />
 
-    <!-- Offers a newer release of THIS app, in the main window only; a
-         remote-desktop window drives another machine, which cannot be updated
-         from here (the update commands are local-only). -->
-    <UpdateDialog v-if="features.isOn('app.auto_update') && !isRemoteMode()" />
+    <!-- Offers a newer release of THIS app, in the main window only. -->
+    <UpdateDialog v-if="features.isOn('app.auto_update')" />
 
-    <!-- Notes of THIS app's new version, once; a remote-desktop window runs
-         another machine's version. -->
-    <WhatsNewToast v-if="features.isOn('app.whats_new') && !isRemoteMode()" />
+    <!-- Notes of THIS app's new version, once. -->
+    <WhatsNewToast v-if="features.isOn('app.whats_new')" />
 
     <!-- ⌘K / Ctrl+K. Main window only: pop-outs (the Secret vault among them)
          and session windows have none. -->
@@ -578,9 +570,6 @@ onMounted(async () => {
 
     <!-- App-wide toast host (see useToast) -->
     <ToastHost />
-
-    <!-- Remote-desktop window: shown only while the link is down -->
-    <RemoteDesktopAlert />
 
     <!-- App-wide side-by-side image comparison (banner + picker + compare view) -->
     <ImageCompareHost />

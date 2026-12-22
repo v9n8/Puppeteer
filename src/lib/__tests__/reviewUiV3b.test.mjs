@@ -24,8 +24,6 @@ test('UR-47: line gutter follows the digit count and the floating bars hang off 
 })
 
 test('UR-45: frames shrink to their content and the editors follow the real theme', () => {
-  assert.match(read('../../components/fileTransfer/FileTransferScreen.vue'), /class="max-h-56 shrink-0"/)
-  assert.match(read('../../components/remote/RemoteFileDialog.vue'), /flex flex-col max-h-\[60vh\] min-h-40/)
   assert.doesNotMatch(read('../../components/settings/MemorySettings.vue'), /h-\[420px\]/)
   for (const file of ['../../components/settings/MemorySettings.vue', '../../components/library/LibraryEntryDetail.vue']) {
     const src = read(file)
@@ -198,7 +196,6 @@ test('UR-41: destructive resets and stops ask first; the sort note is an InfoTip
     ['KeymapSettings.vue', 'keymap.resetAllAsk'],
     ['running/RunningSessionsTab.vue', 'processes.running.confirm.stopOneMessage'],
     ['remote/RemotePushSettings.vue', 'remote.push.removeAsk'],
-    ['fileTransfer/FileTransferQueue.vue', 'fileTransfer.queue.cancelAllAsk'],
     ['CommandPaletteSettings.vue', 'palette.settings.resetOrderAsk'],
     ['settings/GeneralSettings.vue', 'settings.general.resetTextAsk'],
     ['sessions/RunMcpSection.vue', 'run.mcpResetAsk'],
@@ -210,8 +207,6 @@ test('UR-41: destructive resets and stops ask first; the sort note is an InfoTip
     // Cancel leaves the state alone: early return, or the action only runs when confirmed.
     assert.match(src, /if \(!ok\) return|if \(ok\) (await save|emit)/, file)
   }
-  // The queue emits cancelAll only after the answer.
-  assert.match(read('../../components/fileTransfer/FileTransferQueue.vue'), /@click="askCancelAll"/)
   // The Session row and the worker row go through the same ask.
   const running = read('../../components/running/RunningSessionsTab.vue')
   assert.match(running, /stopOne\(w, true\)/)
@@ -241,7 +236,6 @@ test('UR-37: remaining screens put their explanations behind an InfoTip and drop
     ['components/stats/StorageTab.vue', 'storageCleanup.viewOnly.note'],
     ['components/prInbox/PrInboxBotAccountsModal.vue', 'prInbox.botAccounts.hint'],
     ['components/ImageCompareView.vue', 'files.compare.hint'],
-    ['components/fileTransfer/FileTransferScreen.vue', 'fileTransfer.hint'],
     ['components/calendar/EventEditorModal.vue', 'calendar.editor.attendeesEditHint'],
     ['components/calendar/EventEditorModal.vue', 'calendar.editor.remindersEditHint'],
     ['components/calendar/EventEditorModal.vue', 'calendar.editor.recurrenceEditHint'],

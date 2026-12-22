@@ -6,7 +6,6 @@ import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AppWindow } from 'lucide-vue-next'
 import { IS_MAC, effectiveKeymap } from '@/lib/appMenu'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import { OPEN_WINDOWS_ACTION, formatAccelerator } from '@/lib/keymap'
 import { useOpenWindowsStore } from '@/stores/openWindows'
 
@@ -25,7 +24,6 @@ const tip = computed(() => {
 
 <template>
   <button
-    v-if="!isRemoteMode()"
     type="button"
     class="flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-sm px-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     :class="store.open

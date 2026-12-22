@@ -35,7 +35,6 @@
   "exit": "Thoát (Esc)",
   "group": {
     "session": "Session",
-    "remote": "Máy từ xa",
     "screen": "Màn tách ra",
     "none": "Không thuộc Project"
   },

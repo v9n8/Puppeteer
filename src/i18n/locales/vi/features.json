@@ -16,7 +16,6 @@
   "settings": {
     "title": "Tính năng",
     "help": "Tắt những gì bạn không dùng. Tính năng tắt sẽ dừng hẳn (không còn mục menu, không chạy ngầm); dữ liệu vẫn được giữ.",
-    "remoteReadOnly": "Chỉ đổi được công tắc tính năng tại máy host, không đổi được từ remote desktop.",
     "core": "Lõi",
     "onCount": "Bật {on}/{total}",
     "loadError": "Không tải được danh sách tính năng: {error}",

@@ -21,9 +21,9 @@ test('the update popup is a scrolling Modal with a text-only body and the three 
   assert.match(src, /:dismiss-on-overlay="false"/, 'a stray click outside does not dismiss')
 })
 
-test('the popup is mounted in the main window only, never in a remote-desktop window', () => {
+test('the popup is mounted once, behind its feature switch', () => {
   const app = read('App.vue')
-  assert.match(app, /<UpdateDialog v-if="[^"]*!isRemoteMode\(\)[^"]*"\s*\/>/)
+  assert.match(app, /<UpdateDialog v-if="features\.isOn\('app\.auto_update'\)"\s*\/>/)
   assert.equal(app.match(/<UpdateDialog\b/g).length, 1, 'one mount')
   assert.doesNotMatch(app, /UpdateNotifier/)
   assert.equal(existsSync(new URL('../../components/UpdateNotifier.vue', import.meta.url)), false, 'the corner toast is gone')

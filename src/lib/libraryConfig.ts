@@ -2,9 +2,7 @@
 // Claude Code's settings, Codex's hooks.json / config.toml
 // (commands/library_disk/config.rs) — shown read-only beside the files. Not
 // files: a row is one hook entry or one plugin, its `id` the Library's `path`.
-// The scan is local-only (a hook's command can carry a token), so the kinds
-// are left out in remote mode. Pure helpers of LibraryView.vue and
-// components/library/.
+// Pure helpers of LibraryView.vue and components/library/.
 import { haystack, matchesSearch } from './listGroups.ts'
 
 /** Local-only. */

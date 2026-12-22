@@ -48,12 +48,10 @@ import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { resolveRunProjects } from '@/lib/runReconcile'
 import { listenRunUnarchived } from '@/composables/useRunArchiveAction'
 import { IS_POPOUT_WINDOW, IS_SESSION_WINDOW } from '@/lib/windowMode'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import { isNewAppLaunch } from '@/lib/appLaunch'
 
-// This machine's main window (App.vue calls the composable in every window; a
-// remote-desktop window shows another machine's runs).
-const IS_MAIN_APP_WINDOW = !IS_POPOUT_WINDOW && !IS_SESSION_WINDOW && !isRemoteMode()
+// The main window (App.vue calls the composable in every window).
+const IS_MAIN_APP_WINDOW = !IS_POPOUT_WINDOW && !IS_SESSION_WINDOW
 
 /**
  * Call in setup; then await the returned `listenMainWindowEvents()` once, from
@@ -112,7 +110,7 @@ export function useMainWindowEvents() {
   let unlistenWindowNewSession: UnlistenFn | null = null
   // A file window's "Back to main window" (V3-24).
   let unlistenFileDock: UnlistenFn | null = null
-  // Projects moved to / out of the Trash (any window, a remote desktop): the
+  // Projects moved to / out of the Trash (any window): the
   // project list (Projects grid, tabs, palette) follows.
   let unlistenTrashChanged: UnlistenFn | null = null
   // A session got its automatic short name: the sidebar and the dock follow.

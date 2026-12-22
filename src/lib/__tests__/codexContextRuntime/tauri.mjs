@@ -1,6 +1,6 @@
 // Fake `window.__TAURI_INTERNALS__`: the lowest layer under `@tauri-apps/api`.
-// The real `@tauri-apps/api/core` + `event` modules and the app's IPC shim run
-// on top of it; only the native bridge (command execution, event bus) is fake.
+// The real `@tauri-apps/api/core` + `event` modules run on top of it; only the
+// native bridge (command execution, event bus) is fake.
 
 /**
  * @param {(cmd: string, args: any) => unknown} handle answers an app command

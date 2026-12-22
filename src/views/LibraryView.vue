@@ -10,8 +10,8 @@
 // also lists its Memory file (CLAUDE.md / AGENTS.md, UX-55/D12), through memory_*
 // because the file may not exist yet: opening it shows an empty editor, a save
 // creates it. Hooks and plugins (LH) are what the engine's config files
-// declare, listed beside the files and shown read-only (library_config_scan,
-// local-only, so not in remote mode); a row's `id` stands in for the path.
+// declare, listed beside the files and shown read-only (library_config_scan);
+// a row's `id` stands in for the path.
 //
 // The place lives in the URL query (lib/libraryDisk `libraryQuery`), so a link
 // can open a library or one file. A response for a library the screen has
@@ -41,7 +41,6 @@ import { useToast } from '@/composables/useToast'
 import { useCodexAccountsStore } from '@/stores/codexAccounts'
 import { useProjectsStore } from '@/stores/projects'
 import { useFeaturesStore } from '@/stores/features'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import { IMPORT_FEATURE, type ImportDest } from '@/lib/configImport'
 import { selectedProjectId } from '@/lib/projectList'
 import {
@@ -143,13 +142,12 @@ watch(projectsCollapsed, (v) => {
 // ── Items ───────────────────────────────────────────────────────────────────
 
 const items = ref<DiskItem[]>([])
-/** Hooks and plugins: none in remote mode. */
+/** Hooks and plugins. */
 const configItems = ref<ConfigItem[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
 const search = ref('')
-const remote = isRemoteMode()
-const kinds = computed(() => libraryKinds(remote, engine.value, scope.value))
+const kinds = computed(() => libraryKinds(engine.value, scope.value))
 const kind = ref<LibraryItemKind>('skill')
 /** Every row's kind and id, files and config alike: what the counts and the tab pick go by. */
 const allEntries = computed(() => [...items.value, ...configItems.value.map((c) => ({ kind: c.kind, path: c.id }))])
@@ -201,12 +199,10 @@ async function scan() {
       invoke<DiskItem[]>(CMD_LIBRARY_SCAN, args),
       scanMemory(loc),
       // Its failure shows in its own tabs and leaves the files listed.
-      remote
-        ? []
-        : invoke<ConfigItem[]>(CMD_LIBRARY_CONFIG_SCAN, args).then(
-            (rows) => rows.map((c) => ({ ...c, engine: loc.engine })),
-            (e) => configScanErrorRows(String(e), t(loc.engine === 'codex' ? 'library.config.scanFailedCodex' : 'library.config.scanFailed'), pid ? 'project' : 'user'),
-          ),
+      invoke<ConfigItem[]>(CMD_LIBRARY_CONFIG_SCAN, args).then(
+        (rows) => rows.map((c) => ({ ...c, engine: loc.engine })),
+        (e) => configScanErrorRows(String(e), t(loc.engine === 'codex' ? 'library.config.scanFailedCodex' : 'library.config.scanFailed'), pid ? 'project' : 'user'),
+      ),
     ])
     const list = [...disk, memory]
     if (seq !== scanSeq) return
@@ -418,8 +414,7 @@ async function duplicate(item: DiskItem) {
 
 // ── New item (V3-50) ────────────────────────────────────────────────────────
 
-// Writes a file every session reads: local-only.
-const canCreate = computed(() => !isRemoteMode() && (scope.value === 'global' || !!activeProjectId.value))
+const canCreate = computed(() => scope.value === 'global' || !!activeProjectId.value)
 const activeProject = computed(() => projectsStore.projects.find((p) => p.id === activeProjectId.value) ?? null)
 /** "Global", or the selected project's name. */
 const placeLabel = computed(() => (scope.value === 'global' ? t('library.tabGlobal') : (activeProject.value?.name ?? '')))
@@ -437,8 +432,8 @@ async function onCreated(created: DiskItem, at: LibraryLocation) {
 // ── Import (UX-56) ──────────────────────────────────────────────────────────
 
 const features = useFeaturesStore()
-// Reads this machine's tool configs and writes files: local-only.
-const canImport = computed(() => !isRemoteMode() && features.isOn(IMPORT_FEATURE))
+// Reads this machine's tool configs and writes files.
+const canImport = computed(() => features.isOn(IMPORT_FEATURE))
 const importOpen = ref(false)
 const importDest = computed<ImportDest>(() => ({
   into: 'library', scope: scope.value, project_id: activeProjectId.value, engine: engine.value,
@@ -456,8 +451,7 @@ const importDestLabel = computed(() => {
 
 // ── Links into the old library → files (UX-58) ─────────────────────────────
 
-// Changes files in HOME and every project: local-only.
-const canMaterialize = !isRemoteMode()
+// Changes files in HOME and every project.
 const materializeOpen = ref(false)
 
 const emptyTitle = computed(() => {
@@ -499,7 +493,6 @@ const emptyTitle = computed(() => {
           {{ t('library.import') }}
         </Button>
         <Button
-          v-if="canMaterialize"
           variant="ghost"
           size="xs"
           :title="t('library.materialize.openHint')"
@@ -554,7 +547,7 @@ const emptyTitle = computed(() => {
           :error="error || (isCodexGlobal ? codexAccounts.error : null)"
           :empty-store="!loading && !error && (allEntries.length === 0 || rows.length === 0)"
           :empty-title="emptyTitle"
-          :empty-hint="allEntries.length === 0 && (activeProjectId || scope === 'global') ? t(remote ? 'library.emptyHintFiles' : 'library.emptyHint') : ''"
+          :empty-hint="allEntries.length === 0 && (activeProjectId || scope === 'global') ? t('library.emptyHint') : ''"
           :addable="canCreate"
           @select="selectItem"
           @retry="refresh"
@@ -644,6 +637,6 @@ const emptyTitle = computed(() => {
       @imported="scan"
     />
 
-    <LibraryMaterializeDialog v-if="canMaterialize" v-model:open="materializeOpen" @changed="scan" />
+    <LibraryMaterializeDialog v-model:open="materializeOpen" @changed="scan" />
   </div>
 </template>

@@ -1,9 +1,7 @@
 // Typed wrappers for the secret notes vault commands (src-tauri/src/commands/secret_vault.rs).
-// The Secret notes window and the main window only (or, from a remote desktop, the controlled Puppeteer's bridge).
+// The Secret notes window and the main window only.
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { invoke as localInvoke } from '@tauri-real/core'
 import { invoke } from '@/lib/tauri'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import type { SecretNoteMeta, VaultStatus } from '@/lib/secretVaultCore'
 import type { NoteFieldsPatch, NoteWorkFields } from '@/lib/noteWork'
 
@@ -19,7 +17,7 @@ export const vaultUnlock = (password: string) => invoke<void>('secret_vault_unlo
 export const vaultUnlockRecovery = (recoveryKey: string) =>
   invoke<void>('secret_vault_unlock_recovery', { recoveryKey })
 export const vaultLock = () => invoke<void>('secret_vault_lock')
-/** Idle minutes before the vault locks itself (a setting; local only, a remote desktop is refused). */
+/** Idle minutes before the vault locks itself (a setting). */
 export const vaultSetAutoLock = (minutes: number) => invoke<number>('secret_vault_set_auto_lock', { minutes })
 /** Typing in the editor: push the idle auto-lock back (`vault_locked` once it locked). */
 export const vaultTouch = () => invoke<void>('secret_vault_touch')
@@ -35,14 +33,8 @@ export const vaultMergeOld = (password: string) => invoke<number>('secret_vault_
 
 export const secretNotesList = () => invoke<SecretNoteMeta[]>('secret_notes_list')
 export const secretNoteReveal = (id: string) => invoke<string>('secret_note_reveal', { id })
-/**
- * Copies in the backend (content never reaches here); resolves to the seconds until it is cleared.
- * Driving another Puppeteer, its clipboard is out of reach: reveal there, copy onto this machine's.
- */
-export async function secretNoteCopy(id: string): Promise<number> {
-  if (!isRemoteMode()) return invoke<number>('secret_note_copy', { id })
-  return localInvoke<number>('rd_copy_secret', { content: await secretNoteReveal(id) })
-}
+/** Copies in the backend (content never reaches here); resolves to the seconds until it is cleared. */
+export const secretNoteCopy = (id: string) => invoke<number>('secret_note_copy', { id })
 /** `fields`: the work fields sealed with the new note (null = none). */
 export const secretNoteCreate = (
   title: string,

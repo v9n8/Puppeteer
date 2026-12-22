@@ -10,7 +10,6 @@ import { placementOptions, trackWindowBounds } from '@/lib/windowBounds'
 import { SCREEN_OPEN_ROUTE, type ScreenOpenRoute, type ScreenTarget } from '@/lib/detachedScreens'
 import { getOpenMode } from '@/lib/windowPlacement'
 import { SLACK_PATH, slackPath } from '@/lib/screenRoutes'
-import { popoutLabel, popoutUrl } from '@/lib/popout'
 import { awaitWindowCreated } from '@/lib/windowCreateGuard'
 import { useFeaturesStore } from '@/stores/features'
 
@@ -105,7 +104,7 @@ export async function openSlackThreadsWindow(
   if (!(await useFeaturesStore().isOnAfterLoad('integrations.slack'))) return null
   const projectId = opts.projectId ?? null
 
-  const existing = await WebviewWindow.getByLabel(popoutLabel(SLACK_WINDOW_LABEL))
+  const existing = await WebviewWindow.getByLabel(SLACK_WINDOW_LABEL)
   if (existing) {
     try {
       await existing.unminimize()
@@ -124,8 +123,8 @@ export async function openSlackThreadsWindow(
   if (opts.add) params.set('add', '1')
   if (projectId) params.set('projectId', projectId)
 
-  const win = new WebviewWindow(popoutLabel(SLACK_WINDOW_LABEL), {
-    url: popoutUrl(`index.html?${params.toString()}`),
+  const win = new WebviewWindow(SLACK_WINDOW_LABEL, {
+    url: `index.html?${params.toString()}`,
     title: 'Slack threads — Puppeteer',
     minWidth: 820,
     minHeight: 520,

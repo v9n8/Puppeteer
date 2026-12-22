@@ -1,7 +1,6 @@
 {
   "title": "Thùng rác",
   "hint": "Session và Project đã xóa nằm ở đây cho tới khi bạn xóa vĩnh viễn. Trước lúc đó, chưa có gì bị xóa khỏi ổ đĩa.",
-  "remote": "Chỉ xóa vĩnh viễn được ngay trên máy đó. Từ remote desktop, bạn chỉ khôi phục được.",
   "sort": {
     "deleted-desc": "Mới xóa trước",
     "deleted-asc": "Cũ xóa trước",

@@ -150,8 +150,7 @@
     "loadFailed": "Could not read the Sessions: {error}",
     "page": "Page {page} of {pages} · {total} Sessions",
     "prev": "Previous",
-    "next": "Next",
-    "localOnly": "This tab works only on the machine itself."
+    "next": "Next"
   },
   "resetModal": {
     "title": "Reset usage statistics",

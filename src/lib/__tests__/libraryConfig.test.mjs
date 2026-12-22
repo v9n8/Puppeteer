@@ -55,19 +55,14 @@ test('isConfigKind tells hooks and plugins from file kinds', () => {
 })
 
 test('libraryKinds puts hooks and plugins after the files, Memory last, in every library', () => {
-  assert.deepEqual(libraryKinds(false), ['skill', 'rule', 'command', 'agent', 'hook', 'plugin', 'memory'])
+  assert.deepEqual(libraryKinds(), ['skill', 'rule', 'command', 'agent', 'hook', 'plugin', 'memory'])
   // Codex has no rule files: its instructions are its Memory file.
-  assert.deepEqual(libraryKinds(false, 'codex'), ['skill', 'command', 'agent', 'hook', 'plugin', 'memory'])
-})
-
-test('libraryKinds leaves hooks and plugins out in remote mode', () => {
-  assert.deepEqual(libraryKinds(true), ['skill', 'rule', 'command', 'agent', 'memory'])
-  assert.deepEqual(libraryKinds(true, 'codex'), ['skill', 'command', 'agent', 'memory'])
+  assert.deepEqual(libraryKinds('codex'), ['skill', 'command', 'agent', 'hook', 'plugin', 'memory'])
 })
 
 test('config rows count and open their tab like files', () => {
   const rows = items.map((i) => ({ kind: i.kind, path: i.id }))
-  const kinds = libraryKinds(false)
+  const kinds = libraryKinds()
   assert.deepEqual(kindCounts(rows, kinds), { skill: 0, rule: 0, command: 0, agent: 0, hook: 2, plugin: 2, memory: 0 })
   assert.equal(pickTab(rows, kinds, 'plugin:evon@m', 'skill'), 'plugin')
   assert.equal(pickTab(rows, kinds, null, null), 'hook')

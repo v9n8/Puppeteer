@@ -278,7 +278,7 @@ test('gated ids exist in the backend registry', () => {
 })
 
 test('featureRows: a prop under a module that is off shows its own value, dimmed', () => {
-  const [productivity, codeHosting, textTools, orchestration] = featureRows(tree, false)
+  const [productivity, codeHosting, textTools, orchestration] = featureRows(tree)
 
   assert.deepEqual(
     { checked: productivity.checked, editable: productivity.editable, locked: productivity.locked, onCount: productivity.onCount },
@@ -319,22 +319,17 @@ test('featureRows: hidden props get no switch', () => {
   const library = [
     { module: 'library', enabled: true, locked: false, props: [prop('library.groups', true), prop('library.code_index', false)] },
   ]
-  const [row] = featureRows(library, false)
+  const [row] = featureRows(library)
   assert.deepEqual(row.props.map((p) => p.id), ['library.code_index'])
   assert.equal(row.onCount, 0)
 })
 
-test('featureRows: locked modules and read-only windows edit nothing', () => {
+test('featureRows: a locked module edits nothing', () => {
   const locked = [{ module: 'sessions', enabled: true, locked: true, props: [prop('sessions.handoff', true)] }]
-  const [sessions] = featureRows(locked, false)
+  const [sessions] = featureRows(locked)
   assert.equal(sessions.editable, false)
   assert.equal(sessions.props[0].editable, true, 'a prop of a locked module is still a switch')
-
-  for (const row of featureRows(tree, true)) {
-    assert.equal(row.editable, false, row.module)
-    for (const p of row.props) assert.equal(p.editable, false, p.id)
-  }
-  assert.deepEqual(featureRows([], false), [])
+  assert.deepEqual(featureRows([]), [])
 })
 
 // Settings → Features names every module and prop; a missing label would show

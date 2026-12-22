@@ -106,7 +106,7 @@ test('groupSuggestions: found, then agent proposals, then the library; empty fol
       [GROUP_LIBRARY, 'Library', [`catalog:${MCP_CATALOG[0].name}`]],
     ],
   )
-  // Remote mode: no found rows at all, so only the agent and library folders.
+  // No found rows at all: only the agent and library folders.
   assert.deepEqual(groupSuggestions([serverRow(proposed), catalogRow(MCP_CATALOG[0])], labels).map((g) => g.key), [GROUP_AGENT, GROUP_LIBRARY])
   // The Managed tab never shows a proposal or a catalog entry.
   assert.deepEqual(groupMcpRows(rows, { builtin: 'B', transport: (t) => t }).map((g) => [g.key, g.rows.map((r) => r.id)]), [['stdio', ['s1']]])
@@ -145,7 +145,7 @@ test('suggestionCount: importable found rows plus proposals; managed, blocked an
     found({ state: 'unreadable' }),
   ]
   assert.equal(suggestionCount(rows, [server, proposed]), 2)
-  // Remote mode passes no found rows.
+  // No found rows: only the proposal counts.
   assert.equal(suggestionCount([], [server, proposed]), 1)
   assert.equal(suggestionCount([], []), 0)
 })

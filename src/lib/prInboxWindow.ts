@@ -6,7 +6,6 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { trackWindowForTray } from '@/lib/tray'
 import type { ScreenTarget } from '@/lib/detachedScreens'
 import { placementOptions, trackWindowBounds } from '@/lib/windowBounds'
-import { popoutLabel, popoutUrl } from '@/lib/popout'
 import { awaitWindowCreated } from '@/lib/windowCreateGuard'
 import { useFeaturesStore } from '@/stores/features'
 
@@ -62,7 +61,7 @@ export async function openPrInboxWindow(): Promise<WebviewWindow | null> {
     await focusWindow(win)
     return win
   }
-  const existing = await WebviewWindow.getByLabel(popoutLabel(PR_INBOX_WINDOW_LABEL))
+  const existing = await WebviewWindow.getByLabel(PR_INBOX_WINDOW_LABEL)
   if (existing) {
     await focusWindow(existing)
     return existing
@@ -83,8 +82,8 @@ export async function openPrInboxWindow(): Promise<WebviewWindow | null> {
 }
 
 async function createPrInboxWindow(): Promise<WebviewWindow> {
-  const win = new WebviewWindow(popoutLabel(PR_INBOX_WINDOW_LABEL), {
-    url: popoutUrl('index.html?prInboxWindow=1'),
+  const win = new WebviewWindow(PR_INBOX_WINDOW_LABEL, {
+    url: 'index.html?prInboxWindow=1',
     title: 'PR Inbox — Puppeteer',
     minWidth: 720,
     minHeight: 480,

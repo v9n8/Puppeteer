@@ -146,7 +146,6 @@ More detail (resetting the database, common errors) is in the [run guide](docs/r
 │   └── migrations/   SQLite migrations, applied on start
 ├── index.html        Main app window
 ├── controller.html   Remote Control web client
-├── bridge.html       Remote bridge page
 └── package.json      Frontend scripts and dependencies
 ```
 

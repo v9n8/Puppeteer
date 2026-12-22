@@ -127,7 +127,6 @@ test('History rows show the dot and a bold title, the main window keeps the Dock
   assert.ok(app.indexOf('useUnseenBadge()', main) > main, 'useUnseenBadge() not in the main-window block')
   const badge = read('composables/useUnseenBadge.ts')
   assert.match(badge, /setBadgeCount\(n \|\| undefined\)/)
-  assert.match(badge, /isRemoteMode\(\)/)
   assert.match(badge, /useUnseenRunIds\(\)/)
   const caps = JSON.parse(readFileSync(new URL('../../../src-tauri/capabilities/default.json', import.meta.url), 'utf8'))
   assert.ok(caps.permissions.includes('core:window:allow-set-badge-count'))
@@ -143,7 +142,6 @@ test('the unread state is the one source: liveRuns derives notifyDone and markSe
   const unreadStore = read('stores/unreadRuns.ts')
   assert.match(unreadStore, /invoke\('set_run_unread', \{ runId, unread: false \}\)/)
   assert.match(unreadStore, /listen<RunUnreadEvent>\(RUN_UNREAD_EVENT/)
-  assert.match(unreadStore, /if \(isRemoteMode\(\)\) return/, 'a remote-desktop window leaves this machine\'s flag alone')
 })
 
 test('a run on screen is read only while its window is visible and focused', () => {

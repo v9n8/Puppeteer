@@ -9,7 +9,6 @@ import { defineStore } from 'pinia'
 import { reactive } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
-import { isRemoteMode } from '@/lib/ipc/remote'
 
 /** Sent by the backend to every window when a run's unread mark changed. */
 export const RUN_UNREAD_EVENT = 'run:unread'
@@ -84,13 +83,11 @@ export const useUnreadRunsStore = defineStore('unreadRuns', () => {
 
   /**
    * The user read the run: clear its mark here and in the database, which tells
-   * the other windows. A remote-desktop window shows another machine's runs and
-   * only clears its own copy.
+   * the other windows.
    */
   function markRead(runId: string) {
     if (!unreadAt.delete(runId)) return
     info.delete(runId)
-    if (isRemoteMode()) return
     invoke('set_run_unread', { runId, unread: false }).catch((e) =>
       console.warn('[unread] set_run_unread failed', runId, e),
     )

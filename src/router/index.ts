@@ -11,8 +11,6 @@ import { statsProjectFromQuery, statsTabFromQuery } from '../lib/statsTab'
 import { notesTarget, openNotesWindow } from '../lib/secretNotesWindow'
 import { slackTarget, openSlackThreadsWindow } from '../lib/slackWindow'
 import { NOTES_PATH, SLACK_PATH, parseSlackQuery } from '../lib/screenRoutes'
-import { fileTransferTarget } from '../lib/fileTransferWindow'
-import { isRemoteMode } from '../lib/ipc/remote'
 import { projectPageQuery } from '../lib/projectSections'
 import NotesView from '../views/NotesView.vue'
 import SlackView from '../views/SlackView.vue'
@@ -20,7 +18,6 @@ import RunView from '../views/RunView.vue'
 import SettingsView from '../views/SettingsView.vue'
 import StatsView from '../views/StatsView.vue'
 import CalendarView from '../views/CalendarView.vue'
-import FileTransferView from '../views/FileTransferView.vue'
 import RunningView from '../views/RunningView.vue'
 import BoardView from '../views/BoardView.vue'
 import SessionSearchView from '../views/SessionSearchView.vue'
@@ -171,14 +168,6 @@ const router = createRouter({
     // `/settings/<section>`, so ⌘, and the menu keep working.
     { path: '/settings', name: 'settings', component: SettingsView, beforeEnter: settingsGuard },
     { path: '/settings/:section', name: 'settings-section', component: SettingsView, beforeEnter: settingsGuard },
-    // File Transfer exists only while controlling another Puppeteer (the remote-desktop
-    // window): there it is a screen of that window or of its own, per the saved choice.
-    {
-      path: '/file-transfer',
-      name: 'file-transfer',
-      component: FileTransferView,
-      beforeEnter: (to, from) => (isRemoteMode() ? screenGuard(fileTransferTarget)(to, from) : '/projects'),
-    },
     // Secret notes became the Secret scope of Notes (NT-06); old links land there.
     { path: LEGACY_SECRET_NOTES_PATH, redirect: (to) => secretNotesRedirect(to.query) },
     { path: '/running', name: 'running', component: RunningView },

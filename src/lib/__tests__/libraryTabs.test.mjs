@@ -5,8 +5,8 @@ import assert from 'node:assert/strict'
 import { DISK_ITEM_KINDS } from '../libraryDisk.ts'
 import { kindCounts, libraryKinds, pickTab, projectListCollapsed, tabRows } from '../libraryTabs.ts'
 
-/** A project's file kinds and Memory, as the Library lists them in remote mode. */
-const PROJECT_ITEM_KINDS = libraryKinds(true)
+/** A project's kinds, as the Library lists them. */
+const PROJECT_ITEM_KINDS = libraryKinds()
 
 const item = (kind, name, engine = 'claude', description = '') => ({
   kind, name, engine, description, path: `/h/${engine}/${kind}/${name}`, status: 'file',
@@ -23,7 +23,7 @@ const items = [
 ]
 
 test('kindCounts counts every kind, zero included, and ignores kinds not asked for', () => {
-  assert.deepEqual(kindCounts(items, PROJECT_ITEM_KINDS), { skill: 3, rule: 2, command: 0, agent: 1, memory: 1 })
+  assert.deepEqual(kindCounts(items, PROJECT_ITEM_KINDS), { skill: 3, rule: 2, command: 0, agent: 1, hook: 0, plugin: 0, memory: 1 })
   assert.deepEqual(kindCounts(items, DISK_ITEM_KINDS), { skill: 3, rule: 2, command: 0, agent: 1 })
 })
 

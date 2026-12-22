@@ -14,7 +14,6 @@ import { useUILayoutStore } from '@/stores/uiLayout'
 import ActiveRunsDock from '@/components/ActiveRunsDock.vue'
 import BackgroundProcessesDock from '@/components/processes/BackgroundProcessesDock.vue'
 import RemoteIndicator from '@/components/RemoteIndicator.vue'
-import RemoteDesktopIndicator from '@/components/remote/RemoteDesktopIndicator.vue'
 import SidebarNavItem from '@/components/app/SidebarNavItem.vue'
 import SidebarRailRuns from '@/components/app/SidebarRailRuns.vue'
 import { Button } from '@/components/ui'
@@ -187,10 +186,8 @@ function badgeTip(id: string): string | undefined {
         >
           v{{ appVersion }}
         </button>
-        <!-- This machine's Remote Control dot, or (remote-desktop window) the
-             link to the controlled Puppeteer; each hides itself elsewhere. -->
+        <!-- This machine's Remote Control dot; it hides itself when Remote Control is off. -->
         <RemoteIndicator :compact="rail" />
-        <RemoteDesktopIndicator :compact="rail" />
       </div>
     </div>
   </aside>

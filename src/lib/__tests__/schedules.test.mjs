@@ -120,11 +120,10 @@ test('formError refuses a one-time slot that is not ahead of now', () => {
   assert.equal(formError(filled({ kind: 'once', once_at: '2099-01-01T00:00' })), null)
 })
 
-test('canRunNow needs this machine and a saved schedule, on or off', () => {
-  assert.equal(canRunNow(schedule(null, { enabled: false }), false), true)
-  assert.equal(canRunNow(schedule(null), false), true)
-  assert.equal(canRunNow(schedule(null, { proposed: true }), false), false)
-  assert.equal(canRunNow(schedule(null), true), false)
+test('canRunNow needs a saved schedule, on or off', () => {
+  assert.equal(canRunNow(schedule(null, { enabled: false })), true)
+  assert.equal(canRunNow(schedule(null)), true)
+  assert.equal(canRunNow(schedule(null, { proposed: true })), false)
 })
 
 test('runNowToast tells a started session from one that is still running', () => {

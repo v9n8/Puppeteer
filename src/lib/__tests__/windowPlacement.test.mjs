@@ -9,7 +9,7 @@ import {
   withBounds, withOpenMode,
 } from '../windowPlacementCore.ts'
 
-const EMPTY = { local: {}, remote: {} }
+const EMPTY = { local: {} }
 const MAIN = { x: 0, y: 0, width: 1440, height: 900 }
 const NO_MIN = { width: 0, height: 0 }
 
@@ -27,7 +27,7 @@ test('parsePlacements: missing, broken or foreign values give empty sets', () =>
   assert.deepEqual(parsePlacements('{"v":2,"local":{"calendar":{"mode":"window"}}}'), EMPTY, 'other version')
 })
 
-test('parsePlacements keeps valid entries and drops unknown keys and modes', () => {
+test('parsePlacements keeps valid entries and drops unknown keys and modes; an old remote map is ignored', () => {
   const raw = JSON.stringify({
     v: 1,
     local: {
@@ -44,7 +44,6 @@ test('parsePlacements keeps valid entries and drops unknown keys and modes', () 
       // A session window has no mode, only bounds.
       session: { bounds: { x: 1, y: 2, width: 800, height: 600 } },
     },
-    remote: { slack: { mode: 'main' } },
   })
 })
 
@@ -61,23 +60,21 @@ test('parsePlacements drops bounds with a negative / zero size, NaN or strings',
     assert.deepEqual(parsePlacements(raw).local, { slack: { mode: 'window' } }, JSON.stringify(bounds))
   }
   // NaN / Infinity cannot be written as JSON; they arrive as null and are dropped too.
-  const raw = serializePlacements({ local: { slack: { bounds: { x: NaN, y: 0, width: Infinity, height: 1 } } }, remote: {} })
+  const raw = serializePlacements({ local: { slack: { bounds: { x: NaN, y: 0, width: Infinity, height: 1 } } } })
   assert.deepEqual(parsePlacements(raw).local, {})
 })
 
 test('serializePlacements round-trips through parsePlacements', () => {
   const all = {
     local: { 'pr-inbox': { mode: 'window', bounds: { x: 10, y: 20, width: 1100, height: 780 } } },
-    remote: { calendar: { bounds: { x: 0, y: 0, width: 900, height: 600 } } },
   }
   assert.deepEqual(parsePlacements(serializePlacements(all)), all)
 })
 
-test('openModeOf falls back to the default; secret notes and file transfer default to their own window', () => {
+test('openModeOf falls back to the default; secret notes defaults to its own window', () => {
   assert.equal(openModeOf({}, 'calendar'), 'main')
   assert.equal(openModeOf({}, 'stats'), 'main')
   assert.equal(openModeOf({}, 'secret-notes'), 'window')
-  assert.equal(openModeOf({}, 'file-transfer'), 'window')
   assert.equal(openModeOf({ calendar: { mode: 'window' } }, 'calendar'), 'window')
   assert.equal(openModeOf({ 'secret-notes': { mode: 'main' } }, 'secret-notes'), 'main')
   // Only bounds saved: the mode is still the default.
@@ -93,18 +90,12 @@ test('notesOpenMode: a saved Notes choice wins, then Secret notes saved as its o
   assert.equal(notesOpenMode({ 'secret-notes': { mode: 'main' } }), 'main')
   assert.equal(notesOpenMode({ 'secret-notes': { bounds: MAIN } }), 'main')
   assert.equal(notesOpenMode({ notes: { bounds: MAIN }, 'secret-notes': { mode: 'window' } }), 'window')
-  // A remote desktop: its own window unless a choice was saved (Copy of a secret note works only there).
-  assert.equal(notesOpenMode({}, true), 'window')
-  assert.equal(notesOpenMode({ 'secret-notes': { mode: 'main' } }, true), 'main')
-  assert.equal(notesOpenMode({ notes: { mode: 'main' } }, true), 'main')
-  assert.equal(openModeOf({}, 'notes', true), 'window')
-  assert.equal(openModesOf({}, true).notes, 'window')
   // The Notes screen's mode is this merge.
   assert.equal(openModeOf({ 'secret-notes': { mode: 'window' } }, 'notes'), 'window')
   assert.equal(openModeOf({}, 'notes'), 'main')
   assert.equal(openModesOf({ 'secret-notes': { mode: 'window' } }).notes, 'window')
   // Read from storage as the app reads it.
-  const stored = serializePlacements({ local: { 'secret-notes': { mode: 'window' } }, remote: {} })
+  const stored = serializePlacements({ local: { 'secret-notes': { mode: 'window' } } })
   assert.equal(notesOpenMode(parsePlacements(stored).local), 'window')
 })
 
@@ -112,7 +103,7 @@ test('openModesOf lists every detachable screen', () => {
   const modes = openModesOf({ notes: { mode: 'window' } })
   assert.deepEqual(Object.keys(modes).sort(), [...DETACHABLE_SCREENS].sort())
   assert.equal(modes.notes, 'window')
-  assert.equal(modes['file-transfer'], DEFAULT_OPEN_MODE['file-transfer'])
+  assert.equal(modes.calendar, DEFAULT_OPEN_MODE.calendar)
   assert.ok(DETACHABLE_SCREENS.includes('stats'))
 })
 

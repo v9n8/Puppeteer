@@ -173,21 +173,20 @@ export const HIDDEN_PROPS: ReadonlySet<string> = new Set(['library.groups'])
 /**
  * Rows of Settings → Features. A prop under a module that is off shows its own
  * stored value (turning the module back on restores it), not `effective`.
- * `readOnly`: a remote-desktop window, where every switch is local-only.
  */
-export function featureRows(tree: FeatureTree, readOnly: boolean): ModuleRow[] {
+export function featureRows(tree: FeatureTree): ModuleRow[] {
   return tree.map((m) => {
     const props = m.props.filter((p) => !HIDDEN_PROPS.has(p.id))
     return {
       module: m.module,
       checked: m.enabled,
-      editable: !readOnly && !m.locked,
+      editable: !m.locked,
       locked: m.locked,
       onCount: props.filter((p) => p.effective).length,
       props: props.map((p) => ({
         id: p.id,
         checked: p.locked || (p.stored ?? p.default),
-        editable: !readOnly && !p.locked && m.enabled,
+        editable: !p.locked && m.enabled,
         muted: p.locked || !m.enabled,
         reasonKey: p.reason_key,
         degraded: p.degraded,
@@ -210,7 +209,6 @@ export const ENTRY_FEATURES = {
   'capture.slack': ['integrations.slack'],
   'capture.note': ['productivity.notes'],
   'note.makeSecret': ['productivity.secret_vault'],
-  'remote.controlOther': ['remote.remote_desktop'],
 } as const satisfies Record<string, readonly string[]>
 
 export type GatedEntry = keyof typeof ENTRY_FEATURES

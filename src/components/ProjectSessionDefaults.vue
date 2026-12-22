@@ -25,8 +25,6 @@ import { composerDefaults, composerStyleChoices, type ProjectSessionDefaults } f
 import { defaultEffortChoices } from '@/lib/sessionDefaults'
 import { NO_STYLE, shownStyles } from '@/lib/responseStyles'
 import { projectDefaultSelect, projectValueForPick } from '@/lib/defaultMark'
-import { isRemoteMode } from '@/lib/ipc/remote'
-import { remotePermissionModeOptions } from '@/lib/remotePermissionModes'
 import { backendErrorText } from '@/lib/backendError'
 import { PASTE_MAX_MAX_CHARS, parseMaxChars, pasteSetting, type PasteAsFileSetting } from '@/lib/pasteAsFile'
 import { IS_MAC } from '@/lib/appMenu'
@@ -93,10 +91,9 @@ const codexModelSelect = computed(() => {
 })
 
 // ── Permission mode ──
-// A remote desktop may not set the modes its host refuses from a paired device.
 const permissionSelect = computed(() =>
   projectDefaultSelect(
-    isRemoteMode() ? remotePermissionModeOptions(t) : permissionModeOptions(t),
+    permissionModeOptions(t),
     own.value.permission_mode,
     global.value.permissionMode,
   ),

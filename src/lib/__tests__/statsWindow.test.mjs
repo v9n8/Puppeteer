@@ -20,9 +20,9 @@ test('UX-98: the Stats window is one gated window with a remembered place', () =
   const src = read('lib/statsWindow.ts')
   assert.match(src, /const STATS_WINDOW_LABEL = 'stats'/)
   assert.match(src, /isOnAfterLoad\('usage\.stats'\)/)
-  assert.match(src, /WebviewWindow\.getByLabel\(popoutLabel\(STATS_WINDOW_LABEL\)\)/)
+  assert.match(src, /WebviewWindow\.getByLabel\(STATS_WINDOW_LABEL\)/)
   assert.match(src, /new URLSearchParams\(\{\s*statsWindow: '1',\s*\.\.\.\(tab \? statsTabQuery\(tab\) : \{\}\),\s*\.\.\.\(tab && project \? \{ project \} : \{\}\),\s*\}\)/)
-  assert.match(src, /url: popoutUrl\(`index\.html\?\$\{query\.toString\(\)\}`\)/)
+  assert.match(src, /url: `index\.html\?\$\{query\.toString\(\)\}`/)
   // An open window is told the tab (and the Sessions project); a new one reads them from its URL.
   assert.match(src, /if \(tab\) await emit<StatsOpen>\(STATS_WINDOW_OPEN_TAB, \{ tab, project \}\)/)
   assert.match(read('views/StatsView.vue'), /const open = statsOpenFromPayload\(e\.payload\)/)

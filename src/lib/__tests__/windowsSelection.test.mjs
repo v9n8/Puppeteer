@@ -44,13 +44,13 @@ test('pruneMarks drops the cards closed or filtered out', () => {
 test('mergePlan skips the windows that cannot move back, keeps the order', () => {
   const cards = [
     { label: 'session-1', canMerge: true },
-    { label: 'remote-desktop', canMerge: false },
+    { label: 'quick-capture', canMerge: false },
     { label: 'pr-inbox', canMerge: true },
     { label: 'item-create', canMerge: false },
   ]
   assert.deepEqual(
-    mergePlan(cards, ['pr-inbox', 'remote-desktop', 'session-1', 'item-create', 'closed-already'], null),
-    { merge: ['pr-inbox', 'session-1'], skip: ['remote-desktop', 'item-create'] },
+    mergePlan(cards, ['pr-inbox', 'quick-capture', 'session-1', 'item-create', 'closed-already'], null),
+    { merge: ['pr-inbox', 'session-1'], skip: ['quick-capture', 'item-create'] },
   )
 })
 
@@ -62,8 +62,8 @@ test('mergePlan: the window running the overlay moves back last', () => {
   ]
   assert.deepEqual(mergePlan(cards, ['calendar', 'session-1', 'session-2'], 'session-1').merge, ['calendar', 'session-2', 'session-1'])
   // `here` that cannot move back is skipped like any other.
-  assert.deepEqual(mergePlan([{ label: 'remote-desktop', canMerge: false }], ['remote-desktop'], 'remote-desktop'), {
-    merge: [], skip: ['remote-desktop'],
+  assert.deepEqual(mergePlan([{ label: 'quick-capture', canMerge: false }], ['quick-capture'], 'quick-capture'), {
+    merge: [], skip: ['quick-capture'],
   })
 })
 

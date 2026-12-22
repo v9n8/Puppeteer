@@ -16,7 +16,6 @@
   "settings": {
     "title": "Features",
     "help": "Turn off what you don't use. A feature that is off stops completely (no menu entry, no background work); its data is kept.",
-    "remoteReadOnly": "Feature switches can only be changed on the host itself, not from a remote desktop.",
     "core": "Core",
     "onCount": "{on}/{total} on",
     "loadError": "Could not load the features: {error}",

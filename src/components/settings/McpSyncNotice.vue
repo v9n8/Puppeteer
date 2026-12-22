@@ -25,7 +25,6 @@ async function sync() {
     const server = await store.sync(props.serverId)
     toast.success(t('mcp.discovery.synced', { name: server.name }))
   } catch (e) {
-    // Local-only: a remote desktop gets `remote_denied_local_only`.
     toast.error(errorText(e, t))
   }
 }

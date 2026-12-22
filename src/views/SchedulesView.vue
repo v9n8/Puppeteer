@@ -2,8 +2,7 @@
 // Schedules (`orchestration.schedules`): prompts sent to a new session of a project
 // on a timer, only while the app is open (src-tauri/src/schedules). A schedule is
 // created off; an agent's proposal (MCP `schedule_propose`) must be opened and saved
-// before it can be switched on. Switching on is local-only, and a save from a remote
-// desktop switches the schedule off, so the toggle is read-only there.
+// before it can be switched on.
 import { formatDateTime } from '@/lib/dateFormat'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -13,7 +12,6 @@ import { CalendarClock, Pencil, Play, Plus, RotateCw, Trash2, RefreshCw } from '
 import { AppSelect, Badge, Banner, Button, EmptyState, InfoTip, Input, Modal, PageHeader, Textarea, ToggleSwitch } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useProjectsStore } from '@/stores/projects'
@@ -50,7 +48,6 @@ const projects = useProjectsStore()
 const appSettings = useAppSettingsStore()
 const { confirm } = useConfirm()
 const { toast } = useToast()
-const remote = isRemoteMode()
 
 const schedules = shallowRef<Schedule[]>([])
 const loading = ref(false)
@@ -137,7 +134,7 @@ function openRun(s: Schedule) {
 }
 
 /** Switching off is always allowed; switching on needs a reviewed, valid schedule. */
-const canToggle = (s: Schedule) => !remote && (s.enabled || (!s.proposed && s.timing !== null))
+const canToggle = (s: Schedule) => s.enabled || (!s.proposed && s.timing !== null)
 
 async function toggle(s: Schedule) {
   if (!canToggle(s) || toggling.value.has(s.id)) return
@@ -155,12 +152,11 @@ async function toggle(s: Schedule) {
 }
 
 function runNowTitle(s: Schedule): string {
-  if (remote) return t('schedules.runNow.lockedRemote')
   return s.proposed ? t('schedules.runNow.lockedProposed') : t('schedules.runNow.title')
 }
 
 async function runNow(s: Schedule) {
-  if (!canRunNow(s, remote) || running.value.has(s.id)) return
+  if (!canRunNow(s) || running.value.has(s.id)) return
   running.value = new Set(running.value).add(s.id)
   try {
     const outcome = await invoke<RunNowOutcome>(CMD_RUN_SCHEDULE_NOW, { id: s.id })
@@ -236,7 +232,6 @@ async function remove(s: Schedule) {
 
     <div class="flex-1 overflow-auto p-6">
       <div class="max-w-4xl space-y-4">
-        <Banner v-if="remote" tone="info">{{ t('schedules.remote') }}</Banner>
         <Banner v-if="error" tone="destructive">
           {{ error }}
           <template #actions>
@@ -278,7 +273,7 @@ async function remove(s: Schedule) {
             <Button
               variant="ghost"
               size="icon-sm"
-              :disabled="!canRunNow(s, remote) || running.has(s.id)"
+              :disabled="!canRunNow(s) || running.has(s.id)"
               :title="runNowTitle(s)"
               :aria-label="t('schedules.runNow.title')"
               @click="runNow(s)"
@@ -366,7 +361,7 @@ async function remove(s: Schedule) {
         </div>
         <p v-if="invalidField" class="text-2xs text-destructive">{{ t(`schedules.formError.${invalidField}`) }}</p>
         <Banner v-if="formErr" tone="destructive">{{ formErr }}</Banner>
-        <p class="text-2xs text-muted-foreground">{{ remote ? t('schedules.remoteSave') : t('schedules.saveHint') }}</p>
+        <p class="text-2xs text-muted-foreground">{{ t('schedules.saveHint') }}</p>
       </div>
       <template #footer>
         <Button variant="ghost" @click="form = null">{{ t('schedules.cancel') }}</Button>

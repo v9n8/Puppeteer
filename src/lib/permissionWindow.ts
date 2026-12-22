@@ -10,14 +10,11 @@
 // bare PermissionWindow that mirrors that run's head request. The global
 // PermissionWindowManager owns the open/close lifecycle and the resolve logic.
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
-import { invoke as localInvoke } from '@tauri-real/core'
 import { invoke } from '@/lib/tauri'
 import { closeAppWindow } from '@/lib/windowClose'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import { trackWindowForTray } from '@/lib/tray'
 import { dockRightOnCurrentMonitor } from '@/lib/windowCascade'
-import { popoutLabel, popoutUrl } from '@/lib/popout'
-import { captureFocus, releaseFocus, type FocusInvoke } from '@/lib/permissionFocus'
+import { captureFocus, releaseFocus } from '@/lib/permissionFocus'
 
 const PERMISSION_WINDOW_WIDTH = 460
 // Cap the panel height so it doesn't stretch the full height of a large external
@@ -30,7 +27,7 @@ const STACK_GAP = 12
 function hashLabel(s: string): string {
   let h = 5381
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0
-  return popoutLabel(`permission-${h.toString(36)}`)
+  return `permission-${h.toString(36)}`
 }
 
 /** The window label for a run's permission prompt. */
@@ -38,14 +35,9 @@ export function permissionWindowLabel(runId: string): string {
   return hashLabel(runId)
 }
 
-// The focus commands act on THIS machine's windows, also in remote mode.
-function focusInvoke(): FocusInvoke {
-  return isRemoteMode() ? localInvoke : invoke
-}
-
 /** Note where focus is before the window `label` appears or comes back (macOS). */
 export function capturePermissionFocus(label: string): Promise<void> {
-  return captureFocus(focusInvoke(), label)
+  return captureFocus(invoke, label)
 }
 
 /**
@@ -84,7 +76,7 @@ export async function openPermissionWindow(
   const params = new URLSearchParams({ permissionWindow: '1', runId })
   await capturePermissionFocus(label)
   const win = new WebviewWindow(label, {
-    url: popoutUrl(`index.html?${params.toString()}`),
+    url: `index.html?${params.toString()}`,
     // Neutral until the window names the request it shows (UX-135).
     title: 'Puppeteer',
     width: PERMISSION_WINDOW_WIDTH,
@@ -112,7 +104,7 @@ export async function closePermissionWindow(runId: string, answered = false): Pr
     if (!existing) return
     // Before the close: closing while Puppeteer is still the active app lets macOS
     // bring another Puppeteer window to the front.
-    await releaseFocus(focusInvoke(), existing.label, answered)
+    await releaseFocus(invoke, existing.label, answered)
     await closeAppWindow(existing.label)
   } catch {
     /* already gone */

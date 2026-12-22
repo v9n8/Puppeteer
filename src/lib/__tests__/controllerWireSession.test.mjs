@@ -1,6 +1,6 @@
 // The Controller's E2E version choice (controller/wireSession.ts), the gate
-// refusal text (controller/gateRefusal.ts) and their wiring in connection.ts,
-// the web App.vue and the desktop remote window.
+// refusal text (controller/gateRefusal.ts) and their wiring in connection.ts
+// and the web App.vue.
 // Run: node --test src/lib/__tests__/controllerWireSession.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -9,7 +9,7 @@ import sodium from 'libsodium-wrappers'
 import { Session, deriveEffectivePsk, generateKeypair, ready } from '../../remote/e2e/index.ts'
 import { SessionV2 } from '../../remote/e2e/v2.ts'
 import { deriveWireSession, offerRoomNonce } from '../../controller/wireSession.ts'
-import { HANDSHAKE_ALTERED_ERROR, HOST_DESKTOP_OFF_ERROR, gateRefusalError } from '../../controller/gateRefusal.ts'
+import { HANDSHAKE_ALTERED_ERROR, gateRefusalError } from '../../controller/gateRefusal.ts'
 import { parseStreamPayload, toHex } from '../../controller/protocol.ts'
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
@@ -129,46 +129,20 @@ test('connection.ts negotiates from the offer and routes a refusal through gateR
   assert.match(src, /deriveWireSession\(this\.hostPub, psk, this\.myKeypair, this\.roomNonce\)/)
   assert.match(src, /if \(!payload\.ok\) this\.onGateRefused\(payload\.reason\)/)
   assert.match(src, /this\.failAuth\(gateRefusalError\(this\.roomNonce !== null, reason\), this\.roomNonce === null\)/)
-  // The tamper case keeps the stored token; the remote window never clears it.
-  assert.match(src, /if \(!this\.opts\.ipc && !keepToken\) tokenStore\.clear\(\)/)
+  // The tamper case keeps the stored token.
+  assert.match(src, /if \(!keepToken\) tokenStore\.clear\(\)/)
   // A fresh socket forgets the last room's nonce.
   assert.match(src, /this\.myKeypair = null\n\s+this\.roomNonce = null/)
   // An exhausted send counter ends the room instead of sending out of order.
   assert.match(src, /cipher = this\.session\.seal\(plaintext\)\n\s+\} catch \{[\s\S]{0,80}this\.restart\('Session lost — reconnecting…'\)/)
 })
 
-test('the desktop remote window uses the same connection, so it negotiates v2 too', () => {
-  const src = read('../ipc/remote.ts')
-  assert.match(src, /import\('@\/controller\/connection'\)/)
-  assert.match(src, /new ControllerConnection\(link, \{ mode: 'session', token \}, onPayload, \{\n\s+ipc: true,/)
-  assert.match(src, /watch\(src\.lastError, \(v\) => \(state\.lastError\.value = v\)/)
-})
-
-test('both surfaces map the tamper sentinel to the translated label (en + vi)', () => {
+test('the Controller maps the tamper sentinel to the translated label (en + vi)', () => {
   const app = read('../../controller/App.vue')
   assert.match(app, /v === HANDSHAKE_ALTERED_ERROR \? t\('controller\.session\.handshakeAltered'\) : v/)
-  const desk = read('../../composables/useRemoteDesktopLink.ts')
-  assert.match(desk, /lastError\.value === HANDSHAKE_ALTERED_ERROR\) return t\('controller\.session\.handshakeAltered'\)/)
-  assert.match(desk, /from '@\/controller\/gateRefusal'/)
   for (const lang of ['en', 'vi']) {
     const text = locale(lang).session.handshakeAltered
     assert.ok(text && /relay/.test(text), `${lang} has the label`)
     assert.doesNotMatch(text, /outdated|lỗi thời/i)
-  }
-  assert.doesNotMatch(read('../../controller/gateRefusal.ts'), /^import /m, 'no imports: keeps libsodium out of the main bundle')
-})
-
-test('a host with Remote Desktop off: its refusal reaches the desktop banner, without "Sign in again"', () => {
-  assert.equal(HOST_DESKTOP_OFF_ERROR, 'remote_desktop_off')
-  assert.equal(gateRefusalError(true, HOST_DESKTOP_OFF_ERROR), HOST_DESKTOP_OFF_ERROR)
-  assert.match(read('../../../src-tauri/src/remote/ipc.rs'), /REFUSED_DESKTOP_OFF: &str = "remote_desktop_off"/)
-  const desk = read('../../composables/useRemoteDesktopLink.ts')
-  assert.match(desk, /lastError\.value === HOST_DESKTOP_OFF_ERROR\)/)
-  assert.match(desk, /if \(hostOff\.value\) return t\('remote\.desktop\.banner\.hostOff'\)/)
-  // A token that still works must not be cleared by "Sign in again".
-  assert.match(desk, /needsSignIn = computed\(\(\) => !hostOff\.value && /)
-  for (const lang of ['en', 'vi']) {
-    const remote = JSON.parse(read(`../../i18n/locales/${lang}/remote.json`))
-    assert.ok(remote.desktop.banner.hostOff, `${lang} has the banner text`)
   }
 })

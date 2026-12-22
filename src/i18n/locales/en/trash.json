@@ -1,7 +1,6 @@
 {
   "title": "Trash",
   "hint": "Deleted sessions and projects stay here until you delete them permanently. Nothing is removed from disk before that.",
-  "remote": "Deleting permanently is only possible on the machine itself. From a remote desktop you can restore.",
   "sort": {
     "deleted-desc": "Newest deleted first",
     "deleted-asc": "Oldest deleted first",

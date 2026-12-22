@@ -11,7 +11,6 @@ import {
 import { registerMenuAction } from '@/lib/appMenu'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
-import { remotePathsForDrop } from '@/lib/remoteUpload'
 import { hitFromRouteQuery } from '@/lib/sessionSearch'
 import { EVT_TRASH_CHANGED } from '@/lib/trash'
 import { nativeDropPoint, treeDropTargetAt } from '@/lib/fileTreeDnd'
@@ -179,12 +178,7 @@ function useRunViewLifecycle(s: RunSession) {
         isDraggingFile.value = false
       } else if (p.type === 'drop') {
         isDraggingFile.value = false
-        // In a remote-desktop window the dropped files are copied over first.
-        if (!overTree) {
-          void remotePathsForDrop(p.paths)
-            .then(addDroppedPaths)
-            .catch((e) => toast.error(String(e)))
-        }
+        if (!overTree) void addDroppedPaths(p.paths).catch((e) => toast.error(String(e)))
       }
     })
 
@@ -213,7 +207,7 @@ function useRunViewLifecycle(s: RunSession) {
       },
     )
     // Sessions moved to / out of the Trash elsewhere (another window, the Trash
-    // screen, a remote desktop): History follows.
+    // screen): History follows.
     trashChangedUnlisten = await listen(EVT_TRASH_CHANGED, async () => {
       await runsStore.fetchRuns(projectId.value)
       // The open session may have been trashed elsewhere (e.g. "delete all" on the

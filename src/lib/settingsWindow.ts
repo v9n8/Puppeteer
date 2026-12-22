@@ -7,7 +7,6 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { emit, once, type UnlistenFn } from '@tauri-apps/api/event'
 import { trackWindowForTray } from '@/lib/tray'
 import { placementOptions, trackWindowBounds } from '@/lib/windowBounds'
-import { popoutLabel, popoutUrl } from '@/lib/popout'
 import { awaitWindowCreated } from '@/lib/windowCreateGuard'
 import { settingsLocation, type SettingsPlace } from '@/lib/settingsSections'
 
@@ -44,7 +43,7 @@ async function focusWindow(win: WebviewWindow) {
  */
 export async function openSettingsWindow(place: SettingsPlace | null): Promise<WebviewWindow> {
   if (!creating) {
-    const existing = await WebviewWindow.getByLabel(popoutLabel(SETTINGS_WINDOW_LABEL))
+    const existing = await WebviewWindow.getByLabel(SETTINGS_WINDOW_LABEL)
     if (existing) {
       await focusWindow(existing)
       if (place) await emit(SETTINGS_WINDOW_OPEN_SECTION, place).catch(() => {})
@@ -81,8 +80,8 @@ async function createSettingsWindow(place: SettingsPlace): Promise<WebviewWindow
 
   const loc = settingsLocation(place)
   const query = new URLSearchParams({ settingsWindow: '1', section: place.section, ...loc.query })
-  const win = new WebviewWindow(popoutLabel(SETTINGS_WINDOW_LABEL), {
-    url: popoutUrl(`index.html?${query.toString()}`),
+  const win = new WebviewWindow(SETTINGS_WINDOW_LABEL, {
+    url: `index.html?${query.toString()}`,
     title: 'Settings — Puppeteer',
     minWidth: 760,
     minHeight: 520,

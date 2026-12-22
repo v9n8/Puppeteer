@@ -150,8 +150,7 @@
     "loadFailed": "Không đọc được danh sách Session: {error}",
     "page": "Trang {page}/{pages} · {total} Session",
     "prev": "Trước",
-    "next": "Sau",
-    "localOnly": "Tab này chỉ dùng được trên chính máy này."
+    "next": "Sau"
   },
   "resetModal": {
     "title": "Đặt lại thống kê sử dụng",

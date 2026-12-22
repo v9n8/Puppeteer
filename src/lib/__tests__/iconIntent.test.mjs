@@ -33,8 +33,6 @@ const CASES = [
   ['views/TrashView.vue', 'trash.refresh', REFRESH],
   ['components/RunActionItems.vue', 'run.resync.action', REFRESH],
   ['components/TranslatePopover.vue', 'misc.translate.retry', RETRY],
-  ['components/fileTransfer/FileTransferQueue.vue', 'fileTransfer.queue.retryFailed', RETRY],
-  ['components/fileTransfer/FileTransferQueue.vue', 'fileTransfer.queue.retry', RETRY],
   ['components/items/ItemListPane.vue', 'item.reload', RETRY],
   ['components/settings/ModelSettings.vue', 'settings.model.retry', RETRY, 1],
   ['components/KeymapSettings.vue', 'keymap.resetAll', RESET],

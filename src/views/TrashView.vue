@@ -1,8 +1,7 @@
 <script setup lang="ts">
 // Trash: sessions and projects deleted from History / Projects, grouped by
 // project (lib/trash). Restore brings them back; a permanent delete (purge)
-// removes logs, transcripts and links for good. Purging is local-only, so a
-// remote desktop sees restore buttons only.
+// removes logs, transcripts and links for good.
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -13,7 +12,6 @@ import { useFeaturesStore } from '@/stores/features'
 import TrashGroupCard from '@/components/trash/TrashGroupCard.vue'
 import TrashToolbar from '@/components/trash/TrashToolbar.vue'
 import { invoke } from '@/lib/tauri'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import { errorText } from '@/lib/featureGate'
 import {
   CMD_SEARCH_SESSIONS,
@@ -51,7 +49,6 @@ const { t } = useI18n()
 const router = useRouter()
 const { confirm } = useConfirm()
 const { toast } = useToast()
-const remote = isRemoteMode()
 const features = useFeaturesStore()
 
 const listing = shallowRef<TrashListing>({ projects: [], runs: [] })
@@ -368,7 +365,7 @@ function openProject(group: TrashEntry['full']) {
         <Button variant="ghost" size="icon-xs" :disabled="loading" :title="t('trash.refresh')" :aria-label="t('trash.refresh')" @click="load">
           <RefreshCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />
         </Button>
-        <Button v-if="!remote" variant="destructive-solid" size="xs" :disabled="busy || groups.length === 0" @click="emptyTrash">
+        <Button variant="destructive-solid" size="xs" :disabled="busy || groups.length === 0" @click="emptyTrash">
           <Trash2 class="h-3.5 w-3.5" />
           {{ t('trash.emptyTrash') }}
         </Button>
@@ -395,7 +392,6 @@ function openProject(group: TrashEntry['full']) {
       />
 
       <div v-else class="max-w-4xl space-y-4">
-        <Banner v-if="remote" tone="info">{{ t('trash.remote') }}</Banner>
         <Banner v-if="error" tone="destructive">
           {{ error }}
           <template #actions>
@@ -448,7 +444,6 @@ function openProject(group: TrashEntry['full']) {
           :content-hits="contentHits"
           :content-query="searchedQuery"
           :open="isOpen(entry.full.project.id)"
-          :remote="remote"
           :busy="busy"
           :label-of="runLabel"
           @toggle="toggleGroup(entry.full.project.id)"

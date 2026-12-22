@@ -2,7 +2,6 @@ import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import {
   groupToolPermissions,
   importLegacyToolPermissions,
@@ -21,8 +20,8 @@ const EVT_CHANGED = 'tool-permissions:changed'
  * live session keeps its own in-memory copies for the current run, but those
  * are wiped when a run ends or the app reloads — so a standing choice would
  * only ever hold for one run. Keeping it here makes it stick across runs and
- * app restarts, scoped to the project it was granted in. Every window (pop-outs,
- * a remote-desktop window) reads the same rows and reloads on change.
+ * app restarts, scoped to the project it was granted in. Every window (pop-outs
+ * included) reads the same rows and reloads on change.
  *
  * Matching is exact by tool name: for MCP tools the name is the full
  * `mcp__<server>__<tool>`, so each tool is remembered individually.
@@ -93,18 +92,15 @@ export const useToolPermissionsStore = defineStore('toolPermissions', () => {
   }
 
   /**
-   * Load the rows once (later calls share the same promise). This machine's own
-   * window first copies the decisions older versions kept in localStorage; a
-   * remote-desktop window never does — its storage is the controlling machine's.
+   * Load the rows once (later calls share the same promise). It first copies the
+   * decisions older versions kept in localStorage.
    */
   function init(): Promise<void> {
     ready ??= (async () => {
-      if (!isRemoteMode()) {
-        const result = await importLegacyToolPermissions(localStorageOrNull(), (entries: ToolPermissionImport[]) =>
-          invoke('import_project_tool_permissions', { entries }),
-        )
-        if (result === 'failed') console.warn('[toolPermissions] copying the saved choices into the database failed; retried next start')
-      }
+      const result = await importLegacyToolPermissions(localStorageOrNull(), (entries: ToolPermissionImport[]) =>
+        invoke('import_project_tool_permissions', { entries }),
+      )
+      if (result === 'failed') console.warn('[toolPermissions] copying the saved choices into the database failed; retried next start')
       try {
         await listen<{ project_id?: string | null }>(EVT_CHANGED, (event) => {
           void reload(event.payload?.project_id ?? null).catch(() => {})

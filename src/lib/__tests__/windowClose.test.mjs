@@ -95,12 +95,6 @@ test('src/: no Tauri window close() or onCloseRequested outside windowClose.ts',
   assert.deepEqual(offenders, [])
 })
 
-test('ipc/core.ts: the window commands run on this machine, also from a remote window', () => {
-  const core = readFileSync(join(SRC, 'lib/ipc/core.ts'), 'utf8')
-  const seat = core.slice(core.indexOf('SEAT_LOCAL_COMMANDS = new Set(['), core.indexOf(']', core.indexOf('SEAT_LOCAL_COMMANDS = new Set([')))
-  for (const cmd of ['close_window', 'set_close_guard', 'resolve_leave_check']) assert.ok(seat.includes(`'${cmd}'`), cmd)
-})
-
 test('the close contract names match the Rust side, and Rust keeps the commands local-only', () => {
   const ts = readFileSync(join(SRC, 'lib/windowClose.ts'), 'utf8')
   const rust = (p) => readFileSync(join(SRC, '../src-tauri/src', p), 'utf8')

@@ -1,5 +1,5 @@
 // The permission modes a paired device may pick. The Host refuses a run started
-// or resumed from a phone / remote desktop in Bypass permissions or Don't ask
+// or resumed from a phone / web Controller in Bypass permissions or Don't ask
 // (remote/permission_ceiling.rs), so the remote pickers do not offer them.
 // Dependency-free like engineOptions.ts: the Controller imports it too.
 

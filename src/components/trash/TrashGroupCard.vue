@@ -14,7 +14,6 @@ const props = defineProps<{
   entry: TrashEntry
   query: string
   open: boolean
-  remote: boolean
   busy: boolean
   labelOf: (run: TrashRun) => string
   /** Content-search result per session row (by run id), shown under the row. */
@@ -98,7 +97,7 @@ function unlistedWorkers(s: TrashSession): number {
         <ArchiveRestore class="h-3 w-3" />
         {{ restoreLabel }}
       </Button>
-      <Button v-if="!remote" variant="destructive-ghost" size="xs" class="min-h-7" :disabled="busy" @click="emit('purgeGroup')">
+      <Button variant="destructive-ghost" size="xs" class="min-h-7" :disabled="busy" @click="emit('purgeGroup')">
         <Trash2 class="h-3 w-3" />
         {{ purgeLabel }}
       </Button>
@@ -154,7 +153,6 @@ function unlistedWorkers(s: TrashSession): number {
               <ArchiveRestore class="h-3.5 w-3.5" />
             </Button>
             <Button
-              v-if="!remote"
               variant="destructive-ghost"
               size="icon-sm"
               class="min-h-7 min-w-7"

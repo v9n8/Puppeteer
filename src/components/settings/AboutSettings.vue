@@ -17,7 +17,6 @@ import { CMD_SET_FEATURE, type FeatureTree } from '@/lib/featureGate'
 import { formatDate, formatDateTimeFull } from '@/lib/dateFormat'
 import { useFeaturesStore } from '@/stores/features'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import { updateLine } from '@/lib/updateStatus'
 import { KIND_TONE, RELEASES, kindCounts, noteText, type Release } from '@/lib/whatsNew'
 
@@ -38,10 +37,8 @@ onMounted(async () => {
   }
 })
 
-// The remote-desktop window shows the other machine; it cannot update from here.
-const showUpdates = !isRemoteMode()
 // This window's copy of the backend state: the card shows what the main window found, too.
-if (showUpdates) void init()
+void init()
 
 const line = computed(() =>
   updateLine(
@@ -152,7 +149,7 @@ function summary(r: Release): string {
     </Card>
 
     <!-- Updates -->
-    <Card v-if="showUpdates" body-class="space-y-3 p-4" data-settings-id="about-updates">
+    <Card body-class="space-y-3 p-4" data-settings-id="about-updates">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span class="text-sm text-foreground tabular-nums">{{ line.lastChecked }}</span>
         <Button

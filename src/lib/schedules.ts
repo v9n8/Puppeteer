@@ -6,9 +6,8 @@ import { formatDateTime } from './dateFormat.ts'
 export const CMD_LIST_SCHEDULES = 'list_schedules'
 export const CMD_SAVE_SCHEDULE = 'save_schedule'
 export const CMD_DELETE_SCHEDULE = 'delete_schedule'
-/** Local-only: a remote desktop cannot switch a schedule on. */
 export const CMD_SET_SCHEDULE_ENABLED = 'set_schedule_enabled'
-/** Local-only: opens one unattended session now; `next_run_at` stays. */
+/** Opens one unattended session now; `next_run_at` stays. */
 export const CMD_RUN_SCHEDULE_NOW = 'run_schedule_now'
 export const EVT_SCHEDULES_CHANGED = 'schedules:changed'
 /** Puppeteer MCP tools that write `schedules` straight into the DB (sidecar-mcp/lib/schedule-tools.mjs), with no Tauri event. */
@@ -176,9 +175,9 @@ export interface RunNowOutcome {
   run_id: string
 }
 
-/** "Run now" needs this machine and a reviewed schedule (a proposal is not saved yet). */
-export function canRunNow(s: Pick<Schedule, 'proposed'>, remote: boolean): boolean {
-  return !remote && !s.proposed
+/** "Run now" needs a reviewed schedule (a proposal is not saved yet). */
+export function canRunNow(s: Pick<Schedule, 'proposed'>): boolean {
+  return !s.proposed
 }
 
 /** The toast after "Run now": its variant and the i18n key (under `schedules.runNow`). */

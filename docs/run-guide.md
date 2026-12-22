@@ -15,7 +15,7 @@ graph LR
 
 | Phần | Code ở đâu | Chạy thế nào |
 |---|---|---|
-| FE | `src/`, `index.html`, `controller.html`, `bridge.html` | Vite dev server, cổng **1420** (`vite.config.ts`, `strictPort: true`) |
+| FE | `src/`, `index.html`, `controller.html` | Vite dev server, cổng **1420** (`vite.config.ts`, `strictPort: true`) |
 | BE | `src-tauri/` | Tauri tự build và mở cửa sổ app khi chạy `pnpm dev` |
 | DB | `src-tauri/migrations/` | File SQLite, BE tự tạo + tự chạy migration lúc khởi động (`src-tauri/src/db.rs:10`) |
 | Sidecar | `sidecar/`, `sidecar-codex/`, `sidecar-mcp/`, `sidecar-proxy/` | Script Node, BE tự spawn khi có run. Không cần bật tay |
@@ -74,7 +74,7 @@ Khi đang chạy:
 pnpm dev:vite   # mở http://localhost:1420 trên trình duyệt
 ```
 
-Cách này chỉ hợp để xem layout/CSS. Mình suy đoán là mọi thao tác gọi BE sẽ lỗi, vì ngoài cửa sổ Tauri thì không có backend để `invoke` tới (`src/lib/ipc` chỉ chuyển tiếp lời gọi tới backend local hoặc relay). Muốn test chức năng thật thì dùng `pnpm dev`.
+Cách này chỉ hợp để xem layout/CSS. Mình suy đoán là mọi thao tác gọi BE sẽ lỗi, vì ngoài cửa sổ Tauri thì không có backend để `invoke` tới. Muốn test chức năng thật thì dùng `pnpm dev`.
 
 ## 5. DB (SQLite)
 

@@ -3,8 +3,7 @@
 // extension sends Slack thread links (and translation / grammar-check requests) to. Shows whether it is listening, the base URL and the
 // bearer token (masked; copy / reveal / regenerate). Regenerating invalidates the
 // old token immediately, so it asks first. A master switch turns the whole server
-// off (nothing listens on the port). A remote desktop never sees nor regenerates the
-// token (the backend blanks it and refuses the regeneration), so it gets a hint instead.
+// off (nothing listens on the port).
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, Copy, Eye, EyeOff, Inbox, Loader2, RefreshCw } from 'lucide-vue-next'
@@ -13,14 +12,12 @@ import SettingsRow from '@/components/settings/SettingsRow.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { errorText } from '@/lib/featureGate'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import { useInboxApiStore, type InboxApiInfo } from '@/stores/inboxApi'
 
 const { t } = useI18n()
 const { confirm } = useConfirm()
 const { toast } = useToast()
 const store = useInboxApiStore()
-const remoteMode = isRemoteMode()
 
 const info = ref<InboxApiInfo | null>(null)
 const loading = ref(true)
@@ -60,13 +57,10 @@ async function toggleEnabled() {
   try {
     info.value = await store.setInboxApiEnabled(!info.value.enabled)
   } catch (e) {
-    // From a remote desktop the switch is local-only (it opens a port on the
-    // controlled machine), refused as `remote_denied_local_only`. Turning it on
-    // is refused as `feature_disabled` while the Integrations module is off,
-    // and as `database_busy` when its switch could not be read.
+    // Turning it on is refused as `feature_disabled` while the Integrations
+    // module is off, and as `database_busy` when its switch could not be read.
     const msg = String(e)
-    if (msg.includes('remote_denied_local_only')) toast.error(t('settings.inboxApi.remoteDenied'))
-    else if (msg.includes('feature_disabled')) toast.error(t('settings.inboxApi.moduleOff'))
+    if (msg.includes('feature_disabled')) toast.error(t('settings.inboxApi.moduleOff'))
     else toast.error(errorText(e, t))
   } finally {
     toggling.value = false
@@ -193,8 +187,7 @@ onMounted(load)
 
         <!-- Token -->
         <SettingsRow :label="t('settings.inboxApi.token')">
-          <p v-if="remoteMode" class="text-2xs text-muted-foreground">{{ t('settings.inboxApi.tokenLocalOnly') }}</p>
-          <div v-else class="flex items-center gap-1.5">
+          <div class="flex items-center gap-1.5">
             <code class="min-w-0 flex-1 truncate rounded-md border border-border/60 bg-muted/30 px-2.5 py-1.5 font-mono text-2xs">
               {{ maskedToken || '—' }}
             </code>
@@ -219,7 +212,7 @@ onMounted(load)
               <component :is="copied === 'token' ? Check : Copy" class="h-3.5 w-3.5" />
             </Button>
           </div>
-          <div v-if="!remoteMode" class="mt-1.5 flex items-center gap-1.5">
+          <div class="mt-1.5 flex items-center gap-1.5">
             <Button variant="outline" size="xs" :disabled="regenerating" @click="regenerate">
               <component
                 :is="regenerating ? Loader2 : RefreshCw"

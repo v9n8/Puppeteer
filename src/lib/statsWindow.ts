@@ -7,7 +7,6 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { trackWindowForTray } from '@/lib/tray'
 import type { ScreenTarget } from '@/lib/detachedScreens'
 import { placementOptions, trackWindowBounds } from '@/lib/windowBounds'
-import { popoutLabel, popoutUrl } from '@/lib/popout'
 import { awaitWindowCreated } from '@/lib/windowCreateGuard'
 import { useFeaturesStore } from '@/stores/features'
 import { statsTabQuery, type StatsOpen, type StatsTab } from '@/lib/statsTab'
@@ -60,7 +59,7 @@ export async function openStatsWindow(tab: StatsTab | null = null, project: stri
     await focusWindow(win)
     return win
   }
-  const existing = await WebviewWindow.getByLabel(popoutLabel(STATS_WINDOW_LABEL))
+  const existing = await WebviewWindow.getByLabel(STATS_WINDOW_LABEL)
   if (existing) {
     await showTab(tab, project)
     await focusWindow(existing)
@@ -93,8 +92,8 @@ async function createStatsWindow(tab: StatsTab | null, project: string | null): 
     ...(tab ? statsTabQuery(tab) : {}),
     ...(tab && project ? { project } : {}),
   })
-  const win = new WebviewWindow(popoutLabel(STATS_WINDOW_LABEL), {
-    url: popoutUrl(`index.html?${query.toString()}`),
+  const win = new WebviewWindow(STATS_WINDOW_LABEL, {
+    url: `index.html?${query.toString()}`,
     title: 'Stats — Puppeteer',
     minWidth: 720,
     minHeight: 480,

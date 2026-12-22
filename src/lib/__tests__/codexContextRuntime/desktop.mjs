@@ -35,10 +35,10 @@ export async function loadDesktop(vite) {
 
 /**
  * @param {object} mods loadDesktop() result
- * @param {{ handle: Function }} backend fixture backend; null when a remote IPC client is installed
+ * @param {{ handle: Function }} backend fixture backend
  */
-export async function mountDesktop(mods, { backend, runId, locale = 'en', tauri: givenTauri }) {
-  const tauri = givenTauri ?? installTauri(backend.handle)
+export async function mountDesktop(mods, { backend, runId, locale = 'en' }) {
+  const tauri = installTauri(backend.handle)
   mods.setLocale(locale)
   let session = null
   const errors = []

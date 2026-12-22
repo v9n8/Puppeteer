@@ -191,7 +191,7 @@ export function createSettingsForm(): SettingsForm {
         saved.push(key)
       } catch (e) {
         failures.push(e)
-        // A mode a remote desktop may not set would be re-sent forever: show the stored one again.
+        // A mode the backend refuses would be re-sent forever: show the stored one again.
         if (String(e).startsWith('permission_mode_not_allowed:')) {
           Object.assign(settings.value, { [key]: lastSaved[key as keyof AppSettings] })
         }

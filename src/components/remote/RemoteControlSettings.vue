@@ -7,28 +7,21 @@ import { formatDateTime } from '@/lib/dateFormat'
 import { onMounted, onUnmounted, ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button, Card, Badge, InfoTip, ToggleSwitch, Spinner } from '@/components/ui'
-import SettingsRow from '@/components/settings/SettingsRow.vue'
 import { useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
 import { useRemoteControlStore } from '@/stores/remoteControl'
-import { useFeaturesStore } from '@/stores/features'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import { errorText } from '@/lib/featureGate'
-import { openRemoteDesktopWindow } from '@/lib/remoteDesktopWindow'
 import { visibleInterval } from '@/lib/visibleInterval'
 import RemotePushSettings from './RemotePushSettings.vue'
-import { Radio, Wifi, WifiOff, ShieldCheck, RefreshCw, Trash2, MonitorSmartphone } from 'lucide-vue-next'
+import { Radio, Wifi, WifiOff, ShieldCheck, RefreshCw, Trash2 } from 'lucide-vue-next'
 
 const store = useRemoteControlStore()
-const features = useFeaturesStore()
 const { t } = useI18n()
 const { toast } = useToast()
 const { confirm } = useConfirm()
 const clearingAudit = ref(false)
 
 const togglingEnabled = ref(false)
-// A remote-desktop window already drives another Puppeteer; no nesting.
-const remoteMode = isRemoteMode()
 
 let stopPoll: (() => void) | null = null
 
@@ -76,14 +69,6 @@ onMounted(() => {
 onUnmounted(() => {
   stopPoll?.()
 })
-
-async function openRemoteDesktop() {
-  try {
-    await openRemoteDesktopWindow()
-  } catch (e) {
-    toast.error(errorText(e, t))
-  }
-}
 
 async function toggleEnabled() {
   togglingEnabled.value = true
@@ -187,23 +172,11 @@ function resultTone(r: string): 'success' | 'error' | 'neutral' {
             @toggle="toggleEnabled"
           />
         </div>
-
-        <!-- Remote desktop: drive another Puppeteer from this one. -->
-        <div v-if="!remoteMode && features.allows('remote.controlOther')" class="border-t border-border/50 pt-3">
-          <SettingsRow :label="t('remote.settings.controlOther')" :hint="t('remote.settings.controlOtherHint')">
-            <div class="flex min-[901px]:justify-end">
-              <Button variant="outline" @click="openRemoteDesktop">
-                <MonitorSmartphone class="h-3.5 w-3.5" />
-                {{ t('remote.settings.controlOtherOpen') }}
-              </Button>
-            </div>
-          </SettingsRow>
-        </div>
       </div>
     </Card>
 
     <!-- Web Push to paired phones -->
-    <RemotePushSettings v-if="!remoteMode" />
+    <RemotePushSettings />
 
     <!-- Audit log -->
     <Card>

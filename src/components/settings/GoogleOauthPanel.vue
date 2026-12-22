@@ -9,7 +9,6 @@ import { Check, Copy } from 'lucide-vue-next'
 import { Button, Input } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { canSubmitPaste } from '@/lib/googleOauth'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import { enterUnlessIme } from '@/lib/imeKey'
 import type { GoogleOauth } from './useGoogleOauth'
 
@@ -17,9 +16,6 @@ const props = defineProps<{ oauth: GoogleOauth }>()
 
 const { t } = useI18n()
 const { toast } = useToast()
-// Paste and cancel are this machine's own (local-only commands): a Remote
-// Control window would only get refusals, so it shows nothing here.
-const remote = isRemoteMode()
 const pasted = ref('')
 const copied = ref(false)
 const expanded = ref(false)
@@ -46,7 +42,7 @@ async function submit() {
 </script>
 
 <template>
-  <div v-if="oauth.state.url && !remote" class="space-y-2 text-2xs">
+  <div v-if="oauth.state.url" class="space-y-2 text-2xs">
     <div class="flex items-center gap-3">
       <button
         v-if="!expanded"

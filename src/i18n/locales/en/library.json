@@ -12,7 +12,6 @@
   "searchPlaceholder": "Search name or description…",
   "emptyTitle": "Nothing here yet",
   "emptyHint": "Skills, rules, commands, agents, hooks and plugins the CLIs read from this place show up here.",
-  "emptyHintFiles": "Skills, rules, commands and agents the CLIs read from this place show up here.",
   "noSelection": "Pick an item to see its file",
   "kind": {
     "skill": "Skills",
@@ -206,7 +205,6 @@
     "reject": "Reject",
     "approved": "Applied to {skill}.",
     "approvedWithFailures": "Applied to {skill}. These projects could not be refreshed: {projects}",
-    "rejected": "Change rejected.",
-    "desktopOnly": "Approve or reject it on the desktop."
+    "rejected": "Change rejected."
   }
 }

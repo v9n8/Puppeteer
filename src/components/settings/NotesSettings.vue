@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Settings → General › "Notes": how long before a note's deadline it is reminded
 // (`notes.reminder_lead_minutes`, components/NoteReminder.vue). Travels with a
-// backup; a remote desktop may set it. The reminders themselves are switched on
+// backup. The reminders themselves are switched on
 // the Features page (`productivity.note_reminders`).
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'

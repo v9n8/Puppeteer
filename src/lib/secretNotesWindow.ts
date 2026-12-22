@@ -9,9 +9,7 @@
 // The window keeps the label of the Secret notes window it replaced: the vault
 // commands (src-tauri/src/commands/secret_vault.rs) refuse every local webview but
 // this window and the main window, and its text never gets the selection bar
-// (lib/selectionSurface) nor a snapshot (lib/windowThumbs). From a remote-desktop
-// window it opens as `remote-secret-notes`, driving the controlled Puppeteer's
-// notes and vault through its bridge.
+// (lib/selectionSurface) nor a snapshot (lib/windowThumbs).
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { emit } from '@tauri-apps/api/event'
 import { trackWindowForTray } from '@/lib/tray'
@@ -19,7 +17,6 @@ import { placementOptions, trackWindowBounds } from '@/lib/windowBounds'
 import { SCREEN_OPEN_ROUTE, type ScreenOpenRoute, type ScreenTarget } from '@/lib/detachedScreens'
 import { getOpenMode } from '@/lib/windowPlacement'
 import type { Router } from 'vue-router'
-import { popoutLabel, popoutUrl } from '@/lib/popout'
 import { awaitWindowCreated } from '@/lib/windowCreateGuard'
 import { NOTES_SCREEN_FEATURE } from '@/lib/featureGate'
 import type { NotesSelect } from '@/lib/notesScope'
@@ -65,7 +62,7 @@ export async function openNotesWindow(opts: OpenNotesOptions = {}): Promise<Webv
   if (!(await useFeaturesStore().isOnAfterLoad(NOTES_SCREEN_FEATURE))) return null
   const projectId = opts.projectId ?? null
   const scope = opts.scope ?? 'regular'
-  const label = popoutLabel(SECRET_NOTES_WINDOW_LABEL)
+  const label = SECRET_NOTES_WINDOW_LABEL
 
   const existing = await WebviewWindow.getByLabel(label)
   if (existing) {
@@ -92,7 +89,7 @@ export async function openNotesWindow(opts: OpenNotesOptions = {}): Promise<Webv
   if (opts.id) params.set('id', opts.id)
 
   const win = new WebviewWindow(label, {
-    url: popoutUrl(`index.html?${params.toString()}`),
+    url: `index.html?${params.toString()}`,
     title: 'Notes — Puppeteer',
     minWidth: 760,
     minHeight: 480,

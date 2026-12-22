@@ -1,7 +1,7 @@
 // The folder the open Session's file viewer reads relative paths from: a
 // worker's own worktree, else the Project. A worktree this caller can't read
-// from (removed since, as a cancelled or deleted worker's is at startup, or out
-// of a remote desktop's reach) falls back to the Project, which the viewer read
+// from (removed since, as a cancelled or deleted worker's is at startup) falls
+// back to the Project, which the viewer read
 // before workers had one; otherwise every file would fail.
 import { computed, ref, watch, type ComputedRef } from 'vue'
 import { WORKTREE_PROBE, sessionRootState, worktreeReadable } from '@/lib/sessionPaths'

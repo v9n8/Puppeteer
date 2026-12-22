@@ -13,7 +13,7 @@ import {
 const ctx = {
   nameOf: (label, title) => title || label,
   projectNameOf: (id) => ({ p1: 'Puppeteer', p2: 'awog-core' })[id] ?? '',
-  screenSub: (label, title) => (label.startsWith('remote-') ? title : 'Màn tách ra'),
+  screenSub: () => 'Màn tách ra',
 }
 
 const win = (label, title = '', minimized = false) => ({ label, title, minimized })
@@ -23,38 +23,33 @@ test('storage keys are the ones the issue fixed', () => {
   assert.ok(RECENT_STORAGE_KEY && RUN_STATUS_STORAGE_KEY && GROUP_STORAGE_KEY)
 })
 
-test('kindOfLabel: no card for the main window and the bridge', () => {
-  for (const l of ['main', 'remote-bridge']) assert.equal(kindOfLabel(l), null, l)
+test('kindOfLabel: no card for the main window', () => {
+  assert.equal(kindOfLabel('main'), null)
 })
 
-test('kindOfLabel: a permission window is a private window, here or controlled from another machine', () => {
+test('kindOfLabel: a permission window is a private window', () => {
   assert.equal(kindOfLabel('permission-abc'), 'permission')
-  assert.equal(kindOfLabel('remote-permission-abc'), 'permission')
 })
 
 test('hasOwnOverlay: the permission window and the main window run no overlay of their own', () => {
-  for (const l of ['permission-abc', 'remote-permission-abc', 'main']) assert.equal(hasOwnOverlay(l), false, l)
-  for (const l of ['session-1', 'calendar', 'fileviewer-2', 'remote-desktop']) assert.equal(hasOwnOverlay(l), true, l)
+  for (const l of ['permission-abc', 'main']) assert.equal(hasOwnOverlay(l), false, l)
+  for (const l of ['session-1', 'calendar', 'fileviewer-2']) assert.equal(hasOwnOverlay(l), true, l)
 })
 
 test('kindOfLabel: kinds by label', () => {
   assert.equal(kindOfLabel('session-1x'), 'session')
   assert.equal(kindOfLabel('fileviewer-9'), 'file')
   assert.equal(kindOfLabel('secret-notes'), 'secret')
-  assert.equal(kindOfLabel('remote-desktop'), 'remote')
-  assert.equal(kindOfLabel('remote-calendar'), 'remote')
-  assert.equal(kindOfLabel('remote-session-2'), 'remote')
-  for (const l of ['calendar', 'pr-inbox', 'settings', 'stats', 'file-transfer']) {
+  for (const l of ['calendar', 'pr-inbox', 'settings', 'stats']) {
     assert.equal(kindOfLabel(l), 'screen', l)
   }
 })
 
 test('canMergeBack: every window with its own Move back control', () => {
-  const yes = ['calendar', 'pr-inbox', 'settings', 'stats', 'slack-threads', 'secret-notes', 'file-transfer',
-    'session-1']
+  const yes = ['calendar', 'pr-inbox', 'settings', 'stats', 'slack-threads', 'secret-notes', 'session-1']
   for (const l of yes) assert.ok(canMergeBack(l), l)
   // The old Notes window (NT-06) is gone with its button.
-  for (const l of ['remote-desktop', 'remote-calendar', 'quick-capture', 'item-create', 'item-list-note']) {
+  for (const l of ['quick-capture', 'item-create', 'item-list-note']) {
     assert.ok(!canMergeBack(l), l)
   }
   // A file viewer has the button only when a session opened it.
@@ -64,10 +59,8 @@ test('canMergeBack: every window with its own Move back control', () => {
 })
 
 test('canMergeBack: a permission window never moves back, even with a run', () => {
-  for (const l of ['permission-abc', 'remote-permission-abc']) {
-    assert.equal(canMergeBack(l), false, l)
-    assert.equal(canMergeBack(l, { runId: 'r1', projectId: 'p1' }), false, l)
-  }
+  assert.equal(canMergeBack('permission-abc'), false)
+  assert.equal(canMergeBack('permission-abc', { runId: 'r1', projectId: 'p1' }), false)
 })
 
 test('runMergeBack runs what the window registered, and nothing after it unregisters', async () => {
@@ -102,13 +95,13 @@ test('isCloseCardKey: Delete only, and a text key while the filter has text', ()
 
 test('cardsFrom: drops the main window and builds the second lines', () => {
   const cards = cardsFrom(
-    [win('main'), win('remote-bridge'), win('session-a', 'Fix SSO'), win('fileviewer-b', 'refresh.ts', true), win('pr-inbox', 'PR Reviews'), win('remote-desktop', 'mac-mini')],
+    [win('main'), win('session-a', 'Fix SSO'), win('fileviewer-b', 'refresh.ts', true), win('pr-inbox', 'PR Reviews')],
     { 'session-a': { projectId: 'p1', runId: 'r1' }, 'fileviewer-b': { projectId: 'p1', folder: 'src/auth' } },
     { r1: 'waiting' },
     'session-a',
     ctx,
   )
-  assert.deepEqual(cards.map((c) => c.label), ['fileviewer-b', 'pr-inbox', 'remote-desktop', 'session-a'])
+  assert.deepEqual(cards.map((c) => c.label), ['fileviewer-b', 'pr-inbox', 'session-a'])
   for (const c of cards) assert.equal(c.canClose, true, c.label)
   const byLabel = Object.fromEntries(cards.map((c) => [c.label, c]))
   assert.equal(byLabel['session-a'].sub, 'Puppeteer')
@@ -117,7 +110,6 @@ test('cardsFrom: drops the main window and builds the second lines', () => {
   assert.equal(byLabel['fileviewer-b'].sub, 'Puppeteer · src/auth')
   assert.equal(byLabel['fileviewer-b'].minimized, true)
   assert.equal(byLabel['pr-inbox'].sub, 'Màn tách ra')
-  assert.equal(byLabel['remote-desktop'].sub, 'mac-mini')
   assert.equal(byLabel['pr-inbox'].isHere, false)
 })
 
@@ -161,8 +153,8 @@ test('cardsFrom: a permission window reads as its own title, its Project and the
 
 test('cardsFrom: a permission window of an unknown Project has an empty second line', () => {
   const [card] = cardsFrom(
-    [win('remote-permission-abc', 'Question')],
-    { 'remote-permission-abc': { projectId: 'p-elsewhere', runId: 'r1' } },
+    [win('permission-abc', 'Question')],
+    { 'permission-abc': { projectId: 'p-elsewhere', runId: 'r1' } },
     {},
     'main',
     ctx,
@@ -202,7 +194,7 @@ const CARDS = cardsFrom(
     win('fileviewer-c', 'refresh.ts'),
     win('pr-inbox', 'Duyệt PR'),
     win('calendar', 'Lịch'),
-    win('remote-desktop', 'Puppeteer từ xa'),
+    win('stats', 'Thống kê'),
   ],
   { 'session-a': { projectId: 'p1', runId: 'r1' }, 'session-b': { projectId: 'p2', runId: 'r2' }, 'fileviewer-c': { projectId: 'p1' } },
   { r2: 'waiting' },
@@ -218,9 +210,9 @@ test('filterCards: "sso" and "dang nhap" match, "zalo" does not, empty keeps all
   assert.equal(filterCards(CARDS, '  ').length, CARDS.length)
 })
 
-test('groupCards by type: fewer cards first, then session, remote, screen', () => {
+test('groupCards by type: fewer cards first, then session, screen', () => {
   const groups = groupCards(CARDS, 'type')
-  assert.deepEqual(groups.map((g) => [g.key, g.cards.length]), [['remote', 1], ['session', 2], ['screen', 3]])
+  assert.deepEqual(groups.map((g) => [g.key, g.cards.length]), [['session', 2], ['screen', 4]])
   assert.equal(flattenGroups(groups).length, CARDS.length)
 })
 

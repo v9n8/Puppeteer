@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Every window that is not the main one: the bare pop-outs (file viewer,
 // permission prompt, new note, Notes, Slack, PR Inbox,
-// Calendar, File Transfer, Settings, Stats) and the session pop-out. App.vue
+// Calendar, Settings, Stats) and the session pop-out. App.vue
 // renders this instead of the main window's chrome.
 import { computed } from 'vue'
 import { RouterView } from 'vue-router'
@@ -18,13 +18,11 @@ import SecretNotesWindow from '@/views/SecretNotesWindow.vue'
 import SlackThreadsWindow from '@/views/SlackThreadsWindow.vue'
 import PrInboxWindow from '@/views/PrInboxWindow.vue'
 import CalendarWindow from '@/views/CalendarWindow.vue'
-import FileTransferWindow from '@/views/FileTransferWindow.vue'
 import SettingsWindow from '@/views/SettingsWindow.vue'
 import StatsWindow from '@/views/StatsWindow.vue'
 import { popoutFeature } from '@/lib/featureGate'
 import {
   IS_CALENDAR_WINDOW as isCalendarWindow,
-  IS_FILE_TRANSFER_WINDOW as isFileTransferWindow,
   IS_FILE_WINDOW as isFileWindow,
   IS_ITEM_WINDOW as isItemWindow,
   IS_PERMISSION_WINDOW as isPermissionWindow,
@@ -81,9 +79,6 @@ const { t } = useI18n()
 
   <!-- THE Calendar window: the Calendar screen on its own OS window. -->
   <CalendarWindow v-else-if="isCalendarWindow" />
-
-  <!-- THE File Transfer window (remote desktop only): this machine ⇄ the controlled Puppeteer. -->
-  <FileTransferWindow v-else-if="isFileTransferWindow" />
 
   <!-- THE Settings window: the Settings screen on its own OS window (when the user moved it there). -->
   <SettingsWindow v-else-if="isSettingsWindow" />

@@ -1,6 +1,6 @@
 // Bundle guard for the standalone Controller web client (controller.html).
 //
-// index.html (the Tauri app), controller.html and bridge.html build in one
+// index.html (the Tauri app) and controller.html build in one
 // Rollup graph, so a shared chunk can pull Tauri code into the page the phone
 // loads without any direct import; ESLint cannot see that. This walks every
 // chunk reachable from the controller entry (static and dynamic imports),
@@ -16,7 +16,6 @@ import { gzipSync } from 'node:zlib'
 export const FORBIDDEN = [
   { pattern: /\/node_modules\/(?:@tauri-apps\/|\.pnpm\/@tauri-apps\+)/, why: 'Tauri API' },
   { pattern: /\/src\/lib\/tauri\.ts(?:$|\?)/, why: 'Tauri invoke' },
-  { pattern: /\/src\/lib\/ipc\//, why: 'Tauri IPC shim' },
 ]
 
 /**

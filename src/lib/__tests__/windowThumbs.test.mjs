@@ -5,16 +5,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { isSnapshotAllowed, shouldShowBanner, thumbFor } from '../windowThumbs.ts'
 
-test('isSnapshotAllowed never allows the vault, on this machine or a remote one', () => {
+test('isSnapshotAllowed never allows the vault, the main window or a permission prompt', () => {
   assert.equal(isSnapshotAllowed('secret-notes'), false)
-  assert.equal(isSnapshotAllowed('remote-secret-notes'), false)
   assert.equal(isSnapshotAllowed('main'), false)
-  assert.equal(isSnapshotAllowed('remote-bridge'), false)
   assert.equal(isSnapshotAllowed('permission-prompt'), false)
-  assert.equal(isSnapshotAllowed('remote-permission-x'), false)
   assert.equal(isSnapshotAllowed('calendar'), true)
   assert.equal(isSnapshotAllowed('session-1'), true)
-  assert.equal(isSnapshotAllowed('remote-desktop'), true)
 })
 
 test('thumbFor: the vault is an icon even with a picture in the cache', () => {

@@ -31,8 +31,8 @@ export const ACTION_FEATURES: Readonly<Record<SelectionAction, readonly string[]
 export type SelectionAllow = Partial<Record<SelectionAction, boolean>>
 
 // Labels of the Notes window, which can show the secret notes vault
-// (lib/secretNotesWindow.ts), local and as opened from a remote-desktop window
-// (lib/popout.ts). Off in every scope (DEC-5).
+// (lib/secretNotesWindow.ts) and its remote-desktop copy, a label the backend
+// still names. Off in every scope (DEC-5).
 const EXCLUDED_LABELS: readonly string[] = ['secret-notes', 'remote-secret-notes']
 
 /**

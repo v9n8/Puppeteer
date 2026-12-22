@@ -1,5 +1,4 @@
 // Typed wrappers for the note deadline reminder commands (src-tauri/src/commands/note_reminders.rs).
-// Local only: a remote desktop is refused all three.
 import { invoke } from '@/lib/tauri'
 import type { ReminderSource } from '@/lib/noteReminders'
 

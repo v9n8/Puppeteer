@@ -6,8 +6,7 @@
 // lists, so a new one shows up here without a change.
 //
 // The commands only read this machine's tool configs (`~/.claude.json` holds the
-// account) and write files, so they are local-only: the screens that open this
-// dialog hide their Import button on a remote desktop.
+// account) and write files.
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RefreshCw } from 'lucide-vue-next'

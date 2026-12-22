@@ -17,7 +17,6 @@
 import { ref } from 'vue'
 import { emit, listen } from '@tauri-apps/api/event'
 import { openPath, revealItemInDir } from '@tauri-apps/plugin-opener'
-import { invoke as localInvoke } from '@tauri-real/core'
 import { invoke } from '@/lib/tauri'
 import { openInDefault, revealIn } from '@/lib/fileActionsCore'
 import { useToast } from '@/composables/useToast'
@@ -122,7 +121,7 @@ export function useFileActions() {
    *  the folder is gone (a cleaned-up worktree) or the opener fails. */
   async function revealDir(absDir: string) {
     try {
-      const [stat] = await localInvoke<{ error: string | null }[]>('stat_local_files', { paths: [absDir] })
+      const [stat] = await invoke<{ error: string | null }[]>('stat_local_files', { paths: [absDir] })
       if (stat?.error) {
         toast.error(t('run.workDirNotFound', { path: absDir }))
         return

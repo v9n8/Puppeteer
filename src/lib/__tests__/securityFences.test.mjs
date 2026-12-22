@@ -9,7 +9,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { canTranslate, isSelectionExcludedWindow, selectionActions } from '../selectionSurface.ts'
 import { pickFindArea } from '../pageFind.ts'
-import { toRemoteLabel } from '../ipc/windows.ts'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
@@ -77,7 +76,7 @@ const BACKEND_LABELS = [
 /** `(search, label)` of the vault window, opened locally and from a remote desktop. */
 const VAULT_WINDOWS = [
   [`?${URL_FLAG}=1`, LOCAL_LABEL],
-  [`?${URL_FLAG}=1&remote=1`, toRemoteLabel(LOCAL_LABEL)],
+  [`?${URL_FLAG}=1&remote=1`, `remote-${LOCAL_LABEL}`],
   // Either half alone is enough: a URL flag lost on reload, a label reused.
   [`?${URL_FLAG}=1&projectId=p&id=n`, null],
   ...BACKEND_LABELS.map((label) => ['', label]),
@@ -85,7 +84,7 @@ const VAULT_WINDOWS = [
 
 test('the vault window labels agree between frontend and backend', () => {
   assert.equal(URL_FLAG, 'secretNotesWindow')
-  assert.deepEqual(BACKEND_LABELS, [LOCAL_LABEL, toRemoteLabel(LOCAL_LABEL)])
+  assert.deepEqual(BACKEND_LABELS, [LOCAL_LABEL, `remote-${LOCAL_LABEL}`])
 })
 
 test('every way the vault window is opened is excluded', () => {

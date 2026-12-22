@@ -13,7 +13,6 @@ import { DEVICE_ALIAS_RE } from '@/lib/remoteLogin'
 import { KeyRound } from 'lucide-vue-next'
 import { errorText } from '@/lib/featureGate'
 import { invoke } from '@/lib/tauri'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import { relayCheckLine, type RelayCheck } from '@/lib/relayCheck'
 import { enterUnlessIme } from '@/lib/imeKey'
 import { legacySaltSwitch } from '@/lib/remoteLegacySalt'
@@ -32,8 +31,7 @@ const savingConfig = ref(false)
 const masterPassword = ref('')
 const savingMasterPw = ref(false)
 const deviceAlias = ref('')
-// "Check relay" runs from the typed values; a remote-controlled app hides it (the backend refuses it too).
-const remoteMode = isRemoteMode()
+// "Check relay" runs from the typed values.
 const checkingRelay = ref(false)
 const relayResult = ref<string | null>(null)
 
@@ -243,7 +241,7 @@ async function clearMasterPassword() {
         <Button variant="outline" :disabled="savingConfig" @click="saveConfig">
           {{ t('remote.settings.saveSettings') }}
         </Button>
-        <Button v-if="!remoteMode" variant="outline" data-settings-id="devices-checkRelay" :disabled="savingConfig || checkingRelay || !relayUrl.trim()" @click="checkRelay">
+        <Button variant="outline" data-settings-id="devices-checkRelay" :disabled="savingConfig || checkingRelay || !relayUrl.trim()" @click="checkRelay">
           {{ checkingRelay ? t('remote.settings.checkingRelay') : t('remote.settings.checkRelay') }}
         </Button>
         <span v-if="status?.device_id" class="ml-auto text-2xs text-muted-foreground/60 font-mono">

@@ -11,7 +11,6 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { ChevronDown, ChevronRight, RefreshCw, Trash2, TriangleAlert } from 'lucide-vue-next'
 import { AppSelect, Button, Card, Checkbox, DatePicker, InfoTip, Spinner } from '@/components/ui'
 import { errorText } from '@/lib/featureGate'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import {
@@ -32,9 +31,6 @@ const projectsStore = useProjectsStore()
 const runsStore = useRunsStore()
 const sessionTabs = useSessionTabsStore()
 const live = useLiveRunsStore()
-
-// Cleaning is local-only: a remote desktop only looks.
-const canClean = !isRemoteMode()
 
 const engine = ref('') // '' = all
 const projectId = ref('') // '' = all
@@ -334,7 +330,7 @@ onUnmounted(() => {
         <InfoTip :text="t('storageCleanup.selection.note')" />
       </h2>
       <div class="flex items-center gap-1">
-        <Button v-if="canClean" variant="outline" size="sm" :disabled="!selected.length || cleaning || !tableCurrent" @click="cleanSelected">
+        <Button variant="outline" size="sm" :disabled="!selected.length || cleaning || !tableCurrent" @click="cleanSelected">
           <Spinner v-if="cleaning" size="sm" />
           <Trash2 v-else class="h-3.5 w-3.5" />
           {{ cleaning ? t('storageCleanup.selection.cleaning') : t('storageCleanup.selection.cleanSelected') }}
@@ -361,7 +357,6 @@ onUnmounted(() => {
               <!-- Lines the select-all box up with the group boxes, which follow a chevron. -->
               <span class="w-4 shrink-0" />
               <Checkbox
-                v-if="canClean"
                 :model-value="allState === 'all'"
                 :indeterminate="allState === 'some'"
                 :disabled="!selectable.length || !tableCurrent"
@@ -396,7 +391,6 @@ onUnmounted(() => {
                 <ChevronDown v-else class="h-3.5 w-3.5" />
               </button>
               <Checkbox
-                v-if="canClean"
                 :model-value="groupState(g) === 'all'"
                 :indeterminate="groupState(g) === 'some'"
                 :disabled="!selectableIds([g]).length || !tableCurrent"
@@ -422,7 +416,7 @@ onUnmounted(() => {
             <td class="py-2 pl-[2.75rem]">
               <div class="flex items-start gap-1.5">
                 <!-- A disabled row keeps the box's room so its label lines up. -->
-                <span v-if="canClean" class="w-4 shrink-0">
+                <span class="w-4 shrink-0">
                   <Checkbox
                     v-if="r.enabled"
                     :model-value="selected.includes(r.id)"

@@ -12,7 +12,6 @@ import StorageBreakdown from '@/components/stats/StorageBreakdown.vue'
 import StorageCleanupDialog from '@/components/stats/StorageCleanupDialog.vue'
 import { Button, Card, InfoTip, Spinner } from '@/components/ui'
 import { errorText } from '@/lib/featureGate'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import { useConfirm } from '@/composables/useConfirm'
 import { type CleanupOutcome, type CleanupPreview, cleanOutsideCard, formatModified, freedBytes, previewRows } from '@/lib/storageCleanup'
 import { VIEW_ONLY_ROWS, rowPaths } from '@/lib/storageFilter'
@@ -27,8 +26,6 @@ const previewLoading = ref(false)
 const cleanupOpen = ref(false)
 const compacting = ref(false)
 const actionMsg = ref<string | null>(null)
-// Cleaning and compacting are local-only: a remote desktop only looks.
-const canClean = !isRemoteMode()
 let unlistenCleaned: UnlistenFn | null = null
 const { confirm } = useConfirm()
 
@@ -158,24 +155,22 @@ onUnmounted(() => {
           <InfoTip :text="t('storageCleanup.viewOnly.note')" />
         </h2>
         <div class="flex items-center gap-1">
-          <template v-if="canClean">
-            <Button variant="destructive" size="sm" :disabled="compacting || storageLoading || compactBytes <= 0" @click="compact">
-              <Spinner v-if="compacting" size="sm" />
-              <Database v-else class="h-3.5 w-3.5" />
-              {{ t('storageCleanup.compact') }} · {{ fmtBytes(compactBytes) }}
-            </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              :disabled="previewLoading || cleanBytes <= 0"
-              :title="t('storageCleanup.viewOnly.cleanNowHint')"
-              @click="openCleanup"
-            >
-              <Spinner v-if="previewLoading" size="sm" />
-              <Trash2 v-else class="h-3.5 w-3.5" />
-              {{ t('storageCleanup.cleanNow') }} · {{ fmtBytes(cleanBytes) }}
-            </Button>
-          </template>
+          <Button variant="destructive" size="sm" :disabled="compacting || storageLoading || compactBytes <= 0" @click="compact">
+            <Spinner v-if="compacting" size="sm" />
+            <Database v-else class="h-3.5 w-3.5" />
+            {{ t('storageCleanup.compact') }} · {{ fmtBytes(compactBytes) }}
+          </Button>
+          <Button
+            variant="destructive"
+            size="sm"
+            :disabled="previewLoading || cleanBytes <= 0"
+            :title="t('storageCleanup.viewOnly.cleanNowHint')"
+            @click="openCleanup"
+          >
+            <Spinner v-if="previewLoading" size="sm" />
+            <Trash2 v-else class="h-3.5 w-3.5" />
+            {{ t('storageCleanup.cleanNow') }} · {{ fmtBytes(cleanBytes) }}
+          </Button>
           <Button variant="ghost" size="sm" :disabled="storageLoading" @click="loadAll">
             <Spinner v-if="storageLoading" size="sm" />
             <RefreshCw v-else class="h-3.5 w-3.5" />

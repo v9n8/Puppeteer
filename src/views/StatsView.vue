@@ -448,7 +448,6 @@ async function doReset() {
     showReset.value = false
     await load()
   } catch (e) {
-    // Local-only: a remote desktop gets `remote_denied_local_only`.
     actionMsg.value = t('stats.action.resetFailed', { error: errorText(e, t) })
   } finally {
     resetting.value = false

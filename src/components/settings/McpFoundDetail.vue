@@ -92,7 +92,6 @@ async function importRow() {
     const copy = servers.items.find((s) => s.name === outcome.name)
     if (copy) emit('imported', copy.id)
   } catch (e) {
-    // Local-only: a remote desktop gets `remote_denied_local_only`.
     toast.error(errorText(e, t))
   }
 }

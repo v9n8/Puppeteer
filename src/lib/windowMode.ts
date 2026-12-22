@@ -26,7 +26,6 @@ export const IS_SECRET_NOTES_WINDOW = params.get('secretNotesWindow') === '1'
 export const IS_SLACK_WINDOW = params.get('slackWindow') === '1'
 export const IS_PR_INBOX_WINDOW = params.get('prInboxWindow') === '1'
 export const IS_CALENDAR_WINDOW = params.get('calendarWindow') === '1'
-export const IS_FILE_TRANSFER_WINDOW = params.get('fileTransferWindow') === '1'
 export const IS_SETTINGS_WINDOW = params.get('settingsWindow') === '1'
 /** The place the Settings window opens on (`section`, `tab`, `type`; see lib/settingsWindow). */
 export const SETTINGS_WINDOW_QUERY: Readonly<Record<string, string>> = IS_SETTINGS_WINDOW ? Object.fromEntries(params) : {}
@@ -40,6 +39,5 @@ export const IS_POPOUT_WINDOW =
   IS_SLACK_WINDOW ||
   IS_PR_INBOX_WINDOW ||
   IS_CALENDAR_WINDOW ||
-  IS_FILE_TRANSFER_WINDOW ||
   IS_SETTINGS_WINDOW ||
   IS_STATS_WINDOW

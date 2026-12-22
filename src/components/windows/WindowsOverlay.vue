@@ -18,7 +18,6 @@ import { useWindowsMarquee } from '@/components/windows/useWindowsMarquee'
 import { useToast } from '@/composables/useToast'
 import { IS_MAC, effectiveKeymap, hasNativeMenu } from '@/lib/appMenu'
 import { isImeKey } from '@/lib/imeKey'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import { OPEN_WINDOWS_ACTION, formatAccelerator, matchesAccelerator } from '@/lib/keymap'
 import { isTopModal, pushModal, removeModal } from '@/lib/modalStack'
 import { closeWindow, minimizeWindow, raiseWindow, requestMergeBack } from '@/lib/openWindowsActions'
@@ -105,8 +104,7 @@ watch(
   () => store.open,
   async (open) => {
     if (open) {
-      // The layer never renders in remote mode: no place in the stack either.
-      if (!isRemoteMode()) zIndex.value = pushModal(layerId)
+      zIndex.value = pushModal(layerId)
       returnFocusTo = document.activeElement instanceof HTMLElement ? document.activeElement : null
       query.value = ''
       menu.value = null
@@ -310,7 +308,7 @@ function isOpenShortcut(e: KeyboardEvent): boolean {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (e.defaultPrevented || isImeKey(e) || isRemoteMode()) return
+  if (e.defaultPrevented || isImeKey(e)) return
   if (isOpenShortcut(e)) {
     e.preventDefault()
     store.openOrCycle()
@@ -409,7 +407,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    v-if="store.open && !isRemoteMode()"
+    v-if="store.open"
     ref="root"
     class="fixed inset-x-0 bottom-0 flex justify-center"
     :style="{ top: `${props.topOffset}px`, zIndex }"

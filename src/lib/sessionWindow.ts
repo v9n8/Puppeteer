@@ -21,7 +21,6 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { closeThisWindow } from '@/lib/windowClose'
 import { trackWindowForTray } from '@/lib/tray'
 import { centerOnCurrentMonitor } from '@/lib/windowCascade'
-import { popoutLabel, popoutUrl } from '@/lib/popout'
 import { whenWindowCreated } from '@/lib/windowCreated'
 import { useToast } from '@/composables/useToast'
 import { i18n } from '@/i18n'
@@ -33,7 +32,7 @@ import { WINDOW_OPEN_RUN, type WindowOpenRun } from '@/lib/sessionLinks'
 function hashLabel(s: string, prefix = 'session-'): string {
   let h = 5381
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0
-  return popoutLabel(`${prefix}${h.toString(36)}`)
+  return `${prefix}${h.toString(36)}`
 }
 
 /** The window label of a run's pop-out (whether or not it is currently open). */
@@ -111,7 +110,7 @@ async function openRunWindow(
 
   const params = new URLSearchParams(query)
   const win = new WebviewWindow(label, {
-    url: popoutUrl(`index.html?${params.toString()}`),
+    url: `index.html?${params.toString()}`,
     ...size,
     // Open on the monitor the user is working on, not the primary screen.
     ...(await centerOnCurrentMonitor(size.width, size.height)),

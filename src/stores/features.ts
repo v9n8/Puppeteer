@@ -12,8 +12,7 @@ import {
 } from '@/lib/featureGate'
 
 /**
- * The resolved feature tree of this Puppeteer — or, in a remote-desktop window,
- * of the controlled one (the IPC shim routes both the command and the event).
+ * The resolved feature tree of this Puppeteer.
  * Every window starts it (App.vue) and keeps it current from `features:changed`,
  * so a switch flipped in Settings reaches pop-outs without a reload.
  *

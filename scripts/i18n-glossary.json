@@ -31,7 +31,7 @@
     { "term": "Worker", "banned": [], "note": "Conductor worker Session." },
     { "term": "Thread", "banned": [], "note": "Slack thread." },
     { "term": "Memory", "banned": [], "note": "Claude memory file." },
-    { "term": "Remote", "banned": [], "note": "Remote Control and remote desktop; 'từ xa' stays allowed in prose." },
+    { "term": "Remote", "banned": [], "note": "Remote Control; 'từ xa' stays allowed in prose." },
     { "term": "Relay", "banned": [], "note": "Remote relay server." },
     { "term": "Transcript", "banned": [], "note": "Engine transcript." },
     { "term": "Deadline", "banned": [], "note": "Note deadline (kept in English on request)." }

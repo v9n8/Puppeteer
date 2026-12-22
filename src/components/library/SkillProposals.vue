@@ -1,15 +1,13 @@
 <script setup lang="ts">
 // Library › Skills / Rules: the skill or rule changes (`kind`) an agent asked for in a
 // session nobody watched (lib/skillProposals). Hidden while none waits. A row opens the change with its diff
-// against the current file; Approve applies it, Reject drops it. A remote desktop sees
-// the list but approves on this machine only (local-only commands).
+// against the current file; Approve applies it, Reject drops it.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown, ChevronRight, ShieldAlert } from 'lucide-vue-next'
-import { Badge, Banner, Button, CountPill, Modal } from '@/components/ui'
+import { Badge, Button, CountPill, Modal } from '@/components/ui'
 import DiffView from '@/components/DiffView.vue'
 import { invoke } from '@/lib/tauri'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import { useToast } from '@/composables/useToast'
 import {
   CMD_SKILL_PROPOSALS_LIST,
@@ -30,7 +28,6 @@ const props = defineProps<{ kind: SkillProposalKind }>()
 const emit = defineEmits<{ applied: [] }>()
 const { t } = useI18n()
 const { toast } = useToast()
-const remote = isRemoteMode()
 
 const all = ref<SkillProposal[]>([])
 const proposals = computed(() => proposalsOfKind(all.value, props.kind))
@@ -135,9 +132,8 @@ onBeforeUnmount(() => window.removeEventListener('focus', load))
           <DiffView :before="diff.before" :after="diff.after" />
         </div>
         <p v-else class="text-xs text-muted-foreground">{{ t('library.proposals.noDiff') }}</p>
-        <Banner v-if="remote" tone="info">{{ t('library.proposals.desktopOnly') }}</Banner>
       </div>
-      <template v-if="!remote" #footer>
+      <template #footer>
         <Button variant="ghost" size="sm" :disabled="busy" @click="decide(false)">{{ t('library.proposals.reject') }}</Button>
         <Button size="sm" :disabled="busy" @click="decide(true)">{{ t('library.proposals.approve') }}</Button>
       </template>

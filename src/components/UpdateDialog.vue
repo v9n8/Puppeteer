@@ -8,7 +8,7 @@
 // Esc and the close control are "Remind me later" / "Later" and are remembered
 // for this run only (kept in useUpdateCheck, so a remount does not forget them).
 // Checks once each time the app opens. Unmounted while the prop is off, and the
-// backend refuses to check then too; never mounted in a remote-desktop window.
+// backend refuses to check then too.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'

@@ -2,7 +2,6 @@
 // in. Images go inline (base64), other files by absolute path. Split out of
 // useRunComposer, whose draft persistence reads and refills these lists.
 import { ref } from 'vue'
-import { invoke as localInvoke } from '@tauri-real/core'
 import { invoke } from '@/lib/tauri'
 import { clipboardImageError, isLinuxAgent, wantsNativeImage } from '@/lib/clipboardImage'
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
@@ -139,7 +138,7 @@ export function useComposerAttachments(core: RunSessionCore) {
   // WebKitGTK gives a pasted image to no `paste` event (see `clipboardImage.ts`).
   async function pasteNativeImage() {
     try {
-      const img = await localInvoke<{ media_type: string; data: string } | null>('read_clipboard_image')
+      const img = await invoke<{ media_type: string; data: string } | null>('read_clipboard_image')
       if (img) pushPendingImage(img.media_type, img.data)
     } catch (e) {
       const kind = clipboardImageError(e)

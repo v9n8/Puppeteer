@@ -11,10 +11,8 @@
 //
 // ⌘⇧V (macOS) / Ctrl+Shift+V pastes the other way: the opposite of the setting,
 // whatever the length (`pasteAction`). macOS fires no `paste` event for it, so the
-// keydown reads the clipboard itself (`read_clipboard_text`, local-only: a remote
-// window reads the controlling machine's clipboard, never the host's).
+// keydown reads the clipboard itself (`read_clipboard_text`).
 import { emit as emitEvent } from '@tauri-apps/api/event'
-import { invoke as localInvoke } from '@tauri-real/core'
 import { invoke } from '@/lib/tauri'
 import { IS_MAC } from '@/lib/appMenu'
 import { SCREEN_OPEN_ROUTE, type ScreenOpenRoute } from '@/lib/detachedScreens'
@@ -89,7 +87,7 @@ export function usePasteAsFile(core: RunSessionCore, addPendingFile: (path: stri
   async function pasteFromClipboard(el: HTMLTextAreaElement | null) {
     let text: string | null
     try {
-      text = await localInvoke<string | null>('read_clipboard_text')
+      text = await invoke<string | null>('read_clipboard_text')
     } catch (e) {
       toast.error(t('run.pasteAsFile.readFailed', { error: String(e) }))
       return

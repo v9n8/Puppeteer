@@ -22,15 +22,9 @@ export type Thumb = { kind: 'image'; src: string } | { kind: 'icon' } | { kind: 
 /** The width asked of the shot: 2x the widest card (200px) is sharp enough on retina. */
 export const THUMB_WIDTH = 400
 
-/** The secret vault is never shot, neither here nor on a remote desktop (QĐ-18); nor the transient windows. */
+/** The secret vault is never shot (QĐ-18); nor the transient windows. */
 export function isSnapshotAllowed(label: string): boolean {
-  const own = label.startsWith('remote-') ? label.slice('remote-'.length) : label
-  return (
-    label !== 'main' &&
-    label !== 'remote-bridge' &&
-    own !== 'secret-notes' &&
-    !own.startsWith('permission-')
-  )
+  return label !== 'main' && label !== 'secret-notes' && !label.startsWith('permission-')
 }
 
 /**

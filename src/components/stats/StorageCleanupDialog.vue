@@ -4,7 +4,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button, Modal, Banner, Spinner } from '@/components/ui'
-import { formatSize } from '@/lib/ipc/nativeCore'
+import { formatSize } from '@/lib/formatSize'
 import { errorText } from '@/lib/featureGate'
 import { ESTIMATED, previewRows, type CleanupOutcome, type CleanupPreview } from '@/lib/storageCleanup'
 import { runStorageCleanup } from '@/stores/stats'

@@ -2,7 +2,6 @@
 // following changes made in any window (lib/windowPlacement.ts). The sidebar
 // marks screens that live in their own window with it.
 import { getCurrentScope, onScopeDispose, readonly, ref } from 'vue'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import {
   loadPlacements,
   onPlacementsChanged,
@@ -11,9 +10,9 @@ import {
 } from '@/lib/windowPlacement'
 
 export function useOpenModes() {
-  const modes = ref(openModesOf(loadPlacements(), isRemoteMode()))
+  const modes = ref(openModesOf(loadPlacements()))
   const off = onPlacementsChanged((map) => {
-    const next = openModesOf(map, isRemoteMode())
+    const next = openModesOf(map)
     // Bounds are saved on every window move; only a mode change re-renders.
     const changed = (Object.keys(next) as DetachableScreen[]).some((s) => next[s] !== modes.value[s])
     if (changed) modes.value = next

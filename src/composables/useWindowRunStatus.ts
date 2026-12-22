@@ -1,5 +1,4 @@
 import { watch } from 'vue'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import { saveRunStatuses } from '@/lib/windowRegistry'
 import { runStatusOf, type WindowRunStatus } from '@/lib/windowsOverlay'
 import { useLiveRunsStore } from '@/stores/liveRuns'
@@ -11,7 +10,6 @@ import { useLiveRunsStore } from '@/stores/liveRuns'
  * badge is left out, so the overlay never guesses.
  */
 export function useWindowRunStatus(): void {
-  if (isRemoteMode()) return
   const live = useLiveRunsStore()
   watch(
     () => {

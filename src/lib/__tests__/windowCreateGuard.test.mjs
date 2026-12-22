@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 
 const FILES = [
   'slackWindow', 'prInboxWindow',
-  'fileTransferWindow', 'secretNotesWindow', 'settingsWindow', 'calendarWindow',
+  'secretNotesWindow', 'settingsWindow', 'calendarWindow',
 ]
 const src = (name) => readFileSync(new URL(`../${name}.ts`, import.meta.url), 'utf8')
 

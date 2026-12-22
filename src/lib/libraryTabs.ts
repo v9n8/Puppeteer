@@ -11,11 +11,10 @@ export const LIBRARY_NARROW_QUERY = '(max-width: 1099px)'
 
 /**
  * The Library screen's kinds in one engine's library: its files, then hooks
- * and plugins (left out in remote mode: their scan is local-only), then its
- * Memory file. Every library of an engine has the same kinds.
+ * and plugins, then its Memory file. Every library of an engine has the same kinds.
  */
-export function libraryKinds(remote: boolean, engine: LibraryEngine = 'claude', scope: LibraryScope = 'project'): LibraryItemKind[] {
-  return [...engineKinds(engine), ...(engine === 'codex' && scope === 'global' ? ['rule' as const] : []), ...(remote ? [] : CONFIG_ITEM_KINDS), 'memory']
+export function libraryKinds(engine: LibraryEngine = 'claude', scope: LibraryScope = 'project'): LibraryItemKind[] {
+  return [...engineKinds(engine), ...(engine === 'codex' && scope === 'global' ? ['rule' as const] : []), ...CONFIG_ITEM_KINDS, 'memory']
 }
 
 /** Items per kind, every kind of `kinds` present (0 included); never changed by a search. */

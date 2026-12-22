@@ -8,7 +8,7 @@
 // - Tauri native bridge: `window.__TAURI_INTERNALS__` (command execution and the
 //   event bus), answered by the fixture backend (./codexContextRuntime/
 //   backend.mjs) with synthetic rows; `settings:changed` is emitted the way the
-//   host does. The IPC shim and every store above it are real.
+//   host does. `@tauri-apps/api/core|event` and every store above it are real.
 // - Relay transport: `src/controller/connection.ts` is replaced by
 //   ./codexContextRuntime/connection.mjs. Frames still go through the real
 //   `parseStreamPayload` into the real Controller run store.

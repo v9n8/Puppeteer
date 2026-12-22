@@ -1,8 +1,8 @@
 // Synthetic fixture data for the Codex context runtime test: invented run,
 // account, thread and stream IDs, and sanitized context-window figures.
 // No real paths, prompts, transcripts or credentials. The same event objects
-// are fed to every surface (desktop live, reopened history, remote desktop and
-// the phone Controller).
+// are fed to every surface (desktop live, reopened history and the phone
+// Controller).
 
 export const PROJECT = 'proj-fx'
 export const SOL = 'gpt-6.2-sol'

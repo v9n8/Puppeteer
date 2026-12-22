@@ -2,10 +2,8 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import { getAllWebviewWindows, getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
-import { invoke as localInvoke } from '@tauri-real/core'
 import { i18n } from '@/i18n'
 import { IS_MAC } from '@/lib/appMenu'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import {
   THUMB_WIDTH,
   isSnapshotAllowed,
@@ -40,8 +38,7 @@ const POLL_MS = 3000
  * The private windows (every window but the main one and the transient ones) of this
  * machine, for the "Open windows" overlay and the titlebar button's count. Recounted on
  * the `windows:changed` broadcast, when the stored window meta / run badges change, when
- * this window gets focus and every few seconds. A remote-desktop window lists nothing:
- * the windows of this machine are not its business.
+ * this window gets focus and every few seconds.
  */
 export const useOpenWindowsStore = defineStore('openWindows', () => {
   const windows = ref<WindowInfo[]>([])
@@ -65,16 +62,12 @@ export const useOpenWindowsStore = defineStore('openWindows', () => {
     cardsFrom(windows.value, meta.value, statuses.value, here.value, {
       nameOf: labelFor,
       projectNameOf: (id) => projects.projects.find((p) => p.id === id)?.name ?? '',
-      screenSub: (label, title) => {
-        if (kindOfLabel(label) === 'remote') return title.trim() && title.trim() !== 'Puppeteer' ? title.trim() : ''
-        return t('windows.group.screen')
-      },
+      screenSub: () => t('windows.group.screen'),
     }),
   )
   const count = computed(() => cards.value.length)
 
   async function refresh(): Promise<void> {
-    if (isRemoteMode()) return
     try {
       const all = await getAllWebviewWindows()
       const infos: WindowInfo[] = []
@@ -110,14 +103,13 @@ export const useOpenWindowsStore = defineStore('openWindows', () => {
     // A closed window's picture goes; the others stay until replaced.
     thumbs.value = Object.fromEntries(Object.entries(thumbs.value).filter(([l]) => labels.includes(l)))
     thumbStatus.value = Object.fromEntries(labels.map((l) => [l, 'loading' as const]))
-    const run = isRemoteMode() ? localInvoke : invoke
     const results: SnapshotResult[] = []
     try {
       for (const label of labels) {
         if (!open.value) break
         let res: SnapshotResult
         try {
-          const [first] = await run<SnapshotResult[]>('snapshot_windows', { labels: [label], width: THUMB_WIDTH })
+          const [first] = await invoke<SnapshotResult[]>('snapshot_windows', { labels: [label], width: THUMB_WIDTH })
           res = first ?? { label, error: 'empty' }
         } catch (e) {
           res = { label, error: String(e) }
@@ -144,7 +136,7 @@ export const useOpenWindowsStore = defineStore('openWindows', () => {
 
   let started = false
   function start(): void {
-    if (started || isRemoteMode()) return
+    if (started) return
     started = true
     try {
       here.value = getCurrentWebviewWindow().label

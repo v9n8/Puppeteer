@@ -24,8 +24,6 @@ import { useFeaturesStore } from '@/stores/features'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { useUILayoutStore } from '@/stores/uiLayout'
 import { invoke } from '@/lib/tauri'
-import { isRemoteMode } from '@/lib/ipc/remote'
-import { isRemoteRefusedMode } from '@/lib/remotePermissionModes'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { useConductorStore } from '@/stores/conductor'
 import { useConfirm } from '@/composables/useConfirm'
@@ -131,7 +129,6 @@ export function useRunSessionCore() {
   watch(permissionMode, (mode) => {
     const id = currentRunId.value
     if (!id || listening.value !== id || applyingRemoteMeta || !mode) return
-    if (isRemoteMode() && isRemoteRefusedMode(mode)) return
     pushRunMeta(id, { permissionMode: mode })
   })
   /** A pick the user made for run `id`: kept for it and shared with the other surfaces. */

@@ -35,7 +35,6 @@
   "exit": "Exit (Esc)",
   "group": {
     "session": "Sessions",
-    "remote": "Machines",
     "screen": "Detached screens",
     "none": "Not in a project"
   },

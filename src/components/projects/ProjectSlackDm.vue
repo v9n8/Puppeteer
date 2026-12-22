@@ -3,8 +3,7 @@
 // Each project opts in on its own (off by default). The switch for every project lives
 // on the Slack MCP server's detail; while it is off this one shows off and locked, and
 // the stored opt-in comes back once it is on. Shown only while a Slack MCP server is on
-// for the project (ProjectMcp). Local-only for a remote controller, so a remote window
-// shows the error the call returns.
+// for the project (ProjectMcp).
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessageSquareLock } from 'lucide-vue-next'

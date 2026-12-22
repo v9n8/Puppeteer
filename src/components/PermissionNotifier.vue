@@ -25,7 +25,6 @@ import {
 } from '@/lib/runNotificationText'
 import { newStuckAlerts, type RunAttentionState, type StuckAlert } from '@/lib/stuckNotify'
 import { EVT_SCHEDULE_FAILED } from '@/lib/schedules'
-import { isRemoteMode } from '@/lib/ipc/remote'
 
 /**
  * Headless, app-wide notifier for pending permission / question requests on runs
@@ -323,8 +322,6 @@ onMounted(async () => {
     unlistenClick = null
   }
 
-  // A remote-desktop window drives another machine, whose own window notifies.
-  if (isRemoteMode()) return
   try {
     unlistenScheduleFailed = await listen<{ name?: string; message?: string }>(EVT_SCHEDULE_FAILED, (e) => {
       notifyScheduleFailed(e.payload?.name ?? '', e.payload?.message ?? '')

@@ -3,7 +3,6 @@
   "refresh": "Làm mới",
   "new": "Lịch mới",
   "hint": "Đến giờ, lịch mở một Session mới trong Project của nó và gửi prompt vào đó. Lịch chỉ chạy khi Puppeteer đang mở; các lượt bị lỡ lúc app đóng sẽ chạy bù một lần khi mở lại.",
-  "remote": "Từ remote desktop bạn tạo và sửa được lịch, nhưng chỉ người ngồi ở máy này mới bật được. Lưu ở đây sẽ tắt lịch.",
   "empty": "Chưa có lịch nào. Tạo một lịch, hoặc nhờ agent trong một Session đề xuất.",
   "enabled": "Chạy lịch này",
   "proposed": "Agent đề xuất",
@@ -12,7 +11,6 @@
   "openSession": "Mở Session",
   "runNow": {
     "title": "Chạy ngay một lần, không đổi lần tới",
-    "lockedRemote": "Chỉ người ngồi ở máy này mới chạy được lịch: nó mở một Session không người xem ngay trên máy này.",
     "lockedProposed": "Mở ra và lưu rồi mới chạy được.",
     "started": "Đã mở Session “{name}” trong {project}",
     "stillRunning": "Session lần trước của lịch này vẫn đang chạy"
@@ -26,7 +24,6 @@
   "cancel": "Huỷ",
   "save": "Lưu",
   "saveHint": "Lịch mới tạo ra ở trạng thái tắt: bật nó trong danh sách.",
-  "remoteSave": "Lưu từ remote desktop sẽ tắt lịch.",
   "mode": {
     "plan": "Lập kế hoạch",
     "auto": "Tự động",

@@ -1,5 +1,5 @@
 // Unit tests for lib/remotePermissionModes.ts: a paired device (phone / web
-// Controller, remote desktop) is never offered the modes the Host refuses for a
+// Controller) is never offered the modes the Host refuses for a
 // run it starts or resumes (Bypass permissions, Don't ask).
 // Run: node --test src/lib/__tests__/remotePermissionModes.test.mjs
 import { test } from 'node:test'
@@ -91,12 +91,8 @@ test('the phone stops echoing a refused mode and explains a refusal', () => {
   assert.equal(app.match(/store\.state\.notice = hostRejectedNotice\(reason\)/g)?.length, 2)
 })
 
-test('a remote desktop window offers only the allowed modes and stops echoing a refused one', () => {
-  const chips = read('src/components/sessions/useComposerChips.ts')
-  assert.match(chips, /markDefault\(isRemoteMode\(\) \? remotePermissionModeOptions\(t\) : permissionModeOptions\(t\),/)
+test('a refused run meta is logged, not an unhandled rejection', () => {
   const core = read('src/components/sessions/useRunSessionCore.ts')
-  assert.match(core, /if \(isRemoteMode\(\) && isRemoteRefusedMode\(mode\)\) return\s+pushRunMeta\(id, \{ permissionMode: mode \}\)/)
-  // The host can answer a refusal: it is logged, not an unhandled rejection.
   assert.match(core, /invoke\('set_run_meta', \{ runId: id, origin, \.\.\.patch \}\)\s*\.catch\(\(e\) => console\.warn\('\[runMeta\] set_run_meta failed', e\)\)/)
 })
 
@@ -108,14 +104,6 @@ test('the refusal reads the same in every UI language', () => {
     const errors = JSON.parse(read(`src/i18n/locales/${lang}/errors.json`))
     assert.ok(errors.permissionModeNotAllowed?.trim(), `${lang} permissionModeNotAllowed`)
   }
-})
-
-test('a remote desktop\'s default-mode pickers offer only the allowed modes', () => {
-  const pick = /isRemoteMode\(\) \? remotePermissionModeOptions\(t\) : permissionModeOptions\(t\)/
-  assert.match(read('src/components/settings/SessionDefaultsSettings.vue'), pick)
-  const project = read('src/components/ProjectSessionDefaults.vue')
-  const select = project.slice(project.indexOf('const permissionSelect = computed('))
-  assert.match(select.slice(0, 300), pick)
 })
 
 test('a refused default reads in the UI language and does not wedge the settings auto-save', () => {

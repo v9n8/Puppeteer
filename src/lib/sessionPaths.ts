@@ -45,8 +45,7 @@ export function sessionRootState(
  * What a Session asks to learn whether it can read from a worker's worktree:
  * `stat_paths(worktree, [WORKTREE_PROBE])`. A linked worktree's `.git` is a
  * file, so the answer is true only when the folder is there AND this caller may
- * read in it. A remote desktop may not read the app's data folder, where
- * workers' worktrees live, so it keeps reading from the Project.
+ * read in it.
  */
 export const WORKTREE_PROBE = '.git'
 

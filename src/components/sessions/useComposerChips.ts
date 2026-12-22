@@ -21,8 +21,6 @@ import {
 } from '@/lib/composerChips'
 import { markDefault } from '@/lib/defaultMark'
 import { sanitizePicks, type QueuedPicks } from '@/lib/queuedPicks'
-import { isRemoteMode } from '@/lib/ipc/remote'
-import { remotePermissionModeOptions } from '@/lib/remotePermissionModes'
 import { useResponseStylesStore } from '@/stores/responseStyles'
 import type { RunSessionCore } from './useRunSessionCore'
 
@@ -81,10 +79,7 @@ export function useComposerChips(core: RunSessionCore) {
     modeValue.value === 'bypassPermissions' ? ShieldAlert : modeValue.value === 'plan' ? ListChecks : ShieldQuestion,
   )
   // ★ marks the project's (else the global) default; the ✓ the value in force.
-  // A remote desktop is not offered the modes the Host refuses from a paired device.
-  const modeOptions = computed(() =>
-    markDefault(isRemoteMode() ? remotePermissionModeOptions(t) : permissionModeOptions(t), defaults.value.permissionMode),
-  )
+  const modeOptions = computed(() => markDefault(permissionModeOptions(t), defaults.value.permissionMode))
   const modeChipTitle = computed(() => {
     const full = modeOptions.value.find((o) => o.value === modeValue.value)?.label ?? modeChipLabel.value
     return chipTitle(t('run.chipMode'), full, !permissionMode.value)

@@ -32,9 +32,7 @@ import {
   type WebviewWindow,
 } from '@tauri-apps/api/webviewWindow'
 import { invoke } from '@/lib/tauri'
-import { invoke as localInvoke } from '@tauri-real/core'
-import { isRemoteMode } from '@/lib/ipc/remote'
-import { HIDDEN_WINDOW_LABELS, clip, windowNameFor } from '@/lib/windowNames'
+import { clip, windowNameFor } from '@/lib/windowNames'
 import { i18n } from '@/i18n'
 import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useRunsStore } from '@/stores/runs'
@@ -253,15 +251,15 @@ export async function refreshTray(): Promise<void> {
     // Run by the main window (tray.rs) whichever window sent this list.
     items.push({ kind: 'item', id: menuActionId('window.openWindows'), label: t('windows.openWindows') })
 
-    // Main window pinned first; every other Puppeteer window follows (except the
-    // hidden ones above), sorted by label so the order stays stable across
-    // refreshes rather than following getAllWebviewWindows' arbitrary order.
+    // Main window pinned first; every other Puppeteer window follows, sorted by
+    // label so the order stays stable across refreshes rather than following
+    // getAllWebviewWindows' arbitrary order.
     if (wins.some((w) => w.label === 'main')) {
       items.push({ kind: 'item', id: winId('main'), label: t('tray.mainWindow') })
     }
 
     const others = wins
-      .filter((w) => w.label !== 'main' && !HIDDEN_WINDOW_LABELS.has(w.label))
+      .filter((w) => w.label !== 'main')
       .sort((a, b) => a.label.localeCompare(b.label))
     for (const w of others) {
       let title = ''
@@ -305,10 +303,7 @@ export async function refreshTray(): Promise<void> {
       spec.sessions = buildSessionItems()
     }
 
-    // The tray is this machine's: a remote-desktop window must not send its
-    // window list to the controlled Puppeteer.
-    if (isRemoteMode()) await localInvoke('set_tray_menu', { spec })
-    else await invoke('set_tray_menu', { spec })
+    await invoke('set_tray_menu', { spec })
   } catch {
     // Outside the Tauri shell (browser dev) there is no tray.
   } finally {

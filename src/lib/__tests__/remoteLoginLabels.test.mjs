@@ -1,5 +1,5 @@
 // Structural checks for the password sign-in UI: the "login slot taken" line in
-// Settings, the new refusal messages on both sign-in screens, and labels that
+// Settings, the new refusal messages on the web sign-in screen, and labels that
 // must not promise a fixed lockout (the Host backoff now grows up to an hour).
 // Run: node --test src/lib/__tests__/remoteLoginLabels.test.mjs
 import { test } from 'node:test'
@@ -19,24 +19,19 @@ test('Settings shows the login-slot-taken line only while the agent runs and the
   assert.match(store, /login_slot_taken: boolean/)
 })
 
-test('both sign-in screens explain a host mismatch and an outdated host', () => {
+test('the web sign-in screen explains a host mismatch and an outdated host', () => {
   const web = read('../../controller/components/LinkEntryView.vue')
   assert.match(web, /case 'host_mismatch':\s*return t\('controller\.link\.loginHostMismatch'\)/)
   assert.match(web, /case 'host_outdated':\s*return t\('controller\.link\.loginHostOutdated'\)/)
-  const desk = read('../../components/remote/RemoteDesktopLogin.vue')
-  assert.match(desk, /case 'host_mismatch':\s*return t\('remote\.desktop\.login\.hostMismatch'\)/)
-  assert.match(desk, /case 'host_outdated':\s*return t\('remote\.desktop\.login\.hostOutdated'\)/)
 })
 
 test('no sign-in label promises a fixed few-minute lockout', () => {
   const fixed = /5 minutes|few minutes|5 phút|vài phút/i
   for (const lang of ['en', 'vi']) {
     const link = locale(lang, 'controller').link
-    const login = locale(lang, 'remote').desktop.login
     for (const [key, text] of [
       ['controller.link.passwordHint', link.passwordHint],
       ['controller.link.loginWrongPassword', link.loginWrongPassword],
-      ['remote.desktop.login.wrongPassword', login.wrongPassword],
     ]) {
       assert.ok(text, `${lang} ${key} exists`)
       assert.doesNotMatch(text, fixed, `${lang} ${key}`)

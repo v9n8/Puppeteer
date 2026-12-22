@@ -21,7 +21,7 @@ import {
 } from 'lucide-vue-next'
 import { useToast } from '@/composables/useToast'
 import { slackFileAction } from '@/lib/slackFileOpen'
-import { formatSize } from '@/lib/slackThreadUtils'
+import { formatSize } from '@/lib/formatSize'
 import { openSlackFile, type SlackFile } from '@/stores/slackThreads'
 
 const props = defineProps<{ files: SlackFile[] }>()

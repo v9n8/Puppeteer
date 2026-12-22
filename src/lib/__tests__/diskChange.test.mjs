@@ -234,8 +234,8 @@ test('a watch that starts after unmount is stopped at once', async () => {
   assert.deepEqual(calls.at(-1), ['stop_file_viewer_watch', { path: '/canon/a.md' }])
 })
 
-test('a refused start (remote window, missing file) still leaves the focus re-check', async () => {
-  startResult = () => Promise.reject(new Error('Not allowed from a remote desktop'))
+test('a refused start (missing file) still leaves the focus re-check', async () => {
+  startResult = () => Promise.reject(new Error('No such file'))
   const { api } = mount()
   await flush()
   focus()

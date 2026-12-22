@@ -1,8 +1,7 @@
 // Fixture stand-in for `src/controller/connection.ts` (the relay WebSocket +
 // E2E session). It replaces only the transport: every decrypted frame still goes
 // through the real `parseStreamPayload`, then to the real `onStream` handler
-// (the Controller's `createRunStore().apply`, or the remote-desktop IPC client
-// built on the real `IpcCore`). Commands the app sends land on `host`, set by
+// (the Controller's `createRunStore().apply`). Commands the app sends land on `host`, set by
 // the test, which answers with wire JSON.
 import { ref } from 'vue'
 import { openRunCmd, closeRunCmd, parseStreamPayload } from '@/controller/protocol'
@@ -13,11 +12,10 @@ export const connections = []
 export const host = { current: null }
 
 export class ControllerConnection {
-  constructor(link, secret, onStream, opts = {}) {
+  constructor(link, secret, onStream) {
     this.link = link
     this.secret = secret
     this.onStream = onStream
-    this.opts = opts
     this.sent = []
     this.closed = false
     this.state = {
@@ -50,8 +48,7 @@ export class ControllerConnection {
     this.state.status.value = 'connected'
     this.state.auth.value = 'authenticated'
     this.state.hostFeatures.value = []
-    this.opts.onToken?.('token-fx')
-    if (!this.opts.ipc) this.state.authEpoch.value += 1
+    this.state.authEpoch.value += 1
     host.current?.onConnect?.(this)
   }
   /** The Host reported a gap in the live stream (after the real class's throttle). */
@@ -61,7 +58,6 @@ export class ControllerConnection {
   /** The socket dropped (reconnect window open). */
   drop() {
     this.state.status.value = 'reconnecting'
-    this.opts.onLinkDown?.()
   }
 
   sendCommand(cmd) {

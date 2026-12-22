@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Right pane of Settings › Connections › MCP › Suggestions while no row is open:
-// what the tab holds, and (local only) the scan of servers set up outside
+// what the tab holds, and the scan of servers set up outside
 // Puppeteer — how many runs block, when it was read, a Reload, and the sources
 // or claude.ai connector checks that failed (their rows cannot show them).
 import { computed } from 'vue'
@@ -12,17 +12,12 @@ import { clockText } from '@/lib/projectHealth'
 import { splitRows } from '@/lib/mcpDiscovery'
 import { useMcpDiscoveryStore } from '@/stores/mcpDiscovery'
 
-const props = defineProps<{
-  /** False in remote mode: no scan of this machine. */
-  canDiscover: boolean
-}>()
-
 const { t } = useI18n()
 const store = useMcpDiscoveryStore()
 
-const view = computed(() => (props.canDiscover ? store.viewOf(null) : null))
+const view = computed(() => store.viewOf(null))
 const loading = computed(() => store.loading[''] ?? false)
-const error = computed(() => (props.canDiscover ? store.errors[''] ?? null : null))
+const error = computed(() => store.errors[''] ?? null)
 
 const meta = computed(() => {
   const v = view.value
@@ -55,10 +50,10 @@ const problems = computed(() => {
 <template>
   <section class="flex min-h-0 min-w-0 flex-1 flex-col">
     <DetailHeader :title="t('mcp.suggestions.title')">
-      <template v-if="canDiscover" #meta>
+      <template #meta>
         <span :title="t('mcp.discovery.blockedTitle')">{{ meta }}</span>
       </template>
-      <template v-if="canDiscover" #actions>
+      <template #actions>
         <Button
           variant="outline"
           size="sm"
@@ -75,7 +70,7 @@ const problems = computed(() => {
     <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
       <div class="max-w-2xl space-y-3">
         <p class="text-xs leading-relaxed text-muted-foreground">{{ t('mcp.suggestions.hint') }}</p>
-        <p v-if="canDiscover" class="text-xs leading-relaxed text-muted-foreground">{{ t('mcp.discovery.globalHint') }}</p>
+        <p class="text-xs leading-relaxed text-muted-foreground">{{ t('mcp.discovery.globalHint') }}</p>
         <Banner v-if="error" tone="destructive">{{ t('mcp.discovery.loadFailed', { error }) }}</Banner>
         <p
           v-for="p in problems"

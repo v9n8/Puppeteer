@@ -424,28 +424,6 @@ export interface ProjectListKind {
   projects: ProjectInfo[]
 }
 
-/** Remote desktop: the outcome of one `ipc_invoke` (correlated by `id`).
- * `value` / `error` are exactly what the command resolved / rejected with. */
-export interface IpcResultKind {
-  kind: 'ipc_result'
-  id: string
-  ok: boolean
-  value?: unknown
-  error?: unknown
-}
-
-/** Remote desktop: one app event the Controller subscribed to. */
-export interface IpcEventKind {
-  kind: 'ipc_event'
-  event: string
-  payload: unknown
-}
-
-/** Remote desktop: the Host shed events on a congested link; refetch state. */
-export interface IpcResyncKind {
-  kind: 'ipc_resync'
-}
-
 // ---- Data features ({@link FEATURE_DATA}) ----
 
 /** One note (Markdown) — mirror of Host `NoteInfo`. */
@@ -563,9 +541,6 @@ export type StreamPayload =
   | PlanUsageKind
   | RunListKind
   | ProjectListKind
-  | IpcResultKind
-  | IpcEventKind
-  | IpcResyncKind
   | NoteListKind
   | ProjectTogglesKind
   | NoteKind
@@ -770,17 +745,6 @@ export function parseStreamPayload(json: unknown): StreamPayload | null {
         claude_accounts: accounts,
       }
     }
-    case 'ipc_result':
-      return typeof o.id === 'string' && typeof o.ok === 'boolean'
-        ? // A command that resolved to null must not surface as undefined.
-          { kind: 'ipc_result', id: o.id, ok: o.ok, value: o.value === undefined ? null : o.value, error: o.error }
-        : null
-    case 'ipc_event':
-      return typeof o.event === 'string'
-        ? { kind: 'ipc_event', event: o.event, payload: o.payload ?? null }
-        : null
-    case 'ipc_resync':
-      return { kind: 'ipc_resync' }
     case 'note_list':
       return Array.isArray(o.notes)
         ? {
@@ -959,11 +923,6 @@ export interface CmdPayload {
     | 'mark_run_read' // a turn's end shown on screen (readMark.ts)
     // Long paste saved as a `.txt` on the Host (RT-26); acked with its `path`.
     | 'save_pasted_text'
-    // Remote desktop (a Controller that advertised FEATURE_IPC).
-    | 'ipc_hello'
-    | 'ipc_invoke'
-    | 'ipc_listen'
-    | 'ipc_unlisten'
     // Inbox: re-send every open permission prompt.
     | 'list_pending'
     // Data features (a Controller that advertised FEATURE_DATA).
@@ -1017,14 +976,6 @@ export interface CmdPayload {
    * pure opt-in — see {@link CLIENT_FEATURES}.
    */
   client_features?: string[]
-  /** `ipc_invoke`: correlation id echoed in the `ipc_result`. */
-  id?: string
-  /** `ipc_invoke`: the Tauri command, exactly as the UI named it. */
-  cmd?: string
-  /** `ipc_invoke`: the command's arguments, verbatim. */
-  args?: unknown
-  /** `ipc_listen` / `ipc_unlisten`: the app event name. */
-  event?: string
   // ---- Data features ({@link FEATURE_DATA}) ----
   /** The note / skill / rule / MCP server a data action targets. */
   item_id?: string
@@ -1087,11 +1038,6 @@ export const FEATURE_OUTPUT_BATCH = 'output_batch'
  */
 export const FEATURE_MULTI_RUN = 'multi_run'
 
-/** Advertise a remote-desktop Controller: the normal Puppeteer UI whose
- * `invoke` / `listen` run on the Host (`ipc_*` commands). Sent alone — such a
- * Controller understands none of the run-streaming payloads. */
-export const FEATURE_IPC = 'ipc'
-
 /** Advertise the Note / project-switch screens (`note_*`, `project_toggle*`).
  * Without it the Host refuses those actions. */
 export const FEATURE_DATA = 'data'
@@ -1144,11 +1090,6 @@ export function requestHistoryCmd(runId: string): CmdPayload {
 }
 
 /** `list_runs` — refresh the run browser. */
-/** `ipc_hello` — the remote-desktop gate frame (carries no request). */
-export function ipcHelloCmd(authMode: AuthMode): CmdPayload {
-  return { kind: 'cmd', action: 'ipc_hello', auth_mode: authMode, client_features: [FEATURE_IPC] }
-}
-
 export function listRunsCmd(): CmdPayload {
   return { kind: 'cmd', action: 'list_runs' }
 }

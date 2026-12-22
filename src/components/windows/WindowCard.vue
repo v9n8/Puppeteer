@@ -8,8 +8,8 @@
 import { computed, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  AppWindow, ArrowLeftRight, CalendarDays, Check, FileText, GitPullRequest,
-  LockKeyhole, MessageSquare, Monitor, Settings, ShieldQuestion, Slack, SquareArrowDownLeft, StickyNote, X,
+  AppWindow, CalendarDays, Check, FileText, GitPullRequest,
+  LockKeyhole, MessageSquare, Settings, ShieldQuestion, Slack, SquareArrowDownLeft, StickyNote, X,
 } from 'lucide-vue-next'
 import type { Thumb } from '@/lib/windowThumbs'
 import type { WindowCard } from '@/lib/windowsOverlay'
@@ -56,7 +56,6 @@ const SCREEN_ICONS: Record<string, Component> = {
   'slack-threads': Slack,
   'item-create': StickyNote,
   settings: Settings,
-  'file-transfer': ArrowLeftRight,
 }
 
 const icon = computed<Component>(() => {
@@ -64,7 +63,6 @@ const icon = computed<Component>(() => {
     case 'session': return MessageSquare
     case 'file': return FileText
     case 'secret': return LockKeyhole
-    case 'remote': return Monitor
     case 'permission': return ShieldQuestion
     default: return SCREEN_ICONS[props.card.label] ?? AppWindow
   }

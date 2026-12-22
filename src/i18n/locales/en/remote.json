@@ -21,12 +21,12 @@
     "authTokenHint": "Stored in the OS keychain, never on disk in cleartext.",
     "deviceName": "This device name",
     "deviceNamePlaceholder": "e.g. mac-mini",
-    "deviceNameHint": "Lowercase letters, digits and '-' (up to 32). Entered with the master password to sign in to this machine (another Puppeteer or the web controller). Lets several hosts share one relay.",
+    "deviceNameHint": "Lowercase letters, digits and '-' (up to 32). Entered with the master password to sign in to this machine from the web controller. Lets several hosts share one relay.",
     "masterPassword": "Master password",
     "set": "(set)",
     "masterPasswordReplace": "Enter a new password to replace the current one",
     "masterPasswordSet": "Set a password to skip the OTP each time",
-    "masterPasswordHint": "Enter it on your phone or another Puppeteer instead of the OTP code. Stored in the OS keychain. Fixed — only use it if you are the sole user. Changing or clearing it signs out every device signed in so far.",
+    "masterPasswordHint": "Enter it on your phone instead of the OTP code. Stored in the OS keychain. Fixed — only use it if you are the sole user. Changing or clearing it signs out every device signed in so far.",
     "legacySalt": "Accept old controller pages",
     "legacySaltHint": "Old web controller pages sign in with the salt every Puppeteer shared before each device got its own. This is now off by default, so such a page is refused until it is reloaded. Turn it on only if you still need one. A relay can still remove this device's salt from the offer; this machine then refuses that sign-in.",
     "loginSlotTaken": "Password sign-in is unavailable: another device on this relay already uses this sign-in name. Set a different \"This device name\" above.",
@@ -46,9 +46,6 @@
     "perRunHint": "Remote sessions are now created per run: open a run and click the {remote} button in the toolbar to generate a link. Enter your {masterPassword} (if set) or the OTP code on your phone to connect.",
     "remote": "Remote",
     "masterPasswordInline": "master password",
-    "controlOther": "Control another Puppeteer",
-    "controlOtherHint": "Open a window that drives another Puppeteer over this relay, signed in with its device name and master password.",
-    "controlOtherOpen": "Open",
     "auditLog": "Audit log",
     "refreshAuditFailed": "Could not refresh the audit log: {error}",
     "clearLog": "Clear log",
@@ -82,7 +79,7 @@
     },
     "identity": {
       "title": "This device & relay",
-      "intro": "Used by Remote Control. Another Puppeteer or the web controller enters this device name and master password to control this machine."
+      "intro": "Used by Remote Control. The web controller enters this device name and master password to control this machine."
     }
   },
   "session": {
@@ -115,50 +112,6 @@
     "openSettings": "Open Settings",
     "expiresIn": "Expires in {n}s",
     "qrRenderFailed": "Could not render the QR code"
-  },
-  "desktop": {
-    "login": {
-      "title": "Control another Puppeteer",
-      "subtitle": "Sign in with the other device's name and its Remote Control master password.",
-      "device": "Device name",
-      "devicePlaceholder": "Leave blank if it has no name",
-      "password": "Master password",
-      "passwordPlaceholder": "Remote master password",
-      "submit": "Connect",
-      "working": "Connecting…",
-      "passwordFirst": "Enter the password first.",
-      "deviceInvalid": "Device names use only lowercase letters, digits and '-' (up to 32).",
-      "wrongPassword": "Wrong password, or too many tries — wait and try again later.",
-      "hostMismatch": "This is not the Puppeteer you signed in to before through this relay, so your password was not sent. If that Puppeteer was reinstalled, open a new session link from it once.",
-      "hostOutdated": "That Puppeteer is outdated or the sign-in offer was altered, so your password was not sent. Update that Puppeteer, or open a session link from it.",
-      "hostOffline": "That Puppeteer is not reachable: check the device name, and that it is running with Remote Control on and a master password set.",
-      "network": "Could not reach the relay. Check your connection and try again.",
-      "noRelay": "Set a Relay URL in Settings → Remote Control on this machine first.",
-      "relayVia": "Via relay {url}"
-    },
-    "banner": {
-      "controlling": "Controlling {device}",
-      "unnamed": "remote Puppeteer",
-      "connected": "Connected",
-      "connecting": "Connecting…",
-      "reconnecting": "Reconnecting…",
-      "disconnected": "Disconnected",
-      "error": "Connection error",
-      "authFailed": "Signed out",
-      "superseded": "Taken over by another device",
-      "hostOff": "The other machine has Remote Desktop turned off. Turn it on in that machine's Settings › Features.",
-      "reconnect": "Reconnect",
-      "signInAgain": "Sign in again",
-      "signOut": "Sign out",
-      "files": "Files",
-      "filesHint": "Copy files between this computer and the controlled Puppeteer"
-    },
-    "upload": {
-      "progress": "Copying {name} to the controlled Puppeteer… {percent}%",
-      "progressMany": "Copying {count} files to the controlled Puppeteer… {percent}%",
-      "failed": "Couldn't copy {name} to the controlled Puppeteer: {error}",
-      "folderSkipped": "Folders can't be dropped into a controlled Puppeteer yet ({name})."
-    }
   },
   "push": {
     "title": "Phone notifications",

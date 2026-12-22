@@ -18,7 +18,6 @@ import { isConnectorServer } from '@/lib/mcpDiscovery'
 import { useFeaturesStore } from '@/stores/features'
 import ProjectSlackDm from '@/components/projects/ProjectSlackDm.vue'
 import ProjectMcpConnections from '@/components/projects/ProjectMcpConnections.vue'
-import { isRemoteMode } from '@/lib/ipc/remote'
 import { settingsLocation } from '@/lib/settingsSections'
 import { BUILTIN_PREFIX } from '@/lib/mcpRows'
 
@@ -39,8 +38,6 @@ const appSettings = useAppSettingsStore()
 const features = useFeaturesStore()
 
 const projectId = computed(() => props.project.id)
-/** MCP servers found outside Puppeteer: read from this machine's files, so local-only. */
-const canDiscover = !isRemoteMode()
 
 const mcpServers = ref<ProjectMcpServer[]>([])
 const loadingMcp = ref(false)
@@ -232,7 +229,7 @@ watch(() => mcpStore.revision, () => { void loadProjectMcpServers() })
       </div>
     </div>
   </Card>
-  <ProjectMcpConnections v-if="canDiscover" :project-id="projectId" />
+  <ProjectMcpConnections :project-id="projectId" />
   <!-- Only while Slack threads are on (integrations.slack) and Slack is on for the project;
        its stored opt-in comes back with them. -->
   <ProjectSlackDm v-if="!loadingMcp && features.isOn('integrations.slack') && slackOnForProject(mcpServers)" :project="project" />
