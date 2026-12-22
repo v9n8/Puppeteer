@@ -24,6 +24,10 @@ use serde::Serialize;
 
 use crate::procs::HideConsole;
 
+/// Write commands (commit, push) for the commit dialog: tree kill, output tail.
+#[path = "gitx_write.rs"]
+pub mod write;
+
 /// Largest patch [`diff`] returns; its file list is always complete.
 pub const MAX_PATCH_BYTES: usize = 1 << 20;
 

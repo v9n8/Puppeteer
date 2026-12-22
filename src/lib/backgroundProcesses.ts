@@ -12,6 +12,7 @@ export type ProcKind =
   | 'handoff_summary'
   | 'mcp_setup'
   | 'session_title'
+  | 'commit_message'
   | 'probe'
   | 'mcp_test'
   | 'ssh_agent'

@@ -13,7 +13,10 @@
 //! Guard order on every request, before any body byte is read: `Host` must be
 //! `127.0.0.1:<port>` (DNS rebinding) → no `Origin` / `Sec-Fetch-Site|Dest` (a
 //! browser page) → a live run's credential (`creds`) → a route (`route`).
+//! TU-05: git routes also accept the ship dialog's push credential
+//! (`app_push`): push routes only, never a prompt, never `/mcp` / `/google`.
 
+pub mod app_push;
 pub mod creds;
 mod git;
 mod google;
@@ -36,6 +39,8 @@ mod testutil;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_app_push;
+#[cfg(test)]
 mod tests_lfs;
 #[cfg(test)]
 mod tests_mcp;
@@ -53,6 +58,8 @@ use super::ApproverResolver;
 use crate::db::Db;
 use crate::runs::BrokerRuns;
 pub use upstream::UpstreamOptions;
+/// The `host[:port]` an account's token may be sent to (the commit dialog's push checks).
+pub(crate) use rewrite::account_authority;
 
 /// What the proxy serves with.
 pub struct ProxyConfig {
@@ -64,6 +71,8 @@ pub struct ProxyConfig {
     pub upstream: UpstreamOptions,
     /// The conductor registry (`/mcp/@conductor`); `None` → that route is refused.
     pub conductor: Option<crate::conductor::ConductorState>,
+    /// The ship dialog's push credentials (git push routes only, `app_push`).
+    pub app_pushes: app_push::AppPushes,
 }
 
 /// The running proxy, kept in managed state for the app's lifetime. Dropping
@@ -96,6 +105,7 @@ struct Shared {
     tickets: push_ticket::Tickets,
     transfers: lfs::TransferList,
     conductor: Option<crate::conductor::ConductorState>,
+    app_pushes: app_push::AppPushes,
 }
 
 /// Bind `127.0.0.1:<ephemeral>` and serve until the handle drops.
@@ -115,6 +125,7 @@ pub async fn start_proxy(cfg: ProxyConfig) -> Result<ProxyHandle, String> {
         tickets: Default::default(),
         transfers: Default::default(),
         conductor: cfg.conductor,
+        app_pushes: cfg.app_pushes,
     });
     let app = Router::new().fallback(handle).with_state(shared);
     let task = tokio::spawn(async move {
@@ -137,13 +148,18 @@ async fn handle(State(s): State<Arc<Shared>>, req: Request) -> Response {
     let Some((user, password)) = headers::basic_credential(req.headers()) else {
         return challenge();
     };
-    let Some((run_id, ctx)) = creds::find_run(&s.runs, &password) else {
-        return challenge();
+    // A live run's credential, else one the ship dialog registered for its push.
+    let caller = match creds::find_run(&s.runs, &password) {
+        Some((run_id, ctx)) => git::Caller { run_id, ctx, user, app_push: None },
+        None => match s.app_pushes.find(&password) {
+            Some(p) => git::Caller::app_push(p, user),
+            None => return challenge(),
+        },
     };
     let Some(route) = route::parse(req.uri().path(), req.uri().query(), req.method().as_str()) else {
         return plain(StatusCode::NOT_FOUND, "not a git endpoint");
     };
-    git::serve(&s, git::Caller { run_id, ctx, user }, route, req).await
+    git::serve(&s, caller, route, req).await
 }
 
 /// `/mcp/…` and `/google/…`: the run credential in `X-Puppeteer-Proxy`

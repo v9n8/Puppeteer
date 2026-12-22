@@ -21,6 +21,7 @@ pub mod file_viewer_watcher;
 pub mod files;
 pub mod gcalendar;
 pub mod git_diff;
+pub mod git_ship;
 pub mod github;
 pub mod github_accounts;
 pub(crate) mod github_pr_files;

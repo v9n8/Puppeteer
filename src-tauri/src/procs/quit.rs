@@ -335,6 +335,9 @@ pub fn stop_app_sidecars(app: &AppHandle) {
     let slash_title = app
         .try_state::<crate::runs::slash_title::SlashTitleState>()
         .map(|s| s.inner().clone());
+    let commit_message = app
+        .try_state::<crate::runs::commit_message::CommitMessageState>()
+        .map(|s| s.inner().clone());
     tauri::async_runtime::block_on(async move {
         translate.shutdown().await;
         slack.0.shutdown().await;
@@ -346,6 +349,9 @@ pub fn stop_app_sidecars(app: &AppHandle) {
         }
         if let Some(slash_title) = slash_title {
             slash_title.shutdown().await;
+        }
+        if let Some(commit_message) = commit_message {
+            commit_message.shutdown().await;
         }
     });
 }

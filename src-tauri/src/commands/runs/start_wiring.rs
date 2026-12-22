@@ -459,7 +459,7 @@ const GIT_CONFIG_BASE_ENV: &str = "PUPPETEER_GIT_CONFIG_BASE";
 /// run's helper and proxy entries, never meant to be inherited (`resume_env`).
 /// A set git would reject (not a number, a key or a value missing) counts as
 /// none: ours then replace it, as before. Pure over `env`.
-fn inherited_git_config_count(env: impl Fn(&str) -> Option<std::ffi::OsString>) -> usize {
+pub(crate) fn inherited_git_config_count(env: impl Fn(&str) -> Option<std::ffi::OsString>) -> usize {
     if env("PUPPETEER_RUN_ID").is_some() {
         return 0;
     }
@@ -474,7 +474,7 @@ fn inherited_git_config_count(env: impl Fn(&str) -> Option<std::ffi::OsString>) 
 }
 
 /// The run's git config entries, in order. Pure.
-fn git_config_entries(helper: &Path, hooks: Option<&Path>, windows: bool) -> Vec<(&'static str, std::ffi::OsString)> {
+pub(crate) fn git_config_entries(helper: &Path, hooks: Option<&Path>, windows: bool) -> Vec<(&'static str, std::ffi::OsString)> {
     let mut entries = vec![
         // 0: reset the accumulated credential helper list (system/global).
         ("credential.helper", std::ffi::OsString::new()),
@@ -490,7 +490,7 @@ fn git_config_entries(helper: &Path, hooks: Option<&Path>, windows: bool) -> Vec
     entries
 }
 
-const INHERITED_GIT_TOKENS: [&str; 4] = ["GH_TOKEN", "GITHUB_TOKEN", "GITLAB_TOKEN", "GLAB_TOKEN"];
+pub(crate) const INHERITED_GIT_TOKENS: [&str; 4] = ["GH_TOKEN", "GITHUB_TOKEN", "GITLAB_TOKEN", "GLAB_TOKEN"];
 
 /// The `credential.helper` value naming `helper`. git runs an absolute helper
 /// path through `sh -c` when it holds a shell metacharacter, which a Windows

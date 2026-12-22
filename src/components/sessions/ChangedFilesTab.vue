@@ -5,9 +5,10 @@
 // numbers come from the whole log, not only the part the conversation loaded.
 // The source picker switches to what git sees instead (uncommitted, branch vs
 // base, one commit): GitDiffPane. It always opens on the Session's own turns.
+// On the uncommitted source, "Commit…" opens the commit dialog (TU-05).
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AlertTriangle, FileDiff, RefreshCw, SquareArrowOutUpRight } from 'lucide-vue-next'
+import { AlertTriangle, FileDiff, GitCommitHorizontal, RefreshCw, SquareArrowOutUpRight } from 'lucide-vue-next'
 import DiffView from '@/components/DiffView.vue'
 import { AppSelect, Button } from '@/components/ui'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
@@ -16,6 +17,8 @@ import { useDiffComments } from './useDiffComments'
 import { useGitDiff, type ChangedSource } from './useGitDiff'
 import GitDiffPane from './GitDiffPane.vue'
 import { useRunSession } from './useRunSession'
+import { openShipDialog, rememberGitRun } from '@/components/git/useShipDialog'
+import { showCommitEntry } from '@/lib/gitShip'
 
 const { t } = useI18n()
 const { currentRunId, sessionRoot } = useRunSession()
@@ -28,6 +31,9 @@ const { commentOnLine } = useDiffComments({ el: diffEl, realLines: false })
 const runId = computed(() => currentRunId.value ?? '')
 const git = useGitDiff(runId)
 const isGit = computed(() => git.source !== 'session')
+const showCommit = computed(() => showCommitEntry(git.source, git.info))
+// The Session menu offers "Commit…" once a git repository is known.
+watch(() => git.info, (i) => { if (i) rememberGitRun(runId.value, true) })
 
 const SOURCES: ChangedSource[] = ['session', 'uncommitted', 'branch', 'commit']
 const SOURCE_KEYS: Record<ChangedSource, string> = {
@@ -105,6 +111,17 @@ function openFile(path: string) {
         size="xs"
         class="ml-auto w-36 shrink-0"
       />
+      <Button
+        v-if="showCommit"
+        variant="outline"
+        size="xs"
+        class="shrink-0"
+        :title="t('gitShip.openTip')"
+        @click="openShipDialog(runId)"
+      >
+        <GitCommitHorizontal class="h-3.5 w-3.5" aria-hidden="true" />
+        {{ t('gitShip.open') }}
+      </Button>
       <Button
         variant="ghost"
         size="icon-sm"

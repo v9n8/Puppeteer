@@ -73,6 +73,8 @@ pub fn run() {
         .manage(lifecycle::LifecycleState::default())
         .manage(runs::handoff::HandoffState::default())
         .manage(runs::slash_title::SlashTitleState::default())
+        .manage(runs::commit_message::CommitMessageState::default())
+        .manage(commands::git_ship::GitShipState::default())
         .manage(commands::mcp_setup::McpSetupState::default())
         // Update state for every window; Windows stages the verified package instead of installing.
         .manage(commands::updates::AppUpdateFlow::new(cfg!(windows)))
@@ -247,8 +249,10 @@ pub fn run() {
             // Conductor registry (managed below); the proxy reaches the conductor for its runs.
             let conductor_state = conductor::ConductorState::new();
             // git's loopback auth-injecting proxy (AU-08), MCP headers / Google (AU-09).
+            let app_pushes = runs::broker::proxy::app_push::AppPushes::default();
+            app.manage(app_pushes.clone());
             let proxy = runs::broker::proxy::ProxyConfig {
-                db: db.clone(), resolver, runs: broker_runs.clone(), upstream: Default::default(), conductor: Some(conductor_state.clone()),
+                db: db.clone(), resolver, runs: broker_runs.clone(), upstream: Default::default(), conductor: Some(conductor_state.clone()), app_pushes,
             };
             match tauri::async_runtime::block_on(runs::broker::proxy::start_proxy(proxy)) {
                 Ok(h) => { app.manage(h); }

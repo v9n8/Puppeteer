@@ -41,7 +41,7 @@ fn pick_dir(
         .unwrap_or_else(|| PathBuf::from(project))
 }
 
-async fn git_dir(db: &Db, run_id: &str) -> Result<PathBuf, String> {
+pub(crate) async fn git_dir(db: &Db, run_id: &str) -> Result<PathBuf, String> {
     let row: Option<(String, Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT p.path, r.worktree_path, r.session_cwd FROM runs r JOIN projects p ON p.id = r.project_id
          WHERE r.id = ?",
@@ -57,15 +57,24 @@ async fn git_dir(db: &Db, run_id: &str) -> Result<PathBuf, String> {
 /// Run blocking git off the async runtime. Every git call in `f` is killed
 /// once [`GIT_TIMEOUT`] passes, so "Try again" never stacks a second job on a
 /// stuck one; the outer timeout only backs that up.
-async fn blocking<T, F>(f: F) -> Result<T, String>
+pub(crate) async fn blocking<T, F>(f: F) -> Result<T, String>
 where
     T: Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,
 {
-    let timed_out = || format!("git did not answer within {} s", GIT_TIMEOUT.as_secs());
-    let deadline = Instant::now() + GIT_TIMEOUT;
+    blocking_for(GIT_TIMEOUT, f).await
+}
+
+/// [`blocking`] with its own `timeout` (a commit with hooks, a push).
+pub(crate) async fn blocking_for<T, F>(timeout: Duration, f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    let timed_out = || format!("git did not answer within {} s", timeout.as_secs());
+    let deadline = Instant::now() + timeout;
     let job = tokio::task::spawn_blocking(move || gitx::with_deadline(deadline, f));
-    match tokio::time::timeout(GIT_TIMEOUT + BACKSTOP, job).await {
+    match tokio::time::timeout(timeout + BACKSTOP, job).await {
         Ok(Ok(Err(e))) if e == gitx::TIMED_OUT => Err(timed_out()),
         Ok(joined) => joined.map_err(|e| e.to_string())?,
         Err(_) => Err(timed_out()),

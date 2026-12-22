@@ -33,7 +33,7 @@ impl Px {
             google_token: Some(|account, refresh| Ok(format!("ya29.FIXTURE-{account}-{refresh}"))),
         };
         let resolver = Arc::new(OneApprover { approver: Recorder::new(false), runs: runs.clone() });
-        let proxy = start_proxy(ProxyConfig { db, resolver, runs: runs.clone(), upstream, conductor }).await.unwrap();
+        let proxy = start_proxy(ProxyConfig { db, resolver, runs: runs.clone(), upstream, conductor, app_pushes: Default::default() }).await.unwrap();
         Px { proxy, runs, guards: Vec::new() }
     }
 

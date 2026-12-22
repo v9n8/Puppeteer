@@ -26,6 +26,7 @@ import { useRunRestore } from '@/composables/useRunRestore'
 import { useRunSelection } from './useRunSelection'
 import { resyncConfirmOptions, resyncRun } from '@/lib/runResync'
 import { linkedIssueNumber } from '@/lib/fetchInput'
+import { isGitRun, openShipDialog, probeGitRun } from '@/components/git/useShipDialog'
 import type { RunSessionCore } from './useRunSessionCore'
 import type { RunConductor } from './useRunConductor'
 import type { RunLog } from './useRunLog'
@@ -525,10 +526,13 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
   // ── Run actions (RunActionItems: History row ⋯ and header ⋯) ──────────────
 
   function runActionProps(run: RunRecord) {
+    // Only the open Session is probed; other rows know once their tab has looked.
+    if (run.id === currentRunId.value) probeGitRun(run.id)
     return {
       run,
       isSessionWindow,
       githubUrl: runGithubUrl(run),
+      canCommit: isGitRun(run.id),
       busy: {
         refetching: refetchingRunId.value === run.id,
         pinning: pinningRunId.value === run.id,
@@ -549,6 +553,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
       copyLogPath: () => copyLogPath(run),
       revealLog: () => revealLogFile(run),
       openGithub: () => openRunInBrowser(run),
+      commit: () => openShipDialog(run.id),
       refetch: () => handleRefetch(run.id),
       copyId: () => copySessionId(run),
       resync: () => handleResync(run),

@@ -554,6 +554,7 @@ fn proc_label(kind: crate::procs::ProcKind, is_codex: bool) -> String {
         ProcKind::HandoffSummary => "Handoff summary session",
         ProcKind::McpSetup => "MCP setup session",
         ProcKind::SessionTitle => "Session naming session",
+        ProcKind::CommitMessage => "Commit message session",
         _ => "Translation session",
     };
     format!("{what} ({})", if is_codex { "codex" } else { "claude" })

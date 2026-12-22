@@ -9,6 +9,11 @@
 //! fetch (`remote error:`), as a rejected push status or side-band error for
 //! a push (`[remote rejected]` / `remote:`), as a JSON `message` for
 //! git-lfs; nothing is forwarded.
+//!
+//! TU-05: a ship-dialog push (`app_push`) uses only the account it was minted
+//! for, reaches only the push routes, and is decided without a prompt or a
+//! ticket: it goes through when it updates exactly the dialog's ref, else it
+//! is refused.
 
 use axum::body::{Body, Bytes};
 use axum::extract::Request;
@@ -20,6 +25,7 @@ use super::pktline::{self, Commands};
 use super::push_ticket::covers_push;
 use super::route::{GitRoute, Kind, Service};
 use super::rewrite::account_authority;
+use super::app_push::{self, AppPushCtx};
 use super::{headers, lfs, Shared};
 use crate::runs::broker::policy::{self, PolicyDecision};
 use crate::runs::broker::token::{self, AccountSelect, GitAccount};
@@ -35,13 +41,24 @@ const MAX_LFS_ANSWER: usize = 8 * 1024 * 1024;
 /// The helper's username when the command picked no account.
 const NO_SELECTOR: &str = "puppeteer";
 const LFS_JSON: &str = "application/vnd.git-lfs+json";
+/// Why a ship-dialog push credential was refused on a request.
+const APP_PUSH_ONLY: &str = "Puppeteer: the commit dialog's push may only update the branch it showed";
 
 /// Who is calling: the run the credential belongs to, and the Basic username
-/// (`PUPPETEER_GIT_ACCOUNT`, or [`NO_SELECTOR`]).
+/// (`PUPPETEER_GIT_ACCOUNT`, or [`NO_SELECTOR`]). For a ship-dialog push,
+/// `app_push` holds its grant and `run_id` its audit id.
 pub(super) struct Caller {
     pub run_id: String,
     pub ctx: BrokerRunCtx,
     pub user: String,
+    pub app_push: Option<AppPushCtx>,
+}
+
+impl Caller {
+    pub fn app_push(p: AppPushCtx, user: String) -> Self {
+        let ctx = BrokerRunCtx { project_id: Some(p.project_id.clone()), ..Default::default() };
+        Caller { run_id: app_push::caller_id(&p), ctx, user, app_push: Some(p) }
+    }
 }
 
 /// A body to forward: bytes already read, then (maybe) the rest of the stream.
@@ -74,7 +91,11 @@ impl Upload {
 
 pub(super) async fn serve(s: &Shared, caller: Caller, route: GitRoute, req: Request) -> Response {
     let deny = |reason: &str| denial(&route, reason);
-    let selector = Some(caller.user.trim()).filter(|u| !u.is_empty() && !u.eq_ignore_ascii_case(NO_SELECTOR));
+    // An app push names its account itself; the Basic username is ignored.
+    let selector = match &caller.app_push {
+        Some(p) => Some(p.account_id.as_str()),
+        None => Some(caller.user.trim()).filter(|u| !u.is_empty() && !u.eq_ignore_ascii_case(NO_SELECTOR)),
+    };
     let sel = AccountSelect { run_id: Some(&caller.run_id), account: selector, url_username: route.url_user.as_deref() };
     let project = caller.ctx.project_id.clone().unwrap_or_default();
     let acct = match token::pick_git_account(&s.db, &project, "git", Some(&route.host), sel).await {
@@ -89,6 +110,13 @@ pub(super) async fn serve(s: &Shared, caller: Caller, route: GitRoute, req: Requ
             return deny(&reason);
         }
     };
+    if let Some(p) = &caller.app_push {
+        if acct.id != p.account_id || !app_push::allows(route.kind) {
+            Upload::Stream(Vec::new(), req.into_body().into_data_stream()).drain().await;
+            audit::audit_request(&caller.run_id, "git", &[route.target()], "deny", Some(APP_PUSH_ONLY));
+            return deny(APP_PUSH_ONLY);
+        }
+    }
 
     let (method, headers_in) = (req.method().clone(), req.headers().clone());
     let mut query = None;
@@ -121,7 +149,14 @@ pub(super) async fn serve(s: &Shared, caller: Caller, route: GitRoute, req: Requ
                 return deny("unknown Git LFS batch operation");
             };
             let ref_name = batch.ref_name.as_deref();
-            if batch.operation == lfs::Operation::Upload && !s.tickets.covers_batch(&caller.run_id, &route, ref_name) {
+            if let Some(p) = &caller.app_push {
+                // Objects for the dialog's ref (or for no named ref) only; never a download.
+                let ok = batch.operation == lfs::Operation::Upload && ref_name.is_none_or(|n| p.refs.contains(n));
+                if !ok {
+                    audit::audit_request(&caller.run_id, "git", &[route.target()], "deny", Some(APP_PUSH_ONLY));
+                    return deny(APP_PUSH_ONLY);
+                }
+            } else if batch.operation == lfs::Operation::Upload && !s.tickets.covers_batch(&caller.run_id, &route, ref_name) {
                 // The approval opens the push ticket: the ref push that follows
                 // goes through without a second prompt, so the prompt says so.
                 let mut argv = vec!["push".into(), route.target()];
@@ -240,6 +275,16 @@ async fn receive_pack(
         argv.push("(refs not shown)".to_string());
     }
     argv.extend(pktline::shown_refs(&updates));
+    // A ship-dialog push: exactly its ref, no delete, no prompt, no ticket.
+    if let Some(p) = &caller.app_push {
+        if covers_push(&p.refs, &updates) {
+            audit::audit_request(&caller.run_id, "git", &argv, "allow", Some("pushed from the commit dialog"));
+            return Ok(Upload::Stream(head, stream));
+        }
+        Upload::Stream(head, stream).drain().await;
+        audit::audit_request(&caller.run_id, "git", &argv, "deny", Some(APP_PUSH_ONLY));
+        return Err(git_answer("application/x-git-receive-pack-result", pktline::push_denial(&updates, &caps, APP_PUSH_ONLY)));
+    }
     // The first push after the upload consumes the ticket, allowed or not.
     let ticket = s.tickets.take(&caller.run_id, route);
     if ticket.is_some_and(|refs| covers_push(&refs, &updates)) {
