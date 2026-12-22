@@ -125,6 +125,8 @@ The first `pnpm dev` compiles every Rust crate and takes a few minutes. The data
 
 More detail (resetting the database, common errors) is in the [run guide](docs/run-guide.md), written in Vietnamese.
 
+All documentation is indexed in [docs/README.md](docs/README.md): a user guide per feature and notes on why some parts are built the way they are.
+
 <details>
 <summary>Project structure</summary>
 
