@@ -11,6 +11,8 @@
 // server that needs it (the built-in Google server) gets it the same way:
 // `env_vars` names the variables codex forwards from its own env.
 
+import { githubApprovalArgs, readToolApprovalArgs } from './mcp-tool-approvals.mjs'
+
 // Per-call MCP tool timeout. The broker sets MCP_TOOL_TIMEOUT (ms) above the
 // conductor's longest `session_wait`; Codex's own default (~60s) would cut a
 // blocking wait short. Applied to every server, matching Claude's global env.
@@ -111,6 +113,7 @@ export function buildMcpConfig() {
       }
       const envVars = envVarNames(cfg.env_vars)
       if (envVars.length) args.push('-c', `mcp_servers.${name}.env_vars=${tomlStringArray(envVars)}`)
+      args.push(...readToolApprovalArgs(name, cfg))
       continue
     }
 
@@ -148,5 +151,6 @@ export function addGithubMcp(config, github, used) {
     '-c', `${prefix}.env_vars=${tomlStringArray(server.env_vars)}`,
   )
   if (MCP_TOOL_TIMEOUT_SEC) args.push('-c', `${prefix}.tool_timeout_sec=${MCP_TOOL_TIMEOUT_SEC}`)
+  args.push(...githubApprovalArgs(prefix))
   return { args, env: { ...config.env, PUPPETEER_CODEX_GH_MCP: name } }
 }

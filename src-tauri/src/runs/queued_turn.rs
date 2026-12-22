@@ -157,6 +157,7 @@ async fn hand_over(
         (input, handle.log_buf.clone())
     };
     let log_line = quoted_prompt_log_line(&prompt.text, &prompt.images, turn, prompt.quote_set.as_deref());
+    crate::runs::codex_plan_mode::tighten_broker_before_prompt(registry, run_id, &line).await;
     let outcome = input.send(line).await?;
     if outcome == SendOutcome::Queued {
         tracing::warn!(event = "stdin_ack_timeout", run_id = %run_id);

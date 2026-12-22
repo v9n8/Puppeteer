@@ -167,6 +167,7 @@ pub(crate) async fn send_prompt(
     // For the persisted log we record the equivalent stream-json user message so
     // the history view renders it (parseStreamLog only understands stream-json).
     let log_line = quoted_prompt_log_line(text, images, turn, quote_set);
+    crate::runs::codex_plan_mode::tighten_broker_before_prompt(registry, run_id, &send_line).await;
     let outcome = write_run_stdin(registry, run_id, &send_line, FOLLOW_UP_REFUSED).await?;
     crate::runs::turn_sender::written(run_id, outcome).await;
     crate::conductor::nudge_delivery::prompt_written(run_id, text);

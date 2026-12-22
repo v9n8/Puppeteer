@@ -7,8 +7,9 @@
 //   CALL @<namespace>/<fn> [json] a built-in namespaced tool (`@multi_agent_v1/spawn_agent`)
 //   CALL <function> [json]        a built-in function (e.g. `exec_command`)
 //
-// It records per request only the path, the tool names offered and the tool
-// outputs it got back, never the headers (codex sends its key there).
+// It records per request only the path, the tool names offered, the tool
+// outputs it got back and which of the caller's `needles` the body holds,
+// never the headers (codex sends its key there).
 import { createServer } from 'node:http'
 
 // The names a request offers: `mcp__ok/ping` for a namespaced tool, the bare
@@ -47,11 +48,19 @@ export function toolOutputs(input = []) {
   return input.filter((i) => /_output$/.test(i?.type ?? '')).map((i) => String(typeof i.output === 'string' ? i.output : JSON.stringify(i.output)).slice(0, 200))
 }
 
+// Every string inside a parsed request body (instructions, message texts, …).
+function strings(v, out = []) {
+  if (typeof v === 'string') out.push(v)
+  else if (v && typeof v === 'object') for (const x of Object.values(v)) strings(x, out)
+  return out
+}
+
 const sse = (res, type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`)
 
-// Starts the API on 127.0.0.1. `api.requests`: `{ path, offered, outputs }` per call;
+// Starts the API on 127.0.0.1. `api.requests`: `{ path, offered, outputs, found }` per
+// call, `found` being the `needles` some string of the body contains;
 // `api.baseUrl`: the provider's `base_url`.
-export async function startResponsesApi() {
+export async function startResponsesApi({ needles = [] } = {}) {
   const requests = []
   const server = createServer((req, res) => {
     let body = ''
@@ -59,13 +68,14 @@ export async function startResponsesApi() {
     req.on('end', () => {
       const path = req.url.split('?')[0]
       if (req.method !== 'POST' || !path.endsWith('/responses')) {
-        requests.push({ path, offered: [], outputs: [] })
+        requests.push({ path, offered: [], outputs: [], found: [] })
         res.writeHead(200, { 'content-type': 'application/json' }).end(path.endsWith('/models') ? '{"data":[],"models":[]}' : '{}')
         return
       }
       let parsed = {}
       try { parsed = JSON.parse(body) } catch { /* answered as text */ }
-      requests.push({ path, offered: offeredTools(parsed.tools), outputs: toolOutputs(parsed.input) })
+      const texts = strings(parsed)
+      requests.push({ path, offered: offeredTools(parsed.tools), outputs: toolOutputs(parsed.input), found: needles.filter((n) => texts.some((t) => t.includes(n))) })
       const id = `resp_${requests.length}`
       const call = nextCall(parsed.input)
       const item = call

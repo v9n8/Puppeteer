@@ -38,6 +38,7 @@ import { codeIndexTools } from './lib/code-index.mjs';
 import { disabledGroups, dropGroups, keepEnabled, sourcesOn } from './lib/feature-groups.mjs';
 import { liveGate, readFeatureRows, refusal } from './lib/feature-live.mjs';
 import { scanSkillWrites } from './lib/skill-scan.mjs';
+import { serverInstructions } from './lib/tool-access.mjs';
 import { proposeSkillWrites } from './lib/skill-proposals.mjs';
 
 const SERVER_INFO = { name: 'puppeteer', version: '0.1.0' };
@@ -862,6 +863,7 @@ function handle(msg) {
         protocolVersion: (params && params.protocolVersion) || DEFAULT_PROTOCOL,
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
+        ...serverInstructions(params && params.clientInfo),
       });
       return;
     case 'notifications/initialized':

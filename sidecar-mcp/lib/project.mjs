@@ -68,10 +68,13 @@ export function fileTree({ subpath = '', maxDepth = 3, maxEntries = 400 } = {}) 
   return out;
 }
 
+// These tools run unasked, outside Codex's sandbox: a repo's own config must
+// not run a program here (core.fsmonitor is a command, as in code-index.mjs).
 function git(args) {
+  const cwd = projectRoot();
   try {
-    return execFileSync('git', args, {
-      cwd: projectRoot(),
+    return execFileSync('git', ['-c', 'core.fsmonitor=false', ...filterOverrides(cwd), ...args], {
+      cwd,
       encoding: 'utf8',
       timeout: 10000,
       maxBuffer: 4 * 1024 * 1024,
@@ -84,15 +87,52 @@ function git(args) {
   }
 }
 
+// A clean / process filter (`filter.<name>.*`, picked by `.gitattributes`) is a
+// command too, so each driver the repo's config defines is blanked. Only the
+// user's own (system, global, `-c`) ones stay, e.g. git-lfs. Reading config
+// runs nothing. The name is the repo's data: `-c` splits at the first `=`, so
+// a name holding one could not be blanked and the call is refused.
+function filterOverrides(cwd) {
+  let listed;
+  try {
+    listed = execFileSync('git', ['config', '--show-scope', '--null', '--name-only', '--get-regexp', '^filter\\..*\\.(clean|smudge|process)$'], {
+      cwd,
+      encoding: 'utf8',
+      timeout: 10000,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+  } catch (e) {
+    if (e && e.status === 1) return []; // no filter configured
+    throw e;
+  }
+  const parts = listed.split('\0');
+  const names = new Set();
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    if (['system', 'global', 'command'].includes(parts[i])) continue;
+    names.add(parts[i + 1].replace(/^filter\./, '').replace(/\.[^.]+$/, ''));
+  }
+  return [...names].flatMap((name) => {
+    if (name.includes('=')) throw new Error(`the repo configures a filter named ${JSON.stringify(name)}, which cannot be turned off`);
+    // A required filter that did not run would fail the command.
+    return ['clean=', 'process=', 'smudge=', 'required=false'].flatMap((kv) => ['-c', `filter.${name}.${kv}`]);
+  });
+}
+
 export function gitStatus() {
   const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']);
-  const status = git(['status', '--short', '--branch']);
-  const lastCommits = git(['log', '-5', '--oneline', '--no-decorate']);
+  // Checking a submodule's work tree runs git in it, under its own config and
+  // filters, which the overrides above do not reach. Its new commits still show.
+  const status = git(['status', '--short', '--branch', '--ignore-submodules=dirty']);
+  // `log.showSignature` would run `gpg.program`.
+  const lastCommits = git(['log', '-5', '--oneline', '--no-decorate', '--no-show-signature']);
   return `Branch: ${branch}\n\n## git status\n${status || '(clean)'}\n\n## recent commits\n${lastCommits || '(none)'}`;
 }
 
 export function gitDiff({ staged = false, stat = false, maxChars = 12000 } = {}) {
-  const args = ['diff'];
+  // An external diff driver and a textconv filter are commands too; submodules
+  // as in gitStatus.
+  const args = ['diff', '--no-ext-diff', '--no-textconv', '--ignore-submodules=dirty'];
   if (staged) args.push('--cached');
   if (stat) args.push('--stat');
   let out = git(args);

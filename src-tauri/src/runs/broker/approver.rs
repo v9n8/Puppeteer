@@ -333,4 +333,26 @@ mod tests {
             assert!(!asks_skipped(mode), "{mode}");
         }
     }
+
+    /// A live Codex session's mode switch reaches the broker: out of Bypass a
+    /// `gh` write asks again, back in Bypass it does not.
+    #[test]
+    fn a_live_mode_switch_moves_the_ask_with_it() {
+        use crate::runs::{new_broker_runs, set_broker_mode, BrokerRunCtx, BrokerRunGuard};
+        let runs = new_broker_runs();
+        let ctx = BrokerRunCtx { permission_mode: "bypassPermissions".into(), ..Default::default() };
+        let _guard = BrokerRunGuard::register(runs.clone(), "ap-switch".into(), ctx);
+        let mode = || runs.lock().unwrap()["ap-switch"].permission_mode.clone();
+        assert!(asks_skipped(&mode()));
+        for to in ["auto", "default", "acceptEdits", "plan"] {
+            set_broker_mode(&runs, "ap-switch", "bypassPermissions");
+            set_broker_mode(&runs, "ap-switch", to);
+            assert!(!asks_skipped(&mode()), "{to}");
+        }
+        set_broker_mode(&runs, "ap-switch", "bypassPermissions");
+        assert!(asks_skipped(&mode()));
+        // An ended run is not brought back.
+        set_broker_mode(&runs, "ap-gone", "bypassPermissions");
+        assert!(!runs.lock().unwrap().contains_key("ap-gone"));
+    }
 }

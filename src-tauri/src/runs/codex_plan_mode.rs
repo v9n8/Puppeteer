@@ -19,10 +19,12 @@
 //!   (`codex_plan_approve`), so a message sent before the sidecar's report does
 //!   not switch the session back to Plan.
 //! * The sidecar reports the mode in force (`_puppeteer_mode_changed`: after an
-//!   Approve, or a refused switch); [`on_mode_changed`] puts it in the store and
-//!   tells every window (`run:mode_applied`), so a later resume uses it. A
-//!   report that only confirms the Approve's Manual is not stored again: a pick
-//!   made since then stays ([`reported`]).
+//!   Approve, or a refused switch); [`on_mode_changed`] hands it to the broker
+//!   (`set_broker_mode`: a `gh` write asks unless it is Bypass), puts it in the
+//!   store and tells every window (`run:mode_applied`), so a later resume uses
+//!   it. A report that only confirms the Approve's Manual is not stored again:
+//!   a pick made since then stays ([`reported`]). A prompt line that leaves
+//!   Bypass moves the broker before it goes out ([`tighten_broker_before_prompt`]).
 //! * A collaboration mode overrides the thread's effort and instructions, so a
 //!   resumed thread gets `default` (ending codex's Plan template) only when its
 //!   last turn ran in Plan: [`spawned`] says so from the mode the thread last
@@ -186,6 +188,10 @@ pub fn on_mode_changed(app: &AppHandle, run_id: &str, v: &Value) {
     let Some(mode) = applied_mode(v) else {
         return;
     };
+    // The broker gates `gh` writes by the mode in force, the confirming report included.
+    if let Some(runs) = app.try_state::<crate::runs::BrokerRuns>() {
+        crate::runs::set_broker_mode(runs.inner(), run_id, mode);
+    }
     if !reported(run_id, mode) {
         return;
     }
@@ -196,6 +202,32 @@ pub fn on_mode_changed(app: &AppHandle, run_id: &str, v: &Value) {
         crate::remote::apply_run_meta(app, &store, &bus, run_id, None, None, Some(mode.to_string()));
     }
     let _ = app.emit("run:mode_applied", serde_json::json!({ "run_id": run_id, "mode": mode }));
+}
+
+/// The mode a Codex prompt line switches to, when it is not Bypass.
+fn leaves_bypass(line: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(line.trim_end()).ok()?;
+    applied_mode(&v).filter(|m| *m != "bypassPermissions").map(str::to_string)
+}
+
+/// Before a prompt line goes out: a line that switches the session to any mode
+/// but Bypass puts the broker in that mode now. Codex asks nothing for
+/// `puppeteer_github`, and the report [`on_mode_changed`] waits for is not
+/// ordered with the turn's first `gh` call (none at all when `turn/start` times
+/// out). Asking more is the safe side: a refused or failed switch reports the
+/// old mode back. Into Bypass still waits for the report.
+fn tighten_broker(runs: &crate::runs::BrokerRuns, run_id: &str, line: &str) {
+    if let Some(mode) = leaves_bypass(line) {
+        crate::runs::set_broker_mode(runs, run_id, &mode);
+    }
+}
+
+/// [`tighten_broker`] for the run's live session, at both places that write a prompt line.
+pub(crate) async fn tighten_broker_before_prompt(registry: &RunRegistry, run_id: &str, line: &str) {
+    let reg = registry.lock().await;
+    if let Some(guard) = reg.get(run_id).and_then(|h| h.broker_run.as_ref()) {
+        tighten_broker(&guard.runs, run_id, line);
+    }
 }
 
 #[cfg(test)]
@@ -273,6 +305,45 @@ mod tests {
         assert_eq!((selected("cpm-ran2"), ran("cpm-ran2")), (None, None), "deleted run");
     }
 
+    /// A prompt line that leaves Bypass moves the broker before it goes out;
+    /// one into Bypass, with no mode, or not one of the app's, does not.
+    #[test]
+    fn a_prompt_line_leaving_bypass_tightens_the_broker_at_once() {
+        use crate::runs::{new_broker_runs, BrokerRunCtx, BrokerRunGuard};
+        let runs = new_broker_runs();
+        let ctx = BrokerRunCtx { permission_mode: "bypassPermissions".into(), ..Default::default() };
+        let _guard = BrokerRunGuard::register(runs.clone(), "cpm-tighten".into(), ctx);
+        let mode = || runs.lock().unwrap()["cpm-tighten"].permission_mode.clone();
+        let line = |m: &str| format!("{}\n", serde_json::json!({ "type": "prompt", "text": "x", "images": [], "mode": m }));
+        for kept in [line("bypassPermissions"), line("yolo"), "{\"type\":\"prompt\",\"text\":\"x\"}\n".into(), "not json\n".into()] {
+            tighten_broker(&runs, "cpm-tighten", &kept);
+            assert_eq!(mode(), "bypassPermissions", "{kept}");
+        }
+        for to in ["auto", "default", "acceptEdits", "plan", "dontAsk"] {
+            crate::runs::set_broker_mode(&runs, "cpm-tighten", "bypassPermissions");
+            tighten_broker(&runs, "cpm-tighten", &line(to));
+            assert_eq!(mode(), to);
+        }
+        // Into Bypass waits for the sidecar's report.
+        tighten_broker(&runs, "cpm-tighten", &line("bypassPermissions"));
+        assert_eq!(mode(), "dontAsk");
+        tighten_broker(&runs, "cpm-gone", &line("auto"));
+        assert!(!runs.lock().unwrap().contains_key("cpm-gone"), "an ended run is not re-added");
+    }
+
+    /// Both prompt-line writes tighten the broker before the line reaches the sidecar.
+    #[test]
+    fn both_prompt_writes_tighten_the_broker_first() {
+        let send = include_str!("../commands/runs/send.rs").replace("\r\n", "\n");
+        let send = &send[send.find("pub(crate) async fn send_prompt(").unwrap()..];
+        let tighten = send.find("crate::runs::codex_plan_mode::tighten_broker_before_prompt(registry, run_id, &send_line).await;").unwrap();
+        assert!(tighten < send.find("write_run_stdin(registry, run_id, &send_line, FOLLOW_UP_REFUSED)").unwrap());
+        let queued = include_str!("queued_turn.rs").replace("\r\n", "\n");
+        let queued = &queued[queued.find("async fn hand_over(").unwrap()..];
+        let tighten = queued.find("crate::runs::codex_plan_mode::tighten_broker_before_prompt(registry, run_id, &line).await;").unwrap();
+        assert!(tighten < queued.find("input.send(line).await?").unwrap());
+    }
+
     /// A tracked Codex spawn's prompt line carries the selected mode; a
     /// Claude run's (never tracked) line stays as it was.
     #[tokio::test]
@@ -296,6 +367,11 @@ mod tests {
         let drain = concat!(include_str!("sidecar.rs"), include_str!("sidecar/drain_tick.rs"), include_str!("sidecar/drain_line.rs"), include_str!("sidecar/drain_result.rs"), include_str!("sidecar/drain_tail.rs")).replace("\r\n", "\n");
         assert!(drain.contains("result_should_close_stdin(v, live_bg_tasks, user_turn_ended_once)\n                                            && !super::codex_plan_mode::holds_open(&run_id, generation));"));
         assert!(drain.contains("(Some(v), \"_puppeteer_mode_changed\") => super::codex_plan_mode::on_mode_changed(&app, &run_id, v),"));
+        // Every mode report reaches the broker, before the confirming one returns early.
+        let own = include_str!("codex_plan_mode.rs").replace("\r\n", "\n");
+        let changed = &own[own.find("pub fn on_mode_changed(").unwrap()..];
+        let to_broker = changed.find("crate::runs::set_broker_mode(runs.inner(), run_id, mode);").unwrap();
+        assert!(to_broker < changed.find("if !reported(run_id, mode) {").unwrap());
         let runs = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs/trash_ops.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
         let inner = &runs[runs.find("pub(crate) async fn respond_permission_inner(").unwrap()..];
         let inner = &inner[..inner.find("\n}\n").unwrap()];

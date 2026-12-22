@@ -245,8 +245,10 @@ pub fn new_registry() -> RunRegistry {
 pub struct BrokerRunCtx {
     pub cwd: Option<String>,
     pub project_id: Option<String>,
-    /// The mode this run's process was started in; `bypassPermissions` lets an
-    /// `Ask` through without the modal (a `Deny` still denies).
+    /// The mode this run is in: the spawn's, then each mode a live Codex
+    /// session reports switching to ([`set_broker_mode`]); a mode other than
+    /// Bypass is set as soon as a prompt line asks for it. `bypassPermissions`
+    /// lets an `Ask` through without the modal (a `Deny` still denies).
     pub permission_mode: String,
     /// SHA-256 of the run's git proxy credential (`broker::proxy::creds`); the
     /// credential itself is only in the run's env, and dies with this entry.
@@ -286,6 +288,18 @@ impl BrokerRunGuard {
             map.insert(run_id.clone(), ctx);
         }
         Self { runs, run_id }
+    }
+}
+
+/// The live run `run_id` is now in `mode`. Codex asks no approval for the
+/// `puppeteer_github` server, so the broker's `Ask` is the only prompt a `gh`
+/// write gets: a session started in Bypass and switched to another mode must
+/// ask again. A run the broker does not know (ended) stays unknown.
+pub fn set_broker_mode(runs: &BrokerRuns, run_id: &str, mode: &str) {
+    if let Ok(mut map) = runs.lock() {
+        if let Some(ctx) = map.get_mut(run_id) {
+            ctx.permission_mode = mode.to_string();
+        }
     }
 }
 
