@@ -76,6 +76,11 @@ pub struct WarmKey {
     pub mcp: u64,
     /// [`spawn_env_of`] the spawn's command.
     pub spawn_env: u64,
+    /// [`context_for_key`](crate::runs::warm_context::context_for_key): the
+    /// instruction, rule, skill, settings and memory files the CLI read at
+    /// start. None (too many files, or a key that is never reused) never
+    /// matches.
+    pub context: Option<u64>,
     /// The resume has a style or language seed for the next prompt, which only
     /// a new process takes.
     pub reseed: bool,
@@ -111,6 +116,8 @@ pub fn compare(old: &WarmKey, new: &WarmKey) -> Fit {
         Some("mcp")
     } else if old.cwd != new.cwd {
         Some("cwd")
+    } else if old.context.is_none() || old.context != new.context {
+        Some("context files")
     } else if old.spawn_env != new.spawn_env {
         Some("spawn env")
     } else if new.reseed {
@@ -178,7 +185,8 @@ pub async fn enabled(db: &sqlx::SqlitePool) -> bool {
 
 /// Park instead of closing: a Claude user turn that ended well, where today's
 /// code closes the input (`closing`), not on a Stop, on a process spawned for
-/// a session somebody watches.
+/// a session somebody watches, whose key has a context (without one,
+/// `compare` never adopts it, so parking would only hold the process).
 pub fn wants_park(engine: &str, result: &Value, closing: bool, stopping: bool, unresolved_error: bool, key: Option<&WarmKey>) -> bool {
     let origin_less = matches!(result.get("origin"), None | Some(Value::Null));
     engine == "claude"
@@ -188,7 +196,7 @@ pub fn wants_park(engine: &str, result: &Value, closing: bool, stopping: bool, u
         && result.get("subtype").and_then(Value::as_str) == Some("success")
         && result.get("is_error").and_then(Value::as_bool) != Some(true)
         && !unresolved_error
-        && key.is_some_and(|k| k.eligible)
+        && key.is_some_and(|k| k.eligible && k.context.is_some())
 }
 
 struct Parked {

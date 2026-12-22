@@ -26,6 +26,7 @@ fn key() -> WarmKey {
         cwd: "/tmp/p1".into(),
         mcp: 1,
         spawn_env: 2,
+        context: Some(3),
         reseed: false,
     }
 }
@@ -95,11 +96,12 @@ fn park_decision_table() {
     let eligible = key();
     let unattended = WarmKey { eligible: crate::runs::precompact::is_interactive(None, true), ..key() };
     let worker = WarmKey { eligible: crate::runs::precompact::is_interactive(Some("worker"), false), ..key() };
+    let unbounded = WarmKey { context: None, ..key() };
     let origin = json!({ "type": "result", "subtype": "success", "origin": { "kind": "task-notification" } });
     let error = json!({ "type": "result", "subtype": "error_during_execution" });
     let is_error = json!({ "type": "result", "subtype": "success", "is_error": true });
     // (engine, result, closing, stopping, unresolved_error, key) → park
-    let rows: [(&str, &Value, bool, bool, bool, Option<&WarmKey>, bool); 12] = [
+    let rows: [(&str, &Value, bool, bool, bool, Option<&WarmKey>, bool); 13] = [
         ("claude", &success(), true, false, false, Some(&eligible), true),
         ("codex", &success(), true, false, false, Some(&eligible), false),
         ("claude", &origin, true, false, false, Some(&eligible), false),
@@ -111,6 +113,8 @@ fn park_decision_table() {
         ("claude", &success(), false, false, false, Some(&eligible), false),
         ("claude", &success(), true, false, false, Some(&unattended), false),
         ("claude", &success(), true, false, false, Some(&worker), false),
+        // No context (too many files): never adopted, so not held either.
+        ("claude", &success(), true, false, false, Some(&unbounded), false),
         ("claude", &success(), true, false, false, None, false),
         ("claude", &json!({ "type": "result", "subtype": "success" }), true, false, false, Some(&eligible), true),
     ];
@@ -141,7 +145,7 @@ fn compare_table() {
     let base = key();
     assert_eq!(compare(&base, &base), Fit::Reuse);
     assert_eq!(compare(&base, &WarmKey { claude_account: Some(" a1 ".into()), ..key() }), Fit::Reuse);
-    let rows: [(WarmKey, &str); 9] = [
+    let rows: [(WarmKey, &str); 11] = [
         (WarmKey { eligible: false, ..key() }, "not interactive"),
         (WarmKey { claude_account: Some("a2".into()), ..key() }, "account"),
         (WarmKey { model: None, ..key() }, "model cleared"),
@@ -149,6 +153,8 @@ fn compare_table() {
         (WarmKey { sdk_mode: "bypassPermissions".into(), ..key() }, "bypass"),
         (WarmKey { mcp: 9, ..key() }, "mcp"),
         (WarmKey { cwd: "/tmp/other".into(), ..key() }, "cwd"),
+        (WarmKey { context: Some(9), ..key() }, "context files"),
+        (WarmKey { context: None, ..key() }, "context files"),
         (WarmKey { spawn_env: 9, ..key() }, "spawn env"),
         (WarmKey { reseed: true, ..key() }, "style or language"),
     ];
@@ -157,6 +163,13 @@ fn compare_table() {
     }
     let bypass = WarmKey { sdk_mode: "bypassPermissions".into(), ..key() };
     assert_eq!(compare(&bypass, &key()), Fit::Respawn("bypass"));
+    // Too many files at the spawn and at the resume: still never reused.
+    let unbounded = WarmKey { context: None, ..key() };
+    assert_eq!(compare(&unbounded, &unbounded), Fit::Respawn("context files"));
+    assert_eq!(compare(&unbounded, &key()), Fit::Respawn("context files"));
+    // A key that is never reused has no context; it stops before it.
+    let unwatched = WarmKey { eligible: false, context: None, ..key() };
+    assert_eq!(compare(&unwatched, &unwatched), Fit::Respawn("not interactive"));
     // Model, effort and mode switch in place: only what changed is sent.
     let soft = |model: Option<&str>, effort: Option<&str>, mode: Option<&str>| {
         let owned = |v: Option<&str>| v.map(str::to_string);
@@ -209,8 +222,13 @@ fn spawn_env_change_respawns() {
 /// QĐ-11: a resume parks only a session somebody watches, as a start does.
 #[test]
 fn an_unattended_resume_is_not_eligible() {
-    let resume = include_str!("../commands/runs/resume.rs");
-    assert!(resume.contains("eligible: crate::runs::precompact::is_interactive(is_worker.then_some(\"worker\"), unattended),"));
+    let resume = include_str!("../commands/runs/resume.rs").replace("\r\n", "\n");
+    assert!(resume.contains("let eligible = crate::runs::precompact::is_interactive(is_worker.then_some(\"worker\"), unattended);"));
+    // That same value goes into the key and gates the context walk.
+    let key_literal = &resume[resume.find("let warm_key = crate::runs::warm_idle::WarmKey {").unwrap()..];
+    let key_literal = &key_literal[..key_literal.find("\n    };\n").unwrap()];
+    assert!(key_literal.contains("\n        eligible,\n"), "the key takes `eligible`");
+    assert!(resume.contains("context_for_key(db.inner(), eligible, &cwd, account_dir)"));
     let unattended = WarmKey { eligible: crate::runs::precompact::is_interactive(None, true), ..key() };
     assert!(!wants_park("claude", &success(), true, false, false, Some(&unattended)));
     assert_eq!(compare(&key(), &unattended), Fit::Respawn("not interactive"));
@@ -358,6 +376,7 @@ async fn every_trigger_closes_the_parked_process() {
         ("wi-k-mcp", Some(WarmKey { mcp: 7, ..key() })),
         ("wi-k-style", Some(WarmKey { reseed: true, ..key() })),
         ("wi-k-cwd", Some(WarmKey { cwd: "/elsewhere".into(), ..key() })),
+        ("wi-k-context", Some(WarmKey { context: Some(8), ..key() })),
     ];
     for (run_id, new_key) in triggers {
         let (generation, mut echo, _) = parked(&registry, run_id).await;

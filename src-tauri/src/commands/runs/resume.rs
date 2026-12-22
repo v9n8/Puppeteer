@@ -392,10 +392,18 @@ pub(crate) async fn resume_run_with(
     } else {
         Vec::new()
     };
+    // QĐ-11: a session a schedule or Remote Control started is not kept warm,
+    // whichever turn continues it.
+    let eligible = crate::runs::precompact::is_interactive(is_worker.then_some("worker"), unattended);
+    // Codex is never parked: no files to look at.
+    let context = if engine == "claude" {
+        let account_dir = claude_account.as_ref().map(|a| a.config_dir.as_str());
+        crate::runs::warm_context::context_for_key(db.inner(), eligible, &cwd, account_dir).await
+    } else {
+        None
+    };
     let warm_key = crate::runs::warm_idle::WarmKey {
-        // QĐ-11: a session a schedule or Remote Control started is not kept warm,
-        // whichever turn continues it.
-        eligible: crate::runs::precompact::is_interactive(is_worker.then_some("worker"), unattended),
+        eligible,
         claude_account: claude_account.as_ref().map(|a| a.id.clone()),
         model: model.clone(),
         effort: effort.clone(),
@@ -403,6 +411,7 @@ pub(crate) async fn resume_run_with(
         cwd: cwd.clone(),
         mcp: claude_mcp.as_ref().map_or(0, crate::runs::warm_idle::hash_json),
         spawn_env: 0,
+        context,
         reseed: claude_env.iter().any(|(k, _)| *k == crate::runs::claude_prompt::SEED_STYLE_ENV),
     };
     // The warm process of the session's last turn takes this resume when it

@@ -439,6 +439,11 @@ pub(crate) async fn start_run_inner(
             .stderr(std::process::Stdio::piped());
         detach_sidecar_process_group(&mut cmd);
         cmd.kill_on_drop(true);
+        // Before the spawn: a file edited after this is seen at the next resume,
+        // never missed (`warm_context`).
+        let warm_eligible = crate::runs::precompact::is_interactive(is_worker.then_some("worker"), payload.unattended);
+        let account_dir = claude_account.as_ref().map(|a| a.config_dir.as_str());
+        let warm_context = crate::runs::warm_context::context_for_key(db, warm_eligible, &cwd, account_dir).await;
 
         let mut child = cmd
             .spawn()
@@ -531,7 +536,7 @@ pub(crate) async fn start_run_inner(
         let generation = crate::runs::generation::next();
         // How it was spawned, for a warm reuse at the next resume (`warm_idle`).
         crate::runs::warm_idle::record_spawn(generation, crate::runs::warm_idle::WarmKey {
-            eligible: crate::runs::precompact::is_interactive(is_worker.then_some("worker"), payload.unattended),
+            eligible: warm_eligible,
             claude_account: claude_account.as_ref().map(|a| a.id.clone()),
             model: model.clone(),
             effort: effort.clone(),
@@ -539,6 +544,7 @@ pub(crate) async fn start_run_inner(
             cwd: cwd.clone(),
             mcp: warm_mcp,
             spawn_env: crate::runs::warm_idle::spawn_env_of(&cmd),
+            context: warm_context,
             reseed: false,
         });
         let handles = RunHandles {
