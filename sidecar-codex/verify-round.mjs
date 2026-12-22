@@ -1,9 +1,9 @@
 // Verify before done on Codex, the twin of the Claude sidecar's `Stop` hook
-// (sidecar/index.mjs verifyOnStopHooks). Codex has no hook the sidecar can
+// (sidecar/main.mjs verifyOnStopHooks). Codex has no hook the sidecar can
 // block a turn's end with, so when a user turn changed files and ran no check,
 // the sidecar holds that turn's `result` and starts one more turn on the same
 // thread with VERIFY_REASON (the verify round). The user turn then ends once,
-// after the verify round, with the usage of both rounds. index.mjs only bridges:
+// after the verify round, with the usage of both rounds. main.mjs only bridges:
 // its item, turn start and turn end paths call the object verifyRound returns.
 import { CHECK_COMMANDS, VERIFY_REASON, WRITE_COMMANDS } from './verify-patterns.mjs'
 
@@ -77,7 +77,7 @@ export function addUsage(a, b) {
 
 // The per-user-turn state. `env`: the broker's env (PUPPETEER_VERIFY_ON_STOP,
 // set by runs::verify_on_stop); `noTools`: a tool-less session never gets a
-// round; `note`: index.mjs's run-log line; `start(text)`: starts the verify round.
+// round; `note`: main.mjs's run-log line; `start(text)`: starts the verify round.
 export function verifyRound(env, noTools, note, start) {
   const enabled = env.PUPPETEER_VERIFY_ON_STOP === '1' && !noTools
   let turn = { edited: false, checked: false, slash: false }
@@ -124,7 +124,7 @@ export function verifyRound(env, noTools, note, start) {
       start(VERIFY_REASON)
       return true
     },
-    // The user turn is over, its result still pending (index.mjs turnEnded):
+    // The user turn is over, its result still pending (main.mjs turnEnded):
     // a Stop now means no verify round after it.
     stop() { stopped = true },
     // The verify round's turn/start was refused or timed out: the caller ends

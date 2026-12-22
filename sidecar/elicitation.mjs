@@ -127,7 +127,7 @@ const WITHDRAWN = Symbol('withdrawn')
 // waiter map (requestId → resolve): its stdin `permission_response` case answers
 // a request, and its input-close sweep declines an open one, as for canUseTool.
 // `closed` says no answer can arrive any more; stdin ending is what makes the
-// sidecar's own flag true during a session (read here so index.mjs, over the
+// sidecar's own flag true during a session (read here so main.mjs, over the
 // size cap, only needs the one wiring line). `mode` may be a getter: a live
 // session can change its mode (reconfigure.mjs).
 export function onElicitation(mode, pending, send, closed = () => process.stdin.readableEnded) {

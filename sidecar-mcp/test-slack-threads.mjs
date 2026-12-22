@@ -211,7 +211,7 @@ check(!['update', 'append', 'reorder', 'read_attachment'].some((s) => names.incl
 // The generic captures core is gone.
 check(!existsSync(join(HERE, 'lib/capture-tools.mjs')), 'lib/capture-tools.mjs removed');
 check(!/\bcaptures\b|capture_attachments/.test(readFileSync(join(HERE, 'lib/store.mjs'), 'utf8')), 'lib/store.mjs: no captures SQL left');
-check(!/captureTools|web_pages/.test(readFileSync(SERVER, 'utf8')), 'index.mjs: no capture / web page tools');
+check(!/captureTools|web_pages/.test(readFileSync(join(HERE, 'main.mjs'), 'utf8')), 'main.mjs: no capture / web page tools');
 
 // ---- Slack threads ----------------------------------------------------------------
 

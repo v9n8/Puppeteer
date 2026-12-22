@@ -112,7 +112,7 @@ await check('write error: no exit, the hard limit still ends it', () => {
   exit(1)
   out.flush(Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }))
   assert.deepEqual(exits, [])
-  assert.equal(out.listenerCount('error'), 0, 'no error listener: index.mjs owns EPIPE')
+  assert.equal(out.listenerCount('error'), 0, 'no error listener: main.mjs owns EPIPE')
   fire()
   assert.deepEqual(exits, [1])
 })

@@ -7,6 +7,10 @@
  * Files already over the cap may receive small bridging lines (an import, a
  * registration, a call into a new module), so up to GROWTH_SLACK bytes of
  * growth is allowed; anything bigger belongs in a new module beside the file.
+ * A file moved to a new name keeps its old size as the base: a rename, or a
+ * copy whose source was cut down to a shim (an entry that must keep its name
+ * and now only imports the moved code). One source backs one copy; any other
+ * copy, and a copy whose source stays or is gone, is new code.
  *
  * Sizes are compared against a base commit: BASE_SHA (set by CI), else the
  * merge-base with origin/main, else with main. On main itself (base == HEAD)
@@ -24,6 +28,8 @@ import { fileURLToPath } from 'node:url'
 
 export const SIZE_CAP = 48_000
 export const GROWTH_SLACK = 256
+// Largest source left behind by a move: an entry with a comment and an import.
+export const SHIM_MAX = 1_024
 
 const SCOPE_DIRS = /^(src\/|src-tauri\/src\/|sidecar[^/]*\/|relay\/|remote-e2e\/|scripts\/)/
 const SCOPE_EXTS = /\.(rs|ts|vue|mjs|js)$/
@@ -95,18 +101,22 @@ export function findBase(root) {
 }
 
 /**
- * `[{ path, oldPath }]` for files added, modified or renamed since base, plus
- * untracked ones, kept by `keep` (this gate's scope unless a caller passes its own).
+ * `[{ path, oldPath, copied, score }]` for files added, modified, renamed or
+ * copied since base, plus untracked ones, kept by `keep` (this gate's scope
+ * unless a caller passes its own). `copied`: git found `path` as a copy of
+ * `oldPath`; `score`: git's similarity for a rename or copy (0-100).
  */
 export function changedFiles(root, base, keep = inScope) {
-  const out = git(['diff', '-z', '--name-status', '-M', '--diff-filter=AMR', base], root) ?? ''
+  // -l0: past diff.renameLimit git silently drops inexact detection, and -C
+  // raises the count enough for a wide range (~2 000 files) to get there.
+  const out = git(['diff', '-z', '--name-status', '-M', '-C', '-l0', '--diff-filter=AMRC', base], root) ?? ''
   const parts = out.split('\0').filter(Boolean)
   const files = []
   for (let i = 0; i < parts.length; ) {
     const status = parts[i++]
-    if (status.startsWith('R')) {
+    if (status.startsWith('R') || status.startsWith('C')) {
       const oldPath = parts[i++]
-      files.push({ path: parts[i++], oldPath })
+      files.push({ path: parts[i++], oldPath, copied: status.startsWith('C'), score: Number(status.slice(1)) })
     } else {
       const path = parts[i++]
       files.push({ path, oldPath: path })
@@ -115,6 +125,46 @@ export function changedFiles(root, base, keep = inScope) {
   const untracked = git(['ls-files', '-z', '--others', '--exclude-standard'], root) ?? ''
   for (const path of untracked.split('\0').filter(Boolean)) files.push({ path, oldPath: null })
   return files.filter((f) => keep(f.path))
+}
+
+/**
+ * The base path each changed file is measured against (`from`; null = a new
+ * file) and, for a copy that is not a move, `why`. A rename keeps its old
+ * path. A copy keeps it only when the source is still there, cut down to a
+ * shim, and it is the source's best copy: one moved body has one new home.
+ * Best = highest git score, then biggest, then first path, so renaming a
+ * file never changes which copy that is.
+ * `sizeNow(path)`: the file's size now, null when it is gone.
+ */
+export function measureFrom(files, sizeNow) {
+  const isShimNow = (path) => {
+    const size = sizeNow(path)
+    return size !== null && size <= SHIM_MAX
+  }
+  const best = new Map()
+  const better = (a, b) => (a.score ?? 0) - (b.score ?? 0) || (sizeNow(a.path) ?? 0) - (sizeNow(b.path) ?? 0) || (a.path < b.path ? 1 : -1)
+  for (const f of files) {
+    if (!f.copied || !isShimNow(f.oldPath)) continue
+    const held = best.get(f.oldPath)
+    if (!held || better(f, held) > 0) best.set(f.oldPath, f)
+  }
+  return files.map((f) => {
+    if (!f.copied) return { ...f, from: f.oldPath }
+    if (!isShimNow(f.oldPath)) {
+      return { ...f, from: null, why: `copy of ${f.oldPath}, which is gone or was not cut down to a shim (≤ ${SHIM_MAX} B)` }
+    }
+    if (best.get(f.oldPath) !== f) return { ...f, from: null, why: `another copy of ${f.oldPath}, whose old size counts for its closest copy only` }
+    return { ...f, from: f.oldPath }
+  })
+}
+
+/** Size of the file at `path` now, CRLF as LF; null when it cannot be read. */
+function sizeNow(root, path) {
+  try {
+    return storedSize(readFileSync(join(root, path)))
+  } catch {
+    return null
+  }
 }
 
 function sizeAt(root, base, path) {
@@ -141,15 +191,11 @@ function main() {
 
   const files = changedFiles(root, base)
   const blocked = []
-  for (const { path, oldPath } of files) {
-    let after
-    try {
-      after = storedSize(readFileSync(join(root, path)))
-    } catch {
-      continue // listed by git but gone from disk: nothing to measure
-    }
-    const before = sizeAt(root, base, oldPath)
-    if (verdict({ before, after }).blocked) blocked.push({ path, before, after })
+  for (const { path, from, why } of measureFrom(files, (p) => sizeNow(root, p))) {
+    const after = sizeNow(root, path)
+    if (after === null) continue // listed by git but gone from disk: nothing to measure
+    const before = sizeAt(root, base, from)
+    if (verdict({ before, after }).blocked) blocked.push({ path, before, after, why })
   }
 
   const short = base.slice(0, 8)
@@ -158,13 +204,13 @@ function main() {
     return 0
   }
   console.error(`file-growth: ${blocked.length} files over ${SIZE_CAP} B grew more than ${GROWTH_SLACK} B since ${short}\n`)
-  for (const { path, before, after } of blocked) {
-    console.error(`  ${path}: ${before} B → ${after} B (+${after - before} B)`)
+  for (const { path, before, after, why } of blocked) {
+    console.error(`  ${path}: ${before} B → ${after} B (+${after - before} B)${why ? `\n    measured as new: ${why}` : ''}`)
     // An annotation shows the reason in the PR checks, where the skipped test jobs hide it.
     if (process.env.GITHUB_ACTIONS === 'true') {
       const file = path.replace(/[%\r\n:,]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)
       const fix = isLocaleJson(path) ? 'move new strings to a new locale file beside it' : 'move new code to a module beside it'
-      console.log(`::error file=${file}::${before} B → ${after} B (+${after - before} B); over ${SIZE_CAP} B, ${fix}`)
+      console.log(`::error file=${file}::${before} B → ${after} B (+${after - before} B); over ${SIZE_CAP} B, ${fix}${why ? `; measured as new: ${why}` : ''}`)
     }
   }
   if (blocked.some((f) => !isLocaleJson(f.path))) {

@@ -4,7 +4,7 @@
 // CLI runs it. Only the ceiling: a floor would hang on the `[kind]` the agent
 // writes itself, which is easy to get wrong.
 //
-// The broker turns this on with PUPPETEER_ROUTING_CEILING=1 (index.mjs), never
+// The broker turns this on with PUPPETEER_ROUTING_CEILING=1 (main.mjs), never
 // for a side task (noTools). Each lowered call is reported as
 //   { "type": "_puppeteer_routing_clamp", tool_use_id, from, to }
 // for the app's routing record: the stream's `tool_use` still shows the input

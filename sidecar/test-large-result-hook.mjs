@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Tests of the large MCP result hook (large-result-hook.mjs) and of its wiring
-// in index.mjs. No CLI, no network: the wiring runs the sidecar on the mock SDK
+// in main.mjs. No CLI, no network: the wiring runs the sidecar on the mock SDK
 // (test-fixtures/mock-sdk.mjs, scenario `max-turns`), which echoes the options.
 //
 // Run: node test-large-result-hook.mjs   (from the sidecar/ dir)
@@ -161,7 +161,7 @@ const tests = {
     })
   },
 
-  // index.mjs: the hook is there only with the limit, and never for a side task.
+  // main.mjs: the hook is there only with the limit, and never for a side task.
   async 'the sidecar adds the hook only when the broker sets the limit'() {
     const env = { PUPPETEER_PROJECT_PATH: here, PUPPETEER_RUN_ID: 'r1' }
     const postMatchers = (options) => (options.hooks?.PostToolUse ?? []).map((m) => m.matcher)

@@ -19,7 +19,7 @@ const versions = [
 
 // Any quoted string in the sidecar that is a client method of some version is a
 // call it makes (methods are also picked at run time, as with thread/fork).
-const source = ['index.mjs', 'slash.mjs', 'slash-catalog.mjs', 'codex-config.mjs', 'bg-terminals.mjs'].map((f) => readFileSync(join(here, f), 'utf8')).join('\n')
+const source = ['main.mjs', 'slash.mjs', 'slash-catalog.mjs', 'codex-config.mjs', 'bg-terminals.mjs'].map((f) => readFileSync(join(here, f), 'utf8')).join('\n')
 const literals = new Set([...source.matchAll(/'([A-Za-z]+(?:\/[A-Za-z_]+)*)'/g)].map((m) => m[1]))
 const allRequests = new Set(versions.flatMap((v) => v.clientRequests))
 const allNotifications = new Set(versions.flatMap((v) => v.clientNotifications))
@@ -31,7 +31,7 @@ const failures = []
 for (const m of ['initialize', 'thread/start', 'thread/resume', 'thread/fork', 'turn/start', 'thread/rollback', 'thread/revert', 'thread/compact/start', 'review/start']) {
   if (!requests.includes(m)) failures.push(`the sidecar does not call ${m}`)
 }
-if (!notifications.includes('initialized')) failures.push('index.mjs does not send initialized')
+if (!notifications.includes('initialized')) failures.push('main.mjs does not send initialized')
 
 for (const v of versions) {
   const has = new Set([...v.clientRequests, ...v.clientNotifications])

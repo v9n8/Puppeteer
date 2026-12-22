@@ -5,7 +5,7 @@
 // the turn's answer and offered nothing to click. The log line instead keeps
 // the text and carries the questions as `async_question`, so the frontend can
 // draw a card; the reply is an ordinary user message (steer or follow-up).
-// index.mjs only bridges: emitItem spreads `agentMessageMeta(item)` into the
+// main.mjs only bridges: emitItem spreads `agentMessageMeta(item)` into the
 // assistant message.
 
 const labels = (options) =>

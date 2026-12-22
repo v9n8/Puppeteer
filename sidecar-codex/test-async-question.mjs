@@ -3,7 +3,7 @@
 // `phase: "final_answer"` (codex-cli 0.179.0 schema and rollout). The sidecar
 // writes one assistant text line carrying `async_question` and no phase, so it
 // is never shown as the turn's answer; one it cannot read stays plain text.
-// Ordinary messages keep their phase. async-question.mjs, through index.mjs.
+// Ordinary messages keep their phase. async-question.mjs, through main.mjs.
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'

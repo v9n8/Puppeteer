@@ -1,7 +1,7 @@
 // The `/` list of a Codex run: the built-ins of slash.mjs, the skills of
 // skills/list, the plugins of plugin/list and the custom prompts
 // (codex-prompts.mjs), each with its source for the palette's marks.
-// index.mjs puts it on system.init; a list not ready by then, and every
+// main.mjs puts it on system.init; a list not ready by then, and every
 // refresh the palette asks for (stdin {type:"slash_refresh"}), follows as
 // {type:"system",subtype:"slash_commands",slash_commands,slash_command_meta}.
 //
@@ -49,7 +49,7 @@ function parsePlugins(result) {
 }
 
 /**
- * `request(method, params)` resolves to the app-server's reply (as index.mjs's).
+ * `request(method, params)` resolves to the app-server's reply (as main.mjs's).
  * `pluginsOff`: the run turns plugins off, so none is listed (it could not run).
  * `timeoutMs` bounds each list call; `initWaitMs` how long start() holds init.
  */
@@ -150,7 +150,7 @@ export function createSlashCatalog({ request, caps, cwd, codexHome, globalCodexH
     return skill ? { text: `$${skill.name}${call.rest ? ` ${call.rest}` : ''}`, skill: { type: 'skill', name: skill.name, path: skill.path } } : { text }
   }
 
-  /** A stdin command index.mjs does not handle itself. */
+  /** A stdin command main.mjs does not handle itself. */
   function handle(cmd) {
     if (cmd?.type === 'slash_refresh') refresh()
   }
@@ -162,7 +162,7 @@ export function createSlashCatalog({ request, caps, cwd, codexHome, globalCodexH
 const NO_SLASH = { start: async () => {}, commands: () => ({}), resolve: async (text) => ({ text }), handle: () => {} }
 
 /**
- * The catalog of index.mjs's session: `args` are the codex args (plugins off?),
+ * The catalog of main.mjs's session: `args` are the codex args (plugins off?),
  * `note` / `out` its log and stdout. Bounds scale with the RPC timeouts (tests).
  */
 export function slashCatalogFor({ noTools, cwd, args, request, note, out, env = process.env }) {

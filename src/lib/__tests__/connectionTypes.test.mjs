@@ -57,12 +57,12 @@ const EVIDENCE = {
     gitlab: [['src-tauri/src/commands/github.rs', 'FROM gitlab_accounts WHERE id']],
   },
   mcpGitAccounts: {
-    github: [['sidecar-mcp/index.mjs', 'git_accounts_list'], ['sidecar-mcp/lib/store.mjs', "'github_accounts'"]],
-    gitlab: [['sidecar-mcp/index.mjs', 'git_accounts_list'], ['sidecar-mcp/lib/store.mjs', "'gitlab_accounts'"]],
+    github: [['sidecar-mcp/main.mjs', 'git_accounts_list'], ['sidecar-mcp/lib/store.mjs', "'github_accounts'"]],
+    gitlab: [['sidecar-mcp/main.mjs', 'git_accounts_list'], ['sidecar-mcp/lib/store.mjs', "'gitlab_accounts'"]],
   },
   mcpCloudAccounts: {
-    aws: [['sidecar-mcp/index.mjs', 'cloud_accounts_list'], ['sidecar-mcp/lib/store.mjs', "'aws_accounts'"]],
-    azure: [['sidecar-mcp/index.mjs', 'cloud_accounts_list'], ['sidecar-mcp/lib/store.mjs', "'azure_accounts'"]],
+    aws: [['sidecar-mcp/main.mjs', 'cloud_accounts_list'], ['sidecar-mcp/lib/store.mjs', "'aws_accounts'"]],
+    azure: [['sidecar-mcp/main.mjs', 'cloud_accounts_list'], ['sidecar-mcp/lib/store.mjs', "'azure_accounts'"]],
   },
   googleMcp: {
     google: [['src-tauri/src/runs/broker/proxy/google.rs', 'FROM google_accounts']],

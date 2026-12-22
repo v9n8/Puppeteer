@@ -2,7 +2,7 @@
 // sends it: the app reads a worker's `Verification:` line from there for both
 // engines (`runs/routing/record.rs`, `TurnEnded`) and retries a FAIL. Only the
 // session's own thread counts: a sub-agent's message is not this turn's reply.
-// index.mjs only bridges: its item/completed path notes, endTurn takes it.
+// main.mjs only bridges: its item/completed path notes, endTurn takes it.
 export function createTurnReply() {
   let text = ''
   return {

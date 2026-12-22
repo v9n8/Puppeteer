@@ -1,4 +1,4 @@
-// Codex token-usage breakdowns, shared by the main turn's usage (index.mjs)
+// Codex token-usage breakdowns, shared by the main turn's usage (main.mjs)
 // and the sub-agents' (agent-usage.mjs).
 
 // A codex TokenUsageBreakdown as { input, cached, output }, or null when it has

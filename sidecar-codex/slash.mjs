@@ -1,7 +1,7 @@
 // Claude-style slash commands on Codex. The app-server has its own calls for
 // `/compact` and `/review`; sent to turn/start, the model would only read the
 // words. Each call starts a turn of its own, which ends on turn/completed like
-// any other, so index.mjs runs it in place of turn/start and changes nothing else.
+// any other, so main.mjs runs it in place of turn/start and changes nothing else.
 import { codexCaps, unknownMethod } from './codex-caps.mjs'
 
 // Claude commands Codex has no app-server call for (kept in step with
@@ -14,7 +14,7 @@ const UNSUPPORTED = new Set(['init', 'clear'])
 //   { notice }                        nothing to call: say so, start no turn
 // Only the exact lower-case word counts, so a path or a sentence stays a prompt.
 // `policyPerTurn`: the thread does not hold this run's permission mode, only
-// turn/start carries it (index.mjs policyOnEveryTurn).
+// turn/start carries it (main.mjs policyOnEveryTurn).
 export function slashCall(text, threadId, caps = codexCaps(process.env.PUPPETEER_CODEX_VERSION), policyPerTurn = false) {
   const m = /^\/([a-z-]+)(?:\s+([\s\S]*))?$/.exec(String(text ?? '').trim())
   if (!m) return null

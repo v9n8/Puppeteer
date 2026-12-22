@@ -1,5 +1,5 @@
 // The real SDK, with one more MCP server than Puppeteer passed. `query()` adds
-// stdio server `x` (tool `create`) AFTER index.mjs built the options and
+// stdio server `x` (tool `create`) AFTER main.mjs built the options and
 // applyMcpLockdown took the passed names: the CLI loads `x` like a passed
 // server, but the guard does not trust it, as with a server the CLI starts
 // although Puppeteer did not pass it. Its log dir is GUARD_TEST_MCP_DIR.

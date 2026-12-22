@@ -66,7 +66,7 @@ export function createCommandOutput({
   return { note }
 }
 
-// The sidecar's one instance, made on first use; index.mjs passes its `out`.
+// The sidecar's one instance, made on first use; main.mjs passes its `out`.
 let live
 export function noteCommandOutput(msg, ownThread, send) {
   live ??= createCommandOutput({ send })

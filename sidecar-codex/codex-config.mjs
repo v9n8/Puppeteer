@@ -79,7 +79,7 @@ export async function writableRoots(sandbox, { env, noTools, cwd, request, note 
 export const rootsConfig = (roots) => (roots.length ? { config: { sandbox_workspace_write: { writable_roots: roots } } } : {})
 
 // Map the thread/start `sandbox` string onto the turn/start `sandboxPolicy`
-// object shape, used only when the policy goes on every turn (index.mjs
+// object shape, used only when the policy goes on every turn (main.mjs
 // policyOnEveryTurn). Only `type` is set, plus the writable roots when there
 // are any, so the other fields take the app-server defaults (no network).
 export function sandboxPolicyObject(sandbox, roots = []) {

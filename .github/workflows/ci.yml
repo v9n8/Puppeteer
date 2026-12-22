@@ -202,17 +202,18 @@ jobs:
           run sidecar test-guard-cli.mjs
           run sidecar test-reconfigure.mjs
           run sidecar test-fatal-exit.mjs
+          run sidecar test-compile-cache.mjs
           # Pure (no codex binary): how the sidecar picks the command that starts codex.
           run sidecar-codex test-codex-launch.mjs
           # The Codex MCP guard against a real codex: CI installs none, so only its
           # pure cases run (CLI lookup on every OS, the CODEX_HOME seal), then `skipped`.
           run sidecar-codex test-guard-cli.mjs
           # The fixtures are .mjs; codex-launch.mjs runs them with node on every OS.
-          for t in always-allow bg-terminals codex-entry compact-limit context-usage current-state deny effort exit-signal extra-roots fork framing-seed import-session items keychain-rules max-turns model-fallback mcp-approval-mode mcp-permission-key mcp-unmanaged \
+          for t in always-allow bg-terminals codex-entry compact-limit compile-cache context-usage current-state deny effort exit-signal extra-roots fork framing-seed import-session items keychain-rules max-turns model-fallback mcp-approval-mode mcp-permission-key mcp-unmanaged \
                    no-persist no-tools-fail-closed no-tools overload-retry plan-approval protocol-methods queue rewind rpc-timeout sandbox-policy slash slash-catalog steer stdin-eof-midturn style sub-agents turn-outcome turn-summary usage user-input verify-on-stop verify-round limit-reset utf8-framing deny-then-allow command-output github-broker github-git mcp-tool-approvals collab-input turn-reply async-question agent-usage not-logged-in stdout-flow exit-drain; do
             run sidecar-codex "test-$t.mjs"
           done
-          for t in code-index context-budget dev-server-holders dev-servers feature-groups feature-live file-tree git-tools google-server item-links mcp-propose notes-fields projects rule-proposals schedules secure-delete session-history session-tools skill-proposals skill-scan skills slack-threads thread-sources tool-access transcript wal; do
+          for t in code-index compile-cache context-budget dev-server-holders dev-servers feature-groups feature-live file-tree git-tools google-server item-links mcp-propose notes-fields projects rule-proposals schedules secure-delete session-history session-tools skill-proposals skill-scan skills slack-threads thread-sources tool-access transcript wal; do
             run sidecar-mcp "test-$t.mjs"
           done
 

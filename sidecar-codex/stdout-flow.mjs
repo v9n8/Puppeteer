@@ -6,7 +6,7 @@
 // nothing stays queued, and every path below falls back to today's behaviour.
 // The sidecars ship as separate packages, so this does not import
 // sidecar-proxy/exit-after-drain.mjs; it also must not add an 'error' listener
-// (index.mjs decides what an EPIPE means) and needs a hard limit.
+// (main.mjs decides what an EPIPE means) and needs a hard limit.
 
 export const TOOL_OUTPUT_MAX_CHARS = 30_000
 export const EXIT_HARD_TIMEOUT_MS = 5_000
@@ -90,7 +90,7 @@ export function createStdoutFlow({
   // queues `_puppeteer_closed` and calls again; exiting on the first callback
   // would drop that line. The code is the one of the call marked `final` (made
   // after `_puppeteer_closed`), whichever order the calls come in. A write
-  // error does not exit: the EPIPE handler in index.mjs or the hard limit decides.
+  // error does not exit: the EPIPE handler in main.mjs or the hard limit decides.
   function exitAfterDrain(code, final) {
     const my = ++seq
     if (final) finalCode = code

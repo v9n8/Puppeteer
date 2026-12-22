@@ -3,7 +3,7 @@
 //
 //   FATAL_PAD   — first writes one `{"type":"_test_pad"}` line this many chars
 //                 long (more than a pipe buffer holds when the reader is slow).
-//   FATAL_KIND  — exception | rejection | both: once index.mjs installed its
+//   FATAL_KIND  — exception | rejection | both: once main.mjs installed its
 //                 handlers and FATAL_DELAY_MS passed, fail that way. Each error's
 //                 message is FATAL_SIZE chars (default 1 MB) ending in `<kind>-END`.
 

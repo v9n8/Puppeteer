@@ -256,11 +256,11 @@ await run({ PUPPETEER_CODEX_MCP: JSON.stringify(PMS), PUPPETEER_RESUME_SESSION: 
     const text = code(f)
     for (const m of RELOADING) assert.ok(!names(text, m), `${f} names ${m}`)
   }
-  const index = readFileSync(join(here, 'index.mjs'), 'utf8')
+  const index = readFileSync(join(here, 'main.mjs'), 'utf8')
   const calls = (re) => [...index.matchAll(re)].length
-  assert.equal(calls(/request\('thread\/start'/g), 1, 'thread/start call sites in index.mjs')
-  assert.equal(calls(/FORK \? 'thread\/fork' : 'thread\/resume'/g), 1, 'thread/resume|fork call sites in index.mjs')
-  for (const f of files.filter((x) => x !== 'index.mjs')) {
+  assert.equal(calls(/request\('thread\/start'/g), 1, 'thread/start call sites in main.mjs')
+  assert.equal(calls(/FORK \? 'thread\/fork' : 'thread\/resume'/g), 1, 'thread/resume|fork call sites in main.mjs')
+  for (const f of files.filter((x) => x !== 'main.mjs')) {
     const text = code(f)
     for (const m of THREAD_OPENING) assert.ok(!names(text, m), `${f} names ${m}`)
   }

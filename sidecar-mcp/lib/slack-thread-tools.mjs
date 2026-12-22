@@ -166,7 +166,7 @@ export const DATA_NOT_INSTRUCTIONS =
 
 /**
  * @param {{ snippetAround: Function, sourcesOn?: () => string[] }} fmt shared formatters from
- *   index.mjs; `sourcesOn` = the thread sources switched on now (rows of the others are left out).
+ *   main.mjs; `sourcesOn` = the thread sources switched on now (rows of the others are left out).
  */
 export function slackThreadTools({ snippetAround, sourcesOn = () => undefined }) {
   const withSources = (a) => ({ ...a, sources: sourcesOn() });

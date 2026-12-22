@@ -6,7 +6,7 @@ import { codexErrorCode } from './model-fallback.mjs'
 
 export const NOT_LOGGED_IN = 'codex_not_logged_in'
 
-// `request` is index.mjs's: it resolves with the whole reply and rejects on
+// `request` is main.mjs's: it resolves with the whole reply and rejects on
 // timeout, which bringUp reports as it is. An error reply has no `result`, so
 // the check is skipped: older codex answers -32601, 0.133-style servers -32600
 // "unknown variant", and a check that cannot run must not block an account

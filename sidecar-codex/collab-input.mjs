@@ -28,7 +28,7 @@ function collabDescription(item) {
 
 // A spawn made by a sub-agent's thread is not the main agent's: its card
 // stays, `nested` tells the recorder to skip it. The item is foreign when its
-// notification names another thread (as `ownThread` in index.mjs) or, for a
+// notification names another thread (as `ownThread` in main.mjs) or, for a
 // v1 collab call, when its `senderThreadId` is not the session's thread.
 export function markForeign(params, sessionThread) {
   const item = params.item

@@ -45,7 +45,7 @@ const thinkingOn = (model) => [model, live.fallbackModel].every((m) => supportsA
 export function planReconfigure(cmd) {
   const given = (k) => typeof cmd[k] === 'string' && cmd[k] !== ''
   // Spawned on the fallback model, the session has none; a new process on
-  // another model would get it (index.mjs), and a live CLI cannot take one.
+  // another model would get it (main.mjs), and a live CLI cannot take one.
   const envFallback = process.env.PUPPETEER_FALLBACK_MODEL
   if (given('model') && !live.fallbackModel && envFallback && cmd.model !== envFallback) {
     return { refused: 'the fallback model needs a new process' }
@@ -55,7 +55,7 @@ export function planReconfigure(cmd) {
   const name = target || 'the default model'
   if (given('effort') && !levels.includes(cmd.effort)) return { refused: `effort ${cmd.effort} is not available on ${name}` }
   const asked = given('effort') ? cmd.effort : live.effort
-  // The spawn's filter (index.mjs): a level the model cannot take is left out.
+  // The spawn's filter (main.mjs): a level the model cannot take is left out.
   const effort = asked && levels.includes(asked) ? asked : undefined
   if (live.appliedEffort && !effort) return { refused: `effort ${live.appliedEffort} is not available on ${name}` }
   // A new process leaves the fallback out when it equals the model.

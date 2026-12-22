@@ -6,7 +6,7 @@
 // open-source agent app (Apache-2.0); this code is written for Puppeteer.
 //
 // Off unless the broker sets PUPPETEER_MCP_RESULT_LIMIT (characters), and never
-// for a side task (noTools): index.mjs. Only MCP tools: the CLI's own tools
+// for a side task (noTools): main.mjs. Only MCP tools: the CLI's own tools
 // (Bash, Read, …) keep their output as it is, since the CLI relies on it.
 //
 // The files go to the run's `mcp-results/` folder, which the app names in

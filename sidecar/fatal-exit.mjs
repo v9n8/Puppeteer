@@ -8,7 +8,7 @@
 // immediate, as before.
 // Same technique as exitAfterDrain in sidecar-codex/stdout-flow.mjs, copied:
 // the sidecars ship as separate packages, so runtime code does not import
-// across them. Like it, this adds no 'error' listener (index.mjs decides what
+// across them. Like it, this adds no 'error' listener (main.mjs decides what
 // an EPIPE means) and has a hard limit.
 
 export const EXIT_HARD_TIMEOUT_MS = 5_000

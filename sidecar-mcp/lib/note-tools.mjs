@@ -1,6 +1,6 @@
 // Tool definitions for regular notes that carry work fields (migration 0048):
 // notes_list / notes_read / notes_create / notes_update. The other notes_* tools
-// stay in index.mjs. Field rules live in note-fields.mjs.
+// stay in main.mjs. Field rules live in note-fields.mjs.
 
 import * as store from './store.mjs';
 import {

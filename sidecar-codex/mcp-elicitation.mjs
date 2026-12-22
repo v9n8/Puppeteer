@@ -1,6 +1,6 @@
 // Codex MCP elicitations (`mcpServer/elicitation/request`) in the shapes the
 // broker and the permission modal read: the form questions and their answers,
-// the transcript tool_use and the "allow always" key. Pure: index.mjs emits them.
+// the transcript tool_use and the "allow always" key. Pure: main.mjs emits them.
 
 function enumOptions(schema) {
   if (Array.isArray(schema?.enum)) {

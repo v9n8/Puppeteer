@@ -257,7 +257,7 @@ const tests = {
     }
   },
 
-  // The four lines in index.mjs: a live sidecar sends the parts while the
+  // The four lines in main.mjs: a live sidecar sends the parts while the
   // command runs and none after its tool result.
   async 'wiring: the sidecar sends live output until the tool result'() {
     const root = await tempDir('tail-wire-')

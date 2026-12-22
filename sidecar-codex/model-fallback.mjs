@@ -18,7 +18,7 @@ export function codexErrorCode(info) {
   return null
 }
 
-// Hooks for index.mjs: `model` and `params` on every turn start, `toolRan` on
+// Hooks for main.mjs: `model` and `params` on every turn start, `toolRan` on
 // every tool_use, `holds` on a final `error` notification, `retry` on
 // turn/completed, `cancel` on Stop.
 // `report` shows a held failure the turn did not end on (e.g. interrupted
