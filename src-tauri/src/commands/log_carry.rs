@@ -21,8 +21,10 @@
 //! occurrence early.
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::io;
 use std::path::Path;
+use std::time::Duration;
 
 use serde_json::Value;
 
@@ -70,23 +72,71 @@ fn read_failed(path: &Path, run_id: &str, error: &dyn std::fmt::Display) -> Opti
     None
 }
 
+/// Tries after a refused rename, and the wait before each.
+const RENAME_RETRIES: u32 = 3;
+const RENAME_RETRY_WAIT: Duration = Duration::from_millis(50);
+
 /// Replace the file at `path` whole: write a sibling temp file, then rename it
 /// over. The old log is the only copy of the cards, and two rebuilds of one
 /// run can overlap; a truncate-then-write let the other one read a cut log,
 /// carry nothing and write over the cards for good.
+/// On failure the old file stays as it was; a later sync of the grown
+/// transcript, or a Re-sync, writes it again.
 pub(crate) async fn write_atomic(path: &Path, contents: &str) -> io::Result<()> {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let tmp = path.with_file_name(format!("{name}.tmp-{}", uuid::Uuid::new_v4()));
     let written = async {
         tokio::fs::write(&tmp, contents).await?;
-        tokio::fs::rename(&tmp, path).await
+        let may_clear = |e: &io::Error| rename_may_clear(std::env::consts::OS, e);
+        rename_retrying(|| tokio::fs::rename(&tmp, path), may_clear, RENAME_RETRY_WAIT).await
     }
     .await;
-    if written.is_err() {
-        // The write's own error is the one to report; this only tidies up.
-        let _ = tokio::fs::remove_file(&tmp).await;
+    if let Err(e) = &written {
+        tracing::warn!(event = "log_write_failed", path = %path.display(), error = %e);
+        // The write's own error is the one to report; this only tidies up. A
+        // write that failed before creating the temp file leaves none to remove.
+        match tokio::fs::remove_file(&tmp).await {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                tracing::warn!(event = "log_temp_remove_failed", path = %tmp.display(), error = %e);
+            }
+            _ => {}
+        }
     }
     written
+}
+
+/// Whether a refused rename can go through if tried again. Windows will not
+/// replace a file another program holds open without delete sharing (an
+/// editor, antivirus, the search indexer), and that program lets go within
+/// moments. `std` reports it as `PermissionDenied` (ERROR_ACCESS_DENIED) or,
+/// uncategorized, as ERROR_SHARING_VIOLATION (32) / ERROR_LOCK_VIOLATION (33).
+/// On macOS and Linux a rename replaces an open file, so no error clears by
+/// waiting (and 32 is EPIPE there). Takes the OS name so tests cover every OS.
+fn rename_may_clear(os: &str, e: &io::Error) -> bool {
+    os == "windows" && (e.kind() == io::ErrorKind::PermissionDenied || matches!(e.raw_os_error(), Some(32 | 33)))
+}
+
+/// Run `rename`, trying again up to [`RENAME_RETRIES`] times after `wait` while
+/// its error `may_clear`. The last error comes back when the tries run out.
+async fn rename_retrying<F, Fut>(
+    mut rename: F,
+    may_clear: impl Fn(&io::Error) -> bool,
+    wait: Duration,
+) -> io::Result<()>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = io::Result<()>>,
+{
+    let mut left = RENAME_RETRIES;
+    loop {
+        match rename().await {
+            Err(e) if left > 0 && may_clear(&e) => {
+                left -= 1;
+                tokio::time::sleep(wait).await;
+            }
+            done => return done,
+        }
+    }
 }
 
 /// A rebuilt log with the old log's cards, and how many went where.

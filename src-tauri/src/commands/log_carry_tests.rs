@@ -356,8 +356,9 @@ async fn an_atomic_write_replaces_the_file_and_leaves_no_temp_file() {
 
 /// A rebuild reading the log while another one writes it must find it whole:
 /// the log is replaced, never cut in place, so a reader already in it keeps
-/// the old log's every byte.
-#[cfg(unix)]
+/// the old log's every byte. On Windows too: `std` opens files with delete
+/// sharing, and its rename falls back to POSIX semantics when the plain one
+/// is refused.
 #[tokio::test]
 async fn a_reader_of_the_old_log_never_sees_it_cut_by_a_rebuild() {
     use std::io::Read;
@@ -370,4 +371,111 @@ async fn a_reader_of_the_old_log_never_sees_it_cut_by_a_rebuild() {
     assert_eq!(seen, old_log(true));
     assert_eq!(written(&f), expected(&f));
     assert!(temp_files(&f.log).is_empty());
+}
+
+/// A Codex session is mirrored by the same writer: a rebuild while the app
+/// reads the log leaves the reader the old log whole and puts the new one in
+/// place, with no temp file left.
+#[tokio::test]
+async fn a_codex_rollout_log_is_replaced_whole_while_it_is_read() {
+    use crate::commands::codex_sessions::parse_codex_rollout;
+    use std::io::{Read, Write};
+    let f = fixture(None).await;
+    let event = |kind: &str, text: &str| json!({"type": "event_msg", "payload": {"type": kind, "message": text}}).to_string() + "\n";
+    let rollout = f.root.join("rollout-thread-1.jsonl");
+    let meta = json!({"type": "session_meta", "payload": {"cwd": f.cwd, "id": "thread-1", "model": "gpt-x"}});
+    fs::write(&rollout, format!("{meta}\n{}{}", event("user_message", "build it"), event("agent_message", "done"))).unwrap();
+    let sync = || upsert_session_run_core(&f.db, "p1", "p", &f.cwd, &f.cwd, "thread-1", "codex", &rollout, parse_codex_rollout, false, false);
+    let rebuilt = || parse_codex_rollout(&rollout, &f.cwd).unwrap().log;
+
+    let SyncOutcome::Imported(id) = sync().await.unwrap() else { panic!("imported") };
+    let log = crate::data_root::get().runs_dir(&f.cwd).join(format!("{id}.log"));
+    let first = fs::read_to_string(&log).unwrap();
+    assert_eq!(first, rebuilt());
+
+    // The session goes on at a terminal while the app has the log open.
+    let mut reader = fs::File::open(&log).unwrap();
+    let mut more = fs::OpenOptions::new().append(true).open(&rollout).unwrap();
+    more.write_all(format!("{}{}", event("user_message", "and test it"), event("agent_message", "tested")).as_bytes()).unwrap();
+    assert!(matches!(sync().await.unwrap(), SyncOutcome::Updated(_)));
+    let mut seen = String::new();
+    reader.read_to_string(&mut seen).unwrap();
+    drop(reader);
+    assert_eq!(seen, first);
+    let now = fs::read_to_string(&log).unwrap();
+    assert_eq!(now, rebuilt());
+    assert!(now.contains("tested"));
+    assert!(temp_files(&log).is_empty());
+    let _ = fs::remove_file(&log);
+}
+
+// ---- a refused rename is tried again (Windows) ----
+
+#[test]
+fn a_refused_rename_is_retried_only_on_windows() {
+    let denied = || std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+    let sharing = || std::io::Error::from_raw_os_error(32);
+    let locked = || std::io::Error::from_raw_os_error(33);
+    let not_found = || std::io::Error::from(std::io::ErrorKind::NotFound);
+    assert!(rename_may_clear("windows", &denied()));
+    assert!(rename_may_clear("windows", &sharing()));
+    assert!(rename_may_clear("windows", &locked()));
+    assert!(!rename_may_clear("windows", &not_found()));
+    for os in ["macos", "linux"] {
+        for e in [denied(), sharing(), locked(), not_found()] {
+            assert!(!rename_may_clear(os, &e), "{os}: {e}");
+        }
+    }
+}
+
+/// A rename failing `fails` times with `kind`, then going through; how many calls it took.
+async fn rename_calls(fails: u32, kind: std::io::ErrorKind) -> (std::io::Result<()>, u32) {
+    let calls = std::cell::Cell::new(0);
+    let rename = || {
+        calls.set(calls.get() + 1);
+        std::future::ready(if calls.get() <= fails { Err(kind.into()) } else { Ok(()) })
+    };
+    let may_clear = |e: &std::io::Error| e.kind() == std::io::ErrorKind::PermissionDenied;
+    let result = rename_retrying(rename, may_clear, std::time::Duration::ZERO).await;
+    (result, calls.get())
+}
+
+#[tokio::test]
+async fn a_rename_retries_until_it_goes_through_or_the_tries_run_out() {
+    use std::io::ErrorKind::{NotFound, PermissionDenied};
+    let (result, calls) = rename_calls(0, PermissionDenied).await;
+    assert!(result.is_ok());
+    assert_eq!(calls, 1);
+    let (result, calls) = rename_calls(2, PermissionDenied).await;
+    assert!(result.is_ok());
+    assert_eq!(calls, 3);
+    // Refused on every try: the first call and RENAME_RETRIES more, then the error.
+    let (result, calls) = rename_calls(u32::MAX, PermissionDenied).await;
+    assert_eq!(result.unwrap_err().kind(), PermissionDenied);
+    assert_eq!(calls, 1 + RENAME_RETRIES);
+    // An error that waiting does not clear comes back at once.
+    let (result, calls) = rename_calls(u32::MAX, NotFound).await;
+    assert_eq!(result.unwrap_err().kind(), NotFound);
+    assert_eq!(calls, 1);
+}
+
+/// Another program holds the log open without delete sharing (an editor,
+/// antivirus, the indexer): every try is refused, the old log stays whole and
+/// no temp file is left. The error is one the retry waits on, so the rename
+/// was tried again before giving up.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_log_held_open_without_delete_sharing_keeps_the_old_log() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let dir = std::env::temp_dir().join(format!("puppeteer-atomic-held-{}", uuid::Uuid::new_v4()));
+    fs::create_dir_all(&dir).unwrap();
+    let log = dir.join("r.log");
+    fs::write(&log, "old\n").unwrap();
+    let holder = fs::OpenOptions::new().read(true).share_mode(0).open(&log).unwrap();
+    let err = write_atomic(&log, "new\n").await.unwrap_err();
+    assert!(rename_may_clear("windows", &err), "{err}");
+    drop(holder);
+    assert_eq!(fs::read_to_string(&log).unwrap(), "old\n");
+    assert!(temp_files(&log).is_empty());
+    let _ = fs::remove_dir_all(&dir);
 }
