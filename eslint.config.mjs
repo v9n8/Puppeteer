@@ -5,6 +5,7 @@ import {
 } from '@vue/eslint-config-typescript'
 import skipFormatting from '@vue/eslint-config-prettier/skip-formatting'
 import pluginVueA11y from 'eslint-plugin-vuejs-accessibility'
+import localPlugin from './eslint-rules/index.mjs'
 
 export default defineConfigWithVueTs(
   // Never lint build output / generated artifacts (Cargo target, Vite dist),
@@ -49,5 +50,13 @@ export default defineConfigWithVueTs(
       // Deprecated by the plugin: `change` is keyboard-accessible in current browsers.
       'vuejs-accessibility/no-onchange': 'off',
     },
+  },
+  // A UI primitive is restyled through its own variants, not with classes at the
+  // call site. Existing offenders are listed in the rule's baseline JSON.
+  {
+    files: ['src/**/*.vue'],
+    ignores: ['src/components/ui/**'],
+    plugins: { puppeteer: localPlugin },
+    rules: { 'puppeteer/no-primitive-restyle': 'error' },
   },
 )

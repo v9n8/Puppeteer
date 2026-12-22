@@ -1,0 +1,1683 @@
+{
+ "version": 1,
+ "files": {
+  "src/components/AzureAccountsSettings.vue": {
+   "font-mono": {
+    "count": 3,
+    "lines": [
+     333,
+     372,
+     373
+    ]
+   }
+  },
+  "src/components/CapturePicker.vue": {
+   "pb-0.5": {
+    "count": 1,
+    "lines": [
+     321
+    ]
+   },
+   "pt-1.5": {
+    "count": 1,
+    "lines": [
+     321
+    ]
+   },
+   "px-2.5": {
+    "count": 1,
+    "lines": [
+     321
+    ]
+   }
+  },
+  "src/components/CommandPalette.vue": {
+   "pb-1": {
+    "count": 2,
+    "lines": [
+     203,
+     247
+    ]
+   },
+   "pt-2": {
+    "count": 2,
+    "lines": [
+     203,
+     247
+    ]
+   },
+   "px-2.5": {
+    "count": 2,
+    "lines": [
+     203,
+     247
+    ]
+   }
+  },
+  "src/components/ProjectSwitcher.vue": {
+   "hover:bg-foreground/10": {
+    "count": 1,
+    "lines": [
+     292
+    ]
+   },
+   "pb-1": {
+    "count": 1,
+    "lines": [
+     255
+    ]
+   },
+   "pt-2": {
+    "count": 1,
+    "lines": [
+     255
+    ]
+   },
+   "px-2": {
+    "count": 1,
+    "lines": [
+     255
+    ]
+   }
+  },
+  "src/components/QuoteNotePopover.vue": {
+   "min-h-0": {
+    "count": 1,
+    "lines": [
+     141
+    ]
+   }
+  },
+  "src/components/TodoChecklistPicker.vue": {
+   "px-2": {
+    "count": 1,
+    "lines": [
+     64
+    ]
+   }
+  },
+  "src/components/UpdateDialog.vue": {
+   "text-muted-foreground": {
+    "count": 1,
+    "lines": [
+     226
+    ]
+   }
+  },
+  "src/components/app/MergeBackButton.vue": {
+   "rounded-md": {
+    "count": 1,
+    "lines": [
+     50
+    ]
+   }
+  },
+  "src/components/board/BoardCard.vue": {
+   "text-muted-foreground": {
+    "count": 1,
+    "lines": [
+     88
+    ]
+   }
+  },
+  "src/components/board/BoardFilterPopover.vue": {
+   "font-normal": {
+    "count": 1,
+    "lines": [
+     244
+    ]
+   },
+   "px-2": {
+    "count": 1,
+    "lines": [
+     244
+    ]
+   },
+   "px-3": {
+    "count": 1,
+    "lines": [
+     247
+    ]
+   },
+   "text-sm": {
+    "count": 2,
+    "lines": [
+     244,
+     247
+    ]
+   }
+  },
+  "src/components/calendar/CalendarHeaderControls.vue": {
+   "px-2": {
+    "count": 1,
+    "lines": [
+     34
+    ]
+   }
+  },
+  "src/components/conductor/WorkerResultCardsDesktop.vue": {
+   "min-h-7": {
+    "count": 4,
+    "lines": [
+     117,
+     126,
+     135,
+     144
+    ]
+   }
+  },
+  "src/components/fileViewer/EncodingMenu.vue": {
+   "font-mono": {
+    "count": 1,
+    "lines": [
+     26
+    ]
+   }
+  },
+  "src/components/files/OutlineToggle.vue": {
+   "text-muted-foreground": {
+    "count": 1,
+    "lines": [
+     16
+    ]
+   }
+  },
+  "src/components/files/ViewerReloadButton.vue": {
+   "bg-destructive/10": {
+    "count": 1,
+    "lines": [
+     31
+    ]
+   },
+   "border": {
+    "count": 1,
+    "lines": [
+     31
+    ]
+   },
+   "border-destructive/50": {
+    "count": 1,
+    "lines": [
+     31
+    ]
+   },
+   "hover:bg-destructive/15": {
+    "count": 1,
+    "lines": [
+     31
+    ]
+   },
+   "hover:text-destructive": {
+    "count": 1,
+    "lines": [
+     31
+    ]
+   },
+   "text-destructive": {
+    "count": 1,
+    "lines": [
+     31
+    ]
+   }
+  },
+  "src/components/git/ShipDialog.vue": {
+   "font-mono": {
+    "count": 4,
+    "lines": [
+     306,
+     330,
+     342,
+     346
+    ]
+   },
+   "text-xs": {
+    "count": 2,
+    "lines": [
+     306,
+     342
+    ]
+   }
+  },
+  "src/components/library/LibraryConfigDetail.vue": {
+   "font-mono": {
+    "count": 1,
+    "lines": [
+     156
+    ]
+   },
+   "text-xs": {
+    "count": 3,
+    "lines": [
+     81,
+     85,
+     89
+    ]
+   }
+  },
+  "src/components/library/LibraryEntryDetail.vue": {
+   "border-t-0": {
+    "count": 8,
+    "lines": [
+     311,
+     314,
+     317,
+     320,
+     323,
+     326,
+     329,
+     332
+    ]
+   },
+   "border-x-0": {
+    "count": 8,
+    "lines": [
+     311,
+     314,
+     317,
+     320,
+     323,
+     326,
+     329,
+     332
+    ]
+   },
+   "px-3": {
+    "count": 8,
+    "lines": [
+     311,
+     314,
+     317,
+     320,
+     323,
+     326,
+     329,
+     332
+    ]
+   },
+   "rounded-none": {
+    "count": 8,
+    "lines": [
+     311,
+     314,
+     317,
+     320,
+     323,
+     326,
+     329,
+     332
+    ]
+   },
+   "text-xs": {
+    "count": 8,
+    "lines": [
+     311,
+     314,
+     317,
+     320,
+     323,
+     326,
+     329,
+     332
+    ]
+   }
+  },
+  "src/components/library/LibraryNewMenu.vue": {
+   "font-mono": {
+    "count": 1,
+    "lines": [
+     105
+    ]
+   },
+   "min-h-7": {
+    "count": 1,
+    "lines": [
+     91
+    ]
+   }
+  },
+  "src/components/library/LibraryProjectList.vue": {
+   "pl-8": {
+    "count": 1,
+    "lines": [
+     71
+    ]
+   },
+   "pr-7": {
+    "count": 1,
+    "lines": [
+     71
+    ]
+   }
+  },
+  "src/components/listDetail/ListDetailSidebar.vue": {
+   "pl-8": {
+    "count": 1,
+    "lines": [
+     130
+    ]
+   },
+   "pr-7": {
+    "count": 1,
+    "lines": [
+     130
+    ]
+   }
+  },
+  "src/components/mcp/McpAiAddDialog.vue": {
+   "font-mono": {
+    "count": 1,
+    "lines": [
+     136
+    ]
+   },
+   "text-xs": {
+    "count": 1,
+    "lines": [
+     136
+    ]
+   }
+  },
+  "src/components/mcp/McpInfoDetail.vue": {
+   "font-mono": {
+    "count": 1,
+    "lines": [
+     106
+    ]
+   }
+  },
+  "src/components/mcp/McpServerDetail.vue": {
+   "border-t-0": {
+    "count": 3,
+    "lines": [
+     276,
+     287,
+     297
+    ]
+   },
+   "border-x-0": {
+    "count": 3,
+    "lines": [
+     276,
+     287,
+     297
+    ]
+   },
+   "font-mono": {
+    "count": 8,
+    "lines": [
+     339,
+     365,
+     373,
+     387,
+     394,
+     418,
+     431,
+     438
+    ]
+   },
+   "px-3": {
+    "count": 3,
+    "lines": [
+     276,
+     287,
+     297
+    ]
+   },
+   "rounded-none": {
+    "count": 3,
+    "lines": [
+     276,
+     287,
+     297
+    ]
+   },
+   "text-xs": {
+    "count": 3,
+    "lines": [
+     276,
+     287,
+     297
+    ]
+   }
+  },
+  "src/components/notes/NoteEditorForm.vue": {
+   "font-semibold": {
+    "count": 1,
+    "lines": [
+     71
+    ]
+   },
+   "h-9": {
+    "count": 1,
+    "lines": [
+     71
+    ]
+   }
+  },
+  "src/components/notes/NoteListPanel.vue": {
+   "h-8": {
+    "count": 1,
+    "lines": [
+     88
+    ]
+   },
+   "rounded": {
+    "count": 1,
+    "lines": [
+     88
+    ]
+   }
+  },
+  "src/components/notes/NotesBrowser.vue": {
+   "h-8": {
+    "count": 1,
+    "lines": [
+     341
+    ]
+   },
+   "pl-8": {
+    "count": 1,
+    "lines": [
+     257
+    ]
+   },
+   "pr-7": {
+    "count": 1,
+    "lines": [
+     257
+    ]
+   },
+   "rounded": {
+    "count": 1,
+    "lines": [
+     341
+    ]
+   }
+  },
+  "src/components/prInbox/MyPrList.vue": {
+   "h-2.5": {
+    "count": 2,
+    "lines": [
+     70,
+     71
+    ]
+   },
+   "h-3.5": {
+    "count": 1,
+    "lines": [
+     68
+    ]
+   },
+   "rounded": {
+    "count": 3,
+    "lines": [
+     68,
+     70,
+     71
+    ]
+   }
+  },
+  "src/components/prInbox/PrInboxCard.vue": {
+   "hover:border-primary/40": {
+    "count": 1,
+    "lines": [
+     168
+    ]
+   },
+   "hover:shadow-[0_1px_3px_0_rgb(0_0_0/0.08)]": {
+    "count": 1,
+    "lines": [
+     168
+    ]
+   }
+  },
+  "src/components/prInbox/PrInboxSearchBar.vue": {
+   "pl-8": {
+    "count": 1,
+    "lines": [
+     70
+    ]
+   },
+   "pr-12": {
+    "count": 1,
+    "lines": [
+     70
+    ]
+   }
+  },
+  "src/components/projects/AddProjectModal.vue": {
+   "pl-8": {
+    "count": 1,
+    "lines": [
+     149
+    ]
+   }
+  },
+  "src/components/projects/ProjectAccounts.vue": {
+   "[&_button]:min-h-7": {
+    "count": 1,
+    "lines": [
+     139
+    ]
+   }
+  },
+  "src/components/projects/ProjectConflicts.vue": {
+   "border-warning/20": {
+    "count": 1,
+    "lines": [
+     121
+    ]
+   },
+   "min-h-7": {
+    "count": 4,
+    "lines": [
+     107,
+     153,
+     154,
+     157
+    ]
+   }
+  },
+  "src/components/projects/ProjectHealthCard.vue": {
+   "min-h-7": {
+    "count": 1,
+    "lines": [
+     168
+    ]
+   },
+   "text-[13px]": {
+    "count": 1,
+    "lines": [
+     168
+    ]
+   },
+   "text-muted-foreground": {
+    "count": 1,
+    "lines": [
+     149
+    ]
+   }
+  },
+  "src/components/projects/ProjectList.vue": {
+   "pl-8": {
+    "count": 1,
+    "lines": [
+     72
+    ]
+   },
+   "pr-7": {
+    "count": 1,
+    "lines": [
+     72
+    ]
+   }
+  },
+  "src/components/projects/ProjectOverview.vue": {
+   "pl-8": {
+    "count": 1,
+    "lines": [
+     418
+    ]
+   }
+  },
+  "src/components/projects/WorktreeScriptRow.vue": {
+   "font-mono": {
+    "count": 2,
+    "lines": [
+     87,
+     99
+    ]
+   }
+  },
+  "src/components/remote/DeviceRelaySettings.vue": {
+   "font-mono": {
+    "count": 1,
+    "lines": [
+     183
+    ]
+   }
+  },
+  "src/components/remote/RemoteSessionModal.vue": {
+   "text-primary": {
+    "count": 2,
+    "lines": [
+     319,
+     356
+    ]
+   }
+  },
+  "src/components/running/RunningSessionsTab.vue": {
+   "h-[52px]": {
+    "count": 1,
+    "lines": [
+     203
+    ]
+   },
+   "rounded-lg": {
+    "count": 1,
+    "lines": [
+     203
+    ]
+   }
+  },
+  "src/components/secretNotes/VaultGate.vue": {
+   "font-mono": {
+    "count": 1,
+    "lines": [
+     169
+    ]
+   },
+   "text-muted-foreground": {
+    "count": 1,
+    "lines": [
+     102
+    ]
+   }
+  },
+  "src/components/secretNotes/VaultMenu.vue": {
+   "pb-1": {
+    "count": 1,
+    "lines": [
+     32
+    ]
+   },
+   "px-2.5": {
+    "count": 1,
+    "lines": [
+     32
+    ]
+   }
+  },
+  "src/components/servers/ServerDetail.vue": {
+   "[&_button]:min-h-7": {
+    "count": 1,
+    "lines": [
+     366
+    ]
+   },
+   "font-mono": {
+    "count": 4,
+    "lines": [
+     346,
+     351,
+     357,
+     416
+    ]
+   }
+  },
+  "src/components/servers/ServerStatusDot.vue": {
+   "text-muted-foreground": {
+    "count": 1,
+    "lines": [
+     26
+    ]
+   }
+  },
+  "src/components/sessions/ArchivedSessionBanner.vue": {
+   "h-6": {
+    "count": 1,
+    "lines": [
+     20
+    ]
+   },
+   "px-2": {
+    "count": 1,
+    "lines": [
+     20
+    ]
+   },
+   "text-xs": {
+    "count": 1,
+    "lines": [
+     20
+    ]
+   }
+  },
+  "src/components/sessions/CacheExpiryChip.vue": {
+   "font-normal": {
+    "count": 1,
+    "lines": [
+     74
+    ]
+   },
+   "h-6": {
+    "count": 2,
+    "lines": [
+     74,
+     83
+    ]
+   },
+   "p-0": {
+    "count": 1,
+    "lines": [
+     83
+    ]
+   },
+   "px-1.5": {
+    "count": 1,
+    "lines": [
+     74
+    ]
+   },
+   "text-muted-foreground": {
+    "count": 1,
+    "lines": [
+     83
+    ]
+   }
+  },
+  "src/components/sessions/HistoryFlagFilter.vue": {
+   "pb-0.5": {
+    "count": 2,
+    "lines": [
+     55,
+     65
+    ]
+   },
+   "pl-5": {
+    "count": 3,
+    "lines": [
+     59,
+     68,
+     76
+    ]
+   },
+   "pt-1": {
+    "count": 2,
+    "lines": [
+     55,
+     65
+    ]
+   },
+   "px-2.5": {
+    "count": 2,
+    "lines": [
+     55,
+     65
+    ]
+   }
+  },
+  "src/components/sessions/LimitResumeChip.vue": {
+   "font-normal": {
+    "count": 1,
+    "lines": [
+     66
+    ]
+   },
+   "h-6": {
+    "count": 1,
+    "lines": [
+     66
+    ]
+   },
+   "px-1.5": {
+    "count": 1,
+    "lines": [
+     66
+    ]
+   },
+   "text-muted-foreground": {
+    "count": 1,
+    "lines": [
+     66
+    ]
+   }
+  },
+  "src/components/sessions/LinkedSessionsMenu.vue": {
+   "pb-0.5": {
+    "count": 1,
+    "lines": [
+     151
+    ]
+   },
+   "pb-1": {
+    "count": 1,
+    "lines": [
+     181
+    ]
+   },
+   "pl-5": {
+    "count": 2,
+    "lines": [
+     158,
+     211
+    ]
+   },
+   "pr-7": {
+    "count": 1,
+    "lines": [
+     158
+    ]
+   },
+   "pt-1": {
+    "count": 2,
+    "lines": [
+     151,
+     181
+    ]
+   },
+   "px-2.5": {
+    "count": 2,
+    "lines": [
+     151,
+     181
+    ]
+   }
+  },
+  "src/components/sessions/MsgActions.vue": {
+   "text-muted-foreground": {
+    "count": 2,
+    "lines": [
+     116,
+     129
+    ]
+   }
+  },
+  "src/components/sessions/MultiSelectBar.vue": {
+   "hover:text-destructive": {
+    "count": 1,
+    "lines": [
+     89
+    ]
+   }
+  },
+  "src/components/sessions/RunComposer.vue": {
+   "font-normal": {
+    "count": 1,
+    "lines": [
+     492
+    ]
+   },
+   "rounded-sm": {
+    "count": 1,
+    "lines": [
+     492
+    ]
+   }
+  },
+  "src/components/sessions/RunComposerChips.vue": {
+   "[&>button]:pl-2": {
+    "count": 3,
+    "lines": [
+     145,
+     165,
+     181
+    ]
+   },
+   "[&>button]:rounded-sm": {
+    "count": 3,
+    "lines": [
+     145,
+     165,
+     181
+    ]
+   },
+   "font-normal": {
+    "count": 1,
+    "lines": [
+     64
+    ]
+   },
+   "pb-1": {
+    "count": 1,
+    "lines": [
+     92
+    ]
+   },
+   "pt-1": {
+    "count": 1,
+    "lines": [
+     92
+    ]
+   },
+   "px-2": {
+    "count": 1,
+    "lines": [
+     92
+    ]
+   },
+   "rounded-sm": {
+    "count": 1,
+    "lines": [
+     64
+    ]
+   }
+  },
+  "src/components/sessions/RunLogPane.vue": {
+   "pb-1.5": {
+    "count": 1,
+    "lines": [
+     468
+    ]
+   },
+   "pt-1": {
+    "count": 1,
+    "lines": [
+     468
+    ]
+   },
+   "px-2.5": {
+    "count": 1,
+    "lines": [
+     468
+    ]
+   },
+   "text-primary": {
+    "count": 2,
+    "lines": [
+     156,
+     260
+    ]
+   }
+  },
+  "src/components/sessions/RunSessionRail.vue": {
+   "font-normal": {
+    "count": 2,
+    "lines": [
+     114,
+     125
+    ]
+   },
+   "h-8": {
+    "count": 2,
+    "lines": [
+     114,
+     125
+    ]
+   },
+   "pl-8": {
+    "count": 1,
+    "lines": [
+     150
+    ]
+   },
+   "pr-8": {
+    "count": 1,
+    "lines": [
+     150
+    ]
+   },
+   "rounded-sm": {
+    "count": 2,
+    "lines": [
+     114,
+     125
+    ]
+   },
+   "text-muted-foreground": {
+    "count": 1,
+    "lines": [
+     114
+    ]
+   }
+  },
+  "src/components/sessions/RunWorkerSidebar.vue": {
+   "h-5": {
+    "count": 1,
+    "lines": [
+     152
+    ]
+   },
+   "px-1": {
+    "count": 1,
+    "lines": [
+     152
+    ]
+   },
+   "text-2xs": {
+    "count": 1,
+    "lines": [
+     152
+    ]
+   }
+  },
+  "src/components/sessions/SessionTabBar.vue": {
+   "pb-0.5": {
+    "count": 1,
+    "lines": [
+     306
+    ]
+   },
+   "pt-1": {
+    "count": 1,
+    "lines": [
+     306
+    ]
+   },
+   "px-2.5": {
+    "count": 1,
+    "lines": [
+     306
+    ]
+   }
+  },
+  "src/components/sessions/SubagentStateIcon.vue": {
+   "text-primary": {
+    "count": 1,
+    "lines": [
+     12
+    ]
+   }
+  },
+  "src/components/sessions/TurnStatusBar.vue": {
+   "text-primary": {
+    "count": 2,
+    "lines": [
+     211,
+     259
+    ]
+   }
+  },
+  "src/components/settings/AboutSettings.vue": {
+   "font-medium": {
+    "count": 1,
+    "lines": [
+     148
+    ]
+   },
+   "font-mono": {
+    "count": 1,
+    "lines": [
+     148
+    ]
+   },
+   "px-2": {
+    "count": 1,
+    "lines": [
+     148
+    ]
+   },
+   "py-0.5": {
+    "count": 1,
+    "lines": [
+     148
+    ]
+   },
+   "text-2xs": {
+    "count": 1,
+    "lines": [
+     148
+    ]
+   }
+  },
+  "src/components/settings/AccountLoginProgress.vue": {
+   "text-muted-foreground": {
+    "count": 1,
+    "lines": [
+     94
+    ]
+   }
+  },
+  "src/components/settings/AwsAccountsSettings.vue": {
+   "font-mono": {
+    "count": 1,
+    "lines": [
+     291
+    ]
+   }
+  },
+  "src/components/settings/ClaudeEngineCard.vue": {
+   "font-mono": {
+    "count": 1,
+    "lines": [
+     29
+    ]
+   }
+  },
+  "src/components/settings/EnginesSettings.vue": {
+   "font-mono": {
+    "count": 2,
+    "lines": [
+     45,
+     78
+    ]
+   }
+  },
+  "src/components/settings/GithubAccountsSettings.vue": {
+   "font-mono": {
+    "count": 2,
+    "lines": [
+     189,
+     225
+    ]
+   }
+  },
+  "src/components/settings/GitlabAccountsSettings.vue": {
+   "font-mono": {
+    "count": 2,
+    "lines": [
+     217,
+     263
+    ]
+   }
+  },
+  "src/components/settings/McpFoundDetail.vue": {
+   "font-mono": {
+    "count": 1,
+    "lines": [
+     146
+    ]
+   }
+  },
+  "src/components/settings/ModelSaveDialog.vue": {
+   "text-sm": {
+    "count": 1,
+    "lines": [
+     66
+    ]
+   }
+  },
+  "src/components/settings/ResponseStyleModal.vue": {
+   "font-mono": {
+    "count": 1,
+    "lines": [
+     93
+    ]
+   }
+  },
+  "src/components/slack/SlackAddDialog.vue": {
+   "text-xs": {
+    "count": 1,
+    "lines": [
+     126
+    ]
+   }
+  },
+  "src/components/slack/SlackReplyComposer.vue": {
+   "min-h-[3.25rem]": {
+    "count": 2,
+    "lines": [
+     180,
+     206
+    ]
+   }
+  },
+  "src/components/slack/SlackSidebar.vue": {
+   "pl-8": {
+    "count": 1,
+    "lines": [
+     135
+    ]
+   },
+   "pr-7": {
+    "count": 1,
+    "lines": [
+     135
+    ]
+   }
+  },
+  "src/components/slack/SlackStatusIcon.vue": {
+   "text-primary": {
+    "count": 1,
+    "lines": [
+     28
+    ]
+   }
+  },
+  "src/components/slack/SlackThreadBanner.vue": {
+   "border-t-0": {
+    "count": 2,
+    "lines": [
+     69,
+     104
+    ]
+   },
+   "border-x-0": {
+    "count": 2,
+    "lines": [
+     69,
+     104
+    ]
+   },
+   "px-5": {
+    "count": 2,
+    "lines": [
+     69,
+     104
+    ]
+   },
+   "py-2": {
+    "count": 2,
+    "lines": [
+     69,
+     104
+    ]
+   },
+   "rounded-none": {
+    "count": 2,
+    "lines": [
+     69,
+     104
+    ]
+   },
+   "text-primary": {
+    "count": 1,
+    "lines": [
+     53
+    ]
+   },
+   "text-xs": {
+    "count": 2,
+    "lines": [
+     69,
+     104
+    ]
+   }
+  },
+  "src/components/slack/SlackThreadsPane.vue": {
+   "border-t-0": {
+    "count": 1,
+    "lines": [
+     517
+    ]
+   },
+   "border-x-0": {
+    "count": 1,
+    "lines": [
+     517
+    ]
+   },
+   "px-4": {
+    "count": 1,
+    "lines": [
+     517
+    ]
+   },
+   "rounded-none": {
+    "count": 1,
+    "lines": [
+     517
+    ]
+   },
+   "text-xs": {
+    "count": 1,
+    "lines": [
+     517
+    ]
+   }
+  },
+  "src/components/trash/TrashGroupCard.vue": {
+   "min-h-7": {
+    "count": 4,
+    "lines": [
+     96,
+     100,
+     147,
+     158
+    ]
+   }
+  },
+  "src/components/trash/TrashToolbar.vue": {
+   "max-[901px]:px-0": {
+    "count": 1,
+    "lines": [
+     82
+    ]
+   },
+   "min-h-8": {
+    "count": 1,
+    "lines": [
+     82
+    ]
+   },
+   "pl-2.5": {
+    "count": 1,
+    "lines": [
+     93
+    ]
+   },
+   "pl-8": {
+    "count": 1,
+    "lines": [
+     70
+    ]
+   },
+   "pr-2": {
+    "count": 1,
+    "lines": [
+     93
+    ]
+   }
+  },
+  "src/components/windows/WindowsOverlay.vue": {
+   "bg-destructive": {
+    "count": 1,
+    "lines": [
+     613
+    ]
+   },
+   "hover:bg-destructive": {
+    "count": 1,
+    "lines": [
+     613
+    ]
+   },
+   "text-[13px]": {
+    "count": 6,
+    "lines": [
+     454,
+     466,
+     487,
+     499,
+     612,
+     613
+    ]
+   },
+   "text-white": {
+    "count": 1,
+    "lines": [
+     613
+    ]
+   }
+  },
+  "src/components/windows/WindowsSelectionBar.vue": {
+   "text-[13px]": {
+    "count": 4,
+    "lines": [
+     34,
+     38,
+     42,
+     46
+    ]
+   }
+  },
+  "src/controller/components/LinkEntryView.vue": {
+   "font-mono": {
+    "count": 1,
+    "lines": [
+     151
+    ]
+   },
+   "text-xs": {
+    "count": 1,
+    "lines": [
+     151
+    ]
+   }
+  },
+  "src/controller/components/NoteEditorView.vue": {
+   "border-t-0": {
+    "count": 1,
+    "lines": [
+     183
+    ]
+   },
+   "border-x-0": {
+    "count": 1,
+    "lines": [
+     183
+    ]
+   },
+   "font-mono": {
+    "count": 1,
+    "lines": [
+     237
+    ]
+   },
+   "min-h-[16rem]": {
+    "count": 1,
+    "lines": [
+     237
+    ]
+   },
+   "px-3": {
+    "count": 1,
+    "lines": [
+     183
+    ]
+   },
+   "py-2": {
+    "count": 1,
+    "lines": [
+     183
+    ]
+   },
+   "rounded-none": {
+    "count": 1,
+    "lines": [
+     183
+    ]
+   },
+   "text-sm": {
+    "count": 1,
+    "lines": [
+     237
+    ]
+   },
+   "text-xs": {
+    "count": 1,
+    "lines": [
+     183
+    ]
+   }
+  },
+  "src/controller/components/NoteListView.vue": {
+   "border-t-0": {
+    "count": 1,
+    "lines": [
+     71
+    ]
+   },
+   "border-x-0": {
+    "count": 1,
+    "lines": [
+     71
+    ]
+   },
+   "px-3": {
+    "count": 1,
+    "lines": [
+     71
+    ]
+   },
+   "py-2": {
+    "count": 1,
+    "lines": [
+     71
+    ]
+   },
+   "rounded-none": {
+    "count": 1,
+    "lines": [
+     71
+    ]
+   },
+   "text-xs": {
+    "count": 1,
+    "lines": [
+     71
+    ]
+   }
+  },
+  "src/controller/components/ProjectTogglesView.vue": {
+   "border-t-0": {
+    "count": 1,
+    "lines": [
+     109
+    ]
+   },
+   "border-x-0": {
+    "count": 1,
+    "lines": [
+     109
+    ]
+   },
+   "px-3": {
+    "count": 1,
+    "lines": [
+     109
+    ]
+   },
+   "py-2": {
+    "count": 1,
+    "lines": [
+     109
+    ]
+   },
+   "rounded-none": {
+    "count": 1,
+    "lines": [
+     109
+    ]
+   },
+   "text-xs": {
+    "count": 1,
+    "lines": [
+     109
+    ]
+   }
+  },
+  "src/controller/components/SessionComposer.vue": {
+   "h-8": {
+    "count": 3,
+    "lines": [
+     816,
+     839,
+     853
+    ]
+   },
+   "px-3.5": {
+    "count": 1,
+    "lines": [
+     875
+    ]
+   }
+  },
+  "src/views/BoardView.vue": {
+   "font-normal": {
+    "count": 1,
+    "lines": [
+     370
+    ]
+   },
+   "h-14": {
+    "count": 2,
+    "lines": [
+     379,
+     380
+    ]
+   },
+   "h-4": {
+    "count": 1,
+    "lines": [
+     377
+    ]
+   },
+   "px-3": {
+    "count": 1,
+    "lines": [
+     370
+    ]
+   },
+   "text-sm": {
+    "count": 1,
+    "lines": [
+     370
+    ]
+   }
+  },
+  "src/views/CalendarView.vue": {
+   "text-muted-foreground": {
+    "count": 2,
+    "lines": [
+     436,
+     544
+    ]
+   }
+  },
+  "src/views/GithubMentionsView.vue": {
+   "h-2.5": {
+    "count": 2,
+    "lines": [
+     122,
+     124
+    ]
+   },
+   "h-3.5": {
+    "count": 1,
+    "lines": [
+     123
+    ]
+   },
+   "rounded": {
+    "count": 3,
+    "lines": [
+     122,
+     123,
+     124
+    ]
+   }
+  },
+  "src/views/PrInboxView.vue": {
+   "h-2.5": {
+    "count": 3,
+    "lines": [
+     618,
+     619,
+     620
+    ]
+   },
+   "h-3.5": {
+    "count": 1,
+    "lines": [
+     616
+    ]
+   },
+   "h-7": {
+    "count": 1,
+    "lines": [
+     623
+    ]
+   },
+   "h-9": {
+    "count": 1,
+    "lines": [
+     614
+    ]
+   },
+   "rounded": {
+    "count": 4,
+    "lines": [
+     616,
+     618,
+     619,
+     620
+    ]
+   },
+   "rounded-lg": {
+    "count": 1,
+    "lines": [
+     614
+    ]
+   },
+   "rounded-md": {
+    "count": 1,
+    "lines": [
+     623
+    ]
+   }
+  },
+  "src/views/SessionSearchView.vue": {
+   "pl-8": {
+    "count": 1,
+    "lines": [
+     206
+    ]
+   },
+   "pr-8": {
+    "count": 1,
+    "lines": [
+     206
+    ]
+   }
+  },
+  "src/views/TrashView.vue": {
+   "h-14": {
+    "count": 1,
+    "lines": [
+     402
+    ]
+   }
+  }
+ }
+}

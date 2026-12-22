@@ -186,3 +186,13 @@ The agent state (`idle` · `running` · `waiting` · `error` · `done`) shows as
 2. Buttons and controls follow §2–§3; same-row controls share one size.
 3. Colors only from §1 tokens; icons per the icon table.
 4. i18n keys in both `en` and `vi`; titles/aria-labels on icon buttons.
+
+## 8. Lint: no restyling of primitives
+
+`puppeteer/no-primitive-restyle` (error, `src/**/*.vue` except `src/components/ui/`) reports a static `class` on a primitive tag (anything in `src/components/ui/`, PascalCase or kebab-case) that carries a visual class: `bg-*`, `text-*` colour or size, `border*`, `rounded*`, `shadow*`, `ring*`, padding (`p-`, `px-`, `pt-`, ...), `h-`, `min-h-`, `font-*`, also behind variants (`hover:`, `md:`) or `!`.
+
+Allowed on a primitive: layout (`m*`, `w-`, `min-w-` / `max-w-`, `flex*`, `grow`, `shrink`, `basis-`, `self-`, `justify-`, `items-`, `gap-`, `order-`, `col-` / `row-`, `hidden`, `sr-only`, `truncate`) and text alignment (`text-left`, `text-center`, `text-wrap`, ...). A dynamic `:class` is not inspected, and native elements and `<component :is>` are never checked.
+
+When you want another look, add a variant or prop to the primitive (§2–§3) instead of a class at the call site.
+
+Offenders that existed when the rule landed are listed per file and token, by count, in `eslint-rules/no-primitive-restyle.baseline.json`; moving one to another line is fine, adding one is an error. The baseline only shrinks: after fixing offenders run `node scripts/eslint-restyle-baseline.mjs` and commit the smaller file, never regenerate it to hide a new one. `node scripts/eslint-restyle-baseline.mjs --check` (a CI step) walks all of `src/` and fails on a new offender or on a stale entry. An editor's ESLint server needs a restart to read a regenerated baseline.

@@ -140,6 +140,11 @@ jobs:
           fi
           node scripts/lint-changed.mjs
 
+      # Lint changed files only sees what a change touches; this holds all of
+      # src/ to the no-primitive-restyle baseline (parse only, a few seconds).
+      - name: Check primitive restyle baseline
+        run: node scripts/eslint-restyle-baseline.mjs --check
+
       - name: Run frontend unit tests
         run: node --test src/lib/__tests__/*.test.mjs
 
