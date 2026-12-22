@@ -5,7 +5,7 @@
   "quoteNote": {
     "notePlaceholder": "Thêm ghi chú",
     "notePlaceholderKeys": "Thêm ghi chú\n↵ lưu\n⇧↵ xuống dòng",
-    "blankTitle": "Quote chưa có nội dung",
+    "blankTitle": "Quote chưa có ghi chú",
     "blankMessage": "Quote cần có ghi chú: viết điều bạn muốn hỏi hoặc nói về đoạn trích này.",
     "keepTyping": "Nhập tiếp",
     "discard": "Bỏ Quote",
