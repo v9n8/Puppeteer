@@ -18,6 +18,7 @@
 //! ciphertext + `room_id` (SEC-006 / CON-04).
 
 pub mod agent;
+pub mod attachments;
 pub mod audit;
 pub mod bus;
 pub mod command;

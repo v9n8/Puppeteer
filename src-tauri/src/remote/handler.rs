@@ -15,7 +15,7 @@
 
 use crate::db::Db;
 use crate::remote::agent::{now_unix, IdleClock, IDLE_TTL_SECS};
-use crate::remote::audit;
+use crate::remote::{attachments, audit};
 use crate::remote::guard;
 use crate::remote::permission_ceiling as ceiling;
 use crate::remote::command::{
@@ -29,7 +29,7 @@ use crate::remote::forwarder::{
 use crate::remote::outbound::OutboundTx;
 use crate::features::{self, ModuleState};
 use crate::remote::{FocusRun, RunSubscriptions, DESKTOP_FEATURE, TRANSFER_FEATURE};
-use crate::remote::protocol::{CmdPayload, ImageAttachmentWire, StreamPayload};
+use crate::remote::protocol::{CmdPayload, StreamPayload};
 use crate::runs::{BrokerApprovals, RunRegistry};
 use crate::remote::room_session::RoomSession;
 use std::sync::atomic::Ordering;
@@ -600,21 +600,6 @@ pub(super) async fn accept(ctx: &HandlerCtx, action: &str, run_id: Option<&str>,
     .await;
 }
 
-/// Convert wire image attachments (base64) into the internal [`ImageAttachment`].
-fn convert_attachments(
-    attachments: &Option<Vec<ImageAttachmentWire>>,
-) -> Vec<crate::commands::runs::ImageAttachment> {
-    attachments
-        .as_deref()
-        .unwrap_or(&[])
-        .iter()
-        .map(|a| crate::commands::runs::ImageAttachment {
-            media_type: a.mime.clone(),
-            data: a.data_base64.clone(),
-        })
-        .collect()
-}
-
 /// Append @mention file paths to the prompt text as backticked tokens (simple
 /// inlining — the model sees the referenced paths). Returns the combined text.
 fn inline_mentions(text: Option<&str>, mentions: &Option<Vec<String>>) -> Option<String> {
@@ -792,6 +777,7 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
     use sqlx::Row;
     use tauri::Manager;
     let action = "start_run";
+    if attachments::rejected(ctx, cmd, action).await { return; }
 
     // Resolve the run to start. Two shapes: an existing run_id, or a
     // project_id+text (create a session run first, mirroring the local UI). Only
@@ -885,7 +871,7 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
         // A resume/follow-up needs message content; a fresh start can rely on the
         // cached issue/PR input instead.
         let content = inline_mentions(cmd.text.as_deref(), &cmd.mentions).unwrap_or_default();
-        let images = convert_attachments(&cmd.attachments);
+        let images = attachments::convert(&cmd.attachments);
         if content.trim().is_empty() && images.is_empty() {
             reject(ctx, action, Some(&run_id), RejectReason::Malformed).await;
             return;
@@ -946,7 +932,7 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
         model_override: model,
         effort_override: effort,
         style_override: style,
-        images: convert_attachments(&cmd.attachments),
+        images: attachments::convert(&cmd.attachments),
         override_budget: false,
         append_system_prompt: None,
         conductor_token: None,
@@ -1074,13 +1060,14 @@ async fn handle_cancel_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
 
 async fn handle_send_chat(ctx: &HandlerCtx, cmd: &CmdPayload) {
     let action = "send_chat_message";
+    if attachments::rejected(ctx, cmd, action).await { return; }
     let Some(run_id) = cmd.run_id.clone() else {
         reject(ctx, action, None, RejectReason::Malformed).await;
         return;
     };
     // A turn must carry text/mentions or at least one attachment.
     let content = inline_mentions(cmd.text.as_deref(), &cmd.mentions).unwrap_or_default();
-    let images = convert_attachments(&cmd.attachments);
+    let images = attachments::convert(&cmd.attachments);
     if content.trim().is_empty() && images.is_empty() {
         reject(ctx, action, Some(&run_id), RejectReason::Malformed).await;
         return;
