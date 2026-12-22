@@ -18,6 +18,8 @@ pub mod poller;
 mod store;
 mod types;
 
+#[cfg(test)]
+pub(crate) use logic::tests::row as test_row;
 pub use store::MUTED_KEY;
 pub use types::CachedMentions;
 use types::{MentionCheck, MuteEntry};
@@ -64,6 +66,11 @@ impl GithubMentionsState {
     /// Time since the last round ended; None before the first one.
     pub(crate) fn since_last_round(&self) -> Option<Duration> {
         self.last_round.lock().ok()?.as_ref().map(|(at, _)| at.elapsed())
+    }
+
+    /// How long ago the last round ended, and its outcome.
+    pub(crate) fn last_round(&self) -> Option<(Duration, Result<(), String>)> {
+        self.last_round.lock().ok()?.as_ref().map(|(at, outcome)| (at.elapsed(), outcome.clone()))
     }
 
     /// The switch was turned on: the poller's next turn runs a round at once,
@@ -232,7 +239,7 @@ pub(crate) async fn app_round(app: &AppHandle, db: &Db) -> Result<CachedMentions
     refresh(state, &AppEvents { app: app.clone() }, db, || fetch_now(db, state)).await
 }
 
-async fn read_cache(db: &Db, state: &GithubMentionsState) -> Result<Option<CachedMentions>, String> {
+pub(crate) async fn read_cache(db: &Db, state: &GithubMentionsState) -> Result<Option<CachedMentions>, String> {
     features::require(db, MENTIONS_FEATURE).await?;
     redecorate(state, db).await
 }

@@ -46,7 +46,7 @@ pub(crate) async fn load_repos(db: &Db) -> Result<Vec<RepoRow>, String> {
 
 /// Newest first. `repo_id IN (…)` never matches a run whose repo was removed (NULL).
 /// A side chat copies its main session's PR fields but is hidden, so it never links.
-async fn load_review_runs(db: &Db, repo_ids: Vec<String>) -> Result<Vec<RunRow>, String> {
+pub(super) async fn load_review_runs(db: &Db, repo_ids: Vec<String>) -> Result<Vec<RunRow>, String> {
     let placeholders = vec!["?"; repo_ids.len()].join(", ");
     let sql = format!(
         "SELECT id, status, project_id, repo_id, ref_number, input_path FROM runs

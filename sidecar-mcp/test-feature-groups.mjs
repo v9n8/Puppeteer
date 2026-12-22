@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Feature switches on the built-in `puppeteer` MCP server: the groups listed in
 // PUPPETEER_MCP_DISABLED_GROUPS (notes, slack, vps, aws, azure, schedules, dev_servers, code_index,
-// session_history) are
+// session_history, github_inbox) are
 // missing from tools/list and their tools answer tools/call as unknown; every
 // other tool stays. `cloud_accounts_list` serves aws and azure: it goes once
 // both are off and lists only the accounts of the one still on. `vps_run` ends
@@ -131,12 +131,13 @@ check(db.prepare('SELECT COUNT(*) AS n FROM notes').get().n === 0, 'notes off: n
 check(/^# proj\n/.test(info?.result?.content?.[0]?.text ?? ''), 'notes off: project_info still works');
 
 // Everything a switch can hide is off: only core tools stay.
-[listed, add] = await rpc('notes,slack,discord_threads,telegram_threads,vps,schedules,dev_servers,code_index,session_history', [
+[listed, add] = await rpc('notes,slack,discord_threads,telegram_threads,vps,schedules,dev_servers,code_index,session_history,github_inbox', [
   ['tools/list', {}],
   ['tools/call', { name: 'vps_list', arguments: {} }],
 ]);
 const core = names(listed);
-check(groupsIn(core).size === 0, 'all off: no notes / slack / vps / schedule / dev server / code index / session history tool listed');
+check(groupsIn(core).size === 0, 'all off: no notes / slack / vps / schedule / dev server / code index / session history / github inbox tool listed');
+check(!['pr_inbox_list', 'pr_review_history', 'mentions_list'].some((n) => core.includes(n)), 'all off: the github inbox tools are not listed');
 check(['session_flag_set', 'project_info', 'skills_list', 'rules_list'].every((n) => core.includes(n)), 'all off: core tools stay');
 check(add?.error?.message === 'Unknown tool: vps_list', 'all off: vps_list is an unknown tool');
 

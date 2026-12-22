@@ -206,6 +206,7 @@ const PER_GROUP = {
   dev_servers: 'dev_server_list',
   code_index: 'code_index',
   session_history: 'sessions_recent',
+  github_inbox: 'pr_inbox_list',
 };
 
 setFeatures({});

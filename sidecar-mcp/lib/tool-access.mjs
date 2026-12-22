@@ -1,7 +1,9 @@
 // Which tools of the built-in `puppeteer` server only read, and which change something.
-// Read = changes no data, sends nothing outside the machine and runs no command for the
-// agent (fixed local read-only helpers such as `git status` / `git ls-files` / `lsof` are
-// fine). In doubt: write. Codex runs the read tools without asking in every permission
+// Read = changes no data, sends nothing of the agent's outside the machine and runs no
+// command for the agent (fixed local read-only helpers such as `git status` / `git ls-files`
+// / `lsof` are fine). A read tool may read from the network: pr_inbox_list / mentions_list
+// can make the app run its own GitHub round (GETs with fixed queries, the poller's). In
+// doubt: write. Codex runs the read tools without asking in every permission
 // mode (sidecar-codex/mcp-tool-approvals.mjs); write tools keep the mode's approval.
 // test-tool-access.mjs fails when a tool in tools/list is in neither set.
 
@@ -12,6 +14,8 @@ export const READ_TOOLS = new Set([
   'project_info', 'projects_list', 'repos_list', 'file_tree', 'git_status', 'git_diff',
   'git_accounts_list', 'cloud_accounts_list', 'vps_list',
   'code_index',
+  // The app's PR Inbox / Mentions lists; may trigger the app's GitHub round (see above).
+  'pr_inbox_list', 'pr_review_history', 'mentions_list',
   'dev_server_list', 'dev_server_logs',
   'skills_list', 'skills_read', 'skills_list_files', 'skills_read_file', 'rules_list', 'rules_read',
 ]);

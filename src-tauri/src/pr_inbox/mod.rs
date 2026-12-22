@@ -24,6 +24,7 @@
 //! reaches these commands, and no remote path writes either setting key.
 
 mod fetch;
+pub(crate) mod for_project;
 pub(crate) mod link;
 mod my_prs;
 mod notify;
@@ -35,6 +36,8 @@ mod types;
 
 #[cfg(test)]
 pub(crate) use my_prs::SEEN_KEY as MY_PRS_SEEN_KEY;
+#[cfg(test)]
+pub(crate) use seen::tests::{pr as test_pr, round as test_round};
 #[cfg(test)]
 pub(crate) use seen::SEEN_KEY;
 pub use my_prs::CachedMyPrs;
@@ -92,12 +95,17 @@ pub struct PrInboxState {
 }
 
 impl PrInboxState {
-    fn cached(&self) -> Option<CachedPrInbox> {
+    pub(crate) fn cached(&self) -> Option<CachedPrInbox> {
         self.cache.lock().ok()?.clone()
     }
 
     fn since_last_round(&self) -> Option<Duration> {
         self.last_round.lock().ok()?.as_ref().map(|(at, _)| at.elapsed())
+    }
+
+    /// How long ago the last round ended, and its outcome.
+    pub(crate) fn last_round(&self) -> Option<(Duration, Result<(), String>)> {
+        self.last_round.lock().ok()?.as_ref().map(|(at, outcome)| (at.elapsed(), outcome.clone()))
     }
 
     fn record(&self, outcome: Result<(), String>) {
@@ -308,6 +316,33 @@ where
 {
     features::require(db, PR_INBOX_FEATURE).await?;
     refresh(state, events, db, Trigger::User, fetch, fetch_mine).await
+}
+
+/// A round an agent asked for through the broker (`runs::broker::github_inbox`),
+/// or the one running. The caller checks the switch.
+pub(crate) async fn agent_round(app: &AppHandle, db: &Db) -> Result<CachedPrInbox, String> {
+    let state = app.try_state::<PrInboxState>().ok_or("PR Inbox is not ready yet")?;
+    let state = state.inner();
+    let mine = || my_prs::fetch_my_prs(db);
+    agent_refresh(state, &AppEvents { app: app.clone() }, db, || fetch::fetch_inbox(db, &state.etags), mine).await
+}
+
+/// Notifies like a poller round: the list is not on the user's screen, so a
+/// `Trigger::User` round would record the new review requests as seen silently.
+async fn agent_refresh<F, Fut, G, Gut>(
+    state: &PrInboxState,
+    events: &dyn PrInboxEvents,
+    db: &Db,
+    fetch: F,
+    fetch_mine: G,
+) -> Result<CachedPrInbox, String>
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = Result<PrInboxResult, String>>,
+    G: FnOnce() -> Gut,
+    Gut: Future<Output = Result<my_prs::MyPrsResult, String>>,
+{
+    refresh(state, events, db, Trigger::Poller, fetch, fetch_mine).await
 }
 
 /// Whether a written setting changes what the poller waits for.

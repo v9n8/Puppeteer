@@ -30,6 +30,7 @@ import { fileTree, gitStatus, gitDiff } from './lib/project.mjs';
 import { runOnServer } from './lib/ssh.mjs';
 import { noteTools } from './lib/note-tools.mjs';
 import { slackThreadTools } from './lib/slack-thread-tools.mjs';
+import { githubInboxTools } from './lib/github-inbox-tools.mjs';
 import { scheduleTools } from './lib/schedule-tools.mjs';
 import { sessionTools } from './lib/session-tools.mjs';
 import { mcpProposeTools } from './lib/mcp-propose.mjs';
@@ -181,6 +182,8 @@ const tools = {
   // Own tables (migration 0041), fetched from Slack and translated by the app;
   // read-mostly tools (see lib/slack-thread-tools.mjs).
   ...slackThreadTools({ snippetAround, sourcesOn: () => sourcesOn(new Set([...DISABLED_GROUPS, ...liveDisabled()])) }),
+  // PR Inbox and Mentions, read from the app through its broker (lib/github-inbox-tools.mjs).
+  ...githubInboxTools(),
 
   // ---- Schedules -------------------------------------------------------------
   // Proposals only (migration 0007): created off, the user switches them on in the app.

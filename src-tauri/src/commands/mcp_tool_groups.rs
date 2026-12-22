@@ -23,6 +23,8 @@ const PUPPETEER_TOOL_GROUPS: &[(&str, &str)] = &[
     // `code_index`: read-only, so plan mode keeps it.
     ("code_index", "library.code_index"),
     ("session_history", "sessions.cross_session_search"),
+    // `pr_inbox_list` / `pr_review_history` / `mentions_list`: read-only, so plan mode keeps them.
+    ("github_inbox", "code_hosting.pr_inbox"),
 ];
 
 /// Groups a run in plan mode never gets, whatever the switches say: plan mode

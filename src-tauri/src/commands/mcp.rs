@@ -1442,15 +1442,13 @@ pub async fn set_builtin_mcp_enabled(
 /// A user server literally named `puppeteer` takes precedence (not overwritten).
 /// `disabled_groups` (see [`super::mcp_tool_groups::BuiltinGates`]) are hidden by the server.
 /// `engine` decides whether its tools are deferred (see [`defer_builtin_tools`]).
-#[allow(clippy::too_many_arguments)]
+/// The GitHub list tools ask the broker, so it gets the broker env and secret.
 pub fn with_builtin_puppeteer(
     mcp: serde_json::Value,
     engine: &str,
-    node_bin: &str,
+    launch: &McpLaunch,
     script: &std::path::Path,
     db_path: &std::path::Path,
-    project_id: &str,
-    run_id: &str,
     project_path: &str,
     disabled_groups: &[&str],
 ) -> serde_json::Value {
@@ -1462,21 +1460,20 @@ pub fn with_builtin_puppeteer(
         _ => serde_json::Map::new(),
     };
     map.entry("puppeteer".to_string()).or_insert_with(|| {
+        // Codex starts stdio servers with a minimal env: the session tools need
+        // PUPPETEER_RUN_ID to tell the calling session (and its conductor) apart.
+        let mut env = launch.broker_env();
+        env.insert("PUPPETEER_DB_PATH".into(), db_path.to_string_lossy().into());
+        env.insert("PUPPETEER_PROJECT_PATH".into(), project_path.into());
+        env.insert("PUPPETEER_MCP_DISABLED_GROUPS".into(), disabled_groups.join(",").into());
         let mut cfg = serde_json::json!({
             "type": "stdio",
-            "command": node_bin,
+            "command": launch.node_bin,
             "args": [script.to_string_lossy()],
-            "env": {
-                "PUPPETEER_DB_PATH": db_path.to_string_lossy(),
-                "PUPPETEER_PROJECT_ID": project_id,
-                // Codex starts stdio servers with a minimal env: the session tools need
-                // it to tell the calling session (and its conductor) apart.
-                "PUPPETEER_RUN_ID": run_id,
-                "PUPPETEER_PROJECT_PATH": project_path,
-                "PUPPETEER_MCP_DISABLED_GROUPS": disabled_groups.join(","),
-            }
+            "env": env,
         });
         crate::data_root::run_env::add_mcp_env(&mut cfg, project_path);
+        launch.pass_broker_secret(&mut cfg, engine);
         defer_builtin_tools(&mut cfg, engine);
         cfg
     });
@@ -1773,7 +1770,7 @@ mod tests {
             g.disabled_groups,
             [
                 "notes", "slack", "discord_threads", "telegram_threads", "vps", "aws", "azure", "schedules",
-                "dev_servers", "code_index", "session_history"
+                "dev_servers", "code_index", "session_history", "github_inbox"
             ]
         );
     }
@@ -1800,17 +1797,7 @@ mod tests {
         let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
         let db = std::path::Path::new("/tmp/data.db");
         let env = |groups: &[&str]| {
-            let map = super::with_builtin_puppeteer(
-                serde_json::Value::Null,
-                "claude",
-                "node",
-                &script,
-                db,
-                "p1",
-                "r1",
-                "/tmp/p1",
-                groups,
-            );
+            let map = super::with_builtin_puppeteer(serde_json::Value::Null, "claude", &launch(), &script, db, "/tmp/p1", groups);
             map["puppeteer"]["env"].clone()
         };
         assert_eq!(env(&["notes", "vps"])["PUPPETEER_MCP_DISABLED_GROUPS"], "notes,vps");
@@ -1823,7 +1810,7 @@ mod tests {
         let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
         let db = std::path::Path::new("/tmp/data.db");
         let build = |engine: &str, mcp: serde_json::Value| {
-            super::with_builtin_puppeteer(mcp, engine, "node", &script, db, "p1", "r1", "/tmp/p1", &[])
+            super::with_builtin_puppeteer(mcp, engine, &launch(), &script, db, "/tmp/p1", &[])
         };
         assert_eq!(build("claude", serde_json::Value::Null)["puppeteer"]["alwaysLoad"], false);
         assert!(build("codex", serde_json::Value::Null)["puppeteer"].get("alwaysLoad").is_none());

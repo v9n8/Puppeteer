@@ -16,6 +16,7 @@
 pub mod approver;
 pub mod audit;
 pub mod exec;
+pub mod github_inbox;
 pub mod mcp_creds;
 #[cfg(windows)]
 mod pipe;
@@ -89,7 +90,7 @@ pub struct BrokerRequest {
     pub exec: exec::ExecFields,
 }
 
-/// Response returned to the client (one NDJSON line): a non-secret decision
+/// Response returned to the client (one NDJSON line): a non-secret reply
 /// only, for every tool. Never add a secret field (AU-06 ADR, P1).
 #[derive(Serialize, Default)]
 pub struct BrokerResponse {
@@ -104,6 +105,8 @@ pub struct BrokerResponse {
     /// stderr for an MFA rejection.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub azure: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data: Option<serde_json::Value>,
 }
 
 impl BrokerResponse {
@@ -475,6 +478,9 @@ async fn process_line(
     // fail-closed path.
     if mcp_creds::handles(&req.tool) {
         return mcp_creds::process(req, db, resolver, granted).await;
+    }
+    if github_inbox::handles(&req.tool) {
+        return github_inbox::process(req, db, app).await;
     }
     if let Err(reason) = exec::prepare(&mut req, cfg).await {
         audit::audit_request(req.run_id.as_deref().unwrap_or("?"), &req.tool, &req.argv, "deny", Some(&reason));

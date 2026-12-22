@@ -230,11 +230,9 @@ pub(super) async fn assemble_run_mcp(
         mcp::with_builtin_puppeteer(
             map,
             engine,
-            node_bin,
+            &launch,
             &crate::runs::sidecar::resolve_mcp_sidecar_script(app),
             &crate::runs::sidecar::resolve_db_path(app),
-            project_id,
-            run_id,
             project_path,
             &gates.disabled_groups,
         )

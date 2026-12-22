@@ -255,6 +255,33 @@ async fn a_forged_request_is_audited_once_without_any_secret() {
     }
 }
 
+#[tokio::test]
+async fn a_github_inbox_request_with_a_wrong_secret_is_denied_audited_and_carries_no_data() {
+    let db = mem_db().await;
+    let t = two_runs();
+    let lines = Lines::default();
+    let writer = lines.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_max_level(tracing::Level::INFO)
+        .with_writer(move || writer.clone())
+        .finish();
+    let guard = tracing::subscriber::set_default(subscriber);
+    let line = format!(r#"{{"project_id":"p1","run_id":"{}","tool":"pr_inbox_list","argv":[]{}}}"#, t.b, secret(&t.a_secret));
+    let (resp, granted) = process(&line, &db, &t.resolver).await;
+    drop(guard);
+    assert_eq!((resp.decision.as_str(), resp.reason.as_deref(), granted), ("deny", Some(BAD_RUN_SECRET), false));
+    let out = String::from_utf8_lossy(&lines.0.lock().unwrap()).into_owned();
+    let audits: Vec<&str> = out.lines().filter(|l| l.contains("puppeteer::broker::audit")).collect();
+    assert_eq!(audits.len(), 1, "{out}");
+    assert!(audits[0].contains("pr_inbox_list") && audits[0].contains(BAD_RUN_SECRET), "{}", audits[0]);
+    let json = serde_json::to_string(&resp).unwrap();
+    assert!(!json.contains("\"data\""), "{json}");
+    for s in [&t.a_secret, &t.b_secret] {
+        assert!(!out.contains(s.as_str()) && !json.contains(s.as_str()));
+    }
+}
+
 /// A body of `src` from `start` to the end of its item.
 fn body<'a>(src: &'a str, start: &str) -> &'a str {
     let from = &src[src.find(start).unwrap_or_else(|| panic!("{start}"))..];

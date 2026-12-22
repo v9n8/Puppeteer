@@ -7,7 +7,10 @@
 const PREFIXES = { notes: 'notes_', slack: 'slack_threads_', vps: 'vps_', schedules: 'schedule_', dev_servers: 'dev_server_', code_index: 'code_index' };
 // Groups matched by exact name: `session_flag_set` / `session_archive` share the
 // prefix but tidy other sessions; they are not past-session reading.
-const NAMED = { session_history: ['sessions_recent', 'sessions_search', 'session_read'] };
+const NAMED = {
+  session_history: ['sessions_recent', 'sessions_search', 'session_read'],
+  github_inbox: ['pr_inbox_list', 'pr_review_history', 'mentions_list'],
+};
 // A tool serving several groups: hidden only once all of them are off.
 // `git_accounts_list` has no group: code hosting is core.
 const SHARED = { cloud_accounts_list: ['aws', 'azure'] };

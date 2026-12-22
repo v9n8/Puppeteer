@@ -109,7 +109,7 @@ fn read_header(reader: impl Read) -> std::io::Result<String> {
 
 /// The `head_sha` a task file was fetched at; None when the file is gone,
 /// unreadable or older than the key.
-fn reviewed_head_sha(path: &Path) -> Option<String> {
+pub(super) fn reviewed_head_sha(path: &Path) -> Option<String> {
     match std::fs::File::open(path).and_then(read_header) {
         Ok(md) => frontmatter_value(&md, "head_sha").map(str::to_string),
         Err(error) => {

@@ -180,6 +180,19 @@ async fn only_poller_rounds_notify_new_human_prs() {
 }
 
 #[tokio::test]
+async fn an_agent_round_notifies_new_review_requests_like_the_poller() {
+    let (db, state, events) = (db().await, PrInboxState::default(), Recorder::default());
+    refresh(&state, &events, &db, Trigger::Poller, || ok(round(vec![pr("o", "r", 1, &["A"])], &["A"], &[])), no_mine)
+        .await
+        .unwrap();
+    let two = || ok(round(vec![pr("o", "r", 1, &["A"]), pr("o", "r", 2, &["A"])], &["A"], &[]));
+    agent_refresh(&state, &events, &db, two, no_mine).await.unwrap();
+    let notified = events.notified.lock().unwrap();
+    assert_eq!(notified.len(), 1);
+    assert_eq!(notified[0].body, "alice asked you to review: o/r#2 Title 2");
+}
+
+#[tokio::test]
 async fn the_notification_follows_the_app_language() {
     let (db, state, events) = (db().await, PrInboxState::default(), Recorder::default());
     crate::commands::settings::set_setting(&db, "language", "vi").await.unwrap();

@@ -186,6 +186,7 @@ const PUPPETEER_TOOL_GROUPS: { label: string; features?: string[] }[] = [
   { label: '🗓️ schedule_propose', features: ['orchestration.schedules'] },
   { label: '🚀 dev_server_list / start / logs / stop', features: ['orchestration.dev_servers'] },
   { label: '🔎 code_index', features: ['library.code_index'] },
+  { label: '📥 pr_inbox_list / pr_review_history / mentions_list', features: ['code_hosting.pr_inbox'] },
 ]
 
 const builtins = computed<Builtin[]>(() => {

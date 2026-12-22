@@ -22,6 +22,7 @@ export const GROUP_FEATURES = {
   dev_servers: 'orchestration.dev_servers',
   code_index: 'library.code_index',
   session_history: 'sessions.cross_session_search',
+  github_inbox: 'code_hosting.pr_inbox',
 };
 // A locked module ignores its own row (`resolve` in src-tauri/src/features/mod.rs);
 // asserted against mod.rs by the test.
