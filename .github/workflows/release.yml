@@ -1,11 +1,11 @@
 name: release
 run-name: Release ${{ github.ref_name }}
 
-# Push a vX.Y.Z tag to build Puppeteer for macOS (universal), Windows (NSIS and
-# MSI installers) and Linux (AppImage and .deb), and publish them as one GitHub
-# Release. On macOS both architectures compile in parallel (aarch64 and x86_64
-# used to compile back to back inside one `tauri build --target
-# universal-apple-darwin`), then one job merges them with lipo and bundles.
+# Push a vX.Y.Z tag to build Puppeteer for macOS (one app for Apple Silicon,
+# one for Intel), Windows (NSIS and MSI installers) and Linux (AppImage and
+# .deb), and publish them as one GitHub Release. On macOS each architecture
+# compiles and bundles on its own, so each app carries only the Claude CLI it
+# can run (~320 MB less to download than one app holding both).
 #
 # macOS gates the release; Windows and Linux do not. While those ports are
 # being finished a failing Windows or Linux job leaves the run red and its
@@ -13,9 +13,10 @@ run-name: Release ${{ github.ref_name }}
 #
 # Signing: with the Apple secrets set (listed in the bundle job's "Check
 # signing secrets" step), the bundle job signs the app with the hardened
-# runtime, notarizes and staples both the .app and the .dmg, and fails unless
-# Gatekeeper accepts them. Without them, MACOS_CERTIFICATE (a base64 .p12 from
-# scripts/macos-signing-cert.sh) and MACOS_CERTIFICATE_PASSWORD sign the app
+# runtime, notarizes and staples both the .app and the .dmg of each
+# architecture, and fails unless Gatekeeper accepts them. Without them,
+# MACOS_CERTIFICATE (a base64 .p12 from scripts/macos-signing-cert.sh) and
+# MACOS_CERTIFICATE_PASSWORD sign the app
 # with that self-signed certificate, not notarized: Gatekeeper still blocks
 # the first open, but macOS keeps the permissions users grant (Full Disk
 # Access, network volumes) across updates. With neither set it ships an
@@ -159,11 +160,22 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # One leg per architecture. fail-fast off lets the other leg finish, but
+  # publish still needs both: the matrix succeeds only when every leg does.
+  # cpu: npm's --cpu and the SDK's CLI package suffix; macho: what lipo -archs
+  # prints; arch: the asset suffix (Tauri's DMG name); tauri_arch: Tauri's
+  # TAURI_ENV_ARCH for the target.
   bundle:
     needs: [validate, build]
     runs-on: macos-latest
     # Notarization waits on Apple's service twice (the .app, then the .dmg).
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, cpu: arm64, macho: arm64, arch: aarch64, tauri_arch: aarch64 }
+          - { target: x86_64-apple-darwin, cpu: x64, macho: x86_64, arch: x64, tauri_arch: x86_64 }
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -186,54 +198,66 @@ jobs:
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master @ 2026-10-16
         with:
           toolchain: stable
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          targets: ${{ matrix.target }}
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
       # The Node sidecar is bundled as an app resource, so its
       # dependencies (@anthropic-ai/claude-agent-sdk) must be installed
-      # before Tauri bundles the app.
+      # before Tauri bundles the app. --cpu installs the Claude CLI of this
+      # leg's architecture, not the runner's; any other darwin CLI is removed
+      # so the app never carries one it cannot run. --ignore-scripts: the
+      # package's preinstall only enforces npm, which this already is.
       - name: Install sidecar dependencies
-        working-directory: sidecar
-        run: npm ci --omit=dev
-
-      # npm installs only the Claude CLI for this runner's architecture, and the
-      # SDK looks it up per architecture at run time, so the universal app
-      # needs the other one too or chat fails on that Mac. --ignore-scripts:
-      # the package's preinstall only enforces npm, which this already is.
-      - name: Add the Claude CLI for both architectures
+        env:
+          CPU: ${{ matrix.cpu }}
+          MACHO: ${{ matrix.macho }}
         run: |
           set -euo pipefail
+          (cd sidecar && npm ci --omit=dev --cpu="$CPU" --ignore-scripts)
           scope=sidecar/node_modules/@anthropic-ai
-          for cpu in arm64 x64; do
-            pkg=claude-agent-sdk-darwin-$cpu
-            if [[ ! -d "$scope/$pkg" ]]; then
-              tmp="$RUNNER_TEMP/sidecar-$cpu"
-              mkdir -p "$tmp"
-              cp sidecar/package.json sidecar/package-lock.json "$tmp/"
-              (cd "$tmp" && npm ci --omit=dev --cpu="$cpu" --ignore-scripts)
-              cp -R "$tmp/node_modules/@anthropic-ai/$pkg" "$scope/"
-            fi
-            file "$scope/$pkg/claude"
+          keep=claude-agent-sdk-darwin-$CPU
+          shopt -s nullglob
+          for dir in "$scope"/claude-agent-sdk-darwin-*; do
+            [[ "${dir##*/}" == "$keep" ]] || rm -rf "$dir"
           done
+          if [[ ! -f "$scope/$keep/claude" ]]; then
+            echo "::error::npm did not install $keep"
+            exit 1
+          fi
+          # After the removal: no darwin CLI but the target's may be left
+          # (guards the loop above, e.g. against a pattern that stops matching).
+          others=$(find "$scope" -mindepth 1 -maxdepth 1 -name 'claude-agent-sdk-darwin-*' ! -name "$keep")
+          if [[ -n "$others" ]]; then
+            echo "::error::another architecture's Claude CLI is still in the sidecar: $others"
+            exit 1
+          fi
+          archs=$(lipo -archs "$scope/$keep/claude")
+          if [[ "$archs" != "$MACHO" ]]; then
+            echo "::error::$keep/claude is '$archs', expected $MACHO"
+            exit 1
+          fi
 
-      - name: Download binaries
+      - name: Download binary
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: puppeteer-*
-          path: binaries
+          name: puppeteer-${{ matrix.target }}
+          path: src-tauri/target/${{ matrix.target }}/release
 
-      - name: Merge universal binary
+      - name: Check binary architecture
+        env:
+          TARGET: ${{ matrix.target }}
+          MACHO: ${{ matrix.macho }}
         run: |
           set -euo pipefail
-          out=src-tauri/target/universal-apple-darwin/release
-          mkdir -p "$out"
-          lipo -create -output "$out/Puppeteer" \
-            binaries/puppeteer-aarch64-apple-darwin/Puppeteer \
-            binaries/puppeteer-x86_64-apple-darwin/Puppeteer
-          chmod +x "$out/Puppeteer"
-          lipo -info "$out/Puppeteer"
+          bin=src-tauri/target/$TARGET/release/Puppeteer
+          chmod +x "$bin"
+          archs=$(lipo -archs "$bin")
+          if [[ "$archs" != "$MACHO" ]]; then
+            echo "::error::$bin is '$archs', expected $MACHO"
+            exit 1
+          fi
 
       # No secrets keeps releases working before the Apple account is set up;
       # a partial set is a misconfiguration and fails rather than silently
@@ -286,9 +310,16 @@ jobs:
 
       # Separate from the signed step: Tauri treats an empty APPLE_CERTIFICATE
       # as set and would fail importing it.
+      # TAURI_ENV_ARCH: Tauri documents setting it for beforeBundleCommand
+      # (scripts/ensure-sidecar-deps.mjs checks that architecture's CLI); set
+      # here too so the x64 leg on this arm64 runner never falls back to the
+      # runner's architecture. "Check app architecture" below is the backstop.
       - name: Bundle app (unsigned)
         if: steps.signing.outputs.enabled != 'true' && steps.selfsign.outputs.enabled != 'true'
-        run: pnpm tauri bundle --target universal-apple-darwin --bundles app,dmg --ci
+        env:
+          TARGET: ${{ matrix.target }}
+          TAURI_ENV_ARCH: ${{ matrix.tauri_arch }}
+        run: pnpm tauri bundle --target "$TARGET" --bundles app,dmg --ci
 
       # The certificate goes into a keychain of our own on the search list, and
       # Tauri only codesigns with APPLE_SIGNING_IDENTITY, the CN that
@@ -302,6 +333,8 @@ jobs:
           MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: Puppeteer Self-Signed
+          TARGET: ${{ matrix.target }}
+          TAURI_ENV_ARCH: ${{ matrix.tauri_arch }}
         run: |
           set -euo pipefail
           kc="$RUNNER_TEMP/signing.keychain-db"
@@ -320,7 +353,7 @@ jobs:
             existing+=("${line//[[:space:]]/}")
           done < <(security list-keychains -d user)
           security list-keychains -d user -s "$kc" "${existing[@]}"
-          pnpm tauri bundle --target universal-apple-darwin --bundles app,dmg --ci \
+          pnpm tauri bundle --target "$TARGET" --bundles app,dmg --ci \
             --config '{"bundle":{"macOS":{"hardenedRuntime":false}}}'
 
       # Fails the release unless the app (the one in the .dmg and in the update
@@ -328,9 +361,11 @@ jobs:
       # it, which is what macOS matches granted permissions against.
       - name: Verify self-signature
         if: steps.selfsign.outputs.enabled == 'true'
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          app=src-tauri/target/universal-apple-darwin/release/bundle/macos/Puppeteer.app
+          app=src-tauri/target/$TARGET/release/bundle/macos/Puppeteer.app
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign --display --verbose=2 "$app" 2>&1 | grep -Fx 'Authority=Puppeteer Self-Signed'
           codesign --display --requirements - "$app" 2>&1 | grep -F 'certificate leaf = H"'
@@ -338,8 +373,8 @@ jobs:
       # Tauri imports the certificate into a temporary keychain, signs the app
       # with the hardened runtime and src-tauri/Entitlements.plist, notarizes
       # and staples the .app, then signs (but does not notarize) the .dmg.
-      # Mach-O files under Resources are not re-signed: the only ones, the
-      # arm64 and x64 Claude CLIs in the sidecar's node_modules, ship signed by
+      # Mach-O files under Resources are not re-signed: the only one, this
+      # leg's Claude CLI in the sidecar's node_modules, ships signed by
       # Anthropic.
       - name: Bundle, sign and notarize app
         if: steps.signing.outputs.enabled == 'true'
@@ -349,7 +384,38 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: pnpm tauri bundle --target universal-apple-darwin --bundles app,dmg --ci
+          TARGET: ${{ matrix.target }}
+          TAURI_ENV_ARCH: ${{ matrix.tauri_arch }}
+        run: pnpm tauri bundle --target "$TARGET" --bundles app,dmg --ci
+
+      # Fails the release if the app holds another architecture's binary or
+      # Claude CLI, e.g. when beforeBundleCommand reinstalled the runner's.
+      - name: Check app architecture
+        env:
+          TARGET: ${{ matrix.target }}
+          CPU: ${{ matrix.cpu }}
+          MACHO: ${{ matrix.macho }}
+        run: |
+          set -euo pipefail
+          app=src-tauri/target/$TARGET/release/bundle/macos/Puppeteer.app
+          scope="$app/Contents/Resources/sidecar/node_modules/@anthropic-ai"
+          keep=claude-agent-sdk-darwin-$CPU
+          if [[ ! -d "$scope" ]]; then
+            echo "::error::no Claude CLI scope in the app: $scope"
+            exit 1
+          fi
+          found=$(find "$scope" -mindepth 1 -maxdepth 1 -name 'claude-agent-sdk-darwin-*' -exec basename {} \;)
+          if [[ "$found" != "$keep" ]]; then
+            echo "::error::the app bundles '${found//$'\n'/ }', expected only $keep"
+            exit 1
+          fi
+          for bin in "$app/Contents/MacOS/Puppeteer" "$scope/$keep/claude"; do
+            archs=$(lipo -archs "$bin")
+            if [[ "$archs" != "$MACHO" ]]; then
+              echo "::error::$bin is '$archs', expected $MACHO"
+              exit 1
+            fi
+          done
 
       - name: Notarize disk image
         if: steps.signing.outputs.enabled == 'true'
@@ -357,9 +423,10 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          dmgs=(src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg)
+          dmgs=(src-tauri/target/"$TARGET"/release/bundle/dmg/*.dmg)
           if [[ ${#dmgs[@]} -ne 1 || ! -f "${dmgs[0]}" ]]; then
             echo "::error::expected exactly one .dmg, found: ${dmgs[*]}"
             exit 1
@@ -385,9 +452,10 @@ jobs:
         if: steps.signing.outputs.enabled == 'true'
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          bundle=src-tauri/target/universal-apple-darwin/release/bundle
+          bundle=src-tauri/target/$TARGET/release/bundle
           app="$bundle/macos/Puppeteer.app"
           dmgs=("$bundle"/dmg/*.dmg)
           dmg="${dmgs[0]}"
@@ -408,29 +476,41 @@ jobs:
 
       # COPYFILE_DISABLE: no AppleDouble `._*` entries. The updater unpacks
       # every entry into the app bundle, where an extra file breaks its seal.
+      # Both legs' files land in one release, so each name carries its arch:
+      # the DMG keeps Tauri's per-target name, checked here so a different one
+      # fails instead of colliding.
       - name: Collect release assets
+        env:
+          TARGET: ${{ matrix.target }}
+          ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          bundle=src-tauri/target/universal-apple-darwin/release/bundle
+          bundle=src-tauri/target/$TARGET/release/bundle
           mkdir -p assets
-          cp "$bundle"/dmg/*.dmg assets/
-          COPYFILE_DISABLE=1 tar -czf assets/Puppeteer_universal.app.tar.gz -C "$bundle/macos" Puppeteer.app
+          dmgs=("$bundle"/dmg/*.dmg)
+          if [[ ${#dmgs[@]} -ne 1 || "${dmgs[0]}" != *_"$ARCH".dmg ]]; then
+            echo "::error::expected one .dmg ending in _$ARCH.dmg, found: ${dmgs[*]}"
+            exit 1
+          fi
+          cp "${dmgs[0]}" assets/
+          COPYFILE_DISABLE=1 tar -czf "assets/Puppeteer_$ARCH.app.tar.gz" -C "$bundle/macos" Puppeteer.app
           ls -la assets
 
       # The updater installs the archive only if this signature matches the
-      # app's pubkey. One universal archive serves both architectures; the
-      # publish job writes latest.json from the .sig files.
+      # app's pubkey. Each architecture signs its own archive; the publish job
+      # writes latest.json from the .sig files.
       - name: Sign update
         if: needs.validate.outputs.updater == 'true'
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm tauri signer sign assets/Puppeteer_universal.app.tar.gz
+          ARCH: ${{ matrix.arch }}
+        run: pnpm tauri signer sign "assets/Puppeteer_$ARCH.app.tar.gz"
 
       - name: Upload release assets
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-assets-macos
+          name: release-assets-macos-${{ matrix.arch }}
           path: assets/
           if-no-files-found: error
           retention-days: 1
@@ -697,6 +777,9 @@ jobs:
           for sig in assets/*.sig; do
             name=$(basename "$sig" .sig)
             case "$name" in
+              *_aarch64.app.tar.gz) keys=(darwin-aarch64) ;;
+              *_x64.app.tar.gz) keys=(darwin-x86_64) ;;
+              # One archive for both architectures, as releases were before the per-arch split.
               *.app.tar.gz) keys=(darwin-aarch64 darwin-x86_64) ;;
               *-setup.exe) keys=(windows-x86_64 windows-x86_64-nsis) ;;
               *.msi) keys=(windows-x86_64-msi) ;;
@@ -712,7 +795,7 @@ jobs:
                 '. + {($key): {signature: ($sig | gsub("\\s"; "")), url: $url}}' <<<"$platforms")
             done
           done
-          for key in darwin-aarch64 windows-x86_64 linux-x86_64; do
+          for key in darwin-aarch64 darwin-x86_64 windows-x86_64 linux-x86_64; do
             if ! jq -e --arg key "$key" 'has($key)' <<<"$platforms" >/dev/null; then
               echo "::warning::latest.json has no $key entry, so those installs are not offered this update."
             fi
@@ -744,5 +827,5 @@ jobs:
             gh release create "$TAG" assets/* \
               --verify-tag \
               --title "Puppeteer $TAG" \
-              --notes "Download the installer for your system from the assets below: the .dmg for macOS, the -setup.exe or .msi for Windows, the .AppImage or .deb for Linux."
+              --notes "Download the installer for your system from the assets below: the _aarch64.dmg for Apple Silicon Macs or the _x64.dmg for Intel Macs, the -setup.exe or .msi for Windows, the .AppImage or .deb for Linux."
           fi

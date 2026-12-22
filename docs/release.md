@@ -52,11 +52,11 @@ Tag sai dạng (ví dụ `v0.2`, `0.2.0`) không kích hoạt workflow.
 |---|---|---|
 | `validate` | ubuntu | Kiểm tra tag, 4 chỗ version và entry đầu của "Có gì mới", kiểm tra cặp khoá auto-update |
 | `build` | macOS × 2 | Build binary `aarch64` và `x86_64` song song |
-| `bundle` | macOS | Ghép 2 binary thành bản universal (`lipo`), đóng gói `.app` + `.dmg`, ký và notarize nếu có secret Apple, hoặc tự ký nếu có `MACOS_CERTIFICATE` |
+| `bundle` | macOS × 2 | Mỗi kiến trúc đóng gói một app riêng (`.app` + `.dmg`), chỉ kèm Claude CLI của kiến trúc đó; ký và notarize nếu có secret Apple, hoặc tự ký nếu có `MACOS_CERTIFICATE` |
 | `bundle-windows-linux` | Windows, Ubuntu 22.04 | Build và đóng gói bản Windows (`-setup.exe`, `.msi`) và Linux (`.AppImage`, `.deb`) |
 | `publish` | ubuntu | Viết `latest.json` (nếu bật auto-update) rồi tạo GitHub Release |
 
-- **macOS quyết định release.** Windows hoặc Linux lỗi thì run báo đỏ và thiếu file của OS đó, nhưng bản macOS vẫn được đăng.
+- **macOS quyết định release.** Windows hoặc Linux lỗi thì run báo đỏ và thiếu file của OS đó, nhưng bản macOS vẫn được đăng. Một trong hai bản macOS lỗi thì không đăng release.
 - Release được **publish ngay**, không qua draft. Khi Release lên, app đã cài thấy bản mới ở lần mở kế tiếp.
 - Workflow release không chạy test. Hãy chắc CI (`ci.yml`) trên commit được tag đã xanh, ít nhất phần macOS.
 
@@ -64,7 +64,8 @@ File trên Release:
 
 | OS | File |
 |---|---|
-| macOS (universal: Apple Silicon và Intel) | `.dmg` để cài, `Puppeteer_universal.app.tar.gz` (+ `.sig`) cho auto-update |
+| macOS Apple Silicon | `_aarch64.dmg` để cài, `Puppeteer_aarch64.app.tar.gz` (+ `.sig`) cho auto-update |
+| macOS Intel | `_x64.dmg` để cài, `Puppeteer_x64.app.tar.gz` (+ `.sig`) cho auto-update |
 | Windows x64 | `-setup.exe` (NSIS), `.msi` |
 | Linux x64 | `.AppImage`, `.deb` |
 | Chung | `latest.json`: danh sách bản mới cho auto-update |
@@ -76,7 +77,7 @@ gh run list --workflow release --limit 1
 gh release view v0.2.0
 ```
 
-Release phải có `.dmg`, `.app.tar.gz`, `.app.tar.gz.sig` và `latest.json`. Thiếu `latest.json` nghĩa là auto-update chưa bật (xem mục dưới).
+Release phải có `_aarch64.dmg`, `_x64.dmg`, `Puppeteer_aarch64.app.tar.gz`, `Puppeteer_x64.app.tar.gz` (mỗi file có `.sig`) và `latest.json`. Thiếu `latest.json` nghĩa là auto-update chưa bật (xem mục dưới).
 
 ## Auto-update
 

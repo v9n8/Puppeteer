@@ -29,7 +29,8 @@ Download the file for your system from the [latest release](https://github.com/v
 
 | System | File | First run |
 |---|---|---|
-| macOS (Apple Silicon and Intel) | `.dmg` | Move the app to Applications, then run `xattr -dr com.apple.quarantine /Applications/Puppeteer.app` once |
+| macOS (Apple Silicon) | `_aarch64.dmg` | Move the app to Applications, then run `xattr -dr com.apple.quarantine /Applications/Puppeteer.app` once |
+| macOS (Intel) | `_x64.dmg` | Same as Apple Silicon |
 | Windows (x64) | `-setup.exe` or `.msi` | SmartScreen warns on first run: choose **More info → Run anyway** |
 | Linux (x64) | `.AppImage` or `.deb` | `chmod +x` the AppImage, or install the `.deb` with `sudo apt install ./<file>.deb` |
 
