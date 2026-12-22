@@ -4,7 +4,7 @@ use super::*;
     // (`quota_stop` already wrote it into that session's log).
     pub(super) fn quota_stop_notice(app: &AppHandle, bus: &Option<crate::remote::RemoteBus>, run_id: &str, msg: &str) {
         if let Some(bus) = bus {
-            bus.publish(crate::remote::RemoteRunEvent::Output {
+            bus.publish_stream(|| crate::remote::RemoteRunEvent::Output {
                 run_id: run_id.to_string(),
                 line: msg.to_string(),
                 is_stderr: false,

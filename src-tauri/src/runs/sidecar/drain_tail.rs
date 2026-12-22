@@ -60,7 +60,7 @@ pub(super) async fn finish_drain(
     for l in trailing {
         append_log(&log_buf, &format!("[stderr] {}\n", l)).await;
         if let Some(bus) = &remote_bus {
-            bus.publish(crate::remote::RemoteRunEvent::Output {
+            bus.publish_stream(|| crate::remote::RemoteRunEvent::Output {
                 run_id: run_id.clone(),
                 line: l.clone(),
                 is_stderr: true,

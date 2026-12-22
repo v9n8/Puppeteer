@@ -106,7 +106,7 @@ pub(super) async fn deliver(
         return;
     };
     if let Some(bus) = bus {
-        bus.publish(RemoteRunEvent::Event {
+        bus.publish_stream(|| RemoteRunEvent::Event {
             run_id: run_id.to_owned(),
             event: live.clone(),
         });

@@ -142,7 +142,7 @@ pub(super) async fn on_line(
                                 let is_err = level == "error";
                                 append_log(&log_buf, &format!("[log:{}] {}\n", level, text)).await;
                                 if let Some(bus) = &remote_bus {
-                                    bus.publish(crate::remote::RemoteRunEvent::Output {
+                                    bus.publish_stream(|| crate::remote::RemoteRunEvent::Output {
                                         run_id: run_id.clone(),
                                         line: text.clone(),
                                         is_stderr: is_err,
@@ -159,7 +159,7 @@ pub(super) async fn on_line(
                                     .and_then(|x| x.as_str()).unwrap_or("").to_string();
                                 append_log(&log_buf, &format!("[stderr] {}\n", text)).await;
                                 if let Some(bus) = &remote_bus {
-                                    bus.publish(crate::remote::RemoteRunEvent::Output {
+                                    bus.publish_stream(|| crate::remote::RemoteRunEvent::Output {
                                         run_id: run_id.clone(),
                                         line: text.clone(),
                                         is_stderr: true,
@@ -447,7 +447,7 @@ pub(super) async fn on_line(
                                     .await;
                                 }
                                 if let Some(bus) = remote_bus.as_ref().filter(|_| !is_delta) {
-                                    bus.publish(crate::remote::RemoteRunEvent::Event {
+                                    bus.publish_stream(|| crate::remote::RemoteRunEvent::Event {
                                         run_id: run_id.clone(),
                                         event: v.clone(),
                                     });
@@ -475,7 +475,7 @@ pub(super) async fn on_line(
                             (None, _) => {
                                 append_log(&log_buf, &format!("{}\n", l)).await;
                                 if let Some(bus) = &remote_bus {
-                                    bus.publish(crate::remote::RemoteRunEvent::Output {
+                                    bus.publish_stream(|| crate::remote::RemoteRunEvent::Output {
                                         run_id: run_id.clone(),
                                         line: l.clone(),
                                         is_stderr: false,

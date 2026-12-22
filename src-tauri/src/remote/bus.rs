@@ -113,6 +113,19 @@ impl RemoteBus {
         let _ = self.tx.send(event);
     }
 
+    /// Publish a stream event (`Event` / `Output` only), built only when
+    /// someone listens. These fire for every line of every run, and building
+    /// one deep-clones the line or the whole JSON event: with Remote off there
+    /// is no receiver, so that clone would be thrown away by `send`.
+    pub fn publish_stream(&self, event: impl FnOnce() -> RemoteRunEvent) {
+        if self.tx.receiver_count() == 0 {
+            return;
+        }
+        let event = event();
+        debug_assert!(matches!(event, RemoteRunEvent::Event { .. } | RemoteRunEvent::Output { .. }));
+        let _ = self.tx.send(event);
+    }
+
     /// Subscribe to the live stream (called by the forwarder when a room opens).
     pub fn subscribe(&self) -> broadcast::Receiver<RemoteRunEvent> {
         self.tx.subscribe()
@@ -122,5 +135,53 @@ impl RemoteBus {
 impl Default for RemoteBus {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    fn output(built: &Cell<u32>) -> impl FnOnce() -> RemoteRunEvent + '_ {
+        move || {
+            built.set(built.get() + 1);
+            RemoteRunEvent::Output { run_id: "r1".into(), line: "hi".into(), is_stderr: false }
+        }
+    }
+
+    #[test]
+    fn publish_stream_skips_building_without_receivers() {
+        let bus = RemoteBus::new();
+        let built = Cell::new(0);
+        bus.publish_stream(output(&built));
+        assert_eq!(built.get(), 0);
+    }
+
+    #[test]
+    fn publish_stream_builds_once_for_a_receiver() {
+        let bus = RemoteBus::new();
+        let mut rx = bus.subscribe();
+        let built = Cell::new(0);
+        bus.publish_stream(output(&built));
+        assert_eq!(built.get(), 1);
+        match rx.try_recv() {
+            Ok(RemoteRunEvent::Output { run_id, line, is_stderr }) => {
+                assert_eq!((run_id.as_str(), line.as_str(), is_stderr), ("r1", "hi", false));
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[test]
+    fn publish_stream_skips_again_after_the_receiver_drops() {
+        let bus = RemoteBus::new();
+        let built = Cell::new(0);
+        let rx = bus.subscribe();
+        bus.publish_stream(output(&built));
+        drop(rx);
+        bus.publish_stream(output(&built));
+        assert_eq!(built.get(), 1);
     }
 }

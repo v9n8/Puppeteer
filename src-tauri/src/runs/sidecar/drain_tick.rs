@@ -16,7 +16,7 @@ use super::*;
         let is_err = level == "error";
         append_log(buf, &format!("[log:{}] {}\n", level, msg)).await;
         if let Some(bus) = bus {
-            bus.publish(crate::remote::RemoteRunEvent::Output {
+            bus.publish_stream(|| crate::remote::RemoteRunEvent::Output {
                 run_id: run_id.to_string(),
                 line: msg.to_string(),
                 is_stderr: is_err,

@@ -167,7 +167,7 @@ async fn warn_run(app: &tauri::AppHandle, registry: &crate::runs::RunRegistry, r
     let Some(log_buf) = registry.lock().await.get(run_id).map(|h| h.log_buf.clone()) else { return };
     log_buf.lock().await.push_str(&format!("[log:warn] {line}\n"));
     if let Some(bus) = app.try_state::<crate::remote::RemoteBus>() {
-        bus.publish(crate::remote::RemoteRunEvent::Output {
+        bus.publish_stream(|| crate::remote::RemoteRunEvent::Output {
             run_id: run_id.to_string(),
             line: line.to_string(),
             is_stderr: false,
