@@ -12,7 +12,9 @@ import { defineStore } from 'pinia'
  * record in the log — plus how far the viewport had scrolled past it.
  *
  * Only sessions the reader left mid-way get a memo; leaving at the bottom
- * forgets it, which restores the default "open at the latest output".
+ * forgets it, which restores the default "open at the latest output". The
+ * memo also notes when the reader left and how the conversation ended then,
+ * so a stale or outdated spot gives way to the latest output (lib/sessionLanding).
  */
 export interface SessionScrollMemo {
   projectId: string
@@ -27,12 +29,18 @@ export interface SessionScrollMemo {
   /** Raw scrollTop — only used when there is no prompt to anchor on. */
   scrollTop: number
   updatedAt: number
+  /** Epoch ms the reader left the session; absent until they leave it mid-way. */
+  leftAt?: number
+  /** `tailMark` of the session when the reader left (lib/sessionLanding). */
+  leftTail?: string
 }
 
 const STORAGE_KEY = 'puppeteer.sessionScroll'
 /** Most recent sessions remembered per project. */
 const MAX_PER_PROJECT = 10
 const MAX_TOTAL = 300
+/** A tail mark is 5 short marks; anything longer was not written by this app. */
+const MAX_TAIL_LENGTH = 512
 
 function sanitize(raw: unknown): SessionScrollMemo | null {
   if (!raw || typeof raw !== 'object') return null
@@ -46,6 +54,8 @@ function sanitize(raw: unknown): SessionScrollMemo | null {
     delta: typeof o.delta === 'number' ? o.delta : 0,
     scrollTop: typeof o.scrollTop === 'number' ? o.scrollTop : 0,
     updatedAt: typeof o.updatedAt === 'number' ? o.updatedAt : 0,
+    leftAt: typeof o.leftAt === 'number' && Number.isFinite(o.leftAt) ? o.leftAt : undefined,
+    leftTail: typeof o.leftTail === 'string' && o.leftTail.length <= MAX_TAIL_LENGTH ? o.leftTail : undefined,
   }
 }
 
@@ -92,11 +102,23 @@ export const useSessionScrollStore = defineStore('sessionScroll', () => {
     return (runId && load()[runId]) || null
   }
 
-  function save(runId: string, memo: Omit<SessionScrollMemo, 'updatedAt'>) {
+  // A new capture is a new position: the leave stamp of the old one no longer applies.
+  function save(runId: string, memo: Omit<SessionScrollMemo, 'updatedAt' | 'leftAt' | 'leftTail'>) {
     if (!runId) return
     const memos = load()
     memos[runId] = { ...memo, updatedAt: Date.now() }
     prune(memos)
+    persist(memos)
+  }
+
+  /** Stamp when the reader left `runId` and its tail then; no memo (left at the bottom) → nothing to stamp. */
+  function markLeft(runId: string, leftAt: number, leftTail: string | null) {
+    const memos = load()
+    const memo = memos[runId]
+    if (!memo) return
+    memo.leftAt = leftAt
+    if (leftTail) memo.leftTail = leftTail
+    else delete memo.leftTail
     persist(memos)
   }
 
@@ -107,5 +129,5 @@ export const useSessionScrollStore = defineStore('sessionScroll', () => {
     persist(memos)
   }
 
-  return { get, save, forget }
+  return { get, save, markLeft, forget }
 })

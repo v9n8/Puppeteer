@@ -4,9 +4,17 @@
 // `SessionScrollMemo` for why a raw scrollTop can't be replayed. Capturing is
 // debounced off the scroll handler and flushed right before the view switches
 // to another run or unmounts (after that, the DOM no longer shows this run).
+//
+// Leaving also stamps the memo with the time and the conversation's tail mark,
+// because the old spot is only worth restoring after a short glance away with
+// nothing new (lib/sessionLanding); otherwise the session opens at its latest
+// output. A reload or a closed pop-out window unmounts nothing, so `pagehide`
+// counts as leaving too.
 import { nextTick, type Ref } from 'vue'
 import { useSessionScrollStore, type SessionScrollMemo } from '@/stores/sessionScroll'
 import type { PromptTurn } from '@/composables/useTurnNavigator'
+import type { StreamEntry } from '@/lib/streamEvents'
+import { shouldReturn, tailMark } from '@/lib/sessionLanding'
 
 const CAPTURE_DEBOUNCE_MS = 300
 /** How long late layout (markdown, mermaid, images) may still shift the anchor. */
@@ -28,6 +36,10 @@ interface Options {
   isReady: () => boolean
   /** Load a window starting at the prompt `seq` (byte `offset`), if the pane supports it. */
   jumpTo: (seq: number, offset: number) => Promise<void>
+  /** Entries ending where the session ends, or null when the loaded window stops short of it. */
+  tail: () => readonly StreamEntry[] | null
+  /** The run waits on a permission / question. */
+  waiting: () => boolean
 }
 
 function frame() {
@@ -41,6 +53,23 @@ export function useScrollMemory(o: Options) {
   let pendingRunId: string | null = null
   let restoring = false
   let releaseHold: (() => void) | null = null
+  // The last tail mark known for the run on screen: leaving a mid-file window
+  // (after a jump) can't see the end, so it records the mark seen on opening.
+  let seen: { runId: string; mark: string } | null = null
+
+  function freshTail(runId: string): string | null {
+    const entries = o.tail()
+    const mark = entries ? tailMark(entries) : null
+    if (mark) seen = { runId, mark }
+    return mark
+  }
+
+  // Whether the reader goes back to the memo's spot; if not, the memo is spent.
+  function landsBack(runId: string, memo: SessionScrollMemo, tail: string | null) {
+    if (shouldReturn({ ...memo, tail, waiting: o.waiting(), now: Date.now() })) return true
+    store.forget(runId)
+    return false
+  }
 
   function turnEl(root: HTMLElement, entryIndex: number) {
     return root.querySelector<HTMLElement>(`[data-user-turn="${entryIndex}"]`)
@@ -77,20 +106,36 @@ export function useScrollMemory(o: Options) {
   function schedule() {
     const runId = o.runId.value
     if (!runId || restoring) return
-    if (pendingTimer && pendingRunId !== runId) flush()
+    if (pendingTimer && pendingRunId !== runId) flushPending()
     if (pendingTimer) clearTimeout(pendingTimer)
     pendingRunId = runId
-    pendingTimer = setTimeout(flush, CAPTURE_DEBOUNCE_MS)
+    pendingTimer = setTimeout(flushPending, CAPTURE_DEBOUNCE_MS)
   }
 
-  /** Capture a pending position now — call before the pane switches runs or unmounts. */
-  function flush() {
+  function flushPending() {
     if (!pendingTimer) return
     clearTimeout(pendingTimer)
     pendingTimer = null
     const runId = pendingRunId
     pendingRunId = null
     if (runId) capture(runId)
+  }
+
+  /**
+   * The reader leaves the run on screen: capture a pending position and stamp
+   * when and at which tail they left. Call before the pane switches runs or unmounts.
+   */
+  function flush() {
+    flushPending()
+    const runId = o.runId.value
+    const el = o.scrollEl.value
+    if (!runId || !el || restoring || !o.isReady()) return
+    if (o.isNearBottom(el)) {
+      store.forget(runId)
+      return
+    }
+    const tail = freshTail(runId) ?? (seen?.runId === runId ? seen.mark : null)
+    store.markLeft(runId, Date.now(), tail)
   }
 
   // The loaded prompt matching the memo: by session index first, then by label
@@ -135,8 +180,12 @@ export function useScrollMemory(o: Options) {
     releaseHold = release
   }
 
+  // At a run switch the new window isn't loaded yet, so only age and waiting
+  // are judged here (the memo's own tail stands in); `restore` checks the tail.
   function peek(runId: string | null) {
-    return runId ? store.get(runId) : null
+    const memo = runId ? store.get(runId) : null
+    if (!runId || !memo) return null
+    return landsBack(runId, memo, memo.leftTail ?? null) ? memo : null
   }
 
   /**
@@ -145,8 +194,11 @@ export function useScrollMemory(o: Options) {
    * to its default of showing the latest output.
    */
   async function restore(runId: string, logSize?: number): Promise<boolean> {
+    // Every open comes through here: note the tail even without a memo, so a
+    // later leave from a mid-file window still knows how the session ended.
+    const tail = freshTail(runId)
     const memo = store.get(runId)
-    if (!memo) return false
+    if (!memo || !landsBack(runId, memo, tail)) return false
     restoring = true
     try {
       await nextTick()
@@ -190,7 +242,10 @@ export function useScrollMemory(o: Options) {
     store.forget(runId)
   }
 
+  window.addEventListener('pagehide', flush)
+
   function dispose() {
+    window.removeEventListener('pagehide', flush)
     flush()
     releaseHold?.()
   }

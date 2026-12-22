@@ -586,6 +586,8 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     jumpTo: async (seq, offset) => {
       if (isViewingHistory.value && historyHasStream.value) await pageBack.loadTurn(seq, offset)
     },
+    tail: () => (!isViewingHistory.value ? liveEntries.value : historyHasMoreBelow.value ? null : historyEntries.value),
+    waiting: () => !!live.sessions.get(currentRunId.value ?? '')?.permissionQueue.length,
   })
 
   // One landmark is nothing to navigate between, and the legacy (non-stream)
@@ -1287,8 +1289,8 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
       if (liveSession.status === 'running' && !live.isListening(runId)) {
         await live.startListening(runId, projectId.value)
       }
+      if (liveSession.paging === null) await livePaging.joinLiveTail(runId)
       if (!current()) return
-      if (liveSession.paging === null) void livePaging.joinLiveTail(runId)
       if (!opts.preferDisk && !(await scrollMemory.restore(runId)) && currentRunId.value === runId) {
         stickToBottom.value = true
         scrollOutputToBottom()

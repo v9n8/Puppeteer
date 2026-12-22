@@ -91,7 +91,9 @@ export function useLivePaging(d: LivePagingDeps) {
    */
   function joinLiveTail(runId: string): Promise<void> {
     const s = d.live.sessions.get(runId)
-    if (!s || s.paging !== null || loading.value.has(runId)) return Promise.resolve()
+    if (!s || s.paging !== null) return Promise.resolve()
+    // A read already in flight: wait for it, so the caller sees the placed copy.
+    if (loading.value.has(runId)) return inflight.get(runId) ?? Promise.resolve()
     return track(runId, readTail(runId, s))
   }
 
