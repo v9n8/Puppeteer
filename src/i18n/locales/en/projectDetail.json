@@ -16,7 +16,8 @@
     "flags": "Flags",
     "tools": "Tool Permissions",
     "conflicts": "Conflicts",
-    "model": "Model"
+    "model": "Model",
+    "worktree": "Worktree scripts"
   },
   "groups": {
     "overview": "Overview",
@@ -250,5 +251,36 @@
     "footNow": " (currently {id})",
     "footMoved": " (changed to {id})",
     "lockedAppWide": "{id} is off in Settings › Model — turn it on there to use it in projects"
+  },
+  "worktreeScripts": {
+    "intro": "Commands that prepare a Conductor worker's own worktree before the worker starts, and clean it before it is removed. They are stored in Puppeteer, never read from the repository.",
+    "featureOff": "Worktree scripts only run while Conductor workers get their own git worktree (Settings › Features). You can set them up now.",
+    "setup": "Setup",
+    "setupHint": "Runs in order in the new worktree, after it is created or restored and before the worker starts. A failure stops setup and the worker does not start, unless “Ignore errors” is on. A relative path such as ./scripts/setup.sh runs the worktree's copy of that file.",
+    "cleanup": "Cleanup",
+    "cleanupHint": "Runs in order in the worktree before it is removed. A failure or timeout is only logged: the remaining commands still run and the worktree is still removed.",
+    "add": "Add command",
+    "program": "Program",
+    "programPlaceholder": "pnpm",
+    "line": "Command line",
+    "linePlaceholder": "pnpm install && pnpm build",
+    "args": "Arguments",
+    "argsHint": "One argument per line, passed as is (no quoting needed).",
+    "useShell": "Run through shell",
+    "useShellHint": "Lets the line use pipes, &&, redirects and variables. Off: the program runs directly, with no shell.",
+    "timeout": "Timeout (s)",
+    "ignoreError": "Ignore errors",
+    "willRun": "Will run:",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "remove": "Remove command",
+    "save": "Save",
+    "saved": "Worktree scripts saved",
+    "discard": "Discard changes",
+    "empty": "No commands.",
+    "shellChar": "“{char}” only works through a shell. Turn on “Run through shell”, or remove it.",
+    "slowSpawnHint": "Setup runs inside the Conductor's spawn call, and other workers of this app wait for it. Setup is stopped after 14 minutes in total, so that call still gets an answer before it times out; the worker is then not started.",
+    "loadError": "Couldn't load the worktree scripts.",
+    "retry": "Retry"
   }
 }

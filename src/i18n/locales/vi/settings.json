@@ -619,7 +619,8 @@
       "sessionFlags": "Flag của Session",
       "archivedSessions": "Session đã lưu trữ",
       "slackThreads": "Slack thread",
-      "projects": "Project"
+      "projects": "Project",
+      "worktreeScripts": "Script worktree"
     }
   },
   "connections": {

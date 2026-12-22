@@ -15,6 +15,7 @@ export type ProcKind =
   | 'probe'
   | 'mcp_test'
   | 'ssh_agent'
+  | 'worktree_script'
 
 /**
  * active   = owned by something live in this app session

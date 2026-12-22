@@ -23,7 +23,8 @@
     "probe": "Model probe",
     "mcp_test": "MCP test",
     "ssh_agent": "ssh-agent",
-    "dev_server": "Dev server"
+    "dev_server": "Dev server",
+    "worktree_script": "Worktree script"
   },
   "col": {
     "pid": "PID",
@@ -192,5 +193,23 @@
       "openProjects": "Open Projects"
     },
     "stuck": "This Session may be stuck: it has stopped responding or has not started"
+  },
+  "worktreeScripts": {
+    "title": "Worktree scripts",
+    "hint": "Setup and cleanup runs of Conductor workers' worktrees since the app started.",
+    "log": "Log",
+    "logTruncated": "Showing the end of the log.",
+    "logEmpty": "The log is empty.",
+    "worker": "Worker {id}",
+    "phase": {
+      "setup": "Setup",
+      "cleanup": "Cleanup"
+    },
+    "state": {
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed",
+      "timed_out": "Timed out"
+    }
   }
 }

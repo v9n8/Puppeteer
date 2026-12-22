@@ -34,7 +34,7 @@ const MOVED = {
 test('no old tab is lost', () => {
   const now = PROJECT_SECTIONS.map((s) => s.id)
   for (const id of OLD_TABS) assert.ok(now.includes(MOVED[id] ?? id), id)
-  assert.deepEqual(now.filter((id) => !OLD_TABS.includes(id)).sort(), ['accounts', 'files', 'flags', 'model', 'session', 'styles'])
+  assert.deepEqual(now.filter((id) => !OLD_TABS.includes(id)).sort(), ['accounts', 'files', 'flags', 'model', 'session', 'styles', 'worktree'])
 })
 
 test('projectNav: five groups in order, conflicts under Library when present', () => {
@@ -43,7 +43,7 @@ test('projectNav: five groups in order, conflicts under Library when present', (
     ['defaults', ['session', 'styles', 'flags', 'model']],
     ['connections', ['accounts', 'mcp']],
     ['library', ['files', 'conflicts']],
-    ['servers', ['deploy', 'tools']],
+    ['servers', ['deploy', 'tools', 'worktree']],
   ])
 })
 

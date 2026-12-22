@@ -11,7 +11,7 @@
 pub mod commands;
 pub mod console;
 mod dev_server_holders;
-mod dev_server_launch;
+pub(crate) mod dev_server_launch;
 mod dev_server_netstat;
 mod dev_server_proc;
 mod dev_server_rm;
@@ -60,6 +60,8 @@ pub enum ProcKind {
     SshAgent,
     /// A project's dev server started from the Processes screen (`dev_servers`).
     DevServer,
+    /// A worktree setup / cleanup command (`conductor::worktree_scripts`).
+    WorktreeScript,
 }
 
 impl ProcKind {

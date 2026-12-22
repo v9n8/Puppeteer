@@ -29,7 +29,7 @@ use crate::commands::library_items::{self, LibraryKind};
 use crate::commands::mcp::McpServer;
 use crate::commands::projects::{check_appearance, PROJECT_COLORS, PROJECT_ICONS};
 use crate::commands::settings::is_portable_setting;
-use crate::commands::{mcp, rules, skills, vps_servers};
+use crate::commands::{mcp, rules, skills, vps_servers, worktree_scripts_backup as ws};
 use crate::db::Db;
 use crate::secrets::{self, GoogleClientCreds, McpSecrets};
 use crate::slack_threads::{store as slack_store, SlackThreadsState};
@@ -150,6 +150,8 @@ struct Bundle {
     response_styles: Vec<ResponseStyleEntry>,
     #[serde(default)]
     session_flags: crate::commands::session_flags_backup::SessionFlagsBackup,
+    #[serde(default)]
+    worktree_scripts: ws::WorktreeScriptsBackup,
     #[serde(default)]
     archived_runs: Vec<crate::commands::run_archive_backup::ArchivedRunEntry>,
     /// `$HOME` of the exporting machine: project paths under it are moved under this machine's.
@@ -1252,6 +1254,7 @@ async fn collect(
         bookmarks,
         response_styles,
         session_flags: crate::commands::session_flags_backup::collect(db).await?,
+        worktree_scripts: ws::collect(db).await?,
         archived_runs: crate::commands::run_archive_backup::collect(db).await?,
         home_dir: crate::home::home_dir().map(|h| h.to_string_lossy().into_owned()),
         secrets: None,
@@ -1938,6 +1941,7 @@ async fn apply_bundle(
             .push(format!("bookmarks: {orphan_bookmarks} skipped, their session is not on this machine"));
     }
     crate::commands::session_flags_backup::import(db, &bundle.session_flags, &mut report).await;
+    ws::import(db, &bundle.worktree_scripts, &mut report).await;
     crate::commands::run_archive_backup::import(db, &bundle.archived_runs, &mut report).await;
     for entry in &bundle.response_styles {
         let result = import_response_style(db, entry).await;

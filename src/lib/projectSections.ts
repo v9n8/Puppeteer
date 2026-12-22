@@ -1,6 +1,6 @@
 import {
   Settings, SlidersHorizontal, MessageSquareText, KeyRound,
-  Library, Server, GitMerge, Rocket, ShieldCheck, Flag, Boxes,
+  Library, Server, GitMerge, Rocket, ShieldCheck, Flag, Boxes, FolderGit2,
 } from 'lucide-vue-next'
 
 /** Tabs of the project detail column (UX-50), in display order. */
@@ -39,6 +39,8 @@ export const PROJECT_SECTIONS = [
   { id: 'conflicts', group: 'library', icon: GitMerge },
   { id: 'deploy', group: 'servers', icon: Rocket },
   { id: 'tools', group: 'servers', icon: ShieldCheck },
+  // Setup / cleanup commands of Conductor workers' worktrees, stored in the app (never read from the repo).
+  { id: 'worktree', group: 'servers', icon: FolderGit2 },
 ] as const
 
 export type ProjectSectionId = (typeof PROJECT_SECTIONS)[number]['id']

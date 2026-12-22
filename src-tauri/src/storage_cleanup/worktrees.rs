@@ -4,7 +4,8 @@
 //! time for a manual cleanup) whose worktree holds no unfinished work: nothing
 //! uncommitted, nothing in its scratch or export folders, and both its branch
 //! and its own `HEAD` already merged into the project's `HEAD`. It goes through `worktree::remove`, which
-//! deletes the branch only when merged. A worker resumed later gets its
+//! deletes the branch only when merged, after the project's cleanup commands
+//! (`worktree_scripts::remove_with_cleanup`). A worker resumed later gets its
 //! worktree back (`worktree::launch_dir`).
 //!
 //! A worktree with unfinished work, at any age, is counted as kept so the user
@@ -13,6 +14,7 @@
 
 use super::{fs_safe, running_run_ids, Category, Ctx, Item, Target, CAT_WORKTREES};
 use crate::conductor::worktree;
+use crate::conductor::worktree_scripts::{remove_with_cleanup, Recheck};
 use crate::procs::HideConsole;
 use chrono::{DateTime, Utc};
 use std::collections::HashSet;
@@ -122,20 +124,22 @@ pub(super) async fn remove(ctx: &Ctx, target: &Target) -> Result<bool, String> {
     if running_run_ids(ctx).await?.contains(worker_id) {
         return Ok(false);
     }
-    let (root, path, worker_id, project) = (root.clone(), path.clone(), worker_id.clone(), project.clone());
-    tokio::task::spawn_blocking(move || {
-        if !finished_work(&project, &path, &worker_id) {
-            return Ok(false);
-        }
-        worktree::remove(&root, &path);
-        if path.exists() {
-            Err("the worktree is still there".into())
-        } else {
-            Ok(true)
-        }
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    let (check_path, worker, project) = (path.clone(), worker_id.clone(), project.clone());
+    let finished = tokio::task::spawn_blocking(move || finished_work(&project, &check_path, &worker))
+        .await
+        .map_err(|e| e.to_string())?;
+    if !finished {
+        return Ok(false);
+    }
+    // Cleanup can take minutes: a worker resumed meanwhile keeps its worktree.
+    if !remove_with_cleanup(&ctx.db, root, path, Recheck::Idle).await {
+        return Ok(false);
+    }
+    if path.exists() {
+        Err("the worktree is still there".into())
+    } else {
+        Ok(true)
+    }
 }
 
 #[cfg(test)]

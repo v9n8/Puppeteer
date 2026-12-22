@@ -16,7 +16,8 @@
     "flags": "Flag",
     "tools": "Quyền tool",
     "conflicts": "Xung đột",
-    "model": "Model"
+    "model": "Model",
+    "worktree": "Script worktree"
   },
   "groups": {
     "overview": "Tổng quan",
@@ -250,5 +251,36 @@
     "footNow": " (đang là {id})",
     "footMoved": " (đã đổi sang {id})",
     "lockedAppWide": "{id} đang tắt ở Cài đặt › Model — bật lại ở đó để dùng trong project"
+  },
+  "worktreeScripts": {
+    "intro": "Các lệnh chuẩn bị worktree riêng của worker Conductor trước khi worker chạy, và dọn worktree trước khi xoá. Lệnh được lưu trong Puppeteer, không bao giờ đọc từ repository.",
+    "featureOff": "Script worktree chỉ chạy khi mỗi worker của Conductor có git worktree riêng (Cài đặt › Tính năng). Bạn vẫn có thể thiết lập trước.",
+    "setup": "Chuẩn bị",
+    "setupHint": "Chạy lần lượt trong worktree mới, sau khi tạo hoặc khôi phục và trước khi worker chạy. Một lệnh lỗi sẽ dừng phần chuẩn bị và worker không chạy, trừ khi bật “Bỏ qua lỗi”. Đường dẫn tương đối như ./scripts/setup.sh chạy bản file đó trong worktree.",
+    "cleanup": "Dọn dẹp",
+    "cleanupHint": "Chạy lần lượt trong worktree trước khi xoá. Lệnh lỗi hoặc quá thời gian chờ chỉ được ghi log: các lệnh còn lại vẫn chạy và worktree vẫn bị xoá.",
+    "add": "Thêm lệnh",
+    "program": "Chương trình",
+    "programPlaceholder": "pnpm",
+    "line": "Dòng lệnh",
+    "linePlaceholder": "pnpm install && pnpm build",
+    "args": "Tham số",
+    "argsHint": "Mỗi dòng một tham số, truyền nguyên văn (không cần đặt trong dấu nháy).",
+    "useShell": "Chạy qua shell",
+    "useShellHint": "Cho phép dùng pipe, &&, chuyển hướng và biến. Khi tắt, chương trình chạy trực tiếp, không qua shell.",
+    "timeout": "Thời gian chờ (giây)",
+    "ignoreError": "Bỏ qua lỗi",
+    "willRun": "Sẽ chạy:",
+    "moveUp": "Lên trên",
+    "moveDown": "Xuống dưới",
+    "remove": "Xoá lệnh",
+    "save": "Lưu",
+    "saved": "Đã lưu script worktree",
+    "discard": "Bỏ thay đổi",
+    "empty": "Chưa có lệnh nào.",
+    "shellChar": "“{char}” chỉ dùng được qua shell. Bật “Chạy qua shell”, hoặc bỏ ký tự đó.",
+    "slowSpawnHint": "Phần chuẩn bị chạy bên trong lời gọi spawn của Conductor, và các worker khác của ứng dụng phải chờ nó. Phần chuẩn bị bị dừng sau tổng cộng 14 phút, để lời gọi đó vẫn nhận được câu trả lời trước khi hết thời gian chờ; khi đó worker không được khởi động.",
+    "loadError": "Không tải được script worktree.",
+    "retry": "Thử lại"
   }
 }

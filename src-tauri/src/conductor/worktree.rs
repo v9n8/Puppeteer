@@ -14,7 +14,8 @@
 //! cancelled worker.
 //! Its branch is deleted only when merged, so committed work is never lost.
 //! A cancelled worker that is resumed later gets its worktree back
-//! ([`launch_dir`]).
+//! ([`launch_dir`]). The project's setup and cleanup commands run around
+//! creation and removal (`worktree_scripts`).
 //!
 //! The human reviews a worker's changes ([`diff`]) and merges its branch into
 //! the project's current branch ([`merge`]). A merge that conflicts is aborted
@@ -170,11 +171,17 @@ pub async fn run_dir(project: &str, worktree: Option<String>, run_id: &str) -> R
     let Some(worktree) = worktree else {
         return Ok(project.to_string());
     };
-    let (project, run_id) = (PathBuf::from(project), run_id.to_string());
-    tokio::task::spawn_blocking(move || launch_dir(&project, Path::new(&worktree), &run_id))
+    // Not while its cleanup and removal run; re-added below, it gets setup again.
+    super::worktree_scripts::wait_until_removed(Path::new(&worktree)).await;
+    let rebuilt = !Path::new(&worktree).is_dir();
+    let (project, id, wt) = (PathBuf::from(project), run_id.to_string(), worktree.clone());
+    let dir = tokio::task::spawn_blocking(move || launch_dir(&project, Path::new(&wt), &id))
         .await
-        .map_err(|e| e.to_string())?
-        .map(|p| p.to_string_lossy().into_owned())
+        .map_err(|e| e.to_string())??;
+    if rebuilt {
+        super::worktree_scripts::after_rebuild(run_id, Path::new(&worktree)).await?;
+    }
+    Ok(dir.to_string_lossy().into_owned())
 }
 
 /// Remove a worktree folder under `root` and delete its branch when merged.
@@ -204,7 +211,7 @@ pub(crate) fn remove(root: &Path, worktree: &Path) {
 /// owns. Runs after `db::reconcile_interrupted_runs`, so a worker cut off by
 /// the app quitting is already `cancelled`, but still `interrupted_pending`:
 /// its worktree is kept until the user resumes or dismisses it. Returns how
-/// many were removed.
+/// many were found; those with cleanup commands go just after, in the background.
 pub async fn sweep(db: &Db, root: &Path) -> usize {
     // The connection goes back to the pool before the (slow) git removals.
     let listed = match crate::db_slow::acquire_logged(db, "worktree_sweep").await {
@@ -224,15 +231,9 @@ pub async fn sweep(db: &Db, root: &Path) -> usize {
     let Ok(entries) = std::fs::read_dir(root) else {
         return 0;
     };
-    let mut removed = 0;
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() && !kept.contains(&path) {
-            remove(root, &path);
-            removed += 1;
-        }
-    }
-    removed
+    let orphans: Vec<PathBuf> =
+        entries.flatten().map(|e| e.path()).filter(|p| p.is_dir() && !kept.contains(p)).collect();
+    super::worktree_scripts::remove_orphans(db, root, orphans).await
 }
 
 /// Largest patch [`diff`] returns; its file list is always complete.

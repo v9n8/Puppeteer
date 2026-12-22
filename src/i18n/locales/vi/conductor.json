@@ -53,5 +53,13 @@
     "rescued": "Phần worker chưa commit đã được commit trên branch của nó trước.",
     "conflict": "Chưa merge, xung đột ở: {files}. Project giữ nguyên, branch vẫn giữ phần việc.",
     "moreFiles": "và {n} file khác"
+  },
+  "setup": {
+    "running": "Đang chuẩn bị worktree…",
+    "done": "Đã chuẩn bị worktree",
+    "failed": "Chuẩn bị worktree lỗi",
+    "timed_out": "Chuẩn bị worktree quá thời gian chờ",
+    "viewLog": "Xem log chuẩn bị",
+    "logTitle": "Log chuẩn bị"
   }
 }

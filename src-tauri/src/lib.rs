@@ -136,6 +136,8 @@ pub fn run() {
             // (cancelled + interrupted_pending) for the user to resume.
             // Before anything can start or resume a worker.
             conductor::worktree::set_root(app_data_dir.join("worktrees"));
+            // Worktree setup / cleanup commands: their DB and events, before the sweep.
+            conductor::worktree_scripts::init(app.handle().clone(), db.clone());
             let swept = tauri::async_runtime::block_on(conductor::worktree::sweep(
                 &db,
                 &conductor::worktree::root(),

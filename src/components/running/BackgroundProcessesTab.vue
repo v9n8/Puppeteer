@@ -13,6 +13,7 @@ import { ChevronRight, Cpu, RefreshCw, Trash2 } from 'lucide-vue-next'
 import { Button, Card, Banner, InfoTip } from '@/components/ui'
 import ProcessEntryRow from '@/components/processes/ProcessEntryRow.vue'
 import DevServersCard from '@/components/processes/DevServersCard.vue'
+import WorktreeScriptsCard from '@/components/processes/WorktreeScriptsCard.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useBackgroundProcessesStore } from '@/stores/backgroundProcesses'
@@ -216,6 +217,7 @@ const sections = computed(() => [
     <!-- Content -->
     <div ref="content" class="flex-1 overflow-auto p-6">
       <DevServersCard v-if="features.isOn(DEV_SERVERS_FEATURE)" class="mb-4 max-w-4xl" />
+      <WorktreeScriptsCard class="mb-4 max-w-4xl" />
 
       <!-- Loading skeleton (first snapshot only) -->
       <div v-if="store.loading && !store.snapshot" class="max-w-4xl space-y-3">

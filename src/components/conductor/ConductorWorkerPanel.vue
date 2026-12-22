@@ -19,6 +19,7 @@ import { useI18n } from 'vue-i18n'
 import { useElementSize, useNow } from '@vueuse/core'
 import { ChevronLeft, ChevronRight, ShieldQuestion } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
+import WorkerSetupBadge from '@/components/conductor/WorkerSetupBadge.vue'
 import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { useCodexAccountsStore } from '@/stores/codexAccounts'
@@ -372,6 +373,7 @@ onBeforeUnmount(onDragEnd)
             <span class="font-mono">{{ shortId(w.worker_id) }}</span>
           </div>
         </button>
+        <WorkerSetupBadge :worker-id="w.worker_id" />
       </div>
     </div>
 

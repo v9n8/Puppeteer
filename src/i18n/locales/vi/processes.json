@@ -23,7 +23,8 @@
     "probe": "Kiểm tra model",
     "mcp_test": "Kiểm tra MCP",
     "ssh_agent": "ssh-agent",
-    "dev_server": "Dev server"
+    "dev_server": "Dev server",
+    "worktree_script": "Script worktree"
   },
   "col": {
     "pid": "PID",
@@ -192,5 +193,23 @@
       "openProjects": "Mở Project"
     },
     "stuck": "Session này có thể bị kẹt: nó đã ngừng phản hồi hoặc chưa khởi động được"
+  },
+  "worktreeScripts": {
+    "title": "Script worktree",
+    "hint": "Các lần chạy chuẩn bị và dọn dẹp worktree của worker Conductor từ lúc mở ứng dụng.",
+    "log": "Log",
+    "logTruncated": "Đang hiện phần cuối của log.",
+    "logEmpty": "Log trống.",
+    "worker": "Worker {id}",
+    "phase": {
+      "setup": "Chuẩn bị",
+      "cleanup": "Dọn dẹp"
+    },
+    "state": {
+      "running": "Đang chạy",
+      "done": "Xong",
+      "failed": "Lỗi",
+      "timed_out": "Quá thời gian chờ"
+    }
   }
 }

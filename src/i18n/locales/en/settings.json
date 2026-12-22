@@ -619,7 +619,8 @@
       "sessionFlags": "Session flags",
       "archivedSessions": "Archived Sessions",
       "slackThreads": "Slack threads",
-      "projects": "Projects"
+      "projects": "Projects",
+      "worktreeScripts": "Worktree scripts"
     }
   },
   "connections": {

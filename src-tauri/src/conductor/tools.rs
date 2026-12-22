@@ -117,6 +117,8 @@ async fn session_spawn(
     conductor_run_id: &str,
     args: Value,
 ) -> Result<Value, String> {
+    // The conductor's tool call times out from here; setup must end well before.
+    let setup_deadline = std::time::Instant::now() + super::worktree_scripts::SPAWN_SETUP_BUDGET;
     let prompt = arg_str(&args, "prompt")
         .ok_or_else(|| "`prompt` is required".to_string())?;
     let role_label = arg_str(&args, "role_label").unwrap_or_else(|| "worker".to_string());
@@ -165,6 +167,14 @@ async fn session_spawn(
             return Err(e);
         }
     };
+    // The project's setup commands, before the worker starts (still under the start guard).
+    if let Some(path) = &worktree {
+        if let Err(e) = super::worktree_scripts::run_setup(&db, &worker_id, path, Some(setup_deadline)).await {
+            super::refused_spawn::refused(&worker_id);
+            super::worker_cleanup::release_failed_worker(&db, &super::worktree::root(), &worker_id, Some(path)).await;
+            return Err(e);
+        }
+    }
     let branch = worktree.as_ref().map(|_| super::worktree::branch_for(&worker_id));
 
     // The conductor's pick, else Settings › Worker effort; `None` lets the worker

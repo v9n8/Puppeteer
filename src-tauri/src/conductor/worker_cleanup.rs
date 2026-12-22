@@ -5,7 +5,7 @@
 //! disk, and the row `fetched`, with nothing to clean either up: the sweep
 //! keeps every worktree whose run is not `cancelled`.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::db::Db;
 
@@ -16,10 +16,7 @@ use crate::db::Db;
 /// (`runs::start_failed`), which also tells the UI the turn ended.
 pub(crate) async fn release_failed_worker(db: &Db, root: &Path, run_id: &str, worktree: Option<&Path>) {
     if let Some(worktree) = worktree {
-        let (root, worktree): (PathBuf, PathBuf) = (root.to_path_buf(), worktree.to_path_buf());
-        if let Err(e) = tokio::task::spawn_blocking(move || super::worktree::remove(&root, &worktree)).await {
-            tracing::warn!(event = "worker_start_cleanup_failed", run_id = %run_id, error = %e);
-        }
+        super::worktree_scripts::remove_with_cleanup(db, root, worktree, super::worktree_scripts::Recheck::Owner).await;
     }
     let marked = sqlx::query("UPDATE runs SET status = 'failed', finished_at = ? WHERE id = ? AND status = 'fetched'")
         .bind(chrono::Utc::now().to_rfc3339())
@@ -34,6 +31,7 @@ pub(crate) async fn release_failed_worker(db: &Db, root: &Path, run_id: &str, wo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
     use std::process::Command;
 
     fn sh(dir: &Path, args: &[&str]) -> String {

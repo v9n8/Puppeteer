@@ -34,6 +34,9 @@ mod worker_cleanup;
 mod worker_ref;
 pub mod worker_results;
 pub mod worktree;
+pub(crate) mod worktree_script_run;
+pub(crate) mod worktree_scripts;
+pub mod worktree_scripts_commands;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};

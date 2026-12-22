@@ -53,5 +53,13 @@
     "rescued": "The worker's uncommitted changes were committed on its branch first.",
     "conflict": "Not merged, conflict in: {files}. The Project is as it was and the branch keeps the work.",
     "moreFiles": "{n} more"
+  },
+  "setup": {
+    "running": "Setting up worktree…",
+    "done": "Worktree set up",
+    "failed": "Worktree setup failed",
+    "timed_out": "Worktree setup timed out",
+    "viewLog": "View setup log",
+    "logTitle": "Setup log"
   }
 }

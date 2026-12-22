@@ -15,6 +15,7 @@ import ProjectOverview from '@/components/projects/ProjectOverview.vue'
 import ProjectConnections from '@/components/projects/ProjectConnections.vue'
 import ProjectLibrary from '@/components/projects/ProjectLibrary.vue'
 import ProjectServers from '@/components/projects/ProjectServers.vue'
+import ProjectWorktreeScripts from '@/components/projects/ProjectWorktreeScripts.vue'
 import { useToast } from '@/composables/useToast'
 import { invoke } from '@/lib/tauri'
 import { projectIcon, projectTileClass } from '@/lib/projectAppearance'
@@ -189,6 +190,7 @@ async function toggleHidden() {
         <ProjectModels v-else-if="section === 'model'" :project="project" @open="openSection" />
         <ProjectConnections v-else-if="place.tab === 'connections'" :project="project" :section="section as 'accounts'" :account-type="place.type ?? null" />
         <ProjectLibrary v-else-if="place.tab === 'library'" :project="project" :section="section as 'files'" />
+        <ProjectWorktreeScripts v-else-if="section === 'worktree'" :project="project" />
         <ProjectServers v-else-if="place.tab === 'servers'" :project="project" :section="section as 'deploy'" />
       </div>
     </div>

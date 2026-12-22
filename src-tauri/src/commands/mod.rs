@@ -97,3 +97,4 @@ pub mod ui_errors;
 pub mod updates;
 pub mod vps_servers;
 pub mod window_snapshot;
+pub mod worktree_scripts_backup;
