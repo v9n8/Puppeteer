@@ -23,7 +23,7 @@ pub(super) async fn plan_with(ctx: &Ctx, window: Window) -> Result<Category, Str
             config_dirs.push(PathBuf::from(dir));
         }
     }
-    let transcripts = transcript_paths(ctx).await?;
+    let transcripts = transcript_paths(&ctx.db).await?;
     let slugs = temp_slugs(&ctx.temp);
     tokio::task::spawn_blocking(move || {
         let mut category = Category::new(CAT_SIDECAR_JUNK);

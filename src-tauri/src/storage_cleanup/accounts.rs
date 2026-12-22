@@ -1,11 +1,14 @@
 //! Folders of deleted Claude accounts: `<app data>/claude-accounts/<id>/` with
-//! no `claude_accounts` row left (`delete_claude_account` drops only the row).
-//! The whole folder goes, logins included, since the account is gone; its
-//! links into the global config (`skills`, `settings.json`…) go as links. A
-//! folder still holding a run's transcript is kept, so that run can resume.
+//! no `claude_accounts` row left. `delete_claude_account` removes the folder
+//! itself; this sweeps what it kept or could not remove (a lock on Windows) and
+//! folders of accounts deleted before it did. The whole folder goes, logins
+//! included, since the account is gone; its links into the global config
+//! (`skills`, `settings.json`…) go as links. A folder still holding a run's
+//! transcript is kept, so that run can resume.
 
 use super::breakdown::Window;
 use super::{fs_safe, Category, Ctx, Item, Target, CAT_DELETED_ACCOUNTS};
+use crate::db::Db;
 use sqlx::Row;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -27,7 +30,7 @@ pub(super) async fn plan_with(ctx: &Ctx, window: Window) -> Result<Category, Str
         .fetch_all(&ctx.db)
         .await
         .map_err(|e| e.to_string())?;
-    let mut in_use = InUse { account_ids: HashSet::new(), config_dirs: Vec::new(), transcripts: transcript_paths(ctx).await? };
+    let mut in_use = InUse { account_ids: HashSet::new(), config_dirs: Vec::new(), transcripts: transcript_paths(&ctx.db).await? };
     for row in rows {
         in_use.account_ids.insert(row.try_get("id").map_err(|e| e.to_string())?);
         let dir: String = row.try_get("config_dir").map_err(|e| e.to_string())?;
@@ -38,17 +41,23 @@ pub(super) async fn plan_with(ctx: &Ctx, window: Window) -> Result<Category, Str
 }
 
 /// Every run's transcript, as stored.
-pub(super) async fn transcript_paths(ctx: &Ctx) -> Result<Vec<PathBuf>, String> {
+pub(crate) async fn transcript_paths(db: &Db) -> Result<Vec<PathBuf>, String> {
     let paths: Vec<String> = sqlx::query_scalar("SELECT transcript_path FROM runs WHERE transcript_path IS NOT NULL AND transcript_path <> ''")
-        .fetch_all(&ctx.db)
+        .fetch_all(db)
         .await
         .map_err(|e| e.to_string())?;
     Ok(paths.iter().map(|p| canonical(Path::new(p))).collect())
 }
 
 /// `path` with its links resolved when it exists, else as given.
-pub(super) fn canonical(path: &Path) -> PathBuf {
+pub(crate) fn canonical(path: &Path) -> PathBuf {
     path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// Whether a run's transcript lives in account folder `dir` (`real` is `dir`
+/// with its links resolved): that folder is kept so the run can resume.
+pub(crate) fn holds_transcript(dir: &Path, real: &Path, transcripts: &[PathBuf]) -> bool {
+    transcripts.iter().any(|t| t.starts_with(real) || t.starts_with(dir))
 }
 
 fn plan_in(root: &Path, in_use: &InUse, window: &Window) -> Category {
@@ -67,7 +76,7 @@ fn plan_in(root: &Path, in_use: &InUse, window: &Window) -> Category {
             continue;
         }
         let size = fs_safe::size_of(&dir);
-        if in_use.transcripts.iter().any(|t| t.starts_with(&real) || t.starts_with(&dir)) {
+        if holds_transcript(&dir, &real, &in_use.transcripts) {
             category.kept_items += 1;
             category.kept_bytes += size.0;
             continue;

@@ -2,6 +2,7 @@ use super::account_balance::{self, BalanceEngine, BalanceRecommendation};
 use super::accounts_sync::{emit_changed, AccountKind};
 use super::cli_login::{self, ClaudeLine, ClaudeLoginParser};
 use crate::db::Db;
+use crate::runs::RunRegistry;
 use crate::runs::sidecar::{apply_claude_config_dir, augment_command_path};
 use serde::Serialize;
 use serde_json::Value;
@@ -15,6 +16,8 @@ use tauri::{AppHandle, Emitter, State};
 use tokio::process::Command;
 use tokio::sync::Mutex;
 use uuid::Uuid;
+
+mod delete;
 
 const STATUS_UNKNOWN: &str = "unknown";
 pub(crate) const STATUS_READY: &str = "ready";
@@ -301,43 +304,18 @@ pub async fn rename_claude_account(
 }
 
 #[tauri::command]
-pub async fn delete_claude_account(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
-    let was_default: i64 =
-        sqlx::query_scalar("SELECT is_default FROM claude_accounts WHERE id = ?")
-            .bind(&id)
-            .fetch_optional(db.inner())
-            .await
-            .map_err(|e| e.to_string())?
-            .unwrap_or(0);
-
-    sqlx::query("UPDATE projects SET claude_account_id = NULL WHERE claude_account_id = ?")
-        .bind(&id)
-        .execute(db.inner())
-        .await
-        .map_err(|e| e.to_string())?;
-    sqlx::query("UPDATE runs SET claude_account_id = NULL WHERE claude_account_id = ?")
-        .bind(&id)
-        .execute(db.inner())
-        .await
-        .map_err(|e| e.to_string())?;
-    sqlx::query("DELETE FROM claude_accounts WHERE id = ?")
-        .bind(&id)
-        .execute(db.inner())
-        .await
-        .map_err(|e| e.to_string())?;
-
-    if was_default != 0 {
-        if let Some(next_id) =
-            sqlx::query_scalar::<_, String>("SELECT id FROM claude_accounts ORDER BY created_at LIMIT 1")
-                .fetch_optional(db.inner())
-                .await
-                .map_err(|e| e.to_string())?
-        {
-            let _ = sqlx::query("UPDATE claude_accounts SET is_default = 1 WHERE id = ?")
-                .bind(next_id)
-                .execute(db.inner())
-                .await;
-        }
+pub async fn delete_claude_account(
+    app: AppHandle,
+    db: State<'_, Db>,
+    registry: State<'_, RunRegistry>,
+    id: String,
+) -> Result<(), String> {
+    let root = claude_accounts_root()?;
+    // A failed delete keeps the account and its cached models. It is still
+    // announced: a refusal after the logout leaves the account signed out.
+    if let Err(e) = delete::delete_inner(db.inner(), registry.inner(), &root, &id).await {
+        emit_changed(&app, AccountKind::Claude);
+        return Err(e);
     }
     super::models::invalidate(db.inner(), "claude", &id).await?;
     emit_changed(&app, AccountKind::Claude);

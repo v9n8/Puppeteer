@@ -420,6 +420,25 @@ async fn app_quit_kills_every_parked_process() {
     assert!(exits(&mut e1).await && exits(&mut e2).await);
 }
 
+/// Deleting a Claude account closes the processes parked on it, and only those.
+#[tokio::test]
+async fn an_account_delete_closes_only_that_accounts_parked_processes() {
+    let _serial = serial().await;
+    let registry = crate::runs::new_registry();
+    let (g1, mut e1, _) = parked(&registry, "wi-acct-1").await;
+    let (g2, mut e2) = live(&registry, "wi-acct-2").await;
+    record_spawn(g2, WarmKey { claude_account: Some("a2".into()), ..key() });
+    let stdin = registry.lock().await.get_mut("wi-acct-2").unwrap().stdin.take().unwrap();
+    park(&registry, "wi-acct-2", g2, stdin).await.expect("parked");
+
+    close_account("a1").await;
+    assert!(!is_parked(g1), "the account's process closed");
+    assert!(exits(&mut e1).await);
+    assert!(is_parked(g2), "another account's process stays");
+    assert!(still_runs(&mut e2).await);
+    discard_all();
+}
+
 /// A discard drops the run's broker registration and ssh dir at once: the
 /// next sidecar of the run, wired before the old one exits, keeps its own.
 #[tokio::test]

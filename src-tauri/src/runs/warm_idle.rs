@@ -478,6 +478,24 @@ fn discard_where(pick: impl Fn(&Parked) -> bool) {
     }
 }
 
+/// An account delete: every process parked on Claude account `account` closes,
+/// awaited (unlike [`discard_where`]) so none still holds the account's folder
+/// when the delete signs it out and removes it. One a resume has leased stays.
+pub async fn close_account(account: &str) {
+    let taken: Vec<RunHandles> = {
+        let mut st = state();
+        let slots: Vec<(usize, String)> = st
+            .parked
+            .iter()
+            .filter(|(_, p)| p.handles.is_some() && p.key.claude_account.as_deref() == Some(account))
+            .map(|(k, _)| k.clone())
+            .collect();
+        slots.iter().filter_map(|k| st.parked.remove(k)).filter_map(|p| p.handles).collect()
+    };
+    // Side by side: each can take up to `CLOSE_WAIT`.
+    futures_util::future::join_all(taken.into_iter().map(close)).await;
+}
+
 /// The idle deadline of the park that got `token`; a later park of the same
 /// process (after an adopt) has another token and stays.
 pub fn expire(generation: u64, token: u64) {

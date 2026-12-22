@@ -7,7 +7,7 @@
 //! N and the last cleanup's record are per machine: local-only for Remote
 //! Control (`remote::guard`) and left out of a settings backup.
 
-mod accounts;
+pub(crate) mod accounts;
 pub mod archive_auto;
 pub mod breakdown;
 pub mod commands;
