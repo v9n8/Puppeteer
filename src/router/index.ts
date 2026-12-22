@@ -1,9 +1,5 @@
 import { createRouter, createWebHistory, type RouteLocationNormalized, type RouteRecordRaw } from 'vue-router'
 import { emit } from '@tauri-apps/api/event'
-import LibraryView from '../views/LibraryView.vue'
-import ServersView from '../views/ServersView.vue'
-import ProjectsView from '../views/ProjectsView.vue'
-import PrInboxView from '../views/PrInboxView.vue'
 import { prInboxTarget } from '../lib/prInboxWindow'
 import { calendarTarget } from '../lib/calendarWindow'
 import { STATS_PATH, openStatsWindow, statsTarget } from '../lib/statsWindow'
@@ -12,17 +8,6 @@ import { notesTarget, openNotesWindow } from '../lib/secretNotesWindow'
 import { slackTarget, openSlackThreadsWindow } from '../lib/slackWindow'
 import { NOTES_PATH, SLACK_PATH, parseSlackQuery } from '../lib/screenRoutes'
 import { projectPageQuery } from '../lib/projectSections'
-import NotesView from '../views/NotesView.vue'
-import SlackView from '../views/SlackView.vue'
-import RunView from '../views/RunView.vue'
-import SettingsView from '../views/SettingsView.vue'
-import StatsView from '../views/StatsView.vue'
-import CalendarView from '../views/CalendarView.vue'
-import RunningView from '../views/RunningView.vue'
-import BoardView from '../views/BoardView.vue'
-import SessionSearchView from '../views/SessionSearchView.vue'
-import SchedulesView from '../views/SchedulesView.vue'
-import TrashView from '../views/TrashView.vue'
 import { NAV_ROUTES } from '../lib/navigation'
 import { FALLBACK_PATH, routeFeature } from '../lib/featureGate'
 import { useFeaturesStore } from '../stores/features'
@@ -74,6 +59,8 @@ function editorRedirects(base: string): RouteRecordRaw[] {
   ]
 }
 
+// Each view is its own chunk, loaded on first visit: every window starts from
+// this entry, and a pop-out or the permission prompt never shows most screens.
 const router = createRouter({
   history: createWebHistory(),
   routes: [
@@ -90,7 +77,7 @@ const router = createRouter({
       const target = sessionNavTarget(tabs.tabs, tabs.recent, typeof params === 'string' ? params : null)
       return target ? sessionPath(target) : { path: '/projects', query: { add: '1' } }
     } },
-    { path: '/library', name: 'library', component: LibraryView },
+    { path: '/library', name: 'library', component: () => import('../views/LibraryView.vue') },
     // The Library replaced these screens (UX-54); old links, editor URLs included, land on it.
     ...['/skills', '/rules', '/agents', '/commands', '/import'].map((base) => ({
       path: `${base}/:rest(.*)*`,
@@ -100,25 +87,25 @@ const router = createRouter({
     { path: '/mcp', redirect: (to) => mcpLegacyLocation(to.query) },
     { path: '/mcp/new', redirect: () => mcpLegacyLocation({ new: '1' }) },
     { path: '/mcp/:id/edit', redirect: (to) => mcpLegacyLocation({}, String(to.params.id)) },
-    { path: '/servers', name: 'servers', component: ServersView },
+    { path: '/servers', name: 'servers', component: () => import('../views/ServersView.vue') },
     ...editorRedirects('/servers'),
-    { path: '/projects', name: 'projects', component: ProjectsView },
-    { path: '/search', name: 'session-search', component: SessionSearchView },
-    { path: '/schedules', name: 'schedules', component: SchedulesView },
-    { path: '/trash', name: 'trash', component: TrashView },
+    { path: '/projects', name: 'projects', component: () => import('../views/ProjectsView.vue') },
+    { path: '/search', name: 'session-search', component: () => import('../views/SessionSearchView.vue') },
+    { path: '/schedules', name: 'schedules', component: () => import('../views/SchedulesView.vue') },
+    { path: '/trash', name: 'trash', component: () => import('../views/TrashView.vue') },
     // PR Inbox, Calendar, Notes and Slack are screens of the main window or of
     // their own window (the saved choice, the main window by default; lib/windowPlacement).
     // `?project=` / `?id=` carry over to the window when that is where they live.
     {
       path: '/pr-inbox',
       name: 'pr-inbox',
-      component: PrInboxView,
+      component: () => import('../views/PrInboxView.vue'),
       beforeEnter: screenGuard(prInboxTarget),
     },
     {
       path: NOTES_PATH,
       name: 'notes',
-      component: NotesView,
+      component: () => import('../views/NotesView.vue'),
       beforeEnter: (to, from) => {
         // A session pop-out never hosts Notes (the vault commands refuse it): the main window opens it.
         if (IS_SESSION_WINDOW) {
@@ -136,14 +123,14 @@ const router = createRouter({
     {
       path: SLACK_PATH,
       name: 'slack',
-      component: SlackView,
+      component: () => import('../views/SlackView.vue'),
       beforeEnter: (to, from) => {
         const { projectId, id, add } = parseSlackQuery(to.query)
         return screenGuard({ ...slackTarget, openWindow: () => openSlackThreadsWindow({ projectId, id: id ?? undefined, add }) })(to, from)
       },
     },
-    { path: '/projects/:projectId', name: 'project-run', component: RunView },
-    { path: '/projects/:projectId/run/:runId', name: 'project-run-detail', component: RunView },
+    { path: '/projects/:projectId', name: 'project-run', component: () => import('../views/RunView.vue') },
+    { path: '/projects/:projectId/run/:runId', name: 'project-run-detail', component: () => import('../views/RunView.vue') },
     // The project settings page became the tabs of the Projects page (UX-50); old links land there.
     {
       path: '/projects/:projectId/settings',
@@ -155,23 +142,23 @@ const router = createRouter({
     {
       path: STATS_PATH,
       name: 'stats',
-      component: StatsView,
+      component: () => import('../views/StatsView.vue'),
       beforeEnter: (to, from) => {
         const tab = statsTabFromQuery(to.query.tab)
         const project = statsProjectFromQuery(to.query.project)
         return screenGuard({ ...statsTarget, openWindow: () => openStatsWindow(tab, project) })(to, from)
       },
     },
-    { path: '/calendar', name: 'calendar', component: CalendarView, beforeEnter: screenGuard(calendarTarget) },
+    { path: '/calendar', name: 'calendar', component: () => import('../views/CalendarView.vue'), beforeEnter: screenGuard(calendarTarget) },
     // Settings is a screen of the main window or of its own window (settingsGuard).
     // `/settings` and old `/settings?section=` links never render: they land on
     // `/settings/<section>`, so ⌘, and the menu keep working.
-    { path: '/settings', name: 'settings', component: SettingsView, beforeEnter: settingsGuard },
-    { path: '/settings/:section', name: 'settings-section', component: SettingsView, beforeEnter: settingsGuard },
+    { path: '/settings', name: 'settings', component: () => import('../views/SettingsView.vue'), beforeEnter: settingsGuard },
+    { path: '/settings/:section', name: 'settings-section', component: () => import('../views/SettingsView.vue'), beforeEnter: settingsGuard },
     // Secret notes became the Secret scope of Notes (NT-06); old links land there.
     { path: LEGACY_SECRET_NOTES_PATH, redirect: (to) => secretNotesRedirect(to.query) },
-    { path: '/running', name: 'running', component: RunningView },
-    { path: '/board', name: 'board', component: BoardView },
+    { path: '/running', name: 'running', component: () => import('../views/RunningView.vue') },
+    { path: '/board', name: 'board', component: () => import('../views/BoardView.vue') },
     // The Background processes screen became a tab of Running (V3-53).
     { path: '/processes', redirect: { path: '/running', query: { tab: 'processes' } } },
     // Settings › About replaced the About screen; old links land there.

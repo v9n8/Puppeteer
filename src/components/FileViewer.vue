@@ -10,9 +10,7 @@ import {
   FileCode2, AArrowDown, AArrowUp, ExternalLink, FileQuestion, FileWarning, FolderOpen, Code2, Pencil, Save, X, Search, ZoomIn, ZoomOut, Columns2,
 } from 'lucide-vue-next'
 import { convertFileSrc } from '@tauri-apps/api/core'
-import * as pdfjsLib from 'pdfjs-dist'
-import PdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-pdfjsLib.GlobalWorkerOptions.workerSrc = PdfWorkerUrl
+import { loadPdfjs } from '@/lib/pdfjsLoader'
 import { openPath, revealItemInDir } from '@tauri-apps/plugin-opener'
 import type MarkdownIt from 'markdown-it'
 import { Button, SegmentedControl } from '@/components/ui'
@@ -229,7 +227,7 @@ async function loadPdf(url: string) {
     // images/iframes) and hand the data to pdf.js, sidestepping range-request and
     // cross-origin quirks of streaming the URL from the worker.
     const buf = await (await fetch(url)).arrayBuffer()
-    const task = pdfjsLib.getDocument({ data: new Uint8Array(buf) })
+    const task = (await loadPdfjs()).getDocument({ data: new Uint8Array(buf) })
     pdfLoadingTask = task
     const doc = await task.promise
     pdfDoc = doc
@@ -299,7 +297,7 @@ async function renderPdfTextLayer(
   container.style.setProperty('--scale-round-y', '1px')
   const textContentSource = await page.getTextContent()
   if (pdfRerenderQueued) return // a newer zoom / file restarted the render
-  const textLayer = new pdfjsLib.TextLayer({ textContentSource, container, viewport })
+  const textLayer = new (await loadPdfjs()).TextLayer({ textContentSource, container, viewport })
   await textLayer.render()
 }
 

@@ -3,24 +3,15 @@
 // permission prompt, new note, Notes, Slack, PR Inbox,
 // Calendar, Settings, Stats) and the session pop-out. App.vue
 // renders this instead of the main window's chrome.
-import { computed } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { PowerOff } from 'lucide-vue-next'
 import { useFeaturesStore } from '@/stores/features'
-import FileViewerWindow from '@/views/FileViewerWindow.vue'
-import PermissionWindow from '@/views/PermissionWindow.vue'
 import { ConfirmModal, PromptModal, ToastHost } from '@/components/ui'
 import ImageCompareHost from '@/components/ImageCompareHost.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import WindowsOverlay from '@/components/windows/WindowsOverlay.vue'
-import ItemWindow from '@/views/ItemWindow.vue'
-import SecretNotesWindow from '@/views/SecretNotesWindow.vue'
-import SlackThreadsWindow from '@/views/SlackThreadsWindow.vue'
-import PrInboxWindow from '@/views/PrInboxWindow.vue'
-import CalendarWindow from '@/views/CalendarWindow.vue'
-import SettingsWindow from '@/views/SettingsWindow.vue'
-import StatsWindow from '@/views/StatsWindow.vue'
 import { popoutFeature } from '@/lib/featureGate'
 import {
   IS_CALENDAR_WINDOW as isCalendarWindow,
@@ -34,6 +25,18 @@ import {
   IS_SLACK_WINDOW as isSlackWindow,
   IS_STATS_WINDOW as isStatsWindow,
 } from '@/lib/windowMode'
+
+// Each pop-out loads only its own view (a chunk of its own). A chunk that
+// fails to load reaches the view's ErrorBoundary like a render error.
+const FileViewerWindow = defineAsyncComponent(() => import('@/views/FileViewerWindow.vue'))
+const PermissionWindow = defineAsyncComponent(() => import('@/views/PermissionWindow.vue'))
+const ItemWindow = defineAsyncComponent(() => import('@/views/ItemWindow.vue'))
+const SecretNotesWindow = defineAsyncComponent(() => import('@/views/SecretNotesWindow.vue'))
+const SlackThreadsWindow = defineAsyncComponent(() => import('@/views/SlackThreadsWindow.vue'))
+const PrInboxWindow = defineAsyncComponent(() => import('@/views/PrInboxWindow.vue'))
+const CalendarWindow = defineAsyncComponent(() => import('@/views/CalendarWindow.vue'))
+const SettingsWindow = defineAsyncComponent(() => import('@/views/SettingsWindow.vue'))
+const StatsWindow = defineAsyncComponent(() => import('@/views/StatsWindow.vue'))
 
 
 // The feature a gated pop-out (PR Inbox, Notes, …) belongs to, if this is one.

@@ -5,6 +5,7 @@ import VueInspector from 'vite-plugin-vue-inspector'
 import { fileURLToPath, URL } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { controllerBundleGuard } from './scripts/controller-bundle-guard.mjs'
+import { controllerSharedChunk } from './scripts/controller-chunks.mjs'
 
 const host = process.env.TAURI_DEV_HOST
 
@@ -19,6 +20,9 @@ function devCspReportOnly(): string {
   csp['connect-src'] = [...csp['connect-src'], 'ws://localhost:*', ...(host ? [`ws://${host}:*`] : [])]
   return Object.entries(csp).map(([name, sources]) => `${name} ${sources.join(' ')}`).join('; ')
 }
+
+const appEntry = fileURLToPath(new URL('./index.html', import.meta.url))
+const controllerEntry = fileURLToPath(new URL('./controller.html', import.meta.url))
 
 export default defineConfig(async () => ({
   plugins: [
@@ -40,9 +44,14 @@ export default defineConfig(async () => ({
     // client (controller.html, U4) build into the same dist so the Controller
     // bundle can be deployed statically on the VPS next to the relay.
     rollupOptions: {
-      input: {
-        main: fileURLToPath(new URL('./index.html', import.meta.url)),
-        controller: fileURLToPath(new URL('./controller.html', import.meta.url)),
+      input: { main: appEntry, controller: controllerEntry },
+      // The phone loads its entry + one chunk shared with the app, not dozens
+      // of small ones split along the app's lazy views (scripts/controller-chunks.mjs).
+      // Only the listed modules: by default Rollup also pulls every import of
+      // them in, barrels included, i.e. app code the phone never runs.
+      output: {
+        manualChunks: controllerSharedChunk({ appEntry, controllerEntry }),
+        onlyExplicitManualChunks: true,
       },
     },
   },

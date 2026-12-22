@@ -33,8 +33,10 @@ function clientVue() {
 /**
  * @param {Record<string, string>} [replace] absolute module path → fixture module
  * path (only boundary modules: transport, never a product decision).
+ * @param {{ noExternal?: string[] }} [options] packages to bundle instead of
+ * importing from node_modules, so `replace` can reach them.
  */
-export async function startVite(replace = {}) {
+export async function startVite(replace = {}, { noExternal = [] } = {}) {
   const cacheDir = await mkdtemp(join(tmpdir(), 'puppeteer-vite-runtime-'))
   const removeCache = () => rm(cacheDir, { recursive: true, force: true })
   const server = await createServer({
@@ -65,7 +67,7 @@ export async function startVite(replace = {}) {
     },
     optimizeDeps: { noDiscovery: true, include: [] },
     server: { middlewareMode: true, hmr: false, ws: false, watch: null, preTransformRequests: false },
-    ssr: { noExternal: ['@tauri-apps/api'] },
+    ssr: { noExternal: ['@tauri-apps/api', ...noExternal] },
   }).catch(async (err) => {
     await removeCache()
     throw err

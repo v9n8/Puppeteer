@@ -1,0 +1,36 @@
+{
+  "index.html": {
+    "file": "assets/index-a.js",
+    "src": "index.html",
+    "isEntry": true,
+    "imports": ["_vue-b.js"],
+    "dynamicImports": ["src/views/RunView.vue", "src/views/PermissionWindow.vue"],
+    "css": ["assets/index-a.css"]
+  },
+  "_vue-b.js": { "file": "assets/vue-b.js" },
+  "src/views/RunView.vue": {
+    "file": "assets/RunView-c.js",
+    "src": "src/views/RunView.vue",
+    "isDynamicEntry": true,
+    "imports": ["index.html", "_vue-b.js", "_markdown-d.js"],
+    "dynamicImports": ["node_modules/pdfjs-dist/build/pdf.mjs"]
+  },
+  "_markdown-d.js": { "file": "assets/markdown-d.js", "imports": ["_vue-b.js"] },
+  "src/views/PermissionWindow.vue": {
+    "file": "assets/PermissionWindow-e.js",
+    "src": "src/views/PermissionWindow.vue",
+    "isDynamicEntry": true,
+    "imports": ["index.html"]
+  },
+  "node_modules/pdfjs-dist/build/pdf.mjs": {
+    "file": "assets/pdf-f.js",
+    "src": "node_modules/pdfjs-dist/build/pdf.mjs",
+    "isDynamicEntry": true
+  },
+  "controller.html": {
+    "file": "assets/controller-g.js",
+    "src": "controller.html",
+    "isEntry": true,
+    "imports": ["_vue-b.js"]
+  }
+}
