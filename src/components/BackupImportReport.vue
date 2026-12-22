@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertTriangle, RefreshCw } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
+import BackupSignInList from '@/components/BackupSignInList.vue'
 import { BACKUP_SECTION_KEYS, featureLabelKey, type ImportCounts, type ImportReport } from '@/lib/settingsBackup'
 
 const props = defineProps<{ report: ImportReport }>()
@@ -46,6 +47,7 @@ function reloadApp() {
       {{ report.secretsImported ? t('settings.backup.report.secretsImported') : t('settings.backup.report.secretsNotImported') }}
     </p>
     <p class="text-2xs text-muted-foreground">{{ t('settings.backup.report.reloginHint') }}</p>
+    <BackupSignInList v-if="report.needsSignIn?.length" :items="report.needsSignIn" />
     <p v-if="report.skippedFeatures?.length" class="text-2xs text-muted-foreground">
       {{ t('features.importConsent.skipped', { names: report.skippedFeatures.map((id) => t(featureLabelKey(id))).join(', ') }) }}
     </p>

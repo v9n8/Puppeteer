@@ -52,6 +52,7 @@ use notes_backup::{import_note, NoteEntry};
 
 #[path = "settings_backup_notes.rs"]
 mod notes_backup;
+mod accounts;
 mod gate;
 #[path = "session_defaults_backup.rs"]
 mod sd_backup;
@@ -2762,58 +2763,13 @@ async fn import_google(
 }
 
 async fn import_claude(_app: &AppHandle, db: &Db, entry: &ClaudeEntry) -> Result<Upsert, String> {
-    if id_by(db, "claude_accounts", "label", &entry.label)
-        .await?
-        .is_some()
-    {
-        return Ok(Upsert::Unchanged);
-    }
-    // Claude Code keeps the OAuth login in its own store for the config dir, so the account
-    // arrives logged out (status unknown) and never as the default until it is logged in.
-    let id = free_id(db, "claude_accounts", &entry.id).await;
-    let dir = crate::data_root::root_dir()
-        .map_err(|e| e.to_string())?
-        .join("claude-accounts")
-        .join(&id);
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    sqlx::query(
-        "INSERT INTO claude_accounts (id, label, config_dir, status, is_default, created_at) \
-         VALUES (?, ?, ?, 'unknown', 0, ?)",
-    )
-    .bind(&id)
-    .bind(&entry.label)
-    .bind(dir.to_string_lossy().as_ref())
-    .bind(chrono::Utc::now().to_rfc3339())
-    .execute(db)
-    .await
-    .map_err(|e| e.to_string())?;
-    Ok(Upsert::Created)
+    let root = crate::data_root::root_dir().map_err(|e| e.to_string())?.join("claude-accounts");
+    accounts::import_cli_account(db, accounts::Cli::Claude, &root, &entry.id, &entry.label).await
 }
 
 async fn import_codex(app: &AppHandle, db: &Db, entry: &CodexEntry) -> Result<Upsert, String> {
-    if id_by(db, "codex_accounts", "label", &entry.label)
-        .await?
-        .is_some()
-    {
-        return Ok(Upsert::Unchanged);
-    }
-    // The login lives in the account's CODEX_HOME, which stays on the exporting machine: the
-    // account arrives logged out and never as the default.
-    let id = free_id(db, "codex_accounts", &entry.id).await;
-    let home = crate::commands::codex_accounts::codex_accounts_root(app)?.join(&id);
-    std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
-    sqlx::query(
-        "INSERT INTO codex_accounts (id, label, home_dir, status, is_default, created_at) \
-         VALUES (?, ?, ?, 'unknown', 0, ?)",
-    )
-    .bind(&id)
-    .bind(&entry.label)
-    .bind(home.to_string_lossy().as_ref())
-    .bind(chrono::Utc::now().to_rfc3339())
-    .execute(db)
-    .await
-    .map_err(|e| e.to_string())?;
-    Ok(Upsert::Created)
+    let root = crate::commands::codex_accounts::codex_accounts_root(app)?;
+    accounts::import_cli_account(db, accounts::Cli::Codex, &root, &entry.id, &entry.label).await
 }
 
 /// Merge a response style: the one with the same id, else the one with the same name in the same

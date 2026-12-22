@@ -24,6 +24,26 @@ export interface ImportReport {
   warnings: string[]
   /** Opt-in features left off because they were not ticked. */
   skippedFeatures?: string[]
+  /** The backup's accounts not signed in on this machine; absent in older responses. */
+  needsSignIn?: AccountToSignIn[]
+}
+
+export type SignInKind = 'claude' | 'codex' | 'azure'
+
+export interface AccountToSignIn {
+  kind: SignInKind
+  /** The local account's id: an account whose label existed here kept its own. */
+  id: string
+  label: string
+}
+
+/** i18n key of the account type name, shared with Settings → Accounts / Connections. */
+export function signInKindKey(kind: SignInKind) {
+  switch (kind) {
+    case 'claude': return 'settings.accounts.typeClaude'
+    case 'codex': return 'settings.accounts.typeCodex'
+    case 'azure': return 'settings.connections.types.azure'
+  }
 }
 
 export const BACKUP_SECTION_KEYS = [

@@ -17,7 +17,7 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 const STATUS_UNKNOWN: &str = "unknown";
-const STATUS_READY: &str = "ready";
+pub(crate) const STATUS_READY: &str = "ready";
 const STATUS_NEEDS_LOGIN: &str = "needs_login";
 const STATUS_ERROR: &str = "error";
 

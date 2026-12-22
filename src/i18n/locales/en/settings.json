@@ -594,7 +594,8 @@
       "unchanged": "Same",
       "secretsImported": "Secrets were restored into the Keychain.",
       "secretsNotImported": "No secrets were imported.",
-      "reloginHint": "Claude and Azure logins never travel: log in to those accounts again, and validate AWS profiles on this machine.",
+      "reloginHint": "Claude, Codex and Azure logins never travel: sign in to those accounts again, and validate AWS profiles on this machine.",
+      "signInTitle": "Accounts to sign in on this machine",
       "reload": "Reload Puppeteer to apply"
     },
     "sections": {

@@ -594,7 +594,8 @@
       "unchanged": "Giữ nguyên",
       "secretsImported": "Secret đã được khôi phục vào Keychain.",
       "secretsNotImported": "Không nhập secret nào.",
-      "reloginHint": "Thông tin đăng nhập Claude và Azure không được mang theo: hãy đăng nhập lại các tài khoản đó và validate lại AWS profile trên máy này.",
+      "reloginHint": "Thông tin đăng nhập của Claude, Codex và Azure không đi theo file backup. Đăng nhập lại các tài khoản đó, và kiểm lại profile AWS trên máy này.",
+      "signInTitle": "Tài khoản cần đăng nhập lại trên máy này",
       "reload": "Tải lại Puppeteer để áp dụng"
     },
     "sections": {

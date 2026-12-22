@@ -3,6 +3,7 @@
 //! re-reads what the import touched. A module of its own because `settings_backup.rs` is over the
 //! file-size cap.
 
+use super::accounts::{self, AccountToSignIn};
 use super::{apply_bundle, read_bundle, BackupInfo, Bundle, ImportReport, SecretPayload};
 use crate::db::Db;
 use crate::features::{self, Module, Prop};
@@ -38,6 +39,8 @@ pub struct Report {
     report: ImportReport,
     /// Full ids of the gated features left as they were because nobody ticked them.
     skipped_features: Vec<String>,
+    /// The backup's Claude / Codex / Azure accounts that still have to sign in on this machine.
+    needs_sign_in: Vec<AccountToSignIn>,
 }
 
 fn needs_consent(m: &Module, p: &Prop) -> bool {
@@ -115,6 +118,7 @@ pub(super) async fn apply(
     let skipped_features = hold_back(db, &mut bundle.settings, policy.is_some(), &ticked).await;
     let settings = bundle.settings.clone();
     let before = refresh::rows(db).await;
+    let labels = accounts::Labels::of(&bundle);
     let mut report = apply_bundle(app, db, bundle, secret, create_missing_dirs, policy, report).await;
     let written = match (before, refresh::rows(db).await) {
         (Ok(before), Ok(after)) => refresh::changed_keys(&settings, &before, &after),
@@ -124,5 +128,12 @@ pub(super) async fn apply(
         }
     };
     refresh::emit(app, &refresh::plan(&report, &written, &settings));
-    Ok(Report { report, skipped_features })
+    let needs_sign_in = match crate::data_root::root_dir() {
+        Ok(root) => accounts::needs_sign_in(db, &labels, &root, &mut report.warnings).await,
+        Err(e) => {
+            report.warnings.push(format!("Accounts to sign in: {e}"));
+            Vec::new()
+        }
+    };
+    Ok(Report { report, skipped_features, needs_sign_in })
 }

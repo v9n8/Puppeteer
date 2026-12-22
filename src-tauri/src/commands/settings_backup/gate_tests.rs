@@ -147,3 +147,27 @@ async fn a_remote_import_refuses_feature_keys_even_when_ticked() {
     assert_eq!(setting(&db, "feature.orchestration.schedules").await, None);
     assert_eq!(report.warnings, ["Settings only changeable on this machine were skipped: feature.orchestration.schedules"]);
 }
+
+#[tokio::test]
+async fn the_report_carries_the_accounts_to_sign_in_in_camel_case() {
+    let db = test_db().await;
+    sqlx::query(
+        "INSERT INTO codex_accounts (id, label, home_dir, status, is_default, created_at) \
+         VALUES ('x-1', 'Work', '/h/x-1', 'unknown', 0, 'now')",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let labels: accounts::Labels = accounts::Labels::of(&serde_json::from_value(serde_json::json!({
+        "format": FORMAT,
+        "version": VERSION,
+        "exported_at": "now",
+        "codex_accounts": [{ "id": "x-1", "label": "Work" }],
+    }))
+    .unwrap());
+    let needs_sign_in = accounts::needs_sign_in(&db, &labels, Path::new("/no-azure"), &mut Vec::new()).await;
+    let report = Report { report: ImportReport::default(), skipped_features: vec![], needs_sign_in };
+    let json = serde_json::to_value(&report).unwrap();
+    assert_eq!(json["skippedFeatures"], serde_json::json!([]));
+    assert_eq!(json["needsSignIn"], serde_json::json!([{ "kind": "codex", "id": "x-1", "label": "Work" }]));
+}

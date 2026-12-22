@@ -30,7 +30,7 @@ use tokio::process::Command;
 use uuid::Uuid;
 
 const STATUS_UNKNOWN: &str = "unknown";
-const STATUS_READY: &str = "ready";
+pub(crate) const STATUS_READY: &str = "ready";
 const STATUS_NEEDS_LOGIN: &str = "needs_login";
 
 #[derive(Debug, Serialize, Clone)]
