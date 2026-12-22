@@ -2,10 +2,10 @@
 //
 // One source for both places that show it (V3-26): the stat badge and diff of a
 // single tool call in the conversation, and the Session's "Changed files" tab,
-// which adds the calls up per file. Both go through `editParts` / `computeDiff`,
-// so the numbers always match.
+// which adds the calls up per file. Both go through `editParts` and the same
+// edit script as `computeDiff` (`diffStats`), so the numbers always match.
 
-import { computeDiff } from './diff.ts'
+import { diffStats } from './diff.ts'
 import { codexEditParts, toolFileTargets, type DiffPart } from './toolFiles.ts'
 import type { StreamEntry } from './streamEvents.ts'
 
@@ -51,7 +51,7 @@ export function computeEditParts(name: string, input: unknown): DiffPart[] {
 
 // Aggregate +added / −removed across all diff parts for the header badge.
 // Memoized per input object: the template reads editStats up to four times per
-// entry and each call runs an O(n·m) LCS — computing it once per entry matters
+// entry and each call diffs every part — computing it once per entry matters
 // for MultiEdit calls with many parts.
 export interface EditStats {
   added: number
@@ -61,7 +61,7 @@ export interface EditStats {
 function sumParts(parts: DiffPart[]): EditStats {
   return parts.reduce(
     (acc, p) => {
-      const d = computeDiff(p.before, p.after, { fold: false })
+      const d = diffStats(p.before, p.after)
       return { added: acc.added + d.added, removed: acc.removed + d.removed }
     },
     { added: 0, removed: 0 },
