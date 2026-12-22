@@ -2,7 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ShieldAlert, Check, FileEdit, HelpCircle, ChevronLeft, ChevronRight, ClipboardList, AlertTriangle, Bot, Info, MessageSquareText } from 'lucide-vue-next'
+import { openUrl } from '@tauri-apps/plugin-opener'
 import { Button, Checkbox, InfoTip } from '@/components/ui'
+import { noteLinkTarget } from '@/lib/noteLinks'
 import { canRememberPermission } from '@/lib/permissionMemory'
 import { isActivationTarget, keyGuard } from '@/lib/permissionKeys'
 import { permissionDiffParts, permissionHeadline } from '@/lib/permissionImpact'
@@ -10,8 +12,10 @@ import { brokerAccounts, brokerHeadline, brokerReasonText, isBrokerRequest, type
 import { engineLabel, permissionOriginParts, type PermissionAgent } from '@/lib/permissionOrigin'
 import PermissionRequestBody from '@/components/permission/PermissionRequestBody.vue'
 import PermissionToolRow from '@/components/permission/PermissionToolRow.vue'
+import { useToast } from '@/composables/useToast'
 
 const { t, te, locale } = useI18n()
+const { toast } = useToast()
 
 export interface PermissionRequest {
   run_id: string
@@ -92,6 +96,16 @@ const planText = computed(() => {
 const planHtml = computed(() =>
   props.renderText && planText.value ? props.renderText(planText.value) : '',
 )
+
+// A link in the rendered markdown never navigates the webview: a URL opens in the OS
+// browser; this view opens no files, so any other href is just dropped.
+function onMarkdownLinkClick(e: MouseEvent) {
+  const anchor = (e.target as HTMLElement | null)?.closest('a')
+  if (!anchor) return
+  e.preventDefault()
+  const target = noteLinkTarget(anchor.getAttribute('href') ?? '')
+  if (target?.kind === 'url') openUrl(target.url).catch((err) => toast.error(String(err)))
+}
 
 interface QuestionOption {
   label: string
@@ -544,6 +558,7 @@ function onKeydown(e: KeyboardEvent) {
         <div
           v-if="planHtml"
           v-html="planHtml"
+          @click="onMarkdownLinkClick"
           class="markdown-output text-sm leading-relaxed text-foreground"
         />
         <pre

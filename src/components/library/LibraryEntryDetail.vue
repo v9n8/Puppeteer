@@ -17,8 +17,10 @@ import { Badge, Banner, Button, SegmentedControl } from '@/components/ui'
 import SkillEditor from '@/components/SkillEditor.vue'
 import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import SyncDiffModal, { type SyncDiffSide } from '@/components/SyncDiffModal.vue'
+import { openUrl } from '@tauri-apps/plugin-opener'
 import { invoke } from '@/lib/tauri'
 import { useMarkdown } from '@/lib/markdown'
+import { noteLinkTarget } from '@/lib/noteLinks'
 import { vMermaid } from '@/lib/mermaid'
 import { vCopyCode } from '@/lib/copyCode'
 import { useToast } from '@/composables/useToast'
@@ -107,6 +109,16 @@ const previewHtml = computed(() => {
   if (mode.value !== 'preview' && !readOnly.value) return ''
   return renderText(isToml.value ? tomlFence(content.value) : content.value)
 })
+
+// A link in the rendered markdown never navigates the webview: a URL opens in the OS
+// browser; this view opens no files, so any other href is just dropped.
+function onMarkdownLinkClick(e: MouseEvent) {
+  const anchor = (e.target as HTMLElement | null)?.closest('a')
+  if (!anchor) return
+  e.preventDefault()
+  const target = noteLinkTarget(anchor.getAttribute('href') ?? '')
+  if (target?.kind === 'url') openUrl(target.url).catch((err) => toast.error(String(err)))
+}
 
 function readFile(): Promise<DiskFile | MemoryFile> {
   return props.memory
@@ -334,7 +346,7 @@ defineExpose({ dirty })
           <SkillEditor v-model="content" :is-dark="isDark" class="flex-1" />
         </div>
         <div v-if="mode === 'preview' || readOnly" class="min-h-0 flex-1 overflow-auto p-5">
-          <div v-mermaid v-copy-code class="markdown-output" v-html="previewHtml" />
+          <div v-mermaid v-copy-code class="markdown-output" v-html="previewHtml" @click="onMarkdownLinkClick" />
         </div>
       </template>
     </template>

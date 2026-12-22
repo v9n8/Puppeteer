@@ -10,14 +10,18 @@ import { useI18n } from 'vue-i18n'
 import { Languages, Copy, Check, X, RotateCw } from 'lucide-vue-next'
 import { Spinner } from '@/components/ui'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { openUrl } from '@tauri-apps/plugin-opener'
 import { invoke } from '@/lib/tauri'
 import { useMarkdown } from '@/lib/markdown'
+import { noteLinkTarget } from '@/lib/noteLinks'
+import { useToast } from '@/composables/useToast'
 import { errorText } from '@/lib/featureGate'
 import { backendErrorMessage, backendErrorText } from '@/lib/backendError'
 import { engineName } from '@/lib/permissionOrigin'
 import AppSelect from '@/components/AppSelect.vue'
 
 const { t } = useI18n()
+const { toast } = useToast()
 
 const props = defineProps<{
   text: string
@@ -64,6 +68,16 @@ const style = computed(() => {
 })
 
 const renderedHtml = computed(() => (result.value ? renderText(result.value) : ''))
+
+// A link in the rendered markdown never navigates the webview: a URL opens in the OS
+// browser; this view opens no files, so any other href is just dropped.
+function onMarkdownLinkClick(e: MouseEvent) {
+  const anchor = (e.target as HTMLElement | null)?.closest('a')
+  if (!anchor) return
+  e.preventDefault()
+  const target = noteLinkTarget(anchor.getAttribute('href') ?? '')
+  if (target?.kind === 'url') openUrl(target.url).catch((err) => toast.error(String(err)))
+}
 
 // Streamed translation events (shared channel; filtered by turn id).
 const unlisteners: UnlistenFn[] = []
@@ -254,6 +268,7 @@ watch(() => props.text, () => runTranslate())
         <div
           v-else
           v-html="renderedHtml"
+          @click="onMarkdownLinkClick"
           class="markdown-output text-sm leading-relaxed text-foreground"
         />
       </div>

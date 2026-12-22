@@ -17,6 +17,7 @@ mod item_links;
 mod lifecycle;
 mod mcp_discovery;
 mod model_policy;
+mod nav_guard;
 mod note_work;
 mod pr_inbox;
 mod procs;
@@ -57,6 +58,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(nav_guard::plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_shell::init())
