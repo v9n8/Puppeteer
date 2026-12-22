@@ -4,7 +4,7 @@
 // menu (linked sessions, link one — LinkedSessionsMenu), both bordered xs
 // controls, then the icon-only thread actions (label in tooltip + aria-label) —
 // whole-thread "Show original" toggle (primary while on), Refresh (spinner +
-// disabled while a job runs), Open in Slack and the ⋯ menu (New session from
+// disabled while a job runs), Open in Slack / Discord / Telegram (by the thread's source) and the ⋯ menu (New session from
 // this thread — disabled without a project · Copy ID · Translate this thread
 // (checkable) · Retry failed translations — only with a failed message ·
 // Re-translate — disabled while a job runs · Delete). With translation off the
@@ -20,6 +20,7 @@ import { Button, DropdownItem } from '@/components/ui'
 import InlineRenameInput from '@/components/InlineRenameInput.vue'
 import ProjectSelect from '@/components/ProjectSelect.vue'
 import { formatFullDate } from '@/lib/slackThreadUtils'
+import { notFetchedText, openLinkLabelKey, threadSourceOf } from '@/lib/threadSources'
 import { isBusy, type SlackThreadRunLink, type SlackThreadSummary } from '@/stores/slackThreads'
 import LinkedSessionsMenu from '@/components/sessions/LinkedSessionsMenu.vue'
 import DetailActionsMenu from '@/components/sessions/DetailActionsMenu.vue'
@@ -60,6 +61,8 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const busy = computed(() => props.refreshing || isBusy(props.thread.fetchStatus))
+// The link opens where the thread lives: never "Open in Slack" on a Discord thread.
+const openLabel = computed(() => openLinkLabelKey(threadSourceOf(props.thread)))
 
 const meta = computed(() => {
   const th = props.thread
@@ -70,7 +73,7 @@ const meta = computed(() => {
 const metaTitle = computed(() =>
   props.thread.fetchedAt
     ? t('slackThread.header.fetchedAt', { date: formatFullDate(props.thread.fetchedAt) })
-    : t('slackThread.header.notFetched'),
+    : t(notFetchedText(props.thread).key, notFetchedText(props.thread).params),
 )
 </script>
 
@@ -157,8 +160,8 @@ const metaTitle = computed(() =>
         variant="outline"
         size="icon"
         class="shrink-0"
-        :title="t('slackThread.header.openInSlack')"
-        :aria-label="t('slackThread.header.openInSlack')"
+        :title="t(openLabel)"
+        :aria-label="t(openLabel)"
         @click="emit('openInSlack')"
       >
         <ExternalLink class="h-3.5 w-3.5" />

@@ -1,0 +1,407 @@
+[
+ {
+  "input": "https://discord.com/channels/123456789012345678/223456789012345678",
+  "expect": {
+   "ok": true,
+   "guild": "123456789012345678",
+   "channel": "223456789012345678",
+   "message": null
+  }
+ },
+ {
+  "input": "https://discord.com/channels/123456789012345678/223456789012345678/323456789012345678",
+  "expect": {
+   "ok": true,
+   "guild": "123456789012345678",
+   "channel": "223456789012345678",
+   "message": "323456789012345678"
+  }
+ },
+ {
+  "input": "https://ptb.discord.com/channels/123456789012345678/223456789012345678",
+  "expect": {
+   "ok": true,
+   "guild": "123456789012345678",
+   "channel": "223456789012345678",
+   "message": null
+  }
+ },
+ {
+  "input": "https://ptb.discord.com/channels/123456789012345678/223456789012345678/323456789012345678",
+  "expect": {
+   "ok": true,
+   "guild": "123456789012345678",
+   "channel": "223456789012345678",
+   "message": "323456789012345678"
+  }
+ },
+ {
+  "input": "https://canary.discord.com/channels/123456789012345678/223456789012345678",
+  "expect": {
+   "ok": true,
+   "guild": "123456789012345678",
+   "channel": "223456789012345678",
+   "message": null
+  }
+ },
+ {
+  "input": "https://canary.discord.com/channels/123456789012345678/223456789012345678/323456789012345678",
+  "expect": {
+   "ok": true,
+   "guild": "123456789012345678",
+   "channel": "223456789012345678",
+   "message": "323456789012345678"
+  }
+ },
+ {
+  "input": "https://discordapp.com/channels/123456789012345678/223456789012345678",
+  "expect": {
+   "ok": true,
+   "guild": "123456789012345678",
+   "channel": "223456789012345678",
+   "message": null
+  }
+ },
+ {
+  "input": "https://discordapp.com/channels/123456789012345678/223456789012345678/323456789012345678",
+  "expect": {
+   "ok": true,
+   "guild": "123456789012345678",
+   "channel": "223456789012345678",
+   "message": "323456789012345678"
+  }
+ },
+ {
+  "input": "http://discord.com/channels/123456789012345678/223456789012345678/323456789012345678",
+  "expect": {
+   "ok": true,
+   "guild": "123456789012345678",
+   "channel": "223456789012345678",
+   "message": "323456789012345678"
+  }
+ },
+ {
+  "input": "HTTPS://Discord.COM/channels/123456789012345678/223456789012345678",
+  "expect": {
+   "ok": true,
+   "guild": "123456789012345678",
+   "channel": "223456789012345678",
+   "message": null
+  }
+ },
+ {
+  "input": "discord.com/channels/123456789012345678/223456789012345678",
+  "expect": {
+   "ok": true,
+   "guild": "123456789012345678",
+   "channel": "223456789012345678",
+   "message": null
+  }
+ },
+ {
+  "input": "https://discord.com/channels/123456789012345678/223456789012345678/",
+  "expect": {
+   "ok": true,
+   "guild": "123456789012345678",
+   "channel": "223456789012345678",
+   "message": null
+  }
+ },
+ {
+  "input": "https://discord.com/channels/123456789012345678/223456789012345678/323456789012345678/",
+  "expect": {
+   "ok": true,
+   "guild": "123456789012345678",
+   "channel": "223456789012345678",
+   "message": "323456789012345678"
+  }
+ },
+ {
+  "input": "  https://discord.com/channels/123456789012345678/223456789012345678  ",
+  "expect": {
+   "ok": true,
+   "guild": "123456789012345678",
+   "channel": "223456789012345678",
+   "message": null
+  }
+ },
+ {
+  "input": "https://discord.com/channels/123456789012345678/223456789012345678 ",
+  "expect": {
+   "ok": true,
+   "guild": "123456789012345678",
+   "channel": "223456789012345678",
+   "message": null
+  }
+ },
+ {
+  "input": "﻿https://discord.com/channels/123456789012345678/223456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/channels/100000000000000/200000000000000",
+  "expect": {
+   "ok": true,
+   "guild": "100000000000000",
+   "channel": "200000000000000",
+   "message": null
+  }
+ },
+ {
+  "input": "https://discord.com/channels/18446744073709551615/18446744073709551615",
+  "expect": {
+   "ok": true,
+   "guild": "18446744073709551615",
+   "channel": "18446744073709551615",
+   "message": null
+  }
+ },
+ {
+  "input": "https://discord.com.evil.com/channels/123456789012345678/223456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://evil.com/discord.com/channels/123456789012345678/223456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com@evil.com/channels/123456789012345678/223456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://user@discord.com/channels/123456789012345678/223456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com:8443/channels/123456789012345678/223456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com:443/channels/123456789012345678/223456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://www.discord.com/channels/123456789012345678/223456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/channels//223456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/channels/123456789012345678//223456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/channels/123456789012345678/223456789012345678//",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/channels/023456789012345678/223456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/channels/123456789012345678/023456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/channels/123456789012345678/223456789012345678/023456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/channels/12345678901234/223456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/channels/123456789012345678901/223456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/channels/18446744073709551616/223456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/channels/123456789012345678/22345678901234567x",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/channels/123456789012345678/223456789012345678/323456789012345678/1",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/channels/123456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/channels/123456789012345678/223456789012345678?a=1",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/channels/123456789012345678/223456789012345678#x",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/Channels/123456789012345678/223456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/guilds/123456789012345678/223456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.gg/abcdef",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "ftp://discord.com/channels/123456789012345678/223456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "javascript://discord.com/channels/123456789012345678/223456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/channels/123456789012345678/-23456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/channels/123456789012345678/+23456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/channels/@me/223456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_dm_unsupported"
+  }
+ },
+ {
+  "input": "https://discord.com/channels/@me/223456789012345678/323456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_dm_unsupported"
+  }
+ },
+ {
+  "input": "https://ptb.discord.com/channels/@me/223456789012345678/",
+  "expect": {
+   "ok": false,
+   "code": "discord_dm_unsupported"
+  }
+ },
+ {
+  "input": "https://discord.com/channels/@me//223456789012345678",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ },
+ {
+  "input": "https://discord.com/channels/@me",
+  "expect": {
+   "ok": false,
+   "code": "discord_invalid_link"
+  }
+ }
+]

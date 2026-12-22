@@ -15,6 +15,7 @@
 //! - `fetched`: source-neutral fetched thread + `LateSteps`
 //! - `slack_fetch`: the Slack source of a job (every Slack call of a refresh)
 //! - `telegram`: Telegram Desktop export import (the Telegram source of a job)
+//! - `discord`: Discord threads through a read-only bot (the Discord source of a job)
 //! - `untrusted`: text written by others → escaped mrkdwn (non-Slack sources)
 //! - `job` (+ `job_store`, `job_translate`): one fetch + translate job, the
 //!   only writer of a fetched thread
@@ -30,6 +31,7 @@
 
 pub mod api;
 pub mod channel_info;
+pub mod discord;
 pub mod dm;
 pub mod dm_scopes;
 pub mod fetched;
@@ -345,6 +347,7 @@ pub struct SlackCtx {
     pub auth_cache: AuthCache,
     /// Threads an import handed over for the next job of a row.
     pub imports: fetched::ImportInbox,
+    pub discord: discord::DiscordDeps,
     last_progress: Arc<Mutex<ProgressMemo>>,
 }
 
@@ -372,6 +375,7 @@ impl SlackCtx {
             engine,
             auth_cache: AuthCache::default(),
             imports: fetched::ImportInbox::default(),
+            discord: discord::DiscordDeps::default(),
             last_progress: Arc::default(),
         }
     }
@@ -723,6 +727,7 @@ impl SlackThreadsState {
         let is_running = |id: &str| self.is_running(id);
         let out = store::add_or_requeue(
             &self.ctx.db,
+            "slack",
             &link,
             project_id,
             title.as_deref(),

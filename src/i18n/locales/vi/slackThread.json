@@ -8,15 +8,18 @@
     "all": "Tất cả nguồn",
     "label": "Lọc theo nguồn"
   },
-  "untitled": "Thread Slack",
+  "untitled": "Thread chưa có tên",
   "sidebar": {
     "search": "Tìm thread…",
     "add": "Thêm thread",
     "other": "Khác",
     "allProjects": "Tất cả Project",
     "noProject": "Không có Project",
-    "empty": "Chưa có thread Slack nào.",
+    "empty": "Chưa có thread nào.",
     "emptyHint": "Dán link thread Slack bằng nút “Thêm thread”, hoặc gửi từ Chrome extension.",
+    "emptyHintAny": "Dán link thread Slack hoặc Discord bằng nút “Thêm thread”, hoặc gửi thread Slack từ Chrome extension.",
+    "emptyHintDiscord": "Dán link thread hoặc tin nhắn Discord bằng nút “Thêm thread”.",
+    "emptyHintTelegram": "Nhập file export Telegram hoặc thêm thread từ Telegram bot bằng nút “Thêm thread”.",
     "noResults": "Không có thread nào khớp.",
     "newCount": "{count} tin mới",
     "collapse": "Thu gọn",
@@ -35,7 +38,7 @@
   },
   "phase": {
     "queued": "Đang chờ tới lượt",
-    "auth": "Đang kiểm tra token Slack",
+    "auth": "Đang kiểm tra token {source}",
     "messages": "Đang lấy tin nhắn",
     "users": "Đang lấy thông tin người dùng",
     "files": "Đang tải tệp",
@@ -85,11 +88,24 @@
     "telegram_invalid_link": "Link không hợp lệ. Cần dạng https://t.me/c/<chat>/<message> hoặc https://t.me/<group>/<message>.",
     "telegram_chat_not_watched": "Chưa có bot nào theo dõi chat này. Hãy add bot vào chat rồi bấm Theo dõi trong Cài đặt › Kênh trao đổi.",
     "telegram_message_not_found": "Bot chưa nhận tin này (gửi trước lúc theo dõi chat, hoặc cũ hơn 30 ngày).",
-    "telegram_no_token": "Bot này chưa có token. Hãy thêm lại bot bằng token từ BotFather (Thêm kênh › Telegram Bot): các group đang theo dõi vẫn được giữ."
+    "telegram_no_token": "Bot này chưa có token. Hãy thêm lại bot bằng token từ BotFather (Thêm kênh › Telegram Bot): các group đang theo dõi vẫn được giữ.",
+    "content_intent_off": "Bot chưa bật Message Content Intent nên không đọc được nội dung tin.",
+    "discord_no_access": "Bot không xem được kênh này. Kiểm quyền của bot trong server.",
+    "discord_dm_unsupported": "Chưa hỗ trợ tin nhắn riêng (DM) của Discord.",
+    "discord_not_in_guild": "Bot chưa ở trong server này. Hãy mời bot vào trước.",
+    "discord_not_a_thread": "Link này không phải thread, và tin này không có thread.",
+    "discord_invalid_link": "Link không hợp lệ. Cần dạng https://discord.com/channels/<server>/<channel>[/<message>].",
+    "discord_invalid_token": "Bot token không hợp lệ hoặc đã bị reset. Hãy dán token mới từ Developer Portal.",
+    "discord_no_token": "Chưa có bot token Discord. Hãy thêm trong Cài đặt › Channels.",
+    "discord_rate_limited": "Discord đang giới hạn tần suất gọi. Hãy thử lại sau ít phút.",
+    "discord_network": "Lỗi mạng khi gọi Discord. Kiểm tra kết nối rồi thử lại.",
+    "discord_too_large": "Discord trả về dữ liệu quá lớn nên không đọc."
   },
   "warnings": {
     "files_scope": "Token thiếu quyền files:read nên không tải được tệp; bấm vào tệp để mở trên Slack.",
+    "files_scope_other": "Một số tệp không tải được vì bị từ chối truy cập.",
     "files_partial": "Một số tệp không tải được; bấm vào tệp để mở trên Slack.",
+    "files_partial_other": "Một số tệp không tải được. Làm mới thread để thử lại.",
     "users_scope": "Token thiếu quyền users:read nên một số tên người dùng hiển thị dạng mã.",
     "channel_name_unavailable": "Token thiếu quyền channels:read / groups:read nên không lấy được tên kênh.",
     "translate_partial": "Một số tin nhắn chưa dịch được — đang hiển thị bản gốc.",
@@ -102,11 +118,13 @@
     "retranslate": "Dịch lại cả thread",
     "retranslateHint": "Dịch lại toàn bộ tin nhắn bằng cài đặt dịch hiện tại; bản dịch cũ vẫn hiển thị tới khi có bản mới",
     "openInSlack": "Mở trên Slack",
+    "openInDiscord": "Mở trên Discord",
+    "openInTelegram": "Mở trên Telegram",
     "renameHint": "Nhấp để đổi tên",
     "renamePlaceholder": "Tiêu đề thread…",
     "renamedHint": "Đã đổi tên — giữ nguyên khi làm mới",
     "fetchedAt": "Lấy lúc {date}",
-    "notFetched": "Chưa lấy từ Slack"
+    "notFetched": "Chưa lấy từ {source}"
   },
   "links": {
     "newSession": "Tạo Session mới từ thread này",
@@ -144,14 +162,16 @@
   },
   "add": {
     "title": "Thêm thread Slack",
+    "titleLink": "Thêm thread từ link",
     "urlLabel": "Link thread",
     "urlPlaceholder": "https://<workspace>.slack.com/archives/C…/p…",
+    "urlPlaceholderAny": "https://….slack.com/archives/… hoặc https://discord.com/channels/…",
     "urlHint": "Trên Slack: chuột phải tin nhắn → Sao chép liên kết.",
     "project": "Project",
     "submit": "Thêm",
     "noToken": "Chưa có token Slack (MCP server có biến SLACK_MCP_XOXP_TOKEN). Vẫn có thể thêm thread, nhưng chưa lấy được nội dung.",
     "existing": "Thread đã có — đang làm mới",
-    "added": "Đã thêm thread, đang lấy từ Slack…"
+    "added": "Đã thêm thread, đang lấy từ {source}…"
   },
   "legacy": {
     "badge": "Cũ",
@@ -164,7 +184,7 @@
     "next": "Ảnh sau (→)"
   },
   "confirm": {
-    "deleteTitle": "Xoá thread Slack",
+    "deleteTitle": "Xoá thread",
     "deleteMessage": "Xoá thread này cùng tin nhắn đã dịch và các tệp đã tải về?"
   },
   "renameFailed": "Không đổi tên được: {error}",
@@ -209,5 +229,9 @@
     "fromBot": "Thêm từ Telegram bot",
     "recentChains": "Chuỗi trả lời gần đây",
     "linkHint": "Dán link tin nhắn Telegram (t.me/…) của chat mà bot đang theo dõi."
+  },
+  "discord": {
+    "urlPlaceholder": "https://discord.com/channels/<server>/<channel>/<message>",
+    "linkHint": "Discord: chuột phải vào tin hoặc thread › Copy Message Link rồi dán vào đây."
   }
 }

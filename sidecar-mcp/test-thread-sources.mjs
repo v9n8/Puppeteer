@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Thread sources on the `slack_threads_*` tools (DV-91): each thread carries its
+// Thread sources on the `slack_threads_*` tools (DV-91, Discord rows DV-94): each thread carries its
 // `source`; the tools serve the Slack, Discord and Telegram groups and go only once
 // all three are off; rows of a source that is off (at start or switched off live)
 // are neither returned nor changed, whatever `sources` argument the model sends;
@@ -78,6 +78,7 @@ const addThread = (id, source, channel, title) => {
 };
 addThread('th-sl', 'slack', 'C1', 'Slack thread');
 addThread('th-tg', 'telegram', 'tg:42', 'Telegram thread');
+addThread('th-dc', 'discord', 'dc:300000000000000001', 'Discord thread');
 
 const title = (id) => db.prepare('SELECT title FROM slack_threads WHERE id = ?').get(id)?.title;
 
@@ -131,6 +132,7 @@ check(
 );
 check(/\[th-sl\][^\n]*· source: slack/.test(text(list)) && /\[th-tg\][^\n]*· source: telegram/.test(text(list)), 'list: each line carries its source');
 check(text(read).includes('- source: telegram') && text(read).includes('hello from telegram'), 'read: metadata carries the source');
+check(/\[th-dc\][^\n]*· source: discord/.test(text(list)), 'list: a Discord row carries source discord');
 // Bot-fed threads (DV-93) add no tool: agents read them, nothing sends to a chat.
 const THREAD_TOOLS = ['slack_threads_delete', 'slack_threads_list', 'slack_threads_read', 'slack_threads_rename', 'slack_threads_search', 'slack_threads_set_project'];
 const threadTools = [...tools.values()].filter((t) => t.name.startsWith('slack_threads_'));
@@ -156,7 +158,10 @@ let out = await rpc('slack,discord_threads', [
   call('slack_threads_set_project', { id: 'th-sl', scope: 'global', sources: ['slack'] }),
 ]);
 check(out[0]?.result?.tools?.some((t) => t.name === 'slack_threads_list'), 'telegram only: the thread tools are listed');
-check(text(out[1]).includes('[th-tg]') && !text(out[1]).includes('[th-sl]'), 'telegram only: list leaves out the Slack row');
+check(
+  text(out[1]).includes('[th-tg]') && !text(out[1]).includes('[th-sl]') && !text(out[1]).includes('[th-dc]'),
+  'telegram only: list leaves out the Slack and Discord rows',
+);
 check(/not found/i.test(text(out[2])), 'telegram only: reading the Slack row is not found');
 check(/\[th-tg\][^\n]*source: telegram/.test(text(out[3])) && !text(out[3]).includes('[th-sl]'), 'telegram only: search hits carry the source and skip Slack');
 check(/not found/i.test(text(out[4])) && title('th-sl') === 'Slack thread', 'telegram only: renaming the Slack row is refused');
@@ -169,6 +174,24 @@ check(
   /not found/i.test(text(out[11])) && db.prepare("SELECT project_id FROM slack_threads WHERE id = 'th-sl'").get().project_id === PROJECT,
   'model `sources` arg: moving the Slack row is still refused',
 );
+
+// Only Discord on (DV-94): the shared tools read Discord rows and nothing else; no new tool.
+out = await rpc('slack,telegram_threads', [
+  ['tools/list', {}],
+  call('slack_threads_list'),
+  call('slack_threads_read', { id: 'th-dc' }),
+  call('slack_threads_search', { query: 'hello' }),
+  call('slack_threads_read', { id: 'th-tg' }),
+]);
+check(
+  (out[0]?.result?.tools ?? []).filter((t) => t.name.startsWith('slack_threads_')).map((t) => t.name).sort().join() === THREAD_TOOLS.join(),
+  'discord only: the six shared thread tools, no Discord-specific tool',
+);
+check(!(out[0]?.result?.tools ?? []).some((t) => /discord/i.test(t.name)), 'discord only: no tool named after Discord');
+check(/\[th-dc\][^\n]*source: discord/.test(text(out[1])) && !/\[th-(sl|tg)\]/.test(text(out[1])), 'discord only: list has only the Discord row');
+check(text(out[2]).includes('- source: discord') && text(out[2]).includes('hello from discord'), 'discord only: read returns the Discord thread');
+check(/\[th-dc\]/.test(text(out[3])) && !/\[th-(sl|tg)\]/.test(text(out[3])), 'discord only: search hits only the Discord row');
+check(/not found/i.test(text(out[4])), 'discord only: reading the Telegram row is not found');
 
 // Slack switched off live while Telegram is on: Slack rows hidden, tools callable.
 db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('feature.integrations.slack', 'false')").run();

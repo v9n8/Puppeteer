@@ -269,6 +269,7 @@ pub struct AddOutcome {
 /// `slack_off_for_project`: see `token::missing_token_code`).
 pub async fn add_or_requeue(
     db: &Db,
+    source: &str,
     link: &ThreadLink,
     project_id: Option<&str>,
     title: Option<&str>,
@@ -330,12 +331,12 @@ pub async fn add_or_requeue(
                     .fetch_one(db)
                     .await
                     .map_err(internal)?;
-            let translate = super::sources::translate_default(db, "slack").await;
+            let translate = super::sources::translate_default(db, source).await;
             sqlx::query(
                 "INSERT INTO slack_threads (id, title, title_custom, project_id, position, \
                  created_at, updated_at, workspace_domain, channel_id, thread_ts, thread_url, \
                  fetch_status, fetch_error_code, fetch_error, source, translate) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'slack', ?)",
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(&id)
             .bind(title.unwrap_or(DEFAULT_TITLE))
@@ -351,6 +352,7 @@ pub async fn add_or_requeue(
             .bind(status)
             .bind(&error_code)
             .bind(error_code.as_deref().map(super::token::missing_token_detail))
+            .bind(source)
             .bind(translate)
             .execute(db)
             .await

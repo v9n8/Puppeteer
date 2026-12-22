@@ -305,6 +305,13 @@ export const useSlackThreadsStore = defineStore('slackThreads', () => {
     return res
   }
 
+  /** A Discord thread or message link (read only; the bot token lives in the OS store). */
+  async function addDiscord(url: string, projectId: string | null): Promise<AddSlackThreadResult> {
+    const res = await invoke<AddSlackThreadResult>('add_discord_thread', { url, projectId })
+    await fetchList()
+    return res
+  }
+
   async function refresh(id: string): Promise<SlackThreadSummary> {
     const row = await invoke<SlackThreadSummary>('refresh_slack_thread', { id })
     patchSummary(row)
@@ -482,6 +489,7 @@ export const useSlackThreadsStore = defineStore('slackThreads', () => {
     open,
     reloadView,
     add,
+    addDiscord,
     refresh,
     retranslate,
     setTranslate,

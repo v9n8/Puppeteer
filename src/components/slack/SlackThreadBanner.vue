@@ -104,7 +104,7 @@ const errorDetail = computed(() => {
       class="rounded-none border-x-0 border-t-0 px-5 py-2 text-xs"
     >
       <ul class="space-y-0.5">
-        <li v-for="w in thread.warnings" :key="w">{{ warningText(w) }}</li>
+        <li v-for="w in thread.warnings" :key="w">{{ warningText(w, thread) }}</li>
       </ul>
     </Banner>
 

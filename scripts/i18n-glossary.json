@@ -100,6 +100,9 @@
     { "key": "settings.google.credsWarning", "phrase": "Calendar API", "reason": "Google product name in a list of Google services" },
     { "key": "prInbox.autoDone.label", "phrase": "Done", "reason": "the Done flag's own name: default flags show as stored, in English, in every UI language" },
     { "key": "prInbox.autoDone.hint", "phrase": "Done", "reason": "the Done flag's own name: default flags show as stored, in English, in every UI language" },
-    { "key": "prInbox.autoDone.applied", "phrase": "Done", "reason": "the Done flag's own name: default flags show as stored, in English, in every UI language" }
+    { "key": "prInbox.autoDone.applied", "phrase": "Done", "reason": "the Done flag's own name: default flags show as stored, in English, in every UI language" },
+    { "key": "channels.discord.setupHint", "phrase": "Message Content Intent", "reason": "Discord's own setting name, shown in English in the Developer Portal" },
+    { "key": "slackThread.errors.content_intent_off", "phrase": "Message Content Intent", "reason": "Discord's own setting name, shown in English in the Developer Portal" },
+    { "key": "slackThread.discord.linkHint", "phrase": "Copy Message Link", "reason": "Discord's own menu item, shown in English in the Discord app" }
   ]
 }

@@ -8,6 +8,7 @@
   "noSource": "No channel type is on. Turn on Slack in Settings › Features.",
   "types": {
     "slack": "Slack",
+    "discord": "Discord",
     "telegramImport": "Telegram (import)",
     "telegram": "Telegram",
     "telegramBot": "Telegram Bot"
@@ -23,6 +24,18 @@
     "openMcp": "Open MCP server",
     "addHelp": "Add an MCP server whose env has SLACK_MCP_XOXP_TOKEN; Puppeteer reads threads with that token.",
     "addMcp": "Add MCP server"
+  },
+  "discord": {
+    "tokenLabel": "Bot token (Discord Developer Portal › Bot)",
+    "setupHint": "Turn on the bot's Message Content Intent and invite it with View Channel and Read Message History.",
+    "save": "Save token",
+    "servers": "{n} server | {n} servers",
+    "serversMany": "200+ servers",
+    "ready": "Ready",
+    "noToken": "No token",
+    "readOnly": "Read only: Puppeteer never posts to Discord.",
+    "remove": "Remove bot",
+    "removeConfirm": "Remove {name}? Its token is deleted; threads already added stay."
   },
   "telegram": {
     "threads": "{n} thread | {n} threads",

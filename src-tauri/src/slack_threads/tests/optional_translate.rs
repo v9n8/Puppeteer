@@ -184,9 +184,10 @@ async fn switching_off_reaches_the_next_job_only() {
 #[tokio::test]
 async fn rows_of_a_source_without_a_fetcher_end_with_a_coded_error() {
     let env = Env::new("no-fetcher").await;
-    source_row(&env.db, "d-row", "discord", "D1", None).await;
-    set_prop(&env.db, "discord", true).await;
-    env.state.run_one("d-row", false).await;
+    // Every known source has a fetcher now; the worker never starts a row of an unknown one,
+    // so the job is run directly.
+    source_row(&env.db, "d-row", "x-unknown", "X1", None).await;
+    crate::slack_threads::job::run_job(env.state.ctx(), "d-row").await;
     assert_eq!(env.status("d-row").await.1.as_deref(), Some("source_unsupported"));
     // Telegram has a source now: without an import to store it asks for the file.
     source_row(&env.db, "t-row", "telegram", "tg:1", None).await;

@@ -1,0 +1,278 @@
+[
+  {
+    "expect": "plain text",
+    "input": "plain text"
+  },
+  {
+    "expect": "*bold*",
+    "input": "**bold**"
+  },
+  {
+    "expect": "_italic_",
+    "input": "*italic*"
+  },
+  {
+    "expect": "_italic_",
+    "input": "_italic_"
+  },
+  {
+    "expect": "underline",
+    "input": "__underline__"
+  },
+  {
+    "expect": "~strike~",
+    "input": "~~strike~~"
+  },
+  {
+    "expect": "*_both_*",
+    "input": "***both***"
+  },
+  {
+    "expect": "*bold _and italic_*",
+    "input": "**bold _and italic_**"
+  },
+  {
+    "expect": "spoiler",
+    "input": "||spoiler||"
+  },
+  {
+    "expect": "`code`",
+    "input": "`code`"
+  },
+  {
+    "expect": "`a ** b`",
+    "input": "`a ** b`"
+  },
+  {
+    "expect": "x ` y",
+    "input": "``x ` y``"
+  },
+  {
+    "expect": "```let a = 1 ** 2;\n&lt;b&gt;```",
+    "input": "```\nlet a = 1 ** 2;\n<b>\n```"
+  },
+  {
+    "expect": "```fn x() {}```",
+    "input": "```rust\nfn x() {}\n```"
+  },
+  {
+    "expect": "before ```inline``` after",
+    "input": "before ```inline``` after"
+  },
+  {
+    "expect": "unclosed ``` fence",
+    "input": "unclosed ``` fence"
+  },
+  {
+    "expect": "&gt; quoted line\nnot quoted",
+    "input": "> quoted line\nnot quoted"
+  },
+  {
+    "expect": "&gt; all\n&gt; quoted\n&gt; lines",
+    "input": ">>> all\nquoted\nlines"
+  },
+  {
+    "expect": "&gt;no space",
+    "input": ">no space"
+  },
+  {
+    "expect": "Heading",
+    "input": "# Heading"
+  },
+  {
+    "expect": "Sub",
+    "input": "## Sub"
+  },
+  {
+    "expect": "Third",
+    "input": "### Third"
+  },
+  {
+    "expect": "small print",
+    "input": "-# small print"
+  },
+  {
+    "expect": "- item one\n- item two",
+    "input": "- item one\n- item two"
+  },
+  {
+    "expect": "* item",
+    "input": "* item"
+  },
+  {
+    "expect": "1. first",
+    "input": "1. first"
+  },
+  {
+    "expect": "<https://example.com/a|label>",
+    "input": "[label](https://example.com/a)"
+  },
+  {
+    "expect": "<https://evil.example|https://bank.example> (<https://evil.example>)",
+    "input": "[https://bank.example](https://evil.example)"
+  },
+  {
+    "expect": "x (javascript:alert(1))",
+    "input": "[x](javascript:alert(1))"
+  },
+  {
+    "expect": "[docs](&lt;https://docs.example/a b&gt;)",
+    "input": "[docs](<https://docs.example/a b>)"
+  },
+  {
+    "expect": "<https://docs.example/a|docs>",
+    "input": "[docs](<https://docs.example/a>)"
+  },
+  {
+    "expect": "<https://example.com/x|https://example.com/x>",
+    "input": "<https://example.com/x>"
+  },
+  {
+    "expect": "<https://example.com/path?a=1&amp;b=2|https://example.com/path?a=1&amp;b=2>.",
+    "input": "https://example.com/path?a=1&b=2."
+  },
+  {
+    "expect": "(see <https://example.com/x|https://example.com/x>)",
+    "input": "(see https://example.com/x)"
+  },
+  {
+    "expect": "x <https://example.com/a_(b)|https://example.com/a_(b)>",
+    "input": "x https://example.com/a_(b)"
+  },
+  {
+    "expect": "<http://insecure.example|http://insecure.example>",
+    "input": "http://insecure.example"
+  },
+  {
+    "expect": "mailto:a@b.example",
+    "input": "mailto:a@b.example"
+  },
+  {
+    "expect": "word_with_underscores_here",
+    "input": "word_with_underscores_here"
+  },
+  {
+    "expect": "2*3*4",
+    "input": "2*3*4"
+  },
+  {
+    "expect": "a * b * c",
+    "input": "a * b * c"
+  },
+  {
+    "expect": "*not italic*",
+    "input": "\\*not italic\\*"
+  },
+  {
+    "expect": "@Alice A hi",
+    "input": "<@400000000000000001> hi"
+  },
+  {
+    "expect": "@Bob &lt;b&gt;",
+    "input": "<@!400000000000000002>"
+  },
+  {
+    "expect": "@Mods",
+    "input": "<@&500000000000000001>"
+  },
+  {
+    "expect": "@everyone",
+    "input": "<@&100000000000000001>"
+  },
+  {
+    "expect": "#general",
+    "input": "<#200000000000000001>"
+  },
+  {
+    "expect": "@999999999999999999",
+    "input": "<@999999999999999999>"
+  },
+  {
+    "expect": "@999999999999999999",
+    "input": "<@&999999999999999999>"
+  },
+  {
+    "expect": "#999999999999999999",
+    "input": "<#999999999999999999>"
+  },
+  {
+    "expect": ":party:",
+    "input": "<:party:600000000000000001>"
+  },
+  {
+    "expect": ":dance:",
+    "input": "<a:dance:600000000000000002>"
+  },
+  {
+    "expect": "2023-11-14 22:13 UTC",
+    "input": "<t:1700000000>"
+  },
+  {
+    "expect": "2023-11-14 22:13 UTC",
+    "input": "<t:1700000000:R>"
+  },
+  {
+    "expect": "/deploy",
+    "input": "</deploy:600000000000000003>"
+  },
+  {
+    "expect": "/deploy prod",
+    "input": "</deploy prod:600000000000000003>"
+  },
+  {
+    "expect": "&lt;@U123&gt;",
+    "input": "<@U123>"
+  },
+  {
+    "expect": "&lt;!channel&gt;",
+    "input": "<!channel>"
+  },
+  {
+    "expect": "&lt;https://a|b&gt;",
+    "input": "<https://a|b>"
+  },
+  {
+    "expect": "@everyone @here",
+    "input": "@everyone @here"
+  },
+  {
+    "expect": "&amp;lt; &amp;amp; &amp;gt;",
+    "input": "&lt; &amp; &gt;"
+  },
+  {
+    "expect": "&lt;script&gt;alert(1)&lt;/script&gt;",
+    "input": "<script>alert(1)</script>"
+  },
+  {
+    "expect": "Xin chào *thế giới*",
+    "input": "Xin chào **thế giới**"
+  },
+  {
+    "expect": "日本語の_テスト_です",
+    "input": "日本語の_テスト_です"
+  },
+  {
+    "expect": "👩‍💻 *dev* 👨‍👩‍👧",
+    "input": "👩‍💻 **dev** 👨‍👩‍👧"
+  },
+  {
+    "expect": "line\nbreak\nsep",
+    "input": "line\r\nbreak sep"
+  },
+  {
+    "expect": "tab\there",
+    "input": "tab\there"
+  },
+  {
+    "expect": "**unclosed bold",
+    "input": "**unclosed bold"
+  },
+  {
+    "expect": "****",
+    "input": "****"
+  },
+  {
+    "expect": "** spaced **",
+    "input": "** spaced **"
+  }
+]

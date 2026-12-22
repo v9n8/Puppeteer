@@ -670,7 +670,7 @@ test('UR-36: explanation text on project, MCP, library, Slack, server and note s
     ['mcp/McpInfoDetail.vue', /<InfoTip :text="`\$\{t\('mcp\.detail\.enabledHint'\)\}/],
     ['mcp/McpServerDetail.vue', /<InfoTip :text="t\(isNew \? 'mcp\.detail\.enabledHintDraft'/],
     ['mcp/McpAiAddDialog.vue', /<InfoTip :text="`\$\{t\('mcp\.aiAdd\.runOnHint'\)\}\\n\$\{t\('mcp\.aiAdd\.privacy'\)\}`"/],
-    ['slack/SlackAddDialog.vue', /<InfoTip :text="t\('slackThread\.add\.urlHint'\)"/],
+    ['slack/SlackAddDialog.vue', /<InfoTip :text="linkTexts\.tipKeys\.map\(\(k\) => t\(k\)\)\.join\('\\n'\)"/],
     ['servers/ServerDetail.vue', /<InfoTip v-if="!isKey" :text="t\('servers\.editor\.agentHint'\)"/],
     ['servers/ServerDetail.vue', /<InfoTip :text="t\('servers\.editor\.keyCopiedHint'\)"/],
     ['servers/ServerDetail.vue', /<InfoTip :text="t\('servers\.editor\.passphraseHint'\)"/],

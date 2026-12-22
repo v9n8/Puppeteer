@@ -10,7 +10,7 @@ import { isBusy, type SlackThreadProgress, type SlackThreadSummary } from '@/sto
 import { useSlackText } from './useSlackText'
 
 const props = defineProps<{
-  thread: Pick<SlackThreadSummary, 'fetchStatus' | 'fetchErrorCode' | 'fetchError' | 'warnings'>
+  thread: Pick<SlackThreadSummary, 'fetchStatus' | 'fetchErrorCode' | 'fetchError' | 'warnings'> & { source?: string | null }
   progress?: SlackThreadProgress | null
 }>()
 
@@ -37,6 +37,6 @@ const hasWarning = computed(
   <span
     v-else-if="hasWarning"
     class="h-2 w-2 shrink-0 rounded-full bg-warning"
-    :title="thread.warnings.map(warningText).join('\n')"
+    :title="thread.warnings.map((w) => warningText(w, thread)).join('\n')"
   />
 </template>

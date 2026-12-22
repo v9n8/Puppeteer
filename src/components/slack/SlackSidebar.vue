@@ -29,7 +29,7 @@ import { relativeAge } from '@/lib/itemText'
 import { formatFullDate, groupThreads } from '@/lib/slackThreadUtils'
 import type { SlackThreadProgress, SlackThreadSummary } from '@/stores/slackThreads'
 import type { ThreadSource } from '@/lib/channelTypes'
-import { showsSourceFilter, sourceIcon, threadSourceOf, type AddAction, type SourceFilter } from '@/lib/threadSources'
+import { emptyHintKey, showsSourceFilter, sourceIcon, threadSourceOf, type AddAction, type SourceFilter } from '@/lib/threadSources'
 import SlackStatusIcon from './SlackStatusIcon.vue'
 import { listPaneClass, listPaneHeadClass } from '@/components/listDetail/rowStyles'
 
@@ -83,6 +83,13 @@ const ADD_LABELS: Record<AddAction, string> = {
   telegramBot: 'slackThread.telegram.fromBot',
 }
 const ADD_SOURCES: Record<AddAction, ThreadSource> = { slackLink: 'slack', telegramImport: 'telegram', telegramBot: 'telegram' }
+// The link action adds Slack and Discord links: named and drawn for what it accepts.
+function addLabel(action: AddAction): string {
+  return action === 'slackLink' && props.sources.includes('discord') ? 'slackThread.add.titleLink' : ADD_LABELS[action]
+}
+function addSource(action: AddAction): ThreadSource {
+  return action === 'slackLink' && !props.sources.includes('slack') ? 'discord' : ADD_SOURCES[action]
+}
 const sourceFilterOptions = computed(() => [
   { value: 'all' as SourceFilter, label: t('slackThread.sourceFilter.all') },
   ...props.sources.map((s) => ({ value: s as SourceFilter, label: t(`channels.types.${s}`) })),
@@ -185,8 +192,8 @@ function rowAgeTitle(th: SlackThreadSummary): string {
             </Button>
           </template>
           <DropdownItem v-for="action in addActions" :key="action" @click="emit('add', action)">
-            <component :is="sourceIcon(ADD_SOURCES[action])" class="h-3.5 w-3.5 text-muted-foreground" />
-            {{ t(ADD_LABELS[action]) }}
+            <component :is="sourceIcon(addSource(action))" class="h-3.5 w-3.5 text-muted-foreground" />
+            {{ t(addLabel(action)) }}
           </DropdownItem>
         </DropdownMenu>
         <!-- One source (or none on: the Slack add flow as before). -->
@@ -232,7 +239,7 @@ function rowAgeTitle(th: SlackThreadSummary): string {
       </Banner>
       <div v-if="emptyStore && !error" class="px-3 py-8 text-center">
         <p class="text-xs text-muted-foreground">{{ t('slackThread.sidebar.empty') }}</p>
-        <p class="mt-1 text-2xs text-muted-foreground/70">{{ t('slackThread.sidebar.emptyHint') }}</p>
+        <p class="mt-1 text-2xs text-muted-foreground/70">{{ t(emptyHintKey(sources)) }}</p>
       </div>
       <p v-else-if="threads.length === 0" class="px-3 py-8 text-center text-2xs text-muted-foreground">
         {{ t('slackThread.sidebar.noResults') }}

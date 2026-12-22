@@ -62,8 +62,9 @@ import {
 import { useProjectsStore } from '@/stores/projects'
 import { useFeaturesStore } from '@/stores/features'
 import {
-  addActions, effectiveSourceFilter, enabledThreadSources, filterThreadsBySource, type AddAction, type SourceFilter,
+  addActions, addedToastText, effectiveSourceFilter, enabledThreadSources, filterThreadsBySource, type AddAction, type SourceFilter,
 } from '@/lib/threadSources'
+import type { ThreadSource } from '@/lib/channelTypes'
 import { peerOfChannelId } from '@/lib/telegramImport'
 import {
   SLACK_THREADS_CHANGED,
@@ -405,11 +406,13 @@ async function onImported(results: AddSlackThreadResult[]) {
   if (results.length) await onShown(results[0].id)
 }
 
-async function onAdded(res: AddSlackThreadResult) {
+// The link dialog names its source (Slack or Discord); the bot dialog adds Telegram threads.
+async function onAdded(res: AddSlackThreadResult, source: ThreadSource = 'telegram') {
   addOpen.value = false
   tgBotOpen.value = false
-  if (res.status === 'existing') toast.info(t('slackThread.add.existing'))
-  else toast.success(t('slackThread.add.added'))
+  const text = addedToastText(res.status, source)
+  if (res.status === 'existing') toast.info(t(text.key, text.params))
+  else toast.success(t(text.key, text.params))
   await onShown(res.id)
 }
 

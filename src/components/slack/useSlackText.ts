@@ -2,6 +2,7 @@
 // codes (spec §4 / §8.3 + command codes), warnings (§8.4), job status / phase.
 // Linked-session labels are composables/useSessionText.
 import { useI18n } from 'vue-i18n'
+import { sourceName, warningKey } from '@/lib/threadSources'
 import type {
   SlackFetchStatus,
   SlackThreadProgress,
@@ -20,8 +21,10 @@ export function useSlackText() {
     return t('slackThread.errors.unknown', { detail: d || code || '?' })
   }
 
-  function warningText(code: string): string {
-    return te(`slackThread.warnings.${code}`) ? t(`slackThread.warnings.${code}`) : code
+  /** A warning in the thread's own terms: Slack hints only on Slack threads. */
+  function warningText(code: string, thread: { source?: string | null } = {}): string {
+    const key = `slackThread.warnings.${warningKey(code, thread)}`
+    return te(key) ? t(key) : code
   }
 
   function statusLabel(status: SlackFetchStatus): string {
@@ -30,11 +33,12 @@ export function useSlackText() {
 
   /** "Downloading files 3/8"; without a progress event, the status alone. */
   function progressLabel(
-    thread: Pick<SlackThreadSummary, 'fetchStatus'>,
+    thread: Pick<SlackThreadSummary, 'fetchStatus'> & { source?: string | null },
     progress?: SlackThreadProgress | null,
   ): string {
     if (!progress || progress.status !== thread.fetchStatus) return statusLabel(thread.fetchStatus)
-    const base = t(`slackThread.phase.${progress.phase}`)
+    // `{source}`: "Checking the Discord token" on a Discord thread.
+    const base = t(`slackThread.phase.${progress.phase}`, { source: sourceName(thread) })
     return progress.total != null && progress.phase !== 'done'
       ? `${base} ${progress.done}/${progress.total}`
       : `${base}…`

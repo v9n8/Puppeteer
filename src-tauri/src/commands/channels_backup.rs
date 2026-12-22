@@ -1,13 +1,15 @@
-//! Chat bots in a settings backup (Telegram today): each bot (id, username) and the state of
-//! its chats travel in the plain part; tokens only in the sealed part (a backup with a
-//! password). The message buffer, the poll offset and errors stay on the machine.
+//! Chat bots in a settings backup (Telegram here; the Discord bot in `channels_backup_discord.rs`):
+//! each bot (id, username) and the state of its chats travel in the plain part; tokens only in
+//! the sealed part (a backup with a password). The message buffer, the poll offset and errors stay on the machine.
 //!
 //! Import writes the rows and, when the sealed part has a token, stores it; it never starts a
 //! loop itself (the next reconcile does: app start, the prop switch, Validate). A bot imported
 //! without its token shows "No token" and is never polled.
 
+use crate::commands::channels_backup_discord as discord;
 use crate::commands::settings_backup::{Counts, ImportReport};
 use crate::db::Db;
+use crate::slack_threads::discord::token::KeyringToken;
 use crate::slack_threads::telegram::bot_api::parse_token;
 use crate::slack_threads::telegram::bot_store::{IGNORED, PENDING, WATCHED};
 use crate::slack_threads::telegram::bot_tokens::{BotTokens, KeyringTokens, TOKEN_LOCK};
@@ -23,6 +25,8 @@ pub const SECTION: &str = "channelBots";
 pub struct Backup {
     #[serde(default)]
     pub telegram_bots: Vec<TelegramBotEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discord_bot: Option<discord::DiscordBotEntry>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -56,11 +60,15 @@ pub struct TelegramChatEntry {
 pub struct Tokens {
     #[serde(default)]
     pub telegram_bots: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discord_bot: Option<String>,
 }
 
 /// Every bot and its chats; with `with_secrets`, its token (OS store) into `tokens` too.
 pub async fn collect(db: &Db, with_secrets: bool, tokens: &mut Tokens) -> Result<Backup, String> {
-    collect_with(db, with_secrets, &KeyringTokens, tokens).await
+    let mut out = collect_with(db, with_secrets, &KeyringTokens, tokens).await?;
+    out.discord_bot = discord::collect(db, with_secrets, &KeyringToken, &mut tokens.discord_bot).await?;
+    Ok(out)
 }
 
 /// [`collect`] over any token store (tests use a fake one).
@@ -177,7 +185,9 @@ async fn import_bot(
 
 /// Merge the backup's bots; a token goes to the OS store only when the sealed part had one.
 pub async fn import(db: &Db, backup: &Backup, tokens: &Tokens, report: &mut ImportReport) {
-    import_with(db, backup, tokens, &KeyringTokens, report).await
+    import_with(db, backup, tokens, &KeyringTokens, report).await;
+    let token = tokens.discord_bot.as_deref();
+    discord::import_into(db, backup.discord_bot.as_ref(), token, &KeyringToken, SECTION, report).await;
 }
 
 /// [`import`] over any token store (tests use a fake one).

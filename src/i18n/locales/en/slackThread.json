@@ -8,15 +8,18 @@
     "all": "All sources",
     "label": "Filter by source"
   },
-  "untitled": "Slack thread",
+  "untitled": "Untitled thread",
   "sidebar": {
     "search": "Search threads…",
     "add": "Add thread",
     "other": "Other",
     "allProjects": "All projects",
     "noProject": "No project",
-    "empty": "No Slack threads yet.",
+    "empty": "No threads yet.",
     "emptyHint": "Paste a Slack thread link with “Add thread”, or send one from the Chrome extension.",
+    "emptyHintAny": "Paste a Slack or Discord thread link with “Add thread”, or send a Slack thread from the Chrome extension.",
+    "emptyHintDiscord": "Paste a Discord thread or message link with “Add thread”.",
+    "emptyHintTelegram": "Import a Telegram export or add a thread from a Telegram bot with “Add thread”.",
     "noResults": "No matching threads.",
     "newCount": "{count} new",
     "collapse": "Collapse",
@@ -35,7 +38,7 @@
   },
   "phase": {
     "queued": "Waiting in queue",
-    "auth": "Checking the Slack token",
+    "auth": "Checking the {source} token",
     "messages": "Fetching messages",
     "users": "Fetching user info",
     "files": "Downloading files",
@@ -85,11 +88,24 @@
     "telegram_invalid_link": "Invalid link. Expected https://t.me/c/<chat>/<message> or https://t.me/<group>/<message>.",
     "telegram_chat_not_watched": "No bot is watching this chat. Add a bot to it and click Watch in Settings › Channels.",
     "telegram_message_not_found": "The bot has not received this message (sent before the chat was watched, or older than 30 days).",
-    "telegram_no_token": "No token is stored for this bot. Add the bot again with its BotFather token (Add channel › Telegram Bot): its watched groups are kept."
+    "telegram_no_token": "No token is stored for this bot. Add the bot again with its BotFather token (Add channel › Telegram Bot): its watched groups are kept.",
+    "content_intent_off": "The bot's Message Content Intent is off, so message text can't be read.",
+    "discord_no_access": "The bot can't see this channel. Check its permissions in the server.",
+    "discord_dm_unsupported": "Discord direct messages are not supported.",
+    "discord_not_in_guild": "The bot is not in this server. Invite it first.",
+    "discord_not_a_thread": "This link is not a thread, and the message has no thread.",
+    "discord_invalid_link": "Invalid link. Expected https://discord.com/channels/<server>/<channel>[/<message>].",
+    "discord_invalid_token": "The bot token is invalid or was reset. Paste a new one from the Developer Portal.",
+    "discord_no_token": "No Discord bot token. Add one in Settings › Channels.",
+    "discord_rate_limited": "Discord is rate-limiting requests. Try again in a few minutes.",
+    "discord_network": "Network error while calling Discord. Check the connection and try again.",
+    "discord_too_large": "Discord sent a response that is too large, so it was not read."
   },
   "warnings": {
     "files_scope": "The token lacks files:read, so files were not downloaded; click a file to open it in Slack.",
+    "files_scope_other": "Some files could not be downloaded: access was refused.",
     "files_partial": "Some files could not be downloaded; click a file to open it in Slack.",
+    "files_partial_other": "Some files could not be downloaded. Refresh the thread to try again.",
     "users_scope": "The token lacks users:read, so some user names show as ids.",
     "channel_name_unavailable": "The token lacks channels:read / groups:read, so the channel name is unavailable.",
     "translate_partial": "Some messages could not be translated — showing the original.",
@@ -102,11 +118,13 @@
     "retranslate": "Re-translate thread",
     "retranslateHint": "Translate every message again with the current translation settings; old translations stay until replaced",
     "openInSlack": "Open in Slack",
+    "openInDiscord": "Open in Discord",
+    "openInTelegram": "Open in Telegram",
     "renameHint": "Click to rename",
     "renamePlaceholder": "Thread title…",
     "renamedHint": "Renamed — kept on refresh",
     "fetchedAt": "Fetched {date}",
-    "notFetched": "Not fetched from Slack yet"
+    "notFetched": "Not fetched from {source} yet"
   },
   "links": {
     "newSession": "New session from this thread",
@@ -144,14 +162,16 @@
   },
   "add": {
     "title": "Add Slack thread",
+    "titleLink": "Add thread from a link",
     "urlLabel": "Thread link",
     "urlPlaceholder": "https://<workspace>.slack.com/archives/C…/p…",
+    "urlPlaceholderAny": "https://….slack.com/archives/… or https://discord.com/channels/…",
     "urlHint": "In Slack: right-click a message → Copy link.",
     "project": "Project",
     "submit": "Add",
     "noToken": "No Slack token (an MCP server with SLACK_MCP_XOXP_TOKEN). You can still add the thread, but its content cannot be fetched yet.",
     "existing": "Thread already added — refreshing",
-    "added": "Thread added, fetching from Slack…"
+    "added": "Thread added, fetching from {source}…"
   },
   "legacy": {
     "badge": "Old",
@@ -164,7 +184,7 @@
     "next": "Next image (→)"
   },
   "confirm": {
-    "deleteTitle": "Delete Slack thread",
+    "deleteTitle": "Delete thread",
     "deleteMessage": "Delete this thread with its translated messages and downloaded files?"
   },
   "renameFailed": "Could not rename: {error}",
@@ -209,5 +229,9 @@
     "fromBot": "Add from a Telegram bot",
     "recentChains": "Recent reply chains",
     "linkHint": "Paste a Telegram message link (t.me/…) from a chat the bot watches."
+  },
+  "discord": {
+    "urlPlaceholder": "https://discord.com/channels/<server>/<channel>/<message>",
+    "linkHint": "Discord: right-click a message or thread › Copy Message Link."
   }
 }

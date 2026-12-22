@@ -1,4 +1,4 @@
-import { Send, Slack } from 'lucide-vue-next'
+import { Hash, Send, Slack } from 'lucide-vue-next'
 import { filterByFeature, type FeatureTree } from './featureGate.ts'
 
 // Settings → Connections → Channels: where the Threads screen reads threads
@@ -50,6 +50,17 @@ export const CHANNEL_TYPES = [
     kind: 'service',
     listCommand: 'list_slack_channel_sources',
     validateCommand: 'validate_slack_channel_source',
+    consumers: ['threads'],
+  },
+  {
+    id: 'discord',
+    labelKey: 'channels.types.discord',
+    icon: Hash,
+    source: 'discord',
+    feature: 'integrations.discord',
+    kind: 'service',
+    listCommand: 'list_discord_bots',
+    validateCommand: 'validate_discord_bot',
     consumers: ['threads'],
   },
   {
@@ -130,7 +141,23 @@ export interface BotSourceLike {
   lastError: string | null
 }
 
-export type AnySource = ChannelSourceLike | ImportChatLike | BotSourceLike
+/** The Discord bot as `list_discord_bots` returns it (no token, ever). */
+export interface DiscordBotLike {
+  id: string
+  name: string
+  hasToken: boolean
+  tokenUnreadable: boolean
+  storeName: string
+  guildCount: number | null
+  /** The bot is in 200 servers or more (one page is read). */
+  guildsMore: boolean
+  /** The bot's Message Content intent; `null` before the first check. */
+  intentOn: boolean | null
+  lastError: string | null
+  checkedAt: string | null
+}
+
+export type AnySource = ChannelSourceLike | ImportChatLike | BotSourceLike | DiscordBotLike
 
 /** Sources of each type, as their list commands return them. */
 export type ChannelSources = Partial<Record<ChannelTypeId, readonly AnySource[]>>
@@ -143,10 +170,14 @@ function isBot(src: AnySource): src is BotSourceLike {
   return 'username' in src
 }
 
+function isDiscordBot(src: AnySource): src is DiscordBotLike {
+  return 'guildCount' in src
+}
+
 /** The id of a source in its type's list (a row's `id`). */
 export function sourceKey(src: AnySource): string {
   if (isImportChat(src)) return src.key
-  return isBot(src) ? src.id : src.serverId
+  return isBot(src) || isDiscordBot(src) ? src.id : src.serverId
 }
 
 /**
@@ -169,7 +200,12 @@ export interface ChannelRow {
   lastImportAt?: string | null
   /** Bot types: chats watched / waiting, the last message received, the last poll error code. */
   bot?: Pick<BotSourceLike, 'watched' | 'pending' | 'pendingFull' | 'lastUpdateAt' | 'lastError' | 'tokenUnreadable' | 'storeName'>
+  /** The Discord bot: its servers, and its problem as a code (the intent being off is one). */
+  discord?: Pick<DiscordBotLike, 'guildCount' | 'guildsMore' | 'lastError' | 'tokenUnreadable' | 'storeName'>
 }
+
+/** The error code of a bot whose Message Content intent is off (message text unreadable). */
+export const CONTENT_INTENT_OFF = 'content_intent_off'
 
 function status(s: ChannelSourceLike): ChannelStatus {
   if (!s.enabled) return 'off'
@@ -193,6 +229,16 @@ export function buildChannelRows(types: readonly ChannelType[], sources: Channel
         bot: {
           watched: src.watched, pending: src.pending, pendingFull: src.pendingFull, lastUpdateAt: src.lastUpdateAt,
           lastError: src.lastError, tokenUnreadable: src.tokenUnreadable, storeName: src.storeName,
+        },
+      }
+    }
+    if (isDiscordBot(src)) {
+      return {
+        type, id: src.id, label: src.name, team: null, projects: [], allProjects: false,
+        status: src.hasToken || src.tokenUnreadable ? 'ready' : 'noToken',
+        discord: {
+          guildCount: src.guildCount, guildsMore: src.guildsMore, tokenUnreadable: src.tokenUnreadable, storeName: src.storeName,
+          lastError: src.lastError ?? (src.intentOn === false ? CONTENT_INTENT_OFF : null),
         },
       }
     }

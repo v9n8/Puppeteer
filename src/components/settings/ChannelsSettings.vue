@@ -6,7 +6,8 @@
 // hand over to Settings › MCP (`open-place`). `filter` is v-model so
 // `?type=slack` deep links land on that type. An import type (Telegram export)
 // has no Validate: its rows are imported chats, and its modals import a file. A bot
-// (Telegram Bot) is a service row: its chats and last message, Validate runs getMe.
+// (Telegram Bot) is a service row: its chats and last message, Validate runs getMe. The
+// Discord bot is one too: its servers, and a warning while its Message Content intent is off.
 // Under the list, each source's translate default for new threads
 // (ChannelTranslateDefault).
 import { formatDateTime } from '@/lib/dateFormat'
@@ -22,6 +23,7 @@ import TelegramImportEditor from '@/components/settings/channels/TelegramImportE
 import TelegramImportPanel from '@/components/slack/TelegramImportPanel.vue'
 import TelegramBotEditor from '@/components/settings/channels/TelegramBotEditor.vue'
 import TelegramBotAdd from '@/components/settings/channels/TelegramBotAdd.vue'
+import DiscordBotEditor from '@/components/settings/channels/DiscordBotEditor.vue'
 import ChannelTranslateDefault from '@/components/settings/channels/ChannelTranslateDefault.vue'
 import { useFeaturesStore } from '@/stores/features'
 import { errorCode } from '@/stores/slackThreads'
@@ -47,6 +49,7 @@ const features = useFeaturesStore()
 // `open-place`, or `done` once they imported something.
 const EDITORS: Record<ChannelTypeId, { edit: Component; add: Component }> = {
   slack: { edit: SlackChannelEditor, add: SlackChannelAdd },
+  discord: { edit: DiscordBotEditor, add: DiscordBotEditor },
   telegramImport: { edit: TelegramImportEditor, add: TelegramImportPanel },
   telegramBot: { edit: TelegramBotEditor, add: TelegramBotAdd },
 }
@@ -120,9 +123,21 @@ function checkLine(row: ChannelRow): { outcome: Check['outcome']; text: string }
 function statusText(row: ChannelRow): string {
   if (row.status === 'off') return t('channels.slack.off')
   if (row.status === 'noToken') return t('channels.slack.noToken')
-  const problem = row.bot && botProblem(row.bot)
+  const problem = rowProblem(row)
   if (problem) return errorText(problem.code, problem.detail)
   return t('settings.connections.status.unvalidated')
+}
+
+/** A bot row's token or last-check problem (Telegram and Discord rows carry the same fields). */
+function rowProblem(row: ChannelRow) {
+  const bot = row.bot ?? row.discord
+  return bot ? botProblem(bot) : null
+}
+
+function serversText(row: ChannelRow): string {
+  const d = row.discord
+  if (!d || d.guildCount === null) return t('settings.connections.status.unvalidated')
+  return d.guildsMore ? t('channels.discord.serversMany') : t('channels.discord.servers', { n: d.guildCount }, d.guildCount)
 }
 
 function projectsText(row: ChannelRow): string {
@@ -212,6 +227,7 @@ function onImported() {
                 <span> · {{ row.bot.lastUpdateAt ? t('channels.telegramBot.lastReceived', { time: formatDateTime(row.bot.lastUpdateAt) }) : t('channels.telegramBot.noMessageYet') }}</span>
                 <span v-if="row.bot.pendingFull" class="text-warning"> · {{ t('channels.telegramBot.pendingFull') }}</span>
               </div>
+              <div v-else-if="row.discord" class="text-2xs text-muted-foreground truncate">{{ serversText(row) }}</div>
               <div v-else class="text-2xs text-muted-foreground truncate">
                 <span>{{ row.team ?? t('channels.slack.unknownTeam') }}</span>
                 <span> · {{ projectsText(row) }}</span>
@@ -229,7 +245,7 @@ function onImported() {
               <div
                 v-else-if="channelType(row.type).kind !== 'import'"
                 class="text-2xs truncate"
-                :class="row.status === 'ready' && !(row.bot && botProblem(row.bot)) ? 'text-muted-foreground' : 'text-warning'"
+                :class="row.status === 'ready' && !rowProblem(row) ? 'text-muted-foreground' : 'text-warning'"
               >{{ statusText(row) }}</div>
             </div>
             <Button

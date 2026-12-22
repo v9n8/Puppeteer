@@ -121,6 +121,9 @@ macro_rules! register_commands {
         use crate::commands::telegram_import::{
             list_telegram_import_chats, telegram_export_import, telegram_export_inspect,
         };
+        use crate::commands::discord_bot::{
+            add_discord_thread, delete_discord_bot, list_discord_bots, set_discord_bot_token, validate_discord_bot,
+        };
         use crate::commands::telegram_bots::{
             add_telegram_bot, add_telegram_bot_thread, list_telegram_bot_chats, list_telegram_bots,
             list_telegram_recent_chains, remove_telegram_bot, set_telegram_chat_state, validate_telegram_bot,
@@ -522,6 +525,11 @@ macro_rules! register_commands {
             set_telegram_chat_state,
             list_telegram_recent_chains,
             add_telegram_bot_thread,
+            list_discord_bots,
+            set_discord_bot_token,
+            validate_discord_bot,
+            delete_discord_bot,
+            add_discord_thread,
             link_item_run,
             unlink_item_run,
             list_item_runs,

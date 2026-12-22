@@ -269,6 +269,7 @@ impl Job<'_> {
                         .await?;
                 (f, Box::new(s))
             }
+            "discord" => super::discord::fetch::fetch(self, url.as_deref()).await?,
             "telegram" => match super::telegram::source::fetch(self).await? {
                 Some(found) => found,
                 None => return self.run_translate_only(JobMode::Translate).await,

@@ -8,6 +8,7 @@
   "noSource": "Chưa bật loại kênh nào. Bật Slack trong Cài đặt › Tính năng.",
   "types": {
     "slack": "Slack",
+    "discord": "Discord",
     "telegramImport": "Telegram (nhập file)",
     "telegram": "Telegram",
     "telegramBot": "Telegram Bot"
@@ -23,6 +24,18 @@
     "openMcp": "Mở MCP server",
     "addHelp": "Thêm một MCP server có env SLACK_MCP_XOXP_TOKEN; Puppeteer đọc thread bằng token đó.",
     "addMcp": "Thêm MCP server"
+  },
+  "discord": {
+    "tokenLabel": "Bot token (Discord Developer Portal › Bot)",
+    "setupHint": "Bật Message Content Intent cho bot, mời bot vào server với quyền View Channel và Read Message History.",
+    "save": "Lưu token",
+    "servers": "{n} server",
+    "serversMany": "200+ server",
+    "ready": "Sẵn sàng",
+    "noToken": "Chưa có token",
+    "readOnly": "Chỉ đọc: Puppeteer không bao giờ gửi tin lên Discord.",
+    "remove": "Xoá bot",
+    "removeConfirm": "Xoá {name}? Token của bot sẽ bị xoá; các thread đã thêm vẫn giữ lại."
   },
   "telegram": {
     "threads": "{n} thread",
