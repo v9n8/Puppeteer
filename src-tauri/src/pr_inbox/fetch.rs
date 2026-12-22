@@ -506,7 +506,7 @@ pub(super) fn merge(outcomes: Vec<AccountOutcome>) -> PrInboxResult {
 }
 
 /// Validated accounts (username present), oldest first.
-async fn load_accounts(db: &Db) -> Result<Vec<Account>, String> {
+pub(super) async fn load_accounts(db: &Db) -> Result<Vec<Account>, String> {
     let rows: Vec<(String, String, String)> = sqlx::query_as(
         "SELECT id, label, username FROM github_accounts WHERE username IS NOT NULL AND username != '' ORDER BY created_at ASC",
     )
@@ -537,4 +537,4 @@ pub(super) async fn fetch_inbox(db: &Db, etags: &EtagStore) -> Result<PrInboxRes
 
 #[cfg(test)]
 #[path = "fetch_tests.rs"]
-mod tests;
+pub(super) mod tests;

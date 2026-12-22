@@ -186,7 +186,7 @@ fn stats_serialize_flat_on_the_item() {
 
 /// GitHub's node count for a GraphQL query: every `first:N` / `last:N`
 /// connection adds N times the sizes of the connections it sits in.
-fn graphql_node_count(query: &str) -> u64 {
+pub(crate) fn graphql_node_count(query: &str) -> u64 {
     let mut scale: Vec<u64> = vec![1];
     let mut next: Option<u64> = None;
     let mut total = 0;
@@ -331,7 +331,7 @@ async fn merge_keeps_account_order_whoever_finishes_first() {
 // --- Fake GitHub ------------------------------------------------------------
 
 /// Serves `router` on a fresh loopback port and returns its origin.
-async fn serve(router: axum::Router) -> String {
+pub(crate) async fn serve(router: axum::Router) -> String {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     tokio::spawn(async move {
@@ -340,7 +340,7 @@ async fn serve(router: axum::Router) -> String {
     format!("http://127.0.0.1:{port}")
 }
 
-fn client(origin: &str) -> Octocrab {
+pub(crate) fn client(origin: &str) -> Octocrab {
     Octocrab::builder().base_uri(origin).unwrap().personal_token("ghp_test".to_string()).build().unwrap()
 }
 

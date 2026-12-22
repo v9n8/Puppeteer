@@ -17,11 +17,15 @@
 //! another own account already reviewed is marked so the UI, badge and
 //! notification can skip it (`stats`).
 //!
+//! Every round also refreshes the user's own open PRs, with their own cache,
+//! event and notification (`my_prs`).
+//!
 //! Not exposed to the phone controller: no action in `remote/handler.rs`
 //! reaches these commands, and no remote path writes either setting key.
 
 mod fetch;
 mod link;
+mod my_prs;
 mod notify;
 pub mod poller;
 pub mod rereview;
@@ -30,7 +34,10 @@ mod stats;
 mod types;
 
 #[cfg(test)]
+pub(crate) use my_prs::SEEN_KEY as MY_PRS_SEEN_KEY;
+#[cfg(test)]
 pub(crate) use seen::SEEN_KEY;
+pub use my_prs::CachedMyPrs;
 pub use types::CachedPrInbox;
 use types::PrInboxResult;
 
@@ -43,7 +50,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Broadcast to every window with a [`CachedPrInbox`] after each successful round.
 pub const UPDATED_EVENT: &str = "pr-inbox://updated";
-/// Emitted when the user clicks a PR notification: the main window opens the PR Inbox.
+/// Emitted when the user clicks a PR notification, with the [`InboxTab`] to
+/// show: the main window opens the PR Inbox on it.
 pub const NOTIFICATION_CLICKED_EVENT: &str = "pr-inbox-notification-clicked";
 /// Poll period in minutes (`0` = off); see `poller::poll_period`.
 pub const POLL_MINUTES_KEY: &str = "pr_inbox.poll_minutes";
@@ -54,10 +62,12 @@ const INBOX_TIMEOUT: Duration = Duration::from_secs(120);
 
 const INBOX_TIMEOUT_MESSAGE: &str = "Timed out fetching review requests from GitHub";
 
-async fn with_deadline<T>(limit: Duration, fut: impl Future<Output = Result<T, String>>) -> Result<T, String> {
-    tokio::time::timeout(limit, fut)
-        .await
-        .unwrap_or_else(|_| Err(INBOX_TIMEOUT_MESSAGE.to_string()))
+async fn with_deadline<T>(
+    limit: Duration,
+    timed_out: &'static str,
+    fut: impl Future<Output = Result<T, String>>,
+) -> Result<T, String> {
+    tokio::time::timeout(limit, fut).await.unwrap_or_else(|_| Err(timed_out.to_string()))
 }
 
 /// Who started a round: only the poller's notify.
@@ -78,6 +88,7 @@ pub struct PrInboxState {
     /// Wakes the poller after its period or the switch changed.
     wake: tokio::sync::Notify,
     etags: fetch::EtagStore,
+    mine: my_prs::MyPrsState,
 }
 
 impl PrInboxState {
@@ -108,21 +119,31 @@ impl PrInboxState {
     }
 }
 
-/// The one notification of a poller round.
+/// The PR Inbox tab a notification opens (its click payload).
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum InboxTab {
+    Review,
+    Mine,
+}
+
+/// One notification of a poller round (at most one per list).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Notice {
-    /// Human PRs it is about.
+    /// Human PRs (review list) or person events (My PRs) it is about.
     pub count: usize,
     pub title: String,
     pub body: String,
     /// The macOS "Open" button, in the app's language.
     pub open_label: String,
+    pub target: InboxTab,
 }
 
 /// Where a round's results go: Tauri events and OS notifications; a recording
 /// double in tests.
 pub(crate) trait PrInboxEvents: Send + Sync {
     fn updated(&self, inbox: &CachedPrInbox);
+    fn my_prs_updated(&self, mine: &CachedMyPrs);
     /// Fire and forget: a refused notification never fails the round.
     fn notify(&self, notice: Notice);
 }
@@ -146,8 +167,12 @@ impl PrInboxEvents for AppEvents {
         let _ = self.app.emit(UPDATED_EVENT, inbox);
     }
 
+    fn my_prs_updated(&self, mine: &CachedMyPrs) {
+        let _ = self.app.emit(my_prs::UPDATED_EVENT, mine);
+    }
+
     fn notify(&self, notice: Notice) {
-        let app = self.app.clone();
+        let (app, target) = (self.app.clone(), notice.target);
         tauri::async_runtime::spawn(async move {
             let shown = crate::commands::notifications::show_clickable_checked_labeled(
                 app,
@@ -155,8 +180,8 @@ impl PrInboxEvents for AppEvents {
                 notice.body,
                 "PR inbox notification",
                 Some(notice.open_label),
-                |app| {
-                    let _ = app.emit(NOTIFICATION_CLICKED_EVENT, ());
+                move |app| {
+                    let _ = app.emit(NOTIFICATION_CLICKED_EVENT, target);
                 },
             );
             let _ = deliver(notice.count, shown).await;
@@ -164,19 +189,24 @@ impl PrInboxEvents for AppEvents {
     }
 }
 
-/// Run one round (`fetch`), cache it and broadcast it, then record the seen
-/// set; a `Trigger::Poller` round notifies the new human review requests.
-/// A failed round leaves the cache as it was and returns the error.
-pub(crate) async fn refresh<F, Fut>(
+/// Run one round: the review list (`fetch`) and My PRs (`fetch_mine`) at the
+/// same time, each with its own deadline. The review list is cached and
+/// broadcast, then the seen set recorded; a `Trigger::Poller` round notifies
+/// the new human review requests. A failed review fetch leaves its cache as it
+/// was and returns the error, whatever My PRs did (and the other way round).
+pub(crate) async fn refresh<F, Fut, G, Gut>(
     state: &PrInboxState,
     events: &dyn PrInboxEvents,
     db: &Db,
     trigger: Trigger,
     fetch: F,
+    fetch_mine: G,
 ) -> Result<CachedPrInbox, String>
 where
     F: FnOnce() -> Fut,
     Fut: Future<Output = Result<PrInboxResult, String>>,
+    G: FnOnce() -> Gut,
+    Gut: Future<Output = Result<my_prs::MyPrsResult, String>>,
 {
     let called = Instant::now();
     let _guard = match state.refresh_lock.try_lock() {
@@ -190,38 +220,54 @@ where
             guard
         }
     };
-    let result = match with_deadline(INBOX_TIMEOUT, fetch()).await {
-        Ok(result) => result,
-        Err(e) => {
-            state.record(Err(e.clone()));
-            return Err(e);
+    let inbox_part = async {
+        let result = with_deadline(INBOX_TIMEOUT, INBOX_TIMEOUT_MESSAGE, fetch()).await?;
+        let inbox = CachedPrInbox { result, fetched_at: chrono::Utc::now().to_rfc3339() };
+        if let Ok(mut cache) = state.cache.lock() {
+            *cache = Some(inbox.clone());
         }
-    };
-    let inbox = CachedPrInbox { result, fetched_at: chrono::Utc::now().to_rfc3339() };
-    if let Ok(mut cache) = state.cache.lock() {
-        *cache = Some(inbox.clone());
-    }
-    state.record(Ok(()));
-    events.updated(&inbox);
+        events.updated(&inbox);
 
-    match seen::take_new(db, &inbox.result).await {
-        Ok(new) if trigger == Trigger::Poller => {
-            let lang = crate::runs::language_prompt::app_language(db).await;
-            if let Some((title, body)) = notify::compose(&new, lang) {
-                let count = new.iter().filter(|i| !i.author_is_bot).count();
-                events.notify(Notice { count, title, body, open_label: notify::open_label(lang).to_string() });
+        match seen::take_new(db, &inbox.result).await {
+            Ok(new) if trigger == Trigger::Poller => {
+                let lang = crate::runs::language_prompt::app_language(db).await;
+                if let Some((title, body)) = notify::compose(&new, lang) {
+                    let count = new.iter().filter(|i| !i.author_is_bot).count();
+                    let open_label = notify::open_label(lang).to_string();
+                    events.notify(Notice { count, title, body, open_label, target: InboxTab::Review });
+                }
             }
+            Ok(_) => {}
+            Err(error) => tracing::warn!(event = "pr_inbox_seen_failed", %error),
         }
-        Ok(_) => {}
-        Err(error) => tracing::warn!(event = "pr_inbox_seen_failed", %error),
-    }
-    Ok(inbox)
+        Ok::<_, String>(inbox)
+    };
+    let mine_part = async {
+        let outcome = with_deadline(INBOX_TIMEOUT, my_prs::TIMEOUT_MESSAGE, fetch_mine()).await;
+        my_prs::finish(&state.mine, events, db, trigger, outcome).await;
+    };
+    let (outcome, ()) = tokio::join!(inbox_part, mine_part);
+    // Recorded once both parts ended: a call waiting on the lock takes this outcome.
+    state.record(outcome.as_ref().map(|_| ()).map_err(String::clone));
+    outcome
 }
 
 /// The cache, or None before the first round, behind the PR Inbox switch.
 async fn read_cache(db: &Db, state: &PrInboxState) -> Result<Option<CachedPrInbox>, String> {
     features::require(db, PR_INBOX_FEATURE).await?;
     Ok(state.cached())
+}
+
+/// My PRs' cache, or None before the first round, behind the PR Inbox switch.
+async fn read_my_prs_cache(db: &Db, state: &PrInboxState) -> Result<Option<CachedMyPrs>, String> {
+    features::require(db, PR_INBOX_FEATURE).await?;
+    Ok(state.mine.cached())
+}
+
+/// The last finished round's My PRs without calling GitHub; `null` = no round yet.
+#[tauri::command]
+pub async fn get_cached_my_prs(db: State<'_, Db>, state: State<'_, PrInboxState>) -> Result<Option<CachedMyPrs>, String> {
+    read_my_prs_cache(db.inner(), state.inner()).await
 }
 
 /// The last finished round without calling GitHub; `null` = no round yet.
@@ -241,18 +287,27 @@ pub async fn refresh_pr_inbox(
     state: State<'_, PrInboxState>,
 ) -> Result<CachedPrInbox, String> {
     let (db, state) = (db.inner(), state.inner());
-    user_refresh(state, &AppEvents { app }, db, || fetch::fetch_inbox(db, &state.etags)).await
+    let mine = || my_prs::fetch_my_prs(db);
+    user_refresh(state, &AppEvents { app }, db, || fetch::fetch_inbox(db, &state.etags), mine).await
 }
 
 /// A round the user (or a window) asked for, behind the PR Inbox switch: off
-/// means no GitHub call at all.
-async fn user_refresh<F, Fut>(state: &PrInboxState, events: &dyn PrInboxEvents, db: &Db, fetch: F) -> Result<CachedPrInbox, String>
+/// means no GitHub call at all, for either list.
+async fn user_refresh<F, Fut, G, Gut>(
+    state: &PrInboxState,
+    events: &dyn PrInboxEvents,
+    db: &Db,
+    fetch: F,
+    fetch_mine: G,
+) -> Result<CachedPrInbox, String>
 where
     F: FnOnce() -> Fut,
     Fut: Future<Output = Result<PrInboxResult, String>>,
+    G: FnOnce() -> Gut,
+    Gut: Future<Output = Result<my_prs::MyPrsResult, String>>,
 {
     features::require(db, PR_INBOX_FEATURE).await?;
-    refresh(state, events, db, Trigger::User, fetch).await
+    refresh(state, events, db, Trigger::User, fetch, fetch_mine).await
 }
 
 /// Whether a written setting changes what the poller waits for.

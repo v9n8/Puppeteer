@@ -133,5 +133,28 @@
     "summary": "{count} PR already reviewed with another account | {count} PRs already reviewed with another account",
     "toggle": "Show PRs reviewed with another account",
     "show": "Show"
+  },
+  "tabs": {
+    "review": "To review",
+    "mine": "My PRs"
+  },
+  "mine": {
+    "group": {
+      "action": "Needs action",
+      "ready": "Ready to merge",
+      "waiting": "Waiting for review",
+      "draft": "Draft"
+    },
+    "review": {
+      "approved": "Approved",
+      "approvedStale": "Approved before new commits",
+      "changesRequested": "Changes requested",
+      "commented": "Commented",
+      "pending": "Pending"
+    },
+    "threads": "{count} open thread | {count} open threads",
+    "conflict": "Has conflicts",
+    "empty": "You have no open PRs.",
+    "partialFailTitle": "{count} account failed to load your PRs | {count} accounts failed to load your PRs"
   }
 }

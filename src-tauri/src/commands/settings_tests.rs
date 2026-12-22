@@ -36,11 +36,12 @@ async fn pr_inbox_poll_minutes_is_five_until_it_is_set() {
     assert_eq!(read_settings(&db).await.unwrap().pr_inbox_poll_minutes, "0");
 }
 
-/// The poll period follows a backup; the seen set is this machine's state.
+/// The poll period follows a backup; the seen sets (review list, My PRs) are this machine's state.
 #[test]
 fn pr_inbox_poll_minutes_is_portable_but_not_the_seen_set() {
     assert!(is_portable_setting(crate::pr_inbox::POLL_MINUTES_KEY));
     assert!(!is_portable_setting(crate::pr_inbox::SEEN_KEY));
+    assert!(!is_portable_setting(crate::pr_inbox::MY_PRS_SEEN_KEY));
 }
 
 /// The re-review prompt choice and text follow a backup (DV-61).

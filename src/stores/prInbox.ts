@@ -6,6 +6,7 @@ import { PR_INBOX_UPDATED_EVENT } from '@/lib/prInboxWindow'
 import { useFeaturesStore } from '@/stores/features'
 import { PR_GROUP_BY_OPTIONS, type PrGroupBy } from '@/lib/prInboxGrouping'
 import { normalizeLogin, sanitizeBotLogins, sanitizeFilters, emptyFilters, type PrFilters } from '@/lib/prInboxFilters'
+import { INBOX_TAB_KEY, readInboxTab, writeInboxTab, type InboxTab } from '@/lib/myPrs'
 
 /** A PR awaiting the user's review — mirrors the Rust `PrInboxItem`. */
 export interface PrInboxItem {
@@ -204,6 +205,7 @@ export const usePrInboxStore = defineStore('prInbox', () => {
   const groupBy = ref<PrGroupBy>(loadGroupBy())
   const hideBots = ref(loadHideBots())
   const showReviewedElsewhere = ref(loadShowReviewedElsewhere())
+  const tab = ref<InboxTab>(readInboxTab(() => localStorage))
   const collapsedGroups = ref<Record<string, boolean>>(loadCollapsed())
   // Values are validated on load; ones no longer present in the inbox are
   // ignored at filter time (prInboxFilters.effectiveFilters), not deleted.
@@ -242,6 +244,7 @@ export const usePrInboxStore = defineStore('prInbox', () => {
     if (change.key === HIDE_BOTS_KEY) hideBots.value = loadHideBots()
     else if (change.key === BOT_LOGINS_KEY) botLogins.value = sanitizeBotLogins(readJson(BOT_LOGINS_KEY))
     else if (change.key === SHOW_REVIEWED_ELSEWHERE_KEY) showReviewedElsewhere.value = loadShowReviewedElsewhere()
+    else if (change.key === INBOX_TAB_KEY) tab.value = readInboxTab(() => localStorage)
   }
 
   let syncing: Promise<void> | null = null
@@ -329,6 +332,11 @@ export const usePrInboxStore = defineStore('prInbox', () => {
     writeStorage(SHOW_REVIEWED_ELSEWHERE_KEY, value ? '1' : '0')
   }
 
+  function setTab(value: InboxTab) {
+    tab.value = value
+    writeInboxTab(() => localStorage, value)
+  }
+
   function setGroupCollapsed(key: string, collapsed: boolean) {
     collapsedGroups.value = { ...collapsedGroups.value, [key]: collapsed }
     try {
@@ -368,9 +376,9 @@ export const usePrInboxStore = defineStore('prInbox', () => {
 
   return {
     items, loading, error, warnings, lastRefreshedAt, lastAttemptAt, reviewingKeys,
-    groupBy, hideBots, showReviewedElsewhere, collapsedGroups, filters, density, botLogins,
+    groupBy, hideBots, showReviewedElsewhere, tab, collapsedGroups, filters, density, botLogins,
     refresh, startSync, setReviewing, linkRun, loadRereviewPrompt, restoreReviewedHead, markRereviewStarted, setGroupBy, setHideBots,
-    setShowReviewedElsewhere, setGroupCollapsed,
+    setShowReviewedElsewhere, setTab, setGroupCollapsed,
     setFilters, clearFilters, setDensity, setBotLogins, addBotLogin, removeBotLogin,
   }
 })

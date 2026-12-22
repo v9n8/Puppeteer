@@ -315,6 +315,7 @@ macro_rules! register_commands {
             fetch_pr,
             refetch_run,
             pr_inbox::get_cached_pr_inbox,
+            pr_inbox::get_cached_my_prs,
             pr_inbox::refresh_pr_inbox,
             pr_inbox::rereview::get_pr_inbox_rereview_prompt,
             pr_inbox::rereview::restore_pr_task_head_sha,

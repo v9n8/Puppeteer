@@ -133,5 +133,28 @@
     "summary": "{count} PR đã review bằng tài khoản khác",
     "toggle": "Hiện PR đã review bằng tài khoản khác",
     "show": "Hiện"
+  },
+  "tabs": {
+    "review": "Cần review",
+    "mine": "PR của tôi"
+  },
+  "mine": {
+    "group": {
+      "action": "Cần xử lý",
+      "ready": "Sẵn sàng merge",
+      "waiting": "Đang chờ review",
+      "draft": "Nháp"
+    },
+    "review": {
+      "approved": "Đã approve",
+      "approvedStale": "Approve trước commit mới",
+      "changesRequested": "Yêu cầu sửa",
+      "commented": "Đã comment",
+      "pending": "Đang chờ"
+    },
+    "threads": "{count} thread chưa xong",
+    "conflict": "Có conflict",
+    "empty": "Bạn không có PR nào đang mở.",
+    "partialFailTitle": "{count} tài khoản tải PR của bạn thất bại"
   }
 }

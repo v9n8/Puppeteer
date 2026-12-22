@@ -2,7 +2,7 @@
 //! on. Any round counts as a poll (a window's too), and the wait runs from the
 //! last attempt, so a failing round waits a full period instead of looping.
 
-use super::{fetch, refresh, AppEvents, PrInboxState, Trigger, POLL_MINUTES_KEY};
+use super::{fetch, my_prs, refresh, AppEvents, PrInboxState, Trigger, POLL_MINUTES_KEY};
 use crate::commands::github::PR_INBOX_FEATURE;
 use crate::db::Db;
 use std::future::Future;
@@ -84,7 +84,8 @@ pub fn start(app: AppHandle, db: Db) {
             let period = stored_period(&db).await;
             let (events, db) = (&events, &db);
             turn(state, enabled, period, move || async move {
-                let round = refresh(state, events, db, Trigger::Poller, move || fetch::fetch_inbox(db, &state.etags));
+                let inbox = move || fetch::fetch_inbox(db, &state.etags);
+                let round = refresh(state, events, db, Trigger::Poller, inbox, move || my_prs::fetch_my_prs(db));
                 if let Err(error) = round.await {
                     tracing::warn!(event = "pr_inbox_poll_failed", %error);
                 }

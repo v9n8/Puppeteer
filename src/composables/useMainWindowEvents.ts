@@ -15,6 +15,8 @@ import { EVT_RUN_TITLE, type RunTitleEvent } from '@/lib/runTitle'
 import {
   PR_INBOX_NOTIFICATION_CLICKED, PR_INBOX_PATH, PR_INBOX_WINDOW_OPEN_ROUTE, type PrInboxWindowOpenRoute,
 } from '@/lib/prInboxWindow'
+import { inboxTabOf } from '@/lib/myPrs'
+import { usePrInboxStore } from '@/stores/prInbox'
 import { CALENDAR_WINDOW_OPEN_ROUTE, type CalendarWindowOpenRoute } from '@/lib/calendarWindow'
 import { SCREEN_OPEN_ROUTE, type ScreenOpenRoute } from '@/lib/detachedScreens'
 import {
@@ -392,9 +394,12 @@ export function useMainWindowEvents() {
       unlistenPrInboxRoute = await listen<PrInboxWindowOpenRoute>(PR_INBOX_WINDOW_OPEN_ROUTE, (e) => {
         void openRouteFromWindow(e.payload?.path)
       })
-      // A new-PR notification was clicked (the backend raised this window): open
-      // the PR Inbox, in its own window when the user keeps it there (route guard).
-      unlistenPrInboxClick = await listen(PR_INBOX_NOTIFICATION_CLICKED, () => {
+      // A PR Inbox notification was clicked (the backend raised this window): open
+      // the PR Inbox on the tab it is about, in its own window when the user keeps
+      // it there (route guard). The tab goes through localStorage, which that
+      // window follows; the route guard would drop a query.
+      unlistenPrInboxClick = await listen<unknown>(PR_INBOX_NOTIFICATION_CLICKED, (e) => {
+        usePrInboxStore().setTab(inboxTabOf(e.payload))
         void openRouteFromWindow(PR_INBOX_PATH)
       })
     } catch {

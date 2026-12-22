@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { usePrInboxStore, prKey, type PrInboxItem } from '@/stores/prInbox'
+import { useMyPrsStore } from '@/stores/myPrs'
 import { useRunsStore } from '@/stores/runs'
 import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useConductorStore } from '@/stores/conductor'
@@ -14,9 +15,10 @@ import { useGithubAccountsStore } from '@/stores/githubAccounts'
 import { composerDefaults } from '@/lib/composerChips'
 import { useProjectsStore } from '@/stores/projects'
 import {
-  Button, Skeleton, ContextMenu, DropdownItem, DropdownSeparator, EmptyState, PageHeader, Banner,
+  Button, Skeleton, ContextMenu, DropdownItem, DropdownSeparator, EmptyState, PageHeader, Banner, SegmentedControl,
 } from '@/components/ui'
 import PrInboxCard from '@/components/prInbox/PrInboxCard.vue'
+import MyPrList from '@/components/prInbox/MyPrList.vue'
 import PrInboxFiltersPopover, { type PrFilterDimension } from '@/components/prInbox/PrInboxFiltersPopover.vue'
 import PrInboxDisplayPopover from '@/components/prInbox/PrInboxDisplayPopover.vue'
 import PrInboxSearchBar from '@/components/prInbox/PrInboxSearchBar.vue'
@@ -79,6 +81,7 @@ const props = withDefaults(defineProps<{
 const { t } = useI18n()
 const router = useRouter()
 const store = usePrInboxStore()
+const myPrs = useMyPrsStore()
 const runsStore = useRunsStore()
 const live = useLiveRunsStore()
 const conductorStore = useConductorStore()
@@ -105,15 +108,28 @@ onMounted(async () => {
   if (!store.lastRefreshedAt) store.refresh()
 })
 
-// "Updated 3 min ago" next to the title, on the shared clock.
+// "Updated 3 min ago" next to the title, on the shared clock: the round of the
+// tab shown (each list keeps its own `fetched_at`).
 const updatedLabel = computed(() => {
-  if (!store.lastRefreshedAt) return null
-  const ago = updatedAgo(store.lastRefreshedAt, now.value)
+  const at = store.tab === 'mine' ? myPrs.lastRefreshedAt : store.lastRefreshedAt
+  if (!at) return null
+  const ago = updatedAgo(at, now.value)
   return t('prInbox.updatedAgo', { time: t(ago.key, ago.params) })
 })
 onBeforeUnmount(() => {
   stopClock?.()
   stopClock = null
+})
+
+// "To review" keeps its search, filters and bulk actions; "My PRs" has none.
+const tabOptions = computed(() => [
+  { value: 'review' as const, label: t('prInbox.tabs.review') },
+  { value: 'mine' as const, label: t('prInbox.tabs.mine') },
+])
+const headerCount = computed(() => {
+  if (store.tab === 'mine') return myPrs.items.length > 0 ? myPrs.items.length : null
+  if (store.loading || store.items.length === 0) return null
+  return grouped.value.visibleCount < store.items.length ? `${grouped.value.visibleCount} / ${store.items.length}` : store.items.length
 })
 
 // Standalone window: a light status feed (run:activated / run:done:<id>) for
@@ -456,10 +472,8 @@ async function reviewAll(group: PrGroup) {
     <!-- Page header -->
     <PageHeader
       :title="t('prInbox.title')"
-      :count="!store.loading && store.items.length > 0
-        ? (grouped.visibleCount < store.items.length ? `${grouped.visibleCount} / ${store.items.length}` : store.items.length)
-        : null"
-      :count-title="grouped.visibleCount < store.items.length ? t('prInbox.visibleOfTotal', { visible: grouped.visibleCount, total: store.items.length }) : undefined"
+      :count="headerCount"
+      :count-title="store.tab === 'review' && grouped.visibleCount < store.items.length ? t('prInbox.visibleOfTotal', { visible: grouped.visibleCount, total: store.items.length }) : undefined"
     >
       <template v-if="updatedLabel" #meta>
         <span class="truncate text-xs text-muted-foreground">{{ updatedLabel }}</span>
@@ -485,10 +499,21 @@ async function reviewAll(group: PrGroup) {
       </template>
     </PageHeader>
 
+    <div class="shrink-0 px-6 pt-3">
+      <SegmentedControl
+        :model-value="store.tab"
+        :options="tabOptions"
+        :stretch="false"
+        radio
+        :aria-label="t('prInbox.title')"
+        @update:model-value="store.setTab"
+      />
+    </div>
+
     <!-- Search row: the text and the filters apply on "Search" / Enter, not
          while typing. Filters / Display popovers sit in its trailing slot. -->
     <PrInboxSearchBar
-      v-if="store.items.length > 0"
+      v-if="store.tab === 'review' && store.items.length > 0"
       ref="searchBar"
       :applied="search"
       @apply="applySearchAndFilters"
@@ -511,7 +536,7 @@ async function reviewAll(group: PrGroup) {
 
     <!-- Active filters: one removable chip per applied value. -->
     <div
-      v-if="activeFilterChips.length > 0"
+      v-if="store.tab === 'review' && activeFilterChips.length > 0"
       class="flex flex-wrap items-center gap-1.5 px-6 py-2 border-b border-border/60 shrink-0"
     >
       <span
@@ -542,39 +567,45 @@ async function reviewAll(group: PrGroup) {
 
     <!-- Content -->
     <div ref="contentEl" class="flex-1 overflow-auto p-6">
-      <!-- Partial-failure warning: some accounts failed to load (rate limit,
-           network, bad PAT). Shown above the list so a missing PR reads as
-           "some accounts failed, try refresh" rather than "no PRs". -->
-      <Banner v-if="store.warnings.length > 0" tone="warning" class="mb-4">
-        <p class="font-medium text-warning">{{ t('prInbox.partialFailTitle', store.warnings.length) }}</p>
-        <p class="mt-0.5 text-muted-foreground">
-          {{ store.warnings.map(w => w.account_label).join(', ') }} — {{ t('prInbox.partialFailBody') }}
-        </p>
-        <template #actions>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            :disabled="store.loading || bulk !== null"
-            :title="t('common.refresh')"
-            :aria-label="t('common.refresh')"
-            @click="store.refresh()"
-          >
-            <RefreshCw class="h-3 w-3" :class="{ 'animate-spin': store.loading }" />
-          </Button>
-        </template>
-      </Banner>
+      <!-- "To review" only: "My PRs" shows its own (MyPrList). -->
+      <template v-if="store.tab === 'review'">
+        <!-- Partial-failure warning: some accounts failed to load (rate limit,
+             network, bad PAT). Shown above the list so a missing PR reads as
+             "some accounts failed, try refresh" rather than "no PRs". -->
+        <Banner v-if="store.warnings.length > 0" tone="warning" class="mb-4">
+          <p class="font-medium text-warning">{{ t('prInbox.partialFailTitle', store.warnings.length) }}</p>
+          <p class="mt-0.5 text-muted-foreground">
+            {{ store.warnings.map(w => w.account_label).join(', ') }} — {{ t('prInbox.partialFailBody') }}
+          </p>
+          <template #actions>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              :disabled="store.loading || bulk !== null"
+              :title="t('common.refresh')"
+              :aria-label="t('common.refresh')"
+              @click="store.refresh()"
+            >
+              <RefreshCw class="h-3 w-3" :class="{ 'animate-spin': store.loading }" />
+            </Button>
+          </template>
+        </Banner>
 
-      <!-- Error: its own row, so a failed refresh keeps the PRs already listed. -->
-      <Banner v-if="store.error" tone="destructive" class="mb-4">
-        {{ store.error }}
-        <template #actions>
-          <Button variant="outline" size="xs" :disabled="store.loading || bulk !== null" @click="store.refresh()">{{ t('common.retry') }}</Button>
-        </template>
-      </Banner>
+        <!-- Error: its own row, so a failed refresh keeps the PRs already listed. -->
+        <Banner v-if="store.error" tone="destructive" class="mb-4">
+          {{ store.error }}
+          <template #actions>
+            <Button variant="outline" size="xs" :disabled="store.loading || bulk !== null" @click="store.refresh()">{{ t('common.retry') }}</Button>
+          </template>
+        </Banner>
+      </template>
+
+      <!-- "My PRs" tab: its own banners, skeleton and empty state. -->
+      <MyPrList v-if="store.tab === 'mine'" :now="now" />
 
       <!-- Loading skeleton — mirrors the PR card layout so the wait reads as
            "content incoming". Rows cascade in with a small stagger. -->
-      <div v-if="store.loading && store.items.length === 0" class="flex flex-col gap-3">
+      <div v-else-if="store.loading && store.items.length === 0" class="flex flex-col gap-3">
         <div
           v-for="(w, i) in [72, 54, 80, 60, 66]" :key="i"
           class="animate-fade-rise flex items-center gap-4 rounded-lg border border-border/60 bg-card p-4"
