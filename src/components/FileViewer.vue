@@ -44,6 +44,7 @@ import EncodingMenu from '@/components/fileViewer/EncodingMenu.vue'
 import { useZoomPan, ZOOM_MIN, ZOOM_MAX } from '@/components/fileViewer/useZoomPan'
 import { RENDERERS } from '@/components/fileViewer/registry'
 import RendererHost from '@/components/fileViewer/RendererHost.vue'
+import { sniffSqlite } from '@/components/fileViewer/sqliteApi'
 
 const props = withDefaults(defineProps<{
   projectPath: string
@@ -83,6 +84,8 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 const reloading = ref(false)
 const kind = ref<FileKind>('text')
+// A file whose text read failed but that starts with the SQLite header (no .db extension).
+const sqliteMagic = ref(false)
 // Whole file size, and the encoding picker: the user's choice (null = detected), what is shown, what detection picked.
 const size = ref(0)
 const encodingChoice = ref<string | null>(null)
@@ -210,7 +213,7 @@ async function load() {
   const path = props.path
   if (!projPath || !path) return
   const abs = isAbsolute(path) ? path : `${projPath}/${path}`
-  loadSeq.value++
+  const seq = ++loadSeq.value
   curPath.value = path
   curLine.value = props.line ?? null
   scrollLine.value = null
@@ -230,6 +233,7 @@ async function load() {
   resetZoom()
   editing.value = false
   saveError.value = null
+  sqliteMagic.value = false
   const k = classify(path)
   kind.value = k
 
@@ -254,7 +258,14 @@ async function load() {
     readPath.value = path
     clearDiskChange()
   } catch (e) {
-    error.value = String(e)
+    // A binary may be a SQLite database without its extension. The sniff's own
+    // error is dropped on purpose: the read error it would replace is the one shown.
+    const isSqlite = await sniffSqlite(projPath, path).catch(() => false)
+    if (seq !== loadSeq.value) return
+    if (isSqlite) {
+      sqliteMagic.value = true
+      kind.value = 'other'
+    } else error.value = String(e)
   } finally {
     loading.value = false
   }
@@ -332,7 +343,7 @@ const largeFind = useLargeFind(find, {
 const quickLook = computed(() => quickLookOn(desktopOs(navigator.userAgent), features.isOn(QUICKLOOK_FEATURE)))
 const rendererId = computed(() => rendererFor({
   kind: kind.value, path: curPath.value, mode: mode.value, truncated: truncated.value, size: size.value, editing: editing.value,
-  quickLook: quickLook.value,
+  quickLook: quickLook.value, sqliteMagic: sqliteMagic.value,
 }))
 
 provideFileViewer({

@@ -18,6 +18,8 @@ pub(crate) mod encoding;
 pub(crate) mod range;
 #[path = "files_quicklook.rs"]
 pub(crate) mod quicklook;
+#[path = "files_sqlite.rs"]
+pub(crate) mod sqlite;
 use worktrees::WorkTrees;
 
 /// Hard ceiling so huge repos can't flood the IPC channel or the picker.

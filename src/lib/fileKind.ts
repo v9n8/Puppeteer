@@ -8,11 +8,14 @@ export type FileKind = 'text' | 'image' | 'video' | 'audio' | 'pdf' | 'other'
 const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif', 'apng']
 const VIDEO_EXT = ['mp4', 'webm', 'mov', 'm4v', 'ogv', 'mkv']
 const AUDIO_EXT = ['mp3', 'wav', 'ogg', 'oga', 'flac', 'm4a', 'aac']
+/** SQLite databases: the read-only table view (sqlite renderer), never read as text. */
+export const SQLITE_EXT = ['db', 'sqlite', 'sqlite3']
 const OTHER_EXT = [
   'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'rtf', 'pages', 'numbers', 'key',
   'zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', 'rar', '7z',
   'exe', 'dmg', 'pkg', 'app', 'msi', 'deb', 'bin', 'so', 'dylib', 'dll', 'o', 'a', 'class', 'jar', 'wasm',
   'ttf', 'otf', 'woff', 'woff2', 'eot', 'psd', 'ai', 'sketch', 'fig', 'xcf', 'heic', 'tiff', 'tif', 'raw',
+  ...SQLITE_EXT,
 ]
 
 function extOf(path: string): string {
@@ -66,7 +69,7 @@ export function opensInPreview(path: string): boolean {
   return textFlavor(path) !== null
 }
 
-export const RENDERER_IDS = ['code', 'markdown', 'html', 'csv', 'image', 'video', 'audio', 'pdf', 'fallback', 'too-large', 'large-text', 'quicklook'] as const
+export const RENDERER_IDS = ['code', 'markdown', 'html', 'csv', 'image', 'video', 'audio', 'pdf', 'fallback', 'too-large', 'large-text', 'quicklook', 'sqlite'] as const
 export type RendererId = (typeof RENDERER_IDS)[number]
 
 /** The renderer a kind is read for: decides whether the viewer reads the text. */
@@ -90,10 +93,13 @@ export interface ViewState {
   editing: boolean
   /** Quick Look is available (macOS, switch on): `quickLookOn`. */
   quickLook: boolean
+  /** The file starts with the SQLite header (sniffed after its text read failed). */
+  sqliteMagic: boolean
 }
 
 export function rendererFor(s: ViewState): RendererId {
   if (s.kind === 'other' && s.quickLook && QUICKLOOK_EXT.includes(extOf(s.path))) return 'quicklook'
+  if (s.kind === 'other' && (s.sqliteMagic || SQLITE_EXT.includes(extOf(s.path)))) return 'sqlite'
   if (s.kind !== 'text') return primaryRenderer(s.kind)
   const flavor = textFlavor(s.path)
   const preview = s.mode === 'preview'
@@ -120,6 +126,7 @@ const NEXT: Record<RendererId, RendererId | null> = {
   'too-large': 'fallback',
   'large-text': 'too-large',
   quicklook: 'fallback',
+  sqlite: 'fallback',
   fallback: null,
 }
 

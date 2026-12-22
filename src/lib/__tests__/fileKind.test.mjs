@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   classify, textFlavor, opensInPreview, primaryRenderer, rendererFor, nextRenderer, resolveRenderer, RENDERER_IDS, LARGE_TEXT_MAX_BYTES,
-  QUICKLOOK_EXT, QUICKLOOK_FEATURE, quickLookOn, quickLookPx,
+  QUICKLOOK_EXT, QUICKLOOK_FEATURE, quickLookOn, quickLookPx, SQLITE_EXT,
 } from '../fileKind.ts'
 
 const IMAGE = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif', 'apng']
@@ -17,6 +17,7 @@ const OTHER = [
   'zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', 'rar', '7z',
   'exe', 'dmg', 'pkg', 'app', 'msi', 'deb', 'bin', 'so', 'dylib', 'dll', 'o', 'a', 'class', 'jar', 'wasm',
   'ttf', 'otf', 'woff', 'woff2', 'eot', 'psd', 'ai', 'sketch', 'fig', 'xcf', 'heic', 'tiff', 'tif', 'raw',
+  'db', 'sqlite', 'sqlite3',
 ]
 
 test('classify: every extension of the four lists, and pdf', () => {
@@ -58,7 +59,7 @@ test('primaryRenderer: one renderer per kind', () => {
 })
 
 const GIB = 2 ** 30
-const state = (over) => ({ kind: 'text', path: 'a.ts', mode: 'code', truncated: false, size: 10, editing: false, quickLook: false, ...over })
+const state = (over) => ({ kind: 'text', path: 'a.ts', mode: 'code', truncated: false, size: 10, editing: false, quickLook: false, sqliteMagic: false, ...over })
 
 test('rendererFor: the viewer\'s branch order', () => {
   const cases = [
@@ -99,9 +100,9 @@ test('nextRenderer: rendered views fall back to the source, everything else to t
   assert.deepEqual(chain, {
     code: 'fallback', markdown: 'code', html: 'code', csv: 'code',
     image: 'fallback', video: 'fallback', audio: 'fallback', pdf: 'fallback',
-    fallback: null, 'too-large': 'fallback', 'large-text': 'too-large', quicklook: 'fallback',
+    fallback: null, 'too-large': 'fallback', 'large-text': 'too-large', quicklook: 'fallback', sqlite: 'fallback',
   })
-  assert.deepEqual([...RENDERER_IDS].sort(), ['audio', 'code', 'csv', 'fallback', 'html', 'image', 'large-text', 'markdown', 'pdf', 'quicklook', 'too-large', 'video'])
+  assert.deepEqual([...RENDERER_IDS].sort(), ['audio', 'code', 'csv', 'fallback', 'html', 'image', 'large-text', 'markdown', 'pdf', 'quicklook', 'sqlite', 'too-large', 'video'])
   assert.equal(LARGE_TEXT_MAX_BYTES, GIB)
 })
 
@@ -153,4 +154,26 @@ test('quickLookPx: three buckets', () => {
   assert.equal(quickLookPx(800, 2), 2048)
   assert.equal(quickLookPx(1024, 1), 1024)
   assert.equal(quickLookPx(3000, 2), 2048)
+})
+
+test('classify: SQLite extensions are other files (no text read, no disk watch)', () => {
+  assert.deepEqual(SQLITE_EXT, ['db', 'sqlite', 'sqlite3'])
+  for (const path of ['a.db', 'B.SQLite', 'dir/c.sqlite3', 'C:\\Users\\me\\data.DB']) assert.equal(classify(path), 'other', path)
+  assert.equal(classify('a.db-wal'), 'text', 'side files are not databases')
+})
+
+test('rendererFor: SQLite files and magic-detected files', () => {
+  for (const path of ['a.db', 'd/B.SQLITE', 'c.sqlite3']) {
+    assert.equal(rendererFor(state({ kind: 'other', path })), 'sqlite', path)
+    assert.equal(rendererFor(state({ kind: 'other', path, quickLook: true })), 'sqlite', `${path} on macOS`)
+  }
+  // No extension (or another one): the shell found the header after the text read failed.
+  assert.equal(rendererFor(state({ kind: 'other', path: 'x.bin', sqliteMagic: true })), 'sqlite')
+  assert.equal(rendererFor(state({ kind: 'other', path: 'data', sqliteMagic: true })), 'sqlite')
+  assert.equal(rendererFor(state({ kind: 'other', path: 'x.bin' })), 'fallback')
+  // Quick Look keeps its files; other kinds keep their renderers.
+  assert.equal(rendererFor(state({ kind: 'other', path: 'a.docx', quickLook: true, sqliteMagic: true })), 'quicklook')
+  assert.equal(rendererFor(state({ kind: 'other', path: 'a.zip' })), 'fallback')
+  assert.equal(rendererFor(state({ path: 'a.ts', sqliteMagic: true })), 'code')
+  assert.equal(nextRenderer('sqlite'), 'fallback')
 })
