@@ -11,6 +11,7 @@ import { formatTokensShort } from '@/lib/contextLimits'
 import {
   cacheAnchorAt, cacheChipDismissedAt, cacheState, dismissCacheChip, shouldShowCacheChip,
 } from '@/lib/cacheExpiry'
+import { visibleInterval } from '@/lib/visibleInterval'
 import { useRunSession } from './useRunSession'
 
 const { t } = useI18n()
@@ -26,9 +27,9 @@ const turnEndAt = computed(() => currentRun.value?.finished_at ?? currentRun.val
 const lastRequestAt = computed(() => cacheAnchorAt(session.value?.lastRequestAt, turnEndAt.value))
 
 const now = ref(Date.now())
-let tick: ReturnType<typeof setInterval> | null = null
-onMounted(() => { tick = setInterval(() => { now.value = Date.now() }, 30_000) })
-onBeforeUnmount(() => { if (tick) clearInterval(tick) })
+let stopTick: (() => void) | null = null
+onMounted(() => { stopTick = visibleInterval(() => { now.value = Date.now() }, 30_000) })
+onBeforeUnmount(() => stopTick?.())
 
 const dismissedTurn = ref<string | null>(null)
 watch(currentRunId, (id) => { dismissedTurn.value = id ? cacheChipDismissedAt(id) : null }, { immediate: true })

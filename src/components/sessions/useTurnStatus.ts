@@ -8,6 +8,7 @@ import {
 } from '@/lib/turnStatus'
 import { progressByTaskId } from '@/lib/bgTaskProgress'
 import type { TaskProgress } from '@/lib/streamEvents'
+import { visibleInterval } from '@/lib/visibleInterval'
 import { useRunSession } from './useRunSession'
 
 export function useTurnStatus() {
@@ -47,10 +48,10 @@ export function useTurnStatus() {
   // Ticks only while a tool call or a listed background task runs, so a bar in
   // the background costs no CPU.
   const now = ref(Date.now())
-  let timer: ReturnType<typeof setInterval> | null = null
+  let stopTimer: (() => void) | null = null
   const stopClock = () => {
-    if (timer) clearInterval(timer)
-    timer = null
+    stopTimer?.()
+    stopTimer = null
   }
   watch(
     () => status.value.kind === 'tool' || steps.value.some((s) => s.state === 'running')
@@ -59,7 +60,7 @@ export function useTurnStatus() {
       stopClock()
       if (!ticking) return
       now.value = Date.now()
-      timer = setInterval(() => { now.value = Date.now() }, 1000)
+      stopTimer = visibleInterval(() => { now.value = Date.now() }, 1000)
     },
     { immediate: true },
   )

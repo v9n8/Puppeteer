@@ -27,6 +27,7 @@ import {
   type DialogButton,
 } from '@/lib/updatePopup'
 import { downloadPercent, phaseText } from '@/lib/updateStatus'
+import { visibleInterval } from '@/lib/visibleInterval'
 import { KIND_TONE, noteText } from '@/lib/whatsNew'
 
 const { t, locale } = useI18n()
@@ -169,13 +170,13 @@ watch(visible, (v) => {
 })
 
 // An offer or finish popup behind another dialog waits and is looked at again each second.
-let timer: ReturnType<typeof setInterval> | null = null
+let stopRetry: (() => void) | null = null
 onMounted(() => {
-  timer = setInterval(tryOpen, 1000)
+  stopRetry = visibleInterval(tryOpen, 1000)
   void init().then(check)
 })
 onBeforeUnmount(() => {
-  if (timer) clearInterval(timer)
+  stopRetry?.()
   window.removeEventListener('keydown', onTab)
 })
 </script>

@@ -36,6 +36,7 @@ import { errorText } from '@/lib/featureGate'
 import { createLatestRead } from '@/lib/latestRead'
 import { localYmd } from '@/lib/dateFormat'
 import { enterUnlessIme } from '@/lib/imeKey'
+import { visibleInterval } from '@/lib/visibleInterval'
 import {
   getUsageStats, backfillUsage, resetUsageStats, NO_ACCOUNT,
   type StatsResult, type StatsFilter, type AccountStat,
@@ -178,7 +179,7 @@ onMounted(async () => {
   if (projectsStore.projects.length === 0) await projectsStore.fetchProjects()
   if (accountsStore.accounts.length === 0) await accountsStore.fetch()
   now.value = Date.now()
-  clockTimer = setInterval(() => { now.value = Date.now() }, 30_000)
+  stopClock = visibleInterval(() => { now.value = Date.now() }, 30_000)
   await Promise.all([load(), refreshPlanUsage(), refreshPlanUsageCodex()])
   unlistenPlanUsage = await listen<{ provider?: string }>('plan_usage_updated', (e) => {
     if (e.payload?.provider === 'codex') {
@@ -190,7 +191,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-  if (clockTimer) clearInterval(clockTimer)
+  stopClock?.()
   if (unlistenPlanUsage) unlistenPlanUsage()
   if (unlistenTab) unlistenTab()
 })
@@ -223,6 +224,7 @@ const tickColor = 'rgba(148,148,160,0.9)'
 // Daily tokens (bars) + cost (line, right axis).
 // Typed `any` because this is a mixed bar/line dataset, which doesn't fit
 // vue-chartjs's `ChartData<'bar'>` prop type.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const dailyChartData = computed((): any => {
   const d = stats.value?.daily ?? []
   return {
@@ -325,7 +327,7 @@ const planUsageByAccount = ref<Record<string, PlanUsageData | null>>({})
 const planUsageCodex = ref<PlanUsageData | null>(null)
 const now = ref(Date.now())
 let unlistenPlanUsage: UnlistenFn | null = null
-let clockTimer: ReturnType<typeof setInterval> | null = null
+let stopClock: (() => void) | null = null
 
 async function refreshPlanUsage() {
   if (!hasAccounts.value) {

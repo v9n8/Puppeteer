@@ -21,6 +21,7 @@ import {
   parsePercentSetting, usageWindows, visibleUsageRings,
   type UsageRingAccount, type UsageThresholds,
 } from '@/lib/usageRing'
+import { visibleInterval } from '@/lib/visibleInterval'
 
 const props = defineProps<{
   /** Row of the account this Session runs on (lib/usageRing currentUsageKey). */
@@ -196,8 +197,8 @@ function reloadAll() {
   void loadSnapshots()
 }
 
-let timer: ReturnType<typeof setInterval> | null = null
-let clockTimer: ReturnType<typeof setInterval> | null = null
+let stopReload: (() => void) | null = null
+let stopClock: (() => void) | null = null
 let unlistenPlanUsage: UnlistenFn | null = null
 let unlistenBudgetStatus: UnlistenFn | null = null
 let unmounted = false
@@ -221,8 +222,8 @@ onMounted(async () => {
     .then(() => codexAccounts.probeAccountsUsageOnce())
     .then(reloadCodex)
   // Recompute rollover against the clock and pick up snapshots written by runs.
-  timer = setInterval(reloadAll, 60_000)
-  clockTimer = setInterval(() => { now.value = Date.now() }, 30_000)
+  stopReload = visibleInterval(reloadAll, 60_000)
+  stopClock = visibleInterval(() => { now.value = Date.now() }, 30_000)
   // Immediately when a sidecar / watcher persists a fresh snapshot during a run.
   const offPlan = await listen<{ provider?: string }>('plan_usage_updated', (e) => {
     if (e.payload?.provider === 'codex') {
@@ -245,8 +246,8 @@ onMounted(async () => {
 
 onUnmounted(() => {
   unmounted = true
-  if (timer) clearInterval(timer)
-  if (clockTimer) clearInterval(clockTimer)
+  stopReload?.()
+  stopClock?.()
   if (unlistenPlanUsage) unlistenPlanUsage()
   if (unlistenBudgetStatus) unlistenBudgetStatus()
 })

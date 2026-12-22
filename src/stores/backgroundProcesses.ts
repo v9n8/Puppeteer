@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
+import { visibleInterval } from '@/lib/visibleInterval'
 import {
   CMD_KILL,
   CMD_LIST,
@@ -100,13 +101,13 @@ export const useBackgroundProcessesStore = defineStore('backgroundProcesses', ()
   function watch(intervalMs = 3000): () => void {
     watchers++
     void refresh()
-    const timer = setInterval(() => void refresh(), intervalMs)
+    const stopPoll = visibleInterval(() => void refresh(), intervalMs)
     let done = false
     return () => {
       if (done) return
       done = true
       watchers--
-      clearInterval(timer)
+      stopPoll()
     }
   }
 

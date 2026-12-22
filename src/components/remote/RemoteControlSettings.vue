@@ -15,6 +15,7 @@ import { useFeaturesStore } from '@/stores/features'
 import { isRemoteMode } from '@/lib/ipc/remote'
 import { errorText } from '@/lib/featureGate'
 import { openRemoteDesktopWindow } from '@/lib/remoteDesktopWindow'
+import { visibleInterval } from '@/lib/visibleInterval'
 import RemotePushSettings from './RemotePushSettings.vue'
 import { Radio, Wifi, WifiOff, ShieldCheck, RefreshCw, Trash2, MonitorSmartphone } from 'lucide-vue-next'
 
@@ -29,7 +30,7 @@ const togglingEnabled = ref(false)
 // A remote-desktop window already drives another Puppeteer; no nesting.
 const remoteMode = isRemoteMode()
 
-let pollTimer: ReturnType<typeof setInterval> | null = null
+let stopPoll: (() => void) | null = null
 
 const status = computed(() => store.status)
 const enabled = computed(() => status.value?.enabled ?? false)
@@ -66,14 +67,14 @@ onMounted(() => {
   load()
   // Keep the status + audit trail reasonably fresh while the screen is open
   // (remote sessions come and go out-of-band from another device).
-  pollTimer = setInterval(() => {
+  stopPoll = visibleInterval(() => {
     store.refreshStatus().catch(() => {})
     store.refreshAudit().catch(() => {})
   }, 5000)
 })
 
 onUnmounted(() => {
-  if (pollTimer) clearInterval(pollTimer)
+  stopPoll?.()
 })
 
 async function openRemoteDesktop() {

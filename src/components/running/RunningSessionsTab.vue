@@ -22,6 +22,7 @@ import {
   filterRunning, finishedRunning, runningCounts, runningProjects, sortRunning, stopTargets,
   type RunningFilter, type RunningRow, type RunningStatus,
 } from '@/lib/runningSessions'
+import { visibleInterval } from '@/lib/visibleInterval'
 
 const emit = defineEmits<{ viewProcesses: [runId: string] }>()
 
@@ -57,8 +58,8 @@ watch(projectOptions, (opts) => {
 
 // Ages tick on their own: the rows carry a start time, not an elapsed time.
 const now = ref(Date.now())
-const tick = setInterval(() => (now.value = Date.now()), 15_000)
-onUnmounted(() => clearInterval(tick))
+const stopTick = visibleInterval(() => (now.value = Date.now()), 15_000)
+onUnmounted(stopTick)
 const age = (r: RunningRow) => formatAge(r.startedAt, now.value)
 
 // ── Selection ──────────────────────────────────────────────────────────────

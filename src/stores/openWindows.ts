@@ -16,6 +16,7 @@ import {
 } from '@/lib/windowThumbs'
 import { invoke } from '@/lib/tauri'
 import { labelFor } from '@/lib/tray'
+import { visibleInterval } from '@/lib/visibleInterval'
 import {
   loadRunStatuses,
   loadWindowMeta,
@@ -157,7 +158,7 @@ export const useOpenWindowsStore = defineStore('openWindows', () => {
     window.addEventListener('focus', onFocus)
     window.addEventListener('storage', () => void refresh())
     if (document.hasFocus()) onFocus()
-    setInterval(() => void refresh(), POLL_MS)
+    visibleInterval(() => void refresh(), POLL_MS)
     // Lives as long as the window does.
     listen(WINDOWS_CHANGED, () => void refresh()).catch(() => {})
     void refresh()

@@ -24,6 +24,7 @@ import {
   Radio, Copy, Check, ShieldCheck, ShieldAlert, RotateCcw,
 } from 'lucide-vue-next'
 import { errorText } from '@/lib/featureGate'
+import { visibleInterval } from '@/lib/visibleInterval'
 
 const props = defineProps<{
   open: boolean
@@ -76,7 +77,7 @@ const idleRemainingLabel = computed(() => {
 
 // Clock driving the connected view's idle-expiry countdown.
 const now = ref(Math.floor(Date.now() / 1000))
-let clockTimer: ReturnType<typeof setInterval> | null = null
+let stopClock: (() => void) | null = null
 
 const unlisteners: UnlistenFn[] = []
 let copyTimer: ReturnType<typeof setTimeout> | null = null
@@ -273,7 +274,7 @@ async function subscribe() {
 }
 
 onMounted(async () => {
-  clockTimer = setInterval(() => {
+  stopClock = visibleInterval(() => {
     now.value = Math.floor(Date.now() / 1000)
   }, 1000)
   await subscribe()
@@ -281,7 +282,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
-  if (clockTimer) clearInterval(clockTimer)
+  stopClock?.()
   if (copyTimer) clearTimeout(copyTimer)
   for (const un of unlisteners) {
     try {

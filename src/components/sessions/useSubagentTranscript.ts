@@ -6,6 +6,7 @@
 import { onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { parseStreamLogWindow, type StreamEntry } from '@/lib/streamEvents'
 import { isActive, type SubagentRow } from '@/lib/subagentList'
+import { visibleInterval } from '@/lib/visibleInterval'
 import { useRunSession } from './useRunSession'
 
 const POLL_MS = 10_000
@@ -49,14 +50,14 @@ export function useSubagentTranscript(row: () => SubagentRow, wanted: () => bool
     { immediate: true },
   )
 
-  let timer: ReturnType<typeof setInterval> | null = null
+  let stopTimer: (() => void) | null = null
   const stopPoll = () => {
-    if (timer) clearInterval(timer)
-    timer = null
+    stopTimer?.()
+    stopTimer = null
   }
   watch(() => wanted() && isActive(row().state), (on) => {
     stopPoll()
-    if (on) timer = setInterval(() => void load(), POLL_MS)
+    if (on) stopTimer = visibleInterval(() => void load(), POLL_MS)
   }, { immediate: true })
   onScopeDispose(stopPoll)
 

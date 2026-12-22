@@ -21,6 +21,7 @@ import { subagentGroups } from '@/lib/subagentGroups'
 import { isActive, subagentRows, type SubagentRow } from '@/lib/subagentList'
 import { diskRowsRunning, withDiskRows } from '@/lib/subagentDisk'
 import { nextSeen, withQuiet, type Seen } from '@/lib/subagentQuiet'
+import { visibleInterval } from '@/lib/visibleInterval'
 import type { RunSessionCore } from './useRunSessionCore'
 import type { RunConductor } from './useRunConductor'
 import type { RunLog } from './useRunLog'
@@ -63,23 +64,23 @@ export function useRunSubagents(core: RunSessionCore, conductor: RunConductor, l
     return d.length ? subagentRows(d, subagentGroups(d), context.value) : []
   })
   const baseRows = computed(() => withDiskRows(subagentRows(entries.value, groups.value, context.value), diskRows.value))
-  let diskTimer: ReturnType<typeof setInterval> | null = null
+  let stopDiskTimer: (() => void) | null = null
   const stopDiskPoll = () => {
-    if (diskTimer) clearInterval(diskTimer)
-    diskTimer = null
+    stopDiskTimer?.()
+    stopDiskTimer = null
   }
   watch(() => subagentsLive.value && diskRowsRunning(baseRows.value), (on) => {
     stopDiskPoll()
-    if (on) diskTimer = setInterval(() => void loadDisk(currentRunId.value), DISK_POLL_MS)
+    if (on) stopDiskTimer = visibleInterval(() => void loadDisk(currentRunId.value), DISK_POLL_MS)
   }, { immediate: true })
   onScopeDispose(stopDiskPoll)
 
   // A 1 s clock, only while a row runs: its time and how long it has been quiet.
   const subagentNow = ref(Date.now())
-  let timer: ReturnType<typeof setInterval> | null = null
+  let stopTimer: (() => void) | null = null
   const stopClock = () => {
-    if (timer) clearInterval(timer)
-    timer = null
+    stopTimer?.()
+    stopTimer = null
   }
   watch(
     () => baseRows.value.some((r) => r.state === 'running'),
@@ -87,7 +88,7 @@ export function useRunSubagents(core: RunSessionCore, conductor: RunConductor, l
       stopClock()
       if (!ticking) return
       subagentNow.value = Date.now()
-      timer = setInterval(() => { subagentNow.value = Date.now() }, 1000)
+      stopTimer = visibleInterval(() => { subagentNow.value = Date.now() }, 1000)
     },
     { immediate: true },
   )

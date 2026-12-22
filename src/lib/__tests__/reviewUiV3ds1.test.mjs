@@ -41,7 +41,7 @@ test('UR-57: one usage block — a summary button and a panel with a bordered bl
   assert.doesNotMatch(rings, /v-for="r in visibleRows"/)
   // the data, timers and quota toast stay
   assert.match(rings, /budget\.takeQuotaWarnings/)
-  assert.match(rings, /setInterval\(reloadAll, 60_000\)/)
+  assert.match(rings, /visibleInterval\(reloadAll, 60_000\)/)
   const summary = read('../../components/UsageSummary.vue')
   assert.match(summary, /inline-flex h-7 min-w-0 shrink-0 items-center gap-1\.5 rounded px-1\.5 text-2xs text-muted-foreground/)
   assert.match(summary, /rounded-full border border-border px-1\.5/)

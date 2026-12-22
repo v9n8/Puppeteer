@@ -32,7 +32,7 @@ test('the popup is mounted in the main window only, never in a remote-desktop wi
 test('an offer waits behind another dialog and is looked at again each second', () => {
   const src = read('components/UpdateDialog.vue')
   assert.match(src, /hasOpenModal\(\)/)
-  assert.match(src, /setInterval\(tryOpen, 1000\)/)
+  assert.match(src, /visibleInterval\(tryOpen, 1000\)/)
 })
 
 test('toasts sit above the dialogs, so a toast never hides behind the update popup', () => {

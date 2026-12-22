@@ -55,6 +55,7 @@ import { useSelectionSurface } from '@/composables/useSelectionSurface'
 import { SCREEN_SELECTION } from '@/lib/selectionScreens'
 import { WINDOW_OPEN_RUN, type WindowOpenRun } from '@/lib/sessionLinks'
 import { PR_INBOX_PATH, PR_INBOX_WINDOW_OPEN_ROUTE, prInboxTarget, type PrInboxWindowOpenRoute } from '@/lib/prInboxWindow'
+import { visibleInterval } from '@/lib/visibleInterval'
 import {
   GitPullRequest, RefreshCw, Sparkles, User, Bot, ChevronRight, Folder, BookMarked,
   CircleDashed, EyeOff, KeyRound, ExternalLink, SearchX, X, Pin, PinOff,
@@ -87,7 +88,7 @@ const { confirm } = useConfirm()
 // a long-open inbox doesn't freeze at "just now". The screen now lives in its
 // own window (no <KeepAlive>), so plain mount / unmount bound it.
 const now = ref(Date.now())
-let clock: ReturnType<typeof setInterval> | null = null
+let stopClock: (() => void) | null = null
 
 onMounted(() => {
   if (store.items.length === 0) store.refresh()
@@ -95,11 +96,11 @@ onMounted(() => {
   // account chip. This window has its own Pinia, so Settings edits made in the
   // main window only arrive on a re-fetch (see the focus resync below).
   if (githubAccounts.accounts.length === 0) githubAccounts.fetch()
-  clock = setInterval(() => { now.value = Date.now() }, 60_000)
+  stopClock = visibleInterval(() => { now.value = Date.now() }, 60_000)
 })
 onBeforeUnmount(() => {
-  if (clock) clearInterval(clock)
-  clock = null
+  stopClock?.()
+  stopClock = null
 })
 
 // Standalone window: a light status feed (run:activated / run:done:<id>) for

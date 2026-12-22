@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { invoke } from '@/lib/tauri'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { LEGACY_SALT_SETTING } from '@/lib/remoteLegacySalt'
+import { visibleInterval } from '@/lib/visibleInterval'
 
 /**
  * Host-side Remote Control state. Wraps the `remote_*` Tauri commands from the
@@ -209,7 +210,7 @@ export const useRemoteControlStore = defineStore('remoteControl', () => {
   // refresh at once, a light poll covers missed events (mounted mid-session) and
   // relay connectivity, which has no event of its own.
   let watchers = 0
-  let pollTimer: ReturnType<typeof setInterval> | null = null
+  let stopPoll: (() => void) | null = null
   let unlisteners: UnlistenFn[] = []
   let feedGen = 0
 
@@ -217,7 +218,7 @@ export const useRemoteControlStore = defineStore('remoteControl', () => {
     const gen = ++feedGen
     const refresh = () => refreshStatus().catch(() => {})
     void refresh()
-    pollTimer = setInterval(refresh, 8000)
+    stopPoll = visibleInterval(refresh, 8000)
     const fns = await Promise.all(
       [
         'remote://controller-requested-session',
@@ -236,8 +237,8 @@ export const useRemoteControlStore = defineStore('remoteControl', () => {
 
   function stopFeed(): void {
     feedGen++
-    if (pollTimer) clearInterval(pollTimer)
-    pollTimer = null
+    stopPoll?.()
+    stopPoll = null
     unlisteners.forEach((un) => un())
     unlisteners = []
   }
