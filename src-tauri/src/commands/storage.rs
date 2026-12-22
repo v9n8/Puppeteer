@@ -129,8 +129,9 @@ pub(crate) async fn project_paths(db: &Db) -> Vec<String> {
     rows.into_iter().filter_map(|row| row.try_get::<String, _>("path").ok()).collect()
 }
 
-/// Every path referenced by a run as its input or output. A task file in this
-/// set still backs a run in History, so it is never an orphan.
+/// Every path referenced by a run as its input or output, plus the issue file
+/// each of those PR / MR files links to. A task file in this set still backs a
+/// run in History, so it is never an orphan.
 ///
 /// Matched as stored strings: both sides are built by joining onto the same
 /// `projects.path` value, and `delete_run_inner` already refcounts task files
@@ -157,7 +158,52 @@ pub(crate) async fn try_referenced_run_paths(db: &Db) -> Result<std::collections
             }
         }
     }
-    Ok(set)
+    tokio::task::spawn_blocking(move || with_linked_issues(set)).await.map_err(|e| e.to_string())
+}
+
+/// `referenced` plus the issue files its PR / MR task files link to. A linked
+/// issue is written once beside the PR and no run points at it, yet the PR
+/// file names it to the reviewing agent, so it lives as long as the PR file.
+fn with_linked_issues(mut referenced: std::collections::HashSet<String>) -> std::collections::HashSet<String> {
+    let linked: Vec<String> = referenced
+        .iter()
+        .map(Path::new)
+        .filter(|p| is_puppeteer_task_file(p))
+        .filter_map(linked_issue_file)
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    referenced.extend(linked);
+    referenced
+}
+
+/// The `linked_issue_file` frontmatter value of a PR / MR task file (written
+/// by `build_pr_markdown` / `build_mr_markdown` as `../issue-<n>/issue.md`, or
+/// `none`), resolved against the file's folder. None for a missing file, no
+/// such key, or a value that is not a relative path to a task file.
+fn linked_issue_file(task_file: &Path) -> Option<PathBuf> {
+    use std::io::BufRead;
+    let file = std::fs::File::open(task_file).ok()?;
+    let mut lines = std::io::BufReader::new(file).lines().map_while(Result::ok);
+    if lines.next()? != "---" {
+        return None;
+    }
+    let value = lines
+        .take_while(|l| l != "---")
+        .find_map(|l| l.strip_prefix("linked_issue_file:").map(|v| v.trim().to_string()))?;
+    let mut path = task_file.parent()?.to_path_buf();
+    for part in Path::new(&value).components() {
+        match part {
+            std::path::Component::ParentDir => {
+                if !path.pop() {
+                    return None;
+                }
+            }
+            std::path::Component::Normal(name) => path.push(name),
+            std::path::Component::CurDir => {}
+            _ => return None,
+        }
+    }
+    is_puppeteer_task_file(&path).then_some(path)
 }
 
 /// The one-time notice that an older data folder still exists beside the home root. None once
@@ -380,6 +426,34 @@ mod tests {
         let counted = root.runs_dirs_to_scan(&[project.to_string_lossy().into_owned()]).iter().map(|d| scan(d, &is_run_file)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
         assert_eq!(counted, (6, 2));
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// A linked issue lives as long as a referenced PR file names it; an
+    /// unlinked issue, or one only an unreferenced PR names, stays an orphan.
+    #[test]
+    fn a_referenced_pr_keeps_its_linked_issue() {
+        let slug = std::env::temp_dir().join(format!("puppeteer-linked-issue-{}", uuid::Uuid::new_v4())).join("github-o-r-123456");
+        let pr = |n: u64, linked: &str| format!("---\npr: {n}\nlinked_issue_file: {linked}\ntitle: t\n---\n\n# t\n\nlinked_issue_file: ../issue-9/issue.md\n");
+        let files = [
+            ("pr-5/pr.md", pr(5, "../issue-4/issue.md")),
+            ("pr-6/pr.md", pr(6, "none")),
+            ("pr-7/pr.md", pr(7, "../issue-8/issue.md")),
+            ("issue-4/issue.md", String::new()),
+            ("issue-8/issue.md", String::new()),
+            ("issue-9/issue.md", String::new()),
+        ];
+        for (rel, text) in &files {
+            let path = slug.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        // Joined part by part, as `TaskLocation::file` writes them.
+        let at = |dir: &str, file: &str| slug.join(dir).join(file).to_string_lossy().into_owned();
+        let referenced = with_linked_issues([at("pr-5", "pr.md"), at("pr-6", "pr.md"), at("pr-1", "pr.md")].into());
+        let expected: std::collections::HashSet<String> =
+            [at("pr-5", "pr.md"), at("pr-6", "pr.md"), at("pr-1", "pr.md"), at("issue-4", "issue.md")].into();
+        assert_eq!(referenced, expected);
+        let _ = std::fs::remove_dir_all(slug.parent().unwrap());
     }
 
     #[test]
